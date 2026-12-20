@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b>
+  <b>Console compatibility runtime for Windows x64, written in Rust on DirectX 12.</b><br>
+  <sub>Fork of Kelvaroq.</sub>
 </p>
 
 <p align="center">
@@ -35,6 +36,8 @@ Coroq runs a game made for the Xbox Series consoles on a Windows PC, from the fi
 the game's x86-64 executable into its own process and runs it natively, unchanged. It implements on Windows the system
 libraries the game calls, carries out the console's Direct3D 12 work with the PC's Direct3D 12, and translates the
 game's shaders to DXIL.
+
+Coroq is a fork of Kelvaroq, continued under a new name.
 
 Around the engine, the launcher prepares each game, checks the PC and keeps settings, saves and results. An overlay
 controls the game while it runs, and a command line tool with a local MCP server gives scripts and AI clients the same
