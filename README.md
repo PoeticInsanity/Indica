@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/brand/coroq-readme-header.svg" width="720" alt="Coroq">
+  <img src="docs/assets/brand/coroq-logo-hover.gif" width="720" alt="Coroq">
 </p>
 
 <p align="center">
