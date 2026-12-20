@@ -281,6 +281,7 @@ static TICKS: std::sync::Mutex<Ticks> = std::sync::Mutex::new(Ticks {
 });
 
 pub(crate) fn second() {
+    super::driver_work::start();
     if !super::margin_caps_on() {
         return;
     }
@@ -318,7 +319,6 @@ pub(crate) fn second() {
         low
     };
     PRESSED.store(now, Relaxed);
-    super::driver_work::start();
     if now && !was {
         OWN_GIVEN_MB.store(u64::MAX, Relaxed);
     }

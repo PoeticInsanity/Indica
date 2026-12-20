@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod census;
 mod views;
 
 use std::path::PathBuf;
@@ -126,6 +127,9 @@ fn check(when: &'static str) {
     } else {
         tracing::info!("{line}");
     }
+    if (when == "later" || when == "end") && census_on() {
+        say_census(when, &files);
+    }
     record().checks.push(views::Check {
         when,
         at_s: coroq_gpu::diag::start_memory::since_start_s(),
@@ -134,6 +138,27 @@ fn check(when: &'static str) {
     });
     if let Some(path) = target() {
         super::capabilities::put_driver_cache_views(&path);
+    }
+}
+
+fn census_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_DRIVER_WORK_LOG").ok().is_none_or(|v| v.trim() != "0"))
+}
+
+fn say_census(when: &'static str, files: &[views::File]) {
+    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
+        return;
+    };
+    let folder = PathBuf::from(local).join("NVIDIA").join("DXCache");
+    let own: Vec<String> =
+        files.iter().filter(|f| f.local && f.kind == views::Kind::Nvph).map(|f| f.name.clone()).collect();
+    let taken = census::take(&folder, &own, when != "end");
+    let line = census::line(when, &taken);
+    if TARGET.get().is_some_and(|t| t.precompile) {
+        tracing::info!(target: coroq_base::logging::PRECOMPILE, "{line}");
+    } else {
+        tracing::info!("{line}");
     }
 }
 

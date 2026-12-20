@@ -30,8 +30,37 @@ thread_local! {
     static INJECT: Cell<bool> = const { Cell::new(false) };
 }
 
+const REFUSAL_ROOM_MB: u64 = 4096;
+
+fn refusal_room_mb() -> u64 {
+    static MB: OnceLock<u64> = OnceLock::new();
+    *MB.get_or_init(|| room_of(std::env::var("COROQ_PIPELINE_OOM_REFUSAL_ROOM_MB").ok().as_deref()))
+}
+
+fn room_of(value: Option<&str>) -> u64 {
+    value.and_then(|v| v.trim().parse().ok()).unwrap_or(REFUSAL_ROOM_MB)
+}
+
+fn compiler_refusal(margin_mb: u64, room_mb: u64, card_short: bool) -> bool {
+    room_mb > 0 && margin_mb >= room_mb && !card_short
+}
+
+static COMPILER_REFUSED: AtomicU64 = AtomicU64::new(0);
+
 pub(in crate::pipeline) fn for_memory(error: &windows::core::Error) -> bool {
     if error.code() != E_OUTOFMEMORY || !on() || !device_live() {
+        return false;
+    }
+    let margin = commit_margin_mb();
+    if compiler_refusal(margin, refusal_room_mb(), crate::memory::card_budget::room_short(64 << 20)) {
+        if COMPILER_REFUSED.fetch_add(1, Relaxed) == 0 {
+            tracing::warn!(
+                commit_margin_mb = margin,
+                "pipelines: the driver refused a pipeline for want of memory with {margin} MB of commit room and room \
+                 on the card: taken for its compiler's refusal, the other pipelines not held back, its other form \
+                 tried where it has one (COROQ_PIPELINE_OOM_REFUSAL_ROOM_MB, 4096 by default, 0: always memory)"
+            );
+        }
         return false;
     }
     REFUSED.set(true);
@@ -637,4 +666,20 @@ fn live() -> bool {
 
 fn margin_mb() -> u64 {
     commit_margin_mb()
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::{REFUSAL_ROOM_MB, compiler_refusal, room_of};
+
+    #[test]
+    fn out_of_memory_with_gigabytes_of_room_is_the_compilers_refusal() {
+        assert!(compiler_refusal(23_663, REFUSAL_ROOM_MB, false));
+        assert!(!compiler_refusal(23_663, REFUSAL_ROOM_MB, true));
+        assert!(!compiler_refusal(4095, REFUSAL_ROOM_MB, false));
+        assert!(!compiler_refusal(23_663, 0, false));
+        assert_eq!(room_of(None), REFUSAL_ROOM_MB);
+        assert_eq!(room_of(Some(" 0 ")), 0);
+        assert_eq!(room_of(Some("x")), REFUSAL_ROOM_MB);
+    }
 }

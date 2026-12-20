@@ -15,6 +15,10 @@ pub(super) struct Times {
 }
 
 impl Times {
+    pub(super) fn ticks(&self) -> u64 {
+        self.kernel.saturating_add(self.user)
+    }
+
     fn delta(&self, before: &Self) -> Option<u64> {
         if self.created == 0 || self.created != before.created {
             return None;
@@ -81,6 +85,123 @@ impl Sampler {
         }
         (load.threads > 0).then_some(load)
     }
+}
+
+pub(super) fn work_on(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+const WINDOW: Duration = Duration::from_secs(60);
+
+pub(super) struct Minute {
+    at: Instant,
+    threads: HashMap<u32, Times>,
+    work: crate::pipeline::DriverWork,
+    ticks: u64,
+    began: Instant,
+}
+
+impl Minute {
+    pub(super) fn new() -> Self {
+        let now = Instant::now();
+        Self { at: now, threads: HashMap::new(), work: crate::pipeline::driver_work(), ticks: 0, began: now }
+    }
+
+    pub(super) fn pass(&mut self, threads: &[u32], read: impl FnMut(u32) -> Option<Times>, end: bool) {
+        let now = Instant::now();
+        let window = now.saturating_duration_since(self.at);
+        if window < WINDOW && !end {
+            return;
+        }
+        let (ticks, counted) = self.sample(threads, read);
+        self.ticks = self.ticks.saturating_add(ticks);
+        let work = crate::pipeline::driver_work();
+        let minute = work.since(&self.work);
+        self.work = work;
+        self.at = now;
+        let (held, _) = crate::memory::commit::driver_background_state();
+        tracing::info!(
+            target: "coroq_gpu::host",
+            end,
+            "{}",
+            line(&Said {
+                window,
+                ticks,
+                threads: counted,
+                minute,
+                longest_us: crate::pipeline::driver_work_longest_us(),
+                held,
+                total_ticks: self.ticks,
+                total: work,
+                since: now.saturating_duration_since(self.began),
+            })
+        );
+    }
+
+    fn sample(&mut self, threads: &[u32], mut read: impl FnMut(u32) -> Option<Times>) -> (u64, usize) {
+        let current: HashMap<u32, Times> = threads.iter().filter_map(|&id| read(id).map(|t| (id, t))).collect();
+        let before = std::mem::replace(&mut self.threads, current);
+        let mut ticks = 0u64;
+        for (id, times) in &self.threads {
+            let whole = || times.kernel.checked_add(times.user);
+            let spent = match before.get(id) {
+                Some(old) => times.delta(old).or_else(whole),
+                None => whole(),
+            };
+            ticks = ticks.saturating_add(spent.unwrap_or(0));
+        }
+        (ticks, self.threads.len())
+    }
+}
+
+pub(super) struct Said {
+    pub(super) window: Duration,
+    pub(super) ticks: u64,
+    pub(super) threads: usize,
+    pub(super) minute: crate::pipeline::DriverWork,
+    pub(super) longest_us: u64,
+    pub(super) held: bool,
+    pub(super) total_ticks: u64,
+    pub(super) total: crate::pipeline::DriverWork,
+    pub(super) since: Duration,
+}
+
+pub(super) fn line(s: &Said) -> String {
+    let ms = |us: u64| us as f64 / 1e3;
+    let cpu_ms = s.ticks as f64 / 10_000.0;
+    let cores = cpu_ms / (s.window.as_secs_f64() * 1e3).max(1.0);
+    let m = &s.minute;
+    let t = &s.total;
+    format!(
+        "driver work over the last {:.0} s: the runtime's background threads (the driver's own compiles) {:.0} ms of \
+         processor time, {:.2} cores, on {} threads, their hold {}; pipelines made from their blobs {} in {:.0} ms, \
+         {} of them in 20 ms or more (the driver compiled despite the blob) in {:.0} ms; made without a blob {} in \
+         {:.0} ms; the longest {:.1} ms; slow blob loads whose blob the driver now gives the same {}, another {}; \
+         since the start ({:.0} s): background threads {:.1} s, from blobs {} ({} slow, {:.1} s), without a blob {} \
+         ({:.1} s), quad mask variants queued with in-play creations {} (COROQ_DRIVER_WORK_LOG)",
+        s.window.as_secs_f64(),
+        cpu_ms,
+        cores,
+        s.threads,
+        if s.held { "on" } else { "off" },
+        m.loads,
+        ms(m.load_us),
+        m.slow,
+        ms(m.slow_us),
+        m.compiled,
+        ms(m.compiled_us),
+        ms(s.longest_us),
+        m.same,
+        m.differs,
+        s.since.as_secs_f64(),
+        s.total_ticks as f64 / 1e7,
+        t.loads,
+        t.slow,
+        t.slow_us as f64 / 1e6,
+        t.compiled,
+        t.compiled_us as f64 / 1e6,
+        crate::pipeline::quad_prewarm_counts()[1],
+    )
 }
 
 fn background_time(name: &str, query: impl FnOnce() -> Option<Times>) -> Option<Times> {

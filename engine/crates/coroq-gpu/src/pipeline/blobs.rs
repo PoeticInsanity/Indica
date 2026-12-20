@@ -15,9 +15,11 @@ use super::sampler_table::{self, Naming};
 mod credit;
 mod mesh;
 mod pack;
+mod work;
 
 pub(super) type Merged = (coroq_pipeline::OpenStats, bool, Option<coroq_pipeline::CompactStats>);
 pub(super) use credit::on_compiler_thread;
+pub(crate) use work::{DriverWork, driver_work, take_longest_us};
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -499,7 +501,9 @@ pub(crate) fn pipeline(
     let _gate = super::guard::gate(name);
     let kind = KINDS.iter().position(|&k| k == kind).unwrap_or(KINDS.len() - 1);
     let began = Instant::now();
-    let (found, replace, cause) = match read(name) {
+    let fresh = OFFLINE.get() && work::fresh_for_driver();
+    let stored = if fresh { Found::Absent } else { read(name) };
+    let (found, replace, cause) = match stored {
         Found::Blob(blob) => {
             let created = Instant::now();
             let load = || {
@@ -531,6 +535,7 @@ pub(crate) fn pipeline(
                     COUNTS.with_blob[kind].add(created.elapsed());
                     COUNTS.blob_bytes[kind].fetch_add(blob.len() as u64, Relaxed);
                     LOADED.fetch_add(1, Relaxed);
+                    work::loaded(created.elapsed(), &pso, &blob);
                     crate::diag::hitch::note_us(crate::diag::hitch::Activity::BlobLoads, created.elapsed().as_micros() as u64);
                     crate::host::trail(|| {
                         format!(
@@ -568,6 +573,7 @@ pub(crate) fn pipeline(
                 }
             }
         }
+        Found::Absent if fresh => ("made again for the driver's own cache".to_owned(), true, driver::ABSENT),
         Found::Absent => {
             COUNTS.absent.fetch_add(1, Relaxed);
             ("no blob".to_owned(), false, driver::ABSENT)
@@ -598,6 +604,7 @@ pub(crate) fn pipeline(
     driver::note(cause, created.elapsed());
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
+    work::compiled(created.elapsed());
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::HostCompiles, created.elapsed().as_micros() as u64);
     super::driver_cache::uncached_pipeline_created();
     HOW.replace(Some(format!("compiled ({found}), the host's call {:.0} ms", created.elapsed().as_secs_f64() * 1e3)));
@@ -690,6 +697,7 @@ fn made_without_blob(
     let pso = pso?;
     COUNTS.without[kind].add(created.elapsed());
     MADE.fetch_add(1, Relaxed);
+    work::compiled(created.elapsed());
     crate::diag::hitch::note_us(crate::diag::hitch::Activity::HostCompiles, created.elapsed().as_micros() as u64);
     super::driver_cache::uncached_pipeline_created();
     MADE_WITHOUT_BLOB.fetch_add(1, Relaxed);

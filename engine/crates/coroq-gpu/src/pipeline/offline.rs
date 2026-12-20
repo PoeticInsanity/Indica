@@ -3,6 +3,8 @@
 
 mod compact;
 mod disk_cache;
+mod drain;
+mod program;
 mod sources;
 mod working_set;
 
@@ -66,6 +68,17 @@ pub fn settle_guard() {
 pub fn disable_driver_disk_cache() -> std::result::Result<i32, String> {
     let host = crate::host::host().ok_or("no host device")?;
     disk_cache::disable(&host.device)
+}
+
+pub fn drain_driver_work() -> Option<String> {
+    let limit = drain::limit_of(std::env::var(drain::SWITCH).ok().as_deref())?;
+    let drained = drain::drain(limit);
+    Some(format!(
+        "the driver asked to finish the background compiles of the pipelines this process made before it ends, so \
+         that they reach its own cache: {} ({}: seconds at most, 300 by default, 0 off)",
+        drain::words(&drained),
+        drain::SWITCH
+    ))
 }
 
 fn tidy_on() -> bool {
@@ -553,6 +566,7 @@ pub(super) fn context() -> Option<&'static str> {
         super::translator::shadow_tiles::feed_context(&mut h);
         super::shader_replace::wave64::feed_context(&mut h);
         h.update(&super::code_digest::PIPELINE_HOST);
+        program::feed_context(&mut h);
         if super::sampler_order::on() {
             h.update(b"static sampler table ");
             h.update(super::sampler_table::version().as_bytes());
@@ -1261,6 +1275,36 @@ impl Plan {
         }
         let targets: HashSet<&String> =
             read.iter().filter(|(key, _)| quads.contains(key)).filter_map(|(_, targets)| targets.as_ref()).collect();
+        let prewarm = make::quad_prewarm::mode();
+        if prewarm != make::quad_prewarm::Mode::Recorded {
+            let added: Vec<String> = list
+                .iter()
+                .zip(&read)
+                .filter(|(_, (key, set))| {
+                    !quads.contains(key)
+                        && (prewarm == make::quad_prewarm::Mode::All || make::drawn_here(key))
+                        && set.as_ref().is_some_and(|s| prewarm == make::quad_prewarm::Mode::All || targets.contains(s))
+                })
+                .filter(|(item, _)| item.graphics().is_some_and(|g| g.takes_quad_mask()))
+                .map(|(_, (key, _))| key.clone())
+                .collect();
+            if !added.is_empty() {
+                tracing::info!(
+                    target: PRECOMPILE,
+                    added = added.len(),
+                    ?prewarm,
+                    "precompile: the quad mask variants the game makes ahead join the quad mask keys: those of the \
+                     pipelines this PC drew that can take the mask, on render targets a variant was drawn on \
+                     (COROQ_QUAD_PREWARM)"
+                );
+            }
+            quads.extend(added);
+        }
+        let targets: HashSet<&String> = if prewarm == make::quad_prewarm::Mode::All {
+            read.iter().filter(|(key, _)| quads.contains(key)).filter_map(|(_, targets)| targets.as_ref()).collect()
+        } else {
+            targets
+        };
         let mut jobs = Vec::new();
         let mut seen = HashSet::new();
         let mut done = Vec::new();

@@ -1049,6 +1049,12 @@ pub(crate) fn report_blob_pressure(seconds: f64) {
 
 pub(crate) fn compiled_total() -> u64 { blobs::compiled_total() }
 
+pub(crate) use blobs::{DriverWork, driver_work, take_longest_us as driver_work_longest_us};
+
+pub(crate) fn quad_prewarm_counts() -> [u64; 2] {
+    make::quad_prewarm::counts()
+}
+
 pub(crate) fn made_total() -> u64 { make::splash_counts().0 }
 
 pub(crate) fn launch_prepared() -> bool { make::launch_prepared() }
@@ -1078,6 +1084,7 @@ pub fn stop_making(limit: std::time::Duration) -> (u64, u64) {
 }
 
 pub fn save_pipeline_cache() {
+    crate::host::background_threads::work_at_end();
     make::stalls::save();
     make::recent::save();
     blobs::end();

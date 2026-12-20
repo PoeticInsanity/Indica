@@ -20,6 +20,15 @@ fn on() -> bool {
     })
 }
 
+fn in_world() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| in_world_asked(std::env::var("COROQ_DRIVER_BACKGROUND_IN_WORLD").ok().as_deref()))
+}
+
+fn in_world_asked(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
 fn always() -> bool {
     use crate::host::vendor_profile::{self, Lever};
     static ALWAYS: OnceLock<bool> = OnceLock::new();
@@ -29,18 +38,14 @@ fn always() -> bool {
     })
 }
 
-pub(super) fn held(r: &Room, was: bool) -> bool {
+fn held(r: &Room, was: bool) -> bool {
     room::margin_pressed(r.margin_mb, r.limit_mb, was)
-}
-
-pub(super) fn ask(r: &Room, was: bool) -> Option<bool> {
-    let now = held(r, was);
-    (now != was).then_some(now)
 }
 
 pub(super) const PERIOD: Duration = Duration::from_millis(250);
 
 static HELD: AtomicBool = AtomicBool::new(false);
+static MARGIN: AtomicBool = AtomicBool::new(false);
 static REFUSED: AtomicBool = AtomicBool::new(false);
 static CHANGES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 static AVAILABLE: AtomicU8 = AtomicU8::new(NOT_ASKED);
@@ -55,8 +60,8 @@ pub(crate) fn state() -> (bool, u64) {
 }
 
 pub(crate) fn availability() -> String {
-    if !on() && !always() {
-        return "off (COROQ_DRIVER_BACKGROUND_HOLD=0)".to_owned();
+    if !on() && !always() && !in_world() {
+        return "off (COROQ_DRIVER_BACKGROUND_HOLD=0, COROQ_DRIVER_BACKGROUND_IN_WORLD=0)".to_owned();
     }
     match AVAILABLE.load(Relaxed) {
         TAKEN => "the device takes it".to_owned(),
@@ -68,7 +73,7 @@ pub(crate) fn availability() -> String {
 
 pub(super) fn answer_name(code: i32) -> String {
     let name = match code as u32 {
-        0x887A_002D => "DXGI_ERROR_SDK_COMPONENT_MISSING, a component of the system the call needs is missing",
+        0x887A_002D => "DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode",
         0x887A_0004 => "DXGI_ERROR_UNSUPPORTED",
         0x8000_4001 => "E_NOTIMPL",
         0x8007_0057 => "E_INVALIDARG",
@@ -80,12 +85,12 @@ pub(super) fn answer_name(code: i32) -> String {
 
 pub(super) fn start() {
     static STARTED: std::sync::Once = std::sync::Once::new();
-    if !on() && !always() && !super::reserve::on() {
+    if !on() && !always() && !in_world() && !super::reserve::on() {
         return;
     }
     STARTED.call_once(|| {
         let made = std::thread::Builder::new().name("coroq-commit-watch".to_owned()).spawn(|| {
-            let mut probed = !on() && !always();
+            let mut probed = !on() && !always() && !in_world();
             loop {
                 if !probed {
                     probed = probe();
@@ -95,7 +100,7 @@ pub(super) fn start() {
                 if super::reserve::look(&r) {
                     r = super::caps::room_now();
                 }
-                if probed && on() && !always() && !REFUSED.load(Relaxed) {
+                if probed && (on() || in_world()) && !always() && !REFUSED.load(Relaxed) {
                     evaluate(&r);
                 }
             }
@@ -123,54 +128,96 @@ fn probe() -> bool {
             AVAILABLE.store(NO_DEVICE6, Relaxed);
             REFUSED.store(true, Relaxed);
             tracing::warn!(
-                "commit margin: the driver's background work cannot be held: the device has no ID3D12Device6 \
-                 (COROQ_DRIVER_BACKGROUND_HOLD)"
+                "driver background work: it cannot be held: the device has no ID3D12Device6 \
+                 (COROQ_DRIVER_BACKGROUND_HOLD, COROQ_DRIVER_BACKGROUND_IN_WORLD)"
             );
             return true;
         }
     };
-    let always = always();
-    let mode = if always {
-        D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK
-    } else {
-        D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED
-    };
-    match unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) } {
-        Ok(()) if always => {
-            AVAILABLE.store(TAKEN, Relaxed);
-            HELD.store(true, Relaxed);
-            CHANGES[0].fetch_add(1, Relaxed);
-            tracing::info!(
-                "driver background work: held for the whole run (COROQ_DRIVER_BACKGROUND_ALWAYS: on Intel cards, \
-                 0 off, 1 on)"
-            );
+    let set = |mode| unsafe { device.SetBackgroundProcessingMode(mode, D3D12_MEASUREMENTS_ACTION_KEEP_ALL, None, None) };
+    if always() {
+        match set(D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK) {
+            Ok(()) => {
+                AVAILABLE.store(TAKEN, Relaxed);
+                HELD.store(true, Relaxed);
+                CHANGES[0].fetch_add(1, Relaxed);
+                tracing::info!(
+                    "driver background work: held for the whole run (COROQ_DRIVER_BACKGROUND_ALWAYS: on Intel cards, \
+                     0 off, 1 on)"
+                );
+            }
+            Err(e) => refused_at_probe(e.code().0),
         }
+        return true;
+    }
+    match set(D3D12_BACKGROUND_PROCESSING_MODE_DISABLE_BACKGROUND_WORK)
+        .and_then(|()| set(D3D12_BACKGROUND_PROCESSING_MODE_ALLOWED))
+    {
         Ok(()) => {
             AVAILABLE.store(TAKEN, Relaxed);
             tracing::info!(
-                "commit margin: the device takes the hold of the driver's background work: held under the margin's \
-                 threshold, looked at every {} ms (COROQ_DRIVER_BACKGROUND_HOLD)",
+                margin = on(),
+                in_world = in_world(),
+                "driver background work: the device takes its hold: held {}, allowed elsewhere (menus, loading, the \
+                 preparation), looked at every {} ms (COROQ_DRIVER_BACKGROUND_IN_WORLD, COROQ_DRIVER_BACKGROUND_HOLD)",
+                hold_words(on(), in_world()),
                 PERIOD.as_millis()
             );
         }
-        Err(e) => {
-            ANSWER.store(e.code().0, Relaxed);
-            AVAILABLE.store(REFUSED_BY, Relaxed);
-            REFUSED.store(true, Relaxed);
-            tracing::warn!(
-                "commit margin: the device refuses the hold of the driver's background work ({}): the driver's \
-                 compiler keeps its background work under a low margin (COROQ_DRIVER_BACKGROUND_HOLD)",
-                answer_name(e.code().0)
-            );
-        }
+        Err(e) => refused_at_probe(e.code().0),
     }
     true
 }
 
+fn hold_words(margin: bool, world: bool) -> &'static str {
+    match (margin, world) {
+        (true, true) => "while the world is drawn and under the commit margin's threshold",
+        (false, true) => "while the world is drawn",
+        (true, false) => "under the commit margin's threshold",
+        (false, false) => "never",
+    }
+}
+
+fn refused_at_probe(code: i32) {
+    ANSWER.store(code, Relaxed);
+    AVAILABLE.store(REFUSED_BY, Relaxed);
+    REFUSED.store(true, Relaxed);
+    tracing::warn!(
+        "driver background work: the device refuses its hold ({}): the runtime's background threads keep compiling \
+         for the driver during play; the driver work line measures them (COROQ_DRIVER_BACKGROUND_IN_WORLD, \
+         COROQ_DRIVER_BACKGROUND_HOLD, COROQ_DRIVER_WORK_LOG)",
+        answer_name(code)
+    );
+}
+
+const SETTLE: Duration = Duration::from_secs(5);
+
+fn world_now() -> bool {
+    static SEEN: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let drawn_for = crate::diag::capture::world_drawn_for();
+    if drawn_for.is_some_and(|d| d >= SETTLE) {
+        *seen = Some(std::time::Instant::now());
+    }
+    world_held(drawn_for, seen.map(|at| at.elapsed()))
+}
+
+fn world_held(drawn_for: Option<Duration>, since_seen: Option<Duration>) -> bool {
+    drawn_for.is_some_and(|d| d >= SETTLE) || since_seen.is_some_and(|s| s < SETTLE)
+}
+
+fn wanted(margin: bool, world_on: bool, world_drawn: bool) -> bool {
+    margin || (world_on && world_drawn)
+}
+
 fn evaluate(r: &Room) {
-    let Some(now) = ask(r, HELD.load(Relaxed)) else {
+    let margin = on() && held(r, MARGIN.load(Relaxed));
+    MARGIN.store(margin, Relaxed);
+    let drawn = world_now();
+    let now = wanted(margin, in_world(), drawn);
+    if now == HELD.load(Relaxed) {
         return;
-    };
+    }
     let Ok(device) = device6() else {
         return;
     };
@@ -184,9 +231,11 @@ fn evaluate(r: &Room) {
             HELD.store(now, Relaxed);
             CHANGES[usize::from(!now)].fetch_add(1, Relaxed);
             tracing::info!(
-                "commit margin: the driver's background work (its compiler's later optimization of the live \
-                 pipelines) {}: margin {} MB, its threshold {} MB, {} of {} MB committed \
-                 (COROQ_DRIVER_BACKGROUND_HOLD)",
+                margin,
+                world = drawn,
+                "driver background work (the driver's later compiles of the live pipelines on the runtime's \
+                 threads) {}: margin {} MB, its threshold {} MB, {} of {} MB committed \
+                 (COROQ_DRIVER_BACKGROUND_IN_WORLD, COROQ_DRIVER_BACKGROUND_HOLD)",
                 if now { "held" } else { "allowed again" },
                 r.margin_mb,
                 room::threshold_mb(r.limit_mb),
@@ -199,10 +248,43 @@ fn evaluate(r: &Room) {
             AVAILABLE.store(REFUSED_BY, Relaxed);
             REFUSED.store(true, Relaxed);
             tracing::warn!(
-                "commit margin: the device refused to hold the driver's background work ({}); it stays the \
-                 driver's (COROQ_DRIVER_BACKGROUND_HOLD)",
+                "driver background work: the device refused its hold ({}); it stays the driver's \
+                 (COROQ_DRIVER_BACKGROUND_IN_WORLD, COROQ_DRIVER_BACKGROUND_HOLD)",
                 answer_name(e.code().0)
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{in_world_asked, wanted, world_held};
+    use std::time::Duration;
+
+    #[test]
+    fn the_hold_follows_the_world_or_the_margin() {
+        assert!(!wanted(false, true, false));
+        assert!(wanted(false, true, true));
+        assert!(!wanted(false, false, true));
+        assert!(wanted(true, false, false));
+        assert!(wanted(true, true, false));
+    }
+
+    #[test]
+    fn the_world_counts_after_five_seconds_drawn_and_until_five_seconds_gone() {
+        let s = Duration::from_secs;
+        assert!(!world_held(None, None));
+        assert!(!world_held(Some(s(4)), None));
+        assert!(world_held(Some(s(5)), Some(s(0))));
+        assert!(world_held(None, Some(s(4))));
+        assert!(!world_held(None, Some(s(5))));
+        assert!(!world_held(Some(s(1)), Some(s(9))));
+    }
+
+    #[test]
+    fn the_world_hold_is_on_unless_zero() {
+        assert!(in_world_asked(None));
+        assert!(in_world_asked(Some("1")));
+        assert!(!in_world_asked(Some(" 0 ")));
     }
 }

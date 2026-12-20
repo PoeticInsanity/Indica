@@ -1,5 +1,5 @@
 use std::sync::{Mutex, Once, OnceLock};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::System::Memory::WIN32_MEMORY_REGION_INFORMATION;
 
@@ -35,10 +35,7 @@ pub(crate) fn long_wait() {
     }
 }
 
-const RETRIM_EVERY_S: u32 = 30;
-
 static LOW_RAM: AtomicBool = AtomicBool::new(false);
-static PRESSURE_SECONDS: AtomicU32 = AtomicU32::new(0);
 static PRESSURE_RETRIMS: AtomicU64 = AtomicU64::new(0);
 
 fn pressure_retrim_on() -> bool {
@@ -48,8 +45,8 @@ fn pressure_retrim_on() -> bool {
         tracing::info!(
             on,
             "driver shader cache: under physical RAM pressure (free RAM or commit under 2 GB, until both are past 3 GB, \
-             RAM the shorter) its views are trimmed again at the onset and every {RETRIM_EVERY_S} s it lasts \
-             (COROQ_DRIVER_CACHE_PRESSURE_RETRIM: on unless 0)"
+             RAM the shorter) its views are trimmed again once, at the onset; not again while it lasts, since the \
+             driver would fault them back in at each later compile (COROQ_DRIVER_CACHE_PRESSURE_RETRIM: on unless 0)"
         );
         on
     })
@@ -60,9 +57,8 @@ fn ram_pressure(previous: bool, headroom: Option<(u64, u64)>) -> bool {
     commit.min(physical) < if previous { 3 << 30 } else { 2 << 30 }
 }
 
-fn retrims_on_pressure(was: bool, now: bool, headroom: Option<(u64, u64)>, seconds: u32) -> bool {
-    now && (!was || (seconds != 0 && seconds.is_multiple_of(RETRIM_EVERY_S)))
-        && headroom.is_some_and(|(commit, physical)| physical <= commit)
+fn retrims_on_pressure(was: bool, now: bool, headroom: Option<(u64, u64)>) -> bool {
+    now && !was && headroom.is_some_and(|(commit, physical)| physical <= commit)
 }
 
 pub(crate) fn second() {
@@ -74,16 +70,9 @@ pub(crate) fn second() {
     let was = LOW_RAM.load(Ordering::Relaxed);
     let ram = ram_pressure(was, headroom);
     LOW_RAM.store(ram, Ordering::Relaxed);
-    let seconds = if ram && was {
-        PRESSURE_SECONDS.fetch_add(1, Ordering::Relaxed).saturating_add(1)
-    } else {
-        PRESSURE_SECONDS.store(0, Ordering::Relaxed);
-        0
-    };
-    if retrims_on_pressure(was, ram, headroom, seconds) && request_retrim(super::make::recovering_preloads()) {
+    if retrims_on_pressure(was, ram, headroom) && request_retrim(super::make::recovering_preloads()) {
         let asked = PRESSURE_RETRIMS.fetch_add(1, Ordering::Relaxed) + 1;
         tracing::debug!(
-            seconds,
             asked,
             commit_free_mb = headroom.map_or(0, |(c, _)| c >> 20),
             ram_free_mb = headroom.map_or(0, |(_, p)| p >> 20),
@@ -831,25 +820,12 @@ mod tests {
     #[test]
     fn physical_pressure_onset_retrims_the_driver_cache() {
         let gib = 1 << 30;
-        assert!(retrims_on_pressure(false, true, Some((8 * gib, gib)), 0));
-        assert!(retrims_on_pressure(false, true, Some((gib, gib)), 0));
-        assert!(!retrims_on_pressure(false, true, Some((gib, 8 * gib)), 0));
-        assert!(!retrims_on_pressure(false, false, Some((8 * gib, gib)), 0));
-        assert!(!retrims_on_pressure(false, true, None, 0));
-    }
-
-    #[test]
-    fn sustained_physical_pressure_retrims_again_periodically() {
-        let gib = 1 << 30;
-        let short = Some((8 * gib, gib));
-        for s in 1..RETRIM_EVERY_S {
-            assert!(!retrims_on_pressure(true, true, short, s), "{s}");
-        }
-        assert!(retrims_on_pressure(true, true, short, RETRIM_EVERY_S));
-        assert!(retrims_on_pressure(true, true, short, 2 * RETRIM_EVERY_S));
-        assert!(!retrims_on_pressure(true, true, short, RETRIM_EVERY_S + 1));
-        assert!(!retrims_on_pressure(true, true, Some((gib, 8 * gib)), RETRIM_EVERY_S));
-        assert!(!retrims_on_pressure(true, false, short, RETRIM_EVERY_S));
+        assert!(retrims_on_pressure(false, true, Some((8 * gib, gib))));
+        assert!(retrims_on_pressure(false, true, Some((gib, gib))));
+        assert!(!retrims_on_pressure(false, true, Some((gib, 8 * gib))));
+        assert!(!retrims_on_pressure(true, true, Some((8 * gib, gib))));
+        assert!(!retrims_on_pressure(false, false, Some((8 * gib, gib))));
+        assert!(!retrims_on_pressure(false, true, None));
     }
 
     #[test]

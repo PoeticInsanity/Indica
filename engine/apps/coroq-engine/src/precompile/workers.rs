@@ -92,7 +92,7 @@ pub(super) fn split(asked: usize) -> Option<Split> {
 }
 
 fn dxcache_switch(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
+    value.is_some_and(|v| v.trim() == "1")
 }
 
 pub(super) struct Worker {
@@ -336,7 +336,9 @@ pub(super) fn run(
         jobs = total,
         disable_dxcache,
         "precompile: the jobs handed to {procs} workers, those of the same first shader together; the NVIDIA \
-         driver's own shader disk cache off in each (COROQ_PRECOMPILE_DISABLE_DXCACHE, =0 keeps it)"
+         driver's own shader disk cache {} in each, the cache the game's program reads its compiled pipelines from \
+         (COROQ_PRECOMPILE_DISABLE_DXCACHE: kept unless 1)",
+        if disable_dxcache { "off" } else { "kept" }
     );
     PROCS.store(procs, Ordering::Relaxed);
     THREADS.store(split.threads, Ordering::Relaxed);

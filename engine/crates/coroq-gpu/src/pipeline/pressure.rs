@@ -12,6 +12,23 @@ const POLL: Duration = Duration::from_millis(100);
 const MAX_PAUSE: Duration = Duration::from_secs(5);
 const FOR_BAKES_MB: u64 = 768;
 const FOR_DRAWS_MOST: usize = 2;
+const DRAWS_FLOOR_MB: u64 = 1024;
+
+fn draws_floor_mb() -> u64 {
+    static MB: OnceLock<u64> = OnceLock::new();
+    *MB.get_or_init(|| floor_of(std::env::var("COROQ_COMPILE_FOR_DRAWS_FLOOR_MB").ok().as_deref()))
+}
+
+fn floor_of(value: Option<&str>) -> u64 {
+    value.and_then(|v| v.trim().parse().ok()).filter(|&mb| mb > 0).unwrap_or(DRAWS_FLOOR_MB)
+}
+
+fn draws_kept(margin: u64) -> usize {
+    match margin.checked_sub(IMMEDIATE_MB) {
+        None => 1,
+        Some(over) => (1 + (over / MB_PER_WORKER) as usize).min(FOR_DRAWS_MOST),
+    }
+}
 
 fn enabled(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
@@ -24,9 +41,12 @@ fn for_draws_on() -> bool {
         tracing::info!(
             target: coroq_base::logging::PRECOMPILE,
             on,
-            "pipeline compilation memory: under {RESERVE_MB} MB of margin, up to {FOR_DRAWS_MOST} compiles are kept \
-             for the pipelines a draw or a dispatch waits for while the margin holds {IMMEDIATE_MB} MB, and one for a \
-             one-time bake while it holds {FOR_BAKES_MB} MB (COROQ_COMPILE_FOR_DRAWS=0: none)"
+            "pipeline compilation memory: under {RESERVE_MB} MB of margin, one compile is kept for the pipelines a \
+             draw or a dispatch waits for while the margin holds {} MB and {FOR_DRAWS_MOST} from {} MB, and one for a \
+             one-time bake while it holds {FOR_BAKES_MB} MB (COROQ_COMPILE_FOR_DRAWS=0: none; \
+             COROQ_COMPILE_FOR_DRAWS_FLOOR_MB: the first one's floor)",
+            draws_floor_mb(),
+            IMMEDIATE_MB + MB_PER_WORKER
         );
         on
     })
@@ -160,8 +180,8 @@ impl State {
             }
         };
         let room = s.total != 0 && s.ram >= 1024 && s.address >= 1024 && for_draws_on();
-        let for_draws = if slots == 0 && room && s.margin >= IMMEDIATE_MB {
-            (1 + ((s.margin - IMMEDIATE_MB) / MB_PER_WORKER) as usize).min(FOR_DRAWS_MOST)
+        let for_draws = if slots == 0 && room && s.margin >= draws_floor_mb().min(IMMEDIATE_MB) {
+            draws_kept(s.margin)
         } else {
             slots
         };
@@ -447,6 +467,21 @@ mod kept_for_draws {
         let _ = state.step(sample(1000, 30 * 1024), now + Duration::from_secs(13));
         assert!(state.background_expired(now + Duration::from_secs(18)));
         assert!(state.expired(now + Duration::from_secs(18)));
+    }
+
+    #[test]
+    fn a_draw_keeps_one_compile_from_a_gigabyte_of_margin() {
+        let now = Instant::now();
+        let mut state = State::default();
+        let (_, slots) = state.step(sample(1362, 30 * 1024), now);
+        assert_eq!(state.kept(slots, For::Draw), 1);
+        assert_eq!(state.kept(slots, For::Background), 0);
+        assert!(!state.expired(now + MAX_PAUSE));
+        assert_eq!(draws_kept(1024), 1);
+        assert_eq!(draws_kept(2048), FOR_DRAWS_MOST);
+        assert_eq!(floor_of(None), DRAWS_FLOOR_MB);
+        assert_eq!(floor_of(Some("1536")), 1536);
+        assert_eq!(floor_of(Some("0")), DRAWS_FLOOR_MB);
     }
 
     #[test]

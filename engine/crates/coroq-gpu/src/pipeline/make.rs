@@ -34,6 +34,8 @@ mod listed_ahead;
 
 mod world_load;
 
+pub(super) mod quad_prewarm;
+
 pub(crate) struct Pending {
     shaders: Vec<Arc<Shader>>,
     pub(crate) graphics: Option<Arc<GraphicsState>>,
@@ -1238,7 +1240,17 @@ pub(crate) fn created(p: Pending) -> Arc<Pending> {
         }
         queue(&p);
     }
+    if background::phases_were_built() && quad_prewarm::for_created(&p) {
+        let quad = shared(Pending::quad_of(&p));
+        if !launcher_ready() || !warm_skip::skips(&quad) {
+            queue(&quad);
+        }
+    }
     p
+}
+
+pub(super) fn drawn_here(key: &str) -> bool {
+    drawn::drawn_here(key)
 }
 
 mod dispatched {
@@ -1482,6 +1494,7 @@ fn listed() {
         let containers = super::created::containers();
         let quads = quads_known();
         let target_sets = super::created::variant_targets(&list, &quads);
+        quad_prewarm::set_targets(&target_sets);
         let [mut queued, mut variants, mut without_shader, mut skipped, mut left] = [0u64; 5];
         let mut resolution = super::created::Resolution::default();
         let mut pending = [0u64; 2];
@@ -2884,6 +2897,10 @@ mod drawn {
         known().set.contains(key)
     }
 
+    pub(super) fn drawn_here(key: &str) -> bool {
+        known().mine.contains(key)
+    }
+
     struct Later {
         waiting: Option<HashMap<String, Arc<Pending>>>,
         queued: bool,
@@ -2954,7 +2971,7 @@ mod drawn {
             return;
         }
         keep_one(p);
-        if p.base.is_none() && quads().contains(&p.key) {
+        if p.base.is_none() && (quads().contains(&p.key) || super::quad_prewarm::for_drawn(p)) {
             let quad = super::shared(Pending::quad_of(p));
             if keep_one(&quad) {
                 QUADS_QUEUED.fetch_add(1, Ordering::Relaxed);
@@ -3019,7 +3036,9 @@ mod drawn {
         tracing::info!(
             quad_mask_variants = QUADS_QUEUED.load(Ordering::Relaxed),
             bases_with_a_variant_drawn = quads().len(),
-            "pipelines: of those queued after the hold, the quad mask variants an earlier run drew, each behind its pipeline"
+            of_bases_drawn_here = super::quad_prewarm::counts()[0],
+            "pipelines: of those queued after the hold, the quad mask variants an earlier run drew or whose pipeline \
+             this PC drew (COROQ_QUAD_PREWARM), each behind its pipeline"
         );
     }
 

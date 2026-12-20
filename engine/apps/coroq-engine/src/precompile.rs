@@ -483,7 +483,7 @@ fn precompile(
                 d3d12x::shader_replace::open().map_err(anyhow::Error::msg)?;
             }
             let (mut last, mut said) = (Instant::now(), Instant::now());
-            plan.build(&STOP, |done, failed| {
+            let built = plan.build(&STOP, |done, failed| {
                 if done == total || last.elapsed() >= Duration::from_millis(200) {
                     let at_work = plan.at_work();
                     progress.at_work(at_work);
@@ -497,7 +497,14 @@ fn precompile(
                     last = Instant::now();
                 }
                 Ok(())
-            })?
+            })?;
+            if total > 0
+                && !STOP.load(Ordering::Acquire)
+                && let Some(said) = offline::drain_driver_work()
+            {
+                tracing::info!(target: PRECOMPILE, "precompile: {said}");
+            }
+            built
         }
     };
     if let Some(w) = worker {

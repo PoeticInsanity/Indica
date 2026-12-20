@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 use windows_sys::Win32::System::SystemInformation::SYSTEM_CPU_SET_INFORMATION_0_0 as CpuSet;
@@ -103,6 +103,38 @@ pub(super) fn last_processors(mask: usize) -> Vec<u32> {
     (0..usize::BITS).rev().filter(|&i| mask & (1 << i) != 0).take(n).collect()
 }
 
+pub(super) fn last_cores(mask: usize, cores: &[(u32, u8)]) -> Vec<u32> {
+    let n = if mask.count_ones() >= 4 { 2 } else { 1 };
+    let mut seen = Vec::new();
+    let mut picked = Vec::new();
+    for i in (0..usize::BITS).rev().filter(|&i| mask & (1 << i) != 0) {
+        if let Some(&(_, core)) = cores.iter().find(|&&(logical, _)| logical == i) {
+            if seen.contains(&core) {
+                continue;
+            }
+            seen.push(core);
+        }
+        picked.push(i);
+        if picked.len() == n {
+            break;
+        }
+    }
+    picked
+}
+
+fn cores_apart() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_DRIVER_BG_CORES").map_or(true, |v| v.trim() != "0"))
+}
+
+fn chosen_processors(mask: usize) -> Vec<u32> {
+    if !cores_apart() {
+        return last_processors(mask);
+    }
+    let cores: Vec<(u32, u8)> = cpu_sets().iter().map(|s| (s.logical, s.core)).collect();
+    if cores.is_empty() { last_processors(mask) } else { last_cores(mask, &cores) }
+}
+
 static SET: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn said() -> String {
@@ -120,14 +152,21 @@ pub(super) fn start() {
     STARTED.call_once(|| {
         let first = placement();
         let measure = load::enabled(std::env::var("COROQ_DRIVER_BG_LOAD").ok().as_deref());
+        let work = load::work_on(std::env::var("COROQ_DRIVER_WORK_LOG").ok().as_deref());
         let policy = if first == Mode::Low { "low" } else { "off" };
         tracing::info!(
             target: "coroq_gpu::host",
-            "driver background settings: COROQ_DRIVER_BG_THREADS={policy} COROQ_DRIVER_BG_LOAD={}",
-            u8::from(measure)
+            "driver background settings: COROQ_DRIVER_BG_THREADS={policy} COROQ_DRIVER_BG_LOAD={} \
+             COROQ_DRIVER_WORK_LOG={} COROQ_DRIVER_BG_CORES={}",
+            u8::from(measure),
+            u8::from(work),
+            u8::from(cores_apart())
         );
         let watched = if PREPARATION.load(Relaxed) { Mode::Low } else { first };
-        let Some(mut watch) = Watch::new(watched, measure) else {
+        if work {
+            *MINUTE.lock().unwrap_or_else(|e| e.into_inner()) = Some(load::Minute::new());
+        }
+        let Some(mut watch) = Watch::new(watched, measure || work) else {
             return;
         };
         let made = std::thread::Builder::new()
@@ -146,6 +185,26 @@ pub(super) fn start() {
     });
 }
 
+static MINUTE: Mutex<Option<load::Minute>> = Mutex::new(None);
+
+pub(crate) fn busy_ticks() -> u64 {
+    our_threads().into_iter().filter_map(load::read).map(|t| t.ticks()).sum()
+}
+
+pub(crate) fn work_at_end() {
+    if let Some(minute) = MINUTE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        minute.pass(&our_threads(), load::read, true);
+    }
+}
+
+fn minute_pass(threads: &[u32]) {
+    if let Ok(mut guard) = MINUTE.try_lock()
+        && let Some(minute) = guard.as_mut()
+    {
+        minute.pass(threads, load::read, false);
+    }
+}
+
 struct Watch {
     done: Option<HashMap<u32, i32>>,
     sampler: Option<load::Sampler>,
@@ -156,9 +215,10 @@ impl Watch {
         if placement == Mode::Off && !measure {
             return None;
         }
+        let sampled = load::enabled(std::env::var("COROQ_DRIVER_BG_LOAD").ok().as_deref());
         Some(Self {
             done: (placement == Mode::Low).then(HashMap::new),
-            sampler: measure.then(load::Sampler::default),
+            sampler: sampled.then(load::Sampler::default),
         })
     }
 
@@ -179,13 +239,14 @@ impl Watch {
         if let Some(sampler) = &mut self.sampler {
             sampler.report(threads, read);
         }
+        minute_pass(threads);
         placed
     }
 }
 
 fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
     done.retain(|t, _| threads.contains(t));
-    let processors = last_processors(allowed_mask());
+    let processors = chosen_processors(allowed_mask());
     let sets = cpu_set_ids(&processors);
     let mut now = 0;
     for &thread in threads {
@@ -206,7 +267,9 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
                 processors = ?processors,
                 cpu_sets = ?sets,
                 "driver background threads: {now} threads named \"{PREFIX} N\" set to the idle priority and to the \
-                 logical processors {processors:?} (COROQ_DRIVER_BG_THREADS=low; off leaves them as they are)"
+                 logical processors {processors:?}, {} (COROQ_DRIVER_BG_THREADS=low; off leaves them as they are; \
+                 COROQ_DRIVER_BG_CORES=0 takes the last logical processors as they come)",
+                if cores_apart() { "one per core" } else { "the last ones" }
             );
         } else {
             tracing::debug!(target: "coroq_gpu::host", threads = now, "driver background threads: more set");
@@ -244,11 +307,31 @@ fn allowed_mask() -> usize {
     if unsafe { GetProcessAffinityMask(GetCurrentProcess(), &mut process, &mut system) } != 0 { process } else { 0 }
 }
 
-fn selected_id(processors: &[u32], set: &CpuSet) -> Option<u32> {
-    (set.Group == 0 && processors.contains(&u32::from(set.LogicalProcessorIndex))).then_some(set.Id)
+#[derive(Clone, Copy)]
+struct Logical {
+    id: u32,
+    logical: u32,
+    core: u8,
+}
+
+fn in_first_group(set: &CpuSet) -> Option<u32> {
+    (set.Group == 0).then(|| u32::from(set.LogicalProcessorIndex))
 }
 
 fn cpu_set_ids(processors: &[u32]) -> Vec<u32> {
+    cpu_sets()
+        .iter()
+        .filter(|s| processors.contains(&s.logical))
+        .map(|s| s.id)
+        .collect()
+}
+
+fn cpu_sets() -> &'static [Logical] {
+    static SETS: OnceLock<Vec<Logical>> = OnceLock::new();
+    SETS.get_or_init(read_cpu_sets)
+}
+
+fn read_cpu_sets() -> Vec<Logical> {
     use windows_sys::Win32::System::SystemInformation::{
         CpuSetInformation, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION,
     };
@@ -265,7 +348,7 @@ fn cpu_set_ids(processors: &[u32]) -> Vec<u32> {
         return Vec::new();
     }
     let bytes = buffer.as_ptr().cast::<u8>();
-    let mut ids = Vec::new();
+    let mut sets = Vec::new();
     let mut at = 0usize;
     while at + size_of::<u32>() * 2 <= length as usize {
         let entry = unsafe { &*bytes.add(at).cast::<SYSTEM_CPU_SET_INFORMATION>() };
@@ -274,13 +357,13 @@ fn cpu_set_ids(processors: &[u32]) -> Vec<u32> {
         }
         if entry.Type == CpuSetInformation {
             let set = unsafe { entry.Anonymous.CpuSet };
-            if let Some(id) = selected_id(processors, &set) {
-                ids.push(id);
+            if let Some(logical) = in_first_group(&set) {
+                sets.push(Logical { id: set.Id, logical, core: set.CoreIndex });
             }
         }
         at += entry.Size as usize;
     }
-    ids
+    sets
 }
 
 fn set(thread: u32, sets: &[u32]) -> Option<i32> {
@@ -353,5 +436,21 @@ unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
         let name = String::from_utf16_lossy(std::slice::from_raw_parts(text, n));
         windows_sys::Win32::Foundation::LocalFree(text.cast());
         name
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{last_cores, last_processors};
+
+    #[test]
+    fn the_two_threads_go_to_two_cores_not_to_one_core_twice() {
+        let cores: Vec<(u32, u8)> = (0..32).map(|i| (i, (i / 2) as u8)).collect();
+        assert_eq!(last_processors(u32::MAX as usize), vec![31, 30]);
+        assert_eq!(last_cores(u32::MAX as usize, &cores), vec![31, 29]);
+        let plain: Vec<(u32, u8)> = (0..8).map(|i| (i, i as u8)).collect();
+        assert_eq!(last_cores(0xff, &plain), vec![7, 6]);
+        assert_eq!(last_cores(0b11, &cores), vec![1]);
+        assert_eq!(last_cores(0xff, &[]), vec![7, 6]);
     }
 }

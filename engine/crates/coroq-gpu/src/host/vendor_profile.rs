@@ -85,6 +85,7 @@ pub(crate) enum Lever {
     IndirectMeshGuard,
     ArcPermBytes,
     DriverBackgroundAlways,
+    PrepPerExe,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -109,7 +110,7 @@ const fn row(lever: Lever, switch: &'static str, columns: [Setting; 4]) -> Row {
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 35] = [
+pub(crate) const TABLE: [Row; 36] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -145,6 +146,7 @@ pub(crate) const TABLE: [Row; 35] = [
     row(Lever::IndirectMeshGuard, "COROQ_INDIRECT_MESH_GUARD", [Off, Off, Off, Off]),
     row(Lever::ArcPermBytes, "COROQ_ARC_PERM_BYTES", [Off, On, Off, Off]),
     row(Lever::DriverBackgroundAlways, "COROQ_DRIVER_BACKGROUND_ALWAYS", [Off, On, Off, Off]),
+    row(Lever::PrepPerExe, "COROQ_PREP_PER_EXE", [Off, Off, On, Off]),
 ];
 
 impl Lever {

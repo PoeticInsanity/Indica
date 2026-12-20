@@ -261,6 +261,10 @@ impl GraphicsState {
         format!("{:?} {}", self.targets, self.depth_format.0)
     }
 
+    pub(crate) fn takes_quad_mask(&self) -> bool {
+        self.depth.DepthEnable.as_bool() && self.topology == D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE && self.samples.Count == 1
+    }
+
     pub(crate) fn color_targets(&self) -> u32 {
         self.targets.NumRenderTargets
     }
