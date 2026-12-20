@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use coroq_game::task_graph::{CodeRange, TaskGraph, for_image};
 use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
-use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::System::Threading::{GetCurrentThread, GetCurrentThreadId, GetThreadPriority, SetThreadPriority};
 
 mod pool;
 mod watch;
@@ -166,6 +166,32 @@ pub(super) fn install(hash: &str, base: usize) {
     }
 }
 
+const MAIN_PRIORITY: i32 = 1;
+
+fn main_priority(value: Option<&str>) -> Option<i32> {
+    match value.map(str::trim) {
+        Some("0" | "off" | "false" | "no") => None,
+        _ => Some(MAIN_PRIORITY),
+    }
+}
+
+#[cold]
+fn raise_frame_thread() {
+    let Some(target) = main_priority(std::env::var("COROQ_MAIN_PRIORITY").ok().as_deref()) else {
+        return;
+    };
+    let saved = unsafe { GetLastError() };
+    let thread = unsafe { GetCurrentThread() };
+    let before = unsafe { GetThreadPriority(thread) };
+    let raised = before < target && unsafe { SetThreadPriority(thread, target) } != 0;
+    unsafe { SetLastError(saved) };
+    tracing::info!(
+        before,
+        raised,
+        "task graph: the title's frame thread runs above normal from its first join (COROQ_MAIN_PRIORITY=0: as the title sets it)"
+    );
+}
+
 #[unsafe(naked)]
 unsafe extern "system" fn entry(_graph: usize) -> usize {
     core::arch::naked_asm!("mov rdx, [rsp]", "jmp {join}", join = sym finish)
@@ -179,8 +205,11 @@ unsafe extern "system" fn finish(graph: usize, caller: usize) -> usize {
         return run();
     };
     let tid = unsafe { GetCurrentThreadId() };
-    if caller == binding.frame_return && FRAME_THREAD.load(Ordering::Relaxed) == 0 {
-        let _ = FRAME_THREAD.compare_exchange(0, tid, Ordering::Relaxed, Ordering::Relaxed);
+    if caller == binding.frame_return
+        && FRAME_THREAD.load(Ordering::Relaxed) == 0
+        && FRAME_THREAD.compare_exchange(0, tid, Ordering::Relaxed, Ordering::Relaxed).is_ok()
+    {
+        raise_frame_thread();
     }
     if tid != FRAME_THREAD.load(Ordering::Relaxed) {
         return run();

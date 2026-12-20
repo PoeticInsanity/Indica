@@ -29,7 +29,7 @@ pub(super) fn prebuilt_on() -> bool {
             frame_mb = FRAME_BYTES >> 20,
             frame_past_target_mb = FRAME_BYTES_PRESSED >> 20,
             "host ray tracing: rehydrated bottom levels {} ({switch}: 1 on, 0 off; NVIDIA under Windows by default; \
-             COROQ_RT_COMPACT_MOST: copies a call at most)",
+             COROQ_RT_COMPACT_MOST: copies a frame at most, shared by every call, COROQ_RT_COMPACT_PER_FRAME=0: a call)",
             if on {
                 "built with ALLOW_COMPACTION and compacted once their build has run, with no wait; a title build waits \
                  8 frames, the sources copied a frame are bounded by their bytes, and past the card's target the \
@@ -115,26 +115,47 @@ const FRAME_BYTES_PRESSED: u64 = 128 << 20;
 pub(super) struct Budget {
     frame: u64,
     bytes: u64,
+    copies: usize,
+}
+
+pub(super) fn per_frame() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_RT_COMPACT_PER_FRAME").map_or(true, |s| s.trim() != "0"))
 }
 
 impl Budget {
     pub(super) const fn new() -> Budget {
-        Budget { frame: 0, bytes: 0 }
+        Budget { frame: 0, bytes: 0, copies: 0 }
     }
 
-    pub(super) fn reserve(&mut self, frame: u64, pressure: bool, found: &mut Vec<Candidate>) {
+    fn turn(&mut self, frame: u64) {
         if self.frame < frame {
             self.frame = frame;
             self.bytes = 0;
+            self.copies = 0;
         }
+    }
+
+    pub(super) fn copies_left(&mut self, frame: u64, pressure: bool, most: usize) -> usize {
+        self.turn(frame);
         let limit = if pressure { FRAME_BYTES_PRESSED } else { FRAME_BYTES };
+        if self.bytes >= limit { 0 } else { most.saturating_sub(self.copies) }
+    }
+
+    pub(super) fn reserve(&mut self, frame: u64, pressure: bool, found: &mut Vec<Candidate>) -> Option<u64> {
+        self.turn(frame);
+        let limit = if pressure { FRAME_BYTES_PRESSED } else { FRAME_BYTES };
+        let mut cut = None;
         for (i, c) in found.iter().enumerate() {
             if self.bytes != 0 && self.bytes.saturating_add(c.old_len) > limit {
+                cut = Some(c.name);
                 found.truncate(i);
                 break;
             }
             self.bytes += c.old_len;
         }
+        self.copies += found.len();
+        cut
     }
 }
 
@@ -289,8 +310,24 @@ mod tests {
         budget.reserve(2, false, &mut found);
         assert_eq!(lengths(&found), [125 * mib]);
         let mut calm = vec![candidate(64 * mib, 256), candidate(mib, 512)];
-        budget.reserve(3, false, &mut calm);
+        assert_eq!(budget.reserve(3, false, &mut calm), Some(mib));
         assert_eq!(lengths(&calm), [64 * mib]);
+    }
+
+    #[test]
+    fn the_copies_and_bytes_of_a_frame_are_shared_by_every_call() {
+        let mib = 1 << 20;
+        let candidate = |name, old_len| Candidate { name, build: 0, old_len, size: 256, title: false };
+        let mut budget = Budget::new();
+        assert_eq!(budget.copies_left(5, false, 64), 64);
+        let mut first: Vec<Candidate> = (0..60).map(|n| candidate(n, mib / 2)).collect();
+        assert_eq!(budget.reserve(5, false, &mut first), None);
+        assert_eq!(budget.copies_left(5, false, 64), 4);
+        let mut second: Vec<Candidate> = (100..140).map(|n| candidate(n, mib)).collect();
+        assert_eq!(budget.reserve(5, false, &mut second), Some(134));
+        assert_eq!(second.len(), 34);
+        assert_eq!(budget.copies_left(5, false, 64), 0);
+        assert_eq!(budget.copies_left(6, false, 64), 64);
     }
 
     #[test]

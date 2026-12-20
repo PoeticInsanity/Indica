@@ -16,7 +16,53 @@ use crate::host::vendor_profile::{self, Lever};
 
 const BLOCK: u32 = 256;
 const IDLE_FRAMES: u64 = 4;
+const ROOMY_IDLE_FRAMES: u64 = 32;
+const TIGHT_IDLE_FRAMES: u64 = 8;
 const SWEEP_FRAMES: u64 = 4;
+
+fn idle_asked(value: Option<&str>) -> Option<u64> {
+    value?.trim().parse::<u64>().ok().map(|n| n.clamp(IDLE_FRAMES, 256))
+}
+
+fn idle_frames() -> u64 {
+    static ASKED: OnceLock<Option<u64>> = OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        let asked = idle_asked(std::env::var("COROQ_VIEW_IDLE_FRAMES").ok().as_deref());
+        tracing::info!(
+            "staged views: a view no list used is let go after {} frames (COROQ_VIEW_IDLE_FRAMES; unset: {ROOMY_IDLE_FRAMES}, \
+             {TIGHT_IDLE_FRAMES} on a card budget under 10 GB, {IDLE_FRAMES} while the card is past its target or the staging \
+             slots are nearly all taken)",
+            asked.map_or_else(|| "a number set by the card".to_owned(), |n| n.to_string())
+        );
+        asked
+    });
+    asked.unwrap_or_else(|| if crate::memory::card_budget::tight_budget() { TIGHT_IDLE_FRAMES } else { ROOMY_IDLE_FRAMES })
+}
+
+fn slots_pressed(slots: u32, next: u32, back: impl FnOnce() -> usize) -> bool {
+    let untouched = slots.saturating_sub(next.min(slots));
+    if untouched >= slots / 4 {
+        return false;
+    }
+    (untouched as usize).saturating_add(back()) < (slots / 8) as usize
+}
+
+fn card_pressed(figures: Option<crate::memory::card_budget::Figures>) -> bool {
+    figures.is_some_and(|f| f.budget != 0 && f.used > f.target())
+}
+
+pub(super) fn idle_now() -> u64 {
+    let configured = idle_frames();
+    if configured <= IDLE_FRAMES || card_pressed(crate::memory::card_budget::figures()) {
+        return IDLE_FRAMES.min(configured);
+    }
+    match heap() {
+        Some(h) if slots_pressed(h.slots, h.next.load(Relaxed), || h.free.lock().unwrap_or_else(|e| e.into_inner()).len()) => {
+            IDLE_FRAMES
+        }
+        _ => configured,
+    }
+}
 const FRAMED_MOST: usize = 1 << 15;
 const LOG: usize = 1 << 18;
 const LOG_SHORT: usize = 4096;
@@ -2210,6 +2256,7 @@ pub(crate) fn line(frames: f64) {
             views.len()
         );
     }
+    let idle = idle_now();
     let ranged = RANGED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, Ranged::len);
     let ranged_placed = RANGED_PLACED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, Ranged::len);
     let placed: usize =
@@ -2229,7 +2276,7 @@ pub(crate) fn line(frames: f64) {
          kept views of table entries, {:.1} kept by address and {:.1} views of per-frame memory), {:.1} staged views \
          they cleared at the event and {:.1} kept by address they met at the event, {:.1} met by one while made, {:.1} \
          kept by address found met at a use; let go {:.1} \
-         kept views of table entries and {:.1} kept by address (idle {IDLE_FRAMES} frames, or cleared); now {kept} kept \
+         kept views of table entries and {:.1} kept by address (idle {idle} frames, or cleared); now {kept} kept \
          views of table entries ({ranged} with a range), {placed} kept by address ({ranged_placed} with a range), {taken} of \
          {slots} staging slots handed out ({back} given back)",
         per(N::Made + 0) + per(N::Made + 1) + per(N::Made + 2) + per(N::Made + 3) + per(N::Nulls.into()),

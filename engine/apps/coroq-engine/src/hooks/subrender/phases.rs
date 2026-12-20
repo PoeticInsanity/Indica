@@ -27,6 +27,7 @@ use windows_sys::Win32::System::Threading::{
 struct Bound {
     base: usize,
     queue_lock: extern "system" fn(usize) -> usize,
+    queue_unlock: extern "system" fn(usize) -> usize,
     set_event: extern "system" fn(usize) -> usize,
     run_task: extern "system" fn(usize, usize, usize) -> u64,
     ring: usize,
@@ -41,6 +42,8 @@ struct Bound {
     weights_by_id: &'static [(usize, u32, u32)],
     threads: u32,
     raise: bool,
+    raise_every_part: bool,
+    seat: Option<i32>,
     placed: Instant,
 }
 
@@ -90,6 +93,7 @@ fn bound() -> &'static Bound {
 }
 
 static ORDERING: AtomicBool = AtomicBool::new(false);
+static WAKE_AFTER_UNLOCK: AtomicBool = AtomicBool::new(false);
 static FAST_PICK: AtomicBool = AtomicBool::new(false);
 static REVISION: AtomicU64 = AtomicU64::new(0);
 static SEGMENT: AtomicU64 = AtomicU64::new(0);
@@ -101,7 +105,10 @@ static AHEAD: Ahead = Ahead::new();
 
 thread_local! {
     static RUNS_AHEAD: Cell<bool> = const { Cell::new(false) };
+    static SEATED: Cell<bool> = const { Cell::new(false) };
 }
+
+static SEATS: AtomicU64 = AtomicU64::new(0);
 
 const MOST_HELD: usize = 16;
 static HELD: [AtomicUsize; MOST_HELD] = [const { AtomicUsize::new(0) }; MOST_HELD];
@@ -138,10 +145,17 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     } else {
         unsafe { schedule::phase_of(task, &b.layout) }
     };
+    if let Some(seat) = b.seat
+        && !SEATED.replace(true)
+    {
+        seat_thread(seat);
+    }
     let running = phase.and_then(|p| split::begin(p.at));
     let part = running.as_ref().map(split::Running::part);
-    let critical = phase.is_some_and(|p| schedule::critical(&p, b.base, b.lighting, b.rt_bvh))
-        || part.is_some_and(split::Part::raised);
+    let critical = match running.as_ref() {
+        Some(running) => running.raised(b.raise_every_part),
+        None => phase.is_some_and(|p| schedule::critical(&p, b.base, b.lighting, b.rt_bvh)),
+    };
     let raised = if b.raise && critical {
         schedule::raise(&mut CurrentThread, schedule::RAISED)
     } else {
@@ -169,6 +183,15 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
     result
 }
 
+#[cold]
+fn seat_thread(seat: i32) {
+    let error = unsafe { GetLastError() };
+    if let Raise::From(_) = schedule::raise(&mut CurrentThread, seat) {
+        SEATS.fetch_add(1, Ordering::Relaxed);
+    }
+    unsafe { SetLastError(error) };
+}
+
 fn put_back(raised: Raise) {
     let error = unsafe { GetLastError() };
     if !schedule::restore(&mut CurrentThread, raised) {
@@ -180,16 +203,21 @@ fn put_back(raised: Raise) {
 fn record(b: &Bound, phase: Phase, part: Option<split::Part>, took: Duration) {
     let rva = part.map_or(phase.function.wrapping_sub(b.base), split::Part::duration_rva);
     let key = schedule::duration_key(rva, phase.id);
-    let fast = FAST_PICK.load(Ordering::Relaxed);
-    if fast {
+    let Some(slot) = schedule::duration_slot(&DURATION_KEYS, key, true) else {
+        return;
+    };
+    let micros = u64::try_from(took.as_micros()).unwrap_or(u64::MAX);
+    let last = DURATIONS[slot].load(Ordering::Relaxed);
+    let next = schedule::smoothed(last, micros);
+    if next == last {
+        return;
+    }
+    let bump = FAST_PICK.load(Ordering::Relaxed) && schedule::shift_matters(last, next);
+    if bump {
         REVISION.fetch_add(1, Ordering::AcqRel);
     }
-    if let Some(slot) = schedule::duration_slot(&DURATION_KEYS, key, true) {
-        let micros = u64::try_from(took.as_micros()).unwrap_or(u64::MAX);
-        let last = DURATIONS[slot].load(Ordering::Relaxed);
-        DURATIONS[slot].store(schedule::smoothed(last, micros), Ordering::Relaxed);
-    }
-    if fast {
+    DURATIONS[slot].store(next, Ordering::Relaxed);
+    if bump {
         REVISION.fetch_add(WRITE_DONE - 1, Ordering::Release);
     }
 }
@@ -237,8 +265,16 @@ extern "system" fn wave_locked(mutex: usize) -> usize {
     let woken = HELD_LEN.load(Ordering::Acquire);
     if ORDERING.load(Ordering::Acquire) && woken > 0 {
         unsafe { hand_out(b, woken) };
-        set_held_wakes();
+        if !WAKE_AFTER_UNLOCK.load(Ordering::Acquire) {
+            set_held_wakes();
+        }
     }
+    result
+}
+
+extern "system" fn wave_unlocked(mutex: usize) -> usize {
+    let result = (bound().queue_unlock)(mutex);
+    set_held_wakes();
     result
 }
 
@@ -248,7 +284,9 @@ unsafe fn hand_out(b: &Bound, woken: usize) {
     if FAST_PICK.load(Ordering::Relaxed) {
         SEGMENT.store(0, Ordering::Relaxed);
     }
-    if ahead == 0 {
+    let order = split::LightingOrder::current();
+    let first = split::first_in_wave();
+    if ahead == 0 && order.is_none() && first.is_none() {
         return;
     }
     let mut ring = unsafe { b.ring() };
@@ -256,11 +294,12 @@ unsafe fn hand_out(b: &Bound, woken: usize) {
     let Some(went) = schedule::reorder_wave(&mut ring, pinned, ahead, queued) else {
         return;
     };
-    if let Some(order) = split::LightingOrder::current() {
-        let wave = ring.wave();
+    let wave = ring.wave();
+    let pinned = pinned.min(wave);
+    if let Some(order) = order {
         let mut ready = [(0usize, 0usize); MOST_SLOTS];
         let mut n = 0;
-        for k in pinned.min(wave)..wave {
+        for k in pinned..wave {
             let (q, phase) = unsafe { b.queued(ring.task(k)) };
             if q.ahead_weight() != 0 {
                 ready[n] = (k, phase);
@@ -268,6 +307,17 @@ unsafe fn hand_out(b: &Bound, woken: usize) {
             }
         }
         order.order(ready[..n].iter().copied(), |x, y| ring.swap(x, y));
+    }
+    if let Some(source) = first {
+        let at = (pinned..wave).find(|&k| {
+            let (q, phase) = unsafe { b.queued(ring.task(k)) };
+            q.ready && phase == source
+        });
+        if let Some(at) = at {
+            for k in (pinned..at).rev() {
+                ring.swap(k, k + 1);
+            }
+        }
     }
     AHEAD.put_ahead(went);
     PUT_AHEAD.fetch_add(went as u64, Ordering::Relaxed);
@@ -365,7 +415,8 @@ fn log_if_due(b: &Bound) {
     tracing::info!(
         "render phases: {} waves handed out, {} tasks put ahead there, {} picked by a thread back \
          for more ({} over a head that waits, {} queue scans spared by the wave's bound); {} critical \
-         phases raised above normal ({} failed, {} not put back); longest smoothed: {}",
+         phases raised above normal ({} failed, {} not put back), {} recording threads seated higher; longest \
+         smoothed: {}",
         count(&WAVES),
         count(&PUT_AHEAD),
         count(&PICKED),
@@ -374,6 +425,7 @@ fn log_if_due(b: &Bound) {
         count(&RAISES),
         count(&RAISE_FAILURES),
         count(&RESTORE_FAILURES),
+        count(&SEATS),
         phases.join(", ")
     );
 }
@@ -427,6 +479,26 @@ fn place(base: usize, group: &[(CallSite, usize)]) -> Result<(), String> {
     schedule::place_group(group, read, redirect, undo)
 }
 
+fn place_wake_after_unlock(base: usize, unlock: CallSite, unlock_full: CallSite) {
+    let wanted = std::env::var("COROQ_SUBRENDER_UNLOCK_WAKE")
+        .ok()
+        .is_none_or(|v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+    if !wanted {
+        tracing::info!("render phases: a wave's threads are woken under the queue's lock (COROQ_SUBRENDER_UNLOCK_WAKE=0)");
+        return;
+    }
+    let hook = wave_unlocked as *const () as usize;
+    match place(base, &[(unlock, hook), (unlock_full, hook)]) {
+        Ok(()) => {
+            WAKE_AFTER_UNLOCK.store(true, Ordering::Release);
+            tracing::info!(
+                "render phases: a wave's threads are woken once the queue's lock is let go (COROQ_SUBRENDER_UNLOCK_WAKE, on by default)"
+            );
+        }
+        Err(why) => tracing::warn!("render phases: {why}; a wave's threads are woken under the queue's lock"),
+    }
+}
+
 pub(super) fn install(
     q: &'static PhaseQueue,
     base: usize,
@@ -436,8 +508,11 @@ pub(super) fn install(
 ) {
     let order = Order::read(std::env::var("COROQ_PHASE_ORDER").ok().as_deref());
     let mut processors = None;
+    let boost = std::env::var("COROQ_PHASE_BOOST").ok();
+    let raise_every_part = schedule::raise_every_part(boost.as_deref());
+    let seat_asked = std::env::var("COROQ_RECORDER_PRIORITY").ok();
     let raise = schedule::raise_on(
-        std::env::var("COROQ_PHASE_BOOST").ok().as_deref(),
+        boost.as_deref(),
         || {
             let usable = coroq_hle::platform::processors::usable();
             processors = Some(usable);
@@ -450,7 +525,9 @@ pub(super) fn install(
     );
     tracing::info!(
         "render phases: order {order:?} (COROQ_PHASE_ORDER), critical phases raised above normal: \
-         {raise} ({seen}; COROQ_PHASE_BOOST, on by default from {RAISE_FROM})"
+         {raise} ({seen}; COROQ_PHASE_BOOST, on by default from {RAISE_FROM}), split lighting parts \
+         raised: {} (COROQ_PHASE_BOOST=all: every part but C)",
+        if raise_every_part { "every part but C" } else { "the producers only" }
     );
     let (hash, run_phases) = build;
     let split_wanted = split::wanted(hash, run_phases);
@@ -467,11 +544,15 @@ pub(super) fn install(
     let wave_lock = site("the wave's queue lock", q.wave_lock);
     let wake = site("the wake of a recording thread", q.wake);
     let pick_lock = site("a recording thread's queue lock", q.pick_lock);
+    let unlock = site("the wave's queue unlock", q.unlock);
+    let unlock_full = site("the full wave's queue unlock", q.unlock_full);
     let callees = [
         (run, q.run_task),
         (wave_lock, q.queue_lock),
         (wake, q.set_event),
         (pick_lock, q.queue_lock),
+        (unlock, q.queue_unlock),
+        (unlock_full, q.queue_unlock),
     ];
     if let Some((s, callee)) = callees.iter().find(|(s, callee)| s.target() != *callee) {
         tracing::warn!(
@@ -489,9 +570,10 @@ pub(super) fn install(
         );
         return;
     }
-    let (queue_lock, set_event, run_task_fn) = unsafe {
+    let (queue_lock, queue_unlock, set_event, run_task_fn) = unsafe {
         (
             std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + q.queue_lock),
+            std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + q.queue_unlock),
             std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + q.set_event),
             std::mem::transmute::<usize, extern "system" fn(usize, usize, usize) -> u64>(
                 base + q.run_task,
@@ -501,6 +583,7 @@ pub(super) fn install(
     let bound = Bound {
         base,
         queue_lock,
+        queue_unlock,
         set_event,
         run_task: run_task_fn,
         ring: base + q.ring,
@@ -519,6 +602,8 @@ pub(super) fn install(
         weights_by_id: q.weights_by_id,
         threads: threads as u32,
         raise,
+        raise_every_part,
+        seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
         placed: Instant::now(),
     };
     if BOUND.set(bound).is_err() {
@@ -552,6 +637,7 @@ pub(super) fn install(
         match placed {
             Ok(()) => {
                 ORDERING.store(true, Ordering::Release);
+                place_wake_after_unlock(base, unlock, unlock_full);
                 true
             }
             Err(why) => {
@@ -567,6 +653,11 @@ pub(super) fn install(
             .ok()
             .is_none_or(|v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
     FAST_PICK.store(fast, Ordering::Release);
+    tracing::info!(
+        "render phases: the recording threads run at priority {} from their first task (COROQ_RECORDER_PRIORITY: \
+         2 by default where critical phases are raised, 1, or 0 to leave them as the title sets them)",
+        BOUND.get().and_then(|b| b.seat).map_or_else(|| "as the title sets it".to_owned(), |p| format!("{p:+}"))
+    );
     tracing::info!(
         "render phases: the task runner's call redirected for {threads} recording threads (critical \
          phases raised: {raise}, durations measured); waves ordered: {ordering} (phases of {} ms or \

@@ -8,6 +8,7 @@ pub const UNREAD: i32 = i32::MAX;
 pub const RAISE_FROM: usize = 16;
 pub const HEAVY_US: u32 = 1_200;
 pub const PICK_US: u32 = 3_000;
+pub const SHIFT_US: u32 = 100;
 pub const MOST_AHEAD: usize = 6;
 pub const IN_ORDER: u32 = 2;
 pub const MOST_THREADS: u32 = 8;
@@ -37,8 +38,24 @@ pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> usize) -> bool
     match value.map(str::trim) {
         Some("1") => true,
         Some("0") => false,
+        Some(v) if v.eq_ignore_ascii_case("all") => true,
         _ => processors() >= RAISE_FROM,
     }
+}
+
+pub const SEAT: i32 = 2;
+
+pub fn recorder_seat(value: Option<&str>, raise: bool) -> Option<i32> {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => None,
+        Some("1" | "above") => Some(RAISED),
+        Some("2" | "highest") => Some(SEAT),
+        _ => raise.then_some(SEAT),
+    }
+}
+
+pub fn raise_every_part(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim().eq_ignore_ascii_case("all"))
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -116,6 +133,11 @@ pub fn smoothed(last: u32, sample_us: u64) -> u32 {
         return sample as u32;
     }
     ((u64::from(last) * 7 + sample) / 8) as u32
+}
+
+pub fn shift_matters(old: u32, next: u32) -> bool {
+    let crosses = |at: u32| (old < at) != (next < at);
+    next.abs_diff(old) >= SHIFT_US || crosses(HEAVY_US) || crosses(PICK_US)
 }
 
 pub fn duration_key(function_rva: usize, id: u32) -> u64 {
@@ -482,6 +504,35 @@ pub fn place_group<H: Copy, E: std::fmt::Display>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_shift_that_can_change_a_choice_moves_the_revision() {
+        assert!(!shift_matters(5_000, 5_099));
+        assert!(!shift_matters(5_000, 4_901));
+        assert!(shift_matters(5_000, 5_100));
+        assert!(!shift_matters(0, 50));
+        assert!(shift_matters(HEAVY_US - 10, HEAVY_US + 10));
+        assert!(shift_matters(PICK_US, PICK_US - 1));
+    }
+
+    #[test]
+    fn recording_threads_sit_at_highest_where_phases_are_raised() {
+        assert_eq!(recorder_seat(None, true), Some(SEAT));
+        assert_eq!(recorder_seat(None, false), None);
+        assert_eq!(recorder_seat(Some(" 1 "), false), Some(RAISED));
+        assert_eq!(recorder_seat(Some("highest"), false), Some(SEAT));
+        assert_eq!(recorder_seat(Some("off"), true), None);
+    }
+
+    #[test]
+    fn the_boost_switch_reads_its_scope() {
+        assert!(raise_on(Some(" ALL "), || 4));
+        assert!(raise_every_part(Some("all")));
+        assert!(!raise_every_part(Some("1")));
+        assert!(!raise_every_part(None));
+        assert!(!raise_on(Some("0"), || 64));
+        assert!(raise_on(None, || RAISE_FROM));
+    }
 
     #[test]
     fn bounded_selection_matches_a_stable_sort_for_every_wave() {

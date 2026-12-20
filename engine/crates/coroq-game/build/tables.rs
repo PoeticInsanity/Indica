@@ -425,11 +425,23 @@ const PHASE_QUEUE: Record = Record {
             Shape::Keyed(&GUEST_CALL),
         ),
         field(
+            "unlock",
+            Shape::Keyed(&GUEST_CALL),
+        ),
+        field(
+            "unlock_full",
+            Shape::Keyed(&GUEST_CALL),
+        ),
+        field(
             "run",
             Shape::Keyed(&GUEST_CALL),
         ),
         field(
             "queue_lock",
+            RVA,
+        ),
+        field(
+            "queue_unlock",
             RVA,
         ),
         field(

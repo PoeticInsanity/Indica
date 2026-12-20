@@ -2,8 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const LOW: f64 = 0.0;
+
+static ONE_CONTEXT_EACH: AtomicBool = AtomicBool::new(false);
+
+pub fn hold_async_compute_off() {
+    if !ONE_CONTEXT_EACH.swap(true, Ordering::AcqRel) {
+        tracing::info!(
+            "settings: asynchronous compute held off while the title has more recording threads, each with one context \
+             of the title's twelve"
+        );
+    }
+}
+
+fn async_compute_held() -> bool {
+    ONE_CONTEXT_EACH.load(Ordering::Acquire)
+}
 
 struct Caps {
     sun_free: bool,
@@ -57,6 +73,7 @@ fn lifted_with(caps: &Caps, key: &str) -> bool {
         "tree_quality" | "imposter_quality" => caps.trees_free,
         "alpha_transmission" => caps.thin_free,
         "tree_tessellation_enabled" => caps.tessellation_free,
+        "async_compute_enabled" => !async_compute_held(),
         _ => true,
     }
 }
@@ -74,8 +91,13 @@ fn cap_with(caps: &Caps, key: &str, written: Option<f64>, title: Option<f64>) ->
         "tree_tessellation_enabled" if !caps.tessellation_free && written.or(title).is_some_and(|v| v != 0.0) => {
             Some(0.0)
         }
+        "async_compute_enabled" => held_off(async_compute_held(), written, title),
         _ => None,
     }
+}
+
+fn held_off(held: bool, written: Option<f64>, title: Option<f64>) -> Option<f64> {
+    (held && written.or(title).is_some_and(|v| v != 0.0)).then_some(0.0)
 }
 
 #[cfg(test)]
@@ -112,6 +134,15 @@ mod tests {
         assert_eq!(cap_with(&HELD, "tree_tessellation_enabled", Some(1.0), Some(0.0)), Some(0.0));
         assert_eq!(cap_with(&HELD, "tree_tessellation_enabled", None, Some(0.0)), None);
         assert_eq!(cap_with(&FREE, "tree_tessellation_enabled", Some(1.0), Some(0.0)), None);
+    }
+
+    #[test]
+    fn async_compute_is_held_off_only_with_more_recording_threads() {
+        use super::held_off;
+        assert_eq!(held_off(true, Some(1.0), Some(0.0)), Some(0.0));
+        assert_eq!(held_off(true, None, Some(1.0)), Some(0.0));
+        assert_eq!(held_off(true, None, Some(0.0)), None);
+        assert_eq!(held_off(false, Some(1.0), Some(1.0)), None);
     }
 
     #[test]

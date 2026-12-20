@@ -37,6 +37,8 @@ pub(super) struct Switches {
     p11: bool,
     pub(super) sync: Wait,
     a2_first: bool,
+    a1_first: bool,
+    c_after_a1: bool,
     pub(super) profile: bool,
 }
 
@@ -52,7 +54,7 @@ pub(super) fn switches() -> &'static Switches {
     static SWITCHES: OnceLock<Switches> = OnceLock::new();
     SWITCHES.get_or_init(|| {
         let var = |name: &str| std::env::var(name).ok();
-        let lighting = opted_in(var("COROQ_LIGHTING_SPLIT").as_deref());
+        let lighting = kept_on(var("COROQ_LIGHTING_SPLIT").as_deref());
         let sync = Wait::read(var("COROQ_LIGHTING_3WAY_SYNC").as_deref());
         let three_way = lighting && sync != Wait::None && kept_on(var("COROQ_LIGHTING_SPLIT_3WAY").as_deref());
         let four_way = three_way && kept_on(var("COROQ_LIGHTING_SPLIT_4WAY").as_deref());
@@ -60,9 +62,11 @@ pub(super) fn switches() -> &'static Switches {
             lighting,
             three_way,
             four_way,
-            p11: opted_in(var("COROQ_P11_SPLIT").as_deref()),
+            p11: kept_on(var("COROQ_P11_SPLIT").as_deref()),
             sync,
-            a2_first: opted_in(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
+            a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
+            a1_first: kept_on(var("COROQ_SUBRENDER_A1_FIRST").as_deref()),
+            c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
         }
     })
@@ -103,10 +107,6 @@ impl Part {
                 Self::P11A => 4,
                 Self::P11B => 5,
             }
-    }
-
-    pub(super) fn raised(self) -> bool {
-        matches!(self, Self::LightA | Self::LightA2 | Self::LightB)
     }
 
     pub(super) fn ready(self) -> bool {
@@ -294,6 +294,15 @@ impl Running {
     pub(super) fn part(&self) -> Part {
         self.part
     }
+
+    pub(super) fn raised(&self, every_part: bool) -> bool {
+        match self.part {
+            Part::LightA2 => true,
+            Part::LightA => every_part || self.tier != 4,
+            Part::LightB => every_part,
+            Part::LightC | Part::P11A | Part::P11B => false,
+        }
+    }
 }
 
 pub(super) fn begin(phase: usize) -> Option<Running> {
@@ -335,7 +344,9 @@ pub(super) fn end(running: Running) -> u64 {
             release(&P11_IN_FLIGHT, if part == Part::P11A { P11_A_BIT } else { P11_B_BIT });
         }
         _ => {
-            if (part == Part::LightA && tier != 4) || part == Part::LightA2 {
+            if part == Part::LightA && tier == 4 {
+                sync::a1_done();
+            } else if part == Part::LightA || part == Part::LightA2 {
                 sync::a_done();
             } else if part == Part::LightB {
                 sync::b_done();
@@ -463,6 +474,8 @@ fn inject_lighting(list: usize, base: usize) -> u8 {
     let s = switches();
     let three = THREE_PLACED.load(Ordering::Acquire) && s.three_way;
     let four = three && FOUR_PLACED.load(Ordering::Acquire) && s.four_way;
+    let a2_flag = if four { unsafe { parts::a2_flag((base + sites::LIGHTING_FLAG_CELL) as *const usize) } } else { None };
+    let four = a2_flag.is_some();
     let added = if four { 3 } else if three { 2 } else { 1 };
     unsafe {
         let ring = PhaseRing::of(list);
@@ -493,9 +506,10 @@ fn inject_lighting(list: usize, base: usize) -> u8 {
         let source = ring.at(k);
         let (_, _, this, argument, _) = phase_fields(source);
         LIGHT_TIER.store(if four { 4 } else if three { 3 } else { 2 }, Ordering::Relaxed);
-        sync::light_reset();
+        sync::light_reset(four && s.c_after_a1);
         LIGHT_SOURCE.store(source, Ordering::Release);
-        if four {
+        if let Some(flag) = a2_flag {
+            parts::A2_FLAG.store(flag, Ordering::Release);
             PART_A2.write(parts::lighting_a2 as *const () as usize, this, argument, 1);
         }
         PART_B.write(parts::lighting_b as *const () as usize, this, argument, 1);
@@ -635,6 +649,14 @@ impl LightingOrder {
     }
 }
 
+pub(super) fn first_in_wave() -> Option<usize> {
+    if !placed() || !switches().a1_first || FRAME.load(Ordering::Acquire) & FRAME_FOUR == 0 {
+        return None;
+    }
+    let source = LIGHT_SOURCE.load(Ordering::Acquire);
+    (source != 0).then_some(source)
+}
+
 pub(super) fn wanted(build: &str, run_phases: usize) -> bool {
     let s = switches();
     (s.lighting || s.p11) && build.eq_ignore_ascii_case(sites::RETAIL) && run_phases == sites::RETAIL_RUN_PHASES
@@ -664,8 +686,8 @@ unsafe fn place_sites(base: usize, sites: &[(CallSite, Hook)]) -> Result<(), Str
 pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_placed: bool, phases_detoured: bool) {
     let s = switches();
     tracing::info!(
-        "render phases: lighting split {} (COROQ_LIGHTING_SPLIT, off by default; COROQ_LIGHTING_SPLIT_3WAY {}, \
-         COROQ_LIGHTING_SPLIT_4WAY {}, COROQ_LIGHTING_3WAY_SYNC {:?}), phase 11 split {} (COROQ_P11_SPLIT, off by default)",
+        "render phases: lighting split {} (COROQ_LIGHTING_SPLIT, on by default; COROQ_LIGHTING_SPLIT_3WAY {}, \
+         COROQ_LIGHTING_SPLIT_4WAY {}, COROQ_LIGHTING_3WAY_SYNC {:?}), phase 11 split {} (COROQ_P11_SPLIT, on by default)",
         s.lighting,
         s.three_way,
         s.four_way,
@@ -792,11 +814,14 @@ fn install_lighting(base: usize, s: &Switches) {
         }
     }
     tracing::info!(
-        "render phases: lighting split placed in {} ways (part C waits {:?}; A2 ahead of B: {}, \
-         COROQ_SUBRENDER_A2_FIRST; each part's viewport its own, mirror weights carried to B)",
+        "render phases: lighting split placed in {} ways (part C waits {:?}, and for A1 in four ways: {}, \
+         COROQ_LIGHTING_4WAY_C_AFTER_A1; A2 ahead of B: {}, COROQ_SUBRENDER_A2_FIRST; A1 first in its wave: {}, \
+         COROQ_SUBRENDER_A1_FIRST; each part's viewport its own, mirror weights carried to B)",
         if four { 4 } else if three { 3 } else { 2 },
         s.sync,
-        s.a2_first
+        s.c_after_a1,
+        s.a2_first,
+        s.a1_first
     );
 }
 
@@ -829,6 +854,19 @@ mod tests {
         assert_eq!(order.pick(Some(9), c, 3, None), 3);
         assert_eq!(order.pick(Some(9), 8, 2, Some(5)), 2);
         assert_eq!(order.pick(None, 8, 0, Some(5)), 0);
+    }
+
+    #[test]
+    fn only_the_producers_are_raised_unless_every_part_is_asked() {
+        let running = |part, tier| Running { part, tier, started: 0 };
+        assert!(running(Part::LightA2, 4).raised(false));
+        assert!(!running(Part::LightA, 4).raised(false));
+        assert!(running(Part::LightA, 3).raised(false));
+        assert!(!running(Part::LightB, 3).raised(false));
+        assert!(running(Part::LightB, 4).raised(true));
+        assert!(running(Part::LightA, 4).raised(true));
+        assert!(!running(Part::LightC, 4).raised(true));
+        assert!(!running(Part::P11A, 0).raised(true));
     }
 
     #[test]

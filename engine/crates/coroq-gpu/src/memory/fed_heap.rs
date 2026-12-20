@@ -751,7 +751,10 @@ pub fn written(address: usize, len: usize, event: Event) {
                 count(REFUSED + 1, (passed - kept) as u64);
             }
         }
-        let placing = (in_place.n > 0).then(|| (direct::write_order(), direct::writing(in_place.n)));
+        let placing = (in_place.n > 0).then(|| {
+            let pieces = in_place.writes().iter().map(|&(src, _, len)| (src - start, len));
+            (direct::write_order(pieces), direct::writing(in_place.n))
+        });
         drop(feed);
         let held = held.elapsed();
         count(HELD_US, held.as_micros() as u64);

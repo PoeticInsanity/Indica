@@ -3,6 +3,23 @@ use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Orderin
 
 const SPAN: usize = 64 << 10;
 
+const COPY_SPAN: usize = 4 << 10;
+const _: () = assert!(COPY_SPAN <= SPAN && SPAN.is_multiple_of(COPY_SPAN));
+
+fn copy_span() -> usize {
+    static SIZE: OnceLock<usize> = OnceLock::new();
+    *SIZE.get_or_init(|| {
+        let fine = std::env::var("COROQ_FED_HEAP_COPY_PAGES")
+            .map_or(true, |v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+        tracing::info!(
+            fine,
+            "the fed graphics heap: a queued copy keeps writes in place out of its own 4 KB pages only, the guess of what a \
+             submission in flight reads stays 64 KB (COROQ_FED_HEAP_COPY_PAGES=0: 64 KB for both)"
+        );
+        if fine { COPY_SPAN } else { SPAN }
+    })
+}
+
 pub(super) fn wanted() -> bool {
     crate::host::gpu_upload::fed_heap_direct()
 }
@@ -25,34 +42,44 @@ enum Verdict {
 struct Marks {
     copy: Box<[AtomicU64]>,
     direct: Box<[AtomicU64]>,
+    page: usize,
 }
 
 fn stripes_of(from: usize, to: usize) -> std::ops::RangeInclusive<usize> {
-    from / SPAN..=(to - 1) / SPAN
+    spans_of(from, to, SPAN)
+}
+
+fn spans_of(from: usize, to: usize, span: usize) -> std::ops::RangeInclusive<usize> {
+    from / span..=(to - 1) / span
 }
 
 impl Marks {
     fn new(heap_len: usize) -> Marks {
-        let stripes = heap_len.div_ceil(SPAN);
+        Marks::with_page(heap_len, copy_span())
+    }
+
+    fn with_page(heap_len: usize, page: usize) -> Marks {
         Marks {
-            copy: (0..stripes).map(|_| AtomicU64::new(PENDING)).collect(),
-            direct: (0..stripes).map(|_| AtomicU64::new(0)).collect(),
+            copy: (0..heap_len.div_ceil(page)).map(|_| AtomicU64::new(PENDING)).collect(),
+            direct: (0..heap_len.div_ceil(SPAN)).map(|_| AtomicU64::new(0)).collect(),
+            page,
         }
     }
 
     fn check(&self, from: usize, to: usize, finished: u64, cut: u64) -> Verdict {
-        let mut verdict = Verdict::InPlace;
-        for s in stripes_of(from, to) {
-            let (Some(c), Some(d)) = (self.copy.get(s), self.direct.get(s)) else { return Verdict::CopyPending };
-            let (c, d) = (c.load(Relaxed), d.load(Relaxed));
-            if !may_write(c, d, finished, cut) {
-                if c > finished {
-                    return Verdict::CopyPending;
-                }
-                verdict = Verdict::InFlight;
+        for s in spans_of(from, to, self.page) {
+            let Some(c) = self.copy.get(s) else { return Verdict::CopyPending };
+            if c.load(Relaxed) > finished {
+                return Verdict::CopyPending;
             }
         }
-        verdict
+        for s in stripes_of(from, to) {
+            let Some(d) = self.direct.get(s) else { return Verdict::CopyPending };
+            if !may_write(0, d.load(Relaxed), finished, cut) {
+                return Verdict::InFlight;
+            }
+        }
+        Verdict::InPlace
     }
 
     fn wrote(&self, from: usize, to: usize, cut: u64) {
@@ -64,7 +91,7 @@ impl Marks {
     }
 
     fn queued(&self, from: usize, to: usize) {
-        for s in stripes_of(from, to) {
+        for s in spans_of(from, to, self.page) {
             if let Some(c) = self.copy.get(s) {
                 c.store(PENDING, Relaxed);
             }
@@ -73,7 +100,7 @@ impl Marks {
 
     fn sent(&self, ranges: impl Iterator<Item = (u64, u64)>, number: u64) {
         for (at, len) in ranges.filter(|&(_, len)| len > 0) {
-            for s in stripes_of(at as usize, (at + len) as usize) {
+            for s in spans_of(at as usize, (at + len) as usize, self.page) {
                 if let Some(c) = self.copy.get(s) {
                     c.store(number, Relaxed);
                 }
@@ -90,6 +117,38 @@ static EXECUTED: AtomicU64 = AtomicU64::new(0);
 
 static WRITE_ORDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+static STRIPE_ORDER: OnceLock<Box<[std::sync::Mutex<()>]>> = OnceLock::new();
+
+pub(super) type Order = smallvec::SmallVec<[std::sync::MutexGuard<'static, ()>; 4]>;
+
+fn stripes_apart() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FED_HEAP_STRIPES")
+            .map_or(true, |v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+        tracing::info!(
+            on,
+            "the fed graphics heap's writes in place wait only for earlier ones into the same 64 KB (COROQ_FED_HEAP_STRIPES=0: \
+             each for every earlier one)"
+        );
+        on
+    })
+}
+
+fn stripes_met(pieces: impl Iterator<Item = (usize, usize)>, stripes: usize) -> smallvec::SmallVec<[usize; 8]> {
+    let mut met = smallvec::SmallVec::<[usize; 8]>::new();
+    for (offset, len) in pieces.filter(|&(_, len)| len > 0) {
+        for s in stripes_of(offset, offset + len) {
+            if s < stripes {
+                met.push(s);
+            }
+        }
+    }
+    met.sort_unstable();
+    met.dedup();
+    met
+}
+
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static WRITING: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
@@ -101,6 +160,7 @@ pub(super) fn in_use() -> bool {
 
 pub(super) fn start(heap_len: usize) {
     let _ = MARKS.set(Marks::new(heap_len));
+    let _ = STRIPE_ORDER.set((0..heap_len.div_ceil(SPAN)).map(|_| std::sync::Mutex::new(())).collect());
 }
 
 pub(super) fn post_cut() -> bool {
@@ -156,6 +216,21 @@ pub(super) fn writing(n: usize) -> u64 {
     epoch
 }
 
+static WAITING: AtomicU64 = AtomicU64::new(0);
+
+fn waits_by_address() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FED_HEAP_WAKE").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "the fed graphics heap: a submission's cut waiting for writes in place still landing sleeps until the last one \
+             wakes it (COROQ_FED_HEAP_WAKE=0: it yields, then sleeps 1 ms at a time)"
+        );
+        on
+    })
+}
+
 pub(super) fn written(epoch: u64, n: usize) {
     #[cfg(target_arch = "x86_64")]
     unsafe {
@@ -163,7 +238,37 @@ pub(super) fn written(epoch: u64, n: usize) {
     };
     #[cfg(not(target_arch = "x86_64"))]
     std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
-    WRITING[(epoch & 1) as usize].fetch_sub(n as u64, Release);
+    let writing = &WRITING[(epoch & 1) as usize];
+    if writing.fetch_sub(n as u64, std::sync::atomic::Ordering::SeqCst) == n as u64
+        && WAITING.load(std::sync::atomic::Ordering::SeqCst) != 0
+    {
+        wake(writing);
+    }
+}
+
+#[cfg(windows)]
+fn wake(at: &AtomicU64) {
+    unsafe { windows_sys::Win32::System::Threading::WakeByAddressAll(at.as_ptr().cast()) }
+}
+
+#[cfg(not(windows))]
+fn wake(_at: &AtomicU64) {}
+
+#[cfg(windows)]
+fn sleep_on(at: &AtomicU64, value: u64) {
+    unsafe {
+        windows_sys::Win32::System::Threading::WaitOnAddress(
+            at.as_ptr().cast(),
+            (&raw const value).cast(),
+            size_of::<u64>(),
+            1,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn sleep_on(_at: &AtomicU64, _value: u64) {
+    std::thread::sleep(std::time::Duration::from_millis(1));
 }
 
 pub(super) fn cut_locked(number: u64) -> u64 {
@@ -183,8 +288,14 @@ pub(super) fn executed(number: u64) {
     EXECUTED.fetch_max(number, Relaxed);
 }
 
-pub(super) fn write_order() -> std::sync::MutexGuard<'static, ()> {
-    WRITE_ORDER.lock().unwrap_or_else(|e| e.into_inner())
+pub(super) fn write_order(pieces: impl Iterator<Item = (usize, usize)>) -> Order {
+    let Some(locks) = STRIPE_ORDER.get().filter(|_| stripes_apart()) else {
+        return smallvec::smallvec![WRITE_ORDER.lock().unwrap_or_else(|e| e.into_inner())];
+    };
+    stripes_met(pieces, locks.len())
+        .into_iter()
+        .map(|s| locks[s].lock().unwrap_or_else(|e| e.into_inner()))
+        .collect()
 }
 
 pub(super) fn wait_written(epoch: u64) {
@@ -194,6 +305,18 @@ pub(super) fn wait_written(epoch: u64) {
             return;
         }
         std::hint::spin_loop();
+    }
+    if waits_by_address() {
+        WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        loop {
+            let now = writing.load(std::sync::atomic::Ordering::SeqCst);
+            if now == 0 {
+                break;
+            }
+            sleep_on(writing, now);
+        }
+        WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        return;
     }
     let mut yields = 0u32;
     while writing.load(Acquire) != 0 {
@@ -288,6 +411,37 @@ mod tests {
         m.wrote(10, 20, 9);
         m.queued(0, 4);
         assert_eq!(m.check(0, 30, 9, 10), Verdict::CopyPending);
+    }
+
+    #[test]
+    fn a_pending_copy_holds_only_its_own_pages() {
+        use super::{COPY_SPAN, Marks};
+        let m = Marks::with_page(2 * SPAN, COPY_SPAN);
+        m.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
+        m.queued(100, 300);
+        assert_eq!(m.check(0, 64, 1, 1), Verdict::CopyPending);
+        assert_eq!(m.check(COPY_SPAN, COPY_SPAN + 64, 1, 1), Verdict::InPlace);
+        assert_eq!(m.check(COPY_SPAN - 8, COPY_SPAN + 8, 1, 1), Verdict::CopyPending);
+        m.sent([(100, 200)].into_iter(), 2);
+        assert_eq!(m.check(0, 64, 1, 2), Verdict::CopyPending);
+        assert_eq!(m.check(0, 64, 2, 2), Verdict::InPlace);
+        m.wrote(COPY_SPAN, COPY_SPAN + 8, 2);
+        assert_eq!(m.check(3 * COPY_SPAN, 3 * COPY_SPAN + 8, 2, 3), Verdict::InFlight);
+        let coarse = Marks::with_page(2 * SPAN, SPAN);
+        coarse.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
+        coarse.queued(100, 300);
+        assert_eq!(coarse.check(COPY_SPAN, COPY_SPAN + 64, 1, 1), Verdict::CopyPending);
+    }
+
+    #[test]
+    fn writes_in_place_order_by_the_stripes_they_meet() {
+        use super::stripes_met;
+        let met = |pieces: &[(usize, usize)]| stripes_met(pieces.iter().copied(), 4).into_vec();
+        assert_eq!(met(&[(10, 20)]), [0]);
+        assert_eq!(met(&[(SPAN - 4, 8)]), [0, 1]);
+        assert_eq!(met(&[(3 * SPAN + 1, 4), (16, 4), (SPAN - 1, 1)]), [0, 3]);
+        assert_eq!(met(&[(2 * SPAN, 0)]), Vec::<usize>::new());
+        assert_eq!(met(&[(4 * SPAN, 8)]), Vec::<usize>::new());
     }
 
     #[test]

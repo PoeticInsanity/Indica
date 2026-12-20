@@ -24,6 +24,7 @@ pub(crate) mod profile;
 pub(crate) mod profile_text;
 mod quality_change;
 mod retail_caps;
+pub use retail_caps::hold_async_compute_off;
 mod switches;
 pub mod trees;
 mod world_lod;
@@ -1300,6 +1301,11 @@ pub unsafe fn asking(manager: usize) {
                 continue;
             }
             let v = held_for_upscaler(o.def, v);
+            let v = if o.def.key == "async_compute_enabled" {
+                retail_caps::cap(o.def.key, Some(v), o.title).unwrap_or(v)
+            } else {
+                v
+            };
             unsafe { put(block, o.def.target, v) };
             quality.include(o);
             tell_scale(o.def, v);

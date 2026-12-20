@@ -138,6 +138,7 @@ fn sweep() {
     crate::memory::heaps::slab_sweep();
     crate::memory::direct_slab::reclaim();
     crate::raytracing::structures::trim_stale_snapshot();
+    crate::raytracing::structures::trim_spare_slabs(false);
     crate::memory::alias_pool::trim_layouts();
 }
 

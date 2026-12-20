@@ -14,6 +14,7 @@ use super::stale_slots::{Dropped, Was};
 
 mod frame_gate;
 mod order;
+mod pool;
 mod selection;
 mod watch;
 mod watch_stats;
@@ -58,6 +59,43 @@ pub(crate) static HEAP_PASS_WHY: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 
 pub(crate) static HEAP_SWEEP_FOUND: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 #[cfg(feature = "diagnostics")]
 const SWEEP_PASSES: usize = 16;
+
+#[derive(Default)]
+enum Resolved {
+    Dropped(Picked),
+    Now(Option<Picked>),
+    #[default]
+    Unseen,
+}
+
+fn resolve_slot(
+    host: &crate::submission::descriptor::host::HostHeap,
+    index: u32,
+    handle: Option<u64>,
+    title_wrote: bool,
+    was: Was,
+) -> Resolved {
+    let Some(handle) = handle else {
+        return Resolved::Now(None);
+    };
+    let Some(view) = host.mirror(index, handle, true) else {
+        return Resolved::Now(None);
+    };
+    let mut gone = None;
+    if Dropped::drops(title_wrote, was, || {
+        let (held, watch) = crate::submission::descriptor::host::buffer_held(&view)?;
+        gone = Some(watch);
+        Some(held)
+    }) && let Some(watch) = gone
+        && host.unmake_stale(index, handle)
+    {
+        return Resolved::Dropped(Picked { copy: None, watch, entry: crate::submission::descriptor::entry_at(handle) });
+    }
+    Resolved::Now(crate::submission::descriptor::host::buffer_copy_watched(&view).map(|(found, watch)| {
+        let copy = found.map(|((shadow, address, len), _)| (shadow.shared(), address, address + len));
+        Picked { copy, watch, entry: crate::submission::descriptor::entry_at(handle) }
+    }))
+}
 
 struct Picked<T = crate::memory::shadow::Shadow> {
     copy: Option<(std::sync::Arc<T>, u64, u64)>,
@@ -391,6 +429,57 @@ impl State {
         let lean = crate::submission::record_lean::on(crate::submission::record_lean::Piece::Heap);
         let (mut same, mut changed) = (0u64, 0u64);
         let mut next = 0;
+        if lean && !cfg!(feature = "diagnostics") && selection.slots.len() >= pool::LEAST && pool::wanted() {
+            let named = selection.slots.len();
+            let mut tasks: Vec<(u32, Option<u64>, bool, Was)> = Vec::with_capacity(named);
+            for &index in &selection.slots {
+                let handle = heap.handle(index);
+                let title_wrote = written.binary_search(&index).is_ok();
+                if !picks.dropped.looks_at(index, title_wrote, || {
+                    let view = crate::submission::descriptor::view(handle?)?;
+                    crate::submission::descriptor::host::buffer_held(&view).map(|(held, _)| held)
+                }) {
+                    continue;
+                }
+                let was = match picks.slots.get(&index).and_then(|p| p.copy.as_ref()) {
+                    Some((copy, ..)) if copy.window() => Was::Window,
+                    Some(_) => Was::Buffer,
+                    None => Was::Nothing,
+                };
+                tasks.push((index, handle, title_wrote, was));
+            }
+            let mut out: Vec<Resolved> = std::iter::repeat_with(Resolved::default).take(tasks.len()).collect();
+            pool::pool().map(&mut out, |k| {
+                let (index, handle, title_wrote, was) = tasks[k];
+                resolve_slot(host, index, handle, title_wrote, was)
+            });
+            if alive && let Some(why) = crate::submission::descriptor::host::device_removed() {
+                alive = false;
+                GONE.store(true, Ordering::Relaxed);
+                tracing::error!(why, slots = tasks.len(), "host device: removed while buffer views of the heap were made");
+                crate::host::log_removal_context();
+            }
+            for (&(index, ..), resolved) in tasks.iter().zip(out) {
+                let now = match resolved {
+                    Resolved::Dropped(picked) => {
+                        picks.dropped.dropped(index);
+                        dropped += 1;
+                        Some(picked)
+                    }
+                    Resolved::Now(now) => now,
+                    Resolved::Unseen => continue,
+                };
+                if picks.update(index, now) {
+                    changed += 1;
+                } else {
+                    same += 1;
+                }
+                if picks.upkeep.failed {
+                    selection.recover(picks, named);
+                }
+            }
+            next = named;
+        }
         while let Some(&index) = selection.slots.get(next) {
             let n = next;
             next += 1;

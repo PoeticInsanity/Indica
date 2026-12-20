@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, UnsafeCell};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B, ROLE_C,
@@ -16,6 +16,7 @@ const GLOBAL_CONSTANTS_END: usize = 0x70C0;
 const GLOBAL_SLOTS: usize = (GLOBAL_CONSTANTS_END - GLOBAL_CONSTANTS) / 8;
 
 pub(super) static RELEASE_PHASE: AtomicUsize = AtomicUsize::new(0);
+pub(super) static A2_FLAG: AtomicBool = AtomicBool::new(false);
 
 static MARKER_TARGET: AtomicUsize = AtomicUsize::new(0);
 static SET_VIEWPORT_TARGET: AtomicUsize = AtomicUsize::new(0);
@@ -147,13 +148,13 @@ extern "C" fn on_light_vp(original: usize) -> usize {
     copy as usize
 }
 
-unsafe fn a2_flag(cell: *const usize) -> usize {
+pub(super) unsafe fn a2_flag(cell: *const usize) -> Option<bool> {
     unsafe {
-        let p = cell.read();
+        let p = cell.read_volatile();
         if p == 0 {
-            return 0;
+            return None;
         }
-        usize::from(((p + 0x248) as *const u64).read() != 0 && ((p + 0x8) as *const u32).read() != 0)
+        Some(((p + 0x248) as *const u64).read_volatile() != 0 && ((p + 0x8) as *const u32).read_volatile() != 0)
     }
 }
 
@@ -179,7 +180,7 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
         if role != ROLE_A2 {
             bind_lighting_inputs(base);
         }
-        rdi.write(if role == ROLE_A2 { a2_flag((base + sites::LIGHTING_FLAG_CELL) as *const usize) } else { this });
+        rdi.write(if role == ROLE_A2 { usize::from(A2_FLAG.load(Ordering::Acquire)) } else { this });
     }
     base + match role {
         ROLE_A2 => sites::LIGHTING_A2_START,
@@ -190,6 +191,7 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
 
 extern "C" fn on_light_at_5120() -> usize {
     if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
+        sync::a1_done();
         base() + sites::LIGHTING_EPILOG
     } else {
         0
@@ -206,7 +208,8 @@ extern "C" fn on_light_at_49() -> usize {
 }
 
 extern "C" fn on_light_at_63b4() -> usize {
-    if LIGHT_PART_TIER.with(Cell::get) < 3 {
+    let tier = LIGHT_PART_TIER.with(Cell::get);
+    if tier < 3 {
         return 0;
     }
     match light_role() {
@@ -215,7 +218,7 @@ extern "C" fn on_light_at_63b4() -> usize {
             base() + sites::LIGHTING_EPILOG
         }
         ROLE_C => {
-            sync::wait_for_c();
+            sync::wait_for_c(tier == 4);
             0
         }
         _ => 0,
@@ -354,7 +357,9 @@ pub(super) extern "system" fn light_at_48(context: usize, id: u32) -> u64 {
 }
 
 pub(super) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usize) -> u64 {
-    if let Some(weights) = take_mirror_weights() {
+    let part_b = light_role() == ROLE_B;
+    let exact = take_mirror_weights();
+    if let Some(weights) = exact {
         let base = base();
         unsafe {
             let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
@@ -367,7 +372,62 @@ pub(super) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usiz
     }
     let f: extern "system" fn(usize, usize, usize, usize) -> u64 =
         unsafe { std::mem::transmute(base() + sites::RESOLVE_49B) };
-    f(a, b, c, d)
+    let result = f(a, b, c, d);
+    if part_b {
+        unsafe { rebind_mirror_state(base(), exact.map(|w| w.id)) };
+    }
+    result
+}
+
+#[repr(C, align(16))]
+struct MirrorConstants<T>(T);
+
+fn mirror_flags(value: u32) -> MirrorConstants<[u32; 4]> {
+    MirrorConstants([value, 0, 0, 0])
+}
+
+fn mirror_blend(
+    [s0, s1, s2, s3, s6]: [f32; 5],
+    dt: f32,
+    mut tau: impl FnMut() -> f32,
+    expf: impl Fn(f32) -> f32,
+) -> MirrorConstants<[f32; 12]> {
+    let s4 = expf(-dt / tau());
+    let s5 = expf(dt / (tau() * -0.5));
+    MirrorConstants([s0, s1, s2, s3, s6, 0.0, 0.0, 0.0, s4, s5, 0.0, 0.0])
+}
+
+unsafe fn rebind_mirror_state(base: usize, exact: Option<u32>) {
+    unsafe {
+        let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
+        if context == 0 {
+            return;
+        }
+        let bind_view: extern "system" fn(usize, u8) = std::mem::transmute(base + sites::MIRROR_VIEW_BIND);
+        bind_view(context, 0);
+        let upload: UploadConstants = std::mem::transmute(base + sites::MIRROR_UPLOAD.rva);
+        let notify: NotifyConstants = std::mem::transmute(base + sites::MIRROR_NOTIFY.rva);
+        let bind = |id: u16, data: *const u8, len: usize| {
+            let at = upload(context, u32::from(id), data, len);
+            notify(context, u32::from(id), at);
+            ((context + GLOBAL_CONSTANTS_END + usize::from(id >> 2) * 2) as *mut u16).write(0);
+        };
+        let flags_id = ((base + sites::MIRROR_FLAGS_ID) as *const u16).read();
+        if flags_id != 0 && usize::from(flags_id >> 2) < GLOBAL_SLOTS && exact != Some(u32::from(flags_id)) {
+            let flags = mirror_flags(((base + sites::MIRROR_FLAGS) as *const u32).read());
+            bind(flags_id, flags.0.as_ptr().cast(), size_of_val(&flags));
+        }
+        let blend_id = ((base + sites::MIRROR_BLEND_ID) as *const u16).read();
+        if blend_id != 0 && usize::from(blend_id >> 2) < GLOBAL_SLOTS && exact != Some(u32::from(blend_id)) {
+            let weights: extern "system" fn() -> *const f32 = std::mem::transmute(base + sites::MIRROR_WEIGHTS_OF);
+            let tau: extern "system" fn() -> f32 = std::mem::transmute(base + sites::MIRROR_TAU_OF);
+            let expf: extern "system" fn(f32) -> f32 = std::mem::transmute(base + sites::TITLE_EXPF);
+            let taps = weights().cast::<[f32; 5]>().read_unaligned();
+            let dt = ((base + sites::MIRROR_STEP) as *const f32).read();
+            let blend = mirror_blend(taps, dt, || tau(), |x| expf(x));
+            bind(blend_id, blend.0.as_ptr().cast(), size_of_val(&blend));
+        }
+    }
 }
 
 pub(super) extern "system" fn light_at_4e(context: usize, id: u32) -> u64 {
@@ -599,3 +659,24 @@ coroq_p11_at_6d:
     resume_p11_58 = sym RESUME_P11_58,
     resume_p11_6d = sym RESUME_P11_6D,
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mirror_constants_keep_the_title_layout() {
+        let flags = mirror_flags(0x1234_5678);
+        assert_eq!(size_of_val(&flags), 16);
+        assert_eq!(flags.0.as_ptr().align_offset(16), 0);
+        assert_eq!(flags.0, [0x1234_5678, 0, 0, 0]);
+        let mut asked = 0;
+        let blend = mirror_blend([1.0, 2.0, 3.0, 4.0, 7.0], 2.0, || {
+            asked += 1;
+            4.0
+        }, |x| x);
+        assert_eq!(asked, 2);
+        assert_eq!(size_of_val(&blend), 48);
+        assert_eq!(blend.0, [1.0, 2.0, 3.0, 4.0, 7.0, 0.0, 0.0, 0.0, -0.5, -1.0, 0.0, 0.0]);
+    }
+}

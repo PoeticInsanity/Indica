@@ -113,13 +113,13 @@ impl Table {
 
 type Ranges = Mutex<Option<Ranged<u32, u32>>>;
 
-fn keep_entry(i: u32, e: &Entry, now: u64, ranged: &Ranges, let_go: N) -> bool {
+fn keep_entry(i: u32, e: &Entry, now: u64, idle: u64, ranged: &Ranges, let_go: N) -> bool {
     let used = e.used.load(Relaxed);
     if used == 0 {
         return false;
     }
     let mut held = if super::publish_order() {
-        if used + IDLE_FRAMES >= now && e.key.load(Acquire) != 0 {
+        if used + idle >= now && e.key.load(Acquire) != 0 {
             return true;
         }
         let Ok(held) = e.kept.try_lock() else {
@@ -127,7 +127,7 @@ fn keep_entry(i: u32, e: &Entry, now: u64, ranged: &Ranges, let_go: N) -> bool {
         };
         let key = e.key.load(Acquire);
         if key != 0 {
-            if e.used.load(Relaxed) + IDLE_FRAMES >= now
+            if e.used.load(Relaxed) + idle >= now
                 || e.key.compare_exchange(key, 0, AcqRel, Relaxed).is_err()
             {
                 return true;
@@ -138,7 +138,7 @@ fn keep_entry(i: u32, e: &Entry, now: u64, ranged: &Ranges, let_go: N) -> bool {
     } else {
         let key = e.key.load(Acquire);
         if key != 0 {
-            if used + IDLE_FRAMES >= now || e.key.compare_exchange(key, 0, AcqRel, Relaxed).is_err() {
+            if used + idle >= now || e.key.compare_exchange(key, 0, AcqRel, Relaxed).is_err() {
                 return true;
             }
             moved_now();
@@ -292,12 +292,13 @@ pub(crate) fn sweep() {
 fn sweep_frame<const COUNT: bool>(frame: u64) {
     let began = COUNT.then(Instant::now);
     let now = frame + 1;
+    let idle = idle_now();
     let visits = [
         (&TABLE, &RANGED, N::LetGo),
         (&PLACED_TABLE, &RANGED_ENTRIES, N::LetGoPlaced),
     ]
     .map(|(table, ranged, kind)| {
-        table.visit::<COUNT>(sparse(), |i, e| keep_entry(i, e, now, ranged, kind))
+        table.visit::<COUNT>(sparse(), |i, e| keep_entry(i, e, now, idle, ranged, kind))
     });
     let mut addresses = 0;
     for shared in &SHARED {
@@ -309,7 +310,7 @@ fn sweep_frame<const COUNT: bool>(frame: u64) {
             }
             let idle: Vec<u64> = shared
                 .iter()
-                .filter(|(_, view)| view.used.load(Relaxed) + IDLE_FRAMES < now)
+                .filter(|(_, view)| view.used.load(Relaxed) + idle < now)
                 .map(|(key, _)| *key)
                 .collect();
             gone.extend(idle.iter().filter_map(|key| shared.remove(key)));

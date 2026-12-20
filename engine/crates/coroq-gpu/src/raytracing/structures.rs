@@ -1263,12 +1263,48 @@ struct SlabTable {
     leases: u64,
     leased: u64,
     title: u64,
+    spares: [usize; 2],
 }
 
 unsafe impl Send for SlabTable {}
 
 static SLAB_TABLE: Mutex<SlabTable> =
-    Mutex::new(SlabTable { by_id: BTreeMap::new(), next: 0, leases: 0, leased: 0, title: 0 });
+    Mutex::new(SlabTable { by_id: BTreeMap::new(), next: 0, leases: 0, leased: 0, title: 0, spares: [0; 2] });
+
+fn spare_slabs_most() -> usize {
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        let most = std::env::var("COROQ_RT_SPARE_SLABS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(4);
+        tracing::info!(
+            "host ray tracing: up to {most} emptied structure slabs of each kind kept for reuse, let go once the card is past its target (COROQ_RT_SPARE_SLABS, 0 off)"
+        );
+        most
+    })
+}
+
+fn keeps_spare(own: bool, spares: usize, most: usize) -> bool {
+    !own && spares < most
+}
+
+pub(crate) fn trim_spare_slabs(all: bool) {
+    let pressure = compaction::pressure(crate::memory::card_budget::figures());
+    if !all && !pressure {
+        return;
+    }
+    let gone: Vec<Slab> = {
+        let mut s = lock_slabs();
+        if s.spares == [0; 2] {
+            return;
+        }
+        let ids: Vec<u64> = s.by_id.iter().filter(|(_, b)| b.used == 0 && !b.own).map(|(&id, _)| id).collect();
+        s.spares = [0; 2];
+        ids.into_iter().filter_map(|id| s.by_id.remove(&id)).collect()
+    };
+    for b in gone {
+        EVENTS[EV_SLABS_RELEASED].fetch_add(1, Ordering::Relaxed);
+        crate::host::retire(b.resource);
+    }
+}
 
 fn lock_slabs() -> std::sync::MutexGuard<'static, SlabTable> {
     SLAB_TABLE.lock().unwrap_or_else(|e| e.into_inner())
@@ -1375,6 +1411,7 @@ impl SlabRange {
         } else {
             s.by_id.iter_mut().find_map(|(&id, b)| b.free.take(len).map(|at| (id, at)))
         };
+        let reused = found.is_some();
         let (id, at) = match found {
             Some(f) => f,
             None => {
@@ -1390,8 +1427,13 @@ impl SlabRange {
             }
         };
         let b = s.by_id.get_mut(&id)?;
+        let was_spare = reused && b.used == 0 && !b.own;
+        let kind = usize::from(b.compacted);
         b.used += len;
         let (resource, gpu) = (b.resource.clone(), b.gpu + at);
+        if was_spare {
+            s.spares[kind] = s.spares[kind].saturating_sub(1);
+        }
         s.leases += 1;
         s.leased += len;
         if title {
@@ -1410,11 +1452,20 @@ impl Drop for SlabRange {
             if self.title {
                 s.title -= self.len;
             }
+            let most = spare_slabs_most();
             match s.by_id.get_mut(&self.slab) {
                 Some(b) => {
                     b.free.give(self.at, self.len);
                     b.used -= self.len;
-                    if b.used == 0 { s.by_id.remove(&self.slab) } else { None }
+                    let (own, kind) = (b.own, usize::from(b.compacted));
+                    if b.used != 0 {
+                        None
+                    } else if keeps_spare(own, s.spares[kind], most) {
+                        s.spares[kind] += 1;
+                        None
+                    } else {
+                        s.by_id.remove(&self.slab)
+                    }
                 }
                 None => None,
             }
@@ -2528,8 +2579,9 @@ fn compaction_candidate<'a>(
     compaction::worthwhile(size, lease.len).then_some((lease, size))
 }
 
+static PREBUILT_NEXT: AtomicU64 = AtomicU64::new(0);
+
 fn prebuilt_candidates(most: usize, largest_first: bool, frame: u64) -> Vec<compaction::Candidate> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
     let mut found = Vec::new();
     if most == 0 || UNCOMPACTED.load(Ordering::Relaxed) == 0 {
         return found;
@@ -2537,7 +2589,7 @@ fn prebuilt_candidates(most: usize, largest_first: bool, frame: u64) -> Vec<comp
     let guard = lock_records();
     let Some(m) = guard.as_ref() else { return found };
     let access = compaction::access();
-    let start = NEXT.load(Ordering::Relaxed);
+    let start = PREBUILT_NEXT.load(Ordering::Relaxed);
     let mut next = start;
     let scan = if largest_first { compaction::LARGEST_FIRST_SCAN } else { most.max(1024) };
     for (&name, s) in m.range(start..).chain(m.range(..start)).take(scan) {
@@ -2549,7 +2601,7 @@ fn prebuilt_candidates(most: usize, largest_first: bool, frame: u64) -> Vec<comp
             }
         }
     }
-    NEXT.store(next, Ordering::Relaxed);
+    PREBUILT_NEXT.store(next, Ordering::Relaxed);
     drop(access);
     drop(guard);
     if largest_first {
@@ -2591,12 +2643,25 @@ fn compact_prebuilt(l: &HostList, l4: &ID3D12GraphicsCommandList4) {
     static BUDGET: Mutex<compaction::Budget> = Mutex::new(compaction::Budget::new());
     let pressure = compaction::pressure(crate::memory::card_budget::figures());
     let frame = crate::submission::frame::current();
-    let mut found =
-        prebuilt_candidates(compaction::compact_most(pressure), pressure && slab_size::segregated(), frame);
+    let most = compaction::compact_most(pressure);
+    let per_frame = compaction::per_frame();
+    let most = if per_frame {
+        BUDGET.lock().unwrap_or_else(|e| e.into_inner()).copies_left(frame, pressure, most)
+    } else {
+        most
+    };
+    if most == 0 {
+        return;
+    }
+    let largest_first = pressure && slab_size::segregated();
+    let mut found = prebuilt_candidates(most, largest_first, frame);
     if found.is_empty() {
         return;
     }
-    BUDGET.lock().unwrap_or_else(|e| e.into_inner()).reserve(frame, pressure, &mut found);
+    let cut = BUDGET.lock().unwrap_or_else(|e| e.into_inner()).reserve(frame, pressure, &mut found);
+    if per_frame && !largest_first && let Some(name) = cut {
+        PREBUILT_NEXT.store(name, Ordering::Relaxed);
+    }
     let mut taken = Vec::with_capacity(found.len());
     for compaction::Candidate { name, build, size, title, .. } in found {
         let Some(new) = SlabRange::take(size, title, true) else {
@@ -5553,6 +5618,15 @@ pub(crate) fn report(frames: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_shared_slabs_are_kept_as_spares_up_to_the_count() {
+        assert!(keeps_spare(false, 0, 4));
+        assert!(keeps_spare(false, 3, 4));
+        assert!(!keeps_spare(false, 4, 4));
+        assert!(!keeps_spare(true, 0, 4));
+        assert!(!keeps_spare(false, 0, 0));
+    }
 
     #[test]
     fn a_stale_snapshot_goes_only_once_out_of_date_at_the_sweep_before() {

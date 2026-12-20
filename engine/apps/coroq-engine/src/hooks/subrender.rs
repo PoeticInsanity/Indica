@@ -604,6 +604,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
 
     match apply_extra_threads(s, base, tls, threads) {
         Ok(replayed) => {
+            coroq_hle::settings::hold_async_compute_off();
             tracing::info!(
                 "recording threads: {threads} (index bytes {added:?} for the added ones), {replayed} setters reach each; async compute off"
             );

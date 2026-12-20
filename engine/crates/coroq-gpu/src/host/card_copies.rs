@@ -128,6 +128,19 @@ pub(super) fn inflight_fetch() -> bool {
     late()
 }
 
+fn card_before_early() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_CARD_BEFORE_EARLY").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "card copies: the compute flights are looked at only when a submission has copies in the card's memory to \
+             send (COROQ_CARD_BEFORE_EARLY=0: at every submission)"
+        );
+        on
+    })
+}
+
 const SLOT_BUDGET_BYTES: u64 = 64 << 20;
 
 pub(crate) const FETCH_SLOT_BYTES: u64 = (64 << 10) + 16;
@@ -538,8 +551,8 @@ impl Host {
                 }
             }
         }
-        let air = self
-            .flights(crate::submission::queue::host_queues::COMPUTE, 0, |flights, waited| {
+        let flights_now = || {
+            self.flights(crate::submission::queue::host_queues::COMPUTE, 0, |flights, waited| {
                 let live: Vec<_> = flights.iter().filter(|f| f.0 > waited).collect();
                 let latest = live.last()?.0;
                 let mut named: Option<FastSet<usize>> = Some(FastSet::default());
@@ -553,7 +566,10 @@ impl Host {
                 }
                 Some((latest, named))
             })
-            .flatten();
+            .flatten()
+        };
+        let early = card_before_early();
+        let mut air = if early { None } else { Some(flights_now()) };
         let mut order = late().then(|| QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner()));
         let sent_as = match order.as_mut() {
             Some(order) => {
@@ -567,6 +583,7 @@ impl Host {
         if declared.is_empty() && dirty.is_empty() && copies.is_empty() {
             return None;
         }
+        let air = air.get_or_insert_with(flights_now).take();
         let mut work = CARD_WORK.lock().unwrap_or_else(|e| e.into_inner());
         let work = work.as_mut()?;
         let mut whole: Vec<Arc<crate::memory::shadow::Shadow>> = Vec::new();

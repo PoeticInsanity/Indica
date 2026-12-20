@@ -12,7 +12,7 @@ mod taken_upload;
 mod object_direct;
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
@@ -165,10 +165,23 @@ pub(crate) fn race(kind: usize, what: impl FnOnce() -> String) {
     }
 }
 
+static CARD_DIRTY_HINT: AtomicBool = AtomicBool::new(true);
+static CARD_SENT_HINT: AtomicBool = AtomicBool::new(true);
+
+fn card_hints() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_CARD_DIRTY_HINT").map_or(true, |v| v.trim() != "0"))
+}
+
 pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)> {
     let mut out = Vec::new();
+    let hinted = card_hints();
+    if hinted && !CARD_DIRTY_HINT.swap(false, Ordering::AcqRel) && !CARD_SENT_HINT.load(Ordering::Acquire) {
+        return out;
+    }
     let mut carded = CARDED.lock();
     let fetched = RELAY_FETCHED.load(Ordering::Acquire);
+    let mut sent_left = false;
     carded.retain(|weak| {
         let Some(shadow) = weak.upgrade() else {
             return false;
@@ -182,6 +195,7 @@ pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)
                 let mut sent = c.sent.lock().unwrap_or_else(|e| e.into_inner());
                 sent.retain(|s| s.2 > fetched);
                 sent.extend(ranges.iter().map(|&(a, b)| (a, b, sent_as)));
+                sent_left |= !sent.is_empty();
                 ranges
             })
             .unwrap_or_default();
@@ -190,6 +204,9 @@ pub(crate) fn card_dirty(sent_as: u64) -> Vec<(Arc<Shadow>, Vec<(usize, usize)>)
         }
         true
     });
+    if hinted {
+        CARD_SENT_HINT.store(sent_left, Ordering::Release);
+    }
     out
 }
 
@@ -2462,6 +2479,8 @@ impl Shadow {
             Some(last) if from <= last.1 && to >= last.0 => *last = (last.0.min(from), last.1.max(to)),
             _ => dirty.push((from, to)),
         }
+        drop(dirty);
+        CARD_DIRTY_HINT.store(true, Ordering::Release);
     }
 
     pub(crate) fn card_sides(&self) -> Option<(&ID3D12Resource, Option<ID3D12Resource>, u64)> {
