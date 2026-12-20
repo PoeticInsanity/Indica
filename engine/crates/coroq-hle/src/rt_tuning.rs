@@ -1,0 +1,902 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
+use std::time::Instant;
+
+use coroq_game::hooks::ReflectionSites;
+
+const GI_ROW: usize = 0x100;
+const GI_TIERS: usize = 4;
+const SPACING_STRIKES: u32 = 8;
+const SPACING_LOOK_MS: u64 = 250;
+
+const ROW_PROBE_SPACING: usize = 0x00;
+const ROW_PROBE_MULT: usize = 0x04;
+const ROW_PROBE_SCALE: usize = 0x0C;
+const ROW_CAPS: [usize; 3] = [0x2C, 0x30, 0x38];
+const ROW_SSR_STEPS: usize = 0x40;
+const ROW_ROUGHNESS: usize = 0x70;
+const ROW_ATLAS: usize = 0xF0;
+
+const STOCK_MIN_ALPHA2: [f32; 2] = [0.025, 0.05];
+const STOCK_TRACE4: [f32; 4] = [75.0, 150.0, 75.0, 75.0];
+const STOCK_LS: [f32; 3] = [1.0, 0.25, 0.75];
+const SSR_STEPS: i32 = 32;
+const ATLAS: i32 = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Tune {
+    denoise: bool,
+    spatial: i32,
+    cap: i32,
+    ramp: f32,
+    min_blend: f32,
+    min_alpha_scale: f32,
+    trace_scale: f32,
+    screen_hyst: f32,
+    screen_weight: f32,
+    hyst: [f32; 3],
+    iters: i32,
+    batch: u32,
+    ls: [f32; 3],
+}
+
+const CRISP: Tune = Tune {
+    denoise: true,
+    spatial: 2,
+    cap: 2,
+    ramp: 3.0,
+    min_blend: 0.15,
+    min_alpha_scale: 2.0,
+    trace_scale: 1.5,
+    screen_hyst: 0.94,
+    screen_weight: 5.0,
+    hyst: [0.94, 0.90, 0.90],
+    iters: 1,
+    batch: 12,
+    ls: STOCK_LS,
+};
+
+const MAX: Tune = Tune {
+    denoise: true,
+    spatial: 1,
+    cap: 1,
+    ramp: 2.0,
+    min_blend: 0.25,
+    min_alpha_scale: 3.0,
+    trace_scale: 3.0,
+    screen_hyst: 0.86,
+    screen_weight: 3.5,
+    hyst: [0.90, 0.82, 0.85],
+    iters: 3,
+    batch: 24,
+    ls: [0.88, 0.35, 0.82],
+};
+
+const RAW: Tune = Tune {
+    denoise: false,
+    spatial: 0,
+    cap: 1,
+    ramp: 1.5,
+    min_blend: 0.30,
+    min_alpha_scale: 4.0,
+    trace_scale: 1.5,
+    screen_hyst: 0.94,
+    screen_weight: 5.0,
+    hyst: [0.94, 0.90, 0.90],
+    iters: 1,
+    batch: 12,
+    ls: STOCK_LS,
+};
+
+const RR_LIGHT: Tune = Tune {
+    denoise: true,
+    spatial: 1,
+    cap: 1,
+    ramp: 2.0,
+    min_blend: 0.25,
+    min_alpha_scale: 3.0,
+    trace_scale: 1.0,
+    screen_hyst: 0.995,
+    screen_weight: 8.0,
+    hyst: [0.995, 0.95, 0.95],
+    iters: 1,
+    batch: 8,
+    ls: STOCK_LS,
+};
+
+const OFF: u32 = 0;
+const AUTO: u32 = 4;
+const NAMES: [&str; 5] = ["off", "crisp", "max", "raw", "auto (crisp)"];
+
+fn parse_mode(value: Option<&str>) -> (u32, bool) {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "off" | "0" | "false") => (OFF, false),
+        Some("auto") => (AUTO, true),
+        Some("stock" | "keep") => (OFF, true),
+        Some("crisp") => (1, true),
+        Some("max") => (2, true),
+        Some("raw" | "rr") => (3, true),
+        Some(other) => {
+            tracing::warn!("COROQ_RT_ULTRA={other}: expected auto, crisp, max, raw, stock or off; off");
+            (OFF, false)
+        }
+    }
+}
+
+fn mode() -> (u32, bool) {
+    static MODE: OnceLock<(u32, bool)> = OnceLock::new();
+    *MODE.get_or_init(|| parse_mode(std::env::var("COROQ_RT_ULTRA").ok().as_deref()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RrDenoiser {
+    Stock,
+    Light,
+    Raw,
+}
+
+fn parse_rr_denoiser(value: Option<&str>) -> RrDenoiser {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("light") => RrDenoiser::Light,
+        Some("raw") => RrDenoiser::Raw,
+        _ => RrDenoiser::Stock,
+    }
+}
+
+fn rr_denoiser() -> RrDenoiser {
+    static ASKED: OnceLock<RrDenoiser> = OnceLock::new();
+    *ASKED.get_or_init(|| parse_rr_denoiser(std::env::var("COROQ_RR_DENOISER").ok().as_deref()))
+}
+
+fn side_row(side: u32) -> (i32, i32, f32) {
+    match side {
+        16 => (16, 2, 2.0),
+        8 => (8, 1, 4.0),
+        _ => (32, 4, 2.0),
+    }
+}
+
+fn parse_q3_probes(value: Option<&str>) -> (i32, i32, f32) {
+    match value.map(str::trim) {
+        Some("16") => side_row(16),
+        Some("8") => side_row(8),
+        None | Some("" | "32") => side_row(32),
+        Some(other) => {
+            tracing::warn!("COROQ_RT_Q3_PROBES={other}: expected 32, 16 or 8; 32");
+            (32, 4, 2.0)
+        }
+    }
+}
+
+fn q3_probes() -> (i32, i32, f32) {
+    static P: OnceLock<(i32, i32, f32)> = OnceLock::new();
+    *P.get_or_init(|| parse_q3_probes(std::env::var("COROQ_RT_Q3_PROBES").ok().as_deref()))
+}
+
+fn parse_experimental(value: Option<&str>) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true") => true,
+        None | Some("" | "0" | "off" | "false" | "auto" | "default") => false,
+        Some(other) => {
+            tracing::warn!("COROQ_RT_EXPERIMENTAL={other}: expected on or off; off");
+            false
+        }
+    }
+}
+
+fn experimental_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_experimental(std::env::var("COROQ_RT_EXPERIMENTAL").ok().as_deref()))
+}
+
+fn parse_gi_ultra(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
+}
+
+pub fn gi_ultra_free() -> bool {
+    static FREE: OnceLock<bool> = OnceLock::new();
+    *FREE.get_or_init(|| {
+        let free = parse_gi_ultra(std::env::var("COROQ_RT_GI_ULTRA").ok().as_deref());
+        tracing::info!(free, "ray tracing look: Ultra global illumination allowed (COROQ_RT_GI_ULTRA)");
+        free
+    })
+}
+
+fn parse_probe_latch(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+fn probe_latch_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_probe_latch(std::env::var("COROQ_GI_PROBE_LATCH").ok().as_deref()))
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Sites {
+    high: usize,
+    ultra: usize,
+    gi_rows: usize,
+    gi_tier: usize,
+    probe_clamp: usize,
+    reflection: [usize; 8],
+    illumination: [usize; 7],
+    local_shadows: [usize; 3],
+}
+
+impl Sites {
+    fn of(base: usize, sites: &ReflectionSites) -> Self {
+        let t = &sites.tuning;
+        let at = |rva: usize| base + rva;
+        Sites {
+            high: at(t.rows[0]),
+            ultra: at(t.rows[1]),
+            gi_rows: at(t.rows[1]) - (GI_TIERS - 1) * GI_ROW,
+            gi_tier: at(sites.gi_tier),
+            probe_clamp: at(t.probe_clamp),
+            reflection: t.reflection.map(at),
+            illumination: t.illumination.map(at),
+            local_shadows: t.local_shadows.map(at),
+        }
+    }
+
+    fn min_alpha2(&self) -> usize {
+        self.reflection[0]
+    }
+    fn caps(&self) -> [usize; 2] {
+        [self.reflection[1], self.reflection[2]]
+    }
+    fn denoise(&self) -> usize {
+        self.reflection[3]
+    }
+    fn min_blend(&self) -> usize {
+        self.reflection[4]
+    }
+    fn ramp(&self) -> usize {
+        self.reflection[5]
+    }
+    fn trace4(&self) -> usize {
+        self.reflection[6]
+    }
+    fn spatial(&self) -> usize {
+        self.reflection[7]
+    }
+    fn screen_weight(&self) -> usize {
+        self.illumination[0]
+    }
+    fn screen_hyst(&self) -> usize {
+        self.illumination[1]
+    }
+    fn hyst(&self) -> [usize; 3] {
+        [self.illumination[2], self.illumination[3], self.illumination[4]]
+    }
+    fn iters(&self) -> usize {
+        self.illumination[5]
+    }
+    fn batch(&self) -> usize {
+        self.illumination[6]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stock {
+    denoise: u8,
+    spatial: i32,
+    caps: [i32; 2],
+    ramp: f32,
+    min_blend: f32,
+    min_alpha2: [f32; 2],
+    trace4: [f32; 4],
+    screen_hyst: f32,
+    screen_weight: f32,
+    hyst: [f32; 3],
+    iters: i32,
+    batch: u32,
+    ls: [f32; 3],
+}
+
+static SITES: OnceLock<Sites> = OnceLock::new();
+static STOCK: OnceLock<Stock> = OnceLock::new();
+static STOCK_OK: AtomicBool = AtomicBool::new(false);
+static TUNING: AtomicBool = AtomicBool::new(false);
+static Q3_READY: AtomicBool = AtomicBool::new(false);
+static GUARD_READY: AtomicBool = AtomicBool::new(false);
+static WROTE: AtomicU32 = AtomicU32::new(0);
+static LATCHED: AtomicBool = AtomicBool::new(false);
+static SPACING_DRIFT: AtomicU32 = AtomicU32::new(0);
+static SPACING_SAID: AtomicBool = AtomicBool::new(false);
+static SPACING_NEXT: AtomicU64 = AtomicU64::new(0);
+static RESET_HOOKED: AtomicBool = AtomicBool::new(false);
+static RESET_SEEN: AtomicBool = AtomicBool::new(false);
+
+unsafe fn read<T: Copy>(at: usize) -> T {
+    unsafe { (at as *const T).read_volatile() }
+}
+
+unsafe fn write<T: Copy + PartialEq>(at: usize, v: T) {
+    unsafe {
+        let p = at as *mut T;
+        if p.read_volatile() != v {
+            p.write_volatile(v);
+        }
+    }
+}
+
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() < 1e-4
+}
+
+unsafe fn stock_mismatches(s: &Sites) -> Vec<&'static str> {
+    let mut bad = Vec::new();
+    unsafe {
+        let f = |at| read::<f32>(at);
+        let i = |at| read::<i32>(at);
+        if i(s.high + ROW_SSR_STEPS) != 24 {
+            bad.push("High screen-space steps");
+        }
+        if i(s.high + ROW_ATLAS) != 16 {
+            bad.push("High probe atlas");
+        }
+        if !near(f(s.high + ROW_ROUGHNESS), 0.5) || !near(f(s.high + ROW_ROUGHNESS + 4), 0.75) {
+            bad.push("High roughness");
+        }
+        if !near(f(s.ramp()), 8.0) {
+            bad.push("reflection ramp");
+        }
+        if !near(f(s.min_blend()), 0.05) {
+            bad.push("reflection least blend");
+        }
+        if !near(f(s.min_alpha2()), 0.025) || !near(f(s.min_alpha2() + 4), 0.05) {
+            bad.push("reflection least alpha");
+        }
+        if !near(f(s.trace4()), 75.0) || !near(f(s.trace4() + 4), 150.0) {
+            bad.push("reflection trace distance");
+        }
+        if !near(f(s.screen_hyst()), 0.995) || !near(f(s.screen_weight()), 8.0) {
+            bad.push("screen probes");
+        }
+        let [h1, h2, h3] = s.hyst();
+        if !near(f(h1), 0.995) || !near(f(h2), 0.95) || !near(f(h3), 0.95) {
+            bad.push("radiance cache");
+        }
+        if i(s.iters()) != 1 || i(s.batch()) != 8 {
+            bad.push("radiance cache rate");
+        }
+        let [blend, base1, base2] = s.local_shadows;
+        if !near(f(blend), STOCK_LS[0]) || !near(f(base1), STOCK_LS[1]) || !near(f(base2), STOCK_LS[2]) {
+            bad.push("local shadows");
+        }
+    }
+    bad
+}
+
+unsafe fn ultra_mismatches(s: &Sites) -> Vec<&'static str> {
+    let mut bad = Vec::new();
+    unsafe {
+        let i = |at| read::<i32>(at);
+        if i(s.ultra + ROW_PROBE_SPACING) != 8
+            || i(s.ultra + ROW_PROBE_MULT) != 1
+            || !near(read::<f32>(s.ultra + ROW_PROBE_SCALE), 4.0)
+        {
+            bad.push("Ultra screen probes");
+        }
+        if ROW_CAPS.iter().any(|&c| i(s.ultra + c) != 16) {
+            bad.push("Ultra reflection passes");
+        }
+        if i(s.probe_clamp) != 32 {
+            bad.push("probe spacing bound");
+        }
+    }
+    bad
+}
+
+unsafe fn read_stock(s: &Sites) -> Stock {
+    unsafe {
+        let [c1, c2] = s.caps();
+        let [h1, h2, h3] = s.hyst();
+        let [blend, base1, base2] = s.local_shadows;
+        Stock {
+            denoise: read(s.denoise()),
+            spatial: read(s.spatial()),
+            caps: [read(c1), read(c2)],
+            ramp: read(s.ramp()),
+            min_blend: read(s.min_blend()),
+            min_alpha2: read(s.min_alpha2()),
+            trace4: read(s.trace4()),
+            screen_hyst: read(s.screen_hyst()),
+            screen_weight: read(s.screen_weight()),
+            hyst: [read(h1), read(h2), read(h3)],
+            iters: read(s.iters()),
+            batch: read(s.batch()),
+            ls: [read(blend), read(base1), read(base2)],
+        }
+    }
+}
+
+unsafe fn apply_tune(s: &Sites, t: Tune) {
+    let [c1, c2] = s.caps();
+    let [h1, h2, h3] = s.hyst();
+    let [blend, base1, base2] = s.local_shadows;
+    unsafe {
+        write(s.denoise(), u8::from(t.denoise));
+        write(s.spatial(), if t.denoise { t.spatial } else { 0 });
+        write(c1, t.cap);
+        write(c2, t.cap);
+        write(s.ramp(), t.ramp);
+        write(s.min_blend(), t.min_blend);
+        write(s.min_alpha2(), STOCK_MIN_ALPHA2.map(|a| (a * t.min_alpha_scale).clamp(0.005, 0.5)));
+        write(s.trace4(), STOCK_TRACE4.map(|d| (d * t.trace_scale).clamp(50.0, 600.0)));
+        write(s.screen_hyst(), t.screen_hyst);
+        write(s.screen_weight(), t.screen_weight);
+        write(h1, t.hyst[0]);
+        write(h2, t.hyst[1]);
+        write(h3, t.hyst[2]);
+        write(s.iters(), t.iters);
+        write(s.batch(), t.batch);
+        write(blend, t.ls[0]);
+        write(base1, t.ls[1]);
+        write(base2, t.ls[2]);
+    }
+}
+
+unsafe fn restore(s: &Sites, k: &Stock) {
+    let [c1, c2] = s.caps();
+    let [h1, h2, h3] = s.hyst();
+    let [blend, base1, base2] = s.local_shadows;
+    unsafe {
+        write(s.denoise(), k.denoise);
+        write(s.spatial(), k.spatial);
+        write(c1, k.caps[0]);
+        write(c2, k.caps[1]);
+        write(s.ramp(), k.ramp);
+        write(s.min_blend(), k.min_blend);
+        write(s.min_alpha2(), k.min_alpha2);
+        write(s.trace4(), k.trace4);
+        write(s.screen_hyst(), k.screen_hyst);
+        write(s.screen_weight(), k.screen_weight);
+        write(h1, k.hyst[0]);
+        write(h2, k.hyst[1]);
+        write(h3, k.hyst[2]);
+        write(s.iters(), k.iters);
+        write(s.batch(), k.batch);
+        write(blend, k.ls[0]);
+        write(base1, k.ls[1]);
+        write(base2, k.ls[2]);
+    }
+}
+
+fn tune_for_mode(m: u32) -> (u32, Tune) {
+    match m {
+        2 => (2, MAX),
+        3 => (3, RAW),
+        _ => (1, CRISP),
+    }
+}
+
+fn effective_tune(mode: u32, chosen: bool, rr: RrDenoiser, rr_active: bool) -> Option<(u32, Tune)> {
+    if mode != OFF {
+        return Some(tune_for_mode(mode));
+    }
+    if chosen || !rr_active {
+        return None;
+    }
+    match rr {
+        RrDenoiser::Stock => None,
+        RrDenoiser::Light => Some((4, RR_LIGHT)),
+        RrDenoiser::Raw => Some((3, RAW)),
+    }
+}
+
+fn tune_now() -> Option<(u32, Tune)> {
+    let (m, chosen) = mode();
+    effective_tune(m, chosen, rr_denoiser(), coroq_gpu::presentation::upscale::rr::denoising())
+}
+
+fn held_side(asked: u32, what: &'static str) -> u32 {
+    use coroq_gpu::raytracing::reflections as rays;
+    let render = coroq_gpu::presentation::upscale::dlss::render_size_after_reset();
+    let side = if rays::probes_guard_asked() { rays::probes_within(asked, render) } else { asked };
+    if rays::set_probes_written(rays::ProbesWritten { asked, side, render }) {
+        let [width, height] = render;
+        let probes = rays::probe_count(side, render);
+        if side != asked {
+            tracing::info!(
+                side,
+                asked,
+                probes,
+                would_be = rays::probe_count(asked, render),
+                "global illumination: {what}: screen probes of {side} pixels in place of {asked} at a render size of \
+                 {width}x{height}: the title's ray-binning record names {} probes at most, and past it the lower part of \
+                 the picture is lost ({}=0 leaves the side as asked)",
+                rays::MOST_PROBES,
+                rays::PROBES_GUARD_SWITCH
+            );
+        } else if probes > rays::MOST_PROBES {
+            tracing::warn!(
+                side,
+                probes,
+                "global illumination: {what}: screen probes of {side} pixels at a render size of {width}x{height} number \
+                 more than the {} the title's ray-binning record names: the lower part of the picture is lost ({}=0 is set)",
+                rays::MOST_PROBES,
+                rays::PROBES_GUARD_SWITCH
+            );
+        } else {
+            tracing::info!(side, probes, "global illumination: {what}: screen probes of {side} pixels at a render size of {width}x{height}");
+        }
+    }
+    side
+}
+
+unsafe fn widen_retail_row(s: &Sites) {
+    const RETAIL: i32 = 8;
+    let side = held_side(RETAIL as u32, "the Ultra row") as i32;
+    let (spacing, mult, scale) = if side == RETAIL { (RETAIL, 1, 4.0) } else { side_row(side as u32) };
+    unsafe {
+        write(s.ultra + ROW_PROBE_SPACING, spacing);
+        write(s.ultra + ROW_PROBE_MULT, mult);
+        write(s.ultra + ROW_PROBE_SCALE, scale);
+        if !LATCHED.load(Relaxed) && side != RETAIL && read::<i32>(s.probe_clamp) < spacing {
+            write(s.probe_clamp, spacing);
+        }
+    }
+}
+
+unsafe fn write_ultra_caps(s: &Sites) {
+    let denoise = tune_now().is_none_or(|(_, t)| t.denoise);
+    let (cap, passes) = if denoise { (2, 2) } else { (1, 0) };
+    unsafe {
+        write(s.ultra + ROW_CAPS[0], cap);
+        write(s.ultra + ROW_CAPS[1], cap);
+        write(s.ultra + ROW_CAPS[2], passes);
+    }
+}
+
+unsafe fn write_ultra_row(s: &Sites, reset_clamp: bool) {
+    let (asked, ..) = q3_probes();
+    let (spacing, mult, scale) = side_row(held_side(asked as u32, "the Ultra row of COROQ_RT_Q3_PROBES"));
+    unsafe {
+        write_ultra_caps(s);
+        write(s.ultra + ROW_PROBE_SPACING, spacing);
+        write(s.ultra + ROW_PROBE_MULT, mult);
+        write(s.ultra + ROW_PROBE_SCALE, scale);
+        write(s.ultra + ROW_ATLAS, ATLAS);
+        if reset_clamp && !LATCHED.load(Relaxed) {
+            write(s.probe_clamp, spacing.max(8));
+        }
+    }
+}
+
+unsafe fn rewrite_ultra_row(s: &Sites) {
+    unsafe {
+        if LATCHED.load(Relaxed) {
+            write_ultra_caps(s);
+        } else {
+            write_ultra_row(s, false);
+        }
+    }
+}
+
+fn place_probe_latch(base: usize, sites: &ReflectionSites) {
+    if !probe_latch_asked() {
+        tracing::info!(
+            "global illumination: the screen probes' reset keeps the smaller of its last spacing and the tier's row \
+             (COROQ_GI_PROBE_LATCH=0)"
+        );
+        return;
+    }
+    let p = sites.probe_latch;
+    let at = base + p.rva;
+    if unsafe { std::slice::from_raw_parts(at as *const u8, p.expected.len()) } != p.expected {
+        tracing::warn!(
+            "global illumination: the screen probes' reset at title+{:#x} is not the code expected; it keeps the smaller \
+             of its last spacing and the tier's row",
+            p.rva
+        );
+        return;
+    }
+    match unsafe { coroq_loader::patch(at, p.expected, p.patched) } {
+        Ok(()) => {
+            LATCHED.store(true, Relaxed);
+            tracing::info!(
+                "global illumination: the screen probes take their spacing from the running tier's row at each reset \
+                 (COROQ_GI_PROBE_LATCH)"
+            );
+        }
+        Err(e) => tracing::warn!("global illumination: the screen probes' reset at title+{:#x} not patched: {e}", p.rva),
+    }
+}
+
+fn spacing_drifted(row: i32, live: i32) -> bool {
+    row > 0 && live > 0 && live != row
+}
+
+unsafe fn probe_spacing_drift(s: &Sites) -> Option<(i32, i32, i32)> {
+    unsafe {
+        let tier: i32 = read(s.gi_tier);
+        let index = usize::try_from(tier).ok().filter(|&t| t < GI_TIERS)?;
+        let row: i32 = read(s.gi_rows + index * GI_ROW + ROW_PROBE_SPACING);
+        let live: i32 = read(s.probe_clamp);
+        spacing_drifted(row, live).then_some((tier, row, live))
+    }
+}
+
+fn spacing_strike(drifting: bool, strikes: &AtomicU32, said: &AtomicBool) -> bool {
+    if !drifting {
+        strikes.store(0, Relaxed);
+        return false;
+    }
+    strikes.fetch_add(1, Relaxed) + 1 >= SPACING_STRIKES && !said.swap(true, Relaxed)
+}
+
+fn spacing_due(now: u64, next: &AtomicU64) -> bool {
+    let due = next.load(Relaxed);
+    now >= due && next.compare_exchange(due, now + SPACING_LOOK_MS, Relaxed, Relaxed).is_ok()
+}
+
+fn watch_spacing(s: &Sites) {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    let now = EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64;
+    if SPACING_SAID.load(Relaxed)
+        || (RESET_HOOKED.load(Relaxed) && !RESET_SEEN.load(Relaxed))
+        || !spacing_due(now, &SPACING_NEXT)
+    {
+        return;
+    }
+    let drift = unsafe { probe_spacing_drift(s) };
+    if spacing_strike(drift.is_some(), &SPACING_DRIFT, &SPACING_SAID)
+        && let Some((tier, row, live)) = drift
+    {
+        tracing::warn!(
+            tier,
+            row,
+            live,
+            latched = LATCHED.load(Relaxed),
+            "global illumination: the screen probes' spacing differs from the GI tier's row; the probes can crawl as \
+             moving light on foliage at night until the next start"
+        );
+    }
+}
+
+pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detached: bool) {
+    let s = Sites::of(base, sites);
+    if SITES.set(s).is_err() {
+        return;
+    }
+    RESET_HOOKED.store(at_reset, Relaxed);
+    place_probe_latch(base, sites);
+    let (m, chosen) = mode();
+    let q2plus = experimental_asked();
+    if coroq_gpu::raytracing::reflections::probes_guard_asked() {
+        let ultra_bad = unsafe { ultra_mismatches(&s) };
+        if !at_reset {
+            tracing::info!("global illumination: the screen probes' side is left as the Ultra row has it (no reset hook)");
+        } else if !ultra_bad.is_empty() {
+            tracing::warn!(
+                "global illumination: the Ultra row is not the title's own ({}); its screen probes' side is left as it is",
+                ultra_bad.join(", ")
+            );
+        } else {
+            GUARD_READY.store(true, Relaxed);
+            tracing::info!(
+                "global illumination: the Ultra row's screen probes widen where the render size holds more than {} of them \
+                 (COROQ_RT_PROBES_GUARD)",
+                coroq_gpu::raytracing::reflections::MOST_PROBES
+            );
+        }
+    }
+    if m == OFF && (chosen || rr_denoiser() == RrDenoiser::Stock) && !q2plus {
+        tracing::info!(
+            "ray tracing look: the title's own (COROQ_RT_EXPERIMENTAL=0, COROQ_RT_ULTRA=off, COROQ_RR_DENOISER=stock)"
+        );
+        return;
+    }
+    let bad = unsafe { stock_mismatches(&s) };
+    if !bad.is_empty() {
+        tracing::warn!("ray tracing look: not the title's own values ({}); left as they are", bad.join(", "));
+        return;
+    }
+    let _ = STOCK.set(unsafe { read_stock(&s) });
+    STOCK_OK.store(true, Relaxed);
+    if q2plus {
+        unsafe { write(s.high + ROW_SSR_STEPS, SSR_STEPS) };
+        let ultra_bad = unsafe { ultra_mismatches(&s) };
+        if !ultra_bad.is_empty() {
+            tracing::warn!("ray tracing look: the Ultra row is not the title's own ({}); High only", ultra_bad.join(", "));
+        } else if at_reset && lists_detached {
+            unsafe { write_ultra_row(&s, true) };
+            Q3_READY.store(true, Relaxed);
+        }
+        let (spacing, ..) = q3_probes();
+        tracing::info!(
+            ultra_row = Q3_READY.load(Relaxed),
+            at_reset,
+            lists_detached,
+            q3_probes = spacing,
+            probe_atlas = ATLAS,
+            "ray tracing look: 32 screen-space steps at High, and at Ultra the probes of COROQ_RT_Q3_PROBES \
+             (COROQ_RT_EXPERIMENTAL)"
+        );
+    } else {
+        tracing::info!("ray tracing look: the title's quality rows (COROQ_RT_EXPERIMENTAL=0)");
+    }
+    if m != OFF {
+        TUNING.store(true, Relaxed);
+        tracing::info!(preset = NAMES[m as usize], "ray tracing look: live reflection and illumination values (COROQ_RT_ULTRA)");
+    } else {
+        tracing::info!(
+            rr_denoiser = ?rr_denoiser(),
+            "ray tracing look: the title's live values; COROQ_RR_DENOISER acts while Ray Reconstruction denoises \
+             (COROQ_RT_ULTRA=off)"
+        );
+    }
+}
+
+pub fn at_reset() {
+    let Some(s) = SITES.get() else { return };
+    RESET_SEEN.store(true, Relaxed);
+    if Q3_READY.load(Relaxed) {
+        unsafe { write_ultra_row(s, true) };
+    } else if GUARD_READY.load(Relaxed) {
+        unsafe { widen_retail_row(s) };
+    }
+}
+
+pub fn frame() {
+    let Some(s) = SITES.get() else { return };
+    watch_spacing(s);
+    if !TUNING.load(Relaxed) && !STOCK_OK.load(Relaxed) {
+        return;
+    }
+    match tune_now() {
+        Some((which, t)) => {
+            unsafe { apply_tune(s, t) };
+            if WROTE.swap(which, Relaxed) != which {
+                if Q3_READY.load(Relaxed) {
+                    unsafe { rewrite_ultra_row(s) };
+                }
+                tracing::info!(
+                    preset = [
+                        "",
+                        "crisp",
+                        "max",
+                        "raw (reflection denoisers off)",
+                        "Ray Reconstruction light (the title's illumination, a short reflection history)",
+                    ][which as usize],
+                    chosen = mode().1,
+                    "ray tracing look: live values written"
+                );
+            }
+        }
+        None => {
+            if WROTE.swap(0, Relaxed) != 0 {
+                if let Some(k) = STOCK.get() {
+                    unsafe { restore(s, k) };
+                }
+                if Q3_READY.load(Relaxed) {
+                    unsafe { rewrite_ultra_row(s) };
+                }
+                tracing::info!("ray tracing look: the title's live values back (Ray Reconstruction does not denoise)");
+            }
+        }
+    }
+}
+
+pub fn armed() -> bool {
+    TUNING.load(Relaxed) || STOCK_OK.load(Relaxed)
+}
+
+pub fn watched() -> bool {
+    armed() || SITES.get().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_presets_keep_their_values_in_range() {
+        for t in [CRISP, MAX, RAW, RR_LIGHT] {
+            assert!(t.ramp >= 1.0 && t.min_blend <= 0.5 && t.trace_scale <= 3.0);
+            assert!(t.hyst.iter().all(|h| (0.5..1.0).contains(h)));
+        }
+        assert!(!RAW.denoise && RAW.spatial == 0);
+        assert_eq!(RR_LIGHT.ls, STOCK_LS);
+    }
+
+    #[test]
+    fn the_switches_default_to_the_title_look() {
+        assert_eq!(parse_mode(None), (OFF, false));
+        assert_eq!(parse_mode(Some("auto")), (AUTO, true));
+        assert_eq!(parse_mode(Some(" crisp ")), (1, true));
+        assert_eq!(parse_mode(Some("max")), (2, true));
+        assert_eq!(parse_mode(Some("rr")), (3, true));
+        assert_eq!(parse_mode(Some("off")), (OFF, false));
+        assert_eq!(parse_mode(Some("stock")), (OFF, true));
+        assert_eq!(tune_for_mode(AUTO), (1, CRISP));
+        assert!(!parse_experimental(None) && parse_experimental(Some("1")) && parse_experimental(Some(" On ")));
+        assert!(!parse_experimental(Some("0")) && !parse_experimental(Some(" off ")) && !parse_experimental(Some("auto")));
+        assert_eq!(parse_q3_probes(None), (32, 4, 2.0));
+        assert_eq!(parse_q3_probes(Some("8")), (8, 1, 4.0));
+        assert_eq!(side_row(16), (16, 2, 2.0));
+        assert_eq!(side_row(32), parse_q3_probes(Some("32")));
+        assert!(!parse_gi_ultra(None) && !parse_gi_ultra(Some("0")) && parse_gi_ultra(Some("1")));
+        assert_eq!(parse_rr_denoiser(None), RrDenoiser::Stock);
+        assert_eq!(parse_rr_denoiser(Some(" Light ")), RrDenoiser::Light);
+    }
+
+    #[test]
+    fn a_chosen_preset_wins_and_the_rr_denoiser_needs_off() {
+        assert_eq!(effective_tune(1, true, RrDenoiser::Raw, true), Some((1, CRISP)));
+        assert_eq!(effective_tune(OFF, true, RrDenoiser::Light, true), None);
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, true), Some((4, RR_LIGHT)));
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, false), None);
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Raw, true), Some((3, RAW)));
+        assert_eq!(effective_tune(OFF, false, RrDenoiser::Stock, true), None);
+    }
+
+    #[test]
+    fn the_probe_latch_is_on_unless_turned_off() {
+        assert!(parse_probe_latch(None) && parse_probe_latch(Some("1")) && parse_probe_latch(Some(" on ")));
+        assert!(!parse_probe_latch(Some("0")) && !parse_probe_latch(Some(" OFF ")) && !parse_probe_latch(Some("false")));
+    }
+
+    #[test]
+    fn the_gi_rows_end_at_the_ultra_row() {
+        let sites = coroq_game::hooks::find_build_hooks("b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93")
+            .and_then(|h| h.reflections)
+            .unwrap();
+        let s = Sites::of(0, &sites);
+        assert_eq!(s.gi_rows, 0x06B4_D760);
+        assert_eq!(s.gi_rows + 2 * GI_ROW, s.high);
+        assert_eq!(s.gi_rows + 3 * GI_ROW, s.ultra);
+        assert_eq!(s.gi_tier, 0x06B4_DEF4);
+    }
+
+    #[test]
+    fn a_spacing_drift_is_said_once_when_it_lasts() {
+        assert!(spacing_drifted(32, 8));
+        assert!(!spacing_drifted(32, 32));
+        assert!(!spacing_drifted(0, 8));
+        assert!(!spacing_drifted(32, 0));
+        assert!(!spacing_drifted(-1, 8));
+        let strikes = AtomicU32::new(0);
+        let said = AtomicBool::new(false);
+        for _ in 1..SPACING_STRIKES {
+            assert!(!spacing_strike(true, &strikes, &said));
+        }
+        assert!(!spacing_strike(false, &strikes, &said));
+        for _ in 1..SPACING_STRIKES {
+            assert!(!spacing_strike(true, &strikes, &said));
+        }
+        assert!(spacing_strike(true, &strikes, &said));
+        for _ in 0..3 * SPACING_STRIKES {
+            assert!(!spacing_strike(true, &strikes, &said));
+        }
+    }
+
+    #[test]
+    fn the_spacing_is_looked_at_four_times_a_second() {
+        let next = AtomicU64::new(0);
+        assert!(spacing_due(0, &next));
+        assert!(!spacing_due(100, &next));
+        assert!(!spacing_due(249, &next));
+        assert!(spacing_due(250, &next));
+        assert!(!spacing_due(400, &next));
+        assert!(spacing_due(900, &next));
+        assert_eq!(next.load(Relaxed), 1150);
+    }
+
+    #[test]
+    fn only_what_differs_is_written() {
+        let mut mem = [0u128; 2];
+        let at = mem.as_mut_ptr() as usize;
+        unsafe {
+            write(at, [1.0f32; 4]);
+            assert_eq!(read::<[f32; 4]>(at), [1.0; 4]);
+            write(at + 16, 7i32);
+            assert_eq!(read::<i32>(at + 16), 7);
+        }
+    }
+}

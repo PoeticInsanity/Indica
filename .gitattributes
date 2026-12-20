@@ -1,0 +1,54 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+* text=auto eol=lf
+
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.rs diff=rust
+*.cs diff=csharp
+*.py diff=python
+*.md diff=markdown
+*.html diff=html
+*.c diff=cpp
+*.h diff=cpp
+*.cpp diff=cpp
+
+bin/** -text
+engine/third-party/** -text
+engine/licenses/** -text
+launcher/licenses/** -text
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.bmp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.exe binary
+*.dll binary
+*.pyd binary
+*.pdb binary
+*.dxil binary
+*.cso binary
+*.profdata binary
+*.bin binary
+*.abc binary
+*.cqm binary
+*.kvm binary
+*.cat binary
+*.zip binary
+*.7z binary
+*.msi binary
+*.pdf binary
+
+bin/** linguist-vendored
+engine/third-party/** linguist-vendored
+benchmarks/*.json linguist-generated
+launcher/docs/** linguist-documentation

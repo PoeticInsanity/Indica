@@ -1,0 +1,107 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::sources::{PromotedNull, PromotedSource, promoted_source};
+use super::stage_cache::{PROMOTED_STAGE_SETS, PromotedStageEpoch, promoted_stage_set};
+use super::views::array_view;
+use super::{Promoted, is_promoted_root, shift_bits};
+use crate::submission::descriptor::View;
+
+#[test]
+fn a_missed_null_only_clears_steadiness() {
+    for (why, before, after) in [
+        (PromotedNull::Described, true, true),
+        (PromotedNull::Described, false, false),
+        (PromotedNull::Missed, true, false),
+        (PromotedNull::Missed, false, false),
+    ] {
+        let mut steady = before;
+        why.mark(&mut steady);
+        assert_eq!(steady, after);
+    }
+}
+
+#[test]
+fn same_list_writes_force_card_reads_and_flights_their_copies() {
+    let none = |_: usize, _: usize| false;
+    assert_eq!(promoted_source(0x1000, 16, false, none), PromotedSource::Cpu);
+    assert_eq!(promoted_source(0x1000, 16, true, none), PromotedSource::Card);
+    let writes = |from: usize, to: usize| from < 0x1020 && 0x1010 < to;
+    assert_eq!(promoted_source(0x1000, 20, false, writes), PromotedSource::Flight);
+    assert_eq!(promoted_source(0x1000, 16, false, writes), PromotedSource::Cpu);
+    assert_eq!(promoted_source(0x1000, 20, true, writes), PromotedSource::Card);
+}
+
+#[test]
+fn a_shadow_is_optional_only_for_ordered_fills() {
+    assert_eq!(PromotedSource::Cpu.shadow::<u32>(|| panic!("no look-up for a fill")), Ok(None));
+    assert_eq!(PromotedSource::Flight.shadow::<u32>(|| None), Ok(None));
+    assert_eq!(PromotedSource::Card.shadow::<u32>(|| None), Err(()));
+    assert_eq!(PromotedSource::Card.shadow(|| Some(7u32)), Ok(Some(7)));
+}
+
+#[test]
+fn shifts_take_two_bits_a_view_and_skip_unshifted_views() {
+    assert_eq!(shift_bits(0, 4), 1);
+    assert_eq!(shift_bits(1, 8), 2 << 2);
+    assert_eq!(shift_bits(15, 12), 3 << 30);
+    assert_eq!(shift_bits(0xFF, 12), 0);
+}
+
+#[test]
+fn stage_sets_spread_over_every_set() {
+    let mut seen = [false; PROMOTED_STAGE_SETS];
+    for k in 0..4096usize {
+        seen[promoted_stage_set(0x1000 + k * 0x140)] = true;
+    }
+    assert!(seen.iter().all(|&s| s));
+}
+
+#[test]
+fn every_epoch_field_changes_the_scope() {
+    let scope = PromotedStageEpoch { list_id: 1, refresh_epoch: 2, indirect_epoch: 3, stage_seq: 4, ..Default::default() };
+    for other in [
+        PromotedStageEpoch { list_id: 9, ..scope },
+        PromotedStageEpoch { refresh_epoch: 9, ..scope },
+        PromotedStageEpoch { indirect_epoch: 9, ..scope },
+        PromotedStageEpoch { stage_seq: 9, ..scope },
+        PromotedStageEpoch { stage_moved: 9, ..scope },
+        PromotedStageEpoch { published: 9, ..scope },
+        PromotedStageEpoch { texture_writes: 9, ..scope },
+        PromotedStageEpoch { objects_emptied: 9, ..scope },
+        PromotedStageEpoch { live_serial: 9, ..scope },
+        PromotedStageEpoch { heap_key: 9, ..scope },
+    ] {
+        assert_ne!(other, scope);
+    }
+}
+
+#[test]
+fn clearing_keeps_record_shapes_only() {
+    let mut p = Promoted { shifts: 5, raw_list: 3, ..Promoted::default() };
+    p.shapes.insert((1, 2), 7);
+    p.null_shape_slots.insert((1, 2), 3);
+    p.clear();
+    assert_eq!((p.shifts, p.raw_list), (0, 0));
+    assert!(p.null_shape_slots.is_empty());
+    assert_eq!(p.shapes.get(&(1, 2)), Some(&7));
+    assert!(!p.stage_cache.has_sets());
+}
+
+#[test]
+fn a_2d_view_becomes_an_array_of_one_slice() {
+    let view = View::Shader(0, Some([41, 4, 0, 0, 2, 5, 1, 99, 0, 0]));
+    let Some(View::Shader(_, Some(words))) = array_view(&view, 7) else { panic!("a 2D view adapts") };
+    assert_eq!(&words[4..], &[2, 5, 0, 1, 1, 99]);
+    assert!(array_view(&view, 10).is_none());
+}
+
+#[test]
+fn promoted_root_registers_are_not_title_roots() {
+    use coroq_shader::emit::{SLOT_MEMORY, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, SLOT_VIEW_ADDRESSES};
+    assert!(is_promoted_root(true, 128) && is_promoted_root(true, 143) && !is_promoted_root(true, 144));
+    assert!(is_promoted_root(false, 128) && !is_promoted_root(false, 127));
+    for slot in [0, 63, SLOT_MEMORY, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, SLOT_VIEW_ADDRESSES] {
+        assert!(!is_promoted_root(true, slot) && !is_promoted_root(false, slot));
+    }
+}

@@ -1,0 +1,259 @@
+use super::{Bin, Cast, Const, Module, Op, TypeDef, V, for_each_operand, successors};
+use std::collections::HashMap;
+
+const UAV: i64 = 1 << 12;
+const COHERENT: i64 = 1 << 14;
+
+impl Module {
+    fn intrinsic(&self, value: V) -> Option<(i64, &[V])> {
+        let V::Inst(i) = value else { return None };
+        let Op::Call(_, args) = &self.insts[i as usize].op else {
+            return None;
+        };
+        Some((self.int_value(*args.first()?)?, &args[1..]))
+    }
+
+    pub(crate) fn vector_slot(&self, index: V) -> bool {
+        if matches!(index, V::Const(_)) || matches!(self.intrinsic(index), Some((118, _))) {
+            return false;
+        }
+        let mut todo = vec![index];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(v) = todo.pop() {
+            let V::Inst(i) = v else { continue };
+            if !seen.insert(i) {
+                continue;
+            }
+            match self.intrinsic(v) {
+                Some((139, _)) => return true,
+                Some((118, _)) => continue,
+                _ => for_each_operand(&self.insts[i as usize].op, |arg| todo.push(arg)),
+            }
+        }
+        false
+    }
+
+    fn properties(&self, handle: V) -> Option<(i64, V)> {
+        let (216, [_, V::Const(p)]) = self.intrinsic(handle)? else {
+            return None;
+        };
+        let Const::Aggregate(fields) = &self.consts[*p as usize].1 else {
+            return None;
+        };
+        Some((self.int_value(V::Const(fields[0]))?, V::Const(fields[1])))
+    }
+
+    fn shares_uavs(&self) -> bool {
+        let mut entry = vec![None; self.blocks.len()];
+        let mut work = vec![(0, 0u8)];
+        while let Some((b, mut state)) = work.pop() {
+            if entry[b].is_some_and(|old| old >= state) {
+                continue;
+            }
+            entry[b] = Some(state);
+            for &i in &self.blocks[b].body {
+                match self.intrinsic(V::Inst(i)) {
+                    Some((67 | 69 | 140, _)) => state = state.max(1),
+                    Some((78 | 79, _)) => {
+                        if state == 2 {
+                            return true;
+                        }
+                        state = 1;
+                    }
+                    Some((80, [mode]))
+                        if state == 1
+                            && self
+                                .int_value(*mode)
+                                .is_some_and(|m| m & 1 != 0 && m & 6 != 0) =>
+                    {
+                        state = 2;
+                    }
+                    Some((66 | 68 | 139, [h, ..]))
+                        if state == 2 && self.properties(*h).is_some_and(|(k, _)| k & UAV != 0) =>
+                    {
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+            for &next in successors(self.blocks[b].term).iter() {
+                work.push((next, state));
+            }
+        }
+        false
+    }
+
+    pub(crate) fn coherent_uavs(&mut self) -> bool {
+        if !self.func_ids.contains_key("dx.op.barrier") || !self.shares_uavs() {
+            return false;
+        }
+        for i in 0..self.insts.len() {
+            let Some((kind, info)) = self.properties(V::Inst(i as u32)) else {
+                continue;
+            };
+            if kind & UAV == 0 {
+                continue;
+            }
+            let Some((_, [_, properties])) = self.intrinsic(V::Inst(i as u32)) else {
+                continue;
+            };
+            let ty = self.type_of(*properties);
+            let word = self.i32((kind | COHERENT) as u32);
+            let updated = self.aggregate(ty, &[word, info]);
+            if let Op::Call(_, args) = &mut self.insts[i].op {
+                args[2] = updated;
+            }
+        }
+        true
+    }
+
+    pub(crate) fn guard_buffer_dimensions(&mut self) -> bool {
+        let reached = self.reached();
+        let mut heaps: Vec<u32> = Vec::new();
+        for (b, block) in self.blocks.iter().enumerate() {
+            if !reached[b] {
+                continue;
+            }
+            for &i in &block.body {
+                let Some((72, [handle, ..])) = self.intrinsic(V::Inst(i)) else {
+                    continue;
+                };
+                let Some((kind, _)) = self.properties(*handle) else {
+                    continue;
+                };
+                if !matches!(kind & 0xff, 10..=12) {
+                    continue;
+                }
+                let Some((216, [made, _])) = self.intrinsic(*handle) else {
+                    continue;
+                };
+                let V::Inst(made) = *made else { continue };
+                let Some((218, [index, sampler, different])) = self.intrinsic(V::Inst(made)) else {
+                    continue;
+                };
+                if self.int_value(*sampler) != Some(0) || self.int_value(*different) != Some(0) {
+                    continue;
+                }
+                let first = |v: V| matches!(self.intrinsic(v), Some((118, _)));
+                let scalar = first(*index)
+                    || matches!(self.intrinsic(*index), Some((40, [value, _])) if first(*value))
+                    || matches!(index, V::Const(_));
+                if !scalar && !heaps.contains(&made) {
+                    heaps.push(made);
+                }
+            }
+        }
+        if heaps.is_empty() {
+            return false;
+        }
+        let i32t = self.int(32);
+        let fty = self.func_ty(i32t, vec![i32t, i32t]);
+        let V::Func(lane_first) = self.function("dx.op.waveReadLaneFirst.i32", fty, Some(super::Attr::NoUnwind), false)
+        else {
+            unreachable!("a function")
+        };
+        let opcode = self.i32(118);
+        let mut before: HashMap<u32, u32> = HashMap::with_capacity(heaps.len());
+        for made in heaps {
+            let Op::Call(_, args) = &self.insts[made as usize].op else {
+                continue;
+            };
+            let index = args[1];
+            let first = self.insts.len() as u32;
+            self.insts.push(super::Inst { ty: i32t, op: Op::Call(lane_first, vec![opcode, index]) });
+            if let Op::Call(_, args) = &mut self.insts[made as usize].op {
+                args[1] = V::Inst(first);
+            }
+            before.insert(made, first);
+        }
+        for block in &mut self.blocks {
+            if !block.body.iter().any(|i| before.contains_key(i)) {
+                continue;
+            }
+            let body = std::mem::take(&mut block.body);
+            for i in body {
+                if let Some(&first) = before.get(&i) {
+                    block.body.push(first);
+                }
+                block.body.push(i);
+            }
+        }
+        true
+    }
+
+    pub(crate) fn finite_below(&self, v: V, depth: u32) -> Option<i32> {
+        if let Some(bits) = self.float_bits(v) {
+            let k = f32::from_bits(bits);
+            return k.is_finite().then(|| ((bits >> 23) & 0xFF) as i32 - 126);
+        }
+        let V::Inst(i) = v else { return None };
+        let depth = depth.checked_sub(1)?;
+        let inst = &self.insts[i as usize];
+        if self.types[inst.ty.0 as usize] != TypeDef::Float {
+            return None;
+        }
+        let of = |x: V| self.finite_below(x, depth);
+        let held = |e: i32| (e <= 126).then_some(e);
+        match &inst.op {
+            Op::Cast(Cast::UiToFp | Cast::SiToFp, x) => match self.types[self.type_of(*x).0 as usize] {
+                TypeDef::Int(bits) if bits <= 64 => Some(bits as i32),
+                _ => None,
+            },
+            Op::Cast(Cast::Bitcast, V::Inst(j)) => match self.insts[*j as usize].op {
+                Op::Cast(Cast::Bitcast, x) if self.types[self.type_of(x).0 as usize] == TypeDef::Float => of(x),
+                _ => None,
+            },
+            Op::Bin(Bin::Mul, a, b) => held(of(*a)? + of(*b)?),
+            Op::Bin(Bin::Add | Bin::Sub, a, b) => held(of(*a)?.max(of(*b)?) + 1),
+            Op::Select(_, a, b) => Some(of(*a)?.max(of(*b)?)),
+            Op::Call(_, _) => match self.call_of(v)? {
+                ("dx.op.unary.f32", [code, x]) => match self.int_value(*code)? {
+                    6 => of(*x),
+                    7 => Some(0),
+                    12 | 13 | 22 => of(*x).map(|_| 0),
+                    26..=29 => of(*x).map(|e| e.max(0)),
+                    _ => None,
+                },
+                ("dx.op.binary.f32", [code, a, b]) if matches!(self.int_value(*code)?, 35 | 36) => {
+                    Some(of(*a)?.max(of(*b)?))
+                }
+                ("dx.op.tertiary.f32", [code, a, b, c]) if self.int_value(*code)? == 46 => {
+                    let product = held(of(*a)? + of(*b)?)?;
+                    held(product.max(of(*c)?) + 1)
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn uav_properties(&self) -> Vec<i64> {
+        self.blocks
+            .iter()
+            .flat_map(|b| &b.body)
+            .filter_map(|&i| self.properties(V::Inst(i)).map(|p| p.0))
+            .filter(|kind| kind & UAV != 0)
+            .collect()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn first_lane_before_limit(&self) -> bool {
+        self.blocks.iter().flat_map(|b| &b.body).any(|&i| {
+            let Some((218, [index, sampler, different])) = self.intrinsic(V::Inst(i)) else {
+                return false;
+            };
+            if self.int_value(*sampler) != Some(0) || self.int_value(*different) != Some(0) {
+                return false;
+            }
+            let Some((40, [value, limit])) = self.intrinsic(*index) else {
+                return false;
+            };
+            if self.int_value(*limit) != Some(4095) {
+                return false;
+            }
+            let value = *value;
+            matches!(self.intrinsic(value), Some((118, [slot])) if self.vector_slot(*slot))
+        })
+    }
+}

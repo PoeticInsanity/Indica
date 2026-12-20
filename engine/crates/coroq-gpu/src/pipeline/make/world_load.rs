@@ -1,0 +1,174 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+
+pub(super) fn on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| asked(std::env::var("COROQ_KEEP_WORLD_LOAD").ok().as_deref()))
+}
+
+fn asked(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+const FLOOR: usize = 256;
+
+struct Tier {
+    commit: u64,
+    total_ram: u64,
+    avail_ram: u64,
+    cap: usize,
+}
+
+const TIERS: [Tier; 4] = [
+    Tier { commit: 48 << 30, total_ram: 46 << 30, avail_ram: 16 << 30, cap: 4096 },
+    Tier { commit: 32 << 30, total_ram: 30 << 30, avail_ram: 12 << 30, cap: 2048 },
+    Tier { commit: 16 << 30, total_ram: 0, avail_ram: 0, cap: 1024 },
+    Tier { commit: 8 << 30, total_ram: 0, avail_ram: 0, cap: 512 },
+];
+
+fn cap_for(commit: Option<u64>, ram: Option<(u64, u64)>) -> usize {
+    let Some(commit) = commit else { return FLOOR };
+    let (total, avail) = ram.unwrap_or((0, 0));
+    TIERS
+        .iter()
+        .find(|t| commit >= t.commit && total >= t.total_ram && avail >= t.avail_ram)
+        .map_or(FLOOR, |t| t.cap)
+}
+
+fn reading() -> Option<(u64, (u64, u64))> {
+    let room = crate::memory::commit::room();
+    (room != crate::memory::commit::Room::UNKNOWN && room.total_mb != 0)
+        .then(|| (room.margin_mb << 20, (room.total_mb << 20, room.available_mb << 20)))
+}
+
+static CAP: AtomicUsize = AtomicUsize::new(FLOOR);
+static MARKED: AtomicU64 = AtomicU64::new(0);
+static KEPT: AtomicU64 = AtomicU64::new(0);
+static HOOKED: AtomicBool = AtomicBool::new(false);
+static PHASES_DONE: AtomicBool = AtomicBool::new(false);
+static HOLD_ENDED_MS: AtomicU64 = AtomicU64::new(0);
+
+const WINDOW_MS: u64 = 600_000;
+
+const LOW_COMMIT: u64 = 4 << 30;
+const RESUME_COMMIT: u64 = 6 << 30;
+const CHECK_STRIDE: u64 = 64;
+static COMMIT_LOW: AtomicBool = AtomicBool::new(false);
+static GUARD: Mutex<()> = Mutex::new(());
+
+fn paused(was: bool, headroom: u64) -> bool {
+    if was { headroom < RESUME_COMMIT } else { headroom < LOW_COMMIT }
+}
+
+fn refresh_guard() {
+    let _one = GUARD.lock().unwrap_or_else(|e| e.into_inner());
+    let Some((commit, _)) = reading() else { return };
+    let was = COMMIT_LOW.load(Relaxed);
+    let now = paused(was, commit);
+    if now != was {
+        COMMIT_LOW.store(now, Relaxed);
+        tracing::info!(
+            headroom_mb = commit >> 20,
+            "pipelines: the world load's pipelines {} (COROQ_KEEP_WORLD_LOAD)",
+            if now { "are no longer marked to keep, the PC's commit headroom is under 4 GiB" } else { "are marked to keep again" }
+        );
+    }
+}
+
+pub(super) fn commit_low() -> bool {
+    COMMIT_LOW.load(Relaxed)
+}
+
+pub(super) fn hooked() {
+    HOOKED.store(true, Relaxed);
+}
+
+pub(super) fn hold_ended() {
+    if !on() || HOLD_ENDED_MS.load(Relaxed) != 0 {
+        return;
+    }
+    let r = reading();
+    let cap = cap_for(r.map(|(c, _)| c), r.map(|(_, ram)| ram));
+    CAP.store(cap, Relaxed);
+    HOLD_ENDED_MS.store(crate::host::now_ms().max(1), Relaxed);
+}
+
+pub(super) fn phases_built() {
+    PHASES_DONE.store(true, Relaxed);
+    if on() && HOLD_ENDED_MS.load(Relaxed) != 0 {
+        tracing::info!(
+            world_load_kept = KEPT.load(Relaxed),
+            world_load_marked = MARKED.load(Relaxed),
+            world_load_cap = CAP.load(Relaxed),
+            "pipelines: the world's load is over, no more of its pipelines are marked to keep \
+             (COROQ_KEEP_WORLD_LOAD=0 to disable)"
+        );
+    }
+}
+
+fn in_window(hooked: bool, phases_done: bool, ended_ms: u64, now_ms: u64) -> bool {
+    hooked && !phases_done && ended_ms != 0 && now_ms.saturating_sub(ended_ms) < WINDOW_MS
+}
+
+pub(super) fn admits() -> bool {
+    if !on() || !in_window(HOOKED.load(Relaxed), PHASES_DONE.load(Relaxed), HOLD_ENDED_MS.load(Relaxed), crate::host::now_ms()) {
+        return false;
+    }
+    let cap = CAP.load(Relaxed);
+    if MARKED.load(Relaxed).is_multiple_of(CHECK_STRIDE) {
+        refresh_guard();
+    }
+    if COMMIT_LOW.load(Relaxed) {
+        return false;
+    }
+    MARKED.fetch_update(Relaxed, Relaxed, |n| usize::try_from(n).is_ok_and(|n| n < cap).then_some(n + 1)).is_ok()
+}
+
+pub(super) fn kept() {
+    KEPT.fetch_add(1, Relaxed);
+}
+
+#[cfg(test)]
+mod world_load_tests {
+    use super::*;
+
+    const GIB: u64 = 1 << 30;
+
+    #[test]
+    fn cap_scales_with_commit_and_ram() {
+        let full = Some((64 * GIB, 32 * GIB));
+        assert_eq!(cap_for(None, full), 256);
+        assert_eq!(cap_for(Some(8 * GIB - 1), full), 256);
+        assert_eq!(cap_for(Some(8 * GIB), full), 512);
+        assert_eq!(cap_for(Some(16 * GIB), full), 1024);
+        assert_eq!(cap_for(Some(32 * GIB), full), 2048);
+        assert_eq!(cap_for(Some(48 * GIB), full), 4096);
+        assert_eq!(cap_for(Some(64 * GIB), Some((16 * GIB, 12 * GIB))), 1024);
+        assert_eq!(cap_for(Some(64 * GIB), None), 1024);
+    }
+
+    #[test]
+    fn guard_has_hysteresis_and_switch_reads_off_words() {
+        assert!(paused(false, 4 * GIB - 1));
+        assert!(!paused(false, 4 * GIB));
+        assert!(paused(true, 6 * GIB - 1));
+        assert!(!paused(true, 6 * GIB));
+        assert!(asked(None));
+        assert!(asked(Some("1")));
+        for off in ["0", "off", "false", "no", " 0 "] {
+            assert!(!asked(Some(off)));
+        }
+    }
+
+    #[test]
+    fn window_needs_the_hook_and_closes_with_the_phases() {
+        assert!(in_window(true, false, 10, 20));
+        assert!(!in_window(false, false, 10, 20));
+        assert!(!in_window(true, true, 10, 20));
+        assert!(!in_window(true, false, 0, 20));
+        assert!(!in_window(true, false, 10, 10 + WINDOW_MS));
+    }
+}

@@ -1,0 +1,59 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Feature request
+description: Propose a new feature or a change to an existing one.
+title: "[Feature] "
+labels:
+  - "Kind/Feature"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the idea. Describe the problem first: a clear problem often has a simpler answer than the first
+        solution that comes to mind. Larger changes are discussed here before any code is written.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Engine (in game)
+        - In-game menu (F10) or performance panel (F9)
+        - Launcher
+        - Shader Preparation
+        - Benchmark
+        - Command line (coroq-cli) or MCP server
+        - Mods or script hooks
+        - Installer, Coroq Setup or updates
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The proposal
+      description: What Coroq should do. Screens, settings or commands it would add or change.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve the problem, and why they fall short.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this request is new.
+          required: true
+        - label: This request needs nothing from any game to be added to Coroq or its repository.
+          required: true

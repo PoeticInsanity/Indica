@@ -1,0 +1,101 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Bug report
+description: Something in Coroq does not work as documented.
+title: "[Bug] "
+labels:
+  - "Kind/Bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug. One problem per report, please.
+
+        - Read the Troubleshooting page first (`launcher/docs/troubleshooting.md`): the fix may already be there.
+        - **Security issue?** Do not file it here: follow `SECURITY.md` at the root of the repository.
+        - **Never attach game files**, the game's executable or anything extracted from them.
+  - type: input
+    id: version
+    attributes:
+      label: Coroq version
+      description: Settings › About, or the output of `coroq-cli version`.
+      placeholder: "1.2.7"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Engine (in game)
+        - In-game menu (F10) or performance panel (F9)
+        - Launcher
+        - Shader Preparation
+        - Benchmark
+        - Command line (coroq-cli) or MCP server
+        - Mods or script hooks
+        - Installer, Coroq Setup or updates
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console mode
+      options:
+        - Series X
+        - Series S
+        - Not relevant
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, and when. Include the error code if one was shown (for example `gpu.device-lost`).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From a fresh start of the launcher, the shortest way to see the problem.
+      placeholder: |
+        1. Start the game from the launcher.
+        2. Open the F10 menu and turn frame generation on.
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: This PC
+      description: Paste the output of `coroq-cli config` (graphics card, driver, processor, memory, Windows).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Logs and diagnostics report
+      description: |
+        After a stop, use **Copy a summary** on the crash card and paste it here. For more detail, save a report
+        (**Report an issue › Save report…**) and attach the ZIP: read it first, it is yours to share.
+        See the Logs and crash reports page (`launcher/docs/crash-reports.md`).
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this one is new.
+          required: true
+        - label: I run a lawful copy of a game I own, and this report holds no game files or data extracted from them.
+          required: true

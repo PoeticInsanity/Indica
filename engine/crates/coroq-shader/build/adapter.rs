@@ -1,0 +1,127 @@
+use std::collections::BTreeMap;
+
+const HOOKS: &[(&str, &str)] = &[
+    ("emit/bitcode.rs", "mod amd;"),
+    ("emit/mod.rs", "mod amd;"),
+    (
+        "emit/mod.rs",
+        "pub use amd::{AmdProfile, amd_profile, amd_sources, set_amd_profile};",
+    ),
+    (
+        "emit/mod.rs",
+        "(KillExits::Auto, Vendor::Amd) if amd_profile().leave() => KillForm::Leave,",
+    ),
+    (
+        "emit/mod.rs",
+        "let stays = amd::kills_stay(by_hash::hash(c));",
+    ),
+    (
+        "emit/shader.rs",
+        "let nonuniform = super::amd::nonuniform_index(index, nonuniform);",
+    ),
+    (
+        "emit/shader.rs",
+        "let index = if super::amd_profile().scalar() {
+            super::amd::heap_index(self, block, index, sampler, nonuniform)
+        } else {
+            index
+        };",
+    ),
+    (
+        "emit/shader.rs",
+        "if super::amd_profile().dimensions() && self.m.guard_buffer_dimensions() {
+            self.flags |= flags::WAVE_OPS;
+        }",
+    ),
+    (
+        "emit/shader.rs",
+        "let coherent = super::amd_profile().coherent() && super::amd::cohere(&mut self);",
+    ),
+    (
+        "emit/shader.rs",
+        "let ops = if coherent { super::amd::root_flags(&mut self, ops) } else { ops };",
+    ),
+    (
+        "emit/lower.rs",
+        "#[path = \"rdna.rs\"]
+mod rdna;",
+    ),
+    (
+        "emit/lower.rs",
+        "if rdna::takes(rdna::MAX_MIN) {
+            return self.binary(if max { 35 } else { 36 }, a, b);
+        }",
+    ),
+    (
+        "emit/lower.rs",
+        "if let Some(r) = self.rdna_med3(a, b, third) {
+            return r;
+        }",
+    ),
+    (
+        "emit/lower.rs",
+        "if rdna::takes(rdna::FRACT) && below_one == f32::from_bits(0x3F7F_FFFF) {
+            return r;
+        }",
+    ),
+    (
+        "emit/lower.rs",
+        "if let Some(r) = self.rdna_legacy(a, b) {
+            return r;
+        }",
+    ),
+];
+
+const INTEL_HOOKS: &[(&str, &str)] = &[
+    (
+        "emit/mod.rs",
+        "pub use lower::intel::{
+    IntelProfile, VIEW_INT32, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
+};",
+    ),
+    (
+        "emit/lower.rs",
+        "#[path = \"intel.rs\"]
+pub(super) mod intel;",
+    ),
+    (
+        "emit/lower.rs",
+        "if let Some(r) = intel::atomic(self, (site, src), guard, op, (h, off), (&vals, old))? {
+                if returns {
+                    self.write(inst, Reg::V(reg), r, None);
+                }
+                return Ok(());
+            }",
+    ),
+    (
+        "emit/lower.rs",
+        "if let Some(r) = intel::perm_bytes(self, a, b, sel) {
+                    return Ok(r);
+                }",
+    ),
+];
+
+fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
+    for &(path, hook) in hooks {
+        let Some(source) = files.get_mut(path) else {
+            return false;
+        };
+        if source.matches(hook).count() != 1 {
+            return false;
+        }
+        *source = source.replacen(hook, "", 1);
+    }
+    modules.iter().all(|m| files.remove(*m).is_some())
+}
+
+pub fn common(files: &mut BTreeMap<String, String>) -> bool {
+    without_amd(files) && without_intel(files)
+}
+
+pub fn without_amd(files: &mut BTreeMap<String, String>) -> bool {
+    strip(files, HOOKS, &["emit/amd.rs", "emit/bitcode/amd.rs", "emit/rdna.rs"])
+}
+
+pub fn without_intel(files: &mut BTreeMap<String, String>) -> bool {
+    strip(files, INTEL_HOOKS, &["emit/intel.rs"])
+}

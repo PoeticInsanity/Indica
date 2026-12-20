@@ -1,0 +1,105 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#[cfg(not(test))]
+#[allow(unused_macros)]
+macro_rules! println {
+    () => {
+        ::coroq_base::out::stdout(format_args!(""))
+    };
+    ($($line:tt)*) => {
+        ::coroq_base::out::stdout(format_args!($($line)*))
+    };
+}
+#[cfg(not(test))]
+#[allow(unused_macros)]
+macro_rules! eprintln {
+    () => {
+        ::coroq_base::out::stderr(format_args!(""))
+    };
+    ($($line:tt)*) => {
+        ::coroq_base::out::stderr(format_args!($($line)*))
+    };
+}
+
+pub mod camera_fov;
+pub mod first_person;
+pub mod guards;
+mod host;
+pub mod modules;
+pub mod population;
+pub mod screen_fx;
+mod registry;
+pub mod rain_fix;
+pub mod rainrange;
+pub mod rt_tuning;
+pub mod runtime;
+pub mod settings;
+
+pub use host::HostPolicy;
+pub use registry::{HleExport, HleModule, registry};
+pub use coroq_gpu::raytracing::{absent, bvh, reflections};
+pub use coroq_gpu::{device, diag, memory, platform, textures};
+pub use coroq_gpu::presentation::upscale::{dlss, nr};
+pub use coroq_gpu::presentation::framegen::dlssfg;
+pub use coroq_gpu::presentation::framewarp;
+pub use coroq_gpu::pipeline::skip as skip_shaders;
+pub use coroq_gpu::presentation::framegen::unlocker as mfg_unlocker;
+pub use coroq_gpu::presentation::upscale::ffx;
+pub use coroq_gpu::presentation::upscale::fsr;
+pub use coroq_gpu::presentation::upscale::sharpen;
+pub use coroq_gpu::presentation::upscale::xess;
+pub use coroq_gpu::submission::descriptor::translate_as_host;
+pub use coroq_gpu::presentation::antilag;
+pub use coroq_gpu::submission::record_lean;
+pub use coroq_gpu::presentation::reflex;
+pub use coroq_gpu::presentation::lead as frame_lead;
+pub use coroq_gpu::presentation::display;
+#[cfg(feature = "overlay-shot")]
+pub use coroq_gpu::overlay::shot as overlay_shot;
+pub use modules::system::xmem::alias_pool_pages;
+pub use coroq_gpu::title_wc_heap;
+pub use coroq_gpu::submission::descriptor::view_slot_freed;
+pub use coroq_gpu::submission::descriptor::view_slot_freeing;
+pub use coroq_gpu::submission::slotfree;
+pub use coroq_gpu::submission::table_binds;
+pub use coroq_gpu::submission::tablefill;
+
+use coroq_loader::{ImportResolver, Provenance, Resolution};
+use coroq_image::ImportRef as ImportSymbol;
+
+#[derive(Debug, Default)]
+pub struct HleResolver {
+    pub host: HostPolicy,
+}
+
+impl HleResolver {
+    pub fn new(host: HostPolicy) -> Self {
+        HleResolver { host }
+    }
+
+    pub fn classify(&self, dll: &str, symbol: &ImportSymbol) -> Option<Provenance> {
+        match self.resolve(dll, symbol) {
+            Resolution::Found { provenance, .. } => Some(provenance),
+            Resolution::Missing => None,
+        }
+    }
+}
+
+impl ImportResolver for HleResolver {
+    fn resolve(&self, dll: &str, symbol: &ImportSymbol) -> Resolution {
+        if let Some(address) = registry::find_export(dll, &symbol.to_string()) {
+            return Resolution::Found {
+                address,
+                provenance: Provenance::Hle,
+            };
+        }
+        match self.host.resolve(dll, symbol) {
+            Some(address) => Resolution::Found {
+                address: modules::system::waits::spin_floor::enter_override(dll, symbol).unwrap_or(address),
+                provenance: Provenance::Host,
+            },
+            None => Resolution::Missing,
+        }
+    }
+}

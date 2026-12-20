@@ -1,0 +1,61 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "coroq-engine"
+description = "The Coroq engine's executable: runs the title, precompiles its pipelines, and hosts the tools that inspect its files."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+coroq-base.workspace = true
+coroq-image.workspace = true
+coroq-loader.workspace = true
+coroq-hle.workspace = true
+coroq-shader = { workspace = true, features = ["host"] }
+coroq-translator.workspace = true
+coroq-game.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+iced-x86.workspace = true
+memchr.workspace = true
+object.workspace = true
+clap.workspace = true
+walkdir.workspace = true
+coroq-telemetry.workspace = true
+tracing.workspace = true
+windows-sys = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_System_Registry",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+aws-lc-rs = { version = "=1.19.0", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+windows-sys = { workspace = true, features = ["Win32_System_Memory"] }
+
+[features]
+diagnostics = [
+    "coroq-base/diagnostics",
+    "coroq-hle/diagnostics",
+    "coroq-loader/diagnostics",
+    "coroq-shader/diagnostics",
+    "coroq-translator/diagnostics",
+    "coroq-telemetry/diag",
+]
+tracy = ["coroq-telemetry/tracy"]
+overlay-shot = ["coroq-hle/overlay-shot"]
+aftermath = ["coroq-hle/aftermath"]
+
+[lints]
+workspace = true

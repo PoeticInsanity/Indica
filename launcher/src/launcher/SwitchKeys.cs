@@ -1,0 +1,152 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace Coroq {
+internal sealed class SwitchKey {
+    internal string Key, Env, Card, Group;
+    internal string[] Words;
+    internal int Page;
+    internal bool Advanced;
+    internal string Label { get { return "menu.sw." + Key; } }
+    internal bool Toggle { get { return Words.Length == 2 && Words.Contains("on") && Words.Contains("off"); } }
+}
+
+internal static class SwitchKeys {
+    internal const string CardAmd = "amd", CardNvidia = "nvidia", CardRtx50 = "rtx50";
+    internal const string Upscaling = "upscaling", Generation = "generation", Performance = "performance", Memory = "memory", Troubleshooting = "troubleshooting";
+    internal const string Fsr = "fsr", Lighting = "lighting";
+    internal const string Display = "display", Game = "game", Engine = "engine", World = "world";
+    static readonly string[] OffOn = {"off","on"}, OnOff = {"on","off"}, AutoOnOff = {"auto","on","off"}, AutoOff = {"auto","off"};
+    static readonly string[] NrStrengths = {"default","0","10","25","50","75","100","150","200"};
+
+    static SwitchKey Make(string key,string env,string[] words,string card,int page,bool advanced,string group) {
+        return new SwitchKey { Key = key, Env = env, Words = words, Card = card, Page = page, Advanced = advanced, Group = group };
+    }
+    internal static readonly SwitchKey[] All = {
+        Make("dlss_nr","COROQ_DLSS_NR",OffOn,CardRtx50,1,false,Upscaling),
+        Make("render_grid","COROQ_RENDER_GRID",OnOff,null,1,true,Upscaling),
+        Make("menu_fg_pause","COROQ_MENU_FG_PAUSE",OnOff,null,1,false,Generation),
+        Make("rt_hold_frames","COROQ_RT_HOLD_FRAMES",AutoOff,null,2,true,null),
+        Make("rt_compact_prebuilt","COROQ_RT_COMPACT_PREBUILT",AutoOnOff,null,2,true,null),
+        Make("indirect_guard","COROQ_INDIRECT_GUARD",OffOn,null,3,false,Performance),
+        Make("amd_glass_prepass","COROQ_AMD_GLASS_PREPASS",AutoOnOff,CardAmd,3,false,Performance),
+        Make("amd_wave32","COROQ_AMD_WAVE32",OnOff,CardAmd,3,true,Troubleshooting),
+        Make("window_lights_fix","COROQ_WINDOW_EMISSIVE_BARRIER",OnOff,null,3,true,Troubleshooting),
+        Make("zlib_decoder","COROQ_INFLATE",new[]{"libdeflate","zlib-rs"},null,3,true,Troubleshooting),
+        Make("zlib_cache_mb","COROQ_INFLATE_CACHE_MB",new[]{"auto","off","256","512","1024"},null,0,true,Memory),
+        Make("driver_cache_trim","COROQ_DRIVER_CACHE_TRIM",AutoOff,CardNvidia,0,true,Memory),
+        Make("shared_pressure","COROQ_SHARED_PRESSURE",OnOff,null,0,true,Memory),
+        Make("world_targets_room","COROQ_WORLD_TARGETS_ROOM",OnOff,null,0,true,Memory),
+        Make("copy_heap_mib","COROQ_COPY_HEAP_MIB",new[]{"auto","4","8","16"},null,0,true,Memory),
+        Make("barrier_merge","COROQ_BARRIER_MERGE",OnOff,null,3,true,Troubleshooting),
+        Make("barrier_skip_reads","COROQ_BARRIER_SKIP_READS",OnOff,null,3,true,Troubleshooting),
+        Make("transition_runs","COROQ_TRANSITION_RUNS",OnOff,null,3,true,Troubleshooting),
+        Make("coalesce_list_barriers","COROQ_COALESCE_LIST_BARRIERS",OnOff,null,3,true,Troubleshooting),
+        Make("queue_layer_barriers","COROQ_QUEUE_LAYER_BARRIERS",OnOff,null,3,true,Troubleshooting),
+        Make("coalesce_mixed_barriers","COROQ_COALESCE_MIXED_BARRIERS",OnOff,null,3,true,Troubleshooting),
+        Make("skip_intro","COROQ_SKIP_INTRO",OnOff,null,3,false,Game),
+        Make("weather_fix","COROQ_WEATHER_RELEASE",OnOff,null,3,true,Troubleshooting),
+        Make("recording_threads","COROQ_SUBRENDER_WORKERS",new[]{"auto","5","6","7","8"},null,3,true,Engine),
+        Make("async_compute_queue","COROQ_ASYNC_COMPUTE",OffOn,null,3,true,Engine),
+        Make("file_cache","COROQ_FILE_BUFFERED",OnOff,null,3,true,Troubleshooting),
+        Make("frame_latency","COROQ_FRAME_LATENCY",new[]{"off","1","2"},null,0,true,Display),
+        Make("stream_pool_12g","COROQ_STREAM_POOL_12G",OnOff,null,0,true,Memory),
+        Make("hdr_refresh","COROQ_HDR_REFRESH",OnOff,null,0,true,Display),
+        Make("dlss_keep_sr","COROQ_DLSS_KEEP_SR",AutoOnOff,CardNvidia,0,true,Memory),
+        Make("rr_reflections","COROQ_RR_RT_BLEND",new[]{"title","strip","raw"},CardNvidia,1,true,Upscaling),
+        Make("rr_model","COROQ_RR_PRESET",new[]{"auto","d","e","f","default"},CardNvidia,1,true,Upscaling),
+        Make("fg_motion_repair","COROQ_FG_MOTION_REPAIR",OnOff,null,1,true,Upscaling),
+        Make("rt_tuning","COROQ_RT_ULTRA",new[]{"off","auto","crisp","max","raw"},null,2,true,null),
+        Make("gi_ultra","COROQ_RT_GI_ULTRA",OffOn,null,2,true,null),
+        Make("rt_experimental","COROQ_RT_EXPERIMENTAL",OffOn,null,2,true,null),
+        Make("rt_probes","COROQ_RT_Q3_PROBES",new[]{"32","16","8"},null,2,true,null),
+        Make("hair_shadows","COROQ_HAIR_TILE_SHADOWS",OnOff,null,2,true,null),
+        Make("camera_turn","COROQ_MOUSE_TURN_UNCLAMPED",new[]{"all","mouse","title"},null,5,true,null),
+        Make("audio_cores","COROQ_AUDIO_CORES",new[]{"fast","primary","all"},null,7,true,null),
+        Make("audio_realtime","COROQ_AUDIO_MMCSS",OffOn,null,7,true,null),
+        Make("dlss_nr_intensity","COROQ_DLSS_NR_INTENSITY",NrStrengths,CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_detail","COROQ_DLSS_NR_STRUCTURE",NrStrengths,CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_tone","COROQ_DLSS_NR_TONE",NrStrengths,CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_faces","COROQ_DLSS_NR_SKIN",NrStrengths,CardRtx50,1,true,Upscaling),
+        Make("tree_distance","COROQ_TREE_DISTANCE",new[]{"100%","150%","200%","300%","400%"},null,0,false,World),
+        Make("trees_after_world","COROQ_TREES_AFTER_WORLD",OnOff,null,3,true,Troubleshooting),
+        Make("dolby_vision","COROQ_DOLBY_VISION",AutoOnOff,null,0,true,Display),
+        Make("dolby_vision_hold","COROQ_DOLBY_VISION_HOLD",OffOn,null,0,true,Display),
+        Make("resizable_bar","COROQ_REBAR",OnOff,null,0,true,Memory),
+        Make("dlss_nr_scale","COROQ_DLSS_NR_SCALE",new[]{"100","75","50","25"},CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_preset","COROQ_DLSS_NR_PRESET",new[]{"auto","a","b"},CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"0","1","2"},CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_auto_mask","COROQ_DLSS_NR_AUTOMASK",OnOff,CardRtx50,1,true,Upscaling),
+        Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto","4","3.1"},null,1,false,Fsr),
+        Make("fsr_sharpener","COROQ_FSR_SHARPENER",new[]{"rcas","nis"},null,1,true,Fsr),
+        Make("rr_raw_shadows","COROQ_RAW_SHADOWS",new[]{"off","sun","both"},CardNvidia,1,true,Upscaling),
+        Make("xbox_light","COROQ_XBOX_LED",OnOff,null,5,true,Lighting),
+        Make("rumble_glow","COROQ_LED_ACCENT",OnOff,null,5,true,Lighting),
+        Make("player_light","COROQ_DS_PLAYER_LED",OnOff,null,5,true,Lighting),
+        Make("ccd_placement","COROQ_CORES_CCD",new[]{"ccd","split","off"},null,3,true,Engine),
+    };
+    internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
+    internal static SwitchKey Find(string key) { return All.FirstOrDefault(s => s.Key == key); }
+    internal static Dictionary<string,string> WithEffects(Dictionary<string,string> effects) {
+        foreach (var s in All) effects[s.Key] = "next_start";
+        return effects;
+    }
+}
+
+internal sealed partial class GraphicsSettings {
+    internal string SwitchWord(string key) { return (string)Setting(key); }
+    internal void SetSwitch(string key,string word) {
+        var s = SwitchKeys.Find(key);
+        if (s == null) throw new ArgumentException(key);
+        SetField(key,word == null || word == s.Words[0] ? null : word);
+    }
+}
+
+internal sealed partial class Shell {
+    bool SwitchShown(SwitchKey s) {
+        if (demo || s.Card == null) return true;
+        var gpu = hardware == null ? null : hardware.Preferred;
+        switch (s.Card) {
+            case SwitchKeys.CardAmd: return AmdCard();
+            case SwitchKeys.CardNvidia: return NvidiaCard();
+            case SwitchKeys.CardRtx50: return NvidiaCard() && gpu != null && gpu.RtxSeries == 50;
+            default: return true;
+        }
+    }
+    string SwitchChoice(SwitchKey s,string word) {
+        int n;
+        string own = GameMenu.Text(locale.Code,s.Label + "." + word);
+        if (!String.IsNullOrEmpty(own)) return own;
+        string count = GameMenu.Text(locale.Code,s.Label + ".count");
+        if (!String.IsNullOrEmpty(count) && Int32.TryParse(word,out n)) return GameMenu.Format(count,word);
+        if (word == "on" || word == "off") return M(word);
+        if (word == "auto") return M("menu.sw.auto");
+        if (word == "default") return M("menu.hint.default");
+        if (Int32.TryParse(word,out n)) return GameMenu.Format(M("menu.sw.mb"),word);
+        return word;
+    }
+    internal static string SwitchLock(SwitchKey s,Func<string,string> m) {
+        return String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(s.Env)) ? null : GameMenu.Format(m("menu.status.forced"),s.Env);
+    }
+    void SwitchRows(Panel card,GraphicsSettings g,bool edit,int page,bool advanced,string group) {
+        foreach (var s in SwitchKeys.All.Where(x => x.Page == page && x.Advanced == advanced && x.Group == group && SwitchShown(x))) SwitchRow(card,g,edit,s);
+    }
+    void SwitchRow(Panel card,GraphicsSettings g,bool edit,SwitchKey s) {
+        var sw = s;
+        string name = M(sw.Label), forced = SwitchLock(sw,M);
+        bool enabled = edit && forced == null;
+        int at = Math.Max(0,Array.IndexOf(sw.Words,g.SwitchWord(sw.Key)));
+        UIElement control = sw.Toggle
+            ? (UIElement)Switch(name,sw.Words[at] == "on",enabled,v => { g.SetSwitch(sw.Key,v ? "on" : "off"); SaveGraphics(g); })
+            : Segmented(name,sw.Words.Select(w => SwitchChoice(sw,w)).ToArray(),at,i => { g.SetSwitch(sw.Key,sw.Words[i]); SaveGraphics(g); },enabled);
+        searchKeyNext = sw.Key;
+        var row = Opt(card,name,When(sw.Key),M(sw.Label + ".help"),control,LockNote(forced));
+        if (sw.Key == "dlss_nr") FitBadges(row,"neural_rendering",g);
+    }
+}
+}

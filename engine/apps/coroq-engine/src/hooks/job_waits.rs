@@ -1,0 +1,200 @@
+mod policy;
+mod worker_events;
+
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+
+use windows_sys::Win32::System::Threading::{WaitOnAddress, WakeByAddressSingle};
+
+static EVENT_WAIT: AtomicUsize = AtomicUsize::new(0);
+static ORIG_SYSDEP_WAKE: AtomicUsize = AtomicUsize::new(0);
+static SYSDEP_FUTEX_READY: AtomicBool = AtomicBool::new(false);
+const SYSDEP_WAIT_TIMEOUT_MS: u32 = 50;
+
+fn job_futex_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !matches!(
+            std::env::var("COROQ_JOB_FUTEX").ok().as_deref().map(str::trim),
+            Some("0" | "false" | "off" | "no")
+        )
+    })
+}
+
+struct WakeCounters {
+    published: AtomicU64,
+    extras: AtomicU64,
+    failed: AtomicU64,
+    signals: AtomicU64,
+}
+
+fn note_wake_counts(stats: policy::WakeStats, signals: u64) {
+    static COUNTERS: WakeCounters = WakeCounters {
+        published: AtomicU64::new(0),
+        extras: AtomicU64::new(0),
+        failed: AtomicU64::new(0),
+        signals: AtomicU64::new(0),
+    };
+    use Ordering::Relaxed;
+    let c = &COUNTERS;
+    if stats.published != 0 {
+        c.published.fetch_add(stats.published as u64, Relaxed);
+    }
+    if stats.extra != 0 {
+        c.extras.fetch_add(stats.extra.into(), Relaxed);
+    }
+    if stats.failed != 0 {
+        c.failed.fetch_add(stats.failed.into(), Relaxed);
+    }
+    if signals != 0 {
+        let total = c.signals.fetch_add(signals, Relaxed) + signals;
+        if (total - signals) / 4096 != total / 4096 {
+            tracing::info!(
+                signals = total,
+                published = c.published.load(Relaxed),
+                extras = c.extras.load(Relaxed),
+                failed_cas = c.failed.load(Relaxed),
+                "SysDependency exact wakes on pool 0"
+            );
+        }
+    }
+}
+
+extern "system" fn sysdep_wake_workers(pool: usize, count: i32) {
+    if !job_futex_enabled() || !SYSDEP_FUTEX_READY.load(Ordering::Acquire) || pool == 0 {
+        let orig: extern "system" fn(usize, i32) =
+            unsafe { std::mem::transmute(ORIG_SYSDEP_WAKE.load(Ordering::Acquire)) };
+        orig(pool, count);
+        return;
+    }
+    unsafe {
+        let n = ((pool + 0x14) as *const u32).read() as usize;
+        if n == 0 {
+            return;
+        }
+        let slots = (pool as *const usize).read();
+        if slots == 0 {
+            return;
+        }
+        let slot = |i: usize| slots + i * 0x40;
+        let word = |i| &*((slot(i) + 0x10) as *const AtomicU32);
+        if policy::exact_wake_enabled() && n <= 64 {
+            use policy::QueueWake;
+            let queue = policy::queue_wake();
+            let main = queue != QueueWake::Off && ((pool + 0x10) as *const u32).read_unaligned() == 0;
+            let mut signals = 0;
+            if let Some(stats) = policy::wake_exact_with_stats(
+                n,
+                count,
+                if main { queue } else { QueueWake::Off },
+                false,
+                word,
+                |i| signals += u64::from(worker_events::notify_claim(slot(i), word(i))),
+                |limit| policy::published_prefix(pool, limit),
+            ) {
+                if main && stats.sleepers > 0 {
+                    note_wake_counts(stats, signals);
+                }
+                return;
+            }
+        }
+        fallback_wake(n, count, worker_events::active(), word, |i| {
+            worker_events::notify_claim(slot(i), word(i));
+        });
+    }
+}
+
+fn fallback_wake<'a>(
+    n: usize,
+    ask: i32,
+    event: bool,
+    word: impl Fn(usize) -> &'a AtomicU32,
+    mut notify: impl FnMut(usize),
+) {
+    let mut need = i64::from(ask).min(n as i64);
+    std::sync::atomic::fence(Ordering::SeqCst);
+    for i in 0..n {
+        need -= i64::from(word(i).load(if event { Ordering::SeqCst } else { Ordering::Acquire }));
+    }
+    for i in 0..n {
+        if need <= 0 {
+            break;
+        }
+        let a = word(i);
+        if a.load(if event { Ordering::SeqCst } else { Ordering::Relaxed }) == 0
+            && a.compare_exchange(0, 1, Ordering::SeqCst, Ordering::Relaxed).is_ok()
+        {
+            notify(i);
+            need -= 1;
+        }
+    }
+}
+
+extern "system" fn sysdep_worker_wait(slot: usize) {
+    if !job_futex_enabled() {
+        unsafe {
+            let ev = ((slot + 0x18) as *const usize).read();
+            let wait_fn: extern "system" fn(usize) = std::mem::transmute(EVENT_WAIT.load(Ordering::Relaxed));
+            wait_fn(ev);
+        }
+        return;
+    }
+    unsafe {
+        let awake = &*((slot + 0x10) as *const AtomicU32);
+        for _ in 0..policy::sysdep_spin_iters() {
+            if awake.load(Ordering::Acquire) != 0 {
+                return;
+            }
+            std::hint::spin_loop();
+        }
+        if worker_events::park_if_registered(slot, awake) {
+            return;
+        }
+        if policy::linked_recheck_enabled() && policy::linked_job_waiting(slot) {
+            awake.store(1, Ordering::SeqCst);
+            policy::note_linked_recheck_hit();
+            return;
+        }
+        let zero: u32 = 0;
+        let _ = WaitOnAddress(
+            (awake as *const AtomicU32).cast(),
+            (&zero as *const u32).cast(),
+            4,
+            SYSDEP_WAIT_TIMEOUT_MS,
+        );
+    }
+}
+
+pub(crate) fn install(hash: &str, base: usize) {
+    let Some(sites) = coroq_game::hooks::find_build_hooks(hash).and_then(|h| h.job_waits) else {
+        tracing::warn!("hook: none for this build (SysDependency waits): the title's events stay");
+        return;
+    };
+    policy::start();
+    worker_events::init(true);
+    EVENT_WAIT.store(base + sites.event_wait, Ordering::Release);
+    let mut stub = vec![0x48, 0x89, 0xF1, 0xFF, 0x25, 0, 0, 0, 0];
+    stub.extend((sysdep_worker_wait as *const () as usize as u64).to_le_bytes());
+    unsafe {
+        if let Err(e) = coroq_loader::detour(
+            base + sites.wake.rva,
+            sites.wake.entry,
+            sites.wake.rip_relative,
+            sysdep_wake_workers as *const () as usize,
+            &ORIG_SYSDEP_WAKE,
+        ) {
+            tracing::warn!("SysDependency futex: wake detour not placed: {e}");
+            return;
+        }
+        super::fence_wait::title_code_patched(sites.wake.rva, sites.wake.entry.len());
+        if let Err(e) = coroq_loader::call_stub(base + sites.sleep_rva, sites.sleep, &stub) {
+            tracing::warn!("SysDependency futex: wait stub not placed: {e}");
+            return;
+        }
+        super::fence_wait::title_code_patched(sites.sleep_rva, sites.sleep.len());
+    }
+    SYSDEP_FUTEX_READY.store(true, Ordering::Release);
+    tracing::info!(
+        enabled = job_futex_enabled(),
+        "SysDependency futex: installed (COROQ_JOB_FUTEX=0: the title's events, as before)"
+    );
+}

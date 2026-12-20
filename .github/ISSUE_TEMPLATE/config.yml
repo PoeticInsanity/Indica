@@ -1,0 +1,11 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+blank_issues_enabled: false
+contact_links:
+  - name: Help and discussion
+    url: https://fluxer.gg/ofsm2vQL
+    about: Questions, setups and discussion with other players on the Coroq Fluxer server.
+  - name: Website
+    url: https://coroq.app
+    about: News and downloads.

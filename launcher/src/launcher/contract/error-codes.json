@@ -1,0 +1,653 @@
+{
+  "format": "coroq-error-codes",
+  "version": 1,
+  "tools": {
+    "coroq-cli": {
+      "0": "done",
+      "1": "failed",
+      "2": "usage",
+      "3": "missing",
+      "4": "busy",
+      "5": "stopped",
+      "6": "refused",
+      "7": "consent",
+      "8": "quota"
+    },
+    "coroq-engine": {
+      "0": "done",
+      "1": "start",
+      "2": "host",
+      "3": "crash",
+      "4": "gpu",
+      "5": "hang",
+      "6": "memory",
+      "7": "prepare",
+      "8": "prepare",
+      "9": "prepare",
+      "1313817424": "host"
+    }
+  },
+  "families": {
+    "start": {
+      "about": "The engine or the game did not start.",
+      "fix": "Read engine.log for the cause, then start the game again from the launcher."
+    },
+    "host": {
+      "about": "This PC lacks something the engine needs.",
+      "fix": "Update Windows and the graphics driver, then start again."
+    },
+    "crash": {
+      "about": "The engine stopped on an internal error.",
+      "fix": "Start the game again. The crash report in the logs folder says where it stopped."
+    },
+    "gpu": {
+      "about": "The graphics card stopped answering.",
+      "fix": "Update the graphics driver, then start again."
+    },
+    "hang": {
+      "about": "The game stopped moving and the engine ended it.",
+      "fix": "Start the game again. If it stops at the same place, keep the crash report for a bug report."
+    },
+    "memory": {
+      "about": "The PC or the graphics card ran out of memory.",
+      "fix": "Close other programs and keep Windows' page file system managed, then start again."
+    },
+    "prepare": {
+      "about": "Shader Preparation did not finish.",
+      "fix": "Run Shader Preparation again from the launcher."
+    },
+    "update": {
+      "about": "The launcher refused an update.",
+      "fix": "Keep the version you have. The next check offers the update again."
+    },
+    "usage": {
+      "about": "The command is not written as the tool reads it.",
+      "fix": "Run coroq-cli --help, or coroq-cli <command> --help, and correct the command."
+    },
+    "missing": {
+      "about": "What the command names is not there.",
+      "fix": "List what exists first: coroq-cli list, coroq-cli results list or coroq-cli profile list."
+    },
+    "busy": {
+      "about": "Something else uses the graphics card or the PC now.",
+      "fix": "Wait for it to end, then run the command again."
+    },
+    "stopped": {
+      "about": "The command stopped before its end.",
+      "fix": "Run the command again when the PC is free."
+    },
+    "refused": {
+      "about": "The command is refused as it is written.",
+      "fix": "Read the message: it names what to change."
+    },
+    "consent": {
+      "about": "The player did not give consent.",
+      "fix": "Ask again when the player is at the PC."
+    },
+    "quota": {
+      "about": "A limit on stored results is reached.",
+      "fix": "Delete older results, then run the command again."
+    },
+    "failed": {
+      "about": "The command failed.",
+      "fix": "Read launcher.log for the cause, then run the command again."
+    }
+  },
+  "codes": {
+    "start.failed": {
+      "exit": {
+        "coroq-engine": 1
+      },
+      "about": "The engine stopped before the game's first frame. The line above says why; engine.log keeps the detail.",
+      "fix": "Read engine.log for the cause, then start the game again from the launcher."
+    },
+    "start.engine-missing": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The tool starts the engine from the native folder next to it. The engine was not found there.",
+      "fix": "Extract the complete package into one folder."
+    },
+    "start.launcher-missing": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "coroq-cli.exe hands the library commands to Coroq.exe, next to it. That file was not found.",
+      "fix": "Extract the complete package into one folder."
+    },
+    "start.game-not-found": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The game's executable is not where the command says.",
+      "fix": "Give the path of the game's executable, or of its folder."
+    },
+    "start.not-started": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The launcher started the engine, but the game did not reach its first frame.",
+      "fix": "Read launcher.log and engine.log for the cause, then try again."
+    },
+    "host.windows-too-old": {
+      "exit": {
+        "coroq-engine": 2
+      },
+      "about": "Windows is older than the first build the engine runs on.",
+      "fix": "Install the latest Windows updates, then start again."
+    },
+    "host.gpu-unsupported": {
+      "exit": {
+        "coroq-engine": 2
+      },
+      "about": "The graphics card or its driver lacks a Direct3D 12 feature the engine needs: shader model 6.6, enhanced barriers or resource binding tier 3.",
+      "fix": "Update the graphics driver, then start again."
+    },
+    "host.cpu-unsupported": {
+      "exit": {
+        "coroq-engine": 1313817424
+      },
+      "about": "The processor lacks the AVX2 instructions the engine is built for. The engine stops before it starts.",
+      "fix": "Run Coroq on a PC whose processor has AVX2."
+    },
+    "host.unsupported": {
+      "exit": {
+        "coroq-engine": 2
+      },
+      "about": "This PC cannot run a step the engine needs.",
+      "fix": "Update Windows and the graphics driver, then start again."
+    },
+    "crash.engine": {
+      "exit": {
+        "coroq-engine": 3
+      },
+      "about": "The engine stopped on an internal error. A crash report, crash-<date>.txt, is written in the logs folder.",
+      "fix": "Start the game again. If it stops at the same place, keep the crash report for a bug report."
+    },
+    "gpu.device-lost": {
+      "exit": {
+        "coroq-engine": 4
+      },
+      "about": "The graphics card stopped answering and Windows reset it, or the driver removed the device.",
+      "fix": "Update the graphics driver, then start again."
+    },
+    "hang.no-frame": {
+      "exit": {
+        "coroq-engine": 5
+      },
+      "about": "Nothing moved on screen for many seconds, so the engine ended the game.",
+      "fix": "Start the game again. If it stops at the same place, keep the crash report for a bug report."
+    },
+    "memory.exhausted": {
+      "exit": {
+        "coroq-engine": 6
+      },
+      "about": "The PC's memory or the graphics card's memory ran out.",
+      "fix": "Close other programs and keep Windows' page file system managed, then start again."
+    },
+    "prepare.capped": {
+      "exit": {
+        "coroq-engine": 7
+      },
+      "about": "The preparation pass reached its time limit before the game's world.",
+      "fix": "Run Shader Preparation again. The next pass goes on from what is saved."
+    },
+    "prepare.not-saved": {
+      "exit": {
+        "coroq-engine": 8
+      },
+      "about": "The preparation pass could not save what it recorded.",
+      "fix": "Free some disk space where Coroq keeps its cache, then run Shader Preparation again."
+    },
+    "prepare.cancelled": {
+      "exit": {
+        "coroq-engine": 9
+      },
+      "about": "The launcher cancelled the preparation pass.",
+      "fix": "Run Shader Preparation again when you want it."
+    },
+    "prepare.failed": {
+      "exit": {
+        "coroq-engine": 1,
+        "coroq-cli": 1
+      },
+      "about": "The preparation pass stopped on an error.",
+      "fix": "Run Shader Preparation again from the launcher."
+    },
+    "prepare.pipeline-failed": {
+      "exit": {
+        "coroq-engine": 1
+      },
+      "about": "Some pipelines could not be built and kept in the cache.",
+      "fix": "Run Shader Preparation again. engine-precompile.log lists the pipelines that failed."
+    },
+    "failed.command": {
+      "exit": {
+        "coroq-engine": 1
+      },
+      "about": "An engine command stopped on an error.",
+      "fix": "Check the command and its options with coroq-engine --help."
+    },
+    "failed.run": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The command stopped on an error.",
+      "fix": "Read launcher.log for the cause, then run the command again."
+    },
+    "failed.unexpected": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The tool stopped on an unexpected error.",
+      "fix": "Run the command again. launcher.log keeps the detail."
+    },
+    "failed.no-figures": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The run left no figures: results.json, frames.csv or sweep.json is missing, or the run did not complete.",
+      "fix": "Run the benchmark again to its end."
+    },
+    "failed.release-notes": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The cached release notes could not be read.",
+      "fix": "Let the launcher check for updates once, then try again."
+    },
+    "failed.capture": {
+      "exit": {
+        "coroq-cli": 1
+      },
+      "about": "The capture's file could not be read.",
+      "fix": "Run the benchmark again with captures on."
+    },
+    "usage.bad-argument": {
+      "exit": {
+        "coroq-cli": 2,
+        "coroq-engine": 1
+      },
+      "about": "A word of the command is wrong, missing or in the wrong place.",
+      "fix": "Run coroq-cli --help, or coroq-cli <command> --help, and correct the command."
+    },
+    "usage.unknown-command": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "The tool has no command of that name.",
+      "fix": "Run coroq-cli --help for the list of commands."
+    },
+    "usage.bad-id": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "The id is not in the form the command takes.",
+      "fix": "Take the id from coroq-cli results list or coroq-cli sessions list."
+    },
+    "usage.unknown-code": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "No error code has that name.",
+      "fix": "Run coroq-cli explain for the list of codes."
+    },
+    "usage.unknown-profile": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "--profile names no preset and no agent profile.",
+      "fix": "Run coroq-cli profile list for the names, or give a preset's name as the launcher shows it."
+    },
+    "usage.removed": {
+      "exit": {
+        "coroq-cli": 2
+      },
+      "about": "The command was removed: results stay on this PC.",
+      "fix": "Use coroq-cli results to read the results."
+    },
+    "missing.game": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No game of the library matches the number, title or path given.",
+      "fix": "Run coroq-cli list for the numbers and titles, or add the game in the launcher."
+    },
+    "missing.run": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No run or sweep matches the id given.",
+      "fix": "Run coroq-cli results list for the ids."
+    },
+    "missing.session": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No measured session has that id.",
+      "fix": "Run coroq-cli sessions list for the ids."
+    },
+    "missing.profile": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No agent profile or preset has that name.",
+      "fix": "Run coroq-cli profile list for the names."
+    },
+    "missing.shot": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "The run has no capture of that name.",
+      "fix": "Run coroq-cli shots list <id> for the names."
+    },
+    "missing.release": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "The release notes cache has no notes for that version.",
+      "fix": "Run coroq-cli changelog for the versions in the cache."
+    },
+    "missing.job": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No agent job of this session has that id, or none runs.",
+      "fix": "Run coroq-cli status for the job under way."
+    },
+    "missing.backup": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "The game's settings have no backup to restore.",
+      "fix": "Run coroq-cli settings apply first; it writes a backup."
+    },
+    "missing.item": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "What the command names is not there.",
+      "fix": "List what exists first: coroq-cli list, coroq-cli results list or coroq-cli profile list."
+    },
+    "busy.engine-running": {
+      "exit": {
+        "coroq-cli": 4
+      },
+      "about": "An engine runs: a game, a preparation, a benchmark or another tool. Two never share the graphics card.",
+      "fix": "Close the game or wait for the preparation or benchmark to end, then try again."
+    },
+    "busy.window": {
+      "exit": {
+        "coroq-cli": 4
+      },
+      "about": "The launcher's window is open and holds the library.",
+      "fix": "Close the launcher's window, then run the command again."
+    },
+    "busy.prep-running": {
+      "exit": {
+        "coroq-cli": 4
+      },
+      "about": "Shader Preparation runs for this game.",
+      "fix": "Wait for it to end: coroq-cli status <game> --wait-prep."
+    },
+    "busy.pc": {
+      "exit": {
+        "coroq-cli": 4
+      },
+      "about": "The processor is more than 15 % busy with other work, so the figures would measure that work.",
+      "fix": "Close the other programs, then run the command again."
+    },
+    "busy.player-fullscreen": {
+      "exit": {
+        "coroq-cli": 4
+      },
+      "about": "A program is in full screen: the player is busy.",
+      "fix": "Run the command again when the player has left full screen."
+    },
+    "stopped.asked": {
+      "exit": {
+        "coroq-cli": 5
+      },
+      "about": "coroq-cli stop, or the launcher, stopped the job.",
+      "fix": "Run the command again when the PC is free."
+    },
+    "stopped.player-wants-to-play": {
+      "exit": {
+        "coroq-cli": 5
+      },
+      "about": "The player started a game, so the agent's job stopped.",
+      "fix": "Run the command again when the player has finished."
+    },
+    "stopped.budget-exceeded": {
+      "exit": {
+        "coroq-cli": 5
+      },
+      "about": "The job reached its limit of games or minutes.",
+      "fix": "Narrow the matrix or the values, then run the command again."
+    },
+    "refused.outside-root": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "A file or folder the command uses is not a plain file or folder of the Coroq folder.",
+      "fix": "Remove the link or junction there, then run the command again."
+    },
+    "refused.too-large": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "A file the command reads is larger than the tool accepts.",
+      "fix": "Give a smaller file."
+    },
+    "refused.forbidden-variable": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The command names an engine variable that is not offered to it.",
+      "fix": "Use the settings of coroq-cli settings instead of the variable."
+    },
+    "refused.value-not-offered": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "A value is not among the setting's values on this PC.",
+      "fix": "Run coroq-cli settings for the values offered."
+    },
+    "refused.heavy-instrumentation": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "A heavy diagnostic variable is set, so a measure would measure itself.",
+      "fix": "Unset the variable, then run the command again."
+    },
+    "refused.budget-exceeded": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The plan would go past the limit of games or minutes.",
+      "fix": "Narrow the matrix or the values."
+    },
+    "refused.agent-disabled": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "AI agents are turned off in Settings › AI agents.",
+      "fix": "Turn AI agents on in Settings › AI agents, then run the command again."
+    },
+    "refused.agent-unavailable": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "AI agents are closed on this PC by COROQ_MCP=0.",
+      "fix": "Unset COROQ_MCP, then run the command again."
+    },
+    "refused.on-battery": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "This PC runs on its battery.",
+      "fix": "Plug the PC in, then run the command again."
+    },
+    "refused.session-locked": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The Windows session is locked, so no one can answer.",
+      "fix": "Unlock the session, then run the command again."
+    },
+    "refused.profile-changes-disabled": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "Profile and settings changes from the command line are turned off by COROQ_CLI_PROFILE_CHANGES=0.",
+      "fix": "Unset COROQ_CLI_PROFILE_CHANGES, then run the command again."
+    },
+    "refused.output-disabled": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "bench and launch --profile are turned off by COROQ_CLI_BENCH_OUTPUT=0.",
+      "fix": "Unset COROQ_CLI_BENCH_OUTPUT, then run the command again."
+    },
+    "refused.job-store-unavailable": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The job's folder could not be reserved in agent\\jobs: 30 jobs are under way, or the folder is refused.",
+      "fix": "Wait for a job to end, or check that the Coroq folder can be written, then try again."
+    },
+    "refused.prep-incomplete": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "Shader Preparation is not complete for this game, so a measure would include compiling.",
+      "fix": "Run coroq-cli warmup <game>, or pass --prep-essential."
+    },
+    "refused.bad-id": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The id does not name a run of this PC.",
+      "fix": "Take the id from coroq-cli results list."
+    },
+    "refused.not-comparable": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The two runs differ in route, save, version, driver, console or output.",
+      "fix": "Compare two runs of one benchmark."
+    },
+    "refused.mcp-disabled": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The MCP server is turned off by COROQ_MCP=0.",
+      "fix": "Unset COROQ_MCP, then start the server again."
+    },
+    "refused.request": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The command is refused as it is written.",
+      "fix": "Read the message: it names what to change."
+    },
+    "consent.refused": {
+      "exit": {
+        "coroq-cli": 7
+      },
+      "about": "The player refused the request in the launcher.",
+      "fix": "Ask again only if the player wants it."
+    },
+    "consent.timeout": {
+      "exit": {
+        "coroq-cli": 7
+      },
+      "about": "No one answered the request in time.",
+      "fix": "Ask again when the player is at the PC."
+    },
+    "quota.local": {
+      "exit": {
+        "coroq-cli": 8
+      },
+      "about": "The results folder reached its size limit.",
+      "fix": "Delete older results, then run the command again."
+    },
+    "quota.server": {
+      "exit": {
+        "coroq-cli": 8
+      },
+      "about": "A limit on sent results is reached. Results are no longer sent.",
+      "fix": "Delete older results, then run the command again."
+    },
+    "missing.game-not-running": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No game runs now, so there is nothing to read or stop.",
+      "fix": "Start the game first, then run the command again."
+    },
+    "missing.crash": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No crash report has that id.",
+      "fix": "List the reports first: coroq-cli crash list."
+    },
+    "missing.save": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No save snapshot of that game has that id.",
+      "fix": "List the snapshots first: coroq-cli saves list <game>."
+    },
+    "missing.mod": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "No mod of the library has that name.",
+      "fix": "List the mods first: coroq-cli mods list."
+    },
+    "missing.client": {
+      "exit": {
+        "coroq-cli": 3
+      },
+      "about": "The AI client's configuration folder is not on this PC.",
+      "fix": "Install the client and open it once, or print its configuration: coroq-cli mcp --print-config <client>."
+    },
+    "refused.permission-off": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The player turned this kind of request off for AI agents.",
+      "fix": "Ask the player to allow it in Coroq, Settings › AI agents."
+    },
+    "refused.client-config": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "The AI client's configuration file is not plain JSON or TOML that Coroq can safely change.",
+      "fix": "Add Coroq by hand: coroq-cli mcp --print-config <client> prints the entry."
+    },
+    "refused.print-only": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "Coroq prints this client's configuration but does not write it.",
+      "fix": "Copy what coroq-cli mcp --print-config <client> prints into the client."
+    },
+    "refused.not-for-agents": {
+      "exit": {
+        "coroq-cli": 6
+      },
+      "about": "This command is for the player at the PC, not for AI agents.",
+      "fix": "Run it yourself in a terminal."
+    },
+    "consent.not-confirmed": {
+      "exit": {
+        "coroq-cli": 7
+      },
+      "about": "The change was not confirmed.",
+      "fix": "Answer yes when asked, or add --yes when you run it yourself."
+    }
+  }
+}

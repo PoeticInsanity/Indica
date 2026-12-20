@@ -1,0 +1,218 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+
+use crate::device::console::Console;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direct {
+    FixedUltra,
+    AllLevels,
+}
+
+impl Direct {
+    pub fn for_start(full: Option<&str>, fix: Option<&str>, fixed_ultra: bool) -> Option<Self> {
+        if full.map(str::trim) == Some("1") {
+            Some(Self::AllLevels)
+        } else if fixed_ultra && fix.map(str::trim) != Some("0") {
+            Some(Self::FixedUltra)
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Grid {
+    pub shifts: [[u32; 3]; 4],
+    pub upscale: u8,
+}
+
+impl Grid {
+    pub fn direct(self, console: Console, mode: Direct) -> Option<Self> {
+        if console != Console::SeriesX
+            || self.upscale != 1
+            || self.shifts != [[1; 3], [1; 3], [1; 3], [0; 3]]
+        {
+            return None;
+        }
+        let shifts = match mode {
+            Direct::FixedUltra => self.shifts,
+            Direct::AllLevels => [self.shifts[3]; 4],
+        };
+        Some(Self { shifts, upscale: 0 })
+    }
+}
+
+const FULL_RESOLUTION_TIER: i32 = 3;
+
+static TIER: AtomicUsize = AtomicUsize::new(0);
+static EVERY_TIER: AtomicBool = AtomicBool::new(false);
+
+pub unsafe fn follow_tier(tier: usize) {
+    TIER.store(tier, Ordering::Relaxed);
+}
+
+pub fn full_at_every_tier(on: bool) {
+    EVERY_TIER.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn full_resolution() -> bool {
+    if EVERY_TIER.load(Ordering::Relaxed) {
+        return true;
+    }
+    let at = TIER.load(Ordering::Relaxed);
+    at != 0 && unsafe { (at as *const i32).read_volatile() } == FULL_RESOLUTION_TIER
+}
+
+pub fn detach_borrowed(first: &mut [usize; 2], second: [usize; 2]) {
+    if *first == second {
+        *first = [0; 2];
+    }
+}
+
+pub const SAFE_ROUGHNESS: [f32; 4] = [1.0, 2.0, 1.0, 1.0];
+pub const SAFE_REMAP: [f32; 4] = [0.0, 0.25, 0.0, 0.0];
+
+pub fn degenerate(v: [f32; 4]) -> bool {
+    (v[1] - v[0]).abs() < 1e-4 && v[0] > 0.5
+}
+
+static FINITE: OnceLock<Vec<(usize, [f32; 4])>> = OnceLock::new();
+
+static SAID: AtomicU32 = AtomicU32::new(0);
+
+fn finite_on(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+pub unsafe fn keep_finite(roughness: &[usize], remap: &[usize]) -> Option<u32> {
+    if !finite_on(std::env::var("COROQ_RT_ROUGHNESS_GUARD").ok().as_deref()) {
+        return None;
+    }
+    let sites = roughness
+        .iter()
+        .map(|&at| (at, SAFE_ROUGHNESS))
+        .chain(remap.iter().map(|&at| (at, SAFE_REMAP)))
+        .collect();
+    FINITE.set(sites).ok()?;
+    Some(finite_sites())
+}
+
+pub fn keep_finite_now() {
+    let n = finite_sites();
+    if n > 0 && SAID.fetch_add(1, Ordering::Relaxed) < 4 {
+        tracing::info!(n, "reflections: a degenerate roughness vector of the title's was kept finite (the first 4 are said)");
+    }
+}
+
+fn finite_sites() -> u32 {
+    let Some(sites) = FINITE.get() else { return 0 };
+    let mut n = 0;
+    for &(at, safe) in sites {
+        let p = at as *mut [f32; 4];
+        unsafe {
+            if degenerate(p.read_volatile()) {
+                p.write_volatile(safe);
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+pub const PROBES_GUARD_SWITCH: &str = "COROQ_RT_PROBES_GUARD";
+
+pub const PROBE_SIDES: [u32; 3] = [32, 16, 8];
+
+pub const MOST_PROBES: u64 = 1 << 16;
+
+pub fn probe_count(side: u32, [width, height]: [u32; 2]) -> u64 {
+    let side = side.max(1);
+    u64::from(width.div_ceil(side)) * u64::from(height.div_ceil(side))
+}
+
+pub fn probes_within(asked: u32, render: [u32; 2]) -> u32 {
+    let mut sides = PROBE_SIDES;
+    sides.sort_unstable();
+    let widest = sides[sides.len() - 1];
+    sides
+        .into_iter()
+        .filter(|&side| side >= asked)
+        .find(|&side| probe_count(side, render) <= MOST_PROBES)
+        .unwrap_or(widest)
+}
+
+fn guard_on(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+pub fn probes_guard_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| guard_on(std::env::var(PROBES_GUARD_SWITCH).ok().as_deref()))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProbesWritten {
+    pub asked: u32,
+    pub side: u32,
+    pub render: [u32; 2],
+}
+
+static PROBES_WRITTEN: Mutex<Option<ProbesWritten>> = Mutex::new(None);
+
+pub fn set_probes_written(now: ProbesWritten) -> bool {
+    let mut written = PROBES_WRITTEN.lock().unwrap_or_else(|e| e.into_inner());
+    let changed = *written != Some(now);
+    *written = Some(now);
+    changed
+}
+
+pub fn probes_written() -> Option<ProbesWritten> {
+    *PROBES_WRITTEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_safe_vectors_are_finite_and_the_title_one_is_not() {
+        assert!(degenerate([1.0; 4]));
+        for v in [SAFE_ROUGHNESS, SAFE_REMAP] {
+            assert!(!degenerate(v));
+            assert!((1.0 / (v[1] - v[0])).is_finite());
+        }
+        assert!(!degenerate([0.5, 0.75, 1.0, 1.0]));
+        assert!(finite_on(None) && !finite_on(Some("0")));
+    }
+
+    #[test]
+    fn the_probes_stay_within_what_the_title_s_record_names() {
+        assert_eq!(probe_count(8, [3840, 2160]), 129_600);
+        assert_eq!(probes_within(8, [3840, 2160]), 16);
+        assert_eq!(probe_count(16, [3840, 2160]), 32_400);
+        assert_eq!(probe_count(8, [2560, 1440]), 57_600);
+        assert_eq!(probes_within(8, [2560, 1440]), 8);
+        assert_eq!(probe_count(8, [2048, 2048]), MOST_PROBES);
+        assert_eq!(probes_within(8, [2048, 2048]), 8);
+        assert_eq!(probes_within(8, [2048, 2056]), 16);
+        assert_eq!(probe_count(8, [3440, 1441]), 430 * 181);
+        assert_eq!(probes_within(8, [3440, 1440]), 16);
+        assert_eq!(probes_within(16, [1920, 1080]), 16);
+        assert_eq!(probes_within(32, [3840, 2160]), 32);
+        assert_eq!(probes_within(8, [5120, 2880]), 16);
+        assert_eq!(probes_within(8, [7680, 4320]), 32);
+        assert_eq!(probes_within(8, [30720, 17280]), 32);
+        for render in [[1280, 720], [1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [5120, 2880]] {
+            for asked in PROBE_SIDES {
+                let side = probes_within(asked, render);
+                assert!(side >= asked && PROBE_SIDES.contains(&side));
+                assert!(probe_count(side, render) <= MOST_PROBES, "{asked} at {render:?}");
+            }
+        }
+        assert!(guard_on(None) && guard_on(Some("1")) && !guard_on(Some(" 0 ")));
+    }
+}

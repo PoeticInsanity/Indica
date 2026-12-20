@@ -1,0 +1,71 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "coroq-gpu"
+description = "Coroq's graphics layer: the console's D3D12.X work and memory, carried out with the PC's D3D12."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake3.workspace = true
+zlib-rs.workspace = true
+tracing.workspace = true
+coroq-telemetry.workspace = true
+anyhow.workspace = true
+smallvec = "1.16"
+coroq-formats.workspace = true
+coroq-base.workspace = true
+coroq-pipeline.workspace = true
+coroq-shader.workspace = true
+coroq-translator.workspace = true
+coroq-translator-bridge.workspace = true
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Environment", "Win32_System_JobObjects", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+libmimalloc-sys.workspace = true
+windows = { workspace = true, features = [
+    "Win32_Devices_Display",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D_Fxc",
+    "Win32_Graphics_Direct3D12",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Imaging",
+    "Win32_Globalization",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_UI_HiDpi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+coroq-shader = { workspace = true, features = ["test-kernels"] }
+windows-sys = { workspace = true, features = ["Wdk_System_SystemInformation", "Win32_System_RemoteDesktop", "Win32_System_WindowsProgramming"] }
+coroq-game.workspace = true
+coroq-translator-bridge = { workspace = true, features = ["compare"] }
+
+[build-dependencies]
+cc = "1"
+blake3.workspace = true
+
+[features]
+menu-captures = []
+overlay-shot = []
+diagnostics = ["coroq-telemetry/diag"]
+aftermath = []
+
+[lints]
+workspace = true

@@ -1,0 +1,138 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::OnceLock;
+
+use super::super::{AmdArch, amd, amd_arch, intel, translator};
+use crate::host::vendor_profile::{self, Lever};
+use coroq_shader::emit::{Vendor, key};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TranslatorPolicy {
+    pub vendor_id: u32,
+    pub device_id: u32,
+    pub wave_lanes: (u32, u32),
+    pub doubles: bool,
+    pub native_half: bool,
+    pub queries: bool,
+}
+
+impl TranslatorPolicy {
+    fn publish(self) {
+        let (min, max) = self.wave_lanes;
+        translator::set_host_max_wave(max);
+        amd::set_wave_lanes(min, max);
+        translator::set_host_doubles(self.doubles);
+        translator::set_host_vendor(Vendor::from_pci(self.vendor_id));
+        amd::configure(self.vendor_id, self.device_id);
+        intel::configure(self.vendor_id);
+        translator::set_host_native_half(self.native_half);
+        translator::set_host_queries(self.queries);
+    }
+}
+
+pub(crate) fn translation_supported(vendor: u32, device: u32, name: &str) -> bool {
+    let named = |word: &str| {
+        name.split_ascii_whitespace()
+            .any(|token| token.split('(').next().is_some_and(|t| t.eq_ignore_ascii_case(word)))
+    };
+    match vendor {
+        vendor_profile::NVIDIA => named("RTX"),
+        vendor_profile::AMD => matches!(amd_arch(device), AmdArch::Rdna2 | AmdArch::Rdna3 | AmdArch::Rdna4),
+        vendor_profile::INTEL => named("Arc"),
+        _ => false,
+    }
+}
+
+pub fn host_switches() -> Vec<&'static str> {
+    let mut names = vec![
+        translator::SWITCH,
+        "COROQ_TERRAIN_EXECZ",
+        "COROQ_GI_RESOLVE_LDS",
+        "COROQ_WAVE64_EXACT",
+        "COROQ_NATIVE_HALF",
+        vendor_profile::TRIAL_SWITCH,
+    ];
+    names.extend(
+        [Lever::AmdHeapFirst, Lever::AmdKillExit, Lever::AmdUavCoherence, Lever::ArcTableAtomics, Lever::ArcPermBytes]
+            .map(Lever::switch),
+    );
+    names
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TranslationProfile {
+    Nvidia,
+    AmdRdna2,
+    AmdRdna3,
+    AmdRdna4,
+    Intel,
+}
+
+impl TranslationProfile {
+    pub const ALL: [Self; 5] = [Self::Nvidia, Self::AmdRdna2, Self::AmdRdna3, Self::AmdRdna4, Self::Intel];
+
+    pub fn name(self) -> &'static str {
+        key::PROFILES[self as usize]
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.name() == name)
+    }
+
+    pub fn fixture(self) -> TranslatorPolicy {
+        let (vendor_id, device_id, wave_lanes, doubles, native_half) = match self {
+            Self::Nvidia => (vendor_profile::NVIDIA, 0x2484, (32, 32), true, false),
+            Self::AmdRdna2 => (vendor_profile::AMD, 0x73df, (32, 64), true, true),
+            Self::AmdRdna3 => (vendor_profile::AMD, 0x744c, (32, 64), true, true),
+            Self::AmdRdna4 => (vendor_profile::AMD, 0x7550, (32, 64), true, true),
+            Self::Intel => (vendor_profile::INTEL, 0x56a0, (8, 32), false, false),
+        };
+        TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, native_half, queries: true }
+    }
+}
+
+static STAND_IN: OnceLock<TranslationProfile> = OnceLock::new();
+
+pub fn stand_in_for(profile: TranslationProfile) -> Result<(), &'static str> {
+    if STAND_IN.get().is_some() {
+        return Err("a translation fixture is already active");
+    }
+    if !crate::host::without_device() {
+        return Err("a host device was already requested");
+    }
+    STAND_IN.set(profile).map_err(|_| "a translation fixture is already active")?;
+    crate::raytracing::structures::queries();
+    profile.fixture().publish();
+    use crate::submission::descriptor::host::{title_end, view_heap_size};
+    let views = view_heap_size();
+    translator::set_view_heap_limit(views - 1);
+    translator::set_view_title_limit(title_end(views));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn supported_cards_follow_the_name_and_the_chip() {
+        assert!(translation_supported(vendor_profile::NVIDIA, 0x2484, "NVIDIA GeForce RTX 3070"));
+        assert!(!translation_supported(vendor_profile::NVIDIA, 0x1b80, "NVIDIA GeForce GTX 1080"));
+        assert!(translation_supported(vendor_profile::AMD, 0x73df, "AMD Radeon RX 6700 XT"));
+        assert!(translation_supported(vendor_profile::AMD, 0x7550, "AMD Radeon RX 9070 XT"));
+        assert!(!translation_supported(vendor_profile::AMD, 0x731f, "AMD Radeon RX 5700 XT"));
+        assert!(translation_supported(vendor_profile::INTEL, 0x56a0, "Intel(R) Arc(TM) A770 Graphics"));
+        assert!(!translation_supported(vendor_profile::INTEL, 0x9a49, "Intel(R) Iris(R) Xe Graphics"));
+        assert!(!translation_supported(0x1234, 0, "RTX"));
+    }
+
+    #[test]
+    fn every_profile_has_its_table_name() {
+        for profile in TranslationProfile::ALL {
+            assert_eq!(TranslationProfile::parse(profile.name()), Some(profile));
+        }
+        assert_eq!(TranslationProfile::ALL.len(), key::PROFILES.len());
+    }
+}

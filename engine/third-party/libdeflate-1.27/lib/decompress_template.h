@@ -1,0 +1,1223 @@
+/*
+ * Copyright 2016 Eric Biggers
+ *
+ * Permission is hereby granted, free of charge, to any person
+ * obtaining a copy of this software and associated documentation
+ * files (the "Software"), to deal in the Software without
+ * restriction, including without limitation the rights to use,
+ * copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following
+ * conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+ * OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+ * HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ * WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+ * OTHER DEALINGS IN THE SOFTWARE.
+ */
+
+#ifndef ATTRIBUTES
+#  define ATTRIBUTES
+#endif
+#ifndef EXTRACT_VARBITS
+#  define EXTRACT_VARBITS(word, count)	((u32)(word) & (((u32)1 << (count)) - 1))
+#endif
+#ifndef EXTRACT_VARBITS8
+#  define EXTRACT_VARBITS8(word, count)	((u32)(word) & (((u32)1 << ((count) & 0x1F)) - 1))
+#endif
+
+static NOINLINE ATTRIBUTES void
+ADD_SUFFIX(fill_compound_litlen_entries)(u32 * restrict decode_table,
+					 const u32 * restrict short_lits,
+					 const struct litlen_compound_syms * restrict cs,
+					 unsigned total_cw_len)
+{
+	const unsigned min_lit_cw_len = cs->min_lit_cw_len;
+	const unsigned min_lensym_cw_len = cs->min_lensym_cw_len;
+	unsigned len1;
+
+	STATIC_ASSERT(FIRST_SHORT_LENSYM == DEFLATE_FIRST_LEN_SYM);
+	STATIC_ASSERT(ARRAY_LEN(cs->lit_start) == SHORT_LIT_MAX_CW_LEN + 1);
+	STATIC_ASSERT(ARRAY_LEN(cs->lit_end) == SHORT_LIT_MAX_CW_LEN + 1);
+	STATIC_ASSERT(ARRAY_LEN(cs->lensym_start) == SHORT_LIT_MAX_CW_LEN + 1);
+	STATIC_ASSERT(ARRAY_LEN(cs->lensym_end) == SHORT_LIT_MAX_CW_LEN + 1);
+	STATIC_ASSERT(HUFFDEC_LITERAL2_SHIFT == HUFFDEC_LITERAL1_SHIFT + 8);
+	STATIC_ASSERT(HUFFDEC_LIT_LENGTH == HUFFDEC_END_OF_BLOCK);
+	STATIC_ASSERT(((HUFFDEC_LIT_LENGTH >> 8) & 0x1F) == 0);
+	STATIC_ASSERT((SHORT_LIT_CODEWORD_MASK &
+		       (HUFFDEC_LITERAL1_MASK | HUFFDEC_LITERAL2_MASK)) == 0);
+	STATIC_ASSERT(((HUFFDEC_LITERAL1_MASK | HUFFDEC_LITERAL2_MASK) &
+		       (HUFFDEC_LITERAL | HUFFDEC_SUBTABLE_POINTER |
+			HUFFDEC_END_OF_BLOCK | HUFFDEC_DOUBLE_LITERAL |
+			0xFF)) == 0);
+	STATIC_ASSERT((HUFFDEC_LITERAL1_MASK & HUFFDEC_LITERAL2_MASK) == 0);
+	STATIC_ASSERT((HUFFDEC_LITERAL2_MASK &
+		       (SHORT_LENSYM_BASE_MASK << 16)) == 0);
+	STATIC_ASSERT(1 + SHORT_LENSYM_MAX_MATCH_LEN <= DEFLATE_MAX_MATCH_LEN);
+	ASSERT(min_lit_cw_len >= 1 && total_cw_len <= LITLEN_TABLEBITS);
+
+	if (total_cw_len >= 2 * min_lit_cw_len) {
+		for (len1 = min_lit_cw_len;
+		     len1 <= total_cw_len - min_lit_cw_len; len1++) {
+			unsigned len2 = total_cw_len - len1;
+			unsigned s1 = cs->lit_start[len1];
+			unsigned e1 = cs->lit_end[len1];
+			unsigned i2, e2 = cs->lit_end[len2];
+
+			if (s1 >= e1)
+				continue;
+			for (i2 = cs->lit_start[len2]; i2 < e2; i2++) {
+				u32 lit2 = short_lits[i2];
+				u32 *dst = &decode_table[
+					(lit2 & SHORT_LIT_CODEWORD_MASK) << len1];
+				u32 base = HUFFDEC_LITERAL |
+					   HUFFDEC_DOUBLE_LITERAL |
+					   ((lit2 & ~SHORT_LIT_CODEWORD_MASK) <<
+					    (HUFFDEC_LITERAL2_SHIFT -
+					     HUFFDEC_LITERAL1_SHIFT)) |
+					   total_cw_len;
+				unsigned i1;
+
+				for (i1 = s1; i1 < e1; i1++) {
+					u32 lit1 = short_lits[i1];
+
+					dst[lit1 & SHORT_LIT_CODEWORD_MASK] =
+						base |
+						(lit1 & ~SHORT_LIT_CODEWORD_MASK);
+				}
+			}
+		}
+	}
+
+	if (total_cw_len >= min_lit_cw_len + min_lensym_cw_len) {
+		for (len1 = min_lit_cw_len;
+		     len1 <= total_cw_len - min_lensym_cw_len; len1++) {
+			unsigned len2 = total_cw_len - len1;
+			unsigned s1 = cs->lit_start[len1];
+			unsigned e1 = cs->lit_end[len1];
+			unsigned i2, e2 = cs->lensym_end[len2];
+
+			if (s1 >= e1)
+				continue;
+			for (i2 = cs->lensym_start[len2]; i2 < e2; i2++) {
+				u32 *dst = &decode_table[
+					(unsigned)cs->short_lensym_cw[i2] << len1];
+				u32 base = HUFFDEC_LIT_LENGTH |
+					   (cs->short_lensym_res[i2] +
+					    (total_cw_len << 8) + total_cw_len);
+				unsigned i1;
+
+				for (i1 = s1; i1 < e1; i1++) {
+					u32 lit1 = short_lits[i1];
+
+					dst[lit1 & SHORT_LIT_CODEWORD_MASK] =
+						base |
+						((lit1 & ~SHORT_LIT_CODEWORD_MASK) <<
+						 (HUFFDEC_LITERAL2_SHIFT -
+						  HUFFDEC_LITERAL1_SHIFT));
+				}
+			}
+		}
+	}
+}
+
+static ATTRIBUTES bool
+ADD_SUFFIX(build_decode_table)(u32 decode_table[],
+			       const u8 lens[],
+			       const unsigned num_syms,
+			       const u32 decode_results[],
+			       unsigned table_bits,
+			       unsigned max_codeword_len,
+			       u16 *sorted_syms,
+			       unsigned *table_bits_ret,
+			       bool allow_compound)
+{
+	union {
+		u16 c[4];
+		u64 w;
+	} part_counts[DEFLATE_MAX_CODEWORD_LEN + 1];
+	u16 len_counts[DEFLATE_MAX_CODEWORD_LEN + 1] = { 0 };
+	const unsigned part_len = num_syms / 4;
+	unsigned sym;
+	unsigned codeword;
+	unsigned len;
+	unsigned count;
+	u32 codespace_used;
+	unsigned cur_table_end;
+	unsigned subtable_prefix;
+	unsigned subtable_start;
+	unsigned subtable_bits;
+	struct litlen_compound_syms cs;
+	u32 *short_lits = NULL;
+	unsigned num_short_lits = 0;
+	unsigned num_short_lensyms = 0;
+	unsigned min_compound_cw_len = LITLEN_TABLEBITS + 1;
+	unsigned max_short_lit_cw_len = 0;
+	unsigned max_short_lensym_cw_len = 0;
+
+	ASSERT(!allow_compound || table_bits_ret != NULL);
+
+	memset(part_counts, 0, sizeof(part_counts));
+	for (sym = 0; sym < part_len; sym++) {
+		part_counts[lens[0 * part_len + sym]].c[0]++;
+		part_counts[lens[1 * part_len + sym]].c[1]++;
+		part_counts[lens[2 * part_len + sym]].c[2]++;
+		part_counts[lens[3 * part_len + sym]].c[3]++;
+	}
+	for (sym = 4 * part_len; sym < num_syms; sym++)
+		part_counts[lens[sym]].c[3]++;
+
+	while (max_codeword_len > 1 && part_counts[max_codeword_len].w == 0)
+		max_codeword_len--;
+
+	STATIC_ASSERT(sizeof(codespace_used) == 4);
+	STATIC_ASSERT(UINT32_MAX / (1U << (DEFLATE_MAX_CODEWORD_LEN - 1)) >=
+		      DEFLATE_MAX_NUM_SYMS);
+	codespace_used = 0;
+	{
+		unsigned a = part_counts[0].c[0];
+		unsigned b = part_counts[0].c[1];
+		unsigned c = part_counts[0].c[2];
+		unsigned d = part_counts[0].c[3];
+
+		part_counts[0].c[0] = 0;
+		part_counts[0].c[1] = a;
+		part_counts[0].c[2] = a + b;
+		part_counts[0].c[3] = a + b + c;
+		len_counts[0] = a + b + c + d;
+		count = len_counts[0];
+	}
+	for (len = 1; len <= max_codeword_len; len++) {
+		unsigned a = part_counts[len].c[0];
+		unsigned b = part_counts[len].c[1];
+		unsigned c = part_counts[len].c[2];
+		unsigned d = part_counts[len].c[3];
+
+		part_counts[len].c[0] = count;
+		part_counts[len].c[1] = count + a;
+		part_counts[len].c[2] = count + a + b;
+		part_counts[len].c[3] = count + a + b + c;
+		len_counts[len] = a + b + c + d;
+		count += len_counts[len];
+		codespace_used = (codespace_used << 1) + len_counts[len];
+	}
+
+	for (sym = 0; sym < part_len; sym++) {
+		sorted_syms[part_counts[lens[0 * part_len + sym]].c[0]++] =
+			0 * part_len + sym;
+		sorted_syms[part_counts[lens[1 * part_len + sym]].c[1]++] =
+			1 * part_len + sym;
+		sorted_syms[part_counts[lens[2 * part_len + sym]].c[2]++] =
+			2 * part_len + sym;
+		sorted_syms[part_counts[lens[3 * part_len + sym]].c[3]++] =
+			3 * part_len + sym;
+	}
+	for (sym = 4 * part_len; sym < num_syms; sym++)
+		sorted_syms[part_counts[lens[sym]].c[3]++] = sym;
+	sorted_syms += len_counts[0];
+
+	if (unlikely(codespace_used > (1U << max_codeword_len)))
+		return false;
+
+	if (unlikely(codespace_used < (1U << max_codeword_len))) {
+		u32 entry;
+		unsigned i;
+
+		if (codespace_used == 0) {
+			sym = 0;
+		} else {
+			if (max_codeword_len != 1)
+				return false;
+			sym = sorted_syms[0];
+		}
+		ASSERT(max_codeword_len == 1);
+		if (table_bits_ret != NULL) {
+			table_bits = 1;
+			*table_bits_ret = 1;
+		}
+		entry = make_decode_table_entry(decode_results, sym, 1);
+		for (i = 0; i < (1U << table_bits); i++)
+			decode_table[i] = entry;
+		return true;
+	}
+
+	codeword = 0;
+	len = 1;
+	while ((count = len_counts[len]) == 0)
+		len++;
+	if (table_bits_ret != NULL) {
+		ASSERT(table_bits <= LITLEN_TABLEBITS);
+
+		if (allow_compound) {
+			unsigned sym_idx = 0;
+			unsigned max_l = MIN(max_codeword_len, table_bits - 1);
+			u32 lit_cw_len_mask = 0;
+			u32 lensym_cw_len_mask = 0;
+			unsigned min_lit_cw_len = LITLEN_TABLEBITS + 1;
+			unsigned min_lensym_cw_len = LITLEN_TABLEBITS + 1;
+			unsigned min_second_cw_len;
+			unsigned l;
+
+			ASSERT(table_bits == LITLEN_TABLEBITS);
+			for (l = len; l <= max_l; l++) {
+				unsigned c = len_counts[l];
+
+				if (c != 0) {
+					unsigned e = sym_idx + c;
+
+					if (sorted_syms[sym_idx] <
+					    DEFLATE_NUM_LITERALS)
+						lit_cw_len_mask |= 1U << l;
+					while (e > sym_idx &&
+					       sorted_syms[e - 1] >
+					       LAST_SHORT_LENSYM)
+						e--;
+					if (e > sym_idx &&
+					    sorted_syms[e - 1] >=
+					    FIRST_SHORT_LENSYM)
+						lensym_cw_len_mask |= 1U << l;
+					sym_idx += c;
+				}
+			}
+			if (lit_cw_len_mask != 0)
+				min_lit_cw_len = bsf32(lit_cw_len_mask);
+			if (lensym_cw_len_mask != 0)
+				min_lensym_cw_len = bsf32(lensym_cw_len_mask);
+			min_second_cw_len = MIN(min_lit_cw_len,
+						min_lensym_cw_len);
+
+			if (lit_cw_len_mask != 0 &&
+			    min_lit_cw_len + min_second_cw_len <= table_bits) {
+				if (max_codeword_len < table_bits) {
+					u32 second_mask = lit_cw_len_mask |
+							  lensym_cw_len_mask;
+					unsigned min_table_bits =
+						max_codeword_len;
+					u32 m = lit_cw_len_mask;
+
+					do {
+						unsigned l1 = bsf32(m);
+						u32 partner_mask;
+
+						if (l1 + min_second_cw_len >
+						    table_bits)
+							break;
+						partner_mask =
+							second_mask &
+							((2U << (table_bits - l1)) - 1);
+						ASSERT(partner_mask != 0);
+						min_table_bits =
+							MAX(min_table_bits,
+							    l1 + bsr32(partner_mask));
+						m &= m - 1;
+					} while (m != 0);
+					table_bits = min_table_bits;
+				}
+				min_compound_cw_len =
+					min_lit_cw_len + min_second_cw_len;
+				max_short_lit_cw_len =
+					table_bits - min_second_cw_len;
+				if (lensym_cw_len_mask != 0 &&
+				    min_lit_cw_len + min_lensym_cw_len <=
+				    table_bits)
+					max_short_lensym_cw_len =
+						table_bits - min_lit_cw_len;
+				ASSERT(max_short_lensym_cw_len <=
+				       max_short_lit_cw_len);
+				ASSERT(max_short_lit_cw_len <=
+				       SHORT_LIT_MAX_CW_LEN);
+				ASSERT(max_short_lensym_cw_len <=
+				       SHORT_LIT_MAX_CW_LEN);
+				short_lits =
+					&decode_table[1U << LITLEN_TABLEBITS];
+				cs.min_lit_cw_len = min_lit_cw_len;
+				cs.min_lensym_cw_len = min_lensym_cw_len;
+				memset(cs.lit_start, 0, sizeof(cs.lit_start));
+				memset(cs.lit_end, 0, sizeof(cs.lit_end));
+				memset(cs.lensym_start, 0,
+				       sizeof(cs.lensym_start));
+				memset(cs.lensym_end, 0, sizeof(cs.lensym_end));
+			} else {
+				table_bits = MIN(LITLEN_SMALL_TABLEBITS,
+						 max_codeword_len);
+			}
+		} else {
+			ASSERT(table_bits <= LITLEN_SMALL_TABLEBITS);
+			table_bits = MIN(table_bits, max_codeword_len);
+		}
+		*table_bits_ret = table_bits;
+	}
+	cur_table_end = 1U << len;
+	while (len <= table_bits) {
+		if (len <= max_short_lit_cw_len)
+			cs.lit_start[len] = num_short_lits;
+		if (len <= max_short_lensym_cw_len)
+			cs.lensym_start[len] = num_short_lensyms;
+
+		do {
+			unsigned bit;
+			u32 entry;
+
+			sym = *sorted_syms++;
+			entry = make_decode_table_entry(decode_results, sym, len);
+			decode_table[codeword] = entry;
+			if (len <= max_short_lit_cw_len) {
+				if (sym < DEFLATE_NUM_LITERALS) {
+					ASSERT(codeword <= SHORT_LIT_CODEWORD_MASK);
+					ASSERT(num_short_lits < DEFLATE_NUM_LITERALS);
+					short_lits[num_short_lits++] =
+						MAKE_SHORT_LIT(sym, codeword);
+				} else if (len <= max_short_lensym_cw_len &&
+					   sym >= FIRST_SHORT_LENSYM &&
+					   sym <= LAST_SHORT_LENSYM) {
+					ASSERT(codeword <= SHORT_LIT_CODEWORD_MASK);
+					ASSERT(num_short_lensyms <
+					       MAX_NUM_SHORT_LENSYMS);
+					ASSERT((decode_results[sym] >> 16) <=
+					       SHORT_LENSYM_BASE_MASK);
+					ASSERT((decode_results[sym] & 0xFFFF) <= 4);
+					cs.short_lensym_res[num_short_lensyms] =
+						decode_results[sym];
+					cs.short_lensym_cw[num_short_lensyms] =
+						(u16)codeword;
+					num_short_lensyms++;
+				}
+			}
+
+			if (codeword == cur_table_end - 1) {
+				if (len <= max_short_lit_cw_len)
+					cs.lit_end[len] = num_short_lits;
+				if (len <= max_short_lensym_cw_len)
+					cs.lensym_end[len] = num_short_lensyms;
+				if (len >= min_compound_cw_len)
+					ADD_SUFFIX(fill_compound_litlen_entries)(
+							decode_table,
+							short_lits, &cs, len);
+				for (; len < table_bits; len++) {
+					memcpy(&decode_table[cur_table_end],
+					       decode_table,
+					       cur_table_end *
+						sizeof(decode_table[0]));
+					cur_table_end <<= 1;
+					if (len + 1 >= min_compound_cw_len)
+						ADD_SUFFIX(fill_compound_litlen_entries)(
+							decode_table,
+							short_lits, &cs,
+							len + 1);
+				}
+				return true;
+			}
+			bit = 1U << bsr32(codeword ^ (cur_table_end - 1));
+			codeword &= bit - 1;
+			codeword |= bit;
+		} while (--count);
+
+		if (len <= max_short_lit_cw_len)
+			cs.lit_end[len] = num_short_lits;
+		if (len <= max_short_lensym_cw_len)
+			cs.lensym_end[len] = num_short_lensyms;
+		if (len >= min_compound_cw_len)
+			ADD_SUFFIX(fill_compound_litlen_entries)(decode_table,
+								 short_lits,
+								 &cs, len);
+
+		for (;;) {
+			if (++len <= table_bits) {
+				memcpy(&decode_table[cur_table_end],
+				       decode_table,
+				       cur_table_end * sizeof(decode_table[0]));
+				cur_table_end <<= 1;
+			}
+			count = len_counts[len];
+			if (count != 0)
+				break;
+			if (len <= table_bits && len >= min_compound_cw_len)
+				ADD_SUFFIX(fill_compound_litlen_entries)(
+						decode_table, short_lits, &cs,
+						len);
+		}
+	}
+
+	cur_table_end = 1U << table_bits;
+	subtable_prefix = -1;
+	subtable_start = 0;
+	for (;;) {
+		u32 entry;
+		unsigned i;
+		unsigned stride;
+		unsigned bit;
+
+		if ((codeword & ((1U << table_bits) - 1)) != subtable_prefix) {
+			subtable_prefix = (codeword & ((1U << table_bits) - 1));
+			subtable_start = cur_table_end;
+			subtable_bits = len - table_bits;
+			codespace_used = count;
+			while (codespace_used < (1U << subtable_bits)) {
+				subtable_bits++;
+				codespace_used = (codespace_used << 1) +
+					len_counts[table_bits + subtable_bits];
+			}
+			cur_table_end = subtable_start + (1U << subtable_bits);
+
+			decode_table[subtable_prefix] =
+				((u32)subtable_start << 16) |
+				HUFFDEC_EXCEPTIONAL |
+				HUFFDEC_SUBTABLE_POINTER |
+				(subtable_bits << 8) | table_bits;
+		}
+
+		entry = make_decode_table_entry(decode_results, *sorted_syms++,
+						len - table_bits);
+		i = subtable_start + (codeword >> table_bits);
+		stride = 1U << (len - table_bits);
+		do {
+			decode_table[i] = entry;
+			i += stride;
+		} while (i < cur_table_end);
+
+		if (codeword == (1U << len) - 1)
+			return true;
+		bit = 1U << bsr32(codeword ^ ((1U << len) - 1));
+		codeword &= bit - 1;
+		codeword |= bit;
+		count--;
+		while (count == 0)
+			count = len_counts[++len];
+	}
+}
+
+static ATTRIBUTES bool
+ADD_SUFFIX(build_precode_decode_table)(struct libdeflate_decompressor *d)
+{
+	STATIC_ASSERT(PRECODE_TABLEBITS == 7 && PRECODE_ENOUGH == 128);
+
+	STATIC_ASSERT(ARRAY_LEN(precode_decode_results) ==
+		      DEFLATE_NUM_PRECODE_SYMS);
+	STATIC_ASSERT(DEFLATE_MAX_PRE_CODEWORD_LEN < BITBUF_NBITS);
+
+	return ADD_SUFFIX(build_decode_table)(d->u.l.precode_decode_table,
+					      d->u.precode_lens,
+					      DEFLATE_NUM_PRECODE_SYMS,
+					      precode_decode_results,
+					      PRECODE_TABLEBITS,
+					      DEFLATE_MAX_PRE_CODEWORD_LEN,
+					      d->sorted_syms,
+					      NULL,
+					      false);
+}
+
+static ATTRIBUTES bool
+ADD_SUFFIX(build_litlen_decode_table)(struct libdeflate_decompressor *d,
+				      unsigned num_litlen_syms,
+				      bool allow_compound)
+{
+	STATIC_ASSERT(LITLEN_TABLEBITS == 12 && LITLEN_ENOUGH == 4382);
+	STATIC_ASSERT(LITLEN_SMALL_TABLEBITS == 11 && 2342 <= LITLEN_ENOUGH);
+	STATIC_ASSERT(LITLEN_ENOUGH - (1U << LITLEN_TABLEBITS) >=
+		      DEFLATE_NUM_LITERALS);
+
+	STATIC_ASSERT(ARRAY_LEN(litlen_decode_results) ==
+		      DEFLATE_NUM_LITLEN_SYMS);
+	STATIC_ASSERT(LENGTH_MAXBITS < BITBUF_NBITS);
+
+	STATIC_ASSERT((DEFLATE_MAX_LITLEN_CODEWORD_LEN << 8) <
+		      HUFFDEC_DOUBLE_LITERAL);
+
+	return ADD_SUFFIX(build_decode_table)(d->u.litlen_decode_table,
+					      d->u.l.lens,
+					      num_litlen_syms,
+					      litlen_decode_results,
+					      allow_compound ?
+						LITLEN_TABLEBITS :
+						LITLEN_SMALL_TABLEBITS,
+					      DEFLATE_MAX_LITLEN_CODEWORD_LEN,
+					      d->sorted_syms,
+					      &d->litlen_tablebits,
+					      allow_compound);
+}
+
+static ATTRIBUTES bool
+ADD_SUFFIX(build_offset_decode_table)(struct libdeflate_decompressor *d,
+				      unsigned num_litlen_syms,
+				      unsigned num_offset_syms)
+{
+	STATIC_ASSERT(OFFSET_TABLEBITS == 8 && OFFSET_ENOUGH == 402);
+
+	STATIC_ASSERT(ARRAY_LEN(offset_decode_results) ==
+		      DEFLATE_NUM_OFFSET_SYMS);
+	STATIC_ASSERT(OFFSET_MAXBITS < BITBUF_NBITS);
+
+	return ADD_SUFFIX(build_decode_table)(d->offset_decode_table,
+					      d->u.l.lens + num_litlen_syms,
+					      num_offset_syms,
+					      offset_decode_results,
+					      OFFSET_TABLEBITS,
+					      DEFLATE_MAX_OFFSET_CODEWORD_LEN,
+					      d->sorted_syms,
+					      NULL,
+					      false);
+}
+
+static forceinline ATTRIBUTES enum fastloop_result
+ADD_SUFFIX(decompress_fastloop_body)(struct libdeflate_decompressor * restrict d,
+				     struct fastloop_ctx * restrict ctx,
+				     const u8 * const in_fastloop_end,
+				     u8 * const out_fastloop_end,
+				     const u32 litlen_tablemask,
+				     const bool check_offset)
+{
+	const u8 * restrict in_next = ctx->in_next;
+	u8 * restrict out_next = ctx->out_next;
+	bitbuf_t bitbuf = ctx->bitbuf;
+	bitbuf_t saved_bitbuf;
+	u32 bitsleft = ctx->bitsleft;
+	u32 entry;
+
+	REFILL_BITS_IN_FASTLOOP();
+	entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+	do {
+		u32 length, offset;
+		const u8 *src;
+		u8 *dst;
+
+		saved_bitbuf = bitbuf;
+		bitbuf >>= entry & (BITBUF_NBITS - 1);
+		bitsleft -= entry;
+
+		if (entry & HUFFDEC_LITERAL) {
+			if (
+			    CAN_CONSUME_AND_THEN_PRELOAD(2 * LITLEN_TABLEBITS +
+							 LENGTH_MAXBITS,
+							 OFFSET_TABLEBITS) &&
+			    CAN_CONSUME_AND_THEN_PRELOAD(2 * LITLEN_TABLEBITS +
+							 DEFLATE_MAX_LITLEN_CODEWORD_LEN,
+							 LITLEN_TABLEBITS)) {
+				WRITE_FASTLOOP_LITERALS(entry);
+				entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+				saved_bitbuf = bitbuf;
+				bitbuf >>= entry & (BITBUF_NBITS - 1);
+				bitsleft -= entry;
+				if (entry & HUFFDEC_LITERAL) {
+					WRITE_FASTLOOP_LITERALS(entry);
+					entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+					saved_bitbuf = bitbuf;
+					bitbuf >>= entry & (BITBUF_NBITS - 1);
+					bitsleft -= entry;
+					if (entry & HUFFDEC_LITERAL) {
+						WRITE_FASTLOOP_LITERALS(entry);
+						entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+						REFILL_BITS_IN_FASTLOOP();
+						continue;
+					}
+				}
+			} else {
+				STATIC_ASSERT(CAN_CONSUME_AND_THEN_PRELOAD(
+						LITLEN_TABLEBITS, LITLEN_TABLEBITS));
+				WRITE_FASTLOOP_LITERALS(entry);
+				entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+				REFILL_BITS_IN_FASTLOOP();
+				continue;
+			}
+		}
+
+		if (unlikely(entry & HUFFDEC_EXCEPTIONAL)) {
+			if (unlikely(entry & HUFFDEC_END_OF_BLOCK))
+				goto block_done;
+
+			entry = d->u.litlen_decode_table[(entry >> 16) +
+				EXTRACT_VARBITS(bitbuf, (entry >> 8) & 0x1F)];
+			saved_bitbuf = bitbuf;
+			bitbuf >>= entry & (BITBUF_NBITS - 1);
+			bitsleft -= entry;
+
+			if (!CAN_CONSUME_AND_THEN_PRELOAD(DEFLATE_MAX_LITLEN_CODEWORD_LEN,
+							  LITLEN_TABLEBITS) ||
+			    !CAN_CONSUME_AND_THEN_PRELOAD(LENGTH_MAXBITS,
+							  OFFSET_TABLEBITS))
+				REFILL_BITS_IN_FASTLOOP();
+			if (entry & HUFFDEC_LITERAL) {
+				u32 lit = entry >> HUFFDEC_LITERAL1_SHIFT;
+
+				entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+				REFILL_BITS_IN_FASTLOOP();
+				*out_next++ = lit;
+				continue;
+			}
+			if (unlikely(entry & HUFFDEC_END_OF_BLOCK))
+				goto block_done;
+			ASSERT(!(entry & HUFFDEC_LIT_LENGTH));
+		}
+
+		{
+			u32 has_lit = (entry >> HUFFDEC_LIT_LENGTH_SHIFT) & 1;
+
+			*out_next = (u8)(entry >> HUFFDEC_LITERAL2_SHIFT);
+			out_next += has_lit;
+			length = (entry >> 16) &
+				 ((has_lit - 1U) | SHORT_LENSYM_BASE_MASK);
+		}
+		STATIC_ASSERT(LENGTH_MAXBITS < 32);
+		STATIC_ASSERT(LITLEN_TABLEBITS + 4 <= LENGTH_MAXFASTBITS);
+		length += EXTRACT_VARBITS8(saved_bitbuf, entry) >>
+			  ((entry >> 8) & 0x1F);
+
+		STATIC_ASSERT(CAN_CONSUME_AND_THEN_PRELOAD(LENGTH_MAXFASTBITS,
+							   OFFSET_TABLEBITS));
+		entry = d->offset_decode_table[bitbuf & BITMASK(OFFSET_TABLEBITS)];
+		if (CAN_CONSUME_AND_THEN_PRELOAD(OFFSET_MAXBITS,
+						 LITLEN_TABLEBITS)) {
+			if (unlikely(entry & HUFFDEC_EXCEPTIONAL)) {
+				if (unlikely((u8)bitsleft < OFFSET_MAXBITS +
+					     LITLEN_TABLEBITS - PRELOAD_SLACK))
+					REFILL_BITS_IN_FASTLOOP();
+				bitbuf >>= OFFSET_TABLEBITS;
+				bitsleft -= OFFSET_TABLEBITS;
+				entry = d->offset_decode_table[(entry >> 16) +
+					EXTRACT_VARBITS(bitbuf, (entry >> 8) & 0x1F)];
+			} else if (unlikely((u8)bitsleft < OFFSET_MAXFASTBITS +
+					    LITLEN_TABLEBITS - PRELOAD_SLACK))
+				REFILL_BITS_IN_FASTLOOP();
+		} else {
+			REFILL_BITS_IN_FASTLOOP();
+			if (unlikely(entry & HUFFDEC_EXCEPTIONAL)) {
+				bitbuf >>= OFFSET_TABLEBITS;
+				bitsleft -= OFFSET_TABLEBITS;
+				entry = d->offset_decode_table[(entry >> 16) +
+					EXTRACT_VARBITS(bitbuf, (entry >> 8) & 0x1F)];
+				REFILL_BITS_IN_FASTLOOP();
+				STATIC_ASSERT(CAN_CONSUME(
+					OFFSET_MAXBITS - OFFSET_TABLEBITS));
+			} else {
+				STATIC_ASSERT(CAN_CONSUME(OFFSET_MAXFASTBITS));
+			}
+		}
+		saved_bitbuf = bitbuf;
+		bitbuf >>= entry & (BITBUF_NBITS - 1);
+		bitsleft -= entry;
+		offset = entry >> 16;
+		STATIC_ASSERT(OFFSET_MAXBITS < 32);
+		offset += EXTRACT_VARBITS8(saved_bitbuf, entry) >>
+			  ((entry >> 8) & 0x1F);
+
+		STATIC_ASSERT(24577 + BITMASK(DEFLATE_MAX_EXTRA_OFFSET_BITS) ==
+			      DEFLATE_MAX_MATCH_OFFSET);
+		if (check_offset) {
+			FASTLOOP_SAFETY_CHECK(offset <= out_next - ctx->out);
+		} else {
+			ASSERT(offset >= 1 &&
+			       offset <= DEFLATE_MAX_MATCH_OFFSET);
+			ASSERT(out_next - ctx->out >= DEFLATE_MAX_MATCH_OFFSET);
+		}
+		src = out_next - offset;
+		dst = out_next;
+		out_next += length;
+
+		if (!CAN_CONSUME_AND_THEN_PRELOAD(
+			MAX(OFFSET_MAXBITS - OFFSET_TABLEBITS,
+			    OFFSET_MAXFASTBITS),
+			LITLEN_TABLEBITS) &&
+		    unlikely((u8)bitsleft < LITLEN_TABLEBITS - PRELOAD_SLACK))
+			REFILL_BITS_IN_FASTLOOP();
+		entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+		REFILL_BITS_IN_FASTLOOP();
+
+#ifdef COPY_MATCH
+		COPY_MATCH(dst, src, offset, out_next);
+#else
+		STATIC_ASSERT(FASTLOOP_MAX_MATCH_OVERRUN >= 5 * WORDBYTES - 1);
+		if (UNALIGNED_ACCESS_IS_FAST && offset >= WORDBYTES) {
+			store_word_unaligned(load_word_unaligned(src), dst);
+			src += WORDBYTES;
+			dst += WORDBYTES;
+			store_word_unaligned(load_word_unaligned(src), dst);
+			src += WORDBYTES;
+			dst += WORDBYTES;
+			store_word_unaligned(load_word_unaligned(src), dst);
+			src += WORDBYTES;
+			dst += WORDBYTES;
+			store_word_unaligned(load_word_unaligned(src), dst);
+			src += WORDBYTES;
+			dst += WORDBYTES;
+			store_word_unaligned(load_word_unaligned(src), dst);
+			src += WORDBYTES;
+			dst += WORDBYTES;
+			while (dst < out_next) {
+				store_word_unaligned(load_word_unaligned(src), dst);
+				src += WORDBYTES;
+				dst += WORDBYTES;
+				store_word_unaligned(load_word_unaligned(src), dst);
+				src += WORDBYTES;
+				dst += WORDBYTES;
+				store_word_unaligned(load_word_unaligned(src), dst);
+				src += WORDBYTES;
+				dst += WORDBYTES;
+				store_word_unaligned(load_word_unaligned(src), dst);
+				src += WORDBYTES;
+				dst += WORDBYTES;
+				store_word_unaligned(load_word_unaligned(src), dst);
+				src += WORDBYTES;
+				dst += WORDBYTES;
+			}
+		} else if (UNALIGNED_ACCESS_IS_FAST && offset == 1) {
+			machine_word_t v;
+			v = (machine_word_t)0x0101010101010101 * src[0];
+			store_word_unaligned(v, dst);
+			dst += WORDBYTES;
+			store_word_unaligned(v, dst);
+			dst += WORDBYTES;
+			store_word_unaligned(v, dst);
+			dst += WORDBYTES;
+			store_word_unaligned(v, dst);
+			dst += WORDBYTES;
+			while (dst < out_next) {
+				store_word_unaligned(v, dst);
+				dst += WORDBYTES;
+				store_word_unaligned(v, dst);
+				dst += WORDBYTES;
+				store_word_unaligned(v, dst);
+				dst += WORDBYTES;
+				store_word_unaligned(v, dst);
+				dst += WORDBYTES;
+			}
+		} else if (UNALIGNED_ACCESS_IS_FAST) {
+			machine_word_t v = load_word_unaligned(src);
+
+			store_word_unaligned(v, dst);
+			dst += offset;
+			store_word_unaligned(v, dst);
+			dst += offset;
+			do {
+				store_word_unaligned(v, dst);
+				dst += offset;
+				store_word_unaligned(v, dst);
+				dst += offset;
+			} while (dst < out_next);
+		} else {
+			*dst++ = *src++;
+			*dst++ = *src++;
+			do {
+				*dst++ = *src++;
+			} while (dst < out_next);
+		}
+#endif
+	} while (in_next < in_fastloop_end && out_next < out_fastloop_end);
+
+	ctx->in_next = in_next;
+	ctx->out_next = out_next;
+	ctx->bitbuf = bitbuf;
+	ctx->bitsleft = bitsleft;
+	return FASTLOOP_BLOCK_NOT_DONE;
+
+block_done:
+	ctx->in_next = in_next;
+	ctx->out_next = out_next;
+	ctx->bitbuf = bitbuf;
+	ctx->bitsleft = bitsleft;
+	return FASTLOOP_BLOCK_DONE;
+}
+
+static NOINLINE ATTRIBUTES enum fastloop_result
+ADD_SUFFIX(decompress_fastloop_checked)(struct libdeflate_decompressor * restrict d,
+					struct fastloop_ctx * restrict ctx,
+					const u8 * const in_fastloop_end,
+					u8 * const out_fastloop_end,
+					const u32 litlen_tablemask)
+{
+	return ADD_SUFFIX(decompress_fastloop_body)(d, ctx, in_fastloop_end,
+						    out_fastloop_end,
+						    litlen_tablemask, true);
+}
+
+static NOINLINE ATTRIBUTES enum fastloop_result
+ADD_SUFFIX(decompress_fastloop_unchecked)(struct libdeflate_decompressor * restrict d,
+					  struct fastloop_ctx * restrict ctx,
+					  const u8 * const in_fastloop_end,
+					  u8 * const out_fastloop_end,
+					  const u32 litlen_tablemask)
+{
+	return ADD_SUFFIX(decompress_fastloop_body)(d, ctx, in_fastloop_end,
+						    out_fastloop_end,
+						    litlen_tablemask, false);
+}
+
+static ATTRIBUTES enum libdeflate_result
+ADD_SUFFIX(deflate_decompress)(struct libdeflate_decompressor * restrict d,
+			       const void * restrict in, size_t in_nbytes,
+			       void * restrict out, size_t out_nbytes_avail,
+			       size_t *actual_in_nbytes_ret,
+			       size_t *actual_out_nbytes_ret)
+{
+	u8 *out_next = out;
+	u8 * const out_end = out_next + out_nbytes_avail;
+	u8 * const out_fastloop_end =
+		out_end - MIN(out_nbytes_avail, FASTLOOP_MAX_BYTES_WRITTEN);
+
+	const u8 *in_next = in;
+	const u8 * const in_end = in_next + in_nbytes;
+	const u8 * const in_fastloop_end =
+		in_end - MIN(in_nbytes, FASTLOOP_MAX_BYTES_READ);
+	bitbuf_t bitbuf = 0;
+	bitbuf_t saved_bitbuf;
+	u32 bitsleft = 0;
+	size_t overread_count = 0;
+
+	bool is_final_block;
+	unsigned block_type;
+	unsigned num_litlen_syms;
+	unsigned num_offset_syms;
+	u32 litlen_tablemask;
+	u32 entry;
+
+next_block:
+	;
+
+	STATIC_ASSERT(CAN_CONSUME(1 + 2 + 5 + 5 + 4 + 3));
+	REFILL_BITS();
+
+	is_final_block = bitbuf & BITMASK(1);
+
+	block_type = (bitbuf >> 1) & BITMASK(2);
+
+	if (block_type == DEFLATE_BLOCKTYPE_DYNAMIC_HUFFMAN) {
+		static const u8 deflate_precode_lens_permutation[DEFLATE_NUM_PRECODE_SYMS] = {
+			16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+		};
+
+		unsigned num_explicit_precode_lens;
+		unsigned i;
+
+		STATIC_ASSERT(DEFLATE_NUM_LITLEN_SYMS == 257 + BITMASK(5));
+		num_litlen_syms = 257 + ((bitbuf >> 3) & BITMASK(5));
+
+		STATIC_ASSERT(DEFLATE_NUM_OFFSET_SYMS == 1 + BITMASK(5));
+		num_offset_syms = 1 + ((bitbuf >> 8) & BITMASK(5));
+
+		STATIC_ASSERT(DEFLATE_NUM_PRECODE_SYMS == 4 + BITMASK(4));
+		num_explicit_precode_lens = 4 + ((bitbuf >> 13) & BITMASK(4));
+
+		d->static_codes_loaded = false;
+
+		STATIC_ASSERT(DEFLATE_MAX_PRE_CODEWORD_LEN == (1 << 3) - 1);
+		if (CAN_CONSUME(3 * (DEFLATE_NUM_PRECODE_SYMS - 1))) {
+			d->u.precode_lens[deflate_precode_lens_permutation[0]] =
+				(bitbuf >> 17) & BITMASK(3);
+			bitbuf >>= 20;
+			bitsleft -= 20;
+			REFILL_BITS();
+			i = 1;
+			do {
+				d->u.precode_lens[deflate_precode_lens_permutation[i]] =
+					bitbuf & BITMASK(3);
+				bitbuf >>= 3;
+				bitsleft -= 3;
+			} while (++i < num_explicit_precode_lens);
+		} else {
+			bitbuf >>= 17;
+			bitsleft -= 17;
+			i = 0;
+			do {
+				if ((u8)bitsleft < 3)
+					REFILL_BITS();
+				d->u.precode_lens[deflate_precode_lens_permutation[i]] =
+					bitbuf & BITMASK(3);
+				bitbuf >>= 3;
+				bitsleft -= 3;
+			} while (++i < num_explicit_precode_lens);
+		}
+		for (; i < DEFLATE_NUM_PRECODE_SYMS; i++)
+			d->u.precode_lens[deflate_precode_lens_permutation[i]] = 0;
+
+		SAFETY_CHECK(ADD_SUFFIX(build_precode_decode_table)(d));
+
+		i = 0;
+		do {
+			unsigned presym;
+			u8 rep_val;
+			unsigned rep_count;
+
+			if ((u8)bitsleft < DEFLATE_MAX_PRE_CODEWORD_LEN + 7)
+				REFILL_BITS();
+
+			STATIC_ASSERT(PRECODE_TABLEBITS == DEFLATE_MAX_PRE_CODEWORD_LEN);
+
+			entry = d->u.l.precode_decode_table[
+				bitbuf & BITMASK(DEFLATE_MAX_PRE_CODEWORD_LEN)];
+			bitbuf >>= entry & (BITBUF_NBITS - 1);
+			bitsleft -= entry;
+			presym = entry >> 16;
+
+			if (presym < 16) {
+				d->u.l.lens[i++] = presym;
+				continue;
+			}
+
+			STATIC_ASSERT(DEFLATE_MAX_LENS_OVERRUN == 138 - 1);
+
+			if (presym == 16) {
+				SAFETY_CHECK(i != 0);
+				rep_val = d->u.l.lens[i - 1];
+				STATIC_ASSERT(3 + BITMASK(2) == 6);
+				rep_count = 3 + (bitbuf & BITMASK(2));
+				bitbuf >>= 2;
+				bitsleft -= 2;
+				d->u.l.lens[i + 0] = rep_val;
+				d->u.l.lens[i + 1] = rep_val;
+				d->u.l.lens[i + 2] = rep_val;
+				d->u.l.lens[i + 3] = rep_val;
+				d->u.l.lens[i + 4] = rep_val;
+				d->u.l.lens[i + 5] = rep_val;
+				i += rep_count;
+			} else if (presym == 17) {
+				STATIC_ASSERT(3 + BITMASK(3) == 10);
+				rep_count = 3 + (bitbuf & BITMASK(3));
+				bitbuf >>= 3;
+				bitsleft -= 3;
+				d->u.l.lens[i + 0] = 0;
+				d->u.l.lens[i + 1] = 0;
+				d->u.l.lens[i + 2] = 0;
+				d->u.l.lens[i + 3] = 0;
+				d->u.l.lens[i + 4] = 0;
+				d->u.l.lens[i + 5] = 0;
+				d->u.l.lens[i + 6] = 0;
+				d->u.l.lens[i + 7] = 0;
+				d->u.l.lens[i + 8] = 0;
+				d->u.l.lens[i + 9] = 0;
+				i += rep_count;
+			} else {
+				STATIC_ASSERT(11 + BITMASK(7) == 138);
+				rep_count = 11 + (bitbuf & BITMASK(7));
+				bitbuf >>= 7;
+				bitsleft -= 7;
+				STATIC_ASSERT(sizeof(d->u.l.lens[0]) == 1);
+				memset(&d->u.l.lens[i], 0, 138);
+				i += rep_count;
+			}
+		} while (i < num_litlen_syms + num_offset_syms);
+
+		SAFETY_CHECK(i == num_litlen_syms + num_offset_syms);
+
+	} else if (block_type == DEFLATE_BLOCKTYPE_UNCOMPRESSED) {
+		u16 len, nlen;
+
+		bitsleft -= 3;
+
+		bitsleft = (u8)bitsleft;
+		SAFETY_CHECK(overread_count <= (bitsleft >> 3));
+		in_next -= (bitsleft >> 3) - overread_count;
+		overread_count = 0;
+		bitbuf = 0;
+		bitsleft = 0;
+
+		SAFETY_CHECK(in_end - in_next >= 4);
+		len = get_unaligned_le16(in_next);
+		nlen = get_unaligned_le16(in_next + 2);
+		in_next += 4;
+
+		SAFETY_CHECK(len == (u16)~nlen);
+		if (unlikely(len > out_end - out_next))
+			return LIBDEFLATE_INSUFFICIENT_SPACE;
+		SAFETY_CHECK(len <= in_end - in_next);
+
+		memcpy(out_next, in_next, len);
+		in_next += len;
+		out_next += len;
+
+		goto block_done;
+
+	} else {
+		unsigned i;
+
+		SAFETY_CHECK(block_type == DEFLATE_BLOCKTYPE_STATIC_HUFFMAN);
+
+		bitbuf >>= 3;
+		bitsleft -= 3;
+
+		if (d->static_codes_loaded)
+			goto have_decode_tables;
+
+		d->static_codes_loaded = true;
+
+		STATIC_ASSERT(DEFLATE_NUM_LITLEN_SYMS == 288);
+		STATIC_ASSERT(DEFLATE_NUM_OFFSET_SYMS == 32);
+
+		for (i = 0; i < 144; i++)
+			d->u.l.lens[i] = 8;
+		for (; i < 256; i++)
+			d->u.l.lens[i] = 9;
+		for (; i < 280; i++)
+			d->u.l.lens[i] = 7;
+		for (; i < 288; i++)
+			d->u.l.lens[i] = 8;
+
+		for (; i < 288 + 32; i++)
+			d->u.l.lens[i] = 5;
+
+		num_litlen_syms = 288;
+		num_offset_syms = 32;
+	}
+
+	SAFETY_CHECK(ADD_SUFFIX(build_offset_decode_table)(d, num_litlen_syms,
+							   num_offset_syms));
+	STATIC_ASSERT(COMPOUND_LITLEN_MIN_OUT_BYTES >
+		      FASTLOOP_MAX_BYTES_WRITTEN);
+	STATIC_ASSERT(LITLEN_TABLEBITS < 2 * 8);
+	STATIC_ASSERT(LITLEN_TABLEBITS < 8 + 7);
+	SAFETY_CHECK(ADD_SUFFIX(build_litlen_decode_table)(
+			d, num_litlen_syms,
+			in_next < in_fastloop_end &&
+			out_end - out_next >= COMPOUND_LITLEN_MIN_OUT_BYTES));
+have_decode_tables:
+	litlen_tablemask = ((u32)1 << d->litlen_tablebits) - 1;
+
+	if (in_next < in_fastloop_end && out_next < out_fastloop_end) {
+		struct fastloop_ctx ctx = {
+			.out = out,
+			.in_next = in_next,
+			.out_next = out_next,
+			.bitbuf = bitbuf,
+			.bitsleft = bitsleft,
+		};
+		enum fastloop_result res;
+
+		if (out_next - (const u8 *)out < DEFLATE_MAX_MATCH_OFFSET) {
+			u8 * const checked_end =
+				(out_fastloop_end - (u8 *)out >
+				 DEFLATE_MAX_MATCH_OFFSET) ?
+				(u8 *)out + DEFLATE_MAX_MATCH_OFFSET :
+				out_fastloop_end;
+
+			res = ADD_SUFFIX(decompress_fastloop_checked)(
+					d, &ctx, in_fastloop_end, checked_end,
+					litlen_tablemask);
+			SAFETY_CHECK(res != FASTLOOP_BAD_DATA);
+			if (res == FASTLOOP_BLOCK_DONE ||
+			    ctx.in_next >= in_fastloop_end ||
+			    ctx.out_next >= out_fastloop_end)
+				goto fastloop_done;
+		}
+		res = ADD_SUFFIX(decompress_fastloop_unchecked)(
+				d, &ctx, in_fastloop_end, out_fastloop_end,
+				litlen_tablemask);
+		ASSERT(res != FASTLOOP_BAD_DATA);
+fastloop_done:
+		in_next = ctx.in_next;
+		out_next = ctx.out_next;
+		bitbuf = ctx.bitbuf;
+		bitsleft = ctx.bitsleft;
+		if (res == FASTLOOP_BLOCK_DONE)
+			goto block_done;
+	}
+
+	for (;;) {
+		u32 length, offset;
+		const u8 *src;
+		u8 *dst;
+
+		REFILL_BITS();
+		entry = d->u.litlen_decode_table[(u32)bitbuf & litlen_tablemask];
+		saved_bitbuf = bitbuf;
+		bitbuf >>= entry & (BITBUF_NBITS - 1);
+		bitsleft -= entry;
+		if (unlikely(entry & HUFFDEC_SUBTABLE_POINTER)) {
+			entry = d->u.litlen_decode_table[(entry >> 16) +
+					EXTRACT_VARBITS(bitbuf, (entry >> 8) & 0x1F)];
+			saved_bitbuf = bitbuf;
+			bitbuf >>= entry & (BITBUF_NBITS - 1);
+			bitsleft -= entry;
+		}
+		if (entry & HUFFDEC_LITERAL) {
+			if (unlikely(out_next == out_end))
+				return LIBDEFLATE_INSUFFICIENT_SPACE;
+			*out_next++ = entry >> HUFFDEC_LITERAL1_SHIFT;
+			if (entry & HUFFDEC_DOUBLE_LITERAL) {
+				if (unlikely(out_next == out_end))
+					return LIBDEFLATE_INSUFFICIENT_SPACE;
+				*out_next++ = entry >> HUFFDEC_LITERAL2_SHIFT;
+			}
+			continue;
+		}
+		if (unlikely(entry & HUFFDEC_EXCEPTIONAL)) {
+			ASSERT(entry & HUFFDEC_END_OF_BLOCK);
+			goto block_done;
+		}
+		if (entry & HUFFDEC_LIT_LENGTH) {
+			if (unlikely(out_next == out_end))
+				return LIBDEFLATE_INSUFFICIENT_SPACE;
+			*out_next++ = entry >> HUFFDEC_LITERAL2_SHIFT;
+			length = (entry >> 16) & SHORT_LENSYM_BASE_MASK;
+		} else {
+			length = entry >> 16;
+		}
+		STATIC_ASSERT(LENGTH_MAXBITS < 32);
+		length += EXTRACT_VARBITS8(saved_bitbuf, entry) >>
+			  ((entry >> 8) & 0x1F);
+		if (unlikely(length > out_end - out_next))
+			return LIBDEFLATE_INSUFFICIENT_SPACE;
+
+		if (!CAN_CONSUME(LENGTH_MAXBITS + OFFSET_MAXBITS))
+			REFILL_BITS();
+		entry = d->offset_decode_table[bitbuf & BITMASK(OFFSET_TABLEBITS)];
+		if (unlikely(entry & HUFFDEC_EXCEPTIONAL)) {
+			bitbuf >>= OFFSET_TABLEBITS;
+			bitsleft -= OFFSET_TABLEBITS;
+			entry = d->offset_decode_table[(entry >> 16) +
+					EXTRACT_VARBITS(bitbuf, (entry >> 8) & 0x1F)];
+			if (!CAN_CONSUME(OFFSET_MAXBITS))
+				REFILL_BITS();
+		}
+		offset = entry >> 16;
+		STATIC_ASSERT(OFFSET_MAXBITS < 32);
+		offset += EXTRACT_VARBITS8(bitbuf, entry) >>
+			  ((entry >> 8) & 0x1F);
+		bitbuf >>= entry & (BITBUF_NBITS - 1);
+		bitsleft -= entry;
+
+		SAFETY_CHECK(offset <= out_next - (const u8 *)out);
+		src = out_next - offset;
+		dst = out_next;
+		out_next += length;
+
+		STATIC_ASSERT(DEFLATE_MIN_MATCH_LEN == 3);
+		*dst++ = *src++;
+		*dst++ = *src++;
+		do {
+			*dst++ = *src++;
+		} while (dst < out_next);
+	}
+
+block_done:
+
+	if (!is_final_block)
+		goto next_block;
+
+	bitsleft = (u8)bitsleft;
+
+	SAFETY_CHECK(overread_count <= (bitsleft >> 3));
+
+	if (actual_in_nbytes_ret) {
+		in_next -= (bitsleft >> 3) - overread_count;
+
+		*actual_in_nbytes_ret = in_next - (u8 *)in;
+	}
+
+	if (actual_out_nbytes_ret) {
+		*actual_out_nbytes_ret = out_next - (u8 *)out;
+	} else {
+		if (out_next != out_end)
+			return LIBDEFLATE_SHORT_OUTPUT;
+	}
+	return LIBDEFLATE_SUCCESS;
+}
+
+#undef SUFFIX
+#undef ATTRIBUTES
+#undef EXTRACT_VARBITS
+#undef EXTRACT_VARBITS8
+#undef COPY_MATCH

@@ -1,0 +1,602 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+
+use windows::Win32::Graphics::Direct3D12::*;
+
+mod clear;
+
+pub(super) const LARGEST: u64 = 1 << 20;
+const ALIGN: u64 = super::STEP;
+const SLACK: u64 = 64 << 20;
+const CLEAR_BATCH: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub(crate) enum Producer {
+    Owned = 0,
+    Uploaded = 1,
+}
+
+pub(super) fn reuse_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_COPY_SLAB_REUSE").ok().as_deref(), true);
+        tracing::info!(
+            on,
+            "small copies on the card: {} (COROQ_COPY_SLAB_REUSE unset or =1: reusable heaps per producer, freed \
+             ranges cleared after their submissions; =0: fresh pieces that are never reused)",
+            if on { "reusable heaps" } else { "fresh pieces" }
+        );
+        on
+    })
+}
+
+pub(super) fn budget_gate_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_COPY_SLAB_BUDGET").ok().as_deref(), false);
+        tracing::info!(
+            on,
+            "small copies on the card: a new reusable heap {} the card's growth gate (COROQ_COPY_SLAB_BUDGET=1 \
+             asks it; unset or =0 leaves it to the room checks of the copy heaps)",
+            if on { "also asks" } else { "does not ask" }
+        );
+        on
+    })
+}
+
+fn switch_on(value: Option<&str>, default: bool) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true" | "yes") => true,
+        Some("0" | "off" | "false" | "no") => false,
+        _ => default,
+    }
+}
+
+pub(super) fn capacity(requested: Option<&str>) -> u64 {
+    match requested.map(str::trim) {
+        Some("8") => 8 << 20,
+        Some("16") => 16 << 20,
+        _ => 4 << 20,
+    }
+}
+
+fn may_grow(live: u64, kept: u64, size: u64, capacity: u64) -> bool {
+    kept.saturating_add(capacity) <= live.saturating_add(size).saturating_mul(2).saturating_add(SLACK)
+}
+
+#[derive(Default)]
+struct Counts {
+    live: AtomicU64,
+    kept: AtomicU64,
+    reserved: AtomicU64,
+    dirty: AtomicU64,
+    reused: AtomicU64,
+    cleared: AtomicU64,
+}
+
+struct Book<'a> {
+    counts: &'a Counts,
+    capacity: u64,
+    published: bool,
+}
+
+impl Drop for Book<'_> {
+    fn drop(&mut self) {
+        if self.published {
+            self.counts.kept.fetch_sub(self.capacity, Relaxed);
+        }
+        self.counts.reserved.fetch_sub(self.capacity, Relaxed);
+    }
+}
+
+struct ReuseHeap<H: 'static> {
+    id: u64,
+    heap: H,
+    size: u64,
+    zeroed_hwm: u64,
+    free: BTreeMap<u64, u64>,
+    live_bytes: u64,
+    free_bytes: u64,
+    empty_since: Option<u64>,
+    _book: Book<'static>,
+}
+
+impl<H> ReuseHeap<H> {
+    fn candidate(&self, bytes: u64) -> Option<u64> {
+        if self.size - self.zeroed_hwm >= bytes {
+            return Some(self.zeroed_hwm);
+        }
+        self.free.iter().find_map(|(&at, &len)| (len >= bytes).then_some(at))
+    }
+
+    fn take(&mut self, offset: u64, bytes: u64) -> bool {
+        let reused = offset < self.zeroed_hwm;
+        if reused {
+            let len = self.free.remove(&offset).unwrap_or(bytes);
+            if len > bytes {
+                self.free.insert(offset + bytes, len - bytes);
+            }
+        } else {
+            self.zeroed_hwm += bytes;
+        }
+        self.empty_since = None;
+        self.live_bytes += bytes;
+        self.free_bytes -= bytes;
+        reused
+    }
+
+    fn retire(&mut self, bytes: u64) {
+        self.live_bytes -= bytes;
+        if self.live_bytes == 0 {
+            self.empty_since = Some(crate::host::moment());
+        }
+    }
+
+    fn give(&mut self, mut offset: u64, bytes: u64) {
+        let mut len = bytes;
+        if let Some((&at, &prev)) = self.free.range(..offset).next_back()
+            && at + prev == offset
+        {
+            self.free.remove(&at);
+            offset = at;
+            len += prev;
+        }
+        if let Some(next) = self.free.remove(&(offset + len)) {
+            len += next;
+        }
+        self.free.insert(offset, len);
+        self.free_bytes += bytes;
+    }
+}
+
+struct Dirty<H> {
+    producer: Producer,
+    heap: H,
+    heap_id: u64,
+    offset: u64,
+    bytes: u64,
+}
+
+pub(super) struct Slabs<H: 'static> {
+    pools: Mutex<([Vec<ReuseHeap<H>>; 2], u64)>,
+    counts: Counts,
+    dirty: Mutex<Vec<Dirty<H>>>,
+    wake: Condvar,
+    stopped: AtomicBool,
+    over_budget: fn() -> bool,
+}
+
+pub(super) static SLABS: Slabs<Arc<SlabHeap>> = Slabs::new(tight_over_budget);
+
+fn tight_over_budget() -> bool {
+    crate::memory::card_budget::tight_budget() && crate::memory::card_budget::figures().is_some_and(|f| f.over_budget())
+}
+
+impl<H> Slabs<H> {
+    const fn new(over_budget: fn() -> bool) -> Self {
+        Self {
+            pools: Mutex::new(([Vec::new(), Vec::new()], 1)),
+            counts: Counts {
+                live: AtomicU64::new(0),
+                kept: AtomicU64::new(0),
+                reserved: AtomicU64::new(0),
+                dirty: AtomicU64::new(0),
+                reused: AtomicU64::new(0),
+                cleared: AtomicU64::new(0),
+            },
+            dirty: Mutex::new(Vec::new()),
+            wake: Condvar::new(),
+            stopped: AtomicBool::new(false),
+            over_budget,
+        }
+    }
+
+    fn pools(&self) -> MutexGuard<'_, ([Vec<ReuseHeap<H>>; 2], u64)> {
+        self.pools.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn stats(&self) -> [u64; 3] {
+        [&self.counts.live, &self.counts.kept, &self.counts.reserved].map(|c| c.load(Relaxed))
+    }
+
+    pub(super) fn line_counts(&self) -> [u64; 4] {
+        let heaps = self.pools.try_lock().map_or(0, |p| (p.0[0].len() + p.0[1].len()) as u64);
+        [heaps, self.counts.dirty.load(Relaxed), self.counts.reused.swap(0, Relaxed), self.counts.cleared.swap(0, Relaxed)]
+    }
+
+    pub(super) fn sweep(&self, idle: impl Fn(u64) -> bool) {
+        let Ok(mut pools) = self.pools.try_lock() else { return };
+        let mut gone = Vec::new();
+        for pool in pools.0.iter_mut() {
+            gone.extend(pool.extract_if(.., |h| h.live_bytes == 0 && h.empty_since.is_some_and(&idle)));
+        }
+        drop(pools);
+        drop(gone);
+    }
+
+    fn cleaned(&self, producer: Producer, heap_id: u64, offset: u64, bytes: u64) {
+        self.counts.dirty.fetch_sub(bytes, Relaxed);
+        self.counts.cleared.fetch_add(bytes, Relaxed);
+        let mut pools = self.pools();
+        if let Some(h) = pools.0[producer as usize].iter_mut().find(|h| h.id == heap_id) {
+            h.give(offset, bytes);
+        }
+    }
+
+    fn take_dirty(&self, most: usize) -> Vec<Dirty<H>> {
+        let mut dirty = self.dirty.lock().unwrap_or_else(|e| e.into_inner());
+        let n = dirty.len().min(most);
+        dirty.drain(..n).collect()
+    }
+}
+
+impl<H: Clone> Slabs<H> {
+    pub(super) fn allocate(
+        &'static self,
+        producer: Producer,
+        size: u64,
+        capacity: u64,
+        allow: impl FnOnce(u64) -> bool,
+        make: impl FnOnce(u64) -> Option<(H, u64)>,
+    ) -> Option<Slot<H>> {
+        if size == 0 || size > LARGEST {
+            return None;
+        }
+        let bytes = size.next_multiple_of(ALIGN);
+        let counts = &self.counts;
+        let place = |heaps: &mut Vec<ReuseHeap<H>>| {
+            let (h, offset) = heaps
+                .iter_mut()
+                .filter(|h| h.free_bytes >= bytes)
+                .filter_map(|h| h.candidate(bytes).map(|at| (h, at)))
+                .min_by_key(|(h, _)| h.free_bytes)?;
+            if h.take(offset, bytes) {
+                counts.reused.fetch_add(1, Relaxed);
+            }
+            counts.live.fetch_add(bytes, Relaxed);
+            Some(Slot { slabs: self, producer, heap: h.heap.clone(), heap_id: h.id, offset, bytes })
+        };
+        let mut pools = self.pools();
+        if let Some(hit) = place(&mut pools.0[producer as usize]) {
+            return Some(hit);
+        }
+        if !may_grow(counts.live.load(Relaxed), counts.reserved.load(Relaxed), bytes, capacity) || !allow(capacity) {
+            return None;
+        }
+        counts.reserved.fetch_add(capacity, Relaxed);
+        let mut book = Book { counts: &self.counts, capacity, published: false };
+        drop(pools);
+        let (heap, made) = make(capacity)?;
+        if made < bytes {
+            return None;
+        }
+        if made != capacity {
+            counts.reserved.fetch_sub(capacity, Relaxed);
+            counts.reserved.fetch_add(made, Relaxed);
+            book.capacity = made;
+        }
+        let mut pools = self.pools();
+        let id = pools.1;
+        pools.1 += 1;
+        let heaps = &mut pools.0[producer as usize];
+        if let Some(hit) = place(heaps) {
+            drop(pools);
+            drop(heap);
+            return Some(hit);
+        }
+        counts.kept.fetch_add(made, Relaxed);
+        book.published = true;
+        heaps.push(ReuseHeap {
+            id,
+            heap,
+            size: made,
+            zeroed_hwm: 0,
+            free: BTreeMap::new(),
+            live_bytes: 0,
+            free_bytes: made,
+            empty_since: None,
+            _book: book,
+        });
+        place(heaps)
+    }
+
+    fn retired(&self, slot: &Slot<H>) {
+        self.counts.live.fetch_sub(slot.bytes, Relaxed);
+        let mut pools = self.pools();
+        let heaps = &mut pools.0[slot.producer as usize];
+        let Some(index) = heaps.iter().position(|h| h.id == slot.heap_id) else { return };
+        heaps[index].retire(slot.bytes);
+        if !self.stopped.load(Relaxed) {
+            self.counts.dirty.fetch_add(slot.bytes, Relaxed);
+            self.dirty.lock().unwrap_or_else(|e| e.into_inner()).push(Dirty {
+                producer: slot.producer,
+                heap: slot.heap.clone(),
+                heap_id: slot.heap_id,
+                offset: slot.offset,
+                bytes: slot.bytes,
+            });
+            self.wake.notify_one();
+        }
+        if heaps[index].live_bytes != 0 {
+            return;
+        }
+        let other = heaps.iter().position(|h| h.id != slot.heap_id && h.live_bytes == 0);
+        let gone = other.is_some().then(|| heaps.swap_remove(index));
+        drop(pools);
+        drop(gone);
+        if !(self.over_budget)() {
+            return;
+        }
+        let mut pools = self.pools();
+        let heaps = &mut pools.0[slot.producer as usize];
+        let spare = heaps.iter().position(|h| h.live_bytes == 0).map(|i| heaps.swap_remove(i));
+        drop(pools);
+        drop(spare);
+    }
+}
+
+pub(super) struct Slot<H: Clone + 'static> {
+    slabs: &'static Slabs<H>,
+    producer: Producer,
+    pub(super) heap: H,
+    heap_id: u64,
+    pub(super) offset: u64,
+    pub(super) bytes: u64,
+}
+
+impl<H: Clone> Drop for Slot<H> {
+    fn drop(&mut self) {
+        self.slabs.retired(self);
+    }
+}
+
+pub(super) struct SlabHeap {
+    pub(super) heap: ID3D12Heap,
+    size: u64,
+}
+
+impl SlabHeap {
+    pub(super) fn new(heap: ID3D12Heap, size: u64) -> Arc<Self> {
+        Arc::new(Self { heap, size })
+    }
+}
+
+impl Drop for SlabHeap {
+    fn drop(&mut self) {
+        crate::memory::host_pools::heap_of_pieces_gone(super::Kind::Card.place(), self.size);
+        RELEASED.fetch_add(1, Relaxed);
+    }
+}
+
+static RELEASED: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn released_since() -> u64 {
+    RELEASED.swap(0, Relaxed)
+}
+
+pub(super) fn owned_by(device: &ID3D12Device) -> bool {
+    static OWNER: OnceLock<ID3D12Device> = OnceLock::new();
+    let owner = OWNER.get_or_init(|| {
+        let worker = device.clone();
+        let started = std::thread::Builder::new().name("coroq-copy-clear".into()).spawn(move || run(&worker));
+        if let Err(error) = started {
+            SLABS.stopped.store(true, Relaxed);
+            tracing::warn!(%error, "small copies: no clear worker; freed ranges are not reused");
+        }
+        device.clone()
+    });
+    owner == device
+}
+
+fn run(device: &ID3D12Device) {
+    let mut queue: Option<clear::Queue> = None;
+    let mut tried_at = None;
+    loop {
+        {
+            let dirty = SLABS.dirty.lock().unwrap_or_else(|e| e.into_inner());
+            if dirty.is_empty() || queue.is_none() {
+                drop(SLABS.wake.wait_timeout(dirty, Duration::from_millis(250)).unwrap_or_else(|e| e.into_inner()).0);
+            }
+        }
+        if queue.is_none() {
+            let frame = crate::submission::frame::current();
+            if tried_at == Some(frame) {
+                continue;
+            }
+            tried_at = Some(frame);
+            queue = clear::Queue::new(device);
+            if queue.is_none() {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| tracing::warn!("small copies: no clear queue yet; freed ranges wait (said once)"));
+                continue;
+            }
+        }
+        let batch = SLABS.take_dirty(CLEAR_BATCH);
+        if batch.is_empty() {
+            continue;
+        }
+        let Some(q) = queue.as_mut() else { continue };
+        let ranges: Vec<_> = batch.iter().map(|d| (&d.heap.heap, d.offset, d.bytes)).collect();
+        match q.clear(device, &ranges) {
+            Some(()) => {
+                for d in batch {
+                    SLABS.cleaned(d.producer, d.heap_id, d.offset, d.bytes);
+                }
+            }
+            None => {
+                SLABS.stopped.store(true, Relaxed);
+                let left: u64 = batch.iter().map(|d| d.bytes).sum::<u64>()
+                    + SLABS.take_dirty(usize::MAX).iter().map(|d| d.bytes).sum::<u64>();
+                SLABS.counts.dirty.fetch_sub(left, Relaxed);
+                if let Some(q) = queue.take() {
+                    std::mem::forget(q);
+                }
+                tracing::warn!("small copies: the clear queue failed; freed ranges are no longer reused");
+                return;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leaked(over_budget: fn() -> bool) -> &'static Slabs<u32> {
+        Box::leak(Box::new(Slabs::new(over_budget)))
+    }
+
+    fn never() -> bool {
+        false
+    }
+
+    fn always() -> bool {
+        true
+    }
+
+    fn clean_all(slabs: &Slabs<u32>) {
+        for d in slabs.take_dirty(usize::MAX) {
+            slabs.cleaned(d.producer, d.heap_id, d.offset, d.bytes);
+        }
+    }
+
+    #[test]
+    fn capacity_is_four_mib_on_every_card_unless_asked() {
+        assert_eq!(capacity(None), 4 << 20);
+        assert_eq!(capacity(Some(" 4 ")), 4 << 20);
+        assert_eq!(capacity(Some(" 8 ")), 8 << 20);
+        assert_eq!(capacity(Some("16")), 16 << 20);
+        assert_eq!(capacity(Some("7")), 4 << 20);
+        assert_eq!(capacity(Some("bad")), 4 << 20);
+    }
+
+    #[test]
+    fn growth_stays_within_twice_the_live_bytes_and_slack() {
+        assert!(may_grow(0, 0, ALIGN, 8 << 20));
+        assert!(may_grow(0, 56 << 20, ALIGN, 8 << 20));
+        assert!(!may_grow(0, 64 << 20, ALIGN, 8 << 20));
+        assert!(may_grow(32 << 20, 120 << 20, ALIGN, 8 << 20));
+    }
+
+    #[test]
+    fn producers_never_share_a_heap_and_the_fullest_heap_is_chosen() {
+        let slabs = leaked(never);
+        let mut id = 0u32;
+        let mut make = |cap| {
+            id += 1;
+            Some((id, cap))
+        };
+        let a = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, &mut make).unwrap();
+        let b = slabs.allocate(Producer::Uploaded, 1 << 20, 4 << 20, |_| true, &mut make).unwrap();
+        assert_ne!(a.heap, b.heap);
+        let c = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |_| panic!("room left")).unwrap();
+        assert_eq!((c.heap, c.offset), (a.heap, 1 << 20));
+        assert_eq!(slabs.stats()[1], 8 << 20);
+        drop((a, b, c));
+    }
+
+    #[test]
+    fn retired_ranges_are_reused_only_once_cleared() {
+        let slabs = leaked(never);
+        let first = slabs.allocate(Producer::Owned, 1 << 20, 2 << 20, |_| true, |cap| Some((7u32, cap))).unwrap();
+        let keep = slabs.allocate(Producer::Owned, 1 << 20, 2 << 20, |_| true, |_| None).unwrap();
+        assert_eq!(keep.offset, 1 << 20);
+        drop(first);
+        assert_eq!(slabs.stats()[0], 1 << 20);
+        assert!(slabs.allocate(Producer::Owned, 1 << 20, 2 << 20, |_| false, |_| None).is_none(), "dirty bytes are not placed");
+        clean_all(slabs);
+        let again = slabs.allocate(Producer::Owned, 1 << 20, 2 << 20, |_| false, |_| None).unwrap();
+        assert_eq!(again.offset, 0);
+        assert_eq!(slabs.line_counts()[2], 1);
+        drop((keep, again));
+    }
+
+    #[test]
+    fn cleared_neighbours_merge_into_one_range() {
+        let slabs = leaked(never);
+        let slots: Vec<_> = (0..4)
+            .map(|i| slabs.allocate(Producer::Uploaded, 1 << 20, 4 << 20, |_| true, |cap| (i == 0).then_some((1u32, cap))).unwrap())
+            .collect();
+        let mut slots = slots.into_iter();
+        let (s0, s1, s2, s3) = (slots.next().unwrap(), slots.next().unwrap(), slots.next().unwrap(), slots.next().unwrap());
+        drop(s2);
+        drop(s1);
+        clean_all(slabs);
+        {
+            let pools = slabs.pools();
+            let free: Vec<_> = pools.0[Producer::Uploaded as usize][0].free.iter().map(|(&at, &len)| (at, len)).collect();
+            assert_eq!(free, [(1 << 20, 2 << 20)]);
+        }
+        let next = slabs.allocate(Producer::Uploaded, 512 << 10, 4 << 20, |_| false, |_| None).unwrap();
+        assert_eq!(next.offset, 1 << 20);
+        drop((s0, s3, next));
+    }
+
+    #[test]
+    fn an_empty_heap_goes_when_another_empty_one_is_kept() {
+        let slabs = leaked(never);
+        let mut next = 0u32;
+        let mut make = |cap| {
+            next += 1;
+            Some((next, cap))
+        };
+        let a = slabs.allocate(Producer::Owned, 1 << 20, 1 << 20, |_| true, &mut make).unwrap();
+        let b = slabs.allocate(Producer::Owned, 1 << 20, 1 << 20, |_| true, &mut make).unwrap();
+        assert_ne!(a.heap, b.heap);
+        drop(a);
+        assert_eq!(slabs.stats()[1], 2 << 20, "the only empty heap stays");
+        drop(b);
+        assert_eq!(slabs.stats()[1], 1 << 20, "one of two empty heaps goes");
+        assert_eq!(slabs.stats()[2], 1 << 20);
+    }
+
+    #[test]
+    fn a_tight_card_over_budget_releases_the_last_empty_heap() {
+        let slabs = leaked(always);
+        let a = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |cap| Some((3u32, cap))).unwrap();
+        drop(a);
+        assert_eq!(slabs.stats(), [0, 0, 0]);
+    }
+
+    #[test]
+    fn a_smaller_heap_than_asked_is_booked_at_its_size() {
+        let slabs = leaked(never);
+        let a = slabs.allocate(Producer::Owned, 256 << 10, 4 << 20, |_| true, |_| Some((9u32, 256 << 10))).unwrap();
+        assert_eq!(slabs.stats(), [256 << 10, 256 << 10, 256 << 10]);
+        assert!(slabs.allocate(Producer::Owned, 512 << 10, 4 << 20, |_| true, |_| Some((10u32, 256 << 10))).is_none());
+        assert_eq!(slabs.stats()[2], 256 << 10, "a heap too small for the copy is not kept");
+        drop(a);
+    }
+
+    #[test]
+    fn sweep_releases_only_idle_empty_heaps() {
+        let slabs = leaked(never);
+        let a = slabs.allocate(Producer::Owned, 1 << 20, 1 << 20, |_| true, |cap| Some((1u32, cap))).unwrap();
+        let b = slabs.allocate(Producer::Owned, 1 << 20, 1 << 20, |_| true, |cap| Some((2u32, cap))).unwrap();
+        drop(a);
+        slabs.sweep(|_| false);
+        assert_eq!(slabs.stats()[1], 2 << 20);
+        slabs.sweep(|_| true);
+        assert_eq!(slabs.stats()[1], 1 << 20, "the heap still holding a copy stays");
+        drop(b);
+    }
+
+    #[test]
+    fn a_stopped_clear_queue_never_reuses_retired_ranges() {
+        let slabs = leaked(never);
+        slabs.stopped.store(true, Relaxed);
+        let a = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |cap| Some((5u32, cap))).unwrap();
+        let b = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |_| None).unwrap();
+        drop(a);
+        assert!(slabs.take_dirty(usize::MAX).is_empty());
+        let c = slabs.allocate(Producer::Owned, 1 << 20, 4 << 20, |_| true, |_| None).unwrap();
+        assert_eq!(c.offset, 2 << 20, "only the high-water mark is placed");
+        drop((b, c));
+    }
+}

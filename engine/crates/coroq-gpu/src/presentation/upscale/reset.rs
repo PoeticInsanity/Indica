@@ -1,0 +1,224 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+use crate::submission::slotfree::FRAMES_BEFORE_RETURN;
+
+pub fn title_aa_guard() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("COROQ_TITLE_AA_GUARD")
+            .ok()
+            .is_none_or(|v| v.trim() != "0")
+    })
+}
+
+const HELD_FRAMES: u64 = 120;
+
+fn held_frames() -> u64 {
+    static FRAMES: OnceLock<u64> = OnceLock::new();
+    *FRAMES.get_or_init(|| {
+        let frames = held_frames_of(std::env::var("COROQ_RESET_HOLD_FRAMES").ok().as_deref());
+        tracing::info!(
+            frames,
+            "upscaler: the targets the title lets go at a change's reset held this many frames \
+             (COROQ_RESET_HOLD_FRAMES, 0 holds none)"
+        );
+        frames
+    })
+}
+
+fn held_frames_of(value: Option<&str>) -> u64 {
+    value
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(HELD_FRAMES, |n| n.min(1200))
+}
+
+fn held_cap(budget: Option<u64>) -> u64 {
+    budget.map_or(1 << 30, |b| b / 4)
+}
+
+fn holds_more(held: u64, bytes: u64, budget: Option<u64>) -> bool {
+    held.saturating_add(bytes) <= held_cap(budget)
+}
+
+fn room_hold() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_RESET_HOLD_ROOM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "upscaler: the targets the title lets go at a change's reset are held only while the card's use, with \
+             them counted twice for the targets made in their place, stays under its target; the others go once the \
+             frames in flight are done (COROQ_RESET_HOLD_ROOM: on unless 0)"
+        );
+        on
+    })
+}
+
+fn room_of(figures: Option<(u64, u64)>) -> Option<u64> {
+    figures.map(|(target, used)| target.saturating_sub(used))
+}
+
+fn fits_room(held: u64, bytes: u64, room: Option<u64>) -> bool {
+    room.is_none_or(|room| held.saturating_add(bytes) <= room)
+}
+
+fn within_hold(reset: u64, now: u64, frames: u64) -> bool {
+    reset != 0 && now >= reset && now - reset < frames
+}
+
+fn arm(changed: bool, guarded: bool, render_hook: bool) -> bool {
+    changed || (guarded && render_hook)
+}
+
+static RESET_FRAME: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn begin(changed: bool, render_hook: bool) {
+    let guarded = title_aa_guard();
+    if arm(changed, guarded, render_hook) {
+        let frame = crate::submission::frame::current().max(1);
+        if held_frames() != 0 {
+            RESET_FRAME.store(frame, Ordering::Release);
+        }
+        tracing::info!(frame, changed, guarded, "upscaler: renderer reset");
+    }
+}
+
+pub(crate) fn guarding_buffers() -> bool {
+    RESET_FRAME.load(Ordering::Acquire) != 0 && title_aa_guard()
+}
+
+type Resource = Box<dyn std::any::Any + Send>;
+
+struct Held {
+    resources: Vec<Resource>,
+    bytes: u64,
+    until: u64,
+    pending: VecDeque<(u64, Resource)>,
+    short: [u64; 2],
+}
+
+impl Held {
+    const fn new() -> Self {
+        Self {
+            resources: Vec::new(),
+            bytes: 0,
+            until: 0,
+            pending: VecDeque::new(),
+            short: [0; 2],
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn keep<T: Send + 'static>(
+        &mut self,
+        object: T,
+        bytes: u64,
+        budget: Option<u64>,
+        room: Option<u64>,
+        now: u64,
+        guarded: bool,
+    ) -> Result<(), T> {
+        let submitted = now.saturating_add(FRAMES_BEFORE_RETURN);
+        let roomy = fits_room(self.bytes, bytes, room);
+        if holds_more(self.bytes, bytes, budget) && roomy {
+            self.resources.push(Box::new(object));
+            self.bytes += bytes;
+            if guarded {
+                self.until = self.until.max(submitted);
+            }
+        } else if guarded {
+            if !roomy {
+                self.short[0] += 1;
+                self.short[1] += bytes;
+            }
+            self.pending.push_back((submitted, Box::new(object)));
+        } else {
+            return Err(object);
+        }
+        Ok(())
+    }
+
+    fn ready(&mut self, now: u64, active: bool) -> Vec<Resource> {
+        let mut ready = Vec::new();
+        if !active && now >= self.until && !self.resources.is_empty() {
+            ready = std::mem::take(&mut self.resources);
+            tracing::info!(
+                resources = ready.len(),
+                mb = self.bytes >> 20,
+                let_go_early = self.short[0],
+                let_go_early_mb = self.short[1] >> 20,
+                "upscaler: retiring reset resources (let_go_early: those past the card's room, gone once the frames \
+                 in flight were done)"
+            );
+            self.bytes = 0;
+            self.until = 0;
+            self.short = [0; 2];
+        }
+        while self.pending.front().is_some_and(|(at, _)| *at <= now) {
+            if let Some((_, object)) = self.pending.pop_front() {
+                ready.push(object);
+            }
+        }
+        ready
+    }
+}
+
+static HELD: Mutex<Held> = Mutex::new(Held::new());
+
+pub(crate) fn hold<T: Send + 'static>(object: T, bytes: u64) -> Result<(), T> {
+    let reset = RESET_FRAME.load(Ordering::Acquire);
+    if reset == 0 {
+        return Err(object);
+    }
+    let figures = crate::memory::card_budget::figures();
+    let budget = figures.as_ref().map(|f| f.budget);
+    let room = if room_hold() { room_of(figures.as_ref().map(|f| (f.target(), f.used))) } else { None };
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    let now = crate::submission::frame::current().max(1);
+    if !within_hold(RESET_FRAME.load(Ordering::Acquire), now, held_frames()) {
+        return Err(object);
+    }
+    held.keep(object, bytes, budget, room, now, title_aa_guard())
+}
+
+pub(crate) fn advance(now: u64) {
+    if RESET_FRAME.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    let ready = {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        let reset = RESET_FRAME.load(Ordering::Acquire);
+        let active = within_hold(reset, now, held_frames());
+        let ready = held.ready(now, active);
+        if !active && now >= reset && held.resources.is_empty() && held.pending.is_empty() {
+            let _ = RESET_FRAME.compare_exchange(reset, 0, Ordering::AcqRel, Ordering::Acquire);
+        }
+        ready
+    };
+    for object in ready {
+        crate::host::retire(object);
+    }
+}
+
+#[test]
+fn a_reset_hold_stays_within_the_cards_room() {
+    const MB: u64 = 1 << 20;
+    assert_eq!(room_of(None), None);
+    assert_eq!(room_of(Some((9289 * MB, 8769 * MB))), Some(520 * MB));
+    assert_eq!(room_of(Some((9289 * MB, 9939 * MB))), Some(0));
+    assert!(fits_room(0, 1036 * MB, None));
+    assert!(fits_room(400 * MB, 100 * MB, Some(520 * MB)));
+    assert!(!fits_room(500 * MB, 100 * MB, Some(520 * MB)));
+    let mut held = Held::new();
+    let budget = Some(9908 * MB);
+    let room = Some(520 * MB);
+    assert!(held.keep(1u8, 400 * MB, budget, room, 10, true).is_ok());
+    assert!(held.keep(2u8, 400 * MB, budget, room, 10, true).is_ok());
+    assert_eq!((held.resources.len(), held.pending.len(), held.short[0]), (1, 1, 1));
+    assert_eq!(held.keep(3u8, 400 * MB, budget, room, 10, false), Err(3u8));
+}

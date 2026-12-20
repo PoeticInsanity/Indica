@@ -1,0 +1,19 @@
+[package]
+name = "coroq-pipeline"
+description = "Content-addressed caches of converted data under the user's cache folder, kept in crash-safe append-only packfiles."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+coroq-base.workspace = true
+anyhow.workspace = true
+blake3.workspace = true
+tracing.workspace = true
+coroq-telemetry.workspace = true
+zlib-rs.workspace = true
+
+[lints]
+workspace = true

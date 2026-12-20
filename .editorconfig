@@ -1,0 +1,33 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{json,yaml,yml,xaml,manifest,md}]
+indent_size = 2
+
+[benchmarks/*.json]
+indent_size = 1
+
+[*.iss]
+charset = utf-8-bom
+indent_size = 2
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[{bin/**,engine/third-party/**,engine/licenses/**,launcher/licenses/**}]
+charset = unset
+end_of_line = unset
+indent_style = unset
+indent_size = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset

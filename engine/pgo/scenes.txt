@@ -1,0 +1,11 @@
+# Copyright (C) 2026 the Coroq contributors.
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The training scenes record.sh asks for, in this order: name, weight in the merge, what to play. One game per scene,
+# started from the launcher and quit once the scene is played. Play each for about 3 minutes once the game is steady
+# (loaded, shaders compiled): the weights assume scenes of about the same length.
+interior  1  Walk through furnished interiors (a house, a shop): rooms, doors, stairs, mirrors and lights.
+downtown  2  Walk, then drive slowly through the densest downtown streets, with traffic and crowds.
+drive180  2  Drive at about 180 km/h on a long road through the city and out of it, without stopping.
+rain      1  Play outside in the rain (wait for it or set rainy weather), on foot and driving, at night if possible.
+aimzoom   1  Aim and zoom in and out (weapon sights, phone camera) at near and far scenery, turning around.

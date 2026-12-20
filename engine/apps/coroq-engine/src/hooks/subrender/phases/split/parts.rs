@@ -1,0 +1,601 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::{Cell, UnsafeCell};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+use super::{
+    LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B, ROLE_C,
+    base, sites, sync, thread_block,
+};
+
+const THREAD_CONTEXT: usize = 0x12A8;
+const GLOBAL_CONSTANTS: usize = 0x5540;
+const GLOBAL_CONSTANTS_END: usize = 0x70C0;
+const GLOBAL_SLOTS: usize = (GLOBAL_CONSTANTS_END - GLOBAL_CONSTANTS) / 8;
+
+pub(super) static RELEASE_PHASE: AtomicUsize = AtomicUsize::new(0);
+
+static MARKER_TARGET: AtomicUsize = AtomicUsize::new(0);
+static SET_VIEWPORT_TARGET: AtomicUsize = AtomicUsize::new(0);
+static DEPTH_VIEW_TARGET: AtomicUsize = AtomicUsize::new(0);
+static LOCK_TARGETS_TARGET: AtomicUsize = AtomicUsize::new(0);
+static RESUME_3F: AtomicUsize = AtomicUsize::new(0);
+static RESUME_5120: AtomicUsize = AtomicUsize::new(0);
+static RESUME_49: AtomicUsize = AtomicUsize::new(0);
+static RESUME_63B4: AtomicUsize = AtomicUsize::new(0);
+static RESUME_P11_58: AtomicUsize = AtomicUsize::new(0);
+static RESUME_P11_6D: AtomicUsize = AtomicUsize::new(0);
+
+static A2_CALLS: AtomicU64 = AtomicU64::new(0);
+static B_CALLS: AtomicU64 = AtomicU64::new(0);
+static C_CALLS: AtomicU64 = AtomicU64::new(0);
+static P11_B_CALLS: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn aim(base: usize) {
+    let set = |cell: &AtomicUsize, at: usize| cell.store(base + at, Ordering::Release);
+    set(&MARKER_TARGET, sites::MARKER);
+    set(&SET_VIEWPORT_TARGET, sites::SET_VIEWPORT);
+    set(&DEPTH_VIEW_TARGET, sites::BIND_DEPTH_VIEW);
+    set(&LOCK_TARGETS_TARGET, sites::LOCK_TARGETS);
+    set(&RESUME_3F, sites::LIGHT_3F.rva + 5);
+    set(&RESUME_5120, sites::LIGHT_5120.rva + 5);
+    set(&RESUME_49, sites::LIGHT_49.rva + 5);
+    set(&RESUME_63B4, sites::LIGHT_63B4.rva + 5);
+    set(&RESUME_P11_58, sites::P11_58.rva + 5);
+    set(&RESUME_P11_6D, sites::P11_6D.rva + 5);
+}
+
+fn light_role() -> u8 {
+    LIGHT_ROLE.with(Cell::get)
+}
+
+fn body(at: usize) -> extern "system" fn(usize, u32) -> u64 {
+    unsafe { std::mem::transmute(base() + at) }
+}
+
+#[inline(never)]
+pub(super) extern "system" fn lighting_a2(this: usize, argument: u32) -> u64 {
+    A2_CALLS.fetch_add(1, Ordering::Relaxed);
+    body(sites::LIGHTING_BODY)(this, argument)
+}
+
+#[inline(never)]
+pub(super) extern "system" fn lighting_b(this: usize, argument: u32) -> u64 {
+    B_CALLS.fetch_add(1, Ordering::Relaxed);
+    body(sites::LIGHTING_BODY)(this, argument)
+}
+
+#[inline(never)]
+pub(super) extern "system" fn lighting_c(this: usize, argument: u32) -> u64 {
+    C_CALLS.fetch_add(1, Ordering::Relaxed);
+    body(sites::LIGHTING_BODY)(this, argument)
+}
+
+#[inline(never)]
+pub(super) extern "system" fn p11_b(this: usize, argument: u32) -> u64 {
+    P11_B_CALLS.fetch_add(1, Ordering::Relaxed);
+    body(sites::P11_BODY)(this, argument)
+}
+
+pub(super) extern "system" fn release_phase(manager: usize, phase: usize) -> u64 {
+    if [PART_A2.at(), PART_B.at(), PART_C.at(), P11_B.at()].contains(&phase) {
+        unsafe { ((thread_block() + sites::THREAD_PHASE_SLOT) as *mut usize).write(0) };
+        return 0;
+    }
+    let original: extern "system" fn(usize, usize) -> u64 =
+        unsafe { std::mem::transmute(RELEASE_PHASE.load(Ordering::Acquire)) };
+    original(manager, phase)
+}
+
+unsafe fn bind_static_constants(base: usize, context: usize, id_at: usize, constants_at: usize) {
+    unsafe {
+        let id = u32::from(((base + id_at) as *const u16).read());
+        let slot = (id >> 2) as usize;
+        if id == 0 || slot >= GLOBAL_SLOTS {
+            return;
+        }
+        let constants = (base + constants_at) as u64;
+        let cell = (context + GLOBAL_CONSTANTS + slot * 8) as *mut u64;
+        if cell.read() != constants {
+            cell.write(constants);
+            let dirty = (context + 0x20) as *mut u64;
+            dirty.write(dirty.read() | (0x1000u64 << (id & 3)));
+            let notify: extern "system" fn(usize, u32, u32) = std::mem::transmute(base + sites::MIRROR_NOTIFY.rva);
+            notify(context, id, 0);
+            ((context + GLOBAL_CONSTANTS_END + slot * 2) as *mut u16).write(0);
+        }
+    }
+}
+
+unsafe fn bind_globals(base: usize, context: usize) {
+    unsafe {
+        let gbuffers: extern "system" fn(usize) = std::mem::transmute(base + sites::BIND_GBUFFERS);
+        gbuffers(context);
+        for (id_at, constants_at) in sites::STATIC_CONSTANTS {
+            bind_static_constants(base, context, id_at, constants_at);
+        }
+    }
+}
+
+unsafe fn bind_lighting_inputs(base: usize) {
+    unsafe {
+        for at in [sites::BIND_DEPTH_VIEW, sites::BIND_CONSTANTS_1, sites::BIND_CONSTANTS_2, sites::BIND_GI_CONSTANTS] {
+            let bind: extern "system" fn() = std::mem::transmute(base + at);
+            bind();
+        }
+    }
+}
+
+const VIEWPORT_SIZE: usize = 0x730;
+
+#[repr(align(64))]
+struct Viewport(UnsafeCell<[u8; VIEWPORT_SIZE]>);
+
+unsafe impl Sync for Viewport {}
+
+static VIEWPORTS: [Viewport; 4] = [const { Viewport(UnsafeCell::new([0; VIEWPORT_SIZE])) }; 4];
+
+extern "C" fn on_light_vp(original: usize) -> usize {
+    let role = light_role();
+    if original == 0 || !(ROLE_A..=ROLE_A2).contains(&role) {
+        return 0;
+    }
+    let copy = VIEWPORTS[usize::from(role - 1)].0.get().cast::<u8>();
+    unsafe { std::ptr::copy_nonoverlapping(original as *const u8, copy, VIEWPORT_SIZE) };
+    copy as usize
+}
+
+unsafe fn a2_flag(cell: *const usize) -> usize {
+    unsafe {
+        let p = cell.read();
+        if p == 0 {
+            return 0;
+        }
+        usize::from(((p + 0x248) as *const u64).read() != 0 && ((p + 0x8) as *const u32).read() != 0)
+    }
+}
+
+extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
+    let role = light_role();
+    if role != ROLE_B && role != ROLE_C && role != ROLE_A2 {
+        return 0;
+    }
+    let base = base();
+    unsafe {
+        let block = thread_block();
+        let context = ((block + THREAD_CONTEXT) as *const usize).read();
+        ((block + 0x973) as *mut u8).write(1);
+        ((block + 0x974) as *mut u32).write(0);
+        if role != ROLE_A2 {
+            ((block + 0x9A0) as *mut u32).write(0);
+            ((block + 0x9A4) as *mut u8).write(1);
+            ((block + 0x9A5) as *mut u8).write(0);
+        }
+        if context != 0 {
+            bind_globals(base, context);
+        }
+        if role != ROLE_A2 {
+            bind_lighting_inputs(base);
+        }
+        rdi.write(if role == ROLE_A2 { a2_flag((base + sites::LIGHTING_FLAG_CELL) as *const usize) } else { this });
+    }
+    base + match role {
+        ROLE_A2 => sites::LIGHTING_A2_START,
+        ROLE_C => sites::LIGHTING_C_START,
+        _ => sites::LIGHTING_B_START,
+    }
+}
+
+extern "C" fn on_light_at_5120() -> usize {
+    if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
+        base() + sites::LIGHTING_EPILOG
+    } else {
+        0
+    }
+}
+
+extern "C" fn on_light_at_49() -> usize {
+    let role = light_role();
+    if role != ROLE_A && role != ROLE_A2 {
+        return 0;
+    }
+    sync::a_done();
+    base() + sites::LIGHTING_EPILOG
+}
+
+extern "C" fn on_light_at_63b4() -> usize {
+    if LIGHT_PART_TIER.with(Cell::get) < 3 {
+        return 0;
+    }
+    match light_role() {
+        ROLE_B => {
+            sync::b_done();
+            base() + sites::LIGHTING_EPILOG
+        }
+        ROLE_C => {
+            sync::wait_for_c();
+            0
+        }
+        _ => 0,
+    }
+}
+
+type TrackScene = extern "system" fn(usize, u8, usize, *const u8, u16);
+
+unsafe fn p11_track_scene(context: usize, view: usize, limit: u16, track: TrackScene) {
+    if view == 0 {
+        return;
+    }
+    unsafe {
+        let texture = ((view + 8) as *const usize).read();
+        if texture == 0 || ((texture + 0x12) as *const u16).read().wrapping_sub(1) >= limit {
+            return;
+        }
+        let mut range = 0u64;
+        let bytes = (&raw mut range).cast::<u8>();
+        std::ptr::copy_nonoverlapping((view + 0x12) as *const u8, bytes, 6);
+        ((context + 0x121A4) as *mut u8).write(1);
+        track(context, 1, texture, bytes, 0x105);
+    }
+}
+
+extern "C" fn on_p11_at_58(this: usize) -> usize {
+    if P11_ROLE.with(Cell::get) != 2 {
+        return 0;
+    }
+    let base = base();
+    unsafe {
+        let block = thread_block();
+        let context = ((block + THREAD_CONTEXT) as *const usize).read();
+        let worker = usize::from(((block + 0x1294) as *const u8).read());
+        let set_viewport: extern "system" fn(usize) = std::mem::transmute(base + sites::SET_VIEWPORT);
+        let bind_target: extern "system" fn(u32) = std::mem::transmute(base + sites::BIND_TARGET_GLOBAL);
+        if context != 0 {
+            bind_globals(base, context);
+        }
+        set_viewport(this + 0x7C0 + worker * VIEWPORT_SIZE);
+        bind_target(0);
+        bind_lighting_inputs(base);
+        if context != 0 {
+            let scene: extern "system" fn() -> usize = std::mem::transmute(base + sites::SCENE_UAV);
+            let track: TrackScene = std::mem::transmute(base + sites::TRACK_REQUEST);
+            let limit = ((base + sites::TEXTURE_LIMIT) as *const u16).read();
+            p11_track_scene(context, scene(), limit, track);
+        }
+    }
+    base + sites::P11_B_START
+}
+
+extern "C" fn on_p11_at_6d() -> usize {
+    if P11_ROLE.with(Cell::get) != 1 {
+        return 0;
+    }
+    unsafe {
+        let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
+        if context != 0 {
+            let flag = (context + 0x1237C) as *mut u8;
+            if flag.read() == 1 {
+                flag.write(0);
+            }
+        }
+    }
+    base() + sites::P11_CLEANUP
+}
+
+const MIRROR_BYTES: usize = 48;
+type UploadConstants = extern "system" fn(usize, u32, *const u8, usize) -> usize;
+type NotifyConstants = extern "system" fn(usize, u32, usize);
+
+#[derive(Clone, Copy)]
+struct MirrorWeights {
+    epoch: u64,
+    id: u32,
+    bytes: [u8; MIRROR_BYTES],
+}
+
+static MIRROR: Mutex<Option<MirrorWeights>> = Mutex::new(None);
+
+impl MirrorWeights {
+    fn capture(role: u8, epoch: u64, id: u32, data: &[u8]) -> Option<Self> {
+        if !matches!(role, ROLE_A | ROLE_A2) || id == 0 || (id >> 2) as usize >= GLOBAL_SLOTS {
+            return None;
+        }
+        Some(Self { epoch, id, bytes: data.try_into().ok()? })
+    }
+
+    unsafe fn bind(&self, context: usize, upload: UploadConstants, notify: NotifyConstants) {
+        let slot = (self.id >> 2) as usize;
+        let data = upload(context, self.id, self.bytes.as_ptr(), MIRROR_BYTES);
+        notify(context, self.id, data);
+        unsafe { ((context + GLOBAL_CONSTANTS_END + slot * 2) as *mut u16).write(0) };
+    }
+}
+
+pub(super) extern "system" fn mirror_weights(context: usize, id: u32, source: *const u8, len: usize) -> usize {
+    let upload: UploadConstants = unsafe { std::mem::transmute(base() + sites::MIRROR_UPLOAD.rva) };
+    let role = light_role();
+    if role != 0 && len == MIRROR_BYTES && !source.is_null() {
+        let data = unsafe { std::slice::from_raw_parts(source, len) };
+        if let Some(weights) = MirrorWeights::capture(role, sync::MY_EPOCH.with(Cell::get), id, data) {
+            *MIRROR.lock().unwrap_or_else(|e| e.into_inner()) = Some(weights);
+        }
+    }
+    upload(context, id, source, len)
+}
+
+fn take_mirror_weights() -> Option<MirrorWeights> {
+    if light_role() != ROLE_B {
+        return None;
+    }
+    sync::wait_past_46();
+    let epoch = sync::MY_EPOCH.with(Cell::get);
+    MIRROR.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|w| w.epoch == epoch)
+}
+
+fn marker(context: usize, id: u32) -> u64 {
+    let f: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(MARKER_TARGET.load(Ordering::Relaxed)) };
+    f(context, id)
+}
+
+pub(super) extern "system" fn light_at_47(context: usize, id: u32) -> u64 {
+    if matches!(light_role(), ROLE_A | ROLE_A2) {
+        sync::past_46();
+    }
+    marker(context, id)
+}
+
+pub(super) extern "system" fn light_at_48(context: usize, id: u32) -> u64 {
+    if matches!(light_role(), ROLE_A | ROLE_A2) {
+        sync::past_47();
+    }
+    marker(context, id)
+}
+
+pub(super) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usize) -> u64 {
+    if let Some(weights) = take_mirror_weights() {
+        let base = base();
+        unsafe {
+            let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
+            if context != 0 {
+                let upload: UploadConstants = std::mem::transmute(base + sites::MIRROR_UPLOAD.rva);
+                let notify: NotifyConstants = std::mem::transmute(base + sites::MIRROR_NOTIFY.rva);
+                weights.bind(context, upload, notify);
+            }
+        }
+    }
+    let f: extern "system" fn(usize, usize, usize, usize) -> u64 =
+        unsafe { std::mem::transmute(base() + sites::RESOLVE_49B) };
+    f(a, b, c, d)
+}
+
+pub(super) extern "system" fn light_at_4e(context: usize, id: u32) -> u64 {
+    if light_role() == ROLE_B {
+        sync::wait_a_done();
+    }
+    marker(context, id)
+}
+
+unsafe extern "C" {
+    pub(super) fn coroq_light_vp();
+    pub(super) fn coroq_light_at_3f();
+    pub(super) fn coroq_light_at_5120();
+    pub(super) fn coroq_light_at_49();
+    pub(super) fn coroq_light_at_63b4();
+    pub(super) fn coroq_p11_at_58();
+    pub(super) fn coroq_p11_at_6d();
+}
+
+std::arch::global_asm!(
+    "
+    .globl coroq_light_vp
+coroq_light_vp:
+    push rcx
+    sub rsp, 0x20
+    call {on_vp}
+    add rsp, 0x20
+    pop rcx
+    test rax, rax
+    jz 1f
+    mov rcx, rax
+    mov [rsp + 0xa0], rax
+1:
+    jmp qword ptr [rip + {set_viewport}]
+    ",
+    on_vp = sym on_light_vp,
+    set_viewport = sym SET_VIEWPORT_TARGET,
+);
+
+std::arch::global_asm!(
+    "
+    .globl coroq_light_at_3f
+coroq_light_at_3f:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x70
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    mov rcx, rbx
+    mov [rsp + 0x60], rdi
+    lea rdx, [rsp + 0x60]
+    call {on_3f}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    mov r10, [rsp + 0x60]
+    add rsp, 0x70
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {marker}]
+    jmp qword ptr [rip + {resume_3f}]
+1:
+    mov rdi, r10
+    jmp rax
+
+    .globl coroq_light_at_5120
+coroq_light_at_5120:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x60
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    call {on_5120}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    add rsp, 0x60
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {depth_view}]
+    jmp qword ptr [rip + {resume_5120}]
+1:
+    jmp rax
+
+    .globl coroq_light_at_49
+coroq_light_at_49:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x60
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    call {on_49}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    add rsp, 0x60
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {marker}]
+    jmp qword ptr [rip + {resume_49}]
+1:
+    jmp rax
+
+    .globl coroq_light_at_63b4
+coroq_light_at_63b4:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x60
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    call {on_63b4}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    add rsp, 0x60
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {lock_targets}]
+    jmp qword ptr [rip + {resume_63b4}]
+1:
+    jmp rax
+
+    .globl coroq_p11_at_58
+coroq_p11_at_58:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x60
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    mov rcx, rdi
+    call {on_p11_58}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    add rsp, 0x60
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {marker}]
+    jmp qword ptr [rip + {resume_p11_58}]
+1:
+    jmp rax
+
+    .globl coroq_p11_at_6d
+coroq_p11_at_6d:
+    push rcx
+    push rdx
+    push r8
+    push r9
+    sub rsp, 0x60
+    movups [rsp + 0x20], xmm0
+    movups [rsp + 0x30], xmm1
+    movups [rsp + 0x40], xmm2
+    movups [rsp + 0x50], xmm3
+    call {on_p11_6d}
+    movups xmm0, [rsp + 0x20]
+    movups xmm1, [rsp + 0x30]
+    movups xmm2, [rsp + 0x40]
+    movups xmm3, [rsp + 0x50]
+    add rsp, 0x60
+    pop r9
+    pop r8
+    pop rdx
+    pop rcx
+    test rax, rax
+    jnz 1f
+    call qword ptr [rip + {marker}]
+    jmp qword ptr [rip + {resume_p11_6d}]
+1:
+    jmp rax
+    ",
+    on_3f = sym on_light_at_3f,
+    on_5120 = sym on_light_at_5120,
+    on_49 = sym on_light_at_49,
+    on_63b4 = sym on_light_at_63b4,
+    on_p11_58 = sym on_p11_at_58,
+    on_p11_6d = sym on_p11_at_6d,
+    marker = sym MARKER_TARGET,
+    depth_view = sym DEPTH_VIEW_TARGET,
+    lock_targets = sym LOCK_TARGETS_TARGET,
+    resume_3f = sym RESUME_3F,
+    resume_5120 = sym RESUME_5120,
+    resume_49 = sym RESUME_49,
+    resume_63b4 = sym RESUME_63B4,
+    resume_p11_58 = sym RESUME_P11_58,
+    resume_p11_6d = sym RESUME_P11_6D,
+);

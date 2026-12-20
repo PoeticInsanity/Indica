@@ -1,0 +1,623 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Condvar, Mutex, MutexGuard, Once, OnceLock};
+use std::time::{Duration, Instant};
+
+use windows::core::Interface;
+
+use super::allocation::{heap_size, make_heap};
+use super::pool::Pool;
+use super::{HEAP, KINDS, Kind, activity, join_uploads, pools, retire, spare_let_go, spare_pressed};
+use crate::memory::card_budget::Hold;
+use crate::memory::host_pools::Place;
+
+pub(super) fn on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_PLACED_HEAP_AHEAD").ok().as_deref());
+        tracing::info!(
+            on,
+            line_low_mb = AHEAD_LOW >> 20,
+            upload_stock = UPLOAD_STOCK,
+            upload_bound_mb = UPLOAD_BOUND >> 20,
+            "placed buffer heaps: {} (COROQ_PLACED_HEAP_AHEAD=0 makes every heap where a take runs short)",
+            if on {
+                "the next heap of a kind made ahead on a thread of its own when a take leaves the kind short of room, \
+                 under the card's target for card memory, upload heaps stocked at its start"
+            } else {
+                "every heap made where a take runs short"
+            }
+        );
+        on
+    })
+}
+
+pub(super) fn give_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_HEAPS_GIVE_BACK").ok().as_deref());
+        tracing::info!(
+            on,
+            near_pct = NEAR_PCT,
+            grace_s = GRACE_MS / 1000,
+            "placed buffer heaps: {} (COROQ_HEAPS_GIVE_BACK=0 keeps empty card heaps and cuts the first piece that \
+             fits)",
+            if on {
+                "near the card's budget the card heaps keep no empty heap and the empty ones are released off the \
+                 frame; pieces cut from the shortest free piece that fits"
+            } else {
+                "empty card heaps kept near the card's budget, pieces cut from the first free piece that fits"
+            }
+        );
+        on
+    })
+}
+
+fn switch_on(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+const AHEAD_LOW: u64 = 48 << 20;
+const LEAD_MS: u64 = 1_000;
+const GREW_TWICE_MS: u64 = 60_000;
+const UPLOAD_BOUND: u64 = 1 << 30;
+const UPLOAD_STOCK: usize = 4;
+const TURN_WAIT: Duration = Duration::from_secs(1);
+const LOOK_EVERY: Duration = Duration::from_millis(100);
+const LINE_EVERY: Duration = Duration::from_secs(5);
+const GRACE_MS: u64 = 10_000;
+const PAST_SAY_MS: u64 = 60_000;
+const NEAR_PCT: u64 = 90;
+
+const AHEAD_KINDS: [Kind; 4] = [Kind::Card, Kind::Upload, Kind::ReadBack, Kind::Shared];
+const CARD_KINDS: [Kind; 4] = [Kind::Card, Kind::CardTilesFixed, Kind::CardGeometryTiles, Kind::Upload];
+
+fn is_ahead(kind: Kind) -> bool {
+    matches!(kind, Kind::Card | Kind::Upload | Kind::ReadBack | Kind::Shared)
+}
+
+fn in_card(kind: Kind) -> bool {
+    kind.place() == Place::Card
+}
+
+pub(super) fn turns(kind: Kind) -> bool {
+    on() && is_ahead(kind)
+}
+
+fn lock<T>(m: &'static Mutex<T>) -> MutexGuard<'static, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+static NEAR: AtomicBool = AtomicBool::new(false);
+static NEAR_USED: AtomicU64 = AtomicU64::new(0);
+static NEAR_BUDGET: AtomicU64 = AtomicU64::new(0);
+
+fn near_of(used: u64, budget: u64, target: u64) -> bool {
+    budget != 0 && (used >= budget / 100 * NEAR_PCT || used > target)
+}
+
+fn note_pressure(figures: Option<crate::memory::card_budget::Figures>) {
+    NEAR.store(figures.as_ref().is_some_and(|f| near_of(f.used, f.budget, f.target())), Relaxed);
+    if let Some(f) = figures {
+        NEAR_USED.store(f.used, Relaxed);
+        NEAR_BUDGET.store(f.budget, Relaxed);
+    }
+}
+
+fn near() -> bool {
+    NEAR.load(Relaxed)
+}
+
+static CUT: [AtomicU64; KINDS] = [const { AtomicU64::new(0) }; KINDS];
+static RATE: [AtomicU64; KINDS] = [const { AtomicU64::new(0) }; KINDS];
+static SIZE: [AtomicU64; KINDS] = [const { AtomicU64::new(0) }; KINDS];
+static GREW: Mutex<[[u64; 2]; KINDS]> = Mutex::new([[0; 2]; KINDS]);
+
+fn now_ms() -> u64 {
+    crate::host::now_ms()
+}
+
+pub(super) fn made(kind: Kind, size: u64) {
+    SIZE[kind as usize].store(size, Relaxed);
+}
+
+fn size_of(kind: Kind) -> u64 {
+    match SIZE[kind as usize].load(Relaxed) {
+        0 => HEAP,
+        size => size,
+    }
+}
+
+fn line(kind: Kind) -> u64 {
+    line_of(RATE[kind as usize].load(Relaxed), size_of(kind))
+}
+
+fn line_of(rate: u64, heap: u64) -> u64 {
+    (rate.saturating_mul(LEAD_MS) / 1000).clamp(AHEAD_LOW, heap.saturating_mul(2).max(AHEAD_LOW))
+}
+
+fn spares(kind: Kind) -> usize {
+    let [a, b] = lock(&GREW)[kind as usize];
+    spares_of(a, b, now_ms(), RATE[kind as usize].load(Relaxed), size_of(kind))
+}
+
+fn spares_of(a: u64, b: u64, now: u64, rate: u64, heap: u64) -> usize {
+    let twice = a != 0 && b != 0 && now.saturating_sub(a.min(b)) < GREW_TWICE_MS;
+    if twice || rate.saturating_mul(LEAD_MS) / 1000 > heap { 2 } else { 1 }
+}
+
+fn note_grown(kind: Kind) {
+    let mut g = lock(&GREW);
+    let k = &mut g[kind as usize];
+    *k = [k[1], now_ms().max(1)];
+}
+
+fn grew_within(kind: Kind, ms: u64) -> bool {
+    let last = lock(&GREW)[kind as usize][1];
+    last != 0 && now_ms().saturating_sub(last) < ms
+}
+
+pub(super) fn keep_on_put(pool: &Pool, kind: usize) -> usize {
+    let Some(&kind) = AHEAD_KINDS.iter().find(|k| **k as usize == kind) else { return 1 };
+    if !on() {
+        return 1;
+    }
+    if kind == Kind::Upload && pool.held().1 <= UPLOAD_BOUND { usize::MAX } else { spares(kind) }
+}
+
+fn keep_spares(old: usize, near: bool, grew: bool) -> usize {
+    if near { usize::from(grew).min(old) } else { old }
+}
+
+fn keep_now(kind: Kind) -> usize {
+    let old = if turns(kind) { spares(kind) } else { 1 };
+    if !(give_back() && in_card(kind)) {
+        return old;
+    }
+    keep_spares(old, near(), grew_within(kind, GRACE_MS))
+}
+
+fn short_of_room(pool: &Pool, kind: Kind) -> bool {
+    let (_, _, empty, free) = pool.held();
+    free < line(kind) && empty < keep_now(kind)
+}
+
+pub(super) fn cut(pool: &Pool, kind: Kind, len: u64) -> bool {
+    if !turns(kind) {
+        return false;
+    }
+    CUT[kind as usize].fetch_add(len, Relaxed);
+    short_of_room(pool, kind)
+}
+
+static MAKING: Mutex<[bool; KINDS]> = Mutex::new([false; KINDS]);
+static MADE: Condvar = Condvar::new();
+
+thread_local! {
+    static HOLDING: Cell<u32> = const { Cell::new(0) };
+}
+
+pub(super) struct Turn(Option<usize>);
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Some(k) = self.0 {
+            lock(&MAKING)[k] = false;
+            HOLDING.with(|h| h.set(h.get() & !(1 << k)));
+            MADE.notify_all();
+        }
+    }
+}
+
+fn claim(making: &mut [bool; KINDS], k: usize) -> Turn {
+    making[k] = true;
+    HOLDING.with(|h| h.set(h.get() | 1 << k));
+    Turn(Some(k))
+}
+
+fn making_try(kind: Kind) -> Option<Turn> {
+    let k = kind as usize;
+    let mut m = lock(&MAKING);
+    (!m[k]).then(|| claim(&mut m, k))
+}
+
+pub(super) fn making_turn(kind: Kind) -> Option<Turn> {
+    let k = kind as usize;
+    if HOLDING.with(|h| h.get() & (1 << k) != 0) {
+        return Some(Turn(None));
+    }
+    let mut m = lock(&MAKING);
+    if !m[k] {
+        return Some(claim(&mut m, k));
+    }
+    let began = Instant::now();
+    while m[k] && began.elapsed() < TURN_WAIT {
+        m = MADE.wait_timeout(m, Duration::from_millis(50)).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+    }
+    add(WAITED, 1);
+    add(WAITED_NS, began.elapsed().as_nanos() as u64);
+    if m[k] {
+        add(GAVE_UP, 1);
+        return Some(Turn(None));
+    }
+    None
+}
+
+pub(super) fn demand_begins(kind: Kind) -> Option<Instant> {
+    if !(on() || give_back()) {
+        return None;
+    }
+    note_grown(kind);
+    turns(kind).then(Instant::now)
+}
+
+pub(super) fn demand_ends(kind: Kind, began: Option<Instant>, made: bool) {
+    if let Some(began) = began {
+        let ns = began.elapsed().as_nanos() as u64;
+        add(DEMAND, 1);
+        add(DEMAND_NS, ns);
+        LONGEST.fetch_max(ns, Relaxed);
+    }
+    if made && give_back() && in_card(kind) && near() {
+        made_past_budget(kind);
+    }
+}
+
+static PAST_SAID: AtomicU64 = AtomicU64::new(u64::MAX);
+
+fn due(last: &AtomicU64, now: u64, every: u64) -> bool {
+    let was = last.load(Relaxed);
+    (was == u64::MAX || now >= was.saturating_add(every)) && last.compare_exchange(was, now, Relaxed, Relaxed).is_ok()
+}
+
+fn made_past_budget(kind: Kind) {
+    add(PAST, 1);
+    if !due(&PAST_SAID, now_ms(), PAST_SAY_MS) {
+        return;
+    }
+    let (held, _, _, free) = pools()[kind as usize].held();
+    tracing::warn!(
+        kind = kind as usize,
+        "card memory near its budget: the card's use {} of a budget of {} MB, and a {} MiB card heap of placed buffers \
+         was made on demand: no free piece long enough in the {held} held ({} MB free in them); a take needs it, so it \
+         is made (said at most once a minute)",
+        NEAR_USED.load(Relaxed) >> 20,
+        NEAR_BUDGET.load(Relaxed) >> 20,
+        size_of(kind) >> 20,
+        free >> 20,
+    );
+}
+
+pub(super) fn found_at_second_look(kind: Kind) {
+    if give_back() && in_card(kind) && near() {
+        add(RETRIED, 1);
+    }
+}
+
+static WANT: [AtomicBool; KINDS] = [const { AtomicBool::new(false) }; KINDS];
+static WAKE_LOCK: Mutex<bool> = Mutex::new(false);
+static WAKE: Condvar = Condvar::new();
+
+pub(super) fn start() {
+    static START: Once = Once::new();
+    if START.is_completed() || !(on() || give_back()) {
+        return;
+    }
+    START.call_once(|| {
+        if let Err(error) = std::thread::Builder::new().name("coroq-placed-heap-ahead".to_owned()).spawn(run) {
+            tracing::warn!(
+                %error,
+                "placed buffer heaps: no thread to make them ahead and give them back; heaps are made where a take \
+                 runs short"
+            );
+        }
+    });
+}
+
+pub(super) fn want(kind: Kind) {
+    if WANT[kind as usize].swap(true, Relaxed) {
+        return;
+    }
+    start();
+    *lock(&WAKE_LOCK) = true;
+    WAKE.notify_one();
+}
+
+fn run() {
+    use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+    unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+    if give_back() {
+        note_pressure(crate::memory::card_budget::figures());
+    }
+    if on() {
+        stock_uploads();
+    }
+    let mut last = Instant::now();
+    let mut said = Instant::now();
+    let mut last_cut = [0u64; KINDS];
+    loop {
+        {
+            let mut woken = lock(&WAKE_LOCK);
+            if !*woken {
+                woken = WAKE.wait_timeout(woken, LOOK_EVERY).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+            }
+            *woken = false;
+        }
+        let dt = last.elapsed().as_secs_f64().max(0.01);
+        last = Instant::now();
+        for kind in AHEAD_KINDS {
+            let k = kind as usize;
+            let cut = CUT[k].load(Relaxed);
+            let now_rate = (cut.saturating_sub(last_cut[k]) as f64 / dt) as u64;
+            last_cut[k] = cut;
+            let r = RATE[k].load(Relaxed);
+            RATE[k].store(now_rate.max(r - r / 10), Relaxed);
+        }
+        if give_back() {
+            note_pressure(crate::memory::card_budget::figures());
+            if near() {
+                sweep();
+            }
+        }
+        if said.elapsed() >= LINE_EVERY {
+            said = Instant::now();
+            say();
+        }
+        if !on() {
+            continue;
+        }
+        for kind in AHEAD_KINDS {
+            let asked = WANT[kind as usize].swap(false, Relaxed);
+            if asked || CUT[kind as usize].load(Relaxed) != 0 {
+                for _ in 0..2 {
+                    if !make_ahead(kind) {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sweep() {
+    for kind in CARD_KINDS {
+        if !in_card(kind) {
+            continue;
+        }
+        let keep = keep_now(kind);
+        let gone = pools()[kind as usize].empties_past(keep);
+        add(GIVEN, gone.len() as u64);
+        for h in gone {
+            retire(kind as usize, h);
+        }
+    }
+}
+
+fn card_refuses_ahead(size: u64) -> bool {
+    if give_back() {
+        if near() {
+            return true;
+        }
+        let (used, budget) = (NEAR_USED.load(Relaxed), NEAR_BUDGET.load(Relaxed));
+        if budget > 0 && used.saturating_add(size) >= budget / 100 * NEAR_PCT {
+            return true;
+        }
+    }
+    if spare_let_go() && spare_pressed(crate::memory::card_budget::figures()) {
+        return true;
+    }
+    crate::memory::card_budget::ahead_pressed()
+}
+
+fn room_for(kind: Kind, size: u64) -> Option<Option<Hold>> {
+    if !in_card(kind) {
+        if crate::memory::commit::room().pressed() {
+            add(REFUSED_PC, 1);
+            return None;
+        }
+        return Some(None);
+    }
+    let hold = (!card_refuses_ahead(size)).then(|| crate::memory::card_budget::ahead_hold(size)).flatten();
+    if hold.is_none() {
+        add(REFUSED, 1);
+    }
+    hold.map(Some)
+}
+
+fn key_of(kind: Kind, device: &windows::Win32::Graphics::Direct3D12::ID3D12Device) -> usize {
+    if kind == Kind::Upload && join_uploads() { device.as_raw() as usize } else { 0 }
+}
+
+fn install(kind: Kind, key: usize, heap: windows::Win32::Graphics::Direct3D12::ID3D12Heap, size: u64) {
+    let mut pools = pools();
+    let pool = &mut pools[kind as usize];
+    pool.install_empty(key, heap, size, now_ms());
+    if pool.resumed(key) {
+        tracing::info!(kind = kind as usize, "heaps for placed buffers: made again after a refusal for lack of memory");
+    }
+}
+
+fn make_ahead(kind: Kind) -> bool {
+    let Some(host) = crate::host::made() else { return false };
+    let device = &host.device;
+    if kind == Kind::Upload {
+        crate::host::gpu_upload::on(device);
+    }
+    let key = key_of(kind, device);
+    let size = heap_size(kind);
+    {
+        let mut pools = pools();
+        let pool = &mut pools[kind as usize];
+        if pool.creation(key).refused(Instant::now) || !short_of_room(pool, kind) {
+            return false;
+        }
+        if kind == Kind::Upload && pool.held().1.saturating_add(size) > UPLOAD_BOUND {
+            return false;
+        }
+    }
+    let Some(_hold) = room_for(kind, size) else { return false };
+    let Some(_turn) = making_try(kind) else { return false };
+    note_grown(kind);
+    let began = Instant::now();
+    let tracked = activity::tracking().then(|| activity::of(kind));
+    let Ok(heap) = make_heap(device, kind, size, tracked, "a heap of placed buffers (made ahead)") else {
+        add(FAILED, 1);
+        return false;
+    };
+    add(AHEAD, 1);
+    add(AHEAD_NS, began.elapsed().as_nanos() as u64);
+    install(kind, key, heap, size);
+    true
+}
+
+fn stock_uploads() {
+    let Some(host) = crate::host::made() else { return };
+    let device = &host.device;
+    crate::host::gpu_upload::on(device);
+    let key = key_of(Kind::Upload, device);
+    let size = heap_size(Kind::Upload);
+    for _ in 0..UPLOAD_STOCK {
+        {
+            let mut pools = pools();
+            let pool = &mut pools[Kind::Upload as usize];
+            let (heaps, held, ..) = pool.held();
+            let full = heaps >= UPLOAD_STOCK || held.saturating_add(size) > UPLOAD_BOUND;
+            if full || pool.creation(key).refused(Instant::now) {
+                break;
+            }
+        }
+        let Some(_hold) = room_for(Kind::Upload, size) else { break };
+        let Some(_turn) = making_try(Kind::Upload) else { break };
+        let tracked = activity::tracking().then(|| activity::of(Kind::Upload));
+        let name = "a heap of placed buffers (upload, made at the start)";
+        let Ok(heap) = make_heap(device, Kind::Upload, size, tracked, name) else {
+            add(FAILED, 1);
+            break;
+        };
+        add(STOCKED, 1);
+        install(Kind::Upload, key, heap, size);
+    }
+}
+
+const DEMAND: usize = 0;
+const DEMAND_NS: usize = 1;
+const AHEAD: usize = 2;
+const AHEAD_NS: usize = 3;
+const REFUSED: usize = 4;
+const REFUSED_PC: usize = 5;
+const FAILED: usize = 6;
+const WAITED: usize = 7;
+const WAITED_NS: usize = 8;
+const GAVE_UP: usize = 9;
+const STOCKED: usize = 10;
+const GIVEN: usize = 11;
+const PAST: usize = 12;
+const RETRIED: usize = 13;
+const COUNTS: usize = 14;
+static COUNT: [AtomicU64; COUNTS] = [const { AtomicU64::new(0) }; COUNTS];
+static LONGEST: AtomicU64 = AtomicU64::new(0);
+
+fn add(at: usize, n: u64) {
+    COUNT[at].fetch_add(n, Relaxed);
+}
+
+fn say() {
+    let c: [u64; COUNTS] = std::array::from_fn(|i| COUNT[i].swap(0, Relaxed));
+    let ms = |ns: u64| ns as f64 / 1e6;
+    let (held, free): ([usize; 4], [u64; 4]) = {
+        let pools = pools();
+        let each = AHEAD_KINDS.map(|k| pools[k as usize].held());
+        (each.map(|(n, ..)| n), each.map(|(.., free)| free >> 20))
+    };
+    tracing::debug!(
+        "heaps of placed buffers (COROQ_PLACED_HEAP_AHEAD={}, COROQ_HEAPS_GIVE_BACK={}) since the last line: made \
+         on demand {} ({:.1} ms, longest {:.1} ms), made ahead {} ({:.1} ms), not made ahead for the card's memory {} \
+         and for the PC's {}, refused by the host {}, takes that waited for another making {} ({:.1} ms; gave up {}), \
+         upload heaps stocked {} (in card memory {}); card heaps released empty {}, made on demand near the budget {} \
+         (room at the second look {}); the card near its budget now {} (use {} of {} MB); heaps held \
+         card/upload/read-back/shared {:?}, free in them {:?} MB",
+        u8::from(on()),
+        u8::from(give_back()),
+        c[DEMAND],
+        ms(c[DEMAND_NS]),
+        ms(LONGEST.swap(0, Relaxed)),
+        c[AHEAD],
+        ms(c[AHEAD_NS]),
+        c[REFUSED],
+        c[REFUSED_PC],
+        c[FAILED],
+        c[WAITED],
+        ms(c[WAITED_NS]),
+        c[GAVE_UP],
+        c[STOCKED],
+        if in_card(Kind::Upload) { "yes" } else { "no" },
+        c[GIVEN],
+        c[PAST],
+        c[RETRIED],
+        if near() { "yes" } else { "no" },
+        NEAR_USED.load(Relaxed) >> 20,
+        NEAR_BUDGET.load(Relaxed) >> 20,
+        held,
+        free,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_line_is_the_use_over_the_lead_between_its_bounds() {
+        assert_eq!(line_of(0, HEAP), AHEAD_LOW);
+        assert_eq!(line_of(100 << 20, HEAP), 100 << 20);
+        assert_eq!(line_of(u64::MAX, HEAP), 2 * HEAP);
+        assert_eq!(line_of(u64::MAX, 16 << 20), AHEAD_LOW, "two small heaps under the floor");
+    }
+
+    #[test]
+    fn a_kind_that_grew_twice_in_a_minute_keeps_two_spares() {
+        assert_eq!(spares_of(0, 0, 100_000, 0, HEAP), 1);
+        assert_eq!(spares_of(0, 90_000, 100_000, 0, HEAP), 1, "grew once");
+        assert_eq!(spares_of(50_000, 90_000, 100_000, 0, HEAP), 2);
+        assert_eq!(spares_of(10_000, 90_000, 100_000, 0, HEAP), 1, "the first growth over a minute ago");
+        assert_eq!(spares_of(0, 0, 100_000, 2 * HEAP, HEAP), 2, "its use is past a heap");
+    }
+
+    #[test]
+    fn near_the_budget_the_card_keeps_no_spare_but_after_a_growth() {
+        assert_eq!(keep_spares(2, true, false), 0);
+        assert_eq!(keep_spares(2, true, true), 1);
+        assert_eq!(keep_spares(2, false, false), 2, "under the budget");
+        assert_eq!(keep_spares(1, false, true), 1);
+    }
+
+    #[test]
+    fn near_the_budget_from_90_percent_or_past_the_target() {
+        const GB: u64 = 1 << 30;
+        let target = |budget: u64| budget - (256 << 20);
+        let near = |budget: u64, used: u64| near_of(used, budget, target(budget));
+        assert!(!near(16 * GB, 16 * GB / 100 * 89));
+        assert!(near(16 * GB, 16 * GB / 100 * 90));
+        assert!(near(16 * GB, 17 * GB), "over the budget");
+        let (budget, used) = (2 * GB, 2 * GB - (230 << 20));
+        assert!(used < budget / 100 * 90);
+        assert!(near(budget, used));
+        assert!(!near_of(5, 0, 0), "no figures");
+    }
+
+    #[test]
+    fn a_thing_is_said_once_per_period() {
+        let last = AtomicU64::new(u64::MAX);
+        assert!(due(&last, 10, 100));
+        assert!(!due(&last, 50, 100));
+        assert!(due(&last, 110, 100));
+    }
+
+    #[test]
+    fn the_switches_are_on_unless_zero() {
+        assert!(switch_on(None) && switch_on(Some("1")) && !switch_on(Some(" 0 ")));
+    }
+}

@@ -1,0 +1,439 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::{Mutex, OnceLock};
+
+use crate::memory::card_budget::Figures;
+use crate::memory::card_budget::pressure::GIVE;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Rules {
+    over_slack: u64,
+    severe_over: u64,
+    card_frames: u16,
+    level_frames: u16,
+    room_excuses_level: bool,
+    margin: u64,
+    quick: u16,
+    resume: u16,
+    slow: u16,
+    thrash: u64,
+}
+
+const RIDE_OUT: Rules = Rules {
+    over_slack: 64 << 20,
+    severe_over: 256 << 20,
+    card_frames: 12,
+    level_frames: 12,
+    room_excuses_level: true,
+    margin: 256 << 20,
+    quick: 75,
+    resume: 120,
+    slow: 300,
+    thrash: 1800,
+};
+
+const AT_ONCE: Rules = Rules {
+    over_slack: 0,
+    severe_over: 0,
+    card_frames: 1,
+    level_frames: 1,
+    room_excuses_level: false,
+    margin: 0,
+    quick: 300,
+    resume: 300,
+    slow: 300,
+    thrash: 0,
+};
+
+fn ride_out_by(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+pub(super) fn rules() -> &'static Rules {
+    static RULES: OnceLock<Rules> = OnceLock::new();
+    RULES.get_or_init(|| {
+        let on = ride_out_by(std::env::var("COROQ_DLSS_NR_RIDE_OUT").ok().as_deref());
+        let rules = if on { RIDE_OUT } else { AT_ONCE };
+        tracing::info!(
+            on,
+            card_frames = rules.card_frames,
+            level_frames = rules.level_frames,
+            quick = rules.quick,
+            resume = rules.resume,
+            slow = rules.slow,
+            "DLSS 5 neural rendering: a running feature rides out short memory pressure (the in-game phone, a menu) and \
+             resumes after fewer frames once the card is calm (COROQ_DLSS_NR_RIDE_OUT=0 pauses at the first pressured \
+             frame and waits 300)"
+        );
+        rules
+    })
+}
+
+fn over_by(memory: Option<Figures>, by: u64) -> bool {
+    memory.is_some_and(|f| f.budget != 0 && f.used > f.budget.saturating_add(by))
+}
+
+fn roomy(memory: Option<Figures>, margin: u64) -> bool {
+    memory.is_some_and(|f| f.budget != 0 && f.budget.saturating_sub(f.used) >= margin)
+}
+
+fn under_target(memory: Option<Figures>) -> bool {
+    memory.is_some_and(|f| f.budget != 0 && f.used <= f.target())
+}
+
+fn streaming_tight(r: &Rules, level: u8, memory: Option<Figures>) -> bool {
+    level >= GIVE && !(r.room_excuses_level && roomy(memory, r.margin))
+}
+
+fn pressured(r: &Rules, level: u8, memory: Option<Figures>) -> bool {
+    streaming_tight(r, level, memory) || memory.is_some_and(|f| f.over_budget())
+}
+
+fn fits_to_resume(r: &Rules, memory: Option<Figures>, sizes: [[u32; 2]; 2]) -> bool {
+    super::fits_budget(memory.map(|f| Figures { used: f.used.saturating_add(r.margin), ..f }), sizes)
+}
+
+#[derive(Default)]
+struct Recovery {
+    good: u16,
+    clean: u16,
+    last: Option<u64>,
+    slow: bool,
+}
+
+impl Recovery {
+    fn waits_for(&self, r: &Rules) -> u16 {
+        if self.slow { r.slow } else { r.quick }
+    }
+
+    fn observe(&mut self, r: &Rules, frame: u64, good: bool, clean: bool) -> bool {
+        if !good {
+            self.good = 0;
+            self.clean = 0;
+        } else if self.last != Some(frame) {
+            self.good = self.good.saturating_add(1);
+            self.clean = if clean { self.clean.saturating_add(1) } else { 0 };
+        }
+        self.last = Some(frame);
+        if self.slow {
+            self.good >= r.slow
+        } else {
+            self.clean >= r.quick || self.good >= r.resume
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Strain {
+    frames: u16,
+    last: Option<u64>,
+}
+
+impl Strain {
+    const NEW: Self = Self { frames: 0, last: None };
+
+    fn observe(&mut self, frame: u64, bad: bool) -> u16 {
+        if !bad {
+            self.frames = 0;
+        } else if self.last != Some(frame) {
+            self.frames = self.frames.saturating_add(1);
+        }
+        self.last = Some(frame);
+        self.frames
+    }
+}
+
+pub(super) struct Pressure {
+    recovery: Option<Recovery>,
+    resumed: Option<u64>,
+    card: Strain,
+    level: Strain,
+}
+
+pub(super) static PRESSURE: Mutex<Pressure> = Mutex::new(Pressure::NEW);
+
+impl Pressure {
+    const NEW: Self = Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW };
+
+    pub(super) fn blocked(
+        &mut self,
+        r: &Rules,
+        running: bool,
+        frame: u64,
+        level: u8,
+        memory: Option<Figures>,
+        sizes: [[u32; 2]; 2],
+    ) -> bool {
+        let card = self.card.observe(frame, over_by(memory, r.over_slack));
+        let level_frames = self.level.observe(frame, streaming_tight(r, level, memory));
+        let bad = pressured(r, level, memory);
+        if self.recovery.is_none() {
+            let pause = if running {
+                over_by(memory, r.severe_over) || card >= r.card_frames || level_frames >= r.level_frames
+            } else {
+                bad
+            };
+            if !pause {
+                return false;
+            }
+        }
+        let good = !bad && !running && fits_to_resume(r, memory, sizes);
+        let severe = over_by(memory, r.severe_over);
+        if self.recovery(r, frame, severe).observe(r, frame, good, under_target(memory)) {
+            self.recovery = None;
+            self.resumed = Some(frame);
+            tracing::info!("DLSS 5 neural rendering: resuming after the memory pressure");
+            return false;
+        }
+        true
+    }
+
+    fn recovery(&mut self, r: &Rules, frame: u64, severe: bool) -> &mut Recovery {
+        let repeat = self.resumed.is_some_and(|at| frame.saturating_sub(at) <= r.thrash);
+        self.recovery.get_or_insert_with(|| Recovery { slow: severe || repeat, ..Recovery::default() })
+    }
+
+    pub(super) fn waits_for(&self, r: &Rules) -> Option<u16> {
+        self.recovery.as_ref().map(|recovery| recovery.waits_for(r))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::card_budget::pressure::{CALM, LOWER};
+
+    fn figures(budget: u64, used: u64) -> Option<Figures> {
+        Some(Figures { budget, system: budget, used, shared: 0 })
+    }
+
+    fn texture_bytes([size, work]: [[u32; 2]; 2]) -> u64 {
+        let pixels = |[w, h]: [u32; 2]| u64::from(w) * u64::from(h);
+        pixels(size) * 4 + pixels(work) * 8
+    }
+
+    #[test]
+    fn riding_out_is_on_unless_turned_off() {
+        assert!(ride_out_by(None) && ride_out_by(Some("1")) && ride_out_by(Some("")));
+        for value in ["0", " off ", "FALSE", "no"] {
+            assert!(!ride_out_by(Some(value)), "{value}");
+        }
+    }
+
+    #[test]
+    fn turned_off_a_pause_comes_at_the_first_pressured_frame_and_waits_300() {
+        const GIB: u64 = 1 << 30;
+        let r = &AT_ONCE;
+        let sizes = [[3840, 2160], [3840, 2160]];
+        let mut p = Pressure::NEW;
+        assert!(!p.blocked(r, true, 1, CALM, figures(8 * GIB, 6 * GIB), sizes));
+        assert!(p.blocked(r, true, 2, CALM, figures(8 * GIB, 9 * GIB), sizes));
+        for frame in 3..3 + 299 {
+            assert!(p.blocked(r, false, frame, CALM, figures(8 * GIB, 6 * GIB), sizes));
+            assert!(p.blocked(r, false, frame, CALM, figures(8 * GIB, 6 * GIB), sizes), "same frame");
+        }
+        assert!(!p.blocked(r, false, 1000, CALM, figures(8 * GIB, 6 * GIB), sizes));
+        assert!(p.recovery.is_none());
+        assert!(p.blocked(r, true, 1001, GIVE, figures(8 * GIB, GIB), sizes));
+        assert!(p.blocked(r, false, 1002, CALM, figures(8 * GIB, 8 * GIB - 1), sizes), "no room");
+    }
+
+    #[test]
+    fn recovery_requires_distinct_good_frames_and_room_for_the_current_size() {
+        let r = &RIDE_OUT;
+        let mut p = Pressure::NEW;
+        let size = [128, 128];
+        let sizes = [size, size];
+        let need = texture_bytes(sizes);
+        let big = 16 << 30;
+        let fit = figures(big, big - (need + r.margin + 1));
+        assert!(!under_target(fit));
+        let last = u64::from(r.resume);
+        assert!(!p.blocked(r, false, 0, LOWER, None, sizes));
+        assert!(!p.blocked(r, false, 0, LOWER, figures(1, 1), sizes));
+        assert!(p.blocked(r, false, 0, LOWER, figures(1, 2), sizes));
+        for frame in 1..last {
+            assert!(p.blocked(r, false, frame, LOWER, fit, sizes));
+            assert!(p.blocked(r, false, frame, LOWER, fit, sizes));
+        }
+        assert_eq!(u64::from(p.recovery.as_ref().unwrap().good), last - 1);
+        let short = figures(r.margin, 1);
+        assert!(p.blocked(r, false, last, GIVE, short, sizes));
+        assert_eq!(p.recovery.as_ref().unwrap().good, 0);
+        for bad in [None, figures(0, 0), figures(1, 1), figures(need, 1), figures(need + 1, 1), short] {
+            assert!(p.blocked(r, false, last + 1, LOWER, bad, sizes));
+        }
+        assert!(p.blocked(r, false, last + 2, LOWER, fit, [[256, 128], size]));
+        assert_eq!(p.recovery.as_ref().unwrap().good, 0);
+        assert!(p.blocked(r, true, last + 3, LOWER, fit, sizes));
+        assert_eq!(p.recovery.as_ref().unwrap().good, 0);
+        for frame in last + 4..2 * last + 3 {
+            assert!(p.blocked(r, false, frame, GIVE, fit, sizes));
+        }
+        assert!(!p.blocked(r, false, 2 * last + 3, LOWER, fit, sizes));
+        assert!(p.recovery.is_none());
+    }
+
+    #[test]
+    fn running_nr_rides_out_short_pressure_and_pauses_on_lasting_or_severe() {
+        let r = &RIDE_OUT;
+        let size = [128, 128];
+        let sizes = [size, size];
+        let need = texture_bytes(sizes);
+        let budget = 13 << 30;
+        let phone = figures(budget, budget - (800 << 20));
+        let mut p = Pressure::NEW;
+        for frame in 0..1000 {
+            assert!(!p.blocked(r, true, frame, GIVE, phone, sizes));
+        }
+        assert!(p.recovery.is_none());
+
+        let wobble = figures(budget, budget + r.over_slack);
+        let over = figures(budget, budget + r.over_slack + 1);
+        let calm = figures(budget, budget - (100 << 20));
+        let card = u64::from(r.card_frames);
+        for round in 0..100u64 {
+            let at = 1000 + round * card;
+            for frame in at..at + card - 1 {
+                assert!(!p.blocked(r, true, frame, CALM, over, sizes));
+            }
+            assert!(!p.blocked(r, true, at + card - 1, CALM, wobble, sizes));
+        }
+        assert!(p.recovery.is_none());
+        let at = 1000 + 100 * card;
+        for _ in 0..2 * card {
+            assert!(!p.blocked(r, true, at, CALM, over, sizes));
+        }
+        for frame in at + 1..at + card - 1 {
+            assert!(!p.blocked(r, true, frame, CALM, over, sizes));
+        }
+        assert!(p.blocked(r, true, at + card - 1, CALM, over, sizes));
+        assert!(p.recovery.is_some());
+        let at = at + card;
+        assert!(p.blocked(r, true, at, CALM, calm, sizes));
+        assert_eq!(p.recovery.as_ref().unwrap().good, 0);
+
+        let level = u64::from(r.level_frames);
+        let mut p = Pressure::NEW;
+        for frame in 0..level - 1 {
+            assert!(!p.blocked(r, true, frame, GIVE, calm, sizes));
+        }
+        assert!(!p.blocked(r, true, level - 1, LOWER, calm, sizes));
+        for frame in level..2 * level - 1 {
+            assert!(!p.blocked(r, true, frame, GIVE, calm, sizes));
+        }
+        assert!(p.blocked(r, true, 2 * level - 1, GIVE, calm, sizes));
+
+        let mut p = Pressure::NEW;
+        assert!(!p.blocked(r, true, 0, CALM, figures(budget, budget + r.severe_over), sizes));
+        let mut p = Pressure::NEW;
+        assert!(p.blocked(r, true, 0, CALM, figures(budget, budget + r.severe_over + 1), sizes));
+        assert!(!over_by(figures(0, 1), 0));
+        assert!(!over_by(None, 0));
+        assert!(!roomy(None, r.margin) && !roomy(figures(0, 0), r.margin));
+
+        assert!(!fits_to_resume(r, figures(need + r.margin - 1, 0), sizes));
+        assert!(fits_to_resume(r, figures(need + r.margin, 0), sizes));
+        assert!(super::super::fits_budget(figures(need + 1, 0), sizes));
+        assert!(!fits_to_resume(r, None, sizes));
+    }
+
+    #[test]
+    fn opening_the_phone_rides_out_its_transient_bump_and_lasting_pressure_still_pauses() {
+        let r = &RIDE_OUT;
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let budget = 13_100 << 20;
+        let calm = figures(budget, 11_500 << 20);
+        let bump = figures(budget, budget + r.severe_over - (6 << 20));
+        let tight = figures(budget, budget - (100 << 20));
+        let mut p = Pressure::NEW;
+        let mut frame = 0;
+        for _ in 0..20 {
+            for _ in 1..r.card_frames {
+                assert!(!p.blocked(r, true, frame, LOWER, bump, sizes), "phone bump at {frame}");
+                frame += 1;
+            }
+            for _ in 1..r.level_frames {
+                assert!(!p.blocked(r, true, frame, GIVE, tight, sizes), "phone load at {frame}");
+                frame += 1;
+            }
+            for _ in 0..30 {
+                assert!(!p.blocked(r, true, frame, GIVE, calm, sizes));
+                frame += 1;
+            }
+        }
+        assert!(p.recovery.is_none());
+
+        for n in 1..=r.card_frames {
+            assert_eq!(p.blocked(r, true, frame, CALM, bump, sizes), n == r.card_frames);
+            frame += 1;
+        }
+        let mut p = Pressure::NEW;
+        assert!(p.blocked(r, true, 0, CALM, figures(budget, budget + r.severe_over + 1), sizes));
+        assert!(p.recovery.as_ref().unwrap().slow);
+        let mut p = Pressure::NEW;
+        assert!(p.blocked(r, false, 0, CALM, figures(budget, budget + 1), sizes));
+    }
+
+    #[test]
+    fn a_clean_pause_resumes_quickly_and_a_severe_or_repeated_one_waits_longest() {
+        let r = &RIDE_OUT;
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let budget = 13_100 << 20;
+        let calm = figures(budget, 11_500 << 20);
+        let over = figures(budget, budget + r.over_slack + 1);
+        let near = figures(budget, budget - (r.margin + texture_bytes(sizes) + (1 << 20)));
+        assert!(under_target(calm) && !under_target(near) && fits_to_resume(r, near, sizes));
+        assert!(!under_target(None) && !under_target(figures(0, 0)));
+
+        let mut p = Pressure::NEW;
+        let mut frame = 0;
+        let pause = |p: &mut Pressure, frame: &mut u64, memory: Option<Figures>| {
+            while !p.blocked(r, true, *frame, CALM, memory, sizes) {
+                *frame += 1;
+            }
+            *frame += 1;
+        };
+        let resume = |p: &mut Pressure, frame: &mut u64, memory: Option<Figures>| {
+            let from = *frame;
+            while p.blocked(r, false, *frame, CALM, memory, sizes) {
+                *frame += 1;
+            }
+            *frame += 1;
+            *frame - from
+        };
+        pause(&mut p, &mut frame, over);
+        assert_eq!(p.waits_for(r), Some(r.quick));
+        assert!(!p.recovery.as_ref().unwrap().slow);
+        assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.quick));
+        assert_eq!(p.resumed, Some(frame - 1));
+        assert_eq!(p.waits_for(r), None);
+        pause(&mut p, &mut frame, over);
+        assert!(p.recovery.as_ref().unwrap().slow);
+        assert_eq!(p.waits_for(r), Some(r.slow));
+        assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.slow));
+        frame += r.thrash + 1;
+        pause(&mut p, &mut frame, over);
+        assert!(!p.recovery.as_ref().unwrap().slow);
+        for _ in 0..r.quick - 1 {
+            assert!(p.blocked(r, false, frame, CALM, calm, sizes));
+            frame += 1;
+        }
+        assert!(p.blocked(r, false, frame, CALM, near, sizes));
+        assert_eq!(p.recovery.as_ref().unwrap().clean, 0);
+        frame += 1;
+        assert_eq!(resume(&mut p, &mut frame, near), u64::from(r.resume - r.quick));
+        frame += r.thrash + 1;
+        pause(&mut p, &mut frame, over);
+        for _ in 0..r.quick - 1 {
+            assert!(p.blocked(r, false, frame, CALM, calm, sizes));
+            frame += 1;
+        }
+        assert!(p.blocked(r, false, frame, CALM, over, sizes));
+        let recovery = p.recovery.as_ref().unwrap();
+        assert_eq!((recovery.good, recovery.clean), (0, 0));
+        frame += 1;
+        assert_eq!(resume(&mut p, &mut frame, calm), u64::from(r.quick));
+    }
+}

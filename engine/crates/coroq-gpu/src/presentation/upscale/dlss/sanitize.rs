@@ -1,0 +1,519 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::{Mutex, OnceLock};
+
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::Win32::Graphics::Dxgi::Common::*;
+use windows::core::Interface;
+
+use crate::host::HostList;
+use crate::submission::barriers::{
+    ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS, SYNC_ALL, TextureBarrier, WHOLE,
+};
+
+const GROUP: u32 = 8;
+const RING: usize = 4;
+const SETS: u32 = 64;
+const VIEWS: u32 = 4;
+const PASS_VIEWS: u32 = 2;
+const CONSTANT_WORDS: u32 = 3;
+const NON_NEGATIVE: u32 = 1;
+const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
+const LAYOUT_SHADER_RESOURCE: u32 = 6;
+const SYNC_COMPUTE_SHADING: u32 = 0x80;
+
+const SOURCE: &str = r#"
+cbuffer Constants : register(b0)
+{
+    uint width;
+    uint height;
+    uint flags;
+};
+Texture2D<float4> source_in : register(t0);
+RWTexture2D<float4> clean_out : register(u0);
+
+float clean(float v, bool non_negative)
+{
+    if ((asuint(v) & 0x7f800000u) == 0x7f800000u)
+        return 0.0;
+    return non_negative ? max(v, 0.0) : v;
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= width || id.y >= height)
+        return;
+    bool non_negative = (flags & 1u) != 0u;
+    float4 v = source_in.Load(int3(id.xy, 0));
+    clean_out[id.xy] = float4(clean(v.x, non_negative), clean(v.y, non_negative),
+                              clean(v.z, non_negative), clean(v.w, non_negative));
+}
+"#;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Color,
+    Vectors,
+}
+
+pub(super) fn enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = enabled_by(std::env::var("COROQ_DLSS_SANITIZE").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS: colour and motion vectors cleaned of NaN and infinity before DLSS reads them (COROQ_DLSS_SANITIZE)"
+        );
+        on
+    })
+}
+
+fn enabled_by(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+struct Pass {
+    views: ID3D12DescriptorHeap,
+    cpu: usize,
+    gpu: u64,
+    step: u32,
+    next: AtomicU32,
+    root: ID3D12RootSignature,
+    pso: ID3D12PipelineState,
+}
+
+unsafe impl Send for Pass {}
+unsafe impl Sync for Pass {}
+
+static MADE: OnceLock<Option<Pass>> = OnceLock::new();
+
+fn pass(device: &ID3D12Device) -> Option<&'static Pass> {
+    MADE.get_or_init(|| {
+        make(device)
+            .inspect_err(|e| tracing::warn!("DLSS: no input cleaning ({e}); colour and motion vectors are read as they are"))
+            .ok()
+    })
+    .as_ref()
+}
+
+fn make(device: &ID3D12Device) -> Result<Pass, String> {
+    let root = root_signature(device)?;
+    let pso = pipeline(device, &root)?;
+    let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    let views: ID3D12DescriptorHeap = unsafe {
+        device.CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
+            Type: kind,
+            NumDescriptors: SETS * VIEWS,
+            Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
+            NodeMask: 0,
+        })
+    }
+    .map_err(|e| format!("its view heap ({e})"))?;
+    let (cpu, gpu, step) = unsafe {
+        (
+            views.GetCPUDescriptorHandleForHeapStart().ptr,
+            views.GetGPUDescriptorHandleForHeapStart().ptr,
+            device.GetDescriptorHandleIncrementSize(kind),
+        )
+    };
+    Ok(Pass { views, cpu, gpu, step, next: AtomicU32::new(0), root, pso })
+}
+
+fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
+    let range = |kind, at| D3D12_DESCRIPTOR_RANGE {
+        RangeType: kind,
+        NumDescriptors: 1,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: at,
+    };
+    let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1)];
+    let params = [
+        crate::host::root_param_constants(0, CONSTANT_WORDS),
+        D3D12_ROOT_PARAMETER {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            Anonymous: D3D12_ROOT_PARAMETER_0 {
+                DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                    NumDescriptorRanges: ranges.len() as u32,
+                    pDescriptorRanges: ranges.as_ptr(),
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+        },
+    ];
+    let desc = D3D12_ROOT_SIGNATURE_DESC {
+        NumParameters: params.len() as u32,
+        pParameters: params.as_ptr(),
+        NumStaticSamplers: 0,
+        pStaticSamplers: std::ptr::null(),
+        Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
+    };
+    unsafe {
+        let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
+        D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)
+            .map_err(|e| format!("its root signature ({e})"))?;
+        let blob = blob.ok_or("its root signature (no blob)")?;
+        let bytes = std::slice::from_raw_parts(blob.GetBufferPointer().cast::<u8>(), blob.GetBufferSize());
+        device.CreateRootSignature(0, bytes).map_err(|e| format!("its root signature ({e})"))
+    }
+}
+
+fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature) -> Result<ID3D12PipelineState, String> {
+    use windows::core::s;
+    let code = crate::host::compile(SOURCE, s!("main"), s!("cs_5_1")).map_err(|e| format!("its shader ({e})"))?;
+    unsafe {
+        device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: std::mem::transmute_copy(root),
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            ..Default::default()
+        })
+    }
+    .map_err(|e| format!("its pipeline ({e})"))
+}
+
+fn float_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+    Some(match format {
+        DXGI_FORMAT_R11G11B10_FLOAT => DXGI_FORMAT_R11G11B10_FLOAT,
+        DXGI_FORMAT_R16G16B16A16_TYPELESS | DXGI_FORMAT_R16G16B16A16_FLOAT => DXGI_FORMAT_R16G16B16A16_FLOAT,
+        DXGI_FORMAT_R32G32B32A32_TYPELESS | DXGI_FORMAT_R32G32B32A32_FLOAT => DXGI_FORMAT_R32G32B32A32_FLOAT,
+        DXGI_FORMAT_R16G16_TYPELESS | DXGI_FORMAT_R16G16_FLOAT => DXGI_FORMAT_R16G16_FLOAT,
+        DXGI_FORMAT_R32G32_TYPELESS | DXGI_FORMAT_R32G32_FLOAT => DXGI_FORMAT_R32G32_FLOAT,
+        DXGI_FORMAT_R16_TYPELESS | DXGI_FORMAT_R16_FLOAT => DXGI_FORMAT_R16_FLOAT,
+        DXGI_FORMAT_R32_TYPELESS | DXGI_FORMAT_R32_FLOAT => DXGI_FORMAT_R32_FLOAT,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    kind: Kind,
+    format: DXGI_FORMAT,
+    size: [u32; 2],
+}
+
+struct Slot {
+    key: Key,
+    next: usize,
+    textures: Vec<ID3D12Resource>,
+}
+
+unsafe impl Send for Slot {}
+
+static POOL: Mutex<Vec<Slot>> = Mutex::new(Vec::new());
+
+pub(super) fn clear() {
+    let old = std::mem::take(&mut *POOL.lock().unwrap_or_else(|e| e.into_inner()));
+    if !old.is_empty() {
+        crate::host::retire(old);
+    }
+}
+
+fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Option<ID3D12Resource> {
+    let desc = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+        Width: u64::from(size[0]),
+        Height: size[1],
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        Format: format,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+        ..Default::default()
+    };
+    let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+    let mut made: Option<ID3D12Resource> = None;
+    let result = unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, REST, None, &mut made) };
+    if let Err(e) = result {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!(
+                size = format_args!("{}x{}", size[0], size[1]),
+                format = format.0,
+                error = %e,
+                "DLSS: a cleaned input copy could not be made; that input is read as it is (said once)"
+            );
+        }
+        return None;
+    }
+    let made = made?;
+    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Sharpen, &heap, &made);
+    Some(made)
+}
+
+fn pixels(size: [u32; 2]) -> u64 {
+    u64::from(size[0]) * u64::from(size[1])
+}
+
+fn reusable(have: [u32; 2], source: [u32; 2]) -> bool {
+    have[0] >= source[0] && have[1] >= source[1] && pixels(have) <= 2 * pixels(source)
+}
+
+fn acquire_output(device: &ID3D12Device, key: Key) -> Option<ID3D12Resource> {
+    let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(slot) = pool
+        .iter_mut()
+        .find(|s| s.key.kind == key.kind && s.key.format == key.format && reusable(s.key.size, key.size))
+    {
+        let texture = slot.textures[slot.next % slot.textures.len()].clone();
+        slot.next = slot.next.wrapping_add(1);
+        return Some(texture);
+    }
+    let (old, kept): (Vec<Slot>, Vec<Slot>) = std::mem::take(&mut *pool).into_iter().partition(|s| s.key.kind == key.kind);
+    *pool = kept;
+    if !old.is_empty() {
+        crate::host::retire(old);
+    }
+    let textures = (0..RING).map(|_| make_texture(device, key.size, key.format)).collect::<Option<Vec<_>>>()?;
+    tracing::info!(
+        kind = ?key.kind,
+        size = format_args!("{}x{}", key.size[0], key.size[1]),
+        format = key.format.0,
+        copies = RING,
+        "DLSS: cleaned input copies made"
+    );
+    let first = textures[0].clone();
+    pool.push(Slot { key, next: 1, textures });
+    Some(first)
+}
+
+fn area(render: [u32; 2], source: [u32; 2]) -> [u32; 2] {
+    [render[0].min(source[0]), render[1].min(source[1])]
+}
+
+struct Job<'a> {
+    source: &'a ID3D12Resource,
+    out: ID3D12Resource,
+    format: DXGI_FORMAT,
+    words: [u32; CONSTANT_WORDS as usize],
+}
+
+fn passed(desc: &D3D12_RESOURCE_DESC, kind: Kind) {
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            kind = ?kind,
+            format = desc.Format.0,
+            "DLSS: an input that holds no float (or cannot be read by shaders) is read as it is (said once)"
+        );
+    }
+}
+
+fn plan<'a>(device: &ID3D12Device, source: Option<&'a ID3D12Resource>, kind: Kind, render: [u32; 2]) -> Option<Job<'a>> {
+    let source = source?;
+    if render.contains(&0) {
+        return None;
+    }
+    let desc = unsafe { source.GetDesc() };
+    if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
+        || desc.SampleDesc.Count != 1
+        || desc.Width == 0
+        || desc.Width > u64::from(u32::MAX)
+        || desc.Height == 0
+        || desc.Flags.contains(D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE)
+    {
+        passed(&desc, kind);
+        return None;
+    }
+    let Some(format) = float_format(desc.Format) else {
+        passed(&desc, kind);
+        return None;
+    };
+    let size = [desc.Width as u32, desc.Height];
+    let out = acquire_output(device, Key { kind, format, size })?;
+    let [width, height] = area(render, size);
+    let words = [width, height, if kind == Kind::Color { NON_NEGATIVE } else { 0 }];
+    Some(Job { source, out, format, words })
+}
+
+fn written(texture: &ID3D12Resource, to_write: bool) -> TextureBarrier {
+    let rest = (SYNC_ALL, ACCESS_SHADER_RESOURCE, LAYOUT_SHADER_RESOURCE);
+    let write = (SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, LAYOUT_UNORDERED_ACCESS);
+    let (from, to) = if to_write { (rest, write) } else { (write, rest) };
+    TextureBarrier {
+        sync: [from.0, to.0],
+        access: [from.1, to.1],
+        layout: [from.2, to.2],
+        resource: texture.as_raw(),
+        sub: WHOLE,
+        flags: 0,
+    }
+}
+
+pub(super) fn record_pair(
+    list: &HostList,
+    state: &mut crate::submission::draw::State,
+    color: &ID3D12Resource,
+    color_render: [u32; 2],
+    vectors: &ID3D12Resource,
+    vector_render: [u32; 2],
+) -> (Option<ID3D12Resource>, Option<ID3D12Resource>) {
+    if !enabled() {
+        return (None, None);
+    }
+    record_inputs(list, state, color, color_render, vectors, vector_render)
+}
+
+pub(in crate::presentation::upscale) fn fsr_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = enabled_by(std::env::var("COROQ_FSR_SANITIZE").ok().as_deref());
+        tracing::info!(
+            on,
+            "FSR: colour and motion vectors cleaned of NaN and infinity before FSR reads them (COROQ_FSR_SANITIZE)"
+        );
+        on
+    })
+}
+
+pub(in crate::presentation::upscale) fn xess_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = enabled_by(std::env::var("COROQ_XESS_SANITIZE").ok().as_deref());
+        tracing::info!(
+            on,
+            "XeSS: colour and motion vectors cleaned of NaN and infinity before XeSS reads them (COROQ_XESS_SANITIZE)"
+        );
+        on
+    })
+}
+
+pub(in crate::presentation::upscale) fn record_inputs(
+    list: &HostList,
+    state: &mut crate::submission::draw::State,
+    color: &ID3D12Resource,
+    color_render: [u32; 2],
+    vectors: &ID3D12Resource,
+    vector_render: [u32; 2],
+) -> (Option<ID3D12Resource>, Option<ID3D12Resource>) {
+    let Some(host) = crate::host::host() else { return (None, None) };
+    let device = &host.device;
+    let Some(pass) = pass(device) else { return (None, None) };
+    let jobs = [
+        plan(device, Some(color), Kind::Color, color_render),
+        plan(device, Some(vectors), Kind::Vectors, vector_render),
+    ];
+    if jobs.iter().all(Option::is_none) {
+        return (None, None);
+    }
+    crate::diag::card_time::own(list, "layer: DLSS input cleaning");
+    let slot = pass.next.fetch_add(1, Relaxed) % SETS * VIEWS;
+    let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
+    {
+        let _native = list.list.native_section();
+        let l: &ID3D12GraphicsCommandList = &list.list;
+        let mut to_write = Vec::with_capacity(2);
+        let mut to_rest = Vec::with_capacity(2);
+        unsafe {
+            for (i, job) in jobs.iter().enumerate() {
+                let Some(job) = job else { continue };
+                let at = i as u32 * PASS_VIEWS;
+                let srv = D3D12_SHADER_RESOURCE_VIEW_DESC {
+                    Format: job.format,
+                    ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
+                    Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+                    Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+                        Texture2D: D3D12_TEX2D_SRV { MostDetailedMip: 0, MipLevels: 1, ..Default::default() },
+                    },
+                };
+                device.CreateShaderResourceView(job.source, Some(&srv), cpu(at));
+                let uav = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+                    Format: job.format,
+                    ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
+                    Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                        Texture2D: D3D12_TEX2D_UAV { MipSlice: 0, PlaneSlice: 0 },
+                    },
+                };
+                device.CreateUnorderedAccessView(&job.out, None::<&ID3D12Resource>, Some(&uav), cpu(at + 1));
+                to_write.push(written(&job.out, true));
+                to_rest.push(written(&job.out, false));
+            }
+            crate::submission::barriers::record_textures(l, &to_write);
+            l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
+            l.SetComputeRootSignature(&pass.root);
+            l.SetPipelineState(&pass.pso);
+            for (i, job) in jobs.iter().enumerate() {
+                let Some(job) = job else { continue };
+                let words = job.words;
+                l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, words.as_ptr().cast(), 0);
+                let table = D3D12_GPU_DESCRIPTOR_HANDLE {
+                    ptr: pass.gpu + u64::from((slot + i as u32 * PASS_VIEWS) * pass.step),
+                };
+                l.SetComputeRootDescriptorTable(1, table);
+                l.Dispatch(words[0].div_ceil(GROUP), words[1].div_ceil(GROUP), 1);
+            }
+            crate::submission::barriers::record_textures(l, &to_rest);
+        }
+    }
+    state.after_foreign(list);
+    let [color_job, vector_job] = jobs;
+    let done = |job: Option<Job>| {
+        job.map(|job| {
+            list.keep(job.source);
+            list.keep(&job.out);
+            job.out
+        })
+    };
+    let made = (done(color_job), done(vector_job));
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            colour = made.0.is_some(),
+            motion_vectors = made.1.is_some(),
+            "DLSS: first inputs cleaned of NaN and infinity (said once)"
+        );
+    }
+    made
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cleaning_shader_compiles() {
+        if let Err(e) = crate::host::compile(SOURCE, windows::core::s!("main"), windows::core::s!("cs_5_1")) {
+            panic!("the cleaning shader did not compile: {e}");
+        }
+    }
+
+    #[test]
+    fn only_float_formats_are_copied() {
+        assert_eq!(float_format(DXGI_FORMAT_R11G11B10_FLOAT), Some(DXGI_FORMAT_R11G11B10_FLOAT));
+        assert_eq!(float_format(DXGI_FORMAT_R16G16B16A16_TYPELESS), Some(DXGI_FORMAT_R16G16B16A16_FLOAT));
+        assert_eq!(float_format(DXGI_FORMAT_R16G16_FLOAT), Some(DXGI_FORMAT_R16G16_FLOAT));
+        assert_eq!(float_format(DXGI_FORMAT_R8G8B8A8_UNORM), None);
+        assert_eq!(float_format(DXGI_FORMAT_R10G10B10A2_UNORM), None);
+    }
+
+    #[test]
+    fn the_ring_outlasts_three_frames_in_flight() {
+        const { assert!(RING > 3) };
+        assert_eq!(VIEWS, 2 * PASS_VIEWS);
+    }
+
+    #[test]
+    fn a_smaller_input_reuses_copies_but_not_far_larger_ones() {
+        assert!(reusable([3840, 2160], [3840, 2160]));
+        assert!(reusable([3840, 2160], [3440, 1440]));
+        assert!(!reusable([2560, 1440], [3840, 2160]));
+        assert!(!reusable([3840, 1440], [3440, 1600]));
+        assert!(!reusable([3840, 2160], [1920, 1080]));
+    }
+
+    #[test]
+    fn the_area_stays_inside_the_source() {
+        assert_eq!(area([2288, 960], [3440, 1440]), [2288, 960]);
+        assert_eq!(area([4000, 2000], [3440, 1440]), [3440, 1440]);
+    }
+
+    #[test]
+    fn cleaning_is_on_unless_turned_off() {
+        assert!(enabled_by(None) && enabled_by(Some("1")) && enabled_by(Some("on")));
+        for off in ["0", " OFF ", "false", "No"] {
+            assert!(!enabled_by(Some(off)), "{off}");
+        }
+    }
+}

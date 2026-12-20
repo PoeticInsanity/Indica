@@ -1,0 +1,138 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::core::{Error, Interface, Result};
+
+use super::{root_signature_from_params, transition};
+
+const SHOWN_MISMATCHES: usize = 8;
+
+pub(crate) fn matches(device: &ID3D12Device, queue: &ID3D12CommandQueue) -> Result<bool> {
+    let mut support = D3D12_FEATURE_DATA_D3D12_OPTIONS4::default();
+    unsafe {
+        device.CheckFeatureSupport(
+            D3D12_FEATURE_D3D12_OPTIONS4,
+            (&raw mut support).cast(),
+            size_of_val(&support) as u32,
+        )?;
+    }
+    if !support.Native16BitShaderOpsSupported.as_bool() {
+        tracing::info!(matched = false, "half-float probe: no native 16-bit shader operations");
+        return Ok(false);
+    }
+    let (shader, expected) = coroq_shader::emit::half_probe();
+    let actual = match run(device, queue, &shader, expected.len()) {
+        Ok(actual) => actual,
+        Err(e) => {
+            tracing::info!(matched = false, error = %e, "half-float probe: did not run");
+            return Err(e);
+        }
+    };
+    let matched = actual == expected;
+    let shown: Vec<String> = actual
+        .iter()
+        .zip(&expected)
+        .enumerate()
+        .filter(|(_, (a, e))| a != e)
+        .take(SHOWN_MISMATCHES)
+        .map(|(i, (a, e))| format!("#{i}: {:#010x} {:#010x}, expected {:#010x} {:#010x}", a[0], a[1], e[0], e[1]))
+        .collect();
+    tracing::info!(
+        matched,
+        cases = expected.len(),
+        mismatches = %shown.join("; "),
+        "half-float probe: native conversions checked"
+    );
+    Ok(matched)
+}
+
+fn run(device: &ID3D12Device, queue: &ID3D12CommandQueue, shader: &[u8], count: usize) -> Result<Vec<[u32; 2]>> {
+    let size = (count * size_of::<[u32; 2]>()) as u64;
+    let output = D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_UAV,
+        Anonymous: D3D12_ROOT_PARAMETER_0 {
+            Descriptor: D3D12_ROOT_DESCRIPTOR {
+                ShaderRegister: 0,
+                RegisterSpace: coroq_shader::emit::ROOT_CBV_SPACE,
+            },
+        },
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+    };
+    let root = root_signature_from_params(device, &[output])?;
+    let written = buffer(
+        device,
+        size,
+        D3D12_HEAP_TYPE_DEFAULT,
+        D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+        D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+    )?;
+    let readback = buffer(
+        device,
+        size,
+        D3D12_HEAP_TYPE_READBACK,
+        D3D12_RESOURCE_STATE_COPY_DEST,
+        D3D12_RESOURCE_FLAG_NONE,
+    )?;
+    unsafe {
+        let pso: ID3D12PipelineState = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: std::mem::transmute_copy(&root),
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: shader.as_ptr().cast(), BytecodeLength: shader.len() },
+            ..Default::default()
+        })?;
+        let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)?;
+        let list: ID3D12GraphicsCommandList =
+            device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, &pso)?;
+        let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE)?;
+        list.SetComputeRootSignature(&root);
+        list.SetComputeRootUnorderedAccessView(0, written.GetGPUVirtualAddress());
+        list.Dispatch(count as u32, 1, 1);
+        list.ResourceBarrier(&[transition(
+            &written,
+            D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+            D3D12_RESOURCE_STATE_COPY_SOURCE,
+        )]);
+        list.CopyBufferRegion(&readback, 0, &written, 0, size);
+        list.Close()?;
+        let lists = [Some(list.cast::<ID3D12CommandList>()?)];
+        let sent = super::queue_lock::serial(|| {
+            queue.ExecuteCommandLists(&lists);
+            queue.Signal(&fence, 1)
+        });
+        if let Err(e) = sent {
+            std::mem::forget((root, pso, written, readback, allocator, list, lists, fence));
+            return Err(e);
+        }
+        if fence.SetEventOnCompletion(1, HANDLE::default()).is_err() {
+            while fence.GetCompletedValue() < 1 {
+                std::thread::yield_now();
+            }
+        }
+        device.GetDeviceRemovedReason()?;
+        let mut mapped = std::ptr::null_mut();
+        let range = D3D12_RANGE { Begin: 0, End: size as usize };
+        readback.Map(0, Some(&range), Some(&mut mapped))?;
+        if mapped.is_null() {
+            readback.Unmap(0, Some(&D3D12_RANGE::default()));
+            return Err(Error::empty());
+        }
+        let words = std::slice::from_raw_parts(mapped.cast::<[u32; 2]>(), count).to_vec();
+        readback.Unmap(0, Some(&D3D12_RANGE::default()));
+        Ok(words)
+    }
+}
+
+fn buffer(
+    device: &ID3D12Device,
+    size: u64,
+    kind: D3D12_HEAP_TYPE,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+) -> Result<ID3D12Resource> {
+    let heap = D3D12_HEAP_PROPERTIES { Type: kind, ..Default::default() };
+    let desc = D3D12_RESOURCE_DESC { Flags: flags, ..crate::memory::alias_pool::buffer_desc(size) };
+    let mut made: Option<ID3D12Resource> = None;
+    unsafe { device.CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made)? };
+    made.ok_or_else(Error::empty)
+}

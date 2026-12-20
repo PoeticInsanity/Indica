@@ -1,0 +1,441 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::Win32::Graphics::Dxgi::Common::*;
+use windows::core::s;
+
+use super::design::{self, Tone, tokens};
+use super::panel::draw::{Rect, Rgba};
+use super::panel::gpu::Buffer;
+use crate::host::{Host, compile, transition};
+
+const SHADER: &str = r#"
+cbuffer Constants : register(b0) {
+    uint2 src; uint pitch; uint format;
+    uint2 dst; uint transfer; float white;
+    float sigma; float saturation; uint stride; uint unused;
+}
+ByteAddressBuffer from : register(t0);
+RWByteAddressBuffer to : register(u0);
+static const float3x3 BT2020_TO_BT709 = {
+    1.6604910, -0.5876411, -0.0728499,
+    -0.1245505, 1.1328999, -0.0083494,
+    -0.0181508, -0.1005789, 1.1187297
+};
+float3 pq_decode(float3 e) {
+    float3 p = pow(saturate(e), 1.0 / 78.84375);
+    return pow(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p), 1.0 / 0.1593017578125);
+}
+float3 soft(float3 x) {
+    return x <= 0.8 ? x : 0.8 + 0.2 * (1 - exp(-(x - 0.8) / 0.2));
+}
+float3 encode(float3 l) {
+    l = saturate(l);
+    return l <= 0.0031308 ? l * 12.92 : 1.055 * pow(l, 1.0 / 2.4) - 0.055;
+}
+float3 grabbed(uint x, uint y) {
+    uint at = y * pitch;
+    if (format == 3) {
+        uint2 v = from.Load2(at + x * 8);
+        return float3(f16tof32(v.x), f16tof32(v.x >> 16), f16tof32(v.y));
+    }
+    uint v = from.Load(at + x * 4);
+    if (format == 2) {
+        return float3(v & 1023, (v >> 10) & 1023, (v >> 20) & 1023) / 1023.0;
+    }
+    float3 c = float3(v & 255, (v >> 8) & 255, (v >> 16) & 255) / 255.0;
+    return format == 1 ? c.bgr : c;
+}
+float3 working(float3 c) {
+    if (transfer == 1) {
+        return encode(soft(max(c, 0)));
+    }
+    if (transfer == 2) {
+        float3 l = mul(BT2020_TO_BT709, pq_decode(c) / max(white, 1e-4));
+        return encode(soft(max(l, 0)));
+    }
+    return c;
+}
+float3 fetch(int x, int y) {
+    uint2 v = from.Load2((y * stride + x) * 8);
+    return float3(f16tof32(v.x), f16tof32(v.x >> 16), f16tof32(v.y));
+}
+void put(uint2 p, float3 c) {
+    to.Store2((p.y * stride + p.x) * 8, uint2(f32tof16(c.r) | (f32tof16(c.g) << 16), f32tof16(c.b) | (f32tof16(1.0) << 16)));
+}
+[numthreads(8, 8, 1)]
+void down(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= dst.x || id.y >= dst.y) {
+        return;
+    }
+    float3 sum = 0;
+    [unroll] for (uint j = 0; j < 4; j++) {
+        [unroll] for (uint i = 0; i < 4; i++) {
+            sum += grabbed(min(id.x * 4 + i, src.x - 1), min(id.y * 4 + j, src.y - 1));
+        }
+    }
+    put(id.xy, working(sum / 16.0));
+}
+float3 blur(int2 at, int2 step, int last) {
+    int r = (int)ceil(3.0 * sigma);
+    float k = -0.5 / (sigma * sigma);
+    float3 sum = 0;
+    float total = 0;
+    for (int d = -r; d <= r; d++) {
+        int2 p = at + step * d;
+        p = clamp(p, int2(0, 0), int2(dst) - 1);
+        float w = exp(d * d * k);
+        sum += w * fetch(p.x, p.y);
+        total += w;
+    }
+    return sum / total;
+}
+[numthreads(8, 8, 1)]
+void across(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= dst.x || id.y >= dst.y) {
+        return;
+    }
+    put(id.xy, blur(int2(id.xy), int2(1, 0), dst.x - 1));
+}
+[numthreads(8, 8, 1)]
+void along(uint3 id : SV_DispatchThreadID) {
+    if (id.x >= dst.x || id.y >= dst.y) {
+        return;
+    }
+    float3 c = blur(int2(id.xy), int2(0, 1), dst.y - 1);
+    float g = dot(c, float3(0.2126, 0.7152, 0.0722));
+    put(id.xy, saturate(g + (c - g) * saturation));
+}
+"#;
+
+const FACTOR: u32 = 4;
+const CONSTANTS: u32 = 12;
+const IDLE: Duration = Duration::from_secs(2);
+
+pub(crate) const PANEL: u32 = 0;
+pub(crate) const SMALL: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pane {
+    pub rect: Rect,
+    pub blur: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Look {
+    pub saturate: f32,
+    pub blur: f32,
+    pub refraction: f32,
+    pub bevel: f32,
+    pub tint: Tone,
+    pub sheen: u32,
+    pub ridge: u32,
+    pub glow: u32,
+    pub dense: u32,
+    pub rim: [u32; 4],
+    pub rim_opacity: f32,
+    pub near: [f32; 3],
+    pub near_tone: Tone,
+    pub far: [f32; 3],
+    pub far_tone: Tone,
+    pub hollow: Tone,
+    pub opaque: u32,
+    pub scrim: u32,
+    pub thumb: u32,
+}
+
+const fn packed(t: Tone) -> u32 {
+    Rgba::hex(t.rgb, t.alpha).0
+}
+
+const RIM_OPACITY: f32 = 0.85;
+
+macro_rules! look_of {
+    ($m:ident, $thumb:expr) => {{
+        use tokens::glass::$m as g;
+        Look {
+            saturate: g::SATURATE,
+            blur: g::frosted::BLUR,
+            refraction: g::REFRACTION,
+            bevel: g::BEVEL,
+            tint: g::frosted::TINT,
+            sheen: packed(g::SHEEN),
+            ridge: packed(g::TOP),
+            glow: packed(g::GLOW),
+            dense: packed(g::DENSE),
+            rim: [packed(g::RIM[0]), packed(g::RIM[1]), packed(g::RIM[2]), packed(g::RIM[4])],
+            rim_opacity: RIM_OPACITY,
+            near: [g::shadow::near::Y, g::shadow::near::BLUR, 0.0],
+            near_tone: g::shadow::near::COLOR,
+            far: [g::shadow::far::Y, g::shadow::far::BLUR, g::shadow::far::SPREAD],
+            far_tone: g::shadow::far::COLOR,
+            hollow: tokens::color::$m::HOLLOW,
+            opaque: packed(g::OPAQUE),
+            scrim: packed(tokens::color::$m::SCRIM),
+            thumb: packed($thumb),
+        }
+    }};
+}
+
+const DARK: Look = look_of!(dark, tokens::color::dark::THUMB);
+const LIGHT: Look = look_of!(light, tokens::color::light::THUMB);
+
+pub(crate) fn look() -> &'static Look {
+    if design::light() { &LIGHT } else { &DARK }
+}
+
+struct Kit {
+    root: ID3D12RootSignature,
+    down: ID3D12PipelineState,
+    across: ID3D12PipelineState,
+    along: ID3D12PipelineState,
+}
+
+unsafe impl Send for Kit {}
+unsafe impl Sync for Kit {}
+
+static KIT: OnceLock<Option<Kit>> = OnceLock::new();
+
+fn kit(host: &Host) -> Option<&'static Kit> {
+    KIT.get_or_init(|| match make(host) {
+        Ok(kit) => Some(kit),
+        Err(e) => {
+            tracing::warn!(error = %e, "overlay: no glass passes, the panels are drawn opaque");
+            None
+        }
+    })
+    .as_ref()
+}
+
+pub(crate) fn warm(host: &Host) {
+    let _ = kit(host);
+}
+
+fn make(host: &Host) -> windows::core::Result<Kit> {
+    let constants = D3D12_ROOT_PARAMETER {
+        ParameterType: D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS,
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+        Anonymous: D3D12_ROOT_PARAMETER_0 {
+            Constants: D3D12_ROOT_CONSTANTS { ShaderRegister: 0, RegisterSpace: 0, Num32BitValues: CONSTANTS },
+        },
+    };
+    let view = |kind: D3D12_ROOT_PARAMETER_TYPE| D3D12_ROOT_PARAMETER {
+        ParameterType: kind,
+        ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+        Anonymous: D3D12_ROOT_PARAMETER_0 { Descriptor: D3D12_ROOT_DESCRIPTOR { ShaderRegister: 0, RegisterSpace: 0 } },
+    };
+    let root = crate::host::root_signature_from_params(
+        &host.device,
+        &[constants, view(D3D12_ROOT_PARAMETER_TYPE_SRV), view(D3D12_ROOT_PARAMETER_TYPE_UAV)],
+    )?;
+    let pipeline = |entry: windows::core::PCSTR| -> windows::core::Result<ID3D12PipelineState> {
+        let code = compile(SHADER, entry, s!("cs_5_1"))?;
+        let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+            pRootSignature: unsafe { std::mem::transmute_copy(&root) },
+            CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+            ..Default::default()
+        };
+        unsafe { host.device.CreateComputePipelineState(&desc) }
+    };
+    Ok(Kit { down: pipeline(s!("down"))?, across: pipeline(s!("across"))?, along: pipeline(s!("along"))?, root })
+}
+
+struct Set {
+    grab: Arc<Buffer>,
+    a: Arc<Buffer>,
+    b: Arc<Buffer>,
+    used: Instant,
+}
+
+impl Set {
+    fn free(&self) -> bool {
+        Arc::strong_count(&self.grab) == 1 && Arc::strong_count(&self.a) == 1 && Arc::strong_count(&self.b) == 1
+    }
+}
+
+static POOL: Mutex<Vec<Set>> = Mutex::new(Vec::new());
+static HELD: AtomicBool = AtomicBool::new(false);
+
+fn take(host: &Host, grab: u64, side: u64) -> Option<(Arc<Buffer>, Arc<Buffer>, Arc<Buffer>)> {
+    let mut pool = POOL.lock().unwrap_or_else(|e| e.into_inner());
+    let now = Instant::now();
+    pool.retain(|s| !s.free() || now.duration_since(s.used) < IDLE);
+    let fit = pool
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.free() && s.grab.bytes() >= grab && s.a.bytes() >= side && s.b.bytes() >= side)
+        .min_by_key(|(_, s)| s.grab.bytes())
+        .map(|(i, _)| i);
+    let at = match fit {
+        Some(i) => i,
+        None => {
+            let room = |n: u64| (n + n / 4).next_multiple_of(64 << 10);
+            let set = Set {
+                grab: Arc::new(Buffer::card(host, room(grab))?),
+                a: Arc::new(Buffer::card(host, room(side))?),
+                b: Arc::new(Buffer::card(host, room(side))?),
+                used: now,
+            };
+            pool.push(set);
+            pool.len() - 1
+        }
+    };
+    let set = &mut pool[at];
+    set.used = now;
+    HELD.store(true, Ordering::Release);
+    Some((set.grab.clone(), set.a.clone(), set.b.clone()))
+}
+
+pub(crate) fn rest() {
+    if !HELD.load(Ordering::Acquire) {
+        return;
+    }
+    let Ok(mut pool) = POOL.try_lock() else { return };
+    let now = Instant::now();
+    pool.retain(|s| !s.free() || now.duration_since(s.used) < IDLE);
+    HELD.store(!pool.is_empty(), Ordering::Release);
+}
+
+pub(crate) struct Backdrop {
+    grab: Arc<Buffer>,
+    a: Arc<Buffer>,
+    b: Arc<Buffer>,
+    pub origin: [f32; 2],
+    pub step: f32,
+    pub stride: u32,
+    pub size: [u32; 2],
+}
+
+impl Backdrop {
+    pub(crate) fn address(&self) -> u64 {
+        self.a.address()
+    }
+
+    pub(crate) fn finish(&self, list: &ID3D12GraphicsCommandList) {
+        unsafe {
+            list.ResourceBarrier(&[
+                transition(self.a.resource(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON),
+                transition(self.b.resource(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON),
+                transition(self.grab.resource(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COMMON),
+            ]);
+        }
+    }
+
+    pub(crate) fn kept(&self) -> [Arc<Buffer>; 3] {
+        [self.grab.clone(), self.a.clone(), self.b.clone()]
+    }
+}
+
+fn layout(format: DXGI_FORMAT) -> Option<(u32, u32)> {
+    match format {
+        DXGI_FORMAT_R8G8B8A8_UNORM => Some((0, 4)),
+        DXGI_FORMAT_B8G8R8A8_UNORM | DXGI_FORMAT_B8G8R8X8_UNORM => Some((1, 4)),
+        DXGI_FORMAT_R10G10B10A2_UNORM => Some((2, 4)),
+        DXGI_FORMAT_R16G16B16A16_FLOAT => Some((3, 8)),
+        _ => None,
+    }
+}
+
+pub(crate) fn prepare(
+    host: &Host,
+    list: &ID3D12GraphicsCommandList,
+    back: &ID3D12Resource,
+    format: DXGI_FORMAT,
+    size: [u32; 2],
+    panes: &[Pane],
+) -> Option<Backdrop> {
+    if panes.is_empty() || design::reduced() {
+        return None;
+    }
+    let (code, bpp) = layout(format)?;
+    let kit = kit(host)?;
+    let blur = panes.iter().map(|p| p.blur).fold(0.0f32, f32::max).max(1.0);
+    let reach = (3.0 * blur).ceil() + FACTOR as f32;
+    let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+    for p in panes {
+        x0 = x0.min(p.rect.x - reach);
+        y0 = y0.min(p.rect.y - reach);
+        x1 = x1.max(p.rect.right() + reach);
+        y1 = y1.max(p.rect.bottom() + reach);
+    }
+    let x0 = x0.floor().clamp(0.0, size[0] as f32) as u32;
+    let y0 = y0.floor().clamp(0.0, size[1] as f32) as u32;
+    let x1 = x1.ceil().clamp(0.0, size[0] as f32) as u32;
+    let y1 = y1.ceil().clamp(0.0, size[1] as f32) as u32;
+    let (w, h) = (x1.saturating_sub(x0), y1.saturating_sub(y0));
+    if w < FACTOR || h < FACTOR {
+        return None;
+    }
+    let (qw, qh) = (w.div_ceil(FACTOR), h.div_ceil(FACTOR));
+    let pitch = (w * bpp).next_multiple_of(D3D12_TEXTURE_DATA_PITCH_ALIGNMENT);
+    let (grab, a, b) = take(host, u64::from(pitch) * u64::from(h), u64::from(qw) * u64::from(qh) * 8)?;
+    let (mode, white) = crate::presentation::hdr::painting(format);
+    let look = look();
+    let constants: [u32; CONSTANTS as usize] = [
+        w,
+        h,
+        pitch,
+        code,
+        qw,
+        qh,
+        mode,
+        (white / 10_000.0).to_bits(),
+        (blur / FACTOR as f32).max(0.5).to_bits(),
+        look.saturate.to_bits(),
+        qw,
+        0,
+    ];
+    let groups = [qw.div_ceil(8), qh.div_ceil(8)];
+    unsafe {
+        list.ResourceBarrier(&[
+            transition(back, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE),
+            transition(grab.resource(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST),
+        ]);
+        let to = D3D12_TEXTURE_COPY_LOCATION {
+            pResource: std::mem::transmute_copy(grab.resource()),
+            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 {
+                PlacedFootprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                    Offset: 0,
+                    Footprint: D3D12_SUBRESOURCE_FOOTPRINT { Format: format, Width: w, Height: h, Depth: 1, RowPitch: pitch },
+                },
+            },
+        };
+        let from = D3D12_TEXTURE_COPY_LOCATION {
+            pResource: std::mem::transmute_copy(back),
+            Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+        };
+        let area = D3D12_BOX { left: x0, top: y0, front: 0, right: x1, bottom: y1, back: 1 };
+        list.CopyTextureRegion(&to, 0, 0, 0, &from, Some(&area));
+        list.ResourceBarrier(&[
+            transition(back, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST),
+            transition(grab.resource(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+            transition(a.resource(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+            transition(b.resource(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+        ]);
+        list.SetComputeRootSignature(&kit.root);
+        list.SetComputeRoot32BitConstants(0, constants.len() as u32, constants.as_ptr().cast(), 0);
+        let pass = |pipeline: &ID3D12PipelineState, from: &Buffer, to: &Buffer| {
+            list.SetPipelineState(pipeline);
+            list.SetComputeRootShaderResourceView(1, from.address());
+            list.SetComputeRootUnorderedAccessView(2, to.address());
+            list.Dispatch(groups[0], groups[1], 1);
+        };
+        pass(&kit.down, &grab, &a);
+        list.ResourceBarrier(&[transition(a.resource(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE)]);
+        pass(&kit.across, &a, &b);
+        list.ResourceBarrier(&[
+            transition(b.resource(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+            transition(a.resource(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
+        ]);
+        pass(&kit.along, &b, &a);
+        list.ResourceBarrier(&[transition(a.resource(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE)]);
+    }
+    Some(Backdrop { grab, a, b, origin: [x0 as f32, y0 as f32], step: FACTOR as f32, stride: qw, size: [qw, qh] })
+}
