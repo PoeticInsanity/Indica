@@ -1,0 +1,86 @@
+&[
+    Code {
+        len: 34048,
+        fnv: 0x1e77_5929_6a0c_3ea4,
+        from: 0x6bc8,
+        to: 0x6bd4,
+        every_host: true,
+        words: &[
+            0x7E00_0F07,
+            0xD746_0000,
+            0x0401_0300,
+        ],
+    },
+    Code {
+        len: 34240,
+        fnv: 0xb45b_79d0_6f09_7bca,
+        from: 0x6ca8,
+        to: 0x6cb4,
+        every_host: true,
+        words: &[
+            0x7E0C_0F07,
+            0xD746_0006,
+            0x0419_0306,
+        ],
+    },
+    Code {
+        len: 65472,
+        fnv: 0xb1ff_1c27_7dc8_54c6,
+        from: 0xd468,
+        to: 0xd474,
+        every_host: true,
+        words: &[
+            0x7E0C_0F07,
+            0xD746_0006,
+            0x0419_0306,
+        ],
+    },
+    Code {
+        len: 30464,
+        fnv: 0xc46a_e4d2_728f_03c6,
+        from: 0x5de0,
+        to: 0x5dec,
+        every_host: true,
+        words: &[
+            0x7E00_0F07,
+            0xD746_0000,
+            0x0401_0300,
+        ],
+    },
+    Code {
+        len: 57152,
+        fnv: 0x819b_5549_368a_f520,
+        from: 0xb3f8,
+        to: 0xb404,
+        every_host: true,
+        words: &[
+            0x7E00_0F07,
+            0xD746_0000,
+            0x0401_0300,
+        ],
+    },
+    Code {
+        len: 65216,
+        fnv: 0x4c04_45ee_d773_4714,
+        from: 0xd370,
+        to: 0xd37c,
+        every_host: true,
+        words: &[
+            0x7E00_0F07,
+            0xD746_0000,
+            0x0401_0300,
+        ],
+    },
+    Code {
+        len: 14976,
+        fnv: 0xaaea_44c8_ba0b_0c9e,
+        from: 0x4ac,
+        to: 0x4b8,
+        every_host: true,
+        words: &[
+            0x7E22_0F0F,
+            0xD746_0011,
+            0x0445_0311,
+        ],
+    },
+]

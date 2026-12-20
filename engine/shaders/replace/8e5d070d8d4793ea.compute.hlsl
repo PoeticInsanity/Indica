@@ -10047,8 +10047,12 @@ void comp_main()
                             }
                             uint _37016 = rt_table_offset(_169 + 512u);
                             float _37020 = mad(asfloat(_37012), float(_243), float(_242));
+#ifdef KELVAROQ_CUT_REFLECTION_RECORDS
                             precise float _37021 = 3.0f * _37020;
                             uint _37025 = uint((_37020 == 0.0f) ? 0.0f : _37021);
+#else
+                            uint _37025 = 3u * uint(_37020);
+#endif
                             bool _37026 = 0u == _36934;
                             uint _37158;
                             uint _37159;

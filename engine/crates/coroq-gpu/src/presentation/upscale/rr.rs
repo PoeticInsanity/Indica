@@ -1202,7 +1202,50 @@ fn preset_of(value: Option<&str>) -> Option<u32> {
 }
 
 pub(crate) fn preset_for(performance: bool) -> u32 {
-    preset_for_with(preset(), performance)
+    let chosen = preset_for_with(preset(), performance);
+    let driver = nvidia_driver_number();
+    let preset = preset_for_driver(chosen, driver, preset_f_guard());
+    if preset != chosen {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            let drv = driver.unwrap_or(0);
+            tracing::warn!(
+                driver = format_args!("{}.{:02}", drv / 100, drv % 100),
+                "DLSS Ray Reconstruction: preset F needs NVIDIA driver 580.00 or later; preset E in its place \
+                 (COROQ_RR_PRESET_F_GUARD=0 keeps F)"
+            );
+        }
+    }
+    preset
+}
+
+const PRESET_F_MIN_DRIVER: u32 = 580_00;
+
+fn preset_f_guard() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var("COROQ_RR_PRESET_F_GUARD")
+            .ok()
+            .is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+    })
+}
+
+fn nvidia_driver_number() -> Option<u32> {
+    if crate::host::vendor() != 0x10de {
+        return None;
+    }
+    crate::host::driver_version().filter(|&v| v != 0).map(driver_number)
+}
+
+fn driver_number(version: u64) -> u32 {
+    (((version >> 16) & 0xffff) % 10 * 10_000 + (version & 0xffff)) as u32
+}
+
+fn preset_for_driver(preset: u32, driver: Option<u32>, guard: bool) -> u32 {
+    match driver {
+        Some(v) if guard && preset == PRESET_F && v > 0 && v < PRESET_F_MIN_DRIVER => PRESET_E,
+        _ => preset,
+    }
 }
 
 fn preset_for_with(asked: Option<u32>, performance: bool) -> u32 {
@@ -1328,11 +1371,17 @@ mod refusal_tests {
 
 #[cfg(test)]
 mod preset_tests {
-    use super::{PRESET_DEFAULT, PRESET_E, PRESET_F, preset_for_with, preset_of};
+    use super::{PRESET_DEFAULT, PRESET_E, PRESET_F, driver_number, preset_for_driver, preset_for_with, preset_of};
 
     #[test]
     fn the_quality_modes_get_e_and_the_performance_modes_f_when_not_set() {
         assert_eq!(preset_of(None), None);
+        assert_eq!(preset_for_driver(PRESET_F, Some(579_99), true), PRESET_E);
+        assert_eq!(preset_for_driver(PRESET_F, Some(580_00), true), PRESET_F);
+        assert_eq!(preset_for_driver(PRESET_F, Some(566_36), false), PRESET_F);
+        assert_eq!(preset_for_driver(PRESET_F, None, true), PRESET_F);
+        assert_eq!(preset_for_driver(PRESET_E, Some(566_36), true), PRESET_E);
+        assert_eq!(driver_number(0x0020_0000_000F_2034), 58_244);
         assert_eq!(preset_for_with(None, false), PRESET_E);
         assert_eq!(preset_for_with(None, true), PRESET_F);
         assert_eq!(preset_of(Some(" F ")), Some(PRESET_F));

@@ -252,10 +252,10 @@ fn second_bias() -> bool {
     *ON.get_or_init(|| {
         let on = std::env::var("COROQ_SECOND_LOD_BIAS")
             .ok()
-            .is_none_or(|v| v.trim() != "0");
+            .is_some_and(|v| v.trim() == "1");
         tracing::info!(
             on,
-            "samplers: the console's secondary LOD bias reaches the host's"
+            "samplers: the console's secondary LOD bias reaches the host's (COROQ_SECOND_LOD_BIAS: off by default, 1 on)"
         );
         on
     })

@@ -214,12 +214,29 @@ fn probe_latch_asked() -> bool {
     *ON.get_or_init(|| parse_probe_latch(std::env::var("COROQ_GI_PROBE_LATCH").ok().as_deref()))
 }
 
+fn parse_upscale_sync(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+fn upscale_sync_asked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| parse_upscale_sync(std::env::var("COROQ_RT_UPSCALE_SYNC").ok().as_deref()))
+}
+
+fn upscale_for_tier(tier: i32) -> u8 {
+    u8::from(tier != FULL_TIER)
+}
+
+const FULL_TIER: i32 = 3;
+const RETAIL_UPSCALE: u8 = 1;
+
 #[derive(Clone, Copy, Debug)]
 struct Sites {
     high: usize,
     ultra: usize,
     gi_rows: usize,
     gi_tier: usize,
+    upscale: usize,
     probe_clamp: usize,
     reflection: [usize; 8],
     illumination: [usize; 7],
@@ -235,6 +252,7 @@ impl Sites {
             ultra: at(t.rows[1]),
             gi_rows: at(t.rows[1]) - (GI_TIERS - 1) * GI_ROW,
             gi_tier: at(sites.gi_tier),
+            upscale: at(sites.upscale),
             probe_clamp: at(t.probe_clamp),
             reflection: t.reflection.map(at),
             illumination: t.illumination.map(at),
@@ -310,6 +328,8 @@ static SPACING_SAID: AtomicBool = AtomicBool::new(false);
 static SPACING_NEXT: AtomicU64 = AtomicU64::new(0);
 static RESET_HOOKED: AtomicBool = AtomicBool::new(false);
 static RESET_SEEN: AtomicBool = AtomicBool::new(false);
+static UPSCALE_SYNC: AtomicBool = AtomicBool::new(false);
+static UPSCALE_WROTE: AtomicU32 = AtomicU32::new(u32::MAX);
 
 unsafe fn read<T: Copy>(at: usize) -> T {
     unsafe { (at as *const T).read_volatile() }
@@ -608,6 +628,47 @@ fn place_probe_latch(base: usize, sites: &ReflectionSites) {
     }
 }
 
+fn place_upscale_sync(s: &Sites, grid_placed: bool) {
+    if !upscale_sync_asked() {
+        tracing::info!(
+            "reflections: the reflections' upscale switch is left to the title at every GI tier (COROQ_RT_UPSCALE_SYNC=0)"
+        );
+        return;
+    }
+    if grid_placed {
+        tracing::info!(
+            "reflections: the reflections' upscale switch follows the grid placed at the start, not the GI tier \
+             (COROQ_RT_UPSCALE_SYNC)"
+        );
+        return;
+    }
+    let retail: u8 = unsafe { read(s.upscale) };
+    if retail != RETAIL_UPSCALE {
+        tracing::warn!(
+            upscale = retail,
+            "reflections: the reflections' upscale switch is not the title's own 1; it is left as it is (COROQ_RT_UPSCALE_SYNC)"
+        );
+        return;
+    }
+    UPSCALE_SYNC.store(true, Relaxed);
+    tracing::info!(
+        "reflections: the reflections' upscale switch follows the GI tier, off at Ultra's full-resolution reflections \
+         and on below, at each reset and four times a second (COROQ_RT_UPSCALE_SYNC)"
+    );
+}
+
+unsafe fn sync_upscale(s: &Sites) {
+    if !UPSCALE_SYNC.load(Relaxed) {
+        return;
+    }
+    let tier: i32 = unsafe { read(s.gi_tier) };
+    let upscale = upscale_for_tier(tier);
+    unsafe { write(s.upscale, upscale) };
+    if UPSCALE_WROTE.swap(u32::from(upscale), Relaxed) != u32::from(upscale) {
+        tracing::info!(tier, upscale, "reflections: the reflections' upscale switch set for the running GI tier");
+    }
+}
+
 fn spacing_drifted(row: i32, live: i32) -> bool {
     row > 0 && live > 0 && live != row
 }
@@ -666,6 +727,8 @@ pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detac
     }
     RESET_HOOKED.store(at_reset, Relaxed);
     place_probe_latch(base, sites);
+    place_upscale_sync(&s, lists_detached);
+    unsafe { sync_upscale(&s) };
     let (m, chosen) = mode();
     let q2plus = experimental_asked();
     if coroq_gpu::raytracing::reflections::probes_guard_asked() {
@@ -741,11 +804,13 @@ pub fn at_reset() {
     } else if GUARD_READY.load(Relaxed) {
         unsafe { widen_retail_row(s) };
     }
+    unsafe { sync_upscale(s) };
 }
 
 pub fn frame() {
     let Some(s) = SITES.get() else { return };
     watch_spacing(s);
+    unsafe { sync_upscale(s) };
     if !TUNING.load(Relaxed) && !STOCK_OK.load(Relaxed) {
         return;
     }
@@ -834,6 +899,16 @@ mod tests {
         assert_eq!(effective_tune(OFF, false, RrDenoiser::Light, false), None);
         assert_eq!(effective_tune(OFF, false, RrDenoiser::Raw, true), Some((3, RAW)));
         assert_eq!(effective_tune(OFF, false, RrDenoiser::Stock, true), None);
+    }
+
+    #[test]
+    fn the_upscale_switch_follows_the_tier_unless_turned_off() {
+        assert!(parse_upscale_sync(None) && parse_upscale_sync(Some("1")) && parse_upscale_sync(Some(" on ")));
+        assert!(!parse_upscale_sync(Some("0")) && !parse_upscale_sync(Some(" OFF ")) && !parse_upscale_sync(Some("false")));
+        assert_eq!(upscale_for_tier(FULL_TIER), 0);
+        for tier in [0, 1, 2, -1, 4] {
+            assert_eq!(upscale_for_tier(tier), RETAIL_UPSCALE, "{tier}");
+        }
     }
 
     #[test]

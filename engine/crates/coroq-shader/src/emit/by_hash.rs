@@ -24,20 +24,44 @@ const REFLECTION_CACHE: &[Code] = include!("by_hash/reflection_cache.rs");
 const REFLECTION_CACHE_LDS: [(usize, u64, u32); 2] =
     [(8512, 0x425f_4f8e_ab8c_7578, 4608), (9728, 0x4a91_3b36_d8c4_f41d, 4608)];
 
+const REFLECTION_CACHE_SIBLINGS: &[Code] = include!("by_hash/reflection_cache_siblings.rs");
+
+const REFLECTION_CACHE_SIBLINGS_LDS: [(usize, u64, u32); 3] = [
+    (8512, 0x7e3c_ed6b_269c_dc97, 4608),
+    (7168, 0x1b47_fc62_14f0_1eab, 4608),
+    (6272, 0x9182_a516_b505_e2ab, 4608),
+];
+
+const REFLECTION_RECORDS: &[Code] = include!("by_hash/reflection_records.rs");
+
+fn reflection_records() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_REFLECTION_RECORDS").ok().as_deref()))
+}
+
 fn reflection_cache_fix() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| switch_from(std::env::var("COROQ_REFLECTION_CACHE_FIX").ok().as_deref()))
 }
 
+fn reflection_cache_siblings() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_REFLECTION_CACHE_SIBLINGS").ok().as_deref()))
+}
+
+fn widened_lds(len: usize, fnv: impl FnOnce() -> u64) -> Option<u32> {
+    let listed = || {
+        let resolves = reflection_cache_fix().then_some(REFLECTION_CACHE_LDS.as_slice());
+        let siblings = reflection_cache_siblings().then_some(REFLECTION_CACHE_SIBLINGS_LDS.as_slice());
+        resolves.into_iter().chain(siblings).flatten().filter(move |e| e.0 == len)
+    };
+    listed().next()?;
+    let fnv = fnv();
+    listed().find(|e| e.1 == fnv).map(|e| e.2)
+}
+
 pub(super) fn lds_bytes(code: &[u8], cs: &crate::native::ComputeIo) -> u32 {
-    let len = code.len();
-    if reflection_cache_fix() && REFLECTION_CACHE_LDS.iter().any(|e| e.0 == len) {
-        let fnv = code_key(code);
-        if let Some(e) = REFLECTION_CACHE_LDS.iter().find(|e| e.0 == len && e.1 == fnv) {
-            return e.2;
-        }
-    }
-    cs.lds_bytes()
+    widened_lds(code.len(), || code_key(code)).unwrap_or_else(|| cs.lds_bytes())
 }
 
 fn gi_ultra_probe_fix() -> bool {
@@ -100,6 +124,8 @@ fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
         .chain(SUN_TILE_PACK.iter().filter(move |r| matches(r) && sun_tile_pack()))
         .chain(GI_ULTRA_PROBES.iter().filter(move |r| matches(r) && gi_ultra_probe_fix()))
         .chain(REFLECTION_CACHE.iter().filter(move |r| matches(r) && reflection_cache_fix()))
+        .chain(REFLECTION_CACHE_SIBLINGS.iter().filter(move |r| matches(r) && reflection_cache_siblings()))
+        .chain(REFLECTION_RECORDS.iter().filter(move |r| matches(r) && reflection_records()))
         .filter(|r| r.every_host || super::host_uses_wave32())
         .chain(SHADOW_ATLAS.iter().filter(move |r| r.len == len && r.fnv == fnv && crate::shadow_atlas::enabled()))
         .chain(wide_tiles_for(len, fnv))
@@ -597,6 +623,20 @@ pub(super) fn rule(c: &Container) -> Option<Rule> {
 
 const RT_LOCAL_SHADOW_CLASSIFIER: u64 = 0x2620_6188_6907_2a85;
 
+const RESOLVE_VOLUMETRICS: u64 = 0x89ed_0b98_1f99_573c;
+
+const MATERIAL_TILES_INITIAL: u64 = 0xbad0_1f53_f532_48e5;
+
+fn resolve_volumetrics_wide() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_RESOLVE_VOLUMETRICS_WIDE").ok().as_deref()))
+}
+
+fn material_tiles_wide() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_MATERIAL_TILES_WIDE").ok().as_deref()))
+}
+
 const TILED_SHADOW_PAIRS: [u64; 11] = [
     0x804b_342c_b4b9_d1e9,
     0x65de_113e_23fa_4fdd,
@@ -625,6 +665,9 @@ fn rule_of(h: u64) -> Option<Rule> {
         return Some(if super::ssr_prepass_pairs() { Rule::LanePairs } else { Rule::WaveWide });
     }
     if h == RT_LOCAL_SHADOW_CLASSIFIER && !super::paired_shadows() {
+        return Some(Rule::WaveWide);
+    }
+    if (h == RESOLVE_VOLUMETRICS && resolve_volumetrics_wide()) || (h == MATERIAL_TILES_INITIAL && material_tiles_wide()) {
         return Some(Rule::WaveWide);
     }
     if super::tiled_shadows_stripped() && TILED_SHADOW_PAIRS.contains(&h) {
