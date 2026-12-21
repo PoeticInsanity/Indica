@@ -44,6 +44,91 @@ internal static class LauncherBatchChecks {
         }
         Console.WriteLine("crashRules: Application Error 1000 read by its values; driver, frame generation, overlay, instruction and Direct3D rules in order");
         PrimaryExceptions(need);
+        TitleAssertions(need);
+        RtssStacks(need);
+    }
+    static Shell.Crash ReadCrash(uint exit,string exception,string backtrace) {
+        var c = new Shell.Crash { EngineCode = unchecked((int)exit), Started = new DateTime(2026,12,19,10,0,0,DateTimeKind.Utc) };
+        Shell.ReadReport(c,new StringReader("cause: crash\nengine: coroq 0.3.1 e4925a6288be\nconsole: series-x\ntime: 2026-12-19T10:00:07Z\nsummary: The game crashed.\n\n"
+            + "thread: 42800 \"\"\n" + exception + "registers:\n  rip 0x0 rsp 0x0\n" + backtrace + "\nlast log lines (at most 200, oldest first):\n  frame 1234\n"));
+        return c;
+    }
+    static void TitleAssertions(Action<bool,string> need) {
+        const string image = "coroq-image-b99f876b74d4a77f.dll";
+        Func<string,uint,ulong,string> id = (module,code,offset) => {
+            var r = CrashRules.Match(new WindowsEvents.Fault { Module = module, Code = code, Offset = offset });
+            return r == null ? null : r.Id;
+        };
+        foreach (ulong offset in new ulong[]{ 0x1330a44, 0x1330a4a, 0x1ce6e13, 0x29defb1 })
+            need(id(image,CrashRules.Breakpoint,offset) == "damaged-archive" && id(image.ToUpperInvariant(),CrashRules.Breakpoint,offset) == "damaged-archive",
+                "the title's assertion at +0x" + offset.ToString("x") + " is a damaged archive");
+        need(id(image,CrashRules.Breakpoint,0x1330a45) == null && id(image,CrashRules.Breakpoint,0x2215c35) == null,"another offset of the title has no rule");
+        need(id(image,CrashRules.Access,0x1330a44) == null && id("ntdll.dll",CrashRules.Breakpoint,0x1330a44) == null && id("coroq-image-.dll",CrashRules.Breakpoint,0x1330a44) == null
+            && id("coroq-image-b99f.dll.bak",CrashRules.Breakpoint,0x1330a44) == null,"a breakpoint in the title's image only");
+        foreach (uint exit in new uint[]{ CrashRules.Breakpoint, 0xC0000409 }) {
+            var c = ReadCrash(exit,"exception: 0x80000003 (a breakpoint) at " + image + "+0x1330a44\n","backtrace:\n  #0  " + image + "+0x1330a44\n  #1  " + image + "+0x1330b10\n");
+            need(c.PrimaryApplies && c.Rule != null && c.Rule.Id == "damaged-archive" && c.Rule.Cause == "crashRuleArchive" && c.Rule.Steps.SequenceEqual(new[]{"crashStepRecopy"}),
+                "the report's assertion chooses the archive card (exit 0x" + exit.ToString("X") + ")");
+        }
+        var windows = new Shell.Crash { Fault = new WindowsEvents.Fault { Module = image, Code = CrashRules.Breakpoint, Offset = 0x1330a4a } };
+        windows.LookForFault();
+        need(windows.Rule != null && windows.Rule.Id == "damaged-archive","the Application Error of the same assertion");
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            need(l.T("crashRuleArchive").Contains(".rpf") && l.T("crashStepRecopy").Length > 0 && (code == "en" || l.T("crashStepRecopy") != new Locale("en","en").T("crashStepRecopy")),
+                "the archive card's words in " + code);
+        }
+        Console.WriteLine("crashRules: the title's assertions on a damaged .rpf archive name the archive card, in its image only, nine languages");
+    }
+    static void RtssStacks(Action<bool,string> need) {
+        const uint FastFail = 0xC0000409;
+        const string exception = "exception: 0xC0000005 (an access violation) at 0x7ffb522b0000\n  execute at 0x7ffb522b0000: nothing mapped there\n  parameters: 0x8 0x7ffb522b0000\n";
+        string[] frames = { "0x7ffb522b0000", "NvPresent64.dll+0x3844e", "NvPresent64.dll+0x388d1", "RTSSHooks64.dll+0x71ffb", "sl.dlss_g.dll+0x6756c",
+            "sl.dlss_g.dll+0x4fd25", "sl.dlss_g.dll+0x550ab", "sl.interposer.dll+0x29158", "coroq-engine.exe+0xd38bef", "KERNEL32.DLL+0x2dda7" };
+        Func<string[],string> stack = list => "backtrace:\n" + String.Concat(list.Select((f,i) => "  #" + i.ToString().PadRight(2) + " " + f + "\n"));
+        foreach (uint exit in new uint[]{ CrashRules.Access, FastFail }) {
+            var c = ReadCrash(exit,exception,stack(frames));
+            need(c.Frames.Count == CrashRules.StackFrames && c.Frames[0] == "0x7ffb522b0000" && c.Frames[7] == "sl.interposer.dll+0x29158","the first eight frames (" + String.Join(" ",c.Frames) + ")");
+            need(c.PrimaryApplies && c.Named.Module == null && c.Rule != null && c.Rule.Id == "rtss-frame-generation" && c.Rule.Cause == "crashRuleRtssFg"
+                && c.Rule.Steps.SequenceEqual(new[]{"crashStepRtss","crashStepFgOff"}) && c.Status == Journal.Hex(unchecked((int)exit)),
+                "NvPresent64, RTSSHooks64 and sl.dlss_g in a row choose the RTSS card (exit 0x" + exit.ToString("X") + ")");
+        }
+        var named = (string[])frames.Clone();
+        named[3] = "rtssHOOKS64.DLL+0x71ffb  sub_71f00+0xfb";
+        var symbol = ReadCrash(FastFail,exception,stack(named));
+        need(symbol.Rule != null && symbol.Rule.Id == "rtss-frame-generation","any case, a symbol after the frame");
+        foreach (string replacement in new[]{ "other.dll+0x71ffb", "FakeRTSSHooks64.dll+0x71ffb", "RTSSHooks64.dll+0xNO", "RTSSHooks64.dll", "title said: RTSSHooks64.dll+0x71ffb" }) {
+            var changed = (string[])frames.Clone();
+            changed[3] = replacement;
+            var c = ReadCrash(FastFail,exception,stack(changed));
+            need(c.Rule == null || c.Rule.Id != "rtss-frame-generation","not the sequence: " + replacement);
+        }
+        var late = new[]{ "0x1", "a.dll+0x1", "b.dll+0x1", "c.dll+0x1", "d.dll+0x1", "e.dll+0x1", "NvPresent64.dll+0x1", "RTSSHooks64.dll+0x1", "sl.dlss_g.dll+0x1" };
+        need(ReadCrash(FastFail,exception,stack(late)).Rule == null,"the sequence past the first eight frames");
+        string broken = stack(frames).Replace("  #2  NvPresent64.dll+0x388d1\n","  #2  NvPresent64.dll+0x388d1\n  other thread:\n");
+        var cut = ReadCrash(FastFail,exception,broken);
+        need(cut.Frames.Count == 3 && cut.Rule == null,"a line that is not a frame ends the stack (" + cut.Frames.Count + ")");
+        var skipped = ReadCrash(FastFail,exception,stack(frames).Replace("  #1  ","  #4  "));
+        need(skipped.Frames.Count == 1 && skipped.Rule == null,"frames are taken in order only");
+        var second = ReadCrash(FastFail,exception,stack(new[]{"0x1","x.dll+0x1"}) + "\nbacktrace:\n" + stack(frames).Substring("backtrace:\n".Length));
+        need(second.Frames.Count == 2 && second.Rule == null,"the first backtrace only");
+        var write = ReadCrash(FastFail,"exception: 0xC0000409 (a fail-fast) at other.dll+0x1234\n",stack(frames));
+        need(write.Rule == null || write.Rule.Id != "rtss-frame-generation","another exception than an access violation");
+        var other = ReadCrash(1,exception,stack(frames));
+        need(!other.PrimaryApplies && other.Rule == null,"another exit status never borrows the stack");
+        var windows = new Shell.Crash { Fault = new WindowsEvents.Fault { Module = "NvPresent64.dll", Code = CrashRules.Access, Offset = 0x3844e } };
+        windows.Frames.AddRange(frames);
+        windows.LookForFault();
+        need(windows.Rule != null && windows.Rule.Id == "driver","the Application Error alone has no stack");
+        need(CrashRules.RtssInFrameGeneration(new[]{"NvPresent64.dll+0x1","RTSSHooks64.dll+0x2","sl.dlss_g.dll+0x3"}) && !CrashRules.RtssInFrameGeneration(null)
+            && !CrashRules.RtssInFrameGeneration(new[]{"RTSSHooks64.dll+0x2","NvPresent64.dll+0x1","sl.dlss_g.dll+0x3"}),"the order of the three");
+        var english = new Locale("en","en");
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            need(l.T("crashRuleRtssFg").Contains("RTSS") && l.T("crashRuleRtssFg").Contains("DLSS") && l.T("crashStepRtss").Contains("RTSS") && l.T("crashStepRtss").Contains("MSI Afterburner")
+                && (code == "en" || (l.T("crashRuleRtssFg") != english.T("crashRuleRtssFg") && l.T("crashStepRtss") != english.T("crashStepRtss"))),"the RTSS card's words in " + code);
+        }
+        Console.WriteLine("crashRules: NvPresent64, RTSSHooks64 and sl.dlss_g in a row in the first eight frames of the report's stack name the RTSS and DLSS frame generation card, nine languages");
     }
     static void PrimaryExceptions(Action<bool,string> need) {
         const uint FastFail = 0xC0000409, FatalExit = 0x40000015;

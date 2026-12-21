@@ -48,8 +48,7 @@ internal static class PcReadiness {
     internal static readonly KeyValuePair<string,string>[] Remappers = {
         Pair("ds4windows","DS4Windows"), Pair("dsx","DSX"), Pair("rewasd","reWASD"), Pair("rewasdengine","reWASD"), Pair("x360ce","x360ce"),
         Pair("joytokey","JoyToKey"), Pair("antimicrox","AntiMicroX") };
-    internal static readonly KeyValuePair<string,string>[] Overlays = {
-        Pair("rtss","RivaTuner Statistics Server"), Pair("msiafterburner","MSI Afterburner") };
+    internal static readonly KeyValuePair<string,string>[] Overlays = { Pair("rtss","RivaTuner Statistics Server") };
     static KeyValuePair<string,string> Pair(string process,string name) { return new KeyValuePair<string,string>(process,name); }
 
     internal static PcFacts Read(Hardware hardware,IEnumerable<string> folders) {

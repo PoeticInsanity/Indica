@@ -83,6 +83,12 @@ internal static class PcReadinessChecks {
             need(unknown.Count == 0,"a state not read: no row in " + code);
         }
         need(PcReadiness.Found(PcReadiness.Remappers,new[]{"rewasd","rewasdengine"}).Count == 1,"one name per program");
+        var english = new Locale("en","en");
+        need(!PcReadiness.Rows(PcFacts.Sample(),english,null,null,new[]{"msiafterburner"}).Any(r => r.Key == "overlays"),"MSI Afterburner alone draws no overlay: no row");
+        foreach (var running in new[]{ new[]{"rtss"}, new[]{"msiafterburner","rtss"}, new[]{"RTSS","msiafterburner"} }) {
+            var overlay = PcReadiness.Rows(PcFacts.Sample(),english,null,null,running).Where(r => r.Key == "overlays").ToList();
+            need(overlay.Count == 1 && overlay[0].Value == "RivaTuner Statistics Server" && overlay[0].State == CheckState.Warn,"RTSS running: the overlay row names it alone (" + String.Join(",",running) + ")");
+        }
         need(PcReadiness.HvciFrom(0x400) && PcReadiness.HvciFrom(0xC01) && !PcReadiness.HvciFrom(0) && !PcReadiness.HvciFrom(0x801),"memory integrity from the kernel's enforcement bit only");
         need(PcReadiness.MissingRuntimes(@"Z:\nowhere",null).Length == PcReadiness.Runtimes.Length,"no runtime where there is none");
         string report = PcReadiness.Report(PcFacts.Sample(),@"C:\Games",null);

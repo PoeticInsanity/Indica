@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class CrashRules {
@@ -10,8 +11,9 @@ internal static class CrashRules {
         internal string Id, Cause, Subject;
         internal string[] Steps;
     }
-    internal const uint Access = 0xC0000005, Instruction = 0xC000001D;
+    internal const uint Access = 0xC0000005, Instruction = 0xC000001D, Breakpoint = 0x80000003;
     internal const string ModsHint = "mods";
+    internal const int StackFrames = 8;
     internal static bool WithoutModsFirst(bool modsLoaded,bool unsupported,bool game) { return modsLoaded && !unsupported && game; }
     static readonly string[] FrameGeneration = { "nvwgf2umx.dll", "sl.interposer.dll", "sl.dlss_g.dll", "nvngx_dlssg.dll", "mfgunlocker.dll",
         "amd_fidelityfx_dx12.dll", "amdxcffx64.dll", "libxess_fg.dll" };
@@ -20,11 +22,21 @@ internal static class CrashRules {
         {"nvspcap64.dll","NVIDIA overlay"}, {"owclient.dll","Overwolf"}, {"reshade64.dll","ReShade"}, {"obs-vulkan64.dll","OBS"},
         {"graphics-hook64.dll","OBS"}, {"medalhook64.dll","Medal"} };
     static readonly string[] Direct3D = { "d3d12core.dll", "d3d12.dll", "dxgi.dll", "d3d12sdklayers.dll" };
+    static readonly Dictionary<ulong,string> TitleAssertions = new Dictionary<ulong,string> {
+        {0x1330a44,"damaged-archive"}, {0x1330a4a,"damaged-archive"}, {0x1ce6e13,"damaged-archive"}, {0x29defb1,"damaged-archive"} };
+    static readonly string[] RtssWithFrameGeneration = { "nvpresent64.dll", "rtsshooks64.dll", "sl.dlss_g.dll" };
+    static readonly Regex TitleImage = new Regex(@"^(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll$",RegexOptions.IgnoreCase);
+    static readonly Regex Frame = new Regex(@"^\s+#([0-9]{1,2})\s+([a-z0-9._-]{1,96}\+0x[0-9a-f]{1,16}|0x[0-9a-f]{1,16})(?:\s|$)",RegexOptions.IgnoreCase);
 
-    internal static Rule Match(WindowsEvents.Fault fault) {
+    internal static Rule Match(WindowsEvents.Fault fault) { return Match(fault,null); }
+    internal static Rule Match(WindowsEvents.Fault fault,IList<string> frames) {
         if (fault == null) return null;
         string module = (fault.Module ?? "").ToLowerInvariant();
         string name;
+        if (fault.Code == Breakpoint && TitleImage.IsMatch(module) && TitleAssertions.TryGetValue(fault.Offset,out name))
+            return new Rule { Id = name, Cause = "crashRuleArchive", Steps = new[]{"crashStepRecopy"} };
+        if (fault.Code == Access && RtssInFrameGeneration(frames))
+            return new Rule { Id = "rtss-frame-generation", Cause = "crashRuleRtssFg", Steps = new[]{"crashStepRtss","crashStepFgOff"} };
         if (module == "amdxc64.dll") return new Rule { Id = "amd-compiler", Cause = "crashRuleAmdCompiler", Steps = new[]{"crashStepDriver","crashStepSeriesS"} };
         if (FrameGeneration.Contains(module)) return new Rule { Id = "frame-generation", Cause = "crashRuleFrameGen", Steps = new[]{"crashStepFgOff","crashStepDriver"} };
         if (Overlays.TryGetValue(module,out name)) return new Rule { Id = "overlay", Cause = "crashRuleOverlay", Subject = name, Steps = new[]{"crashStepOverlay"} };
@@ -34,6 +46,29 @@ internal static class CrashRules {
             || module.StartsWith("igd",StringComparison.Ordinal))
             return new Rule { Id = "driver", Cause = "crashRuleDriver", Steps = new[]{"crashStepDriver"} };
         return null;
+    }
+    internal static bool TakeFrame(List<string> frames,string line) {
+        if (frames == null || frames.Count >= StackFrames) return false;
+        var m = Frame.Match(line ?? "");
+        int index;
+        if (!m.Success || !Int32.TryParse(m.Groups[1].Value,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out index)
+            || index != frames.Count) return false;
+        frames.Add(m.Groups[2].Value);
+        return true;
+    }
+    internal static bool RtssInFrameGeneration(IList<string> frames) {
+        if (frames == null) return false;
+        int most = Math.Min(frames.Count,StackFrames);
+        for (int i = 0; i + RtssWithFrameGeneration.Length <= most; i++) {
+            bool all = true;
+            for (int k = 0; k < RtssWithFrameGeneration.Length && all; k++) all = ModuleOf(frames[i + k]) == RtssWithFrameGeneration[k];
+            if (all) return true;
+        }
+        return false;
+    }
+    static string ModuleOf(string location) {
+        int at = (location ?? "").IndexOf("+0x",StringComparison.OrdinalIgnoreCase);
+        return at > 0 ? location.Substring(0,at).ToLowerInvariant() : null;
     }
 }
 }

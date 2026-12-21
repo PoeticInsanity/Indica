@@ -41,8 +41,10 @@ internal sealed partial class Shell {
                 faultLooks++;
                 Fault = WindowsEvents.FindFault(Pid,Started,Started + Duration);
             }
-            Rule = CrashRules.Match(Named);
+            Rule = CrashRules.Match(Named,NamedFrames);
         }
+        internal readonly List<string> Frames = new List<string>();
+        internal List<string> NamedFrames { get { return PrimaryApplies ? Frames : null; } }
         internal static readonly uint[] TerminalCodes = { 3, 0x40000015, 0xC0000409 };
         internal bool PrimaryApplies {
             get {
@@ -85,14 +87,19 @@ internal sealed partial class Shell {
             return TitleWatchdog(reader,out exception);
         }
         internal static bool TitleWatchdog(TextReader reader,out string exception) {
+            return TitleWatchdog(reader,out exception,null);
+        }
+        internal static bool TitleWatchdog(TextReader reader,out string exception,List<string> frames) {
             exception = null;
             string line, block = null;
-            bool access = false, at = false, write = false, seen = false;
+            bool access = false, at = false, write = false, seen = false, stackDone = false;
+            int stacks = 0;
             for (int n = 0; n < BodyLines && (line = reader.ReadLine()) != null; n++) {
                 if (line.Trim().Length == 0) { block = null; continue; }
                 if (!Char.IsWhiteSpace(line[0])) {
                     int colon = line.IndexOf(':');
                     block = colon > 0 ? line.Substring(0,colon).Trim().ToLowerInvariant() : null;
+                    if (block == "backtrace") stacks++;
                     if (block != "exception") continue;
                     if (seen) { block = null; continue; }
                     seen = true;
@@ -103,7 +110,10 @@ internal sealed partial class Shell {
                     continue;
                 }
                 if (block == "exception" && WriteAtNull.IsMatch(line)) write = true;
-                else if (block == "backtrace" && FirstFrame.IsMatch(line) && WatchdogAt.IsMatch(line)) at = true;
+                else if (block == "backtrace") {
+                    if (FirstFrame.IsMatch(line) && WatchdogAt.IsMatch(line)) at = true;
+                    if (stacks == 1 && !stackDone && !CrashRules.TakeFrame(frames,line)) stackDone = true;
+                }
             }
             return access && at && write;
         }
@@ -158,9 +168,10 @@ internal sealed partial class Shell {
     internal static void ReadReport(Crash crash,TextReader reader) {
         ReadHead(crash,reader);
         string exception;
-        crash.Frozen = Crash.TitleWatchdog(reader,out exception);
+        crash.Frames.Clear();
+        crash.Frozen = Crash.TitleWatchdog(reader,out exception,crash.Frames);
         crash.Primary = Crash.PrimaryFrom(exception);
-        crash.Rule = CrashRules.Match(crash.Named);
+        crash.Rule = CrashRules.Match(crash.Named,crash.NamedFrames);
     }
     internal static readonly string[] KnownHints = {"nvidia-capture","pagefile"};
     internal static void ReadHead(Crash crash,TextReader reader) {
