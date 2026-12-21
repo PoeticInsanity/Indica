@@ -90,8 +90,10 @@ fn pressured(r: &Rules, level: u8, memory: Option<Figures>) -> bool {
     streaming_tight(r, level, memory) || memory.is_some_and(|f| f.over_budget())
 }
 
-fn fits_to_resume(r: &Rules, memory: Option<Figures>, sizes: [[u32; 2]; 2]) -> bool {
-    super::fits_budget(memory.map(|f| Figures { used: f.used.saturating_add(r.margin), ..f }), sizes)
+fn fits_to_resume(r: &Rules, memory: Option<Figures>, sizes: [[u32; 2]; 2], model: u64) -> bool {
+    let with = |bytes: u64| memory.map(|f| Figures { used: f.used.saturating_add(bytes), ..f });
+    super::fits_budget(with(r.margin), sizes)
+        && !over_by(with(super::texture_bytes(sizes).saturating_add(model)), r.over_slack)
 }
 
 #[derive(Default)]
@@ -149,12 +151,13 @@ pub(super) struct Pressure {
     resumed: Option<u64>,
     card: Strain,
     level: Strain,
+    model: Option<([u32; 2], u64)>,
 }
 
 pub(super) static PRESSURE: Mutex<Pressure> = Mutex::new(Pressure::NEW);
 
 impl Pressure {
-    const NEW: Self = Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW };
+    const NEW: Self = Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW, model: None };
 
     pub(super) fn blocked(
         &mut self,
@@ -178,7 +181,7 @@ impl Pressure {
                 return false;
             }
         }
-        let good = !bad && !running && fits_to_resume(r, memory, sizes);
+        let good = !bad && !running && fits_to_resume(r, memory, sizes, self.model_at(sizes[1]));
         let severe = over_by(memory, r.severe_over);
         if self.recovery(r, frame, severe).observe(r, frame, good, under_target(memory)) {
             self.recovery = None;
@@ -187,6 +190,14 @@ impl Pressure {
             return false;
         }
         true
+    }
+
+    pub(super) fn measured(&mut self, work: [u32; 2], model: u64) {
+        self.model = Some((work, model));
+    }
+
+    fn model_at(&self, work: [u32; 2]) -> u64 {
+        self.model.filter(|(at, _)| *at == work).map_or(0, |(_, model)| model)
     }
 
     fn recovery(&mut self, r: &Rules, frame: u64, severe: bool) -> &mut Recovery {
@@ -201,16 +212,12 @@ impl Pressure {
 
 #[cfg(test)]
 mod tests {
+    use super::super::texture_bytes;
     use super::*;
     use crate::memory::card_budget::pressure::{CALM, LOWER};
 
     fn figures(budget: u64, used: u64) -> Option<Figures> {
         Some(Figures { budget, system: budget, used, shared: 0 })
-    }
-
-    fn texture_bytes([size, work]: [[u32; 2]; 2]) -> u64 {
-        let pixels = |[w, h]: [u32; 2]| u64::from(w) * u64::from(h);
-        pixels(size) * 4 + pixels(work) * 8
     }
 
     #[test]
@@ -276,6 +283,35 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_feature_comes_back_only_where_its_measured_model_would_be_let_run() {
+        const MB: u64 = 1 << 20;
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let textures = texture_bytes(sizes);
+        assert_eq!(textures, 2560 * 1440 * 12);
+        let (budget, model) = (10_770 * MB, 544 * MB);
+        let r = &RIDE_OUT;
+        let with_it = |used: u64| figures(budget, used - textures - model);
+        assert!(fits_to_resume(r, with_it(budget - MB), sizes, model));
+        assert!(fits_to_resume(r, with_it(budget + r.over_slack), sizes, model));
+        assert!(!fits_to_resume(r, with_it(budget + r.over_slack + 1), sizes, model));
+        assert!(fits_to_resume(r, with_it(budget + r.over_slack + 1), sizes, 0), "not measured yet");
+        assert!(!fits_to_resume(r, None, sizes, model));
+
+        let mut p = Pressure::NEW;
+        p.measured(sizes[1], model);
+        assert_eq!([p.model_at(sizes[1]), p.model_at([1920, 1080])], [model, 0], "another size is not measured yet");
+        let severe = figures(budget, budget + r.severe_over + 1);
+        assert!(p.blocked(r, true, 0, CALM, severe, sizes));
+        let left = with_it(budget + r.severe_over + 1);
+        for frame in 1..4 * u64::from(r.slow) {
+            assert!(p.blocked(r, false, frame, CALM, left, sizes));
+        }
+        let at = 4 * u64::from(r.slow);
+        let resumed = (at..at + u64::from(r.slow)).find(|&frame| !p.blocked(r, false, frame, CALM, with_it(budget), sizes));
+        assert_eq!(resumed, Some(at + u64::from(r.slow) - 1));
+    }
+
+    #[test]
     fn running_nr_rides_out_short_pressure_and_pauses_on_lasting_or_severe() {
         let r = &RIDE_OUT;
         let size = [128, 128];
@@ -333,10 +369,10 @@ mod tests {
         assert!(!over_by(None, 0));
         assert!(!roomy(None, r.margin) && !roomy(figures(0, 0), r.margin));
 
-        assert!(!fits_to_resume(r, figures(need + r.margin - 1, 0), sizes));
-        assert!(fits_to_resume(r, figures(need + r.margin, 0), sizes));
+        assert!(!fits_to_resume(r, figures(need + r.margin - 1, 0), sizes, 0));
+        assert!(fits_to_resume(r, figures(need + r.margin, 0), sizes, 0));
         assert!(super::super::fits_budget(figures(need + 1, 0), sizes));
-        assert!(!fits_to_resume(r, None, sizes));
+        assert!(!fits_to_resume(r, None, sizes, 0));
     }
 
     #[test]
@@ -384,7 +420,7 @@ mod tests {
         let calm = figures(budget, 11_500 << 20);
         let over = figures(budget, budget + r.over_slack + 1);
         let near = figures(budget, budget - (r.margin + texture_bytes(sizes) + (1 << 20)));
-        assert!(under_target(calm) && !under_target(near) && fits_to_resume(r, near, sizes));
+        assert!(under_target(calm) && !under_target(near) && fits_to_resume(r, near, sizes, 0));
         assert!(!under_target(None) && !under_target(figures(0, 0)));
 
         let mut p = Pressure::NEW;

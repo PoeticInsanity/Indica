@@ -1660,6 +1660,7 @@ fn evaluate(
             });
         }
         FEATURES.fetch_add(1, Relaxed);
+        held(&pressure::PRESSURE).measured(work, model);
         tracing::info!(
             picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
             model = format_args!("{}x{}", work[0], work[1]),
