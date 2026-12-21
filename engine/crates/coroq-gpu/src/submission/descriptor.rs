@@ -9,6 +9,7 @@ use crate::device::object::{self, DESCRIPTOR_HEAP, E_INVALIDARG, HRESULT, Iid, O
 use crate::textures::resource::{Memory, PAGEABLE_IIDS};
 
 mod dynamic_slots;
+mod kept_views;
 mod slot_waits;
 pub(crate) mod host;
 pub(crate) mod hygiene;
@@ -729,7 +730,11 @@ fn view_table_shared() -> bool {
             std::env::var("COROQ_VIEW_TABLE_SHARED").ok().as_deref().map(str::trim),
             Some("0" | "off" | "false")
         );
-        tracing::info!(on, "view table: lookups by record share its lock (COROQ_VIEW_TABLE_SHARED)");
+        tracing::info!(
+            on,
+            "view table: lookups by record share its lock, and a thread reads again without it the views of resource \
+             objects it has read (COROQ_VIEW_TABLE_SHARED)"
+        );
         on
     })
 }
@@ -995,6 +1000,20 @@ fn mip_words(shape: u32, handle: u64) -> [u32; 2] {
 }
 
 impl Views {
+    fn read_at(&self, i: u32, generation: u32) -> Option<&View> {
+        let (view, current) = self.list.get(i as usize)?;
+        if *current != generation {
+            return None;
+        }
+        if let Some(read) = self.read.get(i as usize) {
+            let now = use_frame() as u32;
+            if read.load(std::sync::atomic::Ordering::Relaxed) != now {
+                read.store(now, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        Some(view)
+    }
+
     fn shape(&mut self, shape: Shape, h: u64) -> Option<u32> {
         let place = match shape_indexed(&shape, h) {
             Ok(n) => return Some(n),
@@ -1703,26 +1722,14 @@ pub(crate) fn forget(resource: usize) {
 
 fn view_at(i: u32, generation: u32) -> Option<View> {
     match generation >> KIND_SHIFT {
-        0 => {
-            let stamp = |views: &Views| -> Option<View> {
-                let (view, current) = views.list.get(i as usize)?;
-                if *current != generation {
-                    return None;
-                }
-                if let Some(read) = views.read.get(i as usize) {
-                    let now = use_frame() as u32;
-                    if !view_table_shared() || read.load(std::sync::atomic::Ordering::Relaxed) != now {
-                        read.store(now, std::sync::atomic::Ordering::Relaxed);
-                    }
-                }
-                Some(view.clone())
-            };
-            if view_table_shared() {
-                stamp(&VIEWS.read().unwrap_or_else(|e| e.into_inner()))
-            } else {
-                stamp(&views_mut())
+        0 if view_table_shared() => kept_views::find(i, generation).or_else(|| {
+            let view = VIEWS.read().unwrap_or_else(|e| e.into_inner()).read_at(i, generation).cloned()?;
+            if !ownerless_kind(entry_kind(&view)) {
+                kept_views::keep(i, generation, &view);
             }
-        }
+            Some(view)
+        }),
+        0 => views_mut().read_at(i, generation).cloned(),
         CONSTANT => Some(constant_of(i, generation)),
         PLACED | MIP => placed_of(i, generation),
         _ => None,
