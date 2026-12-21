@@ -211,11 +211,11 @@ internal sealed class Installation {
         if (check && !folder && exeName && !File.Exists(path)) throw new Problem("copyMoved");
         if (!folder && (!File.Exists(path) || !exeName)) throw new Problem("selectExe");
         var parent = new DirectoryInfo(folder ? path : Path.GetDirectoryName(path));
-        if (folder && !File.Exists(Path.Combine(parent.FullName,"MicrosoftGame.Config")) && File.Exists(Path.Combine(parent.FullName,"Content","MicrosoftGame.Config")))
+        if (folder && GameFolder.ManifestIn(parent.FullName) == null && GameFolder.ManifestIn(Path.Combine(parent.FullName,"Content")) != null)
             parent = new DirectoryInfo(Path.Combine(parent.FullName,"Content"));
         for (int level = 0; parent != null && (!folder || level <= 3); level++, parent = parent.Parent) {
-            string config = Path.Combine(parent.FullName,"MicrosoftGame.Config");
-            if (!File.Exists(config)) continue;
+            string config = GameFolder.ManifestIn(parent.FullName);
+            if (config == null) continue;
             var options = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4 * 1024 * 1024 };
             XDocument doc;
             try { using (var r = XmlReader.Create(config,options)) doc = XDocument.Load(r); }

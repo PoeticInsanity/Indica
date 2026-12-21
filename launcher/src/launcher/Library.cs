@@ -138,7 +138,7 @@ internal sealed class GamePackage {
         return name != null && GameFolder.Enabled && GameFolder.ExecutableName(doc,name) ? null : name;
     }
     internal static GamePackage Read(string root) {
-        string config = Path.Combine(root,"MicrosoftGame.Config");
+        string config = GameFolder.ManifestIn(root) ?? Path.Combine(root,GameFolder.Manifest);
         XDocument doc;
         try { using (var r = XmlReader.Create(config,Safe)) doc = XDocument.Load(r); }
         catch (XmlException) { throw new Problem("badManifest"); }

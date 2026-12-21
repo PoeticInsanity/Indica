@@ -11,7 +11,6 @@ namespace Coroq {
 internal static class GameSearch {
     internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(10);
     internal const int Depth = 3;
-    internal const string Manifest = "MicrosoftGame.Config";
     static readonly Regex LibraryPath = new Regex("\"path\"\\s+\"((?:[^\"\\\\]|\\\\.)+)\"",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static List<string> SteamLibraries(string vdf) {
@@ -48,7 +47,7 @@ internal static class GameSearch {
             var top = pending.Dequeue();
             try {
                 if ((File.GetAttributes(top.Key) & FileAttributes.ReparsePoint) != 0) continue;
-                if (File.Exists(Path.Combine(top.Key,Manifest))) { found.Add(top.Key); continue; }
+                if (GameFolder.ManifestIn(top.Key) != null) { found.Add(top.Key); continue; }
                 if (top.Value >= Depth) continue;
                 foreach (string sub in Directory.GetDirectories(top.Key)) pending.Enqueue(new KeyValuePair<string,int>(sub,top.Value + 1));
             } catch (Exception e) {

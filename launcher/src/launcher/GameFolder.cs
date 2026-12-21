@@ -11,7 +11,7 @@ namespace Coroq {
 internal static class GameFolder {
     internal const string Switch = "COROQ_GAME_FOLDER_CHECK";
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
-    internal const string Manifest = "MicrosoftGame.Config";
+    internal const string Manifest = "MicrosoftGame.Config", ManifestText = "MicrosoftGame.Config.txt";
     internal const int Depth = 3, MostFolders = 400;
     internal static readonly string[] Needed = { "Bink2Scarlett.dll", "libHttpClient.GDK.dll", "XboxBvhBuilder.dll", "amd_fidelityfx_loader_xbox.dll" };
     internal const string Ttpf = @"data\ttdb\graphics\ttdb_graphics.ttpf";
@@ -25,9 +25,25 @@ internal static class GameFolder {
         try {
             var folder = String.IsNullOrEmpty(image) ? null : new DirectoryInfo(Path.GetDirectoryName(image));
             for (int level = 0; folder != null && level <= Depth; level++, folder = folder.Parent)
-                if (File.Exists(Path.Combine(folder.FullName,Manifest))) return folder.FullName;
+                if (ManifestIn(folder.FullName) != null) return folder.FullName;
         } catch (Exception e) { if (!(Expected(e) || e is PathTooLongException || e is System.Security.SecurityException)) throw; }
         return null;
+    }
+    internal static string ManifestIn(string folder) {
+        if (String.IsNullOrEmpty(folder)) return null;
+        string primary = Path.Combine(folder,Manifest);
+        if (File.Exists(primary)) return primary;
+        string text = Path.Combine(folder,ManifestText);
+        string fallback = File.Exists(text) ? text : null;
+        try {
+            if (!Directory.Exists(folder)) return fallback;
+            foreach (string file in Directory.EnumerateFiles(folder,"MicrosoftGame.*")) {
+                string name = FileName(file);
+                if (String.Equals(name,Manifest,StringComparison.OrdinalIgnoreCase)) return file;
+                if (fallback == null && String.Equals(name,ManifestText,StringComparison.OrdinalIgnoreCase)) fallback = file;
+            }
+        } catch (Exception e) { if (!(Expected(e) || e is PathTooLongException || e is System.Security.SecurityException)) throw; }
+        return fallback;
     }
     internal static Contents Inspect(string root) {
         var found = new Contents();
@@ -78,7 +94,7 @@ internal static class GameFolder {
                     if (++opened > MostFolders) return found;
                     try {
                         if (Installation.Protected(child) || (File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0) continue;
-                        if (File.Exists(Path.Combine(child,Manifest))) found.Add(child);
+                        if (ManifestIn(child) != null) found.Add(child);
                         else next.Add(child);
                     } catch (Exception e) { if (!Expected(e)) throw; }
                 }

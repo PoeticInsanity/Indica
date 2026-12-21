@@ -64,7 +64,31 @@ internal static class GameFilesChecks {
                 && rows[0].Advice == l.T("adviceGameBuildMissing",GameFolder.Ttpf,GameFolder.TtpfBytes.ToString("N0",l.Culture)),"no build file: a warning in " + code);
         }
         need(GameFolder.Report(c).Contains(GameFolder.Ttpf + " missing"),"the log line without the build file");
-        Console.WriteLine("gameFiles: the folder of the manifest; the four GDK files whatever their case, a missing one a row that stops the game; the build file's size, another or none a warning; nine languages; the log line");
+        TextManifest(root,need);
+        Console.WriteLine("gameFiles: the folder of the manifest; the four GDK files whatever their case, a missing one a row that stops the game; the build file's size, another or none a warning; nine languages; the log line; the text copy of the manifest");
+    }
+    static void TextManifest(string root,Action<bool,string> need) {
+        string top = Directory.CreateDirectory(Path.Combine(root,"gameFilesText")).FullName;
+        string game = Directory.CreateDirectory(Path.Combine(top,"Title")).FullName;
+        string exe = Path.Combine(game,"title.exe");
+        File.WriteAllText(exe,"a stand-in");
+        string text = Path.Combine(game,"microsoftgame.config.TXT");
+        File.WriteAllText(text,"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        need(GameFolder.ManifestIn(Path.Combine(top,"nowhere")) == null && GameFolder.ManifestIn(null) == null && GameFolder.ManifestIn(top) == null,"no manifest: none found");
+        string found = GameFolder.ManifestIn(game);
+        need(found != null && String.Equals(GameFolder.FileName(found),GameFolder.ManifestText,StringComparison.OrdinalIgnoreCase),"the text copy found whatever its case");
+        need(GameFolder.RootOf(exe) == game,"the text copy marks the game folder");
+        need(GameSearch.Find(new[]{ top },() => false).SequenceEqual(new[]{ game }),"the search finds a folder with the text copy");
+        need(GameFolder.Below(top).SequenceEqual(new[]{ game }),"the folder below the choice found by its text copy");
+        var install = Installation.Select(game);
+        need(install.Root == game && Files.Names.Equals(install.Image,exe),"the text copy names the executable");
+        Directory.CreateDirectory(Path.Combine(game,GameFolder.Manifest));
+        found = GameFolder.ManifestIn(game);
+        need(found != null && String.Equals(GameFolder.FileName(found),GameFolder.ManifestText,StringComparison.OrdinalIgnoreCase),"a folder of the manifest's name is no manifest");
+        Directory.Delete(Path.Combine(game,GameFolder.Manifest));
+        File.WriteAllText(Path.Combine(game,"MICROSOFTGAME.CONFIG"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        found = GameFolder.ManifestIn(game);
+        need(found != null && String.Equals(GameFolder.FileName(found),GameFolder.Manifest,StringComparison.OrdinalIgnoreCase),"the manifest wins over its text copy");
     }
 }
 }

@@ -259,7 +259,7 @@ internal static class Diagnostics {
     }
     internal static bool InInstallation(string folder) {
         for (var d = new DirectoryInfo(folder); d != null; d = d.Parent)
-            if (File.Exists(Path.Combine(d.FullName,"MicrosoftGame.Config"))) return true;
+            if (GameFolder.ManifestIn(d.FullName) != null) return true;
         return false;
     }
     internal const int PresentsMost = 8 << 20;

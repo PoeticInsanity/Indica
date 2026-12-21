@@ -34,10 +34,14 @@ pub fn image_path(selection: &Path) -> Result<PathBuf> {
     let entries = fs::read_dir(&root)?
         .map(|entry| entry.map(|e| e.path()))
         .collect::<std::io::Result<Vec<_>>>()?;
-    let manifest = entries.iter().find(|p| {
-        p.file_name()
-            .is_some_and(|n| n.eq_ignore_ascii_case("MicrosoftGame.config"))
-    });
+    let named = |name: &str| {
+        entries.iter().find(|p| {
+            p.is_file()
+                && p.file_name()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(name))
+        })
+    };
+    let manifest = named("MicrosoftGame.config").or_else(|| named("MicrosoftGame.Config.txt"));
     let mut choices = if let Some(manifest) = manifest {
         let xml = fs::read_to_string(manifest)
             .context(say("cliReadManifest", "reading MicrosoftGame.config"))?;

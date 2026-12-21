@@ -378,7 +378,9 @@ mod launcher {
                 dialog.SetTitle(w!("Choose a folder"))?;
                 dialog.SetOptions(options | FOS_PICKFOLDERS)?;
                 if let Ok(start) = std::env::current_dir()
-                    && start.join("MicrosoftGame.config").is_file()
+                    && ["MicrosoftGame.config", "MicrosoftGame.Config.txt"]
+                        .iter()
+                        .any(|name| start.join(name).is_file())
                 {
                     let item: IShellItem =
                         SHCreateItemFromParsingName(&HSTRING::from(start.as_os_str()), None)?;

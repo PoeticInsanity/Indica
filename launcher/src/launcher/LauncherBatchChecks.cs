@@ -326,9 +326,9 @@ internal static class LauncherBatchChecks {
         need(libraries.Count == 2 && libraries[1] == @"D:\SteamLibrary" && libraries[0] == @"C:\Program Files (x86)\Steam","the Steam libraries (" + String.Join("|",libraries) + ")");
         string games = Path.Combine(root,"XboxGames");
         Directory.CreateDirectory(Path.Combine(games,"Title","Content"));
-        File.WriteAllText(Path.Combine(games,"Title","Content",GameSearch.Manifest),"<Game/>");
+        File.WriteAllText(Path.Combine(games,"Title","Content",GameFolder.Manifest),"<Game/>");
         Directory.CreateDirectory(Path.Combine(games,"Deep","a","b","c"));
-        File.WriteAllText(Path.Combine(games,"Deep","a","b","c",GameSearch.Manifest),"<Game/>");
+        File.WriteAllText(Path.Combine(games,"Deep","a","b","c",GameFolder.Manifest),"<Game/>");
         var found = GameSearch.Find(new[]{games},() => false);
         need(found.Count == 1 && found[0].EndsWith(@"Title\Content",StringComparison.OrdinalIgnoreCase),"three levels deep at most");
         need(GameSearch.Find(new[]{games},() => true).Count == 0,"stops when the time is up");
