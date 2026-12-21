@@ -2,7 +2,7 @@ use super::{HRESULT, OPT_MEMORY_SOURCE, OPT_ZLIB, Request, Scratch, SourceBytes}
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 
 const SHARDS: usize = 16;
 const MIB: usize = 1 << 20;
@@ -63,8 +63,126 @@ impl Shard {
     }
 }
 
+const SPARE_BYTES: usize = MIB;
+const SPARE_COUNT: usize = 64;
+
+struct Spares {
+    idle: Vec<Vec<u8>>,
+    bytes: usize,
+}
+
+static SPARE_TOTAL: AtomicUsize = AtomicUsize::new(0);
+static RELEASES: AtomicU64 = AtomicU64::new(0);
+static WORKER_SPARES: Mutex<Vec<Weak<Mutex<Spares>>>> = Mutex::new(Vec::new());
+
+impl Spares {
+    const fn new() -> Self {
+        Self { idle: Vec::new(), bytes: 0 }
+    }
+
+    fn remove(&mut self, at: usize) -> Vec<u8> {
+        let data = self.idle.remove(at);
+        self.bytes -= data.capacity();
+        SPARE_TOTAL.fetch_sub(data.capacity(), Relaxed);
+        data
+    }
+
+    fn take(&mut self, size: usize) -> Option<Vec<u8>> {
+        let (at, _) = self
+            .idle
+            .iter()
+            .enumerate()
+            .filter(|(_, data)| (size..=size + size / 8).contains(&data.capacity()))
+            .min_by_key(|(_, data)| data.capacity())?;
+        Some(self.remove(at))
+    }
+
+    fn put(&mut self, mut data: Vec<u8>) {
+        let capacity = data.capacity();
+        if !(1..=SPARE_BYTES).contains(&capacity) {
+            return;
+        }
+        while self.bytes + capacity > SPARE_BYTES || self.idle.len() == SPARE_COUNT {
+            drop(self.remove(0));
+        }
+        data.clear();
+        self.bytes += capacity;
+        SPARE_TOTAL.fetch_add(capacity, Relaxed);
+        self.idle.push(data);
+    }
+}
+
+impl Drop for Spares {
+    fn drop(&mut self) {
+        SPARE_TOTAL.fetch_sub(self.bytes, Relaxed);
+    }
+}
+
 thread_local! {
     static RETIRED: RefCell<Vec<Arc<Vec<u8>>>> = const { RefCell::new(Vec::new()) };
+    static SPARES: Arc<Mutex<Spares>> = {
+        let spares = Arc::new(Mutex::new(Spares::new()));
+        let mut workers = WORKER_SPARES.lock().unwrap_or_else(|e| e.into_inner());
+        workers.retain(|worker| worker.strong_count() != 0);
+        workers.push(Arc::downgrade(&spares));
+        spares
+    };
+}
+
+fn lock_spares(spares: &Mutex<Spares>) -> MutexGuard<'_, Spares> {
+    spares.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn reuse_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = super::switch_on(std::env::var("COROQ_INFLATE_REUSE").ok().as_deref());
+        tracing::info!(
+            on,
+            "dstorage: {} (COROQ_INFLATE_REUSE: on unless 0)",
+            if on {
+                "a block the decoded zlib working set lets go of is decoded into again by the same storage worker, up \
+                 to 1 MB each, taken from the working set's own budget"
+            } else {
+                "every decoded zlib block is a new allocation"
+            }
+        );
+        on
+    })
+}
+
+fn take_spare(size: usize, limit: usize) -> Option<Vec<u8>> {
+    if !reuse_on() {
+        return None;
+    }
+    let data = SPARES.with(|spares| lock_spares(spares).take(size))?;
+    (data.capacity() <= limit).then_some(data)
+}
+
+fn keep_spares(releases: u64, buffers: impl Iterator<Item = Vec<u8>>) {
+    if !reuse_on() || is_low_ram() {
+        return;
+    }
+    SPARES.with(|spares| {
+        let mut spares = lock_spares(spares);
+        if RELEASES.load(Relaxed) == releases {
+            buffers.for_each(|data| spares.put(data));
+        }
+    });
+}
+
+fn release_spares() -> usize {
+    RELEASES.fetch_add(1, Relaxed);
+    let workers = WORKER_SPARES.lock().unwrap_or_else(|e| e.into_inner());
+    workers
+        .iter()
+        .filter_map(Weak::upgrade)
+        .map(|spares| std::mem::replace(&mut *lock_spares(&spares), Spares::new()).bytes)
+        .sum()
+}
+
+fn beside_spares(budget: usize, spare: usize) -> usize {
+    budget.saturating_sub(spare.div_ceil(SHARDS))
 }
 
 fn insert_and_collect(
@@ -175,7 +293,7 @@ fn budget() -> usize {
         return limit;
     }
     static BYTES: OnceLock<usize> = OnceLock::new();
-    *BYTES.get_or_init(|| {
+    let whole = *BYTES.get_or_init(|| {
         let mb = std::env::var("COROQ_INFLATE_CACHE_MB")
             .ok()
             .and_then(|s| s.parse::<usize>().ok())
@@ -183,7 +301,8 @@ fn budget() -> usize {
             .min(2048);
         tracing::info!(mb, "dstorage: decoded zlib working set (COROQ_INFLATE_CACHE_MB)");
         mb * MIB / SHARDS
-    })
+    });
+    beside_spares(whole, SPARE_TOTAL.load(Relaxed))
 }
 
 static CACHE: OnceLock<[Mutex<Shard>; SHARDS]> = OnceLock::new();
@@ -191,7 +310,7 @@ static CACHED_BYTES: AtomicUsize = AtomicUsize::new(0);
 static RELEASE_PENDING: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn has_cached_bytes() -> bool {
-    CACHED_BYTES.load(Relaxed) > 0
+    CACHED_BYTES.load(Relaxed) > 0 || SPARE_TOTAL.load(Relaxed) > 0
 }
 
 pub(super) fn request_release() {
@@ -208,8 +327,9 @@ pub(super) fn take_release_request() -> bool {
 
 #[cold]
 fn release_decoded_bytes() -> usize {
+    let spare = release_spares();
     let Some(shards) = CACHE.get() else {
-        return 0;
+        return spare;
     };
     let mut released = 0usize;
     for shard in shards {
@@ -222,7 +342,7 @@ fn release_decoded_bytes() -> usize {
     if released > 0 {
         let _ = CACHED_BYTES.fetch_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(released)));
     }
-    released
+    released + spare
 }
 
 #[cold]
@@ -352,8 +472,11 @@ impl Miss {
         }
         let Some((key, limit)) = self.0 else { return };
         let size = key.size as usize;
-        let mut data = Vec::new();
-        if bytes.len() > size || data.try_reserve_exact(size).is_err() {
+        if bytes.len() > size {
+            return;
+        }
+        let mut data = take_spare(size, limit).unwrap_or_default();
+        if data.try_reserve_exact(size).is_err() {
             return;
         }
         data.extend_from_slice(bytes);
@@ -371,8 +494,13 @@ impl Miss {
             data.truncate(n);
             return Ok(Entry::Uncached(data));
         };
-        let mut data = allocate_output(request, Vec::try_reserve_exact, super::reclaim_memory)?;
+        let releases = RELEASES.load(Relaxed);
+        let mut data = match take_spare(size, limit) {
+            Some(data) => data,
+            None => allocate_output(request, Vec::try_reserve_exact, super::reclaim_memory)?,
+        };
         if inflate_uninit(&compressed, &mut data, size).is_err() {
+            keep_spares(releases, std::iter::once(data));
             return Ok(Entry::Replay(compressed));
         }
 
@@ -385,8 +513,10 @@ impl Miss {
             return decoded;
         }
         RETIRED.with_borrow_mut(|retired| {
+            let releases = RELEASES.load(Relaxed);
             let (before, after) = insert_and_collect(shard(&key), key, &decoded, limit, retired);
             record_cached_delta(before, after);
+            keep_spares(releases, retired.drain(..).filter_map(Arc::into_inner));
             retired.clear();
         });
         decoded
@@ -650,10 +780,7 @@ pub(super) mod tests {
     }
 
     fn compressed(len: usize) -> Vec<u8> {
-        let mut output = vec![0; zlib_rs::compress_bound(len)];
-        let (stream, code) = zlib_rs::compress_slice(&mut output, &vec![0x33; len], Default::default());
-        assert_eq!(code, zlib_rs::ReturnCode::Ok);
-        stream.to_vec()
+        packed(&vec![0x33; len])
     }
 
     fn compare(request: Request, key: Key, expected: Result<(), HRESULT>, cacheable: bool) -> Vec<u8> {
@@ -954,21 +1081,192 @@ pub(super) mod tests {
         assert_eq!((shard.used, shard.order.len(), shard.data.len()), (8, 1, 1));
     }
 
+    fn alone(child: &str) -> bool {
+        if std::env::var_os(child).is_some() {
+            return true;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
+            .env(child, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed;"),
+            "{stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        false
+    }
+
+    fn spare() -> (usize, usize) {
+        SPARES.with(|spares| {
+            let spares = lock_spares(spares);
+            assert_eq!(spares.bytes, spares.idle.iter().map(Vec::capacity).sum::<usize>());
+            assert!(spares.bytes <= SPARE_BYTES && spares.idle.len() <= SPARE_COUNT);
+            assert!(spares.idle.iter().all(Vec::is_empty));
+            (spares.idle.len(), spares.bytes)
+        })
+    }
+
+    fn packed(bytes: &[u8]) -> Vec<u8> {
+        let mut output = vec![0; zlib_rs::compress_bound(bytes.len())];
+        let (stream, code) = zlib_rs::compress_slice(&mut output, bytes, Default::default());
+        assert_eq!(code, zlib_rs::ReturnCode::Ok);
+        stream.to_vec()
+    }
+
+    fn decode(source: &[u8], size: usize, limit: usize) -> Arc<Vec<u8>> {
+        let (request, key) = memory_request(source, size);
+        match Miss(Some((key, limit))).serve(&request, SourceBytes::Memory(source)).unwrap() {
+            Entry::Decoded(data) => data,
+            _ => panic!("a valid stream is kept"),
+        }
+    }
+
+    #[test]
+    fn spare_buffers_fit_closely_and_stay_within_a_worker_s_bound() {
+        let mut spares = Spares::new();
+        let buffer = |capacity| {
+            let data = vec![0xa5; capacity];
+            assert_eq!(data.capacity(), capacity);
+            data
+        };
+        for capacity in [73_728, 65_536, 73_729] {
+            spares.put(buffer(capacity));
+        }
+        assert_eq!(spares.take(65_536).map(|d| (d.len(), d.capacity())), Some((0, 65_536)));
+        assert_eq!(spares.take(65_536).map(|d| d.capacity()), Some(73_728));
+        assert_eq!(spares.take(65_536), None);
+        assert_eq!(spares.take(73_730), None);
+        spares.put(buffer(SPARE_BYTES + 1));
+        spares.put(Vec::new());
+        assert_eq!((spares.idle.len(), spares.bytes), (1, 73_729));
+        for capacity in [4096, SPARE_BYTES - 4096, 8192] {
+            spares.put(buffer(capacity));
+        }
+        assert_eq!((spares.idle.len(), spares.bytes), (1, 8192));
+        for _ in 0..2 * SPARE_COUNT {
+            spares.put(buffer(4096));
+        }
+        assert_eq!((spares.idle.len(), spares.bytes), (SPARE_COUNT, SPARE_COUNT * 4096));
+    }
+
+    #[test]
+    fn spare_buffers_come_out_of_the_working_set_s_budget() {
+        for mb in [192, 512, 768] {
+            let shard = mb * MIB / SHARDS;
+            for spare in [0, 1, 65_536, MIB, 8 * MIB, 24 * MIB] {
+                let all = beside_spares(shard, spare) * SHARDS + spare;
+                assert!(all <= mb * MIB && all + SHARDS > mb * MIB, "{mb} MB with {spare} spare bytes: {all}");
+            }
+        }
+        assert_eq!(beside_spares(0, MIB), 0);
+    }
+
+    #[test]
+    fn blocks_let_go_are_decoded_into_again_without_changing_what_is_read() {
+        if !alone("COROQ_TEST_INFLATE_REUSED") {
+            return;
+        }
+        let size = 65_536;
+        let payload = |i: usize| -> Vec<u8> {
+            (0..if i % 3 == 2 { size / 2 } else { size }).map(|at| (at * 7 + at / 251 + i) as u8).collect()
+        };
+        let mut reused = 0;
+        for i in 0..96 {
+            let expected = payload(i);
+            let next = SPARES.with(|spares| lock_spares(spares).idle.first().map(|data| data.as_ptr()));
+            let data = decode(&packed(&expected), size, size);
+            assert_eq!(*data, expected);
+            assert_eq!(data.capacity(), size);
+            if let Some(next) = next {
+                assert_eq!(data.as_ptr(), next);
+                reused += 1;
+            }
+            drop(data);
+            assert!(spare().0 <= 1);
+            assert_eq!(SPARE_TOTAL.load(Relaxed), spare().1);
+        }
+        assert!(reused >= 95 - SHARDS, "{reused}");
+
+        let before = spare().0;
+        let mut bad = compressed(size);
+        *bad.last_mut().unwrap() ^= 1;
+        let (request, bad_key) = memory_request(&bad, size);
+        let entry = Miss(Some((bad_key, size))).serve(&request, SourceBytes::Memory(&bad)).unwrap();
+        assert!(matches!(entry, Entry::Replay(_)));
+        assert_eq!(spare().0, before.max(1));
+
+        let short = Key { size: size as u32, ..key(u64::MAX - 1) };
+        Miss(Some((short, size))).remember_stored(&[0x31; 100]);
+        assert_eq!(shard(&short).lock().unwrap().get(&short).unwrap().as_slice(), [0x31; 100]);
+
+        assert!(has_cached_bytes());
+        assert!(release_decoded_bytes() >= size);
+        assert_eq!((spare(), SPARE_TOTAL.load(Relaxed)), ((0, 0), 0));
+        assert!(!has_cached_bytes());
+    }
+
+    #[test]
+    fn a_block_still_being_copied_is_never_decoded_into() {
+        if !alone("COROQ_TEST_INFLATE_SHARED") {
+            return;
+        }
+        let size = 8192;
+        let held: Vec<_> = (0..64u8).map(|i| decode(&packed(&vec![i; size]), size, size)).collect();
+        assert_eq!(spare(), (0, 0));
+        for (i, data) in held.iter().enumerate() {
+            assert_eq!(data.as_slice(), vec![i as u8; size]);
+        }
+    }
+
+    #[test]
+    fn pressure_frees_the_buffers_of_parked_workers_at_once() {
+        if !alone("COROQ_TEST_INFLATE_PARKED") {
+            return;
+        }
+        let size = 65_536;
+        let one = || std::iter::once(Vec::with_capacity(size));
+        let (parked, resume) = (std::sync::Barrier::new(4), std::sync::Barrier::new(4));
+        std::thread::scope(|scope| {
+            let workers = [1, 2, 3usize].map(|count| {
+                let (parked, resume) = (&parked, &resume);
+                scope.spawn(move || {
+                    let releases = RELEASES.load(Relaxed);
+                    keep_spares(releases, (0..count).map(|_| Vec::with_capacity(size)));
+                    assert_eq!(spare(), (count, count * size));
+                    parked.wait();
+                    resume.wait();
+                    assert!(take_spare(size, size).is_none());
+                    keep_spares(releases, one());
+                    assert_eq!(spare(), (0, 0), "in use when memory was given back");
+                    LOW_RAM.set(Some(true));
+                    keep_spares(RELEASES.load(Relaxed), one());
+                    assert_eq!(spare(), (0, 0), "nothing is kept while RAM is low");
+                    LOW_RAM.set(Some(false));
+                    keep_spares(RELEASES.load(Relaxed), one());
+                    assert_eq!(spare(), (1, size));
+                    assert!(take_spare(size, size - 1).is_none(), "the working set would refuse it");
+                    keep_spares(RELEASES.load(Relaxed), one());
+                })
+            });
+            parked.wait();
+            let before = SPARE_TOTAL.load(Relaxed);
+            let released = release_decoded_bytes();
+            let after = SPARE_TOTAL.load(Relaxed);
+            resume.wait();
+            assert_eq!((before, released, after), (6 * size, 6 * size, 0));
+            for worker in workers {
+                worker.join().unwrap();
+            }
+        });
+        assert_eq!(SPARE_TOTAL.load(Relaxed), 0, "a worker that ended takes its buffers along");
+    }
+
     #[test]
     fn pressure_releases_cache_ownership_but_keeps_active_copies() {
-        const CHILD: &str = "COROQ_TEST_DSTORAGE_PRESSURE";
-        if std::env::var_os(CHILD).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", std::thread::current().name().unwrap(), "--nocapture"])
-                .env(CHILD, "1")
-                .output()
-                .unwrap();
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            assert!(
-                output.status.success() && stdout.contains("1 passed;"),
-                "{stdout}{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
+        if !alone("COROQ_TEST_DSTORAGE_PRESSURE") {
             return;
         }
 
