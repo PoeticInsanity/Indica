@@ -855,7 +855,13 @@ fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) {
         return;
     };
     let into = unsafe { std::slice::from_raw_parts_mut(data, len) };
-    if !crate::host::read_title(system as *const u8, into) {
+    let (read, how) = read_system(system, into);
+    match how {
+        SystemRead::InPlace => add(IN_PLACE, 1),
+        SystemRead::Faulted => add(IN_PLACE_FAULTED, 1),
+        SystemRead::Guarded => {}
+    }
+    if !read {
         add(UNREADABLE, 1);
     }
     let target = {
@@ -874,6 +880,67 @@ fn go_up(address: u64, id: u64, system: usize, len: usize, at: u64) {
         len: len as u64,
     });
     reservation.commit(&mut q);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SystemRead {
+    InPlace,
+    Faulted,
+    Guarded,
+}
+
+fn in_place_of(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+fn read_in_place() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = in_place_of(std::env::var("COROQ_PIECES_READ_IN_PLACE").ok().as_deref());
+        tracing::info!(
+            on,
+            "pieces: {} (COROQ_PIECES_READ_IN_PLACE: on unless 0)",
+            if on {
+                "a system copy in the streaming allocator's memory is copied where it is, and through the kernel only \
+                 where that faults"
+            } else {
+                "every system copy is read through the kernel"
+            }
+        );
+        on
+    })
+}
+
+fn read_system(system: usize, into: &mut [u8]) -> (bool, SystemRead) {
+    let in_arena = crate::memory::pager::in_arena(system, into.len()) && read_in_place();
+    read_system_by(
+        system as *const u8,
+        into,
+        in_arena,
+        |from, to, len| {
+            #[cfg(feature = "diagnostics")]
+            crate::memory::regions::read_any(from as usize, len);
+            crate::memory::safe_copy::copy_known(from, to, len)
+        },
+        crate::host::read_title,
+    )
+}
+
+fn read_system_by(
+    from: *const u8,
+    into: &mut [u8],
+    in_arena: bool,
+    in_place: impl FnOnce(*const u8, *mut u8, usize) -> bool,
+    guarded: impl FnOnce(*const u8, &mut [u8]) -> bool,
+) -> (bool, SystemRead) {
+    if in_arena && in_place(from, into.as_mut_ptr(), into.len()) {
+        return (true, SystemRead::InPlace);
+    }
+    let read = guarded(from, into);
+    if !read {
+        into.fill(0);
+    }
+    (read, if in_arena { SystemRead::Faulted } else { SystemRead::Guarded })
 }
 
 fn wait_for_room(len: u64) -> PreparingGuard<'static> {
@@ -1191,7 +1258,9 @@ mod at {
     pub(super) const ENDED_NO_PIECE: usize = 53;
     pub(super) const COPY_WAITS: usize = 54;
     pub(super) const RECTS_GONE: usize = 55;
-    pub(super) const COUNTS: usize = 56;
+    pub(super) const IN_PLACE: usize = 56;
+    pub(super) const IN_PLACE_FAULTED: usize = 57;
+    pub(super) const COUNTS: usize = 58;
 }
 use at::*;
 
@@ -1365,7 +1434,8 @@ pub(crate) fn report(frames: f64) {
          buffers made {:.3}, own buffers made {:.3}; now \
          {live} pieces ({} MB), {large} large buffers, {own} own buffers, {resting} spaces waiting, {:.1} MB up \
          waiting; refused (served from title memory) {}: no slot {}, no buffer {}; upload memory refused {}, reads \
-         not all there {}, waits for upload memory {:.2} ({:.2} gave up after 1 s)",
+         not all there {}, system copies read in place {:.2} (of them faulted and read through the kernel {}), waits \
+         for upload memory {:.2} ({:.2} gave up after 1 s)",
         per(MADE),
         per(MADE + 1),
         per(MADE + 2),
@@ -1392,6 +1462,8 @@ pub(crate) fn report(frames: f64) {
         c[NO_BUFFER],
         c[NO_UPLOAD],
         c[UNREADABLE],
+        per(IN_PLACE) + per(IN_PLACE_FAULTED),
+        c[IN_PLACE_FAULTED],
         per(WAITS),
         per(WAIT_TIMEOUTS),
     );
