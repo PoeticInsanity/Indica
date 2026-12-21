@@ -68,16 +68,19 @@ pub(super) fn newest(newest: &AtomicU64, seq: u64) -> bool {
     true
 }
 
-pub(super) fn send(shadow: &Arc<Shadow>) {
+fn cut<T>(
+    shadow: &Shadow,
+    len: u64,
+    cut: impl FnOnce(&mut super::Sends) -> T,
+) -> Option<(crate::memory::staging::Piece, T)> {
     let mut made: Option<crate::memory::staging::Made> = None;
-    let (piece, seq) = loop {
+    loop {
         let mut sends = sends();
-        match sends.staging.cut_from(shadow.len, &mut made) {
+        match sends.staging.cut_from(len, &mut made) {
             Ok(piece) => {
-                sends.seq += 1;
-                let seq = sends.seq;
-                super::object_direct::queued(shadow);
-                break (piece, seq);
+                let cut = cut(&mut sends);
+                drop(sends);
+                return Some((piece, cut));
             }
             Err(want) => {
                 drop(sends);
@@ -86,20 +89,30 @@ pub(super) fn send(shadow: &Arc<Shadow>) {
                     Some(m) => made = Some(m),
                     None => {
                         no_upload(shadow);
-                        return;
+                        return None;
                     }
                 }
             }
         }
-    };
-    drop(made);
+    }
+}
+
+pub(super) fn send(shadow: &Arc<Shadow>) -> bool {
+    let cut = cut(shadow, shadow.len, |sends| {
+        sends.seq += 1;
+        super::object_direct::queued(shadow);
+        sends.seq
+    });
+    let Some((piece, seq)) = cut else { return false };
     let len = shadow.len;
+    let mut all_read = true;
     let into = unsafe { std::slice::from_raw_parts_mut(piece.data, len as usize) };
     #[cfg(feature = "diagnostics")]
     let beside = shadow.uploaded.is_some().then(|| {
         let mut beside = vec![0u8; len as usize];
         if !crate::host::read_title(shadow.start as *const u8, &mut beside) {
             beside.fill(0);
+            all_read = false;
         }
         into.copy_from_slice(&beside);
         beside
@@ -110,6 +123,7 @@ pub(super) fn send(shadow: &Arc<Shadow>) {
     let read = false;
     if !read && !crate::host::read_title(shadow.start as *const u8, into) {
         into.fill(0);
+        all_read = false;
     }
     #[cfg(test)]
     pause_after_read();
@@ -118,7 +132,7 @@ pub(super) fn send(shadow: &Arc<Shadow>) {
         sends.staging.taken(piece.arena, 0);
         drop(sends);
         SUPERSEDED.fetch_add(1, Ordering::Relaxed);
-        return;
+        return false;
     }
     match &shadow.uploaded {
         Some(object) => {
@@ -143,8 +157,39 @@ pub(super) fn send(shadow: &Arc<Shadow>) {
     }
     let crate::memory::staging::Piece { buffer: upload, offset, arena, .. } = piece;
     let dst_at = shadow.base_offset();
-    sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len, arena });
+    sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len, parts: Vec::new(), arena });
     OWNED_WAITING.store(true, Ordering::Release);
+    all_read
+}
+
+pub(super) fn send_pieces(shadow: &Arc<Shadow>, pieces: &[(usize, usize)], bytes: u64) -> bool {
+    if let Some(all_read) = super::object_direct::pieces_written(shadow, pieces, bytes) {
+        return all_read;
+    }
+    let Some((piece, ())) = cut(shadow, bytes, |_| ()) else { return false };
+    let into = unsafe { std::slice::from_raw_parts_mut(piece.data, bytes as usize) };
+    let parts = super::object_pages::parts(pieces, shadow.start as usize);
+    let mut at = 0;
+    let all_read = pieces.iter().all(|&(from, to)| {
+        let run = &mut into[at..at + (to - from)];
+        at += to - from;
+        crate::host::read_title(from as *const u8, run)
+    });
+    let crate::memory::staging::Piece { buffer: upload, offset, arena, .. } = piece;
+    let mut sends = sends();
+    if !all_read {
+        sends.staging.taken(arena, 0);
+        return false;
+    }
+    let dst_at = shadow.base_offset();
+    sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len: bytes, parts, arena });
+    super::object_direct::queued(shadow);
+    OWNED_WAITING.store(true, Ordering::Release);
+    drop(sends);
+    if let Some(object) = &shadow.uploaded {
+        crate::memory::buffer_objects::sent_pieces(object, bytes);
+    }
+    true
 }
 
 #[cfg(test)]

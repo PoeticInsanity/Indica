@@ -76,6 +76,15 @@ pub(crate) fn sent(object: &Object, why: Sent, bytes: &[u8]) {
     }
 }
 
+#[inline]
+pub(crate) fn sent_pieces(object: &Object, bytes: u64) {
+    if enabled() {
+        let mut history = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
+        history.totals.bytes += bytes;
+        history.last.remove(&(std::ptr::from_ref(object) as usize));
+    }
+}
+
 impl Drop for Object {
     fn drop(&mut self) {
         if enabled() {

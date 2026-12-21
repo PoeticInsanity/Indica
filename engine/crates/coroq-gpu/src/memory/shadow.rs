@@ -10,6 +10,8 @@ mod relay;
 mod runs;
 mod taken_upload;
 mod object_direct;
+mod object_pages;
+pub(crate) use object_pages::{line as object_pages_line, object_bytes_changed, object_bytes_come_late};
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -53,6 +55,7 @@ pub(crate) struct Shadow {
     lines: Option<Lines>,
     uploaded: Option<Arc<crate::memory::buffer_objects::Object>>,
     object_direct: Option<Box<object_direct::Direct>>,
+    object_pages: Option<Box<object_pages::Pages>>,
     readback: Option<Arc<crate::memory::copy_back::readbacks::Readback>>,
     held: crate::memory::finals::Held,
     direct: Option<crate::memory::hybrid::direct_reads::Opened>,
@@ -1536,6 +1539,7 @@ impl Shadow {
             lines: None,
             uploaded: None,
             object_direct: None,
+            object_pages: None,
             readback: None,
             held: Default::default(),
             direct: None,
@@ -1747,6 +1751,7 @@ impl Shadow {
         };
         *shadow.watched.get_mut() = NOT_WATCHED;
         shadow.owned = true;
+        shadow.object_pages = object_pages::Pages::of(object.len);
         shadow.uploaded = Some(object);
         UPLOADED_LIVE[0].fetch_add(1, Ordering::Relaxed);
         UPLOADED_LIVE[1].fetch_add(shadow.copy_width(), Ordering::Relaxed);
@@ -3262,14 +3267,26 @@ pub(crate) fn object_written(object: &Arc<crate::memory::buffer_objects::Object>
             .and_then(|(_, e)| e.shadow.clone())
             .filter(|s| s.uploaded.is_some())
     };
-    match shadow {
-        Some(shadow) if shadow.direct.is_some() => crate::memory::buffer_objects::Closed::Sent,
-        Some(shadow) => {
-            let _census = super::census_paths::scope(super::census_paths::Caller::Object);
-            owned_upload(&shadow, Upload::Written);
-            crate::memory::buffer_objects::Closed::Sent
+    let Some(shadow) = shadow else {
+        return crate::memory::buffer_objects::Closed::BeforeUse;
+    };
+    if shadow.direct.is_some() {
+        return crate::memory::buffer_objects::Closed::Sent(object.len as u64);
+    }
+    let _census = super::census_paths::scope(super::census_paths::Caller::Object);
+    let whole = || owned_upload(&shadow, Upload::Written);
+    let Some(pages) = &shadow.object_pages else {
+        whole();
+        return crate::memory::buffer_objects::Closed::Sent(shadow.len);
+    };
+    let written = |pieces: &[(usize, usize)], bytes| taken_upload::send_pieces(&shadow, pieces, bytes);
+    match pages.close(object.start, object.start + object.len, object.in_class(), whole, written).bytes() {
+        0 => {
+            #[cfg(feature = "diagnostics")]
+            crate::memory::buffer_objects::check::now(object);
+            crate::memory::buffer_objects::Closed::Unchanged
         }
-        None => crate::memory::buffer_objects::Closed::BeforeUse,
+        sent => crate::memory::buffer_objects::Closed::Sent(sent as u64),
     }
 }
 
@@ -3348,12 +3365,17 @@ pub(crate) struct OwnedSend {
     pub(crate) dst_at: u64,
     pub(crate) offset: u64,
     pub(crate) len: u64,
+    parts: Vec<(u64, u64)>,
     arena: Option<usize>,
 }
 
 impl OwnedSend {
     pub(crate) fn own_buffer(&self) -> bool {
         self.arena.is_none()
+    }
+
+    pub(crate) fn runs(&self) -> impl Iterator<Item = object_pages::Run> + '_ {
+        object_pages::runs(self.dst_at, self.offset, self.len, &self.parts)
     }
 }
 
@@ -3388,21 +3410,22 @@ fn first_sends(
     Ok((sends, piece))
 }
 
-fn owned_upload(shadow: &Arc<Shadow>, why: Upload) {
+fn owned_upload(shadow: &Arc<Shadow>, why: Upload) -> bool {
     if shadow.direct.is_some() {
-        return;
+        return true;
     }
-    if matches!(why, Upload::Written) && shadow.object_direct.is_some() && object_direct::written(shadow) {
-        return;
+    if matches!(why, Upload::Written)
+        && let Some(read) = object_direct::written(shadow)
+    {
+        return read;
     }
     if taken_upload::reads_unlocked(shadow, why) {
-        taken_upload::send(shadow);
-        return;
+        return taken_upload::send(shadow);
     }
-    owned_upload_locked(shadow, why);
+    owned_upload_locked(shadow, why)
 }
 
-fn owned_upload_locked(shadow: &Arc<Shadow>, why: Upload) {
+fn owned_upload_locked(shadow: &Arc<Shadow>, why: Upload) -> bool {
     let mut made: Option<crate::memory::staging::Made> = None;
     loop {
         let mut sends = crate::diag::lock_waits::lock(
@@ -3411,9 +3434,9 @@ fn owned_upload_locked(shadow: &Arc<Shadow>, why: Upload) {
         );
         match sends.staging.cut_from(shadow.len, &mut made) {
             Ok(piece) => {
-                owned_upload_held(sends, piece, shadow, why);
+                let read = owned_upload_held(sends, piece, shadow, why);
                 drop(made);
-                return;
+                return read;
             }
             Err(want) => {
                 drop(sends);
@@ -3422,7 +3445,7 @@ fn owned_upload_locked(shadow: &Arc<Shadow>, why: Upload) {
                     Some(m) => made = Some(m),
                     None => {
                         no_upload(shadow);
-                        return;
+                        return false;
                     }
                 }
             }
@@ -3447,8 +3470,9 @@ fn owned_upload_held(
     piece: crate::memory::staging::Piece,
     shadow: &Arc<Shadow>,
     why: Upload,
-) {
+) -> bool {
     let len = shadow.len;
+    let mut read = true;
     let crate::memory::staging::Piece { buffer: upload, offset, data, arena } = piece;
     let into = unsafe { std::slice::from_raw_parts_mut(data, len as usize) };
     match &shadow.uploaded {
@@ -3462,6 +3486,7 @@ fn owned_upload_held(
                 let mut beside = vec![0u8; len as usize];
                 if !crate::host::read_title(shadow.start as *const u8, &mut beside) {
                     beside.fill(0);
+                    read = false;
                 }
                 into.copy_from_slice(&beside);
                 crate::memory::buffer_objects::sent(object, why, &beside);
@@ -3470,6 +3495,7 @@ fn owned_upload_held(
             {
                 if !crate::host::read_title(shadow.start as *const u8, into) {
                     into.fill(0);
+                    read = false;
                 }
                 crate::memory::buffer_objects::sent(object, why, into);
             }
@@ -3481,6 +3507,7 @@ fn owned_upload_held(
                 into.copy_from_slice(&beside);
             } else if !crate::host::read_title(shadow.start as *const u8, into) {
                 into.fill(0);
+                read = false;
             }
             if !matches!(why, Upload::Readback) {
                 let i = why as usize * 2;
@@ -3494,9 +3521,10 @@ fn owned_upload_held(
     sends.seq += 1;
     shadow.newest_upload.store(sends.seq, Ordering::Relaxed);
     let dst_at = shadow.base_offset();
-    sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len, arena });
+    sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len, parts: Vec::new(), arena });
     object_direct::queued(shadow);
     OWNED_WAITING.store(true, Ordering::Release);
+    read
 }
 
 pub(crate) fn object_direct_line(frames: f64) {
@@ -4179,7 +4207,9 @@ fn lookup(address: u64, len: u64, end: u64, path: &mut Request) -> Option<Arc<Sh
             drop(old_radix);
             super::census_paths::created(&copy);
             match sends {
-                Some((sends, piece)) => owned_upload_held(sends, piece, &copy, Upload::First),
+                Some((sends, piece)) => {
+                    owned_upload_held(sends, piece, &copy, Upload::First);
+                }
                 None if first => no_upload(&copy),
                 None => {}
             }

@@ -207,9 +207,14 @@ pub fn freeing(allocator: usize, at: usize) {
     if at == 0 || allocator != ALLOCATOR.load(Relaxed) || !in_range(at) {
         return;
     }
-    freeing_with(&mut live(), &COUNTS, at, |from, size| unsafe {
-        VirtualFree(from as *mut _, size, MEM_DECOMMIT);
+    let mut gone = None;
+    freeing_with(&mut live(), &COUNTS, at, |from, size| {
+        unsafe { VirtualFree(from as *mut _, size, MEM_DECOMMIT) };
+        gone = Some((from, size));
     });
+    if let Some((from, size)) = gone {
+        crate::memory::shadow::object_bytes_changed(from, size);
+    }
 }
 
 pub(crate) fn figures() -> Option<([u64; 4], [f64; 4])> {

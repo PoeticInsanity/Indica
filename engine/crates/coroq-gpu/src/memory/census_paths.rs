@@ -15,7 +15,7 @@ use super::{regions, safe_copy::how, shadow};
 use report::{Interval, Volume};
 
 pub(crate) use aliases::{created, dropped, remapped};
-pub(crate) use objects::sent;
+pub(crate) use objects::{sent, sent_pieces};
 
 const SWITCH: &str = "COROQ_UMA_PATHS_CENSUS";
 

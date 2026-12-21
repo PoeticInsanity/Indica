@@ -399,13 +399,14 @@ pub(crate) fn lock_closing(object: &Object) -> bool {
 
 #[derive(Clone, Copy)]
 pub(crate) enum Closed {
-    Sent,
+    Sent(u64),
+    Unchanged,
     BeforeUse,
 }
 
 pub(crate) fn closed(object: &Object, how: Closed) {
     match how {
-        Closed::Sent => {}
+        Closed::Sent(_) | Closed::Unchanged => {}
         Closed::BeforeUse => {
             add(CLOSES_BEFORE_USE, 1);
             #[cfg(feature = "diagnostics")]
@@ -434,6 +435,14 @@ pub(crate) fn sent(object: &Object, why: Sent, bytes: &[u8]) {
     check::sent(object, bytes);
     #[cfg(not(feature = "diagnostics"))]
     let _ = object;
+}
+
+pub(crate) fn sent_pieces(object: &Object, bytes: u64) {
+    super::census_paths::sent_pieces(object, bytes);
+    add(CLOSES, 1);
+    add(CLOSE_BYTES, bytes);
+    #[cfg(feature = "diagnostics")]
+    check::now(object);
 }
 
 #[cfg(test)]
@@ -476,12 +485,15 @@ impl SendOnce {
         if !self.sent.contains(&key) {
             self.sent.push(key);
             self.counts[0] += 1;
-            self.counts[1] += len as u64;
             return true;
         }
         self.counts[2] += 1;
         self.counts[3] += len as u64;
         !self.once
+    }
+
+    pub(crate) fn sent(&mut self, bytes: u64) {
+        self.counts[1] += bytes;
     }
 }
 

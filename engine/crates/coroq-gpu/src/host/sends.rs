@@ -425,13 +425,16 @@ impl Host {
         if !up.is_empty() {
             let copies: Vec<CopyUp> = up
                 .iter()
-                .map(|send| CopyUp {
-                    class: if send.copy.uploaded() { CopyClass::Object } else { CopyClass::Taken },
-                    to: send.copy.buffer.clone(),
-                    from: send.upload.clone(),
-                    offset: send.offset,
-                    at: send.dst_at,
-                    len: send.len,
+                .flat_map(|send| {
+                    let class = if send.copy.uploaded() { CopyClass::Object } else { CopyClass::Taken };
+                    send.runs().map(move |run| CopyUp {
+                        class,
+                        to: send.copy.buffer.clone(),
+                        from: send.upload.clone(),
+                        offset: run.offset,
+                        at: run.at,
+                        len: run.len,
+                    })
                 })
                 .collect();
             self.copy_send(number, &copies);

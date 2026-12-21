@@ -151,12 +151,20 @@ pub(crate) fn wrote(at: usize, len: usize) {
     if !j.kept || len == 0 {
         return;
     }
+    j.ahead_asked = note_written(&mut j, at, len);
+}
+
+pub(crate) fn changed_unseen(at: usize, len: usize) {
+    note_written(&mut journal(), at, len);
+}
+
+fn note_written(j: &mut Journal, at: usize, len: usize) -> u64 {
     j.asked += 1;
     let now = j.asked;
-    j.ahead_asked = now;
     for page in at / PAGE..at.saturating_add(len).div_ceil(PAGE) {
         j.written.insert(page, now);
     }
+    now
 }
 
 fn ask_run(j: &mut Journal, pieces: &[(usize, usize)]) {
@@ -174,33 +182,38 @@ fn ask_run(j: &mut Journal, pieces: &[(usize, usize)]) {
     ask_run(j, b);
 }
 
-fn ask_kernel(j: &mut Journal, first: usize, last: usize) -> bool {
-    let _zone = coroq_telemetry::zone!("write watch: GetWriteWatch over the asked run");
+fn written_since_asked(found: &mut Vec<usize>, from: usize, len: usize) -> Option<usize> {
     use windows_sys::Win32::System::Memory::GetWriteWatch;
     const WRITE_WATCH_FLAG_RESET: u32 = 1;
-    let mut count = (last - first) * PAGE / KERNEL_PAGE;
-    j.found.resize(count.max(j.found.len()), 0);
+    let mut count = len / KERNEL_PAGE;
+    found.resize(count.max(found.len()), 0);
     let mut granularity = 0;
-    #[cfg(feature = "diagnostics")]
-    let started = std::time::Instant::now();
-    let failed = crate::diag::vm_calls::timed(
+    let refused = crate::diag::vm_calls::timed(
         || unsafe {
             GetWriteWatch(
                 WRITE_WATCH_FLAG_RESET,
-                (first * PAGE) as *const _,
-                (last - first) * PAGE,
-                j.found.as_mut_ptr().cast(),
+                from as *const _,
+                len,
+                found.as_mut_ptr().cast(),
                 &mut count,
                 &mut granularity,
             )
         },
         |r| if *r == 0 { crate::diag::vm_calls::Vm::Watch } else { crate::diag::vm_calls::Vm::WatchFailed },
     ) != 0;
+    (!refused).then_some(count)
+}
+
+fn ask_kernel(j: &mut Journal, first: usize, last: usize) -> bool {
+    let _zone = coroq_telemetry::zone!("write watch: GetWriteWatch over the asked run");
     #[cfg(feature = "diagnostics")]
-    calls::note(0, first, last, failed);
-    if failed {
+    let started = std::time::Instant::now();
+    let count = written_since_asked(&mut j.found, first * PAGE, (last - first) * PAGE);
+    #[cfg(feature = "diagnostics")]
+    calls::note(0, first, last, count.is_none());
+    let Some(count) = count else {
         return false;
-    }
+    };
     #[cfg(feature = "diagnostics")]
     {
         use crate::diag::copy_counts::{C, add};
@@ -227,8 +240,6 @@ pub(crate) fn asked(start: usize, end: usize) -> Option<(u64, Vec<(usize, u64)>)
 
 pub(crate) fn writes_into(start: usize, end: usize, out: &mut Vec<(usize, u64)>) -> Option<u64> {
     let _zone = coroq_telemetry::zone_fine!("write watch: writes in a range");
-    use windows_sys::Win32::System::Memory::GetWriteWatch;
-    const WRITE_WATCH_FLAG_RESET: u32 = 1;
     out.clear();
     let (first, last) = (start / PAGE, end.div_ceil(PAGE));
     let mut j = journal();
@@ -237,35 +248,21 @@ pub(crate) fn writes_into(start: usize, end: usize, out: &mut Vec<(usize, u64)>)
         out.extend(j.written.range(first..last).map(|(&p, &w)| (p, w)));
         return Some(j.ahead_asked);
     }
-    let mut count = (last - first) * PAGE / KERNEL_PAGE;
-    j.found.resize(count.max(j.found.len()), 0);
-    let mut granularity = 0;
     #[cfg(feature = "diagnostics")]
     let started = std::time::Instant::now();
     let view = known_view(&guards(), first);
-    if view {
+    let count = if view {
         crate::diag::vm_calls::spared();
-    }
-    let failed = view || crate::diag::vm_calls::timed(
-        || unsafe {
-            GetWriteWatch(
-                WRITE_WATCH_FLAG_RESET,
-                (first * PAGE) as *const _,
-                (last - first) * PAGE,
-                j.found.as_mut_ptr().cast(),
-                &mut count,
-                &mut granularity,
-            )
-        },
-        |r| if *r == 0 { crate::diag::vm_calls::Vm::Watch } else { crate::diag::vm_calls::Vm::WatchFailed },
-    ) != 0;
+        None
+    } else {
+        written_since_asked(&mut j.found, first * PAGE, (last - first) * PAGE)
+    };
     #[cfg(feature = "diagnostics")]
     if !view {
-        calls::note(1, first, last, failed);
+        calls::note(1, first, last, count.is_none());
         calls::covered(first, last, start, end);
     }
-    let guarded = if failed {
-        count = 0;
+    let guarded = if count.is_none() {
         #[cfg(feature = "diagnostics")]
         let guarding = std::time::Instant::now();
         let written = guard(first * PAGE, last * PAGE);
@@ -284,11 +281,42 @@ pub(crate) fn writes_into(start: usize, end: usize, out: &mut Vec<(usize, u64)>)
     }
     j.asked += 1;
     let now = j.asked;
-    for page in j.found[..count].iter().map(|&at| at / PAGE).chain(guarded) {
+    for page in j.found[..count.unwrap_or(0)].iter().map(|&at| at / PAGE).chain(guarded) {
         j.written.insert(page, now);
     }
     out.extend(j.written.range(first..last).map(|(&p, &w)| (p, w)));
     Some(now)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PagesSince {
+    Asked(u64),
+    Busy,
+    Unwatched,
+}
+
+pub(crate) fn pages_since(start: usize, end: usize, since: u64, out: &mut Vec<(usize, usize)>) -> PagesSince {
+    let _zone = coroq_telemetry::zone_fine!("write watch: pages written since an asking");
+    out.clear();
+    let Some(mut j) = journal_soon() else {
+        return PagesSince::Busy;
+    };
+    let j = &mut *j;
+    let (from, to) = (start & !(KERNEL_PAGE - 1), end.next_multiple_of(KERNEL_PAGE));
+    let Some(count) = written_since_asked(&mut j.found, from, to - from) else {
+        return PagesSince::Unwatched;
+    };
+    j.asked += 1;
+    let now = j.asked;
+    let within = |at: usize, len: usize| (at.max(start), (at + len).min(end));
+    for (&page, _) in j.written.range(start / PAGE..end.div_ceil(PAGE)).filter(|&(_, &at)| at > since) {
+        out.push(within(page * PAGE, PAGE));
+    }
+    for &at in &j.found[..count] {
+        out.push(within(at, KERNEL_PAGE));
+        j.written.insert(at / PAGE, now);
+    }
+    PagesSince::Asked(now)
 }
 
 const BLOCK: usize = PAGE;
@@ -361,6 +389,26 @@ fn guards() -> std::sync::MutexGuard<'static, Guards> {
 
 fn journal() -> std::sync::MutexGuard<'static, Journal> {
     locked(&JOURNAL, 1)
+}
+
+const SOON: std::time::Duration = std::time::Duration::from_micros(20);
+
+fn journal_soon() -> Option<std::sync::MutexGuard<'static, Journal>> {
+    let mut since = None;
+    loop {
+        match JOURNAL.try_lock() {
+            Ok(j) => {
+                crate::diag::stall::took(1);
+                return Some(j);
+            }
+            Err(std::sync::TryLockError::Poisoned(e)) => return Some(e.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) => {}
+        }
+        if since.get_or_insert_with(std::time::Instant::now).elapsed() >= SOON {
+            return None;
+        }
+        std::hint::spin_loop();
+    }
 }
 
 pub(crate) static LOCK_WAITS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
@@ -815,7 +863,12 @@ pub fn kernel_write_begins(at: usize, len: usize) {
     write_begins(at, len);
 }
 
+pub fn kernel_writes_later(at: usize, len: usize) {
+    crate::memory::shadow::object_bytes_come_late(at, len);
+}
+
 pub fn kernel_wrote(at: usize, len: usize) {
+    crate::memory::shadow::object_bytes_changed(at, len);
     write_told(at, len);
 }
 

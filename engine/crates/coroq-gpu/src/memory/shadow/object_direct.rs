@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{OWNED_SENDS, Shadow};
 
@@ -31,9 +31,7 @@ pub(super) fn taken(shadow: &Shadow, number: u64) {
     }
 }
 
-pub(super) fn written(shadow: &Arc<Shadow>) -> bool {
-    let (Some(d), Some(object)) = (&shadow.object_direct, &shadow.uploaded) else { return false };
-    let len = shadow.len as usize;
+fn may_write(d: &Direct, bytes: u64) -> Option<MutexGuard<'_, ()>> {
     let sends = OWNED_SENDS.lock().unwrap_or_else(|e| e.into_inner());
     let (finished, cut) = (crate::host::finished(), crate::memory::fed_heap::direct_cut());
     let may = !crate::memory::fed_heap::direct_post_cut()
@@ -41,18 +39,34 @@ pub(super) fn written(shadow: &Arc<Shadow>) -> bool {
     if !may {
         drop(sends);
         COUNTS[2].fetch_add(1, Relaxed);
-        COUNTS[3].fetch_add(len as u64, Relaxed);
-        return false;
+        COUNTS[3].fetch_add(bytes, Relaxed);
+        return None;
     }
     d.marks[1].fetch_max(cut + 1, Relaxed);
     let writing = d.lock.lock().unwrap_or_else(|e| e.into_inner());
     drop(sends);
+    Some(writing)
+}
+
+fn wrote(writing: MutexGuard<'_, ()>, bytes: u64) {
+    std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+    drop(writing);
+    COUNTS[0].fetch_add(1, Relaxed);
+    COUNTS[1].fetch_add(bytes, Relaxed);
+}
+
+pub(super) fn written(shadow: &Arc<Shadow>) -> Option<bool> {
+    let (d, object) = (shadow.object_direct.as_ref()?, shadow.uploaded.as_ref()?);
+    let writing = may_write(d, shadow.len)?;
+    let len = shadow.len as usize;
     let into = unsafe { std::slice::from_raw_parts_mut(d.map as *mut u8, len) };
+    let mut all_read = true;
     #[cfg(feature = "diagnostics")]
     {
         let mut beside = vec![0u8; len];
         if !crate::host::read_title(shadow.start as *const u8, &mut beside) {
             beside.fill(0);
+            all_read = false;
         }
         into.copy_from_slice(&beside);
         crate::memory::buffer_objects::sent(object, crate::memory::buffer_objects::Sent::Close, &beside);
@@ -61,14 +75,27 @@ pub(super) fn written(shadow: &Arc<Shadow>) -> bool {
     {
         if !crate::host::read_title(shadow.start as *const u8, into) {
             into.fill(0);
+            all_read = false;
         }
         crate::memory::buffer_objects::sent(object, crate::memory::buffer_objects::Sent::Close, into);
     }
-    std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
-    drop(writing);
-    COUNTS[0].fetch_add(1, Relaxed);
-    COUNTS[1].fetch_add(len as u64, Relaxed);
-    true
+    wrote(writing, shadow.len);
+    Some(all_read)
+}
+
+pub(super) fn pieces_written(shadow: &Arc<Shadow>, pieces: &[(usize, usize)], bytes: u64) -> Option<bool> {
+    let (d, object) = (shadow.object_direct.as_ref()?, shadow.uploaded.as_ref()?);
+    let writing = may_write(d, bytes)?;
+    let start = shadow.start as usize;
+    let all_read = pieces.iter().all(|&(from, to)| {
+        let into = unsafe { std::slice::from_raw_parts_mut((d.map + (from - start)) as *mut u8, to - from) };
+        crate::host::read_title(from as *const u8, into)
+    });
+    wrote(writing, bytes);
+    if all_read {
+        crate::memory::buffer_objects::sent_pieces(object, bytes);
+    }
+    Some(all_read)
 }
 
 pub(crate) fn line(frames: f64) {

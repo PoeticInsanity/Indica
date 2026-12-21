@@ -225,8 +225,9 @@ fn open_uses(runs: &[&HostList], check: bool) {
             if !once.admit(std::sync::Arc::as_ptr(object) as usize, object.len) {
                 continue;
             }
-            if matches!(crate::memory::shadow::object_written(object), crate::memory::buffer_objects::Closed::Sent) {
-                crate::memory::buffer_objects::sent_at_submission(object.len as u64);
+            if let crate::memory::buffer_objects::Closed::Sent(bytes) = crate::memory::shadow::object_written(object) {
+                once.sent(bytes);
+                crate::memory::buffer_objects::sent_at_submission(bytes);
             }
         }
         #[cfg(feature = "diagnostics")]

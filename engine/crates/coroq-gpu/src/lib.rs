@@ -88,7 +88,7 @@ pub fn mapping_change(origin: MappingOrigin, map: bool, pages: u64) {
     let _ = (origin, map, pages);
 }
 pub use memory::watch::{
-    ViewShort, kernel_write_begins, kernel_wrote, title_memory_reading, title_memory_remapped,
+    ViewShort, kernel_write_begins, kernel_writes_later, kernel_wrote, title_memory_reading, title_memory_remapped,
     title_memory_remapping,
     title_memory_view_again, title_memory_view_call, title_memory_view_cut, title_memory_view_short,
 };

@@ -619,6 +619,7 @@ pub extern "system" fn ReadFile(
                 "ReadFile: an overlapped read into title memory completes later; its consumers are told before its bytes are in"
             );
         }
+        coroq_gpu::kernel_writes_later(buffer as usize, len as usize);
     }
     coroq_gpu::kernel_wrote(buffer as usize, len as usize);
     unsafe { SetLastError(error) };
