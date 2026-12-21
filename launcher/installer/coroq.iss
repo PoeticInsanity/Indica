@@ -374,27 +374,32 @@ end;
 
 procedure ListedFiles(FileName: String; var Names: TArrayOfString);
 var
-  Lines: TArrayOfString;
-  I, N: Integer;
-  Name: String;
+  Text: AnsiString;
+  Rest, Name: String;
+  At, N: Integer;
 begin
   SetArrayLength(Names, 0);
-  if not LoadStringsFromFile(FileName, Lines) then Exit;
+  if not LoadStringFromFile(FileName, Text) then Exit;
+  Rest := String(Text);
+  At := Pos('"files"', Rest);
+  if At = 0 then Exit;
+  Delete(Rest, 1, At + 6);
   N := 0;
-  SetArrayLength(Names, GetArrayLength(Lines));
-  for I := 0 to GetArrayLength(Lines) - 1 do
+  while True do
   begin
-    Name := Trim(Lines[I]);
-    if (Length(Name) < 3) or (Name[1] <> '"') then Continue;
-    if Name[Length(Name)] = ',' then Name := Copy(Name, 1, Length(Name) - 1);
-    if (Length(Name) < 3) or (Name[Length(Name)] <> '"') then Continue;
-    Name := Copy(Name, 2, Length(Name) - 2);
-    if (Pos('..', Name) > 0) or (Pos(':', Name) > 0) or (Pos('\', Name) > 0) or (Name[1] = '/') then Continue;
+    At := Pos('"', Rest);
+    if At = 0 then Exit;
+    Delete(Rest, 1, At);
+    At := Pos('"', Rest);
+    if At = 0 then Exit;
+    Name := Copy(Rest, 1, At - 1);
+    Delete(Rest, 1, At);
+    if (Name = '') or (Pos('..', Name) > 0) or (Pos(':', Name) > 0) or (Pos('\', Name) > 0) or (Copy(Name, 1, 1) = '/') then Continue;
     StringChangeEx(Name, '/', '\', True);
+    SetArrayLength(Names, N + 1);
     Names[N] := Name;
     N := N + 1;
   end;
-  SetArrayLength(Names, N);
 end;
 
 function Listed(Name: String; Names: TArrayOfString): Boolean;
