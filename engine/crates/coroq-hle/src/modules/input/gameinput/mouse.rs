@@ -182,11 +182,17 @@ pub struct Wheel {
 
 impl Wheel {
     pub fn scroll(&mut self, delta: i32) {
-        if delta != 0 && self.rest != 0 && (delta < 0) != (self.rest < 0) {
+        if delta == 0 {
+            return;
+        }
+        let key = if delta > 0 { WHEEL_UP } else { WHEEL_DOWN };
+        if self.queue.front().is_some_and(|&queued| queued != key) {
+            self.queue.clear();
+        }
+        if self.rest != 0 && (delta < 0) != (self.rest < 0) {
             self.rest = 0;
         }
         self.rest = self.rest.saturating_add(delta);
-        let key = if self.rest > 0 { WHEEL_UP } else { WHEEL_DOWN };
         let n = (self.rest / WHEEL_DELTA).unsigned_abs() as usize;
         self.rest %= WHEEL_DELTA;
         for _ in 0..n {
@@ -202,7 +208,7 @@ impl Wheel {
                 return Some(key);
             }
             self.now = None;
-            self.free_at = until + WHEEL_GAP_MS;
+            self.free_at = (until + WHEEL_GAP_MS).max(ms + 1);
         }
         if ms >= self.free_at
             && let Some(key) = self.queue.pop_front()
@@ -1347,5 +1353,73 @@ pub(super) fn merge(keys: PadState, mouse: &PadState) -> PadState {
         left_y: or(keys.left_y, mouse.left_y),
         right_x: or(keys.right_x, mouse.right_x),
         right_y: or(keys.right_y, mouse.right_y),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LATE: u64 = WHEEL_PULSE_MS + WHEEL_GAP_MS;
+
+    fn turned(notches: &[i32]) -> Wheel {
+        let mut wheel = Wheel::default();
+        for n in notches {
+            wheel.scroll(n * WHEEL_DELTA);
+        }
+        wheel
+    }
+
+    fn presses(mut wheel: Wheel) -> Vec<u8> {
+        let (mut keys, mut held) = (Vec::new(), None);
+        for ms in (0..3_000).step_by(8) {
+            let now = wheel.poll(ms);
+            if now != held {
+                keys.extend(now);
+            }
+            held = now;
+        }
+        keys
+    }
+
+    #[test]
+    fn turning_the_wheel_back_drops_the_notches_still_waiting() {
+        assert_eq!(presses(turned(&[3, -1])), [WHEEL_DOWN]);
+        assert_eq!(presses(turned(&[-2, -1, 2])), [WHEEL_UP, WHEEL_UP]);
+        assert_eq!(presses(turned(&[1, 1])), [WHEEL_UP, WHEEL_UP]);
+    }
+
+    #[test]
+    fn a_notch_already_pressed_ends_before_the_other_way_starts() {
+        let mut wheel = turned(&[3]);
+        assert_eq!(wheel.poll(0), Some(WHEEL_UP));
+        wheel.scroll(-WHEEL_DELTA);
+        assert_eq!(wheel.queued(), 1);
+        assert_eq!(wheel.poll(WHEEL_PULSE_MS - 1), Some(WHEEL_UP));
+        assert_eq!(wheel.poll(WHEEL_PULSE_MS), None);
+        assert_eq!(wheel.poll(LATE), Some(WHEEL_DOWN));
+        assert_eq!(wheel.poll(LATE + WHEEL_PULSE_MS), None);
+        assert_eq!(wheel.poll(2 * LATE), None);
+    }
+
+    #[test]
+    fn a_smooth_wheel_drops_them_from_its_first_step_back() {
+        let mut wheel = turned(&[2]);
+        wheel.scroll(WHEEL_DELTA / 2);
+        wheel.scroll(-WHEEL_DELTA / 4);
+        assert_eq!(wheel.queued(), 0);
+        wheel.scroll(-WHEEL_DELTA * 3 / 4);
+        assert_eq!(presses(wheel), [WHEEL_DOWN]);
+    }
+
+    #[test]
+    fn a_late_poll_shows_the_release_before_the_next_notch() {
+        let mut wheel = turned(&[2]);
+        assert_eq!(wheel.poll(0), Some(WHEEL_UP));
+        assert_eq!(wheel.poll(LATE), None);
+        assert_eq!(wheel.poll(LATE), None);
+        assert_eq!(wheel.poll(LATE + 1), Some(WHEEL_UP));
+        assert_eq!(wheel.poll(LATE + 1 + WHEEL_PULSE_MS), None);
+        assert_eq!(wheel.poll(2 * LATE + 2), None);
     }
 }

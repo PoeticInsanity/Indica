@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{
+    AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize,
+    Ordering::{AcqRel, Acquire, Relaxed, Release},
+};
 
 use super::table::MOST;
 
@@ -12,9 +15,13 @@ const ROW: u64 = 48;
 const ROW_NOW: u64 = 4;
 const ROW_BEFORE: u64 = 0xC;
 
+const MOST_UNSEEN: u8 = 8;
+
 pub(crate) struct Bank {
+    axis: [AtomicBool; MOST],
     live: [AtomicU32; MOST],
     latched: [AtomicU32; MOST],
+    unseen: [AtomicU8; MOST],
     now: [AtomicU32; MOST],
     before: [AtomicU32; MOST],
     reach: AtomicUsize,
@@ -26,22 +33,33 @@ pub(crate) fn further(a: f32, b: f32) -> f32 {
 }
 
 fn get(a: &AtomicU32) -> f32 {
-    f32::from_bits(a.load(Relaxed))
+    f32::from_bits(a.load(Acquire))
 }
 
 fn put(a: &AtomicU32, v: f32) {
-    a.store(v.to_bits(), Relaxed);
+    a.store(v.to_bits(), Release);
 }
 
 impl Bank {
     pub(crate) const fn new() -> Bank {
         Bank {
+            axis: [const { AtomicBool::new(false) }; MOST],
             live: [const { AtomicU32::new(0) }; MOST],
             latched: [const { AtomicU32::new(0) }; MOST],
+            unseen: [const { AtomicU8::new(0) }; MOST],
             now: [const { AtomicU32::new(0) }; MOST],
             before: [const { AtomicU32::new(0) }; MOST],
             reach: AtomicUsize::new(0),
             set: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn set_axes(&self, axes: &[u16]) {
+        for (i, axis) in self.axis.iter().enumerate() {
+            let moves = axes.iter().any(|&a| usize::from(a) == i);
+            if axis.swap(moves, Relaxed) != moves {
+                self.unseen[i].store(0, Release);
+            }
         }
     }
 
@@ -64,9 +82,19 @@ impl Bank {
         }
         for &(i, v) in &merged {
             let i = usize::from(i);
-            put(&self.live[i], v);
-            put(&self.latched[i], further(get(&self.latched[i]), v));
             self.reach.fetch_max(i + 1, Relaxed);
+            if self.axis[i].load(Relaxed) {
+                put(&self.live[i], v);
+                put(&self.latched[i], further(get(&self.latched[i]), v));
+                continue;
+            }
+            let unseen = self.unseen[i].load(Acquire);
+            let latched = if unseen != 0 { further(get(&self.latched[i]), v) } else { v };
+            put(&self.latched[i], latched);
+            if v != 0.0 && get(&self.live[i]) == 0.0 && unseen < MOST_UNSEEN {
+                self.unseen[i].fetch_add(1, AcqRel);
+            }
+            put(&self.live[i], v);
         }
         *set = merged
             .into_iter()
@@ -78,6 +106,7 @@ impl Bank {
     pub(crate) fn clear(&self) {
         self.set.lock().unwrap_or_else(|e| e.into_inner()).clear();
         for i in 0..self.reach.load(Relaxed) {
+            self.unseen[i].store(0, Release);
             for a in [
                 &self.live[i],
                 &self.latched[i],
@@ -91,11 +120,20 @@ impl Bank {
 
     pub(crate) fn tick(&self) {
         for i in 0..self.reach.load(Relaxed) {
-            let live = get(&self.live[i]);
-            let latched = get(&self.latched[i]);
-            put(&self.before[i], get(&self.now[i]));
-            put(&self.now[i], further(live, latched));
-            put(&self.latched[i], live);
+            let (shown, unseen) = (get(&self.now[i]), &self.unseen[i]);
+            let next = if self.axis[i].load(Relaxed) {
+                let (live, latched) = (get(&self.live[i]), get(&self.latched[i]));
+                put(&self.latched[i], live);
+                further(live, latched)
+            } else if shown != 0.0 && unseen.load(Acquire) != 0 {
+                0.0
+            } else if unseen.fetch_update(AcqRel, Acquire, |n| n.checked_sub(1)).is_ok() {
+                further(get(&self.live[i]), get(&self.latched[i]))
+            } else {
+                get(&self.live[i])
+            };
+            put(&self.before[i], shown);
+            put(&self.now[i], next);
         }
     }
 
@@ -241,3 +279,130 @@ pub(crate) unsafe extern "win64" fn pressed(action: *const u8) -> bool {
 
 pub(crate) const PRESSED_FLAGS_AT: usize = 0x158;
 pub(crate) static STATE_AT: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::mouse::Wheel;
+    use super::*;
+
+    const KEY: u16 = 7;
+
+    fn shown(bank: &Bank) -> (f32, f32) {
+        bank.tick();
+        (bank.before(usize::from(KEY)), bank.now(usize::from(KEY)))
+    }
+
+    fn press(bank: &Bank, value: f32) {
+        bank.publish(&[(KEY, value)]);
+    }
+
+    #[test]
+    fn a_press_between_two_ticks_is_shown_once() {
+        let bank = Bank::new();
+        press(&bank, 0.4);
+        press(&bank, 1.0);
+        bank.publish(&[]);
+        assert_eq!(shown(&bank), (0.0, 1.0));
+        assert_eq!(shown(&bank), (1.0, 0.0));
+        assert_eq!(shown(&bank), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_held_key_follows_its_value_and_leaves_at_the_next_tick() {
+        let bank = Bank::new();
+        for value in [0.4, 0.9, 0.2] {
+            press(&bank, value);
+            assert_eq!(shown(&bank).1, value);
+        }
+        assert_eq!(shown(&bank).1, 0.2);
+        bank.publish(&[]);
+        assert_eq!(shown(&bank), (0.2, 0.0));
+    }
+
+    #[test]
+    fn a_release_between_two_ticks_is_shown_before_the_next_press() {
+        let bank = Bank::new();
+        press(&bank, 1.0);
+        assert_eq!(shown(&bank), (0.0, 1.0));
+        bank.publish(&[]);
+        press(&bank, 1.0);
+        assert_eq!(shown(&bank), (1.0, 0.0));
+        assert_eq!(shown(&bank), (0.0, 1.0));
+        assert_eq!(shown(&bank), (1.0, 1.0));
+        bank.publish(&[]);
+        press(&bank, 1.0);
+        bank.publish(&[]);
+        assert_eq!(shown(&bank), (1.0, 0.0));
+        assert_eq!(shown(&bank), (0.0, 1.0));
+        assert_eq!(shown(&bank), (1.0, 0.0));
+    }
+
+    #[test]
+    fn every_notch_of_the_wheel_is_one_press_for_the_title() {
+        for tick in [16, 33, 50, 66] {
+            for stall in [None, Some(40..160), Some(72..90)] {
+                let bank = Bank::new();
+                let mut wheel = Wheel::default();
+                wheel.scroll(4 * 120);
+                let mut presses = 0;
+                for ms in 0..1_500 {
+                    if ms % 8 == 0 && stall.as_ref().is_none_or(|s| !s.contains(&ms)) {
+                        match wheel.poll(ms) {
+                            Some(_) => press(&bank, 1.0),
+                            None => bank.publish(&[]),
+                        }
+                    }
+                    if ms % tick == 0 {
+                        presses += usize::from(matches!(shown(&bank), (0.0, now) if now != 0.0));
+                    }
+                }
+                assert_eq!(presses, 4, "a tick every {tick} ms, the polls stopped {stall:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_moving_axis_never_shows_a_rest_and_stops_with_its_stick() {
+        for moves in [&[0.0, 0.3][..], &[0.3, 0.0], &[0.0, 0.3, 0.0, 0.3], &[0.3, 0.0, 0.3, 0.0]] {
+            let bank = Bank::new();
+            bank.set_axes(&[KEY]);
+            for update in 0..20 {
+                for &value in moves {
+                    press(&bank, value);
+                }
+                let before = if update == 0 { 0.0 } else { 0.3 };
+                assert_eq!(shown(&bank), (before, 0.3), "{moves:?}, update {update}");
+            }
+            bank.publish(&[]);
+            bank.tick();
+            for _ in 0..10 {
+                assert_eq!(shown(&bank).1, 0.0, "{moves:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_axis_shows_its_furthest_value_since_the_last_update_then_the_live_one() {
+        let bank = Bank::new();
+        bank.set_axes(&[KEY]);
+        for value in [0.2, -0.9, 0.4] {
+            press(&bank, value);
+        }
+        assert_eq!(shown(&bank), (0.0, -0.9));
+        assert_eq!(shown(&bank), (-0.9, 0.4));
+        assert_eq!(shown(&bank), (0.4, 0.4));
+    }
+
+    #[test]
+    fn a_cleared_bank_forgets_the_press_it_was_holding_back() {
+        let bank = Bank::new();
+        press(&bank, 1.0);
+        bank.tick();
+        bank.publish(&[]);
+        press(&bank, 1.0);
+        bank.clear();
+        assert_eq!(shown(&bank), (0.0, 0.0));
+        press(&bank, 1.0);
+        assert_eq!(shown(&bank), (0.0, 1.0));
+    }
+}

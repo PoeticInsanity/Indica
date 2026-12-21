@@ -40,6 +40,15 @@ pub(crate) struct Named {
 }
 
 impl Named {
+    pub(crate) fn axes(&self) -> Vec<u16> {
+        self.left
+            .iter()
+            .chain(&self.right)
+            .filter(|(_, _, axis)| *axis != Axis::Press)
+            .map(|&(index, ..)| index)
+            .collect()
+    }
+
     pub(crate) fn of(table: &Table) -> Named {
         let mut missing = Vec::new();
         let mut find = |name: &'static str| {
@@ -133,4 +142,23 @@ pub(crate) fn values(
     }
     merged.retain(|(_, v)| *v != 0.0);
     merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stick_pushed_as_a_button_is_no_axis() {
+        let named = Named {
+            left: vec![
+                (1, Way::Up, Axis::Full(-1)),
+                (2, Way::Left, Axis::Half),
+                (3, Way::Up, Axis::Press),
+            ],
+            right: vec![(4, Way::Right, Axis::Full(1))],
+            ..Named::default()
+        };
+        assert_eq!(named.axes(), [1, 2, 4]);
+    }
 }

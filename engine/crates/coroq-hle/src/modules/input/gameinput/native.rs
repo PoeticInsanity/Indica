@@ -159,6 +159,7 @@ fn read_tables() {
                         named.left.len() + named.right.len(),
                         named.missing,
                     );
+                    values::BANK.set_axes(&named.axes());
                     values::VIEW.set(
                         table.actions.base,
                         table.actions.len,
