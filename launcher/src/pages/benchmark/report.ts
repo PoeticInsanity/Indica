@@ -30,14 +30,14 @@ function palette() {
   const style = getComputedStyle(document.documentElement)
   const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
   return {
-    bg: token('--bg', '#0c0b0a'),
-    raised: token('--bg-elevated', '#141210'),
-    surface: token('--surface', '#1c1917'),
-    border: token('--border', '#2a2522'),
-    fg: token('--fg', '#f5f2ee'),
-    muted: token('--fg-muted', '#a89f96'),
-    subtle: token('--fg-subtle', '#736a62'),
-    accent: token('--accent', '#f97316'),
+    bg: token('--bg', '#07040d'),
+    raised: token('--bg-elevated', '#110918'),
+    surface: token('--surface', '#1a0e26'),
+    border: token('--border', '#35204d'),
+    fg: token('--fg', '#f4ecff'),
+    muted: token('--fg-muted', '#b9a8d6'),
+    subtle: token('--fg-subtle', '#7f6b9f'),
+    accent: token('--accent', '#b45cff'),
     display: token('--font-display', '"Segoe UI Variable Display", "Segoe UI", sans-serif'),
     sans: token('--font-sans', '"Segoe UI", sans-serif'),
   }
@@ -51,6 +51,9 @@ export async function renderReport(
   const icon = new Image()
   icon.src = virageIcon
   await icon.decode()
+  const brand = new Image()
+  brand.src = '/brand/indica-icon.svg'
+  await brand.decode()
   const theme = palette()
   const colors = [theme.accent, ...SERIES]
   const canvas = document.createElement('canvas')
@@ -98,20 +101,11 @@ export async function renderReport(
   ctx.fillStyle = theme.accent
   ctx.fillRect(0, 0, WIDTH, 4)
 
-  // Header: VODKA's mark and name, then the title.
+  // Header: Indica's leaf mark and name, then the title.
   const mark = 56
-  // The same mark as the launcher title bar: a rounded square with the V cut out.
-  ctx.save()
-  ctx.translate(MARGIN, 36)
-  ctx.scale(mark / 363, mark / 363)
-  ctx.translate(-588, -545)
-  const square = new Path2D('M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z')
-  square.addPath(new Path2D('M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z'))
-  ctx.fillStyle = theme.accent
-  ctx.fill(square, 'evenodd')
-  ctx.restore()
+  ctx.drawImage(brand, MARGIN, 36, mark, mark)
   const headX = MARGIN + mark + 14
-  text('VODKA', headX, 66, `700 30px ${theme.display}`, theme.fg)
+  text('INDICA', headX, 66, `700 30px ${theme.display}`, theme.fg)
   text(`${locale.title} · ${locale.track}`, headX, 96, `600 20px ${theme.display}`, theme.muted)
 
   // Run cards on the left.

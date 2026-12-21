@@ -23,7 +23,7 @@ export function changedSettings(sections: Section[]): Set<string> {
         const id = key.slice(7) as Pin
         if (state.config.linux.pins[id] !== state.boot.platform.defaultPins?.[id]) changed.add(key)
       } else if (key === 'theme') {
-        if (detectActivePreset(state.config.theme) !== 'ember' || hasCustomTokenOverrides(state.config.theme)) changed.add(key)
+        if (detectActivePreset(state.config.theme) !== 'indica' || hasCustomTokenOverrides(state.config.theme)) changed.add(key)
       } else if (key === 'language') {
         if (state.config.language !== 'auto') changed.add(key)
       } else if (key === 'uiScale') {
@@ -146,7 +146,7 @@ export async function resetSetting(key: string, hooks: ResetHooks): Promise<void
     await applyUiScale()
     flashSaved(t('Saved'))
   } else if (key === 'theme') {
-    state.config.theme = buildThemeForPreset('ember')
+    state.config.theme = buildThemeForPreset('indica')
     applyThemeToDocument(state.config.theme)
     views.renderPane()
     await saveConfig(t('Color Theme'))

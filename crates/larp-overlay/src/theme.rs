@@ -270,10 +270,11 @@ impl Theme {
         danger: Rgb::hex(0xffffff),
     };
 
-    /// The launcher sends `ember;accent=#f97316;...`. A named preset resets
-    /// the palette. Apply overrides before choosing text for the coloured fills.
+    /// The launcher sends `indica;accent=#b45cff;...`. A named preset resets
+    /// the palette. Indica is the default when the game runs without it.
+    /// Apply overrides before choosing text for the coloured fills.
     pub fn parse(spec: &str) -> Self {
-        let mut theme = Self::EMBER;
+        let mut theme = Self::INDICA;
         for part in spec.split(';') {
             let (key, value) = part.split_once('=').unwrap_or(("preset", part));
             let value = value.trim();
@@ -422,7 +423,8 @@ mod tests {
 
     #[test]
     fn ignores_unknown_and_malformed_values() {
-        assert_eq!(Theme::parse("unknown"), Theme::EMBER);
+        assert_eq!(Theme::parse("unknown"), Theme::INDICA);
+        assert_eq!(Theme::parse(""), Theme::INDICA);
         let spec = "ink;;junk;fg=#abc;bg=1€23;warn=+00123;foo=#123456;preset=missing;ok=#000000ff";
         assert_eq!(Theme::parse(spec), Theme::INK);
     }

@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn spikes_contrast_with_preset_and_custom_accents() {
-        for preset in ["ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink"] {
+        for preset in ["indica", "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink"] {
             let t = Theme::parse(preset);
             let expected = if matches!(preset, "vice" | "ink") { t.warn } else { t.danger };
             assert_eq!(spike_color(&t), expected, "{preset}");
