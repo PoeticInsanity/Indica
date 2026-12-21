@@ -1259,7 +1259,7 @@ impl State {
         let finished = self.reap();
         let frame = crate::submission::frame::current();
         let (level, memory) = (card::level(), figures());
-        if level != card::CALM || !memory.is_some_and(|f| f.used <= f.target()) {
+        if level != card::CALM || !memory.is_some_and(|f| f.used <= f.optional_target()) {
             let spare = self.spare.take();
             self.let_go(spare);
         }
