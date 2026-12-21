@@ -4,6 +4,7 @@
 mod abi;
 mod frame_time;
 pub(crate) mod low_latency;
+mod said;
 
 use std::any::Any;
 use std::collections::VecDeque;
@@ -368,21 +369,25 @@ fn not_taken(why: String) {
 }
 
 unsafe extern "C" fn fg_log(message: *const c_char, level: i32, _user: *mut c_void) {
-    log_line("XeSS frame generation", message, level);
+    static SAID: Mutex<said::Said> = Mutex::new(said::Said::new());
+    log_line("XeSS frame generation", &SAID, message, level);
 }
 
 unsafe extern "C" fn xell_log(message: *const c_char, level: i32) {
-    log_line("Xe Low Latency", message, level);
+    static SAID: Mutex<said::Said> = Mutex::new(said::Said::new());
+    log_line("Xe Low Latency", &SAID, message, level);
 }
 
-fn log_line(who: &str, message: *const c_char, level: i32) {
-    static SAID: AtomicU64 = AtomicU64::new(0);
-    if message.is_null() || SAID.fetch_add(1, Relaxed) >= 50 {
+fn log_line(who: &str, said: &Mutex<said::Said>, message: *const c_char, level: i32) {
+    if message.is_null() {
         return;
     }
     let text = unsafe { std::ffi::CStr::from_ptr(message) }.to_string_lossy();
-    let kind = if level >= 3 { "error" } else { "warning" };
-    tracing::warn!(kind, "{who}: the runtime says: {}", text.trim_end());
+    let times = held(said).count(&text);
+    if times.is_power_of_two() {
+        let kind = if level >= 3 { "error" } else { "warning" };
+        tracing::warn!(kind, times, "{who}: the runtime says: {}", text.trim_end());
+    }
 }
 
 fn runtime() -> Option<&'static Runtime> {
