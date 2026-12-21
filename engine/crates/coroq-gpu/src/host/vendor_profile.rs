@@ -88,6 +88,38 @@ pub(crate) enum Lever {
     PrepPerExe,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Chip {
+    Rdna2,
+    Rdna3,
+    Rdna4,
+    Blackwell,
+}
+
+impl Chip {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Rdna2 => "rdna2",
+            Self::Rdna3 => "rdna3",
+            Self::Rdna4 => "rdna4",
+            Self::Blackwell => "blackwell",
+        }
+    }
+}
+
+pub(crate) fn chip_of(vendor: u32, device: u32) -> Option<Chip> {
+    match vendor {
+        AMD => match crate::pipeline::amd_arch(device) {
+            AmdArch::Rdna2 => Some(Chip::Rdna2),
+            AmdArch::Rdna3 => Some(Chip::Rdna3),
+            AmdArch::Rdna4 => Some(Chip::Rdna4),
+            AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Unknown => None,
+        },
+        NVIDIA if (0x2900..=0x2FFF).contains(&device) => Some(Chip::Blackwell),
+        _ => None,
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Row {
     pub(crate) lever: Lever,
@@ -96,9 +128,14 @@ pub(crate) struct Row {
     pub(crate) intel: Setting,
     pub(crate) nvidia: Setting,
     pub(crate) other: Setting,
+    pub(crate) chips: &'static [(Chip, Setting)],
 }
 
 const fn row(lever: Lever, switch: &'static str, columns: [Setting; 4]) -> Row {
+    by_chip(lever, switch, columns, &[])
+}
+
+const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chips: &'static [(Chip, Setting)]) -> Row {
     Row {
         lever,
         switch,
@@ -106,6 +143,7 @@ const fn row(lever: Lever, switch: &'static str, columns: [Setting; 4]) -> Row {
         intel: columns[1],
         nvidia: columns[2],
         other: columns[3],
+        chips,
     }
 }
 
@@ -139,7 +177,7 @@ pub(crate) const TABLE: [Row; 36] = [
     row(Lever::QueueLayerBarriers, "COROQ_QUEUE_LAYER_BARRIERS", [On, On, On, On]),
     row(Lever::CoalesceMixedBarriers, "COROQ_COALESCE_MIXED_BARRIERS", [On, On, On, On]),
     row(Lever::CoalesceRepeatBarriers, "COROQ_COALESCE_REPEAT_BARRIERS", [On, On, On, On]),
-    row(Lever::RtCompactPrebuilt, "COROQ_RT_COMPACT_PREBUILT", [Off, Off, On, Off]),
+    by_chip(Lever::RtCompactPrebuilt, "COROQ_RT_COMPACT_PREBUILT", [Off, Off, On, Off], &[(Chip::Blackwell, Off)]),
     row(Lever::GiUltraWater, "COROQ_GI_ULTRA_WATER", [On, On, On, On]),
     row(Lever::RtParallelBlas, "COROQ_RT_PARALLEL_BLAS", [On, On, On, On]),
     row(Lever::FoldBarriers, "COROQ_FOLD_BARRIERS", [On, On, On, On]),
@@ -218,10 +256,14 @@ fn trial() -> Option<u16> {
 }
 
 pub(crate) fn default_for(lever: Lever, vendor: u32) -> Setting {
-    default_in(lever, vendor, trial())
+    default_in(lever, card_of(vendor), trial())
 }
 
-pub(crate) fn default_in(lever: Lever, vendor: u32, trial: Option<u16>) -> Setting {
+pub(crate) fn default_on(lever: Lever, card: (u32, u32)) -> Setting {
+    default_in(lever, card, trial())
+}
+
+pub(crate) fn default_in(lever: Lever, (vendor, device): (u32, u32), trial: Option<u16>) -> Setting {
     if Maker::of(vendor) == Maker::Amd
         && let Some(on) = trial
         && let Some(k) = TRIAL_LEVERS.iter().position(|&l| l == lever)
@@ -229,6 +271,11 @@ pub(crate) fn default_in(lever: Lever, vendor: u32, trial: Option<u16>) -> Setti
         return if on & 1 << k != 0 { On } else { Off };
     }
     let row = lever.row();
+    if let Some(chip) = chip_of(vendor, device)
+        && let Some(&(_, setting)) = row.chips.iter().find(|(c, _)| *c == chip)
+    {
+        return setting;
+    }
     match Maker::of(vendor) {
         Maker::Amd => row.amd,
         Maker::Intel => row.intel,
@@ -246,16 +293,16 @@ pub(crate) fn asked(value: Option<&str>) -> Option<bool> {
 }
 
 pub(crate) fn state(lever: Lever, value: Option<&str>, vendor: u32) -> Option<bool> {
-    state_in(lever, value, vendor, trial())
+    state_in(lever, value, card_of(vendor), trial())
 }
 
 pub(crate) fn state_in(
     lever: Lever,
     value: Option<&str>,
-    vendor: u32,
+    card: (u32, u32),
     trial: Option<u16>,
 ) -> Option<bool> {
-    asked(value).or(match default_in(lever, vendor, trial) {
+    asked(value).or(match default_in(lever, card, trial) {
         On => Some(true),
         Off => Some(false),
         Auto => None,
@@ -281,39 +328,56 @@ pub(crate) fn rt_gathers(vendor: u32, device: u32) -> [bool; 2] {
     }
 }
 
-static VENDOR: OnceLock<u32> = OnceLock::new();
+static CARD: OnceLock<(u32, u32)> = OnceLock::new();
 
-pub(crate) fn settle(real: u32) {
-    let vendor = posed(real, 0).0;
-    let settled = *VENDOR.get_or_init(|| vendor);
-    if settled != vendor {
+pub(crate) fn settle(real: (u32, u32)) {
+    let card = posed(real.0, real.1);
+    let settled = *CARD.get_or_init(|| card);
+    if settled.0 != card.0 {
         tracing::warn!(
             target: "coroq_gpu::host",
-            "vendor profile: the device is made on a card of vendor {vendor:#06x}, the profile follows {settled:#06x}, \
-             read before the device"
+            "vendor profile: the device is made on a card of vendor {:#06x}, the profile follows {:#06x}, \
+             read before the device",
+            card.0,
+            settled.0
         );
     }
     static SAID: OnceLock<()> = OnceLock::new();
     SAID.get_or_init(|| {
         tracing::info!(target: "coroq_gpu::host", "{}", line(settled, |name| std::env::var(name).ok()));
         if let Some(pose) = pose::pose() {
-            tracing::warn!(target: "coroq_gpu::host", "{}", pose::line(pose, real));
+            tracing::warn!(target: "coroq_gpu::host", "{}", pose::line(pose, real.0));
         }
     });
 }
 
-pub(crate) fn vendor() -> u32 {
-    *VENDOR.get_or_init(|| posed(super::adapter::device_vendor(), 0).0)
+pub(crate) fn card() -> (u32, u32) {
+    *CARD.get_or_init(|| {
+        let (vendor, device) = super::adapter::device_card();
+        posed(vendor, device)
+    })
 }
 
-pub(crate) fn line(vendor: u32, value: impl Fn(&str) -> Option<String>) -> String {
+pub(crate) fn vendor() -> u32 {
+    card().0
+}
+
+fn card_of(vendor: u32) -> (u32, u32) {
+    match CARD.get() {
+        Some(&(settled, device)) if settled == vendor => (vendor, device),
+        _ => (vendor, 0),
+    }
+}
+
+pub(crate) fn line(card: (u32, u32), value: impl Fn(&str) -> Option<String>) -> String {
+    let vendor = card.0;
     let asked_trial = value(TRIAL_SWITCH).filter(|v| !v.trim().is_empty());
     let trial = trial_of(asked_trial.as_deref());
     let levers: Vec<String> = TABLE
         .iter()
         .map(|row| {
             let value = value(row.switch);
-            let shown = match state_in(row.lever, value.as_deref(), vendor, trial) {
+            let shown = match state_in(row.lever, value.as_deref(), card, trial) {
                 Some(true) => "1",
                 Some(false) => "0",
                 None => "auto",
@@ -340,9 +404,12 @@ pub(crate) fn line(vendor: u32, value: impl Fn(&str) -> Option<String>) -> Strin
         .filter(|v| pose::asked(Some(v.as_str())).is_some())
         .map(|v| format!(" SIMULATED ({}={})", pose::SWITCH, v.trim()))
         .unwrap_or_default();
+    let chip = chip_of(vendor, card.1).map(|c| format!(" {}", c.name())).unwrap_or_default();
     format!(
-        "vendor profile: {} [{vendor:#06x}]{simulated}{trial} ({}; a switch set to 0 or 1, marked *, wins over the profile)",
+        "vendor profile: {}{chip} [{vendor:#06x}:{:#06x}]{simulated}{trial} ({}; a switch set to 0 or 1, marked *, wins over \
+         the profile)",
         Maker::of(vendor).name(),
+        card.1,
         levers.join(" ")
     )
 }
@@ -350,9 +417,29 @@ pub(crate) fn line(vendor: u32, value: impl Fn(&str) -> Option<String>) -> Strin
 #[test]
 fn tile_copy_order_defaults_to_amd_and_accepts_explicit_overrides() {
     for vendor in [AMD, NVIDIA, INTEL, 0] {
-        let on = |value| state_in(Lever::TilesAfterCopies, value, vendor, None);
+        let on = |value| state_in(Lever::TilesAfterCopies, value, (vendor, 0), None);
         assert_eq!(on(None), Some(vendor == AMD));
         assert_eq!(on(Some(" 0 ")), Some(false));
         assert_eq!(on(Some(" 1 ")), Some(true));
     }
+}
+
+#[test]
+fn chip_columns_win_over_the_maker_column() {
+    let on = |lever, card| state_in(lever, None, card, None);
+    assert_eq!(chip_of(AMD, 0x73bf), Some(Chip::Rdna2));
+    assert_eq!(chip_of(AMD, 0x744c), Some(Chip::Rdna3));
+    assert_eq!(chip_of(AMD, 0x7550), Some(Chip::Rdna4));
+    assert_eq!(chip_of(NVIDIA, 0x2c02), Some(Chip::Blackwell));
+    assert_eq!(chip_of(NVIDIA, 0x2b85), Some(Chip::Blackwell));
+    assert_eq!(chip_of(NVIDIA, 0x2684), None);
+    assert_eq!(chip_of(INTEL, 0x2c02), None);
+    assert_eq!(on(Lever::RtCompactPrebuilt, (NVIDIA, 0x2684)), Some(true));
+    assert_eq!(on(Lever::RtCompactPrebuilt, (NVIDIA, 0x2c02)), Some(false));
+    assert_eq!(on(Lever::RtCompactPrebuilt, (NVIDIA, 0)), Some(true));
+    assert_eq!(on(Lever::RtCompactPrebuilt, (AMD, 0x7550)), Some(false));
+    assert_eq!(state_in(Lever::RtCompactPrebuilt, Some(" 1 "), (NVIDIA, 0x2c02), None), Some(true));
+    let shown = line((NVIDIA, 0x2c02), |_| None);
+    assert!(shown.starts_with("vendor profile: nvidia blackwell [0x10de:0x2c02]"), "{shown}");
+    assert!(shown.contains("COROQ_RT_COMPACT_PREBUILT=0 "), "{shown}");
 }

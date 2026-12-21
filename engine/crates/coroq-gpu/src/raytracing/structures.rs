@@ -1003,7 +1003,7 @@ fn change_uncompacted(old: Option<&StructureRecord>, new: Option<&StructureRecor
     }
 }
 
-fn insert_record(m: &mut BTreeMap<u64, StructureRecord>, at: u64, mut s: StructureRecord) {
+fn insert_record(m: &mut BTreeMap<u64, StructureRecord>, at: u64, mut s: StructureRecord) -> Option<StructureRecord> {
     if s.top {
         unbuilt::built(at);
     }
@@ -1039,6 +1039,7 @@ fn insert_record(m: &mut BTreeMap<u64, StructureRecord>, at: u64, mut s: Structu
         }
         _ => {}
     }
+    old
 }
 
 fn insert_record_on(l: &HostList, m: &mut BTreeMap<u64, StructureRecord>, at: u64, s: StructureRecord) {
@@ -1052,7 +1053,7 @@ fn insert_record_on(l: &HostList, m: &mut BTreeMap<u64, StructureRecord>, at: u6
             replaced_top::keep_until_run(l, (holds, span));
         }
     }
-    insert_record(m, at, s);
+    drop(insert_record(m, at, s));
 }
 
 fn remove_record(m: &mut BTreeMap<u64, StructureRecord>, at: u64) -> Option<StructureRecord> {
@@ -2306,6 +2307,9 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         if compaction::prebuilt_on() {
             let mut claims = compaction::Claims::default();
             claims.write(dest);
+            if compaction::readers_pinned() {
+                claims.read(source);
+            }
             l.hold(Box::new(claims));
         }
         let mut m = lock_records();
@@ -2521,11 +2525,14 @@ struct Landed(Vec<Arc<Compaction>>);
 impl Drop for Landed {
     fn drop(&mut self) {
         let (mut n, mut from, mut to) = (0u64, 0u64, 0u64);
-        let mut m = lock_records();
-        let Some(m) = m.as_mut() else { return };
+        let pinned = compaction::readers_pinned();
+        let mut replaced = Vec::new();
+        let mut guard = lock_records();
+        let Some(m) = guard.as_mut() else { return };
         let access = compaction::access();
         for c in &self.0 {
-            if c.landed.load(Ordering::Relaxed) || !compaction::unwritten(&access, c.name) {
+            let open = if pinned { compaction::landable(&access, c.name) } else { compaction::unwritten(&access, c.name) };
+            if c.landed.load(Ordering::Relaxed) || !open {
                 continue;
             }
             let Some(old) = m.get(&c.name).filter(|s| s.build == c.from_build) else { continue };
@@ -2556,7 +2563,14 @@ impl Drop for Landed {
             from += old.size;
             to += c.size;
             c.landed.store(true, Ordering::Relaxed);
-            insert_record(m, c.name, data);
+            replaced.extend(insert_record(m, c.name, data));
+        }
+        drop(access);
+        drop(guard);
+        if pinned && !replaced.is_empty() {
+            crate::host::retire(replaced);
+        } else {
+            drop(replaced);
         }
         EVENTS[EV_PREBUILT_COMPACTED].fetch_add(n, Ordering::Relaxed);
         EVENTS[EV_PREBUILT_FROM].fetch_add(from, Ordering::Relaxed);

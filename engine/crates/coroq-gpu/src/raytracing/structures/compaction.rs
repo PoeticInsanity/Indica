@@ -21,15 +21,20 @@ pub(super) fn prebuilt_on() -> bool {
     *ON.get_or_init(|| {
         let switch = Lever::RtCompactPrebuilt.switch();
         let value = std::env::var(switch).ok();
-        let on = prebuilt_for(value.as_deref(), vendor_profile::vendor(), crate::platform::compat::active());
+        let card = vendor_profile::card();
+        let on = prebuilt_for(value.as_deref(), card, crate::platform::compat::active());
+        if on && vendor_profile::chip_of(card.0, card.1) == Some(vendor_profile::Chip::Rdna4) {
+            tracing::warn!("host ray tracing: {switch}=1 can make an RDNA 4 card lose its device");
+        }
         tracing::info!(
             on,
             most = compact_most(false),
             most_past_target = compact_most(true),
             frame_mb = FRAME_BYTES >> 20,
             frame_past_target_mb = FRAME_BYTES_PRESSED >> 20,
-            "host ray tracing: rehydrated bottom levels {} ({switch}: 1 on, 0 off; NVIDIA under Windows by default; \
-             COROQ_RT_COMPACT_MOST: copies a frame at most, shared by every call, COROQ_RT_COMPACT_PER_FRAME=0: a call)",
+            "host ray tracing: rehydrated bottom levels {} ({switch}: 1 on, 0 off; NVIDIA under Windows by default, \
+             except RTX 50 cards; COROQ_RT_COMPACT_MOST: copies a frame at most, shared by every call, \
+             COROQ_RT_COMPACT_PER_FRAME=0: a call)",
             if on {
                 "built with ALLOW_COMPACTION and compacted once their build has run, with no wait; a title build waits \
                  8 frames, the sources copied a frame are bounded by their bytes, and past the card's target the \
@@ -42,10 +47,10 @@ pub(super) fn prebuilt_on() -> bool {
     })
 }
 
-fn prebuilt_for(value: Option<&str>, vendor: u32, wine: bool) -> bool {
+fn prebuilt_for(value: Option<&str>, card: (u32, u32), wine: bool) -> bool {
     match vendor_profile::asked(value) {
         Some(on) => on,
-        None => !wine && vendor_profile::default_for(Lever::RtCompactPrebuilt, vendor) == vendor_profile::Setting::On,
+        None => !wine && vendor_profile::default_on(Lever::RtCompactPrebuilt, card) == vendor_profile::Setting::On,
     }
 }
 
@@ -162,7 +167,18 @@ impl Budget {
 #[derive(Default)]
 pub(super) struct Access {
     writers: u32,
+    readers: u32,
     compacting: u32,
+}
+
+impl Access {
+    fn can_land(&self) -> bool {
+        self.writers == 0 && self.readers == 0
+    }
+
+    fn idle(&self) -> bool {
+        self.can_land() && self.compacting == 0
+    }
 }
 
 static ACCESS: Mutex<BTreeMap<u64, Access>> = Mutex::new(BTreeMap::new());
@@ -172,16 +188,47 @@ pub(super) fn access() -> MutexGuard<'static, BTreeMap<u64, Access>> {
 }
 
 pub(super) fn free(access: &BTreeMap<u64, Access>, name: u64) -> bool {
-    access.get(&name).is_none_or(|a| a.writers == 0 && a.compacting == 0)
+    access.get(&name).is_none_or(Access::idle)
 }
 
 pub(super) fn unwritten(access: &BTreeMap<u64, Access>, name: u64) -> bool {
     access.get(&name).is_none_or(|a| a.writers == 0)
 }
 
+pub(super) fn landable(access: &BTreeMap<u64, Access>, name: u64) -> bool {
+    access.get(&name).is_none_or(Access::can_land)
+}
+
+pub(super) fn readers_pinned() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_RT_COMPACT_READERS").map_or(true, |s| s.trim() != "0");
+        tracing::info!(
+            on,
+            "host ray tracing: {} (COROQ_RT_COMPACT_READERS=0: a title copy does not hold its source)",
+            if on {
+                "a title copy recorded from a bottom level holds it until its list is reset: the level is not \
+                 compacted meanwhile and a compaction already under way does not land; the level a compaction \
+                 replaces is let go behind the submissions in flight"
+            } else {
+                "a compaction lands whatever title copies read its source, and the level it replaces is let go at once"
+            }
+        );
+        on
+    })
+}
+
+#[derive(Clone, Copy)]
+enum Claim {
+    Write,
+    Read,
+    Compaction,
+}
+
 #[derive(Default)]
 pub(super) struct Claims {
     writes: Vec<u64>,
+    reads: Vec<u64>,
     compactions: Vec<u64>,
 }
 
@@ -194,9 +241,15 @@ impl Claims {
         a.compacting == 0
     }
 
+    pub(super) fn read(&mut self, name: u64) {
+        let mut access = access();
+        access.entry(name).or_default().readers += 1;
+        self.reads.push(name);
+    }
+
     pub(super) fn compact(&mut self, access: &mut BTreeMap<u64, Access>, name: u64) -> bool {
         let a = access.entry(name).or_default();
-        if a.writers != 0 || a.compacting != 0 {
+        if !a.idle() {
             return false;
         }
         a.compacting += 1;
@@ -205,7 +258,7 @@ impl Claims {
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.writes.is_empty() && self.compactions.is_empty()
+        self.writes.is_empty() && self.reads.is_empty() && self.compactions.is_empty()
     }
 }
 
@@ -215,14 +268,18 @@ impl Drop for Claims {
             return;
         }
         let mut access = access();
-        for (&name, compaction) in self.writes.iter().map(|n| (n, false)).chain(self.compactions.iter().map(|n| (n, true))) {
+        let writes = self.writes.iter().map(|&n| (n, Claim::Write));
+        let reads = self.reads.iter().map(|&n| (n, Claim::Read));
+        let compactions = self.compactions.iter().map(|&n| (n, Claim::Compaction));
+        for (name, claim) in writes.chain(reads).chain(compactions) {
             let Some(a) = access.get_mut(&name) else { continue };
-            if compaction {
-                a.compacting = a.compacting.saturating_sub(1);
-            } else {
-                a.writers = a.writers.saturating_sub(1);
-            }
-            if a.writers == 0 && a.compacting == 0 {
+            let count = match claim {
+                Claim::Write => &mut a.writers,
+                Claim::Read => &mut a.readers,
+                Claim::Compaction => &mut a.compacting,
+            };
+            *count = count.saturating_sub(1);
+            if a.idle() {
                 access.remove(&name);
             }
         }
@@ -333,13 +390,41 @@ mod tests {
     #[test]
     fn the_default_follows_the_maker_and_a_switch_wins() {
         use vendor_profile::{AMD, INTEL, NVIDIA};
-        assert!(prebuilt_for(None, NVIDIA, false));
-        assert!(!prebuilt_for(None, NVIDIA, true));
-        assert!(!prebuilt_for(None, AMD, false));
-        assert!(!prebuilt_for(None, INTEL, false));
-        assert!(prebuilt_for(Some("1"), AMD, false));
-        assert!(prebuilt_for(Some("on"), NVIDIA, true));
-        assert!(!prebuilt_for(Some("0"), NVIDIA, false));
+        const ADA: u32 = 0x2684;
+        const RTX_5070: u32 = 0x2f04;
+        assert!(prebuilt_for(None, (NVIDIA, ADA), false));
+        assert!(!prebuilt_for(None, (NVIDIA, ADA), true));
+        assert!(!prebuilt_for(None, (NVIDIA, RTX_5070), false));
+        assert!(!prebuilt_for(None, (AMD, 0x7550), false));
+        assert!(!prebuilt_for(None, (INTEL, 0xe20b), false));
+        assert!(prebuilt_for(Some("1"), (AMD, 0x7550), false));
+        assert!(prebuilt_for(Some(" 1 "), (NVIDIA, RTX_5070), false));
+        assert!(prebuilt_for(Some("on"), (NVIDIA, ADA), true));
+        assert!(!prebuilt_for(Some("0"), (NVIDIA, ADA), false));
+        assert!(!prebuilt_for(Some("unknown"), (NVIDIA, RTX_5070), false));
+        assert!(prebuilt_for(Some("unknown"), (NVIDIA, ADA), false));
+    }
+
+    #[test]
+    fn a_title_reader_keeps_a_compaction_from_starting_and_from_landing() {
+        let name = NAME + 3;
+        let mut reader = Claims::default();
+        let mut copy = Claims::default();
+        reader.read(name);
+        assert!(!free(&access(), name));
+        assert!(!landable(&access(), name));
+        assert!(unwritten(&access(), name));
+        assert!(!copy.compact(&mut access(), name));
+        drop(reader);
+        assert!(landable(&access(), name));
+        assert!(copy.compact(&mut access(), name));
+        let mut late = Claims::default();
+        late.read(name);
+        assert!(!landable(&access(), name));
+        drop(late);
+        assert!(landable(&access(), name) && !free(&access(), name));
+        drop(copy);
+        assert!(!access().contains_key(&name));
     }
 
     #[test]

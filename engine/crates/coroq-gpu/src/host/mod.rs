@@ -626,7 +626,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             chosen
                 .as_ref()
                 .and_then(|a| a.GetDesc1().ok())
-                .map_or_else(adapter::device_vendor, |d| d.VendorId),
+                .map_or_else(adapter::device_card, |d| (d.VendorId, d.DeviceId)),
         );
         igdext::before_host_device(chosen.as_ref());
         if dred_on() || page_faults_on() {

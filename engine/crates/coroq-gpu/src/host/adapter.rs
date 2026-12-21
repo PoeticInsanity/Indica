@@ -168,12 +168,16 @@ pub(crate) fn device_luid() -> Option<LUID> {
 }
 
 pub(crate) fn device_vendor() -> u32 {
-    let Some(luid) = device_luid() else { return 0 };
+    device_card().0
+}
+
+pub(crate) fn device_card() -> (u32, u32) {
+    let Some(luid) = device_luid() else { return (0, 0) };
     unsafe {
         CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))
             .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(luid))
             .and_then(|a| a.GetDesc1())
-            .map_or(0, |d| d.VendorId)
+            .map_or((0, 0), |d| (d.VendorId, d.DeviceId))
     }
 }
 
