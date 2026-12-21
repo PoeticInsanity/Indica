@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::os::windows::fs::FileExt;
 use std::os::windows::io::FromRawHandle;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use coroq_formats::bcpack::{self, Tables};
@@ -142,10 +142,9 @@ extern "system" fn create_status_array(
         iid = format_iid(iid),
         "dstorage: status array"
     );
-    let entries = (0..capacity).map(|_| AtomicI32::new(S_OK)).collect();
     let array = Instance::create(
         Object::new("dstorage status array", &STATUS_ARRAY_METHODS),
-        StatusArray { entries },
+        StatusArray::new(capacity as usize, barrier_first()),
     );
     put(out, array)
 }
@@ -452,15 +451,53 @@ static FILE_METHODS: Methods<8> = Methods([
 
 struct StatusArray {
     entries: Box<[AtomicI32]>,
+    first_poll: Box<[AtomicU64]>,
+}
+
+impl StatusArray {
+    fn new(capacity: usize, timed: bool) -> StatusArray {
+        StatusArray {
+            entries: (0..capacity).map(|_| AtomicI32::new(S_OK)).collect(),
+            first_poll: (0..if timed { capacity } else { 0 }).map(|_| AtomicU64::new(0)).collect(),
+        }
+    }
+
+    fn begin(&self, index: usize) -> bool {
+        static NEXT_UNPOLLED: AtomicU64 = AtomicU64::new(1);
+        let Some(entry) = self.entries.get(index) else { return false };
+        if let Some(first) = self.first_poll.get(index) {
+            first.store(NEXT_UNPOLLED.fetch_add(2, Ordering::Relaxed), Ordering::Release);
+        }
+        entry.store(E_PENDING, Ordering::Release);
+        true
+    }
+
+    fn result(&self, index: usize, now: impl FnOnce() -> u64) -> HRESULT {
+        let Some(entry) = self.entries.get(index) else { return E_INVALIDARG };
+        let Some(first) = self.first_poll.get(index) else { return entry.load(Ordering::Acquire) };
+        let unpolled = first.load(Ordering::Acquire);
+        let result = entry.load(Ordering::Acquire);
+        if result == E_PENDING && unpolled & 1 != 0 {
+            let _ = first.compare_exchange(unpolled, now() << 1, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        result
+    }
+
+    fn first_poll(&self, index: usize) -> Option<u64> {
+        let at = self.first_poll.get(index)?.load(Ordering::Relaxed);
+        (at != 0 && at & 1 == 0).then_some(at >> 1)
+    }
+}
+
+fn poll_clock_us() -> u64 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    START.get_or_init(std::time::Instant::now).elapsed().as_micros() as u64 + 1
 }
 
 type Array = *mut Instance<StatusArray>;
 
 extern "system" fn get_hresult(this: Array, index: u32) -> HRESULT {
-    let entries = &unsafe { &*this }.state.entries;
-    entries
-        .get(index as usize)
-        .map_or(E_INVALIDARG, |e| e.load(Ordering::Acquire))
+    unsafe { &*this }.state.result(index as usize, poll_clock_us)
 }
 
 extern "system" fn is_complete(this: Array, index: u32) -> bool {
@@ -552,6 +589,7 @@ fn class_of(priority: i8, realtime: bool) -> usize {
     priority.clamp(-1, if realtime { 2 } else { 1 }).wrapping_add(1) as usize
 }
 const URGENT_CLASS: usize = 2;
+const REALTIME_CLASS: usize = 3;
 const STAGING: u64 = 32 << 20;
 const STAGING_FLOOR_MEDIUM: u64 = 64 << 20;
 const STAGING_FLOOR_LARGE: u64 = 96 << 20;
@@ -626,9 +664,44 @@ impl Destinations {
 }
 
 const MAX_HOL_BYPASS: usize = 4;
+const BARRIER_AGE_US: u64 = 50_000;
+const BARRIER_TAIL: usize = 32;
+const MAX_BARRIER_TURNS: u8 = 3;
+
+fn off_by_hand(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+fn barrier_first() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !off_by_hand(std::env::var("COROQ_DSTORAGE_BARRIER_PRIO").ok().as_deref());
+        tracing::info!(
+            on,
+            "storage: the last reads before a real-time status the title has polled for 50 ms run ahead of the other \
+             real-time queues, three turns out of four at most (COROQ_DSTORAGE_BARRIER_PRIO: on unless 0)"
+        );
+        on
+    })
+}
+
+fn protected_landing() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !off_by_hand(std::env::var("COROQ_DSTORAGE_LAND_PROTECT").ok().as_deref());
+        tracing::info!(
+            on,
+            "storage: the first worker keeps the priority it was raised to for a late read until that read's texture \
+             levels are handed over (COROQ_DSTORAGE_LAND_PROTECT: on unless 0)"
+        );
+        on
+    })
+}
 
 struct Lanes {
     allow_bypass: bool,
+    barrier_first: bool,
+    barrier_turns: u8,
     lanes: HashMap<u64, Lane>,
     next_id: u64,
     next_seq: u64,
@@ -690,6 +763,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
             let floor = staging_floor_on();
             lanes.staging = staging_for(STAGING, floor, physical_gib());
             lanes.large_plain = floor;
+            lanes.barrier_first = barrier_first();
             lanes.allow_bypass = std::env::var("COROQ_STORAGE_BYPASS").as_deref() != Ok("0");
             tracing::info!(
                 on = lanes.allow_bypass,
@@ -1104,7 +1178,7 @@ fn starvation_guard(value: Option<&str>, threads: usize, ecores: usize, by_hand:
     !by_hand
         && threads <= GUARDED_THREADS
         && ecores == 0
-        && !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+        && !off_by_hand(value)
 }
 
 fn guard_reader(overflow: bool, slot: usize, primaries: usize) -> bool {
@@ -1140,6 +1214,21 @@ impl Pace {
 
     fn holds_escape(self, current: i32) -> bool {
         self.guard && !self.many_threads && current > self.base.max(NORMAL_PRIORITY)
+    }
+
+    fn before_landing(
+        self,
+        current: i32,
+        keep: bool,
+        staged: bool,
+        mut set: impl FnMut(i32) -> bool,
+        give_back: impl FnOnce(),
+    ) -> i32 {
+        let lowered = self.holds_escape(current) && (staged || !keep) && set(self.base);
+        if staged {
+            give_back();
+        }
+        if lowered && !(keep && set(current)) { self.base } else { current }
     }
 }
 
@@ -1188,7 +1277,6 @@ static RUN: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::Atom
 static RUN_LINE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn run_line() {
-    use std::sync::atomic::AtomicU64;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     let now = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64;
     let last = RUN_LINE_MS.load(Ordering::Relaxed);
@@ -1303,6 +1391,7 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
         coroq_loader::report::catch_panics_here();
     }
     let burst = pace.overflow;
+    let keep = protected_landing();
     let work = if burst { &scheduler.burst_work } else { &scheduler.work };
     let (mut current, mut refused) = (pace.base, false);
     let mut lanes = scheduler.lock();
@@ -1344,16 +1433,13 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
         let read = job.read;
         let run = || {
             read.run(job.queued, job.urgent_class, || {
-                if pace.holds_escape(current) && set_priority(pace.base) {
-                    current = pace.base;
-                }
-                if staging != 0 {
+                current = pace.before_landing(current, keep, staging != 0, set_priority, || {
                     let mut lanes = scheduler.lock();
                     lanes.staged -= std::mem::take(&mut staging);
                     if std::mem::take(&mut lanes.starved) {
                         scheduler.wake_all();
                     }
-                }
+                });
             })
         };
         let result = if guarded {
@@ -1382,6 +1468,8 @@ impl Lanes {
     fn new(realtime: bool) -> Lanes {
         Lanes {
             allow_bypass: false,
+            barrier_first: false,
+            barrier_turns: 0,
             lanes: HashMap::new(),
             next_id: 0,
             next_seq: 0,
@@ -1472,7 +1560,26 @@ impl Lanes {
             && self.burst_wanted()
     }
 
+    fn polled_barrier(&self, held: &[u64], fits: impl Fn(&QueuedRead) -> bool, now: impl FnOnce() -> u64) -> Option<u64> {
+        let (polled, _, id) = self
+            .lanes
+            .iter()
+            .filter(|(id, l)| l.class == REALTIME_CLASS && !held.contains(id))
+            .filter_map(|(&id, l)| {
+                let (seq, read, ..) = l.reads.front()?;
+                let (barrier, status) = l.statuses.front()?;
+                let near = seq < barrier && l.reads.get(BARRIER_TAIL).is_none_or(|r| r.0 > *barrier);
+                (near && fits(read)).then_some((status.first_poll()?, *seq, id))
+            })
+            .min()?;
+        (now().saturating_sub(polled) >= BARRIER_AGE_US).then_some(id)
+    }
+
     fn start_as(&mut self, burst: bool, frame: Option<u64>) -> Option<Job> {
+        self.start_at(burst, frame, poll_clock_us)
+    }
+
+    fn start_at(&mut self, burst: bool, frame: Option<u64>, now: impl FnOnce() -> u64) -> Option<Job> {
         if burst && !self.burst_wanted() {
             return None;
         }
@@ -1501,7 +1608,7 @@ impl Lanes {
             .min_by_key(|&(k, ..)| k)?;
 
         RUN[4].fetch_max(waiting as u64, Ordering::Relaxed);
-        let id = if fits(bytes) {
+        let mut id = if fits(bytes) {
             winner
         } else {
             let next = if self.allow_bypass && can_bypass {
@@ -1535,6 +1642,21 @@ impl Lanes {
             }
             id
         };
+        let mut arrivals = None;
+        if self.barrier_first
+            && id == winner
+            && let Some(lane) = self.lanes.get(&winner).filter(|l| l.class == REALTIME_CLASS)
+        {
+            let open = can_bypass && !(across && lane.waiting) && self.barrier_turns < MAX_BARRIER_TURNS;
+            let polled = if open { self.polled_barrier(&held, |read| fits(charge(read)), now) } else { None };
+            if let Some(polled) = polled.filter(|&polled| polled != winner) {
+                arrivals = Some(lane.clock);
+                id = polled;
+                self.barrier_turns += 1;
+            } else {
+                self.barrier_turns = 0;
+            }
+        }
         let class = self.lanes.get(&id)?.class;
         let weight = self.weight(class);
         let lane = self.lanes.get_mut(&id)?;
@@ -1557,7 +1679,7 @@ impl Lanes {
         let size = u64::from(request.destination_size.max(request.source_size)).max(1);
         self.now = self.clock[class];
         self.clock[class] += size * weight;
-        self.lane_now[class] = lane.clock;
+        self.lane_now[class] = arrivals.unwrap_or(lane.clock);
         lane.clock += size;
         if !burst {
             self.busy_primaries += 1;
@@ -1869,8 +1991,16 @@ impl Drop for Status {
 }
 
 impl Status {
+    fn state(&self) -> &StatusArray {
+        &unsafe { &*self.array }.state
+    }
+
     fn entry(&self) -> &AtomicI32 {
-        &unsafe { &*self.array }.state.entries[self.index as usize]
+        &self.state().entries[self.index as usize]
+    }
+
+    fn first_poll(&self) -> Option<u64> {
+        self.state().first_poll(self.index as usize)
     }
 }
 
@@ -1882,14 +2012,13 @@ extern "system" fn enqueue_request(this: QueuePtr, request: *const Request) {
 }
 
 extern "system" fn enqueue_status(this: QueuePtr, array: Array, index: u32) {
-    let Some(entries) = (unsafe { array.as_ref() }).map(|a| &a.state.entries) else {
+    let Some(statuses) = (unsafe { array.as_ref() }).map(|a| &a.state) else {
         return;
     };
-    let Some(entry) = entries.get(index as usize) else {
+    if !statuses.begin(index as usize) {
         tracing::warn!(index, "dstorage: status entry out of range");
         return;
-    };
-    entry.store(E_PENDING, Ordering::Release);
+    }
     add_object_ref(array);
     queue(
         this,
@@ -3021,8 +3150,9 @@ mod scheduling_tests {
         lanes.lanes.insert(1, Lane::new(0, 16, false));
         let array: Array = Instance::create(
             Object::new("dstorage status array", &STATUS_ARRAY_METHODS),
-            StatusArray { entries: Box::new([AtomicI32::new(E_PENDING), AtomicI32::new(E_PENDING)]) },
+            StatusArray::new(2, false),
         ).cast();
+        assert!((0..2).all(|index| unsafe { &*array }.state.begin(index)));
         let marker = |index| {
             add_object_ref(array);
             Command::Status(Status { array, index, submitted: SubmitTime::now(), at: std::time::Instant::now() })
@@ -3258,5 +3388,206 @@ mod scheduling_tests {
             assert_eq!(pace.for_read(job.pressed, job.urgent), raised);
             lanes.finish_as(job.burst, job.lane, job.seq, job.staging, job.compressed, Ok(()));
         }
+    }
+
+    fn barrier(lanes: &mut Lanes, id: u64) -> Status {
+        let statuses = StatusArray::new(1, lanes.barrier_first);
+        assert!(statuses.begin(0));
+        let array: Array =
+            Instance::create(Object::new("dstorage status array", &STATUS_ARRAY_METHODS), statuses).cast();
+        let status = || Status { array, index: 0, submitted: SubmitTime::now(), at: std::time::Instant::now() };
+        let watched = status();
+        add_object_ref(array);
+        lanes.lanes[&id].hold(Command::Status(status()));
+        lanes.submit(id);
+        watched
+    }
+
+    fn real_time_lanes(reads: usize, barrier_first: bool) -> (Lanes, Status) {
+        let mut lanes = Lanes::new(true);
+        lanes.barrier_first = barrier_first;
+        for id in [1, 2] {
+            lanes.lanes.insert(id, Lane::new(2, 128, true));
+        }
+        push(&mut lanes, 1, 32);
+        for _ in 0..reads {
+            push(&mut lanes, 2, 32);
+        }
+        let status = barrier(&mut lanes, 2);
+        (lanes, status)
+    }
+
+    fn end(lanes: &mut Lanes, job: &Job, result: Result<(), HRESULT>) {
+        lanes.finish(job.lane, job.seq, job.staging, result);
+    }
+
+    #[test]
+    fn a_status_is_timed_from_its_first_pending_poll_across_reuse() {
+        let statuses = StatusArray::new(1, true);
+        assert_eq!(statuses.result(0, || unreachable!()), S_OK);
+        assert_eq!(statuses.result(1, || unreachable!()), E_INVALIDARG);
+        assert!(!statuses.begin(1));
+        assert!(statuses.begin(0));
+        assert_eq!(statuses.first_poll(0), None);
+        let late = statuses.result(0, || {
+            statuses.entries[0].store(S_OK, Ordering::Release);
+            assert!(statuses.begin(0));
+            10
+        });
+        assert_eq!((late, statuses.first_poll(0)), (E_PENDING, None));
+        assert_eq!(statuses.result(0, || 20), E_PENDING);
+        assert_eq!(statuses.result(0, || unreachable!()), E_PENDING);
+        assert_eq!(statuses.first_poll(0), Some(20));
+        statuses.entries[0].store(E_HANDLE_EOF, Ordering::Release);
+        assert_eq!(statuses.result(0, || unreachable!()), E_HANDLE_EOF);
+        let untimed = StatusArray::new(1, false);
+        assert!(untimed.begin(0));
+        assert_eq!(untimed.result(0, || unreachable!()), E_PENDING);
+        assert_eq!(untimed.first_poll(0), None);
+        assert!(poll_clock_us() > 0);
+    }
+
+    #[test]
+    fn only_the_last_reads_of_a_barrier_polled_for_long_go_first() {
+        for (barrier_first, polled, reads, age, expected) in [
+            (false, true, 1, BARRIER_AGE_US, 1),
+            (true, false, 1, BARRIER_AGE_US, 1),
+            (true, true, BARRIER_TAIL, BARRIER_AGE_US - 1, 1),
+            (true, true, BARRIER_TAIL, BARRIER_AGE_US, 2),
+            (true, true, BARRIER_TAIL + 1, BARRIER_AGE_US, 1),
+        ] {
+            let (mut lanes, status) = real_time_lanes(reads, barrier_first);
+            push(&mut lanes, 2, 32);
+            assert_eq!(status.first_poll(), None);
+            if polled {
+                assert!(!is_complete(status.array, 0));
+            }
+            let now = status.first_poll().unwrap_or(0) + age;
+            let job = lanes.start_at(false, None, || now).unwrap();
+            assert_eq!(job.lane, expected);
+            assert_eq!(lanes.barrier_turns, u8::from(expected == 2));
+        }
+        for class in 0..REALTIME_CLASS {
+            let (mut lanes, status) = real_time_lanes(1, true);
+            lanes.lanes.get_mut(&1).unwrap().class = class;
+            lanes.clock[REALTIME_CLASS] = 1;
+            assert!(!is_complete(status.array, 0));
+            assert_eq!(lanes.start_at(false, None, || unreachable!()).unwrap().lane, 1);
+        }
+    }
+
+    #[test]
+    fn a_barrier_leaves_one_real_time_turn_in_four_to_the_other_queues() {
+        let (mut lanes, status) = real_time_lanes(8, true);
+        assert_eq!(status.state().result(0, || 20), E_PENDING);
+        let polled = 20 + BARRIER_AGE_US;
+        for expected in [2, 2, 2, 1] {
+            let job = lanes.start_at(false, None, || polled).unwrap();
+            assert_eq!(job.lane, expected);
+            assert_eq!(lanes.lane_now[REALTIME_CLASS], 0);
+            end(&mut lanes, &job, Ok(()));
+        }
+        assert_eq!((lanes.lanes[&2].clock, lanes.clock[REALTIME_CLASS], lanes.barrier_turns), (96, 128, 0));
+        push(&mut lanes, 1, 32);
+        lanes.lanes.get_mut(&1).unwrap().bypasses = MAX_HOL_BYPASS;
+        assert_eq!(lanes.start_at(false, None, || unreachable!()).unwrap().lane, 1);
+
+        let (mut lanes, status) = real_time_lanes(8, true);
+        assert_eq!(status.state().result(0, || 20), E_PENDING);
+        lanes.lanes.insert(3, Lane::new(1, 8, true));
+        for _ in 0..4 {
+            push(&mut lanes, 3, 3);
+        }
+        for expected in [2, 3, 3, 2, 3, 2, 3, 1] {
+            let job = lanes.start_at(false, None, || polled).unwrap();
+            assert_eq!(job.lane, expected);
+            end(&mut lanes, &job, Ok(()));
+        }
+        assert_eq!(lanes.barrier_turns, 0);
+    }
+
+    #[test]
+    fn a_barrier_never_takes_the_place_of_a_staging_bypass_nor_of_a_waited_on_queue() {
+        for (sizes, expected) in [([64, 16, 16], 2), ([16, 16, 64], 1)] {
+            let mut lanes = Lanes::new(true);
+            (lanes.barrier_first, lanes.allow_bypass) = (true, true);
+            (lanes.barrier_turns, lanes.staging, lanes.staged) = (2, 64, 32);
+            for (id, size) in [1, 2, 3].into_iter().zip(sizes) {
+                lanes.lanes.insert(id, Lane::new(2, 8, true));
+                push(&mut lanes, id, size);
+            }
+            let status = barrier(&mut lanes, 3);
+            assert!(!is_complete(status.array, 0));
+            assert_eq!(lanes.start_at(false, None, || u64::MAX).unwrap().lane, expected);
+            assert_eq!(lanes.staged, 48);
+            assert_eq!(lanes.lanes[&1].bypasses, usize::from(expected == 2));
+            assert_eq!(lanes.barrier_turns, if expected == 2 { 2 } else { 0 });
+        }
+        let (mut lanes, status) = real_time_lanes(1, true);
+        (lanes.during_simulation, lanes.across) = (2, true);
+        assert!(!is_complete(status.array, 0));
+        assert!(lanes.wait_on(1));
+        assert_eq!(lanes.start_at(false, None, || u64::MAX).unwrap().lane, 1);
+    }
+
+    #[test]
+    fn the_barrier_polled_first_goes_first_and_keeps_its_first_failure() {
+        let (mut lanes, status) = real_time_lanes(2, true);
+        push(&mut lanes, 2, 32);
+        lanes.lanes.insert(3, Lane::new(2, 8, true));
+        push(&mut lanes, 3, 32);
+        let older = barrier(&mut lanes, 3);
+        assert_eq!(older.state().result(0, || 10), E_PENDING);
+        assert_eq!(status.state().result(0, || 20), E_PENDING);
+        let next = |lanes: &mut Lanes| lanes.start_at(false, None, || 20 + BARRIER_AGE_US).unwrap();
+        let other = next(&mut lanes);
+        assert_eq!(other.lane, 3);
+        end(&mut lanes, &other, Ok(()));
+        assert_eq!(get_hresult(older.array, 0), S_OK);
+        let (a, b) = (next(&mut lanes), next(&mut lanes));
+        assert_eq!((a.lane, b.lane), (2, 2));
+        assert!(a.seq < b.seq);
+        assert!(lanes.polled_barrier(&[], |_| true, || u64::MAX).is_none());
+        assert_eq!(next(&mut lanes).lane, 1);
+        end(&mut lanes, &b, Err(E_INVALIDARG));
+        assert!(!is_complete(status.array, 0));
+        end(&mut lanes, &a, Err(E_HANDLE_EOF));
+        assert_eq!(get_hresult(status.array, 0), E_HANDLE_EOF);
+        assert_eq!(lanes.lanes[&2].reads.len(), 1);
+    }
+
+    #[test]
+    fn a_late_read_is_landed_at_the_priority_it_was_raised_to() {
+        let first =
+            Pace { base: NORMAL_PRIORITY, overflow: false, adaptive: true, many_threads: false, guard: true };
+        let landing = |pace: Pace, current: i32, keep: bool, staged: bool, refused: bool| {
+            let steps = std::cell::RefCell::new(Vec::new());
+            let left = pace.before_landing(
+                current,
+                keep,
+                staged,
+                |priority| {
+                    steps.borrow_mut().push(Some(priority));
+                    !refused
+                },
+                || steps.borrow_mut().push(None),
+            );
+            (left, steps.into_inner())
+        };
+        let (base, raised) = (NORMAL_PRIORITY, ABOVE_NORMAL_PRIORITY);
+        for (keep, staged, expected) in [
+            (true, true, (raised, vec![Some(base), None, Some(raised)])),
+            (true, false, (raised, vec![])),
+            (false, true, (base, vec![Some(base), None])),
+            (false, false, (base, vec![Some(base)])),
+        ] {
+            assert_eq!(landing(first, raised, keep, staged, false), expected);
+        }
+        assert_eq!(landing(first, raised, true, true, true), (raised, vec![Some(base), None]));
+        assert_eq!(landing(first, base, true, true, false), (base, vec![None]));
+        let many = Pace { many_threads: true, ..first };
+        assert_eq!(landing(many, raised, true, true, false), (raised, vec![None]));
+        let overflow = Pace { base: BURST_PRIORITY, overflow: true, ..first };
+        assert_eq!(landing(overflow, base, true, true, false), (base, vec![None]));
     }
 }
