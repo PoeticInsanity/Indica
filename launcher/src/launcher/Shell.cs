@@ -1155,7 +1155,7 @@ internal sealed partial class Shell : Window {
         working = true; if (!session) SetBusy(true,message);
         string failure = null;
         try { await action(); }
-        catch (Exception ex) { failure = locale.Error(ex); }
+        catch (Exception ex) { failure = locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
         finally {
             working = false;
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }
@@ -1165,6 +1165,10 @@ internal sealed partial class Shell : Window {
         if (failure != null) Toast(T("failedTitle"),failure,"error");
         else if (success != null || message != null) Toast(T("done"),success ?? message,"success");
         if (finished != null) Guard(finished);
+    }
+    internal static string SessionFailure(Exception ex) {
+        string words = ex is Problem ? new Locale("en","en").Error(ex) : ex.GetType().Name + ": " + ex.Message;
+        return "Session: the launch stopped on an error: " + System.Text.RegularExpressions.Regex.Replace(words ?? "",@"\s*[\r\n]+\s*"," ").Trim();
     }
 
     GameEntry AddGame(string path) {

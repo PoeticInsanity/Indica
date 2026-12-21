@@ -53,6 +53,12 @@ internal static class DiagnosticChecks {
         var launch = new System.Diagnostics.ProcessStartInfo();
         launch.EnvironmentVariables["COROQ_WIDE_THREADS"] = "7";
         Diagnostics.RecordLaunch(home,p,launch);
+        string stopped = Shell.SessionFailure(new InvalidOperationException("worker\r\n  stopped"));
+        Require(stopped == "Session: the launch stopped on an error: InvalidOperationException: worker stopped","a work stop in one line (" + stopped + ")");
+        string refused = Shell.SessionFailure(new Problem("engineStartFailed","engine.exe","access denied"));
+        Require(refused.StartsWith("Session: the launch stopped on an error: ",StringComparison.Ordinal) && refused.Contains("engine.exe") && refused.Contains("access denied")
+            && refused.IndexOf('\n') < 0,"a refused start in English words (" + refused + ")");
+        Diagnostics.LauncherLog(home,stopped);
         File.WriteAllText(Path.Combine(home,"precompile.log"),"precompile total=14");
         File.WriteAllText(Path.Combine(app,"coroq-1-1.csv"),"frame,draws\n1,999");
         File.SetLastWriteTimeUtc(Path.Combine(app,"coroq-1-1.csv"),DateTime.UtcNow.AddDays(-1));
@@ -65,6 +71,7 @@ internal static class DiagnosticChecks {
         Require(files["system.txt"].Contains("%USERPROFILE%") && files["config/settings.json"].Contains("%USERPROFILE%"),"profile masking");
         Require(files["logs/monitor.csv"] == "frame,draws\n2,3\n" && all.Contains("exception 0xc0000005"),"diagnostic values");
         Require(files["logs/launcher.log"].Contains("COROQ_WIDE_THREADS=7"),"profile at launch");
+        Require(files["logs/launcher.log"].Contains("Session: the launch stopped on an error: InvalidOperationException: worker stopped"),"a session's work stopped on an error, kept with its launch");
         Require(all.Contains("LoadLibrary failed: nvngx_dlss.dll not found in [folder]\\nvngx_dlss.dll"),"engine words kept");
         Require(all.Contains("\nunknownOpaqueValue\n"),"unknown words kept");
         foreach (string secret in new[]{"SampleAccount","sample-host","sample-secret","192.0.2.1","private-save","private.exe","999",
