@@ -42,6 +42,7 @@ struct Weather {
 }
 
 const TYPE_STRIDE: usize = 0x38;
+const TYPE_ATMOSPHERE: usize = 0x04;
 const TYPE_PARTICLES: usize = 0x0C;
 const TYPE_PRESET: usize = 0x28;
 const TYPE_KIND: usize = 0x30;
@@ -54,6 +55,36 @@ const NO_PARTICLES: u32 = 0x03AB_85B6;
 const STORM_PARTICLES: u32 = 0x7534_96AE;
 const THUNDER: u32 = 0xB677_829F;
 const THUNDER_LIGHTNING: u32 = 0x606D_FA69;
+const SHOWER_BASE: usize = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wet {
+    Drizzle,
+    Rain,
+    HeavyRain,
+}
+
+const PRECIPITATIONS: [(u32, Wet, f32); 15] = [
+    (0xCCF4_59BC, Wet::Drizzle, 0.2),
+    (0x342D_C4B6, Wet::Drizzle, 0.4),
+    (0x2C20_7B4E, Wet::Drizzle, 0.6),
+    (0xCE5F_F86F, Wet::Drizzle, 0.8),
+    (0x2ADD_2736, Wet::Drizzle, 1.0),
+    (0x2F81_3006, Wet::Rain, 0.2),
+    (0xDAB7_C79C, Wet::Rain, 0.4),
+    (STORM_PARTICLES, Wet::Rain, 0.6),
+    (0x341E_67D4, Wet::Rain, 0.8),
+    (0x2045_4440, Wet::Rain, 1.0),
+    (0xF959_E7D1, Wet::HeavyRain, 0.2),
+    (0xE45B_8E26, Wet::HeavyRain, 0.4),
+    (0xF10E_1333, Wet::HeavyRain, 0.6),
+    (0x2574_1297, Wet::HeavyRain, 0.8),
+    (0x60CE_51BB, Wet::HeavyRain, 1.0),
+];
+
+fn precipitation(particles: u32) -> Option<(Wet, f32)> {
+    PRECIPITATIONS.iter().find(|&&(hash, ..)| hash == particles).map(|&(_, wet, strength)| (wet, strength))
+}
 
 fn storm_particles_for(kind: u32, current: u32) -> Option<u32> {
     (storm_rain_on() && matches!(kind, THUNDER | THUNDER_LIGHTNING) && current == NO_PARTICLES).then_some(STORM_PARTICLES)
@@ -83,6 +114,20 @@ fn rainy_base(kind: u32) -> Option<usize> {
         THUNDER => 8,
         THUNDER_LIGHTNING => 10,
         _ => return None,
+    })
+}
+
+fn rainy_base_for(kind: u32, particles: u32) -> Option<usize> {
+    let base = rainy_base(kind)?;
+    if base != SHOWER_BASE {
+        return Some(base);
+    }
+    Some(match precipitation(particles) {
+        Some((Wet::HeavyRain, strength)) if strength >= 0.6 => 10,
+        Some((Wet::HeavyRain, _)) => 8,
+        Some((Wet::Rain, strength)) if strength >= 0.6 => 8,
+        Some((Wet::Rain, strength)) if strength >= 0.4 => 7,
+        _ => base,
     })
 }
 
@@ -281,6 +326,7 @@ struct Patch {
     kind: u32,
     original: usize,
     replacement: usize,
+    atmosphere: (u32, u32),
     particles: Option<(u32, u32)>,
 }
 
@@ -321,9 +367,17 @@ impl Types {
         Some(unsafe { word(named) })
     }
 
-    fn particles_slot(&self, index: usize) -> Option<&AtomicU32> {
+    fn word_slot(&self, index: usize, offset: usize) -> Option<&AtomicU32> {
         let record = self.record(index)?;
-        Some(unsafe { AtomicU32::from_ptr((record + TYPE_PARTICLES) as *mut u32) })
+        Some(unsafe { AtomicU32::from_ptr((record + offset) as *mut u32) })
+    }
+
+    fn atmosphere(&self, index: usize) -> Option<u32> {
+        Some(self.word_slot(index, TYPE_ATMOSPHERE)?.load(Ordering::Relaxed))
+    }
+
+    fn particles(&self, index: usize) -> Option<u32> {
+        Some(self.word_slot(index, TYPE_PARTICLES)?.load(Ordering::Relaxed))
     }
 
     fn slot(&self, index: usize) -> Option<&AtomicUsize> {
@@ -344,39 +398,43 @@ impl Types {
         let current = self.preset(index)?;
         let kind = self.kind(index, cache)?;
         let rain = preset_rain_with(current, cache)?;
-        let Some(base) = rainy_base(kind) else {
+        let sky = self.atmosphere(index)?;
+        let particles = self.particles(index)?;
+        let before = old.iter().flatten().find(|p| p.index == index && p.kind == kind);
+        let own_particles = before.and_then(|p| p.particles).filter(|&(_, mine)| mine == particles);
+        let asked = own_particles.map_or(particles, |(original, _)| original);
+        let Some(base) = rainy_base_for(kind, asked) else {
             return Some((rain, None));
         };
-        let ours = old
-            .iter()
-            .flatten()
-            .find(|p| p.index == index && p.kind == kind && p.replacement == current);
-        if rain > 0.0 && ours.is_none() {
-            return Some((rain, None));
-        }
+        let ours =
+            before.filter(|p| p.replacement == current || (p.original == current && p.atmosphere.1 == sky));
         let original = ours.map_or(current, |p| p.original);
-        let replacement = self.preset(base)?;
-        let amount = if replacement == current {
-            rain
+        let own_rain = if original == current { rain } else { preset_rain_with(original, cache)? };
+        let (replacement, amount) = if own_rain > 0.0 {
+            (original, own_rain)
         } else {
-            preset_rain_with(replacement, cache)?
+            let replacement = self.preset(base)?;
+            (replacement, if replacement == current { rain } else { preset_rain_with(replacement, cache)? })
         };
-        if amount <= 0.0 || (ours.is_some() && preset_rain_with(original, cache)? > 0.0) {
+        let amount = precipitation(asked).map_or(amount, |(_, strength)| amount.max(strength));
+        if amount <= 0.0 {
             return None;
         }
-        let particles = self.particles_slot(index).and_then(|slot| {
-            let now = slot.load(Ordering::Relaxed);
-            ours.and_then(|p| p.particles)
-                .filter(|&(_, mine)| mine == now)
-                .or_else(|| storm_particles_for(kind, now).map(|want| (now, want)))
-        });
+        let atmosphere = (ours.map_or(sky, |p| p.atmosphere.0), self.atmosphere(base)?);
+        let borrowed = replacement != original;
+        let particles = if borrowed {
+            own_particles.or_else(|| storm_particles_for(kind, particles).map(|want| (particles, want)))
+        } else {
+            None
+        };
         Some((
             amount,
-            Some(Patch {
+            (borrowed || atmosphere.0 != atmosphere.1).then_some(Patch {
                 index,
                 kind,
                 original,
                 replacement,
+                atmosphere,
                 particles,
             }),
         ))
@@ -412,25 +470,63 @@ impl Types {
         })
     }
 
-    fn restore(&self, patch: Patch, cache: &mut MappedCache) {
-        if self.kind(patch.index, cache) == Some(patch.kind)
-            && let Some(slot) = self.slot(patch.index)
-            && slot.load(Ordering::Relaxed) == patch.replacement
-            && preset_rain_with(patch.original, cache).is_some()
+    fn claim(&self, patch: Patch) -> bool {
+        let Some(slot) = self.slot(patch.index) else {
+            return true;
+        };
+        let taken = slot.load(Ordering::Relaxed) != patch.replacement;
+        if taken && !swap(slot, patch.original, patch.replacement) {
+            return false;
+        }
+        let (original, mine) = patch.atmosphere;
+        if original != mine
+            && let Some(sky) = self.word_slot(patch.index, TYPE_ATMOSPHERE)
+            && sky.load(Ordering::Relaxed) != mine
+            && sky.compare_exchange(original, mine, Ordering::Relaxed, Ordering::Relaxed).is_err()
         {
-            let _ = slot.compare_exchange(
-                patch.replacement,
-                patch.original,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            );
+            if taken {
+                swap(slot, patch.replacement, patch.original);
+            }
+            return false;
         }
         if let Some((original, mine)) = patch.particles
-            && let Some(slot) = self.particles_slot(patch.index)
+            && let Some(particles) = self.word_slot(patch.index, TYPE_PARTICLES)
         {
-            let _ = slot.compare_exchange(mine, original, Ordering::Relaxed, Ordering::Relaxed);
+            let _ = particles.compare_exchange(original, mine, Ordering::Relaxed, Ordering::Relaxed);
+        }
+        true
+    }
+
+    fn restore(&self, patch: Patch, cache: &mut MappedCache) {
+        if self.kind(patch.index, cache) != Some(patch.kind) {
+            return;
+        }
+        let Some(slot) = self.slot(patch.index) else {
+            return;
+        };
+        let preset = slot.load(Ordering::Relaxed);
+        if patch.original != patch.replacement
+            && preset == patch.replacement
+            && preset_rain_with(patch.original, cache).is_some()
+        {
+            swap(slot, patch.replacement, patch.original);
+        }
+        if preset != patch.replacement && preset != patch.original {
+            return;
+        }
+        for (offset, change) in [(TYPE_ATMOSPHERE, Some(patch.atmosphere)), (TYPE_PARTICLES, patch.particles)] {
+            if let Some((original, mine)) = change
+                && original != mine
+                && let Some(word) = self.word_slot(patch.index, offset)
+            {
+                let _ = word.compare_exchange(mine, original, Ordering::Relaxed, Ordering::Relaxed);
+            }
         }
     }
+}
+
+fn swap(slot: &AtomicUsize, from: usize, to: usize) -> bool {
+    slot.compare_exchange(from, to, Ordering::Relaxed, Ordering::Relaxed).is_ok()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -498,35 +594,15 @@ impl State {
         }
         for (i, change) in wanted.iter().enumerate() {
             let Some(patch) = *change else { continue };
-            let Some(slot) = types.slot(patch.index) else {
-                continue;
-            };
-            if self.patches.contains(&Some(patch))
-                && slot.load(Ordering::Relaxed) == patch.replacement
-            {
+            if types.claim(patch) {
                 continue;
             }
-            if slot
-                .compare_exchange(
-                    patch.original,
-                    patch.replacement,
-                    Ordering::Relaxed,
-                    Ordering::Relaxed,
-                )
-                .is_err()
-            {
-                for &p in wanted[..i].iter().chain(&self.patches).flatten() {
-                    types.restore(p, &mut self.mapped_cache);
-                }
-                self.patches = [None; 2];
-                self.release_fx(fx);
-                return;
+            for &p in wanted[..i].iter().chain(&self.patches).flatten() {
+                types.restore(p, &mut self.mapped_cache);
             }
-            if let Some((original, mine)) = patch.particles
-                && let Some(particles) = types.particles_slot(patch.index)
-            {
-                let _ = particles.compare_exchange(original, mine, Ordering::Relaxed, Ordering::Relaxed);
-            }
+            self.patches = [None; 2];
+            self.release_fx(fx);
+            return;
         }
         self.patches = wanted;
         let Some(plan) = plan else {
@@ -696,11 +772,13 @@ unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
         if compact != state.logged_active {
             state.logged_active = compact;
             if let Some((prev, next, patched, intensity)) = active_key {
+                let sky = state.patches.iter().flatten().map(|p| p.atmosphere).find(|(original, mine)| original != mine);
                 tracing::info!(
                     prev,
                     next,
                     patched,
                     intensity,
+                    sky = sky.map(|(original, mine)| format!("{original:#010x} to {mine:#010x}")),
                     "rain fix: driving falling rain"
                 );
             } else {
@@ -759,8 +837,9 @@ pub(crate) fn install(hash: &str, base: usize, size: usize, weather_hooked: bool
         forced = ?coroq_hle::rain_fix::forced(),
         shared = weather_hooked,
         storm_rain = storm_rain_on(),
-        "rain fix: placed, it follows the F10 and launcher setting at once (COROQ_RAIN_FIX=1 or 0 forces it); dry \
-         thunder rains as a thunderstorm with its particles (COROQ_STORM_RAIN=0: as before)"
+        "rain fix: placed, it follows the F10 and launcher setting at once (COROQ_RAIN_FIX=1 or 0 forces it); the \
+         sky of a wet weather follows its rain; dry thunder rains as a thunderstorm with its particles \
+         (COROQ_STORM_RAIN=0: as before)"
     );
 }
 
@@ -795,6 +874,64 @@ mod tests {
             );
         }
         assert_eq!(rainy_base(0x614A_1F91), None);
+    }
+
+    #[test]
+    fn a_shower_s_precipitation_picks_a_matching_base_and_strength() {
+        for (particles, base) in [
+            (0x2045_4440, 8),
+            (0x7534_96AE, 8),
+            (0x341E_67D4, 8),
+            (0xDAB7_C79C, 7),
+            (0x2F81_3006, 12),
+            (0x2ADD_2736, 12),
+            (0x60CE_51BB, 10),
+            (0xF10E_1333, 10),
+            (0xE45B_8E26, 8),
+            (0xF959_E7D1, 8),
+            (0, 12),
+        ] {
+            assert_eq!(rainy_base_for(SHOWER, particles), Some(base), "{particles:#x}");
+        }
+        assert_eq!(rainy_base_for(0x995C_7F44, 0x60CE_51BB), Some(7));
+        assert_eq!(rainy_base_for(0x614A_1F91, 0x60CE_51BB), None);
+        assert_eq!(precipitation(0x2045_4440), Some((Wet::Rain, 1.0)));
+        assert_eq!(precipitation(NO_PARTICLES), None);
+        assert_eq!(precipitation(0), None);
+    }
+
+    fn joaat(name: &str) -> u32 {
+        let mut hash = 0u32;
+        for byte in name.bytes() {
+            hash = hash.wrapping_add(u32::from(byte.to_ascii_lowercase()));
+            hash = hash.wrapping_add(hash << 10);
+            hash ^= hash >> 6;
+        }
+        hash = hash.wrapping_add(hash << 3);
+        hash ^= hash >> 11;
+        hash.wrapping_add(hash << 15)
+    }
+
+    #[test]
+    fn the_precipitations_are_the_hashes_of_their_names() {
+        assert_eq!(joaat("w_mod_precip_0"), NO_PARTICLES);
+        assert_eq!(joaat("w_mod_atmos_hipr"), OWN_SKY);
+        for (hash, wet, strength) in PRECIPITATIONS {
+            let wet = match wet {
+                Wet::Drizzle => "drizzle",
+                Wet::Rain => "rain",
+                Wet::HeavyRain => "heavyrain",
+            };
+            let name = format!("w_mod_precip_{}_{wet}", (strength * 100.0).round() as u32);
+            assert_eq!(joaat(&name), hash, "{name}");
+        }
+    }
+
+    const SHOWER: u32 = 0xE726_79D5;
+    const OWN_SKY: u32 = 0x11B4_94D3;
+
+    fn set_word(types: Types, index: usize, offset: usize, value: u32) {
+        types.word_slot(index, offset).unwrap().store(value, Ordering::Relaxed);
     }
 
     const WET: Blend = Blend {
@@ -876,21 +1013,203 @@ mod tests {
         let world = World::new();
         world.kind.store(THUNDER, Ordering::Relaxed);
         let types = world.init();
-        types.particles_slot(17).unwrap().store(NO_PARTICLES, Ordering::Relaxed);
-        types.particles_slot(18).unwrap().store(0x1234_5678, Ordering::Relaxed);
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        set_word(types, 18, TYPE_PARTICLES, 0x1234_5678);
         let mut state = State::default();
         state.update(Some(types), Some(Blend { next: 18, interp: 0.5, ..WET }), &world.fx);
         assert_eq!(types.preset(17), types.preset(10));
-        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), STORM_PARTICLES);
-        assert_eq!(types.particles_slot(18).unwrap().load(Ordering::Relaxed), 0x1234_5678);
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        assert_eq!(types.particles(18), Some(0x1234_5678));
         state.update(Some(types), Some(Blend { next: 18, interp: 0.5, ..WET }), &world.fx);
-        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), STORM_PARTICLES);
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
         state.update(Some(types), Some(DRY), &world.fx);
         assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
-        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), NO_PARTICLES);
-        assert_eq!(types.particles_slot(18).unwrap().load(Ordering::Relaxed), 0x1234_5678);
+        assert_eq!(types.particles(17), Some(NO_PARTICLES));
+        assert_eq!(types.particles(18), Some(0x1234_5678));
         assert!(storm_rain_asked(None));
         assert!(!storm_rain_asked(Some("0")));
+    }
+
+    #[test]
+    fn dry_thunder_keeps_the_storm_s_own_strength_and_its_particles_are_claimed_again() {
+        let world = World::new();
+        world.kind.store(THUNDER, Ordering::Relaxed);
+        world.wet[PRESET_RAIN / 4].store(0.4f32.to_bits(), Ordering::Relaxed);
+        let types = world.init();
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        let mut state = State::default();
+        for _ in 0..3 {
+            state.update(Some(types), Some(WET), &world.fx);
+            assert_eq!(world.intensity(), 0.4);
+            assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        }
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        types.slot(17).unwrap().store(world.dry.as_ptr() as usize, Ordering::Relaxed);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(world.intensity(), 0.4);
+        assert_eq!(types.preset(17), types.preset(10));
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.particles(17), Some(NO_PARTICLES));
+        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
+    }
+
+    #[test]
+    fn the_precipitation_raises_but_never_lowers_the_rain() {
+        let world = World::new();
+        world.kind.store(SHOWER, Ordering::Relaxed);
+        let types = world.init();
+        set_word(types, 17, TYPE_PARTICLES, 0x2045_4440);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), types.preset(8));
+        assert_eq!(world.intensity(), 1.0);
+        set_word(types, 17, TYPE_PARTICLES, 0x2F81_3006);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(world.intensity(), 0.75);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.particles(17), Some(0x2F81_3006));
+        assert_eq!(world.intensity(), -1.0);
+    }
+
+    #[test]
+    fn the_sky_of_a_wet_weather_follows_its_rain_and_comes_back() {
+        const BASE_SKY: u32 = 0x42;
+        let world = World::new();
+        let types = world.init();
+        let dry = Some(world.dry.as_ptr() as usize);
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        set_word(types, 8, TYPE_ATMOSPHERE, BASE_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), types.preset(8));
+        assert_eq!(types.atmosphere(17), Some(BASE_SKY));
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.preset(17), dry);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        set_word(types, 18, TYPE_ATMOSPHERE, BASE_SKY);
+        state.update(Some(types), Some(Blend { prev: 18, ..WET }), &world.fx);
+        assert_eq!(types.atmosphere(18), Some(BASE_SKY));
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere(18), Some(BASE_SKY));
+        assert_eq!(types.preset(18), dry);
+    }
+
+    #[test]
+    fn a_rewritten_sky_is_claimed_again_and_a_new_one_is_left_alone() {
+        let world = World::new();
+        let types = world.init();
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+        assert_eq!(types.preset(17), types.preset(8));
+        set_word(types, 17, TYPE_ATMOSPHERE, 0x1234_5678);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0x1234_5678));
+        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
+        assert_eq!(world.intensity(), -1.0);
+    }
+
+    #[test]
+    fn a_weather_that_rains_by_itself_only_gets_the_sky() {
+        let world = World::new();
+        let types = world.init();
+        let wet = world.wet.as_ptr() as usize;
+        types.slot(17).unwrap().store(wet, Ordering::Relaxed);
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), Some(wet));
+        assert_eq!(types.atmosphere(17), Some(0));
+        assert_eq!(world.intensity(), 0.75);
+        state.update(Some(types), Some(DRY), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        assert_eq!(types.preset(17), Some(wet));
+        assert_eq!(world.intensity(), -1.0);
+        set_word(types, 17, TYPE_ATMOSPHERE, 0);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(state.patches, [None; 2]);
+        assert_eq!(world.intensity(), 0.75);
+    }
+
+    #[test]
+    fn a_weather_that_starts_raining_by_itself_gets_its_preset_back_and_keeps_the_sky() {
+        let world = World::new();
+        world.kind.store(THUNDER, Ordering::Relaxed);
+        let types = world.init();
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), types.preset(10));
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        world.dry[PRESET_RAIN / 4].store(0.5f32.to_bits(), Ordering::Relaxed);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
+        assert_eq!(types.atmosphere(17), Some(0));
+        assert_eq!(types.particles(17), Some(NO_PARTICLES));
+        assert_eq!(world.intensity(), 0.5);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+    }
+
+    #[test]
+    fn the_rainy_sky_stays_when_only_the_preset_is_put_back() {
+        let world = World::new();
+        let types = world.init();
+        let dry = world.dry.as_ptr() as usize;
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        types.slot(17).unwrap().store(dry, Ordering::Relaxed);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.preset(17), types.preset(8));
+        assert_eq!(types.atmosphere(17), Some(0));
+        assert_eq!(world.intensity(), 0.75);
+        state.update(Some(types), Some(DRY), &world.fx);
+        assert_eq!(types.preset(17), Some(dry));
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        assert_eq!(world.intensity(), -1.0);
+    }
+
+    #[test]
+    fn the_sky_comes_back_after_the_preset_did_but_not_under_another_preset() {
+        let world = World::new();
+        let types = world.init();
+        let dry = world.dry.as_ptr() as usize;
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+        types.slot(17).unwrap().store(dry, Ordering::Relaxed);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        state.update(Some(types), Some(WET), &world.fx);
+        let other = world.wet.as_ptr() as usize + 4;
+        types.slot(17).unwrap().store(other, Ordering::Relaxed);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+        assert_eq!(types.preset(17), Some(other));
+    }
+
+    #[test]
+    fn a_rebuilt_record_of_another_kind_keeps_its_own_words() {
+        let world = World::new();
+        world.kind.store(THUNDER, Ordering::Relaxed);
+        let types = world.init();
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        world.kind.store(0x614A_1F91, Ordering::Relaxed);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.particles(17), Some(STORM_PARTICLES));
+        assert_eq!(types.preset(17), types.preset(10));
     }
 
     #[test]
