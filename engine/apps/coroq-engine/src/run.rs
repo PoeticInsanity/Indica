@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod gi_ultra;
+mod legacy;
 mod loader_lock;
 
 use std::path::Path;
@@ -103,6 +104,9 @@ pub fn run(
     let (manifest_path, manifest) = read_manifest(package_dir);
     redact_title(exe, cfg.game_dir.as_deref(), Some(&manifest));
     let title = coroq_hle::runtime::Title::from_manifest(&manifest).or_own(&manifest_path, !manifest.is_empty());
+    if title.id != 0 {
+        preserve_zero_title_data(&cfg.data_dir, title.id);
+    }
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",
@@ -500,6 +504,12 @@ fn read_manifest(package_dir: &Path) -> (std::path::PathBuf, String) {
             tracing::warn!(path = %path.display(), %error, "title manifest: the file does not read");
             (path, String::new())
         }
+    }
+}
+
+fn preserve_zero_title_data(data_root: &Path, title_id: u32) {
+    if let Err(error) = legacy::preserve(data_root, title_id) {
+        tracing::warn!("zero-id data: the copy from 00000000 to {title_id:08X} stopped: {error:#}");
     }
 }
 
