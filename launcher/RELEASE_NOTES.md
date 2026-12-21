@@ -1,3 +1,25 @@
+# Coroq 1.2.8
+
+Channel: stable · 21 December 2026
+
+## New
+
+- AMD Zen 4 processors, such as Ryzen 7000 and 8000, get an engine built for them.
+- DLSS 5 (experimental, RTX 50, off by default): NVIDIA's signed library now ships with Coroq.
+- Import from Kelvaroq: at first start, settings, library and saves left by Kelvaroq are copied to Coroq.
+
+## Changed
+
+- Frame Warp warps every shown picture, real or generated, and redraws the interface on each one.
+- With Frame Warp on, RTX 20 and 30 cards use FSR frame generation.
+- Shader Preparation runs once more after the update.
+
+## Fixed
+
+- Artifacts with DLAA, frame generation ×2, Reflex and Frame Warp, most visible in fog and haze.
+
+---
+
 # Coroq 1.2.7
 
 Channel: stable · 20 December 2026

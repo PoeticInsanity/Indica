@@ -70,7 +70,7 @@ La ligne de commande derrière chaque outil est décrite dans [cli.md](cli.md).
 | Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.coroq` : `command`, `args` |
 | Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (portée utilisateur) | `mcpServers.coroq` : `type: "stdio"`, `command`, `args`, `env` |
 | Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.coroq` |
-| VS Code (GitHub Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.coroq` : `type: "stdio"`, `command`, `args` |
+| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.coroq` : `type: "stdio"`, `command`, `args` |
 | Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.coroq` |
 | Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, sinon `%USERPROFILE%\.codex\config.toml` | la table `[mcp_servers.coroq]` |
 | Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.coroq` |

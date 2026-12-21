@@ -8,11 +8,38 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [1.2.8] - 2026-12-21
+
+Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stable channel.
+
 ### Added
 
 - **Engine and performance:** An engine built for AMD Zen 4 processors, such as Ryzen 7000 and 8000. The
   launcher starts it when the processor and Windows support all of its instructions. Zen 5 processors keep their
-  own engine, and other processors the standard one.
+  own engine, and other processors the standard one. `COROQ_CPU_VARIANT=znver4` chooses it.
+- **Upscaling and frame generation:** NVIDIA's signed DLSS 5 neural rendering library 310.9.16 ships in the package,
+  checked by size, SHA-256 and NVIDIA's certificate. DLSS 5 stays experimental, off by default and on RTX 50 cards
+  only. The Components card lists it.
+- **Launcher:** Import from Kelvaroq: once, at first start, the launcher copies the settings, library and saves left
+  by Kelvaroq into Coroq's folders, without overwriting a file. Kelvaroq's own folders are left as they are.
+
+### Changed
+
+- **Upscaling and frame generation:** Frame Warp turns every shown picture, real or generated, about the eye without
+  reading depth, and recomposes the interface on each one. Frame generation starts from the picture without the HUD,
+  and stick pitch is filtered by default. `COROQ_FRAME_WARP_BACKEND=ngx` uses NVIDIA's warp instead.
+- **Upscaling and frame generation:** With Frame Warp on at start, the DLSS frame generation route of RTX 20 and 30
+  cards and XeSS frame generation are not loaded. Those cards use FSR frame generation with Frame Warp.
+- **Setup:** Coroq Setup has its own application id and leaves other installations alone. Environment variables use
+  the `COROQ_` prefix only.
+- **Shaders:** The shader and pipeline caches are built anew once, and Shader Preparation runs again.
+
+### Fixed
+
+- **Upscaling and frame generation:** Artifacts with DLAA, frame generation ×2, Reflex and Frame Warp, most visible in
+  fog and haze.
 
 ## [1.2.7] - 2026-12-21
 
