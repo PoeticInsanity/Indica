@@ -4,12 +4,11 @@ Channel: stable · 22 December 2026
 
 ## Changed
 
-- Generated pictures follow an even cadence.
 - RTX 50: ray tracing structures use more video memory, to avoid losing the graphics device.
 
 ## Fixed
 
-- Judder with every frame generator, new in 1.2.8.
+- Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.
 - Flicker of lighting, cars and textures with frame generation or when video memory is full.
 - Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.
 - Discord shows Coroq's name and logo.

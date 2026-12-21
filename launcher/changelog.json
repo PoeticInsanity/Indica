@@ -13,200 +13,200 @@
     "en": {
      "title": "Smooth frame generation and fewer lost graphics devices",
      "items": [
-      "Generated pictures follow an even cadence.",
-      "Judder with every frame generator, new in 1.2.8.",
-      "Flicker of lighting, cars and textures with frame generation or when video memory is full.",
-      "Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards."
+      "Frame generation stays smooth when the graphics card is at its limit, for example with DLSS 5.",
+      "Lighting, cars and textures no longer flicker with frame generation or when video memory is full.",
+      "Fewer graphics device losses on RX 6000 and RX 7000 cards.",
+      "What's new shows the release notes again, offline too."
      ]
     },
     "fr": {
      "title": "Génération d’images fluide et moins de pertes de la carte graphique",
      "items": [
-      "Les images générées s’affichent à une cadence régulière.",
-      "Saccades avec toutes les générations d’images, apparues dans la 1.2.8.",
-      "Scintillement de l’éclairage, des voitures et des textures avec la génération d’images ou quand la mémoire vidéo est pleine.",
-      "Pertes de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000."
+      "La génération d’images reste fluide quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
+      "L’éclairage, les voitures et les textures ne scintillent plus avec la génération d’images ou quand la mémoire vidéo est pleine.",
+      "Moins de plantages de la carte graphique sur RX 6000 et RX 7000.",
+      "Les notes de version sont de retour dans Nouveautés, même hors ligne."
      ]
     },
     "es": {
      "title": "Generación de fotogramas fluida y menos pérdidas de la tarjeta gráfica",
      "items": [
-      "Los fotogramas generados siguen una cadencia regular.",
-      "Tirones con todos los generadores de fotogramas, aparecidos en la 1.2.8.",
-      "Parpadeo de la iluminación, los coches y las texturas con la generación de fotogramas o con la memoria de vídeo llena.",
-      "Pérdidas de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000."
+      "La generación de fotogramas sigue fluida con la tarjeta gráfica al límite, por ejemplo con DLSS 5.",
+      "La iluminación, los coches y las texturas ya no parpadean con la generación de fotogramas o con la memoria de vídeo llena.",
+      "Menos fallos de la tarjeta gráfica en las RX 6000 y RX 7000.",
+      "Las notas de la versión vuelven a Novedades, también sin conexión."
      ]
     },
     "de": {
      "title": "Gleichmäßige Frame Generation und weniger Ausfälle der Grafikkarte",
      "items": [
-      "Generierte Bilder folgen einem gleichmäßigen Takt.",
-      "Ruckeln mit jeder Frame Generation, neu in 1.2.8.",
-      "Flackern von Beleuchtung, Autos und Texturen mit Frame Generation oder bei vollem Videospeicher.",
-      "Ausfälle der Grafikkarte mit Raytracing auf RX 6000 und in der Spielwelt auf RX 7000."
+      "Frame Generation bleibt flüssig, auch wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
+      "Beleuchtung, Autos und Texturen flackern nicht mehr mit Frame Generation oder bei vollem Videospeicher.",
+      "Weniger Ausfälle der Grafikkarte auf RX 6000 und RX 7000.",
+      "Die Versionshinweise stehen wieder unter Neuigkeiten, auch offline."
      ]
     },
     "it": {
      "title": "Generazione di fotogrammi fluida e meno perdite della scheda grafica",
      "items": [
-      "I fotogrammi generati seguono una cadenza regolare.",
-      "Scatti con tutti i generatori di fotogrammi, comparsi nella 1.2.8.",
-      "Sfarfallio di illuminazione, auto e texture con la generazione di fotogrammi o con la memoria video piena.",
-      "Perdite della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000."
+      "La generazione di fotogrammi resta fluida anche con la scheda grafica al limite, per esempio con DLSS 5.",
+      "Illuminazione, auto e texture non sfarfallano più con la generazione di fotogrammi o con la memoria video piena.",
+      "Meno arresti della scheda grafica sulle RX 6000 e RX 7000.",
+      "Le note di versione tornano in Novità, anche offline."
      ]
     },
     "pt-BR": {
      "title": "Geração de quadros fluida e menos perdas da placa de vídeo",
      "items": [
-      "Os quadros gerados seguem uma cadência regular.",
-      "Engasgos com todos os geradores de quadros, surgidos na 1.2.8.",
-      "Cintilação da iluminação, dos carros e das texturas com a geração de quadros ou com a memória de vídeo cheia.",
-      "Perdas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000."
+      "A geração de quadros continua fluida com a placa de vídeo no limite, por exemplo com DLSS 5.",
+      "A iluminação, os carros e as texturas não cintilam mais com a geração de quadros ou com a memória de vídeo cheia.",
+      "Menos falhas da placa de vídeo nas RX 6000 e RX 7000.",
+      "As notas da versão voltaram para Novidades, também offline."
      ]
     },
     "ru": {
      "title": "Плавная генерация кадров и меньше сбоев видеокарты",
      "items": [
-      "Сгенерированные кадры выводятся в ровном ритме.",
-      "Рывки со всеми генераторами кадров, появившиеся в 1.2.8.",
-      "Мерцание освещения, машин и текстур при генерации кадров или заполненной видеопамяти.",
-      "Сбои видеокарты при трассировке лучей на RX 6000 и в игровом мире на RX 7000."
+      "Генерация кадров остаётся плавной, когда видеокарта загружена до предела, например с DLSS 5.",
+      "Освещение, машины и текстуры больше не мерцают при генерации кадров или заполненной видеопамяти.",
+      "Меньше сбоев видеокарты на RX 6000 и RX 7000.",
+      "Описание версий снова есть в разделе «Что нового», в том числе без сети."
      ]
     },
     "pl": {
      "title": "Płynne generowanie klatek i mniej awarii karty graficznej",
      "items": [
-      "Wygenerowane klatki są wyświetlane w równym rytmie.",
-      "Szarpanie przy każdym generatorze klatek, obecne od wersji 1.2.8.",
-      "Migotanie oświetlenia, samochodów i tekstur przy generowaniu klatek lub pełnej pamięci wideo.",
-      "Awarie karty graficznej przy ray tracingu na RX 6000 oraz w świecie gry na RX 7000."
+      "Generowanie klatek pozostaje płynne, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
+      "Oświetlenie, samochody i tekstury nie migoczą już przy generowaniu klatek lub pełnej pamięci wideo.",
+      "Mniej awarii karty graficznej na RX 6000 i RX 7000.",
+      "Informacje o wersjach wróciły do Nowości, także offline."
      ]
     },
     "zh-CN": {
      "title": "帧生成更流畅，显卡设备丢失更少",
      "items": [
-      "生成的帧以均匀的节奏显示。",
-      "修复 1.2.8 中所有帧生成方式出现的抖动。",
-      "修复开启帧生成或显存占满时光照、车辆和纹理的闪烁。",
-      "修复 RX 6000 显卡开启光线追踪时，以及 RX 7000 显卡在游戏世界中的设备丢失。"
+      "显卡满负荷时（例如开启 DLSS 5），帧生成依然流畅。",
+      "开启帧生成或显存占满时，光照、车辆和纹理不再闪烁。",
+      "RX 6000 和 RX 7000 显卡的设备丢失更少。",
+      "“更新内容”重新显示版本说明，离线时也可查看。"
      ]
     }
    },
    "notes": {
     "en": {
      "new": [],
-     "improved": [
-      "Generated pictures follow an even cadence."
-     ],
+     "improved": [],
      "fixed": [
-      "Judder with every frame generator, new in 1.2.8.",
+      "Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.",
       "Flicker of lighting, cars and textures with frame generation or when video memory is full.",
       "Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.",
-      "Discord shows Coroq's name and logo, and coroq-cli commands print in a terminal again."
+      "Discord shows Coroq's name and logo.",
+      "coroq-cli commands print in a terminal again.",
+      "What's new shows the release notes, offline too."
      ],
      "known": []
     },
     "fr": {
      "new": [],
-     "improved": [
-      "Les images générées s’affichent à une cadence régulière."
-     ],
+     "improved": [],
      "fixed": [
-      "Saccades avec toutes les générations d’images, apparues dans la 1.2.8.",
+      "Saccades avec la génération d’images quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
       "Scintillement de l’éclairage, des voitures et des textures avec la génération d’images ou quand la mémoire vidéo est pleine.",
-      "Pertes de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000.",
-      "Discord affiche le nom et le logo de Coroq, et les commandes coroq-cli s’affichent de nouveau dans un terminal."
+      "Plantages de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000.",
+      "Discord affiche le nom et le logo de Coroq.",
+      "Les commandes coroq-cli s’affichent de nouveau dans un terminal.",
+      "Nouveautés affiche les notes de version, même hors ligne."
      ],
      "known": []
     },
     "es": {
      "new": [],
-     "improved": [
-      "Los fotogramas generados siguen una cadencia regular."
-     ],
+     "improved": [],
      "fixed": [
-      "Tirones con todos los generadores de fotogramas, aparecidos en la 1.2.8.",
+      "Tirones con la generación de fotogramas cuando la tarjeta gráfica está al límite, por ejemplo con DLSS 5.",
       "Parpadeo de la iluminación, los coches y las texturas con la generación de fotogramas o con la memoria de vídeo llena.",
-      "Pérdidas de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000.",
-      "Discord muestra el nombre y el logotipo de Coroq, y los comandos de coroq-cli vuelven a mostrarse en un terminal."
+      "Fallos de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000.",
+      "Discord muestra el nombre y el logotipo de Coroq.",
+      "Los comandos de coroq-cli vuelven a mostrarse en un terminal.",
+      "Novedades muestra las notas de la versión, también sin conexión."
      ],
      "known": []
     },
     "de": {
      "new": [],
-     "improved": [
-      "Generierte Bilder folgen einem gleichmäßigen Takt."
-     ],
+     "improved": [],
      "fixed": [
-      "Ruckeln mit jeder Frame Generation, neu in 1.2.8.",
+      "Ruckeln mit Frame Generation, wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
       "Flackern von Beleuchtung, Autos und Texturen mit Frame Generation oder bei vollem Videospeicher.",
       "Ausfälle der Grafikkarte mit Raytracing auf RX 6000 und in der Spielwelt auf RX 7000.",
-      "Discord zeigt Namen und Logo von Coroq, und coroq-cli-Befehle geben im Terminal wieder Text aus."
+      "Discord zeigt Namen und Logo von Coroq.",
+      "coroq-cli-Befehle geben im Terminal wieder Text aus.",
+      "Neuigkeiten zeigt die Versionshinweise, auch offline."
      ],
      "known": []
     },
     "it": {
      "new": [],
-     "improved": [
-      "I fotogrammi generati seguono una cadenza regolare."
-     ],
+     "improved": [],
      "fixed": [
-      "Scatti con tutti i generatori di fotogrammi, comparsi nella 1.2.8.",
+      "Scatti con la generazione di fotogrammi quando la scheda grafica è al limite, per esempio con DLSS 5.",
       "Sfarfallio di illuminazione, auto e texture con la generazione di fotogrammi o con la memoria video piena.",
-      "Perdite della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000.",
-      "Discord mostra il nome e il logo di Coroq, e i comandi di coroq-cli vengono di nuovo visualizzati nel terminale."
+      "Arresti della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000.",
+      "Discord mostra il nome e il logo di Coroq.",
+      "I comandi di coroq-cli vengono di nuovo visualizzati nel terminale.",
+      "Novità mostra le note di versione, anche offline."
      ],
      "known": []
     },
     "pt-BR": {
      "new": [],
-     "improved": [
-      "Os quadros gerados seguem uma cadência regular."
-     ],
+     "improved": [],
      "fixed": [
-      "Engasgos com todos os geradores de quadros, surgidos na 1.2.8.",
+      "Engasgos com a geração de quadros quando a placa de vídeo está no limite, por exemplo com DLSS 5.",
       "Cintilação da iluminação, dos carros e das texturas com a geração de quadros ou com a memória de vídeo cheia.",
-      "Perdas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000.",
-      "O Discord mostra o nome e o logotipo do Coroq, e os comandos do coroq-cli voltam a aparecer no terminal."
+      "Falhas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000.",
+      "O Discord mostra o nome e o logotipo do Coroq.",
+      "Os comandos do coroq-cli voltaram a aparecer no terminal.",
+      "Novidades mostra as notas da versão, também offline."
      ],
      "known": []
     },
     "ru": {
      "new": [],
-     "improved": [
-      "Сгенерированные кадры выводятся в ровном ритме."
-     ],
+     "improved": [],
      "fixed": [
-      "Рывки со всеми генераторами кадров, появившиеся в 1.2.8.",
+      "Рывки при генерации кадров, когда видеокарта загружена до предела, например с DLSS 5.",
       "Мерцание освещения, машин и текстур при генерации кадров или заполненной видеопамяти.",
       "Сбои видеокарты при трассировке лучей на RX 6000 и в игровом мире на RX 7000.",
-      "Discord показывает название и логотип Coroq, а команды coroq-cli снова выводят текст в терминале."
+      "Discord показывает название и логотип Coroq.",
+      "Команды coroq-cli снова выводят текст в терминале.",
+      "Раздел «Что нового» показывает описание версий, в том числе без сети."
      ],
      "known": []
     },
     "pl": {
      "new": [],
-     "improved": [
-      "Wygenerowane klatki są wyświetlane w równym rytmie."
-     ],
+     "improved": [],
      "fixed": [
-      "Szarpanie przy każdym generatorze klatek, obecne od wersji 1.2.8.",
+      "Szarpanie przy generowaniu klatek, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
       "Migotanie oświetlenia, samochodów i tekstur przy generowaniu klatek lub pełnej pamięci wideo.",
       "Awarie karty graficznej przy ray tracingu na RX 6000 oraz w świecie gry na RX 7000.",
-      "Discord pokazuje nazwę i logo Coroq, a polecenia coroq-cli znów wyświetlają tekst w terminalu."
+      "Discord pokazuje nazwę i logo Coroq.",
+      "Polecenia coroq-cli znów wyświetlają tekst w terminalu.",
+      "Nowości pokazują informacje o wersjach, także offline."
      ],
      "known": []
     },
     "zh-CN": {
      "new": [],
-     "improved": [
-      "生成的帧以均匀的节奏显示。"
-     ],
+     "improved": [],
      "fixed": [
-      "修复 1.2.8 中所有帧生成方式出现的抖动。",
+      "修复显卡满负荷时（例如开启 DLSS 5）帧生成出现的抖动。",
       "修复开启帧生成或显存占满时光照、车辆和纹理的闪烁。",
       "修复 RX 6000 显卡开启光线追踪时，以及 RX 7000 显卡在游戏世界中的设备丢失。",
-      "Discord 显示 Coroq 的名称和标志，coroq-cli 命令重新在终端中显示输出。"
+      "Discord 显示 Coroq 的名称和图标。",
+      "coroq-cli 命令重新在终端中显示输出。",
+      "“更新内容”显示版本说明，离线时也可查看。"
      ],
      "known": []
     }

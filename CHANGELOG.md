@@ -28,8 +28,8 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 
 ### Fixed
 
-- **Upscaling and frame generation:** Judder with every frame generator in 1.2.8, when the game's own picture was shown
-  right after a generated one.
+- **Upscaling and frame generation:** Judder with frame generation when the graphics card is at its limit, for example
+  with DLSS 5: the game's own picture could be shown right after a generated one.
 - **Upscaling and frame generation:** Reflex reads its timings again while the engine's own frame generation runs.
 - **Picture:** Flicker of lighting, cars and textures with frame generation or when video memory is full.
 - **AMD:** Lost devices with ray tracing on RDNA 2 cards and with a mesh pipeline on RDNA 3 cards. Top-level structures
