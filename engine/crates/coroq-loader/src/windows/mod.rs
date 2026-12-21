@@ -54,6 +54,7 @@ pub fn load(prepared: &crate::PreparedImage, dir: &Path) -> anyhow::Result<Loade
         crate::report::assertions::register(module, &prepared.original_hash);
         crate::crash::frame_watch::register(module, &prepared.original_hash);
         crate::crash::pool_wait::register(module, &prepared.original_hash);
+        crate::crash::batch_take::register(module, &prepared.original_hash);
     }
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     unsafe { crate::console_rewrite::apply(module, &prepared.info, &name) };

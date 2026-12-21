@@ -69,6 +69,7 @@ impl LoadedImage {
         crate::report::assertions::forget(self.base());
         crate::crash::frame_watch::forget(self.base());
         crate::crash::pool_wait::forget(self.base());
+        crate::crash::batch_take::forget(self.base());
         crate::threads::forget(self.base());
         unsafe { FreeLibrary(self.base() as _) };
     }

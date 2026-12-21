@@ -49,6 +49,9 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
+    if code == EXCEPTION_BREAKPOINT && super::batch_take::resume(record, context) {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
     if code == EXCEPTION_ILLEGAL_INSTRUCTION
         && (crate::console_insn::emulate(context) || super::fallback::finish(context))
     {
