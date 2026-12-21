@@ -200,6 +200,11 @@ static LOOK: std::sync::LazyLock<Mutex<Look>> = std::sync::LazyLock::new(|| Mute
     frame: 0, at: None, figures: None, heaps: 0, slabs: 0, admission: 0, history: Default::default(),
 }));
 static ADJUSTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SAMPLE: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn sample_id() -> u64 {
+    SAMPLE.load(Relaxed)
+}
 
 pub(crate) fn adjusting() -> bool {
     ADJUSTING.load(Relaxed)
@@ -210,8 +215,12 @@ pub(crate) fn last_figures() -> Option<Figures> {
 }
 
 fn look(growth: bool) -> (Option<Figures>, u64) {
+    sampled_look(growth).1
+}
+
+fn sampled_look(growth: bool) -> (u64, (Option<Figures>, u64)) {
     let l = current_look();
-    let read = l.read(growth);
+    let read = (sample_id(), l.read(growth));
     let figures = l.figures.map(|(f, _)| f);
     drop(l);
     reservation::look(figures);
@@ -289,6 +298,7 @@ fn current_look() -> std::sync::MutexGuard<'static, Look> {
     PLACED_SINCE.store(0, Relaxed);
     CAP_SINCE.store(0, Relaxed);
     (l.frame, l.at) = (frame, Some(Instant::now()));
+    SAMPLE.fetch_add(1, Relaxed);
     add(LOOKS, 1);
     if l.figures.is_some_and(|(f, _)| f.budget != 0 && f.used > f.target()) {
         add(LOOKS_OVER, 1);
@@ -309,6 +319,11 @@ pub(crate) fn last_budget() -> Option<(u64, Source)> {
 
 pub(crate) fn figures() -> Option<Figures> {
     look(false).0
+}
+
+pub(crate) fn sampled_figures() -> (u64, Option<Figures>) {
+    let (sample, (figures, _)) = sampled_look(false);
+    (sample, figures)
 }
 
 pub(crate) fn figures_now() -> Option<Figures> {

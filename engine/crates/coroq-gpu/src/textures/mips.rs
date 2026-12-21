@@ -278,7 +278,7 @@ fn with_mips<R>(f: impl FnOnce(&mut Mips) -> R) -> R {
         let m = g.get_or_insert_with(Mips::default);
         drain_sent(m);
         let r = f(m);
-        STORE_SEEN.store(m.store.seen(), std::sync::atomic::Ordering::Release);
+        m.store.publish_seen();
         KEPT_BYTES.store(m.store.kept_bytes, std::sync::atomic::Ordering::Release);
         r
     };
@@ -296,7 +296,7 @@ fn try_with_mips<R>(f: impl FnOnce(&mut Mips) -> R) -> Option<R> {
         let m = g.get_or_insert_with(Mips::default);
         drain_sent(m);
         let r = f(m);
-        STORE_SEEN.store(m.store.seen(), std::sync::atomic::Ordering::Release);
+        m.store.publish_seen();
         KEPT_BYTES.store(m.store.kept_bytes, std::sync::atomic::Ordering::Release);
         r
     };
@@ -321,6 +321,18 @@ static LOOKS_LEFT: AtomicU64 = AtomicU64::new(0);
 
 static STORE_SEEN: AtomicU64 = AtomicU64::new(0);
 
+static STORE_SAMPLE: AtomicU64 = AtomicU64::new(0);
+
+fn store_look_skips() -> bool {
+    use std::sync::atomic::Ordering::Acquire;
+    look_skips(
+        [STORE_SEEN.load(Acquire), STORE_SAMPLE.load(Acquire)],
+        crate::submission::frame::current(),
+        crate::memory::card_budget::sample_id(),
+        crate::textures::heap::draining(),
+    )
+}
+
 fn look_once() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -329,15 +341,20 @@ fn look_once() -> bool {
             on,
             "mip handles: the store's look at the card's memory takes the handles' lock {} \
              (COROQ_MIP_LOOK_ONCE{})",
-            if on { "only on the submissions where it has something to do: once a frame" } else { "at every submission" },
+            if on {
+                "only on the submissions where it has something to do: once a frame, and again when a long frame's \
+                 figures are read again"
+            } else {
+                "at every submission"
+            },
             if on { "=0: at every submission, as before" } else { "=0" }
         );
         on
     })
 }
 
-fn look_skips(seen: u64, frame: u64, draining: bool) -> bool {
-    if seen & 1 == 1 { seen >> 1 == frame } else { !draining }
+fn look_skips([seen, seen_sample]: [u64; 2], frame: u64, sample: u64, draining: bool) -> bool {
+    if seen & 1 == 1 { seen >> 1 == frame && seen_sample == sample } else { !draining }
 }
 
 fn textures_ahead() -> bool {
@@ -1613,6 +1630,7 @@ struct Store {
     kept_high: bool,
     going: VecDeque<(u64, u64, u64)>,
     looked: u64,
+    sample: u64,
     emptied_at: Option<std::time::Instant>,
     spared: Option<(u64, u64)>,
     cold_frame: Option<u64>,
@@ -1626,18 +1644,25 @@ enum Look {
 }
 
 impl Store {
-    fn look(&self, frame: u64) -> Look {
+    fn look(&self, frame: u64, sample: u64) -> Look {
         if self.kept.is_empty() {
             Look::Undrain
-        } else if self.looked == frame {
+        } else if (self.looked, self.sample) == (frame, sample) {
             Look::Looked
         } else {
             Look::Now
         }
     }
 
-    fn seen(&self) -> u64 {
-        self.looked << 1 | u64::from(!self.kept.is_empty())
+    fn seen(&self) -> [u64; 2] {
+        [self.looked << 1 | u64::from(!self.kept.is_empty()), self.sample]
+    }
+
+    fn publish_seen(&self) {
+        use std::sync::atomic::Ordering::Release;
+        let [seen, sample] = self.seen();
+        STORE_SAMPLE.store(sample, Release);
+        STORE_SEEN.store(seen, Release);
     }
 
     fn find(&mut self, name: Name, key: &[u32; 14], texinfo: usize) -> Option<Arc<Hosted>> {
@@ -1769,7 +1794,7 @@ impl Store {
 
     fn trim(&mut self) {
         let frame = crate::submission::frame::current();
-        match self.look(frame) {
+        match self.look(frame, crate::memory::card_budget::sample_id()) {
             Look::Undrain => {
                 crate::textures::heap::drain(&[]);
                 return;
@@ -1777,11 +1802,11 @@ impl Store {
             Look::Looked => return,
             Look::Now => {}
         }
-        self.looked = frame;
+        let (sample, figures) = crate::memory::card_budget::sampled_figures();
+        (self.looked, self.sample) = (frame, sample);
         self.spared = None;
         let finished = crate::host::finished();
         self.going.retain(|&(started, at, _)| finished < started || frame < at + GOING_FRAMES);
-        let figures = crate::memory::card_budget::figures();
         let figures = if kept_limit::zero_budget_is_none() { crate::memory::card_budget::pressure_figures(figures) } else { figures };
         self.kept_target = figures.map(|f| f.target());
         self.kept_under = figures
@@ -2254,14 +2279,7 @@ pub(crate) fn submission() {
     if apart::submission() {
         return;
     }
-    if look_once()
-        && look_skips(
-            STORE_SEEN.load(std::sync::atomic::Ordering::Acquire),
-            crate::submission::frame::current(),
-            crate::textures::heap::draining(),
-        )
-        && !evacuate_due()
-    {
+    if look_once() && store_look_skips() && !evacuate_due() {
         made_ahead();
         return;
     }
@@ -3423,6 +3441,29 @@ mod submission_tests {
         drop(go);
         submit.join().unwrap();
         assert!(OPS.lock().unwrap().loaded.is_empty());
+    }
+
+    #[test]
+    fn a_long_frame_s_new_figures_are_looked_at_and_the_same_ones_are_not() {
+        let mut store = Store { looked: 10, sample: 3, ..Store::default() };
+        assert_eq!(store.look(10, 3), Look::Undrain);
+        assert!(look_skips(store.seen(), 11, 4, false) && !look_skips(store.seen(), 10, 3, true));
+        store.kept.insert(1, Name { path: 1, index: 0, first: 0 });
+        for (frame, sample, same) in [(10, 3, true), (10, 4, false), (11, 3, false), (11, 4, false)] {
+            assert_eq!(store.look(frame, sample), if same { Look::Looked } else { Look::Now });
+            for draining in [true, false] {
+                assert_eq!(look_skips(store.seen(), frame, sample, draining), same, "frame {frame}, sample {sample}");
+            }
+        }
+    }
+
+    #[test]
+    fn figures_read_again_are_another_sample() {
+        use crate::memory::card_budget::{figures_now, sample_id, sampled_figures};
+        let before = sample_id();
+        figures_now();
+        let (sample, _) = sampled_figures();
+        assert!(before < sample && sample <= sample_id());
     }
 
     #[test]

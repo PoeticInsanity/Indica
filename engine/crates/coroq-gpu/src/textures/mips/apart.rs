@@ -133,12 +133,7 @@ fn trim(m: &mut Mips) {
 }
 
 fn look_has_nothing() -> bool {
-    super::look_once()
-        && super::look_skips(
-            super::STORE_SEEN.load(Acquire),
-            crate::submission::frame::current(),
-            crate::textures::heap::draining(),
-        )
+    super::look_once() && super::store_look_skips()
 }
 
 pub(super) fn submission() -> bool {
