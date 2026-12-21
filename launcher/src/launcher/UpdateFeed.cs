@@ -279,9 +279,9 @@ internal sealed class FeedState {
 }
 
 internal sealed class FeedResult {
-    internal string Outcome, Version, Line;
+    internal string Outcome, Version, Line, NotesLine;
     internal Exception Error;
-    internal bool Fresh;
+    internal bool Fresh, Notes;
     internal DateTime When;
 }
 
@@ -311,8 +311,8 @@ internal static class UpdateFeed {
     internal sealed class Options {
         internal UpdateSource Source;
         internal UpdateStore Store;
-        internal string Current, Channel;
-        internal bool Manual;
+        internal string Current, Channel, Home;
+        internal bool Manual, Preview;
         internal long Most = MostPackage;
         internal Action<string,long,long> Progress;
         internal Func<bool> Stop;
@@ -361,6 +361,7 @@ internal static class UpdateFeed {
         }
         string version = best.Version, tag = "v" + version, name = PackageName(version);
         result.Version = version;
+        Notes(o,result,tag,version);
         var known = o.Store.Load();
         if (known != null && known.tag == tag && known.state == "staged" && o.Store.Ready(tag) != null) return Done(result,Staged,version,"Coroq " + version + " is downloaded and checked");
         if (known != null && (known.state == "applying" || known.state == "applied")) return Done(result,Skipped,version,"an update is being applied");
@@ -409,6 +410,37 @@ internal static class UpdateFeed {
         try { File.Delete(zip); Directory.Delete(downloads); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         result.Fresh = true;
         return Done(result,Staged,version,"Coroq " + version + " downloaded and checked: " + (record.removed.Count + Directory.GetFiles(record.staged,"*",SearchOption.AllDirectories).Length - 1).ToString(CultureInfo.InvariantCulture) + " file(s) to change at the restart");
+    }
+
+    static void Notes(Options o,FeedResult result,string tag,string version) {
+        if (o.Home == null) return;
+        var have = Changelog.Cached(o.Home,o.Preview);
+        if (have != null && have.releases != null && have.releases.Any(r => r.version == version)) return;
+        string where = tag + "/" + Changelog.CacheName;
+        UpdateHttp.Reply reply;
+        try { reply = UpdateHttp.Get(o.Source.Download(tag,Changelog.CacheName),Changelog.MaxBytes,null,null,o.Source.SameOrigin,o.Source.Redirect); }
+        catch (UpdateHttp.Failure e) {
+            if (!(e.Kind == "status" && e.Status == 404)) result.NotesLine = where + " of Coroq " + version + " was not read (" + Why(e) + ")";
+            return;
+        }
+        string text;
+        try { text = reply.Body == null ? null : new UTF8Encoding(false,true).GetString(reply.Body).TrimStart('\uFEFF'); }
+        catch (DecoderFallbackException) { text = null; }
+        var notes = text == null ? null : Changelog.Accepted(text,o.Preview);
+        if (notes == null || !notes.releases.Any(r => r.version == version)) {
+            result.NotesLine = where + " of Coroq " + version + " was refused (not the release notes of " + version + ")";
+            return;
+        }
+        try {
+            string path = Path.Combine(o.Home,Changelog.CacheName);
+            Files.NoLinks(path);
+            Files.WriteAtomic(path,text);
+            result.Notes = true;
+            result.NotesLine = "the release notes of Coroq " + version + " are kept for What's new";
+        } catch (Exception e) {
+            if (!Diagnostics.Unavailable(e)) throw;
+            result.NotesLine = "the release notes of Coroq " + version + " could not be kept (" + e.GetType().Name + ": " + Files.Reason(e) + ")";
+        }
     }
 
     static void Remember(Options o,UpdateHttp.Reply reply,string outcome) {

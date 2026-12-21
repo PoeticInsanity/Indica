@@ -588,7 +588,10 @@ internal sealed partial class Shell {
                 toggle.IsChecked = true;
                 toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 Pump(() => shell.feedChecks == 1 && !shell.feedRunning,15000);
-                need(shell.prefs.updateChecks && shell.feedChecks == 1 && server.Seen.Count == 1 && shell.feedResult.Outcome == UpdateFeed.Staged,
+                Func<int> releasesAsked = () => server.Seen.Count(s => s.Path.EndsWith("/releases/latest",StringComparison.Ordinal));
+                Func<int> notesAsked = () => server.Seen.Count(s => s.Path == release.Folder + Changelog.CacheName);
+                need(server.Seen.Count == releasesAsked() + notesAsked(),"only the release and its notes asked (" + String.Join(" | ",server.Seen.Select(s => s.Path)) + ")");
+                need(shell.prefs.updateChecks && shell.feedChecks == 1 && releasesAsked() == 1 && notesAsked() == 1 && shell.feedResult.Outcome == UpdateFeed.Staged,
                     "turned on: one check at once (" + (shell.feedResult == null ? "none" : shell.feedResult.Line) + ")");
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => false,300);
@@ -596,7 +599,7 @@ internal sealed partial class Shell {
                 shell.feedLast = DateTime.UtcNow.AddMinutes(-2);
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => shell.feedChecks == 2 && !shell.feedRunning,15000);
-                need(shell.feedChecks == 2 && server.Seen.Count == 2,"back to the window after a minute: checked again");
+                need(shell.feedChecks == 2 && releasesAsked() == 2 && notesAsked() == 2 && server.Seen.Count == 4,"back to the window after a minute: checked again");
                 shell.Close();
             }
         }

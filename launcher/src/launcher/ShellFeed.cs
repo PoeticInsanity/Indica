@@ -12,7 +12,7 @@ internal sealed partial class Shell {
     internal DateTime feedLast = DateTime.MinValue;
     internal bool feedRunning;
     internal FeedResult feedResult;
-    internal string feedReady, feedLogged;
+    internal string feedReady, feedLogged, feedNotesLogged;
     string feedProgress;
     internal Border feedToast;
     internal int feedChecks;
@@ -47,7 +47,7 @@ internal sealed partial class Shell {
         UpdateStore store;
         try { store = UpdateStore.Current; } catch (ArgumentException) { return; }
         feedRunning = true; feedLast = DateTime.UtcNow; feedChecks++; feedProgress = null;
-        var options = new UpdateFeed.Options { Source = source, Store = store, Current = Product.Version, Manual = manual,
+        var options = new UpdateFeed.Options { Source = source, Store = store, Current = Product.Version, Manual = manual, Home = home, Preview = Preview,
             Channel = UpdateFeed.ChannelFor(Product.Version,Preferences.PreviewChannel(prefs.channel)), Stop = () => feedClosed,
             Progress = (version,got,size) => Dispatcher.BeginInvoke(new Action(delegate { FeedProgress(version,got,size); })) };
         var worker = new System.Threading.Thread(() => {
@@ -74,6 +74,9 @@ internal sealed partial class Shell {
         feedResult = r;
         if (!demo && Diagnostics.Enabled && (manual || r.Outcome + r.Version != feedLogged)) Diagnostics.LauncherLog(home,"Update check: " + r.Line);
         feedLogged = r.Outcome + r.Version;
+        if (!demo && Diagnostics.Enabled && r.NotesLine != null && r.NotesLine != feedNotesLogged) Diagnostics.LauncherLog(home,"Update check: " + r.NotesLine);
+        if (r.NotesLine != null) feedNotesLogged = r.NotesLine;
+        if (r.Notes) changelog = null;
         if (r.Outcome == UpdateFeed.Staged && r.Version != null) {
             bool fresh = feedReady != r.Version;
             feedReady = r.Version;
