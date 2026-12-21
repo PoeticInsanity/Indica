@@ -63,7 +63,7 @@ pub(super) fn earlier() -> &'static [String] {
 }
 
 fn read(path: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Ok(text) = crate::pipeline::read_key_file(path) else {
         return Vec::new();
     };
     text.lines()

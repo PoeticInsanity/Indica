@@ -124,7 +124,7 @@ struct Noted {
 impl Noted {
     fn open(path: Option<std::path::PathBuf>, read: bool) -> Noted {
         let mut keys: HashMap<String, u64> = HashMap::new();
-        if read && let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
+        if read && let Some(text) = path.as_ref().and_then(|p| crate::pipeline::read_key_file(p).ok()) {
             for (key, _, ms) in lines(&text) {
                 let most = keys.entry(key.to_owned()).or_default();
                 *most = (*most).max(ms);
@@ -172,7 +172,7 @@ pub(in crate::pipeline) fn precompile_quads() -> bool {
 }
 
 pub(in crate::pipeline) fn quad_bases_in(dir: &std::path::Path) -> HashSet<String> {
-    let text = std::fs::read_to_string(dir.join("slow-keys.txt")).unwrap_or_default();
+    let text = crate::pipeline::read_key_file(dir.join("slow-keys.txt")).unwrap_or_default();
     quad_bases(&text)
 }
 
@@ -198,7 +198,7 @@ fn known() -> &'static Known {
     static KNOWN: OnceLock<Known> = OnceLock::new();
     KNOWN.get_or_init(|| {
         let mut known = Known { keys: HashMap::new(), quads: HashMap::new() };
-        let text = path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+        let text = path().and_then(|p| crate::pipeline::read_key_file(p).ok()).unwrap_or_default();
         for (key, base, ms) in lines(&text) {
             let most = known.keys.entry(key.to_owned()).or_default();
             *most = (*most).max(ms);

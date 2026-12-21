@@ -237,7 +237,7 @@ pub fn sources(paths: &[PathBuf], console: Console) -> (Vec<PathBuf>, Vec<String
 }
 
 fn key_lines(dir: &Path, file: &str) -> std::io::Result<Vec<String>> {
-    match std::fs::read_to_string(dir.join(file)) {
+    match crate::pipeline::read_key_file(dir.join(file)) {
         Ok(text) => Ok(text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e),

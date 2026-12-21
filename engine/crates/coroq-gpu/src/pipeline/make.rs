@@ -1293,7 +1293,7 @@ mod dispatched {
                 folders.extend(entries.flatten().map(|e| e.path()).filter(|p| p != dir));
             }
             for folder in folders {
-                if let Ok(text) = std::fs::read_to_string(folder.join("dispatched-keys.txt")) {
+                if let Ok(text) = crate::pipeline::read_key_file(folder.join("dispatched-keys.txt")) {
                     keys.extend(text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned));
                 }
             }
@@ -1310,7 +1310,7 @@ mod dispatched {
             let path = super::super::blobs::dir().map(|d| d.join("dispatched-keys.txt"));
             let keys = path
                 .as_ref()
-                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|p| crate::pipeline::read_key_file(p).ok())
                 .map(|text| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect())
                 .unwrap_or_default();
             let file = path.and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
@@ -2864,7 +2864,7 @@ mod drawn {
                 }
             };
             let own = path();
-            let own_text = own.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            let own_text = own.as_ref().and_then(|p| crate::pipeline::read_key_file(p).ok()).unwrap_or_default();
             let mine: HashSet<String> =
                 own_text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect();
             take(own_text);
@@ -2872,7 +2872,7 @@ mod drawn {
             for entry in others.into_iter().flatten().flatten() {
                 let file = entry.path().join("drawn-keys.txt");
                 if own.as_deref() != Some(file.as_path())
-                    && let Ok(text) = std::fs::read_to_string(&file)
+                    && let Ok(text) = crate::pipeline::read_key_file(&file)
                 {
                     take(text);
                 }

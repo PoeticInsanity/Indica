@@ -65,6 +65,14 @@ impl std::fmt::Debug for Shader {
 
 static KEPT: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 
+pub(crate) fn read_key_file(path: impl AsRef<std::path::Path>) -> std::io::Result<String> {
+    let text = std::fs::read_to_string(path)?;
+    Ok(match text.strip_prefix('\u{feff}') {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    })
+}
+
 pub(crate) fn kept() -> [u64; 4] {
     use std::sync::atomic::Ordering::Relaxed;
     [
@@ -1149,4 +1157,23 @@ pub(crate) fn live_quads_report() {
         LIVE_QUADS[0].load(Relaxed),
         LIVE_QUADS[1].load(Relaxed)
     );
+}
+
+#[cfg(test)]
+mod key_file_tests {
+    #[test]
+    fn a_signed_key_file_keeps_its_first_key() {
+        let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("coroq-key-file-{}-{nonce}.txt", std::process::id()));
+        let a = "0123456789abcdef0123456789abcdef";
+        let b = "fedcba9876543210fedcba9876543210";
+        for (text, first) in [(format!("\u{feff}{a}\r\n{b}\n"), a), (format!("{a}\n{b}"), a), (format!("\u{feff}\u{feff}{a}\n"), "")] {
+            std::fs::write(&path, &text).unwrap();
+            let read = super::read_key_file(&path).unwrap();
+            let keys: Vec<&str> = read.lines().map(str::trim).collect();
+            assert_eq!(keys.first().copied() == Some(a), first == a, "{text:?}");
+        }
+        std::fs::remove_file(&path).unwrap();
+        assert!(super::read_key_file(&path).is_err());
+    }
 }
