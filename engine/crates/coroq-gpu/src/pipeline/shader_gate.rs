@@ -127,7 +127,7 @@ pub(crate) fn release<T>(shaders: &[Arc<Shader>], value: T) {
 
 pub(crate) fn release_hashes<'a, T>(hashes: impl IntoIterator<Item = &'a str>, value: T) {
     let _held = if on() { lock(&stripes(hashes)) } else { None };
-    drop(value);
+    crate::host::release_warm_pipeline(value);
 }
 
 #[cfg(test)]

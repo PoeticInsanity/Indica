@@ -165,6 +165,7 @@ mod exclusive;
 mod latency;
 mod tearing;
 mod vblanks;
+pub(crate) mod warm_release;
 
 pub(crate) use exclusive::window_event as exclusive_window_event;
 pub(crate) use tearing::SwapChain;

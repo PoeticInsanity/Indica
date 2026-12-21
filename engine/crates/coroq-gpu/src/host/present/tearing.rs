@@ -72,18 +72,14 @@ pub(crate) struct SwapChain {
 impl SwapChain {
     pub(crate) unsafe fn present(&self) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
-        unsafe {
-            self.raw
-                .Present(self.timing.interval, self.timing.present_flags)
-        }
+        super::warm_release::around(|| unsafe { self.raw.Present(self.timing.interval, self.timing.present_flags) })
     }
 
     pub(super) unsafe fn present_held(&self, vblanks: u32) -> HRESULT {
         let _timed = crate::diag::hitch::timed(crate::diag::hitch::Activity::Presents);
-        unsafe {
-            self.raw
-                .Present(super::vblanks::effective_sync(self.timing.interval, vblanks), self.timing.present_flags)
-        }
+        super::warm_release::around(|| unsafe {
+            self.raw.Present(super::vblanks::effective_sync(self.timing.interval, vblanks), self.timing.present_flags)
+        })
     }
 
     pub(super) fn vsync(&self) -> bool {

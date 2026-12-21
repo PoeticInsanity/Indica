@@ -83,6 +83,7 @@ use crate::diag::refresh_asks::{Ask, Who};
 use crate::memory::host_pools::Pool;
 
 pub use present::menu_pointer;
+pub(crate) use present::warm_release::release as release_warm_pipeline;
 pub(crate) use behind_flights::{CARD_CONSTANTS, CONSTANTS_IN_PLACE};
 pub(crate) use bind_trim::bind_trimmed;
 pub(crate) use capabilities::log as log_capabilities;
