@@ -33,7 +33,7 @@ internal static class AgentBanner {
         b.BorderBrush = Edge; b.Margin = new Thickness(8,0,0,0);
         return b;
     }
-    static Locale Words(string language) {
+    internal static Locale Words(string language) {
         try { return new Locale(language ?? "en"); } catch (Exception e) { if (e is ArgumentException || e is KeyNotFoundException || e is System.IO.IOException) return new Locale("en"); throw; }
     }
 
@@ -45,7 +45,6 @@ internal static class AgentBanner {
             case "profile-save": return "agentConsentProfileSave";
             case "profile-replace": return "agentConsentProfileReplace";
             case "profile-delete": return "agentConsentProfileDelete";
-            case "profile-save-cli": return "agentConsentProfileSaveCli";
             case "profile-replace-cli": return "agentConsentProfileReplaceCli";
             case "profile-delete-cli": return "agentConsentProfileDeleteCli";
             case "launch": return "agentConsentLaunch";
@@ -68,6 +67,15 @@ internal static class AgentBanner {
         }
     }
     internal static string ChangesText(Locale l,AgentPolicy.Ask ask) { return l.T("agentConsentChanges",String.Join(", ",ask.Changes)); }
+    internal static List<string> Lines(Locale words,AgentPolicy.Ask ask) {
+        var lines = new List<string> { words.T(Title(ask.Kind)) };
+        if (ask.Game != null) lines.Add(words.T("agentConsentGame",ask.Game));
+        if (ask.Profile != null) lines.Add(words.T("agentConsentProfile",ask.Profile));
+        if (ask.DetailKey != null) lines.Add(words.T(ask.DetailKey,ask.DetailArgs ?? new object[0]));
+        if (ask.Changes.Count > 0) lines.Add(ChangesText(words,ask));
+        if (ask.WindowCloses) lines.Add(words.T("agentConsentScreen"));
+        return lines;
+    }
     internal static string AskConsent(AgentPolicy.Ask ask,int seconds) {
         if (Product.TestHeadless) return "refused";
         string answer = "refused";

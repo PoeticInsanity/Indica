@@ -36,9 +36,10 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   démarrent jamais de moteur. Le `list` d’un agent donne le titre et le numéro de chaque jeu, jamais le chemin de son
   exécutable.
 - **Les changements demandent d’abord.** `settings set`, `settings reset`, `recommend --apply`, `saves snapshot`, `saves restore`, `mods enable`,
-  `mods disable`, `shaders clear`, `controls import` et `stop-game` affichent le dialogue de consentement de Coroq
-  avant de changer quoi que ce soit, quel que soit celui qui les lance (un script comme un agent IA), et font d’abord une
-  sauvegarde.
+  `mods disable`, `shaders clear`, `controls import` et `stop-game` demandent avant de changer quoi que ce soit, quel que
+  soit celui qui les lance (un script comme un agent IA), et font d’abord une sauvegarde. Tapée dans une fenêtre de
+  terminal, la commande y pose sa question : `y` autorise, toute autre réponse refuse. Depuis un script, ou pour un
+  agent, Coroq demande dans son dialogue de consentement, sur l’écran du PC.
 - Rien d’autre ne démarre : ni mise à jour, ni avis, ni visite guidée, ni envoi, ni shaders en arrière-plan.
 - **Une console ou un tube.** Le texte et le JSON vont à la console où tourne `coroq-cli`, ou au fichier ou au tube où il
   écrit ; Ctrl+C dans la console arrête la commande.
@@ -66,7 +67,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli schema [--json]` | Les clés de chaque ligne JSON, les codes de sortie et leurs familles, les codes d’erreur, les valeurs de `reason_id`, les réglages et leurs contraintes. |
 | `coroq-cli explain [<code>] [--json]` | Ce que signifie un code d’erreur et comment le réparer ; sans code, tous les codes avec leur numéro de sortie (voir [Erreurs et raisons](#erreurs-et-raisons)). |
 | `coroq-cli changelog [version] [--lang CODE] [--json]` | Lit les notes d’une version, livrées avec le lanceur ou gardées d’une recherche de mise à jour. |
-| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | Les profils des agents, dans `agent\profiles\`, à part des préréglages du joueur. Enregistrer et supprimer demandent d’abord au joueur. |
+| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | Les profils des agents, dans `agent\profiles\`, à part des préréglages du joueur. Remplacer un profil et supprimer demandent d’abord ; un nouveau profil ne demande que si un agent l’enregistre. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | Les résultats des bancs (voir [Résultats](#résultats)). |
 | `coroq-cli sessions list [--limit N] \| show <id>` | Les séances mesurées (« Mesurer ce jeu »). |
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | Les captures d’un passage (voir [Captures](#captures)). |
@@ -160,10 +161,12 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
 
 ## Changements : réglages, sauvegardes, mods, shaders, touches
 
-Chaque changement est d’abord planifié, puis montré dans le dialogue de consentement de Coroq (Refuser est le choix par défaut ; sans réponse dans le délai que
-le joueur a choisi, 120 s par défaut, c’est un refus, code 7), puis fait exactement comme montré : si ce qu’il changerait a bougé après
-la question (le fichier de réglages du jeu, l’instantané, la liste des mods), rien n’est fait (code 7, `consent_refused`). Un
-changement qui ne peut pas s’exécuter est refusé avant toute question.
+Chaque changement est d’abord planifié, puis montré avec sa question : dans la fenêtre de terminal où la commande a été tapée, ou
+dans le dialogue de consentement de Coroq (refuser est le choix par défaut ; sans réponse dans le délai que le joueur a choisi,
+120 s par défaut, c’est un refus, code 7). Il est ensuite fait exactement comme montré : si ce qu’il changerait a bougé après la
+question (le fichier de réglages du jeu, l’instantané, la liste des mods), rien n’est fait (code 7, `consent_refused`). Un
+changement qui ne peut pas s’exécuter est refusé avant toute question. La question va sur la sortie d’erreur : la sortie ne
+contient que ce que la commande écrit, en lignes JSON avec `--json`.
 
 | Commande | Refusé avant la question | Sauvegarde | Résultat |
 | --- | --- | --- | --- |
@@ -273,7 +276,7 @@ La liste des valeurs de `reason_id` est fermée :
 | `consent_timeout` | Pas de réponse dans le délai (120 s par défaut ; le joueur choisit de 60 à 300 s) : un refus. |
 | `on_battery` | Le PC est sur batterie. |
 | `player_busy_fullscreen` | Un programme est en plein écran (un jeu, une présentation). |
-| `session_locked` | La session Windows est verrouillée. |
+| `session_locked` | La session Windows est verrouillée, ou n’a pas d’écran où demander. |
 | `pc_busy` | Le processeur est occupé à plus de 15 % ailleurs. |
 | `window_busy` | La fenêtre du lanceur est occupée par un jeu ou un banc : elle ne s’efface pas. |
 | `prep_running` | Des shaders sont en préparation : attendez avec `status <game> --wait-prep`. |

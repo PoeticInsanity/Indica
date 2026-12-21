@@ -77,6 +77,21 @@ internal static class CliProfiles {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; code = Cli.Fail(Cli.Usage,null,"cannot read the standard input: " + e.Message); return null; }
     }
     static string Fail(out int code,int c,string reason,string message) { code = Cli.Fail(c,reason,message); return null; }
+    static Dictionary<string,object> Wanted(Cli.Request r,string home,string text,Dictionary<string,object> changes) {
+        var doc = new Dictionary<string,object>();
+        if (r.From == null) foreach (var s in r.Sets) doc[s.Key] = s.Value;
+        else {
+            try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); } catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
+            if (doc == null) throw new ArgumentException("not a JSON object");
+            if (object.Equals(doc.Get("format"),Presets.Format)) return Presets.Import(text).Settings;
+        }
+        return FromKeys(home,doc,changes);
+    }
+    internal static bool Holds(Cli.Request r,string home,Presets.Preset kept) {
+        Func<Dictionary<string,object>,IEnumerable<string>> shown = settings => CliPlanner.Shown(settings).OrderBy(line => line,StringComparer.Ordinal);
+        try { return shown(Wanted(r,home,r.Input,new Dictionary<string,object>())).SequenceEqual(shown(kept.Settings)); }
+        catch (Exception e) { if (!(e is ArgumentException || e is Problem)) throw; return false; }
+    }
     static int Save(Cli.Request r,string home) {
         string name = Presets.Clean(r.Words[0]);
         if (name == null || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return Cli.Fail(Cli.Usage,"bad_id","a profile's name: letters, digits, spaces, - and _, 40 at most");
@@ -86,23 +101,11 @@ internal static class CliProfiles {
             return Cli.Fail(Cli.Consent,"consent_refused","the profile changed (or appeared) after the save was allowed");
         Dictionary<string,object> settings;
         var changes = new Dictionary<string,object>();
-        if (r.From != null) {
-            int code;
-            string text = FromText(r,home,out code);
-            if (text == null) return code;
-            try {
-                Dictionary<string,object> doc;
-                try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); } catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
-                if (doc == null) return Cli.Fail(Cli.Refused,null,"not a JSON object");
-                settings = object.Equals(doc.Get("format"),Presets.Format) ? Presets.Import(text).Settings : FromKeys(home,doc,changes);
-            } catch (Problem p) { return Cli.Fail(Cli.Refused,null,"refused: " + p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args) : "")); }
-            catch (ArgumentException e) { return Cli.Fail(Cli.Refused,e.Message.StartsWith("forbidden",StringComparison.Ordinal) ? "forbidden_variable" : null,e.Message); }
-        } else {
-            var doc = new Dictionary<string,object>();
-            foreach (var s in r.Sets) doc[s.Key] = s.Value;
-            try { settings = FromKeys(home,doc,changes); }
-            catch (ArgumentException e) { return Cli.Fail(Cli.Refused,e.Message.StartsWith("forbidden",StringComparison.Ordinal) ? "forbidden_variable" : null,e.Message); }
-        }
+        string text = null;
+        if (r.From != null) { int code; text = FromText(r,home,out code); if (text == null) return code; }
+        try { settings = Wanted(r,home,text,changes); }
+        catch (Problem p) { return Cli.Fail(Cli.Refused,null,"refused: " + p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args) : "")); }
+        catch (ArgumentException e) { return Cli.Fail(Cli.Refused,e.Message.StartsWith("forbidden",StringComparison.Ordinal) ? "forbidden_variable" : null,e.Message); }
         var refused = Presets.Refused(settings);
         if (refused.HasValue) return Cli.Fail(Cli.Refused,null,"refused: " + refused.Value.Key + " " + refused.Value.Value);
         var list = List(home);

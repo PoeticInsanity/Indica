@@ -33,8 +33,9 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
   `shaders status`, `controls export` and `stop` answer while the window is open or a game runs, and never start an engine.
   An agent's `list` gives each game's title and number, never its executable's path.
 - **Changes ask first.** `settings set`, `settings reset`, `recommend --apply`, `saves snapshot`, `saves restore`, `mods enable`,
-  `mods disable`, `shaders clear`, `controls import` and `stop-game` show Coroq's consent dialog before they change
-  anything, whoever runs them (a script as well as an AI agent), and keep a backup first.
+  `mods disable`, `shaders clear`, `controls import` and `stop-game` ask before they change anything, whoever runs them
+  (a script as well as an AI agent), and keep a backup first. Typed in a terminal window, the command asks there: `y`
+  allows, anything else refuses. From a script, or for an agent, Coroq asks in its consent dialog, on the PC's screen.
 - Nothing else starts: no update, notice, tour or upload, and no shaders in the background.
 - **A console or a pipe.** The text and the JSON go to the console `coroq-cli` runs in, or to the file or pipe it writes
   to; Ctrl+C in the console ends the command.
@@ -62,7 +63,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli schema [--json]` | The keys of every JSON line, the exit codes and their families, the error codes, the `reason_id` values, the settings and their constraints. |
 | `coroq-cli explain [<code>] [--json]` | What an error code means and how to repair it; without a code, every code with its exit number (see [Errors and reasons](#errors-and-reasons)). |
 | `coroq-cli changelog [version] [--lang CODE] [--json]` | Read one release's notes, shipped with the launcher or kept from an update check. |
-| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. Saving and deleting ask the player first. |
+| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. Saving over another profile and deleting ask first; a new profile asks only when an agent saves it. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | The benchmarks' results (see [Results](#results)). |
 | `coroq-cli sessions list [--limit N] \| show <id>` | The measured sessions ("Measure this game"). |
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | A run's captures (see [Captures](#captures)). |
@@ -155,10 +156,12 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
 
 ## Changes: settings, saves, mods, shaders, keys
 
-Each change is planned first, then shown in Coroq's consent dialog (Refuse is the default; no answer in the time the
-player chose, 120 s by default, is a refusal, code 7), then done exactly as shown: if what it would change moved after
-the question (the game's settings file, the snapshot, the list of mods), nothing is done (code 7, `consent_refused`). A
-change that cannot run is refused before any question.
+Each change is planned first, then shown with its question: in the terminal window the command was typed in, or in
+Coroq's consent dialog (refusing is the default; no answer in the time the player chose, 120 s by default, is a refusal,
+code 7). It is then done exactly as shown: if what it would change moved after the question (the game's settings file,
+the snapshot, the list of mods), nothing is done (code 7, `consent_refused`). A change that cannot run is refused before
+any question. The question goes to the standard error: the output holds only what the command prints, as JSON lines with
+`--json`.
 
 | Command | Refused before the question | Backup | Result |
 | --- | --- | --- | --- |
@@ -266,7 +269,7 @@ The list of `reason_id` values is closed:
 | `consent_timeout` | No answer in time (120 s by default; the player chooses 60 to 300 s): a refusal. |
 | `on_battery` | The PC runs on its battery. |
 | `player_busy_fullscreen` | A program is in full screen (a game, a presentation). |
-| `session_locked` | The Windows session is locked. |
+| `session_locked` | The Windows session is locked, or has no screen to ask on. |
 | `pc_busy` | The processor is more than 15 % busy elsewhere. |
 | `window_busy` | The launcher's window is busy with a game or a benchmark: it does not step aside. |
 | `prep_running` | Shaders are being prepared: wait with `status <game> --wait-prep`. |

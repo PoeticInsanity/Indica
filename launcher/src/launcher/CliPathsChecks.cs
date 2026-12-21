@@ -107,6 +107,13 @@ internal static class CliPathsChecks {
         asked = null;
         Need(CliGate.Pass(Req("profile","delete","Fast"),home,new string[0]) == Cli.Consent && asked != null && asked.Kind == "profile-delete-cli","a script's delete asks too (a command asks)");
         asked = null;
+        Need(CliGate.Pass(Req("profile","save","Mine","--set","upscaler=fsr"),home,new string[0]) == Cli.Ok && CliGate.Pass(Req("profile","save","Fast","--set","upscaler=fsr"),home,new string[0]) == Cli.Ok
+            && asked == null,"a script saves a new profile, or the same one again, without a question");
+        Need(CliGate.Pass(Req("profile","save","Fast","--set","upscaler=off"),home,new string[0]) == Cli.Consent && asked != null && asked.Kind == "profile-replace-cli","a script's save over another profile asks");
+        AgentPolicy.ConsentProbe = ask => CliConsent.Unseen;
+        Need(Said(lines,() => CliGate.Pass(Req("profile","delete","Fast"),home,new string[0])) == Cli.Refused && Cli.LastReason == "session_locked","no screen to ask on: refused at once");
+        AgentPolicy.ConsentProbe = ask => { asked = ask; return answer; };
+        asked = null;
         Need(CliGate.Pass(Req("settings","apply","1","--profile","Fast"),home,new string[0]) == Cli.Consent && asked != null && asked.Kind == "apply-cli" && asked.Profile == "Fast"
             && asked.Changes.Contains("upscaler=fsr"),"a script's apply asks first, the profile's settings shown; refused");
         answer = "granted";

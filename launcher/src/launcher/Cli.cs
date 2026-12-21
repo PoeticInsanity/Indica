@@ -617,7 +617,7 @@ internal static partial class Cli {
         if (Sink != null) { Sink(block); return; }
         try { Console.Error.WriteLine(block.Replace("\n",Environment.NewLine)); Console.Error.Flush(); } catch (IOException) {} catch (ObjectDisposedException) {}
     }
-    static bool ErrorRedirected() { try { return Console.IsErrorRedirected; } catch (IOException) { return true; } }
+    internal static bool ErrorRedirected() { try { return Console.IsErrorRedirected; } catch (IOException) { return true; } }
     internal static int ExitOf(string reason) {
         switch (reason) {
             case null: return Failed;

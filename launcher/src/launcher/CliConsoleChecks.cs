@@ -70,7 +70,41 @@ internal static class CliConsoleChecks {
             var input = Redirected(cli,"profile save pipe-input --from -","x");
             Need(input.Exit == Cli.Refused && input.Err.IndexOf("not a JSON object",StringComparison.OrdinalIgnoreCase) >= 0,"--from - redirected: " + input);
             Console.WriteLine("cliConsole: forwarded commands print, exit and read the input in a console, piped and redirected; Ctrl+C ends both programs");
+            Consents(cli,Path.Combine(Product.Roaming,"Coroq"));
         } finally { foreach (var pair in saved) Environment.SetEnvironmentVariable(pair.Key,pair.Value); }
+    }
+
+    static void Consents(string cli,string home) {
+        foreach (string word in new[]{ "y","Y\r\n"," yes ","YES" }) Need(CliConsent.Granted(word),"\"" + word + "\" allows");
+        foreach (string word in new[]{ null,"","\r\n","n","no","yy","o","\u0443" }) Need(!CliConsent.Granted(word),"\"" + word + "\" refuses");
+        const string question = "[y/N]";
+        string shown = Path.Combine(CliProfiles.Folder(home),"shown.json");
+        for (int i = 0; i < 2; i++)
+            InConsole(cli,"profile save shown --set upscaler=fsr",s => s.Exit == Cli.Ok && s.Screen.Contains("Saved shown") && !s.Screen.Contains(question) && File.Exists(shown),
+                i == 0 ? "a new profile saved without a question" : "the same profile saved again without a question");
+        foreach (string answer in new[]{ "\r","no\r" })
+            using (var t = new Terminal(cli,"profile save shown --set upscaler=off",false)) {
+                Need(t.Until(s => s.Contains(question),60000) && t.Screen.Contains("A command asks to replace a profile") && t.Screen.Contains("Profile: shown") && t.Screen.Contains("upscaler=off"),"the question in the console: " + t);
+                t.Type(answer);
+                Need(t.Wait(30000) && t.Exit == Cli.Consent && t.Settled(s => s.Contains("The player refused")) && File.ReadAllText(shown).Contains("\"fsr\""),"refused in the console, nothing written: " + t);
+            }
+        var prefs = Preferences.LoadForReport(home);
+        prefs.language = "fr"; prefs.Write(home);
+        using (var t = new Terminal(cli,"profile delete shown --json",true)) {
+            var words = new Locale("fr");
+            Need(t.Until(s => s.Contains(question),60000) && t.Screen.Contains(words.T("agentConsentProfileDeleteCli")) && t.Screen.Contains(words.T("agentConsentTerminal")) && t.PipedText == "","the question on the console alone, in the launcher's language: " + t);
+            t.Type("y\r");
+            Need(t.Wait(30000) && t.Exit == Cli.Ok && !File.Exists(shown) && t.Piped(s => s.EndsWith("\n",StringComparison.Ordinal)),"allowed in the console: " + t);
+            var said = Files.Json.Deserialize<Dictionary<string,object>>(t.PipedText);
+            Need((string)said["event"] == "result" && (string)said["status"] == "deleted" && !t.Screen.Contains("\"event\""),"the output is JSON alone: " + t);
+        }
+        var saved = Redirected(cli,"profile save hidden --set upscaler=fsr",null);
+        Need(saved.Exit == Cli.Ok && saved.Err == "","a script saves a new profile without a question: " + saved);
+        var refused = Redirected(cli,"profile delete hidden --json",null);
+        var error = Files.Json.Deserialize<Dictionary<string,object>>(refused.Out);
+        Need(refused.Exit == Cli.Consent && (string)error["reason_id"] == "consent_refused" && refused.Err.Contains("asks on this PC's screen") && File.Exists(Path.Combine(CliProfiles.Folder(home),"hidden.json")),
+            "without a console, the question on the screen and said so: " + refused);
+        Console.WriteLine("cliConsole: a change typed in a console asked there, in the launcher's language, its output left alone; a new profile asks nothing; without a console, the screen");
     }
 
     static void InConsole(string cli,string args,Func<Terminal,bool> ok,string what) {

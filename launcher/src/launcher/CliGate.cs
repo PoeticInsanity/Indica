@@ -170,6 +170,7 @@ internal static class CliGate {
             } else ask.Changes = r.Sets.Select(s => s.Key + "=" + AgentStore.Bounded(s.Value)).ToList();
             if (r.Sets.Any(s => s.Key == "frame_generation" && s.Value != "off") && !r.Sets.Any(s => s.Key == "reflex")) ask.Changes.Add("reflex=on");
         }
+        if (!r.Agent && r.Sub == "save" && (existing == null || CliProfiles.Holds(r,home,existing))) { r.ApprovedChange = ChangeSeal(r,existing); return Cli.Ok; }
         if (!r.Agent) ask.Kind += "-cli";
         string answer = AgentPolicy.Consent(ask);
         if (r.Agent) AgentStore.Audit(home,"agent","profile " + r.Sub,AgentStore.ArgsOf(r),answer,answer == "granted" ? Cli.Ok : Cli.Consent,0);

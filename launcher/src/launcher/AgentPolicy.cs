@@ -58,6 +58,7 @@ internal static class AgentPolicy {
     internal static void Choose(Preferences p,bool on) { p.agentOn = on; p.agentChosen = true; }
     internal static string Unanswered(int seconds) { return "the player did not answer within " + seconds + " s: refused"; }
     internal static int Refuse(string answer,int seconds) {
+        if (answer == CliConsent.Unseen) return Cli.Fail(Cli.Refused,"session_locked",CliConsent.UnseenMessage);
         return Cli.Fail(Cli.Consent,answer == "timeout" ? "consent_timeout" : "consent_refused",answer == "timeout" ? Unanswered(seconds) : "the player refused");
     }
     internal static int Closed(Preferences p) {
@@ -181,7 +182,8 @@ internal static class AgentPolicy {
     internal static Func<Ask,string> ConsentProbe;
     internal static string Consent(Ask ask) {
         if (ConsentProbe != null) return ConsentProbe(ask);
-        return AgentBanner.AskConsent(ask,ask.Seconds >= LeastConsent && ask.Seconds <= MostConsent ? ask.Seconds : ConsentSeconds);
+        int seconds = ask.Seconds >= LeastConsent && ask.Seconds <= MostConsent ? ask.Seconds : ConsentSeconds;
+        return ask.Kind.EndsWith("-cli",StringComparison.Ordinal) ? CliConsent.Ask(ask,seconds) : AgentBanner.AskConsent(ask,seconds);
     }
     internal static int AllowedGames(int cap,int planned) { return Math.Min(cap,planned + Math.Max(0,Math.Min(MostReplays,cap - planned))); }
     internal static string OverBounds(Settings s,int games,int seconds) {
