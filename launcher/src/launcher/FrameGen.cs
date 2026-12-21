@@ -165,12 +165,14 @@ internal sealed class FrameGen {
         if (fsrPackaged) Accepts["fsr"].Add("2x");
     }
     static readonly string[] EarlyOff = {"off_by_player","off_after_failed_start","not_asked"};
+    static readonly string[] NotWanted = {"fg_off_at_start","fsr_chosen","xess_chosen"};
     bool RouteEarly(bool on,bool fsrPackaged,string bound) {
-        if (Route != null && Route.State != "on" && !(Route.State == "off" && (Route.ReasonId == null || EarlyOff.Contains(Route.ReasonId)))) return false;
+        bool notWanted = Route != null && Route.State == "off" && NotWanted.Contains(Route.ReasonId);
+        if (Route != null && Route.State != "on" && !notWanted && !(Route.State == "off" && (Route.ReasonId == null || EarlyOff.Contains(Route.ReasonId)))) return false;
         if (!on) { RouteFamily(fsrPackaged); RouteOff = true; return true; }
         Available["dlss"] = true; Accepts["dlss"].Clear(); AfterGame.Clear(); EngineReason.Remove("dlss"); ReasonId.Remove("dlss");
         RouteUpTo(bound);
-        Available["fsr"] = false; Accepts["fsr"].Clear(); EngineReason.Remove("fsr"); ReasonId.Remove("fsr");
+        if (!notWanted) { Available["fsr"] = false; Accepts["fsr"].Clear(); EngineReason.Remove("fsr"); ReasonId.Remove("fsr"); }
         RouteOn = true; RouteBound = bound;
         return true;
     }
@@ -218,6 +220,7 @@ internal sealed class FrameGen {
         foreach (var g in AutoOrder) if (Usable(g) && Accepts[g].Contains(choice)) return g;
         return Dlss ? "dlss" : "fsr";
     }
+    internal bool EngineChoiceHolds(string choice,string said) { return !RouteOn && Asked.Contains(said) && Locked(choice,said) == null; }
     internal string Locked(string choice,string asked) {
         if (choice == "off") return null;
         if (asked != null && Asked.Contains(asked)) return Reason(asked,choice);

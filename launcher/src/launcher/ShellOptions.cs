@@ -288,7 +288,7 @@ internal sealed partial class Shell {
         if (word == null && !demo) {
             var caps = EngineCapabilities();
             string said = (caps.Get("frame_generation") as Dictionary<string,object>).Get("engine_choice") as string;
-            if (FrameGen.Asked.Contains(said) && f.Locked(c,said) == null) word = said;
+            if (f.EngineChoiceHolds(c,said)) word = said;
         }
         return GameMenu.Choice(word ?? f.Generator(c,null),"en");
     }

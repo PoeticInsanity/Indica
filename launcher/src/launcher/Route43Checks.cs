@@ -24,6 +24,12 @@ internal static class Route43Checks {
         }
         return caps;
     }
+    internal static Dictionary<string,object> LetGo(string why) {
+        var caps = Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30","off",null));
+        ((Dictionary<string,object>)caps["card"])["video_memory_mb"] = 24576;
+        ((Dictionary<string,object>)caps[DlssFgRtx2030.Field])["reason_id"] = why;
+        return caps;
+    }
     static FrameGen Next(Gpu gpu,Dictionary<string,object> caps,bool on,bool early,string bound = "4x",bool thirdParty = false) {
         var f = caps == null ? FrameGen.For(gpu,true,null) : FrameGen.From(caps);
         if (caps != null && !f.Available["fsr"] && !f.EngineReason.ContainsKey("fsr")) { f.Available["fsr"] = true; f.Accepts["fsr"].Add("2x"); }
@@ -93,6 +99,19 @@ internal static class Route43Checks {
         need(f.RouteOff && f.Locked("3x","dlss") == "fgRouteOff","the guard's mark: turn it on");
         f = Next(rtx3090,guard,true,true);
         need(f.RouteOn && Accepted(f) == "2x,3x,4x","the guard's mark, turned on again: x2 to x4");
+
+        foreach (string why in new[]{"fg_off_at_start","fsr_chosen","xess_chosen"}) {
+            f = Next(rtx3090,LetGo(why),true,true);
+            need(f.RouteOn && f.RouteBound == "4x" && f.Dlss && Accepted(f) == "2x,3x,4x" && !f.NoDlssOnRtx,why + ": DLSS x2 to x4 for the next start (" + Accepted(f) + ")");
+            foreach (string m in new[]{"2x","3x","4x"})
+                need(f.Locked(m,"dlss") == null && f.Locked(m,null) == null && f.Generator(m,null) == "dlss" && f.ExperimentalOn(m,null),why + ": " + m + " by DLSS, experimental");
+            need(f.Fsr && f.Locked("2x","fsr") == null && f.Locked("3x","fsr") == "fgFsrOne",why + ": FSR x2 still offered (" + f.Locked("2x","fsr") + ")");
+            need(!f.EngineChoiceHolds("2x","fsr"),why + ": Automatic names DLSS, not the last start's FSR");
+            f = Next(rtx3090,LetGo(why),false,true);
+            need(!f.RouteOn && f.RouteOff && !f.Dlss && f.Locked("3x","dlss") == "fgRouteOff" && f.RunsFsr2("2x",null) && f.EngineChoiceHolds("2x","fsr"),why + ", the option off: turn it on, FSR x2");
+        }
+        f = Next(rtx3090,LetGo("frame_warp"),true,true);
+        need(!f.RouteOn && !f.RouteOff && !f.Dlss && f.Locked("2x","dlss") == "fgNoDlssStreamline" && f.RunsFsr2("2x",null),"Frame Warp on: DLSS not taken, FSR x2");
 
         foreach (string why in new[]{"sr_failed","streamline_refused","unlocker_files_missing"}) {
             var failed = Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30","failed",why));
@@ -167,6 +186,13 @@ internal sealed partial class Shell {
                     string turn = shell.T("fgRouteOff");
                     need(tip("×3") == turn && tip("×4") == turn,at + "the option off: ×3 says to turn it on (" + tip("×3") + ")");
                     need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == turn) && !PageSays(shell,shell.T("fgNoDlssStreamline")),at + "the option off: its line");
+                }
+                foreach (string why in new[]{"fg_off_at_start","fsr_chosen"}) {
+                    BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,Route43Checks.LetGo(why),settings("2x",true));
+                    need(offered("×2") && offered("×3") && offered("×4") && !PageSays(shell,shell.T("fgNoDlssStreamline")),
+                        code + ", " + why + ": ×2 to ×4 offered for the next start (×3: " + tip("×3") + ")");
+                    var fsr = Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(r => (r.Content as string) == "FSR");
+                    need(fsr != null && fsr.IsEnabled,code + ", " + why + ": FSR still to choose");
                 }
                 Environment.SetEnvironmentVariable(DlssFgRtx2030.OfferEarlySwitch,"0");
                 BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,Route43Checks.RanAt2x(),settings("2x",true));
