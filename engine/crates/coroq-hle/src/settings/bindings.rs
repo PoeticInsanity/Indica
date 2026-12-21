@@ -895,7 +895,7 @@ pub fn parse_key(word: &str) -> Option<u8> {
     let vk = if word.len() == 1 && word.as_bytes()[0].is_ascii_alphanumeric() {
         word.as_bytes()[0].to_ascii_uppercase()
     } else if let Some(hex) = word.strip_prefix("0x").or_else(|| word.strip_prefix("0X")) {
-        u8::from_str_radix(hex, 16).ok()?
+        coroq_base::hex::number(hex)?
     } else {
         NAMES
             .iter()
@@ -1066,5 +1066,23 @@ mod wheel_right_click_tests {
         assert_eq!(flying.keys(Action::LeftShoulder), [0x02, 0x09]);
         let on_foot = Bindings::of_context_given(Context::OnFoot, false, qwerty);
         assert_eq!(on_foot.keys(Action::LeftShoulder), Bindings::of_layout(&ACTION, qwerty).keys(Action::LeftShoulder));
+    }
+}
+
+#[cfg(test)]
+mod key_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_in_hexadecimal_is_its_digits_alone() {
+        for (word, vk) in [("0x41", 0x41), (" 0Xa2 ", 0xA2), ("0x0041", 0x41), ("0x0e", WHEEL_UP)] {
+            assert_eq!(parse_key(word), Some(vk), "{word}");
+        }
+        for word in ["0x", "0x+41", "0x+1", "0x-1", "0x 41", "0x4 1", "0x0x41", "0x141", "0x4G", "0x7A", "0xFF"] {
+            assert_eq!(parse_key(word), None, "{word}");
+        }
+        let mut keys = Bindings::default();
+        assert!(keys.read_line("X", "0x+47, 0x47"));
+        assert_eq!(keys.keys(Action::X), [0, 0x47]);
     }
 }

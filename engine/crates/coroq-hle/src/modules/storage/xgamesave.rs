@@ -99,7 +99,7 @@ fn decode(file: &str) -> Option<String> {
     while let Some(b) = bytes.next() {
         if b == b'%' {
             let hex = [bytes.next()?, bytes.next()?];
-            out.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
+            out.push(coroq_base::hex::number(std::str::from_utf8(&hex).ok()?)?);
         } else {
             out.push(b);
         }
@@ -829,6 +829,15 @@ static VTABLE: Methods<30> = Methods([
 #[cfg(test)]
 mod blob_tests {
     use super::*;
+
+    #[test]
+    fn a_files_name_gives_its_blobs_name_back() {
+        let name = "slot 1/\u{e9}t\u{e9}+";
+        assert_eq!(decode(&file_name(name)).as_deref(), Some(name));
+        for file in ["a%+1", "a%+f", "a%-1", "a% 1", "a%4", "a%", "a%zz", "a%\u{e9}", "a.b"] {
+            assert_eq!(decode(file), None, "{file}");
+        }
+    }
 
     #[test]
     fn oversized_matches_fail_the_whole_selection() {

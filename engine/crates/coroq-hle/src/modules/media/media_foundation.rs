@@ -93,7 +93,7 @@ fn decode_percent_escapes(s: &str) -> String {
         let hex = b
             .get(i + 1..i + 3)
             .and_then(|h| std::str::from_utf8(h).ok());
-        match (b[i], hex.and_then(|h| u8::from_str_radix(h, 16).ok())) {
+        match (b[i], hex.and_then(coroq_base::hex::number)) {
             (b'%', Some(v)) => {
                 out.push(v);
                 i += 3;
@@ -488,4 +488,18 @@ pub(crate) fn module() -> HleModule {
         export("MFCreateSourceReaderFromMediaSource", absent::create_reader as *const () as usize),
     ]);
     HleModule { name: "media", dlls: &["mfplat.dll", "mfreadwrite.dll"], exports }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_percent_escapes;
+
+    #[test]
+    fn an_escape_is_two_hexadecimal_digits() {
+        assert_eq!(decode_percent_escapes("a%20b%41"), "a bA");
+        assert_eq!(decode_percent_escapes("%e2%82%AC"), "\u{20ac}");
+        for text in ["a%+4b", "%-1", "%+1", "% 1", "100%", "%4", "%\u{e9}"] {
+            assert_eq!(decode_percent_escapes(text), text);
+        }
+    }
 }

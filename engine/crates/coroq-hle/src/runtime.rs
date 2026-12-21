@@ -87,7 +87,7 @@ impl Title {
                 .find(|(p, _)| p == path)
                 .map(|(_, text)| text.as_str())
         };
-        let id = get("Game/TitleId").and_then(|v| u32::from_str_radix(v, 16).ok());
+        let id = get("Game/TitleId").and_then(coroq_base::hex::number);
         let storage_mb = get("Game/PersistentLocalStorage/SizeMB").and_then(|v| v.parse().ok());
         Title {
             id: id.unwrap_or(0),
@@ -223,6 +223,15 @@ mod own_values_tests {
         assert_eq!((t.id, t.storage_bytes), (0x1234_5678, 512 << 20));
         let t = Title::from_manifest("<Game><TitleId>12345678</TitleId></Game>").or_own_with(path, true, true);
         assert_eq!((t.id, t.storage_bytes), (0x1234_5678, 2048 << 20));
+    }
+
+    #[test]
+    fn a_title_id_is_its_hexadecimal_digits_alone() {
+        let id = |text: &str| Title::from_manifest(&format!("<Game><TitleId>{text}</TitleId></Game>")).id;
+        assert_eq!((id("7952987A"), id("7952987a"), id("1f")), (0x7952_987A, 0x7952_987A, 0x1F));
+        for text in ["+1F", "+", "-1", "0x1F", "17952987A"] {
+            assert_eq!(id(text), 0, "{text}");
+        }
     }
 
     #[test]

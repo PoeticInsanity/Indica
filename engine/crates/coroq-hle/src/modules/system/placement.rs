@@ -646,10 +646,7 @@ fn trial_mask(allowed: u64) -> Option<u64> {
 fn parse_mask(text: &str) -> Option<u64> {
     let text = text.trim();
     let digits = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")).unwrap_or(text);
-    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    u64::from_str_radix(digits, 16).ok().filter(|&mask| mask != 0)
+    coroq_base::hex::number(digits).filter(|&mask| mask != 0)
 }
 
 #[derive(Clone, Copy)]

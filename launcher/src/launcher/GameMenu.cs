@@ -205,7 +205,10 @@ internal static partial class GameMenu {
         word = (word ?? "").Trim();
         int vk = 0;
         if (word.Length == 1 && Char.IsLetterOrDigit(word[0]) && word[0] < 128) vk = Char.ToUpperInvariant(word[0]);
-        else if (word.StartsWith("0x",StringComparison.OrdinalIgnoreCase)) { if (!Int32.TryParse(word.Substring(2),System.Globalization.NumberStyles.HexNumber,null,out vk)) vk = 0; }
+        else if (word.StartsWith("0x",StringComparison.OrdinalIgnoreCase)) {
+            string digits = word.Substring(2);
+            if (!digits.All(Uri.IsHexDigit) || !Int32.TryParse(digits,System.Globalization.NumberStyles.AllowHexSpecifier,null,out vk)) vk = 0;
+        }
         else {
             var named = Names.FirstOrDefault(p => String.Equals(p.Value,word,StringComparison.OrdinalIgnoreCase));
             if (named.Value != null) vk = named.Key; else if (!Aliases.TryGetValue(word,out vk)) vk = 0;

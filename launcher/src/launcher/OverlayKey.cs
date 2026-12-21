@@ -62,15 +62,8 @@ internal static class OverlayKey {
         return false;
     }
     internal static int? Parse(string text) {
-        if (text == null) return null;
-        text = text.Trim();
-        int vk = -1;
-        foreach (var k in Named) if (String.Equals(k.Key,text,StringComparison.OrdinalIgnoreCase)) vk = k.Value;
-        if (vk < 0 && (text.StartsWith("0x") || text.StartsWith("0X"))) {
-            int n;
-            if (Int32.TryParse(text.Substring(2),NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out n) && n <= 0xFF) vk = n;
-        }
-        return vk >= 0 && Allowed(vk) ? (int?)vk : null;
+        int vk = GameMenu.ParseKey(text);
+        return Allowed(vk) ? (int?)vk : null;
     }
 
     internal static int Load(string home) {

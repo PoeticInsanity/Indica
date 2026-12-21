@@ -5,6 +5,7 @@ pub mod bounded;
 pub mod code_only;
 pub mod config;
 pub mod cpu_phase;
+pub mod hex;
 pub mod last_state;
 pub mod names;
 pub mod logging;

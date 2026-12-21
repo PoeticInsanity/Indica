@@ -227,7 +227,7 @@ impl Collection for OwnedHandle {
 fn ids_in_path(path: &str) -> Option<(u16, u16)> {
     let hex = |key: &str| -> Option<u16> {
         let at = path.find(key)? + key.len();
-        u16::from_str_radix(path.get(at..at + 4)?, 16).ok()
+        coroq_base::hex::number(path.get(at..at + 4)?)
     };
     let vendor = hex("vid_").or_else(|| hex("vid&0002"))?;
     let product = hex("pid_").or_else(|| hex("pid&"))?;
@@ -333,4 +333,18 @@ pub(in super::super) fn hid_paths() -> Vec<Vec<u16>> {
         SetupDiDestroyDeviceInfoList(set);
     }
     paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ids_in_path;
+
+    #[test]
+    fn a_devices_path_names_its_maker_and_its_model() {
+        assert_eq!(ids_in_path(r"\\?\hid#vid_054c&pid_0ce6&mi_03#7"), Some((0x054C, 0x0CE6)));
+        assert_eq!(ids_in_path(r"\\?\hid#{1124}_vid&0002054c_pid&0df2#8"), Some((0x054C, 0x0DF2)));
+        assert_eq!(ids_in_path(r"\\?\hid#vid_+54c&pid_0ce6"), None);
+        assert_eq!(ids_in_path(r"\\?\hid#vid_054c&pid_+ce6"), None);
+        assert_eq!(ids_in_path(r"\\?\hid#vid_054"), None);
+    }
 }

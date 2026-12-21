@@ -565,13 +565,11 @@ fn unescape_entities(text: &str) -> String {
             "gt" => Some('>'),
             "quot" => Some('"'),
             "apos" => Some('\''),
-            _ => entity
-                .strip_prefix("#x")
-                .or_else(|| entity.strip_prefix("#X"))
-                .map(|h| u32::from_str_radix(h, 16))
-                .or_else(|| entity.strip_prefix('#').map(str::parse::<u32>))
-                .and_then(|n| n.ok())
-                .and_then(char::from_u32),
+            _ => match entity.strip_prefix("#x").or_else(|| entity.strip_prefix("#X")) {
+                Some(hex) => coroq_base::hex::number(hex),
+                None => entity.strip_prefix('#').and_then(|n| n.parse().ok()),
+            }
+            .and_then(char::from_u32),
         };
         match c {
             Some(c) => {
@@ -590,7 +588,7 @@ fn unescape_entities(text: &str) -> String {
 
 fn parse_colour(text: &str) -> Option<[u8; 3]> {
     let hex = text.trim().strip_prefix('#')?;
-    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok();
+    let byte = |i: usize| coroq_base::hex::number::<u8>(hex.get(i..i + 2)?);
     match hex.len() {
         6 => Some([byte(0)?, byte(2)?, byte(4)?]),
         8 if byte(0)? != 0 => Some([byte(2)?, byte(4)?, byte(6)?]),
@@ -608,4 +606,20 @@ fn sanitize_name(name: &str) -> Option<String> {
     let joined = words.join(" ");
     let cut: String = joined.chars().take(NAME_MOST).collect();
     (!cut.is_empty()).then_some(cut)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_colour, unescape_entities};
+
+    #[test]
+    fn a_colour_and_a_character_are_hexadecimal_digits_alone() {
+        assert_eq!(parse_colour(" #0a10F0 "), Some([0x0A, 0x10, 0xF0]));
+        assert_eq!(parse_colour("#FF0A10F0"), Some([0x0A, 0x10, 0xF0]));
+        for text in ["#+f+f+f", "#ff00+1", "#+f0a10f0", "#000a10f0", "0a10f0", "#0a10f", "#ab\u{20ac}d"] {
+            assert_eq!(parse_colour(text), None, "{text}");
+        }
+        assert_eq!(unescape_entities("a&#x41;&#66;&amp;"), "aAB&");
+        assert_eq!(unescape_entities("a&#x+41;b"), "a&#x+41;b");
+    }
 }

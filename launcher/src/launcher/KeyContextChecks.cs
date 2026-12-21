@@ -20,6 +20,7 @@ internal static class KeyContextChecks {
     }
 
     internal static void Run(string home) {
+        KeyTexts();
         Tables();
         Sections();
         Rebinding();
@@ -28,6 +29,16 @@ internal static class KeyContextChecks {
         Texts();
         Shell.KeyContextWindowChecks(home);
         Console.WriteLine("keyContexts: six contexts, their defaults, one section each, read and written as the engine does, the controls page's row");
+    }
+
+    static void KeyTexts() {
+        var read = new Dictionary<string,int>{{"0x41",0x41},{" 0Xa2 ",0xA2},{"0x0041",0x41},{"0x0e",0x0E}};
+        foreach (var word in read) Need(GameMenu.ParseKey(word.Key) == word.Value,"a key in hexadecimal: " + word.Key);
+        foreach (string word in new[]{"0x","0x+41","0x+1","0x-1","0x 41","0x4 1","0x0x41","0x141","0x4G","0x7A","0xFF"})
+            Need(GameMenu.ParseKey(word) == 0,"not a key, as the engine finds: " + word);
+        Need(Pair(GameMenu.ReadKeys("[keys]" + ((char)10) + "X = \"0x+47, 0x47\"")[At("X")],0,0x47),"a key's place kept when the first one is refused");
+        Need(OverlayKey.Parse("Grave") == 0xC0 && OverlayKey.Parse(" 0x2d ") == OverlayKey.Insert && OverlayKey.Parse("0x+2D") == null && OverlayKey.Parse(null) == null,
+            "the panel's key: the same words");
     }
 
     static void Tables() {

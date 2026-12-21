@@ -59,11 +59,10 @@ pub fn parse_colour(raw: &str) -> Option<Rgb> {
         return Some(*colour);
     }
     let hex = s.strip_prefix('#').unwrap_or(s);
-    if hex.len() != 6 || !hex.is_ascii() {
+    if hex.len() != 6 {
         return None;
     }
-    let byte = |at: usize| u8::from_str_radix(&hex[at..at + 2], 16).ok();
-    Some([byte(0)?, byte(2)?, byte(4)?])
+    coroq_base::hex::number(hex).map(rgb)
 }
 
 fn mode(global: Option<&str>, legacy: Option<&str>) -> u32 {
@@ -342,7 +341,10 @@ mod tests {
         }
         assert_eq!(parse_colour("blue"), Some(PAD_BLUE));
         assert_eq!(parse_colour(" White "), Some(BRIGHT));
-        assert_eq!(parse_colour("12345"), None);
+        assert_eq!(parse_colour(" 0afF01 "), Some([0x0A, 0xFF, 0x01]));
+        for text in ["12345", "1234567", "", "#", "##123456", "#+f+f+f", "ff00+1", "#ff00zz", "#ab\u{20ac}d", "\u{e9}\u{e9}\u{e9}"] {
+            assert_eq!(parse_colour(text), None, "{text:?}");
+        }
         assert_eq!(described(FIXED | 0x0A10F0), "#0a10f0");
         assert!(switched_on(None) && switched_on(Some("1")) && !switched_on(Some(" Off ")) && !switched_on(Some("0")));
     }
