@@ -139,7 +139,7 @@ Extract a release package, then replace its programs with yours:
 | `launcher\target\release\coroq-cli.exe` | `coroq-cli.exe` |
 | `launcher\target\release\coroq-desktop.exe` | `coroq-desktop.exe` |
 | `launcher\target\release\coroq-nvprofile.exe` | `coroq-nvprofile.exe` |
-| `launcher\target\release\coroq_simd.dll`, `coroq_pq.dll` | same names |
+| `launcher\target\release\coroq_simd.dll` | same name |
 
 [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py) assembles and tests the complete portable
 package. It needs the engine's release folder and pinned third-party runtime files that are not in this repository; run
@@ -157,7 +157,7 @@ it with `--help` for its options.
 | [`engine/third-party/`](engine/third-party) | Vendored C libraries, unmodified. |
 | [`launcher/`](launcher) | The launcher, a Rust workspace with the WPF desktop app. |
 | [`launcher/src/`](launcher/src) | `Coroq.exe`, `coroq-cli` and its MCP server (`mcp/`), the desktop app in C# (`launcher/`) and Coroq Setup (`setup/`). |
-| [`launcher/native/`](launcher/native) | Native libraries: frame timing and texture residency (`coroq-render`), the tester builds' binding check (`coroq-pq`). |
+| [`launcher/native/`](launcher/native) | Native library: frame timing and texture residency (`coroq-render`). |
 | [`launcher/installer/`](launcher/installer) | The Windows installer (Inno Setup). |
 | [`launcher/scripts/`](launcher/scripts) | Build, packaging and shipped-text checks. |
 | [`launcher/docs/`](launcher/docs) | The user documentation, in English and French. |

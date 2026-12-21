@@ -45,7 +45,7 @@ The maintainers keep the reporter informed at each step, and agree with them on 
 In scope: the code in this repository and the packages built from it.
 
 - **Coroq's programs:** the launcher (`Coroq.exe`, `coroq-desktop.exe`), `coroq-cli`, the engine (`coroq-engine.exe`,
-  `coroq-watch.exe`), Coroq Setup and the installer, and their native libraries (`coroq_pq.dll`, `coroq_simd.dll`).
+  `coroq-watch.exe`), Coroq Setup and the installer, and their native library (`coroq_simd.dll`).
 - **Updates.** The launcher installs an update only from the protected `downloads` branch of the Coroq repository,
   at the path built from the release's tag, once the package matches the SHA-256 listed beside it in `SHA256SUMS.txt`
   and its entries match its own file list. Only the owner's account can push that branch or create `v*` tags. Any way

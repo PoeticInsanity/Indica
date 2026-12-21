@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   off, `COROQ_LAUNCHER_UPDATES=0` turns the feature off entirely, and `COROQ_UPDATE_SOURCE` points the check at
   another forge for tests. A release that cannot be read without logging in is taken as no update, quietly.
 
+### Removed
+
+- **Launcher:** `coroq_pq.dll` is no longer part of the package.
+
 ## [1.2.8] - 2026-12-21
 
 Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stable channel.
