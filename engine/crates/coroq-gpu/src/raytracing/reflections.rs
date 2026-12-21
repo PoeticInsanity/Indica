@@ -77,7 +77,7 @@ pub const SAFE_ROUGHNESS: [f32; 4] = [1.0, 2.0, 1.0, 1.0];
 pub const SAFE_REMAP: [f32; 4] = [0.0, 0.25, 0.0, 0.0];
 
 pub fn degenerate(v: [f32; 4]) -> bool {
-    (v[1] - v[0]).abs() < 1e-4 && v[0] > 0.5
+    v.iter().any(|x| !x.is_finite()) || ((v[1] - v[0]).abs() < 1e-4 && v[0] > 0.5)
 }
 
 static FINITE: OnceLock<Vec<(usize, [f32; 4])>> = OnceLock::new();
@@ -181,6 +181,9 @@ mod tests {
     #[test]
     fn the_safe_vectors_are_finite_and_the_title_one_is_not() {
         assert!(degenerate([1.0; 4]));
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(degenerate([0.0, 0.25, bad, 0.0]), "{bad}");
+        }
         for v in [SAFE_ROUGHNESS, SAFE_REMAP] {
             assert!(!degenerate(v));
             assert!((1.0 / (v[1] - v[0])).is_finite());

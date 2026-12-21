@@ -4,6 +4,7 @@
 use coroq_game::hooks::{ReflectionSites, find_build_hooks};
 use coroq_hle::device::console;
 use coroq_hle::reflections::{Direct, Grid, detach_borrowed};
+use coroq_loader::DetourError;
 use coroq_loader::callhook::{self, Regs};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -50,15 +51,18 @@ fn selector(sites: &ReflectionSites, value: u8) -> Option<[u8; 7]> {
     (target == sites.upscale).then_some([0xC6, 0x05, a, b, c, d, value])
 }
 
+unsafe fn detach_at_teardown(base: usize, sites: &ReflectionSites) -> Result<(), DetourError> {
+    LISTS.get_or_init(|| sites.lists.map(|row| row.map(|rva| base + rva)));
+    let f = sites.teardown;
+    unsafe { coroq_loader::detour(base + f.rva, f.entry, f.rip_relative, teardown as *const () as usize, &TEARDOWN) }
+}
+
 unsafe fn place(
     base: usize,
     sites: &ReflectionSites,
     model: console::Console,
     mode: Direct,
 ) -> Result<(), &'static str> {
-    if LISTS.get().is_some() {
-        return Err("reflection grid already installed");
-    }
     let shifts = sites.shifts.map(|rva| (base + rva) as *mut [u32; 3]);
     let upscale = (base + sites.upscale) as *mut u8;
     let current = unsafe {
@@ -75,18 +79,8 @@ unsafe fn place(
     if unsafe { ((base + at) as *const [u8; 7]).read() } != old {
         return Err("selector store changed");
     }
-    let f = sites.teardown;
     unsafe {
-        coroq_loader::detour(
-            base + f.rva,
-            f.entry,
-            f.rip_relative,
-            teardown as *const () as usize,
-            &TEARDOWN,
-        )
-        .map_err(|_| "tile list teardown unavailable")?;
         coroq_loader::patch(base + at, &old, &new).map_err(|_| "selector unavailable")?;
-        LISTS.get_or_init(|| sites.lists.map(|row| row.map(|rva| base + rva)));
         if grid.shifts != current.shifts {
             for (dst, row) in shifts.into_iter().zip(grid.shifts) {
                 dst.write(row);
@@ -175,10 +169,19 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         fix.as_deref(),
         coroq_hle::settings::fixed_ultra_gi(),
     );
-    let active = mode.and_then(|mode| {
-        let result = find_build_hooks(blake3_hex)
-            .and_then(|h| h.reflections.as_ref())
+    let sites = find_build_hooks(blake3_hex).and_then(|h| h.reflections.as_ref());
+    let detached = sites.filter(|_| mode.is_some() || coroq_hle::rt_tuning::gi_ultra_free()).is_some_and(|sites| {
+        let placed = unsafe { detach_at_teardown(base, sites) };
+        if let Err(e) = &placed {
+            tracing::warn!("reflections: the teardown of the tile lists at title+{:#x} not hooked: {e}", sites.teardown.rva);
+        }
+        placed.is_ok()
+    });
+    let ultra = at_reset && detached && sites.is_some_and(|sites| coroq_hle::rt_tuning::ultra_row_known(base, sites));
+    let active = mode.filter(|&mode| mode == Direct::AllLevels || ultra).and_then(|mode| {
+        let result = sites
             .ok_or("unsupported build")
+            .and_then(|sites| if detached { Ok(sites) } else { Err("tile list teardown unavailable") })
             .and_then(|sites| unsafe { place(base, sites, console::current(), mode) });
         match result {
             Ok(()) => Some(mode),
@@ -189,8 +192,8 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
         }
     });
     coroq_hle::reflections::full_at_every_tier(active == Some(Direct::AllLevels));
-    if let Some(sites) = find_build_hooks(blake3_hex).and_then(|h| h.reflections.as_ref()) {
-        coroq_hle::rt_tuning::install(base, sites, at_reset, active.is_some());
+    if let Some(sites) = sites {
+        coroq_hle::rt_tuning::install(base, sites, at_reset, detached, active.is_some());
         tune_each_frame();
     }
     let state = if active == Some(Direct::AllLevels) {

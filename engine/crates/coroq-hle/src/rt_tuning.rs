@@ -205,6 +205,10 @@ pub fn gi_ultra_free() -> bool {
     })
 }
 
+pub fn gi_ultra_ready() -> bool {
+    gi_ultra_free() && Q3_READY.load(Relaxed)
+}
+
 fn parse_probe_latch(value: Option<&str>) -> bool {
     value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
 }
@@ -223,8 +227,8 @@ fn upscale_sync_asked() -> bool {
     *ON.get_or_init(|| parse_upscale_sync(std::env::var("COROQ_RT_UPSCALE_SYNC").ok().as_deref()))
 }
 
-fn upscale_for_tier(tier: i32) -> u8 {
-    u8::from(tier != FULL_TIER)
+fn upscale_for_tier(tier: i32, ultra_ready: bool) -> u8 {
+    u8::from(tier != FULL_TIER || !ultra_ready)
 }
 
 const FULL_TIER: i32 = 3;
@@ -410,6 +414,10 @@ unsafe fn ultra_mismatches(s: &Sites) -> Vec<&'static str> {
         }
     }
     bad
+}
+
+pub fn ultra_row_known(base: usize, sites: &ReflectionSites) -> bool {
+    unsafe { ultra_mismatches(&Sites::of(base, sites)) }.is_empty()
 }
 
 unsafe fn read_stock(s: &Sites) -> Stock {
@@ -628,19 +636,19 @@ fn place_probe_latch(base: usize, sites: &ReflectionSites) {
     }
 }
 
-fn place_upscale_sync(s: &Sites, grid_placed: bool) {
+fn place_upscale_sync(s: &Sites, grid_placed: bool) -> bool {
     if !upscale_sync_asked() {
         tracing::info!(
             "reflections: the reflections' upscale switch is left to the title at every GI tier (COROQ_RT_UPSCALE_SYNC=0)"
         );
-        return;
+        return true;
     }
     if grid_placed {
         tracing::info!(
             "reflections: the reflections' upscale switch follows the grid placed at the start, not the GI tier \
              (COROQ_RT_UPSCALE_SYNC)"
         );
-        return;
+        return true;
     }
     let retail: u8 = unsafe { read(s.upscale) };
     if retail != RETAIL_UPSCALE {
@@ -648,12 +656,39 @@ fn place_upscale_sync(s: &Sites, grid_placed: bool) {
             upscale = retail,
             "reflections: the reflections' upscale switch is not the title's own 1; it is left as it is (COROQ_RT_UPSCALE_SYNC)"
         );
-        return;
+        return false;
     }
     UPSCALE_SYNC.store(true, Relaxed);
     tracing::info!(
         "reflections: the reflections' upscale switch follows the GI tier, off at Ultra's full-resolution reflections \
          and on below, at each reset and four times a second (COROQ_RT_UPSCALE_SYNC)"
+    );
+    true
+}
+
+fn place_ultra_guards(s: &Sites, at_reset: bool, lists_detached: bool, upscale_known: bool) {
+    let bad = unsafe { ultra_mismatches(s) };
+    if !bad.is_empty() {
+        tracing::warn!("ray tracing look: the Ultra row is not the title's own ({}); High only", bad.join(", "));
+        return;
+    }
+    if !(at_reset && lists_detached && upscale_known) {
+        tracing::warn!(
+            at_reset,
+            lists_detached,
+            upscale_known,
+            "ray tracing look: Ultra global illumination needs the reflections' reset, their teardown and their upscale \
+             switch; High only"
+        );
+        return;
+    }
+    unsafe { write_ultra_row(s, true) };
+    Q3_READY.store(true, Relaxed);
+    tracing::info!(
+        probes = q3_probes().0,
+        probe_atlas = ATLAS,
+        "ray tracing look: the Ultra row has its guards: short reflection passes, High's probe atlas and the probes of \
+         COROQ_RT_Q3_PROBES (COROQ_RT_GI_ULTRA, COROQ_RT_EXPERIMENTAL)"
     );
 }
 
@@ -662,7 +697,7 @@ unsafe fn sync_upscale(s: &Sites) {
         return;
     }
     let tier: i32 = unsafe { read(s.gi_tier) };
-    let upscale = upscale_for_tier(tier);
+    let upscale = upscale_for_tier(tier, Q3_READY.load(Relaxed));
     unsafe { write(s.upscale, upscale) };
     if UPSCALE_WROTE.swap(u32::from(upscale), Relaxed) != u32::from(upscale) {
         tracing::info!(tier, upscale, "reflections: the reflections' upscale switch set for the running GI tier");
@@ -720,18 +755,21 @@ fn watch_spacing(s: &Sites) {
     }
 }
 
-pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detached: bool) {
+pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detached: bool, grid_placed: bool) {
     let s = Sites::of(base, sites);
     if SITES.set(s).is_err() {
         return;
     }
     RESET_HOOKED.store(at_reset, Relaxed);
     place_probe_latch(base, sites);
-    place_upscale_sync(&s, lists_detached);
-    unsafe { sync_upscale(&s) };
+    let upscale_known = place_upscale_sync(&s, grid_placed);
     let (m, chosen) = mode();
     let q2plus = experimental_asked();
-    if coroq_gpu::raytracing::reflections::probes_guard_asked() {
+    if q2plus || gi_ultra_free() {
+        place_ultra_guards(&s, at_reset, lists_detached, upscale_known);
+    }
+    unsafe { sync_upscale(&s) };
+    if !Q3_READY.load(Relaxed) && coroq_gpu::raytracing::reflections::probes_guard_asked() {
         let ultra_bad = unsafe { ultra_mismatches(&s) };
         if !at_reset {
             tracing::info!("global illumination: the screen probes' side is left as the Ultra row has it (no reset hook)");
@@ -764,23 +802,7 @@ pub fn install(base: usize, sites: &ReflectionSites, at_reset: bool, lists_detac
     STOCK_OK.store(true, Relaxed);
     if q2plus {
         unsafe { write(s.high + ROW_SSR_STEPS, SSR_STEPS) };
-        let ultra_bad = unsafe { ultra_mismatches(&s) };
-        if !ultra_bad.is_empty() {
-            tracing::warn!("ray tracing look: the Ultra row is not the title's own ({}); High only", ultra_bad.join(", "));
-        } else if at_reset && lists_detached {
-            unsafe { write_ultra_row(&s, true) };
-            Q3_READY.store(true, Relaxed);
-        }
-        let (spacing, ..) = q3_probes();
-        tracing::info!(
-            ultra_row = Q3_READY.load(Relaxed),
-            at_reset,
-            lists_detached,
-            q3_probes = spacing,
-            probe_atlas = ATLAS,
-            "ray tracing look: 32 screen-space steps at High, and at Ultra the probes of COROQ_RT_Q3_PROBES \
-             (COROQ_RT_EXPERIMENTAL)"
-        );
+        tracing::info!("ray tracing look: {SSR_STEPS} screen-space steps at High (COROQ_RT_EXPERIMENTAL)");
     } else {
         tracing::info!("ray tracing look: the title's quality rows (COROQ_RT_EXPERIMENTAL=0)");
     }
@@ -905,9 +927,10 @@ mod tests {
     fn the_upscale_switch_follows_the_tier_unless_turned_off() {
         assert!(parse_upscale_sync(None) && parse_upscale_sync(Some("1")) && parse_upscale_sync(Some(" on ")));
         assert!(!parse_upscale_sync(Some("0")) && !parse_upscale_sync(Some(" OFF ")) && !parse_upscale_sync(Some("false")));
-        assert_eq!(upscale_for_tier(FULL_TIER), 0);
+        assert_eq!(upscale_for_tier(FULL_TIER, true), 0);
+        assert_eq!(upscale_for_tier(FULL_TIER, false), RETAIL_UPSCALE);
         for tier in [0, 1, 2, -1, 4] {
-            assert_eq!(upscale_for_tier(tier), RETAIL_UPSCALE, "{tier}");
+            assert_eq!(upscale_for_tier(tier, true), RETAIL_UPSCALE, "{tier}");
         }
     }
 

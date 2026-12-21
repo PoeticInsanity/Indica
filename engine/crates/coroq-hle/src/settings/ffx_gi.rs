@@ -43,7 +43,7 @@ fn enabled() -> Option<f64> {
     static LEVEL: OnceLock<Option<f64>> = OnceLock::new();
     *LEVEL.get_or_init(|| {
         parse(std::env::var(VAR).ok().as_deref())
-            .map(|l| if l >= ULTRA && !crate::rt_tuning::gi_ultra_free() { HIGH } else { l })
+            .map(|l| if l >= ULTRA && !crate::rt_tuning::gi_ultra_ready() { HIGH } else { l })
     })
 }
 
@@ -63,15 +63,19 @@ pub(super) fn decide(level: Option<f64>, path_taken: bool, player: Option<f64>, 
 }
 
 pub(super) fn ultra_held(level: f64) -> f64 {
-    if level < ULTRA || crate::rt_tuning::gi_ultra_free() {
+    if level < ULTRA || crate::rt_tuning::gi_ultra_ready() {
         return level;
     }
     static SAID: std::sync::Once = std::sync::Once::new();
     SAID.call_once(|| {
-        tracing::info!(
-            asked = level,
-            "graphics: global illumination held at High: above it outdoor fog turns white (COROQ_RT_GI_ULTRA=1 lets it run)"
-        )
+        if crate::rt_tuning::gi_ultra_free() {
+            tracing::warn!(asked = level, "graphics: global illumination held at High: the guards Ultra needs are not in place");
+        } else {
+            tracing::info!(
+                asked = level,
+                "graphics: global illumination held at High: above it outdoor fog turns white (COROQ_RT_GI_ULTRA=1 lets it run)"
+            );
+        }
     });
     HIGH
 }
