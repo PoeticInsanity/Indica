@@ -384,6 +384,14 @@ internal sealed partial class Shell {
         shell.AskRollback(shell.keptVersion);
         var asked = LogicalTexts(shell.overlay).ToList();
         need(asked.Contains(shell.T("rollbackAsk",previous)) && asked.Contains(shell.T("rollbackAskBody")) && asked.Contains(shell.T("rollbackConfirm")),"the question: " + String.Join(" | ",asked));
+        shell.prefs.library = new List<GameEntry> { new GameEntry { path = @"C:\none\game.exe", title = "Game" } };
+        shell.changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } };
+        foreach (string seen in new[]{ previous, Product.Version, left }) {
+            shell.overlay.Children.Clear();
+            shell.prefs.whatsNewSeen = seen;
+            shell.ShowWhatsNew(true);
+            need(shell.overlay.Children.Count == (seen == previous ? 1 : 0),"What's new after " + seen + ": " + shell.overlay.Children.Count);
+        }
     }
 }
 }

@@ -96,7 +96,7 @@ internal sealed partial class Shell {
     }
 
     void ShowWhatsNew(bool atStart) {
-        if (demo || prefs.whatsNewOff || prefs.whatsNewSeen == Product.Version) return;
+        if (demo || prefs.whatsNewOff || !(ReleaseNumber.Current > ReleaseNumber.Parse(prefs.whatsNewSeen))) return;
         if (page == "setup" || prefs.library.Count == 0) { prefs.whatsNewSeen = Product.Version; Guard(Persist); return; }
         var file = News;
         var release = file == null || file.releases == null ? null : file.releases.FirstOrDefault(r => r.version == Product.Version);
