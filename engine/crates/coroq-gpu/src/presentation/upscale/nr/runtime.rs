@@ -69,6 +69,9 @@ fn workstation_card(model: &[&str]) -> Option<Card> {
         {
             Some(Card::Legacy)
         }
+        ["PRO", "5000", "48GB" | "72GB", "BLACKWELL"] | ["PRO", "5000", "48GB" | "72GB", "BLACKWELL", "GENERATION"] => {
+            Some(Card::Blackwell)
+        }
         ["PRO", number, "BLACKWELL"] | ["PRO", number, "BLACKWELL", "GENERATION"] => matches!(
             *number,
             "500" | "1000" | "2000" | "3000" | "4000" | "4500" | "5000" | "6000"
@@ -700,6 +703,9 @@ mod tests {
             "RTX PRO 6000 Blackwell Workstation Edition Laptop GPU",
             "RTX PRO 60000 Blackwell",
             "RTX PRO 7000 Blackwell",
+            "RTX PRO 5000 72 GB Blackwell",
+            "RTX PRO 5000 96GB Blackwell",
+            "RTX PRO 4000 72GB Blackwell",
             "RTX 5000 Blackwell",
             "",
         ] {
@@ -733,6 +739,8 @@ mod tests {
         ];
         let blackwell = [
             "RTX PRO 500 Blackwell Generation Laptop GPU",
+            "NVIDIA RTX PRO 5000 48GB Blackwell",
+            "NVIDIA RTX PRO 5000 72GB Blackwell",
             "RTX PRO 1000 Blackwell Mobile",
             "RTX PRO 2000 Blackwell",
             "RTX PRO 3000 Blackwell Laptop GPU",
