@@ -89,6 +89,7 @@ pub(crate) enum Lever {
     RtOrderPositionCopies,
     RtStagePostBuild,
     RtFullTlas,
+    MeshConservative,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,7 +152,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 39] = [
+pub(crate) const TABLE: [Row; 40] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -191,6 +192,7 @@ pub(crate) const TABLE: [Row; 39] = [
     by_chip(Lever::RtOrderPositionCopies, "COROQ_RT_ORDER_POSITION_COPIES", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     by_chip(Lever::RtStagePostBuild, "COROQ_RT_STAGE_POST_BUILD", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     row(Lever::RtFullTlas, "COROQ_RT_FULL_TLAS", [On, Off, Off, Off]),
+    by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
 ];
 
 impl Lever {
@@ -478,4 +480,14 @@ fn amd_rebuilds_top_levels_in_full() {
     assert_eq!(on(Lever::RtFullTlas, (AMD, 0x73bf)), Some(true));
     assert_eq!(on(Lever::RtFullTlas, (NVIDIA, 0x2684)), Some(false));
     assert_eq!(on(Lever::RtFullTlas, (INTEL, 0xe20b)), Some(false));
+}
+
+#[test]
+fn rdna3_makes_mesh_pipelines_without_conservative_rasterization() {
+    let on = |lever, card| state_in(lever, None, card, None);
+    assert_eq!(on(Lever::MeshConservative, (AMD, 0x744c)), Some(false));
+    assert_eq!(on(Lever::MeshConservative, (AMD, 0x73bf)), Some(true));
+    assert_eq!(on(Lever::MeshConservative, (AMD, 0x7550)), Some(true));
+    assert_eq!(on(Lever::MeshConservative, (NVIDIA, 0x2c02)), Some(true));
+    assert_eq!(state_in(Lever::MeshConservative, Some("1"), (AMD, 0x744c), None), Some(true));
 }
