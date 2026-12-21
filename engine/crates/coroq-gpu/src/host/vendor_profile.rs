@@ -86,6 +86,8 @@ pub(crate) enum Lever {
     ArcPermBytes,
     DriverBackgroundAlways,
     PrepPerExe,
+    RtOrderPositionCopies,
+    RtStagePostBuild,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -148,7 +150,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 36] = [
+pub(crate) const TABLE: [Row; 38] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -185,6 +187,8 @@ pub(crate) const TABLE: [Row; 36] = [
     row(Lever::ArcPermBytes, "COROQ_ARC_PERM_BYTES", [Off, On, Off, Off]),
     row(Lever::DriverBackgroundAlways, "COROQ_DRIVER_BACKGROUND_ALWAYS", [Off, On, Off, Off]),
     row(Lever::PrepPerExe, "COROQ_PREP_PER_EXE", [Off, Off, On, Off]),
+    by_chip(Lever::RtOrderPositionCopies, "COROQ_RT_ORDER_POSITION_COPIES", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
+    by_chip(Lever::RtStagePostBuild, "COROQ_RT_STAGE_POST_BUILD", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
 ];
 
 impl Lever {
@@ -296,6 +300,10 @@ pub(crate) fn state(lever: Lever, value: Option<&str>, vendor: u32) -> Option<bo
     state_in(lever, value, card_of(vendor), trial())
 }
 
+pub(crate) fn state_on(lever: Lever, value: Option<&str>, card: (u32, u32)) -> Option<bool> {
+    state_in(lever, value, card, trial())
+}
+
 pub(crate) fn state_in(
     lever: Lever,
     value: Option<&str>,
@@ -326,6 +334,10 @@ pub(crate) fn rt_gathers(vendor: u32, device: u32) -> [bool; 2] {
         AmdArch::Rdna4 => [true, device == NAVI_48],
         AmdArch::Gcn | AmdArch::Rdna1 | AmdArch::Unknown => [false, false],
     }
+}
+
+pub(crate) fn rt_max_batch(vendor: u32, device: u32) -> u32 {
+    if chip_of(vendor, device) == Some(Chip::Rdna2) { 4 } else { 0 }
 }
 
 static CARD: OnceLock<(u32, u32)> = OnceLock::new();
@@ -442,4 +454,17 @@ fn chip_columns_win_over_the_maker_column() {
     let shown = line((NVIDIA, 0x2c02), |_| None);
     assert!(shown.starts_with("vendor profile: nvidia blackwell [0x10de:0x2c02]"), "{shown}");
     assert!(shown.contains("COROQ_RT_COMPACT_PREBUILT=0 "), "{shown}");
+}
+
+#[test]
+fn rdna2_orders_position_copies_caps_builds_and_stages_sizes() {
+    let on = |lever, card| state_in(lever, None, card, None);
+    for (card, rdna2) in [((AMD, 0x73bf), true), ((AMD, 0x744c), false), ((AMD, 0x7550), false), ((NVIDIA, 0x2684), false)] {
+        assert_eq!(on(Lever::RtOrderPositionCopies, card), Some(rdna2));
+        assert_eq!(on(Lever::RtStagePostBuild, card), Some(rdna2));
+        assert_eq!(rt_max_batch(card.0, card.1), if rdna2 { 4 } else { 0 });
+    }
+    let shown = line((AMD, 0x73bf), |name| (name == "COROQ_RT_STAGE_POST_BUILD").then(|| "0".to_owned()));
+    assert!(shown.contains("COROQ_RT_ORDER_POSITION_COPIES=1 "), "{shown}");
+    assert!(shown.contains("COROQ_RT_STAGE_POST_BUILD=0* "), "{shown}");
 }

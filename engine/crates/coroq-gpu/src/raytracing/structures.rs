@@ -15,6 +15,7 @@ mod live_table;
 mod no_positions;
 mod pass_wait;
 mod position_copy;
+mod post_stage;
 mod prebuild_memo;
 mod record_scratch;
 mod replaced_top;
@@ -30,6 +31,7 @@ mod update_inputs;
 use build_overlap::{Build, Scratch};
 use heap_pass::lock_heap_slots_mut;
 use live_table::{BlasKeepAlive, BlasSnapshot};
+use post_stage::SizeQueries;
 
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
 use windows::Win32::Graphics::Direct3D::ID3DBlob;
@@ -776,6 +778,12 @@ const EV_SCRATCH_SHORT: usize = 50;
 const EV_SCRATCH_UNALIGNED: usize = 51;
 const EV_UPDATE_RESIZED: usize = 52;
 static OVERLAP_BARRIERS: AtomicU64 = AtomicU64::new(0);
+
+static BATCH_BARRIERS: AtomicU64 = AtomicU64::new(0);
+
+static ORDERED_POSITION_COPIES: AtomicU64 = AtomicU64::new(0);
+
+static UNSTAGED_SIZES: AtomicU64 = AtomicU64::new(0);
 const EV_SNAPSHOTS_TRIMMED: usize = 53;
 const EV_COPY_OVERLAP: usize = 54;
 const EV_PREBUILT_COMPACTED: usize = 55;
@@ -2346,7 +2354,7 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         let (updatable, compactable, compacted, updated) = match compact {
             Some(_) => (from.updatable, false, None, None),
             None if keep_query => (from.updatable, from.compactable, from.compacted.clone(), from.updated.clone()),
-            None => (from.updatable, from.compactable, clone_post.clone().map(|p| (p, 0)), None),
+            None => (from.updatable, from.compactable, clone_post.as_ref().map(|p| (p.mapped.clone(), 0)), None),
         };
         let refitted = compact.is_none() && from.refitted;
         if let Some(n) = compact {
@@ -2423,24 +2431,21 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         }
         if let Some(post) = &clone_post {
             unsafe {
-                l4.ResourceBarrier(&[
-                    resource_uav_barrier(&resource),
-                    transition(&post.resource, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS),
-                ]);
+                l4.ResourceBarrier(&[resource_uav_barrier(&resource), post.before(&l4, 1)]);
                 l4.EmitRaytracingAccelerationStructurePostbuildInfo(
                     &D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_DESC {
-                        DestBuffer: post.resource.GetGPUVirtualAddress(),
+                        DestBuffer: post.gpu().GetGPUVirtualAddress(),
                         InfoType: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_POSTBUILD_INFO_COMPACTED_SIZE,
                     },
                     &[gpu],
                 );
                 l4.ResourceBarrier(&[transition(
-                    &post.resource,
+                    post.gpu(),
                     D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
                     D3D12_RESOURCE_STATE_COPY_SOURCE,
                 )]);
             }
-            l.keep(&post.resource);
+            post.finish(&l4, 1, |r| l.keep(r));
             compaction::SPILL_QUERIES.fetch_add(1, Ordering::Relaxed);
         }
         l.keep(&from_resource);
@@ -3740,7 +3745,7 @@ fn record_builds(
             }
             let slot = post.as_ref().filter(|_| compactable && job.flags & ALLOW_COMPACTION != 0).map(|p| {
                 slots += 1;
-                (p.clone(), slots - 1)
+                (p.mapped.clone(), slots - 1)
             });
             let at = slot.as_ref().map(|s| s.1);
             if job.top {
@@ -3901,8 +3906,9 @@ fn record_builds(
             .filter_map(|b| jobs[b.job].scratch_buffer.as_ref());
         let used = (!writes.is_empty() || !tables.is_empty()).then_some(pool);
         let counted = (!tables.is_empty()).then_some(&ready.counts);
+        let staged = post.as_ref().and_then(SizeQueries::staged);
         (
-            uav_barriers_or_global(built.clone().chain(title_scratch)),
+            uav_barriers_or_global(built.clone().chain(title_scratch).chain(staged)),
             uav_barriers_or_global(built.chain(inputs.iter().copied()).chain(used).chain(counted)),
         )
     } else {
@@ -3913,7 +3919,7 @@ fn record_builds(
         before.extend(after.iter().cloned());
     }
     if let Some(p) = &post {
-        before.push(transition(&p.resource, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS));
+        before.push(p.before(&l4, slots));
     }
     if !before.is_empty() {
         unsafe { l4.ResourceBarrier(&before) };
@@ -3922,31 +3928,38 @@ fn record_builds(
     if !writes.is_empty() {
         record_position_copies(&ready.copies, l, &l4, &jobs, &writes);
         passes = true;
+        if build_overlap::order_position_copies() {
+            unsafe { l4.ResourceBarrier(&[uav_barrier()]) };
+            ORDERED_POSITION_COPIES.fetch_add(1, Ordering::Relaxed);
+        }
     }
     crate::diag::card_time::own(l, "layer: ray-tracing structure builds");
     let marker = crate::diag::gpu_markers::enter_in(l, "ray-tracing structure builds");
     unsafe {
         let post_gpu = post
             .as_ref()
-            .map_or(0, |p| p.resource.GetGPUVirtualAddress());
-        let extra = build_overlap::record(
+            .map_or(0, |p| p.gpu().GetGPUVirtualAddress());
+        let (extra, limited) = build_overlap::record(
             &l4,
             &mut descs,
             base,
             post_gpu,
-            build_overlap::enabled(),
+            (build_overlap::enabled(), build_overlap::max_batch()),
             chain.is_none(),
             (&between, &after),
         );
         if extra != 0 {
             OVERLAP_BARRIERS.fetch_add(extra, Ordering::Relaxed);
         }
+        if limited != 0 {
+            BATCH_BARRIERS.fetch_add(limited, Ordering::Relaxed);
+        }
     }
     crate::diag::gpu_markers::exit_in(l, marker);
     for (dest, resource, gpu, span, holds) in &tops {
         note_tlas_built(l, *dest, resource, *gpu, span, holds);
     }
-    answer_size_requests(l, post.as_ref(), &jobs, &descs, chain.is_none(), &after);
+    answer_size_requests(l, post.as_ref(), slots, &jobs, &descs, chain.is_none(), &after);
     if let Some((top, access)) = &chain {
         l.list.defer_structure_barrier(*top, access);
     }
@@ -3960,14 +3973,26 @@ fn record_builds(
 
 const ALLOW_COMPACTION: u32 = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_COMPACTION.0 as u32;
 
-fn create_size_readback(qwords: u64) -> Option<Arc<SizeReadback>> {
-    let (resource, data) = host()?.shared_scratch(crate::memory::host_pools::Pool::RayTracing, qwords * 8).or_else(|| {
-        EVENTS[EV_NO_MEMORY].fetch_add(1, Ordering::Relaxed);
-        None
-    })?;
+fn create_size_readback(qwords: u64) -> Option<SizeQueries> {
+    let host = host()?;
+    let bytes = qwords * 8;
+    let staged = post_stage::on().then(|| post_stage::make(host, bytes)).flatten();
+    if post_stage::on() && staged.is_none() {
+        UNSTAGED_SIZES.fetch_add(1, Ordering::Relaxed);
+    }
+    let (resource, data, staging) = match staged {
+        Some((resource, data, staging)) => (resource, data, Some(staging)),
+        None => {
+            let (resource, data) = host.shared_scratch(crate::memory::host_pools::Pool::RayTracing, bytes).or_else(|| {
+                EVENTS[EV_NO_MEMORY].fetch_add(1, Ordering::Relaxed);
+                None
+            })?;
+            (resource, data, None)
+        }
+    };
     crate::host::name(&resource, || "host ray tracing: compacted sizes".into());
-    unsafe { std::ptr::write_bytes(data, 0, qwords as usize * 8) };
-    Some(Arc::new(SizeReadback { resource, data }))
+    unsafe { std::ptr::write_bytes(data, 0, bytes as usize) };
+    Some(SizeQueries { mapped: Arc::new(SizeReadback { resource, data }), staging })
 }
 
 fn chain_access(
@@ -4029,7 +4054,8 @@ fn chain_access(
 
 fn answer_size_requests(
     l: &HostList,
-    post: Option<&Arc<SizeReadback>>,
+    post: Option<&SizeQueries>,
+    slots: u32,
     jobs: &[BuildPlan],
     descs: &[Build],
     close: bool,
@@ -4037,13 +4063,13 @@ fn answer_size_requests(
 ) {
     if let Some(post) = post {
         let mut barriers = vec![transition(
-            &post.resource,
+            post.gpu(),
             D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
             D3D12_RESOURCE_STATE_COPY_SOURCE,
         )];
         barriers.extend(wait.iter().cloned());
         unsafe { l.list.ResourceBarrier(&barriers) };
-        l.keep(&post.resource);
+        post.finish(&l.list, slots, |r| l.keep(r));
     }
     let mut written: Vec<ID3D12Resource> = Vec::new();
     for Build {
@@ -4067,9 +4093,9 @@ fn answer_size_requests(
             }
             crate::memory::buffer_objects::destination(dest as usize, 8);
             if crate::memory::regions::owned(dest as usize, 8) {
-                let from = post.data as usize + 8 * *slot as usize;
+                let from = post.mapped.data as usize + 8 * *slot as usize;
                 l.defer_write(dest as *mut u8, crate::submission::queue::Written::Mapped(from), 8);
-                SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).insert(dest, (post.clone(), from));
+                SIZE_ANSWERS.lock().unwrap_or_else(|e| e.into_inner()).insert(dest, (post.mapped.clone(), from));
                 continue;
             }
             let Some(copy) = crate::memory::shadow::find(dest, 8).filter(|c| c.left(dest) >= 8 && !c.owned() && !c.uploaded())
@@ -4080,7 +4106,7 @@ fn answer_size_requests(
             copy.refresh(l, dest, 8, Ask::sized(Who::RtRange, 8));
             copy.gpu_writes(l, dest, 8);
             l.copies_into(&copy.buffer);
-            unsafe { l.list.CopyBufferRegion(&copy.buffer, copy.offset(dest), &post.resource, 8 * u64::from(*slot), 8) };
+            unsafe { l.list.CopyBufferRegion(&copy.buffer, copy.offset(dest), post.gpu(), 8 * u64::from(*slot), 8) };
             if !written.iter().any(|w| w.as_raw() == copy.buffer.as_raw()) {
                 written.push(copy.buffer.clone());
             }
@@ -5259,7 +5285,7 @@ pub(crate) fn report(frames: f64) {
     };
     let (other_inputs, moved) = update_inputs::taken();
     let [memo_answered, memo_asked, memo_evicted] = prebuild_memo::taken();
-    let totals = if build_overlap::enabled() {
+    let mut totals = if build_overlap::enabled() {
         let overlaps = OVERLAP_BARRIERS.swap(0, Ordering::Relaxed);
         format!(
             "; interval totals: build overlap barriers {overlaps}, updates rejected by signature {other_inputs}"
@@ -5267,6 +5293,15 @@ pub(crate) fn report(frames: f64) {
     } else {
         String::new()
     };
+    let limited = BATCH_BARRIERS.swap(0, Ordering::Relaxed);
+    let ordered = ORDERED_POSITION_COPIES.swap(0, Ordering::Relaxed);
+    let unstaged = UNSTAGED_SIZES.swap(0, Ordering::Relaxed);
+    if limited != 0 || ordered != 0 || unstaged != 0 {
+        totals.push_str(&format!(
+            "; barriers after a full run of builds {limited}, position copies waited on before the builds {ordered}, \
+             compacted sizes not staged on the card {unstaged}"
+        ));
+    }
     tracing::debug!(
         "  host ray tracing, per frame: updates whose host inputs differ from their structure's, made full builds \
          {:.2}; updates and copies dropped for a structure that changed between planning and recording {:.2}; bottom \
