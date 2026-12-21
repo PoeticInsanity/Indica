@@ -172,25 +172,40 @@ fn check_component(
     Ok(())
 }
 
+fn check_handle(file: &File, directory: bool) -> Result<(), &'static str> {
+    let metadata = file.metadata().map_err(|_| UNVERIFIED)?;
+    check_component(metadata.file_attributes(), metadata.is_dir(), directory)
+}
+
 fn open_component(path: &Path, directory: bool) -> Result<Option<File>, &'static str> {
     const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const SHARE_READ: u32 = 1;
+    const SHARE_WRITE: u32 = 2;
+    const LIST_AND_READ_ATTRIBUTES: u32 = 0x81;
     let mut options = OpenOptions::new();
     options
         .read(true)
-        .share_mode(1)
+        .share_mode(SHARE_READ)
         .custom_flags(OPEN_REPARSE_POINT | BACKUP_SEMANTICS);
     if directory {
-        options.access_mode(0x81);
+        options.access_mode(LIST_AND_READ_ATTRIBUTES).share_mode(SHARE_READ | SHARE_WRITE);
     }
     let file = match options.open(path) {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err(UNVERIFIED),
     };
-    let metadata = file.metadata().map_err(|_| UNVERIFIED)?;
-    check_component(metadata.file_attributes(), metadata.is_dir(), directory)?;
+    check_handle(&file, directory)?;
     Ok(Some(file))
+}
+
+fn open_model(path: &Path, parents: &[File]) -> Result<Option<File>, &'static str> {
+    let model = open_component(path, false)?;
+    if model.is_some() {
+        parents.iter().try_for_each(|parent| check_handle(parent, true))?;
+    }
+    Ok(model)
 }
 
 fn resolved_path(file: &File) -> Result<PathBuf, &'static str> {
@@ -258,7 +273,7 @@ fn local_copy(dir: &Path) -> Result<Option<LocalCopy>, &'static str> {
         parents.push(handle);
     }
     let path = dir.join(RUNTIME);
-    let Some(model) = open_component(&path, false)? else {
+    let Some(model) = open_model(&path, &parents)? else {
         return Ok(None);
     };
     if !same_location(&path, &resolved_path(&model)?) {
@@ -947,6 +962,34 @@ mod tests {
                 assert!(verify_copy(&link).is_err());
             }
         }
+    }
+
+    #[test]
+    fn a_file_in_the_place_of_a_folder_is_rejected_when_opened_and_when_checked_again() {
+        let exe = std::env::current_exe().unwrap();
+        assert!(matches!(open_component(&exe, true), Err(NOT_LOCAL)));
+        let parent = open_component(exe.parent().unwrap(), true).unwrap().unwrap();
+        assert!(matches!(open_model(&exe, std::slice::from_ref(&parent)), Ok(Some(_))));
+        let file = File::open(&exe).unwrap();
+        assert!(matches!(open_model(&exe, &[parent, file]), Err(NOT_LOCAL)));
+    }
+
+    #[test]
+    fn a_held_folder_lets_a_neighbour_be_replaced_and_keeps_the_model_as_it_is() {
+        let root = std::env::temp_dir().join(format!("coroq-nr-held-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let [model, settings, written] = [RUNTIME, "settings.json", "settings.json.new"].map(|name| root.join(name));
+        std::fs::write(&model, b"model").unwrap();
+        std::fs::write(&settings, b"old").unwrap();
+        let copy = local_copy(&root).unwrap().unwrap();
+        std::fs::write(&written, b"new").unwrap();
+        std::fs::rename(&written, &settings).unwrap();
+        assert_eq!(std::fs::read(&settings).unwrap(), b"new");
+        assert!(OpenOptions::new().write(true).open(&model).is_err());
+        assert!(std::fs::rename(&model, root.join("moved.dll")).is_err());
+        assert!(std::fs::rename(&root, root.with_extension("moved")).is_err());
+        drop(copy);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
