@@ -226,8 +226,8 @@ releases without a suffix go to the stable channel.
    Setup was built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller
    of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and nothing
    else (exactly the list of its `coroq-files.json`), and `SHA256SUMS.txt`, one `<sha256>  <file>` line each for the
-   update zip and, when given, `CoroqSetup-X.Y.Z.exe` and `Coroq-X.Y.Z-windows-x64.zip`. `--dry-run` shows what it
-   would write.
+   update zip and, when given, `CoroqSetup-X.Y.Z.exe`, `Coroq-X.Y.Z-windows-x64.zip` and its copy
+   `Coroq-windows-x64.zip`. `--dry-run` shows what it would write.
 7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the forge release with
    the release notes. Only the owner's account can create `v*` tags.
 8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under
@@ -245,7 +245,13 @@ downloads branch
     Coroq-X.Y.Z-update.zip
     CoroqSetup-X.Y.Z.exe
     Coroq-X.Y.Z-windows-x64.zip
+    Coroq-windows-x64.zip
 ```
+
+`Coroq-windows-x64.zip` is the portable build of the release under a name that never changes. Every release must have
+it: the download button of the site and the link in the README ask for
+`https://github.com/EternalEXE/coroq/releases/latest/download/Coroq-windows-x64.zip`. In git it is the same blob
+as the file next to it, so it takes no extra room.
 
 Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
 create `v*` tags. Collaborators with write access can create and edit releases and their assets, so the launcher takes
