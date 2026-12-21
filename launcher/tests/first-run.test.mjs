@@ -25,6 +25,7 @@ function fixture() {
     ready: true, pathStates: Object.fromEntries(Object.keys(paths).map(k => [k, { state: 'ok', detail: 'Ready' }])),
     saveSources: [{ label: 'Source <1>', dataDir: '/source', newest: 42, slots: 2 }],
     configQueue: Promise.resolve(), savingCount: 0, updateRevision: 0, structuredClone,
+    confirmAction: async () => true,
     t: (key, ...args) => key.replace(/\{(\d+)\}/g, (_, pos) => String(args[pos])),
     backendText: String, saveDate: String, shadersReady: () => false, el: id => elements[id], updateChrome() {}, renderPane() {},
     updateFactsBar() {}, refreshSettingsViewPreservingFocus() {}, refreshSettings() {},
@@ -315,4 +316,130 @@ test('shortcut actions wait for pending settings, prevent double clicks and repo
   await s.editShortcut('remove', () => {})
   assert.equal(s.notice.text, 'Permission denied')
   assert.ok(s.buttons.every(b => !b.disabled))
+})
+
+test('shortcut confirmations explain the target and cancel without touching the native shortcut', async () => {
+  const s = fixture()
+  const calls = []
+  const prompts = []
+  s.createDesktopShortcut = async () => { calls.push('create'); return 'created' }
+  s.confirmAction = async (heading, body, action) => { prompts.push({ heading, body, action }); return false }
+  await s.editShortcut('create', async () => { calls.push('flush') })
+  await s.editShortcut('remove', async () => { calls.push('flush') })
+  assert.deepEqual(calls, [])
+  assert.equal(prompts[0].heading, 'Create desktop shortcut?')
+  assert.equal(prompts[0].action, 'Create shortcut')
+  assert.match(prompts[0].body, /Indica\.lnk/)
+  assert.match(prompts[0].body, /Indica icon/)
+  assert.equal(prompts[1].heading, 'Remove desktop shortcut?')
+  assert.equal(prompts[1].action, 'Remove shortcut')
+  s.confirmAction = async () => true
+  const creating = s.editShortcut('create', async () => { calls.push('flush') })
+  assert.ok(s.buttons.every(b => b.disabled))
+  s.buttons.forEach(button => { button.disabled = false })
+  await creating
+  assert.deepEqual(calls, ['flush', 'create'])
+})
+
+test('Steam shortcut actions confirm, mention Steam state and report every native outcome', async () => {
+  const s = fixture()
+  s.config.steamCloseRunning = true
+  s.boot.platform = { shortcut: true, steamShortcut: true }
+  const status = {
+    steamFound: true, steamRunning: true, accounts: 1, entryFound: true,
+    entryExe: 'D:\\Games\\Larp More Better\\larp-launcher.exe', entryStartDir: 'D:\\Games\\Larp More Better',
+    targetExe: 'D:\\Games\\Indica\\Indica Launcher.exe', targetDir: 'D:\\Games\\Indica',
+  }
+  s.steamShortcutStatus = async () => status
+  const prompts = []
+  const calls = []
+  s.confirmAction = async (heading, body, action) => { prompts.push({ heading, body, action }); return true }
+  s.createSteamShortcut = async () => { calls.push('create'); return 'updated' }
+  s.removeSteamShortcut = async () => { calls.push('remove'); return 'removed' }
+  await s.editShortcut('steam-create', async () => { calls.push('flush') })
+  assert.deepEqual(calls, ['flush', 'create'])
+  assert.equal(prompts[0].heading, 'Update Steam shortcut?')
+  assert.equal(prompts[0].action, 'Update shortcut')
+  assert.match(prompts[0].body, /Indica Launcher\.exe&quot; --play/)
+  assert.match(prompts[0].body, /Existing shortcut: D:\\Games\\Larp More Better\\larp-launcher\.exe/)
+  assert.match(prompts[0].body, /Steam accounts: 1/)
+  assert.match(prompts[0].body, /icon and grid art are reused/)
+  assert.match(prompts[0].body, /close it and reopen it automatically/)
+  assert.equal(s.toast.textContent, 'Steam shortcut updated')
+  await s.editShortcut('steam-remove', async () => { calls.push('flush') })
+  assert.deepEqual(calls, ['flush', 'create', 'remove'])
+  assert.equal(prompts[1].heading, 'Remove Steam shortcut?')
+  assert.equal(prompts[1].action, 'Remove shortcut')
+  assert.match(prompts[1].body, /Grid art files stay in place/)
+  assert.match(prompts[1].body, /close it and reopen it automatically/)
+  assert.equal(s.toast.textContent, 'Steam shortcut removed')
+
+  // A cancelled Steam confirmation makes no native call.
+  s.confirmAction = async () => false
+  await s.editShortcut('steam-create', async () => { calls.push('flush') })
+  assert.deepEqual(calls, ['flush', 'create', 'remove'])
+
+  s.confirmAction = async (heading, body, action) => { prompts.push({ heading, body, action }); return true }
+  s.config.steamCloseRunning = false
+  for (const [result, expected] of [['created', 'Steam shortcut added'], ['absent', 'No Steam shortcut found']]) {
+    s.createSteamShortcut = async () => result
+    await s.editShortcut('steam-create', async () => {})
+    assert.equal(s.toast.textContent, expected)
+  }
+  assert.equal(prompts.at(-1).heading, 'Update Steam shortcut?')
+  assert.match(prompts.at(-1).body, /Close Steam and try again/)
+  status.entryFound = false
+  status.entryExe = null
+  await s.editShortcut('steam-create', async () => {})
+  assert.equal(prompts.at(-1).heading, 'Add Steam shortcut?')
+  assert.equal(prompts.at(-1).action, 'Add shortcut')
+  assert.match(prompts.at(-1).body, /It will launch:/)
+  assert.doesNotMatch(prompts.at(-1).body, /Existing shortcut/)
+
+  status.steamFound = false
+  await s.editShortcut('steam-create', async () => {})
+  assert.equal(s.notice.text, 'Steam is not installed, or its folder could not be found.')
+  assert.ok(s.buttons.every(b => !b.disabled))
+})
+
+test('the close-Steam toggle renders under the Steam row and saves through the config queue', async () => {
+  const s = fixture()
+  s.boot.platform = { shortcut: true, steamShortcut: true }
+  s.config.steamCloseRunning = false
+  const html = s.renderLauncherRows()
+  assert.match(html, /data-row-key="steamShortcut"/)
+  assert.match(html, /data-shortcut="steam-create"/)
+  assert.match(html, /data-shortcut="steam-remove"/)
+  assert.match(html, /id="launcher-steamCloseRunning"[^>]*data-launcher="steamCloseRunning"/)
+  assert.match(html, /Close Steam automatically/)
+  assert.match(html, /closes it to write the change and reopens it afterwards/)
+  s.boot.platform.steamShortcut = false
+  assert.doesNotMatch(s.renderLauncherRows(), /data-row-key="steamShortcut"/)
+
+  s.boot.platform.steamShortcut = true
+  s.config.steamCloseRunning = true
+  const input = s.elements['launcher-steamCloseRunning'] = { checked: false }
+  const snapshots = []
+  s.invoke = async (cmd, { config }) => {
+    assert.equal(cmd, 'save_config')
+    snapshots.push(config.steamCloseRunning)
+    if (snapshots.length === 1) throw 'Read-only'
+  }
+  const first = s.setSteamClosePreference(input)
+  assert.equal(input.disabled, true)
+  await Promise.all([first, s.saveConfig()])
+  assert.deepEqual(snapshots, [false, true])
+  assert.equal(input.checked, true)
+  assert.equal(input.disabled, false)
+  assert.equal(s.notice.text, 'Read-only')
+  input.checked = false
+  await s.setSteamClosePreference(input)
+  assert.equal(s.config.steamCloseRunning, false)
+  assert.doesNotMatch(s.renderLauncherRows(), /id="launcher-steamCloseRunning"[^>]*checked/)
+  input.checked = true
+  await s.setSteamClosePreference(input)
+  assert.equal(s.config.steamCloseRunning, true)
+  assert.match(s.renderLauncherRows(), /id="launcher-steamCloseRunning"[^>]*checked/)
+  delete s.config.steamCloseRunning
+  assert.doesNotMatch(s.renderLauncherRows(), /id="launcher-steamCloseRunning"[^>]*checked/)
 })

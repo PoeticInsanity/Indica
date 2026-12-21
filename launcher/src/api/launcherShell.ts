@@ -29,10 +29,33 @@ export interface WindowPreference {
 export type CreateShortcutResult = 'created' | 'updated'
 export type RemoveShortcutResult = 'removed' | 'absent'
 
+export interface SteamShortcutStatus {
+  steamFound: boolean
+  steamRunning: boolean
+  accounts: number
+  entryFound: boolean
+  entryExe: string | null
+  entryStartDir: string | null
+  targetExe: string
+  targetDir: string
+}
+
 export function createDesktopShortcut(): Promise<CreateShortcutResult> {
   return invoke<CreateShortcutResult>('create_desktop_shortcut')
 }
 
 export function removeDesktopShortcut(): Promise<RemoveShortcutResult> {
   return invoke<RemoveShortcutResult>('remove_desktop_shortcut')
+}
+
+export function steamShortcutStatus(): Promise<SteamShortcutStatus> {
+  return invoke<SteamShortcutStatus>('steam_shortcut_status')
+}
+
+export function createSteamShortcut(): Promise<CreateShortcutResult> {
+  return invoke<CreateShortcutResult>('create_steam_shortcut')
+}
+
+export function removeSteamShortcut(): Promise<RemoveShortcutResult> {
+  return invoke<RemoveShortcutResult>('remove_steam_shortcut')
 }

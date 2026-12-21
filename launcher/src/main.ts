@@ -7,7 +7,7 @@ import { setNotice } from './feedback'
 import { setLanguage, t } from './i18n'
 import { type ModChange } from './mods'
 import { firstRunProcessChanged, runFirstRunAction } from './pages/first-run'
-import { editShortcut, setWindowPreference } from './pages/settings-launcher-rows'
+import { editShortcut, setSteamClosePreference, setWindowPreference } from './pages/settings-launcher-rows'
 import {
   commitCapturedKey,
   domKeyToToken,
@@ -282,6 +282,8 @@ function wireEvents(): void {
         if (state.changedOnly) drawSettingsTabContent()
         else syncSettingsCounts()
       })
+    } else if (target.dataset.launcher === 'steamCloseRunning' && target instanceof HTMLInputElement) {
+      void setSteamClosePreference(target)
     } else if (target.dataset.kbRange && state.changedOnly) {
       drawSettingsTabContent()
     } else if (target.dataset.launcherLanguage) {

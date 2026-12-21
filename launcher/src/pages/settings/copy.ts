@@ -266,6 +266,10 @@ export const settingCopy: Record<string, SettingCopy> = {
     label: 'Desktop shortcut',
     description: 'Starts the game directly, without opening the launcher.',
   },
+  steamShortcut: {
+    label: 'Steam shortcut',
+    description: 'Adds "Grand Theft Auto VI" to Steam with the same name and art, launching straight into the game.',
+  },
   version: { label: 'Version', description: 'Check for signed Indica updates.' },
   gameDir: { label: 'Game', description: 'The folder with game_scarlett_master.exe.' },
   larpExe: { label: 'Indica core' },

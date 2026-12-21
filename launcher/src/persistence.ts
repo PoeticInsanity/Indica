@@ -23,7 +23,7 @@ function reportSaveFailure(error: unknown, retry?: () => Promise<void>): void {
   if (!hasStatus || !retry) setNotice(error, true)
 }
 
-type ConfigEdit = { key: 'cacheDir' | 'larpExe' | 'gameDir', value: string, gameFile?: string } | { key: 'linux', value: LinuxOptions } | { key: 'rememberWindowState', value: boolean }
+type ConfigEdit = { key: 'cacheDir' | 'larpExe' | 'gameDir', value: string, gameFile?: string } | { key: 'linux', value: LinuxOptions } | { key: 'rememberWindowState' | 'steamCloseRunning', value: boolean }
 
 function forkDefaultProfile(): void {
   const names = Object.keys(state.config.profiles).map(name => name.toLowerCase())
@@ -65,21 +65,30 @@ function saveConfig(flashLabel?: string, edit?: ConfigEdit, retryEdit?: () => Pr
     snapshot.paths.gameDir = state.config.paths.gameDir
     if (state.config.linux) snapshot.linux = structuredClone(state.config.linux)
     snapshot.rememberWindowState = state.config.rememberWindowState
-    if (edit?.key === 'rememberWindowState') snapshot.rememberWindowState = edit.value
-    else if (edit?.key === 'linux') snapshot.linux = edit.value
-    else if (edit) {
-      snapshot.paths[edit.key] = edit.value
-      if (edit.key === 'gameDir' && snapshot.linux) {
-        snapshot.linux.gameFile = edit.gameFile ?? ''
-        if (snapshot.linux.automatic) delete snapshot.linux.automatic.gameDir
+    snapshot.steamCloseRunning = state.config.steamCloseRunning
+    if (edit) {
+      switch (edit.key) {
+        case 'linux': snapshot.linux = edit.value; break
+        case 'rememberWindowState': snapshot.rememberWindowState = edit.value; break
+        case 'steamCloseRunning': snapshot.steamCloseRunning = edit.value; break
+        default:
+          snapshot.paths[edit.key] = edit.value
+          if (edit.key === 'gameDir' && snapshot.linux) {
+            snapshot.linux.gameFile = edit.gameFile ?? ''
+            if (snapshot.linux.automatic) delete snapshot.linux.automatic.gameDir
+          }
       }
     }
     await invoke<void>('save_config', { config: snapshot })
-    if (edit?.key === 'rememberWindowState') state.config.rememberWindowState = edit.value
-    else if (edit?.key === 'linux') state.config.linux = snapshot.linux
-    else if (edit) {
-      state.config.paths[edit.key] = edit.value
-      if (edit.key === 'gameDir' && snapshot.linux) state.config.linux = snapshot.linux
+    if (edit) {
+      switch (edit.key) {
+        case 'linux': state.config.linux = snapshot.linux; break
+        case 'rememberWindowState': state.config.rememberWindowState = edit.value; break
+        case 'steamCloseRunning': state.config.steamCloseRunning = edit.value; break
+        default:
+          state.config.paths[edit.key] = edit.value
+          if (edit.key === 'gameDir' && snapshot.linux) state.config.linux = snapshot.linux
+      }
     }
   })
   state.configQueue = write

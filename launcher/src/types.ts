@@ -107,6 +107,7 @@ export interface PlatformFacts {
   profile: boolean
   agility: boolean
   shortcut: boolean
+  steamShortcut: boolean
   requiredChecks: string[]
   actions: string[]
   runtimeDir: string | null
@@ -128,6 +129,7 @@ export interface Config {
   linux?: LinuxOptions
   rainFixDefaultV090: boolean
   rememberWindowState: boolean
+  steamCloseRunning: boolean
   paths: Paths
   launch: LaunchOptions
   activeProfile: string

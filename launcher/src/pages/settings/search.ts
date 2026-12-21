@@ -39,6 +39,7 @@ export function searchAliases(key: string, def?: Definition): string[] {
   if (key === 'importSaves') parts.push('Import saves')
   if (key === 'version') parts.push('Check for updates', 'Update feed')
   if (key === 'desktopShortcut') parts.push('Desktop shortcut', 'Create shortcut', 'Remove shortcut')
+  if (key === 'steamShortcut') parts.push('Steam shortcut', 'Add to Steam', 'Remove from Steam', 'Grand Theft Auto VI', 'Close Steam automatically')
   if (key === 'rememberWindowState') parts.push('Remember window size and maximized state')
   return [key, ...parts.flatMap(part => part ? [part, t(part)] : [])]
 }
