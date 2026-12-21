@@ -562,6 +562,7 @@ pub(crate) struct HostPipeline {
     pub(crate) card_name: std::sync::OnceLock<&'static str>,
     pub(crate) zero_word: Option<u32>,
     pub(crate) rr_strip: Option<rr_sibling::Sibling>,
+    pub(crate) hair_resolve: bool,
 }
 
 fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline> {
@@ -994,6 +995,7 @@ impl HostPipeline {
             tracing::trace!(?shaders, "host pipeline: made");
             crate::host::name(&pso, || format!("{shaders:?}"));
             let rr_strip = if plain { rr_sibling::sibling(&bound[0], &host.device, &root, &root_blob) } else { None };
+            let hair_resolve = crate::textures::hair_tables::resolves(&bound[0].shader.hash);
             return Some(HostPipeline {
                 compute: true,
                 mesh: false,
@@ -1011,6 +1013,7 @@ impl HostPipeline {
                 card_name: std::sync::OnceLock::new(),
                 zero_word: None,
                 rr_strip,
+                hair_resolve,
             });
         }
         let Some(g) = g else {
@@ -1072,6 +1075,7 @@ impl HostPipeline {
                 card_name: std::sync::OnceLock::new(),
                 zero_word: zero.then_some(0),
                 rr_strip: None,
+                hair_resolve: false,
             });
         }
 
@@ -1188,6 +1192,7 @@ impl HostPipeline {
             card_name: std::sync::OnceLock::new(),
             zero_word: zero.then_some(0),
             rr_strip: None,
+            hair_resolve: false,
             state: {
                 let (d, r, b) = (&g.depth, &g.rasterizer, &g.blend.RenderTarget[0]);
                 let face = |f: &D3D12_DEPTH_STENCILOP_DESC| {
