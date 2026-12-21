@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, async_runtime};
 use crate::{process, quick_play, settings};
 
 const RESTART: &str = "--after-update=";
-const RESERVED: &str = "VODKA is restarting after an update. Try again in a moment.";
+const RESERVED: &str = "Indica is restarting after an update. Try again in a moment.";
 const TIMEOUT: Duration = Duration::from_secs(30);
 
 // Linux flock survives a concurrent fork until the child reaches exec, even
@@ -103,7 +103,7 @@ fn wait_for(lock: &File) -> Result<()> {
                 std::thread::sleep(Duration::from_millis(25));
             }
             Err(TryLockError::WouldBlock) => {
-                bail!("VODKA did not finish starting or restarting. Try again.")
+                bail!("Indica did not finish starting or restarting. Try again.")
             }
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
@@ -176,7 +176,7 @@ fn register(
     plugin(owner)?;
     ensure!(
         owner,
-        "VODKA is already running. Open its existing window to continue."
+        "Indica is already running. Open its existing window to continue."
     );
     if restart.is_some() {
         fs::remove_file(dir.join("restart"))?;
@@ -281,7 +281,7 @@ mod tests {
         let mut config = crate::Config::default();
         // The updater has already moved the old executable aside. A missing
         // fixture also makes it impossible for this test to invoke elevation.
-        config.paths.larp_exe = root.join("vodka.exe");
+        config.paths.larp_exe = root.join("indica.exe");
         let pack = other.path().join("shader-replace");
         fs::create_dir(&pack).unwrap();
         let marker = pack.join(".shader-pack-version");
@@ -378,7 +378,7 @@ mod tests {
             return;
         }
         let install = tempfile::tempdir().unwrap();
-        let path = install.path().join(".vodka-install.lock");
+        let path = install.path().join(".indica-install.lock");
         fs::write(&path, []).unwrap();
         let initial = path.metadata().unwrap().permissions();
         let mut permissions = initial.clone();

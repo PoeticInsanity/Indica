@@ -203,6 +203,127 @@ fn apply_code_rules(code: &mut [u8], rules: impl IntoIterator<Item = &'static Co
     }
 }
 
+/// A GFX10 instruction splice into one program's stored code, keyed by the
+/// same length and FNV-1a as [`Code`]. Unlike a [`Code`] rule this adds an
+/// instruction, so relative branches that cross the insertion point move with
+/// it.
+struct Splice {
+    len: usize,
+    fnv: u64,
+    /// Byte offset in the stored code to insert before.
+    at: usize,
+    words: &'static [u32],
+}
+
+// Water-resolve sun highlight cloud attenuation. Ported from Diner0l's
+// GTA6-Water-Sun-Fix (GPL-3.0-or-later), which makes the PS5 water lighting
+// shaders PS_ResolveDeferred_0..3 multiply the sampled sun shadow (.x) by the
+// cloud cover toward the sun (.y): `shadow *= cloud`, so the sun path on water
+// dims when the sun is behind clouds. (The title only uses cloud cover to widen
+// the highlight.) The PS5 payload re-encodes the 8-byte SDWA `v_cmpx` guard to
+// free four bytes for the multiply. The Xbox Series code already guards with a
+// 4-byte VOP2 `v_cmpx_lt_f32 exec, 0, shadow`, so insert `v_mul_f32 shadow,
+// shadow, cloud` immediately after the `s_cbranch_execz` that skips the guarded
+// highlight block. Each key is the GFX10 code length and FNV-1a; the multiply
+// words are 4-byte VOP2 encodings.
+const WATER_SUN_CLOUD: &[Splice] = &[
+    Splice {
+        len: 5888,
+        fnv: 0x93cf_d03e_85d7_f7de, // PS_ResolveDeferred_0
+        at: 0xdc4,                  // after 0xdc0 s_cbranch_execz, shadow v12, cloud v13
+        words: &[0x1018_1B0C],      // v_mul_f32 v12, v12, v13
+    },
+    Splice {
+        len: 25664,
+        fnv: 0x5b9e_c10c_3ca4_28db, // PS_ResolveDeferred_1
+        at: 0x11e4,                 // after 0x11e0 s_cbranch_execz, shadow v40, cloud v41
+        words: &[0x1050_5328],      // v_mul_f32 v40, v40, v41
+    },
+    Splice {
+        len: 15936,
+        fnv: 0x2b11_b151_44f9_c503, // PS_ResolveDeferred_2
+        at: 0x2838,                 // after 0x2834 s_cbranch_execz, shadow v21, cloud v22
+        words: &[0x102a_2d15],      // v_mul_f32 v21, v21, v22
+    },
+    Splice {
+        len: 37696,
+        fnv: 0xe833_47c3_7437_3182, // PS_ResolveDeferred_3
+        at: 0x2d1c,                 // after 0x2d18 s_cbranch_execz, shadow v63, cloud v64
+        words: &[0x107e_813f],      // v_mul_f32 v63, v63, v64
+    },
+];
+
+fn splice_for(len: usize, fnv: u64) -> Option<&'static Splice> {
+    WATER_SUN_CLOUD.iter().find(|r| r.len == len && r.fnv == fnv)
+}
+
+/// Insert the matching [`WATER_SUN_CLOUD`] instruction into `code` (after
+/// [`replace_code`] and the title's export patches), keyed by the stored
+/// `original` code. Relative branches crossing the insertion point are shifted
+/// by the inserted distance; if the code does not decode or a branch cannot be
+/// relocated, the code is left unchanged.
+pub(crate) fn insert_code(code: &mut Vec<u8>, original: &[u8]) {
+    if !WATER_SUN_CLOUD.iter().any(|r| r.len == original.len()) {
+        return;
+    }
+    let Some(rule) = splice_for(original.len(), code_key(original)) else {
+        return;
+    };
+    splice_instructions(code, rule.at, rule.words);
+}
+
+fn splice_instructions(code: &mut Vec<u8>, at: usize, words: &[u32]) {
+    if at > code.len() || !at.is_multiple_of(4) {
+        return;
+    }
+    let Ok(insns) = crate::gfx10::decode(code) else {
+        return;
+    };
+    let added = words.len() * 4;
+    let mut edits = Vec::new();
+    for inst in &insns {
+        let name = inst.name().unwrap_or("");
+        if !matches!(inst.encoding, crate::gfx10::Encoding::Sopp)
+            || !(name == "s_branch" || name.starts_with("s_cbranch_"))
+        {
+            continue;
+        }
+        let next = inst.offset + 4 * inst.words.len();
+        let delta_dwords = inst.words[0] as u16 as i16 as i64;
+        let Some(target) = (next as i64)
+            .checked_add(4 * delta_dwords)
+            .and_then(|t| usize::try_from(t).ok())
+            .filter(|&t| t <= code.len())
+        else {
+            return;
+        };
+        let source_after = inst.offset >= at;
+        let target_after = target >= at;
+        if source_after == target_after {
+            continue;
+        }
+        let shift = if target_after {
+            words.len() as i64
+        } else {
+            -(words.len() as i64)
+        };
+        let new_dwords = delta_dwords + shift;
+        if !(i16::MIN as i64..=i16::MAX as i64).contains(&new_dwords) {
+            return;
+        }
+        let word = (inst.words[0] & 0xFFFF_0000) | u32::from(new_dwords as i16 as u16);
+        edits.push((inst.offset, word));
+    }
+    for (offset, word) in edits {
+        code[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    let mut bytes = Vec::with_capacity(added);
+    for word in words {
+        bytes.extend_from_slice(&word.to_le_bytes());
+    }
+    code.splice(at..at, bytes);
+}
+
 /// The FNV-1a (64-bit) of a program's code as stored: with the code's length, the key of a
 /// [`Code`] rule.
 pub fn code_key(bytes: &[u8]) -> u64 {
@@ -1469,5 +1590,64 @@ mod wide_tiles_audit {
         };
         super::super::lower::with_forced_wave32(check);
         super::super::lower::with_lane_pairs(check);
+    }
+}
+
+#[cfg(test)]
+mod water_sun_cloud_tests {
+    use super::{splice_for, splice_instructions, WATER_SUN_CLOUD};
+
+    const ENDPGM: u32 = 0xBF81_0000;
+
+    #[test]
+    fn four_water_resolves_scale_shadow_by_cloud() {
+        assert_eq!(WATER_SUN_CLOUD.len(), 4);
+        for (len, fnv, at, text) in [
+            (5888, 0x93cf_d03e_85d7_f7de, 0xdc4, "v_mul_f32 v12, v12, v13"),
+            (25664, 0x5b9e_c10c_3ca4_28db, 0x11e4, "v_mul_f32 v40, v40, v41"),
+            (15936, 0x2b11_b151_44f9_c503, 0x2838, "v_mul_f32 v21, v21, v22"),
+            (37696, 0xe833_47c3_7437_3182, 0x2d1c, "v_mul_f32 v63, v63, v64"),
+        ] {
+            let rule = splice_for(len, fnv).expect("water resolve rule");
+            assert_eq!(rule.at, at);
+            assert_eq!(rule.words.len(), 1);
+            let mut bytes: Vec<u8> = rule.words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            bytes.extend_from_slice(&ENDPGM.to_le_bytes());
+            let insns = crate::gfx10::decode(&bytes).unwrap();
+            assert_eq!(insns[0].text(false), text);
+            assert_eq!(insns[1].name(), Some("s_endpgm"));
+        }
+        assert!(splice_for(5888, 0).is_none());
+    }
+
+    #[test]
+    fn splice_shifts_forward_crossing_branch() {
+        let mut code = Vec::new();
+        code.extend_from_slice(&0xBF88_0001u32.to_le_bytes()); // 0: s_cbranch_execz +1 -> 8
+        code.extend_from_slice(&0xBF80_0000u32.to_le_bytes()); // 4: s_nop 0
+        code.extend_from_slice(&ENDPGM.to_le_bytes()); // 8: s_endpgm
+        splice_instructions(&mut code, 4, &[0x1018_1B0C]);
+        assert_eq!(code.len(), 16);
+        assert_eq!(&code[0..4], &0xBF88_0002u32.to_le_bytes()); // target 12 now
+        let insns = crate::gfx10::decode(&code).unwrap();
+        let offsets: Vec<usize> = insns.iter().map(|i| i.offset).collect();
+        assert_eq!(offsets, [0, 4, 8, 12]);
+        assert_eq!(insns[1].text(false), "v_mul_f32 v12, v12, v13");
+        assert_eq!(insns[3].name(), Some("s_endpgm"));
+    }
+
+    #[test]
+    fn splice_shifts_backward_crossing_branch() {
+        let mut code = Vec::new();
+        code.extend_from_slice(&0xBF80_0000u32.to_le_bytes()); // 0: s_nop 0
+        code.extend_from_slice(&0xBF88_FFFEu32.to_le_bytes()); // 4: s_cbranch_execz -2 -> 0
+        code.extend_from_slice(&ENDPGM.to_le_bytes()); // 8: s_endpgm
+        splice_instructions(&mut code, 4, &[0x1050_5328]);
+        assert_eq!(code.len(), 16);
+        assert_eq!(&code[8..12], &0xBF88_FFFDu32.to_le_bytes()); // new next 12, target 0
+        let insns = crate::gfx10::decode(&code).unwrap();
+        let offsets: Vec<usize> = insns.iter().map(|i| i.offset).collect();
+        assert_eq!(offsets, [0, 4, 8, 12]);
+        assert_eq!(insns[1].text(false), "v_mul_f32 v40, v40, v41");
     }
 }

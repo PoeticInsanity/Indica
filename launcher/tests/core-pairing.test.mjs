@@ -58,7 +58,7 @@ test('startup publishes both paths before automatic installs, switch commits onl
   assert.equal(s.host.hidden, false)
   assert.match(s.host.innerHTML, /old &amp; custom/)
   assert.ok(s.host.innerHTML.includes(bundled))
-  assert.match(s.host.innerHTML, /Use bundled vodka.exe/)
+  assert.match(s.host.innerHTML, /Use bundled Indica core/)
   assert.match(s.host.innerHTML, /Keep selected core/)
   for (const trigger of ['startup', 'change', 'play']) assert.equal(s.automaticRuntimeIds(trigger, s, s.packages).length, 0)
   const first = Promise.withResolvers()
@@ -118,19 +118,19 @@ test('all launcher catalogs cover the native navigation and pairing messages', a
   const files = readdirSync(dir).filter(f => f.endsWith('.ts'))
   assert.equal(files.length, 13)
   const native = readFileSync(new URL('../src-tauri/src/process/runner.rs', import.meta.url), 'utf8')
-  const hint = native.match(/"(The selected vodka\.exe is from an older release[^"]+)"/)[1]
+  const hint = native.match(/"(The selected core is from an older release[^"]+)"/)[1]
   for (const file of files) {
     const { default: catalog } = await import(new URL(file, dir))
     assert.ok(catalog[hint]?.includes('--console'), file)
     for (const message of [
-      'Check the VODKA core in Settings → Launcher → Folders.',
-      'That is the launcher itself. Check the VODKA core in Settings → Launcher → Folders.',
-      'Choose the VODKA core in Settings → Launcher → Folders first.',
+      'Check the Indica core in Settings → Launcher → Folders.',
+      'That is the launcher itself. Check the Indica core in Settings → Launcher → Folders.',
+      'Choose the Indica core in Settings → Launcher → Folders first.',
       'Choose the data directory in Settings → Launcher → Folders first.',
       'Choose the game folder in Settings → Launcher → Folders first.',
     ]) assert.ok(catalog[message], file + ' ' + message)
     for (const dest of ['System → Health → Remove foreign shaders', 'System → Runtimes', 'System → Logs → Open Logs Folder',
-      'Settings → Graphics → Frame generation → Unlock frame generation', 'Settings → Launcher → Folders → VODKA core']) {
+      'Settings → Graphics → Frame generation → Unlock frame generation', 'Settings → Launcher → Folders → Indica core']) {
       assert.ok(Object.keys(catalog).some(key => key.includes(dest)), file + ' ' + dest)
     }
   }

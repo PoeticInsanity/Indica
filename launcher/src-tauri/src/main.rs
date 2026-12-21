@@ -19,6 +19,7 @@ mod runtimes;
 mod save_import;
 mod settings;
 mod shortcut;
+mod indica_update;
 mod updater;
 mod window_state;
 
@@ -216,7 +217,7 @@ fn freeze_for_update<T>(state: &Launcher, update: impl FnOnce() -> Result<T>) ->
     let (_operation, mut frozen) =
         begin_operation(state, "Another installation or update is already in progress")
             .map_err(anyhow::Error::msg)?;
-    ensure!(!state.runner.busy(), "Stop VODKA before installing an update");
+    ensure!(!state.runner.busy(), "Stop Indica before installing an update");
     // A PC probe may be waiting on the NVIDIA driver. Never freeze editing
     // behind it. New probes must pass the settings gate after taking this lock.
     let checks = state.pc_checks.try_lock()
@@ -310,7 +311,7 @@ fn updater_success_rejects_late_operations_and_cannot_be_thawed_by_a_retry() {
     let change = change_mod(&state, || -> Result<()> { panic!("changed mods") });
     assert_eq!(change.unwrap_err(), frozen);
     assert_eq!(guarded_pc_checks(&state, || ()).unwrap_err(), frozen);
-    let install = runtime_operation(&state, &state.base.join("vodka.exe"), false, |_| panic!("installed"));
+    let install = runtime_operation(&state, &state.base.join("indica.exe"), false, |_| panic!("installed"));
     assert_eq!(install.err().unwrap().to_string(), frozen);
     assert!(*state.settings_io.try_lock().unwrap());
     assert!(state.operations.try_lock().is_ok());
@@ -320,7 +321,7 @@ fn updater_success_rejects_late_operations_and_cannot_be_thawed_by_a_retry() {
 fn automatic_runtime_install_only_reserves_the_installation() {
     let temp = tempfile::tempdir().unwrap();
     let state = Launcher::new(temp.path().to_owned());
-    let exe = state.base.join("vodka.exe");
+    let exe = state.base.join("indica.exe");
     fs::write(&exe, b"fixture").unwrap();
     runtime_operation(&state, &exe, true, |root| {
         assert!(begin_operation(&state, "busy").is_ok());
@@ -335,7 +336,7 @@ fn automatic_runtime_install_only_reserves_the_installation() {
 fn updater_runtime_install_keeps_operations_exclusive_and_settings_available() {
     let temp = tempfile::tempdir().unwrap();
     let state = Launcher::new(temp.path().to_owned());
-    let exe = state.base.join("vodka.exe");
+    let exe = state.base.join("indica.exe");
     fs::write(&exe, b"fixture").unwrap();
     runtime_operation(&state, &exe, false, |_| {
         assert!(!*state.settings_io.try_lock().unwrap());
@@ -536,7 +537,7 @@ fn runtime_operation(
     };
     if state.runner.busy() {
         return Err(instance::InstallBusy(
-            "Stop the current VODKA operation before installing runtimes".into(),
+            "Stop the current Indica operation before installing runtimes".into(),
         ).into());
     }
     let root = process::runtime_dir(exe)?;
@@ -695,18 +696,14 @@ async fn import_runtime(
 
 #[tauri::command]
 async fn check_update() -> Reply<updater::UpdateInfo> {
-    platform::authorize_update()?;
-    async_runtime::spawn_blocking(|| reply(updater::check()))
+    async_runtime::spawn_blocking(|| reply(indica_update::check()))
         .await
         .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
 async fn previous_releases() -> Reply<Vec<updater::UpdateInfo>> {
-    platform::authorize_update()?;
-    async_runtime::spawn_blocking(|| reply(updater::previous_releases()))
-        .await
-        .map_err(|error| error.to_string())?
+    Err("Previous versions are not published on the Indica update feed. Keep a backup of the previous install to roll back.".into())
 }
 
 #[tauri::command]
@@ -716,11 +713,10 @@ async fn install_update(
     larp_exe: PathBuf,
     version: Option<String>,
 ) -> Reply<updater::UpdateInfo> {
-    platform::authorize_update()?;
     let state = state.inner().clone();
     async_runtime::spawn_blocking(move || {
         reply(freeze_for_update(&state, || {
-            updater::install_and_restart(&app, &state.base, &larp_exe, version.as_deref())
+            indica_update::install_and_restart(&app, &state.base, &larp_exe, version.as_deref())
         }))
     })
     .await
@@ -740,8 +736,8 @@ const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("virage", "https://github.com/VIrage-bench/VIrage"),
 ];
 
-/// The folder `vodka.exe` runs from (its runtimes, the MFG ini), or the
-/// launcher's own folder when vodka.exe is not chosen yet.
+/// The folder `indica.exe` runs from (its runtimes, the MFG ini), or the
+/// launcher's own folder when indica.exe is not chosen yet.
 fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
     process::runtime_dir(&config.paths.larp_exe).unwrap_or_else(|_| state.base.clone())
 }
@@ -1067,7 +1063,7 @@ fn main() {
             save_import::commands::open_saves_folder,
         ])
         .run(tauri::generate_context!())
-        .expect("VODKA Launcher failed to start");
+        .expect("Indica Launcher failed to start");
 }
 
 // Preserve existing installations without selecting a developer-specific drive
@@ -1090,7 +1086,7 @@ fn release_only_reuses_an_existing_legacy_configuration() {
 }
 
 fn portable_directory(dir: &Path) -> bool {
-    dir.join("launcher-config.json").is_file() || dir.join("vodka-portable.txt").is_file()
+    dir.join("launcher-config.json").is_file() || dir.join("indica-portable.txt").is_file()
 }
 
 #[test]
@@ -1098,7 +1094,7 @@ fn portable_mode_accepts_a_marker_or_an_existing_configuration() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
     assert!(!portable_directory(dir));
-    let marker = dir.join("vodka-portable.txt");
+    let marker = dir.join("indica-portable.txt");
     fs::write(&marker, b"").unwrap();
     assert!(portable_directory(dir));
     assert!(!dir.join("launcher-config.json").exists());

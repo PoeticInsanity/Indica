@@ -183,6 +183,7 @@ impl NativeProgram {
                 }
             }
         }
+        crate::emit::by_hash::insert_code(&mut code, &self.code);
         code
     }
 }

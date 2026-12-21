@@ -615,9 +615,9 @@ async function main(): Promise<void> {
   void refreshBindings()
   const runtimes = state.config.paths.larpExe ? refreshRuntimes(false) : undefined
   drawUpdateUi()
-  if (state.boot.platform?.updateMode !== 'manual') window.setTimeout(() => {
-    void checkForUpdates(false)
-  }, 1200)
+  // Stable Notify: check the signed Indica feed quietly after startup; errors
+  // stay silent until the user runs a manual check.
+  void checkForUpdates(false)
 
   // Keep the Play checklist visible while recommendations load in the background.
   void refreshSetup()

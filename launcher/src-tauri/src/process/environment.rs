@@ -1,5 +1,27 @@
 use super::*;
 
+/// Indica optional Spotify Radio plugin (`vi_radio.asi`). Parked as `.off` when
+/// the launcher toggle is off so ViceHook never loads it unintentionally.
+fn apply_spotify_mod(root: &std::path::Path, enabled: bool) {
+    let mods = root.join("mods");
+    let active = mods.join("vi_radio.asi");
+    let parked = mods.join("vi_radio.asi.off");
+    if enabled {
+        if !active.exists() && parked.exists() {
+            if let Err(err) = std::fs::rename(&parked, &active) {
+                eprintln!("[indica] Spotify Radio: could not enable plugin: {err}");
+            }
+        }
+    } else if active.exists() {
+        if parked.exists() {
+            let _ = std::fs::remove_file(&parked);
+        }
+        if let Err(err) = std::fs::rename(&active, &parked) {
+            eprintln!("[indica] Spotify Radio: could not park plugin: {err}");
+        }
+    }
+}
+
 pub(super) const RAW_MOUSE_THREAD: &str = "LARP_MOUSE_RAW_THREAD";
 
 /// The ray tracing mode every launch passes as `LARP_RT`, whatever the stored
@@ -81,6 +103,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_XESS_FG",
     "LARP_MFG_UNLOCKER",
     "LARP_DLSS_PRESET",
+    "LARP_RR_PRESET",
     "LARP_DLSS_INT8",
     "LARP_DLSS_INT8_DIR",
     "LARP_DLSS_INT8_FG",
@@ -106,6 +129,13 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_MIP_BIAS",
     "LARP_KEPT_MIPS_MB",
     "LARP_DSTORAGE_CACHE_GB",
+    "LARP_INDICA_DIAG",
+    "LARP_INDICA_DIAG_CSV",
+    "LARP_ANISO_16",
+    "LARP_THIN_CORES",
+    "LARP_THIN_THREADS",
+    "LARP_TITLE_PRIORITY_MAX",
+    "LARP_SECONDARY_MIP_BIAS",
 ];
 
 /// A `LARP_*` variable (its name in upper case) the launcher owns: cleared before each launch
@@ -231,7 +261,12 @@ fn build_for_adapter(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    child.env("LARP_LOG", "info").env("NO_COLOR", "1");
+    // Indica uses the runtime's auto RR preset rule (E on quality modes, F on
+    // performance modes). Drop a stale inherited override such as LARP_RR_PRESET=F.
+    child
+        .env("LARP_LOG", "info")
+        .env("NO_COLOR", "1")
+        .env_remove("LARP_RR_PRESET");
     if kind == Kind::Profile {
         return Ok(child);
     }
@@ -260,12 +295,20 @@ fn build_for_adapter(
         );
         #[cfg(windows)]
         anyhow::bail!(
-            "Missing 'shader-replace' folder next to vodka.exe ({}). Extract the full vodka-win64.zip archive (including the shader-replace folder) into one folder, not just the .exe files.",
+            "Missing 'shader-replace' folder next to the Indica core ({}). Extract the full release archive (including the shader-replace folder) into one folder, not just the .exe files.",
             root.join("shader-replace").display()
         );
     };
     child.env("LARP_SHADER_REPLACE", dir);
     let launch = &config.launch;
+    // Optional 16x sampler mode applies to shader preparation too: preparation
+    // returns early below for the Windows default modes, so clear or set it
+    // here before any early return instead of only on the Play path.
+    if launch.aniso16 {
+        child.env("LARP_ANISO_16", "1");
+    } else {
+        child.env_remove("LARP_ANISO_16");
+    }
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {
@@ -512,6 +555,53 @@ fn build_for_adapter(
     if launch.weather_fix {
         child.env("LARP_WEATHER_FIX", "1");
     }
+    // Indica 0.2.0 opt-in experiments and preserved visual behavior.
+    // Secondary sampler mip bias: v0.8.1 had it on by default; RC exposes it as
+    // an opt-in switch, so keep the Indica look unless changed later by A/B.
+    child.env("LARP_SECONDARY_MIP_BIAS", "1");
+    if launch.diag_enabled {
+        let logs = paths.data_dir.parent().unwrap_or(root).join("logs");
+        let _ = std::fs::create_dir_all(&logs);
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let csv = logs.join(format!("indica-frames-{stamp}.csv"));
+        child
+            .env("LARP_INDICA_DIAG", "1")
+            .env("LARP_INDICA_DIAG_CSV", csv);
+    } else {
+        child.env_remove("LARP_INDICA_DIAG").env_remove("LARP_INDICA_DIAG_CSV");
+    }
+    match launch.cpu_placement.as_str() {
+        "x3d" => {
+            child.env("LARP_THIN_CORES", "fast");
+        }
+        _ => {
+            child.env_remove("LARP_THIN_CORES");
+        }
+    }
+    match launch.list_priority.as_str() {
+        "on" => {
+            child.env("LARP_TITLE_PRIORITY_MAX", "1");
+        }
+        "legacy" => {
+            child.env("LARP_TITLE_PRIORITY_MAX", "off");
+        }
+        _ => {
+            child.env_remove("LARP_TITLE_PRIORITY_MAX");
+        }
+    }
+    match launch.translator_threads.as_str() {
+        value @ ("4" | "6" | "8") => {
+            child.env("LARP_THIN_THREADS", value);
+        }
+        _ => {
+            child.env_remove("LARP_THIN_THREADS");
+        }
+    }
+    if kind == Kind::Play && write {
+        apply_spotify_mod(root, launch.spotify_mod);
+    }
     if kind == Kind::Play {
         child.env("LARP_RAIN_FIX", if launch.rain_fix { "1" } else { "0" });
     } else {
@@ -580,7 +670,7 @@ mod sdl_switch_tests {
         let mut config = Config {
             paths: config::Paths {
                 game_dir: game,
-                larp_exe: root.join("vodka.exe"),
+                larp_exe: root.join("indica.exe"),
                 data_dir: temp.path().join("data"),
                 cache_dir: temp.path().join("cache"),
                 ..Default::default()

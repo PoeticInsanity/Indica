@@ -335,8 +335,11 @@ options! {
     SHADOWS("Shadows and ray tracing") {
         "directional_shadow_quality" => row("Sun shadows", "Quality of the sun's shadows."),
         "local_shadow_quality" => row("Local light shadows", "Quality of shadows cast by nearby lights."),
-        "rt_directional_shadows" => row("Ray-traced sun shadows", "Quality of ray-traced shadows cast by the sun."),
-        "rt_local_shadows" => row("Ray-traced local shadows", "Quality of ray-traced shadows cast by nearby lights."),
+        "rt_directional_shadows" => row("Ray-traced sun shadows",
+            "Quality of ray-traced shadows cast by the sun. Kept at Low by default: above it, hair glows in sunlight."),
+        "rt_local_shadows" => row("Ray-traced local shadows",
+            "Quality of ray-traced shadows cast by nearby lights. Kept at or below the game's own setting by \
+             default: above it, nearby lights cast blocky tiles."),
         "rt_lod_light_shadows" => row("Ray-traced distant lights",
             "Uses ray tracing for shadows cast by distant lights."),
         "rt_dynamic_shadows" => row("Ray-traced moving shadows", "Uses ray tracing for shadows of moving objects."),

@@ -42,10 +42,10 @@ function fixture(nvidia = true) {
   return state
 }
 
-test('Play when done is consumed once and only a successful current run establishes readiness', () => {
+test('Spark when done is consumed once and only a successful current run establishes readiness', () => {
   const s = fixture()
   assert.equal(s.shadersReady(), false)
-  assert.equal(s.playHeading()[0], 'Ready to play')
+  assert.equal(s.playHeading()[0], 'Mellow — ready to roll')
   assert.match(s.renderFactsBarInner(), /id="fact-shaders"[^]*Not checked[^]*data-process="shaders"[^]*id="fact-game"/)
   s.beginPreparation()
   s.setPlayWhenDone(true)
@@ -53,8 +53,8 @@ test('Play when done is consumed once and only a successful current run establis
   s.shaderStats.ingest('prepared 5/5 shaders (3 cached, 2 newly translated, 3 pipelines, 0 skipped)')
   assert.equal(s.finishPreparation(), true)
   assert.equal(s.shadersReady(), true)
-  assert.equal(s.playHeading()[0], 'Ready to play')
-  assert.match(s.renderFactsBarInner(), /Shaders ready/)
+  assert.equal(s.playHeading()[0], 'Mellow — ready to roll')
+  assert.match(s.renderFactsBarInner(), /Stash ready/)
   assert.equal(s.playWhenDone(), false)
   assert.equal(s.finishPreparation(), false)
   s.values.depth_of_field = 'off'
@@ -148,7 +148,7 @@ test('shader drawer distinguishes preparation, compatibility translation and fin
   }
   log('PROGRESS 2/5')
   assert.equal(drawer.hidden, false)
-  assert.equal(message.textContent, 'Preparing shaders')
+  assert.equal(message.textContent, 'Grinding the stash…')
   assert.doesNotMatch(cached.textContent, /[0-9%]/)
   log('PROGRESS 5/5')
   assert.equal(message.textContent, 'Finishing…')
@@ -173,18 +173,18 @@ test('shader drawer distinguishes preparation, compatibility translation and fin
 
 test('footer shows the current setup, can cancel with missing data, and estimates remaining time off Play', () => {
   const s = fixture()
-  const ready = ['Ready to play', 'Balanced, Series S, DLSS Quality, 1920×1080']
+  const ready = ['Mellow — ready to roll', 'Balanced, Series S, DLSS Quality, 1920×1080']
   assert.deepEqual([...s.statusText()], ready)
   s.preset = false
   assert.equal(s.statusText()[1], 'Custom, Series S, DLSS Quality, 1920×1080')
   s.preset = true
-  assert.equal(s.playHeading()[0], 'Ready to play')
+  assert.equal(s.playHeading()[0], 'Mellow — ready to roll')
   s.firstRunPending = true
-  assert.deepEqual([...s.playHeading()], ['Set up VODKA', 'VODKA finds most things on its own.'])
+  assert.deepEqual([...s.playHeading()], ['Set up Indica', 'Indica finds most things on its own.'])
   assert.deepEqual([...s.statusText()], ready)
   s.firstRunPending = false
   s.ready = false
-  assert.deepEqual([...s.statusText()], ['Finish setup to play', ''])
+  assert.deepEqual([...s.statusText()], ['Finish setup to blaze', ''])
   s.process = { kind: 'shaders', active: true }
   for (const id of ['topbar-launch', 'launch-more', 'prepare-play', 'shader-progress', 'play-after-label', 'play-after', 'shader-pct', 'shader-eta']) {
     s.elements[id] = { classList: { toggle() {} } }
@@ -205,7 +205,7 @@ test('footer shows the current setup, can cancel with missing data, and estimate
   s.process = { kind: 'play', active: false, failed: true, crash: {} }
   assert.deepEqual([...s.playHeading()], ['The game closed unexpectedly', ''])
   s.process.crash = null
-  assert.equal(s.playHeading()[0], 'Ready to play')
+  assert.equal(s.playHeading()[0], 'Mellow — ready to roll')
 })
 
 test('first run keeps a secondary menu and keyboard preparation focuses the checkbox only once', () => {
@@ -341,7 +341,7 @@ test('Play can join an automatic runtime download while manual installation and 
   for (s.starting of [false, true]) {
     s.updateActionbar()
     assert.equal(s.elements['topbar-launch'].disabled, false)
-    assert.match(s.elements['topbar-launch'].innerHTML, s.starting ? /Play now/ : /Play</)
+    assert.match(s.elements['topbar-launch'].innerHTML, s.starting ? /Play now/ : /Spark It</)
     assert.equal(s.statusText()[0], s.starting ? 'Installing… then starting · 44%' : 'Installing DLSS… · 44%')
     assert.equal(s.elements['prepare-play'].disabled, true)
   }
@@ -373,6 +373,6 @@ test('a failed game file check replaces idle readiness until the next successful
   assert.match(s.statusText()[0], /^Running/)
   s.process = undefined
   s.setupChecks = [{ id: 'gamefiles', status: 'ok' }, { id: 'driver', status: 'bad' }]
-  assert.equal(s.playHeading()[0], 'Ready to play')
-  assert.equal(s.statusText()[0], 'Ready to play')
+  assert.equal(s.playHeading()[0], 'Mellow — ready to roll')
+  assert.equal(s.statusText()[0], 'Mellow — ready to roll')
 })

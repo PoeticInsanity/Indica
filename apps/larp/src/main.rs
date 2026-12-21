@@ -288,10 +288,13 @@ enum Console {
     SeriesS,
 }
 
+/// Indica private build version shown in the in-game overlays and F10 menu.
+const INDICA_VERSION: &str = "0.1.2";
+
 fn main() -> Result<()> {
     #[cfg(windows)]
     tune_allocator();
-    larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
+    larp_gpu::overlay::set_version(INDICA_VERSION);
     larp_core::logging::init();
     struct LogFlushGuard;
     impl Drop for LogFlushGuard {
@@ -319,6 +322,7 @@ fn main() -> Result<()> {
     // Logs the whole marker so link-time optimisation cannot drop its text.
     tracing::info!(
         version = env!("CARGO_PKG_VERSION"),
+        indica = INDICA_VERSION,
         build = std::hint::black_box(BUILD_ID),
         "vodka build"
     );

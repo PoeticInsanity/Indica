@@ -59,7 +59,7 @@ fn truekeys_requires_both_loaders_and_the_ini() {
     let original = game.join("amd_fidelityfx_loader_xbox_original.dll");
     let loader = game.join("amd_fidelityfx_loader_xbox.dll");
     let check = |dir: &Path, expected: bool| {
-        let mut child = command("vodka.exe");
+        let mut child = command("indica.exe");
         assert_eq!(
             apply_truekeys_compat(&mut child, Kind::Play, dir, None),
             expected
@@ -110,7 +110,7 @@ fn truekeys_preserves_user_overrides_and_skips_non_play_commands() {
         (Kind::Profile, None),
         (Kind::Shaders, None),
     ] {
-        let mut child = command("vodka.exe");
+        let mut child = command("indica.exe");
         assert!(!apply_truekeys_compat(
             &mut child,
             kind,
@@ -127,7 +127,7 @@ fn title_executable_is_never_the_runner_for_play_or_preparation() {
     let root = temp.path();
     let mut cfg = shader_config(root);
     let folder = cfg.paths.game_dir.clone();
-    for name in ["vodka.exe", "larp.exe", "my-runtime.exe"] {
+    for name in ["indica.exe", "larp.exe", "my-runtime.exe"] {
         let runner = folder.join(name);
         fs::write(&runner, b"runner").unwrap();
         assert_eq!(runtime_dir(&runner).unwrap(), folder);
@@ -138,7 +138,7 @@ fn title_executable_is_never_the_runner_for_play_or_preparation() {
     cfg.paths.larp_exe = title.clone();
     assert!(!config::migrate_core_exe(&mut cfg.paths, Some(&folder)));
     assert_eq!(cfg.paths.larp_exe, title);
-    let message = "Check the VODKA core in Settings → Launcher → Folders.";
+    let message = "Check the Indica core in Settings → Launcher → Folders.";
     assert_eq!(runtime_dir(&title).unwrap_err().to_string(), message);
     for kind in [Kind::Play, Kind::Shaders, Kind::Profile] {
         let err = prepare_command(&cfg, root, kind).unwrap_err();
@@ -159,7 +159,7 @@ fn play_and_prepare_check_the_same_shader_subdirectory_before_launch() {
     let cfg = Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: root.join("data"),
             cache_dir: cache.clone(),
             ..Default::default()
@@ -194,7 +194,7 @@ fn shader_config(root: &Path) -> Config {
     Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: root.join("custom profile"),
             cache_dir: root.join("cache"),
             ..Default::default()
@@ -424,7 +424,7 @@ fn play_falls_back_only_for_missing_saved_bindings() {
     let mut config = Config {
         paths: config::Paths {
             game_dir: game.clone(),
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
             bindings: root.join("moved").join("bindings.ini"),
@@ -465,7 +465,7 @@ fn play_and_the_keybinds_tab_use_the_same_default_bindings_file() {
     let config = Config {
         paths: config::Paths {
             game_dir: game.clone(),
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
             ..Default::default()
@@ -520,7 +520,7 @@ fn play_sets_dlss_int8_environment_only_when_enabled() {
     let mut config = Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: temp.path().join("data"),
             cache_dir: temp.path().join("cache"),
             ..Default::default()
@@ -912,7 +912,7 @@ fn every_key_prepare_command_sets_is_managed() {
     let mut config = Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: temp.path().join("data"),
             cache_dir: temp.path().join("cache"),
             ..Default::default()
@@ -979,7 +979,7 @@ fn optional_overrides_preserve_auto_and_route_playstation_independently_of_effec
     let mut config = Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: temp.path().join("data"),
             cache_dir: temp.path().join("cache"),
             ..Default::default()
@@ -1069,7 +1069,7 @@ fn unreadable_mfg_settings_are_left_alone() {
     let config = Config {
         paths: config::Paths {
             game_dir: game,
-            larp_exe: root.join("vodka.exe"),
+            larp_exe: root.join("indica.exe"),
             data_dir: temp.path().join("data"),
             cache_dir: temp.path().join("cache"),
             ..Default::default()

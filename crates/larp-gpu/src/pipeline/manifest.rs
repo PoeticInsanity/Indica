@@ -265,6 +265,10 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_PANEL_KEY",
     "LARP_HDR_PAPER_WHITE",
     "LARP_HDR_MAX_NITS",
+    // Indica diagnostic capture toggles: the per-run CSV path and switch
+    // never change a pipeline description or shader.
+    "LARP_INDICA_DIAG",
+    "LARP_INDICA_DIAG_CSV",
     "LARP_HDR_REFRESH",
     "LARP_COLOR_FILTER",
     "LARP_OVERLAY_THEME",
@@ -1245,6 +1249,33 @@ mod tests {
             flip(&mut p);
             assert!(seen.insert(p.identity()), "{name} did not change the identity");
         }
+    }
+
+    #[test]
+    fn indica_diagnostics_do_not_key_shader_or_pipeline_settings() {
+        for name in ["LARP_INDICA_DIAG", "LARP_INDICA_DIAG_CSV"] {
+            for value in ["0", "1", "C:/logs/indica-frames-1.csv", "D:/logs/indica-frames-2.csv"] {
+                assert!(
+                    blob_env([(OsString::from(name), OsString::from(value))].into_iter()).is_empty(),
+                    "{name}={value}"
+                );
+            }
+        }
+        let first = blob_env(
+            [
+                (OsString::from("LARP_INDICA_DIAG"), OsString::from("1")),
+                (OsString::from("LARP_INDICA_DIAG_CSV"), OsString::from("C:/logs/a.csv")),
+            ]
+            .into_iter(),
+        );
+        let second = blob_env(
+            [
+                (OsString::from("LARP_INDICA_DIAG"), OsString::from("1")),
+                (OsString::from("LARP_INDICA_DIAG_CSV"), OsString::from("D:/other/b.csv")),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(first, second);
     }
 
     #[test]

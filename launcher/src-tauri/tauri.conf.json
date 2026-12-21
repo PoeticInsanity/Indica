@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VODKA",
-  "version": "0.9.0-rc.4",
-  "identifier": "app.skuza.vodka",
+  "productName": "Indica",
+  "version": "0.1.2",
+  "identifier": "com.poeticinsanity.indica",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://127.0.0.1:1420",
@@ -13,13 +13,13 @@
     "windows": [{
       "label": "main",
       "create": false,
-      "title": "VODKA",
+      "title": "Indica — Purple Haze",
       "decorations": false,
       "width": 1040,
       "height": 700,
       "minWidth": 820,
       "minHeight": 560,
-      "backgroundColor": "#0c0b0a"
+      "backgroundColor": "#07040d"
     }],
     "security": {
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; style-src-attr 'unsafe-inline'; connect-src ipc: http://ipc.localhost"

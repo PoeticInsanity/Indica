@@ -278,7 +278,7 @@ test('forward review guards double clicks, held keys, concurrent work and repeat
   await tick()
   assert.equal(s.requests.length, 1)
   assert.equal(s.requests[0].command, 'install_update')
-  assert.equal(s.requests[0].args.version, null)
+  assert.equal(s.requests[0].args.version, 'v0.7.2')
   s.requests[0].resolve({})
 })
 

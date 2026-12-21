@@ -494,6 +494,10 @@ const DLSS_AUTO_EXPOSURE: i32 = 1 << 6;
 /// `NVSDK_NGX_DLSS_Hint_Render_Preset_K`: the transformer model's default
 /// for DLAA, Quality and Balanced.
 const PRESET_K: u32 = 11;
+/// `NVSDK_NGX_RayReconstruction_Hint_Render_Preset_E` / `_F`: RR's
+/// transformer presets for the quality modes and the performance modes.
+const RR_PRESET_E: u32 = 5;
+const RR_PRESET_F: u32 = 6;
 
 /// `NVSDK_NGX_SUCCEED`.
 pub(crate) fn succeeded(result: u32) -> bool {
@@ -839,6 +843,40 @@ fn preset() -> u32 {
         }
         Err(_) => PRESET_K,
     }
+}
+
+/// RR's preset for one mode: an explicit preset everywhere, else (0, the
+/// default) E for DLAA, Ultra Quality, Quality and Balanced and F for
+/// Performance and Ultra Performance.
+const fn rr_render_preset(preset: u32, performance_mode: bool) -> u32 {
+    match (preset, performance_mode) {
+        (0, false) => RR_PRESET_E,
+        (0, true) => RR_PRESET_F,
+        (preset, _) => preset,
+    }
+}
+
+/// The six Ray Reconstruction render preset hints for `preset`
+/// (`LARP_RR_PRESET`; 0 = default): explicitly E on the quality modes and
+/// F on the performance ones, so `nvngx_dlssd.dll` does not take every mode
+/// to F. Ported from larp-more-better v0.6.3 (GPL-3.0-or-later).
+fn rr_preset_hints(preset: u32) -> [(&'static std::ffi::CStr, u32); 6] {
+    let hi = rr_render_preset(preset, false);
+    let lo = rr_render_preset(preset, true);
+    [
+        (c"RayReconstruction.Hint.Render.Preset.DLAA", hi),
+        (c"RayReconstruction.Hint.Render.Preset.Quality", hi),
+        (c"RayReconstruction.Hint.Render.Preset.Balanced", hi),
+        (c"RayReconstruction.Hint.Render.Preset.Performance", lo),
+        (c"RayReconstruction.Hint.Render.Preset.UltraPerformance", lo),
+        (c"RayReconstruction.Hint.Render.Preset.UltraQuality", hi),
+    ]
+}
+
+/// Whether NGX perf-quality value `quality` ([`perf_quality`]) is a
+/// performance mode: MaxPerf (0) or UltraPerformance (3).
+const fn performance_mode(quality: i32) -> bool {
+    matches!(quality, 0 | 3)
 }
 
 fn preset_name(preset: u32) -> String {
@@ -1445,34 +1483,29 @@ fn make_feature(
         map.set_i32(c"DLSS.Denoise.Mode", 1);
         map.set_i32(c"DLSS.Roughness.Mode", i32::from(is_packed));
         map.set_i32(c"DLSS.Use.HW.Depth", 1);
+        let preset = crate::rr::preset();
         (
             NGX_FEATURE_SUPER_SAMPLING_DENOISING,
-            [
-                c"RayReconstruction.Hint.Render.Preset.DLAA",
-                c"RayReconstruction.Hint.Render.Preset.Quality",
-                c"RayReconstruction.Hint.Render.Preset.Balanced",
-                c"RayReconstruction.Hint.Render.Preset.Performance",
-                c"RayReconstruction.Hint.Render.Preset.UltraPerformance",
-                c"RayReconstruction.Hint.Render.Preset.UltraQuality",
-            ],
-            crate::rr::preset(),
+            rr_preset_hints(preset),
+            rr_render_preset(preset, performance_mode(quality)),
         )
     } else {
+        let p = ngx.preset;
         (
             NGX_FEATURE_SUPER_SAMPLING,
             [
-                c"DLSS.Hint.Render.Preset.DLAA",
-                c"DLSS.Hint.Render.Preset.Quality",
-                c"DLSS.Hint.Render.Preset.Balanced",
-                c"DLSS.Hint.Render.Preset.Performance",
-                c"DLSS.Hint.Render.Preset.UltraPerformance",
-                c"DLSS.Hint.Render.Preset.UltraQuality",
+                (c"DLSS.Hint.Render.Preset.DLAA", p),
+                (c"DLSS.Hint.Render.Preset.Quality", p),
+                (c"DLSS.Hint.Render.Preset.Balanced", p),
+                (c"DLSS.Hint.Render.Preset.Performance", p),
+                (c"DLSS.Hint.Render.Preset.UltraPerformance", p),
+                (c"DLSS.Hint.Render.Preset.UltraQuality", p),
             ],
-            ngx.preset,
+            p,
         )
     };
-    for hint in hints {
-        map.set_u32(hint, preset_val);
+    for (hint, value) in hints {
+        map.set_u32(hint, value);
     }
     let mut handle = std::ptr::null_mut();
     // (What the feature takes of the card is in no pool of the account:
@@ -3250,6 +3283,39 @@ mod tests {
                 let width = lines.min(output / 16).max(1) * 16;
                 assert_eq!(perf_quality(width as f32 / output as f32), expected, "{output} at {scale}");
             }
+        }
+    }
+
+    #[test]
+    fn rr_auto_preset_uses_e_for_quality_modes_and_f_for_performance_modes() {
+        use super::{RR_PRESET_E, RR_PRESET_F, performance_mode, rr_preset_hints, rr_render_preset};
+        for quality in [1, 2, 5] {
+            assert_eq!(rr_render_preset(0, performance_mode(quality)), RR_PRESET_E, "quality {quality}");
+        }
+        for quality in [0, 3] {
+            assert_eq!(rr_render_preset(0, performance_mode(quality)), RR_PRESET_F, "quality {quality}");
+        }
+        for quality in [0, 1, 2, 3, 5] {
+            assert_eq!(rr_render_preset(4, performance_mode(quality)), 4, "explicit override");
+        }
+        let hints = rr_preset_hints(0);
+        let lookup = |name: &str| hints.iter().find(|(hint, _)| hint.to_str().unwrap() == name).unwrap().1;
+        for name in [
+            "RayReconstruction.Hint.Render.Preset.DLAA",
+            "RayReconstruction.Hint.Render.Preset.Quality",
+            "RayReconstruction.Hint.Render.Preset.Balanced",
+            "RayReconstruction.Hint.Render.Preset.UltraQuality",
+        ] {
+            assert_eq!(lookup(name), RR_PRESET_E, "{name}");
+        }
+        for name in [
+            "RayReconstruction.Hint.Render.Preset.Performance",
+            "RayReconstruction.Hint.Render.Preset.UltraPerformance",
+        ] {
+            assert_eq!(lookup(name), RR_PRESET_F, "{name}");
+        }
+        for (_, value) in rr_preset_hints(RR_PRESET_E) {
+            assert_eq!(value, RR_PRESET_E);
         }
     }
 

@@ -69,7 +69,7 @@ const TITLE: [Words; 27] = [
 /// when a release must pass over earlier blobs with static samplers on native
 /// Windows NVIDIA without touching serialized root signatures or the driver's
 /// own shader cache.
-const GENERATION: u32 = 1;
+const GENERATION: u32 = 2;
 
 /// The samplers made, by place, and their root signatures: kept, so that the
 /// driver keeps the places.
@@ -87,8 +87,9 @@ static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
 /// Makes the title's samplers in their order. Called right after the device
 /// is made, before anything else has a static sampler.
 pub(crate) fn prime(device: &ID3D12Device) {
-    let mut roots = Vec::with_capacity(TITLE.len());
-    for w in &TITLE {
+    let title = title_words().to_vec();
+    let mut roots = Vec::with_capacity(title.len());
+    for w in &title {
         match root_with(device, w) {
             Ok(root) => roots.push(root),
             Err(e) => {
@@ -99,7 +100,7 @@ pub(crate) fn prime(device: &ID3D12Device) {
         }
     }
     tracing::info!(samplers = roots.len(), "static samplers: made first, in a fixed order (NVIDIA)");
-    let _ = MADE.set(Mutex::new(Made { samplers: TITLE.to_vec(), _roots: roots }));
+    let _ = MADE.set(Mutex::new(Made { samplers: title, _roots: roots }));
 }
 
 /// What the name of a blob takes besides its root signature: the places of
@@ -113,7 +114,11 @@ pub(crate) fn places(device: &ID3D12Device, samplers: &[StaticSampler]) -> Vec<u
     };
     let mut made = made.lock().unwrap_or_else(|e| e.into_inner());
     let Made { samplers: list, _roots: roots } = &mut *made;
+    let title = title_words();
+    let enabled = crate::sampler::aniso_16_enabled();
     places_in(
+        title,
+        enabled,
         list,
         samplers,
         || {
@@ -149,14 +154,16 @@ pub(crate) fn identity() -> &'static [u8] {
         return b"unordered";
     };
     let made = made.lock().unwrap_or_else(|e| e.into_inner());
-    if made.samplers.starts_with(&TITLE) {
-        b"title places"
+    if made.samplers.starts_with(title_words()) {
+        if crate::sampler::aniso_16_enabled() { b"title places aniso16" } else { b"title places" }
     } else {
         b"this run's places"
     }
 }
 
 fn places_in(
+    title: &[Words],
+    enabled: bool,
     made: &mut Vec<Words>,
     samplers: &[StaticSampler],
     run: impl Fn() -> u128,
@@ -164,14 +171,14 @@ fn places_in(
 ) -> Vec<u8> {
     let mut places = Vec::with_capacity(samplers.len());
     for s in samplers {
-        let w = words(s);
+        let w = words_for(s, enabled);
         let place = made.iter().position(|m| *m == w).unwrap_or_else(|| {
             tracing::warn!(sampler = ?w, "static samplers: one not in the list, its pipelines are compiled at every start");
             unlisted(&w);
             made.push(w);
             made.len() - 1
         });
-        places.push((place as u32, (TITLE.get(place) != Some(&w)).then(&run)));
+        places.push((place as u32, (title.get(place) != Some(&w)).then(&run)));
     }
     encode(&places)
 }
@@ -196,9 +203,30 @@ fn run() -> u128 {
     *RUN.get_or_init(|| std::time::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_nanos()) ^ u128::from(std::process::id()) << 96)
 }
 
-fn words(s: &StaticSampler) -> Words {
+fn promote_words(mut w: Words, enabled: bool) -> Words {
+    if enabled && w[0] == 0x55 {
+        let bias = f32::from_bits(w[4]);
+        w[5] = crate::sampler::promote_aniso16_with(w[0], bias, w[5], true);
+    }
+    w
+}
+
+/// The title's static samplers with the optional 16x promotion applied. The
+/// effective table is built and cached once; off returns the original table.
+fn title_words_for(enabled: bool) -> Vec<Words> {
+    TITLE.iter().map(|w| promote_words(*w, enabled)).collect()
+}
+
+/// The title's static samplers, raised to 16x where `LARP_ANISO_16` asks for
+/// plain anisotropic samplers without a negative (-1 or lower) bias.
+fn title_words() -> &'static [Words] {
+    static EFFECTIVE: OnceLock<Vec<Words>> = OnceLock::new();
+    EFFECTIVE.get_or_init(|| title_words_for(crate::sampler::aniso_16_enabled()))
+}
+
+fn words_for(s: &StaticSampler, enabled: bool) -> Words {
     let [u, v, w] = s.address;
-    [
+    promote_words([
         s.filter,
         u,
         v,
@@ -209,7 +237,7 @@ fn words(s: &StaticSampler) -> Words {
         s.border,
         s.min_lod.to_bits(),
         s.max_lod.to_bits(),
-    ]
+    ], enabled)
 }
 
 /// Under Wine, gives the driver the title's samplers in [`TITLE`]'s order,
@@ -218,8 +246,9 @@ fn words(s: &StaticSampler) -> Words {
 /// which costs compiles, not wrong sampling.
 pub(crate) fn prime_wine(device: &ID3D12Device) -> Vec<(ID3D12RootSignature, ID3D12PipelineState)> {
     let began = std::time::Instant::now();
-    let mut made = Vec::with_capacity(TITLE.len());
-    for w in &TITLE {
+    let title = title_words();
+    let mut made = Vec::with_capacity(title.len());
+    for w in title {
         match pipeline_with(device, w) {
             Ok(pair) => made.push(pair),
             Err(e) => {
@@ -441,16 +470,16 @@ mod tests {
         let mut made = TITLE.to_vec();
 
         for (i, w) in TITLE.iter().enumerate() {
-            let now = places_in(&mut made, &[sampler(w)], run, |_| made_now.set(made_now.get() + 1));
+            let now = places_in(&TITLE, false, &mut made, &[sampler(w)], run, |_| made_now.set(made_now.get() + 1));
             assert_eq!(now, tag(&[i as u32]));
         }
-        let two = places_in(&mut made, &[sampler(&TITLE[3]), sampler(&TITLE[5])], run, |_| unreachable!());
+        let two = places_in(&TITLE, false, &mut made, &[sampler(&TITLE[3]), sampler(&TITLE[5])], run, |_| unreachable!());
         assert_eq!(two, tag(&[3, 5]));
         assert_eq!((runs.get(), made_now.get(), made.len()), (0, 0, TITLE.len()));
 
         let mut other = TITLE[0];
         other[4] = 0.25f32.to_bits();
-        let first = places_in(&mut made, &[sampler(&TITLE[2]), sampler(&other)], run, |w| {
+        let first = places_in(&TITLE, false, &mut made, &[sampler(&TITLE[2]), sampler(&other)], run, |w| {
             assert_eq!(*w, other);
             made_now.set(made_now.get() + 1);
         });
@@ -458,7 +487,30 @@ mod tests {
         own.extend(run_id.to_le_bytes());
         assert_eq!(first, own);
         assert_eq!((runs.get(), made_now.get(), made.len(), made[TITLE.len()]), (1, 1, TITLE.len() + 1, other));
-        assert!(places_in(&mut made, &[], run, |_| unreachable!()).is_empty());
+        assert!(places_in(&TITLE, false, &mut made, &[], run, |_| unreachable!()).is_empty());
         assert_eq!(named(&[]), super::super::blobs::name("compute", root, &[b"code"], ""));
+    }
+
+    #[test]
+    fn promoted_table_is_cached_once_and_reuses_identical_places() {
+        let off = title_words_for(false);
+        assert_eq!(off.as_slice(), TITLE.as_slice());
+        let on = title_words_for(true);
+        assert_eq!(on.len(), TITLE.len());
+        assert_eq!(on[16], on[17], "two plain anisotropic samplers both become 16x");
+        let distinct: std::collections::HashSet<_> = on.iter().collect();
+        assert_eq!(distinct.len(), 26, "promotion merges places 16 and 17");
+        assert_eq!(title_words_for(false).as_slice(), off.as_slice(), "off restores the original table");
+
+        // With the promoted table, both promoted samplers resolve to place 16,
+        // while a fresh process with 16x off names them by their original places.
+        let run = || -> u128 { unreachable!() };
+        let mut made_on = on.clone();
+        let places_16 = places_in(&on, true, &mut made_on, &[sampler(&TITLE[16])], run, |_| unreachable!());
+        let places_17 = places_in(&on, true, &mut made_on, &[sampler(&TITLE[17])], run, |_| unreachable!());
+        assert_eq!(places_16, places_17);
+        let mut made_off = TITLE.to_vec();
+        let off_17 = places_in(&off, false, &mut made_off, &[sampler(&TITLE[17])], run, |_| unreachable!());
+        assert_ne!(places_17, off_17);
     }
 }

@@ -38,6 +38,29 @@ pub(super) fn warn_foreign_shaders(config: &Config, root: &Path, output: &mut Ou
     ));
 }
 
+/// One-line Indica session record written to launcher.log after Play starts.
+/// Lets A/B logs show which optional toggles and data folder were active.
+fn indica_play_header(config: &Config) -> String {
+    let launch = &config.launch;
+    let on_off = |value: bool| if value { "on" } else { "off" };
+    format!(
+        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} aniso16={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
+        env!("CARGO_PKG_VERSION"),
+        crate::indica_update::channel(),
+        config.active_profile,
+        config.paths.data_dir.display(),
+        launch.resolution,
+        launch.rt,
+        launch.dlss_preset,
+        on_off(launch.diag_enabled),
+        on_off(launch.aniso16),
+        launch.cpu_placement,
+        launch.list_priority,
+        launch.translator_threads,
+        on_off(launch.spotify_mod),
+    )
+}
+
 fn warn_shader_pack_mismatch(config: &Config, root: &Path, output: &mut Output) {
     if let Some(detail) = crate::pcsetup::shader_pack_warning(config, root, env!("VODKA_BUILD_ID")) {
         output.note(format!("Warning: {detail}"));
@@ -242,6 +265,9 @@ impl Runner {
                 kind.label(),
                 config.paths.larp_exe.display()
             ));
+            if kind == Kind::Play {
+                output.note(indica_play_header(&config));
+            }
             if quick_play
                 && let Some(warning) = crate::quick_play::pairing_warning(&config.paths.larp_exe)
             {
@@ -437,13 +463,13 @@ impl Runner {
         }
         if report.diagnostics.preparation.console_rejected {
             anyhow::bail!(
-                "The selected vodka.exe is from an older release that does not support --console. Choose the bundled vodka.exe in Settings → Launcher → Folders → VODKA core."
+                "The selected core is from an older release that does not support --console. Choose the bundled core in Settings → Launcher → Folders → Indica core."
             );
         }
         if report.unknown_prepare {
             ensure!(
                 mode != "balanced",
-                "Balanced requires a newer VODKA core. Update or choose Fast or Full."
+                "Balanced requires a newer Indica core. Update or choose Fast or Full."
             );
         }
         Ok(report.unknown_prepare)
@@ -656,6 +682,27 @@ fn failed_rotation_still_appends_to_the_launcher_log() {
         fs::metadata(logs.join("launcher.log")).unwrap().len(),
         MAX_LAUNCHER_LOG_BYTES + 2
     );
+}
+
+#[test]
+fn indica_play_header_records_toggles() {
+    let mut config = Config::default();
+    config.launch.diag_enabled = true;
+    config.launch.aniso16 = false;
+    config.launch.cpu_placement = "x3d".into();
+    config.launch.list_priority = "on".into();
+    config.launch.translator_threads = "6".into();
+    config.launch.spotify_mod = true;
+    let header = indica_play_header(&config);
+    assert!(header.starts_with("Indica session: launcher=0.2.0-exp.2 "));
+    assert!(header.contains("secondaryMipBias=on"));
+    assert!(header.contains("diag=on"));
+    assert!(header.contains("aniso16=off"));
+    assert!(header.contains("cpuPlacement=x3d"));
+    assert!(header.contains("listPriority=on"));
+    assert!(header.contains("translatorThreads=6"));
+    assert!(header.contains("spotifyMod=on"));
+    assert!(header.contains("rt=hardware"));
 }
 
 #[test]

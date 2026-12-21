@@ -346,6 +346,23 @@ pub fn run(
     crate::hooks::capacities(&hash, image.base());
     // SAFETY: this is the mapped image for this hash, before the title runs.
     unsafe { crate::hooks::range_allocator(&hash, image.base()) };
+    // RT Ultra (larp-more-better v0.6.3): always-on Q3 ray-tracing guards plus the
+    // `LARP_RT_ULTRA` tuning and experimental RT (`LARP_RT_EXPERIMENTAL`, on by default in
+    // Indica; `off` disables). It writes retail-build globals, so only the known build gets it;
+    // there is no per-frame settings hook here, so a 250 ms thread re-applies it.
+    let known_build = larp_game::hooks::hooks(&hash).is_some();
+    if known_build {
+        larp_hle::rtultra::install(image.base());
+        let started = std::thread::Builder::new().name("larp-rt-ultra".to_owned()).spawn(|| loop {
+            larp_hle::rtultra::frame();
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        });
+        if let Err(error) = started {
+            tracing::warn!("RT Ultra: fallback thread did not start: {error}");
+        }
+    } else {
+        tracing::warn!("RT Ultra: skipped (not the retail build)");
+    }
     crate::pieces::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
     crate::hooks::stream_pager(&hash, image.base(), stream_budget.map(|mb| mb << 20)).map_err(anyhow::Error::msg)?;
     crate::mips::install(&hash, image.base()).map_err(anyhow::Error::msg)?;
@@ -376,6 +393,7 @@ pub fn run(
     crate::hooks::turn_limit(&hash, image.base());
     // SAFETY: this image is mapped for the original hash, before any title thread starts.
     unsafe { crate::batch_contexts::install(&hash, image.base()) };
+    crate::hooks::hair_tile_shadows(&hash, image.base());
     crate::hooks::population(&hash, image.base());
     crate::hooks::aim_vignette(&hash, image.base());
     crate::hooks::letterbox(&hash, image.base(), image.info().size_of_image as usize);
@@ -414,6 +432,7 @@ pub fn run(
         crate::evidence::end();
     }
     println!("title exited with {code}");
+    larp_gpu::indica_diag::summary();
     Ok(())
 }
 

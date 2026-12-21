@@ -74,7 +74,7 @@ use Confidence::{Likely, Unknown};
 const LOGS: &str = "Use System → Logs → Open Logs Folder to check the last error before the game closed.";
 const VERIFY: &str =
     "Check the selected game folder and verify the files against your original copy.";
-const UPDATE: &str = "Check for a VODKA update and try again.";
+const UPDATE: &str = "Check for an Indica update and try again.";
 const REPORT: &str = "If it happens again, copy diagnostics and include them in a bug report.";
 const PROFILE: &str = "Try one session with the Series S profile.";
 const FRAME_GEN: &str = "Try disabling frame generation and Settings → Graphics → Frame generation → Unlock frame generation.";
@@ -100,10 +100,10 @@ const RULES: &[Rule] = &[
     Rule("llvm-memory", |e| e.header.starts_with("llvm error: out of memory"), Likely, "The compiler ran out of memory.", &["Close memory-intensive apps.", SYSTEM]),
     Rule("agility", |e| e.startup == Some(StartupError::Agility), Likely, "Direct3D reported an invalid SDK configuration.", &[if crate::platform::WRAPPED { "Check the runner and vkd3d-proton in System." } else { "Check the Agility SDK in System → Runtimes." }]),
     Rule("d3d12", |e| matches!(e.startup, Some(StartupError::D3d12(_) | StartupError::EnhancedBarriers)), Likely, "Direct3D 12 could not start with the required features.", &[SYSTEM, LOGS]),
-    Rule("game-build", |e| e.startup == Some(StartupError::GameBuild), Likely, "VODKA could not recognize this game build.", &[VERIFY, UPDATE]),
-    Rule("malformed-image", |e| e.image == Some(ImageError::Malformed), Likely, "VODKA could not read the executable image.", &[SYSTEM, VERIFY]),
+    Rule("game-build", |e| e.startup == Some(StartupError::GameBuild), Likely, "Indica could not recognize this game build.", &[VERIFY, UPDATE]),
+    Rule("malformed-image", |e| e.image == Some(ImageError::Malformed), Likely, "Indica could not read the executable image.", &[SYSTEM, VERIFY]),
     Rule("load-image", |e| e.image == Some(ImageError::Load), Likely, "Windows could not load the cached game image.", &[LOGS, VERIFY, UPDATE]),
-    Rule("panic", |e| e.panic, Likely, "VODKA stopped on an internal error.", &[UPDATE]),
+    Rule("panic", |e| e.panic, Likely, "Indica stopped on an internal error.", &[UPDATE]),
     Rule("archive", |e| e.archive, Likely, "The game repeatedly failed to read an archive.", &[VERIFY, "Check the storage drive for errors."]),
     Rule("watchdog", |e| e.watchdog, Likely, "The game may have timed out waiting for a frame or shader compilation.", &["Try Play again to reuse completed shaders.", "Close memory-intensive apps."]),
     Rule("rtss-dlss-fg", |e| e.rtss_dlss_fg, Likely, RTSS_CAUSE, RTSS_STEPS),
@@ -315,7 +315,7 @@ mod tests {
     fn issue_2624_stderr() -> Vec<String> {
         let first = DRIVER_AV.replace("unhandled", "first-chance");
         let mut lines = vec![first.clone(), "  rax 0x0 rbx 0x444".into()];
-        let frames = ["nvwgf2umx.dll+0x460be7", "nvwgf2umx.dll+0x7c8bc7", "vodka.exe+0x5e6b71", "vodka.exe+0x5e5ab6"];
+        let frames = ["nvwgf2umx.dll+0x460be7", "nvwgf2umx.dll+0x7c8bc7", "indica.exe+0x5e6b71", "indica.exe+0x5e5ab6"];
         lines.extend(frames.iter().enumerate().map(|(i, f)| format!("  #{i:<2} {f}")));
         lines.push(DRIVER_AV.into());
         lines.push("  rax 0x0 rbx 0x444".into());
@@ -440,8 +440,8 @@ mod tests {
         let crash = classify(Some(FAST_FAIL as i32), &diagnostics, tail, &Default::default(), None, None);
         assert_eq!((crash.id, crash.exception_code, crash.faulting_module), ("panic", None, None));
         // On stderr a later fault replaces an earlier one of the same child.
-        let crash = card(FAST_FAIL, &[DRIVER_AV, "larp: unhandled exception 0xc0000409 at vodka.exe+0x10"], None);
-        assert_eq!((crash.exception_code, crash.faulting_module.as_deref()), (None, Some("vodka.exe")));
+        let crash = card(FAST_FAIL, &[DRIVER_AV, "larp: unhandled exception 0xc0000409 at indica.exe+0x10"], None);
+        assert_eq!((crash.exception_code, crash.faulting_module.as_deref()), (None, Some("indica.exe")));
     }
 
     #[test]

@@ -59,20 +59,23 @@ test('System opens the selected component or root by ID and never asks for a dir
   ])
 })
 
-test('manual releases exclude updater calls and Agility even with a stale catalog', async () => {
+test('Indica About menu keeps custom credits and offers only signed update checks on automatic builds', () => {
   const s = fixture()
-  assert.match(s.updateMenu(), /vodka-linux-x86_64\.tar\.gz[^]*data-link="releases"/)
-  assert.doesNotMatch(s.updateMenu(), /check-update|previous-versions/)
-  await s.checkForUpdates(false)
-  await s.checkForUpdates(true)
-  await s.showPreviousVersions()
-  await s.installUpdate('0.7.0')
-  assert.deepEqual(s.calls, [])
+  const manualMenu = s.updateMenu()
+  assert.match(manualMenu, /About Indica/)
+  assert.match(manualMenu, /A little poetry\. A little insanity\. A little Purple Haze\./)
+  assert.match(manualMenu, /Poetic Insanity's launcher/)
+  assert.match(manualMenu, /Built on patched VODKA v0\.9\.0-rc\.2/)
+  assert.match(manualMenu, /Indica updates are signed and verified/)
+  assert.doesNotMatch(manualMenu, /check-update|previous-versions|install-update|Open releases/)
+  s.boot.platform.updateMode = 'automatic'
+  const menu = s.updateMenu()
+  assert.match(menu, /data-action="check-update"/)
+  assert.match(menu, /id="menu-update"/)
+  assert.doesNotMatch(menu, /previous-versions|install-update|Open releases|0\.8\.1 engine/)
   const catalog = [{ id: 'agility' }, { id: 'sdl' }]
   const plan = runtimePlan(catalog, undefined, {}, false)
   assert.deepEqual([...plan.recommended, ...plan.optional].map(pkg => pkg.id), ['sdl'])
-  s.boot.platform.updateMode = 'automatic'
-  assert.match(s.updateMenu(), /check-update[^]*previous-versions/)
   assert.deepEqual(runtimePlan(catalog, undefined, {}).recommended, catalog)
 })
 

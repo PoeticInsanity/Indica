@@ -11347,10 +11347,17 @@ impl State {
                 crate::rr::note_view(&words);
             }
         }
-        if p.indirect.rr_hit_distance
-            && let Some(resource) = self.resolve_table_resource(true, 1, 56)
-        {
-            crate::rr::note_hit_distance(resource);
+        if p.indirect.rr_hit_distance {
+            if let Some(resource) = self.resolve_table_resource(true, 1, 56) {
+                crate::rr::note_hit_distance(resource);
+            } else {
+                static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !SAID.swap(true, Ordering::Relaxed) {
+                    tracing::info!(
+                        "Ray Reconstruction: hit-distance pass seen but its descriptor resource could not be resolved"
+                    );
+                }
+            }
         }
     }
     /// The host slot of the title's slot that the table entry `u` names,

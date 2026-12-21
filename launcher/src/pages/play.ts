@@ -84,7 +84,7 @@ function updateShaderDrawer(): void {
   if (msgEl) {
     if (hasDeterminate) {
       msgEl.textContent = state.shaderStats.compatibility ? t('Translating shaders in compatibility mode')
-        : done >= total ? t('Finishing…') : t('Preparing shaders')
+        : done >= total ? t('Finishing…') : t('Grinding the stash…')
     } else if (!state.process.message || /^preparing shaders$/i.test(state.process.message.trim()) || /^starting/i.test(state.process.message.trim())) {
       msgEl.textContent = state.firstRunPending ? t('Scanning game shader archives…') : t('Scanning game shader archives (~1–2 min on first pass)…')
     } else {
@@ -130,9 +130,9 @@ export function gameFileWarning(): string {
 
 function playHeading(): [string, string] {
   if (isPlaying()) return [t('Playing'), t('Changes here apply the next time you start the game. Press F10 in game to change settings now.')]
-  if (showFirstRun()) return [t('Set up VODKA'), firstRunSubtitle()]
+  if (showFirstRun()) return [t('Set up Indica'), firstRunSubtitle()]
   if (state.process?.active && state.process.kind === 'shaders') {
-    return [t('Preparing shaders'), playWhenDone()
+    return [t('Grinding the stash…'), playWhenDone()
       ? t('The game starts when preparation finishes.')
       : t('You can change settings while shaders are prepared.')]
   }
@@ -143,7 +143,7 @@ function playHeading(): [string, string] {
   if (warning) return [warning, [t('System'), t('Health')].join(' → ')]
   const gpu = compactGpuName(state.hardware?.gpu)
   const vram = state.hardware?.vramBytes
-  return [firstRunReady() ? t('Ready to play') : firstRunPlayHint(), vram ? t('{0} · {1} VRAM', gpu, formatBytes(vram)) : gpu]
+  return [firstRunReady() ? t('Mellow — ready to roll') : firstRunPlayHint(), vram ? t('{0} · {1} VRAM', gpu, formatBytes(vram)) : gpu]
 }
 
 function renderFactsBarInner(): string {
@@ -161,7 +161,7 @@ function renderFactsBarInner(): string {
     </div>`
   return [
     fact('shaders', ready ? 'ok' : 'idle', t('Shaders'),
-      preparing ? t('Preparing shaders') : ready ? t('Shaders ready') : t('Not checked'),
+      preparing ? t('Grinding the stash…') : ready ? t('Stash ready') : t('Not checked'),
       preparing || ready ? 'data-tab="Logs"' : 'data-process="shaders"', preparing || ready ? t('Logs') : t('Prepare shaders')),
     fact('game', gameProblem ? 'warn' : 'ok', t('Game folder'), state.config.paths.gameDir,
       'data-jump-settings="launcher" data-focus-path="gameDir"', t('Change')),
@@ -178,7 +178,7 @@ function updateFactsBar(): void {
   bar.hidden = state.tab !== 'System' || state.subTab !== 'Health'
   if (bar.hidden) return
   el('health-title')!.textContent = playHeading()[0]
-  el('health-note')!.textContent = shadersReady() ? '' : t('Preparing shaders first reduces stutter in new areas.')
+  el('health-note')!.textContent = shadersReady() ? '' : t('Grind first, cruise smoother in new areas.')
   const html = renderFactsBarInner()
   if (lastFacts.get(bar) !== html) {
     replaceContent(bar, html)
@@ -207,7 +207,7 @@ function updateQuickGraphics(): void {
 export function launchNotices(): string {
   return `
       <section id="crash-card" tabindex="-1" aria-labelledby="crash-title" hidden></section>
-      <div class="update-banner" id="update-banner" role="region" aria-label="${tx('VODKA update')}" hidden></div>
+      <div class="update-banner" id="update-banner" role="region" aria-label="${tx('Indica update')}" hidden></div>
       <div class="callout" id="shader-result" hidden>
         <p class="callout-text" id="shader-result-text" role="status"></p>
         <button type="button" class="btn sm ghost" data-action="dismiss-shader-result">${tx('Dismiss')}</button>

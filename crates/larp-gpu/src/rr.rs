@@ -126,6 +126,11 @@ const PRESET_E: u32 = 5;
 const PRESET_F: u32 = 6;
 const PRESET_F_MIN_DRIVER: u32 = 58000;
 
+/// `LARP_RR_PRESET`: unset, `auto` or `default` (0) lets `crate::dlss`
+/// pick per mode, Preset E on DLAA, Ultra Quality, Quality and Balanced and
+/// Preset F on Performance and Ultra Performance (larp-more-better v0.6.3,
+/// GPL-3.0-or-later); a letter or number forces that preset on every mode.
+/// Preset F is guarded on NVIDIA drivers below 580.00.
 pub(crate) fn preset() -> u32 {
     static PRESET: OnceLock<u32> = OnceLock::new();
     *PRESET.get_or_init(|| {
@@ -142,32 +147,34 @@ pub(crate) fn preset() -> u32 {
     })
 }
 
-/// Return the chosen hint and the driver release if it forced a downgrade.
-/// Wine's emulated NVAPI release cannot establish support for the Windows model.
-fn preset_for(raw: &str, wine: bool, driver: impl FnOnce() -> Option<u32>) -> (u32, Option<u32>) {
-    let trimmed = raw.trim().to_ascii_lowercase();
-    let requested = match trimmed.as_str() {
-        "default" => return (0, None),
+fn parse_preset(raw: &str) -> u32 {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "" | "auto" | "default" | "0" => 0,
         "a" => 1,
         "b" => 2,
         "c" => 3,
         "d" => 4,
-        "e" => PRESET_E,
-        "f" | "" => PRESET_F,
+        "e" => 5,
+        "f" => 6,
         "g" => 7,
         "j" => 10,
         "k" => 11,
         "l" => 12,
         "m" => 13,
-        _ => PRESET_F,
-    };
-    if requested != PRESET_F {
+        other => other.parse::<u32>().ok().filter(|n| (1..=15).contains(n)).unwrap_or(0),
+    }
+}
+
+/// Return the chosen hint and the driver release if it forced a downgrade.
+/// Wine's emulated NVAPI release cannot establish support for the Windows model.
+fn preset_for(raw: &str, wine: bool, driver: impl FnOnce() -> Option<u32>) -> (u32, Option<u32>) {
+    let requested = parse_preset(raw);
+    if requested != 0 && requested != PRESET_F {
         return (requested, None);
     }
     match (!wine).then(driver).flatten() {
-        None | Some(0) => (PRESET_F, None),
         Some(v) if v < PRESET_F_MIN_DRIVER => (PRESET_E, Some(v)),
-        Some(_) => (PRESET_F, None),
+        _ => (requested, None),
     }
 }
 
@@ -515,6 +522,15 @@ fn fallback(why: &str) -> Option<Guides> {
     None
 }
 
+fn hit_missing(why: &str) {
+    static SAID: Mutex<Option<String>> = Mutex::new(None);
+    let mut last = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if last.as_deref() != Some(why) {
+        tracing::info!(why, "Ray Reconstruction: specular hit-distance guide not used");
+        *last = Some(why.to_owned());
+    }
+}
+
 fn prepared_texture(
     list: &HostList,
     resource: usize,
@@ -578,12 +594,20 @@ pub(crate) fn gather(
     let mut hit_tex = None;
     if !hit_off() {
         let noted = *HIT.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((res, frame)) = noted
-            && fresh.contains(&frame)
-            && let Ok(tex) = prepared_texture(list, res, "specular hit distance", &mut held, [1, 1])
-            && matches!(unsafe { tex.GetDesc() }.Format.0 as u32, 41 | 54)
-        {
-            hit_tex = Some(tex);
+        match noted {
+            None => hit_missing("the title's hit-distance resolve has not been noted"),
+            Some((_, frame)) if !fresh.contains(&frame) => hit_missing("the noted hit-distance texture is stale"),
+            Some((res, _)) => match prepared_texture(list, res, "specular hit distance", &mut held, [1, 1]) {
+                Err(why) => hit_missing(&why),
+                Ok(tex) => {
+                    let format = unsafe { tex.GetDesc() }.Format.0 as u32;
+                    if matches!(format, 41 | 54) {
+                        hit_tex = Some(tex);
+                    } else {
+                        hit_missing(&format!("hit-distance texture format {format} is not R16F/R32F"));
+                    }
+                }
+            },
         }
     }
     let mut slot_tex = |slot: usize, name: &str| -> Result<ID3D12Resource, String> {
@@ -767,26 +791,40 @@ mod tests {
 
     #[test]
     fn rr_preset_f_requires_580_on_known_native_drivers() {
-        for raw in ["", " F "] {
+        for raw in ["", "auto", "default", "0", "f", " F "] {
             for version in [57216, 57999] {
                 assert_eq!(preset_for(raw, false, || Some(version)), (5, Some(version)));
             }
+            let expected = if raw.trim().eq_ignore_ascii_case("f") { 6 } else { 0 };
             for version in [58000, 58001, 61088] {
-                assert_eq!(preset_for(raw, false, || Some(version)), (6, None));
+                assert_eq!(preset_for(raw, false, || Some(version)), (expected, None));
             }
         }
-        for (raw, hint) in [("default", 0), ("d", 4), ("E", 5), ("k", 11)] {
+        for (raw, hint) in [("d", 4), ("E", 5), ("k", 11)] {
             assert_eq!(preset_for(raw, false, || panic!("no probe needed")), (hint, None));
         }
     }
 
     #[test]
     fn rr_unknown_driver_and_vkd3d_keep_preset_f_and_respect_explicit_default() {
-        for (raw, hint) in [("", 6), ("default", 0), ("f", 6)] {
+        for (raw, hint) in [("", 0), ("auto", 0), ("default", 0), ("f", 6)] {
             assert_eq!(preset_for(raw, false, || None), (hint, None));
             assert_eq!(preset_for(raw, false, || Some(0)), (hint, None));
             assert_eq!(preset_for(raw, true, || panic!("emulated NVAPI")), (hint, None));
         }
+    }
+
+    #[test]
+    fn default_rr_preset_is_the_per_mode_e_f_split() {
+        for auto in ["", " auto ", "DEFAULT", "0"] {
+            assert_eq!(parse_preset(auto), 0, "{auto:?}");
+        }
+        assert_eq!(parse_preset("e"), 5);
+        assert_eq!(parse_preset("F"), 6);
+        assert_eq!(parse_preset("d"), 4);
+        assert_eq!(parse_preset("6"), 6);
+        assert_eq!(parse_preset("99"), 0);
+        assert_eq!(parse_preset("zz"), 0);
     }
 
     #[test]

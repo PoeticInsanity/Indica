@@ -318,7 +318,7 @@ mod tests {
         std::fs::write(config.paths.game_dir.join(crate::config::GAME_EXE), b"").unwrap();
         let install = Install {
             scripts: root.join("linux"),
-            core: root.join("vodka.exe"),
+            core: root.join("indica.exe"),
             shaders: root.join("shader-replace"),
         };
         let env = Environment(

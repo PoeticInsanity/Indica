@@ -821,7 +821,7 @@ pub(crate) fn pagefile_check(snapshot: &Snapshot) -> Check {
             "pagefile",
             TITLE,
             Status::Info,
-            "Set up in a way VODKA does not change automatically. Check it in the Windows Virtual memory settings.",
+            "Set up in a way Indica does not change automatically. Check it in the Windows Virtual memory settings.",
         )
         .guide("pagefile-manual"),
     };
@@ -1263,7 +1263,7 @@ mod tests {
             (store.fail_flush, store.drop_write, store.reject_after_write) = (flush, drop, reject);
             assert_eq!(restore_transaction(&mut store, &restore_fingerprint(&backup), 1), code, "{flush:?} {drop} {reject}");
         }
-        // A refused restore that left VODKA's value in place changed nothing.
+        // A refused restore that left Indica's value in place changed nothing.
         let (mut store, facts, expected) = example();
         assert_eq!(apply_transaction(&mut store, &facts, &expected, "op", 1, 1), HelperCode::Done);
         let backup = store.backup.clone().unwrap();

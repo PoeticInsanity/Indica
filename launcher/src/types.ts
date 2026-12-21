@@ -22,7 +22,7 @@ export type SprintMode = 'click' | 'hold' | 'tap' | 'holda'
 export type PromptStyle = 'auto' | 'keys' | 'xbox' | 'playstation'
 export type AutoCenterMode = 'auto' | 'off' | 'on'
 export type LogFilter = 'all' | 'game' | 'shaders' | 'launcher' | 'problems'
-export type BackendPresetId = 'ember' | 'obsidian' | 'paper' | 'vice' | 'ocean' | 'leonida' | 'zinc' | 'chalk'
+export type BackendPresetId = 'indica' | 'ember' | 'obsidian' | 'paper' | 'vice' | 'ocean' | 'leonida' | 'zinc' | 'chalk'
 export type PresetId = BackendPresetId | 'ink'
 
 export interface Paths {
@@ -73,6 +73,12 @@ export interface LaunchOptions {
   dstorageCacheGb: number | null
   useMfgUnlocker: boolean
   mfgUnlocker: string
+  diagEnabled: boolean
+  aniso16: boolean
+  cpuPlacement: 'auto' | 'x3d' | 'generic'
+  listPriority: 'auto' | 'on' | 'legacy'
+  translatorThreads: 'auto' | '4' | '6' | '8'
+  spotifyMod: boolean
 }
 
 export interface Theme {
@@ -243,7 +249,7 @@ export interface LiveTelemetry {
 }
 
 export interface Bindings {
-  /** bindings.ini `Enabled`; false when the user turned VODKA's mouse & keyboard off (e.g. for TrueKeys). Not editable in the UI, only round-tripped. */
+  /** bindings.ini `Enabled`; false when the user turned Indica's mouse & keyboard off (e.g. for TrueKeys). Not editable in the UI, only round-tripped. */
   enabled: boolean
   sensitivity: number
   nativeAim: boolean
@@ -278,7 +284,7 @@ export interface SetupCheck {
   reboot: boolean
   /** Label of a button that opens the exact preview of a reversible change. */
   review?: string | null
-  /** VODKA's earlier change is still in place and can be undone. */
+  /** Indica's earlier change is still in place and can be undone. */
   restore?: boolean
   /** A change waits for a restart of Windows. */
   pendingRestart?: boolean

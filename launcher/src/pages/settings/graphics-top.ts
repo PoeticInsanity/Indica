@@ -60,16 +60,23 @@ export function showPreset(id?: string): void {
     <dl class="costs">${facts.map(([key, text]) => `<div><dt>${tx(settingCopy[key].label)}</dt><dd>${esc(text)}</dd></div>`).join('')}</dl>`
 }
 
-// The logo, coarser or finer like the picture each preset gives.
-const letter = 'M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z'
+// The Indica leaf, coarser or finer like the picture each preset gives.
+const leafPath = 'M 0 0.02 C -0.075 -0.08 -0.165 -0.16 -0.156 -0.26 C -0.285 -0.34 -0.285 -0.4 -0.174 -0.44 C -0.306 -0.55 -0.276 -0.62 -0.138 -0.68 C -0.165 -0.8 -0.066 -0.92 0 -1 C 0.066 -0.92 0.165 -0.8 0.138 -0.68 C 0.276 -0.62 0.306 -0.55 0.174 -0.44 C 0.285 -0.4 0.285 -0.34 0.156 -0.26 C 0.165 -0.16 0.075 -0.08 0 0 Z'
+const veinPath = 'M 0 -0.02 L 0 -0.88 M 0 -0.20 L -0.165 -0.46 M 0 -0.20 L 0.165 -0.46 M 0 -0.40 L -0.138 -0.66 M 0 -0.40 L 0.138 -0.66'
+const leaflets: readonly [number, number][] = [
+  [-64, 42], [-43, 58], [-22, 74], [0, 86], [22, 74], [43, 58], [64, 42],
+]
+const presetGrid = (id: string, size: number) =>
+  id === 'max-fps' ? 11 : id === 'performance' ? 20 : id === 'balanced' ? 44 : size
 
 function drawArt(): void {
-  const path = new Path2D(letter)
+  const leaf = new Path2D(leafPath)
+  const veins = new Path2D(veinPath)
   for (const canvas of document.querySelectorAll<HTMLCanvasElement>('.look canvas')) {
     const context = canvas.getContext('2d')
     const id = canvas.dataset.art!
     const size = canvas.width
-    const grid = id === 'max-fps' ? 11 : id === 'performance' ? 20 : size
+    const grid = presetGrid(id, size)
     const source = document.createElement('canvas')
     source.width = source.height = grid
     const draw = source.getContext('2d', { willReadFrequently: grid < size })
@@ -77,24 +84,32 @@ function drawArt(): void {
     const look = canvas.closest<HTMLElement>('.look')!
     const color = getComputedStyle(look).color
     const alpha = look.getAttribute('aria-checked') === 'true' ? 0.24 : 0.15
-    draw.scale(grid / 330, grid / 330)
-    draw.translate(-604, -575)
+    draw.scale(grid / 128, grid / 128)
     draw.fillStyle = draw.strokeStyle = color
-    draw.fill(path)
-    if (id === 'quality') {
+    draw.lineCap = 'round'
+    draw.lineJoin = 'round'
+    // stem
+    draw.lineWidth = 5
+    draw.beginPath()
+    draw.moveTo(64, 108)
+    draw.lineTo(64, 122)
+    draw.stroke()
+    for (const [angle, length] of leaflets) {
       draw.save()
-      draw.clip(path)
-      draw.globalCompositeOperation = 'destination-out'
-      draw.lineWidth = 5
-      draw.beginPath()
-      for (let x = -40; x < 60; x++) {
-        draw.moveTo(560 + x * 15, 900)
-        draw.lineTo(640 + x * 15, 560)
+      draw.translate(64, 108)
+      draw.rotate(angle * Math.PI / 180)
+      draw.translate(0, -14)
+      draw.scale(length, length)
+      draw.fill(leaf)
+      if (id === 'quality') {
+        // Finest tier: cut leaf veins into the silhouette so it reads as the most detailed.
+        draw.save()
+        draw.globalCompositeOperation = 'destination-out'
+        draw.lineWidth = 0.014
+        draw.stroke(veins)
+        draw.restore()
       }
-      draw.stroke()
       draw.restore()
-      draw.lineWidth = 7
-      draw.stroke(path)
     }
     context.clearRect(0, 0, size, size)
     context.globalAlpha = alpha

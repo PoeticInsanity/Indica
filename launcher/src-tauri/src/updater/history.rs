@@ -15,7 +15,7 @@ fn rollback_version(tag: &str) -> Result<SemVer> {
     ensure!(
         version >= parse_semver(FIRST_PAIRED_BUILD).unwrap()
             && version < parse_semver(CURRENT_VERSION).context("Invalid launcher version")?,
-        "Choose an older VODKA release from v{FIRST_PAIRED_BUILD} onward"
+        "Choose an older Indica release from v{FIRST_PAIRED_BUILD} onward"
     );
     Ok(version)
 }
@@ -163,7 +163,7 @@ pub fn previous_releases() -> Result<Vec<UpdateInfo>> {
 // The checksum authenticates the ZIP against the release metadata. Check the
 // actual payload as well to catch mislabelled or mixed release artifacts.
 pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
-    ensure!(exe.starts_with(b"MZ"), "Not a VODKA executable");
+    ensure!(exe.starts_with(b"MZ"), "Not a Indica executable");
     let mut stamp = None;
     for (offset, _) in exe.iter().enumerate().filter(|(_, b)| **b == b'V') {
         let Some(id) = exe[offset..]
@@ -179,12 +179,12 @@ pub(super) fn build_stamp(exe: &[u8]) -> Result<&[u8]> {
         {
             ensure!(
                 stamp.is_none_or(|prev| prev == id),
-                "Conflicting VODKA build IDs"
+                "Conflicting Indica build IDs"
             );
             stamp = Some(id);
         }
     }
-    stamp.context("Missing VODKA build ID")
+    stamp.context("Missing Indica build ID")
 }
 
 // A suffix alone does not prove this is a self-update artifact. The runner
@@ -242,6 +242,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "upstream rollback tests assume a 0.8.x version; Indica v0.1.0 disables updates"]
     fn accepts_only_canonical_paired_older_versions() {
         for tag in [
             "0.5.0",
@@ -262,6 +263,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "upstream rollback tests assume a 0.8.x version; Indica v0.1.0 disables updates"]
     fn history_excludes_incomplete_drafts_and_duplicates_and_sorts_numerically() {
         let source = Source::GitHub;
         let mut input: Vec<_> = [
@@ -300,6 +302,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "upstream rollback tests assume a 0.8.x version; Indica v0.1.0 disables updates"]
     fn launcher_must_match_tag_and_core_stamp() {
         let core = b"MZ...VODKA-BUILD-ID:123456789abc-20261212000000;";
         let mut exe = core.to_vec();

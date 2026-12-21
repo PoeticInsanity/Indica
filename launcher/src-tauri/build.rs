@@ -2,10 +2,43 @@ use std::{env, fs, path::PathBuf};
 
 include!("../../crates/larp-gpu/src/retired_shaders.rs");
 
+/// Replacement shaders dropped in from Tequila 0.4.3 (compiled DXIL + declarations, no HLSL source here).
+const TEQUILA_REPLACEMENTS: &[&str] = &[
+    "577248728544d74b.compute.cbvs",
+    "577248728544d74b.compute.dxil",
+    "577248728544d74b.compute.srvs",
+    "577248728544d74b.compute.tsrvs",
+    "577248728544d74b.compute.tuavs",
+    "6318f669e4f17d65.pixel.cbvs",
+    "6318f669e4f17d65.pixel.dxil",
+    "6318f669e4f17d65.pixel.srvs",
+    "6318f669e4f17d65.pixel.tsrvs",
+    "776d835da5ffa646.compute.cbvs",
+    "776d835da5ffa646.compute.dxil",
+    "776d835da5ffa646.compute.srvs",
+    "776d835da5ffa646.compute.tsrvs",
+    "776d835da5ffa646.compute.tuavs",
+    "8bbcbda6008eaa37.compute.cbvs",
+    "8bbcbda6008eaa37.compute.dxil",
+    "8bbcbda6008eaa37.compute.srvs",
+    "8bbcbda6008eaa37.compute.tsrvs",
+    "8bbcbda6008eaa37.compute.tuavs",
+    "d9fcb8a4425fc59b.pixel.cbvs",
+    "d9fcb8a4425fc59b.pixel.dxil",
+    "d9fcb8a4425fc59b.pixel.srvs",
+    "d9fcb8a4425fc59b.pixel.tsrvs",
+    "df11dcd012cd7382.compute.cbvs",
+    "df11dcd012cd7382.compute.dxil",
+    "df11dcd012cd7382.compute.srvs",
+    "df11dcd012cd7382.compute.tsrvs",
+    "df11dcd012cd7382.compute.tuavs",
+];
+
 fn emit_shipped_shaders() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let shaders_dir = manifest_dir.join("../../shaders/replace");
     println!("cargo:rerun-if-changed=../../crates/larp-gpu/src/retired_shaders.rs");
+    println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", shaders_dir.display());
 
     let mut names: Vec<String> = Vec::new();
@@ -28,6 +61,7 @@ fn emit_shipped_shaders() {
             }
         }
     }
+    names.extend(TEQUILA_REPLACEMENTS.iter().map(|name| (*name).to_owned()));
     names.sort();
     names.dedup();
 

@@ -47,6 +47,17 @@ impl Fields {
         } else {
             linear(self.min) << 4 | linear(self.mag) << 2 | u32::from(self.mip == 2)
         };
+        let max_anisotropy = if aniso {
+            let plain = reduction == 0 && !compares && self.bias > -1.0;
+            if plain {
+                promote_aniso16(filter, self.bias, self.anisotropy)
+            } else {
+                self.anisotropy
+            }
+            .clamp(1, 16)
+        } else {
+            1
+        };
         D3D12_SAMPLER_DESC {
             Filter: D3D12_FILTER((reduction << 7 | filter) as i32),
             AddressU: D3D12_TEXTURE_ADDRESS_MODE(self.address[0] as i32),
@@ -54,11 +65,7 @@ impl Fields {
             AddressW: D3D12_TEXTURE_ADDRESS_MODE(self.address[2] as i32),
             // Tequila 94e3ef8: leave LARP_MIP_BIAS to the shared host policy.
             MipLODBias: self.bias,
-            MaxAnisotropy: if aniso {
-                self.anisotropy.clamp(1, 16)
-            } else {
-                1
-            },
+            MaxAnisotropy: max_anisotropy,
             ComparisonFunc: D3D12_COMPARISON_FUNC(self.compare.max(1) as i32),
             BorderColor: self.border,
             MinLOD: self.min_lod,
@@ -70,6 +77,30 @@ impl Fields {
             },
         }
     }
+}
+
+/// Indica optional visual feature (`LARP_ANISO_16=1`): raise only already-plain
+/// anisotropic samplers (filter 0x55, no comparison/reduction) to 16x, skipping
+/// samplers with a negative sharpening LOD bias (<= -1) to avoid shimmer.
+/// Read once; off by default, enabled by the experimental launcher toggle.
+pub(crate) fn aniso_16_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    crate::perf_flags::env_opt_in(&ON, ANISO_16, "16x anisotropic filtering (LARP_ANISO_16)")
+}
+
+const ANISO_16: &str = "LARP_ANISO_16";
+
+/// Raises a plain anisotropic sampler's max anisotropy to 16 when enabled.
+pub(crate) fn promote_aniso16_with(filter: u32, bias: f32, anisotropy: u32, enabled: bool) -> u32 {
+    if enabled && filter == 0x55 && bias > -1.0 && anisotropy >= 1 && anisotropy < 16 {
+        16
+    } else {
+        anisotropy
+    }
+}
+
+pub(crate) fn promote_aniso16(filter: u32, bias: f32, anisotropy: u32) -> u32 {
+    promote_aniso16_with(filter, bias, anisotropy, aniso_16_enabled())
 }
 
 /// `LARP_SECONDARY_MIP_BIAS`: include the console's secondary sampler LOD bias
@@ -214,5 +245,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn aniso16_only_promotes_plain_anisotropic_samplers_without_negative_sharpen_bias() {
+        assert_eq!(promote_aniso16_with(0x55, 0.0, 4, true), 16);
+        assert_eq!(promote_aniso16_with(0x55, 0.0, 8, true), 16);
+        assert_eq!(promote_aniso16_with(0x55, 0.0, 4, false), 4);
+        assert_eq!(promote_aniso16_with(0x55, -1.5, 2, true), 2);
+        assert_eq!(promote_aniso16_with(0x55, -1.0, 2, true), 2);
+        assert_eq!(promote_aniso16_with(0x15, 0.0, 4, true), 4);
+        assert_eq!(promote_aniso16_with(0xD5, 0.0, 4, true), 4);
+        assert_eq!(promote_aniso16_with(0x55, 0.0, 16, true), 16);
+        assert_eq!(ANISO_16, "LARP_ANISO_16");
     }
 }

@@ -107,6 +107,25 @@ impl Theme {
         danger: Rgb::hex(0xf87171),
     };
 
+    /// The Indica launcher palette (`launcher/src/theme.css`).
+    pub const INDICA: Self = Self {
+        bg: Rgb::hex(0x07040d),
+        panel: Rgb::hex(0x110918),
+        surface: Rgb::hex(0x1a0e26),
+        hover: Rgb::hex(0x241434),
+        line: Rgb::hex(0x35204d),
+        line_strong: Rgb::hex(0x6d3fa8),
+        fg: Rgb::hex(0xf4ecff),
+        muted: Rgb::hex(0xb9a8d6),
+        subtle: Rgb::hex(0x7f6b9f),
+        accent: Rgb::hex(0xb45cff),
+        on_accent: Rgb::hex(0x0b0614),
+        ok: Rgb::hex(0x7cf27a),
+        warn: Rgb::hex(0xfbbf24),
+        on_warn: Rgb::hex(0x1a1200),
+        danger: Rgb::hex(0xfb7185),
+    };
+
     const OBSIDIAN: Self = Self {
         bg: Rgb::hex(0x0c0c0c),
         panel: Rgb::hex(0x121212),
@@ -261,6 +280,7 @@ impl Theme {
             let key = key.trim().to_ascii_lowercase();
             if key == "preset" {
                 theme = match value.to_ascii_lowercase().as_str() {
+                    "indica" => Self::INDICA,
                     "ember" => Self::EMBER,
                     "obsidian" => Self::OBSIDIAN,
                     "paper" => Self::PAPER,
@@ -302,8 +322,8 @@ impl Theme {
 mod tests {
     use super::*;
 
-    const PRESETS: [&str; 9] = [
-        "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink",
+    const PRESETS: [&str; 10] = [
+        "indica", "ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink",
     ];
 
     #[test]

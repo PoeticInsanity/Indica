@@ -35,9 +35,9 @@ pub(crate) const HELPER_LOCK: &str = r"Global\VODKA-PcSetup-Helper";
 /// How long a helper waits for another one to finish.
 pub(crate) const LOCK_WAIT: Duration = Duration::from_secs(30);
 
-const PARENT: PCWSTR = w!(r"Software\VODKA\PcSetup");
+const PARENT: PCWSTR = w!(r"Software\Indica\PcSetup");
 const APPROVALS: PCWSTR = w!("Approvals");
-const APPROVALS_PATH: &str = r"Software\VODKA\PcSetup\Approvals";
+const APPROVALS_PATH: &str = r"Software\Indica\PcSetup\Approvals";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -292,7 +292,7 @@ mod tests {
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     const NONCE: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
-    const EXE: &str = r"D:\VODKA\vodka.exe";
+    const EXE: &str = r"D:\Indica\indica.exe";
 
     #[derive(Default)]
     struct Memory(Vec<(String, Approval)>);

@@ -1,5 +1,5 @@
 /* ============================================================================
- * VODKA Launcher Design Tokens
+ * Indica Launcher Design Tokens (Purple Haze edition, based on VODKA)
  * ----------------------------------------------------------------------------
  * Edit any block below (or use the in-app Palette Studio) to re-skin the
  * entire desktop launcher. Every surface, border, ink, control, and status
@@ -23,6 +23,24 @@
  * ============================================================================ */
 
 :root,
+:root[data-theme="indica"] {
+  color-scheme: dark;
+  --bg: #07040d;
+  --bg-elevated: #110918;
+  --surface: #1a0e26;
+  --surface-hover: #241434;
+  --border: #35204d;
+  --border-strong: #6d3fa8;
+  --fg: #f4ecff;
+  --fg-muted: #b9a8d6;
+  --fg-subtle: #7f6b9f;
+  --accent: #b45cff;
+  --accent-fg: #0b0614;
+  --ok: #7cf27a;
+  --warn: #fbbf24;
+  --danger: #fb7185;
+}
+
 :root[data-theme="ember"] {
   color-scheme: dark;
   --bg: #0c0b0a;

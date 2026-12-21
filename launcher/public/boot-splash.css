@@ -1,6 +1,6 @@
 html, body {
   margin: 0;
-  background: #0c0b0a;
+  background: #07040d;
 }
 
 .boot-splash {
@@ -9,35 +9,60 @@ html, body {
   z-index: 9999;
   display: grid;
   place-items: center;
-  background: linear-gradient(180deg, var(--bg-elevated, #141210), var(--bg, #0c0b0a) 55%);
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 38%, #2a1247 0%, #120a1d 36%, #07040d 72%);
   opacity: 1;
 }
 
+.boot-splash-glow {
+  position: absolute;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #b45cff38 0%, #7c3aed14 42%, transparent 70%);
+  filter: blur(18px);
+  pointer-events: none;
+}
+
 .boot-splash-lockup {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
+  padding: 24px;
   user-select: none;
   pointer-events: none;
 }
 
 .boot-splash-mark {
   display: block;
-  width: 124px;
-  height: 124px;
-  aspect-ratio: 360 / 363;
+  width: 116px;
+  height: 116px;
+  border-radius: 26px;
+  aspect-ratio: 1;
+  box-shadow:
+    0 0 32px #b45cff45,
+    0 12px 30px #0008;
 }
 
 .boot-splash-word {
-  font: italic 900 34px/1 Archivo, system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  color: var(--fg, #f5f2ee);
+  font: italic 900 40px/1 Archivo, system-ui, sans-serif;
+  letter-spacing: 0.045em;
+  color: #f4ecff;
+  text-shadow: 0 0 22px #b45cff70;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .boot-splash:not(.is-playing) .dawn-sky,
-  .boot-splash:not(.is-playing) .boot-splash-word {
-    opacity: 0;
-  }
+.boot-splash-edition {
+  font: 700 11px/1.2 Archivo, system-ui, sans-serif;
+  letter-spacing: 0.24em;
+  color: #c9b5ea;
+}
+
+.boot-splash-tagline {
+  max-width: 460px;
+  text-align: center;
+  font: italic 500 13px/1.45 Archivo, system-ui, sans-serif;
+  color: #9f8bc2;
 }

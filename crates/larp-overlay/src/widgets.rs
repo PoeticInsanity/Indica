@@ -18,57 +18,93 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
     canvas.text(Point::new(x, y), &label, style, colour);
 }
 
-/// The VODKA mark, a rounded square `size` wide.
+/// The Indica leaf mark, a rounded square `size` wide.
 pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
-    // Keep the two closed paths in the original SVG's coordinates.
-    enum Edge {
-        Line(i16, i16),
-        Quad(i16, i16, i16, i16),
-    }
-    use Edge::{Line, Quad};
-    const SQUARE: &[Edge] = &[
-        Line(588, 630), Quad(588, 545, 673, 545), Line(863, 545), Quad(948, 545, 948, 630),
-        Line(948, 823), Quad(948, 908, 863, 908), Line(673, 908), Quad(588, 908, 588, 823),
-    ];
-    const GLYPH: &[Edge] = &[
-        Line(622, 644), Quad(615, 621, 636, 621), Line(690, 621), Quad(708, 621, 715, 640),
-        Line(766, 780), Line(825, 655), Quad(852, 585, 916, 612), Quad(929, 619, 922, 632),
-        Quad(858, 618, 835, 671), Quad(882, 637, 907, 666), Quad(868, 655, 814, 716),
-        Quad(865, 681, 893, 696), Quad(853, 696, 798, 766), Quad(830, 734, 875, 732),
-        Line(818, 841), Quad(807, 861, 790, 861), Line(749, 861), Quad(721, 861, 708, 831),
-    ];
-    const STEPS: usize = 8;
     if !size.is_finite() || size <= 0.0 {
         return;
     }
-    // viewBox="588 545 360 363", centred in a square viewport.
-    let scale = size / 363.0;
-    let point = |x, y| Point::new(at.x + (f32::from(x) - 586.5) * scale, at.y + (f32::from(y) - 545.0) * scale);
-    let mut points = Vec::with_capacity(GLYPH.len() * STEPS);
-    for (path, colour) in [(SQUARE, theme.accent), (GLYPH, theme.on_accent)] {
-        points.clear();
-        let mut start = at;
-        for edge in path {
-            match *edge {
-                Line(x, y) => {
-                    start = point(x, y);
-                    points.push(start);
-                }
-                Quad(cx, cy, x, y) => {
-                    let control = point(cx, cy);
-                    let end = point(x, y);
-                    for i in 1..=STEPS {
-                        let t = i as f32 / STEPS as f32;
-                        let u = 1.0 - t;
-                        let quad = |a, b, c| u * u * a + 2.0 * u * t * b + t * t * c;
-                        points.push(Point::new(quad(start.x, control.x, end.x), quad(start.y, control.y, end.y)));
-                    }
-                    start = end;
-                }
+    let scale = size / 128.0;
+    let frame = Rect::new(at.x, at.y, size, size);
+    canvas.rounded(frame, 28.0 * scale, theme.on_accent);
+    canvas.outline(frame, 28.0 * scale, (1.5 * scale).max(1.0), theme.line_strong);
+
+    // The seven-leaflet Indica icon, ported from `launcher/public/brand/indica-icon.svg`.
+    // One canonical central leaflet (86 units tall) is scaled for the fan.
+    const LEAF_START: (f32, f32) = (0.0, 2.0);
+    const LEAF_CURVES: [[f32; 6]; 8] = [
+        [-6.45, -6.88, -14.19, -13.76, -13.42, -22.36],
+        [-24.51, -29.24, -24.51, -34.40, -14.96, -37.84],
+        [-26.32, -47.30, -23.74, -53.32, -11.87, -58.48],
+        [-14.19, -68.80, -5.68, -79.12, 0.00, -86.00],
+        [5.68, -79.12, 14.19, -68.80, 11.87, -58.48],
+        [23.74, -53.32, 26.32, -47.30, 14.96, -37.84],
+        [24.51, -34.40, 24.51, -29.24, 13.42, -22.36],
+        [14.19, -13.76, 6.45, -6.88, 0.00, 0.00],
+    ];
+    const VEINS: [[(f32, f32); 2]; 5] = [
+        [(0.0, -0.02), (0.0, -75.68)],
+        [(0.0, -0.20), (-14.19, -39.56)],
+        [(0.0, -0.20), (14.19, -39.56)],
+        [(0.0, -0.40), (-11.87, -56.76)],
+        [(0.0, -0.40), (11.87, -56.76)],
+    ];
+    const LEAFLETS: [(f32, f32); 7] = [
+        (-64.0, 42.0 / 86.0),
+        (-43.0, 58.0 / 86.0),
+        (-22.0, 74.0 / 86.0),
+        (0.0, 1.0),
+        (22.0, 74.0 / 86.0),
+        (43.0, 58.0 / 86.0),
+        (64.0, 42.0 / 86.0),
+    ];
+    const STEPS: usize = 8;
+    let leaf_point = |x: f32, y: f32, angle: f32| -> Point {
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let ly = y - 14.0;
+        let rx = x * cos - ly * sin;
+        let ry = x * sin + ly * cos;
+        let vx = 64.0 + 0.86 * rx;
+        let vy = 104.0 + 0.86 * ry;
+        Point::new(at.x + vx * scale, at.y + vy * scale)
+    };
+    let vein_stroke = (1.45 * scale).max(0.8);
+    for &(angle, factor) in &LEAFLETS {
+        let start = (LEAF_START.0 * factor, LEAF_START.1 * factor);
+        let mut points = Vec::with_capacity(LEAF_CURVES.len() * STEPS + 1);
+        points.push(leaf_point(start.0, start.1, angle));
+        let mut current = start;
+        for curve in LEAF_CURVES {
+            let [c1x, c1y, c2x, c2y, ex, ey] = curve.map(|value| value * factor);
+            for step in 1..=STEPS {
+                let t = step as f32 / STEPS as f32;
+                let u = 1.0 - t;
+                let x = u * u * u * current.0 + 3.0 * u * u * t * c1x + 3.0 * u * t * t * c2x + t * t * t * ex;
+                let y = u * u * u * current.1 + 3.0 * u * u * t * c1y + 3.0 * u * t * t * c2y + t * t * t * ey;
+                points.push(leaf_point(x, y, angle));
             }
+            current = (ex, ey);
         }
-        canvas.polygon(&points, colour);
+        canvas.polygon(&points, theme.accent);
+        for [(x0, y0), (x1, y1)] in VEINS {
+            let from = leaf_point(x0 * factor, y0 * factor, angle);
+            let to = leaf_point(x1 * factor, y1 * factor, angle);
+            canvas.line(&[from, to], vein_stroke, theme.ok);
+        }
     }
+    // Stem below the fan: `M 0 0 C -2 10 2 18 0 28`.
+    let stem_point = |x: f32, y: f32| -> Point {
+        Point::new(at.x + (64.0 + 0.86 * x) * scale, at.y + (104.0 + 0.86 * y) * scale)
+    };
+    let mut stem = Vec::with_capacity(STEPS + 1);
+    let (c1, c2, end) = ((-2.0, 10.0), (2.0, 18.0), (0.0, 28.0));
+    for step in 0..=STEPS {
+        let t = step as f32 / STEPS as f32;
+        let u = 1.0 - t;
+        let x = 3.0 * u * u * t * c1.0 + 3.0 * u * t * t * c2.0 + t * t * t * end.0;
+        let y = 3.0 * u * u * t * c1.1 + 3.0 * u * t * t * c2.1 + t * t * t * end.1;
+        stem.push(stem_point(x, y));
+    }
+    canvas.line(&stem, (3.2 * 0.86 * scale).max(1.0), theme.ok);
 }
 
 const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);

@@ -27,6 +27,7 @@
 //! the menu (`larp_game::settings::Setting::at_launch`).
 
 mod file;
+mod held;
 mod menu;
 mod panels;
 
@@ -202,6 +203,29 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 /// A change waits for the manager's update: the one thing the update's
 /// hook reads while none does.
 static QUEUED: AtomicBool = AtomicBool::new(false);
+/// `rt_local_shadows` at the title's first apply + 1 (`0` = not applied yet;
+/// `1` = booted off/low). Turning `rt_local_shadows` on mid-run when its pool
+/// booted with 1 slot causes an OOB read crash.
+static RT_LOCAL_BOOT: AtomicU32 = AtomicU32::new(0);
+
+fn rt_local_booted_off() -> bool {
+    RT_LOCAL_BOOT.load(Ordering::Relaxed) == 1
+}
+
+/// Marks the booted `rt_local_shadows` quality so 1 alone means booted off/low.
+fn rt_local_boot_mark(value: f64) -> u32 {
+    (value.round().max(0.0) as u32).saturating_add(1)
+}
+
+/// Holds `rt_local_shadows` off for the rest of the run when the pool booted
+/// with 1 slot, whatever is asked later.
+fn hold_local_boot(key: &str, value: Option<f64>, booted_off: bool) -> Option<f64> {
+    if key == "rt_local_shadows" && booted_off {
+        value.map(|v| if v > 0.0 { 0.0 } else { v })
+    } else {
+        value
+    }
+}
 
 // Whole degrees, with zero reserved for the game's own camera. The camera
 // reads this on its hot path, including during an uncommitted F10 preview.
@@ -1151,11 +1175,29 @@ pub unsafe fn applying(block: *mut u8) {
                 {
                     o.title = Some(was);
                 }
+                // A retail value that breaks the picture is held (`held`).
+                if let Some(v) = held::value(o.def.key, None, o.title)
+                    && v != was
+                {
+                    // SAFETY: as above, and writable (the caller).
+                    unsafe { put(block, o.def.target, v) };
+                    if first {
+                        ours.push(format!(
+                            "{} {} (held; the title's {})",
+                            o.def.key,
+                            o.number(v),
+                            o.number(was)
+                        ));
+                    }
+                }
             }
             Some(v) => {
                 if first {
                     o.title = Some(was);
                 }
+                let v = held::value(o.def.key, Some(v), o.title).unwrap_or(v);
+                // Guard the rt_local_shadows boot pool: if it booted off, hold off this run.
+                let v = hold_local_boot(o.def.key, Some(v), rt_local_booted_off()).unwrap_or(v);
                 // SAFETY: as above, and writable (the caller).
                 unsafe { put(block, o.def.target, v) };
                 if first {
@@ -1171,6 +1213,12 @@ pub unsafe fn applying(block: *mut u8) {
                         "frame rate     the title's settings held a cap of {was} frames a second: made {v} (LARP_FRAME_RATE)"
                     );
                 }
+            }
+        }
+        if first && o.def.key == "rt_local_shadows" {
+            // SAFETY: the caller's block, after our value has gone in.
+            if let Some(v) = unsafe { get(block, o.def.target) } {
+                RT_LOCAL_BOOT.store(rt_local_boot_mark(v), Ordering::Relaxed);
             }
         }
     }
@@ -2402,5 +2450,20 @@ mod tests {
         }
         assert_eq!(parse(def, "0.75").unwrap(), Some(1), "a number names its choice too");
         assert_eq!(parse(def, "0.25"), Some(Some(3)));
+    }
+
+    #[test]
+    fn rt_local_shadows_boot_guard_holds_a_low_boot_off() {
+        assert_eq!(rt_local_boot_mark(0.0), 1);
+        assert_eq!(rt_local_boot_mark(1.0), 2);
+        assert_eq!(rt_local_boot_mark(2.0), 3);
+        assert_eq!(rt_local_boot_mark(3.0), 4);
+        assert_eq!(rt_local_boot_mark(-1.0), 1);
+        assert_eq!(hold_local_boot("rt_local_shadows", Some(2.0), true), Some(0.0));
+        assert_eq!(hold_local_boot("rt_local_shadows", Some(1.0), true), Some(0.0));
+        assert_eq!(hold_local_boot("rt_local_shadows", Some(0.0), true), Some(0.0));
+        assert_eq!(hold_local_boot("rt_local_shadows", Some(2.0), false), Some(2.0));
+        assert_eq!(hold_local_boot("rt_local_shadows", None, true), None);
+        assert_eq!(hold_local_boot("shadow_quality", Some(2.0), true), Some(2.0));
     }
 }
