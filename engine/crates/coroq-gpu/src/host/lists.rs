@@ -459,6 +459,7 @@ impl HostList {
                         .ok()?;
                 }
                 crate::memory::host_pools::committed(Pool::Diagnostics, &readback, back.as_ref()?);
+                crate::memory::host_pools::query_heap(heap.as_ref()?, STAMPS);
                 Some((heap?, back?))
             })
             .as_ref()

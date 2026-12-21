@@ -112,6 +112,7 @@ fn make(device: &ID3D12Device) -> Result<Pass, String> {
         })
     }
     .map_err(|e| format!("its view heap ({e})"))?;
+    crate::memory::host_pools::descriptor_heap(device, &views);
     let (cpu, gpu, step) = unsafe {
         (
             views.GetCPUDescriptorHandleForHeapStart().ptr,

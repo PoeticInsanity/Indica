@@ -103,6 +103,7 @@ fn make(device: &ID3D12Device) -> windows::core::Result<Pass> {
                 NodeMask: 0,
             })?;
         crate::host::name(&views, || "uniform light views".into());
+        crate::memory::host_pools::descriptor_heap(device, &views);
         Ok(Pass {
             cpu: views.GetCPUDescriptorHandleForHeapStart().ptr,
             gpu: views.GetGPUDescriptorHandleForHeapStart().ptr,

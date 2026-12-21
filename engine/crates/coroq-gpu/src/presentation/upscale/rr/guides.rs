@@ -122,6 +122,7 @@ fn make_pass() -> Result<Pass, String> {
         })
     }
     .map_err(|e| format!("its view heap ({e})"))?;
+    crate::memory::host_pools::descriptor_heap(device, &views);
     let guides = pipeline(device, &root, false)?;
     let (cpu, gpu, step) = unsafe {
         (views.GetCPUDescriptorHandleForHeapStart().ptr, views.GetGPUDescriptorHandleForHeapStart().ptr, device.GetDescriptorHandleIncrementSize(kind))

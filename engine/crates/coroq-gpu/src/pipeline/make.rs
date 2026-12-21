@@ -473,6 +473,10 @@ pub(crate) fn kept_counts() -> [u64; 3] {
     [KEPT_FOR_DRAWS.load(Ordering::Relaxed), KEPT_COMPUTE.load(Ordering::Relaxed), RELEASED.load(Ordering::Relaxed)]
 }
 
+pub(crate) fn live_count() -> u64 {
+    KEPT_FOR_DRAWS.load(Ordering::Relaxed) + KEPT_COMPUTE.load(Ordering::Relaxed)
+}
+
 static DONE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
 const WAIT_BUDGET: Duration = Duration::from_millis(500);

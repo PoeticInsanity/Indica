@@ -155,6 +155,7 @@ impl PlaneCompositor {
                 Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
                 NodeMask: 0,
             })?;
+            crate::memory::host_pools::descriptor_heap(device, &views);
             Ok(PlaneCompositor {
                 cpu: views.GetCPUDescriptorHandleForHeapStart().ptr,
                 gpu: views.GetGPUDescriptorHandleForHeapStart().ptr,

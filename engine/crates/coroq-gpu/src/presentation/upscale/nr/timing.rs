@@ -65,6 +65,7 @@ impl Timer {
         };
         let mut heap = None;
         unsafe { host.device.CreateQueryHeap(&desc, &mut heap) }.ok()?;
+        crate::memory::host_pools::query_heap(heap.as_ref()?, desc.Count);
         Some(Self {
             heap: heap?,
             readback: host.read_back_buffer(crate::memory::host_pools::Pool::FrameGen, 32)?,

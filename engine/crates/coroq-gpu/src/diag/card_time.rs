@@ -179,6 +179,7 @@ fn stamps(count: u32) -> Option<TimestampHeap> {
         back.as_ref()?.Map(0, None, Some(&mut at)).ok()?;
     }
     crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Diagnostics, &readback, back.as_ref()?);
+    crate::memory::host_pools::query_heap(heap.as_ref()?, count);
     Some(TimestampHeap { heap: heap?, back: back?, at: at.cast(), count })
 }
 

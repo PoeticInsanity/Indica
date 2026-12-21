@@ -236,6 +236,7 @@ impl Context {
                     NodeMask: 0,
                 })
                 .map_err(|e| format!("no descriptor heap for Frame Warp ({e})"))?;
+            crate::memory::host_pools::descriptor_heap(&host.device, &heap);
             (heap, host.device.GetDescriptorHandleIncrementSize(kind) as usize)
         };
         let none = || "a texture for Frame Warp could not be made".to_owned();

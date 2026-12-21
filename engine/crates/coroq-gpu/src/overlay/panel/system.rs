@@ -290,7 +290,7 @@ impl Sampler {
             pools: Vec::new(),
             pools_rest: 0,
             textures: None,
-            pipelines: crate::pipeline::host_counts(),
+            pipelines: crate::pipeline::panel_counts(),
             reflex: None,
             anti_lag: None,
             xell: None,

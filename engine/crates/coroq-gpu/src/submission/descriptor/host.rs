@@ -174,7 +174,7 @@ impl HostHeap {
             if !sampler {
                 host.log_video_memory(&format!("right before a view heap of {count} is made"));
             }
-            let heap = unsafe {
+            let heap: windows::core::Result<ID3D12DescriptorHeap> = unsafe {
                 host.device
                     .CreateDescriptorHeap(&D3D12_DESCRIPTOR_HEAP_DESC {
                         Type: kind,
@@ -183,6 +183,9 @@ impl HostHeap {
                         NodeMask: 0,
                     })
             };
+            if let Ok(made) = &heap {
+                crate::memory::host_pools::descriptor_heap(&host.device, made);
+            }
             if !sampler {
                 host.log_video_memory("right after that view heap is made");
             }

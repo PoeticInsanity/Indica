@@ -247,7 +247,9 @@ impl Buffer {
                 .map_err(|e| tracing::warn!(error = %e, bytes, "overlay: no buffer on the card for the glass"))
                 .ok()?;
         }
-        Some(Buffer { resource: made?, mapped: std::ptr::null_mut(), bytes: bytes.max(256) })
+        let resource = made?;
+        crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Diagnostics, &heap, &resource);
+        Some(Buffer { resource, mapped: std::ptr::null_mut(), bytes: bytes.max(256) })
     }
 
     pub(in crate::overlay) fn address(&self) -> u64 {

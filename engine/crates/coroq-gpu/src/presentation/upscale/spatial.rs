@@ -247,6 +247,7 @@ impl NisScaler {
                     NodeMask: 0,
                 })
                 .map_err(|e| format!("its heap ({e})"))?;
+            crate::memory::host_pools::descriptor_heap(device, &views);
             Ok(NisScaler {
                 cpu: views.GetCPUDescriptorHandleForHeapStart().ptr,
                 gpu: views.GetGPUDescriptorHandleForHeapStart().ptr,

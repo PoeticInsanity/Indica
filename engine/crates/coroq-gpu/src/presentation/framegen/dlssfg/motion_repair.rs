@@ -247,6 +247,7 @@ impl Scratch {
                     NodeMask: 0,
                 })
                 .ok()?;
+            crate::memory::host_pools::descriptor_heap(device, &views);
             let start = views.GetCPUDescriptorHandleForHeapStart().ptr;
             let step = device.GetDescriptorHandleIncrementSize(kind);
             for (pass, (write, write_format)) in work

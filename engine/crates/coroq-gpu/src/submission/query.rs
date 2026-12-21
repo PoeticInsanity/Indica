@@ -378,6 +378,7 @@ fn make_chunk() -> Option<HostQueryChunk> {
     }
     count(QUERY_CHUNKS, 1);
     crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &readback, back.as_ref()?);
+    crate::memory::host_pools::query_heap(heap.as_ref()?, CHUNK_SLOTS);
     crate::host::name(back.as_ref()?, || "host occlusion query results".into());
     Some(HostQueryChunk { heap: heap?, back: back?, data: data.cast() })
 }

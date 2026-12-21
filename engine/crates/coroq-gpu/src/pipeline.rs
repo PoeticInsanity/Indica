@@ -688,6 +688,13 @@ pub(crate) fn kept_pipelines() -> [u64; 3] {
     make::kept_counts()
 }
 
+pub(crate) use make::live_count as live_host_count;
+
+pub(crate) fn panel_counts() -> [u64; 4] {
+    let [_, _, making, waiting] = host_counts();
+    [live_host_count(), 0, making, waiting]
+}
+
 #[cfg(feature = "diagnostics")]
 static DROPS_BY_REASON: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 

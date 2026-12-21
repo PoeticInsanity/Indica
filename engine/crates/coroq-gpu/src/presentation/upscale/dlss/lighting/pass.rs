@@ -189,6 +189,7 @@ pub(in crate::presentation::upscale) fn typed_views<const R: usize, const W: usi
                 Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
                 NodeMask: 0,
             })?;
+        crate::memory::host_pools::descriptor_heap(device, &heap);
         let step = device.GetDescriptorHandleIncrementSize(kind) as usize;
         let cpu = |i: usize| D3D12_CPU_DESCRIPTOR_HANDLE {
             ptr: heap.GetCPUDescriptorHandleForHeapStart().ptr + i * step,

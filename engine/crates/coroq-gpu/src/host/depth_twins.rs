@@ -74,6 +74,7 @@ fn overflow_views(host: &Host, step: u32, count: u32) -> windows::core::Result<O
             Flags: D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE,
             NodeMask: 0,
         })?;
+        crate::memory::host_pools::descriptor_heap(&host.device, &heap);
         Ok(OverflowViews {
             cpu: heap.GetCPUDescriptorHandleForHeapStart().ptr,
             gpu: heap.GetGPUDescriptorHandleForHeapStart().ptr,
@@ -99,6 +100,7 @@ fn init_depth_restore() -> Option<&'static DepthRestore> {
                     NodeMask: 0,
                 })
                 .ok()?;
+            crate::memory::host_pools::descriptor_heap(&host.device, &views);
             Some(DepthRestore {
                 cpu: views.GetCPUDescriptorHandleForHeapStart().ptr,
                 gpu: views.GetGPUDescriptorHandleForHeapStart().ptr,

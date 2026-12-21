@@ -150,6 +150,7 @@ impl Stamped {
         let back = back.ok_or_else(windows::core::Error::empty)?;
         unsafe { back.Map(0, None, Some(&mut mapped))? };
         crate::memory::host_pools::committed(crate::memory::host_pools::Pool::ReadBack, &readback, &back);
+        crate::memory::host_pools::query_heap(&heap, count);
         let resolve = (0..SLOTS)
             .map(|_| -> windows::core::Result<(ID3D12CommandAllocator, ID3D12GraphicsCommandList)> {
                 unsafe {

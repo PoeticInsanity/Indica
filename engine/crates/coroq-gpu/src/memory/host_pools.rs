@@ -403,6 +403,117 @@ impl Tag {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(usize)]
+enum Outside {
+    DescriptorHeaps = 0,
+    QueryHeaps,
+}
+
+const OUTSIDE: [Outside; 2] = [Outside::DescriptorHeaps, Outside::QueryHeaps];
+
+impl Outside {
+    fn name(self) -> &'static str {
+        match self {
+            Outside::DescriptorHeaps => "descriptor heaps the shaders see",
+            Outside::QueryHeaps => "query heaps",
+        }
+    }
+}
+
+static OUTSIDE_COUNTS: [[AtomicU64; 2]; 2] = [const { [const { AtomicU64::new(0) }; 2] }; 2];
+
+const OUTSIDE_KEY: GUID = GUID::from_u128(0x6f3c_9a17_e2d4_4b08_8c51_a7e0_3d92_b46f);
+
+#[repr(C)]
+struct OutsideTag {
+    methods: &'static Methods,
+    refs: AtomicU32,
+    kind: Outside,
+    bytes: u64,
+}
+
+static OUTSIDE_METHODS: Methods =
+    Methods { query: OutsideTag::query, add_ref: OutsideTag::add_ref, release: OutsideTag::release };
+
+impl OutsideTag {
+    unsafe extern "system" fn query(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+        if out.is_null() {
+            return windows::Win32::Foundation::E_POINTER;
+        }
+        unsafe {
+            if !iid.is_null() && *iid == IUnknown::IID {
+                OutsideTag::add_ref(this);
+                *out = this;
+                return windows::Win32::Foundation::S_OK;
+            }
+            *out = std::ptr::null_mut();
+        }
+        windows::Win32::Foundation::E_NOINTERFACE
+    }
+
+    unsafe extern "system" fn add_ref(this: *mut c_void) -> u32 {
+        unsafe { &*this.cast::<OutsideTag>() }.refs.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    unsafe extern "system" fn release(this: *mut c_void) -> u32 {
+        let left = unsafe { &*this.cast::<OutsideTag>() }.refs.fetch_sub(1, Ordering::AcqRel) - 1;
+        if left == 0 {
+            let tag = unsafe { Box::from_raw(this.cast::<OutsideTag>()) };
+            let counts = &OUTSIDE_COUNTS[tag.kind as usize];
+            counts[0].fetch_sub(tag.bytes, Ordering::Relaxed);
+            counts[1].fetch_sub(1, Ordering::Relaxed);
+        }
+        left
+    }
+}
+
+fn tag_outside(object: &ID3D12Object, kind: Outside, bytes: u64) {
+    let tag = Box::into_raw(Box::new(OutsideTag { methods: &OUTSIDE_METHODS, refs: AtomicU32::new(1), kind, bytes }));
+    let unknown = unsafe { IUnknown::from_raw(tag.cast()) };
+    let counts = &OUTSIDE_COUNTS[kind as usize];
+    counts[0].fetch_add(bytes, Ordering::Relaxed);
+    counts[1].fetch_add(1, Ordering::Relaxed);
+    if let Err(e) = unsafe { object.SetPrivateDataInterface(&OUTSIDE_KEY, &unknown) }
+        && UNTAGGED.fetch_add(1, Ordering::Relaxed) == 0
+    {
+        tracing::warn!(error = %e, kind = kind.name(), bytes, "memory account: a host object takes no private data and is not counted (said once; counted)");
+    }
+}
+
+pub(crate) fn descriptor_heap(device: &ID3D12Device, heap: &ID3D12DescriptorHeap) {
+    let desc = unsafe { heap.GetDesc() };
+    if (desc.Flags & D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE).0 != 0 {
+        let step = unsafe { device.GetDescriptorHandleIncrementSize(desc.Type) };
+        tag_outside(heap, Outside::DescriptorHeaps, u64::from(desc.NumDescriptors) * u64::from(step));
+    }
+}
+
+pub(crate) fn query_heap(heap: &ID3D12QueryHeap, count: u32) {
+    tag_outside(heap, Outside::QueryHeaps, u64::from(count) * 8);
+}
+
+fn outside_now(kind: Outside) -> [u64; 2] {
+    let counts = &OUTSIDE_COUNTS[kind as usize];
+    [counts[0].load(Ordering::Relaxed), counts[1].load(Ordering::Relaxed)]
+}
+
+fn outside_text() -> String {
+    let parts: Vec<String> = OUTSIDE
+        .iter()
+        .filter_map(|&kind| {
+            let [bytes, objects] = outside_now(kind);
+            let size = if bytes >= 1 << 20 { format!("{} MB", bytes >> 20) } else { format!("{} KB", bytes >> 10) };
+            (objects > 0).then(|| format!("{} {size} in {objects}", kind.name()))
+        })
+        .collect();
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" (of it, by their capacity: {})", parts.join(", "))
+    }
+}
+
 pub(crate) struct Account {
     pub(crate) pools: [[u64; 2]; N],
     pub(crate) free: [u64; 2],
@@ -501,12 +612,13 @@ fn text(groups: Option<[[u64; 4]; 2]>, passed: bool) -> String {
             format!(
                 "the system's count: the card's own memory in use {} of a budget of {}, the PC's shared with the card in \
                  use {} of {}; on the card and in no pool (the runtime's and the driver's, DLSS's, the swap chain, \
-                 pipelines, descriptor heaps): {}{}",
+                 pipelines, descriptor heaps): {}{}{}",
                 mb(own[1]),
                 mb(own[0]),
                 mb(shared[1]),
                 mb(shared[0]),
                 (own[1] as i64 - card as i64 - ballast as i64) / (1 << 20),
+                outside_text(),
                 if ballast > 0 { format!("; the test ballast on the card {} (left out of the line)", mb(ballast)) } else { String::new() }
             )
         },
