@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 mod blocks;
+mod spans;
 
 use blocks::{BlockSet, Peers};
+use spans::SPANS;
 
 pub(crate) const PAGE: usize = 64 << 10;
 const KERNEL_PAGE: usize = 4096;
@@ -380,22 +382,9 @@ fn locked<T>(lock: &'static Mutex<T>, which: usize) -> std::sync::MutexGuard<'st
 }
 
 pub(crate) fn locks_state() -> (bool, bool, String) {
-    let mut text = String::new();
     let guards_held = matches!(GUARDS.try_lock(), Err(std::sync::TryLockError::WouldBlock));
     let journal_held = matches!(JOURNAL.try_lock(), Err(std::sync::TryLockError::WouldBlock));
-    match SPANS.try_lock() {
-        Ok(s) => {
-            text += &format!(
-                "reads in place {} (first {:x?}), changes of mapping {:x?}, threads waiting {}",
-                s.reads.len(),
-                s.reads.iter().take(6).collect::<Vec<_>>(),
-                s.changes.iter().take(6).collect::<Vec<_>>(),
-                s.waiting
-            );
-        }
-        Err(_) => text += "the spans' lock held",
-    }
-    (guards_held, journal_held, text)
+    (guards_held, journal_held, SPANS.state())
 }
 
 fn guard(start: usize, end: usize) -> Option<Vec<usize>> {
@@ -825,66 +814,6 @@ pub fn kernel_wrote(at: usize, len: usize) {
     write_told(at, len);
 }
 
-struct Spans {
-    next: u64,
-    reads: Vec<(u64, usize, usize)>,
-    changes: Vec<(u64, usize, usize, bool)>,
-    waiting: usize,
-}
-
-static SPANS: Mutex<Spans> = Mutex::new(Spans {
-    next: 0,
-    reads: Vec::new(),
-    changes: Vec::new(),
-    waiting: 0,
-});
-
-static SPANS_LEFT: std::sync::Condvar = std::sync::Condvar::new();
-
-fn spans() -> std::sync::MutexGuard<'static, Spans> {
-    SPANS.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn spans_wait(
-    mut s: std::sync::MutexGuard<'static, Spans>,
-    what: crate::diag::stall::Doing,
-    at: usize,
-) -> std::sync::MutexGuard<'static, Spans> {
-    let _noted = crate::diag::stall::doing(what, at as u64);
-    s.waiting += 1;
-    let mut s = SPANS_LEFT.wait(s).unwrap_or_else(|e| e.into_inner());
-    s.waiting -= 1;
-    s
-}
-
-fn meet(a: usize, b: usize, c: usize, d: usize) -> bool {
-    a < d && c < b
-}
-
-impl Spans {
-    fn read(&mut self, at: usize, end: usize) -> Span {
-        self.next += 1;
-        self.reads.push((self.next, at, end));
-        Span(self.next, false)
-    }
-}
-
-struct Span(u64, bool);
-
-impl Drop for Span {
-    fn drop(&mut self) {
-        let mut s = spans();
-        if self.1 {
-            s.changes.retain(|c| c.0 != self.0);
-        } else if let Some(i) = s.reads.iter().position(|r| r.0 == self.0) {
-            s.reads.swap_remove(i);
-        }
-        if s.waiting > 0 {
-            SPANS_LEFT.notify_all();
-        }
-    }
-}
-
 pub(crate) static REMAPS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
 pub(crate) static VIEW_CALLS: [std::sync::atomic::AtomicU64; 12] = [const { std::sync::atomic::AtomicU64::new(0) }; 12];
@@ -948,18 +877,17 @@ fn install_gap() {
         if (what != READ && what != WRITE) || at < CHANGED[0].load(Relaxed) || at >= CHANGED[1].load(Relaxed) {
             return EXCEPTION_CONTINUE_SEARCH;
         }
-        let held = |s: &Spans| s.changes.iter().any(|c| c.1 <= at && at < c.2);
-        let mut s = spans();
-        if held(&s) {
-            while held(&s) {
-                s = spans_wait(s, crate::diag::stall::Doing::Handler, at);
+        let mut list = SPANS.list();
+        if list.changing(at) {
+            while list.changing(at) {
+                list = SPANS.wait(list, crate::diag::stall::Doing::Handler, at);
             }
-            drop(s);
+            drop(list);
             VIEW_CALLS[6].fetch_add(1, Relaxed);
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         let again = accessible(at, what == WRITE);
-        drop(s);
+        drop(list);
         if again {
             VIEW_CALLS[7].fetch_add(1, Relaxed);
             EXCEPTION_CONTINUE_EXECUTION
@@ -974,7 +902,7 @@ fn install_gap() {
 }
 
 pub struct Remapping {
-    _held: Span,
+    _held: spans::Entry,
     since: std::time::Instant,
 }
 
@@ -992,22 +920,7 @@ pub fn title_memory_remapping(at: usize, len: usize) -> Remapping {
     CHANGED[1].fetch_max(at.saturating_add(len), Relaxed);
     CHANGING.set(CHANGING.get() + 1);
     let started = std::time::Instant::now();
-    let held = {
-        let end = at.saturating_add(len);
-        let mut s = spans();
-        s.next += 1;
-        let id = s.next;
-        s.changes.push((id, at, end, false));
-        while s.reads.iter().any(|r| meet(r.1, r.2, at, end))
-            || s.changes.iter().any(|c| c.3 && meet(c.1, c.2, at, end))
-        {
-            s = spans_wait(s, crate::diag::stall::Doing::ChangeWait, at);
-        }
-        if let Some(c) = s.changes.iter_mut().find(|c| c.0 == id) {
-            c.3 = true;
-        }
-        Span(id, true)
-    };
+    let held = SPANS.change(at, at.saturating_add(len));
     REMAPS[0].fetch_add(1, Relaxed);
     REMAPS[1].fetch_add(started.elapsed().as_micros() as u64, Relaxed);
     Remapping {
@@ -1016,24 +929,14 @@ pub fn title_memory_remapping(at: usize, len: usize) -> Remapping {
     }
 }
 
-pub struct Reading(#[allow(dead_code)] Span);
+pub struct Reading(#[allow(dead_code)] spans::Read);
 
 pub fn title_memory_reading(at: usize, len: usize) -> Reading {
-    let end = at.saturating_add(len);
-    let mut s = spans();
-    while s.changes.iter().any(|c| meet(c.1, c.2, at, end)) {
-        s = spans_wait(s, crate::diag::stall::Doing::ReadingWait, at);
-    }
-    Reading(s.read(at, end))
+    Reading(SPANS.read(spans::own_slot(), at, at.saturating_add(len)))
 }
 
 pub fn title_memory_reading_now(at: usize, len: usize) -> Option<Reading> {
-    let end = at.saturating_add(len);
-    let mut s = spans();
-    if s.changes.iter().any(|c| meet(c.1, c.2, at, end)) {
-        return None;
-    }
-    Some(Reading(s.read(at, end)))
+    SPANS.read_now(spans::own_slot(), at, at.saturating_add(len)).map(Reading)
 }
 
 pub fn title_memory_remapped(at: usize, len: usize) {
