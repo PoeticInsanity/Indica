@@ -1743,15 +1743,17 @@ impl Lane {
 }
 
 fn staging_charge(request: &Request, large_plain: bool) -> u64 {
-    if request.options & OPT_MEMORY_SOURCE != 0 {
-        return 0;
-    }
     let size = u64::from(request.source_size);
     let buffered = request.options & (OPT_ZLIB | OPT_BCPACK) != 0;
-    if buffered || (large_plain && size > PLAIN_UNCOUNTED) {
-        size
+    let counted = buffered || (large_plain && size > PLAIN_UNCOUNTED);
+    let source = if request.options & OPT_MEMORY_SOURCE == 0 && counted { size } else { 0 };
+    if request.options & OPT_ZLIB != 0
+        && request.options & OPT_BCPACK != 0
+        && request.intermediate_size as usize > scratch::RETAIN_CAP
+    {
+        source + u64::from(request.intermediate_size)
     } else {
-        0
+        source
     }
 }
 
@@ -3073,6 +3075,43 @@ mod scheduling_tests {
         lanes.finish(1, job.seq, job.staging, Ok(()));
         assert!(!writes_into(&lanes, 0x800000, 1));
         assert!(writes_into(&lanes, 0x1000, 1));
+    }
+
+    #[test]
+    fn oversized_two_stage_inflates_share_staging_even_for_borrowed_sources() {
+        let request = Request {
+            options: OPT_ZLIB | 2,
+            destination: std::ptr::null_mut(),
+            _page_offset: 0,
+            destination_size: 1 << 20,
+            source: std::ptr::null(),
+            offset: 0,
+            source_size: 1 << 20,
+            intermediate_size: 12 << 20,
+            tag: 0,
+            name: std::ptr::null(),
+        };
+        assert_eq!(staging_charge(&request, false), 13 << 20);
+        assert_eq!(staging_charge(&Request { options: OPT_ZLIB, ..request }, false), 1 << 20);
+        assert_eq!(staging_charge(&Request { options: 2, ..request }, false), 1 << 20);
+        assert_eq!(staging_charge(&Request { intermediate_size: 8 << 20, ..request }, false), 1 << 20);
+        let borrowed = Request { options: request.options | OPT_MEMORY_SOURCE, ..request };
+        assert_eq!(staging_charge(&borrowed, true), 12 << 20);
+        let mut lanes = Lanes::new(false);
+        lanes.staging = 8 << 20;
+        lanes.lanes.insert(1, Lane::new(0, 8, false));
+        for req in [borrowed, request] {
+            lanes.lanes[&1].hold(Command::Read(QueuedRead::fixture(req)));
+        }
+        lanes.submit(1);
+        let first = lanes.start().unwrap();
+        assert_eq!(first.staging, 12 << 20);
+        assert!(lanes.start().is_none());
+        lanes.finish(1, first.seq, first.staging, Err(E_OUTOFMEMORY));
+        let next = lanes.start().unwrap();
+        assert_eq!(next.staging, 13 << 20);
+        lanes.finish(1, next.seq, next.staging, Ok(()));
+        assert_eq!(lanes.staged, 0);
     }
 
     #[test]
