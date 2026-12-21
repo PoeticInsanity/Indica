@@ -878,7 +878,7 @@ internal sealed partial class Shell {
     void RefreshWarm() {
         SayShaders();
         if (working || stage == null) return;
-        if (page == "warmup" || page == "details" || page == "library") RenderPage(false);
+        if (page == "warmup" || page == "details" || page == "library" || SetupShowsShaders) RenderPage(false);
         RefreshRail();
     }
     void UpdateWarm() {

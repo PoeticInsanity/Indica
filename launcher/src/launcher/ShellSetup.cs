@@ -74,6 +74,7 @@ internal sealed partial class Shell {
         if (hint != null) bar.Children.Add(hint); else bar.Children.Add(new Border());
         body.Children.Add(bar);
     }
+    bool SetupShowsShaders { get { return page == "setup" && setupStep == SetupIndex("shaders"); } }
     void Step(int next) { setupStep = next; if (next == SetupIndex("pc")) Guard(AdviseConsole); RenderPage(true); }
 
     void SetupGame(Panel body) {
