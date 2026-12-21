@@ -649,6 +649,15 @@ fn next_job(batches: &mut Vec<WideBatch>) -> Option<Job> {
     job
 }
 
+fn wide_threads(asked: Option<usize>, usable: usize, hybrid: Option<(usize, usize)>) -> (usize, usize) {
+    let share = |processors: usize| (processors / 4).clamp(2, 6);
+    match (asked, hybrid) {
+        (Some(n), _) => (n, n),
+        (None, Some((frame, slower))) => (share(frame), share((frame + slower).min(usable))),
+        (None, None) => (share(usable), share(usable)),
+    }
+}
+
 fn workers() -> &'static Workers {
     static WORKERS: std::sync::OnceLock<Workers> = std::sync::OnceLock::new();
     static STARTED: std::sync::Once = std::sync::Once::new();
@@ -657,13 +666,24 @@ fn workers() -> &'static Workers {
         more: std::sync::Condvar::new(),
     });
     STARTED.call_once(|| {
-        let n = std::env::var("COROQ_WIDE_THREADS").ok()
+        use crate::platform::processors;
+        let asked = std::env::var("COROQ_WIDE_THREADS").ok()
             .and_then(|v| v.trim().parse::<usize>().ok())
-            .map(|n| n.clamp(1, 64))
-            .unwrap_or_else(|| (crate::platform::processors::usable() / 4).clamp(2, 6));
+            .map(|n| n.clamp(1, 64));
+        let (placed, n) = wide_threads(asked, processors::usable(), processors::hybrid());
+        tracing::info!(
+            threads = n,
+            placed = placed.min(n),
+            "wide refreshes: threads made, and those placed as frame threads; the others, on a hybrid processor only, \
+             run on any of its cores (COROQ_WIDE_THREADS; COROQ_ECORE_BACKGROUND=0 places them all)"
+        );
         for i in 0..n {
             let _ = std::thread::Builder::new().name(format!("coroq-wide-{i}")).spawn(move || {
-                crate::host::frame_thread();
+                if i < placed {
+                    crate::host::frame_thread();
+                } else {
+                    crate::host::unbound_frame_thread();
+                }
                 let workers = WORKERS.get().expect("made above");
                 loop {
                     let job = {
@@ -4450,4 +4470,37 @@ pub(crate) fn near(va: u64) -> String {
         ));
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wide_threads;
+
+    #[test]
+    fn a_hybrid_processor_keeps_a_quarter_of_its_frame_processors_and_frees_the_other_threads() {
+        for (usable, frame, slower, placed, threads) in [
+            (24, 8, 16, 2, 6),
+            (12, 8, 16, 2, 3),
+            (20, 12, 8, 3, 5),
+            (24, 16, 8, 4, 6),
+            (32, 16, 16, 4, 6),
+            (20, 16, 4, 4, 5),
+        ] {
+            assert_eq!(wide_threads(None, usable, Some((frame, slower))), (placed, threads), "{frame}+{slower}");
+        }
+    }
+
+    #[test]
+    fn processors_of_one_kind_place_every_thread() {
+        for (usable, threads) in [(4, 2), (8, 2), (12, 3), (16, 4), (24, 6), (32, 6)] {
+            assert_eq!(wide_threads(None, usable, None), (threads, threads), "{usable}");
+        }
+    }
+
+    #[test]
+    fn a_number_asked_for_is_placed_whole() {
+        for hybrid in [None, Some((16, 16))] {
+            assert_eq!(wide_threads(Some(3), 32, hybrid), (3, 3));
+        }
+    }
 }

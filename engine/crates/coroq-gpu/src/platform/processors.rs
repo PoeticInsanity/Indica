@@ -215,6 +215,16 @@ pub fn set_offload(mask: u64) {
     OFFLOAD.store(mask, std::sync::atomic::Ordering::Relaxed);
 }
 
+static HYBRID: OnceLock<(usize, usize)> = OnceLock::new();
+
+pub fn set_hybrid(frame: usize, slower: usize) {
+    let _ = HYBRID.set((frame, slower));
+}
+
+pub(crate) fn hybrid() -> Option<(usize, usize)> {
+    HYBRID.get().copied().filter(|_| background_mode() != Background::Off)
+}
+
 static TABLE: OnceLock<(Background, Option<Vec<u32>>)> = OnceLock::new();
 
 static ACROSS_CCDS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

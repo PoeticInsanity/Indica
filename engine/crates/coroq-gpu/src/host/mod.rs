@@ -244,10 +244,14 @@ pub fn on_frame_thread(start: fn()) {
 }
 
 pub(crate) fn frame_thread() {
-    meter::note_frame_thread();
     if let Some(start) = ON_FRAME_THREAD.get() {
         start();
     }
+    unbound_frame_thread();
+}
+
+pub(crate) fn unbound_frame_thread() {
+    meter::note_frame_thread();
     raise_frame_thread();
 }
 

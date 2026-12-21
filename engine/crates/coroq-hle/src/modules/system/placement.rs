@@ -279,6 +279,9 @@ pub fn start() {
     if let Some(offload) = offload_mask() {
         coroq_gpu::platform::processors::set_offload(offload);
     }
+    if let Some((frame, slower)) = hybrid_split() {
+        coroq_gpu::platform::processors::set_hybrid(frame, slower);
+    }
     if cpu_set_report(std::env::var("COROQ_HYBRID_CPUSETS").ok().as_deref()) {
         tracing::info!(
             mode = ?mode(),
@@ -329,6 +332,22 @@ static OFFLOAD: AtomicU64 = AtomicU64::new(0);
 fn offload_mask() -> Option<u64> {
     let _ = bind_plan();
     Some(OFFLOAD.load(Relaxed)).filter(|&mask| mask != 0)
+}
+
+static SLOWER: AtomicU64 = AtomicU64::new(0);
+
+const SLOWER_MIN: u32 = 4;
+
+fn slower_beside(cores: &[(u8, u64)], allowed: u64, frame: u64) -> u64 {
+    let fastest = cores.iter().map(|core| core.0).max().unwrap_or_default();
+    let slower = cores.iter().filter(|core| core.0 < fastest).fold(0, |all, core| all | core.1) & allowed & !frame;
+    if slower.count_ones() >= SLOWER_MIN { slower } else { 0 }
+}
+
+fn hybrid_split() -> Option<(usize, usize)> {
+    let frame = bind_mask()?;
+    let slower = SLOWER.load(Relaxed);
+    (slower != 0).then(|| (frame.count_ones() as usize, slower.count_ones() as usize))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -576,6 +595,7 @@ fn pick_bind_plan() -> BindPlan {
             BindPlan::None
         }
         BindChoice::Bind(wanted) => {
+            SLOWER.store(cores.as_deref().map_or(0, |cores| slower_beside(cores, allowed as u64, wanted)), Relaxed);
             tracing::info!(
                 bound = mask_ranges(wanted),
                 free = mask_ranges(allowed as u64),

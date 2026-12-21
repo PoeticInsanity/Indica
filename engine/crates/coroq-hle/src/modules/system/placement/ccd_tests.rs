@@ -3,7 +3,7 @@
 
 use super::{
     COMPLEX_WORKERS, CONSOLE_ALL, CcdMode, CcdPlan, FIRST_COMPLEX, SECOND_COMPLEX, Side, Sides, better_of, ccd_layout,
-    ccd_mode_of, ccd_plan, rank_of, side_of, worker_cores_of, worker_slot,
+    ccd_mode_of, ccd_plan, rank_of, side_of, slower_beside, worker_cores_of, worker_slot,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -93,6 +93,24 @@ fn single_ccd_and_hybrid_hosts_are_left_alone() {
     let caches = [(36 * MIB, all)];
     assert_eq!(ccd_plan(&hybrid, all, preferred(&hybrid, &caches, all), CcdMode::Ccd), CcdPlan::None);
     assert_eq!(ccd_plan(&hybrid, all, preferred(&hybrid, &caches, all), CcdMode::Console), CcdPlan::None);
+}
+
+#[test]
+fn only_a_hybrid_host_has_slower_processors_beside_the_frame_ones() {
+    let hybrid = |efficient: usize| {
+        let mut cores = smt_cores(8);
+        cores.extend((16..16 + efficient).map(|lp| (0u8, 1u64 << lp)));
+        cores
+    };
+    let all = 0xffff_ffffu64;
+    assert_eq!(slower_beside(&hybrid(16), all, 0xffff), 0xffff_0000);
+    assert_eq!(slower_beside(&hybrid(4), 0xf_ffff, 0xffff), 0xf_0000);
+    assert_eq!(slower_beside(&hybrid(16), 0xff_ffff, 0xffff), 0xff_0000);
+    assert_eq!(slower_beside(&hybrid(16), all, 0xff_ffff), 0xff00_0000);
+    assert_eq!(slower_beside(&hybrid(2), all, 0xffff), 0);
+    assert_eq!(slower_beside(&hybrid(16), 0xffff, 0xffff), 0);
+    assert_eq!(slower_beside(&smt_cores(16), all, 0xffff), 0);
+    assert_eq!(slower_beside(&[], all, 0xffff), 0);
 }
 
 #[test]
