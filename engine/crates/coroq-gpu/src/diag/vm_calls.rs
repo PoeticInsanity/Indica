@@ -195,21 +195,28 @@ pub(crate) fn guards_given_up(blocks: usize) {
 pub(crate) struct PhaseGuard(#[cfg(feature = "diagnostics")] u8);
 
 #[cfg(feature = "diagnostics")]
+#[inline]
 fn switch_phase(p: u8) -> u8 {
-    let now = std::time::Instant::now();
     stats::NOW.with(|n| {
         let (was, since) = n.get();
+        if was == p {
+            return was;
+        }
+        let now = std::time::Instant::now();
         if let Some(since) = since
             && was != 0
         {
-            stats::PHASE_WALL_US.add(was as usize, (now - since).as_micros() as u64);
+            let us = (now - since).as_micros() as u64;
+            if us != 0 {
+                stats::PHASE_WALL_US.add(was as usize, us);
+            }
         }
         n.set((p, Some(now)));
         was
     })
 }
 
-#[inline]
+#[inline(always)]
 pub(crate) fn enter_phase(p: SubmissionPhase) -> PhaseGuard {
     #[cfg(feature = "diagnostics")]
     {
@@ -231,6 +238,7 @@ pub(crate) fn set(p: SubmissionPhase) {
 }
 
 impl Drop for PhaseGuard {
+    #[inline]
     fn drop(&mut self) {
         #[cfg(feature = "diagnostics")]
         switch_phase(self.0);

@@ -31,6 +31,21 @@ fn workers_for(processors: usize) -> usize {
     (processors / 3).clamp(3, 6)
 }
 
+fn full_speed() {
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentThread, SetThreadInformation, THREAD_POWER_THROTTLING_CURRENT_VERSION,
+        THREAD_POWER_THROTTLING_EXECUTION_SPEED, THREAD_POWER_THROTTLING_STATE, ThreadPowerThrottling,
+    };
+    let state = THREAD_POWER_THROTTLING_STATE {
+        Version: THREAD_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: THREAD_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: 0,
+    };
+    let _ = unsafe {
+        SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, (&raw const state).cast(), size_of_val(&state) as u32)
+    };
+}
+
 #[derive(Clone, Copy)]
 struct Job {
     call: unsafe fn(*const ()),
@@ -97,6 +112,7 @@ impl Pool {
 
     fn serve(&self, id: usize) {
         crate::host::frame_thread();
+        full_speed();
         let mut seen = 0u64;
         loop {
             let (epoch, job) = {

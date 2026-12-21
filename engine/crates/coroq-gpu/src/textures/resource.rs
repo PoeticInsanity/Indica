@@ -1077,6 +1077,7 @@ struct Resource {
     heap_flags: u32,
     backing: Backing,
     host: Hosted,
+    address: *mut u8,
 }
 
 pub(crate) struct HostTexture {
@@ -1521,8 +1522,8 @@ fn drop_evict() -> bool {
     })
 }
 
-static TARGETS_AT: std::sync::Mutex<std::collections::BTreeMap<u64, usize>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
+static TARGETS_AT: std::sync::RwLock<std::collections::BTreeMap<u64, usize>> =
+    std::sync::RwLock::new(std::collections::BTreeMap::new());
 
 fn current_target(
     targets: &std::collections::BTreeMap<u64, usize>,
@@ -1550,7 +1551,7 @@ pub(crate) fn alias_of(this: This) -> Option<This> {
         return None;
     }
     let (other, pin) = {
-        let targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+        let targets = TARGETS_AT.read().unwrap_or_else(|e| e.into_inner());
         let (other, pin) = current_target(&targets, r.data() as u64)?;
         if !same_shape(&resource(other).desc, &r.desc) {
             return None;
@@ -1649,7 +1650,7 @@ pub(crate) fn trace_placed(
         (copy.texture.as_raw() as usize == shown).then_some((object, placed, copy))
     };
     {
-        let targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+        let targets = TARGETS_AT.read().unwrap_or_else(|e| e.into_inner());
         if let Some(&object) = targets.get(&address)
             && let Some(found) = matches(object, false)
         {
@@ -2604,8 +2605,15 @@ pub(crate) fn buffer_bytes(this: This) -> Option<(*mut u8, u64)> {
 }
 
 impl Resource {
+    #[inline]
     fn data(&self) -> *mut u8 {
-        match self.backing {
+        self.address
+    }
+}
+
+impl Backing {
+    fn data(&self) -> *mut u8 {
+        match *self {
             Backing::Committed(ref memory) => memory.ptr.as_ptr(),
             Backing::Placed { heap, offset } => unsafe {
                 (*heap.cast::<Heap>())
@@ -2654,7 +2662,7 @@ fn register_resource(resource: Box<Resource>, iid: *const Iid, out: *mut This) -
         }
         if !fills(&desc) && !resource.host.placed.load(std::sync::atomic::Ordering::Relaxed) {
             TARGETS_AT
-                .lock()
+                .write()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(resource.data() as u64, at);
             object_changed(resource.data() as u64);
@@ -2676,12 +2684,14 @@ fn new_resource(
     clear: *const c_void,
     casts: &[u32],
 ) -> Box<Resource> {
+    let address = backing.data();
     Box::new(Resource {
         object: Object::new(&RESOURCE_FUNCTIONS),
         desc,
         heap,
         heap_flags,
         backing,
+        address,
         host: Hosted {
             made: std::sync::Mutex::new(None),
             layout,
@@ -2715,7 +2725,7 @@ impl Drop for Resource {
             }
             crate::textures::events::object_released(std::ptr::from_ref::<Resource>(self).cast());
             if !fills(&self.desc) {
-                let mut targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+                let mut targets = TARGETS_AT.write().unwrap_or_else(|e| e.into_inner());
                 let at = self.data() as u64;
                 if targets.get(&at) == Some(&(std::ptr::from_ref::<Resource>(self) as usize)) {
                     targets.remove(&at);
@@ -2726,7 +2736,7 @@ impl Drop for Resource {
                 && self.desc.dimension != BUFFER
                 && !self.host.placed.load(std::sync::atomic::Ordering::Relaxed)
             {
-                let mut addressed = ADDRESSED.lock().unwrap_or_else(|e| e.into_inner());
+                let mut addressed = ADDRESSED.write().unwrap_or_else(|e| e.into_inner());
                 if let Some(objects) = addressed.get_mut(&(at as u64)) {
                     let this = std::ptr::from_ref::<Resource>(self) as usize;
                     objects.retain(|&o| o != this);
@@ -2933,7 +2943,7 @@ pub(crate) extern "system" fn create_at_address(
     }
     if made == S_OK && !this.is_null() && desc.dimension != BUFFER {
         let object = unsafe { out.read() } as usize;
-        ADDRESSED.lock().unwrap_or_else(|e| e.into_inner()).entry(address).or_default().push(object);
+        ADDRESSED.write().unwrap_or_else(|e| e.into_inner()).entry(address).or_default().push(object);
         object_changed(address);
         evented_from_creation(object as This, Creation::Address);
     }
@@ -2985,8 +2995,8 @@ fn at_handle(handle: u64, desc: ResourceDesc, layout: u32, clear: *const c_void,
     object::hand_out(RESOURCE, resource, iid, &RESOURCE_IIDS, out)
 }
 
-static ADDRESSED: std::sync::Mutex<std::collections::BTreeMap<u64, Vec<usize>>> =
-    std::sync::Mutex::new(std::collections::BTreeMap::new());
+static ADDRESSED: std::sync::RwLock<std::collections::BTreeMap<u64, Vec<usize>>> =
+    std::sync::RwLock::new(std::collections::BTreeMap::new());
 
 pub(crate) struct AtAddress {
     pub(crate) resource: This,
@@ -3003,7 +3013,7 @@ pub(crate) fn with_textures_at<T>(address: u64, feed: impl FnOnce(Vec<AtAddress>
     };
     let pins = placed_at(address);
     let mut found: Vec<AtAddress> = pins.iter().filter_map(|entry| entry.get().map(|p| at(p, true))).collect();
-    let addressed = ADDRESSED.lock().unwrap_or_else(|e| e.into_inner());
+    let addressed = ADDRESSED.read().unwrap_or_else(|e| e.into_inner());
     found.extend(addressed.get(&address).into_iter().flatten().map(|&r| at(r as This, false)));
     drop(addressed);
     found.retain(|t| fills(&t.desc));
@@ -3075,7 +3085,7 @@ thread_local! {
 
 fn target_at(address: u64) -> Option<(This, Option<std::sync::Arc<PlacedEntry>>)> {
     let looked_up = || {
-        let targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+        let targets = TARGETS_AT.read().unwrap_or_else(|e| e.into_inner());
         current_target(&targets, address)
     };
     if !object_at_cache() {
@@ -3112,14 +3122,14 @@ fn target_at(address: u64) -> Option<(This, Option<std::sync::Arc<PlacedEntry>>)
 
 fn object_looked_up(address: u64) -> Option<ObjectAt> {
     let target = {
-        let targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+        let targets = TARGETS_AT.read().unwrap_or_else(|e| e.into_inner());
         current_target(&targets, address).is_some()
     };
     if target {
         return Some(ObjectAt::HostWritten);
     }
     ADDRESSED
-        .lock()
+        .read()
         .unwrap_or_else(|e| e.into_inner())
         .contains_key(&address)
         .then_some(ObjectAt::Created)
@@ -3170,7 +3180,7 @@ pub(crate) fn describe_at(address: u64, viewed: Option<This>) -> String {
         }
     }
     {
-        let addressed = ADDRESSED.lock().unwrap_or_else(|e| e.into_inner());
+        let addressed = ADDRESSED.read().unwrap_or_else(|e| e.into_inner());
         for &o in addressed.get(&address).into_iter().flatten().filter(|&&o| Some(o as This) != viewed) {
             let _ = write!(out, "; object {}", one(o as This));
         }
@@ -3258,7 +3268,7 @@ impl PlacedEntry {
             this as usize
         });
         if publish_target {
-            let mut targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
+            let mut targets = TARGETS_AT.write().unwrap_or_else(|e| e.into_inner());
             if self.live() {
                 targets.insert(address, object);
                 drop(targets);
@@ -3665,7 +3675,7 @@ fn make_placed(address: u64, desc: &[u32; 14]) -> Option<This> {
     crate::textures::host_copies::placed_in_host_written(address, desc);
     if fills(&d) {
         let covered = ADDRESSED
-            .lock()
+            .read()
             .unwrap_or_else(|e| e.into_inner())
             .get(&address)
             .into_iter()

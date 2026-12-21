@@ -350,7 +350,12 @@ struct SharpenPass {
     next: AtomicU32,
     root: ID3D12RootSignature,
     pipelines: [OnceLock<Option<ID3D12PipelineState>>; 4],
-    copy: Mutex<Option<ID3D12Resource>>,
+    copy: Mutex<Option<Scratch>>,
+}
+
+struct Scratch {
+    texture: ID3D12Resource,
+    shape: (u64, u32, DXGI_FORMAT),
 }
 
 unsafe impl Send for SharpenPass {}
@@ -524,11 +529,11 @@ impl SharpenPass {
         if STRENGTH_BITS.load(Acquire) == 0 {
             return None;
         }
-        if let Some(c) = copy.as_ref() {
-            let d = unsafe { c.GetDesc() };
-            if (d.Width, d.Height, d.Format) == (desc.Width, desc.Height, desc.Format) {
-                return Some(c.clone());
-            }
+        let shape = (desc.Width, desc.Height, desc.Format);
+        if let Some(c) = copy.as_ref()
+            && c.shape == shape
+        {
+            return Some(c.texture.clone());
         }
         if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
             || desc.DepthOrArraySize != 1
@@ -599,7 +604,9 @@ impl SharpenPass {
             "sharpening: {} on the upscaled picture; a copy of the output made for its size and format",
             sharpener.name()
         );
-        *copy = Some(made.clone());
+        let old = copy.replace(Scratch { texture: made.clone(), shape });
+        drop(copy);
+        drop(old);
         Some(made)
     }
 

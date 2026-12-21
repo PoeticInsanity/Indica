@@ -18,9 +18,10 @@ pub(crate) fn on() -> bool {
 
 const REHAND_MS: u128 = 2_000;
 const MOST_NOTED: usize = 32_768;
-const MOST_QUEUED: usize = 4_096;
-const FRAME_BYTES: u64 = 32 << 20;
-const FRAME_COPIES: u64 = 32;
+const MOST_QUEUED: usize = 16_384;
+const WORKER_BATCH: usize = 64;
+const FRAME_BYTES: u64 = 64 << 20;
+const FRAME_COPIES: u64 = 128;
 const IDLE_BYTES_MOST: u64 = 128 << 20;
 const AGE_FRAMES: u64 = 300;
 const SLOW_NS: u64 = 1_000_000;
@@ -128,9 +129,12 @@ pub(crate) fn written(address: u64, len: u64) {
         add(C::QueueDrops, 1);
         return;
     }
+    let was_empty = q.is_empty();
     q.push_back((address, len));
     drop(q);
-    WAKE.notify_one();
+    if was_empty {
+        WAKE.notify_one();
+    }
 }
 
 fn noted_copy(address: u64, copy: &Arc<Shadow>) {
@@ -157,12 +161,17 @@ fn worker() {
     }
     let mut frame = 0u64;
     let (mut frame_bytes, mut frame_count) = (0u64, 0u64);
+    let mut batch: VecDeque<(u64, u64)> = VecDeque::with_capacity(WORKER_BATCH);
     loop {
-        let (address, len) = {
+        let (address, len) = if let Some(item) = batch.pop_front() {
+            item
+        } else {
             let mut q = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                if let Some(item) = q.pop_front() {
-                    break item;
+                if let Some(first) = q.pop_front() {
+                    let extra = q.len().min(WORKER_BATCH - 1);
+                    batch.extend(q.drain(..extra));
+                    break first;
                 }
                 q = WAKE.wait_timeout(q, Duration::from_millis(500)).map(|r| r.0).unwrap_or_else(|e| e.into_inner().0);
             }
