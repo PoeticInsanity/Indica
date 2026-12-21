@@ -42,6 +42,11 @@ const MEMORY: Why = "lane pairs: thread-group memory";
 #[path = "pairs_tests.rs"]
 mod tests;
 
+fn upper_ballot_words() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("COROQ_PAIRED_BALLOT_WORDS").as_deref().map(str::trim) != Ok("0"))
+}
+
 fn regional_ballot_words() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var("COROQ_PAIRS_BALLOT_REGION").as_deref().map(str::trim) != Ok("0"))
@@ -344,12 +349,15 @@ impl Module {
         {
             return Err(ORDER_IN_REGION);
         }
+        let upper = upper_ballot_words();
         for &b in &rpo {
+            let last = if upper && head[b].is_none() { 3 } else { 1 };
             for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
                 let inst = &self.insts[i as usize];
                 let mut bad = false;
                 for_each_operand(&inst.op, |v| {
-                    bad |= matches!(v, V::Inst(x) if ballots.contains(&x)) && !matches!(inst.op, Op::Extract(_, 0 | 1));
+                    bad |= matches!(v, V::Inst(x) if ballots.contains(&x))
+                        && !matches!(inst.op, Op::Extract(_, k) if k <= last);
                 });
                 if bad {
                     return Err(BALLOT_USE);
@@ -683,7 +691,7 @@ impl Pairing<'_> {
     }
 
     fn ballot_word(&self, op: &Op) -> Option<Op> {
-        let Op::Extract(V::Inst(agg), word) = op else { return None };
+        let Op::Extract(V::Inst(agg), word @ 0..=1) = op else { return None };
         self.ballots.get(agg).map(|halves| Op::Extract(halves[*word as usize], 0))
     }
 
@@ -695,6 +703,13 @@ impl Pairing<'_> {
         }
         if code == Some(BARRIER) {
             out.push(i);
+            return Ok(());
+        }
+        if let Op::Extract(V::Inst(agg), 2..) = inst.op
+            && self.ballots.contains_key(&agg)
+        {
+            let zero = self.m.i32(0);
+            self.map.insert(i, [zero, zero]);
             return Ok(());
         }
         if let Some(word) = self.ballot_word(&inst.op) {
