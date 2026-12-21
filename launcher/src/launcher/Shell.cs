@@ -100,6 +100,7 @@ internal sealed partial class Shell : Window {
             UpdateOnStart();
             SwitchOnStart();
             LookForKept();
+            Guard(FeedStart);
             ClearNoticeIfApplied();
             DetectHardware();
         };

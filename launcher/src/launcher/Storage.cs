@@ -267,6 +267,7 @@ internal sealed class Preferences {
     public string console { get; set; }
     public string goal { get; set; }
     public string channel { get; set; }
+    public bool updateChecks { get; set; }
     public string sort { get; set; }
     public bool sessionLog { get; set; }
     public bool journal { get; set; }
@@ -337,7 +338,7 @@ internal sealed class Preferences {
     internal static bool PreviewChannel(string channel) { return channel == "preview"; }
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
-        theme = "system"; startPage = "library"; whilePlaying = "keep"; console = "series-x"; channel = "stable"; sort = "recent";
+        theme = "system"; startPage = "library"; whilePlaying = "keep"; console = "series-x"; channel = "stable"; updateChecks = true; sort = "recent";
         sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>();
         profileValues = new Dictionary<string,int>(); profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Coroq");

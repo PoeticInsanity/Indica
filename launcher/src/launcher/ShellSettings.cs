@@ -530,6 +530,7 @@ internal sealed partial class Shell {
     void UpdatesSection(Panel panel) {
         var card = Card(panel,T("updates"),null);
         Row(card,T("installedVersion","v" + Product.Version),null);
+        FeedRows(card);
         KeptRow(card);
     }
 

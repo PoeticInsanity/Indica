@@ -94,15 +94,24 @@ internal sealed class UpdateManifest {
     static readonly Regex Hex = new Regex(@"\A[0-9a-f]{64}\z");
     static readonly Regex ServicePath = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*\z");
 
+    internal const int MaxText = 4 * 1024 * 1024;
     internal static UpdateManifest OpenKept(string text,string version) {
         if (ReleaseNumber.Parse(version) == null) throw Untrusted();
-        return Read(text,version);
+        bool classical, hybrid;
+        return Read(text,version,out classical,out hybrid);
     }
-    static UpdateManifest Read(string text,string kept) {
-        if (text == null || text.Length > 4 * 1024 * 1024) throw Untrusted();
+    internal static UpdateManifest OpenOnline(string text,string version) {
+        if (ReleaseNumber.Parse(version) == null) throw Untrusted();
+        bool classical, hybrid;
+        var m = Read(text,version,out classical,out hybrid);
+        if (!classical || !hybrid) throw Untrusted();
+        return m;
+    }
+    static UpdateManifest Read(string text,string kept,out bool classical,out bool hybrid) {
+        classical = hybrid = false;
+        if (text == null || text.Length > MaxText) throw Untrusted();
         byte[] payload;
         SignedChannel signed;
-        bool hybrid = false;
         try {
             signed = Files.Json.Deserialize<SignedChannel>(text);
             if (signed == null || signed.payload == null || signed.signatures == null || signed.signatures.Count == 0 || signed.signatures.Count > 4) throw Untrusted();
@@ -123,6 +132,7 @@ internal sealed class UpdateManifest {
                 if (Ed25519.Verify(key,payload,Convert.FromBase64String(s.sig))) trusted = true;
             }
             if (!trusted && !hybrid) throw Untrusted();
+            classical = trusted;
         } catch (FormatException) { throw Untrusted(); }
         catch (ArgumentException) { throw Untrusted(); }
         catch (InvalidOperationException) { throw Untrusted(); }

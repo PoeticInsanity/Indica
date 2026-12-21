@@ -5358,6 +5358,15 @@ internal static class Checks {
             case "noNetworkIL46":
                 NoNetworkIL46Checks.Run();
                 break;
+            case "updateFeed":
+                UpdateFeedChecks.Run(root);
+                break;
+            case "updateFeedShell":
+                Shell.UpdateFeedShellChecks(root);
+                break;
+            case "updateFeedTool":
+                UpdateFeedChecks.Tool(root);
+                break;
             case "localOnly46":
                 Shell.LocalOnly46Checks(root);
                 break;

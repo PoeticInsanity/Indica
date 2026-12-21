@@ -2020,5 +2020,20 @@
   "findGamesNone": "No se encontró ningún juego nuevo",
   "findGamesNoneHint": "Coroq buscó en XboxGames, Games y las bibliotecas de Steam. Elija la carpeta del juego.",
   "screenshots": "Capturas de pantalla",
-  "screenshotsHint": "F12 en el juego. Las fotos del propio juego también se guardan aquí."
+  "screenshotsHint": "F12 en el juego. Las fotos del propio juego también se guardan aquí.",
+  "updateAuto": "Buscar actualizaciones automáticamente",
+  "updateAutoHint": "Al iniciar, cada 10 minutos y al volver al lanzador. Cada actualización está firmada y se verifica antes de instalarse.",
+  "updateCheckNow": "Buscar ahora",
+  "updateChecking": "Buscando actualizaciones…",
+  "updateUpToDate": "Coroq está actualizado",
+  "updateNotChecked": "Aún sin comprobar",
+  "updateUnreachable": "La información de actualizaciones no está disponible ahora",
+  "updateLastCheck": "Última comprobación a las {0}",
+  "updateRefused": "Actualización rechazada",
+  "updateDownloading": "Descargando Coroq {0}: {1} %",
+  "updateReadyTitle": "Coroq {0} está listo",
+  "updateReadyBody": "Reinicia el lanzador para instalarlo. Tu biblioteca, tus partidas y tus ajustes no cambian.",
+  "updateRestart": "Reiniciar ahora",
+  "updateLater": "Reiniciar más tarde",
+  "updateBusy": "Espera a que terminen el juego o la preparación de shaders y luego reinicia."
 }

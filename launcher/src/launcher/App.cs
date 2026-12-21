@@ -461,6 +461,7 @@ internal static class App {
             Directory.CreateDirectory(home);
             if (test) {
                 StoreClean.Automatic = false;
+                UpdateSource.TestRun = true;
                 Shell.JoinCheckWrites(() => Checks.Run(args[1],home)); return 0; }
             if (cliRun != null && cliRun.Command == "bench" && cliRun.DryRun) return CliSend.DryRun(cliRun,home,cliArgs);
             bool isolatedProcess = demo || Product.TestHeadless;
