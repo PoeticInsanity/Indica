@@ -33,7 +33,15 @@ use anyhow::{Context, Result, ensure};
 
 pub(crate) const NAME: &str = "Indica.lnk";
 pub(crate) const ALTERNATE: Option<&str> = Some("Indica (quick play).lnk");
-const PLAY: &str = "Play Indica";
+const ICON: &str = "Indica.ico";
+/// The older quick-play links created by previous Indica launchers.
+const LEGACY_DESCRIPTION: &str = "Play Indica";
+pub(crate) const DESCRIPTION: &str = "Indica - Purple Haze - Poetic Insanity";
+
+fn expected_icon(exe: &Path) -> std::path::PathBuf {
+    let ico = exe.with_file_name(ICON);
+    if ico.is_file() { ico } else { exe.to_path_buf() }
+}
 
 fn with_link<T>(action: impl FnOnce(&IShellLinkW, &IPersistFile) -> Result<T>) -> Result<T> {
     struct Apartment;
@@ -88,28 +96,52 @@ fn inspect_file(file: &File, exe: &Path) -> Result<Option<Entry>> {
         }
         let args = string(&args);
         let description = string(&description);
-        if args.is_empty() {
-            return Ok(Some(Entry::Launcher));
-        }
-        if args != ARG || description != PLAY {
-            return Ok(None);
-        }
         let mut folder = [0; 32768];
         let mut icon = [0; 32768];
         let mut index = -1;
         // SAFETY: read only the loaded link, with live output buffers.
-        unsafe {
+        let (folder, icon, hotkey, show, plain) = unsafe {
             link.GetWorkingDirectory(&mut folder)?;
             link.GetIconLocation(&mut icon, &mut index)?;
             let flags = link.cast::<IShellLinkDataList>()?.GetFlags()?;
-            Ok((Path::new(&string(&icon)) == exe
-                && index == 0
-                && Some(Path::new(&string(&folder))) == exe.parent()
-                && link.GetHotkey()? == 0
-                && link.GetShowCmd()? == SW_SHOWNORMAL
-                && flags & SLDF_RUNAS_USER.0 as u32 == 0)
-                .then_some(Entry::QuickPlay))
+            (
+                Path::new(&string(&folder)).to_path_buf(),
+                Path::new(&string(&icon)).to_path_buf(),
+                link.GetHotkey()?,
+                link.GetShowCmd()?,
+                flags & SLDF_RUNAS_USER.0 as u32 == 0,
+            )
+        };
+        let stock_layout = Some(folder.as_path()) == exe.parent()
+            && hotkey == 0
+            && show == SW_SHOWNORMAL
+            && plain
+            && index == 0;
+        if args.is_empty() {
+            if !stock_layout {
+                return Ok(Some(Entry::Launcher));
+            }
+            let ico = exe.with_file_name(ICON);
+            let stock_icon = icon == ico || icon == exe;
+            let stock_description = description.is_empty()
+                || description == DESCRIPTION
+                || description == LEGACY_DESCRIPTION;
+            return Ok(Some(if stock_icon && stock_description {
+                Entry::StockLauncher
+            } else {
+                Entry::Launcher
+            }));
         }
+        if args != ARG || !stock_layout {
+            return Ok(None);
+        }
+        if description == DESCRIPTION && icon == expected_icon(exe) {
+            return Ok(Some(Entry::QuickPlay));
+        }
+        if description == LEGACY_DESCRIPTION && icon == exe {
+            return Ok(Some(Entry::LegacyQuickPlay));
+        }
+        Ok(None)
     })
 }
 
@@ -151,15 +183,18 @@ pub(crate) fn remove(
 pub(crate) fn write(path: &Path, exe: &Path, entry: Entry) -> Result<()> {
     let dir = HSTRING::from(exe.parent().unwrap());
     let target = HSTRING::from(exe);
+    let icon = expected_icon(exe);
+    let icon = HSTRING::from(icon.as_os_str());
     with_link(|link, file| {
         // SAFETY: all inputs are owned, NUL-terminated UTF-16 strings.
         unsafe {
             link.SetPath(&target)?;
             link.SetWorkingDirectory(&dir)?;
-            link.SetIconLocation(&target, 0)?;
+            link.SetIconLocation(&icon, 0)?;
             if entry != Entry::Launcher {
                 link.SetArguments(&HSTRING::from(ARG))?;
-                link.SetDescription(&HSTRING::from(PLAY))?;
+                let description = if entry == Entry::LegacyQuickPlay { LEGACY_DESCRIPTION } else { DESCRIPTION };
+                link.SetDescription(&HSTRING::from(description))?;
             }
             file.Save(&HSTRING::from(path), true)?;
         }
@@ -194,17 +229,96 @@ fn shell_link_has_the_launcher_icon_and_working_directory() {
     with_link(|link, file| {
         let mut folder = [0; 1024];
         let mut icon = [0; 1024];
+        let mut description = [0; 1024];
+        let mut args = [0; 256];
         let mut index = -1;
         // SAFETY: the output buffers and index remain valid for each call.
         unsafe {
             file.Load(&HSTRING::from(path.as_path()), STGM_READ)?;
             link.GetWorkingDirectory(&mut folder)?;
             link.GetIconLocation(&mut icon, &mut index)?;
+            link.GetDescription(&mut description)?;
+            link.GetArguments(&mut args)?;
         }
         assert_eq!(Path::new(&string(&folder)), dir.path());
         assert_eq!(Path::new(&string(&icon)), exe);
         assert_eq!(index, 0);
+        assert_eq!(string(&description), DESCRIPTION);
+        assert_eq!(string(&args), ARG);
         Ok(())
     })
     .unwrap();
+}
+
+#[test]
+fn quick_play_prefers_indica_ico_and_describes_the_game() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("Indica Launcher.exe");
+    std::fs::write(&exe, b"fixture").unwrap();
+    let ico = dir.path().join(ICON);
+    std::fs::write(&ico, b"icon").unwrap();
+    let path = dir.path().join(NAME);
+    write(&path, &exe, Entry::QuickPlay).unwrap();
+    with_link(|link, file| {
+        let mut icon = [0; 1024];
+        let mut description = [0; 1024];
+        let mut args = [0; 256];
+        let mut index = -1;
+        // SAFETY: the output buffers and index remain valid for each call.
+        unsafe {
+            file.Load(&HSTRING::from(path.as_path()), STGM_READ)?;
+            link.GetIconLocation(&mut icon, &mut index)?;
+            link.GetDescription(&mut description)?;
+            link.GetArguments(&mut args)?;
+        }
+        assert_eq!(Path::new(&string(&icon)), ico);
+        assert_eq!(index, 0);
+        assert_eq!(string(&description), DESCRIPTION);
+        assert_eq!(string(&args), ARG);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::QuickPlay));
+    // Without Indica.ico the launcher's own embedded icon is used and still recognised.
+    std::fs::remove_file(&ico).unwrap();
+    write(&path, &exe, Entry::QuickPlay).unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::QuickPlay));
+}
+
+#[test]
+fn stock_installer_links_are_recognised_but_customized_links_are_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("Indica Launcher.exe");
+    std::fs::write(&exe, b"fixture").unwrap();
+    let ico = dir.path().join(ICON);
+    std::fs::write(&ico, b"icon").unwrap();
+    let path = dir.path().join(NAME);
+    write(&path, &exe, Entry::Launcher).unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::StockLauncher));
+    customize(&path).unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::Launcher));
+}
+
+#[test]
+fn legacy_quick_play_links_are_recognised_for_upgrade() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("Indica Launcher.exe");
+    std::fs::write(&exe, b"fixture").unwrap();
+    let path = dir.path().join(NAME);
+    with_link(|link, file| {
+        // SAFETY: all inputs are owned strings and the path lives in the temp dir.
+        unsafe {
+            link.SetPath(&HSTRING::from(exe.as_path()))?;
+            link.SetWorkingDirectory(&HSTRING::from(dir.path()))?;
+            link.SetIconLocation(&HSTRING::from(exe.as_path()), 0)?;
+            link.SetArguments(&HSTRING::from(ARG))?;
+            link.SetDescription(&HSTRING::from(LEGACY_DESCRIPTION))?;
+            file.Save(&HSTRING::from(path.as_path()), true)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::LegacyQuickPlay));
+    write(&path, &exe, Entry::QuickPlay).unwrap();
+    assert_eq!(inspect(&path, &exe).unwrap(), Some(Entry::QuickPlay));
 }

@@ -19,6 +19,7 @@ mod runtimes;
 mod save_import;
 mod settings;
 mod shortcut;
+mod steam_shortcut;
 mod indica_update;
 mod updater;
 mod window_state;
@@ -1012,6 +1013,9 @@ fn main() {
             save_config,
             shortcut::create_desktop_shortcut,
             shortcut::remove_desktop_shortcut,
+            steam_shortcut::steam_shortcut_status,
+            steam_shortcut::create_steam_shortcut,
+            steam_shortcut::remove_steam_shortcut,
             edit_profile,
             export_profile,
             load_settings,

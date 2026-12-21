@@ -74,6 +74,7 @@ fn empty_config_has_the_windows_wire_defaults() {
         "rainFixDefaultV090": true,
         "language": "auto",
         "rememberWindowState": true,
+        "steamCloseRunning": false,
         "theme": {"preset": "indica", "colors": {}},
         "paths": {
             "gameDir": "", "larpExe": "", "dataDir": "", "cacheDir": "",

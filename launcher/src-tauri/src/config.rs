@@ -294,6 +294,8 @@ pub struct Config {
     pub language: String,
     #[serde(rename = "rememberWindowState")]
     pub remember_window_state: bool,
+    #[serde(rename = "steamCloseRunning")]
+    pub steam_close_running: bool,
 }
 
 impl Default for Config {
@@ -309,6 +311,7 @@ impl Default for Config {
             theme: Theme::default(),
             language: default_language(),
             remember_window_state: true,
+            steam_close_running: false,
         }
     }
 }

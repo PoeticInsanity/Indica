@@ -20,11 +20,18 @@ pub enum Outcome {
     Absent,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Entry {
     // Only the Windows installer provides an existing launcher shortcut.
     #[cfg_attr(target_os = "linux", allow(dead_code))]
     Launcher,
+    // A stock installer link: plain launcher target with its ordinary icon,
+    // folder and no custom hotkey or run-as flag. Safe to upgrade in place.
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    StockLauncher,
+    // The original quick-play shape (launcher exe as icon, "Play Indica").
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    LegacyQuickPlay,
     QuickPlay,
 }
 
@@ -78,24 +85,43 @@ fn edit(desktop: &Path, exe: &Path, remove: bool) -> Result<Outcome> {
         Some((Entry::Launcher, _)) => {
             anyhow::bail!("The desktop shortcut is customized. Rename it first.")
         }
-        Some((Entry::QuickPlay, original)) if remove => remove_checked(&path, exe, original, || {}),
+        // Leave the installer's plain launcher link alone when removing.
+        Some((Entry::StockLauncher, _)) if remove => Ok(Outcome::Absent),
+        Some((Entry::QuickPlay | Entry::LegacyQuickPlay, original)) if remove => {
+            remove_checked(&path, exe, original, || {})
+        }
         // The target, arguments and properties already match. No replacement
         // is necessary and a concurrent desktop change cannot be overwritten.
         Some((Entry::QuickPlay, _)) => Ok(Outcome::Updated),
-        None if remove => Ok(Outcome::Absent),
-        None => {
-            let temp = tempfile::Builder::new()
-                .suffix(platform::NAME)
-                .tempfile_in(desktop)
-                .context("Creating a temporary desktop shortcut")?
-                .into_temp_path();
-            platform::write(&temp, exe, Entry::QuickPlay)
-                .context("Writing the desktop shortcut")?;
-            temp.persist_noclobber(&path)
-                .context("Saving the desktop shortcut")?;
-            Ok(Outcome::Created)
+        // Upgrade a stock installer link or the older quick-play shape in place.
+        // Release the inspection handle first; Windows refuses the replacement
+        // while another handle to the shortcut is open.
+        Some((Entry::StockLauncher | Entry::LegacyQuickPlay, original)) => {
+            drop(original);
+            replace(&path, exe, Outcome::Updated, false)
         }
+        None if remove => Ok(Outcome::Absent),
+        None => replace(&path, exe, Outcome::Created, true),
     }
+}
+
+fn replace(path: &Path, exe: &Path, outcome: Outcome, exclusive: bool) -> Result<Outcome> {
+    let desktop = path.parent().context("Missing desktop folder")?;
+    let temp = tempfile::Builder::new()
+        .suffix(platform::NAME)
+        .tempfile_in(desktop)
+        .context("Creating a temporary desktop shortcut")?
+        .into_temp_path();
+    platform::write(&temp, exe, Entry::QuickPlay).context("Writing the desktop shortcut")?;
+    if exclusive {
+        temp.persist_noclobber(path)
+            .context("Saving the desktop shortcut")?;
+    } else {
+        let bytes = fs::read(&temp).context("Reading the temporary desktop shortcut")?;
+        drop(temp);
+        crate::settings::atomic_write(path, &bytes).context("Saving the desktop shortcut")?;
+    }
+    Ok(outcome)
 }
 
 fn inspect(path: &Path, exe: &Path) -> Result<Option<(Entry, same_file::Handle)>> {
@@ -162,24 +188,36 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn existing_launcher_is_preserved_byte_for_byte() {
+    fn stock_launcher_link_is_upgraded_in_place_and_customized_links_are_preserved() {
         let (desktop, exe) = fixture();
         let dir = desktop.path();
         let path = dir.join(platform::NAME);
-        for custom in [false, true] {
-            platform::write(&path, &exe, Entry::Launcher).unwrap();
-            if custom {
-                platform::customize(&path).unwrap();
-            }
-            let original = fs::read(&path).unwrap();
-            assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Absent);
-            assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Created);
-            assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Updated);
-            assert_eq!(fs::read(&path).unwrap(), original);
-            assert!(dir.join(platform::ALTERNATE.unwrap()).is_file());
-            assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Removed);
-            assert_eq!(fs::read(&path).unwrap(), original);
-        }
+        // A stock installer link is left alone by Remove and upgraded by Create.
+        platform::write(&path, &exe, Entry::Launcher).unwrap();
+        let stock = fs::read(&path).unwrap();
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Absent);
+        assert_eq!(fs::read(&path).unwrap(), stock);
+        assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Updated);
+        let upgraded = fs::read(&path).unwrap();
+        assert_ne!(upgraded, stock);
+        assert!(platform::inspect(&path, &exe).unwrap() == Some(Entry::QuickPlay));
+        assert!(!dir.join(platform::ALTERNATE.unwrap()).exists());
+        assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Updated);
+        assert_eq!(fs::read(&path).unwrap(), upgraded);
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Removed);
+        assert!(!path.exists());
+
+        // A customized launcher link stays byte-for-byte untouched.
+        platform::write(&path, &exe, Entry::Launcher).unwrap();
+        platform::customize(&path).unwrap();
+        let original = fs::read(&path).unwrap();
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Absent);
+        assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Created);
+        assert_eq!(edit(dir, &exe, false).unwrap(), Outcome::Updated);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(dir.join(platform::ALTERNATE.unwrap()).is_file());
+        assert_eq!(edit(dir, &exe, true).unwrap(), Outcome::Removed);
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 
     #[test]

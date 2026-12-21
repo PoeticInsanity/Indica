@@ -1,0 +1,1232 @@
+//! Windows Steam shortcut for the game: reuses the existing "Grand Theft Auto VI"
+//! non-Steam entry (appid 3566208421 and its grid art) but points it at this
+//! installation's quick-play launcher. Steam must be closed while `shortcuts.vdf`
+//! is written; the caller can opt in to closing and reopening it automatically.
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail, ensure};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, async_runtime};
+
+use crate::{
+    Launcher, Reply, begin_operation,
+    config::Config,
+    reply,
+    shortcut::{Outcome, launcher_path},
+};
+
+pub(crate) const APP_ID: u32 = 3_566_208_421;
+pub(crate) const APP_NAME: &str = "Grand Theft Auto VI";
+pub(crate) const LAUNCH_OPTIONS: &str = "--play";
+
+/// Grid art copied into each account's `config/grid` as `<appid>_<type>`.
+pub(crate) const GRID_FILES: &[(&str, &[u8])] = &[
+    (
+        "3566208421.jpg",
+        include_bytes!("../resources/steam-grid/3566208421.jpg"),
+    ),
+    (
+        "3566208421_hero.png",
+        include_bytes!("../resources/steam-grid/3566208421_hero.png"),
+    ),
+    (
+        "3566208421_icon.png",
+        include_bytes!("../resources/steam-grid/3566208421_icon.png"),
+    ),
+    (
+        "3566208421_logo.png",
+        include_bytes!("../resources/steam-grid/3566208421_logo.png"),
+    ),
+    (
+        "3566208421p.png",
+        include_bytes!("../resources/steam-grid/3566208421p.png"),
+    ),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Value {
+    Map(Vec<Field>),
+    String(Vec<u8>),
+    Int32(i32),
+    Float32([u8; 4]),
+    Pointer([u8; 4]),
+    Wide(Vec<u16>),
+    Color([u8; 4]),
+    UInt64([u8; 8]),
+    Int64([u8; 8]),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Field {
+    key: Vec<u8>,
+    value: Value,
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, len: usize) -> Result<&'a [u8]> {
+        let end = self
+            .pos
+            .checked_add(len)
+            .context("shortcuts.vdf is truncated")?;
+        ensure!(end <= self.data.len(), "shortcuts.vdf is truncated");
+        let slice = &self.data[self.pos..end];
+        self.pos = end;
+        Ok(slice)
+    }
+
+    fn cstr(&mut self) -> Result<&'a [u8]> {
+        let rest = &self.data[self.pos..];
+        let len = rest
+            .iter()
+            .position(|&b| b == 0)
+            .context("shortcuts.vdf has an unterminated string")?;
+        let value = &rest[..len];
+        self.pos += len + 1;
+        Ok(value)
+    }
+
+    fn parse_root(&mut self) -> Result<(Vec<u8>, Vec<Field>, usize)> {
+        ensure!(self.take(1)?[0] == 0x00, "Unsupported shortcuts.vdf header");
+        let key = self.cstr()?.to_vec();
+        ensure!(key == b"shortcuts", "Unsupported shortcuts.vdf root");
+        let fields = self.parse_map_body()?;
+        let mut trailers = 0;
+        while self.pos < self.data.len() {
+            ensure!(
+                self.take(1)?[0] == 0x08,
+                "Unsupported shortcuts.vdf trailer"
+            );
+            trailers += 1;
+        }
+        ensure!(trailers > 0, "shortcuts.vdf is missing its terminator");
+        Ok((key, fields, trailers))
+    }
+
+    fn parse_map_body(&mut self) -> Result<Vec<Field>> {
+        let mut fields = Vec::new();
+        loop {
+            let kind = self.take(1)?[0];
+            if kind == 0x08 {
+                return Ok(fields);
+            }
+            fields.push(self.parse_field(kind)?);
+        }
+    }
+
+    fn parse_field(&mut self, kind: u8) -> Result<Field> {
+        let key = self.cstr()?.to_vec();
+        let value = match kind {
+            0x00 => Value::Map(self.parse_map_body()?),
+            0x01 => Value::String(self.cstr()?.to_vec()),
+            0x02 => Value::Int32(i32::from_le_bytes(self.take(4)?.try_into().unwrap())),
+            0x03 => Value::Float32(self.take(4)?.try_into().unwrap()),
+            0x04 => Value::Pointer(self.take(4)?.try_into().unwrap()),
+            0x05 => {
+                let mut units = Vec::new();
+                loop {
+                    let unit = u16::from_le_bytes(self.take(2)?.try_into().unwrap());
+                    if unit == 0 {
+                        break;
+                    }
+                    units.push(unit);
+                }
+                Value::Wide(units)
+            }
+            0x06 => Value::Color(self.take(4)?.try_into().unwrap()),
+            0x07 => Value::UInt64(self.take(8)?.try_into().unwrap()),
+            0x0a => Value::Int64(self.take(8)?.try_into().unwrap()),
+            other => bail!("Unsupported shortcuts.vdf field type {other:#04x}"),
+        };
+        Ok(Field { key, value })
+    }
+}
+
+fn encode_field(out: &mut Vec<u8>, field: &Field) {
+    match &field.value {
+        Value::Map(children) => {
+            out.push(0x00);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            for child in children {
+                encode_field(out, child);
+            }
+            out.push(0x08);
+        }
+        Value::String(bytes) => {
+            out.push(0x01);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(bytes);
+            out.push(0);
+        }
+        Value::Int32(value) => {
+            out.push(0x02);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        Value::Float32(raw) => {
+            out.push(0x03);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(raw);
+        }
+        Value::Pointer(raw) => {
+            out.push(0x04);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(raw);
+        }
+        Value::Wide(units) => {
+            out.push(0x05);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            for unit in units {
+                out.extend_from_slice(&unit.to_le_bytes());
+            }
+            out.extend_from_slice(&[0, 0]);
+        }
+        Value::Color(raw) => {
+            out.push(0x06);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(raw);
+        }
+        Value::UInt64(raw) => {
+            out.push(0x07);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(raw);
+        }
+        Value::Int64(raw) => {
+            out.push(0x0a);
+            out.extend_from_slice(&field.key);
+            out.push(0);
+            out.extend_from_slice(raw);
+        }
+    }
+}
+
+fn encode(root_key: &[u8], entries: &[Field], trailers: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.push(0x00);
+    out.extend_from_slice(root_key);
+    out.push(0);
+    for entry in entries {
+        encode_field(&mut out, entry);
+    }
+    out.push(0x08);
+    out.extend(std::iter::repeat_n(0x08, trailers));
+    out
+}
+
+fn string_field(key: &str, value: impl AsRef<[u8]>) -> Field {
+    Field {
+        key: key.as_bytes().to_vec(),
+        value: Value::String(value.as_ref().to_vec()),
+    }
+}
+
+fn int_field(key: &str, value: i32) -> Field {
+    Field {
+        key: key.as_bytes().to_vec(),
+        value: Value::Int32(value),
+    }
+}
+
+fn field_index(fields: &[Field], key: &str) -> Option<usize> {
+    fields.iter().position(|field| field.key == key.as_bytes())
+}
+
+fn string_value(fields: &[Field], key: &str) -> Option<String> {
+    match &fields[field_index(fields, key)?].value {
+        Value::String(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+        _ => None,
+    }
+}
+
+fn entry_appid(fields: &[Field]) -> Option<u32> {
+    match &fields[field_index(fields, "appid")?].value {
+        Value::Int32(value) => Some(*value as u32),
+        _ => None,
+    }
+}
+
+fn set_string(fields: &mut Vec<Field>, key: &str, value: impl AsRef<[u8]>) {
+    let value = Value::String(value.as_ref().to_vec());
+    match field_index(fields, key) {
+        Some(index) => fields[index].value = value,
+        None => fields.push(Field {
+            key: key.as_bytes().to_vec(),
+            value,
+        }),
+    }
+}
+
+fn set_int(fields: &mut Vec<Field>, key: &str, value: i32) {
+    match field_index(fields, key) {
+        Some(index) => fields[index].value = Value::Int32(value),
+        None => fields.push(int_field(key, value)),
+    }
+}
+
+fn entry_map(field: &Field) -> Option<&[Field]> {
+    match &field.value {
+        Value::Map(fields) => Some(fields),
+        _ => None,
+    }
+}
+
+fn entry_map_mut(field: &mut Field) -> Option<&mut Vec<Field>> {
+    match &mut field.value {
+        Value::Map(fields) => Some(fields),
+        _ => None,
+    }
+}
+
+/// Quotes a path the way Steam stores `Exe` and `StartDir`.
+fn quoted(path: &Path) -> String {
+    format!("\"{}\"", path.display())
+}
+
+fn apply_entry(fields: &mut Vec<Field>, exe: &Path, icon: &str) {
+    let dir = exe.parent().map(quoted).unwrap_or_default();
+    set_string(fields, "AppName", APP_NAME);
+    set_string(fields, "Exe", quoted(exe));
+    set_string(fields, "StartDir", dir);
+    set_string(fields, "icon", icon);
+    set_string(fields, "LaunchOptions", LAUNCH_OPTIONS);
+    set_int(fields, "IsHidden", 0);
+    set_int(fields, "AllowDesktopConfig", 1);
+    set_int(fields, "AllowOverlay", 1);
+}
+
+fn new_entry(index: usize, exe: &Path, icon: &str) -> Field {
+    let dir = exe.parent().map(quoted).unwrap_or_default();
+    let mut fields = vec![
+        int_field("appid", APP_ID as i32),
+        string_field("AppName", APP_NAME),
+        string_field("Exe", quoted(exe)),
+        string_field("StartDir", dir),
+        string_field("icon", icon),
+        string_field("ShortcutPath", ""),
+        string_field("LaunchOptions", LAUNCH_OPTIONS),
+        int_field("IsHidden", 0),
+        int_field("AllowDesktopConfig", 1),
+        int_field("AllowOverlay", 1),
+        int_field("OpenVR", 0),
+        int_field("Devkit", 0),
+        string_field("DevkitGameID", ""),
+        int_field("DevkitOverrideAppID", 0),
+        int_field("LastPlayTime", 0),
+        string_field("FlatpakAppID", ""),
+        string_field("sortas", ""),
+    ];
+    fields.push(Field {
+        key: b"tags".to_vec(),
+        value: Value::Map(Vec::new()),
+    });
+    Field {
+        key: index.to_string().into_bytes(),
+        value: Value::Map(fields),
+    }
+}
+
+fn next_entry_index(entries: &[Field]) -> usize {
+    entries
+        .iter()
+        .filter_map(|field| std::str::from_utf8(&field.key).ok()?.parse::<usize>().ok())
+        .max()
+        .map_or(0, |max| max + 1)
+}
+
+fn parse_existing(data: &[u8]) -> Result<Parsed> {
+    let mut reader = Reader { data, pos: 0 };
+    let (key, entries, trailers) = reader.parse_root()?;
+    Ok(Parsed {
+        key,
+        entries,
+        trailers,
+    })
+}
+
+struct Parsed {
+    key: Vec<u8>,
+    entries: Vec<Field>,
+    trailers: usize,
+}
+
+impl Parsed {
+    fn add(&mut self, exe: &Path, icon: &str) -> bool {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|field| entry_map(field).and_then(entry_appid) == Some(APP_ID))
+        {
+            if let Some(fields) = entry_map_mut(entry) {
+                apply_entry(fields, exe, icon);
+            }
+            return true;
+        }
+        let index = next_entry_index(&self.entries);
+        self.entries.push(new_entry(index, exe, icon));
+        false
+    }
+
+    fn remove(&mut self) -> bool {
+        let before = self.entries.len();
+        self.entries
+            .retain(|field| entry_map(field).and_then(entry_appid) != Some(APP_ID));
+        if self.entries.len() == before {
+            return false;
+        }
+        // Steam expects shortcut keys to run 0..n-1 in order.
+        for (index, field) in self.entries.iter_mut().enumerate() {
+            field.key = index.to_string().into_bytes();
+        }
+        true
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        encode(&self.key, &self.entries, self.trailers)
+    }
+}
+
+fn add_shortcut(data: Option<&[u8]>, exe: &Path, icon: &str) -> Result<(Vec<u8>, bool)> {
+    let mut parsed = match data {
+        Some(bytes) => parse_existing(bytes).context("Reading shortcuts.vdf")?,
+        None => Parsed {
+            key: b"shortcuts".to_vec(),
+            entries: Vec::new(),
+            trailers: 1,
+        },
+    };
+    let existed = parsed.add(exe, icon);
+    Ok((parsed.encode(), existed))
+}
+
+fn remove_shortcut(data: &[u8]) -> Result<Option<Vec<u8>>> {
+    let mut parsed = parse_existing(data).context("Reading shortcuts.vdf")?;
+    Ok(parsed.remove().then(|| parsed.encode()))
+}
+
+fn first_entry_exe(data: &[u8]) -> Option<(String, String)> {
+    let parsed = parse_existing(data).ok()?;
+    let entry = parsed
+        .entries
+        .iter()
+        .find(|field| entry_map(field).and_then(entry_appid) == Some(APP_ID))?;
+    let fields = entry_map(entry)?;
+    let exe = string_value(fields, "Exe").unwrap_or_default();
+    let start_dir = string_value(fields, "StartDir").unwrap_or_default();
+    Some((exe, start_dir))
+}
+
+fn unquote(value: &str) -> &str {
+    value
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(value)
+}
+
+#[derive(Clone, Debug)]
+struct SteamInstall {
+    root: PathBuf,
+    /// Steam's stored folder string (usually `c:/program files (x86)/steam`).
+    display: String,
+}
+
+impl SteamInstall {
+    fn userdata(&self) -> PathBuf {
+        self.root.join("userdata")
+    }
+
+    fn shortcut_path(&self, account: &str) -> PathBuf {
+        self.userdata()
+            .join(account)
+            .join("config")
+            .join("shortcuts.vdf")
+    }
+
+    fn grid_dir(&self, account: &str) -> PathBuf {
+        self.userdata().join(account).join("config").join("grid")
+    }
+
+    fn icon_path(&self, account: &str) -> String {
+        format!(
+            "{}\\userdata\\{account}\\config\\grid\\{APP_ID}_icon.png",
+            self.display.trim_end_matches(['\\', '/'])
+        )
+    }
+}
+
+fn steam_accounts(steam: &SteamInstall) -> Vec<String> {
+    let Ok(dir) = fs::read_dir(steam.userdata()) else {
+        return Vec::new();
+    };
+    let mut accounts: Vec<(u32, String)> = dir
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let id = name.parse::<u32>().ok().filter(|id| *id != 0)?;
+            let config = entry.path().join("config");
+            (config.is_dir() || config.join("shortcuts.vdf").is_file()).then_some((id, name))
+        })
+        .collect();
+    accounts.sort_by_key(|(id, _)| *id);
+    accounts.into_iter().map(|(_, name)| name).collect()
+}
+
+fn write_grid(steam: &SteamInstall, account: &str) -> Result<()> {
+    let dir = steam.grid_dir(account);
+    fs::create_dir_all(&dir).with_context(|| format!("Creating {}", dir.display()))?;
+    for &(name, bytes) in GRID_FILES {
+        let target = dir.join(name);
+        if fs::read(&target).ok().as_deref() != Some(bytes) {
+            crate::settings::atomic_write(&target, bytes)
+                .with_context(|| format!("Writing {}", target.display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn backup_and_write(path: &Path, original: Option<&[u8]>, data: &[u8]) -> Result<()> {
+    if let Some(original) = original {
+        let backup = path.with_extension("vdf.indica-backup");
+        crate::settings::atomic_write(&backup, original)
+            .with_context(|| format!("Backing up {}", path.display()))?;
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).with_context(|| format!("Creating {}", parent.display()))?;
+    }
+    crate::settings::atomic_write(path, data).with_context(|| format!("Writing {}", path.display()))
+}
+
+fn add_to_accounts(steam: &SteamInstall, accounts: &[String], exe: &Path) -> Result<Outcome> {
+    let mut plans = Vec::new();
+    for account in accounts {
+        let path = steam.shortcut_path(account);
+        let original = match fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error).with_context(|| format!("Reading {}", path.display())),
+        };
+        let (data, existed) = add_shortcut(original.as_deref(), exe, &steam.icon_path(account))?;
+        plans.push((account, path, original, data, existed));
+    }
+    for (account, _, _, _, _) in &plans {
+        write_grid(steam, account)?;
+    }
+    let mut updated = false;
+    for (_, path, original, data, existed) in &plans {
+        backup_and_write(path, original.as_deref(), data)?;
+        updated |= *existed;
+    }
+    Ok(if updated {
+        Outcome::Updated
+    } else {
+        Outcome::Created
+    })
+}
+
+fn remove_from_accounts(steam: &SteamInstall, accounts: &[String]) -> Result<Outcome> {
+    let mut plans = Vec::new();
+    for account in accounts {
+        let path = steam.shortcut_path(account);
+        let original = match fs::read(&path) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error).with_context(|| format!("Reading {}", path.display())),
+        };
+        let Some(original) = original else { continue };
+        if let Some(data) = remove_shortcut(&original)? {
+            plans.push((path, original, data));
+        }
+    }
+    if plans.is_empty() {
+        return Ok(Outcome::Absent);
+    }
+    for (path, original, data) in &plans {
+        backup_and_write(path, Some(original), data)?;
+    }
+    Ok(Outcome::Removed)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SteamShortcutStatus {
+    steam_found: bool,
+    steam_running: bool,
+    accounts: usize,
+    entry_found: bool,
+    entry_exe: Option<String>,
+    entry_start_dir: Option<String>,
+    target_exe: String,
+    target_dir: String,
+}
+
+fn build_status(steam: Option<SteamInstall>, exe: &Path, running: bool) -> SteamShortcutStatus {
+    let target_dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut status = SteamShortcutStatus {
+        steam_found: steam.is_some(),
+        steam_running: false,
+        accounts: 0,
+        entry_found: false,
+        entry_exe: None,
+        entry_start_dir: None,
+        target_exe: exe.display().to_string(),
+        target_dir: target_dir.display().to_string(),
+    };
+    let Some(steam) = steam else { return status };
+    let accounts = steam_accounts(&steam);
+    status.accounts = accounts.len();
+    status.steam_running = running && !accounts.is_empty();
+    for account in &accounts {
+        let Ok(bytes) = fs::read(steam.shortcut_path(account)) else {
+            continue;
+        };
+        if let Some((entry_exe, start_dir)) = first_entry_exe(&bytes) {
+            status.entry_found = true;
+            status.entry_exe = Some(unquote(&entry_exe).to_owned());
+            status.entry_start_dir = Some(unquote(&start_dir).to_owned());
+            break;
+        }
+    }
+    status
+}
+
+#[cfg(windows)]
+mod host {
+    use super::SteamInstall;
+    use anyhow::{Context, Result, bail};
+    use std::{
+        os::windows::process::CommandExt,
+        path::{Path, PathBuf},
+        process::Command,
+        thread::sleep,
+        time::{Duration, Instant},
+    };
+    use windows::{
+        Win32::{
+            Foundation::CloseHandle,
+            System::{
+                Diagnostics::ToolHelp::{
+                    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+                    TH32CS_SNAPPROCESS,
+                },
+                Registry::{
+                    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+                },
+            },
+        },
+        core::PCWSTR,
+    };
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    fn reg_string(hkey: HKEY, subkey: &str, value: &str) -> Option<String> {
+        let subkey: Vec<u16> = subkey.encode_utf16().chain(Some(0)).collect();
+        let value: Vec<u16> = value.encode_utf16().chain(Some(0)).collect();
+        let mut buffer = [0u16; 1024];
+        let mut bytes = (buffer.len() * 2) as u32;
+        // SAFETY: both strings are NUL-terminated and the output buffer lives through the call.
+        let status = unsafe {
+            RegGetValueW(
+                hkey,
+                PCWSTR(subkey.as_ptr()),
+                PCWSTR(value.as_ptr()),
+                RRF_RT_REG_SZ,
+                None,
+                Some(buffer.as_mut_ptr().cast()),
+                Some(&mut bytes),
+            )
+        };
+        if status.is_err() {
+            return None;
+        }
+        let len = (bytes as usize / 2).saturating_sub(1).min(buffer.len());
+        let text = String::from_utf16_lossy(&buffer[..len]);
+        let text = text.trim_end_matches('\0').trim().to_owned();
+        (!text.is_empty()).then_some(text)
+    }
+
+    fn find_steam() -> Option<SteamInstall> {
+        let registered = reg_string(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath")
+            .or_else(|| {
+                reg_string(
+                    HKEY_LOCAL_MACHINE,
+                    "SOFTWARE\\WOW6432Node\\Valve\\Steam",
+                    "InstallPath",
+                )
+            })
+            .or_else(|| reg_string(HKEY_LOCAL_MACHINE, "SOFTWARE\\Valve\\Steam", "InstallPath"));
+        let candidates: Vec<String> = registered
+            .into_iter()
+            .chain([
+                "C:\\Program Files (x86)\\Steam".to_owned(),
+                "C:\\Program Files\\Steam".to_owned(),
+            ])
+            .collect();
+        candidates.into_iter().find_map(|display| {
+            let root = PathBuf::from(&display);
+            (root.join("steam.exe").is_file() || root.join("userdata").is_dir())
+                .then_some(SteamInstall { root, display })
+        })
+    }
+
+    fn process_running(name: &str) -> bool {
+        // SAFETY: the snapshot handle is closed before returning and each entry is initialized.
+        unsafe {
+            let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+                return false;
+            };
+            let mut entry = PROCESSENTRY32W {
+                dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+                ..Default::default()
+            };
+            let mut running = false;
+            if Process32FirstW(snapshot, &mut entry).is_ok() {
+                loop {
+                    let len = entry
+                        .szExeFile
+                        .iter()
+                        .position(|&c| c == 0)
+                        .unwrap_or(entry.szExeFile.len());
+                    if String::from_utf16_lossy(&entry.szExeFile[..len]).eq_ignore_ascii_case(name)
+                    {
+                        running = true;
+                        break;
+                    }
+                    if Process32NextW(snapshot, &mut entry).is_err() {
+                        break;
+                    }
+                }
+            }
+            let _ = CloseHandle(snapshot);
+            running
+        }
+    }
+
+    pub(super) fn steam_running() -> bool {
+        process_running("steam.exe")
+    }
+
+    pub(super) fn close_steam(steam: &SteamInstall) -> Result<()> {
+        let exe = steam.root.join("steam.exe");
+        Command::new(&exe)
+            .arg("-shutdown")
+            .current_dir(&steam.root)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .with_context(|| format!("Asking Steam to close ({})", exe.display()))?;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while process_running("steam.exe") {
+            if Instant::now() >= deadline {
+                bail!("Steam did not close. Close it manually and try again.");
+            }
+            sleep(Duration::from_millis(200));
+        }
+        // Steam can briefly keep rewriting its config after steam.exe exits.
+        sleep(Duration::from_millis(300));
+        Ok(())
+    }
+
+    pub(super) fn relaunch_steam(steam: &SteamInstall) -> Result<()> {
+        let exe = steam.root.join("steam.exe");
+        Command::new(&exe)
+            .current_dir(&steam.root)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .with_context(|| format!("Reopening Steam ({})", exe.display()))?;
+        Ok(())
+    }
+
+    pub(super) fn steam_install() -> Option<SteamInstall> {
+        find_steam()
+    }
+}
+
+#[cfg(not(windows))]
+mod host {
+    use super::SteamInstall;
+    use anyhow::{Result, bail};
+
+    pub(super) fn steam_running() -> bool {
+        false
+    }
+
+    pub(super) fn close_steam(_: &SteamInstall) -> Result<()> {
+        bail!("Steam shortcuts are available on Windows only.")
+    }
+
+    pub(super) fn relaunch_steam(_: &SteamInstall) -> Result<()> {
+        Ok(())
+    }
+
+    pub(super) fn steam_install() -> Option<SteamInstall> {
+        None
+    }
+}
+
+use host::{close_steam, relaunch_steam, steam_install, steam_running};
+
+fn change_shortcut(exe: &Path, remove: bool, allow_close: bool) -> Result<Outcome> {
+    ensure!(exe.is_absolute(), "Could not locate the launcher.");
+    let steam =
+        steam_install().context("Steam is not installed, or its folder could not be found.")?;
+    let accounts = steam_accounts(&steam);
+    ensure!(
+        !accounts.is_empty(),
+        "No Steam account was found. Sign in to Steam once, then try again."
+    );
+    let was_running = steam_running();
+    if was_running {
+        ensure!(
+            allow_close,
+            "Steam is running. Close Steam and try again, or turn on \"Close Steam automatically\"."
+        );
+        close_steam(&steam)?;
+    }
+    let result = if remove {
+        remove_from_accounts(&steam, &accounts)
+    } else {
+        add_to_accounts(&steam, &accounts, exe)
+    };
+    let reopened = if was_running {
+        relaunch_steam(&steam)
+    } else {
+        Ok(())
+    };
+    match (result, reopened) {
+        (Err(error), _) => Err(error),
+        (Ok(_), Err(error)) => {
+            Err(error.context("The shortcut was saved, but Steam could not be reopened"))
+        }
+        (Ok(outcome), Ok(())) => Ok(outcome),
+    }
+}
+
+#[tauri::command]
+pub async fn steam_shortcut_status(app: AppHandle) -> Reply<SteamShortcutStatus> {
+    let exe = reply(launcher_path(&app).context("Could not locate the launcher"))?;
+    async_runtime::spawn_blocking(move || {
+        let steam = steam_install();
+        let running = steam.is_some() && steam_running();
+        reply(Ok(build_status(steam, &exe, running)))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+async fn change(app: AppHandle, remove: bool) -> Reply<Outcome> {
+    async_runtime::spawn_blocking(move || {
+        let state = app.state::<Launcher>();
+        let (_operation, settings) =
+            begin_operation(&state, "Another launcher operation is in progress")?;
+        drop(settings);
+        let exe = reply(launcher_path(&app).context("Could not locate the launcher"))?;
+        let allow_close = Config::read_saved(&state.base)
+            .ok()
+            .flatten()
+            .is_some_and(|config| config.steam_close_running);
+        reply(change_shortcut(&exe, remove, allow_close))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn create_steam_shortcut(app: AppHandle) -> Reply<Outcome> {
+    change(app, false).await
+}
+
+#[tauri::command]
+pub async fn remove_steam_shortcut(app: AppHandle) -> Reply<Outcome> {
+    change(app, true).await
+}
+
+/// The shortcut fields written for a new entry, in the same shape Steam creates.
+#[cfg(test)]
+fn fixture_vdf() -> Vec<u8> {
+    let other = Field {
+        key: b"0".to_vec(),
+        value: Value::Map(vec![
+            int_field("appid", 12345),
+            string_field("AppName", "Other Game"),
+            string_field("Exe", "\"D:\\Games\\Other\\game.exe\""),
+            string_field("StartDir", "\"D:\\Games\\Other\""),
+            string_field("icon", ""),
+            string_field("LaunchOptions", ""),
+            int_field("AllowOverlay", 1),
+            Field {
+                key: b"tags".to_vec(),
+                value: Value::Map(Vec::new()),
+            },
+        ]),
+    };
+    let ours = Field {
+        key: b"1".to_vec(),
+        value: Value::Map(vec![
+            int_field("appid", APP_ID as i32),
+            string_field("AppName", APP_NAME),
+            string_field("Exe", "\"D:\\Games\\Larp More Better\\larp-launcher.exe\""),
+            string_field("StartDir", "\"D:\\Games\\Larp More Better\""),
+            string_field(
+                "icon",
+                "c:/program files (x86)/steam\\userdata\\167537869\\config\\grid\\3566208421_icon.png",
+            ),
+            string_field("ShortcutPath", ""),
+            string_field("LaunchOptions", "--play"),
+            int_field("IsHidden", 0),
+            int_field("AllowDesktopConfig", 1),
+            int_field("AllowOverlay", 1),
+            int_field("OpenVR", 0),
+            int_field("Devkit", 0),
+            string_field("DevkitGameID", ""),
+            int_field("DevkitOverrideAppID", 0),
+            int_field("LastPlayTime", 0x6b26409c),
+            string_field("FlatpakAppID", ""),
+            string_field("sortas", ""),
+            Field {
+                key: b"tags".to_vec(),
+                value: Value::Map(Vec::new()),
+            },
+        ]),
+    };
+    encode(b"shortcuts", &[other, ours], 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn steam_at(root: &Path) -> SteamInstall {
+        SteamInstall {
+            root: root.to_path_buf(),
+            display: "c:/program files (x86)/steam".to_owned(),
+        }
+    }
+
+    fn account_fixture(root: &Path, account: &str, vdf: Option<&[u8]>) {
+        let config = root.join("userdata").join(account).join("config");
+        fs::create_dir_all(&config).unwrap();
+        if let Some(bytes) = vdf {
+            fs::write(config.join("shortcuts.vdf"), bytes).unwrap();
+        }
+    }
+
+    #[test]
+    fn fixture_round_trips_byte_for_byte() {
+        let data = fixture_vdf();
+        let parsed = parse_existing(&data).unwrap();
+        assert_eq!(parsed.encode(), data);
+    }
+
+    #[test]
+    fn adding_updates_the_existing_entry_and_preserves_other_games() {
+        let data = fixture_vdf();
+        let exe = Path::new("D:\\Games\\Indica\\Indica Launcher.exe");
+        let icon =
+            "c:/program files (x86)/steam\\userdata\\167537869\\config\\grid\\3566208421_icon.png";
+        let (out, existed) = add_shortcut(Some(&data), exe, icon).unwrap();
+        assert!(existed);
+        let parsed = parse_existing(&out).unwrap();
+        assert_eq!(parsed.entries.len(), 2);
+        let other = entry_map(&parsed.entries[0]).unwrap();
+        assert_eq!(
+            string_value(other, "AppName").as_deref(),
+            Some("Other Game")
+        );
+        let ours = entry_map(&parsed.entries[1]).unwrap();
+        assert_eq!(string_value(ours, "AppName").as_deref(), Some(APP_NAME));
+        assert_eq!(
+            string_value(ours, "Exe").as_deref(),
+            Some("\"D:\\Games\\Indica\\Indica Launcher.exe\"")
+        );
+        assert_eq!(
+            string_value(ours, "StartDir").as_deref(),
+            Some("\"D:\\Games\\Indica\"")
+        );
+        assert_eq!(
+            string_value(ours, "LaunchOptions").as_deref(),
+            Some("--play")
+        );
+        assert_eq!(string_value(ours, "icon").as_deref(), Some(icon));
+        assert_eq!(entry_appid(ours), Some(APP_ID));
+        // Existing LastPlayTime is an int field and survives the update.
+        assert!(
+            ours.iter().any(
+                |field| field.key == b"LastPlayTime" && field.value == Value::Int32(0x6b26409c)
+            )
+        );
+        // The updated file keeps the untouched game's bytes at the start.
+        let first_entry_end = data
+            .windows(2)
+            .position(|pair| pair == [0x08, 0x00])
+            .unwrap()
+            + 1;
+        assert_eq!(&out[..first_entry_end], &data[..first_entry_end]);
+    }
+
+    #[test]
+    fn adding_creates_an_entry_with_exact_steam_shape_when_missing() {
+        let exe = Path::new("D:\\Games\\Indica\\Indica Launcher.exe");
+        let icon =
+            "c:/program files (x86)/steam\\userdata\\167537869\\config\\grid\\3566208421_icon.png";
+        let (out, existed) = add_shortcut(None, exe, icon).unwrap();
+        assert!(!existed);
+        let parsed = parse_existing(&out).unwrap();
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].key, b"0");
+        let fields = entry_map(&parsed.entries[0]).unwrap();
+        let expected = [
+            "appid",
+            "AppName",
+            "Exe",
+            "StartDir",
+            "icon",
+            "ShortcutPath",
+            "LaunchOptions",
+            "IsHidden",
+            "AllowDesktopConfig",
+            "AllowOverlay",
+            "OpenVR",
+            "Devkit",
+            "DevkitGameID",
+            "DevkitOverrideAppID",
+            "LastPlayTime",
+            "FlatpakAppID",
+            "sortas",
+            "tags",
+        ];
+        let actual: Vec<_> = fields
+            .iter()
+            .map(|field| String::from_utf8_lossy(&field.key).into_owned())
+            .collect();
+        assert_eq!(actual, expected);
+        assert_eq!(entry_appid(fields), Some(APP_ID));
+        assert_eq!(
+            string_value(fields, "Exe").as_deref(),
+            Some("\"D:\\Games\\Indica\\Indica Launcher.exe\"")
+        );
+        assert_eq!(
+            string_value(fields, "StartDir").as_deref(),
+            Some("\"D:\\Games\\Indica\"")
+        );
+        assert_eq!(
+            string_value(fields, "LaunchOptions").as_deref(),
+            Some("--play")
+        );
+        assert_eq!(out[out.len() - 2..], [0x08, 0x08]);
+    }
+
+    #[test]
+    fn adding_appends_after_existing_entries_with_the_next_key() {
+        let data = fixture_vdf();
+        let exe = Path::new("D:\\Games\\Indica\\Indica Launcher.exe");
+        let mut parsed = parse_existing(&data).unwrap();
+        parsed
+            .entries
+            .retain(|field| entry_appid(entry_map(field).unwrap()) != Some(APP_ID));
+        let without_ours = parsed.encode();
+        let (out, existed) = add_shortcut(Some(&without_ours), exe, "icon.png").unwrap();
+        assert!(!existed);
+        let parsed = parse_existing(&out).unwrap();
+        assert_eq!(parsed.entries.len(), 2);
+        assert_eq!(parsed.entries[0].key, b"0");
+        assert_eq!(parsed.entries[1].key, b"1");
+        assert_eq!(
+            entry_appid(entry_map(&parsed.entries[1]).unwrap()),
+            Some(APP_ID)
+        );
+    }
+
+    #[test]
+    fn removing_deletes_only_our_entry_and_renumbers_remaining_keys() {
+        let data = fixture_vdf();
+        // Put our entry first so renumbering is observable.
+        let mut parsed = parse_existing(&data).unwrap();
+        parsed.entries.swap(0, 1);
+        parsed.entries[0].key = b"0".to_vec();
+        parsed.entries[1].key = b"1".to_vec();
+        let data = parsed.encode();
+        let out = remove_shortcut(&data).unwrap().unwrap();
+        let parsed = parse_existing(&out).unwrap();
+        assert_eq!(parsed.entries.len(), 1);
+        assert_eq!(parsed.entries[0].key, b"0");
+        assert_eq!(
+            entry_appid(entry_map(&parsed.entries[0]).unwrap()),
+            Some(12345)
+        );
+        assert_eq!(remove_shortcut(&out).unwrap(), None);
+    }
+
+    #[test]
+    fn malformed_files_are_refused_without_writing() {
+        assert!(
+            add_shortcut(
+                Some(b"not a vdf"),
+                Path::new("C:\\Indica\\Indica Launcher.exe"),
+                "icon"
+            )
+            .is_err()
+        );
+        let mut truncated = fixture_vdf();
+        truncated.truncate(truncated.len() - 20);
+        assert!(
+            add_shortcut(
+                Some(&truncated),
+                Path::new("C:\\Indica\\Indica Launcher.exe"),
+                "icon"
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn account_scan_skips_anonymous_and_non_account_folders() {
+        let root = tempfile::tempdir().unwrap();
+        let steam = steam_at(root.path());
+        account_fixture(root.path(), "0", Some(&fixture_vdf()));
+        account_fixture(root.path(), "167537869", Some(&fixture_vdf()));
+        account_fixture(root.path(), "12345", Some(&fixture_vdf()));
+        fs::create_dir_all(steam.userdata().join("not-an-account").join("config")).unwrap();
+        fs::create_dir_all(steam.userdata().join("999").join("config")).unwrap();
+        fs::create_dir_all(steam.userdata().join("777")).unwrap();
+        assert_eq!(
+            steam_accounts(&steam),
+            vec!["999".to_owned(), "12345".to_owned(), "167537869".to_owned()]
+        );
+    }
+
+    #[test]
+    fn add_updates_every_account_and_copies_grid_art() {
+        let root = tempfile::tempdir().unwrap();
+        let steam = steam_at(root.path());
+        account_fixture(root.path(), "167537869", Some(&fixture_vdf()));
+        account_fixture(root.path(), "222", None);
+        let exe = root
+            .path()
+            .join("Games")
+            .join("Indica")
+            .join("Indica Launcher.exe");
+        fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        fs::write(&exe, b"fixture").unwrap();
+        let accounts = steam_accounts(&steam);
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe).unwrap(),
+            Outcome::Updated
+        );
+        let updated = fs::read(steam.shortcut_path("167537869")).unwrap();
+        let parsed = parse_existing(&updated).unwrap();
+        let ours = parsed
+            .entries
+            .iter()
+            .find(|field| entry_map(field).and_then(entry_appid) == Some(APP_ID))
+            .unwrap();
+        let fields = entry_map(ours).unwrap();
+        assert_eq!(
+            string_value(fields, "Exe").as_deref(),
+            Some(format!("\"{}\"", exe.display()).as_str())
+        );
+        assert_eq!(
+            string_value(fields, "icon").as_deref(),
+            Some(format!("c:/program files (x86)/steam\\userdata\\167537869\\config\\grid\\{APP_ID}_icon.png").as_str())
+        );
+        // The backup holds the original file.
+        assert_eq!(
+            fs::read(
+                steam
+                    .shortcut_path("167537869")
+                    .with_extension("vdf.indica-backup")
+            )
+            .unwrap(),
+            fixture_vdf()
+        );
+        // The second account starts fresh with the same appid and art.
+        let fresh = parse_existing(&fs::read(steam.shortcut_path("222")).unwrap()).unwrap();
+        assert_eq!(fresh.entries.len(), 1);
+        assert_eq!(
+            entry_appid(entry_map(&fresh.entries[0]).unwrap()),
+            Some(APP_ID)
+        );
+        for &(name, bytes) in GRID_FILES {
+            assert_eq!(fs::read(steam.grid_dir("222").join(name)).unwrap(), bytes);
+            assert_eq!(
+                fs::read(steam.grid_dir("167537869").join(name)).unwrap(),
+                bytes
+            );
+        }
+        // Adding again is an update, not a duplicate.
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe).unwrap(),
+            Outcome::Updated
+        );
+        let again = parse_existing(&fs::read(steam.shortcut_path("167537869")).unwrap()).unwrap();
+        assert_eq!(again.entries.len(), 2);
+    }
+
+    #[test]
+    fn remove_deletes_the_entry_in_every_account_and_reports_absent() {
+        let root = tempfile::tempdir().unwrap();
+        let steam = steam_at(root.path());
+        account_fixture(root.path(), "167537869", Some(&fixture_vdf()));
+        let art = steam.grid_dir("167537869").join("3566208421_icon.png");
+        fs::create_dir_all(art.parent().unwrap()).unwrap();
+        fs::write(&art, b"custom art").unwrap();
+        let accounts = steam_accounts(&steam);
+        assert_eq!(
+            remove_from_accounts(&steam, &accounts).unwrap(),
+            Outcome::Removed
+        );
+        let remaining =
+            parse_existing(&fs::read(steam.shortcut_path("167537869")).unwrap()).unwrap();
+        assert_eq!(remaining.entries.len(), 1);
+        assert_eq!(
+            entry_appid(entry_map(&remaining.entries[0]).unwrap()),
+            Some(12345)
+        );
+        assert_eq!(
+            remove_from_accounts(&steam, &accounts).unwrap(),
+            Outcome::Absent
+        );
+        // Grid art is left in place.
+        assert_eq!(fs::read(&art).unwrap(), b"custom art");
+    }
+
+    #[test]
+    fn status_reports_entry_target_and_account_count() {
+        let root = tempfile::tempdir().unwrap();
+        let steam = steam_at(root.path());
+        account_fixture(root.path(), "167537869", Some(&fixture_vdf()));
+        let exe = root.path().join("Indica").join("Indica Launcher.exe");
+        let status = build_status(Some(steam), &exe, true);
+        let json = serde_json::to_value(&status).unwrap();
+        assert_eq!(json["steamFound"], true);
+        assert_eq!(json["steamRunning"], true);
+        assert_eq!(json["accounts"], 1);
+        assert_eq!(json["entryFound"], true);
+        assert_eq!(
+            json["entryExe"],
+            "D:\\Games\\Larp More Better\\larp-launcher.exe"
+        );
+        assert_eq!(json["entryStartDir"], "D:\\Games\\Larp More Better");
+        assert_eq!(json["targetExe"], exe.display().to_string());
+        assert_eq!(
+            json["targetDir"],
+            exe.parent().unwrap().display().to_string()
+        );
+        let missing = serde_json::to_value(build_status(None, &exe, false)).unwrap();
+        assert_eq!(missing["steamFound"], false);
+        assert_eq!(missing["entryFound"], false);
+    }
+}
