@@ -33,7 +33,7 @@ internal sealed partial class Shell {
         try {
             var r = UpdateStore.Current.Load();
             var number = r == null ? null : Release.Number(r.tag);
-            if (number == null || !(number > ReleaseNumber.Parse(Product.Version)) || UpdateStore.Current.Ready(r.tag) == null) return null;
+            if (number == null || !(number > ReleaseNumber.Parse(Product.Version)) || r.from != Product.Version || UpdateStore.Current.Ready(r.tag) == null) return null;
             return number.ToString();
         } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw; return null; }
     }

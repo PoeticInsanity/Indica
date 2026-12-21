@@ -1670,17 +1670,23 @@ internal sealed partial class Shell : Window {
         UpdateRecord r = null;
         try { r = UpdateStore.Current.Load(); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         if (r == null) return;
-        if (r.state == "rolledback") {
-            Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag,UpdateReason(r.reason),Product.Version),"error",null,true);
-            r.state = "reported";
-            try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        }
+        bool undone = r.state == "rolledback";
+        if (!undone && (r.state != "staged" || r.reason == null)) return;
+        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
+        else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag,UpdateReason(r.reason),Product.Version),"error",null,true);
+        if (undone) r.state = "reported"; else r.reason = null;
+        try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }
     string UpdateReason(string reason) {
         if (reason == "exited") return T("updateReasonExited");
         if (reason == "timeout") return T("updateReasonTimeout",Updater.ConfirmSeconds);
         if (reason == "interrupted") return T("updateReasonInterrupted");
         if (reason != null && reason.StartsWith("locked:",StringComparison.Ordinal)) return T("updateReasonLocked",reason.Substring(7));
+        if (reason == "damaged") return T("updateReasonDamaged");
+        if (reason != null && reason.StartsWith("room:",StringComparison.Ordinal)) {
+            var room = reason.Substring(5).Split('|');
+            if (room.Length == 3) return T("updateReasonRoom",room[0],room[1],room[2]);
+        }
         return reason ?? T("unknown");
     }
 }

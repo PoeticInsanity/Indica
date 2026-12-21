@@ -73,127 +73,238 @@ internal static class Updater {
         for (int attempt = 0; ; attempt++) {
             try { action(); return; }
             catch (Exception e) {
-                if (!(e is IOException || e is UnauthorizedAccessException) || e is FileNotFoundException || e is DirectoryNotFoundException) throw;
+                if (!(e is IOException || e is UnauthorizedAccessException) || e is FileNotFoundException || e is DirectoryNotFoundException || Files.DiskFull(e)) throw;
                 if (attempt + 1 >= LockedRetries) throw new LockedFile(file,e);
                 Thread.Sleep(500);
             }
         }
+    }
+    internal static Func<string,long> FreeSpace = FormerFolders.Free;
+    internal static Problem NoRoom(string folder,long need) {
+        return new Problem("updateNoRoom",Path.GetPathRoot(Files.Full(folder)).TrimEnd('\\'),(need + (1 << 20) - 1) >> 20,Math.Max(0,FreeSpace(folder)) >> 20);
+    }
+    internal static void Room(string folder,long bytes) {
+        long need = bytes + FormerFolders.Margin, have = FreeSpace(folder);
+        if (have >= 0 && have < need) throw NoRoom(folder,need);
     }
 
     internal static bool Writable(string install) {
         try { Files.Probe(install,"updateFolderUnwritable"); return true; } catch (Problem) { return false; }
     }
 
-    static IEnumerable<string> Relative(string folder) {
-        string root = Path.GetFullPath(folder).TrimEnd('\\') + "\\";
-        return Files.Tree(folder).Where(File.Exists).Select(f => Path.GetFullPath(f).Substring(root.Length));
+    internal const string IncomingName = ".coroq-incoming";
+    internal static string Incoming(string install) { return Path.Combine(install,IncomingName); }
+    static string Carry(string from,string to) {
+        using (var input = new FileStream(from,FileMode.Open,FileAccess.Read,FileShare.Read))
+        using (var output = new FileStream(to,FileMode.Create,FileAccess.Write,FileShare.None)) {
+            string sha = Files.Hash(input,output);
+            output.Flush(true);
+            return sha;
+        }
     }
-
+    static List<string> Bring(UpdateRecord r,UpdateStore store,bool resumed) {
+        string version = r.tag.Substring(1), text = KeptVersion.Channel(Path.Combine(store.Folder(r.tag),KeptVersion.StagedName),version);
+        if (text == null) throw new Problem("updateDamaged");
+        var changed = new HashSet<string>(r.replaced.Concat(r.added),Files.Names);
+        var fresh = new List<UpdateFile>();
+        foreach (var f in UpdateManifest.Open(text,version).files) {
+            string name = UpdateManifest.Local(f.path);
+            var here = new FileInfo(Path.Combine(r.install,name));
+            if (resumed && here.Exists && here.Length == f.size && HashFile(here.FullName) == f.sha256) continue;
+            if (File.Exists(Path.Combine(r.staged,name))) { fresh.Add(f); continue; }
+            if (resumed || changed.Contains(name) || !here.Exists || here.Length != f.size) throw new Problem("updateDamaged");
+        }
+        if (resumed && fresh.Count == 0) return new List<string>();
+        string incoming = Incoming(r.install);
+        Files.NoLinks(incoming);
+        Retry(IncomingName,() => Files.RemoveTree(incoming));
+        long bytes = fresh.Sum(f => f.size);
+        Room(r.install,bytes);
+        foreach (var f in fresh) {
+            string name = UpdateManifest.Local(f.path), to = Path.Combine(incoming,name), sha = null;
+            Directory.CreateDirectory(Path.GetDirectoryName(to));
+            try { Retry(name,() => sha = Carry(Path.Combine(r.staged,name),to)); }
+            catch (IOException e) { if (Files.DiskFull(e)) throw NoRoom(r.install,bytes); throw; }
+            if (sha != f.sha256) throw new Problem("updateDamaged");
+        }
+        return fresh.Select(f => UpdateManifest.Local(f.path)).ToList();
+    }
+    static void SwapIn(UpdateRecord r,UpdateStore store,List<string> fresh) {
+        FileSwap.Forward(r.install,r.backup,Incoming(r.install),r.replaced.Where(f => fresh.Contains(f,Files.Names)).Concat(r.removed).ToList(),fresh);
+        r.state = "applied"; store.Save(r);
+    }
     internal static void Apply(UpdateRecord r,UpdateStore store) {
         store.Require(r);
         if (r.Legacy || r.installer != null || store.Ready(r.tag) == null) throw new Problem("updatePackage");
-        var files = Relative(r.staged).Where(f => !Files.Names.Equals(f,UpdateStore.Marker)).ToList();
-        if (files.Any(f => !UpdateManifest.SafePath(f.Replace('\\','/')))) throw new Problem("updatePackage");
-        r.replaced = files.Where(f => File.Exists(Path.Combine(r.install,f))).ToList();
-        r.added = files.Where(f => !File.Exists(Path.Combine(r.install,f))).ToList();
-        r.removed = r.removed.Where(f => File.Exists(Path.Combine(r.install,f)) && !files.Contains(f,Files.Names)).ToList();
+        var fresh = Bring(r,store,false);
+        r.replaced = fresh.Where(f => File.Exists(Path.Combine(r.install,f))).ToList();
+        r.added = fresh.Except(r.replaced).ToList();
+        r.removed = r.removed.Where(f => File.Exists(Path.Combine(r.install,f)) && !fresh.Contains(f,Files.Names)).ToList();
+        Retry(Path.GetFileName(r.backup),() => Files.RemoveTree(r.backup));
         r.state = "applying"; store.Save(r);
-        if (Directory.Exists(r.backup)) Directory.Delete(r.backup,true);
-        foreach (var f in r.replaced.Concat(r.removed)) {
-            string target = Path.Combine(r.backup,f);
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            Retry(f,() => File.Move(Path.Combine(r.install,f),target));
-        }
-        foreach (var f in files) {
-            string target = Path.Combine(r.install,f);
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            Retry(f,() => File.Copy(Path.Combine(r.staged,f),target,true));
-        }
-        r.state = "applied"; store.Save(r);
+        SwapIn(r,store,fresh);
     }
     internal static void Rollback(UpdateRecord r,UpdateStore store,string reason) {
         store.Require(r);
-        foreach (var f in r.added) {
-            string target = Path.Combine(r.install,f);
-            if (File.Exists(target)) Retry(f,() => File.Delete(target));
-        }
-        foreach (var f in r.replaced.Concat(r.removed)) {
-            string saved = Path.Combine(r.backup,f), target = Path.Combine(r.install,f);
-            if (!File.Exists(saved)) continue;
-            if (File.Exists(target)) Retry(f,() => File.Delete(target));
-            Directory.CreateDirectory(Path.GetDirectoryName(target));
-            Retry(f,() => File.Move(saved,target));
-        }
-        try { if (Directory.Exists(r.backup)) Directory.Delete(r.backup,true); } catch (IOException) {}
+        if (!r.Legacy && r.state != "applying") { r.state = "applying"; store.Save(r); }
+        FileSwap.Back(r.install,r.backup,Incoming(r.install),r.replaced.Concat(r.removed).ToList(),r.replaced.Concat(r.added).ToList());
         r.state = "rolledback"; r.reason = reason; store.Save(r);
+        Clear(r);
+    }
+    static void Clear(UpdateRecord r) {
+        foreach (string folder in new[]{ r.backup,Incoming(r.install) })
+            try { if (folder != null) Files.RemoveTree(folder); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }
     static void Commit(UpdateRecord r,UpdateStore store) {
         if (r == null || r.Legacy) throw new Problem("updatePackage");
         store.Require(r);
-        bool kept = false;
-        try { kept = KeptVersion.Keep(r,store); } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw; }
-        if (!kept) try { if (r.backup != null && Directory.Exists(r.backup)) Directory.Delete(r.backup,true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        try { KeptVersion.Keep(r,store); } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw; }
+        Clear(r);
         try { KeptVersion.Promote(store,r.tag); } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw; }
-        try { string folder = store.Folder(r.tag); if (Directory.Exists(folder)) Directory.Delete(folder,true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
         r.state = "done"; store.Save(r);
+        try { string folder = store.Folder(r.tag); if (Directory.Exists(folder)) Directory.Delete(folder,true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
     internal static void Confirm(UpdateStore store,string version) {
         var r = store.Pending();
         if (r == null || r.tag != "v" + version) return;
+        if (r.state == "staged" && r.installer != null) { Commit(r,store); return; }
         if (r.state == "applied") { r.state = "confirmed"; store.Save(r); }
-        else if (r.state == "staged" && r.installer != null) Commit(r,store);
+        if (r.state == "confirmed" && !r.Legacy && !Alive(r.helper)) Commit(r,store);
     }
-    internal static bool RecoverIfInterrupted(UpdateStore store,string opening = null) {
+    const string Opening = "opening";
+    internal static bool RecoverIfInterrupted(UpdateStore store,string opening,bool window = false) {
         var r = store.Pending();
-        if (r == null || (r.state != "applying" && r.state != "applied") || Alive(r.helper)) return false;
-        if (UpdateStore.Resume && r.state == "applied" && r.tag == "v" + opening) return false;
+        if (r == null || (r.state != "applying" && r.state != "applied" && r.state != "confirmed") || Alive(r.helper)) return false;
+        bool applied = r.tag == "v" + opening;
+        if (applied && r.state == "confirmed") return false;
+        if (applied && UpdateStore.Resume && r.state == "applied") {
+            if (!window || r.Legacy) return false;
+            if (r.reason != Opening) { r.reason = Opening; store.Save(r); return false; }
+            Say("Coroq " + opening + " closed before its window at its last start; Coroq " + r.from + " is put back");
+            Rollback(r,store,"exited");
+            return true;
+        }
+        if (applied && UpdateStore.Resume && !r.Legacy) {
+            try {
+                SwapIn(r,store,Bring(r,store,true));
+                Say("the update to Coroq " + opening + ", cut short, was completed");
+                return false;
+            } catch (Exception e) {
+                if (!Diagnostics.Unavailable(e)) throw;
+                Say("the update to Coroq " + opening + ", cut short, could not be completed (" + Files.Reason(e) + "); Coroq " + r.from + " is put back");
+            }
+        } else if (!applied && r.from != opening) {
+            Say("the update to Coroq " + r.tag.Substring(1) + ", cut short, is dropped: Coroq " + opening + " was installed since");
+            r.state = "done"; store.Save(r);
+            Clear(r);
+            return false;
+        }
         Rollback(r,store,"interrupted");
         return true;
     }
-    internal static bool Alive(int pid) {
-        if (pid <= 0) return false;
-        try { using (var p = Process.GetProcessById(pid)) return !p.HasExited; } catch (ArgumentException) { return false; } catch (InvalidOperationException) { return false; }
+    internal static bool Alive(int pid) { return ProcessTree.Helper(pid); }
+    internal static bool AtWork(UpdateStore store,string opening) {
+        var r = store.Pending();
+        if (r != null && (r.state == "staged" || r.state == "applying" || (r.state == "applied" && r.tag != "v" + opening)) && Alive(r.helper)) return true;
+        return VersionSwitch.AtWork(store,opening);
     }
 
-    internal static string Run(UpdateStore store,string tag,int launcher,Func<string,Process> start,TimeSpan confirm) {
-        if (store.Ready(tag) == null) return "nothing";
-        WaitExit(launcher,TimeSpan.FromSeconds(60));
-        var r = store.Ready(tag);
-        if (r == null || r.installer != null) return "nothing";
-        r.helper = Process.GetCurrentProcess().Id; store.Save(r);
-        string main = ProductNames.LauncherIn(r.install);
-        var until = DateTime.UtcNow.AddSeconds(30);
-        while (!Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
-        try { Apply(r,store); }
+    internal static bool PutBack(UpdateStore store,string opening) {
+        var r = store.Load();
+        var s = VersionSwitch.Load(store);
+        return (r != null && r.state == "rolledback" && r.tag == "v" + opening) || (s != null && s.state == "restored" && s.target == opening);
+    }
+
+    static string Reason(Exception e) {
+        var locked = e as LockedFile;
+        if (locked != null) return "locked:" + locked.File;
+        var p = e as Problem;
+        if (p != null && p.Message == "updateDamaged") return "damaged";
+        if (p != null && p.Message == "updateNoRoom") return "room:" + String.Join("|",p.Args.Select(a => Convert.ToString(a,CultureInfo.InvariantCulture)));
+        return "apply: " + Files.Reason(e);
+    }
+    static string Held(string install) {
+        var programs = new[]{ ProductNames.Launcher,ProductNames.Desktop }.Concat(Product.EngineNames.Select(n => Path.Combine("native",n))).ToList();
+        var until = DateTime.UtcNow.AddSeconds(HeldSeconds);
+        while (true) {
+            string held = programs.FirstOrDefault(f => !Free(Path.Combine(install,f)));
+            if (held == null || DateTime.UtcNow > until) return held;
+            Thread.Sleep(200);
+        }
+    }
+    internal static int HeldSeconds = 30;
+    internal static TimeSpan Settle = TimeSpan.FromSeconds(20);
+    static void Undo(UpdateRecord r,UpdateStore store,string reason) {
+        try { Rollback(r,store,reason); return; } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        Thread.Sleep(1500);
+        try { Rollback(r,store,reason); }
         catch (Exception e) {
-            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
-            var locked = e as LockedFile;
-            string reason = locked != null ? "locked:" + locked.File : "apply: " + Files.Reason(e);
-            try { Rollback(r,store,reason); }
-            catch (IOException) { Thread.Sleep(1500); Rollback(r,store,reason); }
+            if (!Diagnostics.Unavailable(e)) throw;
+            Say("could not be undone here (" + Files.Reason(e) + "); the launcher does it at its next start");
+            Leave(r,store);
+        }
+    }
+    static void Leave(UpdateRecord r,UpdateStore store) {
+        r.helper = 0;
+        try { store.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+    }
+    internal static string Run(UpdateStore store,string tag,int launcher,Func<string,Process> start,TimeSpan confirm) {
+        var r = store.Ready(tag);
+        if (r == null || r.installer != null) {
+            if (launcher > 0) { WaitExit(launcher,TimeSpan.FromSeconds(60)); Restart(start,store.Install); }
+            return "nothing";
+        }
+        try {
+            r.helper = Process.GetCurrentProcess().Id; r.reason = null; store.Save(r);
+            WaitExit(launcher,TimeSpan.FromSeconds(60));
+            string held = Held(r.install);
+            if (held != null) throw new LockedFile(held,null);
+            Apply(r,store);
+        } catch (Exception e) {
+            if (!Diagnostics.Unavailable(e)) throw;
+            string reason = Reason(e);
+            Say("Coroq " + tag.Substring(1) + " was not installed (" + reason + ")");
+            bool untouched = r.state == "staged";
+            if (untouched) {
+                r.reason = reason;
+                if (reason == "damaged") r.state = "rolledback";
+                Leave(r,store);
+                Clear(r);
+            } else Undo(r,store,reason);
             Restart(start,r.install);
-            return "rolledback";
+            return untouched ? "untouched" : "rolledback";
         }
         Process started = null;
         try { started = start(r.install); } catch (Exception e) { if (!(e is System.ComponentModel.Win32Exception || e is IOException)) throw; }
-        var deadline = DateTime.UtcNow + confirm;
-        string outcome = null;
-        while (outcome == null) {
+        string outcome = Watch(started,store,tag,confirm);
+        if (outcome == "confirmed") {
             var now = store.Load();
-            if (now != null && now.tag == tag && now.state == "confirmed") outcome = "confirmed";
-            else if (started == null || started.HasExited && !Confirmed(store,tag)) outcome = "exited";
-            else if (DateTime.UtcNow > deadline) outcome = "timeout";
-            else Thread.Sleep(250);
+            try { if (now == null || now.state != "done") Commit(r,store); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; Leave(r,store); }
+            return outcome;
         }
-        if (outcome == "confirmed") { Commit(r,store); return "confirmed"; }
+        Say("Coroq " + tag.Substring(1) + " did not open (" + outcome + "); Coroq " + r.from + " is put back");
         KillTree(started);
         StopFolder(r.install);
-        try { Rollback(r,store,outcome); }
-        catch (IOException) { Thread.Sleep(1500); Rollback(r,store,outcome); }
+        Undo(r,store,outcome);
         Restart(start,r.install);
         return "rolledback";
     }
-    static bool Confirmed(UpdateStore store,string tag) { var r = store.Load(); return r != null && r.tag == tag && r.state == "confirmed"; }
+    static string Watch(Process started,UpdateStore store,string tag,TimeSpan confirm) {
+        if (started == null) return "exited";
+        var deadline = DateTime.UtcNow + confirm;
+        DateTime? opened = null;
+        while (true) {
+            bool gone = started.HasExited;
+            if (Confirmed(store,tag)) {
+                if (gone) return started.ExitCode == 0 ? "confirmed" : "exited";
+                if (opened == null) opened = DateTime.UtcNow;
+                if (DateTime.UtcNow - opened.Value >= Settle) return "confirmed";
+            } else if (gone) return "exited";
+            else if (DateTime.UtcNow > deadline) return "timeout";
+            Thread.Sleep(250);
+        }
+    }
+    static bool Confirmed(UpdateStore store,string tag) { var r = store.Load(); return r != null && r.tag == tag && (r.state == "confirmed" || r.state == "done"); }
     internal static void Restart(Func<string,Process> start,string install) {
         try { var p = start(install); if (p != null) p.Dispose(); } catch (Exception e) { if (!(e is System.ComponentModel.Win32Exception || e is IOException)) throw; }
     }
@@ -204,13 +315,14 @@ internal static class Updater {
     internal static bool Free(string file) {
         if (!File.Exists(file)) return true;
         try { using (new FileStream(file,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) return true; }
-        catch (IOException) { return false; } catch (UnauthorizedAccessException) { return false; }
+        catch (FileNotFoundException) { return true; }
+        catch (IOException) { return false; } catch (UnauthorizedAccessException) { return (File.GetAttributes(file) & FileAttributes.ReadOnly) != 0; }
     }
     internal static void KillTree(Process p) {
         ProcessTree.Quit(p,Product.EngineNames,ProcessTree.QuitWait,Say);
         ProcessTree.Kill(p,10000);
     }
-    static void Say(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(LogFiles.Folder,"Update: " + line); }
+    static void Say(string line) { if (Diagnostics.Enabled && !UpdateSource.TestRun) Diagnostics.LauncherLog(LogFiles.Folder,"Update: " + line); }
     internal static void StopFolder(string install) {
         string root = Path.GetFullPath(install).TrimEnd('\\');
         foreach (var engine in Product.EngineNames) ProcessTree.QuitFile(Path.Combine(root,"native",engine),ProcessTree.QuitWait,Say);
@@ -289,6 +401,17 @@ internal static class ProcessTree {
             }
         }
         return found;
+    }
+    internal static bool Helper(int id) {
+        const int gone = 87;
+        if (id <= 0) return false;
+        IntPtr h = OpenProcess(QueryLimited | Synchronize,false,id);
+        if (h == IntPtr.Zero) return Marshal.GetLastWin32Error() != gone;
+        try {
+            if (WaitForSingleObject(h,0) != WaitTimeout) return false;
+            string image = Image(h);
+            return image == null || (ProductNames.IsDesktop(Path.GetFileName(image)) && Files.Names.Equals(Path.GetFileName(Path.GetDirectoryName(image)),"helper"));
+        } finally { CloseHandle(h); }
     }
     internal static List<int> Of(Process root) {
         var tree = Descendants(root.Handle,root.Id);

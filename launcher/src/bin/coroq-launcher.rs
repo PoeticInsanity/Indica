@@ -112,7 +112,7 @@ mod launcher {
         {
             let launcher = std::env::current_exe()?;
             let args: Vec<_> = args.collect();
-            let status = Command::new(launcher.with_file_name("coroq-desktop.exe"))
+            let status = Command::new(desktop(&launcher)?)
                 .env("COROQ_LAUNCHER_EXE", &launcher)
                 .args(&args)
                 .status()?;
@@ -181,6 +181,24 @@ mod launcher {
                 )
             }
         }
+    }
+
+    fn desktop(launcher: &Path) -> Result<PathBuf> {
+        const NAME: &str = "coroq-desktop.exe";
+        let folder = launcher.parent().context("Launcher folder not found")?;
+        let desktop = folder.join(NAME);
+        if desktop.is_file() {
+            return Ok(desktop);
+        }
+        let aside = std::fs::read_dir(folder)?
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(".coroq-backup-"))
+            .map(|entry| entry.path().join(NAME))
+            .find(|file| file.is_file());
+        if aside.is_some_and(|file| std::fs::rename(file, &desktop).is_ok()) {
+            return Ok(desktop);
+        }
+        bail!(crate::preload::visual::tf("desktopMissing", &[&folder.display()]))
     }
 
     fn companion(launcher: &Path) -> Result<PathBuf> {
@@ -404,6 +422,25 @@ mod launcher {
                     Ok(Some(PathBuf::from(path)))
                 }
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn missing_desktop_comes_back_from_a_cut_update() {
+            let root = std::env::temp_dir().join(format!("coroq-bootstrap-{}", std::process::id()));
+            let aside = root.join(".coroq-backup-1.2.8");
+            std::fs::create_dir_all(&aside).unwrap();
+            let launcher = root.join("Coroq.exe");
+            let refused = super::desktop(&launcher).unwrap_err().to_string();
+            assert!(refused.contains(&root.display().to_string()), "{refused}");
+            std::fs::write(aside.join("coroq-desktop.exe"), "old").unwrap();
+            let desktop = super::desktop(&launcher).unwrap();
+            assert_eq!(desktop, root.join("coroq-desktop.exe"));
+            assert_eq!(std::fs::read_to_string(&desktop).unwrap(), "old");
+            assert!(!aside.join("coroq-desktop.exe").exists());
+            std::fs::remove_dir_all(&root).unwrap();
         }
     }
 }

@@ -142,7 +142,7 @@ internal sealed partial class Shell {
                 shell.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
                 Pump(() => false,1500);
                 var confirmed = store.Load();
-                NeedNet(confirmed != null && confirmed.state == "confirmed","the 45's update confirmed by this version's start (" +
+                NeedNet(confirmed != null && confirmed.state == "done","the 45's update finished by this version's start (" +
                     (confirmed == null ? "no journal" : confirmed.state) + ")");
                 string title = Directory.CreateDirectory(Path.Combine(root,"nonetwork","title")).FullName;
                 File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),

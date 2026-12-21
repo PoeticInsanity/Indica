@@ -461,6 +461,7 @@ internal static class App {
                 StoreClean.Automatic = false;
                 UpdateSource.TestRun = true;
                 Shell.JoinCheckWrites(() => Checks.Run(args[1],home)); return 0; }
+            if (!demo && Updater.AtWork(UpdateStore.Current,Product.Version)) return cliRun == null ? 0 : AtWork();
             if (cliRun != null && cliRun.Command == "bench" && cliRun.DryRun) return CliSend.DryRun(cliRun,home,cliArgs);
             bool isolatedProcess = demo || Product.TestHeadless;
             string lockHome = home;
@@ -527,8 +528,15 @@ internal static class App {
                 if (setAside != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Unreadable settings set aside as " + Path.GetFileName(setAside));
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));
-                if (!demo) try { Updater.RecoverIfInterrupted(UpdateStore.Current,cliRun == null ? Product.Version : null); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-                if (!demo) try { VersionSwitch.Recover(UpdateStore.Current,cliRun == null ? Product.Version : null); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+                bool undone = false;
+                if (!demo) try { undone = Updater.RecoverIfInterrupted(UpdateStore.Current,Product.Version,cliRun == null); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+                if (!demo) try { undone |= VersionSwitch.Recover(UpdateStore.Current,Product.Version); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+                if (undone && Updater.PutBack(UpdateStore.Current,Product.Version)) {
+                    if (cliRun != null) return AtWork();
+                    session.Dispose();
+                    Updater.Restart(install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),Product.Base);
+                    return 0;
+                }
                 string graphicsAside = null;
                 if (!demo) try { graphicsAside = GraphicsSettings.SetAsideIfCorrupt(home,prefs.language); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 if (!demo) LogFiles.Prune(home);
@@ -571,6 +579,10 @@ internal static class App {
             else OfferCrash(ex,"start",locale);
             return 1;
         } finally { if (demo || test) Files.RemoveTree(home); }
+    }
+    static int AtWork() {
+        Cli.Error("busy: an update is being installed; run the command again in a minute","window_busy");
+        return Cli.Busy;
     }
     static int CliFailure(Cli.Request r,Exception ex,bool translate = true) {
         if (r.Command == "changelog") return Cli.Fail(Cli.Failed,null,"release notes unavailable","failed.release-notes");

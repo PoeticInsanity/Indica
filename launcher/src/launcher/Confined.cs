@@ -126,6 +126,13 @@ internal static class Confined {
         FileInformation info;
         return GetFileInformationByHandle(handle,out info) && ((FileAttributes)info.Attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0 && info.Links <= 1;
     }
+    internal static bool SameFile(string one,string other) {
+        FileInformation a, b;
+        using (var first = new FileStream(one,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
+        using (var second = new FileStream(other,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
+            return GetFileInformationByHandle(first.SafeFileHandle,out a) && GetFileInformationByHandle(second.SafeFileHandle,out b)
+                && a.Links > 1 && a.Volume == b.Volume && a.IndexHigh == b.IndexHigh && a.IndexLow == b.IndexLow;
+    }
     internal static string ReadText(string home,string path,long most) {
         string reason;
         using (var stream = OpenRead(home,path,out reason)) {

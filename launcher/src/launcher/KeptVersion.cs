@@ -71,16 +71,11 @@ internal static class KeptVersion {
         Files.NoLinks(folder);
         try {
             if (Directory.Exists(folder)) Files.RemoveTree(folder);
-            Directory.CreateDirectory(folder);
-            Directory.Move(r.backup,Path.Combine(folder,FilesFolder));
             Files.WriteAtomic(Path.Combine(folder,RecordName),Files.Json.Serialize(new KeptRecord { format = 1, version = r.from, channel = channel }));
+            Directory.Move(r.backup,Path.Combine(folder,FilesFolder));
         } catch (Exception e) {
             if (!Expected(e)) throw;
-            try {
-                string moved = Path.Combine(folder,FilesFolder);
-                if (Directory.Exists(moved) && !Directory.Exists(r.backup)) Directory.Move(moved,r.backup);
-                Files.RemoveTree(folder);
-            } catch (Exception again) { if (!Expected(again)) throw; }
+            try { Files.RemoveTree(folder); } catch (Exception again) { if (!Expected(again)) throw; }
             return false;
         }
         DropOthers(store.Install,r.from);
@@ -232,6 +227,7 @@ internal static class VersionSwitch {
     static void Save(UpdateStore store,SwitchRecord r) {
         Directory.CreateDirectory(store.Root);
         Files.WriteAtomic(Journal(store),Files.Json.Serialize(r));
+        Files.Settle(Journal(store));
     }
     internal static bool Underway(UpdateStore store) {
         var r = Load(store);
@@ -284,20 +280,20 @@ internal static class VersionSwitch {
         Updater.WaitExit(launcher,TimeSpan.FromSeconds(60));
         r = Load(store);
         if (r == null || r.state != "planned" || r.target != target) return "nothing";
-        string into = KeptVersion.FolderOf(store.Install,r.from);
-        Files.NoLinks(into);
-        if (Directory.Exists(into)) Files.RemoveTree(into);
-        r.helper = Process.GetCurrentProcess().Id; r.state = "switching"; Save(store,r);
-        string main = ProductNames.LauncherIn(store.Install);
-        var until = DateTime.UtcNow.AddSeconds(30);
-        while (!Updater.Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
-        try { Move(r,store); }
-        catch (Exception e) {
-            if (!(e is IOException || e is UnauthorizedAccessException)) throw;
+        try {
+            string into = KeptVersion.FolderOf(store.Install,r.from);
+            Files.NoLinks(into);
+            if (Directory.Exists(into)) Updater.Retry(Path.GetFileName(into),() => Files.RemoveTree(into));
+            r.helper = Process.GetCurrentProcess().Id; r.state = "switching"; Save(store,r);
+            string main = ProductNames.LauncherIn(store.Install);
+            var until = DateTime.UtcNow.AddSeconds(30);
+            while (!Updater.Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
+            Move(r,store);
+        } catch (Exception e) {
+            if (!Diagnostics.Unavailable(e)) throw;
             var locked = e as Updater.LockedFile;
             string reason = locked != null ? "locked:" + locked.File : "switch: " + Files.Reason(e);
-            try { Undo(r,store,reason); }
-            catch (IOException) { Thread.Sleep(1500); Undo(r,store,reason); }
+            Return(r,store,reason);
             Updater.Restart(start,store.Install);
             return "restored";
         }
@@ -315,71 +311,34 @@ internal static class VersionSwitch {
         if (outcome == "confirmed") { Finish(store,Load(store)); return "done"; }
         Updater.KillTree(started);
         Updater.StopFolder(store.Install);
-        try { Undo(r,store,outcome); }
-        catch (IOException) { Thread.Sleep(1500); Undo(r,store,outcome); }
+        Return(r,store,outcome);
         Updater.Restart(start,store.Install);
         return "restored";
+    }
+    static void Return(SwitchRecord r,UpdateStore store,string reason) {
+        try { Undo(r,store,reason); return; } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        Thread.Sleep(1500);
+        try { Undo(r,store,reason); }
+        catch (Exception e) {
+            if (!Diagnostics.Unavailable(e)) throw;
+            r.helper = 0;
+            try { Save(store,r); } catch (Exception again) { if (!Diagnostics.Unavailable(again)) throw; }
+        }
     }
     static bool Confirmed(UpdateStore store,string target) {
         var r = Load(store);
         return r != null && r.target == target && (r.state == "confirmed" || r.state == "done");
     }
-    static bool Launcher(string path) {
-        return ProductNames.IsLauncher(path);
-    }
-    static List<string> Order(SwitchRecord r) {
-        return r.outgoing.Concat(r.incoming).Distinct(Files.Names).OrderBy(p => Launcher(p) ? 1 : 0).ToList();
-    }
+    static string Aside(SwitchRecord r,UpdateStore store) { return Path.Combine(KeptVersion.FolderOf(store.Install,r.from),KeptVersion.FilesFolder); }
+    static string Source(SwitchRecord r,UpdateStore store) { return Path.Combine(KeptVersion.FolderOf(store.Install,r.target),KeptVersion.FilesFolder); }
     static void Move(SwitchRecord r,UpdateStore store) {
-        string install = store.Install;
-        string aside = Path.Combine(KeptVersion.FolderOf(install,r.from),KeptVersion.FilesFolder);
-        string kept = Path.Combine(KeptVersion.FolderOf(install,r.target),KeptVersion.FilesFolder);
-        Files.NoLinks(aside); Files.NoLinks(kept);
-        var outgoing = new HashSet<string>(r.outgoing,Files.Names);
-        var incoming = new HashSet<string>(r.incoming,Files.Names);
-        foreach (string f in Order(r)) {
-            string at = Path.Combine(install,f);
-            if (outgoing.Contains(f) && File.Exists(at)) {
-                string to = Path.Combine(aside,f);
-                Directory.CreateDirectory(Path.GetDirectoryName(to));
-                Updater.Retry(f,() => File.Move(at,to));
-            }
-            if (incoming.Contains(f)) {
-                string source = Path.Combine(kept,f);
-                if (!File.Exists(source)) throw new FileNotFoundException(f);
-                Directory.CreateDirectory(Path.GetDirectoryName(at));
-                Updater.Retry(f,() => File.Move(source,at));
-            }
-        }
+        FileSwap.Forward(store.Install,Aside(r,store),Source(r,store),r.outgoing,r.incoming);
         r.state = "switched"; Save(store,r);
     }
     internal static void Undo(SwitchRecord r,UpdateStore store,string reason) {
-        string install = store.Install;
-        string asideFolder = KeptVersion.FolderOf(install,r.from);
-        string aside = Path.Combine(asideFolder,KeptVersion.FilesFolder);
-        string kept = Path.Combine(KeptVersion.FolderOf(install,r.target),KeptVersion.FilesFolder);
-        var outgoing = new HashSet<string>(r.outgoing,Files.Names);
-        var incoming = new HashSet<string>(r.incoming,Files.Names);
-        var order = Order(r);
-        order.Reverse();
-        foreach (string f in order) {
-            string at = Path.Combine(install,f);
-            if (incoming.Contains(f)) {
-                string home = Path.Combine(kept,f);
-                if (File.Exists(at) && !File.Exists(home)) {
-                    Directory.CreateDirectory(Path.GetDirectoryName(home));
-                    Updater.Retry(f,() => File.Move(at,home));
-                }
-            }
-            if (outgoing.Contains(f)) {
-                string set = Path.Combine(aside,f);
-                if (File.Exists(set) && !File.Exists(at)) {
-                    Directory.CreateDirectory(Path.GetDirectoryName(at));
-                    Updater.Retry(f,() => File.Move(set,at));
-                }
-            }
-        }
-        try { if (Directory.Exists(asideFolder) && !Files.Tree(asideFolder).Any(File.Exists)) Files.RemoveTree(asideFolder); }
+        FileSwap.Back(store.Install,Aside(r,store),Source(r,store),r.outgoing,r.incoming);
+        string aside = KeptVersion.FolderOf(store.Install,r.from);
+        try { if (Directory.Exists(aside) && !Files.Tree(aside).Any(File.Exists)) Files.RemoveTree(aside); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         r.state = "restored"; r.reason = reason; Save(store,r);
     }
@@ -404,9 +363,16 @@ internal static class VersionSwitch {
         var r = Load(store);
         if (r == null || Updater.Alive(r.helper)) return false;
         if (r.state == "confirmed") { Finish(store,r); return true; }
-        if (r.state == "switched" && r.target == opening) return false;
+        if (r.target == opening) {
+            if (r.state == "switched") return false;
+            if (r.state == "switching") try { Move(r,store); return false; } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+        }
         if (r.state == "planned" || r.state == "switching" || r.state == "switched") { Undo(r,store,"interrupted"); return true; }
         return false;
+    }
+    internal static bool AtWork(UpdateStore store,string opening) {
+        var r = Load(store);
+        return r != null && (r.state == "switching" || (r.state == "switched" && r.target != opening)) && Updater.Alive(r.helper);
     }
     internal static SwitchRecord Notice(UpdateStore store,string current) {
         var r = Load(store);

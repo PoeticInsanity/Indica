@@ -42,6 +42,7 @@ internal static class Files {
     internal static int Fallbacks;
     [System.Runtime.InteropServices.DllImport("kernel32.dll",EntryPoint = "MoveFileExW",CharSet = System.Runtime.InteropServices.CharSet.Unicode,SetLastError = true)]
     static extern bool MoveFileEx(string from,string to,int flags);
+    internal static bool Over(string from,string to) { return MoveFileEx(from,to,0x1 | 0x8); }
     internal static void Publish(string temp, string path) {
         for (int attempt = 0; ; attempt++) {
             try {
@@ -51,7 +52,7 @@ internal static class Files {
             } catch (Exception e) {
                 if (!(e is IOException || e is UnauthorizedAccessException)) throw;
                 if (attempt < PublishWaits.Length) { System.Threading.Thread.Sleep(PublishWaits[attempt]); continue; }
-                if (!File.Exists(temp) || !MoveFileEx(temp,path,0x1 | 0x8)) throw;
+                if (!File.Exists(temp) || !Over(temp,path)) throw;
                 System.Threading.Interlocked.Increment(ref Fallbacks);
                 return;
             }
@@ -175,6 +176,14 @@ internal static class Files {
     internal static long Size(string path) { return Tree(path).Where(File.Exists).Sum(p => new FileInfo(p).Length); }
     internal static string Hash(Stream input) {
         using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+    }
+    internal static string Hash(Stream input,Stream output) {
+        using (var sha = SHA256.Create()) {
+            var buffer = new byte[131072];
+            for (int n; (n = input.Read(buffer,0,buffer.Length)) > 0; ) { sha.TransformBlock(buffer,0,n,null,0); output.Write(buffer,0,n); }
+            sha.TransformFinalBlock(buffer,0,0);
+            return BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
+        }
     }
     internal static void RemoveTree(string path) {
         if (Directory.Exists(path)) {

@@ -194,6 +194,8 @@ internal static class StoreClean {
             if (version == null || ReleaseNumber.Parse(version) == null || Link(sub) || held.Contains(Full(sub) ?? sub)) continue;
             found.Add(sub);
         }
+        string incoming = Updater.Incoming(p.Install);
+        if (Directory.Exists(incoming) && !Link(incoming) && !Updating(p.Updates)) found.Add(incoming);
         return found;
     }
     internal static List<string> StaleSetups(Places p,DateTime now) {

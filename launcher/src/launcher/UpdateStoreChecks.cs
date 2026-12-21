@@ -16,6 +16,10 @@ internal static class UpdateStoreChecks {
         Directory.CreateDirectory(store.Install);
         string staged = Directory.CreateDirectory(Path.Combine(root,Tag,"staged")).FullName;
         File.WriteAllText(Path.Combine(staged,"sample.txt"),store.Install);
+        foreach (string name in ProductNames.Required) File.WriteAllText(Path.Combine(staged,name),name);
+        File.WriteAllText(Path.Combine(root,Tag,KeptVersion.StagedName),Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = "testers", version = After,
+            files = ProductNames.Required.Concat(new[]{"sample.txt"}).Select(name => new UpdateFile { path = name, size = new FileInfo(Path.Combine(staged,name)).Length,
+                sha256 = Updater.HashFile(Path.Combine(staged,name)) }).ToList() }));
         return new UpdateRecord { tag = Tag, from = Before, install = store.Install, staged = staged,
             backup = Path.Combine(store.Install,".coroq-backup-" + Before), state = "staged" };
     }
@@ -25,7 +29,7 @@ internal static class UpdateStoreChecks {
         Check(Updater.Run(store,Tag,0,folder => { throw new Exception("foreign restart"); },TimeSpan.Zero) == "nothing",
             "foreign helper accepted");
         Updater.Confirm(store,After);
-        Check(!Updater.RecoverIfInterrupted(store),"foreign recovery");
+        Check(!Updater.RecoverIfInterrupted(store,Before),"foreign recovery");
     }
 
     static void Scoped(string root,string first,string second) {
@@ -71,8 +75,8 @@ internal static class UpdateStoreChecks {
         Check(!File.Exists(Path.Combine(first,UpdateStore.Marker)) && !File.Exists(Path.Combine(second,"sample.txt")),
             "stage marker shipped or wrong installation changed");
         Updater.Confirm(b,After);
-        Check(a.Load().state == "applied" && !Updater.RecoverIfInterrupted(b),"foreign confirmation");
-        Check(Updater.RecoverIfInterrupted(a) && !File.Exists(Path.Combine(first,"sample.txt")) &&
+        Check(a.Load().state == "applied" && !Updater.RecoverIfInterrupted(b,Before),"foreign confirmation");
+        Check(Updater.RecoverIfInterrupted(a,Before) && !File.Exists(Path.Combine(first,"sample.txt")) &&
             b.Ready(Tag) != null,"local recovery affected second copy");
         var setup = Plan(b,b.Root);
         setup.backup = null;
@@ -108,7 +112,7 @@ internal static class UpdateStoreChecks {
         Updater.Confirm(a,After);
         Check(Files.Json.Deserialize<UpdateRecord>(File.ReadAllText(path)).state == "confirmed","legacy helper left waiting");
         File.WriteAllText(path,pending);
-        Check(Updater.RecoverIfInterrupted(a) && File.ReadAllText(file) == "old","legacy local rollback");
+        Check(Updater.RecoverIfInterrupted(a,Before) && File.ReadAllText(file) == "old","legacy local rollback");
     }
 
     internal static void Notices(string root) {

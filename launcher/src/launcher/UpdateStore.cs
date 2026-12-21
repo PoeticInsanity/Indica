@@ -96,6 +96,7 @@ internal sealed partial class UpdateStore {
     bool Owns(UpdateRecord r) {
         Files.NoLinks(Owner(r));
         Files.NoLinks(r.installer ?? r.staged);
+        if (r.state != "staged" && !File.Exists(Owner(r))) return true;
         return Same(File.ReadAllText(Owner(r),Encoding.UTF8),Install);
     }
 
@@ -137,6 +138,7 @@ internal sealed partial class UpdateStore {
             s.Flush(true);
         }
         Files.Publish(temp,path);
+        Files.Settle(path);
         if (r.Legacy && r.state == "confirmed" && r.SharedNotice != null) r.SharedNotice.RetireNotice();
     }
 }

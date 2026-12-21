@@ -81,7 +81,7 @@ internal static class KeptVersionChecks {
         if (update) Update(f,suite);
         return f;
     }
-    static UpdateRecord Stage(Fixture f,string tag) {
+    internal static UpdateRecord Stage(Fixture f,string tag) {
         f.Store.Begin(tag);
         string folder = f.Store.Folder(tag), staged = Path.Combine(folder,"staged");
         Directory.CreateDirectory(staged);

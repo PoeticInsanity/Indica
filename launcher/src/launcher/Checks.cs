@@ -5378,7 +5378,7 @@ internal static class Checks {
                 UpdateStoreChecks.Minimized(root);
                 break;
             case "updateResume":
-                Shell.UpdateResumeChecks(root);
+                UpdateResumeChecks.Run(root);
                 break;
             case "keptVersion":
             case "versionSwitch":

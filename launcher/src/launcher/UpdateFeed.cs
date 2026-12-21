@@ -363,9 +363,9 @@ internal static class UpdateFeed {
         result.Version = version;
         Notes(o,result,tag,version);
         var known = o.Store.Load();
-        if (known != null && known.tag == tag && known.state == "staged" && o.Store.Ready(tag) != null) return Done(result,Staged,version,"Coroq " + version + " is downloaded and checked");
+        if (known != null && known.tag == tag && known.state == "staged" && known.from == o.Current && o.Store.Ready(tag) != null) return Done(result,Staged,version,"Coroq " + version + " is downloaded and checked");
         if (known != null && (known.state == "applying" || known.state == "applied")) return Done(result,Skipped,version,"an update is being applied");
-        if (known != null && known.tag == tag && !o.Manual && (known.state == "rolledback" || known.state == "reported"))
+        if (known != null && known.tag == tag && !o.Manual && known.reason != "damaged" && (known.state == "rolledback" || known.state == "reported"))
             return Done(result,Skipped,version,"Coroq " + version + " was undone after it started; it is downloaded again only from Check now");
         if (VersionSwitch.Underway(o.Store)) return Done(result,Skipped,version,"a switch to a kept version is under way");
         try { Files.Probe(o.Store.Install,"updateFolderUnwritable"); }
@@ -493,7 +493,9 @@ internal static class UpdateFeed {
         }
         Files.WriteAtomic(Path.Combine(folder,KeptVersion.StagedName),Files.Json.Serialize(manifest));
         var names = new HashSet<string>(manifest.files.Select(f => UpdateManifest.Local(f.path)),Files.Names);
+        var fresh = manifest.files.Select(f => UpdateManifest.Local(f.path)).Where(f => File.Exists(Path.Combine(staged,f))).ToList();
         var record = new UpdateRecord { tag = tag, from = current, install = install, staged = staged, backup = Path.Combine(install,".coroq-backup-" + current), state = "staged",
+            replaced = fresh.Where(f => File.Exists(Path.Combine(install,f))).ToList(), added = fresh.Where(f => !File.Exists(Path.Combine(install,f))).ToList(),
             removed = Updater.Shipped(install).Where(x => !names.Contains(x) && File.Exists(Path.Combine(install,x))).ToList() };
         store.Publish(record);
         return record;
