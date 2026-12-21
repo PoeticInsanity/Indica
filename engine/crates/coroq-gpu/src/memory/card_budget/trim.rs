@@ -7,6 +7,7 @@ use std::any::Any;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use rules::Load;
 pub(crate) use rules::{Candidate, Kind, Tier};
@@ -207,9 +208,14 @@ pub(crate) fn start() {
             };
             unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
             let mut said = Said::default();
+            let mut next = Instant::now() + Duration::from_millis(rules::TICK_MS);
             loop {
-                std::thread::park_timeout(std::time::Duration::from_millis(rules::TICK_MS));
-                live_tick(AT_ONCE.swap(false, Relaxed), &mut said);
+                std::thread::park_timeout(next.saturating_duration_since(Instant::now()));
+                let fresh = AT_ONCE.swap(false, Relaxed);
+                let periodic = periodic_due(&mut next, Instant::now());
+                if fresh || periodic {
+                    live_tick(fresh, periodic, &mut said);
+                }
             }
         });
     match made {
@@ -350,16 +356,40 @@ fn run_pass(load: Option<Load>, at_once: bool) -> (Tick, u64) {
     (tick, stretch)
 }
 
-fn live_tick(at_once: bool, said: &mut Said) {
+fn periodic_due(next: &mut Instant, now: Instant) -> bool {
+    if now < *next {
+        return false;
+    }
+    *next = now + Duration::from_millis(rules::TICK_MS);
+    true
+}
+
+const COLD_LARGE: u64 = 12 << 30;
+
+fn cold_mips_due(f: super::Figures, tier: Tier, asked: u64, dedicated: impl FnOnce() -> u64) -> bool {
+    (f.budget > COLD_LARGE && f.used >= f.target() / 5 * 4)
+        || (tier >= Tier::Critical
+            && f.budget != 0
+            && super::rules::capped_budget(f.system, asked) == f.system
+            && dedicated() > COLD_LARGE)
+}
+
+fn live_tick(at_once: bool, periodic: bool, said: &mut Said) {
     let figures = if at_once {
         super::figures_now()
     } else {
         super::figures()
     };
-    if at_once && super::adjusting() {
+    let at_once = at_once && !super::adjusting();
+    if !at_once && !periodic {
         return;
     }
-    if !at_once && let Some(f) = figures.filter(|f| f.budget > 12 << 30 && f.used >= f.target() / 5 * 4) {
+    if periodic
+        && let Some(f) = figures.filter(|&f| {
+            let now = rules::tier(&Load { used: f.used, kept: 0, budget: f.budget }, tier());
+            cold_mips_due(f, now, super::requested(), crate::memory::ballast::effective_size)
+        })
+    {
         crate::textures::mips::trim_cold(f.used, f.target());
     }
     let load = load_of(figures);
@@ -562,6 +592,38 @@ mod tests {
         assert!(!past_target(budget, target));
         assert!(past_target(budget, target + 1));
         assert!(past_target(budget, budget + (256 << 20)));
+    }
+
+    #[test]
+    fn budget_wakes_cannot_starve_or_multiply_cold_passes() {
+        let start = Instant::now();
+        let mut next = start + Duration::from_millis(rules::TICK_MS);
+        let due: Vec<u64> = (1u64..=20)
+            .filter(|&i| periodic_due(&mut next, start + Duration::from_millis(i * 50)))
+            .collect();
+        assert_eq!(due, [5, 10, 15, 20]);
+        let late = start + Duration::from_secs(10);
+        assert!(periodic_due(&mut next, late));
+        assert!(!periodic_due(&mut next, late));
+    }
+
+    #[test]
+    fn a_critical_dxgi_cut_on_a_large_card_keeps_cold_relief() {
+        const GIB: u64 = 1 << 30;
+        let f = super::super::Figures { budget: 11 * GIB, system: 11 * GIB, used: 10 * GIB, shared: 0 };
+        let tier = rules::tier(&Load { used: f.used, kept: 0, budget: f.budget }, Tier::Calm);
+        assert_eq!(tier, Tier::Critical);
+        assert!(cold_mips_due(f, tier, 0, || 16 * GIB));
+        for dedicated in [0, 8 * GIB, 12 * GIB] {
+            assert!(!cold_mips_due(f, tier, 0, || dedicated));
+        }
+        assert!(!cold_mips_due(f, Tier::Expected, 0, || 16 * GIB));
+        assert!(cold_mips_due(f, tier, 16 * GIB, || 16 * GIB));
+        let capped = super::super::Figures { system: 15 * GIB, ..f };
+        assert!(!cold_mips_due(capped, tier, 11 * GIB, || 16 * GIB));
+        assert!(!cold_mips_due(super::super::Figures { budget: 0, system: 0, ..f }, tier, 0, || 16 * GIB));
+        let large = super::super::Figures { budget: 15 * GIB, system: 15 * GIB, used: 12 * GIB, shared: 0 };
+        assert!(cold_mips_due(large, Tier::Expected, 0, || panic!("already eligible")));
     }
 
     #[test]
