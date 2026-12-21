@@ -15,6 +15,16 @@ pub(super) enum TrimPressure {
 
 static BIND_TRIMMED_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+static BIND_PRESSURE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub(super) fn bind_pressure() -> TrimPressure {
+    match BIND_PRESSURE.load(Ordering::Relaxed) {
+        1 => TrimPressure::Target,
+        2 => TrimPressure::OverBudget,
+        _ => TrimPressure::Calm,
+    }
+}
+
 pub(crate) fn bind_trimmed(bytes: u64) {
     BIND_TRIMMED_BYTES.fetch_add(bytes, Ordering::Relaxed);
 }
@@ -46,7 +56,7 @@ fn enabled_for(value: Option<&str>) -> bool {
 
 pub(super) fn trim_idle_bind_spares() {
     static PRESSURE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !enabled() {
+    if !enabled() && !super::objects::release::on() {
         return;
     }
     let figures = crate::memory::card_budget::figures();
@@ -58,6 +68,7 @@ pub(super) fn trim_idle_bind_spares() {
     } else {
         TrimPressure::Target
     };
+    BIND_PRESSURE.store(pressure as u8, Ordering::Relaxed);
     static WORKER: OnceLock<Option<std::sync::mpsc::SyncSender<TrimPressure>>> = OnceLock::new();
     if let Some(worker) = WORKER.get_or_init(|| bind_trim_worker(trim_bind_on_worker)) {
         let _ = worker.try_send(pressure);
@@ -80,6 +91,32 @@ fn bind_trim_worker(mut trim: impl FnMut(TrimPressure) + Send + 'static) -> Opti
 
 fn trim_bind_on_worker(pressure: TrimPressure) {
     let frame = crate::submission::frame::current();
+    if super::objects::release::on() {
+        drop(super::scratch::sweep_surplus(frame, pressure));
+        drop(super::card_constants::sweep_surplus(frame, pressure));
+    }
+    if enabled() {
+        trim_within_caps(frame, pressure);
+    }
+    let trimmed = BIND_TRIMMED_BYTES.swap(0, Ordering::Relaxed);
+    if trimmed != 0 {
+        let (releasing, released_by_callers) = super::objects::release::waiting();
+        tracing::info!(
+            target: "coroq_gpu::host",
+            trimmed,
+            scratch = super::scratch::SPARE_CARD_BYTES.load(Ordering::Relaxed),
+            parked_scratch = super::scratch::SPARE_PARKED_CARD_BYTES.load(Ordering::Relaxed),
+            constants = super::card_constants::CARD_CONST_SPARE_BYTES.load(Ordering::Relaxed),
+            parked_constants = super::card_constants::CARD_CONST_PARKED_BYTES.load(Ordering::Relaxed),
+            releasing,
+            released_by_callers,
+            indirect = crate::submission::list::idle_indirect_bytes(),
+            "idle Bind buffers (bytes)"
+        );
+    }
+}
+
+fn trim_within_caps(frame: u64, pressure: TrimPressure) {
     bind_trimmed(super::scratch::trim_scratch(frame, pressure));
     let shed = super::scratch::shed_pc_spares();
     if shed != 0 {
@@ -96,17 +133,6 @@ fn trim_bind_on_worker(pressure: TrimPressure) {
             removed
         };
         drop(removed);
-    }
-    let trimmed = BIND_TRIMMED_BYTES.swap(0, Ordering::Relaxed);
-    if trimmed != 0 {
-        tracing::info!(
-            target: "coroq_gpu::host",
-            trimmed,
-            scratch = super::scratch::SPARE_CARD_BYTES.load(Ordering::Relaxed),
-            constants = super::card_constants::CARD_CONST_SPARE_BYTES.load(Ordering::Relaxed),
-            indirect = crate::submission::list::idle_indirect_bytes(),
-            "idle Bind buffers (bytes)"
-        );
     }
 }
 

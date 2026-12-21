@@ -354,6 +354,7 @@ fn finish_with(
     runs: &[&HostList],
     scope: mesh_trail::Scope<'_>,
 ) -> ! {
+    objects::release::stop();
     let mut removed = None;
     let mut context = String::new();
     if let Some(host) = host {

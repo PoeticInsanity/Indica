@@ -4,8 +4,11 @@
 use super::*;
 
 mod slices;
+pub(super) mod surplus;
 
 pub(super) use slices::copy_sources;
+use super::bind_trim::TrimPressure;
+use surplus::{GRACE, Surplus, most_under};
 
 pub(super) struct ScratchBlock {
     pub(super) buffer: ID3D12Resource,
@@ -73,6 +76,7 @@ pub(super) struct Spare<T> {
     full: Vec<T>,
     bytes: u64,
     pub(super) card_bytes: u64,
+    surplus: Surplus<T>,
     is_card: fn(&T) -> bool,
     unused: [usize; 2],
     min_unused: [usize; 2],
@@ -95,6 +99,7 @@ impl<T> Spare<T> {
             full: Vec::new(),
             bytes: 0,
             card_bytes: 0,
+            surplus: Surplus::new(cap, card_cap(tight)),
             is_card,
             unused: [0; 2],
             min_unused: [0; 2],
@@ -150,8 +155,8 @@ impl<T> Spare<T> {
         }
     }
 
-    fn trim(&mut self, frame: u64, level: super::bind_trim::TrimPressure) -> Vec<T> {
-        use super::bind_trim::{ALLOCATION_COOLDOWN, PRESSURE_WINDOW, TrimPressure, drain_cold};
+    fn trim(&mut self, frame: u64, level: TrimPressure) -> Vec<T> {
+        use super::bind_trim::{ALLOCATION_COOLDOWN, PRESSURE_WINDOW, drain_cold};
         let pressure = level != TrimPressure::Calm;
         let window = if pressure { PRESSURE_WINDOW } else { 120 };
         let mut removed = Vec::new();
@@ -223,12 +228,16 @@ static IDLE_BLOCKS: std::sync::LazyLock<Mutex<Spare<ScratchBlock>>> = std::sync:
 
 pub(super) static SPARE_CARD_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+pub(super) static SPARE_PARKED_CARD_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn acquire_block(host: &Host, size: u64) -> Option<(ScratchBlock, bool)> {
     let spare = {
         let mut pool = IDLE_BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
-        let chunk = pool.take(size);
+        let mut chunk = pool.take(size);
         if chunk.is_none() && matches!(size, FIRST_BLOCK_BYTES | BLOCK_BYTES) {
             pool.last_alloc_frame[usize::from(size == BLOCK_BYTES)] = crate::submission::frame::current();
+            chunk = pool.surplus.take(size);
+            SPARE_PARKED_CARD_BYTES.store(pool.surplus.card_bytes, Ordering::Relaxed);
         }
         SPARE_CARD_BYTES.store(pool.card_bytes, Ordering::Relaxed);
         chunk
@@ -257,19 +266,98 @@ fn acquire_block(host: &Host, size: u64) -> Option<(ScratchBlock, bool)> {
     Some((chunk, true))
 }
 
+fn scratch_caps() -> (u64, u64) {
+    let cap = if crate::memory::card_budget::shared_pressed() { 0 } else { idle_budget() };
+    (cap, card_cap(crate::memory::card_budget::tight_budget()))
+}
+
 pub(super) fn recycle_blocks(mut chunks: Vec<(ScratchBlock, u64)>) {
     if chunks.is_empty() {
         return;
     }
-    let cap = if crate::memory::card_budget::shared_pressed() { 0 } else { idle_budget() };
-    let tight = crate::memory::card_budget::tight_budget();
+    let caps = scratch_caps();
+    if super::objects::release::on() {
+        let (frame, pressure) = (crate::submission::frame::current(), super::bind_trim::bind_pressure());
+        give_blocks_at(&mut chunks, &IDLE_BLOCKS, &ALIVE, caps, pressure, frame, |gone| {
+            let bytes = gone.iter().fold(0u64, |sum, g| sum.saturating_add(g.1));
+            super::objects::release::release_later(gone, bytes);
+        });
+        return;
+    }
     {
         let mut spare = IDLE_BLOCKS.lock().unwrap_or_else(|e| e.into_inner());
-        (spare.cap, spare.card_cap) = (cap, card_cap(tight));
+        (spare.cap, spare.card_cap) = caps;
         give_blocks_to(&mut chunks, &mut spare, &ALIVE);
         SPARE_CARD_BYTES.store(spare.card_bytes, Ordering::Relaxed);
     }
     drop(chunks);
+}
+
+fn give_blocks_at<T>(
+    chunks: &mut Vec<(T, u64)>,
+    pool: &Mutex<Spare<T>>,
+    alive: &[std::sync::atomic::AtomicU64; 8],
+    (cap, card_cap): (u64, u64),
+    pressure: TrimPressure,
+    frame: u64,
+    release: impl FnOnce(Vec<(T, u64)>),
+) {
+    let mut gone = {
+        let mut spare = pool.lock().unwrap_or_else(|e| e.into_inner());
+        (spare.cap, spare.card_cap) = (cap, card_cap);
+        spare.surplus.bound(most_under(cap, pressure), most_under(card_cap, pressure));
+        let gone = spare.surplus.sweep(frame, GRACE);
+        if !gone.is_empty() {
+            let bytes = gone.iter().map(|g| g.1).sum::<u64>();
+            alive[3].fetch_sub(gone.len() as u64, Ordering::Relaxed);
+            alive[4].fetch_sub(bytes, Ordering::Relaxed);
+        }
+        let (count, bytes) = (chunks.len(), spare.bytes + spare.surplus.bytes);
+        spare.give(chunks);
+        let is_card = spare.is_card;
+        spare.surplus.park(chunks, frame, |size| matches!(size, FIRST_BLOCK_BYTES | BLOCK_BYTES), is_card);
+        SPARE_CARD_BYTES.store(spare.card_bytes, Ordering::Relaxed);
+        SPARE_PARKED_CARD_BYTES.store(spare.surplus.card_bytes, Ordering::Relaxed);
+        if chunks.len() != count {
+            alive[3].fetch_add((count - chunks.len()) as u64, Ordering::Relaxed);
+            alive[4].fetch_add(spare.bytes + spare.surplus.bytes - bytes, Ordering::Relaxed);
+        }
+        gone
+    };
+    gone.append(chunks);
+    if !gone.is_empty() {
+        alive[1].fetch_sub(gone.len() as u64, Ordering::Relaxed);
+        let released = gone.iter().fold(0u64, |sum, c| sum.wrapping_add(c.1));
+        alive[2].fetch_sub(released, Ordering::Relaxed);
+        release(gone);
+    }
+}
+
+pub(super) fn sweep_surplus(frame: u64, pressure: TrimPressure) -> Vec<(ScratchBlock, u64)> {
+    sweep_spare_surplus(&IDLE_BLOCKS, &ALIVE, scratch_caps(), frame, pressure)
+}
+
+fn sweep_spare_surplus<T>(
+    spare: &Mutex<Spare<T>>,
+    alive: &[std::sync::atomic::AtomicU64; 8],
+    (cap, card_cap): (u64, u64),
+    frame: u64,
+    pressure: TrimPressure,
+) -> Vec<(T, u64)> {
+    let mut pool = spare.lock().unwrap_or_else(|e| e.into_inner());
+    pool.surplus.bound(most_under(cap, pressure), most_under(card_cap, pressure));
+    let card = pool.surplus.card_bytes;
+    let gone = pool.surplus.sweep(frame, GRACE);
+    if !gone.is_empty() {
+        let bytes = gone.iter().map(|g| g.1).sum::<u64>();
+        for i in [1, 3] {
+            alive[i].fetch_sub(gone.len() as u64, Ordering::Relaxed);
+            alive[i + 1].fetch_sub(bytes, Ordering::Relaxed);
+        }
+        SPARE_PARKED_CARD_BYTES.store(pool.surplus.card_bytes, Ordering::Relaxed);
+        super::bind_trim::bind_trimmed(card - pool.surplus.card_bytes);
+    }
+    gone
 }
 
 fn give_blocks_to<T>(chunks: &mut Vec<(T, u64)>, spare: &mut Spare<T>, alive: &[std::sync::atomic::AtomicU64; 8]) {
@@ -286,7 +374,7 @@ fn give_blocks_to<T>(chunks: &mut Vec<(T, u64)>, spare: &mut Spare<T>, alive: &[
     }
 }
 
-pub(super) fn trim_scratch(frame: u64, pressure: super::bind_trim::TrimPressure) -> u64 {
+pub(super) fn trim_scratch(frame: u64, pressure: TrimPressure) -> u64 {
     trim_spare(&IDLE_BLOCKS, &ALIVE, frame, pressure)
 }
 
@@ -294,7 +382,7 @@ fn trim_spare<T>(
     spare: &Mutex<Spare<T>>,
     alive: &[std::sync::atomic::AtomicU64; 8],
     frame: u64,
-    pressure: super::bind_trim::TrimPressure,
+    pressure: TrimPressure,
 ) -> u64 {
     let (removed, bytes) = {
         let mut pool = spare.lock().unwrap_or_else(|e| e.into_inner());
@@ -558,6 +646,178 @@ mod spare_tests {
         assert!(pool.trim(480, TrimPressure::Calm).is_empty());
         assert_eq!(pool.trim(600, TrimPressure::Calm).len(), 4);
         assert_eq!(pool.card_bytes, 6 * BLOCK_BYTES);
+    }
+
+    struct Unlocked(usize, std::sync::Weak<Mutex<Spare<Unlocked>>>);
+
+    impl Drop for Unlocked {
+        fn drop(&mut self) {
+            if let Some(pool) = self.1.upgrade() {
+                assert!(pool.try_lock().is_ok(), "chunk {} was let go under the pool's lock", self.0);
+            }
+        }
+    }
+
+    const CAPS: (u64, u64) = (IDLE_POOL_BUDGET, SPARE_CARD_MOST);
+
+    fn unlocked_pool(count: u64) -> (std::sync::Arc<Mutex<Spare<Unlocked>>>, [AtomicU64; 8], Vec<(Unlocked, u64)>) {
+        let pool = std::sync::Arc::new(Mutex::new(Spare::with_card(|_: &Unlocked| true)));
+        let alive = [const { AtomicU64::new(0) }; 8];
+        let chunks = (0..count).map(|i| (Unlocked(i as usize, std::sync::Arc::downgrade(&pool)), BLOCK_BYTES)).collect();
+        alive[1].store(count, Ordering::Relaxed);
+        alive[2].store(count * BLOCK_BYTES, Ordering::Relaxed);
+        (pool, alive, chunks)
+    }
+
+    fn nothing_leaves<T>(_: Vec<(T, u64)>) {
+        panic!("nothing leaves");
+    }
+
+    #[test]
+    fn a_taker_reuses_a_parked_chunk_before_one_is_made_or_released() {
+        let full = SPARE_CARD_MOST / BLOCK_BYTES;
+        let (pool, alive, mut chunks) = unlocked_pool(full + 3);
+        give_blocks_at(&mut chunks, &pool, &alive, CAPS, TrimPressure::Calm, 10, nothing_leaves);
+        assert!(chunks.is_empty());
+        let mut held = Vec::new();
+        let mut spare = pool.lock().unwrap();
+        assert_eq!(spare.surplus.frames(), [10, 10, 10]);
+        for _ in 0..full {
+            held.push(spare.take(BLOCK_BYTES).unwrap());
+        }
+        assert_eq!(held.iter().map(|c| c.0).collect::<Vec<_>>(), (0..full as usize).rev().collect::<Vec<_>>());
+        assert!(spare.take(BLOCK_BYTES).is_none());
+        assert!(spare.surplus.take(FIRST_BLOCK_BYTES).is_none());
+        held.extend(spare.surplus.take(BLOCK_BYTES));
+        held.extend(spare.surplus.take(BLOCK_BYTES));
+        assert_eq!(held[full as usize..].iter().map(|c| c.0).collect::<Vec<_>>(), [full as usize + 2, full as usize + 1]);
+        assert_eq!((spare.surplus.bytes, spare.surplus.card_bytes), (BLOCK_BYTES, BLOCK_BYTES));
+    }
+
+    #[test]
+    fn parked_chunks_leave_after_the_grace_with_the_pool_unlocked_and_counters_exact() {
+        let full = SPARE_CARD_MOST / BLOCK_BYTES;
+        let (pool, alive, mut chunks) = unlocked_pool(full + 2);
+        let mut late = vec![chunks.pop().unwrap()];
+        give_blocks_at(&mut chunks, &pool, &alive, CAPS, TrimPressure::Calm, 100, nothing_leaves);
+        let taken = pool.lock().unwrap().take(BLOCK_BYTES).unwrap();
+        alive[3].fetch_sub(1, Ordering::Relaxed);
+        alive[4].fetch_sub(BLOCK_BYTES, Ordering::Relaxed);
+        let mut back = vec![(taken, BLOCK_BYTES)];
+        give_blocks_at(&mut back, &pool, &alive, CAPS, TrimPressure::Calm, 100 + GRACE - 1, nothing_leaves);
+        give_blocks_at(&mut late, &pool, &alive, CAPS, TrimPressure::Calm, 100 + GRACE - 1, nothing_leaves);
+        assert_eq!(pool.lock().unwrap().surplus.frames(), [100, 100 + GRACE - 1]);
+        let mut released = Vec::new();
+        give_blocks_at(&mut Vec::new(), &pool, &alive, CAPS, TrimPressure::Calm, 100 + GRACE, |gone| {
+            assert!(pool.try_lock().is_ok(), "the pool is still locked at the hand-over");
+            released = gone;
+        });
+        assert_eq!(released.iter().map(|g| (g.0.0, g.1)).collect::<Vec<_>>(), [(full as usize, BLOCK_BYTES)]);
+        let bytes = SPARE_CARD_MOST + BLOCK_BYTES;
+        for (i, expected) in [(1, full + 1), (2, bytes), (3, full + 1), (4, bytes)] {
+            assert_eq!(alive[i].load(Ordering::Relaxed), expected);
+        }
+        {
+            let spare = pool.lock().unwrap();
+            assert_eq!((spare.bytes, spare.surplus.bytes), (SPARE_CARD_MOST, BLOCK_BYTES));
+        }
+        drop(released);
+        assert_eq!(std::sync::Arc::weak_count(&pool), full as usize + 1);
+    }
+
+    #[test]
+    fn the_surplus_is_capped_and_what_it_refuses_leaves_at_once() {
+        let cap = SPARE_CARD_MOST_TIGHT;
+        let pool = Mutex::new(Spare::with_budget(|_: &usize| false, true, cap));
+        let alive = [const { AtomicU64::new(0) }; 8];
+        let most = 2 * cap / BLOCK_BYTES;
+        alive[1].store(most + 2, Ordering::Relaxed);
+        alive[2].store((most + 2) * BLOCK_BYTES, Ordering::Relaxed);
+        let mut chunks: Vec<_> = (0..most as usize + 2).map(|i| (i, BLOCK_BYTES)).collect();
+        let mut released = Vec::new();
+        give_blocks_at(&mut chunks, &pool, &alive, (cap, cap), TrimPressure::Calm, 0, |gone| released = gone);
+        assert_eq!(released, [(most as usize, BLOCK_BYTES), (most as usize + 1, BLOCK_BYTES)]);
+        let spare = pool.lock().unwrap();
+        assert_eq!((spare.bytes, spare.surplus.bytes), (cap, cap));
+        for (i, expected) in [(1, most), (2, most * BLOCK_BYTES), (3, most), (4, most * BLOCK_BYTES)] {
+            assert_eq!(alive[i].load(Ordering::Relaxed), expected);
+        }
+    }
+
+    #[test]
+    fn a_quiet_pools_parked_surplus_expires_at_the_periodic_sweep() {
+        let full = SPARE_CARD_MOST / BLOCK_BYTES;
+        let (pool, alive, mut chunks) = unlocked_pool(full + 2);
+        give_blocks_at(&mut chunks, &pool, &alive, CAPS, TrimPressure::Calm, 10, nothing_leaves);
+        assert!(sweep_spare_surplus(&pool, &alive, CAPS, 10 + GRACE - 1, TrimPressure::Calm).is_empty());
+        let gone = sweep_spare_surplus(&pool, &alive, CAPS, 10 + GRACE, TrimPressure::Calm);
+        assert!(pool.try_lock().is_ok(), "the pool is still locked when its surplus is handed over");
+        assert_eq!(gone.iter().map(|g| g.0.0).collect::<Vec<_>>(), [full as usize, full as usize + 1]);
+        for (i, expected) in [(1, full), (2, SPARE_CARD_MOST), (3, full), (4, SPARE_CARD_MOST)] {
+            assert_eq!(alive[i].load(Ordering::Relaxed), expected);
+        }
+        {
+            let spare = pool.lock().unwrap();
+            assert_eq!((spare.bytes, spare.surplus.bytes), (SPARE_CARD_MOST, 0));
+        }
+        drop(gone);
+    }
+
+    #[test]
+    fn pressure_takes_the_parked_surplus_before_the_pool_and_stops_parking() {
+        let pool = Mutex::new(Spare::with_card(|_: &usize| true));
+        let alive = [const { AtomicU64::new(0) }; 8];
+        let full = (SPARE_CARD_MOST / BLOCK_BYTES) as usize;
+        let made = |n: u64| {
+            alive[1].fetch_add(n, Ordering::Relaxed);
+            alive[2].fetch_add(n * BLOCK_BYTES, Ordering::Relaxed);
+        };
+        made(full as u64 + 8);
+        let mut chunks: Vec<_> = (0..full + 8).map(|i| (i, BLOCK_BYTES)).collect();
+        give_blocks_at(&mut chunks, &pool, &alive, CAPS, TrimPressure::Calm, 0, nothing_leaves);
+        assert_eq!(pool.lock().unwrap().surplus.card_bytes, 8 * BLOCK_BYTES);
+        let gone = sweep_spare_surplus(&pool, &alive, CAPS, 1, TrimPressure::Target);
+        assert_eq!(gone.iter().map(|g| g.0).collect::<Vec<_>>(), (full..full + 4).collect::<Vec<_>>());
+        let gone = sweep_spare_surplus(&pool, &alive, CAPS, 2, TrimPressure::OverBudget);
+        assert_eq!(gone.iter().map(|g| g.0).collect::<Vec<_>>(), (full + 4..full + 8).collect::<Vec<_>>());
+        {
+            let spare = pool.lock().unwrap();
+            let held = (spare.bytes, spare.card_bytes, spare.surplus.bytes, spare.surplus.card_bytes);
+            assert_eq!(held, (SPARE_CARD_MOST, SPARE_CARD_MOST, 0, 0));
+        }
+        for (i, expected) in [(1, full as u64), (2, SPARE_CARD_MOST), (3, full as u64), (4, SPARE_CARD_MOST)] {
+            assert_eq!(alive[i].load(Ordering::Relaxed), expected);
+        }
+        made(1);
+        let mut released = Vec::new();
+        give_blocks_at(&mut vec![(99, BLOCK_BYTES)], &pool, &alive, CAPS, TrimPressure::OverBudget, 3, |gone| released = gone);
+        assert_eq!(released, [(99, BLOCK_BYTES)]);
+        assert_eq!(alive[2].load(Ordering::Relaxed), SPARE_CARD_MOST);
+        assert!(sweep_spare_surplus(&pool, &alive, CAPS, 4, TrimPressure::Calm).is_empty());
+        made(1);
+        give_blocks_at(&mut vec![(100, BLOCK_BYTES)], &pool, &alive, CAPS, TrimPressure::Calm, 5, nothing_leaves);
+        let spare = pool.lock().unwrap();
+        assert_eq!((spare.surplus.bytes, spare.surplus.card_bytes), (BLOCK_BYTES, BLOCK_BYTES));
+    }
+
+    #[test]
+    fn a_pressed_pc_parks_nothing_and_lets_the_parked_go_at_the_next_return() {
+        let pool = Mutex::new(Spare::with_card(|_: &usize| false));
+        let alive = [const { AtomicU64::new(0) }; 8];
+        alive[1].store(3, Ordering::Relaxed);
+        alive[2].store(3 * BLOCK_BYTES, Ordering::Relaxed);
+        let caps = (BLOCK_BYTES, SPARE_CARD_MOST);
+        give_blocks_at(&mut vec![(0, BLOCK_BYTES), (1, BLOCK_BYTES)], &pool, &alive, caps, TrimPressure::Calm, 0, nothing_leaves);
+        assert_eq!(pool.lock().unwrap().surplus.bytes, BLOCK_BYTES);
+        let mut released = Vec::new();
+        give_blocks_at(&mut vec![(2, BLOCK_BYTES)], &pool, &alive, (0, SPARE_CARD_MOST), TrimPressure::Calm, 1, |gone| {
+            released = gone
+        });
+        assert_eq!(released, [(1, BLOCK_BYTES), (2, BLOCK_BYTES)]);
+        for (i, expected) in [(1, 1), (2, BLOCK_BYTES), (3, 1), (4, BLOCK_BYTES)] {
+            assert_eq!(alive[i].load(Ordering::Relaxed), expected);
+        }
+        assert_eq!(pool.lock().unwrap().take(BLOCK_BYTES), Some(0));
     }
 
     #[test]

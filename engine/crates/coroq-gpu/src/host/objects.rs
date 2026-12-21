@@ -4,6 +4,8 @@
 use super::*;
 use super::submit::{FINISHED, STARTED};
 
+pub(super) mod release;
+
 static DEFERRED_DROPS: Mutex<super::retirement::RetirementQueue<DeferredDrop>> =
     Mutex::new(super::retirement::RetirementQueue::new());
 

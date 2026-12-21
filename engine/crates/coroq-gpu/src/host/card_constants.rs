@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::*;
+use super::bind_trim::TrimPressure;
+use super::scratch::surplus::{GRACE, Surplus, most_under};
 
 pub(super) const CARD_CONST_FIRST: u64 = 256 << 10;
 pub(super) const CARD_CONST_FULL: u64 = 1 << 20;
@@ -11,6 +13,7 @@ pub(super) struct CardConstPool<T> {
     first: Vec<T>,
     full: Vec<T>,
     pub(super) bytes: u64,
+    surplus: Surplus<T>,
     min_unused: [usize; 2],
     window_frame: u64,
     pub(super) last_alloc_frame: u64,
@@ -22,6 +25,7 @@ impl<T> CardConstPool<T> {
             first: Vec::with_capacity((CARD_CONST_SPARE_MOST / CARD_CONST_FIRST) as usize),
             full: Vec::with_capacity((CARD_CONST_SPARE_MOST / CARD_CONST_FULL) as usize),
             bytes: 0,
+            surplus: Surplus::new(CARD_CONST_SPARE_MOST, CARD_CONST_SPARE_MOST),
             min_unused: [0; 2],
             window_frame: 0,
             last_alloc_frame: 0,
@@ -83,12 +87,16 @@ pub(super) static CARD_CONST_SPARE: std::sync::LazyLock<Mutex<CardConstPool<ID3D
 
 pub(super) static CARD_CONST_SPARE_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+pub(super) static CARD_CONST_PARKED_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn take_card_const_slab(host: &Host, size: u64) -> Option<ID3D12Resource> {
     let spare = {
         let mut pool = CARD_CONST_SPARE.lock().unwrap_or_else(|e| e.into_inner());
-        let slab = pool.take(size);
+        let mut slab = pool.take(size);
         if slab.is_none() && matches!(size, CARD_CONST_FIRST | CARD_CONST_FULL) {
             pool.last_alloc_frame = crate::submission::frame::current();
+            slab = pool.surplus.take(size);
+            CARD_CONST_PARKED_BYTES.store(pool.surplus.bytes, Ordering::Relaxed);
         }
         CARD_CONST_SPARE_BYTES.store(pool.bytes, Ordering::Relaxed);
         slab
@@ -146,12 +154,61 @@ impl Drop for CardConstants {
 }
 
 fn give_back(mut slabs: Vec<(ID3D12Resource, u64)>) {
+    if !slabs.is_empty() && super::objects::release::on() {
+        let (frame, pressure) = (crate::submission::frame::current(), super::bind_trim::bind_pressure());
+        return_slabs(slabs, &CARD_CONST_SPARE, frame, pressure, |gone| {
+            let bytes = gone.iter().fold(0u64, |sum, g| sum.saturating_add(g.1));
+            super::objects::release::release_later(gone, bytes);
+        });
+        return;
+    }
     if !slabs.is_empty() {
         let mut pool = CARD_CONST_SPARE.lock().unwrap_or_else(|e| e.into_inner());
         pool.give(&mut slabs);
         CARD_CONST_SPARE_BYTES.store(pool.bytes, Ordering::Relaxed);
     }
     drop(slabs);
+}
+
+fn return_slabs<T>(
+    mut slabs: Vec<(T, u64)>,
+    pool: &Mutex<CardConstPool<T>>,
+    frame: u64,
+    pressure: TrimPressure,
+    release: impl FnOnce(Vec<(T, u64)>),
+) {
+    let mut gone = {
+        let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+        let most = most_under(CARD_CONST_SPARE_MOST, pressure);
+        pool.surplus.bound(most, most);
+        let gone = pool.surplus.sweep(frame, GRACE);
+        pool.give(&mut slabs);
+        pool.surplus.park(&mut slabs, frame, |size| matches!(size, CARD_CONST_FIRST | CARD_CONST_FULL), |_| true);
+        CARD_CONST_SPARE_BYTES.store(pool.bytes, Ordering::Relaxed);
+        CARD_CONST_PARKED_BYTES.store(pool.surplus.bytes, Ordering::Relaxed);
+        gone
+    };
+    gone.append(&mut slabs);
+    if !gone.is_empty() {
+        release(gone);
+    }
+}
+
+pub(super) fn sweep_surplus(frame: u64, pressure: TrimPressure) -> Vec<(ID3D12Resource, u64)> {
+    sweep_pool_surplus(&CARD_CONST_SPARE, frame, pressure)
+}
+
+fn sweep_pool_surplus<T>(pool: &Mutex<CardConstPool<T>>, frame: u64, pressure: TrimPressure) -> Vec<(T, u64)> {
+    let mut pool = pool.lock().unwrap_or_else(|e| e.into_inner());
+    let most = most_under(CARD_CONST_SPARE_MOST, pressure);
+    pool.surplus.bound(most, most);
+    let parked = pool.surplus.bytes;
+    let gone = pool.surplus.sweep(frame, GRACE);
+    if !gone.is_empty() {
+        CARD_CONST_PARKED_BYTES.store(pool.surplus.bytes, Ordering::Relaxed);
+        super::bind_trim::bind_trimmed(parked - pool.surplus.bytes);
+    }
+    gone
 }
 
 pub(super) fn return_card_constants(constants: &Mutex<CardConstants>) {
@@ -203,6 +260,47 @@ mod tests {
         assert!(p.trim(180).is_empty());
         assert_eq!(p.take(CARD_CONST_FULL), Some(19));
         assert_eq!(p.take(CARD_CONST_FIRST), Some(23));
+    }
+
+    #[test]
+    fn card_constant_slabs_past_the_cap_are_parked_reused_and_released_unlocked() {
+        let pool = Mutex::new(CardConstPool::new());
+        let full = (CARD_CONST_SPARE_MOST / CARD_CONST_FULL) as usize;
+        let slabs: Vec<_> = (0..full + 2).map(|i| (i, CARD_CONST_FULL)).collect();
+        return_slabs(slabs, &pool, 7, TrimPressure::Calm, |_| panic!("nothing leaves"));
+        {
+            let mut p = pool.lock().unwrap();
+            assert_eq!((p.bytes, p.surplus.bytes), (CARD_CONST_SPARE_MOST, 2 * CARD_CONST_FULL));
+            for _ in 0..full {
+                p.take(CARD_CONST_FULL).unwrap();
+            }
+            assert_eq!(p.take(CARD_CONST_FULL), None);
+            assert_eq!(p.surplus.take(CARD_CONST_FULL), Some(full + 1));
+        }
+        let mut released = Vec::new();
+        return_slabs(vec![(90, 4096)], &pool, 7 + GRACE, TrimPressure::Calm, |gone| {
+            assert!(pool.try_lock().is_ok());
+            released = gone;
+        });
+        assert_eq!(released, [(full, CARD_CONST_FULL), (90, 4096)]);
+        assert_eq!(pool.lock().unwrap().surplus.bytes, 0);
+    }
+
+    #[test]
+    fn card_constant_surplus_expires_and_yields_to_pressure_at_the_periodic_sweep() {
+        let pool = Mutex::new(CardConstPool::new());
+        let full = (CARD_CONST_SPARE_MOST / CARD_CONST_FULL) as usize;
+        let slabs: Vec<_> = (0..full + 12).map(|i| (i, CARD_CONST_FULL)).collect();
+        return_slabs(slabs, &pool, 5, TrimPressure::Calm, |_| panic!("nothing leaves"));
+        assert!(sweep_pool_surplus(&pool, 5 + GRACE - 1, TrimPressure::Calm).is_empty());
+        let gone = sweep_pool_surplus(&pool, 6, TrimPressure::Target);
+        assert!(pool.try_lock().is_ok());
+        assert_eq!(gone.iter().map(|g| g.0).collect::<Vec<_>>(), (full..full + 4).collect::<Vec<_>>());
+        assert_eq!(pool.lock().unwrap().surplus.bytes, CARD_CONST_SPARE_MOST / 4);
+        let gone = sweep_pool_surplus(&pool, 5 + GRACE, TrimPressure::Calm);
+        assert_eq!(gone.len(), 8);
+        let pool = pool.lock().unwrap();
+        assert_eq!((pool.bytes, pool.surplus.bytes), (CARD_CONST_SPARE_MOST, 0));
     }
 
     #[test]

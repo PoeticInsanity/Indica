@@ -233,6 +233,7 @@ struct GroupPlan<'a> {
 
 impl Host {
     pub(crate) fn execute(&self, runs: &[&HostList]) {
+        let _releases = super::objects::release::ReleaseScope::enter();
         let _ = self.submit(runs, false, false, crate::submission::queue::host_queues::GRAPHICS, [0; 2], None);
     }
 
@@ -299,6 +300,7 @@ impl Host {
     }
 
     pub(crate) fn execute_late(&self, lists: Vec<crate::submission::list::Detached>, order: Vec<usize>, queue: usize, after: [u64; 2]) {
+        let _releases = super::objects::release::ReleaseScope::enter();
         drop(self.execute_late_in(lists, order, queue, after, None, None));
     }
 
@@ -410,6 +412,7 @@ impl Host {
             early::refused(early::Why::Twice);
             return false;
         }
+        let _releases = super::objects::release::ReleaseScope::enter();
         let planned = {
             let hosts: Vec<Vec<&HostList>> = lists.iter().map(|&l| crate::submission::list::host_lists_of(l)).collect();
             self.plan_groups(&hosts, early::LEAST, queue)
@@ -571,6 +574,7 @@ impl Host {
 
     pub(super) fn execute_own(&self, list: &HostList) -> (u64, u64) {
         late_threads();
+        let _releases = super::objects::release::ReleaseScope::enter();
         let Some((submitted, sent)) = self.submit(&[list], true, true, crate::submission::queue::host_queues::GRAPHICS, [0; 2], None) else {
             return (0, 0);
         };

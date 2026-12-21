@@ -61,6 +61,7 @@ pub(super) struct Deferred {
     pub(super) copies: Vec<Step>,
     pub(super) uploads: Vec<ID3D12Resource>,
     upload_bytes: u64,
+    upload_held: u64,
     pub(super) kept: Vec<windows::core::IUnknown>,
     pub(super) kept_ids: FastSet<usize>,
     pub(super) copies_held: FastMap<usize, std::sync::Arc<crate::memory::shadow::Shadow>>,
@@ -86,21 +87,42 @@ pub(super) struct Deferred {
     pub(super) gpu_written: Vec<(usize, usize)>,
 }
 
+fn upload_allocation(size: u64) -> u64 {
+    size.max(1).next_multiple_of(64 << 10)
+}
+
 impl Deferred {
     pub(super) fn hold_upload(&mut self, buffer: ID3D12Resource, size: u64) {
         ALIVE[6].fetch_add(1, Ordering::Relaxed);
         ALIVE[7].fetch_add(size, Ordering::Relaxed);
-        self.upload_bytes += size;
+        self.count_upload(size);
         self.uploads.push(buffer);
+    }
+
+    fn count_upload(&mut self, size: u64) {
+        self.upload_bytes += size;
+        self.upload_held = self.upload_held.saturating_add(upload_allocation(size));
+    }
+
+    fn take_uploads(&mut self) -> (Vec<ID3D12Resource>, u64) {
+        if self.uploads.is_empty() && self.upload_held == 0 {
+            return (Vec::new(), 0);
+        }
+        ALIVE[6].fetch_sub(self.uploads.len() as u64, Ordering::Relaxed);
+        ALIVE[7].fetch_sub(std::mem::take(&mut self.upload_bytes), Ordering::Relaxed);
+        let held = std::mem::take(&mut self.upload_held);
+        (if self.uploads.is_empty() { Vec::new() } else { std::mem::take(&mut self.uploads) }, held)
     }
 }
 
 impl Deferred {
-    pub(super) fn clear(&mut self) {
+    pub(super) fn clear(&mut self) -> (Vec<ID3D12Resource>, u64) {
+        let released = if super::objects::release::on() { self.take_uploads() } else { (Vec::new(), 0) };
         let Deferred {
             copies,
             uploads,
             upload_bytes,
+            upload_held,
             kept,
             kept_ids,
             copies_held,
@@ -130,6 +152,7 @@ impl Deferred {
         copies.reuse();
         uploads.reuse();
         *upload_bytes = 0;
+        *upload_held = 0;
         kept.reuse();
         kept_ids.reuse();
         copies_held.reuse();
@@ -158,13 +181,14 @@ impl Deferred {
         heap_constants.reuse();
         *ends_at_write = false;
         gpu_written.reuse();
+        released
     }
 }
 
 impl Drop for Deferred {
     fn drop(&mut self) {
-        ALIVE[6].fetch_sub(self.uploads.len() as u64, Ordering::Relaxed);
-        ALIVE[7].fetch_sub(self.upload_bytes, Ordering::Relaxed);
+        let (uploads, held) = self.take_uploads();
+        super::objects::release::release_later(uploads, held);
     }
 }
 
@@ -828,5 +852,34 @@ impl Batch {
         if ahead {
             crate::memory::watch::ask_ahead_done();
         }
+    }
+}
+
+#[cfg(test)]
+mod upload_tests {
+    use super::*;
+
+    #[test]
+    fn small_uploads_are_counted_by_the_allocations_they_hold() {
+        assert_eq!(upload_allocation(0), 64 << 10);
+        assert_eq!(upload_allocation(1), 64 << 10);
+        assert_eq!(upload_allocation(64 << 10), 64 << 10);
+        assert_eq!(upload_allocation((64 << 10) + 1), 128 << 10);
+        assert_eq!(upload_allocation(5 << 20), 5 << 20);
+        let mut deferred = Deferred::default();
+        for _ in 0..2048 {
+            deferred.count_upload(4 << 10);
+        }
+        assert_eq!((deferred.upload_bytes, deferred.upload_held), (8 << 20, 128 << 20));
+        ALIVE[7].fetch_add(deferred.upload_bytes, Ordering::Relaxed);
+        let (uploads, held) = deferred.take_uploads();
+        assert!(uploads.is_empty());
+        assert_eq!(held, 128 << 20);
+        assert_eq!((deferred.upload_bytes, deferred.upload_held), (0, 0));
+        deferred.count_upload(4 << 10);
+        ALIVE[7].fetch_add(deferred.upload_bytes, Ordering::Relaxed);
+        let (uploads, _) = deferred.clear();
+        assert!(uploads.is_empty());
+        assert_eq!((deferred.upload_bytes, deferred.upload_held), (0, 0));
     }
 }

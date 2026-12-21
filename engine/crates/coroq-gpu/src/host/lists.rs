@@ -570,6 +570,7 @@ impl HostList {
     pub(crate) fn reset(&self) {
         #[cfg(feature = "diagnostics")]
         let started = std::time::Instant::now();
+        let _releases = super::objects::release::ReleaseScope::enter();
         self.clear(false);
         self.open();
         #[cfg(feature = "diagnostics")]
@@ -596,6 +597,7 @@ impl HostList {
 
     pub(crate) fn release(&self) {
         super::list_fence::title_list_discarded(self);
+        let _releases = super::objects::release::ReleaseScope::enter();
         self.clear(true);
         *self.leases.lock().unwrap_or_else(|e| e.into_inner()) = [None, None];
     }
@@ -672,16 +674,18 @@ impl HostList {
         }
         let marked = self.touched.swap(0, Ordering::Relaxed);
         let empty = touched::to_empty(marked, lean);
-        {
+        let (uploads, bytes) = {
             let mut deferred = self.deferred();
             let wipe = !lean || !deferred.copies_held.is_empty();
-            deferred.clear();
+            let released = deferred.clear();
             if wipe {
                 for held in &self.held_lately {
                     held.clear();
                 }
             }
-        }
+            released
+        };
+        super::objects::release::release_later(uploads, bytes);
         #[cfg(feature = "diagnostics")]
         crate::diag::texture_faults::reset(std::ptr::from_ref(self) as usize);
         crate::submission::query::reset(self);
