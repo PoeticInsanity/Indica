@@ -5,8 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-pub(super) const LATE: [&str; 2] = ["tree_quality", "tree_tessellation_enabled"];
+const QUALITY: &str = "tree_quality";
+const TESSELLATION: &str = "tree_tessellation_enabled";
 
+pub const ABOVE_SWITCH: &str = "COROQ_TREES_ABOVE_RETAIL";
 pub const AFTER_WORLD_SWITCH: &str = "COROQ_TREES_AFTER_WORLD";
 pub const DISTANCE_SWITCH: &str = "COROQ_TREE_DISTANCE";
 
@@ -16,17 +18,38 @@ const MOVES: u32 = 240;
 const SETTLE: Duration = Duration::from_secs(10);
 const LATEST: Duration = Duration::from_secs(240);
 
+static DETAIL_PLACED: AtomicBool = AtomicBool::new(false);
 static CLOCK_PLACED: AtomicBool = AtomicBool::new(false);
 static GIVEN: AtomicBool = AtomicBool::new(false);
 static WAIT: Mutex<Wait> = Mutex::new(Wait::new());
 
-fn after_world_on(value: Option<&str>) -> bool {
+pub fn detail_asked() -> bool {
+    unless_off(std::env::var(ABOVE_SWITCH).ok().as_deref())
+}
+
+pub fn detail_placed() {
+    DETAIL_PLACED.store(true, Ordering::Release);
+}
+
+pub(super) fn detailed() -> bool {
+    DETAIL_PLACED.load(Ordering::Acquire)
+}
+
+fn late_with(key: &str, detailed: bool) -> bool {
+    key == TESSELLATION || (key == QUALITY && !detailed)
+}
+
+pub(super) fn late(key: &str) -> bool {
+    late_with(key, detailed())
+}
+
+fn unless_off(value: Option<&str>) -> bool {
     !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
 fn after_world() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| after_world_on(std::env::var(AFTER_WORLD_SWITCH).ok().as_deref()))
+    *ON.get_or_init(|| unless_off(std::env::var(AFTER_WORLD_SWITCH).ok().as_deref()))
 }
 
 pub(super) fn clock_placed() {
@@ -34,7 +57,7 @@ pub(super) fn clock_placed() {
 }
 
 pub(super) fn waits(key: &str, live: bool) -> bool {
-    live && LATE.contains(&key)
+    live && late(key)
         && !GIVEN.load(Ordering::Acquire)
         && CLOCK_PLACED.load(Ordering::Acquire)
         && after_world()
@@ -72,7 +95,7 @@ impl Wait {
 
 fn any_lifted() -> bool {
     static ANY: OnceLock<bool> = OnceLock::new();
-    *ANY.get_or_init(|| LATE.iter().any(|key| super::retail_caps::key_lifted(key)))
+    *ANY.get_or_init(|| [QUALITY, TESSELLATION].iter().any(|key| late(key) && super::retail_caps::key_lifted(key)))
 }
 
 pub(super) fn due(clock: i64) -> bool {
@@ -155,7 +178,14 @@ mod tests {
 
     #[test]
     fn the_trees_wait_for_the_world_unless_turned_off() {
-        assert!(after_world_on(None) && after_world_on(Some("1")));
-        assert!(!after_world_on(Some("0")) && !after_world_on(Some(" Off ")));
+        assert!(unless_off(None) && unless_off(Some("1")));
+        assert!(!unless_off(Some("0")) && !unless_off(Some(" Off ")));
+    }
+
+    #[test]
+    fn a_tree_quality_whose_levels_reach_farther_does_not_wait_for_the_world() {
+        assert!(late_with(QUALITY, false) && !late_with(QUALITY, true));
+        assert!(late_with(TESSELLATION, false) && late_with(TESSELLATION, true));
+        assert!(!late_with("imposter_quality", false));
     }
 }

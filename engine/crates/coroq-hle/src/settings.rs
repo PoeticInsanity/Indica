@@ -598,7 +598,7 @@ pub fn world_clock(now: i64) {
     }
     let mut queued = Vec::new();
     for o in &mut s.opts {
-        if !trees::LATE.contains(&o.def.key) || !retail_caps::key_lifted(o.def.key) {
+        if !trees::late(o.def.key) || !retail_caps::key_lifted(o.def.key) {
             continue;
         }
         let Some(v) = o.written() else { continue };
@@ -1352,7 +1352,7 @@ pub unsafe fn asking(manager: usize) {
         if o.def.key == "frame_rate" {
             rate_given = Some(o.guest_paced_rate());
         }
-        let asked = if trees::LATE.contains(&o.def.key) && retail_caps::key_lifted(o.def.key) {
+        let asked = if trees::late(o.def.key) && retail_caps::key_lifted(o.def.key) {
             o.written()
         } else {
             pick.map(|i| o.def.choices[i].value)

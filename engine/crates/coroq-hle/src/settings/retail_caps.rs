@@ -4,6 +4,8 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::trees;
+
 const LOW: f64 = 0.0;
 
 static ONE_CONTEXT_EACH: AtomicBool = AtomicBool::new(false);
@@ -21,6 +23,7 @@ fn async_compute_held() -> bool {
     ONE_CONTEXT_EACH.load(Ordering::Acquire)
 }
 
+#[derive(Clone, Copy)]
 struct Caps {
     sun_free: bool,
     local_free: bool,
@@ -33,20 +36,20 @@ fn lifted(var: &str) -> bool {
     std::env::var(var).is_ok_and(|v| v.trim() == "1")
 }
 
-fn caps() -> &'static Caps {
+fn caps() -> Caps {
     static CAPS: OnceLock<Caps> = OnceLock::new();
-    CAPS.get_or_init(|| {
+    let mut caps = *CAPS.get_or_init(|| {
         let caps = Caps {
             sun_free: lifted("COROQ_RT_SUN_ABOVE_LOW"),
             local_free: lifted("COROQ_RT_LOCAL_SHADOWS_ABOVE_RETAIL"),
-            trees_free: lifted("COROQ_TREES_ABOVE_RETAIL"),
+            trees_free: lifted(trees::ABOVE_SWITCH),
             thin_free: lifted("COROQ_THIN_LIGHT_ABOVE_RETAIL"),
             tessellation_free: lifted("COROQ_ALLOW_TREE_TESSELLATION"),
         };
         tracing::info!(
             sun = !caps.sun_free,
             local_shadows = !caps.local_free,
-            trees = !caps.trees_free,
+            trees = !caps.trees_free && !trees::detailed(),
             thin_light = !caps.thin_free,
             tree_tessellation = !caps.tessellation_free,
             "settings: ray-traced sun shadows held at Low, ray-traced local shadows, trees and thin-surface light at \
@@ -55,15 +58,17 @@ fn caps() -> &'static Caps {
              COROQ_ALLOW_TREE_TESSELLATION set to 1 lift each)"
         );
         caps
-    })
+    });
+    caps.trees_free |= trees::detailed();
+    caps
 }
 
 pub(super) fn cap(key: &str, written: Option<f64>, title: Option<f64>) -> Option<f64> {
-    cap_with(caps(), key, written, title)
+    cap_with(&caps(), key, written, title)
 }
 
 pub(super) fn key_lifted(key: &str) -> bool {
-    lifted_with(caps(), key)
+    lifted_with(&caps(), key)
 }
 
 fn lifted_with(caps: &Caps, key: &str) -> bool {

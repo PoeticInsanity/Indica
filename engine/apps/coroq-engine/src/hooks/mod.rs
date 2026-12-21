@@ -29,6 +29,7 @@ pub(crate) mod spin_fixes;
 mod stream_pool;
 pub(crate) mod subrender;
 pub(crate) mod title_release;
+pub(crate) mod tree_detail;
 pub(crate) mod trees;
 mod upscaler_masks;
 pub(crate) mod view_entry;
