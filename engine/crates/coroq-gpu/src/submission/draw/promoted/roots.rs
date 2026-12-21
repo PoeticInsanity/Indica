@@ -21,6 +21,10 @@ fn zeros() -> Option<u64> {
     crate::memory::shadow::zeros()
 }
 
+pub(super) fn fixed_read_padding(read_end: u32, size: u32) -> Option<u64> {
+    (read_end > size && read_end <= coroq_shader::emit::ROOT_CBV_BYTES).then(|| u64::from(read_end).next_multiple_of(256))
+}
+
 impl State {
     pub(super) fn constant_source(&mut self, list: &HostList, address: u64, len: u64) -> ConstantSource {
         let source = if crate::memory::fed_heap::holds(address, len) {
@@ -61,8 +65,7 @@ impl State {
         &mut self,
         list: &HostList,
         compute: bool,
-        table_slot: u8,
-        entry: u32,
+        (table_slot, entry, read_end): (u8, u32, u32),
         steady_out: &mut bool,
     ) -> Option<u64> {
         let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(table_slot)) else {
@@ -92,6 +95,9 @@ impl State {
                 .flatten()
                 .or_else(|| list.card_constants(shadow, address, len))
         };
+        if bounded && let Some(read_room) = fixed_read_padding(read_end, size) {
+            return self.promoted_cbv_past_view(list, (address, size), read_room, steady_out);
+        }
         if let Some(shadow) = crate::memory::fed_heap::copy_holding(address, len) {
             hold_fed(list, shadow, address, len, Who::TableCbv);
             let gpu = shadow.gpu(address);
@@ -178,6 +184,49 @@ impl State {
         }
     }
 
+    fn promoted_cbv_past_view(
+        &mut self,
+        list: &HostList,
+        (address, size): (u64, u32),
+        room: u64,
+        steady_out: &mut bool,
+    ) -> Option<u64> {
+        *steady_out = false;
+        let len = u64::from(size);
+        let missed = |steady_out: &mut bool| {
+            PromotedNull::Missed.mark(steady_out);
+            zeros()
+        };
+        if let Some(shadow) = crate::memory::fed_heap::copy_holding(address, len) {
+            hold_fed(list, shadow, address, len, Who::TableCbv);
+            if crate::memory::fed_heap::card_may_have_written(address, len) {
+                return list.card_srv_padded(shadow, address, len, room).or_else(|| missed(steady_out));
+            }
+        } else {
+            match self.constant_source(list, address, len) {
+                ConstantSource::Copy(shadow) => {
+                    return list.card_srv_padded(&shadow, address, len, room).or_else(|| missed(steady_out));
+                }
+                ConstantSource::Missing => return missed(steady_out),
+                ConstantSource::Cpu => {
+                    if crate::memory::regions::touches_owned(address as usize, size as usize) {
+                        crate::memory::regions::refused(
+                            crate::memory::regions::Refused::Constants,
+                            address as usize,
+                            size as usize,
+                        );
+                    }
+                }
+            }
+        }
+        let Some((_, _, gpu, to)) = list.scratch_view(room) else {
+            return missed(steady_out);
+        };
+        unsafe { std::ptr::write_bytes(to.add(size as usize), 0, (room - len) as usize) };
+        list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
+        Some(gpu)
+    }
+
     fn cached_srv(&self, key: (u32, u32, u32)) -> Option<(u64, u32)> {
         let p = &self.promoted;
         p.srv_gpu_cache.get(&key).or_else(|| p.srv_pad_gpu_cache.get(&key)).copied()
@@ -223,7 +272,7 @@ impl State {
             }
             if u64::from(size) >= need {
                 self.prepare_cbv_cache(list.refresh_key(), list.indirect_epoch(), crate::submission::descriptor::stage::buffer_seq());
-                return Some((self.promoted_cbv_gpu(list, compute, table_slot, entry, steady_out)?, 0));
+                return Some((self.promoted_cbv_gpu(list, compute, (table_slot, entry, 0), steady_out)?, 0));
             }
             return match self.constant_source(list, address, u64::from(size)) {
                 ConstantSource::Copy(shadow) => {

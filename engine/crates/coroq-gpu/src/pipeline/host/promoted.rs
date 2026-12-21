@@ -30,7 +30,7 @@ pub(super) fn root_view(
     slot: u8,
     param: u32,
     any_stage_stores: bool,
-    cbvs: &mut Vec<(u8, u32, u32)>,
+    (cbvs, ends): (&mut Vec<(u8, u32, u32)>, &mut Vec<u32>),
     srvs: &mut Vec<(u8, u8, u32, u32, u32)>,
 ) -> Option<D3D12_ROOT_DESCRIPTOR_FLAGS> {
     if kind == D3D12_ROOT_PARAMETER_TYPE_CBV
@@ -38,6 +38,7 @@ pub(super) fn root_view(
         && let Some(&(_, table, entry)) = t.promoted_cbvs.iter().find(|c| c.0 == slot)
     {
         cbvs.push((table, entry, param));
+        ends.push(fixed_read_end(t, table, entry));
         return Some(D3D12_ROOT_DESCRIPTOR_FLAG_DATA_STATIC_WHILE_SET_AT_EXECUTE);
     }
     if kind == D3D12_ROOT_PARAMETER_TYPE_SRV
@@ -52,6 +53,13 @@ pub(super) fn root_view(
         });
     }
     None
+}
+
+fn fixed_read_end(t: &HostShader, slot: u8, entry: u32) -> u32 {
+    entry
+        .checked_mul(8)
+        .and_then(|dword| t.constant_reads.iter().find(|r| (r.0, r.1) == (slot, dword)))
+        .map_or(0, |r| r.2)
 }
 
 pub(super) fn tables(

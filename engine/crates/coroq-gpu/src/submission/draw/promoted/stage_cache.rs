@@ -293,15 +293,10 @@ impl PromotedStageCache {
         pending: &PendingStage,
         promoted_srv_shifts: u32,
         (stage_ptr, pso_raw, compute): (usize, usize, bool),
-        texture_writes_now: u64,
-        stage_moved_now: u64,
+        now: PromotedStageEpoch,
     ) -> bool {
         let tables = &pending.tables[..usize::from(pending.table_count)];
-        if !pending.all_steady
-            || texture_writes_now != pending.epoch.texture_writes
-            || stage_moved_now != pending.epoch.stage_moved
-            || !persistent_tables_unchanged(tables)
-        {
+        if !pending.all_steady || now != pending.epoch || !persistent_tables_unchanged(tables) {
             return false;
         }
         self.sync_epoch(pending.epoch);

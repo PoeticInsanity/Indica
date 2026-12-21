@@ -261,13 +261,20 @@ impl State {
             unsafe { self.sent.set(list, compute, param, Arg::Table, handle) };
         }
         if let Some(pending) = &pending {
-            self.promoted.stage_cache.finish(
-                pending,
-                shifts,
-                stage_key,
-                list.texture_writes(),
-                crate::submission::descriptor::stage::moved(),
-            );
+            let refreshed = list.refresh_key();
+            let now = PromotedStageEpoch {
+                list_id: refreshed.0,
+                refresh_epoch: refreshed.1,
+                indirect_epoch: list.indirect_epoch(),
+                stage_seq: crate::submission::descriptor::stage::seq(),
+                stage_moved: crate::submission::descriptor::stage::moved(),
+                published: crate::submission::descriptor::stage::published(),
+                texture_writes: list.texture_writes(),
+                objects_emptied: self.seen.objects_emptied,
+                live_serial: if ctx.is_some() { self.live.serial() } else { 0 },
+                heap_key: ctx.map_or(self.heaps[0], |c| c.heap_key),
+            };
+            self.promoted.stage_cache.finish(pending, shifts, stage_key, now);
         }
         self.promoted.shifts = shifts;
         true
@@ -344,9 +351,10 @@ impl State {
                 self.set_static(list, compute, bundle.param, Arg::Table, ctx.host.gpu_handle(first).ptr);
             }
         }
-        for &(table_slot, entry, param) in &stage.promoted_cbvs {
+        for (k, &(table_slot, entry, param)) in stage.promoted_cbvs.iter().enumerate() {
             let mut steady = true;
-            let Some(gpu) = self.promoted_cbv_gpu(list, compute, table_slot, entry, &mut steady) else {
+            let read_end = stage.promoted_cbv_ends.get(k).copied().unwrap_or(0);
+            let Some(gpu) = self.promoted_cbv_gpu(list, compute, (table_slot, entry, read_end), &mut steady) else {
                 once!("draw: dropped, a promoted constant view found no zero buffer to read");
                 return None;
             };

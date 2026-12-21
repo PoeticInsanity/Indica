@@ -88,6 +88,7 @@ struct BundleView {
     at: u32,
     shift: u32,
     address: u64,
+    mip: (u64, u64),
     steady: Option<Readiness>,
     texture_writes: u64,
 }
@@ -165,6 +166,7 @@ impl BundleViews {
 pub(super) struct PromotedTableSlot {
     pub(super) slot: u32,
     pub(super) bias: u32,
+    pub(super) mip: (u64, u64),
     pub(super) steady: Option<Readiness>,
     pub(super) texture_writes: u64,
 }
@@ -682,6 +684,7 @@ impl State {
         let Some(view) = crate::submission::descriptor::view(handle) else {
             return self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Missed, steady_out, made);
         };
+        let mip = crate::submission::descriptor::stage::fallback_mip_stamp(&view);
         let actual = self.record_shape(&r, &view);
         let fit = fit(base_shape, actual, uav, raw);
         if let Fit::Other(actual) = fit {
@@ -691,7 +694,7 @@ impl State {
         let slot_key = (ctx.heap_key, r.i, r.generation, if uav { base_shape } else { encoded_shape });
         if into == Target::Single {
             let texture_writes = list.texture_writes();
-            if let Some(cached) = self.promoted.table_srv_slot_cache.get_mut(&slot_key) {
+            if let Some(cached) = self.promoted.table_srv_slot_cache.get_mut(&slot_key).filter(|c| c.mip == mip) {
                 let answer = cached.reuse(kind, texture_writes, || readable(list, kind, &view, None));
                 if cached.steady.is_none() || uav {
                     *steady_out = false;
@@ -709,7 +712,7 @@ impl State {
                         let index = taken.index();
                         let steady = readable(list, kind, taken.view(), Some(&taken));
                         let bias = if raw { u32::from(ctx.host.slot_shift(index)) } else { 0 };
-                        let binding = PromotedTableSlot { slot: index, bias, steady, texture_writes };
+                        let binding = PromotedTableSlot { slot: index, bias, mip, steady, texture_writes };
                         if steady.is_none() || uav {
                             *steady_out = false;
                         }
@@ -771,7 +774,7 @@ impl State {
             return Some((slot, bias));
         }
         if into == Target::Single {
-            let binding = PromotedTableSlot { slot, bias, steady, texture_writes: list.texture_writes() };
+            let binding = PromotedTableSlot { slot, bias, mip, steady, texture_writes: list.texture_writes() };
             self.promoted.table_srv_slot_cache.insert(slot_key, binding);
         }
         Some((slot, bias))
@@ -795,7 +798,10 @@ impl State {
         match into {
             Target::Single => {
                 let cached = self.promoted.table_srv_slot_cache.get(&slot_key)?;
-                if !cached.ready(texture_writes) || !crate::submission::descriptor::entry_stands(r.i, r.generation) {
+                if !cached.ready(texture_writes)
+                    || !crate::submission::descriptor::stage::fallback_mip_current(cached.mip)
+                    || !crate::submission::descriptor::entry_stands(r.i, r.generation)
+                {
                     return None;
                 }
                 Some((cached.slot, cached.bias))
@@ -806,11 +812,12 @@ impl State {
                 }
                 let views = &self.promoted.bundle_views;
                 let found = views.made.get(&slot_key)?;
-                let lapsed = match found.steady {
-                    None => true,
-                    Some(Readiness::Texture) => found.texture_writes != texture_writes,
-                    Some(_) => false,
-                };
+                let lapsed = !crate::submission::descriptor::stage::fallback_mip_current(found.mip)
+                    || match found.steady {
+                        None => true,
+                        Some(Readiness::Texture) => found.texture_writes != texture_writes,
+                        Some(_) => false,
+                    };
                 let (k, at) = heap_place(found.at);
                 let heap = views.heaps.get(k)?;
                 if lapsed || !crate::submission::descriptor::entry_stands(r.i, r.generation) {
@@ -856,8 +863,10 @@ impl State {
     ) -> (Option<Readiness>, bool) {
         use crate::submission::descriptor::host::Held;
         let texture_writes = list.texture_writes();
+        let mip = crate::submission::descriptor::stage::fallback_mip_stamp(view);
         let views = &mut self.promoted.bundle_views;
         if let Some(found) = views.made.get_mut(&key)
+            && found.mip == mip
             && let Some(heap) = views.heaps.get(heap_place(found.at).0)
         {
             let from = windows::Win32::Graphics::Direct3D12::D3D12_CPU_DESCRIPTOR_HANDLE {
@@ -885,7 +894,7 @@ impl State {
         }
         let steady = readable(list, kind, view, None);
         if !missed {
-            self.promoted.bundle_views.made.insert(key, BundleView { at, shift, address, steady, texture_writes });
+            self.promoted.bundle_views.made.insert(key, BundleView { at, shift, address, mip, steady, texture_writes });
         }
         (steady, missed)
     }

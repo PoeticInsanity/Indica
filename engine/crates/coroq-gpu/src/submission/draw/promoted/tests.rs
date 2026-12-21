@@ -1,8 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::super::roots::Arg;
+use super::roots::fixed_read_padding;
 use super::sources::{PromotedNull, PromotedSource, promoted_source};
-use super::stage_cache::{PROMOTED_STAGE_SETS, PromotedStageEpoch, promoted_stage_set};
+use super::stage_cache::{
+    PROMOTED_STAGE_MAX_TABLES, PROMOTED_STAGE_SETS, PendingStage, PromotedStageArg, PromotedStageCache,
+    PromotedStageEpoch, PromotedTableSnapshot, promoted_stage_set,
+};
 use super::views::array_view;
 use super::{Promoted, is_promoted_root, shift_bits};
 use crate::submission::descriptor::View;
@@ -104,4 +109,49 @@ fn promoted_root_registers_are_not_title_roots() {
     for slot in [0, 63, SLOT_MEMORY, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, SLOT_VIEW_ADDRESSES] {
         assert!(!is_promoted_root(true, slot) && !is_promoted_root(false, slot));
     }
+}
+
+#[test]
+fn a_stage_resolved_across_any_epoch_change_is_not_kept() {
+    let epoch = PromotedStageEpoch {
+        list_id: 1,
+        refresh_epoch: 2,
+        indirect_epoch: 3,
+        stage_seq: 4,
+        stage_moved: 5,
+        published: 6,
+        texture_writes: 7,
+        objects_emptied: 8,
+        live_serial: 9,
+        heap_key: 10,
+    };
+    let mut pending = PendingStage::new(epoch, [PromotedTableSnapshot::default(); PROMOTED_STAGE_MAX_TABLES], 0);
+    pending.push(PromotedStageArg { value: 0x3000, param: 2, kind: Arg::Cbv }, true);
+    let mut cache = PromotedStageCache::default();
+    for changed in [
+        PromotedStageEpoch { list_id: 11, ..epoch },
+        PromotedStageEpoch { refresh_epoch: 12, ..epoch },
+        PromotedStageEpoch { indirect_epoch: 13, ..epoch },
+        PromotedStageEpoch { stage_seq: 14, ..epoch },
+        PromotedStageEpoch { stage_moved: 15, ..epoch },
+        PromotedStageEpoch { published: 16, ..epoch },
+        PromotedStageEpoch { texture_writes: 17, ..epoch },
+        PromotedStageEpoch { objects_emptied: 18, ..epoch },
+        PromotedStageEpoch { live_serial: 19, ..epoch },
+        PromotedStageEpoch { heap_key: 20, ..epoch },
+    ] {
+        assert!(!cache.finish(&pending, 0, (0x5000, 0x9000, false), changed), "{changed:?}");
+    }
+    assert!(cache.finish(&pending, 0, (0x5000, 0x9000, false), epoch));
+}
+
+#[test]
+fn a_fixed_read_past_the_bound_view_is_padded_to_its_end() {
+    assert_eq!(fixed_read_padding(260, 256), Some(512));
+    assert_eq!(fixed_read_padding(260, 260), None);
+    assert_eq!(fixed_read_padding(256, 16), Some(256));
+    assert_eq!(fixed_read_padding(16, 16), None);
+    assert_eq!(fixed_read_padding(0x1_0000, 32), Some(0x1_0000));
+    assert_eq!(fixed_read_padding(0x1_0001, 32), None);
+    assert_eq!(fixed_read_padding(0, 16), None);
 }

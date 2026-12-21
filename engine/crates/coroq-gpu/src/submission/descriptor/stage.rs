@@ -525,6 +525,22 @@ fn mark_met(kept: &Kept) {
     }
 }
 
+pub(crate) fn fallback_mip_stamp(view: &View) -> (u64, u64) {
+    if let View::Placed(false, resource, desc) = view
+        && resource[0] != BUFFER
+    {
+        let address = u64::from(desc[10]) | u64::from(desc[11]) << 32;
+        if crate::textures::mips::is_handle(address) {
+            return (address, mip_version(address).load(SeqCst));
+        }
+    }
+    (0, 0)
+}
+
+pub(crate) fn fallback_mip_current((handle, stamp): (u64, u64)) -> bool {
+    handle == 0 || mip_version(handle).load(SeqCst) == stamp
+}
+
 fn met_while_made(range: (u64, u64), stamp: u64, mip_stamp: u64) -> bool {
     (crate::textures::mips::is_handle(range.0) && mip_version(range.0).load(SeqCst) != mip_stamp)
         || (SEQ.load(SeqCst) != stamp && met_since(stamp, range))
@@ -2393,6 +2409,35 @@ mod mip_tests {
         assert!(!met_while_made((handle + 1, handle + 2), stamp, neighbor));
         let after = mip_version(handle).load(SeqCst);
         assert!(!met_while_made((handle, handle + 1), stamp, after));
+    }
+
+    #[test]
+    fn a_fallback_view_of_a_mip_handle_is_made_again_after_an_exchange() {
+        let handle = crate::textures::mips::HANDLE | (1 << 24) | 8917;
+        let view = |address: u64| {
+            let mut desc = [0; 16];
+            desc[10] = address as u32;
+            desc[11] = (address >> 32) as u32;
+            View::Placed(false, [3; 14], desc)
+        };
+        let stamp = fallback_mip_stamp(&view(handle));
+        let other = fallback_mip_stamp(&view(handle + 1));
+        assert_eq!(stamp.0, handle);
+        assert!(fallback_mip_current(stamp));
+        invalidate_mips(&[handle]);
+        assert!(!fallback_mip_current(stamp));
+        let fresh = fallback_mip_stamp(&view(handle));
+        assert_ne!(fresh, stamp);
+        assert!(fallback_mip_current(fresh));
+        assert_eq!(fallback_mip_stamp(&view(handle + 1)), other);
+        assert!(fallback_mip_current(other));
+        assert_eq!(fallback_mip_stamp(&view(0x1000)), (0, 0));
+        assert!(fallback_mip_current((0, 0)));
+        let mut buffer = view(handle);
+        if let View::Placed(_, resource, _) = &mut buffer {
+            resource[0] = BUFFER;
+        }
+        assert_eq!(fallback_mip_stamp(&buffer), (0, 0));
     }
 
 }
