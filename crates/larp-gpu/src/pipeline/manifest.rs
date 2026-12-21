@@ -269,6 +269,8 @@ const RUNTIME_ONLY: &[&str] = &[
     // never change a pipeline description or shader.
     "LARP_INDICA_DIAG",
     "LARP_INDICA_DIAG_CSV",
+    // Opt-in submit-stage timing diagnostic; never changes a pipeline.
+    "LARP_SLOW_SUBMIT_MS",
     "LARP_HDR_REFRESH",
     "LARP_COLOR_FILTER",
     "LARP_OVERLAY_THEME",

@@ -13,6 +13,8 @@
 //! A reader of the trace finds the frames by "the title's present".
 
 use std::cell::RefCell;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use larp_tracy::Zone;
 
 /// A place or stage that has a zone.
@@ -87,7 +89,84 @@ pub(crate) enum Kind {
 thread_local! {
     /// The zone of the stage this thread is in.
     static STAGE: RefCell<Option<Zone>> = const { RefCell::new(None) };
+    /// Opt-in LARP_SLOW_SUBMIT_MS timing for the submission on this thread.
+    static SLOW: RefCell<Option<SlowTrace>> = const { RefCell::new(None) };
 }
+
+const PLACE_COUNT: usize = 26;
+
+fn place_index(place: Place) -> usize {
+    place as usize
+}
+
+
+/// Parses LARP_SLOW_SUBMIT_MS: unset/empty/off/0 disables; positive whole ms logs slow submissions.
+fn parse_threshold(raw: Option<&str>) -> Option<Duration> {
+    let raw = raw?.trim();
+    if raw.is_empty() || raw.eq_ignore_ascii_case("off") {
+        return None;
+    }
+    match raw.parse::<u64>() {
+        Ok(0) => None,
+        Ok(ms) => Some(Duration::from_millis(ms)),
+        Err(_) => None,
+    }
+}
+
+fn slow_threshold() -> Option<Duration> {
+    static LIMIT: OnceLock<Option<Duration>> = OnceLock::new();
+    *LIMIT.get_or_init(|| {
+        let raw = std::env::var("LARP_SLOW_SUBMIT_MS").ok();
+        let parsed = parse_threshold(raw.as_deref());
+        if raw.as_deref().is_some_and(|v| {
+            let v = v.trim();
+            !v.is_empty() && !v.eq_ignore_ascii_case("off") && v.parse::<u64>().is_err()
+        }) {
+            tracing::warn!("ignoring LARP_SLOW_SUBMIT_MS={raw:?}: expected whole milliseconds, 0, or off");
+        }
+        parsed
+    })
+}
+
+struct SlowTrace {
+    started: Instant,
+    at: Instant,
+    place: Place,
+    spent: [Duration; PLACE_COUNT],
+}
+
+impl SlowTrace {
+    fn new(now: Instant) -> Self {
+        Self { started: now, at: now, place: Place::Lock, spent: [Duration::ZERO; PLACE_COUNT] }
+    }
+
+    fn to(&mut self, place: Place, now: Instant) {
+        self.spent[place_index(self.place)] += now.saturating_duration_since(self.at);
+        self.at = now;
+        self.place = place;
+    }
+
+    fn finish(&mut self, now: Instant) -> Duration {
+        self.to(self.place, now);
+        now.saturating_duration_since(self.started)
+    }
+
+    fn breakdown(&self) -> String {
+        let mut parts: Vec<(usize, Duration)> = self.spent.iter().copied().enumerate()
+            .filter(|(_, d)| *d >= Duration::from_micros(100)).collect();
+        parts.sort_by_key(|(_, d)| std::cmp::Reverse(*d));
+        parts.into_iter().map(|(i, d)| {
+            // Recover the Place name from the enum discriminant via the known table order.
+            format!("{}={:.1}ms", PLACE_NAMES[i], d.as_secs_f64() * 1000.0)
+        }).collect::<Vec<_>>().join(",")
+    }
+}
+
+const PLACE_NAMES: [&str; PLACE_COUNT] = [
+    "lock", "plan", "blocked", "sweep", "begin", "ask_once", "steps", "preludes", "flush",
+    "snapshots", "pieces_send", "texture_send", "small_send", "card_before", "execute", "after",
+    "sync", "queue", "join", "most", "land", "release", "present", "signal", "wait", "frame_wait",
+];
 
 fn of(place: Place) -> Zone {
     use larp_tracy::location as at;
@@ -129,30 +208,49 @@ fn of(place: Place) -> Zone {
 pub(crate) struct Opened {
     zone: Option<Zone>,
     outer: Option<Zone>,
+    slow: bool,
 }
 
 /// In `place` until the guard goes.
 pub(crate) fn enter(place: Place) -> Opened {
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, slow: false };
     }
     let zone = of(place);
     let outer = STAGE.with(|s| s.take());
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, slow: false }
 }
 
 /// `Host::submit` until the guard goes: its first stage is the lock.
 pub(crate) fn submission() -> Opened {
+    let slow = slow_threshold().is_some();
+    if slow {
+        SLOW.with(|s| *s.borrow_mut() = Some(SlowTrace::new(Instant::now())));
+    }
     if !larp_tracy::ON {
-        return Opened { zone: None, outer: None };
+        return Opened { zone: None, outer: None, slow };
     }
     let zone = larp_tracy::zone!("submission");
     let outer = STAGE.with(|s| s.replace(Some(of(Place::Lock))));
-    Opened { zone: Some(zone), outer }
+    Opened { zone: Some(zone), outer, slow }
 }
 
 impl Drop for Opened {
     fn drop(&mut self) {
+        if self.slow {
+            let trace = SLOW.with(|s| s.borrow_mut().take());
+            if let (Some(mut trace), Some(limit)) = (trace, slow_threshold()) {
+                let total = trace.finish(Instant::now());
+                if total >= limit {
+                    let stages = trace.breakdown();
+                    tracing::info!(
+                        total_ms = total.as_secs_f64() * 1000.0,
+                        "slow submission: {}",
+                        if stages.is_empty() { "no stage above 0.1 ms" } else { stages.as_str() }
+                    );
+                }
+            }
+        }
         if !larp_tracy::ON {
             return;
         }
@@ -167,6 +265,11 @@ impl Drop for Opened {
 
 /// The next stage of a submission (or the next part of a place).
 pub(crate) fn to(place: Place) {
+    SLOW.with(|s| {
+        if let Some(trace) = s.borrow_mut().as_mut() {
+            trace.to(place, Instant::now());
+        }
+    });
     if !larp_tracy::ON {
         return;
     }
@@ -192,4 +295,42 @@ pub(crate) fn within(kind: Kind) -> Zone {
 pub(crate) fn host<R>(f: impl FnOnce() -> R) -> R {
     let _host = within(Kind::Host);
     f()
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_submit_threshold_parses_strictly_and_defaults_off() {
+        assert_eq!(parse_threshold(None), None);
+        assert_eq!(parse_threshold(Some("")), None);
+        assert_eq!(parse_threshold(Some(" off ")), None);
+        assert_eq!(parse_threshold(Some("0")), None);
+        assert_eq!(parse_threshold(Some("12")), Some(Duration::from_millis(12)));
+        assert_eq!(parse_threshold(Some("bad")), None);
+    }
+
+    #[test]
+    fn slow_submit_stage_names_follow_place_discriminants() {
+        assert_eq!(PLACE_NAMES[place_index(Place::Lock)], "lock");
+        assert_eq!(PLACE_NAMES[place_index(Place::Execute)], "execute");
+        assert_eq!(PLACE_NAMES[place_index(Place::Sync)], "sync");
+        assert_eq!(PLACE_NAMES[place_index(Place::FrameWait)], "frame_wait");
+    }
+
+    #[test]
+    fn slow_submit_breakdown_accumulates_stages() {
+        let start = Instant::now();
+        let mut trace = SlowTrace::new(start);
+        trace.to(Place::Plan, start + Duration::from_millis(2));
+        trace.to(Place::Execute, start + Duration::from_millis(5));
+        let total = trace.finish(start + Duration::from_millis(9));
+        assert_eq!(total, Duration::from_millis(9));
+        let text = trace.breakdown();
+        assert!(text.contains("lock=2.0ms"), "{text}");
+        assert!(text.contains("plan=3.0ms"), "{text}");
+        assert!(text.contains("execute=4.0ms"), "{text}");
+    }
 }
