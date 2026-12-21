@@ -109,7 +109,24 @@ pub(crate) struct TextureBarrier {
 pub(crate) const WHOLE: [u32; 6] = [ALL_SUBRESOURCES, 0, 0, 0, 0, 0];
 
 fn is_write_layout(layout: u32) -> bool {
-    matches!(layout, 2 | 3 | 4 | 8 | 10 | 20 | 23)
+    matches!(layout, 2 | 3 | 4 | 8 | 10 | 20 | 23) || (matches!(layout, 26 | 29) && compute_layout_writes())
+}
+
+fn compute_layout_writes() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !matches!(
+            std::env::var("COROQ_COMPUTE_LAYOUT_WRITES").ok().as_deref().map(str::trim),
+            Some("0" | "off" | "false" | "no")
+        );
+        tracing::info!(
+            on,
+            "title barriers: a texture taken to the compute queue's unordered access or copy destination layout {} \
+             (COROQ_COMPUTE_LAYOUT_WRITES: on by default, 0 off)",
+            if on { "counts as written for the order between the host queues" } else { "is not counted as written" }
+        );
+        on
+    })
 }
 
 pub(crate) fn unordered_layout(layout: u32) -> bool {
@@ -166,6 +183,14 @@ fn submission_scoped(sync: [u32; 2], access: [u32; 2]) -> [u32; 2] {
         return sync;
     }
     [0, 1].map(|side| if sync[side] == SYNC_NONE && access[side] == ACCESS_NO_ACCESS { SYNC_ALL } else { sync[side] })
+}
+
+#[cfg(test)]
+#[test]
+fn every_queue_write_layout_counts_as_written() {
+    let written: Vec<u32> = (0..=LAYOUT_DISPLAYED).filter(|&l| is_write_layout(l)).collect();
+    assert_eq!(written, [2, 3, 4, 8, 10, 20, 23, 26, 29]);
+    assert!(!is_write_layout(LAYOUT_UNDEFINED));
 }
 
 #[cfg(test)]

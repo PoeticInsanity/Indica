@@ -126,7 +126,8 @@ distributed under GPL-3.0, and so is any build that holds them.
   CCS03                           https://github.com/JozefDeTremmerie/CCS03
                                   GPL-3.0-or-later
   LarpCity larp                   https://github.com/larpcity/larp
-                                  GPL-3.0-or-later
+                                  GPL-3.0-or-later; the LarpCity larp contributors, among them vanya890 (with
+                                  SnakeD) and ExzoTikStyle
   larp-xmem                       https://github.com/DekompileDisDih/larp-xmem
                                   GPL-3.0-or-later
   larp-amd                        https://github.com/iceboerg00/larp-amd
@@ -157,7 +158,7 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later up to V2.5; GPL-3.0-only from V3.0 (the title list fence);
                                   ByBogdy and the victory-bogdy contributors
   larp-nerr                       https://git.gtahub.st/Nerr/larp-nerr
-                                  GPL-3.0-or-later; Nerr, Knaox and the larp-nerr contributors
+                                  GPL-3.0-or-later; Nerr, Knaox, phys1ks and the larp-nerr contributors
   PengVIn                         rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b (earlier https://git.gtahub.st/joshdude/PengVIn)
                                   GPL-3.0-or-later; PengVIn (joshdude) and the PengVIn contributors (directly and
                                   through VODKA)
@@ -240,7 +241,8 @@ distributed under GPL-3.0, and so is any build that holds them.
   VODKA pull requests             https://github.com/skuza-oss/vodka/pulls
                                   GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
                                   smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex),
-                                  yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz and fromthemoonx
+                                  yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz, fromthemoonx, LOLQQ1,
+                                  justlacia, Nik1313132 and sanleesam
   VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
                                   GPL-3.0-or-later; masyaprogg1488-oss and contributors
   larp-frontier (Ketcapp)         no public address (through VODKA-AMD)

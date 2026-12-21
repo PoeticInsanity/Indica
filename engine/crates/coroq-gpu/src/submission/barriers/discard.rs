@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use windows::Win32::Graphics::Direct3D12::*;
 
 const LAYOUT_DIRECT_UNORDERED_ACCESS: u32 = 20;
+const LAYOUT_COMPUTE_UNORDERED_ACCESS: u32 = 26;
 
 pub(crate) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -112,7 +113,8 @@ fn taken(layout: [u32; 2], flags: u32, made: D3D12_RESOURCE_FLAGS, format: u32, 
     if layout[0] != LAYOUT_UNDEFINED || layout[1] == LAYOUT_UNDEFINED {
         return None;
     }
-    let unordered = matches!(layout[1], LAYOUT_UNORDERED_ACCESS | LAYOUT_DIRECT_UNORDERED_ACCESS);
+    let unordered =
+        matches!(layout[1], LAYOUT_UNORDERED_ACCESS | LAYOUT_DIRECT_UNORDERED_ACCESS | LAYOUT_COMPUTE_UNORDERED_ACCESS);
     let target = made.contains(D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
     Some(if flags & FLAG_DISCARD == 0 {
         Taken::Kept

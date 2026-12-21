@@ -104,6 +104,7 @@ mod caps;
 pub(crate) mod compact;
 mod driver_work;
 pub(crate) mod host_part;
+pub mod low_ram;
 mod reserve;
 pub(crate) mod margin;
 mod room;

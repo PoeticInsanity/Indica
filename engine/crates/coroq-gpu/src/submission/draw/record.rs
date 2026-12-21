@@ -317,6 +317,7 @@ impl State {
         if crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
             return;
         }
+        self.note_hair_tables(p);
         if !hair.bind(|| self.bind(list, p, true)) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;

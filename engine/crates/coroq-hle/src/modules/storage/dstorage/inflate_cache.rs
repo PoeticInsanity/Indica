@@ -1,7 +1,7 @@
 use super::{HRESULT, OPT_MEMORY_SOURCE, OPT_ZLIB, Request, Scratch, SourceBytes};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::{AcqRel, Acquire, Relaxed, Release}};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const SHARDS: usize = 16;
@@ -73,13 +73,55 @@ fn insert_and_collect(
     decoded: &Arc<Vec<u8>>,
     limit: usize,
     retired: &mut Vec<Arc<Vec<u8>>>,
-) {
+) -> (usize, usize) {
     debug_assert!(retired.is_empty());
     let _ = retired.try_reserve_exact(MAX_ENTRIES);
-    bucket
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .insert(key, decoded.clone(), limit, retired);
+    let mut guard = bucket.lock().unwrap_or_else(|e| e.into_inner());
+    let before = guard.used;
+    if is_low_ram() {
+        return (before, before);
+    }
+    guard.insert(key, decoded.clone(), limit, retired);
+    (before, guard.used)
+}
+
+fn record_cached_delta(before: usize, after: usize) {
+    if after > before {
+        CACHED_BYTES.fetch_add(after - before, Relaxed);
+    } else if before > after {
+        let diff = before - after;
+        let _ = CACHED_BYTES.fetch_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(diff)));
+    }
+}
+
+pub(super) fn reclaim_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_INFLATE_RECLAIM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "dstorage: the decoded zlib working set {} (COROQ_INFLATE_RECLAIM: on unless 0)",
+            if on {
+                "stands aside and is given back by a storage worker while free RAM or commit is under 2 GB, \
+                 until both are past 3 GB"
+            } else {
+                "is given back only when an allocation fails"
+            }
+        );
+        on
+    })
+}
+
+fn is_low_ram() -> bool {
+    #[cfg(test)]
+    if let Some(low) = tests::LOW_RAM.get() {
+        return low;
+    }
+    reclaim_on() && coroq_gpu::memory::commit::low_ram::low_ram()
+}
+
+fn effective_limit(configured: usize, low_ram: bool) -> usize {
+    if low_ram { 0 } else { configured }
 }
 
 fn allocate_output(
@@ -145,16 +187,54 @@ fn budget() -> usize {
 }
 
 static CACHE: OnceLock<[Mutex<Shard>; SHARDS]> = OnceLock::new();
+static CACHED_BYTES: AtomicUsize = AtomicUsize::new(0);
+static RELEASE_PENDING: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn has_cached_bytes() -> bool {
+    CACHED_BYTES.load(Relaxed) > 0
+}
+
+pub(super) fn request_release() {
+    RELEASE_PENDING.store(true, Release);
+}
+
+pub(super) fn release_requested() -> bool {
+    RELEASE_PENDING.load(Acquire)
+}
+
+pub(super) fn take_release_request() -> bool {
+    RELEASE_PENDING.swap(false, AcqRel)
+}
+
+#[cold]
+fn release_decoded_bytes() -> usize {
+    let Some(shards) = CACHE.get() else {
+        return 0;
+    };
+    let mut released = 0usize;
+    for shard in shards {
+        let mut guard = shard.lock().unwrap_or_else(|e| e.into_inner());
+        let old = std::mem::take(&mut *guard);
+        drop(guard);
+        released += old.used;
+        drop(old);
+    }
+    if released > 0 {
+        let _ = CACHED_BYTES.fetch_update(Relaxed, Relaxed, |v| Some(v.saturating_sub(released)));
+    }
+    released
+}
 
 #[cold]
 pub(super) fn release_decoded() {
-    if let Some(shards) = CACHE.get() {
-        for shard in shards {
-            let mut guard = shard.lock().unwrap_or_else(|e| e.into_inner());
-            let old = std::mem::take(&mut *guard);
-            drop(guard);
-            drop(old);
-        }
+    let _ = release_decoded_bytes();
+}
+
+#[cold]
+pub(super) fn release_under_pressure() {
+    let released = release_decoded_bytes();
+    if released > 0 {
+        tracing::info!(released_mb = released >> 20, "dstorage: decoded zlib working set given back under RAM pressure");
     }
 }
 
@@ -229,7 +309,7 @@ pub(super) enum Lookup {
 pub(super) struct Miss(Option<(Key, usize)>);
 
 pub(super) fn lookup(request: &Request) -> Lookup {
-    lookup_with_limit(request, budget())
+    lookup_with_limit(request, effective_limit(budget(), is_low_ram()))
 }
 
 fn lookup_with_limit(request: &Request, limit: usize) -> Lookup {
@@ -267,6 +347,9 @@ fn lookup_with_limit(request: &Request, limit: usize) -> Lookup {
 
 impl Miss {
     pub(super) fn remember_stored(self, bytes: &[u8]) {
+        if is_low_ram() {
+            return;
+        }
         let Some((key, limit)) = self.0 else { return };
         let size = key.size as usize;
         let mut data = Vec::new();
@@ -298,8 +381,12 @@ impl Miss {
 
     fn remember(key: Key, limit: usize, data: Vec<u8>) -> Arc<Vec<u8>> {
         let decoded = Arc::new(data);
+        if is_low_ram() {
+            return decoded;
+        }
         RETIRED.with_borrow_mut(|retired| {
-            insert_and_collect(shard(&key), key, &decoded, limit, retired);
+            let (before, after) = insert_and_collect(shard(&key), key, &decoded, limit, retired);
+            record_cached_delta(before, after);
             retired.clear();
         });
         decoded
@@ -541,6 +628,25 @@ pub(super) mod tests {
     thread_local! {
         pub(in super::super) static NOTIFIED: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
         pub(in super::super) static LIMIT: Cell<Option<usize>> = const { Cell::new(None) };
+        pub(in super::super) static LOW_RAM: Cell<Option<bool>> = const { Cell::new(None) };
+    }
+
+    #[test]
+    fn low_ram_bypasses_the_working_set_until_it_is_over() {
+        assert_eq!(effective_limit(MIB, false), MIB);
+        assert_eq!(effective_limit(MIB, true), 0);
+        assert_eq!(effective_limit(0, false), 0);
+        let racing = Key { size: 4096, ..key(u64::MAX - 7) };
+        LOW_RAM.set(Some(true));
+        Miss(Some((racing, MIB))).remember_stored(&[0x55; 4096]);
+        assert!(!shard(&racing).lock().unwrap().data.contains_key(&racing));
+        let _ = Miss::remember(racing, MIB, vec![0x55; 4096]);
+        assert!(!shard(&racing).lock().unwrap().data.contains_key(&racing));
+        LOW_RAM.set(Some(false));
+        let _ = Miss::remember(racing, MIB, vec![0x55; 4096]);
+        assert!(shard(&racing).lock().unwrap().data.contains_key(&racing));
+        assert!(has_cached_bytes());
+        LOW_RAM.set(None);
     }
 
     fn compressed(len: usize) -> Vec<u8> {

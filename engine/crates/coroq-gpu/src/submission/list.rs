@@ -1149,7 +1149,7 @@ fn copy_owned(list: &crate::host::HostList, dst: u64, src: u64, len: u64) -> boo
     crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBefore);
     if std::sync::Arc::ptr_eq(&from, &to) {
         use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE};
-        let Some(through) = host.uav_buffer(crate::memory::host_pools::Pool::Bind, len) else {
+        let Some(through) = transient_copy_buffer(host, len) else {
             crate::memory::regions::refused(crate::memory::regions::Refused::Copy, dst as usize, n);
             return true;
         };
@@ -1337,7 +1337,11 @@ extern "system" fn copy_texture_region(
             let Some(source) = list.footprint_source(host, bytes, src.footprint.row_pitch()) else {
                 return;
             };
-            list.defer_fill(source.data, data, bytes as usize, crate::host::StepFrom::FillFootprint);
+            if crate::textures::hair_tables::read_at_recording(dst.kind == FOOTPRINT, dst.resource as usize) {
+                list.fill_now(source.data, data, bytes as usize, crate::host::StepFrom::FillFootprint);
+            } else {
+                list.defer_fill(source.data, data, bytes as usize, crate::host::StepFrom::FillFootprint);
+            }
             (source.buffer, source.offset)
         };
         from.resource = buffer.as_raw().cast_const().cast();
@@ -1419,7 +1423,7 @@ fn owned_footprint_source(
     if at.is_multiple_of(u64::from(D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT)) {
         return Some((shadow.buffer.clone(), at));
     }
-    let Some(through) = host.uav_buffer(crate::memory::host_pools::Pool::Bind, bytes) else {
+    let Some(through) = transient_copy_buffer(host, bytes) else {
         crate::memory::regions::refused(crate::memory::regions::Refused::Copy, data as usize, bytes as usize);
         return None;
     };
@@ -1427,6 +1431,42 @@ fn owned_footprint_source(
     list.list.transition_buffer(&through, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
     list.keep(&through);
     Some((through, 0))
+}
+
+fn copies_through_heaps() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_COPY_THROUGH_HEAPS").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "copies: a buffer a copy goes through {} (COROQ_COPY_THROUGH_HEAPS: on unless 0)",
+            if on {
+                "is placed in a card heap already made when one has room, committed otherwise"
+            } else {
+                "is committed for each copy"
+            }
+        );
+        on
+    })
+}
+
+fn transient_copy_buffer(
+    host: &crate::host::Host,
+    size: u64,
+) -> Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+    use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON};
+    copies_through_heaps()
+        .then(|| {
+            crate::memory::heaps::card_buffer_if_available(
+                &host.device,
+                crate::memory::host_pools::Pool::Bind,
+                size,
+                D3D12_RESOURCE_STATE_COMMON,
+                D3D12_RESOURCE_FLAG_NONE,
+            )
+        })
+        .flatten()
+        .or_else(|| host.uav_buffer(crate::memory::host_pools::Pool::Bind, size))
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -13,25 +13,72 @@ pub(crate) fn available_physical_ram() -> Option<u64> {
 
 pub(crate) fn ram_idle_ms(avail_phys: Option<u64>) -> u64 {
     const SHARED_PRESSED_MS: u64 = 5_000;
-    let ms = ram_idle_ms_for(avail_phys);
+    let ms = ram_idle_ms_for(avail_phys, memory_saver());
     if crate::memory::card_budget::shared_pressed() { ms.min(SHARED_PRESSED_MS) } else { ms }
 }
 
-fn ram_idle_ms_for(avail_phys: Option<u64>) -> u64 {
+const SAVER_RAM_MOST: u64 = 24 << 30;
+
+fn memory_saver() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = std::env::var("COROQ_MEMORY_SAVER").ok();
+        let total = total_physical_ram();
+        let on = saver_for(asked.as_deref(), total);
+        tracing::info!(
+            on,
+            total_mb = total >> 20,
+            "memory saver: idle host copies of graphics memory {} (COROQ_MEMORY_SAVER: auto, on with 24 GB of RAM or \
+             less; 1 on; 0 off)",
+            if on { "go after 5 s, 3 s under 4 GB of free RAM" } else { "go after 10 s, 5 s under 4 GB of free RAM" }
+        );
+        on
+    })
+}
+
+fn saver_for(asked: Option<&str>, total: u64) -> bool {
+    match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true" | "yes") => true,
+        Some("0" | "off" | "false" | "no") => false,
+        _ => total != 0 && total <= SAVER_RAM_MOST,
+    }
+}
+
+fn total_physical_ram() -> u64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+    m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 { m.ullTotalPhys } else { 0 }
+}
+
+fn ram_idle_ms_for(avail_phys: Option<u64>, saver: bool) -> u64 {
     const GIB: u64 = 1024 * 1024 * 1024;
-    const NORMAL_MS: u64 = 10_000;
-    const MODERATE_MS: u64 = 5_000;
+    let (normal_ms, moderate_ms) = if saver { (5_000, 3_000) } else { (10_000, 5_000) };
     const HIGH_MS: u64 = 2_000;
     let Some(avail) = avail_phys else {
-        return NORMAL_MS;
+        return normal_ms;
     };
     if avail < 2 * GIB {
         HIGH_MS
     } else if avail < 4 * GIB {
-        MODERATE_MS
+        moderate_ms
     } else {
-        NORMAL_MS
+        normal_ms
     }
+}
+
+#[cfg(test)]
+#[test]
+fn the_memory_saver_shortens_idle_copies_on_small_pcs_only() {
+    const GIB: u64 = 1 << 30;
+    assert!(saver_for(None, 16 * GIB) && saver_for(Some("auto"), 24 * GIB));
+    assert!(!saver_for(None, 32 * GIB) && !saver_for(None, 0));
+    assert!(saver_for(Some("1"), 64 * GIB) && !saver_for(Some(" off "), 16 * GIB));
+    assert_eq!(ram_idle_ms_for(Some(8 * GIB), true), 5_000);
+    assert_eq!(ram_idle_ms_for(Some(3 * GIB), true), 3_000);
+    assert_eq!(ram_idle_ms_for(Some(GIB), true), 2_000);
+    assert_eq!(ram_idle_ms_for(Some(8 * GIB), false), 10_000);
+    assert_eq!(ram_idle_ms_for(None, false), 10_000);
 }
 
 #[cfg(feature = "diagnostics")]

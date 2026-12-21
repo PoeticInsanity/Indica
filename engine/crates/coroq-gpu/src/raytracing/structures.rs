@@ -1783,7 +1783,9 @@ pub(crate) fn show(handle: u64, title: u64, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> 
     });
     let Some(shown) = shown else {
         HEAP_TALLY[HT_UNREADY].fetch_add(1, Ordering::Relaxed);
-        s.by_handle.insert(handle, (title, None));
+        if let Some((_, Some(old))) = s.by_handle.insert(handle, (title, None)) {
+            crate::host::retire(old);
+        }
         return None;
     };
     let desc = D3D12_SHADER_RESOURCE_VIEW_DESC {

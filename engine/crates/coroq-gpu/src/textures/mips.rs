@@ -1615,6 +1615,7 @@ struct Store {
     looked: u64,
     emptied_at: Option<std::time::Instant>,
     spared: Option<(u64, u64)>,
+    cold_frame: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1781,6 +1782,7 @@ impl Store {
         let finished = crate::host::finished();
         self.going.retain(|&(started, at, _)| finished < started || frame < at + GOING_FRAMES);
         let figures = crate::memory::card_budget::figures();
+        let figures = if kept_limit::zero_budget_is_none() { crate::memory::card_budget::pressure_figures(figures) } else { figures };
         self.kept_target = figures.map(|f| f.target());
         self.kept_under = figures
             .is_some_and(|f| f.hold_recent() && !crate::memory::card_budget::pressure::over());
@@ -2117,6 +2119,28 @@ impl Store {
         self.drop_kept(since, frame)
     }
 
+    fn take_cold(&mut self, frame: u64, floor: u64, idle: impl Fn(u64) -> bool) -> u64 {
+        if self.cold_frame == Some(frame) {
+            return 0;
+        }
+        self.cold_frame = Some(frame);
+        let mut bytes = 0;
+        for _ in 0..COLD_TEXTURES {
+            let Some((&since, name)) = self.kept.first_key_value() else { break };
+            let Some(s) = self.by_name.get(name) else { break };
+            if s.users != 0
+                || s.since != since
+                || !idle(s.kept_moment)
+                || self.kept_bytes.saturating_sub(s.bytes) < floor
+                || (bytes != 0 && bytes + s.bytes > COLD_BYTES)
+            {
+                break;
+            }
+            bytes += self.drop_kept(since, frame).unwrap_or(0);
+        }
+        bytes
+    }
+
     fn drop_kept(&mut self, since: u64, frame: u64) -> Option<u64> {
         self.drop_kept_from(since, frame, false)
     }
@@ -2162,6 +2186,53 @@ pub(crate) fn trim_let_go(chosen: &[crate::memory::card_budget::trim::Candidate]
     let frame = crate::submission::frame::current();
     let [heaps, bytes] = with_mips(|m| m.store.trim_let_go(chosen, frame));
     crate::memory::card_budget::trim::Gone { objects: heaps, bytes, retired: Vec::new() }
+}
+
+const COLD_TEXTURES: usize = 16;
+const COLD_BYTES: u64 = 16 << 20;
+const COLD_IDLE_MS: u64 = 12_000;
+const COLD_IDLE_FRAMES: u64 = 180;
+static COLD_DROPPED: AtomicU64 = AtomicU64::new(0);
+
+fn cold_trim_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_MIP_COLD_TRIM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "mip store: on a card budget over 12 GB with the use at 80 % of the target or more, kept mip textures {} \
+             (COROQ_MIP_COLD_TRIM: on unless 0)",
+            if on {
+                "idle for 12 s and 180 frames go back by the background trimmer, 16 or 16 MB at most a pass, 128 to \
+                 256 MB kept"
+            } else {
+                "wait for the budget's own rules"
+            }
+        );
+        on
+    })
+}
+
+pub(crate) fn trim_cold(used: u64, target: u64) {
+    if !cold_trim_on() || !kept_limit::enabled() {
+        return;
+    }
+    let floor: u64 = if used >= target / 10 * 9 { 128 << 20 } else { 256 << 20 };
+    if kept_bytes() <= floor {
+        return;
+    }
+    let frame = crate::submission::frame::current();
+    let idle = |at| crate::host::long_ago(at, COLD_IDLE_MS, COLD_IDLE_FRAMES);
+    let bytes = try_with_mips(|m| m.store.take_cold(frame, floor, idle)).unwrap_or(0);
+    if bytes != 0 {
+        let before = COLD_DROPPED.fetch_add(bytes, Relaxed);
+        if (before >> 30) != ((before + bytes) >> 30) {
+            tracing::debug!(
+                dropped_mb = (before + bytes) >> 20,
+                "mip store: idle kept mip textures given back early on a large card since the start"
+            );
+        }
+    }
 }
 
 pub(crate) fn drop_kept_all() -> u64 {

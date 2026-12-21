@@ -43,7 +43,7 @@ impl Mode {
         if self == Self::Auto && automatic && !third && available != 0 {
             pages(available.saturating_sub(2560 << 20).max(2500 << 20))
         } else if self == Self::Auto && third && half_on() {
-            pages((available / 2).min(HALF_MOST))
+            pages(half_target(dedicated, process, half_floor_on()))
         } else {
             pages(available / 3)
         }
@@ -51,6 +51,31 @@ impl Mode {
 }
 
 const HALF_MOST: u64 = 3600 << 20;
+
+const HALF_FLOOR_MOST: u64 = 1536 << 20;
+
+fn half_target(dedicated: u64, process: u64, floored: bool) -> u64 {
+    let available = dedicated.min(process);
+    let floor = if floored && process != 0 { (dedicated / 4).min(HALF_FLOOR_MOST) } else { 0 };
+    (available / 2).max(floor).min(HALF_MOST)
+}
+
+fn half_floor_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on(std::env::var("COROQ_STREAM_HALF_FLOOR").ok().as_deref());
+        tracing::info!(
+            on,
+            "texture streaming: the small card's automatic target {} (COROQ_STREAM_HALF_FLOOR)",
+            if on {
+                "is at least a quarter of the card, at most 1536 MB, when the process budget is low at the start"
+            } else {
+                "follows the process budget alone"
+            }
+        );
+        on
+    })
+}
 
 const CATEGORY_FLOOR: u64 = 16 << 20;
 
@@ -396,6 +421,16 @@ mod floor_tests {
         let categories = [1029, 17, 16, 8, 1, 0, 0, 0, 0, 0].map(|mb| mb * MIB);
         let scaled = scale_with_floor(&categories, 20 * MIB, 3977 * MIB);
         assert_eq!(scaled, [16, 16, 16, 8, 1, 0, 0, 0, 0, 0].map(|mb| mb * MIB));
+    }
+
+    #[test]
+    fn a_low_process_budget_is_floored_at_a_quarter_of_the_card() {
+        assert_eq!(half_target(8 << 30, 1 << 30, true), 1536 * MIB);
+        assert_eq!(half_target(4 << 30, 1 << 30, true), 1 << 30);
+        assert_eq!(half_target(6 << 30, 2 << 30, true), 1536 * MIB);
+        assert_eq!(half_target(8 << 30, 1 << 30, false), 512 * MIB);
+        assert_eq!(half_target(8 << 30, 0, true), 0);
+        assert_eq!(half_target(8 << 30, 8 << 30, true), 3600 * MIB);
     }
 
     #[test]

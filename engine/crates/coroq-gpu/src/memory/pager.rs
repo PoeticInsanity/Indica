@@ -26,6 +26,38 @@ pub use stream_pool::{
 };
 
 static ARENA_COMMITS_REFUSED: AtomicU64 = AtomicU64::new(0);
+static COMMIT_RECLAIMS: AtomicU64 = AtomicU64::new(0);
+
+fn commit_reclaim_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PAGER_COMMIT_RECLAIM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "streamed memory: an arena commit refused at the system's commit limit {} (COROQ_PAGER_COMMIT_RECLAIM: on \
+             unless 0)",
+            if on {
+                "gives back the warm and pending blocks' commit first and hands out again, while they hold some"
+            } else {
+                "waits for the give-back, which cannot reach the arena's own warm blocks"
+            }
+        );
+        on
+    })
+}
+
+fn refused_commit(at_limit: bool, allow_reclaim: bool, holds_commit: bool) -> Take {
+    if at_limit && allow_reclaim && holds_commit { Take::Reclaim } else { Take::NoRoom }
+}
+
+#[cfg(test)]
+#[test]
+fn only_a_commit_refused_at_the_limit_with_commit_held_reclaims() {
+    assert!(matches!(refused_commit(true, true, true), Take::Reclaim));
+    assert!(matches!(refused_commit(true, true, false), Take::NoRoom));
+    assert!(matches!(refused_commit(true, false, true), Take::NoRoom));
+    assert!(matches!(refused_commit(false, true, true), Take::NoRoom));
+}
 
 pub const PAGE: usize = 64 << 10;
 const SLOT: usize = 4 << 10;
@@ -664,6 +696,7 @@ impl State {
         if !holds {
             self.warm.evict_over(self.cap, &mut self.pending);
         }
+        let own_first = allow_reclaim && commit_reclaim_on();
         if let Some((page, had)) = popped {
             warm::HITS.fetch_add(1, Relaxed);
             if !recommit_given(self.address(page), had.min(needed) as usize * PAGE) {
@@ -671,9 +704,9 @@ impl State {
                 return Take::NoRoom;
             }
             if had < needed {
-                if !self.commit(page + had, needed - had) {
+                if let Err(at_limit) = self.commit(page + had, needed - had, own_first) {
                     self.pending.push(warm::Pending { page, order: Some(order), committed: had });
-                    return Take::NoRoom;
+                    return refused_commit(at_limit, own_first, true);
                 }
             } else if had > needed && !holds {
                 self.pending.push(warm::Pending { page: page + needed, order: None, committed: had - needed });
@@ -688,24 +721,42 @@ impl State {
                 warm_used || !self.warm.is_empty() || self.pending.iter().any(|p| p.order.is_some());
             return if allow_reclaim && fits && reclaimable { Take::Reclaim } else { Take::NoRoom };
         };
-        if !self.commit(page, needed) {
+        let holds_commit = warm_used || !self.warm.is_empty() || !self.pending.is_empty();
+        if let Err(at_limit) = self.commit(page, needed, own_first && holds_commit) {
             self.buddy.give(page, order);
-            return Take::NoRoom;
+            return refused_commit(at_limit, own_first, holds_commit);
         }
         prepare::missed(order);
         Take::Page { page, warm: false, committed: needed }
     }
 
-    fn commit(&self, page: u32, pages: u32) -> bool {
+    fn commit(&self, page: u32, pages: u32, own_first: bool) -> Result<(), bool> {
         use windows_sys::Win32::System::Memory::{MEM_COMMIT, PAGE_READWRITE, VirtualAlloc};
         let _zone = coroq_telemetry::zone_fine!("streamed: arena pages committed");
         let started = std::time::Instant::now();
         let (at, len) = (self.address(page), pages as usize * PAGE);
         let commit = || unsafe { VirtualAlloc(at as *const _, len, MEM_COMMIT, PAGE_READWRITE) };
+        let spent = |done: *mut core::ffi::c_void| done.is_null() && crate::memory::commit::spent(&std::io::Error::last_os_error());
         let mut done = commit();
-        if done.is_null() && crate::memory::commit::spent(&std::io::Error::last_os_error()) {
+        let mut at_limit = spent(done);
+        if at_limit && own_first {
+            add(SYSTEM_NS, started.elapsed().as_nanos() as u64);
+            let n = COMMIT_RECLAIMS.fetch_add(1, Relaxed) + 1;
+            if n.is_power_of_two() {
+                tracing::info!(
+                    len = format_args!("{len:#x}"),
+                    times = n,
+                    "streamed memory: an arena commit refused at the system's commit limit; the warm and pending \
+                     blocks' commit is given back first and the hand-out made again (said at the first and at each \
+                     power of two)"
+                );
+            }
+            return Err(true);
+        }
+        if at_limit {
             crate::memory::commit::short(crate::memory::commit::Asker::Arena, len as u64, crate::memory::commit::ARENA_WAIT);
             done = commit();
+            at_limit = spent(done);
             crate::memory::commit::asked_again(crate::memory::commit::Asker::Arena, !done.is_null());
         }
         add(SYSTEM_NS, started.elapsed().as_nanos() as u64);
@@ -721,11 +772,11 @@ impl State {
                      (the title asks again; said at the first and at each power of two)"
                 );
             }
-            return false;
+            return Err(at_limit);
         }
         add(COMMITS, 1);
         note_commit(at, len);
-        true
+        Ok(())
     }
 
     fn decommit_at(base: usize, page: u32, pages: u32) {

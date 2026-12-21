@@ -34,6 +34,38 @@ fn read_ahead_cap() -> u64 {
     });
     caps.map_or(READ_AHEAD_CAP, |c| c.read_ahead)
 }
+
+fn read_refund_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_TEXTURE_READ_REFUND").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "texture events: a read the title's release or a panic ends while the texture thread reads it {} \
+             (COROQ_TEXTURE_READ_REFUND: on unless 0)",
+            if on {
+                "gives its bytes back to the read-ahead bound, and one released before its upload is not detiled"
+            } else {
+                "keeps its bytes counted against the read-ahead bound until the next drain"
+            }
+        );
+        on
+    })
+}
+
+#[derive(Clone, Copy, Default)]
+struct UploadCharge {
+    bytes: u64,
+    epoch: u64,
+}
+
+fn refund(charged: &std::cell::Cell<UploadCharge>) {
+    let charge = charged.take();
+    if charge.bytes != 0 {
+        with_drain_work(|q| q.refund_bytes(charge));
+    }
+}
+
 const SHARED_UPLOAD_SIZE: u64 = 32 << 20;
 const DEDICATED_UPLOAD_ABOVE: u64 = 8 << 20;
 const PLACEMENT_ALIGNMENT: u64 = 512;
@@ -272,7 +304,7 @@ pub(crate) struct Hosted {
     desc: D3D12_RESOURCE_DESC,
     title: [u32; 14],
     made: OnceLock<Option<(ID3D12Resource, u64)>>,
-    ahead: OnceLock<Option<(ID3D12Resource, u64)>>,
+    making: MakeGate,
     kind: usize,
     ready: AtomicBool,
     sent: AtomicU64,
@@ -311,19 +343,133 @@ pub(crate) enum Maker {
     Slot = 2,
 }
 
-fn try_ahead<T>(ahead: &OnceLock<Option<T>>, make: impl FnOnce() -> Option<T>) -> (&Option<T>, bool) {
-    let mut ran = false;
-    let held = ahead.get_or_init(|| {
-        ran = true;
-        make()
-    });
-    (held, ran)
+fn drain_takeover_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DRAIN_TAKEOVER").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "texture events: a drain that finds a host texture being made by another thread {} \
+             (COROQ_DRAIN_TAKEOVER: on unless 0)",
+            if on {
+                "makes one of its own at once, the first made kept, and waits only behind a second such race or \
+                 after its own was refused"
+            } else {
+                "waits for that thread's"
+            }
+        );
+        on
+    })
 }
 
-fn ahead_or_now<T: Clone>(ahead: &OnceLock<Option<T>>, make: impl FnOnce() -> Option<T>) -> (Option<T>, bool) {
-    match ahead.get_or_init(|| None) {
-        Some(value) => (Some(value.clone()), true),
-        None => (make(), false),
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Attempt {
+    Demand,
+    Ahead,
+    Takeover,
+}
+
+#[derive(Default)]
+struct Attempts {
+    active: u8,
+    rescued: bool,
+    required_failed: bool,
+}
+
+#[derive(Default)]
+struct MakeGate {
+    state: Mutex<Attempts>,
+    changed: Condvar,
+}
+
+impl MakeGate {
+    fn run<T>(
+        &self,
+        made: &OnceLock<Option<T>>,
+        by: Attempt,
+        allocate: impl FnOnce() -> Option<T>,
+        lost: impl FnOnce(T),
+    ) -> bool {
+        let lock = || self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = lock();
+        while state.active != 0 && made.get().is_none() {
+            match by {
+                Attempt::Takeover if !state.rescued => {
+                    state.rescued = true;
+                    break;
+                }
+                Attempt::Demand => state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner()),
+                _ => return false,
+            }
+        }
+        if made.get().is_some() {
+            return false;
+        }
+        state.active += 1;
+        drop(state);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(allocate));
+        let mut state = lock();
+        state.active -= 1;
+        let result = match result {
+            Ok(result) => result,
+            Err(error) => {
+                drop(state);
+                self.changed.notify_all();
+                std::panic::resume_unwind(error);
+            }
+        };
+        let won = if let Some(value) = result {
+            let published = made.set(Some(value));
+            drop(state);
+            match published {
+                Ok(()) => true,
+                Err(Some(value)) => {
+                    lost(value);
+                    false
+                }
+                Err(None) => false,
+            }
+        } else {
+            state.required_failed |= by != Attempt::Ahead;
+            if state.active == 0 && state.required_failed {
+                let _ = made.set(None);
+            }
+            while by == Attempt::Demand && made.get().is_none() {
+                state = self.changed.wait(state).unwrap_or_else(|e| e.into_inner());
+            }
+            false
+        };
+        self.changed.notify_all();
+        won
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_takeover_races_once_and_the_first_made_is_kept() {
+    for (primary, rescue) in [(None, Some(2)), (Some(1), None), (Some(1), Some(2)), (None, None)] {
+        let gate = MakeGate::default();
+        let made = OnceLock::new();
+        let lost = std::cell::Cell::new(0);
+        assert!(!gate.run(&made, Attempt::Ahead, || None, |_| {}));
+        assert!(made.get().is_none());
+        let won = gate.run(
+            &made,
+            Attempt::Demand,
+            || {
+                assert!(!gate.run(&made, Attempt::Ahead, || panic!("an ahead make raced"), |_| {}));
+                assert_eq!(gate.run(&made, Attempt::Takeover, || rescue, |_| {}), rescue.is_some());
+                if rescue.is_none() {
+                    assert!(made.get().is_none());
+                }
+                assert!(!gate.run(&made, Attempt::Takeover, || panic!("a second takeover"), |_| {}));
+                primary
+            },
+            |_| lost.set(lost.get() + 1),
+        );
+        assert_eq!(won, rescue.is_none() && primary.is_some());
+        assert_eq!(made.get(), Some(&rescue.or(primary)));
+        assert_eq!(lost.get(), u32::from(rescue.is_some() && primary.is_some()));
     }
 }
 
@@ -339,7 +485,7 @@ impl Hosted {
             desc,
             title,
             made: OnceLock::new(),
-            ahead: OnceLock::new(),
+            making: MakeGate::default(),
             kind,
             ready: AtomicBool::new(false),
             sent: AtomicU64::new(0),
@@ -386,39 +532,51 @@ impl Hosted {
     }
 
     pub(crate) fn texture(&self, by: Maker) -> Option<&ID3D12Resource> {
-        self.made
-            .get_or_init(|| {
+        if self.made.get().is_none() {
+            if matches!(by, Maker::Drain) && drain_takeover_on() {
+                self.allocate(by, Attempt::Takeover);
+            }
+            if self.made.get().is_none() {
+                self.allocate(by, Attempt::Demand);
+            }
+        }
+        self.made()
+    }
+
+    fn allocate(&self, by: Maker, attempt: Attempt) -> (bool, bool) {
+        let mut ran = false;
+        let won = self.making.run(
+            &self.made,
+            attempt,
+            || {
+                ran = true;
                 let _zone = coroq_telemetry::zone!("texture events: a host texture for the placement");
                 crate::host::host()?;
-                let (made, ahead) = ahead_or_now(&self.ahead, || self.make());
-                let Some(made) = made else {
+                let made = self.make();
+                if made.is_none() && attempt != Attempt::Ahead {
                     CREATE_FAILED.fetch_add(1, Relaxed);
-                    return None;
-                };
-                Self::count_made(made.1, self.kind, if ahead { Maker::Thread } else { by });
-                Some(made)
-            })
-            .as_ref()
-            .map(|(texture, _)| texture)
+                }
+                made
+            },
+            |(texture, _)| crate::host::retire(texture),
+        );
+        if won && let Some(bytes) = self.bytes() {
+            Self::count_made(bytes, self.kind, if attempt == Attempt::Ahead { Maker::Thread } else { by });
+        }
+        (won, ran)
     }
 
     pub(crate) fn make_ahead(&self) -> bool {
         if crate::host::host().is_none() || self.made.get().is_some() {
             return false;
         }
-        let (held, ran) = try_ahead(&self.ahead, || self.make());
-        if held.is_some() {
-            self.texture(Maker::Thread);
-            if ran {
-                AHEAD[0].fetch_add(1, Relaxed);
-            }
-            ran
-        } else {
-            if ran {
-                AHEAD[2].fetch_add(1, Relaxed);
-            }
-            false
+        let (won, ran) = self.allocate(Maker::Thread, Attempt::Ahead);
+        if won {
+            AHEAD[0].fetch_add(1, Relaxed);
+        } else if ran && self.made.get().is_none() {
+            AHEAD[2].fetch_add(1, Relaxed);
         }
+        won
     }
 
     fn make(&self) -> Option<(ID3D12Resource, u64)> {
@@ -721,10 +879,25 @@ impl DeferredRead {
 }
 
 fn read_deferred(late: &DeferredRead, by_drain: bool, defer: bool) {
-    read_with(late, by_drain, || read_bytes(late, by_drain, defer));
+    let charged = std::cell::Cell::new(UploadCharge::default());
+    read_with_refund(
+        late,
+        by_drain,
+        || read_bytes(late, by_drain, defer, &charged),
+        || {
+            if read_refund_on() {
+                refund(&charged);
+            }
+        },
+    );
 }
 
+#[cfg(test)]
 fn read_with(late: &DeferredRead, by_drain: bool, read: impl FnOnce()) {
+    read_with_refund(late, by_drain, read, || {});
+}
+
+fn read_with_refund(late: &DeferredRead, by_drain: bool, read: impl FnOnce(), refunded: impl FnOnce()) {
     {
         let mut state = late.state();
         while by_drain && matches!(*state, ReadState::Reading) {
@@ -736,6 +909,7 @@ fn read_with(late: &DeferredRead, by_drain: bool, read: impl FnOnce()) {
         *state = ReadState::Reading;
     }
     if let Err(error) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(read)) {
+        refunded();
         let mut state = late.state();
         if matches!(*state, ReadState::Reading) {
             *state = ReadState::Waiting;
@@ -749,7 +923,7 @@ fn read_with(late: &DeferredRead, by_drain: bool, read: impl FnOnce()) {
     }
 }
 
-fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool) {
+fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool, charged: &std::cell::Cell<UploadCharge>) {
     let _zone = coroq_telemetry::zone!("texture events: detile");
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
@@ -782,22 +956,30 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool) {
         }
         return;
     }
+    let refunds = read_refund_on();
+    let reading = || !refunds || matches!(*late.state(), ReadState::Reading);
+    if !reading() {
+        add(READ_RELEASED, 1);
+        return;
+    }
     let footprints = late.shape.footprints(&late.hosted.desc);
     let ahead = if by_drain { READ_AHEAD_CAP } else { read_ahead_cap() };
     let memory = footprints.and_then(|f| {
         with_carved_upload(
             f.total,
-            |q| by_drain || q.bytes == 0 || q.bytes + f.total <= ahead,
+            |q| reading() && (by_drain || q.bytes == 0 || q.bytes + f.total <= ahead),
             |q, cut| {
                 if !by_drain {
-                    q.bytes += f.total;
+                    charged.set(q.charge_bytes(f.total));
                 }
                 cut
             },
         )
     });
     let (Some(f), Some((buffer, offset, at))) = (footprints, memory) else {
-        settle(if by_drain { ReadState::Refused(retry::Cause::Upload) } else { ReadState::Waiting });
+        if !settle(if by_drain { ReadState::Refused(retry::Cause::Upload) } else { ReadState::Waiting }) {
+            add(READ_RELEASED, 1);
+        }
         return;
     };
     let mut hash = None;
@@ -821,6 +1003,9 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool) {
         (ReadState::Read(detiled.then_some((buffer, offset)), counted, incomplete, wide.filter(|_| detiled)), detiled, missing)
     };
     if !settle(result) {
+        if refunds {
+            refund(charged);
+        }
         add(READ_RELEASED, 1);
         return;
     }
@@ -951,10 +1136,45 @@ struct DrainWork {
     mirrors: Vec<u64>,
     unbind: Vec<(u64, Arc<Hosted>)>,
     bytes: u64,
+    bytes_epoch: u64,
     arena: Option<SharedUploadBuffer>,
     objects: Vec<MirrorUpload>,
 }
 unsafe impl Send for DrainWork {}
+
+impl DrainWork {
+    fn charge_bytes(&mut self, bytes: u64) -> UploadCharge {
+        self.bytes = self.bytes.saturating_add(bytes);
+        UploadCharge { bytes, epoch: self.bytes_epoch }
+    }
+
+    fn refund_bytes(&mut self, charge: UploadCharge) {
+        if charge.bytes != 0 && self.bytes_epoch == charge.epoch {
+            self.bytes = self.bytes.saturating_sub(charge.bytes);
+        }
+    }
+
+    fn clear_bytes(&mut self) {
+        self.bytes = 0;
+        self.bytes_epoch = self.bytes_epoch.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_refund_gives_back_its_charge_only_within_its_drain() {
+    let mut q = DrainWork::default();
+    let first = q.charge_bytes(64);
+    let second = q.charge_bytes(32);
+    q.refund_bytes(first);
+    assert_eq!(q.bytes, 32);
+    q.clear_bytes();
+    let third = q.charge_bytes(16);
+    q.refund_bytes(second);
+    assert_eq!(q.bytes, 16);
+    q.refund_bytes(third);
+    assert_eq!(q.bytes, 0);
+}
 
 enum UploadNeed {
     Own(u64),
@@ -2982,7 +3202,49 @@ fn check_fed_mirror(resource: crate::device::object::This) {
 }
 
 pub(crate) fn take_objects() -> Vec<MirrorUpload> {
-    with_drain_work(|q| std::mem::take(&mut q.objects))
+    let mut uploads = with_drain_work(|q| std::mem::take(&mut q.objects));
+    if uploads.len() > 1 && superseded_skip_on() {
+        discard_superseded(uploads.iter_mut().map(|u| (Arc::as_ptr(&u.host) as usize, &mut u.copies)));
+    }
+    uploads
+}
+
+fn superseded_skip_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_OBJECT_COPY_SUPERSEDED").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "texture events: a whole level's copy into a texture object that a later copy of the same drain covers \
+             {} (COROQ_OBJECT_COPY_SUPERSEDED: on unless 0)",
+            if on { "is left out, its upload memory still retired with the drain" } else { "is made all the same" }
+        );
+        on
+    })
+}
+
+fn discard_superseded<'a>(uploads: impl DoubleEndedIterator<Item = (usize, &'a mut Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>)>) {
+    thread_local! {
+        static SEEN: std::cell::RefCell<std::collections::HashSet<(usize, u32)>> = Default::default();
+    }
+    SEEN.with_borrow_mut(|seen| {
+        seen.clear();
+        for (host, copies) in uploads.rev() {
+            copies.retain(|&(subresource, _)| seen.insert((host, subresource)));
+        }
+        seen.clear();
+    });
+}
+
+#[cfg(test)]
+#[test]
+fn only_the_last_copy_of_a_level_into_one_texture_object_stays() {
+    let copy = |subresource| (subresource, D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default());
+    let mut batch =
+        [(1usize, vec![copy(0)]), (1, vec![copy(3), copy(0), copy(1)]), (2, vec![copy(0)]), (1, vec![copy(1)])];
+    discard_superseded(batch.iter_mut().map(|(host, copies)| (*host, copies)));
+    let left: Vec<Vec<u32>> = batch.iter().map(|(_, c)| c.iter().map(|c| c.0).collect()).collect();
+    assert_eq!(left, [vec![], vec![3, 0], vec![0], vec![1]]);
 }
 
 pub(crate) struct Upload {
@@ -3070,7 +3332,7 @@ pub(crate) fn take(defer: bool, mut issue: impl FnMut(Box<Detile>)) -> Option<Dr
             if q.uploads.is_empty() && q.mirrors.is_empty() && q.unbind.is_empty() {
                 return Some(None);
             }
-            q.bytes = 0;
+            q.clear_bytes();
             Some(Some((std::mem::take(&mut q.uploads), std::mem::take(&mut q.mirrors), std::mem::take(&mut q.unbind))))
         });
         match taken {

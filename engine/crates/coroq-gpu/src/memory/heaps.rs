@@ -97,7 +97,7 @@ mod allocation;
 mod growth;
 mod pool;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
-use allocation::take;
+use allocation::{take, take_existing};
 pub(crate) use growth::{Wait, enabled as join_uploads};
 use pool::{Heap, Pool};
 
@@ -363,6 +363,7 @@ pub(crate) fn second() {
     pc_spares();
     crate::textures::detile_gpu::second();
     crate::pipeline::driver_cache_second();
+    crate::memory::commit::low_ram::second();
     if !spare_let_go() {
         return;
     }
@@ -706,11 +707,34 @@ pub(crate) fn buffer_with(
     flags: D3D12_RESOURCE_FLAGS,
     wait: Wait,
 ) -> Option<ID3D12Resource> {
+    place_buffer(device, pool, size, state, flags, |len| take(device, kind, len, false, wait))
+}
+
+#[track_caller]
+pub(crate) fn card_buffer_if_available(
+    device: &ID3D12Device,
+    pool: crate::memory::host_pools::Pool,
+    size: u64,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+) -> Option<ID3D12Resource> {
+    place_buffer(device, pool, size, state, flags, |len| take_existing(Kind::Card, len))
+}
+
+#[track_caller]
+fn place_buffer(
+    device: &ID3D12Device,
+    pool: crate::memory::host_pools::Pool,
+    size: u64,
+    state: D3D12_RESOURCE_STATES,
+    flags: D3D12_RESOURCE_FLAGS,
+    reserve: impl FnOnce(u64) -> Option<(ID3D12Heap, usize, u64, Kind)>,
+) -> Option<ID3D12Resource> {
     let len = size.max(1).next_multiple_of(STEP);
     if len > MOST {
         return None;
     }
-    let (heap, number, at, kind) = take(device, kind, len, false, wait)?;
+    let (heap, number, at, kind) = reserve(len)?;
     let desc = D3D12_RESOURCE_DESC {
         Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
         Width: size.max(1),

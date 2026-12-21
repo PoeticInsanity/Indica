@@ -359,6 +359,9 @@ fn live_tick(at_once: bool, said: &mut Said) {
     if at_once && super::adjusting() {
         return;
     }
+    if !at_once && let Some(f) = figures.filter(|f| f.budget > 12 << 30 && f.used >= f.target() / 5 * 4) {
+        crate::textures::mips::trim_cold(f.used, f.target());
+    }
     let load = load_of(figures);
     let (tick, stretch) = run_pass(load, at_once);
     let tier = tick.tier.unwrap_or(Tier::Calm);

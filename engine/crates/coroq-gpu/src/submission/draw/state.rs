@@ -270,6 +270,17 @@ impl State {
         }
     }
 
+    pub(super) fn note_hair_tables(&self, p: &crate::pipeline::host::HostPipeline) {
+        if !p.stages.first().is_some_and(|s| crate::textures::hair_tables::resolves(&s.shader.hash)) {
+            return;
+        }
+        if let Some(&Root::Table(first)) = self.compute.first() {
+            crate::textures::hair_tables::note(crate::textures::hair_tables::VIEWS_AT.map(|at| {
+                self.heap_of(first + at).and_then(|_| crate::submission::descriptor::view(first + at))
+            }));
+        }
+    }
+
     pub(super) fn heap_of(&self, handle: u64) -> Option<&'static crate::submission::descriptor::Heap> {
         self.heaps
             .iter()

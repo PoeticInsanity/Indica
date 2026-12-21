@@ -217,6 +217,38 @@ pub(crate) fn whole(class: Class) {
     WHOLE[class as usize].fetch_add(1, Ordering::Relaxed);
 }
 
+fn round_up_to_chunk(size: u64, chunk: u64) -> Option<u64> {
+    if chunk == 0 {
+        return None;
+    }
+    let size = size.max(1);
+    match size % chunk {
+        0 => Some(size),
+        rest => size.checked_add(chunk - rest),
+    }
+}
+
+fn span_chunks(width: u64, chunk: u64, at: u64, len: u64) -> Option<(u32, u32)> {
+    if chunk == 0 || at >= width {
+        return None;
+    }
+    let end = at.saturating_add(len.max(1)).min(width);
+    Some(((at / chunk) as u32, ((end - 1) / chunk) as u32))
+}
+
+#[cfg(test)]
+#[test]
+fn sparse_widths_and_spans_saturate_instead_of_wrapping() {
+    assert_eq!(round_up_to_chunk(0, 4), Some(4));
+    assert_eq!(round_up_to_chunk(5, 4), Some(8));
+    assert_eq!(round_up_to_chunk(u64::MAX, 4), None);
+    assert_eq!(round_up_to_chunk(1, 0), None);
+    assert_eq!(span_chunks(16, 4, 3, 0), Some((0, 0)));
+    assert_eq!(span_chunks(16, 4, 12, 100), Some((3, 3)));
+    assert_eq!(span_chunks(16, 4, 16, 1), None);
+    assert_eq!(span_chunks(16, 4, 8, u64::MAX), Some((2, 3)));
+}
+
 const GEOMETRY_WHOLE_VRAM: u64 = 14 << 30;
 
 const GEOMETRY_WHOLE_RAM: u64 = 20 << 30;
@@ -253,7 +285,7 @@ impl Sparse {
         if tier(&host.device) < class.tier() || chunk == 0 || !chunk.is_multiple_of(TILE) {
             return None;
         }
-        let width = size.max(1).next_multiple_of(chunk);
+        let width = round_up_to_chunk(size, chunk)?;
         if width / chunk > u64::from(u32::MAX) {
             return None;
         }
@@ -297,11 +329,7 @@ impl Sparse {
     }
 
     pub(crate) fn span(self: &Arc<Self>, at: u64, len: u64) -> Option<Span> {
-        if at >= self.width {
-            return None;
-        }
-        let end = (at + len.max(1)).min(self.width);
-        let (first, last) = ((at / self.chunk) as u32, ((end - 1) / self.chunk) as u32);
+        let (first, last) = span_chunks(self.width, self.chunk, at, len)?;
         let host = crate::host::host()?;
         let taken = span_in(self.id, first, last, self.chunk, self.class, || {
             crate::memory::heaps::tiles(&host.device, crate::memory::heaps::Kind::Card, self.class.pool(), self.chunk)

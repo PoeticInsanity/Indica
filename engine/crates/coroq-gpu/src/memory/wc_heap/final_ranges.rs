@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use crate::memory::finals::{Class, Ended};
 
@@ -94,6 +94,11 @@ pub(crate) fn registering(start: usize, len: usize) -> crate::memory::shadow::Re
     if c.registered.is_some() {
         return Registered::Mirrored;
     }
+    let owning = (c.allocates && len > 0 && takes_kept_exact()).then(|| {
+        let owning = ownership();
+        clear_stale_takes(start, len, c.bind, None, &owning);
+        owning
+    });
     if c.allocates
         && c.bind & 0x80 != 0
         && (c.mem_flags >> 3) & 2 != 0
@@ -102,6 +107,7 @@ pub(crate) fn registering(start: usize, len: usize) -> crate::memory::shadow::Re
     {
         let coherent = crate::memory::regions::in_coherent(start, len);
         if (coherent || crate::memory::regions::in_wc_heap(start, len)) && crate::memory::regions::take(start, len) {
+            drop(owning);
             c.registered = Some((start, len, true));
             c.readback = true;
             c.decided = Some(Err(crate::memory::buffer_objects::Out::ReadbackObject));
@@ -126,6 +132,7 @@ pub(crate) fn registering(start: usize, len: usize) -> crate::memory::shadow::Re
     } else {
         None
     };
+    drop(owning);
     let taken = candidate && left.is_none();
     c.registered = Some((start, len, taken));
     let object = if taken {
@@ -343,6 +350,30 @@ static TAKEN_RINGS: AtomicU64 = AtomicU64::new(0);
 static TAKEN_RING_BYTES: AtomicU64 = AtomicU64::new(0);
 
 static STALE_TAKES: AtomicU64 = AtomicU64::new(0);
+
+static OWNERSHIP: Mutex<()> = Mutex::new(());
+
+fn ownership() -> MutexGuard<'static, ()> {
+    OWNERSHIP.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn takes_kept_exact() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("COROQ_WC_TAKES_EXACT").is_ok_and(|v| v.trim() == "0");
+        tracing::info!(
+            on,
+            "write-combined heap: {} (COROQ_WC_TAKES_EXACT: on unless 0)",
+            if on {
+                "a buffer's release gives its card ownership back whatever its processor kind, and a buffer registered \
+                 over memory the card still owns gives the stale ownership back first"
+            } else {
+                "a buffer's release gives its card ownership back only for processor kinds 0 and 1"
+            }
+        );
+        on
+    })
+}
 
 pub(crate) fn stale_entry(copy: bool) {
     #[cfg(feature = "diagnostics")]
@@ -680,13 +711,17 @@ pub fn released(memory: usize, cpu_kind: u8) {
         }
         return;
     }
-    if cpu_kind > 1 {
+    let exact = takes_kept_exact();
+    if cpu_kind > 1 && !exact {
         return;
     }
     if crate::memory::regions::untake(memory) {
         crate::memory::shadow::let_go_taken(memory as u64);
         #[cfg(feature = "diagnostics")]
         counts::add(counts::TAKEN_RELEASED, 1);
+    }
+    if cpu_kind > 1 {
+        return;
     }
     if registry_on() {
         registry().remove(&memory);
@@ -709,7 +744,13 @@ fn stale_takes(resource: &Resource) -> Option<usize> {
     if resource.memory == 0 || resource.len == 0 || resource.mem_flags & 4 == 0 {
         return mine;
     }
-    for start in crate::memory::regions::taken_meeting(resource.memory, resource.len) {
+    let owning = ownership();
+    clear_stale_takes(resource.memory, resource.len, resource.bind, mine, &owning);
+    mine
+}
+
+fn clear_stale_takes(memory: usize, len: usize, bind: u16, mine: Option<usize>, _owning: &MutexGuard<'_, ()>) {
+    for start in crate::memory::regions::taken_meeting(memory, len) {
         if Some(start) == mine {
             continue;
         }
@@ -719,15 +760,14 @@ fn stale_takes(resource: &Resource) -> Option<usize> {
         if STALE_TAKES.fetch_add(1, Relaxed) == 0 {
             tracing::warn!(
                 taken = format_args!("{start:#x}"),
-                memory = format_args!("{:#x}", resource.memory),
-                len = resource.len,
-                bind = format_args!("{:#x}", resource.bind),
+                memory = format_args!("{memory:#x}"),
+                len,
+                bind = format_args!("{bind:#x}"),
                 "a buffer was created over a buffer the GPU owns whose release was not seen: the old one is given \
                  back (said once; counted)"
             );
         }
     }
-    mine
 }
 
 #[cfg(feature = "diagnostics")]

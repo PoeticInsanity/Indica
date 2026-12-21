@@ -65,6 +65,18 @@ pub(super) fn take(
     )
 }
 
+pub(super) fn take_existing(kind: Kind, len: u64) -> Option<(ID3D12Heap, usize, u64, Kind)> {
+    let mut pools = match super::POOLS.try_lock() {
+        Ok(pools) => pools,
+        Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return None,
+    };
+    match pools[kind as usize].probe(0, len, ahead::give_back()) {
+        Probe::Cut((heap, number, at)) => Some((heap, number, at, kind)),
+        Probe::Full | Probe::Refused => None,
+    }
+}
+
 #[track_caller]
 fn take_in_turn(
     device: &ID3D12Device,

@@ -131,7 +131,7 @@ pub(crate) const TABLE: [Row; 36] = [
     row(Lever::ArcDred, "COROQ_ARC_DRED", [Off, On, Off, Off]),
     row(Lever::ArcExposureWait, "COROQ_ARC_EXPOSURE_WAIT", [Off, On, Off, Off]),
     row(Lever::ArcTableAtomics, "COROQ_ARC_TABLE_ATOMICS", [Off, On, Off, Off]),
-    row(Lever::RtDropUnbuilt, "COROQ_RT_DROP_UNBUILT", [On, Off, Off, Off]),
+    row(Lever::RtDropUnbuilt, "COROQ_RT_DROP_UNBUILT", [On, On, Off, Off]),
     row(Lever::BarrierMerge, "COROQ_BARRIER_MERGE", [On, On, On, On]),
     row(Lever::BarrierSkipReads, "COROQ_BARRIER_SKIP_READS", [On, On, On, On]),
     row(Lever::TransitionRuns, "COROQ_TRANSITION_RUNS", [On, On, On, On]),

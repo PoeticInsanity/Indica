@@ -168,11 +168,75 @@ static CAP_WATCH: Mutex<Option<(Instant, room::CapWatch)>> = Mutex::new(None);
 
 static CARD_CAP_SAID: AtomicU64 = AtomicU64::new(0);
 
+static CAP_BOUND_MS: AtomicU64 = AtomicU64::new(0);
+const CAP_HOLD_MS: u64 = 10_000;
+const CAP_HOLD_ABOVE_MB: u64 = 512;
+
+fn cap_hold_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = large_pc_asked(std::env::var("COROQ_MARGIN_CAP_HOLD").ok().as_deref());
+        tracing::info!(
+            on,
+            "commit margin: the card's cap, once it binds, {} (COROQ_MARGIN_CAP_HOLD: on unless 0)",
+            if on {
+                format!(
+                    "keeps binding for {} s and until the margin is {CAP_HOLD_ABOVE_MB} MB above a quarter of the threshold",
+                    CAP_HOLD_MS / 1000
+                )
+            } else {
+                "lets go as soon as the margin's rule does".to_owned()
+            }
+        );
+        on
+    })
+}
+
+fn cap_held(binds: bool, margin_mb: u64, limit_mb: u64) -> bool {
+    if !cap_hold_on() {
+        return binds;
+    }
+    let now = crate::host::now_ms().max(1);
+    held_at(&CAP_BOUND_MS, now, binds, margin_mb, room::threshold_mb(limit_mb))
+}
+
+fn held_at(bound_ms: &AtomicU64, now: u64, binds: bool, margin_mb: u64, threshold_mb: u64) -> bool {
+    if binds {
+        bound_ms.store(now, Relaxed);
+        return true;
+    }
+    let since = bound_ms.load(Relaxed);
+    if since == 0 {
+        return false;
+    }
+    let held = now < since + CAP_HOLD_MS || margin_mb < threshold_mb / 4 + CAP_HOLD_ABOVE_MB;
+    if !held {
+        bound_ms.store(0, Relaxed);
+    }
+    held
+}
+
+#[cfg(test)]
+#[test]
+fn a_bound_cap_holds_ten_seconds_and_past_a_quarter_of_the_threshold() {
+    let bound = AtomicU64::new(0);
+    assert!(!held_at(&bound, 1_000, false, 0, 4096));
+    assert!(held_at(&bound, 1_000, true, 100, 4096));
+    assert!(held_at(&bound, 5_000, false, 4096, 4096));
+    assert!(held_at(&bound, 20_000, false, 1024 + 511, 4096));
+    assert!(!held_at(&bound, 20_000, false, 1024 + 512, 4096));
+    assert!(!held_at(&bound, 20_001, false, 0, 4096));
+}
+
 pub(crate) fn card_cap_mb(budget_mb: u64, used_mb: u64) -> Option<u64> {
     let asked = card_cap_on()?;
     let r = super::room();
     let binds = asked != CardCap::Auto
-        || room::card_cap_binds(cap_large_pc_on(), r.total_mb, r.job_limit_mb, r.margin_mb, r.limit_mb);
+        || cap_held(
+            room::card_cap_binds(cap_large_pc_on(), r.total_mb, r.job_limit_mb, r.margin_mb, r.limit_mb),
+            r.margin_mb,
+            r.limit_mb,
+        );
     let under = binds && r.margin_mb < room::threshold_mb(r.limit_mb);
     let givable = if asked == CardCap::Auto && under { givable_mb() } else { 0 };
     let cap = if binds {

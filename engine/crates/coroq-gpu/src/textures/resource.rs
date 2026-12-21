@@ -2726,6 +2726,7 @@ impl Drop for Resource {
         }
         crate::textures::host_copies::forget(std::ptr::from_ref::<Resource>(self) as usize);
         crate::submission::descriptor::forget(std::ptr::from_ref::<Resource>(self) as usize);
+        crate::textures::hair_tables::forget(std::ptr::from_ref::<Resource>(self) as usize);
         if self.desc.dimension == BUFFER {
             crate::memory::shadow::unregister(
                 std::ptr::from_ref::<Resource>(self) as usize,

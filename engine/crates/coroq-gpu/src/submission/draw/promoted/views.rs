@@ -199,15 +199,35 @@ struct FedTableSrvEntry {
 
 const _: () = assert!(size_of::<FedTableSrvEntry>() == 32);
 
+fn fed_srv_spill() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = switch_on("COROQ_FED_SRV_SPILL");
+        tracing::info!(
+            on,
+            "promoted table views: a fed raw view the list's two-way cache let go {} (COROQ_FED_SRV_SPILL{})",
+            if on { "keeps its slot in a table of the list's own until the list ends" } else { "takes a new slot" },
+            if on { "=0: a new slot" } else { "" }
+        );
+        on
+    })
+}
+
 pub(super) struct FedTableSrvCache {
     entries: Box<[[FedTableSrvEntry; 2]; 256]>,
     mru: [u8; 256],
     epoch: u16,
+    spill: crate::host::FastMap<(usize, u64, u32), (u32, u32)>,
 }
 
 impl Default for FedTableSrvCache {
     fn default() -> Self {
-        Self { entries: Box::new([[FedTableSrvEntry::default(); 2]; 256]), mru: [0; 256], epoch: 1 }
+        Self {
+            entries: Box::new([[FedTableSrvEntry::default(); 2]; 256]),
+            mru: [0; 256],
+            epoch: 1,
+            spill: Default::default(),
+        }
     }
 }
 
@@ -221,14 +241,29 @@ impl FedTableSrvCache {
     #[inline]
     fn get(&mut self, key: (usize, u64, u32)) -> Option<(u32, u32)> {
         let idx = Self::index(key);
-        let way = self.entries[idx].iter().position(|e| e.epoch == self.epoch && (e.heap, e.at, e.len) == key)?;
-        self.mru[idx] = way as u8;
-        let e = &self.entries[idx][way];
-        Some((e.slot, e.bias))
+        if let Some(way) = self.entries[idx].iter().position(|e| e.epoch == self.epoch && (e.heap, e.at, e.len) == key) {
+            self.mru[idx] = way as u8;
+            let e = &self.entries[idx][way];
+            return Some((e.slot, e.bias));
+        }
+        if self.spill.is_empty() {
+            return None;
+        }
+        let &(slot, bias) = self.spill.get(&key)?;
+        self.front(key, slot, bias);
+        Some((slot, bias))
     }
 
     #[inline]
     fn insert(&mut self, key: (usize, u64, u32), slot: u32, bias: u32) {
+        self.front(key, slot, bias);
+        if fed_srv_spill() {
+            self.spill.insert(key, (slot, bias));
+        }
+    }
+
+    #[inline]
+    fn front(&mut self, key: (usize, u64, u32), slot: u32, bias: u32) {
         let (heap, at, len) = key;
         let idx = Self::index(key);
         let epoch = self.epoch;
@@ -249,12 +284,32 @@ impl FedTableSrvCache {
     }
 
     pub(super) fn clear(&mut self) {
+        use crate::host::Reuse;
+        if !self.spill.is_empty() {
+            self.spill.reuse();
+        }
         self.epoch = self.epoch.wrapping_add(1);
         if self.epoch == 0 {
             self.entries.fill([FedTableSrvEntry::default(); 2]);
             self.epoch = 1;
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn fed_table_srv_cache_keeps_one_slot_per_range_past_the_ways() {
+    let mut cache = FedTableSrvCache::default();
+    let keys: Vec<_> = (0..4096u64).map(|i| (7usize, 0x10_0000 + i * 256, 64u32)).collect();
+    for (n, &key) in keys.iter().enumerate() {
+        assert_eq!(cache.get(key), None);
+        cache.insert(key, n as u32, 0);
+    }
+    for (n, &key) in keys.iter().enumerate().rev() {
+        assert_eq!(cache.get(key), Some((n as u32, 0)));
+    }
+    cache.clear();
+    assert!(keys.iter().all(|&key| cache.get(key).is_none()));
 }
 
 const BUNDLE_RECORDS: usize = 64;

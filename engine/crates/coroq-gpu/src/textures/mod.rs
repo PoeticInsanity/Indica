@@ -4,6 +4,7 @@
 pub mod anisotropy;
 pub(crate) mod detile_gpu;
 pub mod events;
+pub(crate) mod hair_tables;
 pub(crate) mod heap;
 pub(crate) mod host_copies;
 pub mod mips;

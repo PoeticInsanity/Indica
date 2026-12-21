@@ -353,6 +353,18 @@ impl HostList {
         deferred.copies.push(Step::Fill(dst as usize, src as usize, len, from));
     }
 
+    pub(crate) fn fill_now(&self, dst: *mut u8, src: *const u8, len: usize, from: StepFrom) {
+        let src = crate::memory::streamed::card_pieces::readable(src as u64, len as u64, crate::memory::streamed::card_pieces::Reader::Fill) as *const u8;
+        let read = crate::memory::safe_copy::step();
+        copy_mapped(dst, src, len, false);
+        crate::host::fill_way(crate::host::FILL_ON_CPU);
+        #[cfg(feature = "diagnostics")]
+        crate::memory::safe_copy::count_step(from, read.how(), len);
+        #[cfg(not(feature = "diagnostics"))]
+        let _ = from;
+        drop(read);
+    }
+
     #[cfg(feature = "diagnostics")]
     pub(crate) fn heap_constants(&self, address: u64, size: u32, pipeline: usize) {
         self.deferred().heap_constants.record_constant_range(address, size, pipeline);

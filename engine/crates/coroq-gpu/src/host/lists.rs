@@ -205,6 +205,24 @@ impl std::fmt::Debug for PipelineNames {
     }
 }
 
+fn reset_clears_card_notes() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_RESET_CARD_NOTES").is_none_or(|v| v != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "recording: a list's reset {} (COROQ_RESET_CARD_NOTES=0: kept until its next submission)",
+            if on {
+                "lets go of the host copies its last submission declared written on the card"
+            } else {
+                "keeps the host copies its last submission declared written on the card"
+            }
+        );
+        on
+    })
+}
+
 pub(crate) fn record_lean() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -648,6 +666,10 @@ impl HostList {
         self.heap_pass_relied.store(0, Ordering::Relaxed);
         self.heap_pass_ran.store(0, Ordering::Relaxed);
         self.gather_recovery.store(false, Ordering::Relaxed);
+        if reset_clears_card_notes() {
+            self.card_declared.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            self.card_closed.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        }
         let marked = self.touched.swap(0, Ordering::Relaxed);
         let empty = touched::to_empty(marked, lean);
         {

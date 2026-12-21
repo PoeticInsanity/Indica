@@ -730,6 +730,10 @@ pub extern "system" fn XMemMapPhysicalPages(
     for (k, page) in pages.iter().enumerate() {
         physical.slice(*page, wanted.map(|w| w + k));
     }
+    if let Some(&page) = pages.iter().find(|&&page| physical.placed(page).is_none()) {
+        tracing::warn!(page, "XMemMapPhysicalPages: unknown page");
+        return std::ptr::null_mut();
+    }
     let mut i = 0;
     while i < n {
         let Some(first) = physical.placed(pages[i]) else {

@@ -145,16 +145,37 @@ fn anisotropic(desc: &D3D12_SAMPLER_DESC) -> bool {
     desc.Filter.0 & 0x7F == D3D12_FILTER_ANISOTROPIC.0
 }
 
-pub fn force(desc: D3D12_SAMPLER_DESC, level: Level) -> D3D12_SAMPLER_DESC {
-    force_with(desc, level, auto_sixteen())
+fn plain_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_ANISO_16_PLAIN").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "anisotropic filtering: auto's 16 taps {} (COROQ_ANISO_16_PLAIN: on unless 0)",
+            if on {
+                "go to plain samplers only, comparison and minimum or maximum samplers keep the title's"
+            } else {
+                "go to every anisotropic sampler"
+            }
+        );
+        on
+    })
 }
 
-fn force_with(desc: D3D12_SAMPLER_DESC, level: Level, auto_sixteen: bool) -> D3D12_SAMPLER_DESC {
+fn plain(desc: &D3D12_SAMPLER_DESC) -> bool {
+    desc.Filter.0 >> 7 == 0
+}
+
+pub fn force(desc: D3D12_SAMPLER_DESC, level: Level) -> D3D12_SAMPLER_DESC {
+    force_with(desc, level, auto_sixteen(), auto_sixteen() && plain_only())
+}
+
+fn force_with(desc: D3D12_SAMPLER_DESC, level: Level, auto_sixteen: bool, plain_only: bool) -> D3D12_SAMPLER_DESC {
     let taps = level.taps();
     let levels = desc.MaxLOD > desc.MinLOD;
     if taps == 0 {
         let mut out = desc;
-        if auto_sixteen && levels && anisotropic(&desc) {
+        if auto_sixteen && levels && anisotropic(&desc) && (!plain_only || plain(&desc)) {
             out.MaxAnisotropy = 16;
         }
         return out;
@@ -170,4 +191,22 @@ fn force_with(desc: D3D12_SAMPLER_DESC, level: Level, auto_sixteen: bool) -> D3D
         out.MaxAnisotropy = taps;
     }
     out
+}
+
+#[cfg(test)]
+#[test]
+fn auto_sixteen_leaves_comparison_and_reduction_samplers_as_the_title_asks() {
+    let sampler = |filter: i32| D3D12_SAMPLER_DESC {
+        Filter: windows::Win32::Graphics::Direct3D12::D3D12_FILTER(filter),
+        MaxAnisotropy: 4,
+        MinLOD: 0.0,
+        MaxLOD: 8.0,
+        ..Default::default()
+    };
+    let auto = Level::Auto;
+    assert_eq!(force_with(sampler(0x55), auto, true, true).MaxAnisotropy, 16);
+    for reduced in [0xD5, 0x155, 0x1D5] {
+        assert_eq!(force_with(sampler(reduced), auto, true, true).MaxAnisotropy, 4);
+        assert_eq!(force_with(sampler(reduced), auto, true, false).MaxAnisotropy, 16);
+    }
 }

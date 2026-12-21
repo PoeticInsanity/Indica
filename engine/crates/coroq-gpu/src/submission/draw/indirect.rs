@@ -270,6 +270,7 @@ impl State {
             DRAW | INDEXED => self.prepare(list, kind == INDEXED),
             MESH => self.prepare_raster(list, false, true),
             DISPATCH => {
+                self.note_hair_tables(p);
                 hair.bind(|| self.bind(list, p, true)) && (!self.reflection_hits(list, p) || self.bind(list, p, true))
             }
             _ => false,

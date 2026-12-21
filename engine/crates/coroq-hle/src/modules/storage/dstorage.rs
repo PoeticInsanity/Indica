@@ -820,10 +820,27 @@ fn scheduler() -> Option<&'static WorkerPool> {
              COROQ_DSTORAGE_STARVATION_GUARD)"
         );
         coroq_gpu::diag::teleport::set_storage_source(gauge);
+        if inflate_cache::reclaim_on() {
+            coroq_gpu::memory::commit::low_ram::on_low_ram(reclaim_on_low_ram);
+        }
         #[cfg(feature = "diagnostics")]
         coroq_gpu::on_report(stats::report);
     });
     Some(scheduler)
+}
+
+fn reclaim_on_low_ram() {
+    if !inflate_cache::has_cached_bytes() {
+        return;
+    }
+    inflate_cache::request_release();
+    let Some(scheduler) = scheduler() else { return };
+    if let Ok(lanes) = scheduler.lanes.try_lock() {
+        drop(lanes);
+        scheduler.work.notify_one();
+    } else {
+        scheduler.work.notify_all();
+    }
 }
 
 impl WorkerPool {
@@ -1290,6 +1307,12 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
     let (mut current, mut refused) = (pace.base, false);
     let mut lanes = scheduler.lock();
     loop {
+        if !burst && inflate_cache::take_release_request() {
+            drop(lanes);
+            inflate_cache::release_under_pressure();
+            lanes = scheduler.lock();
+            continue;
+        }
         let frame = simulated_frame(&lanes);
         let Some(job) = lanes.start_as(burst, frame) else {
             if current != pace.base && !refused {
@@ -1300,6 +1323,9 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
                     refused = true;
                 }
                 lanes = scheduler.lock();
+                continue;
+            }
+            if !burst && inflate_cache::release_requested() {
                 continue;
             }
             lanes = work.wait(lanes).unwrap_or_else(|e| e.into_inner());

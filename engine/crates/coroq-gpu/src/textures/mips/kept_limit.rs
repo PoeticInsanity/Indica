@@ -22,6 +22,19 @@ fn cap_on(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+pub(super) fn zero_budget_is_none() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = cap_on(std::env::var("COROQ_MIP_KEPT_ZERO_BUDGET").ok().as_deref());
+        tracing::info!(
+            on,
+            "mip store: a card budget the system reports as zero {} (COROQ_MIP_KEPT_ZERO_BUDGET: on unless 0)",
+            if on { "counts as no budget: nothing is kept" } else { "is taken as a budget" }
+        );
+        on
+    })
+}
+
 fn high_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| cap_on(std::env::var("COROQ_MIP_KEPT_HIGH").ok().as_deref()))
