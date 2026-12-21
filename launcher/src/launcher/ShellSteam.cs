@@ -81,8 +81,7 @@ internal sealed partial class Shell {
         if (!File.Exists(request)) return;
         if (working) return;
         try { File.Delete(request); } catch (IOException) {} catch (UnauthorizedAccessException) {}
-        if (WarmGivesWay) { warmSkip = true; closeAfterWarmup = true; UpdateWarm(); return; }
-        if (warmGame != null) return;
+        if (warmGame != null) { if (warmGame == autoWarm || warmGame == bgWarm) StopForClose(); return; }
         Close();
     }
 }

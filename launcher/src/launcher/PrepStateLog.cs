@@ -15,15 +15,6 @@ internal static class PrepStateLog {
         return "Preparation of " + title + " " + who + " (" + (full ? "Complete" : "Essential") + ", the level chosen " + chosen + "): " + outcome
             + (run != null && run.Total > 0 ? ", " + run.Done + " of " + run.Total + " made in this run" : "") + "; the game " + Game(g);
     }
-    internal static string NotWaited(bool completeChosen,GameEntry g,bool restart) {
-        if (g == null) return "no game";
-        if (!completeChosen) return "the level chosen is Essential";
-        if (!g.preload) return "its shader preload is off";
-        if (g.shaders != "ready") return "Essential not ready";
-        if (g.fullChecked && g.fullLeft == 0) return "Complete counted done";
-        if (restart) return "restarted from the game, no preparation in between";
-        return null;
-    }
     internal static string Play(string title,string decision,string chosen,GameEntry g) {
         return "Play: " + title + ": " + decision + " (the level chosen " + chosen + "); the game " + Game(g);
     }
@@ -47,14 +38,15 @@ internal sealed partial class Shell {
             foreach (string level in new[]{null,"essential","complete"}) {
                 var p = new Preferences { onboarded = true, language = "en", prepLevel = level };
                 var shell = new Shell(dir,p,true);
+                shell.view = new System.Windows.Size(1440,900); shell.Draw();
                 need(PrepStateLog.Level(p) == (level == "essential" ? "Essential" : "Complete"),"the level chosen: " + level);
                 foreach (string shaders in GameEntry.ShaderStates)
                 foreach (bool preload in new[]{false,true})
                 foreach (bool counted in new[]{false,true})
                 foreach (int left in new[]{0,3900}) {
                     var g = game(shaders,preload,"Stand-in",counted,left);
-                    string why = PrepStateLog.NotWaited(shell.CompleteChosen,g,false);
-                    need((why == null) == shell.CompleteWaited(g),"NotWaited and CompleteWaited disagree: " + level + " " + shaders + " " + preload + " " + counted + " " + left + ": " + why);
+                    need(shell.PlayGate(g) == (preload && shaders != "ready"),"Play held by something else than Essential: " + level + " " + shaders + " " + preload + " " + counted + " " + left);
+                    shell.overlay.Children.Clear();
                 }
             }
             string log = Path.Combine(dir,"launcher.log");
@@ -70,11 +62,11 @@ internal sealed partial class Shell {
                 return lines[0];
             };
             string line = play("essential",game("ready",true,"Stand-in",false,0),false);
-            need(line.Contains("Play: Stand-in: starts without waiting for Complete: the level chosen is Essential (the level chosen Essential); the game ready (9582 of 9582), Complete not counted"),line);
-            line = play(null,game("ready",true,"Stand-in",true,0),false);
-            need(line.Contains("starts without waiting for Complete: Complete counted done (the level chosen Complete); the game ready (9582 of 9582), Complete 0 left"),line);
+            need(line.Contains("Play: Stand-in: Essential ready, starts (the level chosen Essential); the game ready (9582 of 9582), Complete not counted"),line);
+            line = play(null,game("ready",true,"Stand-in",true,3900),false);
+            need(line.Contains("Essential ready, starts (the level chosen Complete); the game ready (9582 of 9582), Complete 3900 left"),line);
             line = play(null,game("needed",true,"Stand-in",false,0),true);
-            need(line.Contains("Play: Stand-in: shaders not ready, the gate shown (the level chosen Complete); the game needed (1200 of 9582), Complete not counted"),line);
+            need(line.Contains("Play: Stand-in: Essential not ready, the gate shown (the level chosen Complete); the game needed (1200 of 9582), Complete not counted"),line);
             line = play(null,game("needed",false,"Stand-in",false,0),false);
             need(line.Contains("starts without the preparation's gate: its shader preload is off"),line);
             {
@@ -111,7 +103,7 @@ internal sealed partial class Shell {
                 need(new DiagnosticPrivacy(null,"user","host").Settings(p).Contains("\"prepLevel\":\"[other]\""),"an unknown level kept");
             }
         } finally { Motion.Still = still; }
-        Console.WriteLine("prepStateLog: NotWaited as CompleteWaited over every state, one Play line per way through the gate with its answer unchanged, the gate's choices, a run's end, the level and counts in the report");
+        Console.WriteLine("prepStateLog: Play held by Essential alone at every level, one Play line per way through the gate with its answer unchanged, the gate's choices, a run's end, the level and counts in the report");
     }
 }
 }

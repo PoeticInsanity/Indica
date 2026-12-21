@@ -41,7 +41,7 @@ internal sealed partial class Shell {
                 if (!complete) return;
                 waitedRow = shell.warmThenPlay == shell.warmGame;
                 rowStep = shell.WarmActivity(shell.warmGame); rowTime = shell.WarmEta();
-                if (skipComplete) shell.SkipThenPlay(shell.warmGame);
+                if (skipComplete) shell.DoShaders(shell.warmGame,ShaderAct.Play);
             }));
             bool paused = complete && skipComplete;
             int done = paused ? total / 4 : total;
@@ -62,20 +62,26 @@ internal sealed partial class Shell {
             need(g.fullWanted && g.preload,"a game added asks its rest");
 
             shell.Launch(g);
-            need(shell.warmThenPlay == g && shell.page == "warmup" && play == null,"a first Play: no game before its preparation");
+            need(shell.overlay.Children.Count == 1 && shell.warmGame == null && play == null,"a first Play: the question first, nothing started");
+            shell.overlay.Children.Clear();
+            shell.DoShaders(g,ShaderAct.PrepareThenPlay);
+            need(shell.warmThenPlay == g && shell.page == "warmup" && play == null,"a first Prepare, then play: no game before its preparation");
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
-            need(play != null && made == essential + rest,"a first Play: the game started with " + made + " of " + (essential + rest) + " pipelines made");
+            need(play != null && made == essential + rest,"a first Prepare, then play: the game started with " + made + " of " + (essential + rest) + " pipelines made");
             need(g.shaders == "ready" && g.fullChecked && g.fullLeft == 0 && !CompleteDue(g) && play.EnvironmentVariables[skip] == "1",
-                "a first Play: Complete not settled before the game");
+                "a first Prepare, then play: Complete not settled before the game");
 
             made = essential; g.fullLeft = rest; g.fullChecked = true; play = null; waitedRow = false; rowStep = rowTime = null;
             shell.page = "library";
             shell.Launch(g);
+            need(play != null && play.EnvironmentVariables[skip] == null && shell.warmGame == null && made == essential,"Play on a ready game: at once, its rest not waited for");
+            play = null;
+            shell.DoShaders(g,ShaderAct.PrepareThenPlay);
             string reason;
-            need(shell.warmThenPlay == g && shell.warmGame == g && shell.warmFull && shell.page == "warmup" && play == null,"Play on a ready game: its rest first");
-            need(shell.PlayStateOf(g,out reason) == PlayState.Preparing,"Play says it prepares");
+            need(shell.warmThenPlay == g && shell.warmGame == g && shell.warmFull && shell.page == "warmup" && play == null,"Prepare, then play on a ready game: its rest first");
+            need(shell.PlayStateOf(g,out reason) == PlayState.Ready,"Play stays open while the rest is made");
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
-            need(play != null && made == essential + rest && g.fullChecked && g.fullLeft == 0,"Play on a ready game: the game started with " + made + " pipelines made");
+            need(play != null && made == essential + rest && g.fullChecked && g.fullLeft == 0,"Prepare, then play on a ready game: the game started with " + made + " pipelines made");
             need(waitedRow && rowStep != null && rowStep.StartsWith(shell.T("levelComplete"),StringComparison.Ordinal)
                 && (!WarmSnapshot.Enabled || rowStep.Contains(shell.T("warmRemaining",shell.Grouped(rest)))),"the row of the Complete waited for: " + rowStep);
             need(!WarmSnapshot.Live || rowTime.StartsWith(shell.T("timeLeft",shell.Duration(shell.PrepSeconds(rest,false)[0])),StringComparison.Ordinal),
@@ -85,14 +91,15 @@ internal sealed partial class Shell {
                 "waited for, Complete takes an Essential's workers; in the background, the intensity's (test.43)");
 
             made = essential; g.fullLeft = rest; g.fullChecked = true; play = null; skipComplete = true;
-            shell.Launch(g);
+            shell.DoShaders(g,ShaderAct.PrepareThenPlay);
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
-            need(play != null && made == essential + rest / 4 && CompleteDue(g) && g.fullLeft == rest - rest / 4,"Skip: the game at once, the rest still due (" + made + ")");
+            need(play != null && made == essential + rest / 4 && CompleteDue(g) && g.fullLeft == rest - rest / 4,"Play during the wait: the game at once, the rest still due (" + made + ")");
+            need(play.EnvironmentVariables[skip] == null && !shell.bgHeld.Contains(g) && !g.prepPaused,"Play during the wait: the game's own check skipped, or the rest held");
             play = null; skipComplete = false;
-            shell.Launch(g);
-            need(shell.warmThenPlay == g && shell.warmFull && play == null,"after Skip, the next Play waits for the rest again");
+            shell.DoShaders(g,ShaderAct.PrepareThenPlay);
+            need(shell.warmThenPlay == g && shell.warmFull && play == null,"the wait asked again");
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
-            need(play != null && made == essential + rest && !CompleteDue(g),"after Skip, the rest made then the game (" + made + ")");
+            need(play != null && made == essential + rest && !CompleteDue(g),"the rest made then the game (" + made + ")");
 
             made = 0; play = null;
             var q = new Preferences { onboarded = true, console = "series-s", language = "en", prepLevel = "essential",
@@ -102,14 +109,14 @@ internal sealed partial class Shell {
             var h = shell.AddGame(path);
             h.outputOffered = true;
             need(!shell.CompleteChosen && !h.fullWanted,"Essential chosen: no rest asked");
-            shell.Launch(h);
+            shell.DoShaders(h,ShaderAct.PrepareThenPlay);
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
             need(play != null && made == essential && h.shaders == "ready" && h.fullChecked && h.fullLeft == rest && !CompleteDue(h),
                 "Essential chosen: the game after Essential alone (" + made + ")");
             play = null;
             shell.Launch(h);
             need(play != null && made == essential && shell.warmGame == null && shell.warmThenPlay == null,"Essential chosen: Play at once, the rest not waited for");
-            Console.WriteLine("completeWait: Complete by default; Play waits for Essential then the rest, the row saying what is left and the time; Skip plays at once; Essential chosen waits for Essential only");
+            Console.WriteLine("completeWait: Complete by default; Play waits for Essential alone; Prepare, then play waits for the level chosen, the row saying what is left and the time, and Play cuts it short");
         } finally {
             foreach (var pair in saved) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
             LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null;

@@ -338,14 +338,14 @@ internal static class Precompile {
         return "exit code " + exitCode + (BenchPrepDetail.Enabled ? ", processed " : ", prepared ")
             + last.Done + " of " + last.Total + ", failed " + last.Failed + (last.Skipped ? ", paused" : "");
     }
-    internal static void Record(GameEntry g,WarmupProgress result) {
+    internal static void Record(GameEntry g,WarmupProgress result,int before = 0) {
         bool whole = Whole(result), partly = !whole && Partial(result);
         g.waiting = whole ? Math.Max(result.Waiting,Math.Max(result.Failed,result.SummaryFailed ?? 0)) : 0;
         g.shaders = whole || partly ? "ready" : State(result); g.prepPartial = partly;
         g.prepMissing = Math.Max(0,result.Missing ?? result.Waiting);
         g.prepFailed = Math.Max(0,result.Counted ?? (result.Failed - result.Waiting));
-        g.pipelines = result.Total;
-        g.prepared = Math.Max(0,(whole ? result.Total : result.Done) - g.prepMissing - g.prepFailed);
+        g.pipelines = before + result.Total;
+        g.prepared = Math.Max(0,before + (whole ? result.Total : result.Done) - g.prepMissing - g.prepFailed);
         g.prepAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     }
     internal static bool NothingRead(int total,int buildable,bool refused) { return !refused && total > 0 && buildable == 0; }
@@ -433,7 +433,9 @@ internal static class Precompile {
         }
         return System.Linq.Enumerable.Any(asked,p => !mine.Contains(p));
     }
+    internal static Action AbortProbe;
     internal static void Abort() {
+        if (AbortProbe != null) { AbortProbe(); return; }
         lock (inputLock) {
             if (running == null) return;
             try { running.Kill(); } catch (Exception e) { if (!(e is InvalidOperationException || e is System.ComponentModel.Win32Exception)) throw; }

@@ -322,7 +322,7 @@ internal static class StoreClean {
         size("shaders",() => {
             long earlier = Sum(EarlierLayout(p.Cache));
             of("shaders").Freeable = earlier;
-            return Math.Max(0,SizeOf(p.Cache) - old);
+            return ShadersIn(p.Cache,old);
         });
         size("install",() => SizeOf(p.Install));
         size("saves",() => SizeOf(p.Data));
@@ -346,6 +346,8 @@ internal static class StoreClean {
         }
         return kinds;
     }
+    internal static long ShadersIn(string cache) { return ShadersIn(cache,CacheKeeper.OldSize(cache)); }
+    static long ShadersIn(string cache,long old) { return Math.Max(0,SizeOf(cache) - old); }
     static long SizeOf(string folder) { return !String.IsNullOrEmpty(folder) && Directory.Exists(folder) ? Files.Size(folder) : 0; }
     static long Sum(IEnumerable<string> entries) {
         long n = 0;

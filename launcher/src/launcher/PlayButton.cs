@@ -23,10 +23,7 @@ internal sealed partial class Shell {
         if (demoPlay.HasValue) { reason = demoPlayReason; return demoPlay.Value; }
         if (playing && playGame == g) return PlayState.Playing;
         if (playing) { reason = T("whilePlaying"); return PlayState.Unavailable; }
-        if (warmGame != null && (!WarmGivesWay || warmThenPlay == warmGame)) {
-            if (warmGame == g) return PlayState.Preparing;
-            reason = T("playWaitsWarm",warmGame.Title); return PlayState.Unavailable;
-        }
+        if (warmGame == g && g != null && ShadersOf(g).Main == ShaderAct.None) return PlayState.Preparing;
         string problem = EngineProblemNow();
         if (problem != null) { reason = problem; return PlayState.Repair; }
         if (!demo && Requirements.WindowsTooOld(Requirements.WindowsBuildNow())) { reason = T("windowsRequired"); return PlayState.Unavailable; }
@@ -49,7 +46,7 @@ internal sealed partial class Shell {
                 sub = warmReading ? T("readingShaders") : warmValue.Total > 0 ? T("preparedOf",Grouped(warmValue.Done),Grouped(warmValue.Total)) : T("checkingShaders");
                 b.Background = DeepFill(); ink = P("OnArt"); subInk = P("OnArtMuted"); icon = null;
                 b.BorderBrush = P("AccentEdge");
-                click = delegate { Go("warmup"); };
+                click = delegate { OpenShaders(g); };
                 break;
             case PlayState.Playing:
                 string session = SessionConsoleOf(g), next = NextConsoleOf(g);
@@ -134,7 +131,7 @@ internal sealed partial class Shell {
         warmValue = new WarmupProgress { Done = 1794, Total = 3900 };
         var states = new[]{ Tuple.Create(PlayState.Ready,(string)null), Tuple.Create(PlayState.Preparing,(string)null), Tuple.Create(PlayState.Playing,(string)null),
             Tuple.Create(PlayState.Repair,locale.Error(new Problem("engineAgilityMissing",@"native\D3D12"))),
-            Tuple.Create(PlayState.Unavailable,T("playWaitsWarm","Aster Drift")) };
+            Tuple.Create(PlayState.Unavailable,T("playBusy")) };
         foreach (var s in states) {
             demoPlay = s.Item1; demoPlayReason = s.Item2;
             var cell = new Grid { Height = 112, Margin = new Thickness(6) };

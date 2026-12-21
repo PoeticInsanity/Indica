@@ -462,16 +462,13 @@ internal sealed partial class Shell {
             need(g.autoPrepare && !h.autoPrepare,"the game prepared again by itself; the one with preload off is not");
             need(started.Count == 1 && started[0] == g && shell.bgWarm == g && shell.warmGame == g,"its preparation started in the background");
             need(shell.outdatedPrepare != null,"the game with preload off: the notice and its button, as before");
-            need(shell.WarmGivesWay,"the background preparation gives way to the player");
             string tone;
             need(shell.RailNote(g,out tone) == shell.T("railPreparing",shell.WarmPercent()) && tone == "Accent","the rail shows it");
-            shell.Launch(g);
-            need(shell.warmThenPlay == g && shell.page == "warmup" && !shell.warmSkip,"Play on its game joins it");
+            shell.PrepareThenPlay(g);
+            need(shell.warmThenPlay == g && shell.page == "warmup" && !shell.warmSkip,"Prepare, then play on its game joins it");
             string reason;
             need(shell.PlayStateOf(g,out reason) == PlayState.Preparing,"joined: its Play says it prepares");
-            shell.CancelThenPlay(g);
-            need(shell.warmThenPlay == null && !shell.warmSkip && shell.warmGame == g,"Cancel: back to the background");
-            need(shell.PlayStateOf(h,out reason) != PlayState.Preparing && reason != shell.T("playWaitsWarm",g.Title),"another game is not held by it");
+            need(shell.PlayStateOf(h,out reason) != PlayState.Preparing,"another game is not held by it: " + reason);
             shell.Launch(h);
             need(shell.launchAfterWarm == h && shell.warmSkip,"Play on another game: the preparation pauses for it");
             shell.warmGame = null; shell.bgWarm = null; shell.launchAfterWarm = null; shell.warmSkip = false;
@@ -493,7 +490,7 @@ internal sealed partial class Shell {
             need(!next.ResumeBackground() && started.Count == 0,"done: nothing left to take up");
             need(NextBackground(saved.library,new List<GameEntry>(),path => true) == null,"nothing pending");
         } finally { BackgroundProbe = null; EngineRunningProbe = null; }
-        Console.WriteLine("autoPrepare: background after a new engine, joined by Play, paused for another game, taken up again, next start");
+        Console.WriteLine("autoPrepare: background after a new engine, joined by Prepare, then play, paused for another game, taken up again, next start");
     }
     internal static void DriverNoticeChecks(string root,string home) {
         UiContext();
@@ -655,18 +652,21 @@ internal sealed partial class Shell {
             need(!shell.T("warmupIntro","x").Contains("15 to 25") && shell.T("warmupIntro","x").Contains("x") && shell.T("warmupScope","y").Contains("y"),"the page's lines take the estimates");
             h.autoPrepare = true; h.shaders = "needed";
             need(shell.ResumeBackground() && started.Count == 1 && started[0] == h && !shell.warmFull,"Essential still to do goes first (" + started.Count + ")");
-            shell.Launch(h);
-            need(shell.warmThenPlay == h && shell.page == "warmup","Play waits for a background Essential");
-            shell.CancelThenPlay(h);
-            shell.warmGame = null; shell.bgWarm = null; h.autoPrepare = false; h.shaders = "ready"; started.Clear();
+            shell.PrepareThenPlay(h);
+            need(shell.warmThenPlay == h && shell.page == "warmup" && !shell.warmSkip,"Prepare, then play joins a background Essential");
+            shell.CancelShaders(h);
+            need(shell.warmThenPlay == null && shell.warmSkip && !h.prepPaused,"Cancel: the run stops, the game does not start, nothing is paused");
+            shell.warmGame = null; shell.bgWarm = null; shell.warmSkip = false; h.autoPrepare = false; h.shaders = "ready"; started.Clear();
             need(shell.ResumeBackground() && started.Count == 1 && started[0] == g && shell.warmFull,"Complete goes in the background");
             shell.page = "details";
-            shell.Launch(g);
             string reason;
-            need(shell.warmThenPlay == g && shell.page == "warmup" && !shell.warmSkip && shell.launchAfterWarm == null,"Play waits for a background Complete");
-            need(shell.PlayStateOf(g,out reason) == PlayState.Preparing,"joined: its Play says it prepares");
-            shell.CancelThenPlay(g);
-            need(shell.warmThenPlay == null && !shell.warmSkip && shell.warmGame == g && shell.bgWarm == g,"Cancel: the Complete back to the background");
+            need(shell.PlayStateOf(g,out reason) != PlayState.Preparing,"a background Complete leaves Play open");
+            shell.Launch(g);
+            need(shell.launchAfterWarm == g && !shell.launchAfterWarmNow && shell.warmSkip && shell.warmThenPlay == null,"Play does not wait for a background Complete, which gives way");
+            shell.launchAfterWarm = null; shell.warmSkip = false;
+            shell.PrepareThenPlay(g);
+            need(shell.warmThenPlay == g && !shell.warmSkip && shell.warmGame == g && shell.bgWarm == g,"Prepare, then play joins a background Complete");
+            shell.warmThenPlay = null;
             shell.SetPrepLevel(false);
             need(!shell.CompleteChosen && !g.fullWanted && shell.warmSkip,"Essential chosen: the Complete under way pauses");
             shell.warmGame = null; shell.bgWarm = null; shell.warmFull = false; shell.warmSkip = false; started.Clear();
@@ -674,7 +674,6 @@ internal sealed partial class Shell {
             need(g.fullWanted && started.Count == 1 && started[0] == g && shell.warmFull,"Prepare the rest: Complete in the background");
             shell.Launch(g);
             need(shell.warmThenPlay == null && shell.launchAfterWarm == g && shell.warmSkip,"Essential chosen: Play does not wait for Complete");
-            need(shell.PlayStateOf(g,out reason) != PlayState.Preparing,"Essential chosen: Play never shows Complete as a preparation to wait for");
             shell.warmGame = null; shell.bgWarm = null; shell.launchAfterWarm = null; shell.warmSkip = false; started.Clear();
             shell.bgHeld.Add(g);
             need(!shell.ResumeBackground() && started.Count == 0,"Complete paused by the player waits for the next start");
@@ -686,7 +685,7 @@ internal sealed partial class Shell {
             need(NextBackground(new[]{ g, h },new List<GameEntry>(),x => true,out full) == g && full,"a rest never counted: taken");
             g.fullChecked = true;
         } finally { BackgroundProbe = null; EngineRunningProbe = null; }
-        Console.WriteLine("prepLevels: Essential first, Complete next in the background, both waited for by Play, Complete given way when Essential is chosen, estimates on this PC");
+        Console.WriteLine("prepLevels: Essential first, Complete next in the background and never waited for by Play, joined by Prepare, then play, stopped when Essential is chosen");
     }
     internal static void CompleteRunsChecks(string root,string home) {
         UiContext();

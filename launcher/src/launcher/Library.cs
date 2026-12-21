@@ -52,6 +52,7 @@ internal sealed class GameEntry {
     public string shaderDriver { get; set; }
     public string shaderCache { get; set; }
     public bool autoPrepare { get; set; }
+    public bool prepPaused { get; set; }
     public string staleBy { get; set; }
     public Dictionary<string,WarmRetry> prepRetries { get; set; }
     public bool outputOffered { get; set; }

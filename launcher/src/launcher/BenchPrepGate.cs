@@ -73,17 +73,13 @@ internal sealed partial class Shell {
     void FinishPrepFirst(GameEntry g) {
         if (warmGame == g) Precompile.Hurry(WorkersFor(warmFull,true));
         else if (PrepHoldsBench(g) || g.PartlyPrepared) {
-            if (warmGame != null) { warmQueue.Remove(g); warmQueue.Insert(0,g); RefreshWarm(); } else StartWarmup(g);
+            if (warmGame != null) Ahead(g); else StartWarmup(g);
         }
         else {
-            if (CompleteDue(g) && WarmRetry.Blocked(g,true,Product.Version)) StartComplete(g);
-            else {
-                bgHeld.Remove(g);
-                if (!ResumeBackground()) RefreshWarm();
-            }
+            StartComplete(g);
         }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: the preparation of " + g.Title + " finished first (" + (warmGame == g ? "under way" : g.shaders ?? "never") + ")");
-        Go("warmup");
+        OpenShaders(g);
     }
     void KeepPrepMark(GameEntry g,string run) {
         if (!PrepIncomplete(g,warmGame)) return;

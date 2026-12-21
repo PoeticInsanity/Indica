@@ -57,7 +57,9 @@ internal sealed partial class Shell {
 
     void ShowWarmProgress(WarmupProgress value) {
         warmValue = value;
-        warmClock.Add((Now - warmStart).TotalSeconds,value.Done);
+        double seconds = (Now - warmStart).TotalSeconds;
+        warmClock.Add(seconds,value.Done);
+        warmPace.Add(seconds,value.Done,ThreadsNow());
         UpdateWarm();
     }
 }

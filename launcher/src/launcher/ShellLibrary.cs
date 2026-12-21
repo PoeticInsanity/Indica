@@ -139,7 +139,7 @@ internal sealed partial class Shell {
         cover.Children.Add(veil);
         var play = new Button { Style = S("Disc"), Width = 50, Height = 50, MinHeight = 50, Padding = new Thickness(0), Opacity = 0,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Content = Glyph("\uE768",16,P("AccentInk")),
-            IsEnabled = (warmGame == null || WarmGivesWay) && !working, Focusable = false };
+            IsEnabled = !working, Focusable = false };
         ((TextBlock)play.Content).Margin = new Thickness(3,0,0,0);
         WhilePlaying(play);
         AutomationProperties.SetName(play,T("play") + " " + g.Title);

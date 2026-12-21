@@ -2657,7 +2657,7 @@ internal static class Checks {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path,"a stand-in, never started");
         }
-        if (inside == "playPreloadInside" || inside == "completeWaitInside") {
+        if (inside == "playPreloadInside" || inside == "completeWaitInside" || inside == "shaderActsInside") {
             Directory.CreateDirectory(Path.Combine(package,"native","manifest"));
             File.WriteAllText(Path.Combine(package,"native","manifest","pipelines-series-s.cqm"),"stand-in");
             File.WriteAllText(Path.Combine(package,"native","build.json"),"{\"patched_tree\":\"engine-b\",\"cache_digest\":\"cache-b\"}");
@@ -5143,6 +5143,21 @@ internal static class Checks {
                 break;
             case "playPreloadInside":
                 Shell.PlayPreloadChecks(root,home);
+                break;
+            case "shaderState":
+                ShaderStateChecks.Table();
+                break;
+            case "shaderPace":
+                ShaderStateChecks.Pace();
+                break;
+            case "shaderWords":
+                Shell.ShaderWordsChecks(home);
+                break;
+            case "shaderActs":
+                PlayPackage(root,suite + "Inside");
+                break;
+            case "shaderActsInside":
+                Shell.ShaderActsChecks(root,home);
                 break;
             case "completeWait":
                 PlayPackage(root,suite + "Inside");

@@ -148,7 +148,7 @@ internal sealed partial class Shell : Window {
             else if (pageFit != null) pageFit();
         };
         Closing += (s,e) => {
-            if (warmGame != null && !working) { warmSkip = true; warmQueue.Clear(); closeAfterWarmup = true; e.Cancel = true; return; }
+            if (StopForClose()) { e.Cancel = true; return; }
             e.Cancel = working;
             if (!e.Cancel && !SettingsSaved.IsCompleted) {
                 e.Cancel = true;
@@ -1201,18 +1201,19 @@ internal sealed partial class Shell : Window {
             StaleBench("its run " + Product.Shown(bench.Folder ?? "?"),run);
         }
         bench = null; benchNote = null;
-        if (warmGame != null && warmGame == bgWarm && warmGame == g && (!warmFull || CompleteWaited(g)) && !playNow && run == null) { JoinBackground(g); return; }
-        if (WarmGivesWay && warmThenPlay != warmGame) { launchAfterWarm = g; launchAfterWarmRun = run; warmSkip = true; UpdateWarm(); return; }
-        if (warmGame != null && warmReading && warmGame != g) { launchAfterWarm = g; launchAfterWarmRun = run; warmSkip = true; UpdateWarm(); return; }
+        launchBegan = false;
         if (launchAfterWarmRun != null && launchAfterWarmRun != run) { StaleBench("a run waiting for the preparation to give way",run); launchAfterWarmRun = null; launchAfterWarm = null; }
-        if (warmGame != null) return;
+        if (warmGame != null) {
+            if (playNow || run != null || !PlayGate(g)) GiveWay(g,playNow,run);
+            return;
+        }
         if (WindowsRefused(true) || EngineBusy(() => Launch(g,playNow,run))) return;
         Guard(delegate { CheckUnfinished(false); });
         if (CommitGate(g,playNow,run)) return;
         if (OutputGate(g,playNow,run)) return;
         if (NvGate(g,playNow,run)) return;
         if (!playNow && PlayGate(g)) return;
-        if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,true,run)); return; }
+        if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
         var game = Installation.Select(g.path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(game.Root)));
         Files.Probe(prefs.ActiveCache,"cacheUnwritable");
@@ -1271,6 +1272,7 @@ internal sealed partial class Shell : Window {
             Persist();
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Detailed card diagnostics given to this game; back to off for the next one");
         }
+        launchBegan = true;
         if (LaunchProbe != null) { LaunchProbe(command); return; }
         if (bench != null) bench.Clocks = BenchEnvironmentNow(bench.Folder);
         DateTime started = DateTime.UtcNow;
@@ -1355,13 +1357,13 @@ internal sealed partial class Shell : Window {
                 relaunchFrom = shown; relaunchAt = DateTime.UtcNow; relaunchGame = g;
                 if (noMods) PlayWithoutModsNext(g);
                 LogFiles.Prune(home);
-                Guard(delegate { Launch(g); });
+                Guard(delegate { Launch(g,playNow && g.shaders != "ready" && outdated.Count == 0); });
                 return;
             }
             if (end == SessionEnd.Kind.GaveUp && Diagnostics.Enabled)
                 Diagnostics.LauncherLog(home,"Session: restart asked in game " + SessionEnd.QuickMost + " times within " + (int)SessionEnd.Quick.TotalSeconds + " s each: not started again");
             if (CliRun == null) Guard(delegate { StartAutoWarm(g); });
-            Guard(delegate { ResumeBackground(); });
+            Guard(delegate { GoOnPreparing(); });
             if (closeAfterPlay && crash == null && autoWarm == null) { closeAfterPlay = false; Close(); }
             if (FinishBench(g)) crash = null;
             sessionFolder = null;
@@ -1437,10 +1439,16 @@ internal sealed partial class Shell : Window {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload: " + result.Done + " of " + result.Total + " pipelines of the start; " + g.Title + " stays " + g.shaders + " until its Essential");
                 return;
             }
-            g.shaders = state; g.pipelines = result.Total; g.prepared = result.Done;
+            CountPreload(g,state,result);
             if (result.Failed > 0 && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload left " + result.Failed + " of " + result.Total + " pipelines failed");
             Stamp(g,hardware);
         } catch (IOException) {} catch (UnauthorizedAccessException) {}
+    }
+    internal static void CountPreload(GameEntry g,string state,WarmupProgress result) {
+        int left = Math.Max(result.Failed,result.Total - result.Done);
+        if (g.shaders == "ready" && (state == "ready" || left <= g.waiting)) return;
+        if (g.pipelines < result.Total) g.pipelines = result.Total;
+        g.shaders = state; g.prepared = state == "ready" ? g.pipelines : Math.Max(0,g.pipelines - left);
     }
     void ResetDevelopmentProfiles() {
         bool changed = prefs.customProfile || (prefs.profileValues != null && prefs.profileValues.Count > 0);
