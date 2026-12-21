@@ -90,7 +90,7 @@ struct BundleView {
     address: u64,
     mip: (u64, u64),
     steady: Option<Readiness>,
-    texture_writes: u64,
+    asked: Asked,
 }
 
 struct CpuHeap {
@@ -168,33 +168,40 @@ pub(super) struct PromotedTableSlot {
     pub(super) bias: u32,
     pub(super) mip: (u64, u64),
     pub(super) steady: Option<Readiness>,
-    pub(super) texture_writes: u64,
+    pub(super) asked: Asked,
 }
 
-fn stands(steady: Option<Readiness>, asked: u64, now: u64, still_ready: impl FnOnce(usize) -> bool) -> bool {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Asked {
+    pub(super) textures: u64,
+    pub(super) objects: u64,
+}
+
+fn stands(steady: Option<Readiness>, asked: Asked, now: Asked, still_ready: impl FnOnce(usize) -> bool) -> bool {
     match steady {
         None => false,
-        Some(Readiness::Texture(texture)) => asked == now || still_ready(texture),
+        Some(Readiness::Texture(texture)) => asked.textures == now.textures || still_ready(texture),
+        Some(Readiness::Object) => asked.objects == now.objects,
         Some(_) => true,
     }
 }
 
 impl PromotedTableSlot {
-    pub(super) fn ready(&self, texture_writes: u64, still_ready: impl FnOnce(usize) -> bool) -> bool {
-        stands(self.steady, self.texture_writes, texture_writes, still_ready)
+    pub(super) fn ready(&self, now: Asked, still_ready: impl FnOnce(usize) -> bool) -> bool {
+        stands(self.steady, self.asked, now, still_ready)
     }
 
     fn reuse(
         &mut self,
         kind: ResourceType,
-        texture_writes: u64,
+        now: Asked,
         still_ready: impl FnOnce(usize) -> bool,
         make_readable: impl FnOnce() -> Option<Readiness>,
     ) -> (u32, u32) {
-        if kind == ResourceType::Uav || !self.ready(texture_writes, still_ready) {
+        if kind == ResourceType::Uav || !self.ready(now, still_ready) {
             self.steady = make_readable();
         }
-        self.texture_writes = texture_writes;
+        self.asked = now;
         (self.slot, self.bias)
     }
 }
@@ -345,14 +352,41 @@ struct BundleProofs {
 
 impl BundleProofs {
     #[inline]
-    fn steady_match(&self, other: &Self) -> bool {
-        if super::indirect_epoch_split() {
-            self.refresh_epoch == other.refresh_epoch
-                && self.texture_writes == other.texture_writes
-                && self.objects_emptied == other.objects_emptied
-        } else {
-            self == other
+    fn buffers_match(&self, other: &Self) -> bool {
+        self.refresh_epoch == other.refresh_epoch
+            && (super::indirect_epoch_split() || self.indirect_epoch == other.indirect_epoch)
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct BundleReads {
+    textures: Vec<usize>,
+    objects: bool,
+}
+
+impl BundleReads {
+    pub(super) fn clear(&mut self) {
+        self.textures.clear();
+        self.objects = false;
+    }
+
+    pub(super) fn note(&mut self, ready: Option<Readiness>) {
+        match ready {
+            Some(Readiness::Texture(texture)) => self.textures.push(texture),
+            Some(Readiness::Object) => self.objects = true,
+            _ => {}
         }
+    }
+
+    fn show(&mut self, reads: &BundleReads) {
+        self.textures.clear();
+        self.textures.extend_from_slice(&reads.textures);
+        self.objects = reads.objects;
+    }
+
+    fn still_ready(&self, since: &BundleProofs, now: &BundleProofs, still_ready: impl Fn(usize) -> bool) -> bool {
+        (since.objects_emptied == now.objects_emptied || !self.objects)
+            && (since.texture_writes == now.texture_writes || self.textures.iter().all(|&texture| still_ready(texture)))
     }
 }
 
@@ -361,19 +395,12 @@ struct BundleRecordWay {
     generation: u32,
     plan: u64,
     records: Vec<[u32; 8]>,
-    textures: Vec<usize>,
+    reads: BundleReads,
     first: u32,
     shifts: u32,
     proofs: BundleProofs,
     steady: bool,
     snapshots: bool,
-}
-
-impl BundleRecordWay {
-    fn show(&mut self, textures: &[usize]) {
-        self.textures.clear();
-        self.textures.extend_from_slice(textures);
-    }
 }
 
 #[derive(Clone, Default)]
@@ -435,14 +462,12 @@ impl BundleRecordCache {
         for (i, way) in set.ways.iter_mut().enumerate() {
             if way.generation == generation && way.plan == plan && way.records == records {
                 set.mru = i;
-                if way.steady {
-                    let caught_up = BundleProofs { texture_writes: proofs.texture_writes, ..way.proofs };
-                    if way.proofs.steady_match(&proofs)
-                        || caught_up.steady_match(&proofs) && way.textures.iter().all(|&texture| still_ready(texture))
-                    {
-                        way.proofs = caught_up;
-                        return Some(BundleHit::Whole(way.first, way.shifts));
-                    }
+                if way.steady
+                    && way.proofs.buffers_match(&proofs)
+                    && way.reads.still_ready(&way.proofs, &proofs, still_ready)
+                {
+                    way.proofs = BundleProofs { indirect_epoch: way.proofs.indirect_epoch, ..proofs };
+                    return Some(BundleHit::Whole(way.first, way.shifts));
                 }
                 if way.snapshots && way.proofs != proofs {
                     return None;
@@ -453,12 +478,12 @@ impl BundleRecordCache {
         None
     }
 
-    fn renew(&mut self, idx: usize, proofs: BundleProofs, steady: bool, textures: &[usize]) {
+    fn renew(&mut self, idx: usize, proofs: BundleProofs, steady: bool, reads: &BundleReads) {
         if let Some(set) = self.sets.as_mut().and_then(|sets| sets.get_mut(idx)) {
             let way = &mut set.ways[set.mru];
             way.proofs = proofs;
             way.steady = steady;
-            way.show(textures);
+            way.reads.show(reads);
         }
     }
 
@@ -467,7 +492,7 @@ impl BundleRecordCache {
         &mut self,
         idx: usize,
         plan: u64,
-        (records, textures): (&[[u32; 8]], &[usize]),
+        (records, reads): (&[[u32; 8]], &BundleReads),
         (first, shifts): (u32, u32),
         proofs: BundleProofs,
         steady: bool,
@@ -482,7 +507,7 @@ impl BundleRecordCache {
         way.plan = plan;
         way.records.clear();
         way.records.extend_from_slice(records);
-        way.show(textures);
+        way.reads.show(reads);
         way.first = first;
         way.shifts = shifts;
         way.proofs = proofs;
@@ -498,8 +523,9 @@ fn a_bundle_lapses_only_when_one_of_its_own_textures_is_written() {
     let mut cache = BundleRecordCache::default();
     cache.sync(BundleScope { list_id: 1, ..Default::default() });
     let at = |texture_writes| BundleProofs { texture_writes, ..Default::default() };
+    let shown = |textures: &[usize], objects| BundleReads { textures: textures.to_vec(), objects };
     let idx = BundleRecordCache::set(5, 0x40, &records);
-    cache.insert(idx, 5, (&records, &[0x10, 0x20]), (300, 9), at(1), true, false);
+    cache.insert(idx, 5, (&records, &shown(&[0x10, 0x20], false)), (300, 9), at(1), true, false);
     let whole = |hit: Option<BundleHit>| matches!(hit, Some(BundleHit::Whole(300, 9)));
     let views = |hit: Option<BundleHit>| matches!(hit, Some(BundleHit::Views(300, 9)));
     assert!(whole(cache.lookup(idx, 5, &records, at(1), |_| panic!("nothing was written"))));
@@ -508,9 +534,28 @@ fn a_bundle_lapses_only_when_one_of_its_own_textures_is_written() {
     assert!(whole(cache.lookup(idx, 5, &records, at(2), |_| panic!("already caught up"))));
     let refreshed = BundleProofs { refresh_epoch: 1, ..at(2) };
     assert!(views(cache.lookup(idx, 5, &records, refreshed, |_| true)));
-    cache.renew(idx, refreshed, true, &[0x30]);
+    cache.renew(idx, refreshed, true, &shown(&[0x30], false));
     assert!(whole(cache.lookup(idx, 5, &records, BundleProofs { texture_writes: 3, ..refreshed }, |texture| texture == 0x30)));
     assert!(cache.lookup(idx, 6, &records, refreshed, |_| true).is_none(), "another program's bundle");
+}
+
+#[cfg(test)]
+#[test]
+fn a_bundle_lapses_at_an_opened_buffer_object_only_when_it_shows_one() {
+    let records = [[1u32, 2, 3, 4, 5, 6, 7, 8]; 2];
+    let mut cache = BundleRecordCache::default();
+    cache.sync(BundleScope { list_id: 1, ..Default::default() });
+    let at = |objects_emptied| BundleProofs { objects_emptied, ..Default::default() };
+    let idx = BundleRecordCache::set(5, 0x40, &records);
+    for (objects, whole) in [(false, true), (true, false)] {
+        let mut reads = BundleReads::default();
+        reads.note(Some(Readiness::Read));
+        reads.note(objects.then_some(Readiness::Object));
+        cache.insert(idx, 5, (&records, &reads), (300, 9), at(1), true, false);
+        assert!(matches!(cache.lookup(idx, 5, &records, at(1), |_| false), Some(BundleHit::Whole(300, 9))));
+        assert_eq!(matches!(cache.lookup(idx, 5, &records, at(2), |_| false), Some(BundleHit::Whole(300, 9))), whole);
+        cache.clear();
+    }
 }
 
 pub(super) fn array_view(view: &View, expected: u8) -> Option<View> {
@@ -737,12 +782,12 @@ impl State {
             return self.promoted_null(ctx, into, encoded_shape, kind, PromotedNull::Described, steady_out, made);
         }
         let slot_key = (ctx.heap_key, r.i, r.generation, if uav { base_shape } else { encoded_shape });
+        let asked = self.asked_now(list);
         if into == Target::Single {
-            let texture_writes = list.texture_writes();
             if let Some(cached) = self.promoted.table_srv_slot_cache.get_mut(&slot_key).filter(|c| c.mip == mip) {
                 let answer = cached.reuse(
                     kind,
-                    texture_writes,
+                    asked,
                     |texture| still_ready(list, texture),
                     || readable(list, kind, &view, None),
                 );
@@ -762,7 +807,7 @@ impl State {
                         let index = taken.index();
                         let steady = readable(list, kind, taken.view(), Some(&taken));
                         let bias = if raw { u32::from(ctx.host.slot_shift(index)) } else { 0 };
-                        let binding = PromotedTableSlot { slot: index, bias, mip, steady, texture_writes };
+                        let binding = PromotedTableSlot { slot: index, bias, mip, steady, asked };
                         if steady.is_none() || uav {
                             *steady_out = false;
                         }
@@ -816,7 +861,7 @@ impl State {
             *steady_out = false;
         }
         if into != Target::Single {
-            self.promoted.note_bundle_texture(steady);
+            self.promoted.bundle_reads.note(steady);
         }
         if missed {
             *steady_out = false;
@@ -827,7 +872,7 @@ impl State {
             return Some((slot, bias));
         }
         if into == Target::Single {
-            let binding = PromotedTableSlot { slot, bias, mip, steady, texture_writes: list.texture_writes() };
+            let binding = PromotedTableSlot { slot, bias, mip, steady, asked };
             self.promoted.table_srv_slot_cache.insert(slot_key, binding);
         }
         Some((slot, bias))
@@ -847,11 +892,11 @@ impl State {
             return None;
         }
         let slot_key = (ctx.heap_key, r.i, r.generation, encoded_shape);
-        let texture_writes = list.texture_writes();
+        let now = self.asked_now(list);
         match into {
             Target::Single => {
                 let cached = self.promoted.table_srv_slot_cache.get(&slot_key)?;
-                if !cached.ready(texture_writes, |texture| still_ready(list, texture))
+                if !cached.ready(now, |texture| still_ready(list, texture))
                     || !crate::submission::descriptor::stage::fallback_mip_current(cached.mip)
                     || !crate::submission::descriptor::entry_stands(r.i, r.generation)
                 {
@@ -866,7 +911,7 @@ impl State {
                 let views = &self.promoted.bundle_views;
                 let found = views.made.get(&slot_key)?;
                 let lapsed = !crate::submission::descriptor::stage::fallback_mip_current(found.mip)
-                    || !stands(found.steady, found.texture_writes, texture_writes, |texture| still_ready(list, texture));
+                    || !stands(found.steady, found.asked, now, |texture| still_ready(list, texture));
                 let (k, at) = heap_place(found.at);
                 let heap = views.heaps.get(k)?;
                 if lapsed || !crate::submission::descriptor::entry_stands(r.i, r.generation) {
@@ -877,7 +922,7 @@ impl State {
                 };
                 ctx.host.copy_made(slot, from, found.shift, found.address);
                 let steady = found.steady;
-                self.promoted.note_bundle_texture(steady);
+                self.promoted.bundle_reads.note(steady);
                 Some((slot, 0))
             }
         }
@@ -913,7 +958,7 @@ impl State {
         kind: ResourceType,
     ) -> (Option<Readiness>, bool) {
         use crate::submission::descriptor::host::Held;
-        let texture_writes = list.texture_writes();
+        let asked = self.asked_now(list);
         let mip = crate::submission::descriptor::stage::fallback_mip_stamp(view);
         let views = &mut self.promoted.bundle_views;
         if let Some(found) = views.made.get_mut(&key)
@@ -925,11 +970,11 @@ impl State {
             };
             ctx.host.copy_made(slot, from, found.shift, found.address);
             if kind == ResourceType::Uav
-                || !stands(found.steady, found.texture_writes, texture_writes, |texture| still_ready(list, texture))
+                || !stands(found.steady, found.asked, asked, |texture| still_ready(list, texture))
             {
                 found.steady = readable(list, kind, view, None);
             }
-            found.texture_writes = texture_writes;
+            found.asked = asked;
             return (found.steady, false);
         }
         let Some((at, cpu)) = self.promoted.bundle_views.take() else {
@@ -942,7 +987,7 @@ impl State {
         }
         let steady = readable(list, kind, view, None);
         if !missed {
-            self.promoted.bundle_views.made.insert(key, BundleView { at, shift, address, mip, steady, texture_writes });
+            self.promoted.bundle_views.made.insert(key, BundleView { at, shift, address, mip, steady, asked });
         }
         (steady, missed)
     }
@@ -990,7 +1035,7 @@ impl State {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
             self.raw_at_list(ctx.host, slot, &shadow.buffer, shadow.direct_lease(), offset - bias, refresh_len + bias);
-            Some(Readiness::Read)
+            Some(if shadow.uploaded() { Readiness::Object } else { Readiness::Read })
         };
         Some((bias as u32, steady))
     }
@@ -1088,6 +1133,10 @@ impl State {
         }
     }
 
+    fn asked_now(&self, list: &HostList) -> Asked {
+        Asked { textures: list.texture_writes(), objects: self.seen.objects_emptied }
+    }
+
     fn bundle_scope(&self, list: &HostList, heap_key: usize) -> (BundleScope, BundleProofs) {
         let (list_id, refresh_epoch) = list.refresh_key();
         let scope = BundleScope {
@@ -1127,14 +1176,14 @@ impl State {
     }
 
     fn bundle_views_ready(&mut self, list: &HostList, records: &[[u32; 8]], kind: ResourceType) -> bool {
-        self.promoted.bundle_textures.clear();
+        self.promoted.bundle_reads.clear();
         let mut steady = true;
         for record in records {
             if let Some(view) = crate::submission::descriptor::recorded_view(record)
                 && !matches!(view, View::Constant(..))
             {
                 let ready = readable(list, kind, &view, None);
-                self.promoted.note_bundle_texture(ready);
+                self.promoted.bundle_reads.note(ready);
                 steady &= ready.is_some();
             }
         }
@@ -1171,15 +1220,15 @@ impl State {
                     if !ready || uav {
                         *steady_out = false;
                     }
-                    let Promoted { bundle_records, bundle_textures, .. } = &mut self.promoted;
-                    bundle_records.renew(idx, proofs, ready && !uav, bundle_textures);
+                    let Promoted { bundle_records, bundle_reads, .. } = &mut self.promoted;
+                    bundle_records.renew(idx, proofs, ready && !uav, bundle_reads);
                     *shifts_out |= shifts;
                     return Some(first);
                 }
                 None => pending = Some((scope, idx, proofs, records)),
             }
         }
-        self.promoted.bundle_textures.clear();
+        self.promoted.bundle_reads.clear();
         let count = u32::from(bundle.count);
         let first = self.bundle_run(ctx, count)?;
         let mut filled = [0u64; 4];
@@ -1213,8 +1262,8 @@ impl State {
             && !made.missed
             && self.bundle_scope(list, ctx.heap_key) == (scope, proofs)
         {
-            let Promoted { bundle_records, bundle_textures, .. } = &mut self.promoted;
-            let shown = (records, bundle_textures.as_slice());
+            let Promoted { bundle_records, bundle_reads, .. } = &mut self.promoted;
+            let shown = (records, &*bundle_reads);
             bundle_records.insert(idx, bundle.id, shown, (first, shifts), proofs, steady && !uav, made.snapshot);
         }
         Some(first)

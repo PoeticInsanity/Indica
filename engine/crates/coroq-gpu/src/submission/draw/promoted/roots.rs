@@ -8,7 +8,7 @@ use crate::submission::descriptor::View;
 
 use super::super::memo::Asker;
 use super::super::{Root, State};
-use super::CachedCbv;
+use super::{CachedCbv, CachedSrv};
 use super::sources::{PromotedNull, PromotedSource, hold_fed, promoted_mirror_source};
 
 pub(super) enum ConstantSource {
@@ -232,15 +232,22 @@ impl State {
         Some(gpu)
     }
 
-    fn cached_srv(&self, key: (u32, u32, u32)) -> Option<(u64, u32)> {
+    pub(super) fn cached_srv(&self, key: (u32, u32, u32)) -> Option<(u64, u32)> {
         let p = &self.promoted;
-        p.srv_gpu_cache.get(&key).or_else(|| p.srv_pad_gpu_cache.get(&key)).copied()
+        let found = p.srv_gpu_cache.get(&key).or_else(|| p.srv_pad_gpu_cache.get(&key))?;
+        found.object_asked.is_none_or(|asked| asked == self.seen.objects_emptied).then_some((found.gpu, found.bias))
     }
 
-    fn bind_srv_snapshot(&mut self, key: (u32, u32, u32), gpu: Option<u64>, steady_out: &mut bool) -> Option<(u64, u32)> {
+    fn bind_srv_snapshot(
+        &mut self,
+        key: (u32, u32, u32),
+        gpu: Option<u64>,
+        object_asked: Option<u64>,
+        steady_out: &mut bool,
+    ) -> Option<(u64, u32)> {
         match gpu {
             Some(va) if va != 0 => {
-                self.promoted.srv_pad_gpu_cache.insert(key, (va, 0));
+                self.promoted.srv_pad_gpu_cache.insert(key, CachedSrv { gpu: va, bias: 0, object_asked });
                 Some((va, 0))
             }
             _ => {
@@ -361,9 +368,9 @@ impl State {
         {
             let bias = (offset & 15) as u32;
             if len >= need && block_left >= need && offset >= u64::from(bias) && gpu >= u64::from(bias) {
-                let answer = (gpu - u64::from(bias), bias);
-                self.promoted.srv_gpu_cache.insert(cache_key, answer);
-                return Some(answer);
+                let gpu = gpu - u64::from(bias);
+                self.promoted.srv_gpu_cache.insert(cache_key, CachedSrv { gpu, bias, object_asked: None });
+                return Some((gpu, bias));
             }
             let copy_len = len.min(block_left).min(need) as usize;
             if copy_len > 0
@@ -400,7 +407,7 @@ impl State {
                 let copy_len = copy_len as usize;
                 unsafe { std::ptr::write_bytes(to.add(copy_len), 0, need as usize - copy_len) };
                 list.defer_fill(to, address as *const u8, copy_len, crate::host::StepFrom::FillTable);
-                return self.bind_srv_snapshot(cache_key, Some(sg), steady_out);
+                return self.bind_srv_snapshot(cache_key, Some(sg), None, steady_out);
             }
             if !direct
                 && shadow.pieces_buffer()
@@ -415,7 +422,7 @@ impl State {
                 let (bytes, padding) = scratch.split_at_mut(copy_len as usize);
                 if crate::host::read_title(from as *const u8, bytes) {
                     padding.fill(0);
-                    return self.bind_srv_snapshot(cache_key, Some(sg), steady_out);
+                    return self.bind_srv_snapshot(cache_key, Some(sg), None, steady_out);
                 }
             }
             if shadow.only_held() {
@@ -423,13 +430,14 @@ impl State {
             } else {
                 shadow.refresh(list, address, refresh_len, Ask::sized(Who::TableSrv, refresh_len));
             }
+            let object_asked = shadow.uploaded().then_some(self.seen.objects_emptied);
             if direct {
-                let answer = (gpu - u64::from(bias), bias);
-                self.promoted.srv_gpu_cache.insert(cache_key, answer);
-                return Some(answer);
+                let gpu = gpu - u64::from(bias);
+                self.promoted.srv_gpu_cache.insert(cache_key, CachedSrv { gpu, bias, object_asked });
+                return Some((gpu, bias));
             }
             let gpu = list.card_srv_padded(&shadow, address, copy_len, need);
-            return self.bind_srv_snapshot(cache_key, gpu, steady_out);
+            return self.bind_srv_snapshot(cache_key, gpu, object_asked, steady_out);
         }
         let why = match crate::submission::descriptor::host::buffer_range(&view) {
             Some((at, len)) if len != 0 && at.is_multiple_of(4) && !crate::memory::shadow::in_null_page(at) => {

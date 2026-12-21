@@ -10,7 +10,6 @@ use crate::host::{FastMap, HostList};
 use crate::pipeline::host::Stage;
 
 use super::State;
-use super::readable::Readiness;
 use super::roots::Arg;
 
 mod roots;
@@ -24,7 +23,7 @@ use stage_cache::{
     PROMOTED_STAGE_MAX_ARGS, PendingStage, PromotedStageArg, PromotedStageCache,
     PromotedStageEpoch, snapshot_promoted_slots,
 };
-use views::{BundleRecordCache, BundleViews, FedTableSrvCache, PromotedTableSlot};
+use views::{BundleReads, BundleRecordCache, BundleViews, FedTableSrvCache, PromotedTableSlot};
 
 fn stage_cache_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -64,6 +63,13 @@ struct CachedCbv {
     epoch: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CachedSrv {
+    gpu: u64,
+    bias: u32,
+    object_asked: Option<u64>,
+}
+
 #[derive(Default)]
 pub(super) struct Promoted {
     shifts: u32,
@@ -74,21 +80,21 @@ pub(super) struct Promoted {
     cbv_gpu_cache: FastMap<(u64, u32), CachedCbv>,
     cbv_pad_gpu_cache: FastMap<(u64, u32, u32, bool), u64>,
     const_raw_srv: FastMap<(usize, u64, u32), u32>,
-    srv_cache_key: (u64, u64, u64, u64),
-    srv_gpu_cache: FastMap<(u32, u32, u32), (u64, u32)>,
+    srv_cache_key: (u64, u64, u64),
+    srv_gpu_cache: FastMap<(u32, u32, u32), CachedSrv>,
     fed_srv_pad_cache: FastMap<(u64, u32, u32), u64>,
-    srv_pad_gpu_key: (u64, u64, u64, u64, u64),
-    srv_pad_gpu_cache: FastMap<(u32, u32, u32), (u64, u32)>,
+    srv_pad_gpu_key: (u64, u64, u64, u64),
+    srv_pad_gpu_cache: FastMap<(u32, u32, u32), CachedSrv>,
     fed_pad_gpu_cache: FastMap<(u64, u32, u32), u64>,
     fed_table_srv_cache: FedTableSrvCache,
-    table_srv_cache_key: (u64, u64, u64, u64, u64, u64),
+    table_srv_cache_key: (u64, u64, u64, u64, u64),
     table_srv_slot_cache: FastMap<(usize, u32, u32, u8), PromotedTableSlot>,
     placeholder_slots: FastMap<(usize, u32, u32, u8), (u32, u32)>,
-    placeholder_epoch: u64,
+    placeholder_epoch: (u64, u64),
     null_shape_slots: FastMap<(usize, u8), u32>,
     shapes: FastMap<(u32, u32), u8>,
     bundle_records: BundleRecordCache,
-    bundle_textures: Vec<usize>,
+    bundle_reads: BundleReads,
     bundle_views: BundleViews,
     bundle_slots: (usize, std::ops::Range<u32>),
     static_epoch: StaticEpoch,
@@ -119,7 +125,7 @@ impl Promoted {
         self.table_srv_slot_cache.reuse();
         self.bundle_views.clear();
         self.placeholder_slots.reuse();
-        self.placeholder_epoch = 0;
+        self.placeholder_epoch = Default::default();
         self.null_shape_slots.reuse();
         if self.shapes.len() > SHAPES_MOST {
             self.shapes.clear();
@@ -136,12 +142,6 @@ impl Promoted {
 
     pub(super) fn shifts(&self) -> u32 {
         self.shifts
-    }
-
-    fn note_bundle_texture(&mut self, steady: Option<Readiness>) {
-        if let Some(Readiness::Texture(texture)) = steady {
-            self.bundle_textures.push(texture);
-        }
     }
 
     fn fixed_data_lapsed(&mut self, compute: bool, param: u32, kind: Arg, reads_volatile: bool) -> bool {
@@ -406,13 +406,13 @@ impl State {
 
     fn prepare_srv_cache(&mut self, refresh: (u64, u64), indirect_epoch: u64, seq: u64) {
         let p = &mut self.promoted;
-        let key = (refresh.0, refresh.1, seq, self.seen.objects_emptied);
+        let key = (refresh.0, refresh.1, seq);
         if p.srv_cache_key != key {
             p.srv_cache_key = key;
             p.srv_gpu_cache.clear();
             p.fed_srv_pad_cache.clear();
         }
-        let pad_key = (key.0, key.1, indirect_epoch, key.2, key.3);
+        let pad_key = (key.0, key.1, indirect_epoch, key.2);
         if p.srv_pad_gpu_key != pad_key {
             p.srv_pad_gpu_key = pad_key;
             p.srv_pad_gpu_cache.clear();
@@ -422,12 +422,12 @@ impl State {
 
     fn prepare_table_srv_cache(&mut self, refresh: (u64, u64), seq: u64, moved: u64) {
         let p = &mut self.promoted;
-        let key = (refresh.0, refresh.1, seq, self.seen.objects_emptied, moved, self.live.serial());
-        let published = crate::submission::descriptor::stage::published();
+        let key = (refresh.0, refresh.1, seq, moved, self.live.serial());
+        let missed = (crate::submission::descriptor::stage::published(), self.seen.objects_emptied);
         let changed = p.table_srv_cache_key != key;
-        if changed || p.placeholder_epoch != published {
+        if changed || p.placeholder_epoch != missed {
             p.placeholder_slots.clear();
-            p.placeholder_epoch = published;
+            p.placeholder_epoch = missed;
         }
         if changed {
             p.table_srv_cache_key = key;
