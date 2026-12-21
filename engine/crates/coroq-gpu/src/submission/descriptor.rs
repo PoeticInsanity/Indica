@@ -3,6 +3,8 @@
 
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+use std::time::{Duration, Instant};
+
 use crate::device::object::{self, DESCRIPTOR_HEAP, E_INVALIDARG, HRESULT, Iid, Object, Table, This, guid};
 use crate::textures::resource::{Memory, PAGEABLE_IIDS};
 
@@ -58,8 +60,72 @@ pub(crate) struct Heap {
     desc: HeapDesc,
     pub(crate) start: u64,
     memory: Option<Memory>,
-    host: std::sync::OnceLock<Option<host::HostHeap>>,
-    pending: std::sync::Mutex<Vec<u32>>,
+    host: std::sync::OnceLock<host::HostHeap>,
+    pending: std::sync::Mutex<PendingWrites>,
+}
+
+const HEAP_RETRY_AFTER: Duration = Duration::from_secs(1);
+
+fn heap_retry() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !matches!(
+            std::env::var("COROQ_DESCRIPTOR_HEAP_RETRY").ok().as_deref().map(str::trim),
+            Some("0" | "off" | "false")
+        );
+        tracing::info!(
+            on,
+            "host descriptor heaps: {} (COROQ_DESCRIPTOR_HEAP_RETRY)",
+            if on {
+                "one that could not be made is tried again a second later, with the writes it missed"
+            } else {
+                "one that could not be made stays missing and the draws that bind it are dropped"
+            }
+        );
+        on
+    })
+}
+
+#[derive(Default)]
+struct PendingWrites {
+    slots: Vec<u32>,
+    retry: Option<Box<HeapRetry>>,
+}
+
+struct HeapRetry {
+    seen: crate::host::FastSet<u32>,
+    next: Option<Instant>,
+}
+
+impl PendingWrites {
+    fn failed(&mut self, now: Instant, again: bool) {
+        if !again {
+            self.slots = Vec::new();
+            self.retry = Some(Box::new(HeapRetry { seen: Default::default(), next: None }));
+        } else if let Some(retry) = &mut self.retry {
+            retry.next = Some(now + HEAP_RETRY_AFTER);
+        } else {
+            let mut seen = crate::host::FastSet::default();
+            self.slots.retain(|&i| seen.insert(i));
+            self.retry = Some(Box::new(HeapRetry { seen, next: Some(now) }));
+        }
+    }
+
+    fn waits(&self, now: Instant) -> bool {
+        self.retry.as_ref().is_some_and(|retry| retry.next.is_none_or(|next| now < next))
+    }
+
+    fn queue(&mut self, index: u32) {
+        match &mut self.retry {
+            None => self.slots.push(index),
+            Some(retry) if retry.next.is_none() => {}
+            Some(retry) => {
+                if retry.seen.insert(index) {
+                    self.slots.push(index);
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn heap<'a>(this: This) -> &'a Heap {
@@ -73,22 +139,47 @@ impl Heap {
 
     pub(crate) fn host(&self) -> Option<&host::HostHeap> {
         if let Some(h) = self.host.get() {
-            return h.as_ref();
+            return Some(h);
+        }
+        self.host_with(Instant::now, heap_retry(), host::HostHeap::new)
+    }
+
+    fn host_after_replay(&self) -> Option<&host::HostHeap> {
+        if let Some(h) = self.host.get() {
+            return Some(h);
+        }
+        let _pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
+        self.host.get()
+    }
+
+    fn host_with(
+        &self,
+        now: impl Fn() -> Instant,
+        again: bool,
+        make: impl FnOnce(bool, u32) -> Option<host::HostHeap>,
+    ) -> Option<&host::HostHeap> {
+        if let Some(h) = self.host.get() {
+            return Some(h);
         }
         if !self.desc.shader_visible() {
             return None;
         }
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        self.host
-            .get_or_init(|| {
-                let step = u64::from(increment(self.desc.kind)?);
-                let h = host::HostHeap::new(self.samplers(), self.desc.count)?;
-                for i in pending.drain(..) {
-                    h.mirror(i, self.start + u64::from(i) * step, false);
-                }
-                Some(h)
-            })
-            .as_ref()
+        if let Some(h) = self.host.get() {
+            return Some(h);
+        }
+        let step = u64::from(increment(self.desc.kind)?);
+        if pending.waits(now()) {
+            return None;
+        }
+        let Some(h) = make(self.samplers(), self.desc.count) else {
+            pending.failed(now(), again);
+            return None;
+        };
+        for i in std::mem::take(&mut *pending).slots {
+            h.mirror(i, self.start + u64::from(i) * step, false);
+        }
+        Some(self.host.get_or_init(|| h))
     }
 
     pub(crate) fn handle(&self, index: u32) -> Option<u64> {
@@ -243,20 +334,22 @@ fn mirror_in(handle: u64, by: host::By, batch: Option<&mut host::RemakeBatch>) {
     let Some((heap, index)) = shader_slot(handle) else {
         return;
     };
+    with_host_slot(heap, index, |host| {
+        host.mirror_in(index, handle, by, batch);
+    });
+}
+
+fn with_host_slot(heap: &Heap, index: u32, f: impl FnOnce(&host::HostHeap)) {
     if let Some(host) = heap.host.get() {
-        if let Some(host) = host {
-            host.mirror_in(index, handle, by, batch);
-        }
+        f(host);
         return;
     }
     let mut pending = heap.pending.lock().unwrap_or_else(|e| e.into_inner());
     match heap.host.get() {
-        None => pending.push(index),
+        None => pending.queue(index),
         Some(host) => {
             drop(pending);
-            if let Some(host) = host {
-                host.mirror_in(index, handle, by, batch);
-            }
+            f(host);
         }
     }
 }
@@ -278,7 +371,7 @@ pub(crate) fn remake_batch(handles: &[u64], by: host::By) {
         let Some((heap, index)) = shader_slot(handle) else {
             continue;
         };
-        if let Some(Some(host)) = heap.host.get() {
+        if let Some(host) = heap.host.get() {
             host.remake(index, handle, by, Some(&mut batch));
         }
     }
@@ -290,7 +383,7 @@ pub fn view_slot_freeing(handle: u64) {
 
 pub fn view_slot_freed(handle: u64) {
     if let Some((heap, index)) = shader_slot(handle)
-        && let Some(Some(host)) = heap.host.get()
+        && let Some(host) = heap.host_after_replay()
     {
         host.buffer_slot_freed(index);
     }
@@ -298,10 +391,10 @@ pub fn view_slot_freed(handle: u64) {
 
 pub(crate) fn view_slot_returning(handle: u64) {
     if let Some((heap, index)) = shader_slot(handle)
-        && let Some(Some(host)) = heap.host.get()
+        && let Some(host) = heap.host_after_replay()
         && (host.returned(index) || host.keeps(index))
     {
-        mirror_now(handle);
+        host.mirror_in(index, handle, host::By::Drain, None);
     }
 }
 
@@ -309,7 +402,7 @@ pub(crate) fn remake(handle: u64, by: host::By) {
     let Some((heap, index)) = shader_slot(handle) else {
         return;
     };
-    if let Some(Some(host)) = heap.host.get() {
+    if let Some(host) = heap.host.get() {
         host.remake(index, handle, by, None);
     }
 }
@@ -325,7 +418,7 @@ pub(crate) fn remake_samplers() -> u32 {
         if !heap.samplers() {
             continue;
         }
-        let Some(Some(host)) = heap.host.get() else {
+        let Some(host) = heap.host.get() else {
             continue;
         };
         for index in 0..heap.desc.count {
@@ -359,8 +452,8 @@ pub(crate) fn unmake_shown(handle: u64, texture: &windows::Win32::Graphics::Dire
         return false;
     };
     match heap.host.get() {
-        Some(Some(host)) => host.unmake_shown(index, handle, texture),
-        _ => false,
+        Some(host) => host.unmake_shown(index, handle, texture),
+        None => false,
     }
 }
 
@@ -386,7 +479,7 @@ impl DynamicRun {
 pub(crate) fn release_dynamic(run: DynamicRun) {
     let heaps = SHADER_HEAPS.read();
     if heaps.iter().any(|&(_, _, h)| h == run.heap)
-        && let Some(Some(host)) = unsafe { &*(run.heap as *const Heap) }.host.get()
+        && let Some(host) = unsafe { &*(run.heap as *const Heap) }.host.get()
     {
         host.release(run.serial, run.first, run.n);
     }
@@ -398,10 +491,10 @@ impl Drop for Heap {
             let at = std::ptr::from_ref::<Heap>(self) as usize;
             shader_heaps_change(|heaps| heaps.retain(|&(_, _, h)| h != at));
         }
-        if let Some(Some(host)) = self.host.get() {
+        if let Some(host) = self.host.get() {
             host_heap_gone(std::ptr::from_ref(host) as usize);
         }
-        if let Some(Some(host)) = self.host.take() {
+        if let Some(host) = self.host.take() {
             crate::host::retire(host);
         }
     }
@@ -1267,7 +1360,7 @@ pub(crate) fn make_waiting() {
                 Some(View::Shader(r, _) | View::Unordered(r, _, _)) => r == resource,
                 _ => false,
             };
-            if same && let Some(Some(host)) = heap.host.get() {
+            if same && let Some(host) = heap.host.get() {
                 host.mirror(index, handle, true);
             }
         }
@@ -1734,19 +1827,16 @@ fn apart_from_makings(handle: u64, f: impl FnOnce()) -> bool {
         return false;
     };
     if let Some(host) = heap.host.get() {
-        match host {
-            Some(host) => host.apart(index, f),
-            None => f(),
-        }
+        host.apart(index, f);
         return true;
     }
     let pending = heap.pending.lock().unwrap_or_else(|e| e.into_inner());
     match heap.host.get() {
-        Some(Some(host)) => {
+        Some(host) => {
             drop(pending);
             host.apart(index, f);
         }
-        _ => f(),
+        None => f(),
     }
     true
 }
@@ -2008,5 +2098,74 @@ mod snapshot_tests {
         assert_eq!(heaps.find(0, &mut snapshot), Some(2));
         heaps.change(|ranges| ranges.clear());
         assert_eq!(heaps.find(0, &mut snapshot), None);
+    }
+}
+
+#[cfg(test)]
+mod heap_retry_tests {
+    use super::{HEAP_RETRY_AFTER, test_view_heap, with_host_slot};
+    use std::time::Instant;
+
+    #[test]
+    fn failed_creation_keeps_the_queued_writes_for_a_retry() {
+        let heap = test_view_heap();
+        let mut attempts = 0;
+        for i in [3, 5] {
+            with_host_slot(&heap, i, |_| panic!("no host heap yet"));
+            let made = heap.host_with(Instant::now, true, |_, _| {
+                attempts += 1;
+                None
+            });
+            assert!(made.is_none());
+            assert!(heap.host_after_replay().is_none());
+        }
+        assert_eq!(attempts, 2);
+        assert_eq!(heap.pending.lock().unwrap().slots, [3, 5]);
+    }
+
+    #[test]
+    fn lasting_failure_bounds_the_tries_and_the_repeated_writes() {
+        let heap = test_view_heap();
+        let start = Instant::now();
+        let mut attempts = 0;
+        for _ in 0..1024 {
+            for i in [5, 6, 3] {
+                with_host_slot(&heap, i, |_| unreachable!());
+            }
+            let made = heap.host_with(|| start, true, |_, _| {
+                attempts += 1;
+                None
+            });
+            assert!(made.is_none());
+        }
+        assert_eq!(attempts, 2);
+        assert_eq!(heap.pending.lock().unwrap().slots, [5, 6, 3]);
+        let made = heap.host_with(|| start + HEAP_RETRY_AFTER, true, |_, _| {
+            attempts += 1;
+            None
+        });
+        assert!(made.is_none());
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn without_retry_a_failed_creation_is_final_and_keeps_nothing() {
+        let heap = test_view_heap();
+        let start = Instant::now();
+        let mut attempts = 0;
+        with_host_slot(&heap, 4, |_| unreachable!());
+        for later in [0, 1, 3600] {
+            for i in [4, 7] {
+                with_host_slot(&heap, i, |_| unreachable!());
+            }
+            let at = start + HEAP_RETRY_AFTER * later;
+            let made = heap.host_with(|| at, false, |_, _| {
+                attempts += 1;
+                None
+            });
+            assert!(made.is_none());
+            assert!(heap.pending.lock().unwrap().slots.is_empty());
+        }
+        assert_eq!(attempts, 1);
     }
 }

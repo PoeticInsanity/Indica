@@ -258,12 +258,6 @@ impl HostHeap {
         };
         tracing::debug!(count, sampler, "host descriptor heap: made");
         let gpu = unsafe { heap.GetGPUDescriptorHandleForHeapStart().ptr };
-        HEAP_SPANS.lock().unwrap_or_else(|e| e.into_inner()).push((
-            gpu,
-            u64::from(size) * u64::from(step),
-            u64::from(step),
-            sampler,
-        ));
         let table = |what: &'static str, per_slot: u64| {
             (!sampler)
                 .then(|| {
@@ -333,9 +327,15 @@ impl HostHeap {
                 .collect(),
         };
         let started = std::time::Instant::now();
-        if let Err(e) = h.fill_null(kind, null_fill_count(sampler, count, size)) {
-            tracing::warn!(error = %e, "host descriptor heap: its slots not made null");
-        }
+        h.fill_null(kind, null_fill_count(sampler, count, size))
+            .inspect_err(|e| tracing::warn!(error = %e, count, sampler, "host descriptor heap: its slots not made null, the heap is not used"))
+            .ok()?;
+        HEAP_SPANS.lock().unwrap_or_else(|e| e.into_inner()).push((
+            gpu,
+            u64::from(size) * u64::from(step),
+            u64::from(step),
+            sampler,
+        ));
         tracing::debug!(ms = started.elapsed().as_millis(), "host descriptor heap: its slots made null");
         if !sampler {
             let (shifts, addresses) = (h.shifts.clone(), h.addresses.clone());

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use coroq_shader::RootType;
-use windows::Win32::Graphics::Direct3D12::ID3D12DescriptorHeap;
 use windows::core::Interface;
 
 use crate::device::object::This;
@@ -48,6 +47,23 @@ fn writes_move_epoch(p: &HostPipeline, compute: bool) -> bool {
 }
 
 impl State {
+    fn bind_heaps<T>(&mut self, mut resolve: impl FnMut(usize) -> Option<T>, bind: impl FnOnce(&[Option<T>])) -> bool {
+        if self.host_heaps == self.heaps {
+            return true;
+        }
+        let mut heaps = [None, None];
+        let mut count = 0;
+        for h in self.heaps.into_iter().filter(|&h| h != 0) {
+            let Some(heap) = resolve(h) else { return false };
+            heaps[count] = Some(heap);
+            count += 1;
+        }
+        bind(&heaps[..count]);
+        self.host_heaps = self.heaps;
+        self.host_roots = [0; 2];
+        true
+    }
+
     pub(crate) fn bind(&mut self, list: &HostList, p: &HostPipeline, compute: bool) -> bool {
         let _zone = coroq_telemetry::zone_fine!("draw: bind (pipeline, roots, tables)");
         if list.pass_state_left() {
@@ -74,26 +90,15 @@ impl State {
         CAST_USE.with_borrow_mut(CastUse::clear);
         #[cfg(feature = "diagnostics")]
         self.watch_picks(p, compute);
-        if self.host_heaps != self.heaps {
-            let heaps = self.heaps.iter().filter(|&&h| h != 0)
-                .filter_map(|&h| crate::submission::descriptor::heap(h as This).host())
-                .map(|h| Some(h.heap.clone()));
-            if crate::submission::tablefill::plan::enabled() {
-                let mut pair = [None, None];
-                let mut n = 0;
-                for heap in heaps {
-                    pair[n] = heap;
-                    n += 1;
-                }
-                pair[..n].iter().flatten().for_each(|h| list.keep(h));
-                l.set_heaps(&pair[..n], true);
-            } else {
-                let heaps: Vec<Option<ID3D12DescriptorHeap>> = heaps.collect();
+        if !self.bind_heaps(
+            |h| Some(crate::submission::descriptor::heap(h as This).host()?.heap.clone()),
+            |heaps| {
                 heaps.iter().flatten().for_each(|h| list.keep(h));
-                l.set_heaps(&heaps, false);
-            }
-            self.host_heaps = self.heaps;
-            self.host_roots = [0; 2];
+                l.set_heaps(heaps, crate::submission::tablefill::plan::enabled());
+            },
+        ) {
+            once!("draw: dropped, a descriptor heap it binds has no host heap yet");
+            return false;
         }
         let root = p.root.as_raw() as usize;
         if self.host_roots[usize::from(compute)] != root {
@@ -521,5 +526,33 @@ impl State {
         self.scratch.addresses = addresses;
         self.scratch.constants = constants;
         ready
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::State;
+
+    #[test]
+    fn an_incomplete_heap_bind_is_not_kept() {
+        let mut state = State::default();
+        state.host_heaps = [1, 2];
+        state.host_roots = [3, 4];
+        state.heaps = [5, 6];
+        for missing in [5, 6] {
+            assert!(!state.bind_heaps(|h| (h != missing).then_some(h), |_| panic!("a partial bind")));
+            assert_eq!(state.host_heaps, [1, 2]);
+            assert_eq!(state.host_roots, [3, 4]);
+        }
+        assert!(state.bind_heaps(Some, |heaps| assert_eq!(heaps, &[Some(5), Some(6)])));
+        assert_eq!(state.host_heaps, [5, 6]);
+        assert_eq!(state.host_roots, [0; 2]);
+        state.host_roots = [7, 8];
+        assert!(state.bind_heaps::<usize>(|_| panic!("already bound"), |_| panic!("a repeated bind")));
+        assert_eq!(state.host_roots, [7, 8]);
+        state.heaps = [0, 6];
+        assert!(state.bind_heaps(Some, |heaps| assert_eq!(heaps, &[Some(6)])));
+        state.heaps = [0, 0];
+        assert!(state.bind_heaps(Some, |heaps| assert!(heaps.is_empty())));
     }
 }
