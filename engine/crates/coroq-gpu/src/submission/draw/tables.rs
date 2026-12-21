@@ -785,18 +785,8 @@ impl State {
                         .then(|| built.before[i]);
                     let was_bytes = from_before && built.before_bytes.get(next_bytes) == Some(&k);
                     next_bytes += usize::from(was_bytes);
-                    let carries = |old: u32| match Own::of(old) {
-                        Own::None => true,
-                        Own::Place => {
-                            was_bytes
-                                || built.words[k as usize]
-                                    & coroq_shader::emit::CONSTANTS_IN_HEAP
-                                    != 0
-                        }
-                        Own::View | Own::Refused => false,
-                    };
                     let kept = match before {
-                        Some(old) if carries(old) => {
+                        Some(old) if carries(old, built.words[k as usize], was_bytes, host.title_null()) => {
                             #[cfg(feature = "diagnostics")]
                             self.carry_checked(
                                 list,
@@ -821,7 +811,7 @@ impl State {
                             carried += 1;
                             continue;
                         }
-                        Some(old) if Own::of(old) != Own::Place => {
+                        Some(old) if matches!(Own::of(old), Own::View | Own::Refused) => {
                             Some((Own::of(old), built.words[k as usize]))
                         }
                         _ => None,
@@ -1092,6 +1082,14 @@ fn half_twins(
     twins
 }
 
+fn carries(old: u32, word: u32, was_bytes: bool, null: u32) -> bool {
+    match Own::of(old) {
+        Own::None => word != null,
+        Own::Place => was_bytes || word & coroq_shader::emit::CONSTANTS_IN_HEAP != 0,
+        Own::View | Own::Refused => false,
+    }
+}
+
 fn entry_kind(entry: u32) -> ResourceType {
     match entry >> crate::submission::tablefill::CLASS_SHIFT & 3 {
         crate::submission::tablefill::SRV => ResourceType::Srv,
@@ -1331,5 +1329,33 @@ impl Held {
     fn agree(self) -> bool {
         let words = self.count.max(1) as usize;
         self.records == self.entries && self.words == words && self.at == words
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OWN_SHIFT, Own, carries};
+
+    const NULL: u32 = 99;
+
+    fn entry(own: Own) -> u32 {
+        (own as u32) << OWN_SHIFT
+    }
+
+    #[test]
+    fn a_null_answer_is_looked_for_again_at_the_next_table() {
+        assert!(!carries(entry(Own::None), NULL, false, NULL));
+        assert!(carries(entry(Own::None), 12, false, NULL));
+    }
+
+    #[test]
+    fn only_places_in_the_heap_and_named_slots_are_carried() {
+        let in_heap = coroq_shader::emit::CONSTANTS_IN_HEAP | 4;
+        assert!(carries(entry(Own::Place), in_heap, false, NULL));
+        assert!(carries(entry(Own::Place), 12, true, NULL));
+        assert!(!carries(entry(Own::Place), 12, false, NULL));
+        for own in [Own::View, Own::Refused] {
+            assert!(!carries(entry(own), 12, false, NULL));
+        }
     }
 }
