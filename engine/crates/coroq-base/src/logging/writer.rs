@@ -412,7 +412,7 @@ fn drain(rx: Receiver<LogMsg>, dropped: &AtomicU64, written: &AtomicU64, stderr:
                         let _ = file.flush();
                     }
                     let _ = stderr.write_all(&line);
-                    break;
+                    continue;
                 }
                 LogMsg::Flush(done) => {
                     ack = Some(done);

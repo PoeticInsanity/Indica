@@ -297,3 +297,38 @@ fn flush_and_shutdown_write_out_the_session_log() {
         assert!(fs::read_to_string(dir.0.join("engine.log")).unwrap().contains("before flush"));
     }
 }
+
+#[test]
+fn a_flush_behind_an_urgent_line_is_answered_in_the_same_pass() {
+    struct FlushProbe<'a> {
+        ack: Receiver<()>,
+        ack_seen: &'a mut Vec<bool>,
+        output: &'a mut Vec<u8>,
+    }
+
+    impl Write for FlushProbe<'_> {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.output.write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            self.ack_seen.push(self.ack.try_recv().is_ok());
+            Ok(())
+        }
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (ack, done) = std::sync::mpsc::sync_channel(1);
+    tx.send(LogMsg::Urgent(Arc::new(Mutex::new(Some(b"urgent error\n".to_vec()))), false)).unwrap();
+    tx.send(LogMsg::Line(b"tail\n".to_vec(), false)).unwrap();
+    tx.send(LogMsg::Flush(ack)).unwrap();
+    drop(tx);
+
+    let mut ack_seen = Vec::new();
+    let mut output = Vec::new();
+    let written = AtomicU64::new(0);
+    drain(rx, &AtomicU64::new(0), &written, FlushProbe { ack: done, ack_seen: &mut ack_seen, output: &mut output }, None);
+    assert_eq!(ack_seen, [false, true]);
+    assert_eq!(output, b"urgent error\ntail\n");
+    assert_eq!(written.load(Ordering::Relaxed), 2);
+}
