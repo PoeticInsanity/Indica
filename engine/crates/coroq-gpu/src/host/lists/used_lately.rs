@@ -4,6 +4,8 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, AtomicU32, AtomicUsize, Ordering::Relaxed};
 
+use super::super::states::{TEXTURE_WRITE_MASK, use_class};
+
 pub(super) const SETS: usize = 64;
 
 #[inline(always)]
@@ -120,6 +122,10 @@ pub(super) fn note_use(
     (before, new)
 }
 
+pub(super) fn still_reads(last: u32, seen: u32, wanted: u32) -> bool {
+    last == use_class(wanted) && wanted & TEXTURE_WRITE_MASK == 0 && seen & wanted == wanted
+}
+
 fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -155,6 +161,26 @@ mod tests {
         assert!(!set.hit(b, 4) && set.hit(c, 3));
         set.clear();
         assert!(!set.hit(c, 3));
+    }
+
+    #[test]
+    fn a_read_stands_until_its_own_texture_is_written() {
+        const READ: u32 = 0x40 | 0x80;
+        const COPY_SOURCE: u32 = 0x800;
+        const UNORDERED: u32 = 0x8;
+        let (mut last, mut seen, mut written) = (0, 0, false);
+        let mut note = |wanted: u32| {
+            let write = wanted & TEXTURE_WRITE_MASK != 0;
+            note_use(&mut last, &mut seen, &mut written, wanted, write, use_class(wanted));
+            still_reads(last, seen, READ)
+        };
+        assert!(note(READ));
+        assert!(note(COPY_SOURCE), "another read leaves the first one standing");
+        assert!(!note(UNORDERED));
+        assert!(!note(COPY_SOURCE), "a read of another kind does not stand for it");
+        assert!(note(READ));
+        assert!(!still_reads(0, 0, READ));
+        assert!(!still_reads(UNORDERED, UNORDERED, UNORDERED), "a write is noted at every use");
     }
 
     #[test]

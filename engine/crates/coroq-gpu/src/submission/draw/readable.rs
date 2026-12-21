@@ -22,17 +22,34 @@ pub(super) enum Readiness {
     Any,
     Held { writes: bool },
     Object,
-    Texture,
+    Texture(usize),
 }
 
 impl Readiness {
     pub(super) fn lasts(self) -> Lasts {
         match self {
-            Readiness::Read | Readiness::Any | Readiness::Texture => Lasts::Counts,
+            Readiness::Read | Readiness::Any | Readiness::Texture(_) => Lasts::Counts,
             Readiness::Held { .. } => Lasts::List,
             Readiness::Object => Lasts::Opening,
         }
     }
+}
+
+pub(super) fn still_ready(list: &HostList, texture: usize) -> bool {
+    own_writes_only() && list.still_reads(texture, SHADER_READ)
+}
+
+fn own_writes_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_TEXTURE_OWN_WRITES").as_deref().map(str::trim) != Ok("0");
+        tracing::info!(
+            on,
+            "draws: a promoted view of a texture is asked again after {} (COROQ_TEXTURE_OWN_WRITES)",
+            if on { "a write of that texture" } else { "a write of any texture of its list" }
+        );
+        on
+    })
 }
 
 pub(super) fn answer_validity(steady: Option<Readiness>) -> Lasts {
@@ -232,7 +249,7 @@ pub(super) fn readable(
                 if !read_through
                     && stays_readable(side, placed.is_some(), copy.flags(), copy.rest(), depth_read_sticky())
                 {
-                    steady = Some(Readiness::Texture);
+                    steady = Some(Readiness::Texture(std::sync::Arc::as_ptr(copy) as usize));
                 }
             }
             #[cfg(feature = "diagnostics")]

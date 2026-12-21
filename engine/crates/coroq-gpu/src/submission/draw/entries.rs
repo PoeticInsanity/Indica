@@ -125,7 +125,7 @@ impl Seen {
                     self.texture.set(n);
                 }
             }
-            Readiness::Texture => {
+            Readiness::Texture(_) => {
                 self.textures_now(list);
                 self.texture.set(n);
             }

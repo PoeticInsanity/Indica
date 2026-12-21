@@ -10,6 +10,7 @@ use crate::host::{FastMap, HostList};
 use crate::pipeline::host::Stage;
 
 use super::State;
+use super::readable::Readiness;
 use super::roots::Arg;
 
 mod roots;
@@ -87,6 +88,7 @@ pub(super) struct Promoted {
     null_shape_slots: FastMap<(usize, u8), u32>,
     shapes: FastMap<(u32, u32), u8>,
     bundle_records: BundleRecordCache,
+    bundle_textures: Vec<usize>,
     bundle_views: BundleViews,
     bundle_slots: (usize, std::ops::Range<u32>),
     static_epoch: StaticEpoch,
@@ -134,6 +136,12 @@ impl Promoted {
 
     pub(super) fn shifts(&self) -> u32 {
         self.shifts
+    }
+
+    fn note_bundle_texture(&mut self, steady: Option<Readiness>) {
+        if let Some(Readiness::Texture(texture)) = steady {
+            self.bundle_textures.push(texture);
+        }
     }
 
     fn begin_list(&mut self, list_id: u64) {

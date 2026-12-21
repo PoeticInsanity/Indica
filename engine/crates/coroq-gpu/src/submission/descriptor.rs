@@ -1736,6 +1736,10 @@ pub(crate) fn view(handle: u64) -> Option<View> {
     view_at(i, generation)
 }
 
+pub(crate) fn recorded_view(&[tag, i, generation, ..]: &[u32; 8]) -> Option<View> {
+    if tag == VIEW_TAG { view_at(i, generation) } else { None }
+}
+
 pub(crate) fn placed_address(i: u32, generation: u32) -> Option<u64> {
     (generation >> KIND_SHIFT == PLACED).then(|| payload(i, generation) & ((1 << PLACED_ADDRESS_BITS) - 1))
 }

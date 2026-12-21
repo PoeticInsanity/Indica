@@ -101,7 +101,7 @@ pub(crate) struct Repeat {
 }
 
 pub(super) struct ListTexture {
-    _copy: std::sync::Arc<crate::textures::resource::HostTexture>,
+    copy: std::sync::Arc<crate::textures::resource::HostTexture>,
     last: u32,
     seen: u32,
     pub(super) write: bool,
@@ -111,7 +111,11 @@ pub(super) struct ListTexture {
 
 impl ListTexture {
     pub(super) fn of(copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> ListTexture {
-        ListTexture { _copy: copy.clone(), last: 0, seen: 0, write: false, writes: 0, copied_from: (0, 0) }
+        ListTexture { copy: copy.clone(), last: 0, seen: 0, write: false, writes: 0, copied_from: (0, 0) }
+    }
+
+    fn still_reads(&self, wanted: u32) -> bool {
+        self.copy.rest().is_none() && used_lately::still_reads(self.last, self.seen, wanted)
     }
 }
 
@@ -788,6 +792,11 @@ impl HostList {
 
     pub(crate) fn texture_writes(&self) -> u64 {
         self.texture_writes.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn still_reads(&self, copy: usize, wanted: u32) -> bool {
+        self.used_lately.holds(copy, wanted)
+            || self.named.lock().unwrap_or_else(|e| e.into_inner()).get(&copy).is_some_and(|n| n.still_reads(wanted))
     }
 
     pub(crate) fn last_use(&self, copy: &std::sync::Arc<crate::textures::resource::HostTexture>) -> Option<u32> {
