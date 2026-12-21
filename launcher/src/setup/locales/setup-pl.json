@@ -1,12 +1,15 @@
 {
   "windowInstall": "Instalator Coroq",
   "windowUninstall": "Odinstaluj Coroq",
-  "installSubtitle": "Instalacja · wersja {0}",
-  "uninstallSubtitle": "Dezinstalacja · wersja {0}",
+  "installSubtitle": "Instalacja, wersja {0}",
+  "uninstallSubtitle": "Dezinstalacja, wersja {0}",
   "language": "Język",
   "welcomeTitle": "Zainstaluj Coroq",
   "updateTitle": "Zaktualizuj Coroq",
   "reinstallTitle": "Zainstaluj ponownie Coroq",
+  "installAsk": "Zainstalować Coroq {0} na tym PC?",
+  "updateAsk": "Zaktualizować Coroq {1} do {0}?",
+  "reinstallAsk": "Zainstalować ponownie Coroq {0}?",
   "chooseTarget": "Którą instalację zaktualizować?",
   "chooseMine": "Moja instalacja",
   "chooseEveryone": "Instalacja dla wszystkich użytkowników",
@@ -26,7 +29,7 @@
   "folderTitle": "Folder instalacji",
   "change": "Zmień…",
   "folderPick": "Wybierz miejsce instalacji Coroq",
-  "space": "Potrzeba: {0} · wolne: {1}",
+  "space": "Potrzeba: {0}, wolne: {1}",
   "noSpace": "Za mało miejsca na {0}. Potrzeba {1}, wolne {2}.",
   "allUsers": "Zainstaluj dla wszystkich użytkowników",
   "perUserHint": "Tylko dla Ciebie, bez uprawnień administratora.",
@@ -97,7 +100,5 @@
   "closeAndUninstall": "Zamknij i odinstaluj Coroq",
   "lockedAtRestart": "Pliki do usunięcia po ponownym uruchomieniu Windows:",
   "failInUse": "Zamknij Coroq z poziomu okna programu lub za pomocą ikony obok zegara, a następnie kliknij „Spróbuj ponownie”.",
-  "ok": "OK",
-  "yes": "Tak",
-  "no": "Nie"
+  "ok": "OK"
 }

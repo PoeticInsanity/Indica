@@ -1,12 +1,15 @@
 {
   "windowInstall": "Coroq 安装程序",
   "windowUninstall": "卸载 Coroq",
-  "installSubtitle": "安装 · 版本 {0}",
-  "uninstallSubtitle": "卸载 · 版本 {0}",
+  "installSubtitle": "安装，版本 {0}",
+  "uninstallSubtitle": "卸载，版本 {0}",
   "language": "语言",
   "welcomeTitle": "安装 Coroq",
   "updateTitle": "更新 Coroq",
   "reinstallTitle": "重新安装 Coroq",
+  "installAsk": "在本机安装 Coroq {0}？",
+  "updateAsk": "将 Coroq {1} 更新到 {0}？",
+  "reinstallAsk": "重新安装 Coroq {0}？",
   "chooseTarget": "要更新哪个安装？",
   "chooseMine": "我的安装",
   "chooseEveryone": "所有用户的安装",
@@ -26,7 +29,7 @@
   "folderTitle": "安装文件夹",
   "change": "更改…",
   "folderPick": "选择 Coroq 的安装位置",
-  "space": "需要 {0} · 可用 {1}",
+  "space": "需要 {0}，可用 {1}",
   "noSpace": "{0} 空间不足。需要 {1}，可用 {2}。",
   "allUsers": "为所有用户安装",
   "perUserHint": "仅供你使用，无需管理员权限。",
@@ -97,7 +100,5 @@
   "closeAndUninstall": "关闭并卸载 Coroq",
   "lockedAtRestart": "下次重启 Windows 时将移除以下文件：",
   "failInUse": "请通过 Coroq 窗口或时钟旁的图标退出程序，然后点击“重试”。",
-  "ok": "确定",
-  "yes": "是",
-  "no": "否"
+  "ok": "确定"
 }

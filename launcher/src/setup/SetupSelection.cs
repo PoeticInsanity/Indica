@@ -47,9 +47,9 @@ internal sealed partial class SetupWindow {
     void SelectTarget(bool shared,string path) {
         var next = SetupTarget.Select(shared,path,Installed.Find(false),Installed.Find(true));
         if (!Selection().SameOperation(next)) {
-            string description = next.Existing == null ? T("welcomeLine",Version) : T("updateLine",next.Existing.Version,Version);
-            string prompt = description + "\n" + SetupPlaces.Shown(next.Folder) + "\n" + T(next.AllUsers ? "allUsersHint" : "perUserHint");
-            var ask = GlassDialog.Words.Of(prompt,T("yes"),T("no"));
+            string act = next.Existing == null ? "install" : next.Existing.Version == Version ? "reinstall" : "update";
+            string prompt = T(act + "Ask",Version,next.Existing == null ? null : next.Existing.Version) + "\n" + SetupPlaces.Shown(next.Folder) + "\n" + T(next.AllUsers ? "allUsersHint" : "perUserHint");
+            var ask = GlassDialog.Words.Of(prompt,T(act),T("cancel"));
             ask.SafeDefault = true;
             if (!GlassDialog.Show(this,dark,GlassDialog.Tone.Question,ask)) {
                 Show("welcome",false);
@@ -102,7 +102,7 @@ internal sealed partial class SetupWindow {
         if (tooOld) { var old = Text(T("windowsTooOld",build),Pt("detail"),P("Danger"),600); old.Margin = new Thickness(0,16,0,0); content.Children.Add(old); }
         AddButton(buttons,Btn(T("cancel"),delegate { Close(); }));
         var go = Main(T(installed != null ? (installed.Version == Version ? "reinstall" : "update") : "install"),
-            "Coroq " + Version + (need > 0 ? "  ·  " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
+            "Coroq " + Version + (need > 0 ? ", " + SetupPlaces.Size(need,text.Culture) : ""),installed != null ? "refresh-cw" : "download",StartInstall);
         go.IsEnabled = payload != null && !tooOld;
         AddButton(buttons,go);
         if (!Capturing) Dispatcher.BeginInvoke(new Action(delegate { go.Focus(); }),DispatcherPriority.Input);

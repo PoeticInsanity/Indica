@@ -67,7 +67,7 @@ internal static class SetupApp {
         var text = new SetupText(lang);
         GlassFrame.Words.Close = text.T("close");
         var words = shot == "dialog-question"
-            ? GlassDialog.Words.Of(text.T("welcomeLine","1.2.7") + "\n" + SetupPlaces.DefaultFolder(true) + "\n" + text.T("allUsersHint"),text.T("yes"),text.T("no"))
+            ? GlassDialog.Words.Of(text.T("installAsk","1.2.7") + "\n" + SetupPlaces.DefaultFolder(true) + "\n" + text.T("allUsersHint"),text.T("install"),text.T("cancel"))
             : GlassDialog.Words.Of(text.T("failPayload"),text.T("ok"));
         var view = GlassDialog.Build(night,shot == "dialog-question" ? GlassDialog.Tone.Question : GlassDialog.Tone.Error,words);
         var size = new Size(880,620);
