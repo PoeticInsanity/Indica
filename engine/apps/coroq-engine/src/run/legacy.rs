@@ -9,6 +9,7 @@ use anyhow::{Context, Result};
 
 const ZERO_TITLE: &str = "00000000";
 const ZERO_SCID: &str = "00000000-0000-0000-0000-000000000000";
+const COPIED_MARK: &str = "saves-from-00000000.txt";
 
 #[derive(PartialEq)]
 enum Kind {
@@ -97,7 +98,7 @@ fn target_scid(title_id: u32) -> String {
     format!("00000000-0000-0000-0000-0000{title_id:08x}")
 }
 
-fn copy_saves_tree(src: &Path, dst: &Path, scid: &str, depth: usize) -> io::Result<usize> {
+fn copy_saves_tree(src: &Path, dst: &Path, scid: &str, depth: usize, missed: &mut usize) -> io::Result<usize> {
     match kind(dst)? {
         Kind::Missing => fs::create_dir(dst)?,
         Kind::Directory => {}
@@ -114,13 +115,17 @@ fn copy_saves_tree(src: &Path, dst: &Path, scid: &str, depth: usize) -> io::Resu
             dst.join(&file_name)
         };
         let result = match kind(&from)? {
-            Kind::Directory => copy_saves_tree(&from, &mapped, scid, depth + 1),
+            Kind::Directory => copy_saves_tree(&from, &mapped, scid, depth + 1, missed),
             Kind::File if kind(&mapped)? == Kind::Missing => copy_file(&from, &mapped).map(|_| 1),
-            _ => continue,
+            _ => {
+                *missed += 1;
+                continue;
+            }
         };
         match result {
             Ok(count) => copied += count,
             Err(error) => {
+                *missed += 1;
                 tracing::warn!(from = %from.display(), to = %mapped.display(), %error, "zero-id data: a save file did not copy")
             }
         }
@@ -136,7 +141,7 @@ fn empty_or_missing(dst: &Path) -> Result<bool> {
     })
 }
 
-fn copy_saves_if_empty(legacy: &Path, target: &Path, scid: &str) -> Result<usize> {
+fn copy_saves_if_empty(legacy: &Path, target: &Path, scid: &str, missed: &mut usize) -> Result<usize> {
     let src = legacy.join("saves");
     let dst = target.join("saves");
     if !empty_or_missing(&dst)? || kind(&src)? != Kind::Directory || !has_files(&src)? {
@@ -146,7 +151,7 @@ fn copy_saves_if_empty(legacy: &Path, target: &Path, scid: &str) -> Result<usize
     if kind(target)? == Kind::Missing {
         fs::create_dir(target)?;
     }
-    Ok(copy_saves_tree(&src, &dst, scid, 0)?)
+    Ok(copy_saves_tree(&src, &dst, scid, 0, missed)?)
 }
 
 fn copy_if_empty(legacy: &Path, target: &Path, name: &str) -> Result<usize> {
@@ -195,6 +200,13 @@ fn recover_zero_scids(saves_dir: &Path, title_id: u32, scid: &str) -> Result<()>
     Ok(())
 }
 
+fn mark_copied(target: &Path, copied: usize) {
+    let text = format!("{ZERO_TITLE}\n{copied}\n");
+    if let Err(error) = fs::write(target.join(COPIED_MARK), text) {
+        tracing::warn!(%error, "zero-id data: the copy's mark was not written; the launcher keeps showing {ZERO_TITLE}");
+    }
+}
+
 pub(super) fn preserve(root: &Path, title_id: u32) -> Result<()> {
     if title_id == 0 || !root.is_dir() {
         return Ok(());
@@ -205,9 +217,19 @@ pub(super) fn preserve(root: &Path, title_id: u32) -> Result<()> {
     if !matches!(kind(&target)?, Kind::Directory | Kind::Missing) {
         return Ok(());
     }
-    if kind(&legacy)? == Kind::Directory && copy_saves_if_empty(&legacy, &target, &scid).context("copying the saves")? > 0
-    {
+    let mut missed = 0;
+    let copied = if kind(&legacy)? == Kind::Directory {
+        copy_saves_if_empty(&legacy, &target, &scid, &mut missed).context("copying the saves")?
+    } else {
+        0
+    };
+    if copied > 0 {
         tracing::warn!("zero-id data: saves copied from {ZERO_TITLE} to {title_id:08X}, the {ZERO_TITLE} folder kept as it is");
+        if missed == 0 {
+            mark_copied(&target, copied);
+        } else {
+            tracing::warn!(missed, "zero-id data: some saves did not copy; the launcher keeps showing {ZERO_TITLE}");
+        }
         if let Err(error) = copy_if_empty(&legacy, &target, "storage") {
             tracing::warn!(%error, "zero-id data: the storage folder did not copy");
         }
@@ -299,6 +321,7 @@ mod tests {
         assert_eq!(f.read("00000000/saves/user/slot"), "progress");
         assert_eq!(f.read("00000000/storage/folder/file"), "data");
         assert_eq!(f.read("00000000/settings.ini"), "original");
+        assert_eq!(f.read("7952987A/saves-from-00000000.txt"), "00000000\n1\n");
     }
 
     #[test]
@@ -320,7 +343,7 @@ mod tests {
         f.write("7952987A/saves/other/nested/data", "new");
         preserve(&f.0, ID).unwrap();
         assert_eq!(f.read("7952987A/saves/other/nested/data"), "new");
-        for name in ["saves/user/slot", "storage", "settings.ini"] {
+        for name in ["saves/user/slot", "storage", "settings.ini", COPIED_MARK] {
             assert!(!f.0.join("7952987A").join(name).exists());
         }
     }
@@ -353,6 +376,7 @@ mod tests {
         preserve(&f.0, ID).unwrap();
         assert!(!f.0.join("7952987A/saves/user/slot").exists());
         assert!(!f.0.join("7952987A/settings.ini").exists());
+        assert!(!f.0.join("7952987A").join(COPIED_MARK).exists());
         drop(lock);
         preserve(&f.0, ID).unwrap();
         assert_eq!(f.read("7952987A/saves/user/slot"), "progress");
@@ -385,5 +409,20 @@ mod tests {
         assert!(
             !manual.0.join("7952987A/saves/0009000000000001/00000000-0000-0000-0000-00007952987a/SARC0003/v1/0").exists()
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_partial_copy_leaves_no_mark() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let f = Fixture::legacy();
+        f.write("00000000/saves/user/other", "second");
+        let lock = fs::OpenOptions::new().read(true).share_mode(0).open(f.0.join("00000000/saves/user/slot")).unwrap();
+        preserve(&f.0, ID).unwrap();
+        drop(lock);
+        assert_eq!(f.read("7952987A/saves/user/other"), "second");
+        assert!(!f.0.join("7952987A/saves/user/slot").exists());
+        assert!(!f.0.join("7952987A").join(COPIED_MARK).exists());
+        assert_eq!(f.read("00000000/saves/user/slot"), "progress");
     }
 }
