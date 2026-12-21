@@ -3,6 +3,7 @@
 
 mod schedule;
 mod split;
+mod wake;
 
 use std::cell::Cell;
 use std::sync::OnceLock;
@@ -94,6 +95,8 @@ fn bound() -> &'static Bound {
 
 static ORDERING: AtomicBool = AtomicBool::new(false);
 static WAKE_AFTER_UNLOCK: AtomicBool = AtomicBool::new(false);
+static WAKE_AFTER_SENTINELS: AtomicBool = AtomicBool::new(false);
+static WAVE_WAIT: OnceLock<extern "system" fn(usize) -> usize> = OnceLock::new();
 static FAST_PICK: AtomicBool = AtomicBool::new(false);
 static REVISION: AtomicU64 = AtomicU64::new(0);
 static SEGMENT: AtomicU64 = AtomicU64::new(0);
@@ -113,8 +116,11 @@ static SEATS: AtomicU64 = AtomicU64::new(0);
 const MOST_HELD: usize = 16;
 static HELD: [AtomicUsize; MOST_HELD] = [const { AtomicUsize::new(0) }; MOST_HELD];
 static HELD_LEN: AtomicUsize = AtomicUsize::new(0);
+static DEFERRED_LEN: AtomicUsize = AtomicUsize::new(0);
 
 static WAVES: AtomicU64 = AtomicU64::new(0);
+static WAVES_HELD: AtomicU64 = AtomicU64::new(0);
+static WAVES_NOT_HELD: AtomicU64 = AtomicU64::new(0);
 static PUT_AHEAD: AtomicU64 = AtomicU64::new(0);
 static PICKED: AtomicU64 = AtomicU64::new(0);
 static PICKED_OVER_WAITING: AtomicU64 = AtomicU64::new(0);
@@ -224,6 +230,7 @@ fn record(b: &Bound, phase: Phase, part: Option<split::Part>, took: Duration) {
 
 extern "system" fn hold_wake(event: usize) -> usize {
     let b = bound();
+    set_deferred_wakes();
     let held = HELD_LEN.load(Ordering::Relaxed);
     if !ORDERING.load(Ordering::Acquire) || held >= MOST_HELD {
         return (b.set_event)(event);
@@ -238,24 +245,29 @@ pub(super) fn before_phases(list: usize) {
 }
 
 pub(super) fn after_phases() {
+    set_deferred_wakes();
     set_held_wakes();
     split::after_phases();
 }
 
-fn set_held_wakes() {
-    let held = HELD_LEN.load(Ordering::Acquire);
-    if held == 0 {
-        return;
-    }
-    HELD_LEN.store(0, Ordering::Relaxed);
+fn set_wakes(len: &AtomicUsize) -> usize {
     let Some(b) = BOUND.get() else {
-        return;
+        return 0;
     };
-    for slot in &HELD[..held.min(MOST_HELD)] {
-        let event = slot.load(Ordering::Relaxed);
-        if event != 0 {
-            (b.set_event)(event);
-        }
+    wake::take(len, &HELD, |event| {
+        (b.set_event)(event);
+    })
+}
+
+fn set_held_wakes() {
+    if HELD_LEN.load(Ordering::Acquire) != 0 {
+        set_wakes(&HELD_LEN);
+    }
+}
+
+fn set_deferred_wakes() {
+    if DEFERRED_LEN.load(Ordering::Acquire) != 0 && set_wakes(&DEFERRED_LEN) != 0 {
+        WAVES_HELD.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -265,17 +277,43 @@ extern "system" fn wave_locked(mutex: usize) -> usize {
     let woken = HELD_LEN.load(Ordering::Acquire);
     if ORDERING.load(Ordering::Acquire) && woken > 0 {
         unsafe { hand_out(b, woken) };
-        if !WAKE_AFTER_UNLOCK.load(Ordering::Acquire) {
-            set_held_wakes();
-        }
+        unsafe { wake_wave(b, woken) };
     }
     result
+}
+
+unsafe fn wake_wave(b: &Bound, pending: usize) {
+    if WAKE_AFTER_SENTINELS.load(Ordering::Acquire) {
+        let word = |at: usize| unsafe { (at as *const u32).read_volatile() } as usize;
+        let workers = word(b.base + wake::WAVE_WORKERS);
+        let (count, read, write) = (word(b.ring_count), word(b.ring_read), word(b.ring_write));
+        if wake::may_defer(pending, workers, count, read, write, b.ring_len, MOST_HELD) {
+            wake::hold(&HELD_LEN, &DEFERRED_LEN);
+            return;
+        }
+        let n = WAVES_NOT_HELD.fetch_add(1, Ordering::Relaxed) + 1;
+        if n == 1 || (n >= 64 && n.is_power_of_two()) {
+            tracing::warn!(
+                "render phases: a wave's threads woken before its sentinels are queued ({pending} wakes for {workers} \
+                 threads, {count} tasks queued, read {read}, write {write}; {n} so far)"
+            );
+        }
+    }
+    if !WAKE_AFTER_UNLOCK.load(Ordering::Acquire) {
+        set_held_wakes();
+    }
 }
 
 extern "system" fn wave_unlocked(mutex: usize) -> usize {
     let result = (bound().queue_unlock)(mutex);
     set_held_wakes();
     result
+}
+
+extern "system" fn wave_waited(event: usize) -> usize {
+    set_deferred_wakes();
+    let wait = WAVE_WAIT.get().expect("the wave's wait is kept before its call is redirected");
+    wait(event)
 }
 
 unsafe fn hand_out(b: &Bound, woken: usize) {
@@ -392,11 +430,13 @@ fn log_if_due(b: &Bound) {
         .collect();
     let count = |c: &AtomicU64| c.load(Ordering::Relaxed);
     tracing::info!(
-        "render phases: {} waves handed out, {} tasks put ahead there, {} picked by a thread back \
-         for more ({} over a head that waits, {} queue scans spared by the wave's bound); {} critical \
-         phases raised above normal ({} failed, {} not put back), {} recording threads seated higher; longest \
-         smoothed: {}",
+        "render phases: {} waves handed out ({} woken after their last sentinel, {} before it), {} tasks put \
+         ahead there, {} picked by a thread back for more ({} over a head that waits, {} queue scans spared by the \
+         wave's bound); {} critical phases raised above normal ({} failed, {} not put back), {} recording threads \
+         seated higher; longest smoothed: {}",
         count(&WAVES),
+        count(&WAVES_HELD),
+        count(&WAVES_NOT_HELD),
         count(&PUT_AHEAD),
         count(&PICKED),
         count(&PICKED_OVER_WAITING),
@@ -458,11 +498,40 @@ fn place(base: usize, group: &[(CallSite, usize)]) -> Result<(), String> {
     schedule::place_group(group, read, redirect, undo)
 }
 
-fn place_wake_after_unlock(base: usize, unlock: CallSite, unlock_full: CallSite) {
-    let wanted = std::env::var("COROQ_SUBRENDER_UNLOCK_WAKE")
+fn switched_off(name: &str) -> bool {
+    std::env::var(name)
         .ok()
-        .is_none_or(|v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
-    if !wanted {
+        .is_some_and(|v| ["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)))
+}
+
+fn place_wake_after_sentinels(base: usize, build: (&str, usize)) {
+    if switched_off("COROQ_SUBRENDER_DEFER_WAKE") {
+        tracing::info!("render phases: a wave's threads are not held until its last sentinel (COROQ_SUBRENDER_DEFER_WAKE=0)");
+        return;
+    }
+    if !split::retail(build.0, build.1) {
+        tracing::info!("render phases: a wave's threads are not held until its last sentinel, this build's sentinel loop is not the one checked");
+        return;
+    }
+    let wait = unsafe { std::mem::transmute::<usize, extern "system" fn(usize) -> usize>(base + wake::WAIT) };
+    if WAVE_WAIT.set(wait).is_err() {
+        return;
+    }
+    let placed = unsafe { wake::verify(base) }.and_then(|()| place(base, &[(wake::WAVE_WAIT, wave_waited as *const () as usize)]));
+    match placed {
+        Ok(()) => {
+            WAKE_AFTER_SENTINELS.store(true, Ordering::Release);
+            tracing::info!(
+                "render phases: a wave's threads are woken after its last sentinel, out of the queue's lock \
+                 (COROQ_SUBRENDER_DEFER_WAKE, on by default)"
+            );
+        }
+        Err(why) => tracing::warn!("render phases: {why}; a wave's threads are not held until its last sentinel"),
+    }
+}
+
+fn place_wake_after_unlock(base: usize, unlock: CallSite, unlock_full: CallSite) {
+    if switched_off("COROQ_SUBRENDER_UNLOCK_WAKE") {
         tracing::info!("render phases: a wave's threads are woken under the queue's lock (COROQ_SUBRENDER_UNLOCK_WAKE=0)");
         return;
     }
@@ -616,6 +685,7 @@ pub(super) fn install(
         match placed {
             Ok(()) => {
                 ORDERING.store(true, Ordering::Release);
+                place_wake_after_sentinels(base, build);
                 place_wake_after_unlock(base, unlock, unlock_full);
                 true
             }
