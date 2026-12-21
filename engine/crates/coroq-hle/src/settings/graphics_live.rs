@@ -33,7 +33,7 @@ pub fn key(path: &str) -> Key<'_> {
         | "speed_vignette" => Key::Live,
         "sharpen_dlss" | "sharpen_fsr" | "sharpen_xess" => Key::Meta,
         "anti_lag" | "frame_generation_auto" | "dlss_rr" | "fsr_rr" | "process_priority" => Key::Live,
-        "frame_rate_cap_frames" | "background_frame_cap" | "frame_rate_vrr" => Key::Live,
+        "frame_rate_cap_frames" | "background_frame_cap" | "frame_rate_vrr" | "frame_pacing" => Key::Live,
         "first_person" | "first_person_fov" | "fov_on_foot" | "fov_vehicle" | "rain_fix" => Key::Live,
         "frame_warp" | "frame_warp_reach" | "frame_warp_edges" => Key::Live,
         "anisotropic_filtering" => Key::Live,

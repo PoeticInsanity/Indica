@@ -50,8 +50,32 @@ pub(super) fn inputs_given() -> bool {
 
 const TYPELESS: [i32; 17] = [1, 5, 9, 15, 19, 23, 27, 33, 39, 44, 48, 53, 60, 90, 92, 94, 97];
 
-pub(super) fn typed(format: i32) -> u32 {
-    if TYPELESS.contains(&format) { 0 } else { format as u32 }
+fn typed_by(format: i32, as_typed: impl FnOnce(i32) -> Option<i32>) -> u32 {
+    match as_typed(format) {
+        Some(typed) => typed as u32,
+        None if TYPELESS.contains(&format) || format <= 0 => 0,
+        None => format as u32,
+    }
+}
+
+pub(super) fn typed_vectors(format: i32) -> u32 {
+    typed_by(format, |format| match format {
+        1 => Some(2),
+        9 => Some(10),
+        15 => Some(16),
+        33 => Some(34),
+        _ => None,
+    })
+}
+
+pub(super) fn typed_depth(format: i32) -> u32 {
+    typed_by(format, |format| match format {
+        39 => Some(41),
+        19 | 21 => Some(20),
+        44 | 46 => Some(45),
+        53 => Some(55),
+        _ => None,
+    })
 }
 
 pub(super) fn for_mode(mode: u32, generated: u32, size: [u32; 2], hints: Hints) -> abi::DlssgOptions {
@@ -92,4 +116,33 @@ fn options(
         options.color_height = height;
     }
     options
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::{typed_depth, typed_vectors};
+
+    #[test]
+    fn typeless_inputs_are_given_their_typed_formats() {
+        assert_eq!(typed_vectors(33), 34);
+        assert_eq!(typed_vectors(15), 16);
+        assert_eq!(typed_vectors(9), 10);
+        assert_eq!(typed_vectors(1), 2);
+        assert_eq!(typed_vectors(34), 34);
+        assert_eq!(typed_vectors(16), 16);
+        assert_eq!(typed_vectors(27), 0);
+        assert_eq!(typed_vectors(0), 0);
+        assert_eq!(typed_depth(39), 41);
+        assert_eq!(typed_depth(19), 20);
+        assert_eq!(typed_depth(21), 20);
+        assert_eq!(typed_depth(44), 45);
+        assert_eq!(typed_depth(46), 45);
+        assert_eq!(typed_depth(53), 55);
+        assert_eq!(typed_depth(40), 40);
+        assert_eq!(typed_depth(41), 41);
+        assert_eq!(typed_depth(45), 45);
+        assert_eq!(typed_depth(20), 20);
+        assert_eq!(typed_depth(55), 55);
+        assert_eq!(typed_depth(48), 0);
+    }
 }

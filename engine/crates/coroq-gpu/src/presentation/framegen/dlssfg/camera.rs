@@ -276,9 +276,26 @@ pub(super) struct Sample {
     depth_inverted: bool,
     vectors_jittered: bool,
     at: Instant,
+    usual: Option<Duration>,
 }
 
-const FRAME_GAP: Duration = Duration::from_millis(250);
+const FRAME_GAP: Duration = Duration::from_millis(100);
+const FRAME_GAP_TIMES: u32 = 3;
+
+fn gap_of(usual: Option<Duration>, interval: Duration) -> bool {
+    interval > FRAME_GAP || usual.is_some_and(|step| interval > step * FRAME_GAP_TIMES)
+}
+
+pub(super) fn history_gap(usual: &mut Option<Duration>, interval: Duration) -> bool {
+    if gap_of(*usual, interval) {
+        *usual = None;
+        return true;
+    }
+    if !interval.is_zero() {
+        *usual = Some(usual.map_or(interval, |step| (step * 7 + interval) / 8));
+    }
+    false
+}
 const CUT_TRACE: f64 = 2.0;
 const FAST_TURN_TRACE: f64 = 2.931_851_652_578_136_4;
 const CUT_DISTANCE: f64 = 25.0;
@@ -290,7 +307,15 @@ impl Sample {
     }
 
     fn of(generation: u64, view: View, extents: [[u32; 2]; 2], depth_inverted: bool, vectors_jittered: bool, at: Instant) -> Self {
-        Sample { generation, view, extents, depth_inverted, vectors_jittered, at }
+        Sample { generation, view, extents, depth_inverted, vectors_jittered, at, usual: None }
+    }
+
+    pub(super) fn timed(mut self, previous: Option<Self>) -> Self {
+        self.usual = previous.and_then(|old| {
+            let mut usual = old.usual;
+            (!history_gap(&mut usual, self.at.saturating_duration_since(old.at))).then_some(usual).flatten()
+        });
+        self
     }
 
     pub(super) fn reset(self, previous: Option<Self>, title_reset: bool, guard_fast_turn: bool) -> Option<Reset> {
@@ -307,7 +332,7 @@ impl Sample {
         {
             return Some(Reset::InputLayout);
         }
-        if self.at.saturating_duration_since(old.at) > FRAME_GAP {
+        if gap_of(old.usual, self.at.saturating_duration_since(old.at)) {
             return Some(Reset::FrameGap);
         }
         let (current, earlier) = (self.view, old.view);
@@ -370,5 +395,43 @@ mod tests {
         assert_eq!(frame(0.0, 0.0, 60.0, dt, [[1280, 720]; 2]).reset(old, false, true), Some(Reset::InputLayout));
         let gap = frame(0.0, 0.0, 60.0, Duration::from_secs(1), extents);
         assert_eq!(gap.reset(old, false, false), Some(Reset::FrameGap));
+        let hitch = frame(0.0, 0.0, 60.0, Duration::from_millis(101), extents);
+        assert_eq!(hitch.reset(old, false, false), Some(Reset::FrameGap));
+    }
+
+    #[test]
+    fn history_gap_enforces_both_limits_and_recovers() {
+        use super::history_gap;
+        let ms = Duration::from_millis;
+        let mut usual = None;
+        assert!(!history_gap(&mut usual, ms(0)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert!(!history_gap(&mut usual, ms(48)));
+        assert_eq!(usual, Some(ms(20)));
+        assert!(history_gap(&mut usual, ms(60) + Duration::from_micros(1)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(40)));
+        assert!(!history_gap(&mut usual, ms(100)));
+        assert!(history_gap(&mut usual, ms(100) + Duration::from_micros(1)));
+        assert!(history_gap(&mut usual, ms(200)));
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert_eq!(usual, Some(ms(16)));
+    }
+
+    #[test]
+    fn a_frame_three_usual_intervals_late_starts_the_history_anew() {
+        let start = Instant::now();
+        let extents = [[1712, 960], [1712, 960]];
+        let at = |ms: u64| Sample::of(7, view(0.0, 0.0, 60.0), extents, true, false, start + Duration::from_millis(ms));
+        let mut previous = at(0).timed(None);
+        for ms in (16..=160).step_by(16) {
+            let next = at(ms).timed(Some(previous));
+            assert_eq!(next.reset(Some(previous), false, false), None);
+            previous = next;
+        }
+        let late = at(160 + 60).timed(Some(previous));
+        assert_eq!(late.reset(Some(previous), false, false), Some(Reset::FrameGap));
+        assert_eq!(late.usual, None);
     }
 }

@@ -939,6 +939,10 @@ struct Generation {
     ui_run: u32,
     recompose_refused: bool,
     input_sizes: Option<[[u32; 2]; 3]>,
+    input_formats: Option<[i32; 2]>,
+    retained: bool,
+    handed_now: bool,
+    history_ok: bool,
 }
 
 impl Generation {
@@ -981,8 +985,20 @@ impl Generation {
             ui_run: 0,
             recompose_refused: false,
             input_sizes: None,
+            input_formats: None,
+            retained: false,
+            handed_now: false,
+            history_ok: false,
         }
     }
+
+    fn anew(&self) -> bool {
+        !(self.on && self.tagged && self.history_ok)
+    }
+}
+
+fn formats_changed(last: &mut Option<[i32; 2]>, now: [i32; 2]) -> bool {
+    last.replace(now).is_some_and(|was| was != now)
 }
 
 static GENERATION: Mutex<Generation> = Mutex::new(Generation::new());
@@ -1180,6 +1196,8 @@ fn switch_off_as(features: &Features, g: &mut Generation, buffers: [u32; 2], why
     g.ui_run = 0;
     g.on = false;
     g.tagged = false;
+    g.history_ok = false;
+    g.retained = !release;
     g.owed = 0;
     g.confirmed.clear();
     super::confirmed::publish(None);
@@ -1411,7 +1429,7 @@ pub(crate) fn prepare(list: &crate::host::HostList, read_now: bool, buffers: [u3
     if count == 0 || read_now || (rearm::needs_rearm() && g.on) {
         return;
     }
-    let anew = !(g.on && g.tagged);
+    let anew = g.anew();
     drop(g);
     let taken = if repair {
         dlssfg::warm_motion_repair();
@@ -1437,7 +1455,9 @@ fn tag_on_list(list: &crate::host::HostList, f: &dlssfg::Handed, buffers: [u32; 
     g.watch.absorb_focus_reset();
     let mut constants = constants(f);
     let resized = dlssfg::sizes_changed(&mut g.input_sizes, [f.depth_size, f.vectors_size, buffers]);
-    if g.watch.force_reset || g.watch.gap_at(Instant::now()) || resized {
+    let (depth, vectors) = unsafe { (f.depth.GetDesc(), f.vectors.GetDesc()) };
+    let reformatted = formats_changed(&mut g.input_formats, [depth.Format.0, vectors.Format.0]);
+    if g.watch.force_reset || g.watch.gap_at(Instant::now()) || resized || reformatted {
         constants.reset = abi::TRUE;
     }
     drop(g);
@@ -1474,13 +1494,14 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     let _zone = coroq_telemetry::zone!("frame generation through Streamline: the frame handed over");
     let mut g = held(&GENERATION);
     g.frames += 1;
+    g.handed_now = false;
     g.watch.presenting(Instant::now());
     g.watch.absorb_focus_reset();
     let menu_paused = rearm::menu_pause_active();
     let settings_paused = !menu_paused && rearm::settings_pause_active();
     let count = if menu_paused || settings_paused { 0 } else { asked_count() };
     let missed = MISSED.swap(0, Relaxed) > 0 && g.on && g.tagged;
-    let anew = !(g.on && g.tagged);
+    let anew = g.anew();
     let taken = prepared.unwrap_or_else(|| dlssfg::handed(anew));
     trace.proxy("Streamline", &taken);
     if count == 0 {
@@ -1493,15 +1514,19 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
                 "bypass"
             }
         });
-        if g.on {
+        let held_off = crate::presentation::framegen::automatic::holding();
+        let paused = menu_paused || settings_paused || held_off;
+        if g.on || (g.retained && !paused) {
             let why = if menu_paused {
                 "a title menu is open"
             } else if settings_paused {
                 "the settings menu is open"
+            } else if held_off {
+                "held off by the automatic mode"
             } else {
-                "not asked for"
+                "not asked for, its resources let go"
             };
-            switch_off(features, &mut g, buffers, why);
+            switch_off_as(features, &mut g, buffers, why, !paused);
         }
         if menu_paused || settings_paused {
             g.watch.force_reset = true;
@@ -1509,6 +1534,9 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
             g.refused = None;
             g.refused_at = None;
             g.rearm_wait = 0;
+        }
+        if !paused {
+            let_go_idle(&mut g);
         }
         return;
     }
@@ -1615,11 +1643,11 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     } else {
         options::Hints::default()
     };
+    let (depth, vectors) = unsafe { (f.depth.GetDesc(), f.vectors.GetDesc()) };
     if options::inputs_given() {
-        let (depth, vectors) = unsafe { (f.depth.GetDesc(), f.vectors.GetDesc()) };
         hints.inputs_size = [(depth.Width.max(vectors.Width)) as u32, depth.Height.max(vectors.Height)];
-        hints.vectors_format = options::typed(vectors.Format.0);
-        hints.depth_format = options::typed(depth.Format.0);
+        hints.vectors_format = options::typed_vectors(vectors.Format.0);
+        hints.depth_format = options::typed_depth(depth.Format.0);
     }
     if !switch_on(features, &mut g, count, buffers, hints) {
         trace.note(|d| d.decision = "count_refused");
@@ -1639,7 +1667,8 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         Some(given) => given,
         None => {
             let mut constants = constants(&f);
-            if g.watch.force_reset {
+            let reformatted = formats_changed(&mut g.input_formats, [depth.Format.0, vectors.Format.0]);
+            if g.watch.force_reset || reformatted {
                 constants.reset = abi::TRUE;
             }
             if dlssfg::sizes_changed(&mut g.input_sizes, [f.depth_size, f.vectors_size, buffers]) {
@@ -1688,6 +1717,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         Step::Generate => {}
     }
     g.tagged = true;
+    g.handed_now = true;
     g.watch.force_reset = false;
     g.handed += 1;
     g.handed_all += 1;
@@ -1710,6 +1740,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
     }
     let Some(features) = FEATURES.get() else { return };
     let mut g = held(&GENERATION);
+    g.history_ok = shown && g.on && g.handed_now;
     if !g.on {
         return;
     }
@@ -1814,6 +1845,8 @@ pub(crate) fn swap_chain_changing() {
         switch_off(features, &mut g, [0, 0], "the swap chain's buffers are made again");
     }
     g.tagged = false;
+    g.history_ok = false;
+    g.input_formats = None;
     g.rearm_wait = 0;
     g.watch.stall_frames = 0;
     g.watch.force_reset = true;
@@ -1822,6 +1855,23 @@ pub(crate) fn swap_chain_changing() {
     rearm::drop_rearm();
     for old in g.kept.drain(..) {
         crate::host::retire(old);
+    }
+}
+
+fn let_go_idle(g: &mut Generation) {
+    let kept = g.kept.len();
+    for old in g.kept.drain(..) {
+        crate::host::retire(old);
+    }
+    let textures = bare::release_idle();
+    super::hudless::release_idle();
+    if kept + textures > 0 {
+        tracing::info!(
+            kept,
+            textures,
+            "frame generation through Streamline: off, the frames kept for it and its textures without the interface let \
+             go once the card is done with them"
+        );
     }
 }
 

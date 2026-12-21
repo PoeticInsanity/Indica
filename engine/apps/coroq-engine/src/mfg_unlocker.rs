@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering::Relaxed};
 
 use coroq_hle::mfg_unlocker::{self as unlocker, Outcome};
+use coroq_hle::settings::DlssFgAtStart;
 use windows_sys::Win32::System::LibraryLoader::{LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW};
 
 const FOLDER: &str = "mfg-unlocker";
@@ -249,6 +250,42 @@ fn decide_route() -> unlocker::Route {
             tier,
         );
     }
+    if !forced && !preload_asked() {
+        match coroq_hle::settings::dlss_fg_at_start() {
+            Some(DlssFgAtStart::Off) => {
+                return off(
+                    "fg_off_at_start",
+                    "frame generation is off at this start: neither Streamline nor MFG Unlocker is loaded, and DLSS frame \
+                     generation on this card is taken at the next start with it on (COROQ_SL_PRELOAD=1 loads them anyway)"
+                        .into(),
+                    tier,
+                );
+            }
+            Some(DlssFgAtStart::OtherGenerator) => {
+                return off(
+                    "fsr_chosen",
+                    "FSR frame generation was chosen for this start: it runs on the engine's presenter, so neither \
+                     Streamline nor MFG Unlocker is loaded beside it (COROQ_SL_PRELOAD=1 loads them anyway)"
+                        .into(),
+                    tier,
+                );
+            }
+            Some(DlssFgAtStart::Asked) | None => {}
+        }
+        if let Some(folder) = streamline_missing() {
+            return Route {
+                state: RouteState::Failed,
+                reason_id: "streamline_refused",
+                reason: format!(
+                    "Streamline: no sl.interposer.dll in {}: MFG Unlocker is not loaded without it",
+                    folder.display()
+                ),
+                tier,
+                sl_result: None,
+                step: Some(unlocker::Step::NoInterposer),
+            };
+        }
+    }
     if !forced && let Some(path) = foreign_ngx_hook() {
         return off(
             "third_party_ngx",
@@ -294,6 +331,37 @@ fn decide_route() -> unlocker::Route {
         sl_result: None,
         step: None,
     }
+}
+
+fn preload_asked() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let asked = preload_by(std::env::var("COROQ_SL_PRELOAD").ok().as_deref());
+        if asked {
+            println!(
+                "mfg unlocker   Streamline and MFG Unlocker loaded on an RTX 20 or 30 whatever frame generation this start \
+                 asks for (COROQ_SL_PRELOAD=1)"
+            );
+        }
+        asked
+    })
+}
+
+fn preload_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+fn streamline_folder() -> Option<PathBuf> {
+    let folder = match std::env::var_os("COROQ_STREAMLINE_DIR").filter(|v| !v.is_empty()) {
+        Some(folder) => PathBuf::from(folder),
+        None => std::env::current_exe().ok()?.parent()?.join("streamline"),
+    };
+    Some(std::path::absolute(&folder).unwrap_or(folder))
+}
+
+fn streamline_missing() -> Option<PathBuf> {
+    let folder = streamline_folder()?;
+    (!folder.join("sl.interposer.dll").is_file()).then_some(folder)
 }
 
 fn foreign_ngx_hook() -> Option<PathBuf> {
@@ -483,6 +551,20 @@ fn drain() {
             n if n < MOST_LINES => tracing::info!("MFG Unlocker: {line}"),
             MOST_LINES => tracing::info!("MFG Unlocker: {MOST_LINES} lines copied; its next ones are not"),
             _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod route_tests {
+    use super::preload_by;
+
+    #[test]
+    fn only_a_one_preloads_streamline() {
+        assert!(preload_by(Some("1")));
+        assert!(preload_by(Some(" 1 ")));
+        for value in [None, Some(""), Some("0"), Some("on"), Some("true")] {
+            assert!(!preload_by(value), "{value:?}");
         }
     }
 }

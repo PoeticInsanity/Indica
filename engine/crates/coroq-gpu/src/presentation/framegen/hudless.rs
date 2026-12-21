@@ -165,6 +165,7 @@ struct Pool {
 }
 
 static POOL: Mutex<Option<Pool>> = Mutex::new(None);
+static POOLED: AtomicBool = AtomicBool::new(false);
 
 fn free_picture(size: [u32; 2], format: DXGI_FORMAT) -> Option<Arc<Picture>> {
     let made_for = (size, format.0);
@@ -194,6 +195,9 @@ pub(super) fn held_count() -> u64 {
 static OTHERS_SEEN: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
 
 pub(crate) fn before_draw(list: &HostList, title: This, target: usize, pipeline: This) {
+    if !POOLED.load(Relaxed) {
+        POOLED.store(true, Relaxed);
+    }
     if presented(target) {
         before_presented(list, title, target, pipeline);
     } else if drawn::may_composite(pipeline) {
@@ -404,8 +408,35 @@ pub(crate) fn forget() {
     held(&LEDGER).clear();
     WAITING.store(false, Relaxed);
     *held(&POOL) = None;
+    POOLED.store(false, Relaxed);
     drawn::forget();
     for s in &SHOWN {
         s.store(0, Relaxed);
     }
+}
+
+pub(crate) fn release_idle() {
+    if !POOLED.load(Relaxed) || looking() || crate::presentation::framegen::dlssfg::requested() {
+        return;
+    }
+    let Ok(mut pool) = POOL.try_lock() else { return };
+    let Ok(mut ledger) = LEDGER.try_lock() else { return };
+    if ledger.waits() {
+        return;
+    }
+    let old = pool.take();
+    let submitted = std::mem::take(&mut ledger.submitted);
+    POOLED.store(false, Relaxed);
+    drop(ledger);
+    drop(pool);
+    drawn::forget();
+    let pictures = old.as_ref().map_or(0, |p| p.pictures.len());
+    if pictures > 0 {
+        tracing::info!(
+            pictures,
+            "frame generation, the picture without the interface: its copies let go while frame generation is off, once \
+             the card is done with them"
+        );
+    }
+    crate::host::retire((old, submitted));
 }

@@ -9,6 +9,7 @@ pub(super) const STALL_WATCHDOG_FRAMES: u32 = 60;
 pub(super) const REARM_COOLDOWN: Duration = Duration::from_secs(2);
 pub(super) const MOST_FUTILE_REARMS: u32 = 3;
 pub(super) const HISTORY_GAP: Duration = Duration::from_millis(100);
+const HISTORY_GAP_TIMES: u32 = 3;
 
 static NEEDS_REARM: AtomicBool = AtomicBool::new(false);
 static FORCE_RESET: AtomicBool = AtomicBool::new(false);
@@ -23,21 +24,39 @@ pub(super) struct Watch {
     pub(super) last_rearm_at: Option<Instant>,
     pub(super) force_reset: bool,
     last_present: Option<Instant>,
+    usual: Option<Duration>,
+}
+
+fn gap_of(usual: Option<Duration>, interval: Duration) -> bool {
+    interval > HISTORY_GAP || usual.is_some_and(|step| interval > step * HISTORY_GAP_TIMES)
+}
+
+fn history_gap(usual: &mut Option<Duration>, interval: Duration) -> bool {
+    if gap_of(*usual, interval) {
+        *usual = None;
+        return true;
+    }
+    if !interval.is_zero() {
+        *usual = Some(usual.map_or(interval, |step| (step * 7 + interval) / 8));
+    }
+    false
 }
 
 impl Watch {
     pub(super) const fn new() -> Watch {
-        Watch { stall_frames: 0, futile_rearms: 0, last_rearm_at: None, force_reset: false, last_present: None }
+        Watch { stall_frames: 0, futile_rearms: 0, last_rearm_at: None, force_reset: false, last_present: None, usual: None }
     }
 
     pub(super) fn presenting(&mut self, now: Instant) {
-        if self.last_present.replace(now).is_some_and(|last| now.saturating_duration_since(last) > HISTORY_GAP) {
+        if let Some(last) = self.last_present.replace(now)
+            && history_gap(&mut self.usual, now.saturating_duration_since(last))
+        {
             self.force_reset = true;
         }
     }
 
     pub(super) fn gap_at(&self, now: Instant) -> bool {
-        self.last_present.is_some_and(|last| now.saturating_duration_since(last) > HISTORY_GAP)
+        self.last_present.is_some_and(|last| gap_of(self.usual, now.saturating_duration_since(last)))
     }
 
     pub(super) fn absorb_focus_reset(&mut self) {
@@ -222,6 +241,42 @@ mod tests {
         watch.presenting(start + HISTORY_GAP);
         assert!(!watch.force_reset);
         watch.presenting(start + HISTORY_GAP * 3);
+        assert!(watch.force_reset);
+    }
+
+    #[test]
+    fn history_gap_enforces_both_limits_and_recovers() {
+        let ms = Duration::from_millis;
+        let mut usual = None;
+        assert!(!history_gap(&mut usual, ms(0)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert!(!history_gap(&mut usual, ms(48)));
+        assert_eq!(usual, Some(ms(20)));
+        assert!(history_gap(&mut usual, ms(60) + Duration::from_micros(1)));
+        assert_eq!(usual, None);
+        assert!(!history_gap(&mut usual, ms(40)));
+        assert!(!history_gap(&mut usual, ms(100)));
+        assert!(history_gap(&mut usual, ms(100) + Duration::from_micros(1)));
+        assert!(history_gap(&mut usual, ms(200)));
+        assert!(!history_gap(&mut usual, ms(16)));
+        assert_eq!(usual, Some(ms(16)));
+    }
+
+    #[test]
+    fn history_starts_anew_after_three_usual_intervals() {
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        let mut watch = Watch::new();
+        let mut at = start;
+        for _ in 0..10 {
+            at += ms(16);
+            watch.presenting(at);
+        }
+        assert!(!watch.force_reset);
+        assert!(!watch.gap_at(at + ms(40)));
+        assert!(watch.gap_at(at + ms(60)));
+        watch.presenting(at + ms(60));
         assert!(watch.force_reset);
     }
 

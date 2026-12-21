@@ -212,8 +212,9 @@ fn route_refusal(generator: Generator) -> Option<String> {
             if crate::presentation::framegen::streamline::handed() || crate::presentation::framegen::streamline::live() =>
         {
             Some(
-                "FSR frame generation does not run while DLSS frame generation on an RTX 20 or 30 is on (Streamline \
-                 presents the pictures): turn that off for the next start"
+                "FSR frame generation does not run in this start: DLSS frame generation on an RTX 20 or 30 was asked \
+                 for at the start and Streamline presents the pictures; choose FSR (or turn frame generation off) and \
+                 restart"
                     .to_owned(),
             )
         }
@@ -1309,8 +1310,8 @@ fn hand_over(
         *earlier = None;
         return Err(NoFrame::Camera);
     };
-    let sample = Sample::new(&inputs, view, Instant::now());
     let previous = (*earlier).filter(|_| !anew);
+    let sample = Sample::new(&inputs, view, Instant::now()).timed(previous);
     let before = previous.map(|p| p.view);
     let (reset, repaired, history_reset) = match repair {
         None => (inputs.reset, None, None),
@@ -2686,6 +2687,7 @@ pub(crate) fn present(
                 if let Some(old) = p.feature.replace(new) {
                     p.retire(drain::boxed(Work::Replacement, old));
                 }
+                p.earlier = None;
             }
             Err(under_way) => {
                 if refused_ahead(wanted) {

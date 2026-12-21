@@ -45,7 +45,10 @@ use coroq_game::settings::{
 
 pub use effects::{arm_camera_vignette, camera_vignette_off, effects_live};
 pub use ffx_gi::fixed_ultra_gi;
-pub use graphics::{configure_display, frame_warp_at_start, read_route_setting, read_start_settings, select_console, xess_at_start};
+pub use graphics::{
+    DlssFgAtStart, configure_display, dlss_fg_at_start, frame_warp_at_start, read_route_setting, read_start_settings,
+    select_console, xess_at_start,
+};
 pub(crate) use menu::{CLEAR,CLOSE,CYCLE,DEFAULT,FIND,FIRST,LAST,PAD_BACK,PANEL,poll,search_typing};
 pub use menu::{BACK, CONFIRM, DOWN, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input};
 pub use quality_change::quality_reset;

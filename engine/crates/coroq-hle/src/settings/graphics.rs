@@ -169,8 +169,80 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
 
 static FRAME_WARP_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DlssFgAtStart {
+    Asked,
+    Off,
+    OtherGenerator,
+}
+
+static DLSS_FG_AT_START: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn dlss_fg_at_start() -> Option<DlssFgAtStart> {
+    match DLSS_FG_AT_START.load(Ordering::Relaxed) {
+        1 => Some(DlssFgAtStart::Asked),
+        2 => Some(DlssFgAtStart::Off),
+        3 => Some(DlssFgAtStart::OtherGenerator),
+        _ => None,
+    }
+}
+
+fn generation_env_word(word: &str) -> Option<bool> {
+    match word.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" => Some(false),
+        "1" | "2" | "3" | "4" | "5" | "6" | "8" | "2x" | "3x" | "4x" | "5x" | "6x" | "8x" | "dynamic" => Some(true),
+        _ => None,
+    }
+}
+
+fn generation_field_word(word: &str) -> bool {
+    word.trim().eq_ignore_ascii_case("on") || generation_env_word(word).unwrap_or(false)
+}
+
+fn generator_env_word(word: &str) -> Option<bool> {
+    match word.trim().to_ascii_lowercase().as_str() {
+        "1" | "dlss" => Some(true),
+        "2" | "fsr" | "3" | "xess" => Some(false),
+        _ => None,
+    }
+}
+
+fn generator_field_word(word: &str) -> Option<bool> {
+    match word.trim().to_ascii_lowercase().as_str() {
+        "auto" => Some(true),
+        w => generator_env_word(w).filter(|_| !w.chars().all(|c| c.is_ascii_digit())),
+    }
+}
+
+fn dlss_fg_of(fields: Option<&Map<String, Value>>, generation: Option<&str>, generator: Option<&str>) -> Option<DlssFgAtStart> {
+    let on = generation.and_then(generation_env_word).or_else(|| {
+        fields.map(|f| f.get("frame_generation").and_then(Value::as_str).is_some_and(generation_field_word))
+    })?;
+    if !on {
+        return Some(DlssFgAtStart::Off);
+    }
+    let dlss = generator.and_then(generator_env_word).or_else(|| {
+        fields.and_then(|f| f.get("frame_generator")).and_then(Value::as_str).and_then(generator_field_word)
+    });
+    Some(if dlss == Some(false) { DlssFgAtStart::OtherGenerator } else { DlssFgAtStart::Asked })
+}
+
 pub fn read_route_setting() {
     let mut fields = read_fields();
+    let dlss = dlss_fg_of(
+        fields.as_ref(),
+        std::env::var("COROQ_FRAME_GENERATION").ok().as_deref(),
+        std::env::var("COROQ_FRAME_GENERATOR").ok().as_deref(),
+    );
+    DLSS_FG_AT_START.store(
+        match dlss {
+            Some(DlssFgAtStart::Asked) => 1,
+            Some(DlssFgAtStart::Off) => 2,
+            Some(DlssFgAtStart::OtherGenerator) => 3,
+            None => 0,
+        },
+        Ordering::Relaxed,
+    );
     let on = fields.as_mut().and_then(|fields| fields.remove("dlss_fg_rtx2030")).and_then(|v| v.as_bool());
     coroq_gpu::presentation::framegen::unlocker::set_route_setting(on);
     let warp = coroq_gpu::presentation::framewarp::imposed_on()
@@ -364,6 +436,11 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         && let Some(on) = fields.get(editor::FIRST_PERSON).cloned().map_or(Some(None), |v| flag(editor::FIRST_PERSON, v))
     {
         crate::first_person::set(on == Some(true));
+    }
+    if has(editor::FRAME_PACING)
+        && let Some(on) = fields.get(editor::FRAME_PACING).cloned().map_or(Some(None), |v| flag(editor::FRAME_PACING, v))
+    {
+        coroq_gpu::submission::frame::set_frame_pacing(on != Some(false));
     }
     if has(editor::RAIN_FIX)
         && let Some(on) = fields.get(editor::RAIN_FIX).cloned().map_or(Some(None), |v| flag(editor::RAIN_FIX, v))
@@ -1030,6 +1107,12 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     {
         crate::first_person::set(on == Some(true));
     }
+    if let Some(v) = fields.remove(editor::FRAME_PACING)
+        && let Some(on) = flag(editor::FRAME_PACING, v)
+        && launch
+    {
+        coroq_gpu::submission::frame::set_frame_pacing(on != Some(false));
+    }
     if let Some(v) = fields.remove(editor::RAIN_FIX)
         && let Some(on) = flag(editor::RAIN_FIX, v)
         && launch
@@ -1275,5 +1358,46 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
             }
             (_, v) => unapplied(&key, &v, mode_given),
         }
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::{DlssFgAtStart, dlss_fg_of};
+    use serde_json::{Map, Value, json};
+
+    fn file(generation: Option<&str>, generator: Option<&str>) -> Map<String, Value> {
+        let mut fields = Map::new();
+        if let Some(g) = generation {
+            fields.insert("frame_generation".into(), json!(g));
+        }
+        if let Some(g) = generator {
+            fields.insert("frame_generator".into(), json!(g));
+        }
+        fields
+    }
+
+    #[test]
+    fn the_route_is_wanted_only_for_dlss_frame_generation_at_the_start() {
+        use DlssFgAtStart::*;
+        assert_eq!(dlss_fg_of(None, None, None), None);
+        assert_eq!(dlss_fg_of(Some(&file(None, None)), None, None), Some(Off));
+        assert_eq!(dlss_fg_of(Some(&file(Some("off"), Some("dlss"))), None, None), Some(Off));
+        for generation in ["2x", "4x", "dynamic", "on"] {
+            assert_eq!(dlss_fg_of(Some(&file(Some(generation), None)), None, None), Some(Asked), "{generation}");
+            assert_eq!(dlss_fg_of(Some(&file(Some(generation), Some("auto"))), None, None), Some(Asked));
+            assert_eq!(dlss_fg_of(Some(&file(Some(generation), Some("dlss"))), None, None), Some(Asked));
+            assert_eq!(dlss_fg_of(Some(&file(Some(generation), Some("fsr"))), None, None), Some(OtherGenerator));
+            assert_eq!(dlss_fg_of(Some(&file(Some(generation), Some("xess"))), None, None), Some(OtherGenerator));
+        }
+        let fsr = file(Some("2x"), Some("fsr"));
+        assert_eq!(dlss_fg_of(Some(&fsr), None, Some("1")), Some(Asked));
+        assert_eq!(dlss_fg_of(Some(&fsr), None, Some("dlss")), Some(Asked));
+        assert_eq!(dlss_fg_of(Some(&fsr), Some("0"), None), Some(Off));
+        assert_eq!(dlss_fg_of(None, Some("2"), None), Some(Asked));
+        assert_eq!(dlss_fg_of(None, Some("2"), Some("2")), Some(OtherGenerator));
+        assert_eq!(dlss_fg_of(None, Some("off"), None), Some(Off));
+        assert_eq!(dlss_fg_of(None, Some("7"), None), None);
+        assert_eq!(dlss_fg_of(Some(&file(Some("3x"), None)), Some("bad"), Some("auto")), Some(Asked));
     }
 }

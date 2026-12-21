@@ -87,6 +87,8 @@ static DRAWN: Mutex<Option<Option<Drawn>>> = Mutex::new(None);
 
 static FULL: AtomicU64 = AtomicU64::new(0);
 
+static MADE: AtomicBool = AtomicBool::new(false);
+
 fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -148,6 +150,7 @@ fn acquire(ring: &Mutex<Option<Ring>>, size: [u32; 2], format: DXGI_FORMAT, most
     crate::host::name(&texture, || format!("frame generation through Streamline: {what}"));
     let made = Arc::new(Texture { texture });
     ring.textures.push(made.clone());
+    MADE.store(true, Relaxed);
     tracing::debug!(
         textures = ring.textures.len(),
         picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
@@ -278,6 +281,19 @@ pub(super) fn forget() {
     *held(&DRAWN) = None;
     *held(&HUDLESS) = None;
     *held(&UI) = None;
+    MADE.store(false, Relaxed);
+}
+
+pub(super) fn release_idle() -> usize {
+    if !MADE.load(Relaxed) || hudless::looking() {
+        return 0;
+    }
+    let rings = [held(&HUDLESS).take(), held(&UI).take()];
+    let drawn = held(&DRAWN).take();
+    MADE.store(false, Relaxed);
+    let textures = rings.iter().flatten().map(|r| r.textures.len()).sum();
+    crate::host::retire((rings, drawn));
+    textures
 }
 
 #[cfg(test)]
