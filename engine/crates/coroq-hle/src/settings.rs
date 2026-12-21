@@ -262,15 +262,17 @@ fn parse_with(s: &PlayerOption, value: &str, offered: bool) -> Option<Pick> {
         .map(Some)
 }
 
+fn upscaler_scale(s: &PlayerOption, text: &str) -> Option<f64> {
+    let mode = text.trim().replace('_', " ");
+    let named = s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(&mode)).map(|c| c.value);
+    named.or_else(|| mode.parse::<f64>().ok().filter(|v| (0.33..=1.0).contains(v)))
+}
+
 fn env(s: &PlayerOption) -> Option<(String, f64)> {
     let var = s.env?;
     let text = std::env::var(var).ok()?;
     let value = match s.target {
-        Target::UpscalerScale => text
-            .trim()
-            .parse::<f64>()
-            .ok()
-            .filter(|v| (0.33..=1.0).contains(v)),
+        Target::UpscalerScale => upscaler_scale(s, &text),
         Target::RenderScale => s.choices.iter().find(|c| c.text == text.trim()).map(|c| c.value),
         Target::Field { kind: Kind::Bool, .. } if s.key == "motion_blur" => {
             effects::motion_blur_value(&text)
@@ -1460,4 +1462,20 @@ fn offer_frame_20_unless_disabled() {
     assert!(offer_frame_20(None));
     assert!(offer_frame_20(Some("1")));
     assert!(!offer_frame_20(Some(" 0 ")));
+}
+
+#[test]
+fn the_upscaler_scale_is_a_mode_or_a_part_of_the_output() {
+    let def = PLAYER_OPTIONS.iter().find(|o| o.target == Target::UpscalerScale).unwrap();
+    for choice in def.choices {
+        for text in [choice.text.to_owned(), format!(" {} ", choice.text.to_uppercase()), choice.text.replace(' ', "_")] {
+            assert_eq!(upscaler_scale(def, &text), Some(choice.value), "{text}");
+        }
+    }
+    for (text, part) in [("0.33", 0.33), (" 0.667 ", 0.667), ("1", 1.0)] {
+        assert_eq!(upscaler_scale(def, text), Some(part), "{text}");
+    }
+    for text in ["", "0", "0.32", "1.01", "-0.5", "50%", "NaN", "inf", "default", "off", "ultra", "ultra-quality"] {
+        assert_eq!(upscaler_scale(def, text), None, "{text:?}");
+    }
 }
