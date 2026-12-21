@@ -112,7 +112,7 @@
       "exit": {
         "coroq-cli": 1
       },
-      "about": "coroq-cli.exe hands the library commands to Coroq.exe, next to it. That file was not found.",
+      "about": "coroq-cli.exe hands the library commands to coroq-desktop.exe, next to it. That file was not found.",
       "fix": "Extract the complete package into one folder."
     },
     "start.game-not-found": {

@@ -5295,6 +5295,9 @@ internal static class Checks {
             case "cliChangelogCli":
                 CliChangelogChecks.Child();
                 break;
+            case "cliConsole":
+                CliConsoleChecks.Run(root);
+                break;
             case "noLicensePlay46Inside":
                 Shell.NoLicensePlay46Checks(root,home);
                 break;

@@ -327,7 +327,7 @@ fn command_line(changelog: bool) -> clap::Command {
 
 fn launcher(command: &str, args: &[String]) -> Result<ExitCode> {
     debug_assert!(LAUNCHER_COMMANDS.contains(&command));
-    let launcher = std::env::current_exe()?.with_file_name("Coroq.exe");
+    let launcher = std::env::current_exe()?.with_file_name("coroq-desktop.exe");
     if !launcher.is_file() {
         return Err(coded(
             "start.launcher-missing",
@@ -653,6 +653,15 @@ mod tests {
                 assert_eq!(cli.find_subcommand(name).is_some(), changelog || *name != "changelog", "{name}");
             }
         }
+    }
+
+    #[test]
+    fn launcher_commands_go_to_the_desktop_program_beside_the_tool() {
+        let error = launcher("version", &[]).unwrap_err();
+        let coded = error.downcast_ref::<problem::Coded>().unwrap();
+        let place = coded.place.as_deref().unwrap();
+        assert_eq!(coded.code, "start.launcher-missing");
+        assert_eq!(std::path::Path::new(place), std::env::current_exe().unwrap().with_file_name("coroq-desktop.exe"));
     }
 
     #[test]

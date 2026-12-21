@@ -633,8 +633,13 @@ internal static partial class Cli {
     internal static int Sending() { return Fail(Usage,null,SendRemoved,"usage.removed"); }
     internal static int Fail(int code,string reason,string message,string text = null) { Error(message,reason,code,text); return code; }
     [DllImport("kernel32.dll")] static extern bool AttachConsole(int processId);
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+    static bool Unset(IntPtr handle) { return handle == IntPtr.Zero || handle == new IntPtr(-1); }
     internal static void AttachParent() {
-        try { if (!Console.IsOutputRedirected) AttachConsole(-1); } catch (Exception e) { if (!(e is IOException || e is EntryPointNotFoundException)) throw; }
+        try {
+            if (!Unset(GetStdHandle(-10)) && !Unset(GetStdHandle(-11)) && !Unset(GetStdHandle(-12))) return;
+            if (AttachConsole(-1) && (!Console.IsOutputRedirected || !Console.IsErrorRedirected)) Console.OutputEncoding = new System.Text.UnicodeEncoding(false,false);
+        } catch (Exception e) { if (!(e is IOException || e is EntryPointNotFoundException)) throw; }
     }
 }
 }

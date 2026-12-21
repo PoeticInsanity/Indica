@@ -40,6 +40,8 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
   avant de changer quoi que ce soit, quel que soit celui qui les lance (un script comme un agent IA), et font d’abord une
   sauvegarde.
 - Rien d’autre ne démarre : ni mise à jour, ni avis, ni visite guidée, ni envoi, ni préparation en arrière-plan.
+- **Une console ou un tube.** Le texte et le JSON vont à la console où tourne `coroq-cli`, ou au fichier ou au tube où il
+  écrit ; Ctrl+C dans la console arrête la commande.
 - `coroq-cli help <command>` (ou `coroq-cli <command> --help`) affiche l’aide de cette commande ; `coroq-cli help`, l’aide entière ;
   `--lang en|fr`, sa langue.
 

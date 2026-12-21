@@ -36,6 +36,8 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
   `mods disable`, `shaders clear`, `controls import` and `stop-game` show Coroq's consent dialog before they change
   anything, whoever runs them (a script as well as an AI agent), and keep a backup first.
 - Nothing else starts: no update, notice, tour, upload or background preparation.
+- **A console or a pipe.** The text and the JSON go to the console `coroq-cli` runs in, or to the file or pipe it writes
+  to; Ctrl+C in the console ends the command.
 - `coroq-cli help <command>` (or `coroq-cli <command> --help`) prints that command's help; `coroq-cli help` the whole of it;
   `--lang en|fr` its language.
 
