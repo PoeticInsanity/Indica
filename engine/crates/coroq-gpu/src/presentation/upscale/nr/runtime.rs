@@ -20,11 +20,13 @@ const NO_NGX: &str = "NVIDIA NGX is not ready: DLSS itself is not available";
 const NOT_LOCAL: &str = "Use absolute local NGX model folders without redirects";
 const UNVERIFIED: &str = "Cannot verify all local copies of nvngx_dlssnr.dll";
 const NOT_OFFERED: &str = "NGX did not offer DLSS 5. Check driver and runtime";
+const NOT_STARTED: &str = "NGX could not start DLSS 5. See the local log";
 const NOT_ON_CARD: &str = "NGX does not offer DLSS 5 on this card";
 const NOT_RTX50: &str = "Requires a GeForce RTX 50 series card";
 
 pub(super) const UPDATE: &str = "Update the NVIDIA driver to 610.88 or newer";
 pub(super) const OUT_OF_DATE: u32 = 0xBAD0_000C;
+const NOT_SUPPORTED: u32 = 0xBAD0_0001;
 const MIN_DRIVER: u32 = 61088;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -344,6 +346,10 @@ impl Capabilities {
     fn needs_update(self) -> bool {
         self.needs_driver.is_some_and(|v| v != 0) || self.init_result == Some(OUT_OF_DATE)
     }
+
+    fn failed_to_start(self) -> bool {
+        self.init_result.is_some_and(|v| v != 0 && v != NOT_SUPPORTED && !succeeded(v))
+    }
 }
 
 fn select(
@@ -363,6 +369,7 @@ fn select(
     }
     Err(match card {
         Card::Legacy => NOT_ON_CARD,
+        Card::Blackwell if caps.failed_to_start() => NOT_STARTED,
         Card::Blackwell => NOT_OFFERED,
     })
 }
@@ -467,13 +474,16 @@ fn discover(host: &Host) -> Result<Selection, &'static str> {
         return Err(UPDATE);
     }
     let caps = Parameters::new(ngx)?.probe();
-    select(card, !copies.is_empty(), driver, caps)?;
     tracing::info!(
         ?card,
         ?driver,
         copies = copies.len(),
-        "DLSS 5 neural rendering: NVIDIA's signed model is there and NGX offers the feature"
+        available = ?caps.available,
+        needs_driver = ?caps.needs_driver,
+        init_result = format_args!("{:#x?}", caps.init_result),
+        "DLSS 5 neural rendering: signed copies of NVIDIA's model found and what NGX says of the feature"
     );
+    select(card, !copies.is_empty(), driver, caps)?;
     Ok(Selection {
         _signed: copies,
         ngx,
@@ -821,7 +831,6 @@ mod tests {
 
     #[test]
     fn only_the_signed_model_through_ngx_is_ever_selected() {
-        const UNSUPPORTED: u32 = 0xBAD0_0001;
         let ready = Capabilities {
             available: Some(1),
             ..Default::default()
@@ -855,7 +864,7 @@ mod tests {
             );
             let unsupported = Capabilities {
                 available: Some(0),
-                init_result: Some(UNSUPPORTED),
+                init_result: Some(NOT_SUPPORTED),
                 ..Default::default()
             };
             for caps in [Capabilities::default(), unsupported] {
@@ -870,6 +879,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_feature_ngx_could_not_start_is_told_from_one_it_does_not_offer() {
+        let answers = |result| Capabilities { available: Some(0), init_result: Some(result), ..Default::default() };
+        for (result, why) in [
+            (0xBAD0_000B, NOT_STARTED),
+            (0xBAD0_0002, NOT_STARTED),
+            (NOT_SUPPORTED, NOT_OFFERED),
+            (1, NOT_OFFERED),
+            (0, NOT_OFFERED),
+            (OUT_OF_DATE, UPDATE),
+        ] {
+            assert_eq!(select(Card::Blackwell, true, None, answers(result)), Err(why), "{result:#x}");
+        }
+        assert_eq!(select(Card::Legacy, true, None, answers(0xBAD0_000B)), Err(NOT_ON_CARD));
+        assert_eq!(select(Card::Blackwell, false, None, answers(0xBAD0_000B)), Err(MISSING));
     }
 
     #[test]
@@ -924,6 +950,7 @@ mod tests {
             NOT_LOCAL,
             UNVERIFIED,
             NOT_OFFERED,
+            NOT_STARTED,
             NOT_ON_CARD,
             NOT_RTX50,
             UPDATE,
