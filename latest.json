@@ -1,0 +1,12 @@
+{
+  "build_id": "fb9d489e7e42-20261221200536",
+  "channel": "stable",
+  "notes": "# Indica 0.1.2\n\nIndica 0.1.2 is the new stable release, rebased onto VODKA v0.9.0-rc.4. It updates the runtime, launcher, and shader pack through the signed stable feed; saves, settings, mods, and caches are kept.\n\n## What's new\n\n- Built on the VODKA v0.9.0-rc.4 runtime and refreshed rc.4 shader pack.\n- Classic, Modern, and Custom keyboard/mouse schemes with GTA V-style Classic defaults and keyboard flight controls.\n- Steam shortcut integration with GTA VI grid art, quick-play desktop shortcut, and optional close-Steam-before-play.\n- NVIDIA 2048 MiB shader-heap profile with one-click Apply in System -> Health.\n- Indica RR auto E/F presets, GI High RR hit-distance and camera view guides, and opt-in slow-submit timing.\n- Signed stable Notify updates with backup and rollback, plus optional offline installer.\n- All diagnostic and experimental toggles remain off or stock by default.\n\n## 0.2.0 in development\n\nIndica is working on **0.2.0**. The 0.2.0 line explores **Raw RR**: direct raw reflection evaluation, feeding raw trace inputs into DLSS Ray Reconstruction, and supporting diagnostics. Raw RR and Raw Sun Shadow Reconstruction are not active in 0.1.2; their launcher controls are forward-compatible placeholders that currently do nothing.\n\n## Notes\n\n- The update helper replaces only `indica.exe`, `Indica Launcher.exe`, `indica-version.txt`, and `shader-replace\\**`, backs up replaced files under `backups\\updates\\`, and rolls back on failure. User files are never overwritten.\n- Diagnostic logging is off by default and adds no overhead while off.\n- A full offline installer is provided on the release page for clean installs or manual recovery.\n",
+  "payload_sha256": "7608bbe536e0c748ed42e53d297ce9a08d32fe8d9a0f5c7c5f3d81c2f36cea72",
+  "payload_size": 65108615,
+  "payload_url": "https://github.com/PoeticInsanity/Indica/releases/download/v0.1.2/indica-payload.zip",
+  "published": "2026-12-21T20:13:23Z",
+  "schema": 1,
+  "signature": "8080041939030fe6bfd0b3e438572fa423eabfac7750ade42b126cfbfc230ab495fe518ea63374c917643eb7c5a5a09c55f6f4022878d9d7b5b7c480f67c0206",
+  "version": "0.1.2"
+}
