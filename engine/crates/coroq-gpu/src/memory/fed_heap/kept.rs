@@ -102,6 +102,10 @@ impl Kept {
         self.writes.is_empty()
     }
 
+    pub(super) fn places(&self) -> impl Iterator<Item = (u64, u64)> {
+        self.writes.iter().map(|w| (w.at, w.end()))
+    }
+
     pub(crate) fn held(&self) -> usize {
         self.bytes.len() + self.borrowed + self.writes.len() * size_of::<Write>()
     }

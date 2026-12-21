@@ -204,6 +204,9 @@ impl Feed {
         if waited {
             fill_count(FILLED_MET, 1);
         }
+        if self.direct != 0 {
+            super::direct::queued(from - start, to - start);
+        }
         let into = self.kept.keep((from - start) as u64, to - from);
         take(from, into.as_mut_ptr(), into.len());
         count(RANGES, 1);

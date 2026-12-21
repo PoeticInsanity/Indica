@@ -1,5 +1,10 @@
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
+use std::sync::atomic::{
+    AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release, Ordering::SeqCst,
+};
+
+use super::{EVENTS, Event};
+use crate::diag::lock_waits::{self, Lock};
 
 const SPAN: usize = 64 << 10;
 
@@ -39,10 +44,15 @@ enum Verdict {
     InFlight,
 }
 
+#[repr(align(64))]
+struct Stripe(std::sync::Mutex<()>);
+
 struct Marks {
     copy: Box<[AtomicU64]>,
     direct: Box<[AtomicU64]>,
     page: usize,
+    order: Box<[Stripe]>,
+    map: usize,
 }
 
 fn stripes_of(from: usize, to: usize) -> std::ops::RangeInclusive<usize> {
@@ -54,16 +64,45 @@ fn spans_of(from: usize, to: usize, span: usize) -> std::ops::RangeInclusive<usi
 }
 
 impl Marks {
-    fn new(heap_len: usize) -> Marks {
-        Marks::with_page(heap_len, copy_span())
+    fn new(heap_len: usize, map: usize) -> Marks {
+        Marks::with_page(heap_len, map, copy_span())
     }
 
-    fn with_page(heap_len: usize, page: usize) -> Marks {
+    fn with_page(heap_len: usize, map: usize, page: usize) -> Marks {
         Marks {
             copy: (0..heap_len.div_ceil(page)).map(|_| AtomicU64::new(PENDING)).collect(),
             direct: (0..heap_len.div_ceil(SPAN)).map(|_| AtomicU64::new(0)).collect(),
             page,
+            order: (0..heap_len.div_ceil(SPAN)).map(|_| Stripe(std::sync::Mutex::new(()))).collect(),
+            map,
         }
+    }
+
+    fn hold(&self, from: usize, to: usize) -> Order<'_> {
+        stripes_of(from, to).map_while(|s| self.order.get(s)).map(|s| lock_waits::lock(Lock::FeedAnnounce, &s.0)).collect()
+    }
+
+    fn place(
+        &self,
+        lane: &Lane,
+        clock: &Clock<'_>,
+        finished: impl FnOnce() -> u64,
+        (from, to): (usize, usize),
+        free: impl FnOnce() -> bool,
+        write: impl FnOnce(*mut u8),
+    ) -> bool {
+        let _order = self.hold(from, to);
+        let _writing = lane.enter(clock.epoch);
+        let cut = clock.cut.load(Acquire);
+        if clock.executed.load(Acquire) != cut
+            || !free()
+            || self.check(from, to, finished(), cut) != Verdict::InPlace
+        {
+            return false;
+        }
+        self.wrote(from, to, cut);
+        write((self.map + from) as *mut u8);
+        true
     }
 
     fn check(&self, from: usize, to: usize, finished: u64, cut: u64) -> Verdict {
@@ -84,7 +123,9 @@ impl Marks {
 
     fn wrote(&self, from: usize, to: usize, cut: u64) {
         for s in stripes_of(from, to) {
-            if let Some(d) = self.direct.get(s) {
+            if let Some(d) = self.direct.get(s)
+                && d.load(Relaxed) <= cut
+            {
                 d.fetch_max(cut + 1, Relaxed);
             }
         }
@@ -117,9 +158,7 @@ static EXECUTED: AtomicU64 = AtomicU64::new(0);
 
 static WRITE_ORDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-static STRIPE_ORDER: OnceLock<Box<[std::sync::Mutex<()>]>> = OnceLock::new();
-
-pub(super) type Order = smallvec::SmallVec<[std::sync::MutexGuard<'static, ()>; 4]>;
+pub(super) type Order<'a> = smallvec::SmallVec<[std::sync::MutexGuard<'a, ()>; 4]>;
 
 fn stripes_apart() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -149,8 +188,109 @@ fn stripes_met(pieces: impl Iterator<Item = (usize, usize)>, stripes: usize) -> 
     met
 }
 
+pub(super) fn unlocked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = std::env::var("COROQ_FED_HEAP_UNLOCKED")
+            .map_or(true, |v| !["0", "off", "false", "no"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)));
+        let on = asked && stripes_apart();
+        tracing::info!(
+            on,
+            "the fed graphics heap's writes in place are decided under the locks of their own 64 KB, the feed's lock is \
+             left to the ranges that are queued (COROQ_FED_HEAP_UNLOCKED=0: every range under the feed's lock)"
+        );
+        on
+    })
+}
+
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static WRITING: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+struct Clock<'a> {
+    cut: &'a AtomicU64,
+    executed: &'a AtomicU64,
+    epoch: &'a AtomicU64,
+}
+
+static CLOCK: Clock<'static> = Clock { cut: &CUT, executed: &EXECUTED, epoch: &EPOCH };
+
+const LANES: usize = 16;
+
+#[repr(align(128))]
+struct Lane {
+    writing: [AtomicU64; 2],
+    placed: [AtomicU64; 2 * EVENTS],
+}
+
+static WRITERS: [Lane; LANES] = [const { Lane::new() }; LANES];
+
+struct Writing<'a>(&'a AtomicU64);
+
+impl Drop for Writing<'_> {
+    fn drop(&mut self) {
+        landed(self.0, 1);
+    }
+}
+
+impl Lane {
+    const fn new() -> Lane {
+        Lane {
+            writing: [const { AtomicU64::new(0) }; 2],
+            placed: [const { AtomicU64::new(0) }; 2 * EVENTS],
+        }
+    }
+
+    fn mine() -> &'static Lane {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        thread_local! {
+            static MINE: &'static Lane = &WRITERS[NEXT.fetch_add(1, Relaxed) % LANES];
+        }
+        MINE.with(|lane| *lane)
+    }
+
+    fn enter(&self, epoch: &AtomicU64) -> Writing<'_> {
+        loop {
+            if let Some(entered) = self.enter_as(epoch, epoch.load(SeqCst)) {
+                return entered;
+            }
+        }
+    }
+
+    fn enter_as(&self, epoch: &AtomicU64, now: u64) -> Option<Writing<'_>> {
+        let writing = &self.writing[(now & 1) as usize];
+        writing.fetch_add(1, SeqCst);
+        let entered = Writing(writing);
+        (epoch.load(SeqCst) == now).then_some(entered)
+    }
+
+    fn count(&self, event: Event, bytes: usize) {
+        self.placed[2 * event as usize].fetch_add(1, Relaxed);
+        self.placed[2 * event as usize + 1].fetch_add(bytes as u64, Relaxed);
+    }
+}
+
+pub(super) fn place(
+    (from, to): (usize, usize),
+    event: Event,
+    free: impl FnOnce() -> bool,
+    write: impl FnOnce(*mut u8),
+) -> bool {
+    let Some(m) = MARKS.get().filter(|_| unlocked()) else { return false };
+    let lane = Lane::mine();
+    let placed = m.place(lane, &CLOCK, crate::host::finished, (from, to), free, write);
+    if placed {
+        lane.count(event, to - from);
+    }
+    placed
+}
+
+pub(super) fn hold(from: usize, to: usize) -> Option<Order<'static>> {
+    MARKS.get().filter(|_| unlocked()).map(|m| m.hold(from, to))
+}
+
+pub(super) fn placed() -> [u64; 2 * EVENTS] {
+    std::array::from_fn(|i| WRITERS.iter().map(|lane| lane.placed[i].swap(0, Relaxed)).sum())
+}
 
 static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 
@@ -158,9 +298,8 @@ pub(super) fn in_use() -> bool {
     MARKS.get().is_some()
 }
 
-pub(super) fn start(heap_len: usize) {
-    let _ = MARKS.set(Marks::new(heap_len));
-    let _ = STRIPE_ORDER.set((0..heap_len.div_ceil(SPAN)).map(|_| std::sync::Mutex::new(())).collect());
+pub(super) fn start(heap_len: usize, map: usize) {
+    let _ = MARKS.set(Marks::new(heap_len, map));
 }
 
 pub(super) fn post_cut() -> bool {
@@ -232,16 +371,17 @@ fn waits_by_address() -> bool {
 }
 
 pub(super) fn written(epoch: u64, n: usize) {
+    landed(&WRITING[(epoch & 1) as usize], n as u64);
+}
+
+fn landed(writing: &AtomicU64, n: u64) {
     #[cfg(target_arch = "x86_64")]
     unsafe {
         std::arch::x86_64::_mm_sfence()
     };
     #[cfg(not(target_arch = "x86_64"))]
-    std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
-    let writing = &WRITING[(epoch & 1) as usize];
-    if writing.fetch_sub(n as u64, std::sync::atomic::Ordering::SeqCst) == n as u64
-        && WAITING.load(std::sync::atomic::Ordering::SeqCst) != 0
-    {
+    std::sync::atomic::fence(SeqCst);
+    if writing.fetch_sub(n, SeqCst) == n && WAITING.load(SeqCst) != 0 {
         wake(writing);
     }
 }
@@ -272,8 +412,8 @@ fn sleep_on(_at: &AtomicU64, _value: u64) {
 }
 
 pub(super) fn cut_locked(number: u64) -> u64 {
-    CUT.fetch_max(number, Relaxed);
-    EPOCH.fetch_add(1, Relaxed)
+    CUT.fetch_max(number, Release);
+    EPOCH.fetch_add(1, SeqCst)
 }
 
 pub(super) fn cut_now() -> u64 {
@@ -281,41 +421,48 @@ pub(super) fn cut_now() -> u64 {
 }
 
 pub(super) fn take_locked() -> u64 {
-    EPOCH.fetch_add(1, Relaxed)
+    EPOCH.fetch_add(1, SeqCst)
 }
 
 pub(super) fn executed(number: u64) {
-    EXECUTED.fetch_max(number, Relaxed);
+    EXECUTED.fetch_max(number, Release);
 }
 
-pub(super) fn write_order(pieces: impl Iterator<Item = (usize, usize)>) -> Order {
-    let Some(locks) = STRIPE_ORDER.get().filter(|_| stripes_apart()) else {
+pub(super) fn write_order(pieces: impl Iterator<Item = (usize, usize)>) -> Order<'static> {
+    let Some(m) = MARKS.get().filter(|_| stripes_apart()) else {
         return smallvec::smallvec![WRITE_ORDER.lock().unwrap_or_else(|e| e.into_inner())];
     };
-    stripes_met(pieces, locks.len())
+    stripes_met(pieces, m.order.len())
         .into_iter()
-        .map(|s| locks[s].lock().unwrap_or_else(|e| e.into_inner()))
+        .map(|s| m.order[s].0.lock().unwrap_or_else(|e| e.into_inner()))
         .collect()
 }
 
 pub(super) fn wait_written(epoch: u64) {
-    let writing = &WRITING[(epoch & 1) as usize];
+    let parity = (epoch & 1) as usize;
+    wait_landed(&WRITING[parity]);
+    for lane in &WRITERS {
+        wait_landed(&lane.writing[parity]);
+    }
+}
+
+fn wait_landed(writing: &AtomicU64) {
     for _ in 0..2_000 {
-        if writing.load(Acquire) == 0 {
+        if writing.load(SeqCst) == 0 {
             return;
         }
         std::hint::spin_loop();
     }
     if waits_by_address() {
-        WAITING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        WAITING.fetch_add(1, SeqCst);
         loop {
-            let now = writing.load(std::sync::atomic::Ordering::SeqCst);
+            let now = writing.load(SeqCst);
             if now == 0 {
                 break;
             }
             sleep_on(writing, now);
         }
-        WAITING.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        WAITING.fetch_sub(1, SeqCst);
         return;
     }
     let mut yields = 0u32;
@@ -329,10 +476,14 @@ pub(super) fn wait_written(epoch: u64) {
     }
 }
 
-pub(super) fn line(frames: f64) {
-    let c: [u64; 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
+pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
+    let mut c: [u64; 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
     if MARKS.get().is_none() {
         return;
+    }
+    for event in placed.chunks_exact(2) {
+        c[0] += event[0];
+        c[1] += event[1];
     }
     let all = c[0] + c[2] + c[4];
     tracing::info!(
@@ -351,7 +502,9 @@ pub(super) fn line(frames: f64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Marks, PENDING, SPAN, Verdict, may_write};
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
+
+    use super::{Clock, Lane, Marks, PENDING, SPAN, Verdict, may_write};
     use crate::host::gpu_upload::{Card, Setting, decide_fed_heap_direct};
 
     #[test]
@@ -377,7 +530,7 @@ mod tests {
 
     #[test]
     fn a_copy_not_cut_yet_holds_past_finished_submissions() {
-        let m = Marks::new(4 * SPAN);
+        let m = Marks::new(4 * SPAN, 0);
         m.sent([(0, 4 * SPAN as u64)].into_iter(), 10);
         m.queued(SPAN + 5, SPAN + 9);
         assert_eq!(m.check(SPAN, SPAN + 16, 11, 11), Verdict::CopyPending);
@@ -390,7 +543,7 @@ mod tests {
 
     #[test]
     fn the_first_fill_holds_every_stripe_until_it_has_run() {
-        let m = Marks::new(3 * SPAN + 1);
+        let m = Marks::new(3 * SPAN + 1, 0);
         assert_eq!(m.check(0, 1, 50, 50), Verdict::CopyPending);
         assert_eq!(m.check(3 * SPAN, 3 * SPAN + 1, 50, 50), Verdict::CopyPending);
         m.sent([(0, (3 * SPAN + 1) as u64)].into_iter(), 51);
@@ -401,7 +554,7 @@ mod tests {
 
     #[test]
     fn a_write_in_place_holds_its_stripe_while_its_first_viewer_runs() {
-        let m = Marks::new(2 * SPAN);
+        let m = Marks::new(2 * SPAN, 0);
         m.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
         m.wrote(10, 20, 7);
         assert_eq!(m.check(0, 30, 7, 7), Verdict::InPlace);
@@ -416,7 +569,7 @@ mod tests {
     #[test]
     fn a_pending_copy_holds_only_its_own_pages() {
         use super::{COPY_SPAN, Marks};
-        let m = Marks::with_page(2 * SPAN, COPY_SPAN);
+        let m = Marks::with_page(2 * SPAN, 0, COPY_SPAN);
         m.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
         m.queued(100, 300);
         assert_eq!(m.check(0, 64, 1, 1), Verdict::CopyPending);
@@ -427,7 +580,7 @@ mod tests {
         assert_eq!(m.check(0, 64, 2, 2), Verdict::InPlace);
         m.wrote(COPY_SPAN, COPY_SPAN + 8, 2);
         assert_eq!(m.check(3 * COPY_SPAN, 3 * COPY_SPAN + 8, 2, 3), Verdict::InFlight);
-        let coarse = Marks::with_page(2 * SPAN, SPAN);
+        let coarse = Marks::with_page(2 * SPAN, 0, SPAN);
         coarse.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
         coarse.queued(100, 300);
         assert_eq!(coarse.check(COPY_SPAN, COPY_SPAN + 64, 1, 1), Verdict::CopyPending);
@@ -442,6 +595,201 @@ mod tests {
         assert_eq!(met(&[(3 * SPAN + 1, 4), (16, 4), (SPAN - 1, 1)]), [0, 3]);
         assert_eq!(met(&[(2 * SPAN, 0)]), Vec::<usize>::new());
         assert_eq!(met(&[(4 * SPAN, 8)]), Vec::<usize>::new());
+    }
+
+    fn idle(stripes: usize, map: usize) -> Marks {
+        let m = Marks::new(stripes * SPAN, map);
+        m.sent([(0, (stripes * SPAN) as u64)].into_iter(), 0);
+        m
+    }
+
+    #[derive(Default)]
+    struct Numbers {
+        cut: AtomicU64,
+        executed: AtomicU64,
+        epoch: AtomicU64,
+        finished: AtomicU64,
+    }
+
+    impl Numbers {
+        fn clock(&self) -> Clock<'_> {
+            Clock { cut: &self.cut, executed: &self.executed, epoch: &self.epoch }
+        }
+    }
+
+    #[test]
+    fn a_writer_held_up_across_a_cut_enters_the_epoch_behind_it() {
+        let (lane, epoch) = (Lane::new(), AtomicU64::new(4));
+        let counted = || lane.writing.each_ref().map(|w| w.load(SeqCst));
+        let before = epoch.load(SeqCst);
+        epoch.fetch_add(1, SeqCst);
+        assert!(lane.enter_as(&epoch, before).is_none());
+        assert_eq!(counted(), [0, 0]);
+        let writing = lane.enter(&epoch);
+        assert_eq!(counted(), [0, 1]);
+        drop(writing);
+        assert_eq!(counted(), [0, 0]);
+    }
+
+    #[test]
+    fn a_range_over_two_stripes_is_placed_whole_or_not_at_all() {
+        let (m, lane, n) = (idle(3, 0x1000), Lane::new(), Numbers::default());
+        let range = (SPAN - 8, SPAN + 8);
+        let first_viewers = || [0, 1, 2].map(|s: usize| m.direct[s].load(SeqCst));
+        let at = |finished: u64, free: bool| {
+            let mut at = None;
+            let placed = m.place(&lane, &n.clock(), || finished, range, || free, |dst| at = Some(dst as usize));
+            assert_eq!(placed, at.is_some());
+            at
+        };
+        m.queued(SPAN + 64, SPAN + 72);
+        assert_eq!(at(0, true), None, "a copy into the second stripe's page waits");
+        m.sent([((SPAN + 64) as u64, 8)].into_iter(), 1);
+        n.cut.store(1, SeqCst);
+        assert_eq!(at(0, true), None, "submission 1 is cut and not handed over");
+        n.executed.store(1, SeqCst);
+        assert_eq!(at(0, true), None, "the copy has not run");
+        assert_eq!(at(1, false), None, "the card's own range");
+        assert_eq!(first_viewers(), [0, 0, 0]);
+        assert_eq!(at(1, true), Some(0x1000 + SPAN - 8));
+        assert_eq!(first_viewers(), [2, 2, 0]);
+        n.cut.store(2, SeqCst);
+        n.executed.store(2, SeqCst);
+        assert_eq!(at(1, true), None, "submission 2 is the first to see it");
+        assert_eq!(at(2, true), Some(0x1000 + SPAN - 8));
+        assert_eq!(lane.writing.each_ref().map(|w| w.load(SeqCst)), [0, 0]);
+    }
+
+    #[test]
+    fn writers_of_other_stripes_do_not_wait_and_a_cut_waits_for_the_bytes() {
+        use std::sync::mpsc::channel;
+        use std::time::Duration;
+        let (m, n) = (idle(2, 0), Numbers::default());
+        let lanes: [Lane; 2] = std::array::from_fn(|_| Lane::new());
+        let (long, short) = (Duration::from_secs(20), Duration::from_millis(30));
+        let place = |lane: usize, stripe: usize, write: &dyn Fn()| {
+            m.place(&lanes[lane], &n.clock(), || 0, (stripe * SPAN, stripe * SPAN + 8), || true, |_| write())
+        };
+        std::thread::scope(|s| {
+            let place = &place;
+            let ((entered, inside), (release, released)) = (channel(), channel::<()>());
+            s.spawn(move || {
+                assert!(place(0, 0, &|| {
+                    entered.send(()).unwrap();
+                    let _ = released.recv_timeout(long);
+                }));
+            });
+            inside.recv_timeout(long).unwrap();
+            let (other_done, other) = channel();
+            s.spawn(move || other_done.send(place(1, 1, &|| ())).unwrap());
+            assert_eq!(other.recv_timeout(long), Ok(true));
+            let (same_done, same) = channel();
+            s.spawn(move || same_done.send(place(1, 0, &|| ())).unwrap());
+            assert!(same.recv_timeout(short).is_err(), "two writers in one stripe");
+            n.cut.store(1, SeqCst);
+            let ended = (n.epoch.fetch_add(1, SeqCst) & 1) as usize;
+            let (lanes, (cut_done, cut)) = (&lanes, channel());
+            s.spawn(move || {
+                lanes.iter().for_each(|lane| super::wait_landed(&lane.writing[ended]));
+                cut_done.send(()).unwrap();
+            });
+            assert!(cut.recv_timeout(short).is_err(), "a cut ahead of the bytes");
+            release.send(()).unwrap();
+            cut.recv_timeout(long).unwrap();
+            assert_eq!(same.recv_timeout(long), Ok(false), "decided behind the cut, ahead of its execute");
+        });
+    }
+
+    #[test]
+    fn a_submission_sees_what_was_announced_before_its_copies_were_taken() {
+        use std::sync::Mutex;
+        use std::sync::atomic::{AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release};
+        const WORDS: usize = 3 * SPAN / 8;
+        const THREADS: usize = 4;
+        const ROUNDS: u64 = 4_000;
+        let words = || (0..WORDS).map(|_| AtomicU64::new(0)).collect::<Box<[AtomicU64]>>();
+        let (title, card, said) = (words(), words(), words());
+        let (m, n) = (idle(3, card.as_ptr() as usize), Numbers::default());
+        let lanes: [Lane; THREADS] = std::array::from_fn(|_| Lane::new());
+        let feed: Mutex<Vec<(usize, Vec<u64>)>> = Mutex::new(Vec::new());
+        let left = AtomicUsize::new(THREADS);
+        std::thread::scope(|s| {
+            for t in 0..THREADS {
+                let (title, card, said, m, n, lanes, feed, left) = (&title, &card, &said, &m, &n, &lanes, &feed, &left);
+                s.spawn(move || {
+                    let mut x = 0x9E37_79B9_7F4A_7C15u64.wrapping_mul(t as u64 + 1);
+                    let mut next = |most: usize| {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        (x % most as u64) as usize
+                    };
+                    for round in 1..=ROUNDS {
+                        let a = SPAN / 8 * (1 + next(2)) - 64 + next(1024);
+                        let b = a + 1 + next(96);
+                        for w in (a..b).filter(|w| w % THREADS == t) {
+                            title[w].store(round, Release);
+                        }
+                        let range = (a * 8, b * 8);
+                        let placed = m.place(&lanes[t], &n.clock(), || n.finished.load(Acquire), range, || true, |dst| {
+                            assert_eq!(dst as usize, card[a].as_ptr() as usize);
+                            for w in a..b {
+                                card[w].store(title[w].load(Acquire), Relaxed);
+                            }
+                        });
+                        if !placed {
+                            let _order = m.hold(range.0, range.1);
+                            let mut feed = feed.lock().unwrap();
+                            m.queued(range.0, range.1);
+                            feed.push((a, title[a..b].iter().map(|w| w.load(Acquire)).collect()));
+                        }
+                        for w in (a..b).filter(|w| w % THREADS == t) {
+                            said[w].store(round, Release);
+                        }
+                    }
+                    left.fetch_sub(1, Release);
+                });
+            }
+            let landed = |ended: u64| lanes.iter().for_each(|lane| super::wait_landed(&lane.writing[(ended & 1) as usize]));
+            for number in 1.. {
+                let last = left.load(Acquire) == 0;
+                let before: Vec<u64> = said.iter().map(|w| w.load(Acquire)).collect();
+                let (copies, ended) = {
+                    let mut feed = feed.lock().unwrap();
+                    let copies = std::mem::take(&mut *feed);
+                    m.sent(copies.iter().map(|(at, words)| (8 * *at as u64, 8 * words.len() as u64)), number);
+                    (copies, n.epoch.fetch_add(1, SeqCst))
+                };
+                landed(ended);
+                for (at, words) in &copies {
+                    for (to, word) in card[*at..].iter().zip(words) {
+                        to.store(*word, Relaxed);
+                    }
+                }
+                let ended = {
+                    let _feed = feed.lock().unwrap();
+                    n.cut.store(number, Release);
+                    n.epoch.fetch_add(1, SeqCst)
+                };
+                landed(ended);
+                let behind = card.iter().zip(&before).position(|(on, said)| on.load(Acquire) < *said);
+                assert_eq!(behind, None, "submission {number} misses an announcement");
+                let first_seen: Vec<usize> = (0..3).filter(|&s| m.direct[s].load(Acquire) == number).collect();
+                let shown = || -> Vec<u64> {
+                    let stripe = |s: &usize| card[s * SPAN / 8..(s + 1) * SPAN / 8].iter().map(|w| w.load(Acquire));
+                    first_seen.iter().flat_map(stripe).collect()
+                };
+                let seen = shown();
+                n.executed.store(number, Release);
+                std::thread::yield_now();
+                assert!(seen == shown(), "submission {number} saw its bytes change");
+                n.finished.store(number, Release);
+                if last {
+                    break;
+                }
+            }
+        });
+        assert!(card.iter().zip(&title).all(|(on, title)| on.load(Relaxed) == title.load(Relaxed)));
     }
 
     #[test]

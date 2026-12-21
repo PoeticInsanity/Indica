@@ -523,7 +523,9 @@ impl Feed {
         if self.direct == 0 || later.full() {
             return Ok(false);
         }
-        self.send_kept(made, own)?;
+        if !direct::unlocked() {
+            self.send_kept(made, own)?;
+        }
         if !direct::may(from - start, to - start) {
             return Ok(false);
         }
@@ -607,7 +609,7 @@ pub(crate) fn fill(shadow: &Arc<Shadow>) -> bool {
         feed.heap = Some(Heap { start, end, shadow: shadow.clone() });
         let in_place = shadow.fed_mapping().inspect(|&mapped| {
             feed.direct = mapped as usize;
-            direct::start(end - start);
+            direct::start(end - start, mapped as usize);
             if filled {
                 direct::sent(std::iter::once((0, len)), 0);
                 direct::wrote(0, end - start);
@@ -649,6 +651,11 @@ pub(crate) fn holding(start: u64, len: u64) -> Option<Arc<Shadow>> {
 pub(crate) fn holds(at: u64, len: u64) -> bool {
     let end = RANGE[1].load(Ordering::Acquire);
     end != 0 && at >= RANGE[0].load(Ordering::Acquire) && at.saturating_add(len) <= end
+}
+
+fn published() -> (usize, usize) {
+    let end = RANGE[1].load(Ordering::Acquire) as usize;
+    (RANGE[0].load(Ordering::Acquire) as usize, end)
 }
 
 static FED: OnceLock<Arc<Shadow>> = OnceLock::new();
@@ -708,7 +715,7 @@ pub fn written(address: usize, len: usize, event: Event) {
         return;
     }
     let end = address.saturating_add(len);
-    let (start, stop) = (RANGE[0].load(Ordering::Acquire) as usize, RANGE[1].load(Ordering::Acquire) as usize);
+    let (start, stop) = published();
     if stop != 0 && (address >= stop || end <= start) {
         return;
     }
@@ -717,16 +724,23 @@ pub fn written(address: usize, len: usize, event: Event) {
     if lanes && stop != 0 && lanes::written((start, address.max(start), end.min(stop)), event) {
         return;
     }
+    let may_place = !matches!(event, Event::Material | Event::RecordPool);
+    if may_place && stop != 0 && placed((start, address.max(start), end.min(stop)), event) {
+        return;
+    }
     let mut at = address;
     let mut made: Option<Made> = None;
     let mut refused = false;
     let filler = fill_out().then(|| FILLER.with(|f| *f));
-    let may_place = !matches!(event, Event::Material | Event::RecordPool);
     loop {
         let mut later: [(usize, *mut u8, usize); LATER_MOST] = [(0, std::ptr::null_mut(), 0); LATER_MOST];
         let mut laters = 0;
         let mut in_place = InPlace::new();
+        let mut order = held_apart(at, end);
         let mut feed = feed_counted(crate::diag::lock_waits::Lock::FeedAnnounce);
+        if order.is_none() && feed.direct != 0 && direct::unlocked() {
+            continue;
+        }
         let held = HeldTimer::start();
         let Some(heap) = &feed.heap else {
             feed.before_fill = feed.before_fill.wrapping_add(1);
@@ -809,9 +823,10 @@ pub fn written(address: usize, len: usize, event: Event) {
         }
         let placing = (in_place.n > 0).then(|| {
             let pieces = in_place.writes().iter().map(|&(src, _, len)| (src - start, len));
-            (direct::write_order(pieces), direct::writing(in_place.n))
+            (order.take().unwrap_or_else(|| direct::write_order(pieces)), direct::writing(in_place.n))
         });
         drop(feed);
+        drop(order);
         held.stop();
         if let Some((order, epoch)) = placing {
             for &(src, dst, len) in in_place.writes() {
@@ -840,6 +855,24 @@ pub fn written(address: usize, len: usize, event: Event) {
         }
         at = a;
     }
+}
+
+fn placed((start, from, to): (usize, usize, usize), event: Event) -> bool {
+    direct::place(
+        (from - start, to - start),
+        event,
+        || !card_written::PUBLISHED.may_hold(from as u64, (to - from) as u64),
+        |dst| take(from, dst, to - from),
+    )
+}
+
+fn held_apart(from: usize, to: usize) -> Option<direct::Order<'static>> {
+    let (start, stop) = published();
+    if stop == 0 {
+        return None;
+    }
+    let (from, to) = (from.max(start), to.min(stop));
+    if from < to { direct::hold(from - start, to - start) } else { Some(direct::Order::new()) }
 }
 
 pub(crate) fn layer_wrote(at: usize, len: usize) {
@@ -886,7 +919,11 @@ pub(crate) fn line(frames: f64) {
     if lanes_on() {
         lanes::fold();
     }
-    let c: [u64; 2 * EVENTS + 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Ordering::Relaxed));
+    let mut c: [u64; 2 * EVENTS + 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Ordering::Relaxed));
+    let placed = direct::placed();
+    for (sum, n) in c.iter_mut().zip(placed) {
+        *sum += n;
+    }
     if !made() {
         return;
     }
@@ -941,7 +978,7 @@ pub(crate) fn line(frames: f64) {
         "the fed graphics heap per frame: the feed's lock held by announcements {:.0} microseconds",
         n(c[HELD_US]),
     );
-    direct::line(frames);
+    direct::line(frames, &placed);
     lie_line(frames);
 }
 
@@ -1068,6 +1105,9 @@ fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
         }
         if feed.direct != 0 {
             direct::sent(queued.iter().map(|q| (q.at, q.len)), number);
+            for (from, to) in feed.kept.places() {
+                direct::queued(from as usize, to as usize);
+            }
             in_place = Some(direct::take_locked());
         }
         feed.heap.as_ref().map(|heap| (queued, heap.shadow.buffer.clone()))
