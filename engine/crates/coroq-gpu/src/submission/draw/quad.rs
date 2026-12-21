@@ -27,7 +27,7 @@ fn fade_hide() -> bool {
             "quad sample mask: {} (COROQ_QUAD_FADE_HIDE)",
             if on {
                 "a fade that leaves at most one pixel of each quad draws no pixel while its mask variant is not made \
-                 yet, its vertex stage still runs"
+                 yet, its vertex stage still runs; one whose variant cannot be made is drawn whole"
             } else {
                 "a fade whose mask variant is not made yet is drawn whole"
             }
@@ -37,6 +37,10 @@ fn fade_hide() -> bool {
 }
 
 const MOST_SCISSORS: usize = 16;
+
+fn hides(pixels: u32, coming: impl FnOnce() -> bool) -> bool {
+    pixels == 0 || (pixels.count_ones() == 1 && coming())
+}
 
 #[cfg(feature = "diagnostics")]
 #[derive(Clone, Copy)]
@@ -220,10 +224,11 @@ impl State {
                 self.quad_bits = pixels;
                 (v, false)
             }
-            _ => {
+            other => {
                 #[cfg(feature = "diagnostics")]
                 quad_count(QuadN::Whole, 1);
-                (p, pixels.count_ones() <= 1 && fade_hide())
+                let coming = || other.is_none() && !crate::pipeline::quad_refused(self.pipeline as This);
+                (p, hides(pixels, coming) && fade_hide())
             }
         }
     }
@@ -262,5 +267,23 @@ impl State {
         if std::mem::take(&mut self.quad_unused) {
             quad_count(QuadN::UsedSets, 1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hides;
+
+    #[test]
+    fn a_faint_fade_is_hidden_only_while_its_variant_is_coming() {
+        for pixels in 1..16u32 {
+            assert_eq!(hides(pixels, || true), pixels.is_power_of_two(), "{pixels:04b}");
+            assert!(!hides(pixels, || false), "{pixels:04b}");
+        }
+    }
+
+    #[test]
+    fn a_draw_without_a_pixel_is_hidden_whatever_its_variant_is() {
+        assert!(hides(0, || panic!("asked")));
     }
 }

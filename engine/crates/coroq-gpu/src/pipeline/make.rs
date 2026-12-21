@@ -155,6 +155,10 @@ impl Pending {
         matches!(self.made.get(), Some(Some(_))) || self.retried.get().is_some() || self.resident()
     }
 
+    pub(super) fn refused(&self) -> bool {
+        matches!(self.made.get(), Some(None)) && !self.available()
+    }
+
     fn make(&self) -> bool {
         self.catch_make(|| self.make_inner())
     }
@@ -3611,6 +3615,25 @@ mod owner_tests {
         })
         .join()
         .unwrap();
+    }
+}
+
+#[cfg(test)]
+mod refused_tests {
+    use super::*;
+
+    #[test]
+    fn a_pipeline_is_refused_only_once_the_answer_is_no() {
+        let p = Arc::new(Pending::new(Vec::new(), None));
+        assert!(!p.refused());
+        p.asked.store(12, Ordering::Relaxed);
+        assert!(!p.refused());
+        assert!(p.made.set(None).is_ok());
+        assert!(p.refused());
+        let panicked = Pending::quad_of(&p);
+        panicked.asked.store(12, Ordering::Relaxed);
+        assert!(panicked.catch_make(|| panic!("test")));
+        assert!(panicked.refused());
     }
 }
 

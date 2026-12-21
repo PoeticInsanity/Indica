@@ -669,6 +669,10 @@ pub(crate) fn quad_pipeline<'a>(this: This) -> Option<zones::Lease<'a>> {
     p.quad.get_or_init(|| make::shared(make::Pending::quad_of(&p.host))).acquire()
 }
 
+pub(crate) fn quad_refused(this: This) -> bool {
+    !this.is_null() && pipeline(this).quad.get().is_some_and(|p| p.refused())
+}
+
 pub(crate) fn making() -> u64 {
     make::waiting()
 }
