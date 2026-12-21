@@ -53,6 +53,39 @@ fn read_refund_on() -> bool {
     })
 }
 
+static WAIT_LOG: OnceLock<bool> = OnceLock::new();
+
+fn wait_log_setting() -> bool {
+    *WAIT_LOG.get_or_init(|| {
+        let on = std::env::var("COROQ_TEXEVENTS_WAIT_LOG").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "texture events: a drain that waits 2 s for one texture thread's read {} (COROQ_TEXEVENTS_WAIT_LOG: on \
+             unless 0)",
+            if on { "says so once" } else { "says nothing" }
+        );
+        on
+    })
+}
+
+fn read_by_address() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_TEXEVENTS_DEFER_BLOCKED").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "texture events: a texture thread that meets a read left to the drain {} \
+             (COROQ_TEXEVENTS_DEFER_BLOCKED: on unless 0)",
+            if on {
+                "sets that address aside, its later reads in order behind it, and goes on with the other addresses"
+            } else {
+                "waits for the drain before its next read"
+            }
+        );
+        on
+    })
+}
+
 #[derive(Clone, Copy, Default)]
 struct UploadCharge {
     bytes: u64,
@@ -780,6 +813,7 @@ struct DeferredRead {
     address: u64,
     state: Mutex<ReadState>,
     settled: std::sync::Condvar,
+    parked: OnceLock<std::sync::Weak<Shard>>,
 }
 unsafe impl Send for DeferredRead {}
 unsafe impl Sync for DeferredRead {}
@@ -791,6 +825,12 @@ enum ReadState {
     Refused(retry::Cause),
     Captured(Box<Detile>, bool),
     Dropped,
+}
+
+impl ReadState {
+    fn pending(&self) -> bool {
+        matches!(self, ReadState::Waiting | ReadState::Reading)
+    }
 }
 
 struct WideRead {
@@ -866,7 +906,14 @@ fn cpu_copies(
 
 impl DeferredRead {
     fn new(hosted: Arc<Hosted>, shape: Arc<Shape>, address: u64) -> Arc<DeferredRead> {
-        Arc::new(DeferredRead { hosted, shape, address, state: Mutex::new(ReadState::Waiting), settled: std::sync::Condvar::new() })
+        Arc::new(DeferredRead {
+            hosted,
+            shape,
+            address,
+            state: Mutex::new(ReadState::Waiting),
+            settled: std::sync::Condvar::new(),
+            parked: OnceLock::new(),
+        })
     }
 
     fn state(&self) -> std::sync::MutexGuard<'_, ReadState> {
@@ -874,9 +921,78 @@ impl DeferredRead {
     }
 
     fn pending(&self) -> bool {
-        matches!(*self.state(), ReadState::Waiting | ReadState::Reading)
+        self.state().pending()
+    }
+
+    fn settle(&self, to: ReadState) -> bool {
+        let mut state = self.state();
+        let kept = matches!(*state, ReadState::Reading);
+        let done = kept && !to.pending();
+        if kept {
+            *state = to;
+        }
+        drop(state);
+        self.settled.notify_all();
+        if done {
+            self.resume();
+        }
+        kept
+    }
+
+    fn release(&self) -> Option<u64> {
+        let before = std::mem::replace(&mut *self.state(), ReadState::Dropped);
+        let freed = match before {
+            ReadState::Dropped => return None,
+            ReadState::Read(_, bytes, ..) => bytes,
+            _ => 0,
+        };
+        self.settled.notify_all();
+        if before.pending() {
+            self.resume();
+        }
+        Some(freed)
+    }
+
+    fn park(&self, shard: &Arc<Shard>) -> bool {
+        let state = self.state();
+        let pending = state.pending();
+        if pending {
+            self.parked.get_or_init(|| Arc::downgrade(shard));
+        }
+        pending
+    }
+
+    fn resume(&self) {
+        if let Some(shard) = self.parked.get().and_then(std::sync::Weak::upgrade) {
+            shard.resume(self.address);
+        }
+    }
+
+    fn wait_for_reader<'a>(
+        &'a self,
+        state: std::sync::MutexGuard<'a, ReadState>,
+        after: Option<std::time::Duration>,
+        say: impl FnOnce(),
+    ) -> std::sync::MutexGuard<'a, ReadState> {
+        let reading = |state: &mut ReadState| matches!(state, ReadState::Reading);
+        let state = match after {
+            Some(after) => {
+                let (state, waited) =
+                    self.settled.wait_timeout_while(state, after, reading).unwrap_or_else(|e| e.into_inner());
+                if !waited.timed_out() {
+                    return state;
+                }
+                drop(state);
+                say();
+                self.state()
+            }
+            None => state,
+        };
+        self.settled.wait_while(state, reading).unwrap_or_else(|e| e.into_inner())
     }
 }
+
+const LONG_READ: std::time::Duration = std::time::Duration::from_secs(2);
 
 fn read_deferred(late: &DeferredRead, by_drain: bool, defer: bool) {
     let charged = std::cell::Cell::new(UploadCharge::default());
@@ -900,8 +1016,14 @@ fn read_with(late: &DeferredRead, by_drain: bool, read: impl FnOnce()) {
 fn read_with_refund(late: &DeferredRead, by_drain: bool, read: impl FnOnce(), refunded: impl FnOnce()) {
     {
         let mut state = late.state();
-        while by_drain && matches!(*state, ReadState::Reading) {
-            state = late.settled.wait(state).unwrap_or_else(|e| e.into_inner());
+        if by_drain && matches!(*state, ReadState::Reading) {
+            state = late.wait_for_reader(state, (WAIT_LOG.get() == Some(&true)).then_some(LONG_READ), || {
+                tracing::warn!(
+                    address = format_args!("{:#x}", late.address),
+                    level = late.shape.base,
+                    "texture events: a drain still waits for a texture thread's read after 2 s"
+                );
+            });
         }
         if !matches!(*state, ReadState::Waiting) {
             return;
@@ -927,18 +1049,8 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool, charged: &std::c
     let _zone = coroq_telemetry::zone!("texture events: detile");
     #[cfg(feature = "diagnostics")]
     let began = std::time::Instant::now();
-    let settle = |to: ReadState| {
-        let mut state = late.state();
-        let kept = matches!(*state, ReadState::Reading);
-        if kept {
-            *state = to;
-        }
-        drop(state);
-        late.settled.notify_all();
-        kept
-    };
     if late.hosted.texture(if by_drain { Maker::Drain } else { Maker::Thread }).is_none() {
-        if settle(ReadState::Refused(retry::Cause::Creation)) {
+        if late.settle(ReadState::Refused(retry::Cause::Creation)) {
             add(REFUSED, 1);
             if retry::enabled() {
                 return;
@@ -977,7 +1089,7 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool, charged: &std::c
         )
     });
     let (Some(f), Some((buffer, offset, at))) = (footprints, memory) else {
-        if !settle(if by_drain { ReadState::Refused(retry::Cause::Upload) } else { ReadState::Waiting }) {
+        if !late.settle(if by_drain { ReadState::Refused(retry::Cause::Upload) } else { ReadState::Waiting }) {
             add(READ_RELEASED, 1);
         }
         return;
@@ -1002,7 +1114,7 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool, charged: &std::c
         let counted = if by_drain { 0 } else { f.total };
         (ReadState::Read(detiled.then_some((buffer, offset)), counted, incomplete, wide.filter(|_| detiled)), detiled, missing)
     };
-    if !settle(result) {
+    if !late.settle(result) {
         if refunds {
             refund(charged);
         }
@@ -1039,35 +1151,75 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool, charged: &std::c
     }
 }
 
+enum ShardWork {
+    Read(Arc<DeferredRead>),
+    Resume(u64),
+    #[cfg(test)]
+    Stop,
+}
+
 #[derive(Default)]
 struct Shard {
-    waiting: Mutex<VecDeque<Arc<DeferredRead>>>,
+    waiting: Mutex<VecDeque<ShardWork>>,
     ready: Condvar,
 }
 
 impl Shard {
+    fn waiting(&self) -> std::sync::MutexGuard<'_, VecDeque<ShardWork>> {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     fn push(&self, late: Arc<DeferredRead>) {
-        self.waiting.lock().unwrap_or_else(|e| e.into_inner()).push_back(late);
+        self.waiting().push_back(ShardWork::Read(late));
         self.ready.notify_one();
     }
 
-    fn pop(&self) -> Arc<DeferredRead> {
-        let mut waiting = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+    fn resume(&self, address: u64) {
+        self.waiting().push_front(ShardWork::Resume(address));
+        self.ready.notify_one();
+    }
+
+    fn pop(&self) -> ShardWork {
+        let mut waiting = self.waiting();
         loop {
-            if let Some(late) = waiting.pop_front() {
-                return late;
+            if let Some(work) = waiting.pop_front() {
+                return work;
             }
             waiting = self.ready.wait(waiting).unwrap_or_else(|e| e.into_inner());
         }
     }
 
-    fn run(&self) {
+    fn run(self: &Arc<Self>, by_address: bool, read: impl Fn(&DeferredRead)) {
+        let mut parked = crate::host::FastMap::<u64, VecDeque<Arc<DeferredRead>>>::default();
+        let parks = |late: &DeferredRead| {
+            read(late);
+            if by_address {
+                return late.park(self);
+            }
+            drop(late.settled.wait_while(late.state(), |state| state.pending()).unwrap_or_else(|e| e.into_inner()));
+            false
+        };
         loop {
-            let late = self.pop();
-            read_deferred(&late, false, false);
-            let mut state = late.state();
-            while matches!(*state, ReadState::Waiting | ReadState::Reading) {
-                state = late.settled.wait(state).unwrap_or_else(|e| e.into_inner());
+            match self.pop() {
+                ShardWork::Read(late) => {
+                    if let Some(followers) = parked.get_mut(&late.address) {
+                        followers.push_back(late);
+                    } else if parks(&late) {
+                        parked.insert(late.address, VecDeque::new());
+                    }
+                }
+                ShardWork::Resume(address) => {
+                    let Some(followers) = parked.get_mut(&address) else { continue };
+                    let mut again = false;
+                    while !again && let Some(late) = followers.pop_front() {
+                        again = parks(&late);
+                    }
+                    if !again {
+                        parked.remove(&address);
+                    }
+                }
+                #[cfg(test)]
+                ShardWork::Stop => return,
             }
         }
     }
@@ -1095,6 +1247,8 @@ fn texture_shards() -> &'static [Arc<Shard>] {
     POOL.get_or_init(|| {
         let logical = crate::platform::processors::usable();
         let count = texture_threads(logical, std::env::var("COROQ_TEXEVENT_THREADS").ok().as_deref());
+        let by_address = read_by_address();
+        wait_log_setting();
         let mut shards = Vec::with_capacity(count);
         for i in 0..count {
             let shard = Arc::new(Shard::default());
@@ -1105,7 +1259,7 @@ fn texture_shards() -> &'static [Arc<Shard>] {
                 if std::panic::catch_unwind(crate::host::frame_thread).is_err() {
                     tracing::warn!("texture events: reader setup failed, continuing");
                 }
-                reader.run();
+                reader.run(by_address, |late| read_deferred(late, false, false));
             };
             match builder.spawn(run) {
                 Ok(_) => shards.push(shard),
@@ -2448,14 +2602,8 @@ fn release_range(start: u64, len: u64, why: usize) -> u64 {
         with_drain_work(|q| {
             let mut freed = 0;
             for p in q.uploads.iter().filter(|p| (start..end).contains(&p.late.address) || cancelled == Some(p.late.address)) {
-                let mut state = p.late.state();
-                match std::mem::replace(&mut *state, ReadState::Dropped) {
-                    ReadState::Dropped => continue,
-                    ReadState::Read(_, bytes, ..) => freed += bytes,
-                    ReadState::Waiting | ReadState::Reading | ReadState::Captured(..) | ReadState::Refused(_) => {}
-                }
-                drop(state);
-                p.late.settled.notify_all();
+                let Some(bytes) = p.late.release() else { continue };
+                freed += bytes;
                 add(DROPPED, 1);
             }
             q.bytes = q.bytes.saturating_sub(freed);
@@ -4506,5 +4654,169 @@ mod reader_tests {
         read_with(&late, true, || *late.state() = ReadState::Dropped);
         read_with(&late, false, || panic!("must stay cancelled"));
         assert!(matches!(*late.state(), ReadState::Dropped));
+    }
+
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+    fn queued(address: u64, level: u32) -> Arc<DeferredRead> {
+        let key = [3, 0, 0, 0, 64, 0, 64, 0x70001, 28, 1, 0, 1, 0, 0];
+        DeferredRead::new(Hosted::unallocated_handle(), Arc::new(make_shape(&key, level, true).unwrap()), address)
+    }
+
+    fn read_empty(late: &DeferredRead, by_drain: bool) {
+        read_with(late, by_drain, || {
+            late.settle(ReadState::Read(None, 0, false, None));
+        });
+    }
+
+    fn stop(shard: &Shard) {
+        shard.waiting().push_back(ShardWork::Stop);
+        shard.ready.notify_one();
+    }
+
+    #[test]
+    fn a_read_left_to_the_drain_holds_back_only_its_own_address() {
+        for by_address in [true, false] {
+            let shard = Arc::new(Shard::default());
+            let events = [queued(0x1000, 2), queued(0x1000, 1), queued(0x1000, 0), queued(0x2000, 0)];
+            for late in &events {
+                shard.push(late.clone());
+            }
+            let (tell, told) = std::sync::mpsc::channel();
+            let reader = shard.clone();
+            let thread = std::thread::spawn(move || {
+                reader.run(by_address, |late| {
+                    if late.shape.base == 2 {
+                        read_with(late, false, || {
+                            late.settle(ReadState::Waiting);
+                            tell.send((late.address, 2)).unwrap();
+                        });
+                        return;
+                    }
+                    read_empty(late, false);
+                    tell.send((late.address, late.shape.base)).unwrap();
+                });
+            });
+            let next = || told.recv_timeout(LIMIT).unwrap();
+            assert_eq!(next(), (0x1000, 2));
+            if by_address {
+                assert_eq!(next(), (0x2000, 0));
+            } else {
+                assert!(told.recv_timeout(std::time::Duration::from_millis(50)).is_err());
+            }
+            assert!(events[1].pending() && events[2].pending());
+            read_empty(&events[0], true);
+            assert_eq!(next(), (0x1000, 1));
+            assert_eq!(next(), (0x1000, 0));
+            if !by_address {
+                assert_eq!(next(), (0x2000, 0));
+            }
+            stop(&shard);
+            thread.join().unwrap();
+            assert!(events.iter().all(|late| matches!(*late.state(), ReadState::Read(..))));
+            assert!(shard.waiting().is_empty());
+        }
+    }
+
+    #[test]
+    fn a_parked_read_wakes_its_address_once_when_the_drain_or_a_release_ends_it() {
+        let shard = Arc::new(Shard::default());
+        let resumed = || {
+            let mut waiting = shard.waiting();
+            let work = waiting.pop_front();
+            assert!(waiting.is_empty());
+            work.map(|work| match work {
+                ShardWork::Resume(address) => address,
+                _ => panic!("not a wake"),
+            })
+        };
+        let late = queued(0x1000, 0);
+        assert!(late.park(&shard));
+        read_with(&late, true, || {
+            late.settle(ReadState::Waiting);
+        });
+        assert_eq!(resumed(), None);
+        read_empty(&late, true);
+        assert_eq!(resumed(), Some(0x1000));
+        assert_eq!(late.release(), Some(0));
+        assert_eq!(late.release(), None);
+        assert_eq!(resumed(), None);
+
+        let released = queued(0x2000, 0);
+        read_with(&released, true, || {
+            assert!(released.park(&shard));
+            assert_eq!(released.release(), Some(0));
+            assert!(!released.settle(ReadState::Read(None, 0, false, None)));
+        });
+        assert_eq!(resumed(), Some(0x2000));
+        assert!(!released.park(&shard));
+
+        let never_parked = queued(0x3000, 0);
+        assert_eq!(never_parked.release(), Some(0));
+        assert_eq!(resumed(), None);
+    }
+
+    #[test]
+    fn a_resumed_address_goes_on_to_the_next_read_left_to_the_drain() {
+        let shard = Arc::new(Shard::default());
+        let [first, second, last] = [queued(0x1000, 2), queued(0x1000, 1), queued(0x1000, 0)];
+        for late in [&first, &second, &last] {
+            shard.push(late.clone());
+        }
+        shard.push(queued(0x2000, 0));
+        shard.push(queued(0x3000, 0));
+        stop(&shard);
+        let reads = std::cell::RefCell::new(Vec::new());
+        shard.run(true, |late| {
+            if late.shape.base != 0 {
+                return;
+            }
+            reads.borrow_mut().push(late.address);
+            read_empty(late, false);
+            match late.address {
+                0x2000 => drop(first.release()),
+                0x3000 => drop(second.release()),
+                _ => {}
+            }
+        });
+        assert_eq!(*reads.borrow(), [0x2000, 0x3000, 0x1000]);
+        assert!(matches!(*last.state(), ReadState::Read(..)));
+    }
+
+    #[test]
+    fn a_reader_that_ends_leaves_its_parked_reads_to_the_drain() {
+        let shard = Arc::new(Shard::default());
+        let [head, follower] = [queued(0x1000, 1), queued(0x1000, 0)];
+        shard.push(head.clone());
+        shard.push(follower.clone());
+        stop(&shard);
+        shard.run(true, |_| {});
+        assert_eq!(Arc::strong_count(&follower), 1);
+        let ended = Arc::downgrade(&shard);
+        drop(shard);
+        assert!(ended.upgrade().is_none());
+        read_empty(&head, true);
+        read_empty(&follower, true);
+        assert!(matches!(*follower.state(), ReadState::Read(..)));
+    }
+
+    #[test]
+    fn a_long_wait_is_said_once_and_still_waits_for_the_read() {
+        let late = queued(0x1000, 0);
+        *late.state() = ReadState::Reading;
+        let drain = late.clone();
+        let (tell, told) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            let state = drain.wait_for_reader(drain.state(), Some(std::time::Duration::ZERO), || {
+                assert!(drain.state.try_lock().is_ok());
+                tell.send(()).unwrap();
+            });
+            matches!(*state, ReadState::Read(..))
+        });
+        told.recv_timeout(LIMIT).unwrap();
+        late.settle(ReadState::Read(None, 0, false, None));
+        assert!(thread.join().unwrap());
+        assert!(told.recv().is_err());
+        drop(late.wait_for_reader(late.state(), Some(std::time::Duration::ZERO), || panic!("nothing to wait for")));
     }
 }
