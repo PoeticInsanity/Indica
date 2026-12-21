@@ -336,32 +336,13 @@ impl State {
         let part_of = parts
             .as_ref()
             .map(|&((param, dword), _)| (param, dword, split));
-        let signature: &ID3D12CommandSignature = match &parts {
-            Some((_, part_signature)) => part_signature,
-            None => signature,
-        };
-        let owned = || -> crate::host::compute_queue::Call {
-            let (signature, records) = (signature.clone(), ID3D12Resource::clone(&bounded));
-            let count = count.map(|(b, at)| (b.clone(), at));
-            Box::new(move |l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7| unsafe {
-                execute(l, &signature, &records, at, max, count.as_ref().map(|(b, at)| (b, *at)), part_of)
-            })
-        };
-        let mesh = kind == MESH;
+        let signature = parts.map_or(signature, |(_, part_signature)| part_signature);
         {
             use crate::submission::barriers::stages::{DISPATCHED, DRAWN, INDIRECT};
             list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
         }
-        if lent() {
-            let direct = |l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7| unsafe {
-                execute(l, signature, &bounded, at, max, count, part_of)
-            };
-            if mesh { list.list.call_lent_mesh(direct, owned) } else { list.list.call_lent(direct, owned) }
-        } else if mesh {
-            list.list.call_mesh(owned());
-        } else {
-            list.list.call(owned());
-        }
+        let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
+        list.list.execute_indirect(kind == MESH, signature, &bounded, count.map(|(b, _)| b), run);
         if let Some(barrier) = order.after {
             list.list7.global_barrier(barrier);
         }
@@ -399,42 +380,35 @@ impl State {
     }
 }
 
-unsafe fn execute(
-    l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7,
-    signature: &ID3D12CommandSignature,
-    records: &ID3D12Resource,
+#[derive(Clone, Copy)]
+pub(crate) struct Execution {
     at: u64,
+    count_at: u64,
     max: u32,
-    count: Option<(&ID3D12Resource, u64)>,
     part_of: Option<(u32, u32, u32)>,
-) {
-    use crate::submission::indirect::{GROUPS_PER_PART, PART_STRIDE};
-    unsafe {
-        if let Some((param, dword, parts)) = part_of {
-            for part in 0..parts {
-                l.SetComputeRoot32BitConstant(param, part * GROUPS_PER_PART, dword);
-                l.ExecuteIndirect(signature, 1, records, at + u64::from(part) * PART_STRIDE, None, 0);
-            }
-            l.SetComputeRoot32BitConstant(param, 0, dword);
-        } else {
-            let (count, count_at) = count.map_or((None, 0), |(b, at)| (Some(b), at));
-            l.ExecuteIndirect(signature, max, records, at, count, count_at);
-        }
-    }
 }
 
-fn lent() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        let on = std::env::var_os("COROQ_INDIRECT_LENT").is_none_or(|v| v != "0");
-        tracing::info!(
-            target: "coroq_gpu::host",
-            on,
-            "indirect executions made at once {} (COROQ_INDIRECT_LENT)",
-            if on { "borrow their signature and buffers" } else { "take a reference to each" }
-        );
-        on
-    })
+impl Execution {
+    pub(crate) fn record(
+        &self,
+        l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7,
+        signature: &ID3D12CommandSignature,
+        records: &ID3D12Resource,
+        count: Option<&ID3D12Resource>,
+    ) {
+        use crate::submission::indirect::{GROUPS_PER_PART, PART_STRIDE};
+        unsafe {
+            if let Some((param, dword, parts)) = self.part_of {
+                for part in 0..parts {
+                    l.SetComputeRoot32BitConstant(param, part * GROUPS_PER_PART, dword);
+                    l.ExecuteIndirect(signature, 1, records, self.at + u64::from(part) * PART_STRIDE, None, 0);
+                }
+                l.SetComputeRoot32BitConstant(param, 0, dword);
+            } else {
+                l.ExecuteIndirect(signature, self.max, records, self.at, count, self.count_at);
+            }
+        }
+    }
 }
 
 #[cfg(feature = "diagnostics")]

@@ -22,6 +22,7 @@ mod entries;
 mod fixed_states;
 mod heap;
 mod indirect;
+pub(crate) use indirect::Execution;
 mod interior;
 pub(crate) use interior::keeps_translation;
 mod listing;

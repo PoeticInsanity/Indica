@@ -5,7 +5,7 @@ mod deferred_record;
 pub(crate) mod folded;
 pub(crate) mod notes;
 mod recording;
-pub(crate) use deferred_record::{Arg as RootView, Call, TargetSet, helps, work_first};
+pub(crate) use deferred_record::{Arg as RootView, TargetSet, helps, work_first};
 pub(crate) use folded::Folded;
 pub(crate) use recording::{Recording, work};
 

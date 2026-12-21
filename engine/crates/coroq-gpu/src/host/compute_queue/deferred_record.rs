@@ -6,6 +6,7 @@ use crate::host::vendor_profile::{self, Lever};
 use crate::submission::barriers::coalesce::{self, Held};
 use crate::submission::barriers::stages;
 use crate::submission::barriers::{GlobalBarrier, TextureBarrier};
+use crate::submission::draw::Execution;
 use crate::submission::record_workers;
 use std::collections::VecDeque;
 use std::panic::Location;
@@ -16,7 +17,7 @@ use windows::core::Interface;
 
 pub(super) mod first_bind;
 
-pub(crate) type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
+type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pipe {
@@ -63,8 +64,11 @@ pub(super) enum Command {
     Barriers(Box<Held>),
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
     Transition(ID3D12Resource, D3D12_RESOURCE_STATES, D3D12_RESOURCE_STATES),
+    Indirect(&'static ID3D12CommandSignature, ID3D12Resource, Option<ID3D12Resource>, Span),
     Call(Call),
 }
+
+const _: () = assert!(size_of::<Command>() <= 48);
 
 impl Command {
     fn heaps(heaps: &[Option<ID3D12DescriptorHeap>], inline: bool) -> Self {
@@ -99,7 +103,7 @@ impl Command {
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
-            Command::Call(_) => work::OTHER,
+            Command::Indirect(..) | Command::Call(_) => work::OTHER,
         }
     }
 }
@@ -192,6 +196,11 @@ impl Chunk {
                 Copy(dst, at, src, from, len) => l.CopyBufferRegion(dst, *at, src, *from, *len),
                 Transition(resource, before, after) => {
                     l.ResourceBarrier(&[crate::host::transition(resource, *before, *after)])
+                }
+                Indirect(signature, records, count, run) => {
+                    for run in self.items::<Execution>(*run) {
+                        run.record(l, signature, records, count.as_ref());
+                    }
                 }
                 Call(call) => call(l),
             }
@@ -1184,17 +1193,6 @@ impl Recording<ID3D12GraphicsCommandList> {
     #[track_caller]
     pub(crate) fn call(&self, call: impl Fn(&ID3D12GraphicsCommandList7) + Send + 'static) {
         self.park_mesh();
-        self.call_kept(call);
-    }
-
-    #[track_caller]
-    pub(crate) fn call_mesh(&self, call: impl Fn(&ID3D12GraphicsCommandList7) + Send + 'static) {
-        self.mesh_ready();
-        self.call_kept(call);
-    }
-
-    #[track_caller]
-    fn call_kept(&self, call: impl Fn(&ID3D12GraphicsCommandList7) + Send + 'static) {
         self.notes().call();
         let mut call = Some(call);
         let captured = self.capture_wide(|_| Command::Call(Box::new(call.take().expect("call"))));
@@ -1204,24 +1202,22 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
-    pub(crate) fn call_lent(&self, direct: impl FnOnce(&ID3D12GraphicsCommandList7), owned: impl FnOnce() -> Call) {
-        self.park_mesh();
-        self.call_lent_kept(direct, owned);
-    }
-
-    #[track_caller]
-    pub(crate) fn call_lent_mesh(&self, direct: impl FnOnce(&ID3D12GraphicsCommandList7), owned: impl FnOnce() -> Call) {
-        self.mesh_ready();
-        self.call_lent_kept(direct, owned);
-    }
-
-    #[track_caller]
-    fn call_lent_kept(&self, direct: impl FnOnce(&ID3D12GraphicsCommandList7), owned: impl FnOnce() -> Call) {
+    pub(crate) fn execute_indirect(
+        &self,
+        mesh: bool,
+        signature: &'static ID3D12CommandSignature,
+        records: &ID3D12Resource,
+        count: Option<&ID3D12Resource>,
+        run: Execution,
+    ) {
+        if mesh {
+            self.mesh_ready();
+        } else {
+            self.park_mesh();
+        }
         self.notes().call();
-        let mut owned = Some(owned);
-        let captured = self.capture_wide(|_| Command::Call(owned.take().expect("owned call")()));
-        if !captured {
-            direct(self.seven(Location::caller()));
+        if !self.capture_wide(|c| Command::Indirect(signature, records.clone(), count.cloned(), c.stash(&[run]))) {
+            run.record(self.seven(Location::caller()), signature, records, count);
         }
     }
 
