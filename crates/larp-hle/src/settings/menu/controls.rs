@@ -101,12 +101,12 @@ fn entry(id: Id) -> (&'static str, &'static str, Field) {
         ),
         Id::AircraftBumperYaw => (
             "Aircraft bumper yaw",
-            "Classic PC flight layout. Xbox LB/RB or DualSense L1/R1 yaw. Hold X or Square for the weapon wheel. A or Cross fires and confirms. Controller remapping requires Extra PC keys.",
+            "Controller flight remap: Xbox LB/RB or DualSense L1/R1 yaw, hold X or Square for the weapon wheel, A or Cross fires. Keyboard flight keys work without it.",
             Switch { default: false, get: mnk::aircraft_bumper_yaw_enabled, set: mnk::set_aircraft_bumper_yaw_enabled },
         ),
         Id::AircraftTenkeyless => (
             "Aircraft tenkeyless",
-            "With Aircraft bumper yaw on, use keyboard look keys for pitch and roll (I/K and J/L by default).",
+            "Use keyboard look keys for pitch and roll while piloting (I/K and J/L by default).",
             Switch { default: false, get: mnk::aircraft_tenkeyless_enabled, set: mnk::set_aircraft_tenkeyless_enabled },
         ),
         Id::AutoPadLayout => (
