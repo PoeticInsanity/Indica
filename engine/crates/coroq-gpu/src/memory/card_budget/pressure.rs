@@ -338,6 +338,7 @@ fn totals() -> [u64; 3] {
 }
 
 pub(crate) fn second() {
+    super::features::second();
     let Some(f) = super::figures() else {
         VRAM_SHORT.store(false, Relaxed);
         SPILL.store(0, Relaxed);

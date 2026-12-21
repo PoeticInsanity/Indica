@@ -491,7 +491,7 @@ pub(crate) fn fsr_asked() -> bool {
 }
 
 pub(crate) fn generated_by_swap_chain(each: u32) {
-    GENERATED_EACH.store(each, Relaxed);
+    publish_generated(each);
     RUNNING.store(if each > 0 { Generator::Fsr.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
@@ -534,12 +534,28 @@ fn wanted_of(asked: u32) -> (Generator, u32, bool) {
 }
 
 static GENERATED_EACH: AtomicU32 = AtomicU32::new(0);
+static RESERVED_EACH: AtomicU32 = AtomicU32::new(0);
 static CEILING: AtomicU32 = AtomicU32::new(0);
 static DYNAMIC_RUNNING: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicU32 = AtomicU32::new(0);
 
 pub fn generated_each() -> u32 {
     GENERATED_EACH.load(Relaxed)
+}
+
+fn publish_generated(each: u32) {
+    GENERATED_EACH.store(each, Relaxed);
+    if each != 0 {
+        RESERVED_EACH.store(each, Relaxed);
+    }
+}
+
+pub(crate) fn reserved_each() -> u32 {
+    if requested() && crate::presentation::upscale::dlss::on() { RESERVED_EACH.load(Relaxed) } else { 0 }
+}
+
+pub(crate) fn reserve_nothing() {
+    RESERVED_EACH.store(0, Relaxed);
 }
 
 static PASSED_THROUGH: AtomicBool = AtomicBool::new(false);
@@ -615,12 +631,12 @@ fn running_of(value: u32) -> Option<Generator> {
 }
 
 pub(crate) fn through_xess(each: u32) {
-    GENERATED_EACH.store(each, Relaxed);
+    publish_generated(each);
     RUNNING.store(if each > 0 { Generator::Xess.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
 pub(crate) fn through_route(each: u32) {
-    GENERATED_EACH.store(each, Relaxed);
+    publish_generated(each);
     RUNNING.store(if each > 0 { Generator::Dlss.index() as u32 + 1 } else { 0 }, Relaxed);
 }
 
@@ -2292,7 +2308,7 @@ fn make_ngx(list: &ID3D12GraphicsCommandList, picture: (u32, u32, i32), render: 
     map.set_u32(c"DLSSG.InternalWidth", render[0]);
     map.set_u32(c"DLSSG.InternalHeight", render[1]);
     map.set_u32(c"DLSSG.DynamicResolution", 0);
-    crate::presentation::upscale::ngx_memory::give(&map);
+    crate::presentation::upscale::ngx_memory::give(&map, crate::memory::card_budget::features::Feature::FrameGeneration);
     let mut handle = std::ptr::null_mut();
     let result = unsafe { (ngx.create)(list.as_raw(), NGX_FEATURE_FRAME_GENERATION, params, &mut handle) };
     if !succeeded(result) || handle.is_null() {
@@ -2431,6 +2447,7 @@ fn give_up(generator: Generator, cause: GiveUp, why: std::fmt::Arguments) {
         } else {
             "the title's frames are presented as they are"
         };
+        reserve_nothing();
         tracing::error!("{} frame generation is off for the rest of the run: {why}; {after}", generator.name());
     }
 }
@@ -2511,7 +2528,7 @@ fn switch(
             });
         }
     }
-    GENERATED_EACH.store(wanted, Relaxed);
+    publish_generated(wanted);
     CEILING.store(wanted, Relaxed);
     DYNAMIC_RUNNING.store(dynamic, Relaxed);
     RUNNING.store(generator.index() as u32 + 1, Relaxed);

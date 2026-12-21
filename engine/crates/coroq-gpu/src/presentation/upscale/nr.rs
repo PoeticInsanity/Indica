@@ -22,6 +22,7 @@ use windows::Win32::Graphics::Dxgi::Common::{
 use windows::core::Interface;
 
 use crate::host::{Host, transition};
+use crate::memory::card_budget::features::{self, Feature as CardFeature};
 use crate::presentation::framegen::dlssfg::NrInputs;
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::dlss::{Map, succeeded};
@@ -92,6 +93,10 @@ pub fn ask(on: Option<bool>) {
 
 pub fn asked() -> bool {
     EPOCH.load(Relaxed) != 0
+}
+
+pub(crate) fn expected() -> bool {
+    asked() && GIVEN_UP.get().is_none() && upscaling()
 }
 
 pub(crate) fn epoch() -> u64 {
@@ -541,11 +546,16 @@ fn disarm_session() {
     }
 }
 
-fn fits_budget(memory: Option<crate::memory::card_budget::Figures>, [size, work]: [[u32; 2]; 2]) -> bool {
-    let Some(f) = memory else { return false };
+fn texture_bytes([size, work]: [[u32; 2]; 2]) -> u64 {
     let pixels = |[w, h]: [u32; 2]| u64::from(w) * u64::from(h);
-    f.budget.saturating_sub(f.used) >= pixels(size).saturating_mul(4).saturating_add(pixels(work).saturating_mul(8))
+    pixels(size).saturating_mul(4).saturating_add(pixels(work).saturating_mul(8))
 }
+
+fn fits_budget(memory: Option<crate::memory::card_budget::Figures>, sizes: [[u32; 2]; 2]) -> bool {
+    memory.is_some_and(|f| f.budget.saturating_sub(f.used) >= texture_bytes(sizes))
+}
+
+const MODEL_MOST: u64 = 2 << 30;
 
 fn feature_creation_error(result: u32) -> String {
     format!("NR {result:#x}. Check the driver and nvngx_dlssnr.dll")
@@ -854,6 +864,7 @@ struct Feature {
     inner: Arc<runtime::Feature>,
     made_at: u64,
     fresh: bool,
+    _memory: features::Held,
 }
 
 struct Textures {
@@ -1628,12 +1639,14 @@ fn evaluate(
         };
         host.log_video_memory("right before the DLSS 5 neural rendering feature is made");
         let mut result = 0;
-        let ran = s.run(host, |list| result = inner.create(list));
+        let (ran, model) = features::grown_by(host, || s.run(host, |list| result = inner.create(list)));
+        let model = model.min(MODEL_MOST);
         host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
         let feature = Feature {
             inner: Arc::new(inner),
             made_at: s.sent,
             fresh: true,
+            _memory: features::Held::new(CardFeature::Neural, texture_bytes([size, work]).saturating_add(model)),
         };
         if !ran || !succeeded(result) || !feature.inner.created() {
             s.retire(Box::new(feature));
@@ -1650,6 +1663,8 @@ fn evaluate(
         tracing::info!(
             picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
             model = format_args!("{}x{}", work[0], work[1]),
+            model_mb = model >> 20,
+            textures_mb = texture_bytes([size, work]) >> 20,
             hdr10 = kind.hdr,
             ?tuning,
             "DLSS 5 neural rendering: feature made (experimental; evaluated from the next frame with depth and motion \

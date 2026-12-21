@@ -816,6 +816,7 @@ fn give_up(why: String) {
     if let Some(rt) = RUNTIME.get().and_then(|r| r.as_ref().ok()) {
         switch(rt, &mut held(&GENERATION), 0);
     }
+    dlssfg::reserve_nothing();
     not_taken(format!("given up: {why}"));
 }
 

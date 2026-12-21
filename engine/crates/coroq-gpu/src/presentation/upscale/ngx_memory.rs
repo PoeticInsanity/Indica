@@ -11,6 +11,8 @@ use windows::Win32::Graphics::Direct3D12::{
 };
 use windows::core::Interface;
 
+use crate::memory::card_budget::features::{self, Feature};
+
 pub(crate) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -55,15 +57,50 @@ fn size_of_desc(device: &windows::Win32::Graphics::Direct3D12::ID3D12Device, des
     unsafe { device.GetResourceAllocationInfo(0, &[*desc]).SizeInBytes }
 }
 
-pub(crate) fn give(map: &crate::presentation::upscale::dlss::Map) {
+type Allocate = extern "C" fn(*mut D3D12_RESOURCE_DESC, i32, *mut D3D12_HEAP_PROPERTIES, *mut *mut c_void);
+type Release = extern "C" fn(*mut c_void);
+
+const SUPER_RESOLUTION: usize = Feature::SuperResolution as usize;
+const RECONSTRUCTION: usize = Feature::Reconstruction as usize;
+const FRAME_GENERATION: usize = Feature::FrameGeneration as usize;
+
+fn callbacks(feature: Feature) -> Option<(Allocate, Release)> {
+    match feature {
+        Feature::SuperResolution => Some((allocate::<SUPER_RESOLUTION>, release::<SUPER_RESOLUTION>)),
+        Feature::Reconstruction => Some((allocate::<RECONSTRUCTION>, release::<RECONSTRUCTION>)),
+        Feature::FrameGeneration => Some((allocate::<FRAME_GENERATION>, release::<FRAME_GENERATION>)),
+        Feature::FrameWarp | Feature::Neural => None,
+    }
+}
+
+const fn owner(feature: usize) -> Feature {
+    match feature {
+        SUPER_RESOLUTION => Feature::SuperResolution,
+        RECONSTRUCTION => Feature::Reconstruction,
+        _ => Feature::FrameGeneration,
+    }
+}
+
+pub(crate) fn give(map: &crate::presentation::upscale::dlss::Map, feature: Feature) {
     if !on() {
         return;
     }
+    let Some((allocate, release)) = callbacks(feature) else { return };
     map.set_pointer(c"ResourceAllocCallback", allocate as *const c_void);
     map.set_pointer(c"ResourceReleaseCallback", release as *const c_void);
 }
 
-extern "C" fn allocate(desc: *mut D3D12_RESOURCE_DESC, state: i32, heap: *mut D3D12_HEAP_PROPERTIES, out: *mut *mut c_void) {
+fn on_card(heap: &D3D12_HEAP_PROPERTIES) -> bool {
+    heap.Type == D3D12_HEAP_TYPE_DEFAULT
+        || (heap.Type == D3D12_HEAP_TYPE_CUSTOM && heap.MemoryPoolPreference == D3D12_MEMORY_POOL_L1)
+}
+
+extern "C" fn allocate<const FEATURE: usize>(
+    desc: *mut D3D12_RESOURCE_DESC,
+    state: i32,
+    heap: *mut D3D12_HEAP_PROPERTIES,
+    out: *mut *mut c_void,
+) {
     if out.is_null() {
         return;
     }
@@ -87,8 +124,10 @@ extern "C" fn allocate(desc: *mut D3D12_RESOURCE_DESC, state: i32, heap: *mut D3
     let bytes = size_of_desc(&host.device, desc);
     COUNTS[1].fetch_add(bytes, Relaxed);
     note_live(&LIVE, bytes, true);
-    let on_card = heap.Type == D3D12_HEAP_TYPE_DEFAULT
-        || (heap.Type == D3D12_HEAP_TYPE_CUSTOM && heap.MemoryPoolPreference == D3D12_MEMORY_POOL_L1);
+    let on_card = on_card(heap);
+    if on_card {
+        features::add(owner(FEATURE), bytes);
+    }
     if on_card
         && let (Some(device), Ok(pageable)) = (crate::memory::host_pools::device1(), resource.cast::<ID3D12Pageable>())
     {
@@ -102,14 +141,19 @@ extern "C" fn allocate(desc: *mut D3D12_RESOURCE_DESC, state: i32, heap: *mut D3
     unsafe { *out = resource.into_raw() };
 }
 
-extern "C" fn release(resource: *mut c_void) {
+extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
     if resource.is_null() {
         return;
     }
     let unknown = unsafe { windows::core::IUnknown::from_raw(resource) };
     if let (Some(host), Ok(made)) = (crate::host::host(), unknown.cast::<ID3D12Resource>()) {
         let desc = unsafe { made.GetDesc() };
-        note_live(&LIVE, size_of_desc(&host.device, &desc), false);
+        let bytes = size_of_desc(&host.device, &desc);
+        note_live(&LIVE, bytes, false);
+        let mut heap = D3D12_HEAP_PROPERTIES::default();
+        if unsafe { made.GetHeapProperties(Some(&mut heap), None) }.is_ok() && on_card(&heap) {
+            features::less(owner(FEATURE), bytes);
+        }
     }
     crate::host::retire(unknown);
 }

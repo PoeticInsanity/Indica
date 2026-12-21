@@ -1226,7 +1226,7 @@ fn card_window_let_go() -> bool {
 fn card_window_limit(figures: Option<crate::memory::card_budget::Figures>) -> u64 {
     let near = figures
         .filter(|f| f.budget != 0)
-        .is_some_and(|f| f.used.saturating_add(f.reserve()) >= f.target());
+        .is_some_and(|f| f.used.saturating_add(f.reserve()) >= f.optional_target());
     if near && card_window_let_go() { CARD_WINDOW_IDLE_MS } else { u64::MAX }
 }
 

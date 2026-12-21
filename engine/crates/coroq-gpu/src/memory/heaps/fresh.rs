@@ -457,7 +457,7 @@ fn slab_buffer(
         producer,
         len,
         slab_capacity(),
-        |cap| !super::slabs::budget_gate_on() || crate::memory::card_budget::may_grow(cap),
+        |cap| !super::slabs::budget_gate_on() || crate::memory::card_budget::may_grow_optional(cap),
         |cap| {
             if lock_fresh()[slot].creation.refused(std::time::Instant::now) {
                 return None;

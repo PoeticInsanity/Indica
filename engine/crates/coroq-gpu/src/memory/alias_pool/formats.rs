@@ -102,7 +102,7 @@ impl Policy {
 
     pub(super) fn fits(&self, memory: Option<Figures>, bytes: u64) -> bool {
         !self.automatic
-            || memory.is_some_and(|f| bytes <= f.target().saturating_sub(f.used).saturating_sub(f.reserve()))
+            || memory.is_some_and(|f| bytes <= f.optional_target().saturating_sub(f.used).saturating_sub(f.reserve()))
     }
 }
 

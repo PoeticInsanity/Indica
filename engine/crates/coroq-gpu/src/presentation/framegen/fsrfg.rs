@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Reso
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 use windows::core::Interface;
 
+use crate::memory::card_budget::features::{Feature, Held};
 use crate::presentation::hdr;
 use crate::presentation::upscale::ffx::{self, Header, OK, Resource};
 
@@ -232,6 +233,7 @@ pub(crate) struct Context {
     format: DXGI_FORMAT,
     pub(crate) provider: ffx::Offered,
     pub(crate) memory: u64,
+    _held: Held,
     in_present: Box<InPresent>,
 }
 
@@ -319,7 +321,8 @@ impl Context {
             );
         }
         let in_present = Box::new(InPresent { handle, colour });
-        Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), format, provider, memory, in_present })
+        let held = Held::new(Feature::FrameGeneration, memory);
+        Ok(Context { handle, size, max_render: render, next: AtomicU64::new(0), format, provider, memory, _held: held, in_present })
     }
 
     pub(crate) fn generate(&self, list: &ID3D12GraphicsCommandList, f: &Frame) -> Result<(), String> {

@@ -2534,7 +2534,13 @@ fn make_feature(
     map.set_i32(c"DLSS.Feature.Create.Flags", flags);
     map.set_i32(c"DLSS.Enable.Output.Subrects", 0);
     map.set_i32(c"FreeMemOnReleaseFeature", 1);
-    super::ngx_memory::give(&map);
+    super::ngx_memory::give(
+        &map,
+        match kind {
+            Kind::Super => crate::memory::card_budget::features::Feature::SuperResolution,
+            Kind::Reconstruction => crate::memory::card_budget::features::Feature::Reconstruction,
+        },
+    );
     let feature = match kind {
         Kind::Super => {
             for (hint, preset) in sr_preset_hints(ngx.preset) {

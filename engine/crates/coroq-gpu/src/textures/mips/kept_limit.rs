@@ -174,6 +174,28 @@ mod kept_high_tests {
     }
 
     #[test]
+    fn frame_generation_s_margin_costs_an_8_gb_card_at_3x_none_of_its_kept_mips() {
+        use crate::memory::card_budget::{Figures, features::with_generated};
+        let budget = 7_209 * MIB;
+        let kept_by = |each, used| {
+            with_generated(each, || {
+                let f = Figures { budget, system: budget, used, shared: 0 };
+                (f.kept_asked(), f.pressed(false), f.pressed(true), allowance(Some(f.target()), None, false))
+            })
+        };
+        let margin = |each| {
+            let target = with_generated(each, || Figures { budget, system: budget, used: 0, shared: 0 }.optional_target());
+            (budget - target) / MIB
+        };
+        assert_eq!([margin(0), margin(1), margin(2)], [512, 609, 673]);
+        for used in (5_800..7_300).step_by(50) {
+            assert_eq!(kept_by(2, used * MIB), kept_by(0, used * MIB), "{used} MB used");
+        }
+        let asked = 6_600 * MIB + budget / 16 - 6_697 * MIB;
+        assert_eq!(kept_by(2, 6_600 * MIB), (asked, false, true, (6_697 * MIB / 24, false)));
+    }
+
+    #[test]
     fn large_targets_ramp_to_a_tenth_up_to_two_gib() {
         let limit = |target| allowance(Some(target), Some(HEALTHY), false);
         assert_eq!(limit(12 * GIB + 1), (512 * MIB, true));

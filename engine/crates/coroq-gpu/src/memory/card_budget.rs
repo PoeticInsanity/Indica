@@ -11,6 +11,7 @@ mod cap_source;
 pub(crate) mod config_fit;
 pub(crate) use cap_source::Source;
 mod drain;
+pub(crate) mod features;
 mod gate;
 mod grain;
 pub(crate) mod hysteresis;
@@ -115,6 +116,14 @@ pub(crate) struct Figures {
 impl Figures {
     pub(crate) fn target(&self) -> u64 {
         limits::target(self.budget)
+    }
+
+    pub(crate) fn optional_target(&self) -> u64 {
+        rules::optional_target(self.budget, self.target(), features::generation_margin())
+    }
+
+    pub(crate) fn mapped_target(&self) -> u64 {
+        if self.budget < CAP_UNDER { self.target() } else { self.optional_target() }
     }
 
     pub(crate) fn reserve(&self) -> u64 {
@@ -346,10 +355,22 @@ pub fn texture_drop_status() -> String {
 }
 
 pub(crate) fn may_grow(bytes: u64) -> bool {
+    may_grow_to(bytes, Figures::target)
+}
+
+pub(crate) fn may_grow_optional(bytes: u64) -> bool {
+    may_grow_to(bytes, Figures::optional_target)
+}
+
+pub(crate) fn may_map(bytes: u64) -> bool {
+    may_grow_to(bytes, Figures::mapped_target)
+}
+
+fn may_grow_to(bytes: u64, target: fn(&Figures) -> u64) -> bool {
     let ((Some(f), at_look), slabs) = look_with_slabs(true) else { return true };
     let grown = crate::textures::heap::bytes().map_or(0, |[heaps, _]| heaps.saturating_sub(at_look));
     let since = grown.saturating_add(slabs).saturating_add(PLACED_SINCE.load(Relaxed));
-    rules::may_grow(f.used, since, bytes, f.target())
+    rules::may_grow(f.used, since, bytes, target(&f))
 }
 
 fn look_with_slabs(growth: bool) -> ((Option<Figures>, u64), u64) {
@@ -359,7 +380,7 @@ fn look_with_slabs(growth: bool) -> ((Option<Figures>, u64), u64) {
 }
 
 fn upscaler_on() -> bool {
-    crate::presentation::upscale::rr::running() || crate::presentation::framegen::dlssfg::generated_each() > 0
+    crate::presentation::upscale::rr::running() || features::reconstruction_kept() || features::generated_each() > 0
 }
 
 fn admit_reserve() -> Option<u64> {
@@ -367,8 +388,8 @@ fn admit_reserve() -> Option<u64> {
         let asked = std::env::var("COROQ_COPY_ADMIT_RESERVE_MB").ok().and_then(|v| v.trim().parse::<u64>().ok());
         tracing::info!(
             "card memory: copies of title memory stop at four fifths of the budget less {} (COROQ_COPY_ADMIT_RESERVE_MB; \
-             unset: 512 MB, 768 MB with Ray Reconstruction or frame generation, on a budget under 10240 MB only; =0: \
-             the plain four fifths)",
+             unset: 512 MB, 768 MB with Ray Reconstruction or frame generation, on a budget under 10240 MB, and what \
+             the picture's paused features held where that is more; =0: the plain four fifths)",
             asked.map_or_else(|| "the default room".to_owned(), |mb| format!("{mb} MB"))
         );
         asked.map(|mb| mb.saturating_mul(1 << 20))
@@ -377,7 +398,7 @@ fn admit_reserve() -> Option<u64> {
 }
 
 fn placement_cap(budget: u64) -> u64 {
-    rules::copy_placement_cap(budget, upscaler_on(), admit_reserve())
+    rules::copy_placement_cap(budget, upscaler_on(), features::paused(), admit_reserve())
 }
 
 pub(crate) fn copy_cap(budget: u64) -> u64 {
@@ -389,7 +410,7 @@ pub(crate) fn compaction_threshold(f: Figures) -> u64 {
 }
 
 pub(crate) fn compaction_threshold_for(f: Figures, upscaler: bool) -> u64 {
-    f.target().saturating_sub(256 << 20).min(rules::copy_placement_cap(f.budget, upscaler, admit_reserve()))
+    f.target().saturating_sub(256 << 20).min(rules::copy_placement_cap(f.budget, upscaler, 0, admit_reserve()))
 }
 
 pub(crate) fn ahead_hold(bytes: u64) -> Option<Hold> {
@@ -417,7 +438,7 @@ pub(crate) fn ahead_pressed() -> bool {
 pub(crate) fn may_place(bytes: u64) -> bool {
     let ((Some(f), _), slabs) = look_with_slabs(true) else { return true };
     if let Some(at_change) = reset_grace::used_at_change() {
-        let may = reset_grace::place(f.used, at_change, bytes, f.target());
+        let may = reset_grace::place(f.used, at_change, bytes, f.mapped_target());
         if may {
             PLACED_SINCE.fetch_add(bytes, Relaxed);
         }
@@ -434,7 +455,7 @@ pub(crate) fn upscaler_changed() {
         return;
     }
     if let Some(f) = figures_now() {
-        reset_grace::changed(f.used, f.target());
+        reset_grace::changed(f.used, f.mapped_target());
     }
 }
 

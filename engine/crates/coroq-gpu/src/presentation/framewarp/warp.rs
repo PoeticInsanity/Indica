@@ -10,6 +10,7 @@ use windows::core::{PCSTR, s};
 use super::ngx;
 use super::pose::{self, Motion, Prediction};
 use crate::host::{Host, transition};
+use crate::memory::card_budget::features::{Feature, Held};
 
 const SOURCE: &str = include_str!("warp.hlsl");
 
@@ -154,6 +155,7 @@ struct Parallax {
     keys: ID3D12Resource,
     scatter: ID3D12Resource,
     background: Vec<ID3D12Resource>,
+    _memory: Held,
 }
 
 pub(crate) struct Prepare<'a> {
@@ -213,9 +215,16 @@ pub(crate) struct Context {
     parallax: Option<Parallax>,
     pose: pose::Conditioning,
     ngx: Option<ngx::Backend>,
+    _memory: Held,
 }
 
 unsafe impl Send for Context {}
+
+fn card_bytes<'a>(textures: impl IntoIterator<Item = &'a ID3D12Resource>) -> u64 {
+    let Some(host) = crate::host::host() else { return 0 };
+    let desc = |t: &ID3D12Resource| unsafe { t.GetDesc() };
+    textures.into_iter().map(|t| unsafe { host.device.GetResourceAllocationInfo(0, &[desc(t)]) }.SizeInBytes).sum()
+}
 
 impl Context {
     pub(crate) fn new(host: &Host, size: [u32; 2], format: DXGI_FORMAT, depth_format: DXGI_FORMAT, with_ngx: bool) -> Result<Context, String> {
@@ -247,6 +256,8 @@ impl Context {
             .ok_or_else(none)?;
         let output = texture(size, output_format, true, OUTPUT_REST).ok_or_else(none)?;
         let ngx = if with_ngx { ngx::Backend::new(size, output_format) } else { None };
+        let made = bare.iter().chain(&alpha).chain([&output]).chain(ngx.as_ref().map(ngx::Backend::output));
+        let memory = Held::new(Feature::FrameWarp, card_bytes(made));
         let (cpu, gpu) = unsafe { (heap.GetCPUDescriptorHandleForHeapStart().ptr, heap.GetGPUDescriptorHandleForHeapStart().ptr) };
         Ok(Context {
             size,
@@ -269,6 +280,7 @@ impl Context {
             parallax: None,
             pose: pose::Conditioning::default(),
             ngx,
+            _memory: memory,
         })
     }
 
@@ -353,14 +365,13 @@ impl Context {
         }
         let half = render.map(|n| n.div_ceil(2));
         let made = (|| {
-            Some(Parallax {
-                render,
-                keys: texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?,
-                scatter: texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?,
-                background: (0..FRAMES)
-                    .map(|_| texture(half, DXGI_FORMAT_R16G16B16A16_FLOAT, true, READ))
-                    .collect::<Option<Vec<_>>>()?,
-            })
+            let keys = texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?;
+            let scatter = texture(render, DXGI_FORMAT_R32_UINT, true, UAV)?;
+            let background = (0..FRAMES)
+                .map(|_| texture(half, DXGI_FORMAT_R16G16B16A16_FLOAT, true, READ))
+                .collect::<Option<Vec<_>>>()?;
+            let memory = Held::new(Feature::FrameWarp, card_bytes(background.iter().chain([&keys, &scatter])));
+            Some(Parallax { render, keys, scatter, background, _memory: memory })
         })();
         if made.is_some() {
             self.reservoir = [false; FRAMES];

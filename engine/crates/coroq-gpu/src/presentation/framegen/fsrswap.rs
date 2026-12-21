@@ -419,6 +419,7 @@ impl Route {
                     render = format_args!("{}x{}", made.render[0], made.render[1]),
                     "FSR frame generation on AMD's swap chain: {why}; not asked again for these pictures"
                 );
+                dlssfg::reserve_nothing();
                 self.refused = Some(made);
                 false
             }

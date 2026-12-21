@@ -60,7 +60,7 @@ pub(super) fn trim_idle_bind_spares() {
         return;
     }
     let figures = crate::memory::card_budget::figures();
-    let over = figures.is_some_and(|f| f.budget != 0 && f.used > f.target());
+    let over = figures.is_some_and(|f| f.budget != 0 && f.used > f.optional_target());
     let pressure = if !PRESSURE.swap(over, Ordering::Relaxed) || !over {
         TrimPressure::Calm
     } else if figures.is_some_and(|f| f.over_budget()) {

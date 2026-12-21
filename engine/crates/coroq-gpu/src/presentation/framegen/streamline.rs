@@ -24,6 +24,7 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory2, IDXGIFactory4};
 use windows::core::{IUnknown, Interface};
 
+use crate::memory::card_budget::features::{Feature, Reported};
 use crate::presentation::framegen::dlssfg::{self, Generator};
 use crate::presentation::framegen::unlocker::Step as RouteStep;
 
@@ -32,6 +33,8 @@ const INTERPOSER: &str = "sl.interposer.dll";
 const VIEWPORT: u32 = 0;
 
 const STRIKES: u32 = 3;
+
+static MEMORY: Reported = Reported::new();
 
 fn give_up_after() -> Option<u64> {
     static AFTER: OnceLock<Option<u64>> = OnceLock::new();
@@ -1198,6 +1201,9 @@ fn switch_off_as(features: &Features, g: &mut Generation, buffers: [u32; 2], why
     g.tagged = false;
     g.history_ok = false;
     g.retained = !release;
+    if release {
+        MEMORY.set(Feature::FrameGeneration, 0);
+    }
     g.owed = 0;
     g.confirmed.clear();
     super::confirmed::publish(None);
@@ -1410,6 +1416,8 @@ fn give_up(
     }
     g.tagged = false;
     GAVE_UP.store(true, Release);
+    MEMORY.set(Feature::FrameGeneration, 0);
+    dlssfg::reserve_nothing();
     tracing::error!(
         "frame generation through Streamline: given up for the run: {why}; DLSS frame generation is off, FSR's takes \
          over where no generator was named"
@@ -1745,6 +1753,7 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
         return;
     }
     let Some(state) = state(features) else { return };
+    MEMORY.set(Feature::FrameGeneration, state.estimated_vram);
     {
         static HELD_MB: AtomicU64 = AtomicU64::new(u64::MAX);
         let mb = state.estimated_vram >> 20;

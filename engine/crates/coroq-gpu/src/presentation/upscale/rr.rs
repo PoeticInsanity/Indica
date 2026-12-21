@@ -381,6 +381,12 @@ fn watch_update() {
     WATCH.store(asked() && support().is_ok() && ended().is_none(), Relaxed);
 }
 
+pub(crate) fn expected() -> bool {
+    WATCH.load(Relaxed)
+        && crate::presentation::upscale::dlss::upscaler() == crate::presentation::upscale::dlss::DLSS
+        && matches!(crate::raytracing::structures::standing(), crate::raytracing::structures::Standing::On)
+}
+
 pub(crate) fn early_guides_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {

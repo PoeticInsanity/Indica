@@ -56,13 +56,24 @@ pub(crate) fn place_ceiling(budget: u64) -> u64 {
     budget / 10 * 8
 }
 
-pub(crate) fn copy_placement_cap(budget: u64, upscaler: bool, reserve: Option<u64>) -> u64 {
+const GENERATION_LEAST: u64 = 384 << 20;
+const GENERATION_STEP: u64 = 64 << 20;
+
+pub(crate) fn optional_target(budget: u64, target: u64, generated_each: u32) -> u64 {
+    if generated_each == 0 {
+        return target;
+    }
+    let burst = GENERATION_LEAST + GENERATION_STEP * u64::from(generated_each - 1);
+    target.min(budget.saturating_sub(budget / MARGIN_PART).saturating_sub(burst))
+}
+
+pub(crate) fn copy_placement_cap(budget: u64, upscaler: bool, paused: u64, reserve: Option<u64>) -> u64 {
     let room = match reserve {
         Some(0) => return place_ceiling(budget),
         Some(bytes) => bytes,
-        None if budget >= CAP_UNDER => 0,
-        None if upscaler => 768 << 20,
-        None => 512 << 20,
+        None if budget >= CAP_UNDER => paused,
+        None if upscaler => paused.max(768 << 20),
+        None => paused.max(512 << 20),
     };
     place_ceiling(budget).saturating_sub(room).max(budget / 2)
 }
@@ -84,12 +95,43 @@ mod placement_tests {
     fn copies_leave_room_for_the_upscaler_on_tight_cards() {
         let gib = 1u64 << 30;
         let tight = 7 * gib;
-        assert_eq!(copy_placement_cap(tight, false, None), tight / 10 * 8 - (512 << 20));
-        assert_eq!(copy_placement_cap(tight, true, None), tight / 10 * 8 - (768 << 20));
-        assert_eq!(copy_placement_cap(tight, true, Some(0)), tight / 10 * 8);
-        assert_eq!(copy_placement_cap(tight, false, Some(256 << 20)), tight / 10 * 8 - (256 << 20));
-        assert_eq!(copy_placement_cap(16 * gib, true, None), 16 * gib / 10 * 8);
-        assert_eq!(copy_placement_cap(gib, true, None), gib / 2);
+        assert_eq!(copy_placement_cap(tight, false, 0, None), tight / 10 * 8 - (512 << 20));
+        assert_eq!(copy_placement_cap(tight, true, 0, None), tight / 10 * 8 - (768 << 20));
+        assert_eq!(copy_placement_cap(tight, true, 0, Some(0)), tight / 10 * 8);
+        assert_eq!(copy_placement_cap(tight, false, 0, Some(256 << 20)), tight / 10 * 8 - (256 << 20));
+        assert_eq!(copy_placement_cap(16 * gib, true, 0, None), 16 * gib / 10 * 8);
+        assert_eq!(copy_placement_cap(gib, true, 0, None), gib / 2);
+    }
+
+    #[test]
+    fn copies_leave_the_room_of_a_paused_feature_on_every_card() {
+        let (gib, mb) = (1u64 << 30, 1u64 << 20);
+        for budget in [11 * gib, 15 * gib, 24 * gib] {
+            let base = budget / 10 * 8;
+            assert_eq!(copy_placement_cap(budget, true, 588 * mb, None), base - 588 * mb);
+            assert_eq!(copy_placement_cap(budget, true, 588 * mb, Some(0)), base);
+            assert_eq!(copy_placement_cap(budget, true, 588 * mb, Some(gib)), base - gib);
+        }
+        let tight = 7 * gib;
+        assert_eq!(copy_placement_cap(tight, true, 588 * mb, None), copy_placement_cap(tight, true, 0, None));
+        assert_eq!(copy_placement_cap(tight, false, 588 * mb, None), tight / 10 * 8 - 588 * mb);
+        assert_eq!(copy_placement_cap(tight, true, 900 * mb, None), tight / 10 * 8 - 900 * mb);
+        assert_eq!(copy_placement_cap(tight, true, 4 * gib, None), tight / 2);
+    }
+
+    #[test]
+    fn frame_generation_s_margin_is_not_added_to_a_wider_one() {
+        let mb = 1u64 << 20;
+        let margins = |budget_mb: u64| {
+            let budget = budget_mb * mb;
+            [0, 1, 2, 3].map(|each| (budget - optional_target(budget, target(budget), each)) / mb)
+        };
+        assert_eq!(margins(7_209), [512, 609, 673, 737]);
+        assert_eq!(margins(10_770), [673, 720, 784, 848]);
+        assert_eq!(margins(15_209), [950, 950, 950, 987]);
+        let wide = 24 * 1024 * mb;
+        assert_eq!(optional_target(wide, wide - 2048 * mb, 3), wide - 2048 * mb);
+        assert_eq!(optional_target(300 * mb, target(300 * mb), 1), 0);
     }
 
     #[test]
@@ -114,7 +156,7 @@ mod placement_tests {
     #[test]
     fn placement_counts_use_placed_and_the_request_against_the_cap() {
         let budget = 6 << 30;
-        let cap = copy_placement_cap(budget, false, None);
+        let cap = copy_placement_cap(budget, false, 0, None);
         let margin = margin(budget);
         assert!(may_place(cap - (2 << 20), 1 << 20, 1 << 20, budget, margin, cap));
         assert!(!may_place(cap - (2 << 20), 1 << 20, (1 << 20) + 1, budget, margin, cap));

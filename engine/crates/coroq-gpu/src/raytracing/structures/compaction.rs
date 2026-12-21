@@ -71,7 +71,7 @@ pub(super) fn compact_most(pressure: bool) -> usize {
 }
 
 pub(super) fn pressure(figures: Option<crate::memory::card_budget::Figures>) -> bool {
-    figures.is_some_and(|f| f.budget != 0 && f.used > f.target())
+    figures.is_some_and(|f| f.budget != 0 && f.used > f.optional_target())
 }
 
 const YOUNG_FRAMES: u64 = 8;

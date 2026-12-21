@@ -269,7 +269,7 @@ impl Note {
 static FELL_BACK: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 pub(crate) fn card_room(bytes: u64) -> bool {
-    crate::memory::card_budget::may_grow(bytes)
+    crate::memory::card_budget::may_map(bytes)
 }
 
 pub(crate) fn pressed(bytes: u64) {
