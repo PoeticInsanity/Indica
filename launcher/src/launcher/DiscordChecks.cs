@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,10 +18,11 @@ internal sealed partial class Shell {
 
     internal static void DiscordGameChecks(string root,string home) {
         const string flag = "COROQ_DISCORD_GAME";
-        string saved = Environment.GetEnvironmentVariable(flag);
+        string saved = Environment.GetEnvironmentVariable(flag), savedId = Environment.GetEnvironmentVariable(PresenceConfig.AppIdVariable);
         UiContext();
         try {
             Environment.SetEnvironmentVariable(flag,null);
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
             RequireDiscord(PresenceConfig.GameEnabled,"feature default");
             var p = Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}");
             RequireDiscord(!p.discordHidden && !p.discordGameTitle,"old consent");
@@ -33,7 +36,121 @@ internal sealed partial class Shell {
                 }
             } finally { shell.PresenceStop(); shell.Close(); }
             Console.WriteLine("discordGame: pipe, consent, session, privacy and rollback OK");
-        } finally { Environment.SetEnvironmentVariable(flag,saved); }
+        } finally { Environment.SetEnvironmentVariable(flag,saved); Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,savedId); }
+    }
+
+    static void RequireDiscordApp(bool ok,string reason) {
+        if (!ok) throw new InvalidOperationException("discordApp: " + reason);
+    }
+
+    const string RetiredAppIdSha256 = "6c98687db80560b0836ade3fc85e91c879e441834b1c7173c20d87591483a750";
+    const int AppIdDigits = 19;
+    static readonly string[] SkippedFolders = {".git","target","st-tmp",".vs","__pycache__",".venv"};
+    static readonly string[] SkippedFiles = {".log",".etl",".dmp",".dump",".profraw",".pgd",".pgc"};
+
+    internal static void DiscordAppChecks(string root,string home) {
+        string saved = Environment.GetEnvironmentVariable(PresenceConfig.AppIdVariable);
+        UiContext();
+        try {
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,null);
+            RequireDiscordApp(PresenceConfig.DiscordAppId == "1584682324371701854","the Coroq application");
+            RequireDiscordApp(PresenceConfig.ValidId(PresenceConfig.DiscordAppId) && PresenceConfig.ClientId == PresenceConfig.DiscordAppId && PresenceConfig.Configured,"the built-in application by default");
+            string current = Sha256(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId));
+            RequireDiscordApp(current != RetiredAppIdSha256,"the built-in application is not the retired one");
+            foreach (string around in new[]{"{0}","id = \"{0}\";","x{0}y","42{0}7"}) {
+                string text = String.Format(around,PresenceConfig.DiscordAppId);
+                RequireDiscordApp(HoldsId(Encoding.UTF8.GetBytes(text),current) && HoldsId(Encoding.Unicode.GetBytes(text),current) &&
+                    HoldsId(new byte[]{0x41}.Concat(Encoding.Unicode.GetBytes(text)).ToArray(),current),"the scan finds an ID in " + text);
+            }
+            RequireDiscordApp(!HoldsId(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId.Substring(1)),current) &&
+                !HoldsId(Encoding.ASCII.GetBytes(PresenceConfig.DiscordAppId.Insert(9," ")),current),"the scan needs the whole ID");
+            RequireDiscordApp(PresenceConfig.LogoAsset == "coroq_logo" && PresenceConfig.SeriesXAsset == "series_x" && PresenceConfig.SeriesSAsset == "series_s","asset keys");
+            foreach (string wrong in new[]{""," ","abc","123","0158468232437170185","1584682324371701854 "," 1584682324371701854","+1584682324371701854",
+                                          "-1584682324371701854","1584682324371","158468232437170185412","99999999999999999999",
+                                          "1584682324371701854\n","\uff11584682324371701854","15846823x4371701854"}) {
+                Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,wrong);
+                RequireDiscordApp(PresenceConfig.ClientId == PresenceConfig.DiscordAppId,"an invalid override is ignored: \"" + wrong + "\"");
+            }
+            const string chosen = "1234567890123456789";
+            Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,chosen);
+            RequireDiscordApp(PresenceConfig.ClientId == chosen && PresenceConfig.Configured,"the override");
+            var shell = new Shell(home,Files.Json.Deserialize<Preferences>("{\"language\":\"fr\",\"discordHidden\":false}"),true);
+            try {
+                foreach (string id in new[]{chosen,null}) {
+                    Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,id);
+                    string prefix = "coroq-test-" + Guid.NewGuid().ToString("N") + "-";
+                    using (var pipe = new NamedPipeServerStream(prefix + "0",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.Asynchronous)) {
+                        var connected = pipe.WaitForConnectionAsync();
+                        shell.ConnectPresence(prefix);
+                        RequireDiscordApp(connected.Wait(5000),"local pipe");
+                        var hello = DiscordFrame(pipe,0);
+                        RequireDiscordApp(hello.Count == 2 && (string)hello["client_id"] == (id ?? PresenceConfig.DiscordAppId),"handshake with " + (id ?? "the built-in application"));
+                        var activity = DiscordActivity(pipe);
+                        RequireDiscordApp((string)((JsonMap)activity["assets"])["large_image"] == PresenceConfig.LogoAsset,"the logo");
+                        shell.PresenceStop();
+                    }
+                }
+            } finally { shell.PresenceStop(); shell.Close(); }
+            string tree = SourceTree();
+            RequireDiscordApp(tree != null,"the source tree (launcher\\src\\launcher\\Discord.cs) above " + AppDomain.CurrentDomain.BaseDirectory);
+            int scanned = 0;
+            foreach (string file in TreeFiles(tree)) {
+                scanned++;
+                RequireDiscordApp(!HoldsId(File.ReadAllBytes(file),RetiredAppIdSha256),"the retired application's ID in " + file.Substring(tree.Length).TrimStart('\\'));
+            }
+            RequireDiscordApp(scanned > 100,"files scanned: " + scanned);
+            Console.WriteLine("discordApp: the Coroq application, the validated " + PresenceConfig.AppIdVariable + " override in the handshake, the assets, the retired ID absent from " + scanned + " files of " + tree + " (bin aside)");
+        } finally { Environment.SetEnvironmentVariable(PresenceConfig.AppIdVariable,saved); }
+    }
+
+    static string SourceTree() {
+        foreach (string start in new[]{AppDomain.CurrentDomain.BaseDirectory,Environment.CurrentDirectory})
+            for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName,"launcher","src","launcher","Discord.cs"))) return dir.FullName.TrimEnd('\\');
+        return null;
+    }
+
+    static IEnumerable<string> TreeFiles(string root) {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0) {
+            string dir = pending.Pop();
+            foreach (string sub in Directory.GetDirectories(dir)) {
+                string name = Path.GetFileName(sub);
+                if (SkippedFolders.Contains(name,StringComparer.OrdinalIgnoreCase) || (dir == root && name.Equals("bin",StringComparison.OrdinalIgnoreCase))) continue;
+                if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+                pending.Push(sub);
+            }
+            foreach (string file in Directory.GetFiles(dir)) {
+                string name = Path.GetFileName(file);
+                if (name.Equals(".git",StringComparison.OrdinalIgnoreCase) || SkippedFiles.Contains(Path.GetExtension(name),StringComparer.OrdinalIgnoreCase)) continue;
+                yield return file;
+            }
+        }
+    }
+
+    static string Sha256(byte[] data) {
+        using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
+    }
+
+    static bool HoldsId(byte[] data,string idSha256) {
+        using (var sha = SHA256.Create()) {
+            for (int step = 1; step <= 2; step++)
+                for (int phase = 0; phase < step; phase++) {
+                    var run = new StringBuilder();
+                    for (int i = phase; ; i += step) {
+                        bool end = i >= data.Length;
+                        if (!end && data[i] >= '0' && data[i] <= '9' && (step == 1 || (i + 1 < data.Length && data[i + 1] == 0))) { run.Append((char)data[i]); continue; }
+                        for (int at = 0; at + AppIdDigits <= run.Length; at++) {
+                            byte[] hash = sha.ComputeHash(Encoding.ASCII.GetBytes(run.ToString(at,AppIdDigits)));
+                            if (BitConverter.ToString(hash).Replace("-","").ToLowerInvariant() == idSha256) return true;
+                        }
+                        run.Clear();
+                        if (end) break;
+                    }
+                }
+        }
+        return false;
     }
 
     void CheckDiscordPipe(string folder) {

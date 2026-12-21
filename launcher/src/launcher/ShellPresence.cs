@@ -13,7 +13,7 @@ internal sealed partial class Shell {
     }
     void ConnectPresence(string pipePrefix) {
         if (discord != null || !PresenceConfig.Configured || prefs.discordHidden) return;
-        discord = new DiscordPresence(PresenceConfig.DiscordAppId,pipePrefix);
+        discord = new DiscordPresence(PresenceConfig.ClientId,pipePrefix);
         if (PresenceConfig.GameEnabled) { UpdateDiscordActivity(); return; }
         if (current != null && working) return;
         PresenceIdle();

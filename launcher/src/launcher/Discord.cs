@@ -11,9 +11,22 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal static class PresenceConfig {
-    internal const string DiscordAppId = "1579170873955319888";
+    internal const string DiscordAppId = "1584682324371701854";
+    internal const string AppIdVariable = "COROQ_DISCORD_APP_ID";
     internal const string LogoAsset = "coroq_logo", SeriesXAsset = "series_x", SeriesSAsset = "series_s";
-    internal static bool Configured { get { return DiscordAppId.Length > 0; } }
+    internal static string ClientId {
+        get {
+            string chosen = Environment.GetEnvironmentVariable(AppIdVariable);
+            return ValidId(chosen) ? chosen : ValidId(DiscordAppId) ? DiscordAppId : "";
+        }
+    }
+    internal static bool ValidId(string id) {
+        if (id == null || id.Length < 17 || id.Length > 20 || id[0] == '0') return false;
+        foreach (char c in id) if (c < '0' || c > '9') return false;
+        ulong value;
+        return UInt64.TryParse(id,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out value);
+    }
+    internal static bool Configured { get { return ClientId.Length > 0; } }
     internal static bool GameEnabled { get { return Product.Enabled("COROQ_DISCORD_GAME"); } }
 }
 

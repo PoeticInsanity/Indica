@@ -4379,6 +4379,9 @@ internal static class Checks {
             case "discordGame":
                 Shell.DiscordGameChecks(root,home);
                 break;
+            case "discordApp":
+                Shell.DiscordAppChecks(root,home);
+                break;
             case "library":
                 Library(root,home,p);
                 break;
