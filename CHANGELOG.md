@@ -49,6 +49,8 @@ Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stab
 
 - **Upscaling and frame generation:** Artifacts with DLAA, frame generation ×2, Reflex and Frame Warp, most visible in
   fog and haze.
+- **Engine and performance:** Shadows that flickered or jumped while the lighting phase ran on several threads. The
+  split now keeps the game's order, and it is off by default for now: `COROQ_LIGHTING_SPLIT=1` turns it on.
 
 ## [1.2.7] - 2026-12-21
 

@@ -53,7 +53,7 @@ pub(super) fn switches() -> &'static Switches {
     static SWITCHES: OnceLock<Switches> = OnceLock::new();
     SWITCHES.get_or_init(|| {
         let var = |name: &str| std::env::var(name).ok();
-        let lighting = kept_on(var("COROQ_LIGHTING_SPLIT").as_deref());
+        let lighting = opted_in(var("COROQ_LIGHTING_SPLIT").as_deref());
         let sync = Wait::read(var("COROQ_LIGHTING_3WAY_SYNC").as_deref());
         let three_way = lighting && sync != Wait::None && kept_on(var("COROQ_LIGHTING_SPLIT_3WAY").as_deref());
         let four_way = three_way && kept_on(var("COROQ_LIGHTING_SPLIT_4WAY").as_deref());
@@ -741,7 +741,7 @@ unsafe fn place_sites(base: usize, sites: &[(CallSite, Hook)]) -> Result<(), Str
 pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_placed: bool, phases_detoured: bool) {
     let s = switches();
     tracing::info!(
-        "render phases: lighting split {} (COROQ_LIGHTING_SPLIT, on by default; COROQ_LIGHTING_SPLIT_3WAY {}, \
+        "render phases: lighting split {} (COROQ_LIGHTING_SPLIT, off by default, =1 turns it on; COROQ_LIGHTING_SPLIT_3WAY {}, \
          COROQ_LIGHTING_SPLIT_4WAY {}, COROQ_LIGHTING_3WAY_SYNC {:?}), phase 11 split {} (COROQ_P11_SPLIT, on by default)",
         s.lighting,
         s.three_way,

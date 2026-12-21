@@ -17,6 +17,7 @@ Channel: stable · 21 December 2026
 ## Fixed
 
 - Artifacts with DLAA, frame generation ×2, Reflex and Frame Warp, most visible in fog and haze.
+- Shadows that flickered or jumped in game.
 
 ---
 
