@@ -191,7 +191,6 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
 
 extern "C" fn on_light_at_5120() -> usize {
     if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
-        sync::a1_done();
         base() + sites::LIGHTING_EPILOG
     } else {
         0
@@ -218,7 +217,7 @@ extern "C" fn on_light_at_63b4() -> usize {
             base() + sites::LIGHTING_EPILOG
         }
         ROLE_C => {
-            sync::wait_for_c(tier == 4);
+            sync::wait_for_c();
             0
         }
         _ => 0,

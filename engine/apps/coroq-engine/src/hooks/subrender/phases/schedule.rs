@@ -218,11 +218,6 @@ impl Ring<'_> {
         (self.read + 1 + k) & (self.slots.len() - 1)
     }
 
-    pub fn swap(&mut self, a: usize, b: usize) {
-        let (a, b) = (self.slot(a), self.slot(b));
-        self.slots.swap(a, b);
-    }
-
     pub fn task(&self, k: usize) -> usize {
         self.slots[self.slot(k)]
     }
@@ -277,8 +272,8 @@ pub fn order_wave(queued: &[Queued], ahead: usize, order: &mut [u8; MOST_SLOTS])
 pub fn reorder_wave(
     ring: &mut Ring<'_>,
     pinned: usize,
-    ahead: usize,
-    queued: impl Fn(usize) -> Queued,
+    queued: impl Fn(usize) -> (Queued, usize),
+    plan: impl FnOnce(&mut [Queued], &[usize], &mut [u8; MOST_SLOTS]) -> usize,
 ) -> Option<usize> {
     if !ring.orderable() {
         return None;
@@ -288,12 +283,13 @@ pub fn reorder_wave(
     let n = wave - pinned;
     let mut tasks = [0usize; MOST_SLOTS];
     let mut seen = [Queued::new(false, 0); MOST_SLOTS];
+    let mut phases = [0usize; MOST_SLOTS];
     for k in 0..n {
         tasks[k] = ring.task(pinned + k);
-        seen[k] = queued(tasks[k]);
+        (seen[k], phases[k]) = queued(tasks[k]);
     }
     let mut order = [0u8; MOST_SLOTS];
-    let went = order_wave(&seen[..n], ahead, &mut order);
+    let went = plan(&mut seen[..n], &phases[..n], &mut order);
     for k in 0..n {
         let task = tasks[usize::from(order[k])];
         if task != tasks[k] {
@@ -308,11 +304,17 @@ pub fn reorder_wave(
 pub struct Scan {
     pub best: Option<(usize, u32, usize)>,
     pub producer: Option<usize>,
+    pub a1: Option<usize>,
     pub end: usize,
     pub bound: u32,
 }
 
-pub fn scan(ring: &Ring<'_>, queued: impl Fn(usize) -> (Queued, usize), producer: impl Fn(usize) -> bool) -> Scan {
+pub fn scan(
+    ring: &Ring<'_>,
+    queued: impl Fn(usize) -> (Queued, usize),
+    producer: impl Fn(usize) -> bool,
+    a1: impl Fn(usize) -> bool,
+) -> Scan {
     let len = ring.slots.len();
     let count = ring.count.min(len);
     let mut scan = Scan { end: ring.slot(count), ..Scan::default() };
@@ -329,6 +331,9 @@ pub fn scan(ring: &Ring<'_>, queued: impl Fn(usize) -> (Queued, usize), producer
         }
         if producer(phase) {
             scan.producer = Some(k);
+        }
+        if a1(phase) {
+            scan.a1 = Some(k);
         }
         if q.weight > scan.best.map_or(0, |(_, w, _)| w) {
             scan.best = Some((k, q.weight, phase));
@@ -553,6 +558,26 @@ mod tests {
     }
 
     #[test]
+    fn a_wave_plan_moves_only_the_tasks_behind_the_pinned_ones() {
+        let mut slots = [0usize; 8];
+        slots[1..7].copy_from_slice(&[10, 11, 12, 13, 14, 15]);
+        let mut ring = Ring { slots: &mut slots, read: 0, write: 6, count: 6 };
+        let queued = |task: usize| (Queued::new(task != 12, 1000 * task as u32), task + 100);
+        let went = reorder_wave(&mut ring, 2, queued, |seen, phases, order| {
+            assert_eq!(phases, [112, 113, 114, 115]);
+            assert_eq!(seen[0], Queued::new(false, 12_000));
+            order[..4].copy_from_slice(&[3, 0, 2, 1]);
+            1
+        });
+        assert_eq!(went, Some(1));
+        assert_eq!(slots[1..7], [10, 11, 15, 12, 14, 13]);
+        let mut slots = [0usize; 8];
+        slots[1] = 10;
+        let mut ring = Ring { slots: &mut slots, read: 0, write: 1, count: 1 };
+        assert_eq!(reorder_wave(&mut ring, 0, queued, |_, _, _| unreachable!("one task is no wave to order")), None);
+    }
+
+    #[test]
     fn segment_stamps_wrap_and_bounds_cover_only_their_segment() {
         let wrap = (1 << 27) * WRITE_DONE;
         assert_eq!(segment_stamp(wrap - WRITE_DONE, 127), Some((1 << 34) - 1));
@@ -579,9 +604,10 @@ mod tests {
             13 => (Queued::new(true, 5000), 113),
             _ => (Queued::new(true, 100), task + 100),
         };
-        let scan = scan(&ring, queued, |phase| phase == 112);
+        let scan = scan(&ring, queued, |phase| phase == 112, |phase| phase == 113 || phase == 111);
         assert_eq!(scan.best, Some((3, 5000, 113)));
         assert_eq!(scan.producer, Some(2));
+        assert_eq!(scan.a1, Some(3));
         assert_eq!(scan.bound, 9000);
         assert_eq!(scan.end, ring.slot(5));
         assert!(picks_over(Queued::new(true, 100), 5000));

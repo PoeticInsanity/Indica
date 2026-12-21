@@ -9,7 +9,7 @@ use std::cell::{Cell, UnsafeCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-use super::schedule::CallSite;
+use super::schedule::{self, CallSite, MOST_SLOTS, Queued};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Wait {
@@ -37,7 +37,6 @@ pub(super) struct Switches {
     p11: bool,
     pub(super) sync: Wait,
     a2_first: bool,
-    a1_first: bool,
     c_after_a1: bool,
     pub(super) profile: bool,
 }
@@ -65,7 +64,6 @@ pub(super) fn switches() -> &'static Switches {
             p11: kept_on(var("COROQ_P11_SPLIT").as_deref()),
             sync,
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
-            a1_first: kept_on(var("COROQ_SUBRENDER_A1_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
         }
@@ -322,6 +320,9 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
             LIGHT_ROLE.with(|r| r.set(part.light_role()));
             LIGHT_PART_TIER.with(|t| t.set(tier));
             sync::MY_EPOCH.with(|e| e.set(sync::epoch()));
+            if part == Part::LightA && tier == 4 {
+                sync::a1_started();
+            }
         }
     }
     sync::BLOCKED_US.with(|b| b.set(0));
@@ -583,6 +584,7 @@ pub(super) fn after_phases() {
 
 pub(super) struct LightingOrder {
     producer: usize,
+    a1: Option<usize>,
     before_b: bool,
     before_c: bool,
 }
@@ -593,33 +595,70 @@ impl LightingOrder {
             return None;
         }
         let frame = FRAME.load(Ordering::Acquire);
-        let (three, four) = (frame & FRAME_THREE != 0, frame & FRAME_FOUR != 0);
-        if !three || (four && LIGHT_IN_FLIGHT.load(Ordering::Acquire) & LIGHT_A2_BIT == 0) {
+        let s = switches();
+        Self::while_queued(
+            frame & FRAME_THREE != 0,
+            frame & FRAME_FOUR != 0,
+            LIGHT_IN_FLIGHT.load(Ordering::Acquire) & LIGHT_A2_BIT != 0,
+            LIGHT_SOURCE.load(Ordering::Acquire),
+            s.a2_first,
+            s.c_after_a1,
+            s.sync,
+        )
+    }
+
+    fn while_queued(
+        three: bool,
+        four: bool,
+        a2_in_flight: bool,
+        source: usize,
+        a2_first: bool,
+        c_after_a1: bool,
+        sync: Wait,
+    ) -> Option<Self> {
+        let a1 = (four && c_after_a1 && source != 0).then_some(source);
+        if !three || (four && !a2_in_flight && a1.is_none()) {
             return None;
         }
-        let producer = if four { PART_A2.at() } else { LIGHT_SOURCE.load(Ordering::Acquire) };
-        let before_b = four && switches().a2_first;
-        let before_c = switches().sync != Wait::None;
-        (producer != 0 && (before_b || before_c)).then_some(Self { producer, before_b, before_c })
+        let producer = if four { PART_A2.at() } else { source };
+        let before_b = four && a2_first;
+        let before_c = sync != Wait::None;
+        (producer != 0 && (before_b || before_c)).then_some(Self { producer, a1, before_b, before_c })
     }
 
     pub(super) fn is_producer(&self, phase: usize) -> bool {
         phase == self.producer
     }
 
+    pub(super) fn is_a1(&self, phase: usize) -> bool {
+        self.a1 == Some(phase)
+    }
+
     fn is_consumer(&self, phase: usize) -> bool {
         (self.before_b && phase == PART_B.at()) || (self.before_c && phase == PART_C.at())
     }
 
-    pub(super) fn order(&self, ready: impl Iterator<Item = (usize, usize)>, mut swap: impl FnMut(usize, usize)) {
+    pub(super) fn plan(&self, seen: &mut [Queued], phases: &[usize], ahead: usize, order: &mut [u8; MOST_SLOTS]) -> usize {
+        if let Some(j) = phases.iter().position(|&phase| self.is_a1(phase))
+            && seen[j].ahead_weight() != 0
+        {
+            seen[j].weight = u32::MAX;
+        }
+        let n = seen.len();
+        let went = schedule::order_wave(seen, ahead, order);
+        self.arrange(&mut order[..n], |i| (seen[i].ahead_weight() != 0).then_some(phases[i]));
+        order[went..n].sort_unstable();
+        went
+    }
+
+    fn arrange(&self, order: &mut [u8], ready: impl Fn(usize) -> Option<usize>) {
         let (mut producer, mut b, mut c) = (None, None, None);
-        for (k, phase) in ready {
-            if phase == self.producer {
-                producer = Some(k);
-            } else if self.before_b && phase == PART_B.at() {
-                b = Some(k);
-            } else if self.before_c && phase == PART_C.at() {
-                c = Some(k);
+        for (at, &i) in order.iter().enumerate() {
+            match ready(usize::from(i)) {
+                Some(phase) if phase == self.producer => producer = Some(at),
+                Some(phase) if self.before_b && phase == PART_B.at() => b = Some(at),
+                Some(phase) if self.before_c && phase == PART_C.at() => c = Some(at),
+                _ => {}
             }
         }
         let Some(mut producer) = producer else {
@@ -627,13 +666,31 @@ impl LightingOrder {
         };
         for consumer in [b, c].into_iter().flatten() {
             if consumer < producer {
-                swap(consumer, producer);
+                order.swap(consumer, producer);
                 producer = consumer;
             }
         }
     }
 
-    pub(super) fn pick(&self, ready_head: Option<usize>, best_phase: usize, pick: usize, producer: Option<usize>) -> usize {
+    pub(super) fn pick(
+        &self,
+        ready_head: Option<usize>,
+        best_phase: usize,
+        pick: usize,
+        producer: Option<usize>,
+        a1: Option<usize>,
+    ) -> usize {
+        let pick = self.producer_pick(ready_head, best_phase, pick, producer);
+        let c = PART_C.at();
+        let picks_c = if pick == 0 { ready_head == Some(c) } else { best_phase == c && Some(pick) != producer };
+        let a1 = if ready_head.is_some_and(|phase| self.is_a1(phase)) { Some(0) } else { a1 };
+        match a1 {
+            Some(at) if picks_c => at,
+            _ => pick,
+        }
+    }
+
+    fn producer_pick(&self, ready_head: Option<usize>, best_phase: usize, pick: usize, producer: Option<usize>) -> usize {
         if let Some(k) = producer
             && ready_head.is_some_and(|phase| self.is_consumer(phase))
         {
@@ -649,17 +706,15 @@ impl LightingOrder {
     }
 }
 
-pub(super) fn first_in_wave() -> Option<usize> {
-    if !placed() || !switches().a1_first || FRAME.load(Ordering::Acquire) & FRAME_FOUR == 0 {
-        return None;
-    }
-    let source = LIGHT_SOURCE.load(Ordering::Acquire);
-    (source != 0).then_some(source)
+pub(super) const RETAIL: (&str, usize) = (sites::RETAIL, sites::RETAIL_RUN_PHASES);
+
+pub(super) fn retail(build: &str, run_phases: usize) -> bool {
+    build.eq_ignore_ascii_case(RETAIL.0) && run_phases == RETAIL.1
 }
 
 pub(super) fn wanted(build: &str, run_phases: usize) -> bool {
     let s = switches();
-    (s.lighting || s.p11) && build.eq_ignore_ascii_case(sites::RETAIL) && run_phases == sites::RETAIL_RUN_PHASES
+    (s.lighting || s.p11) && retail(build, run_phases)
 }
 
 #[derive(Clone, Copy)]
@@ -680,7 +735,7 @@ unsafe fn place_sites(base: usize, sites: &[(CallSite, Hook)]) -> Result<(), Str
         let now = ((base + site.rva) as *const [u8; 5]).read_unaligned();
         coroq_loader::patch(base + site.rva, &now, &site.bytes)
     };
-    super::schedule::place_group(sites, read, place, undo)
+    schedule::place_group(sites, read, place, undo)
 }
 
 pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_placed: bool, phases_detoured: bool) {
@@ -814,14 +869,14 @@ fn install_lighting(base: usize, s: &Switches) {
         }
     }
     tracing::info!(
-        "render phases: lighting split placed in {} ways (part C waits {:?}, and for A1 in four ways: {}, \
-         COROQ_LIGHTING_4WAY_C_AFTER_A1; A2 ahead of B: {}, COROQ_SUBRENDER_A2_FIRST; A1 first in its wave: {}, \
-         COROQ_SUBRENDER_A1_FIRST; each part's viewport its own, mirror weights carried to B)",
+        "render phases: lighting split placed in {} ways (part C waits {:?}, and in four ways until A1 has left \
+         the title, A1 taking its wave's first credit and no thread starting C ahead of it: {}, \
+         COROQ_LIGHTING_4WAY_C_AFTER_A1; A2 ahead of B: {}, COROQ_SUBRENDER_A2_FIRST; each part's viewport its own, \
+         mirror weights carried to B)",
         if four { 4 } else if three { 3 } else { 2 },
         s.sync,
         s.c_after_a1,
-        s.a2_first,
-        s.a1_first
+        s.a2_first
     );
 }
 
@@ -829,31 +884,162 @@ fn install_lighting(base: usize, s: &Switches) {
 mod tests {
     use super::*;
 
+    fn planned(order: Option<&LightingOrder>, wave: &[(usize, u32, bool)], ahead: usize) -> (usize, Vec<usize>) {
+        let mut seen: Vec<Queued> = wave.iter().map(|&(_, weight, ready)| Queued::new(ready, weight)).collect();
+        let phases: Vec<usize> = wave.iter().map(|&(phase, _, _)| phase).collect();
+        let mut out = [0u8; MOST_SLOTS];
+        let went = match order {
+            Some(order) => order.plan(&mut seen, &phases, ahead, &mut out),
+            None => schedule::order_wave(&seen, ahead, &mut out),
+        };
+        (went, out[..wave.len()].iter().map(|&i| usize::from(i) + 1).collect())
+    }
+
+    fn four_way(source: usize, a2_first: bool, c_after_a1: bool) -> LightingOrder {
+        LightingOrder::while_queued(true, true, true, source, a2_first, c_after_a1, Wait::Past46).unwrap()
+    }
+
     #[test]
     fn a_wave_puts_the_producer_ahead_of_its_consumers() {
         let (b, c) = (PART_B.at(), PART_C.at());
-        let order = LightingOrder { producer: 7, before_b: true, before_c: true };
-        let mut tasks = vec![b, c, 9, 7];
-        let ready: Vec<(usize, usize)> = tasks.iter().copied().enumerate().collect();
-        order.order(ready.into_iter(), |x, y| tasks.swap(x, y));
-        assert_eq!(tasks, [7, c, 9, b]);
-        let only_c = LightingOrder { producer: 7, before_b: false, before_c: true };
-        let mut tasks = vec![b, c, 9, 7];
-        let ready: Vec<(usize, usize)> = tasks.iter().copied().enumerate().collect();
-        only_c.order(ready.into_iter(), |x, y| tasks.swap(x, y));
-        assert_eq!(tasks, [b, 7, 9, c]);
+        let phases = [b, c, 9, 7];
+        let order = LightingOrder { producer: 7, a1: None, before_b: true, before_c: true };
+        let mut out = [0u8, 1, 2, 3];
+        order.arrange(&mut out, |i| Some(phases[i]));
+        assert_eq!(out.map(|i| phases[usize::from(i)]), [7, c, 9, b]);
+        let only_c = LightingOrder { producer: 7, a1: None, before_b: false, before_c: true };
+        let mut out = [0u8, 1, 2, 3];
+        only_c.arrange(&mut out, |i| Some(phases[i]));
+        assert_eq!(out.map(|i| phases[usize::from(i)]), [b, 7, 9, c]);
+        let mut out = [0u8, 1, 2, 3];
+        order.arrange(&mut out, |i| (phases[i] != 7).then_some(phases[i]));
+        assert_eq!(out, [0, 1, 2, 3], "a producer that waits takes no consumer's place");
     }
 
     #[test]
     fn a_thread_back_for_more_takes_the_producer_before_a_consumer() {
         let c = PART_C.at();
-        let order = LightingOrder { producer: 7, before_b: false, before_c: true };
-        assert_eq!(order.pick(Some(c), 9, 0, Some(4)), 4);
-        assert_eq!(order.pick(Some(9), c, 3, Some(5)), 5);
-        assert_eq!(order.pick(Some(7), c, 3, None), 0);
-        assert_eq!(order.pick(Some(9), c, 3, None), 3);
-        assert_eq!(order.pick(Some(9), 8, 2, Some(5)), 2);
-        assert_eq!(order.pick(None, 8, 0, Some(5)), 0);
+        let order = LightingOrder { producer: 7, a1: None, before_b: false, before_c: true };
+        assert_eq!(order.pick(Some(c), 9, 0, Some(4), None), 4);
+        assert_eq!(order.pick(Some(9), c, 3, Some(5), None), 5);
+        assert_eq!(order.pick(Some(7), c, 3, None, None), 0);
+        assert_eq!(order.pick(Some(9), c, 3, None, None), 3);
+        assert_eq!(order.pick(Some(9), 8, 2, Some(5), None), 2);
+        assert_eq!(order.pick(None, 8, 0, Some(5), None), 0);
+    }
+
+    #[test]
+    fn a_thread_never_starts_c_ahead_of_a_queued_a1() {
+        let source = 12;
+        let c = PART_C.at();
+        let order = four_way(source, false, true);
+        assert_eq!(order.pick(Some(99), c, 1, None, Some(3)), 3);
+        assert_eq!(order.pick(Some(c), 0, 0, None, Some(3)), 3);
+        assert_eq!(order.pick(Some(source), c, 2, None, None), 0);
+        assert_eq!(order.pick(Some(99), c, 1, Some(2), Some(3)), 2);
+        assert_eq!(order.pick(Some(99), 77, 1, None, Some(3)), 1);
+        assert_eq!(order.pick(Some(99), 0, 0, None, Some(3)), 0);
+        let plain = four_way(source, false, false);
+        assert_eq!(plain.pick(Some(99), c, 1, None, None), 1);
+        assert!(!plain.is_a1(source));
+    }
+
+    #[test]
+    fn the_order_lasts_while_a1_is_queued() {
+        let source = 12;
+        let four = |a2_in_flight, source, c_after_a1| {
+            LightingOrder::while_queued(true, true, a2_in_flight, source, false, c_after_a1, Wait::Past46)
+        };
+        assert_eq!(four(true, source, true).unwrap().a1, Some(source));
+        assert_eq!(four(false, source, true).unwrap().a1, Some(source));
+        assert!(four(false, 0, true).is_none());
+        assert!(four(false, source, false).is_none());
+        assert_eq!(four(true, source, false).unwrap().a1, None);
+        let three = |source| LightingOrder::while_queued(true, false, false, source, false, true, Wait::Past46);
+        assert_eq!(three(source).unwrap().a1, None);
+        assert_eq!(three(source).unwrap().producer, source);
+        assert!(three(0).is_none());
+        assert!(LightingOrder::while_queued(false, false, true, source, false, true, Wait::Past46).is_none());
+        assert!(LightingOrder::while_queued(true, true, true, source, false, true, Wait::None).is_none());
+    }
+
+    #[test]
+    fn a1_takes_the_first_credit_of_its_wave_and_no_more() {
+        let source = 12;
+        let (a2, b, c) = (PART_A2.at(), PART_B.at(), PART_C.at());
+        let order = four_way(source, false, true);
+        assert_eq!(order.a1, Some(source));
+        let fifo = [
+            (0xF0, 400, true),
+            (0xF1, 300, true),
+            (source, 5_000, true),
+            (a2, 6_000, true),
+            (b, 7_500, true),
+            (c, 5_500, true),
+            (76, 9_500, true),
+            (25, 9_200, true),
+            (78, 7_900, true),
+        ];
+        assert_eq!(planned(Some(&order), &fifo, 4), (4, vec![3, 7, 8, 9, 1, 2, 4, 5, 6]));
+        let plain = four_way(source, false, false);
+        assert_eq!(planned(Some(&plain), &fifo, 4), (4, vec![7, 8, 9, 5, 1, 2, 3, 4, 6]));
+        assert_eq!(planned(None, &fifo, 4), (4, vec![7, 8, 9, 5, 1, 2, 3, 4, 6]));
+        for ahead in 0..=7 {
+            let (went, out) = planned(Some(&order), &fifo, ahead);
+            assert_eq!(went, ahead.min(7), "ahead={ahead}");
+            if ahead > 0 {
+                assert_eq!(out[0], 3, "ahead={ahead}");
+            }
+            assert!(out[went..].is_sorted(), "ahead={ahead} out={out:?}");
+            let mut all = out.clone();
+            all.sort_unstable();
+            assert_eq!(all, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        }
+        assert_eq!(planned(Some(&order), &fifo, 0), (0, vec![1, 2, 3, 4, 5, 6, 7, 8, 9]));
+        let mut waits = fifo;
+        waits[2].2 = false;
+        assert_eq!(planned(Some(&order), &waits, 4), (4, vec![7, 8, 9, 5, 1, 2, 3, 4, 6]));
+    }
+
+    #[test]
+    fn the_tasks_behind_a_wave_credits_keep_their_queued_order() {
+        let source = 12;
+        let (a2, b, c) = (PART_A2.at(), PART_B.at(), PART_C.at());
+        let phases = [source, a2, b, c, 76, 25];
+        let wave = |weights: [u32; 6]| -> Vec<(usize, u32, bool)> {
+            phases.iter().zip(weights).map(|(&phase, weight)| (phase, weight, true)).collect()
+        };
+        let order = four_way(source, false, true);
+        assert_eq!(planned(Some(&order), &wave([5_000, 6_000, 7_500, 8_000, 9_500, 9_200]), 4), (4, vec![1, 5, 6, 2, 3, 4]));
+        let three = LightingOrder::while_queued(true, false, false, source, false, false, Wait::Past46).unwrap();
+        assert_eq!(planned(Some(&three), &wave([5_000, 6_000, 7_500, 8_000, 400, 300]), 1), (1, vec![1, 2, 3, 4, 5, 6]));
+        let weights = [5_000, 6_000, 7_500, 8_000, 9_500, 9_200];
+        for a2_first in [false, true] {
+            let order = four_way(source, a2_first, true);
+            for n in 0..720usize {
+                let mut left = weights.to_vec();
+                let mut code = n;
+                let permuted: [u32; 6] = std::array::from_fn(|j| {
+                    let radix = 6 - j;
+                    let at = code % radix;
+                    code /= radix;
+                    left.remove(at)
+                });
+                for ahead in 0..=6 {
+                    let (went, out) = planned(Some(&order), &wave(permuted), ahead);
+                    let at = |task| out.iter().position(|&t| t == task).unwrap();
+                    let case = format!("a2_first={a2_first} weights={permuted:?} ahead={ahead} out={out:?}");
+                    assert_eq!(went, ahead, "{case}");
+                    assert_eq!(at(1), 0, "{case}");
+                    assert!(at(2) < at(4), "{case}");
+                    assert!(!a2_first || at(2) < at(3), "{case}");
+                    assert!(out[went..].is_sorted(), "{case}");
+                    let mut all = out.clone();
+                    all.sort_unstable();
+                    assert_eq!(all, [1, 2, 3, 4, 5, 6], "{case}");
+                }
+            }
+        }
     }
 
     #[test]

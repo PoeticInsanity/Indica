@@ -284,41 +284,19 @@ unsafe fn hand_out(b: &Bound, woken: usize) {
     if FAST_PICK.load(Ordering::Relaxed) {
         SEGMENT.store(0, Ordering::Relaxed);
     }
-    let order = split::LightingOrder::current();
-    let first = split::first_in_wave();
-    if ahead == 0 && order.is_none() && first.is_none() {
+    if ahead == 0 {
         return;
     }
+    let order = split::LightingOrder::current();
     let mut ring = unsafe { b.ring() };
-    let queued = |task: usize| unsafe { b.queued(task).0 };
-    let Some(went) = schedule::reorder_wave(&mut ring, pinned, ahead, queued) else {
+    let queued = |task: usize| unsafe { b.queued(task) };
+    let plan = |seen: &mut [Queued], phases: &[usize], out: &mut [u8; MOST_SLOTS]| match &order {
+        Some(order) => order.plan(seen, phases, ahead, out),
+        None => schedule::order_wave(seen, ahead, out),
+    };
+    let Some(went) = schedule::reorder_wave(&mut ring, pinned, queued, plan) else {
         return;
     };
-    let wave = ring.wave();
-    let pinned = pinned.min(wave);
-    if let Some(order) = order {
-        let mut ready = [(0usize, 0usize); MOST_SLOTS];
-        let mut n = 0;
-        for k in pinned..wave {
-            let (q, phase) = unsafe { b.queued(ring.task(k)) };
-            if q.ahead_weight() != 0 {
-                ready[n] = (k, phase);
-                n += 1;
-            }
-        }
-        order.order(ready[..n].iter().copied(), |x, y| ring.swap(x, y));
-    }
-    if let Some(source) = first {
-        let at = (pinned..wave).find(|&k| {
-            let (q, phase) = unsafe { b.queued(ring.task(k)) };
-            q.ready && phase == source
-        });
-        if let Some(at) = at {
-            for k in (pinned..at).rev() {
-                ring.swap(k, k + 1);
-            }
-        }
-    }
     AHEAD.put_ahead(went);
     PUT_AHEAD.fetch_add(went as u64, Ordering::Relaxed);
 }
@@ -364,7 +342,8 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
         return;
     }
     let producer = |phase: usize| order.as_ref().is_some_and(|o| o.is_producer(phase));
-    let scan = schedule::scan(ring, |task| unsafe { b.queued(task) }, producer);
+    let a1 = |phase: usize| order.as_ref().is_some_and(|o| o.is_a1(phase));
+    let scan = schedule::scan(ring, |task| unsafe { b.queued(task) }, producer, a1);
     if let Some((revision, stamp)) = cache
         && revision == REVISION.load(Ordering::Acquire)
         && let Some(packed) = schedule::segment_packed(stamp, head_slot, scan.end, scan.bound)
@@ -374,7 +353,7 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
     let (best, weight, best_phase) = scan.best.unwrap_or((0, 0, 0));
     let mut place = if best > 0 && schedule::picks_over(head, weight) { best } else { 0 };
     if let Some(order) = &order {
-        place = order.pick(head.ready.then_some(head_phase), best_phase, place, scan.producer);
+        place = order.pick(head.ready.then_some(head_phase), best_phase, place, scan.producer, scan.a1);
     }
     if place > 0 {
         schedule::bring_to_head(ring, place);

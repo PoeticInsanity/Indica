@@ -15,10 +15,29 @@ struct Light {
     a_done: bool,
     b_done: bool,
     a1_done: bool,
+    a1_started: bool,
+}
+
+impl Light {
+    fn synced(&self, mode: Wait) -> bool {
+        match mode {
+            Wait::None | Wait::Past46 => self.past_46,
+            Wait::Past47 => self.past_47,
+            Wait::Full => self.a_done && self.b_done,
+        }
+    }
 }
 
 static LIGHT: (Mutex<Light>, Condvar) = (
-    Mutex::new(Light { epoch: 0, past_46: true, past_47: true, a_done: true, b_done: true, a1_done: true }),
+    Mutex::new(Light {
+        epoch: 0,
+        past_46: true,
+        past_47: true,
+        a_done: true,
+        b_done: true,
+        a1_done: true,
+        a1_started: false,
+    }),
     Condvar::new(),
 );
 static EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -27,9 +46,9 @@ static PAST_47: AtomicBool = AtomicBool::new(true);
 static A_DONE: AtomicBool = AtomicBool::new(true);
 static B_DONE: AtomicBool = AtomicBool::new(true);
 static A1_DONE: AtomicBool = AtomicBool::new(true);
-static C_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
+static A1_UNSTARTED_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
-const C_AFTER_A1_MOST: Duration = Duration::from_secs(1);
+const A1_UNSTARTED_MOST: Duration = Duration::from_millis(100);
 
 static P11: (Mutex<(u64, bool)>, Condvar) = (Mutex::new((0, true)), Condvar::new());
 static P11_EPOCH: AtomicU64 = AtomicU64::new(0);
@@ -64,7 +83,7 @@ pub(super) fn epoch() -> u64 {
     EPOCH.load(Ordering::Acquire)
 }
 
-pub(super) fn light_reset(wait_for_a1: bool) {
+pub(super) fn light_reset(wait_for_a1: bool) -> u64 {
     let mut g = locked(&LIGHT.0);
     g.epoch = g.epoch.wrapping_add(1);
     g.past_46 = false;
@@ -72,7 +91,9 @@ pub(super) fn light_reset(wait_for_a1: bool) {
     g.a_done = false;
     g.b_done = false;
     g.a1_done = !wait_for_a1;
-    EPOCH.store(g.epoch, Ordering::Release);
+    g.a1_started = false;
+    let epoch = g.epoch;
+    EPOCH.store(epoch, Ordering::Release);
     PAST_46.store(false, Ordering::Release);
     PAST_47.store(false, Ordering::Release);
     A_DONE.store(false, Ordering::Release);
@@ -80,6 +101,7 @@ pub(super) fn light_reset(wait_for_a1: bool) {
     A1_DONE.store(!wait_for_a1, Ordering::Release);
     drop(g);
     LIGHT.1.notify_all();
+    epoch
 }
 
 pub(super) fn past_46() {
@@ -119,6 +141,13 @@ pub(super) fn a_done() {
     LIGHT.1.notify_all();
 }
 
+pub(super) fn a1_started() {
+    if A1_DONE.load(Ordering::Acquire) {
+        return;
+    }
+    locked(&LIGHT.0).a1_started = true;
+}
+
 pub(super) fn a1_done() {
     if A1_DONE.swap(true, Ordering::AcqRel) {
         return;
@@ -141,35 +170,22 @@ pub(super) fn b_done() {
 }
 
 fn wait_light(ready: impl Fn(&Light) -> bool, profile: &AtomicU64) {
-    wait_light_within(ready, profile, None);
-}
-
-fn wait_light_within(ready: impl Fn(&Light) -> bool, profile: &AtomicU64, most: Option<Duration>) -> bool {
     let start = now_us();
     let mine = MY_EPOCH.with(Cell::get);
-    let deadline = most.map(|most| Instant::now() + most);
     let mut g = locked(&LIGHT.0);
-    let mut met = true;
     while g.epoch == mine && !ready(&g) {
-        match deadline {
-            None => g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner()),
-            Some(deadline) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    met = false;
-                    break;
-                }
-                g = LIGHT.1.wait_timeout(g, left).unwrap_or_else(|e| e.into_inner()).0;
-            }
-        }
+        g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner());
     }
     drop(g);
+    blocked(start, profile);
+}
+
+fn blocked(start: u64, profile: &AtomicU64) {
     let waited = now_us().saturating_sub(start);
     BLOCKED_US.with(|b| b.set(b.get().saturating_add(waited)));
     if switches().profile {
         profile.fetch_add(waited, Ordering::Relaxed);
     }
-    met
 }
 
 pub(super) fn wait_past_46() {
@@ -178,38 +194,51 @@ pub(super) fn wait_past_46() {
     }
 }
 
-pub(super) fn wait_for_c(four_way: bool) {
-    let mode = switches().sync;
-    let ready = A1_DONE.load(Ordering::Acquire)
-        && match mode {
-            Wait::None | Wait::Past46 => PAST_46.load(Ordering::Acquire),
-            Wait::Past47 => PAST_47.load(Ordering::Acquire),
-            Wait::Full => A_DONE.load(Ordering::Acquire) && B_DONE.load(Ordering::Acquire),
-        };
-    if ready {
-        return;
+pub(super) fn wait_for_c() {
+    wait_for_c_within(switches().sync, A1_UNSTARTED_MOST);
+}
+
+fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
+    let synced = match mode {
+        Wait::None | Wait::Past46 => PAST_46.load(Ordering::Acquire),
+        Wait::Past47 => PAST_47.load(Ordering::Acquire),
+        Wait::Full => A_DONE.load(Ordering::Acquire) && B_DONE.load(Ordering::Acquire),
+    };
+    if synced && A1_DONE.load(Ordering::Acquire) {
+        return true;
     }
-    let met = wait_light_within(
-        |g| {
-            g.a1_done
-                && match mode {
-                    Wait::None | Wait::Past46 => g.past_46,
-                    Wait::Past47 => g.past_47,
-                    Wait::Full => g.a_done && g.b_done,
-                }
-        },
-        &PROFILE_C_WAIT_US,
-        four_way.then_some(C_AFTER_A1_MOST),
-    );
-    if !met {
-        let n = C_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
-        if n == 1 || n.is_power_of_two() {
+    let start = now_us();
+    let mine = MY_EPOCH.with(Cell::get);
+    let mut deadline = None;
+    let mut timed_out = false;
+    let mut g = locked(&LIGHT.0);
+    while g.epoch == mine {
+        if !g.synced(mode) || (g.a1_started && !g.a1_done) {
+            g = LIGHT.1.wait(g).unwrap_or_else(|e| e.into_inner());
+        } else if g.a1_done {
+            break;
+        } else {
+            let now = Instant::now();
+            let until = *deadline.get_or_insert(now + unstarted);
+            if now >= until {
+                timed_out = true;
+                break;
+            }
+            g = LIGHT.1.wait_timeout(g, until - now).unwrap_or_else(|e| e.into_inner()).0;
+        }
+    }
+    drop(g);
+    if timed_out {
+        let n = A1_UNSTARTED_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
+        if n == 1 || (n >= 64 && n.is_power_of_two()) {
             tracing::warn!(
-                "render phases: lighting part C waited {} ms for its producers and went on ({n} so far)",
-                C_AFTER_A1_MOST.as_millis()
+                "render phases: lighting part C went on after {} ms, no recording thread had started part A1 ({n} so far)",
+                unstarted.as_millis()
             );
         }
     }
+    blocked(start, &PROFILE_C_WAIT_US);
+    !timed_out
 }
 
 pub(super) fn wait_a_done() {
@@ -248,5 +277,134 @@ pub(super) fn p11_wait() {
     let mut g = locked(&P11.0);
     while g.0 == mine && !g.1 {
         g = P11.1.wait(g).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::thread;
+
+    use super::*;
+
+    static SERIAL: Mutex<()> = Mutex::new(());
+
+    fn serial() -> std::sync::MutexGuard<'static, ()> {
+        SERIAL.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn part_c(epoch: u64, most: Duration) -> (Arc<AtomicBool>, thread::JoinHandle<bool>) {
+        let released = Arc::new(AtomicBool::new(false));
+        let seen = released.clone();
+        let c = thread::spawn(move || {
+            MY_EPOCH.with(|e| e.set(epoch));
+            let in_time = wait_for_c_within(Wait::Past46, most);
+            seen.store(true, Ordering::Release);
+            in_time
+        });
+        (released, c)
+    }
+
+    #[test]
+    fn part_c_waits_for_a1_and_the_sync_point_in_either_order() {
+        let _serial = serial();
+        let pause = Duration::from_millis(20);
+        let orders: [[fn(); 2]; 2] = [[a1_done, past_46], [past_46, a1_done]];
+        for [first, second] in orders {
+            let epoch = light_reset(true);
+            a1_started();
+            let (released, c) = part_c(epoch, Duration::from_secs(60));
+            thread::sleep(pause);
+            assert!(!released.load(Ordering::Acquire));
+            first();
+            thread::sleep(pause);
+            assert!(!released.load(Ordering::Acquire), "one signal alone let part C go");
+            second();
+            assert!(c.join().unwrap());
+            assert!(released.load(Ordering::Acquire));
+        }
+    }
+
+    #[test]
+    fn a_started_a1_is_waited_for_past_any_limit() {
+        let _serial = serial();
+        let most = Duration::from_millis(20);
+        let timeouts = A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed);
+        for started_first in [true, false] {
+            let epoch = light_reset(true);
+            past_46();
+            if started_first {
+                a1_started();
+            }
+            let (released, c) = part_c(epoch, if started_first { most } else { most * 10 });
+            if !started_first {
+                thread::sleep(most);
+                a1_started();
+            }
+            thread::sleep(most * 15);
+            assert!(!released.load(Ordering::Acquire), "part C went on under a running part A1");
+            a1_done();
+            assert!(c.join().unwrap(), "a wait that A1's exit ended is no timeout");
+        }
+        assert_eq!(A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed), timeouts);
+    }
+
+    #[test]
+    fn only_an_unstarted_a1_ends_the_wait_at_its_limit() {
+        let _serial = serial();
+        let epoch = light_reset(true);
+        MY_EPOCH.with(|e| e.set(epoch));
+        past_46();
+        let timeouts = A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed);
+        let most = Duration::from_millis(30);
+        let began = Instant::now();
+        assert!(!wait_for_c_within(Wait::Past46, most));
+        assert!(began.elapsed() >= most);
+        assert_eq!(A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed), timeouts + 1);
+        a1_done();
+        assert!(wait_for_c_within(Wait::Past46, Duration::ZERO));
+        assert_eq!(A1_UNSTARTED_TIMEOUTS.load(Ordering::Relaxed), timeouts + 1);
+    }
+
+    #[test]
+    fn sets_without_a1_never_wait_for_it() {
+        let _serial = serial();
+        let cases: [(Wait, &[fn()]); 3] =
+            [(Wait::Past46, &[past_46]), (Wait::Past47, &[past_47]), (Wait::Full, &[a_done, b_done])];
+        for (mode, signals) in cases {
+            let epoch = light_reset(false);
+            MY_EPOCH.with(|e| e.set(epoch));
+            assert!(A1_DONE.load(Ordering::Acquire));
+            for signal in signals {
+                signal();
+            }
+            assert!(wait_for_c_within(mode, Duration::ZERO), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn a1_marks_are_once_and_the_next_set_rearms_them() {
+        let _serial = serial();
+        let a1 = || {
+            let g = locked(&LIGHT.0);
+            (A1_DONE.load(Ordering::Acquire), g.a1_done, g.a1_started)
+        };
+        light_reset(false);
+        a1_started();
+        assert_eq!(a1(), (true, true, false), "a set that does not wait for A1 marks no start");
+        let epoch = light_reset(true);
+        assert_eq!(a1(), (false, false, false));
+        a1_started();
+        assert_eq!(a1(), (false, false, true));
+        a1_done();
+        a1_done();
+        assert_eq!(a1(), (true, true, true));
+        let g = locked(&LIGHT.0);
+        assert_eq!((g.epoch, g.past_46, g.past_47, g.a_done, g.b_done), (epoch, false, false, false, false));
+        drop(g);
+        assert_eq!(light_reset(true), epoch.wrapping_add(1));
+        assert_eq!(a1(), (false, false, false), "the next set's A1 has not started");
+        light_reset(false);
+        assert_eq!(a1(), (true, true, false));
     }
 }
