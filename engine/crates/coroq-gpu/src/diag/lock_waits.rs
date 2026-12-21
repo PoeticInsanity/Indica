@@ -36,6 +36,10 @@ pub fn waited(lock: Lock, since: Instant) {
     add(&TOTALS[lock as usize], since);
 }
 
+pub(crate) fn waited_ns(lock: Lock) -> u64 {
+    TOTALS[lock as usize][1].load(Ordering::Relaxed)
+}
+
 fn add([waits, total, longest]: &[AtomicU64; 3], since: Instant) {
     let ns = since.elapsed().as_nanos() as u64;
     waits.fetch_add(1, Ordering::Relaxed);

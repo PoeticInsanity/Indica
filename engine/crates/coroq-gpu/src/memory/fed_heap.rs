@@ -394,12 +394,14 @@ static COUNTS: [AtomicU64; 2 * EVENTS + 6] = [const { AtomicU64::new(0) }; 2 * E
 const REFUSED: usize = 2 * EVENTS;
 const DROPPED: usize = 2 * EVENTS + 2;
 const FAULTED: usize = 2 * EVENTS + 4;
+#[cfg(feature = "diagnostics")]
 const HELD_US: usize = 2 * EVENTS + 5;
 
 static FILLS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 const FILLED_OUT: usize = 0;
 const FILLED_MET: usize = 1;
 const SEND_WAITED: usize = 2;
+#[cfg(feature = "diagnostics")]
 const FILL_HELD_NS: usize = 3;
 const FILL_WAIT_NS: usize = 4;
 const SLEPT: usize = 5;
@@ -410,7 +412,33 @@ fn fill_count(at: usize, n: u64) {
 }
 
 pub(crate) fn fills() -> [u64; 7] {
-    FILLS.each_ref().map(|c| c.swap(0, Ordering::Relaxed))
+    let waited = crate::diag::lock_waits::waited_ns(crate::diag::lock_waits::Lock::FeedAnnounce);
+    std::array::from_fn(|i| match i {
+        FILL_WAIT_NS => waited.saturating_sub(FILLS[i].swap(waited, Ordering::Relaxed)),
+        _ => FILLS[i].swap(0, Ordering::Relaxed),
+    })
+}
+
+struct HeldTimer(#[cfg(feature = "diagnostics")] std::time::Instant);
+
+impl HeldTimer {
+    #[inline]
+    fn start() -> Self {
+        Self(
+            #[cfg(feature = "diagnostics")]
+            std::time::Instant::now(),
+        )
+    }
+
+    #[inline]
+    fn stop(self) {
+        #[cfg(feature = "diagnostics")]
+        {
+            let held = self.0.elapsed();
+            count(HELD_US, held.as_micros() as u64);
+            fill_count(FILL_HELD_NS, held.as_nanos() as u64);
+        }
+    }
 }
 
 fn count(at: usize, n: u64) {
@@ -698,10 +726,8 @@ pub fn written(address: usize, len: usize, event: Event) {
         let mut later: [(usize, *mut u8, usize); LATER_MOST] = [(0, std::ptr::null_mut(), 0); LATER_MOST];
         let mut laters = 0;
         let mut in_place = InPlace::new();
-        let asked = std::time::Instant::now();
         let mut feed = feed_counted(crate::diag::lock_waits::Lock::FeedAnnounce);
-        let held = std::time::Instant::now();
-        fill_count(FILL_WAIT_NS, (held - asked).as_nanos() as u64);
+        let held = HeldTimer::start();
         let Some(heap) = &feed.heap else {
             feed.before_fill = feed.before_fill.wrapping_add(1);
             drop(feed);
@@ -786,9 +812,7 @@ pub fn written(address: usize, len: usize, event: Event) {
             (direct::write_order(pieces), direct::writing(in_place.n))
         });
         drop(feed);
-        let held = held.elapsed();
-        count(HELD_US, held.as_micros() as u64);
-        fill_count(FILL_HELD_NS, held.as_nanos() as u64);
+        held.stop();
         if let Some((order, epoch)) = placing {
             for &(src, dst, len) in in_place.writes() {
                 take(src, dst, len);
@@ -887,8 +911,7 @@ pub(crate) fn line(frames: f64) {
          enqueue {:.1} ({:.2}), the material constants {:.1} \
          ({:.2}), the record pool {:.1} ({:.2}), views' instance lists {:.1} ({:.2}), writes of ours {:.1} ({:.2}); ranges refused in the card's own \
          memory {:.2} ({:.3} MB), dropped before \
-         the card buffer was made {:.2} ({:.3} MB); the feed's lock held by announcements {:.0} microseconds; reads of \
-         title memory that faulted {:.2}",
+         the card buffer was made {:.2} ({:.3} MB); reads of title memory that faulted {:.2}",
         w.0,
         w.1,
         f.0,
@@ -911,8 +934,12 @@ pub(crate) fn line(frames: f64) {
         mb(c[REFUSED + 1]),
         n(c[DROPPED]),
         mb(c[DROPPED + 1]),
-        n(c[HELD_US]),
         n(c[FAULTED]),
+    );
+    #[cfg(feature = "diagnostics")]
+    tracing::debug!(
+        "the fed graphics heap per frame: the feed's lock held by announcements {:.0} microseconds",
+        n(c[HELD_US]),
     );
     direct::line(frames);
     lie_line(frames);
