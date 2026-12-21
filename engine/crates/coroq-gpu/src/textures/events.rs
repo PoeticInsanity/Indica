@@ -1700,6 +1700,7 @@ pub(crate) fn slot_written(handle: u64) {
     with_drain_work(|q| q.mirrors.push(handle));
 }
 
+#[cfg(feature = "diagnostics")]
 pub(crate) fn left(view: &View) {
     if let View::Placed(false, resource, desc) = view
         && resource[0] != DIMENSION_BUFFER

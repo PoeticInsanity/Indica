@@ -1797,6 +1797,7 @@ pub(crate) extern "system" fn create_placed_srv(
             }
             return;
         }
+        #[cfg(feature = "diagnostics")]
         crate::textures::events::left(&view);
         placed_record(handle, &view);
     }
