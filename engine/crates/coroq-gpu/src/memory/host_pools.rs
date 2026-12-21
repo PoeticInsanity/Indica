@@ -573,7 +573,8 @@ fn text(groups: Option<[[u64; 4]; 2]>, passed: bool) -> String {
             0 => String::new(),
             n => format!("; {n} objects not counted (they took no private data)"),
         } + &priority_text()
-            + &crate::memory::card_budget::trim::text(),
+            + &crate::memory::card_budget::trim::text()
+            + &crate::textures::resource::placed_memory_text(),
         crate::memory::card_budget::line(&a, kept)
     )
 }

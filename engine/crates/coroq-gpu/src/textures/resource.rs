@@ -1315,7 +1315,7 @@ pub(crate) fn give_back_pass(goal: u64) -> [u64; 5] {
     {
         let all = textures();
         let mut cold: Vec<(u64, usize, u64)> = Vec::new();
-        for &at in all.iter() {
+        for &at in all.objects.iter() {
             let r = unsafe { &*(at as *const Resource) };
             if !made_again_whole(r, &pool) {
                 continue;
@@ -1376,7 +1376,7 @@ pub(crate) fn trim_offer(ms: u64, frames: u64, out: &mut Vec<crate::memory::card
     use std::sync::atomic::Ordering::Relaxed;
     let pool = crate::memory::regions::pool_ranges();
     let all = textures();
-    for &at in all.iter() {
+    for &at in all.objects.iter() {
         let r = unsafe { &*(at as *const Resource) };
         if !made_again_whole(r, &pool) {
             continue;
@@ -1406,7 +1406,7 @@ pub(crate) fn trim_let_go(chosen: &[crate::memory::card_budget::trim::Candidate]
     let all = textures();
     for c in chosen {
         let at = c.key[0] as usize;
-        if !all.contains(&at) {
+        if !all.objects.contains(&at) {
             continue;
         }
         let r = unsafe { &*(at as *const Resource) };
@@ -1441,7 +1441,7 @@ pub(crate) fn cold_priority_pass(most: usize) -> [u64; 2] {
     let mut picked: Vec<std::sync::Arc<HostTexture>> = Vec::new();
     {
         let all = textures();
-        for &at in all.iter() {
+        for &at in all.objects.iter() {
             if picked.len() >= most {
                 break;
             }
@@ -1472,11 +1472,53 @@ pub(crate) fn cold_priority_pass(most: usize) -> [u64; 2] {
 
 pub(crate) static COPIES_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-static TEXTURES: std::sync::Mutex<std::collections::BTreeSet<usize>> =
-    std::sync::Mutex::new(std::collections::BTreeSet::new());
+struct Textures {
+    objects: std::collections::BTreeSet<usize>,
+    anchors: std::collections::BTreeMap<u64, usize>,
+}
 
-fn textures() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<usize>> {
+impl Textures {
+    fn anchor(&mut self, address: u64) {
+        *self.anchors.entry(address).or_default() += 1;
+    }
+
+    fn last_anchor_gone(&mut self, address: u64) -> bool {
+        let std::collections::btree_map::Entry::Occupied(mut owners) = self.anchors.entry(address) else {
+            return false;
+        };
+        *owners.get_mut() -= 1;
+        if *owners.get() > 0 {
+            return false;
+        }
+        owners.remove();
+        true
+    }
+}
+
+static TEXTURES: std::sync::Mutex<Textures> = std::sync::Mutex::new(Textures {
+    objects: std::collections::BTreeSet::new(),
+    anchors: std::collections::BTreeMap::new(),
+});
+
+fn textures() -> std::sync::MutexGuard<'static, Textures> {
     TEXTURES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn drop_evict() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PLACED_DROP_EVICT").ok().is_none_or(|v| !matches!(v.trim(), "0" | "off" | "false"));
+        tracing::info!(
+            on,
+            "placed textures: the textures made for views of a title texture's memory are {} (COROQ_PLACED_DROP_EVICT)",
+            if on {
+                "let go once the last title texture there is released"
+            } else {
+                "kept after the title's textures there are released"
+            }
+        );
+        on
+    })
 }
 
 static TARGETS_AT: std::sync::Mutex<std::collections::BTreeMap<u64, usize>> =
@@ -1527,7 +1569,7 @@ pub(crate) fn alias_of(this: This) -> Option<This> {
 
 pub(crate) fn readback_writer(source: This, reader: This) -> Option<std::sync::Arc<HostTexture>> {
     let all = textures();
-    if !all.contains(&(source as usize)) {
+    if !all.objects.contains(&(source as usize)) {
         return None;
     }
     let written = &resource(source).desc;
@@ -1827,7 +1869,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
 
 pub(crate) fn host_copy_stated(resource: This) -> bool {
     let all = textures();
-    all.contains(&(resource as usize))
+    all.objects.contains(&(resource as usize))
         && crate::submission::descriptor::waits(resource as usize)
         && host_waits(resource)
         && hosted(resource, true).is_some()
@@ -1881,7 +1923,7 @@ pub(crate) fn census() -> Census {
     let pool = crate::memory::regions::pool_ranges();
     let mut sizes: Vec<(u64, usize)> = Vec::new();
     let all = textures();
-    for &at in all.iter() {
+    for &at in all.objects.iter() {
         let r = unsafe { &*(at as *const Resource) };
         let start = r.data() as usize;
         let place = usize::from(!(matches!(r.backing, Backing::Address(_)) && pool.iter().any(|&(s, e)| s <= start && start < e)));
@@ -2602,7 +2644,14 @@ fn register_resource(resource: Box<Resource>, iid: *const Iid, out: *mut This) -
     let desc = resource.desc;
     if desc.dimension != BUFFER {
         let at = std::ptr::from_ref::<Resource>(&resource) as usize;
-        textures().insert(at);
+        let anchor = !resource.host.placed.load(std::sync::atomic::Ordering::Relaxed) && drop_evict();
+        {
+            let mut all = textures();
+            all.objects.insert(at);
+            if anchor {
+                all.anchor(resource.data() as u64);
+            }
+        }
         if !fills(&desc) && !resource.host.placed.load(std::sync::atomic::Ordering::Relaxed) {
             TARGETS_AT
                 .lock()
@@ -2654,7 +2703,16 @@ fn new_resource(
 impl Drop for Resource {
     fn drop(&mut self) {
         if self.desc.dimension != BUFFER {
-            textures().remove(&(std::ptr::from_ref::<Resource>(self) as usize));
+            let mut batch = None;
+            {
+                let mut all = textures();
+                if all.objects.remove(&(std::ptr::from_ref::<Resource>(self) as usize))
+                    && !self.host.placed.load(std::sync::atomic::Ordering::Relaxed)
+                    && all.last_anchor_gone(self.data() as u64)
+                {
+                    batch = PlacedEvicted::take_address(self.data() as u64);
+                }
+            }
             crate::textures::events::object_released(std::ptr::from_ref::<Resource>(self).cast());
             if !fills(&self.desc) {
                 let mut targets = TARGETS_AT.lock().unwrap_or_else(|e| e.into_inner());
@@ -2678,6 +2736,7 @@ impl Drop for Resource {
                     }
                 }
             }
+            drop(batch);
         }
         crate::memory::copy_back::buffers::forget(std::ptr::from_ref::<Resource>(self) as usize);
         let made = self
@@ -3106,7 +3165,7 @@ pub(crate) fn describe_at(address: u64, viewed: Option<This>) -> String {
     );
     if let Some(v) = viewed {
         let all = textures();
-        if all.contains(&(v as usize)) {
+        if all.objects.contains(&(v as usize)) {
             let _ = write!(out, "; the slot's view names {}", one(v));
         }
     }
@@ -3244,7 +3303,46 @@ fn placed_at(address: u64) -> Vec<std::sync::Arc<PlacedEntry>> {
     map.get(&address).map_or_else(Vec::new, |entries| entries.values().cloned().collect())
 }
 
-fn reap_evicted_held() {
+fn texture_memory_summary() -> [u64; 5] {
+    let bytes = |this: This| {
+        resource(this)
+            .host
+            .made
+            .try_lock()
+            .ok()
+            .and_then(|made| {
+                made.as_ref().map(|(copy, twin)| {
+                    copy.bytes + twin.as_ref().map_or(0, |t| t.colour.bytes + t.plane_if_made().map_or(0, |p| p.bytes))
+                })
+            })
+            .unwrap_or(0)
+    };
+    let mut counts = [HOST_TEXTURES[1].load(std::sync::atomic::Ordering::Relaxed), 0, 0, 0, 0];
+    {
+        let map = PLACED_TEXTURES.read().unwrap_or_else(|e| e.into_inner());
+        for entry in map.values().flat_map(|entries| entries.values()) {
+            counts[1] += 1;
+            counts[2] += entry.get().map_or(0, bytes);
+        }
+    }
+    let queue = EVICTED_HELD.lock().unwrap_or_else(|e| e.into_inner());
+    counts[3] = queue.len() as u64;
+    counts[4] = queue.iter().map(|held| bytes(held.0)).sum();
+    counts
+}
+
+pub(crate) fn placed_memory_text() -> String {
+    let [live, placed, placed_bytes, held, held_bytes] = texture_memory_summary();
+    format!(
+        "; the title textures' host copies {}, of them {placed} made for placed views ({}) and {held} let go, waiting \
+         for the card to finish with them ({})",
+        live >> 20,
+        placed_bytes >> 20,
+        held_bytes >> 20
+    )
+}
+
+pub(crate) fn reap_evicted_held() {
     use std::sync::atomic::Ordering::{Acquire, Release};
     if !EVICTED_PENDING.load(Acquire) {
         return;
@@ -3294,6 +3392,15 @@ pub(crate) struct PlacedEvicted {
 impl PlacedEvicted {
     pub(crate) fn new() -> Self {
         Self { enabled: unmap_evict(), changed: Vec::new(), removed: Vec::new() }
+    }
+
+    fn take_address(address: u64) -> Option<Self> {
+        let mut map = PLACED_TEXTURES.write().unwrap_or_else(|e| e.into_inner());
+        let entries = map.remove(&address)?;
+        for entry in entries.values() {
+            entry.evicted.store(true, std::sync::atomic::Ordering::Release);
+        }
+        Some(Self { enabled: true, changed: vec![address], removed: entries.into_values().collect() })
     }
 
     pub(crate) fn take_batch(&mut self, ranges: &[(u64, u64)]) {
@@ -3774,5 +3881,34 @@ impl Twin {
         };
         TWINS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         twin
+    }
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::Textures;
+
+    fn table() -> Textures {
+        Textures { objects: std::collections::BTreeSet::new(), anchors: std::collections::BTreeMap::new() }
+    }
+
+    #[test]
+    fn only_the_last_owner_at_an_address_lets_its_views_go() {
+        let mut all = table();
+        all.anchor(0x1000);
+        all.anchor(0x1000);
+        all.anchor(0x2000);
+        assert!(!all.last_anchor_gone(0x1000));
+        assert!(all.last_anchor_gone(0x1000));
+        assert!(!all.last_anchor_gone(0x1000));
+        assert!(all.last_anchor_gone(0x2000));
+        assert!(all.anchors.is_empty());
+    }
+
+    #[test]
+    fn an_address_without_owners_lets_nothing_go() {
+        let mut all = table();
+        assert!(!all.last_anchor_gone(0x3000));
+        assert!(all.anchors.is_empty());
     }
 }

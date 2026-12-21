@@ -483,6 +483,7 @@ pub(crate) extern "system" fn wait(
         super::draw::record_census::boundary(frame - 1);
         coroq_telemetry::frame_mark_named!("title frame (origin event)");
         crate::host::tick();
+        crate::textures::resource::reap_evicted_held();
         crate::diag::stall::start();
         crate::presentation::reflex::submit_begin();
         if !token.is_null() {
