@@ -163,6 +163,7 @@ impl Module {
     }
 
     pub fn pair_lanes(&mut self, counter: Option<(V, u32, u32)>) -> Result<(), Why> {
+        self.loop_guards.clear();
         let (rpo, preds, _) = self.analyze();
         let n = self.blocks.len();
         let count = self.insts.len();

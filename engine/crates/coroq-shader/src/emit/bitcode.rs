@@ -219,6 +219,7 @@ pub(crate) struct Module {
     fast_fp: bool,
     strict_outputs: Vec<u32>,
     exact_fp: Vec<u32>,
+    loop_guards: Vec<u32>,
     kept_heap_marks: bool,
     kept_first_lane: bool,
 }

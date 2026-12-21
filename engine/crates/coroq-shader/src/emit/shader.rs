@@ -1414,6 +1414,10 @@ impl Shader {
         self.m.named_md("dx.shaderModel", vec![sm]);
         self.m.named_md("dx.entryPoints", vec![entry]);
 
+        let folded = super::bitcode::opt::FOLD | super::bitcode::opt::DEAD;
+        if passes & folded != folded && super::bitcode::opt::loop_guard_join() {
+            self.m.join_loop_guards();
+        }
         if join_edges() && self.m.join_edges() > 0 {
             super::fired("MV-JOIN-EDGES");
         }

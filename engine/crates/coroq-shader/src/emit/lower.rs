@@ -17275,6 +17275,9 @@ impl<'a> Lower<'a> {
                     Term::Br(self.block[t].expect("reachable"))
                 } else {
                     let ok = self.count_iteration(t, pred::IULT);
+                    if !super::loop_report() {
+                        self.s.m.mark_loop_guard(ok);
+                    }
                     let abort = self.abort_block();
                     Term::CondBr(ok, self.block[t].expect("reachable"), abort)
                 }

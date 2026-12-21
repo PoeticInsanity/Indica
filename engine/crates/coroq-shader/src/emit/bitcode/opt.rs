@@ -10,6 +10,7 @@ use super::{
 use crate::emit::shader::{ROOT_CBV_SPACE, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES};
 use branches::Branches;
 pub(crate) use gates::{Gated, lighting_gates};
+pub(crate) use guard_joins::loop_guard_join;
 pub(crate) use lds_strip::write_only_lds_strip;
 pub(crate) use ranges::Group;
 pub(crate) use stores::fixed_lds_stores;
@@ -19,6 +20,9 @@ mod flow;
 #[cfg(test)]
 mod flow_tests;
 mod gates;
+mod guard_joins;
+#[cfg(test)]
+mod guard_joins_tests;
 mod guarded;
 mod lds_strip;
 #[cfg(test)]
@@ -389,6 +393,9 @@ impl Module {
         }
         if passes & WIDE_READS != 0 && passes & WIDE == 0 {
             self.wide_reads();
+        }
+        if passes & (FOLD | DEAD) == (FOLD | DEAD) && loop_guard_join() && self.join_loop_guards() {
+            self.rounds(passes, branches, wave32);
         }
         if passes & (DIAMONDS | LINEAR) != 0 {
             self.more_blocks(passes);
