@@ -71,6 +71,7 @@ pub(super) struct Promoted {
     cbv_cache_key: (u64, u64, u64),
     cbv_epoch: u64,
     cbv_gpu_cache: FastMap<(u64, u32), CachedCbv>,
+    cbv_pad_gpu_cache: FastMap<(u64, u32, u32, bool), u64>,
     const_raw_srv: FastMap<(usize, u64, u32), u32>,
     srv_cache_key: (u64, u64, u64, u64),
     srv_gpu_cache: FastMap<(u32, u32, u32), (u64, u32)>,
@@ -103,6 +104,7 @@ impl Promoted {
         self.cbv_cache_key = Default::default();
         self.cbv_epoch = 0;
         self.cbv_gpu_cache.reuse();
+        self.cbv_pad_gpu_cache.reuse();
         self.const_raw_srv.reuse();
         self.srv_cache_key = Default::default();
         self.srv_gpu_cache.reuse();
@@ -428,6 +430,7 @@ impl State {
         let scope_changed = p.cbv_cache_key != key;
         if scope_changed || indirect_epoch != p.cbv_epoch {
             p.cbv_gpu_cache.clear();
+            p.cbv_pad_gpu_cache.clear();
             p.const_raw_srv.clear();
         }
         p.cbv_cache_key = key;

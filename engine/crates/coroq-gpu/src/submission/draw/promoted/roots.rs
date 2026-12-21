@@ -191,39 +191,44 @@ impl State {
         room: u64,
         steady_out: &mut bool,
     ) -> Option<u64> {
-        *steady_out = false;
         let len = u64::from(size);
-        let missed = |steady_out: &mut bool| {
-            PromotedNull::Missed.mark(steady_out);
-            zeros()
-        };
-        if let Some(shadow) = crate::memory::fed_heap::copy_holding(address, len) {
+        let fed = crate::memory::fed_heap::copy_holding(address, len);
+        if let Some(shadow) = fed {
             hold_fed(list, shadow, address, len, Who::TableCbv);
-            if crate::memory::fed_heap::card_may_have_written(address, len) {
-                return list.card_srv_padded(shadow, address, len, room).or_else(|| missed(steady_out));
-            }
-        } else {
-            match self.constant_source(list, address, len) {
-                ConstantSource::Copy(shadow) => {
-                    return list.card_srv_padded(&shadow, address, len, room).or_else(|| missed(steady_out));
-                }
-                ConstantSource::Missing => return missed(steady_out),
-                ConstantSource::Cpu => {
-                    if crate::memory::regions::touches_owned(address as usize, size as usize) {
-                        crate::memory::regions::refused(
-                            crate::memory::regions::Refused::Constants,
-                            address as usize,
-                            size as usize,
-                        );
-                    }
-                }
-            }
         }
-        let Some((_, _, gpu, to)) = list.scratch_view(room) else {
-            return missed(steady_out);
+        let card_wrote = fed.is_some() && crate::memory::fed_heap::card_may_have_written(address, len);
+        let key = (address, size, room as u32, card_wrote);
+        if let Some(&gpu) = self.promoted.cbv_pad_gpu_cache.get(&key) {
+            return Some(gpu);
+        }
+        let source = match fed {
+            Some(shadow) if card_wrote => ConstantSource::Copy(shadow.clone()),
+            Some(_) => ConstantSource::Cpu,
+            None => self.constant_source(list, address, len),
         };
-        unsafe { std::ptr::write_bytes(to.add(size as usize), 0, (room - len) as usize) };
-        list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
+        let gpu = match source {
+            ConstantSource::Copy(shadow) => list.card_srv_padded(&shadow, address, len, room),
+            ConstantSource::Missing => None,
+            ConstantSource::Cpu => {
+                if fed.is_none() && crate::memory::regions::touches_owned(address as usize, size as usize) {
+                    crate::memory::regions::refused(
+                        crate::memory::regions::Refused::Constants,
+                        address as usize,
+                        size as usize,
+                    );
+                }
+                list.scratch_view(room).map(|(_, _, gpu, to)| {
+                    unsafe { std::ptr::write_bytes(to.add(size as usize), 0, (room - len) as usize) };
+                    list.defer_fill(to, address as *const u8, size as usize, crate::host::StepFrom::FillTable);
+                    gpu
+                })
+            }
+        };
+        let Some(gpu) = gpu.filter(|&gpu| gpu != 0) else {
+            PromotedNull::Missed.mark(steady_out);
+            return zeros();
+        };
+        self.promoted.cbv_pad_gpu_cache.insert(key, gpu);
         Some(gpu)
     }
 

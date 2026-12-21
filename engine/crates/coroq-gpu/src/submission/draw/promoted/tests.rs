@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::super::State;
 use super::super::roots::Arg;
 use super::roots::fixed_read_padding;
 use super::sources::{PromotedNull, PromotedSource, promoted_source};
@@ -154,4 +155,24 @@ fn a_fixed_read_past_the_bound_view_is_padded_to_its_end() {
     assert_eq!(fixed_read_padding(0x1_0000, 32), Some(0x1_0000));
     assert_eq!(fixed_read_padding(0x1_0001, 32), None);
     assert_eq!(fixed_read_padding(0, 16), None);
+}
+
+#[test]
+fn constants_padded_past_their_view_are_kept_until_the_epoch_moves() {
+    let key = (0x1000, 260, 512, false);
+    let mut state = State::default();
+    for (refresh, indirect_epoch, seq) in [((9, 2), 3, 4), ((1, 9), 3, 4), ((1, 2), 9, 4), ((1, 2), 3, 9)] {
+        state.prepare_cbv_cache((1, 2), 3, 4);
+        state.promoted.cbv_pad_gpu_cache.insert(key, 0x7000);
+        state.prepare_cbv_cache((1, 2), 3, 4);
+        assert_eq!(state.promoted.cbv_pad_gpu_cache.get(&key), Some(&0x7000));
+        for other in [(0x1100, 260, 512, false), (0x1000, 256, 512, false), (0x1000, 260, 768, false), (0x1000, 260, 512, true)] {
+            assert_eq!(state.promoted.cbv_pad_gpu_cache.get(&other), None);
+        }
+        state.prepare_cbv_cache(refresh, indirect_epoch, seq);
+        assert!(state.promoted.cbv_pad_gpu_cache.is_empty());
+    }
+    state.promoted.cbv_pad_gpu_cache.insert(key, 0x7000);
+    state.promoted.clear();
+    assert!(state.promoted.cbv_pad_gpu_cache.is_empty());
 }
