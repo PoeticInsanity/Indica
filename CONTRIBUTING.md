@@ -222,10 +222,12 @@ releases without a suffix go to the stable channel.
    [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py), then Coroq Setup and the installer
    with [`launcher/scripts/build_setup.py`](launcher/scripts/build_setup.py) and
    [`launcher/installer/build_installer.py`](launcher/installer/build_installer.py).
-6. **Update files.** Build them from the portable package with `make-update.sh` (in the maintainers' release tools):
-   it writes `Coroq-X.Y.Z-update.zip`, which holds every file of the package at its path and nothing else (exactly
-   the list of its `coroq-files.json`), and `SHA256SUMS.txt`, one `<sha256>  <file>` line each for the update zip and,
-   when given, `CoroqSetup-X.Y.Z.exe` and `Coroq-X.Y.Z-windows-x64.zip`. `--dry-run` shows what it would write.
+6. **Update files.** Build them with `make-update.sh` (in the maintainers' release tools) from the release tree Coroq
+   Setup was built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller
+   of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and nothing
+   else (exactly the list of its `coroq-files.json`), and `SHA256SUMS.txt`, one `<sha256>  <file>` line each for the
+   update zip and, when given, `CoroqSetup-X.Y.Z.exe` and `Coroq-X.Y.Z-windows-x64.zip`. `--dry-run` shows what it
+   would write.
 7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the forge release with
    the release notes. Only the owner's account can create `v*` tags.
 8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under
