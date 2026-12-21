@@ -6021,21 +6021,8 @@ impl<'a> Lower<'a> {
             }
         };
         let entry = self.s.entry;
-        let mut row = self.s.m.i32(index / 4);
-        if self.dynamic_rows {
-            let zero = match self.zero_word {
-                Some(zero) => zero,
-                None => {
-                    let z = self.s.zero_word_handle();
-                    let at = self.s.m.i32(0);
-                    let load = self.s.op(entry, "cbufferLoadLegacy.i32", Attr::ReadOnly, self.s.t.cbuf_ret, 59, &[z, at]);
-                    let zero = self.s.m.extract(entry, load, 0);
-                    self.zero_word = Some(zero);
-                    zero
-                }
-            };
-            row = self.s.m.bin(entry, Bin::Add, row, zero);
-        }
+        let row = self.s.m.i32(index / 4);
+        let row = self.unknown_row(entry, row);
         let r = self.s.op(
             entry,
             "cbufferLoadLegacy.i32",
@@ -6045,6 +6032,31 @@ impl<'a> Lower<'a> {
             &[h, row],
         );
         self.s.m.extract(entry, r, index % 4)
+    }
+
+    fn unknown_row(&mut self, at: usize, row: V) -> V {
+        match self.row_zero() {
+            Some(zero) => self.s.m.bin(at, Bin::Add, row, zero),
+            None => row,
+        }
+    }
+
+    fn row_zero(&mut self) -> Option<V> {
+        if !self.dynamic_rows {
+            return None;
+        }
+        Some(match self.zero_word {
+            Some(zero) => zero,
+            None => {
+                let entry = self.s.entry;
+                let z = self.s.zero_word_handle();
+                let at = self.s.m.i32(0);
+                let load = self.s.op(entry, "cbufferLoadLegacy.i32", Attr::ReadOnly, self.s.t.cbuf_ret, 59, &[z, at]);
+                let zero = self.s.m.extract(entry, load, 0);
+                self.zero_word = Some(zero);
+                zero
+            }
+        })
     }
 
     fn computed_with(&self, v: Value, depth: u32) -> bool {
@@ -10565,7 +10577,7 @@ impl<'a> Lower<'a> {
                 let b = self.cur;
                 let off = self.s.m.i32(4 * k as u32);
                 let a = self.s.m.bin(b, Bin::Add, addr, off);
-                let x = self.cbuffer_dword(h, a);
+                let x = self.cbuffer_dword(h, a, false);
                 both.push((x, r));
             }
             let both = self.end_guarded(at, &both);
@@ -10710,6 +10722,7 @@ impl<'a> Lower<'a> {
                         Some(&r) => r,
                         None => {
                             let ri = self.s.m.i32(byte >> 4);
+                            let ri = if promoted.is_some() { self.unknown_row(c, ri) } else { ri };
                             let r = self.s.op(
                                 c,
                                 "cbufferLoadLegacy.i32",
@@ -10727,7 +10740,7 @@ impl<'a> Lower<'a> {
                 None => {
                     let off = self.s.m.i32(4 * k);
                     let a = self.s.m.bin(c, Bin::Add, addr, off);
-                    self.cbuffer_dword(h, a)
+                    self.cbuffer_dword(h, a, promoted.is_some())
                 }
             };
             self.write(inst, Reg::S(code + k as u8), x, None);
@@ -11080,10 +11093,17 @@ impl<'a> Lower<'a> {
         Ok(())
     }
 
-    fn cbuffer_dword(&mut self, h: V, a: V) -> V {
+    fn cbuffer_dword(&mut self, h: V, a: V, promoted: bool) -> V {
         let c = self.cur;
         let four = self.s.m.i32(4);
-        let ri = self.s.m.bin(c, Bin::LShr, a, four);
+        let at = match if promoted { self.row_zero() } else { None } {
+            Some(zero) => {
+                let rows = self.s.m.bin(c, Bin::Shl, zero, four);
+                self.s.m.bin(c, Bin::Add, a, rows)
+            }
+            None => a,
+        };
+        let ri = self.s.m.bin(c, Bin::LShr, at, four);
         let r = self.s.op(
             c,
             "cbufferLoadLegacy.i32",
@@ -16465,7 +16485,8 @@ impl<'a> Lower<'a> {
             let Some(Operand::Vector { reg, .. }) = *data else {
                 return Err("a buffer result");
             };
-            let (placed, h) = if let Some(b_reg) = self.promoted_cbv_reg(src) {
+            let promoted = self.promoted_cbv_reg(src);
+            let (placed, h) = if let Some(b_reg) = promoted {
                 self.note_constants(src, None);
                 (None, self.s.root_cbv_handle(b_reg))
             } else {
@@ -16484,7 +16505,7 @@ impl<'a> Lower<'a> {
                 let a = self.s.m.bin(c, Bin::Add, byte, four);
                 let x = match placed {
                     Some((_, at)) => self.constants_dword(h, at, a),
-                    None => self.cbuffer_dword(h, a),
+                    None => self.cbuffer_dword(h, a, promoted.is_some()),
                 };
                 self.write(inst, Reg::V(reg + k as u8), x, guard);
             }
