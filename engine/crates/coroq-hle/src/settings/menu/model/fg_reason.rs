@@ -20,6 +20,19 @@ pub(super) fn dlss_missing(own: String) -> String {
     }
 }
 
+pub(super) fn dlss_locked() -> Option<String> {
+    let own = dlssfg::offered_by(dlssfg::Generator::Dlss).err()?;
+    if !unlocker::route_on_demand() {
+        return Some(dlss_missing(own));
+    }
+    let why = dlssfg::why_not(dlssfg::Generator::Dlss);
+    (!why.is_some_and(|w| streamline_answers(w.id))).then(|| generator_reason(dlssfg::Generator::Dlss).unwrap_or(own))
+}
+
+fn streamline_answers(id: &str) -> bool {
+    matches!(id, "ngx_no_capabilities" | "driver_too_old" | "ngx_unavailable")
+}
+
 pub(super) fn generator_reason(generator: dlssfg::Generator) -> Option<String> {
     let why = dlssfg::why_not(generator)?;
     if why.id == "route_failed" {
@@ -230,4 +243,16 @@ pub(super) fn route_run_text() -> Option<String> {
         return None;
     }
     route_text(no_streamline())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::streamline_answers;
+    use coroq_gpu::presentation::framegen::absence::REASON_IDS;
+
+    #[test]
+    fn dlss_waits_for_the_next_start_only_where_streamline_answers_in_place_of_ngx() {
+        let lifted: Vec<&str> = REASON_IDS.into_iter().filter(|id| streamline_answers(id)).collect();
+        assert_eq!(lifted, ["ngx_no_capabilities", "driver_too_old", "ngx_unavailable"]);
+    }
 }

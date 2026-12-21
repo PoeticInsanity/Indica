@@ -47,8 +47,8 @@ mod fg_reason;
 pub(in crate::settings) mod input_rows;
 mod mfg_driver;
 use fg_reason::{
-    FG_ROUTE_ENV, dlss_missing, fg_route_env, fg_route_shown, generator_reason, none_offered, route_fallback_text,
-    route_run_text,
+    FG_ROUTE_ENV, dlss_locked, dlss_missing, fg_route_env, fg_route_shown, generator_reason, none_offered,
+    route_fallback_text, route_run_text,
 };
 mod screen_effects;
 
@@ -1773,11 +1773,11 @@ pub(super) fn choice_reason(s: &State, o: &Opt, index: usize) -> Option<String> 
             &[&format!("{:.0}%", f64::from(dlss::most_scale()) * 100.0)],
         )),
         Target::FrameGenerator if v == 1 && card::tier().is_some() => card::generator_lock().or_else(|| {
-            if dlss::native_at_start() { None } else { dlssfg::offered_by(dlssfg::Generator::Dlss).err().map(dlss_missing) }
+            if dlss::native_at_start() { None } else { dlss_locked() }
         }),
         Target::FrameGeneration if card::preview() || dlss::native_at_start() => card::unprobed_multiplier(s, v),
         Target::FrameGenerator if dlss::native_at_start() => None,
-        Target::FrameGenerator if v == 1 => dlssfg::offered_by(dlssfg::Generator::Dlss).err().map(dlss_missing),
+        Target::FrameGenerator if v == 1 => dlss_locked(),
         Target::FrameGenerator if v == 3 => coroq_gpu::presentation::framegen::xefg::unavailable().map(str::to_owned),
         Target::FrameGenerator => dlssfg::offered_by(dlssfg::Generator::Fsr)
             .err()

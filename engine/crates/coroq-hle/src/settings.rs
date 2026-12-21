@@ -161,6 +161,12 @@ impl Opt {
             {
                 TakesEffect::Start("XeSS frame generation owns the swap chain from the start")
             }
+            _ if self.def.target == Target::FrameGenerator
+                && self.wanted.is_some_and(|k| self.def.choices[k].text == "dlss")
+                && coroq_gpu::presentation::framegen::unlocker::route_on_demand() =>
+            {
+                TakesEffect::Start("DLSS frame generation on an RTX 20 or 30 is loaded before the device, at the start")
+            }
             w => w,
         }
     }

@@ -263,6 +263,10 @@ fn streamline_code(reason_id: &str, code: Option<i32>) -> Option<i32> {
 }
 
 impl Route {
+    pub fn on_demand(&self) -> bool {
+        self.state == RouteState::Off && matches!(self.reason_id, "fg_off_at_start" | "fsr_chosen")
+    }
+
     pub fn streamline_code(&self) -> Option<i32> {
         if self.state != RouteState::Failed {
             return None;
@@ -339,6 +343,10 @@ pub fn route_taken() -> bool {
     route_state() == RouteState::Taken
 }
 
+pub fn route_on_demand() -> bool {
+    route_held().as_ref().is_some_and(Route::on_demand)
+}
+
 pub fn route_failed(reason_id: &'static str, reason: String, sl_result: Option<i32>) {
     fail(reason_id, reason, sl_result, None);
 }
@@ -385,4 +393,34 @@ pub fn host_device_made() -> bool {
 
 pub fn family_before_device() -> &'static str {
     super::offer::tier_before_device().word()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Route, RouteState};
+
+    fn route(state: RouteState, reason_id: &'static str) -> Route {
+        Route { state, reason_id, reason: String::new(), tier: "rtx30", sl_result: None, step: None }
+    }
+
+    #[test]
+    fn only_a_start_that_did_not_ask_for_it_leaves_the_route_to_the_next_one() {
+        for reason_id in ["fg_off_at_start", "fsr_chosen"] {
+            assert!(route(RouteState::Off, reason_id).on_demand(), "{reason_id}");
+            assert!(!route(RouteState::Taken, reason_id).on_demand());
+            assert!(!route(RouteState::Failed, reason_id).on_demand());
+        }
+        for reason_id in [
+            "off_by_player",
+            "off_by_env",
+            "off_after_failed_start",
+            "frame_warp",
+            "too_late",
+            "no_target",
+            "xess_chosen",
+            "third_party_ngx",
+        ] {
+            assert!(!route(RouteState::Off, reason_id).on_demand(), "{reason_id}");
+        }
+    }
 }
