@@ -1,12 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::sync::OnceLock;
+
 use coroq_shader::ResourceType;
 
 use crate::device::object::This;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::submission::descriptor::View;
+use crate::submission::descriptor::host::TextureSide;
 
 #[cfg(feature = "diagnostics")]
 use super::memo::{Asker, resolved_check};
@@ -34,6 +37,32 @@ impl Readiness {
 
 pub(super) fn answer_validity(steady: Option<Readiness>) -> Lasts {
     steady.map_or(Lasts::Counts, Readiness::lasts)
+}
+
+const SHADER_READ: u32 = 0x40 | 0x80;
+
+fn depth_read_sticky() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DEPTH_READ_STICKY").as_deref().map(str::trim) != Ok("0");
+        tracing::info!(
+            on,
+            "draws: a depth texture made readable for a list's shaders {} (COROQ_DEPTH_READ_STICKY)",
+            if on { "stays so until the list writes a texture" } else { "is made so again at every bind" }
+        );
+        on
+    })
+}
+
+fn stays_readable(side: &TextureSide, placed: bool, flags: u32, rest: Option<u32>, sticky: bool) -> bool {
+    const DEPTH_STENCIL: u32 = 0x2;
+    !placed
+        && side.alias.is_none()
+        && if sticky {
+            rest.is_none_or(|state| state & SHADER_READ == SHADER_READ) && !side.cast && side.twin.is_none()
+        } else {
+            flags & DEPTH_STENCIL == 0
+        }
 }
 
 pub(super) fn readable(
@@ -198,11 +227,11 @@ pub(super) fn readable(
             if let Some(copy) = &side.copy {
                 let written_here = side.cast && CAST_USE.with_borrow_mut(|c| c.read(*resource));
                 if !written_here {
-                    const SHADER_READ: u32 = 0x40 | 0x80;
                     list.uses(this, copy, SHADER_READ);
                 }
-                const DEPTH_STENCIL: u32 = 0x2;
-                if placed.is_none() && alias.is_none() && !read_through && copy.flags() & DEPTH_STENCIL == 0 {
+                if !read_through
+                    && stays_readable(side, placed.is_some(), copy.flags(), copy.rest(), depth_read_sticky())
+                {
                     steady = Some(Readiness::Texture);
                 }
             }
@@ -250,4 +279,56 @@ pub(super) fn readable(
     #[cfg(feature = "diagnostics")]
     drawstat::add(found, 1);
     steady
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SHADER_READ, stays_readable};
+    use crate::submission::descriptor::host::TextureSide;
+    use crate::submission::draw::{DEPTH_READ, DEPTH_WRITE};
+
+    const DEPTH_STENCIL: u32 = 0x2;
+
+    #[test]
+    fn a_depth_texture_read_stays_ready_unless_the_switch_is_off() {
+        let side = TextureSide::default();
+        assert!(!stays_readable(&side, false, DEPTH_STENCIL, None, false));
+        assert!(stays_readable(&side, false, DEPTH_STENCIL, None, true));
+        for sticky in [false, true] {
+            assert!(stays_readable(&side, false, 0, None, sticky));
+            assert!(!stays_readable(&side, true, 0, None, sticky));
+        }
+    }
+
+    #[test]
+    fn only_a_write_ends_what_a_read_made_ready() {
+        use crate::host::use_class;
+        assert_eq!(use_class(DEPTH_READ), use_class(SHADER_READ));
+        assert_ne!(use_class(DEPTH_WRITE), use_class(SHADER_READ));
+    }
+
+    #[test]
+    fn a_texture_that_goes_back_to_its_rest_stays_ready_only_if_it_rests_readable() {
+        let side = TextureSide::default();
+        for flags in [0, DEPTH_STENCIL] {
+            for rest in [0, 0x8, DEPTH_WRITE, DEPTH_READ, 0x40, 0x80, 0x800] {
+                assert!(!stays_readable(&side, false, flags, Some(rest), true), "{rest:#x}");
+            }
+            for rest in [SHADER_READ, SHADER_READ | DEPTH_READ] {
+                assert!(stays_readable(&side, false, flags, Some(rest), true), "{rest:#x}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_cast_or_aliased_texture_is_made_readable_at_every_bind() {
+        for flags in [0, DEPTH_STENCIL] {
+            let cast = TextureSide { cast: true, ..TextureSide::default() };
+            assert!(!stays_readable(&cast, false, flags, None, true));
+            let aliased = TextureSide { alias: Some(1), ..TextureSide::default() };
+            for sticky in [false, true] {
+                assert!(!stays_readable(&aliased, false, flags, None, sticky));
+            }
+        }
+    }
 }
