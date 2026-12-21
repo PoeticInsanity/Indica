@@ -390,7 +390,9 @@ fn cut_forms(
 
 const RAW_FOLDER: &str = "raw";
 
-fn raw_sources(dir: &Path) -> Vec<PathBuf> {
+const FAST_FOLDER: &str = "fast";
+
+fn folder_sources(dir: &Path) -> Vec<PathBuf> {
     let mut sources: Vec<PathBuf> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -402,20 +404,19 @@ fn raw_sources(dir: &Path) -> Vec<PathBuf> {
     sources
 }
 
-fn raw_forms(
+fn folder_forms(
     sources: &[PathBuf],
-    out: &Path,
+    into: &Path,
     base: &[&str],
     include: Option<SystemTime>,
     compiler: &mut Option<PathBuf>,
 ) -> Vec<String> {
-    let into = out.join(RAW_FOLDER);
     let programs: Vec<&PathBuf> = sources.iter().filter(|p| p.extension().is_some_and(|e| e == "hlsl")).collect();
     if programs.is_empty() {
-        let _ = std::fs::remove_dir_all(&into);
+        let _ = std::fs::remove_dir_all(into);
         return Vec::new();
     }
-    if let Err(e) = std::fs::create_dir_all(&into) {
+    if let Err(e) = std::fs::create_dir_all(into) {
         return vec![format!("{}: {e}", into.display())];
     }
     let mut failed = Vec::new();
@@ -438,7 +439,7 @@ fn raw_forms(
             failed.push(e);
         }
     }
-    for stale in std::fs::read_dir(&into).into_iter().flatten().flatten().map(|e| e.path()) {
+    for stale in std::fs::read_dir(into).into_iter().flatten().flatten().map(|e| e.path()) {
         if stale.extension().is_some_and(|e| e == "dxil") && !made.contains(&stale) {
             let _ = std::fs::remove_file(&stale);
         }
@@ -460,10 +461,12 @@ fn replacements() {
     };
     let mut files: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
     files.sort();
-    let raw = raw_sources(&sources.join(RAW_FOLDER));
+    let raw = folder_sources(&sources.join(RAW_FOLDER));
+    let fast = folder_sources(&sources.join(FAST_FOLDER));
     let unskipped: Vec<String> = files
         .iter()
         .chain(&raw)
+        .chain(&fast)
         .filter(|p| matches!(p.extension().and_then(|e| e.to_str()), Some("hlsl" | "hlsli")))
         .filter_map(|p| {
             let n = queries_without_skip(&std::fs::read_to_string(p).ok()?);
@@ -498,11 +501,13 @@ fn replacements() {
         let _ = std::fs::remove_dir_all(&intel);
         std::fs::create_dir_all(&intel).unwrap_or_else(|e| panic!("{}: {e}", intel.display()));
         copy_files(&built.join(INTEL_FOLDER), &intel);
-        let raw_out = out.join(RAW_FOLDER);
-        let _ = std::fs::remove_dir_all(&raw_out);
-        if built.join(RAW_FOLDER).is_dir() {
-            std::fs::create_dir_all(&raw_out).unwrap_or_else(|e| panic!("{}: {e}", raw_out.display()));
-            copy_files(&built.join(RAW_FOLDER), &raw_out);
+        for folder in [RAW_FOLDER, FAST_FOLDER] {
+            let folder_out = out.join(folder);
+            let _ = std::fs::remove_dir_all(&folder_out);
+            if built.join(folder).is_dir() {
+                std::fs::create_dir_all(&folder_out).unwrap_or_else(|e| panic!("{}: {e}", folder_out.display()));
+                copy_files(&built.join(folder), &folder_out);
+            }
         }
         let lanes = wave_lane_problems(&files, &out);
         assert!(lanes.is_empty(), "replacement shaders copied from {}:\n{}", built.display(), lanes.join("\n"));
@@ -518,7 +523,8 @@ fn replacements() {
     let base: &[&str] = if diagnostics { &[DIAGNOSTICS_DEFINE] } else { &[] };
     failed.extend(cut_forms(&files, &out, base, include, switched, &mut compiler));
     failed.extend(intel_forms(&files, &out, base, include, switched, &mut compiler));
-    failed.extend(raw_forms(&raw, &out, base, include, &mut compiler));
+    failed.extend(folder_forms(&raw, &out.join(RAW_FOLDER), base, include, &mut compiler));
+    failed.extend(folder_forms(&fast, &out.join(FAST_FOLDER), base, include, &mut compiler));
     for path in &files {
         let (Some(name), Some(kind)) =
             (path.file_stem().and_then(|s| s.to_str()), path.extension().and_then(|e| e.to_str()))

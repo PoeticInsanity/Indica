@@ -11,6 +11,7 @@ pub(crate) mod loan;
 pub mod lod_yield;
 mod pause;
 mod placed;
+mod prepare;
 mod refusals;
 mod stream_pool;
 pub mod texture_budget;
@@ -239,6 +240,7 @@ pub fn open(base: usize, len: usize) {
     drop(previous);
     warm::wait_active();
     *state() = Some(State::new(base, pages));
+    prepare::start();
     tracing::debug!(
         base = format_args!("{base:#x}"),
         len = format_args!("{:#x}", pages as usize * PAGE),
@@ -452,7 +454,7 @@ enum Got {
 }
 
 enum Take {
-    Page { page: u32, warm: bool },
+    Page { page: u32, warm: bool, committed: u32 },
     Reclaim,
     NoRoom,
 }
@@ -486,6 +488,7 @@ pub(crate) fn drop_warm() -> u64 {
         return 0;
     }
     st.drain_warm();
+    prepare::dropped();
     let (base, single) = (st.base, st.single);
     let mut items = std::mem::take(&mut st.pending);
     for run in warm::runs_of(base, &mut items, single, warm::region_of) {
@@ -557,19 +560,43 @@ impl State {
         committed.saturating_add(tail.committed)
     }
 
+    fn holds(&self) -> bool {
+        self.cap != 0 && prepare::on()
+    }
+
+    fn split_warm(&mut self, order: usize) -> Option<(u32, u32)> {
+        let (page, mut k, mut committed) = self.warm.pop_above(order)?;
+        while k > order {
+            k -= 1;
+            let half = 1u32 << k;
+            let upper = committed.saturating_sub(half);
+            committed = committed.min(half);
+            if upper == 0 {
+                self.buddy.give(page + half, k);
+            } else if !self.warm.push(page + half, k, upper) {
+                self.pending.push(warm::Pending { page: page + half, order: Some(k), committed: upper });
+            }
+        }
+        prepare::split();
+        Some((page, committed))
+    }
+
     fn release_or_stage(&mut self, page: u32, order: usize, committed: u32) {
         if committed == 0 {
             self.buddy.give(page, order);
             return;
         }
         let cap = self.cap;
-        self.warm.evict_over(cap, &mut self.pending);
+        let holds = self.holds();
+        if !holds {
+            self.warm.evict_over(cap, &mut self.pending);
+        }
         let bytes = u64::from(committed) * PAGE as u64;
         if cap == 0 || bytes > cap {
             self.pending.push(warm::Pending { page, order: Some(order), committed });
             return;
         }
-        while self.warm.bytes() + bytes > cap {
+        while !holds && self.warm.bytes() + bytes > cap {
             if !self.warm.evict_oldest(&mut self.pending) {
                 break;
             }
@@ -629,8 +656,14 @@ impl State {
 
     fn take_pages(&mut self, order: usize, needed: u32, allow_reclaim: bool, warm_used: bool) -> Take {
         self.settle_for_take(order);
-        let popped = self.warm.pop_for(order, needed);
-        self.warm.evict_over(self.cap, &mut self.pending);
+        let holds = self.holds();
+        let popped = match self.warm.pop_for(order, needed) {
+            None if holds => self.split_warm(order),
+            popped => popped,
+        };
+        if !holds {
+            self.warm.evict_over(self.cap, &mut self.pending);
+        }
         if let Some((page, had)) = popped {
             warm::HITS.fetch_add(1, Relaxed);
             if !recommit_given(self.address(page), had.min(needed) as usize * PAGE) {
@@ -642,10 +675,11 @@ impl State {
                     self.pending.push(warm::Pending { page, order: Some(order), committed: had });
                     return Take::NoRoom;
                 }
-            } else if had > needed {
+            } else if had > needed && !holds {
                 self.pending.push(warm::Pending { page: page + needed, order: None, committed: had - needed });
             }
-            return Take::Page { page, warm: true };
+            let committed = if holds { had.max(needed) } else { needed };
+            return Take::Page { page, warm: true, committed };
         }
         warm::MISSES.fetch_add(1, Relaxed);
         let Some(page) = self.buddy.take(order) else {
@@ -658,7 +692,8 @@ impl State {
             self.buddy.give(page, order);
             return Take::NoRoom;
         }
-        Take::Page { page, warm: false }
+        prepare::missed(order);
+        Take::Page { page, warm: false, committed: needed }
     }
 
     fn commit(&self, page: u32, pages: u32) -> bool {
@@ -689,11 +724,7 @@ impl State {
             return false;
         }
         add(COMMITS, 1);
-        COMMITTED.fetch_add(len as u64, Relaxed);
-        let given = given_cleared(at, len);
-        if given != 0 {
-            GIVEN[NOW].fetch_sub(given, Relaxed);
-        }
+        note_commit(at, len);
         true
     }
 
@@ -722,8 +753,8 @@ impl State {
     fn block(&mut self, bytes: u64, kind: Kind, allow_reclaim: bool, warm_used: bool) -> Got {
         let order = order_for(bytes);
         let committed = (round64k(bytes) / PAGE as u64) as u32;
-        let (page, warm) = match self.take_pages(order, committed, allow_reclaim, warm_used) {
-            Take::Page { page, warm } => (page, warm),
+        let (page, warm, committed) = match self.take_pages(order, committed, allow_reclaim, warm_used) {
+            Take::Page { page, warm, committed } => (page, warm, committed),
             Take::Reclaim => return Got::Reclaim,
             Take::NoRoom => {
                 add(REFUSED_ROOM, 1);
@@ -899,7 +930,7 @@ impl State {
             return Got::No(Refusal::Commit);
         }
         let (page, warm) = match self.take_pages(0, 1, allow_reclaim, warm_used) {
-            Take::Page { page, warm } => (page, warm),
+            Take::Page { page, warm, .. } => (page, warm),
             Take::Reclaim => return Got::Reclaim,
             Take::NoRoom => {
                 add(REFUSED_ROOM, 1);
@@ -1377,6 +1408,14 @@ fn mark(at: usize) -> Option<(&'static AtomicU64, u64)> {
     Some((MARKS.get()?.get(i / 64)?, 1 << (i % 64)))
 }
 
+fn note_commit(at: usize, len: usize) {
+    COMMITTED.fetch_add(len as u64, Relaxed);
+    let given = given_cleared(at, len);
+    if given != 0 {
+        GIVEN[NOW].fetch_sub(given, Relaxed);
+    }
+}
+
 fn given_cleared(at: usize, len: usize) -> u64 {
     if GIVEN[NOW].load(Relaxed) == 0 {
         return 0;
@@ -1596,7 +1635,7 @@ pub(crate) fn line(frames: f64) {
          frame, {:.3} ms in them); {:.1} asks whether a storage read writes a range, {:.3} ms in them; \
          textures placed in it now {} of \
          {:.1} MB, {:.1} MB of that on pages that hold nothing else; loaded textures' pages given up to the system \
-         since the start {:.1} MB; broken invariants since the start {}; since the last line, requests {}{}",
+         since the start {:.1} MB; broken invariants since the start {}; since the last line, requests {}{}{}",
         c[BLOCKS_CPU],
         c[BLOCKS_GPU],
         c[SLOTS_CPU],
@@ -1632,6 +1671,7 @@ pub(crate) fn line(frames: f64) {
         BREACHES.load(Relaxed),
         by_size.said(),
         warm::said(),
+        prepare::said(),
     );
 }
 

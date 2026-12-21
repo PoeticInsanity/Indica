@@ -1,4 +1,4 @@
-use coroq_formats::texture::{Dimension, Layout, Swizzle};
+use coroq_formats::texture::{Dimension, Layout, Swizzle, wide};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
@@ -41,6 +41,7 @@ struct Pass {
 }
 
 static PASS: OnceLock<Option<Pass>> = OnceLock::new();
+static WIDE_PASS: OnceLock<Option<Pass>> = OnceLock::new();
 
 const SCRATCH_BYTES: u64 = 16 * 1024 * 1024;
 struct Scratch<T> {
@@ -261,20 +262,38 @@ fn pass() -> Option<&'static Pass> {
     .as_ref()
 }
 
+fn wide_pass() -> Option<&'static Pass> {
+    WIDE_PASS
+        .get_or_init(|| {
+            let made = crate::host::host()
+                .ok_or_else(windows::core::Error::empty)
+                .and_then(|host| make_pass_with(&host.device, wide::SHADER, wide::WORDS as u32));
+            if let Err(e) = &made {
+                tracing::warn!(error = %e, "GPU detile of every tiled level unavailable; using the narrow pass and the CPU");
+            }
+            made.ok()
+        })
+        .as_ref()
+}
+
 fn make_pass() -> windows::core::Result<Pass> {
     let host = crate::host::host().ok_or_else(windows::core::Error::empty)?;
     make_pass_for(&host.device)
 }
 
 fn make_pass_for(device: &ID3D12Device) -> windows::core::Result<Pass> {
+    make_pass_with(device, SHADER, 24)
+}
+
+fn make_pass_with(device: &ID3D12Device, source: &str, constants: u32) -> windows::core::Result<Pass> {
     let params = [
-        crate::host::root_param_constants(0, 24),
+        crate::host::root_param_constants(0, constants),
         crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_SRV, 0),
         crate::host::root_param_descriptor(D3D12_ROOT_PARAMETER_TYPE_UAV, 0),
     ];
     let root = crate::host::root_signature_from_params(device, &params)?;
     unsafe {
-        let code = crate::host::compile(SHADER, s!("main"), s!("cs_5_1"))?;
+        let code = crate::host::compile(source, s!("main"), s!("cs_5_1"))?;
         let pipeline = device.CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
             pRootSignature: std::mem::transmute_copy(&root),
             CS: D3D12_SHADER_BYTECODE {
@@ -309,6 +328,32 @@ fn gpu_setting(value: Option<&str>) -> bool {
     })
 }
 
+pub(crate) fn wide() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = wide_setting(std::env::var("COROQ_DETILE_GPU_WIDE").ok().as_deref());
+        let on = asked && enabled();
+        tracing::info!(
+            on,
+            "streamed mips: {} (COROQ_DETILE_GPU_WIDE{})",
+            if on {
+                "every level the layout library addresses without XOR is detiled by a compute pass on the card, up \
+                 to six levels a dispatch: 1 to 16 byte elements, mip tails, array slices and thick volumes"
+            } else if asked {
+                "the wide compute detile is asked for but the GPU detile is off (COROQ_GPU_DETILE=0)"
+            } else {
+                "only the large block-compressed 2D levels are detiled on the card, the others on the CPU"
+            },
+            if on { "=0: the large block-compressed 2D levels only" } else { "=1: every addressable level" }
+        );
+        on
+    })
+}
+
+fn wide_setting(value: Option<&str>) -> bool {
+    value.is_some_and(|v| ["1", "on", "true", "yes"].iter().any(|s| v.trim().eq_ignore_ascii_case(s)))
+}
+
 fn make_scratch(size: u64) -> Option<ID3D12Resource> {
     let host = crate::host::host()?;
     crate::memory::heaps::buffer(
@@ -326,7 +371,32 @@ pub(crate) fn prewarm() {
     if !enabled() || crate::memory::card_budget::figures().is_some_and(|f| f.over_budget()) || pass().is_none() {
         return;
     }
+    if wide() {
+        wide_pass();
+    }
     drop(output_buffer_in(&SCRATCH, SCRATCH_BYTES, crate::submission::frame::current(), 1, make_scratch));
+}
+
+#[derive(Clone, Copy)]
+struct Target {
+    subresource: u32,
+    z: u32,
+    footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+}
+
+#[derive(Clone, Copy)]
+enum Params {
+    Narrow([u32; 24]),
+    Wide([u32; wide::WORDS], [u32; 2]),
+}
+
+impl Params {
+    fn kind(&self) -> usize {
+        match self {
+            Params::Narrow(_) => 0,
+            Params::Wide(..) => 1,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -334,10 +404,11 @@ pub(crate) struct Prepared {
     pub raw: ID3D12Resource,
     pub raw_at: u64,
     pub output: ID3D12Resource,
+    output_at: u64,
     output_end: u64,
     _scratch: Arc<Scratch<ID3D12Resource>>,
-    pub footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
-    params: [u32; 24],
+    targets: smallvec::SmallVec<[Target; 1]>,
+    params: Params,
 }
 
 impl Prepared {
@@ -354,6 +425,7 @@ pub(crate) fn prepare(
     source: &[u8],
     mut footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
     output_bytes: u64,
+    subresource: u32,
 ) -> Option<Prepared> {
     if !enabled() || !supports(layout, mip) || pass().is_none() || source.len() > u32::MAX as usize {
         return None;
@@ -373,10 +445,71 @@ pub(crate) fn prepare(
         raw,
         raw_at,
         output,
+        output_at,
         output_end: output_at + output_bytes,
         _scratch: scratch,
-        footprint,
-        params,
+        targets: smallvec::smallvec![Target { subresource, z: 0, footprint }],
+        params: Params::Narrow(params),
+    })
+}
+
+pub(crate) struct Level {
+    plan: wide::Level,
+    footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    subresource: u32,
+}
+
+pub(crate) fn wide_eligible(layout: &Layout) -> bool {
+    wide::eligible(layout)
+}
+
+pub(crate) fn level(
+    layout: &Layout,
+    piece: (u32, u32),
+    offset: u64,
+    whole: bool,
+    (footprint, rows, row_bytes, bytes): (D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64, u64),
+    subresource: u32,
+) -> Option<Level> {
+    let f = footprint.Footprint;
+    let plan = wide::level(layout, piece, offset, whole, (rows, row_bytes), (f.Depth, f.RowPitch, bytes))?;
+    Some(Level { plan, footprint, subresource })
+}
+
+pub(crate) fn plan_wide(layout: &Layout, levels: &[Level]) -> Vec<wide::Plan> {
+    if !wide() {
+        return Vec::new();
+    }
+    let plain: Vec<wide::Level> = levels.iter().map(|l| l.plan.clone()).collect();
+    wide::plan(layout, &plain, SCRATCH_BYTES)
+}
+
+pub(crate) fn prepare_wide(plan: &wide::Plan, levels: &[Level], bytes: &[u8]) -> Option<Prepared> {
+    wide_pass()?;
+    let source = bytes.get(plan.source.clone())?;
+    let (output, output_at, scratch) = output_buffer(plan.output, make_scratch)?;
+    let (raw, raw_at, data) = crate::textures::events::upload_memory(source.len() as u64)?;
+    unsafe { std::ptr::copy_nonoverlapping(source.as_ptr(), data, source.len()) };
+    let targets = plan
+        .members
+        .iter()
+        .zip(&plan.places)
+        .map(|(&i, &place)| {
+            let level = &levels[i];
+            let mut footprint = level.footprint;
+            footprint.Offset = output_at + place;
+            Target { subresource: level.subresource, z: level.plan.z, footprint }
+        })
+        .collect();
+    Some(Prepared {
+        raw,
+        raw_at,
+        output,
+        output_at,
+        output_end: output_at + plan.output,
+        _scratch: scratch,
+        targets,
+        params: Params::Wide(plan.params, plan.groups),
     })
 }
 
@@ -433,7 +566,7 @@ fn batch_enabled() -> bool {
 
 enum Command<'a, O, D> {
     Transition(&'a [&'a D], D3D12_RESOURCE_STATES, D3D12_RESOURCE_STATES),
-    BindPass,
+    BindPass(&'a D),
     Dispatch(&'a D),
     Copy(&'a O),
 }
@@ -471,7 +604,7 @@ fn schedule_wave<'a, O, D: 'a>(
             .all(|w| w[0].0 != w[1].0 || w[0].2 <= w[1].1)
         {
             emit(Transition(&arenas, common, uav));
-            emit(BindPass);
+            emit(BindPass(arenas[0]));
             for d in ops.iter().filter_map(&detile) {
                 emit(Dispatch(d));
             }
@@ -488,7 +621,7 @@ fn schedule_wave<'a, O, D: 'a>(
         if let Some(d) = detile(op) {
             emit(Transition(&[d], common, uav));
             if !bound_pass {
-                emit(BindPass);
+                emit(BindPass(d));
                 bound_pass = true;
             }
             emit(Dispatch(d));
@@ -507,23 +640,35 @@ pub(crate) unsafe fn record_wave<'a, O>(
     detile: impl Fn(&'a O) -> Option<&'a Prepared>,
     copy: impl FnMut(&O),
 ) {
-    let pass = PASS.get().and_then(Option::as_ref);
-    unsafe { record_wave_with(pass, list, ops, batch_enabled(), detile, copy) };
+    let passes = [PASS.get().and_then(Option::as_ref), WIDE_PASS.get().and_then(Option::as_ref)];
+    unsafe { record_wave_with(passes, list, ops, batch_enabled(), detile, copy) };
 }
 
 unsafe fn record_wave_with<'a, O>(
-    pass: Option<&Pass>,
+    passes: [Option<&Pass>; 2],
     list: &ID3D12GraphicsCommandList,
     ops: &'a [O],
     batch: bool,
     detile: impl Fn(&'a O) -> Option<&'a Prepared>,
     mut copy: impl FnMut(&O),
 ) {
+    let mut bound = None;
+    let mut bind = |d: &Prepared| {
+        let kind = d.params.kind();
+        if bound != Some(kind) {
+            let pass = passes[kind].expect("prepared detile pass");
+            unsafe {
+                list.SetComputeRootSignature(&pass.root);
+                list.SetPipelineState(&pass.pipeline);
+            }
+            bound = Some(kind);
+        }
+    };
     schedule_wave(
         ops,
         batch,
         detile,
-        |d| (d.output.as_raw() as usize, d.footprint.Offset, d.output_end),
+        |d| (d.output.as_raw() as usize, d.output_at, d.output_end),
         |command| match command {
             Command::Transition(arenas, before, after) => {
                 let barriers: smallvec::SmallVec<[_; SCRATCH_ARENAS_MAX]> = arenas
@@ -532,14 +677,9 @@ unsafe fn record_wave_with<'a, O>(
                     .collect();
                 unsafe { list.ResourceBarrier(&barriers) };
             }
-            Command::BindPass => {
-                let pass = pass.expect("prepared detile pass");
-                unsafe {
-                    list.SetComputeRootSignature(&pass.root);
-                    list.SetPipelineState(&pass.pipeline);
-                }
-            }
+            Command::BindPass(d) => bind(d),
             Command::Dispatch(d) => {
+                bind(d);
                 unsafe { dispatch(list, d) };
             }
             Command::Copy(op) => copy(op),
@@ -547,18 +687,44 @@ unsafe fn record_wave_with<'a, O>(
     );
 }
 
+pub(crate) unsafe fn copy_targets(list: &ID3D12GraphicsCommandList, prepared: &Prepared, into: &ID3D12Resource) {
+    for target in &prepared.targets {
+        unsafe {
+            let to = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(into),
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: target.subresource },
+            };
+            let from = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(&prepared.output),
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: target.footprint },
+            };
+            list.CopyTextureRegion(&to, 0, 0, target.z, &from, None);
+        }
+    }
+}
+
 unsafe fn dispatch(list: &ID3D12GraphicsCommandList, prepared: &Prepared) {
     unsafe {
-        list.SetComputeRoot32BitConstants(0, 24, prepared.params.as_ptr().cast(), 0);
+        match &prepared.params {
+            Params::Narrow(params) => list.SetComputeRoot32BitConstants(0, 24, params.as_ptr().cast(), 0),
+            Params::Wide(params, _) => {
+                list.SetComputeRoot32BitConstants(0, wide::WORDS as u32, params.as_ptr().cast(), 0)
+            }
+        }
         list.SetComputeRootShaderResourceView(
             1,
             prepared.raw.GetGPUVirtualAddress() + prepared.raw_at,
         );
         list.SetComputeRootUnorderedAccessView(
             2,
-            prepared.output.GetGPUVirtualAddress() + prepared.footprint.Offset,
+            prepared.output.GetGPUVirtualAddress() + prepared.output_at,
         );
-        list.Dispatch(prepared.params[0].div_ceil(64), prepared.params[1], 1);
+        match &prepared.params {
+            Params::Narrow(params) => list.Dispatch(params[0].div_ceil(64), params[1], 1),
+            Params::Wide(_, groups) => list.Dispatch(groups[0], groups[1], 1),
+        }
     }
 }
 
@@ -617,7 +783,7 @@ mod tests {
                     Command::Transition(arenas, before, after) => {
                         Event::Barrier(arenas.iter().map(|d| region(d).0).collect(), before, after)
                     }
-                    Command::BindPass => Event::BindPass,
+                    Command::BindPass(_) => Event::BindPass,
                     Command::Dispatch(d) => Event::Dispatch(*d),
                     Command::Copy(op) => Event::Copy(*op),
                 })
@@ -947,12 +1113,12 @@ mod tests {
             let layout = layout(swizzle, Dimension::Tex2d, 512, 512, 1);
             let source = vec![0u8; 1024];
             let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
-            assert!(prepare(&layout, 0, &source, footprint, 1024).is_none());
+            assert!(prepare(&layout, 0, &source, footprint, 1024, 0).is_none());
         }
         let layout = layout(Swizzle::SW_64KB_S, Dimension::Tex2d, 512, 512, 1);
         let source = vec![0u8; 1024];
         let footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
-        assert!(prepare(&layout, 9, &source, footprint, 1024).is_none());
+        assert!(prepare(&layout, 9, &source, footprint, 1024, 0).is_none());
     }
 
     #[test]
@@ -1191,17 +1357,19 @@ mod tests {
                 raw.Map(0, None, Some(&mut ptr)).expect("map upload");
                 std::ptr::copy_nonoverlapping(tiled.as_ptr(), ptr.cast::<u8>(), tiled.len());
                 raw.Unmap(0, None);
+                let placed = D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                    Offset: output_at,
+                    ..footprint
+                };
                 let prepared = Prepared {
                     raw,
                     raw_at: 0,
                     output,
+                    output_at,
                     output_end: output_at + output_bytes as u64,
                     _scratch: scratch,
-                    footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                        Offset: output_at,
-                        ..footprint
-                    },
-                    params: parameters(&layout, 0, row_pitch as u32).expect("parameters"),
+                    targets: smallvec::smallvec![Target { subresource: 0, z: 0, footprint: placed }],
+                    params: Params::Narrow(parameters(&layout, 0, row_pitch as u32).expect("parameters")),
                 };
                 let alloc: ID3D12CommandAllocator = device
                     .CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT)
@@ -1224,18 +1392,23 @@ mod tests {
                 let previous = Prepared {
                     raw: zeros,
                     output: first,
+                    output_at: first_at,
                     output_end: first_at + output_bytes as u64,
                     _scratch: first_scratch,
-                    footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
-                        Offset: first_at,
-                        ..footprint
-                    },
+                    targets: smallvec::smallvec![Target {
+                        subresource: 0,
+                        z: 0,
+                        footprint: D3D12_PLACED_SUBRESOURCE_FOOTPRINT {
+                            Offset: first_at,
+                            ..footprint
+                        },
+                    }],
                     raw_at: 0,
                     params: prepared.params,
                 };
                 let wave = [previous, prepared];
-                record_wave_with(Some(&pass), &list, &wave, true, Some, |d| {
-                    let from = copy_location(&d.output, Some(d.footprint));
+                record_wave_with([Some(&pass), None], &list, &wave, true, Some, |d| {
+                    let from = copy_location(&d.output, Some(d.targets[0].footprint));
                     list.CopyTextureRegion(&texture_location, 0, 0, 0, &from, None);
                 });
                 list.ResourceBarrier(&[crate::host::transition(

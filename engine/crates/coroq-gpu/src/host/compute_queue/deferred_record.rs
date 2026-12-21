@@ -3,6 +3,7 @@ use super::recording::Recording;
 use super::*;
 use crate::host::vendor_profile::{self, Lever};
 use crate::submission::barriers::coalesce::{self, Held};
+use crate::submission::barriers::stages;
 use crate::submission::barriers::{GlobalBarrier, TextureBarrier};
 use crate::submission::record_workers;
 use std::collections::VecDeque;
@@ -877,7 +878,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     pub(crate) fn set_compute_table(&self, p: u32, v: u64) {
         if !self.capture(|_| Command::View(Pipe::Compute, Arg::Table, p, v)) {
             unsafe {
-                self.SetComputeRootDescriptorTable(p, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: v })
+                self.here().SetComputeRootDescriptorTable(p, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: v })
             };
         }
     }
@@ -898,6 +899,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn dispatch_groups(&self, x: u32, y: u32, z: u32) {
+        self.notes().work(stages::DISPATCHED, false);
         self.park_mesh();
         self.mirror(true, |_| Command::Dispatch(x, y, z), |l| unsafe { l.Dispatch(x, y, z) });
     }
@@ -911,9 +913,10 @@ impl Recording<ID3D12GraphicsCommandList> {
         from: u64,
         bytes: u64,
     ) {
+        self.notes().work(stages::COPIED, true);
         self.park_mesh();
         if !self.capture(|_| Command::Copy(dst.clone(), at, src.clone(), from, bytes)) {
-            unsafe { self.CopyBufferRegion(dst, at, src, from, bytes) };
+            unsafe { self.here().CopyBufferRegion(dst, at, src, from, bytes) };
         }
     }
 
@@ -924,10 +927,11 @@ impl Recording<ID3D12GraphicsCommandList> {
         before: D3D12_RESOURCE_STATES,
         after: D3D12_RESOURCE_STATES,
     ) {
+        self.notes().barrier();
         let _kept = self.keep_contents();
         self.park_mesh();
         if !self.capture(|_| Command::Transition(resource.clone(), before, after)) {
-            unsafe { self.ResourceBarrier(&[crate::host::transition(resource, before, after)]) };
+            unsafe { self.here().ResourceBarrier(&[crate::host::transition(resource, before, after)]) };
         }
     }
 
@@ -1046,22 +1050,25 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn draw(&self, count: u32, instances: u32, first: u32, first_instance: u32) {
+        self.notes().work(stages::DRAWN, false);
         self.park_mesh();
         if !self.capture_wide(|_| Command::Draw(count, instances, first, first_instance)) {
-            unsafe { self.DrawInstanced(count, instances, first, first_instance) };
+            unsafe { self.here().DrawInstanced(count, instances, first, first_instance) };
         }
     }
 
     #[track_caller]
     pub(crate) fn draw_indexed(&self, count: u32, instances: u32, first: u32, base: i32, first_instance: u32) {
+        self.notes().work(stages::DRAWN, false);
         self.park_mesh();
         if !self.capture_wide(|_| Command::DrawIndexed(count, instances, first, base, first_instance)) {
-            unsafe { self.DrawIndexedInstanced(count, instances, first, base, first_instance) };
+            unsafe { self.here().DrawIndexedInstanced(count, instances, first, base, first_instance) };
         }
     }
 
     #[track_caller]
     pub(crate) fn dispatch_mesh(&self, x: u32, y: u32, z: u32) {
+        self.notes().work(stages::DRAWN, false);
         self.mesh_ready();
         if !self.capture_wide(|_| Command::Mesh(x, y, z)) {
             unsafe { self.seven(Location::caller()).DispatchMesh(x, y, z) };
@@ -1089,6 +1096,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if globals.is_empty() && textures.is_empty() {
             return;
         }
+        self.notes().barrier();
         use crate::submission::barriers::twin_scope;
         if textures
             .iter()
@@ -1123,6 +1131,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if barriers.is_empty() {
             return;
         }
+        self.notes().barrier();
         self.park_mesh();
         self.guard_sensitive(barriers.iter().map(|b| unsafe {
             match b.Type {
@@ -1140,7 +1149,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Command::Call(Box::new(move |l| unsafe { l.ResourceBarrier(&owned.barriers) }))
         });
         if !captured {
-            unsafe { self.ResourceBarrier(barriers) };
+            unsafe { self.here().ResourceBarrier(barriers) };
         }
     }
 
@@ -1152,6 +1161,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         src: *const D3D12_TEXTURE_COPY_LOCATION,
         area: Option<*const D3D12_BOX>,
     ) {
+        self.notes().work(stages::COPIED, true);
         self.park_mesh();
         self.guard_sensitive(unsafe { [(*dst).pResource.as_ref().map_or(std::ptr::null_mut(), Interface::as_raw)] });
         let captured = self.capture_wide(|_| {
@@ -1159,7 +1169,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Command::Call(Box::new(move |l| copy.record(l)))
         });
         if !captured {
-            unsafe { self.CopyTextureRegion(dst, x, y, z, src, area) };
+            unsafe { self.here().CopyTextureRegion(dst, x, y, z, src, area) };
         }
     }
 
@@ -1177,6 +1187,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     fn call_kept(&self, call: impl Fn(&ID3D12GraphicsCommandList7) + Send + 'static) {
+        self.notes().call();
         let mut call = Some(call);
         let captured = self.capture_wide(|_| Command::Call(Box::new(call.take().expect("call"))));
         if !captured && let Some(call) = call {
@@ -1198,6 +1209,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     fn call_lent_kept(&self, direct: impl FnOnce(&ID3D12GraphicsCommandList7), owned: impl FnOnce() -> Call) {
+        self.notes().call();
         let mut owned = Some(owned);
         let captured = self.capture_wide(|_| Command::Call(owned.take().expect("owned call")()));
         if !captured {
@@ -1227,10 +1239,11 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn transition(&self, resource: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) {
+        self.notes().barrier();
         let _kept = self.keep_contents();
         self.park_mesh();
         if !self.capture_wide(|_| Command::Transition(resource.clone(), before, after)) {
-            unsafe { self.ResourceBarrier(&[crate::host::transition(resource, before, after)]) };
+            unsafe { self.here().ResourceBarrier(&[crate::host::transition(resource, before, after)]) };
         }
     }
 }

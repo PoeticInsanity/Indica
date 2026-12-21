@@ -15,10 +15,13 @@ use coroq_shader::{Container, DxilProgram, FourCC, HwStage, NativeProgram, Resou
 
 use crate::presentation::upscale::raw_shadows::Group;
 
+mod identity;
 mod sidecars;
 mod signatures;
 mod wave16;
 pub(super) mod wave64;
+
+pub use identity::{identify, identify_program};
 
 const STAGES: [(&str, ShaderKind); 4] = [
     ("vertex", ShaderKind::Vertex),
@@ -109,6 +112,8 @@ struct File {
 
 static FOLDER: OnceLock<Result<HashMap<(String, &'static str), File>, String>> = OnceLock::new();
 
+static FAST: OnceLock<HashMap<(String, &'static str), File>> = OnceLock::new();
+
 static SWAP_COUNT: AtomicU64 = AtomicU64::new(0);
 static REFUSED: AtomicU64 = AtomicU64::new(0);
 static NO_TRANSLATION_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -125,10 +130,15 @@ struct Interface {
 
 fn file(hash: &str, stage: &str) -> Option<&'static File> {
     let stage = STAGES.iter().find(|s| s.0 == stage)?.0;
-    let installed = files().get(&(hash.to_owned(), stage));
-    let file = match installed {
-        Some(narrow) if narrow.host_wave16 => narrow,
-        _ => wave64::select(hash, stage, installed).or(installed)?,
+    let file = match identity::alias(hash, stage).and_then(|form| fast_form(&form, stage)) {
+        Some(fast) => fast,
+        None => {
+            let installed = files().get(&(hash.to_owned(), stage));
+            match installed {
+                Some(narrow) if narrow.host_wave16 => narrow,
+                _ => wave64::select(hash, stage, installed).or(installed)?,
+            }
+        }
     };
     let traces = !file.views.is_empty() || file.heap;
     if traces && !crate::pipeline::translator::chosen().host_queries() {
@@ -414,6 +424,7 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
         false
     });
     wave16::check(&files);
+    let _ = FAST.set(fast_forms(&dir.join(identity::FOLDER), &mut refused));
     REFUSED.fetch_add(refused, Relaxed);
     tracing::info!(
         folder = %dir.display(),
@@ -427,6 +438,46 @@ fn read(dir: &Path) -> Result<HashMap<(String, &'static str), File>, String> {
     let mode = crate::presentation::upscale::raw_shadows::mode();
     let _ = RAW.set(raw_versions(dir, &files, |group| mode.covers(group)));
     Ok(files)
+}
+
+fn fast_forms(dir: &Path, refused: &mut u64) -> HashMap<(String, &'static str), File> {
+    let on = identity::enabled();
+    let mut forms = HashMap::new();
+    if on {
+        let mut paths: Vec<PathBuf> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "dxil"))
+            .collect();
+        paths.sort();
+        for path in paths {
+            match load(&path) {
+                Ok((key, file)) => {
+                    forms.insert(key, file);
+                }
+                Err(why) => {
+                    *refused += 1;
+                    tracing::warn!(file = %path.display(), "shader replacement refused: {why}; the translation is used");
+                }
+            }
+        }
+    }
+    tracing::info!(
+        variable = identity::SWITCH,
+        enabled = on,
+        forms = forms.len(),
+        known = identity::known_programs(),
+        folder = %dir.display(),
+        "shader replacements: hand-written forms chosen by the program's code identity {}",
+        if on { "in use" } else { "not used, the replacement set is unchanged" }
+    );
+    forms
+}
+
+fn fast_form(form: &str, stage: &str) -> Option<&'static File> {
+    FAST.get()?.get(&(form.to_owned(), STAGES.iter().find(|s| s.0 == stage)?.0))
 }
 
 struct RawVersion {

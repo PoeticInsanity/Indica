@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
+mod native_jobs;
 mod priority_scan;
 mod rt_collector;
 
@@ -1244,6 +1245,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let scan_on = env_default_on("COROQ_FAST_SCAN_4DA9EC0");
     let rt_prefetch_on = env_opt_in("COROQ_RT_COLLECTOR_PREFETCH");
     let priority_scan_on = env_opt_in("COROQ_FAST_SCAN_4D9D9F0");
+    let native_jobs_on = env_default_on("COROQ_NATIVE_JOBS");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1253,15 +1255,17 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_FAST_TANF = u8::from(tanf_on),
         COROQ_FAST_SCAN_4DA9EC0 = u8::from(scan_on),
         COROQ_FAST_SCAN_4D9D9F0 = u8::from(priority_scan_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={}",
+        COROQ_NATIVE_JOBS = u8::from(native_jobs_on),
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
         u8::from(div4_on),
         u8::from(tanf_on),
         u8::from(scan_on),
+        u8::from(native_jobs_on),
     );
-    if !(pso_on || cas_on || div4_on || tanf_on || scan_on || rt_prefetch_on || priority_scan_on) {
+    if !(pso_on || cas_on || div4_on || tanf_on || scan_on || rt_prefetch_on || priority_scan_on || native_jobs_on) {
         return;
     }
     if blake3_hex != TITLE_IMAGE_BLAKE3 {
@@ -1339,6 +1343,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if priority_scan_on {
         priority_scan::install(base, info);
+    }
+    if native_jobs_on {
+        native_jobs::install(base, info);
     }
 }
 

@@ -256,6 +256,11 @@ impl Pool {
         Some((page, committed))
     }
 
+    pub(super) fn pop_above(&mut self, order: usize) -> Option<(u32, usize, u32)> {
+        let k = (order + 1..=MAX_ORDER).find(|&k| self.by_order[k] != NONE)?;
+        Some(self.unlink(self.by_order[k]))
+    }
+
     pub(super) fn evict_oldest(&mut self, pending: &mut Vec<Pending>) -> bool {
         if self.age_head == NONE {
             return false;

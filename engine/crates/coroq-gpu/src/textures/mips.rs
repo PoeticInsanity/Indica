@@ -23,6 +23,8 @@ pub(in crate::textures) mod evacuation;
 pub(crate) mod grace;
 mod kept_scan;
 mod returns;
+mod spare;
+pub(crate) use spare::drop_kept as drop_read_buffers;
 
 pub const HANDLE: u64 = 1 << 62;
 
@@ -148,24 +150,41 @@ struct Buffer {
 struct Memory {
     at: *mut u8,
     len: usize,
+    cap: usize,
 }
 
 unsafe impl Send for Memory {}
 unsafe impl Sync for Memory {}
 
+const READ_BUFFER: &str = "a mip read's buffer";
+
 impl Memory {
-    fn zeroed(len: usize) -> Arc<Memory> {
-        Memory::of(vec![0u8; len])
+    fn made(len: usize) -> Arc<Memory> {
+        match Memory::spare(len, None) {
+            Some(memory) => memory,
+            None => Memory::of(vec![0u8; len]),
+        }
     }
 
     fn asked(len: usize) -> Option<Arc<Memory>> {
-        crate::memory::commit::zeroed_within(len, "a mip read's buffer", READ_MOST).map(Memory::of)
+        if spare::on() {
+            return Memory::spare(len, Some(READ_MOST));
+        }
+        crate::memory::commit::zeroed_within(len, READ_BUFFER, READ_MOST).map(Memory::of)
+    }
+
+    fn spare(len: usize, most: Option<std::time::Duration>) -> Option<Arc<Memory>> {
+        if len == 0 || !spare::on() {
+            return None;
+        }
+        let at = spare::take(len, READ_BUFFER, most)?;
+        Some(Arc::new(Memory { at, len, cap: spare::capacity(len) }))
     }
 
     fn of(bytes: Vec<u8>) -> Arc<Memory> {
         let len = bytes.len();
         let at = Box::into_raw(bytes.into_boxed_slice()).cast::<u8>();
-        Arc::new(Memory { at, len })
+        Arc::new(Memory { at, len, cap: 0 })
     }
 
     unsafe fn bytes(&self) -> &[u8] {
@@ -175,6 +194,10 @@ impl Memory {
 
 impl Drop for Memory {
     fn drop(&mut self) {
+        if self.cap != 0 {
+            spare::give(self.at, self.cap);
+            return;
+        }
         drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.at, self.len)) });
     }
 }
@@ -364,7 +387,7 @@ pub(crate) struct UploadCopy {
 
 pub(crate) enum Op {
     Upload { into: Arc<Hosted>, buffer: ID3D12Resource, copies: Vec<UploadCopy> },
-    GpuUpload { into: Arc<Hosted>, subresource: u32, prepared: crate::textures::detile_gpu::Prepared },
+    GpuUpload { into: Arc<Hosted>, prepared: crate::textures::detile_gpu::Prepared },
     Copy { from: Arc<Hosted>, into: Arc<Hosted>, subresources: Vec<(u32, u32)> },
     Shows { handle: u64, change: Option<u64>, hosted: Arc<Hosted> },
 }
@@ -650,7 +673,7 @@ pub fn read_into(handle: u64, offset: u64, len: u64) -> Option<*mut u8> {
                 }
             }
         };
-        let memory = asked.unwrap_or_else(|| Memory::zeroed(len as usize));
+        let memory = asked.unwrap_or_else(|| Memory::made(len as usize));
         let at = memory.at;
         m.buffers.insert(
             at as usize,
@@ -1244,10 +1267,12 @@ fn detile(
     if parts.is_empty() {
         return d;
     }
+    let wide = stream && !cpu && crate::textures::detile_gpu::wide() && crate::textures::detile_gpu::wide_eligible(layout);
+    let parts = if wide { detile_wide(&mut d, hosted, (layout, shift), (offset, bytes), whole, count, parts) } else { parts };
     let mut cpu_parts = Vec::with_capacity(parts.len());
     for (level, slice, sub, f, rows, row_bytes, n) in parts {
         let prepared = (|| {
-            if !stream || cpu {
+            if !stream || cpu || wide {
                 return None;
             }
             let m = layout.mips.get((level - shift) as usize)?;
@@ -1261,12 +1286,12 @@ fn detile(
             let start = usize::try_from(start.checked_sub(offset)?).ok()?;
             let end = usize::try_from(end.checked_sub(offset)?).ok()?;
             let source = bytes.get(start..end)?;
-            crate::textures::detile_gpu::prepare(layout, level - shift, source, f, n)
+            crate::textures::detile_gpu::prepare(layout, level - shift, source, f, n, sub)
         })();
         if let Some(prepared) = prepared {
             d.done.push((level, slice));
             add(count, u64::from(f.Footprint.RowPitch) * u64::from(rows) * u64::from(f.Footprint.Depth));
-            d.gpu.push(Op::GpuUpload { into: hosted.clone(), subresource: sub, prepared });
+            d.gpu.push(Op::GpuUpload { into: hosted.clone(), prepared });
         } else {
             cpu_parts.push((level, slice, sub, f, rows, row_bytes, n));
         }
@@ -1343,6 +1368,46 @@ fn detile(
         d.base = data.wrapping_sub(at as usize).cast_const();
     }
     d
+}
+
+type DetilePart = (u32, u32, u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64, u64);
+
+fn detile_wide(
+    d: &mut Detiled,
+    hosted: &Arc<Hosted>,
+    (layout, shift): (&coroq_formats::texture::Layout, u32),
+    (offset, bytes): (u64, &[u8]),
+    whole: bool,
+    count: usize,
+    parts: Vec<DetilePart>,
+) -> Vec<DetilePart> {
+    use crate::textures::detile_gpu as gpu;
+    let three_d = layout.desc.dimension == coroq_formats::texture::Dimension::Tex3d;
+    let (from, levels): (Vec<usize>, Vec<gpu::Level>) = parts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &(level, slice, sub, f, rows, row_bytes, n))| {
+            let mip = level.checked_sub(shift)?;
+            Some((i, gpu::level(layout, (mip, slice), offset, whole, (f, rows, row_bytes, n), sub)?))
+        })
+        .unzip();
+    let mut taken = vec![false; parts.len()];
+    for plan in gpu::plan_wide(layout, &levels) {
+        let Some(prepared) = gpu::prepare_wide(&plan, &levels, bytes) else { continue };
+        for &member in &plan.members {
+            let i = from[member];
+            taken[i] = true;
+            let (level, slice, _, f, rows, _, _) = parts[i];
+            if whole && three_d {
+                d.done.extend((0..volume::groups(layout, level - shift)).map(|group| (level, group)));
+            } else {
+                d.done.push((level, slice));
+            }
+            add(count, u64::from(f.Footprint.RowPitch) * u64::from(rows) * u64::from(f.Footprint.Depth));
+        }
+        d.gpu.push(Op::GpuUpload { into: hosted.clone(), prepared });
+    }
+    parts.into_iter().zip(taken).filter(|(_, taken)| !taken).map(|(p, _)| p).collect()
 }
 
 fn cpu_image_of(r: &mut Record, shape: &Shape) -> Option<CpuImage> {
@@ -3118,6 +3183,7 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    spare::report();
     #[cfg(feature = "diagnostics")]
     {
         let c: [f64; COUNTS] = std::array::from_fn(|i| FRAME[i].swap(0, Relaxed) as f64 / frames);

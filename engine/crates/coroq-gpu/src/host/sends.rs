@@ -254,25 +254,13 @@ impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
     }
 
     fn upload(&mut self, op: &crate::textures::mips::Op, into: Option<&ID3D12Resource>) {
-        if let crate::textures::mips::Op::GpuUpload { prepared, subresource, .. } = op {
+        if let crate::textures::mips::Op::GpuUpload { prepared, .. } = op {
             self.buffers.push(prepared.raw.clone());
             if !self.scratch.iter().any(|(arena, _)| arena.as_raw() == prepared.output.as_raw()) {
                 self.scratch.push((prepared.output.clone(), Box::new(prepared.scratch_hold()) as Box<dyn Send>));
             }
             let Some(into) = into else { return };
-            unsafe {
-                let to = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(into),
-                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: *subresource },
-                };
-                let from = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(&prepared.output),
-                    Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: prepared.footprint },
-                };
-                self.list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-            }
+            unsafe { crate::textures::detile_gpu::copy_targets(self.list, prepared, into) };
             return;
         }
         let crate::textures::mips::Op::Upload { buffer, copies, .. } = op else { return };
@@ -570,10 +558,22 @@ impl Host {
                 .collect();
             let to_read: Vec<D3D12_RESOURCE_BARRIER> =
                 textures.iter().map(|(_, texture)| transition(texture, D3D12_RESOURCE_STATE_COPY_DEST, read)).collect();
+            let on_card: Vec<(&crate::textures::detile_gpu::Prepared, &ID3D12Resource)> = drained
+                .uploads
+                .iter()
+                .filter(|u| u.copies().is_some())
+                .filter_map(|u| Some((u.on_card(), u.hosted.made()?)))
+                .flat_map(|(gpu, texture)| gpu.iter().map(move |p| (p, texture)))
+                .collect();
             let sent = unsafe {
                 (|| -> windows::core::Result<()> {
                     if !to_copy.is_empty() {
                         list.ResourceBarrier(&to_copy);
+                    }
+                    if !on_card.is_empty() {
+                        crate::textures::detile_gpu::record_wave(&list, &on_card, |&(p, _)| Some(p), |&(p, texture)| {
+                            crate::textures::detile_gpu::copy_targets(&list, p, texture)
+                        });
                     }
                     for upload in &drained.uploads {
                         let Some((buffer, copies)) = upload.copies() else { continue };
@@ -622,6 +622,10 @@ impl Host {
         for upload in drained.uploads {
             if let Some(buffer) = upload.buffer() {
                 retire(buffer);
+            }
+            for prepared in upload.on_card() {
+                retire(prepared.raw.clone());
+                retire(prepared.scratch_hold());
             }
         }
         crate::submission::descriptor::mirror_batch(&drained.mirrors);
@@ -746,6 +750,8 @@ impl Host {
                 &mut back,
             );
         }
+        let on_card: Vec<(&crate::textures::detile_gpu::Prepared, &ID3D12Resource)> =
+            uploads.iter().flat_map(|u| u.on_card.iter().map(move |p| (p, &u.host.texture))).collect();
         let Some((lease, list)) = self.open_prologue_list() else {
             fail(format_args!("no host list for the texture events' uploads into texture objects"));
         };
@@ -753,6 +759,11 @@ impl Host {
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
                 crate::submission::barriers::record_textures(&list, &to_copy);
+                if !on_card.is_empty() {
+                    crate::textures::detile_gpu::record_wave(&list, &on_card, |&(p, _)| Some(p), |&(p, texture)| {
+                        crate::textures::detile_gpu::copy_targets(&list, p, texture)
+                    });
+                }
                 for u in &uploads {
                     for &(subresource, footprint) in &u.copies {
                         let to = D3D12_TEXTURE_COPY_LOCATION {
@@ -783,7 +794,12 @@ impl Host {
             fail_hr(e.code(), format_args!("the texture events' uploads into texture objects could not be sent ({e})"));
         }
         park_prologue(number, (lease, list), Vec::new());
+        drop(on_card);
         for u in uploads {
+            for prepared in &u.on_card {
+                retire(prepared.raw.clone());
+                retire(prepared.scratch_hold());
+            }
             retire(u.buffer);
             retire(u.host);
         }

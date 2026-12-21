@@ -629,10 +629,81 @@ unsafe impl Sync for DeferredRead {}
 enum ReadState {
     Waiting,
     Reading,
-    Read(Option<(ID3D12Resource, u64)>, u64, bool),
+    Read(Option<(ID3D12Resource, u64)>, u64, bool, Option<Box<WideRead>>),
     Refused(retry::Cause),
     Captured(Box<Detile>, bool),
     Dropped,
+}
+
+struct WideRead {
+    prepared: Vec<crate::textures::detile_gpu::Prepared>,
+    on_card: Vec<bool>,
+}
+
+fn wide_read(layout: &coroq_formats::texture::Layout, tiled: &[u8], f: &SubresourceCopies) -> Option<Box<WideRead>> {
+    use crate::textures::detile_gpu as gpu;
+    if !gpu::wide() || !gpu::wide_eligible(layout) {
+        return None;
+    }
+    let (from, levels): (Vec<usize>, Vec<gpu::Level>) = f
+        .parts
+        .iter()
+        .zip(&f.subresources)
+        .enumerate()
+        .filter_map(|(i, (p, &sub))| {
+            let m = layout.mips.get(p.mip as usize)?;
+            let row_bytes = u64::from(m.width) * u64::from(layout.desc.element_bytes);
+            let s = p.footprint.Footprint;
+            let n = u64::from(s.RowPitch) * u64::from(p.rows) * u64::from(s.Depth);
+            Some((i, gpu::level(layout, (p.mip, p.slice), 0, true, (p.footprint, p.rows, row_bytes, n), sub)?))
+        })
+        .unzip();
+    let mut on_card = vec![false; f.parts.len()];
+    let mut prepared = Vec::new();
+    for plan in gpu::plan_wide(layout, &levels) {
+        let Some(batch) = gpu::prepare_wide(&plan, &levels, tiled) else { continue };
+        for &member in &plan.members {
+            on_card[from[member]] = true;
+        }
+        prepared.push(batch);
+    }
+    (!prepared.is_empty()).then(|| Box::new(WideRead { prepared, on_card }))
+}
+
+fn detile_read(
+    layout: &coroq_formats::texture::Layout,
+    tiled: &[u8],
+    at: *mut u8,
+    f: &SubresourceCopies,
+) -> (bool, Option<Box<WideRead>>) {
+    let Some(wide) = wide_read(layout, tiled, f) else {
+        return (crate::textures::host_copies::detile_into(layout, tiled, at, &f.parts), None);
+    };
+    let detiled = f
+        .parts
+        .iter()
+        .zip(&wide.on_card)
+        .filter(|&(_, &card)| !card)
+        .all(|(p, _)| crate::textures::host_copies::detile_into(layout, tiled, at, std::slice::from_ref(p)));
+    (detiled, Some(wide))
+}
+
+fn cpu_copies(
+    f: &SubresourceCopies,
+    offset: u64,
+    wide: Option<&WideRead>,
+) -> Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)> {
+    f.parts
+        .iter()
+        .zip(&f.subresources)
+        .enumerate()
+        .filter(|&(i, _)| !wide.is_some_and(|w| w.on_card[i]))
+        .map(|(_, (p, &sub))| {
+            let mut footprint = p.footprint;
+            footprint.Offset += offset;
+            (sub, footprint)
+        })
+        .collect()
 }
 
 impl DeferredRead {
@@ -740,14 +811,14 @@ fn read_bytes(late: &DeferredRead, by_drain: bool, defer: bool) {
         let job = Detile::new(bytes, late.shape.clone(), (buffer, offset, at));
         (ReadState::Captured(Box::new(job), incomplete), true, missing)
     } else {
-        let (detiled, (missing, incomplete)) = with_guest_spans(late.address, late.shape.size, &late.shape.runs, reader, |tiled| {
+        let ((detiled, wide), (missing, incomplete)) = with_guest_spans(late.address, late.shape.size, &late.shape.runs, reader, |tiled| {
             if checks_enabled() {
                 hash = Some(hash_spans(tiled, &late.shape.runs));
             }
-            crate::textures::host_copies::detile_into(&late.shape.layout, tiled, at, &f.parts)
+            detile_read(&late.shape.layout, tiled, at, f)
         });
         let counted = if by_drain { 0 } else { f.total };
-        (ReadState::Read(detiled.then_some((buffer, offset)), counted, incomplete), detiled, missing)
+        (ReadState::Read(detiled.then_some((buffer, offset)), counted, incomplete, wide.filter(|_| detiled)), detiled, missing)
     };
     if !settle(result) {
         add(READ_RELEASED, 1);
@@ -2160,7 +2231,7 @@ fn release_range(start: u64, len: u64, why: usize) -> u64 {
                 let mut state = p.late.state();
                 match std::mem::replace(&mut *state, ReadState::Dropped) {
                     ReadState::Dropped => continue,
-                    ReadState::Read(_, bytes, _) => freed += bytes,
+                    ReadState::Read(_, bytes, ..) => freed += bytes,
                     ReadState::Waiting | ReadState::Reading | ReadState::Captured(..) | ReadState::Refused(_) => {}
                 }
                 drop(state);
@@ -2230,6 +2301,7 @@ pub(crate) struct MirrorUpload {
     pub(crate) host: Arc<crate::textures::resource::HostTexture>,
     pub(crate) buffer: ID3D12Resource,
     pub(crate) copies: Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>,
+    pub(crate) on_card: Vec<crate::textures::detile_gpu::Prepared>,
 }
 unsafe impl Send for MirrorUpload {}
 
@@ -2700,26 +2772,19 @@ fn fill_mirrors_with_copies(
                 add(if host.fed() { EVENT_LOST } else { counts.left + kind }, 1);
                 continue;
             };
-            if !crate::textures::host_copies::detile_into(&layout, &tiled[..layout.size as usize], data, &f.parts) {
+            let (detiled, wide) = detile_read(&layout, &tiled[..layout.size as usize], data, &f);
+            if !detiled {
                 add(NOT_DETILED, 1);
                 if host.fed() {
                     add(EVENT_LOST, 1);
                 }
                 continue;
             }
-            let copies = f
-                .parts
-                .iter()
-                .zip(&f.subresources)
-                .map(|(p, &sub)| {
-                    let mut footprint = p.footprint;
-                    footprint.Offset += offset;
-                    (sub, footprint)
-                })
-                .collect();
+            let copies = cpu_copies(&f, offset, wide.as_deref());
+            let on_card = wide.map_or_else(Vec::new, |w| w.prepared);
             add(counts.textures + kind, 1);
             add(counts.bytes + kind, f.total);
-            with_drain_work(|q| q.objects.push(MirrorUpload { host: host.clone(), buffer, copies }));
+            with_drain_work(|q| q.objects.push(MirrorUpload { host: host.clone(), buffer, copies, on_card }));
             fed.push((resource, host));
         }
     });
@@ -2923,6 +2988,7 @@ pub(crate) fn take_objects() -> Vec<MirrorUpload> {
 pub(crate) struct Upload {
     pub(crate) hosted: Arc<Hosted>,
     from: Option<(ID3D12Resource, u64, Arc<Shape>)>,
+    wide: Option<Box<WideRead>>,
 }
 unsafe impl Send for Upload {}
 
@@ -2934,17 +3000,11 @@ impl Upload {
     pub(crate) fn copies(&self) -> Option<(&ID3D12Resource, Vec<(u32, D3D12_PLACED_SUBRESOURCE_FOOTPRINT)>)> {
         let (buffer, offset, shape) = self.from.as_ref()?;
         let f = shape.footprints.get()?.as_ref()?;
-        let copies = f
-            .parts
-            .iter()
-            .zip(&f.subresources)
-            .map(|(p, &sub)| {
-                let mut footprint = p.footprint;
-                footprint.Offset += offset;
-                (sub, footprint)
-            })
-            .collect();
-        Some((buffer, copies))
+        Some((buffer, cpu_copies(f, *offset, self.wide.as_deref())))
+    }
+
+    pub(crate) fn on_card(&self) -> &[crate::textures::detile_gpu::Prepared] {
+        self.wide.as_ref().map_or(&[], |w| &w.prepared)
     }
 }
 
@@ -3033,21 +3093,21 @@ pub(crate) fn take(defer: bool, mut issue: impl FnMut(Box<Detile>)) -> Option<Dr
         if last {
             retry::finished(&late, &ready);
         }
-        let from = match ready {
+        let (from, wide) = match ready {
             ReadState::Captured(job, _) => {
                 let from = job.source();
                 issue(job);
-                Some(from)
+                (Some(from), None)
             }
-            ReadState::Read(Some((buffer, offset)), ..) => Some((buffer, offset, late.shape.clone())),
-            _ => None,
+            ReadState::Read(Some((buffer, offset)), _, _, wide) => (Some((buffer, offset, late.shape.clone())), wide),
+            _ => (None, None),
         };
         if let Some((_, _, shape)) = &from
             && let Some(Some(f)) = shape.footprints.get()
         {
             add(COPIES, f.parts.len() as u64);
         }
-        uploads.push(Upload { hosted: late.hosted.clone(), from });
+        uploads.push(Upload { hosted: late.hosted.clone(), from, wide });
     }
     #[cfg(feature = "diagnostics")]
     add(DRAIN_US, began.elapsed().as_micros() as u64);

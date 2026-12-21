@@ -33,6 +33,7 @@ struct Fence {
     changed: Condvar,
     address_wait: Option<title_wait::Access>,
     asked: AtomicU64,
+    submitted: AtomicU64,
 }
 
 fn fence<'a>(this: This) -> &'a Fence {
@@ -59,6 +60,7 @@ pub(crate) extern "system" fn create(
         changed: Condvar::new(),
         address_wait: title_wait::enabled().then(title_wait::Access::default),
         asked: AtomicU64::new(0),
+        submitted: AtomicU64::new(0),
     });
     object::hand_out(FENCE, fence, iid, &FENCE_INTERFACES, out)
 }
@@ -89,6 +91,17 @@ pub(crate) fn value(this: This) -> u64 {
 
 pub(crate) fn asked(this: This, value: u64) {
     fence(this).asked.fetch_max(value, Ordering::AcqRel);
+}
+
+pub(crate) fn submitted(this: This, value: u64) {
+    fence(this).submitted.fetch_max(value, Ordering::AcqRel);
+}
+
+pub(crate) fn submitted_value(this: This) -> u64 {
+    if this.is_null() || !unsafe { is_own(this) } {
+        return 0;
+    }
+    fence(this).submitted.load(Ordering::Acquire)
 }
 
 const NULL_EVENT_SPIN: std::time::Duration = std::time::Duration::from_micros(20);
@@ -190,6 +203,7 @@ pub(crate) fn set(this: This, value: u64) {
     let before = fence.value.swap(value, Ordering::AcqRel);
     if value < before {
         fence.asked.fetch_min(value, Ordering::AcqRel);
+        fence.submitted.fetch_min(value, Ordering::AcqRel);
     }
     if let Some(access) = &fence.address_wait {
         access.moved();
@@ -367,6 +381,21 @@ mod tests {
         assert_eq!(waiter.join().unwrap(), S_OK);
         assert_eq!(settled.load(Ordering::Relaxed), 1);
         assert_eq!(value(f.0), 8);
+    }
+
+    #[test]
+    fn a_submitted_signal_counts_until_the_value_is_lowered_under_it() {
+        let f = TestFence::new(0);
+        assert_eq!(submitted_value(f.0), 0);
+        assert_eq!(submitted_value(std::ptr::null()), 0);
+        submitted(f.0, 4);
+        submitted(f.0, 2);
+        assert_eq!(submitted_value(f.0), 4);
+        set(f.0, 3);
+        assert_eq!(submitted_value(f.0), 4);
+        set(f.0, 1);
+        assert_eq!(submitted_value(f.0), 1);
+        assert_eq!(value(f.0), 1);
     }
 
     #[test]

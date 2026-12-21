@@ -490,6 +490,9 @@ impl HostList {
         &self,
         close: impl FnOnce() -> windows::core::Result<()>,
     ) -> Result<(), finish::Refusal> {
+        if crate::submission::indirect::group::on() {
+            crate::submission::indirect::group::close(self);
+        }
         if let Some(trace) = &self.list.finish {
             trace.epilogue();
         }

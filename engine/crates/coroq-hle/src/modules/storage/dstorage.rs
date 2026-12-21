@@ -643,6 +643,10 @@ struct Lanes {
     busy_primaries: usize,
     primary_workers: usize,
     burst_threshold: Option<usize>,
+    during_simulation: usize,
+    across: bool,
+    inflating: usize,
+    deferred: Option<u64>,
 }
 
 struct Lane {
@@ -656,6 +660,8 @@ struct Lane {
     statuses: VecDeque<(u64, Status)>,
     running: BTreeMap<u64, Option<(usize, usize)>>,
     failures: BTreeMap<u64, HRESULT>,
+    limited_frame: Option<u64>,
+    waiting: bool,
 }
 
 unsafe impl Send for Lane {}
@@ -670,6 +676,7 @@ struct Job {
     pressed: bool,
     urgent: bool,
     urgent_class: bool,
+    compressed: bool,
 }
 
 unsafe impl Send for Job {}
@@ -688,6 +695,7 @@ fn scheduler() -> Option<&'static WorkerPool> {
                 on = lanes.allow_bypass,
                 "storage: bounded staging bypass (COROQ_STORAGE_BYPASS)"
             );
+            (lanes.during_simulation, lanes.across) = simulation_cap();
             Some(WorkerPool {
                 lanes: Mutex::new(lanes),
                 work: Condvar::new(),
@@ -1158,7 +1166,7 @@ fn bcpack_fast() -> bool {
 static WORKERS: AtomicU32 = AtomicU32::new(0);
 static PRIORITY: AtomicI32 = AtomicI32::new(0);
 
-static RUN: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+static RUN: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 
 static RUN_LINE_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -1170,10 +1178,10 @@ fn run_line() {
     if now < last + 30_000 || RUN_LINE_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let [runs, bytes, us, longest, waiting] = RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
+    let [runs, bytes, us, longest, waiting, held] = RUN.each_ref().map(|c: &AtomicU64| c.swap(0, Ordering::Relaxed));
     tracing::info!(
         "storage over the last {} s: workers={} priority={} requests={runs} written_mb={:.1} run_ms_average={:.2} \
-         run_ms_longest={:.1} waiting_most={waiting}",
+         run_ms_longest={:.1} waiting_most={waiting} held_while_simulating={held}",
         (now - last) / 1000,
         WORKERS.load(Ordering::Relaxed),
         if PRIORITY.load(Ordering::Relaxed) == 0 { "normal" } else { "below" },
@@ -1213,6 +1221,65 @@ fn panicked(payload: &(dyn std::any::Any + Send)) {
     }
 }
 
+const SIM_CAP: &str = "COROQ_DSTORAGE_SIM_CAP";
+const SIM_BUDGET: &str = "COROQ_DSTORAGE_SIM_BUDGET";
+const SIM_WIDTH_LEAST: usize = 2;
+const SIM_WIDTH_MOST: usize = 8;
+
+fn sim_cap_on(value: Option<&str>) -> bool {
+    matches!(value.map(|v| v.trim().to_ascii_lowercase()).as_deref(), Some("1" | "on" | "true" | "yes"))
+}
+
+fn sim_budget_of(value: Option<&str>) -> Option<usize> {
+    value?.trim().parse::<usize>().ok().filter(|n| (1..=SIM_WIDTH_MOST).contains(n))
+}
+
+fn simulation_width(physical_cores: usize, apart: bool) -> usize {
+    if apart {
+        return SIM_WIDTH_MOST;
+    }
+    physical_cores.div_ceil(2).clamp(SIM_WIDTH_LEAST, SIM_WIDTH_MOST)
+}
+
+fn simulation_cap() -> (usize, bool) {
+    let budget = sim_budget_of(std::env::var(SIM_BUDGET).ok().as_deref());
+    let on = budget.is_some() || sim_cap_on(std::env::var(SIM_CAP).ok().as_deref());
+    if !on {
+        tracing::info!(
+            "storage: compressed reads are not held back while the title simulates a frame ({SIM_CAP}=1: at most \
+             half the physical cores' worth of them per queue for the burst's first simulated frame; \
+             {SIM_BUDGET}=N: N across the queues)"
+        );
+        return (0, false);
+    }
+    let apart = coroq_gpu::platform::processors::efficient_for(coroq_gpu::platform::processors::Worker::Storage).is_some();
+    let cores = crate::modules::system::placement::process_cores()
+        .unwrap_or_else(|| coroq_gpu::platform::processors::usable().div_ceil(2));
+    let width = budget.unwrap_or_else(|| simulation_width(cores, apart));
+    let across = budget.is_some();
+    tracing::info!(
+        width,
+        across,
+        cores,
+        apart,
+        "storage: while the title simulates a frame, at most {width} compressed reads run at once {}; a queue the \
+         title waits on goes past the limit and first ({SIM_CAP}, {SIM_BUDGET})",
+        if across {
+            "across every queue, for the whole burst"
+        } else {
+            "in each queue, for the burst's first simulated frame"
+        }
+    );
+    (width, across)
+}
+
+fn simulated_frame(lanes: &Lanes) -> Option<u64> {
+    if lanes.during_simulation == 0 {
+        return None;
+    }
+    coroq_gpu::presentation::reflex::simulation_tick()
+}
+
 fn work(scheduler: &'static WorkerPool, pace: Pace) {
     let guarded = panic_guard();
     if guarded {
@@ -1223,7 +1290,8 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
     let (mut current, mut refused) = (pace.base, false);
     let mut lanes = scheduler.lock();
     loop {
-        let Some(job) = lanes.start_as(burst) else {
+        let frame = simulated_frame(&lanes);
+        let Some(job) = lanes.start_as(burst, frame) else {
             if current != pace.base && !refused {
                 drop(lanes);
                 if set_priority(pace.base) {
@@ -1274,8 +1342,10 @@ fn work(scheduler: &'static WorkerPool, pace: Pace) {
             current = pace.base;
         }
         lanes = scheduler.lock();
-        lanes.finish_as(job.burst, job.lane, job.seq, staging, result);
-        if std::mem::take(&mut lanes.starved) {
+        lanes.finish_as(job.burst, job.lane, job.seq, staging, job.compressed, result);
+        let frame = simulated_frame(&lanes);
+        let resumed = lanes.resume(frame);
+        if std::mem::take(&mut lanes.starved) || resumed {
             scheduler.wake_all();
         }
         scheduler.finished.notify_all();
@@ -1300,6 +1370,10 @@ impl Lanes {
             busy_primaries: 0,
             primary_workers: 0,
             burst_threshold: None,
+            during_simulation: 0,
+            across: false,
+            inflating: 0,
+            deferred: None,
         }
     }
 
@@ -1309,7 +1383,42 @@ impl Lanes {
 
     #[cfg(test)]
     fn start(&mut self) -> Option<Job> {
-        self.start_as(false)
+        self.start_as(false, None)
+    }
+
+    fn resume(&mut self, frame: Option<u64>) -> bool {
+        if self.deferred.is_some() && self.deferred != frame {
+            self.deferred = None;
+            return true;
+        }
+        false
+    }
+
+    fn held_lanes(&mut self, frame: Option<u64>) -> Vec<u64> {
+        let Some(frame) = frame.filter(|_| self.during_simulation != 0) else {
+            return Vec::new();
+        };
+        let (across, inflating, width) = (self.across, self.inflating, self.during_simulation);
+        let waited_on = across && self.lanes.values().any(|l| l.waiting);
+        let held: Vec<u64> = self
+            .lanes
+            .iter_mut()
+            .filter_map(|(&id, l)| {
+                let (_, read, ..) = l.reads.front()?;
+                let running = if across { inflating } else { l.running.len() };
+                (!l.waiting
+                    && !waited_on
+                    && read.request.options & (OPT_ZLIB | OPT_BCPACK) != 0
+                    && running >= width
+                    && (across || *l.limited_frame.get_or_insert(frame) == frame))
+                    .then_some(id)
+            })
+            .collect();
+        if !held.is_empty() {
+            self.deferred = Some(frame);
+            RUN[5].fetch_add(held.len() as u64, Ordering::Relaxed);
+        }
+        held
     }
 
     fn wakes_for(&self, added: usize) -> Wake {
@@ -1337,10 +1446,12 @@ impl Lanes {
             && self.burst_wanted()
     }
 
-    fn start_as(&mut self, burst: bool) -> Option<Job> {
+    fn start_as(&mut self, burst: bool, frame: Option<u64>) -> Option<Job> {
         if burst && !self.burst_wanted() {
             return None;
         }
+        let held = self.held_lanes(frame);
+        let across = self.across;
         let clock = self.clock;
         let staged = self.staged;
         let staging = self.staging;
@@ -1349,13 +1460,16 @@ impl Lanes {
         let fits = |bytes: u64| staged == 0 || staged.saturating_add(bytes) <= staging;
 
         let mut waiting = 0;
-        let ((can_bypass, _), winner, bytes) = self
+        let ((_, can_bypass, _), winner, bytes) = self
             .lanes
             .iter()
             .filter_map(|(&id, l)| {
                 let (seq, req, ..) = l.reads.front()?;
                 waiting += l.reads.len();
-                let order = (l.bypasses < MAX_HOL_BYPASS, key(l, *seq));
+                if held.contains(&id) {
+                    return None;
+                }
+                let order = (across && !l.waiting, l.bypasses < MAX_HOL_BYPASS, key(l, *seq));
                 Some((order, id, charge(req)))
             })
             .min_by_key(|&(k, ..)| k)?;
@@ -1367,9 +1481,10 @@ impl Lanes {
             let next = if self.allow_bypass && can_bypass {
                 self.lanes
                     .iter()
+                    .filter(|&(id, _)| !held.contains(id))
                     .filter_map(|(&id, l)| {
                         let (seq, req, ..) = l.reads.front()?;
-                        fits(charge(req)).then_some((key(l, *seq), id))
+                        fits(charge(req)).then_some(((across && !l.waiting, key(l, *seq)), id))
                     })
                     .min_by_key(|&(k, _)| k)
             } else {
@@ -1386,7 +1501,7 @@ impl Lanes {
 
             for lane in self.lanes.values_mut() {
                 if let Some((seq, ..)) = lane.reads.front()
-                    && key(lane, *seq) < admitted
+                    && key(lane, *seq) < admitted.1
                 {
                     lane.bypasses += 1;
                     stats::bypassed(lane.bypasses);
@@ -1399,6 +1514,9 @@ impl Lanes {
         let lane = self.lanes.get_mut(&id)?;
         let (seq, read, queued, at) = lane.reads.pop_front()?;
         lane.destinations.pop_front();
+        if lane.reads.is_empty() {
+            lane.limited_frame = None;
+        }
         if lane.bypasses >= MAX_HOL_BYPASS {
             stats::capped_start();
         }
@@ -1418,6 +1536,8 @@ impl Lanes {
         if !burst {
             self.busy_primaries += 1;
         }
+        let compressed = request.options & (OPT_ZLIB | OPT_BCPACK) != 0;
+        self.inflating += usize::from(compressed);
         Some(Job {
             lane: id,
             seq,
@@ -1428,12 +1548,13 @@ impl Lanes {
             pressed,
             urgent,
             urgent_class: class >= URGENT_CLASS,
+            compressed,
         })
     }
 
     #[cfg(test)]
     fn finish(&mut self, id: u64, seq: u64, staging: u64, result: Result<(), HRESULT>) {
-        self.finish_as(false, id, seq, staging, result);
+        self.finish_as(false, id, seq, staging, false, result);
     }
 
     fn finish_as(
@@ -1442,19 +1563,28 @@ impl Lanes {
         id: u64,
         seq: u64,
         staging: u64,
+        compressed: bool,
         result: Result<(), HRESULT>,
     ) {
         if !burst {
             self.busy_primaries = self.busy_primaries.saturating_sub(1);
         }
         self.staged -= staging;
+        self.inflating = self.inflating.saturating_sub(usize::from(compressed));
         if let Some(lane) = self.lanes.get_mut(&id) {
             lane.running.remove(&seq);
             if let Err(hr) = result {
                 lane.failures.insert(seq, hr);
             }
             lane.flush();
+            lane.waiting = false;
         }
+    }
+
+    fn wait_on(&mut self, id: u64) -> bool {
+        let Some(lane) = self.lanes.get_mut(&id) else { return false };
+        lane.waiting = true;
+        self.across && self.during_simulation != 0
     }
 
     fn lower_running(&self, class: usize) -> bool {
@@ -1540,6 +1670,8 @@ impl Lane {
             statuses: VecDeque::new(),
             running: BTreeMap::new(),
             failures: BTreeMap::new(),
+            limited_frame: None,
+            waiting: false,
         }
     }
 
@@ -1633,6 +1765,9 @@ impl WorkerPool {
         lane.destinations.clear();
         lane.statuses.clear();
         while lanes.lanes.get(&id).is_some_and(|l| !l.running.is_empty()) {
+            if lanes.wait_on(id) {
+                self.wake_all();
+            }
             lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
         }
         lanes.lanes.remove(&id);
@@ -1776,6 +1911,9 @@ impl WorkerPool {
                 let added = lanes.submit(id);
                 self.wake_reads(lanes.wakes_for(added));
                 continue;
+            }
+            if lanes.wait_on(id) {
+                self.wake_all();
             }
             lanes = self.finished.wait(lanes).unwrap_or_else(|e| e.into_inner());
         }
@@ -2398,8 +2536,12 @@ fn into_destination(
     match into {
         Some(Destination::Title) => {}
         Some(Destination::Buffer(_)) => {
-            let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
-            return fill(out).map(drop);
+            let room = request.destination_size as usize;
+            if len > room {
+                return Err(E_INVALIDARG);
+            }
+            let hold = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), room) };
+            return fill_and_zero_tail(hold, len, fill);
         }
         Some(Destination::Refused) | None => return Err(E_INVALIDARG),
     }
@@ -2410,6 +2552,19 @@ fn into_destination(
     #[cfg(test)]
     inflate_cache::tests::NOTIFIED.set(Some((request.destination as usize, len)));
     done.map(drop)
+}
+
+fn fill_and_zero_tail(
+    hold: &mut [u8],
+    len: usize,
+    fill: impl FnOnce(&mut [u8]) -> Result<usize, HRESULT>,
+) -> Result<(), HRESULT> {
+    let n = fill(&mut hold[..len])?;
+    if n > len {
+        return Err(E_INVALIDARG);
+    }
+    hold[n..].fill(0);
+    Ok(())
 }
 
 static QUEUE_METHODS: Methods<12> = Methods([
@@ -2674,6 +2829,112 @@ mod scheduling_tests {
         lanes.submit(id);
     }
 
+    fn done(lanes: &mut Lanes, job: Job) {
+        lanes.finish_as(false, job.lane, job.seq, job.staging, job.compressed, Ok(()));
+    }
+
+    #[test]
+    fn the_simulation_width_is_half_the_physical_cores_from_two_to_eight() {
+        assert_eq!(simulation_width(1, false), 2);
+        assert_eq!(simulation_width(4, false), 2);
+        assert_eq!(simulation_width(6, false), 3);
+        assert_eq!(simulation_width(7, false), 4);
+        assert_eq!(simulation_width(16, false), 8);
+        assert_eq!(simulation_width(32, false), 8);
+        assert_eq!(simulation_width(4, true), 8);
+        assert!(!sim_cap_on(None));
+        assert!(!sim_cap_on(Some("0")));
+        assert!(sim_cap_on(Some(" ON ")));
+        assert_eq!(sim_budget_of(Some("4")), Some(4));
+        assert_eq!(sim_budget_of(Some("0")), None);
+        assert_eq!(sim_budget_of(Some("9")), None);
+        assert_eq!(sim_budget_of(Some("x")), None);
+    }
+
+    #[test]
+    fn a_decode_burst_is_held_for_its_first_simulated_frame_only() {
+        let mut lanes = Lanes::new(false);
+        lanes.during_simulation = 2;
+        lanes.lanes.insert(1, Lane::new(0, 16, false));
+        for _ in 0..6 {
+            push(&mut lanes, 1, 1024);
+        }
+        let first = lanes.start_as(false, Some(7)).unwrap();
+        let _second = lanes.start_as(false, Some(7)).unwrap();
+        assert!(lanes.start_as(false, Some(7)).is_none(), "two compressed reads while the frame simulates");
+        assert_eq!(lanes.deferred, Some(7));
+        assert!(!lanes.resume(Some(7)));
+        done(&mut lanes, first);
+        assert!(lanes.start_as(false, Some(7)).is_some(), "a finished read makes room in the same frame");
+        assert!(lanes.start_as(false, Some(7)).is_none());
+        assert!(lanes.resume(None), "the end of the simulation wakes the workers held back");
+        assert!(lanes.start_as(false, None).is_some(), "no limit outside the simulation");
+        assert!(lanes.start_as(false, Some(8)).is_some(), "the next frame lets a queue still backed up catch up");
+        assert!(lanes.start_as(false, Some(8)).is_some());
+    }
+
+    #[test]
+    fn plain_reads_and_waited_on_queues_go_past_the_limit() {
+        let mut lanes = Lanes::new(false);
+        lanes.during_simulation = 2;
+        lanes.lanes.insert(1, Lane::new(0, 16, false));
+        for _ in 0..3 {
+            push(&mut lanes, 1, 1024);
+        }
+        lanes.lanes[&1].hold(read(0, 1024, 0));
+        lanes.submit(1);
+        lanes.start_as(false, Some(3)).unwrap();
+        lanes.start_as(false, Some(3)).unwrap();
+        assert!(lanes.start_as(false, Some(3)).is_none());
+        assert!(!lanes.wait_on(1), "a queue's own limit wakes no one");
+        let waited = lanes.start_as(false, Some(3)).unwrap();
+        assert!(waited.compressed, "the queue the title waits on goes past the limit");
+        lanes.lanes.get_mut(&1).unwrap().waiting = false;
+        let plain = lanes.start_as(false, Some(3)).unwrap();
+        assert!(!plain.compressed, "a read with nothing to unpack is never held");
+    }
+
+    #[test]
+    fn a_budget_across_queues_holds_the_burst_but_not_what_the_title_waits_on() {
+        let mut lanes = Lanes::new(false);
+        (lanes.during_simulation, lanes.across) = (2, true);
+        for id in [1, 2] {
+            lanes.lanes.insert(id, Lane::new(0, 16, false));
+            for _ in 0..3 {
+                push(&mut lanes, id, 1024);
+            }
+        }
+        let a = lanes.start_as(false, Some(3)).unwrap();
+        let _b = lanes.start_as(false, Some(3)).unwrap();
+        assert_eq!(lanes.inflating, 2);
+        assert!(lanes.start_as(false, Some(3)).is_none(), "two unpacking across the queues while simulating");
+        assert!(lanes.start_as(false, Some(4)).is_none(), "across the queues the limit holds for the whole burst");
+        assert!(lanes.wait_on(2), "a waited-on queue wakes the workers held back");
+        let waited = lanes.start_as(false, Some(4)).unwrap();
+        assert_eq!(waited.lane, 2, "the waited-on queue first, past the budget");
+        lanes.lanes.get_mut(&2).unwrap().waiting = false;
+        done(&mut lanes, a);
+        assert_eq!(lanes.inflating, 2);
+        assert!(lanes.start_as(false, Some(4)).is_none());
+        assert!(lanes.start_as(false, None).is_some());
+    }
+
+    #[test]
+    fn a_buffer_destination_gets_its_unwritten_tail_zeroed() {
+        let mut hold = [0xAAu8; 8];
+        fill_and_zero_tail(&mut hold, 6, |out| {
+            out[..3].copy_from_slice(b"abc");
+            Ok(3)
+        })
+        .unwrap();
+        assert_eq!(&hold, b"abc\0\0\0\0\0");
+        let mut hold = [0xAAu8; 4];
+        assert_eq!(fill_and_zero_tail(&mut hold, 2, |_| Ok(3)), Err(E_INVALIDARG));
+        let mut hold = [0xAAu8; 4];
+        fill_and_zero_tail(&mut hold, 4, |out| Ok(out.len())).unwrap();
+        assert_eq!(hold, [0xAA; 4]);
+    }
+
     #[test]
     fn small_submissions_wake_only_eligible_workers() {
         let mut lanes = Lanes::new(false);
@@ -2919,7 +3180,7 @@ mod scheduling_tests {
         }
         for slot in [0, 2] {
             let overflow = slot == 2;
-            let job = lanes.start_as(overflow).unwrap();
+            let job = lanes.start_as(overflow, None).unwrap();
             assert!(job.pressed && job.urgent);
             let pace = Pace {
                 base: if overflow { BURST_PRIORITY } else { NORMAL_PRIORITY },
@@ -2930,7 +3191,7 @@ mod scheduling_tests {
             };
             let raised = if overflow { NORMAL_PRIORITY } else { ABOVE_NORMAL_PRIORITY };
             assert_eq!(pace.for_read(job.pressed, job.urgent), raised);
-            lanes.finish_as(job.burst, job.lane, job.seq, job.staging, Ok(()));
+            lanes.finish_as(job.burst, job.lane, job.seq, job.staging, job.compressed, Ok(()));
         }
     }
 }

@@ -305,11 +305,59 @@ pub(crate) fn late_signal(fence: crate::device::object::This, value: u64) -> boo
         return false;
     }
     line.line.push(Late::Signal(crate::device::fence::Kept::new(fence), value));
+    if crate::submission::queue::gpu_waits() {
+        crate::device::fence::submitted(fence, value);
+        line.poke = true;
+    }
     LATE_STATS[14].fetch_add(1, Ordering::Relaxed);
     drop(line);
     LINE_MOVED.notify_one();
     RELAY_MOVED.notify_one();
     true
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SignalSent {
+    At([u64; 2]),
+    BehindWrite,
+    Unsent,
+}
+
+#[derive(Clone, Copy)]
+enum Lined {
+    Run(usize, u64),
+    Write,
+    Signal(usize, u64),
+}
+
+pub(crate) fn signal_sent(fence: crate::device::object::This, value: u64) -> SignalSent {
+    let line = line();
+    let items = line.line.iter().map(|item| match item {
+        Late::Run(flight) => Lined::Run(flight.queue, flight.fence),
+        Late::Write(..) => Lined::Write,
+        Late::Signal(kept, set) => Lined::Signal(kept.at(), *set),
+    });
+    sent_point(!line.in_hand.is_empty(), items, fence as usize, value)
+}
+
+fn sent_point(landing_writes: bool, items: impl IntoIterator<Item = Lined>, fence: usize, value: u64) -> SignalSent {
+    let mut point = [0u64; 2];
+    let mut behind_write = landing_writes;
+    for item in items {
+        match item {
+            Lined::Run(queue, at) => {
+                if let Some(p) = point.get_mut(queue) {
+                    *p = (*p).max(at);
+                }
+            }
+            Lined::Write => behind_write = true,
+            Lined::Signal(at, set) if at == fence && set >= value => {
+                return if behind_write { SignalSent::BehindWrite } else { SignalSent::At(point) };
+            }
+            Lined::Signal(..) => {}
+        }
+    }
+    SignalSent::Unsent
 }
 
 pub(crate) fn late_met(wait: &crate::submission::list::ValueWait) -> Option<[u64; 2]> {
@@ -414,6 +462,7 @@ pub(super) fn late_line(frames: f64) {
     if !late() {
         return;
     }
+    crate::submission::queue::card_waits_line(frames);
     let s: Vec<f64> = LATE_STATS.iter().map(|s| s.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     tracing::debug!(
         target: "coroq_gpu::host",
@@ -804,5 +853,44 @@ pub(super) fn unfinished_flights() {
         Some(reports) if !reports.is_empty() => say_reports(&reports, "unfinished", false),
         Some(_) => tracing::warn!(target: "coroq_gpu::host", "unfinished: no flight in the line"),
         None => tracing::warn!(target: "coroq_gpu::host", "unfinished: flights unavailable"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Lined, SignalSent, sent_point};
+
+    const FENCE: usize = 0x1000;
+    const OTHER: usize = 0x2000;
+
+    #[test]
+    fn a_sent_signal_waits_for_every_flight_before_it_on_each_queue() {
+        let items = [Lined::Run(0, 7), Lined::Run(1, 3), Lined::Run(0, 9), Lined::Signal(FENCE, 5), Lined::Run(1, 4)];
+        assert_eq!(sent_point(false, items, FENCE, 5), SignalSent::At([9, 3]));
+        assert_eq!(sent_point(false, items, FENCE, 4), SignalSent::At([9, 3]));
+    }
+
+    #[test]
+    fn a_lower_or_foreign_signal_does_not_cover_the_wait() {
+        let items = [Lined::Run(0, 2), Lined::Signal(FENCE, 4), Lined::Signal(OTHER, 9), Lined::Run(1, 1)];
+        assert_eq!(sent_point(false, items, FENCE, 5), SignalSent::Unsent);
+        assert_eq!(sent_point(false, std::iter::empty(), FENCE, 1), SignalSent::Unsent);
+    }
+
+    #[test]
+    fn the_first_signal_reaching_the_value_gives_the_point() {
+        let items = [Lined::Run(1, 6), Lined::Signal(FENCE, 8), Lined::Run(1, 7), Lined::Signal(FENCE, 9)];
+        assert_eq!(sent_point(false, items, FENCE, 8), SignalSent::At([0, 6]));
+        assert_eq!(sent_point(false, items, FENCE, 9), SignalSent::At([0, 7]));
+    }
+
+    #[test]
+    fn a_write_still_to_land_before_the_signal_keeps_the_wait_held() {
+        let before = [Lined::Run(0, 1), Lined::Write, Lined::Signal(FENCE, 1)];
+        assert_eq!(sent_point(false, before, FENCE, 1), SignalSent::BehindWrite);
+        let after = [Lined::Run(0, 1), Lined::Signal(FENCE, 1), Lined::Write];
+        assert_eq!(sent_point(false, after, FENCE, 1), SignalSent::At([1, 0]));
+        assert_eq!(sent_point(true, after, FENCE, 1), SignalSent::BehindWrite);
+        assert_eq!(sent_point(true, [Lined::Run(0, 1)], FENCE, 1), SignalSent::Unsent);
     }
 }

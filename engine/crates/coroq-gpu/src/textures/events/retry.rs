@@ -27,7 +27,7 @@ pub(super) enum Cause {
 fn refusal(state: &ReadState) -> Option<Cause> {
     match state {
         ReadState::Refused(cause) => Some(*cause),
-        ReadState::Read(Some(_), _, true) | ReadState::Captured(_, true) => Some(Cause::Pages),
+        ReadState::Read(Some(_), _, true, _) | ReadState::Captured(_, true) => Some(Cause::Pages),
         _ => None,
     }
 }

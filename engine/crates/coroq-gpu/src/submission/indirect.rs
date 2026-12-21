@@ -8,6 +8,7 @@ use windows::core::s;
 
 use crate::host::{HostList, host};
 
+pub(crate) mod group;
 pub(crate) mod guard;
 
 const CLAMP_HLSL: &str = r#"
@@ -478,11 +479,24 @@ pub(crate) fn clamp_into_parts(
     src: (&ID3D12Resource, u64),
     parts: u32,
     hash: &str,
+    read_by: &dyn Fn(&HostList),
 ) -> Option<(ID3D12Resource, u64)> {
     let spec = (2, 12, 1);
     check_record_layout(spec, src.1, None)?;
-    let (c, budget) = (clamp_for(parts)?, list.budget()?);
+    let c = clamp_for(parts)?;
     let bytes = u64::from(parts) * PART_STRIDE;
+    if let Some(before) = group::prelude(list)
+        && let Some(budget) = before.budget()
+        && let Some((dst, at)) = list.indirect_slot(bytes)
+    {
+        read_by(before);
+        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, split_flags(hash));
+        if recorded {
+            group::clamped(list);
+        }
+        return recorded.then_some((dst, at));
+    }
+    let budget = list.budget()?;
     let (dst, at) = list.indirect_slot(bytes)?;
     clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, split_flags(hash)).then_some((dst, at))
 }
@@ -801,6 +815,7 @@ fn encode_clamp_dispatches(c: &ClampPipeline, list: &HostList, budget: u64, pass
         return;
     }
     let (root, pso) = (c.root.clone(), c.pso.clone());
+    list.list.notes().next_call(crate::submission::barriers::stages::DISPATCHED);
     list.list.call(move |l| unsafe {
         l.SetComputeRootSignature(&root);
         l.SetPipelineState(&pso);

@@ -526,7 +526,20 @@ fn auto_line(unslept: u64) {
     );
 }
 
+static SIMULATING: AtomicU64 = AtomicU64::new(u64::MAX);
+static SIMULATED: AtomicU64 = AtomicU64::new(0);
+
+pub fn simulation_tick() -> Option<u64> {
+    let tick = SIMULATING.load(Relaxed);
+    (tick != u64::MAX).then_some(tick)
+}
+
 pub fn tick_begin() {
+    begin_tick();
+    SIMULATING.store(SIMULATED.fetch_add(1, Relaxed), Relaxed);
+}
+
+fn begin_tick() {
     crate::diag::stall::game_tick(true);
     let api = api();
     let anti_lag = super::antilag::take_input_sleep();
@@ -593,6 +606,7 @@ fn sleep_before_tick(api: &Api, frame: u64) {
 }
 
 pub fn tick_end() {
+    SIMULATING.store(u64::MAX, Relaxed);
     crate::diag::stall::game_tick(false);
     crate::diag::dark_entry::tick_finished();
     let api = api();

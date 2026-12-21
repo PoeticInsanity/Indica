@@ -297,14 +297,30 @@ pub fn zeroed(len: usize, what: &'static str) -> Option<Vec<u8>> {
 }
 
 pub fn zeroed_within(len: usize, what: &'static str, most: Duration) -> Option<Vec<u8>> {
-    let once = || -> Option<Vec<u8>> {
+    asked_within(len, what, most, || {
         if len == 0 {
             return Some(Vec::new());
         }
         let layout = std::alloc::Layout::array::<u8>(len).ok()?;
         let at = crate::out_of_memory::fallible(|| unsafe { std::alloc::alloc_zeroed(layout) });
         (!at.is_null()).then(|| unsafe { Vec::from_raw_parts(at, len, len) })
-    };
+    })
+}
+
+pub(crate) fn block_within(
+    layout: std::alloc::Layout,
+    what: &'static str,
+    most: Duration,
+) -> Option<std::ptr::NonNull<u8>> {
+    if layout.size() == 0 {
+        return None;
+    }
+    asked_within(layout.size(), what, most, || {
+        std::ptr::NonNull::new(crate::out_of_memory::fallible(|| unsafe { std::alloc::alloc(layout) }))
+    })
+}
+
+fn asked_within<T>(len: usize, what: &'static str, most: Duration, mut once: impl FnMut() -> Option<T>) -> Option<T> {
     if let Some(v) = once() {
         return Some(v);
     }
@@ -570,6 +586,7 @@ fn give_back_parts(drop_kept: bool) -> (u64, [u64; 3], u64) {
     let pool = crate::memory::shadow::trim_pool();
     crate::memory::pager::drop_warm();
     let kept = if drop_kept { crate::textures::mips::drop_kept_all() } else { 0 };
+    crate::textures::mips::drop_read_buffers();
     let [_, copies, ..] = crate::textures::resource::give_back_pass(COPIES_GOAL);
     unsafe { HeapCompact(GetProcessHeap(), 0) };
     crate::heap::trim();

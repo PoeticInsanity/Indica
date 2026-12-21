@@ -95,6 +95,7 @@ impl Shader {
             &self.translated,
             || {
                 let zone = coroq_telemetry::zone!("shader translation", "{} {}", self.stage, self.hash);
+                shader_replace::identify(&self.hash, self.stage, &self.container);
                 let edited = self.edited_copy();
                 let mut from_copy = edited.is_some();
                 let source = edited.as_deref().unwrap_or(&self.container);

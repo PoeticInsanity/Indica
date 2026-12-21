@@ -82,6 +82,19 @@ mod window_cull_tests {
 }
 
 impl State {
+    pub(crate) fn clamps_in_parts(&self, kind: u32, max: u32, counted: bool) -> bool {
+        const DISPATCH: u32 = 2;
+        if kind != DISPATCH || max != 1 || counted || crate::pipeline::is_skipped(self.pipeline as This) {
+            return false;
+        }
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return false;
+        };
+        p.compute
+            && locate_group_base(&p).is_some()
+            && p.stages.first().is_some_and(|stage| crate::submission::indirect::bounded(stage.shader.hash.as_str()).is_none())
+    }
+
     pub(crate) fn execute_indirect(
         &mut self,
         list: &HostList,
@@ -226,7 +239,8 @@ impl State {
             let unclamped = parts.is_none() && guarded.is_none();
             let bounded = if parts.is_some() {
                 let hash = p.stages.first().map_or("", |stage| stage.shader.hash.as_str());
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, hash)
+                let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
+                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, hash, &read_by)
                     .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))
@@ -335,6 +349,10 @@ impl State {
             })
         };
         let mesh = kind == MESH;
+        {
+            use crate::submission::barriers::stages::{DISPATCHED, DRAWN, INDIRECT};
+            list.list.notes().next_call(if kind == DISPATCH { DISPATCHED | INDIRECT } else { DRAWN | INDIRECT });
+        }
         if lent() {
             let direct = |l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7| unsafe {
                 execute(l, signature, &bounded, at, max, count, part_of)

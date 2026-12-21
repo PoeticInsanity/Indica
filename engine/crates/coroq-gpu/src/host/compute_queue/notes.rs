@@ -1,0 +1,73 @@
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+use crate::submission::barriers::stages::{self, Tracker};
+use crate::submission::indirect::group::Slot;
+
+pub(crate) struct Notes {
+    active: bool,
+    next: AtomicU32,
+    pub(crate) stages: Tracker,
+    pub(crate) group: Slot,
+}
+
+impl Default for Notes {
+    fn default() -> Self {
+        Self {
+            active: stages::on() || crate::submission::indirect::group::on(),
+            next: AtomicU32::new(0),
+            stages: Tracker::default(),
+            group: Slot::default(),
+        }
+    }
+}
+
+impl Notes {
+    #[inline]
+    pub(super) fn work(&self, leaves: u32, ends_group: bool) {
+        if !self.active {
+            return;
+        }
+        self.stages.mark(leaves);
+        if ends_group {
+            self.group.stop();
+        }
+    }
+
+    #[inline]
+    pub(super) fn unknown(&self) {
+        self.work(stages::EVERY, true);
+    }
+
+    #[inline]
+    pub(super) fn barrier(&self) {
+        self.work(0, true);
+    }
+
+    #[inline]
+    pub(super) fn call(&self) {
+        if !self.active {
+            return;
+        }
+        match self.next.swap(0, Relaxed) {
+            0 => self.unknown(),
+            leaves => self.work(leaves, false),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn next_call(&self, leaves: u32) {
+        if self.active {
+            self.next.store(leaves, Relaxed);
+        }
+    }
+
+    pub(super) fn begin(&self) {
+        self.next.store(0, Relaxed);
+        self.stages.reset();
+    }
+
+    pub(super) fn clear(&self) {
+        self.begin();
+        self.group.forget();
+    }
+}

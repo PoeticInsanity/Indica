@@ -10,11 +10,12 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, OnceLock};
 
 use crate::modules::storage::files::host;
+use coroq_gpu::platform::processors::RankedCpuSet;
 use coroq_gpu::platform::thread_policy::HybridTopology;
 use crate::{HleModule, hle_export};
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupAffinity {
     mask: usize,
     group: u16,
@@ -302,7 +303,7 @@ fn cpu_set_report(value: Option<&str>) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BindPlan {
     Hard(usize),
-    Split { title: usize, layer: usize },
+    Split { title: usize, layer: usize, console: bool },
     NoLpe(u64),
     None,
 }
@@ -334,6 +335,7 @@ fn offload_mask() -> Option<u64> {
 enum CcdMode {
     Ccd,
     Split,
+    Console,
     Off,
 }
 
@@ -341,6 +343,7 @@ fn ccd_mode_of(value: Option<&str>) -> CcdMode {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("0" | "off" | "fast" | "false" | "no") => CcdMode::Off,
         Some("split") => CcdMode::Split,
+        Some("console" | "ccx") => CcdMode::Console,
         _ => CcdMode::Ccd,
     }
 }
@@ -357,7 +360,8 @@ fn ccd_mode() -> CcdMode {
             mode = ?mode,
             "thread placement: on an AMD processor with several L3 domains, the title's and the layer's frame threads \
              share one and the other takes background work (COROQ_CORES_CCD: ccd by default, split keeps the layer's \
-             frame threads on the other domain, 0 places as fast)"
+             frame threads on the other domain, console also places the title's threads by the console core complex \
+             they ask for, 0 places as fast)"
         );
         mode
     })
@@ -526,16 +530,31 @@ fn pick_bind_plan() -> BindPlan {
             }
             CcdPlan::Split { title, layer } => {
                 OFFLOAD.store(layer, Relaxed);
-                tracing::info!(
-                    layout = ccd_layout(&caches, fast & allowed as u64),
-                    title = mask_ranges(title),
-                    layer = mask_ranges(layer),
-                    l3 = %caches_text(&caches),
-                    "thread placement: several L3 domains; the title's threads are bound to its preferred one, the \
-                     layer's frame and audio threads and the in-world pipeline workers to the other (COROQ_CORES_CCD=0: \
-                     as fast)"
-                );
-                return BindPlan::Split { title: title as usize, layer: layer as usize };
+                let console = ccd_mode() == CcdMode::Console;
+                if console {
+                    tracing::info!(
+                        layout = ccd_layout(&caches, fast & allowed as u64),
+                        sim = mask_ranges(title),
+                        render = mask_ranges(layer),
+                        l3 = %caches_text(&caches),
+                        "thread placement: several L3 domains, COROQ_CORES_CCD=console; the title's threads start on its \
+                         preferred one and are placed by the console core complex they ask for: the second complex alone \
+                         on the other domain, anything else on the preferred one, exactly the first complex on a physical \
+                         core of its own; the layer's frame and audio threads and the in-world pipeline workers on the \
+                         other domain"
+                    );
+                } else {
+                    tracing::info!(
+                        layout = ccd_layout(&caches, fast & allowed as u64),
+                        title = mask_ranges(title),
+                        layer = mask_ranges(layer),
+                        l3 = %caches_text(&caches),
+                        "thread placement: several L3 domains; the title's threads are bound to its preferred one, the \
+                         layer's frame and audio threads and the in-world pipeline workers to the other (COROQ_CORES_CCD=0: \
+                         as fast)"
+                    );
+                }
+                return BindPlan::Split { title: title as usize, layer: layer as usize, console };
             }
             CcdPlan::None => {}
         }
@@ -800,13 +819,34 @@ pub extern "system" fn CreateThread(
     thread
 }
 
+fn set_affinity(thread: *mut c_void, mask: u64) -> u64 {
+    host!("kernel32.dll", "SetThreadAffinityMask": extern "system" fn(*mut c_void, usize) -> usize)(thread, mask as usize) as u64
+}
+
+fn current_affinity(thread: *mut c_void) -> u64 {
+    coroq_gpu::platform::thread_policy::query_thread_hard_affinity(thread)
+        .or_else(process_mask)
+        .unwrap_or(CONSOLE_ALL)
+}
+
 pub extern "system" fn SetThreadAffinityMask(thread: *mut c_void, mask: usize) -> usize {
     static AFFINITY_IGNORED_LOGGED: std::sync::Once = std::sync::Once::new();
+    let asked = mask as u64;
     match bind_plan() {
+        BindPlan::Split { title, layer, console: true } => {
+            if asked == 0 {
+                return set_affinity(thread, asked) as usize;
+            }
+            let sides = Sides { sim: title as u64, render: layer as u64 };
+            let before = current_affinity(thread);
+            let placed = place_by_side(sides, thread, asked);
+            note_mask("SetThreadAffinityMask", asked, placed, placed.is_some());
+            placed.map_or(0, |_| sides.console_of(before, worker_cores()) as usize)
+        }
         BindPlan::Hard(bound) | BindPlan::Split { title: bound, .. } => {
             AFFINITY_IGNORED_LOGGED.call_once(|| {
                 tracing::debug!(
-                    asked = mask_ranges(mask as u64),
+                    asked = mask_ranges(asked),
                     "thread placement: a title image places a thread with SetThreadAffinityMask; not passed on"
                 )
             });
@@ -815,13 +855,27 @@ pub extern "system" fn SetThreadAffinityMask(thread: *mut c_void, mask: usize) -
         BindPlan::NoLpe(_) => {
             AFFINITY_IGNORED_LOGGED.call_once(|| {
                 tracing::debug!(
-                    asked = mask_ranges(mask as u64),
+                    asked = mask_ranges(asked),
                     "thread placement: soft CPU sets in use; a title image's SetThreadAffinityMask is not passed on"
                 )
             });
-            coroq_gpu::platform::thread_policy::query_thread_hard_affinity(thread).map_or(0, |prev| prev as usize)
+            current_affinity(thread) as usize
         }
-        BindPlan::None => host!("kernel32.dll", "SetThreadAffinityMask": extern "system" fn(*mut c_void, usize) -> usize)(thread, mask),
+        BindPlan::None => match title_masks(asked) {
+            MaskOutcome::AsItIs => set_affinity(thread, asked) as usize,
+            MaskOutcome::Host(host) => {
+                let before = set_affinity(thread, host);
+                note_mask("SetThreadAffinityMask", asked, Some(host), before != 0);
+                match core_map() {
+                    Ok(cores) if before != 0 => host_to_console(before, cores) as usize,
+                    _ => before as usize,
+                }
+            }
+            MaskOutcome::Dropped => {
+                note_mask("SetThreadAffinityMask", asked, None, true);
+                current_affinity(thread) as usize
+            }
+        },
     }
 }
 
@@ -1131,39 +1185,69 @@ fn mask_ranges(mask: u64) -> String {
     out.join(", ")
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum MaskOutcome {
     Host(u64),
     Dropped,
     AsItIs,
 }
 
-fn placed(mask: u64) -> MaskOutcome {
+const CONSOLE_ALL: u64 = (1 << CONSOLE_PROCESSORS) - 1;
+
+fn console_to_host(mask: u64, cores: &[u64; CONSOLE_PROCESSORS]) -> u64 {
+    (0..CONSOLE_PROCESSORS).filter(|k| mask >> k & 1 == 1).fold(0, |host, k| host | cores[k])
+}
+
+fn host_to_console(host: u64, cores: &[u64; CONSOLE_PROCESSORS]) -> u64 {
+    let console = (0..CONSOLE_PROCESSORS)
+        .filter(|&k| cores[k] != 0 && cores[k] & !host == 0)
+        .fold(0, |console, k| console | 1 << k);
+    if console == 0 { host } else { console }
+}
+
+fn placed_on(mask: u64, cores: Option<&[u64; CONSOLE_PROCESSORS]>) -> MaskOutcome {
     if mask == 0 || mask >> CONSOLE_PROCESSORS != 0 {
         return MaskOutcome::AsItIs;
     }
-    match core_map() {
-        Ok(cores) => MaskOutcome::Host(
-            (0..CONSOLE_PROCESSORS).filter(|k| mask >> k & 1 == 1).fold(0, |host, k| host | cores[k]),
-        ),
-        Err(_) => MaskOutcome::Dropped,
+    match cores {
+        Some(cores) => MaskOutcome::Host(console_to_host(mask, cores)),
+        None => MaskOutcome::Dropped,
     }
 }
 
-fn log_mask_once(mask: u64, host: Option<u64>, done: bool) {
-    static LOGGED_MASKS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-    let mut said = LOGGED_MASKS.lock().unwrap_or_else(|e| e.into_inner());
-    if said.contains(&mask) {
+fn title_masks(mask: u64) -> MaskOutcome {
+    if mode() == PlacementMode::Title { placed_on(mask, core_map().as_ref().ok()) } else { MaskOutcome::Dropped }
+}
+
+fn note_mask(call: &'static str, asked: u64, host: Option<u64>, done: bool) {
+    const KEPT: usize = 16;
+    static TOTAL: AtomicU64 = AtomicU64::new(0);
+    static NOTED_MASKS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+    let total = TOTAL.fetch_add(1, Relaxed) + 1;
+    let mut said = NOTED_MASKS.lock().unwrap_or_else(|e| e.into_inner());
+    if said.contains(&asked) || said.len() >= KEPT {
         return;
     }
-    said.push(mask);
+    said.push(asked);
     match host {
-        Some(host) => tracing::debug!(
-            console = mask_ranges(mask),
+        Some(host) => tracing::info!(
+            call,
+            mask = format_args!("{asked:#x}"),
+            console = mask_ranges(asked),
             host = mask_ranges(host),
             accepted = done,
-            "thread placement: the title places a thread on console processors; it runs on the host's"
+            total,
+            "thread placement: the title places a thread on console processors; it runs on the host's (said once per \
+             mask, {KEPT} masks at most)"
         ),
-        None => tracing::debug!(console = mask_ranges(mask), "thread placement: the title places a thread on console processors; not passed on"),
+        None => tracing::info!(
+            call,
+            mask = format_args!("{asked:#x}"),
+            console = mask_ranges(asked),
+            total,
+            "thread placement: the title places a thread on console processors; not passed on (said once per mask, \
+             {KEPT} masks at most)"
+        ),
     }
 }
 
@@ -1177,23 +1261,481 @@ pub extern "system" fn SetThreadGroupAffinity(
         return set(thread, affinity, previous);
     }
     let asked = unsafe { affinity.read_unaligned() };
-    let placed = if mode() == PlacementMode::Title { placed(asked.mask as u64) } else { MaskOutcome::Dropped };
-    match placed {
+    if let Some(sides) = console_sides()
+        && asked.mask != 0
+        && asked.group == 0
+    {
+        let before = current_affinity(thread);
+        let placed = place_by_side(sides, thread, asked.mask as u64);
+        note_mask("SetThreadGroupAffinity", asked.mask as u64, placed, placed.is_some());
+        if placed.is_none() {
+            return 0;
+        }
+        if !previous.is_null() {
+            let was = GroupAffinity { mask: sides.console_of(before, worker_cores()) as usize, group: 0, reserved: [0; 3] };
+            unsafe { previous.write_unaligned(was) };
+        }
+        return 1;
+    }
+    match title_masks(asked.mask as u64) {
         MaskOutcome::AsItIs => set(thread, affinity, previous),
         MaskOutcome::Host(mask) => {
             let host = GroupAffinity { mask: mask as usize, ..asked };
             let done = set(thread, &host, previous);
-            log_mask_once(asked.mask as u64, Some(mask), done != 0);
+            note_mask("SetThreadGroupAffinity", asked.mask as u64, Some(mask), done != 0);
+            if done != 0
+                && !previous.is_null()
+                && let Ok(cores) = core_map()
+            {
+                let mut was = unsafe { previous.read_unaligned() };
+                if was.group == 0 {
+                    was.mask = host_to_console(was.mask as u64, cores) as usize;
+                    unsafe { previous.write_unaligned(was) };
+                }
+            }
             done
         }
         MaskOutcome::Dropped => {
-            log_mask_once(asked.mask as u64, None, true);
+            note_mask("SetThreadGroupAffinity", asked.mask as u64, None, true);
             if previous.is_null() {
                 return 1;
             }
             let get = host!("kernel32.dll", "GetThreadGroupAffinity": extern "system" fn(*mut c_void, *mut GroupAffinity) -> i32);
             get(thread, previous)
         }
+    }
+}
+
+const FIRST_COMPLEX: u64 = 0x00ff;
+const SECOND_COMPLEX: u64 = 0xff00;
+const COMPLEX_WORKERS: usize = FIRST_COMPLEX.count_ones() as usize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Sim,
+    Render,
+}
+
+fn side_of(mask: u64) -> Side {
+    if mask & FIRST_COMPLEX == 0 && mask & SECOND_COMPLEX != 0 { Side::Render } else { Side::Sim }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Sides {
+    sim: u64,
+    render: u64,
+}
+
+impl Sides {
+    fn cpus(self, side: Side) -> u64 {
+        match side {
+            Side::Sim => self.sim,
+            Side::Render => self.render,
+        }
+    }
+
+    fn console_of(self, host: u64, workers: Option<&[u64; COMPLEX_WORKERS]>) -> u64 {
+        if host != 0 && host & !self.render == 0 {
+            SECOND_COMPLEX & CONSOLE_ALL
+        } else if workers.is_some_and(|cores| cores.contains(&host)) {
+            FIRST_COMPLEX
+        } else {
+            CONSOLE_ALL
+        }
+    }
+}
+
+fn console_sides() -> Option<Sides> {
+    match bind_plan() {
+        BindPlan::Split { title, layer, console: true } => Some(Sides { sim: title as u64, render: layer as u64 }),
+        _ => None,
+    }
+}
+
+fn place_by_side(sides: Sides, thread: *mut c_void, mask: u64) -> Option<u64> {
+    if mask == FIRST_COMPLEX
+        && let Some(cores) = worker_cores()
+        && let Some(core) = worker_core(thread, cores)
+    {
+        return Some(core);
+    }
+    let cpus = sides.cpus(side_of(mask));
+    (set_affinity(thread, cpus) != 0).then_some(cpus)
+}
+
+fn cpu_sets() -> &'static [RankedCpuSet] {
+    static SETS: OnceLock<Vec<RankedCpuSet>> = OnceLock::new();
+    SETS.get_or_init(coroq_gpu::platform::processors::ranked_cpu_sets)
+}
+
+fn rank_of(ranks: &[(u8, u8)], core: u64) -> u8 {
+    ranks.iter().filter(|&&(lp, _)| lp < 64 && core >> lp & 1 == 1).map(|&(_, rank)| rank).max().unwrap_or(0)
+}
+
+fn worker_cores_of(cores: &[(u8, u64)], ranks: &[(u8, u8)], sim: u64) -> Option<[u64; COMPLEX_WORKERS]> {
+    let mut found: Vec<(u8, u64)> = Vec::new();
+    let mut covered = 0u64;
+    for &(_, siblings) in cores.iter().filter(|core| core.1 & sim != 0) {
+        let pair = siblings & sim;
+        if pair.count_ones() != 2 {
+            return None;
+        }
+        covered |= pair;
+        found.push((rank_of(ranks, pair), pair));
+    }
+    if covered != sim || found.len() != COMPLEX_WORKERS {
+        return None;
+    }
+    found.sort_by_key(|&(rank, pair)| (std::cmp::Reverse(rank), pair.trailing_zeros()));
+    Some(std::array::from_fn(|at| found[at].1))
+}
+
+fn worker_cores() -> Option<&'static [u64; COMPLEX_WORKERS]> {
+    static CORES: OnceLock<Option<[u64; COMPLEX_WORKERS]>> = OnceLock::new();
+    CORES
+        .get_or_init(|| {
+            let sides = console_sides()?;
+            let ranks: Vec<(u8, u8)> = cpu_sets().iter().map(|set| (set.processor, set.rank)).collect();
+            let found = cores_with_class().ok().and_then(|cores| worker_cores_of(&cores, &ranks, sides.sim));
+            match &found {
+                Some(cores) => tracing::info!(
+                    cores = cores.iter().map(|&core| mask_ranges(core)).collect::<Vec<_>>().join("; "),
+                    ranks = ?cores.iter().map(|&core| rank_of(&ranks, core)).collect::<Vec<_>>(),
+                    "thread placement: COROQ_CORES_CCD=console; a title thread asking for exactly the console's first \
+                     core complex is given a physical core of its own on the preferred domain, the best ranked by the \
+                     CPU's scheduling class first"
+                ),
+                None => tracing::info!(
+                    sim = mask_ranges(sides.sim),
+                    "thread placement: COROQ_CORES_CCD=console; the preferred domain is not {COMPLEX_WORKERS} cores of \
+                     two hardware threads each, so a title thread asking for exactly the console's first core complex \
+                     shares the whole domain"
+                ),
+            }
+            found
+        })
+        .as_ref()
+}
+
+static WORKER_OWNERS: Mutex<[u32; COMPLEX_WORKERS]> = Mutex::new([0; COMPLEX_WORKERS]);
+
+fn worker_slot(owners: &[u32], tid: u32, left: impl Fn(usize) -> bool) -> Option<usize> {
+    owners
+        .iter()
+        .position(|&owner| owner == tid)
+        .or_else(|| owners.iter().position(|&owner| owner == 0))
+        .or_else(|| (0..owners.len()).find(|&at| left(at)))
+}
+
+fn worker_core(thread: *mut c_void, cores: &[u64; COMPLEX_WORKERS]) -> Option<u64> {
+    let tid = unsafe { windows_sys::Win32::System::Threading::GetThreadId(thread) };
+    if tid == 0 {
+        return None;
+    }
+    let mut owners = WORKER_OWNERS.lock().unwrap_or_else(|e| e.into_inner());
+    let at = worker_slot(&owners[..], tid, |at| owner_left(owners[at], cores[at]))?;
+    let core = cores[at];
+    if set_affinity(thread, core) == 0 {
+        return None;
+    }
+    owners[at] = tid;
+    drop(owners);
+    tracing::debug!(tid, core = mask_ranges(core), "thread placement: a title thread of the console's first core complex on its own core");
+    Some(core)
+}
+
+fn owner_left(tid: u32, core: u64) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{GetExitCodeThread, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
+    let thread = unsafe { OpenThread(THREAD_QUERY_LIMITED_INFORMATION, 0, tid) };
+    if thread.is_null() {
+        return true;
+    }
+    let mut code = 0u32;
+    let alive = unsafe { GetExitCodeThread(thread, &mut code) } != 0 && code == STILL_ACTIVE as u32;
+    let moved = alive
+        && coroq_gpu::platform::thread_policy::query_thread_hard_affinity(thread).is_some_and(|mask| mask & !core != 0);
+    unsafe { CloseHandle(thread) };
+    !alive || moved
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Ideal {
+    Host(u32),
+    Kept,
+    AsItIs,
+}
+
+const MAXIMUM_PROCESSORS: u32 = 64;
+
+fn nth_processor(mask: u64, k: u32) -> Option<u32> {
+    let n = mask.count_ones();
+    if n == 0 {
+        return None;
+    }
+    let mut rest = mask;
+    for _ in 0..k % n {
+        rest &= rest - 1;
+    }
+    Some(rest.trailing_zeros())
+}
+
+fn ideal_of(k: u32, title_mode: bool, cores: Option<&[u64; CONSOLE_PROCESSORS]>, plan: BindPlan, process: u64) -> Ideal {
+    if k as usize >= CONSOLE_PROCESSORS {
+        return Ideal::AsItIs;
+    }
+    if title_mode {
+        return cores.map_or(Ideal::Kept, |cores| Ideal::Host(cores[k as usize].trailing_zeros()));
+    }
+    let (set, at) = match plan {
+        BindPlan::Split { title, layer, console: true } => match side_of(1 << k) {
+            Side::Sim => (title as u64, k),
+            Side::Render => (layer as u64, k - FIRST_COMPLEX.count_ones()),
+        },
+        BindPlan::Hard(mask) | BindPlan::Split { title: mask, .. } => (mask as u64, k),
+        BindPlan::NoLpe(mask) => (mask, k),
+        BindPlan::None => (process, k),
+    };
+    nth_processor(set, at).map_or(Ideal::Kept, Ideal::Host)
+}
+
+fn ideal_target(k: u32) -> Ideal {
+    let title_mode = bind_plan() == BindPlan::None && mode() == PlacementMode::Title;
+    ideal_of(k, title_mode, core_map().as_ref().ok(), bind_plan(), process_mask().unwrap_or(0))
+}
+
+fn note_ideal(asked: u32, host: Option<u32>) {
+    static NOTED_IDEALS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    let mut said = NOTED_IDEALS.lock().unwrap_or_else(|e| e.into_inner());
+    if said.contains(&asked) {
+        return;
+    }
+    said.push(asked);
+    match host {
+        Some(host) => tracing::info!(
+            console = asked,
+            host,
+            "thread placement: the title gives a thread an ideal console processor; the host's processor is given \
+             (said once per processor)"
+        ),
+        None => tracing::info!(
+            console = asked,
+            "thread placement: the title gives a thread an ideal console processor; not passed on (said once per \
+             processor)"
+        ),
+    }
+}
+
+pub extern "system" fn SetThreadIdealProcessor(thread: *mut c_void, ideal: u32) -> u32 {
+    let set = host!("kernel32.dll", "SetThreadIdealProcessor": extern "system" fn(*mut c_void, u32) -> u32);
+    match ideal_target(ideal) {
+        Ideal::AsItIs => set(thread, ideal),
+        Ideal::Host(host) => {
+            note_ideal(ideal, Some(host));
+            set(thread, host)
+        }
+        Ideal::Kept => {
+            note_ideal(ideal, None);
+            set(thread, MAXIMUM_PROCESSORS)
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProcessorNumber {
+    group: u16,
+    number: u8,
+    reserved: u8,
+}
+
+pub extern "system" fn SetThreadIdealProcessorEx(
+    thread: *mut c_void,
+    ideal: *const ProcessorNumber,
+    previous: *mut ProcessorNumber,
+) -> i32 {
+    let set = host!("kernel32.dll", "SetThreadIdealProcessorEx": extern "system" fn(*mut c_void, *const ProcessorNumber, *mut ProcessorNumber) -> i32);
+    if ideal.is_null() {
+        return set(thread, ideal, previous);
+    }
+    let asked = unsafe { ideal.read_unaligned() };
+    let target = if asked.group == 0 { ideal_target(u32::from(asked.number)) } else { Ideal::AsItIs };
+    match target {
+        Ideal::AsItIs => set(thread, ideal, previous),
+        Ideal::Host(host) => {
+            note_ideal(u32::from(asked.number), Some(host));
+            let host = ProcessorNumber { number: host as u8, ..asked };
+            set(thread, &host, previous)
+        }
+        Ideal::Kept => {
+            note_ideal(u32::from(asked.number), None);
+            if previous.is_null() {
+                return 1;
+            }
+            let get = host!("kernel32.dll", "GetThreadIdealProcessorEx": extern "system" fn(*mut c_void, *mut ProcessorNumber) -> i32);
+            get(thread, previous)
+        }
+    }
+}
+
+fn cpu_set_mask(sets: &[RankedCpuSet], ids: &[u32]) -> Option<u64> {
+    ids.iter().try_fold(0u64, |mask, &id| {
+        let set = sets.iter().find(|set| set.id == id)?;
+        (set.processor < 64).then(|| mask | 1 << set.processor)
+    })
+}
+
+fn cpu_set_ids(sets: &[RankedCpuSet], mask: u64) -> Vec<u32> {
+    sets.iter().filter(|set| set.processor < 64 && mask >> set.processor & 1 == 1).map(|set| set.id).collect()
+}
+
+pub extern "system" fn SetThreadSelectedCpuSets(thread: *mut c_void, ids: *const u32, count: u32) -> i32 {
+    let set = host!("kernel32.dll", "SetThreadSelectedCpuSets": extern "system" fn(*mut c_void, *const u32, u32) -> i32);
+    let title_mode = bind_plan() == BindPlan::None && mode() == PlacementMode::Title;
+    if ids.is_null() || count == 0 {
+        return if title_mode { set(thread, ids, count) } else { 1 };
+    }
+    let asked = unsafe { std::slice::from_raw_parts(ids, count as usize) };
+    let Some(mask) = cpu_set_mask(cpu_sets(), asked) else {
+        return set(thread, ids, count);
+    };
+    if let Some(sides) = console_sides() {
+        let placed = place_by_side(sides, thread, mask);
+        note_mask("SetThreadSelectedCpuSets", mask, placed, placed.is_some());
+        return i32::from(placed.is_some());
+    }
+    match title_masks(mask) {
+        MaskOutcome::AsItIs => set(thread, ids, count),
+        MaskOutcome::Host(host) => {
+            let given = cpu_set_ids(cpu_sets(), host);
+            let done = set(thread, given.as_ptr(), given.len() as u32);
+            note_mask("SetThreadSelectedCpuSets", mask, Some(host), done != 0);
+            done
+        }
+        MaskOutcome::Dropped => {
+            note_mask("SetThreadSelectedCpuSets", mask, None, true);
+            1
+        }
+    }
+}
+
+pub extern "system" fn SetProcessAffinityMask(process: *mut c_void, mask: usize) -> i32 {
+    let id = host!("kernel32.dll", "GetProcessId": extern "system" fn(*mut c_void) -> u32)(process);
+    if id == 0 || id != host!("kernel32.dll", "GetCurrentProcessId": extern "system" fn() -> u32)() {
+        return host!("kernel32.dll", "SetProcessAffinityMask": extern "system" fn(*mut c_void, usize) -> i32)(process, mask);
+    }
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        tracing::info!(
+            mask = format_args!("{mask:#x}"),
+            "thread placement: the title asks for its process's processors; not passed on, its threads are placed one \
+             by one"
+        )
+    });
+    1
+}
+
+const ATTRIBUTE_GROUP_AFFINITY: usize = 0x0003_0003;
+const ATTRIBUTE_IDEAL_PROCESSOR: usize = 0x0003_0005;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Attribute<T> {
+    Given(T),
+    Dropped,
+    AsItIs,
+}
+
+fn created_affinity(asked: GroupAffinity) -> Attribute<GroupAffinity> {
+    if asked.group != 0 || asked.mask == 0 {
+        return Attribute::AsItIs;
+    }
+    let mask = asked.mask as u64;
+    let given = |host: u64| Attribute::Given(GroupAffinity { mask: host as usize, ..asked });
+    if let Some(sides) = console_sides() {
+        return given(sides.cpus(side_of(mask)));
+    }
+    match bind_plan() {
+        BindPlan::Hard(bound) | BindPlan::Split { title: bound, .. } => given(bound as u64),
+        BindPlan::NoLpe(_) => Attribute::Dropped,
+        BindPlan::None => match title_masks(mask) {
+            MaskOutcome::Host(host) => given(host),
+            MaskOutcome::Dropped => Attribute::Dropped,
+            MaskOutcome::AsItIs => Attribute::AsItIs,
+        },
+    }
+}
+
+fn created_ideal(asked: ProcessorNumber) -> Attribute<ProcessorNumber> {
+    if asked.group != 0 {
+        return Attribute::AsItIs;
+    }
+    match ideal_target(u32::from(asked.number)) {
+        Ideal::Host(host) => Attribute::Given(ProcessorNumber { number: host as u8, ..asked }),
+        Ideal::Kept => Attribute::Dropped,
+        Ideal::AsItIs => Attribute::AsItIs,
+    }
+}
+
+fn kept_value<T: Copy + PartialEq + 'static>(store: &Mutex<Vec<&'static T>>, value: T) -> *const c_void {
+    let mut kept = store.lock().unwrap_or_else(|e| e.into_inner());
+    let at: &'static T = match kept.iter().find(|&&held| *held == value) {
+        Some(&held) => held,
+        None => {
+            let held: &'static T = Box::leak(Box::new(value));
+            kept.push(held);
+            held
+        }
+    };
+    (at as *const T).cast()
+}
+
+pub extern "system" fn UpdateProcThreadAttribute(
+    list: *mut c_void,
+    flags: u32,
+    attribute: usize,
+    value: *const c_void,
+    size: usize,
+    previous: *mut c_void,
+    returned: *mut usize,
+) -> i32 {
+    static GIVEN_AFFINITIES: Mutex<Vec<&'static GroupAffinity>> = Mutex::new(Vec::new());
+    static GIVEN_IDEALS: Mutex<Vec<&'static ProcessorNumber>> = Mutex::new(Vec::new());
+    let update = host!("kernel32.dll", "UpdateProcThreadAttribute": extern "system" fn(*mut c_void, u32, usize, *const c_void, usize, *mut c_void, *mut usize) -> i32);
+    let given = match attribute {
+        ATTRIBUTE_GROUP_AFFINITY if !value.is_null() && size == size_of::<GroupAffinity>() => {
+            let asked = unsafe { value.cast::<GroupAffinity>().read_unaligned() };
+            match created_affinity(asked) {
+                Attribute::Given(host) => {
+                    note_mask("UpdateProcThreadAttribute", asked.mask as u64, Some(host.mask as u64), true);
+                    Attribute::Given(kept_value(&GIVEN_AFFINITIES, host))
+                }
+                Attribute::Dropped => {
+                    note_mask("UpdateProcThreadAttribute", asked.mask as u64, None, true);
+                    Attribute::Dropped
+                }
+                Attribute::AsItIs => Attribute::AsItIs,
+            }
+        }
+        ATTRIBUTE_IDEAL_PROCESSOR if !value.is_null() && size == size_of::<ProcessorNumber>() => {
+            let asked = unsafe { value.cast::<ProcessorNumber>().read_unaligned() };
+            match created_ideal(asked) {
+                Attribute::Given(host) => {
+                    note_ideal(u32::from(asked.number), Some(u32::from(host.number)));
+                    Attribute::Given(kept_value(&GIVEN_IDEALS, host))
+                }
+                Attribute::Dropped => {
+                    note_ideal(u32::from(asked.number), None);
+                    Attribute::Dropped
+                }
+                Attribute::AsItIs => Attribute::AsItIs,
+            }
+        }
+        _ => Attribute::AsItIs,
+    };
+    match given {
+        Attribute::Given(host) => update(list, flags, attribute, host, size, previous, returned),
+        Attribute::Dropped => 1,
+        Attribute::AsItIs => update(list, flags, attribute, value, size, previous, returned),
     }
 }
 
@@ -1314,6 +1856,9 @@ mod audio_tests;
 #[cfg(test)]
 mod ccd_tests;
 
+#[cfg(test)]
+mod mask_tests;
+
 pub(crate) fn module() -> HleModule {
     HleModule {
         name: "placement",
@@ -1326,6 +1871,11 @@ pub(crate) fn module() -> HleModule {
         exports: vec![
             hle_export!(SetThreadGroupAffinity),
             hle_export!(SetThreadAffinityMask),
+            hle_export!(SetThreadIdealProcessor),
+            hle_export!(SetThreadIdealProcessorEx),
+            hle_export!(SetThreadSelectedCpuSets),
+            hle_export!(SetProcessAffinityMask),
+            hle_export!(UpdateProcThreadAttribute),
             hle_export!(CreateThread),
             hle_export!(SetThreadPriority),
             hle_export!(SetProcessPriorityBoost),

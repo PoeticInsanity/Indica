@@ -175,6 +175,7 @@ pub(crate) struct CpuSet {
     pub(crate) class: u8,
     cache: u8,
     parked: bool,
+    rank: u8,
 }
 
 impl CpuSet {
@@ -292,6 +293,21 @@ pub(crate) fn clear_for_thread(id: u32) -> bool {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RankedCpuSet {
+    pub id: u32,
+    pub processor: u8,
+    pub rank: u8,
+}
+
+pub fn ranked_cpu_sets() -> Vec<RankedCpuSet> {
+    system_cpu_sets()
+        .iter()
+        .filter(|s| s.group == 0)
+        .map(|s| RankedCpuSet { id: s.id, processor: s.index, rank: s.rank })
+        .collect()
+}
+
 fn system_cpu_sets() -> Vec<CpuSet> {
     use windows_sys::Win32::System::SystemInformation::{
         CpuSetInformation, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION,
@@ -327,6 +343,7 @@ fn system_cpu_sets() -> Vec<CpuSet> {
                 class: set.EfficiencyClass,
                 cache: set.LastLevelCacheIndex,
                 parked: u32::from(flags) & SYSTEM_CPU_SET_INFORMATION_PARKED != 0,
+                rank: unsafe { set.Anonymous2.SchedulingClass },
             });
         }
         at += entry.Size as usize;

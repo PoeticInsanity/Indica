@@ -606,7 +606,10 @@ pub(crate) mod tally {
     pub(crate) const READS_SKIPPED: usize = 5;
     pub(crate) const RUNS_JOINED: usize = 6;
     pub(crate) const REPEATS_LEFT_OUT: usize = 7;
-    const LEN: usize = 8;
+    pub(crate) const STAGES_NARROWED: usize = 8;
+    pub(crate) const CLAMP_PRELUDES: usize = 9;
+    pub(crate) const CLAMP_WAITS_SAVED: usize = 10;
+    const LEN: usize = 11;
     const LINE_EVERY: u64 = 5;
 
     static TOTALS: [AtomicU64; LEN] = [const { AtomicU64::new(0) }; LEN];
@@ -634,8 +637,10 @@ pub(crate) mod tally {
             target: "coroq_gpu::host",
             "barriers a frame: {:.1} title barrier calls, {:.1} barrier calls handed to the host lists, {:.1} host Barrier \
              calls recorded; {:.1} calls merged into the call before them, {:.1} global entries folded, {:.1} read-to-read \
-             texture entries left out, {:.1} texture entries joined into runs, {:.1} repeats of a pending batch left out \
-             (merging {}, layer waits {}, mixed groups {}, merge of globals {}, reads left out {}, runs {}, repeats {})",
+             texture entries left out, {:.1} texture entries joined into runs, {:.1} repeats of a pending batch left out, \
+             {:.1} title entries given a narrower SyncBefore, {:.1} clamp waits saved in {:.1} clamp preludes \
+             (merging {}, layer waits {}, mixed groups {}, merge of globals {}, reads left out {}, runs {}, repeats {}, \
+             stage prune {}, clamp groups {})",
             t[TITLE_CALLS],
             t[ASKED],
             t[EMITTED],
@@ -644,6 +649,9 @@ pub(crate) mod tally {
             t[READS_SKIPPED],
             t[RUNS_JOINED],
             t[REPEATS_LEFT_OUT],
+            t[STAGES_NARROWED],
+            t[CLAMP_WAITS_SAVED],
+            t[CLAMP_PRELUDES],
             u8::from(super::list_on()),
             u8::from(super::layer_on()),
             u8::from(super::mixed_on()),
@@ -651,6 +659,8 @@ pub(crate) mod tally {
             u8::from(super::skip_reads_on()),
             u8::from(super::runs_on()),
             u8::from(super::repeats_on()),
+            u8::from(super::super::stages::on()),
+            u8::from(crate::submission::indirect::group::on()),
         );
     }
 }

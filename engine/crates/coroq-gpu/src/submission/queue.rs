@@ -41,8 +41,28 @@ struct Queue {
     desc: QueueDesc,
     held: std::sync::Mutex<Vec<Held>>,
     blocked_head: load_stall::Head,
+    owed: [AtomicU64; 2],
 }
 const _: () = assert!(std::mem::offset_of!(Queue, kind) == 0x10);
+
+impl Queue {
+    fn owe(&self, point: [u64; 2]) {
+        for (owed, at) in self.owed.iter().zip(point) {
+            owed.fetch_max(at, Ordering::AcqRel);
+        }
+    }
+
+    fn owes(&self) -> bool {
+        gpu_waits() && self.owed.iter().any(|owed| owed.load(Ordering::Acquire) != 0)
+    }
+
+    fn take_owed(&self) -> [u64; 2] {
+        if !gpu_waits() {
+            return [0; 2];
+        }
+        self.owed.each_ref().map(|owed| owed.swap(0, Ordering::AcqRel))
+    }
+}
 
 enum Held {
     Wait(crate::device::fence::Kept, u64),
@@ -168,12 +188,14 @@ fn submit_in_parts(this: This, lists: &[This]) {
     let grouped = first > 1 && crate::host::late() && {
         let held = lock(&queue(this).held);
         held.is_empty()
+            && !queue(this).owes()
             && host.send_in_groups(&lists[..first], crate::submission::queue::host_queues::host_queue_for(queue(this).kind))
     };
     if grouped {
     } else if first > 0 && crate::host::late() {
         let (taken, order) = crate::submission::list::detach(&lists[..first]);
-        host.execute_late(taken, order, crate::submission::queue::host_queues::host_queue_for(queue(this).kind), [0; 2]);
+        let after = if order.is_empty() { [0; 2] } else { queue(this).take_owed() };
+        host.execute_late(taken, order, crate::submission::queue::host_queues::host_queue_for(queue(this).kind), after);
     } else if first > 0 {
         let now: Vec<_> = lists[..first]
             .iter()
@@ -251,6 +273,90 @@ fn hold(this: This, what: impl FnOnce() -> Held) -> bool {
     true
 }
 
+pub(crate) fn gpu_waits() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let asked = std::env::var("COROQ_QUEUE_WAIT_GPU").is_ok_and(|v| v.trim() == "1");
+        let on = asked && crate::host::late();
+        tracing::info!(
+            on,
+            asked,
+            "queues: a queue's wait for a fence {} (COROQ_QUEUE_WAIT_GPU=1: held until the signal is sent, then a wait \
+             on the card; inert while lists take the card's times)",
+            if on {
+                "is held until the signal that sets it is sent to the card, then given to the card as a host queue wait"
+            } else {
+                "is held on the CPU until the fence reaches its value"
+            }
+        );
+        on
+    })
+}
+
+const WAITS_ON_CARD: usize = 0;
+const WAITS_OWED: usize = 1;
+const WAITS_MET: usize = 2;
+const WAITS_PASSED: usize = 3;
+const WAITS_BEHIND_WRITE: usize = 4;
+
+static CARD_WAITS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+
+fn card_wait(fence: This, value: u64) -> Option<[u64; 2]> {
+    if !gpu_waits() || crate::device::fence::submitted_value(fence) < value {
+        return None;
+    }
+    match crate::host::signal_sent(fence, value) {
+        crate::host::SignalSent::At(point) => Some(point),
+        crate::host::SignalSent::BehindWrite => {
+            CARD_WAITS[WAITS_BEHIND_WRITE].fetch_add(1, Ordering::Relaxed);
+            None
+        }
+        crate::host::SignalSent::Unsent => None,
+    }
+}
+
+fn raise(after: &mut [u64; 2], point: [u64; 2]) {
+    for (a, p) in after.iter_mut().zip(point) {
+        *a = (*a).max(p);
+    }
+}
+
+fn given_to_card(queue: &Queue, held: &mut [Held], point: Option<[u64; 2]>, passed: bool) {
+    let Some(point) = point else {
+        CARD_WAITS[if passed { WAITS_PASSED } else { WAITS_MET }].fetch_add(1, Ordering::Relaxed);
+        return;
+    };
+    CARD_WAITS[WAITS_ON_CARD].fetch_add(1, Ordering::Relaxed);
+    match held.iter_mut().find(|h| matches!(h, Held::Run(..))) {
+        Some(Held::Run(_, _, behind)) => raise(behind, point),
+        _ => {
+            CARD_WAITS[WAITS_OWED].fetch_add(1, Ordering::Relaxed);
+            queue.owe(point);
+        }
+    }
+}
+
+pub(crate) fn card_waits_line(frames: f64) {
+    if !gpu_waits() {
+        return;
+    }
+    let n = CARD_WAITS.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames.max(1.0));
+    if n.iter().all(|&v| v == 0.0) {
+        return;
+    }
+    tracing::debug!(
+        target: "coroq_gpu::host",
+        "queues' fence waits per frame (COROQ_QUEUE_WAIT_GPU): {:.1} given to the card once their signal was sent \
+         ({:.1} of them before the queue's next submission), {:.1} met on the CPU, {:.1} passed at a present unmet; \
+         {:.1} looks found a bottom-of-pipe write still to land before the signal (the wait stays held)",
+        n[WAITS_ON_CARD],
+        n[WAITS_OWED],
+        n[WAITS_MET],
+        n[WAITS_PASSED],
+        n[WAITS_BEHIND_WRITE],
+    );
+}
+
 fn present_drains_all() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -282,11 +388,14 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
             loop {
                 let met = match held.first() {
                     None => break,
-                    Some(Held::Wait(fence, value))
-                        if !all && crate::device::fence::value(fence.this()) < *value =>
-                    {
-                        queue.blocked_head.blocked();
-                        break;
+                    Some(Held::Wait(fence, value)) if crate::device::fence::value(fence.this()) < *value => {
+                        match card_wait(fence.this(), *value) {
+                            None if !all => {
+                                queue.blocked_head.blocked();
+                                break;
+                            }
+                            point => point,
+                        }
                     }
                     Some(Held::Value(wait)) => match value_met(wait) {
                         None if !all => {
@@ -299,7 +408,13 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                     Some(_) => None,
                 };
                 match held.remove(0) {
-                    Held::Wait(..) => queue.blocked_head.released(load_stall::Gate::Fence, all),
+                    Held::Wait(fence, value) => {
+                        queue.blocked_head.released(load_stall::Gate::Fence, all && met.is_none());
+                        if gpu_waits() {
+                            let passed = all && met.is_none() && crate::device::fence::value(fence.this()) < value;
+                            given_to_card(queue, &mut held, met, passed);
+                        }
+                    }
                     Held::Value(wait) => {
                         queue.blocked_head.released(load_stall::Gate::Value, all && met.is_none());
                         if let Some(after) = met
@@ -384,6 +499,9 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                                 order.extend(next_order.into_iter().map(|i| i + base));
                                 after = merged;
                             }
+                            if gpu_waits() && !order.is_empty() {
+                                raise(&mut after, queue.take_owed());
+                            }
                             host.execute_late(lists, order, host_q, after);
                         } else {
                             let _ = after;
@@ -446,6 +564,12 @@ pub(crate) fn held_report() -> Vec<String> {
         };
         let stands = match held.first() {
             None => "nothing".to_string(),
+            Some(Held::Wait(fence, value)) if gpu_waits() => format!(
+                "a wait for the fence {:#x} to reach {value} (now {}, its signal sent to the card up to {})",
+                fence.at(),
+                crate::device::fence::value(fence.this()),
+                crate::device::fence::submitted_value(fence.this())
+            ),
             Some(Held::Wait(fence, value)) => {
                 format!("a wait for the fence {:#x} to reach {value} (now {})", fence.at(), crate::device::fence::value(fence.this()))
             }
@@ -472,6 +596,15 @@ pub(crate) fn held_report() -> Vec<String> {
             count(|h| matches!(h, Held::Run(..))),
             count(|h| matches!(h, Held::Signal(..))),
         ));
+        if queue.owes() {
+            let owed = queue.owed.each_ref().map(|o| o.load(Ordering::Acquire));
+            lines.push(format!(
+                "queue {q:#x} kind {}: its next submission waits on the card for the graphics queue at {} and the compute queue at {}",
+                queue.kind,
+                owed[host_queues::GRAPHICS],
+                owed[host_queues::COMPUTE]
+            ));
+        }
     }
     lines
 }
@@ -521,7 +654,9 @@ pub(crate) extern "system" fn create(
         desc,
         held: Default::default(),
         blocked_head: Default::default(),
+        owed: Default::default(),
     });
+    gpu_waits();
     object::hand_out(QUEUE, queue, iid, &QUEUE_INTERFACES, out)
 }
 

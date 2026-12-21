@@ -252,6 +252,9 @@ fn structure_refusal(error: ShaderError) -> String {
 
 fn emit_program(s: &Subject<'_>, a: &Analysed<'_>, t: &mut Tally, checks: &mut Checks) -> bool {
     t.bump(s.native.stage, Step::Program);
+    if let Some(stage) = shader_replace::stage_name(s.native.stage) {
+        shader_replace::identify_program(s.hash, stage, s.native);
+    }
     emit::take_fired();
     let emitted = emit::emit(
         s.container,

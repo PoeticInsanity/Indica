@@ -5,6 +5,7 @@ mod address;
 mod copy;
 mod facts;
 mod placement;
+pub mod wide;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Swizzle(pub u32);

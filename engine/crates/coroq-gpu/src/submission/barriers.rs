@@ -12,6 +12,7 @@ use crate::host::vendor_profile::{self, Lever};
 pub(crate) mod card_copy;
 pub(crate) mod coalesce;
 pub(crate) mod discard;
+pub(crate) mod stages;
 pub(crate) mod structure_chain;
 pub(crate) mod twin_scope;
 
@@ -1029,11 +1030,19 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             list.twin_out(&read.copies[*at], twin, *sub);
         }
         if !(read.kept.is_empty() && read.textures.is_empty()) {
+            let pruning = stages::on() && read.zeros.is_empty();
+            if pruning {
+                let narrowed = list.list.notes().stages.prune(&mut read.kept, &mut read.textures);
+                coalesce::tally::add(coalesce::tally::STAGES_NARROWED, narrowed);
+            }
             #[cfg(feature = "diagnostics")]
             crate::passes::by(stats::SITE_TITLE);
             discard::record(list, read);
             #[cfg(feature = "diagnostics")]
             count_call_at(list, stats::SITE_TITLE);
+            if pruning {
+                list.list.notes().stages.drained(&read.kept);
+            }
         }
         if forget {
             list.list.contents_may_change();
@@ -1067,6 +1076,9 @@ pub(crate) fn sync_wait(list: &HostList) {
     #[cfg(feature = "diagnostics")]
     crate::passes::by(stats::SITE_SYNC);
     list.list7.global_barrier(ORDER_ALL);
+    if stages::on() {
+        list.list.notes().stages.drained(&[ORDER_ALL]);
+    }
     #[cfg(feature = "diagnostics")]
     count_call_at(list, stats::SITE_SYNC);
 }

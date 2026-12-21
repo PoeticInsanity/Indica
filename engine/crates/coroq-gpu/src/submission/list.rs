@@ -440,6 +440,7 @@ fn cut(this: This, wait: ValueWait) {
     let Some(current) = list.host.as_ref() else {
         return;
     };
+    crate::submission::indirect::group::stop(current);
     if current.untouched() {
         list.gate.push(wait);
         return;
@@ -586,6 +587,40 @@ pub(crate) fn cut_when_long(this: This, units: u64) {
             .replay(host);
         crate::submission::query::take_over(host, open);
         host.add_arc_units(units);
+    }
+}
+
+fn group_clamps(this: This, kind: u32, max: u32, counted: bool) {
+    let list = unsafe { &mut *this.cast_mut().cast::<List>() };
+    let Some(current) = list.host.as_deref() else {
+        return;
+    };
+    if crate::submission::indirect::group::accepting(current)
+        || !list.state.lock().unwrap_or_else(|e| e.into_inner()).clamps_in_parts(kind, max, counted)
+    {
+        return;
+    }
+    let Some(prelude) = fresh_list() else {
+        return;
+    };
+    let Some(fresh) = fresh_list() else {
+        prelude.close();
+        list.earlier.push(Part { waits: Vec::new(), host: prelude });
+        return;
+    };
+    let open = crate::submission::query::hand_over(current);
+    current.close();
+    if let Some(done) = list.host.replace(fresh) {
+        let waits = std::mem::take(&mut list.gate);
+        list.earlier.push(Part { waits, host: done });
+    }
+    let before: *const crate::host::HostList = &*prelude;
+    list.earlier.push(Part { waits: Vec::new(), host: prelude });
+    if let Some(host) = list.host.as_deref() {
+        begin_part(host);
+        list.state.lock().unwrap_or_else(|e| e.into_inner()).replay(host);
+        crate::submission::query::take_over(host, open);
+        crate::submission::indirect::group::opened(host, before);
     }
 }
 
@@ -2408,6 +2443,9 @@ extern "system" fn execute_indirect(
         const MESH: u32 = 10;
         let units = if kind == MESH { crate::host::arc::commands::MESH } else { crate::host::arc::commands::WORK };
         cut_when_long(this, units);
+        if crate::submission::indirect::group::on() {
+            group_clamps(this, kind, max, counter.is_some());
+        }
         with_state(this, |list, s| {
             ran = s.execute_indirect(list, (kind, stride, max), address, counter, address.wrapping_sub(offset));
             if kind != DISPATCH {

@@ -1,4 +1,5 @@
 use super::deferred_record::{Chunk, Command, NativeSection, Stream};
+use super::notes::Notes;
 use super::*;
 use crate::host::lists::finish::Trace;
 use crate::submission::barriers::coalesce::{self, Held};
@@ -66,6 +67,7 @@ pub(crate) struct Recording<T> {
     pub(in crate::host) finish: Option<Arc<Trace>>,
     mesh: Arc<MeshSlot>,
     pending: Arc<PendingBarriers>,
+    notes: Arc<Notes>,
 }
 
 #[derive(Default)]
@@ -233,8 +235,20 @@ impl<T> Recording<T> {
         }
     }
 
+    pub(crate) fn notes(&self) -> &Notes {
+        &self.notes
+    }
+
+    #[track_caller]
+    pub(super) fn here(&self) -> &T {
+        self.park_mesh();
+        self.direct_now(Location::caller());
+        &self.native
+    }
+
     #[track_caller]
     pub(crate) fn lifecycle(&self) -> &T {
+        self.notes.unknown();
         self.contents_may_change();
         let site = Location::caller();
         if let Some(stream) = &self.stream {
@@ -411,6 +425,7 @@ impl<T> Recording<T> {
     }
 
     fn enter_section(&self, site: &'static Location<'static>) -> NativeSection<'_> {
+        self.notes.unknown();
         self.park_mesh();
         if crate::submission::record_workers::wide() {
             NativeSection::enter(self.stream.as_ref(), site)
@@ -424,6 +439,7 @@ impl<T> Recording<T> {
 
     #[track_caller]
     pub(crate) fn external_section(&self) -> NativeSection<'_> {
+        self.notes.unknown();
         self.park_mesh();
         if let Some(stream) = &self.stream
             && stream.capturing()
@@ -481,6 +497,7 @@ impl<T> Deref for Recording<T> {
 
     #[track_caller]
     fn deref(&self) -> &T {
+        self.notes.unknown();
         self.park_mesh();
         self.direct_now(Location::caller());
         &self.native
@@ -498,6 +515,7 @@ impl<T> Drop for Recording<T> {
 impl Recording<ID3D12GraphicsCommandList7> {
     #[track_caller]
     pub(crate) fn global_barrier(&self, barrier: crate::submission::barriers::GlobalBarrier) {
+        self.notes.barrier();
         let _kept = self.keep_contents();
         self.park_mesh();
         coalesce::tally::add(coalesce::tally::ASKED, 1);
@@ -543,6 +561,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let unchanged = Arc::new(AtomicBool::new(false));
         let finish = Trace::for_recording();
         let mesh = Arc::new(MeshSlot::default());
+        let notes = Arc::new(Notes::default());
         let shared = device.map(|d| {
             Arc::new(Candidate {
                 device: d.clone(),
@@ -562,6 +581,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 finish: finish.clone(),
                 mesh: mesh.clone(),
                 pending: pending.clone(),
+                notes: notes.clone(),
             },
             Recording {
                 native: extended.clone(),
@@ -573,6 +593,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 finish,
                 mesh,
                 pending,
+                notes,
             },
         )
     }
@@ -586,6 +607,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     pub(crate) fn begin_direct(&self, markers_open: bool) {
+        self.notes.begin();
         self.mesh_forgotten();
         if !markers_open && let Some(stream) = &self.stream {
             stream.begin();
@@ -657,6 +679,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.work.store(0, Ordering::Release);
         self.unchanged.store(false, Ordering::Relaxed);
         self.mesh_forgotten();
+        self.notes.clear();
         self.pending.discard();
         if let Some(stream) = &self.stream {
             stream.clear();
@@ -787,6 +810,7 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn structure_native(&self) -> &ID3D12GraphicsCommandList {
+        self.notes.unknown();
         self.park_mesh();
         self.direct_prepare(Location::caller());
         self.pending.flush_outside_chain(&self.seven);
@@ -804,6 +828,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     pub(crate) fn defer_structure_barrier(&self, top: bool, access: &Access) {
+        self.notes.barrier();
         self.pending.defer_chain(&self.seven, top, access);
     }
 
