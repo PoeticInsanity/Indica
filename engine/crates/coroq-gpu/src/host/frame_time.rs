@@ -7,7 +7,7 @@ mod wait;
 
 use super::*;
 use crate::diag::load_stall;
-use spans::{Closed, FrameLedger, FrameResult, TimestampRing, SLOTS, SLOT_TIMESTAMPS, Window};
+use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, Times, TimestampRing, Window};
 pub(crate) use wait::Origin;
 use wait::{Calibration, Sent, Totals};
 
@@ -62,7 +62,7 @@ struct Split {
     calibration: Option<Calibration>,
     calibrated: std::time::Instant,
     sends: [[Vec<Sent>; SLOTS]; 2],
-    ticks: Vec<Option<(u64, Origin)>>,
+    ticks: Vec<(Option<u64>, Origin)>,
     totals: Totals,
 }
 
@@ -103,12 +103,11 @@ impl Split {
         crate::host::create_times::submitting_thread();
     }
 
-    fn converted(&mut self, queue: usize, place: usize) -> &[Option<(u64, Origin)>] {
+    fn converted(&mut self, queue: usize, place: usize) -> &[(Option<u64>, Origin)] {
+        let calibration = self.calibration;
+        let ticks = |s: &Sent| calibration.filter(|_| s.counter != 0).map(|c| c.card_ticks(s.counter));
         self.ticks.clear();
-        if let Some(calibration) = &self.calibration {
-            let sends = &self.sends[queue][place];
-            self.ticks.extend(sends.iter().map(|s| (s.counter != 0).then(|| (calibration.card_ticks(s.counter), s.origin))));
-        }
+        self.ticks.extend(self.sends[queue][place].iter().map(|s| (ticks(s), s.origin)));
         &self.ticks
     }
 }
@@ -233,7 +232,7 @@ struct State {
     overlap: Option<overlap::Meter>,
     window: Window,
     frequency: u64,
-    second: ([f64; 2], u32, u32),
+    second: (Times<f64>, u32, u32),
     read: Vec<u64>,
     split: Option<Split>,
 }
@@ -317,7 +316,7 @@ impl Host {
                     overlap,
                     window: Window::default(),
                     frequency,
-                    second: ([0.0; 2], 0, 0),
+                    second: (Times::default(), 0, 0),
                     read: Vec::with_capacity(SLOT_TIMESTAMPS as usize),
                     split: if split_on() { Split::new(&self.queues[GRAPHICS], frequency) } else { None },
                 }))
@@ -341,12 +340,24 @@ impl Host {
 
     pub(super) unsafe fn execute_lists_now(&self, origin: Origin, queue: usize, lists: &[Option<ID3D12CommandList>]) {
         super::fence_state::send_gate("a send to a host queue");
+        self.stamped(origin, queue, lists, |lists| unsafe { self.execute_typed(queue, lists) });
+    }
+
+    pub(super) fn stamped<R>(
+        &self,
+        origin: Origin,
+        queue: usize,
+        lists: &[Option<ID3D12CommandList>],
+        send: impl FnOnce(&[Option<ID3D12CommandList>]) -> R,
+    ) -> R {
         if !lists.is_empty()
             && let Some(timing) = self.frame_time()
         {
             let mut held = lock(timing);
             let state = &mut *held;
-            if let Some(stamped) = state.queues[queue].as_mut()
+            let told_apart = origin != Origin::Generation || state.split.is_some();
+            if told_apart
+                && let Some(stamped) = state.queues[queue].as_mut()
                 && let Some((place, first)) = state.rings[queue].stamp(state.frame)
             {
                 let at = place as u32 * SLOT_TIMESTAMPS + first;
@@ -368,8 +379,7 @@ impl Host {
                         all.push(Some(before));
                         all.extend_from_slice(lists);
                         all.push(Some(behind));
-                        unsafe { self.execute_typed(queue, &all) };
-                        return;
+                        return send(&all);
                     }
                     _ => state.rings[queue].spoil(),
                 }
@@ -378,7 +388,7 @@ impl Host {
         if !lists.is_empty() {
             load_stall::sending(origin.name());
         }
-        unsafe { self.execute_typed(queue, lists) };
+        send(lists)
     }
 
     unsafe fn execute_typed(&self, queue: usize, lists: &[Option<ID3D12CommandList>]) {
@@ -463,7 +473,8 @@ impl Host {
         let (window, second, split, overlap) =
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
-            FrameResult::Measured { frame, busy, span, wait, joined } => {
+            FrameResult::Measured { frame, measure, joined } => {
+                let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 load_stall::card(frame, ended, || {
                     let calibrated = split.as_ref().is_some_and(|s| s.calibration.is_some());
                     load_sample(busy, span, &wait, frequency, joined && calibrated)
@@ -475,13 +486,12 @@ impl Host {
                     split.totals.add(busy, &wait, ms);
                     wait.columns_us(frequency)
                 });
-                let (busy, span) = (busy as f64 * ms, span as f64 * ms);
+                let times = Times { busy, span, neural, generation }.map(|ticks| ticks as f64 * ms);
                 let complete = columns.filter(|_| wait.from_previous);
-                crate::diag::hitch_window::measured(frame, busy, complete);
-                crate::diag::frame_file::card_time(frame, Some(busy), columns);
-                window.measured(busy, span);
-                second.0[0] += busy;
-                second.0[1] += span;
+                crate::diag::hitch_window::measured(frame, times.busy, complete);
+                crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
+                window.measured(times);
+                second.0.add(times);
                 second.1 += 1;
             }
             FrameResult::Missed { frame } => {
@@ -494,7 +504,7 @@ impl Host {
             }
         });
         if let Some(mean) = state.window.frame(std::time::Instant::now()) {
-            crate::overlay::perf::card(mean);
+            crate::overlay::perf::card(mean.map(|m| [m.busy, m.span]));
         }
         drop(held);
         load_stall::report(false);
@@ -506,12 +516,12 @@ pub(super) fn line() {
     let Some(Some(timing)) = TIMING.get() else {
         return;
     };
-    let (totals, overlap, ([busy, span], measured, missed)) = {
+    let (totals, overlap, (times, measured, missed)) = {
         let mut held = lock(timing);
         let wait = held.split.as_mut().and_then(|split| split.totals.line(std::time::Instant::now()));
         let frequency = held.frequency;
         let overlap = held.overlap.as_mut().map(|meter| meter.line(frequency));
-        (wait, overlap, std::mem::replace(&mut held.second, ([0.0; 2], 0, 0)))
+        (wait, overlap, std::mem::take(&mut held.second))
     };
     if let Some(line) = overlap {
         tracing::info!(target: "coroq_gpu::host", "{line}");
@@ -519,16 +529,14 @@ pub(super) fn line() {
     if let Some(wait) = totals {
         tracing::info!(target: "coroq_gpu::host", "{wait}");
     }
-    let n = f64::from(measured);
-    let (busy, span) = if measured > 0 {
-        (format!("{:.1}", busy / n), format!("{:.1}", span / n))
-    } else {
-        ("-".to_owned(), "-".to_owned())
-    };
+    let Times { busy, span, neural, generation } = times.map(|ms| match measured {
+        0 => "-".to_owned(),
+        n => format!("{:.1}", ms / f64::from(n)),
+    });
     tracing::info!(
         target: "coroq_gpu::host",
         "the card's time per frame by its timestamps: {busy} ms busy, {span} ms from the first list to the last; \
-         {measured} frames measured, {missed} not (the title's lists and the layer's own on the host queues; frame \
-         generation's and the copy queue's not counted)",
+         {measured} frames measured, {missed} not (the title's lists and the layer's own on the host queues, DLSS 5's \
+         {neural} ms among them; frame generation's {generation} ms on top of it; the copy queue's not counted)",
     );
 }

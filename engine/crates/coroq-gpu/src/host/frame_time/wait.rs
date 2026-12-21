@@ -13,14 +13,25 @@ pub(crate) enum Origin {
     Object,
     Copies,
     ReadNow,
+    Neural,
+    Generation,
     Other,
 }
 
-pub(crate) const ORIGINS: usize = 7;
+pub(crate) const ORIGINS: usize = 9;
 
 impl Origin {
-    pub(crate) const ALL: [Origin; ORIGINS] =
-        [Origin::Title, Origin::Texture, Origin::Small, Origin::Object, Origin::Copies, Origin::ReadNow, Origin::Other];
+    pub(crate) const ALL: [Origin; ORIGINS] = [
+        Origin::Title,
+        Origin::Texture,
+        Origin::Small,
+        Origin::Object,
+        Origin::Copies,
+        Origin::ReadNow,
+        Origin::Neural,
+        Origin::Generation,
+        Origin::Other,
+    ];
 
     pub(crate) fn name(self) -> &'static str {
         match self {
@@ -30,6 +41,8 @@ impl Origin {
             Origin::Object => "objects",
             Origin::Copies => "copies",
             Origin::ReadNow => "reads",
+            Origin::Neural => "DLSS 5",
+            Origin::Generation => "frame generation",
             Origin::Other => "other",
         }
     }
@@ -64,7 +77,8 @@ impl Calibration {
 pub(crate) struct Call {
     pub start: u64,
     pub end: u64,
-    pub sent: Option<(u64, Origin)>,
+    pub sent: Option<u64>,
+    pub origin: Origin,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,9 +106,14 @@ pub(crate) struct Measure {
     pub span: u64,
     pub end: u64,
     pub wait: Wait,
+    pub neural: u64,
+    pub generation: u64,
 }
 
-pub(crate) fn measure(calls: &mut [Call], idle_since: Option<u64>) -> Option<Measure> {
+pub(crate) fn measure(calls: &mut Vec<Call>, idle_since: Option<u64>) -> Option<Measure> {
+    let time_of = |calls: &[Call], origin| calls.iter().filter(|c| c.origin == origin).map(|c| c.end - c.start).sum();
+    let (neural, generation) = (time_of(calls, Origin::Neural), time_of(calls, Origin::Generation));
+    calls.retain(|c| c.origin != Origin::Generation);
     calls.sort_unstable_by_key(|c| (c.start, c.end));
     let first = calls.first()?.start;
     let (mut from, mut to) = (first, first);
@@ -115,12 +134,12 @@ pub(crate) fn measure(calls: &mut [Call], idle_since: Option<u64>) -> Option<Mea
         if call.start > edge {
             let gap = call.start - edge;
             match call.sent {
-                Some((at, origin)) => {
+                Some(at) => {
                     let unsent = at.saturating_sub(edge).min(gap);
                     wait.unsent += unsent;
                     wait.sent += gap - unsent;
-                    wait.by[origin as usize][0] += unsent;
-                    wait.by[origin as usize][1] += gap - unsent;
+                    wait.by[call.origin as usize][0] += unsent;
+                    wait.by[call.origin as usize][1] += gap - unsent;
                 }
                 None => wait.unknown += gap,
             }
@@ -128,7 +147,7 @@ pub(crate) fn measure(calls: &mut [Call], idle_since: Option<u64>) -> Option<Mea
         edge = edge.max(call.end);
     }
     busy += to - from;
-    Some(Measure { busy, span: last - first, end: last, wait })
+    Some(Measure { busy, span: last - first, end: last, wait, neural, generation })
 }
 
 pub(crate) const PERIOD: Duration = Duration::from_secs(5);
@@ -187,5 +206,52 @@ impl Totals {
             done.unknown / n,
             done.busy / n,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(start: u64, end: u64, sent: u64, origin: Origin) -> Call {
+        Call { start, end, sent: Some(sent), origin }
+    }
+
+    #[test]
+    fn every_origin_has_its_own_place() {
+        for (at, origin) in Origin::ALL.into_iter().enumerate() {
+            assert_eq!(origin as usize, at, "{}", origin.name());
+        }
+    }
+
+    #[test]
+    fn dlss_5_is_in_the_frame_and_frame_generation_beside_it() {
+        let mut calls = vec![
+            call(230, 250, 160, Origin::Generation),
+            call(100, 200, 90, Origin::Title),
+            call(200, 230, 150, Origin::Neural),
+        ];
+        let first = measure(&mut calls, None).unwrap();
+        assert_eq!((first.busy, first.span, first.end), (130, 130, 230));
+        assert_eq!((first.neural, first.generation), (30, 20));
+
+        let behind = measure(&mut vec![call(250, 300, 210, Origin::Title)], Some(first.end)).unwrap();
+        assert_eq!((behind.wait.unsent, behind.wait.sent), (0, 20), "sent while the generation ran");
+        assert_eq!(behind.busy, 50);
+
+        let later = measure(&mut vec![call(400, 450, 390, Origin::Title)], Some(first.end)).unwrap();
+        assert_eq!((later.wait.unsent, later.wait.sent), (160, 10));
+        assert_eq!(measure(&mut vec![call(0, 9, 0, Origin::Generation)], None), None);
+    }
+
+    #[test]
+    fn a_call_without_a_send_time_leaves_an_unknown_gap() {
+        let mut calls = vec![
+            call(10, 20, 0, Origin::Title),
+            Call { start: 30, end: 40, sent: None, origin: Origin::Small },
+        ];
+        let measured = measure(&mut calls, None).unwrap();
+        assert_eq!((measured.busy, measured.wait.unknown), (20, 10));
+        assert_eq!(measured.wait.columns_us(1_000_000), None);
     }
 }

@@ -1241,7 +1241,7 @@ impl State {
             tracing::warn!(%error, "DLSS 5 neural rendering: a list of ours did not record");
             return false;
         }
-        if let Err(error) = host.run_own_over_picture(&own.list, &self.fence, self.sent + 1) {
+        if let Err(error) = host.run_neural(&own.list, &self.fence, self.sent + 1) {
             crate::host::fail_hr(error.code(), format_args!(
                 "DLSS 5 neural rendering: a submitted list could not be tracked ({error})"
             ));

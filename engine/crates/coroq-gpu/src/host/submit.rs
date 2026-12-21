@@ -505,11 +505,12 @@ impl Host {
     }
 
     pub(crate) fn run_own(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
-        self.run_for_present(list, fence, value).map(drop)
+        self.send_own(None, list, fence, value).map(drop)
     }
 
-    pub(crate) fn run_own_over_picture(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
-        self.run_for_present_over_picture(list, fence, value).map(drop)
+    pub(crate) fn run_neural(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
+        let _submitted = self.picture_finished();
+        self.send_own(Some(super::frame_time::Origin::Neural), list, fence, value).map(drop)
     }
 
     pub(crate) fn run_for_present_over_picture(
@@ -518,11 +519,16 @@ impl Host {
         fence: &ID3D12Fence,
         value: u64,
     ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
+        let _submitted = self.picture_finished();
+        self.run_for_present(list, fence, value)
+    }
+
+    fn picture_finished(&self) -> std::sync::MutexGuard<'_, [u64; 2]> {
         let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
-        let _submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
+        let submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
         drop(locking);
         self.graphics_send(crate::submission::queue::host_queues::SEND_LAYER_PASSES, |_| false);
-        self.run_for_present(list, fence, value)
+        submitted
     }
 
     pub(crate) fn nr_adapter(&self) -> Option<windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1> {
@@ -535,21 +541,39 @@ impl Host {
         fence: &ID3D12Fence,
         value: u64,
     ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
+        self.send_own(Some(super::frame_time::Origin::Generation), list, fence, value)
+    }
+
+    fn send_own(
+        &self,
+        timed: Option<super::frame_time::Origin>,
+        list: &ID3D12GraphicsCommandList,
+        fence: &ID3D12Fence,
+        value: u64,
+    ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
+        use super::queue_lock::graphics;
         super::issue::drain(super::issue::Why::Own);
-        super::fence_state::send_gate("a frame generation list");
-        let turn = super::queue_lock::graphics::Turn::begin();
-        unsafe {
-            let one = [Some(list.cast()?)];
-            crate::host::queue_lock::serial(|| self.queues[crate::submission::queue::host_queues::GRAPHICS].ExecuteCommandLists(&one));
-            self.queues[crate::submission::queue::host_queues::GRAPHICS].Signal(fence, value)?;
-        }
+        super::fence_state::send_gate("a list of the layer's own");
+        let at = crate::submission::queue::host_queues::GRAPHICS;
+        let one = [Some(list.cast()?)];
+        let send = |lists: &[Option<ID3D12CommandList>]| {
+            let turn = graphics::Turn::begin();
+            unsafe {
+                crate::host::queue_lock::serial(|| self.queues[at].ExecuteCommandLists(lists));
+                self.queues[at].Signal(fence, value)?;
+            }
+            Ok::<_, windows::core::Error>(turn)
+        };
+        let turn = match timed.filter(|_| !graphics::inside()) {
+            Some(origin) => self.stamped(origin, at, &one, send)?,
+            None => send(&one)?,
+        };
         drain::signalled(drain::Queue::Graphics, fence, value);
-        let graphics = crate::submission::queue::host_queues::GRAPHICS;
         let mark = super::clock::ClockMark::Private(fence.clone(), value);
         if turn.held() {
-            self.card_mark_now(graphics, mark);
+            self.card_mark_now(at, mark);
         } else {
-            self.card_mark(graphics, mark);
+            self.card_mark(at, mark);
         }
         Ok(turn)
     }

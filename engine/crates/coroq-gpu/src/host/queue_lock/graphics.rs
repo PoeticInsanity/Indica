@@ -27,7 +27,7 @@ thread_local! {
     static INSIDE: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(super) fn inside() -> bool {
+pub(in crate::host) fn inside() -> bool {
     INSIDE.get()
 }
 

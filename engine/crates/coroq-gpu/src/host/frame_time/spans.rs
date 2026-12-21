@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use super::wait::{Call, Origin, Wait, measure};
+use super::wait::{Call, Measure, Origin, measure};
 
 pub(crate) const SLOTS: usize = 4;
 
@@ -103,7 +103,7 @@ struct PendingFrame {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameResult {
-    Measured { frame: u64, busy: u64, span: u64, wait: Wait, joined: bool },
+    Measured { frame: u64, measure: Measure, joined: bool },
     Missed { frame: u64 },
 }
 
@@ -143,7 +143,7 @@ impl FrameLedger {
         whole: bool,
         stamps: &[u64],
         longest: u64,
-        sent: &[Option<(u64, Origin)>],
+        sent: &[(Option<u64>, Origin)],
     ) {
         let Some(w) = self.waiting.iter_mut().find(|w| w.frame == frame) else {
             return;
@@ -155,7 +155,8 @@ impl FrameLedger {
             if start == 0 || end < start || end - start > longest {
                 w.whole = false;
             } else {
-                w.spans.push(Call { start, end, sent: sent.get(i).copied().flatten() });
+                let (sent, origin) = sent.get(i).copied().unwrap_or_default();
+                w.spans.push(Call { start, end, sent, origin });
             }
         }
     }
@@ -173,7 +174,7 @@ impl FrameLedger {
                 Some(m) => {
                     *last_end = Some((w.frame, m.end));
                     let joined = idle_since.is_some_and(|end| end <= m.end - m.span);
-                    FrameResult::Measured { frame: w.frame, busy: m.busy, span: m.span, wait: m.wait, joined }
+                    FrameResult::Measured { frame: w.frame, measure: m, joined }
                 }
                 None => FrameResult::Missed { frame: w.frame },
             });
@@ -189,21 +190,48 @@ impl FrameLedger {
 
 pub(crate) const HALF: Duration = Duration::from_millis(500);
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Times<T> {
+    pub busy: T,
+    pub span: T,
+    pub neural: T,
+    pub generation: T,
+}
+
+impl<T> Times<T> {
+    pub(crate) fn map<U>(self, of: impl Fn(T) -> U) -> Times<U> {
+        Times {
+            busy: of(self.busy),
+            span: of(self.span),
+            neural: of(self.neural),
+            generation: of(self.generation),
+        }
+    }
+}
+
+impl Times<f64> {
+    pub(crate) fn add(&mut self, other: Times<f64>) {
+        self.busy += other.busy;
+        self.span += other.span;
+        self.neural += other.neural;
+        self.generation += other.generation;
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Window {
     since: Option<Instant>,
-    sum: [f64; 2],
+    sum: Times<f64>,
     measured: u32,
 }
 
 impl Window {
-    pub(crate) fn measured(&mut self, busy_ms: f64, span_ms: f64) {
-        self.sum[0] += busy_ms;
-        self.sum[1] += span_ms;
+    pub(crate) fn measured(&mut self, ms: Times<f64>) {
+        self.sum.add(ms);
         self.measured += 1;
     }
 
-    pub(crate) fn frame(&mut self, now: Instant) -> Option<Option<[f32; 2]>> {
+    pub(crate) fn frame(&mut self, now: Instant) -> Option<Option<Times<f32>>> {
         let since = *self.since.get_or_insert(now);
         if now.saturating_duration_since(since) < HALF {
             return None;
