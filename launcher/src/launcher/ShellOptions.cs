@@ -518,7 +518,7 @@ internal sealed partial class Shell {
         Opt(prep,T("warmMode"),"live",WarmModeHint(processors),WarmModeChoice());
         Opt(prep,T("prepLevel"),"live",T("prepLevelHint"),LevelChoice());
         if (demo || Precompile.Available) {
-            var now = Btn(T("prepareNow"),delegate { Go("warmup"); },"Button",GlyphOf(0xE945));
+            var now = Btn(T("prepareNow"),delegate { PrepareAllShaders(); OpenShaders(null); },"Button",GlyphOf(0xE945));
             now.IsEnabled = prefs.library.Count > 0 && !working;
             WhilePlaying(now);
             Add(Actions(prep,6),now);
