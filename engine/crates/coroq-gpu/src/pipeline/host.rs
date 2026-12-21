@@ -378,6 +378,7 @@ pub(crate) struct Stage {
     pub(crate) heap_structures: bool,
     pub(crate) quad: bool,
     pub(crate) lean: bool,
+    pub(crate) reads_volatile: bool,
     pub(crate) plan: Plan,
 }
 
@@ -744,6 +745,7 @@ impl HostPipeline {
                     && (!stage_lean || translated.replaced),
                 quad,
                 lean: stage_lean,
+                reads_volatile: any_stage_stores,
                 plan: Plan::of(translated),
             };
             let dwords = t.user_data_dwords();

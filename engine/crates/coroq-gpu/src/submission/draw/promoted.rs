@@ -144,6 +144,17 @@ impl Promoted {
         }
     }
 
+    fn fixed_data_lapsed(&mut self, compute: bool, param: u32, kind: Arg, reads_volatile: bool) -> bool {
+        if reads_volatile && kind != Arg::Cbv {
+            return false;
+        }
+        let set = &mut self.static_set[usize::from(compute)];
+        if set.len() <= param as usize {
+            set.resize(param as usize + 1, StaticEpoch::default());
+        }
+        std::mem::replace(&mut set[param as usize], self.static_epoch) != self.static_epoch
+    }
+
     fn begin_list(&mut self, list_id: u64) {
         if self.raw_list != list_id {
             self.raw_list = list_id;
@@ -244,7 +255,7 @@ impl State {
                 shifts = self.promoted.stage_cache.entry(set, way).promoted_srv_shifts;
                 let mut k = 0;
                 while let Some(&arg) = self.promoted.stage_cache.entry(set, way).args().get(k) {
-                    self.set_static(list, compute, arg.param, arg.kind, arg.value);
+                    self.set_read(list, compute, stage, (arg.param, arg.kind, arg.value));
                     k += 1;
                 }
                 replayed = true;
@@ -309,7 +320,7 @@ impl State {
             let (gpu, bias) = self.promoted_srv_gpu(list, compute, table_slot, entry, max_bytes, &mut steady)?;
             shifts |= shift_bits(srv_idx, bias);
             push(pending, gpu, param, Arg::Srv, steady);
-            self.set_static(list, compute, param, Arg::Srv, gpu);
+            self.set_read(list, compute, stage, (param, Arg::Srv, gpu));
         }
         if let Some(ctx) = ctx {
             self.prepare_table_srv_cache(refresh_key, stage_seq, crate::submission::descriptor::stage::moved());
@@ -324,7 +335,7 @@ impl State {
                 shifts |= shift_bits(shift_idx, bias);
                 let handle = ctx.host.gpu_handle(slot).ptr;
                 push(pending, handle, param, Arg::Table, steady);
-                self.set_static(list, compute, param, Arg::Table, handle);
+                self.set_read(list, compute, stage, (param, Arg::Table, handle));
             }
             if let Some(bundle) = &stage.promoted_bundle {
                 let mut steady = true;
@@ -336,7 +347,7 @@ impl State {
                 };
                 let handle = ctx.host.gpu_handle(first).ptr;
                 push(pending, handle, bundle.param, Arg::Table, steady);
-                self.set_static(list, compute, bundle.param, Arg::Table, handle);
+                self.set_read(list, compute, stage, (bundle.param, Arg::Table, handle));
             }
             for &(shift_idx, table_slot, entry, shape, param) in &stage.promoted_table_uavs {
                 let mut steady = false;
@@ -347,7 +358,7 @@ impl State {
                     return None;
                 };
                 shifts |= shift_bits(shift_idx, bias);
-                self.set_static(list, compute, param, Arg::Table, ctx.host.gpu_handle(slot).ptr);
+                unsafe { self.sent.set(list, compute, param, Arg::Table, ctx.host.gpu_handle(slot).ptr) };
             }
             if let Some(bundle) = &stage.promoted_uav_bundle {
                 let mut steady = false;
@@ -357,7 +368,7 @@ impl State {
                     once!("draw: dropped, no free dynamic descriptor slots for a bundle of promoted table UAVs");
                     return None;
                 };
-                self.set_static(list, compute, bundle.param, Arg::Table, ctx.host.gpu_handle(first).ptr);
+                unsafe { self.sent.set(list, compute, bundle.param, Arg::Table, ctx.host.gpu_handle(first).ptr) };
             }
         }
         for (k, &(table_slot, entry, param)) in stage.promoted_cbvs.iter().enumerate() {
@@ -368,19 +379,13 @@ impl State {
                 return None;
             };
             push(pending, gpu, param, Arg::Cbv, steady);
-            self.set_static(list, compute, param, Arg::Cbv, gpu);
+            self.set_read(list, compute, stage, (param, Arg::Cbv, gpu));
         }
         Some(shifts)
     }
 
-    fn set_static(&mut self, list: &HostList, compute: bool, param: u32, kind: Arg, value: u64) {
-        let epoch = self.promoted.static_epoch;
-        let set = &mut self.promoted.static_set[usize::from(compute)];
-        if set.len() <= param as usize {
-            set.resize(param as usize + 1, StaticEpoch::default());
-        }
-        if set[param as usize] != epoch {
-            set[param as usize] = epoch;
+    fn set_read(&mut self, list: &HostList, compute: bool, stage: &Stage, (param, kind, value): (u32, Arg, u64)) {
+        if self.promoted.fixed_data_lapsed(compute, param, kind, stage.reads_volatile) {
             self.sent.forget(compute, param);
         }
         unsafe { self.sent.set(list, compute, param, kind, value) };

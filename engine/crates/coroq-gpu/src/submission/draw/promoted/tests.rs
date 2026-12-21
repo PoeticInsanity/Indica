@@ -55,6 +55,23 @@ fn shifts_take_two_bits_a_view_and_skip_unshifted_views() {
 }
 
 #[test]
+fn an_argument_lapses_with_the_epoch_unless_its_data_is_declared_volatile() {
+    let mut promoted = Promoted { static_epoch: (1, 0, 0, 0), ..Default::default() };
+    for (kind, reads_volatile, fixed) in [
+        (Arg::Cbv, false, true),
+        (Arg::Cbv, true, true),
+        (Arg::Srv, false, true),
+        (Arg::Srv, true, false),
+        (Arg::Table, false, true),
+        (Arg::Table, true, false),
+    ] {
+        promoted.static_epoch.3 += 1;
+        assert_eq!(promoted.fixed_data_lapsed(true, 7, kind, reads_volatile), fixed);
+        assert!(!promoted.fixed_data_lapsed(true, 7, kind, reads_volatile), "nothing moved since");
+    }
+}
+
+#[test]
 fn stage_sets_spread_over_every_set() {
     let mut seen = [false; PROMOTED_STAGE_SETS];
     for k in 0..4096usize {
