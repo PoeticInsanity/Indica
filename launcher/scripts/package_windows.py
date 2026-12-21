@@ -557,6 +557,50 @@ def release_build():
     return build / PLATFORM / "release"
 
 
+CHANGELOG = "changelog.json"
+CHANGELOG_GROUPS = ("new", "improved", "fixed", "known")
+CHANGELOG_MOST = 2 * 1024 * 1024
+
+
+def interface_languages():
+    text = (ROOT / "src/launcher/InterfaceLanguages.cs").read_text(encoding="utf-8")
+    match = re.search(r"Bundled\s*=\s*\{([^}]*)\}", text)
+    if not match:
+        raise ValueError("no Bundled languages in InterfaceLanguages.cs")
+    return re.findall(r'"([^"]+)"', match.group(1))
+
+
+def changelog(version):
+    data = (ROOT / CHANGELOG).read_bytes()
+    if len(data) > CHANGELOG_MOST:
+        raise ValueError(f"{CHANGELOG} is larger than {CHANGELOG_MOST} bytes")
+    doc = json.loads(data.decode("utf-8"))
+    if (
+        doc.get("format") != "coroq-changelog"
+        or doc.get("version") != 1
+        or doc.get("product") != "coroq"
+        or doc.get("channel") not in ("stable", "beta")
+    ):
+        raise ValueError(f"{CHANGELOG} is not a coroq-changelog version 1 file of a stable or beta channel")
+    releases = doc.get("releases")
+    if not isinstance(releases, list) or not releases or releases[0].get("version") != version:
+        raise ValueError(f"{CHANGELOG} does not start with the notes of {version}")
+    languages = interface_languages()
+    for release in releases:
+        notes = release.get("notes")
+        if not isinstance(notes, dict):
+            raise ValueError(f"{CHANGELOG}: {release.get('version')} has no notes")
+        missing = [code for code in languages if not isinstance(notes.get(code), dict) or not any(notes[code].get(g) for g in CHANGELOG_GROUPS)]
+        if missing:
+            raise ValueError(f"{CHANGELOG}: {release.get('version')} has no notes in {', '.join(missing)}")
+        for code, groups in notes.items():
+            for group in CHANGELOG_GROUPS:
+                for line in groups.get(group) or []:
+                    if not isinstance(line, str) or not line.strip() or "/" in line or "\\" in line or len(line) > 400:
+                        raise ValueError(f"{CHANGELOG}: {release.get('version')} {code}.{group}: a line the launcher would not show: {line!r}")
+    return data
+
+
 def put(archive, name, content):
     path = PurePosixPath(name)
     if path.suffix.casefold() == ".pdb":
@@ -686,6 +730,7 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         raise ValueError("THIRD_PARTY.md must start with THIRD_PARTY_HEAD")
     put(archive, "THIRD_PARTY.md", third_party)
     put(archive, "RELEASE_NOTES.md", (ROOT / "RELEASE_NOTES.md").read_bytes())
+    put(archive, CHANGELOG, changelog(next(p["version"] for p in metadata["packages"] if p["id"] == metadata["resolve"]["root"])))
     put(archive, CLI_DOC, cli_doc())
     for name, data in mcp_docs().items():
         put(archive, name, data)

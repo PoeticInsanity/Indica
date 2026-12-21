@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 FORBIDDEN = (("the benchmark tool's name", re.compile("vi" + "rage", re.IGNORECASE)), ("the word github (a link or not)", re.compile("git" + "hub", re.IGNORECASE)))
-FILES = ("RELEASE_NOTES.md",)
+FILES = ("RELEASE_NOTES.md", "changelog.json")
 FOLDERS = (("docs", "*.md"), ("src/launcher/locales", "*.json"), ("src/launcher/menu", "*.json"))
 
 
