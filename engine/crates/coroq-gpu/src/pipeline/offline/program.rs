@@ -54,6 +54,8 @@ mod tests {
     #[test]
     fn the_program_is_its_file_name_in_lower_case() {
         assert_eq!(name_of(Path::new(r"D:\x\native\Coroq-Engine-znver5.exe")).as_deref(), Some("coroq-engine-znver5.exe"));
+        assert_eq!(name_of(Path::new(r"D:\x\native\COROQ-ENGINE-ZNVER4.EXE")).as_deref(), Some("coroq-engine-znver4.exe"));
+        assert_ne!(name_of(Path::new(r"D:\x\native\coroq-engine-znver4.exe")), name_of(Path::new(r"D:\x\native\coroq-engine-znver5.exe")));
         assert_eq!(name_of(Path::new(r"C:\Users\a\Desktop\b\native\coroq-engine.exe")).as_deref(), Some("coroq-engine.exe"));
         assert_eq!(
             name_of(Path::new(r"D:\one\coroq-engine.exe")),

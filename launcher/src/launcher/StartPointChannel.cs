@@ -65,7 +65,7 @@ internal static class StartPointChannel {
         if (top == null) return null;
         object version = Field(top,"version");
         var list = Field(top,"points") as IList;
-        if (!LegacyNames.Format(Field(top,"format"),Format) || !(version is int) || (int)version != Version || !LegacyNames.IsProduct(Field(top,"product")) ||
+        if (!object.Equals(Field(top,"format"),Format) || !(version is int) || (int)version != Version || !ProductNames.IsProduct(Field(top,"product")) ||
             Field(top,"channel") as string != channel || list == null) return null;
         var catalog = new Catalog { Channel = channel, Generated = Field(top,"generated") as string };
         var ids = new HashSet<string>(StringComparer.Ordinal);

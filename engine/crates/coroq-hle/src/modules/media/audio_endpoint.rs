@@ -1689,8 +1689,8 @@ mod back_51_tests {
 
     #[test]
     fn sides_become_backs_only_when_no_back_is_asked() {
-        assert_eq!(remap_mask_51_back(0x3F | OBJECT_SIDES), Some(0x3F | OBJECT_BACKS));
-        assert_eq!(remap_mask_51_back(0x3F), None);
+        assert_eq!(remap_mask_51_back(0x1F | OBJECT_SIDES), Some(0x1F | OBJECT_BACKS));
+        assert_eq!(remap_mask_51_back(0x1F), None);
         assert_eq!(remap_mask_51_back(OBJECT_SIDES | OBJECT_BACK_LEFT), None);
         assert_eq!(remap_mask_51_back(OBJECT_SIDE_LEFT), None);
         assert_eq!(remap_kind_51_back(OBJECT_SIDE_LEFT, true), OBJECT_BACK_LEFT);

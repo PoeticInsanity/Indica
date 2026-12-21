@@ -51,7 +51,7 @@ internal sealed partial class GraphicsSettings {
                 if (!(e is ArgumentException || e is InvalidOperationException)) throw;
                 return ArcRt.Result.Unchanged;
             }
-            if (fields == null || !LegacyNames.Format(fields.Get("format"),Format)) return ArcRt.Result.Unchanged;
+            if (fields == null || !object.Equals(fields.Get("format"),Format)) return ArcRt.Result.Unchanged;
             object version = fields.Get("version");
             if ((version is int ? (int)version : Version) > Version) return ArcRt.Result.Unchanged;
             object mode = fields.Get(key);

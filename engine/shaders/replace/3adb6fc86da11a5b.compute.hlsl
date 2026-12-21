@@ -2734,11 +2734,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

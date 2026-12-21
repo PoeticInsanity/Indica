@@ -428,8 +428,6 @@ fn main() -> ExitCode {
     if std::env::args_os().nth(1).is_some_and(|s| s == "overlay-shot") {
         return tools::overlay_shot::main();
     }
-    coroq_base::legacy::environment();
-    coroq_base::legacy::folders::move_all();
     let _log_flush = LogFlushGuard;
     coroq_hle::modules::system::lifecycle::shutdown::guard_profile_at_exit();
     if std::env::args_os().nth(1).is_some_and(|s| s == "--watch-shutdown") {
@@ -496,7 +494,6 @@ fn main() -> ExitCode {
     } else {
         coroq_base::logging::init();
     }
-    coroq_base::legacy::log_said();
     if !session && matches!(cli.command, Command::Prepare { .. } | Command::Precompile { .. }) {
         aslr::report();
     }
@@ -526,6 +523,8 @@ fn main() -> ExitCode {
 
 const BUILT_FOR: &str = if cfg!(all(target_feature = "avx512f", target_feature = "avx512vp2intersect")) {
     "znver5 (AMD Zen 5)"
+} else if cfg!(all(target_feature = "avx512f", target_feature = "avx512bf16", target_feature = "sse4a")) {
+    "znver4 (AMD Zen 4)"
 } else if cfg!(target_feature = "avx2") {
     "x86-64-v3"
 } else {

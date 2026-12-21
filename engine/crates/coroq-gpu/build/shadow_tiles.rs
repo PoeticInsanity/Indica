@@ -74,13 +74,13 @@ pub fn build() {
             std::fs::write(path, b"").expect("empty shader");
         }
     };
-    let exact = "KELVAROQ_WAVE64_EXACT";
+    let exact = "COROQ_WAVE64_EXACT";
     let full = sources.join("07c93bfb77fecebb.compute.hlsl");
     compile(&full, "full.dxil", &[exact]);
     compile(
         &full,
         "full_legacy.dxil",
-        &[exact, "KELVAROQ_CUT_SHADOW_ATLAS_ORDER"],
+        &[exact, "COROQ_CUT_SHADOW_ATLAS_ORDER"],
     );
     compile(
         &sources.join("4e816e1ef600ddcf.compute.hlsl"),
@@ -91,14 +91,14 @@ pub fn build() {
         compile(
             &sources.join(format!("{hash}.compute.hlsl")),
             &format!("{hash}_fenced.dxil"),
-            &["KELVAROQ_LDS_FENCES"],
+            &["COROQ_LDS_FENCES"],
         );
     }
     for hash in ["b1eb5db361c10621", "c07823591d4c66c0"] {
         compile(
             &sources.join(format!("{hash}.compute.hlsl")),
             &format!("{hash}_mean.dxil"),
-            &["KELVAROQ_SHADOW_NINE_MEAN"],
+            &["COROQ_SHADOW_NINE_MEAN"],
         );
     }
     compile(&dir.join("probe.hlsl"), "tile_probe.dxil", &[]);

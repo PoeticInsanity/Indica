@@ -214,7 +214,7 @@ internal static class Precompile {
         return args + " --console " + (console == "series-s" ? "series-s" : "series-x") + (manifest != null ? " --manifest \"" + manifest + "\"" : "");
     }
     internal static string ManifestIn(string folder,string console) {
-        return LegacyNames.Manifest(Path.Combine(folder,"manifest"),"pipelines-" + (console == "series-s" ? "series-s" : "series-x"));
+        return ProductNames.ManifestIn(Path.Combine(folder,"manifest"),"pipelines-" + (console == "series-s" ? "series-s" : "series-x"));
     }
     internal const string SharedVariable = "COROQ_WARM_SHARED_COUNT";
     internal static int? SharedCount(string folder,string console) {

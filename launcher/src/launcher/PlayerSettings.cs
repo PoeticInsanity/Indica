@@ -195,7 +195,7 @@ internal static class PlayerSettings {
         try {
             string manifests = i.EngineFolder == null ? null : Path.Combine(i.EngineFolder,"manifest");
             if (manifests != null && Directory.Exists(manifests))
-                foreach (string file in LegacyNames.ManifestFiles(manifests).OrderBy(f => f,StringComparer.Ordinal).Take(8))
+                foreach (string file in ProductNames.ManifestFiles(manifests).OrderBy(f => f,StringComparer.Ordinal).Take(8))
                     using (var s = File.OpenRead(file)) versions["manifest." + Path.GetFileName(file)] = Files.Hash(s).Substring(0,16);
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
         groups.Add(Group("versions",versions,null,root));

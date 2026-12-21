@@ -41,7 +41,6 @@ launcher/licenses/** -text
 *.bin binary
 *.abc binary
 *.cqm binary
-*.kvm binary
 *.cat binary
 *.zip binary
 *.7z binary

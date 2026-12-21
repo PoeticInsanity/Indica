@@ -3,7 +3,7 @@ use coroq_formats::ui_movie::{Still, UiMovie};
 use super::keys::{Glyphs, Keycaps};
 use super::{NotDrawn, Redrawn, icon_sheet, keyboard_copy, playstation_copy};
 
-const CLASS: &str = "kelvaroq.ui.PromptLayers";
+const CLASS: &str = "coroq.ui.PromptLayers";
 const SCRIPT: &[u8] = include_bytes!("live/PromptLayers.abc");
 
 pub(super) fn movie(

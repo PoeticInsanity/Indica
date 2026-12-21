@@ -19,8 +19,8 @@ internal static class EngineSwitches {
         foreach (string raw in text.Split('\n')) {
             string line = raw.EndsWith("\r") ? raw.Substring(0,raw.Length - 1) : raw;
             if (line.Length == 0) continue;
-            if (Off.IsMatch(line) && LegacyNames.IsVariable(line)) {
-                string name = LegacyNames.Variable(line.Substring(0,line.Length - 2));
+            if (Off.IsMatch(line) && ProductNames.IsVariable(line)) {
+                string name = ProductNames.Variable(line.Substring(0,line.Length - 2));
                 if (!names.Contains(name)) names.Add(name);
             } else if (refused != null) refused.Add(line);
         }

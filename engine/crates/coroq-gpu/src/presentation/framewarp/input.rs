@@ -3,24 +3,42 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{LazyLock, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Instant;
+
+const ANCHOR_FRESH_US: u64 = 100_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Mouse {
-    pub pending: [i32; 2],
-    pub taken: [i64; 2],
-    pub per_count: [f32; 2],
-    pub live: bool,
+pub struct MouseAnchor {
+    pub time_us: u64,
+    pub counts: [i32; 2],
+    pub epoch: u64,
+    pub gain: [f64; 2],
 }
 
-static MOUSE_SOURCE: OnceLock<fn() -> Option<Mouse>> = OnceLock::new();
-
-pub fn set_mouse_source(source: fn() -> Option<Mouse>) {
-    let _ = MOUSE_SOURCE.set(source);
+impl MouseAnchor {
+    pub(crate) fn valid(self, now: u64) -> bool {
+        self.time_us != 0 && now.saturating_sub(self.time_us) <= ANCHOR_FRESH_US
+    }
 }
 
-pub(super) fn mouse() -> Option<Mouse> {
-    MOUSE_SOURCE.get().and_then(|read| read())
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Input {
+    pub time_us: u64,
+    pub mouse_us: u64,
+    pub mouse: [i32; 2],
+    pub mouse_phase: [f64; 2],
+    pub anchor: MouseAnchor,
+    pub stick: [f64; 2],
+    pub stick_age_us: u64,
+    pub gameplay: bool,
+    pub first_person: bool,
+    pub vehicle: bool,
+}
+
+static SOURCE: OnceLock<fn() -> Input> = OnceLock::new();
+
+pub fn set_input_source(source: fn() -> Input) {
+    let _ = SOURCE.set(source);
 }
 
 static WANTED: AtomicBool = AtomicBool::new(false);
@@ -35,8 +53,8 @@ pub(super) fn want(on: bool) {
 
 static EPOCH: LazyLock<Instant> = LazyLock::new(Instant::now);
 
-fn micros(at: Instant) -> u64 {
-    at.saturating_duration_since(*EPOCH).as_micros() as u64
+pub fn now_us() -> u64 {
+    (Instant::now().saturating_duration_since(*EPOCH).as_micros() as u64).max(1)
 }
 
 static STICK: AtomicU64 = AtomicU64::new(0);
@@ -50,35 +68,61 @@ pub fn stick(x: f32, y: f32) {
         u64::from(x.to_bits()) | u64::from(y.to_bits()) << 32,
         Relaxed,
     );
-    STICK_AT.store(micros(Instant::now()).max(1), Relaxed);
+    STICK_AT.store(now_us(), Relaxed);
 }
 
-const STICK_FRESH: Duration = Duration::from_millis(100);
+const STICK_FRESH_US: u64 = 100_000;
 
-pub(super) fn stick_at(now: Instant) -> Option<[f32; 2]> {
+fn stick_now(now: u64) -> ([f64; 2], u64) {
     let at = STICK_AT.load(Relaxed);
-    if at == 0 || micros(now).saturating_sub(at) > STICK_FRESH.as_micros() as u64 {
-        return None;
+    let age = now.saturating_sub(at);
+    if at == 0 || age > STICK_FRESH_US {
+        return ([0.0; 2], 0);
     }
     let bits = STICK.load(Relaxed);
-    Some([
-        f32::from_bits(bits as u32),
-        f32::from_bits((bits >> 32) as u32),
-    ])
+    let axis = |b: u32| {
+        let v = f64::from(f32::from_bits(b));
+        if v.is_finite() { v.clamp(-1.0, 1.0) } else { 0.0 }
+    };
+    ([axis(bits as u32), axis((bits >> 32) as u32)], age)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Mark {
-    pub(crate) at: Instant,
-    pub(crate) mouse: Option<Mouse>,
-    pub(crate) stick: Option<[f32; 2]>,
+pub(crate) fn sample() -> Input {
+    let now = now_us();
+    let (stick, stick_age_us) = stick_now(now);
+    let mut input = match SOURCE.get() {
+        Some(read) => read(),
+        None => Input {
+            time_us: now,
+            gameplay: true,
+            ..Input::default()
+        },
+    };
+    if input.time_us == 0 {
+        input.time_us = now;
+    }
+    input.stick = stick;
+    input.stick_age_us = stick_age_us;
+    input
 }
 
-pub(crate) fn mark() -> Mark {
-    let at = Instant::now();
-    Mark {
-        at,
-        mouse: mouse(),
-        stick: stick_at(at),
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_anchor_is_valid_only_while_fresh() {
+        let anchor = MouseAnchor { time_us: 1_000, ..MouseAnchor::default() };
+        assert!(anchor.valid(1_000));
+        assert!(anchor.valid(1_000 + ANCHOR_FRESH_US));
+        assert!(!anchor.valid(1_001 + ANCHOR_FRESH_US));
+        assert!(!MouseAnchor::default().valid(5));
+    }
+
+    #[test]
+    fn without_a_source_the_sample_is_gameplay_with_no_mouse() {
+        let input = sample();
+        assert!(input.time_us != 0);
+        assert_eq!(input.anchor, MouseAnchor::default());
     }
 }

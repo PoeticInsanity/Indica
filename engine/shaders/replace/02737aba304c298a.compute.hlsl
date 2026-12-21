@@ -359,11 +359,11 @@ void comp_main()
     heap_RWByteAddressBuffer(_3499).Store<uint>((min(((_3496 < _3495) ? _3482 : _3496), 2147483584u) >> 2u) * 4 + 0, (6.0f < float(_3476)) ? _3475 : 0u);
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

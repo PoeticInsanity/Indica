@@ -269,6 +269,8 @@
   "formerTaken": "Carpeta antigua no movida: ya existen archivos con el mismo nombre en {0}",
   "formerNoRoom": "Carpeta antigua no movida: espacio insuficiente en {0} (se necesitan {1})",
   "formerFailed": "Carpeta antigua no movida: {0}",
+  "kelvaroqImportTitle": "Importación desde Kelvaroq",
+  "kelvaroqImport": "Ajustes, biblioteca y partidas guardadas copiados.",
   "shortComp": "compilación",
   "shortAbsent": "ausente",
   "shortRefused": "rechazo",

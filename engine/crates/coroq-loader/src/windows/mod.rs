@@ -37,9 +37,6 @@ pub fn load(prepared: &crate::PreparedImage, dir: &Path) -> anyhow::Result<Loade
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let path = dir.join(prepared.file_name());
     store(&path, &prepared.bytes)?;
-    for former in coroq_base::legacy::former_images(&prepared.file_name()) {
-        let _ = std::fs::remove_file(dir.join(former));
-    }
 
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mapped = NonZeroUsize::new(unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), 0) } as usize);

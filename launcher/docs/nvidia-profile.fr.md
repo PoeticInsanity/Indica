@@ -69,7 +69,7 @@ Le résumé tient en une notification : **Profil NVIDIA réappliqué.** ou **Pro
 > [!IMPORTANT]
 > Réparer ne touche jamais une sauvegarde. Chaque dossier `saves` et `storage`, et chaque copie des sauvegardes faite avant un déplacement de dossier, reste en place, avec les dossiers qui le contiennent.
 
-Jamais pris pour une ancienne installation : les dossiers actuels de Coroq, les dossiers choisis dans Paramètres › Stockage, le dossier du lanceur, ceux des jeux et le dossier temporaire de Windows. Rien n'est retiré pendant qu'un moteur tourne (**Anciennes installations non retirées : un moteur tourne.**). Chaque dossier est revérifié juste avant son retrait, et un fichier occupé reste (**Retrait incomplet, fichiers occupés : 1.**).
+Jamais pris pour une ancienne installation : les dossiers actuels de Coroq, les dossiers de Kelvaroq dont Coroq importe les données, les dossiers choisis dans Paramètres › Stockage, le dossier du lanceur, ceux des jeux et le dossier temporaire de Windows. Rien n'est retiré pendant qu'un moteur tourne (**Anciennes installations non retirées : un moteur tourne.**). Chaque dossier est revérifié juste avant son retrait, et un fichier occupé reste (**Retrait incomplet, fichiers occupés : 1.**).
 
 ## Le fichier du cache de shaders du pilote
 

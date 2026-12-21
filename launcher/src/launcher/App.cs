@@ -102,31 +102,47 @@ internal static class Product {
     internal sealed class Receipt { public string revision { get; set; } public string name { get; set; } public string patched_tree { get; set; } public Patch[] patches { get; set; }
         public string cache_digest { get; set; } }
     internal const string Zen5Engine = "coroq-engine-znver5.exe";
-    internal static readonly string[] EngineNames = {"coroq-engine.exe",Zen5Engine};
+    internal const string Zen4Engine = "coroq-engine-znver4.exe";
+    internal static readonly string[] EngineNames = {"coroq-engine.exe",Zen5Engine,Zen4Engine};
     internal const string CpuVariant = "COROQ_CPU_VARIANT";
     [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.ApplicationDirectory
         | System.Runtime.InteropServices.DllImportSearchPath.System32)]
     [System.Runtime.InteropServices.DllImport("coroq_simd.dll",ExactSpelling = true)] static extern uint coroq_cpu_zen5();
-    static int cpuZen5 = -1;
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.ApplicationDirectory
+        | System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [System.Runtime.InteropServices.DllImport("coroq_simd.dll",ExactSpelling = true)] static extern uint coroq_cpu_zen4();
+    static int cpuZen5 = -1, cpuZen4 = -1;
     internal static int CpuZen5 {
         get {
             if (cpuZen5 >= 0) return cpuZen5;
-            int bits = 0;
-            try {
-                uint read = coroq_cpu_zen5();
-                if ((read & 0x80000000u) != 0) bits = (int)(read & 3);
-            } catch (Exception e) {
-                if (!(e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)) throw;
-            }
-            return cpuZen5 = bits;
+            return cpuZen5 = CpuBits(() => coroq_cpu_zen5());
         }
     }
-    internal static string EnginePick(string asked,int cpu,bool zen5File) {
-        if (!zen5File || (cpu & 2) == 0) return EngineNames[0];
+    internal static int CpuZen4 {
+        get {
+            if (cpuZen4 >= 0) return cpuZen4;
+            return cpuZen4 = CpuBits(() => coroq_cpu_zen4());
+        }
+    }
+    static int CpuBits(Func<uint> probe) {
+        int bits = 0;
+        try {
+            uint read = probe();
+            if ((read & 0x80000000u) != 0) bits = (int)(read & 3);
+        } catch (Exception e) {
+            if (!(e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException)) throw;
+        }
+        return bits;
+    }
+    internal static string EnginePick(string asked,int zen5,bool zen5File,int zen4,bool zen4File) {
+        bool five = zen5File && (zen5 & 2) != 0, four = zen4File && (zen4 & 2) != 0;
         string word = (asked ?? "").Trim().ToLowerInvariant();
         if (word == "x86-64-v3") return EngineNames[0];
-        if (word == "znver5") return Zen5Engine;
-        return (cpu & 1) != 0 ? Zen5Engine : EngineNames[0];
+        if (word == "znver5") return five ? Zen5Engine : EngineNames[0];
+        if (word == "znver4") return four ? Zen4Engine : EngineNames[0];
+        if (five && (zen5 & 1) != 0) return Zen5Engine;
+        if (four && (zen4 & 1) != 0) return Zen4Engine;
+        return EngineNames[0];
     }
     internal static EngineState Engines() {
         var state = EngineState.None;
@@ -186,8 +202,8 @@ internal static class Product {
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [System.Runtime.InteropServices.DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process,int infoClass,ref ExtendedBasicInformation info,int size,out int length);
     internal static string EngineIn(string folder) {
-        bool zen5 = File.Exists(Path.Combine(folder,Zen5Engine));
-        return Path.Combine(folder,EnginePick(Environment.GetEnvironmentVariable(CpuVariant),zen5 ? CpuZen5 : 0,zen5));
+        bool zen5 = File.Exists(Path.Combine(folder,Zen5Engine)), zen4 = File.Exists(Path.Combine(folder,Zen4Engine));
+        return Path.Combine(folder,EnginePick(Environment.GetEnvironmentVariable(CpuVariant),zen5 ? CpuZen5 : 0,zen5,zen4 ? CpuZen4 : 0,zen4));
     }
     internal static Receipt Build() {
         var file = Path.Combine(Base,"native","build.json");
@@ -353,7 +369,6 @@ internal static class Session {
 }
 internal static class App {
     [STAThread] internal static int Main(string[] args) {
-        LegacyNames.Environment();
 #if COROQ_PC_BIND
         if (args.Length == 2 && args[0] == "--verify-setup")
             return TesterBuild.VerifyStage(args[1]) ? 0 : 1;
@@ -362,13 +377,13 @@ internal static class App {
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
         if (args.Length >= 2 && args[0] == "--stand-in-engine") return Checks.StandInEngine(args);
         if (args.Length == 1 && args[0] == "--rebar-probe") { try { return RebarProbe.Run(); } catch (Exception) { return 1; } }
-        if (!(args.Length == 2 && args[0] == "--self-test") && !(args.Length > 0 && args[0] == "--ui-demo")) LegacyFolders.Move(Product.Roaming,Product.Local);
+        if (!(args.Length == 2 && args[0] == "--self-test") && !(args.Length > 0 && args[0] == "--ui-demo")) KelvaroqImport.Run(Product.Roaming,Product.Local);
         Cli.Request cliRun = null;
         string[] cliArgs = null;
         if (args.Length > 0 && args[0] == "--cli") {
             Cli.AttachParent();
             Cli.Utf8Console();
-            foreach (string line in LegacyNames.Shown) Console.Error.WriteLine(line);
+            foreach (string line in KelvaroqImport.Said) Console.Error.WriteLine(line);
             string usage;
             cliRun = Cli.Parse(args.Skip(1).ToArray(),out usage);
             Cli.AsJson = cliRun != null && cliRun.Json;
@@ -380,7 +395,7 @@ internal static class App {
             string cliHome;
             try { string unwritable; cliHome = Home(RoamingHome,out unwritable); }
             catch (Problem p) { return CliFailure(cliRun,p); }
-            LogLegacy(cliHome);
+            LogImport(cliHome);
             int gate;
             try { gate = CliGate.Pass(cliRun,cliHome,args.Skip(1).ToArray()); }
             catch (Exception ex) { if (!(ex is Problem || Diagnostics.Unavailable(ex))) throw; return CliFailure(cliRun,ex,false); }
@@ -434,7 +449,7 @@ internal static class App {
         try {
             if (!demo && !test) try { locale = new Locale(GraphicsSettings.LanguageIn(home) ?? "en"); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
             if (!demo && !test && !dump) home = Home(home,out refused);
-            if (!demo && !test) LogLegacy(home);
+            if (!demo && !test) LogImport(home);
             if (dump) {
                 var settings = Preferences.LoadForReport(home);
                 locale = new Locale(settings.language);
@@ -629,9 +644,9 @@ internal static class App {
             w.InvalidateVisual();
         }
     }
-    static void LogLegacy(string home) {
-        foreach (string line in LegacyNames.Said) Diagnostics.LauncherLog(home,line);
-        LegacyNames.Said.Clear();
+    static void LogImport(string home) {
+        foreach (string line in KelvaroqImport.Said) Diagnostics.LauncherLog(home,line);
+        KelvaroqImport.Said.Clear();
     }
     static void OfferCrash(Exception ex,string where,Locale locale) {
         string path = LogFiles.LauncherCrash(ex,where);

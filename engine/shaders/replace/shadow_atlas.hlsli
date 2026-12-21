@@ -1,4 +1,4 @@
-#ifdef KELVAROQ_CUT_SHADOW_ATLAS_ORDER
+#ifdef COROQ_CUT_SHADOW_ATLAS_ORDER
 #define ATLAS_PACK(amplitude, category) (((category) << 6u) | (amplitude))
 #define ATLAS_STORED(value) sqrt(value)
 #define ATLAS_AMPLITUDE(word) (63u & (word))

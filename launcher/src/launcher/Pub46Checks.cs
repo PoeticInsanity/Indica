@@ -76,7 +76,7 @@ internal static class Pub46Checks {
     internal static byte[] DesktopProgram(int seed) {
         var head = new byte[4096];
         new Random(seed).NextBytes(head);
-        head = head.Concat(Encoding.ASCII.GetBytes("KELVAROQ-BUILD-PQ1[" + new string(' ',TesterField.Size) + "]KV-END")).ToArray();
+        head = head.Concat(Encoding.ASCII.GetBytes("COROQ-BUILD-PQ1[" + new string(' ',TesterField.Size) + "]CQ-END")).ToArray();
         return head.Concat(Encoding.ASCII.GetBytes("end of the program")).ToArray();
     }
     internal static string Claim(char c,string version = Older) {

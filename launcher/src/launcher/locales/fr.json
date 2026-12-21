@@ -269,6 +269,8 @@
   "formerTaken": "Ancien dossier non déplacé : des fichiers du même nom existent dans {0}",
   "formerNoRoom": "Ancien dossier non déplacé : place insuffisante sur {0} ({1} requis)",
   "formerFailed": "Ancien dossier non déplacé : {0}",
+  "kelvaroqImportTitle": "Importation depuis Kelvaroq",
+  "kelvaroqImport": "Réglages, bibliothèque et sauvegardes copiés.",
   "shortComp": "compilation",
   "shortAbsent": "absent",
   "shortRefused": "refus",

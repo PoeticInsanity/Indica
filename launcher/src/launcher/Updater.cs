@@ -44,14 +44,14 @@ internal static class Updater {
             return Path.Combine(local,"Coroq","updates");
         }
     }
-    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","coroq_pq.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-watch.exe","CoroqSetup.exe"};
+    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","coroq_pq.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","CoroqSetup.exe"};
 
     internal static string HashFile(string path) { using (var s = File.OpenRead(path)) return Files.Hash(s); }
 
     internal static List<string> Shipped(string install) {
         var list = new List<string>();
         try {
-            string path = LegacyNames.FileList(install);
+            string path = ProductNames.FileListIn(install);
             if (path == null) return list;
             var data = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path,Encoding.UTF8));
             object files;
@@ -161,7 +161,7 @@ internal static class Updater {
         var r = store.Ready(tag);
         if (r == null || r.installer != null) return "nothing";
         r.helper = Process.GetCurrentProcess().Id; store.Save(r);
-        string main = LegacyNames.Launcher(r.install);
+        string main = ProductNames.LauncherIn(r.install);
         var until = DateTime.UtcNow.AddSeconds(30);
         while (!Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
         try { Apply(r,store); }
@@ -214,14 +214,14 @@ internal static class Updater {
     internal static void StopFolder(string install) {
         string root = Path.GetFullPath(install).TrimEnd('\\');
         foreach (var engine in Product.EngineNames) ProcessTree.QuitFile(Path.Combine(root,"native",engine),ProcessTree.QuitWait,Say);
-        foreach (var file in LegacyNames.Programs)
+        foreach (var file in ProductNames.Programs)
             ProcessTree.StopFile(Path.Combine(root,file),10000);
     }
 
     internal static int Helper(string expected,int launcher,string tag) {
         var store = new UpdateStore(Root,expected);
         if (!Files.Names.Equals(store.Helper,Product.Base.TrimEnd('\\'))) return 2;
-        string outcome = Run(store,tag,launcher,install => Process.Start(new ProcessStartInfo(LegacyNames.Launcher(install)) { UseShellExecute = false, WorkingDirectory = install }),
+        string outcome = Run(store,tag,launcher,install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),
             TimeSpan.FromSeconds(ConfirmSeconds));
         return outcome == "confirmed" ? 0 : 2;
     }

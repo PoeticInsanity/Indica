@@ -6,7 +6,7 @@ namespace Coroq {
 internal sealed class SetupProfile : IDisposable {
     readonly List<FileStream> locks = new List<FileStream>();
     readonly SetupTarget target;
-    LegacyUpdate pending;
+    StagedUpdate pending;
 
     SetupProfile(SetupTarget target) {
         this.target = target;
@@ -21,7 +21,7 @@ internal sealed class SetupProfile : IDisposable {
             foreach (string folder in Installed.LockFolders()) profile.Reserve(folder);
             if (Installed.ProfileChecks) new Installed { Location = target.Folder }.RequireStopped();
             profile.CheckReserved();
-            profile.pending = LegacyUpdate.Inspect(target);
+            profile.pending = StagedUpdate.Inspect(target);
             return profile;
         } catch {
             profile.Dispose();
@@ -49,7 +49,7 @@ internal sealed class SetupProfile : IDisposable {
 
     internal void BeforeCopy() {
         CheckReserved();
-        var current = LegacyUpdate.Inspect(target);
+        var current = StagedUpdate.Inspect(target);
         if (pending == null ? current != null : !pending.Unchanged(current))
             throw new SetupProblem("failInUse");
     }

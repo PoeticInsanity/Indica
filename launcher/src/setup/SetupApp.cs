@@ -135,7 +135,6 @@ internal static class SetupApp {
                 choice.Verify(installed);
                 SetupScope.Personalize(installed.Location,true);
                 profile.Retire(installed,payload.version);
-                if (!workerCopy) LegacyFiles.Remove();
                 profile.Dispose();
                 if (!SetupPlaces.TestMode && pass.Contains("/relaunch",StringComparer.OrdinalIgnoreCase)) {
                     Installed.RequireIdleProfile();
@@ -166,7 +165,6 @@ internal static class SetupApp {
                         SetupScope.Personalize(target.Location,true);
 #endif
                         if (profile != null) profile.Retire(target,payload.version);
-                        if (!workerCopy) LegacyFiles.Remove();
                         if (profile != null) profile.Dispose();
                         if (relaunch && !SetupPlaces.TestMode && !SetupPlaces.Elevated) {
                             Installed.RequireIdleProfile();

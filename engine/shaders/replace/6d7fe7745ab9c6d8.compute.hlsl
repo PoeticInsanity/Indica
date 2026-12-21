@@ -11465,7 +11465,7 @@ void comp_main()
                                 _29035 = _31348;
                             }
                             float _29043 = mad(asfloat(_29035), float(_245), float(_244));
-#ifdef KELVAROQ_CUT_REFLECTION_RECORDS
+#ifdef COROQ_CUT_REFLECTION_RECORDS
                             precise float _29044 = 3.0f * _29043;
                             uint _29048 = uint((_29043 == 0.0f) ? 0.0f : _29044);
 #else
@@ -11734,7 +11734,7 @@ void comp_main()
         _29451 = 65535u;
     }
     uint4 _29451_lanes = WaveMatch(_29451);
-    if ((65535u != _29451) && (firstbitlow(_29451_lanes.x) == (WaveGetLaneIndex() & (KELVAROQ_HOST_WAVE - 1u))))
+    if ((65535u != _29451) && (firstbitlow(_29451_lanes.x) == (WaveGetLaneIndex() & (COROQ_HOST_WAVE - 1u))))
     {
         uint _29492;
         uint tl_171_352 = _50.Load<uint>(((((_171 + 352u) >> 5u) << 2u) >> 2u) * 4 + 0);
@@ -11744,7 +11744,7 @@ void comp_main()
         h_uav_raw_171_352.InterlockedAdd(shifted_by(sh_171_352, (min((_29451 * 4u), 2147483584u) >> 2u) * 4 + 0), countbits(_29451_lanes.x), _29492);
     }
     uint4 _29450_lanes = WaveMatch(_29450);
-    if ((65535u != _29450) && (firstbitlow(_29450_lanes.x) == (WaveGetLaneIndex() & (KELVAROQ_HOST_WAVE - 1u))))
+    if ((65535u != _29450) && (firstbitlow(_29450_lanes.x) == (WaveGetLaneIndex() & (COROQ_HOST_WAVE - 1u))))
     {
         uint _29542;
         uint tl_171_480 = _50.Load<uint>(((((_171 + 480u) >> 5u) << 2u) >> 2u) * 4 + 0);
@@ -11755,11 +11755,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

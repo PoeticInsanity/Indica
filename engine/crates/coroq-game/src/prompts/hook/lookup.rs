@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::{Pictures, WIRING};
 
-const PROBE: &[u8] = b"kelvaroq.ui.PromptFamily";
+const PROBE: &[u8] = b"coroq.ui.PromptFamily";
 
 pub static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
 

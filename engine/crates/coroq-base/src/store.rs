@@ -23,7 +23,6 @@ pub const MARKER_VERSION: u32 = 1;
 const MIGRATE_LOCK_WAIT: Duration = Duration::from_secs(60);
 
 const COPYING: &str = ".coroq-copying-";
-const FORMER_COPYING: [&str; 2] = [".coroq-copying-", ".kelvaroq-copying-"];
 
 #[cfg(not(windows))]
 const ABANDONED_AFTER: Duration = Duration::from_secs(60);
@@ -238,9 +237,7 @@ fn marker_line() -> String {
 
 pub fn migrated(pipelines: &Path) -> bool {
     fs::read_to_string(pipelines.join(MARKER)).is_ok_and(|text| {
-        text.lines().next().is_some_and(|line| {
-            crate::legacy::STORE_MARKERS.iter().any(|marker| line == format!("{marker} {MARKER_VERSION}"))
-        })
+        text.lines().next().is_some_and(|line| line == marker_line())
     })
 }
 
@@ -325,7 +322,7 @@ fn copy_checked(mine: &Path, theirs: &Path) -> io::Result<()> {
 
 fn scratch(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
-    name.starts_with(".tmp-") || name.starts_with(COPYING) || FORMER_COPYING.iter().any(|former| name.starts_with(former)) || name.ends_with(".tmp")
+    name.starts_with(".tmp-") || name.starts_with(COPYING) || name.ends_with(".tmp")
 }
 
 fn entries(dir: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {

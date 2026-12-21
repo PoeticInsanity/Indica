@@ -8052,7 +8052,7 @@ void comp_main()
                                 _15271 = _16762;
                             }
                             float _15279 = mad(asfloat(_15271), float(_241), float(_240));
-#ifdef KELVAROQ_CUT_REFLECTION_RECORDS
+#ifdef COROQ_CUT_REFLECTION_RECORDS
                             precise float _15280 = 3.0f * _15279;
                             uint _15284 = uint((_15279 == 0.0f) ? 0.0f : _15280);
 #else
@@ -8426,11 +8426,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

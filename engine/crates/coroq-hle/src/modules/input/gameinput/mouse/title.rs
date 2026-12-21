@@ -107,7 +107,7 @@ unsafe fn install_camera(base: usize, hooks: &MouseHooks) {
     match unsafe { callhook::hook_entry(base + f.rva, f.entry, look_entered) } {
         Ok(()) => {
             CAMERA_HOOKED.store(true, Ordering::Release);
-            coroq_gpu::presentation::framewarp::input::set_mouse_source(super::warp_mouse);
+            coroq_gpu::presentation::framewarp::input::set_input_source(super::warp_input);
             tracing::info!(at = format_args!("title+{:#x}", f.rva), "mouse: the camera turned one to one by the captured mouse");
         }
         Err(e) => tracing::warn!("mouse: no camera hook (its entry is not the code expected: {e}); its motion is the stick"),

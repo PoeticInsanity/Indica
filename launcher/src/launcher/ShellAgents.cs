@@ -96,7 +96,7 @@ internal sealed partial class Shell {
             if (!AgentStore.IsBackup(pick) || !all.Contains(pick)) return Cli.Fail(r.Backup != null && !AgentStore.IsBackup(r.Backup) ? Cli.Usage : Cli.NoGame,AgentStore.IsBackup(pick) ? "not_found" : "bad_id","no such backup: " + pick);
             string source = Path.Combine(backups,pick + ".json"), saved;
             try { saved = Confined.ReadText(home,source,Confined.MostSettings); } catch (Exception e) { if (!(e is InvalidDataException || Diagnostics.Unavailable(e))) throw; saved = null; }
-            bool absent = saved != null && LegacyNames.Current(saved.Trim()) == Absent;
+            bool absent = saved != null && saved.Trim() == Absent;
             if (!absent && saved != null) {
                 Confined.WriteText(home,GraphicsSettings.PathIn(work),saved);
                 var read = GraphicsSettings.LoadFile(GraphicsSettings.PathIn(work));

@@ -73,6 +73,9 @@ codegen-units = 1
 [profile.release-znver5]
 inherits = "release"
 
+[profile.release-znver4]
+inherits = "release"
+
 [profile.diag]
 inherits = "release"
 lto = "thin"

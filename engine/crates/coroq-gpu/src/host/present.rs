@@ -562,7 +562,9 @@ impl Host {
                     generating: streamline || xefg || crate::presentation::framegen::fsrswap::taken(),
                 },
             );
-            let composed: &ID3D12Resource = warped.as_ref().unwrap_or(texture);
+            let composed: &ID3D12Resource = warped.as_ref().map_or(texture, |w| &w.texture);
+            let composed_format = warped.as_ref().map_or(scene_format, |w| w.format);
+            let whole = whole && composed_format == scene_format;
             let reads = if whole { crate::submission::barriers::ACCESS_COPY_SOURCE } else { crate::submission::barriers::ACCESS_SHADER_RESOURCE };
             let (mut read, mut unread) = crate::submission::barriers::bracket(shown, reads);
             for plane in &over {
@@ -593,7 +595,7 @@ impl Host {
                 if lit {
                     use crate::presentation::planes::Lit;
                     crate::presentation::planes::bars(self, list, target, &layout);
-                    let scene = Lit { texture: composed, viewed: scene_format, space: scene_space };
+                    let scene = Lit { texture: composed, viewed: composed_format, space: scene_space };
                     let interface = over.first().map(|plane| Lit {
                         texture: &plane.0.texture,
                         viewed: plane.1,
@@ -603,7 +605,7 @@ impl Host {
                 } else {
                     if !whole {
                         crate::presentation::planes::bars(self, list, target, &layout);
-                        crate::presentation::planes::record(self, list, target, &layout, format, composed, scene_format, false);
+                        crate::presentation::planes::record(self, list, target, &layout, format, composed, composed_format, false);
                     }
                     for plane in &over {
                         crate::presentation::planes::record(self, list, target, &layout, format, &plane.0.texture, plane.1, true);

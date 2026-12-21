@@ -25,10 +25,9 @@ enum Form {
 }
 
 const SERVER: &str = "coroq";
-const FORMER_SERVERS: [&str; 1] = ["coroq"];
 
 fn ours_named(name: &str) -> bool {
-    name == SERVER || FORMER_SERVERS.contains(&name)
+    name == SERVER
 }
 
 pub struct Client {
@@ -945,37 +944,6 @@ mod tests {
         assert_eq!(v["mcpServers"]["other"]["command"], "o.exe");
         assert_eq!(v["zeta"], 1);
         assert_eq!(run(&h, "cursor", true).ok().unwrap().status, "absent");
-    }
-
-    #[test]
-    fn the_former_coroq_entry_gives_way_to_coroq() {
-        let h = home("former");
-        let folder = h.root.join(".cursor");
-        std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("mcp.json");
-        std::fs::write(&file, "{\"mcpServers\": {\"coroq\": {\"command\": \"C:\\\\Coroq\\\\coroq.exe\", \"args\": [\"mcp\"]}, \"other\": {\"command\": \"o.exe\"}}}").unwrap();
-        assert!(!installed(find("cursor").unwrap(), &h.homes));
-        let done = run(&h, "cursor", false).ok().unwrap();
-        assert_eq!(done.status, "updated");
-        assert!(done.backup.as_deref().is_some_and(Path::is_file));
-        let v: Value = serde_json::from_str(&read(&file)).unwrap();
-        assert!(v["mcpServers"].get("coroq").is_none());
-        assert_eq!(v["mcpServers"]["coroq"], json!({"command": EXE, "args": ["mcp"]}));
-        assert_eq!(v["mcpServers"]["other"]["command"], "o.exe");
-        assert!(read(&file).find("\"coroq\"") < read(&file).find("\"other\""));
-        assert_eq!(run(&h, "cursor", false).ok().unwrap().status, "unchanged");
-        std::fs::write(&file, "{\"mcpServers\": {\"coroq\": {\"command\": \"coroq.exe\"}}}").unwrap();
-        assert_eq!(run(&h, "cursor", true).ok().unwrap().status, "removed");
-        assert!(serde_json::from_str::<Value>(&read(&file)).unwrap()["mcpServers"].get("coroq").is_none());
-        let codex = h.root.join(".codex");
-        std::fs::create_dir_all(&codex).unwrap();
-        let toml = codex.join("config.toml");
-        std::fs::write(&toml, "model = \"x\"\n\n[mcp_servers.coroq]\ncommand = \"coroq.exe\"\nargs = [\"mcp\"]\n").unwrap();
-        assert!(!installed(find("codex").unwrap(), &h.homes));
-        assert_eq!(run(&h, "codex", false).ok().unwrap().status, "updated");
-        let text = read(&toml);
-        assert!(text.starts_with("model = \"x\"\n\n[mcp_servers.coroq]\n") && !text.contains("coroq"), "{text}");
-        assert!(installed(find("codex").unwrap(), &h.homes));
     }
 
     #[test]

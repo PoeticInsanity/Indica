@@ -4,7 +4,7 @@
 #[cfg(windows)]
 mod adapters;
 #[cfg(windows)]
-mod cpu_zen5;
+mod cpu_zen;
 #[cfg(windows)]
 mod hardware;
 

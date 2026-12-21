@@ -22,7 +22,7 @@ pub(super) struct Motion {
     pub(super) reset: bool,
 }
 
-type M4 = [[f64; 4]; 4];
+pub(crate) type M4 = [[f64; 4]; 4];
 
 fn mul(a: &M4, b: &M4) -> M4 {
     let mut out = [[0.0; 4]; 4];
@@ -34,20 +34,57 @@ fn mul(a: &M4, b: &M4) -> M4 {
     out
 }
 
-pub(super) fn single(m: &M4) -> [[f32; 4]; 4] {
+pub(crate) fn single(m: &M4) -> [[f32; 4]; 4] {
     m.map(|row| row.map(|v| v as f32))
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct View {
-    pub(super) to_world: M4,
-    pub(super) from_world: M4,
-    pub(super) to_clip: M4,
-    pub(super) from_clip: M4,
-    pub(super) near: f32,
-    pub(super) far: f32,
-    pub(super) fov: f32,
-    pub(super) aspect: f32,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct View {
+    pub(crate) to_world: M4,
+    pub(crate) from_world: M4,
+    pub(crate) to_clip: M4,
+    pub(crate) from_clip: M4,
+    pub(crate) near: f32,
+    pub(crate) far: f32,
+    pub(crate) fov: f32,
+    pub(crate) aspect: f32,
+}
+
+pub(crate) fn perspective(near: f64, far: f64, fov: f64, aspect: f64, inverted: bool) -> Option<(M4, M4)> {
+    if !(near > 0.0
+        && far > near
+        && far.is_finite()
+        && fov > 0.01
+        && fov < 3.1
+        && aspect > 0.1
+        && aspect < 10.0)
+    {
+        return None;
+    }
+    let (sx, sy) = (1.0 / ((fov / 2.0).tan() * aspect), 1.0 / (fov / 2.0).tan());
+    let (a, b) = if inverted {
+        (near / (far - near), near * far / (far - near))
+    } else {
+        (far / (near - far), near * far / (near - far))
+    };
+    let to_clip = [
+        [sx, 0.0, 0.0, 0.0],
+        [0.0, sy, 0.0, 0.0],
+        [0.0, 0.0, a, -1.0],
+        [0.0, 0.0, b, 0.0],
+    ];
+    let from_clip = [
+        [1.0 / sx, 0.0, 0.0, 0.0],
+        [0.0, 1.0 / sy, 0.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0 / b],
+        [0.0, 0.0, -1.0, a / b],
+    ];
+    to_clip
+        .iter()
+        .chain(&from_clip)
+        .flatten()
+        .all(|v| v.is_finite())
+        .then_some((to_clip, from_clip))
 }
 
 impl View {
@@ -121,16 +158,6 @@ impl View {
         );
         let fov = f64::from(camera.fov_degrees).to_radians();
         let aspect = f64::from(camera.aspect);
-        if !(near > 0.0
-            && far > near
-            && far.is_finite()
-            && fov > 0.01
-            && fov < 3.1
-            && aspect > 0.1
-            && aspect < 10.0)
-        {
-            return None;
-        }
         let (least, most) = (
             f64::from(planes[0].min(planes[1])),
             f64::from(planes[0].max(planes[1])),
@@ -139,6 +166,7 @@ impl View {
         if !(close(near, least) && close(far, most) && close(fov, f64::from(vertical))) {
             return None;
         }
+        let (to_clip, from_clip) = perspective(near, far, fov, aspect, inverted)?;
         let to_world = [
             [right[0], right[1], right[2], 0.0],
             [up[0], up[1], up[2], 0.0],
@@ -150,24 +178,6 @@ impl View {
             [right[1], up[1], back[1], 0.0],
             [right[2], up[2], back[2], 0.0],
             [-dot(at, right), -dot(at, up), -dot(at, back), 1.0],
-        ];
-        let (sx, sy) = (1.0 / ((fov / 2.0).tan() * aspect), 1.0 / (fov / 2.0).tan());
-        let (a, b) = if inverted {
-            (near / (far - near), near * far / (far - near))
-        } else {
-            (far / (near - far), near * far / (near - far))
-        };
-        let to_clip = [
-            [sx, 0.0, 0.0, 0.0],
-            [0.0, sy, 0.0, 0.0],
-            [0.0, 0.0, a, -1.0],
-            [0.0, 0.0, b, 0.0],
-        ];
-        let from_clip = [
-            [1.0 / sx, 0.0, 0.0, 0.0],
-            [0.0, 1.0 / sy, 0.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0 / b],
-            [0.0, 0.0, -1.0, a / b],
         ];
         if guarded
             && ![from_world, to_clip, from_clip]
@@ -222,7 +232,7 @@ impl View {
         })
     }
 
-    fn clip_to_clip_of(&self, other: &View) -> M4 {
+    pub(crate) fn clip_to_clip_of(&self, other: &View) -> M4 {
         mul(
             &mul(&mul(&self.from_clip, &self.to_world), &other.from_world),
             &other.to_clip,

@@ -9,9 +9,10 @@ the reference CPU module (`runtime/coroq_reference`, sources in `research/`), li
 
 ## Derived works and additional terms
 
-Parts of Coroq are derived from other free software projects. Those projects, their licences and their
-copyright notices are listed in `NOTICE`. `NOTICE` also states the additional terms under section 7(e) of the
-GPL-3.0 that apply to the Coroq name, logo and visual identity.
+Coroq is a fork of Kelvaroq (GPL-3.0-or-later), by the Kelvaroq contributors. Parts of Coroq are also derived from
+other free software projects. Those projects, their licences and their copyright notices are listed in `NOTICE`.
+`NOTICE` also states the additional terms under section 7(e) of the GPL-3.0 that apply to the Coroq name, logo and
+visual identity.
 
 ## Components shipped in this package
 

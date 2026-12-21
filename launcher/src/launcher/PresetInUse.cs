@@ -24,7 +24,7 @@ internal static class PresetInUse {
             if (!StrictJson.IsObject(text)) return map;
             var doc = Files.Json.Deserialize<Dictionary<string,object>>(text);
             var players = doc.Get("players") as Dictionary<string,object>;
-            if (!LegacyNames.Format(doc.Get("format"),Format) || !(doc.Get("version") is int) || (int)doc.Get("version") != Version || players == null) return map;
+            if (!object.Equals(doc.Get("format"),Format) || !(doc.Get("version") is int) || (int)doc.Get("version") != Version || players == null) return map;
             foreach (var pair in players) {
                 string name = pair.Value as string;
                 if (map.Count < MostPlayers && PlayerId(pair.Key) && name != null && Presets.Clean(name) == name) map[pair.Key] = name;
@@ -126,7 +126,7 @@ internal static class PresetInUse {
             if (!StrictJson.IsObject(text)) return null;
             var doc = Files.Json.Deserialize<Dictionary<string,object>>(text);
             string graphics = doc.Get("graphics") as string, named = doc.Get("preset") as string;
-            if (!LegacyNames.Format(doc.Get("format"),PreviousFormat) || !(doc.Get("version") is int) || (int)doc.Get("version") != Version
+            if (!object.Equals(doc.Get("format"),PreviousFormat) || !(doc.Get("version") is int) || (int)doc.Get("version") != Version
                 || doc.Get("player") as string != player || graphics == null || (named != null && Presets.Clean(named) != named)) return null;
             var kept = GraphicsSettings.FromText(graphics);
             if (!kept.Exists || kept.ReadOnly) return null;

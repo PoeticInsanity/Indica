@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace Coroq {
 internal static class TesterField {
     internal const int Size = 7168;
-    const string Prefix = "KELVAROQ-BUILD-PQ1[", Suffix = "]KV-END";
+    const string Prefix = "COROQ-BUILD-PQ1[", Suffix = "]CQ-END";
     internal static readonly Regex Format = new Regex(
         @"\Akvbuild1:[a-f0-9]{32}:[1-9][0-9]{0,19}:[a-f0-9]{32}:[0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+:[1-9][0-9]{0,11}:[a-f0-9]{64}:[a-f0-9]{6746}\z");
 

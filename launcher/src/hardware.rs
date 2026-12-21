@@ -236,10 +236,18 @@ pub unsafe extern "system" fn coroq_hardware(output: *mut u8, capacity: usize) -
     json.len()
 }
 
+fn build_bits(build: crate::cpu_zen::Build) -> u32 {
+    u32::from(build.part) | u32::from(build.instructions) << 1 | 1 << 31
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn coroq_cpu_zen5() -> u32 {
-    let cpu = crate::cpu_zen5::Cpu::read();
-    u32::from(cpu.zen5) | u32::from(cpu.instructions) << 1 | 1 << 31
+    build_bits(crate::cpu_zen::Cpu::read().zen5)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn coroq_cpu_zen4() -> u32 {
+    build_bits(crate::cpu_zen::Cpu::read().zen4)
 }
 
 #[unsafe(no_mangle)]

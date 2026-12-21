@@ -39,7 +39,7 @@ pub fn sources_digest(root: &Path) -> Result<[u8; 32], String> {
         return Err("duplicate source path".into());
     }
     let mut h = blake3::Hasher::new();
-    h.update(b"kelvaroq translator sources\0");
+    h.update(b"coroq translator sources\0");
     for name in names {
         let raw = fs::read(root.join(&name)).map_err(|e| format!("{name}: {e}"))?;
         let content: Vec<_> = raw
@@ -123,7 +123,7 @@ pub fn unhex<const N: usize>(s: &str) -> Result<[u8; N], String> {
 }
 pub fn hash_text(text: &str) -> [u8; 32] {
     let mut hash = blake3::Hasher::new();
-    hash.update(b"kelvaroq translator settings\0");
+    hash.update(b"coroq translator settings\0");
     hash.update(text.as_bytes());
     *hash.finalize().as_bytes()
 }
@@ -161,7 +161,7 @@ pub fn parse_rows(text: &str) -> Result<Vec<Row>, String> {
 
 fn checksum(header: &str, packed: &[u8], ids: &[u8]) -> String {
     let mut h = blake3::Hasher::new();
-    h.update(b"kelvaroq translation table\0");
+    h.update(b"coroq translation table\0");
     h.update(header.as_bytes());
     h.update(packed);
     h.update(ids);

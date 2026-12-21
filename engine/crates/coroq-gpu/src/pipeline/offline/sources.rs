@@ -33,10 +33,7 @@ pub fn count<'a>(records: impl IntoIterator<Item = &'a [u32]>, present: &[bool])
 pub fn packaged(exe_dir: &Path, console: &str) -> Vec<PathBuf> {
     let stem = &format!("pipelines-{console}");
     let folders = &[exe_dir.join("manifest"), exe_dir.join("native").join("manifest")];
-    coroq_base::legacy::manifest_kinds()
-        .iter()
-        .flat_map(|kind| folders.iter().map(move |folder| folder.join(format!("{stem}.{kind}"))))
-        .collect()
+    folders.iter().map(|folder| folder.join(format!("{stem}.{}", coroq_base::names::MANIFEST))).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

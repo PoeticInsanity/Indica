@@ -59,7 +59,7 @@ pub(super) fn output_key(
     container: &[u8],
 ) -> CacheKey {
     let input = [
-        b"kelvaroq out\0".as_slice(),
+        b"coroq out\0".as_slice(),
         &body::FORMAT.to_le_bytes(),
         signature,
         &digest.to_be_bytes(),

@@ -37,7 +37,7 @@ the game's x86-64 executable into its own process and runs it natively, unchange
 libraries the game calls, carries out the console's Direct3D 12 work with the PC's Direct3D 12, and translates the
 game's shaders to DXIL.
 
-Coroq is a fork of Kelvaroq, continued under a new name.
+Coroq is a fork of Kelvaroq.
 
 Around the engine, the launcher prepares each game, checks the PC and keeps settings, saves and results. An overlay
 controls the game while it runs, and a command line tool with a local MCP server gives scripts and AI clients the same
@@ -87,8 +87,7 @@ Coroq is portable: it runs from any folder and needs no installation.
    (**More info › Run anyway**).
 4. Add the folder of your game, apply the recommended settings and press **Play**.
 
-Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`. To upgrade an installed copy of the former launcher,
-run `CoroqSetup.exe`: see the known issues in the [release notes](launcher/RELEASE_NOTES.md#known-issues).
+Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`.
 
 ## Build from source
 

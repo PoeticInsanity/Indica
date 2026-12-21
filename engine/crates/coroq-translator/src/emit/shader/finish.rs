@@ -382,7 +382,7 @@ impl Shader {
         let main = m.md_value(self.main);
         let name = m.md_str("main");
         let entry = m.md_node(vec![Some(main), Some(name), signatures, resources, properties]);
-        let ident = m.md_str("kelvaroq");
+        let ident = m.md_str("coroq");
         let ident = m.md_node(vec![Some(ident)]);
         m.named_md("llvm.ident", vec![ident]);
         let one = int_md(m, 1);

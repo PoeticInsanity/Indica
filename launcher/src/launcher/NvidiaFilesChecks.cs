@@ -33,7 +33,7 @@ internal static class NvidiaFilesChecks {
         var shipped = new Dictionary<string,string>(StringComparer.Ordinal);
         foreach (Match m in Regex.Matches(block.Groups[1].Value,"\"([^\"]+)\":\\s*\"([0-9a-f]{64})\"")) shipped[m.Groups[1].Value] = m.Groups[2].Value;
         var libraries = shipped.Where(p => p.Key.EndsWith(".dll",StringComparison.Ordinal)).ToDictionary(p => p.Key,p => p.Value);
-        Need(libraries.Count == 9 && libraries.Count == NvidiaFiles.Table.Length,"nine libraries in STREAMLINE and in the table (" + libraries.Count + ", " + NvidiaFiles.Table.Length + ")");
+        Need(libraries.Count == 10 && libraries.Count == NvidiaFiles.Table.Length,"ten libraries in STREAMLINE and in the table (" + libraries.Count + ", " + NvidiaFiles.Table.Length + ")");
         foreach (var pin in NvidiaFiles.Table) {
             string sha;
             Need(libraries.TryGetValue(pin.Name,out sha) && sha == pin.Sha256,pin.Name + ": STREAMLINE's SHA-256");

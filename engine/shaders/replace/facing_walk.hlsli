@@ -27,7 +27,7 @@ FacingFast facing_walk_needed() {
 
 FacingFast facing_fast(RaytracingAccelerationStructure s, float3 o, float3 d, float tmax, uint f0,
                        bool keep_front, float band_end, bool front_on_miss) {
-#ifdef KELVAROQ_CUT_FACING_WALK
+#ifdef COROQ_CUT_FACING_WALK
     return facing_walk_needed();
 #else
     FacingFast r;

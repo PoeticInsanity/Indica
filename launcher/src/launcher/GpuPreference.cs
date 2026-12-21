@@ -33,7 +33,7 @@ internal static class GpuPreference {
     }
 
     internal static bool Fallback(string line) {
-        return LegacyNames.StateLine(line) == "coroq-state adapter fallback" && Product.Enabled("COROQ_DEDICATED_GPU");
+        return line == "coroq-state adapter fallback" && Product.Enabled("COROQ_DEDICATED_GPU");
     }
 
     const string Key = @"HKEY_CURRENT_USER\Software\Microsoft\DirectX\UserGpuPreferences";

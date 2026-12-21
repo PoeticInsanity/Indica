@@ -76,11 +76,12 @@ internal sealed partial class Shell : Window {
         if (!demo) Guard(ResetDevelopmentProfiles);
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
-            if (previous != null) Loaded += delegate {
+            if (previous != null && !KelvaroqImport.Imported) Loaded += delegate {
                 var whatsNew = NotesButton(T("whatsNew"),"Button");
                 Toast(T("updatedTitle",Product.Version),T("updatedBody"),"success",whatsNew);
             };
         }
+        if (!demo && CliRun == null && KelvaroqImport.Imported) Loaded += delegate { Toast(T("kelvaroqImportTitle"),T("kelvaroqImport"),"success"); };
         if (!demo) {
             Guard(MoveFormerFolders);
             Guard(CacheTidy);

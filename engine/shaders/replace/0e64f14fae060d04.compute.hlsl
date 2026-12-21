@@ -3973,7 +3973,7 @@ void comp_main()
             _15532 = (asuint(table_cbv(asuint(asfloat(_54.Load<uint>((min((((_119 + 5824u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 13u)).y != 0u) ? 4294967295u : 0u;
         }
         uint _15537 = min((((_119 + 3520u) >> 5u) << 2u), 2147483584u);
-        uint4 _15539 = kelvaroq_group32_ballot(4294967295u == _15532);
+        uint4 _15539 = coroq_group32_ballot(4294967295u == _15532);
         uint _15543 = uint(countbits(_15539.x) != 0u);
         bool _15545 = _15543 != 0u;
         uint _15551 = min(asuint(asfloat(_54.Load<uint>((_167 >> 2u) * 4 + 0))), 999999u);
@@ -5546,19 +5546,19 @@ void comp_main()
         _91[_19213] = 0u;
         uint _19216 = (_19183 + 8u) >> 2u;
         _91[_19216] = 0u;
-        KELVAROQ_GROUP32_SYNC();
+        COROQ_GROUP32_SYNC();
         uint _19218;
         InterlockedMin(_91[_19208], (_19178 < _19167) ? _19178 : _19167, _19218);
         uint _19222 = (_19174 + 2072u) >> 2u;
         uint _19224;
         InterlockedMax(_91[_19222], (_19182 > _19167) ? _19182 : _19167, _19224);
-        KELVAROQ_GROUP32_SYNC();
+        COROQ_GROUP32_SYNC();
         uint _19228 = _91[_19208];
         uint _19229 = _91[_19211];
-        KELVAROQ_GROUP32_SYNC();
+        COROQ_GROUP32_SYNC();
         _91[_19208] = 4294967295u;
         _91[_19211] = 0u;
-        KELVAROQ_GROUP32_SYNC();
+        COROQ_GROUP32_SYNC();
         uint _19232;
         InterlockedAdd(_91[_19213], uint((_19187 == 0.0f) ? 0.0f : _19188), _19232);
         uint _19237;
@@ -5567,7 +5567,7 @@ void comp_main()
         InterlockedMin(_91[_19208], (_19203 < _19164) ? _19203 : _19164, _19238);
         uint _19239;
         InterlockedMax(_91[_19222], (_19207 > _19164) ? _19207 : _19164, _19239);
-        KELVAROQ_GROUP32_SYNC();
+        COROQ_GROUP32_SYNC();
         uint _19240 = _91[_19213];
         uint _19242 = _91[_19208];
         uint _19243 = _91[_19211];
@@ -5576,8 +5576,8 @@ void comp_main()
         bool _19262 = _19228 == _19229;
         bool _19264 = _19242 == _19243;
         float _19265 = float(_91[_19216]);
-        float _19267 = kelvaroq_group32_min(asfloat((((-1000.0f) < _15482) || ((-1000.0f) > _15482)) ? asuint(((_15491 == 0.0f) || (_19244 == 0.0f)) ? 0.0f : _19254) : 1176256512u));
-        uint4 _19273 = kelvaroq_group32_ballot(_19228 != _19229);
+        float _19267 = coroq_group32_min(asfloat((((-1000.0f) < _15482) || ((-1000.0f) > _15482)) ? asuint(((_15491 == 0.0f) || (_19244 == 0.0f)) ? 0.0f : _19254) : 1176256512u));
+        uint4 _19273 = coroq_group32_ballot(_19228 != _19229);
         bool _19278 = uint(countbits(_19273.x) != 0u) != 0u;
         uint _19279 = ((10000.0f < _19267) || (10000.0f > _19267)) ? asuint(_19267) : 0u;
         precise float _19294 = 1.0f / float((1u > _19242) ? 1u : _19242);
@@ -5822,11 +5822,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

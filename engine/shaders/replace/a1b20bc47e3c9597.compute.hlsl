@@ -161,7 +161,7 @@ void comp_main()
     uint _203;
     uint _204;
     uint _205;
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
     _203 = (_192 >> 16u) & 65535u;
     _204 = ((_192 >> 8u) & 255u) << 4u;
     _205 = (_192 & 255u) << 4u;
@@ -1848,11 +1848,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

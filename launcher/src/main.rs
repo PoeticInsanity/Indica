@@ -7,9 +7,8 @@ mod completion;
 mod desktop;
 #[cfg(windows)]
 mod engine_process;
-mod legacy;
 #[cfg(windows)]
-mod cpu_zen5;
+mod cpu_zen;
 #[cfg(windows)]
 mod gpu;
 mod image;
@@ -590,7 +589,6 @@ fn run(mut matches: clap::ArgMatches, cli: &mut clap::Command) -> Result<ExitCod
 }
 
 fn main() -> ExitCode {
-    legacy::warn_environment();
     #[cfg(windows)]
     if let Some(result) = monitor::command() {
         return match result {

@@ -143,7 +143,7 @@ void comp_main()
         uint _204 = (asuint(asfloat(heap_ByteAddressBuffer(_158).Load<uint>((min((_153 ? (_151 << 4u) : 0u), 2147483584u) >> 2u) * 4 + 0))) & 31u) << 3u;
         uint _205 = _204 + _202;
         uint _220 = WaveReadLaneFirst(asuint(heap_RWBuffer_float4(min(table_lists.Load(rt_table_offset(_133 + 1920u)), 999999u))[min((asuint(asfloat(heap_ByteAddressBuffer(_192).Load<uint>((min(((_205 < _202) ? _204 : _205), 2147483584u) >> 2u) * 4 + 0))) + (_87 >> 3u)), 134217727u)].xxxx.x));
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
         _231 = (_220 >> 16u) & 65535u;
         _232 = ((_220 >> 8u) & 255u) << 4u;
         _233 = (_220 & 255u) << 4u;
@@ -416,7 +416,7 @@ void comp_main()
                                 precise float _971 = 1.5f * _969;
                                 _981 = (_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (_638 && (_640 && (sqrt(_968) > _971))))))) ? 4294967295u : 0u;
                             }
-                            _992 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _981))))).x) > (KELVAROQ_HOST_WAVE / 2u));
+                            _992 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _981))))).x) > (COROQ_HOST_WAVE / 2u));
                         }
                         else
                         {
@@ -8211,7 +8211,7 @@ if (rq.Proceed())
                                 precise float _26890 = 1.5f * _26888;
                                 _26899 = (_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (_26573 && (_26575 && (sqrt(_26887) > _26890))))))) ? 4294967295u : 0u;
                             }
-                            _26910 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _26899))))).x) > (KELVAROQ_HOST_WAVE / 2u));
+                            _26910 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _26899))))).x) > (COROQ_HOST_WAVE / 2u));
                         }
                         else
                         {
@@ -15958,7 +15958,7 @@ if (rq.Proceed())
                             precise float _52559 = 1.5f * _52557;
                             _52568 = (_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (_52242 && (_52244 && (sqrt(_52556) > _52559))))))) ? 4294967295u : 0u;
                         }
-                        _52579 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _52568))))).x) > (KELVAROQ_HOST_WAVE / 2u));
+                        _52579 = uint(countbits(WaveActiveBallot(_312 ? false : (_314 ? false : (_316 ? false : (_317 ? false : (4294967295u == _52568))))).x) > (COROQ_HOST_WAVE / 2u));
                     }
                     else
                     {
@@ -23517,11 +23517,11 @@ if (rq.Proceed())
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

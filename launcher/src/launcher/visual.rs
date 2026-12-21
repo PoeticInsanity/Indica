@@ -72,7 +72,7 @@ fn shared_language() -> Option<&'static str> {
             )
         })?;
     let value: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-    if !crate::legacy::same_format(value.get("format")?.as_str()?, "coroq-graphics") {
+    if value.get("format")?.as_str()? != "coroq-graphics" {
         return None;
     }
     let code = value.get("language")?.as_str().unwrap_or("system");

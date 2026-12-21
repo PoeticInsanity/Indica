@@ -9,20 +9,6 @@ import sys
 from pathlib import Path
 
 
-def legacy_environment():
-    for prefix in ("COROQ_", "KELVAROQ_"):
-        for key in sorted(k for k in os.environ if k.upper().startswith(prefix) and len(k) > len(prefix)):
-            name = "COROQ_" + key[len(prefix):]
-            if name in os.environ:
-                print(f"env: {name} and {key} are both set; {name} is used", file=sys.stderr)
-            else:
-                os.environ[name] = os.environ[key]
-                print(f"env: {key} is read under its old name; use {name}. The old name stops working in 1.4", file=sys.stderr)
-            del os.environ[key]
-
-
-legacy_environment()
-
 def check_shapes(tokens, *folders):
     data = json.loads(tokens.read_text(encoding="utf-8"))
     shape = data["shape"]
@@ -114,7 +100,7 @@ def check_us_english(*files):
 
 def check_tokens(tokens, *templates):
     data = json.loads(tokens.read_text(encoding="utf-8"))
-    if data.get("format") not in ("coroq-design-tokens", "coroq-design-tokens", "kelvaroq-design-tokens"):
+    if data.get("format") != "coroq-design-tokens":
         raise SystemExit(str(tokens) + ": not a coroq-design-tokens file")
     for template in templates:
         for path in sorted(set(re.findall(r"\{\{(?:ms:)?([A-Za-z0-9.]+)\}\}", template.read_text(encoding="utf-8")))):

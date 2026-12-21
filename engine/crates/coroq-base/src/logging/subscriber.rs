@@ -27,7 +27,7 @@ const DEFAULT_FILTER: &str = if cfg!(feature = "diagnostics") { "info,coroq=debu
 
 fn chosen_filter() -> Option<EnvFilter> {
     let directives = std::env::var("COROQ_LOG").or_else(|_| std::env::var("RUST_LOG")).ok()?;
-    EnvFilter::try_new(crate::legacy::log_filter(&directives)).ok()
+    EnvFilter::try_new(directives).ok()
 }
 
 pub(super) fn install(output: Output) {

@@ -269,6 +269,8 @@
   "formerTaken": "Alter Ordner nicht verschoben: in {0} gibt es bereits Dateien mit demselben Namen",
   "formerNoRoom": "Alter Ordner nicht verschoben: zu wenig Platz auf {0} ({1} benötigt)",
   "formerFailed": "Alter Ordner nicht verschoben: {0}",
+  "kelvaroqImportTitle": "Import aus Kelvaroq",
+  "kelvaroqImport": "Einstellungen, Bibliothek und Spielstände kopiert.",
   "shortComp": "Kompilierung",
   "shortAbsent": "fehlt",
   "shortRefused": "abgelehnt",

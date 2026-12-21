@@ -20,7 +20,7 @@ pub fn sources_digest() -> &'static str {
     HEX.get_or_init(|| {
         let shader = key::unhex::<32>(key::SOURCES_DIGEST).expect("the build script writes 64 hex digits");
         let mut hash = blake3::Hasher::new();
-        hash.update(b"kelvaroq translation sources\0");
+        hash.update(b"coroq translation sources\0");
         hash.update(&shader);
         hash.update(&super::super::code_digest::TRANSLATION_PATH);
         hash.finalize().to_hex().to_string()

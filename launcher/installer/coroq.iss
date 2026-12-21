@@ -6,7 +6,7 @@
 #endif
 
 [Setup]
-AppId={{15AF9981-CE1E-4BA8-A53F-A7C48E052380}
+AppId={{46E91594-F967-4EF9-9C10-9259BCC3294F}
 AppName=Coroq
 AppVersion={#AppVersion}
 AppVerName=Coroq {#AppVersion}
@@ -60,7 +60,7 @@ LanguageDetectionMethod=uilanguage
 CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
-SetupMutex=CoroqSetup,Global\CoroqSetup,CoroqSetup,Global\CoroqSetup,KelvaroqSetup,Global\KelvaroqSetup
+SetupMutex=CoroqSetup,Global\CoroqSetup
 #ifdef Sign
 SignTool=coroq
 SignedUninstaller=yes
@@ -200,16 +200,8 @@ Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; S
 Filename: "{app}\Coroq.exe"; Description: "{cm:LaunchProgram,Coroq}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 Filename: "{app}\Coroq.exe"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
-[InstallDelete]
-Type: files; Name: "{autoprograms}\Coroq.lnk"
-Type: files; Name: "{autodesktop}\Coroq.lnk"
-Type: files; Name: "{autoprograms}\Kelvaroq.lnk"
-Type: files; Name: "{autodesktop}\Kelvaroq.lnk"
-
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.coroq-*"
-Type: filesandordirs; Name: "{app}\.coroq-*"
-Type: filesandordirs; Name: "{app}\.kelvaroq-*"
 
 [Code]
 const
@@ -297,14 +289,8 @@ function CoroqProgram(Name: String): Boolean;
 begin
   Name := Lowercase(Name);
   Result := (Name = 'coroq.exe') or (Name = 'coroq-cli.exe') or (Name = 'coroq-desktop.exe') or
-            (Name = 'coroq-engine.exe') or (Name = 'coroq-engine-znver5.exe') or (Name = 'coroq-watch.exe') or
-            (Name = 'coroq-nvprofile.exe') or
-            (Name = 'coroq.exe') or (Name = 'coroq-desktop.exe') or (Name = 'coroq.exe') or
-            (Name = 'coroq-engine.exe') or (Name = 'coroq-engine-znver5.exe') or (Name = 'coroq-watch.exe') or
-            (Name = 'coroq-nvprofile.exe') or
-            (Name = 'kelvaroq.exe') or (Name = 'kelvaroq-desktop.exe') or (Name = 'kelvaroq-cli.exe') or
-            (Name = 'kelvaroq-engine.exe') or (Name = 'kelvaroq-engine-znver5.exe') or (Name = 'kelvaroq-watch.exe') or
-            (Name = 'kelvaroq-nvprofile.exe') or
+            (Name = 'coroq-engine.exe') or (Name = 'coroq-engine-znver5.exe') or (Name = 'coroq-engine-znver4.exe') or
+            (Name = 'coroq-watch.exe') or (Name = 'coroq-nvprofile.exe') or
             (Name = 'python.exe') or (Name = 'pythonw.exe');
 end;
 
@@ -323,12 +309,8 @@ begin
     Service := Locator.ConnectServer('.', 'root\CIMV2');
     Items := Service.ExecQuery('SELECT ProcessId, Name, ExecutablePath FROM Win32_Process WHERE ' +
       'Name = ''Coroq.exe'' OR Name = ''coroq-desktop.exe'' OR Name = ''coroq-cli.exe'' OR ' +
-      'Name = ''coroq-engine.exe'' OR Name = ''coroq-engine-znver5.exe'' OR Name = ''coroq-watch.exe'' OR ' +
-      'Name = ''coroq-nvprofile.exe'' OR Name = ''Coroq.exe'' OR Name = ''coroq-desktop.exe'' OR Name = ''coroq.exe'' OR ' +
-      'Name = ''coroq-engine.exe'' OR Name = ''coroq-engine-znver5.exe'' OR Name = ''coroq-watch.exe'' OR ' +
-      'Name = ''coroq-nvprofile.exe'' OR Name = ''Kelvaroq.exe'' OR Name = ''kelvaroq-desktop.exe'' OR Name = ''kelvaroq-cli.exe'' OR ' +
-      'Name = ''kelvaroq-engine.exe'' OR Name = ''kelvaroq-engine-znver5.exe'' OR Name = ''kelvaroq-watch.exe'' OR ' +
-      'Name = ''kelvaroq-nvprofile.exe'' OR Name = ''python.exe'' OR Name = ''pythonw.exe''');
+      'Name = ''coroq-engine.exe'' OR Name = ''coroq-engine-znver5.exe'' OR Name = ''coroq-engine-znver4.exe'' OR ' +
+      'Name = ''coroq-watch.exe'' OR Name = ''coroq-nvprofile.exe'' OR Name = ''python.exe'' OR Name = ''pythonw.exe''');
     for I := 0 to Items.Count - 1 do
     begin
       Item := Items.ItemIndex(I);
@@ -365,8 +347,8 @@ begin
   Result := False;
   Claim := GetEnv('COROQ_SETUP_MANIFEST');
   if (Length(Claim) < 6746) or (Length(Claim) > 7168) then Exit;
-  Prefix := 'KELVAROQ-BUILD-PQ1[';
-  Suffix := ']KV-END';
+  Prefix := 'COROQ-BUILD-PQ1[';
+  Suffix := ']CQ-END';
   Desktop := ExpandConstant('{tmp}\coroq-desktop.exe');
   ExtractTemporaryFile('coroq-desktop.exe');
   if HasParam('/VERIFYDELIVERY') and
@@ -457,7 +439,7 @@ begin
     Exit;
   end;
   FirstCopy := (ParamValue('/CANCEL') <> '') and not DirExists(ExpandConstant('{app}')) and
-     not RegKeyExists(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{15AF9981-CE1E-4BA8-A53F-A7C48E052380}_is1');
+     not RegKeyExists(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1');
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
@@ -531,7 +513,7 @@ begin
   FrontEnd := ExpandConstant('{app}\CoroqSetup.exe');
   if not FileExists(FrontEnd) then Exit;
   if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{15AF9981-CE1E-4BA8-A53F-A7C48E052380}_is1';
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1';
   if RegValueExists(Root, Key, 'UninstallString') then
   begin
     if IsAdminInstallMode then Scope := 'machine' else Scope := 'user';
@@ -552,19 +534,11 @@ begin
   begin
     Report('copy', 0, 1);
     ListedFiles(ExpandConstant('{app}\coroq-files.json'), PreviousFiles);
-    if GetArrayLength(PreviousFiles) = 0 then
-      ListedFiles(ExpandConstant('{app}\coroq-files.json'), PreviousFiles);
-    if GetArrayLength(PreviousFiles) = 0 then
-      ListedFiles(ExpandConstant('{app}\kelvaroq-files.json'), PreviousFiles);
   end;
   if CurStep = ssPostInstall then
   begin
     Report('finish', 0, 1);
     ListedFiles(ExpandConstant('{app}\coroq-files.json'), Current);
-    if (GetArrayLength(Current) > 0) and FileExists(ExpandConstant('{app}\coroq-files.json')) then
-      DeleteFile(ExpandConstant('{app}\coroq-files.json'));
-    if (GetArrayLength(Current) > 0) and FileExists(ExpandConstant('{app}\kelvaroq-files.json')) then
-      DeleteFile(ExpandConstant('{app}\kelvaroq-files.json'));
     if GetArrayLength(Current) > 0 then
       for I := 0 to GetArrayLength(PreviousFiles) - 1 do
         if not Listed(PreviousFiles[I], Current) and FileExists(ExpandConstant('{app}\') + PreviousFiles[I]) then
@@ -698,10 +672,6 @@ begin
     I := GetArrayLength(UninstallList);
     SetArrayLength(UninstallList, I + 1);
     UninstallList[I] := 'coroq-files.json';
-    SetArrayLength(UninstallList, I + 2);
-    UninstallList[I + 1] := 'coroq-files.json';
-    SetArrayLength(UninstallList, I + 3);
-    UninstallList[I + 2] := 'kelvaroq-files.json';
     RemoveListedFiles;
   end;
   if CurUninstallStep = usPostUninstall then

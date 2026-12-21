@@ -59,7 +59,7 @@ internal sealed partial class GraphicsSettings {
                 if (!(e is ArgumentException || e is InvalidOperationException)) throw;
                 return FgAutoReset.Result.Unchanged;
             }
-            if (fields == null || !LegacyNames.Format(fields.Get("format"),Format)) return FgAutoReset.Result.Unchanged;
+            if (fields == null || !object.Equals(fields.Get("format"),Format)) return FgAutoReset.Result.Unchanged;
             object version = fields.Get("version");
             if ((version is int ? (int)version : Version) > Version) return FgAutoReset.Result.Unchanged;
             bool changed = false;

@@ -17,14 +17,9 @@ use super::{
 use super::{Failure, failure, failure::Phase as FailurePhase};
 
 mod order;
-#[cfg(test)]
-static COUNT_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub(super) mod background;
 #[cfg(test)]
 mod space_tests;
-
-#[cfg(test)]
-use super::hold_save_lock;
 
 use order::{Attempt, Phase, Watch};
 
@@ -130,8 +125,6 @@ fn write_version(
         let mut write = |path: PathBuf, data: &[u8], last: bool| -> std::io::Result<()> {
             held::retry("write_blob", || {
                 let mut file = std::fs::File::create(&path)?;
-                #[cfg(test)]
-                tests::before_write()?;
                 file.write_all(data)?;
                 attempt.enter(Phase::Flush);
                 file.sync_all()?;
@@ -150,15 +143,10 @@ fn write_version(
             }
         }
         write(staged.join(MANIFEST), &manifest, true)?;
-        #[cfg(test)]
-        tests::close_manifest()?;
         Ok(())
     };
     stage().map_err(|e| (FailurePhase::Stage, e))?;
     attempt.enter(Phase::Confirmed);
-    #[cfg(test)]
-    tests::before_rename().and_then(|_| failure_tests::before_publish())
-        .map_err(|e| (FailurePhase::Publish, e))?;
     held::retry("commit_version", || std::fs::rename(&staged, dir.join(format!("v{number}"))))
         .map_err(|e| (FailurePhase::Publish, e))?;
     attempt.enter(Phase::Published);
@@ -234,8 +222,6 @@ fn no_room(written: u64, replaced: u64, used: u64, free: u64) -> Option<HRESULT>
 
 impl Update {
     fn submit(&self, attempt: &mut Attempt) -> Result<(), Failure> {
-        #[cfg(test)]
-        tests::before_lock();
         let _saves = super::lock_storage();
         attempt.enter(Phase::Inspect);
         let current = match current(&self.dir) {
@@ -280,11 +266,7 @@ impl Update {
         });
         let root = self.dir.parent().unwrap_or(&self.dir);
         let free = local::host_free_bytes(root);
-        #[cfg(test)]
-        let free = tests::available(free);
         let used = used_bytes(root);
-        #[cfg(test)]
-        let (used, free) = failure_tests::capacity(used, free);
         if let Some(hr) = no_room(written as u64, replaced, used, free) {
             return Err(Failure::refusal(FailurePhase::Capacity, hr));
         }

@@ -77,7 +77,7 @@ fn notify(path: &Path, info: &TitleInfo) -> Result<()> {
         LoadLibraryExW(wide, std::ptr::null_mut(), LOAD_WITH_ALTERED_SEARCH_PATH)
     })?;
     let lookup = |name: &CStr| unsafe { GetProcAddress(module, name.as_ptr().cast()) };
-    let raw = match lookup(c"coroq_on_title_mapped").or_else(|| lookup(c"coroq_on_title_mapped")).or_else(|| lookup(c"kelvaroq_on_title_mapped")) {
+    let raw = match lookup(c"coroq_on_title_mapped").or_else(|| lookup(c"kelvaroq_on_title_mapped")) {
         Some(entry) => entry,
         None => {
             lookup(&compatibility_name(path)?).context("could not resolve mapped-title callback")?

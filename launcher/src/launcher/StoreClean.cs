@@ -14,8 +14,8 @@ internal static class StoreClean {
     internal const int KeepDownloadDays = 7;
     internal const int SetupTempHours = 24;
     internal const string BackupPrefix = ".coroq-backup-", SetupPrefix = "Coroq-Setup-";
-    static readonly Regex SetupName = new Regex(@"\A(?:" + String.Join("|",LegacyNames.Folders) + @")-Setup-[0-9a-f]{10}\z",RegexOptions.CultureInvariant);
-    static readonly string[] SetupFiles = LegacyNames.Folders.Select(name => name + "-Setup.exe").Concat(new[]{"install.log","progress.txt","cancel","uninstall-result.txt","valid","invalid"}).ToArray();
+    static readonly Regex SetupName = new Regex(@"\A" + SetupPrefix + @"[0-9a-f]{10}\z",RegexOptions.CultureInvariant);
+    static readonly string[] SetupFiles = {ProductNames.Product + "-Setup.exe","install.log","progress.txt","cancel","uninstall-result.txt","valid","invalid"};
     static readonly Regex RunName = new Regex(@"\A[0-9]{8}-[0-9]{6}(-[0-9a-f]{32})?\z",RegexOptions.CultureInvariant);
 
     internal static string TempForTests;
@@ -189,8 +189,8 @@ internal static class StoreClean {
             if (j.Unreadable) return found;
             if (j.State != "done" && j.Backup != null) { string b = Full(j.Backup); if (b != null) held.Add(b); }
         }
-        foreach (string sub in LegacyNames.MarkerPatterns("backup-").SelectMany(pattern => Directory.EnumerateDirectories(p.Install,pattern)).Distinct(Files.Names)) {
-            string version = LegacyNames.Marked(Path.GetFileName(sub),"backup-");
+        foreach (string sub in Directory.EnumerateDirectories(p.Install,ProductNames.MarkerPattern("backup-"))) {
+            string version = ProductNames.Marked(Path.GetFileName(sub),"backup-");
             if (version == null || ReleaseNumber.Parse(version) == null || Link(sub) || held.Contains(Full(sub) ?? sub)) continue;
             found.Add(sub);
         }
@@ -199,7 +199,7 @@ internal static class StoreClean {
     internal static List<string> StaleSetups(Places p,DateTime now) {
         var found = new List<string>();
         if (String.IsNullOrEmpty(p.Temp) || !Directory.Exists(p.Temp)) return found;
-        foreach (string sub in LegacyNames.Folders.SelectMany(name => Directory.EnumerateDirectories(p.Temp,name + "-Setup-*")).Distinct(Files.Names)) {
+        foreach (string sub in Directory.EnumerateDirectories(p.Temp,SetupPrefix + "*")) {
             try {
                 if (!SetupName.IsMatch(Path.GetFileName(sub)) || Link(sub)) continue;
                 var entries = Directory.GetFileSystemEntries(sub);
@@ -238,8 +238,8 @@ internal static class StoreClean {
         string logs = p.Logs, outbox = String.IsNullOrEmpty(p.Logs) ? null : Path.Combine(p.Logs,"outbox");
         return new List<Cap> {
             new Cap { Kind = "crash dumps", Folder = logs, Pattern = Named(@"crash-[^\\/]*\.dmp"), Count = 2 * LogFiles.CrashesKept, Bytes = 512L << 20 },
-            new Cap { Kind = "unsent reports", Folder = outbox, Pattern = Named(@"[^\\/]+\.(?:" + LegacyNames.Seals + ")"), Count = 10, Bytes = 256L << 20, MinAgeDays = 1 },
-            new Cap { Kind = "unfinished reports", Folder = outbox, Pattern = Named(@"[^\\/]+\.(?:" + LegacyNames.Seals + @")\.part"), Count = 0, MinAgeDays = 1 },
+            new Cap { Kind = "unsent reports", Folder = outbox, Pattern = Named(@"[^\\/]+\.(?:" + ProductNames.Seals + ")"), Count = 10, Bytes = 256L << 20, MinAgeDays = 1 },
+            new Cap { Kind = "unfinished reports", Folder = outbox, Pattern = Named(@"[^\\/]+\.(?:" + ProductNames.Seals + @")\.part"), Count = 0, MinAgeDays = 1 },
             new Cap { Kind = "benchmark runs", Folder = Benchmark.Runs(p.Home), Pattern = RunName, Folders = true, Copies = true,
                 Count = 100, Bytes = 2L << 30, MinAgeDays = 7 },
             new Cap { Kind = "measured sessions", Folder = Path.Combine(p.Home,MeasuredSession.Folder), Pattern = RunName, Folders = true, Copies = true,

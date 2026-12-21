@@ -29,7 +29,7 @@ internal static class RunNote {
     internal static string Read(string folder) {
         if (String.IsNullOrEmpty(folder)) return null;
         var doc = Benchmark.ReadJson(Path.Combine(folder,FileName));
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),Format)) return null;
+        if (doc == null || !object.Equals(doc.Get("format"),Format)) return null;
         string text = Bound(doc.Get("text") as string);
         return text.Length > 0 ? text : null;
     }

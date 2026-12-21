@@ -85,7 +85,7 @@ pub(crate) const TABLE: [Entry; 28] = [
 ];
 
 pub(crate) fn encoding() -> Vec<u8> {
-    let mut bytes = b"kelvaroq static sampler table\n".to_vec();
+    let mut bytes = b"coroq static sampler table\n".to_vec();
     bytes.extend_from_slice(&(TABLE.len() as u32).to_le_bytes());
     for value in TABLE.iter().flat_map(Entry::values) {
         bytes.extend_from_slice(&value.to_le_bytes());
@@ -247,10 +247,10 @@ mod tests {
 
     #[test]
     fn the_table_s_version_is_frozen() {
-        assert_eq!(encoding().len(), 30 + 4 + 28 * 40);
+        assert_eq!(encoding().len(), 27 + 4 + 28 * 40);
         assert_eq!(
             version(),
-            "f88327520928b9970cba4e11aa43e8d5",
+            "040234923c9d753bb5bdc3459691eb30",
             "a change of the table makes a new version: every blob named with it is made again"
         );
     }

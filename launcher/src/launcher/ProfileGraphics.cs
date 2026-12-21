@@ -25,7 +25,7 @@ internal sealed class ProfileGraphics {
             if (!File.Exists(file)) return null;
             var doc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
             object format, settings, of;
-            if (doc == null || !doc.TryGetValue("format",out format) || !LegacyNames.Format(format,Presets.Format) ||
+            if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Presets.Format) ||
                 !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) return null;
             var p = new Presets.Preset { Name = id, File = file, Settings = (Dictionary<string,object>)settings };
             if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;

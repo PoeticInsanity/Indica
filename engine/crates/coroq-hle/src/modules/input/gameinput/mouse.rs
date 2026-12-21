@@ -428,6 +428,7 @@ fn pointer_moved(lparam: isize) {
 }
 
 fn drop_motion() {
+    WARP_EPOCH.fetch_add(1, Ordering::Relaxed);
     take(&STICK_MOTION);
     take(&CAMERA_MOTION);
     take(&STEER_MOTION);
@@ -457,6 +458,7 @@ pub(super) fn refresh_cursor() {
 pub fn camera_motion(block: usize, gate: CameraGate, engine_ms: u32) -> (i32, i32) {
     let live = !kbm_ignore::blocked() && captured() && gate == CameraGate::Live;
     WARP_LIVE.store(live, Ordering::Relaxed);
+    WARP_SEEN_US.store(now_us().max(1), Ordering::Relaxed);
     if !live {
         return (0, 0);
     }
@@ -490,19 +492,41 @@ pub(super) fn warp_turn_scale(zoom: [f32; 2], fov: f32) {
     WARP_PER_COUNT.store(u64::from(heading.to_bits()) | u64::from(pitch.to_bits()) << 32, Ordering::Relaxed);
 }
 
-pub(super) fn warp_mouse() -> Option<coroq_gpu::presentation::framewarp::input::Mouse> {
-    if !captured() {
-        return None;
-    }
-    let fresh = now_us().saturating_sub(CAMERA_TOOK_US.load(Ordering::Relaxed)) <= CAMERA_STALE_US;
+static WARP_SEEN_US: AtomicU64 = AtomicU64::new(0);
+static WARP_EPOCH: AtomicU64 = AtomicU64::new(1);
+
+const WARP_FRESH_US: u64 = 100_000;
+
+pub(super) fn warp_input() -> coroq_gpu::presentation::framewarp::input::Input {
+    use coroq_gpu::presentation::framewarp::input::{Input, MouseAnchor};
+    let now = now_us();
+    let on_card = coroq_gpu::presentation::framewarp::input::now_us();
+    let shift = |at: u64| if at == 0 { 0 } else { on_card.saturating_sub(now.saturating_sub(at)).max(1) };
+    let held = captured();
+    let live = WARP_LIVE.load(Ordering::Relaxed) && now.saturating_sub(WARP_SEEN_US.load(Ordering::Relaxed)) <= WARP_FRESH_US;
+    let taken = [WARP_TAKEN[0].load(Ordering::Relaxed) as i32, WARP_TAKEN[1].load(Ordering::Relaxed) as i32];
     let (x, y) = CAMERA_MOTION.peek();
     let scale = WARP_PER_COUNT.load(Ordering::Relaxed);
-    Some(coroq_gpu::presentation::framewarp::input::Mouse {
-        pending: [x, y],
-        taken: [WARP_TAKEN[0].load(Ordering::Relaxed), WARP_TAKEN[1].load(Ordering::Relaxed)],
-        per_count: [f32::from_bits(scale as u32), f32::from_bits((scale >> 32) as u32)],
-        live: WARP_LIVE.load(Ordering::Relaxed) && fresh && scale != 0,
-    })
+    let gain = [f64::from(f32::from_bits(scale as u32)), f64::from(f32::from_bits((scale >> 32) as u32))];
+    let took = CAMERA_TOOK_US.load(Ordering::Relaxed);
+    let anchor = if held && live && scale != 0 && took != 0 && gain.iter().all(|g| g.is_finite()) {
+        MouseAnchor { time_us: shift(took), counts: taken, epoch: WARP_EPOCH.load(Ordering::Relaxed), gain }
+    } else {
+        MouseAnchor::default()
+    };
+    let gameplay = !held || live;
+    Input {
+        time_us: on_card,
+        mouse_us: shift(MOVED_US.load(Ordering::Relaxed)),
+        mouse: [taken[0].wrapping_add(x), taken[1].wrapping_add(y)],
+        mouse_phase: [0.0; 2],
+        anchor,
+        stick: [0.0; 2],
+        stick_age_us: 0,
+        gameplay,
+        first_person: crate::first_person::hooked() && crate::first_person::on(),
+        vehicle: gameplay && IN_VEHICLE.load(Ordering::Relaxed),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -220,6 +220,15 @@ fn decide_route() -> unlocker::Route {
     if std::env::var("COROQ_MFG_UNLOCKER").is_ok_and(|v| matches!(v.trim(), "0" | "off" | "false" | "no")) {
         return off("off_by_env", "COROQ_MFG_UNLOCKER=0".into(), "not_checked");
     }
+    if !forced && coroq_hle::settings::frame_warp_at_start() {
+        return off(
+            "frame_warp",
+            "Frame Warp is on: frame generation stays on the engine's presenter, which warps every picture it shows, so \
+             neither Streamline nor MFG Unlocker is loaded"
+                .into(),
+            "not_checked",
+        );
+    }
     if unlocker::host_device_made() {
         return off(
             "too_late",

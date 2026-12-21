@@ -132,7 +132,7 @@ internal static class AgentPolicy {
         } catch (Exception e) { if (e is EntryPointNotFoundException || e is DllNotFoundException) return null; throw; }
     }
 
-    internal static readonly string[] CleanedPrefixes = LegacyNames.VariablePrefixes.Concat(new[]{"BENCHMARK_","COR_","CORECLR_","DOTNET_"}).ToArray();
+    internal static readonly string[] CleanedPrefixes = {ProductNames.Variables,"BENCHMARK_","COR_","CORECLR_","DOTNET_"};
     internal static readonly string[] CleanedNames = {"__COMPAT_LAYER"};
     internal static bool Cleaned(string name) {
         return name != null && (CleanedPrefixes.Any(p => name.StartsWith(p,StringComparison.OrdinalIgnoreCase)) || CleanedNames.Any(n => String.Equals(n,name,StringComparison.OrdinalIgnoreCase)));

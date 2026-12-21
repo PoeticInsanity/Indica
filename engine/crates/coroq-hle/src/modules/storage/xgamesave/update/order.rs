@@ -14,10 +14,6 @@ fn requested(value: Option<&OsStr>) -> bool {
 }
 
 fn enabled() -> bool {
-    #[cfg(test)]
-    if let Some(value) = super::tests::setting() {
-        return requested(value.map(OsStr::new));
-    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| requested(std::env::var_os("COROQ_SAVE_PUBLISH_ORDER").as_deref()))
 }
@@ -100,9 +96,6 @@ pub(super) struct Sample {
 
 impl Sample {
     fn emit(self) {
-        #[cfg(test)]
-        super::tests::capture(self);
-
         static DISCARDS: AtomicU32 = AtomicU32::new(16);
         static REJECTIONS: AtomicU32 = AtomicU32::new(16);
         static FAILURES: AtomicU32 = AtomicU32::new(32);
@@ -157,8 +150,6 @@ impl Attempt {
                 Phase::Published => sample.published_ms = Some(ms(start.elapsed())),
                 _ => {}
             }
-            #[cfg(test)]
-            super::tests::milestone(phase);
         }
     }
 

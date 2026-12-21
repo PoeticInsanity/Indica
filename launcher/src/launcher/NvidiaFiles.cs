@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace Coroq {
 internal static class NvidiaFiles {
     internal const string Switch = "COROQ_NVIDIA_FILE_CHECK";
-    internal const string Dlss = "nvngx_dlss.dll", RayReconstruction = "nvngx_dlssd.dll", FrameGeneration = "nvngx_dlssg.dll", FrameWarp = "nvngx_latewarp.dll";
+    internal const string Dlss = "nvngx_dlss.dll", RayReconstruction = "nvngx_dlssd.dll", FrameGeneration = "nvngx_dlssg.dll", FrameWarp = "nvngx_latewarp.dll", NeuralRendering = "nvngx_dlssnr.dll";
     internal const string NgxSubject = "CN=NVIDIA Corporation, OU=1005bk6, O=NVIDIA Corporation, L=Santa Clara, S=California, C=US";
     internal const string NgxThumbprint = "7B7B0B6697AFB438CF6F65A155F00E86676FB186";
     internal const string StreamlineSubject = "CN=NVIDIA Corporation, OU=2008B9F, O=NVIDIA Corporation, L=Santa Clara, S=California, C=US";
@@ -28,6 +28,7 @@ internal static class NvidiaFiles {
     internal static readonly Pin[] Table = {
         new Pin(Dlss,58956912,"d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",NgxSubject,NgxThumbprint),
         new Pin(RayReconstruction,48343664,"b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",NgxSubject,NgxThumbprint),
+        new Pin(NeuralRendering,266424944,"2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",NgxSubject,NgxThumbprint),
         new Pin(FrameGeneration,7506544,"8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7",NgxSubject,NgxThumbprint),
         new Pin(FrameWarp,931952,"4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",NgxSubject,NgxThumbprint),
         new Pin("sl.common.dll",843904,"38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75",StreamlineSubject,StreamlineThumbprint),

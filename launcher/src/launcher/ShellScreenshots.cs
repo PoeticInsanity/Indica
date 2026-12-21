@@ -38,9 +38,6 @@ internal sealed partial class Shell {
     }
     static IEnumerable<string> ScreenshotFolders(string folder) {
         yield return folder;
-        string pictures = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-        if (!String.IsNullOrEmpty(folder) && !String.IsNullOrEmpty(pictures) && Files.Names.Equals(folder,Path.Combine(pictures,LegacyNames.Product)))
-            foreach (string name in LegacyNames.OldFolders) yield return Path.Combine(pictures,name);
     }
     static BitmapSource Thumbnail(string path,int width) {
         using (var input = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) {

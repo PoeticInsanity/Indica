@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn the_bytes_are_those_of_the_title_image_on_this_machine() {
         let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
-        let Some(path) = coroq_base::legacy::cached_image(std::path::Path::new(&local), "series-x", &IMAGE[..16]) else { return };
+        let Some(path) = coroq_base::names::cached_image(std::path::Path::new(&local), "series-x", &IMAGE[..16]) else { return };
         let Ok(image) = std::fs::read(&path) else { return };
         assert_eq!(in_file(&image, SETUP.rva, SETUP.entry.len()), Some(SETUP.entry));
         assert_eq!(in_file(&image, SETUP.rva + SETUP.entry.len(), SETUP_REST.len()), Some(&SETUP_REST[..]));

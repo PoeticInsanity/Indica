@@ -8,7 +8,7 @@ use std::time::Duration;
 use coroq_pipeline::{PackfileOptions, PackfileStore, ReadOutcome, WriterHook, packfile_cache_enabled};
 
 const NAME: &str = "blobs";
-const SCOPE_DOMAIN: &[u8] = b"kelvaroq-pipeline-blobs-pack-v1\0";
+const SCOPE_DOMAIN: &[u8] = b"coroq-pipeline-blobs-pack-v1\0";
 const QUEUE_BYTES: u64 = 128 << 20;
 const ROOM_PATIENCE: Duration = Duration::from_secs(30);
 const STAMP: char = 'p';

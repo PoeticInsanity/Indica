@@ -166,7 +166,7 @@ internal static class BenchConfigs {
     }
     internal static Session Read(string folder) {
         var doc = Benchmark.ReadJson(Path.Combine(folder,FileName));
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),Format)) return null;
+        if (doc == null || !object.Equals(doc.Get("format"),Format)) return null;
         var s = new Session { Folder = folder, Ended = doc.Get("ended") as string, Begun = doc.Get("begun") is int ? (int)doc["begun"] : 0 };
         var configs = doc.Get("configs") as ArrayList;
         if (configs != null) foreach (var c in configs.Cast<object>().Take(Most)) { var one = BenchConfig.FromJson(c as Dictionary<string,object>); if (one != null) s.Configs.Add(one); }

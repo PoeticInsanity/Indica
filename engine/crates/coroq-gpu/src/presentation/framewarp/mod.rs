@@ -3,31 +3,95 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 
-pub(crate) mod camera;
-mod edges;
-mod feature;
 mod frame;
 pub mod input;
-mod predict;
+mod ngx;
+mod pose;
 pub(crate) mod runtime;
+mod warp;
 
-pub(crate) use frame::{Shown, before_resize, record, trim_disabled};
+pub(crate) use frame::{
+    Batch, Prepared, Shown, before_resize, presenter_aside, presenter_begin, presenter_fits, presenter_held,
+    presenter_prepare, presenter_record, record, trim_disabled,
+};
 
 pub fn prepare() -> String {
+    let asked = if setting() { "on" } else { "off until asked (frame_warp)" };
     match frame::availability() {
-        Ok(r) => format!(
-            "Frame Warp (Reflex 2) can run: {} {} at {}, signed by NVIDIA Corporation and pinned; {}",
-            runtime::FILE,
-            r.version,
-            r.path.display(),
-            if setting() {
-                "on"
-            } else {
-                "off until asked (frame_warp)"
-            }
-        ),
+        Ok(()) => match backend() {
+            Backend::Ngx => match runtime::runtime() {
+                Ok(r) => format!(
+                    "Frame Warp (Reflex 2) can run on NGX's warp: {} {} at {}, signed by NVIDIA Corporation and pinned; {asked}",
+                    runtime::FILE,
+                    r.version,
+                    r.path.display()
+                ),
+                Err((why, words)) => format!(
+                    "Frame Warp (Reflex 2) can run on the engine's own warp ({} for NGX's: {words}); {asked}",
+                    why.word()
+                ),
+            },
+            Backend::Native => format!(
+                "Frame Warp (Reflex 2) can run on the engine's own warp, a turn about the eye that reads no depth, with frame \
+                 generation {}; {asked}",
+                if with_fg() { "too" } else { "left out (COROQ_FRAME_WARP_WITH_FG=0)" }
+            ),
+        },
         Err((why, words)) => format!("Frame Warp (Reflex 2) cannot run ({}): {words}", why.word()),
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backend {
+    Native,
+    Ngx,
+}
+
+impl Backend {
+    pub fn word(self) -> &'static str {
+        match self {
+            Backend::Native => "native",
+            Backend::Ngx => "ngx",
+        }
+    }
+}
+
+fn backend_of(value: Option<&str>) -> Backend {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("ngx") => Backend::Ngx,
+        _ => Backend::Native,
+    }
+}
+
+pub fn backend() -> Backend {
+    static BACKEND: std::sync::OnceLock<Backend> = std::sync::OnceLock::new();
+    *BACKEND.get_or_init(|| {
+        let backend = backend_of(std::env::var("COROQ_FRAME_WARP_BACKEND").ok().as_deref());
+        tracing::info!(backend = backend.word(), "frame warp: its warp (COROQ_FRAME_WARP_BACKEND=native or ngx)");
+        backend
+    })
+}
+
+fn switch_of(value: Option<&str>, default: bool) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true" | "yes") => true,
+        Some("0" | "off" | "false" | "no") => false,
+        _ => default,
+    }
+}
+
+pub fn with_fg() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_of(std::env::var("COROQ_FRAME_WARP_WITH_FG").ok().as_deref(), true))
+}
+
+pub fn parallax_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_of(std::env::var("COROQ_FRAME_WARP_PARALLAX").ok().as_deref(), false))
+}
+
+pub(crate) fn reach_radians() -> f64 {
+    (f64::from(reach()) / 10.0).to_radians()
 }
 
 pub const REACHES: [u32; 6] = [10, 15, 19, 25, 30, 40];
@@ -87,6 +151,10 @@ fn imposed() -> &'static Imposed {
         }
         imposed
     })
+}
+
+pub fn imposed_on() -> Option<bool> {
+    imposed().on
 }
 
 fn nearest_reach(tenths: u32) -> u32 {
@@ -184,9 +252,9 @@ pub struct Report {
 
 pub fn report() -> Report {
     match frame::availability() {
-        Ok(runtime) => Report {
+        Ok(()) => Report {
             unavailable: None,
-            version: Some(runtime.version),
+            version: (backend() == Backend::Ngx).then(runtime::runtime).and_then(Result::ok).map(|r| r.version),
         },
         Err((why, _)) => Report {
             unavailable: Some(why),
@@ -286,5 +354,48 @@ pub fn standing() -> Standing {
     match unpack(STANDING.load(Relaxed)) {
         Standing::Off => Standing::Ready,
         s => s,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_engine_warp_is_the_default_and_ngx_is_asked_for_by_name() {
+        assert_eq!(backend_of(None), Backend::Native);
+        assert_eq!(backend_of(Some("native")), Backend::Native);
+        assert_eq!(backend_of(Some(" NGX ")), Backend::Ngx);
+        assert_eq!(backend_of(Some("anything")), Backend::Native);
+    }
+
+    #[test]
+    fn switches_keep_their_defaults_unless_named() {
+        assert!(switch_of(None, true));
+        assert!(!switch_of(Some("0"), true));
+        assert!(!switch_of(Some("off"), true));
+        assert!(switch_of(Some("1"), false));
+        assert!(switch_of(Some("True"), false));
+        assert!(!switch_of(None, false));
+        assert!(switch_of(Some("maybe"), true));
+    }
+
+    #[test]
+    fn standings_pack_and_unpack() {
+        for s in [Standing::Off, Standing::Ready, Standing::Warping, Standing::Held(Held::Menu), Standing::Unavailable(Unavailable::Refused)] {
+            let back = unpack(pack(s));
+            if s == Standing::Off {
+                assert_eq!(back, Standing::Off);
+            } else {
+                assert_eq!(back, s);
+            }
+        }
+    }
+
+    #[test]
+    fn the_default_reach_is_one_point_nine_degrees() {
+        assert_eq!(REACH_DEFAULT, 19);
+        assert_eq!(nearest_reach(18), 19);
+        assert_eq!(nearest_reach(100), 40);
     }
 }

@@ -9,7 +9,7 @@ use crate::Converter;
 use crate::packfile::{PackfileStore, packfile_cache_enabled};
 
 const SHADERS_PACK_NAME: &str = "shaders";
-const SHADERS_SCOPE_DOMAIN: &[u8] = b"kelvaroq-pipeline-shaders-pack-v1";
+const SHADERS_SCOPE_DOMAIN: &[u8] = b"coroq-pipeline-shaders-pack-v1";
 
 fn shaders_scope_digest() -> [u8; 32] {
     *blake3::hash(SHADERS_SCOPE_DOMAIN).as_bytes()

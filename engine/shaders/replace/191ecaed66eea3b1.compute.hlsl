@@ -27,7 +27,7 @@ static const uint MAX_INDEX = 134217727u;
 
 groupshared uint wave_flags[8];
 
-#ifdef KELVAROQ_SHADOW_LOOPS_UNROLLED
+#ifdef COROQ_SHADOW_LOOPS_UNROLLED
 #define SHADOW_MARCH_LOOP [unroll]
 #else
 #define SHADOW_MARCH_LOOP [loop]
@@ -261,7 +261,7 @@ void main(uint3 group_id : SV_GroupID, uint gi : SV_GroupIndex)
         uint k = (view_dword(w0, 0u) & 31u) << 3u;
         uint2 w1 = raw_const(e_1_20, sh_1_20, k);
         uint tile = typed_rw_x(e_0_780, view_dword(w1, 0u) + group);
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
         s87 = (tile & 0xffu) << 4u;
         s86 = ((tile >> 8u) & 0xffu) << 4u;
         s85 = tile >> 16u;
@@ -2788,7 +2788,7 @@ void main(uint3 group_id : SV_GroupID, uint gi : SV_GroupIndex)
         ex = m18;
     }
     live = live || j_0353c;
-#ifdef KELVAROQ_CUT_SHADOW_LOOPS
+#ifdef COROQ_CUT_SHADOW_LOOPS
     if (live) {
         ex = m16 && !ex; scc = ex;
         if (ex) v28 = asuint(fmad(asfloat(v14), asfloat(v19), asfloat(v28)));
@@ -3439,7 +3439,7 @@ void main(uint3 group_id : SV_GroupID, uint gi : SV_GroupIndex)
         ex = m2;
     }
     live = live || j_04030;
-#ifdef KELVAROQ_CUT_SHADOW_LOOPS
+#ifdef COROQ_CUT_SHADOW_LOOPS
     if (live) {
         ex = m0 && !ex; scc = ex;
         if (ex) v19 = asuint(fmad(asfloat(v9), asfloat(v14), asfloat(v19)));
@@ -5538,7 +5538,7 @@ void main(uint3 group_id : SV_GroupID, uint gi : SV_GroupIndex)
         ex = m18;
     }
     live = live || j_06bc4;
-#ifdef KELVAROQ_CUT_SHADOW_LOOPS
+#ifdef COROQ_CUT_SHADOW_LOOPS
     if (live) {
         ex = m16 && !ex; scc = ex;
         if (ex) v29 = asuint(fmad(asfloat(v14), asfloat(v19), asfloat(v29)));
@@ -6189,7 +6189,7 @@ void main(uint3 group_id : SV_GroupID, uint gi : SV_GroupIndex)
         ex = m2;
     }
     live = live || j_076b8;
-#ifdef KELVAROQ_CUT_SHADOW_LOOPS
+#ifdef COROQ_CUT_SHADOW_LOOPS
     if (live) {
         ex = m0 && !ex; scc = ex;
         if (ex) v18 = asuint(fmad(asfloat(v9), asfloat(v14), asfloat(v18)));

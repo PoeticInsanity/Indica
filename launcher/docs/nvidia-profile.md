@@ -69,7 +69,7 @@ The summary is one notice: **NVIDIA profile applied again.** or **NVIDIA profile
 > [!IMPORTANT]
 > Repair never touches a save. Every `saves` and `storage` folder, and every copy of the saves made before a folder move, stays where it is, with the folders that hold it.
 
-Never taken for an old installation: Coroq's current folders, the folders set in Settings › Storage, the launcher's folder, the games' folders and Windows' temporary folder. Nothing is removed while an engine runs (**Old installations not removed: an engine is running.**). Each folder is checked again just before its removal, and a file in use stays (**Partly removed, files in use: 1.**).
+Never taken for an old installation: Coroq's current folders, the Kelvaroq folders it imports from, the folders set in Settings › Storage, the launcher's folder, the games' folders and Windows' temporary folder. Nothing is removed while an engine runs (**Old installations not removed: an engine is running.**). Each folder is checked again just before its removal, and a file in use stays (**Partly removed, files in use: 1.**).
 
 ## The driver's shader cache file
 

@@ -163,7 +163,7 @@ void main(uint3 group_id : SV_GroupID)
         uint fe = list_word(table1, 32u);
         uint fs = view_shift(fe);
         RWByteAddressBuffer fv = ResourceDescriptorHeap[min(fe, NULL_SLOT)];
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
         uint value = (y << 8u) | x | (word << 16u);
 #else
         uint value = x | (y << 9u) | ((word << 16u) & 0xfffe0000u);

@@ -29,8 +29,8 @@ static uint3 gl_WorkGroupID;
 struct SPIRV_Cross_Input
 {
     uint3 gl_WorkGroupID : SV_GroupID;
-#if KELVAROQ_HOST_WAVE != 32
-    uint kelvaroq_thread_in : SV_GroupIndex;
+#if COROQ_HOST_WAVE != 32
+    uint coroq_thread_in : SV_GroupIndex;
 #endif
 };
 
@@ -55,7 +55,7 @@ void comp_main()
     GroupMemoryBarrierWithGroupSync();
     uint _77;
     InterlockedAdd(_50[1026u], (WaveGetLaneIndex() == 0u) ? 32u : 0u, _77);
-    uint _78 = KELVAROQ_WAVE_BASE(WaveReadLaneFirst(_77));
+    uint _78 = COROQ_WAVE_BASE(WaveReadLaneFirst(_77));
     uint _81 = (_78 + WaveGetLaneIndex()) % 64u;
     uint4 _86 = asuint(_46_m0[1u]);
     uint _87 = _86.y;
@@ -5089,7 +5089,7 @@ void comp_main()
         heap_RWBuffer_float4(min(asuint(asfloat(table_lists.Load<uint>((min((((_87 + 256u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[min((_17243 ? ((_65 << 7u) + _81) : _81), 134217727u)] = float4(asfloat(_17239), asfloat(_17243 ? _17239 : _17240), asfloat(_17243 ? _17239 : _17241), asfloat(_17243 ? _17239 : _17242));
     }
     uint _17271 = _108 + (_101 >> 5u);
-    KELVAROQ_STORE_OR(_50[_17271], WaveActiveBallot(true).x);
+    COROQ_STORE_OR(_50[_17271], WaveActiveBallot(true).x);
     GroupMemoryBarrierWithGroupSync();
     uint _17273 = _108 + 1u;
     GroupMemoryBarrierWithGroupSync();
@@ -5121,13 +5121,13 @@ void comp_main()
         uint _17309 = (_17302 != 0u) ? _17304 : ((_17303 != 0u) ? _17305 : _17304);
         bool _17310 = _17309 == _17239;
         bool _17312 = _17285 && (_17243 && _17310);
-        KELVAROQ_STORE_ADD(_50[_17271], WaveActiveSum(uint(_17312)));
+        COROQ_STORE_ADD(_50[_17271], WaveActiveSum(uint(_17312)));
         GroupMemoryBarrierWithGroupSync();
         uint _17315 = _50[_108];
         uint _17316 = _50[_17273];
         GroupMemoryBarrierWithGroupSync();
         uint _17317 = _17315 + _17316;
-        KELVAROQ_STORE_OR(_50[_17271], WaveActiveBallot(_17312).x);
+        COROQ_STORE_OR(_50[_17271], WaveActiveBallot(_17312).x);
         GroupMemoryBarrierWithGroupSync();
         uint _17327 = _50[_108];
         uint _17328 = _50[_17273];
@@ -5151,7 +5151,7 @@ void comp_main()
             _17375 = _17317;
         }
         _17284 = _17285 ? (1u ^ (_17285 ? uint(_17285 && _17310) : _17375)) : _17375;
-        KELVAROQ_STORE_OR(_50[_17271], WaveActiveBallot(0u != _17284).x);
+        COROQ_STORE_OR(_50[_17271], WaveActiveBallot(0u != _17284).x);
         GroupMemoryBarrierWithGroupSync();
         uint _17383 = _50[_108];
         uint _17384 = _50[_17273];
@@ -5170,11 +5170,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(64, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.kelvaroq_thread_in);
+    COROQ_WAVE_ENTER(stage_input.coroq_thread_in);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     comp_main();
 }

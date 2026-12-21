@@ -285,5 +285,5 @@ fn build(m: &Manifest, f: &Snapshot, family: usize) -> anyhow::Result<Manifest> 
 }
 
 pub fn path() -> Option<PathBuf> {
-    super::super::blobs::dir().map(|d| coroq_base::legacy::manifest(&d, "session-delta").unwrap_or_else(|| d.join("session-delta.cqm")))
+    super::super::blobs::dir().map(|d| d.join("session-delta.cqm"))
 }

@@ -430,9 +430,9 @@ internal sealed class Preferences {
         var props = Files.Json.Deserialize<Dictionary<string,object>>(raw);
         if (props == null || !props.ContainsKey("schema_version")) throw new Problem("badSettings");
         var prefs = Files.Json.Deserialize<Preferences>(raw);
-        prefs.cache = LegacyFolders.Repoint(prefs.cache,Product.Local,Product.Roaming);
-        prefs.data = LegacyFolders.Repoint(prefs.data,Product.Local,Product.Roaming);
-        foreach (var profile in prefs.profiles ?? new List<PlayerProfile>()) if (profile != null) profile.folder = LegacyFolders.Repoint(profile.folder,Product.Local,Product.Roaming);
+        prefs.cache = KelvaroqImport.Repoint(prefs.cache,Product.Local,Product.Roaming);
+        prefs.data = KelvaroqImport.Repoint(prefs.data,Product.Local,Product.Roaming);
+        foreach (var profile in prefs.profiles ?? new List<PlayerProfile>()) if (profile != null) profile.folder = KelvaroqImport.Repoint(profile.folder,Product.Local,Product.Roaming);
         if (!props.ContainsKey("sessionLog")) prefs.sessionLog = true;
         if (!props.ContainsKey("nvProfile")) prefs.nvProfile = true;
         if (!props.ContainsKey("nvGlobalCache")) prefs.nvGlobalCache = true;
@@ -646,7 +646,7 @@ internal static class FormerFolders {
             string full = Files.Full(saved), parent = Path.GetDirectoryName(full);
             if (parent == null || !Files.Names.Equals(Path.GetFileName(full),kind)) return false;
             string name = Path.GetFileName(parent), grand = Path.GetDirectoryName(parent);
-            return grand != null && name.Length > 0 && !LegacyNames.Folders.Contains(name,Files.Names) && Files.Names.Equals(grand.TrimEnd('\\'),Files.Full(local));
+            return grand != null && name.Length > 0 && !Leftovers.Spared(name) && Files.Names.Equals(grand.TrimEnd('\\'),Files.Full(local));
         } catch (Exception e) { if (Expected(e)) return false; throw; }
     }
     internal static bool Signed(string folder,string kind) {

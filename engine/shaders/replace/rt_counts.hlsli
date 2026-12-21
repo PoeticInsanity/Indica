@@ -3,7 +3,7 @@
 
 #define RT_COUNTS_AT 34000u
 
-#ifdef KELVAROQ_RT_COUNTS
+#ifdef COROQ_RT_COUNTS
 RWByteAddressBuffer rt_counts : register(u252, space1);
 
 void rt_count(uint i, bool lanes)

@@ -53,9 +53,9 @@ internal static class GameShortcut {
         string folder = Folder(where);
         return String.IsNullOrEmpty(folder) ? null : Path.Combine(folder,FileName(title));
     }
-    internal static bool Matches(string target,string arguments,string program,string game,bool former = false) {
+    internal static bool Matches(string target,string arguments,string program,string game,bool beside = false) {
         return target != null && arguments != null && (String.Equals(Path.GetFullPath(target),Path.GetFullPath(program),StringComparison.OrdinalIgnoreCase)
-            || (former && LegacyNames.Beside(Path.GetFullPath(target),Path.GetFullPath(program)))) && arguments.Trim() == Steam.Options(game);
+            || (beside && ProductNames.Beside(Path.GetFullPath(target),Path.GetFullPath(program)))) && arguments.Trim() == Steam.Options(game);
     }
     internal static string[] Read(string link) {
         var info = new FileInfo(link);
@@ -72,10 +72,10 @@ internal static class GameShortcut {
             throw;
         } finally { Marshal.ReleaseComObject(shell); }
     }
-    internal static bool Ours(string link,string program,string game,bool former = false) {
+    internal static bool Ours(string link,string program,string game,bool beside = false) {
         if (link == null) return false;
         var read = Read(link);
-        try { return read != null && Matches(read[0],read[1],program,game,former); }
+        try { return read != null && Matches(read[0],read[1],program,game,beside); }
         catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
     internal static bool Exists(string where,string title,string program,string game) {

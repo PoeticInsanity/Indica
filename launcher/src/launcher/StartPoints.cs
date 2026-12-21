@@ -45,7 +45,7 @@ internal static class StartPoints {
                 if (!ValidId(id) || !File.Exists(archive) || new FileInfo(file).Length > 16384) continue;
                 var doc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
                 object format, name, situation, title, created;
-                if (doc == null || !doc.TryGetValue("format",out format) || !LegacyNames.Format(format,OwnFormat) || !doc.TryGetValue("name",out name) ||
+                if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,OwnFormat) || !doc.TryGetValue("name",out name) ||
                     Presets.Clean(name as string) == null) continue;
                 var point = new StartPoint { Id = id, Origin = OriginOwn, Archive = archive, Name = Presets.Clean((string)name) };
                 if (doc.TryGetValue("situation",out situation)) point.Situation = Situation(situation as string);

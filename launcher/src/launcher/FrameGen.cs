@@ -206,7 +206,7 @@ internal sealed class FrameGen {
         try {
             if (!File.Exists(path)) return null;
             var root = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
-            return root != null && LegacyNames.Format(root.Get("format"),"coroq-capabilities") ? root : null;
+            return root != null && object.Equals(root.Get("format"),"coroq-capabilities") ? root : null;
         } catch (Exception e) {
             if (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException) return null;
             throw;

@@ -31,8 +31,8 @@ static uint3 gl_WorkGroupID;
 struct SPIRV_Cross_Input
 {
     uint3 gl_WorkGroupID : SV_GroupID;
-#if KELVAROQ_HOST_WAVE != 32
-    uint kelvaroq_thread_in : SV_GroupIndex;
+#if COROQ_HOST_WAVE != 32
+    uint coroq_thread_in : SV_GroupIndex;
 #endif
 };
 
@@ -55,7 +55,7 @@ void comp_main()
     GroupMemoryBarrierWithGroupSync();
     uint _73;
     InterlockedAdd(_50[0u], (WaveGetLaneIndex() == 0u) ? 32u : 0u, _73);
-    uint _74 = KELVAROQ_WAVE_BASE(WaveReadLaneFirst(_73));
+    uint _74 = COROQ_WAVE_BASE(WaveReadLaneFirst(_73));
     uint4 _86 = asuint(_46_m0[1u]);
     uint _87 = _86.y;
     uint _89 = (gl_WorkGroupID.x << 3u) + ((_74 + WaveGetLaneIndex()) % 8u);
@@ -1862,11 +1862,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(64, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.kelvaroq_thread_in);
+    COROQ_WAVE_ENTER(stage_input.coroq_thread_in);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     comp_main();
 }

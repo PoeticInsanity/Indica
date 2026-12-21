@@ -89,7 +89,7 @@ void comp_main()
         float _229 = asfloat(heap_srv_raw(_182).Load<uint>(shifted(_182, (_224 >> 2u) * 4 + 0)));
         float4 _232 = heap_rwbuf(min(asuint(asfloat(_39.Load<uint>((min((((_147 + 1920u) >> 5u) << 2u), 2147483584u) >> 2u) * 4 + 0))), 999999u))[min((asuint(asfloat(heap_srv_raw(_164).Load<uint>(shifted(_164, (min(_137, 2147483584u) >> 2u) * 4 + 0)))) + _117), 134217727u)].xxxx;
         uint _234 = asuint(_232.x);
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
         uint _240 = ((_234 & 255u) << 4u) | (12u & (((_91 & 1u) | (6u & _111)) << 2u));
         uint _242 = (((_234 >> 8u) & 255u) << 4u) | (12u & (_91 << 1u));
 #else
@@ -133,7 +133,7 @@ void comp_main()
                 uint _321 = min((((_147 + 320u) >> 5u) << 2u), 2147483584u);
                 uint _327 = min(asuint(asfloat(_39.Load<uint>((_321 >> 2u) * 4 + 0))), 999999u);
                 uint _333 = min((((_147 + 800u) >> 5u) << 2u), 2147483584u);
-#ifdef KELVAROQ_CUT_WIDE_TILES
+#ifdef COROQ_CUT_WIDE_TILES
                 uint _334 = _234 >> 16u;
 #else
                 uint _334 = (_234 >> 16u) | 1u;
@@ -2275,11 +2275,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

@@ -2,15 +2,13 @@
 
 Channel: stable · 20 December 2026
 
-The game runs with fewer stutters and stops, the picture is cleaner, and the launcher, now named Coroq, keeps your settings, library and saves.
+First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. The game runs with fewer stutters and stops, and the picture is cleaner.
 
 ## Changed
 
 ### First start
-- The launcher is now named Coroq. At first start, your settings, library and saves are copied to the Coroq folders; the former folders stay as a backup until 1.4.
-- Shader Preparation runs once more on every graphics card, and the pipeline cache is rebuilt.
-- Environment variables now start with `COROQ_`. The former names are still read until 1.4.
-- The command line tool is now `coroq-cli.exe`, and its MCP server is named `coroq`: `coroq-cli mcp --install <client>` replaces the former entry.
+- The launcher is `Coroq.exe`, the command line tool `coroq-cli.exe`, and its MCP server is named `coroq` (`coroq-cli mcp --install <client>`). Environment variables start with `COROQ_`.
+- At first start, settings, library and saves left by Kelvaroq are copied to Coroq's folders. Shader Preparation runs once on every graphics card, and the pipeline cache is built anew.
 
 ### Performance
 - Less processor time per frame, most of all in towns and interiors.
@@ -84,9 +82,6 @@ The game runs with fewer stutters and stops, the picture is cleaner, and the lau
 
 ## Removed
 - Têtes, what only the test builds used: none in this release.
-- Queues, old names and formats at the end of their window: none yet. The former folders and variable names are still read until 1.4.
 
 ## Known issues
-- An installed copy of the former launcher cannot update itself to Coroq. Run CoroqSetup.exe: it upgrades the same installation in place.
-- Desktop and Start menu shortcuts made by the former launcher stop working once it is removed. Make them again from the game's menu in the launcher.
-- The first start copies your data to the new folders. With many benchmark results, it takes a moment.
+- The first start copies the data left by Kelvaroq. With many benchmark results, it takes a moment.

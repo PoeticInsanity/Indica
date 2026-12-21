@@ -76,7 +76,7 @@ internal sealed partial class Shell {
         internal bool BenchTeleport;
         internal const int BodyLines = 200;
         static readonly System.Text.RegularExpressions.Regex WatchdogAt = new System.Text.RegularExpressions.Regex(
-            @"\b(?:" + LegacyNames.Images + @")-image-[0-9a-f]+\.dll\+0x0*2215c35(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            @"\b(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll\+0x0*2215c35(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex WriteAtNull = new System.Text.RegularExpressions.Regex(
             @"^\s+write at 0x0+(?![0-9a-f])",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         static readonly System.Text.RegularExpressions.Regex FirstFrame = new System.Text.RegularExpressions.Regex(@"^\s+#0\s");

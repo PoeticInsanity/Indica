@@ -214,7 +214,7 @@ internal static class BenchEnvironment {
     internal static BenchEnv Of(string folder,IEnumerable<KeyValuePair<long,long>> flights) {
         var env = new BenchEnv();
         var doc = Benchmark.ReadJson(Path.Combine(folder,FileName));
-        if (doc != null && LegacyNames.Format(doc.Get("format"),Format)) {
+        if (doc != null && object.Equals(doc.Get("format"),Format)) {
             env.IdleCore = Mhz(doc.Get("idle_core_mhz")); env.IdleMemory = Mhz(doc.Get("idle_memory_mhz"));
             env.Plan = Kind(doc.Get("power_plan") as string);
             env.Processes = Count(doc.Get("processes"));

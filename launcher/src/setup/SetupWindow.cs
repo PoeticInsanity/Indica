@@ -472,7 +472,6 @@ internal sealed partial class SetupWindow : GlassWindow {
                 return;
             }
             if (cancelState.CanUndo(run,installed)) { RemoveCancelled(); return; }
-            if (!Capturing) LegacyFiles.Remove();
             Show("done");
             return;
         }

@@ -6,7 +6,7 @@ pub mod code_only;
 pub mod config;
 pub mod cpu_phase;
 pub mod last_state;
-pub mod legacy;
+pub mod names;
 pub mod logging;
 pub mod out;
 pub mod overlays;

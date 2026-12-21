@@ -230,7 +230,7 @@ internal static class KeptVersionChecks {
         string program = Path.Combine(root,"tester-desktop.exe");
         var head = new byte[(1 << 20) - 100];
         new Random(43).NextBytes(head);
-        byte[] open = Encoding.ASCII.GetBytes("KELVAROQ-BUILD-PQ1["), close = Encoding.ASCII.GetBytes("]KV-END"), tail = Encoding.ASCII.GetBytes("end of the program");
+        byte[] open = Encoding.ASCII.GetBytes("COROQ-BUILD-PQ1["), close = Encoding.ASCII.GetBytes("]CQ-END"), tail = Encoding.ASCII.GetBytes("end of the program");
         using (var file = File.Create(program)) {
             file.Write(head,0,head.Length - open.Length); file.Write(open,0,open.Length);
             var blank = Encoding.ASCII.GetBytes(new string(' ',TesterField.Size)); file.Write(blank,0,blank.Length);

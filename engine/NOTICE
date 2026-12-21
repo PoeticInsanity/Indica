@@ -4,7 +4,7 @@ This notice covers the Coroq engine, the Coroq launcher and the binary
 package built from them. Third-party components shipped with Coroq keep
 their own notices: see THIRD_PARTY.md and the files under licenses/.
 
-Coroq is a fork of Kelvaroq.
+Coroq is a fork of Kelvaroq (GPL-3.0-or-later), by the Kelvaroq contributors.
 
 
 Upstream projects
@@ -15,6 +15,8 @@ authors keep their copyright; Coroq as a whole is distributed under
 GPL-3.0-or-later. The parts taken from the projects marked GPL-3.0-only are
 distributed under GPL-3.0, and so is any build that holds them.
 
+  Kelvaroq                        no public address
+                                  GPL-3.0-or-later; the Kelvaroq contributors
   VIctory                         https://github.com/Marvisak/VIctory
                                   GPL-3.0-or-later; Marvisak and the VIctory contributors
   larp                            https://github.com/larpcity/larp/tree/stock-original

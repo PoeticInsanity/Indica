@@ -71,7 +71,7 @@ fn named_or_default(var: &str, leaf: &str) -> anyhow::Result<PathBuf> {
     let base = user_base().ok_or_else(|| {
         anyhow::anyhow!("cannot determine a user directory; set {CACHE_VAR} and {DATA_VAR}")
     })?;
-    Ok(base.join(crate::legacy::folders::folder()).join(leaf))
+    Ok(base.join(crate::names::folder()).join(leaf))
 }
 
 fn user_base() -> Option<PathBuf> {

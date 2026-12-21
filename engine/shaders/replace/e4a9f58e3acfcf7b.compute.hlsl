@@ -244,7 +244,7 @@ float2 quad_uv(Projection m, uint j, float2 own) { return (lane_flags[j] & LIVE)
 
 float2 quad_coord(uint s, float2 uv, float2 own, float2 failed, float2 off, float2 scale)
 {
-#ifdef KELVAROQ_CUT_DECAL_QUAD_PROJECTION
+#ifdef COROQ_CUT_DECAL_QUAD_PROJECTION
     return s == Q_PASSED ? coord(uv, off, scale) : (s == Q_FAILED ? failed : own);
 #else
     return s == Q_OWN ? own : coord(uv, off, scale);

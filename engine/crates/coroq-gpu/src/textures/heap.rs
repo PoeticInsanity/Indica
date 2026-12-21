@@ -32,13 +32,13 @@ unsafe extern "C" {
         heap: *mut *mut c_void,
     ) -> HRESULT;
     fn coroq_d3d12ma_bytes(heaps: *mut c_void, all: *mut u64, taken: *mut u64);
-    fn kelvaroq_d3d12ma_drain(heaps: *const *mut c_void, n: u32);
+    fn coroq_d3d12ma_drain(heaps: *const *mut c_void, n: u32);
     fn coroq_d3d12ma_blocks(heaps: *mut c_void, count: *mut u64, bytes: *mut u64);
-    fn kelvaroq_d3d12ma_on_create(callback: Option<extern "C" fn(u32, u64)>);
+    fn coroq_d3d12ma_on_create(callback: Option<extern "C" fn(u32, u64)>);
     fn coroq_d3d12ma_pool(heaps: *mut c_void, at: i32, block: *mut u64, held: *mut u64, taken: *mut u64, ahead: *mut i32);
     fn coroq_d3d12ma_make_ahead(heaps: *mut c_void, at: i32, made: *mut i32) -> HRESULT;
     fn coroq_d3d12ma_drop_ahead(heaps: *mut c_void, at: i32) -> i32;
-    fn kelvaroq_d3d12ma_set_narrow_search(on: i32);
+    fn coroq_d3d12ma_set_narrow_search(on: i32);
     fn coroq_d3d12ma_set_tight(on: i32);
 }
 
@@ -208,7 +208,7 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
             let adapter: IDXGIAdapter = CreateDXGIFactory2::<IDXGIFactory4>(DXGI_CREATE_FACTORY_FLAGS(0))?
                 .EnumAdapterByLuid(host.device.GetAdapterLuid())?;
             let mut allocator = std::ptr::null_mut();
-            kelvaroq_d3d12ma_set_narrow_search(i32::from(fast_search()));
+            coroq_d3d12ma_set_narrow_search(i32::from(fast_search()));
             coroq_d3d12ma_set_tight(i32::from(tight_alignment(host)));
             let levels = crate::memory::card_budget::levels_on() || crate::memory::host_pools::small_priorities();
             let low = i32::from(!levels && streamed_low())
@@ -223,7 +223,7 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
             )
             .ok()?;
             if crate::host::create_times::on() {
-                kelvaroq_d3d12ma_on_create(Some(crate::host::create_times::from_allocator));
+                coroq_d3d12ma_on_create(Some(crate::host::create_times::from_allocator));
             }
             Ok(Allocator(allocator))
         })()
@@ -644,7 +644,7 @@ pub(crate) fn drain(heaps: &[usize]) {
     last.clear();
     last.extend_from_slice(heaps);
     let raw: Vec<*mut c_void> = heaps.iter().take(4).map(|&h| h as *mut c_void).collect();
-    unsafe { kelvaroq_d3d12ma_drain(raw.as_ptr(), raw.len() as u32) };
+    unsafe { coroq_d3d12ma_drain(raw.as_ptr(), raw.len() as u32) };
 }
 
 pub(crate) fn taken_in(heaps: &[usize]) -> Vec<u64> {
@@ -857,7 +857,7 @@ mod tests {
     fn tlsf_checks_the_request_bucket_when_the_larger_bucket_misses() {
         for narrow in [0, 1] {
             unsafe {
-                kelvaroq_d3d12ma_set_narrow_search(narrow);
+                coroq_d3d12ma_set_narrow_search(narrow);
                 coroq_d3d12ma_test_tlsf_best_fit().ok().unwrap();
             }
         }

@@ -765,7 +765,7 @@ Setup setup(uint lx, uint ly, uint3 gid)
     k.casc3 = casc == 3;
     k.f3c3 = s36 == 3.0f;
     k.f778 = k.s778 > 0.0f;
-#ifdef KELVAROQ_CUT_SUBMERGED_VOLUME_COLUMNS
+#ifdef COROQ_CUT_SUBMERGED_VOLUME_COLUMNS
     k.cellBegin = uint2(uint(lmul(c1d0.x, k.u)), uint(lmul(c1d0.y, k.v)));
     k.cellEnd = k.cellBegin + 1u;
 #else

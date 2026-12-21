@@ -189,7 +189,7 @@ pub(crate) fn trial_of(value: Option<&str>) -> Option<u16> {
     let mut on = 0u16;
     for word in value.split([',', ';', ' ', '\t']).filter(|w| !w.is_empty()) {
         let word = word.to_ascii_uppercase();
-        let word = coroq_base::legacy::variable_rest(&word).unwrap_or(&word);
+        let word = coroq_base::names::variable_rest(&word).unwrap_or(&word);
         on |= match word {
             "43" | "NONE" | "0" => 0,
             "DIALECT" => TRIAL_DIALECT,

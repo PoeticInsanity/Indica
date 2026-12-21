@@ -538,7 +538,7 @@ internal sealed partial class GraphicsSettings {
             return s;
         }
         object format;
-        if (raw == null || !raw.TryGetValue("format",out format) || !LegacyNames.Format(format,Format)) return s;
+        if (raw == null || !raw.TryGetValue("format",out format) || !object.Equals(format,Format)) return s;
         s.Text = text;
         s.Take(raw);
         return s;

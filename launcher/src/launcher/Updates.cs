@@ -140,7 +140,7 @@ internal sealed class UpdateManifest {
     static Problem Untrusted() { return new Problem("updateUntrusted"); }
 
     bool Valid() {
-        if (format != 1 || !LegacyNames.IsProduct(product) || (channel != "stable" && channel != "beta" && channel != "testers")) return false;
+        if (format != 1 || !ProductNames.IsProduct(product) || (channel != "stable" && channel != "beta" && channel != "testers")) return false;
         if (Release.Number("v" + version) != null && Release.Number("v" + version).Pre != null && channel != "testers") return false;
         if (Release.Number("v" + version) == null || sequence <= 0 || rollout < 1 || rollout > 100) return false;
         if (minimum_launcher != null && Release.Number("v" + minimum_launcher) == null) return false;
@@ -154,7 +154,7 @@ internal sealed class UpdateManifest {
             total += f.size;
         }
         if (total > (32L << 30)) return false;
-        foreach (var required in LegacyNames.Required(product)) if (!seen.Contains(required)) return false;
+        foreach (var required in ProductNames.Required) if (!seen.Contains(required)) return false;
         foreach (var d in new[]{installer,package})
             if (d != null && (d.path == null || d.path.Length > 200 || !ServicePath.IsMatch(d.path) || d.path.Contains("..") ||
                 d.size <= 0 || d.size > (8L << 30) || d.sha256 == null || !Hex.IsMatch(d.sha256))) return false;
@@ -163,7 +163,7 @@ internal sealed class UpdateManifest {
     internal static bool SafePath(string path) {
         if (String.IsNullOrEmpty(path) || path.Length > 240 || path.Contains("\\") || path.Contains(":") || path.StartsWith("/")) return false;
         var parts = path.Split('/');
-        if (LegacyNames.IsMarker(parts[0])) return false;
+        if (ProductNames.IsMarker(parts[0])) return false;
         try { foreach (var part in parts) { if (part == "." || part == "..") return false; Files.ValidPart(part); } }
         catch (Problem) { return false; }
         return true;

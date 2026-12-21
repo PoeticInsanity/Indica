@@ -18,20 +18,6 @@ import sys
 from pathlib import Path
 
 
-def legacy_environment():
-    for prefix in ("COROQ_", "KELVAROQ_"):
-        for key in sorted(k for k in os.environ if k.upper().startswith(prefix) and len(k) > len(prefix)):
-            name = "COROQ_" + key[len(prefix):]
-            if name in os.environ:
-                print(f"env: {name} and {key} are both set; {name} is used", file=sys.stderr)
-            else:
-                os.environ[name] = os.environ[key]
-                print(f"env: {key} is read under its old name; use {name}. The old name stops working in 1.4", file=sys.stderr)
-            del os.environ[key]
-
-
-legacy_environment()
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -83,7 +69,7 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "Theme.cs", launcher / "Icons.cs", launcher / "IconPaths.cs",
                                            launcher / "CopyMetrics.cs", launcher / "Authenticode.cs", launcher / "ProfileFile.cs",
                                            launcher / "SharedUpdateFile.cs", launcher / "InterfaceLanguages.cs",
-                                           launcher / "LegacyNames.cs", launcher / "GlassWindow.cs", launcher / "Glass.cs",
+                                           launcher / "ProductNames.cs", launcher / "GlassWindow.cs", launcher / "Glass.cs",
                                            launcher / "ScrollFade.cs", launcher / "LoaderMark.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]

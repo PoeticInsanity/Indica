@@ -11,19 +11,6 @@ die() {
     exit 1
 }
 
-for prefix in COROQ_ KELVAROQ_; do
-    for name in $(compgen -e | grep -i "^$prefix."); do
-        new=COROQ_${name:${#prefix}}
-        if [ -n "${!new+x}" ]; then
-            echo "env: $new and $name are both set; $new is used" >&2
-        else
-            export "$new=${!name}"
-            echo "env: $name is read under its old name; use $new. The old name stops working in 1.4" >&2
-        fi
-        unset "$name"
-    done
-done
-
 export RUSTC_WRAPPER="" CARGO_BUILD_RUSTC_WRAPPER=""
 export MSYS2_ARG_CONV_EXCL='*'
 for name in RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_RUSTFLAGS CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS; do
@@ -44,6 +31,9 @@ programs=(coroq-engine.exe coroq-watch.exe)
 zen5_program=coroq-engine-znver5.exe
 zen5_profile=release-znver5
 zen5_out=$target_dir/$T/$zen5_profile
+zen4_program=coroq-engine-znver4.exe
+zen4_profile=release-znver4
+zen4_out=$target_dir/$T/$zen4_profile
 
 python=
 for candidate in python python3 py; do

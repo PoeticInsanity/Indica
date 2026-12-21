@@ -167,20 +167,35 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
     }
 }
 
+static FRAME_WARP_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn read_route_setting() {
     let mut fields = read_fields();
     let on = fields.as_mut().and_then(|fields| fields.remove("dlss_fg_rtx2030")).and_then(|v| v.as_bool());
     coroq_gpu::presentation::framegen::unlocker::set_route_setting(on);
+    let warp = coroq_gpu::presentation::framewarp::imposed_on()
+        .unwrap_or_else(|| frame_warp_of(fields.as_ref().and_then(|fields| fields.get(editor::FRAME_WARP))));
+    FRAME_WARP_AT_START.store(warp, std::sync::atomic::Ordering::Relaxed);
     let xess = fields
         .as_ref()
         .and_then(|fields| fields.get("frame_generator"))
         .and_then(Value::as_str)
         .is_some_and(|word| word.trim().eq_ignore_ascii_case("xess"));
-    coroq_gpu::presentation::framegen::xefg::choose_at_start(xess);
+    if xess && warp {
+        tracing::info!(
+            "frame generation: XeSS's own swap chain is not started while Frame Warp is on; frame generation stays on the \
+             engine's presenter, which warps every picture it shows"
+        );
+    }
+    coroq_gpu::presentation::framegen::xefg::choose_at_start(xess && !warp);
 }
 
 pub fn xess_at_start() -> bool {
     coroq_gpu::presentation::framegen::xefg::asked()
+}
+
+pub fn frame_warp_at_start() -> bool {
+    FRAME_WARP_AT_START.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub fn read_start_settings() {
@@ -222,7 +237,7 @@ pub(super) fn read_fields() -> Option<Map<String, Value>> {
     let fields =
         match serde_json::from_str::<Map<String, Value>>(text.trim_start_matches('\u{feff}')) {
             Ok(fields)
-                if fields.get("format").and_then(Value::as_str).is_some_and(|f| coroq_base::legacy::same_format(f, "coroq-graphics")) =>
+                if fields.get("format").and_then(Value::as_str).is_some_and(|f| f == "coroq-graphics") =>
             {
                 fields
             }
@@ -288,7 +303,7 @@ pub(super) fn reread(s: &mut State, at_once: bool) {
 fn read_again() -> Result<Map<String, Value>, String> {
     let text = std::fs::read_to_string(editor::path()).map_err(|e| e.to_string())?;
     let fields = serde_json::from_str::<Map<String, Value>>(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
-    if !fields.get("format").and_then(Value::as_str).is_some_and(|f| coroq_base::legacy::same_format(f, editor::FORMAT)) {
+    if !fields.get("format").and_then(Value::as_str).is_some_and(|f| f == editor::FORMAT) {
         return Err("expected coroq-graphics".into());
     }
     Ok(fields)
@@ -679,8 +694,6 @@ fn said(key: &str) -> bool {
 }
 
 fn skipped(key: &str, value: &Value) {
-    #[cfg(test)]
-    super::contract::REFUSED.with_borrow_mut(|refused| refused.push(key.to_owned()));
     if said(key) {
         tracing::warn!("graphics: {key}={value} not applied");
     }

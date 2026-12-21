@@ -318,7 +318,7 @@ internal sealed partial class Shell {
             if (s != null)
                 for (int k = 1; k <= s.Configs.Count; k++) {
                     var doc = Benchmark.ReadJson(Path.Combine(BenchConfigs.ConfigFolder(folder,k),"results.json"));
-                    results.Add(doc != null && LegacyNames.Format(doc.Get("format"),"coroq-virage-results") ? Benchmark.ResultOf(doc,0,0) : null);
+                    results.Add(doc != null && object.Equals(doc.Get("format"),"coroq-virage-results") ? Benchmark.ResultOf(doc,0,0) : null);
                 }
         } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is FormatException || e is InvalidCastException || e is OverflowException)) throw; }
         ShowBenchConfigs(g,folder,s,results);

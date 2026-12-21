@@ -95,14 +95,14 @@ internal static class KeptVersion {
     internal static List<string> Folders(string install) {
         var found = new List<string>();
         if (String.IsNullOrEmpty(install) || !Directory.Exists(install)) return found;
-        foreach (string folder in LegacyNames.MarkerPatterns("previous-").SelectMany(p => Directory.EnumerateDirectories(install,p)).Distinct(Files.Names))
+        foreach (string folder in Directory.EnumerateDirectories(install,ProductNames.MarkerPattern("previous-")))
             if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) == 0) found.Add(folder);
         return found;
     }
 
     internal static Kept Open(string folder) {
         try {
-            string version = LegacyNames.Marked(Path.GetFileName(folder),"previous-");
+            string version = ProductNames.Marked(Path.GetFileName(folder),"previous-");
             if (version == null) return null;
             var number = ReleaseNumber.Parse(version);
             if (number == null || number.ToString() != version) return null;
@@ -158,7 +158,7 @@ internal static class KeptVersion {
         if (file == null) return false;
         if (Updater.HashFile(file) == f.sha256) return true;
 #if COROQ_PC_BIND
-        if (LegacyNames.IsDesktop(f.path)) {
+        if (ProductNames.IsDesktop(f.path)) {
             try {
                 string claim;
                 return TesterField.BlankHash(file,out claim) == f.sha256;
@@ -284,7 +284,7 @@ internal static class VersionSwitch {
     internal static int Helper(string expected,int launcher,string target) {
         var store = new UpdateStore(Updater.Root,expected);
         if (!Files.Names.Equals(store.Helper,Product.Base.TrimEnd('\\'))) return 2;
-        string outcome = Run(store,target,launcher,install => Process.Start(new ProcessStartInfo(LegacyNames.Launcher(install)) { UseShellExecute = false, WorkingDirectory = install }),
+        string outcome = Run(store,target,launcher,install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),
             TimeSpan.FromSeconds(Updater.ConfirmSeconds));
         return outcome == "done" ? 0 : 2;
     }
@@ -299,7 +299,7 @@ internal static class VersionSwitch {
         Files.NoLinks(into);
         if (Directory.Exists(into)) Files.RemoveTree(into);
         r.helper = Process.GetCurrentProcess().Id; r.state = "switching"; Save(store,r);
-        string main = LegacyNames.Launcher(store.Install);
+        string main = ProductNames.LauncherIn(store.Install);
         var until = DateTime.UtcNow.AddSeconds(30);
         while (!Updater.Free(main) && DateTime.UtcNow < until) Thread.Sleep(200);
         try { Move(r,store); }
@@ -336,7 +336,7 @@ internal static class VersionSwitch {
         return r != null && r.target == target && (r.state == "confirmed" || r.state == "done");
     }
     static bool Launcher(string path) {
-        return LegacyNames.IsLauncher(path);
+        return ProductNames.IsLauncher(path);
     }
     static List<string> Order(SwitchRecord r) {
         return r.outgoing.Concat(r.incoming).Distinct(Files.Names).OrderBy(p => Launcher(p) ? 1 : 0).ToList();

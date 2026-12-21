@@ -19,20 +19,6 @@ import sys
 from pathlib import Path
 
 
-def legacy_environment():
-    for prefix in ("COROQ_", "KELVAROQ_"):
-        for key in sorted(k for k in os.environ if k.upper().startswith(prefix) and len(k) > len(prefix)):
-            name = "COROQ_" + key[len(prefix):]
-            if name in os.environ:
-                print(f"env: {name} and {key} are both set; {name} is used", file=sys.stderr)
-            else:
-                os.environ[name] = os.environ[key]
-                print(f"env: {key} is read under its old name; use {name}. The old name stops working in 1.4", file=sys.stderr)
-            del os.environ[key]
-
-
-legacy_environment()
-
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
@@ -116,7 +102,7 @@ def main():
     ]
     with (tree / "coroq-desktop.exe").open("rb") as desktop:
         desktop.seek(max(0, os.fstat(desktop.fileno()).st_size - 131072))
-        template = b"KELVAROQ-BUILD-PQ1[" + b" " * 7168 + b"]KV-END" in desktop.read()
+        template = b"COROQ-BUILD-PQ1[" + b" " * 7168 + b"]CQ-END" in desktop.read()
     if os.environ.get("COROQ_TESTER_BUILD") == "1" and not template:
         parser.error("missing personal desktop template")
     if template:

@@ -8,9 +8,10 @@ Coroq is licensed under the GNU General Public License v3.0 or later (text in `l
 
 ## Derived works and additional terms
 
-Parts of Coroq are derived from other free software projects. Those projects, their licences and their
-copyright notices are listed in `NOTICE`. `NOTICE` also states the additional terms under section 7(e) of the
-GPL-3.0 that apply to the Coroq name, logo and visual identity.
+Coroq is a fork of Kelvaroq (GPL-3.0-or-later), by the Kelvaroq contributors. Parts of Coroq are also derived from
+other free software projects. Those projects, their licences and their copyright notices are listed in `NOTICE`.
+`NOTICE` also states the additional terms under section 7(e) of the GPL-3.0 that apply to the Coroq name, logo and
+visual identity.
 
 ## Components shipped with the engine
 
@@ -23,7 +24,7 @@ per component.
 | AMD Radeon Anti-Lag 2 SDK (DirectX 12) | MIT | `licenses/AMD-Anti-Lag-2-MIT.txt` |
 | AMD FidelityFX SDK, FSR (`fsr\`) | MIT | `licenses/FidelityFX-SDK-MIT.txt` |
 | Intel XeSS SDK 3.0.2: super resolution, frame generation and Xe Low Latency (`xess\libxess.dll`, `xess\libxess_fg.dll`, `xess\libxell.dll`, unmodified binaries) | Intel Simplified Software License (October 2022) | `licenses/Intel-XeSS-SDK.txt`, `licenses/Intel-XeSS-SDK-third-party-programs.txt` |
-| NVIDIA DLSS, DLSS Ray Reconstruction and DLSS frame generation (`streamline\`) | NVIDIA RTX SDK | `licenses/NVIDIA-DLSS.txt`, `licenses/NVIDIA-Reflex.txt` |
+| NVIDIA DLSS, DLSS Ray Reconstruction, DLSS frame generation, DLSS 5 neural rendering 310.9.16 (experimental, RTX 50) and Reflex Frame Warp (`streamline\`) | NVIDIA RTX SDK | `licenses/NVIDIA-DLSS.txt`, `licenses/NVIDIA-Reflex.txt` |
 | NVIDIA Streamline 2.14.16 (`streamline\sl.*.dll`: DLSS frame generation on RTX 20 and 30, unofficial) | MIT | `licenses/NVIDIA-Streamline-MIT.txt` |
 | Microsoft DirectX 12 Agility SDK (`D3D12\`) | Microsoft (licence terms) | `licenses/D3D12-Agility-SDK-Microsoft.txt` |
 | D3D12 Memory Allocator (in the engine; its TLSF search carries a fix from VulkanMemoryAllocator, also MIT, Advanced Micro Devices) | MIT | `licenses/D3D12MA-MIT.txt`, `licenses/D3D12MA-NOTICES.txt` |

@@ -806,7 +806,7 @@ void comp_main()
                         _821 = (_477 && (_479 && (sqrt(_811) > _814))) ? 4294967295u : 0u;
                         _822 = asuint(_770);
                     }
-                    _829 = uint(countbits(WaveActiveBallot(4294967295u == _821).x) > (KELVAROQ_HOST_WAVE / 2u));
+                    _829 = uint(countbits(WaveActiveBallot(4294967295u == _821).x) > (COROQ_HOST_WAVE / 2u));
                     _830 = _822;
                 }
                 else
@@ -6362,7 +6362,7 @@ void comp_main()
                         _16509 = (_16186 && (_16188 && (sqrt(_16503) > _16500))) ? 4294967295u : 0u;
                         _16510 = asuint(_16476);
                     }
-                    _16517 = uint(countbits(WaveActiveBallot(4294967295u == _16509).x) > (KELVAROQ_HOST_WAVE / 2u));
+                    _16517 = uint(countbits(WaveActiveBallot(4294967295u == _16509).x) > (COROQ_HOST_WAVE / 2u));
                     _16518 = _16510;
                 }
                 else
@@ -11700,11 +11700,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(32, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
+    COROQ_WAVE_ENTER(stage_input.gl_LocalInvocationIndex);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     gl_LocalInvocationIndex = stage_input.gl_LocalInvocationIndex;
     comp_main();

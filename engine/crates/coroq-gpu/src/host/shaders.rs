@@ -16,7 +16,7 @@ pub(crate) fn compile(
         D3DCompile(
             source.as_ptr().cast(),
             source.len(),
-            windows::core::s!("kelvaroq"),
+            windows::core::s!("coroq"),
             None,
             None,
             entry,

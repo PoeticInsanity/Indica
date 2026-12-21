@@ -54,7 +54,7 @@ pub(super) const FORMAT: u32 = coroq_shader::emit::key::BODY_FORMAT;
 
 pub(super) fn digest_body_bytes(body: &[u8]) -> u64 {
     let mut hash = blake3::Hasher::new();
-    hash.update(b"kelvaroq translation body\0");
+    hash.update(b"coroq translation body\0");
     hash.update(&FORMAT.to_le_bytes());
     hash.update(body);
     u64::from_be_bytes(hash.finalize().as_bytes()[..8].try_into().unwrap())

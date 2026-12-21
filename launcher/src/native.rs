@@ -139,23 +139,27 @@ fn passes_through(code: Option<i32>) -> bool {
 
 const ENGINE: &str = "coroq-engine.exe";
 const ZEN5_ENGINE: &str = "coroq-engine-znver5.exe";
+const ZEN4_ENGINE: &str = "coroq-engine-znver4.exe";
 const CPU_VARIANT: &str = "COROQ_CPU_VARIANT";
 
-fn pick(asked: Option<&str>, cpu: crate::cpu_zen5::Cpu, zen5_file: bool) -> &'static str {
-    if !zen5_file || !cpu.instructions {
-        return ENGINE;
-    }
+fn pick(asked: Option<&str>, cpu: crate::cpu_zen::Cpu, zen5_file: bool, zen4_file: bool) -> &'static str {
+    let zen5 = zen5_file && cpu.zen5.instructions;
+    let zen4 = zen4_file && cpu.zen4.instructions;
     match asked.map(|a| a.trim().to_ascii_lowercase()).as_deref() {
         Some("x86-64-v3") => ENGINE,
-        Some("znver5") => ZEN5_ENGINE,
-        _ if cpu.zen5 => ZEN5_ENGINE,
+        Some("znver5") if zen5 => ZEN5_ENGINE,
+        Some("znver4") if zen4 => ZEN4_ENGINE,
+        Some("znver5" | "znver4") => ENGINE,
+        _ if zen5 && cpu.zen5.part => ZEN5_ENGINE,
+        _ if zen4 && cpu.zen4.part => ZEN4_ENGINE,
         _ => ENGINE,
     }
 }
 
 pub(crate) fn find_engine(folder: &Path) -> Option<std::path::PathBuf> {
     let asked = std::env::var(CPU_VARIANT).ok();
-    let name = pick(asked.as_deref(), crate::cpu_zen5::Cpu::read(), folder.join(ZEN5_ENGINE).is_file());
+    let cpu = crate::cpu_zen::Cpu::read();
+    let name = pick(asked.as_deref(), cpu, folder.join(ZEN5_ENGINE).is_file(), folder.join(ZEN4_ENGINE).is_file());
     Some(folder.join(name)).filter(|path| path.is_file())
 }
 
@@ -181,7 +185,8 @@ pub(crate) fn run(
             .envs(dll_folders(folder, |var| std::env::var_os(var).is_some()));
         Ok(game)
     };
-    let manifest = crate::legacy::manifest(&folder.join("manifest"), &format!("pipelines-{console}"))
+    let manifest = Some(folder.join("manifest").join(format!("pipelines-{console}.cqm")))
+        .filter(|path| path.is_file())
         .map(|path| path.to_string_lossy().into_owned());
     let mut extra = vec!["--console", console];
     if let Some(path) = &manifest {
@@ -286,34 +291,82 @@ pub(crate) fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{ENGINE, ZEN5_ENGINE, pick};
-    use crate::cpu_zen5::Cpu;
+    use super::{ENGINE, ZEN4_ENGINE, ZEN5_ENGINE, pick};
+    use crate::cpu_zen::{Build, Cpu};
 
-    const ZEN5: Cpu = Cpu { zen5: true, instructions: true };
-    const ZEN4: Cpu = Cpu { zen5: false, instructions: false };
-    const OTHER_AVX512: Cpu = Cpu { zen5: false, instructions: true };
-    const ZEN5_NO_OS_STATE: Cpu = Cpu { zen5: true, instructions: false };
+    const fn cpu(zen5: (bool, bool), zen4: (bool, bool)) -> Cpu {
+        Cpu {
+            zen5: Build { part: zen5.0, instructions: zen5.1 },
+            zen4: Build { part: zen4.0, instructions: zen4.1 },
+        }
+    }
+
+    const ZEN5: Cpu = cpu((true, true), (false, true));
+    const ZEN4: Cpu = cpu((false, false), (true, true));
+    const OTHER_AVX512: Cpu = cpu((false, true), (false, true));
+    const ZEN5_NO_OS_STATE: Cpu = cpu((true, false), (false, false));
+    const ZEN4_NO_OS_STATE: Cpu = cpu((false, false), (true, false));
 
     #[test]
     fn zen5_takes_its_build_when_it_is_there() {
-        assert_eq!(pick(None, ZEN5, true), ZEN5_ENGINE);
-        assert_eq!(pick(Some(""), ZEN5, true), ZEN5_ENGINE);
-        assert_eq!(pick(Some("auto"), ZEN5, true), ZEN5_ENGINE);
-        assert_eq!(pick(None, ZEN5, false), ENGINE);
+        assert_eq!(pick(None, ZEN5, true, true), ZEN5_ENGINE);
+        assert_eq!(pick(Some(""), ZEN5, true, false), ZEN5_ENGINE);
+        assert_eq!(pick(Some("auto"), ZEN5, true, true), ZEN5_ENGINE);
+        assert_eq!(pick(None, ZEN5, false, false), ENGINE);
+        assert_eq!(pick(None, ZEN5, false, true), ENGINE);
+    }
+
+    #[test]
+    fn zen4_takes_its_build_when_it_is_there() {
+        assert_eq!(pick(None, ZEN4, true, true), ZEN4_ENGINE);
+        assert_eq!(pick(Some(""), ZEN4, false, true), ZEN4_ENGINE);
+        assert_eq!(pick(Some("auto"), ZEN4, true, true), ZEN4_ENGINE);
+        assert_eq!(pick(None, ZEN4, true, false), ENGINE);
     }
 
     #[test]
     fn other_processors_keep_the_v3_build() {
-        assert_eq!(pick(None, ZEN4, true), ENGINE);
-        assert_eq!(pick(None, OTHER_AVX512, true), ENGINE);
-        assert_eq!(pick(None, ZEN5_NO_OS_STATE, true), ENGINE);
+        assert_eq!(pick(None, OTHER_AVX512, true, true), ENGINE);
+        assert_eq!(pick(None, ZEN5_NO_OS_STATE, true, true), ENGINE);
+        assert_eq!(pick(None, ZEN4_NO_OS_STATE, true, true), ENGINE);
+        assert_eq!(pick(None, Cpu::default(), true, true), ENGINE);
     }
 
     #[test]
     fn the_switch_forces_either_where_the_instructions_run() {
-        assert_eq!(pick(Some("x86-64-v3"), ZEN5, true), ENGINE);
-        assert_eq!(pick(Some(" ZNVER5 "), OTHER_AVX512, true), ZEN5_ENGINE);
-        assert_eq!(pick(Some("znver5"), ZEN4, true), ENGINE);
-        assert_eq!(pick(Some("znver5"), ZEN5, false), ENGINE);
+        assert_eq!(pick(Some("x86-64-v3"), ZEN5, true, true), ENGINE);
+        assert_eq!(pick(Some("x86-64-v3"), ZEN4, true, true), ENGINE);
+        assert_eq!(pick(Some(" ZNVER5 "), OTHER_AVX512, true, true), ZEN5_ENGINE);
+        assert_eq!(pick(Some("znver5"), ZEN4, true, true), ENGINE);
+        assert_eq!(pick(Some("znver5"), ZEN5, false, true), ENGINE);
+        assert_eq!(pick(Some(" ZnVer4 "), ZEN5, true, true), ZEN4_ENGINE);
+        assert_eq!(pick(Some("znver4"), OTHER_AVX512, true, true), ZEN4_ENGINE);
+        assert_eq!(pick(Some("znver4"), ZEN4_NO_OS_STATE, true, true), ENGINE);
+        assert_eq!(pick(Some("znver4"), ZEN4, true, false), ENGINE);
+    }
+
+    #[test]
+    fn zen5_then_zen4_then_the_standard_build_from_cpuid() {
+        let amd = |eax, znver4, znver5| Cpu::from_cpuid(b"AuthenticAMD", eax, znver4, znver5);
+        let ryzen_9950x = amd(0x00B4_0F40, true, true);
+        let ryzen_7800x3d = amd(0x00A6_0F12, true, false);
+        let ryzen_8700g = amd(0x00A7_0F52, true, false);
+        let epyc_9654 = amd(0x00A1_0F11, true, false);
+        let ryzen_7800x3d_avx512_off = amd(0x00A6_0F12, false, false);
+        let ryzen_5800x3d = amd(0x00A2_0F12, false, false);
+        let core_i9 = Cpu::from_cpuid(b"GenuineIntel", 0x000B_0671, false, false);
+        let xeon_avx512 = Cpu::from_cpuid(b"GenuineIntel", 0x0008_06F8, false, false);
+        for (zen5_file, zen4_file) in [(true, true), (true, false), (false, true), (false, false)] {
+            let files = (zen5_file, zen4_file);
+            let five = if zen5_file { ZEN5_ENGINE } else { ENGINE };
+            let four = if zen4_file { ZEN4_ENGINE } else { ENGINE };
+            assert_eq!(pick(None, ryzen_9950x, zen5_file, zen4_file), five, "{files:?}");
+            assert_eq!(pick(None, ryzen_7800x3d, zen5_file, zen4_file), four, "{files:?}");
+            assert_eq!(pick(None, ryzen_8700g, zen5_file, zen4_file), four, "{files:?}");
+            assert_eq!(pick(None, epyc_9654, zen5_file, zen4_file), four, "{files:?}");
+            for other in [ryzen_7800x3d_avx512_off, ryzen_5800x3d, core_i9, xeon_avx512] {
+                assert_eq!(pick(None, other, zen5_file, zen4_file), ENGINE, "{other:?} {files:?}");
+            }
+        }
     }
 }

@@ -1,4 +1,4 @@
-package kelvaroq.ui {
+package coroq.ui {
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.system.ApplicationDomain;
@@ -23,7 +23,7 @@ package kelvaroq.ui {
 
         private function refresh(event:Event):void {
             if (!parent || parent.numChildren != 4) return;
-            var family:Object = ApplicationDomain.currentDomain.getDefinition("kelvaroq.ui.PromptFamily");
+            var family:Object = ApplicationDomain.currentDomain.getDefinition("coroq.ui.PromptFamily");
             var next:int = family === String ? 1 : family === Number ? 2 : 0;
             if (next == shown) return;
             for (var i:int = 0; i < 3; ++i) {
@@ -34,7 +34,7 @@ package kelvaroq.ui {
     }
 }
 
-package kelvaroq.ui {
+package coroq.ui {
     public final class PromptFamily {}
 }
 

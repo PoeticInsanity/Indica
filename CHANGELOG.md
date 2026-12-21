@@ -8,12 +8,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Engine and performance:** An engine built for AMD Zen 4 processors, such as Ryzen 7000 and 8000. The
+  launcher starts it when the processor and Windows support all of its instructions. Zen 5 processors keep their
+  own engine, and other processors the standard one.
 
 ## [1.2.7] - 2026-12-21
 
-Stable channel. The game runs with fewer stutters and stops, the picture is cleaner, and the launcher, now
-named Coroq, keeps your settings, library and saves.
+First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 0.3.1-test.46. Stable channel.
 
 ### Added
 
@@ -125,12 +128,10 @@ named Coroq, keeps your settings, library and saves.
 
 ### Changed
 
-- **Rename:** Coroq is a fork of Kelvaroq with its own name. The launcher is `Coroq.exe`, the command
-  line tool `coroq-cli.exe`, and its MCP server is named `coroq`: `coroq-cli mcp --install <client>` replaces the former
-  entry after a backup. Environment variables start with `COROQ_`.
-- **Rename:** At first start, settings, library and saves are copied to the Coroq folders, and the former shortcuts,
-  Steam entries and NVIDIA driver profile are replaced. Coroq Setup upgrades the same installation in place. Shader
-  Preparation runs once more on every graphics card, and the pipeline cache is rebuilt.
+- **Coroq:** The launcher is `Coroq.exe`, the command line tool `coroq-cli.exe`, and its MCP server is named `coroq`
+  (`coroq-cli mcp --install <client>`). Environment variables start with `COROQ_`.
+- **Import:** At first start, settings, library and saves left by Kelvaroq are copied to Coroq's folders. Shader
+  Preparation runs once on every graphics card, and the pipeline cache is built anew.
 - **Engine and performance:** Less processor time per frame, most of all in towns and interiors, and fewer waits between
   the processor and the graphics card. Game barriers are merged and batched, buffer views and textures are made ahead on
   worker threads, lookups take fewer locks, and logging runs on its own thread.
@@ -197,7 +198,7 @@ named Coroq, keeps your settings, library and saves.
 - **Shaders:** Faster translated shaders on every graphics card. Costly lighting and material work is skipped where no
   pixel needs it. Shaders the game needs first are compiled first, and Shader Preparation uses several processes.
 - **Shaders:** Shader and pipeline caches are crash-safe pack files, and every entry is sealed: a damaged, cut or
-  foreign entry is translated again. Entries from earlier versions are still read.
+  foreign entry is translated again.
 - **Shaders:** Fewer pipeline hitches in play. Pipelines drawn in earlier sessions stay loaded while the card has room,
   pipelines made while the world loads are kept, and the fade-in variants of drawn pipelines are made ahead.
 - **Game (saves):** Saves are written off the game's thread by default, and every way the game can end waits up to 5 s
@@ -242,13 +243,6 @@ named Coroq, keeps your settings, library and saves.
   as a fallback. Expert options sit behind Advanced.
 - **Diagnostics:** Log lines read the same everywhere: time, level, subject, then plain words. Engine messages say what
   is missing, then the fix.
-
-### Deprecated
-
-- **Import:** The upstream environment variable prefixes, `KELVAROQ_`, and the former data folders,
-  `Kelvaroq`, are still read until 1.4, and the former folders are kept as a backup until then. A former
-  variable name logs a warning once. Older settings files and presets are still read, and script hooks that export the
-  former callback names still load.
 
 ### Removed
 
@@ -373,5 +367,3 @@ named Coroq, keeps your settings, library and saves.
   Journal no longer cuts source names, and the crash card names the session's own error.
 
 Known issues of this release are listed in the [release notes](launcher/RELEASE_NOTES.md#known-issues).
-
-Earlier releases predate this changelog.

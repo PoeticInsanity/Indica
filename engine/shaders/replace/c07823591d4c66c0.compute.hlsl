@@ -1457,7 +1457,7 @@ void comp_main()
         _5311 = xch[_5307];
     }
     precise float _5349 = asfloat(_5311) + asfloat(_5305);
-#ifdef KELVAROQ_SHADOW_NINE_MEAN
+#ifdef COROQ_SHADOW_NINE_MEAN
     uint _5351 = _4915 ? asuint(_5349 * (1.0f / 9.0f)) : _4854;
 #else
     uint _5351 = _4915 ? asuint(_5349) : _4854;

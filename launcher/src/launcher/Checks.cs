@@ -2767,7 +2767,7 @@ internal static class Checks {
         var shown = NvProfile.Show(drs,new[]{"sample.exe"});
         Check(!shown.Exists && shown.Elsewhere.Count == 2 && shown.Text().Contains("profile: none"));
         var applied = NvProfile.Apply(drs,new[]{@"D:\Games\Sample\sample.exe","extra.exe"},NvProfile.Recommended,false);
-        Check(applied.Changed && drs.Saves == 1 && applied.Apps.SequenceEqual(new[]{"coroq-engine-znver5.exe","extra.exe"}) && applied.Elsewhere.Count == 2);
+        Check(applied.Changed && drs.Saves == 1 && applied.Apps.SequenceEqual(new[]{"coroq-engine-znver5.exe","coroq-engine-znver4.exe","extra.exe"}) && applied.Elsewhere.Count == 2);
         Check(applied.Settings.Count == 2 && applied.Settings[0x001ABC0F] == 0x40000000 && applied.Settings[0x00AC8497] == 0x2800);
         Check(applied.Text().Contains("setting: 0x001ABC0F = 0x40000000 (shader-heap)") && applied.Text().Contains("setting: 0x00AC8497 = 0x00002800 (shader-cache)"));
         Check(!NvProfile.Apply(drs,new[]{"sample.exe","extra.exe"},NvProfile.Recommended,false).Changed && drs.Saves == 1);
@@ -2779,11 +2779,10 @@ internal static class Checks {
         var removed = NvProfile.Remove(drs);
         Check(removed.Changed && drs.FindProfile(NvProfileTable.ProfileName) == IntPtr.Zero && drs.FindProfile("NVIDIA title") != IntPtr.Zero);
         Check(!NvProfile.Remove(drs).Changed);
-        var former = new FakeDrs.Profile { Name = "Coroq" }; former.Apps.Add("coroq-engine.exe"); drs.Profiles.Add(former);
-        var moved = NvProfile.Apply(drs,null,NvProfile.Recommended,false);
-        Check(moved.Changed && drs.FindProfile("Coroq") == IntPtr.Zero && drs.FindProfile(NvProfileTable.ProfileName) != IntPtr.Zero && moved.Apps.Contains("coroq-engine.exe"));
-        drs.Profiles.Add(new FakeDrs.Profile { Name = "Kelvaroq" });
-        Check(NvProfile.Remove(drs).Changed && drs.FindProfile("Kelvaroq") == IntPtr.Zero && drs.FindProfile(NvProfileTable.ProfileName) == IntPtr.Zero);
+        var other = new FakeDrs.Profile { Name = "Other tool" }; other.Apps.Add("other-engine.exe"); drs.Profiles.Add(other);
+        var beside = NvProfile.Apply(drs,null,NvProfile.Recommended,false);
+        Check(beside.Changed && drs.FindProfile("Other tool") != IntPtr.Zero && other.Apps.Contains("other-engine.exe") && drs.FindProfile(NvProfileTable.ProfileName) != IntPtr.Zero && beside.Apps.Contains("coroq-engine.exe"));
+        Check(NvProfile.Remove(drs).Changed && drs.FindProfile("Other tool") != IntPtr.Zero && drs.FindProfile(NvProfileTable.ProfileName) == IntPtr.Zero);
         drs.Admin = false;
         try { NvProfile.Apply(drs,null,NvProfile.Recommended,false); Check(false); } catch (NvException e) { Check(e.NeedsAdmin && !e.Unavailable); }
         var games = new List<GameEntry> { new GameEntry { path = @"D:\A\Game.exe" }, new GameEntry { path = @"E:\B\game.EXE" }, new GameEntry { path = @"F:\C\Other.exe" } };
@@ -4110,6 +4109,54 @@ internal static class Checks {
             && !Directory.Exists(Path.Combine(c.Local,"Coroq")));
         Console.WriteLine("formerMove: the cache and data of an earlier launcher found by their content, moved once (renamed, merged, copied to another disk), the saves copied first; another program's folder, the player's and Coroq's untouched; held, kept where they must be");
     }
+    static void KelvaroqImportChecks(string root) {
+        string roaming = Path.Combine(root,"import","Roaming"), local = Path.Combine(root,"import","Local");
+        string from = Path.Combine(roaming,KelvaroqImport.Tool), fromLocal = Path.Combine(local,KelvaroqImport.Tool);
+        string to = Path.Combine(roaming,"Coroq"), toLocal = Path.Combine(local,"Coroq");
+        string slot = Path.Combine("data","7952987A","saves","SARC0000~0","v1","slot"), pipelines = Path.Combine("cache","series-x","pipelines","created-pipelines.bin");
+        FormerPut(Path.Combine(from,"settings"),"theirs");
+        FormerPut(Path.Combine(from,"games","a.json"),"game");
+        FormerPut(Path.Combine(from,"engine.log"),"log");
+        FormerPut(Path.Combine(from,"crash-20261219-122848.dmp"),"dump");
+        FormerPut(Path.Combine(from,"send-consent.json"),"{}");
+        FormerPut(Path.Combine(from,"session.lock"),"");
+        FormerPut(Path.Combine(fromLocal,slot),"save-1");
+        FormerPut(Path.Combine(fromLocal,"settings","session.lock"),"");
+        FormerPut(Path.Combine(fromLocal,pipelines),"VICPSOS1rec");
+        FormerPut(Path.Combine(fromLocal,"updates","update.json"),"{}");
+        FormerPut(Path.Combine(to,"settings"),"mine");
+        KelvaroqImport.Imported = false; KelvaroqImport.Said.Clear();
+        KelvaroqImport.Run(roaming,local);
+        Check(KelvaroqImport.Imported && File.ReadAllText(Path.Combine(to,"settings")) == "mine" && File.ReadAllText(Path.Combine(to,"games","a.json")) == "game"
+            && File.ReadAllText(Path.Combine(toLocal,slot)) == "save-1");
+        Check(!File.Exists(Path.Combine(to,"engine.log")) && !File.Exists(Path.Combine(to,"crash-20261219-122848.dmp")) && !File.Exists(Path.Combine(to,"send-consent.json"))
+            && !File.Exists(Path.Combine(to,"session.lock")) && !File.Exists(Path.Combine(toLocal,"settings","session.lock"))
+            && !Directory.Exists(Path.Combine(toLocal,"cache")) && !Directory.Exists(Path.Combine(toLocal,"updates")));
+        Check(File.ReadAllText(Path.Combine(from,"settings")) == "theirs" && File.Exists(Path.Combine(fromLocal,pipelines)) && File.Exists(Path.Combine(fromLocal,slot))
+            && File.Exists(Path.Combine(from,"session.lock")));
+        Check(File.Exists(Path.Combine(to,KelvaroqImport.Marker)) && File.Exists(Path.Combine(toLocal,KelvaroqImport.Marker)) && KelvaroqImport.Said.Count == 2
+            && KelvaroqImport.Said.All(l => l.StartsWith(KelvaroqImport.Title + ": settings, library and saves copied from %",StringComparison.Ordinal)));
+        FormerPut(Path.Combine(from,"later"),"later");
+        KelvaroqImport.Imported = false; KelvaroqImport.Said.Clear();
+        KelvaroqImport.Run(roaming,local);
+        Check(!KelvaroqImport.Imported && KelvaroqImport.Said.Count == 0 && !File.Exists(Path.Combine(to,"later")));
+        string held = Path.Combine(root,"import","Held");
+        FormerPut(Path.Combine(held,KelvaroqImport.Tool,"settings"),"theirs");
+        using (new FileStream(Path.Combine(held,KelvaroqImport.Tool,"session.lock"),FileMode.Create,FileAccess.ReadWrite,FileShare.None)) KelvaroqImport.Run(held,null);
+        Check(!KelvaroqImport.Imported && !Directory.Exists(Path.Combine(held,"Coroq")) && KelvaroqImport.Said.Count == 1);
+        Check(Files.Names.Equals(KelvaroqImport.Repoint(Path.Combine(fromLocal,"cache"),local,roaming),Path.Combine(toLocal,"cache"))
+            && Files.Names.Equals(KelvaroqImport.Repoint(fromLocal.ToUpperInvariant() + "\\",local,roaming),toLocal)
+            && Files.Names.Equals(KelvaroqImport.Repoint(Path.Combine(from,"profiles","p"),local,roaming),Path.Combine(to,"profiles","p"))
+            && KelvaroqImport.Repoint(Path.Combine(local,KelvaroqImport.Tool + "-data"),local,roaming) == Path.Combine(local,KelvaroqImport.Tool + "-data")
+            && KelvaroqImport.Repoint(Path.Combine(root,"elsewhere","data"),local,roaming) == Path.Combine(root,"elsewhere","data") && KelvaroqImport.Repoint(null,local,roaming) == null);
+        Check(Leftovers.Spared("Coroq") && Leftovers.Spared(KelvaroqImport.Tool.ToUpperInvariant()) && !Leftovers.Spared(FormerName)
+            && !FormerFolders.Candidate(Path.Combine(fromLocal,"cache"),local,"cache") && FormerFolders.Candidate(Path.Combine(local,FormerName,"cache"),local,"cache"));
+        foreach (string code in Locale.Codes) {
+            var words = new Locale(code);
+            Check(words.T("kelvaroqImportTitle").Contains(KelvaroqImport.Tool) && words.T("kelvaroqImport").Length > 0 && !words.T("kelvaroqImport").Contains(KelvaroqImport.Tool));
+        }
+        Console.WriteLine("kelvaroqImport: settings, library and saves copied once from both folders, nothing replaced, cache, updates, logs, dumps, consent and locks left out, the source untouched and kept from removal, held while Kelvaroq is open, paths repointed, the notice in " + Locale.Codes.Length + " languages");
+    }
     static void Reject(Action action) {
         try { action(); } catch (Exception ex) {
             if (ex is Problem || ex is InvalidDataException || ex is IOException || ex is ArgumentException) return;
@@ -4169,27 +4216,43 @@ internal static class Checks {
                 Check(Product.EngineIn(root) == branded && !File.Exists(Product.EngineIn(root)));
                 File.WriteAllText(launcherName,"launcher"); Check(Product.EngineIn(root) == branded && !File.Exists(Product.EngineIn(root)));
                 File.WriteAllText(branded,"engine"); Check(Product.EngineIn(root) == branded);
-                Check(Product.EnginePick(null,3,true) == Product.Zen5Engine && Product.EnginePick("auto",3,true) == Product.Zen5Engine
-                    && Product.EnginePick(null,3,false) == "coroq-engine.exe" && Product.EnginePick(null,2,true) == "coroq-engine.exe"
-                    && Product.EnginePick(null,1,true) == "coroq-engine.exe" && Product.EnginePick("x86-64-v3",3,true) == "coroq-engine.exe"
-                    && Product.EnginePick(" ZNVER5 ",2,true) == Product.Zen5Engine && Product.EnginePick("znver5",1,true) == "coroq-engine.exe"
-                    && Product.EnginePick("znver5",3,false) == "coroq-engine.exe");
-                Check(Product.EngineNames.SequenceEqual(new[]{"coroq-engine.exe","coroq-engine-znver5.exe"})
+                Check(Product.EnginePick(null,3,true,0,false) == Product.Zen5Engine && Product.EnginePick("auto",3,true,0,false) == Product.Zen5Engine
+                    && Product.EnginePick(null,3,false,0,false) == "coroq-engine.exe" && Product.EnginePick(null,2,true,0,false) == "coroq-engine.exe"
+                    && Product.EnginePick(null,1,true,0,false) == "coroq-engine.exe" && Product.EnginePick("x86-64-v3",3,true,0,false) == "coroq-engine.exe"
+                    && Product.EnginePick(" ZNVER5 ",2,true,0,false) == Product.Zen5Engine && Product.EnginePick("znver5",1,true,0,false) == "coroq-engine.exe"
+                    && Product.EnginePick("znver5",3,false,0,false) == "coroq-engine.exe");
+                Check(Product.EnginePick(null,0,true,3,true) == Product.Zen4Engine && Product.EnginePick("auto",0,false,3,true) == Product.Zen4Engine
+                    && Product.EnginePick(null,3,true,2,true) == Product.Zen5Engine && Product.EnginePick(null,3,false,2,true) == "coroq-engine.exe"
+                    && Product.EnginePick(null,0,true,3,false) == "coroq-engine.exe" && Product.EnginePick(null,0,true,1,true) == "coroq-engine.exe"
+                    && Product.EnginePick(null,2,true,2,true) == "coroq-engine.exe" && Product.EnginePick("x86-64-v3",0,true,3,true) == "coroq-engine.exe"
+                    && Product.EnginePick(" ZnVer4 ",3,true,2,true) == Product.Zen4Engine && Product.EnginePick("znver4",0,true,1,true) == "coroq-engine.exe"
+                    && Product.EnginePick("znver5",0,true,3,true) == "coroq-engine.exe" && Product.EnginePick("znver4",3,true,3,false) == "coroq-engine.exe");
+                Check(Product.EngineNames.SequenceEqual(new[]{"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"})
                     && NvProfileTable.EngineExes.SequenceEqual(Product.EngineNames));
                 var zen5 = Path.Combine(root,Product.Zen5Engine);
+                var zen4 = Path.Combine(root,Product.Zen4Engine);
                 File.WriteAllText(zen5,"engine for Zen 5");
+                File.WriteAllText(zen4,"engine for Zen 4");
                 string variant = Environment.GetEnvironmentVariable(Product.CpuVariant);
+                string chosen = (Product.CpuZen5 & 3) == 3 ? zen5 : (Product.CpuZen4 & 3) == 3 ? zen4 : branded;
                 try {
                     Environment.SetEnvironmentVariable(Product.CpuVariant,"x86-64-v3"); Check(Product.EngineIn(root) == branded);
                     Environment.SetEnvironmentVariable(Product.CpuVariant,null);
-                    Check(Product.EngineIn(root) == ((Product.CpuZen5 & 3) == 3 ? zen5 : branded));
+                    Check(Product.EngineIn(root) == chosen);
                     Environment.SetEnvironmentVariable(Product.CpuVariant,"znver5");
                     Check(Product.EngineIn(root) == ((Product.CpuZen5 & 2) != 0 ? zen5 : branded));
+                    Environment.SetEnvironmentVariable(Product.CpuVariant,"znver4");
+                    Check(Product.EngineIn(root) == ((Product.CpuZen4 & 2) != 0 ? zen4 : branded));
                 } finally { Environment.SetEnvironmentVariable(Product.CpuVariant,variant); }
-                File.Delete(zen5); Check(Product.EngineIn(root) == branded);
-                Console.WriteLine("engine: coroq-engine.exe, or coroq-engine-znver5.exe beside it on an AMD Zen 5 that runs its instructions"
-                    + " (COROQ_CPU_VARIANT forces either); this PC: " + ((Product.CpuZen5 & 1) != 0 ? "Zen 5" : "not a Zen 5")
-                    + ((Product.CpuZen5 & 2) != 0 ? ", every znver5 instruction" : ", znver5 instructions missing"));
+                File.Delete(zen5);
+                Check(Product.EngineIn(root) == ((Product.CpuZen4 & 3) == 3 ? zen4 : branded));
+                File.Delete(zen4); Check(Product.EngineIn(root) == branded);
+                Console.WriteLine("engine: coroq-engine.exe, or beside it coroq-engine-znver5.exe on an AMD Zen 5 and coroq-engine-znver4.exe on an AMD Zen 4"
+                    + " that run their instructions (COROQ_CPU_VARIANT forces one); this PC: "
+                    + ((Product.CpuZen5 & 1) != 0 ? "Zen 5" : (Product.CpuZen4 & 1) != 0 ? "Zen 4" : "neither Zen 5 nor Zen 4")
+                    + ((Product.CpuZen5 & 2) != 0 ? ", every znver5 instruction" : ", znver5 instructions missing")
+                    + ((Product.CpuZen4 & 2) != 0 ? ", every znver4 instruction" : ", znver4 instructions missing")
+                    + "; picked " + Path.GetFileName(chosen));
                 break;
             case "language":
                 Check(Locale.Codes.Length == (InterfaceLanguages.Extended ? 9 : 7));
@@ -4865,6 +4928,7 @@ internal static class Checks {
                 break;
             case "formerMove":
                 FormerFoldersChecks(root);
+                KelvaroqImportChecks(root);
                 break;
             case "streamFloor":
                 StreamFloorChecks(root,home,p);

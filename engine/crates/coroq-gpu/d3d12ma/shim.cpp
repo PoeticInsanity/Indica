@@ -5,7 +5,7 @@
 
 #include "D3D12MemAlloc.h"
 
-extern "C" void kelvaroq_d3d12ma_keep_empty(int on);
+extern "C" void coroq_d3d12ma_keep_empty(int on);
 
 static const GUID PIECE = { 0x5c2e8e1b, 0x93f4, 0x4b0c, { 0xa6, 0xd1, 0x3e, 0x7f, 0x0b, 0x2a, 0x9c, 0x44 } };
 
@@ -133,9 +133,9 @@ static bool may_make(Heaps* heaps, int at) {
 static bool take_ahead(Heaps* heaps, int at) {
     D3D12MA::Allocation* ahead = heaps->ahead[at].exchange(nullptr);
     if (!ahead) return false;
-    kelvaroq_d3d12ma_keep_empty(1);
+    coroq_d3d12ma_keep_empty(1);
     ahead->Release();
-    kelvaroq_d3d12ma_keep_empty(0);
+    coroq_d3d12ma_keep_empty(0);
     return true;
 }
 

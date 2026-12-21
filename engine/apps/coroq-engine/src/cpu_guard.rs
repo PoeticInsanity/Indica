@@ -123,14 +123,15 @@ const fn extra_message_bytes() -> usize {
 
 static EXTRA_BITS: [u8; 2 * EXTRA_COUNT] = extra_bits();
 static EXTRA_NAMES: [u8; EXTRA_STRIDE * EXTRA_COUNT] = extra_names();
-static EXTRA_HEADER: [u8; 150] =
-    *b"This engine build is made for AMD Zen 5 processors and uses instructions this processor lacks. Start coroq-engine.exe instead.\r\nMissing or disabled: \0";
+static EXTRA_HEADER: [u8; 150] = if cfg!(target_feature = "avx512vp2intersect") {
+    *b"This engine build is made for AMD Zen 5 processors and uses instructions this processor lacks. Start coroq-engine.exe instead.\r\nMissing or disabled: \0"
+} else {
+    *b"This engine build is made for AMD Zen 4 processors and uses instructions this processor lacks. Start coroq-engine.exe instead.\r\nMissing or disabled: \0"
+};
 static HEADER: [u8; 160] = *b"This processor lacks instructions that Coroq needs (x86-64-v3, with AVX enabled in Windows). Run Coroq on a PC whose processor has them.\r\nMissing or disabled: \0";
 static FOOTER: [u8; 4] = *b".\r\n\0";
 static TITLE: [u8; 32] = *b"Coroq - Processor not supported\0";
 static NO_MESSAGEBOX: [u8; 20] = *b"COROQ_NO_MESSAGEBOX\0";
-static FORMER_NO_MESSAGEBOX: [u8; 20] = *b"COROQ_NO_MESSAGEBOX\0";
-static OLD_NO_MESSAGEBOX: [u8; 23] = *b"KELVAROQ_NO_MESSAGEBOX\0";
 static FROM_LAUNCHER: [u8; 15] = *b"COROQ_LAUNCHER\0";
 
 const _: () = assert!(HEADER.len() + (NAME_STRIDE + 2) * FEATURE_COUNT + FOOTER.len() <= 1024);
@@ -453,18 +454,6 @@ core::arch::global_asm!(
     "call {get_env}",
     "test eax, eax",
     "jnz .Lcq_cpu_guard_entry_exit",
-    "lea rcx, [rip + {former_no_box}]",
-    "xor edx, edx",
-    "xor r8d, r8d",
-    "call {get_env}",
-    "test eax, eax",
-    "jnz .Lcq_cpu_guard_entry_exit",
-    "lea rcx, [rip + {old_no_box}]",
-    "xor edx, edx",
-    "xor r8d, r8d",
-    "call {get_env}",
-    "test eax, eax",
-    "jnz .Lcq_cpu_guard_entry_exit",
     "lea rcx, [rip + {from_launcher}]",
     "xor edx, edx",
     "xor r8d, r8d",
@@ -519,8 +508,6 @@ core::arch::global_asm!(
     footer = sym FOOTER,
     names = sym NAME_TABLE,
     no_box = sym NO_MESSAGEBOX,
-    former_no_box = sym FORMER_NO_MESSAGEBOX,
-    old_no_box = sym OLD_NO_MESSAGEBOX,
     from_launcher = sym FROM_LAUNCHER,
     title = sym TITLE,
     get_std_handle = sym GetStdHandle,

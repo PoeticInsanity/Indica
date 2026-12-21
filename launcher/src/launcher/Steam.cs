@@ -47,9 +47,9 @@ internal static class Steam {
     internal static uint AppId(string exe,string name) { return Crc32(Encoding.UTF8.GetBytes(exe + name)) | 0x80000000u; }
     static string Quote(string path) { return "\"" + path + "\""; }
     internal static string Options(string game) { return "--play " + Quote(game); }
-    static bool Ours(Node entry,string program,string game,bool former = false) {
+    static bool Ours(Node entry,string program,string game,bool beside = false) {
         string exe = entry.Text("Exe"), options = entry.Text("LaunchOptions");
-        return exe != null && options != null && (String.Equals(exe.Trim('"'),program,StringComparison.OrdinalIgnoreCase) || (former && LegacyNames.Beside(exe.Trim('"'),program))) &&
+        return exe != null && options != null && (String.Equals(exe.Trim('"'),program,StringComparison.OrdinalIgnoreCase) || (beside && ProductNames.Beside(exe.Trim('"'),program))) &&
             options.IndexOf(game,StringComparison.OrdinalIgnoreCase) >= 0;
     }
     internal static int Count(string root,string program,string game) {

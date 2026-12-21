@@ -59,7 +59,7 @@ internal static class BenchCaptures {
         try { doc = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path,Encoding.UTF8)); }
         catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; }
         var list = doc.Get("shots") as ArrayList;
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),Format) || !(doc.Get("version") is int) || (int)doc["version"] != Version || list == null) return null;
+        if (doc == null || !object.Equals(doc.Get("format"),Format) || !(doc.Get("version") is int) || (int)doc["version"] != Version || list == null) return null;
         var shots = new List<Shot>();
         foreach (var item in list.Cast<object>().Take(64)) {
             var d = item as Dictionary<string,object>;

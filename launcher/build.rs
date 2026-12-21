@@ -10,9 +10,6 @@ fn main() {
     println!("cargo:rerun-if-env-changed=COROQ_TESTER_BUILD");
     println!("cargo:rerun-if-env-changed=COROQ_TICKET_PUBLIC");
     println!("cargo:rerun-if-env-changed=COROQ_RELEASE_PDB");
-    for old in ["COROQ_TESTER_BUILD", "COROQ_TICKET_PUBLIC", "COROQ_RELEASE_PDB", "KELVAROQ_TESTER_BUILD", "KELVAROQ_TICKET_PUBLIC", "KELVAROQ_RELEASE_PDB"] {
-        println!("cargo:rerun-if-env-changed={old}");
-    }
     let version = env!("CARGO_PKG_VERSION");
     let channel = if version.contains("-test.") {
         "testers"

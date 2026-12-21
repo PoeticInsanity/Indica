@@ -48,6 +48,7 @@ internal static class Leftovers {
         }
         return false;
     }
+    internal static bool Spared(string name) { return Files.Names.Equals(name,ProductNames.Product) || Files.Names.Equals(name,KelvaroqImport.Tool); }
     internal static bool Still(Found f) { return f.Kind == "build" ? Build(f.Path) : FormerFolders.Signed(f.Path,f.Kind); }
     static bool Touches(string path,List<string> kept) { return kept.Any(k => Files.Within(path,k) || Files.Within(k,path)); }
     internal static List<Found> Find(IEnumerable<string> places,IEnumerable<string> protect,Action<string> log) {
@@ -56,7 +57,7 @@ internal static class Leftovers {
         foreach (string place in (places ?? new string[0]).Select(FullOrNull).Where(p => p != null).Distinct(Files.Names)) {
             if (!Directory.Exists(place)) continue;
             foreach (string folder in Children(place)) {
-                if (LegacyNames.Folders.Contains(System.IO.Path.GetFileName(folder),Files.Names) || Touches(folder,kept)) continue;
+                if (Spared(System.IO.Path.GetFileName(folder)) || Touches(folder,kept)) continue;
                 if (Build(folder)) { Add(found,folder,"build",place,log); continue; }
                 foreach (string kind in FormerFolders.Kinds) {
                     string sub = System.IO.Path.Combine(folder,kind);

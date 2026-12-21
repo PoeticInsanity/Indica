@@ -94,7 +94,7 @@ internal static class CliProfiles {
                 Dictionary<string,object> doc;
                 try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); } catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
                 if (doc == null) return Cli.Fail(Cli.Refused,null,"not a JSON object");
-                settings = LegacyNames.Format(doc.Get("format"),Presets.Format) ? Presets.Import(text).Settings : FromKeys(home,doc,changes);
+                settings = object.Equals(doc.Get("format"),Presets.Format) ? Presets.Import(text).Settings : FromKeys(home,doc,changes);
             } catch (Problem p) { return Cli.Fail(Cli.Refused,null,"refused: " + p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args) : "")); }
             catch (ArgumentException e) { return Cli.Fail(Cli.Refused,e.Message.StartsWith("forbidden",StringComparison.Ordinal) ? "forbidden_variable" : null,e.Message); }
         } else {
@@ -141,7 +141,7 @@ internal static class CliProfiles {
         }
         var g = GraphicsSettings.Defaults();
         foreach (var p in doc) {
-            if (LegacyNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase))
+            if (ProductNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("forbidden: " + p.Key + " is an engine variable, never in a profile");
             var s = CliMatrix.Setting(p.Key);
             string v = Convert.ToString(p.Value,CultureInfo.InvariantCulture);
@@ -206,7 +206,7 @@ internal static class CliProfiles {
         string kind;
         var keys = new List<object>();
         var constraints = new List<object>();
-        if (LegacyNames.Format(doc.Get("format"),Presets.Format)) {
+        if (object.Equals(doc.Get("format"),Presets.Format)) {
             kind = "preset";
             string why = null;
             try { Presets.Import(text); } catch (Problem p) { why = p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args.Select(a => Convert.ToString(a,CultureInfo.InvariantCulture))) : ""); }
@@ -216,13 +216,13 @@ internal static class CliProfiles {
                 keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null} });
             }
             if (why != null && keys.Cast<Dictionary<string,object>>().All(k => (bool)k["ok"])) keys.Add(new Dictionary<string,object> { {"key","(file)"}, {"ok",false}, {"reason",why} });
-        } else if (doc.Keys.Any(k => CliMatrix.Setting(k) != null || LegacyNames.IsVariable(k))) {
+        } else if (doc.Keys.Any(k => CliMatrix.Setting(k) != null || ProductNames.IsVariable(k))) {
             kind = "settings";
             var values = new Dictionary<string,string>();
             foreach (var p in doc) {
                 string v = Convert.ToString(p.Value,CultureInfo.InvariantCulture), reason = null, why = null;
                 var s = CliMatrix.Setting(p.Key);
-                if (LegacyNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) { reason = "forbidden_variable"; why = "an engine variable"; }
+                if (ProductNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) { reason = "forbidden_variable"; why = "an engine variable"; }
                 else if (s == null) why = "not a setting";
                 else if (!s.Choices.Contains(v)) { reason = "value_not_offered"; why = v + " is not one of its values"; }
                 else values[s.Key] = v;

@@ -250,7 +250,7 @@ internal static class BenchPrepMark {
     internal static bool Read(string folder,Func<string,Dictionary<string,object>> json) {
         if (String.IsNullOrEmpty(folder)) return false;
         var doc = json(Path.Combine(folder,FileName));
-        return doc != null && LegacyNames.Format(doc.Get("format"),Format) && doc.Get(Key) is bool && (bool)doc[Key];
+        return doc != null && object.Equals(doc.Get("format"),Format) && doc.Get(Key) is bool && (bool)doc[Key];
     }
 }
 }

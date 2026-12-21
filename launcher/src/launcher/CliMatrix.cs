@@ -118,7 +118,7 @@ internal static class CliMatrix {
     }
     static bool Known(string key,IEnumerable<string> values,out string error,out string reason) {
         error = null; reason = null;
-        if (key != null && (LegacyNames.IsVariable(key) || key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase) || key.Contains("."))) {
+        if (key != null && (ProductNames.IsVariable(key) || key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase) || key.Contains("."))) {
             error = key + ": the engine's variables are not offered to a matrix"; reason = "forbidden_variable"; return false;
         }
         var s = Setting(key);

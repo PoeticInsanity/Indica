@@ -261,7 +261,7 @@ pub fn publish() {
 pub fn read_choice(path: &Path) -> Option<Choice> {
     let text = std::fs::read_to_string(path).ok()?;
     let fields = serde_json::from_str::<serde_json::Value>(text.trim_start_matches('\u{feff}')).ok()?;
-    if fields["format"].as_str().is_some_and(|f| coroq_base::legacy::same_format(f, super::editor::FORMAT)) {
+    if fields["format"].as_str().is_some_and(|f| f == super::editor::FORMAT) {
         Choice::of_file(fields["language"].as_str())
     } else {
         None

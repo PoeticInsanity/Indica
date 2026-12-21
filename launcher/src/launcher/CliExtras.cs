@@ -79,7 +79,7 @@ internal static class CliExtras {
     internal static Dictionary<string,object> LiveNow(string home) {
         Dictionary<string,object> doc;
         try { doc = Confined.ReadJson(home,LiveFile(home),64 * 1024); } catch (Exception e) { if (!(e is InvalidDataException || Diagnostics.Unavailable(e))) throw; doc = null; }
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),"coroq-live")) return null;
+        if (doc == null || !object.Equals(doc.Get("format"),"coroq-live")) return null;
         long? at = Whole(doc.Get("at_ms")), pid = Whole(doc.Get("pid"));
         if (!at.HasValue || !pid.HasValue) return null;
         long age = (long)(Clock() - Epoch).TotalMilliseconds - at.Value;

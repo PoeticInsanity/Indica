@@ -18,20 +18,6 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 
-def legacy_environment():
-    for prefix in ("COROQ_", "KELVAROQ_"):
-        for key in sorted(k for k in os.environ if k.upper().startswith(prefix) and len(k) > len(prefix)):
-            name = "COROQ_" + key[len(prefix):]
-            if name in os.environ:
-                print(f"env: {name} and {key} are both set; {name} is used", file=sys.stderr)
-            else:
-                os.environ[name] = os.environ[key]
-                print(f"env: {key} is read under its old name; use {name}. The old name stops working in 1.4", file=sys.stderr)
-            del os.environ[key]
-
-
-legacy_environment()
-
 ROOT = Path(__file__).resolve().parents[1]
 TARGET = ROOT / "target"
 PLATFORM = "x86_64-pc-windows-msvc"
@@ -78,6 +64,7 @@ STREAMLINE = {
     "nvngx_dlss.dll": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
     "nvngx_dlss.license.txt": "3027f23ca5a46dd9cb8183fbd522983a86f64d7daac5982912bf9f214671f294",
     "nvngx_dlssd.dll": "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
+    "nvngx_dlssnr.dll": "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
     "nvngx_dlssg.dll": "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7",
     "nvngx_latewarp.dll": "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",
     "reflex.license.txt": "ebf83c07fb3b2939908c3795d887afde3161c89a28ba391724efc784ce1bdabe",
@@ -89,6 +76,8 @@ STREAMLINE = {
     "streamline.license.txt": "7b6f23e7d6f3ad6292f9308d2b42cdc3d82ae4e9b2abb55f230279d83bedd43d",
 }
 ZEN5_ENGINE = "coroq-engine-znver5.exe"
+ZEN4_ENGINE = "coroq-engine-znver4.exe"
+CPU_ENGINES = (ZEN5_ENGINE, ZEN4_ENGINE)
 ENGINE_SWITCHES = "native/engine-switches.txt"
 ENGINE_SWITCH_LINE = re.compile(r"^COROQ_[A-Z0-9_]+=0$")
 
@@ -365,10 +354,10 @@ def engine_files(folder):
     files = {
         "coroq-engine.exe": pinned(folder, sums, "coroq-engine.exe"),
     }
-    if (folder / ZEN5_ENGINE).is_file():
-        files[ZEN5_ENGINE] = pinned(folder, sums, ZEN5_ENGINE)
-    print(f"engine: {ZEN5_ENGINE} {'packaged' if ZEN5_ENGINE in files else 'not in the engine folder: x86-64-v3 alone'}",
-          flush=True)
+    for name in CPU_ENGINES:
+        if (folder / name).is_file():
+            files[name] = pinned(folder, sums, name)
+        print(f"engine: {name} {'packaged' if name in files else 'not in the engine folder'}", flush=True)
     replacements = sorted(p for p in shaders.iterdir() if p.is_file()) if shaders.is_dir() else []
     if not any(p.suffix == ".dxil" for p in replacements):
         raise ValueError(f"no replacement shaders in {shaders}")
@@ -398,7 +387,7 @@ def engine_files(folder):
     files.update(xess_files(folder))
     manifests = folder / "manifest"
     if manifests.is_dir():
-        found = sorted(p.name for p in manifests.iterdir() if p.is_file() and p.suffix in (".cqm", ".cvm", ".kvm"))
+        found = sorted(p.name for p in manifests.iterdir() if p.is_file() and p.suffix == ".cqm")
         if not found:
             raise ValueError(f"no .cqm manifest in {manifests}")
         for name in found:
@@ -425,7 +414,7 @@ def engine_files(folder):
                 raise ValueError(f"{notice_name} is in neither {folder} nor its source.zip")
             files[notice_name] = archive.read(inside[0])
     if THIRD_PARTY_HEAD not in files["THIRD_PARTY.md"].decode("utf-8", "replace"):
-        raise ValueError("the engine's THIRD_PARTY.md is a former one: build the engine from a trunk whose "
+        raise ValueError("the engine's THIRD_PARTY.md is out of date: build the engine from a trunk whose "
                          "THIRD_PARTY.md starts with THIRD_PARTY_HEAD and whose licenses/ holds the license texts")
     licences = {}
     if (folder / "licenses").is_dir():
@@ -674,9 +663,9 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
     else:
         receipt = (native / "build.json").read_bytes()
         recorded = json.loads(receipt)["sha256"]
-        names = ["coroq-engine.exe", "LICENSE"]
-        if ZEN5_ENGINE in recorded or (native / ZEN5_ENGINE).is_file():
-            names.insert(1, ZEN5_ENGINE)
+        names = ["coroq-engine.exe"]
+        names += [name for name in CPU_ENGINES if name in recorded or (native / name).is_file()]
+        names.append("LICENSE")
         for source in names:
             if source not in recorded:
                 raise ValueError(f"{source} is not in the native build receipt")
@@ -784,11 +773,14 @@ def verify(path):
             if not (copied / name).is_file():
                 raise ValueError(f"the package has no {name}")
         engines = [copied / "native/coroq-engine.exe"]
-        if (copied / "native" / ZEN5_ENGINE).is_file():
-            if zen5_host():
-                engines.append(copied / "native" / ZEN5_ENGINE)
+        hosts = {ZEN5_ENGINE: (zen5_host(), "an AMD Zen 5"), ZEN4_ENGINE: (zen4_host() or zen5_host(), "an AMD Zen 4 or Zen 5")}
+        for name, (runs, part) in hosts.items():
+            if not (copied / "native" / name).is_file():
+                continue
+            if runs:
+                engines.append(copied / "native" / name)
             else:
-                print(f"smoke test: {ZEN5_ENGINE} not started, this processor is not an AMD Zen 5", flush=True)
+                print(f"smoke test: {name} not started, this processor is not {part}", flush=True)
         for engine in engines:
             subprocess.run(
                 [str(engine), "run", "--help"],
@@ -802,6 +794,13 @@ def verify(path):
 def zen5_host():
     identifier = os.environ.get("PROCESSOR_IDENTIFIER", "")
     return "AuthenticAMD" in identifier and re.search(r"\bFamily 26\b", identifier) is not None
+
+
+def zen4_host():
+    identifier = os.environ.get("PROCESSOR_IDENTIFIER", "")
+    found = re.search(r"\bFamily 25 Model (\d+)\b", identifier)
+    model = int(found.group(1)) if found else -1
+    return "AuthenticAMD" in identifier and (0x10 <= model <= 0x1F or 0x60 <= model <= 0xAF)
 
 
 def main():
@@ -828,7 +827,7 @@ def main():
         "--engine-dir",
         type=Path,
         default=os.environ.get("COROQ_PACKAGE_ENGINE"),
-        help="the engine's release folder: coroq-engine.exe (and coroq-engine-znver5.exe), shader-replace, D3D12, "
+        help="the engine's release folder: coroq-engine.exe (and coroq-engine-znver5.exe, coroq-engine-znver4.exe), shader-replace, D3D12, "
         "streamline and source.zip (mfg-unlocker and RTX40MFG-UI.ini when it has MFG Unlocker)",
     )
     parser.add_argument(

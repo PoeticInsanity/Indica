@@ -269,6 +269,8 @@
   "formerTaken": "Pasta antiga não movida: já existem arquivos com o mesmo nome em {0}",
   "formerNoRoom": "Pasta antiga não movida: espaço insuficiente em {0} ({1} necessários)",
   "formerFailed": "Pasta antiga não movida: {0}",
+  "kelvaroqImportTitle": "Importação do Kelvaroq",
+  "kelvaroqImport": "Configurações, biblioteca e saves copiados.",
   "shortComp": "compilação",
   "shortAbsent": "ausente",
   "shortRefused": "recusa",

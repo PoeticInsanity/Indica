@@ -97,17 +97,17 @@ fn dxc() -> PathBuf {
     "dxc".into()
 }
 
-const DIAGNOSTICS_DEFINE: &str = "KELVAROQ_RT_COUNTS";
+const DIAGNOSTICS_DEFINE: &str = "COROQ_RT_COUNTS";
 
 const DIAGNOSTICS_INCLUDE: &str = "rt_counts.hlsli";
 
-const CUT_PREFIX: &str = "KELVAROQ_CUT_";
+const CUT_PREFIX: &str = "COROQ_CUT_";
 
 const CUT_FOLDER: &str = "cut";
 
 const HOST_WAVE_INCLUDE: &str = "host_wave.hlsli";
 
-const HOST_WAVE_MACRO: &str = "KELVAROQ_HOST_WAVE";
+const HOST_WAVE_MACRO: &str = "COROQ_HOST_WAVE";
 
 const HOST_WAVE_LANES: u32 = 32;
 

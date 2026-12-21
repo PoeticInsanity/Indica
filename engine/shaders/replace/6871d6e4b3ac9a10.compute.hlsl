@@ -3,7 +3,7 @@
 
 #include "high_product.hlsli"
 
-#ifdef KELVAROQ_CUT_WATER_CONSOLE_FORM
+#ifdef COROQ_CUT_WATER_CONSOLE_FORM
 #include "water_transmission.hlsli"
 #else
 

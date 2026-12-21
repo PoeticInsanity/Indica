@@ -33,17 +33,17 @@
     #include <shared_mutex>
 #endif
 
-static std::atomic<void (*)(unsigned, unsigned long long)> g_KelvaroqCreated{nullptr};
+static std::atomic<void (*)(unsigned, unsigned long long)> g_CoroqCreated{nullptr};
 
-struct KelvaroqCreation
+struct CoroqCreation
 {
-    explicit KelvaroqCreation(unsigned kind)
-        : m_Callback(g_KelvaroqCreated.load(std::memory_order_relaxed)), m_Kind(kind)
+    explicit CoroqCreation(unsigned kind)
+        : m_Callback(g_CoroqCreated.load(std::memory_order_relaxed)), m_Kind(kind)
     {
         if (m_Callback)
             m_Since = std::chrono::steady_clock::now();
     }
-    ~KelvaroqCreation()
+    ~CoroqCreation()
     {
         if (m_Callback)
             m_Callback(m_Kind, (unsigned long long)std::chrono::duration_cast<std::chrono::microseconds>(
@@ -4487,7 +4487,7 @@ void BlockMetadata_TLSF::GetAllocationInfo(AllocHandle allocHandle, VIRTUAL_ALLO
     outInfo.pPrivateData = block->PrivateData();
 }
 
-static std::atomic<bool> g_KelvaroqTlsfNarrowSearch{true};
+static std::atomic<bool> g_CoroqTlsfNarrowSearch{true};
 
 bool BlockMetadata_TLSF::CreateAllocationRequest(
     UINT64 allocSize,
@@ -4615,7 +4615,7 @@ bool BlockMetadata_TLSF::CreateAllocationRequest(
     }
 
     UINT32 searchEnd = m_ListsCount;
-    if (g_KelvaroqTlsfNarrowSearch.load(std::memory_order_relaxed))
+    if (g_CoroqTlsfNarrowSearch.load(std::memory_order_relaxed))
     {
         const UINT32 lowest = GetListIndex(allocSize);
         if (nextListIndex + 1 < lowest)
@@ -7368,7 +7368,7 @@ HRESULT AllocatorPimpl::AllocateHeap(
     heapDesc.Alignment = HeapFlagsToAlignment(committedAllocParams.m_HeapFlags, false);
     heapDesc.Flags = committedAllocParams.m_HeapFlags;
 
-    KelvaroqCreation kelvaroqCreation(1);
+    CoroqCreation coroqCreation(1);
     HRESULT hr;
     ID3D12Heap* heap = nullptr;
 #ifdef __ID3D12Device4_INTERFACE_DEFINED__
@@ -7912,7 +7912,7 @@ HRESULT MemoryBlock::Init(ID3D12ProtectedResourceSession* pProtectedSession, boo
     heapDesc.Alignment = HeapFlagsToAlignment(m_HeapFlags, denyMsaaTextures);
     heapDesc.Flags = m_HeapFlags;
 
-    KelvaroqCreation kelvaroqCreation(0);
+    CoroqCreation coroqCreation(0);
     HRESULT hr;
 #ifdef __ID3D12Device4_INTERFACE_DEFINED__
     ID3D12Device4* const device4 = m_Allocator->GetDevice4();
@@ -8171,17 +8171,17 @@ HRESULT BlockVector::Allocate(
     return hr;
 }
 
-static std::atomic<ID3D12Heap*> g_KelvaroqDrain[4];
-static std::atomic<UINT> g_KelvaroqDrainCount{0};
+static std::atomic<ID3D12Heap*> g_CoroqDrain[4];
+static std::atomic<UINT> g_CoroqDrainCount{0};
 
-static thread_local bool g_KelvaroqKeepEmpty = false;
+static thread_local bool g_CoroqKeepEmpty = false;
 
-static bool KelvaroqDraining(ID3D12Heap* heap)
+static bool CoroqDraining(ID3D12Heap* heap)
 {
-    const UINT n = g_KelvaroqDrainCount.load(std::memory_order_acquire);
+    const UINT n = g_CoroqDrainCount.load(std::memory_order_acquire);
     for (UINT i = 0; i < n && i < 4; ++i)
     {
-        if (g_KelvaroqDrain[i].load(std::memory_order_relaxed) == heap)
+        if (g_CoroqDrain[i].load(std::memory_order_relaxed) == heap)
             return true;
     }
     return false;
@@ -8210,8 +8210,8 @@ void BlockVector::Free(Allocation* hAllocation)
         const size_t blockCount = m_Blocks.size();
         if (pBlock->m_pMetadata->IsEmpty())
         {
-            if ((m_HasEmptyBlock || budgetExceeded || g_KelvaroqDrainCount.load(std::memory_order_relaxed) != 0) &&
-                blockCount > m_MinBlockCount && !g_KelvaroqKeepEmpty)
+            if ((m_HasEmptyBlock || budgetExceeded || g_CoroqDrainCount.load(std::memory_order_relaxed) != 0) &&
+                blockCount > m_MinBlockCount && !g_CoroqKeepEmpty)
             {
                 pBlockToDelete = pBlock;
                 Remove(pBlock);
@@ -8419,13 +8419,13 @@ HRESULT BlockVector::AllocatePage(
         (m_Blocks.size() < m_MaxBlockCount);
 
     {
-        const bool kelvaroqDrain = g_KelvaroqDrainCount.load(std::memory_order_relaxed) != 0;
-        for (UINT kelvaroqPass = 0; kelvaroqPass < (kelvaroqDrain ? 2u : 1u); ++kelvaroqPass)
+        const bool coroqDrain = g_CoroqDrainCount.load(std::memory_order_relaxed) != 0;
+        for (UINT coroqPass = 0; coroqPass < (coroqDrain ? 2u : 1u); ++coroqPass)
         for (size_t blockIndex = 0; blockIndex < m_Blocks.size(); ++blockIndex)
         {
             NormalBlock* const pCurrBlock = m_Blocks[blockIndex];
             D3D12MA_ASSERT(pCurrBlock);
-            if (kelvaroqDrain && KelvaroqDraining(pCurrBlock->GetHeap()) != (kelvaroqPass == 1))
+            if (coroqDrain && CoroqDraining(pCurrBlock->GetHeap()) != (coroqPass == 1))
                 continue;
             HRESULT hr = AllocateFromBlock(
                 pCurrBlock,
@@ -10140,28 +10140,28 @@ VirtualBlock::~VirtualBlock()
 #endif
 }
 
-extern "C" void kelvaroq_d3d12ma_on_create(void (*callback)(unsigned, unsigned long long))
+extern "C" void coroq_d3d12ma_on_create(void (*callback)(unsigned, unsigned long long))
 {
-    g_KelvaroqCreated.store(callback, std::memory_order_relaxed);
+    g_CoroqCreated.store(callback, std::memory_order_relaxed);
 }
 
-extern "C" void kelvaroq_d3d12ma_drain(ID3D12Heap* const* heaps, unsigned n)
+extern "C" void coroq_d3d12ma_drain(ID3D12Heap* const* heaps, unsigned n)
 {
     const UINT count = n < 4 ? n : 4;
-    D3D12MA::g_KelvaroqDrainCount.store(0, std::memory_order_release);
+    D3D12MA::g_CoroqDrainCount.store(0, std::memory_order_release);
     for (UINT i = 0; i < count; ++i)
-        D3D12MA::g_KelvaroqDrain[i].store(heaps[i], std::memory_order_relaxed);
-    D3D12MA::g_KelvaroqDrainCount.store(count, std::memory_order_release);
+        D3D12MA::g_CoroqDrain[i].store(heaps[i], std::memory_order_relaxed);
+    D3D12MA::g_CoroqDrainCount.store(count, std::memory_order_release);
 }
 
-extern "C" void kelvaroq_d3d12ma_keep_empty(int on)
+extern "C" void coroq_d3d12ma_keep_empty(int on)
 {
-    D3D12MA::g_KelvaroqKeepEmpty = on != 0;
+    D3D12MA::g_CoroqKeepEmpty = on != 0;
 }
 
-extern "C" void kelvaroq_d3d12ma_set_narrow_search(int on)
+extern "C" void coroq_d3d12ma_set_narrow_search(int on)
 {
-    D3D12MA::g_KelvaroqTlsfNarrowSearch.store(on != 0, std::memory_order_relaxed);
+    D3D12MA::g_CoroqTlsfNarrowSearch.store(on != 0, std::memory_order_relaxed);
 }
 
 

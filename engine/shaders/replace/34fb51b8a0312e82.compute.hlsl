@@ -127,7 +127,7 @@ float3 weighted_gather_rgb(float4 w, float4 gR, float4 gG, float4 gB)
         dot(select(pos, gB, 0.0f), w));
 }
 
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
 struct Nearby
 {
     float3 diff;
@@ -320,7 +320,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     bool isMat1 = (matId2 == 1u);
     bool isMat2 = (matId3 == 2u);
     bool isMat1Or2 = isMat1 | isMat2;
-#ifdef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifdef COROQ_CUT_GI_DISOCCLUSION_FILL
     uint surfaceClass = select(isMat1, 1u,
         select(isMat2, 2u,
         select((matId3 == 3u) | ((matFlags & 64u) != 0u), 3u, 0u)));
@@ -347,7 +347,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
     int    effHistCount = 1;
     float  negMaxPrevDepth = asfloat(0x80000000u);
     float  prevExp = 0.0f;
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
     bool   noHistory = true;
 #endif
 
@@ -432,7 +432,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
         float wSum = reprojW.x + reprojW.y + reprojW.z + reprojW.w;
         if (wSum > 0.0f)
         {
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
             noHistory = false;
 #endif
             float invWSum = 1.0f / wSum;
@@ -497,7 +497,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
             int clampedHist = min(select(isMat1Or2, maxHistB, maxHistA), effHistCount);
             blendFactor = 1.0f - (1.0f / (float)clampedHist);
 
-#ifdef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifdef COROQ_CUT_GI_DISOCCLUSION_FILL
             float3 prevComp = select(prevDiff > 1.0f, sqrt(prevDiff), prevDiff);
             float3 curComp  = select(curDiff  > 1.0f, sqrt(curDiff),  curDiff);
 #else
@@ -515,7 +515,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
         }
     }
 
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
     float fillBlend = 0.0f;
     float3 fillSpec = 0.0f;
     float3 fillHalf = 0.0f;
@@ -604,7 +604,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
             float3 tmPrevSpec = tonemap_fwd(prevSpec, tonemapScale);
             tmSpec = lerp(tmSpec, tmPrevSpec, (blendFactor * specHistFactor) * viewAlign);
         }
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
         else if (fillBlend > 0.0f)
         {
             tmSpec = lerp(tmSpec, tonemap_fwd(fillSpec, tonemapScale), fillBlend);
@@ -686,7 +686,7 @@ void main(uint3 dtid : SV_DispatchThreadID)
                 saturate((float)((prev16 >> 11u) & 31u) * 0.0322580636f));
             c = lerp(c, p, blendFactor);
         }
-#ifndef KELVAROQ_CUT_GI_DISOCCLUSION_FILL
+#ifndef COROQ_CUT_GI_DISOCCLUSION_FILL
         c = lerp(c, fillHalf, fillBlend);
 #endif
 

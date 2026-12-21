@@ -96,7 +96,7 @@ internal static class NoClaim46Checks {
 
     internal static void Field(string root) {
 #if COROQ_PC_BIND
-        const string Prefix = "KELVAROQ-BUILD-PQ1[", Suffix = "]KV-END";
+        const string Prefix = "COROQ-BUILD-PQ1[", Suffix = "]CQ-END";
         string into = Environment.GetEnvironmentVariable(FieldsVariable);
         Need(!String.IsNullOrEmpty(into) && Path.IsPathRooted(into),FieldsVariable + ": where to write the copies (" + into + ")");
         Need(Product.Tester,"a tester build");

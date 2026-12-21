@@ -91,7 +91,6 @@ internal sealed class JournalSession {
 
     internal void Push(string raw) {
         if (raw == null) return;
-        raw = LegacyNames.StateLine(raw);
         if (raw == "coroq-state anti-lag on") AntiLagActive = true;
         else if (raw == "coroq-state anti-lag off") AntiLagActive = false;
         if (worldAt == 0 && raw.IndexOf("world curtain: ",StringComparison.Ordinal) >= 0 &&
@@ -151,9 +150,8 @@ internal static class Journal {
     }
 
     internal static bool State(string raw,JournalSession s) {
-        raw = LegacyNames.StateLine(raw);
-        if (!raw.StartsWith(LegacyNames.State,StringComparison.Ordinal)) return false;
-        var words = raw.Substring(LegacyNames.State.Length).Trim().Split(' ');
+        if (!raw.StartsWith(ProductNames.State,StringComparison.Ordinal)) return false;
+        var words = raw.Substring(ProductNames.State.Length).Trim().Split(' ');
         int a, b;
         switch (words[0]) {
             case "preparing":
@@ -211,7 +209,7 @@ internal static class Journal {
     internal static string Short(string target) {
         var parts = target.Split(new[]{"::"},StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return target;
-        string crate = LegacyNames.Crate(parts[0]);
+        string crate = parts[0];
         string last = parts[parts.Length - 1];
         return (parts.Length == 1 ? crate : crate + " · " + last).Replace('_',' ');
     }

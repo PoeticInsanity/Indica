@@ -20,6 +20,7 @@ internal static class ComponentFiles {
         new Part("DLSS Super Resolution",@"streamline\nvngx_dlss.dll",false),
         new Part("DLSS Ray Reconstruction",@"streamline\nvngx_dlssd.dll",true),
         new Part("DLSS Frame Generation",@"streamline\nvngx_dlssg.dll",true),
+        new Part("DLSS 5 Neural Rendering",@"streamline\nvngx_dlssnr.dll",true),
         new Part("Reflex Frame Warp",@"streamline\nvngx_latewarp.dll",true),
         new Part("Streamline",@"streamline\sl.interposer.dll",true),
         new Part("FSR",@"fsr\amd_fidelityfx_upscaler_dx12.dll",true),

@@ -73,7 +73,7 @@ internal sealed class SetupProblem : Exception {
 }
 
 internal sealed partial class Installed {
-    internal const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{15AF9981-CE1E-4BA8-A53F-A7C48E052380}_is1";
+    internal const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1";
     internal string Location, Version;
     internal bool AllUsers;
     internal string Uninstaller { get { return System.IO.Path.Combine(Location,"unins000.exe"); } }
@@ -82,7 +82,7 @@ internal sealed partial class Installed {
     [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet = System.Runtime.InteropServices.CharSet.Unicode,SetLastError = true)]
     static extern bool QueryFullProcessImageNameW(IntPtr process,int flags,StringBuilder name,ref int size);
     [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-    static readonly string[] Programs = LegacyNames.Programs.Select(p => Path.GetFileNameWithoutExtension(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    static readonly string[] Programs = ProductNames.Programs.Select(p => Path.GetFileNameWithoutExtension(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     internal List<Process> Running() {
         var found = new List<Process>();
         string prefix = Location + "\\";
@@ -108,7 +108,7 @@ internal sealed partial class Installed {
             if (Environment.GetEnvironmentVariable("COROQ_SETUP_GRACEFUL") == "0")
                 return running.Count == 0;
             foreach (var p in running)
-                if (!p.HasExited && LegacyNames.IsDesktop(p.ProcessName + ".exe")) {
+                if (!p.HasExited && ProductNames.IsDesktop(p.ProcessName + ".exe")) {
                     if (!p.CloseMainWindow()) CloseUnlistedWindow(p);
                 }
             var until = DateTime.UtcNow.AddSeconds(20);
@@ -139,7 +139,8 @@ internal sealed partial class Installed {
 
     internal static string[] LockFolders() {
         string temp = SetupPlaces.TestMode ? SetupPlaces.Local : Path.GetTempPath();
-        return LegacyNames.Folders.SelectMany(name => new[]{ Path.Combine(SetupPlaces.Roaming,name),Path.Combine(SetupPlaces.Local,name,"settings"),Path.Combine(temp,name) })
+        string name = ProductNames.Product;
+        return new[]{ Path.Combine(SetupPlaces.Roaming,name),Path.Combine(SetupPlaces.Local,name,"settings"),Path.Combine(temp,name) }
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -371,12 +372,9 @@ internal static class SetupPlaces {
         if (!CanRemoveProfile) throw new SetupProblem("failInUse");
         foreach (var root in new[]{Roaming,Local}) {
             if (!Path.IsPathRooted(root)) throw new SetupProblem("failInUse");
-            foreach (string name in LegacyNames.Folders) {
-                var folder = new DirectoryInfo(Path.Combine(root,name));
-                if (folder.Exists) RemoveFolder(folder);
-            }
+            var folder = new DirectoryInfo(Path.Combine(root,ProductNames.Product));
+            if (folder.Exists) RemoveFolder(folder);
         }
-        LegacyFiles.Remove();
     }
     static void RemoveFolder(DirectoryInfo folder) {
         if ((folder.Attributes & FileAttributes.ReparsePoint) != 0) throw new SetupProblem("failInUse");
@@ -411,10 +409,8 @@ internal static class SetupPlaces {
     internal static void RemoveShortcuts(bool desktop,bool startMenu,bool allUsers) {
         foreach (var pair in new[]{ new KeyValuePair<bool,bool>(true,desktop), new KeyValuePair<bool,bool>(false,startMenu) }) {
             if (!pair.Value) continue;
-            foreach (string name in LegacyNames.Shortcuts) {
-                string path = Path.Combine(Path.GetDirectoryName(Shortcut(pair.Key,allUsers)),name);
-                if (File.Exists(path)) File.Delete(path);
-            }
+            string path = Shortcut(pair.Key,allUsers);
+            if (File.Exists(path)) File.Delete(path);
         }
     }
     internal static int WindowsBuild {

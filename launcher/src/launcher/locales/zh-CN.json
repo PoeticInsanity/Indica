@@ -269,6 +269,8 @@
   "formerTaken": "未移动旧文件夹，{0} 中有同名文件",
   "formerNoRoom": "未移动旧文件夹，{0} 空间不足（需要 {1}）",
   "formerFailed": "未移动旧文件夹：{0}",
+  "kelvaroqImportTitle": "从 Kelvaroq 导入",
+  "kelvaroqImport": "已复制设置、游戏库和存档。",
   "shortComp": "编译中",
   "shortAbsent": "缺失",
   "shortRefused": "已拒绝",

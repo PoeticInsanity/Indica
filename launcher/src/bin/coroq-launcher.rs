@@ -11,13 +11,8 @@ mod preload;
 mod monitor;
 
 #[cfg(windows)]
-#[path = "../legacy.rs"]
-mod legacy;
-
-#[cfg(windows)]
 fn main() -> std::process::ExitCode {
     system_dlls_only();
-    legacy::warn_environment();
     match launcher::run() {
         Ok(code) => code,
         Err(error) => {

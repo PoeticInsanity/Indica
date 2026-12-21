@@ -159,7 +159,7 @@ fn clean(text: &str) -> String {
 fn read_seen(path: &Path) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let Ok(v) = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) else { return Vec::new() };
-    if !v["format"].as_str().is_some_and(|f| coroq_base::legacy::same_format(f, SHOWN_FORMAT)) {
+    if !v["format"].as_str().is_some_and(|f| f == SHOWN_FORMAT) {
         return Vec::new();
     }
     v["shown"].as_array().map(|a| a.iter().filter_map(|id| id.as_str().map(str::to_owned)).collect()).unwrap_or_default()

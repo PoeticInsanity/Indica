@@ -48,8 +48,8 @@ pub(super) fn usable_or_fallback(asked: PathBuf, name: &str, fell_back: &std::sy
     let data = std::env::var_os("COROQ_DATA_DIR")
         .filter(|d| !d.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(coroq_base::legacy::folders::folder()).join("data")))
-        .unwrap_or_else(|| std::env::temp_dir().join(coroq_base::legacy::folders::folder()));
+        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join(coroq_base::names::folder()).join("data")))
+        .unwrap_or_else(|| std::env::temp_dir().join(coroq_base::names::folder()));
     let instead = data.join(name);
     tracing::warn!("settings: {} cannot be used ({why}); the choices are kept in {} instead", asked.display(), instead.display());
     fell_back.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -287,7 +287,7 @@ pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Re
     let mut fields = match fs::read_to_string(path) {
         Ok(t) => {
             let fields = serde_json::from_str::<Map<String, Value>>(t.trim_start_matches('\u{feff}'))?;
-            if !fields.get("format").and_then(Value::as_str).is_some_and(|f| coroq_base::legacy::same_format(f, FORMAT))
+            if !fields.get("format").and_then(Value::as_str).is_some_and(|f| f == FORMAT)
                 || fields.get("version").is_some_and(|v| v.as_u64() != Some(1))
             {
                 return Err(io::Error::other("Unsupported graphics.json format or version"));

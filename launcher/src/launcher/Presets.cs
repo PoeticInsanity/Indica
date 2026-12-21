@@ -170,7 +170,7 @@ internal static class Presets {
         catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
         object format, version, name, of, settings;
         if (doc == null || doc.Keys.Any(k => k != "format" && k != "version" && k != "name" && k != "graphics_version" && k != "settings" && k != "saved_at")
-            || !doc.TryGetValue("format",out format) || !LegacyNames.Format(format,Format) || !doc.TryGetValue("version",out version) || !(version is int) || (int)version < 1 || (int)version > Version)
+            || !doc.TryGetValue("format",out format) || !object.Equals(format,Format) || !doc.TryGetValue("version",out version) || !(version is int) || (int)version < 1 || (int)version > Version)
             throw new Problem("presetBadFormat");
         if (!doc.TryGetValue("name",out name) || !(name is string) || Clean((string)name) == null || ((string)name).Length > MostName * 2) throw new Problem("presetBadName");
         int graphics = GraphicsSettings.Version;
@@ -205,7 +205,7 @@ internal static class Presets {
                 if (text == null) continue;
                 var doc = Files.Json.Deserialize<Dictionary<string,object>>(text);
                 object format, name, settings, of, saved;
-                if (doc == null || !doc.TryGetValue("format",out format) || !LegacyNames.Format(format,Format)) continue;
+                if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Format)) continue;
                 if (!doc.TryGetValue("name",out name) || Clean(name as string) == null || !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) continue;
                 var p = new Preset { Name = Clean((string)name), File = file, Settings = (Dictionary<string,object>)settings };
                 if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;
@@ -319,7 +319,7 @@ internal static class Presets {
         var other = Find(list,name);
         if (other != null && other != same) throw new Problem("presetNameTaken",name);
         var doc = Files.Json.Deserialize<Dictionary<string,object>>(System.IO.File.ReadAllText(same.File));
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),Format)) throw new Problem("presetMissing");
+        if (doc == null || !object.Equals(doc.Get("format"),Format)) throw new Problem("presetMissing");
         doc["name"] = name;
         Files.WriteAtomic(same.File,Files.Json.Serialize(doc));
         same.Name = name;

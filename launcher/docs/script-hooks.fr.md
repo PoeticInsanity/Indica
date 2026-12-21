@@ -10,7 +10,7 @@ Un script hook est une DLL 64 bits que Coroq charge après les mods et appelle u
 
 ## Le point d'entrée
 
-Exportez une fonction C, `coroq_on_title_mapped`. Un script hook fait pour Coroq, qui exporte `coroq_on_title_mapped`, se charge toujours :
+Exportez une fonction C, `coroq_on_title_mapped` :
 
 ```c
 #include <stdint.h>

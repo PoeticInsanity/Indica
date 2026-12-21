@@ -70,7 +70,7 @@ internal static class BenchHistory {
                     if (upgrade && saved == null && File.Exists(Path.Combine(dir,"scenario.jsonl")))
                         try { if (Benchmark.SaveSeries(dir) != null) saved = Benchmark.ReadJson(Path.Combine(dir,"results.json")); }
                         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException || e is InvalidOperationException || e is ArgumentException)) throw; }
-                    if (saved != null && LegacyNames.Format(saved.Get("format"),Benchmark.SeriesFormat)) {
+                    if (saved != null && object.Equals(saved.Get("format"),Benchmark.SeriesFormat)) {
                         for (int k = 1; k <= Benchmark.MostRuns; k++) { var one = Read(Benchmark.RoundFolder(dir,k)); if (one == null) break; list.Add(one); }
                         continue;
                     }
@@ -134,7 +134,7 @@ internal static class BenchHistory {
     internal static BenchRecord Read(string folder) { return Read(folder,Benchmark.ReadJson,true); }
     internal static BenchRecord Read(string folder,Func<string,Dictionary<string,object>> json,bool note) {
         var doc = json(Path.Combine(folder,"results.json"));
-        if (doc == null || !LegacyNames.Format(doc.ContainsKey("format") ? doc["format"] : null,"coroq-virage-results")) return null;
+        if (doc == null || !object.Equals(doc.ContainsKey("format") ? doc["format"] : null,"coroq-virage-results")) return null;
         var r = new BenchRecord { Folder = folder, Status = doc.ContainsKey("status") ? doc["status"] as string : null, Launcher = doc.ContainsKey("launcher") ? doc["launcher"] as string : null };
         r.Settings = doc.ContainsKey("settings") ? doc["settings"] as Dictionary<string,object> : null;
         r.Warm = doc.ContainsKey("warmup_pass") && doc["warmup_pass"] is bool && (bool)doc["warmup_pass"];

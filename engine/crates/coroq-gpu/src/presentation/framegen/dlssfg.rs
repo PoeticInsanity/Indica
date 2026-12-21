@@ -36,7 +36,8 @@ mod planes;
 mod replacement;
 
 pub(crate) use camera::Reset;
-use camera::{Sample, View, single};
+use camera::Sample;
+pub(crate) use camera::{M4, View, perspective, single};
 
 pub(crate) use frame_hold::append_present_history;
 
@@ -859,7 +860,7 @@ struct Inputs {
     vectors_jittered: bool,
     vectors_at_output: bool,
     camera: Option<Camera>,
-    warp_mark: Option<crate::presentation::framewarp::input::Mark>,
+    warp_input: Option<crate::presentation::framewarp::input::Input>,
     serial: u64,
     nr_epoch: u64,
 }
@@ -1182,7 +1183,7 @@ pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
         vectors_jittered: d.vectors_jittered,
         vectors_at_output: d.vectors_at_output,
         camera: CAMERA_SOURCE.get().and_then(|read| read()),
-        warp_mark: warp.then(crate::presentation::framewarp::input::mark),
+        warp_input: warp.then(crate::presentation::framewarp::input::sample),
         serial,
         nr_epoch,
     };
@@ -1368,9 +1369,8 @@ pub(crate) struct ForWarp {
     pub(crate) depth_size: [u32; 2],
     pub(crate) depth_inverted: bool,
     pub(crate) reset: bool,
-    pub(crate) pose: crate::presentation::framewarp::camera::Pose,
-    pub(crate) aspect: f32,
-    pub(crate) mark: crate::presentation::framewarp::input::Mark,
+    pub(crate) view: View,
+    pub(crate) input: crate::presentation::framewarp::input::Input,
 }
 
 pub(crate) struct NrInputs {
@@ -1416,23 +1416,20 @@ pub(crate) fn release_nr_inputs() {
 pub(crate) fn take_for_warp() -> Result<ForWarp, NoFrame> {
     let inputs = take_submitted().ok_or(NoFrame::Inputs)?;
     let view = inputs.camera.as_ref().and_then(|camera| View::of(camera, &inputs)).ok_or(NoFrame::Camera)?;
-    let mark = inputs.warp_mark.ok_or(NoFrame::Camera)?;
-    let pose = crate::presentation::framewarp::camera::Pose {
-        to_world: view.to_world,
-        from_world: view.from_world,
-        to_clip: view.to_clip,
-        fov: f64::from(view.fov),
-    };
+    let input = inputs.warp_input.ok_or(NoFrame::Camera)?;
     Ok(ForWarp {
         depth: inputs.copies.depth.clone(),
         keep: inputs.copies.clone(),
         depth_size: inputs.render,
         depth_inverted: inputs.depth_inverted,
         reset: inputs.reset,
-        pose,
-        aspect: view.aspect,
-        mark,
+        view,
+        input,
     })
+}
+
+pub(crate) fn presenter_idle() -> bool {
+    CEILING.load(Relaxed) == 0 && !STOPPED.load(Relaxed)
 }
 
 struct OwnList {
@@ -1685,6 +1682,8 @@ struct Presenting {
     dynamic_next: u32,
     dynamic_held: u32,
     card: Option<card_pace::Card<'static>>,
+    warps: Vec<(usize, Arc<crate::presentation::framewarp::Batch>)>,
+    was_bare: bool,
 }
 
 unsafe impl Send for Presenting {}
@@ -1727,6 +1726,8 @@ impl Presenting {
             dynamic_next: 0,
             dynamic_held: 0,
             card: crate::host::swap_chain_queue().map(card_pace::Card::new),
+            warps: Vec::new(),
+            was_bare: false,
         })
     }
 
@@ -1846,6 +1847,22 @@ impl Presenting {
         self.show_as(host, shown, false);
     }
 
+    fn warp_for(&self, pictures: &Arc<Pictures>) -> Option<Arc<crate::presentation::framewarp::Batch>> {
+        let key = Arc::as_ptr(pictures) as usize;
+        self.warps.iter().find(|(k, _)| *k == key).map(|(_, batch)| batch.clone())
+    }
+
+    fn set_warp(&mut self, pictures: &Arc<Pictures>, batch: Option<crate::presentation::framewarp::Batch>) {
+        let key = Arc::as_ptr(pictures) as usize;
+        self.warps.retain(|(k, _)| *k != key);
+        if let Some(batch) = batch {
+            self.warps.push((key, Arc::new(batch)));
+        }
+        if self.warps.len() > 3 {
+            self.warps.remove(0);
+        }
+    }
+
     fn show_title(&mut self, host: &Host, shown: Shown) {
         let Some(pictures) = self.pictures.clone() else { return };
         self.show_from(host, &pictures, self.sent, shown, false, None, true);
@@ -1891,7 +1908,22 @@ impl Presenting {
         let mut snapped = None;
         let mut shot = None;
         let title = !again && matches!(shown, Shown::Kept);
+        let warp = self.warp_for(pictures);
+        let mut skipped = false;
         let record = |list: &ID3D12GraphicsCommandList| {
+            let warped = warp.as_ref().and_then(|batch| {
+                let generated = match shown {
+                    Shown::Kept => None,
+                    Shown::Generated(i) => Some((i, &pictures.generated[i])),
+                };
+                crate::presentation::framewarp::presenter_record(host, list, batch, &pictures.kept, PICTURE_REST, generated)
+            });
+            if warp.is_some() && warped.is_none() && matches!(shown, Shown::Generated(_)) {
+                skipped = true;
+                return;
+            }
+            let (source, picture_format) = warped.as_ref().map_or((source, picture_format), |w| (&w.texture, w.format));
+            let whole = whole && picture_format == DXGI_FORMAT(pictures.made_for.2);
             let mut state = D3D12_RESOURCE_STATE_PRESENT;
             let to = |state: &mut D3D12_RESOURCE_STATES, next: D3D12_RESOURCE_STATES| {
                 if *state != next {
@@ -1947,11 +1979,15 @@ impl Presenting {
             self.run(host, record)
         };
         let ran = turn.is_some();
+        if ran && let Some(card) = self.card.as_mut() {
+            card.shown_at = card.sent;
+        }
+        if skipped {
+            DROPPED.fetch_add(1, Relaxed);
+            return false;
+        }
         if ran {
             crate::host::wrote_buffer(self.card.is_some());
-            if let Some(card) = self.card.as_mut() {
-                card.shown_at = card.sent;
-            }
         }
         let finish = |this: &mut Self| {
             if let Some(panel) = panel {
@@ -2225,6 +2261,7 @@ struct Evaluation<'a> {
     reset: bool,
     count: u32,
     hudless: Option<&'a ID3D12Resource>,
+    input: &'a ID3D12Resource,
 }
 
 fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32 {
@@ -2238,7 +2275,7 @@ fn evaluate(list: &ID3D12GraphicsCommandList, e: &Evaluation, index: u32) -> u32
     let (width, height) = (inputs.render[0].max(1) as f32, inputs.render[1].max(1) as f32);
     let scale = |v: f32| if v == 0.0 { 1.0 } else { v };
     let _held = crate::presentation::upscale::dlss::lock();
-    map.set_resource(c"DLSSG.Backbuffer", e.pictures.kept.as_raw());
+    map.set_resource(c"DLSSG.Backbuffer", e.input.as_raw());
     map.set_resource(c"DLSSG.MVecs", inputs.copies.vectors.as_raw());
     map.set_resource(c"DLSSG.Depth", inputs.copies.depth.as_raw());
     map.set_resource(c"DLSSG.HUDLess", e.hudless.map_or(std::ptr::null_mut(), |t| t.as_raw()));
@@ -2487,6 +2524,8 @@ pub(crate) fn present(
         if p.card.is_some() {
             p.catch_up(host);
         }
+        p.warps.clear();
+        crate::presentation::framewarp::presenter_aside();
         false
     };
     if trace.read_now {
@@ -2616,9 +2655,26 @@ pub(crate) fn present(
         trace.note(|d| d.decision = "camera");
         return aside(p, &NO_CAMERA);
     };
-    let reset = motion.reset;
+    let warp_uses_kept = hudless.is_none() && !over.is_empty();
+    let warp_ready = crate::presentation::framewarp::presenter_begin(view, inputs.warp_input, p.anew || inputs.reset || resized)
+        .filter(|_| {
+            let fits = hudless.is_some() || warp_uses_kept;
+            if !fits {
+                crate::presentation::framewarp::presenter_held(crate::presentation::framewarp::Held::Interface);
+            }
+            fits && crate::presentation::framewarp::presenter_fits(host, size, format, &inputs.copies.depth)
+        });
+    if warp_ready.is_some() && p.card.is_some() {
+        p.catch_up(host);
+    }
+    if warp_ready.is_some() {
+        p.warps.clear();
+    }
+    let was_bare = p.was_bare;
+    let reset = motion.reset || warp_ready.is_some() != was_bare;
     trace.note(|d| d.reset = Some(reset));
     let feature = p.feature.clone().filter(|f| f.made_for == wanted);
+    let mut warp_batch = None;
     let mut failure: Option<String> = None;
     let swap_chain = p.swap_chain.raw.as_raw();
     let frame_ms = p.step.as_secs_f32() * 1000.0;
@@ -2668,6 +2724,30 @@ pub(crate) fn present(
                 D3D12_RESOURCE_STATE_COPY_DEST,
                 D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
             )]);
+            if let Some(ready) = &warp_ready {
+                let (captured, captured_rest) = match &hudless {
+                    Some(h) => (&h.texture, crate::presentation::framegen::hudless::REST),
+                    None => (&pictures.kept, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE),
+                };
+                warp_batch = crate::presentation::framewarp::presenter_prepare(
+                    host,
+                    list,
+                    ready,
+                    &crate::presentation::framewarp::Prepared {
+                        captured,
+                        captured_rest,
+                        shown: &pictures.kept,
+                        depth: &inputs.copies.depth,
+                        render: inputs.render,
+                        inverted: inputs.depth_inverted,
+                        generated: each,
+                    },
+                );
+            }
+            let bare_used = warp_batch.is_some();
+            let reset = reset || bare_used != was_bare;
+            let given = if bare_used { hudless.as_ref().map_or(&pictures.kept, |h| &h.texture) } else { &pictures.kept };
+            let hudless_given = if bare_used { None } else { hudless.as_ref().map(|h| &h.texture) };
             if let Some(feature) = &feature {
                 let to_write: Vec<_> = pictures
                     .generated
@@ -2686,7 +2766,8 @@ pub(crate) fn present(
                             earlier_to_clip: motion.to_current,
                             reset,
                             count: each,
-                            hudless: hudless.as_ref().map(|h| &h.texture),
+                            hudless: hudless_given,
+                            input: given,
                         };
                         for index in 1..=each {
                             let result = evaluate(list, &evaluation, index);
@@ -2702,7 +2783,7 @@ pub(crate) fn present(
                             swap_chain,
                             depth: &inputs.copies.depth,
                             vectors: &inputs.copies.vectors,
-                            picture: &pictures.kept,
+                            picture: given,
                             output: &pictures.generated[0],
                             size,
                             format,
@@ -2717,7 +2798,7 @@ pub(crate) fn present(
                             up,
                             right,
                             forward,
-                            hudless: hudless.as_ref().map(|h| &h.texture),
+                            hudless: hudless_given,
                         };
                         failure = context.generate(list, &frame).err();
                     }
@@ -2770,6 +2851,8 @@ pub(crate) fn present(
             && frame_hold::wanted(generator, each, p.card.is_some()),
         |objects| p.retire(objects),
     );
+    p.was_bare = ran && warp_batch.is_some();
+    p.set_warp(&pictures, warp_batch.filter(|_| ran));
     if !ran {
         trace.note(|d| d.decision = "list_failed");
         give_up(

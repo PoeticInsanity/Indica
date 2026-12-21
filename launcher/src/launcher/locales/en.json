@@ -269,6 +269,8 @@
   "formerTaken": "Old folder not moved: files with the same names exist in {0}",
   "formerNoRoom": "Old folder not moved: not enough space on {0} ({1} needed)",
   "formerFailed": "Old folder not moved: {0}",
+  "kelvaroqImportTitle": "Import from Kelvaroq",
+  "kelvaroqImport": "Settings, library and saves copied.",
   "shortComp": "compiling",
   "shortAbsent": "missing",
   "shortRefused": "rejected",

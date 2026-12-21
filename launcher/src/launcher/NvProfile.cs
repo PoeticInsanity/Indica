@@ -22,8 +22,7 @@ internal sealed class NvSetting {
 
 internal static class NvProfileTable {
     internal const string ProfileName = "Coroq";
-    internal static readonly string[] FormerProfileNames = {"Coroq","Kelvaroq"};
-    internal static readonly string[] EngineExes = {"coroq-engine.exe","coroq-engine-znver5.exe"};
+    internal static readonly string[] EngineExes = {"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"};
     internal static readonly NvSetting[] Settings = {
         new NvSetting("shader-heap",0x001ABC0F,0x40000000,false,true,"Shader heap address space (1 GiB)",
             "Address space the driver reserves for the shader heap: 1 GiB instead of the DX12 default of 512 MiB."),
@@ -250,10 +249,6 @@ internal static class NvProfile {
             if (own.TryGetValue(s.Id,out current) && current == s.Value) continue;
             drs.Set(profile,s.Id,s.Value,s.Qword); r.Changed = true;
         }
-        foreach (string former in NvProfileTable.FormerProfileNames) {
-            var old = drs.FindProfile(former);
-            if (old != IntPtr.Zero && old != profile) { drs.DeleteProfile(old); r.Changed = true; }
-        }
         if (global != null) NvGlobalCache.Run(drs,global,r);
         if (r.Changed) drs.Save();
         r.Apps.AddRange(drs.Applications(profile));
@@ -270,10 +265,8 @@ internal static class NvProfile {
     }
     internal static NvReport Remove(IDrs drs) {
         var r = new NvReport { Driver = drs.Driver };
-        foreach (string name in new[]{NvProfileTable.ProfileName}.Concat(NvProfileTable.FormerProfileNames)) {
-            var profile = drs.FindProfile(name);
-            if (profile != IntPtr.Zero) { drs.DeleteProfile(profile); r.Changed = true; }
-        }
+        var profile = drs.FindProfile(NvProfileTable.ProfileName);
+        if (profile != IntPtr.Zero) { drs.DeleteProfile(profile); r.Changed = true; }
         if (r.Changed) drs.Save();
         return r;
     }

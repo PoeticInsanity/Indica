@@ -181,7 +181,7 @@ internal static class CliChanges {
         var values = CliPlanner.Values(gs);
         var changed = new List<string>();
         foreach (var pair in r.Sets) {
-            if (LegacyNames.IsVariable(pair.Key) || pair.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) {
+            if (ProductNames.IsVariable(pair.Key) || pair.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) {
                 code = Cli.Fail(Cli.Refused,"forbidden_variable",pair.Key + " is an engine variable, never a setting"); return null;
             }
             var s = CliMatrix.Setting(pair.Key);

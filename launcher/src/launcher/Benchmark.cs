@@ -98,7 +98,7 @@ internal static class Benchmark {
         Dictionary<string,object> doc;
         try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); }
         catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException) return routes; throw; }
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),TracksFormat) || !(doc.Get("version") is int) || (int)doc["version"] != 1) return routes;
+        if (doc == null || !object.Equals(doc.Get("format"),TracksFormat) || !(doc.Get("version") is int) || (int)doc["version"] != 1) return routes;
         string commit = doc.Get("virage_commit") as string;
         if (commit != null && !System.Text.RegularExpressions.Regex.IsMatch(commit,"^[0-9a-f]{7,40}$")) return routes;
         var list = doc.Get("routes") as System.Collections.ArrayList;
@@ -1073,7 +1073,7 @@ internal static class Benchmark {
     }
     internal static Series ReadSeries(string session) {
         var doc = ReadJson(Path.Combine(session,"results.json"));
-        if (doc == null || !LegacyNames.Format(doc.Get("format"),SeriesFormat)) return null;
+        if (doc == null || !object.Equals(doc.Get("format"),SeriesFormat)) return null;
         var series = new Series { Folder = session, Rounds = doc.Get("rounds") is int ? (int)doc["rounds"] : 0 };
         var timing = doc.Get("timing") as Dictionary<string,object>;
         if (timing != null && timing.Get("duration_seconds") != null && !(timing["duration_seconds"] is string)) series.Duration = Convert.ToDouble(timing["duration_seconds"],CultureInfo.InvariantCulture);

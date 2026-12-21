@@ -17,7 +17,7 @@ pub(crate) fn run(
     paths: &[PathBuf],
 ) -> Result<()> {
     coroq_base::ensure_outside_repo(out)?;
-    let is_manifest = |p: &PathBuf| p.extension().is_some_and(|e| coroq_base::legacy::manifest_kinds().iter().any(|kind| e.eq_ignore_ascii_case(kind)));
+    let is_manifest = |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case(coroq_base::names::MANIFEST));
     let (files, folders): (Vec<PathBuf>, Vec<PathBuf>) = paths.iter().cloned().partition(is_manifest);
     let mut read = Vec::new();
     for file in &files {
@@ -134,7 +134,7 @@ fn shared_files(shared: &[PathBuf]) -> Result<Vec<PathBuf>> {
                 .with_context(|| format!("reading {}", path.display()))?
                 .flatten()
                 .map(|e| e.path())
-                .filter(|p| p.is_file() && p.extension().is_some_and(|e| coroq_base::legacy::manifest_kinds().iter().any(|kind| e.eq_ignore_ascii_case(kind))))
+                .filter(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case(coroq_base::names::MANIFEST)))
                 .collect();
             inside.sort();
             files.extend(inside);
@@ -200,7 +200,7 @@ pub(crate) fn delta(
     if let Some(folder) = sent {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
-            if path.extension().is_some_and(|e| coroq_base::legacy::manifest_kinds().iter().any(|kind| e.eq_ignore_ascii_case(kind)))
+            if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(coroq_base::names::MANIFEST))
                 && let Ok(m) = manifest::read(&path)
                 && m.console == which
                 && m.build == build

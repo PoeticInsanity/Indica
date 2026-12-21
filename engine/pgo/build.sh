@@ -8,11 +8,11 @@ here=$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })
 profile=$(cygpath -m "${COROQ_PGO_PROFILE:-$here/coroq.profdata}" 2>/dev/null || printf '%s' "${COROQ_PGO_PROFILE:-$here/coroq.profdata}")
 [ -f "$profile" ] || die "no profile at $profile: record one (README.md)"
 gate=${COROQ_PGO_GATE:-1}
-variants=${COROQ_PGO_VARIANTS:-x86-64-v3 znver5}
+variants=${COROQ_PGO_VARIANTS:-x86-64-v3 znver5 znver4}
 for variant in $variants; do
     case $variant in
-        x86-64-v3 | znver5) ;;
-        *) die "COROQ_PGO_VARIANTS: unknown build $variant (x86-64-v3, znver5)" ;;
+        x86-64-v3 | znver5 | znver4) ;;
+        *) die "COROQ_PGO_VARIANTS: unknown build $variant (x86-64-v3, znver5, znver4)" ;;
     esac
 done
 
@@ -36,6 +36,11 @@ build_variant() {
             variant_flags="$flags,'-Ctarget-cpu=znver5','-Clink-arg=/PDBALTPATH:${zen5_program%.exe}.pdb'"
             bins=(--bin coroq-engine) shipped_names=("$zen5_program")
             ;;
+        znver4)
+            cargo_profile=$zen4_profile out=$zen4_out report=$optimized_out/PGO-REPORT-znver4.txt
+            variant_flags="$flags,'-Ctarget-cpu=znver4','-Clink-arg=/PDBALTPATH:${zen4_program%.exe}.pdb'"
+            bins=(--bin coroq-engine) shipped_names=("$zen4_program")
+            ;;
     esac
     mkdir -p "$out"
     log=$out/pgo-build.json
@@ -56,10 +61,10 @@ build_variant() {
     [ "$status" = 0 ] || die "the $variant build failed (exit $status)"
     [ "$fresh" != 2 ] || die "the $variant build reported errors"
 
-    if [ "$variant" = znver5 ]; then
-        cp -f "$out/coroq-engine.exe" "$optimized_out/$zen5_program"
+    if [ "$variant" != x86-64-v3 ]; then
+        cp -f "$out/coroq-engine.exe" "$optimized_out/${shipped_names[0]}"
         if [ -f "$out/coroq_engine.pdb" ]; then
-            cp -f "$out/coroq_engine.pdb" "$optimized_out/${zen5_program%.exe}.pdb"
+            cp -f "$out/coroq_engine.pdb" "$optimized_out/${shipped_names[0]%.exe}.pdb"
         fi
     fi
     for program in "${shipped_names[@]}"; do

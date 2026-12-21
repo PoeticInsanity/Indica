@@ -12,10 +12,10 @@ struct Redaction {
 
 static LIST: RwLock<Vec<Redaction>> = RwLock::new(Vec::new());
 
-const COMMON: [&str; 27] = [
+const COMMON: [&str; 24] = [
     "game", "games", "content", "app", "apps", "application", "main", "launcher", "client", "data", "default", "title",
     "xbox", "xboxgames", "windowsapps", "microsoft", "program", "files", "user", "users", "admin", "administrator",
-    "public", "coroq", "coroq", "coroq", "kelvaroq",
+    "public", "coroq",
 ];
 
 pub fn redact(needle: &str, with: &'static str, bounded: bool) {
@@ -167,7 +167,7 @@ fn all_forms(vars: impl Iterator<Item = (String, String)>) -> Vec<Form> {
         if value.trim().is_empty() {
             continue;
         }
-        let ours = crate::legacy::variable_rest(&key).is_some_and(|rest| !rest.is_empty());
+        let ours = crate::names::variable_rest(&key).is_some_and(|rest| !rest.is_empty());
         let path = value.contains(['\\', '/', ':']);
         if ours && !path {
             continue;

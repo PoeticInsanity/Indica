@@ -41,7 +41,7 @@ pub fn cleaned(name: &str) -> bool {
     if matches!(upper.as_str(), "COROQ_CLI_CREATE_DIRS" | "COROQ_CLI_BENCH_OUTPUT" | "COROQ_CLI_PROFILE_CHANGES") {
         return false;
     }
-    crate::legacy::is_variable(&upper) || ["BENCHMARK_", "COR_", "CORECLR_", "DOTNET_"].iter().any(|p| upper.starts_with(p)) || upper == "__COMPAT_LAYER"
+    ["COROQ_", "BENCHMARK_", "COR_", "CORECLR_", "DOTNET_"].iter().any(|p| upper.starts_with(p)) || upper == "__COMPAT_LAYER"
 }
 pub fn clean_env(vars: impl Iterator<Item = (String, String)>) -> Vec<(String, String)> {
     vars.filter(|(k, _)| !cleaned(k)).collect()

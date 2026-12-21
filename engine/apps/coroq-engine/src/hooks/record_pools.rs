@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn the_larger_pool_bytes_are_those_of_the_title_image_on_this_machine() {
         let Some(local) = std::env::var_os("LOCALAPPDATA") else { return };
-        let Some(path) = coroq_base::legacy::cached_image(std::path::Path::new(&local), "series-x", &LARGER_IMAGE[..16]) else { return };
+        let Some(path) = coroq_base::names::cached_image(std::path::Path::new(&local), "series-x", &LARGER_IMAGE[..16]) else { return };
         let Ok(image) = std::fs::read(&path) else { return };
         for (rva, bytes) in [
             (BLOCK_SIZES_READ.0, &BLOCK_SIZES_READ.1[..]),

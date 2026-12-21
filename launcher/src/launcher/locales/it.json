@@ -269,6 +269,8 @@
   "formerTaken": "Vecchia cartella non spostata: in {0} esistono già file con lo stesso nome",
   "formerNoRoom": "Vecchia cartella non spostata: spazio insufficiente su {0} (servono {1})",
   "formerFailed": "Vecchia cartella non spostata: {0}",
+  "kelvaroqImportTitle": "Importazione da Kelvaroq",
+  "kelvaroqImport": "Impostazioni, libreria e salvataggi copiati.",
   "shortComp": "compilazione",
   "shortAbsent": "assente",
   "shortRefused": "rifiuto",

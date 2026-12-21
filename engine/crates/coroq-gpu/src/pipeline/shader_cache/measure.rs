@@ -53,7 +53,7 @@ pub fn abi_digest(shader: &HostShader) -> [u8; 32] {
     let mut abi = shader.clone();
     abi.dxil.clear();
     let mut hash = blake3::Hasher::new();
-    hash.update(b"kelvaroq translation abi\0");
+    hash.update(b"coroq translation abi\0");
     hash.update(&body::encode(&abi));
     *hash.finalize().as_bytes()
 }

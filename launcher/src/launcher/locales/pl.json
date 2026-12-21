@@ -269,6 +269,8 @@
   "formerTaken": "Pozostawiono stary folder. W {0} są pliki o tych samych nazwach",
   "formerNoRoom": "Pozostawiono stary folder. Za mało miejsca w {0} (potrzeba {1})",
   "formerFailed": "Nie przeniesiono starego folderu: {0}",
+  "kelvaroqImportTitle": "Import z Kelvaroq",
+  "kelvaroqImport": "Skopiowano ustawienia, bibliotekę i zapisy.",
   "shortComp": "kompilacja",
   "shortAbsent": "brak",
   "shortRefused": "odrzucono",

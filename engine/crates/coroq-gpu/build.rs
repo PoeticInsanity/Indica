@@ -113,7 +113,7 @@ fn translation_path(root: &Path) -> [u8; 32] {
         .collect();
     named.sort();
     let mut hash = blake3::Hasher::new();
-    hash.update(b"kelvaroq translation path\0");
+    hash.update(b"coroq translation path\0");
     for (rel, path) in named {
         let raw = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let content: Vec<u8> = raw

@@ -4,7 +4,7 @@
 #include "host_wave.hlsli"
 #include "high_product.hlsli"
 
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
 #include "shadow_tile.hlsli"
 #else
 #endif
@@ -40,8 +40,8 @@ static uint3 gl_WorkGroupID;
 struct SPIRV_Cross_Input
 {
     uint3 gl_WorkGroupID : SV_GroupID;
-#if KELVAROQ_HOST_WAVE != 32
-    uint kelvaroq_thread_in : SV_GroupIndex;
+#if COROQ_HOST_WAVE != 32
+    uint coroq_thread_in : SV_GroupIndex;
 #endif
 };
 
@@ -65,7 +65,7 @@ void comp_main()
     GroupMemoryBarrierWithGroupSync();
     uint _93;
     InterlockedAdd(_65[1u], (WaveGetLaneIndex() == 0u) ? 32u : 0u, _93);
-    uint _94 = KELVAROQ_WAVE_BASE(WaveReadLaneFirst(_93));
+    uint _94 = COROQ_WAVE_BASE(WaveReadLaneFirst(_93));
     uint _96 = (_94 + WaveGetLaneIndex()) % 8u;
     uint _101 = ((_94 + WaveGetLaneIndex()) / 8u) % 8u;
     uint _102 = _78.y;
@@ -1392,7 +1392,7 @@ void comp_main()
         bool _3110 = 0u != _3109;
         uint _3111 = _2162 ? 0u : _2105;
         uint _3112 = _2162 ? 3296329728u : _2916;
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
         bool needsTrace = tileAny(_204, !_2091 && !_2092 && !_3110);
 #else
         uint4 _3116 = WaveActiveBallot(_2091 ? false : (_2092 ? false : (!_3110)));
@@ -1407,7 +1407,7 @@ void comp_main()
         uint _7558;
         uint _7559;
         uint _7560;
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
         if (needsTrace)
 #else
         if ((countbits(_3118 ? 0u : _3117) + countbits(_3118 ? _3117 : 0u)) != 0u)
@@ -1681,7 +1681,7 @@ void comp_main()
         _6086 = _7560;
     }
     uint _6087 = _2162 ? _2101 : _6079;
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
     uint _6088 = tileFirst(_204, _6087);
 #else
     uint _6088 = WaveReadLaneFirst(_6087);
@@ -1716,7 +1716,7 @@ void comp_main()
     float _6200 = ((_6127 == 0.0f) || (_6194 == 0.0f)) ? 0.0f : _6196;
     float _6205 = ((asuint(_6200) & 2147483647u) == 0u) ? 0.0f : max(0.0f, _6200);
     precise float _6206 = _6205 * _6195;
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
     float _6215 = tileMin(_204, asfloat((((-1000.0f) < _6094) || ((-1000.0f) > _6094)) ? asuint(((_6205 == 0.0f) || (_6195 == 0.0f)) ? 0.0f : _6206) : 1176256512u));
 #else
     float _6215 = WaveActiveMin(asfloat((((-1000.0f) < _6094) || ((-1000.0f) > _6094)) ? asuint(((_6205 == 0.0f) || (_6195 == 0.0f)) ? 0.0f : _6206) : 1176256512u));
@@ -1745,7 +1745,7 @@ void comp_main()
     float _6294 = clamp(_6293, 0.0f, 1.0f);
     uint _6296 = 1u & _6290;
     float _6301 = asfloat((_6296 == 1u) ? 1097859072u : 1132396544u);
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
     bool _6305 = _204 >= 32u;
     uint _6315 = uint(mad(_6294, _6301, 0.5f));
     precise float _6330 = _6294 * _6294;
@@ -1777,7 +1777,7 @@ void comp_main()
     uint _6355 = (asuint(asfloat(heap_ByteAddressBuffer(_6104).Load<uint>((min(((_6217 < _6113) ? _6216 : _6217), 2147483584u) >> 2u) * 4 + 0))) & 511u) << 3u;
     uint _6360 = min((((_102 + 160u) >> 5u) << 2u), 2147483584u);
     GroupMemoryBarrierWithGroupSync();
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
     uint _6363 = _65[0u];
 #else
     uint _6363 = _65[(_190 ? 0u : _6333) >> 2u];
@@ -1787,7 +1787,7 @@ void comp_main()
     uint _6374 = _6355 + 4u;
     uint _6375 = _6374 + _6353;
     uint _6383 = asuint(asfloat(heap_ByteAddressBuffer(_6344).Load<uint>((min(((_6375 < _6353) ? _6374 : _6375), 2147483584u) >> 2u) * 4 + 0)));
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
     bool _6384 = moments.lo.x != moments.hi.x;
 #else
     bool _6384 = (((countbits(_6305 ? 0u : _6321) + countbits(_6305 ? _6321 : 0u)) != 0u) ? 0u : 1u) == 0u;
@@ -1802,7 +1802,7 @@ void comp_main()
     if (_190 ? _6401 : true)
     {
         uint _6520 = _190 ? asuint(heap_RWBuffer_float4(min(asuint(asfloat(table_lists.Load<uint>((_6360 >> 2u) * 4 + 0))), 999999u))[min((_190 ? 3u : _6268), 134217727u)].xxxx.x) : _6080;
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
         precise float _6526 = 1.0f / 64.0f;
 #else
         precise float _6526 = 1.0f / asfloat(_190 ? asuint(float((countbits(_6306) + countbits(_6307)) & 255u)) : _6268);
@@ -2108,7 +2108,7 @@ void comp_main()
             _7154 = _7551;
             _7155 = _7552;
         }
-#ifdef KELVAROQ_WAVE64_EXACT
+#ifdef COROQ_WAVE64_EXACT
         uint _7156 = _6088;
 #else
         uint _7156 = WaveReadLaneFirst(_6087);
@@ -2181,11 +2181,11 @@ void comp_main()
     }
 }
 
-[WaveSize(KELVAROQ_HOST_WAVE)]
+[WaveSize(COROQ_HOST_WAVE)]
 [numthreads(64, 1, 1)]
 void main(SPIRV_Cross_Input stage_input)
 {
-    KELVAROQ_WAVE_ENTER(stage_input.kelvaroq_thread_in);
+    COROQ_WAVE_ENTER(stage_input.coroq_thread_in);
     gl_WorkGroupID = stage_input.gl_WorkGroupID;
     comp_main();
 }

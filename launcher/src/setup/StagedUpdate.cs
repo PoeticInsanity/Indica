@@ -1,10 +1,9 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Web.Script.Serialization;
 
 namespace Coroq {
-internal sealed class LegacyUpdate {
+internal sealed class StagedUpdate {
     readonly SharedUpdateFile snapshot, notice;
     readonly SetupTarget target;
 
@@ -16,20 +15,19 @@ internal sealed class LegacyUpdate {
         public int helper { get; set; }
     }
 
-    LegacyUpdate(SetupTarget target,SharedUpdateFile snapshot,string tag) {
+    StagedUpdate(SetupTarget target,SharedUpdateFile snapshot,string tag) {
         this.target = target;
         this.snapshot = snapshot;
         notice = snapshot.Notice(tag,false);
     }
 
-    internal bool Unchanged(LegacyUpdate other) {
+    internal bool Unchanged(StagedUpdate other) {
         return other != null && snapshot.Same(other.snapshot);
     }
 
-    internal static LegacyUpdate Inspect(SetupTarget target) {
+    internal static StagedUpdate Inspect(SetupTarget target) {
         if (!Path.IsPathRooted(SetupPlaces.Local)) throw new SetupProblem("failInUse");
-        string path = LegacyNames.Folders.Select(name => Path.Combine(SetupPlaces.Local,name,"updates","update.json")).FirstOrDefault(File.Exists)
-            ?? Path.Combine(SetupPlaces.Local,LegacyNames.Product,"updates","update.json");
+        string path = Path.Combine(SetupPlaces.Local,ProductNames.Product,"updates","update.json");
         try {
             var snapshot = SharedUpdateFile.Read(path);
             var json = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
@@ -39,9 +37,9 @@ internal sealed class LegacyUpdate {
             if (!SetupTarget.Same(target.Folder,plan.install)) return null;
             if (plan.state == "done" || plan.state == "confirmed" || plan.state == "rolledback") return null;
             if (plan.state != "staged" || String.IsNullOrEmpty(plan.tag)) throw new SetupProblem("failInUse");
-            if (plan.helper != 0 || Environment.GetEnvironmentVariable("COROQ_SETUP_LEGACY") == "0")
+            if (plan.helper != 0 || Environment.GetEnvironmentVariable("COROQ_SETUP_STAGED") == "0")
                 throw new SetupProblem("failInUse");
-            return new LegacyUpdate(target,snapshot,plan.tag);
+            return new StagedUpdate(target,snapshot,plan.tag);
         } catch (FileNotFoundException) { return null; }
         catch (DirectoryNotFoundException) { return null; }
         catch (Exception e) {
