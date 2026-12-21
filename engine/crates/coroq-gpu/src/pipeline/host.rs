@@ -382,10 +382,18 @@ pub(crate) struct Stage {
 }
 
 pub(crate) struct BundlePlan {
+    pub(crate) id: u64,
     pub(crate) param: u32,
-    #[allow(dead_code)]
     pub(crate) count: u8,
     pub(crate) entries: Vec<(u8, u8, u8, u32, u8)>,
+}
+
+impl BundlePlan {
+    pub(crate) fn new(param: u32, count: u8, entries: Vec<(u8, u8, u8, u32, u8)>) -> BundlePlan {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        BundlePlan { id, param, count, entries }
+    }
 }
 
 pub(crate) struct Plan {

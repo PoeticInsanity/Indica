@@ -349,9 +349,7 @@ impl BundleProofs {
 #[derive(Clone, Default)]
 struct BundleRecordWay {
     generation: u32,
-    plan: usize,
-    entries: Vec<(u8, u8, u8, u32, u8)>,
-    count: u8,
+    plan: u64,
     records: Vec<[u32; 8]>,
     first: u32,
     shifts: u32,
@@ -395,8 +393,8 @@ impl BundleRecordCache {
         }
     }
 
-    fn set(plan: usize, heap: usize, records: &[[u32; 8]]) -> usize {
-        let mut hash = (plan as u64) ^ (heap as u64).rotate_left(17);
+    fn set(plan: u64, heap: usize, records: &[[u32; 8]]) -> usize {
+        let mut hash = plan ^ (heap as u64).rotate_left(17);
         for r in records {
             for (k, &w) in r.iter().enumerate() {
                 hash ^= u64::from(w).rotate_left(k as u32 * 8);
@@ -406,16 +404,11 @@ impl BundleRecordCache {
         (hash >> (64 - BUNDLE_SETS.trailing_zeros())) as usize
     }
 
-    fn lookup(&mut self, idx: usize, bundle: &BundlePlan, records: &[[u32; 8]], proofs: BundleProofs) -> Option<BundleHit> {
+    fn lookup(&mut self, idx: usize, plan: u64, records: &[[u32; 8]], proofs: BundleProofs) -> Option<BundleHit> {
         let generation = self.generation;
         let set = &mut self.sets.as_mut()?[idx];
         for (i, way) in set.ways.iter().enumerate() {
-            if way.generation == generation
-                && way.plan == std::ptr::from_ref(bundle) as usize
-                && way.count == bundle.count
-                && way.records == records
-                && way.entries == bundle.entries
-            {
+            if way.generation == generation && way.plan == plan && way.records == records {
                 set.mru = i;
                 if way.steady && way.proofs.steady_match(&proofs) {
                     return Some(BundleHit::Whole(way.first, way.shifts));
@@ -441,7 +434,7 @@ impl BundleRecordCache {
     fn insert(
         &mut self,
         idx: usize,
-        bundle: &BundlePlan,
+        plan: u64,
         records: &[[u32; 8]],
         (first, shifts): (u32, u32),
         proofs: BundleProofs,
@@ -454,10 +447,7 @@ impl BundleRecordCache {
         set.mru = set.ways.iter().position(|w| w.generation != generation).unwrap_or(set.mru ^ 1);
         let way = &mut set.ways[set.mru];
         way.generation = generation;
-        way.plan = std::ptr::from_ref(bundle) as usize;
-        way.count = bundle.count;
-        way.entries.clear();
-        way.entries.extend_from_slice(&bundle.entries);
+        way.plan = plan;
         way.records.clear();
         way.records.extend_from_slice(records);
         way.first = first;
@@ -1057,16 +1047,14 @@ impl State {
         (scope, proofs)
     }
 
-    fn read_bundle_records(
+    fn read_bundle_records<'a>(
         &self,
         compute: bool,
         heap: &crate::submission::descriptor::Heap,
         bundle: &BundlePlan,
-        records: &mut [[u32; 8]; BUNDLE_RECORDS],
-    ) -> Option<()> {
-        if bundle.entries.len() > BUNDLE_RECORDS {
-            return None;
-        }
+        records: &'a mut [std::mem::MaybeUninit<[u32; 8]>; BUNDLE_RECORDS],
+    ) -> Option<&'a [[u32; 8]]> {
+        let records = records.get_mut(..bundle.entries.len())?;
         let roots = self.roots_ref(compute);
         for (record, &(_, _, slot, entry, _)) in records.iter_mut().zip(&bundle.entries) {
             let &Root::Table(table) = roots.get(usize::from(slot))? else { return None };
@@ -1075,9 +1063,9 @@ impl State {
             if entry >= in_heap {
                 return None;
             }
-            *record = crate::submission::descriptor::read_record::<8>(table + u64::from(entry) * 32);
+            record.write(crate::submission::descriptor::read_record::<8>(table + u64::from(entry) * 32));
         }
-        Some(())
+        Some(unsafe { std::slice::from_raw_parts(records.as_ptr().cast(), records.len()) })
     }
 
     fn bundle_views_ready(&mut self, list: &HostList, compute: bool, bundle: &BundlePlan, kind: ResourceType) -> bool {
@@ -1105,16 +1093,15 @@ impl State {
         steady_out: &mut bool,
     ) -> Option<u32> {
         let uav = kind == ResourceType::Uav;
-        let n = bundle.entries.len();
-        let mut records = [[0u32; 8]; BUNDLE_RECORDS];
-        let batch = bundle_record_cache_enabled() && self.read_bundle_records(compute, ctx.heap, bundle, &mut records).is_some();
-        let records = if batch { &records[..n] } else { &[][..] };
+        let mut records = [const { std::mem::MaybeUninit::uninit() }; BUNDLE_RECORDS];
+        let records =
+            if bundle_record_cache_enabled() { self.read_bundle_records(compute, ctx.heap, bundle, &mut records) } else { None };
         let mut pending = None;
-        if batch {
+        if let Some(records) = records {
             let (scope, proofs) = self.bundle_scope(list, ctx.heap_key);
-            let idx = BundleRecordCache::set(std::ptr::from_ref(bundle) as usize, ctx.heap_key, records);
+            let idx = BundleRecordCache::set(bundle.id, ctx.heap_key, records);
             self.promoted.bundle_records.sync(scope);
-            match self.promoted.bundle_records.lookup(idx, bundle, records, proofs) {
+            match self.promoted.bundle_records.lookup(idx, bundle.id, records, proofs) {
                 Some(BundleHit::Whole(first, shifts)) if !uav => {
                     *shifts_out |= shifts;
                     return Some(first);
@@ -1128,7 +1115,7 @@ impl State {
                     *shifts_out |= shifts;
                     return Some(first);
                 }
-                None => pending = Some((scope, idx, proofs)),
+                None => pending = Some((scope, idx, proofs, records)),
             }
         }
         let count = u32::from(bundle.count);
@@ -1160,11 +1147,11 @@ impl State {
         if !steady || uav {
             *steady_out = false;
         }
-        if let Some((scope, idx, proofs)) = pending
+        if let Some((scope, idx, proofs, records)) = pending
             && !made.missed
             && self.bundle_scope(list, ctx.heap_key) == (scope, proofs)
         {
-            self.promoted.bundle_records.insert(idx, bundle, records, (first, shifts), proofs, steady && !uav, made.snapshot);
+            self.promoted.bundle_records.insert(idx, bundle.id, records, (first, shifts), proofs, steady && !uav, made.snapshot);
         }
         Some(first)
     }

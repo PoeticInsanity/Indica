@@ -106,7 +106,7 @@ pub(super) fn tables(
         for &(reg, slot, entry, shape) in bundled {
             entries.push((reg.checked_sub(first)?, srv_shift(shape, reg), slot, entry, shape));
         }
-        stage.promoted_bundle = Some(BundlePlan { param, count, entries });
+        stage.promoted_bundle = Some(BundlePlan::new(param, count, entries));
     }
     for &(reg, slot, first, count) in &t.promoted_samplers {
         let param = table(D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, reg, count, D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE);
@@ -140,7 +140,7 @@ pub(super) fn tables(
                 .iter()
                 .map(|&(reg, slot, entry, shape)| (reg - first, uav_shift(shape, reg), slot, entry, shape))
                 .collect();
-            stage.promoted_uav_bundle = Some(BundlePlan { param, count, entries });
+            stage.promoted_uav_bundle = Some(BundlePlan::new(param, count, entries));
         }
     }
     Some(())
