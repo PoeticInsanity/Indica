@@ -1035,15 +1035,15 @@ extern "system" fn present(
     load_stall::releasing_at_present(releasing);
     let frame = PRESENT_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
     if frame.is_power_of_two() {
-        let (draws, dispatches) = crate::submission::list::take_counts();
-        let (drawn, dispatched) = {
-            static DRAWN: AtomicU64 = AtomicU64::new(0);
-            static DISPATCHED: AtomicU64 = AtomicU64::new(0);
-            let since = |last: &AtomicU64, now: u64| now - last.swap(now, Ordering::Relaxed);
-            (
-                since(&DRAWN, crate::submission::draw::drawn()),
-                since(&DISPATCHED, crate::submission::draw::dispatched()),
-            )
+        let [draws, dispatches, drawn, dispatched] = {
+            static LAST: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+            let now = [
+                crate::submission::list::draws_recorded(),
+                crate::submission::list::dispatches_recorded(),
+                crate::submission::draw::drawn(),
+                crate::submission::draw::dispatched(),
+            ];
+            std::array::from_fn(|i| now[i].saturating_sub(LAST[i].swap(now[i], Ordering::Relaxed)))
         };
         tracing::debug!(
             frame,

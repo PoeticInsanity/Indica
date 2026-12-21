@@ -2482,8 +2482,7 @@ fn indirect_buffer_address(base: u64, width: u64, offset: u64, bytes: u64) -> Op
 }
 
 fn count_draw() {
-    DRAWS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    DRAWS_RECORDED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    ASKED.add(ASKED_DRAWS, 1);
     crate::diag::frame_waits::count_frame_event(crate::diag::frame_waits::FrameEvent::Draw);
 }
 
@@ -2580,19 +2579,19 @@ pub(crate) fn take_indirect() -> u64 {
 }
 static INDIRECT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 fn count_dispatch() {
-    DISPATCHES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    ASKED.add(ASKED_DISPATCHES, 1);
 }
-static DRAWS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static DRAWS_RECORDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-static DISPATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+static ASKED: crate::submission::spread_counts::Spread<2> = crate::submission::spread_counts::Spread::new();
+const ASKED_DRAWS: usize = 0;
+const ASKED_DISPATCHES: usize = 1;
 
 pub(crate) fn draws_recorded() -> u64 {
-    DRAWS_RECORDED.load(std::sync::atomic::Ordering::Relaxed)
+    ASKED.get(ASKED_DRAWS)
 }
 
-pub(crate) fn take_counts() -> (u64, u64) {
-    use std::sync::atomic::Ordering::Relaxed;
-    (DRAWS.swap(0, Relaxed), DISPATCHES.swap(0, Relaxed))
+pub(crate) fn dispatches_recorded() -> u64 {
+    ASKED.get(ASKED_DISPATCHES)
 }
 
 #[derive(Clone, Copy, Debug)]
