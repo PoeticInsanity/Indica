@@ -154,12 +154,12 @@ fn dedup_globals_with(kept: &mut Vec<GlobalBarrier>, merge: bool) {
     if kept.len() <= 1 {
         return;
     }
+    if kept.contains(&ORDER_ALL) {
+        kept.retain(|&g| has_split(g));
+        kept.insert(0, ORDER_ALL);
+        return;
+    }
     if merge {
-        if kept.contains(&ORDER_ALL) {
-            kept.retain(|&g| has_split(g));
-            kept.insert(0, ORDER_ALL);
-            return;
-        }
         let mut write = 0;
         for read in 0..kept.len() {
             let g = kept[read];
@@ -218,11 +218,6 @@ fn dedup_globals_with(kept: &mut Vec<GlobalBarrier>, merge: bool) {
                 keep
             });
         }
-        return;
-    }
-    if kept.contains(&ORDER_ALL) {
-        kept.clear();
-        kept.push(ORDER_ALL);
         return;
     }
     let mut write = 0;
@@ -1086,15 +1081,22 @@ mod tests {
     }
 
     #[test]
-    fn merge_off_keeps_exact_duplicate_removal_and_full_collapse() {
+    fn merge_off_keeps_exact_duplicate_removal_and_full_collapse_beside_splits() {
         let g1 = GlobalBarrier { sync: [SYNC_COMPUTE_SHADING; 2], access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE] };
         let g2 = GlobalBarrier { sync: [SYNC_COMPUTE_SHADING; 2], access: [ACCESS_SHADER_RESOURCE, ACCESS_COPY_SOURCE] };
         let mut off = vec![g1, g2, g1];
         dedup_globals_with(&mut off, false);
         assert_eq!(off, vec![g1, g2]);
-        let mut off_full = vec![g1, ORDER_ALL, g2];
+        let split = GlobalBarrier {
+            sync: [SYNC_COMPUTE_SHADING, SYNC_SPLIT],
+            access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE],
+        };
+        let mut off_full = vec![g1, ORDER_ALL, g2, split];
         dedup_globals_with(&mut off_full, false);
-        assert_eq!(off_full, vec![ORDER_ALL]);
+        assert_eq!(off_full, vec![ORDER_ALL, split]);
+        let mut off_full_split_first = vec![split, g1, ORDER_ALL];
+        dedup_globals_with(&mut off_full_split_first, false);
+        assert_eq!(off_full_split_first, vec![ORDER_ALL, split]);
     }
 
     #[test]
