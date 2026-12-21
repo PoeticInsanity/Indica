@@ -28,6 +28,12 @@ fn place(list: &[Listed], base: usize) -> Option<usize> {
     list.iter().position(|listed| listed.image.base() == base)
 }
 
+pub(crate) fn title_bounds() -> Option<(usize, usize)> {
+    let list = LIST.try_lock().ok()?;
+    let image = &list.iter().find(|listed| !listed.image.info().is_dll())?.image;
+    Some((image.base(), image.info().size_of_image as usize))
+}
+
 pub(crate) fn register(image: &LoadedImage) {
     notice::keep_callback();
     let fresh = Listed { image: Arc::new(image.clone()), attached: false, quiet: false };

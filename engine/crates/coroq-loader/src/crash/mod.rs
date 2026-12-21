@@ -23,7 +23,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
 
 pub use describe::locate;
 pub(crate) use describe::{describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, module_of};
-pub(crate) use unwind::{AlignedContext, MAX_FRAMES, walk_stack_into};
+pub(crate) use unwind::{AlignedContext, MAX_FRAMES, diagnostic_bytes, walk_stack_into};
 #[cfg(feature = "diagnostics")]
 pub(crate) use unwind::this_thread_stack;
 
