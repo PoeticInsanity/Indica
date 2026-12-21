@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 mod build_overlap;
 mod compaction;
 pub(super) mod fast_read;
+mod full_tops;
 mod guest_reads;
 mod heap_pass;
 mod kept_place;
@@ -2095,7 +2096,8 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
         if let Some(mut job) = plan_build(dest, d + 8) {
             job.posts = posts;
             size_build_plan(ready, &mut job);
-            let standing = (job.flags & update_inputs::PERFORM_UPDATE != 0)
+            let full_top = full_tops::applies(job.top, full_tops::on());
+            let standing = (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0)
                 .then(|| {
                     let m = lock_records();
                     let s = m.as_ref().and_then(|m| m.get(&dest));
@@ -2109,6 +2111,9 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
                 .flatten();
             let (need, what, in_slab) = match standing {
                 Some((size, in_slab)) => (size, "an update", in_slab),
+                None if full_top && job.flags & update_inputs::PERFORM_UPDATE != 0 => {
+                    (job.info.ResultDataMaxSizeInBytes, "a top-level update made a full build", false)
+                }
                 None if job.flags & update_inputs::PERFORM_UPDATE != 0 => {
                     (job.info.ResultDataMaxSizeInBytes, "an update with no structure of its inputs, a full build", false)
                 }
@@ -2164,7 +2169,11 @@ fn slice_guest_scratch(job: &BuildPlan, at: u64, all: &[u64]) -> Option<((Scratc
         return refuse(EV_SCRATCH_NOT_OWNED);
     };
     let requested = if job.flags & update_inputs::PERFORM_UPDATE != 0 {
-        job.info.UpdateScratchDataSizeInBytes
+        full_tops::update_scratch(
+            full_tops::applies(job.top, full_tops::on()),
+            job.info.ScratchDataSizeInBytes,
+            job.info.UpdateScratchDataSizeInBytes,
+        )
     } else {
         job.info.ScratchDataSizeInBytes
     };
@@ -3071,11 +3080,12 @@ pub(crate) fn answer_prebuild(inputs: u64, stream: u64) -> Option<[u64; 3]> {
             }
         }
         let instances = if h.top && h.count > 0 { stand_in } else { 0 };
-        let mut inputs = assemble_host_inputs(h.top, h.flags, h.count, &geometries, instances);
+        let flags = if full_tops::applies(h.top, full_tops::on()) { h.flags & !update_inputs::PERFORM_UPDATE } else { h.flags };
+        let mut inputs = assemble_host_inputs(h.top, flags, h.count, &geometries, instances);
         let info = prebuild_memo::prebuild(&ready.device, &inputs, &geometries);
-        if inputs.Flags.0 as u32 != h.flags && trace_preference::sampling() {
+        if inputs.Flags.0 as u32 != flags && trace_preference::sampling() {
             let host = (info.ResultDataMaxSizeInBytes, info.ScratchDataSizeInBytes);
-            inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(h.flags as i32);
+            inputs.Flags = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAGS(flags as i32);
             let mut title = D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO::default();
             unsafe { ready.device.GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &mut title) };
             trace_preference::sample((title.ResultDataMaxSizeInBytes, title.ScratchDataSizeInBytes), host);
@@ -3092,7 +3102,8 @@ pub(crate) fn answer_prebuild(inputs: u64, stream: u64) -> Option<[u64; 3]> {
             }
             let result = info.ResultDataMaxSizeInBytes;
             let scratch = if result > 0 { info.ScratchDataSizeInBytes.max(256) } else { info.ScratchDataSizeInBytes };
-            Some([result, scratch, info.UpdateScratchDataSizeInBytes])
+            let full_top = full_tops::applies(top, full_tops::on());
+            Some([result, scratch, full_tops::update_scratch(full_top, scratch, info.UpdateScratchDataSizeInBytes)])
         }
         Err(r) => {
             r.zero();
@@ -3595,15 +3606,20 @@ fn record_builds(
                 continue;
             }
             let reuse = !prebuilt || claims.write(job.dest);
+            let full_top = full_tops::applies(job.top, full_tops::on());
             let (mapped, asked) = {
                 let m = lock_records();
                 let s = m.as_ref().and_then(|m| m.get(&job.dest));
                 (
                     s.map(|s| (s.top, s.size, s.resource.clone(), s.gpu, s.lease.clone())),
-                    (job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job)),
+                    (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job)),
                 )
             };
             let mut flags = job.flags;
+            if full_top && flags & update_inputs::PERFORM_UPDATE != 0 {
+                flags &= !update_inputs::PERFORM_UPDATE;
+                full_tops::REBUILT.fetch_add(1, Ordering::Relaxed);
+            }
             match asked {
                 Some(Ok(update)) => flags = update,
                 Some(Err(why)) => {
@@ -3681,7 +3697,9 @@ fn record_builds(
             let need = if updating { info.UpdateScratchDataSizeInBytes } else { info.ScratchDataSizeInBytes };
             let scratch = match job.scratch {
                 Some((_, range))
-                    if need > range && !update_inputs::Check::current().checks_source() =>
+                    if need > range
+                        && !update_inputs::Check::current().checks_source()
+                        && !full_tops::own_scratch(full_top, range, need) =>
                 {
                     EVENTS[EV_SCRATCH_SHORT].fetch_add(1, Ordering::Relaxed);
                     remove_record(m, job.dest);
@@ -3689,6 +3707,9 @@ fn record_builds(
                 }
                 Some((at, range)) if need <= range => at,
                 _ => {
+                    if full_top && job.scratch.is_some() {
+                        full_tops::OWN_SCRATCH.fetch_add(1, Ordering::Relaxed);
+                    }
                     let offset = scratch_len;
                     scratch_len += need.max(1).next_multiple_of(256);
                     Scratch::Engine { offset }
@@ -5296,10 +5317,12 @@ pub(crate) fn report(frames: f64) {
     let limited = BATCH_BARRIERS.swap(0, Ordering::Relaxed);
     let ordered = ORDERED_POSITION_COPIES.swap(0, Ordering::Relaxed);
     let unstaged = UNSTAGED_SIZES.swap(0, Ordering::Relaxed);
-    if limited != 0 || ordered != 0 || unstaged != 0 {
+    let [rebuilt, own_scratch] = full_tops::taken();
+    if limited != 0 || ordered != 0 || unstaged != 0 || rebuilt != 0 || own_scratch != 0 {
         totals.push_str(&format!(
             "; barriers after a full run of builds {limited}, position copies waited on before the builds {ordered}, \
-             compacted sizes not staged on the card {unstaged}"
+             compacted sizes not staged on the card {unstaged}, top-level updates made full builds {rebuilt} (with \
+             the layer's scratch {own_scratch})"
         ));
     }
     tracing::debug!(

@@ -88,6 +88,7 @@ pub(crate) enum Lever {
     PrepPerExe,
     RtOrderPositionCopies,
     RtStagePostBuild,
+    RtFullTlas,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -150,7 +151,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 38] = [
+pub(crate) const TABLE: [Row; 39] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -189,6 +190,7 @@ pub(crate) const TABLE: [Row; 38] = [
     row(Lever::PrepPerExe, "COROQ_PREP_PER_EXE", [Off, Off, On, Off]),
     by_chip(Lever::RtOrderPositionCopies, "COROQ_RT_ORDER_POSITION_COPIES", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     by_chip(Lever::RtStagePostBuild, "COROQ_RT_STAGE_POST_BUILD", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
+    row(Lever::RtFullTlas, "COROQ_RT_FULL_TLAS", [On, Off, Off, Off]),
 ];
 
 impl Lever {
@@ -467,4 +469,13 @@ fn rdna2_orders_position_copies_caps_builds_and_stages_sizes() {
     let shown = line((AMD, 0x73bf), |name| (name == "COROQ_RT_STAGE_POST_BUILD").then(|| "0".to_owned()));
     assert!(shown.contains("COROQ_RT_ORDER_POSITION_COPIES=1 "), "{shown}");
     assert!(shown.contains("COROQ_RT_STAGE_POST_BUILD=0* "), "{shown}");
+}
+
+#[test]
+fn amd_rebuilds_top_levels_in_full() {
+    let on = |lever, card| state_in(lever, None, card, None);
+    assert_eq!(on(Lever::RtFullTlas, (AMD, 0x744c)), Some(true));
+    assert_eq!(on(Lever::RtFullTlas, (AMD, 0x73bf)), Some(true));
+    assert_eq!(on(Lever::RtFullTlas, (NVIDIA, 0x2684)), Some(false));
+    assert_eq!(on(Lever::RtFullTlas, (INTEL, 0xe20b)), Some(false));
 }
