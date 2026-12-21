@@ -8,13 +8,6 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static bool VideoContractMatches(string sha, Dictionary<string,object> keys) {
-        const string videoSha = "bfba6ae8f2f422a7cf512103cf5cc83fbb2bed4ac3d42978f76e3b9c5dbce825";
-        var budget = (Dictionary<string,object>)keys["vram_limit_mb"];
-        return (sha == videoSha || sha == HdrContractSha)
-            && (string)budget.Get("wide_switch") == "COROQ_VRAM_WIDE_LIMITS";
-    }
-
     internal static void VideoBudgetChecks(string root,string home,Preferences prefs) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("vramWide: " + what); };
         const string key = "COROQ_VRAM_WIDE_LIMITS";

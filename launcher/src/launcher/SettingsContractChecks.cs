@@ -351,7 +351,8 @@ internal static class SettingsContractChecks {
             && GraphicsSettings.RenderScaleDefault == Convert.ToInt32(scale["default"]),S,"render_scale's bounds and default");
         var vram = (Dictionary<string,object>)keys["vram_limit_mb"];
         Need(Set(GameMenu.Limits).SetEquals(Words(vram["legacy_values"])) && (int)vram["least"] == VideoBudget.Minimum
-            && (int)vram["most"] == Int32.MaxValue && (int)vram["automatic"] == 0 && (string)vram["maximum_source"] == "dedicated_mib",
+            && (int)vram["most"] == Int32.MaxValue && (int)vram["automatic"] == 0 && (string)vram["maximum_source"] == "dedicated_mib"
+            && (string)vram["wide_switch"] == "COROQ_VRAM_WIDE_LIMITS",
             S,"video memory limits in MiB");
         foreach (var pair in keys) {
             if (NotInPresets.Contains(pair.Key)) continue;

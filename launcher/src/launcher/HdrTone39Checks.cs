@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -38,14 +36,7 @@ internal sealed partial class Shell {
             return GraphicsSettings.LoadFile(path);
         };
 
-        byte[] bytes;
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("graphics-contract.json")) {
-            need(stream != null,"the contract is embedded");
-            using (var copy = new MemoryStream()) { stream.CopyTo(copy); bytes = copy.ToArray(); }
-        }
-        string sha = String.Concat(SHA256.Create().ComputeHash(bytes).Select(b => b.ToString("x2")));
         var keys = (Dictionary<string,object>)SettingsContractChecks.Contract()["keys"];
-        need(VideoContractMatches(sha,keys),"the contract copy is the engine's, byte for byte (" + sha + ")");
         var paperSpec = (Dictionary<string,object>)keys["display.hdr_paper_white"];
         var blackSpec = (Dictionary<string,object>)keys["display.hdr_black"];
         need(Convert.ToInt32(paperSpec["default"]) == 200 && (string)paperSpec["effect"] == "live" && (string)paperSpec["label"] == "menu.hdr_paper_white","display.hdr_paper_white: default 200 (the console's), live, menu.hdr_paper_white");

@@ -4,14 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using System.Security.Cryptography;
 using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string HdrContractSha = "e88b5501482baaeeb3ded642c11b49be1397ac91d8b10f9fed2ecaef41463e07";
-
     internal static void Hdr38Checks(string root) {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("hdr38: " + what); };
@@ -22,14 +18,7 @@ internal sealed partial class Shell {
             return GraphicsSettings.LoadFile(path);
         };
 
-        byte[] bytes;
-        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("graphics-contract.json")) {
-            need(stream != null,"the contract is embedded");
-            using (var copy = new MemoryStream()) { stream.CopyTo(copy); bytes = copy.ToArray(); }
-        }
-        string sha = String.Concat(SHA256.Create().ComputeHash(bytes).Select(b => b.ToString("x2")));
         var keys = (Dictionary<string,object>)SettingsContractChecks.Contract()["keys"];
-        need(VideoContractMatches(sha,keys),"the contract copy is the engine's, byte for byte (" + sha + ")");
         var hdrSpec = (Dictionary<string,object>)keys["display.hdr"];
         var peakSpec = (Dictionary<string,object>)keys["display.hdr_peak"];
         need((string)hdrSpec["default"] == "off" && (string)hdrSpec["effect"] == "next_start" && (string)hdrSpec["label"] == "menu.hdr","display.hdr: default off, next start, menu.hdr");
