@@ -617,9 +617,15 @@ pub fn tick_end() {
 }
 
 pub fn frame_built() {
-    if LOW_LATENCY_ON.load(Relaxed) || SwapChain::measuring_latency() {
-        frames().built();
+    let measuring = SwapChain::measuring_latency();
+    if !LOW_LATENCY_ON.load(Relaxed) && !measuring {
+        return;
     }
+    let api = api();
+    if api.is_none() && !measuring {
+        return;
+    }
+    frames().built(&mut marker(api));
 }
 
 pub fn frame_posted(token: u64) {
@@ -673,6 +679,12 @@ pub(crate) fn present_call_end(frame: u64) {
         && let Some(api) = api()
     {
         frames().present_call_end(frame, &mut marker(Some(api)));
+    }
+}
+
+pub(crate) fn present_handed_on(frame: u64) {
+    if frame != 0 && LOW_LATENCY_ON.load(Relaxed) {
+        frames().present_handed_on(frame);
     }
 }
 

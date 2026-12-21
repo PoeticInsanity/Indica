@@ -2996,6 +2996,7 @@ pub(crate) fn present(
     crate::presentation::antilag::frame_rendered();
     if let Some(card) = p.card.as_mut() {
         card.queue_frame(&pictures, p.sent, each, step, p.interval, now, hold);
+        crate::presentation::reflex::present_handed_on(crate::presentation::reflex::presenting());
         p.again = true;
         drop(presenting);
         pacer_timer::wake();
@@ -3019,6 +3020,7 @@ pub(crate) fn present(
         for nth in 0..=each {
             p.waiting.push_back(queued(now, nth, by));
         }
+        crate::presentation::reflex::present_handed_on(crate::presentation::reflex::presenting());
     } else {
         let start = if made_on() { made_start(&p.fence, p.sent, now, step) } else { now };
         p.show_title(host, Shown::Generated(0));

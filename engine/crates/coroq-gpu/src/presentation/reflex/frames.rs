@@ -19,7 +19,6 @@ pub(super) struct Frames {
     pub(super) stamp: Stamp,
     pub(super) paused: bool,
     tick: Option<u64>,
-    flipped: u64,
     built: u64,
     posted: VecDeque<FrameTag>,
     current: Option<FrameTag>,
@@ -72,16 +71,20 @@ impl Frames {
         true
     }
 
-    pub(super) fn tick_ended(&mut self, mark: &mut impl FnMut(u64, Kind)) {
-        let Some(frame) = self.tick.take() else { return };
+    fn finish_simulation(&mut self, mark: &mut impl FnMut(u64, Kind)) -> Option<u64> {
+        let frame = self.tick.take()?;
         if self.active {
             mark(frame, Kind::SimulationEnd);
         }
+        Some(frame)
     }
 
-    pub(super) fn built(&mut self) {
-        if let Some(frame) = self.tick
-            && std::mem::replace(&mut self.flipped, frame) != frame
+    pub(super) fn tick_ended(&mut self, mark: &mut impl FnMut(u64, Kind)) {
+        let _ = self.finish_simulation(mark);
+    }
+
+    pub(super) fn built(&mut self, mark: &mut impl FnMut(u64, Kind)) {
+        if let Some(frame) = self.finish_simulation(mark)
             && std::mem::replace(&mut self.built, frame) != 0
         {
             SKIPPED_BY_RENDER.fetch_add(1, Relaxed);
@@ -177,6 +180,12 @@ impl Frames {
         }
     }
 
+    pub(super) fn present_handed_on(&mut self, frame: u64) {
+        if self.active && frame != 0 && self.presenting == Some(frame) {
+            self.stamp.presented = self.stamp.presented.max(frame);
+        }
+    }
+
     pub(super) fn present_finish(&mut self, frame: u64, mark: &mut impl FnMut(u64, Kind)) {
         if frame != 0 && self.presenting == Some(frame) {
             self.present_call_end(frame, mark);
@@ -222,13 +231,14 @@ mod tests {
                     self.f.tick_begun(at, frame, &mut mark);
                 }
                 "end" => self.f.tick_ended(&mut mark),
-                "flip" => self.f.built(),
+                "flip" => self.f.built(&mut mark),
                 "post" => self.f.posted(0, false, &mut number),
                 "submit" => self.f.submit_begun(false, &mut number, &mut mark),
                 "pace" => self.f.submit_end_before_pace(&mut mark),
                 "present_prepare" => self.presenting = self.f.present_prepare(false, &mut number, |frame| frame, &mut mark),
                 "present_call_begin" => self.f.present_call_begin(self.presenting, &mut mark),
                 "present_call_end" => self.f.present_call_end(self.presenting, &mut mark),
+                "present_handed_on" => self.f.present_handed_on(self.presenting),
                 "present_finish" => self.f.present_finish(self.presenting, &mut mark),
                 "off" => self.f.change(false),
                 "on" => self.f.change(true),
@@ -244,6 +254,10 @@ mod tests {
                 s.step(step);
             }
             s
+        }
+
+        fn has(&self, frame: u64, kind: Kind) -> bool {
+            self.marks.iter().any(|&(_, f, k)| f == frame && k == kind)
         }
     }
 
@@ -302,6 +316,46 @@ mod tests {
             s.step(step);
         }
         assert_eq!((s.last, s.f.stamp.presented), (2, 1));
+    }
+
+    #[test]
+    fn a_present_handed_to_another_thread_counts_as_presented() {
+        let mut s = Script::run(&["submit", "present_prepare", "present_finish", "present_handed_on"]);
+        assert_eq!(s.f.stamp.presented, 0);
+        for step in ["submit", "present_prepare", "present_handed_on", "present_finish"] {
+            s.step(step);
+        }
+        assert_eq!((s.last, s.f.stamp.presented), (2, 2));
+        let kinds: Vec<Kind> = s.marks.iter().map(|m| m.2).collect();
+        assert_eq!(kinds, [Kind::SubmitStart, Kind::SubmitEnd, Kind::SubmitStart, Kind::SubmitEnd]);
+        s.step("off");
+        s.step("present_handed_on");
+        assert_eq!(s.f.stamp.presented, 2);
+    }
+
+    #[test]
+    fn the_first_heap_flip_ends_the_simulation_before_the_tick_returns() {
+        let mut s = Script::run(&["tick", "flip"]);
+        assert!(s.has(1, Kind::SimulationEnd));
+        assert_eq!(s.f.built, 1);
+        for step in ["post", "flip", "end", "end"] {
+            s.step(step);
+        }
+        assert_eq!(s.f.built, 0);
+        assert_eq!(s.f.posted.front(), Some(&(1, true)));
+        consistent(&s.marks);
+    }
+
+    #[test]
+    fn a_tick_without_a_heap_flip_ends_its_simulation_when_it_returns() {
+        let mut s = Script::run(&["tick", "flip", "end", "post", "tick"]);
+        assert!(!s.has(2, Kind::SimulationEnd));
+        for step in ["end", "flip", "end"] {
+            s.step(step);
+        }
+        assert!(s.has(1, Kind::SimulationEnd) && s.has(2, Kind::SimulationEnd));
+        assert_eq!(s.f.built, 0);
+        consistent(&s.marks);
     }
 
     #[test]
