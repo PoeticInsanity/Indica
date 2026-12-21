@@ -98,9 +98,12 @@
      "improved": [],
      "fixed": [
       "Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.",
+      "Reflex could stop reading latency after a loading screen, until the game was closed.",
       "Flicker of lighting, cars and textures with frame generation or when video memory is full.",
       "Objects that could be missing for a moment while the world loads.",
       "Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.",
+      "An update interrupted by a shutdown is finished or undone at the next start.",
+      "Import from Kelvaroq: a save you already play in Coroq is left alone, and an interrupted import starts again.",
       "Discord shows Coroq's name and logo.",
       "coroq-cli commands print in a terminal again.",
       "What's new shows the release notes, offline too."
@@ -112,9 +115,12 @@
      "improved": [],
      "fixed": [
       "Saccades avec la génération d’images quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
+      "Reflex pouvait ne plus mesurer la latence après un écran de chargement, jusqu’à la fermeture du jeu.",
       "Scintillement de l’éclairage, des voitures et des textures avec la génération d’images ou quand la mémoire vidéo est pleine.",
       "Objets qui pouvaient manquer un instant pendant le chargement du monde.",
       "Plantages de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000.",
+      "Une mise à jour interrompue par un arrêt du PC est terminée ou annulée au démarrage suivant.",
+      "Import depuis Kelvaroq : une sauvegarde déjà jouée dans Coroq n’est pas touchée, et un import interrompu reprend.",
       "Discord affiche le nom et le logo de Coroq.",
       "Les commandes coroq-cli s’affichent de nouveau dans un terminal.",
       "Nouveautés affiche les notes de version, même hors ligne."
@@ -126,9 +132,12 @@
      "improved": [],
      "fixed": [
       "Tirones con la generación de fotogramas cuando la tarjeta gráfica está al límite, por ejemplo con DLSS 5.",
+      "Reflex podía dejar de medir la latencia tras una pantalla de carga, hasta cerrar el juego.",
       "Parpadeo de la iluminación, los coches y las texturas con la generación de fotogramas o con la memoria de vídeo llena.",
       "Objetos que podían faltar un instante mientras carga el mundo.",
       "Fallos de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000.",
+      "Una actualización interrumpida por un apagado se completa o se deshace en el siguiente inicio.",
+      "Importar de Kelvaroq: una partida que ya juegas en Coroq no se toca, y una importación interrumpida se reanuda.",
       "Discord muestra el nombre y el logotipo de Coroq.",
       "Los comandos de coroq-cli vuelven a mostrarse en un terminal.",
       "Novedades muestra las notas de la versión, también sin conexión."
@@ -140,9 +149,12 @@
      "improved": [],
      "fixed": [
       "Ruckeln mit Frame Generation, wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
+      "Reflex konnte nach einem Ladebildschirm die Latenz nicht mehr messen, bis das Spiel beendet wurde.",
       "Flackern von Beleuchtung, Autos und Texturen mit Frame Generation oder bei vollem Videospeicher.",
       "Objekte, die beim Laden der Spielwelt kurz fehlen konnten.",
       "Ausfälle der Grafikkarte mit Raytracing auf RX 6000 und in der Spielwelt auf RX 7000.",
+      "Ein durch Herunterfahren unterbrochenes Update wird beim nächsten Start abgeschlossen oder rückgängig gemacht.",
+      "Import aus Kelvaroq: Ein Spielstand, der in Coroq schon gespielt wird, bleibt unberührt, und ein unterbrochener Import läuft weiter.",
       "Discord zeigt Namen und Logo von Coroq.",
       "coroq-cli-Befehle geben im Terminal wieder Text aus.",
       "Neuigkeiten zeigt die Versionshinweise, auch offline."
@@ -154,9 +166,12 @@
      "improved": [],
      "fixed": [
       "Scatti con la generazione di fotogrammi quando la scheda grafica è al limite, per esempio con DLSS 5.",
+      "Reflex poteva smettere di misurare la latenza dopo una schermata di caricamento, fino alla chiusura del gioco.",
       "Sfarfallio di illuminazione, auto e texture con la generazione di fotogrammi o con la memoria video piena.",
       "Oggetti che potevano mancare per un attimo durante il caricamento del mondo di gioco.",
       "Arresti della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000.",
+      "Un aggiornamento interrotto dallo spegnimento del PC viene completato o annullato all’avvio successivo.",
+      "Importazione da Kelvaroq: un salvataggio già giocato in Coroq non viene toccato, e una importazione interrotta riprende.",
       "Discord mostra il nome e il logo di Coroq.",
       "I comandi di coroq-cli vengono di nuovo visualizzati nel terminale.",
       "Novità mostra le note di versione, anche offline."
@@ -168,9 +183,12 @@
      "improved": [],
      "fixed": [
       "Engasgos com a geração de quadros quando a placa de vídeo está no limite, por exemplo com DLSS 5.",
+      "O Reflex podia parar de medir a latência depois de uma tela de carregamento, até o jogo ser fechado.",
       "Cintilação da iluminação, dos carros e das texturas com a geração de quadros ou com a memória de vídeo cheia.",
       "Objetos que podiam sumir por um instante enquanto o mundo do jogo carrega.",
       "Falhas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000.",
+      "Uma atualização interrompida por um desligamento é concluída ou desfeita na próxima inicialização.",
+      "Importação do Kelvaroq: um save já jogado no Coroq não é alterado, e uma importação interrompida é retomada.",
       "O Discord mostra o nome e o logotipo do Coroq.",
       "Os comandos do coroq-cli voltaram a aparecer no terminal.",
       "Novidades mostra as notas da versão, também offline."
@@ -182,9 +200,12 @@
      "improved": [],
      "fixed": [
       "Рывки при генерации кадров, когда видеокарта загружена до предела, например с DLSS 5.",
+      "После экрана загрузки Reflex мог перестать измерять задержку до выхода из игры.",
       "Мерцание освещения, машин и текстур при генерации кадров или заполненной видеопамяти.",
       "Объекты, которые могли ненадолго пропадать при загрузке игрового мира.",
       "Сбои видеокарты при трассировке лучей на RX 6000 и в игровом мире на RX 7000.",
+      "Обновление, прерванное выключением компьютера, завершается или отменяется при следующем запуске.",
+      "Импорт из Kelvaroq: сохранение, в которое вы уже играете в Coroq, не затрагивается, а прерванный импорт продолжается.",
       "Discord показывает название и логотип Coroq.",
       "Команды coroq-cli снова выводят текст в терминале.",
       "Раздел «Что нового» показывает описание версий, в том числе без сети."
@@ -196,9 +217,12 @@
      "improved": [],
      "fixed": [
       "Szarpanie przy generowaniu klatek, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
+      "Reflex mógł przestać mierzyć opóźnienie po ekranie ładowania, aż do zamknięcia gry.",
       "Migotanie oświetlenia, samochodów i tekstur przy generowaniu klatek lub pełnej pamięci wideo.",
       "Obiekty, których na chwilę mogło brakować podczas ładowania świata gry.",
       "Awarie karty graficznej przy ray tracingu na RX 6000 oraz w świecie gry na RX 7000.",
+      "Aktualizacja przerwana wyłączeniem komputera jest kończona lub cofana przy następnym uruchomieniu.",
+      "Import z Kelvaroq: zapis, w który już grasz w Coroq, pozostaje nietknięty, a przerwany import jest wznawiany.",
       "Discord pokazuje nazwę i logo Coroq.",
       "Polecenia coroq-cli znów wyświetlają tekst w terminalu.",
       "Nowości pokazują informacje o wersjach, także offline."
@@ -210,9 +234,12 @@
      "improved": [],
      "fixed": [
       "修复显卡满负荷时（例如开启 DLSS 5）帧生成出现的抖动。",
+      "修复加载画面之后 Reflex 可能不再读取延迟、直到关闭游戏才恢复的问题。",
       "修复开启帧生成或显存占满时光照、车辆和纹理的闪烁。",
       "修复加载游戏世界时部分物体短暂消失的问题。",
       "修复 RX 6000 显卡开启光线追踪时，以及 RX 7000 显卡在游戏世界中的设备丢失。",
+      "因关机而中断的更新会在下次启动时完成或撤销。",
+      "从 Kelvaroq 导入：已在 Coroq 中游玩的存档不会被改动，中断的导入会继续进行。",
       "Discord 显示 Coroq 的名称和图标。",
       "coroq-cli 命令重新在终端中显示输出。",
       "“更新内容”显示版本说明，离线时也可查看。"

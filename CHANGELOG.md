@@ -31,6 +31,9 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 - **Upscaling and frame generation:** Judder with frame generation when the graphics card is at its limit, for example
   with DLSS 5: the game's own picture could be shown right after a generated one.
 - **Upscaling and frame generation:** Reflex reads its timings again while the engine's own frame generation runs.
+- **NVIDIA:** Every present got a new number after a loading screen, until the game was closed. Reflex could not read
+  its latency reports and no longer paused while the processor was the limit. Xe Low Latency refused three calls in
+  every frame for the same reason.
 - **Picture:** Flicker of lighting, cars and textures with frame generation or when video memory is full.
 - **Picture:** Draws skipped while the world loads, when no view slot was left for the lists' own views: objects could be
   missing for a moment. There are twice as many of these slots.
@@ -39,6 +42,13 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 - **Memory and streaming:** Video memory kept by placed textures after their release. Large releases no longer hold up
   the thread that shows the picture.
 - **Launcher:** Discord shows Coroq's name and logo.
+- **Launcher:** An update checks its files again before it moves any, and each of its steps can be played again: an
+  update cut by a shutdown is finished or undone at the next start. The free space is checked before the download, and
+  a refused package is downloaded again only from Check now or once the release changes.
+- **Launcher:** The import from Kelvaroq copies each file and each save aside, then renames it into place. It never
+  merges into a save already played in Coroq, copies nothing while Kelvaroq or its game runs, and starts again after
+  a cut.
+- **Installer:** An update keeps Coroq Setup in the installation, and Setup reads the list of files in any layout.
 - **Command line and MCP:** `coroq-cli config`, `list`, `version` and the other launcher commands print in an
   interactive terminal.
 - **Launcher:** What's new and `coroq-cli changelog` show the release notes again, offline. The package ships

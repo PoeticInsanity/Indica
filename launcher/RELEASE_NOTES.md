@@ -9,9 +9,12 @@ Channel: stable · 22 December 2026
 ## Fixed
 
 - Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.
+- Reflex could stop reading latency after a loading screen, until the game was closed.
 - Flicker of lighting, cars and textures with frame generation or when video memory is full.
 - Objects that could be missing for a moment while the world loads.
 - Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.
+- An update interrupted by a shutdown is finished or undone at the next start.
+- Import from Kelvaroq: a save you already play in Coroq is left alone, and an interrupted import starts again.
 - Discord shows Coroq's name and logo.
 - `coroq-cli` commands print in a terminal again.
 - What's new shows the release notes, offline too.
