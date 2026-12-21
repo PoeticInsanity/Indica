@@ -2677,65 +2677,7 @@ internal static class Checks {
             Check(child.ExitCode == 0);
         }
     }
-    internal const string UpdateFixture =
-        "eyJrZXkiOiAidGVzdDE6cGpQVS9lMjZKTmRySUN1eHJxSlRSbFVXMGNjNFVYOEI3U3JFQk5qTGx4MD0iLCAic3RhYmxlIjogIntcInBheWxvYWRc" +
-        "IjogXCJleUptYjNKdFlYUWlPakVzSW5CeWIyUjFZM1FpT2lKclpXeDJZWEp2Y1NJc0ltTm9ZVzV1Wld3aU9pSnpkR0ZpYkdVaUxDSjJaWEp6YVc5" +
-        "dUlqb2lPUzQ1TGpraUxDSnpaWEYxWlc1alpTSTZOU3dpY0hWaWJHbHphR1ZrSWpvaU1qQXlOaTB4TWkwd05sUXhNam93TURvd01Gb2lMQ0psZUhC" +
-        "cGNtVnpJam9pTWpBNU9TMHdNUzB3TVZRd01Eb3dNRG93TUZvaUxDSnRhVzVwYlhWdFgyeGhkVzVqYUdWeUlqb2lNQzR4TGpBaUxDSnliMnhzYjNW" +
-        "MElqb3hNREFzSW01dmRHVnpJanA3SW1WdUlqb2lJeU1nUTJoaGJtZGxjMXh1TFNCR1lYTjBaWElnYzNSaGNuUjFjQ0lzSW1aeUlqb2lJeU1nVG05" +
-        "MWRtVmhkVnh1TFNCRXc2bHRZWEp5WVdkbElIQnNkWE1nY21Gd2FXUmxJbjBzSW1acGJHVnpJanBiZXlKd1lYUm9Jam9pUzJWc2RtRnliM0V1Wlho" +
-        "bElpd2ljMmw2WlNJNk9Dd2ljMmhoTWpVMklqb2lZek13TXpBeE9UUmlObVJtTldZMU0ySXhNRGMxTTJVNFlURTVaR1V6WVdZNE5qWmlOV1U1TldN" +
-        "Mk5EVTBaREE0T0RoaVpUSTVOMk01TVRJM056WTJOeUlzSW1Kc2IySmZjMmw2WlNJNk1qaDlMSHNpY0dGMGFDSTZJbUZrWkdWa0xuUjRkQ0lzSW5O" +
-        "cGVtVWlPamdzSW5Ob1lUSTFOaUk2SW1Jek4yUXlZMkptWkRnM05UZzVNV1U1WldRd056Tm1ZMkpsTmpGbU16VmhPVGt3WW1WbE9HVmxZMkprWkRB" +
-        "M1pqbGxabU0xTVRNek9XUTFabVprTmpZaUxDSmliRzlpWDNOcGVtVWlPakk0ZlN4N0luQmhkR2dpT2lKclpXeDJZWEp2Y1Mxa1pYTnJkRzl3TG1W" +
-        "NFpTSXNJbk5wZW1VaU9qRXhMQ0p6YUdFeU5UWWlPaUl3WldFM1pqUmtNV05qT1RNME5HTm1NamRoTUdWbVl6VTVOV0V6T0RBME9UZG1ZMkUzTVRW" +
-        "aVlUTXpZbVl6Tm1ReU9UZ3lNVGhqWkdJM1pqZ3hObVExSWl3aVlteHZZbDl6YVhwbElqb3pNWDBzZXlKd1lYUm9Jam9pYTJWc2RtRnliM0V0Wm1s" +
-        "c1pYTXVhbk52YmlJc0luTnBlbVVpT2pFd055d2ljMmhoTWpVMklqb2laamt4TkRkbVpqbGtPVFJrTVRRd1pXRmlZVEEyTURVeVl6azJaVGhoTmpV" +
-        "NVl6RXdNamd4WVRReE5EWmhNemMwT0RRelpUaGtPR0ZpTmpJMlkyRTBOQ0lzSW1Kc2IySmZjMmw2WlNJNk1UQXhmU3g3SW5CaGRHZ2lPaUp1WVhS" +
-        "cGRtVXZhMlZzZG1GeWIzRXRaVzVuYVc1bExtVjRaU0lzSW5OcGVtVWlPalk0TENKemFHRXlOVFlpT2lJek9UY3hORFJsTm1aak16Z3pNV1ZqTXpB" +
-        "M05EYzVNV0UwWlRJMFpEWmxNVFV4Tm1GbE5XUTNOak5tT0Rsa09UUTROR0U0WXpOaE9UVmxZMkl3WkRNM0lpd2lZbXh2WWw5emFYcGxJam8zTjMx" +
-        "ZGZRPT1cIiwgXCJzaWduYXR1cmVzXCI6IFt7XCJrZXlcIjogXCJ0ZXN0MVwiLCBcInNpZ1wiOiBcIk95b3FGWWROWG1obXh5Q0l3WUM1bXNsL05G" +
-        "SGt2NHUxeEpFNE9JWkVmTmEwYUYrckZESUtqM1gxZDkyL2VkSDhwVlQvWElFdTluWm12aGZpa0UxMUJ3PT1cIn1dfSIsICJleHBpcmVkIjogIntc" +
-        "InBheWxvYWRcIjogXCJleUptYjNKdFlYUWlPakVzSW5CeWIyUjFZM1FpT2lKclpXeDJZWEp2Y1NJc0ltTm9ZVzV1Wld3aU9pSnpkR0ZpYkdVaUxD" +
-        "SjJaWEp6YVc5dUlqb2lPUzQ1TGpraUxDSnpaWEYxWlc1alpTSTZOaXdpY0hWaWJHbHphR1ZrSWpvaU1qQXlOaTB4TWkwd05sUXhNam93TURvd01G" +
-        "b2lMQ0psZUhCcGNtVnpJam9pTWpBd01TMHdNUzB3TVZRd01Eb3dNRG93TUZvaUxDSnRhVzVwYlhWdFgyeGhkVzVqYUdWeUlqb2lNQzR4TGpBaUxD" +
-        "SnliMnhzYjNWMElqb3hNREFzSW01dmRHVnpJanA3SW1WdUlqb2lJeU1nUTJoaGJtZGxjMXh1TFNCR1lYTjBaWElnYzNSaGNuUjFjQ0lzSW1aeUlq" +
-        "b2lJeU1nVG05MWRtVmhkVnh1TFNCRXc2bHRZWEp5WVdkbElIQnNkWE1nY21Gd2FXUmxJbjBzSW1acGJHVnpJanBiZXlKd1lYUm9Jam9pUzJWc2Rt" +
-        "RnliM0V1WlhobElpd2ljMmw2WlNJNk9Dd2ljMmhoTWpVMklqb2lZek13TXpBeE9UUmlObVJtTldZMU0ySXhNRGMxTTJVNFlURTVaR1V6WVdZNE5q" +
-        "WmlOV1U1TldNMk5EVTBaREE0T0RoaVpUSTVOMk01TVRJM056WTJOeUlzSW1Kc2IySmZjMmw2WlNJNk1qaDlMSHNpY0dGMGFDSTZJbUZrWkdWa0xu" +
-        "UjRkQ0lzSW5OcGVtVWlPamdzSW5Ob1lUSTFOaUk2SW1Jek4yUXlZMkptWkRnM05UZzVNV1U1WldRd056Tm1ZMkpsTmpGbU16VmhPVGt3WW1WbE9H" +
-        "VmxZMkprWkRBM1pqbGxabU0xTVRNek9XUTFabVprTmpZaUxDSmliRzlpWDNOcGVtVWlPakk0ZlN4N0luQmhkR2dpT2lKclpXeDJZWEp2Y1Mxa1pY" +
-        "TnJkRzl3TG1WNFpTSXNJbk5wZW1VaU9qRXhMQ0p6YUdFeU5UWWlPaUl3WldFM1pqUmtNV05qT1RNME5HTm1NamRoTUdWbVl6VTVOV0V6T0RBME9U" +
-        "ZG1ZMkUzTVRWaVlUTXpZbVl6Tm1ReU9UZ3lNVGhqWkdJM1pqZ3hObVExSWl3aVlteHZZbDl6YVhwbElqb3pNWDBzZXlKd1lYUm9Jam9pYTJWc2Rt" +
-        "RnliM0V0Wm1sc1pYTXVhbk52YmlJc0luTnBlbVVpT2pFd055d2ljMmhoTWpVMklqb2laamt4TkRkbVpqbGtPVFJrTVRRd1pXRmlZVEEyTURVeVl6" +
-        "azJaVGhoTmpVNVl6RXdNamd4WVRReE5EWmhNemMwT0RRelpUaGtPR0ZpTmpJMlkyRTBOQ0lzSW1Kc2IySmZjMmw2WlNJNk1UQXhmU3g3SW5CaGRH" +
-        "Z2lPaUp1WVhScGRtVXZhMlZzZG1GeWIzRXRaVzVuYVc1bExtVjRaU0lzSW5OcGVtVWlPalk0TENKemFHRXlOVFlpT2lJek9UY3hORFJsTm1aak16" +
-        "Z3pNV1ZqTXpBM05EYzVNV0UwWlRJMFpEWmxNVFV4Tm1GbE5XUTNOak5tT0Rsa09UUTROR0U0WXpOaE9UVmxZMkl3WkRNM0lpd2lZbXh2WWw5emFY" +
-        "cGxJam8zTjMxZGZRPT1cIiwgXCJzaWduYXR1cmVzXCI6IFt7XCJrZXlcIjogXCJ0ZXN0MVwiLCBcInNpZ1wiOiBcIkZhUTFHN3d5dGtWbFY2bHE5" +
-        "em8rcG5SQi9CQktXYkExV1BMNUZQWjVMaUY2dDhiWFpGa3l0b01nV29qRVpLdmlJK2JKNS9VNS9yUWxkU3BOckRLWkRRPT1cIn1dfSIsICJibG9i" +
-        "cyI6IHsiYzMwMzAxOTRiNmRmNWY1M2IxMDc1M2U4YTE5ZGUzYWY4NjZiNWU5NWM2NDU0ZDA4ODhiZTI5N2M5MTI3NzY2NyI6ICJINHNJQUFBQUFB" +
-        "QUMvOHRMTFZmSVRjek1Bd0NuRGtjd0NBQUFBQT09IiwgImIzN2QyY2JmZDg3NTg5MWU5ZWQwNzNmY2JlNjFmMzVhOTkwYmVlOGVlY2JkZDA3Zjll" +
-        "ZmM1MTMzOWQ1ZmZkNjYiOiAiSDRzSUFBQUFBQUFDLzh0TExWZEl5OHhKQlFEVDlmQURDQUFBQUE9PSIsICIwZWE3ZjRkMWNjOTM0NGNmMjdhMGVm" +
-        "YzU5NWEzODA0OTdmY2E3MTViYTMzYmYzNmQyOTgyMThjZGI3ZjgxNmQ1IjogIkg0c0lBQUFBQUFBQy84dExMVmRJU1MzT0xza3ZBQUIyMVZLbkN3" +
-        "QUFBQT09IiwgImY5MTQ3ZmY5ZDk0ZDE0MGVhYmEwNjA1MmM5NmU4YTY1OWMxMDI4MWE0MTQ2YTM3NDg0M2U4ZDhhYjYyNmNhNDQiOiAiSDRzSUFB" +
-        "QUFBQUFDLzZ0V1Nzc3Z5azBzVWJKU01OUlJVRXJMekVrdEJyS2psYnhUYzhvU2kvSUw5VklyVXBXQU1va3BLYWtwZWlVVkpTQk9ObFJTTnlXMU9M" +
-        "c2t2d0NtS0MreEpMTXNWUjh1blpxWG5wbVhDcGFOclFVQVhnQ1pUV3NBQUFBPSIsICIzOTcxNDRlNmZjMzgzMWVjMzA3NDc5MWE0ZTI0ZDZlMTUx" +
-        "NmFlNWQ3NjNmODlkOTQ4NGE4YzNhOTVlY2IwZDM3IjogIkg0c0lBQUFBQUFBQy93M0owUW5BTUFnRndGWGVBRjFLOE5VSVJpR3haUDNtOXk1NXdE" +
-        "UlBQaENFZHdjUmxjYUZYWmNXOXplcDBEb1pKWW9oKzg1a0QwOUQ4TzBmejJuWFlVUUFBQUE9In19";
-    static byte[] Hex(string s) {
-        var b = new byte[s.Length / 2];
-        for (int i = 0; i < b.Length; i++) b[i] = Convert.ToByte(s.Substring(2 * i,2),16);
-        return b;
-    }
-    static bool Same(byte[] value,string hex) { return value.SequenceEqual(Hex(hex)); }
     static void UpdaterChecks(string root) {
-        var pub1 = Hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
-        var sig1 = Hex("e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
-        var pub2 = Hex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c");
-        var sig2 = Hex("92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00");
-        Check(Ed25519.Verify(pub1,new byte[0],sig1) && Ed25519.Verify(pub2,new byte[]{0x72},sig2));
-        Check(!Ed25519.Verify(pub1,new byte[]{0x72},sig1) && !Ed25519.Verify(pub2,new byte[]{0x72},sig1) && !Ed25519.Verify(pub1,new byte[0],new byte[63]));
-        var high = (byte[])sig1.Clone(); high[63] |= 0x20; Check(!Ed25519.Verify(pub1,new byte[0],high));
         Check(UpdateManifest.SafePath("native/streamline/sl.common.dll") && UpdateManifest.SafePath("Coroq.exe"));
         foreach (var bad in new[]{"","../x","a/../b","C:/x","/x","a\\b","a//b",".coroq-backup-1/x","CON/x","native/nul.txt","a/./b"})
             Check(!UpdateManifest.SafePath(bad));
@@ -4722,12 +4664,9 @@ internal static class Checks {
                 break;
 #if COROQ_PC_BIND
             case "deliveryStage":
-                KvsigChecks.DeliveryStage(home);
+                DeliveryStageChecks.Run(home);
                 break;
 #endif
-            case "updatesHybrid":
-                KvsigChecks.UpdatesHybrid(root);
-                break;
             case "recorded":
                 RecordedChecks(root);
                 break;

@@ -38,7 +38,7 @@ internal static class KeptVersion {
             if (!File.Exists(path)) return null;
             Files.NoLinks(path);
             string text = File.ReadAllText(path,Encoding.UTF8);
-            UpdateManifest.OpenKept(text,version);
+            UpdateManifest.Open(text,version);
             return text;
         } catch (Exception e) { if (Expected(e) || e is InvalidOperationException) return null; throw; }
     }
@@ -47,7 +47,7 @@ internal static class KeptVersion {
         try {
             string path = InstalledPath(store);
             if (File.Exists(path) && File.ReadAllText(path,Encoding.UTF8) == text) return false;
-            UpdateManifest.OpenKept(text,version);
+            UpdateManifest.Open(text,version);
             Files.WriteAtomic(path,text);
             return true;
         } catch (Exception e) { if (Expected(e)) return false; throw; }
@@ -111,7 +111,7 @@ internal static class KeptVersion {
             if (!File.Exists(file)) return null;
             var record = Files.Json.Deserialize<KeptRecord>(File.ReadAllText(file,Encoding.UTF8));
             if (record == null || record.format != 1 || record.version != version || record.channel == null) return null;
-            return new Kept { Version = version, Folder = folder, Channel = record.channel, Manifest = UpdateManifest.OpenKept(record.channel,version) };
+            return new Kept { Version = version, Folder = folder, Channel = record.channel, Manifest = UpdateManifest.Open(record.channel,version) };
         } catch (Exception e) { if (Expected(e) || e is InvalidOperationException) return null; throw; }
     }
     internal static Kept Find(string install,string current) {
@@ -252,7 +252,7 @@ internal static class VersionSwitch {
         var k = KeptVersion.Verify(kept,store.Install,current);
         string currentChannel = KeptVersion.Channel(KeptVersion.InstalledPath(store),current);
         if (currentChannel == null) throw new Problem("rollbackNoList",current);
-        var mine = UpdateManifest.OpenKept(currentChannel,current);
+        var mine = UpdateManifest.Open(currentChannel,current);
         var theirs = new HashSet<string>(k.Manifest.files.Select(f => UpdateManifest.Local(f.path)),Files.Names);
         var incoming = Directory.Exists(k.Content) ? KeptVersion.Relative(k.Content).ToList() : new List<string>();
         var outgoing = incoming.Where(f => File.Exists(Path.Combine(store.Install,f)))

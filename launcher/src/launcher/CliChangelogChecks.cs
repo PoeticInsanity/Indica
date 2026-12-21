@@ -11,12 +11,12 @@ using System.Text;
 
 namespace Coroq {
 internal static class CliChangelogChecks {
-    const string KeyId = "notes-test", First = "9.0.0-test.2", Second = "9.0.0-test.1";
+    const string First = "9.0.0-test.2", Second = "9.0.0-test.1";
     const string Source = "http://127.0.0.1:9/updates/";
     internal const string ArgsVariable = "COROQ_TEST_CLI_ARGS";
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("cliChangelog: " + what); }
 
-    static string Signed(ChangelogChecks.ThrowawayKey key,string channel,string second,bool corrupt = false) {
+    static string Notes(string channel,string second) {
         var releases = new[] {
             new ChangelogRelease { version = First, date = "2026-01-02", channel = channel,
                 notes = new Dictionary<string,ChangelogNotes> {
@@ -31,16 +31,11 @@ internal static class CliChangelogChecks {
                     {"de",new ChangelogNotes { @new = new List<string> { "Test\r\n" + Source, @"C:\private\file", "/private/file" },
                         improved = Enumerable.Repeat(new string('x',600),50).ToList() }} } }
         };
-        return Envelope(key,channel,corrupt,releases);
+        return Plain(channel,releases);
     }
 
-    static string Envelope(ChangelogChecks.ThrowawayKey key,string channel,bool corrupt,params ChangelogRelease[] releases) {
-        var payload = Encoding.UTF8.GetBytes(Files.Json.Serialize(new {
-            format = "coroq-changelog", version = 1, product = "coroq", channel = channel, releases = releases
-        }));
-        var signature = key.Sign(payload);
-        if (corrupt) signature[0] ^= 1;
-        return ChangelogChecks.Envelope(payload,KeyId,signature);
+    static string Plain(string channel,params ChangelogRelease[] releases) {
+        return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "coroq", channel = channel, releases = releases });
     }
 
     static Dictionary<string,object> Read(string home,int expected,string reason,params string[] words) {
@@ -93,7 +88,6 @@ internal static class CliChangelogChecks {
     internal static void Child() {
         string words = Environment.GetEnvironmentVariable(ArgsVariable);
         Need(!String.IsNullOrWhiteSpace(words),ArgsVariable + " names the command line");
-        UpdateKeys.TestKeysForTests = true;
         int code = App.Main(new[]{"--cli"}.Concat(words.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries)).ToArray());
         Console.Out.Flush();
         if (code != Cli.Ok) Environment.Exit(code);
@@ -134,25 +128,25 @@ internal static class CliChangelogChecks {
         } finally { Environment.SetEnvironmentVariable(CliChangelog.Variable,null); }
     }
 
-    static void SparseNotes(ChangelogChecks.ThrowawayKey key,string home,string path,string channel) {
-        File.WriteAllText(path,Envelope(key,channel,false));
+    static void SparseNotes(string home,string path,string channel) {
+        File.WriteAllText(path,Plain(channel));
         Read(home,Cli.NoGame,"not_found");
         var release = new ChangelogRelease { version = "bad", channel = channel, date = "2026-02-30" };
-        File.WriteAllText(path,Envelope(key,channel,false,release));
+        File.WriteAllText(path,Plain(channel,release));
         Read(home,Cli.Refused,"bad_id");
         release.version = First;
-        File.WriteAllText(path,Envelope(key,channel,false,release));
+        File.WriteAllText(path,Plain(channel,release));
         Read(home,Cli.NoGame,"not_found",First);
         var notes = new ChangelogNotes { @new = new List<string> { "/private/file" } };
         release.notes = new Dictionary<string,ChangelogNotes> { {"it",notes} };
-        File.WriteAllText(path,Envelope(key,channel,false,release));
+        File.WriteAllText(path,Plain(channel,release));
         Read(home,Cli.NoGame,"not_found",First);
         notes.@new.Add("Voce");
-        File.WriteAllText(path,Envelope(key,channel,false,release));
+        File.WriteAllText(path,Plain(channel,release));
         var doc = Read(home,Cli.Ok,null,First,"--lang","fr");
         Need((string)doc["language"] == "it" && doc["date"] == null && ((IList)Groups(doc)["new"]).Count == 1,"first available translation");
         release.notes = new Dictionary<string,ChangelogNotes> { {"xx",notes} };
-        File.WriteAllText(path,Envelope(key,channel,false,release));
+        File.WriteAllText(path,Plain(channel,release));
         Need((string)Read(home,Cli.Ok,null,First)["language"] == "und","unknown translation tag");
     }
 
@@ -161,18 +155,13 @@ internal static class CliChangelogChecks {
         string home = Path.Combine(profile,"Roaming","Coroq"), path = Path.Combine(home,Changelog.CacheName);
         var prefs = new Preferences { language = "fr", channel = "preview", agentOn = false };
         prefs.Write(home);
-        var key = new ChangelogChecks.ThrowawayKey();
-        string before = Environment.GetEnvironmentVariable("COROQ_UPDATE_TEST_KEY");
-        bool testKeys = UpdateKeys.TestKeysForTests;
         var available = AgentPolicy.AvailableProbe; string owner = AgentGate.Owner;
         try {
-            UpdateKeys.TestKeysForTests = true;
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY",KeyId + ":" + Convert.ToBase64String(key.Public));
             string channel = Changelog.Channel(true);
             Read(home,Cli.NoGame,"not_found");
             Need(!File.Exists(path),"missing cache stays missing");
-            string signed = Signed(key,channel,Second);
-            File.WriteAllText(path,signed);
+            string cached = Notes(channel,Second);
+            File.WriteAllText(path,cached);
             var stamp = File.GetLastWriteTimeUtc(path);
             var doc = Read(home,Cli.Ok,null,Second);
             Need((string)doc["version"] == Second,"explicit second release");
@@ -207,27 +196,25 @@ internal static class CliChangelogChecks {
             Need(json.Split('\n').Length == 3 && !json.Contains("Hidden") && !json.Contains("http") && !json.Contains("payload"),"redirected JSON");
             Console.WriteLine("CLI-TEXT " + Files.Json.Serialize(text));
             Console.Write("CLI-JSON " + json);
-            Need(File.ReadAllText(path) == signed && File.GetLastWriteTimeUtc(path) == stamp,"cache unchanged");
+            Need(File.ReadAllText(path) == cached && File.GetLastWriteTimeUtc(path) == stamp,"cache unchanged");
             string alias = Path.Combine(profile,"other.json");
             Need(CliPromiseChecks.HardLink(alias,path),"hard link fixture");
             try { Read(home,Cli.Refused,"outside_root"); }
             finally { File.Delete(alias); }
-            File.WriteAllText(path,Signed(key,channel,Product.Version));
+            File.WriteAllText(path,Notes(channel,Product.Version));
             Need((string)Read(home,Cli.Ok,null)["version"] == Product.Version,"installed version even when second");
-            File.WriteAllText(path,Signed(key,channel,Second,true));
+            File.WriteAllText(path,Files.Json.Serialize(new Dictionary<string,object> { {"payload",Convert.ToBase64String(Encoding.UTF8.GetBytes(cached))}, {"signatures",new List<object>()} }));
             Read(home,Cli.Refused,null);
-            File.WriteAllText(path,Signed(key,channel == "stable" ? "beta" : "stable",Second));
+            File.WriteAllText(path,Notes(channel == "stable" ? "beta" : "stable",Second));
             Read(home,Cli.Refused,null);
             File.WriteAllText(path,"{");
             Read(home,Cli.Refused,null);
-            File.WriteAllText(path,new string(' ',2 * Changelog.MaxBytes + 1));
+            File.WriteAllText(path,new string(' ',Changelog.MaxBytes + 1));
             Read(home,Cli.Refused,"too_large");
-            SparseNotes(key,home,path,channel);
+            SparseNotes(home,path,channel);
             Console.WriteLine("cliChangelog: verified offline reads, selection, languages, bounds, agent policy and rollback");
         } finally {
             AgentPolicy.AvailableProbe = available; AgentGate.Owner = owner;
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY",before);
-            UpdateKeys.TestKeysForTests = testKeys;
         }
     }
 }

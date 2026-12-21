@@ -98,38 +98,29 @@ internal static class UpdateFeedChecks {
 
     internal sealed class Saved : IDisposable {
         readonly string root = Updater.RootForTests;
-        readonly bool keys = UpdateKeys.TestKeysForTests;
         readonly Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.Ordinal);
         readonly Func<UpdateStore,string,bool> helper = UpdateFeed.HelperProbe;
         internal Saved() {
-            foreach (string n in new[]{ "COROQ_UPDATE_TEST_KEY","COROQ_UPDATE_TEST_KEY_PQ1",UpdateSource.Variable,UpdateFeed.Switch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
+            foreach (string n in new[]{ UpdateSource.Variable,UpdateFeed.Switch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
                 variables[n] = Environment.GetEnvironmentVariable(n);
         }
         public void Dispose() {
-            Updater.RootForTests = root; UpdateKeys.TestKeysForTests = keys; UpdateFeed.HelperProbe = helper;
+            Updater.RootForTests = root; UpdateFeed.HelperProbe = helper;
             foreach (var pair in variables) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
         }
     }
 
-    internal static Pub46Checks.Keys TrustTestKeys() {
-        Need(PqNative.Available,"coroq_pq.dll beside the launcher, ABI 1");
-        var keys = new Pub46Checks.Keys();
-        UpdateKeys.TestKeysForTests = true;
-        Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY",keys.Classical);
-        Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY_PQ1",keys.PqPublic);
-        Need(UpdateKeys.Trusted().ContainsKey("pub46") && UpdateKeys.Hybrid() != null,"the tests' k1 and pq1 stand-ins trusted during a self-test");
-        return keys;
-    }
-
     internal sealed class Published {
-        internal string Version, Channel = "stable", Expires = "2099-01-01T00:00:00Z";
-        internal bool Pre, Classical = true, Hybrid = true, Tamper;
-        internal int Rollout = 100;
+        internal string Version, Tag;
+        internal bool Pre;
         internal Dictionary<string,byte[]> Files;
-        internal byte[] Zip, Payload;
-        internal string Signed;
-        internal string Tag { get { return "v" + Version; } }
-        internal string PackageName { get { return "Coroq-" + Version + "-update.zip"; } }
+        internal byte[] Zip;
+        internal string Sums;
+        internal string PackageName { get { return UpdateFeed.PackageName(Version); } }
+        internal string Folder { get { return "/InternalEXE/coroq/raw/branch/" + UpdateSource.Branch + "/" + Tag + "/"; } }
+    }
+    internal static string Sha(byte[] bytes) {
+        using (var sha = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
     }
     internal static byte[] ZipOf(Dictionary<string,byte[]> files) {
         using (var memory = new MemoryStream()) {
@@ -141,49 +132,45 @@ internal static class UpdateFeedChecks {
             return memory.ToArray();
         }
     }
-    internal static Published Make(Pub46Checks.Keys keys,Published r) {
+    internal static Published Make(Published r) {
+        if (r.Tag == null) r.Tag = "v" + r.Version;
         r.Zip = ZipOf(r.Files);
-        var files = r.Files.Select(p => (object)new Dictionary<string,object> { {"path",p.Key}, {"size",(long)p.Value.Length}, {"sha256",Pub46Checks.Sha(p.Value)},
-            {"blob_size",Math.Max(1L,(long)p.Value.Length)} }).ToList();
-        var manifest = new Dictionary<string,object> { {"format",1}, {"product","coroq"}, {"channel",r.Channel}, {"version",r.Version}, {"sequence",1L},
-            {"published","2026-12-21T00:00:00Z"}, {"expires",r.Expires}, {"rollout",r.Rollout}, {"notes",new Dictionary<string,string> { {"en","Update self-test"} }},
-            {"files",files}, {"package",new Dictionary<string,object> { {"path",r.PackageName}, {"size",(long)r.Zip.Length}, {"sha256",Pub46Checks.Sha(r.Zip)} }} };
-        r.Payload = Encoding.UTF8.GetBytes(Files.Json.Serialize(manifest));
-        byte[] pq = r.Hybrid ? Pub46Checks.Pq1(r.Payload,keys) : null;
-        var signedPayload = r.Payload;
-        if (r.Tamper) { signedPayload = (byte[])r.Payload.Clone(); signedPayload[signedPayload.Length / 2] ^= 1; }
-        r.Signed = Pub46Checks.Channel(r.Payload,keys,r.Classical,pq,null);
-        if (r.Tamper) r.Signed = r.Signed.Replace(Convert.ToBase64String(r.Payload),Convert.ToBase64String(signedPayload));
+        if (r.Sums == null) r.Sums = Sha(Encoding.UTF8.GetBytes("setup " + r.Version)) + "  CoroqSetup-" + r.Version + ".exe\n" + Sha(r.Zip) + "  " + r.PackageName + "\n";
         return r;
     }
-    internal static string ReleaseJson(Server server,Published r,bool attachments = true,string manifestUrl = null) {
+    internal static string ReleaseJson(Server server,Published r,bool elsewhere = false) {
         string repo = server.Prefix + "InternalEXE/coroq/";
-        var assets = new List<object> {
-            new Dictionary<string,object> { {"id",1}, {"name",UpdateFeed.ManifestName}, {"size",Encoding.UTF8.GetByteCount(r.Signed ?? "")},
-                {"browser_download_url",manifestUrl ?? repo + "releases/download/" + r.Tag + "/" + UpdateFeed.ManifestName}, {"type","attachment"} },
-            new Dictionary<string,object> { {"id",2}, {"name",r.PackageName}, {"size",0},
-                {"browser_download_url",repo + "raw/branch/downloads/" + r.Tag + "/" + r.PackageName}, {"type","external"} } };
-        return Files.Json.Serialize(new Dictionary<string,object> { {"id",7}, {"tag_name",r.Tag}, {"name","Coroq " + r.Version}, {"draft",false}, {"prerelease",r.Pre},
-            {"assets",attachments ? assets : new List<object>()} });
+        var assets = new List<object>();
+        if (elsewhere) {
+            string other = "http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/";
+            assets.Add(new Dictionary<string,object> { {"id",1}, {"name",UpdateFeed.SumsName}, {"size",40}, {"browser_download_url",server.Prefix + "attachments/sums"}, {"type","attachment"} });
+            assets.Add(new Dictionary<string,object> { {"id",2}, {"name",r.PackageName}, {"size",r.Zip.Length}, {"browser_download_url",other + "elsewhere/" + r.PackageName}, {"type","external"} });
+            assets.Add(new Dictionary<string,object> { {"id",3}, {"name","coroq-update.json"}, {"size",10}, {"browser_download_url",repo + "releases/download/" + r.Tag + "/coroq-update.json"}, {"type","attachment"} });
+        } else {
+            foreach (string name in new[]{ UpdateFeed.SumsName,r.PackageName })
+                assets.Add(new Dictionary<string,object> { {"id",assets.Count + 1}, {"name",name}, {"size",0},
+                    {"browser_download_url",repo + "raw/branch/" + UpdateSource.Branch + "/" + r.Tag + "/" + name}, {"type","external"} });
+        }
+        string body = elsewhere ? "Download " + server.Prefix + "attachments/" + r.PackageName + " and check " + server.Prefix + "attachments/sums" : "Coroq " + r.Version;
+        return Files.Json.Serialize(new Dictionary<string,object> { {"id",7}, {"tag_name",r.Tag}, {"name","Coroq " + r.Version}, {"body",body}, {"draft",false},
+            {"prerelease",r.Pre}, {"assets",assets} });
     }
-    internal static Answer Serve(Server server,Request asked,IEnumerable<Published> releases,Func<Published,string,Answer> own = null) {
+    internal static Answer Serve(Request asked,IEnumerable<Published> releases,Func<Published,string,Answer> own = null) {
         foreach (var r in releases) {
-            string manifest = "/InternalEXE/coroq/releases/download/" + r.Tag + "/" + UpdateFeed.ManifestName, package = "/InternalEXE/coroq/raw/branch/downloads/" + r.Tag + "/" + r.PackageName;
             Answer mine = own == null ? null : own(r,asked.Path);
             if (mine != null) return mine;
-            if (asked.Path == manifest) return new Answer { Body = Encoding.UTF8.GetBytes(r.Signed), Type = "application/octet-stream" };
-            if (asked.Path == package) return Answer.Bytes(r.Zip);
+            if (asked.Path == r.Folder + UpdateFeed.SumsName) return new Answer { Body = Encoding.UTF8.GetBytes(r.Sums), Type = "text/plain" };
+            if (asked.Path == r.Folder + r.PackageName) return Answer.Bytes(r.Zip);
         }
         return null;
     }
 
-    sealed class Fixture : IDisposable {
+    sealed class Fixture {
         internal string Root, Install, Updates;
         internal UpdateStore Store;
         internal UpdateSource Source;
         internal string Current = Product.Version;
         internal Dictionary<string,byte[]> Old;
-        public void Dispose() {}
     }
     static Dictionary<string,byte[]> Tree(string version,bool newer) {
         var files = new Dictionary<string,byte[]>(StringComparer.Ordinal) {
@@ -192,7 +179,10 @@ internal static class UpdateFeedChecks {
             {"same.dll",Encoding.UTF8.GetBytes("unchanged library")} };
         if (newer) files["native/new.dll"] = Encoding.UTF8.GetBytes("added in " + version);
         else files["old-only.txt"] = Encoding.UTF8.GetBytes("left by " + version);
-        var listed = files.Keys.Concat(new[]{UpdateManifest.FileList}).OrderBy(k => k,StringComparer.Ordinal).ToList();
+        return Listed(files);
+    }
+    static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files) {
+        var listed = files.Keys.Where(k => k != UpdateManifest.FileList).Concat(new[]{UpdateManifest.FileList}).OrderBy(k => k,StringComparer.Ordinal).ToList();
         files[UpdateManifest.FileList] = Encoding.UTF8.GetBytes("{\"format\":1,\"files\":[" + String.Join(",",listed.Select(k => "\"" + k + "\"")) + "]}");
         return files;
     }
@@ -211,29 +201,30 @@ internal static class UpdateFeedChecks {
         }
         return f;
     }
-    static FeedResult Check(Fixture f,string channel = "stable",bool manual = false) {
-        return UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = channel, Manual = manual });
+    static FeedResult Check(Fixture f,string channel = "stable",bool manual = false,long most = UpdateFeed.MostPackage) {
+        return UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = channel, Manual = manual, Most = most });
     }
     internal static string Newer(string current,int step = 1) {
         var n = ReleaseNumber.Parse(current);
         return (n.Core.Major + step).ToString(CultureInfo.InvariantCulture) + ".0.0";
     }
     static string Said(FeedResult r) { return r == null ? "no result" : r.Outcome + " " + (r.Version ?? "-") + ": " + r.Line; }
+    static bool Zips(Server server) { return server.Seen.Any(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)); }
 
     internal static void Run(string root) {
         using (new Saved()) {
-            var keys = TrustTestKeys();
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
             Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
             Sources();
             Channels();
+            Checksums();
             string current = Product.Version, newer = Newer(current), older = "0.1.0";
             var releases = new List<Published>();
             Func<Published,string,Answer> own = null;
             Answer latest = null;
             using (var server = new Server(asked => {
                 if (asked.Path == "/api/v1/repos/InternalEXE/coroq/releases/latest") return latest;
-                return Serve(serverOf,asked,releases,own);
+                return Serve(asked,releases,own);
             })) {
                 serverOf = server;
                 var f = Prepare(root,"feed-a",server);
@@ -246,12 +237,28 @@ internal static class UpdateFeedChecks {
                 Need(server.Seen.All(s => !s.Private && s.Agent == "Coroq/" + Product.Version && s.Path.StartsWith("/api/v1/repos/InternalEXE/coroq/releases/latest",StringComparison.Ordinal)),
                     "the check: one GET of releases/latest, no credential or cookie, Coroq's name only as its agent");
 
-                var old = Make(keys,new Published { Version = older, Files = Tree(older,true) });
+                var old = Make(new Published { Version = older, Files = Tree(older,true) });
                 releases.Clear(); releases.Add(old);
                 latest = Answer.Json(ReleaseJson(server,old));
                 server.Forget();
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"an older release ignored without downloading anything: " + Said(r) + " (" + server.Seen.Count + " requests)");
+                var same = Make(new Published { Version = current, Files = Tree(current,true) });
+                releases.Clear(); releases.Add(same);
+                latest = Answer.Json(ReleaseJson(server,same));
+                server.Forget();
+                r = Check(f);
+                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"the installed version itself ignored: " + Said(r));
+
+                foreach (string tag in new[]{ "v" + newer + "-rc1", "V" + newer, newer, "v" + newer + "+build.1", "v" + newer + "-Beta.1", "v" + newer + ".0", "release-" + newer,
+                    "v0" + newer, "v" + newer + "\n", "v" + newer + "-beta." }) {
+                    var odd = Make(new Published { Version = newer, Tag = tag, Files = Tree(newer,true) });
+                    releases.Clear(); releases.Add(odd);
+                    latest = Answer.Json(ReleaseJson(server,odd));
+                    server.Forget();
+                    r = Check(f);
+                    Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1 && f.Store.Load() == null,"a tag outside vX.Y.Z(-word.N) ignored (" + tag.Trim() + "): " + Said(r));
+                }
 
                 Func<Request,Answer> conditional = asked => asked.IfNoneMatch == "\"feed-1\"" ? new Answer { Status = 304, Body = new byte[0] } :
                     new Answer { Body = Encoding.UTF8.GetBytes(ReleaseJson(server,old)), ETag = "\"feed-1\"" };
@@ -264,83 +271,117 @@ internal static class UpdateFeedChecks {
                         second.Seen[1].IfNoneMatch == "\"feed-1\"" && again.Line.Contains("not modified"),"a known ETag sent back, 304 taken as up to date: " + Said(again));
                 }
 
-                var forged = Make(keys,new Published { Version = newer, Files = Tree(newer,true), Tamper = true });
-                releases.Clear(); releases.Add(forged);
-                latest = Answer.Json(ReleaseJson(server,forged));
+                var good = Make(new Published { Version = newer, Files = Tree(newer,true) });
+                releases.Clear(); releases.Add(good);
+                latest = Answer.Json(ReleaseJson(server,good));
+                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? Answer.Missing() : null;
                 server.Forget();
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error is Problem && r.Error.Message == "updateUntrusted" && f.Store.Load() == null &&
-                    !server.Seen.Any(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)),"a payload changed after signing refused before its package: " + Said(r));
-                foreach (var half in new[]{ new[]{ true, false }, new[]{ false, true } }) {
-                    var lone = Make(keys,new Published { Version = newer, Files = Tree(newer,true), Classical = half[0], Hybrid = half[1] });
-                    releases.Clear(); releases.Add(lone);
-                    latest = Answer.Json(ReleaseJson(server,lone));
+                Need(r.Outcome == UpdateFeed.Absent && r.Error == null && f.Store.Load() == null && !Zips(server),
+                    "a release whose " + UpdateFeed.SumsName + " is not on the downloads branch: nothing downloaded, quietly: " + Said(r));
+
+                var unlisted = Make(new Published { Version = newer, Files = Tree(newer,true), Sums = Sha(new byte[]{1}) + "  CoroqSetup-" + newer + ".exe\n" });
+                releases.Clear(); releases.Add(unlisted);
+                own = null;
+                server.Forget();
+                r = Check(f);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error is Problem && r.Error.Message == "updateUntrusted" && f.Store.Load() == null && !Zips(server),
+                    "no " + UpdateFeed.SumsName + " entry for the package: refused before any download: " + Said(r));
+                foreach (string sums in new[]{ good.Sums + good.Sums.Split('\n')[1] + "\n", "not a checksum line\n" + good.Sums, good.Sums.Replace("  ","\t") }) {
+                    var odd = Make(new Published { Version = newer, Files = Tree(newer,true), Sums = sums });
+                    releases.Clear(); releases.Add(odd);
+                    server.Forget();
                     r = Check(f);
-                    Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Load() == null,
-                        (half[0] ? "k1 alone" : "pq1 alone") + " refused online, both are required: " + Said(r));
+                    Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a " + UpdateFeed.SumsName + " given twice or with a malformed line refused: " + Said(r));
                 }
-                var expired = Make(keys,new Published { Version = newer, Files = Tree(newer,true), Expires = "2001-01-01T00:00:00Z" });
-                releases.Clear(); releases.Add(expired);
-                latest = Answer.Json(ReleaseJson(server,expired));
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Line.Contains("expired"),"expired update information refused: " + Said(r));
-                var mislabelled = Make(keys,new Published { Version = newer, Files = Tree(newer,true), Channel = "beta" });
-                releases.Clear(); releases.Add(mislabelled);
-                latest = Answer.Json(ReleaseJson(server,mislabelled));
-                r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Line.Contains("beta"),"a beta signature on a stable release refused: " + Said(r));
 
-                var good = Make(keys,new Published { Version = newer, Files = Tree(newer,true) });
+                var forged = Make(new Published { Version = newer, Files = Tree(newer,true) });
+                forged.Sums = forged.Sums.Replace(Sha(forged.Zip),Sha(forged.Zip.Concat(new byte[]{0}).ToArray()));
+                releases.Clear(); releases.Add(forged);
+                server.Forget();
+                r = Check(f);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Load() == null && Zips(server) &&
+                    !File.Exists(Path.Combine(f.Store.Folder(forged.Tag),"download",forged.PackageName)),"a package whose SHA-256 differs from " + UpdateFeed.SumsName + ": refused and deleted: " + Said(r));
+
+                var bad = new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal);
+                bad["extra.dll"] = Encoding.UTF8.GetBytes("not in the list");
+                var extra = Make(new Published { Version = newer, Files = bad });
+                releases.Clear(); releases.Add(extra);
+                r = Check(f);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package holding a file its " + UpdateManifest.FileList + " does not list: refused: " + Said(r));
+                var missing = Tree(newer,true);
+                missing.Remove("same.dll");
+                var lacking = Make(new Published { Version = newer, Files = missing });
+                releases.Clear(); releases.Add(lacking);
+                r = Check(f);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package lacking a file its list names: refused: " + Said(r));
+                foreach (string path in new[]{ "../escape.dll", "native/../../escape.dll", "C:/escape.dll", ".coroq-backup-1/x.dll", "native/nul.txt" }) {
+                    var unsafeFiles = Listed(new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal) { { path,Encoding.UTF8.GetBytes("x") } });
+                    var escaping = Make(new Published { Version = newer, Files = unsafeFiles });
+                    releases.Clear(); releases.Add(escaping);
+                    r = Check(f);
+                    Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null && !File.Exists(Path.Combine(f.Root,"escape.dll")) &&
+                        !File.Exists(Path.Combine(f.Store.Root,"escape.dll")),"a package with the path " + path + " refused: " + Said(r));
+                }
+
                 releases.Clear(); releases.Add(good);
-                latest = Answer.Json(ReleaseJson(server,good,true,"http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/InternalEXE/coroq/releases/download/" + good.Tag + "/" + UpdateFeed.ManifestName));
+                own = (rel,path) => path == rel.Folder + rel.PackageName ? Answer.Moved("http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + rel.Folder + rel.PackageName) : null;
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && f.Store.Load() == null,"update information on another host refused: " + Said(r));
-                latest = Answer.Json(ReleaseJson(server,good));
-                own = (rel,path) => path.EndsWith("/" + UpdateFeed.ManifestName,StringComparison.Ordinal) ? Answer.Moved("http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + "/attachments/1") : null;
+                Need(r.Outcome == UpdateFeed.Refused && r.Line.Contains("place") && f.Store.Load() == null,"a redirect to another host refused: " + Said(r));
+                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? Answer.Moved("http://localhost:" + server.Port.ToString(CultureInfo.InvariantCulture) + rel.Folder + UpdateFeed.SumsName) : null;
+                server.Forget();
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Line.Contains("place"),"a redirect to another host refused: " + Said(r));
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a redirect of " + UpdateFeed.SumsName + " to another host refused: " + Said(r));
 
-                own = (rel,path) => path.EndsWith(".zip",StringComparison.Ordinal) ? new Answer { Body = rel.Zip.Concat(new byte[4096]).ToArray(), Type = "application/zip" } : null;
-                r = Check(f);
+                own = null;
                 string part = Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName + ".part");
+                r = Check(f,most: good.Zip.Length - 1);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && r.Line.Contains("size") && !File.Exists(part) && f.Store.Load() == null,
-                    "a package larger than its signed size refused (length announced): " + Said(r));
-                own = (rel,path) => path.EndsWith(".zip",StringComparison.Ordinal) ? new Answer { Body = rel.Zip.Concat(new byte[4096]).ToArray(), Type = "application/zip", Chunked = true } : null;
-                r = Check(f);
+                    "a package over the size limit refused (length announced): " + Said(r));
+                own = (rel,path) => path == rel.Folder + rel.PackageName ? new Answer { Body = rel.Zip, Type = "application/zip", Chunked = true } : null;
+                r = Check(f,most: good.Zip.Length - 1);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && !File.Exists(part) && f.Store.Load() == null,
-                    "a package larger than its signed size refused (sent in chunks): " + Said(r));
-                own = (rel,path) => path.EndsWith("/releases/download/" + rel.Tag + "/" + UpdateFeed.ManifestName,StringComparison.Ordinal) ?
-                    new Answer { Body = new byte[UpdateManifest.MaxText + 1], Type = "application/octet-stream", Chunked = true } : null;
+                    "a package over the size limit refused (sent in chunks): " + Said(r));
+                own = (rel,path) => path == rel.Folder + UpdateFeed.SumsName ? new Answer { Body = new byte[UpdateFeed.SumsLimit + 1], Type = "text/plain", Chunked = true } : null;
+                server.Forget();
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted","update information over 4 MiB refused: " + Said(r));
+                Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),UpdateFeed.SumsName + " over 64 KiB refused: " + Said(r));
                 latest = new Answer { Body = new byte[UpdateFeed.ApiLimit + 1], Chunked = true };
                 own = null;
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Unreachable && r.Line.Contains("size"),"a release answer over 1 MiB refused quietly: " + Said(r));
 
-                latest = Answer.Json(ReleaseJson(server,good));
-                own = (rel,path) => path.EndsWith("/" + UpdateFeed.ManifestName,StringComparison.Ordinal) && !path.StartsWith("/attachments/",StringComparison.Ordinal) ?
-                    Answer.Moved("/attachments/" + rel.Version) : path == "/attachments/" + rel.Version ? new Answer { Body = Encoding.UTF8.GetBytes(rel.Signed), Type = "application/octet-stream" } : null;
+                latest = Answer.Json(ReleaseJson(server,good,true));
+                string media = "/InternalEXE/coroq/media/branch/" + UpdateSource.Branch + "/" + good.Tag + "/" + good.PackageName;
+                own = (rel,path) => path == rel.Folder + rel.PackageName ? Answer.Moved(media) : path == media ? Answer.Bytes(rel.Zip) : null;
                 Directory.CreateDirectory(Path.GetDirectoryName(part));
                 File.WriteAllBytes(part,good.Zip.Take(good.Zip.Length / 2).ToArray());
                 server.Forget();
                 r = Check(f);
                 var record = f.Store.Load();
                 Need(r.Outcome == UpdateFeed.Staged && r.Fresh && r.Version == newer && record != null && record.state == "staged" && f.Store.Ready(good.Tag) != null,
-                    "a newer signed release downloaded, checked and staged: " + Said(r));
+                    "a newer release downloaded, checked against " + UpdateFeed.SumsName + " and staged: " + Said(r));
                 Need(UpdateHttp.Resumed && server.Seen.Any(s => s.Range == "bytes=" + (good.Zip.Length / 2).ToString(CultureInfo.InvariantCulture) + "-"),
                     "the half-downloaded package resumed with a range request");
-                Need(server.Seen.Any(s => s.Path.StartsWith("/attachments/",StringComparison.Ordinal)),"a redirect on the forge itself followed");
+                Need(server.Seen.Any(s => s.Path == media),"a redirect on the forge itself followed");
+                var paths = server.Seen.Select(s => s.Path).Distinct().OrderBy(x => x,StringComparer.Ordinal).ToList();
+                var fixedPaths = new[]{ "/api/v1/repos/InternalEXE/coroq/releases/latest", good.Folder + UpdateFeed.SumsName, good.Folder + good.PackageName, media }
+                    .OrderBy(x => x,StringComparer.Ordinal).ToList();
+                Need(paths.SequenceEqual(fixedPaths),"a release whose assets and text point elsewhere: only the fixed downloads paths read (" + String.Join(", ",paths) + ")");
                 string staged = record.staged;
                 Need(File.ReadAllBytes(Path.Combine(staged,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) &&
                     File.ReadAllBytes(Path.Combine(staged,"native","new.dll")).SequenceEqual(good.Files["native/new.dll"]) &&
                     !File.Exists(Path.Combine(staged,"same.dll")) && record.removed.Contains("old-only.txt"),
                     "staged: the changed and added files, not the unchanged one; the file the release drops listed for removal");
-                Need(KeptVersion.Channel(Path.Combine(f.Store.Folder(good.Tag),KeptVersion.StagedName),newer) != null && !File.Exists(Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName)),
-                    "the signed update information kept beside the staged files, the package removed once staged");
+                string list = Path.Combine(f.Store.Folder(good.Tag),KeptVersion.StagedName);
+                var made = KeptVersion.Channel(list,newer) == null ? null : UpdateManifest.Open(File.ReadAllText(list),newer);
+                Need(made != null && made.channel == "stable" && made.files.Count == good.Files.Count &&
+                    made.files.All(x => good.Files.ContainsKey(x.path) && x.sha256 == Sha(good.Files[x.path]) && x.size == good.Files[x.path].Length) &&
+                    !File.Exists(Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName)),
+                    "the file list made from the package kept beside the staged files, the package removed once staged");
                 server.Forget();
                 r = Check(f);
-                Need(r.Outcome == UpdateFeed.Staged && !r.Fresh && !server.Seen.Any(s => s.Path.EndsWith(".zip",StringComparison.Ordinal) || s.Path.StartsWith("/attachments/",StringComparison.Ordinal)),
+                Need(r.Outcome == UpdateFeed.Staged && !r.Fresh && !Zips(server) && !server.Seen.Any(s => s.Path.EndsWith(UpdateFeed.SumsName,StringComparison.Ordinal)),
                     "checked again: already staged, nothing downloaded twice: " + Said(r));
 
                 string outcome = Updater.Run(f.Store,good.Tag,0,folder => { Updater.Confirm(f.Store,newer); return Wait(); },TimeSpan.FromSeconds(30));
@@ -349,6 +390,13 @@ internal static class UpdateFeedChecks {
                     !File.Exists(Path.Combine(f.Install,"old-only.txt")) && File.ReadAllBytes(Path.Combine(f.Install,"same.dll")).SequenceEqual(good.Files["same.dll"]),
                     "the installation holds the new release's files after the restart");
 
+                f.Current = newer;
+                releases.Clear(); releases.Add(old);
+                latest = Answer.Json(ReleaseJson(server,old));
+                server.Forget();
+                r = Check(f,manual: true);
+                Need(r.Outcome == UpdateFeed.Current && server.Seen.Count == 1,"once updated, the older release never offered back: " + Said(r));
+
                 Environment.SetEnvironmentVariable(UpdateFeed.Switch,"0");
                 server.Forget();
                 r = Check(f);
@@ -356,27 +404,28 @@ internal static class UpdateFeedChecks {
                 Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
 
                 var h = Prepare(root,"feed-channels",server);
-                var stable = Make(keys,new Published { Version = older, Files = Tree(older,true) });
-                var testers = Make(keys,new Published { Version = newer + "-test.1", Files = Tree(newer + "-test.1",true), Channel = "testers", Pre = true });
+                var stable = Make(new Published { Version = older, Files = Tree(older,true) });
+                var testers = Make(new Published { Version = newer + "-test.1", Files = Tree(newer + "-test.1",true), Pre = true });
                 releases.Clear(); releases.Add(stable); releases.Add(testers);
                 latest = Answer.Json(ReleaseJson(server,stable));
-                string list = "[" + ReleaseJson(server,testers) + "," + ReleaseJson(server,stable) + "]";
-                using (var lister = new Server(asked => asked.Path == "/api/v1/repos/InternalEXE/coroq/releases" ? Answer.Json(list) : null)) {
+                string listed = "[" + ReleaseJson(server,testers) + "," + ReleaseJson(server,stable) + "]";
+                using (var lister = new Server(asked => asked.Path == "/api/v1/repos/InternalEXE/coroq/releases" ? Answer.Json(listed) : null)) {
                     var forList = UpdateSource.Parse(lister.Prefix + "InternalEXE/coroq",true);
                     var beta = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "beta" });
                     Need(beta.Outcome == UpdateFeed.Current && lister.Seen.Count == 1 && lister.Seen[0].Query.Contains("limit="),
                         "the beta channel reads the release list and leaves -test pre-releases: " + Said(beta));
                     var test = UpdateFeed.Check(new UpdateFeed.Options { Source = forList, Store = h.Store, Current = current, Channel = "testers" });
-                    Need(test.Version == newer + "-test.1" && test.Outcome == UpdateFeed.Refused,
-                        "the testers channel takes the -test pre-release (its files live on another host here, so they are refused): " + Said(test));
+                    Need(test.Version == newer + "-test.1" && test.Outcome == UpdateFeed.Absent && lister.Seen.Last().Path == testers.Folder + UpdateFeed.SumsName,
+                        "the testers channel takes the -test pre-release and looks for it on its own forge's downloads branch: " + Said(test));
                 }
                 var stableOnly = Check(h,"stable");
                 Need(stableOnly.Outcome == UpdateFeed.Current,"the stable channel reads releases/latest only: " + Said(stableOnly));
             }
         }
-        Console.WriteLine("updateFeed: a 404 quiet, an older release ignored, the ETag sent back, a forged payload, k1 or pq1 alone, an expired or mislabelled update refused, " +
-            "another host and a redirect away refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed, checked, staged " +
-            "and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE");
+        Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
+            " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
+            "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
+            "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE");
     }
     static Server serverOf;
     static Process Wait() {
@@ -388,17 +437,23 @@ internal static class UpdateFeedChecks {
         Need(d != null && d.Root.AbsoluteUri == "https://git.gtahub.st/" && d.Owner == "InternalEXE" && d.Repo == "coroq" && !d.Overridden &&
             d.Releases(true).AbsoluteUri == "https://git.gtahub.st/api/v1/repos/InternalEXE/coroq/releases/latest" &&
             d.Releases(false).AbsoluteUri == "https://git.gtahub.st/api/v1/repos/InternalEXE/coroq/releases?draft=false&limit=20","the default source");
+        Need(d.Download("v9.9.9",UpdateFeed.PackageName("9.9.9")).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip" &&
+            d.Download("v9.9.9-test.2",UpdateFeed.SumsName).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9-test.2/SHA256SUMS.txt",
+            "the downloads: built from the tag on the downloads branch");
+        foreach (var odd in new[]{ new[]{"9.9.9","SHA256SUMS.txt"}, new[]{"v9.9.9/../x","SHA256SUMS.txt"}, new[]{"v9.9.9","../SHA256SUMS.txt"}, new[]{"v9.9.9","a/b.zip"} }) {
+            bool refused;
+            try { d.Download(odd[0],odd[1]); refused = false; } catch (ArgumentException) { refused = true; }
+            Need(refused,"a download outside the release folder refused: " + odd[0] + " " + odd[1]);
+        }
         foreach (string bad in new[]{ "http://git.gtahub.st/InternalEXE/coroq", "https://user:secret@git.gtahub.st/InternalEXE/coroq", "https://git.gtahub.st/InternalEXE",
             "https://git.gtahub.st/InternalEXE/coroq/extra", "https://git.gtahub.st/InternalEXE/coroq?x=1", "https://git.gtahub.st/InternalEXE/coroq#top", "ftp://host/a/b",
             "https://git.gtahub.st/../coroq", "not a url", "" })
             Need(UpdateSource.Parse(bad,true) == null,"a source refused: " + bad);
         Need(UpdateSource.Parse("http://127.0.0.1:8123/a/b",true) != null && UpdateSource.Parse("http://localhost:8123/a/b/",true) != null &&
             UpdateSource.Parse("https://forge.example/team/coroq",true) != null,"loopback over HTTP for tests, HTTPS elsewhere");
-        Need(d.Asset(new Uri("https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip")) &&
-            d.Asset(new Uri("https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/coroq-update.json")) && d.Asset(new Uri("https://git.gtahub.st/attachments/abc")) &&
-            !d.Asset(new Uri("https://git.gtahub.st/someone/else/raw/branch/downloads/x.zip")) && !d.Asset(new Uri("https://cdn.example/InternalEXE/coroq/raw/x.zip")) &&
-            !d.Asset(new Uri("http://git.gtahub.st/InternalEXE/coroq/raw/x.zip")) && !d.Asset(new Uri("https://git.gtahub.st:8443/InternalEXE/coroq/raw/x.zip")) &&
-            !d.Asset(new Uri("https://git.gtahub.st/InternalEXE/coroq/raw/../../someone/else/raw/x.zip")),"downloads: the forge's release files and raw paths of the repository only");
+        Need(d.SameOrigin(new Uri("https://git.gtahub.st/InternalEXE/coroq/media/branch/downloads/v9.9.9/x.zip")) && !d.SameOrigin(new Uri("https://cdn.example/InternalEXE/coroq/raw/x.zip")) &&
+            !d.SameOrigin(new Uri("http://git.gtahub.st/InternalEXE/coroq/raw/x.zip")) && !d.SameOrigin(new Uri("https://git.gtahub.st:8443/InternalEXE/coroq/raw/x.zip")),
+            "redirects: the forge itself only, over HTTPS");
         string saved = Environment.GetEnvironmentVariable(UpdateSource.Variable);
         try {
             Environment.SetEnvironmentVariable(UpdateSource.Variable,null);
@@ -422,41 +477,54 @@ internal static class UpdateFeedChecks {
             UpdateFeed.Accepts("testers","stable") && UpdateFeed.Accepts("testers","beta") && UpdateFeed.Accepts("testers","testers") && !UpdateFeed.Accepts("testers",null),"what each channel takes");
         Func<string,bool,string> of = (tag,pre) => new FeedRelease { Tag = tag, Pre = pre }.Channel;
         Need(of("v1.3.0",false) == "stable" && of("v1.3.0",true) == "beta" && of("v1.3.0-test.4",true) == "testers" && of("v1.3.0-test.4",false) == null &&
-            of("1.3.0",false) == null && of("v01.3.0",false) == null,"Forgejo's prerelease flag and the tag give the channel");
+            of("1.3.0",false) == null && of("v01.3.0",false) == null && of("v1.3.0-rc1",true) == null && of("v1.3.0-Test.4",true) == null && of("v1.3.0+x",false) == null,
+            "Forgejo's prerelease flag and a tag of the shape vX.Y.Z(-word.N) give the channel");
+    }
+    static void Checksums() {
+        string a = new string('a',64), b = new string('B',64);
+        string both = a + "  Coroq-9.9.9-update.zip\n" + b + " *CoroqSetup-9.9.9.exe\r\n";
+        Need(Sums.Find(Encoding.UTF8.GetBytes(both),"Coroq-9.9.9-update.zip") == a && Sums.Find(Encoding.UTF8.GetBytes(both),"CoroqSetup-9.9.9.exe") == b.ToLowerInvariant(),
+            "the GNU format, text and binary marks, LF and CRLF");
+        foreach (string text in new[]{ "", b + "  other.zip\n", a + "  Coroq-9.9.9-update.zip\n" + b + "  Coroq-9.9.9-update.zip\n", a + " Coroq-9.9.9-update.zip\n",
+            a.Substring(1) + "  Coroq-9.9.9-update.zip\n", a + "  ./Coroq-9.9.9-update.zip\n", "# sums\n" + a + "  Coroq-9.9.9-update.zip\n", a + "  coroq-9.9.9-update.zip\n" })
+            Need(Sums.Find(Encoding.UTF8.GetBytes(text),"Coroq-9.9.9-update.zip") == null,"a checksum file without one exact line for the package refused: " + text.Replace("\n"," | "));
     }
 
     internal static void Tool(string root) {
         string dir = Environment.GetEnvironmentVariable("COROQ_TEST_UPDATE_TOOL_DIR");
         if (String.IsNullOrEmpty(dir)) { Console.WriteLine("updateFeedTool: no make-update.sh output given (COROQ_TEST_UPDATE_TOOL_DIR); nothing to check"); return; }
         using (new Saved()) {
-            UpdateKeys.TestKeysForTests = Environment.GetEnvironmentVariable("COROQ_UPDATE_TEST_KEY") != null;
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
-            string text = File.ReadAllText(Path.Combine(dir,UpdateFeed.ManifestName),Encoding.UTF8);
-            var signed = Files.Json.Deserialize<SignedChannel>(text);
-            var m = Files.Json.Deserialize<UpdateManifest>(Encoding.UTF8.GetString(Convert.FromBase64String(signed.payload)));
-            byte[] zip = File.ReadAllBytes(Path.Combine(dir,m.package.path));
+            string package = Directory.GetFiles(dir,"Coroq-*-update.zip").Single(), name = Path.GetFileName(package);
+            string version = name.Substring("Coroq-".Length,name.Length - "Coroq-".Length - "-update.zip".Length);
+            byte[] zip = File.ReadAllBytes(package), sums = File.ReadAllBytes(Path.Combine(dir,UpdateFeed.SumsName));
+            Need(Sums.Find(sums,name) == Sha(zip),"make-update.sh's " + UpdateFeed.SumsName + " gives the package's SHA-256");
             string install = Path.Combine(dir,"install"), from = File.ReadAllText(Path.Combine(dir,"from.txt")).Trim();
-            var tool = new Published { Version = m.version, Pre = m.channel != "stable", Signed = text, Zip = zip };
+            var tool = new Published { Version = version, Tag = "v" + version, Pre = ReleaseNumber.Parse(version).Pre != null, Zip = zip, Sums = Encoding.UTF8.GetString(sums) };
             using (var server = new Server(asked => {
                 if (asked.Path.StartsWith("/api/v1/repos/InternalEXE/coroq/releases",StringComparison.Ordinal))
-                    return Answer.Json(tool.Pre ? "[" + ReleaseJson(serverOf,tool).Replace(tool.PackageName,m.package.path) + "]" : ReleaseJson(serverOf,tool).Replace(tool.PackageName,m.package.path));
-                if (asked.Path.EndsWith("/" + UpdateFeed.ManifestName,StringComparison.Ordinal)) return new Answer { Body = Encoding.UTF8.GetBytes(text), Type = "application/octet-stream" };
-                if (asked.Path.EndsWith("/" + m.package.path,StringComparison.Ordinal)) return Answer.Bytes(zip);
-                return null;
+                    return Answer.Json(tool.Pre ? "[" + ReleaseJson(serverOf,tool) + "]" : ReleaseJson(serverOf,tool));
+                return Serve(asked,new[]{ tool });
             })) {
                 serverOf = server;
                 string updates = Path.Combine(root,"tool-updates");
                 Updater.RootForTests = updates;
                 var store = new UpdateStore(updates,install);
-                var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = store, Current = from, Channel = m.channel });
-                Need(r.Outcome == UpdateFeed.Staged && r.Version == m.version,"make-update.sh's files staged by the launcher: " + Said(r));
-                string outcome = Updater.Run(store,"v" + m.version,0,folder => { Updater.Confirm(store,m.version); return Wait(); },TimeSpan.FromSeconds(30));
+                var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = store, Current = from,
+                    Channel = tool.Pre ? "testers" : "stable" });
+                Need(r.Outcome == UpdateFeed.Staged && r.Version == version,"make-update.sh's files staged by the launcher: " + Said(r));
+                string outcome = Updater.Run(store,"v" + version,0,folder => { Updater.Confirm(store,version); return Wait(); },TimeSpan.FromSeconds(30));
                 Need(outcome == "confirmed","make-update.sh's update applied: " + outcome);
-                foreach (var file in m.files)
-                    Need(Updater.HashFile(Path.Combine(install,UpdateManifest.Local(file.path))) == file.sha256,"installed as signed: " + file.path);
+                int count = 0;
+                using (var archive = new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read))
+                    foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith("/",StringComparison.Ordinal))) {
+                        byte[] bytes;
+                        using (var input = entry.Open()) using (var memory = new MemoryStream()) { input.CopyTo(memory); bytes = memory.ToArray(); }
+                        Need(Updater.HashFile(Path.Combine(install,UpdateManifest.Local(entry.FullName))) == Sha(bytes),"installed as packaged: " + entry.FullName);
+                        count++;
+                    }
+                Console.WriteLine("updateFeedTool: " + version + " (" + count + " files, package " + zip.Length + " bytes) from make-update.sh checked, staged over " + from + " and applied");
             }
-            Console.WriteLine("updateFeedTool: " + m.version + " (" + m.channel + ", " + m.files.Count + " files, package " + zip.Length + " bytes) from make-update.sh verified, staged over " +
-                from + " and applied");
         }
     }
 }
@@ -468,11 +536,10 @@ internal sealed partial class Shell {
         UiContext();
         Motion.Still = true;
         using (new UpdateFeedChecks.Saved()) {
-            var keys = UpdateFeedChecks.TrustTestKeys();
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
             Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
             string newer = UpdateFeedChecks.Newer(Product.Version);
-            var release = UpdateFeedChecks.Make(keys,new UpdateFeedChecks.Published { Version = newer, Files = new Dictionary<string,byte[]> { {"Coroq.exe",Encoding.UTF8.GetBytes("x")} } });
+            var release = UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = newer, Files = new Dictionary<string,byte[]> { {"Coroq.exe",Encoding.UTF8.GetBytes("x")} } });
             UpdateFeedChecks.Server server = null;
             using (server = new UpdateFeedChecks.Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : null)) {
                 Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");

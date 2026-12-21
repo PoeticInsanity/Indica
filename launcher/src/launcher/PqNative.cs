@@ -1,10 +1,11 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+#if COROQ_PC_BIND
 using System;
 using System.Runtime.InteropServices;
 
 namespace Coroq {
-internal static partial class PqNative {
+internal static class PqNative {
     internal const int EdPublic = 32, MlPublic = 1952, Signature = 3373;
     const int Ok = 0;
     [DefaultDllImportSearchPaths(DllImportSearchPath.ApplicationDirectory | DllImportSearchPath.System32)]
@@ -33,3 +34,4 @@ internal static partial class PqNative {
     }
 }
 }
+#endif

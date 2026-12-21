@@ -382,7 +382,7 @@ internal static class Confined {
         if (root == null) { reason = "outside_root"; return null; }
         using (var stream = OpenPlain(Path.Combine(root,Changelog.CacheName),out reason)) {
             if (stream == null) return null;
-            try { return Text(stream,Changelog.MaxBytes * 2,Changelog.CacheName); }
+            try { return Text(stream,Changelog.MaxBytes,Changelog.CacheName); }
             catch (InvalidDataException) { reason = "too_large"; return null; }
         }
     }

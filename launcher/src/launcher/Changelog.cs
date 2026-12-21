@@ -66,23 +66,8 @@ internal static class Changelog {
     }
 
     internal static ChangelogFile Open(string text,string channel) {
-        if (text == null || Encoding.UTF8.GetByteCount(text) > MaxBytes * 2) return null;
-        byte[] payload;
-        try {
-            var signed = Files.Json.Deserialize<SignedChannel>(text);
-            if (signed == null || signed.payload == null || signed.signatures == null || signed.signatures.Count == 0 || signed.signatures.Count > 4) return null;
-            payload = Convert.FromBase64String(signed.payload);
-            if (payload.Length > MaxBytes) return null;
-            var keys = UpdateKeys.Trusted();
-            bool trusted = false;
-            foreach (var s in signed.signatures) {
-                byte[] key;
-                if (s == null || s.key == null || s.sig == null || !keys.TryGetValue(s.key,out key)) continue;
-                if (Ed25519.Verify(key,payload,Convert.FromBase64String(s.sig))) { trusted = true; break; }
-            }
-            if (!trusted) return null;
-        } catch (Exception e) { if (e is FormatException || e is ArgumentException || e is InvalidOperationException) return null; throw; }
-        return Parse(payload,channel);
+        if (text == null || Encoding.UTF8.GetByteCount(text) > MaxBytes) return null;
+        return Parse(Encoding.UTF8.GetBytes(text),channel);
     }
     internal static ChangelogFile Parse(byte[] payload,string channel) {
         Dictionary<string,object> top;

@@ -3,8 +3,9 @@ using System;
 using System.IO;
 
 namespace Coroq {
-internal static partial class KvsigChecks {
-    internal static void DeliveryStage(string home) {
+internal static class DeliveryStageChecks {
+    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("deliveryStage: " + what); }
+    internal static void Run(string home) {
         Directory.CreateDirectory(home);
         string file = Path.Combine(home,"image.bin");
         string claim = Pub46Checks.Claim('a',Product.Version);

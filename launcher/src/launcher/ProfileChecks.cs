@@ -184,11 +184,10 @@ internal static class ProfileChecks {
 
         Team(root,home,p,mine);
         Console.WriteLine("startPoints: own point kept as saves only; opened in its own profile, the player's data untouched; again and started again "
-            + "with the played saves kept; never into a player's profile; the benchmark's save; the team's signed catalog, its archive fetched and checked");
+            + "with the played saves kept; never into a player's profile; the benchmark's save; the team's catalog, its archive fetched and checked");
     }
 
     static void Team(string root,string home,Preferences p,string mine) {
-        var key = new ChangelogChecks.ThrowawayKey();
         string good = Path.Combine(root,"team-good"), extra = Path.Combine(root,"team-extra"), made = Path.Combine(root,"team-made");
         SaveChecks.Save(Provider(good),"SARC0200","Docks",1,4096,9);
         SaveChecks.Save(Provider(extra),"SARC0201","Docks",1,4096,10);
@@ -203,14 +202,10 @@ internal static class ProfileChecks {
         Func<string,byte[]> payload = channel => Encoding.UTF8.GetBytes(Files.Json.Serialize(new Dictionary<string,object> {
             {"format",StartPointChannel.Format}, {"version",1}, {"product","coroq"}, {"channel",channel}, {"generated","2026-12-10T12:00:00Z"},
             {"points",new object[]{ entry("harbor-night",goodZip,null), entry("outside",goodZip,"../outside.zip"), entry("with-storage",extraZip,null) }} }));
-        byte[] signedPayload = payload("testers");
-        string catalogText = ChangelogChecks.Envelope(signedPayload,"start-test",key.Sign(signedPayload));
-        string keyBefore = Environment.GetEnvironmentVariable("COROQ_UPDATE_TEST_KEY"), nameBefore = Changelog.ChannelForTests;
-        bool testKeysBefore = UpdateKeys.TestKeysForTests;
+        byte[] ours = payload("testers");
+        string catalogText = Encoding.UTF8.GetString(ours), nameBefore = Changelog.ChannelForTests;
         try {
-            UpdateKeys.TestKeysForTests = true;
             Changelog.ChannelForTests = "testers";
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY","start-test:" + Convert.ToBase64String(key.Public));
 
             File.WriteAllText(Path.Combine(home,StartPointChannel.CacheName),catalogText);
             var catalog = StartPointChannel.Cached(home,false);
@@ -222,9 +217,10 @@ internal static class ProfileChecks {
                 File.WriteAllBytes(at,kept.Sha256 == sha(goodZip) ? goodZip : extraZip);
             }
             byte[] other = payload("stable");
-            Need(StartPointChannel.Open(ChangelogChecks.Envelope(other,"start-test",key.Sign(signedPayload)),"testers") == null,"a payload not the one signed: refused");
-            Need(StartPointChannel.Open(ChangelogChecks.Envelope(other,"start-test",key.Sign(other)),"testers") == null,"another channel's: refused");
-            Need(StartPointChannel.Open(ChangelogChecks.Envelope(signedPayload,"unknown",key.Sign(signedPayload)),"testers") == null,"an untrusted key: refused");
+            Need(StartPointChannel.Open(Encoding.UTF8.GetString(other),"testers") == null,"another channel's: refused");
+            Need(StartPointChannel.Open(Files.Json.Serialize(new Dictionary<string,object> { {"payload",Convert.ToBase64String(ours)}, {"signatures",new List<object>()} }),"testers") == null,
+                "the former wrapped form: refused");
+            Need(StartPointChannel.Open(new string(' ',StartPointChannel.MaxBytes + 1),"testers") == null,"over " + StartPointChannel.MaxBytes + " bytes: refused");
             var points = StartPoints.List(home,null,catalog,"fr");
             var harbor = points.Single(x => x.Id == "team-harbor-night");
             Need(harbor.Name == "Le port la nuit" && harbor.Situation == "Docks, 22:00" && harbor.Origin == StartPoints.OriginTeam,"the player's language, else English");
@@ -248,10 +244,7 @@ internal static class ProfileChecks {
                 StartPoints.ProfileFor(p,storage.Id) == null && StartPoints.ProfileFor(Preferences.Load(home),storage.Id) == null && p.profile == inUse,
                 "an archive with more than saves: refused, its profile removed");
             Need(Digest(p.data) == mine,"the player's progress untouched throughout");
-        } finally {
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY",keyBefore);
-            UpdateKeys.TestKeysForTests = testKeysBefore; Changelog.ChannelForTests = nameBefore;
-        }
+        } finally { Changelog.ChannelForTests = nameBefore; }
     }
 }
 }

@@ -3,10 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Coroq {
@@ -52,22 +48,7 @@ internal static class Release {
     }
 }
 
-internal sealed class SignedChannel {
-    public string tester { get; set; }
-    public string payload { get; set; }
-    public List<ChannelSignature> signatures { get; set; }
-}
-internal sealed class ChannelSignature {
-    public string key { get; set; }
-    public string sig { get; set; }
-}
 internal sealed class UpdateFile {
-    public string path { get; set; }
-    public long size { get; set; }
-    public string sha256 { get; set; }
-    public long blob_size { get; set; }
-}
-internal sealed class UpdateDownload {
     public string path { get; set; }
     public long size { get; set; }
     public string sha256 { get; set; }
@@ -78,96 +59,38 @@ internal sealed class UpdateManifest {
     public string product { get; set; }
     public string channel { get; set; }
     public string version { get; set; }
-    public long sequence { get; set; }
-    public string published { get; set; }
-    public string expires { get; set; }
-    public string minimum_launcher { get; set; }
-    public int rollout { get; set; }
-    public Dictionary<string,string> notes { get; set; }
-    public List<string> mirrors { get; set; }
     public List<UpdateFile> files { get; set; }
-    public UpdateDownload installer { get; set; }
-    public UpdateDownload package { get; set; }
 
     internal const string FileList = "coroq-files.json";
+    internal const int MaxText = 4 * 1024 * 1024, MostFiles = 20000;
+    internal const long MostFile = 8L << 30, MostTotal = 32L << 30;
     internal string Tag { get { return "v" + version; } }
     static readonly Regex Hex = new Regex(@"\A[0-9a-f]{64}\z");
-    static readonly Regex ServicePath = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*\z");
 
-    internal const int MaxText = 4 * 1024 * 1024;
-    internal static UpdateManifest OpenKept(string text,string version) {
-        if (ReleaseNumber.Parse(version) == null) throw Untrusted();
-        bool classical, hybrid;
-        return Read(text,version,out classical,out hybrid);
-    }
-    internal static UpdateManifest OpenOnline(string text,string version) {
-        if (ReleaseNumber.Parse(version) == null) throw Untrusted();
-        bool classical, hybrid;
-        var m = Read(text,version,out classical,out hybrid);
-        if (!classical || !hybrid) throw Untrusted();
-        return m;
-    }
-    static UpdateManifest Read(string text,string kept,out bool classical,out bool hybrid) {
-        classical = hybrid = false;
-        if (text == null || text.Length > MaxText) throw Untrusted();
-        byte[] payload;
-        SignedChannel signed;
-        try {
-            signed = Files.Json.Deserialize<SignedChannel>(text);
-            if (signed == null || signed.payload == null || signed.signatures == null || signed.signatures.Count == 0 || signed.signatures.Count > 4) throw Untrusted();
-            payload = Convert.FromBase64String(signed.payload);
-            var keys = UpdateKeys.Trusted();
-            byte[] pq1 = UpdateKeys.Hybrid();
-            bool trusted = false, pqSeen = false;
-            foreach (var s in signed.signatures) {
-                if (s == null || s.key == null || s.sig == null) continue;
-                if (s.key == UpdateKeys.HybridId) {
-                    if (pq1 == null) continue;
-                    if (pqSeen || !UpdateKeys.VerifyHybrid(pq1,payload,Convert.FromBase64String(s.sig))) throw Untrusted();
-                    pqSeen = hybrid = true;
-                    continue;
-                }
-                byte[] key;
-                if (trusted || !keys.TryGetValue(s.key,out key)) continue;
-                if (Ed25519.Verify(key,payload,Convert.FromBase64String(s.sig))) trusted = true;
-            }
-            if (!trusted && !hybrid) throw Untrusted();
-            classical = trusted;
-        } catch (FormatException) { throw Untrusted(); }
-        catch (ArgumentException) { throw Untrusted(); }
-        catch (InvalidOperationException) { throw Untrusted(); }
+    internal static UpdateManifest Open(string text,string version) {
+        if (ReleaseNumber.Parse(version) == null || text == null || text.Length > MaxText) throw Unreadable();
         UpdateManifest m;
-        try { m = Files.Json.Deserialize<UpdateManifest>(new UTF8Encoding(false,true).GetString(payload)); }
-        catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException || e is DecoderFallbackException) throw Untrusted(); throw; }
-        if (m == null || !m.Valid()) throw Untrusted();
-#if COROQ_PC_BIND
-        if (!hybrid || m.channel != "testers" || (m.mirrors != null && m.mirrors.Count > 0)) throw Untrusted();
-#endif
-        if (!hybrid && HybridChannels.Holds(Updater.Root,m.channel)) throw Untrusted();
-        if (m.version != kept) throw Untrusted();
+        try { m = Files.Json.Deserialize<UpdateManifest>(text); }
+        catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException) throw Unreadable(); throw; }
+        if (m == null || !m.Valid() || m.version != version) throw Unreadable();
         return m;
     }
-    static Problem Untrusted() { return new Problem("updateUntrusted"); }
+    static Problem Unreadable() { return new Problem("updateUntrusted"); }
 
-    bool Valid() {
+    internal bool Valid() {
         if (format != 1 || !ProductNames.IsProduct(product) || (channel != "stable" && channel != "beta" && channel != "testers")) return false;
-        if (Release.Number("v" + version) != null && Release.Number("v" + version).Pre != null && channel != "testers") return false;
-        if (Release.Number("v" + version) == null || sequence <= 0 || rollout < 1 || rollout > 100) return false;
-        if (minimum_launcher != null && Release.Number("v" + minimum_launcher) == null) return false;
-        if (mirrors != null && (mirrors.Count > 4 || mirrors.Any(u => !HttpsFolder(u)))) return false;
-        if (files == null || files.Count == 0 || files.Count > 20000) return false;
+        var number = Release.Number("v" + version);
+        if (number == null || (number.Pre != null && channel != "testers")) return false;
+        if (files == null || files.Count == 0 || files.Count > MostFiles) return false;
         var seen = new HashSet<string>(Files.Names);
         long total = 0;
         foreach (var f in files) {
             if (f == null || !SafePath(f.path) || !seen.Add(f.path) || f.sha256 == null || !Hex.IsMatch(f.sha256)) return false;
-            if (f.size < 0 || f.size > (8L << 30) || f.blob_size <= 0 || f.blob_size > f.size + (1L << 20)) return false;
+            if (f.size < 0 || f.size > MostFile) return false;
             total += f.size;
         }
-        if (total > (32L << 30)) return false;
+        if (total > MostTotal) return false;
         foreach (var required in ProductNames.Required) if (!seen.Contains(required)) return false;
-        foreach (var d in new[]{installer,package})
-            if (d != null && (d.path == null || d.path.Length > 200 || !ServicePath.IsMatch(d.path) || d.path.Contains("..") ||
-                d.size <= 0 || d.size > (8L << 30) || d.sha256 == null || !Hex.IsMatch(d.sha256))) return false;
         return true;
     }
     internal static bool SafePath(string path) {
@@ -179,35 +102,5 @@ internal sealed class UpdateManifest {
         return true;
     }
     internal static string Local(string path) { return path.Replace('/','\\'); }
-    static bool HttpsFolder(string source) {
-        Uri url;
-        return source != null && source.EndsWith("/") && source.Length <= 200 && Uri.TryCreate(source,UriKind.Absolute,out url) &&
-            url.Query.Length == 0 && url.Fragment.Length == 0 && url.UserInfo.Length == 0 && url.Scheme == Uri.UriSchemeHttps && url.IsDefaultPort;
-    }
-}
-
-internal static class HybridChannels {
-    internal const string FileName = "channels-hybrid.json";
-    static readonly object gate = new object();
-    static List<string> Read(string root,out bool unreadable) {
-        unreadable = false;
-        string path = Path.Combine(root,FileName);
-        try {
-            if (!File.Exists(path)) return new List<string>();
-            var names = Files.Json.Deserialize<List<string>>(File.ReadAllText(path));
-            if (names != null) return names;
-        } catch (Exception e) {
-            if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw;
-        }
-        unreadable = true;
-        return new List<string>();
-    }
-    internal static bool Holds(string root,string channel) {
-        lock (gate) {
-            bool unreadable;
-            var names = Read(root,out unreadable);
-            return unreadable || names.Contains(channel);
-        }
-    }
 }
 }

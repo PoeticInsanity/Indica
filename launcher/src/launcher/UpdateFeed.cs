@@ -63,11 +63,10 @@ internal sealed class UpdateSource {
     internal bool Api(Uri url) {
         return SameOrigin(url) && url.AbsolutePath.StartsWith("/api/v1/repos/" + Owner + "/" + Repo + "/releases",StringComparison.OrdinalIgnoreCase);
     }
-    internal bool Asset(Uri url) {
-        if (!SameOrigin(url)) return false;
-        string path = url.AbsolutePath, repo = "/" + Owner + "/" + Repo + "/";
-        return path.StartsWith(repo + "releases/download/",StringComparison.OrdinalIgnoreCase) || path.StartsWith(repo + "raw/",StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith("/attachments/",StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/v1/repos" + repo + "releases/",StringComparison.OrdinalIgnoreCase);
+    internal const string Branch = "downloads";
+    internal Uri Download(string tag,string file) {
+        if (Release.Number(tag) == null || !Part.IsMatch(file)) throw new ArgumentException("Unexpected download name");
+        return new Uri(Root,Owner + "/" + Repo + "/raw/branch/" + Branch + "/" + tag + "/" + file);
     }
     internal bool Redirect(Uri url) { return SameOrigin(url); }
 }
@@ -170,59 +169,58 @@ internal static class UpdateHttp {
     }
 
     internal static bool Resumed;
-    internal static void Download(Uri url,string file,long size,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long> progress,Func<bool> stop) {
+    internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop) {
         string part = file + ".part";
         Files.NoLinks(part);
         long have = File.Exists(part) ? new FileInfo(part).Length : 0;
-        if (have > size) { File.Delete(part); have = 0; }
+        if (have >= most) { File.Delete(part); have = 0; }
         Resumed = false;
-        for (int attempt = 0; have < size; attempt++) {
-            long from = have;
+        for (int attempt = 0; ; attempt++) {
+            long from = have, total;
             using (var response = Follow(url,allowed,redirect,30000,60000,request => { if (from > 0) request.AddRange(from); })) {
                 int code = (int)response.StatusCode;
                 if (code == 416 && from > 0 && attempt == 0) { File.Delete(part); have = 0; continue; }
                 bool partial = code == 206 && from > 0;
                 if (code != 200 && !partial) throw new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture));
                 if (partial) {
-                    long start, total;
-                    if (!Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total) || start != from) throw new Failure("network",code,"range");
-                    if (total > size) throw new Failure("size",code,total.ToString(CultureInfo.InvariantCulture) + " bytes");
-                    if (total >= 0 && total != size) throw new Failure("short",code,total.ToString(CultureInfo.InvariantCulture) + " bytes");
+                    long start;
+                    if (!Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total) || start != from || (total >= 0 && total <= from))
+                        throw new Failure("network",code,"range");
                     Resumed = true;
-                } else from = 0;
-                long expected = size - from;
-                if (response.ContentLength > expected) throw new Failure("size",code,(from + response.ContentLength).ToString(CultureInfo.InvariantCulture) + " bytes");
+                } else {
+                    from = 0;
+                    total = response.ContentLength;
+                }
+                if (total > most) throw new Failure("size",code,total.ToString(CultureInfo.InvariantCulture) + " bytes");
+                if (response.ContentLength > most - from) throw new Failure("size",code,(from + response.ContentLength).ToString(CultureInfo.InvariantCulture) + " bytes");
                 using (var input = response.GetResponseStream())
                 using (var output = new FileStream(part,partial ? FileMode.Append : FileMode.Create,FileAccess.Write,FileShare.None)) {
                     var buffer = new byte[65536];
                     long written = 0;
                     for (int n; (n = Chunk(input,buffer)) > 0; ) {
                         if (stop != null && stop()) throw new Failure("stopped",code,"stopped");
-                        if (written + n > expected) throw new Failure("size",code,"over " + size.ToString(CultureInfo.InvariantCulture) + " bytes");
+                        if (from + written + n > most) throw new Failure("size",code,"over " + most.ToString(CultureInfo.InvariantCulture) + " bytes");
                         output.Write(buffer,0,n);
                         written += n;
-                        if (progress != null) progress(from + written);
+                        if (progress != null) progress(from + written,total);
                     }
                 }
                 have = new FileInfo(part).Length;
-                if (have < size) throw new Failure("short",code,have.ToString(CultureInfo.InvariantCulture) + " of " + size.ToString(CultureInfo.InvariantCulture) + " bytes");
+                if (total >= 0 && have != total) throw new Failure("short",code,have.ToString(CultureInfo.InvariantCulture) + " of " + total.ToString(CultureInfo.InvariantCulture) + " bytes");
+                if (have == 0) throw new Failure("short",code,"empty");
             }
+            break;
         }
         if (File.Exists(file)) File.Delete(file);
         File.Move(part,file);
     }
 }
 
-internal sealed class FeedAsset {
-    internal string Name, Url, Type;
-    internal long Size;
-}
-
 internal sealed class FeedRelease {
     internal string Tag;
     internal bool Pre, Draft;
-    internal readonly List<FeedAsset> Assets = new List<FeedAsset>();
-    internal ReleaseNumber Number { get { return Release.Number(Tag); } }
+    static readonly Regex Shape = new Regex(@"\Av[0-9]+\.[0-9]+\.[0-9]+(-[a-z]+\.[0-9]+)?\z");
+    internal ReleaseNumber Number { get { return Tag != null && Shape.IsMatch(Tag) ? Release.Number(Tag) : null; } }
     internal string Version { get { var n = Number; return n == null ? null : n.ToString(); } }
     internal string Channel {
         get {
@@ -232,20 +230,10 @@ internal sealed class FeedRelease {
             return n.Pre != null ? "testers" : "beta";
         }
     }
-    internal FeedAsset Asset(string name) {
-        var found = Assets.Where(a => a.Name == name).ToList();
-        return found.Count == 1 ? found[0] : null;
-    }
 
-    internal const int MostReleases = 50, MostAssets = 64;
+    internal const int MostReleases = 50;
     static string Word(IDictionary<string,object> d,string key) { object v; return d.TryGetValue(key,out v) ? v as string : null; }
     static bool Flag(IDictionary<string,object> d,string key) { object v; return d.TryGetValue(key,out v) && v is bool && (bool)v; }
-    static long Number64(IDictionary<string,object> d,string key) {
-        object v;
-        if (!d.TryGetValue(key,out v) || v == null) return 0;
-        try { return v is string ? 0 : Convert.ToInt64(v,CultureInfo.InvariantCulture); }
-        catch (Exception e) { if (e is FormatException || e is InvalidCastException || e is OverflowException) return 0; throw; }
-    }
     internal static List<FeedRelease> Parse(byte[] body) {
         var text = new UTF8Encoding(false,true).GetString(body);
         object doc = Files.Json.DeserializeObject(text);
@@ -257,13 +245,6 @@ internal sealed class FeedRelease {
             if (d == null) continue;
             var release = new FeedRelease { Tag = Word(d,"tag_name"), Pre = Flag(d,"prerelease"), Draft = Flag(d,"draft") };
             if (release.Tag == null) continue;
-            object assets;
-            if (d.TryGetValue("assets",out assets) && assets is IList)
-                foreach (var a in ((IList)assets).Cast<object>().Take(MostAssets)) {
-                    var ad = a as IDictionary<string,object>;
-                    if (ad == null || Word(ad,"name") == null || Word(ad,"browser_download_url") == null) continue;
-                    release.Assets.Add(new FeedAsset { Name = Word(ad,"name"), Url = Word(ad,"browser_download_url"), Type = Word(ad,"type"), Size = Number64(ad,"size") });
-                }
             found.Add(release);
         }
         return found;
@@ -305,12 +286,14 @@ internal sealed class FeedResult {
 }
 
 internal static class UpdateFeed {
-    internal const string Switch = "COROQ_LAUNCHER_UPDATES", ManifestName = "coroq-update.json";
+    internal const string Switch = "COROQ_LAUNCHER_UPDATES", SumsName = "SHA256SUMS.txt";
     internal const string Off = "off", Unreachable = "unreachable", Current = "current", Staged = "staged", Refused = "refused", Unwritable = "unwritable",
         Skipped = "skipped", Absent = "absent", Busy = "busy";
-    internal const int ApiLimit = 1 << 20;
+    internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
+    internal const long MostPackage = 4L << 30;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1);
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
+    internal static string PackageName(string version) { return "Coroq-" + version + "-update.zip"; }
     static int running;
 
     internal static string ChannelFor(string version,bool preview) {
@@ -331,6 +314,7 @@ internal static class UpdateFeed {
         internal UpdateStore Store;
         internal string Current, Channel;
         internal bool Manual;
+        internal long Most = MostPackage;
         internal Action<string,long,long> Progress;
         internal Func<bool> Stop;
     }
@@ -376,7 +360,7 @@ internal static class UpdateFeed {
             Remember(o,reply,Current);
             return Done(result,Current,null,"up to date (" + o.Current + ", " + o.Channel + ")");
         }
-        string version = best.Version, tag = "v" + version;
+        string version = best.Version, tag = "v" + version, name = PackageName(version);
         result.Version = version;
         var known = o.Store.Load();
         if (known != null && known.tag == tag && known.state == "staged" && o.Store.Ready(tag) != null) return Done(result,Staged,version,"Coroq " + version + " is downloaded and checked");
@@ -387,65 +371,42 @@ internal static class UpdateFeed {
         try { Files.Probe(o.Store.Install,"updateFolderUnwritable"); }
         catch (Problem e) { return Done(result,Unwritable,version,"Coroq " + version + " is out, but the installation folder is not writable",e); }
 
-        var signed = best.Asset(ManifestName);
-        if (signed == null) return Done(result,Absent,version,"Coroq " + version + " is published without " + ManifestName);
-        Uri at;
-        if (!Uri.TryCreate(signed.Url,UriKind.Absolute,out at) || !o.Source.Asset(at))
-            return Done(result,Refused,version,"the update information of Coroq " + version + " is not on " + o.Source.Text,new Problem("updateUntrusted"));
-        if (signed.Size > UpdateManifest.MaxText) return Done(result,Refused,version,"the update information of Coroq " + version + " is too large",new Problem("updateUntrusted"));
-        string text;
-        try { text = new UTF8Encoding(false,true).GetString(UpdateHttp.Get(at,UpdateManifest.MaxText,null,null,o.Source.Asset,o.Source.Redirect).Body); }
+        string sha;
+        try { sha = Sums.Find(UpdateHttp.Get(o.Source.Download(tag,SumsName),SumsLimit,null,null,o.Source.SameOrigin,o.Source.Redirect).Body,name); }
         catch (UpdateHttp.Failure e) {
+            if (e.Kind == "status" && e.Status == 404)
+                return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + SumsName + " on the " + UpdateSource.Branch + " branch");
             if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect")
-                return Done(result,Refused,version,"the update information of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updateUntrusted"));
-            return Done(result,Unreachable,version,"the update information of Coroq " + version + " is not reachable (" + Why(e) + ")");
+                return Done(result,Refused,version,SumsName + " of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updateUntrusted"));
+            return Done(result,Unreachable,version,SumsName + " of Coroq " + version + " is not reachable (" + Why(e) + ")");
         }
-        catch (DecoderFallbackException) { return Done(result,Refused,version,"the update information of Coroq " + version + " is not text",new Problem("updateUntrusted")); }
-        UpdateManifest m;
-        try { m = UpdateManifest.OpenOnline(text,version); }
-        catch (Problem e) { return Done(result,Refused,version,"the update information of Coroq " + version + " does not carry valid k1 and pq1 signatures",e); }
-        if (m.channel != best.Channel)
-            return Done(result,Refused,version,"Coroq " + version + " is signed for the " + m.channel + " channel, published as " + best.Channel,new Problem("updateUntrusted"));
-        if (Expired(m,DateTime.UtcNow)) return Done(result,Refused,version,"the update information of Coroq " + version + " has expired",new Problem("updateUntrusted"));
-        if (m.minimum_launcher != null && Release.Number("v" + m.minimum_launcher) > current)
-            return Done(result,Absent,version,"Coroq " + version + " installs over " + m.minimum_launcher + " or later only");
-        if (!InRollout(o.Store,m)) {
-            Remember(o,reply,Current);
-            return Done(result,Current,null,"Coroq " + version + " is offered to " + m.rollout.ToString(CultureInfo.InvariantCulture) + " % of installations; not this one yet");
-        }
-        if (m.package == null || m.installer != null || m.package.path.Contains("/"))
-            return Done(result,Refused,version,"the update information of Coroq " + version + " names no package",new Problem("updatePackage"));
-        var package = best.Asset(m.package.path);
-        if (package == null) return Done(result,Absent,version,"Coroq " + version + " is published without " + m.package.path);
-        Uri from;
-        if (!Uri.TryCreate(package.Url,UriKind.Absolute,out from) || !o.Source.Asset(from))
-            return Done(result,Refused,version,"the package of Coroq " + version + " is not on " + o.Source.Text,new Problem("updatePackage"));
-        if (package.Size > m.package.size)
-            return Done(result,Refused,version,"the package of Coroq " + version + " is larger than its signed size",new Problem("updatePackage"));
+        if (sha == null) return Done(result,Refused,version,SumsName + " of Coroq " + version + " gives no single SHA-256 for " + name,new Problem("updateUntrusted"));
 
         o.Store.Begin(tag);
         string folder = o.Store.Folder(tag), downloads = Path.Combine(folder,"download");
         Files.NoLinks(downloads);
         Directory.CreateDirectory(downloads);
-        string zip = Path.Combine(downloads,m.package.path);
-        if (File.Exists(zip) && (new FileInfo(zip).Length != m.package.size || Updater.HashFile(zip) != m.package.sha256)) File.Delete(zip);
+        string zip = Path.Combine(downloads,name);
+        if (File.Exists(zip) && (new FileInfo(zip).Length > o.Most || Updater.HashFile(zip) != sha)) File.Delete(zip);
         if (!File.Exists(zip)) {
             try {
-                UpdateHttp.Download(from,zip,m.package.size,o.Source.Asset,o.Source.Redirect,
-                    o.Progress == null ? (Action<long>)null : got => o.Progress(version,got,m.package.size),o.Stop);
+                UpdateHttp.Download(o.Source.Download(tag,name),zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
+                    o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop);
             } catch (UpdateHttp.Failure e) {
                 if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") {
                     try { File.Delete(zip + ".part"); } catch (Exception again) { if (!Diagnostics.Unavailable(again)) throw; }
                     return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
                 }
+                if (e.Kind == "status" && e.Status == 404)
+                    return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + name + " on the " + UpdateSource.Branch + " branch");
                 return Done(result,Unreachable,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
             }
         }
-        if (new FileInfo(zip).Length != m.package.size || Updater.HashFile(zip) != m.package.sha256) {
+        if (Updater.HashFile(zip) != sha) {
             File.Delete(zip);
-            return Done(result,Refused,version,"the package of Coroq " + version + " does not match its signed SHA-256",new Problem("updatePackage"));
+            return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName,new Problem("updateUntrusted"));
         }
-        var record = Stage(o.Store,m,text,zip,tag,o.Current);
+        var record = Stage(o.Store,best.Channel,version,zip,tag,o.Current);
         try { File.Delete(zip); Directory.Delete(downloads); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         result.Fresh = true;
         return Done(result,Staged,version,"Coroq " + version + " downloaded and checked: " + (record.removed.Count + Directory.GetFiles(record.staged,"*",SearchOption.AllDirectories).Length - 1).ToString(CultureInfo.InvariantCulture) + " file(s) to change at the restart");
@@ -455,68 +416,97 @@ internal static class UpdateFeed {
         new FeedState { format = 1, source = o.Source.Text, channel = o.Channel, launcher = o.Current, outcome = outcome, etag = reply.Tag, modified = reply.Modified,
             when = DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture) }.Save(o.Store);
     }
-    internal static bool Expired(UpdateManifest m,DateTime now) {
-        DateTime until;
-        return m.expires != null && (!DateTime.TryParse(m.expires,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out until) || until < now);
-    }
-    static bool InRollout(UpdateStore store,UpdateManifest m) {
-        if (m.rollout >= 100) return true;
-        using (var sha = SHA256.Create())
-            return BitConverter.ToUInt32(sha.ComputeHash(Encoding.UTF8.GetBytes(store.Root.ToUpperInvariant() + "|" + m.version)),0) % 100 < (uint)m.rollout;
-    }
 
-    static UpdateRecord Stage(UpdateStore store,UpdateManifest m,string text,string zip,string tag,string current) {
+    static UpdateRecord Stage(UpdateStore store,string channel,string version,string zip,string tag,string current) {
         string folder = store.Folder(tag), staged = Path.Combine(folder,"staged"), install = store.Install;
         Files.NoLinks(staged);
         if (Directory.Exists(staged)) Files.RemoveTree(staged);
         Directory.CreateDirectory(staged);
-        var listed = new HashSet<string>(Files.Names);
+        var manifest = new UpdateManifest { format = 1, product = ProductNames.Id, channel = channel, version = version, files = new List<UpdateFile>() };
         using (var stream = File.OpenRead(zip))
         using (var archive = new ZipArchive(stream,ZipArchiveMode.Read)) {
-            var entries = new Dictionary<string,ZipArchiveEntry>(StringComparer.Ordinal);
+            var entries = new Dictionary<string,ZipArchiveEntry>(Files.Names);
+            long total = 0;
             foreach (var entry in archive.Entries) {
                 if (entry.FullName.EndsWith("/",StringComparison.Ordinal)) continue;
-                if (entries.ContainsKey(entry.FullName)) throw new Problem("updatePackage");
+                if (!UpdateManifest.SafePath(entry.FullName) || entries.ContainsKey(entry.FullName) || entries.Count >= UpdateManifest.MostFiles ||
+                    entry.Length < 0 || entry.Length > UpdateManifest.MostFile) throw new Problem("updatePackage");
                 entries[entry.FullName] = entry;
+                total += entry.Length;
             }
-            foreach (var f in m.files) {
-                string local = UpdateManifest.Local(f.path);
-                listed.Add(local);
-                string have = Path.Combine(install,local);
-                if (File.Exists(have) && new FileInfo(have).Length == f.size && Updater.HashFile(have) == f.sha256) continue;
-                ZipArchiveEntry entry;
-                if (!entries.TryGetValue(f.path,out entry) || entry.Length != f.size) throw new Problem("updatePackage");
-                string target = Path.Combine(staged,local);
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                Extract(entry,target,f);
+            ZipArchiveEntry inventory;
+            if (total > UpdateManifest.MostTotal || !entries.TryGetValue(UpdateManifest.FileList,out inventory) || inventory.FullName != UpdateManifest.FileList)
+                throw new Problem("updatePackage");
+            var listed = Listed(inventory);
+            if (listed == null || listed.Count != entries.Count || !listed.All(entries.ContainsKey)) throw new Problem("updatePackage");
+            foreach (var entry in entries.Values.OrderBy(e => e.FullName,StringComparer.Ordinal)) {
+                string local = UpdateManifest.Local(entry.FullName), have = Path.Combine(install,local), sha = null;
+                if (File.Exists(have) && new FileInfo(have).Length == entry.Length) {
+                    string mine = Updater.HashFile(have);
+                    if (Copy(entry,null) == mine) sha = mine;
+                }
+                if (sha == null) {
+                    string target = Path.Combine(staged,local);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    sha = Copy(entry,target);
+                }
+                manifest.files.Add(new UpdateFile { path = entry.FullName, size = entry.Length, sha256 = sha });
             }
         }
+        if (!manifest.Valid()) throw new Problem("updatePackage");
         foreach (string program in Updater.Programs) {
             string mine = Path.Combine(install,program), theirs = Path.Combine(staged,program);
             if (!File.Exists(mine) || !File.Exists(theirs)) continue;
             string signer = Updater.Signer(mine);
             if (signer != null && signer != Updater.Signer(theirs)) throw new Problem("updatePackage");
         }
-        Files.WriteAtomic(Path.Combine(folder,KeptVersion.StagedName),text);
+        Files.WriteAtomic(Path.Combine(folder,KeptVersion.StagedName),Files.Json.Serialize(manifest));
+        var names = new HashSet<string>(manifest.files.Select(f => UpdateManifest.Local(f.path)),Files.Names);
         var record = new UpdateRecord { tag = tag, from = current, install = install, staged = staged, backup = Path.Combine(install,".coroq-backup-" + current), state = "staged",
-            removed = Updater.Shipped(install).Where(x => !listed.Contains(x) && File.Exists(Path.Combine(install,x))).ToList() };
+            removed = Updater.Shipped(install).Where(x => !names.Contains(x) && File.Exists(Path.Combine(install,x))).ToList() };
         store.Publish(record);
         return record;
     }
-    static void Extract(ZipArchiveEntry entry,string target,UpdateFile f) {
+    static HashSet<string> Listed(ZipArchiveEntry inventory) {
+        if (inventory.Length > (1 << 20)) return null;
+        string text;
+        using (var input = inventory.Open())
+        using (var memory = new MemoryStream()) {
+            var buffer = new byte[16384];
+            for (int n; (n = input.Read(buffer,0,buffer.Length)) > 0; ) {
+                if (memory.Length + n > inventory.Length) return null;
+                memory.Write(buffer,0,n);
+            }
+            try { text = new UTF8Encoding(false,true).GetString(memory.ToArray()).TrimStart('\uFEFF'); }
+            catch (DecoderFallbackException) { return null; }
+        }
+        object files;
+        try {
+            var doc = Files.Json.DeserializeObject(text) as IDictionary<string,object>;
+            if (doc == null || !doc.TryGetValue("files",out files) || !(files is IList)) return null;
+        } catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException) return null; throw; }
+        var names = new HashSet<string>(Files.Names);
+        foreach (var item in (IList)files) {
+            var name = item as string;
+            if (name == null || !UpdateManifest.SafePath(name) || !names.Add(name)) return null;
+        }
+        return names;
+    }
+    static string Copy(ZipArchiveEntry entry,string target) {
         using (var input = entry.Open())
-        using (var output = new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+        using (var output = target == null ? Stream.Null : new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
         using (var sha = SHA256.Create()) {
             var buffer = new byte[65536];
             long total = 0;
             for (int n; (n = input.Read(buffer,0,buffer.Length)) > 0; ) {
                 total += n;
-                if (total > f.size) throw new Problem("updatePackage");
+                if (total > entry.Length) throw new Problem("updatePackage");
                 sha.TransformBlock(buffer,0,n,null,0);
                 output.Write(buffer,0,n);
             }
             sha.TransformFinalBlock(buffer,0,0);
-            if (total != f.size || BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant() != f.sha256) throw new Problem("updatePackage");
+            if (total != entry.Length) throw new Problem("updatePackage");
+            return BitConverter.ToString(sha.Hash).Replace("-","").ToLowerInvariant();
         }
     }
 
@@ -528,13 +518,34 @@ internal static class UpdateFeed {
         Files.NoLinks(store.Helper);
         Directory.CreateDirectory(store.Helper);
         File.Copy(Process.GetCurrentProcess().MainModule.FileName,helper,true);
-        string pq = Path.Combine(Product.Base,"coroq_pq.dll");
-        if (File.Exists(pq)) File.Copy(pq,Path.Combine(store.Helper,"coroq_pq.dll"),true);
+#if COROQ_PC_BIND
+        File.Copy(Path.Combine(Product.Base,"coroq_pq.dll"),Path.Combine(store.Helper,"coroq_pq.dll"),true);
+#endif
         var start = new ProcessStartInfo(helper,"--apply-update \"" + store.Install + "\" " + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture) + " " + tag) {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = store.Helper };
         start.EnvironmentVariables.Remove("COROQ_UPDATE_TEST");
         Product.Isolate(start);
         Process.Start(start).Dispose();
+    }
+}
+
+internal static class Sums {
+    static readonly Regex Line = new Regex(@"\A([0-9a-fA-F]{64}) [ *]([A-Za-z0-9][A-Za-z0-9._-]{0,199})\z");
+    internal static string Find(byte[] body,string name) {
+        string text;
+        try { text = new UTF8Encoding(false,true).GetString(body ?? new byte[0]).TrimStart('\uFEFF'); }
+        catch (DecoderFallbackException) { return null; }
+        string found = null;
+        foreach (var raw in text.Split('\n')) {
+            string line = raw.TrimEnd('\r');
+            if (line.Length == 0) continue;
+            var m = Line.Match(line);
+            if (!m.Success) return null;
+            if (m.Groups[2].Value != name) continue;
+            if (found != null) return null;
+            found = m.Groups[1].Value.ToLowerInvariant();
+        }
+        return found;
     }
 }
 }

@@ -3,92 +3,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Controls;
 
 namespace Coroq {
-internal static class TestSigner {
-    static readonly BigInteger P = BigInteger.Pow(2,255) - 19;
-    static readonly BigInteger L = BigInteger.Pow(2,252) + BigInteger.Parse("27742317777372353535851937790883648493");
-    static readonly BigInteger D = Mod(-121665 * Inverse(121666));
-    static readonly BigInteger[] B = BasePoint();
-    static BigInteger Mod(BigInteger a) { a %= P; return a.Sign < 0 ? a + P : a; }
-    static BigInteger Inverse(BigInteger a) { return BigInteger.ModPow(Mod(a),P - 2,P); }
-    static BigInteger[] Add(BigInteger[] p,BigInteger[] q) {
-        BigInteger a = Mod((p[1] - p[0]) * (q[1] - q[0])), b = Mod((p[1] + p[0]) * (q[1] + q[0]));
-        BigInteger c = Mod(2 * p[3] * q[3] * D), d = Mod(2 * p[2] * q[2]);
-        BigInteger e = b - a, f = d - c, g = d + c, h = b + a;
-        return new[]{ Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h) };
-    }
-    static BigInteger[] Multiply(BigInteger s,BigInteger[] p) {
-        var q = new[]{ BigInteger.Zero, BigInteger.One, BigInteger.One, BigInteger.Zero };
-        while (s.Sign > 0) {
-            if (!s.IsEven) q = Add(q,p);
-            p = Add(p,p);
-            s >>= 1;
-        }
-        return q;
-    }
-    static BigInteger[] BasePoint() {
-        BigInteger y = Mod(4 * Inverse(5));
-        BigInteger x2 = Mod((y * y - 1) * Inverse(D * y * y + 1));
-        BigInteger x = BigInteger.ModPow(x2,(P + 3) / 8,P);
-        if (!Mod(x * x - x2).IsZero) x = Mod(x * BigInteger.ModPow(2,(P - 1) / 4,P));
-        if (!x.IsEven) x = P - x;
-        return new[]{ x, y, BigInteger.One, Mod(x * y) };
-    }
-    static BigInteger Little(byte[] bytes,int offset,int count) {
-        var copy = new byte[count + 1];
-        Buffer.BlockCopy(bytes,offset,copy,0,count);
-        return new BigInteger(copy);
-    }
-    static byte[] Bytes32(BigInteger n) {
-        var raw = n.ToByteArray();
-        var bytes = new byte[32];
-        Buffer.BlockCopy(raw,0,bytes,0,Math.Min(32,raw.Length));
-        return bytes;
-    }
-    static byte[] Encode(BigInteger[] p) {
-        BigInteger z = Inverse(p[2]), x = Mod(p[0] * z), y = Mod(p[1] * z);
-        var bytes = Bytes32(y);
-        if (!x.IsEven) bytes[31] |= 0x80;
-        return bytes;
-    }
-    static byte[] Sha512(params byte[][] parts) {
-        using (var sha = SHA512.Create()) {
-            foreach (var part in parts) sha.TransformBlock(part,0,part.Length,null,0);
-            sha.TransformFinalBlock(new byte[0],0,0);
-            return sha.Hash;
-        }
-    }
-    static BigInteger Secret(byte[] h) {
-        var a = new byte[32];
-        Buffer.BlockCopy(h,0,a,0,32);
-        a[0] &= 248; a[31] &= 127; a[31] |= 64;
-        return Little(a,0,32);
-    }
-    internal static byte[] Public(byte[] seed) { return Encode(Multiply(Secret(Sha512(seed)),B)); }
-    internal static byte[] Sign(byte[] seed,byte[] message) {
-        var h = Sha512(seed);
-        BigInteger a = Secret(h);
-        byte[] pub = Encode(Multiply(a,B));
-        var prefix = new byte[32];
-        Buffer.BlockCopy(h,32,prefix,0,32);
-        BigInteger r = Little(Sha512(prefix,message),0,64) % L;
-        byte[] point = Encode(Multiply(r,B));
-        BigInteger k = Little(Sha512(point,pub,message),0,64) % L;
-        BigInteger s = (r + k * a) % L;
-        var signature = new byte[64];
-        Buffer.BlockCopy(point,0,signature,0,32);
-        Buffer.BlockCopy(Bytes32(s),0,signature,32,32);
-        return signature;
-    }
-}
-
 internal static class KeptVersionChecks {
     internal const string Newer = "9.9.9";
     static void Need(string suite,bool ok,string what) { if (!ok) throw new InvalidOperationException(suite + ": " + what); }
@@ -97,31 +17,13 @@ internal static class KeptVersionChecks {
         internal string Version;
         internal readonly Dictionary<string,string> Files = new Dictionary<string,string>(StringComparer.Ordinal);
         internal string Channel;
-        internal readonly Dictionary<string,byte[]> Blobs = new Dictionary<string,byte[]>(StringComparer.Ordinal);
     }
     static string Hex(byte[] bytes) { return BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant(); }
     static string Sha(string text) { using (var sha = SHA256.Create()) return Hex(sha.ComputeHash(Encoding.UTF8.GetBytes(text))); }
-    static byte[] Gzip(string text) {
-        using (var memory = new MemoryStream()) {
-            using (var zip = new GZipStream(memory,CompressionMode.Compress,true)) { var b = Encoding.UTF8.GetBytes(text); zip.Write(b,0,b.Length); }
-            return memory.ToArray();
-        }
-    }
-    internal static readonly byte[] Seed = SHA256.Create().ComputeHash(Encoding.ASCII.GetBytes("coroq kept version self-test key"));
-    internal static string Sign(Package p,string expires,byte[] seed,string key) {
-        var files = new List<object>();
-        foreach (var pair in p.Files) {
-            var blob = Gzip(pair.Value);
-            string sha = Sha(pair.Value);
-            p.Blobs[sha] = blob;
-            files.Add(new Dictionary<string,object> { {"path",pair.Key}, {"size",(long)Encoding.UTF8.GetByteCount(pair.Value)}, {"sha256",sha}, {"blob_size",(long)blob.Length} });
-        }
-        var manifest = new Dictionary<string,object> { {"format",1}, {"product","coroq"}, {"channel","testers"}, {"version",p.Version},
-            {"sequence",1L}, {"published","2026-12-15T00:00:00Z"}, {"expires",expires}, {"rollout",100},
-            {"notes",new Dictionary<string,string> { {"en","Kept version self-test"} }}, {"files",files} };
-        byte[] payload = Encoding.UTF8.GetBytes(Coroq.Files.Json.Serialize(manifest));
-        return Coroq.Files.Json.Serialize(new SignedChannel { payload = Convert.ToBase64String(payload),
-            signatures = new List<ChannelSignature> { new ChannelSignature { key = key, sig = Convert.ToBase64String(TestSigner.Sign(seed,payload)) } } });
+    internal static string List(Package p) {
+        var files = p.Files.Select(pair => new UpdateFile { path = pair.Key, size = Encoding.UTF8.GetByteCount(pair.Value), sha256 = Sha(pair.Value) }).ToList();
+        return Coroq.Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = ReleaseNumber.Parse(p.Version).Pre == null ? "stable" : "testers",
+            version = p.Version, files = files });
     }
     static Package Make(string version,bool newer) {
         var p = new Package { Version = version };
@@ -141,12 +43,10 @@ internal static class KeptVersionChecks {
         internal string Root, Install, Updates, Current;
         internal UpdateStore Store;
         internal Package Old, New;
-        internal string SavedRoot, SavedKey;
-        internal bool SavedTestKeys;
+        internal string SavedRoot;
         internal readonly DateTime Made = new DateTime(2001,2,3,4,5,6,DateTimeKind.Utc);
         internal void Restore() {
-            UpdateKeys.TestKeysForTests = SavedTestKeys; Updater.RootForTests = SavedRoot;
-            Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY",SavedKey);
+            Updater.RootForTests = SavedRoot;
         }
         internal bool Holds(Package p) {
             foreach (var pair in p.Files)
@@ -162,17 +62,14 @@ internal static class KeptVersionChecks {
     }
     internal static Fixture Prepare(string root,string suite,bool update = true) {
         var f = new Fixture { Root = root, Current = Product.Version };
-        f.SavedTestKeys = UpdateKeys.TestKeysForTests; f.SavedRoot = Updater.RootForTests; f.SavedKey = Environment.GetEnvironmentVariable("COROQ_UPDATE_TEST_KEY");
+        f.SavedRoot = Updater.RootForTests;
         f.Updates = Path.Combine(root,"updates");
         f.Install = Directory.CreateDirectory(Path.Combine(root,"install")).FullName;
         Updater.RootForTests = f.Updates;
-        UpdateKeys.TestKeysForTests = true;
-        Environment.SetEnvironmentVariable("COROQ_UPDATE_TEST_KEY","kept1:" + Convert.ToBase64String(TestSigner.Public(Seed)));
-        Need(suite,UpdateKeys.Trusted().ContainsKey("kept1"),"the tests' key trusted during a self-test");
         f.Store = new UpdateStore(f.Updates,f.Install);
         f.Old = Make(f.Current,false); f.New = Make(Newer,true);
-        f.Old.Channel = Sign(f.Old,"2001-01-01T00:00:00Z",Seed,"kept1");
-        f.New.Channel = Sign(f.New,"2099-01-01T00:00:00Z",Seed,"kept1");
+        f.Old.Channel = List(f.Old);
+        f.New.Channel = List(f.New);
         foreach (var pair in f.Old.Files) {
             string file = Path.Combine(f.Install,UpdateManifest.Local(pair.Key));
             Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -222,10 +119,6 @@ internal static class KeptVersionChecks {
 
     static void Keeping(string root) {
         const string suite = "keptVersion";
-        var rfcSeed = Enumerable.Range(0,32).Select(i => Convert.ToByte("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60".Substring(i * 2,2),16)).ToArray();
-        Need(suite,Hex(TestSigner.Public(rfcSeed)) == "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a" &&
-            Hex(TestSigner.Sign(rfcSeed,new byte[0])) == "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b",
-            "the tests' signer");
 #if COROQ_PC_BIND
         string program = Path.Combine(root,"tester-desktop.exe");
         var head = new byte[(1 << 20) - 100];
@@ -309,18 +202,13 @@ internal static class KeptVersionChecks {
                 try { VersionSwitch.Plan(f.Store,kept,Newer); Need(suite,false,what + ": accepted"); }
                 catch (Problem e) { Need(suite,e.Message == key && e.Args.Length == 1 && (string)e.Args[0] == f.Current,what + ": " + e.Message); }
             };
-            var signed = Files.Json.Deserialize<KeptRecord>(keptText);
-            var envelope = Files.Json.Deserialize<SignedChannel>(signed.channel);
-            var bytes = Convert.FromBase64String(envelope.payload); bytes[bytes.Length / 2] ^= 1;
-            envelope.payload = Convert.ToBase64String(bytes);
-            File.WriteAllText(record,Files.Json.Serialize(new KeptRecord { format = 1, version = signed.version, channel = Files.Json.Serialize(envelope) }));
-            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"an altered signature offered");
-            refused("an altered signature","rollbackUntrusted");
-            var foreign = Make(f.Current,false);
-            foreign.Channel = Sign(foreign,"2099-01-01T00:00:00Z",SHA256.Create().ComputeHash(Encoding.ASCII.GetBytes("another key")),"kept1");
-            File.WriteAllText(record,Files.Json.Serialize(new KeptRecord { format = 1, version = f.Current, channel = foreign.Channel }));
-            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"a foreign signature offered");
-            refused("a foreign signature","rollbackUntrusted");
+            var listed = Files.Json.Deserialize<KeptRecord>(keptText);
+            File.WriteAllText(record,Files.Json.Serialize(new KeptRecord { format = 1, version = listed.version, channel = listed.channel.Substring(0,listed.channel.Length / 2) }));
+            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"a damaged file list offered");
+            refused("a damaged file list","rollbackUntrusted");
+            File.WriteAllText(record,Files.Json.Serialize(new KeptRecord { format = 1, version = f.Current, channel = List(Make(Newer,false)) }));
+            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"another version's file list offered");
+            refused("another version's file list","rollbackUntrusted");
             File.WriteAllText(record,keptText);
             Need(suite,untouched(),"the installation changed by a refusal");
             string engine = Path.Combine(kept.Content,"native","coroq-engine.exe"), engineText = File.ReadAllText(engine);
@@ -333,10 +221,10 @@ internal static class KeptVersionChecks {
             refused("an altered shared file","rollbackDamaged");
             File.WriteAllText(shared,sharedText);
             File.WriteAllText(Path.Combine(kept.Content,"extra.dll"),"x");
-            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"an unsigned file offered");
+            Need(suite,KeptVersion.Find(f.Install,Newer) == null,"a file outside the list offered");
             File.Delete(Path.Combine(kept.Content,"extra.dll"));
             Need(suite,untouched(),"the installation changed by a refusal");
-            Console.WriteLine("versionSwitch: an altered signature, a foreign key, an altered file and an unsigned file refused, nothing moved");
+            Console.WriteLine("versionSwitch: a damaged list, another version's list, an altered file and a file outside the list refused, nothing moved");
 
             foreach (string failing in new[]{"exited","timeout","locked"}) {
                 var plan = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);

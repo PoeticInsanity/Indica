@@ -12,7 +12,17 @@ internal static class TesterBuild {
         if (fields[4] != version) return false;
         byte[] publicKey = FromHex(key,1984);
         byte[] message = Encoding.ASCII.GetBytes(String.Join(":",fields,0,7));
-        return publicKey != null && UpdateKeys.VerifyHybrid(publicKey,message,FromHex(fields[7],3373));
+        return publicKey != null && Hybrid(publicKey,message,FromHex(fields[7],PqNative.Signature));
+    }
+    static readonly byte[] Domain = Encoding.ASCII.GetBytes("kvupd-pq1\0");
+    static bool Hybrid(byte[] key,byte[] payload,byte[] signature) {
+        if (key.Length != PqNative.EdPublic + PqNative.MlPublic || signature == null || !PqNative.Available) return false;
+        var ed = new byte[PqNative.EdPublic]; var ml = new byte[PqNative.MlPublic];
+        Buffer.BlockCopy(key,0,ed,0,ed.Length); Buffer.BlockCopy(key,ed.Length,ml,0,ml.Length);
+        var message = new byte[Domain.Length + payload.Length];
+        Buffer.BlockCopy(Domain,0,message,0,Domain.Length);
+        Buffer.BlockCopy(payload,0,message,Domain.Length,payload.Length);
+        return PqNative.Verify(ed,ml,message,signature);
     }
     static byte[] FromHex(string value,int length) {
         if (value == null || value.Length != length * 2) return null;
