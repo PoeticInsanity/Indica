@@ -292,7 +292,7 @@ pub(super) fn placed() -> [u64; 2 * EVENTS] {
     std::array::from_fn(|i| WRITERS.iter().map(|lane| lane.placed[i].swap(0, Relaxed)).sum())
 }
 
-static COUNTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static COUNTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 
 pub(super) fn in_use() -> bool {
     MARKS.get().is_some()
@@ -309,8 +309,8 @@ pub(super) fn post_cut() -> bool {
 pub(super) fn may(from: usize, to: usize) -> bool {
     let Some(m) = MARKS.get() else { return false };
     if post_cut() {
-        COUNTS[4].fetch_add(1, Relaxed);
-        COUNTS[5].fetch_add((to - from) as u64, Relaxed);
+        COUNTS[6].fetch_add(1, Relaxed);
+        COUNTS[7].fetch_add((to - from) as u64, Relaxed);
         return false;
     }
     let verdict = m.check(from, to, crate::host::finished(), CUT.load(Relaxed));
@@ -477,7 +477,7 @@ fn wait_landed(writing: &AtomicU64) {
 }
 
 pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
-    let mut c: [u64; 6] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
+    let mut c: [u64; 8] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
     if MARKS.get().is_none() {
         return;
     }
@@ -485,17 +485,20 @@ pub(super) fn line(frames: f64, placed: &[u64; 2 * EVENTS]) {
         c[0] += event[0];
         c[1] += event[1];
     }
-    let all = c[0] + c[2] + c[4];
+    let all = c[0] + c[2] + c[4] + c[6];
     tracing::info!(
         "the fed graphics heap written in place (COROQ_FED_HEAP_DIRECT) per frame: {:.0} ranges ({:.2} MB); \
          queued instead, a copy into the stripe still pending {:.1} ({:.3} MB), \
-         the stripe seen by a submission in flight {:.1} ({:.3} MB); {:.2} % in place",
+         the stripe seen by a submission in flight {:.1} ({:.3} MB), \
+         a submission cut and not sent yet {:.1} ({:.3} MB); {:.2} % in place",
         c[0] as f64 / frames,
         c[1] as f64 / 1e6 / frames,
         c[2] as f64 / frames,
         c[3] as f64 / 1e6 / frames,
         c[4] as f64 / frames,
         c[5] as f64 / 1e6 / frames,
+        c[6] as f64 / frames,
+        c[7] as f64 / 1e6 / frames,
         if all == 0 { 0.0 } else { 100.0 * c[0] as f64 / all as f64 },
     );
 }
@@ -589,7 +592,7 @@ mod tests {
     #[test]
     fn a_page_still_owed_a_copy_stays_pending_behind_another_copy_into_it() {
         use super::COPY_SPAN;
-        let m = Marks::with_page(2 * SPAN, COPY_SPAN);
+        let m = Marks::with_page(2 * SPAN, 0, COPY_SPAN);
         m.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
         m.sent([(0, 64), (COPY_SPAN as u64, 64)].into_iter(), 2);
         m.queued(100, 200);

@@ -64,8 +64,22 @@ struct HeapCut<'a> {
     fired: bool,
 }
 
+fn cut_at_the_send() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FED_HEAP_LATE_CUT").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "the fed graphics heap: writes in place stop just before a submission is sent (COROQ_FED_HEAP_LATE_CUT=0: as \
+             soon as its copies are taken, before its lists are finished)"
+        );
+        on
+    })
+}
+
 impl<'a> HeapCut<'a> {
-    fn after(host: &'a Host, number: u64) -> Option<Self> {
+    fn now(host: &'a Host, number: u64) -> Option<Self> {
         crate::memory::fed_heap::cut(number).then_some(HeapCut { host, number, fired: false })
     }
 
@@ -1081,7 +1095,7 @@ impl Host {
             }
         }
         self.copies_flush();
-        let mut heap_cut = HeapCut::after(self, this_submission);
+        let early_cut = if cut_at_the_send() { None } else { HeapCut::now(self, this_submission) };
         crate::memory::sparse::send(self);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
         let card = self.card_before(runs, flown);
@@ -1154,6 +1168,7 @@ impl Host {
         if late {
             crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Execute);
             let split = sends_behind_call && super::compute_queue::split_async_prelude();
+            let mut heap_cut = early_cut.or_else(|| HeapCut::now(self, this_submission));
             let signalled = crate::diag::submit_zones::time_engine_call(|| {
                 let _order = (queue == crate::submission::queue::host_queues::COMPUTE).then(|| {
                     let order = QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner());
@@ -1247,6 +1262,7 @@ impl Host {
         submitting(2, runs.len());
         crate::diag::vm_calls::set(crate::diag::vm_calls::SubmissionPhase::Card);
         self.behind_copies(crate::submission::queue::host_queues::GRAPHICS);
+        let mut heap_cut = early_cut.or_else(|| HeapCut::now(self, this_submission));
         for (i, group) in groups.iter().enumerate() {
             let _zone = coroq_telemetry::zone!("synchronous submission: run and wait");
             let started = std::time::Instant::now();
