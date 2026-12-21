@@ -813,6 +813,7 @@ fn feeder() {
                 let pipelines = WAITING.load(Ordering::Relaxed) != 0
                     || IN_WAIT.load(Ordering::Relaxed) != 0
                     || AT_PHASES.load(Ordering::Relaxed)
+                    || super::driver_cache::is_probing()
                     || feeds_always();
                 if at != 0 && (pipelines || crate::diag::stall::feeds_title_watchdog()) {
                     unsafe { (*(at as *const AtomicU64)).fetch_add(1, Ordering::Relaxed) };
@@ -1630,7 +1631,7 @@ pub fn wait_until_all_made() {
     }
     if super::driver_cache::adaptive() {
         static WARM: std::sync::Once = std::sync::Once::new();
-        WARM.call_once(super::driver_cache::warm_at_startup);
+        WARM.call_once(|| super::driver_cache::warm_at_startup(crate::submission::indirect::warm_clamp));
     }
     AT_PHASES.store(false, Ordering::Relaxed);
     background::phases_built();

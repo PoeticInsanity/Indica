@@ -967,7 +967,7 @@ mod containers;
 mod created;
 mod cull_first;
 pub(crate) use cull_first::window_emissives;
-mod driver_cache;
+pub(crate) mod driver_cache;
 pub(crate) use driver_cache::second as driver_cache_second;
 mod effect_forms;
 pub(crate) use effect_forms::with_effects;

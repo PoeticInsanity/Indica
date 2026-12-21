@@ -442,7 +442,8 @@ pub(crate) fn say(why: &str) -> String {
         String::new()
     };
     let head = format!(
-        "stall: {why}; {setting}{}; {} threads of ours noted a wait ({idle} more idle); guards' lock {} ({}), journal's {} ({}); {}",
+        "stall: {why}; {setting}probing_driver_cache={}; {}; {} threads of ours noted a wait ({idle} more idle); guards' lock {} ({}), journal's {} ({}); {}",
+        crate::pipeline::driver_cache::is_probing(),
         crate::host::submitting_now(),
         lines.len(),
         if locks.0 { "held" } else { "free" },

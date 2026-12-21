@@ -252,6 +252,11 @@ fn clamp() -> Option<&'static ClampPipeline> {
     clamp_for(SPLIT)
 }
 
+pub(crate) fn warm_clamp() -> bool {
+    let (within, _) = parts_mode().counts();
+    clamp().is_some() && clamp_for(within).is_some()
+}
+
 fn clamp_for(parts: u32) -> Option<&'static ClampPipeline> {
     static CLAMP_PIPELINES: [std::sync::OnceLock<Option<ClampPipeline>>; PART_COUNTS.len()] =
         [const { std::sync::OnceLock::new() }; PART_COUNTS.len()];
