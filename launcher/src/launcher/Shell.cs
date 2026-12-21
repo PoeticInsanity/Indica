@@ -873,7 +873,6 @@ internal sealed partial class Shell : Window {
         AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
     void UpdateStatus() { foreach (var line in railLines) RailSay(line); }
-    internal string UpdateWaiting { get { return feedReady; } }
     internal static string ChannelOf(string version) {
         return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
     }

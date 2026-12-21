@@ -433,13 +433,85 @@ internal static class UpdateFeedChecks {
                 var stableOnly = Check(h,"stable");
                 Need(stableOnly.Outcome == UpdateFeed.Current,"the stable channel reads releases/latest only: " + Said(stableOnly));
             }
+            Reasons(root);
+            Choices(root);
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
             "half-download started over in the same check, the version the player went back from left alone until Check now or a later release");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
-            "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE");
+            "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE, a reason for each unreachable source, " +
+            "a download that waits for the player, stopped and resumed, an undone version and one the player left never downloaded by themselves");
+    }
+    static void Reasons(string root) {
+        var expected = new Dictionary<int,string> { {401,UpdateFeed.Login}, {403,UpdateFeed.Login}, {404,UpdateFeed.Hidden}, {418,UpdateFeed.Answer}, {429,UpdateFeed.Server}, {500,UpdateFeed.Server}, {503,UpdateFeed.Server} };
+        foreach (var pair in expected)
+            using (var server = new Server(asked => new Answer { Status = pair.Key, Body = new byte[0] })) {
+                var r = Check(Prepare(root,"feed-reason-" + pair.Key.ToString(CultureInfo.InvariantCulture),server));
+                Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == pair.Value && r.Error == null && server.Seen.Count == 1,"HTTP " + pair.Key + " taken as " + pair.Value + ": " + r.Cause + ", " + Said(r));
+            }
+        using (var server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Moved("/user/login?redirect_to=%2f") : Answer.Json("<html></html>"))) {
+            var r = Check(Prepare(root,"feed-reason-login",server));
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Login && server.Seen.Count == 1,"a redirect to the sign-in page not followed: " + r.Cause + ", " + Said(r));
+        }
+        using (var server = new Server(asked => Answer.Json("<html><body>maintenance</body></html>"))) {
+            var r = Check(Prepare(root,"feed-reason-answer",server));
+            Need(r.Outcome == UpdateFeed.Unreachable && r.Cause == UpdateFeed.Answer,"an answer that is no release list: " + r.Cause + ", " + Said(r));
+        }
+        Fixture closed;
+        using (var server = new Server(asked => null)) closed = Prepare(root,"feed-reason-offline",server);
+        var none = Check(closed);
+        Need(none.Outcome == UpdateFeed.Unreachable && none.Cause == UpdateFeed.Offline,"a source that does not answer: " + none.Cause + ", " + Said(none));
+        Need(UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"TrustFailure")) == UpdateFeed.Insecure && UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"SecureChannelFailure")) == UpdateFeed.Insecure &&
+            UpdateFeed.CauseOf(new UpdateHttp.Failure("network",0,"NameResolutionFailure")) == UpdateFeed.Offline && UpdateFeed.CauseOf(new UpdateHttp.Failure("timeout",0,"Timeout")) == UpdateFeed.Slow &&
+            UpdateFeed.CauseOf(new UpdateHttp.Failure("status",407,"HTTP 407")) == UpdateFeed.Offline && UpdateFeed.CauseOf(new UpdateHttp.Failure("short",200,"1 of 2 bytes")) == UpdateFeed.Offline,
+            "a refused certificate, an unknown name, a proxy, a slow answer and a cut one");
+        foreach (string code in Locale.Codes) {
+            var words = new Locale(code,code).Strings;
+            Need(UpdateFeed.Causes.All(c => words.ContainsKey("updateWhy." + c)) && Preferences.UpdateChannels.All(c => words.ContainsKey("updateChannel." + c) && words.ContainsKey("updateChannelHint." + c)),
+                code + ": a sentence for each reason and each channel");
+        }
+    }
+    static void Choices(string root) {
+        string current = Product.Version, newer = Newer(current);
+        var noise = new byte[400000];
+        new Random(7).NextBytes(noise);
+        var tree = Tree(newer,true);
+        tree["native/large.dll"] = noise;
+        var release = Make(new Published { Version = newer, Files = Listed(tree,true) });
+        Server server = null;
+        using (server = new Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(ReleaseJson(server,release)) : Serve(asked,new[]{release}))) {
+            var f = Prepare(root,"feed-choices",server);
+            string part = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName + ".part");
+            int moved = 0;
+            Func<bool,bool,FeedResult> check = (fetch,stop) => { moved = 0; server.Forget(); return UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = current, Channel = "stable",
+                Manual = true, Fetch = (version,aside) => fetch, Progress = (version,got,size) => moved++, Stop = () => stop && moved > 0 }); };
+            var r = check(false,false);
+            Need(r.Outcome == UpdateFeed.Available && r.Version == newer && r.Cause == null && r.Have == 0 && !Zips(server) && f.Store.Load() == null && !File.Exists(part),"a release the player has not asked for: named, not downloaded: " + Said(r));
+            r = check(true,true);
+            long have = r.Have;
+            Need(r.Outcome == UpdateFeed.Stopped && r.Error == null && have > 0 && have < release.Zip.Length && File.Exists(part) && new FileInfo(part).Length == have,"a download stopped by the player: what arrived stays: " + have + ", " + Said(r));
+            r = check(false,false);
+            Need(r.Outcome == UpdateFeed.Available && r.Have == have && !Zips(server),"the part already there named: " + r.Have + ", " + Said(r));
+            r = check(true,false);
+            Need(r.Outcome == UpdateFeed.Staged && f.Store.Ready(release.Tag) != null && server.Seen.Any(s => s.Range == "bytes=" + have.ToString(CultureInfo.InvariantCulture) + "-"),"asked again: resumed where it stopped: " + Said(r));
+            r = check(false,false);
+            Need(r.Outcome == UpdateFeed.Staged && !Zips(server),"a downloaded version is offered whatever the choice: " + Said(r));
+
+            var record = f.Store.Load();
+            record.state = "rolledback"; f.Store.Save(record);
+            server.Forget();
+            r = Check(f);
+            Need(r.Outcome == UpdateFeed.Available && r.Cause == UpdateFeed.Undone && !Zips(server),"a version undone after its start waits for the player: " + r.Cause + ", " + Said(r));
+        }
+        var prefs = new Preferences();
+        Need(prefs.updateChannel == null && prefs.updateDownload && UpdateFeed.ChannelFor("1.2.8",prefs) == "stable" && UpdateFeed.ChannelFor("1.3.0-test.2",prefs) == "testers","no channel chosen: the installed version's own");
+        foreach (string name in Preferences.UpdateChannels) {
+            prefs.TakeChannel(name);
+            Need(UpdateFeed.ChannelFor("1.2.8",prefs) == name && UpdateFeed.ChannelFor("1.3.0-test.2",prefs) == name && Preferences.PreviewChannel(prefs.channel) == (name != "stable") &&
+                Preferences.Channels.Contains(prefs.channel),"the channel chosen in Settings: " + name);
+        }
     }
     static void Settled(Fixture f,Server server,string problem) {
         for (int i = 0; i < 2; i++) {
@@ -489,7 +561,11 @@ internal static class UpdateFeedChecks {
         KeptVersion.Leave(f.Store,release.Version,f.Current);
         server.Forget();
         var r = Check(f);
-        Need(r.Outcome == UpdateFeed.Skipped && r.Error == null && r.Version == release.Version && server.Seen.Count == 1 && f.Store.Load() == null,"the version the player went back from, from an automatic check: " + Said(r));
+        Need(r.Outcome == UpdateFeed.Available && r.Cause == UpdateFeed.Left && r.Error == null && r.Version == release.Version && !Zips(server) && f.Store.Load() == null,
+            "the version the player went back from, from an automatic check: " + r.Cause + ", " + Said(r));
+        bool told = false;
+        r = UpdateFeed.Check(new UpdateFeed.Options { Source = f.Source, Store = f.Store, Current = f.Current, Channel = "stable", Fetch = (version,aside) => { told = aside; return !aside; } });
+        Need(r.Outcome == UpdateFeed.Available && told && !Zips(server),"the window told that the version was left: " + Said(r));
         r = Check(f,manual: true);
         Need(r.Outcome == UpdateFeed.Staged && r.Version == release.Version,"the version the player went back from, from Check now: " + Said(r));
         publish();
@@ -631,8 +707,9 @@ internal sealed partial class Shell {
 
                 shell.page = "settings"; shell.section = "updates"; shell.current = null;
                 shell.RenderPage(false); Pump(() => false,200);
-                var toggle = Logical(shell.stage).OfType<System.Windows.Controls.CheckBox>().FirstOrDefault(c => NameOf(c) == shell.T("updateAuto"));
-                need(toggle != null && toggle.IsChecked == false,"Check for updates automatically, off as saved");
+                Func<string,System.Windows.Controls.RadioButton> choice = key => Logical(shell.stage).OfType<System.Windows.Controls.RadioButton>().FirstOrDefault(c => (c.Content as string) == shell.T(key));
+                need(choice("updateChoice.none") != null && choice("updateChoice.none").IsChecked == true && choice("updateChannel.stable") != null && choice("updateChannel.stable").IsChecked == true,
+                    "New versions on Do not check and the Stable channel, as saved");
                 var restart = Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T("updateRestart"));
                 need(restart != null,"Restart now on the Updates page");
 
@@ -646,22 +723,27 @@ internal sealed partial class Shell {
                 need(asked == release.Tag,"the game closed: the existing helper applies the staged update (" + (asked ?? "none") + ")");
 
                 shell.feedReady = null;
-                shell.playing = true;
                 var shown = shell.feedToast;
+                shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "staged", Fresh = true, When = DateTime.UtcNow },false);
+                need(shell.feedToast == shown && LogicalTexts(shell.stage).Contains(shell.T("updateReadyTitle",newer)),"a release staged while the Updates page is open: the page says it, no prompt over it");
+                shell.page = "library"; shell.RenderPage(false);
+                shell.feedReady = null;
+                shell.playing = true;
                 shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "staged", Fresh = true, When = DateTime.UtcNow },false);
                 need(shell.feedToast == shown && shell.feedReady == newer,"a release staged during a game: no prompt while it runs");
                 shell.playing = false;
                 Pump(() => shell.feedToast != shown && shell.feedToast != null && shell.feedToast.Parent != null,9000);
                 need(shell.feedToast != shown && shell.feedToast != null && shell.feedToast.Parent != null,"a release staged during a game: the restart offered once it closes");
 
-                toggle.IsChecked = true;
-                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                shell.page = "settings"; shell.section = "updates"; shell.RenderPage(false); Pump(() => false,200);
+                choice("updateChoice.download").IsChecked = true;
                 Pump(() => shell.feedChecks == 1 && !shell.feedRunning,15000);
                 Func<int> releasesAsked = () => server.Seen.Count(s => s.Path.EndsWith("/releases/latest",StringComparison.Ordinal));
                 Func<int> notesAsked = () => server.Seen.Count(s => s.Path == release.Folder + Changelog.CacheName);
                 need(server.Seen.Count == releasesAsked() + notesAsked(),"only the release and its notes asked (" + String.Join(" | ",server.Seen.Select(s => s.Path)) + ")");
                 need(shell.prefs.updateChecks && shell.feedChecks == 1 && releasesAsked() == 1 && notesAsked() == 1 && shell.feedResult.Outcome == UpdateFeed.Staged,
                     "turned on: one check at once (" + (shell.feedResult == null ? "none" : shell.feedResult.Line) + ")");
+                need(shell.prefs.updateDownload && shell.UpdateWaiting == newer,"the version that waits, for the rail");
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => false,300);
                 need(shell.feedChecks == 1,"back to the window within a minute: no second check");
@@ -675,11 +757,59 @@ internal sealed partial class Shell {
                     shell.UpdateOnStart();
                     need(LogicalTexts(shell.toastHost).Any(t => t.EndsWith(" " + pair.Value,StringComparison.Ordinal)) && UpdateStore.Current.Load().reason == null,"an update that was not installed says what to do: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
                 }
+                FeedStates(shell,newer,need);
                 shell.Close();
             }
         }
         Console.WriteLine("updateFeedShell: checks off by the switch (none at start or on return), a staged update offered at start, applied by the helper only once the game closed, " +
-            "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, a 10-minute timer");
+            "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, a 10-minute timer, " +
+            "each state said once with its button, the pace of a download, a download cancelled and left alone");
+    }
+
+    static void FeedStates(Shell shell,string newer,Action<bool,string> need) {
+        shell.feedReady = null;
+        Func<FeedResult,FeedView> after = r => { r.Line = "test"; r.When = DateTime.UtcNow; shell.feedReady = null; shell.FeedDone(r,false); return shell.FeedNow(); };
+        Func<string,System.Windows.Controls.Button> button = key => Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T(key));
+        var now = after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
+        need(now.Phase == FeedPhase.Available && now.Line == null && shell.UpdateWaiting == newer && button("updateDownload") != null && button("updateCheckNow") == null,"available: Download and nothing else");
+        now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 12L << 20 });
+        need(now.Phase == FeedPhase.Available && now.Line == shell.T("updatePartly",shell.Size(12L << 20)),"stopped: what is already here: " + now.Line);
+        need(after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer, Cause = UpdateFeed.Undone }).Line == shell.T("updateUndone") &&
+            after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer, Cause = UpdateFeed.Left }).Line == shell.T("updateLeft"),"why a version is not downloaded by itself");
+        now = after(new FeedResult { Outcome = UpdateFeed.Absent, Version = newer });
+        need(now.Phase == FeedPhase.Absent && shell.UpdateWaiting == null && button("updateCheckNow") != null,"announced without its files: nothing waits yet");
+        now = after(new FeedResult { Outcome = UpdateFeed.Refused, Version = newer, Error = new Problem("updateUntrusted") });
+        need(now.Phase == FeedPhase.Refused && now.Line == shell.T("updateUntrusted") && shell.UpdateWaiting == null,"refused: the reason");
+        now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateFolderUnwritable","C:\\Coroq","denied") });
+        need(now.Phase == FeedPhase.Unwritable && now.Line.Contains("C:\\Coroq") && shell.UpdateWaiting == newer,"a folder it cannot write to: the version and the folder");
+        foreach (string cause in UpdateFeed.Causes) {
+            now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
+            need(now.Phase == FeedPhase.Unreachable && now.Line.StartsWith(shell.T("updateWhy." + cause),StringComparison.Ordinal) && now.Line.Contains(Product.Version) &&
+                now.Page == (cause == UpdateFeed.Login || cause == UpdateFeed.Hidden) && LogicalTexts(shell.stage).Contains(now.Title),"unreachable (" + cause + "): " + now.Line);
+        }
+        need(after(new FeedResult { Outcome = UpdateFeed.Current }).Phase == FeedPhase.Current && LogicalTexts(shell.stage).Contains(shell.T("updateUpToDate",Product.Version)),"up to date");
+
+        var began = DateTime.UtcNow.AddSeconds(-10);
+        shell.feedResult = null; shell.feedRunning = true;
+        need(shell.FeedNow().Phase == FeedPhase.Checking,"checking");
+        shell.FeedProgress(newer,10L << 20,50L << 20,began);
+        need(shell.FeedAmount(began.AddSeconds(1)) == shell.T("updateAmount",shell.Size(10L << 20),shell.Size(50L << 20)),"a download that just began: no time left yet");
+        shell.FeedProgress(newer,30L << 20,50L << 20,began.AddSeconds(10));
+        need(shell.FeedAmount(began.AddSeconds(10)) == shell.T("updateAmountLeft",shell.Size(30L << 20),shell.Size(50L << 20),shell.Duration(10)),"the time left at the pace measured: " + shell.FeedAmount(began.AddSeconds(10)));
+        now = shell.FeedNow();
+        need(now.Phase == FeedPhase.Downloading && Math.Abs(now.Fraction - 0.6) < 0.001 && button("cancel") != null && shell.UpdateWaiting == newer,"downloading: how much, and Cancel");
+        button("cancel").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        now = shell.FeedNow();
+        need(shell.feedHeld == newer && now.Phase == FeedPhase.Available && now.Ending && button("updateDownload") != null && !button("updateDownload").IsEnabled,"cancelled: Download again once the last request ended");
+        shell.FeedProgress(newer,50L << 20,50L << 20,began.AddSeconds(12));
+        need(shell.FeedNow().Ending,"a late answer changes nothing");
+        now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 30L << 20 });
+        need(!shell.feedRunning && !now.Ending && button("updateDownload").IsEnabled,"ended: Download offered");
+        shell.feedRunning = true;
+        shell.FeedProgress(newer,50L << 20,50L << 20,DateTime.UtcNow);
+        need(shell.FeedNow().Phase == FeedPhase.Preparing,"everything arrived: its files are checked");
+        shell.feedRunning = false; shell.feedResult = null; shell.feedHeld = null;
+        need(shell.FeedNow().Phase == FeedPhase.Idle && shell.UpdateWaiting == null,"nothing known yet");
     }
 }
 }

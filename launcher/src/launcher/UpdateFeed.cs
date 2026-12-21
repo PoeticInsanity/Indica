@@ -124,8 +124,13 @@ internal static class UpdateHttp {
             response.Close();
             Uri next;
             if (hop >= Hops || location == null || !Uri.TryCreate(url,location,out next)) throw new Failure("redirect",code,"redirect");
+            if (SignIn(url,next)) throw new Failure("login",code,"sign-in page");
             url = next;
         }
+    }
+    static bool SignIn(Uri from,Uri to) {
+        return to.Scheme == from.Scheme && to.Port == from.Port && String.Equals(to.Host,from.Host,StringComparison.OrdinalIgnoreCase) &&
+            to.AbsolutePath.EndsWith("/user/login",StringComparison.OrdinalIgnoreCase);
     }
     static int Chunk(Stream input,byte[] buffer) {
         try { return input.Read(buffer,0,buffer.Length); }
@@ -295,8 +300,9 @@ internal sealed class FeedState {
 }
 
 internal sealed class FeedResult {
-    internal string Outcome, Version, Line, NotesLine;
+    internal string Outcome, Version, Line, NotesLine, Cause;
     internal Exception Error;
+    internal long Have;
     internal bool Fresh, Notes;
     internal DateTime When;
 }
@@ -304,7 +310,9 @@ internal sealed class FeedResult {
 internal static class UpdateFeed {
     internal const string Switch = "COROQ_LAUNCHER_UPDATES", SumsName = "SHA256SUMS.txt";
     internal const string Off = "off", Unreachable = "unreachable", Current = "current", Staged = "staged", Refused = "refused", Unwritable = "unwritable",
-        Skipped = "skipped", Absent = "absent", Busy = "busy";
+        Skipped = "skipped", Absent = "absent", Busy = "busy", Available = "available", Stopped = "stopped";
+    internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Server = "server", Answer = "answer", Undone = "undone", Left = "left";
+    internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Server,Answer };
     internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1);
@@ -315,6 +323,9 @@ internal static class UpdateFeed {
     internal static string ChannelFor(string version,bool preview) {
         string word = Shell.ChannelOf(version);
         return word == "stable" && preview ? "beta" : word;
+    }
+    internal static string ChannelFor(string version,Preferences prefs) {
+        return prefs.updateChannel ?? ChannelFor(version,Preferences.PreviewChannel(prefs.channel));
     }
     internal static bool Accepts(string channel,string release) {
         if (release == null) return false;
@@ -331,13 +342,36 @@ internal static class UpdateFeed {
         internal long Most = MostPackage;
         internal Action<string,long,long> Progress;
         internal Func<bool> Stop;
+        internal Func<string,bool,bool> Fetch;
     }
 
     static FeedResult Done(FeedResult r,string outcome,string version,string line,Exception error = null) {
         r.Outcome = outcome; r.Version = version; r.Line = line; r.Error = error;
         return r;
     }
+    static FeedResult Failed(FeedResult r,UpdateHttp.Failure e,string version,string line) {
+        r.Cause = CauseOf(e);
+        return Done(r,Unreachable,version,line);
+    }
     static string Why(UpdateHttp.Failure e) { return e.Kind == "status" ? e.Message : e.Kind + ", " + e.Message; }
+    internal static string CauseOf(UpdateHttp.Failure e) {
+        switch (e.Kind) {
+            case "login": return Login;
+            case "timeout": return Slow;
+            case "network": return e.Message == "TrustFailure" || e.Message == "SecureChannelFailure" ? Insecure : Offline;
+            case "short": return Offline;
+            case "status":
+                if (e.Status == 401 || e.Status == 403) return Login;
+                if (e.Status == 404) return Hidden;
+                if (e.Status == 407) return Offline;
+                return e.Status == 429 || e.Status >= 500 ? Server : Answer;
+            default: return Answer;
+        }
+    }
+    static long Begun(string zip) {
+        try { var part = new FileInfo(zip + ".part"); return part.Exists ? part.Length : 0; }
+        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return 0; }
+    }
 
     internal static FeedResult Check(Options o) {
         var result = new FeedResult { When = DateTime.UtcNow };
@@ -361,12 +395,13 @@ internal static class UpdateFeed {
         bool same = !o.Manual && state != null && state.source == o.Source.Text && state.channel == o.Channel && state.launcher == o.Current && state.outcome == Current;
         UpdateHttp.Reply reply;
         try { reply = UpdateHttp.Get(o.Source.Releases(o.Channel == "stable"),ApiLimit,same ? state.etag : null,same ? state.modified : null,o.Source.Api,o.Source.Redirect); }
-        catch (UpdateHttp.Failure e) { return Done(result,Unreachable,null,"no update reachable at " + o.Source.Text + " (" + Why(e) + ")"); }
+        catch (UpdateHttp.Failure e) { return Failed(result,e,null,"no update reachable at " + o.Source.Text + " (" + Why(e) + ")"); }
         if (reply.Status == 304) return Done(result,Current,null,"up to date (" + o.Current + ", " + o.Channel + ", not modified)");
         List<FeedRelease> releases;
         try { releases = FeedRelease.Parse(reply.Body); }
         catch (Exception e) {
             if (!(e is ArgumentException || e is InvalidOperationException || e is DecoderFallbackException)) throw;
+            result.Cause = Answer;
             return Done(result,Unreachable,null,"the answer of " + o.Source.Text + " is not a release list");
         }
         var best = releases.Where(r => !r.Draft && Accepts(o.Channel,r.Channel) && r.Number > current).OrderByDescending(r => r.Number).FirstOrDefault();
@@ -380,11 +415,9 @@ internal static class UpdateFeed {
         var known = o.Store.Load();
         if (known != null && known.tag == tag && known.state == "staged" && known.from == o.Current && o.Store.Ready(tag) != null) return Done(result,Staged,version,"Coroq " + version + " is downloaded and checked");
         if (known != null && (known.state == "applying" || known.state == "applied")) return Done(result,Skipped,version,"an update is being applied");
-        if (known != null && known.tag == tag && !o.Manual && known.reason != "damaged" && (known.state == "rolledback" || known.state == "reported"))
-            return Done(result,Skipped,version,"Coroq " + version + " was undone after it started; it is downloaded again only from Check now");
+        string aside = known != null && known.tag == tag && known.reason != "damaged" && (known.state == "rolledback" || known.state == "reported") ? Undone :
+            KeptVersion.Left(o.Store,o.Current) == version ? Left : null;
         if (VersionSwitch.Underway(o.Store)) return Done(result,Skipped,version,"a switch to a kept version is under way");
-        if (!o.Manual && KeptVersion.Left(o.Store,o.Current) == version)
-            return Done(result,Skipped,version,"the player went back from Coroq " + version + "; it is downloaded again only from Check now");
         try { Files.Probe(o.Store.Install,"updateFolderUnwritable"); }
         catch (Problem e) { return Done(result,Unwritable,version,"Coroq " + version + " is out, but the installation folder is not writable",e); }
 
@@ -395,18 +428,23 @@ internal static class UpdateFeed {
                 return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + SumsName + " on the " + UpdateSource.Branch + " branch");
             if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect")
                 return Done(result,Refused,version,SumsName + " of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updateUntrusted"));
-            return Done(result,Unreachable,version,SumsName + " of Coroq " + version + " is not reachable (" + Why(e) + ")");
+            return Failed(result,e,version,SumsName + " of Coroq " + version + " is not reachable (" + Why(e) + ")");
         }
         if (sha == null) return Done(result,Refused,version,SumsName + " of Coroq " + version + " gives no single SHA-256 for " + name,new Problem("updateUntrusted"));
         if (!o.Manual && state != null && state.outcome == Refused && state.source == o.Source.Text && state.launcher == o.Current && state.tag == tag && state.sha == sha)
             return Done(result,Refused,version,"the package of Coroq " + version + " was refused before (" + state.when + "); the same one is downloaded again only from Check now",
                 new Problem(state.problem == "updateUntrusted" ? "updateUntrusted" : "updatePackage"));
 
+        string folder = o.Store.Folder(tag), downloads = Path.Combine(folder,"download"), zip = Path.Combine(downloads,name);
+        if (!UpdateStore.Enabled) throw new Problem("updatesUnavailable");
+        if (!(o.Fetch == null ? o.Manual || aside == null : o.Fetch(version,aside != null))) {
+            result.Have = Begun(zip); result.Cause = aside;
+            return Done(result,Available,version,"Coroq " + version + (aside == Undone ? " was undone after it started" : aside == Left ? " was left for " + o.Current : " is out") +
+                "; its download waits for the player");
+        }
         o.Store.Begin(tag);
-        string folder = o.Store.Folder(tag), downloads = Path.Combine(folder,"download");
         Files.NoLinks(downloads);
         Directory.CreateDirectory(downloads);
-        string zip = Path.Combine(downloads,name);
         if (File.Exists(zip) && (new FileInfo(zip).Length > o.Most || Updater.HashFile(zip) != sha)) File.Delete(zip);
         for (bool again = false; !File.Exists(zip); again = true) {
             long left = 0;
@@ -419,13 +457,15 @@ internal static class UpdateFeed {
                 Drop(zip + ".part");
                 throw Updater.NoRoom(downloads,left + FormerFolders.Margin);
             } catch (UpdateHttp.Failure e) {
+                result.Have = Begun(zip);
+                if (e.Kind == "stopped") return Done(result,Stopped,version,"the download of Coroq " + version + " was stopped at " + (result.Have >> 20).ToString(CultureInfo.InvariantCulture) + " MB; the next one resumes it");
                 if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") {
                     Drop(zip + ".part");
                     return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
                 }
                 if (e.Kind == "status" && e.Status == 404)
                     return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + name + " on the " + UpdateSource.Branch + " branch");
-                return Done(result,Unreachable,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
+                return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
             }
         }
         if (Updater.HashFile(zip) != sha) {

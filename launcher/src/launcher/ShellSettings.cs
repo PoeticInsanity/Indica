@@ -497,13 +497,6 @@ internal sealed partial class Shell {
         if (sectionHost == null || (page == "details" && detailsTab != "settings")) { RenderPage(false); return; }
         var content = Section(); sectionHost.Child = content;
     }
-    void UpdatesSection(Panel panel) {
-        var card = Card(panel,T("updates"),null);
-        Row(card,T("installedVersion","v" + Product.Version),null);
-        FeedRows(card);
-        KeptRow(card);
-    }
-
     void DiagnosticsSection(Panel panel) {
         var card = Card(panel,T("diagnostics"),T("diagnosticsHint"));
         Row(card,T("exportDiagnostics"),T("reportUnavailable"),ExportButton());

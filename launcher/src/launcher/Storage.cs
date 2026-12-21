@@ -279,7 +279,9 @@ internal sealed class Preferences {
     public string console { get; set; }
     public string goal { get; set; }
     public string channel { get; set; }
+    public string updateChannel { get; set; }
     public bool updateChecks { get; set; }
+    public bool updateDownload { get; set; }
     public string sort { get; set; }
     public bool sessionLog { get; set; }
     public bool journal { get; set; }
@@ -343,11 +345,12 @@ internal sealed class Preferences {
             !path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) return false;
         try { return Path.IsPathRooted(path) && Path.GetFullPath(path) == path; } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
-    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"};
+    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"}, UpdateChannels = {"stable","beta","testers"};
     internal static bool PreviewChannel(string channel) { return channel == "preview"; }
+    internal void TakeChannel(string name) { updateChannel = name; channel = name == "stable" ? "stable" : "preview"; }
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
-        theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; sort = "recent";
+        theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
         sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>();
         profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Coroq");
@@ -382,6 +385,7 @@ internal sealed class Preferences {
         if (console == null) console = "series-x";
         goal = GraphicsGoal.Clean(goal);
         channel = channel == "preview" || channel == "beta" ? "preview" : "stable";
+        if (!UpdateChannels.Contains(updateChannel)) updateChannel = null;
         if (sort == null) sort = "recent";
         if (library == null) library = new List<GameEntry>();
         mods = Mods.Clean(mods);
