@@ -193,7 +193,7 @@ coroq-cli changelog --help --lang en
 
 `changelog` cherche la version installée, exactement. Si cette version est absente, il rend la première version du cache
 (la plus récente d’abord). Une version donnée doit correspondre exactement. Utilisez `X.Y.Z` ou `X.Y.Z-test.N`, sans `v` devant.
-La commande vérifie de nouveau la signature et le canal à chaque lecture. Elle ne télécharge jamais de notes et n’écrit jamais dans le cache.
+La commande vérifie de nouveau le format et le canal à chaque lecture. Elle ne télécharge jamais de notes et n’écrit jamais dans le cache.
 Une demande venue d’un agent passe les vérifications habituelles des lectures, y compris l’exigence de session. La commande n’existe
 que dans la ligne de commande. Le [guide MCP](mcp.fr.md) liste les outils et les ressources offerts aux agents.
 
@@ -204,11 +204,11 @@ version rendue, la date et la langue réelle, suivies des sections non vides. L�
 `--json` émet un événement `changelog` avec `schema`, `command`, `version`, `date` (AAAA-MM-JJ ou null), `language`
 (`und` pour une balise non reconnue) et `groups`. Chacun de `new`, `improved`, `fixed` et `known` est un tableau de 40
 entrées au plus, de 400 caractères au plus chacune. Les liens sont masqués et les lignes contenant des séparateurs de chemin sont omises.
-L’événement final `result` répète la version rendue. Ni points forts, ni images, ni enveloppe signée ne sont inclus.
+L’événement final `result` répète la version rendue. Ni points forts ni images ne sont inclus.
 
 Un échec d’accès au profil rend 1. Des arguments invalides rendent 2. Un cache absent, une version absente ou aucune note
 utilisable rend 3 (`not_found`).
-Une signature invalide, un cache mal formé ou un mauvais canal rend 6, sans notes. Le même code couvre un cache
+Un cache mal formé ou un mauvais canal rend 6, sans notes. Le même code couvre un cache
 trop gros (`too_large`), un lien (`outside_root`) ou une version en cache invalide (`bad_id`).
 Avec `COROQ_CLI_CHANGELOG=0`, la commande disparaît de la liste, de l’aide et du schéma, et est refusée comme inconnue.
 Elle est activée par défaut.
@@ -288,7 +288,7 @@ La liste des valeurs de `reason_id` est fermée :
 | `not_found` | Pas de passage, de capture, de profil, de séance, de jeu ou de notes de version en cache de ce nom. |
 | `bad_id` | Pas un identifiant de ce genre. |
 | `outside_root` | Un chemin hors du dossier de Coroq, ou passant par un lien. |
-| `too_large` | Un fichier au-dessus de sa limite (résultats 2 Mo, une image 16 Mo, une entrée 64 Ko, des notes de version signées 4 Mio). |
+| `too_large` | Un fichier au-dessus de sa limite (résultats 2 Mo, une image 16 Mo, une entrée 64 Ko, des notes de version 2 Mio). |
 | `not_comparable` | Deux passages d’un autre parcours, d’une autre sauvegarde, version, pilote, console ou sortie. |
 | `no_job` | Aucune tâche d’agent en cours. |
 | `profile_changes_disabled` | `COROQ_CLI_PROFILE_CHANGES=0` : les changements de profil et de réglages sont refusés avant toute question. |

@@ -187,7 +187,7 @@ coroq-cli changelog --help --lang en
 
 `changelog` looks for the exact installed version. If that version is absent, it returns the first release in the cache
 (newest first). An explicit version must match exactly. Use `X.Y.Z` or `X.Y.Z-test.N` without a leading `v`.
-The command checks the signature and channel again on each read. It never downloads notes or writes the cache.
+The command checks the format and channel again on each read. It never downloads notes or writes the cache.
 An agent-origin request passes the usual read checks, including the session requirement. The command is available
 only on the CLI. The [MCP guide](mcp.md) lists the tools and resources available to agents.
 
@@ -198,11 +198,11 @@ version, date and actual language, followed by nonempty sections. The help is av
 `--json` emits a `changelog` event with `schema`, `command`, `version`, `date` (YYYY-MM-DD or null), `language`
 (`und` for an unrecognized tag) and `groups`. Each of `new`, `improved`, `fixed` and `known` is an array of up to
 40 entries of at most 400 characters each. Links are masked and lines containing path separators are omitted.
-The final `result` event repeats the returned version. No highlights, images or signed envelope are included.
+The final `result` event repeats the returned version. No highlights or images are included.
 
 Profile access failures return 1. Invalid arguments return 2. A missing cache, an absent release or no usable notes
 returns 3 (`not_found`).
-An invalid signature, malformed cache or wrong channel returns 6 without notes. The same code covers an
+A malformed cache or wrong channel returns 6 without notes. The same code covers an
 oversized cache (`too_large`), a link (`outside_root`) or an invalid cached version (`bad_id`).
 Set `COROQ_CLI_CHANGELOG=0` to remove the command from the list, help and schema and reject it as unknown.
 It is enabled by default.
@@ -281,7 +281,7 @@ The list of `reason_id` values is closed:
 | `not_found` | No such run, capture, profile, session, game or cached release notes. |
 | `bad_id` | Not an id of its kind. |
 | `outside_root` | A path outside the Coroq folder, or through a link. |
-| `too_large` | A file over its cap (results 2 MB, an image 16 MB, an input 64 KB, a signed changelog 4 MiB). |
+| `too_large` | A file over its cap (results 2 MB, an image 16 MB, an input 64 KB, a changelog 2 MiB). |
 | `not_comparable` | Two runs of another route, save, version, driver, console or output. |
 | `no_job` | No agent job under way. |
 | `profile_changes_disabled` | `COROQ_CLI_PROFILE_CHANGES=0`: profile and settings changes refused before any question. |

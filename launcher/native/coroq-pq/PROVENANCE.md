@@ -1,8 +1,8 @@
 # coroq_pq.dll: provenance
 
-Native library of the launcher for kvsig1 (signed requests) and the `pq1` update key: Ed25519 and ML-DSA-65 (FIPS 204)
-installation keys, hybrid signature (64 + 3309 bytes), verification of both halves, kid
-(SHA-384). The code of this crate is by the Coroq contributors (GPL-3.0-or-later). All the cryptography comes from AWS-LC, through
+Native library of the launcher's tester builds, which check their build claim with it: Ed25519 and ML-DSA-65
+(FIPS 204) keys, hybrid signature (64 + 3309 bytes), verification of both halves, kid (SHA-384). The code of this
+crate is by the Coroq contributors (GPL-3.0-or-later). All the cryptography comes from AWS-LC, through
 the crates below, unmodified.
 
 ## Crates (versions and sums from `Cargo.lock`, checked against the `.crate` archives)

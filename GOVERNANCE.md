@@ -21,7 +21,7 @@ who has been inactive for six months returns to contributor and may come back at
 - **Larger changes** (new features, architecture, new dependencies, changes to defaults) start as an issue. They are
   decided by lazy consensus among maintainers: a proposal stands when no maintainer objects within five working days.
 - **Reserved decisions** need the project lead's approval: the license and the additional terms in `NOTICE`, the
-  brand and visual identity, distribution and update signing, the security policy, the [asset policy](engine/docs/asset-policy.md),
+  brand and visual identity, distribution and updates, the security policy, the [asset policy](engine/docs/asset-policy.md),
   and the release schedule.
 - When consensus fails, the project lead decides and records the reason in the issue.
 
@@ -37,10 +37,11 @@ who has been inactive for six months returns to contributor and may come back at
 
 - Coroq follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. Pre-releases carry `-beta.N` or
   `-test.N`.
-- Every release is an annotated `vX.Y.Z` tag on `main` (or on its `release/X.Y` branch), signed by the maintainer who
-  publishes it. Tags are never moved or deleted.
+- Every release is an annotated `vX.Y.Z` tag on `main` (or on its `release/X.Y` branch), created by the owner's
+  account, the only one allowed to create `v*` tags. Tags are never moved or deleted.
 - Channels: stable, beta (`-beta.N`) and testers (`-test.N`).
-- Only the project lead holds the update signing keys; a release is published only once its update manifest is signed.
+- Only the owner's account can push the `downloads` branch, where the launcher finds each release's update files; a
+  release goes online once its files are there.
 - The steps of a release are in [CONTRIBUTING.md](CONTRIBUTING.md#release-process); its changes go into
   [CHANGELOG.md](CHANGELOG.md).
 

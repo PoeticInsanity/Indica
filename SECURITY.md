@@ -46,9 +46,11 @@ In scope: the code in this repository and the packages built from it.
 
 - **Coroq's programs:** the launcher (`Coroq.exe`, `coroq-desktop.exe`), `coroq-cli`, the engine (`coroq-engine.exe`,
   `coroq-watch.exe`), Coroq Setup and the installer, and their native libraries (`coroq_pq.dll`, `coroq_simd.dll`).
-- **Update signatures.** The launcher verifies every update manifest against the publisher's keys, Ed25519 and the
-  hybrid `pq1` key (Ed25519 and ML-DSA-65), before it installs or switches to a version. An update found online must
-  carry both signatures. Any way to make it accept a package that the publisher did not sign is in scope.
+- **Updates.** The launcher installs an update only from the protected `downloads` branch of the Coroq repository,
+  at the path built from the release's tag, once the package matches the SHA-256 listed beside it in `SHA256SUMS.txt`
+  and its entries match its own file list. Only the owner's account can push that branch or create `v*` tags. Any way
+  to make the launcher install files that are not the ones on that branch for that version, to follow a release's
+  asset links or text, or to go back to an older version from the forge is in scope.
 - **The local MCP server** (`coroq-cli mcp`). It talks over standard input and output only and opens no network
   listener or socket. In scope: any way to make it listen on the network, to change settings, saves, mods or files
   without the player's consent dialog, or to read outside the Coroq folder (`%APPDATA%\Coroq`).

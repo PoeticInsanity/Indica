@@ -16,7 +16,7 @@ it, what to check before asking for review, and how a release is made. Everyone 
 2. **One engine on the graphics card at a time.** Never run two engines, two benchmarks or a benchmark and the game at
    once on the same card.
 3. **Bugs before features.** A known defect in the area you touch is fixed before new work lands there.
-4. **Secrets stay out.** Signing keys, tokens and personal data never enter the repository, a log or an issue.
+4. **Secrets stay out.** Tokens, passwords, private keys and personal data never enter the repository, a log or an issue.
 5. **Discuss first.** For anything larger than a fix, open an issue (feature request form) and agree on the approach
    before writing the code.
 
@@ -222,27 +222,46 @@ releases without a suffix go to the stable channel.
    [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py), then Coroq Setup and the installer
    with [`launcher/scripts/build_setup.py`](launcher/scripts/build_setup.py) and
    [`launcher/installer/build_installer.py`](launcher/installer/build_installer.py).
-6. **Sign.** The update manifest is signed with the publisher's keys: Ed25519 and the hybrid `pq1` key
-   (Ed25519 and ML-DSA-65). The launcher refuses an update that is not signed. The keys never enter the repository.
-7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated; signed by the maintainer who
-   publishes), then publish the forge release with the packages, their SHA-256 sums and the release notes.
-8. **Online update.** Attach the release's update files to the forge release: `Coroq-X.Y.Z-update.zip`, which holds
-   every file of the portable package at its path, and `coroq-update.json`, the signed update information. The latter
-   is a JSON object whose `payload` is the Base64 of the update manifest (format 1: `product`, `channel`, `version`,
-   `sequence`, `published`, `expires`, `rollout`, then each file's `path`, `size`, `sha256` and `blob_size`, and the
-   `package` with its `path`, `size` and `sha256`), and whose `signatures` hold the `k1` Ed25519 signature of the
-   payload and the `pq1` signature of `kvupd-pq1\0` followed by the payload. Files over 95 MB are refused by the
-   forge's proxy: they go to the `downloads` branch under `vX.Y.Z/` and become external assets pointing at their
-   `raw/branch/downloads/vX.Y.Z/` URL. Attach `coroq-update.json` last.
+6. **Update files.** Build them from the portable package with `make-update.sh` (in the maintainers' release tools):
+   it writes `Coroq-X.Y.Z-update.zip`, which holds every file of the package at its path and nothing else (exactly
+   the list of its `coroq-files.json`), and `SHA256SUMS.txt`, one `<sha256>  <file>` line each for the update zip and,
+   when given, `CoroqSetup-X.Y.Z.exe` and `Coroq-X.Y.Z-windows-x64.zip`. `--dry-run` shows what it would write.
+7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated), then publish the forge release with
+   the release notes. Only the owner's account can create `v*` tags.
+8. **Downloads.** `attach-update.sh vX.Y.Z <dir>` pushes the files of step 6 to the `downloads` branch under
+   `vX.Y.Z/`, as one commit on top of the branch so that earlier versions stay, then adds them to the forge release
+   as external assets pointing at `https://github.com/EternalEXE/coroq/raw/branch/downloads/vX.Y.Z/<file>`.
+   `--dry-run` prints every command without running any. Until the files are there, launchers that find the release
+   wait quietly and take it at a later check.
+
+### Release layout
+
+```text
+downloads branch
+  vX.Y.Z/
+    SHA256SUMS.txt
+    Coroq-X.Y.Z-update.zip
+    CoroqSetup-X.Y.Z.exe
+    Coroq-X.Y.Z-windows-x64.zip
+```
+
+Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
+create `v*` tags. Collaborators with write access can create and edit releases and their assets, so the launcher takes
+nothing from a release but its tag: it never follows asset links or release text.
 
 The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
 window comes back (at most once a minute). Each channel reads these releases:
 
-| Launcher channel | Forge request | Releases taken | Manifest `channel` |
-| --- | --- | --- | --- |
-| stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` | `stable` |
-| beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` | `beta` for those pre-releases |
-| testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` | `testers` for those |
+| Launcher channel | Forge request | Releases taken |
+| --- | --- | --- |
+| stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` |
+| beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` |
+| testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` |
 
-The highest release above the running version wins. Its manifest must name the channel its release belongs to, carry
-both signatures, be unexpired, and list files that match the package; anything else is refused and nothing is staged.
+The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
+ignored. From its version alone the launcher builds the two addresses it reads, over HTTPS and with redirects kept on
+the forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for
+`Coroq-X.Y.Z-update.zip`, then the zip itself, resumed if it was cut and refused over 4 GiB. The zip must match that
+SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed
+programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the
+file list it built from the zip beside the staged files; the version kept for **Go back** is checked against it.
