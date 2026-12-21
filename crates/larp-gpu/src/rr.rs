@@ -244,8 +244,9 @@ fn preset_for(raw: &str, wine: bool, driver: impl FnOnce() -> Option<u32>) -> (u
         return (requested, None);
     }
     match (!wine).then(driver).flatten() {
+        None | Some(0) => (requested, None),
         Some(v) if v < PRESET_F_MIN_DRIVER => (PRESET_E, Some(v)),
-        _ => (requested, None),
+        Some(_) => (requested, None),
     }
 }
 
