@@ -100,13 +100,14 @@ internal static class KeptVersionChecks {
         f.Store.Publish(record);
         return record;
     }
+    static bool described;
     internal static string Update(Fixture f,string suite) {
         string tag = "v" + Newer;
         var record = Stage(f,tag);
         Need(suite,record.state == "staged" && record.from == f.Current,"the update prepared");
         Need(suite,!KeptVersion.Enabled || KeptVersion.Channel(Path.Combine(f.Store.Folder(tag),KeptVersion.StagedName),Newer) != null,
             "the release's channel file beside its download");
-        string outcome = Updater.Run(f.Store,record.tag,0,folder => { Updater.Confirm(f.Store,Newer); return f.Run("/c ping -n 2 127.0.0.1 >nul"); },TimeSpan.FromSeconds(30));
+        string outcome = Updater.Run(f.Store,record.tag,0,folder => { described = KeptVersion.Describe(f.Store,Newer); Updater.Confirm(f.Store,Newer); return f.Run("/c ping -n 2 127.0.0.1 >nul"); },TimeSpan.FromSeconds(30));
         Need(suite,outcome == "confirmed","the update confirmed: " + outcome);
         return record.backup;
     }
@@ -170,7 +171,56 @@ internal static class KeptVersionChecks {
                 !File.Exists(KeptVersion.InstalledPath(off.Store)),"the switch off: something kept");
             Need(suite,off.Store.Load().state == "done" && off.Holds(off.New),"the switch off: the update changed");
             Console.WriteLine("keptVersion: one version only, the clean and the shader cache leave it, COROQ_KEEP_PREVIOUS=0 keeps nothing");
+            Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
+            First(Path.Combine(root,"first"),suite);
+            Waiting(Path.Combine(root,"waiting"),suite);
         } finally { Environment.SetEnvironmentVariable(KeptVersion.Switch,saved); f.Restore(); }
+    }
+
+    static void First(string root,string suite) {
+        string self = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+        foreach (string at in new[]{"whole","a listed file missing","another version's program","the list missing","nowhere to write"}) {
+            var f = Prepare(Path.Combine(root,at.Replace("'","")),suite,false);
+            string installed = KeptVersion.InstalledPath(f.Store), desktop = Path.Combine(f.Install,ProductNames.Desktop);
+            File.Delete(installed);
+            if (at != "another version's program") File.Copy(self,desktop,true);
+            if (at == "a listed file missing") File.Delete(Path.Combine(f.Install,"shared.dll"));
+            if (at == "the list missing") File.Delete(Path.Combine(f.Install,UpdateManifest.FileList));
+            if (at == "nowhere to write") Directory.CreateDirectory(installed);
+            var before = KeptVersion.Relative(f.Install).ToDictionary(x => x,x => Updater.HashFile(Path.Combine(f.Install,x)),Files.Names);
+            Need(suite,!KeptVersion.Describe(f.Store,Newer) && !File.Exists(installed),at + ": a list written without an update");
+            string backup = Update(f,suite);
+            bool whole = at == "whole";
+            Need(suite,described == whole && (at == "the list missing" || f.Holds(f.New)) && f.Store.Load().state == "done" && !Directory.Exists(backup),at + ": listed " + described + ", the update " + f.Store.Load().state);
+            var kept = KeptVersion.Find(f.Install,Newer);
+            Need(suite,(kept != null) == whole && KeptVersion.Folders(f.Install).Count == (whole ? 1 : 0),at + ": kept " + (kept == null ? "nothing" : kept.Version));
+            if (!whole) continue;
+            Need(suite,kept.Version == f.Current && kept.Manifest.files.Count == before.Count - 1 && KeptVersion.Verify(kept,f.Install,Newer) != null,
+                at + ": the first version kept: " + kept.Manifest.files.Count + " files of " + before.Count);
+            var plan = VersionSwitch.Plan(f.Store,kept,Newer);
+            string back = VersionSwitch.Run(f.Store,plan.target,0,folder => { VersionSwitch.Confirm(f.Store,f.Current); return f.Run("/c ping -n 2 127.0.0.1 >nul"); },TimeSpan.FromSeconds(30));
+            var after = KeptVersion.Relative(f.Install).Where(x => !ProductNames.IsMarker(x.Split('\\')[0])).ToDictionary(x => x,x => Updater.HashFile(Path.Combine(f.Install,x)),Files.Names);
+            Need(suite,back == "done" && after.Count == before.Count && before.All(x => after.ContainsKey(x.Key) && after[x.Key] == x.Value),at + ": back to it: " + back);
+        }
+        Console.WriteLine(suite + ": a first installation, never updated online, kept too and put back whole; one that is not whole, or not what it says, is not");
+    }
+    static void Waiting(string root,string suite) {
+        var f = Prepare(root,suite,false);
+        var r = Stage(f,"v" + Newer);
+        string helper = Path.Combine(f.Store.Helper,ProductNames.Desktop);
+        Directory.CreateDirectory(f.Store.Helper);
+        File.Copy(Path.Combine(Environment.SystemDirectory,"cmd.exe"),helper,true);
+        using (var alive = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(helper,"/c ping -n 30 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true })) {
+            r.helper = alive.Id;
+            foreach (string state in new[]{"applied","confirmed","done"}) {
+                r.state = state; f.Store.Save(r);
+                Need(suite,KeptVersion.Settling(f.Store) == (state == "confirmed"),"the look for a kept version at " + state);
+            }
+            r.state = "confirmed"; f.Store.Save(r);
+            ProcessTree.Kill(alive,5000);
+            Need(suite,!KeptVersion.Settling(f.Store),"the look for a kept version waits for a helper that is gone");
+        }
+        Console.WriteLine(suite + ": the look for a kept version waits for the helper that sets it aside");
     }
 
     static void Switching(string root) {

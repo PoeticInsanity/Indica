@@ -16,6 +16,8 @@ internal sealed partial class Shell {
             Kept found = null;
             string failure = null;
             try {
+                var until = DateTime.UtcNow.AddSeconds(60);
+                while (KeptVersion.Settling(UpdateStore.Current) && DateTime.UtcNow < until) System.Threading.Thread.Sleep(250);
                 found = KeptVersion.Find(Product.Base.TrimEnd('\\'),Product.Version);
             } catch (Exception e) {
                 if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw;

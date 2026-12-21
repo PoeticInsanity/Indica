@@ -537,6 +537,7 @@ internal static class App {
                     Updater.Restart(install => Process.Start(new ProcessStartInfo(ProductNames.LauncherIn(install)) { UseShellExecute = false, WorkingDirectory = install }),Product.Base);
                     return 0;
                 }
+                if (!demo && cliRun == null) KeptVersion.DescribeOnStart(home);
                 string graphicsAside = null;
                 if (!demo) try { graphicsAside = GraphicsSettings.SetAsideIfCorrupt(home,prefs.language); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 if (!demo) LogFiles.Prune(home);
