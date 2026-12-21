@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace Coroq {
@@ -93,9 +95,23 @@ internal static class KelvaroqImport {
                 if (entry is DirectoryInfo) { Copy(entry.FullName,target,false,failed,ref links); continue; }
                 if (File.Exists(target)) continue;
                 File.Copy(entry.FullName,target,false);
+                if (target.EndsWith(".json",StringComparison.OrdinalIgnoreCase)) Ours(target);
                 File.SetLastWriteTimeUtc(target,entry.LastWriteTimeUtc);
             } catch (Exception e) { if (!Expected(e)) throw; failed.Add(entry.FullName + ": " + e.Message.Trim()); }
         }
+    }
+
+    static readonly Regex TheirFormat = new Regex("(\"format\"\\s*:\\s*\")kelvaroq-",RegexOptions.CultureInvariant);
+    static readonly Regex TheirProduct = new Regex("(\"product\"\\s*:\\s*\")kelvaroq(\")",RegexOptions.CultureInvariant);
+
+    internal static bool Ours(string path) {
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length > 8 << 20) return false;
+        string text = File.ReadAllText(path,Encoding.UTF8);
+        string next = TheirProduct.Replace(TheirFormat.Replace(text,"$1coroq-"),"$1coroq$2");
+        if (next == text) return false;
+        File.WriteAllText(path,next,new UTF8Encoding(false));
+        return true;
     }
 
     static bool Expected(Exception e) {

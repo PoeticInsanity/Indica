@@ -4058,6 +4058,7 @@ internal static class Checks {
         string slot = Path.Combine("data","7952987A","saves","SARC0000~0","v1","slot"), pipelines = Path.Combine("cache","series-x","pipelines","created-pipelines.bin");
         FormerPut(Path.Combine(from,"settings"),"theirs");
         FormerPut(Path.Combine(from,"games","a.json"),"game");
+        FormerPut(Path.Combine(from,"games","b.json"),"{\"format\": \"kelvaroq-graphics\",\"version\":1,\"product\":\"kelvaroq\",\"name\":\"kelvaroq-run\"}");
         FormerPut(Path.Combine(from,"engine.log"),"log");
         FormerPut(Path.Combine(from,"crash-20261219-122848.dmp"),"dump");
         FormerPut(Path.Combine(from,"send-consent.json"),"{}");
@@ -4071,6 +4072,8 @@ internal static class Checks {
         KelvaroqImport.Run(roaming,local);
         Check(KelvaroqImport.Imported && File.ReadAllText(Path.Combine(to,"settings")) == "mine" && File.ReadAllText(Path.Combine(to,"games","a.json")) == "game"
             && File.ReadAllText(Path.Combine(toLocal,slot)) == "save-1");
+        Check(File.ReadAllText(Path.Combine(to,"games","b.json")) == "{\"format\": \"coroq-graphics\",\"version\":1,\"product\":\"coroq\",\"name\":\"kelvaroq-run\"}"
+            && File.ReadAllText(Path.Combine(from,"games","b.json")).Contains("kelvaroq-graphics"));
         Check(!File.Exists(Path.Combine(to,"engine.log")) && !File.Exists(Path.Combine(to,"crash-20261219-122848.dmp")) && !File.Exists(Path.Combine(to,"send-consent.json"))
             && !File.Exists(Path.Combine(to,"session.lock")) && !File.Exists(Path.Combine(toLocal,"settings","session.lock"))
             && !Directory.Exists(Path.Combine(toLocal,"cache")) && !Directory.Exists(Path.Combine(toLocal,"updates")));
