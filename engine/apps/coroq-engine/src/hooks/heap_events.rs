@@ -118,24 +118,50 @@ impl PageMarks {
     }
 }
 
+fn line_write_back_skipped(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| ["0", "off", "false", "no"].iter().any(|off| v.trim().eq_ignore_ascii_case(off)))
+}
+
+fn skips_line_write_back() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = line_write_back_skipped(std::env::var("COROQ_SKIP_TITLE_CLWB").ok().as_deref());
+        tracing::info!(
+            on,
+            "heap events: the title's loop that writes the cache lines of a finished range back {} \
+             (COROQ_SKIP_TITLE_CLWB)",
+            if on { "is left out while its graphics heap is fed" } else { "runs after every range" }
+        );
+        on
+    })
+}
+
+const fn write_back_answer(address: usize, len: usize) -> u64 {
+    address.wrapping_add(len).wrapping_sub(1) as u64
+}
+
 extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
     let original: extern "system" fn(usize, usize) -> u64 = unsafe { fetch_trampoline(ROW_WRITE_BACK) };
     if !fed_heap::on() {
         return original(address, len);
     }
-    if let Some((t, image)) = BUILD_TABLE.get() {
-        if len > 0 {
-            fed_heap::written(address, len, Event::WriteBack);
-        }
-        let f = &t.frame_heaps;
-        if unsafe { heaps_closed(f, *image) } {
-            for (i, &heap) in f.written_back.iter().enumerate() {
-                let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
-                if base != 0 && base == address {
-                    PAGE_MARKS.note_job_flush(i, base, address + len);
-                }
+    let Some((t, image)) = BUILD_TABLE.get() else {
+        return original(address, len);
+    };
+    if len > 0 {
+        fed_heap::written(address, len, Event::WriteBack);
+    }
+    let f = &t.frame_heaps;
+    if unsafe { heaps_closed(f, *image) } {
+        for (i, &heap) in f.written_back.iter().enumerate() {
+            let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
+            if base != 0 && base == address {
+                PAGE_MARKS.note_job_flush(i, base, address + len);
             }
         }
+    }
+    if skips_line_write_back() && fed_heap::on() {
+        return write_back_answer(address, len);
     }
     original(address, len)
 }
@@ -1010,6 +1036,7 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
         }
     }
     fed_heap::set_late_seal(seal_for_late_job);
+    skips_line_write_back();
     fed_heap::hooked();
     tracing::debug!("hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard");
 }
@@ -1052,5 +1079,24 @@ mod tests {
         assert!(unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
         image[14] = 1 << 16;
         assert!(!unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
+    }
+
+    #[test]
+    fn a_skipped_write_back_answers_the_last_byte_of_its_range() {
+        assert_eq!(write_back_answer(0x2_4000_0000, 0x1000), 0x2_4000_0FFF);
+        assert_eq!(write_back_answer(0x2_4000_003F, 2), 0x2_4000_0040);
+        assert_eq!(write_back_answer(0x2_4000_0040, 0), 0x2_4000_003F);
+        assert_eq!(write_back_answer(0, 0), u64::MAX);
+        assert_eq!(write_back_answer(usize::MAX, 2), 0);
+    }
+
+    #[test]
+    fn the_line_write_back_is_left_out_unless_asked() {
+        for on in [None, Some(""), Some("1"), Some("on"), Some("yes")] {
+            assert!(line_write_back_skipped(on), "{on:?}");
+        }
+        for off in ["0", " 0 ", "off", "OFF", "false", "no"] {
+            assert!(!line_write_back_skipped(Some(off)), "{off:?}");
+        }
     }
 }
