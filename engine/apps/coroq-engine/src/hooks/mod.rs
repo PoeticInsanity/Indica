@@ -30,6 +30,7 @@ mod stream_pool;
 pub(crate) mod subrender;
 pub(crate) mod title_release;
 pub(crate) mod trees;
+mod upscaler_masks;
 pub(crate) mod view_entry;
 mod view_probe;
 pub(crate) mod water_order;
@@ -1333,6 +1334,7 @@ pub fn upscaler_mode(base: usize, mode: &coroq_game::hooks::UpscalerChoice) -> b
                 f.rva
             );
             renderer_reset(base, mode, true);
+            upscaler_masks::install(base, &mode.mask_tests);
             true
         }
         Err(e) => {

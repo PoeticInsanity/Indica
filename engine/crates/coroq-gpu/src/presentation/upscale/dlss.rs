@@ -2897,6 +2897,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 pre_exposure,
                 reset,
                 exposure_given = !exposure.is_null(),
+                masks_given = !reactive.is_null() && !resource(0x108).is_null(),
                 upscaler = ctx.answered_by(),
                 "upscaler: the title's first upscaler dispatch"
             );

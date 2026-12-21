@@ -64,6 +64,7 @@ const _: () = {
     assert!(std::mem::size_of::<DispatchUpscale>() == 0x1B0);
 };
 
+const EXPOSURE_SLOT: usize = 3;
 pub(super) const OUTPUT_SLOT: usize = 6;
 const INPUT_SLOTS: [usize; 3] = [0, 1, 2];
 
@@ -471,7 +472,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                     && title.vectors_scale == [1.0; 2]
                     && title.pre_exposure == 1.0
                     && title.flags == 0 && title.reset <= 1
-                    && named[3..6].iter().all(|slot| slot.is_null())
+                    && named[EXPOSURE_SLOT].is_null()
                 {
                     let inputs = super::regeneration::Inputs {
                         textures: [
