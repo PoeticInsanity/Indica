@@ -402,6 +402,46 @@ pub(crate) fn note_view(words: &[u32]) {
     }
 }
 
+/// This frame's hit distance snapshot ([`crate::rrhit`]): one taken at the
+/// reflections' resolve if one was, else one taken now on `list` of the
+/// texture last noted ([`note_hit_distance`]) while fresh.
+fn hit_snapshot(
+    list: &HostList,
+    fresh: &std::ops::RangeInclusive<u64>,
+    held: &mut Vec<crate::resource::Held>,
+) -> Option<crate::rrhit::Snapshot> {
+    if hit_off() || !crate::rrhit::wanted() {
+        return None;
+    }
+    if let Some(snap) = crate::rrhit::newest() {
+        return Some(snap);
+    }
+    let (resource, frame) = match *HIT.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(noted) => noted,
+        None => {
+            hit_missing("the title's hit-distance resolve has not been noted");
+            return None;
+        }
+    };
+    if !fresh.contains(&frame) {
+        hit_missing("the noted hit-distance texture is stale");
+        return None;
+    }
+    let Some(pinned) = crate::resource::held_texture(resource) else {
+        hit_missing("specular hit distance: texture released");
+        return None;
+    };
+    let this = pinned.get();
+    held.push(pinned);
+    crate::rrhit::snapshot(list, this as usize, None, crate::rrhit::current_frame());
+    if let Some(snap) = crate::rrhit::newest() {
+        Some(snap)
+    } else {
+        hit_missing("hit-distance snapshot unavailable");
+        None
+    }
+}
+
 pub(crate) fn note_hit_distance(resource: usize) {
     *HIT.lock().unwrap_or_else(|e| e.into_inner()) = Some((resource, crate::queue::presented() + 1));
 }
@@ -477,6 +517,9 @@ pub(crate) fn creation_failed() {
 // a camera cut, but discard every address before a target rebuild.
 pub(crate) fn reset_guides(keep_frame: Option<u64>) {
     gbuffer::reset(keep_frame);
+    if keep_frame.is_none() {
+        crate::rrhit::invalidate();
+    }
     let _ = HIT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
     let _ = VIEW.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
 }
@@ -591,25 +634,7 @@ pub(crate) fn gather(
         return fallback(&format!("G-buffer {} not bound in the last {limit} frames", gbuffer::pass_key(&map.pass)));
     }
     let mut held = Vec::new();
-    let mut hit_tex = None;
-    if !hit_off() {
-        let noted = *HIT.lock().unwrap_or_else(|e| e.into_inner());
-        match noted {
-            None => hit_missing("the title's hit-distance resolve has not been noted"),
-            Some((_, frame)) if !fresh.contains(&frame) => hit_missing("the noted hit-distance texture is stale"),
-            Some((res, _)) => match prepared_texture(list, res, "specular hit distance", &mut held, [1, 1]) {
-                Err(why) => hit_missing(&why),
-                Ok(tex) => {
-                    let format = unsafe { tex.GetDesc() }.Format.0 as u32;
-                    if matches!(format, 41 | 54) {
-                        hit_tex = Some(tex);
-                    } else {
-                        hit_missing(&format!("hit-distance texture format {format} is not R16F/R32F"));
-                    }
-                }
-            },
-        }
-    }
+    let hit_snap = hit_snapshot(list, &fresh, &mut held);
     let mut slot_tex = |slot: usize, name: &str| -> Result<ID3D12Resource, String> {
         let &addr = bound.slots.get(slot).ok_or_else(|| format!("{name}: slot {slot} missing"))?;
         prepared_texture(list, addr, name, &mut held, render)
@@ -654,10 +679,15 @@ pub(crate) fn gather(
             .specular_motion
             .and_then(|slot| slot_tex(slot, "specular motion vectors").ok())
             .filter(|t| matches!(unsafe { t.GetDesc() }.Format.0, 16 | 34));
-        let made = match convert::record(list, render, convert::Kinds::of(map), &inputs, hit_tex.as_ref(), color, view) {
+        let hit_input = hit_snap.as_ref().map(|h| &h.texture);
+        let made = match convert::record(list, render, convert::Kinds::of(map), &inputs, hit_input, color, view) {
             Ok(m) => m,
             Err(why) => return fallback(&why),
         };
+        // The snapshot's slot stays leased until this list has run.
+        if let Some(snap) = hit_snap {
+            list.hold(Box::new(snap.lease));
+        }
         // The hit distance and reactive mask are made only where their input is.
         let convert::Outputs { albedo, specular, normals, hit, reactive } = made;
         return Some(Guides {
@@ -694,11 +724,15 @@ pub(crate) fn gather(
         },
     };
     let specular_mv = map.specular_motion.and_then(|s| slot_tex(s, "specular motion vectors").ok());
-    let hit = hit_tex.filter(|t| {
-        // SAFETY: live texture.
-        let desc = unsafe { t.GetDesc() };
-        desc.Width >= u64::from(render[0]) && desc.Height >= render[1]
-    });
+    // Unconverted guides take the snapshot as it is, where it is one channel
+    // of at least the render size (NGX reads it unfiltered).
+    let hit = hit_snap
+        .filter(|h| h.size[0] >= render[0] && h.size[1] >= render[1] && h.format().0 != 10)
+        .map(|h| {
+            list.keep(&h.texture);
+            list.hold(Box::new(h.lease));
+            h.texture
+        });
     Some(Guides {
         albedo,
         specular,

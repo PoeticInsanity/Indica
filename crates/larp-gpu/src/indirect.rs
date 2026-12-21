@@ -656,8 +656,8 @@ impl PipelineFlags {
                 let t = s.translated();
                 t.stores || t.replaced
             }),
-            rr_view: stages.iter().any(|s| s.shader.hash == "71883e40620a567a"),
-            rr_hit_distance: stages.iter().any(|s| s.shader.hash == "63381c3250b287fa"),
+            rr_view: stages.iter().any(|s| s.shader.hash == crate::rrhit::RESOLVE),
+            rr_hit_distance: stages.iter().any(|s| s.shader.hash == crate::rrhit::SPATIAL),
             split_flags: split_flags(hash),
             layout: tile_list(hash, first.and_then(|s| s.translated().threads)),
             #[cfg(feature = "diagnostics")]

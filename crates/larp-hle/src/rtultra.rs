@@ -304,6 +304,7 @@ unsafe fn sync_upscale(base: usize) {
         unsafe {
             let tier: i32 = read(base, GI_TIER);
             write(base, SR_UPSCALE, u8::from(tier != 3));
+            larp_gpu::rrhit::set_full_res_reflections(tier == 3);
         }
     }
 }

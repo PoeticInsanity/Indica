@@ -10379,7 +10379,7 @@ impl State {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        self.observe_rr_dispatch(p);
+        self.observe_rr_dispatch(list, p);
         let asked = [x, y, z];
         let groups = if threads { groups_of(p, asked) } else { asked };
         let ([x, y, z], clamped) = clamp_direct_dispatch(groups, p.group_base.is_some());
@@ -11337,11 +11337,54 @@ impl State {
         }
     }
 
-    fn observe_rr_dispatch(&self, p: &HostPipeline) {
+    /// The view heap among the bound heaps (`self.heaps[0]`): its title
+    /// handle and the heap.
+    fn view_heap(&self) -> Option<(usize, &'static crate::descriptor::Heap)> {
+        let h = self.heaps[0];
+        (h != 0).then(|| (h, crate::descriptor::heap(h as This)))
+    }
+
+    /// Read the resolve's two compute tables from the bound view heap.
+    /// Only the SRV is required. rrhit decides whether a missing size is
+    /// unambiguous for this texture and the current rendering resolution.
+    fn rr_resolve_lookup(&self) -> Option<(usize, Option<[f32; 2]>)> {
+        let (_, heap) = self.view_heap()?;
+        heap.host()?;
+        self.rr_resolve_views(heap.start, heap.end())
+    }
+
+    fn rr_resolve_views(&self, start: u64, end: u64) -> Option<(usize, Option<[f32; 2]>)> {
+        let view = |(slot, dwords): (usize, u64)| {
+            let &Root::Table(base) = self.compute.get(slot)? else { return None };
+            let handle = crate::rrhit::checked_descriptor_handle(base, dwords, start, end)?;
+            // Placed heaps can have unreadable backing. Probe before the
+            // descriptor module's stripe-coherent read of the live record.
+            if !crate::host::read_title(handle as *const u8, &mut [0; 16]) {
+                return None;
+            }
+            crate::descriptor::view(handle)
+        };
+        let View::Shader(source, _) = view(crate::rrhit::VIEW)? else { return None };
+        let size = match view(crate::rrhit::REFL_CBV) {
+            Some(View::Constant(addr, bytes)) => crate::rrhit::read_cbv_refl_size(addr, bytes),
+            _ => None,
+        };
+        Some((source, size))
+    }
+
+    fn observe_rr_dispatch(&self, list: &HostList, p: &HostPipeline) {
         if !crate::rr::ready() {
             return;
         }
         if p.indirect.rr_view {
+            if crate::rrhit::wanted() {
+                let frame = crate::rrhit::current_frame();
+                if let Some((resource, cbv_refl_size)) = self.rr_resolve_lookup() {
+                    crate::rrhit::snapshot(list, resource, cbv_refl_size, frame);
+                } else {
+                    crate::rrhit::invalidate_for_frame(frame);
+                }
+            }
             let words = self.probe_view_words(true, 1, 152, 0, 120);
             if !words.is_empty() {
                 crate::rr::note_view(&words);
@@ -15991,7 +16034,7 @@ impl State {
             self.counted.last_indirect = Some(current);
         }
         if exec_kind == DISPATCH {
-            self.observe_rr_dispatch(p);
+            self.observe_rr_dispatch(list, p);
         }
         // Only buffer-storing or replaced pipelines can modify buffers read by
         // subsequent draws. For graphics/mesh draws `bind` already bumped
