@@ -73,7 +73,6 @@ struct Generation {
     seen: Seen,
     confirmed: super::confirmed::Tally,
     frame_time: frame_time::FrameTime,
-    singles: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,19 +101,12 @@ fn pause(why: Pause) {
     PAUSED.store(why as u8, Relaxed);
 }
 
-const SINGLES_TO_IDLE: u32 = 30;
-
-fn next_shown(before: u32, singles: &mut u32, enabled: bool, presented: u32) -> u32 {
-    if !enabled {
-        *singles = 0;
-        return 0;
+fn shown_each(enabled: bool, read: i32, status: &abi::PresentStatus) -> u32 {
+    if enabled && abi::succeeded(read) && abi::succeeded(status.result) && status.presented > 1 {
+        status.presented
+    } else {
+        0
     }
-    if presented > 1 {
-        *singles = 0;
-        return presented;
-    }
-    *singles = singles.saturating_add(1);
-    if *singles >= SINGLES_TO_IDLE { 0 } else { before }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -178,7 +170,6 @@ impl Generation {
             },
             confirmed: super::confirmed::Tally::new(),
             frame_time: frame_time::FrameTime::new(),
-            singles: 0,
         }
     }
 }
@@ -837,15 +828,12 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
     };
     let mut g = held(&GENERATION);
     if !g.on {
-        g.singles = 0;
         SHOWN_EACH.store(0, Relaxed);
         return;
     }
     let mut status = abi::PresentStatus::default();
     let read = unsafe { (rt.fg.status)(rt.fg_handle as abi::Handle, &mut status) };
-    let presented = if abi::succeeded(read) { status.presented } else { 1 };
-    let each = next_shown(SHOWN_EACH.load(Relaxed), &mut g.singles, true, presented);
-    SHOWN_EACH.store(each, Relaxed);
+    SHOWN_EACH.store(shown_each(g.on, read, &status), Relaxed);
     let count = g.count;
     let extra = g.seen.confirm(shown, read, status, count);
     if shown {
@@ -889,7 +877,6 @@ pub(crate) fn swap_chain_changing() {
         crate::host::retire(old);
     }
     g.frame_time.forget();
-    g.singles = 0;
     SHOWN_EACH.store(0, Relaxed);
 }
 
@@ -1026,20 +1013,13 @@ mod tests {
     }
 
     #[test]
-    fn the_status_never_says_generating_while_each_frame_is_shown_once() {
-        let mut singles = 0;
-        assert_eq!(next_shown(0, &mut singles, true, 2), 2);
-        assert_eq!(next_shown(2, &mut singles, true, 1), 2);
-        assert_eq!(next_shown(2, &mut singles, true, 2), 2);
-        assert_eq!(singles, 0);
-        let mut shown = 2;
-        for _ in 0..SINGLES_TO_IDLE {
-            shown = next_shown(shown, &mut singles, true, 1);
+    fn the_multiplier_shown_is_the_last_present_s_and_clears_on_a_plain_or_failed_one() {
+        let status = |presented, result| abi::PresentStatus { presented, result, ..Default::default() };
+        assert_eq!(shown_each(true, 0, &status(2, 0)), 2);
+        for (enabled, read, presented, result) in [(true, 0, 1, 0), (true, 0, 0, 0), (true, -1, 2, 0), (true, 0, 2, -1), (false, 0, 2, 0)] {
+            assert_eq!(shown_each(enabled, read, &status(presented, result)), 0, "{enabled} {read} {presented} {result}");
         }
-        assert_eq!(shown, 0);
-        assert_eq!(next_shown(0, &mut singles, true, 3), 3);
-        assert_eq!(next_shown(3, &mut singles, false, 2), 0);
-        assert_eq!(singles, 0);
+        assert_eq!(shown_each(true, 0, &status(4, 0)), 4);
         for pause in Pause::ALL {
             assert_eq!(Pause::of(pause as u8), pause);
         }
