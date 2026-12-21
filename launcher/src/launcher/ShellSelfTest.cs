@@ -597,7 +597,6 @@ internal sealed partial class Shell {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("newsChannel: " + what); };
         string before = Changelog.ChannelForTests; Changelog.ChannelForTests = null;
-        string fixedName = Changelog.Fixed;
         try {
             foreach (var pair in new[]{ new[]{ "stable", "stable" }, new[]{ "preview", "beta" } }) {
                 var p = new Preferences { onboarded = true, language = "en", channel = pair[0] };
@@ -605,12 +604,12 @@ internal sealed partial class Shell {
                 need(p.channel == pair[0],pair[0] + ": kept by the settings");
                 var shell = new Shell(home,p,false);
                 need(shell.Preview == (pair[0] == "preview"),pair[0] + ": the shell's channel (" + shell.Preview + ")");
-                string name = Changelog.Channel(shell.Preview), wanted = fixedName ?? pair[1];
+                string name = Changelog.Channel(shell.Preview), wanted = pair[1];
                 need(name == wanted,pair[0] + ": the news read " + name + ", not " + wanted);
             }
             need(!Preferences.PreviewChannel("beta") && !Preferences.PreviewChannel(null) && Preferences.PreviewChannel("preview"),"only \"preview\" is the preview channel");
         } finally { Changelog.ChannelForTests = before; }
-        Console.WriteLine("newsChannel: stable reads stable, preview reads beta" + (fixedName != null ? " (testers' build: " + fixedName + ")" : ""));
+        Console.WriteLine("newsChannel: stable reads stable, preview reads beta");
     }
     internal static void PrepLevelsChecks(string root,string home) {
         UiContext();

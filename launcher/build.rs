@@ -7,8 +7,6 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/launcher");
     println!("cargo:rerun-if-changed=scripts/build_desktop.py");
     println!("cargo:rerun-if-changed=design");
-    println!("cargo:rerun-if-env-changed=COROQ_TESTER_BUILD");
-    println!("cargo:rerun-if-env-changed=COROQ_TICKET_PUBLIC");
     println!("cargo:rerun-if-env-changed=COROQ_RELEASE_PDB");
     let version = env!("CARGO_PKG_VERSION");
     let channel = if version.contains("-test.") {

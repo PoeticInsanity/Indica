@@ -10,7 +10,6 @@
 The program is not signed here; signing is a separate step of the release.
 """
 import argparse
-import json
 import os
 import shutil
 import subprocess
@@ -73,23 +72,9 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "ScrollFade.cs", launcher / "LoaderMark.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]
-    binding = []
-    if payload is not None and os.environ.get("COROQ_TESTER_BUILD") == "1":
-        binding = ["/define:COROQ_PC_BIND"]
-        sources.append(launcher / "TesterField.cs")
-    else:
-        locales = work / "locales"
-        locales.mkdir(exist_ok=True)
-        for i, (path, name) in enumerate(resources):
-            if name.startswith("setup-") and name.endswith(".json"):
-                words = json.loads(path.read_text(encoding="utf-8-sig"))
-                for key in ("failLedger", "failPersonalization"):
-                    words.pop(key, None)
-                resources[i] = (locales / name, name)
-                resources[i][0].write_text(json.dumps(words, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     dest = out / "CoroqSetup.exe"
     target = ["/target:winexe"]
-    subprocess.run([framework / "csc.exe", "/nologo", *target, "/platform:x64", "/optimize+", *binding,
+    subprocess.run([framework / "csc.exe", "/nologo", *target, "/platform:x64", "/optimize+",
                     "/utf8output", "/codepage:65001", "/win32manifest:" + str(manifest), "/win32icon:" + str(icon),
                     "/out:" + str(dest), *["/reference:" + str(framework / (a + ".dll")) for a in assemblies],
                     *["/resource:" + str(p) + "," + name for p, name in resources], attrs, *sources], check=True)

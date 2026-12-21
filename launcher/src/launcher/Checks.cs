@@ -4662,11 +4662,6 @@ internal static class Checks {
             case "overlayMetrics":
                 OverlayMetricsChecks.Run(root);
                 break;
-#if COROQ_PC_BIND
-            case "deliveryStage":
-                DeliveryStageChecks.Run(home);
-                break;
-#endif
             case "recorded":
                 RecordedChecks(root);
                 break;
@@ -5309,17 +5304,6 @@ internal static class Checks {
             case "localOnly46":
                 Shell.LocalOnly46Checks(root);
                 break;
-            case "noClaim46":
-                NoClaim46Checks.Run(root);
-                break;
-            case "noClaim46Field":
-                NoClaim46Checks.Field(root);
-                break;
-#if COROQ_PC_BIND
-            case "keptPub46":
-                Pub46Checks.Kept(root);
-                break;
-#endif
             case "aboutClean46":
                 Shell.AboutClean46Checks();
                 OutdatedNotice(root,"aboutClean46Inside");

@@ -13,7 +13,7 @@ internal static class AgentsLocal46Checks {
         Cli.Sink = lines.Add; Cli.AsJson = true;
         try {
             AgentPolicy.AvailableProbe = null;
-            string build = Product.Tester ? "a tester's build" : "a build without TESTER";
+            string build = "the build";
             foreach (string value in new[]{null,"1","0"}) {
                 Environment.SetEnvironmentVariable("COROQ_MCP",value);
                 Need(AgentPolicy.Available == AgentPolicy.McpEnabled && AgentPolicy.Available == (value != "0"),
@@ -37,7 +37,7 @@ internal static class AgentsLocal46Checks {
             AgentPolicy.AvailableProbe = probe;
             Environment.SetEnvironmentVariable("COROQ_MCP",mcp);
         }
-        Console.WriteLine("cliAgentsLocal46: AI agents offered " + (Product.Tester ? "in a tester's build" : "without TESTER") + " exactly when COROQ_MCP is on (unset, 1, 0), on until the player turns them off, COROQ_MCP=0 closes them without a testers' channel");
+        Console.WriteLine("cliAgentsLocal46: AI agents offered exactly when COROQ_MCP is on (unset, 1, 0), on until the player turns them off, COROQ_MCP=0 closes them without a testers' channel");
     }
 }
 }

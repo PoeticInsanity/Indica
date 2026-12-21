@@ -1,6 +1,6 @@
 [workspace]
-members = ["native/coroq-render", "native/coroq-pq"]
-default-members = [".", "native/coroq-render", "native/coroq-pq"]
+members = ["native/coroq-render"]
+default-members = [".", "native/coroq-render"]
 resolver = "3"
 
 [package]

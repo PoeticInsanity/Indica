@@ -51,11 +51,7 @@ internal sealed class Payload {
         if (!String.IsNullOrEmpty(sha256) && !String.Equals(Hash(target),sha256,StringComparison.OrdinalIgnoreCase))
             throw new SetupProblem("failPayload");
         string mine = Signer(Assembly.GetExecutingAssembly().Location);
-#if COROQ_PC_BIND
-        if (mine == null || Signer(target) != mine) throw new SetupProblem("failPayload");
-#else
         if (mine != null && Signer(target) != mine) throw new SetupProblem("failPayload");
-#endif
         return target;
     }
     static string Hash(string file) {

@@ -18,7 +18,7 @@ internal static class RefusalLog {
 internal sealed class EngineErrors {
     readonly bool enabled = Product.Enabled("COROQ_ENGINE_STDERR");
     readonly Queue<string> tail = new Queue<string>();
-    static readonly Regex Private = new Regex(@"(?i)\b(?:token|secret|password|authorization|cookie|bearer|kvbuild[12])\b|[A-Za-z0-9_+/=-]{32,}|\b[A-Z2-7]{4}(?:-?[A-Z2-7]{4}){2,3}\b|://|[\\/]");
+    static readonly Regex Private = new Regex(@"(?i)\b(?:token|secret|password|authorization|cookie|bearer)\b|[A-Za-z0-9_+/=-]{32,}|\b[A-Z2-7]{4}(?:-?[A-Z2-7]{4}){2,3}\b|://|[\\/]");
 
     internal void Read(string line) {
         if (!enabled || String.IsNullOrWhiteSpace(line)) return;

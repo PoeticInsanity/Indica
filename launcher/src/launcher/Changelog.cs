@@ -45,13 +45,8 @@ internal static class Changelog {
     internal const string Ellipsis = "\u2026";
     internal const string CacheName = "changelog.json";
 
-#if TESTER
-    internal const string Fixed = "testers";
-#else
-    internal const string Fixed = null;
-#endif
     internal static string ChannelForTests;
-    internal static string Channel(bool preview) { return ChannelForTests ?? Fixed ?? (preview ? "beta" : "stable"); }
+    internal static string Channel(bool preview) { return ChannelForTests ?? (preview ? "beta" : "stable"); }
     static void Log(string home,string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
     internal static ChangelogFile Cached(string home,bool preview) {
         try {

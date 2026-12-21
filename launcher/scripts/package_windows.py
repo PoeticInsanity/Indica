@@ -7,7 +7,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 import tarfile
@@ -521,7 +520,7 @@ def check_launcher_build(version):
         subprocess.run(
             [sys.executable, "-I", "-B", ROOT / "scripts/build_desktop.py", out, version],
             check=True,
-            env={**os.environ, "COROQ_TESTER_BUILD": "0"},
+            env=os.environ.copy(),
         )
         with (root / "coroq-desktop.exe").open("rb") as image:
             if image.read(2) != b"MZ":
@@ -539,7 +538,6 @@ def release_build():
     ]
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env["CC_SHELL_ESCAPED_FLAGS"] = "1"
-    env["AWS_LC_SYS_CFLAGS"] = shlex.quote(f"/d1trimfile:{Path.home()}\\")
     subprocess.run(
         [
             "cargo",
@@ -621,7 +619,6 @@ def package(archive, release, cache, metadata, native, streamline, engine=None, 
         "coroq-nvprofile.exe": "coroq-nvprofile.exe",
         "coroq-cli.exe": "coroq-cli.exe",
         "coroq_simd.dll": "coroq_simd.dll",
-        "coroq_pq.dll": "coroq_pq.dll",
     }
     for src, dest in mapping.items():
         data = (release / src).read_bytes()
@@ -750,8 +747,7 @@ def verify(path):
             "uc=unicorn.Uc(unicorn.UC_ARCH_X86,unicorn.UC_MODE_64);"
             "cs=capstone.Cs(capstone.CS_ARCH_X86,capstone.CS_MODE_64);"
             "assert next(cs.disasm_lite(bytes([0xc3]),0))[2]=='ret';"
-            "import ctypes; ctypes.CDLL(str(base.parent/'coroq_simd.dll'));"
-            "assert ctypes.CDLL(str(base.parent/'coroq_pq.dll')).cqpq_abi()==1"
+            "import ctypes; ctypes.CDLL(str(base.parent/'coroq_simd.dll'))"
         )
         subprocess.run([*worker, "-c", check], check=True, cwd=tmp, env=env)
         if not (copied / CLI_DOC).is_file():
@@ -820,7 +816,7 @@ def main():
         "--prebuilt",
         type=Path,
         help="a folder with the release binaries built elsewhere (coroq-launcher.exe, "
-        "coroq-desktop.exe, coroq-nvprofile.exe, coroq-cli.exe, coroq_simd.dll, coroq_pq.dll), in "
+        "coroq-desktop.exe, coroq-nvprofile.exe, coroq-cli.exe, coroq_simd.dll), in "
         "place of a release build on this PC",
     )
     parser.add_argument(
@@ -881,12 +877,6 @@ def main():
     check_launcher_build(version)
     cache = fetch_inputs()
     release = Path(args.prebuilt) if args.prebuilt is not None else release_build()
-    if os.environ.get("COROQ_TESTER_BUILD") == "1" or "-test." in version:
-        build_key = os.environ.get("COROQ_BUILD_PUBLIC", "")
-        if (not re.fullmatch("[0-9a-f]{3968}", build_key)
-                or build_key.encode("utf-16le") not in (release / "coroq-desktop.exe").read_bytes()
-                or any(not any(bytes.fromhex(build_key[a:b])) for a, b in ((0, 64), (64, 3968)))):
-            parser.error("tester-build key missing")
     out = TARGET / "dist"
     out.mkdir(exist_ok=True)
     target = out / f"Coroq-{version}-windows-x64.zip"

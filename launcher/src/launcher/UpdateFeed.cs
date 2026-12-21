@@ -297,7 +297,6 @@ internal static class UpdateFeed {
     static int running;
 
     internal static string ChannelFor(string version,bool preview) {
-        if (Product.Tester) return "testers";
         string word = Shell.ChannelOf(version);
         if (word == "testers") return "testers";
         return word == "beta" || preview ? "beta" : "stable";
@@ -518,9 +517,6 @@ internal static class UpdateFeed {
         Files.NoLinks(store.Helper);
         Directory.CreateDirectory(store.Helper);
         File.Copy(Process.GetCurrentProcess().MainModule.FileName,helper,true);
-#if COROQ_PC_BIND
-        File.Copy(Path.Combine(Product.Base,"coroq_pq.dll"),Path.Combine(store.Helper,"coroq_pq.dll"),true);
-#endif
         var start = new ProcessStartInfo(helper,"--apply-update \"" + store.Install + "\" " + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture) + " " + tag) {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = store.Helper };
         start.EnvironmentVariables.Remove("COROQ_UPDATE_TEST");

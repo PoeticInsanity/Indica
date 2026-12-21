@@ -157,14 +157,6 @@ internal static class KeptVersion {
     static bool Matches(string file,UpdateFile f,UpdateManifest m) {
         if (file == null) return false;
         if (Updater.HashFile(file) == f.sha256) return true;
-#if COROQ_PC_BIND
-        if (ProductNames.IsDesktop(f.path)) {
-            try {
-                string claim;
-                return TesterField.BlankHash(file,out claim) == f.sha256;
-            } catch (InvalidDataException) { return false; }
-        }
-#endif
         return false;
     }
 
@@ -272,9 +264,6 @@ internal static class VersionSwitch {
         Files.NoLinks(store.Helper);
         Directory.CreateDirectory(store.Helper);
         File.Copy(Process.GetCurrentProcess().MainModule.FileName,helper,true);
-#if COROQ_PC_BIND
-        File.Copy(Path.Combine(Product.Base,"coroq_pq.dll"),Path.Combine(store.Helper,"coroq_pq.dll"),true);
-#endif
         var start = new ProcessStartInfo(helper,"--switch-version \"" + store.Install + "\" " + Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture) + " " + r.target) {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(helper) };
         start.EnvironmentVariables.Remove("COROQ_UPDATE_TEST");

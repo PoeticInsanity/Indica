@@ -185,28 +185,18 @@ def build(out, version):
     sources = [*src.parent.rglob("*.rs"), *src.glob("*.cs")]
     switches = {key for path in sources for key in re.findall(
         rb"\bCOROQ_[A-Z][A-Z0-9_]+\b", path.read_bytes()
-    ) if not any(word in key for word in (b"TOKEN", b"PASSWORD", b"SECRET", b"TEST_KEY"))}
+    ) if not any(word in key for word in (b"TOKEN", b"PASSWORD", b"SECRET"))}
     catalog = out / "diagnostic-switches.txt"
     catalog.write_bytes(b"\n".join(sorted(switches)))
     resources.append(catalog)
-    tester, tester_sources = [], []
-    if os.environ.get("COROQ_TESTER_BUILD") == "1":
-        build_key = os.environ.get("COROQ_BUILD_PUBLIC", "")
-        if not re.fullmatch("[0-9a-f]{3968}", build_key) or any(
-                not any(bytes.fromhex(build_key[a:b])) for a, b in ((0, 64), (64, 3968))):
-            raise SystemExit("A dedicated tester-build key is required")
-        secrets = out / "tester-secrets.cs"
-        secrets.write_text("namespace Coroq { internal static class TesterSecrets { internal const string BuildKey = "
-                           + json.dumps(build_key) + "; } }\n", encoding="ascii")
-        tester, tester_sources = ["/define:TESTER;COROQ_PC_BIND"], [secrets]
     symbols = os.environ.get("COROQ_RELEASE_PDB") == "1"
     debug = ["/debug:pdbonly"] if symbols else []
     csc(framework, out / "coroq-desktop.rsp",
-        ["/nologo", "/target:winexe", "/platform:x64", "/optimize+", *debug, *tester,
+        ["/nologo", "/target:winexe", "/platform:x64", "/optimize+", *debug,
          "/utf8output", "/codepage:65001", "/win32manifest:" + str(manifest), "/win32icon:" + str(icon),
          "/out:" + str(out / dest.name), *["/reference:" + str(framework / (a + ".dll")) for a in assemblies],
          *["/resource:" + str(p) + "," + p.name for p in resources],
-         attrs, *tester_sources, *sorted(src.glob("*.cs"))])
+         attrs, *sorted(src.glob("*.cs"))])
     tool = out / "coroq-nvprofile.exe"
     csc(framework, out / "coroq-nvprofile.rsp",
         ["/nologo", "/target:exe", "/platform:x64", "/optimize+", *debug,

@@ -570,7 +570,7 @@ internal static class CliExtras {
         } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw; }
         return null;
     }
-    internal static string Channel(Preferences prefs) { return Product.Tester ? "testers" : Preferences.PreviewChannel(prefs.channel) ? "preview" : "stable"; }
+    internal static string Channel(Preferences prefs) { return Preferences.PreviewChannel(prefs.channel) ? "preview" : "stable"; }
     static int Version(string home,Preferences prefs) {
         var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","version"}, {"version",Product.Version}, {"channel",Channel(prefs)},
             {"engine_version",EngineWords()}, {"cli_schema",Cli.Schema} };

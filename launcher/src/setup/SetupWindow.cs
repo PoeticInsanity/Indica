@@ -362,24 +362,11 @@ internal sealed partial class SetupWindow : GlassWindow {
                 string options = confirmed.DirectoryArgument +
                     " /LANG=" + text.Backend + " /MERGETASKS=" + BackendRun.Quote("desktopicon") + " /PROGRESS=" + BackendRun.Quote(run.ProgressFile) +
                     " /CANCEL=" + BackendRun.Quote(run.CancelFile) + " /LOG=" + BackendRun.Quote(run.LogFile);
-#if COROQ_PC_BIND
-                var elevated = confirmed.Elevation(SetupPlaces.Elevated,options);
-                if (elevated != null) {
-                    confirmed.Recheck();
-                    profile.BeforeCopy();
-                    run.Start(elevated,false);
-                    return;
-                }
-#endif
                 string exe = payload.Extract(temp,v => {});
                 confirmed.Recheck();
                 profile.BeforeCopy();
                 string args = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART " + (allUsers ? "/ALLUSERS " : "/CURRENTUSER ") + options;
-#if COROQ_PC_BIND
-                run.Start(SetupScope.Staged(exe,args,TesterField.Read(System.Reflection.Assembly.GetExecutingAssembly().Location)),false);
-#else
                 run.Start(exe,args,false);
-#endif
             } catch (Exception ex) {
                 ReleaseProfile();
                 var p = ex as SetupProblem;
@@ -445,17 +432,11 @@ internal sealed partial class SetupWindow : GlassWindow {
             else { failure = T("uninstallFailed",code); Show("failed"); }
             return;
         }
-#if COROQ_PC_BIND
-        if (code == SetupScope.PersonalizationFailed) { SetupPlaces.Refusal("personalization"); failure = T("failPersonalization"); Show("failed"); return; }
-#endif
         if (code == 0) {
             try {
                 var choice = new SetupTarget { AllUsers = allUsers, Folder = folder };
                 var actual = Installed.Find(allUsers);
                 choice.Verify(actual);
-#if COROQ_PC_BIND
-                SetupScope.Personalize(folder,true);
-#endif
                 profile.Retire(actual,Version);
             }
             catch (Exception ex) {
@@ -463,11 +444,7 @@ internal sealed partial class SetupWindow : GlassWindow {
                 ExitStatus = 1;
                 SetupPlaces.Refusal(ex is SetupProblem ? "failPayload" : ex.GetType().Name);
                 var problem = ex as SetupProblem;
-#if COROQ_PC_BIND
-                failure = T(problem != null && (problem.Message == "failTarget" || problem.Message == "failInUse") ? problem.Message : "failPersonalization");
-#else
                 failure = problem != null && (problem.Message == "failTarget" || problem.Message == "failInUse") ? T(problem.Message) : T("failError",1);
-#endif
                 Show("failed");
                 return;
             }

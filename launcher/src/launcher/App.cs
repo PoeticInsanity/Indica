@@ -62,11 +62,6 @@ internal static class Product {
             return info != null && Release.Number("v" + info.InformationalVersion) != null ? info.InformationalVersion : Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         }
     }
-#if TESTER
-    internal static readonly bool Tester = true;
-#else
-    internal static readonly bool Tester = false;
-#endif
     internal static readonly string Base = AppDomain.CurrentDomain.BaseDirectory;
     internal static bool Enabled(string key) { return Environment.GetEnvironmentVariable(key) != "0"; }
     internal static string ProfileDir {
@@ -369,10 +364,6 @@ internal static class Session {
 }
 internal static class App {
     [STAThread] internal static int Main(string[] args) {
-#if COROQ_PC_BIND
-        if (args.Length == 2 && args[0] == "--verify-setup")
-            return TesterBuild.VerifyStage(args[1]) ? 0 : 1;
-#endif
         bool plainStart = args.Length == 0;
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
         if (args.Length >= 2 && args[0] == "--stand-in-engine") return Checks.StandInEngine(args);

@@ -44,7 +44,7 @@ internal static class Updater {
             return Path.Combine(local,"Coroq","updates");
         }
     }
-    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","coroq_pq.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","CoroqSetup.exe"};
+    internal static readonly string[] Programs = {"Coroq.exe","coroq-desktop.exe","coroq-cli.exe","coroq-nvprofile.exe","coroq_simd.dll","native\\coroq-engine.exe","native\\coroq-engine-znver5.exe","native\\coroq-engine-znver4.exe","native\\coroq-watch.exe","CoroqSetup.exe"};
 
     internal static string HashFile(string path) { using (var s = File.OpenRead(path)) return Files.Hash(s); }
 

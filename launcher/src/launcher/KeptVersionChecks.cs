@@ -119,22 +119,6 @@ internal static class KeptVersionChecks {
 
     static void Keeping(string root) {
         const string suite = "keptVersion";
-#if COROQ_PC_BIND
-        string program = Path.Combine(root,"tester-desktop.exe");
-        var head = new byte[(1 << 20) - 100];
-        new Random(43).NextBytes(head);
-        byte[] open = Encoding.ASCII.GetBytes("COROQ-BUILD-PQ1["), close = Encoding.ASCII.GetBytes("]CQ-END"), tail = Encoding.ASCII.GetBytes("end of the program");
-        using (var file = File.Create(program)) {
-            file.Write(head,0,head.Length - open.Length); file.Write(open,0,open.Length);
-            var blank = Encoding.ASCII.GetBytes(new string(' ',TesterField.Size)); file.Write(blank,0,blank.Length);
-            file.Write(close,0,close.Length); file.Write(tail,0,tail.Length);
-        }
-        string shipped = Updater.HashFile(program);
-        string claim = Pub46Checks.Claim('c',"0.3.1-test.42");
-        TesterField.Install(program,claim);
-        string read;
-        Need(suite,Updater.HashFile(program) != shipped && TesterField.BlankHash(program,out read) == shipped && read == claim,"a tester's launcher not checked as shipped");
-#endif
         string saved = Environment.GetEnvironmentVariable(KeptVersion.Switch);
         var f = Prepare(root,suite,false);
         try {

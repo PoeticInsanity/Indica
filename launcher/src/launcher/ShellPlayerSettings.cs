@@ -13,7 +13,7 @@ internal sealed partial class Shell {
         if (demo) return null;
         string titleHome = g != null ? TitleHome(g) : home;
         var i = new PlayerSettings.Inputs { Prefs = prefs, Game = g, EngineFolder = Engine.Folder, CacheKey = CacheKey, NvGlobal = nvGlobal, NvRead = nvRead, NvAction = nvAction,
-            Ram = hardware != null ? hardware.ram : (long?)null, Channel = Changelog.Fixed ?? (Preview ? "beta" : "stable"),
+            Ram = hardware != null ? hardware.ram : (long?)null, Channel = Preview ? "beta" : "stable",
             NvState = prefs.nvProfileApplied == NvFingerprint(prefs.library) ? "applied" : prefs.nvProfileApplied == "declined:" + NvFingerprint(prefs.library) ? "declined"
                 : prefs.nvProfile ? "pending" : "off",
             GraphicsFile = GraphicsSettings.PathIn(titleHome), OverlayFile = Path.Combine(titleHome,OverlayKey.FileName) };

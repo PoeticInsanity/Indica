@@ -82,11 +82,6 @@ internal sealed class SetupTarget {
 
     internal string DirectoryArgument { get { return "/DIR=" + BackendRun.Quote(Folder); } }
 
-#if COROQ_PC_BIND
-    internal ProcessStartInfo Elevation(bool elevated,string options) {
-        return SetupScope.Elevation(AllUsers,elevated,options + " " + Expected);
-    }
-#endif
 
     internal ProcessStartInfo ShortcutWorker(bool desktop,bool startMenu) {
         if (!AllUsers) return null;

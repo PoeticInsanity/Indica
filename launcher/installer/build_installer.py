@@ -100,13 +100,6 @@ def main():
         f"/DRedistMinor={redist_version[1]}",
         f"/DRedistBuild={redist_version[2]}",
     ]
-    with (tree / "coroq-desktop.exe").open("rb") as desktop:
-        desktop.seek(max(0, os.fstat(desktop.fileno()).st_size - 131072))
-        template = b"COROQ-BUILD-PQ1[" + b" " * 7168 + b"]CQ-END" in desktop.read()
-    if os.environ.get("COROQ_TESTER_BUILD") == "1" and not template:
-        parser.error("missing personal desktop template")
-    if template:
-        command.append("/DPersonalDesktop")
     command.append(str(HERE / "coroq.iss"))
     subprocess.run(command, check=True)
     setup = args.out / f"Coroq-Setup-{args.version}.exe"

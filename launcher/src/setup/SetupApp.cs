@@ -34,16 +34,6 @@ internal static class SetupApp {
             }
             bool silent = words.Any(w => Silent.Contains(w.ToLowerInvariant()));
             if (has("/uninstall")) return Uninstall(words,language,silent);
-#if COROQ_PC_BIND
-            if (has("/verifydelivery"))
-                return SetupScope.VerifyDelivery(Payload.Find(null)) ? 0 : 1;
-            TesterField.Read(Assembly.GetExecutingAssembly().Location);
-            if (has(SetupScope.Worker)) {
-                if (!silent || !has("/allusers") || has("/currentuser") || !SetupPlaces.Elevated) return 1;
-                words.RemoveAll(w => String.Equals(w,SetupScope.Worker,StringComparison.OrdinalIgnoreCase));
-                return SilentInstall(Payload.Find(null),words,language,true);
-            }
-#endif
             var payload = Payload.Find(value("/payload="));
             if (silent) return SilentInstall(payload,words,language);
             var user = Installed.Find(false);
@@ -61,13 +51,8 @@ internal static class SetupApp {
                 var problem = ex as SetupProblem;
                 SetupPlaces.Refusal(problem != null ? problem.Message : ex.GetType().Name);
                 var messages = new SetupText(language);
-#if COROQ_PC_BIND
-                string message = problem != null ? messages.T(problem.Message,problem.Args) :
-                    messages.T(ex is InvalidDataException ? "failPayload" : "failPersonalization");
-#else
                 string message = problem != null ? messages.T(problem.Message,problem.Args) :
                     ex is InvalidDataException ? messages.T("failPayload") : messages.T("failError",1);
-#endif
                 if (words.Any(w => Silent.Contains(w.ToLowerInvariant()))) Console.Error.WriteLine(message);
                 else Tell(messages,message);
                 return 1;
@@ -119,40 +104,10 @@ internal static class SetupApp {
                     return running.Count == 0;
                 },true);
             } else profile = SetupProfile.Open(choice);
-#if COROQ_PC_BIND
-            var elevated = SetupScope.Elevation(choice.AllUsers,SetupPlaces.Elevated,String.Join(" ",pass.Where(w =>
-                !String.Equals(w,"/allusers",StringComparison.OrdinalIgnoreCase) &&
-                !String.Equals(w,"/relaunch",StringComparison.OrdinalIgnoreCase)).Select(Pass)) + " " + choice.Expected);
-            if (elevated != null) {
-                choice.Recheck();
-                profile.BeforeCopy();
-                using (var worker = Process.Start(elevated)) {
-                    if (worker == null) return 1;
-                    worker.WaitForExit();
-                    if (worker.ExitCode != 0) return worker.ExitCode;
-                }
-                var installed = Installed.Find(true);
-                choice.Verify(installed);
-                SetupScope.Personalize(installed.Location,true);
-                profile.Retire(installed,payload.version);
-                profile.Dispose();
-                if (!SetupPlaces.TestMode && pass.Contains("/relaunch",StringComparer.OrdinalIgnoreCase)) {
-                    Installed.RequireIdleProfile();
-                    Process.Start(new ProcessStartInfo(Path.Combine(installed.Location,"Coroq.exe")) {
-                        UseShellExecute = false, WorkingDirectory = installed.Location
-                    });
-                }
-                return 0;
-            }
-#endif
             string exe = payload.Extract(folder,v => {});
             bool relaunch = pass.RemoveAll(w => String.Equals(w,"/relaunch",StringComparison.OrdinalIgnoreCase)) != 0;
             string arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART " + String.Join(" ",pass.Select(Pass));
-#if COROQ_PC_BIND
-            var start = SetupScope.Staged(exe,arguments,TesterField.Read(Assembly.GetExecutingAssembly().Location));
-#else
             var start = new ProcessStartInfo(exe,arguments) { UseShellExecute = false };
-#endif
             choice.Recheck();
             if (profile != null) profile.BeforeCopy();
             using (var p = Process.Start(start)) {
@@ -161,9 +116,6 @@ internal static class SetupApp {
                     var target = Installed.Find(choice.AllUsers);
                     choice.Verify(target);
                     try {
-#if COROQ_PC_BIND
-                        SetupScope.Personalize(target.Location,true);
-#endif
                         if (profile != null) profile.Retire(target,payload.version);
                         if (profile != null) profile.Dispose();
                         if (relaunch && !SetupPlaces.TestMode && !SetupPlaces.Elevated) {
@@ -174,11 +126,6 @@ internal static class SetupApp {
                         }
                     }
                     catch (SetupProblem) { throw; }
-#if COROQ_PC_BIND
-                    catch (IOException) { return SetupScope.PersonalizationFailed; }
-                    catch (UnauthorizedAccessException) { return SetupScope.PersonalizationFailed; }
-                    catch (InvalidDataException) { return SetupScope.PersonalizationFailed; }
-#endif
                 }
                 return p.ExitCode;
             }
@@ -299,13 +246,8 @@ internal static class SetupApp {
         string version = Assembly.GetExecutingAssembly().GetCustomAttributes(typeof(AssemblyInformationalVersionAttribute),false)
             .Cast<AssemblyInformationalVersionAttribute>().Single().InformationalVersion;
         if (Environment.GetEnvironmentVariable("COROQ_CAPTURE_INSTALL") == "1")
-#if COROQ_PC_BIND
-            shots = new[]{"choose","welcome","welcome-user","welcome-all","welcome-standard","welcome-reinstall",
-                          "welcome-from39","welcome-from40","progress-cancel-update","cancelled-update","failed-personalization","done"};
-#else
             shots = new[]{"choose","welcome","welcome-user","welcome-all","welcome-standard","welcome-reinstall",
                           "welcome-from39","welcome-from40","progress-cancel-update","cancelled-update","done"};
-#endif
         var payload = new Payload { version = version, installed_bytes = 1843L << 20, size = 612L << 20 };
         var app = new Application();
         var tags = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_LANGS") ?? "fr,en").Split(',');

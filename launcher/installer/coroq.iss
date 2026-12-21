@@ -180,14 +180,7 @@ zhCN.LockedFiles=Windows 重启后将删除以下文件：%n%n%1
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-#ifdef PersonalDesktop
-Source: "{#SourceDir}\coroq-desktop.exe"; Flags: dontcopy
-Source: "{#SourceDir}\coroq_pq.dll"; Flags: dontcopy
-Source: "{tmp}\coroq-desktop.exe"; DestDir: "{app}"; Flags: external ignoreversion; AfterInstall: VerifyDesktop
-Source: "{#SourceDir}\*"; Excludes: "\coroq-desktop.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#else
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#endif
 Source: "{#Redist}"; DestDir: "{tmp}"; DestName: "vc_redist.x64.exe"; Flags: deleteafterinstall; Check: RuntimeNeeded
 
 [Icons]
@@ -334,79 +327,12 @@ begin
   end;
 end;
 
-#ifdef PersonalDesktop
-var
-  DesktopHash: String;
-
-function StageDesktop: Boolean;
-var
-  Image, Claim, Prefix, Suffix: AnsiString;
-  Desktop: String;
-  I, J, Field, First, Status: Integer;
-begin
-  Result := False;
-  Claim := GetEnv('COROQ_SETUP_MANIFEST');
-  if (Length(Claim) < 6746) or (Length(Claim) > 7168) then Exit;
-  Prefix := 'COROQ-BUILD-PQ1[';
-  Suffix := ']CQ-END';
-  Desktop := ExpandConstant('{tmp}\coroq-desktop.exe');
-  ExtractTemporaryFile('coroq-desktop.exe');
-  if HasParam('/VERIFYDELIVERY') and
-     (CompareText(GetSHA256OfFile(Desktop), GetEnv('COROQ_PROOF_DESKTOP')) <> 0) then Exit;
-  if not LoadStringFromFile(Desktop, Image) then Exit;
-  First := Length(Image) - 131071;
-  if First < 1 then First := 1;
-  Field := 0;
-  for I := First to Length(Image) - Length(Prefix) - 7168 - Length(Suffix) + 1 do
-  begin
-    J := 1;
-    while J <= Length(Prefix) do
-    begin
-      if Image[I + J - 1] <> Prefix[J] then Break;
-      J := J + 1;
-    end;
-    if J > Length(Prefix) then
-    begin
-      if Field <> 0 then Exit;
-      Field := I + Length(Prefix);
-    end;
-  end;
-  if Field = 0 then Exit;
-  for J := 1 to Length(Suffix) do
-    if Image[Field + 7168 + J - 1] <> Suffix[J] then Exit;
-  for J := 0 to 7167 do
-    if Ord(Image[Field + J]) <> 32 then Exit;
-  for J := 1 to Length(Claim) do Image[Field + J - 1] := Claim[J];
-  DesktopHash := GetSHA256OfString(Image);
-  if not SaveStringToFile(Desktop, Image, False) then Exit;
-  if GetSHA256OfFile(Desktop) <> DesktopHash then Exit;
-  ExtractTemporaryFile('coroq_pq.dll');
-  if not Exec(Desktop, '--verify-setup "' + ExpandConstant('{srcexe}') + '"',
-              ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, Status) then Exit;
-  Result := (Status = 0) and (GetSHA256OfFile(Desktop) = DesktopHash);
-end;
-
-procedure VerifyDesktop;
-begin
-  if GetSHA256OfFile(ExpandConstant('{app}\coroq-desktop.exe')) <> DesktopHash then
-    RaiseException('Desktop verification failed');
-end;
-#endif
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Ids: TArrayOfString;
   Names: String;
 begin
   Result := '';
-#ifdef PersonalDesktop
-  if HasParam('/VERIFYDELIVERY') then
-  begin
-    Result := 'Verification only.';
-    if StageDesktop then Report('verified', 1, 1)
-    else Report('rejected', 0, 1);
-    Exit;
-  end;
-#endif
   if CancelFlagged then
   begin
     Log('Cancelled by the Coroq Setup front-end before the copy.');
@@ -414,18 +340,6 @@ begin
     Result := 'Cancelled.';
     Exit;
   end;
-  if RunningFromApp(Ids, Names) <> 0 then
-  begin
-    Result := FmtMessage(CustomMessage('CloseRunningInstall'), [Names]);
-    Exit;
-  end;
-#ifdef PersonalDesktop
-  if not StageDesktop then
-  begin
-    Result := 'Desktop preparation failed';
-    Exit;
-  end;
-#endif
   if RunningFromApp(Ids, Names) <> 0 then
   begin
     Result := FmtMessage(CustomMessage('CloseRunningInstall'), [Names]);
