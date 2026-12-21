@@ -66,7 +66,7 @@ internal sealed partial class Shell {
         prefs.defenderFolders = add ? done : null;
         Persist();
     }
-    void DefenderChange(bool add) {
+    void DefenderChange(bool add,Action after = null) {
         if (demo || working) return;
         string root = add ? prefs.ActiveCache : prefs.defenderRoot;
         var recorded = prefs.defenderFolders;
@@ -76,6 +76,7 @@ internal sealed partial class Shell {
             DefenderRemember(add,root,outcome,done);
         },delegate {
             DefenderLog((add ? "added" : "removed") + ": " + outcome + (done != null ? ", " + done.Count + " folder(s)" : ""));
+            if (after != null) after();
             if (outcome == DefenderOutcome.Done) Toast(T("defenderExcl"),T(add ? "defenderOn" : "defenderRemoved"),"success");
             else Toast(T("defenderExcl"),T(outcome == DefenderOutcome.Refused ? "defenderRefused" : "defenderFailed"),"error");
         });

@@ -1,11 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    internal static Func<PageFileResult> PageFileRestoreProbe;
     PageFileNotice demoPageFile, shownPageFile;
     bool pageFilePending;
 
@@ -58,7 +60,7 @@ internal sealed partial class Shell {
             var hint = Text(advice + T("pageFileConsent"),15,P("Base"),500);
             hint.Margin = new Thickness(0,4,0,12);
             words.Children.Add(hint);
-            var button = Btn(T("pageFileRestore"),RestorePageFile,"DangerStyle");
+            var button = Btn(T("pageFileRestore"),delegate { RestorePageFile(); },"DangerStyle");
             button.IsEnabled = !working;
             button.Content = new TextBlock { Text = T("pageFileRestore"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
             button.HorizontalAlignment = HorizontalAlignment.Left;
@@ -73,14 +75,17 @@ internal sealed partial class Shell {
             Padding = new Thickness(16,14,16,14), Margin = new Thickness(0,0,0,16) });
     }
 
-    void RestorePageFile() {
-        if (demo || Product.TestHeadless || CliRun != null || working || SessionUsesCommit || shownPageFile != PageFileNotice.Fixed) return;
+    void RestorePageFile(Action after = null) {
+        if (((demo || Product.TestHeadless) && PageFileRestoreProbe == null) || CliRun != null || working || SessionUsesCommit) return;
+        if (ReadPageFileNotice() != PageFileNotice.Fixed) { if (after != null) after(); return; }
         var result = PageFileResult.Unchanged;
         Work(() => Task.Run(delegate {
-            result = PageFileRestore.Restore(Requirements.PagingFiles,WindowsPowerShell.Elevated,CommitAdvice.AvailableNow);
+            result = PageFileRestoreProbe != null ? PageFileRestoreProbe()
+                : PageFileRestore.Restore(Requirements.PagingFiles,WindowsPowerShell.Elevated,CommitAdvice.AvailableNow);
         }),null,delegate {
             pageFilePending = result == PageFileResult.Verified;
         },delegate {
+            if (after != null) after();
             if (result == PageFileResult.Failed) Toast(T("failedTitle"),T("pageFileFailed"),"error");
         });
     }

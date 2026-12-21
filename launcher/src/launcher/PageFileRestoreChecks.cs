@@ -128,6 +128,20 @@ internal sealed partial class Shell {
                     code + " managed silently");
             }
         }
+        try {
+            int asked = 0, ended = 0;
+            PageFileRestoreProbe = delegate { asked++; return PageFileResult.Verified; };
+            var elsewhere = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
+            elsewhere.page = "settings"; elsewhere.RenderPage(false);
+            elsewhere.demoPageFile = PageFileNotice.Fixed;
+            need(elsewhere.shownPageFile == PageFileNotice.None,"no notice drawn on the settings");
+            elsewhere.RestorePageFile(delegate { ended++; });
+            Pump(() => ended == 1,5000);
+            need(asked == 1 && ended == 1 && elsewhere.pageFilePending,"given back to Windows from another page: asked " + asked + ", ended " + ended);
+            elsewhere.demoPageFile = PageFileNotice.None;
+            elsewhere.RestorePageFile(delegate { ended++; });
+            need(asked == 1 && ended == 2,"nothing left to give back: nothing asked, the page told");
+        } finally { PageFileRestoreProbe = null; }
     }
 }
 }
