@@ -133,6 +133,10 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_INDICA_DIAG_CSV",
     "LARP_SLOW_SUBMIT_MS",
     "LARP_ANISO_16",
+    "LARP_RR_DENOISER",
+    "LARP_RR_RAW",
+    "LARP_RR_RAW_TITLE",
+    "LARP_SUN_RR",
     "LARP_THIN_CORES",
     "LARP_THIN_THREADS",
     "LARP_TITLE_PRIORITY_MAX",
@@ -310,6 +314,29 @@ fn build_for_adapter(
     } else {
         child.env_remove("LARP_ANISO_16");
     }
+    // Raw Reflections follows LMB's own launcher mapping: full raw chain plus
+    // the held title state, not the tuning-only RR_DENOISER=raw shortcut.
+    match launch.rr_denoiser.as_str() {
+        "light" => {
+            child
+                .env("LARP_RR_DENOISER", "light")
+                .env_remove("LARP_RR_RAW")
+                .env_remove("LARP_RR_RAW_TITLE");
+        }
+        "raw" => {
+            child
+                .env_remove("LARP_RR_DENOISER")
+                .env("LARP_RR_RAW", "1")
+                .env("LARP_RR_RAW_TITLE", "beer");
+        }
+        _ => {
+            child
+                .env_remove("LARP_RR_DENOISER")
+                .env_remove("LARP_RR_RAW")
+                .env_remove("LARP_RR_RAW_TITLE");
+        }
+    }
+    child.env("LARP_SUN_RR", if launch.sun_rr { "1" } else { "0" });
     if kind == Kind::Shaders {
         // Match the screen effects selected during play without requiring a writable profile.
         if paths.data_dir.is_absolute() {

@@ -2205,4 +2205,10 @@ export default {
   "Slow submit timing (experimental)": "Slow submit timing (experimental)",
   "Logs a per-stage breakdown when a GPU submission takes 10 ms or more. Off by default; diagnostic only, does not change rendering.": "Logs a per-stage breakdown when a GPU submission takes 10 ms or more. Off by default; diagnostic only, does not change rendering.",
 
+  "Light": "Light",
+  "Raw Reflections": "Raw Reflections",
+  "Ray Reconstruction Denoiser (experimental)": "Ray Reconstruction Denoiser (experimental)",
+  "Stock keeps Indica native filtering. Light reduces native filtering while DLSS RR denoises. Raw Reflections bypasses native reflection denoising with the full LMB-style raw pipeline. Requires Ray Reconstruction and a restart.": "Stock keeps Indica native filtering. Light reduces native filtering while DLSS RR denoises. Raw Reflections bypasses native reflection denoising with the full LMB-style raw pipeline. Requires Ray Reconstruction and a restart.",
+  "Raw Sun Shadow Reconstruction (experimental)": "Raw Sun Shadow Reconstruction (experimental)",
+  "Feeds raw sun-shadow trace inputs to DLSS Ray Reconstruction. Requires Ray Reconstruction and a restart. Off by default.": "Feeds raw sun-shadow trace inputs to DLSS Ray Reconstruction. Requires Ray Reconstruction and a restart. Off by default.",
 } satisfies Record<string, string>

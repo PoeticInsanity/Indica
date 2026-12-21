@@ -44,6 +44,7 @@ fn basic() -> Env {
         ("LARP_DATA_DIR", "@/profile"),
         ("LARP_GAME_DIR", "@/game $ 雪"),
         ("LARP_SHADER_REPLACE", "@/shader-replace"),
+        ("LARP_SUN_RR", "0"),
     ])
 }
 
@@ -494,6 +495,55 @@ fn explicit_profile_and_play_probe_have_different_guards_and_environments() {
     assert!(nvprofile_probe(Some("NVIDIA"), &root.join("missing.exe"), root).is_none());
 }
 
+#[test]
+fn rr_denoiser_and_sun_rr_are_forwarded_consistently_to_play_and_shaders() {
+    isolated(
+        |_, _| {},
+        |root| {
+            let mut config = fixture(root);
+            config.launch.prepare_mode = "balanced".into();
+            let env_of = |config: &Config, kind: Kind| -> BTreeMap<String, Option<String>> {
+                let child = prepare_command(config, root, kind).unwrap();
+                child
+                    .get_envs()
+                    .map(|(key, value)| {
+                        (
+                            key.to_str().unwrap().to_ascii_uppercase(),
+                            value.map(|v| v.to_str().unwrap().to_owned()),
+                        )
+                    })
+                    .filter(|(key, _)| {
+                        matches!(
+                            key.as_str(),
+                            "LARP_RR_DENOISER" | "LARP_RR_RAW" | "LARP_RR_RAW_TITLE" | "LARP_SUN_RR"
+                        )
+                    })
+                    .collect()
+            };
+            for (mode, denoiser, raw, title, sun) in [
+                ("stock", None, None, None, "0"),
+                ("light", Some("light"), None, None, "0"),
+                ("raw", None, Some("1"), Some("beer"), "0"),
+            ] {
+                config.launch.rr_denoiser = mode.into();
+                config.launch.sun_rr = false;
+                for kind in [Kind::Play, Kind::Shaders] {
+                    let env = env_of(&config, kind);
+                    assert_eq!(env.get("LARP_RR_DENOISER").and_then(|v| v.as_deref()), denoiser, "{mode} {kind:?}");
+                    assert_eq!(env.get("LARP_RR_RAW").and_then(|v| v.as_deref()), raw, "{mode} {kind:?}");
+                    assert_eq!(env.get("LARP_RR_RAW_TITLE").and_then(|v| v.as_deref()), title, "{mode} {kind:?}");
+                    assert_eq!(env.get("LARP_SUN_RR").and_then(|v| v.as_deref()), Some(sun), "{mode} {kind:?}");
+                }
+            }
+            config.launch.rr_denoiser = "stock".into();
+            config.launch.sun_rr = true;
+            for kind in [Kind::Play, Kind::Shaders] {
+                assert_eq!(env_of(&config, kind).get("LARP_SUN_RR").and_then(|v| v.as_deref()), Some("1"), "{kind:?}");
+            }
+        },
+    );
+}
+
 // Independent snapshot, including launch settings supplied by the shared title schema.
 const MANAGED: &str = "
     LOG GAME_DIR CACHE_DIR SHADER_REPLACE DATA_DIR DLSS_PATH FSR_PATH XESS_PATH
@@ -505,7 +555,7 @@ const MANAGED: &str = "
     UPSCALER_SCALE SHARPENING SHARPENER RR FRAME_GENERATION FRAME_GENERATOR REFLEX
     FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
     HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER
-    ANISO_16 INDICA_DIAG INDICA_DIAG_CSV SLOW_SUBMIT_MS SECONDARY_MIP_BIAS THIN_CORES THIN_THREADS TITLE_PRIORITY_MAX";
+    ANISO_16 RR_DENOISER RR_RAW RR_RAW_TITLE SUN_RR INDICA_DIAG INDICA_DIAG_CSV SLOW_SUBMIT_MS SECONDARY_MIP_BIAS THIN_CORES THIN_THREADS TITLE_PRIORITY_MAX";
 
 #[test]
 fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {

@@ -44,7 +44,7 @@ fn indica_play_header(config: &Config) -> String {
     let launch = &config.launch;
     let on_off = |value: bool| if value { "on" } else { "off" };
     format!(
-        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} slowSubmit={} aniso16={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
+        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} slowSubmit={} aniso16={} rrDenoiser={} sunRr={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
         env!("CARGO_PKG_VERSION"),
         crate::indica_update::channel(),
         config.active_profile,
@@ -55,6 +55,8 @@ fn indica_play_header(config: &Config) -> String {
         on_off(launch.diag_enabled),
         on_off(launch.slow_submit),
         on_off(launch.aniso16),
+        launch.rr_denoiser,
+        on_off(launch.sun_rr),
         launch.cpu_placement,
         launch.list_priority,
         launch.translator_threads,
@@ -691,6 +693,8 @@ fn indica_play_header_records_toggles() {
     config.launch.diag_enabled = true;
     config.launch.slow_submit = true;
     config.launch.aniso16 = false;
+    config.launch.rr_denoiser = "raw".into();
+    config.launch.sun_rr = true;
     config.launch.cpu_placement = "x3d".into();
     config.launch.list_priority = "on".into();
     config.launch.translator_threads = "6".into();
@@ -701,6 +705,8 @@ fn indica_play_header_records_toggles() {
     assert!(header.contains("diag=on"));
     assert!(header.contains("slowSubmit=on"));
     assert!(header.contains("aniso16=off"));
+    assert!(header.contains("rrDenoiser=raw"));
+    assert!(header.contains("sunRr=on"));
     assert!(header.contains("cpuPlacement=x3d"));
     assert!(header.contains("listPriority=on"));
     assert!(header.contains("translatorThreads=6"));

@@ -287,6 +287,19 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'rrDenoiser',
+    label: 'Ray Reconstruction Denoiser (experimental)',
+    description: 'Stock keeps Indica native filtering. Light reduces native filtering while DLSS RR denoises. Raw Reflections bypasses native reflection denoising with the full LMB-style raw pipeline. Requires Ray Reconstruction and a restart.',
+    control: 'select',
+    choices: [['stock', 'Stock'], ['light', 'Light'], ['raw', 'Raw Reflections']],
+  },
+  {
+    key: 'sunRr',
+    label: 'Raw Sun Shadow Reconstruction (experimental)',
+    description: 'Feeds raw sun-shadow trace inputs to DLSS Ray Reconstruction. Requires Ray Reconstruction and a restart. Off by default.',
+    control: 'toggle',
+  },
+  {
     key: 'cpuPlacement',
     label: 'CPU translator placement (experimental)',
     description: 'Auto and Generic keep stock VODKA placement. X3D CCD keeps deferred-list translators on the larger-L3/game CCD.',
@@ -623,6 +636,8 @@ export const advancedEngineFields: string[] = [
   'diagEnabled',
   'slowSubmit',
   'aniso16',
+  'rrDenoiser',
+  'sunRr',
   'cpuPlacement',
   'listPriority',
   'translatorThreads',

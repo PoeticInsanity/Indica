@@ -76,6 +76,8 @@ export interface LaunchOptions {
   diagEnabled: boolean
   slowSubmit: boolean
   aniso16: boolean
+  rrDenoiser: 'stock' | 'light' | 'raw'
+  sunRr: boolean
   cpuPlacement: 'auto' | 'x3d' | 'generic'
   listPriority: 'auto' | 'on' | 'legacy'
   translatorThreads: 'auto' | '4' | '6' | '8'

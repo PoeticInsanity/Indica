@@ -93,6 +93,7 @@ fn empty_config_has_the_windows_wire_defaults() {
             "dsLightbar": "dynamic", "dsHaptics": true, "dstorageCacheGb": null,
             "useMfgUnlocker": true, "mfgUnlocker": "",
             "diagEnabled": false, "slowSubmit": false, "aniso16": false,
+            "rrDenoiser": "stock", "sunRr": false,
             "cpuPlacement": "auto", "listPriority": "auto",
             "translatorThreads": "auto", "spotifyMod": false
         }

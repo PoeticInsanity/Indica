@@ -124,6 +124,11 @@ pub struct LaunchOptions {
     pub diag_enabled: bool,
     pub slow_submit: bool,
     pub aniso16: bool,
+    /// Ray Reconstruction native-denoiser mode: `stock`, `light`, or `raw`
+    /// (`raw` maps to LARP_RR_RAW=1 + LARP_RR_RAW_TITLE=beer, per LMB).
+    pub rr_denoiser: String,
+    /// Raw Sun Shadow Reconstruction (`LARP_SUN_RR`), default off.
+    pub sun_rr: bool,
     pub cpu_placement: String,
     pub list_priority: String,
     pub translator_threads: String,
@@ -210,6 +215,8 @@ impl Default for LaunchOptions {
             diag_enabled: false,
             slow_submit: false,
             aniso16: false,
+            rr_denoiser: "stock".into(),
+            sun_rr: false,
             cpu_placement: "auto".into(),
             list_priority: "auto".into(),
             translator_threads: "auto".into(),
