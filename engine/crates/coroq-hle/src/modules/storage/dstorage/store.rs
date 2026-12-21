@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::OpenOptions;
 use std::hash::{BuildHasherDefault, Hash, Hasher};
+use std::ops::Range;
 use std::os::windows::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{
@@ -94,6 +95,7 @@ type IndexMap = HashMap<Key, Loc, BuildHasherDefault<KeyHasher>>;
 struct Store {
     data: PathBuf,
     bcpack_cap: u64,
+    disk_kept_free: bool,
     zlib_cap: u64,
     bcpack_bytes: AtomicU64,
     zlib_bytes: AtomicU64,
@@ -117,6 +119,7 @@ impl Store {
         Self {
             data: dir.join("data.bin"),
             bcpack_cap: cap,
+            disk_kept_free: false,
             zlib_cap: DEFAULT_ZLIB_CAP_MB << 20,
             bcpack_bytes: AtomicU64::new(HEADER),
             zlib_bytes: AtomicU64::new(0),
@@ -247,12 +250,101 @@ fn parse_zlib_cap_bytes(raw: Option<&str>) -> u64 {
         .saturating_mul(1 << 20)
 }
 
-const RESERVE_FLOOR: u64 = 10 << 30;
+const RESERVE_LEAST: u64 = 12 << 30;
+const RESERVE_MOST: u64 = 16 << 30;
+const USUAL_BYTES: u64 = 24 << 30;
 
-fn disk_budget(space: Option<(u64, u64)>, clean: bool) -> u64 {
+fn reserve_floor(total: u64) -> u64 {
+    (total / 10).clamp(RESERVE_LEAST, RESERVE_MOST)
+}
+
+fn disk_budget(space: Option<(u64, u64)>, clean: bool, held: u64) -> u64 {
     let Some((free, total)) = space else { return 0 };
-    let floor = if clean { RESERVE_FLOOR.max(total / 20) } else { 0 };
+    let floor = match clean {
+        true if held < USUAL_BYTES => reserve_floor(total),
+        true => reserve_floor(total).max(total / 20),
+        false => 0,
+    };
     free.saturating_sub(floor).saturating_sub(DISK_MARGIN)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Excess {
+    bcpack: u64,
+    disk: u64,
+}
+
+fn launch_excess(bcpack: u64, cap: u64, space: Option<(u64, u64)>) -> Excess {
+    let over = bcpack > cap - cap.div_ceil(8);
+    Excess {
+        bcpack: if over { bcpack - (cap - cap.div_ceil(4)) } else { 0 },
+        disk: space.map_or(0, |(free, total)| (reserve_floor(total) + DISK_MARGIN).saturating_sub(free)),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Record {
+    offset: u64,
+    len: u64,
+    plain_zlib: bool,
+}
+
+fn launch_keep(records: &mut [Record], data: Range<u64>, excess: Excess, oldest_go: bool) -> Range<u64> {
+    records.sort_unstable();
+    let mut keep = data.clone();
+    let mut bcpack = 0;
+    let mut enough = |freed: u64, record: &Record| {
+        let done = bcpack >= excess.bcpack && freed >= excess.disk;
+        bcpack += if record.plain_zlib { 0 } else { record.len };
+        done
+    };
+    if oldest_go {
+        for record in records.iter() {
+            keep.start = record.offset;
+            if enough(record.offset - data.start, record) {
+                return keep;
+            }
+        }
+        keep.start = data.end;
+    } else {
+        for record in records.iter().rev() {
+            if enough(data.end - keep.end, record) {
+                return keep;
+            }
+            keep.end = record.offset;
+        }
+        keep.end = data.start;
+    }
+    keep
+}
+
+const FSCTL_SET_SPARSE: u32 = 0x0009_00c4;
+const FSCTL_SET_ZERO_DATA: u32 = 0x0009_80c8;
+
+fn file_control(file: &std::fs::File, code: u32, input: &[u64]) -> std::io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    let mut returned = 0;
+    let ok = unsafe {
+        windows_sys::Win32::System::IO::DeviceIoControl(
+            file.as_raw_handle(),
+            code,
+            input.as_ptr().cast(),
+            size_of_val(input) as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
+}
+
+fn set_sparse(file: &std::fs::File) -> std::io::Result<()> {
+    file_control(file, FSCTL_SET_SPARSE, &[])
+}
+
+fn give_back(file: &std::fs::File, range: Range<u64>) -> std::io::Result<()> {
+    file_control(file, FSCTL_SET_ZERO_DATA, &[range.start, range.end])
 }
 
 fn batch_on(value: Option<&str>) -> bool {
@@ -265,8 +357,9 @@ fn batching() -> bool {
 }
 
 pub(crate) fn open(dir: PathBuf) {
-    let cap = parse_cap_bytes(std::env::var("COROQ_DSTORAGE_CACHE_GB").ok().as_deref());
-    let mut store = Store::new(&dir, cap);
+    let asked = std::env::var("COROQ_DSTORAGE_CACHE_GB").ok();
+    let mut store = Store::new(&dir, parse_cap_bytes(asked.as_deref()));
+    store.disk_kept_free = asked.is_none() && coroq_base::bounded::on();
     store.zlib_cap = parse_zlib_cap_bytes(std::env::var("COROQ_DSTORAGE_ZLIB_CAP_MB").ok().as_deref());
     tracing::info!(
         zlib = store_zlib_enabled(),
@@ -281,8 +374,11 @@ pub(crate) fn open(dir: PathBuf) {
     let started = std::thread::Builder::new()
         .name("dstorage store".into())
         .spawn(move || match load(store, &dir) {
-            Ok(files) => {
+            Ok(mut files) => {
                 store.state.store(READY, Release);
+                if let Err(error) = files.settle() {
+                    tracing::warn!(%error, "dstorage store: the space of the records let go at launch is not given back");
+                }
                 write(store, files);
             }
             Err(error) => {
@@ -310,6 +406,46 @@ struct Files {
     index: std::fs::File,
     data_end: u64,
     index_end: u64,
+    hole: u64,
+    let_go: bool,
+}
+
+impl Files {
+    fn held(&self) -> u64 {
+        self.data_end - self.hole
+    }
+
+    fn settle(&mut self) -> std::io::Result<()> {
+        if std::mem::take(&mut self.let_go) {
+            self.index_end = keep_index(&self.index, self.index_end, HEADER + self.hole..self.data_end)?;
+        }
+        if self.hole > 0 {
+            set_sparse(&self.data)?;
+            give_back(&self.data, HEADER..HEADER + self.hole)?;
+        }
+        Ok(())
+    }
+}
+
+fn keep_index(index: &std::fs::File, end: u64, keep: Range<u64>) -> std::io::Result<u64> {
+    let mut chunk = vec![0u8; INDEX_CHUNK_RECORDS * INDEX_RECORD];
+    let mut kept = Vec::with_capacity(chunk.len());
+    let (mut from, mut to) = (HEADER, HEADER);
+    while from < end {
+        let n = (end - from).min(chunk.len() as u64) as usize;
+        read_all_at(index, &mut chunk[..n], from)?;
+        from += n as u64;
+        kept.clear();
+        for record in chunk[..n].chunks_exact(INDEX_RECORD) {
+            if keep.contains(&u64::from_le_bytes(record[KEY..KEY + 8].try_into().unwrap_or_default())) {
+                kept.extend_from_slice(record);
+            }
+        }
+        write_all_at(index, &kept, to)?;
+        to += kept.len() as u64;
+    }
+    index.set_len(to)?;
+    Ok(to)
 }
 
 fn read_all_at(file: &std::fs::File, out: &mut [u8], at: u64) -> std::io::Result<()> {
@@ -336,6 +472,16 @@ fn write_all_at(file: &std::fs::File, mut bytes: &[u8], mut at: u64) -> std::io:
 }
 
 fn load(store: &Store, dir: &Path) -> std::io::Result<Files> {
+    let space = if store.disk_kept_free { crate::modules::storage::local::host_space(dir) } else { None };
+    load_with(store, dir, space, set_sparse)
+}
+
+fn load_with(
+    store: &Store,
+    dir: &Path,
+    space: Option<(u64, u64)>,
+    sparse: impl FnOnce(&std::fs::File) -> std::io::Result<()>,
+) -> std::io::Result<Files> {
     let open = |name: &str| {
         OpenOptions::new()
             .read(true)
@@ -376,6 +522,8 @@ fn load(store: &Store, dir: &Path) -> std::io::Result<Files> {
             index,
             data_end: HEADER,
             index_end: HEADER,
+            hole: 0,
+            let_go: false,
         });
     }
     let data_len = data.metadata()?.len();
@@ -425,13 +573,54 @@ fn load(store: &Store, dir: &Path) -> std::io::Result<Files> {
     if data_len > data_end {
         data.set_len(data_end)?;
     }
+    let locs = || maps.iter().flat_map(IndexMap::iter);
+    let first = locs().map(|(_, loc)| loc.offset).min().unwrap_or(HEADER);
+    let mut files = Files { data, index, data_end, index_end, hole: first - HEADER, let_go: false };
+    let excess = launch_excess(files.held().saturating_sub(zlib_bytes + HEADER), store.bcpack_cap, space);
+    if excess != Excess::default() && first < data_end {
+        let mut records: Vec<_> = locs()
+            .map(|(key, loc)| Record { offset: loc.offset, len: loc.record_len(), plain_zlib: key.plain_zlib() })
+            .collect();
+        let sparse = sparse(&files.data);
+        let keep = launch_keep(&mut records, first..data_end, excess, sparse.is_ok());
+        let before = records.len();
+        zlib_bytes = 0;
+        for map in &mut maps {
+            map.retain(|key, loc| {
+                let kept = keep.contains(&loc.offset);
+                zlib_bytes += if kept && key.plain_zlib() { loc.record_len() } else { 0 };
+                kept
+            });
+        }
+        let kept = maps.iter().map(IndexMap::len).sum::<usize>();
+        tracing::info!(
+            let_go = before - kept,
+            kept,
+            freed_mb = (data_end - first - (keep.end - keep.start)) >> 20,
+            bcpack_over_mb = excess.bcpack >> 20,
+            disk_short_mb = excess.disk >> 20,
+            newest = sparse.is_err(),
+            "dstorage store: records let go at launch, for the budget or for the disk's free space (never while playing)"
+        );
+        if keep.is_empty() {
+            (files.hole, files.data_end) = (0, HEADER);
+        } else {
+            (files.hole, files.data_end) = (keep.start - HEADER, keep.end);
+        }
+        if files.data_end < data_end {
+            files.index_end = keep_index(&files.index, index_end, keep)?;
+            files.data.set_len(files.data_end)?;
+        } else {
+            files.let_go = true;
+        }
+    }
     let entries: usize = maps.iter().map(IndexMap::len).sum();
     store.entries.store(entries as u64, Relaxed);
-    store.publish_usage(data_end, zlib_bytes);
+    store.publish_usage(files.held(), zlib_bytes);
     tracing::info!(
         dir = %dir.display(),
         entries,
-        mb = data_end >> 20,
+        mb = files.held() >> 20,
         bcpack_cap_gb = store.bcpack_cap >> 30,
         zlib_mb = zlib_bytes >> 20,
         zlib_cap_mb = store.zlib_cap >> 20,
@@ -443,12 +632,7 @@ fn load(store: &Store, dir: &Path) -> std::io::Result<Files> {
     for (shard, map) in store.index.iter().zip(maps) {
         *shard.write().unwrap_or_else(|e| e.into_inner()) = map;
     }
-    Ok(Files {
-        data,
-        index,
-        data_end,
-        index_end,
-    })
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -481,6 +665,7 @@ fn append_batch(
     write_buf: &mut Vec<u8>,
     index_buf: &mut Vec<u8>,
 ) -> std::io::Result<()> {
+    let held = files.held();
     append_batch_with(
         store,
         files,
@@ -494,6 +679,7 @@ fn append_batch(
             disk_budget(
                 crate::modules::storage::local::host_space(dir),
                 coroq_base::bounded::on(),
+                held,
             )
         },
         write_all_at,
@@ -557,7 +743,7 @@ fn append_batch_with(
         } else {
             store
                 .bcpack_cap
-                .saturating_sub(next_data_end.saturating_sub(zlib_bytes))
+                .saturating_sub((next_data_end - files.hole).saturating_sub(zlib_bytes))
         };
         if record_len > remaining {
             over_cap += 1;
@@ -638,7 +824,7 @@ fn append_batch_with(
     }
     STORED.fetch_add(stored_count, Relaxed);
     STORED_BYTES.fetch_add(stored_bytes, Relaxed);
-    store.publish_usage(files.data_end, zlib_bytes);
+    store.publish_usage(files.held(), zlib_bytes);
     Ok(())
 }
 
@@ -1448,13 +1634,177 @@ mod tests {
         assert_eq!(parse_zlib_cap_bytes(Some("0")), 0);
         assert_eq!(parse_zlib_cap_bytes(Some(" 64 ")), 64 << 20);
         assert_eq!(parse_zlib_cap_bytes(Some("18446744073709551615")), u64::MAX);
-        assert_eq!(disk_budget(None, true), 0);
-        assert_eq!(disk_budget(Some((20 << 30, 400 << 30)), true), 0);
-        assert_eq!(disk_budget(Some((20 << 30, 100 << 30)), true), (10 << 30) - DISK_MARGIN);
-        assert_eq!(
-            disk_budget(Some((20 << 30, 100 << 30)), false),
-            (20 << 30) - DISK_MARGIN
-        );
+    }
+
+    #[test]
+    fn the_disk_s_free_space_bounds_growth_and_what_goes_at_launch() {
+        const GB: u64 = 1 << 30;
+        assert_eq!([64, 100, 140, 512, 4096].map(|total| reserve_floor(total * GB) / GB), [12, 12, 14, 16, 16]);
+        assert_eq!(disk_budget(None, true, 0), 0);
+        assert_eq!(disk_budget(Some((20 * GB, 400 * GB)), true, USUAL_BYTES), 0);
+        assert_eq!(disk_budget(Some((20 * GB, 400 * GB)), true, USUAL_BYTES - 1), 4 * GB - DISK_MARGIN);
+        assert_eq!(disk_budget(Some((20 * GB, 100 * GB)), true, USUAL_BYTES), 8 * GB - DISK_MARGIN);
+        assert_eq!(disk_budget(Some((20 * GB, 100 * GB)), false, USUAL_BYTES), 20 * GB - DISK_MARGIN);
+
+        let none = Excess::default();
+        assert_eq!(launch_excess(224 * GB, 256 * GB, None), none);
+        assert_eq!(launch_excess(224 * GB + 1, 256 * GB, None), Excess { bcpack: 32 * GB + 1, disk: 0 });
+        assert_eq!(launch_excess(0, 0, None), none);
+        assert_eq!(launch_excess(3 * GB, 0, None).bcpack, 3 * GB);
+        assert_eq!(launch_excess(0, u64::MAX, Some((16 * GB + DISK_MARGIN, 512 * GB))), none);
+        assert_eq!(launch_excess(0, u64::MAX, Some((6 * GB, 512 * GB))).disk, 10 * GB + DISK_MARGIN);
+        for total in [64, 128, 256, 1024].map(|total| total * GB) {
+            for held in [0, USUAL_BYTES] {
+                let grown = disk_budget(Some((total, total)), true, held);
+                assert!(grown > 0);
+                assert_eq!(launch_excess(0, u64::MAX, Some((total - grown, total))).disk, 0, "given back what play let it write");
+            }
+        }
+    }
+
+    #[test]
+    fn what_goes_at_launch_is_the_oldest_or_the_newest_without_sparse_files() {
+        let record = |i: u64, plain_zlib| Record { offset: 100 + i * 10, len: 10, plain_zlib };
+        let records = || [record(3, false), record(0, true), record(2, true), record(1, false)];
+        let keep = |bcpack, disk, oldest| launch_keep(&mut records(), 100..140, Excess { bcpack, disk }, oldest);
+        assert_eq!(keep(1, 0, true), 120..140);
+        assert_eq!(keep(10, 0, true), 120..140);
+        assert_eq!(keep(11, 0, true), 140..140);
+        assert_eq!(keep(0, 1, true), 110..140);
+        assert_eq!(keep(0, 30, true), 130..140);
+        assert_eq!(keep(1, 0, false), 100..130);
+        assert_eq!(keep(0, 11, false), 100..120);
+        assert_eq!(keep(11, 0, false), 100..110);
+        assert!(keep(0, 41, false).is_empty() && keep(0, 41, true).is_empty());
+    }
+
+    const LAUNCH_PAYLOAD: usize = 256 << 10;
+
+    fn filled(dir: &TempDir, file: &FileFingerprint, records: u64, len: usize) -> Vec<Entry> {
+        let store = Store::new(&dir.0, u64::MAX);
+        let mut files = load(&store, &dir.0).unwrap();
+        let batch: Vec<_> = (0..records)
+            .map(|i| {
+                let payload = vec![(i as u8).wrapping_add(1); len];
+                if i % 4 == 1 { zlib_entry(file, i, &payload) } else { make_entry(file, i, &payload) }
+            })
+            .collect();
+        append_batch(&store, &mut files, &batch, &mut Vec::new(), &mut Vec::new()).unwrap();
+        batch
+    }
+
+    fn served(store: &Store, file: &FileFingerprint, batch: &[Entry]) -> Vec<bool> {
+        batch
+            .iter()
+            .map(|entry| {
+                let found = StoreQuery { key: entry.key, file }.get_from(store);
+                assert!(found.as_ref().is_none_or(|found| found.bytes() == &entry.bytes.data[..]));
+                found.is_some()
+            })
+            .collect()
+    }
+
+    fn on_disk(path: &Path) -> u64 {
+        use std::os::windows::ffi::OsStrExt;
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let mut high = 0;
+        let low = unsafe { windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW(wide.as_ptr(), &mut high) };
+        u64::from(high) << 32 | u64::from(low)
+    }
+
+    #[test]
+    fn a_store_over_seven_eighths_lets_its_oldest_records_go_at_launch_and_grows_again() {
+        let dir = TempDir::new("launch-trim");
+        let file = fake_file("assets.rpf");
+        let batch = filled(&dir, &file, 16, LAUNCH_PAYLOAD);
+        let record = (RECORD_HEAD + file.path.len() + LAUNCH_PAYLOAD) as u64;
+        let cap = 13 * record;
+        let before = on_disk(&dir.0.join("data.bin"));
+
+        let store = Store::new(&dir.0, cap);
+        let mut files = load(&store, &dir.0).unwrap();
+        let kept: Vec<_> = (0..16).map(|i| i >= 4).collect();
+        assert_eq!(served(&store, &file, &batch), kept, "served before the disk is given anything back");
+        assert_eq!(files.hole, 4 * record);
+        assert_eq!(store.zlib_bytes.load(Relaxed), 3 * record);
+        assert_eq!(store.bcpack_bytes.load(Relaxed), HEADER + 9 * record);
+        files.settle().unwrap();
+        assert_eq!(files.index_end, HEADER + 12 * INDEX_RECORD as u64);
+        assert_eq!(served(&store, &file, &batch), kept);
+        assert!(on_disk(&dir.0.join("data.bin")) + 3 * record < before);
+
+        let more: Vec<_> = (100..105).map(|i| make_entry(&file, i, &vec![9; LAUNCH_PAYLOAD])).collect();
+        append_batch(&store, &mut files, &more, &mut Vec::new(), &mut Vec::new()).unwrap();
+        assert_eq!(store.over_cap.load(Relaxed), 2, "writing still stops at the limit while playing");
+        assert_eq!(served(&store, &file, &more), [true, true, true, false, false]);
+        assert_eq!(served(&store, &file, &batch), kept, "nothing goes while playing");
+        drop(files);
+
+        let again = Store::new(&dir.0, u64::MAX);
+        let mut files = load(&again, &dir.0).unwrap();
+        files.settle().unwrap();
+        assert_eq!(files.hole, 4 * record);
+        assert_eq!(again.bcpack_bytes.load(Relaxed), HEADER + 12 * record);
+        assert_eq!(served(&again, &file, &batch), kept);
+        assert_eq!(served(&again, &file, &more), [true, true, true, false, false]);
+    }
+
+    #[test]
+    fn a_trim_cut_short_costs_no_record_that_was_kept() {
+        let dir = TempDir::new("launch-cut");
+        let file = fake_file("assets.rpf");
+        let batch = filled(&dir, &file, 1100, 64);
+        let index = dir.0.join("index.bin");
+        let whole = std::fs::read(&index).unwrap();
+        let store = Store::new(&dir.0, u64::MAX);
+        let mut files = load(&store, &dir.0).unwrap();
+        let first = store.lookup(&batch[600].key).unwrap().offset;
+        (files.hole, files.let_go) = (first - HEADER, true);
+        files.settle().unwrap();
+        drop(files);
+        let shifted = std::fs::read(&index).unwrap();
+        assert_eq!(shifted.len(), HEADER as usize + 500 * INDEX_RECORD);
+        for written in [0, INDEX_RECORD / 2, 400 * INDEX_RECORD + 7, 500 * INDEX_RECORD] {
+            let mut torn = whole.clone();
+            let end = HEADER as usize + written;
+            torn[..end].copy_from_slice(&shifted[..end]);
+            std::fs::write(&index, torn).unwrap();
+            let store = Store::new(&dir.0, u64::MAX);
+            let _files = load(&store, &dir.0).unwrap();
+            let found = served(&store, &file, &batch);
+            assert!(found[600..].iter().all(|&found| found), "{written} bytes of the index moved");
+            assert!(found[..600].iter().all(|&found| !found));
+        }
+    }
+
+    #[test]
+    fn a_full_disk_gets_its_space_back_at_launch_and_a_volume_without_sparse_files_loses_the_newest() {
+        let file = fake_file("assets.rpf");
+        let record = (RECORD_HEAD + file.path.len() + LAUNCH_PAYLOAD) as u64;
+        let floor = reserve_floor(100 << 30) + DISK_MARGIN;
+        for sparse in [true, false] {
+            let dir = TempDir::new("launch-disk");
+            let batch = filled(&dir, &file, 8, LAUNCH_PAYLOAD);
+            let open = |space, sparse: bool| {
+                let store = Store::new(&dir.0, u64::MAX);
+                let mut files = load_with(&store, &dir.0, space, |data| {
+                    if sparse { set_sparse(data) } else { Err(std::io::ErrorKind::Unsupported.into()) }
+                })
+                .unwrap();
+                if sparse {
+                    files.settle().unwrap();
+                }
+                let end = files.data.metadata().unwrap().len();
+                assert_eq!(end, files.data_end);
+                (served(&store, &file, &batch), files.held())
+            };
+            assert_eq!(open(Some((floor, 100 << 30)), sparse).0, [true; 8]);
+            let (left, held) = open(Some((floor - 2 * record - 1, 100 << 30)), sparse);
+            assert_eq!(left, std::array::from_fn::<_, 8, _>(|i| if sparse { i >= 3 } else { i < 5 }));
+            assert_eq!(held, HEADER + 5 * record);
+            assert_eq!(open(None, sparse), (left, held));
+            assert_eq!(open(Some((0, 100 << 30)), sparse), (vec![false; 8], HEADER));
+        }
     }
 
     fn zlib_entry(file: &FileFingerprint, offset: u64, payload: &[u8]) -> Entry {
@@ -1535,7 +1885,7 @@ mod tests {
         let payload = vec![3; ZLIB_STORE_MIN_BYTES as usize];
         let pending = [zlib_entry(&file, 1, &payload), make_entry(&file, 2, &payload)];
         let growth = (RECORD_HEAD + file.path.len() + payload.len() + INDEX_RECORD) as u64;
-        let floor = RESERVE_FLOOR + DISK_MARGIN;
+        let floor = RESERVE_LEAST + DISK_MARGIN;
         let append = |files: &mut Files, free| {
             append_batch_with(
                 &store,
@@ -1545,13 +1895,13 @@ mod tests {
                 &mut Vec::new(),
                 |path| {
                     assert_eq!(path, dir.0);
-                    disk_budget((free != u64::MAX).then_some((free, 100 << 30)), true)
+                    disk_budget((free != u64::MAX).then_some((free, 100 << 30)), true, 0)
                 },
                 write_all_at,
             )
             .unwrap();
         };
-        for free in [0, u64::MAX, RESERVE_FLOOR, floor + growth - 1] {
+        for free in [0, u64::MAX, RESERVE_LEAST, floor + growth - 1] {
             append(&mut files, free);
             assert_eq!((files.data_end, files.index_end), ends);
             assert_eq!(
