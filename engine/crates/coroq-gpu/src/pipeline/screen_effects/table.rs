@@ -411,6 +411,58 @@ pub(super) const EDITS: &[Edits] = &[
             channel(0x494, 0x0e18_190e, 14),
         ],
     },
+    Edits {
+        effect: Effect::DarkEdges,
+        len: 2560,
+        fnv: 0x8191_5c3f_105b_fb2d,
+        sites: &[
+            channel(0x2ec, 0x0e02_0709, 3),
+            channel(0x2f0, 0x0e06_090a, 4),
+            channel(0x2f4, 0x0e08_0b17, 5),
+            channel(0x2fc, 0x0e02_1f01, 1),
+            channel(0x300, 0x0e06_2103, 3),
+            channel(0x304, 0x0e08_2304, 4),
+        ],
+    },
+    Edits {
+        effect: Effect::DarkEdges,
+        len: 2624,
+        fnv: 0xcb91_0d18_eeae_ca44,
+        sites: &[
+            channel(0x2ec, 0x0e02_0709, 3),
+            channel(0x2f0, 0x0e06_090a, 4),
+            channel(0x2f4, 0x0e08_0b17, 5),
+            channel(0x2fc, 0x0e02_1f01, 1),
+            channel(0x300, 0x0e06_2103, 3),
+            channel(0x304, 0x0e08_2304, 4),
+        ],
+    },
+    Edits {
+        effect: Effect::DarkEdges,
+        len: 2752,
+        fnv: 0x2f7e_db6a_e665_dda0,
+        sites: &[
+            channel(0x314, 0x0e08_0916, 4),
+            channel(0x318, 0x0e0a_0b17, 5),
+            channel(0x31c, 0x0e0c_0d18, 6),
+            channel(0x320, 0x0e02_1b04, 4),
+            channel(0x324, 0x0e08_1d05, 5),
+            channel(0x328, 0x0e0a_1f06, 6),
+        ],
+    },
+    Edits {
+        effect: Effect::DarkEdges,
+        len: 2816,
+        fnv: 0x110b_5f53_7000_681d,
+        sites: &[
+            channel(0x314, 0x0e08_0916, 4),
+            channel(0x318, 0x0e0a_0b17, 5),
+            channel(0x31c, 0x0e0c_0d18, 6),
+            channel(0x320, 0x0e02_1b04, 4),
+            channel(0x324, 0x0e08_1d05, 5),
+            channel(0x328, 0x0e0a_1f06, 6),
+        ],
+    },
 ];
 
 #[cfg(test)]
