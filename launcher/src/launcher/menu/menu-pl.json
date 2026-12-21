@@ -1304,6 +1304,8 @@
   "menu.sw.lod_yield.help": "Gdy pamięć strumieniowania gry jest pełna, dodatkowy zasięg rysowania cofa się, aż znów będzie miejsce.",
   "menu.sw.pool_loan": "Dodatkowa pamięć strumieniowania",
   "menu.sw.pool_loan.help": "Gdy pamięć strumieniowania gry jest pełna, a komputer ma miejsce, pożycza jej do 2 GB więcej.",
+  "menu.sw.cutscene_bars": "Czarne pasy w przerywnikach",
+  "menu.sw.cutscene_bars.help": "Wyłączone usuwa pasy u góry i u dołu w przerywnikach i w kamerze bezczynności.",
   "menu.film_grain": "Ziarno filmu",
   "menu.film_grain.help": "Wyłączone usuwa ziarno, które gra nakłada na obraz.",
   "menu.lens_flares": "Flary obiektywu",

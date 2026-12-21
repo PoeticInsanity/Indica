@@ -1304,6 +1304,8 @@
   "menu.sw.lod_yield.help": "Quando a memória de streaming do jogo está cheia, a distância de desenho extra recua até haver espaço de novo.",
   "menu.sw.pool_loan": "Memória de streaming extra",
   "menu.sw.pool_loan.help": "Quando a memória de streaming do jogo está cheia e o PC tem espaço, empresta até 2 GB a mais.",
+  "menu.sw.cutscene_bars": "Barras pretas nas cinemáticas",
+  "menu.sw.cutscene_bars.help": "Desativado remove as barras de cima e de baixo nas cinemáticas e na câmera de inatividade.",
   "menu.film_grain": "Granulação de filme",
   "menu.film_grain.help": "Desativado remove a granulação que o jogo põe sobre a imagem.",
   "menu.lens_flares": "Reflexos de lente",

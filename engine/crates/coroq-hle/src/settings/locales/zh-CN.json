@@ -1515,6 +1515,8 @@
   "menu.sw.lod_yield.help": "游戏的流式加载内存满时，额外的绘制距离会暂时回退，直到重新有空间。",
   "menu.sw.pool_loan": "额外流式加载内存",
   "menu.sw.pool_loan.help": "游戏的流式加载内存已满且电脑有余量时，最多再借给它 2 GB。",
+  "menu.sw.cutscene_bars": "过场动画的黑边",
+  "menu.sw.cutscene_bars.help": "关闭后去掉过场动画和待机镜头上下的黑边。",
   "menu.film_grain": "胶片颗粒",
   "menu.film_grain.help": "关闭后去掉游戏叠加在画面上的颗粒。",
   "menu.lens_flares": "镜头光晕",

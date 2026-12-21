@@ -101,6 +101,7 @@ internal static class SwitchKeys {
         Make("storm_rain","COROQ_STORM_RAIN",OnOff,null,3,true,Troubleshooting),
         Make("lod_yield","COROQ_LOD_YIELD",OnOff,null,3,true,Troubleshooting),
         Make("pool_loan","COROQ_POOL_LOAN",OnOff,null,3,true,Troubleshooting),
+        Make("cutscene_bars","COROQ_CUTSCENE_BARS",OnOff,null,0,true,Display),
     };
     internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
     internal static SwitchKey Find(string key) { return All.FirstOrDefault(s => s.Key == key); }

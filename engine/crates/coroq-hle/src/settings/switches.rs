@@ -55,7 +55,7 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card, place: Place)
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card, place }
 }
 
-pub(super) const SWITCHES: [Switch; 72] = [
+pub(super) const SWITCHES: [Switch; 73] = [
     Switch {
         key: "dlss_nr",
         env: "COROQ_DLSS_NR",
@@ -359,6 +359,7 @@ pub(super) const SWITCHES: [Switch; 72] = [
     kept_on("xma_lead_wait", "COROQ_XMA_LEAD_WAIT", Card::Any, Place::Hidden),
     kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any, Place::Hidden),
     kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any, Place::Hidden),
+    kept_on("cutscene_bars", "COROQ_CUTSCENE_BARS", Card::Any, Place::Hidden),
 ];
 
 pub(super) const COUNT: usize = SWITCHES.len();

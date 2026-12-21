@@ -1304,6 +1304,8 @@
   "menu.sw.lod_yield.help": "Ist der Streaming-Speicher des Spiels voll, geht die zusätzliche Sichtweite zurück, bis wieder Platz ist.",
   "menu.sw.pool_loan": "Zusätzlicher Streaming-Speicher",
   "menu.sw.pool_loan.help": "Ist der Streaming-Speicher des Spiels voll und hat der PC Platz, leiht er ihm bis zu 2 GB dazu.",
+  "menu.sw.cutscene_bars": "Schwarze Balken in Zwischensequenzen",
+  "menu.sw.cutscene_bars.help": "Aus entfernt die Balken oben und unten in Zwischensequenzen und bei der Leerlaufkamera.",
   "menu.film_grain": "Filmkorn",
   "menu.film_grain.help": "Aus entfernt das Korn, das das Spiel über das Bild legt.",
   "menu.lens_flares": "Linsenreflexe",

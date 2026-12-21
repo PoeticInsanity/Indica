@@ -1304,6 +1304,8 @@
   "menu.sw.lod_yield.help": "Cuando la memoria de streaming del juego está llena, la distancia de dibujado añadida retrocede hasta que vuelve a haber espacio.",
   "menu.sw.pool_loan": "Memoria de streaming adicional",
   "menu.sw.pool_loan.help": "Cuando la memoria de streaming del juego está llena y el PC tiene espacio, le presta hasta 2 GB más.",
+  "menu.sw.cutscene_bars": "Bandas negras en las cinemáticas",
+  "menu.sw.cutscene_bars.help": "Desactivado quita las bandas de arriba y de abajo en las cinemáticas y en la cámara de inactividad.",
   "menu.film_grain": "Grano de película",
   "menu.film_grain.help": "Desactivado quita el grano que el juego pone sobre la imagen.",
   "menu.lens_flares": "Destellos de lente",

@@ -1515,6 +1515,8 @@
   "menu.sw.lod_yield.help": "When the game's streaming memory is full, extra draw distance steps back until it has room again.",
   "menu.sw.pool_loan": "Extra streaming memory",
   "menu.sw.pool_loan.help": "When the game's streaming memory is full and the PC has room, lends it up to 2 GB more.",
+  "menu.sw.cutscene_bars": "Black bars in cutscenes",
+  "menu.sw.cutscene_bars.help": "Off removes the bars at the top and bottom of cutscenes and of the idle camera.",
   "menu.film_grain": "Film grain",
   "menu.film_grain.help": "Off removes the grain the game lays over the picture.",
   "menu.lens_flares": "Lens flares",

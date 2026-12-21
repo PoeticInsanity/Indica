@@ -3,6 +3,7 @@
 
 pub(crate) mod camera_fov;
 pub(crate) mod copy_back;
+pub(crate) mod cutscene_bars;
 pub(crate) mod density;
 pub(crate) mod exposure;
 pub(crate) mod fence_wait;
