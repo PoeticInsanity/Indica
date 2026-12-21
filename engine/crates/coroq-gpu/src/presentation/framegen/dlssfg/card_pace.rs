@@ -10,6 +10,7 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Graphics::Direct3D12::{ID3D12Fence, ID3D12GraphicsCommandList};
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
+use super::cadence::{self, Cadence};
 use super::{
     DROPPED, GenerationNames, LATE, OwnList, PRESENTING, Pictures, Presenting, Shown, Turn, WAITING,
     frame_hold, held,
@@ -35,6 +36,10 @@ pub(super) struct Pending {
     pub(super) hold: Option<Arc<GenerationNames>>,
     pub(super) written: u64,
     pub(super) frame: u64,
+    pub(super) nth: u32,
+    pub(super) last: u32,
+    pub(super) step: Duration,
+    pub(super) by: Instant,
 }
 
 #[derive(Clone, Copy)]
@@ -74,29 +79,36 @@ impl<'queue> Card<'queue> {
         self.retiring.retain(|(on_graphics, on_queue, _)| *on_graphics > graphics || *on_queue > here);
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn queue_frame(
         &mut self,
         pictures: &Arc<Pictures>,
         written: u64,
         each: u32,
         step: Duration,
+        interval: Duration,
         now: Instant,
         hold: Option<Arc<GenerationNames>>,
     ) {
         let frame = self.frame;
-        let pending = |due: Due, shown: Shown| Pending {
+        let by = cadence::reuse_by(now, interval, step);
+        let pending = |due: Due, shown: Shown, nth: u32| Pending {
             due,
             shown,
             pictures: pictures.clone(),
             hold: hold.clone(),
             written,
             frame,
+            nth,
+            last: each,
+            step,
+            by,
         };
-        self.waiting.push_back(pending(Due::First, Shown::Generated(0)));
+        self.waiting.push_back(pending(Due::First, Shown::Generated(0), 0));
         for k in 1..each {
-            self.waiting.push_back(pending(Due::Step { after: step * k, at: now + step * k }, Shown::Generated(k as usize)));
+            self.waiting.push_back(pending(Due::Step { after: step * k, at: now + step * k }, Shown::Generated(k as usize), k));
         }
-        self.waiting.push_back(pending(Due::Step { after: step * each, at: now + step * each }, Shown::Kept));
+        self.waiting.push_back(pending(Due::Step { after: step * each, at: now + step * each }, Shown::Kept, each));
     }
 
     pub(super) fn take_late(&mut self, before: u64) -> Option<Pending> {
@@ -176,8 +188,45 @@ impl Presenting {
     pub(super) fn catch_up_card(&mut self, host: &Host, frame: u64) {
         while let Some(next) = self.card.as_mut().and_then(|card| card.take_late(frame)) {
             LATE.fetch_add(1, Relaxed);
+            if cadence::on() {
+                cadence::hold_until(cadence::forced_at(self.cadence, Instant::now()));
+            }
             self.show_pending(host, next, true);
+            if cadence::on() {
+                self.cadence = Cadence::now();
+            }
         }
+    }
+
+    fn card_due(&mut self, now: Instant) -> Option<Next> {
+        let card = self.card.as_ref()?;
+        let front = card.waiting.front()?;
+        let (written, nth, last, step, by) = (front.written, front.nth, front.last, front.step, front.by);
+        if cadence::on() {
+            let made = match self.made {
+                Some((value, at)) if value == written => at,
+                _ => {
+                    if unsafe { self.fence.GetCompletedValue() } < written {
+                        return Some(Next::Written(self.fence.clone(), written));
+                    }
+                    self.made = Some((written, now));
+                    now
+                }
+            };
+            return Some(Next::At(cadence::due(self.cadence, made, nth, last, step, by)));
+        }
+        let generated = unsafe { self.fence.GetCompletedValue() };
+        Some(match front.due {
+            Due::First if generated >= written => Next::At(now),
+            Due::First => Next::Written(self.fence.clone(), written),
+            Due::Step { after, at } => match card.start {
+                Some(start) if start.frame == front.frame => match start.at {
+                    Some(began) => Next::At(began + after),
+                    None => Next::Start(start.value),
+                },
+                _ => Next::At(at),
+            },
+        })
     }
 
     fn show_pending(&mut self, host: &Host, pending: Pending, catch_up: bool) {
@@ -202,12 +251,13 @@ impl Presenting {
 
 const CARD_WAIT_MS: u32 = 50;
 
+pub(super) enum Next {
+    At(Instant),
+    Written(ID3D12Fence, u64),
+    Start(u64),
+}
+
 pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
-    enum Next {
-        At(Instant),
-        Written(ID3D12Fence, u64),
-        Start(u64),
-    }
     {
         use windows_sys::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_HIGHEST};
         unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
@@ -217,31 +267,19 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
     let mut presenting = held(&PRESENTING);
     loop {
         let now = Instant::now();
-        let next = presenting.as_ref().and_then(|p| {
-            let generated = unsafe { p.fence.GetCompletedValue() };
-            let card = p.card.as_ref()?;
-            let front = card.waiting.front()?;
-            Some(match front.due {
-                Due::First if generated >= front.written => Next::At(now),
-                Due::First => Next::Written(p.fence.clone(), front.written),
-                Due::Step { after, at } => match card.start {
-                    Some(start) if start.frame == front.frame => match start.at {
-                        Some(began) => Next::At(began + after),
-                        None => Next::Start(start.value),
-                    },
-                    _ => Next::At(at),
-                },
-            })
-        });
+        let next = presenting.as_mut().and_then(|p| p.card_due(now));
         presenting = match next {
             None => WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner()),
             Some(Next::At(at)) if at > now => super::pacer_timer::wait_until(timer.as_ref(), presenting, at),
-            Some(Next::At(_)) => {
+            Some(Next::At(at)) => {
                 if let Some(p) = presenting.as_mut()
                     && let Some(next) = p.card.as_mut().and_then(|card| card.waiting.pop_front())
                 {
                     let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
                     p.show_pending(host, next, false);
+                    if cadence::on() {
+                        p.cadence = Cadence::shown_at(at, Instant::now());
+                    }
                 }
                 presenting
             }
@@ -268,7 +306,7 @@ pub(super) fn pacer(host: &Host, queue: &PresentQueue) {
     }
 }
 
-fn reached(fence: &ID3D12Fence, value: u64, event: Option<HANDLE>) -> bool {
+pub(super) fn reached(fence: &ID3D12Fence, value: u64, event: Option<HANDLE>) -> bool {
     unsafe {
         if fence.GetCompletedValue() >= value {
             return true;

@@ -27,6 +27,7 @@ use crate::host::queue_lock::graphics::Turn;
 use crate::device::object::This;
 use crate::presentation::framegen::absence::{self, GiveUp, Refused, Why, refused};
 
+mod cadence;
 mod camera;
 mod card_pace;
 mod frame_hold;
@@ -1612,6 +1613,23 @@ enum Shown {
     Kept,
 }
 
+struct Waiting {
+    at: Instant,
+    shown: Shown,
+    pictures: Arc<Pictures>,
+    written: u64,
+    frame: u64,
+    nth: u32,
+    last: u32,
+    step: Duration,
+    by: Instant,
+}
+
+enum Plan {
+    At(Instant),
+    Written(ID3D12Fence, u64),
+}
+
 #[derive(Default)]
 struct Retiring(Vec<(u64, Box<dyn std::any::Any + Send>)>);
 
@@ -1668,7 +1686,11 @@ struct Presenting {
     sizes: replacement::Sizes,
     refused: Option<Made>,
     retiring: Retiring,
-    waiting: VecDeque<(Instant, Shown)>,
+    waiting: VecDeque<Waiting>,
+    cadence: cadence::Cadence,
+    made: Option<(u64, Instant)>,
+    spare: Option<Arc<Pictures>>,
+    frame: u64,
     last: Option<Instant>,
     interval: Duration,
     earlier: Option<View>,
@@ -1713,6 +1735,10 @@ impl Presenting {
             refused: None,
             retiring: Retiring::default(),
             waiting: VecDeque::new(),
+            cadence: cadence::Cadence::default(),
+            made: None,
+            spare: None,
+            frame: 0,
             last: None,
             interval: Duration::from_micros(33_333),
             earlier: None,
@@ -1841,10 +1867,6 @@ impl Presenting {
             card.passed(finished);
         }
         finished
-    }
-
-    fn show(&mut self, host: &Host, shown: Shown) {
-        self.show_as(host, shown, false);
     }
 
     fn warp_for(&self, pictures: &Arc<Pictures>) -> Option<Arc<crate::presentation::framewarp::Batch>> {
@@ -2072,18 +2094,57 @@ impl Presenting {
             self.catch_up_card(host, u64::MAX);
             return;
         }
-        let waiting = std::mem::take(&mut self.waiting);
-        for (_, shown) in waiting {
-            match shown {
+        self.catch_up_before(host, u64::MAX);
+    }
+
+    fn catch_up_before(&mut self, host: &Host, frame: u64) {
+        while self.waiting.front().is_some_and(|w| w.frame < frame) {
+            let Some(w) = self.waiting.pop_front() else { break };
+            match w.shown {
                 Shown::Generated(_) => {
                     DROPPED.fetch_add(1, Relaxed);
                 }
                 Shown::Kept => {
                     LATE.fetch_add(1, Relaxed);
-                    self.show(host, Shown::Kept);
+                    if cadence::on() {
+                        cadence::hold_until(cadence::forced_at(self.cadence, Instant::now()));
+                    }
+                    self.show_from(host, &w.pictures, w.written, Shown::Kept, false, None, false);
+                    if cadence::on() {
+                        self.cadence = cadence::Cadence::now();
+                    }
                 }
             }
         }
+    }
+
+    fn title_shown(&mut self) {
+        if cadence::on() {
+            self.cadence = cadence::Cadence::now();
+        }
+    }
+
+    fn flushes_waiting(&self) -> bool {
+        self.card.is_some() || cadence::on()
+    }
+
+    fn plan(&mut self, now: Instant) -> Option<Plan> {
+        let front = self.waiting.front()?;
+        if !cadence::on() {
+            return Some(Plan::At(front.at));
+        }
+        let (written, nth, last, step, by) = (front.written, front.nth, front.last, front.step, front.by);
+        let made = match self.made {
+            Some((value, at)) if value == written => at,
+            _ => {
+                if unsafe { self.fence.GetCompletedValue() } < written {
+                    return Some(Plan::Written(self.fence.clone(), written));
+                }
+                self.made = Some((written, now));
+                now
+            }
+        };
+        Some(Plan::At(cadence::due(self.cadence, made, nth, last, step, by)))
     }
 
     fn wait(&self) {
@@ -2500,6 +2561,10 @@ pub(crate) fn present(
     }
     match p.card.as_ref().map(|card| card.frame) {
         Some(frame) => p.catch_up_card(host, frame),
+        None if cadence::on() => {
+            let frame = p.frame;
+            p.catch_up_before(host, frame);
+        }
         None => p.catch_up(host),
     }
     p.let_go_run();
@@ -2508,7 +2573,7 @@ pub(crate) fn present(
     let now = Instant::now();
     if let Some(last) = p.last.replace(now) {
         p.step = now.duration_since(last);
-        let step = p.step.clamp(Duration::from_millis(4), Duration::from_millis(100));
+        let step = if cadence::on() { cadence::clamp_step(p.step) } else { p.step.clamp(Duration::from_millis(4), Duration::from_millis(100)) };
         p.interval = steadied(p.interval, step);
     }
     let inputs = take_submitted();
@@ -2521,7 +2586,7 @@ pub(crate) fn present(
         p.anew = true;
         p.earlier = None;
         p.again = false;
-        if p.card.is_some() {
+        if p.flushes_waiting() {
             p.catch_up(host);
         }
         p.warps.clear();
@@ -2639,6 +2704,9 @@ pub(crate) fn present(
     if let Some(card) = p.card.as_mut() {
         std::mem::swap(&mut p.pictures, &mut card.spare);
         card.frame += 1;
+    } else if cadence::on() {
+        std::mem::swap(&mut p.pictures, &mut p.spare);
+        p.frame += 1;
     }
     let each = if target.2 { p.dynamic(ceiling) } else { ceiling };
     let Some(pictures) = p.pictures_for(size, format, ceiling as usize, over, trace) else {
@@ -2664,7 +2732,7 @@ pub(crate) fn present(
             }
             fits && crate::presentation::framewarp::presenter_fits(host, size, format, &inputs.copies.depth)
         });
-    if warp_ready.is_some() && p.card.is_some() {
+    if warp_ready.is_some() && p.flushes_waiting() {
         p.catch_up(host);
     }
     if warp_ready.is_some() {
@@ -2897,10 +2965,11 @@ pub(crate) fn present(
         failed.fetch_add(1, Relaxed);
         p.anew = true;
         p.earlier = None;
-        if p.card.is_some() {
+        if p.flushes_waiting() {
             p.catch_up(host);
         }
         p.show_title(host, Shown::Kept);
+        p.title_shown();
         p.again = true;
         return true;
     }
@@ -2911,10 +2980,11 @@ pub(crate) fn present(
     RESETS.fetch_add(u64::from(reset), Relaxed);
     if reset && reset_shows_kept() {
         trace.note(|d| d.decision = "reset_kept");
-        if p.card.is_some() {
+        if p.flushes_waiting() {
             p.catch_up(host);
         }
         p.show_title(host, Shown::Kept);
+        p.title_shown();
         p.again = true;
         return true;
     }
@@ -2925,17 +2995,36 @@ pub(crate) fn present(
     let step = crate::submission::frame::displayed_cap().map_or(step, |cap| cap.step(step));
     crate::presentation::antilag::frame_rendered();
     if let Some(card) = p.card.as_mut() {
-        card.queue_frame(&pictures, p.sent, each, step, now, hold);
+        card.queue_frame(&pictures, p.sent, each, step, p.interval, now, hold);
         p.again = true;
         drop(presenting);
         pacer_timer::wake();
         return true;
     }
-    let start = if made_on() { made_start(&p.fence, p.sent, now, step) } else { now };
-    p.show_title(host, Shown::Generated(0));
-    for (k, at) in series_from(start, step, each).into_iter().enumerate().skip(1) {
-        let shown = if (k as u32) < each { Shown::Generated(k) } else { Shown::Kept };
-        p.waiting.push_back((at, shown));
+    let written = p.sent;
+    let frame = p.frame;
+    let queued = |at: Instant, nth: u32, by: Instant| Waiting {
+        at,
+        shown: if nth < each { Shown::Generated(nth as usize) } else { Shown::Kept },
+        pictures: pictures.clone(),
+        written,
+        frame,
+        nth,
+        last: each,
+        step,
+        by,
+    };
+    if cadence::on() {
+        let by = cadence::reuse_by(now, p.interval, step);
+        for nth in 0..=each {
+            p.waiting.push_back(queued(now, nth, by));
+        }
+    } else {
+        let start = if made_on() { made_start(&p.fence, p.sent, now, step) } else { now };
+        p.show_title(host, Shown::Generated(0));
+        for (k, at) in series_from(start, step, each).into_iter().enumerate().skip(1) {
+            p.waiting.push_back(queued(at, k as u32, at));
+        }
     }
     p.again = true;
     drop(presenting);
@@ -2985,6 +3074,8 @@ pub(crate) fn before_resize() {
     if let Some(card) = p.card.as_mut() {
         card.forget();
     }
+    p.cadence = cadence::Cadence::default();
+    p.made = None;
     p.anew = true;
     p.earlier = None;
     p.again = false;
@@ -3026,30 +3117,40 @@ fn pacer() {
         return;
     }
     let timer = pacer_timer::PacerTimer::new();
+    let event = unsafe { windows::Win32::System::Threading::CreateEventW(None, false, false, None) }.ok();
     let mut presenting = held(&PRESENTING);
     loop {
-        let due = presenting.as_ref().and_then(|p| p.waiting.front().map(|(at, _)| *at));
-        presenting = match due {
+        let now = Instant::now();
+        let plan = presenting.as_mut().and_then(|p| p.plan(now));
+        presenting = match plan {
             None => WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner()),
-            Some(at) => {
-                let now = Instant::now();
-                if at > now {
-                    pacer_timer::wait_until(timer.as_ref(), presenting, at)
-                } else {
-                    if let Some(p) = presenting.as_mut()
-                        && let Some((at, shown)) = p.waiting.pop_front()
+            Some(Plan::Written(fence, value)) => {
+                drop(presenting);
+                card_pace::reached(&fence, value, event);
+                held(&PRESENTING)
+            }
+            Some(Plan::At(at)) if at > now => pacer_timer::wait_until(timer.as_ref(), presenting, at),
+            Some(Plan::At(at)) => {
+                if let Some(p) = presenting.as_mut()
+                    && let Some(w) = p.waiting.pop_front()
+                {
+                    let half = p.interval / (GENERATED_EACH.load(Relaxed).max(1) + 1) / 2;
+                    if !cadence::on()
+                        && made_on()
+                        && matches!(w.shown, Shown::Generated(_))
+                        && now.saturating_duration_since(w.at) > half
                     {
-                        let half = p.interval / (GENERATED_EACH.load(Relaxed).max(1) + 1) / 2;
-                        if made_on() && matches!(shown, Shown::Generated(_)) && now.saturating_duration_since(at) > half {
-                            OVERDUE.fetch_add(1, Relaxed);
-                            DROPPED.fetch_add(1, Relaxed);
-                        } else {
-                            let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
-                            p.show(host, shown);
+                        OVERDUE.fetch_add(1, Relaxed);
+                        DROPPED.fetch_add(1, Relaxed);
+                    } else {
+                        let _zone = coroq_telemetry::zone!("frame generation: show a waiting picture");
+                        p.show_from(host, &w.pictures, w.written, w.shown, false, None, false);
+                        if cadence::on() {
+                            p.cadence = cadence::Cadence::shown_at(at, Instant::now());
                         }
                     }
-                    presenting
                 }
+                presenting
             }
         };
     }
