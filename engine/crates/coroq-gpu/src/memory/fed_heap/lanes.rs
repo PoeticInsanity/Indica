@@ -791,6 +791,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
     let mut sender = SENDER.lock().unwrap_or_else(PoisonError::into_inner);
     let s = &mut *sender;
     QUEUED.store(false, Ordering::SeqCst);
+    s.owed.absorb(&mut super::feed().owed);
     let cut = LANES.ticket.load(Ordering::SeqCst);
     s.lanes.clear();
     s.lanes.extend_from_slice(&LANES.lanes());

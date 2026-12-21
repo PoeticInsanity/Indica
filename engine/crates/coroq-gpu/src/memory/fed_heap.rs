@@ -854,11 +854,27 @@ pub fn written(address: usize, len: usize, event: Event) {
             Some(m) => made = Some(m),
             None => {
                 no_upload_memory();
+                owe(a, end);
                 return;
             }
         }
         at = a;
     }
+}
+
+fn owe(from: usize, to: usize) {
+    let mut feed = feed();
+    let Some((start, stop)) = feed.heap.as_ref().map(|heap| (heap.start, heap.end)) else { return };
+    let (from, to) = (from.max(start), to.min(stop));
+    if from >= to {
+        return;
+    }
+    let (from, to) = (from - start, to - start);
+    feed.owed.owe(std::iter::once((from as u64, to as u64)));
+    if feed.direct != 0 {
+        direct::queued(from, to);
+    }
+    QUEUED.store(true, Ordering::SeqCst);
 }
 
 fn placed((start, from, to): (usize, usize, usize), event: Event) -> bool {

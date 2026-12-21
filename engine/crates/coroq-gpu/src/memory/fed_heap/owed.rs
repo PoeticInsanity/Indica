@@ -26,6 +26,12 @@ impl Owed {
         self.ranges = card_written::joined(&self.ranges, &more);
     }
 
+    pub(super) fn absorb(&mut self, other: &mut Owed) {
+        if !other.is_empty() {
+            self.ranges = card_written::joined(&self.ranges, &std::mem::take(&mut other.ranges));
+        }
+    }
+
     pub(super) fn take_again(&mut self, kept: &mut Kept, start: usize, own: &[(usize, usize)]) -> bool {
         while let Some((from, to)) = self.ranges.pop() {
             for (mut at, end) in Outside::new(start + from, start + to, own) {
@@ -77,6 +83,18 @@ mod tests {
         assert_eq!(owed.ranges(), [(0, 24), (40, 48)]);
         owed.owe(writes(&[(24, 30), (44, 60)]));
         assert_eq!(owed.ranges(), [(0, 30), (40, 60)]);
+    }
+
+    #[test]
+    fn what_the_feed_owes_joins_what_its_sender_owes() {
+        let (mut sender, mut feed) = (Owed::new(), Owed::new());
+        sender.absorb(&mut feed);
+        assert!(sender.is_empty());
+        sender.owe(writes(&[(0, 16)]));
+        feed.owe(writes(&[(8, 32), (64, 80)]));
+        sender.absorb(&mut feed);
+        assert_eq!(sender.ranges(), [(0, 32), (64, 80)]);
+        assert!(feed.is_empty());
     }
 
     #[test]
