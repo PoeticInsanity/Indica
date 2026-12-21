@@ -117,7 +117,7 @@ internal sealed partial class Shell {
             foreach (bool enabled in new[]{false,true}) {
                 Environment.SetEnvironmentVariable(feature,enabled ? "1" : "0");
                 g.shaders = "needed"; g.autoPrepare = true; g.prepRetries = null; counts = 0;
-                starts.Clear(); shell.warmGame = shell.bgWarm = null;
+                starts.Clear(); shell.warmGame = null; shell.bgWarm = g;
                 shell.RunWarmup(g);
                 wait();
                 need(starts.SequenceEqual(new[]{g}) && !shell.warmFull,"one automatic Essential retry");
@@ -125,6 +125,10 @@ internal sealed partial class Shell {
                 wait();
                 need(counts == 2 && starts.Count == (enabled ? 0 : 1),"identical pause selected again after retry");
             }
+            g.prepRetries = null; counts = 0; shell.warmGame = shell.bgWarm = null; shell.warmFull = false;
+            shell.RunWarmup(g);
+            wait();
+            need(counts == 2 && starts.Count == 0 && shell.warmGame == null && shell.prepFailures.ContainsKey(g) && WarmRetry.Blocked(g,false,Product.Version),"the player's own run, interrupted while counting, is taken up once: " + counts);
 
             var readySet = new ScopeCount { Total = 9532, Left = 0 };
             need(Precompile.HasPreparedSet(false,new ManifestCount { Total = 99523, Buildable = 9532 },readySet,0),"known Essential with no work");

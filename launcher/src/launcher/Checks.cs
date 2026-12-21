@@ -2482,7 +2482,7 @@ internal static class Checks {
         Check(Precompile.FirstState(false,false,false) == "launchOnce" && Precompile.FirstState(false,true,true) == "launchOnce");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            Check(l.T("prepLaunchOnce").Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l.T("prepLaunchOnce"),"[0-9]") && l.T("prepBeforeFirst").Contains("70"));
+            Check(l.T("prepLaunchOnce").Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l.T("prepLaunchOnce"),"[0-9]") && l.T("prepBeforeFirst").Length > 0 && !l.T("prepBeforeFirst").Any(Char.IsDigit));
         }
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);

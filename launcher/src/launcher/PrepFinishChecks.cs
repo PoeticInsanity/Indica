@@ -88,7 +88,11 @@ exit 0
         Precompile.CheckProbe = (console,scope) => { counts++; return resume ? 0 : 1000; };
         Precompile.RunStartProbe = () => { processes++; return FinishChild(folder,mode); };
         shell.CliWarmEnded = (x,why) => { releases++; failure = why; };
-        FinishNeed(shell.ResumeBackground() && shell.warmFull && shell.bgWarm == g,"Complete selected");
+        if (resume) {
+            FinishNeed(g.prepPaused && !shell.ResumeBackground() && starts == 0,"Pause is kept over a restart");
+            shell.ResumeShaders(g);
+        } else shell.ResumeBackground();
+        FinishNeed(starts == 1 && shell.warmFull && shell.bgWarm == g,"Complete selected");
         shell.Go("warmup");
         shell.RunWarmup(g,true);
         Func<string,bool> logged = stage => FinishLog(profile).Any(s => s.Contains("Complete pass " + stage + " "));
@@ -150,7 +154,7 @@ exit 0
             FinishNeed(events("check") == 1 && events("count") == 1 && events("release") == 1
                 && events("exit") == processes && events("result") == processes,"unique milestones " + mode);
             if (late) FinishNeed(lines.Any(s => s.Contains("deferred=57")) && lines.Last().Contains("due=False"),"deferred work");
-            if (resume) FinishNeed(lines.First().Contains("pending=True") && lines.Last().Contains("due=False"),"pending pass resumed");
+            if (resume) FinishNeed(lines.First().Contains("pending=False") && lines.Last().Contains("due=False"),"a clean pause leaves no failed pass behind it");
             if (error) FinishNeed(lines.Last().Contains("failed=True") && lines.Any(s => s.Contains(mode == "short"
                 ? "code=0 count=999/1000" : "code=4 count=1000/1000")),"failed pass");
         }

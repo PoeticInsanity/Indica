@@ -44,6 +44,9 @@ internal sealed partial class Shell {
             var entry = first.AddGame(path);
             entry.outputOffered = true;
             first.Launch(entry);
+            need(play == null && made == 0 && first.warmGame == null && first.overlay.Children.Count == 1,"Play asks first when Essential is not ready");
+            first.overlay.Children.Clear();
+            first.DoShaders(entry,ShaderAct.PrepareThenPlay);
             Pump(() => play != null || first.warmGame == null,30000);
             need(made == essential && entry.fullChecked && entry.fullLeft == rest && entry.shaders == "ready","Essential did not finish");
             need(play != null && play.EnvironmentVariables[skip] == "1","first Play after preparation");

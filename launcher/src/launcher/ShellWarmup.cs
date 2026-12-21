@@ -451,6 +451,8 @@ internal sealed partial class Shell {
         warmGame = g; warmFull = full; warmScoped = false; warmValue = new WarmupProgress(); warmClock = new WarmClock(); warmStart = Now; warmSkip = false; warmChecking = true;
         warmBegan = warmStart; warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter();
         prepFailures.Remove(g);
+        bool resumed = warmResumed == g;
+        if (resumed) warmResumed = null;
         string failure = null, notice = null, kind = "success";
         int deferred = 0;
         var finish = full && bgWarm == g && CliRun == null && !demo ? PrepFinishState.Begin(home,g) : null;
@@ -462,7 +464,7 @@ internal sealed partial class Shell {
             WarmRetry attempt = null;
             if (WarmRetry.Enabled) {
                 if (autoWarm == g && g.WorldSincePrep) WarmRetry.Finish(g,false);
-                attempt = WarmRetry.Begin(g,full,bgWarm == g || autoWarm == g,Product.Version);
+                attempt = WarmRetry.Begin(g,full,bgWarm == g || autoWarm == g || resumed,Product.Version);
                 Persist();
             }
             var game = Installation.Select(g.path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
@@ -582,7 +584,7 @@ internal sealed partial class Shell {
             Done:
             if (notice == "warmupDone") deferred = g.prepMissing;
             if (WarmSnapshot.Enabled && deferred > 0 && (notice == "completeDone" || notice == "warmupDone")) notice = "warmDeferredDone";
-            if (WarmRetry.Enabled && (warmSkip || LevelReady(g,full))) {
+            if (WarmRetry.Enabled && ((warmSkip && !WarmBarren) || LevelReady(g,full))) {
                 WarmRetry.Finish(g,full);
                 Persist();
             }
@@ -590,7 +592,8 @@ internal sealed partial class Shell {
         bool again = warmAgain == g;
         if (failure != null && (again || warmAborted)) {
             failure = null;
-            KeepRun(g,full); WarmRetry.Finish(g,full);
+            KeepRun(g,full);
+            if (!WarmBarren) WarmRetry.Finish(g,full);
             Guard(Persist);
         }
         warmGame = null; warmChecking = false; warmFull = false;
@@ -607,7 +610,10 @@ internal sealed partial class Shell {
         if (failure != null) prepFailures[g] = failure;
         bool own = !background && !full && failure == null && !LevelReady(g,false) && !g.prepPaused && !warmQueue.Contains(g);
         if (own && closeAfterWarmup) { g.autoPrepare = true; Guard(Persist); }
-        else if (own && (launchAfterWarm != null || warmYield || warmEngine)) warmQueue.Insert(warmYield && launchAfterWarm == null ? Math.Min(1,warmQueue.Count) : 0,g);
+        else if (own && (launchAfterWarm != null || warmYield || warmEngine)) {
+            if (launchAfterWarm == null && !warmYield) warmResumed = g;
+            warmQueue.Insert(warmYield && launchAfterWarm == null ? Math.Min(1,warmQueue.Count) : 0,g);
+        }
         if (!background && held && Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"Preparation of " + g.Title + ": " + (failure != null ? "failed" : "paused by the player") + ", not taken up in the background until the next start"
                 + " (" + g.prepared + " of " + g.pipelines + ")");

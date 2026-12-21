@@ -141,7 +141,7 @@ while (-not [IO.File]::Exists($env:WARM_FIXTURE_ACK)) {
             var play = shell.warmRow.Play;
             need(play != null && play.IsEnabled,"Play unavailable during finalization");
             play.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            need(shell.launchAfterWarm == g && shell.warmSkip && shell.warmThenPlay == null && !play.IsEnabled,"Play failed to request a handover");
+            need(shell.launchAfterWarm == g && shell.warmSkip && shell.warmThenPlay == null && !shell.warmRow.Play.IsEnabled,"Play failed to request a handover");
             var shortRun = Precompile.Parse("precompile 104996 105053 0");
             bool rejected = false;
             try { Precompile.Outcome(0,null,shortRun); } catch (Problem e) { rejected = e.Message == "warmupFailed"; }

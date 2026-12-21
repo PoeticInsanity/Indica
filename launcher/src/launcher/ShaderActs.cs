@@ -6,9 +6,10 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    GameEntry warmAgain;
+    GameEntry warmAgain, warmResumed;
     DateTime? warmStopAt;
     bool warmAborted, warmYield, launchAfterWarmNow, launchBegan;
+    bool WarmBarren { get { return warmEngine && warmValue.Done == 0; } }
     DispatcherTimer warmLater;
 
     void OpenShaders(GameEntry g) { Go("warmup"); }
