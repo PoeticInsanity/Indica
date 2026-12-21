@@ -16535,6 +16535,24 @@ impl<'a> Lower<'a> {
             off = self.s.m.bin(c, Bin::Add, element, off);
             index = None;
         }
+        let guard = if (atomic.is_some() || (store && !typed))
+            && index.is_none()
+            && super::by_hash::current_lowering().cull_floor
+            && self.table_place(src).is_some_and(|(_, dword)| dword == super::by_hash::CULL_VIEW_DWORD)
+        {
+            super::fired("MV-CULL-FLOOR");
+            if atomic == Some(u32::MAX) {
+                super::fired("MV-CULL-FLOOR-CMPSWAP");
+            }
+            let floor = self.s.m.i32(super::by_hash::CULL_FLOOR);
+            let above = self.s.m.cmp(c, pred::IUGE, off, floor);
+            Some(match guard {
+                Some(g) => self.s.m.bin(c, Bin::And, g, above),
+                None => above,
+            })
+        } else {
+            guard
+        };
         if (!typed || format.is_some())
             && index.is_none()
             && let Some(shift) = self.view_shift(src)?

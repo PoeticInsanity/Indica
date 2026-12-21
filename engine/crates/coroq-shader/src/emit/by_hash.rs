@@ -528,6 +528,26 @@ fn submerged_volume_columns_of(h: u64) -> bool {
     h == SUBMERGED_VOLUME_COLUMNS && submerged_volume_columns_on()
 }
 
+const CULL_FLOORED: [u64; 4] = [
+    0x17af_15c4_015c_b4b6,
+    0x5567_9a05_4764_9d0b,
+    0x89d0_8e56_1897_d4e5,
+    0xfdd5_6d97_a806_bcca,
+];
+
+pub(super) const CULL_VIEW_DWORD: u32 = 1480;
+
+pub(super) const CULL_FLOOR: u32 = 16 << 20;
+
+fn cull_floor_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_CULL_FLOOR").map_or(true, |v| v.trim() != "0"))
+}
+
+fn cull_floor_of(h: u64) -> bool {
+    CULL_FLOORED.contains(&h) && cull_floor_on()
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Lowering {
     pub alike: bool,
@@ -545,6 +565,7 @@ pub(super) struct Lowering {
     pub cube_array_sample: Option<usize>,
     pub local_wave_body: Option<(usize, usize)>,
     pub submerged_volume_columns: bool,
+    pub cull_floor: bool,
 }
 
 pub(super) fn classifier_uint() -> bool {
@@ -591,6 +612,7 @@ fn lowering_of(h: u64) -> Lowering {
         cube_array_sample: cube_array_sample_of(h),
         local_wave_body: local_wave_body_of(h),
         submerged_volume_columns: submerged_volume_columns_of(h),
+        cull_floor: cull_floor_of(h),
     }
 }
 
@@ -612,6 +634,7 @@ thread_local! {
             cube_array_sample: None,
             local_wave_body: None,
             submerged_volume_columns: false,
+            cull_floor: false,
         }) };
 }
 
@@ -786,6 +809,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         cube_array_sample: None,
         local_wave_body: None,
         submerged_volume_columns: false,
+        cull_floor: false,
         ..l
     }) != Lowering::default()
     {
@@ -805,6 +829,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             cube_array_sample: _,
             local_wave_body: _,
             submerged_volume_columns: _,
+            cull_floor: _,
         } = l;
         f.u64(4);
         for on in [alike, halves, batch, counted, chosen_samplers] {
@@ -856,6 +881,12 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     }
     if l.submerged_volume_columns {
         f.u64(18);
+        any = true;
+    }
+    if l.cull_floor {
+        f.u64(19);
+        f.u32(CULL_VIEW_DWORD);
+        f.u32(CULL_FLOOR);
         any = true;
     }
     if idle_lds_reads_of(h) {
@@ -947,6 +978,16 @@ mod tests {
         TILE_LDS, WHOLE,
         idle_lds_reads_of, lowering_of, pairs_refused_of, rule_of, rules_for, stripped_gone_of,
     };
+
+    #[test]
+    fn the_batch_culling_programs_take_the_floor_and_no_other() {
+        for h in super::CULL_FLOORED {
+            assert_eq!(lowering_of(h).cull_floor, super::cull_floor_on(), "{h:016x}");
+            assert!(!lowering_of(h ^ 1).cull_floor, "{:016x}", h ^ 1);
+        }
+        assert_eq!(super::CULL_FLOOR, 0x0100_0000);
+        assert_eq!(super::CULL_VIEW_DWORD * 4, 5920);
+    }
 
     #[test]
     fn a_program_has_one_entry_in_each_table() {
