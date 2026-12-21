@@ -8,7 +8,7 @@
   "benchByWeather": "Benchmark: enzo_frnt and team (MIT), modified for Coroq. {0} zones, one fixed weather each, at noon then 22:00.",
   "benchZoneChoice": "Benchmark zone",
   "benchZoneAll": "Full route",
-  "warmRetryHeld": "Automatic preparation stopped. You can resume it manually on this page.",
+  "warmRetryHeld": "The engine stopped twice, so shaders are no longer prepared by themselves. Press Resume to try again.",
   "tourKicker": "Launcher tour",
   "tourGameKicker": "Game page",
   "tourNext": "Next",

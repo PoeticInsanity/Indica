@@ -8,7 +8,7 @@
   "benchByWeather": "Benchmark: enzo_frnt e sua equipe (MIT), modificado para o Coroq. {0} zonas, um clima fixo por zona, ao meio-dia e às 22h.",
   "benchZoneChoice": "Zona do benchmark",
   "benchZoneAll": "Percurso completo",
-  "warmRetryHeld": "A preparação automática foi interrompida. Você pode retomá-la manualmente nesta página.",
+  "warmRetryHeld": "O motor parou duas vezes: os shaders não são mais preparados sozinhos. Pressione Retomar para tentar de novo.",
   "tourKicker": "Tour pelo launcher",
   "tourGameKicker": "Página do jogo",
   "tourNext": "Próximo",

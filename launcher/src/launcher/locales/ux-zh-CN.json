@@ -8,7 +8,7 @@
   "benchByWeather": "基准测试由 enzo_frnt 团队制作（MIT），为 Coroq 修改。共 {0} 个区域，每个区域天气固定，分别在正午和 22:00 测试。",
   "benchZoneChoice": "测试区域",
   "benchZoneAll": "完整路线",
-  "warmRetryHeld": "自动准备已停止，可在此页面手动继续。",
+  "warmRetryHeld": "引擎已停止两次，着色器不再自动准备。请按“继续”重试。",
   "tourKicker": "启动器导览",
   "tourGameKicker": "游戏页面",
   "tourNext": "下一步",

@@ -8,7 +8,7 @@
   "benchByWeather": "Test: enzo_frnt i zespół (MIT), zmiany na potrzeby Coroq. {0} stref, w każdej stała pogoda, w południe i o 22:00.",
   "benchZoneChoice": "Strefa testu",
   "benchZoneAll": "Pełna trasa",
-  "warmRetryHeld": "Automatyczne przygotowanie zatrzymane. Możesz je wznowić ręcznie na tej stronie.",
+  "warmRetryHeld": "Silnik zatrzymał się dwa razy, więc shadery nie przygotowują się już same. Naciśnij Wznów, aby spróbować ponownie.",
   "tourKicker": "Prezentacja programu",
   "tourGameKicker": "Strona gry",
   "tourNext": "Dalej",
