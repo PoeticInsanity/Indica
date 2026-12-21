@@ -77,7 +77,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `draw_distance` | `50`, `60`, `70`, `80`, `90`, `100`, `125`, `150`, `175`, `200` or `null` | `100` | Live |
 | `crowd_density` | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `traffic_density` | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
-| `rain_fix` | `true`, `false` or `null` | `false` (`COROQ_RAIN_FIX=1` or `0` forces it) | Live |
+| `rain_fix` | `true`, `false` or `null` | `true` (`COROQ_RAIN_FIX=1` or `0` forces it) | Live |
 | `dlss_preset` | `default`, `recommended`, `j`, `k`, `l`, `m` | `default` | Next launch |
 | `dlss_rr` | `true`, `false` or `null` | `false` | Live |
 | `fsr_rr` | `true`, `false` or `null` | `false` | Live |

@@ -421,7 +421,7 @@ pub(super) const RAIN_FIX: &str = "rain_fix";
 pub(super) const FRAME_PACING: &str = "frame_pacing";
 
 pub(super) fn rain_fix(opts: &[Opt], on: bool) -> io::Result<()> {
-    switch(opts, RAIN_FIX, if on { json!(true) } else { Value::Null })
+    switch(opts, RAIN_FIX, if on { Value::Null } else { json!(false) })
 }
 
 pub(super) fn first_person_fov(opts: &[Opt], degrees: u32) -> io::Result<()> {

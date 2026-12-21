@@ -118,8 +118,8 @@ internal sealed partial class GraphicsSettings {
             case "frame_rate_cap_frames": return "displayed";
             case "draw_distance": case "crowd_density": case "traffic_density": return 100;
             case "display.tearing": case "anti_lag": case "mfg_unlocker": case "dlss_fg_rtx2030": case "xefg_mfg": case "keep_awake": case "vignette": case "depth_of_field": case "heat_haze":
-            case "dark_edges": case "aim_vignette": case "speed_vignette": case "film_grain": case "lens_flares": return true;
-            case "frame_generation_auto": case "dlss_rr": case "fsr_rr": case "audio.mute_unfocused": case "frame_warp": case "vendor_latency": case "frame_rate_vrr": case "first_person": case "rain_fix": return false;
+            case "dark_edges": case "aim_vignette": case "speed_vignette": case "film_grain": case "lens_flares": case "rain_fix": return true;
+            case "frame_generation_auto": case "dlss_rr": case "fsr_rr": case "audio.mute_unfocused": case "frame_warp": case "vendor_latency": case "frame_rate_vrr": case "first_person": return false;
             case "dlss_preset": return "default";
             case "alias_share": case "audio.channels": case "audio.latency": return "auto";
             case "display.mode": return "borderless";

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const ENV: &str = "COROQ_RAIN_FIX";
 
-static ON: AtomicBool = AtomicBool::new(false);
+static ON: AtomicBool = AtomicBool::new(true);
 static HOOKED: AtomicBool = AtomicBool::new(false);
 
 pub fn set_hooked() {

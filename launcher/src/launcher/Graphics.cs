@@ -456,7 +456,7 @@ internal sealed partial class GraphicsSettings {
     }
     internal bool RainFix {
         get { return (bool)Setting("rain_fix"); }
-        set { SetField("rain_fix",value ? (object)true : null); }
+        set { SetField("rain_fix",value ? null : (object)false); }
     }
     internal int FirstPersonFov {
         get { return (int)Setting("first_person_fov"); }

@@ -445,7 +445,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
     if has(editor::RAIN_FIX)
         && let Some(on) = fields.get(editor::RAIN_FIX).cloned().map_or(Some(None), |v| flag(editor::RAIN_FIX, v))
     {
-        crate::rain_fix::set(on == Some(true));
+        crate::rain_fix::set(on != Some(false));
     }
     if has(editor::FIRST_PERSON_FOV)
         && let Some(degrees) = editor::first_person_fov_of(fields.get(editor::FIRST_PERSON_FOV).unwrap_or(&Value::Null))
@@ -1120,7 +1120,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
         && let Some(on) = flag(editor::RAIN_FIX, v)
         && launch
     {
-        crate::rain_fix::set(on == Some(true));
+        crate::rain_fix::set(on != Some(false));
     }
     if let Some(v) = fields.remove(editor::FIRST_PERSON_FOV) {
         match editor::first_person_fov_of(&v) {
