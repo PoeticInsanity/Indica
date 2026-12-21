@@ -110,6 +110,32 @@ pub(super) fn compatible(stage: &str, translated: &[u8], replacement: &[u8]) -> 
     true
 }
 
+pub(super) fn link(producer: &[u8], consumer: &[u8], mesh: bool) -> bool {
+    let (Some(outputs), Some(primitives), Some(inputs)) =
+        (rows(producer, FourCC::OSG1), rows(producer, FourCC::PSG1), rows(consumer, FourCC::ISG1))
+    else {
+        return false;
+    };
+    let mesh = mesh || !primitives.is_empty();
+    let outs: Vec<&Row> = outputs.iter().chain(&primitives).collect();
+    for a in &inputs {
+        let mut named = false;
+        for b in outs.iter().filter(|b| same_semantic(a, b)) {
+            named = true;
+            if a.component != b.component || a.mask & !b.mask != 0 {
+                return false;
+            }
+        }
+        if !mesh
+            && !named
+            && outs.iter().any(|b| a.register == b.register && a.mask & b.mask != 0 && a.component != b.component)
+        {
+            return false;
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +179,20 @@ mod tests {
         let input = container(*b"ISG1", 3, 0xf);
         assert!(compatible("pixel", &input, &input));
         assert!(!compatible("pixel", &input, &container(*b"ISG1", 2, 0xf)));
+    }
+
+    #[test]
+    fn stages_link_on_types_and_covered_channels() {
+        let uint = container(*b"OSG1", 1, 0xf);
+        let float = container(*b"OSG1", 3, 0xf);
+        let narrow = container(*b"OSG1", 1, 0x3);
+        let input = container(*b"ISG1", 1, 0xf);
+        assert!(link(&uint, &input, false));
+        assert!(!link(&float, &input, false));
+        assert!(!link(&narrow, &input, false));
+        let small = container(*b"ISG1", 1, 0x3);
+        assert!(link(&uint, &small, false));
+        assert!(link(&narrow, &small, true));
+        assert!(!link(b"not a container", &input, false));
     }
 }

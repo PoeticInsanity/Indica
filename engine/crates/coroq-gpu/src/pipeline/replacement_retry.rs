@@ -42,10 +42,48 @@ impl Shader {
 
 type Created<T> = Result<T, Option<Refusal>>;
 
+fn link_check() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        std::env::var("COROQ_REPLACE_LINK_CHECK")
+            .map_or(true, |v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+    });
+    *ON
+}
+
+fn unlinked(shaders: &[Arc<Shader>]) -> bool {
+    let producer = shaders.iter().find(|s| matches!(s.stage, "vertex" | "mesh"));
+    let consumer = shaders.iter().find(|s| s.stage == "pixel");
+    let (Some(producer), Some(consumer)) = (producer, consumer) else {
+        return false;
+    };
+    let (Some(made), Some(read)) = (producer.translated(), consumer.translated()) else {
+        return false;
+    };
+    (made.replaced || read.replaced)
+        && !super::shader_replace::stages_link(&made.host.dxil, &read.host.dxil, producer.stage == "mesh")
+}
+
 fn retry<T>(
     shaders: &[Arc<Shader>],
     mut create: impl FnMut(&[Arc<Shader>], bool) -> Created<T>,
 ) -> Created<T> {
+    if enabled()
+        && link_check()
+        && shaders.iter().any(|s| s.stage != "compute")
+        && unlinked(shaders)
+        && shaders.iter().any(|s| s.original.get().is_some())
+    {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::warn!(
+                ?shaders,
+                "shader replacements: a replaced stage's signature does not link with the next stage's, the \
+                 pipeline is made with the original shader translations (COROQ_REPLACE_LINK_CHECK; said once)"
+            );
+        });
+        let originals: Vec<_> = shaders.iter().map(|s| s.original.get().unwrap_or(s).clone()).collect();
+        return create(&originals, true);
+    }
     let first = create(shaders, false);
     let Err(Some(Refusal::Host { what, error, .. })) = &first else {
         return first;

@@ -183,6 +183,10 @@ pub(crate) fn stands_in(hash: &str, stage: &str) -> bool {
     file(hash, stage).is_some()
 }
 
+pub(super) fn stages_link(producer: &[u8], consumer: &[u8], mesh: bool) -> bool {
+    signatures::link(producer, consumer, mesh)
+}
+
 pub fn open() -> Result<(), String> {
     FOLDER
         .get_or_init(|| {
