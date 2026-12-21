@@ -233,12 +233,11 @@ impl State {
             let table_slots = &self.table_slots[usize::from(compute)];
             let (stage_ptr, pso_raw, _) = stage_key;
             if let Some((set, way)) = self.promoted.stage_cache.lookup(stage_ptr, pso_raw, compute, roots, table_slots) {
-                let entry = self.promoted.stage_cache.entry(set, way);
-                shifts = entry.promoted_srv_shifts;
-                let args: [Option<PromotedStageArg>; PROMOTED_STAGE_MAX_ARGS] =
-                    std::array::from_fn(|k| entry.args().get(k).copied());
-                for arg in args.into_iter().flatten() {
+                shifts = self.promoted.stage_cache.entry(set, way).promoted_srv_shifts;
+                let mut k = 0;
+                while let Some(&arg) = self.promoted.stage_cache.entry(set, way).args().get(k) {
                     self.set_static(list, compute, arg.param, arg.kind, arg.value);
+                    k += 1;
                 }
                 replayed = true;
             } else if let Some(slots) = stage.promoted_slots()
