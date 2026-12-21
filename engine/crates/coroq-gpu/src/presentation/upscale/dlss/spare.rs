@@ -13,7 +13,9 @@ const ROOM_BUDGET: u64 = 10 << 30;
 const ROOM_FREE: u64 = 1 << 30;
 const QUICK_RETURN: Duration = Duration::from_secs(15);
 const RETURN_WINDOW: Duration = Duration::from_secs(60);
-const RETURNS_TO_PIN: usize = 3;
+const RETURNS_TO_HOLD: usize = 3;
+const HOLD_LEAST: Duration = Duration::from_secs(60);
+const HOLD_MOST: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Keep {
@@ -49,48 +51,87 @@ fn keep() -> Keep {
     })
 }
 
-fn room() -> Option<(u64, u64)> {
-    crate::memory::card_budget::figures().map(|f| (f.budget, f.used))
+#[derive(Clone, Copy, Debug)]
+struct Room {
+    budget: u64,
+    used: u64,
+    target: u64,
+    giving: bool,
 }
 
-fn keeps_room(figures: Option<(u64, u64)>) -> bool {
-    figures.is_none_or(|(budget, used)| budget >= ROOM_BUDGET && budget.saturating_sub(used) >= ROOM_FREE)
+impl Room {
+    fn now() -> Option<Self> {
+        let figures = crate::memory::card_budget::pressure_figures(crate::memory::card_budget::figures())?;
+        Some(Self {
+            budget: figures.budget,
+            used: figures.used,
+            target: figures.target(),
+            giving: crate::memory::card_budget::pressure::giving(),
+        })
+    }
+
+    fn spares_one(&self) -> bool {
+        self.used <= self.target && self.budget >= ROOM_BUDGET && self.budget.saturating_sub(self.used) >= ROOM_FREE
+    }
+
+    fn pressed(&self) -> bool {
+        self.giving || self.used > self.target
+    }
 }
 
 struct Backoff {
     step: usize,
     returns: VecDeque<Instant>,
-    pinned: bool,
+    next: Duration,
+    held: Option<(Instant, Duration)>,
 }
 
-static BACKOFF: Mutex<Backoff> = Mutex::new(Backoff { step: 0, returns: VecDeque::new(), pinned: false });
+static BACKOFF: Mutex<Backoff> = Mutex::new(Backoff::new());
 
 fn backoff() -> std::sync::MutexGuard<'static, Backoff> {
     BACKOFF.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl Backoff {
+    const fn new() -> Self {
+        Self { step: 0, returns: VecDeque::new(), next: HOLD_LEAST, held: None }
+    }
+
     fn grace(&self) -> u32 {
         GRACE_DISPATCHES[self.step.min(GRACE_DISPATCHES.len() - 1)]
     }
 
-    fn returned(&mut self, released: Instant, now: Instant) -> bool {
-        if self.pinned {
-            return true;
-        }
+    fn returned(&mut self, released: Instant, now: Instant) -> Option<Duration> {
         self.step = (self.step + 1).min(GRACE_DISPATCHES.len() - 1);
         self.returns.retain(|&at| now.saturating_duration_since(at) <= RETURN_WINDOW);
         self.returns.push_back(now);
-        self.pinned = now.saturating_duration_since(released) < QUICK_RETURN || self.returns.len() >= RETURNS_TO_PIN;
-        self.pinned
+        let soon = now.saturating_duration_since(released) < QUICK_RETURN || self.returns.len() >= RETURNS_TO_HOLD;
+        self.held = soon.then_some((now, self.next));
+        self.held.map(|(_, hold)| hold)
+    }
+
+    fn lets_go(&self, now: Instant, room: Option<Room>) -> bool {
+        let Some(room) = room.filter(|r| !r.spares_one()) else { return false };
+        self.held.is_none_or(|(since, hold)| {
+            now.saturating_duration_since(since) >= if room.pressed() { QUICK_RETURN } else { hold }
+        })
+    }
+
+    fn released(&mut self, room: Option<Room>) {
+        let held = self.held.take();
+        if room.is_some_and(|r| r.pressed()) {
+            self.next = HOLD_LEAST;
+        } else if let Some((_, hold)) = held {
+            self.next = (hold * 2).min(HOLD_MOST);
+        }
     }
 }
 
-fn should_release(keep: Keep, runs: u32, idle_for: Duration, grace: u32, pinned: bool, room: impl FnOnce() -> Option<(u64, u64)>) -> bool {
+fn should_release(keep: Keep, runs: u32, idle_for: Duration, grace: u32, lets_go: impl FnOnce() -> bool) -> bool {
     match keep {
         Keep::Always => false,
         Keep::Never => runs >= 1,
-        Keep::Auto => !pinned && runs >= grace && idle_for >= LEAST_IDLE && !keeps_room(room()),
+        Keep::Auto => runs >= grace && idle_for >= LEAST_IDLE && lets_go(),
     }
 }
 
@@ -114,11 +155,13 @@ impl Idle {
     pub(super) fn made(&mut self, kind: Kind, now: Instant) {
         self.swapped();
         let Some((_, released)) = self.released.take_if(|(k, _)| *k == kind) else { return };
-        if backoff().returned(released, now) {
+        if let Some(hold) = backoff().returned(released, now) {
             tracing::info!(
                 kind = kind.name(),
                 after_s = now.saturating_duration_since(released).as_secs(),
-                "DLSS: a feature let go while idle was made again soon; it is kept beside the running one for the run"
+                hold_s = hold.as_secs(),
+                "DLSS: a feature let go while idle was made again soon; it is kept beside the running one for a while, \
+                 less when the card runs out of room"
             );
         }
     }
@@ -135,13 +178,17 @@ pub(super) fn release_idle(idle: &mut Idle, spare: &mut Option<Arc<Feature>>, ru
     }
     idle.runs = idle.runs.saturating_add(1);
     let since = *idle.since.get_or_insert(now);
-    let (grace, pinned) = {
-        let b = backoff();
-        (b.grace(), b.pinned)
+    let mut backoff = backoff();
+    let mut room = None;
+    let lets_go = || {
+        room = Room::now();
+        backoff.lets_go(now, room)
     };
-    if !should_release(keep(), idle.runs, now.saturating_duration_since(since), grace, pinned, room) {
+    if !should_release(keep(), idle.runs, now.saturating_duration_since(since), backoff.grace(), lets_go) {
         return None;
     }
+    backoff.released(room);
+    drop(backoff);
     let gone = spare.take()?;
     tracing::info!(
         kind = gone.kind.name(),
@@ -161,7 +208,7 @@ pub(super) fn hands_over_tightly(kind: Kind) -> bool {
         && match keep() {
             Keep::Always => false,
             Keep::Never => true,
-            Keep::Auto => !backoff().pinned && !keeps_room(room()),
+            Keep::Auto => backoff().lets_go(Instant::now(), Room::now()),
         }
 }
 
@@ -286,37 +333,76 @@ mod tests {
         assert_eq!(keep_of(Some("auto")), Keep::Auto);
     }
 
-    #[test]
-    fn an_idle_feature_goes_only_after_its_grace_on_a_card_short_of_room() {
-        let gib = 1u64 << 30;
-        let small = || Some((8 * gib, 6 * gib));
-        let roomy = || Some((16 * gib, 8 * gib));
-        let full_big = || Some((12 * gib, 11 * gib + gib / 2));
-        let s = Duration::from_secs;
-        assert!(!should_release(Keep::Auto, 179, s(10), 180, false, small));
-        assert!(should_release(Keep::Auto, 180, s(10), 180, false, small));
-        assert!(!should_release(Keep::Auto, 180, s(2), 180, false, small));
-        assert!(!should_release(Keep::Auto, 600, s(30), 180, false, roomy));
-        assert!(should_release(Keep::Auto, 600, s(30), 180, false, full_big));
-        assert!(!should_release(Keep::Auto, 600, s(30), 180, true, small));
-        assert!(!should_release(Keep::Auto, 600, s(30), 180, false, || None));
-        assert!(should_release(Keep::Never, 1, Duration::ZERO, 180, true, roomy));
-        assert!(!should_release(Keep::Always, 10_000, s(100), 180, false, small));
+    const GIB: u64 = 1 << 30;
+
+    fn room(budget: u64, used_halves: u64, giving: bool) -> Option<Room> {
+        Some(Room { budget: budget * GIB, used: used_halves * GIB / 2, target: budget * GIB * 15 / 16, giving })
     }
 
     #[test]
-    fn a_quick_or_repeated_return_keeps_the_feature_for_the_run() {
+    fn an_idle_feature_goes_only_after_its_grace_on_a_card_short_of_room() {
+        let s = Duration::from_secs;
+        let now = Instant::now();
+        let asks = |keep, runs, idle, room| {
+            should_release(keep, runs, s(idle), 180, || Backoff::new().lets_go(now, room))
+        };
+        let (small, roomy, full_big) = (room(8, 12, false), room(16, 16, false), room(12, 23, false));
+        assert!(!asks(Keep::Auto, 179, 10, small));
+        assert!(asks(Keep::Auto, 180, 10, small));
+        assert!(!asks(Keep::Auto, 180, 2, small));
+        assert!(!asks(Keep::Auto, 600, 30, roomy));
+        assert!(!asks(Keep::Auto, 600, 30, room(16, 16, true)), "pressure alone is no lack of room");
+        assert!(asks(Keep::Auto, 600, 30, full_big));
+        assert!(asks(Keep::Auto, 600, 30, room(40, 76, false)), "past the target");
+        assert!(!asks(Keep::Auto, 600, 30, None));
+        assert!(asks(Keep::Never, 1, 0, roomy));
+        assert!(!asks(Keep::Always, 10_000, 100, small));
+    }
+
+    #[test]
+    fn only_a_quick_or_repeated_return_holds_the_feature() {
         let t0 = Instant::now();
         let s = Duration::from_secs;
-        let mut b = Backoff { step: 0, returns: VecDeque::new(), pinned: false };
-        assert!(!b.returned(t0, t0 + s(20)));
+        let mut b = Backoff::new();
+        assert_eq!(b.returned(t0, t0 + s(20)), None);
         assert_eq!(b.grace(), 600);
-        assert!(b.returned(t0 + s(20), t0 + s(30)), "back within 15 s");
-        let mut b = Backoff { step: 0, returns: VecDeque::new(), pinned: false };
-        assert!(!b.returned(t0, t0 + s(16)));
-        assert!(!b.returned(t0 + s(16), t0 + s(32)));
+        assert_eq!(b.returned(t0 + s(20), t0 + s(30)), Some(HOLD_LEAST), "back within 15 s");
+        let mut b = Backoff::new();
+        assert_eq!(b.returned(t0, t0 + s(16)), None);
+        assert_eq!(b.returned(t0 + s(16), t0 + s(32)), None);
         assert_eq!(b.grace(), 1800);
-        assert!(b.returned(t0 + s(32), t0 + s(48)), "three returns within a minute");
+        assert_eq!(b.returned(t0 + s(32), t0 + s(48)), Some(HOLD_LEAST), "three returns within a minute");
+    }
+
+    #[test]
+    fn each_quick_return_holds_it_twice_as_long_up_to_ten_minutes() {
+        let s = Duration::from_secs;
+        let tight = room(8, 12, false);
+        let mut b = Backoff::new();
+        let mut now = Instant::now();
+        for hold in [60, 120, 240, 480, 600, 600] {
+            let back = now + s(1);
+            assert_eq!(b.returned(now, back), Some(s(hold)));
+            assert!(!b.lets_go(back + s(hold) - Duration::from_millis(1), tight));
+            assert!(!b.lets_go(back + s(hold), room(16, 16, false)), "a card with room keeps it");
+            now = back + s(hold);
+            assert!(b.lets_go(now, tight));
+            b.released(tight);
+        }
+    }
+
+    #[test]
+    fn a_card_out_of_room_ends_the_hold_after_fifteen_seconds() {
+        let s = Duration::from_secs;
+        let t0 = Instant::now();
+        for out in [room(8, 12, true), room(12, 23, false)] {
+            let mut b = Backoff { next: HOLD_MOST, ..Backoff::new() };
+            assert_eq!(b.returned(t0, t0 + s(1)), Some(HOLD_MOST));
+            assert!(!b.lets_go(t0 + s(1) + QUICK_RETURN - Duration::from_millis(1), out));
+            assert!(b.lets_go(t0 + s(1) + QUICK_RETURN, out));
+            b.released(out);
+            assert_eq!(b.returned(t0 + s(20), t0 + s(21)), Some(HOLD_LEAST), "and the next hold starts short again");
+        }
     }
 
     #[test]
