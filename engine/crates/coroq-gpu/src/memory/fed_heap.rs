@@ -91,6 +91,36 @@ pub fn hooked() {
     HOOKED.store(true, Ordering::Relaxed);
 }
 
+static LATE_SEAL: OnceLock<fn()> = OnceLock::new();
+
+pub fn set_late_seal(seal: fn()) {
+    let _ = LATE_SEAL.set(seal);
+}
+
+fn late_seal_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PRESENT_SEALS_HEAPS").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "the fed graphics heap: when a present comes before the title's job that writes the frame's heaps back, the \
+             present {} (COROQ_PRESENT_SEALS_HEAPS)",
+            if on { "sends them to the card itself" } else { "lets the frame run on what the card has of them" }
+        );
+        on
+    })
+}
+
+pub(crate) fn seal_late() -> bool {
+    match LATE_SEAL.get() {
+        Some(seal) if on() && late_seal_on() => {
+            seal();
+            true
+        }
+        _ => false,
+    }
+}
+
 pub fn on() -> bool {
     HOOKED.load(Ordering::Relaxed) && !NOT_FED.load(Ordering::Acquire)
 }

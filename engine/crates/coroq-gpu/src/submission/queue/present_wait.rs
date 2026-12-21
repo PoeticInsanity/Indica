@@ -1,4 +1,6 @@
-use super::{HOLDING_QUEUES, Releaser, This, lock, queue, release_held};
+use super::{HOLDING_QUEUES, Held, Releaser, This, lock, queue, release_held, value_met};
+use crate::submission::list::ValueWait;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 pub(super) fn ready(this: This) -> bool {
@@ -19,5 +21,47 @@ fn ready_within(this: This, limit: Duration) -> bool {
             return false;
         }
         std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn behind_a_value(held: &[Held], met: impl Fn(&ValueWait) -> bool) -> bool {
+    held.iter().any(|h| matches!(h, Held::Value(wait) if !met(wait)))
+}
+
+pub(super) fn seal_late_heaps(this: This) {
+    if this.is_null() || HOLDING_QUEUES.is_empty() || !behind_a_value(&lock(&queue(this).held), |w| value_met(w).is_some()) {
+        return;
+    }
+    let start = Instant::now();
+    if !crate::memory::fed_heap::seal_late() {
+        return;
+    }
+    static TIMES: AtomicU64 = AtomicU64::new(0);
+    let times = TIMES.fetch_add(1, Ordering::Relaxed) + 1;
+    if times <= 4 || times.is_power_of_two() {
+        tracing::info!(
+            times,
+            took_us = start.elapsed().as_micros() as u64,
+            "queues: a present came before the title's job that writes the frame's heaps back; they were sent to the card \
+             as they stand (said four times, then at each power of two)"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_queue_is_behind_a_value_until_every_value_it_holds_is_stored() {
+        let label = AtomicU64::new(4);
+        let held = |reference| Held::Value(ValueWait::for_test(label.as_ptr() as u64, 7, reference, true));
+        let behind = |held: &[Held]| behind_a_value(held, ValueWait::met);
+        assert!(!behind(&[]));
+        assert!(!behind(&[held(4)]));
+        assert!(behind(&[held(5)]));
+        assert!(behind(&[held(4), held(5)]));
+        label.store(5, Ordering::Release);
+        assert!(!behind(&[held(4), held(5)]));
     }
 }

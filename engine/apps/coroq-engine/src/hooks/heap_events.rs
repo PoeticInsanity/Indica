@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
 
-use coroq_game::hooks::{GuestFunction, HeapWriteEvents};
+use coroq_game::hooks::{FrameHeapLayout, GuestFunction, HeapWriteEvents};
 use coroq_hle::memory::fed_heap::{self, Event};
 
 static BUILD_TABLE: OnceLock<(HeapWriteEvents, usize)> = OnceLock::new();
@@ -128,14 +128,39 @@ extern "system" fn seal_write_back(address: usize, len: usize) -> u64 {
             fed_heap::written(address, len, Event::WriteBack);
         }
         let f = &t.frame_heaps;
-        for (i, &heap) in f.written_back.iter().enumerate() {
-            let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
-            if base != 0 && base == address {
-                PAGE_MARKS.note_job_flush(i, base, address + len);
+        if unsafe { heaps_closed(f, *image) } {
+            for (i, &heap) in f.written_back.iter().enumerate() {
+                let base: usize = unsafe { read_guest_global(image + f.base + size_of::<u64>() * heap) };
+                if base != 0 && base == address {
+                    PAGE_MARKS.note_job_flush(i, base, address + len);
+                }
             }
         }
     }
     original(address, len)
+}
+
+unsafe fn heaps_closed(f: &FrameHeapLayout, image: usize) -> bool {
+    unsafe { read_guest_global::<u8>(image + f.open) == 0 }
+}
+
+unsafe fn job_ranges(f: &FrameHeapLayout, image: usize) -> [(usize, usize); 4] {
+    unsafe {
+        let [a, b, c] = f.written_back.map(|heap| {
+            let at = image + size_of::<u64>() * heap;
+            (read_guest_global(at + f.base), read_guest_global::<u64>(at + f.state) as u32 as usize)
+        });
+        [a, b, c, (read_guest_global(image + f.gpupool), read_guest_global(image + f.gpupool_size))]
+    }
+}
+
+fn seal_for_late_job() {
+    let Some((t, image)) = BUILD_TABLE.get() else { return };
+    for (address, len) in unsafe { job_ranges(&t.frame_heaps, *image) } {
+        if address != 0 {
+            fed_heap::written(address, len, Event::WriteBack);
+        }
+    }
 }
 
 extern "system" fn seal_on_flip() -> u64 {
@@ -984,6 +1009,48 @@ pub fn heap_events(blake3_hex: &str, base: usize) {
             Err(e) => tracing::debug!("hook: the hit records' builder at title+{:#x} not placed: {e}", f.rva),
         }
     }
+    fed_heap::set_late_seal(seal_for_late_job);
     fed_heap::hooked();
     tracing::debug!("hook: heap events: all 17 hooks in; the title's statements that a range of the graphics heap is written are heard");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LAYOUT: FrameHeapLayout = FrameHeapLayout {
+        base: 0,
+        state: 48,
+        buffers: 0,
+        buffer_stride: 0,
+        buffer_slots: 0,
+        sizes: 0,
+        counts: 0,
+        written_back: [1, 2, 3],
+        cards: [4],
+        gpupool: 96,
+        gpupool_size: 104,
+        open: 114,
+    };
+
+    #[test]
+    fn a_late_jobs_ranges_are_its_heaps_up_to_their_bottom_cursor_and_the_whole_pool() {
+        let mut image = [0u64; 15];
+        for heap in 0..6 {
+            image[heap] = 0x10_0000 * (heap as u64 + 1);
+            image[6 + heap] = 0x7_0000_0000 | 0x100 * heap as u64;
+        }
+        (image[12], image[13]) = (0x900_0000, 0x40_0000);
+        let ranges = unsafe { job_ranges(&LAYOUT, image.as_ptr() as usize) };
+        assert_eq!(ranges, [(0x20_0000, 0x100), (0x30_0000, 0x200), (0x40_0000, 0x300), (0x900_0000, 0x40_0000)]);
+    }
+
+    #[test]
+    fn the_heaps_are_closed_while_their_byte_is_zero() {
+        let mut image = [0u64; 15];
+        image[14] = !0 ^ (0xFF << 16);
+        assert!(unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
+        image[14] = 1 << 16;
+        assert!(!unsafe { heaps_closed(&LAYOUT, image.as_ptr() as usize) });
+    }
 }

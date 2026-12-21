@@ -481,6 +481,7 @@ pub struct FrameHeapLayout {
     pub cards: [usize; 1],
     pub gpupool: usize,
     pub gpupool_size: usize,
+    pub open: usize,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1375,6 +1376,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
             cards: [4],
             gpupool: 0x77A_E390,
             gpupool_size: 0x77A_E398,
+            open: 0x77A_E3A4,
         },
         transient: TransientPagePool {
             pool_base: 0x75D_F1B8,

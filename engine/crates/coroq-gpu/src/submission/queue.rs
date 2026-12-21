@@ -426,8 +426,10 @@ pub(crate) fn release_held(presenting: Option<usize>, by: Releaser) {
                         }
                         if all && met.is_none() {
                             static SEEN: AtomicU64 = AtomicU64::new(0);
-                            if SEEN.fetch_add(1, Ordering::Relaxed) < 16 {
+                            let seen = SEEN.fetch_add(1, Ordering::Relaxed) + 1;
+                            if seen <= 16 || seen.is_power_of_two() {
                                 tracing::warn!(
+                                    times = seen,
                                     queue = format_args!("{q:#x}"),
                                     ?wait,
                                     "queues: a wait for a memory value was not met at a present; the queue runs on"
@@ -1027,6 +1029,7 @@ extern "system" fn present(
         if crate::host::late() {
             release_held(None, Releaser::Present);
         }
+        present_wait::seal_late_heaps(this);
         release_held(Some(this as usize), Releaser::Present);
     }
     load_stall::releasing_at_present(releasing);
