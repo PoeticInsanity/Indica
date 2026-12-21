@@ -60,6 +60,10 @@ pub fn pictures_now() -> u32 {
     }
 }
 
+pub(super) fn generating() -> bool {
+    !automatic::holding() && dlssfg::set_to_generate()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Limit(u32);
 

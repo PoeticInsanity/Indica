@@ -556,6 +556,14 @@ pub(crate) fn pacing_extras() -> u32 {
     shown_extras(set, crate::presentation::framegen::confirmed::generated_per_frame())
 }
 
+pub(crate) fn set_to_generate() -> bool {
+    set_to_generate_with(requested(), CEILING.load(Relaxed) != 0, PASSED_THROUGH.load(Relaxed), generated_each())
+}
+
+fn set_to_generate_with(requested: bool, own: bool, passed_through: bool, set: u32) -> bool {
+    requested && set > 0 && !(own && passed_through)
+}
+
 fn confirmed_pacing() -> bool {
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         std::env::var("COROQ_FPS_CAP_CONFIRMED")
@@ -3245,6 +3253,28 @@ mod start_tests {
             assert!(!starts_dlss_beyond_of(3, generator, true, 1));
         }
         assert!(!starts_dlss_beyond_of(3, 2, false, 1));
+    }
+}
+
+#[cfg(test)]
+mod set_to_generate_tests {
+    use super::{set_to_generate_with, shown_extras};
+
+    #[test]
+    fn a_route_that_shows_no_generated_picture_yet_still_counts_as_generating() {
+        for confirmed in [Some(0.0), Some(0.4), Some(2.0), None] {
+            assert!(set_to_generate_with(true, false, false, 2), "{confirmed:?}");
+        }
+        assert_eq!(shown_extras(2, Some(0.0)), 0, "the frame limit still counts the pictures shown");
+        assert!(set_to_generate_with(true, false, true, 2), "only this program's own presenter passes frames through");
+    }
+
+    #[test]
+    fn nothing_set_nothing_asked_or_a_frame_passed_through_is_not_generating() {
+        assert!(!set_to_generate_with(true, false, false, 0));
+        assert!(!set_to_generate_with(false, false, false, 2));
+        assert!(!set_to_generate_with(true, true, true, 2));
+        assert!(set_to_generate_with(true, true, false, 2));
     }
 }
 

@@ -566,7 +566,7 @@ pub(crate) extern "system" fn wait(
         let base = c.base();
         INTERVAL_US.store(base.as_micros().min(u128::from(u32::MAX)) as u32, Ordering::Relaxed);
         let previous = LAST_TICK[index].load(Ordering::Relaxed);
-        let generating = flip && displayed::pictures_now() > 1;
+        let generating = flip && displayed::generating();
         let interval = if flip {
             let hold_ns = if generating || adaptive_holding() { 0 } else { VBLANK_HOLD_NS.load(Ordering::Acquire) };
             c.flip_period(previous, hold_ns)
