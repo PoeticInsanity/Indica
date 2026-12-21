@@ -3,6 +3,7 @@
 
 mod describe;
 mod fallback;
+mod first_chance;
 pub(crate) mod frame_watch;
 mod handler;
 mod heap_report;

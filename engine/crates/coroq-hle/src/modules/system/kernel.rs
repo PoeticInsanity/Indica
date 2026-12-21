@@ -196,6 +196,7 @@ pub extern "system" fn OutputDebugStringW(text: *const u16) {
 
 pub extern "C" fn exit(code: i32) -> ! {
     tracing::info!(code, from = %host::callers(), "title: exits");
+    crate::modules::storage::xgamesave::drain_on_exit("exit");
     coroq_gpu::presentation::upscale::nr::clean_exit(code as u32);
     if coroq_loader::report::stopping().is_some() {
         coroq_loader::report::end();
@@ -209,6 +210,7 @@ pub extern "C" fn exit(code: i32) -> ! {
 
 pub extern "C" fn abort() -> ! {
     tracing::error!(from = %host::callers(), "title: aborts");
+    crate::modules::storage::xgamesave::drain_on_exit("abort");
     if coroq_loader::report::stopping().is_some() {
         coroq_loader::report::end();
     }
@@ -217,6 +219,7 @@ pub extern "C" fn abort() -> ! {
 
 pub extern "C" fn terminate() -> ! {
     tracing::error!(from = %host::callers(), "title: calls terminate");
+    crate::modules::storage::xgamesave::drain_on_exit("terminate");
     host::abort()
 }
 
@@ -247,6 +250,7 @@ pub fn report_host_aborts() {
             stack.join(" < ")
         );
         coroq_loader::log_crash(&text);
+        crate::modules::storage::xgamesave::drain_on_exit("the host's abort");
         coroq_loader::report::stop(
             coroq_loader::report::Cause::Crash,
             0,
@@ -287,8 +291,9 @@ extern "system" fn report_unhandled(info: *const c_void) -> i32 {
 
 pub extern "system" fn TerminateProcess(process: *mut c_void, code: u32) -> i32 {
     let mut code = code;
-    if process as isize == -1 {
+    if process as isize == -1 || host::is_current_process(process) {
         tracing::info!(code, from = %host::callers(), "title: terminates the process");
+        crate::modules::storage::xgamesave::drain_on_exit("TerminateProcess");
         match coroq_loader::report::stopping() {
             Some(stopping) => code = stopping,
             None if crate::modules::system::lifecycle::shutdown::clean() => {
@@ -523,6 +528,11 @@ mod host {
 
     pub(super) fn abort() -> ! {
         unsafe { crt_abort() }
+    }
+
+    pub(super) fn is_current_process(process: *mut c_void) -> bool {
+        use windows_sys::Win32::System::Threading::{GetCurrentProcessId, GetProcessId};
+        unsafe { GetProcessId(process) == GetCurrentProcessId() }
     }
 
     pub(super) fn terminate_process(process: *mut c_void, code: u32) -> i32 {

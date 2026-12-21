@@ -218,7 +218,8 @@ impl State {
             };
             let unclamped = parts.is_none() && guarded.is_none();
             let bounded = if parts.is_some() {
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split)
+                let hash = p.stages.first().map_or("", |stage| stage.shader.hash.as_str());
+                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, hash)
                     .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))

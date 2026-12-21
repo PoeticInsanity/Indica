@@ -2395,6 +2395,12 @@ fn split_joins_checked() -> bool {
     *ON.get_or_init(|| std::env::var_os("COROQ_SPLIT_JOINS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
 
+fn widen_joins_on_host() -> bool {
+    static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    super::host_vendor() != super::Vendor::Amd
+        || *FORCED.get_or_init(|| std::env::var_os("COROQ_AMD_WIDE_JOINS").is_some_and(|v| v.to_str().map(str::trim) == Some("1")))
+}
+
 pub(super) fn take_needs() -> Vec<usize> {
     NEEDS.take()
 }
@@ -3229,7 +3235,12 @@ fn idle_lds_reads_on() -> bool {
     if let Some(on) = TEST_IDLE_LDS_READS.get() {
         return on;
     }
-    IDLE_LDS_READS.get()
+    IDLE_LDS_READS.get() || idle_lds_reads_everywhere()
+}
+
+fn idle_lds_reads_everywhere() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("COROQ_IDLE_LDS_READS_ALL").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -3755,6 +3766,18 @@ fn stage_loop_limits() -> bool {
         std::env::var("COROQ_STAGE_LOOP_LIMITS")
             .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
     })
+}
+
+fn intel_shift32() -> bool {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        match std::env::var("COROQ_INTEL_SHIFT32").map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            Ok("1" | "true" | "on") => Some(true),
+            Ok("0" | "false" | "off") => Some(false),
+            _ => None,
+        }
+    });
+    asked.unwrap_or_else(|| super::host_vendor() == super::Vendor::Intel)
 }
 
 fn lds_wave_fence_on() -> bool {
@@ -10074,25 +10097,30 @@ impl<'a> Lower<'a> {
                 "s_lshl_b64" | "s_lshr_b64" | "s_ashr_i64" => {
                     let (a, b) = (half(self, 0, 0)?, half(self, 0, 1)?);
                     let n = src32(self, 1)?;
-                    let i64t = self.s.m.int(64);
-                    self.s.flags |= flags::INT64;
-                    let a = self.s.m.cast(c, Cast::ZExt, a, i64t);
-                    let b = self.s.m.cast(c, Cast::ZExt, b, i64t);
-                    let k32 = self.s.m.int_const(i64t, 32);
-                    let b = self.s.m.bin(c, Bin::Shl, b, k32);
-                    let x = self.s.m.bin(c, Bin::Or, a, b);
-                    let k63 = self.s.m.i32(63);
-                    let n = self.s.m.bin(c, Bin::And, n, k63);
-                    let n = self.s.m.cast(c, Cast::ZExt, n, i64t);
                     let op = match name {
                         "s_lshl_b64" => Bin::Shl,
                         "s_lshr_b64" => Bin::LShr,
                         _ => Bin::AShr,
                     };
-                    let r = self.s.m.bin(c, op, x, n);
-                    let rl = self.s.m.cast(c, Cast::Trunc, r, self.s.t.i32);
-                    let rh = self.s.m.bin(c, Bin::LShr, r, k32);
-                    let rh = self.s.m.cast(c, Cast::Trunc, rh, self.s.t.i32);
+                    let (rl, rh) = match self.s.m.int_value(n).filter(|_| intel_shift32()) {
+                        Some(k) => self.shift_const_64(a, b, (k & 63) as u32, op),
+                        None => {
+                            let i64t = self.s.m.int(64);
+                            self.s.flags |= flags::INT64;
+                            let a = self.s.m.cast(c, Cast::ZExt, a, i64t);
+                            let b = self.s.m.cast(c, Cast::ZExt, b, i64t);
+                            let k32 = self.s.m.int_const(i64t, 32);
+                            let b = self.s.m.bin(c, Bin::Shl, b, k32);
+                            let x = self.s.m.bin(c, Bin::Or, a, b);
+                            let k63 = self.s.m.i32(63);
+                            let n = self.s.m.bin(c, Bin::And, n, k63);
+                            let n = self.s.m.cast(c, Cast::ZExt, n, i64t);
+                            let r = self.s.m.bin(c, op, x, n);
+                            let rl = self.s.m.cast(c, Cast::Trunc, r, self.s.t.i32);
+                            let rh = self.s.m.bin(c, Bin::LShr, r, k32);
+                            (rl, self.s.m.cast(c, Cast::Trunc, rh, self.s.t.i32))
+                        }
+                    };
                     self.set(lo, Val::I32(rl));
                     self.set(hi, Val::I32(rh));
                     let s = nonzero(self, rl, rh);
@@ -11426,6 +11454,7 @@ impl<'a> Lower<'a> {
         let wave = if self.x.native.wave64 { 64 } else { 32 };
         let widenable = matches!(self.x.native.io, StageIo::Cs(cs) if cs.threads.iter().product::<u32>() <= wave)
             && plain_wave_form(self.x)
+            && widen_joins_on_host()
             && self.whole_blocks().is_some();
         if !widenable || SPLIT_JOINS.get() {
             return true;
@@ -12653,21 +12682,29 @@ impl<'a> Lower<'a> {
             }
             "v_lshlrev_b64" | "v_lshrrev_b64" | "v_ashrrev_i64" => {
                 let n = s(self, 0)?;
-                let x = self.src64(inst, 1)?;
-                let i64t = self.s.m.int(64);
-                let k63 = self.s.m.i32(63);
-                let n = self.s.m.bin(c, Bin::And, n, k63);
-                let n = self.s.m.cast(c, Cast::ZExt, n, i64t);
                 let op = match name {
                     "v_lshlrev_b64" => Bin::Shl,
                     "v_lshrrev_b64" => Bin::LShr,
                     _ => Bin::AShr,
                 };
-                let r = self.s.m.bin(c, op, x, n);
+                let (lo, hi) = match self.s.m.int_value(n).filter(|_| intel_shift32()) {
+                    Some(k) => {
+                        let (a, b) = self.src64_halves(inst, 1)?;
+                        self.shift_const_64(a, b, (k & 63) as u32, op)
+                    }
+                    None => {
+                        let x = self.src64(inst, 1)?;
+                        let i64t = self.s.m.int(64);
+                        let k63 = self.s.m.i32(63);
+                        let n = self.s.m.bin(c, Bin::And, n, k63);
+                        let n = self.s.m.cast(c, Cast::ZExt, n, i64t);
+                        let r = self.s.m.bin(c, op, x, n);
+                        self.split64(r)
+                    }
+                };
                 let Some(Operand::Vector { reg, .. }) = v.dst else {
                     return Err("a 64-bit result");
                 };
-                let (lo, hi) = self.split64(r);
                 self.write(inst, Reg::V(reg), lo, guard);
                 self.write(inst, Reg::V(reg + 1), hi, guard);
                 Ok(())
@@ -13492,6 +13529,74 @@ impl<'a> Lower<'a> {
             _ => {
                 let r = self.integer(inst, name)?;
                 int(self, r)
+            }
+        }
+    }
+
+    fn shift_const_64(&mut self, lo: V, hi: V, k: u32, op: Bin) -> (V, V) {
+        let c = self.cur;
+        let k = k & 63;
+        if k == 0 {
+            return (lo, hi);
+        }
+        let zero = self.s.m.i32(0);
+        match op {
+            Bin::Shl if k < 32 => {
+                let (sk, rk) = (self.s.m.i32(k), self.s.m.i32(32 - k));
+                let rl = self.s.m.bin(c, Bin::Shl, lo, sk);
+                let hi_sh = self.s.m.bin(c, Bin::Shl, hi, sk);
+                let lo_hi = self.s.m.bin(c, Bin::LShr, lo, rk);
+                (rl, self.s.m.bin(c, Bin::Or, hi_sh, lo_hi))
+            }
+            Bin::Shl if k == 32 => (zero, lo),
+            Bin::Shl => {
+                let sk = self.s.m.i32(k - 32);
+                (zero, self.s.m.bin(c, Bin::Shl, lo, sk))
+            }
+            _ if k < 32 => {
+                let (sk, lk) = (self.s.m.i32(k), self.s.m.i32(32 - k));
+                let lo_sh = self.s.m.bin(c, Bin::LShr, lo, sk);
+                let hi_lo = self.s.m.bin(c, Bin::Shl, hi, lk);
+                let rl = self.s.m.bin(c, Bin::Or, lo_sh, hi_lo);
+                let high = if op == Bin::LShr { Bin::LShr } else { Bin::AShr };
+                (rl, self.s.m.bin(c, high, hi, sk))
+            }
+            Bin::LShr if k == 32 => (hi, zero),
+            Bin::LShr => {
+                let sk = self.s.m.i32(k - 32);
+                (self.s.m.bin(c, Bin::LShr, hi, sk), zero)
+            }
+            _ => {
+                let (sk, k31) = (self.s.m.i32(k - 32), self.s.m.i32(31));
+                let rl = if k == 32 { hi } else { self.s.m.bin(c, Bin::AShr, hi, sk) };
+                (rl, self.s.m.bin(c, Bin::AShr, hi, k31))
+            }
+        }
+    }
+
+    fn src64_halves(&mut self, inst: &Inst, k: usize) -> Result<(V, V), Why> {
+        let Fields::Valu(v) = &inst.fields else {
+            unreachable!()
+        };
+        if v.abs >> k & 1 != 0 || v.neg >> k & 1 != 0 || v.sdwa.is_some() || v.dpp.is_some() {
+            return Err("64-bit operand modifiers");
+        }
+        let op = *v.src.get(k).ok_or("a missing operand")?;
+        let pair = |l: &mut Self, r: Reg, r1: Reg| -> Result<(V, V), Why> {
+            let lo = l.i32_of(inst.read(r).ok_or("an unread operand")?)?;
+            let hi = l.i32_of(inst.read(r1).ok_or("an unread operand")?)?;
+            Ok((lo, hi))
+        };
+        match op {
+            Operand::Vector { reg, .. } => pair(self, Reg::V(reg), Reg::V(reg + 1)),
+            Operand::Scalar { code, .. } if code != NULL => pair(self, Reg::S(code), Reg::S(code + 1)),
+            Operand::Const(k) if inline64(k).is_some() => {
+                let x = inline64(k).expect("checked");
+                Ok((self.s.m.i32(x as u32), self.s.m.i32((x >> 32) as u32)))
+            }
+            _ => {
+                let lo = self.operand(inst, &op)?;
+                Ok((lo, self.s.m.i32(0)))
             }
         }
     }
@@ -17275,7 +17380,7 @@ impl<'a> Lower<'a> {
 
     fn loop_cap(&self, to: usize) -> u32 {
         let compute = !self.s.pixel && self.s.mesh.is_none() && self.s.threads.is_some();
-        let fire = if compute { super::by_hash::fire_rounds(super::by_hash::current_hash()) } else { None };
+        let fire = if compute { super::by_hash::own_rounds(super::by_hash::current_hash()) } else { None };
         match (super::loop_limit(), fire) {
             (LOOP_LIMIT, Some(rounds)) => rounds,
             (LOOP_LIMIT, None) if !stage_loop_limits() => 1 << 12,

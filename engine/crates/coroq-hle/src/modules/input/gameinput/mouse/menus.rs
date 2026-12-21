@@ -91,6 +91,35 @@ fn yield_map_cursor() {
     *lock(&DRAG) = None;
 }
 
+const STICK_TAKES_MAP: f32 = 0.25;
+
+fn sticks_take_map() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_MAP_STICK_TAKE_BACK").is_none_or(|v| v != "0");
+        tracing::info!(
+            on,
+            "input: a pad's stick past {STICK_TAKES_MAP} on the map takes its cursor back from the hidden mouse \
+             (COROQ_MAP_STICK_TAKE_BACK=0: the mouse keeps it until the map closes)"
+        );
+        on
+    })
+}
+
+pub(in super::super) fn stick_takes_map(sticks: [f32; 4]) -> bool {
+    sticks.iter().any(|v| v.abs() > STICK_TAKES_MAP)
+}
+
+pub(in super::super) fn on_sticks(deflected: bool, mode: impl FnOnce() -> UiMode) {
+    if sticks_yield(deflected, MAP_CURSOR_ACTIVE.load(Ordering::Relaxed), sticks_take_map, mode) {
+        yield_map_cursor();
+    }
+}
+
+fn sticks_yield(deflected: bool, mouse_has_map: bool, on: impl FnOnce() -> bool, mode: impl FnOnce() -> UiMode) -> bool {
+    deflected && mouse_has_map && on() && mode() == UiMode::Map
+}
+
 pub(in super::super) fn on_keys(keys: &[KeyState], previous: &[KeyState], mode: impl FnOnce() -> UiMode) {
     let pressed = keys.iter().any(|key| {
         !matches!(key.virtual_key, 1..=6) && !previous.iter().any(|old| old.virtual_key == key.virtual_key)
@@ -382,4 +411,21 @@ pub(super) fn pad(mode: UiMode, buttons_held: u32) -> PadState {
         }
     }
     pad
+}
+
+#[cfg(test)]
+mod stick_tests {
+    use super::*;
+
+    #[test]
+    fn a_stick_past_a_quarter_takes_the_map_back() {
+        assert!(!stick_takes_map([0.0, 0.2, -0.25, 0.1]));
+        assert!(stick_takes_map([0.0, 0.0, -0.3, 0.0]));
+        assert!(sticks_yield(true, true, || true, || UiMode::Map));
+        assert!(!sticks_yield(true, true, || true, || UiMode::Menu));
+        assert!(!sticks_yield(true, true, || true, || UiMode::World));
+        assert!(!sticks_yield(false, true, || true, || UiMode::Map));
+        assert!(!sticks_yield(true, false, || true, || UiMode::Map));
+        assert!(!sticks_yield(true, true, || false, || UiMode::Map));
+    }
 }

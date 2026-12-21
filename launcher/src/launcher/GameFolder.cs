@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -12,6 +13,55 @@ internal static class GameFolder {
     internal static bool Enabled { get { return Product.Enabled(Switch); } }
     internal const string Manifest = "MicrosoftGame.Config";
     internal const int Depth = 3, MostFolders = 400;
+    internal static readonly string[] Needed = { "Bink2Scarlett.dll", "libHttpClient.GDK.dll", "XboxBvhBuilder.dll", "amd_fidelityfx_loader_xbox.dll" };
+    internal const string Ttpf = @"data\ttdb\graphics\ttdb_graphics.ttpf";
+    internal const long TtpfBytes = 34411776;
+
+    internal sealed class Contents {
+        internal readonly List<string> Missing = new List<string>();
+        internal long? TtpfLength;
+    }
+    internal static string RootOf(string image) {
+        try {
+            var folder = String.IsNullOrEmpty(image) ? null : new DirectoryInfo(Path.GetDirectoryName(image));
+            for (int level = 0; folder != null && level <= Depth; level++, folder = folder.Parent)
+                if (File.Exists(Path.Combine(folder.FullName,Manifest))) return folder.FullName;
+        } catch (Exception e) { if (!(Expected(e) || e is PathTooLongException || e is System.Security.SecurityException)) throw; }
+        return null;
+    }
+    internal static Contents Inspect(string root) {
+        var found = new Contents();
+        if (String.IsNullOrEmpty(root)) return null;
+        try {
+            if (!Directory.Exists(root)) return null;
+            found.Missing.AddRange(Needed.Where(name => !File.Exists(Path.Combine(root,name))));
+            var ttpf = new FileInfo(Path.Combine(root,Ttpf));
+            found.TtpfLength = ttpf.Exists ? (long?)ttpf.Length : null;
+        } catch (Exception e) {
+            if (!(Expected(e) || e is PathTooLongException || e is System.Security.SecurityException)) throw;
+            return null;
+        }
+        return found;
+    }
+    internal static List<HardwareCheck> Rows(Contents c,Locale l) {
+        var rows = new List<HardwareCheck>();
+        if (c == null) return rows;
+        if (c.Missing.Count > 0)
+            rows.Add(new HardwareCheck { Key = "gameFiles", Glyph = "\uE8B7", Label = l.T("checkGameFiles"), Value = l.T("gameFilesMissing",String.Join(", ",c.Missing)),
+                State = CheckState.Fail, Advice = l.T("adviceGameFiles") });
+        if (c.TtpfLength != TtpfBytes) {
+            string size = TtpfBytes.ToString("N0",l.Culture);
+            rows.Add(new HardwareCheck { Key = "gameBuild", Glyph = "\uE8B7", Label = l.T("checkGameBuild"), Value = l.T("gameBuildOther"), State = CheckState.Warn,
+                Advice = c.TtpfLength.HasValue ? l.T("adviceGameBuild",Ttpf,c.TtpfLength.Value.ToString("N0",l.Culture),size) : l.T("adviceGameBuildMissing",Ttpf,size) });
+        }
+        return rows;
+    }
+    internal static string Report(Contents c) {
+        if (c == null) return "not read";
+        return (c.Missing.Count == 0 ? "the GDK files present" : "missing " + String.Join(", ",c.Missing)) + ", " + Ttpf + " "
+            + (c.TtpfLength.HasValue ? c.TtpfLength.Value.ToString(CultureInfo.InvariantCulture) + " bytes" : "missing")
+            + (c.TtpfLength == TtpfBytes ? " (supported)" : " (supported: " + TtpfBytes.ToString(CultureInfo.InvariantCulture) + ")");
+    }
 
     internal static List<string> Below(string folder) {
         var level = new List<string> { folder };

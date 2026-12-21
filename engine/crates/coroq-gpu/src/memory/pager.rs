@@ -7,6 +7,8 @@ use std::sync::{Mutex, OnceLock};
 
 mod admission;
 mod backoff;
+pub(crate) mod loan;
+pub mod lod_yield;
 mod pause;
 mod placed;
 mod refusals;
@@ -142,6 +144,38 @@ pub(crate) fn pool() -> Option<(u64, u64, u64)> {
 
 pub(crate) fn set_pool_budget(bytes: u64) -> u64 {
     set_pool_budgets(bytes, bytes)
+}
+
+pub(crate) fn arena_bytes() -> u64 {
+    ARENA[1].load(Relaxed) as u64
+}
+
+pub(crate) fn lend_pool(lent: u64) -> Option<(u64, u64)> {
+    if TITLE.get().is_none() || state().is_none() {
+        return None;
+    }
+    let t = Locked::take();
+    let own = own_budgets(&t).0;
+    if own == 0 || admission::lowered().set != 0 {
+        return None;
+    }
+    let before = t.current_budget();
+    let after = lent_budget(before, own, lent);
+    if after != before {
+        t.replace_budget(after);
+    }
+    drop(t);
+    backoff::room_changed();
+    Some((before, after))
+}
+
+fn lent_budget(before: u64, own: u64, lent: u64) -> u64 {
+    let top = own.saturating_add(lent) & !0xFFFF;
+    if top > before {
+        if before >= own { top } else { before }
+    } else {
+        top
+    }
 }
 
 pub(crate) fn set_pool_budgets(pool: u64, fit: u64) -> u64 {

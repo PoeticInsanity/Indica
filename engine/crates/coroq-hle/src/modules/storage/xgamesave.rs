@@ -4,6 +4,8 @@
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
 mod failure;
+mod held;
+mod snapshots;
 mod update;
 
 pub use failure::enabled as failure_diagnostics;
@@ -59,6 +61,15 @@ static SAVES: Mutex<()> = Mutex::new(());
 
 pub(crate) fn flush_updates() {
     update::background::drain();
+}
+
+pub fn drain_on_exit(at: &'static str) {
+    update::background::drain_on_exit(at);
+}
+
+pub(crate) fn at_orderly_exit() {
+    drain_on_exit("the orderly exit");
+    snapshots::on_exit();
 }
 
 fn hold_save_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -213,7 +224,8 @@ fn current(dir: &Path) -> std::io::Result<Option<Version>> {
 fn read_version(dir: &Path, number: u64) -> std::io::Result<Version> {
     let version = dir.join(format!("v{number}"));
     let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "bad save manifest");
-    let mut names = read_manifest_names(&std::fs::read(version.join(MANIFEST))?).ok_or_else(bad)?;
+    let manifest = held::retry("read_manifest", || std::fs::read(version.join(MANIFEST)))?;
+    let mut names = read_manifest_names(&manifest).ok_or_else(bad)?;
     let blobs = names.split_off(2);
     let [name, display] = <[String; 2]>::try_from(names).map_err(|_| bad())?;
     if (0..blobs.len()).any(|i| !version.join(i.to_string()).is_file()) {
@@ -387,7 +399,7 @@ fn delete(root: &Path, name: &str) -> HRESULT {
     }
     let gone = dir.with_extension("gone");
     let _ = std::fs::remove_dir_all(&gone);
-    if let Err(e) = std::fs::rename(&dir, &gone) {
+    if let Err(e) = held::retry("delete_container", || std::fs::rename(&dir, &gone)) {
         return report_io_error(Phase::Delete, &dir, &e).report(started);
     }
     let _ = std::fs::remove_dir_all(&gone);
@@ -422,7 +434,7 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
         .map_err(failed)?
         .ok_or(E_GS_BLOB_NOT_FOUND)?;
     let read_at = |i, name| {
-        let file = std::fs::File::open(version.blob(i)).map_err(failed)?;
+        let file = held::retry("read_blob", || std::fs::File::open(version.blob(i))).map_err(failed)?;
         let expected = file.metadata().map_err(failed)?.len();
         let data = read_payload(file, expected, failed)?;
         Ok((name, data))
@@ -570,6 +582,7 @@ extern "system" fn initialize_provider_async(
     let result = if saves.parent().is_none_or(|p| p.as_os_str().is_empty()) {
         Err(NO_ACCESS)
     } else {
+        snapshots::start(&saves);
         Provider::open(&saves, text(config).as_deref()).map(|p| xasync::bytes(give(p)))
     };
     xasync::finished_with(block, (&raw const INIT_CALL).cast(), result)

@@ -36,7 +36,7 @@ internal static class NvProfileTable {
     };
     internal static ulong CacheMiB(long? ram) { return ram.HasValue && ram.Value > 0 && ((ram.Value + (1L << 29)) >> 30) <= 16 ? 0x1000UL : 0x2800UL; }
     internal const ulong HeapOne = 0x40000000, HeapTwo = 0x80000000;
-    internal static ulong HeapBytes(long? vram) { return vram.HasValue && vram.Value > 0 && ((vram.Value + (1L << 29)) >> 30) >= 8 ? HeapTwo : HeapOne; }
+    internal static ulong HeapBytes(long? vram) { return vram.HasValue && vram.Value > 0 ? HeapTwo : HeapOne; }
     internal static ulong HeapFor(string choice,bool enabled,long? vram) {
         if (!enabled || choice == "1") return HeapOne;
         return choice == "2" ? HeapTwo : HeapBytes(vram);

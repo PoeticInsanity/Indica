@@ -210,7 +210,7 @@ impl Lower<'_> {
         let one = self.s.m.i32(1);
         let next = self.s.m.bin(c, Bin::Add, count, one);
         let compute = !self.s.pixel && self.s.mesh.is_none() && self.s.threads.is_some();
-        let fire = if compute { by_hash::fire_rounds(by_hash::current_hash()) } else { None };
+        let fire = if compute { by_hash::own_rounds(by_hash::current_hash()) } else { None };
         let limit = match (crate::emit::loop_limit(), fire) {
             (LOOP_LIMIT, Some(rounds)) => rounds,
             (LOOP_LIMIT, None) if !stage_loop_limits() => 4096,

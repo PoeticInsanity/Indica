@@ -201,7 +201,7 @@ impl Module {
                             && args.get(1).is_some_and(|&h| is_u(h))
                             && args.get(2).is_some_and(|&idx| is_u(idx))
                             && args.get(3).is_none_or(|&off| self.undef_value(off) || is_u(off))
-                    } else if short.starts_with("unary.")
+                    } else if (short.starts_with("unary.") && !self.derivative(*f, args))
                         || short.starts_with("unaryBits.")
                         || short.starts_with("binary.")
                         || short.starts_with("tertiary.")
@@ -301,6 +301,7 @@ impl Module {
         if !any_repl && clear_nu.is_empty() {
             return false;
         }
+        let mut rewrote = !clear_nu.is_empty();
         if !clear_nu.is_empty() {
             let f_false = self.bool(false);
             for id in clear_nu {
@@ -310,16 +311,24 @@ impl Module {
             }
         }
         if any_repl {
+            let exact = rewritten_only();
             for inst in &mut self.insts {
-                map_operands(&mut inst.op, |v| resolve(&repl, v));
+                map_operands(&mut inst.op, |v| {
+                    let r = resolve(&repl, v);
+                    rewrote |= r != v;
+                    r
+                });
             }
             for blk in &mut self.blocks {
                 if let Some(Term::CondBr(c, t, f)) = blk.term {
-                    blk.term = Some(Term::CondBr(resolve(&repl, c), t, f));
+                    let r = resolve(&repl, c);
+                    rewrote |= r != c;
+                    blk.term = Some(Term::CondBr(r, t, f));
                 }
             }
+            rewrote |= !exact;
         }
-        true
+        rewrote
     }
 
     pub(super) fn wave_rlf_arg(&self, v: V) -> Option<V> {
@@ -935,4 +944,9 @@ impl Module {
         }
         any_changed
     }
+}
+
+fn rewritten_only() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_WAVE_READS_REWRITTEN").map_or(true, |v| v.trim() != "0"))
 }

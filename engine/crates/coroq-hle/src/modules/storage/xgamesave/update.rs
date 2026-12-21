@@ -4,14 +4,14 @@
 use std::ffi::c_char;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use super::{
     AsyncBlock, Container, E_GS_OUT_OF_LOCAL_STORAGE, E_GS_QUOTA_EXCEEDED, E_GS_UPDATE_TOO_BIG,
     E_INVALIDARG, HRESULT, MANIFEST, NO_ACCESS, PER_USER_LIMIT, S_OK, This, current, get, give,
-    local, manifest, put, take, text, used_bytes, xasync,
+    held, local, manifest, put, take, text, used_bytes, xasync,
 };
 
 use super::{Failure, failure, failure::Phase as FailurePhase};
@@ -20,6 +20,8 @@ mod order;
 #[cfg(test)]
 static COUNT_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub(super) mod background;
+#[cfg(test)]
+mod space_tests;
 
 #[cfg(test)]
 use super::hold_save_lock;
@@ -111,35 +113,43 @@ fn write_version(
             std::fs::remove_dir_all(&staged)?;
         }
         std::fs::create_dir_all(&staged)?;
+        let names: Vec<&str> = blobs.iter().map(|(n, _)| *n).collect();
+        let manifest = manifest(name, display, &names);
+        stage_kept(
+            &staged,
+            blobs,
+            manifest.len(),
+            |from, to| {
+                held::retry("keep_blob", || {
+                    let _ = std::fs::remove_file(to);
+                    std::fs::hard_link(from, to)
+                })
+            },
+            |dir| space_checked().then(|| local::host_free_bytes(dir)).filter(|&free| free != u64::MAX),
+        )?;
         let mut write = |path: PathBuf, data: &[u8], last: bool| -> std::io::Result<()> {
-            let mut file = std::fs::File::create(path)?;
-            #[cfg(test)]
-            tests::before_write()?;
-            file.write_all(data)?;
-            attempt.enter(Phase::Flush);
-            file.sync_all()?;
-            attempt.enter(Phase::Close);
-            drop(file);
+            held::retry("write_blob", || {
+                let mut file = std::fs::File::create(&path)?;
+                #[cfg(test)]
+                tests::before_write()?;
+                file.write_all(data)?;
+                attempt.enter(Phase::Flush);
+                file.sync_all()?;
+                attempt.enter(Phase::Close);
+                drop(file);
+                Ok(())
+            })?;
             if !last {
                 attempt.enter(Phase::Write);
             }
             Ok(())
         };
         for (i, (_, source)) in blobs.iter().enumerate() {
-            let path = staged.join(i.to_string());
-            match source {
-                Source::Data(data) => write(path, data, false)?,
-                Source::Kept(from) => {
-                    std::fs::hard_link(from, &path).or_else(|_| std::fs::copy(from, &path).map(drop))?
-                }
+            if let Source::Data(data) = source {
+                write(staged.join(i.to_string()), data, false)?;
             }
         }
-        let names: Vec<&str> = blobs.iter().map(|(n, _)| *n).collect();
-        write(
-            staged.join(MANIFEST),
-            &manifest(name, display, &names),
-            true,
-        )?;
+        write(staged.join(MANIFEST), &manifest, true)?;
         #[cfg(test)]
         tests::close_manifest()?;
         Ok(())
@@ -149,9 +159,67 @@ fn write_version(
     #[cfg(test)]
     tests::before_rename().and_then(|_| failure_tests::before_publish())
         .map_err(|e| (FailurePhase::Publish, e))?;
-    std::fs::rename(&staged, dir.join(format!("v{number}"))).map_err(|e| (FailurePhase::Publish, e))?;
+    held::retry("commit_version", || std::fs::rename(&staged, dir.join(format!("v{number}"))))
+        .map_err(|e| (FailurePhase::Publish, e))?;
     attempt.enter(Phase::Published);
+    super::snapshots::committed();
     Ok(())
+}
+
+fn stage_kept(
+    staged: &Path,
+    blobs: &[(&str, Source<'_>)],
+    manifest_len: usize,
+    link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+    free: impl FnOnce(&Path) -> Option<u64>,
+) -> std::io::Result<()> {
+    let mut needed = manifest_len as u64;
+    let mut copies = Vec::new();
+    for (i, (_, source)) in blobs.iter().enumerate() {
+        match source {
+            Source::Data(data) => needed = needed.saturating_add(data.len() as u64),
+            Source::Kept(from) => {
+                let to = staged.join(i.to_string());
+                if link(from, &to).is_err() {
+                    needed = needed.saturating_add(std::fs::metadata(from)?.len());
+                    copies.push((from, to));
+                }
+            }
+        }
+    }
+    if !copies.is_empty()
+        && let Some(free) = free(staged)
+        && needed > free
+    {
+        tracing::warn!(needed, free, copies = copies.len(), "game save: no room to copy the unchanged blobs");
+        return Err(std::io::ErrorKind::StorageFull.into());
+    }
+    for (from, to) in copies {
+        held::retry("keep_blob", || {
+            let _ = std::fs::remove_file(&to);
+            copy_flushed(from, &to)
+        })?;
+    }
+    Ok(())
+}
+
+fn copy_flushed(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut source = std::fs::File::open(from)?;
+    let mut target = std::fs::File::create_new(to)?;
+    std::io::copy(&mut source, &mut target)?;
+    target.sync_all()
+}
+
+fn space_checked() -> bool {
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = std::env::var("COROQ_SAVE_SPACE_CHECK").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "game save: unchanged blobs are linked first, and a copy that would not fit refuses the update (COROQ_SAVE_SPACE_CHECK)"
+        );
+        on
+    });
+    *ON
 }
 
 fn no_room(written: u64, replaced: u64, used: u64, free: u64) -> Option<HRESULT> {

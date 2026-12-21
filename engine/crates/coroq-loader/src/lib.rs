@@ -44,6 +44,7 @@ mod replay;
 pub mod report;
 pub mod resolve;
 mod short_jump;
+mod stale_job;
 mod stacks;
 mod thread_halt;
 mod threads;
@@ -58,7 +59,7 @@ pub use crash::{
     locate, log_crash, log_crashes_to, note_title_output, report_crashes, report_unhandled,
 };
 pub use after::call_after;
-pub use detour::{DetourError, call_site, call_stub, detour, near_data, patch, replace};
+pub use detour::{DetourError, call_site, call_stub, detour, jmp_site, near_data, patch, replace};
 pub use prepare::{PrepareError, PreparedImage, prepare};
 pub use relocate::{MoveError, Moved, function_ends, move_data};
 pub use replay::{MAX_ADDED, detour_found, replay_bytes, replay_dirty, replay_for, replay_install, replayed};
@@ -66,9 +67,10 @@ pub use hooks::watchdog_heartbeat;
 pub use resolve::{ImportResolver, Provenance, Resolution};
 pub use short_jump::{JMP_REL8, JNE_REL8, set_short_jump};
 pub use stacks::{dump_stacks_on_schedule, stacks_report};
-pub use threads::disable_thread_calls;
+pub use stale_job::stale_job_guard;
+pub use threads::{disable_thread_calls, set_before_detach};
 pub use thunks::UnimplementedPolicy;
-pub use tls::title_tls_index;
+pub use tls::{title_tls_block, title_tls_index};
 #[cfg(feature = "diagnostics")]
 pub use tls_watch::{TlsWatchCounts, tls_watch_counts};
 pub use windows::{

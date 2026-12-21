@@ -41,6 +41,7 @@ pub fn sources() -> &'static [u8; 32] {
 
 pub const SWITCHES: &[&str] = &[
     "COROQ_BUFSIZE_HANDLE",
+    "COROQ_EMIT_FIX",
     "COROQ_EXACT",
     "COROQ_EXECZ_WAVE_SKIP",
     "COROQ_FIRE_FIX",

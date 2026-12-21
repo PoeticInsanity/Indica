@@ -74,6 +74,7 @@ pub(super) struct Failure {
     phase: Phase,
     class: Class,
     hr: HRESULT,
+    os_error: Option<i32>,
 }
 
 fn io_result(e: &Error) -> HRESULT {
@@ -108,6 +109,7 @@ impl Failure {
             phase,
             class,
             hr: io_result(e),
+            os_error: e.raw_os_error(),
         }
     }
 
@@ -120,7 +122,7 @@ impl Failure {
             NO_ACCESS => Class::Conflict,
             _ => Class::Invalid,
         };
-        Self { phase, class, hr }
+        Self { phase, class, hr, os_error: None }
     }
 
     pub(super) fn report(self, started: Option<Instant>) -> HRESULT {
@@ -130,6 +132,7 @@ impl Failure {
             tracing::warn!(
                 phase = ?self.phase,
                 result = %format_args!("{:?}/0x{:08X}", self.class, self.hr as u32),
+                os_error = ?self.os_error,
                 duration = bucket(started.elapsed()),
                 "game save: failed"
             );

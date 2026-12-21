@@ -35,7 +35,7 @@ static MFG_DRIVER: std::sync::LazyLock<bool> =
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 use coroq_game::hooks::GuestSettingsManager;
 use coroq_game::settings::{
@@ -1133,6 +1133,7 @@ pub unsafe fn applying(block: *mut u8) {
                     unsafe { put(block, o.def.target, own) };
                 }
             }
+            None if effects::blur_is_ours(o.def.key, o.title.is_some(), was) => {}
             None => {
                 let was_console = ffx_gi::console_value(o.def, was, o.title);
                 o.title = Some(was_console);
@@ -1150,6 +1151,7 @@ pub unsafe fn applying(block: *mut u8) {
                 let v = held_for_upscaler(o.def, pool_held(o, v));
                 let v = ffx_gi::settle(o.def, Some(v), v);
                 let v = retail_caps::cap(o.def.key, Some(v), o.title.or(Some(was))).unwrap_or(v);
+                let v = if first { v } else { texture_yielded(o, v) };
                 tell_scale(o.def, v);
                 if first {
                     o.title = Some(was);
@@ -1177,7 +1179,9 @@ pub unsafe fn applying(block: *mut u8) {
         let _ = TITLE_OWN.set(TitleOwn { console, values: own });
     }
     let part = draw_part(&s.opts);
+    let mut lod_title = None;
     let given = s.opts.iter().find(|o| o.def.key == LOD_SCALE).and_then(|o| {
+        lod_title = o.title;
         let v = world_lod::scaled(o.value()?, part)?;
         unsafe { put(block, o.def.target, v) };
         if first {
@@ -1186,7 +1190,13 @@ pub unsafe fn applying(block: *mut u8) {
         Some(v)
     });
     s.lod_put = given.map(|v| (v as f32).to_bits());
-    world_lod::hold(given);
+    world_lod::hold_over(given, lod_title);
+    if let Some(divisor) = unsafe { effects::put_blur(block, &s.opts) }
+        && divisor != 1
+        && first
+    {
+        ours.push(format!("motion_blur_scale / {divisor} (frame generation)"));
+    }
     unsafe { legacy_ui(block, first) };
     unsafe { hdr_refresh::applying(block) };
     if rt_shadows_follow_host() && coroq_gpu::raytracing::structures::title_shadows_off() {
@@ -1229,10 +1239,62 @@ pub unsafe fn updating(manager: usize) {
     unsafe { count::entered(manager) };
 }
 
+const TEXTURE_DISTANCE: &str = "tex_lod_scale_";
+
+fn texture_yielded(o: &Opt, v: f64) -> f64 {
+    let level = coroq_gpu::memory::pager::lod_yield::level();
+    match o.title {
+        Some(own) if level != 0 && o.def.key.starts_with(TEXTURE_DISTANCE) => texture_yield(v, own, level),
+        _ => v,
+    }
+}
+
+fn texture_yield(v: f64, own: f64, level: u8) -> f64 {
+    if !own.is_finite() || own <= 0.0 {
+        return v;
+    }
+    f64::from(world_lod::yielded(v as f32, Some(own as f32), level))
+}
+
+#[inline(never)]
+fn textures_follow_yield() {
+    static LAST: AtomicU8 = AtomicU8::new(0);
+    let level = coroq_gpu::memory::pager::lod_yield::level();
+    if LAST.load(Ordering::Relaxed) == level {
+        return;
+    }
+    let mut guard = state();
+    let Some(s) = guard.as_mut() else { return };
+    if !s.live || s.manager.is_none() {
+        return;
+    }
+    LAST.store(level, Ordering::Relaxed);
+    let mut queued = Vec::new();
+    for o in s.opts.iter_mut().filter(|o| o.def.key.starts_with(TEXTURE_DISTANCE)) {
+        let past = matches!((o.written(), o.title), (Some(v), Some(own)) if v > own);
+        if past && o.queued.is_none() {
+            o.queued = Some(o.running);
+            queued.push(o.def.key);
+        }
+    }
+    drop(guard);
+    if queued.is_empty() {
+        return;
+    }
+    QUEUED.store(true, Ordering::Release);
+    tracing::info!(
+        "draw distance: the texture distances past the title's own given again for the title's stream pool, {level} of \
+         {} thirds past its own given up: {}",
+        coroq_gpu::memory::pager::lod_yield::STEPS,
+        queued.join(", ")
+    );
+}
+
 pub unsafe fn asking(manager: usize) {
     #[cfg(feature = "diagnostics")]
     count::asked();
     world_lod::keep();
+    textures_follow_yield();
     crate::reflections::keep_finite_now();
     crate::rt_tuning::frame();
     if !hdr_refresh::done() {
@@ -1241,7 +1303,8 @@ pub unsafe fn asking(manager: usize) {
             unsafe { hdr_refresh::step(manager, m) };
         }
     }
-    if !QUEUED.load(Ordering::Acquire) {
+    let blur_due = effects::blur_due();
+    if !QUEUED.load(Ordering::Acquire) && !blur_due {
         return;
     }
     #[cfg(feature = "diagnostics")]
@@ -1267,6 +1330,7 @@ pub unsafe fn asking(manager: usize) {
     let mut given = Vec::new();
     let part = draw_part(&s.opts);
     let mut lod_given = None;
+    let mut lod_title = None;
     let mut rate_given = None;
     let mut quality = quality_change::Batch::default();
     for o in &mut s.opts {
@@ -1288,9 +1352,10 @@ pub unsafe fn asking(manager: usize) {
             let v = if o.def.key == LOD_SCALE {
                 let scaled = world_lod::scaled(v, part);
                 lod_given = Some(scaled);
+                lod_title = o.title;
                 scaled.unwrap_or(v)
             } else {
-                v
+                texture_yielded(o, v)
             };
             if o.def.key == "taa" && coroq_gpu::presentation::upscale::reset::title_aa_guard() {
                 tracing::info!(
@@ -1335,7 +1400,13 @@ pub unsafe fn asking(manager: usize) {
     }
     if let Some(scaled) = lod_given {
         s.lod_put = scaled.map(|v| (v as f32).to_bits());
-        world_lod::hold(scaled);
+        world_lod::hold_over(scaled, lod_title);
+    }
+    if s.applied
+        && let Some(divisor) = unsafe { effects::put_blur(block, &s.opts) }
+        && blur_due
+    {
+        given.push(format!("motion_blur_scale / {divisor} (frame generation)"));
     }
     QUEUED.store(false, Ordering::Release);
     drop(guard);

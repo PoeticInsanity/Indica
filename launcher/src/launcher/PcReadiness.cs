@@ -19,6 +19,7 @@ internal sealed class PcFacts {
     internal string Firmware;
     internal int CpuFeatures = -1;
     internal bool? GameMode;
+    internal bool? Hvci, Vbs;
     internal Guid? PowerScheme;
     internal bool OnBattery;
     internal List<DisplayColor.Link> Links = new List<DisplayColor.Link>();
@@ -58,6 +59,7 @@ internal static class PcReadiness {
         Try(delegate { ReadBoard(f); });
         Try(delegate { f.CpuFeatures = CpuFeatures(); });
         Try(delegate { f.GameMode = GameModeOn(); });
+        Try(delegate { f.Hvci = HvciOn(); f.Vbs = f.Hvci == true ? true : VbsOn(); });
         Try(delegate { ReadPower(f); });
         Try(delegate {
             f.Links = DisplayColor.Links();
@@ -188,6 +190,24 @@ internal static class PcReadiness {
         int? auto = Dword(Registry.CurrentUser,@"Software\Microsoft\GameBar","AutoGameModeEnabled");
         if (!auto.HasValue) auto = Dword(Registry.CurrentUser,@"Software\Microsoft\GameBar","AllowAutoGameMode");
         return auto.HasValue ? (bool?)(auto.Value != 0) : null;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct CodeIntegrity { public uint Length, Options; }
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int kind,ref CodeIntegrity info,int length,IntPtr returned);
+    const int CodeIntegrityInformation = 103;
+    const uint HvciKernelEnforced = 0x400;
+    internal static bool HvciFrom(uint options) { return (options & HvciKernelEnforced) != 0; }
+    const string DeviceGuard = @"SYSTEM\CurrentControlSet\Control\DeviceGuard";
+    static bool? HvciOn() {
+        var info = new CodeIntegrity { Length = (uint)Marshal.SizeOf(typeof(CodeIntegrity)) };
+        try { if (NtQuerySystemInformation(CodeIntegrityInformation,ref info,(int)info.Length,IntPtr.Zero) >= 0) return HvciFrom(info.Options); }
+        catch (Exception e) { if (!(e is DllNotFoundException || e is EntryPointNotFoundException)) throw; }
+        int? enabled = Dword(Registry.LocalMachine,DeviceGuard + @"\Scenarios\HypervisorEnforcedCodeIntegrity","Enabled");
+        return enabled.HasValue ? (bool?)(enabled.Value == 1) : null;
+    }
+    static bool? VbsOn() {
+        int? enabled = Dword(Registry.LocalMachine,DeviceGuard,"EnableVirtualizationBasedSecurity");
+        return enabled.HasValue ? (bool?)(enabled.Value == 1) : null;
     }
 
     [DllImport("powrprof.dll")] static extern uint PowerGetActiveScheme(IntPtr root,out IntPtr scheme);
@@ -462,6 +482,8 @@ internal static class PcReadiness {
         text.Append("hags live      ").Append(new[]{"unknown","unsupported","off","on"}[f.Hags]).Append('\n');
         text.Append("vc++ runtime   ").Append(f.RuntimeMissing == null ? "unknown" : f.RuntimeMissing.Length == 0 ? "present" : "missing " + String.Join(", ",f.RuntimeMissing)).Append('\n');
         text.Append("game mode      ").Append(f.GameMode.HasValue ? (f.GameMode.Value ? "on" : "off") : "default").Append('\n');
+        text.Append("core isolation ").Append(f.Hvci == true ? "memory integrity on" : f.Vbs == true ? "virtualization-based security on"
+            : f.Hvci == false ? "off" : "unknown").Append('\n');
         text.Append("power          ").Append(f.OnBattery ? "on battery" : f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver ? "power saver" : "ok").Append('\n');
         foreach (var k in f.Links)
             text.Append("display        ").Append(Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))

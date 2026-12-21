@@ -1461,6 +1461,22 @@ fn choose_form(
     }
     let pairs_refused = by_hash::pairs_refused(c) || intel_pairs_slow(by_hash::rule(c), by_hash::hash(c));
     let mut paired_tried = false;
+    if native.stage == HwStage::Cs
+        && native.wave64
+        && host_uses_wave32()
+        && host_vendor() != Vendor::Intel
+        && by_hash::pairs_first(c)
+        && paired_on()
+        && !pairs_refused
+    {
+        paired_tried = true;
+        let paired = lane_pairs(c, native, p);
+        if matches!(&paired, Ok((_, wave)) if *wave != Some(64)) {
+            kept("TILES-FORM-PAIRS", false);
+            return paired.map(|(shader, _)| shader);
+        }
+        lower::take_needs();
+    }
     if scalar_wave()
         && native.stage == HwStage::Cs
         && native.wave64

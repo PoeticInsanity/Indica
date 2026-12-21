@@ -18,6 +18,193 @@ fn requested(value: Option<&str>) -> bool {
     )
 }
 
+const RECLAIM_MOST: u32 = 3;
+const HEALTHY_TO_FORGET: u32 = 2;
+#[cfg(windows)]
+const RECLAIM_TIMER: usize = 0x5243;
+#[cfg(windows)]
+const RECLAIM_EVERY_MS: u32 = 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Owner {
+    Ours,
+    Game,
+    Window(usize),
+    Untargeted,
+    Unregistered,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Keep,
+    Wait,
+    Reclaim,
+    Leave,
+}
+
+#[derive(Debug, Default)]
+struct Reclaim {
+    streak: u32,
+    healthy: u32,
+    parked: usize,
+    paused: bool,
+}
+
+impl Reclaim {
+    fn next(&mut self, owner: Owner, game_known: bool, focused: bool, alive: impl Fn(usize) -> bool) -> Step {
+        if owner == Owner::Ours {
+            self.parked = 0;
+            self.healthy += 1;
+            if self.healthy >= HEALTHY_TO_FORGET {
+                self.streak = 0;
+            }
+            return Step::Keep;
+        }
+        self.healthy = 0;
+        if !game_known || owner == Owner::Untargeted {
+            return Step::Leave;
+        }
+        if let Owner::Window(window) = owner
+            && alive(window)
+        {
+            self.parked = window;
+            return Step::Wait;
+        }
+        let parked_alive = self.parked != 0 && alive(self.parked);
+        if owner == Owner::Unregistered && (self.parked == 0 || parked_alive) {
+            return Step::Leave;
+        }
+        if parked_alive || !focused {
+            return Step::Wait;
+        }
+        if self.streak >= RECLAIM_MOST {
+            return Step::Leave;
+        }
+        self.streak += 1;
+        self.parked = 0;
+        Step::Reclaim
+    }
+}
+
+fn reclaim_on(value: Option<&str>) -> bool {
+    requested(value)
+}
+
+#[cfg(windows)]
+thread_local! {
+    static RECLAIM: std::cell::RefCell<Reclaim> = std::cell::RefCell::new(Reclaim::default());
+}
+
+#[cfg(windows)]
+fn owner_of(ours: usize, game: usize) -> Owner {
+    use windows_sys::Win32::UI::Input::{GetRegisteredRawInputDevices, RAWINPUTDEVICE};
+    let empty = RAWINPUTDEVICE { usUsagePage: 0, usUsage: 0, dwFlags: 0, hwndTarget: std::ptr::null_mut() };
+    let mut list = [empty; 32];
+    let mut room = list.len() as u32;
+    let count =
+        unsafe { GetRegisteredRawInputDevices(list.as_mut_ptr(), &mut room, size_of::<RAWINPUTDEVICE>() as u32) };
+    let Some(now) = list.get(..count as usize) else { return Owner::Ours };
+    match now.iter().find(|d| d.usUsagePage == 0x01 && d.usUsage == 0x02).map(|d| d.hwndTarget as usize) {
+        None => Owner::Unregistered,
+        Some(0) => Owner::Untargeted,
+        Some(window) if window == ours => Owner::Ours,
+        Some(window) if window == game => Owner::Game,
+        Some(window) => Owner::Window(window),
+    }
+}
+
+#[cfg(windows)]
+fn class_of(window: usize) -> String {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    if window == 0 {
+        return String::new();
+    }
+    let mut name = [0u16; 128];
+    let len = unsafe { GetClassNameW(window as _, name.as_mut_ptr(), name.len() as i32) };
+    String::from_utf16_lossy(&name[..len.max(0) as usize])
+}
+
+#[cfg(windows)]
+fn owner_tick(ours: *mut std::ffi::c_void) {
+    use windows_sys::Win32::UI::Input::{RAWINPUTDEVICE, RIDEV_INPUTSINK, RegisterRawInputDevices};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, PostQuitMessage};
+    let game = super::host::game() as usize;
+    let owner = owner_of(ours as usize, game);
+    let focused = super::host::focused();
+    RECLAIM.with_borrow_mut(|state| {
+        let step = state.next(owner, game != 0, focused, |window| unsafe { IsWindow(window as _) } != 0);
+        let window = match owner {
+            Owner::Game => game,
+            Owner::Window(window) => window,
+            _ => 0,
+        };
+        match step {
+            Step::Keep if state.paused => {
+                let _route = ROUTE.lock().unwrap_or_else(|error| error.into_inner());
+                ACTIVE.store(true, Ordering::Release);
+                super::RAW_WINDOW.store(0, Ordering::Relaxed);
+                state.paused = false;
+                tracing::info!("mouse: the dedicated raw-input thread has the mouse again");
+            }
+            Step::Keep => {}
+            Step::Wait if !state.paused => {
+                let _route = ROUTE.lock().unwrap_or_else(|error| error.into_inner());
+                ACTIVE.store(false, Ordering::Release);
+                state.paused = true;
+                tracing::info!(
+                    window = format_args!("{window:#x}"),
+                    class = class_of(window),
+                    focused,
+                    "mouse: another window took the raw mouse input; the game window reads it until it can be taken back (COROQ_MOUSE_RAW_RECLAIM)"
+                );
+            }
+            Step::Wait => {}
+            Step::Reclaim => {
+                let device = RAWINPUTDEVICE {
+                    usUsagePage: 0x01,
+                    usUsage: 0x02,
+                    dwFlags: RIDEV_INPUTSINK,
+                    hwndTarget: ours,
+                };
+                let _route = ROUTE.lock().unwrap_or_else(|error| error.into_inner());
+                if unsafe { RegisterRawInputDevices(&device, 1, size_of::<RAWINPUTDEVICE>() as u32) } == 0 {
+                    drop(_route);
+                    leave(state, window, "the registration was refused");
+                    unsafe { PostQuitMessage(0) };
+                    return;
+                }
+                ACTIVE.store(true, Ordering::Release);
+                super::RAW_WINDOW.store(0, Ordering::Relaxed);
+                state.paused = false;
+                tracing::info!(
+                    window = format_args!("{window:#x}"),
+                    class = class_of(window),
+                    attempt = state.streak,
+                    "mouse: raw mouse input taken back for the dedicated thread"
+                );
+            }
+            Step::Leave => {
+                leave(state, window, "another component keeps the mouse");
+                unsafe { PostQuitMessage(0) };
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn leave(state: &mut Reclaim, window: usize, why: &str) {
+    let _route = ROUTE.lock().unwrap_or_else(|error| error.into_inner());
+    ACTIVE.store(false, Ordering::Release);
+    state.paused = true;
+    tracing::warn!(
+        why,
+        window = format_args!("{window:#x}"),
+        class = class_of(window),
+        streak = state.streak,
+        "mouse: the dedicated raw-input thread stops; the game window reads the mouse"
+    );
+}
+
 #[cfg(windows)]
 pub(super) fn route_lock() -> std::sync::MutexGuard<'static, ()> {
     ROUTE.lock().unwrap_or_else(|error| error.into_inner())
@@ -50,7 +237,11 @@ unsafe extern "system" fn window_proc(
     wparam: usize,
     lparam: isize,
 ) -> isize {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_INPUT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{DefWindowProcW, WM_INPUT, WM_TIMER};
+    if message == WM_TIMER && wparam == RECLAIM_TIMER {
+        owner_tick(hwnd);
+        return 0;
+    }
     if message == WM_INPUT
         && super::captured()
         && let Some((dx, dy)) = super::host::raw_motion(lparam)
@@ -70,7 +261,7 @@ fn run(sender: std::sync::mpsc::SyncSender<Result<(u32, usize), String>>) {
     use windows_sys::Win32::UI::Input::{RAWINPUTDEVICE, RIDEV_INPUTSINK, RegisterRawInputDevices};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG,
-        RegisterClassExW, WNDCLASSEXW,
+        RegisterClassExW, SetTimer, WNDCLASSEXW,
     };
 
     unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) };
@@ -138,6 +329,13 @@ fn run(sender: std::sync::mpsc::SyncSender<Result<(u32, usize), String>>) {
     ACTIVE.store(true, Ordering::Release);
     super::RAW_WINDOW.store(0, Ordering::Relaxed);
     drop(_route);
+    let watched = reclaim_on(std::env::var("COROQ_MOUSE_RAW_RECLAIM").ok().as_deref())
+        && unsafe { SetTimer(hwnd, RECLAIM_TIMER, RECLAIM_EVERY_MS, None) } != 0;
+    tracing::info!(
+        watched,
+        "mouse: the raw-input registration is checked each second and taken back after an overlay took it \
+         (COROQ_MOUSE_RAW_RECLAIM=0: never checked)"
+    );
     let _ = sender.send(Ok((unsafe { GetCurrentThreadId() }, hwnd as usize)));
     if super::lean::on() {
         pump_batched();
@@ -161,7 +359,7 @@ fn pump_batched() {
     use windows_sys::Win32::UI::Input::{GetRawInputBuffer, RAWINPUTHEADER};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         DispatchMessageW, MSG, MWMO_INPUTAVAILABLE, MsgWaitForMultipleObjectsEx, PM_REMOVE,
-        PeekMessageW, QS_POSTMESSAGE, QS_RAWINPUT, QS_SENDMESSAGE, WM_QUIT,
+        PeekMessageW, QS_POSTMESSAGE, QS_RAWINPUT, QS_SENDMESSAGE, QS_TIMER, WM_QUIT,
     };
 
     let mut room = vec![0u64; 8192];
@@ -172,7 +370,7 @@ fn pump_batched() {
                 0,
                 std::ptr::null(),
                 INFINITE,
-                QS_RAWINPUT | QS_POSTMESSAGE | QS_SENDMESSAGE,
+                QS_RAWINPUT | QS_POSTMESSAGE | QS_SENDMESSAGE | QS_TIMER,
                 MWMO_INPUTAVAILABLE,
             )
         };
@@ -261,3 +459,57 @@ pub(super) fn start() {
 
 #[cfg(not(windows))]
 pub(super) fn start() {}
+
+#[cfg(test)]
+mod reclaim_tests {
+    use super::*;
+
+    #[test]
+    fn a_game_window_redirect_is_taken_back_once_focused_and_within_bounds() {
+        let mut r = Reclaim::default();
+        let none = |_: usize| false;
+        assert_eq!(r.next(Owner::Ours, true, true, none), Step::Keep);
+        assert_eq!(r.next(Owner::Game, true, false, none), Step::Wait);
+        assert_eq!(r.next(Owner::Game, true, true, none), Step::Reclaim);
+        assert_eq!(r.next(Owner::Game, true, true, none), Step::Reclaim);
+        assert_eq!(r.next(Owner::Game, true, true, none), Step::Reclaim);
+        assert_eq!(r.next(Owner::Game, true, true, none), Step::Leave);
+        let mut r = Reclaim::default();
+        for _ in 0..3 {
+            assert_eq!(r.next(Owner::Game, true, true, none), Step::Reclaim);
+            assert_eq!(r.next(Owner::Ours, true, true, none), Step::Keep);
+            assert_eq!(r.next(Owner::Ours, true, true, none), Step::Keep);
+        }
+        assert_eq!(r.next(Owner::Game, true, true, none), Step::Reclaim);
+    }
+
+    #[test]
+    fn a_live_foreign_window_is_left_alone_until_it_is_gone() {
+        let mut r = Reclaim::default();
+        let live = std::cell::Cell::new(true);
+        let alive = |w: usize| w == 0x40 && live.get();
+        assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+        assert_eq!(r.next(Owner::Game, true, true, alive), Step::Wait);
+        assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Leave);
+        let mut r = Reclaim::default();
+        assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+        live.set(false);
+        assert_eq!(r.next(Owner::Window(0x40), true, false, alive), Step::Wait);
+        assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Reclaim);
+        let mut r = Reclaim::default();
+        live.set(true);
+        assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+        live.set(false);
+        assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Reclaim);
+    }
+
+    #[test]
+    fn a_lasting_handover_is_left_to_its_owner() {
+        let none = |_: usize| false;
+        assert_eq!(Reclaim::default().next(Owner::Unregistered, true, true, none), Step::Leave);
+        assert_eq!(Reclaim::default().next(Owner::Untargeted, true, true, none), Step::Leave);
+        assert_eq!(Reclaim::default().next(Owner::Game, false, true, none), Step::Leave);
+        assert_eq!(Reclaim::default().next(Owner::Ours, false, true, none), Step::Keep);
+        assert!(reclaim_on(None) && !reclaim_on(Some("0")) && !reclaim_on(Some(" Off ")));
+    }
+}

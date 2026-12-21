@@ -14,10 +14,20 @@ const MAX_SCALARS: u32 = 1024;
 pub fn rect_list_gs(vs: &[u8], ps: Option<&[u8]>) -> Result<Vec<u8>, ShaderError> {
     let sig = |dxil: &[u8], fourcc| -> Result<Vec<SigElement>, ShaderError> {
         let c = Container::parse(dxil)?;
-        match c.part(fourcc) {
-            Some(part) => super::signature(part.data),
-            None => Ok(Vec::new()),
+        let Some(part) = c.part(fourcc) else {
+            return Ok(Vec::new());
+        };
+        let mut elements = super::signature(part.data)?;
+        if flat_outputs()
+            && let Some(modes) = c.part(FourCC::PSV0).and_then(|p| super::psv_interps(p.data, fourcc == FourCC::ISG1))
+        {
+            for e in &mut elements {
+                if let Some(row) = e.row {
+                    e.interp = modes.get(&(true, row, e.col, 0)).copied().unwrap_or(0);
+                }
+            }
         }
+        Ok(elements)
     };
     let outputs = sig(vs, FourCC::OSG1)?;
     let wanted = match ps {
@@ -25,6 +35,11 @@ pub fn rect_list_gs(vs: &[u8], ps: Option<&[u8]>) -> Result<Vec<u8>, ShaderError
         None => Vec::new(),
     };
     build(outputs, &wanted)
+}
+
+fn flat_outputs() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_RECT_FLAT_OUTPUTS").map_or(true, |v| v.trim() != "0"))
 }
 
 fn build(mut outputs: Vec<SigElement>, ps_inputs: &[SigElement]) -> Result<Vec<u8>, ShaderError> {
@@ -39,12 +54,14 @@ fn build(mut outputs: Vec<SigElement>, ps_inputs: &[SigElement]) -> Result<Vec<u
         return Err(unsupported("a rectangle list without a four-component position"));
     };
     for e in &mut outputs {
-        e.interp = match (e.kind, e.comp) {
-            (3, _) => 4,
-            (0 | 6 | 7, 9) => 2,
-            (0, _) => 1,
-            _ => 0,
-        };
+        if e.interp == 0 {
+            e.interp = match (e.kind, e.comp) {
+                (3, _) => 4,
+                (0 | 6 | 7, 9) => 2,
+                (0, _) => 1,
+                _ => 0,
+            };
+        }
         e.usage = (1 << e.cols) - 1;
     }
     let mut s = Shader::new(false);

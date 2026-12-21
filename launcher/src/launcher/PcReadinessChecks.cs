@@ -51,7 +51,7 @@ internal static class PcReadinessChecks {
             string none = PcReadiness.RebarAdvice(gpu("NVIDIA GeForce GTX 1070",0x10de),"AMD Ryzen 7 5800X3D",legacy,l);
             need(none.Contains(l.T("rebarGpuOld")) && !none.Contains("\n1. "),"no steps for a card without it in " + code);
             var facts = new PcFacts { TdrDelay = 1, RamConfigured = 2133, RamRated = 3600, CpuFeatures = PcReadiness.AllFeatures & ~1, GameMode = false,
-                PowerScheme = PcReadiness.PowerSaver, RuntimeMissing = new[]{"msvcp140.dll"} };
+                PowerScheme = PcReadiness.PowerSaver, RuntimeMissing = new[]{"msvcp140.dll"}, Hvci = true, Vbs = true };
             facts.Seek["D:"] = true; facts.Seek["C:"] = false;
             facts.Links.Add(new DisplayColor.Link { Device = @"\\.\DISPLAY1", Technology = 5, Hz = 30, PreferredHz = 60 });
             facts.PrimaryDevice = @"\\.\DISPLAY1";
@@ -63,6 +63,9 @@ internal static class PcReadinessChecks {
                 && rows.Single(r => r.Key == "cpuFeatures").Value.Contains("AVX2") && rows.Single(r => r.Key == "display").Value.Contains("HDMI")
                 && rows.Where(r => r.Key != "cpuFeatures").All(r => r.State == CheckState.Warn),"the states in " + code);
             need(PcReadiness.Rows(PcFacts.Sample(),l,@"C:\Games",@"C:\cache",new string[0]).Count == 0,"a sound PC: no row in " + code);
+            need(!keys.Contains("memoryIntegrity"),"core isolation is reported in the copied facts only, not as a row, in " + code);
+            need(PcReadiness.Rows(new PcFacts { Hvci = true, Vbs = true },l,null,null,new string[0]).Count == 0
+                && PcReadiness.Rows(new PcFacts(),l,null,null,new string[0]).Count == 0,"core isolation on or not read: no row in " + code);
             var hags = new List<HardwareCheck> { new HardwareCheck { Key = "hags", State = CheckState.Warn } };
             PcReadiness.Hags(hags,PcFacts.HagsOn,1,l);
             need(hags.Count == 0,"live scheduling on: the settings row goes");
@@ -80,10 +83,13 @@ internal static class PcReadinessChecks {
             need(unknown.Count == 0,"a state not read: no row in " + code);
         }
         need(PcReadiness.Found(PcReadiness.Remappers,new[]{"rewasd","rewasdengine"}).Count == 1,"one name per program");
+        need(PcReadiness.HvciFrom(0x400) && PcReadiness.HvciFrom(0xC01) && !PcReadiness.HvciFrom(0) && !PcReadiness.HvciFrom(0x801),"memory integrity from the kernel's enforcement bit only");
         need(PcReadiness.MissingRuntimes(@"Z:\nowhere",null).Length == PcReadiness.Runtimes.Length,"no runtime where there is none");
         string report = PcReadiness.Report(PcFacts.Sample(),@"C:\Games",null);
         need(report.Contains("memory speed   6000 of 6000 MT/s") && !report.Contains("ROG"),"the report names no board model");
-        Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, power, display and live scheduling rows; BIOS steps by board maker");
+        need(report.Contains("core isolation unknown") && PcReadiness.Report(new PcFacts { Hvci = true, Vbs = true },null,null).Contains("core isolation memory integrity on"),
+            "the report says the core isolation");
+        Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, display and live scheduling rows; BIOS steps by board maker");
     }
 }
 }

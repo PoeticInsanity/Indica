@@ -11,6 +11,8 @@ internal static class CrashRules {
         internal string[] Steps;
     }
     internal const uint Access = 0xC0000005, Instruction = 0xC000001D;
+    internal const string ModsHint = "mods";
+    internal static bool WithoutModsFirst(bool modsLoaded,bool unsupported,bool game) { return modsLoaded && !unsupported && game; }
     static readonly string[] FrameGeneration = { "nvwgf2umx.dll", "sl.interposer.dll", "sl.dlss_g.dll", "nvngx_dlssg.dll", "mfgunlocker.dll",
         "amd_fidelityfx_dx12.dll", "amdxcffx64.dll", "libxess_fg.dll" };
     static readonly Dictionary<string,string> Overlays = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {

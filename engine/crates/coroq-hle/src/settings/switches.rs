@@ -54,7 +54,7 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card, place: Place)
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card, place }
 }
 
-pub(super) const SWITCHES: [Switch; 61] = [
+pub(super) const SWITCHES: [Switch; 70] = [
     opt_in("dlss_nr", "COROQ_DLSS_NR", Card::Rtx50, Place::Upscaling),
     kept_on("render_grid", "COROQ_RENDER_GRID", Card::Any, Place::Upscaling),
     kept_on("menu_fg_pause", "COROQ_MENU_FG_PAUSE", Card::Any, Place::Generation),
@@ -326,6 +326,15 @@ pub(super) const SWITCHES: [Switch; 61] = [
         card: Card::Any,
         place: Place::Performance,
     },
+    kept_on("storm_rain", "COROQ_STORM_RAIN", Card::Any, Place::Hidden),
+    kept_on("lod_yield", "COROQ_LOD_YIELD", Card::Any, Place::Hidden),
+    kept_on("pool_loan", "COROQ_POOL_LOAN", Card::Any, Place::Hidden),
+    kept_on("water_order", "COROQ_WATER_DISTURBER_ORDER", Card::Any, Place::Hidden),
+    kept_on("fg_motion_blur", "COROQ_FG_MOTION_BLUR", Card::Any, Place::Hidden),
+    kept_on("save_background", "COROQ_SAVE_BACKGROUND", Card::Any, Place::Hidden),
+    kept_on("xma_lead_wait", "COROQ_XMA_LEAD_WAIT", Card::Any, Place::Hidden),
+    kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any, Place::Hidden),
+    kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any, Place::Hidden),
 ];
 
 pub(super) const COUNT: usize = SWITCHES.len();

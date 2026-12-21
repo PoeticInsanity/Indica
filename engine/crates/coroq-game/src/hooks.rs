@@ -12,7 +12,7 @@ mod wide_ui;
 pub use camera::{CameraGuard, CameraVignette};
 pub use map_stage::MapCursorStage;
 pub use native_actions::NativeActions;
-pub use pools::{CallSite, JobPool, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
+pub use pools::{CallSite, JobPool, ModelInfo, PoolFull, RecordFull, RecordPools, WorkerPool, WorkerPools};
 pub use reflections::ReflectionSites;
 pub use spin_fixes::{JobWaits, SpinFixes};
 pub use wide_ui::{DESIGN, NO_BORDER, SHOW_ALL, STRETCH, USE_SCISSOR, WideUiSites};
@@ -828,6 +828,7 @@ pub struct BuildHooks {
     pub pool_full: Option<PoolFull>,
     pub job_pool: Option<JobPool>,
     pub worker_pools: Option<WorkerPools>,
+    pub model_info: Option<ModelInfo>,
     pub spin_fixes: Option<SpinFixes>,
     pub job_waits: Option<JobWaits>,
     pub constant_alignments: &'static [usize],
@@ -1752,6 +1753,7 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     pool_full: Some(pools::POOL_FULL),
     job_pool: Some(pools::JOB_POOL),
     worker_pools: Some(pools::WORKER_POOLS),
+    model_info: Some(pools::MODEL_INFO),
     spin_fixes: Some(spin_fixes::SPIN_FIXES),
     job_waits: Some(spin_fixes::JOB_WAITS),
 }];

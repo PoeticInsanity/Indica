@@ -27,8 +27,9 @@ internal sealed partial class Shell {
             };
             memory("an unknown memory",null,One);
             memory("a memory of 0",0L,One);
-            memory("6 GiB",6L << 30,One);
-            memory("7.4 GiB",(long)(7.4 * (1L << 30)),One);
+            memory("4 GiB",4L << 30,Two);
+            memory("6 GiB",6L << 30,Two);
+            memory("7.4 GiB",(long)(7.4 * (1L << 30)),Two);
             memory("7.9 GiB (a card sold as 8 GB)",(long)(7.9 * (1L << 30)),Two);
             memory("8 GiB",8L << 30,Two);
             memory("12 GiB",12L << 30,Two);
@@ -37,10 +38,10 @@ internal sealed partial class Shell {
             need(One == 0x40000000 && Two == 0x80000000 && One % 65536 == 0 && Two % 65536 == 0 && NvProfileTable.HeapValid(One) && NvProfileTable.HeapValid(Two)
                 && !NvProfileTable.HeapValid(0x20000000) && !NvProfileTable.HeapValid(0x100000000),"the two values, multiples of 64 KiB");
             long big = 24L << 30, small = 6L << 30;
-            need(NvHeap.Value("auto",big) == Two && NvHeap.Value("auto",small) == One && NvHeap.Value("auto",null) == One,"Automatic follows the memory");
+            need(NvHeap.Value("auto",big) == Two && NvHeap.Value("auto",small) == Two && NvHeap.Value("auto",null) == One,"Automatic: 2 GiB on every card of known memory");
             need(NvHeap.Value("1",big) == One && NvHeap.Value("1",small) == One && NvHeap.Value("1",null) == One,"1 GiB is 1 GiB");
             need(NvHeap.Value("2",big) == Two && NvHeap.Value("2",small) == Two && NvHeap.Value("2",null) == Two,"2 GiB is 2 GiB");
-            need(NvHeap.Value(null,big) == Two && NvHeap.Value("3",small) == One && NvHeap.Valid("9") == "auto" && NvHeap.Valid("2") == "2","an unknown choice is Automatic");
+            need(NvHeap.Value(null,big) == Two && NvHeap.Value("3",small) == Two && NvHeap.Value("3",null) == One && NvHeap.Valid("9") == "auto" && NvHeap.Valid("2") == "2","an unknown choice is Automatic");
             Environment.SetEnvironmentVariable(NvHeap.Switch,"0");
             need(!NvHeap.Enabled && NvHeap.Value("auto",big) == One && NvHeap.Value("2",big) == One,"the environment's 0 gives 1 GiB");
             Environment.SetEnvironmentVariable(NvHeap.Switch,null);
@@ -85,7 +86,7 @@ internal sealed partial class Shell {
             need(shell.prefs.nvHeap == "2" && NvProfile.Heap == Two,"2 GiB taken");
             shell.hardware.gpus[0].vram = small;
             choice(shell,shell.T("automatic")).IsChecked = true;
-            need(shell.prefs.nvHeap == "auto" && NvProfile.Heap == One,"Automatic on a 6 GiB card gives 1 GiB");
+            need(shell.prefs.nvHeap == "auto" && NvProfile.Heap == Two,"Automatic on a 6 GiB card gives 2 GiB");
             shell.hardware.gpus[0].vram = big;
             shell.NvHeapSettle();
             need(NvProfile.Heap == Two,"Automatic on a 24 GiB card gives 2 GiB");
@@ -113,7 +114,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(NvHeap.Switch,saved);
             if (earlier == null) { try { File.Delete(switches); } catch (IOException) {} } else File.WriteAllText(switches,earlier);
         }
-        Console.WriteLine("shaderHeap: the NVIDIA profile's shader heap, 2 GiB from 8 GiB of card memory and 1 GiB below, chosen Automatic, 1 or 2 GiB, written through the usual application, off with COROQ_NV_SHADER_HEAP=0, nine languages");
+        Console.WriteLine("shaderHeap: the NVIDIA profile's shader heap, 2 GiB on every card of known memory and 1 GiB when it is not known, chosen Automatic, 1 or 2 GiB, written through the usual application, off with COROQ_NV_SHADER_HEAP=0, nine languages");
     }
 }
 }

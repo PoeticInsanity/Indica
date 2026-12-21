@@ -4,14 +4,41 @@
 use super::{
     AsyncBlock, Attempt, HRESULT, S_OK, SUBMIT, UPDATE_LIMIT, Update, failure, saved, xasync,
 };
-use std::sync::OnceLock;
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{self, SyncSender};
+use std::sync::{Condvar, LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 type Work = Box<dyn FnOnce() + Send>;
 static WRITER: OnceLock<Option<SyncSender<Work>>> = OnceLock::new();
+static WORKER: AtomicU32 = AtomicU32::new(0);
+static SENT: AtomicU64 = AtomicU64::new(0);
+static DONE: AtomicU64 = AtomicU64::new(0);
+static GATE: Mutex<()> = Mutex::new(());
+static WRITTEN: Condvar = Condvar::new();
+
+const E_FAIL: HRESULT = 0x8000_4005_u32 as i32;
+pub(in crate::modules::storage::xgamesave) const EXIT_GRACE: Duration = Duration::from_secs(5);
 
 pub(super) fn enabled() -> bool {
-    xasync::Deferred::saves_enabled()
+    static ON: LazyLock<bool> = LazyLock::new(|| {
+        let on = xasync::Deferred::saves_enabled();
+        tracing::info!(
+            on,
+            "game save: updates written off the title's thread, every exit waits for them (COROQ_SAVE_BACKGROUND)"
+        );
+        if on {
+            coroq_loader::set_before_detach(at_detach);
+        }
+        on
+    });
+    *ON
+}
+
+fn at_detach() {
+    drain_on_exit("the title images' detach");
 }
 
 pub(super) fn start() -> Option<SyncSender<Work>> {
@@ -19,25 +46,74 @@ pub(super) fn start() -> Option<SyncSender<Work>> {
     std::thread::Builder::new()
         .name("coroq-save".into())
         .spawn(move || {
+            WORKER.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
             for work in receive {
-                work();
+                let _ = std::panic::catch_unwind(AssertUnwindSafe(work));
             }
         })
         .ok()?;
     Some(send)
 }
 
+fn on_worker() -> bool {
+    let worker = WORKER.load(Ordering::Acquire);
+    worker != 0 && worker == unsafe { GetCurrentThreadId() }
+}
+
+struct Written;
+
+impl Drop for Written {
+    fn drop(&mut self) {
+        DONE.fetch_add(1, Ordering::AcqRel);
+        let _gate = GATE.lock().unwrap_or_else(|e| e.into_inner());
+        WRITTEN.notify_all();
+    }
+}
+
 pub(in crate::modules::storage::xgamesave) fn drain() {
-    if let Some(Some(writer)) = WRITER.get() {
-        let (send, done) = mpsc::channel();
-        if writer
-            .send(Box::new(move || {
-                let _ = send.send(());
-            }))
-            .is_ok()
-        {
-            let _ = done.recv();
+    if on_worker() {
+        return;
+    }
+    let target = SENT.load(Ordering::Acquire);
+    let mut gate = GATE.lock().unwrap_or_else(|e| e.into_inner());
+    while DONE.load(Ordering::Acquire) < target {
+        gate = WRITTEN.wait(gate).unwrap_or_else(|e| e.into_inner());
+    }
+}
+
+pub(in crate::modules::storage::xgamesave) fn drain_for(limit: Duration) -> u64 {
+    if on_worker() {
+        return 0;
+    }
+    let start = Instant::now();
+    let target = SENT.load(Ordering::Acquire);
+    loop {
+        let left = target.saturating_sub(DONE.load(Ordering::Acquire));
+        let remaining = limit.saturating_sub(start.elapsed());
+        if left == 0 || remaining.is_zero() {
+            return left;
         }
+        std::thread::sleep(remaining.min(Duration::from_millis(2)));
+    }
+}
+
+pub(in crate::modules::storage::xgamesave) fn drain_on_exit(at: &'static str) {
+    if SENT.load(Ordering::Acquire) == DONE.load(Ordering::Acquire) {
+        return;
+    }
+    let started = Instant::now();
+    let left = drain_for(EXIT_GRACE);
+    let waited_ms = started.elapsed().as_millis() as u64;
+    if left == 0 {
+        tracing::info!(at, waited_ms, "game save: the pending updates are written");
+    } else {
+        tracing::warn!(
+            at,
+            left,
+            waited_ms,
+            "game save: updates still pending after {} s at the exit; they may be lost",
+            EXIT_GRACE.as_secs()
+        );
     }
 }
 
@@ -77,17 +153,20 @@ pub(super) fn schedule(
         changes: update.changes.clone(),
     };
     let started = failure::start();
+    SENT.fetch_add(1, Ordering::AcqRel);
     let job = Box::new(move || {
+        let _written = Written;
         if status.cancelled() {
             return;
         }
-        let hr = match snapshot.submit(&mut attempt) {
+        let hr = std::panic::catch_unwind(AssertUnwindSafe(|| match snapshot.submit(&mut attempt) {
             Ok(()) => {
                 saved(&snapshot.name, &mut attempt);
                 S_OK
             }
             Err(error) => error.report(started),
-        };
+        }))
+        .unwrap_or(E_FAIL);
         attempt.submitted();
         attempt.finish(hr, S_OK);
         status.finish(hr);

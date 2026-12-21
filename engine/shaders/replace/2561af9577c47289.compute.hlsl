@@ -7,7 +7,7 @@ static uint _151;
 
 ByteAddressBuffer table_lists : register(t252, space1);
 ByteAddressBuffer view_shifts : register(t253, space1);
-cbuffer UserData : register(b0, space0) { uint4 ud[2]; };
+cbuffer UserData : register(b0, space0) { uint4 ud[3]; };
 
 Buffer<float4> heap_Buffer_float4(uint i) { Buffer<float4> r = ResourceDescriptorHeap[i]; return r; }
 ByteAddressBuffer heap_ByteAddressBuffer(uint i) { ByteAddressBuffer r = ResourceDescriptorHeap[i]; return r; }
@@ -149,7 +149,7 @@ void comp_main()
         uint vs_97_288 = view_shifts.Load(min(tl_97_288, 2097151u) << 2u);
         uint vs_97_320 = view_shifts.Load(min(tl_97_320, 2097151u) << 2u);
         uint vs_97_96 = view_shifts.Load(min(tl_97_96, 2097151u) << 2u);
-        uint _259 = (((gl_WorkGroupID.y * asuint(asfloat(heap_ByteAddressBuffer(_216).Load<uint>((min(((_238 < _227) ? _237 : _238), 2147483584u) >> 2u) * 4 + 0)))) + gl_WorkGroupID.x) << 6u) + _91;
+        uint _259 = (((gl_WorkGroupID.y * asuint(asfloat(heap_ByteAddressBuffer(_216).Load<uint>((min(((_238 < _227) ? _237 : _238), 2147483584u) >> 2u) * 4 + 0)))) + (gl_WorkGroupID.x + ud[2u].x)) << 6u) + _91;
         uint _269 = min(tl_97_64, 999999u);
         uint _285 = asuint(heap_Buffer_float4(_269).Load(min(_236, 134217727u)).x);
         uint _289 = ((_285 << 1u) & 30u) & 31u;

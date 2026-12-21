@@ -920,7 +920,7 @@ impl Xma {
         notify_decoder_thread(index);
     }
 
-    fn pump(&self, busy: &mut Vec<(u32, usize)>, worker: usize, workers: usize) -> u32 {
+    fn pump(&self, busy: &mut Vec<(u32, usize)>, worker: usize, workers: usize) -> Pass {
         let start = Instant::now();
         let pass = self.pass(Ahead::current(), realtime::now_ns(), busy, worker, workers, &mut decode);
         let took = start.elapsed();
@@ -935,7 +935,7 @@ impl Xma {
             let ms = took.as_millis();
             tracing::debug!(active = pass.active, ms, "XMA decoding: a slow pass");
         }
-        pass.active
+        pass
     }
 
     fn pass(
@@ -975,6 +975,7 @@ impl Xma {
                 }
                 slot.drained.store(v.ended && v.pcm.is_empty(), Ordering::Relaxed);
                 pass.active += 1;
+                pass.wait.at_most(voice_wait_ms(context, slot));
             }
             if v2() {
                 self.settle(index, context, slot, &mut voice);
@@ -1006,6 +1007,9 @@ impl Xma {
                 keep
             });
         }
+        if !busy.is_empty() {
+            pass.wait.at_most(1);
+        }
         pass
     }
 }
@@ -1016,6 +1020,73 @@ const LEAD_ROUNDS_MOST: usize = 32;
 struct Pass {
     active: u32,
     rings_left_empty: u64,
+    wait: Wait,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    #[default]
+    Idle,
+    Poll(u64),
+}
+
+impl Wait {
+    fn at_most(&mut self, ms: u64) {
+        *self = Wait::Poll(match *self {
+            Wait::Idle => ms,
+            Wait::Poll(prior) => prior.min(ms),
+        });
+    }
+}
+
+fn ring_wait_ms(context: Context) -> u64 {
+    let size = context.field(0, 22, 5);
+    if size == 0 {
+        return 2;
+    }
+    let write = context.field(0, 27, 5) % size;
+    let read = context.field(9, 0, 5) % size;
+    let ready = if write == read && context.field(1, 31, 1) == 0 { size } else { (write + size - read) % size };
+    let lead_ms = u64::from(ready) * PCM_SAMPLES_PER_BLOCK as u64 * 1000
+        / (u64::from(rate(context)) * context.channels() as u64);
+    match lead_ms {
+        0..=3 => 1,
+        4..=15 => 2,
+        16..=19 => 4,
+        _ => 8,
+    }
+}
+
+fn voice_wait_ms(context: Context, slot: &Slot) -> u64 {
+    if slot.drained.load(Ordering::Relaxed) && context.field(0, 20, 2) == 0 { 8 } else { ring_wait_ms(context) }
+}
+
+fn lead_wait_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_XMA_LEAD_WAIT").map_or(true, |v| v.trim() != "0");
+        tracing::info!(
+            "XMA decoders: {} (COROQ_XMA_LEAD_WAIT=0 keeps the fixed 2 ms poll)",
+            if on {
+                "each waits 1 to 8 ms by the lead its rings hold, and rests until woken with no voice playing"
+            } else {
+                "each polls every 2 ms"
+            }
+        );
+        on
+    })
+}
+
+fn decoder_wait(pass: Pass, lead_wait: bool, streaming: bool) -> Option<std::time::Duration> {
+    if !lead_wait {
+        let ms = if pass.active == 0 && streaming { 20 } else { 2 };
+        return Some(std::time::Duration::from_millis(ms));
+    }
+    match pass.wait {
+        Wait::Idle if pass.active == 0 => None,
+        Wait::Idle => Some(std::time::Duration::from_millis(2)),
+        Wait::Poll(ms) => Some(std::time::Duration::from_millis(ms)),
+    }
 }
 
 fn start(index: u32, context: Context, slot: &Slot) -> XmaVoice {
@@ -1397,10 +1468,14 @@ fn notify_decoder_thread(index: u32) {
                     crate::modules::system::placement::audio_worker("XMA decoder", priority > 0);
                     let mut task = realtime_host::decoder("the XMA decoder", priority, realtime);
                     let mut busy = Vec::new();
+                    let lead_wait = lead_wait_on();
                     loop {
                         task.retry();
-                        let active = xma().pump(&mut busy, worker, workers);
-                        std::thread::park_timeout(std::time::Duration::from_millis(if active == 0 && stream_workers().is_some() { 20 } else { 2 }));
+                        let pass = xma().pump(&mut busy, worker, workers);
+                        match decoder_wait(pass, lead_wait, stream_workers().is_some()) {
+                            Some(wait) => std::thread::park_timeout(wait),
+                            None => std::thread::park(),
+                        }
                     }
                 });
             match spawned {
@@ -1650,6 +1725,53 @@ pub(crate) fn module() -> HleModule {
 #[cfg(test)]
 mod stream_tests {
     use super::*;
+
+    #[test]
+    fn the_decoder_waits_by_the_lowest_published_lead() {
+        let mut words = [0u32; 16];
+        let context = Context(words.as_mut_ptr());
+        context.set(0, 16 << 22);
+        context.set(1, 3 << 27);
+        assert_eq!(ring_wait_ms(context), 8);
+        context.set(1, (1 << 31) | (3 << 27));
+        assert_eq!(ring_wait_ms(context), 1);
+        context.set(0, (7 << 27) | (16 << 22));
+        assert_eq!(ring_wait_ms(context), 4);
+        context.set(1, (1 << 31) | (1 << 29) | (3 << 27));
+        assert_eq!(ring_wait_ms(context), 2);
+        context.set(0, 0);
+        assert_eq!(ring_wait_ms(context), 2);
+        let mut wait = Wait::Idle;
+        wait.at_most(8);
+        wait.at_most(1);
+        wait.at_most(4);
+        assert_eq!(wait, Wait::Poll(1));
+    }
+
+    #[test]
+    fn a_drained_voice_polls_for_its_refill() {
+        let mut words = [0u32; 16];
+        let context = Context(words.as_mut_ptr());
+        context.set(0, 16 << 22);
+        context.set(1, 3 << 27);
+        let slot = Slot::new();
+        slot.drained.store(true, Ordering::Relaxed);
+        assert_eq!(voice_wait_ms(context, &slot), 8);
+        context.set(0, (16 << 22) | (1 << 20));
+        context.set(1, (1 << 31) | (3 << 27));
+        assert_eq!(voice_wait_ms(context, &slot), 1);
+    }
+
+    #[test]
+    fn an_idle_decoder_rests_until_woken() {
+        let idle = Pass::default();
+        let busy = Pass { active: 2, wait: Wait::Poll(8), ..Pass::default() };
+        assert_eq!(decoder_wait(idle, true, true), None);
+        assert_eq!(decoder_wait(busy, true, true), Some(std::time::Duration::from_millis(8)));
+        assert_eq!(decoder_wait(idle, false, true), Some(std::time::Duration::from_millis(20)));
+        assert_eq!(decoder_wait(idle, false, false), Some(std::time::Duration::from_millis(2)));
+        assert_eq!(decoder_wait(busy, false, true), Some(std::time::Duration::from_millis(2)));
+    }
 
     #[test]
     fn active_slots_follow_commands_across_words_and_partial_start() {

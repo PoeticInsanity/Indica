@@ -222,6 +222,7 @@ dependencies = [
  "coroq-telemetry",
  "coroq-translator",
  "iced-x86",
+ "loom",
  "memchr",
  "object",
  "tracing",

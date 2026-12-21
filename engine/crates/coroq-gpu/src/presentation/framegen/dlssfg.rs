@@ -444,6 +444,17 @@ fn asked() -> u32 {
     ASKED.load(Relaxed)
 }
 
+pub fn asked_each() -> u32 {
+    asked_each_of(asked())
+}
+
+fn asked_each_of(asked: u32) -> u32 {
+    match asked {
+        DYNAMIC => 1,
+        n => n.min(MOST_GENERATED),
+    }
+}
+
 pub(super) fn request() -> (&'static str, u32) {
     let provider = if super::xefg::asked() {
         "xess"
@@ -2975,5 +2986,18 @@ mod start_tests {
             assert!(!starts_dlss_beyond_of(3, generator, true, 1));
         }
         assert!(!starts_dlss_beyond_of(3, 2, false, 1));
+    }
+}
+
+#[cfg(test)]
+mod asked_each_tests {
+    use super::{DYNAMIC, asked_each_of};
+
+    #[test]
+    fn the_asked_count_is_steady_and_dynamic_counts_as_one() {
+        assert_eq!(asked_each_of(0), 0);
+        assert_eq!(asked_each_of(1), 1);
+        assert_eq!(asked_each_of(3), 3);
+        assert_eq!(asked_each_of(DYNAMIC), 1);
     }
 }

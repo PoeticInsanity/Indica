@@ -416,8 +416,32 @@ impl RetryError {
     }
 }
 
-fn finish_record(source: &mut Vec<u8>, out: &mut [u8], tail: &[u8]) -> Result<usize, RetryError> {
-    let tail = &tail[..tail.len().min(4)];
+const PAGE_TAIL_MOST: usize = 4096;
+
+fn page_tail_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_DSTORAGE_PAGE_TAIL").is_none_or(|v| v != "0");
+        tracing::info!(
+            "dstorage: a cut zlib record of a .rpf page up to 1 MiB is retried with up to 4096 bytes past it, a 64 KiB \
+             chunk with 4 ({})",
+            if on { "COROQ_DSTORAGE_PAGE_TAIL" } else { "COROQ_DSTORAGE_PAGE_TAIL=0: 64 KiB chunks only" }
+        );
+        on
+    })
+}
+
+fn tail_most(output: usize, rpf: bool, pages: impl FnOnce() -> bool) -> usize {
+    match output {
+        _ if !rpf => 0,
+        65536 => 4,
+        n if n <= MIB && pages() => PAGE_TAIL_MOST,
+        _ => 0,
+    }
+}
+
+fn finish_record(source: &mut Vec<u8>, out: &mut [u8], tail: &[u8], most: usize) -> Result<usize, RetryError> {
+    let tail = &tail[..tail.len().min(most)];
     if source.len() > MAX_RECORD_BYTES - tail.len() {
         return Err(RetryError::Other("record size outside archive retry limits"));
     }
@@ -475,21 +499,22 @@ fn retry_archive(
     decoded.resize(output.len(), 0);
     let mut trailer_read = 0;
     let result = super::inflate_zlib(&fresh, &mut decoded).or_else(|why| {
-        if output.len() != 65536 || !archive.is_some_and(|name| name.ends_with(".rpf")) {
+        let most = tail_most(output.len(), archive.is_some_and(|name| name.ends_with(".rpf")), page_tail_on);
+        if most == 0 {
             return Err(RetryError::Decode(why));
         }
         let at = offset
             .checked_add(source.len() as u64)
             .ok_or("record offset overflow")?;
         let available = length.ok_or("archive length unknown")?.saturating_sub(at);
-        let tail = available.min(4) as usize;
+        let tail = available.min(most as u64) as usize;
         if tail == 0 {
             return Err(RetryError::Decode(why));
         }
-        let mut extra = [0; 4];
+        let mut extra = [0; PAGE_TAIL_MOST];
         read_part(&mut extra[..tail], at, "trailer")?;
         trailer_read = tail;
-        finish_record(&mut fresh, &mut decoded, &extra[..tail])
+        finish_record(&mut fresh, &mut decoded, &extra[..tail], most)
     });
     tracing::warn!(
         archive, offset, requested = source.len(), read = read_len, trailer_read,
@@ -913,15 +938,15 @@ pub(super) mod tests {
         for missing in 1..=5 {
             let (head, tail) = data.split_at(data.len() - missing);
             let mut out = vec![0; 4096];
-            let result = finish_record(&mut head.to_vec(), &mut out, tail);
+            let result = finish_record(&mut head.to_vec(), &mut out, tail, 4);
             if missing == 5 {
                 assert!(result.is_err());
             } else {
                 assert_eq!(result.unwrap(), 4096);
                 assert!(out.iter().all(|&b| b == b'A'));
             }
-            assert!(finish_record(&mut head.to_vec(), &mut out, &[0; 4]).is_err());
-            assert!(finish_record(&mut head.to_vec(), &mut [0; 4097], tail).is_err());
+            assert!(finish_record(&mut head.to_vec(), &mut out, &[0; 4], 4).is_err());
+            assert!(finish_record(&mut head.to_vec(), &mut [0; 4097], tail, 4).is_err());
         }
     }
 
@@ -946,7 +971,7 @@ pub(super) mod tests {
 
         oversized.truncate(MAX_RECORD_BYTES);
         assert_eq!(
-            finish_record(&mut oversized, &mut small, &[0; 4]),
+            finish_record(&mut oversized, &mut small, &[0; 4], 4),
             Err(RetryError::Other("record size outside archive retry limits"))
         );
         assert_eq!(oversized.len(), MAX_RECORD_BYTES);
@@ -1140,5 +1165,47 @@ pub(super) mod tests {
         }
         assert_ne!(original, other);
         assert_ne!(original, key(2));
+    }
+}
+
+#[cfg(test)]
+mod page_tail_tests {
+    use super::*;
+
+    #[test]
+    fn only_rpf_chunks_and_pages_get_a_tail() {
+        assert_eq!(tail_most(65536, true, || true), 4);
+        assert_eq!(tail_most(65536, true, || false), 4);
+        assert_eq!(tail_most(2400, true, || true), PAGE_TAIL_MOST);
+        assert_eq!(tail_most(MIB, true, || true), PAGE_TAIL_MOST);
+        assert_eq!(tail_most(MIB + 1, true, || true), 0);
+        assert_eq!(tail_most(2400, true, || false), 0);
+        assert_eq!(tail_most(2400, false, || true), 0);
+    }
+
+    #[test]
+    fn a_short_stream_in_a_small_rpf_page_is_recovered() {
+        let mut bytes = vec![0u8; 2400];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = ((i as u32).wrapping_mul(2_654_435_761) >> 13) as u8;
+        }
+        let mut compressed = vec![0; zlib_rs::compress_bound(bytes.len())];
+        let (encoded, code) = zlib_rs::compress_slice(&mut compressed, &bytes, Default::default());
+        assert_eq!(code, zlib_rs::ReturnCode::Ok);
+        let disk = encoded.to_vec();
+        let lost = &disk[..disk.len() - 5];
+        let read = |buf: &mut [u8], at: u64| {
+            let start = (at - 40) as usize;
+            let from = disk.get(start..start + buf.len()).ok_or((0, super::super::E_INVALID_DATA))?;
+            buf.copy_from_slice(from);
+            Ok(())
+        };
+        let mut out = vec![0xa5; bytes.len()];
+        assert!(super::super::inflate_zlib(lost, &mut out).is_err());
+        assert_eq!(retry_archive(lost, &mut out, Some("packs.rpf"), 40, Some(40 + disk.len() as u64), read), Ok(2400));
+        assert_eq!(out, bytes);
+        let mut other = vec![0xa5; bytes.len()];
+        assert!(retry_archive(lost, &mut other, Some("other.bin"), 40, Some(40 + disk.len() as u64), read).is_err());
+        assert!(other.iter().all(|&b| b == 0xa5));
     }
 }

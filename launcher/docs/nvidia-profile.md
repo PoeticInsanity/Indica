@@ -14,7 +14,7 @@ The profile holds `coroq-engine.exe` and the executables of the games in your li
 
 | Setting | Value | Why |
 | --- | --- | --- |
-| Shader heap address space | 2 GiB on cards with 8 GB or more, 1 GiB below (Automatic; 1 or 2 GiB can be chosen), instead of the driver's DirectX 12 default of 512 MiB | more room for the shaders, ray tracing ones included |
+| Shader heap address space | 2 GiB (Automatic, 1 GiB when the card's memory is not known; 1 or 2 GiB can be chosen), instead of the driver's DirectX 12 default of 512 MiB | more room for the shaders, ray tracing ones included |
 | Driver shader cache size | 10 GB | the driver opens its whole shader cache at every start; a smaller cache keeps that memory low, and the engine's own pipelines leave the driver little to compile |
 
 > [!NOTE]

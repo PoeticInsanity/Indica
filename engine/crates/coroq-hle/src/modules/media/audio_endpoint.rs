@@ -573,6 +573,7 @@ extern "system" fn device_activate(this: *mut Device, iid: *const Guid, context:
             vtable: &SPATIAL_METHODS,
             host: object.cast(),
             refs: AtomicU32::new(1),
+            back_51: remap_51_on() && endpoint_is_51_back(host, context),
         });
         unsafe { out.write(Box::into_raw(proxy).cast()) };
     }
@@ -783,6 +784,109 @@ pub struct Spatial {
     vtable: &'static SpatialMethods,
     host: *mut Host,
     refs: AtomicU32,
+    back_51: bool,
+}
+
+const SPEAKERS_51_BACK: u32 = 0x3F;
+const OBJECT_SIDE_LEFT: u32 = 0x20;
+const OBJECT_SIDE_RIGHT: u32 = 0x40;
+const OBJECT_BACK_LEFT: u32 = 0x80;
+const OBJECT_BACK_RIGHT: u32 = 0x100;
+const OBJECT_SIDES: u32 = OBJECT_SIDE_LEFT | OBJECT_SIDE_RIGHT;
+const OBJECT_BACKS: u32 = OBJECT_BACK_LEFT | OBJECT_BACK_RIGHT;
+const VT_BLOB: u16 = 65;
+const ACTIVATION_PARAMS_BYTES: usize = 40;
+const ACTIVATION_BLOB_MOST: usize = 64 << 10;
+const ACTIVATION_MASK_AT: usize = 8;
+
+fn remap_51_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = remap_51_by(std::env::var("COROQ_AUDIO_51_REMAP").ok().as_deref());
+        tracing::info!(
+            "audio output: on a 5.1 output with back speakers the title's side channels {} (COROQ_AUDIO_51_REMAP=0 \
+             keeps them as sides)",
+            if on { "are given as back channels" } else { "stay side channels" }
+        );
+        on
+    })
+}
+
+fn remap_51_by(value: Option<&str>) -> bool {
+    !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+fn is_51_back(channels: u16, tag: u16, extra: u16, mask: u32) -> bool {
+    channels == 6 && tag == 0xFFFE && extra >= 22 && mask == SPEAKERS_51_BACK
+}
+
+fn endpoint_is_51_back(device: *mut Host, context: u32) -> bool {
+    let activate: extern "system" fn(*mut Host, *const Guid, u32, *mut c_void, Out) -> HRESULT =
+        unsafe { Host::method(device, 3) };
+    let mut client: *mut c_void = std::ptr::null_mut();
+    if activate(device, &IID_AUDIO_CLIENT, context, std::ptr::null_mut(), &mut client) < 0 || client.is_null() {
+        return false;
+    }
+    let client: *mut Host = client.cast();
+    let mix: extern "system" fn(*mut Host, *mut Wfx) -> HRESULT = unsafe { Host::method(client, 8) };
+    let mut format: Wfx = std::ptr::null_mut();
+    let back = mix(client, &mut format) >= 0
+        && !format.is_null()
+        && unsafe {
+            let u16_at = |at: usize| format.add(at).cast::<u16>().read_unaligned();
+            let extra = u16_at(16);
+            let mask = if extra >= 22 { format.add(20).cast::<u32>().read_unaligned() } else { 0 };
+            is_51_back(u16_at(2), u16_at(0), extra, mask)
+        };
+    if !format.is_null() {
+        co_task_mem_free(format.cast());
+    }
+    Host::release(client);
+    if back {
+        tracing::info!("audio output: a 5.1 output with back speakers (channel mask 0x3F)");
+    }
+    back
+}
+
+fn remap_mask_51_back(mask: u32) -> Option<u32> {
+    (mask & OBJECT_SIDES == OBJECT_SIDES && mask & OBJECT_BACKS == 0).then_some((mask & !OBJECT_SIDES) | OBJECT_BACKS)
+}
+
+fn remap_kind_51_back(kind: u32, relabeled: bool) -> u32 {
+    match kind {
+        OBJECT_SIDE_LEFT if relabeled => OBJECT_BACK_LEFT,
+        OBJECT_SIDE_RIGHT if relabeled => OBJECT_BACK_RIGHT,
+        other => other,
+    }
+}
+
+struct BackParams {
+    _blob: Vec<u8>,
+    variant: [u64; 3],
+    from: u32,
+    to: u32,
+}
+
+unsafe fn back_params(params: *const u8) -> Option<BackParams> {
+    if params.is_null() {
+        return None;
+    }
+    let mut variant = [0u64; 3];
+    unsafe { std::ptr::copy_nonoverlapping(params, variant.as_mut_ptr().cast::<u8>(), size_of_val(&variant)) };
+    if variant[0] as u16 != VT_BLOB {
+        return None;
+    }
+    let len = variant[1] as u32 as usize;
+    let data = variant[2] as *const u8;
+    if data.is_null() || !(ACTIVATION_PARAMS_BYTES..=ACTIVATION_BLOB_MOST).contains(&len) {
+        return None;
+    }
+    let mut blob = unsafe { std::slice::from_raw_parts(data, len) }.to_vec();
+    let from = u32::from_le_bytes(blob[ACTIVATION_MASK_AT..ACTIVATION_MASK_AT + 4].try_into().ok()?);
+    let to = remap_mask_51_back(from)?;
+    blob[ACTIVATION_MASK_AT..ACTIVATION_MASK_AT + 4].copy_from_slice(&to.to_le_bytes());
+    variant[2] = blob.as_mut_ptr() as u64;
+    Some(BackParams { _blob: blob, variant, from, to })
 }
 
 #[repr(C)]
@@ -887,7 +991,32 @@ extern "system" fn spatial_available(this: *mut Spatial, iid: *const Guid, param
 extern "system" fn spatial_activate(this: *mut Spatial, params: *const u8, iid: *const Guid, out: Out) -> HRESULT {
     let host = spatial_host(this);
     let f: extern "system" fn(*mut Host, *const u8, *const Guid, Out) -> HRESULT = unsafe { Host::method(host, 10) };
-    let hr = f(host, params, iid, out);
+    let render = !iid.is_null() && unsafe { *iid } == IID_RENDER_STREAM;
+    let back = if render && unsafe { (*this).back_51 } { unsafe { back_params(params) } } else { None };
+    let mut relabeled = false;
+    let hr = match &back {
+        Some(back) => {
+            let hr = f(host, back.variant.as_ptr().cast(), iid, out);
+            if hr >= 0 {
+                relabeled = true;
+                tracing::info!(
+                    from = format_args!("{:#x}", back.from),
+                    to = format_args!("{:#x}", back.to),
+                    "audio output: the title's side channels are given as back channels on this 5.1 output \
+                     (COROQ_AUDIO_51_REMAP)"
+                );
+                hr
+            } else {
+                tracing::warn!(
+                    hr = format_args!("{:#010x}", hr as u32),
+                    "audio output: the stream with back channels was refused; the title's own side channels are asked"
+                );
+                f(host, params, iid, out)
+            }
+        }
+        None => f(host, params, iid, out),
+    };
+    drop(back);
     let (mut mask, mut dynamic, mut rate, mut float) = (0u32, 0u32, 0u32, false);
     if !params.is_null() {
         unsafe {
@@ -913,6 +1042,7 @@ extern "system" fn spatial_activate(this: *mut Spatial, params: *const u8, iid: 
                 vtable: &STREAM_METHODS,
                 host: object.cast(),
                 refs: AtomicU32::new(1),
+                relabeled,
                 rate: if rate == 0 { 48_000 } else { rate },
                 clock: realtime::FillClock::new(),
                 watched: float && watch_on(),
@@ -957,6 +1087,7 @@ pub struct Stream {
     vtable: &'static StreamMethods,
     host: *mut Host,
     refs: AtomicU32,
+    relabeled: bool,
     rate: u32,
     clock: realtime::FillClock,
     watched: bool,
@@ -1088,6 +1219,7 @@ extern "system" fn stream_end(this: *mut Stream) -> HRESULT {
 extern "system" fn stream_activate_object(this: *mut Stream, kind: u32, out: Out) -> HRESULT {
     let host = stream_host(this);
     let f: extern "system" fn(*mut Host, u32, Out) -> HRESULT = unsafe { Host::method(host, 10) };
+    let kind = remap_kind_51_back(kind, unsafe { (*this).relabeled });
     let hr = f(host, kind, out);
     if hr >= 0 && unsafe { (*this).watched } && !out.is_null() && !unsafe { *out }.is_null() {
         stream_add_ref(this);
@@ -1539,5 +1671,52 @@ pub(crate) fn module() -> HleModule {
         } else {
             Vec::new()
         },
+    }
+}
+
+#[cfg(test)]
+mod back_51_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_six_channel_back_layout_is_relabeled() {
+        assert!(is_51_back(6, 0xFFFE, 22, 0x3F));
+        assert!(!is_51_back(6, 0xFFFE, 22, 0x60F));
+        assert!(!is_51_back(8, 0xFFFE, 22, 0x63F));
+        assert!(!is_51_back(2, 0xFFFE, 22, 0x3));
+        assert!(!is_51_back(6, 1, 0, 0x3F));
+    }
+
+    #[test]
+    fn sides_become_backs_only_when_no_back_is_asked() {
+        assert_eq!(remap_mask_51_back(0x3F | OBJECT_SIDES), Some(0x3F | OBJECT_BACKS));
+        assert_eq!(remap_mask_51_back(0x3F), None);
+        assert_eq!(remap_mask_51_back(OBJECT_SIDES | OBJECT_BACK_LEFT), None);
+        assert_eq!(remap_mask_51_back(OBJECT_SIDE_LEFT), None);
+        assert_eq!(remap_kind_51_back(OBJECT_SIDE_LEFT, true), OBJECT_BACK_LEFT);
+        assert_eq!(remap_kind_51_back(OBJECT_SIDE_RIGHT, true), OBJECT_BACK_RIGHT);
+        assert_eq!(remap_kind_51_back(OBJECT_SIDE_LEFT, false), OBJECT_SIDE_LEFT);
+        assert_eq!(remap_kind_51_back(0x1, true), 0x1);
+    }
+
+    #[test]
+    fn the_activation_blob_is_copied_with_its_mask_changed() {
+        let mut blob = [0u8; ACTIVATION_PARAMS_BYTES];
+        blob[ACTIVATION_MASK_AT..ACTIVATION_MASK_AT + 4].copy_from_slice(&(0x0F | OBJECT_SIDES).to_le_bytes());
+        blob[16] = 7;
+        let variant = [u64::from(VT_BLOB), blob.len() as u64, blob.as_ptr() as u64];
+        let back = unsafe { back_params(variant.as_ptr().cast()) }.unwrap();
+        assert_eq!((back.from, back.to), (0x0F | OBJECT_SIDES, 0x0F | OBJECT_BACKS));
+        assert_eq!(back.variant[1], blob.len() as u64);
+        let copy = unsafe { std::slice::from_raw_parts(back.variant[2] as *const u8, blob.len()) };
+        assert_eq!(&copy[ACTIVATION_MASK_AT..ACTIVATION_MASK_AT + 4], &(0x0F | OBJECT_BACKS).to_le_bytes());
+        assert_eq!(copy[16], 7);
+        assert_eq!(&blob[ACTIVATION_MASK_AT..ACTIVATION_MASK_AT + 4], &(0x0F | OBJECT_SIDES).to_le_bytes());
+        let short = [u64::from(VT_BLOB), 20, blob.as_ptr() as u64];
+        assert!(unsafe { back_params(short.as_ptr().cast()) }.is_none());
+        let other = [8u64, blob.len() as u64, blob.as_ptr() as u64];
+        assert!(unsafe { back_params(other.as_ptr().cast()) }.is_none());
+        assert!(unsafe { back_params(std::ptr::null()) }.is_none());
+        assert!(remap_51_by(None) && !remap_51_by(Some(" OFF ")) && !remap_51_by(Some("0")));
     }
 }

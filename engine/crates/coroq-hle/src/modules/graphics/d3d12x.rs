@@ -38,6 +38,7 @@ pub fn frame_file() {
 fn stop_on_gpu_failure(failure: &coroq_gpu::HostFailure) -> ! {
     use coroq_gpu::FailureKind;
     use coroq_loader::report::{Cause, stop};
+    crate::modules::storage::xgamesave::drain_on_exit("the graphics card's failure");
     coroq_loader::log_crash(&format!("Coroq: host GPU failure: {}", failure.text));
     let mut detail = format!("host GPU failure: {}", failure.text);
     if !failure.context.is_empty() {
@@ -62,6 +63,7 @@ fn removal_summary(reason: u32) -> &'static str {
 
 fn hung(seconds: u64, _stall: &str) -> ! {
     use coroq_loader::report::{Cause, stop};
+    crate::modules::storage::xgamesave::drain_on_exit("the stall watch");
     let summary = format!("The game stopped responding: nothing moved for {seconds} seconds.");
     stop(Cause::Hang, 0, &summary, "")
 }

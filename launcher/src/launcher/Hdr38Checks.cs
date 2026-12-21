@@ -10,7 +10,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string HdrContractSha = "e0fff6688e0307fe640eacef9452ebc75c88fdd51473faa5ab622d6e9c6d04ea";
+    const string HdrContractSha = "e88b5501482baaeeb3ded642c11b49be1397ac91d8b10f9fed2ecaef41463e07";
 
     internal static void Hdr38Checks(string root) {
         UiContext();

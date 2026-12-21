@@ -101,11 +101,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
         uint3 g = min(given, uint3(65535u, 65535u, 65535u));
         // In parts: one dimension, and not the garbage of an argument
         // nothing wrote.
-        if (split && g.y <= 1u && g.z <= 1u && given.x <= SPLIT * 65535u) {
+        bool split_2d = (has_count & 256u) != 0;
+        if (split && g.z <= 1u && (split_2d || g.y <= 1u) && given.x <= SPLIT * 65535u) {
             g.x = given.x;
         }
-        // x * y fits 32 bits; the whole count may not.
-        if (g.z != 0 && g.x * g.y > GROUPS / g.z) {
+        if (g.z != 0 && g.y != 0 && g.x > (GROUPS / g.z) / g.y) {
             g = uint3(0, 0, 0);
         }
         // A dispatch in parts is not charged to the list's budget: it is
@@ -477,16 +477,45 @@ pub(crate) fn clamp_into_parts(
     list: &HostList,
     src: (&ID3D12Resource, u64),
     parts: u32,
+    hash: &str,
 ) -> Option<(ID3D12Resource, u64)> {
     let spec = (2, 12, 1);
     check_record_layout(spec, src.1, None)?;
     let (c, budget) = (clamp_for(parts)?, list.budget()?);
     let bytes = u64::from(parts) * PART_STRIDE;
     let (dst, at) = list.indirect_slot(bytes)?;
-    clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, FLAG_IN_PARTS).then_some((dst, at))
+    clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, split_flags(hash)).then_some((dst, at))
+}
+
+fn split_flags(hash: &str) -> u32 {
+    if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() { FLAG_IN_PARTS | FLAG_SPLIT_2D } else { FLAG_IN_PARTS }
+}
+
+const SPLIT_2D_PROGRAMS: [&str; 1] = ["2561af9577c47289"];
+
+fn split_2d_wanted(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim(), "0" | "off"))
+}
+
+fn split_2d() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = split_2d_wanted(std::env::var("COROQ_LIGHT_ATLAS_SPLIT").ok().as_deref());
+        tracing::info!(
+            on,
+            "indirect: {} (COROQ_LIGHT_ATLAS_SPLIT)",
+            if on {
+                "the 2D light atlas sprites run in parts of x, each part given its first group, whatever their rows"
+            } else {
+                "the 2D light atlas sprites run as the title made them, at most 65,535 groups in x"
+            }
+        );
+        on
+    })
 }
 
 const FLAG_IN_PARTS: u32 = 4;
+const FLAG_SPLIT_2D: u32 = 256;
 const FLAG_GUARDED: u32 = 16;
 const FLAG_ONE_D: u32 = 32;
 const FLAG_AS_MADE: u32 = 64;
@@ -647,6 +676,9 @@ const BOUNDED: &[(&str, Bound)] = &[
 
 pub(crate) fn bounded(hash: &str) -> Option<Bound> {
     if OVER.binary_search(&hash).is_ok() || (OVER_UHD.binary_search(&hash).is_ok() && uhd_split()) {
+        return None;
+    }
+    if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() {
         return None;
     }
     Some(BOUNDED.binary_search_by(|(h, _)| (*h).cmp(hash)).map_or(Bound::Unread, |i| BOUNDED[i].1))

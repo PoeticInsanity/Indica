@@ -14,7 +14,7 @@ Le profil contient `coroq-engine.exe` et les exécutables des jeux de votre bibl
 
 | Réglage | Valeur | Pourquoi |
 | --- | --- | --- |
-| Espace d'adresses du tas de shaders | 2 Gio sur les cartes de 8 Go ou plus, 1 Gio en dessous (Automatique ; 1 ou 2 Gio au choix), au lieu des 512 Mio par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du lancer de rayons compris |
+| Espace d'adresses du tas de shaders | 2 Gio (Automatique, 1 Gio si la mémoire de la carte n'est pas connue ; 1 ou 2 Gio au choix), au lieu des 512 Mio par défaut du pilote en DirectX 12 | plus de place pour les shaders, ceux du lancer de rayons compris |
 | Taille du cache de shaders du pilote | 10 Go | le pilote ouvre tout son cache de shaders à chaque démarrage ; un cache plus petit garde cette mémoire basse, et les pipelines du moteur lui laissent peu à compiler |
 
 > [!NOTE]

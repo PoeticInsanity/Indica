@@ -11,8 +11,9 @@ internal static class BuiltInPresets {
     internal const string Switch = "COROQ_PRESET_PS5PRO";
     internal static bool Offered { get { return Product.Enabled(Switch); } }
     internal const string Ps5ProConsole = "series-x";
+    internal static readonly string[] Ps5ProKeeps = Presets.ThisScreen["title_settings"];
     internal const string Ps5ProFile = "{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"PS5 Pro\",\"graphics_version\":1,\"settings\":{"
-        + "\"crowd_density\":100,\"display\":{\"mode\":\"borderless\"},\"dlss_mode\":\"dlaa\",\"dlss_preset\":\"default\",\"draw_distance\":100,"
+        + "\"crowd_density\":100,\"dlss_mode\":\"dlaa\",\"dlss_preset\":\"default\",\"draw_distance\":100,"
         + "\"frame_generation\":\"2x\",\"frame_generation_auto\":false,\"frame_generation_multiplier\":2,\"frame_generator\":\"dlss\",\"frame_rate_cap\":30,"
         + "\"ray_tracing_mode\":\"dxr\",\"reflex\":\"on\",\"render_scale\":99,\"sharpen\":0.0,\"sharpen_dlss\":0.0,\"texture_detail\":0,"
         + "\"title_settings\":{\"frame_rate\":\"60\",\"resolution\":\"2560x1440\",\"global_illumination_quality\":\"high\",\"bvh_quality\":\"ultra\","
@@ -41,7 +42,9 @@ internal static class BuiltInPresets {
         } else if (p != null && p.console != Ps5ProConsole) { p.console = Ps5ProConsole; moved = true; }
         if (g.ConsoleRequest != null && g.ConsoleRequest != Ps5ProConsole) g.ConsoleRequest = null;
         var settings = Ps5ProFor(t,g);
+        var screen = Ps5ProKeeps.Where(k => g.TitleSettings.ContainsKey(k)).ToDictionary(k => k,k => g.TitleSettings[k]);
         g.TitleSettings.Clear();
+        foreach (var pair in screen) g.TitleSettings[pair.Key] = pair.Value;
         Put(g,settings);
         return moved;
     }
@@ -49,7 +52,7 @@ internal static class BuiltInPresets {
         var settings = Ps5ProFor(t,g);
         var differ = Differences(g,settings);
         var named = settings.Get("title_settings") as Dictionary<string,object> ?? new Dictionary<string,object>();
-        foreach (string key in g.TitleSettings.Keys) if (!named.ContainsKey(key)) differ.Add("title_settings." + key);
+        foreach (string key in g.TitleSettings.Keys) if (!named.ContainsKey(key) && !Ps5ProKeeps.Contains(key)) differ.Add("title_settings." + key);
         if (next != null && next != Ps5ProConsole) differ.Add("console");
         return differ;
     }
@@ -83,7 +86,7 @@ internal static class BuiltInPresets {
         + "\"lod_scale\":\"4\",\"map_msaa\":\"on\",\"max_tex_upgrades_per_frame\":\"40\",\"mirror_quality\":\"ultra\",\"motion_blur\":\"off\",\"motion_blur_limit\":\"4\","
         + "\"motion_blur_scale\":\"0.25\",\"particle_quality\":\"ultra\",\"ped_max_texture_quality\":\"ultra\",\"ped_prop_max_texture_quality\":\"ultra\","
         + "\"pom_quality\":\"ultra\",\"reflection_quality\":\"ultra\",\"resolution\":\"2560x1440\",\"rt_directional_shadows\":\"ultra\",\"rt_dynamic_shadows\":\"on\","
-        + "\"rt_local_shadows\":\"ultra\",\"rt_lod_light_shadows\":\"on\",\"shadow_alpha_shadow_quality\":\"ultra\",\"shadow_alpha_tinted_shadows\":\"on\","
+        + "\"rt_local_shadows\":\"ultra\",\"rt_lod_light_shadows\":\"on\",\"shadow_alpha_shadow_quality\":\"high\",\"shadow_alpha_tinted_shadows\":\"on\","
         + "\"shadow_grass_shadows\":\"ultra\",\"shadow_long_shadows\":\"on\",\"shadow_particle_shadows\":\"on\",\"shadow_soft_shadows\":\"ultra\","
         + "\"small_cull_threshold\":\"4\",\"ssro_sample_count\":\"8\",\"subsurface_scatter_quality\":\"ultra\",\"tessellation\":\"ultra\","
         + "\"tex_lod_scale_buildings\":\"4\",\"tex_lod_scale_global\":\"4\",\"tex_lod_scale_hd\":\"4\",\"tex_lod_scale_lod\":\"8\",\"tex_lod_scale_mat_high\":\"1\","

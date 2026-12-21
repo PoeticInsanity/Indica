@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use super::editor;
 use coroq_game::hooks::CameraVignette;
@@ -235,5 +235,95 @@ pub(super) fn motion_blur_value(text: &str) -> Option<f64> {
         "0" => Some(0.0),
         "1" => Some(1.0),
         _ => None,
+    }
+}
+
+const BLUR_SCALE_KEY: &str = "motion_blur_scale";
+static BLUR_DIVISOR_PUT: AtomicU32 = AtomicU32::new(0);
+static BLUR_PUT_BITS: AtomicU32 = AtomicU32::new(0);
+
+fn blur_scaling_off_by(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
+}
+
+fn blur_scaling_off() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| {
+        let off = blur_scaling_off_by(std::env::var("COROQ_FG_MOTION_BLUR").ok().as_deref());
+        tracing::info!(
+            "settings: motion blur under frame generation {} (COROQ_FG_MOTION_BLUR=0 keeps it as it is)",
+            if off { "kept as it is" } else { "divided by the pictures shown for each of the title's frames" }
+        );
+        off
+    })
+}
+
+fn blur_divisor() -> u32 {
+    if blur_scaling_off() { 1 } else { coroq_gpu::presentation::framegen::dlssfg::asked_each() + 1 }
+}
+
+fn scaled_blur(base: f64, divisor: u32) -> f64 {
+    base / f64::from(divisor.max(1))
+}
+
+pub(super) fn blur_due() -> bool {
+    let put = BLUR_DIVISOR_PUT.load(Relaxed);
+    put != 0 && put != blur_divisor()
+}
+
+pub(super) fn blur_is_ours(key: &str, title_known: bool, was: f64) -> bool {
+    let bits = BLUR_PUT_BITS.load(Relaxed);
+    key == BLUR_SCALE_KEY && title_known && bits != 0 && (was as f32).to_bits() == bits
+}
+
+pub(super) unsafe fn put_blur(block: *mut u8, opts: &[super::Opt]) -> Option<u32> {
+    let divisor = blur_divisor();
+    BLUR_DIVISOR_PUT.store(divisor, Relaxed);
+    if divisor == 1 && BLUR_PUT_BITS.load(Relaxed) == 0 {
+        return None;
+    }
+    let o = opts.iter().find(|o| o.def.key == BLUR_SCALE_KEY)?;
+    let base = o.written().or(o.title)?;
+    let v = scaled_blur(base, divisor);
+    unsafe { super::put(block, o.def.target, v) };
+    BLUR_PUT_BITS.store(if divisor == 1 { 0 } else { (v as f32).to_bits() }, Relaxed);
+    Some(divisor)
+}
+
+#[cfg(test)]
+mod blur_tests {
+    use super::*;
+    use coroq_game::settings::{Kind, PLAYER_OPTIONS, TakesEffect, Target};
+
+    #[test]
+    fn motion_blur_is_one_shown_picture_long_under_frame_generation() {
+        assert_eq!(scaled_blur(1.0, 1), 1.0);
+        assert_eq!(scaled_blur(1.0, 2), 0.5);
+        assert_eq!(scaled_blur(1.5, 4), 0.375);
+        assert_eq!(scaled_blur(1.0, 0), 1.0);
+        let def = PLAYER_OPTIONS.iter().find(|s| s.key == BLUR_SCALE_KEY).unwrap();
+        assert!(matches!(def.target, Target::Field { kind: Kind::F32, .. }));
+        assert_eq!(def.when, TakesEffect::Now);
+    }
+
+    #[test]
+    fn motion_blur_scaling_is_turned_off_only_by_an_off_value() {
+        for value in ["0", "off", " OFF ", "false", "No"] {
+            assert!(blur_scaling_off_by(Some(value)), "{value:?}");
+        }
+        for value in [None, Some("1"), Some("on"), Some("")] {
+            assert!(!blur_scaling_off_by(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_scaled_value_put_is_taken_for_ours() {
+        assert!(!blur_is_ours(BLUR_SCALE_KEY, true, 0.5));
+        BLUR_PUT_BITS.store(0.5f32.to_bits(), Relaxed);
+        assert!(blur_is_ours(BLUR_SCALE_KEY, true, 0.5));
+        assert!(!blur_is_ours(BLUR_SCALE_KEY, false, 0.5));
+        assert!(!blur_is_ours(BLUR_SCALE_KEY, true, 1.0));
+        assert!(!blur_is_ours("motion_blur_limit", true, 0.5));
+        BLUR_PUT_BITS.store(0, Relaxed);
     }
 }

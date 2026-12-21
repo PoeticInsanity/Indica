@@ -30,6 +30,11 @@ internal sealed partial class Shell {
         internal WindowsEvents.Fault Primary;
         internal DateTime? ReportTime;
         internal CrashRules.Rule Rule;
+        internal bool ModsLoaded;
+        internal void NoteMods(bool loaded) {
+            ModsLoaded = loaded;
+            if (loaded && !Hints.Contains(CrashRules.ModsHint)) Hints.Add(CrashRules.ModsHint);
+        }
         int faultLooks;
         internal void LookForFault() {
             if (Fault == null && Pid > 0 && faultLooks < 2) {
@@ -352,7 +357,7 @@ internal sealed partial class Shell {
         var subtitle = Text(sub,14,P("Muted")); subtitle.Margin = new Thickness(0,5,0,0); titles.Children.Add(subtitle);
         head.Children.Add(titles);
         stack.Children.Add(head);
-        Button relaunch = null;
+        Button relaunch = null, withoutMods = null;
         Action toReport = null;
         reportDiagnose = null;
         if (crashed) {
@@ -381,7 +386,9 @@ internal sealed partial class Shell {
             if (crash.MfgFallback != null && (demo || crash.Game == null || crash.Game.mfgFallback != null)) stack.Children.Add(MfgFallbackNote(crash));
             if (crash.RouteFallback != null && (demo || crash.Game == null || crash.Game.routeFallback != null)) stack.Children.Add(RouteFallbackNote(crash));
             var quick = new WrapPanel { Margin = new Thickness(0,14,0,0) };
-            relaunch = Btn(T("relaunch"),delegate { close(); if (crash.Game != null && !demo) Launch(crash.Game); },"Primary",GlyphOf(0xE768));
+            if (CrashRules.WithoutModsFirst(crash.ModsLoaded,crash.Unsupported,crash.Game != null))
+                withoutMods = Btn(T("relaunchWithoutMods"),delegate { close(); PlayWithoutMods(crash.Game); },"Primary",Icons.Of("puzzle"));
+            relaunch = Btn(T("relaunch"),delegate { close(); if (crash.Game != null && !demo) Launch(crash.Game); },withoutMods != null ? "Button" : "Primary",GlyphOf(0xE768));
             var open = Btn(T("openReport"),delegate {
                 if (demo || crash.ReportPath == null) return;
                 Process.Start(new ProcessStartInfo(crash.ReportPath) { UseShellExecute = true });
@@ -394,7 +401,7 @@ internal sealed partial class Shell {
             var diagnosis = new StackPanel();
             var check = DiagnoseButton(diagnosis,delegate { if (toReport != null) toReport(); });
             reportDiagnose = check;
-            var order = relaunch != null ? new[]{relaunch,check,open,copy,folder,help} : new[]{open,check,copy,folder,help};
+            var order = relaunch != null ? new[]{withoutMods,relaunch,check,open,copy,folder,help} : new[]{open,check,copy,folder,help};
             foreach (var b in order) { if (b == null) continue; b.Margin = new Thickness(0,0,10,8); b.MinHeight = 40; quick.Children.Add(b); }
             stack.Children.Add(quick);
             stack.Children.Add(diagnosis);
@@ -493,7 +500,7 @@ internal sealed partial class Shell {
         shade.KeyDown += (s,e) => { if (e.Key == System.Windows.Input.Key.Escape) { close(); e.Handled = true; } };
         overlay.Children.Add(shade);
         Motion.Enter(card,14);
-        if (!quietJournal || !crashed || IsActive) (relaunch ?? save).Focus();
+        if (!quietJournal || !crashed || IsActive) (withoutMods ?? relaunch ?? save).Focus();
     }
     FrameworkElement PreviewBlock(Crash crash) {
         var block = new StackPanel { Margin = new Thickness(0,18,0,0) };

@@ -108,8 +108,8 @@ void main(uint3 group : SV_GroupID, uint tid : SV_GroupIndex)
     uint mask = 0u;
     if (taken(n, count, d, z, w, h))
     {
-        RWBuffer<float4> words = ResourceDescriptorHeap[min(table_entry(ud[1].x, 0x780u), NULL_SLOT)];
-        uint v = asuint(words[min((count << 1u) + n, MAX_ELEMENT)].x);
+        RWBuffer<uint> words = ResourceDescriptorHeap[min(table_entry(ud[1].x, 0x780u), NULL_SLOT)];
+        uint v = words[min((count << 1u) + n, MAX_ELEMENT)];
         mask = classes_of(v, f);
     }
 

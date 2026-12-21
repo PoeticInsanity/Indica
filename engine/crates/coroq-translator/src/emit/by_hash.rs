@@ -145,6 +145,35 @@ pub(super) fn fire_rounds(h: u64) -> Option<u32> {
     rounds.filter(|_| FIRE_LISTS.contains(&h))
 }
 
+const EMIT_LOOPS: [u64; 6] = [
+    0x18d9_57e6_2926_ed3e,
+    0x407e_ca66_9212_d400,
+    0x57f1_b81d_e55c_2842,
+    0x5e3d_d99e_0f06_7aee,
+    0x9fe7_1156_6bec_0d0a,
+    0xae0d_eeaf_e219_c15c,
+];
+
+const EMIT_ROUNDS: u32 = 256;
+
+fn emit_rounds_of(value: Option<&str>) -> Option<u32> {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off") => None,
+        Some(v) => Some(v.parse::<u32>().ok().filter(|&n| n >= 2).map_or(EMIT_ROUNDS, |n| n.min(1 << 12))),
+        None => Some(EMIT_ROUNDS),
+    }
+}
+
+pub(super) fn emit_rounds(h: u64) -> Option<u32> {
+    static ROUNDS: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    let rounds = *ROUNDS.get_or_init(|| emit_rounds_of(std::env::var("COROQ_EMIT_FIX").ok().as_deref()));
+    rounds.filter(|_| EMIT_LOOPS.contains(&h))
+}
+
+pub(super) fn own_rounds(h: u64) -> Option<u32> {
+    fire_rounds(h).or_else(|| emit_rounds(h))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Rule {
     WaveWide,

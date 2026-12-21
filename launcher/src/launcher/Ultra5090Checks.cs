@@ -28,6 +28,8 @@ internal static class Ultra5090Checks {
             need(Presets.Refused(shareable) == null,goal + ": every other value taken by a preset (" + Presets.Refused(shareable) + ")");
             var title = (Dictionary<string,object>)s["title_settings"];
             need(title.Count == 78,goal + ": the title's 78 settings");
+            need(title["shadow_alpha_shadow_quality"] as string == "high" && title["lod_scale"] as string == "4" && Equals(s["draw_distance"],200),
+                goal + ": see-through shadows at full resolution (high), the distances as before");
             foreach (var pair in title) {
                 var setting = GameMenu.Find(pair.Key);
                 need(setting != null && setting.Choices.Contains((string)pair.Value),goal + ": the catalogue offers " + pair.Key + " = " + pair.Value);

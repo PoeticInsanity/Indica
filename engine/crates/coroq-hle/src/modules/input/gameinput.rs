@@ -1056,6 +1056,11 @@ impl State {
             _ => &[],
         };
         mouse::menus::on_keys(&keys, previous, mouse::mode_now);
+        let deflected = pads
+            .iter()
+            .flatten()
+            .any(|p| mouse::menus::stick_takes_map([p.left_x, p.left_y, p.right_x, p.right_y]));
+        mouse::menus::on_sticks(deflected, mouse::mode_now);
         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
         events
     }

@@ -926,7 +926,7 @@ pub(super) fn apply_with_original(hash: &str, stage: &str, host: &mut HostShader
             return None;
         }
     };
-    let with = match with_promoted(with, file) {
+    let mut with = match with_promoted(with, file) {
         Ok(with) => with,
         Err(why) => {
             REFUSED.fetch_add(1, Relaxed);
@@ -934,6 +934,11 @@ pub(super) fn apply_with_original(hash: &str, stage: &str, host: &mut HostShader
             return None;
         }
     };
+    if let Err(why) = with_group_base(&mut with.user_data, file.interface.as_ref().and_then(|f| f.group_base)) {
+        REFUSED.fetch_add(1, Relaxed);
+        tracing::warn!(hash, stage, file = %file.path.display(), "shader replacement refused: {why}; the translation is used");
+        return None;
+    }
     if let Some(b) = undeclared(&with, &file.bindings) {
         REFUSED.fetch_add(1, Relaxed);
         tracing::warn!(
@@ -981,6 +986,25 @@ pub(super) fn apply_with_original(hash: &str, stage: &str, host: &mut HostShader
         "shader replaced"
     );
     Some((&file.path, original))
+}
+
+fn with_group_base(user_data: &mut Vec<UserData>, group_base: Option<u32>) -> Result<(), String> {
+    let Some(index) = group_base else {
+        return Ok(());
+    };
+    let root = RootType::Other(USER_GROUP_BASE);
+    if let Some(u) = user_data.iter().find(|u| u.root == root) {
+        if u.index != index {
+            return Err(format!("its .interface puts the group base at user-data dword {index}, the translation at {}", u.index));
+        }
+        return Ok(());
+    }
+    if user_data.iter().any(|u| u.index == index) {
+        return Err(format!("user-data dword {index} is the translation's and the group base's"));
+    }
+    user_data.push(UserData { index, slot: 0, root, dword: 0 });
+    user_data.sort_by_key(|u| u.index);
+    Ok(())
 }
 
 fn with_promoted(mut with: HostShader, file: &File) -> Result<HostShader, String> {

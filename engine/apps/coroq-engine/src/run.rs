@@ -100,10 +100,10 @@ pub fn run(
     let wanted = |dll: &str| title_dll(&resolver.host, dll);
     let title_dir = exe.parent().unwrap_or(Path::new("."));
     let package_dir = cfg.game_dir.as_deref().unwrap_or(title_dir);
-    let manifest =
-        std::fs::read_to_string(package_dir.join("MicrosoftGame.config")).unwrap_or_default();
+    let manifest_path = package_dir.join("MicrosoftGame.config");
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap_or_default();
     redact_title(exe, cfg.game_dir.as_deref(), Some(&manifest));
-    let title = coroq_hle::runtime::Title::from_manifest(&manifest);
+    let title = coroq_hle::runtime::Title::from_manifest(&manifest).or_own(&manifest_path, !manifest.is_empty());
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
     println!(
         "title          {:08X}, storage {} ({} MB)",
@@ -188,8 +188,10 @@ pub fn run(
     coroq_loader::log_crashes_to(temp.with_file_name("crashes.log"));
     coroq_hle::nr::begin_run(temp.with_file_name("nr-session.lock"), env!("CARGO_PKG_VERSION"));
     coroq_loader::report_crashes();
+    coroq_loader::stale_job_guard(&hash, image.base());
     coroq_loader::report::at_crash(|| {
         coroq_hle::modules::input::gameinput::release_pads();
+        coroq_hle::modules::storage::xgamesave::drain_on_exit("the crash report's end");
     });
     coroq_hle::modules::system::kernel::report_host_aborts();
     coroq_hle::modules::graphics::d3d12x::report_failures();
@@ -215,6 +217,7 @@ pub fn run(
     crate::hooks::render_phases_create(&hash, image.base());
     crate::hooks::reflex(&hash, image.base());
     crate::hooks::job_waits::install(&hash, image.base());
+    unsafe { crate::hooks::water_order::install(&hash, image.base(), image.info().size_of_image as usize) };
     crate::hooks::spin_fixes::install(&hash, image.base());
     crate::hooks::fence_wait::install(&hash, image.base());
     crate::hooks::global_tables(&hash, image.base());
@@ -282,6 +285,7 @@ pub fn run(
     crate::hooks::record_pools::install(&hash, image.base());
     crate::hooks::trees::install(&hash, image.base());
     crate::hooks::pool_full::install(&hash, image.base());
+    crate::hooks::model_info::install(&hash, image.base());
     {
         let known = coroq_game::hooks::find_build_hooks(&hash).is_some();
         let size = image.info().size_of_image as usize;

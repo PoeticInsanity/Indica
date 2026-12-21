@@ -413,6 +413,7 @@ pub fn wait_for_previous() {
 }
 
 fn end() {
+    crate::modules::storage::xgamesave::at_orderly_exit();
     coroq_gpu::pipeline::save_pipeline_cache();
     coroq_gpu::diag::frame_file::flush();
     coroq_gpu::diag::unclean_end::clean_exit();

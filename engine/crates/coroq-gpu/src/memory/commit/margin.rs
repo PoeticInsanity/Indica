@@ -461,6 +461,9 @@ fn pool_budget(r: &room::Room) {
     let mb = |b: u64| b >> 20;
     let refused_now = crate::memory::pager::budget_refusals_with_waits();
     let refused = refused_now.wrapping_sub(REFUSED_SEEN.swap(refused_now, Relaxed));
+    if crate::memory::pager::loan::lent() != 0 && !pressed() {
+        return;
+    }
     let live = pool_budget_live();
     if live && pool_starve_on() {
         pool_watch(r, used, budget, own, refused);

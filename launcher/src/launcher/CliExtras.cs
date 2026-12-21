@@ -313,6 +313,7 @@ internal static class CliExtras {
             var card = hw == null ? null : hw.Preferred;
             PcReadiness.Hags(checks,facts.Hags,mode,l,card != null && card.vendor == 0x10de);
         }
+        if (first != null) checks.AddRange(GameFolder.Rows(GameFolder.Inspect(GameFolder.RootOf(first.path)),l));
         checks.Add(CommonControls());
         return checks;
     }

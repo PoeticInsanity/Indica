@@ -14,6 +14,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
 use windows_sys::Win32::System::Memory::{MEM_FREE, MEM_RESERVE};
 
 use super::describe::{module_of, region_at};
+use super::first_chance::Verdict;
 use super::{MSVC_THROW_CODE, MSVC_THROW_MAGIC, describe_memory, describe_throw, dump_instruction_bytes, journal, locate};
 
 const EXECUTE: usize = 8;
@@ -21,6 +22,7 @@ const BLOCK_WORDS: std::ops::RangeInclusive<usize> = 0x180..=0x1C8;
 
 pub(super) fn install() {
     super::title_faults::read_switches();
+    super::first_chance::read_switch();
     let _ = unsafe { AddVectoredExceptionHandler(0, Some(first_pass)) };
     let _ = unsafe { SetUnhandledExceptionFilter(Some(super::unhandled_filter)) };
 }
@@ -55,6 +57,9 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
     if code == EXCEPTION_ACCESS_VIOLATION && unsafe { super::title_faults::recover(info) } {
         return EXCEPTION_CONTINUE_EXECUTION;
     }
+    if code == EXCEPTION_ACCESS_VIOLATION && crate::stale_job::recover(record, context) {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
     let printed = [
         EXCEPTION_ACCESS_VIOLATION,
         EXCEPTION_ILLEGAL_INSTRUCTION,
@@ -63,7 +68,19 @@ pub(super) unsafe extern "system" fn first_pass(info: *mut EXCEPTION_POINTERS) -
         EXCEPTION_BREAKPOINT,
     ];
     if printed.contains(&code) {
-        unsafe { print(info, "first-chance exception", false) };
+        let at = record.ExceptionAddress as usize;
+        match super::first_chance::verdict(code, at) {
+            Verdict::Report => unsafe { print(info, "first-chance exception", false) },
+            Verdict::Quiet => {}
+            Verdict::Repeated(n) => eprintln!(
+                "Coroq: repeated first-chance exception {:#010x} at {} seen {n} times; reports after the first {} left \
+                 out ({}=0: every one)",
+                code as u32,
+                locate(at),
+                super::first_chance::REPORTS_PER_SITE,
+                super::first_chance::SWITCH
+            ),
+        }
     }
     if code == EXCEPTION_BREAKPOINT {
         super::last_words::leave(record.ExceptionAddress as usize);

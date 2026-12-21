@@ -23,6 +23,9 @@ mod guarded;
 mod lds_strip;
 #[cfg(test)]
 mod lds_strip_tests;
+mod licm;
+#[cfg(test)]
+mod licm_tests;
 mod more;
 mod ranges;
 #[cfg(test)]
@@ -68,6 +71,7 @@ pub const SELECT_TREES: u32 = 1 << 25;
 pub const BARRIERS: u32 = 1 << 26;
 pub const RANGES: u32 = 1 << 27;
 pub const GUARDS: u32 = 1 << 28;
+pub const LICM: u32 = 1 << 29;
 pub const MORE: u32 = WATERFALL
     | WIDE
     | SCAN
@@ -106,7 +110,7 @@ fn reduction_mask(value: impl Fn(&str) -> Option<String>) -> u32 {
     .fold(0, |set, (_, bit, _)| set | bit)
 }
 
-pub const MODULE: u32 = DEAD | FOLD | REUSE | FACTS | LOADS | FIXED | HOIST | BOUNDS | RANGES | GUARDS | MORE;
+pub const MODULE: u32 = DEAD | FOLD | REUSE | FACTS | LOADS | FIXED | HOIST | BOUNDS | RANGES | GUARDS | LICM | MORE;
 pub const ALL: u32 = MODULE | FIRST | NARROW;
 pub const DEFAULT: u32 = ALL & !MORE;
 
@@ -262,6 +266,22 @@ thread_local! {
     pub(crate) static TEST_HANDLE_INDEX_KIND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+fn derivatives_per_lane() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_DERIVATIVES_PER_LANE.get() {
+        return on;
+    }
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("COROQ_DERIVATIVES_PER_LANE").is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_DERIVATIVES_PER_LANE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 const UNIFORM_INDEX: u8 = 1;
 const NONUNIFORM_INDEX: u8 = 2;
 
@@ -355,8 +375,9 @@ impl Module {
     fn optimise_with_branches(&mut self, passes: u32, branches: Branches, wave32: bool) {
         let passes = if crate::emit::exact::on(crate::emit::exact::Piece::Bounds) { passes } else { passes & !BOUNDS };
         let passes = if ranges::ranges_on() { passes } else { passes & !RANGES };
+        let passes = if licm::licm_on() { passes } else { passes & !LICM };
         self.rounds(passes, branches, wave32);
-        if passes & HOIST != 0 && self.hoist() && passes & (REUSE | FIXED) != 0 {
+        if passes & HOIST != 0 && self.hoist(passes & LICM != 0) && passes & (REUSE | FIXED) != 0 {
             self.merge(passes);
         }
         if passes & FLOW != 0 && self.flow(passes) {
@@ -394,7 +415,7 @@ impl Module {
 
     fn rounds(&mut self, passes: u32, branches: Branches, wave32: bool) {
         let more = passes & MORE_IN_ROUNDS;
-        if passes & (FOLD | REUSE | FACTS | LOADS | FIXED | BOUNDS) == 0 && more == 0 {
+        if passes & (FOLD | REUSE | FACTS | LOADS | FIXED | BOUNDS | LICM) == 0 && more == 0 {
             return;
         }
         let mut ped_search = branches == Branches::Skinning && passes & FACTS != 0;
@@ -414,6 +435,9 @@ impl Module {
                 }
             }
             if more != 0 && self.more_round(more, wave32) {
+                changed = true;
+            }
+            if passes & LICM != 0 && self.licm() {
                 changed = true;
             }
             if !changed {
@@ -941,6 +965,12 @@ impl Module {
         Range { max: r.max.min(all), bits: r.bits & all }
     }
 
+    fn derivative(&self, f: u32, args: &[V]) -> bool {
+        derivatives_per_lane()
+            && self.funcs[f as usize].name.starts_with("dx.op.unary.")
+            && args.first().and_then(|&v| self.int_value(v)).is_some_and(|code| matches!(code, 83..=86))
+    }
+
     fn class(&self, effects: &[Effect], i: u32) -> Effect {
         match &self.insts[i as usize].op {
             Op::Bin(..)
@@ -964,6 +994,7 @@ impl Module {
             }
             Op::Store(..) | Op::AtomicRmw(..) | Op::CmpXchg(..) => Effect::Writes,
             Op::Phi(_) => Effect::Lanes,
+            Op::Call(f, args) if self.derivative(*f, args) => Effect::Lanes,
             Op::Call(f, _) => effects[*f as usize],
         }
     }
@@ -1296,63 +1327,30 @@ impl Module {
         true
     }
 
-    fn hoist(&mut self) -> bool {
+    fn hoist(&mut self, split: bool) -> bool {
         use std::collections::HashSet;
         if self.blocks.is_empty() {
             return false;
         }
         let effects = self.effects();
-        let tree = self.dominator_tree();
-        let n = self.blocks.len();
-        let mut idom = vec![usize::MAX; n];
-        for &b in &tree.order {
-            for &c in &tree.children[b] {
-                idom[c] = b;
-            }
-        }
-        let dominates = |a: usize, mut b: usize| loop {
-            if a == b {
-                return true;
-            }
-            if b == 0 || idom[b] == usize::MAX {
-                return false;
-            }
-            b = idom[b];
-        };
+        let mut tree = self.dominator_tree();
         let mut block_of = vec![usize::MAX; self.insts.len()];
         for &b in &tree.order {
             for &i in self.blocks[b].phis.iter().chain(&self.blocks[b].body) {
                 block_of[i as usize] = b;
             }
         }
-        let mut loops: Vec<(usize, Vec<bool>)> = Vec::new();
-        for &h in &tree.order {
-            let latches: Vec<usize> = tree.preds[h].iter().copied().filter(|&p| dominates(h, p)).collect();
-            if latches.is_empty() {
-                continue;
-            }
-            let mut inside = vec![false; n];
-            inside[h] = true;
-            let mut stack = latches;
-            while let Some(x) = stack.pop() {
-                if !inside[x] {
-                    inside[x] = true;
-                    stack.extend(tree.preds[x].iter().copied());
-                }
-            }
-            loops.push((h, inside));
-        }
-        loops.sort_by_key(|(h, inside)| (inside.iter().filter(|&&x| x).count(), *h));
+        let mut loops = self.natural_loops(&tree);
         let mut moved = false;
-        for (h, inside) in &loops {
-            let h = *h;
-            let mut outside = tree.preds[h].iter().copied().filter(|&p| !inside[p]);
-            let (Some(pre), None) = (outside.next(), outside.next()) else {
+        for k in 0..loops.len() {
+            let Some((from, plain)) = self.loop_entry(&tree, &loops[k]) else {
                 continue;
             };
-            if !matches!(self.blocks[pre].term, Some(Term::Br(to)) if to == h) {
+            if !plain && !split {
                 continue;
             }
+            let mut pre = plain.then_some(from);
+            let mut inside = loops[k].inside.clone();
             let exits: Vec<usize> = tree
                 .order
                 .iter()
@@ -1370,7 +1368,7 @@ impl Module {
             let blocks: Vec<usize> = tree.order.iter().copied().filter(|&b| inside[b]).collect();
             let reads: Vec<u32> = blocks
                 .iter()
-                .filter(|&&b| exits.iter().all(|&x| dominates(b, x)))
+                .filter(|&&b| exits.iter().all(|&x| Self::dominates(&tree.idom, b, x)))
                 .flat_map(|&b| self.blocks[b].body.iter().copied())
                 .filter(|&i| self.class(&effects, i) == Effect::Reads && self.fixed_read(i, false))
                 .collect();
@@ -1411,8 +1409,17 @@ impl Module {
                             && (reads.contains(&i)
                                 || self.movable(&effects, i) && (feeds.contains(&i) || made_from_out));
                         if goes {
-                            self.blocks[pre].body.push(i);
-                            block_of[i as usize] = pre;
+                            let to = match pre {
+                                Some(p) => p,
+                                None => {
+                                    let p = self.split_entry(from, &mut tree, &mut loops, k);
+                                    inside.push(false);
+                                    pre = Some(p);
+                                    p
+                                }
+                            };
+                            self.blocks[to].body.push(i);
+                            block_of[i as usize] = to;
                             out.insert(i);
                             again = true;
                         } else {

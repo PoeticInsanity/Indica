@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -17,6 +17,11 @@ const SEARCH_ROUNDS: usize = 4;
 
 static UNDER_WAY: AtomicBool = AtomicBool::new(false);
 static GUARD: AtomicU32 = AtomicU32::new(0);
+static BEFORE_DETACH: OnceLock<fn()> = OnceLock::new();
+
+pub fn set_before_detach(hook: fn()) {
+    let _ = BEFORE_DETACH.set(hook);
+}
 
 unsafe extern "C" {
     fn atexit(function: extern "C" fn()) -> i32;
@@ -40,6 +45,9 @@ extern "C" fn on_exit() {
         images = dlls.len() + executables.len(),
         "process exit: ending other threads, detaching title images"
     );
+    if let Some(hook) = BEFORE_DETACH.get() {
+        hook();
+    }
     UNDER_WAY.store(true, Ordering::Release);
     start_guard();
     coroq_base::logging::shutdown();

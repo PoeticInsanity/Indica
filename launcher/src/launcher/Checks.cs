@@ -5437,6 +5437,9 @@ internal static class Checks {
             case "crashRules":
                 LauncherBatchChecks.Faults();
                 break;
+            case "crashWithoutMods":
+                Shell.CrashWithoutModsChecks(home);
+                break;
             case "shortcuts":
                 LauncherBatchChecks.Shortcuts(root);
                 break;
@@ -5475,6 +5478,9 @@ internal static class Checks {
                 break;
             case "pcReadiness":
                 PcReadinessChecks.Run();
+                break;
+            case "gameFiles":
+                GameFilesChecks.Run(root);
                 break;
             case "staleSpace":
                 Shell.StaleSpaceChecks();

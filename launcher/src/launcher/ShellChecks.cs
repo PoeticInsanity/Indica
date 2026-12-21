@@ -59,6 +59,7 @@ internal sealed partial class Shell {
             }
         }
         PcRows(checks,cache);
+        if (!demo) checks.AddRange(GameFolder.Rows(GameFolder.Inspect(GameFolder.RootOf(CheckedGame == null ? null : CheckedGame.path)),locale));
         return checks;
     }
     PcFacts pcFacts;
@@ -73,7 +74,7 @@ internal sealed partial class Shell {
         }
     }
     static readonly Dictionary<string,string> PcAnchors = new Dictionary<string,string> {
-        {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"vcRuntime","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
+        {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"vcRuntime","windows"}, {"memoryIntegrity","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
     void PcRows(List<HardwareCheck> checks,string cache) {
         var facts = demo ? PcFacts.Sample() : pcFacts;
         if (facts == null) return;

@@ -191,6 +191,7 @@ fn ask(why: Quit, then: Option<Box<dyn FnOnce() + Send>>) {
 
 pub fn exit_clean(why: Quit) -> ! {
     if !clean() {
+        crate::modules::storage::xgamesave::drain_on_exit("the title's exit");
         coroq_gpu::diag::unclean_end::clean_exit();
         coroq_base::logging::shutdown();
         unsafe { TerminateProcess(GetCurrentProcess(), why.code()) };
@@ -457,7 +458,7 @@ fn suspend() {
 
 fn finish() -> ! {
     STEP.store(3, Ordering::Relaxed);
-    crate::modules::storage::xgamesave::flush_updates();
+    crate::modules::storage::xgamesave::at_orderly_exit();
     crate::modules::system::xmem::alias_pool_line("at the exit");
     let (left, waited_ms) = coroq_gpu::pipeline::stop_making(Duration::from_secs(5));
     tracing::info!(left, waited_ms, "quit: no new pipeline; the ones being made are done");

@@ -120,7 +120,8 @@ pub(super) fn kills_stay(hash: u64) -> bool {
         std::env::var("COROQ_KILL_EXITS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("rdna-exclusions"))
     });
     let by_default = !exclusions && super::kill_exits_mode() == super::KillExits::Auto;
-    (by_default && !amd_profile().rdna2() && hash == NATIVE_GLASS) || (exclusions && RDNA_DISCARD_PROGRAMS.contains(&hash))
+    let listed = hash == NATIVE_GLASS || RDNA_DISCARD_PROGRAMS.contains(&hash);
+    (by_default && !amd_profile().rdna2() && listed) || (exclusions && RDNA_DISCARD_PROGRAMS.contains(&hash))
 }
 
 const RDNA2_NONUNIFORM: u64 = 0x3e28_ebd6_128b_d351;

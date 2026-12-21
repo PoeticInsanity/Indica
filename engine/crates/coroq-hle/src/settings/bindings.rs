@@ -323,6 +323,21 @@ pub(crate) fn contexts_switch(value: Option<&str>) -> bool {
     !value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
 }
 
+pub(crate) fn right_click_free_at_wheel() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = contexts_switch(std::env::var("COROQ_VEHICLE_RIGHT_CLICK_FREE").ok().as_deref());
+        tracing::info!(
+            "keys: in a vehicle or a boat the right mouse button {} (COROQ_VEHICLE_RIGHT_CLICK_FREE=0 makes it LB, the \
+             weapon wheel)",
+            if on { "presses nothing; the weapon wheel keeps Tab" } else { "presses LB" }
+        );
+        on
+    })
+}
+
+const DRIVING_RIGHT_CLICK: [u8; SLOTS] = [0x02, 0x09];
+
 const DRIVING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
     use Def::{At, Vk};
     const fn one(d: Def) -> [Option<Def>; SLOTS] {
@@ -336,7 +351,7 @@ const DRIVING: [[Option<Def>; SLOTS]; Action::PAD_COUNT] = {
         two(At(0x23), Vk(0x08)),
         one(At(0x13)),
         one(At(0x21)),
-        two(Vk(0x02), Vk(0x09)),
+        one(Vk(0x09)),
         two(Vk(0x01), Vk(0x06)),
         one(At(0x1F)),
         one(At(0x11)),
@@ -520,7 +535,15 @@ impl Bindings {
     }
 
     pub fn of_context(context: Context) -> Self {
-        Bindings::of(context.table())
+        Bindings::of_context_given(context, right_click_free_at_wheel(), at)
+    }
+
+    fn of_context_given(context: Context, right_click_free: bool, at: impl Fn(u16) -> u8) -> Self {
+        let mut bindings = Bindings::of_layout(context.table(), at);
+        if !right_click_free && matches!(context, Context::Vehicle | Context::Boat) {
+            bindings.keys[Action::LeftShoulder.index()] = DRIVING_RIGHT_CLICK;
+        }
+        bindings
     }
 
     fn of(table: &[[Option<Def>; SLOTS]; Action::PAD_COUNT]) -> Self {
@@ -534,7 +557,7 @@ impl Bindings {
 
     #[cfg(test)]
     pub(crate) fn of_context_with(context: Context, at: impl Fn(u16) -> u8) -> Self {
-        Bindings::of_layout(context.table(), at)
+        Bindings::of_context_given(context, true, at)
     }
 
     fn of_layout(table: &[[Option<Def>; SLOTS]; Action::PAD_COUNT], at: impl Fn(u16) -> u8) -> Self {
@@ -1023,5 +1046,25 @@ impl Capture {
             Ok(from) => Outcome::Bound { key, from },
             Err(_) => Outcome::Cancelled,
         }
+    }
+}
+
+#[cfg(test)]
+mod wheel_right_click_tests {
+    use super::*;
+
+    #[test]
+    fn the_right_button_opens_no_weapon_wheel_at_the_wheel() {
+        for context in [Context::Vehicle, Context::Boat] {
+            let free = Bindings::of_context_given(context, true, qwerty);
+            assert_eq!(free.keys(Action::LeftShoulder), [0x09, 0], "{context:?}");
+            assert!(!free.keys(Action::RightShoulder).contains(&0x02));
+            let kept = Bindings::of_context_given(context, false, qwerty);
+            assert_eq!(kept.keys(Action::LeftShoulder), [0x02, 0x09], "{context:?}");
+        }
+        let flying = Bindings::of_context_given(Context::Aircraft, true, qwerty);
+        assert_eq!(flying.keys(Action::LeftShoulder), [0x02, 0x09]);
+        let on_foot = Bindings::of_context_given(Context::OnFoot, false, qwerty);
+        assert_eq!(on_foot.keys(Action::LeftShoulder), Bindings::of_layout(&ACTION, qwerty).keys(Action::LeftShoulder));
     }
 }

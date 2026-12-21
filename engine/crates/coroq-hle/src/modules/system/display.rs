@@ -60,11 +60,34 @@ extern "system" fn try_enable_hdr_mode(_: This, preference: u32, info: *mut c_vo
 }
 
 fn tell_hdr(given: Option<coroq_gpu::presentation::hdr::Luminance>, info: *mut c_void) -> u32 {
-    let Some(l) = given else { return HDR_DISABLED };
+    tell_hdr_with(given, info, sdr_range_on())
+}
+
+const SDR_RANGE: [f32; 3] = [0.0, 100.0, 100.0];
+
+fn tell_hdr_with(given: Option<coroq_gpu::presentation::hdr::Luminance>, info: *mut c_void, sdr_range: bool) -> u32 {
+    let Some(l) = given else {
+        if sdr_range && !info.is_null() {
+            unsafe { info.cast::<[f32; 3]>().write_unaligned(SDR_RANGE) };
+        }
+        return HDR_DISABLED;
+    };
     if !info.is_null() {
         unsafe { info.cast::<[f32; 3]>().write_unaligned([l.min, l.max, l.full_frame]) };
     }
     HDR_ENABLED
+}
+
+fn sdr_range_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = !std::env::var("COROQ_HDR_SDR_RANGE").is_ok_and(|v| v.trim() == "0");
+        tracing::info!(
+            "HDR mode: declined HDR {} (COROQ_HDR_SDR_RANGE=0 leaves the title's display info unwritten)",
+            if on { "gives the title an SDR range of 0 to 100 nits" } else { "leaves the title's display info unwritten" }
+        );
+        on
+    })
 }
 
 extern "system" fn launch_uri(_: This, _user: *const c_void, uri: *const c_char) -> HRESULT {
@@ -207,3 +230,27 @@ static CAPTURE_METHODS: Methods<6> = Methods([
     missing::<4> as *const (),
     take_screenshot as *const (),
 ]);
+
+#[cfg(test)]
+mod sdr_range_tests {
+    use super::*;
+
+    #[test]
+    fn declined_hdr_writes_the_sdr_range() {
+        let mut out = [-1.0f32; 3];
+        assert_eq!(tell_hdr_with(None, out.as_mut_ptr().cast(), true), HDR_DISABLED);
+        assert_eq!(out, [0.0, 100.0, 100.0]);
+        assert_eq!(tell_hdr_with(None, std::ptr::null_mut(), true), HDR_DISABLED);
+        let mut kept = [-1.0f32; 3];
+        assert_eq!(tell_hdr_with(None, kept.as_mut_ptr().cast(), false), HDR_DISABLED);
+        assert_eq!(kept, [-1.0; 3]);
+    }
+
+    #[test]
+    fn granted_hdr_writes_the_display_range() {
+        let mut out = [-1.0f32; 3];
+        let given = coroq_gpu::presentation::hdr::Luminance { min: 0.01, max: 1000.0, full_frame: 600.0 };
+        assert_eq!(tell_hdr_with(Some(given), out.as_mut_ptr().cast(), true), HDR_ENABLED);
+        assert_eq!(out, [0.01, 1000.0, 600.0]);
+    }
+}

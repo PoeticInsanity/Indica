@@ -42,6 +42,7 @@ struct Weather {
 }
 
 const TYPE_STRIDE: usize = 0x38;
+const TYPE_PARTICLES: usize = 0x0C;
 const TYPE_PRESET: usize = 0x28;
 const TYPE_KIND: usize = 0x30;
 const PRESET_RAIN: usize = 0x18;
@@ -49,6 +50,23 @@ const FIRST_CYCLE_TYPE: usize = 17;
 const MAX_TYPES: u32 = 512;
 
 const RAINY_BASE_TYPES: [usize; 5] = [7, 8, 10, 11, 12];
+const NO_PARTICLES: u32 = 0x03AB_85B6;
+const STORM_PARTICLES: u32 = 0x7534_96AE;
+const THUNDER: u32 = 0xB677_829F;
+const THUNDER_LIGHTNING: u32 = 0x606D_FA69;
+
+fn storm_particles_for(kind: u32, current: u32) -> Option<u32> {
+    (storm_rain_on() && matches!(kind, THUNDER | THUNDER_LIGHTNING) && current == NO_PARTICLES).then_some(STORM_PARTICLES)
+}
+
+fn storm_rain_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| storm_rain_asked(std::env::var("COROQ_STORM_RAIN").ok().as_deref()))
+}
+
+fn storm_rain_asked(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
 
 fn rainy_base(kind: u32) -> Option<usize> {
     Some(match kind {
@@ -61,8 +79,9 @@ fn rainy_base(kind: u32) -> Option<usize> {
         0x7C1C_4A13 => 10,
         0x6515_D1FA => 11,
         0x320D_0951 => 11,
-        0xB677_829F => 8,
-        0x606D_FA69 => 10,
+        THUNDER if storm_rain_on() => 10,
+        THUNDER => 8,
+        THUNDER_LIGHTNING => 10,
         _ => return None,
     })
 }
@@ -262,6 +281,7 @@ struct Patch {
     kind: u32,
     original: usize,
     replacement: usize,
+    particles: Option<(u32, u32)>,
 }
 
 impl Types {
@@ -299,6 +319,11 @@ impl Types {
             return None;
         }
         Some(unsafe { word(named) })
+    }
+
+    fn particles_slot(&self, index: usize) -> Option<&AtomicU32> {
+        let record = self.record(index)?;
+        Some(unsafe { AtomicU32::from_ptr((record + TYPE_PARTICLES) as *mut u32) })
     }
 
     fn slot(&self, index: usize) -> Option<&AtomicUsize> {
@@ -339,6 +364,12 @@ impl Types {
         if amount <= 0.0 || (ours.is_some() && preset_rain_with(original, cache)? > 0.0) {
             return None;
         }
+        let particles = self.particles_slot(index).and_then(|slot| {
+            let now = slot.load(Ordering::Relaxed);
+            ours.and_then(|p| p.particles)
+                .filter(|&(_, mine)| mine == now)
+                .or_else(|| storm_particles_for(kind, now).map(|want| (now, want)))
+        });
         Some((
             amount,
             Some(Patch {
@@ -346,6 +377,7 @@ impl Types {
                 kind,
                 original,
                 replacement,
+                particles,
             }),
         ))
     }
@@ -392,6 +424,11 @@ impl Types {
                 Ordering::Relaxed,
                 Ordering::Relaxed,
             );
+        }
+        if let Some((original, mine)) = patch.particles
+            && let Some(slot) = self.particles_slot(patch.index)
+        {
+            let _ = slot.compare_exchange(mine, original, Ordering::Relaxed, Ordering::Relaxed);
         }
     }
 }
@@ -484,6 +521,11 @@ impl State {
                 self.patches = [None; 2];
                 self.release_fx(fx);
                 return;
+            }
+            if let Some((original, mine)) = patch.particles
+                && let Some(particles) = types.particles_slot(patch.index)
+            {
+                let _ = particles.compare_exchange(original, mine, Ordering::Relaxed, Ordering::Relaxed);
             }
         }
         self.patches = wanted;
@@ -716,7 +758,9 @@ pub(crate) fn install(hash: &str, base: usize, size: usize, weather_hooked: bool
         enabled = coroq_hle::rain_fix::on(),
         forced = ?coroq_hle::rain_fix::forced(),
         shared = weather_hooked,
-        "rain fix: placed, it follows the F10 and launcher setting at once (COROQ_RAIN_FIX=1 or 0 forces it)"
+        storm_rain = storm_rain_on(),
+        "rain fix: placed, it follows the F10 and launcher setting at once (COROQ_RAIN_FIX=1 or 0 forces it); dry \
+         thunder rains as a thunderstorm with its particles (COROQ_STORM_RAIN=0: as before)"
     );
 }
 
@@ -825,6 +869,28 @@ mod tests {
         assert!(types.record(usize::MAX).is_none());
         assert!(types.record(19).is_none());
         assert!(preset_rain(usize::MAX - 3).is_none());
+    }
+
+    #[test]
+    fn dry_thunder_rains_with_the_storm_s_particles_until_it_clears() {
+        let world = World::new();
+        world.kind.store(THUNDER, Ordering::Relaxed);
+        let types = world.init();
+        types.particles_slot(17).unwrap().store(NO_PARTICLES, Ordering::Relaxed);
+        types.particles_slot(18).unwrap().store(0x1234_5678, Ordering::Relaxed);
+        let mut state = State::default();
+        state.update(Some(types), Some(Blend { next: 18, interp: 0.5, ..WET }), &world.fx);
+        assert_eq!(types.preset(17), types.preset(10));
+        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), STORM_PARTICLES);
+        assert_eq!(types.particles_slot(18).unwrap().load(Ordering::Relaxed), 0x1234_5678);
+        state.update(Some(types), Some(Blend { next: 18, interp: 0.5, ..WET }), &world.fx);
+        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), STORM_PARTICLES);
+        state.update(Some(types), Some(DRY), &world.fx);
+        assert_eq!(types.preset(17), Some(world.dry.as_ptr() as usize));
+        assert_eq!(types.particles_slot(17).unwrap().load(Ordering::Relaxed), NO_PARTICLES);
+        assert_eq!(types.particles_slot(18).unwrap().load(Ordering::Relaxed), 0x1234_5678);
+        assert!(storm_rain_asked(None));
+        assert!(!storm_rain_asked(Some("0")));
     }
 
     #[test]

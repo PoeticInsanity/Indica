@@ -23,7 +23,9 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; TrustNo1, readmet3xt-lab, Marvisak, fxceless, avatarmanz,
                                   codec-d, DexNom, Belobug and the Darner contributors
   VODKA                           https://github.com/skuza-oss/vodka
-                                  GPL-3.0-or-later; skuza and the VODKA contributors
+                                  GPL-3.0-or-later; skuza and the VODKA contributors, among them the pull requests
+                                  of VGLALALA, HombaGay420, jocost4, hen1dev (with mirjomi), TokyoMkt, justlacia
+                                  (with lysergia25), fromthemoonx, sanleesam, yadavsachinX and Nik1313132
   jaxe                            https://git.gtahub.st/MrEikka/jaxe
                                   GPL-3.0-or-later; MrEikka and the jaxe contributors
   DropItLikeItsHot (dilih-stable) https://github.com/RicerBoy/DropItLikeItsHot
@@ -232,6 +234,19 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; the Mandy contributors
   moist_larp                      https://git.gtahub.st/moistman/moist_larp
                                   GPL-3.0-or-later; moistman and contributors
+  Vilocity                        https://github.com/Voidopcode/Vilocity
+                                  GPL-3.0-or-later; Voidopcode and contributors (through VODKA)
+  VODKA pull requests             https://github.com/skuza-oss/vodka/pulls
+                                  GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
+                                  smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex)
+  VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
+                                  GPL-3.0-or-later; masyaprogg1488-oss and contributors
+  larp-frontier (Ketcapp)         no public address (through VODKA-AMD)
+                                  GPL-3.0-or-later; Ketcapp (KetcappDev) and contributors
+  vodka (eldavier888)             https://github.com/eldavier888/vodka
+                                  GPL-3.0-or-later; eldavier888 and contributors
+  Fidelity                        https://git.gtahub.st/808squigg/Fidelity
+                                  GPL-3.0-or-later; 808squigg and contributors
 
 Inspired by
 ===========

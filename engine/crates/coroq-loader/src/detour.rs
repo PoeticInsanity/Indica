@@ -175,14 +175,25 @@ pub unsafe fn replace(target: usize, entry: &[u8], hook: usize) -> Result<(), De
 }
 
 pub unsafe fn call_site(target: usize, old: &[u8; 5], hook: usize) -> Result<(), DetourError> {
-    if old[0] != 0xE8 {
+    unsafe { retarget(target, old, CALL_REL32, hook) }
+}
+
+pub unsafe fn jmp_site(target: usize, old: &[u8; 5], hook: usize) -> Result<(), DetourError> {
+    unsafe { retarget(target, old, JMP_REL32, hook) }
+}
+
+const CALL_REL32: u8 = 0xE8;
+const JMP_REL32: u8 = 0xE9;
+
+unsafe fn retarget(target: usize, old: &[u8; 5], opcode: u8, hook: usize) -> Result<(), DetourError> {
+    if old[0] != opcode {
         return Err(DetourError::OtherCode(target));
     }
     if unsafe { std::slice::from_raw_parts(target as *const u8, 5) } != old {
         return Err(DetourError::OtherCode(target));
     }
     let to = route_to_hook(target, hook)?;
-    let mut new = [0xE8u8; 5];
+    let mut new = [opcode; 5];
     new[1..].copy_from_slice(&to.to_le_bytes());
     unsafe { patch(target, old, &new) }
 }

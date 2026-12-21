@@ -89,6 +89,15 @@ internal static class SwitchKeys {
         Make("rumble_glow","COROQ_LED_ACCENT",OnOff,null,5,true,Lighting),
         Make("player_light","COROQ_DS_PLAYER_LED",OnOff,null,5,true,Lighting),
         Make("ccd_placement","COROQ_CORES_CCD",new[]{"ccd","split","off"},null,3,true,Engine),
+        Make("water_order","COROQ_WATER_DISTURBER_ORDER",OnOff,null,3,true,Troubleshooting),
+        Make("fg_motion_blur","COROQ_FG_MOTION_BLUR",OnOff,null,3,true,Troubleshooting),
+        Make("save_background","COROQ_SAVE_BACKGROUND",OnOff,null,3,true,Troubleshooting),
+        Make("xma_lead_wait","COROQ_XMA_LEAD_WAIT",OnOff,null,3,true,Troubleshooting),
+        Make("mouse_raw_reclaim","COROQ_MOUSE_RAW_RECLAIM",OnOff,null,3,true,Troubleshooting),
+        Make("vehicle_right_click","COROQ_VEHICLE_RIGHT_CLICK_FREE",OnOff,null,3,true,Troubleshooting),
+        Make("storm_rain","COROQ_STORM_RAIN",OnOff,null,3,true,Troubleshooting),
+        Make("lod_yield","COROQ_LOD_YIELD",OnOff,null,3,true,Troubleshooting),
+        Make("pool_loan","COROQ_POOL_LOAN",OnOff,null,3,true,Troubleshooting),
     };
     internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
     internal static SwitchKey Find(string key) { return All.FirstOrDefault(s => s.Key == key); }

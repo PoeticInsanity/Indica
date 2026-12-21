@@ -68,7 +68,9 @@ impl Module {
     }
 
     fn lane_dependent(&self, effects: &[Effect]) -> Vec<bool> {
-        let lanes = |op: &Op| matches!(op, Op::Call(f, _) if effects[*f as usize] == Effect::Lanes);
+        let lanes = |op: &Op| {
+            matches!(op, Op::Call(f, args) if effects[*f as usize] == Effect::Lanes || self.derivative(*f, args))
+        };
         let mut from: Vec<bool> = self.insts.iter().map(|inst| lanes(&inst.op)).collect();
         loop {
             let mut changed = false;

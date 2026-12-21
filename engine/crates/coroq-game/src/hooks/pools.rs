@@ -52,6 +52,13 @@ pub struct JobPool {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct ModelInfo {
+    pub call: CallSite,
+    pub lookup: usize,
+    pub read_to: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct WorkerPool {
     pub size_call: CallSite,
     pub named_at: usize,
@@ -164,4 +171,13 @@ pub(super) const JOB_POOL: JobPool = JobPool {
     count_at: 0xC,
     in_use_at: 0x10,
     element_size: 0x9660,
+};
+
+pub(super) const MODEL_INFO: ModelInfo = ModelInfo {
+    call: CallSite {
+        rva: 0x62_5698,
+        bytes: [0xE8, 0xE3, 0x0B, 0x8D, 0x04],
+    },
+    lookup: 0x4EF_6280,
+    read_to: 0xA2,
 };

@@ -4,6 +4,13 @@ pub(crate) fn strict_kind(kind: u32) -> bool {
     matches!(kind, 3..=7 | 17..=19)
 }
 
+fn scaled_guards() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::var_os("COROQ_FASTFP_SCALED_GUARDS").is_none_or(|v| v.to_str().map(str::trim) != Some("0"))
+    })
+}
+
 impl Module {
     pub fn set_fast_fp(&mut self, on: bool) {
         self.fast_fp = on;
@@ -51,6 +58,14 @@ impl Module {
                             Some(6) if depth > 0 => args.get(1).is_some_and(|&a| self.may_be_non_finite(a, depth - 1)),
                             _ => false,
                         }
+                    }
+                    Op::Bin(Bin::Mul, a, b)
+                        if depth > 0
+                            && self.is_float(idx)
+                            && (matches!(a, V::Const(_)) || matches!(b, V::Const(_)))
+                            && scaled_guards() =>
+                    {
+                        self.may_be_non_finite(*a, depth - 1) || self.may_be_non_finite(*b, depth - 1)
                     }
                     Op::Bin(Bin::Sub, a, b) if depth > 0 && self.is_float(idx) && self.f32_const(*a) == Some(0.0) => {
                         self.may_be_non_finite(*b, depth - 1)
@@ -200,6 +215,32 @@ mod tests {
             assert!(strict[index(v)]);
         }
         assert!(!strict[index(other)]);
+    }
+
+    #[test]
+    fn a_constant_scale_keeps_a_possible_infinity() {
+        let (mut m, b, x) = module();
+        let one = m.f32(1f32.to_bits());
+        let quarter = m.f32(0.25f32.to_bits());
+        let inv = m.bin(b, Bin::SDiv, one, x);
+        let both = [m.bin(b, Bin::Mul, x, inv), m.bin(b, Bin::Mul, inv, x)];
+        for dynamic in both {
+            assert!(!m.may_be_non_finite(dynamic, 3));
+        }
+        let mut value = inv;
+        for depth in 1..=4 {
+            value = m.bin(b, Bin::Mul, quarter, value);
+            assert!(!m.may_be_non_finite(value, depth - 1));
+            assert!(m.may_be_non_finite(value, depth));
+        }
+        let ordinary = m.bin(b, Bin::Mul, quarter, quarter);
+        assert!(!m.may_be_non_finite(ordinary, 3));
+        for scaled in [m.bin(b, Bin::Mul, inv, quarter), m.bin(b, Bin::Mul, quarter, inv)] {
+            assert!(m.may_be_non_finite(scaled, 3));
+            let mask = m.bin(b, Bin::Mul, x, scaled);
+            let strict = m.strict_fp_insts();
+            assert!(strict[index(mask)], "a product with a scaled reciprocal keeps its exact form");
+        }
     }
 
     #[test]

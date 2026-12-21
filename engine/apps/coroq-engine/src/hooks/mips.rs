@@ -301,14 +301,20 @@ enum BrokenPremise {
     LoadedCopy,
     ViewLayout,
     RampTexture,
+    ReleaseFlag40,
 }
 
-static PREMISE_LOGGED: [AtomicBool; 11] = [const { AtomicBool::new(false) }; 11];
+static PREMISE_LOGGED: [AtomicBool; 12] = [const { AtomicBool::new(false) }; 12];
 
 fn report_premise(kind: BrokenPremise, what: impl FnOnce() -> String) {
     if !PREMISE_LOGGED[kind as usize].swap(true, Ordering::Relaxed) {
         tracing::warn!("mips: {}", what());
     }
+}
+
+fn release_goes_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| !std::env::var("COROQ_TEX_RELEASE_GOES_ON").is_ok_and(|v| v.trim() == "0"))
 }
 
 fn stop_on_untranscribed(address: u64, what: &str) -> ! {
@@ -1352,7 +1358,16 @@ extern "system" fn release_texture_parts(texture: u64) -> u64 {
     unsafe {
         let memory = get::<u64>(tex + 0x18);
         if get::<u8>(tex + 0x44) & 0x40 != 0 && memory != 0 {
-            stop_on_untranscribed(0x1_44FB_0508, "tex_release of a texture with description flag 0x40 and memory");
+            if !release_goes_on() {
+                stop_on_untranscribed(0x1_44FB_0508, "tex_release of a texture with description flag 0x40 and memory");
+            }
+            report_premise(BrokenPremise::ReleaseFlag40, || {
+                format!(
+                    "tex_release of a texture with description flag 0x40 and memory {memory:#x} (the title's assert at \
+                     0x144fb0508); released as the title goes on after it, the memory left to its owner \
+                     (COROQ_TEX_RELEASE_GOES_ON=0 stops there)"
+                )
+            });
         }
         let mut parts = GuestScratch::<32>::new();
         parts.u64(0, get::<u64>(tex + 0x20));

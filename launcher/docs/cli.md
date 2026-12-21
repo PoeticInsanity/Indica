@@ -139,8 +139,8 @@ that game runs: otherwise code 3, `game_not_running`.
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
   driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the page file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
-  GPU scheduling, Windows Game Mode, the power plan and the battery, the screens' refresh rate, programs known to
-  conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, Common Controls 6. The
+  GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan and the battery, the screens' refresh rate, programs known to
+  conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, the game's GDK files and version, Common Controls 6. The
   result counts them (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` gives one `crash` line a report, newest first (20 by default): `id`, `at`, `game` (when a session of the
   library matches), `cause`, `module` (the faulting module), `summary`, `rule` (a known cause: `amd-compiler`,

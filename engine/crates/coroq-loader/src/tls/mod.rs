@@ -26,6 +26,10 @@ pub(crate) fn this_thread_block() -> Option<usize> {
     block_of(title_tls_index()?)
 }
 
+pub fn title_tls_block() -> Option<usize> {
+    this_thread_block()
+}
+
 pub(crate) fn block_of(index: u32) -> Option<usize> {
     let slots: *const usize;
     unsafe { std::arch::asm!("mov {slots}, gs:[0x58]", slots = out(reg) slots, options(nostack, readonly, preserves_flags)) };

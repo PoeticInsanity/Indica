@@ -7,6 +7,7 @@ mod snapshot;
 
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
+pub use exit::set_before_detach;
 pub(crate) use snapshot::thread_ids_of;
 
 use crate::LoadedImage;

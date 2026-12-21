@@ -1288,6 +1288,7 @@ internal sealed partial class Shell : Window {
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,true,run)); return; }
         var game = Installation.Select(g.path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(game.Root)));
         Files.Probe(prefs.ActiveCache,"cacheUnwritable");
         Files.Probe(prefs.ActiveData,"dataUnwritable");
         GraphicsSettings graphics;
@@ -1307,6 +1308,7 @@ internal sealed partial class Shell : Window {
             command.EnvironmentVariables.Remove(Mods.Variable); command.EnvironmentVariables.Remove("COROQ_LOAD_DLLS");
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session: played once without mods or script hooks on the player's request; the lists are kept for the next launch");
         }
+        bool modsLoaded = run == null && (!String.IsNullOrEmpty(command.EnvironmentVariables[Mods.Variable]) || !String.IsNullOrEmpty(command.EnvironmentVariables["COROQ_LOAD_DLLS"]));
         Product.ApplyMarkersAfterLoss(command,MarkersAfterLoss(home));
         int runStream = Tuning.Floored(effective.streamBudget,launchConsole);
         if (runStream != effective.streamBudget)
@@ -1402,7 +1404,7 @@ internal sealed partial class Shell : Window {
             quickRestarts = ExitStatus == SessionEnd.RestartCode && lasted < SessionEnd.Quick ? quickRestarts + 1 : 0;
             end = SessionEnd.Of(ExitStatus,stoppedByPlayer,bench != null,quickRestarts);
             if (end == SessionEnd.Kind.BenchStopped) stoppedByPlayer = true;
-            if (end == SessionEnd.Kind.Crashed) crash = new Crash { Game = g, Code = ExitStatus, Detail = error.Trim(), Duration = lasted, Pid = enginePid, Started = started };
+            if (end == SessionEnd.Kind.Crashed) { crash = new Crash { Game = g, Code = ExitStatus, Detail = error.Trim(), Duration = lasted, Pid = enginePid, Started = started }; crash.NoteMods(modsLoaded); }
             if (crash != null) crash.LookForFault();
         }),null,delegate {
             bool again = end == SessionEnd.Kind.Restart;

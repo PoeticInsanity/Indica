@@ -46,7 +46,7 @@ internal static class BuiltInPresetsChecks {
         {"frame_generation_auto",false}, {"frame_generation_multiplier",2}, {"frame_generator","dlss"}, {"frame_rate_cap",30},
         {"ray_tracing_mode","dxr"}, {"reflex","on"}, {"render_scale",99}, {"sharpen",0.0}, {"sharpen_dlss",0.0}, {"texture_detail",0},
         {"traffic_density",100}, {"upscaler","dlss"} };
-    static readonly Dictionary<string,object> Display = new Dictionary<string,object> { {"mode","borderless"} };
+    static readonly Dictionary<string,object> Display = new Dictionary<string,object>();
     static readonly Dictionary<string,string> Title = new Dictionary<string,string> {
         {"frame_rate","60"}, {"resolution","2560x1440"}, {"global_illumination_quality","high"}, {"bvh_quality","ultra"},
         {"rt_lod_light_shadows","on"}, {"rt_dynamic_shadows","on"}, {"reflection_quality","high"}, {"mirror_quality","high"},
@@ -93,7 +93,6 @@ internal static class BuiltInPresetsChecks {
         want("traffic_density",g.TrafficDensity,expected.Get("traffic_density")); want("frame_rate_cap",g.Cap,expected.Get("frame_rate_cap"));
         if (g.MenuFrameRate != "60") off.Add("the frame-rate row " + Word(g.MenuFrameRate));
         if (g.Resolution != "2560x1440") off.Add("resolution " + Word(g.Resolution));
-        if (!Same(g.InForce("display.mode"),"borderless")) off.Add("display.mode " + Word(g.InForce("display.mode")));
         foreach (var pair in Title) {
             var s = GameMenu.Find(pair.Key);
             if (s == null || GameMenu.Chosen(g,s) != pair.Value) off.Add("title_settings." + pair.Key + " " + (s == null ? "unknown" : Word(GameMenu.Chosen(g,s))));
@@ -159,6 +158,7 @@ internal static class BuiltInPresetsChecks {
             start.Language = "fr";
             GraphicsGoal.Apply(rtx,P,start,game,prefs);
             start.SetAudio("volume",40); start.SetHdr("auto"); start.ProcessPriority = "above_normal"; start.SetTitleChoice("gamma","20");
+            start.SetTitleChoice("hdr_peak_brightness","800"); start.SetDisplay("mode","windowed");
             start.ConsoleRequest = "series-s";
             start.Save(dir,"launcher");
             var first = Disk(dir);
@@ -174,8 +174,10 @@ internal static class BuiltInPresetsChecks {
             var off = InFile(raw,Top);
             rule("P3",off.Count == 0,"RTX: every value in graphics.json as given (" + said(off) + ")");
             var title = Inner(raw,"title_settings");
-            var extra = title.Keys.Where(k => !Title.ContainsKey(k)).ToList();
-            rule("P3",extra.Count == 0 && title.Count == Title.Count,"the title's other settings its own on the Series X (left: " + String.Join(",",extra) + ")");
+            var extra = title.Keys.Where(k => !Title.ContainsKey(k) && !BuiltInPresets.Ps5ProKeeps.Contains(k)).ToList();
+            rule("P3",extra.Count == 0 && title.Count - title.Keys.Count(k => BuiltInPresets.Ps5ProKeeps.Contains(k)) == Title.Count,"the title's other settings its own on the Series X (left: " + String.Join(",",extra) + ")");
+            rule("P3",title.Get("gamma") as string == "20" && title.Get("hdr_peak_brightness") as string == "800" && Inner(raw,"display").Get("mode") as string == "windowed",
+                "the screen's settings kept (gamma " + Word(title.Get("gamma")) + ", HDR peak " + Word(title.Get("hdr_peak_brightness")) + ", mode " + Word(Inner(raw,"display").Get("mode")) + ")");
             rule("P3",raw.Get("console_request") == null,"the panel's request for the Series S dropped (" + Word(raw.Get("console_request")) + ")");
             var read = GraphicsSettings.Load(dir);
             off = ReadBack(read,Top);
@@ -243,10 +245,17 @@ internal static class BuiltInPresetsChecks {
             };
             one("the structures on high","title_settings.bvh_quality",delegate { s.SetTitleChoice("bvh_quality","high"); },delegate { s.SetTitleChoice("bvh_quality","ultra"); });
             one("the draw distance at 90","draw_distance",delegate { s.DrawDistance = 90; },delegate { s.DrawDistance = 100; });
-            one("a window","display.mode",delegate { s.SetDisplay("mode","windowed"); },delegate { s.SetDisplay("mode","borderless"); });
+            Action<string,Action,Action> kept = (what,change,back) => {
+                change();
+                var differ = BuiltInPresets.Ps5ProDiffers(s,rtx,next);
+                rule("P5",differ.Count == 0,what + ": still picked (" + said(differ) + ")");
+                back();
+            };
+            kept("a window",delegate { s.SetDisplay("mode","windowed"); },delegate { s.SetDisplay("mode",null); });
+            kept("the gamma at 20",delegate { s.SetTitleChoice("gamma","20"); },delegate { s.SetTitleChoice("gamma",null); });
             one("40 frames a second","title_settings.frame_rate",delegate { s.MenuFrameRate = "40"; },delegate { s.MenuFrameRate = "60"; });
             one("DLSS Quality","dlss_mode",delegate { s.DlssMode = "quality"; },delegate { s.DlssMode = "dlaa"; });
-            one("a title setting it does not name","title_settings.gamma",delegate { s.SetTitleChoice("gamma","20"); },delegate { s.SetTitleChoice("gamma",null); });
+            one("a title setting it does not name","title_settings.taa",delegate { s.SetTitleChoice("taa","1"); },delegate { s.SetTitleChoice("taa",null); });
             one("the Series S next","console",delegate { next = "series-s"; },delegate { next = "series-x"; });
         }
 
@@ -268,7 +277,7 @@ internal static class BuiltInPresetsChecks {
         if (failed.Count > 0) throw new InvalidOperationException("ps5Pro: " + failed.Count + " failed: " + String.Join(" | ",failed));
         Console.WriteLine("ps5Pro: the preset read strictly with exactly the owner's values, within the contract and the catalogue; over Performance the Series X"
             + " and the title's settings its own, then every value written into graphics.json and read back as given on an RTX, the settings that are not the"
-            + " title's kept; FSR on AMD, XeSS on Intel, the generator the engine's and Reflex off there; picked while every value holds; the card's line in"
+            + " title's and the screen's kept; FSR on AMD, XeSS on Intel, the generator the engine's and Reflex off there; picked while every value holds; the card's line in"
             + " nine languages; the switch");
     }
 }
@@ -353,8 +362,8 @@ internal sealed partial class Shell {
                 if (cardOf(X) != null) click(cardOf(X));
                 var g = shell.demoGraphics;
                 need("W5",game.console == "series-x" && game.goal == P,"the Series X, Performance kept stored (" + game.console + ")");
-                need("W5",titleOf(g,"reflection_quality") == "high" && titleOf(g,"gamma") == null && titleOf(g,"directional_shadow_quality") == "high"
-                    && g.TitleSettings.Count == 14,"the title's settings its own but the preset's fourteen (" + String.Join(",",g.TitleSettings.Keys) + ")");
+                need("W5",titleOf(g,"reflection_quality") == "high" && titleOf(g,"gamma") == "20" && titleOf(g,"directional_shadow_quality") == "high"
+                    && g.TitleSettings.Keys.Count(k => !BuiltInPresets.Ps5ProKeeps.Contains(k)) == 14,"the title's settings its own but the preset's fourteen and the gamma (" + String.Join(",",g.TitleSettings.Keys) + ")");
                 need("W5",picked(X) && !picked(P) && !picked(Q),"PS5 Pro picked");
             }
 
@@ -388,8 +397,8 @@ internal sealed partial class Shell {
                     "confirmed: the Series X, the shaders to prepare, Performance kept stored");
                 var raw = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
                 var titles = raw.Get("title_settings") as Dictionary<string,object> ?? new Dictionary<string,object>();
-                need("W6",titles.Count == 14 && titles.Get("reflection_quality") as string == "high" && !titles.ContainsKey("gamma") && titles.Get("bvh_quality") as string == "ultra",
-                    "the file: the title's settings its own but the preset's fourteen (" + String.Join(",",titles.Keys) + ")");
+                need("W6",titles.Keys.Count(k => !BuiltInPresets.Ps5ProKeeps.Contains(k)) == 14 && titles.Get("reflection_quality") as string == "high" && titles.Get("gamma") as string == "20" && titles.Get("bvh_quality") as string == "ultra",
+                    "the file: the title's settings its own but the preset's fourteen and the gamma (" + String.Join(",",titles.Keys) + ")");
                 var saved = Preferences.Load(startHome);
                 var kept = saved.library.FirstOrDefault(x => x.path == game.path);
                 var read = GraphicsSettings.LoadFile(path);

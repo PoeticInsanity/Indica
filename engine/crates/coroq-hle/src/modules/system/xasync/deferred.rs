@@ -11,8 +11,7 @@ pub(crate) struct Deferred {
 impl Deferred {
     pub(crate) fn saves_enabled() -> bool {
         static ON: LazyLock<bool> = LazyLock::new(|| {
-            std::env::var_os("COROQ_SAVE_BACKGROUND").is_some_and(|v| v == "1")
-                && holds_call_state()
+            std::env::var("COROQ_SAVE_BACKGROUND").map_or(true, |v| v.trim() != "0") && holds_call_state()
         });
         *ON
     }

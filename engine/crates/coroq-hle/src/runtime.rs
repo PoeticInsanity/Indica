@@ -63,6 +63,13 @@ pub fn load_title_dll(file: &str) -> Result<Option<usize>, String> {
     GUEST_DLL_LOADER.get().map_or(Ok(None), |load| load(file))
 }
 
+pub const OWN_TITLE_ID: u32 = 0x7952_987A;
+pub const OWN_STORAGE_MB: u64 = 2048;
+
+fn own_values_on(value: Option<&str>) -> bool {
+    !value.map(str::trim).is_some_and(|v| v == "0" || v.eq_ignore_ascii_case("off"))
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Title {
     pub id: u32,
@@ -88,6 +95,43 @@ impl Title {
             storage: PathBuf::new(),
             storage_bytes: storage_mb.unwrap_or(0) << 20,
         }
+    }
+
+    pub fn or_own(self, manifest: &Path, found: bool) -> Title {
+        self.or_own_with(manifest, found, own_values_on(std::env::var("COROQ_TITLE_FALLBACK").ok().as_deref()))
+    }
+
+    fn or_own_with(mut self, manifest: &Path, found: bool, on: bool) -> Title {
+        if self.id != 0 && self.storage_bytes != 0 {
+            return self;
+        }
+        if !on {
+            tracing::warn!(
+                path = %manifest.display(),
+                found,
+                id = format_args!("{:08X}", self.id),
+                storage_mb = self.storage_bytes >> 20,
+                "MicrosoftGame.config missing or without TitleId / storage size beside the game: its values are kept \
+                 (COROQ_TITLE_FALLBACK=0)"
+            );
+            return self;
+        }
+        tracing::warn!(
+            path = %manifest.display(),
+            found,
+            "MicrosoftGame.config missing or without TitleId / storage size beside the game: the title's own values \
+             stand in, {:08X} and {} MB (the file belongs in the game folder; COROQ_TITLE_FALLBACK=0 keeps the \
+             file's)",
+            if self.id == 0 { OWN_TITLE_ID } else { self.id },
+            if self.storage_bytes == 0 { OWN_STORAGE_MB } else { self.storage_bytes >> 20 }
+        );
+        if self.id == 0 {
+            self.id = OWN_TITLE_ID;
+        }
+        if self.storage_bytes == 0 {
+            self.storage_bytes = OWN_STORAGE_MB << 20;
+        }
+        self
     }
 
     pub fn saves(&self) -> PathBuf {
@@ -155,4 +199,37 @@ pub fn title() -> Title {
         .unwrap_or_else(|e| e.into_inner())
         .clone()
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod own_values_tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_manifest_gets_the_titles_own_id_and_storage() {
+        let path = Path::new(r"C:\no\such\folder\MicrosoftGame.config");
+        let t = Title::from_manifest("").or_own_with(path, false, true);
+        assert_eq!((t.id, t.storage_bytes), (0x7952_987A, 2048 << 20));
+        let t = Title::from_manifest("").or_own_with(path, false, false);
+        assert_eq!((t.id, t.storage_bytes), (0, 0));
+    }
+
+    #[test]
+    fn a_manifest_keeps_what_it_gives() {
+        let path = Path::new("MicrosoftGame.config");
+        let text = "<Game><TitleId>12345678</TitleId><PersistentLocalStorage><SizeMB>512</SizeMB>\
+                    </PersistentLocalStorage></Game>";
+        let t = Title::from_manifest(text).or_own_with(path, true, true);
+        assert_eq!((t.id, t.storage_bytes), (0x1234_5678, 512 << 20));
+        let t = Title::from_manifest("<Game><TitleId>12345678</TitleId></Game>").or_own_with(path, true, true);
+        assert_eq!((t.id, t.storage_bytes), (0x1234_5678, 2048 << 20));
+    }
+
+    #[test]
+    fn the_own_values_are_turned_off_only_by_an_off_value() {
+        assert!(own_values_on(None));
+        assert!(own_values_on(Some("1")));
+        assert!(!own_values_on(Some(" 0 ")));
+        assert!(!own_values_on(Some("OFF")));
+    }
 }

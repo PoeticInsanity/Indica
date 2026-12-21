@@ -11,15 +11,35 @@ use coroq_loader::callhook::{self, Regs};
 const SAME_SHAPE: f32 = 0.01;
 
 pub(crate) fn stage_margin(size: [f32; 2]) -> [f32; 2] {
+    stage_margin_with(size, tall_on())
+}
+
+fn tall_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = wanted(std::env::var_os("COROQ_MAP_STAGE_TALL").as_deref());
+        tracing::info!(
+            "hook: on an output taller than 16:9 the map cursor {} (COROQ_MAP_STAGE_TALL=0 keeps the full height)",
+            if on { "is kept between the interface's bars above and below" } else { "keeps the full height" }
+        );
+        on
+    })
+}
+
+fn stage_margin_with(size: [f32; 2], tall: bool) -> [f32; 2] {
     let [width, height] = size;
     if !(width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0) {
         return [0.0, 0.0];
     }
     let stage = height * 16.0 / 9.0;
-    if width <= stage * (1.0 + SAME_SHAPE) {
-        return [0.0, 0.0];
+    if width > stage * (1.0 + SAME_SHAPE) {
+        return [(width - stage) / 2.0, 0.0];
     }
-    [(width - stage) / 2.0, 0.0]
+    let stage_height = width * 9.0 / 16.0;
+    if tall && height > stage_height * (1.0 + SAME_SHAPE) {
+        return [0.0, (height - stage_height) / 2.0];
+    }
+    [0.0, 0.0]
 }
 
 pub(crate) fn to_stage(px: [f32; 2], margin: [f32; 2]) -> [f32; 2] {
@@ -100,10 +120,11 @@ unsafe extern "C" fn cursor_px_returned(_rax: u64, slot: *mut u64) {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Ordering::Relaxed) {
             tracing::info!(
-                "hook: the map cursor moved onto the stage: {px:?} on a {}x{} output, {} px to the left",
+                "hook: the map cursor moved onto the stage: {px:?} on a {}x{} output, {} px to the left, {} px to the top",
                 size[0],
                 size[1],
-                margin[0]
+                margin[0],
+                margin[1]
             );
         }
     }
@@ -243,10 +264,10 @@ mod trace {
         let (cursor, norm, view_cursor) = unsafe {
             (pair(handler + CURSOR_AT), pair(handler + NORM_AT), (view != 0).then(|| pair(view + VIEW_CURSOR_AT)))
         };
-        let [mx, _] = unpack(MARGIN.load(Ordering::Relaxed));
+        let [mx, my] = unpack(MARGIN.load(Ordering::Relaxed));
         let [w, h] = unpack(SIZE.load(Ordering::Relaxed));
         tracing::info!(
-            "hook: map trace: margin {mx} of {w}x{h}, cursor {cursor:?} (+0x140), norm {norm:?} (+0xA8), view cursor \
+            "hook: map trace: margin {mx}x{my} of {w}x{h}, cursor {cursor:?} (+0x140), norm {norm:?} (+0xA8), view cursor \
              {view_cursor:?}"
         );
     }
@@ -408,5 +429,25 @@ pub fn install(blake3_hex: &str, base: usize) {
             "hook: the map cursor is kept on the interface's stage (its reticle on the point aimed at, any output shape)"
         ),
         Err(e) => tracing::warn!("hook: the map cursor keeps the title's values ({e})"),
+    }
+}
+
+#[cfg(test)]
+mod margin_tests {
+    use super::*;
+
+    #[test]
+    fn the_stage_is_the_centred_16_9_of_any_output() {
+        assert_eq!(stage_margin_with([3840.0, 2160.0], true), [0.0, 0.0]);
+        assert_eq!(stage_margin_with([3440.0, 1440.0], true), [440.0, 0.0]);
+        assert_eq!(stage_margin_with([5120.0, 1440.0], false), [1280.0, 0.0]);
+        assert_eq!(stage_margin_with([1920.0, 1200.0], true), [0.0, 60.0]);
+        assert_eq!(stage_margin_with([2560.0, 1600.0], true), [0.0, 80.0]);
+        assert_eq!(stage_margin_with([1920.0, 1200.0], false), [0.0, 0.0]);
+        assert_eq!(stage_margin_with([1366.0, 768.0], true), [0.0, 0.0]);
+        assert_eq!(stage_margin_with([0.0, 1200.0], true), [0.0, 0.0]);
+        let margin = stage_margin_with([1920.0, 1200.0], true);
+        assert_eq!(to_output(to_stage([960.0, 600.0], margin), margin), [960.0, 600.0]);
+        assert_eq!(to_stage([960.0, 600.0], margin), [960.0, 540.0]);
     }
 }
