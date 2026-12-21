@@ -445,10 +445,11 @@ mod tests {
     }
 
     #[test]
-    fn the_switch_is_auto_and_auto_is_off() {
+    fn the_switch_is_auto_and_auto_is_on_with_resizable_bar() {
         let card = Card { typed: true, rebar: true, dedicated: 16 << 30 };
         assert_eq!(Setting::of_auto(None), Setting::Auto);
-        assert!(!decide_fed_heap_direct(Setting::of_auto(None), card));
+        assert!(decide_fed_heap_direct(Setting::of_auto(None), card));
+        assert!(!decide_fed_heap_direct(Setting::of_auto(None), Card { rebar: false, ..card }));
         for value in ["on", "1", " TRUE "] {
             assert_eq!(Setting::of_auto(Some(value)), Setting::On, "{value}");
             assert!(decide_fed_heap_direct(Setting::of_auto(Some(value)), card), "{value}");

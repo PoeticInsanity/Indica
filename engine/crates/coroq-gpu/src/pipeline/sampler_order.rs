@@ -355,7 +355,7 @@ pub(super) mod tests {
             assert!(make_first(&device).is_some(), "on by default: the table's root signature first");
         }
         let table = table_root_signature(&device).expect("the table's root signature");
-        let shadow = TABLE[24];
+        let shadow = *TABLE.iter().find(|e| e.values()[0] == 0x95).expect("a comparison sampler in the table");
         assert_eq!(sampler_table::line(&shadow), "95 3 3 3 0 1 4 0 0 41400000", "the linear comparison sampler");
         let samplers = [
             as_the_host_makes_it(&translated(&shadow), 0),

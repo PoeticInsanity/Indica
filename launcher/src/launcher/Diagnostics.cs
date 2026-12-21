@@ -14,6 +14,7 @@ using System.Windows;
 namespace Coroq {
 internal static class LogFiles {
     internal static string Folder { get { return Path.Combine(Product.Roaming,"Coroq"); } }
+    internal static string CrashFolder;
     internal const int CrashesKept = 20;
     internal const string PipelinesShareLog = "pipelines-share.log";
     static readonly string[] Patterns = {"session.log","session-previous.log","engine.log","engine.*.log","launcher.log","precompile.log",
@@ -52,7 +53,7 @@ internal static class LogFiles {
     }
     internal static string LauncherCrash(Exception ex,string where) {
         try {
-            string folder = Folder;
+            string folder = CrashFolder ?? Folder;
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder,"launcher-crash-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".txt");
             var text = new StringBuilder();

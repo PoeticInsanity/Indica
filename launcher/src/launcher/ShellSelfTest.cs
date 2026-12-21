@@ -1117,38 +1117,41 @@ internal sealed partial class Shell {
         shell.RenderPage(false);
         need(words(shell.stage).Contains(shell.T("appearance")),"General's « Appearance » shown");
         string log = Path.Combine(home,"launcher.log");
-        FailProbe = name => name == "section:general";
+        LogFiles.CrashFolder = home;
         try {
+            FailProbe = name => name == "section:general";
+            try {
+                shell.lastPageFailure = null;
+                shell.RenderPage(false);
+                layOut(shell.stage);
+                var said = words(shell.stage);
+                need(shell.lastPageFailure != null && said.Contains(shell.T("appearance")) && said.Contains(shell.T("cardFailed")) && said.Contains(shell.T("failedLogged")),
+                    "the section's cards kept, its error said");
+                need(File.ReadAllText(log).Contains("Page failed (settings section general): InvalidOperationException"),"the section's failure in launcher.log");
+            } finally { FailProbe = null; }
+            FailProbe = name => name == "page:warmup";
+            try {
+                shell.lastPageFailure = null; shell.page = "warmup";
+                shell.RenderPage(false);
+                layOut(shell.stage);
+                need(shell.lastPageFailure != null && words(shell.stage).Contains(shell.T("pageFailed")) && File.ReadAllText(log).Contains("Page failed (page warmup)"),"the page's error in its place");
+            } finally { FailProbe = null; }
+            System.Windows.Controls.Button retry = null;
+            var walk = new Stack<object>(); walk.Push(shell.stage);
+            while (walk.Count > 0 && retry == null) {
+                object o = walk.Pop();
+                var b = o as System.Windows.Controls.Button;
+                if (b != null && System.Windows.Automation.AutomationProperties.GetName(b) == shell.T("pageRetry")) retry = b;
+                var d = o as System.Windows.DependencyObject;
+                if (d != null) foreach (object c in System.Windows.LogicalTreeHelper.GetChildren(d)) walk.Push(c);
+            }
+            need(retry != null,"Try again offered");
             shell.lastPageFailure = null;
-            shell.RenderPage(false);
-            layOut(shell.stage);
-            var said = words(shell.stage);
-            need(shell.lastPageFailure != null && said.Contains(shell.T("appearance")) && said.Contains(shell.T("cardFailed")) && said.Contains(shell.T("failedLogged")),
-                "the section's cards kept, its error said");
-            need(File.ReadAllText(log).Contains("Page failed (settings section general): InvalidOperationException"),"the section's failure in launcher.log");
-        } finally { FailProbe = null; }
-        FailProbe = name => name == "page:warmup";
-        try {
-            shell.lastPageFailure = null; shell.page = "warmup";
-            shell.RenderPage(false);
-            layOut(shell.stage);
-            need(shell.lastPageFailure != null && words(shell.stage).Contains(shell.T("pageFailed")) && File.ReadAllText(log).Contains("Page failed (page warmup)"),"the page's error in its place");
-        } finally { FailProbe = null; }
-        System.Windows.Controls.Button retry = null;
-        var walk = new Stack<object>(); walk.Push(shell.stage);
-        while (walk.Count > 0 && retry == null) {
-            object o = walk.Pop();
-            var b = o as System.Windows.Controls.Button;
-            if (b != null && System.Windows.Automation.AutomationProperties.GetName(b) == shell.T("pageRetry")) retry = b;
-            var d = o as System.Windows.DependencyObject;
-            if (d != null) foreach (object c in System.Windows.LogicalTreeHelper.GetChildren(d)) walk.Push(c);
-        }
-        need(retry != null,"Try again offered");
-        shell.lastPageFailure = null;
-        retry.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        need(shell.lastPageFailure == null && !words(shell.stage).Contains(shell.T("pageFailed")),"Try again builds the page");
-        need(shell.ShowPageError(new InvalidOperationException("a layout")) && words(shell.stage).Contains(shell.T("pageFailed"))
-            && File.ReadAllText(log).Contains("Page failed (window, page warmup): InvalidOperationException: a layout"),"a failure of the window in the page's place");
+            retry.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            need(shell.lastPageFailure == null && !words(shell.stage).Contains(shell.T("pageFailed")),"Try again builds the page");
+            need(shell.ShowPageError(new InvalidOperationException("a layout")) && words(shell.stage).Contains(shell.T("pageFailed"))
+                && File.ReadAllText(log).Contains("Page failed (window, page warmup): InvalidOperationException: a layout"),"a failure of the window in the page's place");
+        } finally { LogFiles.CrashFolder = null; }
         Console.WriteLine("pageNet: every page and section with a player's profile over a cut session; a failing section keeps its cards, a failing page says it in its place and in launcher.log");
     }
     internal static void DlssFgRtx2030RowChecks(string root,string home) {

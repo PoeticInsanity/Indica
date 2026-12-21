@@ -21,8 +21,8 @@ pub(super) enum Mode {
 
 pub(super) fn mode_of(value: Option<&str>) -> Mode {
     match value.map(|v| v.trim().to_ascii_lowercase()) {
-        Some(v) if v == "off" || v == "0" => Mode::Off,
-        _ => Mode::Low,
+        Some(v) if v == "low" || v == "1" => Mode::Low,
+        _ => Mode::Off,
     }
 }
 
@@ -139,7 +139,7 @@ static SET: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn said() -> String {
     match placement() {
-        Mode::Off => "left as they are (COROQ_DRIVER_BG_THREADS=off)".to_owned(),
+        Mode::Off => "left as they are (COROQ_DRIVER_BG_THREADS: off by default, low places them)".to_owned(),
         Mode::Low => format!(
             "{} set to the idle priority on the last logical processors since the start (COROQ_DRIVER_BG_THREADS=low)",
             SET.load(Relaxed)
@@ -267,7 +267,7 @@ fn place(done: &mut HashMap<u32, i32>, threads: &[u32]) -> usize {
                 processors = ?processors,
                 cpu_sets = ?sets,
                 "driver background threads: {now} threads named \"{PREFIX} N\" set to the idle priority and to the \
-                 logical processors {processors:?}, {} (COROQ_DRIVER_BG_THREADS=low; off leaves them as they are; \
+                 logical processors {processors:?}, {} (COROQ_DRIVER_BG_THREADS=low; off by default leaves them as they are; \
                  COROQ_DRIVER_BG_CORES=0 takes the last logical processors as they come)",
                 if cores_apart() { "one per core" } else { "the last ones" }
             );
@@ -441,7 +441,16 @@ unsafe fn name(handle: windows_sys::Win32::Foundation::HANDLE) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{last_cores, last_processors};
+    use super::{Mode, last_cores, last_processors, mode_of};
+
+    #[test]
+    fn the_driver_threads_are_left_as_they_are_unless_asked_low() {
+        assert!(mode_of(None) == Mode::Off);
+        assert!(mode_of(Some("")) == Mode::Off);
+        assert!(mode_of(Some("off")) == Mode::Off);
+        assert!(mode_of(Some(" LOW ")) == Mode::Low);
+        assert!(mode_of(Some("1")) == Mode::Low);
+    }
 
     #[test]
     fn the_two_threads_go_to_two_cores_not_to_one_core_twice() {

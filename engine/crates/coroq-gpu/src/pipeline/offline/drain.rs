@@ -22,7 +22,7 @@ pub(super) fn limit_of(value: Option<&str>) -> Option<Duration> {
 }
 
 pub(super) enum Drained {
-    Done(Duration),
+    Done(Duration, Duration),
     Idle(Duration),
     Left(Duration),
     Refused(String),
@@ -61,15 +61,23 @@ pub(super) fn drain(limit: Duration) -> Drained {
         Ok(()) => {
             let mut busy = crate::host::background_threads::busy_ticks();
             let mut quiet = 0u32;
+            let mut signalled = None;
             loop {
-                if unsafe { WaitForSingleObject(event, STEP_MS) } == WAIT_OBJECT_0 {
-                    break Drained::Done(began.elapsed());
+                if signalled.is_none() {
+                    if unsafe { WaitForSingleObject(event, STEP_MS) } == WAIT_OBJECT_0 {
+                        signalled = Some(began.elapsed());
+                    }
+                } else {
+                    std::thread::sleep(Duration::from_millis(u64::from(STEP_MS)));
                 }
                 let now = crate::host::background_threads::busy_ticks();
                 quiet = if now > busy { 0 } else { quiet + 1 };
                 busy = now;
                 if idle_long_enough(quiet) {
-                    break Drained::Idle(began.elapsed());
+                    break match signalled {
+                        Some(at) => Drained::Done(at, began.elapsed()),
+                        None => Drained::Idle(began.elapsed()),
+                    };
                 }
                 if began.elapsed() >= limit {
                     break Drained::Left(began.elapsed());
@@ -85,7 +93,12 @@ pub(super) fn drain(limit: Duration) -> Drained {
 
 pub(super) fn words(d: &Drained) -> String {
     match d {
-        Drained::Done(took) => format!("its background compiles finished in {:.1} s", took.as_secs_f64()),
+        Drained::Done(said, took) => format!(
+            "its background compiles said finished after {:.1} s, its background threads idle for {IDLE_STEPS} s \
+             after {:.1} s",
+            said.as_secs_f64(),
+            took.as_secs_f64()
+        ),
         Drained::Idle(took) => {
             format!("its background threads idle for {IDLE_STEPS} s after {:.1} s, taken as done", took.as_secs_f64())
         }
