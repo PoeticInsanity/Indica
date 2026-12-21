@@ -1416,6 +1416,7 @@ const STRIPE_SLEEPER: u64 = 1 << 16;
 const STRIPE_WRITERS: u64 = STRIPE_SLEEPER - 1;
 const STRIPE_DONE: u64 = STRIPE_SLEEPER << 1;
 const READ_YIELD_AT: u32 = 64;
+const READ_YIELD_EVERY: u32 = 16;
 const READ_SLEEP_AT: u32 = 128;
 const READ_SLEEP_MS: u32 = 1;
 
@@ -1431,6 +1432,29 @@ fn record_park() -> bool {
         tracing::info!("view records: a reader that meets a write {how} (COROQ_RECORD_PARK)");
         on
     })
+}
+
+fn yields_again() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        const MOST_WITHOUT: usize = 12;
+        let on = match std::env::var("COROQ_RECORD_YIELDS").ok().as_deref().map(str::trim) {
+            Some("0") => false,
+            Some("1") => true,
+            _ => crate::platform::processors::usable() > MOST_WITHOUT,
+        };
+        tracing::info!(
+            "view records: a reader that still meets a write yields {} before it sleeps (COROQ_RECORD_YIELDS, 0 or 1; \
+             four times by default past {MOST_WITHOUT} logical processors)",
+            if on { "four times" } else { "once" }
+        );
+        on
+    })
+}
+
+fn yields_at(tries: u32, again: impl FnOnce() -> bool) -> bool {
+    tries == READ_YIELD_AT
+        || (READ_YIELD_AT..READ_SLEEP_AT).contains(&tries) && tries.is_multiple_of(READ_YIELD_EVERY) && again()
 }
 
 fn stripe_index(handle: u64, park: bool) -> usize {
@@ -1544,7 +1568,7 @@ fn read_in<const N: usize>(
         if written && tries >= READ_SLEEP_AT {
             sleep_on(stripe, before);
             tries = 0;
-        } else if tries == READ_YIELD_AT {
+        } else if yields_at(tries, yields_again) {
             std::thread::yield_now();
         } else {
             std::hint::spin_loop();
@@ -2044,6 +2068,14 @@ static FUNCTIONS: Table<24> = {
     f[10] = start as *const ();
     Table(f)
 };
+
+#[cfg(test)]
+#[test]
+fn a_reader_that_waits_yields_once_or_four_times_before_it_sleeps() {
+    let yields = |again: bool| (1..READ_SLEEP_AT).filter(|&tries| yields_at(tries, || again)).collect::<Vec<_>>();
+    assert_eq!(yields(false), [READ_YIELD_AT]);
+    assert_eq!(yields(true), [64, 80, 96, 112]);
+}
 
 #[cfg(test)]
 mod snapshot_tests {
