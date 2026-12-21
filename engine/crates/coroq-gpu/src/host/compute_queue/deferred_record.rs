@@ -16,6 +16,7 @@ use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
 pub(super) mod first_bind;
+mod spares;
 
 type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
 
@@ -116,11 +117,13 @@ pub(super) struct Chunk {
 
 impl Chunk {
     fn fresh(lean: bool) -> Self {
-        if lean {
-            Chunk { commands: Vec::with_capacity(record_workers::chunk()), data: Vec::new() }
-        } else {
-            Chunk::default()
-        }
+        spares::take().unwrap_or_else(|| {
+            if lean {
+                Chunk { commands: Vec::with_capacity(record_workers::chunk()), data: Vec::new() }
+            } else {
+                Chunk::default()
+            }
+        })
     }
 
     pub(super) fn stash<T: Copy>(&mut self, items: &[T]) -> Span {
@@ -428,12 +431,9 @@ struct Back {
 }
 
 impl Back {
-    fn restock(&mut self, mut empty: Vec<Chunk>) {
-        let room = SPARE_CHUNKS.saturating_sub(self.spare.len());
-        self.spare.extend(empty.drain(..).take(room));
-        if self.retained.is_empty() && empty.capacity() <= 64 {
-            self.retained = empty;
-        }
+    fn restock(&mut self, emptied: &mut Vec<Chunk>) {
+        let room = SPARE_CHUNKS.saturating_sub(self.spare.len()).min(emptied.len());
+        self.spare.extend(emptied.drain(..room));
     }
 }
 
@@ -786,23 +786,17 @@ impl Stream {
         self.join();
         self.front().fold.lose();
         self.failed.store(false, std::sync::atomic::Ordering::Relaxed);
-        let mut retained = std::mem::take(&mut self.back().retained);
-        if crate::submission::recycling::enabled() {
-            retained.iter_mut().for_each(Chunk::clear);
-            retained.truncate(SPARE_CHUNKS);
-            self.back().restock(retained);
-            return;
-        }
-        let mut emptied = Vec::with_capacity(retained.len().min(SPARE_CHUNKS));
-        for mut chunk in retained {
-            chunk.clear();
-            if emptied.len() < SPARE_CHUNKS {
-                emptied.push(chunk);
+        let mut emptied = std::mem::take(&mut self.back().retained);
+        emptied.iter_mut().for_each(Chunk::clear);
+        self.back().restock(&mut emptied);
+        spares::give(&mut emptied);
+        emptied.clear();
+        if crate::submission::recycling::enabled() && emptied.capacity() <= 64 {
+            let mut back = self.back();
+            if back.retained.is_empty() {
+                back.retained = emptied;
             }
         }
-        let mut back = self.back();
-        let room = SPARE_CHUNKS.saturating_sub(back.spare.len());
-        back.spare.extend(emptied.into_iter().take(room));
     }
 
     pub(super) fn quiesce(&self) {
