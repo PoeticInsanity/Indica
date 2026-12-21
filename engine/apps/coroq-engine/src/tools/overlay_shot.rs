@@ -10,7 +10,7 @@ use coroq_hle::settings;
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--theme dark|light] \
 [--reduce-transparency] [--menu <page>] [--keys down,right,...] [--panel simple|advanced] [--corner 0-3] [--notice <text>] \
 [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
-       coroq-engine overlay-shot --splash --out <png> [--theme dark|light] [--language <code>] [--scale <factor>] [--background <picture>]";
+       coroq-engine overlay-shot --splash --out <png> [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 struct Asked {
     background: PathBuf,
@@ -29,6 +29,7 @@ struct Asked {
     warp: bool,
     splash: bool,
     scale: f32,
+    at: f32,
 }
 
 fn key(name: &str) -> Result<u32, String> {
@@ -64,6 +65,7 @@ fn parse() -> Result<Asked, String> {
         warp: false,
         splash: false,
         scale: 1.0,
+        at: 1.6,
     };
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -107,6 +109,7 @@ fn parse() -> Result<Asked, String> {
             "--warp" => asked.warp = true,
             "--splash" => asked.splash = true,
             "--scale" => asked.scale = value()?.parse().ok().filter(|s: &f32| (0.5..=4.0).contains(s)).ok_or("--scale takes 0.5 to 4")?,
+            "--at" => asked.at = value()?.parse().ok().filter(|s: &f32| (0.0..=60.0).contains(s)).ok_or("--at takes 0 to 60 seconds")?,
             _ => return Err(format!("unknown argument `{arg}`")),
         }
     }
@@ -122,7 +125,7 @@ fn parse() -> Result<Asked, String> {
 
 fn splash(asked: &Asked) -> ExitCode {
     let background = (!asked.background.as_os_str().is_empty()).then_some(asked.background.as_path());
-    match overlay_shot::splash(asked.light, &asked.language, asked.scale, background) {
+    match overlay_shot::splash(asked.light, &asked.language, asked.scale, asked.at, background) {
         Ok(taken) => {
             if let Err(e) = std::fs::write(&asked.out, &taken.png) {
                 eprintln!("Error: {}: {e}", asked.out.display());

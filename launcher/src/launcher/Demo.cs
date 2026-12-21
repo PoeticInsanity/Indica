@@ -1029,7 +1029,28 @@ internal sealed partial class Shell {
             }
         }
     }
-    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window"};
+    internal static readonly string[] WindowShots = {"dialog-crash","dialog-error","dialog-question","dialog-info","dialog-warning","journal-window","loader"};
+    static readonly int[] LoaderFrames = {0,3,6,9,11,12,13,16,20,23,25,26,28,30,32};
+    FrameworkElement LoaderSheet() {
+        var sheet = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var large = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 1120 };
+        var small = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,20,0,0) };
+        foreach (int frame in LoaderFrames) {
+            double at = frame / 30.0;
+            var mark = new LoaderMark(112,P("Copper")); mark.Show(at);
+            mark.View.VerticalAlignment = VerticalAlignment.Top;
+            var holder = new Grid { Width = 124, Height = 146, Margin = new Thickness(6,0,6,0) };
+            holder.Children.Add(mark.View);
+            var label = Text(at.ToString("0.000",System.Globalization.CultureInfo.InvariantCulture) + " s",12,P("Muted"));
+            label.HorizontalAlignment = HorizontalAlignment.Center; label.Margin = new Thickness(0,0,0,18);
+            var cell = new StackPanel(); cell.Children.Add(holder); cell.Children.Add(label);
+            large.Children.Add(cell);
+            var spin = new LoaderMark(20,P("Accent")); spin.Show(at); spin.View.Margin = new Thickness(13,0,13,0);
+            small.Children.Add(spin.View);
+        }
+        sheet.Children.Add(large); sheet.Children.Add(small);
+        return sheet;
+    }
     void WindowShot(string shot,string file,Size size) {
         FrameworkElement frame;
         if (shot == "journal-window") {
@@ -1038,6 +1059,8 @@ internal sealed partial class Shell {
             content.Resources.MergedDictionaries.Add(Resources);
             frame = new GlassWindow(dark,"Coroq: " + T("journalShort"),ResizeMode.CanResize) { Content = content }.Picture(Math.Min(1080,size.Width - 96),size.Height - 96);
             journalList = null; journalSession = null;
+        } else if (shot == "loader") {
+            frame = LoaderSheet();
         } else {
             GlassDialog.Words words;
             var tone = GlassDialog.Tone.Error;

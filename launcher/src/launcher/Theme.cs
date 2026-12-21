@@ -236,32 +236,7 @@ internal static class Theme {
         return new Border { Width = mark, Height = mark, CornerRadius = Round("icon"), Background = Palette.Solid(Colors.White,filled ? 0.24 : 0.16),
             Child = Icons.Draw(icon,large ? 20 : 16,ink,filled ? ink : null) };
     }
-    internal static FrameworkElement Spinner(double size,Brush stroke) { return DropMark(size,stroke); }
-    static readonly Geometry DropShape = Frozen("F1 M5.72,0 L11.44,18.03 A6,6 0 1 1 0,18.03 Z");
-    internal static FrameworkElement DropMark(double size,Brush fill) {
-        var box = new Canvas { Width = 12, Height = 29 };
-        var drop = new Path { Data = DropShape, Fill = fill };
-        var swell = new ScaleTransform(1,1,5.72,0); drop.RenderTransform = swell;
-        box.Children.Add(drop);
-        var drip = new System.Windows.Shapes.Ellipse { Width = 3.2, Height = 3.2, Fill = fill, Opacity = 0 };
-        Canvas.SetLeft(drip,4.12); Canvas.SetTop(drip,25.47);
-        var fall = new TranslateTransform(); var shrink = new ScaleTransform(0.6,0.6,1.6,1.6);
-        var both = new TransformGroup(); both.Children.Add(shrink); both.Children.Add(fall); drip.RenderTransform = both;
-        box.Children.Add(drip);
-        var fit = new Viewbox { Width = size, Height = size, Stretch = Stretch.Uniform, Child = box, VerticalAlignment = VerticalAlignment.Center };
-        var cycle = TimeSpan.FromMilliseconds(2800);
-        Func<double[],double[],DoubleAnimationUsingKeyFrames> keys = (at,v) => {
-            var a = new DoubleAnimationUsingKeyFrames { Duration = cycle, RepeatBehavior = RepeatBehavior.Forever };
-            for (int i = 0; i < at.Length; i++) a.KeyFrames.Add(new EasingDoubleKeyFrame(v[i],KeyTime.FromPercent(at[i]),new SineEase { EasingMode = EasingMode.EaseInOut }));
-            return a;
-        };
-        Motion.Endless(swell,ScaleTransform.ScaleYProperty,keys(new[]{0,0.45,0.6,1.0},new[]{1,1.07,1,1}),fit);
-        Motion.Endless(drip,UIElement.OpacityProperty,keys(new[]{0,0.45,0.5,0.85,1.0},new[]{0,0,1,0.9,0}),fit);
-        Motion.Endless(fall,TranslateTransform.YProperty,keys(new[]{0,0.5,0.85,1.0},new[]{0.0,0,7,9}),fit);
-        Motion.Endless(shrink,ScaleTransform.ScaleXProperty,keys(new[]{0,0.45,0.5,0.85,1.0},new[]{0.6,0.6,1,0.9,0.5}),fit);
-        Motion.Endless(shrink,ScaleTransform.ScaleYProperty,keys(new[]{0,0.45,0.5,0.85,1.0},new[]{0.6,0.6,1,0.9,0.5}),fit);
-        return fit;
-    }
+    internal static FrameworkElement Spinner(double size,Brush fill) { return new LoaderMark(size,fill).View; }
     internal static FrameworkElement Dots(Brush fill,double size) {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
         for (int i = 0; i < 3; i++) {

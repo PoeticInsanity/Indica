@@ -528,7 +528,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         var row = new DockPanel { Margin = new Thickness(0,16,0,16) };
         DockPanel.SetDock(progressMark.View,Dock.Left); row.Children.Add(progressMark.View);
         row.Children.Add(box);
-        if (!Capturing) progressMark.Breathe();
         Card(content).Children.Add(row);
         shownPhase = null;
         if (!uninstalling) {

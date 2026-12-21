@@ -9,7 +9,7 @@ using System.Windows.Shapes;
 
 namespace Coroq {
 internal sealed class SetupMark {
-    const double Top = 0, Bottom = 1;
+    const double Top = 0, Bottom = 1, Drip = 1.25;
     internal readonly Grid View;
     readonly FrameworkElement ghost, body;
     readonly RectangleGeometry level;
@@ -31,12 +31,12 @@ internal sealed class SetupMark {
         View = new Grid { Width = size, Height = size, IsHitTestVisible = false, RenderTransformOrigin = new Point(0.5,0.5) };
         scale = new ScaleTransform(1,1);
         View.RenderTransform = scale;
-        ghost = Theme.Logo(size,fill);
+        ghost = gauge ? new LoaderMark(size,fill).View : Theme.Logo(size,fill);
         ghost.Opacity = ghostOpacity;
         ghost.Visibility = gauge ? Visibility.Visible : Visibility.Collapsed;
         View.Children.Add(ghost);
-        body = Theme.Logo(size,fill);
-        level = new RectangleGeometry(new Rect(0,0,size,size));
+        body = gauge ? new LoaderMark(size,fill).View : Theme.Logo(size,fill);
+        level = new RectangleGeometry(new Rect(0,0,size,size * Drip));
         if (gauge) body.Clip = level;
         View.Children.Add(body);
         shine = new Rectangle { Width = size, Height = size, Opacity = 0 };
@@ -56,7 +56,7 @@ internal sealed class SetupMark {
         double f = Math.Max(0,Math.Min(1,fraction));
         double top = size * (Bottom - (Bottom - Top) * f);
         if (f >= 0.999) top = 0;
-        level.Rect = new Rect(0,top,size,size - top);
+        level.Rect = new Rect(0,top,size,(f >= 0.999 ? size * Drip : size) - top);
     }
     internal void Pose(double grow,double? glintAt,double opacity = 1) {
         scale.BeginAnimation(ScaleTransform.ScaleXProperty,null); scale.BeginAnimation(ScaleTransform.ScaleYProperty,null);
@@ -92,12 +92,6 @@ internal sealed class SetupMark {
             BeginTime = TimeSpan.FromMilliseconds(delay),
             KeyFrames = { new LinearDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.Zero)), new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms * 0.25))),
                           new LinearDoubleKeyFrame(1,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms * 0.75))), new LinearDoubleKeyFrame(0,KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(ms))) } });
-    }
-    internal void Breathe() {
-        if (!Animated) return;
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4.2) };
-        timer.Tick += delegate { if (PresentationSource.FromVisual(View) == null) { timer.Stop(); return; } Glint(0,1100); };
-        timer.Start();
     }
 }
 }

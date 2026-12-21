@@ -84,7 +84,7 @@ def build(out, version, payload=None, payload_json=None):
                                            launcher / "CopyMetrics.cs", launcher / "Authenticode.cs", launcher / "ProfileFile.cs",
                                            launcher / "SharedUpdateFile.cs", launcher / "InterfaceLanguages.cs",
                                            launcher / "LegacyNames.cs", launcher / "GlassWindow.cs", launcher / "Glass.cs",
-                                           launcher / "ScrollFade.cs"]
+                                           launcher / "ScrollFade.cs", launcher / "LoaderMark.cs"]
     assemblies = ["System.Core", "System.Xml", "System.Web.Extensions", "System.Windows.Forms",
                   "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml"]
     binding = []

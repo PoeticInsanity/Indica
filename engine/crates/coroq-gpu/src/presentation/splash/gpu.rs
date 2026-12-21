@@ -5,8 +5,7 @@ use std::mem::ManuallyDrop;
 
 use windows::Win32::Foundation::{HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_DESTINATION_OUT, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
-    D2D1_COMPOSITE_MODE_SOURCE_COPY,
+    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
     D2D1_GRADIENT_STOP, D2D1_PIXEL_FORMAT,
 };
 use windows::Win32::Graphics::Direct2D::*;
@@ -16,14 +15,10 @@ use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
-use windows::Win32::Graphics::Imaging::{
-    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, IWICPalette, WICBitmapDitherTypeNone,
-    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
-};
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize};
 use windows::core::{BOOL, Interface, PCWSTR, Result, w};
 
 use super::Stage;
+use super::mark::{self, Place};
 use super::text::Language;
 use crate::overlay::design::fonts::{self as design_fonts, Embedded, File};
 use crate::overlay::design::{self, Tone, tokens};
@@ -35,13 +30,13 @@ const RADIUS: f32 = tokens::shape::scale::R4;
 const EDGE: f32 = tokens::shape::EDGE_WIDTH;
 const DOT: f32 = tokens::shape::dot::SIZE;
 const MARGIN: f32 = 36.0;
-const MARK: f32 = 146.0;
-const MARK_Y: f32 = 158.0;
+const LOCKUP_Y: f32 = 176.0;
 const GLOW: (f32, f32) = (176.0, 150.0);
-const PARALLAX: f32 = 3.0;
-const LOGO: f32 = 30.0;
-const LOGO_Y: f32 = 290.0;
-const LOGO_BOX: f32 = 48.0;
+const LOGO: f32 = 56.0;
+const LOGO_BOX: f32 = 120.0;
+const MARK_EM: f32 = 1.67;
+const GAP_EM: f32 = 0.763;
+const LOWER_EM: f32 = 0.015;
 const LINE: f32 = 84.0;
 const BAR: f32 = 4.0;
 const BAR_Y: f32 = 54.0;
@@ -49,13 +44,10 @@ const FOOT: f32 = 36.0;
 const SHEEN: f32 = 44.0;
 const RIM_AT: [f32; 5] = [0.0, 0.24, 0.5, 0.8, 1.0];
 const RIM: f32 = 0.55;
-const BODY: u8 = 200;
-const FADE: f32 = 0.06;
-const COPPER: &[u8] = include_bytes!("../../../../../assets/brand/coroq-3d-512.png");
 
 pub struct What<'a> {
     pub t: f32,
-    pub pointer: (f32, f32),
+    pub still: bool,
     pub stage: Stage,
     pub done: u64,
     pub total: u64,
@@ -101,10 +93,18 @@ struct Inset {
     tone: Tone,
 }
 
+struct Word {
+    layout: IDWriteTextLayout,
+    left: f32,
+    width: f32,
+    top: f32,
+    baseline: f32,
+}
+
 struct Fonts {
     stage: IDWriteTextFormat,
     detail: IDWriteTextFormat,
-    logotype: IDWriteTextLayout,
+    logotype: Word,
     footer: IDWriteTextLayout,
     _embedded: Option<Embedded>,
 }
@@ -112,7 +112,9 @@ struct Fonts {
 struct Look {
     key: (u32, u32, u32, u8),
     layer: ID2D1Bitmap1,
-    mark: Option<(ID2D1Bitmap1, (f32, f32))>,
+    place: Place,
+    word: (f32, f32),
+    ring: ID2D1PathGeometry,
     glow: ID2D1RadialGradientBrush,
     fill: ID2D1LinearGradientBrush,
 }
@@ -120,7 +122,6 @@ struct Look {
 struct Painter {
     d2d: ID2D1DeviceContext,
     brush: ID2D1SolidColorBrush,
-    copper: Option<(ID2D1Bitmap1, D2D_RECT_F)>,
     fonts: Fonts,
     look: Option<Look>,
 }
@@ -181,7 +182,7 @@ fn wide_z(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
-fn point<T: Copy>(x: f32, y: f32) -> T {
+pub(super) fn point<T: Copy>(x: f32, y: f32) -> T {
     assert_eq!(size_of::<T>(), size_of::<[f32; 2]>());
     unsafe { std::mem::transmute_copy(&[x, y]) }
 }
@@ -293,6 +294,21 @@ fn spaced(dwrite: &IDWriteFactory, words: &str, format: &IDWriteTextFormat, trac
     }
 }
 
+fn word(dwrite: &IDWriteFactory, format: &IDWriteTextFormat) -> Result<Word> {
+    let wide = 4.0 * WIDTH_DIP;
+    let layout = spaced(dwrite, "COROQ", format, LOGO * tokens::r#type::logotype::TRACKING, wide, LOGO_BOX)?;
+    unsafe {
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut metrics)?;
+        let ink = layout.GetOverhangMetrics()?;
+        let mut lines = [DWRITE_LINE_METRICS::default()];
+        let mut count = 0u32;
+        layout.GetLineMetrics(Some(&mut lines), &mut count)?;
+        let left = -ink.left;
+        Ok(Word { layout, left, width: wide + ink.right - left, top: -ink.top, baseline: metrics.top + lines[0].baseline })
+    }
+}
+
 fn fonts(plain: bool) -> Result<Fonts> {
     unsafe {
         let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
@@ -318,16 +334,16 @@ fn fonts(plain: bool) -> Result<Fonts> {
         let normal = DWRITE_FONT_STRETCH_NORMAL;
         let logo_format = match &logo {
             Some((name, weight, stretch)) => {
-                text_format(&dwrite, PCWSTR(name.as_ptr()), ours_ref, *weight, *stretch, LOGO, DWRITE_TEXT_ALIGNMENT_CENTER)?
+                text_format(&dwrite, PCWSTR(name.as_ptr()), ours_ref, *weight, *stretch, LOGO, DWRITE_TEXT_ALIGNMENT_LEADING)?
             }
-            None => text_format(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, normal, LOGO, DWRITE_TEXT_ALIGNMENT_CENTER)?,
+            None => text_format(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, normal, LOGO, DWRITE_TEXT_ALIGNMENT_LEADING)?,
         };
         let tag = tokens::r#type::tag::SIZE;
         let footer_format = text_format(&dwrite, figures, ours_ref, DWRITE_FONT_WEIGHT_MEDIUM, normal, tag, DWRITE_TEXT_ALIGNMENT_TRAILING)?;
         Ok(Fonts {
             stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_SEMI_BOLD, normal, 13.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
             detail: text_format(&dwrite, words_figures, words_ref, DWRITE_FONT_WEIGHT_MEDIUM, normal, 12.0, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
-            logotype: spaced(&dwrite, "COROQ", &logo_format, LOGO * tokens::r#type::logotype::TRACKING, WIDTH_DIP, LOGO_BOX)?,
+            logotype: word(&dwrite, &logo_format)?,
             footer: spaced(
                 &dwrite,
                 "THE COROQ CONTRIBUTORS",
@@ -338,47 +354,6 @@ fn fonts(plain: bool) -> Result<Fonts> {
             )?,
             _embedded: embedded,
         })
-    }
-}
-
-fn copper(dc: &ID2D1DeviceContext) -> Result<(ID2D1Bitmap1, D2D_RECT_F)> {
-    let started = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-    let made = decode(dc);
-    if started {
-        unsafe { CoUninitialize() };
-    }
-    made
-}
-
-fn decode(dc: &ID2D1DeviceContext) -> Result<(ID2D1Bitmap1, D2D_RECT_F)> {
-    unsafe {
-        let factory: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        let stream = factory.CreateStream()?;
-        stream.InitializeFromMemory(COPPER)?;
-        let decoder = factory.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)?;
-        let frame = decoder.GetFrame(0)?;
-        let converter = factory.CreateFormatConverter()?;
-        converter.Initialize(&frame, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None::<&IWICPalette>, 0.0, WICBitmapPaletteTypeCustom)?;
-        let (mut sw, mut sh) = (0u32, 0u32);
-        converter.GetSize(&mut sw, &mut sh)?;
-        let mut whole = vec![0u8; (sw * sh * 4) as usize];
-        converter.CopyPixels(std::ptr::null(), sw * 4, &mut whole)?;
-        let (mut x0, mut y0, mut x1, mut y1) = (sw, sh, 0u32, 0u32);
-        for y in 0..sh {
-            for x in 0..sw {
-                if whole[((y * sw + x) * 4 + 3) as usize] > BODY {
-                    x0 = x0.min(x);
-                    y0 = y0.min(y);
-                    x1 = x1.max(x);
-                    y1 = y1.max(y);
-                }
-            }
-        }
-        if x1 < x0 || y1 < y0 {
-            return Err(windows::core::Error::empty());
-        }
-        let body = D2D_RECT_F { left: x0 as f32, top: y0 as f32, right: (x1 + 1) as f32, bottom: (y1 + 1) as f32 };
-        Ok((dc.CreateBitmapFromWicBitmap(&converter, Some(&properties(96.0, D2D1_BITMAP_OPTIONS_NONE)))?, body))
     }
 }
 
@@ -428,8 +403,7 @@ impl Painter {
             )?
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             let brush = d2d.CreateSolidColorBrush(&color(design::pal().ink, 1.0), None)?;
-            let copper = copper(&d2d).map_err(|e| tracing::warn!(error = %e, "launch window: the mark could not be decoded")).ok();
-            Ok(Painter { d2d, brush, copper, fonts: fonts(plain)?, look: None })
+            Ok(Painter { d2d, brush, fonts: fonts(plain)?, look: None })
         }
     }
 
@@ -493,33 +467,6 @@ impl Painter {
         unsafe {
             dc.SetDpi(dpi, dpi);
             let shadows = insets.iter().map(|s| self.inset(w, h, s)).collect::<Result<Vec<_>>>()?;
-            let mark = match &self.copper {
-                Some((source, body)) => {
-                    let size = source.GetPixelSize();
-                    let k = MARK * dpi / 96.0 / (body.bottom - body.top).max(1.0);
-                    let (mw, mh) = (((size.width as f32 * k).round() as u32).max(1), ((size.height as f32 * k).round() as u32).max(1));
-                    let scaled = dc.CreateBitmap(D2D_SIZE_U { width: mw, height: mh }, None, 0, &properties(dpi, D2D1_BITMAP_OPTIONS_TARGET))?;
-                    let out = scaled.GetSize();
-                    let black = Tone { rgb: 0, alpha: 1.0 };
-                    let from = out.height * (1.0 - FADE);
-                    let fade = linear(dc, (0.0, from), (0.0, out.height), &[(color(black, 0.0), 0.0), (color(black, 1.0), 1.0)])?;
-                    let foot = dc.CreateCommandList()?;
-                    dc.SetTarget(&foot);
-                    dc.BeginDraw();
-                    dc.FillRectangle(&rect(0.0, from, out.width, out.height - from), &fade);
-                    dc.EndDraw(None, None)?;
-                    foot.Close()?;
-                    dc.SetTarget(&scaled);
-                    dc.BeginDraw();
-                    dc.Clear(Some(&CLEAR));
-                    dc.DrawBitmap(source, Some(&rect(0.0, 0.0, out.width, out.height)), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
-                    dc.DrawImage(&foot, None, None, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_COMPOSITE_MODE_DESTINATION_OUT);
-                    dc.EndDraw(None, None)?;
-                    let (sx, sy) = (out.width / size.width as f32, out.height / size.height as f32);
-                    Some((scaled, ((body.left + body.right) / 2.0 * sx, (body.top + body.bottom) / 2.0 * sy)))
-                }
-                None => None,
-            };
             let layer = dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &properties(dpi, D2D1_BITMAP_OPTIONS_TARGET))?;
             let card = rounded(rect(0.0, 0.0, w, h), RADIUS);
             let line = rounded(rect(EDGE / 2.0, EDGE / 2.0, w - EDGE, h - EDGE), RADIUS - EDGE / 2.0);
@@ -555,22 +502,29 @@ impl Painter {
             b.SetColor(&color(p.edge, 1.0));
             dc.DrawRoundedRectangle(&line, b, EDGE, None::<&ID2D1StrokeStyle>);
             dc.DrawRoundedRectangle(&line, &rim, EDGE, None::<&ID2D1StrokeStyle>);
-            b.SetColor(&color(p.ink, 1.0));
-            dc.DrawTextLayout(point((w - WIDTH_DIP) / 2.0, LOGO_Y - LOGO_BOX / 2.0), &self.fonts.logotype, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
             b.SetColor(&color(p.faint, 1.0));
             dc.DrawTextLayout(point(MARGIN, h - FOOT), &self.fonts.footer, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
             dc.EndDraw(None, None)?;
             dc.SetTarget(None);
+            let word = &self.fonts.logotype;
+            let size = MARK_EM * LOGO;
+            let gap = GAP_EM * LOGO;
+            let k = size / mark::GRID;
+            let reach = mark::REACH * k;
+            let left = (w - (reach + gap + word.width)) / 2.0;
+            let place = Place { x: left, y: LOCKUP_Y + LOWER_EM * LOGO - size / 2.0, k };
+            let word_at = (left + reach + gap - word.left, LOCKUP_Y - (word.top + word.baseline) / 2.0);
+            let ring = mark::ring(&dc.GetFactory()?, &place)?;
             let light = theme.light;
             let glow = radial(
                 dc,
-                (w / 2.0, MARK_Y),
+                (place.x + size / 2.0, LOCKUP_Y),
                 GLOW,
                 &[(color(light, 0.9), 0.0), (color(light, 0.38), 0.45), (color(light, 0.0), 1.0)],
             )?;
             let (from, to) = (tokens::gradient::progress::STOPS[0].1, tokens::gradient::progress::STOPS[1].1);
             let fill = linear(dc, (MARGIN, 0.0), (w - MARGIN, 0.0), &[(color(p.copper, 1.0), from), (color(p.accent_line, 1.0), to)])?;
-            self.look = Some(Look { key, layer, mark, glow, fill });
+            self.look = Some(Look { key, layer, place, word: word_at, ring, glow, fill });
         }
         Ok(())
     }
@@ -581,8 +535,12 @@ impl Painter {
             return Ok(());
         };
         let (w, h) = (width as f32 * 96.0 / dpi, height as f32 * 96.0 / dpi);
-        let px = dpi / 96.0;
         let p = design::pal();
+        let pose = if what.still { mark::rest() } else { mark::pose(what.t) };
+        let (ring_tone, drop_tone) = if design::light() { (p.copper, p.copper) } else { (p.copper, p.accent) };
+        let factory = unsafe { self.d2d.GetFactory()? };
+        let drop = mark::drop(&factory, &look.place, &pose)?;
+        let bead = mark::bead(&factory, &look.place, &pose)?;
         let dc = &self.d2d;
         let b = &self.brush;
         unsafe {
@@ -591,15 +549,18 @@ impl Painter {
             dc.BeginDraw();
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             dc.DrawImage(&look.layer, None, None, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
-            look.glow.SetOpacity(0.82 + 0.18 * (what.t * 1.3).sin());
-            dc.FillEllipse(&ellipse(w / 2.0, MARK_Y, GLOW.0, GLOW.1), &look.glow);
-            if let Some((mark, centre)) = &look.mark {
-                let size = mark.GetSize();
-                let snap = |v: f32| (v * px).round() / px;
-                let x = snap(w / 2.0 - centre.0 + what.pointer.0 * PARALLAX);
-                let y = snap(MARK_Y - centre.1 - what.pointer.1 * PARALLAX);
-                dc.DrawBitmap(mark, Some(&rect(x, y, size.width, size.height)), 1.0, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, None, None);
+            look.glow.SetOpacity(if what.still { 1.0 } else { 0.82 + 0.18 * (what.t * 1.3).sin() });
+            dc.FillEllipse(&ellipse(look.place.x + MARK_EM * LOGO / 2.0, LOCKUP_Y, GLOW.0, GLOW.1), &look.glow);
+            b.SetColor(&color(ring_tone, 1.0));
+            dc.FillGeometry(&look.ring, b, None::<&ID2D1Brush>);
+            if let Some(bead) = &bead {
+                b.SetColor(&color(drop_tone, pose.opacity));
+                dc.FillGeometry(bead, b, None::<&ID2D1Brush>);
             }
+            b.SetColor(&color(drop_tone, 1.0));
+            dc.FillGeometry(&drop, b, None::<&ID2D1Brush>);
+            b.SetColor(&color(p.ink, 1.0));
+            dc.DrawTextLayout(point(look.word.0, look.word.1), &self.fonts.logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
             let text = |words: &str, format: &IDWriteTextFormat, r: D2D_RECT_F, tone: Tone| {
                 b.SetColor(&color(tone, 1.0));
                 dc.DrawText(&wide(words), format, &r, b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);

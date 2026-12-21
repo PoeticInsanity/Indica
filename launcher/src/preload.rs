@@ -24,6 +24,15 @@ const WIDTH: i32 = 960;
 const HEIGHT: i32 = 540;
 const SKIP: u32 = WM_APP + 12;
 const INK: u32 = 0xf1e9df;
+const BRAND: f32 = 21.;
+const BRAND_X: f32 = 52.;
+const BRAND_Y: f32 = 64.;
+const MARK_EM: f32 = 1.67;
+const GAP_EM: f32 = 0.763;
+const LOWER_EM: f32 = 0.015;
+const REACH: f32 = 45.93;
+const TIP: (f32, f32) = (39.93, 12.53);
+const TRACKING: f32 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Progress {
@@ -372,9 +381,79 @@ impl Drop for Faces {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pose {
+    sx: f32,
+    sy: f32,
+    top: f32,
+    neck: f32,
+    bottom: f32,
+    bead: f32,
+    opacity: f32,
+}
+
+const REST: Pose = Pose { sx: 1., sy: 1., top: 34., neck: 1., bottom: 34.5, bead: 1., opacity: 0. };
+
+struct Drip {
+    period: f32,
+    fps: f32,
+    tables: [Vec<f32>; 7],
+}
+
+fn drip() -> Option<&'static Drip> {
+    static DRIP: std::sync::OnceLock<Option<Drip>> = std::sync::OnceLock::new();
+    DRIP.get_or_init(|| {
+        let tokens: serde_json::Value = serde_json::from_str(include_str!("../design/tokens.json")).ok()?;
+        let drip = tokens.get("motion")?.get("drip")?;
+        let number = |key: &str| drip.get(key)?.as_f64().map(|v| v as f32);
+        let table = |key: &str| -> Option<Vec<f32>> {
+            let values: Vec<f32> = drip.get(key)?.as_array()?.iter().filter_map(|v| v.as_f64().map(|v| v as f32)).collect();
+            (!values.is_empty()).then_some(values)
+        };
+        Some(Drip {
+            period: number("loop")? / 1000.,
+            fps: number("fps")?,
+            tables: [table("scaleX")?, table("scaleY")?, table("top")?, table("neck")?, table("bottom")?, table("bead")?, table("opacity")?],
+        })
+    })
+    .as_ref()
+}
+
+fn sample(table: &[f32], at: f32) -> f32 {
+    let last = table.len().saturating_sub(1);
+    let i = at.floor();
+    let f = at - i;
+    let get = |k: f32| table[(k.max(0.) as usize).min(last)];
+    let (p0, p1, p2, p3) = (get(i - 1.), get(i), get(i + 1.), get(i + 2.));
+    0.5 * (2. * p1 + (p2 - p0) * f + (2. * p0 - 5. * p1 + 4. * p2 - p3) * f * f + (3. * p1 - p0 - 3. * p2 + p3) * f * f * f)
+}
+
+fn still() -> bool {
+    let mut animate = windows::core::BOOL(1);
+    let read = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut animate).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    read.is_ok() && !animate.as_bool()
+}
+
+fn pose(seconds: f32) -> Pose {
+    let Some(d) = drip() else { return REST };
+    let at = seconds.rem_euclid(d.period) * d.fps;
+    let [sx, sy, top, neck, bottom, bead, opacity] = &d.tables;
+    Pose {
+        sx: sample(sx, at),
+        sy: sample(sy, at),
+        top: sample(top, at),
+        neck: sample(neck, at),
+        bottom: sample(bottom, at),
+        bead: sample(bead, at),
+        opacity: sample(opacity, at).clamp(0., 1.),
+    }
+}
+
 enum Step {
     Line(f32, f32),
-    Arc(f32, f32, f32, bool, bool),
+    Arc(f32, f32, f32, f32, bool, bool),
 }
 
 fn outline(factory: &ID2D1Factory, start: (f32, f32), steps: &[Step]) -> Result<ID2D1PathGeometry> {
@@ -386,9 +465,9 @@ fn outline(factory: &ID2D1Factory, start: (f32, f32), steps: &[Step]) -> Result<
         for step in steps {
             match *step {
                 Step::Line(x, y) => sink.AddLine(windows_numerics::Vector2 { X: x, Y: y }),
-                Step::Arc(x, y, r, large, clockwise) => sink.AddArc(&D2D1_ARC_SEGMENT {
+                Step::Arc(x, y, rx, ry, large, clockwise) => sink.AddArc(&D2D1_ARC_SEGMENT {
                     point: windows_numerics::Vector2 { X: x, Y: y },
-                    size: D2D_SIZE_F { width: r, height: r },
+                    size: D2D_SIZE_F { width: rx, height: ry },
                     rotationAngle: 0.,
                     sweepDirection: if clockwise { D2D1_SWEEP_DIRECTION_CLOCKWISE } else { D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE },
                     arcSize: if large { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
@@ -401,12 +480,69 @@ fn outline(factory: &ID2D1Factory, start: (f32, f32), steps: &[Step]) -> Result<
     }
 }
 
+fn swollen(factory: &ID2D1Factory, pose: &Pose) -> Result<ID2D1PathGeometry> {
+    let swell = |u: f32, v: f32| (TIP.0 + (u - TIP.0) * pose.sx, TIP.1 + (v - TIP.1) * pose.sy);
+    let (rx, ry) = swell(45.65, 30.56);
+    let (lx, ly) = swell(34.21, 30.56);
+    outline(factory, TIP, &[Step::Line(rx, ry), Step::Arc(lx, ly, 6. * pose.sx, 6. * pose.sy, true, true)])
+}
+
+fn droplet(factory: &ID2D1Factory, pose: &Pose) -> Result<Option<ID2D1PathGeometry>> {
+    if pose.opacity <= 0.002 {
+        return Ok(None);
+    }
+    let x = TIP.0;
+    let bead = pose.bead.max(0.05);
+    let neck = pose.neck.clamp(0., bead);
+    let length = (pose.bottom - pose.top).max(bead - neck + 0.001);
+    let top = pose.bottom - length;
+    let s = (bead - neck) / length;
+    let c = (1. - s * s).max(0.).sqrt();
+    let mut steps = vec![
+        Step::Line(x + bead * c, pose.bottom - bead * s),
+        Step::Arc(x - bead * c, pose.bottom - bead * s, bead, bead, true, true),
+        Step::Line(x - neck * c, top - neck * s),
+    ];
+    if neck > 0.001 {
+        steps.push(Step::Arc(x + neck * c, top - neck * s, neck, neck, false, true));
+    }
+    outline(factory, (x + neck * c, top - neck * s), &steps).map(Some)
+}
+
+struct Brand {
+    layout: IDWriteTextLayout,
+    left: f32,
+    top: f32,
+    baseline: f32,
+}
+
+fn brand(faces: &Faces) -> Result<Brand> {
+    let format = faces.format(Face::Logo, BRAND)?;
+    let text: Vec<u16> = "COROQ".encode_utf16().collect();
+    unsafe {
+        let layout = faces.write.CreateTextLayout(&text, &format, 4. * WIDTH as f32, 4. * BRAND)?;
+        if let Ok(spaced) = layout.cast::<IDWriteTextLayout1>() {
+            let range = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
+            spaced.SetCharacterSpacing(BRAND * TRACKING / 2., BRAND * TRACKING / 2., 0., range)?;
+        }
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        layout.GetMetrics(&mut metrics)?;
+        let ink = layout.GetOverhangMetrics()?;
+        let mut lines = [DWRITE_LINE_METRICS::default()];
+        let mut count = 0u32;
+        layout.GetLineMetrics(Some(&mut lines), &mut count)?;
+        Ok(Brand { layout, left: -ink.left, top: -ink.top, baseline: metrics.top + lines[0].baseline })
+    }
+}
+
 struct Canvas {
     target: ID2D1RenderTarget,
+    factory: ID2D1Factory,
     brush: ID2D1SolidColorBrush,
-    mark: [ID2D1PathGeometry; 2],
+    ring: ID2D1PathGeometry,
+    still: bool,
     _faces: Faces,
-    brand: IDWriteTextFormat,
+    brand: Brand,
     heading: IDWriteTextFormat,
     number: IDWriteTextFormat,
     body: IDWriteTextFormat,
@@ -443,22 +579,24 @@ impl Canvas {
         unsafe {
             let brush = target.CreateSolidColorBrush(&color(INK, 1.), None)?;
             let factory = target.GetFactory()?;
-            let mark = [
-                outline(&factory, (36.5, 3.51), &[Step::Arc(22.4, 47.95, 24., true, false), Step::Line(26.26, 35.78), Step::Arc(32.64, 15.67, 12., true, true)])?,
-                outline(&factory, (39.93, 12.53), &[Step::Line(45.65, 30.56), Step::Arc(34.21, 30.56, 6., true, true)])?,
-            ];
+            let ring = outline(
+                &factory,
+                (36.5, 3.51),
+                &[Step::Arc(22.4, 47.95, 24., 24., true, false), Step::Line(26.26, 35.78), Step::Arc(32.64, 15.67, 12., 12., true, true)],
+            )?;
             let faces = Faces::new()?;
             let right = faces.format(Face::Text, 16.)?;
             right.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
             let button = faces.format(Face::TextStrong, 15.)?;
             button.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
             button.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            let brand = faces.format(Face::Logo, 21.)?;
-            brand.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+            let brand = brand(&faces)?;
             Ok(Self {
                 target,
+                factory,
                 brush,
-                mark,
+                ring,
+                still: still(),
                 right,
                 button,
                 brand,
@@ -470,19 +608,39 @@ impl Canvas {
         }
     }
 
-    fn symbol(&self, x: f32, y: f32, size: f32, rgb: u32) {
+    fn symbol(&self, x: f32, y: f32, size: f32, rgb: u32, pose: &Pose) -> Result<()> {
         let k = size / 48.;
+        let drop = swollen(&self.factory, pose)?;
+        let bead = droplet(&self.factory, pose)?;
         unsafe {
             let mut before = windows_numerics::Matrix3x2::identity();
             self.target.GetTransform(&mut before);
             let place = windows_numerics::Matrix3x2 { M11: k, M12: 0., M21: 0., M22: k, M31: x, M32: y };
             self.target.SetTransform(&place);
             self.brush.SetColor(&color(rgb, 1.));
-            for shape in &self.mark {
-                self.target.FillGeometry(shape, &self.brush, None);
+            self.target.FillGeometry(&self.ring, &self.brush, None);
+            if let Some(bead) = &bead {
+                self.brush.SetColor(&color(rgb, pose.opacity));
+                self.target.FillGeometry(bead, &self.brush, None);
+                self.brush.SetColor(&color(rgb, 1.));
             }
+            self.target.FillGeometry(&drop, &self.brush, None);
             self.target.SetTransform(&before);
         }
+        Ok(())
+    }
+
+    fn lockup(&self, ink: u32, pose: &Pose) -> Result<()> {
+        let size = MARK_EM * BRAND;
+        let k = size / 48.;
+        self.symbol(BRAND_X, BRAND_Y + LOWER_EM * BRAND - size / 2., size, visual::tone(0x9a4f1f, 0xd07a3e), pose)?;
+        let x = BRAND_X + REACH * k + GAP_EM * BRAND - self.brand.left;
+        let y = BRAND_Y - (self.brand.top + self.brand.baseline) / 2.;
+        unsafe {
+            self.brush.SetColor(&color(ink, 1.));
+            self.target.DrawTextLayout(windows_numerics::Vector2 { X: x, Y: y }, &self.brand.layout, &self.brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+        }
+        Ok(())
     }
 
     fn block(&self, r: D2D_RECT_F, radius: f32, rgb: u32, alpha: f32) {
@@ -551,8 +709,8 @@ impl Canvas {
             self.target
                 .Clear(Some(&color(tone(0xf3eee6, 0x14100d), 1.)));
         }
-        self.symbol(52., 46., 36., tone(0x9a4f1f, 0xd07a3e));
-        self.text("COROQ", &self.brand, rect(100., 42., 410., 44.), ink);
+        let pose = if self.still { REST } else { pose(elapsed.as_secs_f32()) };
+        self.lockup(ink, &pose)?;
         let title = t("warmTitle");
         let title = if title.split_whitespace().count() <= 4 { title.to_uppercase() } else { title.to_owned() };
         self.text(&title, &self.heading, rect(50., 132., 870., 72.), ink);
@@ -689,7 +847,7 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
             WICBitmapCacheOnLoad,
         )?;
         let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-        let scene = Canvas::on(factory.CreateWicBitmapRenderTarget(
+        let mut scene = Canvas::on(factory.CreateWicBitmapRenderTarget(
             &bitmap,
             &D2D1_RENDER_TARGET_PROPERTIES {
                 dpiX: 96.,
@@ -697,10 +855,20 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
                 ..Default::default()
             },
         )?)?;
+        scene.still = false;
         if let Some(window) = &window {
             let _ = ShowWindow(window.form.0, SW_SHOW);
         }
-        for (pct, done, seconds) in [(0, 0, 0), (40, 1101, 32), (100, 2752, 80)] {
+        let mut shots: Vec<(String, u32, u32, Duration)> = [(0, 0, 0), (40, 1101, 32), (100, 2752, 80)]
+            .into_iter()
+            .map(|(pct, done, seconds)| (format!("preload-{pct:03}.png"), pct, done, Duration::from_secs(seconds)))
+            .collect();
+        if let Ok(times) = std::env::var("COROQ_CAPTURE_MARK") {
+            for at in times.split(',').filter_map(|v| v.trim().parse::<f32>().ok()).filter(|v| (0.0..60.0).contains(v)) {
+                shots.push((format!("preload-mark-{:04}.png", (at * 1000.).round() as u32), 40, 1101, Duration::from_secs_f32(32. + at)));
+            }
+        }
+        for (name, pct, done, elapsed) in shots {
             scene.draw(
                 Progress {
                     done,
@@ -708,7 +876,7 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
                     failed: 0,
                 },
                 pct as f32 / 100.,
-                Duration::from_secs(seconds),
+                elapsed,
                 false,
                 false,
             )?;
@@ -728,7 +896,7 @@ pub(crate) fn capture_demo(folder: &std::path::Path) -> Result<()> {
             save_png(
                 &wic,
                 &bitmap,
-                &folder.join(format!("preload-{pct:03}.png")),
+                &folder.join(name),
                 960,
                 540,
             )?;

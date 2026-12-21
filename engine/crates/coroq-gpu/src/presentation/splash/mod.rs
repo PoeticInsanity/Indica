@@ -5,6 +5,7 @@ mod eta;
 mod gpu;
 mod hold;
 pub(crate) mod look;
+mod mark;
 mod text;
 
 pub use hold::{end_hold, is_holding};
@@ -16,7 +17,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
     DWM_TIMING_INFO, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
     DwmGetCompositionTimingInfo, DwmSetWindowAttribute,
@@ -93,13 +94,13 @@ pub fn open() {
 }
 
 #[cfg(feature = "overlay-shot")]
-pub(crate) fn shot(language: &str, scale: f32) -> Result<(String, u32, u32, Vec<u8>)> {
+pub(crate) fn shot(language: &str, scale: f32, at: f32) -> Result<(String, u32, u32, Vec<u8>)> {
     let language = text::Language::from_tag(language);
     let plain = matches!(language, text::Language::Ru | text::Language::ZhCn);
     let (width, height) = ((gpu::WIDTH_DIP * scale).round() as u32, (gpu::HEIGHT_DIP * scale).round() as u32);
     let (done, total) = (1873, 4096);
     let detail = language.detail(Stage::Shaders, done, total, Some(Duration::from_secs(48)), false);
-    let what = gpu::What { t: 1.0, pointer: (0.0, 0.0), stage: Stage::Shaders, done, total, detail: &detail, language };
+    let what = gpu::What { t: at, still: false, stage: Stage::Shaders, done, total, detail: &detail, language };
     let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, plain, &what)?;
     Ok((adapter, width, height, pixels))
 }
@@ -232,17 +233,12 @@ fn smooth(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-fn read_pointer(hwnd: HWND) -> (f32, f32) {
-    let (mut p, mut r) = (POINT::default(), RECT::default());
-    unsafe {
-        if GetCursorPos(&mut p).is_err() || GetWindowRect(hwnd, &mut r).is_err() {
-            return (0.0, 0.0);
-        }
-    }
-    let (hw, hh) = (((r.right - r.left) as f32 / 2.0).max(1.0), ((r.bottom - r.top) as f32 / 2.0).max(1.0));
-    let x = (p.x as f32 - (r.left as f32 + hw)) / hw;
-    let y = -(p.y as f32 - (r.top as f32 + hh)) / hh;
-    (x.clamp(-1.5, 1.5), y.clamp(-1.5, 1.5))
+fn still() -> bool {
+    let mut animate = windows::core::BOOL(1);
+    let read = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut animate).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    read.is_ok() && !animate.as_bool()
 }
 
 fn run() -> Result<()> {
@@ -260,18 +256,18 @@ fn run() -> Result<()> {
     let plain = matches!(language, text::Language::Ru | text::Language::ZhCn);
     let mut renderer = gpu::Renderer::new(hwnd, width as u32, height as u32, dpi as f32, warp, plain)?;
     let interval = sync_interval();
+    let still = still();
     tracing::info!(
         drawn_by = %gpu::describe(&renderer),
         width,
         height,
         dpi,
         interval,
+        still,
         language = ?language,
         "launch window: open"
     );
     let mut eta = eta::Eta::new();
-    let mut aim = (0.0f32, 0.0f32);
-    let mut last = Instant::now();
     let mut closing: Option<Instant> = None;
     let mut free_since: Option<Instant> = None;
     let mut prepared_since: Option<Instant> = None;
@@ -331,11 +327,6 @@ fn run() -> Result<()> {
         }
         let now = Instant::now();
         let t = began.get_or_insert(now).elapsed().as_secs_f32();
-        let dt = now.duration_since(last).as_secs_f32().min(0.25);
-        last = now;
-        let target = read_pointer(hwnd);
-        let k = 1.0 - 0.94f32.powf(dt * 60.0);
-        aim = (aim.0 + (target.0 - aim.0) * k, aim.1 + (target.1 - aim.1) * k);
         let left = eta.sample(t as f64, done, total);
         let by_costs = crate::pipeline::start_time_left();
         let (left, estimating) = if done < total {
@@ -356,7 +347,7 @@ fn run() -> Result<()> {
             }
             _ => {}
         }
-        renderer.draw(&gpu::What { t, pointer: aim, stage, done, total: shown, detail: &detail, language })?;
+        renderer.draw(&gpu::What { t, still, stage, done, total: shown, detail: &detail, language })?;
         renderer.present(interval)?;
         if frames == 0 {
             unsafe {
