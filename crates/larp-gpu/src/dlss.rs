@@ -698,6 +698,17 @@ pub fn rr_at_start() -> bool {
     rr_available() && asked_upscaler() == DLSS
 }
 
+/// Whether Ray Reconstruction is currently selected and healthy.
+pub fn rr_active() -> bool {
+    crate::rr::active()
+}
+
+/// Whether Ray Reconstruction is actually denoising (not in a sustained SR
+/// fallback).
+pub fn rr_denoising() -> bool {
+    crate::rr::denoising()
+}
+
 /// NGX's calls are not thread-safe: every one goes under this.
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -2410,6 +2421,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                     }
                     crate::rr::took(true);
                     crate::rr::eval_succeeded();
+                    crate::rr::note_denoise(true);
                 }
             } else {
                 if made || guides.converted {
@@ -2489,6 +2501,9 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             evaluated_reset = result.map_err(|result| once_failed("evaluating", result)).ok();
             if evaluated_reset.is_some() {
                 crate::rr::took(false);
+                if crate::rr::asked() {
+                    crate::rr::note_denoise(false);
+                }
             }
         }
 

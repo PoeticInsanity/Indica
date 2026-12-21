@@ -6,9 +6,9 @@ Publish the signed file as latest.json on the matching feed branch:
   stable       -> feed-stable
 
 Example:
-  python tools/indica-update/build-feed.py --channel experimental --version 0.2.0-exp.2 \
+  python tools/indica-update/build-feed.py --channel stable --version 0.1.2 \
     --build-id <build-id> --payload indica-payload.zip \
-    --payload-url https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.2/indica-payload.zip \
+    --payload-url https://github.com/PoeticInsanity/Indica/releases/download/v0.1.2/indica-payload.zip \
     --notes "Release notes" --key <signing-key-file> \
     --signer <indica-feed-signer.exe> --out latest.json
 """
@@ -43,7 +43,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     if args.version.startswith("v") or not VERSION_RE.match(args.version):
-        raise SystemExit("version must look like 0.2.0 or 0.2.0-exp.2 (no leading v)")
+        raise SystemExit("version must look like 0.1.2 or 0.2.0 (no leading v)")
     if args.channel == "stable" and "-" in args.version:
         raise SystemExit("stable feed must not publish a prerelease version")
     if not args.payload_url.startswith(PAYLOAD_PREFIX):

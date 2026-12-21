@@ -97,6 +97,7 @@ fn main() {
     println!("cargo:rerun-if-changed=icons/icon.png");
     // Release identity checked by scripts/build-release.ps1 (see apps/larp/build.rs).
     println!("cargo:rerun-if-env-changed=VODKA_BUILD_ID");
+    println!("cargo:rerun-if-env-changed=INDICA_UPDATE_CHANNEL");
     let id = env::var("VODKA_BUILD_ID").ok().filter(|v| !v.is_empty());
     println!("cargo:rustc-env=VODKA_BUILD_ID={}", id.as_deref().unwrap_or("dev"));
     println!("cargo:rerun-if-env-changed=VODKA_SOURCE_COMMIT");

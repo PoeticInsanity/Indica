@@ -8,7 +8,7 @@ No saves, configs, caches, logs, mod user data, trainer state, or secrets are
 read. The zip has fixed timestamps so identical inputs produce identical bytes.
 
 Example:
-  python tools/indica-update/build-payload.py --version 0.2.0-exp.2 \
+  python tools/indica-update/build-payload.py --version 0.1.2 \
     --runtime-exe target/release/vodka.exe --launcher-exe target/release/larp-launcher.exe \
     --shader-pack target/release/shader-replace --out indica-payload.zip
 """
@@ -40,7 +40,7 @@ def main() -> int:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     if not VERSION_RE.match(args.version):
-        raise SystemExit("version must look like 0.2.0 or 0.2.0-exp.2 (no leading v)")
+        raise SystemExit("version must look like 0.1.2 or 0.2.0 (no leading v)")
     runtime = pathlib.Path(args.runtime_exe)
     launcher = pathlib.Path(args.launcher_exe)
     shaders = pathlib.Path(args.shader_pack)

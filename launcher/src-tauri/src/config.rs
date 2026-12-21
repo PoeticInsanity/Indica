@@ -120,14 +120,16 @@ pub struct LaunchOptions {
     pub dstorage_cache_gb: Option<u64>,
     pub use_mfg_unlocker: bool,
     pub mfg_unlocker: PathBuf,
-    /// Indica 0.2.0 experiments/toggles (all opt-in; stock defaults unchanged).
+    /// Indica opt-in experiments/toggles (all opt-in; stock defaults unchanged).
     pub diag_enabled: bool,
     pub slow_submit: bool,
     pub aniso16: bool,
-    /// Ray Reconstruction native-denoiser mode: `stock`, `light`, or `raw`
-    /// (`raw` maps to LARP_RR_RAW=1 + LARP_RR_RAW_TITLE=beer, per LMB).
+    /// Ray Reconstruction denoiser selector: `stock`, `light`, or `raw`.
+    /// `light` and `raw` are reserved for the 0.2.0 Raw RR work and are inert
+    /// in 0.1.2; `stock` keeps Indica native filtering.
     pub rr_denoiser: String,
-    /// Raw Sun Shadow Reconstruction (`LARP_SUN_RR`), default off.
+    /// Raw Sun Shadow Reconstruction selector (`LARP_SUN_RR`). Reserved for
+    /// 0.2.0 and inert in 0.1.2; default off.
     pub sun_rr: bool,
     pub cpu_placement: String,
     pub list_priority: String,
@@ -1108,7 +1110,7 @@ mod tests {
         assert_eq!(loaded.launch.mip_bias, None);
         assert_eq!(loaded.launch.card_budget, None);
         assert_eq!(loaded.launch.dstorage_cache_gb, None);
-        assert_eq!(loaded.theme.preset, "ember");
+        assert_eq!(loaded.theme.preset, "indica");
         assert_eq!(loaded.theme.colors.len(), 1);
         assert_eq!(loaded.theme.colors["bg"], "#123abc");
         assert!(loaded.launch.rain_fix);

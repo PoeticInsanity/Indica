@@ -30,12 +30,12 @@ include!(concat!(env!("OUT_DIR"), "/shipped_shaders.rs"));
 
 pub(crate) const SHADOW_OD: &str = "nvidia-od/191ecaed66eea3b1.compute.dxil";
 
-// The Indica 0.2.0 shader pack: VODKA v0.9.0-rc.2 compiled replacements + the
+// The Indica shader pack: VODKA v0.9.0-rc.4 compiled replacements + the
 // Tequila 0.4.3 drop-ins + the rebuilt PR #3449 `34fb51b8a0312e82` shader.
 // Pin one digest over the sorted release manifest (name, NUL, binary SHA-256), including
 // the guarded variant. Regenerate with bundled_shader_fingerprint when shipping changed
 // replacements. Launcher-only builds never read Cargo's DXC outputs.
-const SHADER_PACK_SHA256: &str = "ac34f93c5d3d24b54b40bc925f066cf837153f299f09f34ab8ffc2c9dc74356e";
+const SHADER_PACK_SHA256: &str = "8d2dce50129c5f418f0b69b3993a93ca3c167d96246429b3df20a5f588c9c989";
 
 fn shader_fingerprint(dir: &Path, names: &[&str]) -> Result<String> {
     shader_fingerprint_with(dir, names, |_| None)

@@ -271,6 +271,13 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_INDICA_DIAG_CSV",
     // Opt-in submit-stage timing diagnostic; never changes a pipeline.
     "LARP_SLOW_SUBMIT_MS",
+    // Reserved Raw RR / Raw Sun switches from the 0.2.0 launcher. The 0.1.2
+    // runtime has no backend for them, so they must not change a pipeline's
+    // identity or invalidate prepared shaders.
+    "LARP_RR_DENOISER",
+    "LARP_RR_RAW",
+    "LARP_RR_RAW_TITLE",
+    "LARP_SUN_RR",
     "LARP_HDR_REFRESH",
     "LARP_COLOR_FILTER",
     "LARP_OVERLAY_THEME",
@@ -1278,6 +1285,18 @@ mod tests {
             .into_iter(),
         );
         assert_eq!(first, second);
+    }
+
+    #[test]
+    fn reserved_raw_rr_switches_do_not_key_shader_or_pipeline_settings() {
+        for name in ["LARP_RR_DENOISER", "LARP_RR_RAW", "LARP_RR_RAW_TITLE", "LARP_SUN_RR"] {
+            for value in ["0", "1", "stock", "light", "raw", "beer"] {
+                assert!(
+                    blob_env([(OsString::from(name), OsString::from(value))].into_iter()).is_empty(),
+                    "{name}={value}"
+                );
+            }
+        }
     }
 
     #[test]

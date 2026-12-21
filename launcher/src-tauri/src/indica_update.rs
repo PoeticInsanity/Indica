@@ -1,4 +1,4 @@
-//! Indica private signed update feed (0.2.0).
+//! Indica private signed update feed (0.1.2+).
 //!
 //! Channel is fixed at build time (`INDICA_UPDATE_CHANNEL`, default `stable`):
 //! `experimental` reads `latest.json` from the `feed-experimental` branch and
@@ -323,10 +323,10 @@ mod tests {
         let mut feed = Feed {
             schema: 1,
             channel: channel.into(),
-            version: "0.2.0-exp.2".into(),
+            version: "0.1.2".into(),
             build_id: "test-build".into(),
             notes: "Notes line 1\nline 2".into(),
-            payload_url: "https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.2/indica-payload.zip".into(),
+            payload_url: "https://github.com/PoeticInsanity/Indica/releases/download/v0.1.2/indica-payload.zip".into(),
             payload_sha256: "a".repeat(64),
             payload_size: 1234,
             published: "2026-12-20".into(),
@@ -347,7 +347,7 @@ mod tests {
 
     #[test]
     fn payload_urls_are_restricted() {
-        assert!(validate_payload_url("https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.2/indica-payload.zip", "https://raw.githubusercontent.com/x").is_ok());
+        assert!(validate_payload_url("https://github.com/PoeticInsanity/Indica/releases/download/v0.1.2/indica-payload.zip", "https://raw.githubusercontent.com/x").is_ok());
         assert!(validate_payload_url("https://example.com/evil.zip", "https://raw.githubusercontent.com/x").is_err());
         assert!(validate_payload_url("http://127.0.0.1:8765/payload.zip", "http://127.0.0.1:8765/latest.json").is_ok());
         assert!(validate_payload_url("http://example.com/evil.zip", "https://raw.githubusercontent.com/x").is_err());

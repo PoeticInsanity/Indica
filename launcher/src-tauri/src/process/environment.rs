@@ -314,8 +314,10 @@ fn build_for_adapter(
     } else {
         child.env_remove("LARP_ANISO_16");
     }
-    // Raw Reflections follows LMB's own launcher mapping: full raw chain plus
-    // the held title state, not the tuning-only RR_DENOISER=raw shortcut.
+    // Raw RR / Light / Raw Sun controls stay in the launcher UI so 0.1.2 is
+    // forward-compatible with the 0.2.0 Raw RR work, but this runtime has no
+    // backend for them. They are inert and listed as runtime-only in the
+    // pipeline manifest so changing them never invalidates prepared pipelines.
     match launch.rr_denoiser.as_str() {
         "light" => {
             child
@@ -583,7 +585,7 @@ fn build_for_adapter(
     if launch.weather_fix {
         child.env("LARP_WEATHER_FIX", "1");
     }
-    // Indica 0.2.0 opt-in experiments and preserved visual behavior.
+    // Indica opt-in experiments and preserved visual behavior.
     // Secondary sampler mip bias: v0.8.1 had it on by default; RC exposes it as
     // an opt-in switch, so keep the Indica look unless changed later by A/B.
     child.env("LARP_SECONDARY_MIP_BIAS", "1");

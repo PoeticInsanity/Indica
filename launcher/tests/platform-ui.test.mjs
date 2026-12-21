@@ -65,7 +65,7 @@ test('Indica About menu keeps custom credits and offers only signed update check
   assert.match(manualMenu, /About Indica/)
   assert.match(manualMenu, /A little poetry\. A little insanity\. A little Purple Haze\./)
   assert.match(manualMenu, /Poetic Insanity's launcher/)
-  assert.match(manualMenu, /Built on patched VODKA v0\.9\.0-rc\.2/)
+  assert.match(manualMenu, /Built on patched VODKA v0\.9\.0-rc\.4/)
   assert.match(manualMenu, /Indica updates are signed and verified/)
   assert.doesNotMatch(manualMenu, /check-update|previous-versions|install-update|Open releases/)
   s.boot.platform.updateMode = 'automatic'

@@ -60,6 +60,76 @@ pub(crate) fn menu_frame() -> bool {
     ready() && plain_for(on, LAST_TAKEN.load(Relaxed), Some(gap))
 }
 
+/// Consecutive Super Resolution fallbacks before native filter tuning treats RR
+/// as not denoising, and consecutive RR reconstructions before trusting it again.
+const RR_STOCK_AFTER_FALLBACKS: u32 = 4;
+const RR_RAW_AFTER_RECONSTRUCTIONS: u32 = 16;
+static RR_DENOISING: AtomicBool = AtomicBool::new(true);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RrDenoiseRuns {
+    denoising: bool,
+    fallbacks: u32,
+    reconstructions: u32,
+}
+
+impl RrDenoiseRuns {
+    const fn new() -> Self {
+        Self { denoising: true, fallbacks: 0, reconstructions: 0 }
+    }
+
+    fn evaluated(&mut self, reconstructed: bool) -> bool {
+        if reconstructed {
+            self.fallbacks = 0;
+            self.reconstructions = self.reconstructions.saturating_add(1);
+            if !self.denoising && self.reconstructions >= RR_RAW_AFTER_RECONSTRUCTIONS {
+                self.denoising = true;
+            }
+        } else {
+            self.reconstructions = 0;
+            self.fallbacks = self.fallbacks.saturating_add(1);
+            if self.denoising && self.fallbacks > RR_STOCK_AFTER_FALLBACKS {
+                self.denoising = false;
+            }
+        }
+        self.denoising
+    }
+}
+
+static RR_DENOISE_RUNS: Mutex<RrDenoiseRuns> = Mutex::new(RrDenoiseRuns::new());
+
+/// Records the outcome of one upscaler evaluation while RR was asked for:
+/// a successful RR reconstruction or a Super Resolution fallback.
+pub(crate) fn note_denoise(reconstructed: bool) {
+    let mut runs = RR_DENOISE_RUNS.lock().unwrap_or_else(|e| e.into_inner());
+    let was = runs.denoising;
+    let now = runs.evaluated(reconstructed);
+    RR_DENOISING.store(now, Relaxed);
+    if was != now {
+        if now {
+            tracing::info!(frames = runs.reconstructions, "DLSS Ray Reconstruction: denoising again");
+        } else {
+            tracing::info!(frames = runs.fallbacks, "DLSS Ray Reconstruction: sustained Super Resolution fallback; native denoiser tuning restored");
+        }
+    }
+}
+
+/// Whether RR is selected and healthy enough to count as active.
+pub fn active() -> bool {
+    ready()
+}
+
+/// Whether RR is actually denoising these frames, rather than sitting in a
+/// sustained Super Resolution fallback.
+pub fn denoising() -> bool {
+    ready() && RR_DENOISING.load(Relaxed)
+}
+
+fn reset_denoising() {
+    *RR_DENOISE_RUNS.lock().unwrap_or_else(|e| e.into_inner()) = RrDenoiseRuns::new();
+    RR_DENOISING.store(true, Relaxed);
+}
+
 static SWITCHES: AtomicU64 = AtomicU64::new(0);
 static HIT: Mutex<Option<(usize, u64)>> = Mutex::new(None);
 static VIEW: Mutex<Option<(View, u64)>> = Mutex::new(None);
@@ -83,6 +153,7 @@ pub fn ask(on: Option<bool>) {
         Some(true) => 2,
     };
     ASKED_OVERRIDE.store(code, Relaxed);
+    reset_denoising();
     if !asked() {
         release_guides();
     }
@@ -519,6 +590,7 @@ pub(crate) fn reset_guides(keep_frame: Option<u64>) {
     gbuffer::reset(keep_frame);
     if keep_frame.is_none() {
         crate::rrhit::invalidate();
+        reset_denoising();
     }
     let _ = HIT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
     let _ = VIEW.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
@@ -899,5 +971,19 @@ mod tests {
         for (actual, expected) in transformed.iter().zip([0.0f32, 0.0, 0.0, 1.0]) {
             assert!((actual - expected).abs() < 1e-5, "got {transformed:?}");
         }
+    }
+
+    #[test]
+    fn sustained_fallbacks_disable_denoising_until_rr_recovers() {
+        let mut runs = RrDenoiseRuns::new();
+        for _ in 0..RR_STOCK_AFTER_FALLBACKS {
+            assert!(runs.evaluated(false));
+        }
+        assert!(!runs.evaluated(false));
+        for _ in 0..RR_RAW_AFTER_RECONSTRUCTIONS - 1 {
+            assert!(!runs.evaluated(true));
+        }
+        assert!(runs.evaluated(true));
+        assert!(runs.evaluated(false));
     }
 }

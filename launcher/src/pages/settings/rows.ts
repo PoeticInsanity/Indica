@@ -141,7 +141,7 @@ export function renderSection(section: Section, filtering: boolean): string {
       return filtering ? '' : `<div class="version-view indica-about">
         <h2>Indica v${esc(state.boot.appVersion)} <span class="indica-badge">PRIVATE BUILD</span></h2>
         <p class="indica-tagline">“A little poetry. A little insanity. A little Purple Haze.”</p>
-        <p class="indica-credit">Poetic Insanity’s launcher · v${esc(state.boot.appVersion)} · VODKA v0.9.0-rc.2 base</p>
+        <p class="indica-credit">Poetic Insanity’s launcher · v${esc(state.boot.appVersion)} · VODKA v0.9.0-rc.4 base</p>
         <p class="indica-note">Private build for Poetic Insanity and authorized friends only. Not for distribution. Indica updates are signed and verified; they replace only managed files and keep your saves, settings, Kerosene theme and configuration.</p>
         <div class="version-actions">
           <button type="button" class="btn" data-action="check-update">${icons.refresh}${tx('Check for updates')}</button>

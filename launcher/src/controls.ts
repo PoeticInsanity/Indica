@@ -289,14 +289,14 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'rrDenoiser',
     label: 'Ray Reconstruction Denoiser (experimental)',
-    description: 'Stock keeps Indica native filtering. Light reduces native filtering while DLSS RR denoises. Raw Reflections bypasses native reflection denoising with the full LMB-style raw pipeline. Requires Ray Reconstruction and a restart.',
+    description: 'Stock keeps Indica native filtering. Light and Raw Reflections are reserved for the 0.2.0 Raw RR work and do nothing in 0.1.2. Requires Ray Reconstruction and a restart.',
     control: 'select',
     choices: [['stock', 'Stock'], ['light', 'Light'], ['raw', 'Raw Reflections']],
   },
   {
     key: 'sunRr',
     label: 'Raw Sun Shadow Reconstruction (experimental)',
-    description: 'Feeds raw sun-shadow trace inputs to DLSS Ray Reconstruction. Requires Ray Reconstruction and a restart. Off by default.',
+    description: 'Reserved for the 0.2.0 raw sun-shadow work and does nothing in 0.1.2. Off by default.',
     control: 'toggle',
   },
   {
@@ -323,7 +323,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'spotifyMod',
     label: 'Spotify Radio mod (optional)',
-    description: 'Loads the optional Spotify Radio plugin when enabled. Off by default; needs its files staged in the experimental folder.',
+    description: 'Loads the optional Spotify Radio plugin from mods/vi_radio.asi.off when enabled. Off by default; requires the plugin files.',
     control: 'toggle',
   },
   {

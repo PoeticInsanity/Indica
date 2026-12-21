@@ -40,7 +40,7 @@ function updateMenu(): string {
       <p>A little poetry. A little insanity. A little Purple Haze.</p>
       <p>Poetic Insanity's launcher · v${esc(state.boot.appVersion)} · private build</p>
       <p>Private build for Poetic Insanity and authorized friends only. Not for distribution.</p>
-      <p>Built on patched VODKA v0.9.0-rc.2. Indica updates are signed and verified.</p>
+      <p>Built on patched VODKA v0.9.0-rc.4. Indica updates are signed and verified.</p>
       ${state.boot.platform?.updateMode === 'manual' ? '' : `
       <button type="button" data-action="review-update" id="menu-update" hidden></button>
       <button type="button" data-action="check-update" id="menu-check">${icons.refresh}${tx('Check for updates')}</button>
