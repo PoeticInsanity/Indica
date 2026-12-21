@@ -92,7 +92,7 @@ impl Pass {
         previous: Option<&Frame>,
         dispatch: impl FnOnce(&ffx::Header) -> u32,
     ) -> u32 {
-        let slot = now.index as usize & 1;
+        let slot = now.slot();
         let [w, h] = now.size;
         let run = |(root, pipeline): &Kernel, table: &ID3D12DescriptorHeap, words: &[u32]| unsafe {
             list.SetDescriptorHeaps(&[Some(table.clone())]);

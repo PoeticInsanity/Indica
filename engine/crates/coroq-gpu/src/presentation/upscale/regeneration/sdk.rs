@@ -209,7 +209,7 @@ pub(super) fn evaluate(
         projection: now.matrices.view_to_clip,
         bounds: now.bounds,
         size: now.size,
-        frame: now.index as u32,
+        frame: now.serial,
         flags: LINEAR_ALBEDO | if previous.is_none() { RESET } else { 0 },
     };
     dispatch(&d.header)

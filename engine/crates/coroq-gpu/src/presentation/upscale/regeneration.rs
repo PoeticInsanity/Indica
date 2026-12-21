@@ -18,6 +18,8 @@ static PROVIDER: OnceLock<(u32, String)> = OnceLock::new();
 static FAILED: AtomicBool = AtomicBool::new(false);
 static LAST: AtomicU64 = AtomicU64::new(0);
 
+const PRESENT_SLACK: u64 = 2;
+
 fn supports(vendor: u32, device: u32, win11: bool, sm66: bool) -> bool {
     crate::pipeline::is_rdna4(vendor, device) && win11 && sm66
 }
@@ -52,7 +54,7 @@ pub fn failed() -> bool {
 
 pub fn running() -> bool {
     let last = LAST.load(Relaxed);
-    watching() && last != 0 && crate::submission::frame::current().saturating_sub(last) <= 1
+    watching() && last != 0 && crate::submission::frame::current().saturating_sub(last) <= PRESENT_SLACK
 }
 
 pub(super) fn prepare() {
@@ -104,22 +106,36 @@ struct Frame {
     bounds: [f32; 2],
     jitter: [f32; 2],
     index: u64,
+    serial: u32,
     size: [u32; 2],
 }
 
 impl Frame {
+    fn slot(&self) -> usize {
+        self.serial as usize & 1
+    }
+
     fn follows(&self, before: &Self) -> bool {
         let travel: f32 = (0..3)
             .map(|i| (self.position[i] - before.position[i]).powi(2))
             .sum();
-        let facing: f32 = (0..3)
-            .map(|i| self.matrices.forward[i] * before.matrices.forward[i])
-            .sum();
-        before.index.checked_add(1) == Some(self.index)
+        let facing = |axis: usize| -> f32 {
+            self.matrices.world_to_view[..3]
+                .iter()
+                .zip(&before.matrices.world_to_view)
+                .map(|(now, old)| now[axis] * old[axis])
+                .sum()
+        };
+        let close = |now: f32, old: f32, by: f32| (now / old - 1.0).abs() < by;
+        self.index.checked_sub(before.index).is_some_and(|gap| gap <= PRESENT_SLACK)
             && self.size == before.size
-            && self.matrices.view_to_clip == before.matrices.view_to_clip
-            && travel <= 9.0
-            && facing > 0.996
+            && travel < 25.0
+            && facing(1) > 0.94
+            && facing(2) > 0.94
+            && (0..2).all(|i| {
+                close(self.matrices.view_to_clip[i][i], before.matrices.view_to_clip[i][i], 0.05)
+                    && close(self.bounds[i], before.bounds[i], 0.01)
+            })
     }
 }
 
@@ -142,6 +158,7 @@ pub(super) struct Stage {
     pipeline: Option<Arc<Pipeline>>,
     building: Option<Receiver<Result<Arc<Pipeline>, String>>>,
     previous: Option<Frame>,
+    serial: u32,
     evaluations: u64,
     corrections: u64,
 }
@@ -256,6 +273,7 @@ impl Stage {
             bounds: [camera.near.min(camera.far), camera.near.max(camera.far)],
             jitter: input.jitter,
             index: crate::submission::frame::current(),
+            serial: self.serial,
             size: d.render,
         };
         let previous = before
@@ -291,7 +309,7 @@ impl Stage {
         };
         let tables = match pipeline
             .pass
-            .tables(device, &inputs, now.index as usize & 1)
+            .tables(device, &inputs, now.slot())
         {
             Ok(tables) => tables,
             Err(e) => {
@@ -317,7 +335,70 @@ impl Stage {
         let output = previous
             .is_some()
             .then(|| ffx::resource(&pipeline.pass.output, ffx::STATE_COMPUTE_READ));
+        self.serial = self.serial.wrapping_add(1);
         self.previous = Some(now);
         output
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(index: u64, yaw: f32, roll: f32, x: f32, fov: f32, planes: [f32; 2]) -> Frame {
+        let (s, c) = yaw.to_radians().sin_cos();
+        let (rs, rc) = roll.to_radians().sin_cos();
+        let (right, up, back) = ([c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]);
+        let turn = |a: [f32; 3], b: [f32; 3], u: f32, v: f32| -> [f32; 4] {
+            std::array::from_fn(|i| if i < 3 { a[i] * u + b[i] * v } else { 0.0 })
+        };
+        let camera = dlssfg::Camera {
+            matrix: [turn(right, up, rc, rs), turn(up, right, rc, -rs), turn(back, up, 1.0, 0.0), [x, 20.0, 30.0, 1.0]],
+            near: planes[0],
+            far: planes[1],
+            fov_degrees: fov,
+            aspect: 16.0 / 9.0,
+        };
+        Frame {
+            matrices: rr::matrices(&camera, planes, fov.to_radians(), true).expect("a camera"),
+            position: [x, 20.0, 30.0],
+            bounds: planes,
+            jitter: [0.0; 2],
+            index,
+            serial: 0,
+            size: [2560, 1440],
+        }
+    }
+
+    const PLANES: [f32; 2] = [0.1, 5000.0];
+
+    #[test]
+    fn the_history_outlives_the_present_count_s_slack() {
+        let before = frame(100, 0.0, 0.0, 10.0, 60.0, PLANES);
+        for (now, keeps) in [(99, false), (100, true), (101, true), (102, true), (103, false)] {
+            assert_eq!(frame(now, 0.0, 0.0, 10.0, 60.0, PLANES).follows(&before), keeps, "{now}");
+        }
+    }
+
+    #[test]
+    fn a_fast_turn_or_a_zoom_step_keeps_the_history_and_a_cut_drops_it() {
+        let before = frame(100, 0.0, 0.0, 10.0, 60.0, PLANES);
+        let next = |yaw, roll, x, fov, planes| frame(101, yaw, roll, x, fov, planes).follows(&before);
+        assert!(next(15.0, 0.0, 10.0, 60.0, PLANES));
+        assert!(next(0.0, 15.0, 10.0, 60.0, PLANES));
+        assert!(next(0.0, 0.0, 14.0, 60.0, PLANES));
+        assert!(next(0.0, 0.0, 10.0, 61.5, PLANES));
+        assert!(!next(25.0, 0.0, 10.0, 60.0, PLANES));
+        assert!(!next(0.0, 25.0, 10.0, 60.0, PLANES));
+        assert!(!next(0.0, 0.0, 16.0, 60.0, PLANES));
+        assert!(!next(0.0, 0.0, 10.0, 70.0, PLANES));
+        assert!(!next(0.0, 0.0, 10.0, 60.0, [0.2, 5000.0]));
+    }
+
+    #[test]
+    fn another_render_size_drops_the_history() {
+        let before = frame(100, 0.0, 0.0, 10.0, 60.0, PLANES);
+        let now = Frame { size: [1920, 1080], ..frame(101, 0.0, 0.0, 10.0, 60.0, PLANES) };
+        assert!(!now.follows(&before));
     }
 }
