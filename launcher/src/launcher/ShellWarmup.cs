@@ -375,27 +375,6 @@ internal sealed partial class Shell {
         RefreshWarm();
         Go("warmup");
     }
-    Border prepPill;
-    ScaleTransform prepFill;
-    TextBlock prepPercent;
-    UIElement PrepPill() {
-        prepPill = new Border { Margin = new Thickness(0,5,0,0), Visibility = Visibility.Collapsed };
-        prepFill = null; prepPercent = null;
-        if (warmGame == null) return prepPill;
-        prepPill.Visibility = Visibility.Visible;
-        var head = new DockPanel();
-        prepPercent = Text(WarmPercent(),11,P("AccentLine")); prepPercent.FontFamily = Mono; prepPercent.Margin = new Thickness(8,0,0,0);
-        DockPanel.SetDock(prepPercent,Dock.Right); head.Children.Add(prepPercent);
-        var bar = Theme.ClipRound(new Grid { Height = Tokens.Number("send.pillBar"), VerticalAlignment = VerticalAlignment.Center },"bar");
-        bar.Children.Add(new Border { Background = P("Edge") });
-        prepFill = new ScaleTransform(WarmFraction(),1);
-        bar.Children.Add(new Border { Background = pal.Gradient("progress"), RenderTransform = prepFill, RenderTransformOrigin = new Point(0,0.5) });
-        head.Children.Add(bar);
-        prepPill.Child = head;
-        prepPill.ToolTip = T("prepPill");
-        AutomationProperties.SetName(prepPill,T("prepPill") + " " + WarmPercent());
-        return prepPill;
-    }
     double WarmFraction() {
         if (WarmSnapshot.Live) {
             if (warmReading || warmChecking || warmValue.Total <= 0) return 0;
@@ -918,12 +897,10 @@ internal sealed partial class Shell {
     void RefreshWarm() {
         if (working || stage == null) return;
         if (page == "warmup" || page == "details" || page == "library") RenderPage(false);
-        if (layout != null) { layout.Children.RemoveAt(0); layout.Children.Insert(0,Rail()); }
+        RefreshRail();
     }
     void UpdateWarm() {
-        if (navWarmBadge != null) navWarmBadge.Text = WarmPercent();
-        if (prepPercent != null) prepPercent.Text = WarmPercent();
-        if (prepFill != null) Motion.To(prepFill,ScaleTransform.ScaleXProperty,WarmFraction(),400);
+        UpdateStatus();
         foreach (var said in warmPercents) said.Text = T("prepPill") + " " + WarmPercent();
         if (warmRow == null) return;
         double fraction = WarmFraction();

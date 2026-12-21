@@ -26,7 +26,8 @@ internal sealed partial class Shell {
             shell.Show();
             try {
                 PumpUntil(() => shell.maximizeButton != null && shell.maximizeButton.IsVisible && shell.maximizeButton.ActualWidth > 0,10000,"the main window's caption buttons");
-                cases += SnapCase(shell,shell.FrameSnap,shell.closeButton,new Palette(shell.dark)["Hover"],new Palette(shell.dark)["Edge"],
+                Func<string,Color> tone = key => ((SolidColorBrush)shell.Resources[key]).Color;
+                cases += SnapCase(shell,shell.FrameSnap,shell.closeButton,tone("CaptionWash"),tone("CaptionPress"),
                     () => shell.maximizeButton,() => AutomationName(shell.maximizeButton),shell.T("windowMaximize"),shell.T("windowRestore"),"main window",need);
             } finally { shell.Close(); }
 

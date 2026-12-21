@@ -465,20 +465,7 @@ internal sealed partial class Shell {
     UIElement LockedSegments(string name,string[] labels,int selected,string[] reasons,Action<int> changed,bool enabled,bool respectAvailability = false) {
         if (respectAvailability && AdapterSettings.Enabled)
             selected = AdapterSettings.AvailablePick(selected,reasons);
-        var row = new WrapPanel { Orientation = Orientation.Horizontal };
-        string group = "seg" + Guid.NewGuid().ToString("N");
-        for (int i = 0; i < labels.Length; i++) {
-            int index = i;
-            bool locked = reasons != null && i < reasons.Length && reasons[i] != null && i != selected;
-            var option = new RadioButton { Style = S("Segment"), Content = labels[i], GroupName = group, IsChecked = i == selected, IsEnabled = !locked };
-            if (locked) {
-                option.ToolTip = reasons[i]; ToolTipService.SetShowOnDisabled(option,true);
-                AutomationProperties.SetHelpText(option,reasons[i]);
-            }
-            option.Checked += delegate { Guard(delegate { changed(index); }); };
-            row.Children.Add(option);
-        }
-        return SegmentFrame(name,row,enabled);
+        return Segmented(name,labels,selected,changed,enabled,off:reasons);
     }
 
     void ClearLogsRow(Panel card) {
@@ -597,15 +584,17 @@ internal sealed partial class Shell {
         if (pressed == 0) return;
         padLast = true; UpdateSearchHint();
         var focused = Keyboard.FocusedElement as UIElement;
-        if ((pressed & 0x0020) != 0 && SearchablePage) { OpenSettingsSearch(true); return; }
+        bool free = pageHeld == 0;
+        if (!free && !TopLayer.Face.IsKeyboardFocusWithin && !DropdownOpen(focused)) { FocusIn(TopLayer); focused = Keyboard.FocusedElement as UIElement; }
+        if ((pressed & 0x0020) != 0 && free && SearchablePage) { OpenSettingsSearch(true); return; }
         if ((pressed & 0x0001) != 0) Move(focused,FocusNavigationDirection.Up);
         if ((pressed & 0x0002) != 0) Move(focused,FocusNavigationDirection.Down);
         if ((pressed & 0x0004) != 0) Move(focused,FocusNavigationDirection.Left);
         if ((pressed & 0x0008) != 0) Move(focused,FocusNavigationDirection.Right);
         if ((pressed & 0x1000) != 0) Press(focused);
         if ((pressed & 0x2000) != 0) Back(focused);
-        if ((pressed & 0x0100) != 0) NextSection(-1);
-        if ((pressed & 0x0200) != 0) NextSection(1);
+        if ((pressed & 0x0100) != 0 && free) NextSection(-1);
+        if ((pressed & 0x0200) != 0 && free) NextSection(1);
     }
     void Move(UIElement focused,FocusNavigationDirection direction) {
         var combo = focused as ComboBox;
@@ -635,6 +624,7 @@ internal sealed partial class Shell {
     void Back(UIElement focused) {
         var combo = focused as ComboBox;
         if (combo != null && combo.IsDropDownOpen) { combo.IsDropDownOpen = false; return; }
+        if (tour == null && CloseTop()) return;
         var source = PresentationSource.FromVisual(this);
         if (source == null) return;
         var e = new KeyEventArgs(Keyboard.PrimaryDevice,source,0,Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };

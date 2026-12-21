@@ -44,7 +44,7 @@ internal sealed partial class Shell {
 
         internal BlindCard(BlindView view,Thickness inset,WrapPanel buttons) {
             blind = view; padding = inset; actions = buttons;
-            Margin = new Thickness(DialogRoom / 2,0,DialogRoom / 2,0);
+            Margin = new Thickness(16,0,16,0);
         }
 
         static double HeightExcept(StackPanel stack,UIElement except,double width) {

@@ -62,7 +62,6 @@ internal sealed partial class Shell : Window {
         home = folder; prefs = preferences;
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
         if (!demo) SettingsWriteLock.Said = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); };
-        StreamLog("COROQ_SAVE_LIST_THEME=" + (saveListTheme ? "1" : "0"));
         if (CliRun == null) StreamLog("COROQ_BLIND_WIDE=" + (blindWide ? "1" : "0"));
         if (Hardware.Enabled) hardware = demo ? Hardware.Sample() : Hardware.Cached(home);
         NvProfile.RamBytes = hardware != null ? hardware.ram : (long?)null;
@@ -104,11 +103,8 @@ internal sealed partial class Shell : Window {
             ClearNoticeIfApplied();
             DetectHardware();
         };
-        var assembly = Assembly.GetExecutingAssembly();
-        using (var stream = assembly.GetManifestResourceStream("controls.xaml"))
-        using (var reader = new StreamReader(stream))
-            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Theme.Xaml(reader.ReadToEnd(),assembly.GetName().Name)));
-        using (var stream = assembly.GetManifestResourceStream("coroq.ico"))
+        LoadStyles();
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("coroq.ico"))
             if (stream != null) { var icon = BitmapFrame.Create(stream,BitmapCreateOptions.None,BitmapCacheOption.OnLoad); icon.Freeze(); Icon = icon; }
         if (!demo) ShareLanguage();
         Title = "Coroq";
@@ -134,7 +130,7 @@ internal sealed partial class Shell : Window {
         PreviewKeyDown += Keys;
         PreviewTextInput += (s,e) => {
             if (!padSending) padLast = false;
-            if (OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }
+            if (pageHeld == 0 && OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }
         };
         PreviewMouseWheel += (s,e) => {
             if (bindAction < 0 || !(page == "settings" || page == "details")) return;
@@ -149,6 +145,7 @@ internal sealed partial class Shell : Window {
             bool tall = view.Height >= 960, wide = WideView; double max = ContentMax;
             view = new Size(ActualWidth,ActualHeight);
             if ((tall != view.Height >= 960 || wide != WideView || max != ContentMax) && !Locked && stage != null) RenderPage(false);
+            else if (pageFit != null) pageFit();
         };
         Closing += (s,e) => {
             if (warmGame != null && !working) { warmSkip = true; warmQueue.Clear(); closeAfterWarmup = true; e.Cancel = true; return; }
@@ -164,6 +161,7 @@ internal sealed partial class Shell : Window {
         DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(FitToWorkArea),DispatcherPriority.Background); TourRescaled(); };
         SystemEvents.UserPreferenceChanged += ThemeChanged;
         Closed += delegate { SystemEvents.UserPreferenceChanged -= ThemeChanged; if (sharedWatch != null) sharedWatch.Dispose(); PresenceStop(); };
+        Activated += delegate { SettleFocus(); };
         if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); };
         if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); LookForForeign(false); }; }
         Draw();
@@ -271,7 +269,21 @@ internal sealed partial class Shell : Window {
     internal static bool SystemDark() {
         return Convert.ToInt32(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","AppsUseLightTheme",1) ?? 1) == 0;
     }
-    bool ThemeDark() { return prefs.theme == "dark" || (prefs.theme == "system" && SystemDark()); }
+    string drawnFor;
+    bool ThemeDark() { return Materials.Contrast ? Materials.ContrastDark : prefs.theme == "dark" || (prefs.theme == "system" && SystemDark()); }
+    bool stylesCalm;
+    void LoadStyles() {
+        Motion.Asked = prefs.reduceMotion;
+        bool calm = Motion.Calm;
+        if (Resources.MergedDictionaries.Count > 0 && calm == stylesCalm) return;
+        stylesCalm = calm;
+        var assembly = Assembly.GetExecutingAssembly();
+        using (var stream = assembly.GetManifestResourceStream("controls.xaml"))
+        using (var reader = new StreamReader(stream)) {
+            var styles = (ResourceDictionary)XamlReader.Parse(Theme.Xaml(reader.ReadToEnd(),assembly.GetName().Name));
+            Resources.MergedDictionaries.Clear(); Resources.MergedDictionaries.Add(styles);
+        }
+    }
     void Chrome() {
         var hwnd = new WindowInteropHelper(this).Handle;
         if (hwnd == IntPtr.Zero) return;
@@ -279,15 +291,15 @@ internal sealed partial class Shell : Window {
         WindowFrame.Reduced = prefs.solidPanels;
         var colors = new Palette(dark);
         bool wanted = !Motion.Still && !Product.TestHeadless && !keepOffScreen;
-        windowGlass = WindowFrame.Glass(this,frameChrome,wanted && !Materials.Opaque,colors["Rail"]);
-        WindowFrame.Dress(hwnd,dark,windowGlass ? (Color?)null : colors["Rail"],colors["Rail"],windowGlass ? (Color?)null : colors["Ink"]);
+        windowGlass = WindowFrame.Glass(this,frameChrome,wanted && !Materials.Opaque,colors["Window"]);
+        WindowFrame.Dress(hwnd,dark,windowGlass ? (Color?)null : colors["Window"],colors["Window"],windowGlass ? (Color?)null : colors["Ink"]);
         PaintRail();
     }
     bool windowGlass;
-    Brush RailFill { get { return windowGlass && pal != null ? (Brush)Palette.Solid(pal.Glass("window.tint")) : P("Rail"); } }
+    Brush RailFill { get { return windowGlass && pal != null ? (Brush)Palette.Solid(pal.Glass("window.tint")) : P("Window"); } }
     void PaintRail() {
         if (pal == null) return;
-        Background = windowGlass ? Brushes.Transparent : P("Rail");
+        Background = windowGlass ? Brushes.Transparent : P("Window");
         if (root != null) root.Background = RailFill;
     }
     void FitToWorkArea() {
@@ -310,9 +322,8 @@ internal sealed partial class Shell : Window {
     }
     void ThemeChanged(object sender,UserPreferenceChangedEventArgs e) {
         Dispatcher.BeginInvoke(new Action(delegate {
-            ApplySaveListTemplate(saveFilesList,SystemParameters.HighContrast);
-            ApplySaveListTemplate(historyList,SystemParameters.HighContrast);
-            if (dark != ThemeDark()) { dark = ThemeDark(); Chrome(); if (!Locked) Draw(); }
+            if (dark != ThemeDark() || drawnFor != Materials.Seen) { dark = ThemeDark(); Chrome(); if (!Locked) Draw(); }
+            else if (stylesCalm != Motion.Calm && !Locked) Draw();
         }));
     }
 
@@ -339,35 +350,6 @@ internal sealed partial class Shell : Window {
             if (toastHost != null && pal != null) Toast(T("failedTitle"),locale.Error(ex),"error");
             else GlassDialog.Show(this,dark,GlassDialog.Tone.Warning,GlassDialog.Words.Of(locale.Error(ex),T("ok")));
         }
-    }
-    void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null) {
-        if (overlay == null) return;
-        var shade = new Grid { Background = P("Shade") };
-        StackPanel stack;
-        var card = FloatingCard(480,danger ? "Danger" : "Accent",out stack);
-        var head = new DockPanel();
-        var tile = IconTile(danger ? "\uE7BA" : Icons.Of("circle-question-mark"),danger ? "Danger" : "Accent",40);
-        tile.Margin = new Thickness(0,0,16,0); tile.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(tile,Dock.Left); head.Children.Add(tile);
-        var words = new StackPanel();
-        words.Children.Add(Heading(title,SectionTitleSize,P("Ink")));
-        if (!String.IsNullOrEmpty(message)) { var m = Text(message,14,P("Muted")); m.Margin = new Thickness(0,6,0,0); words.Children.Add(m); }
-        head.Children.Add(words);
-        stack.Children.Add(head);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,24,0,0) };
-        bool wasEnabled = layout.IsEnabled;
-        Action close = delegate { overlay.Children.Remove(shade); if (!Locked) layout.IsEnabled = wasEnabled; };
-        var cancel = Btn(keep ?? T("cancel"),delegate { close(); if (no != null) no(); },"Button");
-        var ok = Btn(confirm,delegate { close(); yes(); },danger ? "DangerStyle" : "Primary",glyph ?? (danger ? "\uE74D" : "\uE73E"));
-        ok.Margin = new Thickness(10,0,0,0);
-        buttons.Children.Add(cancel); buttons.Children.Add(ok);
-        stack.Children.Add(buttons);
-        shade.Children.Add(card);
-        shade.PreviewKeyDown += (s,e) => { if (e.Key == Key.Escape) { close(); e.Handled = true; } };
-        AutomationProperties.SetName(card,title);
-        layout.IsEnabled = false;
-        overlay.Children.Add(shade);
-        Motion.Enter(card,12,0,200);
-        Dispatcher.BeginInvoke(new Action(delegate { (danger ? cancel : ok).Focus(); }),DispatcherPriority.Input);
     }
     Button Btn(string caption,Action act,string style = "Button",string glyph = null) {
         var button = new Button { Style = S(style) };
@@ -428,8 +410,7 @@ internal sealed partial class Shell : Window {
     FrameworkElement Dot(Brush color,bool large = false) { return Theme.Dot(color,large); }
     StackPanel Card(Panel parent,string title,string hint = null,UIElement action = null) {
         var shell = new Grid { Margin = new Thickness(0,0,0,Columns.CardGap), Tag = Columns.Card };
-        shell.Children.Add(new Glass { Role = "card" });
-        var face = new Plate { Role = "card", Padding = new Thickness(24,20,24,12) };
+        var face = new Plate { Role = "pane", Fill = P("Pane"), Stroke = P("PaneEdge"), StrokeThickness = 1, Padding = new Thickness(20,18,20,10) };
         var stack = new StackPanel();
         if (title != null) {
             var head = new DockPanel { Margin = new Thickness(0,0,0,hint == null ? 4 : 4) };
@@ -477,18 +458,18 @@ internal sealed partial class Shell : Window {
     Button Add(WrapPanel actions,Button b) { b.Margin = new Thickness(0,0,10,8); actions.Children.Add(b); return b; }
     Border SegmentFrame(string name,Panel row,bool enabled) {
         Border track = SegmentTrack.Enabled ? new SegmentTrack() : new Border();
-        track.Background = P("Field"); track.BorderBrush = P("Edge"); track.BorderThickness = new Thickness(1); track.CornerRadius = Theme.Round("segment");
+        track.Background = P("Hollow"); track.CornerRadius = Theme.Round("segment");
         track.Padding = new Thickness(3); track.HorizontalAlignment = HorizontalAlignment.Left; track.IsEnabled = enabled;
         track.SizeChanged += delegate {
             var first = row.Children.Count > 0 ? row.Children[0] as FrameworkElement : null;
-            if (first != null && first.ActualHeight > 0) track.CornerRadius = Theme.RoundCapsule(first.ActualHeight + 8);
+            if (first != null && first.ActualHeight > 0) track.CornerRadius = Theme.RoundCapsule(first.ActualHeight + 6);
         };
         AutomationProperties.SetName(track,name);
         track.Child = row;
         return track;
     }
-    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] marks = null,string[] notes = null,bool wrap = true) {
-        Panel row = wrap ? (Panel)new WrapPanel { Orientation = Orientation.Horizontal } : new StackPanel { Orientation = Orientation.Horizontal };
+    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] marks = null,string[] notes = null,bool wrap = true,string[] off = null) {
+        var row = new SegmentRow { Wraps = wrap };
         string group = "seg" + Guid.NewGuid().ToString("N");
         for (int i = 0; i < labels.Length; i++) {
             int index = i;
@@ -497,6 +478,7 @@ internal sealed partial class Shell : Window {
                 GroupName = group, IsChecked = i == selected };
             if (mark != null) { AutomationProperties.SetName(option,labels[i] + ", " + MarkName(mark)); option.ToolTip = MarkName(mark) + "\n" + T("consoleMarksHint"); }
             else if (note != null) AutomationProperties.SetName(option,labels[i] + ", " + note);
+            if (i != selected) Unavailable(option,off,i);
             option.Checked += delegate { Guard(delegate { changed(index); }); };
             row.Children.Add(option);
         }
@@ -537,7 +519,7 @@ internal sealed partial class Shell : Window {
     CheckBox Switch(string name,bool on,bool enabled,Action<bool> changed) {
         var check = new CheckBox { Style = S("Switch"), IsChecked = on, IsEnabled = enabled };
         AutomationProperties.SetName(check,name);
-        check.Click += delegate { Guard(delegate { changed(check.IsChecked == true); }); };
+        check.Click += delegate { SlideKnob(check); Guard(delegate { changed(check.IsChecked == true); }); };
         return check;
     }
     double ContentMax { get { return view.Width >= 3200 ? 2400 : 2000; } }
@@ -719,21 +701,22 @@ internal sealed partial class Shell : Window {
     void Draw() {
         CloseTour(false);
         navigation.Clear();
+        LoadStyles();
+        drawnFor = Materials.Seen;
         pal = new Palette(dark); pal.Publish(Resources); Resources["MonoFace"] = Mono; FontFamily = TextFace;
         Language = XmlLanguage.GetLanguage(locale.Culture.IetfLanguageTag);
         Materials.Reduced = prefs.solidPanels; WindowFrame.Reduced = prefs.solidPanels; GlassDialog.Preferred = dark;
-        Background = windowGlass ? Brushes.Transparent : P("Rail");
+        Background = windowGlass ? Brushes.Transparent : P("Window");
         root = new Grid { Background = RailFill, Margin = frameInset }; Content = root;
         Glass.SetDark(root,dark);
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(TopBarHeight) });
-        root.RowDefinitions.Add(new RowDefinition());
-        layout = new Grid(); Grid.SetRow(layout,1);
+        layers.Clear(); focusOwed = null;
+        layout = new Grid();
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(RailWidth) });
         layout.ColumnDefinitions.Add(new ColumnDefinition());
         layout.Children.Add(Rail());
-        var surface = new Grid { Background = P("Base") }; Grid.SetColumn(surface,1);
-        Seam(surface);
+        var surface = new Grid { Background = P("Page"), ClipToBounds = true }; Grid.SetColumn(surface,1);
         surface.Children.Add(Ambient());
+        surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
         var main = new Grid();
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition());
@@ -743,17 +726,16 @@ internal sealed partial class Shell : Window {
         surface.Children.Add(main);
         layout.Children.Add(surface);
         root.Children.Add(layout);
-        overlay = new Grid(); Grid.SetRowSpan(overlay,2); root.Children.Add(overlay);
-        toastHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0,0,40,24), Width = 380 };
-        Grid.SetRowSpan(toastHost,2);
+        overlay = new Layers { Raised = LayerUp, Dropped = LayerDown }; root.Children.Add(overlay);
+        toastHost = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(RailWidth + 16,TopBarHeight + 18,16,0) };
         root.Children.Add(toastHost);
-        root.Children.Add(TopBar());
+        root.Children.Add(CaptionButtons());
         RenderPage(false);
         UpdateStatus();
     }
     UIElement Ambient() {
         var host = new Grid { IsHitTestVisible = false, ClipToBounds = true };
+        if (Materials.Contrast) return host;
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);
         foreach (Dictionary<string,object> glow in (System.Collections.ArrayList)Tokens.Get(dark ? "gradient.sky.glows" : "gradient.skyLight.glows")) {
             var c = Tokens.Color((string)glow["color"]);
@@ -767,15 +749,17 @@ internal sealed partial class Shell : Window {
         }
         return host;
     }
-    internal const double RailWidth = 232;
-    internal const int RailGames = 5;
+    internal const double RailWidth = 224;
+    internal const int RailGames = 12;
     string railSelected;
-    bool navSetting;
+    bool navSetting, railSetup;
     readonly List<Tuple<string,Border,string>> railCovers = new List<Tuple<string,Border,string>>();
+    sealed class RailLine { internal GameEntry Game; internal RadioButton Item; internal FrameworkElement Row; internal Border Dot; internal TextBlock Words; }
+    readonly List<RailLine> railLines = new List<RailLine>();
     static string GameKey(GameEntry g) { return "game:" + g.path; }
     List<GameEntry> RailList() {
         var list = Library.View(prefs.library,prefs.sort,"",locale.Culture).Take(RailGames).ToList();
-        foreach (var keep in new[]{ warmGame, page == "details" ? current : null }) {
+        foreach (var keep in new[]{ playing ? playGame : null, warmGame, page == "details" ? current : null }) {
             if (keep == null || list.Contains(keep) || !prefs.library.Contains(keep)) continue;
             if (list.Count >= RailGames) list.RemoveAt(list.Count - 1);
             list.Add(keep);
@@ -786,61 +770,68 @@ internal sealed partial class Shell : Window {
         if (page != "details") return page;
         return current != null && games.Contains(current) ? GameKey(current) : "library";
     }
+    partial void SetupRail(Panel steps,Panel foot);
     UIElement Rail() {
-        railCovers.Clear(); navigation.Clear();
+        railCovers.Clear(); navigation.Clear(); railLines.Clear();
+        railSetup = page == "setup";
         var games = RailList();
         railSelected = RailKey(games);
-        var rail = new Grid { Background = Brushes.Transparent };
-        var dock = new DockPanel();
-        var foot = RailFoot(); DockPanel.SetDock(foot,Dock.Bottom); dock.Children.Add(foot);
-        var nav = new StackPanel { Margin = new Thickness(12,16,12,12) };
-        NavItem(nav,"library","\uE8F1",T("library"),null,false);
-        foreach (var g in games) nav.Children.Add(GameNavItem(g));
-        nav.Children.Add(AddGamesLine());
-        nav.Children.Add(new Border { Height = 16 });
-        int needed = prefs.library.Count(g => g.shaders == "needed" || g.PartlyPrepared);
-        string warmBadge = warmGame != null ? WarmPercent() : needed > 0 ? Grouped(needed) : null;
-        NavItem(nav,"warmup","\uE945",T("warmup"),warmBadge,warmGame == null && needed > 0);
-        NavItem(nav,"news",Icons.Of("sparkles"),T("news"),null,false);
-        tourTargets["news"] = navigation["news"];
-        var scroll = new ScrollViewer { Style = S("PageScroll"), Content = nav, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        var rail = new DockPanel { Background = Brushes.Transparent, LastChildFill = true };
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24,20,12,26), Height = 24, HorizontalAlignment = HorizontalAlignment.Left };
+        brand.Children.Add(Theme.Logo(24,P("Copper")));
+        var word = Theme.Logotype(17.5,P("Ink"),Cyrillic ? Theme.DisplayPlain : null); word.Margin = new Thickness(6,0,0,0); brand.Children.Add(word);
+        AutomationProperties.SetName(brand,"Coroq");
+        DockPanel.SetDock(brand,Dock.Top); rail.Children.Add(brand);
+        var foot = new StackPanel { Margin = new Thickness(12,8,12,18) };
+        var steps = new StackPanel { Margin = new Thickness(12,0,12,12) };
+        if (railSetup) SetupRail(steps,foot);
+        else {
+            NavItem(foot,"news",Icons.Of("sparkles"),T("news"),UpdateWaiting);
+            NavItem(foot,"help",Icons.Of("life-buoy"),T("navHelp"),null);
+            NavItem(foot,"settings",Icons.Of("settings"),T("settings"),null);
+            tourTargets["news"] = navigation["news"]; tourTargets["help"] = tourTargets["report"] = navigation["help"];
+        }
+        var version = Words(T("railVersion",Product.Version),12.5,16,P("Faint")); version.Margin = new Thickness(12,12,12,0); foot.Children.Add(version);
+        DockPanel.SetDock(foot,Dock.Bottom); rail.Children.Add(foot);
+        if (railSetup) { rail.Children.Add(steps); return rail; }
+        var head = new StackPanel { Margin = new Thickness(12,0,12,0) };
+        NavItem(head,"library",Icons.Of("library-big"),T("library"),null);
+        var games2 = new DockPanel { Margin = new Thickness(12,18,6,6), Height = 26 };
+        var add = Btn("",AddGamesDialog,"IconStyle",Icons.Of("plus")); add.MinHeight = 26; add.MinWidth = 26;
+        add.ToolTip = T("addGames") + "  Ctrl+O"; AutomationProperties.SetName(add,T("addGames")); add.IsEnabled = !demo || Motion.Still;
+        tourTargets["add"] = add;
+        DockPanel.SetDock(add,Dock.Right); games2.Children.Add(add);
+        games2.Children.Add(Words(T("railGames"),12.5,20,P("Faint"),500));
+        head.Children.Add(games2);
+        DockPanel.SetDock(head,Dock.Top); rail.Children.Add(head);
+        foreach (var g in games) steps.Children.Add(GameNavItem(g));
+        var scroll = new ScrollViewer { Style = S("PageScroll"), Content = steps, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         Glide(scroll);
-        dock.Children.Add(scroll);
-        rail.Children.Add(dock);
+        rail.Children.Add(scroll);
         return rail;
     }
-    TextBlock navWarmBadge;
-    internal const double RailIconSize = 20, RailIconColumn = 36;
-    TextBlock RailGlyph(string glyph) {
-        var icon = Glyph(glyph,RailIconSize,null); icon.Width = RailIconColumn; icon.TextAlignment = TextAlignment.Center;
-        icon.Margin = new Thickness(0,0,12,0); icon.VerticalAlignment = VerticalAlignment.Center;
-        return icon;
-    }
-    void NavItem(Panel nav,string key,string glyph,string label,string badge,bool attention) {
+    void NavItem(Panel nav,string key,string glyph,string label,string tag) {
         var item = new RadioButton { Style = S("Nav"), GroupName = "nav", IsChecked = railSelected == key };
         var row = new DockPanel();
-        var icon = RailGlyph(glyph); icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding { Path = new PropertyPath(Kit.IconBrushProperty), Source = item });
+        var icon = Glyph(glyph,18,null); icon.Margin = new Thickness(0,0,12,0); icon.VerticalAlignment = VerticalAlignment.Center;
+        icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding { Path = new PropertyPath(Kit.IconBrushProperty), Source = item });
         DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        if (badge != null) {
-            var b = Count(badge,warmGame != null && key == "warmup" || attention);
-            if (key == "warmup") navWarmBadge = (TextBlock)b.Child;
-            DockPanel.SetDock(b,Dock.Right); row.Children.Add(b);
-        } else if (key == "warmup") navWarmBadge = null;
+        if (!String.IsNullOrEmpty(tag)) { var said = Words(tag,12.5,16,P("AccentLine"),500); said.Margin = new Thickness(8,0,0,0); DockPanel.SetDock(said,Dock.Right); row.Children.Add(said); }
         var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         Kit.SetCenterText(text,true);
         row.Children.Add(text);
         item.Content = row;
-        AutomationProperties.SetName(item,label);
+        AutomationProperties.SetName(item,String.IsNullOrEmpty(tag) ? label : label + ", " + tag);
         item.Checked += delegate { if (item.IsLoaded && !navSetting) Go(key); };
         navigation[key] = item;
         nav.Children.Add(item);
     }
     FrameworkElement GameNavItem(GameEntry g) {
         string key = GameKey(g);
-        var item = new RadioButton { Style = S("Nav"), GroupName = "nav", IsChecked = railSelected == key };
-        var row = new DockPanel();
-        var thumb = Theme.ClipRound(new Grid { Width = RailIconColumn, Height = 24, Margin = new Thickness(0,0,12,0), VerticalAlignment = VerticalAlignment.Center },"thumb");
+        var item = new RadioButton { Style = S("Nav"), GroupName = "nav", IsChecked = railSelected == key, MinHeight = Tokens.Number("control.railGame") };
+        var row = new DockPanel { Margin = new Thickness(-2,0,0,0) };
+        var thumb = Theme.ClipRound(new Grid { Width = 30, Height = 40, Margin = new Thickness(0,0,12,0), VerticalAlignment = VerticalAlignment.Center },"thumb");
         var cover = new Border { ClipToBounds = true };
         var a = ArtFor(g);
         cover.Child = a.Ready ? CoverContent(g,"rail",a) : new Border { Background = P("Field") };
@@ -848,58 +839,41 @@ internal sealed partial class Shell : Window {
         thumb.Children.Add(cover);
         thumb.Children.Add(new Border { CornerRadius = Theme.Round("thumb"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1) });
         DockPanel.SetDock(thumb,Dock.Left); row.Children.Add(thumb);
-        bool needs = g != warmGame && !warmQueue.Contains(g) && (g.shaders == "needed" || g.PartlyPrepared || CopyIssue(g) != null);
-        if (needs) {
-            var dot = Dot(P("Amber")); dot.Margin = new Thickness(8,0,2,0); dot.VerticalAlignment = VerticalAlignment.Center;
-            dot.ToolTip = ShaderLabel(g);
-            DockPanel.SetDock(dot,Dock.Right); row.Children.Add(dot);
-        }
+        var line = new RailLine { Game = g, Item = item };
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = new TextBlock { Text = g.Title, TextTrimming = TextTrimming.CharacterEllipsis };
-        words.Children.Add(title);
-        if (g == warmGame) words.Children.Add(PrepPill());
+        words.Children.Add(new TextBlock { Text = g.Title, TextTrimming = TextTrimming.CharacterEllipsis, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight });
+        var second = new DockPanel();
+        line.Dot = (Border)Dot(P("Amber")); line.Dot.Margin = new Thickness(0,0,6,0); DockPanel.SetDock(line.Dot,Dock.Left); second.Children.Add(line.Dot);
+        line.Words = Words("",12,16,P("Faint")); second.Children.Add(line.Words);
+        line.Row = second; words.Children.Add(second);
         row.Children.Add(words);
         item.Content = row;
-        AutomationProperties.SetName(item,g.Title + (needs ? ", " + ShaderLabel(g) : ""));
         item.ToolTip = g.Title;
         item.Checked += delegate { if (item.IsLoaded && !navSetting && !(page == "details" && current == g)) Go("details",g); };
         navigation[key] = item;
+        railLines.Add(line);
+        RailSay(line);
         return item;
     }
-    Button RailAction(string glyph,string label,string tip,Action act) {
-        var row = new DockPanel();
-        var icon = RailGlyph(glyph); DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        var words = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; Kit.SetCenterText(words,true);
-        row.Children.Add(words);
-        var b = new Button { Style = S("Ghost"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(12,0,12,0), MinHeight = Tokens.Number("control.nav"), Margin = new Thickness(0,0,0,2), FontWeight = FontWeights.Medium,
-            FontSize = Tokens.Number("type.nav.size") };
-        Kit.SetRole(b,"nav");
-        icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding("Foreground") { Source = b });
-        b.ToolTip = tip ?? label;
-        AutomationProperties.SetName(b,label);
-        b.Click += delegate { Guard(act); };
-        return b;
+    string RailNote(GameEntry g,out string tone) {
+        tone = "Teal";
+        if (playing && playGame == g) return T("playLive");
+        tone = "Accent";
+        if (g == warmGame) return T("railPreparing",WarmPercent());
+        tone = "Faint";
+        if (warmQueue.Contains(g)) return T("queued");
+        tone = "Amber";
+        if (CopyIssue(g) != null || EngineProblemNow() != null) return T("railRepair");
+        return g.shaders == "ready" && !g.PartlyPrepared ? null : T("railToPrepare");
     }
-    FrameworkElement AddGamesLine() {
-        var add = RailAction("\uE710",T("addGames"),T("addGames") + "  \u00B7  Ctrl+O",AddGamesDialog);
-        add.IsEnabled = !demo || Motion.Still;
-        tourTargets["add"] = add;
-        return add;
+    void RailSay(RailLine line) {
+        string tone, note = RailNote(line.Game,out tone);
+        line.Row.Visibility = note == null ? Visibility.Collapsed : Visibility.Visible;
+        line.Dot.Background = P(tone); line.Words.Text = note ?? "";
+        AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
-    Border railNotice;
-    UIElement RailFoot() {
-        var foot = new StackPanel { Margin = new Thickness(12,8,12,14) };
-        railNotice = new Border { Visibility = Visibility.Collapsed };
-        foot.Children.Add(railNotice);
-        var help = RailAction(Icons.Of("circle-question-mark"),T("navHelp"),T("tourReplay") + "  \u00B7  F1",delegate { StartTour(0); });
-        var issue = RailAction(Icons.Of("flag"),T("reportIssue"),null,delegate { ShowReport(null,true); });
-        foot.Children.Add(help); foot.Children.Add(issue);
-        tourTargets["help"] = help; tourTargets["report"] = issue;
-        NavItem(foot,"settings","\uE713",T("settings"),null,false);
-        UpdateStatus();
-        return foot;
-    }
+    void UpdateStatus() { foreach (var line in railLines) RailSay(line); }
+    internal string UpdateWaiting { get { return feedReady; } }
     internal static string ChannelOf(string version) {
         return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
     }
@@ -914,7 +888,7 @@ internal sealed partial class Shell : Window {
         if (game != null) current = game;
         if (next == page && game == null) return;
         page = next;
-        if (page == "details" && current != null && !navigation.ContainsKey(GameKey(current)) && layout != null) RefreshRail();
+        if (layout != null && (railSetup || page == "details" && current != null && !navigation.ContainsKey(GameKey(current)))) RefreshRail();
         string key = page == "details" && current != null && navigation.ContainsKey(GameKey(current)) ? GameKey(current) : page == "details" ? "library" : page;
         navSetting = true;
         try {
@@ -926,20 +900,6 @@ internal sealed partial class Shell : Window {
         RenderPage(tour == null);
         UpdateStatus();
         if (page == "details") GameTourWhenReady();
-    }
-    void UpdateStatus() {
-        if (railNotice == null) return;
-        string problem = demo ? null : EngineProblemNow();
-        if (problem == null) { railNotice.Child = null; railNotice.Visibility = Visibility.Collapsed; return; }
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var dot = Dot(P("Amber")); dot.Margin = new Thickness(0,0,10,0); dot.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(dot);
-        var words = new TextBlock { Text = T("repair"), FontSize = 13, FontWeight = FontWeights.SemiBold, Foreground = P("Amber"), VerticalAlignment = VerticalAlignment.Center };
-        Kit.SetCenterText(words,true); row.Children.Add(words);
-        var fix = new Button { Style = S("Ghost"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(14,0,12,0), MinHeight = 34, ToolTip = FirstLine(problem) };
-        AutomationProperties.SetName(fix,T("repair")); AutomationProperties.SetHelpText(fix,FirstLine(problem));
-        fix.Click += delegate { Guard(RepairEngine); };
-        railNotice.Child = fix; railNotice.Visibility = Visibility.Visible;
     }
     internal static string ShortVersion(string version) {
         if (String.IsNullOrEmpty(version)) return version ?? "";
@@ -957,7 +917,16 @@ internal sealed partial class Shell : Window {
         return box;
     }
     readonly List<Tuple<string,Border,string>> coverHosts = new List<Tuple<string,Border,string>>();
+    void OpenTab(GameEntry g,string tab) {
+        bool same = page == "details" && current == g;
+        detailsTab = tab;
+        if (!same) { Go("details",g); return; }
+        RenderPage(false);
+        if (tour == null) Motion.Come(tabBody,6,240);
+    }
+    Action pageFit;
     void RenderPage(bool animate) {
+        pageBleeds = captionArt = false; pageFit = null;
         coverHosts.Clear(); tintSlots.Clear(); warmRow = null; warmPercents.Clear();
         pageScroll = null; gameColumnHost = null; gameSplit = null; gameScroll = null;
         FrameworkElement content;
@@ -969,17 +938,25 @@ internal sealed partial class Shell : Window {
                 case "settings": content = SettingsPage(); break;
                 case "setup": content = SetupPage(); break;
                 case "news": content = NewsPage(); break;
+                case "help": content = HelpPage(); break;
                 default: content = LibraryPage(); break;
             }
             if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
         stage.Children.Clear(); stage.Children.Add(content);
-        if (animate) Motion.Enter(content,14);
+        bool barred = playing && playGame != null;
+        stage.Margin = new Thickness(0,pageBleeds || barred ? 0 : TopBarHeight,0,0);
+        CaptionTone(captionArt && !barred);
+        if (railSetup != (page == "setup")) RefreshRail();
+        if (animate) Motion.Come(content,6,280);
     }
     void Keys(object sender,KeyEventArgs e) {
+        if (escaping) return;
         if (TourKeys(e)) { e.Handled = true; return; }
         if (keyCapture && (page == "settings" || page == "details")) { Guard(delegate { OverlayKeyPressed(e); }); e.Handled = true; return; }
         if (bindAction >= 0 && (page == "settings" || page == "details")) { Guard(delegate { BindKeyPressed(e); }); e.Handled = true; return; }
+        if (e.Key == Key.Escape && DropdownOpen(Keyboard.FocusedElement as DependencyObject)) return;
+        if (pageHeld > 0) { LayerKeys(e); return; }
         if (PageKeys(e)) { e.Handled = true; return; }
         string shortcut = ShortcutOf(e.Key,Keyboard.Modifiers,TypingIn(Keyboard.FocusedElement));
         bool ctrl = shortcut != null;
@@ -1009,8 +986,8 @@ internal sealed partial class Shell : Window {
         if ((modifiers & ModifierKeys.Control) == 0 || (modifiers & ModifierKeys.Alt) != 0 || typing) return null;
         switch (key) {
             case Key.D1: return "page:library";
-            case Key.D2: return "page:warmup";
-            case Key.D3: return "page:news";
+            case Key.D2: return "page:news";
+            case Key.D3: return "page:help";
             case Key.D4: return "page:settings";
             case Key.K: return "search";
             case Key.F: return "search-settings";
@@ -1049,45 +1026,6 @@ internal sealed partial class Shell : Window {
         overlay.Children.Add(dropLayer);
         Motion.Enter(dropLayer,0,0,160);
     }
-    Border Toast(string title,string body,string kind,Button primary = null,bool sticky = false,Button secondary = null,FrameworkElement content = null) {
-        if (CliRun != null) Cli.Say("notice",new Dictionary<string,object> { {"kind",kind}, {"title",title}, {"message",body} },"notice: " + title + (String.IsNullOrEmpty(body) ? "" : ": " + body));
-        var card = new Grid { Margin = new Thickness(0,12,0,0) };
-        string toneKey = kind == "error" ? "Danger" : kind == "update" || kind == "success" ? "Accent" : "Teal";
-        card.Children.Add(new Glass { Role = "toast", Veil = P("Glass") });
-        var face = new Plate { Role = "toast", Padding = new Thickness(16,16,12,16) };
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        string glyph = kind == "error" ? "\uE783" : kind == "update" ? "\uE896" : kind == "success" ? "\uE73E" : "\uE946";
-        var badge = IconTile(glyph,toneKey,34); badge.VerticalAlignment = VerticalAlignment.Top; badge.Margin = new Thickness(0,0,12,0);
-        grid.Children.Add(badge);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(text,1);
-        text.Children.Add(Text(title,14,P("Ink"),600));
-        if (!String.IsNullOrEmpty(body)) { var b = Text(body,13,P("Muted")); b.Margin = new Thickness(0,3,0,0); b.MaxHeight = kind == "error" || kind == "update" ? 124 : 56; b.TextTrimming = TextTrimming.WordEllipsis; text.Children.Add(b); }
-        if (content != null) { content.Margin = new Thickness(0,4,0,0); text.Children.Add(content); }
-        if (primary != null || secondary != null) {
-            var buttons = new WrapPanel { Margin = new Thickness(0,12,0,0) };
-            if (primary != null) { primary.Margin = new Thickness(0,0,8,0); primary.MinHeight = Tokens.Number("control.buttonSmall"); buttons.Children.Add(primary); }
-            if (secondary != null) { secondary.MinHeight = Tokens.Number("control.buttonSmall"); buttons.Children.Add(secondary); }
-            text.Children.Add(buttons);
-        }
-        grid.Children.Add(text);
-        var holder = new Border { Child = card };
-        var close = Btn("",delegate { Dismiss(holder); },"Ghost","\uE711"); close.MinHeight = 28; close.Width = 28; close.Padding = new Thickness(0);
-        close.VerticalAlignment = VerticalAlignment.Top; close.Margin = new Thickness(6,-4,0,0); close.FontSize = 10;
-        AutomationProperties.SetName(close,T("dismiss"));
-        Grid.SetColumn(close,2); grid.Children.Add(close);
-        face.Child = grid; card.Children.Add(face);
-        toastHost.Children.Add(holder);
-        Motion.Slide(holder,28);
-        if (!sticky && !Motion.Still) {
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(kind == "error" ? 9 : 5) };
-            timer.Tick += delegate { timer.Stop(); Dismiss(holder); };
-            timer.Start();
-        }
-        return holder;
-    }
     internal void FolderWarnings() {
         var message = Text(prefs.ProfileIssue.Text(locale) + "\n" + T("folderProfileOff"),13,P("Muted"));
         Toast(T("settings"),null,"error",sticky:true,content:message);
@@ -1102,24 +1040,6 @@ internal sealed partial class Shell : Window {
     }
     internal void SettingsSetAside(string path) {
         Toast(T("settingsSetAsideTitle"),T("settingsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838"),true);
-    }
-    void Dismiss(FrameworkElement toast) {
-        Motion.To(toast,OpacityProperty,0,160);
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Motion.Still ? 0 : 170) };
-        timer.Tick += delegate { timer.Stop(); var parent = toast.Parent as Panel; if (parent != null) parent.Children.Remove(toast); };
-        timer.Start();
-    }
-    Border busyToast; TextBlock busyText; ScaleTransform busyFill;
-    void SetBusy(bool on,string message) {
-        layout.IsEnabled = !on;
-        if (!on) { if (busyToast != null) toastHost.Children.Remove(busyToast); busyToast = null; return; }
-        if (message == null) return;
-        busyToast = Toast(message,null,"info",null,true);
-        var grid = (Grid)((Decorator)((Grid)busyToast.Child).Children[1]).Child;
-        grid.Children.RemoveAt(grid.Children.Count - 1);
-        var text = (StackPanel)grid.Children[1];
-        busyText = (TextBlock)text.Children[0];
-        text.Children.Add(Progress(-1,out busyFill,2,new Thickness(0,12,0,2)));
     }
     FrameworkElement Progress(double fraction,out ScaleTransform fill,double height = 4,Thickness margin = default(Thickness)) {
         var track = Theme.ClipRound(new Grid { Height = height, Margin = margin },"bar");
@@ -1566,8 +1486,8 @@ internal sealed partial class Shell : Window {
     }
     FrameworkElement SessionBar() {
         var g = playGame;
-        var bar = new Border { Background = P("Surface"), BorderBrush = P("Edge"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(40,10,40,10) };
-        var dock = new DockPanel { MaxWidth = ContentMax - 80 };
+        var bar = new Border { Background = P("Surface"), BorderBrush = P("Edge"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(40,10,3 * CaptionWidth + 12,10) };
+        var dock = new DockPanel();
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var skip = Btn(T("skip"),delegate { SkipStartShaders(); },"Button","\uE768");
         skip.MinHeight = 34; skip.Margin = new Thickness(0,0,8,0); skip.ToolTip = T("skipStartShadersHint");

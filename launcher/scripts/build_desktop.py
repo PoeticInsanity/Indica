@@ -149,8 +149,8 @@ def build(out, version):
         subprocess.run([rc, "/nologo", "/fo", out / (name + ".res"), out / (name + ".rc")], check=True)
     dest = out.parents[2] / "coroq-desktop.exe"
     assemblies = ["System.Core", "System.Numerics", "System.Xml.Linq", "System.Web.Extensions", "System.IO.Compression",
-                  "System.Windows.Forms", "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "System.Xaml", "System.Management",
-                  "System.Security", "System.Net.Http"]
+                  "System.Windows.Forms", "WPF/PresentationCore", "WPF/PresentationFramework", "WPF/WindowsBase", "WPF/UIAutomationProvider",
+                  "WPF/UIAutomationTypes", "System.Xaml", "System.Management", "System.Security", "System.Net.Http"]
     attrs = out / "version.cs"
     attrs.write_text('[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
                      '[assembly:System.Reflection.AssemblyVersion("' + numeric + '")]\n'

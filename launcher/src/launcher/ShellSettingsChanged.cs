@@ -129,7 +129,7 @@ internal sealed partial class Shell {
                 need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
             };
             shell.demoGraphics = tester();
-            shell.current = game; shell.page = "details"; shell.detailsTab = "tools";
+            shell.current = game; shell.page = "details"; shell.detailsTab = "performance";
             draw();
             int n = SettingsChanged.Count(shell.demoGraphics);
             need(n == 4,code + ": tester's four settings (" + n + ")");

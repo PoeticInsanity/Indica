@@ -278,6 +278,7 @@ internal sealed class Preferences {
     public string whilePlaying { get; set; }
     public bool stayOpenWhilePlaying { get; set; }
     public bool solidPanels { get; set; }
+    public bool reduceMotion { get; set; }
     public string console { get; set; }
     public string goal { get; set; }
     public string channel { get; set; }

@@ -79,7 +79,7 @@ internal sealed partial class Shell {
         var row = (Panel)frame.Child;
         var buttons = row.Children.Cast<RadioButton>().ToArray();
         CheckSegment(enabled ? frame is SegmentTrack : frame.GetType() == typeof(Border),"switch");
-        CheckSegment((kind == "tabs" ? row is StackPanel : row is WrapPanel) && buttons.Length == 3
+        CheckSegment(row is SegmentRow && ((SegmentRow)row).Wraps == (kind != "tabs") && buttons.Length == 3
             && buttons.Single(b => b.IsChecked == true) == buttons[selected],"selection");
         if (kind == "locked")
             CheckSegment(!buttons[locked].IsEnabled && ToolTipService.GetShowOnDisabled(buttons[locked])
@@ -170,12 +170,12 @@ internal sealed partial class Shell {
         Rect inner = face.TransformToAncestor(card).TransformBounds(new Rect(face.RenderSize));
         int start = px(outer.Left), end = px(outer.Right) - 1, left = px(inner.Left), right = px(inner.Right) - 1;
         CheckSegment(start >= 0 && end < w && left - start >= 3 && end - right >= 3,info + " frame clearance");
-        Color edge = SegmentOver(pal["ThumbEdge"],pal["Field"]), fill = SegmentOver(pal["Thumb"],pal["Field"]);
-        Color outline = SegmentOver(pal["Edge"],pal["Surface"]);
+        Color ground = SegmentOver(pal["Hollow"],pal["Surface"]);
+        Color edge = SegmentOver(pal["ThumbEdge"],ground), fill = SegmentOver(pal["Thumb"],ground);
         bool intact = true;
         foreach (int line in new[]{4}) {
             int y = px(inner.Top + inner.Height * line / 8);
-            CheckSegment(matches(start,y,outline) && matches(end,y,outline),info + " outer frame");
+            CheckSegment(matches(start,y,ground) && matches(end,y,ground),info + " outer frame");
             CheckSegment(matches(left + 5,y,fill) && matches(right - 5,y,fill),info + " Face fill");
             CheckSegment(curve(left,y,edge) || curve(left + 1,y,edge),info + " Face left pixels");
             intact &= curve(right,y,edge) || curve(right - 1,y,edge);

@@ -18,9 +18,9 @@ internal sealed partial class Shell {
         bool still = Motion.Still;
         Motion.Still = true;
         try {
-            NeedModsTab(GameTabs.SequenceEqual(new[]{"overview","settings","saves","tools","mods"}),"the game's tabs: Overview, Game settings, Saves, Tools, Mods");
+            NeedModsTab(GameTabs.SequenceEqual(new[]{"overview","settings","performance","saves","mods"}),"the game's tabs: Overview, Game settings, Performance, Saves, Mods");
             var pages = new[]{Key.D1,Key.D2,Key.D3,Key.D4}.Select(k => ShortcutOf(k,ModifierKeys.Control,false)).ToList();
-            NeedModsTab(pages.SequenceEqual(new[]{"page:library","page:warmup","page:news","page:settings"}),"Ctrl 1 to 4: the rail's pages in order (" + String.Join(",",pages) + ")");
+            NeedModsTab(pages.SequenceEqual(new[]{"page:library","page:news","page:help","page:settings"}),"Ctrl 1 to 4: the rail's pages in order (" + String.Join(",",pages) + ")");
             NeedModsTab(ReopenTarget("details",null,"mods",1) == "mods:1" && ReopenTarget("details",null,"mods",-1) == "library" && ReopenTarget("mods",null) == "library",
                 "reopen: the Mods tab of one game, never a Mods page");
             foreach (string code in Locale.Codes) {
@@ -45,22 +45,22 @@ internal sealed partial class Shell {
                 finally { shell.Close(); }
             }
         } finally { Motion.Still = still; }
-        Console.WriteLine("modsTab: no Mods in the rail nor at Ctrl 3; Mods is the game's tab after Tools, the game's own list or the common one edited there, "
-            + "drops and reopenings land on it, Play once without mods kept in Tools; 9 languages, both guides");
+        Console.WriteLine("modsTab: no Mods in the rail nor at Ctrl 3; Mods is the game's last tab, the game's own list or the common one edited there, "
+            + "drops and reopenings land on it, Play once without mods kept outside it; 9 languages, both guides");
     }
 
     void CheckModsTab(string lang) {
         view = new Size(1280,800);
         page = "library"; Draw();
-        NeedModsTab(!navigation.ContainsKey("mods") && new[]{"library","warmup","news","settings"}.All(navigation.ContainsKey),lang + ": the rail without Mods");
+        NeedModsTab(!navigation.ContainsKey("mods") && new[]{"library","news","help","settings"}.All(navigation.ContainsKey) && !navigation.ContainsKey("warmup"),lang + ": the rail without Mods");
         NeedModsTab(navigation.Values.All(n => NameOf(n) != T("gameTabMods")),lang + ": no rail entry named Mods");
         var game = prefs.library[1];
         game.ownMods = false; game.mods = null; game.scriptHooks = null;
-        detailsTab = "tools"; Go("details",game);
-        NeedModsTab(DropKind == "games" && ModsGame == null,lang + ": Tools takes a dropped game, not mods");
-        NeedModsTab(LogicalTexts(stage).Contains(T("modsOnce")) && LogicalAll<Button>(stage).Any(b => NameOf(b) == T("playWithoutMods")),lang + ": Play once without mods kept in Tools");
+        detailsTab = "performance"; Go("details",game);
+        NeedModsTab(DropKind == "games" && ModsGame == null,lang + ": Performance takes a dropped game, not mods");
+        NeedModsTab(LogicalTexts(stage).Contains(T("modsOnce")) && LogicalAll<Button>(stage).Any(b => NameOf(b) == T("playWithoutMods")),lang + ": Play once without mods kept outside the Mods tab");
         var tabs = LogicalAll<RadioButton>(detailsSwitch).ToList();
-        NeedModsTab(tabs.Select(t => t.Content as string).SequenceEqual(new[]{T("gameOverview"),T("gameSettings"),T("gameTabSaves"),T("tools"),T("gameTabMods")}),
+        NeedModsTab(tabs.Select(t => t.Content as string).SequenceEqual(new[]{T("gameOverview"),T("gameSettings"),T("gameTabPerformance"),T("gameTabSaves"),T("gameTabMods")}),
             lang + ": the tabs' names in order");
         tabs[4].IsChecked = true;
         NeedModsTab(page == "details" && detailsTab == "mods" && current == game && OnModsTab && ModsGame == game && DropKind == "mods",lang + ": the Mods tab opens on the game");

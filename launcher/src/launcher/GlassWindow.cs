@@ -35,7 +35,7 @@ internal static class WindowFrame {
     internal static bool Reduced;
     internal static bool SystemOpaque {
         get {
-            if (SystemParameters.HighContrast) return true;
+            if (Materials.Contrast) return true;
             try {
                 object value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","EnableTransparency",1);
                 return value is int && (int)value == 0;
@@ -254,14 +254,14 @@ public sealed class GlassFrame : Grid {
     internal void Paint() {
         pal = new Palette(dark);
         string theme = "glass." + (dark ? "dark" : "light") + ".";
-        fill.Background = glazed ? Palette.Solid(Tokens.Color(Tokens.Text(theme + "frosted.tint"))) : Palette.Solid(Tokens.Color(Tokens.Text(theme + "opaque")));
+        fill.Background = Materials.Contrast ? pal.Brush("Window") : glazed ? Palette.Solid(Tokens.Color(Tokens.Text(theme + "frosted.tint"))) : Palette.Solid(Tokens.Color(Tokens.Text(theme + "opaque")));
         var shine = Tokens.Color(Tokens.Text(theme + "sheen"));
         var gradient = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
         gradient.GradientStops.Add(new GradientStop(shine,0));
         gradient.GradientStops.Add(new GradientStop(Color.FromArgb(0,shine.R,shine.G,shine.B),1));
         gradient.Freeze();
         sheen.Background = gradient;
-        sheen.Visibility = glazed && !SystemParameters.HighContrast ? Visibility.Visible : Visibility.Collapsed;
+        sheen.Visibility = glazed && !Materials.Contrast ? Visibility.Visible : Visibility.Collapsed;
         TextElement.SetForeground(this,pal.Brush("Ink"));
         brand.Children.Clear();
         brand.Children.Add(Theme.Logo(18,pal.Brush("Copper")));
@@ -480,7 +480,7 @@ internal static class GlassDialog {
         var pal = new Palette(dark);
         var window = new View(dark) { Width = 500, SizeToContent = SizeToContent.Height, ShowInTaskbar = true, Topmost = false,
             WindowStartupLocation = WindowStartupLocation.CenterScreen };
-        window.Content = Body(window,pal,tone,words);
+        window.Content = Body(window,pal,words);
         window.PreviewKeyDown += (s,e) => {
             if (e.Key == Key.Escape) { window.Answer = false; window.Close(); e.Handled = true; }
             else if (e.Key == Key.C && (Keyboard.Modifiers & ModifierKeys.Control) != 0) {
@@ -496,17 +496,8 @@ internal static class GlassDialog {
         return window;
     }
 
-    static FrameworkElement Body(View window,Palette pal,Tone tone,Words words) {
-        var body = new StackPanel { Margin = new Thickness(24,8,24,24) };
-        var head = new DockPanel();
-        string toneKey = tone == Tone.Error ? "Danger" : tone == Tone.Warning ? "Amber" : tone == Tone.Info ? "Info" : "Accent";
-        string ink = tone == Tone.Question ? "AccentLine" : toneKey;
-        string icon = tone == Tone.Error ? "circle-exclamation-point" : tone == Tone.Warning ? "triangle-exclamation-point" : tone == Tone.Info ? "info" : "circle-question-mark";
-        var tile = new Border { Width = 40, Height = 40, CornerRadius = Theme.Round("control"), Background = pal.Brush(toneKey + "Soft"),
-            BorderBrush = Palette.Solid(pal[ink],0.45), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0,2,16,0), Child = Icons.Draw(icon,20,pal.Brush(ink)) };
-        DockPanel.SetDock(tile,Dock.Left);
-        head.Children.Add(tile);
+    static FrameworkElement Body(View window,Palette pal,Words words) {
+        var body = new StackPanel { Margin = new Thickness(28,8,28,24) };
         var text = new StackPanel();
         window.Heading = new TextBlock { Text = words.Title, FontFamily = Theme.Title, FontWeight = Theme.WeightOf("title"), FontStretch = Theme.StretchOf("title"),
             FontSize = Tokens.Number("type.sectionTitle.size"), LineHeight = Tokens.Number("type.sectionTitle.line"), LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
@@ -518,8 +509,7 @@ internal static class GlassDialog {
         if (!String.IsNullOrEmpty(words.Message))
             text.Children.Add(new ScrollViewer { Content = window.Message, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
-        head.Children.Add(text);
-        body.Children.Add(head);
+        body.Children.Add(text);
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,24,0,0) };
         if (words.Cancel != null) {
             window.Cancel = Pill(words.Cancel,false,pal);

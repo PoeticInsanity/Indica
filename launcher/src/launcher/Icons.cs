@@ -57,7 +57,7 @@ internal static partial class Icons {
             grid = list.ToArray();
         }
         double best = grid.Length > 0 ? grid[0] : size;
-        foreach (double step in grid) if (Math.Abs(step - size) < Math.Abs(best - size)) best = step;
+        foreach (double step in grid) if (Math.Abs(step - size) <= Math.Abs(best - size)) best = step;
         return best;
     }
     internal static FrameworkElement Draw(string name,double size,Brush stroke,Brush fill = null) {

@@ -66,8 +66,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Button}">
-          <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
-            <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+          <Grid x:Name="Root" SnapsToDevicePixels="True">
+            <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
             <k:Plate x:Name="Face" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="{Binding BorderThickness.Left, RelativeSource={RelativeSource TemplatedParent}}"
                      Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
             <k:Plate Fill="{Binding Path=(k:Kit.Sheen), RelativeSource={RelativeSource TemplatedParent}}" IsHitTestVisible="False"
@@ -89,15 +89,13 @@
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
               <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="{{motion.pressScale}}" Duration="{{ms:motion.press}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="{{motion.pressScale}}" Duration="{{ms:motion.press}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="1" Duration="{{ms:motion.press}}"/>
               </Storyboard></BeginStoryboard></Trigger.EnterActions>
               <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="{{ms:motion.release}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="{{ms:motion.release}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="{{ms:motion.release}}"/>
               </Storyboard></BeginStoryboard></Trigger.ExitActions>
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.42"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -141,8 +139,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Button}">
-          <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
-            <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+          <Grid x:Name="Root" SnapsToDevicePixels="True">
+            <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
             <k:Glass x:Name="Face" Kind="Clear" k:Glass.Dark="True" Veil="{TemplateBinding Background}" Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
             <k:Plate x:Name="Wash" Fill="{Binding Path=(k:Kit.Wash), RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"
                      Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
@@ -161,15 +159,13 @@
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
               <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="{{motion.pressScale}}" Duration="{{ms:motion.press}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="{{motion.pressScale}}" Duration="{{ms:motion.press}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="1" Duration="{{ms:motion.press}}"/>
               </Storyboard></BeginStoryboard></Trigger.EnterActions>
               <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="{{ms:motion.release}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="{{ms:motion.release}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="{{ms:motion.release}}"/>
               </Storyboard></BeginStoryboard></Trigger.ExitActions>
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.42"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -184,6 +180,14 @@
     <Setter Property="k:Kit.IconBrush" Value="{DynamicResource Danger}"/>
     <Setter Property="k:Kit.Wash" Value="{DynamicResource DangerSoft}"/>
   </Style>
+  <Style x:Key="DangerFill" TargetType="{x:Type Button}" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="{DynamicResource DangerPaint}"/>
+    <Setter Property="BorderBrush" Value="{x:Null}"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource DangerInk}"/>
+    <Setter Property="k:Kit.IconBrush" Value="{DynamicResource DangerInk}"/>
+    <Setter Property="k:Kit.Wash" Value="#1FFFFFFF"/>
+  </Style>
   <Style x:Key="InfoStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Button}">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="k:Kit.IconBrush" Value="{DynamicResource Teal}"/>
@@ -194,10 +198,67 @@
     <Setter Property="MinWidth" Value="36"/>
     <Setter Property="MinHeight" Value="36"/>
   </Style>
+  <Style x:Key="LinkStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Ghost}">
+    <Setter Property="Padding" Value="8,0"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+  </Style>
+  <Style x:Key="ArrowStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Ghost}">
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Width" Value="30"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="k:Kit.Role" Value="thumb"/>
+  </Style>
+  <Style x:Key="FieldButton" TargetType="{x:Type Button}" BasedOn="{StaticResource Button}">
+    <Setter Property="Background" Value="{DynamicResource Hollow}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PickEdge}"/>
+    <Setter Property="Padding" Value="16,0,14,0"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FontWeight" Value="Normal"/>
+    <Setter Property="k:Kit.Role" Value="pick"/>
+  </Style>
+  <Style x:Key="SheetItem" TargetType="{x:Type Button}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Padding" Value="12,0"/>
+    <Setter Property="MinHeight" Value="{{control.sheetItem}}"/>
+    <Setter Property="FontSize" Value="{{size.body}}"/>
+    <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Grid Background="Transparent">
+            <Border x:Name="Wash" Background="{DynamicResource Hover}" CornerRadius="{{r:control}}" Visibility="Hidden"/>
+            <ContentPresenter x:Name="Words" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Words" Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Plain" TargetType="{x:Type Button}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource RingButton}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Grid Background="Transparent"><ContentPresenter/></Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
   <Style x:Key="Caption" TargetType="{x:Type Button}">
     <Setter Property="Focusable" Value="False"/>
-    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Foreground" Value="{DynamicResource CaptionInk}"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -208,10 +269,10 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Face" Property="Background" Value="{DynamicResource Hover}"/>
-              <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+              <Setter TargetName="Face" Property="Background" Value="{DynamicResource CaptionWash}"/>
+              <Setter Property="Foreground" Value="{DynamicResource CaptionLit}"/>
             </Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource Edge}"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource CaptionPress}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -237,6 +298,42 @@
     </Setter>
   </Style>
 
+  <Style x:Key="Fold" TargetType="{x:Type ToggleButton}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource RingCard}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ToggleButton}">
+          <Grid Background="Transparent">
+            <Border x:Name="Wash" Background="{DynamicResource RowHover}" CornerRadius="{{r:row}}" Visibility="Hidden"/>
+            <ContentPresenter/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="TableRow" TargetType="{x:Type Button}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource RingButton}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Grid Background="Transparent">
+            <Border x:Name="Wash" Background="{DynamicResource RowHover}" CornerRadius="{{r:control}}" Visibility="Hidden"/>
+            <ContentPresenter VerticalAlignment="Center"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Wash" Property="Visibility" Value="Visible"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="PlayStyle" TargetType="{x:Type Button}">
     <Setter Property="FocusVisualStyle" Value="{StaticResource RingPlay}"/>
     <Setter Property="Foreground" Value="{DynamicResource AccentInk}"/>
@@ -250,8 +347,8 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Button}">
-          <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
-            <Grid.RenderTransform><ScaleTransform ScaleX="1" ScaleY="1"/></Grid.RenderTransform>
+          <Grid x:Name="Root" SnapsToDevicePixels="True">
+            <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
             <k:Plate x:Name="Halo" Fill="{TemplateBinding Background}" Opacity="{{motion.haloRest}}" Margin="6,10,6,-6" Role="play" IsHitTestVisible="False">
               <k:Plate.Effect><BlurEffect Radius="{{motion.haloBlur}}" RenderingBias="Performance"/></k:Plate.Effect>
             </k:Plate>
@@ -273,12 +370,10 @@
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
               <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="{{motion.playPressScale}}" Duration="{{ms:motion.press}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="{{motion.playPressScale}}" Duration="{{ms:motion.press}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="1" Duration="{{ms:motion.press}}"/>
               </Storyboard></BeginStoryboard></Trigger.EnterActions>
               <Trigger.ExitActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="{{ms:motion.playRelease}}"/>
-                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="{{ms:motion.playRelease}}"/>
+                <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" To="0" Duration="{{ms:motion.playRelease}}"/>
               </Storyboard></BeginStoryboard></Trigger.ExitActions>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
@@ -318,7 +413,7 @@
                 <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="{{ms:motion.discOut}}"/>
               </Storyboard></BeginStoryboard></Trigger.ExitActions>
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.45"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -345,7 +440,7 @@
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="MinHeight" Value="{{control.nav}}"/>
+    <Setter Property="MinHeight" Value="{{control.railItem}}"/>
     <Setter Property="Margin" Value="0,0,0,2"/>
     <Setter Property="FontSize" Value="{{type.nav.size}}"/>
     <Setter Property="FontWeight" Value="Medium"/>
@@ -357,9 +452,7 @@
           <Grid>
             <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{{r:nav}}"/>
             <Border x:Name="Wash" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="{{r:nav}}"/>
-            <k:Plate x:Name="Mark" Width="3" Height="18" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="-1,0,0,0" Role="bar" Visibility="Hidden">
-              <k:Plate.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="0" Opacity="0.7" Color="{DynamicResource AccentGlow}"/></k:Plate.Effect>
-            </k:Plate>
+            <k:Plate x:Name="Mark" Width="3" Height="18" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="-1,0,0,0" Role="bar" Visibility="Hidden"/>
             <ContentPresenter Margin="12,0,12,0" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
             <k:Plate x:Name="Ring" Margin="-{{shape.focusRing.offset}}" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Role="nav" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>
@@ -392,18 +485,18 @@
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="FontSize" Value="{{size.body}}"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="MinHeight" Value="44"/>
-    <Setter Property="Padding" Value="2,0"/>
+    <Setter Property="MinHeight" Value="{{control.tab}}"/>
+    <Setter Property="Padding" Value="0"/>
     <Setter Property="Margin" Value="0,0,28,0"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type RadioButton}">
           <Grid Background="Transparent">
             <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center" k:Kit.CenterText="True"/>
-            <k:Plate x:Name="Mark" Height="3" VerticalAlignment="Bottom" Margin="0,0,0,-1" Fill="{DynamicResource AccentLine}" Role="bar" Visibility="Hidden"/>
-            <Border x:Name="Ring" BorderBrush="{DynamicResource Focus}" BorderThickness="2" Margin="-8,6,-8,6" CornerRadius="{{r:nav}}" Visibility="Collapsed"/>
+            <k:Plate x:Name="Mark" Height="2" VerticalAlignment="Bottom" Fill="{DynamicResource AccentLine}" Role="bar" Visibility="Hidden"/>
+            <Border x:Name="Ring" BorderBrush="{DynamicResource Focus}" BorderThickness="2" Margin="-8,9,-8,9" CornerRadius="{{r:nav}}" Visibility="Collapsed"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
@@ -412,7 +505,7 @@
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -422,21 +515,23 @@
   <Style x:Key="Segment" TargetType="{x:Type RadioButton}">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-    <Setter Property="FontSize" Value="{{size.detail}}"/>
-    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="MinHeight" Value="{{control.segment}}"/>
-    <Setter Property="Padding" Value="16,0"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Padding" Value="14,0"/>
     <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type RadioButton}">
           <Grid>
-            <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{{r:segment}}"/>
-            <Border x:Name="Top" BorderBrush="Transparent" BorderThickness="0,1,0,0" CornerRadius="{{r:segment}}" Margin="1,0"/>
-            <Border x:Name="Wash" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="{{r:segment}}"/>
-            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center" k:Kit.CenterText="True"/>
-            <Border x:Name="Ring" Margin="-{{shape.focusRing.offset}}" BorderBrush="{DynamicResource Focus}" BorderThickness="{{shape.focusRing.width}}" CornerRadius="{{r:segment}}" IsHitTestVisible="False" Visibility="Collapsed"/>
+            <Border x:Name="Face" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="{{r:thumb}}"/>
+            <Border x:Name="Top" BorderBrush="Transparent" BorderThickness="0,1,0,0" CornerRadius="{{r:thumb}}" Margin="1,0"/>
+            <Border x:Name="Wash" Background="{DynamicResource Hover}" Opacity="0" CornerRadius="{{r:thumb}}"/>
+            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center" k:Kit.CenterText="True">
+              <ContentPresenter.Resources><Style TargetType="{x:Type TextBlock}"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="TextAlignment" Value="Center"/></Style></ContentPresenter.Resources>
+            </ContentPresenter>
+            <Border x:Name="Ring" Margin="-{{shape.focusRing.offset}}" BorderBrush="{DynamicResource Focus}" BorderThickness="{{shape.focusRing.width}}" CornerRadius="{{r:thumb}}" IsHitTestVisible="False" Visibility="Collapsed"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
@@ -450,7 +545,7 @@
               <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             </Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Ring" Property="Visibility" Value="Visible"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -475,11 +570,12 @@
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFill}"/>
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentRing}"/>
+              <Setter TargetName="Knob" Property="Background" Value="{DynamicResource KnobOn}"/>
               <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
               <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0"/>
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource EdgeHover}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -506,7 +602,7 @@
               <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource EdgeHover}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -518,20 +614,20 @@
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>
     <Setter Property="SelectionBrush" Value="{DynamicResource AccentLine}"/>
-    <Setter Property="FontSize" Value="14"/>
-    <Setter Property="MinHeight" Value="{{control.field}}"/>
+    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="MinHeight" Value="{{control.drop}}"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type TextBox}">
           <Grid>
-            <Border x:Name="Face" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="{{r:field}}"/>
+            <Border x:Name="Face" Background="{DynamicResource Hollow}" BorderBrush="{DynamicResource PickEdge}" BorderThickness="1" CornerRadius="{{r:field}}"/>
             <k:Plate x:Name="Ring" Margin="-{{shape.focusRing.offset}}" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Role="field" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False" Visibility="Collapsed"/>
-            <Grid Margin="14,0,8,0">
+            <Grid Margin="11,0,7,0">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
               </Grid.ColumnDefinitions>
-              <Viewbox Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,10,0">
+              <Viewbox Width="16" Height="16" VerticalAlignment="Center" Margin="0,0,9,0">
                 <Path Width="24" Height="24" Stroke="{DynamicResource Faint}" StrokeThickness="1.95" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       Data="M21,21 l-4.34,-4.34 M11,3 A8,8 0 1 0 11,19 A8,8 0 1 0 11,3 Z"/>
               </Viewbox>
@@ -748,7 +844,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ToolTip}">
           <Grid>
-            <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" Padding="12,8" Margin="0,0,8,8" CornerRadius="{{r:tooltip}}">
+            <Border Background="{DynamicResource Sheet}" BorderBrush="{DynamicResource PickEdge}" BorderThickness="1" Padding="12,8" Margin="0,0,8,8" CornerRadius="{{r:tooltip}}">
               <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="4" Direction="270" Opacity="0.35" Color="#000000"/></Border.Effect>
               <ContentPresenter TextElement.FontSize="{{size.detail}}">
                 <ContentPresenter.Resources><Style TargetType="{x:Type TextBlock}"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources>
@@ -760,24 +856,23 @@
     </Setter>
   </Style>
 
-  <ControlTemplate x:Key="SaveListTemplate" TargetType="{x:Type ListBox}">
-    <Border x:Name="Frame" Background="{TemplateBinding Background}" Padding="4" SnapsToDevicePixels="True" CornerRadius="{{r:list}}">
-      <ScrollViewer Background="Transparent" Focusable="False" Padding="{TemplateBinding Padding}"
-                    CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
-                    HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
-                    VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
-        <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
-      </ScrollViewer>
-    </Border>
-    <ControlTemplate.Triggers>
-      <Trigger Property="IsEnabled" Value="False">
-        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Surface}"/>
-      </Trigger>
-    </ControlTemplate.Triggers>
-  </ControlTemplate>
-
   <Style TargetType="{x:Type ListBox}">
     <Setter Property="Padding" Value="0,0,{{scroll.bar}},0"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBox}">
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                  Padding="4" SnapsToDevicePixels="True" CornerRadius="{{r:list}}">
+            <ScrollViewer Background="Transparent" Focusable="False" Padding="{TemplateBinding Padding}"
+                          CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
+                          HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                          VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
+              <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
   <Style TargetType="{x:Type ListBoxItem}">
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -810,7 +905,7 @@
     <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
     <Setter Property="FontSize" Value="{{size.body}}"/>
-    <Setter Property="MinHeight" Value="{{control.combo}}"/>
+    <Setter Property="MinHeight" Value="{{control.drop}}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template">
       <Setter.Value>
@@ -820,25 +915,25 @@
                           IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Face" Background="{DynamicResource Field}" BorderBrush="{DynamicResource Edge}" BorderThickness="1" CornerRadius="{{r:field}}"/>
+                  <Border x:Name="Face" Background="{DynamicResource Hollow}" BorderBrush="{DynamicResource PickEdge}" BorderThickness="1" CornerRadius="{{r:field}}"/>
                   <ControlTemplate.Triggers>
                     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource EdgeStrong}"/></Trigger>
-                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource EdgeHover}"/></Trigger>
+                    <Trigger Property="IsChecked" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource AccentEdge}"/></Trigger>
                   </ControlTemplate.Triggers>
                 </ControlTemplate>
               </ToggleButton.Template>
             </ToggleButton>
-            <ContentPresenter Margin="12,4,34,4" VerticalAlignment="Center" IsHitTestVisible="False" k:Kit.CenterText="True"
+            <ContentPresenter Margin="13,4,34,4" VerticalAlignment="Center" IsHitTestVisible="False" k:Kit.CenterText="True"
                               TextBlock.LineStackingStrategy="BlockLineHeight" TextBlock.LineHeight="{{control.listLine}}"
                               Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
-            <Viewbox Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,12,0" IsHitTestVisible="False">
+            <Viewbox Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,1,10,0" IsHitTestVisible="False">
               <Path Width="24" Height="24" Stroke="{DynamicResource Muted}" StrokeThickness="1.95" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                     Data="M6,9 l6,6 l6,-6"/>
             </Viewbox>
             <k:Plate x:Name="Focus" Visibility="Collapsed" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Margin="-{{shape.focusRing.offset}}" Role="field" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False"/>
             <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="Fade">
-              <Border Background="{DynamicResource Raised}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" CornerRadius="{{r:menu}}"
-                      MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="320" Padding="8" Margin="0,0,12,16">
+              <Border Background="{DynamicResource Sheet}" BorderBrush="{DynamicResource EdgeStrong}" BorderThickness="1" CornerRadius="{{r:menu}}"
+                      MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="334" Padding="5" Margin="0,0,12,16">
                 <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.4" Color="#000000"/></Border.Effect>
                 <ScrollViewer CanContentScroll="True"><ItemsPresenter/></ScrollViewer>
               </Border>
@@ -846,7 +941,7 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -854,19 +949,21 @@
   </Style>
   <Style TargetType="{x:Type ComboBoxItem}">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
-    <Setter Property="Padding" Value="10,7"/>
+    <Setter Property="Padding" Value="12,8,36,8"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ComboBoxItem">
-          <Grid>
-            <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{{r:row}}">
+          <Grid Background="Transparent">
+            <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{{r:control}}">
               <ContentPresenter k:Kit.CenterText="True" TextBlock.LineStackingStrategy="BlockLineHeight" TextBlock.LineHeight="{{control.listLine}}"/>
             </Border>
-            <k:Plate x:Name="Mark" Width="3" Height="16" Fill="{DynamicResource Accent}" HorizontalAlignment="Left" Margin="-1,0,0,0" Role="bar" Visibility="Hidden"/>
+            <Viewbox x:Name="Mark" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False" Visibility="Hidden">
+              <Path Width="24" Height="24" Stroke="{DynamicResource AccentLine}" StrokeThickness="1.95" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M20,6 L9,17 l-5,-5"/>
+            </Viewbox>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource NavOn}"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

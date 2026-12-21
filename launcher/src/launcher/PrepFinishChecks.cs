@@ -132,7 +132,7 @@ exit 0
         if (resume) FinishNeed(!WarmRetry.Blocked(g,true,Product.Version)
             && !CompleteDue(stored.library.Single()),"recount persisted");
         shell.engineChecked = DateTime.UtcNow; shell.engineProblem = null;
-        shell.Go("library");
+        shell.Go("details",g);
         var play = shell.tourTargets["play"] as Button;
         FinishNeed(play != null && play.IsEnabled && AutomationProperties.GetName(play) == shell.T("play") + " " + g.Title,"Play restored");
         var lines = FinishLog(profile);

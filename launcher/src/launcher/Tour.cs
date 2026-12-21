@@ -20,10 +20,10 @@ internal sealed partial class Shell {
     internal const double TourMargin = 8;
     readonly Dictionary<string,FrameworkElement> tourTargets = new Dictionary<string,FrameworkElement>();
     internal sealed class TourStep {
-        internal string Key, Glyph;
+        internal string Key;
         internal Func<string> Title, Body;
         internal Action Show;
-        internal Func<FrameworkElement> Target, Also;
+        internal Func<FrameworkElement> Target;
         internal bool OnGame;
     }
     internal List<TourStep> tourSteps;
@@ -39,7 +39,7 @@ internal sealed partial class Shell {
     Rect tourArea = Rect.Empty;
     Grid tourRoot;
     bool tourPending, tourFollowing;
-    FrameworkElement tourTarget, tourAlso;
+    FrameworkElement tourTarget;
     Size tourWindow;
 
     internal List<TourStep> TourSteps(bool mini) {
@@ -48,41 +48,30 @@ internal sealed partial class Shell {
         var steps = new List<TourStep>();
         Action library = delegate { query = ""; if (search != null) search.Text = ""; Go("library"); };
         Action overview = delegate { detailsTab = "overview"; if (page != "details" || current != game) Go("details",game); else RenderPage(false); };
-        Action controls = delegate { detailsTab = "settings"; gamePage = 5; if (page != "details" || current != game) Go("details",game); else RenderPage(false); };
         Action stay = delegate {};
         if (!mini) {
-            steps.Add(Step("add","",() => T("addGames"),library,() => Registered("add")));
-            if (game != null) steps.Add(Step("play","",() => T("play"),library,() => Registered("play")));
-            steps.Add(Step("shaders","",() => T("warmup"),library,() => Nav("warmup")));
-            if (game != null) steps.Add(Step("details","",() => T("details"),library,() => Registered("details")));
+            steps.Add(Step("add",() => T("addGames"),library,() => Registered("add")));
+            if (game != null) steps.Add(Step("play",() => T("play"),overview,() => Registered("play"),true));
         }
         if (game != null) {
-            if (demo || (Benchmark.Supports(game) && Benchmark.Available))
-                steps.Add(Step("bench",GlyphOf(0xEC4A),() => T("benchStart"),overview,() => Registered("bench"),true));
-            steps.Add(Step("graphics",Icons.Of("sliders-horizontal"),() => T("gameSettings"),overview,() => NamedIn(detailsSwitch,T("gameSettings")),true));
-            var keys = Step("controls",Icons.Of(TabIcons[5]),() => M(GameMenu.Tabs[5]),controls,() => Named(M(GameMenu.Tabs[5])),true);
-            keys.Body = () => T("tour_controls_body",TourPanelKey());
-            steps.Add(keys);
+            steps.Add(Step("graphics",() => T("gameSettings"),overview,() => NamedIn(detailsSwitch,T("gameSettings")),true));
+            var bench = Step("bench",() => T("gameTabPerformance"),overview,() => NamedIn(detailsSwitch,T("gameTabPerformance")),true);
+            bench.Body = () => T("tour_bench_body",TourPanelKey());
+            steps.Add(bench);
         }
         if (!mini) {
-            var report = Step("report",Icons.Of("flag"),() => T("reportIssue"),stay,() => Registered("report"));
-            report.Also = () => Registered("help");
-            steps.Add(report);
-            if (Diagnostics.Enabled)
-                steps.Add(Step("diagnostics","",() => T("section_diagnostics"),delegate { section = "diagnostics"; if (page != "settings") Go("settings"); else RenderPage(false); },
-                    () => NamedIn(settingsTabs,T("section_diagnostics"))));
-            steps.Add(Step("news",Icons.Of("sparkles"),() => T("news"),stay,() => Registered("news")));
+            steps.Add(Step("help",() => T("navHelp"),stay,() => Registered("help")));
+            steps.Add(Step("news",() => T("news"),stay,() => Registered("news")));
         }
         return steps;
     }
-    TourStep Step(string key,string glyph,Func<string> title,Action show,Func<FrameworkElement> target,bool onGame = false) {
-        return new TourStep { Key = key, Glyph = glyph, Title = title, Body = () => T("tour_" + key + "_body"), Show = show, Target = target, OnGame = onGame };
+    TourStep Step(string key,Func<string> title,Action show,Func<FrameworkElement> target,bool onGame = false) {
+        return new TourStep { Key = key, Title = title, Body = () => T("tour_" + key + "_body"), Show = show, Target = target, OnGame = onGame };
     }
     internal string TourPanelKey() {
         int vk = demo ? demoCycle : OverlayKey.LoadCycle(tourGame != null ? TitleHome(tourGame) : home);
         return CycleKeyName(vk);
     }
-    FrameworkElement Nav(string key) { RadioButton r; return navigation.TryGetValue(key,out r) ? r : null; }
     FrameworkElement Registered(string key) {
         FrameworkElement e;
         return tourTargets.TryGetValue(key,out e) && e.IsVisible | Motion.Still && IsDescendant(e) ? e : null;
@@ -119,10 +108,10 @@ internal sealed partial class Shell {
         tour = new Grid { Background = Brushes.Transparent };
         var full = new RectangleGeometry(new Rect(0,0,10000,10000));
         tourHole = new RectangleGeometry(new Rect(0,0,0,0));
-        var shade = new Path { Fill = Palette.Solid(pal["Base"],dark ? 0.80 : 0.72), Data = new CombinedGeometry(GeometryCombineMode.Exclude,full,tourHole), IsHitTestVisible = false };
+        var shade = new Path { Fill = P("Veil"), Data = new CombinedGeometry(GeometryCombineMode.Exclude,full,tourHole), IsHitTestVisible = false };
         tour.Children.Add(shade);
-        tourRing = new Plate { Stroke = P("Accent"), StrokeThickness = Tokens.Number("shape.focusRing.width"), Role = "panel", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            IsHitTestVisible = false, Effect = pal.Glow(18,0.55) };
+        tourRing = new Plate { Stroke = P("Accent"), StrokeThickness = Tokens.Number("shape.focusRing.width"), Role = "row", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            IsHitTestVisible = false };
         tour.Children.Add(tourRing);
         overlay.Children.Add(tour);
         tourRoot = root; root.LayoutUpdated += TourFollow;
@@ -130,7 +119,7 @@ internal sealed partial class Shell {
     }
     void ShowTourStep(bool first) {
         var step = tourSteps[tourAt];
-        tourPending = true; tourTarget = null; tourAlso = null;
+        tourPending = true; tourTarget = null;
         Guard(step.Show);
         if (tourBubble != null) tour.Children.Remove(tourBubble);
         tourBubble = TourBubble(step);
@@ -146,7 +135,7 @@ internal sealed partial class Shell {
         if (tour == null || tourBubble == null) return;
         LayRoot();
         var step = tourSteps[tourAt];
-        tourTarget = null; tourAlso = null;
+        tourTarget = null;
         var target = step.Target();
         if (target != null && IsDescendant(target)) { target.BringIntoView(); LayRoot(); }
         tourPending = false;
@@ -155,13 +144,7 @@ internal sealed partial class Shell {
     }
     internal Rect? TourBounds(TourStep step) {
         if (tourTarget == null || !IsDescendant(tourTarget)) tourTarget = step.Target();
-        if (step.Also != null && (tourAlso == null || !IsDescendant(tourAlso))) tourAlso = step.Also();
-        var area = BoundsOf(tourTarget);
-        if (area.HasValue && step.Also != null) {
-            var also = BoundsOf(tourAlso);
-            if (also.HasValue) { var both = area.Value; both.Union(also.Value); area = both; }
-        }
-        return area;
+        return BoundsOf(tourTarget);
     }
     Rect? BoundsOf(FrameworkElement e) {
         if (e == null || !IsDescendant(e) || (!e.IsVisible && !Motion.Still)) return null;
@@ -199,6 +182,7 @@ internal sealed partial class Shell {
         tourRing.Visibility = aimed ? Visibility.Visible : Visibility.Collapsed;
         var margin = new Thickness(area.X,area.Y,0,0);
         double w = Math.Max(0,area.Width), h = Math.Max(0,area.Height);
+        Theme.CutRound(tourHole,tourRing.Role,new Size(w,h));
         if (!animate) {
             tourHole.BeginAnimation(RectangleGeometry.RectProperty,null);
             tourRing.BeginAnimation(MarginProperty,null); tourRing.BeginAnimation(WidthProperty,null); tourRing.BeginAnimation(HeightProperty,null);
@@ -231,60 +215,29 @@ internal sealed partial class Shell {
     FrameworkElement TourBubble(TourStep step) {
         int count = tourSteps.Count;
         bool last = tourAt == count - 1;
-        string title = step.Title();
-        StackPanel body;
-        var card = FloatingCard(Tokens.Number("control.tourBubble"),"Accent",out body);
-        KeyboardNavigation.SetTabNavigation(card,KeyboardNavigationMode.Cycle);
-        KeyboardNavigation.SetDirectionalNavigation(card,KeyboardNavigationMode.Cycle);
-        AutomationProperties.SetName(card,title);
-        var head = new DockPanel { Margin = new Thickness(0,-4,0,14) };
-        var skip = Btn(T("tourSkip"),delegate { CloseTour(true); },"Ghost");
-        skip.MinHeight = 28; skip.Padding = new Thickness(8,0,8,0); skip.FontSize = 13; skip.Margin = new Thickness(0,-2,-10,0);
-        if (!last) { DockPanel.SetDock(skip,Dock.Right); head.Children.Add(skip); }
-        var count2 = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        count2.Children.Add(new TextBlock { Text = (tourAt + 1).ToString("00"), FontFamily = Theme.Pixel, FontSize = 20, Foreground = P("AccentLine"), VerticalAlignment = VerticalAlignment.Center });
-        count2.Children.Add(new TextBlock { Text = " / " + count.ToString("00"), FontFamily = Mono, FontSize = 12, Foreground = P("Faint"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2,3,0,0) });
-        var kick = new TextBlock { Text = T(tourMini ? "tourGameKicker" : "tourKicker").ToUpper(locale.Culture), FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.eyebrow.size"), Foreground = P("Muted"),
-            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14,3,0,0) };
-        count2.Children.Add(kick);
-        head.Children.Add(count2);
-        body.Children.Add(head);
-        var titleRow = new DockPanel();
-        var tile = IconTile(step.Glyph,"Accent",40); tile.Margin = new Thickness(0,0,14,0); tile.VerticalAlignment = VerticalAlignment.Top;
-        DockPanel.SetDock(tile,Dock.Left); titleRow.Children.Add(tile);
-        var words = new StackPanel();
-        words.Children.Add(Heading(title,SectionTitleSize,P("Ink")));
-        var text = Text(step.Body(),14,P("Muted")); text.Margin = new Thickness(0,6,0,0); text.LineHeight = 20;
-        words.Children.Add(text);
-        titleRow.Children.Add(words);
-        body.Children.Add(titleRow);
+        string title = step.Title(), said = step.Body();
+        var body = new StackPanel();
+        body.Children.Add(Headline(title,SectionTitleSize,24,P("Ink"),true));
+        var text = Words(said,14,22,P("Muted"),400,true); text.Margin = new Thickness(0,8,0,0); body.Children.Add(text);
         var foot = new DockPanel { Margin = new Thickness(0,22,0,0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        if (tourAt > 0) {
-            var back = Btn("",delegate { TourMove(-1); },"Button",""); back.MinWidth = 40; back.Padding = new Thickness(0);
-            back.ToolTip = T("tourBack") + "  ·  ←"; AutomationProperties.SetName(back,T("tourBack")); back.Margin = new Thickness(0,0,8,0);
-            buttons.Children.Add(back);
-        }
-        var next = BtnAfter(last ? T("tourDone") : T("tourNext"),delegate { TourMove(1); },"Primary",last ? "" : "");
-        next.ToolTip = (last ? T("tourDone") : T("tourNext")) + "  ·  →";
+        if (!last) buttons.Children.Add(Btn(T("tourSkip"),delegate { CloseTour(true); },"Ghost"));
+        if (tourAt > 0) buttons.Children.Add(Btn(T("tourBack"),delegate { TourMove(-1); },"Button"));
+        var next = Btn(last ? T("tourDone") : T("tourNext"),delegate { TourMove(1); },"Primary");
         buttons.Children.Add(next);
+        for (int i = 1; i < buttons.Children.Count; i++) ((FrameworkElement)buttons.Children[i]).Margin = new Thickness(8,0,0,0);
         DockPanel.SetDock(buttons,Dock.Right); foot.Children.Add(buttons);
         var marks = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         for (int i = 0; i < count; i++)
-            marks.Children.Add(new Border { Width = i == tourAt ? 18 : 6, Height = 6, Margin = new Thickness(0,0,5,0),
-                Background = i == tourAt ? P("Accent") : i < tourAt ? P("AccentEdge") : P("EdgeStrong") });
+            marks.Children.Add(new Border { Width = i == tourAt ? 16 : 6, Height = 6, CornerRadius = Theme.RoundFit("dot",6,6), Margin = new Thickness(0,0,5,0), Background = i == tourAt ? P("Accent") : P("EdgeStrong") });
         foot.Children.Add(marks);
         body.Children.Add(foot);
-        var hint = new WrapPanel { Margin = new Thickness(0,14,0,0) };
-        var keys = new List<Tuple<string,string>>();
-        keys.Add(Tuple.Create("← →",T("tourKeysMove")));
-        keys.Add(Tuple.Create(T("keyEnter"),last ? T("tourDone") : T("tourNext")));
-        if (!last) keys.Add(Tuple.Create(T("keyEscape"),T("tourSkip")));
-        foreach (var part in keys) {
-            hint.Children.Add(KeyCap(part.Item1));
-            var w = Text(part.Item2,11.5,P("Faint")); w.Margin = new Thickness(6,0,14,0); hint.Children.Add(w);
-        }
-        body.Children.Add(hint);
+        var card = Floating("dialog",new Border { Padding = new Thickness(26,24,24,22), Child = body },48);
+        card.Width = Tokens.Number("control.tourBubble");
+        card.HorizontalAlignment = HorizontalAlignment.Center; card.VerticalAlignment = VerticalAlignment.Center;
+        KeyboardNavigation.SetTabNavigation(card,KeyboardNavigationMode.Cycle);
+        KeyboardNavigation.SetDirectionalNavigation(card,KeyboardNavigationMode.Cycle);
+        AutomationProperties.SetName(card,title); AutomationProperties.SetHelpText(card,said);
         if (!Motion.Still) Dispatcher.BeginInvoke(new Action(delegate { next.Focus(); }),DispatcherPriority.Input);
         return card;
     }
@@ -300,7 +253,7 @@ internal sealed partial class Shell {
         bool open = tour != null;
         if (tour != null && overlay != null) overlay.Children.Remove(tour);
         if (tourRoot != null) { tourRoot.LayoutUpdated -= TourFollow; tourRoot = null; }
-        tour = null; tourBubble = null; tourArea = Rect.Empty; tourPending = false; tourTarget = null; tourAlso = null;
+        tour = null; tourBubble = null; tourArea = Rect.Empty; tourPending = false; tourTarget = null;
         if (!seen || !open) return;
         TourSeen(prefs,tourMini,finished || tourAt >= tourSteps.Count - 1,tourSteps.Any(s => s.OnGame));
         Guard(Persist);
@@ -317,7 +270,7 @@ internal sealed partial class Shell {
     internal static bool GameTourDue(Preferences p) { return p.tour >= TourVersion && p.tourGame < TourGameVersion; }
     bool TourKeys(KeyEventArgs e) {
         if (tour == null) {
-            if (e.Key == Key.F1 && !keyCapture && bindAction < 0 && !Locked) { StartTour(0); return true; }
+            if (e.Key == Key.F1 && !keyCapture && bindAction < 0 && !Locked && pageHeld == 0) { StartTour(0); return true; }
             return false;
         }
         var focused = Keyboard.FocusedElement as DependencyObject;
@@ -378,8 +331,8 @@ internal sealed partial class Shell {
         var pad = Text(T("keyPad"),13,P("Muted")); pad.Margin = new Thickness(0,8,0,4); card.Children.Add(pad);
     }
 
-    static readonly string[] UxShots = {"play-states","tour-1","tour-2","tour-3","tour-4","tour-5","tour-6","tour-7","tour-8","tour-9","tour-10","tour-11",
-        "tour-empty-1","tour-empty-2","tour-empty-3","tour-empty-4","tour-empty-5","tour-empty-6","tour-game-1","tour-game-2","tour-game-3","mods","mods-game","mods-empty","mods-drop","mods-asi",
+    static readonly string[] UxShots = {"play-states","tour-1","tour-2","tour-3","tour-4","tour-5","tour-6",
+        "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi",
         "optimize","optimize-done","reco-image","reco-upscaling","reco-rt"};
     void UxShot(string shot) {
         if (shot == "play-states") { overlay.Children.Add(PlayStatesSheet()); return; }

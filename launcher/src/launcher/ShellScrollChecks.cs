@@ -24,19 +24,18 @@ internal sealed partial class Shell {
                     return n;
                 };
                 shell.page = "library"; shell.Draw(); lay();
-                need(shell.root.RowDefinitions.Count == 2 && shell.root.RowDefinitions[0].Height.Value == TopBarHeight,lang + ": the bar over the rail and the pages");
-                need(new[]{shell.minimizeButton,shell.maximizeButton,shell.closeButton}.All(b => b != null && b.ActualWidth > 0 && NameOf(b).Length > 0 && !b.Focusable),lang + ": the window's three buttons");
-                need(!Below<Border>(shell.layout.Children[0]).Any(b => b.BorderThickness.Right > 0 && b.BorderThickness.Left == 0 && b.ActualHeight >= shell.view.Height - TopBarHeight - 1),
-                    lang + ": no edge line along the rail");
-                var surface = (FrameworkElement)VisualTreeHelper.GetParent(shell.stage);
-                surface = (FrameworkElement)VisualTreeHelper.GetParent(surface);
-                need(surface.Clip is PathGeometry && !surface.Clip.FillContains(new Point(1,1)) && surface.Clip.FillContains(new Point(40,1)),lang + ": the pages' one curved corner");
+                var caption = new[]{shell.minimizeButton,shell.maximizeButton,shell.closeButton};
+                need(caption.All(b => b != null && b.ActualWidth > 0 && NameOf(b).Length > 0 && !b.Focusable && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(b)),lang + ": the window's three buttons");
+                need(at(shell.closeButton).Right == shell.view.Width && caption.All(b => at(b).Top == 0),lang + ": the buttons float at the window's corner");
+                var surface = (FrameworkElement)shell.layout.Children[1];
+                need(at(surface).Top == 0 && at(surface).Left == RailWidth && at(surface).Bottom == shell.view.Height,lang + ": the page reaches the top of the window");
                 foreach (string tab in GameTabs) {
                     shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = tab; shell.gamePage = 0; shell.RenderPage(false); lay();
                     var pages = Below<ScrollViewer>(shell.stage).Where(s => s.Style == shell.S("PageScroll")).ToList();
                     need(pages.All(s => depth(s) == 0),lang + " " + tab + ": a page scroll area inside another");
                     need(depth(shell.detailsSwitch) == 0,lang + " " + tab + ": the tabs scroll with the page");
                     var scroll = shell.pageScroll;
+                    need(at(shell.stage).Top == 0 && at(shell.detailsSwitch).Top > TopBarHeight,lang + " " + tab + ": the picture under the caption buttons, the tabs below it");
                     need(scroll != null && (tab != "settings" || scroll.ScrollableHeight > 0),lang + " " + tab + ": the page's scroll area (" + (scroll == null ? "none" : scroll.ScrollableHeight.ToString()) + ")");
                     var tabsAt = at(shell.detailsSwitch);
                     scroll.ScrollToBottom(); lay();
@@ -66,7 +65,7 @@ internal sealed partial class Shell {
                 need(list.MaxHeight == Double.PositiveInfinity,lang + ": the list does not scroll inside the page");
             } finally { shell.Close(); }
         }
-        Console.WriteLine("pageScroll: one surface for the bar and the rail with the window's buttons, one curved corner; the game page's tabs and categories pinned, one page scroll area each, a category's place kept; long lists with Show all, EN/FR");
+        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and categories pinned, one page scroll area each, a category's place kept; long lists with Show all, EN/FR");
     }
     static System.Collections.Generic.IEnumerable<T> LogicalOf<T>(DependencyObject node) where T : DependencyObject { return Logical(node).OfType<T>(); }
 }

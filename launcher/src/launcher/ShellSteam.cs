@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Controls;
@@ -13,22 +14,21 @@ internal sealed partial class Shell {
             return File.Exists(own) ? own : System.Reflection.Assembly.GetExecutingAssembly().Location;
         }
     }
-    void SteamButton(WrapPanel actions,GameEntry g) {
+    MenuEntry SteamEntry(GameEntry g) {
         string root = demo ? null : Steam.Root();
-        if (!demo && root == null) return;
+        if (!demo && root == null) return null;
         int added = 0;
         if (!demo) try { added = Steam.Count(root,SteamProgram,g.path); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        var button = Add(actions,Btn(T(added > 0 ? "steamRemove" : "steamAdd"),delegate { if (!demo) SteamChange(g,root,added == 0); },"Button",GlyphOf(0xE7FC)));
-        WhilePlaying(button);
+        return new MenuEntry("square-play",T(added > 0 ? "steamRemove" : "steamAdd"),delegate { if (!demo) SteamChange(g,root,added == 0); }) { Off = playing ? T("whilePlaying") : null };
     }
-    void ShortcutButtons(WrapPanel actions,GameEntry g) {
+    IEnumerable<MenuEntry> ShortcutEntries(GameEntry g) {
         foreach (string where in new[]{GameShortcut.Desktop,GameShortcut.Start}) {
             string w = where;
             bool there = false;
             if (!demo) try { there = GameShortcut.Exists(w,g.Title,SteamProgram,g.path); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
             bool desktop = w == GameShortcut.Desktop;
             string key = desktop ? (there ? "shortcutDesktopRemove" : "shortcutDesktopAdd") : (there ? "shortcutStartRemove" : "shortcutStartAdd");
-            Add(actions,Btn(T(key),delegate { if (!demo) ShortcutChange(g,w,!there); },"Button",GlyphOf(desktop ? 0xE7F4 : 0xE8FC)));
+            yield return new MenuEntry(desktop ? "app-window" : "rocket",T(key),delegate { if (!demo) ShortcutChange(g,w,!there); });
         }
     }
     void ShortcutChange(GameEntry g,string where,bool add) {

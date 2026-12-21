@@ -77,7 +77,7 @@ internal sealed partial class Shell {
     internal static string ReopenTarget(string page,string section,string tab = null,int game = -1) {
         if (page == "settings") return "settings:" + (section ?? "general");
         if (page == "details" && tab == "mods" && game >= 0) return "mods:" + game.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return page == "warmup" || page == "news" ? page : "library";
+        return page == "warmup" || page == "news" || page == "help" ? page : "library";
     }
     string ReopenWhere() { return ReopenTarget(page,section,detailsTab,current == null ? -1 : prefs.library.IndexOf(current)); }
     GameEntry ModsTarget(string[] parts) {
@@ -104,7 +104,7 @@ internal sealed partial class Shell {
         var modsOf = parts[0] == "mods" ? ModsTarget(parts) : null;
         if (modsOf != null) { detailsTab = "mods"; Go("details",modsOf); }
         else {
-            string next = parts[0] == "settings" || parts[0] == "warmup" || parts[0] == "news" ? parts[0] : "library";
+            string next = parts[0] == "settings" || parts[0] == "warmup" || parts[0] == "news" || parts[0] == "help" ? parts[0] : "library";
             if (next == "settings" && parts.Length > 1 && Sections().Contains(parts[1])) section = parts[1];
             if (next == page) RenderPage(false); else Go(next);
         }

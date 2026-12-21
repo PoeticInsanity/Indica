@@ -463,8 +463,8 @@ internal sealed partial class Shell {
             need(started.Count == 1 && started[0] == g && shell.bgWarm == g && shell.warmGame == g,"its preparation started in the background");
             need(shell.outdatedPrepare != null,"the game with preload off: the notice and its button, as before");
             need(shell.WarmGivesWay,"the background preparation gives way to the player");
-            var pill = shell.PrepPill() as System.Windows.Controls.Border;
-            need(pill != null && pill.Visibility == System.Windows.Visibility.Visible && shell.prepPercent != null,"the rail shows it");
+            string tone;
+            need(shell.RailNote(g,out tone) == shell.T("railPreparing",shell.WarmPercent()) && tone == "Accent","the rail shows it");
             shell.Launch(g);
             need(shell.warmThenPlay == g && shell.page == "warmup" && !shell.warmSkip,"Play on its game joins it");
             string reason;

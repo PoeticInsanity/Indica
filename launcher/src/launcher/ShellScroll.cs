@@ -49,7 +49,7 @@ internal sealed partial class Shell {
     void GlideTo(Glider glide,double target) {
         var view = glide.View;
         glide.Target = Math.Max(0,Math.Min(view.ScrollableHeight,target));
-        if (Motion.Still || !view.IsLoaded) { StopGlide(glide); view.ScrollToVerticalOffset(glide.Target); return; }
+        if (Motion.Calm || !view.IsLoaded) { StopGlide(glide); view.ScrollToVerticalOffset(glide.Target); return; }
         if (glide.Running) return;
         glide.Running = true; glide.Set = -1; glide.Clock.Restart();
         CompositionTarget.Rendering += glide.Step;

@@ -123,21 +123,6 @@ internal sealed partial class Shell {
     Brush DeepFill() { return pal.Gradient("preparing"); }
     Brush TealFill() { return pal.Gradient("playing"); }
     Brush AmberFill() { return pal.Gradient("repair"); }
-    Button BenchButton(GameEntry g,double height,string last) {
-        var b = new Button { Style = S("BenchStyle"), MinHeight = height, Padding = new Thickness(16,0,18,0) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var icon = Glyph(GlyphOf(0xEC4A),17,null); icon.SetBinding(TextBlock.ForegroundProperty,new System.Windows.Data.Binding { Path = new PropertyPath(Kit.IconBrushProperty), Source = b });
-        icon.Margin = new Thickness(0,0,10,0); row.Children.Add(icon);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = T("benchButton"), FontWeight = FontWeights.SemiBold, FontSize = WideView ? 15 : 14 });
-        if (last != null) words.Children.Add(new TextBlock { Text = last, FontFamily = Mono, FontSize = 11, Foreground = P("OnArtMuted"), Margin = new Thickness(0,1,0,0) });
-        row.Children.Add(words);
-        b.Content = row;
-        AutomationProperties.SetName(b,T("benchButton"));
-        b.Click += delegate { Guard(delegate { StartBenchmark(g); }); };
-        tourTargets["bench"] = b;
-        return b;
-    }
     FrameworkElement PlayStatesSheet() {
         var g = prefs.library[0];
         var shade = new Grid { Background = P("Shade") };

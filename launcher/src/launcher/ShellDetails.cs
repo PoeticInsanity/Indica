@@ -14,65 +14,129 @@ using Forms = System.Windows.Forms;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal static readonly string[] GameTabs = {"overview","settings","saves","tools","mods"};
+    internal static readonly string[] GameTabs = {"overview","settings","performance","saves","mods"};
+    FrameworkElement detailsSwitch, tabBody;
     FrameworkElement DetailsPage(GameEntry g) {
-        var top = new StackPanel { Margin = new Thickness(40,32,40,0) };
-        AddPageFileNotice(top);
-        top.Children.Add(Banner(g));
         if (Array.IndexOf(GameTabs,detailsTab) < 0) detailsTab = "overview";
-        var tabs = TabStrip(T("gameView"),new[]{T("gameOverview"),T("gameSettings"),T("gameTabSaves"),T("tools"),T("gameTabMods")},Array.IndexOf(GameTabs,detailsTab),
-            i => { detailsTab = GameTabs[i]; RenderPage(false); });
-        tabs.Margin = new Thickness(0,24,0,0);
-        top.Children.Add(tabs);
-        detailsSwitch = tabs;
-        var body = new StackPanel { Margin = new Thickness(40,0,40,40) };
-        string kept = "details|" + TitleKey(g) + "|" + detailsTab;
-        if (detailsTab == "settings") {
-            section = "game";
-            settingsTabs = null; presetsOpen = false; presetsNaming = false; presetsRenaming = false;
-            if (!presetsHooked) { presetsHooked = true; PreviewMouseDown += PresetsOutside; }
-            return GameSettingsView(top,g);
-        }
-        var columns = new Columns { MinColumn = 440, Margin = new Thickness(0,24,0,0) };
-        if (detailsTab == "saves") {
-            ForeignCard(columns);
-            ForeignStale();
-            if (demo || Product.Enabled("COROQ_SAVE_HISTORY")) { SaveFilesCard(columns); Saves(columns); }
-            if (demo || (Product.Enabled("COROQ_SAVE_HISTORY") && Product.Enabled("COROQ_LAUNCHER_STORAGE"))) { StartPointsCard(columns); ProfilesCard(columns); }
-            PhotosCard(columns);
-            ScreenshotsCard(columns);
-            body.Children.Add(columns);
-            return Pinned(top,body,kept);
-        }
-        if (detailsTab == "tools") {
-            GameOptions(columns,g);
-            Tools(columns,g);
-            SessionsCard(columns,g);
-            body.Children.Add(columns);
-            return Pinned(top,body,kept);
-        }
-        if (detailsTab == "mods") {
-            ModsTab(body,g);
-            return Pinned(top,body,kept);
-        }
-        var notices = new StackPanel { Margin = new Thickness(0,8,0,0) };
-        if (lastCrash != null && lastCrash.Game == g) notices.Children.Add(CrashStrip(lastCrash));
-        foreach (var strip in new[]{ ForeignStrip(), OutputStrip(g), FgBaseStrip(g), HeavyStrip(g), VramStrip(g), SettingsWarningStrip(g) })
-            if (strip != null) notices.Children.Add(strip);
-        if (notices.Children.Count > 0) body.Children.Add(notices);
-        ShadersCard(columns,g);
-        if ((Benchmark.Supports(g) && Benchmark.Available) || demo) BenchCard(columns,g);
-        body.Children.Add(columns);
-        return Pinned(top,body,kept);
-    }
-    FrameworkElement Pinned(Panel head,Panel body,string key) {
         var page = new DockPanel { LastChildFill = true };
-        var frame = new Border { Child = head, MaxWidth = ContentMax };
-        DockPanel.SetDock(frame,Dock.Top); page.Children.Add(frame);
-        var scroll = Scroll(body);
-        KeepScroll(scroll,key);
-        page.Children.Add(scroll);
+        var head = GameHead(g,detailsTab != "overview");
+        DockPanel.SetDock(head,Dock.Top); page.Children.Add(head);
+        detailsSwitch = Tabs(T("gameView"),new[]{T("gameOverview"),T("gameSettings"),T("gameTabPerformance"),T("gameTabSaves"),T("gameTabMods")},
+            Array.IndexOf(GameTabs,detailsTab),i => OpenTab(g,GameTabs[i]),detailsTab == "settings" ? SameInGame() : null);
+        DockPanel.SetDock(detailsSwitch,Dock.Top); page.Children.Add(detailsSwitch);
+        switch (detailsTab) {
+            case "settings": tabBody = SettingsTab(g); break;
+            case "performance": tabBody = PerformanceTab(g); break;
+            case "saves": tabBody = SavesTab(g); break;
+            case "mods": tabBody = ModsTab(g); break;
+            default: tabBody = OverviewTab(g); break;
+        }
+        page.Children.Add(tabBody);
         return page;
+    }
+    string TabKey(GameEntry g,string tab) { return "details|" + TitleKey(g) + "|" + tab; }
+    FrameworkElement SameInGame() {
+        const string key = "F10";
+        string line = T("sameInGame",key);
+        int at = line.IndexOf(key,StringComparison.Ordinal);
+        var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        Action<string,Thickness> words = (part,margin) => { if (part.Trim().Length == 0) return; var t = Words(part.Trim(),13,18,P("Faint")); t.Margin = margin; row.Children.Add(t); };
+        words(line.Substring(0,at),new Thickness(0,0,8,0));
+        row.Children.Add(KeyCap(key));
+        words(line.Substring(at + key.Length),new Thickness(8,0,0,0));
+        AutomationProperties.SetName(row,line);
+        return row;
+    }
+    double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.49))); } }
+    FrameworkElement CoverBox(GameEntry g,double width,double height,string role,bool lifted) {
+        var box = new Grid { Width = width, Height = height, VerticalAlignment = VerticalAlignment.Bottom };
+        if (lifted) box.Children.Add(new Border { CornerRadius = Theme.Round(role), Background = P("Surface"), Effect = pal.Shadow(34,14,0.7), IsHitTestVisible = false });
+        box.Children.Add(Theme.ClipRound(new Grid { Children = { CoverHost(g,height < 100 ? "rail" : "cover") } },role));
+        box.Children.Add(new Border { CornerRadius = Theme.Round(role), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
+        return box;
+    }
+    FrameworkElement GameHead(GameEntry g,bool compact) {
+        double height = compact ? 108 : HeroHeight;
+        var host = new Grid { Height = height };
+        var picture = PagePicture(g,height);
+        host.Children.Add(picture);
+        if (!compact) pageFit = delegate { host.Height = picture.Height = HeroHeight; };
+        var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 12 : 22) };
+        bool small = !compact && height < 300;
+        var cover = CoverBox(g,compact ? 45 : small ? 90 : 120,compact ? 60 : small ? 120 : 160,compact ? "thumb" : "control",!compact);
+        cover.Margin = new Thickness(0,0,compact ? 16 : 24,0);
+        DockPanel.SetDock(cover,Dock.Left); row.Children.Add(cover);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var play = PlayButton(g,!compact);
+        if (!compact) { var menu = GameMenuButton(g,play.MinHeight); menu.Margin = new Thickness(0,0,10,0); actions.Children.Add(menu); }
+        actions.Children.Add(play);
+        if (g == warmThenPlay) {
+            Button skip;
+            var ways = ThenPlayButtons(g,play.MinHeight,"GlassStyle","GlassStyle",out skip); ways.Margin = new Thickness(10,0,0,0); actions.Children.Add(ways);
+        }
+        var title = Headline(g.Title,compact ? 22 : small ? 34 : 42,compact ? 26 : small ? 38 : 46,P("Ink"));
+        title.ToolTip = demo ? Demo.Folder(g.Title) : Path.GetDirectoryName(g.path);
+        row.Children.Add(new HeadRow(title,compact ? null : GameStatus(g),actions) { VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom });
+        host.Children.Add(new ContentColumn { Child = row });
+        return host;
+    }
+    FrameworkElement GameStatus(GameEntry g) {
+        string reason, state, tone; bool act = false;
+        var play = PlayStateOf(g,out reason);
+        if (g == warmGame) { state = T("prepPill") + " " + WarmPercent(); tone = "Accent"; act = true; }
+        else if (warmQueue.Contains(g)) { state = T("queued"); tone = "Faint"; act = true; }
+        else if (play == PlayState.Playing) { state = T("playLive"); tone = "Teal"; }
+        else if (play == PlayState.Repair || play == PlayState.Unavailable) { state = FirstLine(reason); tone = "Amber"; }
+        else if (ShaderPillSays(g)) { state = ShaderLabel(g); tone = "Amber"; act = true; }
+        else { state = T("readyToPlay"); tone = "Ok"; }
+        var row = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var dot = Dot(P(tone)); dot.Margin = new Thickness(0,0,10,0); DockPanel.SetDock(dot,Dock.Left); row.Children.Add(dot);
+        var said = Words(state,14,20,dark ? P("OnArtSoft") : P("Ink")); said.ToolTip = reason ?? state;
+        if (g == warmGame) warmPercents.Add(said);
+        row.Children.Add(said);
+        AutomationProperties.SetName(row,state);
+        if (!act) return row;
+        var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingSquare"), Content = row, HorizontalAlignment = HorizontalAlignment.Left };
+        AutomationProperties.SetName(open,state);
+        open.Click += delegate { Guard(delegate { Go("warmup"); }); };
+        return open;
+    }
+    bool ShaderPillSays(GameEntry g) { return g.shaders != "ready" || g == warmGame || warmQueue.Contains(g) || CopyIssue(g) != null; }
+    Button GameMenuButton(GameEntry g,double size) {
+        var b = MoreButton(size,"GlassStyle","OnArt");
+        b.ToolTip = T("menuGame"); AutomationProperties.SetName(b,T("menuGame"));
+        b.Click += delegate { Guard(delegate { OpenGameMenu(g,b); }); };
+        tourTargets["menu"] = b;
+        return b;
+    }
+    void OpenGameMenu(GameEntry g,FrameworkElement anchor) {
+        bool held = playing || working;
+        var list = new List<MenuEntry> {
+            new MenuEntry("folder-open",T("openGameFolder"),delegate { Reveal(Path.GetDirectoryName(g.path)); }),
+            new MenuEntry("save",T("openSaves"),delegate { Reveal(prefs.ActiveData); }),
+            new MenuEntry("hard-drive",T("openCache"),delegate { Reveal(prefs.ActiveCache); }),
+            MenuEntry.Rule };
+        var steam = SteamEntry(g);
+        if (steam != null) list.Add(steam);
+        list.AddRange(ShortcutEntries(g));
+        list.Add(MenuEntry.Rule);
+        list.Add(new MenuEntry("refresh-cw",T("warmAgain"),delegate { StartWarmup(g); Go("warmup"); }) {
+            Off = held ? T(playing ? "whilePlaying" : "playBusy") : g == warmGame || warmQueue.Contains(g) ? T("warming") : null });
+        list.Add(new MenuEntry("scroll-text",T("journalButton"),delegate { if (!demo) ShowJournal(true); }));
+        list.Add(MenuEntry.Rule);
+        list.Add(new MenuEntry("trash",T("removeGame"),delegate { Remove(g); }) { Danger = true, Off = held ? T(playing ? "whilePlaying" : "playBusy") : g == warmGame ? T("warming") : null });
+        OpenMenu(anchor,true,list.ToArray());
+    }
+    FrameworkElement OverviewTab(GameEntry g) {
+        var body = new StackPanel();
+        AddPageFileNotice(body);
+        if (lastCrash != null && lastCrash.Game == g) body.Children.Add(CrashStrip(lastCrash));
+        foreach (var strip in new[]{ ForeignStrip(), OutputStrip(g), FgBaseStrip(g), HeavyStrip(g), VramStrip(g), SettingsWarningStrip(g) })
+            if (strip != null) body.Children.Add(strip);
+        var columns = new Columns { MinColumn = 440, Margin = new Thickness(0,body.Children.Count > 0 ? 16 : 0,0,0) };
+        ShadersCard(columns,g);
+        body.Children.Add(columns);
+        return TabView(TabKey(g,"overview"),body);
     }
     readonly Dictionary<string,double> scrollKept = new Dictionary<string,double>();
     void BackTo(ScrollViewer scroll,string key) {
@@ -86,99 +150,6 @@ internal sealed partial class Shell {
         if (scrollKept.TryGetValue(key,out at) && at > 0)
             scroll.Loaded += delegate { Dispatcher.BeginInvoke(new Action(delegate { scroll.ScrollToVerticalOffset(at); }),System.Windows.Threading.DispatcherPriority.Loaded); };
         scroll.ScrollChanged += delegate { if (scroll.IsLoaded && scroll.IsVisible) scrollKept[key] = scroll.VerticalOffset; };
-    }
-    Border gameColumnHost;
-    Grid gameSplit;
-    ScrollViewer gameScroll;
-    string GameScrollKey(int category) { return "details|" + (current == null ? "" : TitleKey(current)) + "|settings|" + category.ToString(System.Globalization.CultureInfo.InvariantCulture); }
-    FrameworkElement GameSettingsView(Panel top,GameEntry g) {
-        var head = new DockPanel { LastChildFill = false, Margin = new Thickness(0,24,0,24) };
-        gameHeadHost = new Border { VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(gameHeadHost,Dock.Right); head.Children.Add(gameHeadHost);
-        head.Children.Add(GameSearchField());
-        top.Children.Add(head);
-        var view = new DockPanel { LastChildFill = true };
-        var frame = new Border { Child = top, MaxWidth = ContentMax };
-        DockPanel.SetDock(frame,Dock.Top); Panel.SetZIndex(frame,1); view.Children.Add(frame);
-        var split = new Grid { Margin = new Thickness(40,0,0,0) };
-        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideWidth) });
-        split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SideGap) });
-        split.ColumnDefinitions.Add(new ColumnDefinition());
-        gameColumnHost = new Border { Margin = new Thickness(0,0,SideGap,24) };
-        var column = new ScrollViewer { Style = S("PageScroll"), Content = gameColumnHost, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, PanningMode = PanningMode.VerticalOnly };
-        Glide(column);
-        Grid.SetColumnSpan(column,2); split.Children.Add(column);
-        sectionHost = new Border { Margin = new Thickness(0,0,40,40) };
-        var scroll = new ScrollViewer { Style = S("PageScroll"), Content = sectionHost, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, PanningMode = PanningMode.VerticalOnly };
-        Grid.SetColumn(scroll,2); split.Children.Add(scroll);
-        gameSplit = split;
-        sectionHost.Child = Section();
-        PageScroller(scroll);
-        gameScroll = scroll;
-        double at;
-        if (scrollKept.TryGetValue(GameScrollKey(gamePage),out at) && at > 0)
-            scroll.Loaded += delegate { Dispatcher.BeginInvoke(new Action(delegate { scroll.ScrollToVerticalOffset(at); }),System.Windows.Threading.DispatcherPriority.Loaded); };
-        scroll.ScrollChanged += delegate { if (scroll.IsLoaded && scroll.IsVisible && settingsQuery.Length == 0) scrollKept[GameScrollKey(gamePage)] = scroll.VerticalOffset; };
-        view.Children.Add(new Border { Child = split, MaxWidth = ContentMax });
-        return view;
-    }
-    double SideWidth { get { return view.Width < 1200 ? 200 : 236; } }
-    double SideGap { get { return view.Width < 1200 ? 24 : 32; } }
-    void ShowGameColumn(FrameworkElement column) {
-        column.VerticalAlignment = VerticalAlignment.Top;
-        if (gameColumnHost != null) gameColumnHost.Child = column;
-    }
-    bool presetsHooked;
-    FrameworkElement detailsSwitch;
-    FrameworkElement Banner(GameEntry g) {
-        bool compact = detailsTab != "overview";
-        double height = compact ? 112 : Math.Max(280,Math.Min(WideView ? 460 : 420,(view.Height - TopBarHeight) * 0.44));
-        var host = new Grid { Height = height };
-        var clip = new Grid();
-        var scene = new Grid();
-        clip.Children.Add(scene);
-        Glass.SetBackdrop(clip,scene);
-        scene.Children.Add(CoverHost(g,"banner"));
-        var s = pal["Scrim"];
-        var floor = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
-        floor.GradientStops.Add(new GradientStop(Color.FromArgb(0,s.R,s.G,s.B),0.3));
-        floor.GradientStops.Add(new GradientStop(Color.FromArgb(150,s.R,s.G,s.B),0.62));
-        floor.GradientStops.Add(new GradientStop(Color.FromArgb(235,s.R,s.G,s.B),1));
-        scene.Children.Add(new Border { Background = floor });
-        var side = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
-        side.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(compact ? 220 : 170),s.R,s.G,s.B),0));
-        side.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(compact ? 90 : 0),s.R,s.G,s.B),0.6));
-        side.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(compact ? 150 : 0),s.R,s.G,s.B),1));
-        scene.Children.Add(new Border { Background = side });
-        var words = new StackPanel { VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom };
-        var title = Heading(g.Title,compact ? PageTitleSize : height > 380 ? 44 : 40,P("OnArt")); title.Margin = new Thickness(0,0,0,compact ? 4 : 8);
-        title.TextTrimming = TextTrimming.CharacterEllipsis; title.TextWrapping = TextWrapping.NoWrap;
-        title.ToolTip = demo ? Demo.Folder(g.Title) : Path.GetDirectoryName(g.path);
-        words.Children.Add(title);
-        words.Children.Add(GameStatus(g,true));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,compact ? 0 : 24,0,0), VerticalAlignment = VerticalAlignment.Center };
-        var play = PlayButton(g,true);
-        actions.Children.Add(play);
-        bool thenPlay = g == warmThenPlay;
-        if (thenPlay) { Button skip; var ways = ThenPlayButtons(g,play.MinHeight,"GlassStyle","GlassStyle",out skip); ways.Margin = new Thickness(12,0,0,0); actions.Children.Add(ways); }
-        if (compact) {
-            var row = new DockPanel { Margin = new Thickness(36,0,32,0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(actions,Dock.Right); row.Children.Add(actions);
-            words.Margin = new Thickness(0,0,24,0); row.Children.Add(words);
-            clip.Children.Add(row);
-        } else {
-            var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(40,0,32,36) };
-            bottom.Children.Add(words);
-            bottom.Children.Add(actions);
-            if (thenPlay) bottom.Children.Add(SkipCost(true));
-            clip.Children.Add(bottom);
-        }
-        Plate under, edge;
-        host.Children.Add(CutBox("banner",clip,P("Surface"),pal.Shadow(40,14,0.5),P("GlassEdge"),out under,out edge));
-        Tinted(g,t => edge.Stroke = Palette.Solid(t.Fill,Tokens.Number("tint.edgeAlpha")));
-        return host;
     }
     void ShadersCard(Panel column,GameEntry g) {
         var card = Card(column,T("shaders"),null);
@@ -196,20 +167,6 @@ internal sealed partial class Shell {
         warm.IsEnabled = busy || ((demo || Precompile.Available) && !working);
         WhilePlaying(warm);
         Row(card,caption,detail,warm);
-    }
-    void BenchCard(Panel column,GameEntry g) {
-        var card = Card(column,T("benchButton"),null);
-        double fps = demo && g.benchAt == 0 ? 59.2 : g.benchFps;
-        long at = demo && g.benchAt == 0 ? DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeSeconds() : g.benchAt;
-        string last = at > 0 ? T(g.benchPartial ? "benchLastPartial" : "benchLast",fps.ToString("0.0",locale.Culture),
-            DateTimeOffset.FromUnixTimeSeconds(at).ToLocalTime().ToString("d",locale.Culture)) : null;
-        if (last != null) { var said = Text(last,13,P("Muted")); said.Margin = new Thickness(0,2,0,0); card.Children.Add(said); }
-        var actions = Actions(card,last != null ? 14 : 4);
-        var run = Add(actions,Btn(T("benchStart"),delegate { StartBenchmark(g); },"Button",GlyphOf(0xEC4A)));
-        run.IsEnabled = demo || (!working && (warmGame == null || warmGame == bgWarm));
-        WhilePlaying(run);
-        tourTargets["bench"] = run;
-        Add(actions,Btn(T("benchHistory"),delegate { ShowBenchHistory(g); },"Ghost",GlyphOf(0xE81C)));
     }
     void GameOptions(Panel column,GameEntry g) {
         var card = Card(column,T("launchOptions"),null);
@@ -254,38 +211,17 @@ internal sealed partial class Shell {
         dock.Children.Add(text);
         return dock;
     }
-    void Tools(Panel column,GameEntry g) {
-        var card = Card(column,T("tools"),null);
-        var actions = Actions(card,4);
-        Add(actions,Btn(T("journalButton"),delegate { if (!demo) ShowJournal(true); },"Button",GlyphOf(0xE7C3)));
-        if (Diagnostics.Enabled) Add(actions,ExportButton());
-        Add(actions,Btn(T("reportIssue"),delegate { ShowReport(null,true); },"Button",Icons.Of("flag")));
-        Add(actions,Btn(T("openGameFolder"),delegate { Reveal(Path.GetDirectoryName(g.path)); },"Button","\uE838"));
-        Add(actions,Btn(T("openSaves"),delegate { Reveal(prefs.ActiveData); },"Button","\uE8B7"));
-        Add(actions,Btn(T("openCache"),delegate { Reveal(prefs.ActiveCache); },"Button","\uE8B7"));
-        SteamButton(actions,g);
-        ShortcutButtons(actions,g);
-        var remove = Add(actions,Btn(T("removeGame"),delegate { Remove(g); },"DangerStyle","\uE74D"));
-        WhilePlaying(remove);
-        remove.IsEnabled = g != warmGame;
-    }
     Crash lastCrash;
     StackPanel CrashStrip(Crash crash) {
         var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P("DangerSoft"), Padding = new Thickness(16,10,10,10), Margin = new Thickness(0,16,0,0) };
-        var dock = new DockPanel();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var report = Btn(T("lastCrash"),delegate { ShowReport(crash); },"Button",GlyphOf(0xE783)); report.Margin = new Thickness(10,0,0,0);
         var found = new StackPanel();
-        var check = DiagnoseButton(found,delegate { ShowReport(crash); }); check.Margin = new Thickness(10,0,0,0);
-        var journal = Btn(T("journalButton"),delegate { if (!demo) ShowJournal(true); },"Button",GlyphOf(0xE7C3)); journal.Margin = new Thickness(10,0,0,0);
-        buttons.Children.Add(report); buttons.Children.Add(check); buttons.Children.Add(journal);
-        DockPanel.SetDock(buttons,Dock.Right); dock.Children.Add(buttons);
+        var buttons = new Flow(new[]{ Btn(T("lastCrash"),delegate { ShowReport(crash); },"Button",GlyphOf(0xE783)), DiagnoseButton(found,delegate { ShowReport(crash); }),
+            Btn(T("journalButton"),delegate { if (!demo) ShowJournal(true); },"Button",GlyphOf(0xE7C3)) });
         var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
         var mark = Glyph(GlyphOf(0xE783),15,P("Danger")); DockPanel.SetDock(mark,Dock.Left); line.Children.Add(mark);
         var words = Text(T("lastCrashStrip",Lowered(T(crash.AloneKey,crash.Status))),14,P("Ink"),500); words.Margin = new Thickness(10,0,0,0); words.TextWrapping = TextWrapping.Wrap;
         line.Children.Add(words);
-        dock.Children.Add(line);
-        strip.Child = dock;
+        strip.Child = new SideRow(line,buttons);
         var whole = new StackPanel();
         whole.Children.Add(strip); whole.Children.Add(found);
         return whole;

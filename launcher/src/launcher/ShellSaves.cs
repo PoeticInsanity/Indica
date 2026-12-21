@@ -15,7 +15,6 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    readonly bool saveListTheme = Product.Enabled("COROQ_SAVE_LIST_THEME");
     ListBox saveFilesList, historyList;
     TextBlock saveFilesEmpty, historyEmpty;
     Button saveDelete;
@@ -38,14 +37,7 @@ internal sealed partial class Shell {
         ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
         ListMore(list);
         AutomationProperties.SetName(list,title);
-        ApplySaveListTemplate(list,SystemParameters.HighContrast);
         return list;
-    }
-
-    void ApplySaveListTemplate(ListBox list,bool highContrast) {
-        if (!saveListTheme || list == null) return;
-        if (highContrast) list.ClearValue(Control.TemplateProperty);
-        else list.Template = (ControlTemplate)Resources["SaveListTemplate"];
     }
 
     void SaveFilesCard(Panel column) {

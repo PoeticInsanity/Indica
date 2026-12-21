@@ -375,6 +375,29 @@ internal sealed partial class Shell {
         warmValue = new WarmupProgress { Done = 9321, Total = 22345 }; warmStart = Demo.Clock.AddSeconds(-780);
         warmClock.Add(720,8650); warmClock.Add(780,9321); prefs.warmRate = 4.6;
     }
+    partial void FrameShots(List<string> names);
+    partial void FrameShot(string shot,bool drawn);
+    partial void AppShots(List<string> names);
+    partial void AppShot(string shot,bool drawn);
+    partial void PerfShots(List<string> names);
+    partial void PerfShot(string shot,bool drawn);
+    partial void StartShots(List<string> names);
+    partial void StartShot(string shot,bool drawn);
+    partial void SettingShots(List<string> names);
+    partial void SettingShot(string shot,bool drawn);
+    partial void LogicShots(List<string> names);
+    partial void LogicShot(string shot,bool drawn);
+    Dictionary<string,Action<string,bool>> PageShots() {
+        var all = new Dictionary<string,Action<string,bool>>();
+        Action<Action<List<string>>,Action<string,bool>> take = (list,draw) => { var names = new List<string>(); list(names); foreach (string name in names) all[name] = draw; };
+        take(n => { FrameShots(n); },(shot,drawn) => { FrameShot(shot,drawn); });
+        take(n => { AppShots(n); },(shot,drawn) => { AppShot(shot,drawn); });
+        take(n => { PerfShots(n); },(shot,drawn) => { PerfShot(shot,drawn); });
+        take(n => { StartShots(n); },(shot,drawn) => { StartShot(shot,drawn); });
+        take(n => { SettingShots(n); },(shot,drawn) => { SettingShot(shot,drawn); });
+        take(n => { LogicShots(n); },(shot,drawn) => { LogicShot(shot,drawn); });
+        return all;
+    }
     internal void Capture(string directory) {
         string requested = Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS");
         bool suggestions = requested == "bench-suggestions";
@@ -406,6 +429,9 @@ internal sealed partial class Shell {
             return number.Core.ToString(3) + "-" + number.Pre + "." + (number.PreNumber - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         return "0.3.0";
     }
+    static readonly Dictionary<string,Color[]> ContrastLooks = new Dictionary<string,Color[]> {
+        { "contrast-dark", new[]{ "#202020","#FFFFFF","#8EE3F0","#263B50","#75E9FC","#A6A6A6" }.Select(Tokens.Color).ToArray() },
+        { "contrast-light", new[]{ "#FFFAEF","#3D3D3D","#903909","#FFF5E3","#1C5E75","#676767" }.Select(Tokens.Color).ToArray() } };
     void CapturePages(string directory,bool suggestions,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
@@ -445,6 +471,8 @@ internal sealed partial class Shell {
         const string directShot = "details-settings-panel-direct";
         if (OverlayKey.SimpleCloseEnabled) shots = shots.Concat(new[]{directShot}).ToArray();
         if (NvidiaFiles.Enabled) shots = shots.Concat(new[]{FrameWarpRepairShot}).ToArray();
+        var pageShots = PageShots();
+        shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
         if (only.Length > 0 && OutputShapes.ChosenSize)
             shots = shots.Concat(new[]{"game-settings-08-native","game-settings-09-wide"}).ToArray();
@@ -468,18 +496,22 @@ internal sealed partial class Shell {
         var sizes = quick ? new[]{new Size(1280,800)} : new[]{new Size(1280,800),new Size(1600,1000)};
         var asked = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SIZE") ?? "").Split('x');
         int askedWidth, askedHeight;
-        if (asked.Length == 2 && Int32.TryParse(asked[0],out askedWidth) && Int32.TryParse(asked[1],out askedHeight) && askedWidth >= 800 && askedHeight >= 600)
+        if (asked.Length == 2 && Int32.TryParse(asked[0],out askedWidth) && Int32.TryParse(asked[1],out askedHeight) && askedWidth >= 800 && askedHeight >= 480)
             sizes = new[]{new Size(askedWidth,askedHeight)};
         double scale;
         if (!Double.TryParse(Environment.GetEnvironmentVariable("COROQ_CAPTURE_SCALE") ?? "",System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture,out scale) || scale < 1 || scale > 3) scale = 1;
         string scaled = scale == 1 ? "" : "@" + Math.Round(scale * 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
         string themes = Environment.GetEnvironmentVariable("COROQ_CAPTURE_THEMES") ?? "";
-        var nights = quick || themes == "dark" ? new[]{true} : themes == "light" ? new[]{false} : new[]{true,false};
-        foreach (var lang in quick ? new[]{"en"} : langs) foreach (var night in nights)
+        var looks = quick ? new[]{"dark"} : new[]{"dark","light"}.Concat(ContrastLooks.Keys).Where(x => themes.Split(',').Contains(x)).ToArray();
+        if (looks.Length == 0) looks = new[]{"dark","light"};
+        foreach (var lang in quick ? new[]{"en"} : langs) foreach (var look in looks)
         foreach (var size in sizes) {
+            bool night = look.EndsWith("dark",StringComparison.Ordinal);
+            Color[] scheme;
+            Materials.Probe = ContrastLooks.TryGetValue(look,out scheme) ? scheme : null;
             locale = new Locale(lang); prefs.language = lang; dark = night; prefs.theme = night ? "dark" : "light";
-            string dest = Path.Combine(directory,lang,night ? "dark" : "light",size.Width + "x" + size.Height + scaled);
+            string dest = Path.Combine(directory,lang,look,size.Width + "x" + size.Height + scaled);
             Directory.CreateDirectory(dest);
             foreach (var shot in shots) {
                 if (shot == "folder-refusal") {
@@ -680,7 +712,7 @@ internal sealed partial class Shell {
                     shot.StartsWith("settings") || shot == "about" ? "settings" : shot == "news" ? "news" : "library";
                 section = shot == "about" ? "about" : shot.StartsWith("settings-") ? shot.Substring(9).Split('-')[0] : "general";
                 demoForeign = ForeignShots.Contains(shot);
-                detailsTab = shot.StartsWith("details-settings") || shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : shot == SessionsShot ? "tools" : "overview";
+                detailsTab = shot.StartsWith("details-settings") || shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : shot == SessionsShot ? "performance" : "overview";
                 if (shot == ScrolledShot) { detailsTab = "settings"; gamePage = 0; }
                 bool adapterShot = shot == "details-settings-amd" || shot == "details-settings-intel";
                 bool budgetShot = shot == "details-settings-budget";
@@ -794,8 +826,11 @@ internal sealed partial class Shell {
                 lastCrash = shot == "details" && current != null ? new Crash { Game = current, Code = 1, EngineCode = 4, Cause = "device-removed",
                     Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Duration = TimeSpan.FromMinutes(42) } : null;
                 if (shot == "details-then-play") { warmGame = current; warmThenPlay = current; warmValue = new WarmupProgress { Done = 1794, Total = 3900 }; }
+                Action<string,bool> pageShot;
+                if (pageShots.TryGetValue(shot,out pageShot)) pageShot(shot,false);
                 if (shot == "settings-search-hdr") DrawHdrToneShot();
                 else Draw();
+                if (pageShot != null) pageShot(shot,true);
                 if (panelShot) {
                     var rows = LogicalAll<OptRow>(root).ToList();
                     var toggle = rows.Single(r => NameOf(r) == M("panel.simple_background"));

@@ -101,7 +101,7 @@ internal sealed partial class Shell {
             body.Children.Add(line);
         }
         if (g.playSeconds > 0) body.Children.Add(HomeDetail(T("playedFor",Played(g.playSeconds))));
-        var more = last != null ? CardAction(T("pastSessions"),delegate { detailsTab = "tools"; Go("details",g); }) : null;
+        var more = last != null ? CardAction(T("pastSessions"),delegate { OpenPerformance(g,"sessions",null); }) : null;
         return HomeCard(T("homeLastSession"),body,more);
     }
 

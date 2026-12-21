@@ -4761,7 +4761,7 @@ internal static class Checks {
                     && typed.All(k => Shell.ShortcutOf(k,altGr | System.Windows.Input.ModifierKeys.Shift,false) == null)
                     && Shell.ShortcutOf(System.Windows.Input.Key.D3,System.Windows.Input.ModifierKeys.Control,true) == null
                     && Shell.ShortcutOf(System.Windows.Input.Key.K,System.Windows.Input.ModifierKeys.Control,true) == null
-                    && Shell.ShortcutOf(System.Windows.Input.Key.D3,System.Windows.Input.ModifierKeys.Control,false) == "page:news"
+                    && Shell.ShortcutOf(System.Windows.Input.Key.D3,System.Windows.Input.ModifierKeys.Control,false) == "page:help"
                     && Shell.ShortcutOf(System.Windows.Input.Key.K,System.Windows.Input.ModifierKeys.Control,false) == "search"
                     && Shell.ShortcutOf(System.Windows.Input.Key.O,System.Windows.Input.ModifierKeys.Control,false) == "add"
                     && Shell.ShortcutOf(System.Windows.Input.Key.Tab,System.Windows.Input.ModifierKeys.Control | System.Windows.Input.ModifierKeys.Shift,false) == "section"
@@ -5436,6 +5436,12 @@ internal static class Checks {
                 break;
             case "saveListTheme":
                 Shell.SaveListThemeChecks(home);
+                break;
+            case "kitLayers":
+                Shell.KitLayerChecks(home);
+                break;
+            case "kitParts":
+                Shell.KitPartChecks(home);
                 break;
             case "saveImportFiles": case "saveImportFolder": case "saveDelete": case "saveRefuse": case "saveZeroId":
                 SaveChecks.Run(suite,root,home,p);

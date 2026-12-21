@@ -15,44 +15,32 @@ internal sealed partial class Shell {
     }
 
     internal static void SaveListThemeChecks(string home) {
-        const string key = "COROQ_SAVE_LIST_THEME";
-        string previous = Environment.GetEnvironmentVariable(key);
         bool still = Motion.Still;
         var rendering = RenderOptions.ProcessRenderMode;
         try {
             RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             UiContext();
             Motion.Still = true;
-            SaveListCheck(!SystemParameters.HighContrast,"requires a standard desktop palette");
-            foreach (string flag in new[]{null,"1","0"}) {
-                Environment.SetEnvironmentVariable(key,flag);
-                foreach (string theme in new[]{"dark","light"}) {
-                    var shell = new Shell(home,new Preferences { theme = theme, language = "en", onboarded = true },true);
-                    try {
-                        SaveListCheck(shell.saveListTheme == (flag != "0") && shell.dark == (theme == "dark"),"configuration");
-                        Point reference = shell.ShowSaveCards();
-                        foreach (int count in new[]{1,2}) {
-                            ((ListBoxItem)shell.saveFilesList.Items[2]).IsSelected = count == 2;
-                            foreach (int percent in new[]{100,150})
-                                shell.CheckSaveQuestion((flag ?? "default") + " " + theme + " " + percent + "% " + count,count,percent / 100.0,reference);
-                        }
-                        foreach (var list in new[]{shell.saveFilesList,shell.historyList}) {
-                            shell.ApplySaveListTemplate(list,true);
-                            SaveListCheck(list.ReadLocalValue(Control.TemplateProperty) == DependencyProperty.UnsetValue,"high contrast");
-                            shell.ApplySaveListTemplate(list,false);
-                            SaveListCheck((list.Template == shell.Resources["SaveListTemplate"]) == (flag != "0"),"restore template");
-                        }
-                    } finally { shell.Close(); }
-                }
+            SaveListCheck(!Materials.Contrast,"requires a standard desktop palette");
+            foreach (string theme in new[]{"dark","light"}) {
+                var shell = new Shell(home,new Preferences { theme = theme, language = "en", onboarded = true },true);
+                try {
+                    SaveListCheck(shell.dark == (theme == "dark"),"configuration");
+                    shell.ShowSaveCards();
+                    foreach (int count in new[]{1,2}) {
+                        ((ListBoxItem)shell.saveFilesList.Items[2]).IsSelected = count == 2;
+                        foreach (int percent in new[]{100,150}) shell.CheckSaveQuestion(theme + " " + percent + "% " + count,count,percent / 100.0);
+                    }
+                    shell.CheckListsHeld(theme);
+                } finally { shell.Close(); }
             }
         } finally {
-            Environment.SetEnvironmentVariable(key,previous);
             Motion.Still = still;
             RenderOptions.ProcessRenderMode = rendering;
         }
     }
 
-    Point ShowSaveCards() {
+    void ShowSaveCards() {
         WindowStartupLocation = WindowStartupLocation.Manual;
         Left = Top = -24000;
         Width = 1280; Height = 920; ShowInTaskbar = false;
@@ -64,15 +52,14 @@ internal sealed partial class Shell {
         layout.Children.Add(cards);
         SaveFilesCard(cards);
         Saves(cards);
-        var reference = new ListBox { Height = 48, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-        Card(cards,null).Children.Add(reference);
+        StartPointsCard(cards);
+        ProfilesCard(cards);
         historyList.MaxHeight = 170; saveFilesList.MaxHeight = 170;
         saveFilesList.SelectedIndex = 0;
         UpdateLayout();
         SaveListCheck(saveFilesList.SelectionMode == SelectionMode.Extended && historyList.SelectionMode == SelectionMode.Single,"selection modes");
         foreach (var list in new[]{saveFilesList,historyList}) {
-            SaveListCheck(saveListTheme ? list.Template == Resources["SaveListTemplate"] :
-                list.ReadLocalValue(Control.TemplateProperty) == DependencyProperty.UnsetValue,"template");
+            SaveListCheck(list.ReadLocalValue(Control.TemplateProperty) == DependencyProperty.UnsetValue,"the template comes from the style");
             var scroll = Below<ScrollViewer>(list).Single();
             SaveListCheck(scroll.ScrollableHeight > 0 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled &&
                 Below<ScrollBar>(scroll).Any(b => b.Orientation == Orientation.Vertical && b.IsVisible),"vertical scroll bar");
@@ -80,10 +67,20 @@ internal sealed partial class Shell {
             SaveListCheck(scroll.VerticalOffset > 0,"scroll down");
             scroll.ScrollToTop(); UpdateLayout();
         }
-        return reference.TranslatePoint(new Point(10,12),root);
     }
 
-    void CheckSaveQuestion(string step,int count,double scale,Point reference) {
+    void CheckListsHeld(string step) {
+        var lists = new[]{saveFilesList,historyList,startPointsList,profilesList};
+        var points = lists.Select(l => l.TranslatePoint(new Point(l.ActualWidth / 2,3),layout)).ToArray();
+        var rest = SaveFrame(layout,1);
+        layout.IsEnabled = false;
+        var still = SaveFrame(layout,1);
+        layout.IsEnabled = true;
+        for (int i = 0; i < lists.Length; i++)
+            SaveListCheck(SaveColorNear(SavePixel(still,points[i]),SavePixel(rest,points[i])),step + " list " + i + ": a page at work keeps its ground, " + SavePixel(still,points[i]));
+    }
+
+    void CheckSaveQuestion(string step,int count,double scale) {
         bool invoked = false;
         saveDelete.Focus();
         var before = SaveFrame(root,scale);
@@ -94,30 +91,29 @@ internal sealed partial class Shell {
         var cancel = Below<Button>(shade).Single(b => NameOf(b) == T("cancel"));
         Func<bool> focused = () => cancel.IsKeyboardFocused || FocusManager.GetFocusedElement(this) == cancel;
         Pump(focused,1500);
-        SaveListCheck(focused() && !layout.IsEnabled && !saveDelete.IsEnabled && !saveDelete.Focus(),step + " cancel focus");
+        SaveListCheck(focused() && pageHeld == 1 && !layout.IsHitTestVisible && KeyboardNavigation.GetTabNavigation(layout) == KeyboardNavigationMode.None,step + " cancel focus");
         foreach (var list in new[]{saveFilesList,historyList}) {
             var point = list.TranslatePoint(new Point(8,16),root);
-            SaveListCheck(!list.IsEnabled && !list.Focus() && root.InputHitTest(point) == shade,step + " input blocked");
+            SaveListCheck(root.InputHitTest(point) == shade,step + " input blocked");
         }
         cancel.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(cancel),0,Key.Delete) {
             RoutedEvent = Keyboard.KeyDownEvent
         });
         SaveListCheck(focused() && !invoked && !working && overlay.Children.Count == 1 &&
             saveFilesList.SelectedItems.Count == count && historyList.SelectedIndex == 0,step + " background action");
-        var disabled = SaveFrame(layout,scale);
+        var held = SaveFrame(layout,scale);
         var covered = SaveFrame(root,scale);
         var escape = new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(cancel),0,Key.Escape) {
             RoutedEvent = Keyboard.PreviewKeyDownEvent
         };
         cancel.RaiseEvent(escape);
         var after = SaveFrame(root,scale);
-        SaveListCheck(escape.Handled && overlay.Children.Count == 0 && layout.IsEnabled && saveDelete.IsEnabled &&
+        SaveListCheck(escape.Handled && overlay.Children.Count == 0 && pageHeld == 0 && layout.IsHitTestVisible && saveDelete.IsEnabled &&
             saveFilesList.IsEnabled && historyList.IsEnabled && !invoked && !working,step + " escape");
         SaveListCheck(saveFilesList.SelectedItems.Count == count && ((ListBoxItem)saveFilesList.Items[0]).IsSelected &&
             ((ListBoxItem)saveFilesList.Items[2]).IsSelected == (count == 2) && historyList.SelectedIndex == 0,step + " selection");
-        var fill = saveListTheme ? pal["Surface"] : SavePixel(disabled,reference);
-        CheckSavePixels(step + " files",saveFilesList,fill,before,disabled,covered,after);
-        CheckSavePixels(step + " history",historyList,fill,before,disabled,covered,after);
+        CheckSavePixels(step + " files",saveFilesList,before,held,covered,after);
+        CheckSavePixels(step + " history",historyList,before,held,covered,after);
     }
 
     static RenderTargetBitmap SaveFrame(FrameworkElement element,double scale) {
@@ -144,7 +140,7 @@ internal sealed partial class Shell {
             Math.Abs(actual.G - expected.G) <= 2 && Math.Abs(actual.B - expected.B) <= 2;
     }
 
-    void CheckSavePixels(string step,ListBox list,Color fill,BitmapSource before,BitmapSource disabled,BitmapSource covered,BitmapSource after) {
+    void CheckSavePixels(string step,ListBox list,BitmapSource before,BitmapSource held,BitmapSource covered,BitmapSource after) {
         var row = (ListBoxItem)list.Items[1];
         var selected = (ListBoxItem)list.Items[0];
         var shade = pal["Shade"];
@@ -160,18 +156,17 @@ internal sealed partial class Shell {
         for (int i = 0; i < points.Length; i++) {
             var point = points[i];
             var start = SavePixel(before,point);
-            var under = SavePixel(disabled,point);
+            var under = SavePixel(held,point);
             var seen = SavePixel(covered,point);
             bool marked = i == points.Length - 1;
             SaveListCheck(SaveColorNear(start,marked ? SaveOver(pal["NavOn"],ground) : ground) &&
                 SaveColorNear(SavePixel(after,point),start),step + " rest/escape " + i + " start=" + start + " after=" + SavePixel(after,point));
-            Color expected = marked ? SaveOver(pal["NavOn"],fill) : fill;
-            var target = Color.FromRgb(blend(shade.R,expected.R),blend(shade.G,expected.G),blend(shade.B,expected.B));
+            var target = Color.FromRgb(blend(shade.R,start.R),blend(shade.G,start.G),blend(shade.B,start.B));
             SaveListCheck(SaveColorNear(seen,target),step + " veil " + i + " expected=" + target + " actual=" + seen);
-            SaveListCheck(SaveColorNear(under,expected),step + " disabled " + i + " actual=" + under);
+            SaveListCheck(SaveColorNear(under,start),step + " held " + i + " actual=" + under);
         }
         Console.WriteLine("saveListTheme: " + step + " ok " + SavePixel(before,points[0]) + " " +
-            SavePixel(disabled,points[0]) + " " + SavePixel(covered,points[0]) + " " + SavePixel(after,points[0]));
+            SavePixel(held,points[0]) + " " + SavePixel(covered,points[0]) + " " + SavePixel(after,points[0]));
     }
 }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -18,6 +19,21 @@ internal sealed class Palette {
         foreach (var pair in Tokens.Map("color." + (dark ? "dark" : "light")))
             colors[Char.ToUpperInvariant(pair.Key[0]) + pair.Key.Substring(1)] = Tokens.Color((string)((Dictionary<string,object>)pair.Value)["value"]);
         colors["Panel"] = colors["Raised"];
+        if (Materials.Contrast) Contrast(Materials.Scheme);
+        colors["Shade"] = colors["Veil"];
+    }
+    static readonly string[] Grounds = {"Base","Rail","Surface","Glass","Raised","Panel","Deep","Field","Window","Page","Sheet","Pane","Work","Hollow","Thumb","ThumbTop","Scrim","GlassButton",
+        "AccentSoft","TealSoft","AmberSoft","DangerSoft","OkSoft","InfoSoft","Shadow"};
+    static readonly string[] Lit = {"Hover","NavOn","RowOn","RowHover","Selection"};
+    void Contrast(Color[] scheme) {
+        Color ground = scheme[0], ink = scheme[1];
+        Func<byte,byte,byte> mix = (a,b) => (byte)(a + (b - a) * 0.2);
+        foreach (string key in colors.Keys.ToList()) colors[key] = ink;
+        foreach (string key in Grounds) colors[key] = ground;
+        foreach (string key in Lit) colors[key] = Color.FromRgb(mix(ground.R,ink.R),mix(ground.G,ink.G),mix(ground.B,ink.B));
+        colors["Accent"] = colors["AccentHover"] = colors["Focus"] = colors["CloseHover"] = scheme[2];
+        colors["AccentInk"] = scheme[3]; colors["AccentLine"] = scheme[4]; colors["Never"] = scheme[5];
+        colors["Veil"] = Color.FromArgb(178,ground.R,ground.G,ground.B);
     }
     internal Color this[string key] { get { return colors[key]; } }
     internal SolidColorBrush Brush(string key) {
@@ -28,7 +44,7 @@ internal sealed class Palette {
     internal static SolidColorBrush Solid(Color c,double alpha = 1) {
         var b = new SolidColorBrush(Color.FromArgb((byte)Math.Round(c.A * alpha),c.R,c.G,c.B)); b.Freeze(); return b;
     }
-    internal Brush AccentFill { get { return Gradient("accentFill"); } }
+    internal Brush AccentFill { get { return Materials.Contrast ? Brush("Accent") : Gradient("accentFill"); } }
     internal Brush Gradient(string name) { return Tokens.Gradient(name,c => colors[Char.ToUpperInvariant(c[0]) + c.Substring(1)]); }
     internal void Publish(ResourceDictionary target) {
         foreach (var key in colors.Keys) target[key] = Brush(key);
@@ -37,6 +53,18 @@ internal sealed class Palette {
         target["Shine"] = Gradient("shine");
         target["AccentRing"] = Solid(Glass("amber.edge"));
         target["PillSheen"] = Gradient("shine");
+        target["KnobOn"] = Brush(Materials.Contrast ? "AccentInk" : "Knob");
+        target["DangerPaint"] = DangerPaint; target["DangerInk"] = Materials.Contrast ? Brush("Page") : Solid(Dark ? colors["AccentInk"] : Colors.White);
+        target["Dim"] = Materials.Contrast ? 0.7 : Dark ? 0.5 : 0.62;
+    }
+    Brush DangerPaint {
+        get {
+            var c = colors["Danger"];
+            if (Materials.Contrast) return Brush("Danger");
+            Func<byte,byte> lit = v => (byte)(v + (255 - v) * 0.22);
+            var b = new LinearGradientBrush(Color.FromRgb(lit(c.R),lit(c.G),lit(c.B)),c,90); b.Freeze();
+            return b;
+        }
     }
     internal Color Glass(string path) { return Tokens.Color(Tokens.Text("glass." + (Dark ? "dark" : "light") + "." + path)); }
     internal Brush AmberGlass {
@@ -57,12 +85,18 @@ internal sealed class Palette {
 }
 
 internal static class Motion {
-    internal static bool Still;
+    internal static bool Still, Asked;
+    internal static bool Calm {
+        get {
+            if (Still || Asked) return true;
+            try { return !SystemParameters.ClientAreaAnimation; } catch (Exception) { return false; }
+        }
+    }
     internal static bool Held { get; private set; }
     sealed class Loop { internal WeakReference Target, Owner; internal DependencyProperty Property; internal AnimationTimeline Timeline; }
     static readonly List<Loop> loops = new List<Loop>();
     internal static void Endless(IAnimatable target,DependencyProperty property,AnimationTimeline timeline,Visual owner = null) {
-        if (Still) return;
+        if (Calm) return;
         loops.RemoveAll(l => !l.Target.IsAlive);
         loops.Add(new Loop { Target = new WeakReference(target), Owner = owner == null ? null : new WeakReference(owner), Property = property, Timeline = timeline });
         if (!Held) target.BeginAnimation(property,timeline);
@@ -88,12 +122,28 @@ internal static class Motion {
     }
     static IEasingFunction Ease { get { return new CubicEase { EasingMode = EasingMode.EaseOut }; } }
     internal static void To(IAnimatable target,DependencyProperty property,double to,int ms,int delay = 0) {
-        if (Still) { target.BeginAnimation(property,null); ((DependencyObject)target).SetValue(property,to); return; }
+        if (Calm) { target.BeginAnimation(property,null); ((DependencyObject)target).SetValue(property,to); return; }
         var a = new DoubleAnimation(to,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };
         target.BeginAnimation(property,a);
     }
+    internal static void Come(FrameworkElement e,double from,int ms,double spring = 0,double scale = 1) {
+        if (Calm) return;
+        var ease = spring > 0 ? new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = spring } : Ease;
+        var time = TimeSpan.FromMilliseconds(ms);
+        var shift = new TranslateTransform(0,from);
+        var all = new TransformGroup();
+        if (scale != 1) {
+            var grow = new ScaleTransform(scale,scale); all.Children.Add(grow);
+            var full = new DoubleAnimation(scale,1,time) { EasingFunction = ease };
+            grow.BeginAnimation(ScaleTransform.ScaleXProperty,full); grow.BeginAnimation(ScaleTransform.ScaleYProperty,full);
+        }
+        all.Children.Add(shift);
+        e.RenderTransformOrigin = new Point(0.5,0.5); e.RenderTransform = all; e.Opacity = 0;
+        e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(Math.Min(ms,260))) { EasingFunction = Ease });
+        shift.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(from,0,time) { EasingFunction = ease });
+    }
     internal static void Enter(FrameworkElement e,double rise,int delay = 0,int ms = 260) {
-        if (Still) return;
+        if (Calm) return;
         var shift = new TranslateTransform(0,rise);
         e.RenderTransform = shift; e.Opacity = 0;
         var fade = new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(ms)) { EasingFunction = Ease, BeginTime = TimeSpan.FromMilliseconds(delay) };
@@ -102,7 +152,7 @@ internal static class Motion {
         shift.BeginAnimation(TranslateTransform.YProperty,move);
     }
     internal static void Slide(FrameworkElement e,double dx) {
-        if (Still) return;
+        if (Calm) return;
         var shift = new TranslateTransform(dx,0);
         e.RenderTransform = shift; e.Opacity = 0;
         e.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(220)) { EasingFunction = Ease });

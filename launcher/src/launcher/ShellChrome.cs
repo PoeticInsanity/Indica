@@ -52,28 +52,26 @@ internal sealed partial class Shell {
         if (root != null) root.Margin = inset;
     }
 
-    FrameworkElement TopBar() {
-        var bar = new Grid { Height = TopBarHeight, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
-        bar.ColumnDefinitions.Add(new ColumnDefinition());
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(22,0,0,0), VerticalAlignment = VerticalAlignment.Center };
-        brand.Children.Add(Theme.Logo(22,P("Copper")));
-        var word = Theme.Logotype(13,P("Ink"),Cyrillic ? Theme.DisplayPlain : null); word.Margin = new Thickness(10,1,0,0);
-        brand.Children.Add(word);
-        AutomationProperties.SetName(brand,"Coroq");
-        bar.Children.Add(brand);
+    FrameworkElement CaptionButtons() {
         GlassFrame.Words.Minimize = T("windowMinimize"); GlassFrame.Words.Maximize = T("windowMaximize");
         GlassFrame.Words.Restore = T("windowRestore"); GlassFrame.Words.Close = T("close");
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         minimizeButton = CaptionButton("Caption",CaptionMark("M0,5.5 H10"),T("windowMinimize"),delegate { WindowState = WindowState.Minimized; });
         maximizeMark = CaptionMark(MaximizeGeometry);
         maximizeButton = CaptionButton("Caption",maximizeMark,T("windowMaximize"),ToggleMaximize);
         closeButton = CaptionButton("CaptionClose",CaptionMark("M0,0 L10,10 M10,0 L0,10"),T("close"),Close);
         buttons.Children.Add(minimizeButton); buttons.Children.Add(maximizeButton); buttons.Children.Add(closeButton);
-        Grid.SetColumn(buttons,1); bar.Children.Add(buttons);
         FrameSnap.Bind(maximizeButton,PaintMaximize);
         CaptionState();
-        return bar;
+        return buttons;
+    }
+    bool captionArt;
+    void CaptionTone(bool art) {
+        bool light = !dark && !art;
+        Resources["CaptionInk"] = light ? P("Muted") : P("OnArtSoft");
+        Resources["CaptionLit"] = light ? P("Ink") : P("OnArt");
+        Resources["CaptionWash"] = light ? P("Hover") : Palette.Solid(pal["OnArt"],0.12);
+        Resources["CaptionPress"] = light ? P("Edge") : Palette.Solid(pal["OnArt"],0.18);
     }
     Button CaptionButton(string style,UIElement mark,string name,Action act) {
         var b = new Button { Style = S(style), Content = mark, Height = TopBarHeight, Width = CaptionWidth, ToolTip = name };
@@ -101,25 +99,10 @@ internal sealed partial class Shell {
     void ToggleMaximize() { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }
     void PaintMaximize(bool hover,bool pressed) {
         if (maximizeButton == null) return;
-        if (pressed) maximizeButton.Background = P("Edge");
-        else if (hover) maximizeButton.Background = P("Hover");
-        else maximizeButton.ClearValue(Control.BackgroundProperty);
-        if (hover || pressed) maximizeButton.Foreground = P("Ink"); else maximizeButton.ClearValue(Control.ForegroundProperty);
-    }
-
-    void Seam(FrameworkElement surface) {
-        SizeChangedEventHandler cut = delegate {
-            double w = surface.ActualWidth, h = surface.ActualHeight, r = Math.Min(Tokens.Number("shape.seam.radius"),Math.Min(w,h) / 2);
-            if (w <= 0 || h <= 0) return;
-            var figure = new PathFigure { StartPoint = new Point(0,r), IsClosed = true, IsFilled = true };
-            figure.Segments.Add(new ArcSegment(new Point(r,0),new Size(r,r),0,false,SweepDirection.Clockwise,false));
-            figure.Segments.Add(new LineSegment(new Point(w,0),false));
-            figure.Segments.Add(new LineSegment(new Point(w,h),false));
-            figure.Segments.Add(new LineSegment(new Point(0,h),false));
-            var shape = new PathGeometry(); shape.Figures.Add(figure); shape.Freeze();
-            surface.Clip = shape;
-        };
-        surface.SizeChanged += cut;
+        if (hover || pressed) {
+            maximizeButton.SetResourceReference(Control.BackgroundProperty,pressed ? "CaptionPress" : "CaptionWash");
+            maximizeButton.SetResourceReference(Control.ForegroundProperty,"CaptionLit");
+        } else { maximizeButton.ClearValue(Control.BackgroundProperty); maximizeButton.ClearValue(Control.ForegroundProperty); }
     }
 
     [StructLayout(LayoutKind.Sequential)] struct Rect32 { public int Left, Top, Right, Bottom; }

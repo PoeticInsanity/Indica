@@ -125,39 +125,6 @@ internal sealed partial class Shell {
         };
         return host;
     }
-    FrameworkElement GameStatus(GameEntry g,bool onArt) {
-        string state = null; Brush tone = null; bool act = false, live = false;
-        string reason;
-        if (g == warmGame) {
-            if (PlayStateOf(g,out reason) != PlayState.Preparing) { state = T("prepPill") + " " + WarmPercent(); tone = onArt ? P("Accent") : P("AccentLine"); act = true; live = true; }
-        } else if (warmQueue.Contains(g)) { state = T("queued"); tone = onArt ? P("OnArt") : P("Ink"); act = true; }
-        else if (ShaderPillSays(g)) { state = ShaderLabel(g); tone = P("Amber"); act = true; }
-        var facts = new List<string>();
-        if (g.playSeconds > 0) facts.Add(T("playedFor",Played(g.playSeconds)));
-        if (g.lastPlayed > 0) facts.Add(T("lastPlayed",Ago(g.LastPlayed)));
-        if (facts.Count == 0) facts.Add(T("notPlayed"));
-        Brush muted = onArt ? P("OnArtMuted") : P("Muted");
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        if (state != null) {
-            var dot = Dot(tone); dot.Margin = new Thickness(0,0,9,0); dot.VerticalAlignment = VerticalAlignment.Center;
-            if (live) Motion.Pulse(dot);
-            row.Children.Add(dot);
-            var said = Text(state,14,tone,600); said.TextWrapping = TextWrapping.NoWrap;
-            if (live) warmPercents.Add(said);
-            row.Children.Add(said);
-            var gap = Text("  ·  ",14,muted); gap.TextWrapping = TextWrapping.NoWrap; row.Children.Add(gap);
-        }
-        var rest = Text(String.Join("  ·  ",facts),14,muted,500); rest.TextWrapping = TextWrapping.NoWrap; rest.TextTrimming = TextTrimming.CharacterEllipsis;
-        row.Children.Add(rest);
-        AutomationProperties.SetName(row,(state != null ? state + ", " : "") + String.Join(", ",facts));
-        if (!act) return row;
-        var open = new Button { Style = S("Tile"), FocusVisualStyle = S("RingSquare"), Content = row, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = T("warmup") };
-        AutomationProperties.SetName(open,AutomationProperties.GetName(row) + ", " + T("warmup"));
-        open.Click += delegate { Guard(delegate { Go("warmup"); }); };
-        return open;
-    }
-    bool ShaderPillSays(GameEntry g) { return g.shaders != "ready" || g == warmGame || warmQueue.Contains(g) || CopyIssue(g) != null; }
-
     Button Tile(GameEntry g) {
         var button = new Button { Style = S("Tile"), Tag = g };
         AutomationProperties.SetName(button,g.Title + ", " + ShaderLabel(g));
@@ -334,7 +301,7 @@ internal sealed partial class Shell {
             grid.Background = fill;
             bool wide = kind == "hero" || kind == "banner";
             grid.Children.Add(new Image { Source = a.Logo, Stretch = Stretch.Uniform, HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, Margin = wide ? new Thickness(0,40,90,40) : kind == "rail" ? new Thickness(3,2,3,2) : new Thickness(28,18,28,18) });
+                VerticalAlignment = VerticalAlignment.Center, Margin = wide ? new Thickness(0,40,90,40) : kind == "rail" ? new Thickness(3,2,3,2) : kind == "cover" ? new Thickness(12) : new Thickness(28,18,28,18) });
         } else grid.Children.Add(Fallback(g.Title,kind));
         return grid;
     }
@@ -345,12 +312,12 @@ internal sealed partial class Shell {
         var grid = new Grid();
         grid.Children.Add(Affiche());
         if (kind == "rail" || kind == "hero" || kind == "banner") return grid;
-        double size = kind == "thumb" ? 11 : 21;
+        double size = kind == "thumb" ? 11 : kind == "cover" ? 15 : 21;
         var name = new TextBlock { Text = title, FontFamily = Display, FontWeight = FontWeights.SemiBold, FontSize = size, Foreground = Materials.Solid(Tokens.Color(Tokens.Text("color.dark.onArt.value"))),
             TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.WordEllipsis, MaxHeight = size * 2.7, LineHeight = size * 1.18,
-            VerticalAlignment = VerticalAlignment.Bottom, Margin = kind == "thumb" ? new Thickness(8,0,8,6) : new Thickness(18,0,18,16) };
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = kind == "thumb" ? new Thickness(8,0,8,6) : kind == "cover" ? new Thickness(11,0,11,11) : new Thickness(18,0,18,16) };
         grid.Children.Add(name);
-        if (kind != "thumb") { var symbol = Theme.Glyph(18,Materials.Solid(Tokens.Color(Tokens.Text("color.dark.copper.value")))); symbol.Opacity = 0.7; symbol.HorizontalAlignment = HorizontalAlignment.Right;
+        if (kind == "tile") { var symbol = Theme.Glyph(18,Materials.Solid(Tokens.Color(Tokens.Text("color.dark.copper.value")))); symbol.Opacity = 0.7; symbol.HorizontalAlignment = HorizontalAlignment.Right;
             symbol.VerticalAlignment = VerticalAlignment.Top; symbol.Margin = new Thickness(0,14,16,0); grid.Children.Add(symbol); }
         return grid;
     }

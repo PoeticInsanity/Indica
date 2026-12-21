@@ -20,7 +20,7 @@ internal static class Materials {
     internal static bool Reduced = false;
     internal static bool SystemOpaque {
         get {
-            if (SystemParameters.HighContrast) return true;
+            if (Contrast) return true;
             try {
                 object value = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize","EnableTransparency",1);
                 return value is int && (int)value == 0;
@@ -28,7 +28,16 @@ internal static class Materials {
         }
     }
     internal static bool Opaque { get { return Reduced || SystemOpaque; } }
-    internal static bool Contrast { get { return SystemParameters.HighContrast; } }
+    internal static Color[] Probe;
+    internal static Color[] Scheme {
+        get {
+            return Probe ?? (SystemParameters.HighContrast ? new[]{ SystemColors.WindowColor, SystemColors.WindowTextColor, SystemColors.HighlightColor, SystemColors.HighlightTextColor,
+                SystemColors.HotTrackColor, SystemColors.GrayTextColor } : null);
+        }
+    }
+    internal static bool Contrast { get { return Probe != null || SystemParameters.HighContrast; } }
+    internal static bool ContrastDark { get { var c = Scheme[0]; return 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B < 128; } }
+    internal static string Seen { get { var s = Scheme; return s == null ? "" : String.Join(" ",s); } }
     static string Theme(bool dark) { return "glass." + (dark ? "dark" : "light") + "."; }
     internal static Color C(bool dark,string path) { return Tokens.Color(Tokens.Text(Theme(dark) + path)); }
     internal static double N(bool dark,string path) { return Tokens.Number(Theme(dark) + path); }
@@ -121,8 +130,8 @@ public sealed class Glass : Grid {
         string m = kind == GlassKind.Amber ? "amber." : kind == GlassKind.Clear ? "clear." : "frosted.";
         if (kind == GlassKind.Amber) {
             var fill = new LinearGradientBrush { StartPoint = new Point(0,0.4), EndPoint = new Point(1,0.6) };
-            fill.GradientStops.Add(new GradientStop(opaque ? Tokens.Color("#FFA667") : Materials.C(dark,"amber.from"),0));
-            fill.GradientStops.Add(new GradientStop(opaque ? Tokens.Color("#FF8A3D") : Materials.C(dark,"amber.to"),1));
+            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#FFA667") : Materials.C(dark,"amber.from"),0));
+            fill.GradientStops.Add(new GradientStop(contrast ? Materials.Scheme[2] : opaque ? Tokens.Color("#FF8A3D") : Materials.C(dark,"amber.to"),1));
             tint.Background = Veil ?? Materials.Frozen(fill);
             sheen.Background = Fade(Materials.C(dark,"amber.sheen"),0.5);
             deep.Background = Rise(Materials.C(dark,"amber.dense"),14);
@@ -131,7 +140,7 @@ public sealed class Glass : Grid {
             rim.BorderBrush = Materials.Solid(Materials.C(dark,"amber.edge"));
             rim.Opacity = 1;
         } else {
-            tint.Background = Veil ?? Materials.Solid(opaque ? Tokens.Color(Tokens.Text("glass." + (dark ? "dark" : "light") + ".opaque")) : Materials.C(dark,m + "tint"));
+            tint.Background = Veil ?? Materials.Solid(contrast ? Materials.Scheme[0] : opaque ? Tokens.Color(Tokens.Text("glass." + (dark ? "dark" : "light") + ".opaque")) : Materials.C(dark,m + "tint"));
             sheen.Background = Fade(Materials.C(dark,"sheen"),0.48);
             deep.Background = Rise(Soft(Materials.C(dark,"dense"),0.5),18);
             glow.BorderBrush = Materials.Solid(Materials.C(dark,"glow"));
@@ -164,7 +173,7 @@ public sealed class Glass : Grid {
             }
         }
         if (contrast) {
-            rim.BorderBrush = SystemColors.WindowTextBrush; rim.BorderThickness = new Thickness(1.5); rim.Opacity = 1;
+            rim.BorderBrush = Materials.Solid(Materials.Scheme[1]); rim.BorderThickness = new Thickness(1.5); rim.Opacity = 1;
             sheen.Visibility = deep.Visibility = glow.Visibility = top.Visibility = Visibility.Collapsed;
         } else {
             sheen.Visibility = deep.Visibility = glow.Visibility = top.Visibility = Visibility.Visible;

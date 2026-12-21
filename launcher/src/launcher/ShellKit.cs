@@ -20,7 +20,7 @@ internal sealed partial class Shell {
         FitDialog(card,face,body);
         return card;
     }
-    const double DialogRoom = 32;
+    const double DialogRoom = 2 * TopBarHeight + 8;
     void FitDialog(Grid card,Decorator face,Panel content,FrameworkElement actions = null) {
         if (face.Child == content) face.Child = null;
         var holder = actions != null ? actions.Parent as Panel : null;
@@ -44,11 +44,7 @@ internal sealed partial class Shell {
             card.Unloaded += delegate { host.SizeChanged -= follow; };
         }
     }
-    Glass DialogGlass() {
-        var glass = new Glass { Role = "dialog", Veil = P("Glass") };
-        if (layout != null) Glass.SetBackdrop(glass,layout);
-        return glass;
-    }
+    FrameworkElement DialogGlass() { return Floating("dialog",null,60); }
     Plate DialogFace(Grid card,Thickness padding,bool clip = false) {
         card.Children.Add(DialogGlass());
         var face = Theme.Plate("dialog"); face.Padding = padding; face.ClipContent = clip;
@@ -79,19 +75,9 @@ internal sealed partial class Shell {
             brush.Freeze();
             scene.Children.Add(new Border { Background = brush });
         }
-        Color copper = art("color.dark.copper.value"), brass = art("color.dark.brass.value");
-        var hatch = new DrawingBrush(new GeometryDrawing(null,new Pen(Materials.Solid(Color.FromArgb(70,copper.R,copper.G,copper.B)),1),Geometry.Parse("M0,0 L0,6")))
-            { TileMode = TileMode.Tile, Viewport = new Rect(0,0,6,6), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0,0,6,6), ViewboxUnits = BrushMappingMode.Absolute,
-              Transform = new RotateTransform(Tokens.Number("shape.hatch.angle")) };
-        hatch.Freeze();
-        scene.Children.Add(new Border { Background = hatch, Opacity = 0.7 });
-        var canvas = new Canvas { Width = 800, Height = 360 };
-        Action<Geometry,Brush,double,double> stroke = (g,b,w,o) => canvas.Children.Add(new System.Windows.Shapes.Path { Data = g, Stroke = b, StrokeThickness = w, Opacity = o });
-        stroke(new EllipseGeometry(new Point(610,120),170,170),Materials.Solid(copper),46,0.5);
-        stroke(new EllipseGeometry(new Point(610,120),84,84),Materials.Solid(art("color.dark.accentHover.value")),2,0.6);
-        stroke(Geometry.Parse("M0,300 H430 A44,44 0 0 0 430,212 H250 A44,44 0 0 1 250,124 H800"),Materials.Solid(brass),2,0.55);
-        var spot = new System.Windows.Shapes.Rectangle { Width = 12, Height = 12, Fill = Materials.Solid(brass) };
-        Canvas.SetLeft(spot,92); Canvas.SetTop(spot,64); canvas.Children.Add(spot);
+        var mark = Theme.Logo(430,Materials.Solid(art("color.dark.copper.value"))); mark.Opacity = 0.16;
+        Canvas.SetLeft(mark,470); Canvas.SetTop(mark,-46);
+        var canvas = new Canvas { Width = 800, Height = 360, Children = { mark } };
         scene.Children.Add(new Viewbox { Child = canvas, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Right });
         return scene;
     }

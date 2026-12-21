@@ -18,12 +18,9 @@ internal sealed partial class Shell {
         Motion.Still = true;
         var problems = new List<string>();
         Action<bool,string> need = (ok,what) => { if (!ok) problems.Add(what); };
-        bool diag = Diagnostics.Enabled;
-        var full = new List<string>{"add","play","shaders","details","bench","graphics","controls","report"};
-        var empty = new List<string>{"add","shaders","report"};
-        if (diag) { full.Add("diagnostics"); empty.Add("diagnostics"); }
-        full.Add("news"); empty.Add("news");
-        var mini = new List<string>{"bench","graphics","controls"};
+        var full = new List<string>{"add","play","graphics","bench","help","news"};
+        var empty = new List<string>{"add","help","news"};
+        var mini = new List<string>{"graphics","bench"};
         var sizes = new[]{ new Size(1440,900), new Size(1152,720), new Size(960,600), new Size(1024,768), new Size(819,614), new Size(682,512) };
         int placed = 0;
         try {
@@ -77,7 +74,7 @@ internal sealed partial class Shell {
                 var shell = new Shell(home,p,true);
                 Demo.Fill(p);
                 shell.view = sizes[0]; shell.Draw();
-                shell.StartTour(full.IndexOf("details"));
+                shell.StartTour(full.IndexOf("add"));
                 Motion.Still = false;
                 try { shell.TourMove(1); } finally { Motion.Still = true; }
                 var page = shell.stage.Children.Count > 0 ? shell.stage.Children[0] as FrameworkElement : null;
@@ -106,10 +103,10 @@ internal sealed partial class Shell {
             live.StartTour(0,true);
             need(!live.GameTourWaiting,"the game page's tour shown: its wait not over");
             var steps = live.tourSteps == null ? new List<string>() : live.tourSteps.Select(s => s.Key).ToList();
-            need(steps.SequenceEqual(new[]{"graphics","controls"}) || steps.SequenceEqual(mini),"the game page's tour: " + String.Join(",",steps));
-            var controls = live.tourSteps == null ? null : live.tourSteps.FirstOrDefault(s => s.Key == "controls");
-            string said = controls == null ? "" : controls.Body();
-            need(said.Contains("(F3)") && !said.Contains("F10") && !said.Contains("F9"),"Controls & keys: the panel key of overlay.toml (F3) not said: " + said);
+            need(steps.SequenceEqual(mini),"the game page's tour: " + String.Join(",",steps));
+            var bench = live.tourSteps == null ? null : live.tourSteps.FirstOrDefault(s => s.Key == "bench");
+            string said = bench == null ? "" : bench.Body();
+            need(said.Contains("F3") && !said.Contains("F9"),"Performance: the panel key of overlay.toml (F3) not said: " + said);
             live.CloseTour(true);
             need(!GameTourDue(q) && q.tourGame == TourGameVersion,"the game page's tour closed: still due");
             need(live.page == "details" && live.detailsTab == "overview","the game page's tour closed: not back on the game's overview");
@@ -131,23 +128,21 @@ internal sealed partial class Shell {
             shown.detailsTab = "overview"; shown.section = "general";
             shown.StartTour(0);
             need(shown.tourSteps != null && shown.tourSteps[0].Key == "add","the launcher's tour does not start with Add games");
-            if (shown.tourSteps != null) { shown.StartTour(shown.tourSteps.FindIndex(x => x.Key == "controls")); shown.CloseTour(true); }
+            if (shown.tourSteps != null) { shown.StartTour(shown.tourSteps.FindIndex(x => x.Key == "bench")); shown.CloseTour(true); }
             need(u.tour == TourVersion && u.tourGame == TourGameVersion && shown.page == "library" && shown.detailsTab == "overview" && shown.section == "general",
                 "the launcher's tour left: tour " + u.tour + ", game page's " + u.tourGame + ", page " + shown.page + ", view " + shown.detailsTab + ", section " + shown.section);
 
             foreach (string code in Locale.Codes) {
                 var locale = new Locale(code,code);
                 foreach (var pair in locale.Strings.Where(x => x.Key.StartsWith("tour",StringComparison.Ordinal)))
-                    need(!pair.Value.Contains("F10"),code + ": " + pair.Key + " names F10");
-                foreach (var pair in locale.Strings.Where(x => x.Key.StartsWith("tour",StringComparison.Ordinal)))
                     need(!pair.Value.Any(ch => ch < 0x20 && ch != 0x0A),code + ": " + pair.Key + " holds a control character");
-                need(locale.T("tour_controls_body","X").Contains("(X)"),code + ": the controls step does not show the panel key");
+                need(locale.T("tour_bench_body","X").Contains("X") && locale.T("tour_graphics_body").Contains("F10"),code + ": a step does not say its key in the game");
             }
         } finally { Motion.Still = still; }
         if (problems.Count > 0) throw new InvalidOperationException("tour: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(80)));
         Console.WriteLine("tour: the steps of a first session (" + full.Count + " with games, " + empty.Count + " with none, " + mini.Count + " on the game page) in " + Locale.Codes.Length
             + " languages, titled as their elements; " + placed + " rings on their element's bounds at 1440 and 1024 wide at 100, 125 and 150 %, following a resize; no page sliding in;"
-            + " the game page's tour once; the panel key read in overlay.toml; no fixed F10");
+            + " the game page's tour once; the panel key read in overlay.toml");
     }
 
     static void RingOn(Shell shell,Rect b,Size window,string at,Action<bool,string> need) {

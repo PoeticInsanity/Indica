@@ -25,10 +25,7 @@ internal sealed class LoaderMark {
     readonly Path bead;
 
     internal static bool Moves {
-        get {
-            if (Motion.Still) return false;
-            try { return SystemParameters.ClientAreaAnimation; } catch (Exception) { return false; }
-        }
+        get { return !Motion.Calm; }
     }
 
     static void Load() {

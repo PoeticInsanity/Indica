@@ -99,7 +99,7 @@ internal static class Theme {
     internal static string Xaml(string text,string assembly) {
         text = text.Replace("@ASSEMBLY@",assembly);
         return System.Text.RegularExpressions.Regex.Replace(text,@"\{\{(ms:|r:)?([A-Za-z0-9.]+)\}\}",m => {
-            if (m.Groups[1].Value == "ms:") return TimeSpan.FromMilliseconds(Tokens.Number(m.Groups[2].Value)).ToString("c",CultureInfo.InvariantCulture);
+            if (m.Groups[1].Value == "ms:") return TimeSpan.FromMilliseconds(Motion.Calm ? 0 : Tokens.Number(m.Groups[2].Value)).ToString("c",CultureInfo.InvariantCulture);
             if (m.Groups[1].Value == "r:") return Radius(m.Groups[2].Value).ToString(CultureInfo.InvariantCulture);
             object value = Tokens.Get(m.Groups[2].Value);
             var map = value as Dictionary<string,object>;
@@ -119,6 +119,7 @@ internal static class Theme {
     internal static CornerRadius RoundCapsule(double band) { return new CornerRadius(Fit(Radius("segment"),band,band)); }
     internal const double ThinShare = 0.375;
     internal static double Fit(double radius,double width,double height) { return Math.Max(0,Math.Min(radius,Math.Min(width,height) * ThinShare)); }
+    internal static void CutRound(RectangleGeometry hole,string role,Size size) { hole.RadiusX = hole.RadiusY = Fit(Radius(role),size.Width,size.Height); }
     internal static T ClipRound<T>(T element,string role) where T : FrameworkElement {
         SizeChangedEventHandler fit = delegate {
             double w = element.ActualWidth, h = element.ActualHeight;
@@ -240,7 +241,7 @@ internal static class Theme {
     internal static FrameworkElement Dots(Brush fill,double size) {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
         for (int i = 0; i < 3; i++) {
-            var dot = new TextBlock { Text = ".", Foreground = fill, FontSize = size, FontWeight = FontWeights.SemiBold, Opacity = Motion.Still ? 1 : 0.15 };
+            var dot = new TextBlock { Text = ".", Foreground = fill, FontSize = size, FontWeight = FontWeights.SemiBold, Opacity = Motion.Calm ? 1 : 0.15 };
             var blink = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(Tokens.Number("motion.still.dots")), RepeatBehavior = RepeatBehavior.Forever,
                 BeginTime = TimeSpan.FromMilliseconds(200 * i) };
             blink.KeyFrames.Add(new LinearDoubleKeyFrame(0.15,KeyTime.FromPercent(0)));
