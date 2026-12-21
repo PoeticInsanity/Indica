@@ -110,6 +110,12 @@ pub(crate) struct Measure {
     pub generation: u64,
 }
 
+impl Measure {
+    pub(crate) fn load(&self) -> u64 {
+        self.busy + self.wait.sent.max(self.generation)
+    }
+}
+
 pub(crate) fn measure(calls: &mut Vec<Call>, idle_since: Option<u64>) -> Option<Measure> {
     let time_of = |calls: &[Call], origin| calls.iter().filter(|c| c.origin == origin).map(|c| c.end - c.start).sum();
     let (neural, generation) = (time_of(calls, Origin::Neural), time_of(calls, Origin::Generation));
@@ -233,14 +239,14 @@ mod tests {
         ];
         let first = measure(&mut calls, None).unwrap();
         assert_eq!((first.busy, first.span, first.end), (130, 130, 230));
-        assert_eq!((first.neural, first.generation), (30, 20));
+        assert_eq!((first.neural, first.generation, first.load()), (30, 20, 150));
 
         let behind = measure(&mut vec![call(250, 300, 210, Origin::Title)], Some(first.end)).unwrap();
         assert_eq!((behind.wait.unsent, behind.wait.sent), (0, 20), "sent while the generation ran");
-        assert_eq!(behind.busy, 50);
+        assert_eq!((behind.busy, behind.load()), (50, 70));
 
         let later = measure(&mut vec![call(400, 450, 390, Origin::Title)], Some(first.end)).unwrap();
-        assert_eq!((later.wait.unsent, later.wait.sent), (160, 10));
+        assert_eq!((later.wait.unsent, later.wait.sent, later.load()), (160, 10, 60));
         assert_eq!(measure(&mut vec![call(0, 9, 0, Origin::Generation)], None), None);
     }
 

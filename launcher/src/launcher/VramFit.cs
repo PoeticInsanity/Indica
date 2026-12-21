@@ -15,6 +15,7 @@ using System.Windows.Media;
 namespace Coroq {
 internal static class VramFit {
     internal const long MinimumVram = 7680L << 20;
+    const long OnePassUpTo = 8192;
     internal static readonly string[] Trims = { "neural_rendering", "ray_reconstruction", "frame_warp", "dlss_preset", "frame_generation" };
     internal const string Experimental = "experimental", Heavy = "heavy";
     internal const string ModelFile = "vram-model.json", ObservedFile = "vram-observed.json";
@@ -93,10 +94,13 @@ internal static class VramFit {
         internal bool RayReconstruction, FrameWarp, NeuralRendering, ProDetail;
         internal int TextureDetail;
         internal double NeuralScale = 1;
+        internal int NeuralPasses = 1;
         internal static Choice Of(GraphicsSettings g,Gpu gpu) {
             return new Choice { Upscaler = g.Upscaler, DlssMode = g.DlssMode, DlssPreset = g.DlssPreset, FrameGeneration = g.FrameGeneration,
                 FrameGenerator = g.FrameGenerator, RayReconstruction = g.RayReconstruction, FrameWarp = g.FrameWarp,
-                NeuralRendering = g.SwitchWord("dlss_nr") == "on" && gpu != null && gpu.RtxSeries == 50, TextureDetail = g.TextureDetail,
+                NeuralRendering = g.SwitchWord("dlss_nr") != "off" && gpu != null && gpu.RtxSeries == 50, TextureDetail = g.TextureDetail,
+                NeuralScale = Int32.Parse(g.SwitchWord("dlss_nr_scale"),CultureInfo.InvariantCulture) / 100.0,
+                NeuralPasses = Int32.Parse(g.SwitchWord("dlss_nr_passes"),CultureInfo.InvariantCulture),
                 ProDetail = Ultra(g,"bvh_quality") && Ultra(g,"vehicle_max_texture_quality") };
         }
         static bool Ultra(GraphicsSettings g,string key) { object v; return g.TitleSettings.TryGetValue(key,out v) && v as string == "ultra"; }
@@ -236,7 +240,8 @@ internal static class VramFit {
         if (rr) add("ray_reconstruction",m.Rr[tier] + extra);
         if (nvidia && enabled && g.NeuralRendering) {
             double nr = g.NeuralScale > 0 ? Math.Min(g.NeuralScale,1) : 1;
-            add("neural_rendering",m.NeuralBase + Round(m.NeuralRate * (outMp / (m.OutputPixels / 1e6)) * nr * nr));
+            int passes = r.Total > OnePassUpTo ? Math.Max(g.NeuralPasses,1) : 1;
+            add("neural_rendering",(m.NeuralBase + Round(m.NeuralRate * (outMp / (m.OutputPixels / 1e6)) * nr * nr)) * passes);
         }
         bool imported = !nvidia && g.FrameGenerator == "dlss", alternate = imported || g.FrameGenerator == "fsr" || g.FrameGenerator == "xess";
         long fg = enabled && multiplier >= 2 ? m.Fg[imported ? 0 : Math.Min(multiplier - 2,2)] + extra + (alternate ? m.AlternateGenerator : 0) : 0;
@@ -338,7 +343,7 @@ internal static class VramFit {
             {"textureDetail", details[Math.Max(0,Math.Min(2,g.TextureDetail))]},
             {"rayReconstruction", word(g.RayReconstruction)},
             {"frameWarp", word(g.FrameWarp)},
-            {"neuralRendering", word(g.SwitchWord("dlss_nr") == "on")},
+            {"neuralRendering", word(g.SwitchWord("dlss_nr") != "off")},
             {"dlssPreset", g.DlssPreset ?? "default"},
             {"proDetail", word(choice.ProDetail && c.Console != "series-s")},
             {"textureBudget", g.Field("texture_budget") as string ?? "default"},

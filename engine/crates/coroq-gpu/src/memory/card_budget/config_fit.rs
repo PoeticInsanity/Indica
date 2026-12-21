@@ -19,6 +19,7 @@ struct Config {
     rr: bool,
     neural: bool,
     neural_scale: f64,
+    neural_passes: u32,
     fg: u32,
     generator: Option<&'static str>,
     warp: bool,
@@ -45,6 +46,7 @@ impl Config {
         };
         let console = crate::device::console::current();
         let values = super::observed::choices().unwrap_or_default();
+        let (neural_scale, neural_passes) = upscale::nr::in_use();
         Config {
             console,
             output: dlss::output_size(),
@@ -57,7 +59,8 @@ impl Config {
             },
             rr: upscale::rr::denoising(),
             neural: upscale::nr::on(),
-            neural_scale: f64::from(upscale::nr::scale()),
+            neural_scale: f64::from(neural_scale),
+            neural_passes,
             fg,
             generator,
             warp: matches!(framewarp::standing(), framewarp::Standing::Warping),
@@ -81,6 +84,7 @@ impl Config {
             frame_warp: self.warp,
             neural_rendering: self.neural,
             neural_rendering_scale: self.neural_scale,
+            neural_rendering_passes: self.neural_passes,
             stream_mib: self.stream_mib,
             pro_detail: self.pro_detail,
             ..Settings::default()

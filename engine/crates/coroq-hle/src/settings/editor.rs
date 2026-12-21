@@ -303,6 +303,7 @@ pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Re
     fields.insert("updated_at".into(), json!(now_utc()));
     replace(path, &(serde_json::to_string_pretty(&fields)? + "\n"))?;
     shared().edited(Instant::now(), stamp(), read.as_ref(), &flat(&fields));
+    super::switches::adopt(&fields);
     Ok(())
 }
 
@@ -617,7 +618,8 @@ pub(super) const CONSOLES: [Option<&str>; 3] = [None, Some("series-x"), Some("se
 pub(super) static CONSOLE_FIXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static START: OnceLock<Launch> = OnceLock::new();
 pub(super) fn startup() -> Launch {
-    START.get().copied().unwrap_or_else(|| launch_of(&Map::new()))
+    let start = START.get().copied().unwrap_or_else(|| launch_of(&Map::new()));
+    Launch { switches: super::switches::in_force(start.switches), ..start }
 }
 pub(super) fn observe(fields: &Map<String, Value>) {
     let _ = START.set(launch_of(fields));

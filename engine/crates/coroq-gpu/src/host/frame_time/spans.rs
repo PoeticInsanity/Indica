@@ -194,6 +194,7 @@ pub(crate) const HALF: Duration = Duration::from_millis(500);
 pub(crate) struct Times<T> {
     pub busy: T,
     pub span: T,
+    pub load: T,
     pub neural: T,
     pub generation: T,
 }
@@ -203,6 +204,7 @@ impl<T> Times<T> {
         Times {
             busy: of(self.busy),
             span: of(self.span),
+            load: of(self.load),
             neural: of(self.neural),
             generation: of(self.generation),
         }
@@ -213,6 +215,7 @@ impl Times<f64> {
     pub(crate) fn add(&mut self, other: Times<f64>) {
         self.busy += other.busy;
         self.span += other.span;
+        self.load += other.load;
         self.neural += other.neural;
         self.generation += other.generation;
     }

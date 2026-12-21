@@ -1,9 +1,15 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod auto;
+mod chain;
+mod choices;
+mod passes;
 mod pressure;
 mod runtime;
 mod timing;
+
+pub use choices::{Choices, Mode, Tuning};
 
 use std::any::Any;
 use std::fs::{self, File, OpenOptions};
@@ -12,7 +18,7 @@ use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, Once, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -57,13 +63,13 @@ const MAX_RATIO: f32 = 2.0;
 const GIVE_UP_AFTER: u32 = 8;
 
 const PENDING: u64 = 1;
-static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+static CHOICES: Mutex<Choices> = Mutex::new(Choices::DEFAULT);
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
 static GIVEN_UP: OnceLock<String> = OnceLock::new();
 static ACTIVE_SCALE: AtomicU32 = AtomicU32::new(0);
+static ACTIVE_PASSES: AtomicU32 = AtomicU32::new(0);
 static UNREAD: AtomicBool = AtomicBool::new(false);
-static TUNING: Mutex<Tuning> = Mutex::new(Tuning::DEFAULT);
 static BUSY: AtomicU64 = AtomicU64::new(0);
 static EVALUATED: AtomicU64 = AtomicU64::new(0);
 static NO_INPUTS: AtomicU64 = AtomicU64::new(0);
@@ -80,14 +86,15 @@ fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub fn ask(on: Option<bool>) {
-    if on.unwrap_or(false) {
+fn ask(on: bool) {
+    if on {
         let _ = EPOCH.compare_exchange(0, PENDING, Relaxed, Relaxed);
     } else {
         EPOCH.store(0, Relaxed);
         ACTIVE_SCALE.store(0, Relaxed);
         UNREAD.store(false, Relaxed);
         NO_ROOM.store(false, Relaxed);
+        PAUSED.store(false, Relaxed);
     }
 }
 
@@ -106,28 +113,63 @@ pub(crate) fn epoch() -> u64 {
     }
 }
 
-pub fn ask_scale(scale: Option<f64>) {
-    let bits = scale
-        .filter(|v| v.is_finite())
-        .map_or(1.0, |v| nearest_scale(v as f32))
-        .to_bits();
-    ASKED_SCALE.store(bits, Relaxed);
+fn take(choices: Choices) -> bool {
+    let before = std::mem::replace(&mut *held(&CHOICES), choices);
+    ask(choices.mode != Mode::Off);
+    before != choices
 }
 
-pub const SCALES: [f32; 4] = [1.0, 0.75, 0.5, 0.25];
-
-fn nearest_scale(v: f32) -> f32 {
-    let mut best = SCALES[0];
-    for s in SCALES {
-        if (s - v).abs() < (best - v).abs() {
-            best = s;
+fn start() {
+    static START: Once = Once::new();
+    START.call_once(|| {
+        let choices = Choices::read(|name| std::env::var(name).ok());
+        take(choices);
+        if choices.mode == Mode::Off {
+            tracing::info!(
+                target: "coroq_gpu::host",
+                "DLSS 5 neural rendering (experimental): off (COROQ_DLSS_NR=1 asks for it, auto also lets it lower its \
+                 working size when the card falls short)"
+            );
+            return;
         }
-    }
-    best
+        tracing::info!(
+            mode = choices.mode.word(),
+            scale = choices.scale,
+            passes = choices.passes,
+            strength = choices.strength,
+            tuning = ?choices.tuning,
+            feature = feature_id(),
+            "DLSS 5 neural rendering (experimental): asked (COROQ_DLSS_NR); NVIDIA's signed model on an RTX 50 only, \
+             run on the finished picture before frame generation, with the upscaler's depth and motion vectors"
+        );
+    });
 }
 
-pub fn scale() -> f32 {
-    f32::from_bits(ASKED_SCALE.load(Relaxed))
+pub fn choose(choices: Choices) {
+    start();
+    if take(choices) {
+        tracing::info!(
+            mode = choices.mode.word(),
+            scale = choices.scale,
+            passes = choices.passes,
+            strength = choices.strength,
+            tuning = ?choices.tuning,
+            "DLSS 5 neural rendering: chosen in the settings"
+        );
+    }
+}
+
+pub fn choices() -> Choices {
+    start();
+    *held(&CHOICES)
+}
+
+pub(crate) fn in_use() -> (f32, u32) {
+    let choices = choices();
+    match f32::from_bits(ACTIVE_SCALE.load(Relaxed)) {
+        0.0 => (choices.scale, choices.passes),
+        scale => (scale, ACTIVE_PASSES.load(Relaxed)),
+    }
 }
 
 struct Settled<T> {
@@ -167,167 +209,13 @@ fn work_size(size: [u32; 2], scale: f32) -> [u32; 2] {
     [side(size[0]), side(size[1])]
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tuning {
-    pub preset: u32,
-    pub style: u32,
-    pub intensity: f32,
-    pub local_structure: f32,
-    pub local_tone: f32,
-    pub skin_structure: f32,
-    pub auto_mask: bool,
-}
-
-impl Tuning {
-    pub const DEFAULT: Tuning = Tuning {
-        preset: 0,
-        style: 0,
-        intensity: 1.0,
-        local_structure: 1.0,
-        local_tone: 0.0,
-        skin_structure: -1.0,
-        auto_mask: true,
-    };
-
-    pub fn clamped(self) -> Tuning {
-        let within = |value: f32, least: f32, most: f32, default: f32| {
-            if value.is_finite() {
-                value.clamp(least, most)
-            } else {
-                default
-            }
-        };
-        let default = Tuning::DEFAULT;
-        Tuning {
-            preset: self.preset.min(2),
-            style: self.style.min(2),
-            intensity: within(self.intensity, 0.0, 2.0, default.intensity),
-            local_structure: within(self.local_structure, 0.0, 2.0, default.local_structure),
-            local_tone: within(self.local_tone, 0.0, 2.0, default.local_tone),
-            skin_structure: within(self.skin_structure, -1.0, 2.0, default.skin_structure),
-            auto_mask: self.auto_mask,
-        }
-    }
-
-    fn set(&self, map: &Map) {
-        map.set_f32(c"DLSSNR.Intensity", self.intensity);
-        map.set_u32(c"DLSSNR.Style", self.style);
-        map.set_f32(c"DLSSNR.LocalStructureStrength", self.local_structure);
-        map.set_f32(c"DLSSNR.LocalToneStrength", self.local_tone);
-        map.set_f32(c"DLSSNR.SkinStructureStrength", self.skin_structure);
-        map.set_u32(c"DLSSNR.UseAutoMask", u32::from(self.auto_mask));
-    }
-}
-
-pub fn set_tuning(tuning: Tuning) {
-    *held(&TUNING) = tuning.clamped();
-}
-
-pub fn tuning() -> Tuning {
-    *held(&TUNING)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Start {
-    enabled: bool,
-    scale: f32,
-    tuning: Tuning,
-}
-
-fn parse_enabled(value: Option<&str>) -> bool {
-    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
-}
-
-fn parse_preset(value: Option<&str>) -> u32 {
-    match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
-        "a" | "1" => 1,
-        "b" | "2" => 2,
-        _ => 0,
-    }
-}
-
-fn parse_style(value: Option<&str>) -> u32 {
-    match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
-        "a" | "0" => 0,
-        "b" | "1" => 1,
-        "c" | "2" => 2,
-        other => other.parse::<u32>().map_or(0, |v| v.min(2)),
-    }
-}
-
-fn parse_auto_mask(value: Option<&str>) -> bool {
-    match value.unwrap_or_default().trim().to_ascii_lowercase().as_str() {
-        "0" | "off" | "false" | "no" => false,
-        "1" | "on" | "true" | "yes" | "" => true,
-        other => !matches!(other.parse::<i32>(), Ok(0)),
-    }
-}
-
-fn parse_scale(value: Option<&str>) -> f32 {
-    let Some(v) = value.map(|v| v.trim().trim_end_matches('%').trim()).filter(|v| !v.is_empty()) else { return 1.0 };
-    match v.parse::<f32>() {
-        Ok(n) if n.is_finite() && n > 1.0 => nearest_scale(n / 100.0),
-        Ok(n) if n.is_finite() => nearest_scale(n),
-        _ => 1.0,
-    }
-}
-
-fn parse_strength(value: Option<&str>, default: f32) -> f32 {
-    value
-        .map(str::trim)
-        .filter(|v| !v.is_empty() && !v.eq_ignore_ascii_case("default"))
-        .and_then(|v| v.parse::<f32>().ok())
-        .filter(|v| v.is_finite())
-        .unwrap_or(default)
-}
-
-fn start_from(var: impl Fn(&str) -> Option<String>) -> Start {
-    let default = Tuning::DEFAULT;
-    let preset = var("COROQ_DLSS_NR_PRESET").filter(|v| !v.trim().is_empty()).or_else(|| var("COROQ_DLSS_NR_NETWORK"));
-    Start {
-        enabled: parse_enabled(var("COROQ_DLSS_NR").as_deref()),
-        scale: parse_scale(var("COROQ_DLSS_NR_SCALE").as_deref()),
-        tuning: Tuning {
-            preset: parse_preset(preset.as_deref()),
-            style: parse_style(var("COROQ_DLSS_NR_MODEL").as_deref()),
-            intensity: parse_strength(var("COROQ_DLSS_NR_INTENSITY").as_deref(), default.intensity),
-            local_structure: parse_strength(var("COROQ_DLSS_NR_STRUCTURE").as_deref(), default.local_structure),
-            local_tone: parse_strength(var("COROQ_DLSS_NR_TONE").as_deref(), default.local_tone),
-            skin_structure: parse_strength(var("COROQ_DLSS_NR_SKIN").as_deref(), default.skin_structure),
-            auto_mask: parse_auto_mask(var("COROQ_DLSS_NR_AUTOMASK").as_deref()),
-        }
-        .clamped(),
-    }
-}
-
-fn start() -> &'static Start {
-    static START: OnceLock<Start> = OnceLock::new();
-    START.get_or_init(|| {
-        let s = start_from(|name| std::env::var(name).ok());
-        if !s.enabled {
-            tracing::info!(target: "coroq_gpu::host", "DLSS 5 neural rendering (experimental): off (COROQ_DLSS_NR=1 asks for it)");
-            return s;
-        }
-        set_tuning(s.tuning);
-        ask_scale(Some(f64::from(s.scale)));
-        ask(Some(true));
-        tracing::info!(
-            scale = s.scale,
-            tuning = ?s.tuning,
-            feature = feature_id(),
-            "DLSS 5 neural rendering (experimental): asked (COROQ_DLSS_NR); NVIDIA's signed model on an RTX 50 only, \
-             run on the finished picture before frame generation, with the upscaler's depth and motion vectors"
-        );
-        s
-    })
-}
-
 pub fn wanted() -> bool {
-    start().enabled
+    start();
+    asked()
 }
 
 pub(crate) fn on() -> bool {
-    start().enabled && GIVEN_UP.get().is_none()
+    wanted() && GIVEN_UP.get().is_none()
 }
 
 fn rtx50() -> bool {
@@ -370,20 +258,23 @@ fn explicit_dir(path: Option<std::ffi::OsString>, dir: Option<std::ffi::OsString
     [path, dir].into_iter().flatten().find(|v| !v.is_empty()).map(PathBuf::from)
 }
 
-pub(crate) fn ngx_dir() -> Option<&'static PathBuf> {
+pub(crate) fn ngx_dir(model: Option<&str>) -> Option<&'static PathBuf> {
     static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    if !start().enabled {
-        return None;
-    }
     DIR.get_or_init(|| {
+        let asked = wanted();
         if !rtx50() {
-            give_up("Requires a GeForce RTX 50 series card".to_owned());
+            if asked {
+                give_up("Requires a GeForce RTX 50 series card".to_owned());
+            }
             return None;
         }
         let explicit = explicit_dir(std::env::var_os("COROQ_DLSS_NR_PATH"), std::env::var_os("COROQ_DLSS_NR_DIR"));
         let dlss_path = std::env::var("COROQ_DLSS_PATH").ok().map(PathBuf::from);
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
         let found = find_dll_dir(explicit.as_deref(), dlss_path.as_deref(), exe_dir.as_deref(), &[BUILD])?;
+        if !asked && model.is_some_and(|model| found == Path::new(model)) {
+            return None;
+        }
         match runtime::verify_copy(&found) {
             Ok(Some(_)) => {
                 tracing::info!(dir = %found.display(), "DLSS 5 neural rendering: model folder (signed by NVIDIA Corporation)");
@@ -392,7 +283,9 @@ pub(crate) fn ngx_dir() -> Option<&'static PathBuf> {
             Ok(None) => None,
             Err(why) => {
                 tracing::warn!(dir = %found.display(), "DLSS 5 neural rendering: {why}");
-                give_up(why.to_owned());
+                if asked {
+                    give_up(why.to_owned());
+                }
                 None
             }
         }
@@ -402,7 +295,7 @@ pub(crate) fn ngx_dir() -> Option<&'static PathBuf> {
 
 pub(crate) fn clear() {
     if let Some(s) = held(&STATE).as_mut() {
-        s.retire_made();
+        s.retire_all();
     }
 }
 
@@ -484,20 +377,25 @@ impl Run {
     }
 }
 
-fn session_error(reason: &str, e: io::Error) {
+fn session_reason(reason: &str, e: io::Error) -> String {
     let detail = e.raw_os_error().map_or_else(|| e.to_string(), |code| format!("error {code}"));
-    give_up(format!("{reason} ({detail})"));
+    format!("{reason} ({detail})")
+}
+
+fn session_error(reason: &str, e: io::Error) {
+    give_up(session_reason(reason, e));
 }
 
 pub fn begin_run(marker: PathBuf, build: &'static str) {
-    let enabled = start().enabled;
+    let enabled = wanted();
     match Run::acquire(marker, build) {
         Ok(mut run) => {
             match run.start() {
                 Ok(true) => {}
                 Ok(false) if enabled => give_up("the previous run ended while it was live".into()),
                 Ok(false) => {
-                    tracing::info!("DLSS 5 neural rendering: the previous run ended while it was live");
+                    run.admitted = true;
+                    tracing::info!("DLSS 5 neural rendering: the previous run ended while it was live; it is off in this one");
                 }
                 Err(e) => session_error("its session marker could not be checked", e),
             }
@@ -519,23 +417,12 @@ pub fn clean_exit(code: u32) {
     }
 }
 
-fn arm_session() -> bool {
-    let Some(run) = RUN.get() else {
-        give_up("its session lock is not owned".into());
-        return false;
-    };
-    let mut run = held(run);
+fn arm_session() -> Result<(), String> {
+    let mut run = held(RUN.get().ok_or("its session lock is not owned")?);
     if run.armed {
-        return true;
+        return Ok(());
     }
-    match run.arm("signed NGX feature") {
-        Ok(()) => true,
-        Err(e) => {
-            drop(run);
-            session_error("its session marker could not be written", e);
-            false
-        }
-    }
+    run.arm("signed NGX feature").map_err(|e| session_reason("its session marker could not be written", e))
 }
 
 fn disarm_session() {
@@ -547,8 +434,7 @@ fn disarm_session() {
 }
 
 fn texture_bytes([size, work]: [[u32; 2]; 2]) -> u64 {
-    let pixels = |[w, h]: [u32; 2]| u64::from(w) * u64::from(h);
-    pixels(size).saturating_mul(4).saturating_add(pixels(work).saturating_mul(8))
+    passes::surface_bytes(size).saturating_add(passes::surface_bytes(work).saturating_mul(2))
 }
 
 fn fits_budget(memory: Option<crate::memory::card_budget::Figures>, sizes: [[u32; 2]; 2]) -> bool {
@@ -583,18 +469,23 @@ struct Now<'a> {
     upscaling: bool,
     applied: f32,
     requested: f32,
+    passes: u32,
+    automatic: bool,
     unread: bool,
     no_room: bool,
     paused: bool,
 }
 
 fn latest<R>(read: impl FnOnce(&Now) -> R) -> R {
+    let choices = choices();
     read(&Now {
         asked: asked(),
         given_up: GIVEN_UP.get().map(String::as_str),
         upscaling: upscaling(),
         applied: f32::from_bits(ACTIVE_SCALE.load(Relaxed)),
-        requested: scale(),
+        requested: choices.scale,
+        passes: ACTIVE_PASSES.load(Relaxed),
+        automatic: choices.mode == Mode::Auto,
         unread: UNREAD.load(Relaxed),
         no_room: NO_ROOM.load(Relaxed),
         paused: PAUSED.load(Relaxed),
@@ -621,15 +512,19 @@ fn status_of(now: &Now) -> String {
         }
         .into();
     }
-    let mut text = format!("Active at {}.", scale_name(now.applied));
+    let passes = if now.passes > 1 { format!(", {} passes", now.passes) } else { String::new() };
+    let mut text = format!("Active at {}{passes}.", scale_name(now.applied));
     if now.requested != now.applied {
-        text.push_str(&format!(" Pending {}.", scale_name(now.requested)));
+        text.push_str(&if now.automatic {
+            format!(" Lowered from {:.0}%.", now.requested * 100.0)
+        } else {
+            format!(" Pending {}.", scale_name(now.requested))
+        });
     }
     text
 }
 
 pub fn status() -> String {
-    start();
     latest(status_of)
 }
 
@@ -643,6 +538,21 @@ pub enum Standing {
     NoRoom,
     NotRead,
     NoGuides,
+}
+
+impl Standing {
+    pub fn word(self) -> &'static str {
+        match self {
+            Standing::Off => "off",
+            Standing::Active => "active",
+            Standing::Ended => "ended",
+            Standing::NoUpscaler => "no_upscaler",
+            Standing::Paused => "paused",
+            Standing::NoRoom => "no_room",
+            Standing::NotRead => "not_read",
+            Standing::NoGuides => "no_guides",
+        }
+    }
 }
 
 fn standing_of(now: &Now) -> Standing {
@@ -666,7 +576,6 @@ fn standing_of(now: &Now) -> Standing {
 }
 
 pub fn standing() -> Standing {
-    start();
     latest(standing_of)
 }
 
@@ -677,13 +586,16 @@ fn scale_name(scale: f32) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Report {
     pub asked: bool,
+    pub automatic: bool,
     pub active: bool,
     pub scale: f32,
+    pub passes: u32,
+    pub gpu_ms: Option<f32>,
     pub reason: Option<String>,
     pub runtime: Option<bool>,
 }
 
-fn report_of(now: &Now, runtime: Option<bool>) -> Report {
+fn report_of(now: &Now, runtime: Option<bool>, gpu_ms: Option<f32>) -> Report {
     let reason = if !now.asked {
         None
     } else if let Some(why) = now.given_up {
@@ -704,16 +616,19 @@ fn report_of(now: &Now, runtime: Option<bool>) -> Report {
     let active = now.asked && reason.is_none();
     Report {
         asked: now.asked,
+        automatic: now.automatic,
         active,
         scale: if active { now.applied } else { now.requested },
+        passes: if active { now.passes } else { 0 },
+        gpu_ms: gpu_ms.filter(|_| active),
         reason,
         runtime,
     }
 }
 
 pub fn report() -> Report {
-    start();
-    latest(|now| report_of(now, runtime::checked()))
+    let gpu_ms = crate::host::frame_time::recent::mean().map(|ms| ms.neural).filter(|&ms| ms > 0.0);
+    latest(|now| report_of(now, runtime::checked(), gpu_ms))
 }
 
 fn suspend() {
@@ -867,10 +782,11 @@ struct Feature {
     _memory: features::Held,
 }
 
+#[derive(Clone)]
 struct Textures {
     proxy: ID3D12Resource,
     model: ID3D12Resource,
-    resolved: Arc<HostTexture>,
+    ping: Option<ID3D12Resource>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -878,7 +794,70 @@ struct Made {
     size: [u32; 2],
     work: [u32; 2],
     picture: Picture,
+    scale: f32,
     preset: u32,
+    structure: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Ask {
+    scale: f32,
+    passes: u32,
+    preset: u32,
+    structure: f32,
+}
+
+impl Ask {
+    fn of(choices: &Choices) -> Ask {
+        Ask {
+            scale: choices.scale,
+            passes: choices.passes,
+            preset: choices.tuning.preset,
+            structure: choices.tuning.local_structure,
+        }
+    }
+}
+
+impl Made {
+    fn same_picture(&self, other: &Made) -> bool {
+        self.size == other.size && self.picture == other.picture
+    }
+
+    fn differs_in_size_only(&self, other: &Made) -> bool {
+        Made { work: other.work, scale: other.scale, ..*self } == *other
+    }
+}
+
+struct Set {
+    made: Made,
+    textures: Textures,
+    features: Vec<Feature>,
+    _memory: features::Held,
+}
+
+impl Set {
+    fn new(host: &Host, made: Made) -> Result<Set, String> {
+        let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+        let textures = Textures {
+            proxy: texture(host, made.work, PROXY_FORMAT, uav, PROXY_REST)?,
+            model: texture(host, made.work, PROXY_FORMAT, uav, OUTPUT_REST)?,
+            ping: None,
+        };
+        let _memory = features::Held::new(CardFeature::Neural, passes::surface_bytes(made.work).saturating_mul(2));
+        Ok(Set { made, textures, features: Vec::new(), _memory })
+    }
+
+    fn passes(&self) -> u32 {
+        self.features.len() as u32
+    }
+
+    fn sent_whole(&self) -> u64 {
+        self.features.last().map_or(0, |feature| feature.made_at)
+    }
+
+    fn tuning(&self, chosen: &Tuning) -> Tuning {
+        Tuning { preset: self.made.preset, local_structure: self.made.structure, ..*chosen }
+    }
 }
 
 #[derive(Clone)]
@@ -905,7 +884,8 @@ struct Constants {
     work: [u32; 2],
     white: f32,
     max_ratio: f32,
-    pad: [f32; 2],
+    strength: f32,
+    pad: f32,
 }
 
 const CONSTANT_WORDS: u32 = (size_of::<Constants>() / 4) as u32;
@@ -1109,18 +1089,29 @@ struct OwnList {
     sent: u64,
 }
 
+struct Resolved {
+    size: [u32; 2],
+    store: DXGI_FORMAT,
+    texture: Arc<HostTexture>,
+    _memory: features::Held,
+}
+
 struct State {
     fence: ID3D12Fence,
     sent: u64,
     lists: Vec<OwnList>,
-    made_for: Option<Made>,
     pass: Option<Pass>,
-    textures: Option<Textures>,
-    feature: Option<Feature>,
+    resolved: Option<Resolved>,
+    live: Option<Set>,
+    next: Option<Set>,
+    spare: Option<Set>,
+    refused: Option<Made>,
+    budget: passes::Budget,
+    automatic: Option<auto::Automatic>,
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
     last_serial: u64,
     epoch: u64,
-    settled: Settled<(f32, u32)>,
+    settled: Settled<Ask>,
     timer: Option<timing::Timer>,
     gap: bool,
     failures: u32,
@@ -1138,6 +1129,42 @@ fn reap_completed<T>(finished: u64, retiring: &mut Vec<(u64, T)>) -> Option<u64>
     Some(finished)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Step {
+    Stay,
+    Return,
+    Begin,
+    Wait,
+    Grow,
+    Show,
+}
+
+struct Making {
+    made: Made,
+    passes: u32,
+    finished: bool,
+}
+
+fn next_step(
+    asked: Made,
+    passes: u32,
+    [live, spare, refused]: [Option<Made>; 3],
+    next: Option<Making>,
+) -> Step {
+    if live == Some(asked) || (live.is_some() && refused == Some(asked)) {
+        return Step::Stay;
+    }
+    if spare == Some(asked) {
+        return Step::Return;
+    }
+    match next.filter(|next| next.made == asked) {
+        None => Step::Begin,
+        Some(next) if !next.finished => Step::Wait,
+        Some(next) if next.passes < passes => Step::Grow,
+        Some(_) => Step::Show,
+    }
+}
+
 impl State {
     fn new(host: &Host) -> Option<State> {
         let fence = unsafe {
@@ -1149,14 +1176,18 @@ impl State {
             fence,
             sent: 0,
             lists: Vec::new(),
-            made_for: None,
             pass: None,
-            textures: None,
-            feature: None,
+            resolved: None,
+            live: None,
+            next: None,
+            spare: None,
+            refused: None,
+            budget: passes::Budget::default(),
+            automatic: None,
             retiring: Vec::new(),
             last_serial: 0,
             epoch: epoch(),
-            settled: Settled::new((scale(), tuning().preset)),
+            settled: Settled::new(Ask::of(&choices())),
             timer: timing::Timer::new(host),
             gap: true,
             failures: 0,
@@ -1180,16 +1211,332 @@ impl State {
         self.retiring.push((self.sent, thing));
     }
 
-    fn retire_made(&mut self) {
-        if let Some(feature) = self.feature.take() {
-            self.retire(Box::new(feature));
+    fn let_go(&mut self, set: Option<Set>) {
+        if let Some(set) = set {
+            self.retire(Box::new(set));
         }
-        if let Some(textures) = self.textures.take() {
-            self.retire(Box::new(textures));
+    }
+
+    fn retire_all(&mut self) {
+        for set in [self.live.take(), self.next.take(), self.spare.take()] {
+            self.let_go(set);
         }
-        self.made_for = None;
+        if let Some(resolved) = self.resolved.take() {
+            self.retire(Box::new(resolved));
+        }
+        self.refused = None;
         self.gap = true;
         disarm_session();
+    }
+
+    fn scale(&mut self, mode: Mode, chosen: f32) -> f32 {
+        if mode != Mode::Auto {
+            self.automatic = None;
+            return chosen;
+        }
+        self.automatic.get_or_insert_with(|| auto::Automatic::new(chosen)).scale(chosen)
+    }
+
+    fn follow(&mut self, size: [u32; 2], evaluated: bool) {
+        let Some(mut automatic) = self.automatic.take() else { return };
+        let (running, passes) = self.live.as_ref().map_or((None, 1), |live| (Some(live.made.scale), live.passes()));
+        let kept = self.spare.as_ref().map(|spare| spare.made.scale);
+        let mut crowded = false;
+        automatic.presented(evaluated, running, |scale| {
+            let memory = crate::memory::card_budget::figures_now;
+            crowded = kept != Some(scale) && !passes::fits_beside(memory(), work_size(size, scale), passes);
+            !crowded
+        });
+        if crowded {
+            let spare = self.spare.take();
+            self.let_go(spare);
+        }
+        self.automatic = Some(automatic);
+    }
+
+    fn short_of_memory(&mut self, sizes: [[u32; 2]; 2], asked: u32) -> bool {
+        use crate::memory::card_budget::{figures, pressure as card};
+        let finished = self.reap();
+        let frame = crate::submission::frame::current();
+        let (level, memory) = (card::level(), figures());
+        if level != card::CALM || !memory.is_some_and(|f| f.used <= f.target()) {
+            let spare = self.spare.take();
+            self.let_go(spare);
+        }
+        let level = if self.budget.settling(frame, finished) { card::CALM } else { level };
+        let running = self.live.is_some() || self.next.is_some();
+        let rules = pressure::rules();
+        let mut watch = held(&pressure::PRESSURE);
+        if !watch.blocked(rules, running, frame, level, memory, sizes) {
+            PAUSED.store(false, Relaxed);
+            return false;
+        }
+        if self.live.as_ref().is_some_and(|live| live.passes() > 1 || self.next.is_some()) {
+            watch.relent();
+            drop(watch);
+            tracing::warn!("DLSS 5 neural rendering: down to one pass for card memory pressure");
+            let next = self.next.take();
+            self.let_go(next);
+            self.keep_passes(1);
+            self.budget.shed(asked, self.sent);
+            return false;
+        }
+        let waits = watch.waits_for(rules).unwrap_or_default();
+        drop(watch);
+        if !PAUSED.swap(true, Relaxed) || running {
+            tracing::warn!(resumes_after_frames = waits, "DLSS 5 neural rendering: paused for card memory pressure");
+        }
+        if running {
+            self.retire_all();
+        }
+        true
+    }
+
+    fn keep_passes(&mut self, passes: u32) {
+        let Some(live) = self.live.as_mut().filter(|live| live.passes() > passes) else { return };
+        let extra = live.features.split_off(passes as usize);
+        let ping = if passes == 1 { live.textures.ping.take() } else { None };
+        self.retire(Box::new((extra, ping)));
+        self.gap = true;
+    }
+
+    fn make(&mut self, host: &Host, made: Made, passes: u32, asked: u32, tuning: &Tuning) {
+        if self.live.as_ref().is_some_and(|live| !live.made.same_picture(&made)) {
+            self.retire_all();
+        }
+        if self.automatic.is_none() || self.spare.as_ref().is_some_and(|spare| !spare.made.differs_in_size_only(&made)) {
+            let spare = self.spare.take();
+            self.let_go(spare);
+        }
+        self.refused = self.refused.filter(|refused| *refused == made);
+        let finished = self.reap();
+        let made_of = |set: &Option<Set>| set.as_ref().map(|set| set.made);
+        let known = [made_of(&self.live), made_of(&self.spare), self.refused];
+        let next = self.next.as_ref().map(|next| Making {
+            made: next.made,
+            passes: next.passes(),
+            finished: next.sent_whole() <= finished,
+        });
+        match next_step(made, passes, known, next) {
+            Step::Stay => {
+                let next = self.next.take();
+                self.let_go(next);
+                self.keep_passes(passes);
+                if let Some(mut live) = self.live.take_if(|live| live.passes() < passes && live.sent_whole() <= finished) {
+                    let grown = self.grow(host, &mut live, passes, asked, tuning);
+                    self.live = Some(live);
+                    if let Err(why) = grown {
+                        give_up(why);
+                    }
+                }
+            }
+            Step::Return => {
+                if let Some(spare) = self.spare.take() {
+                    self.show(spare);
+                }
+            }
+            Step::Wait => {}
+            Step::Show => {
+                if let Some(next) = self.next.take() {
+                    self.show(next);
+                }
+            }
+            Step::Begin => {
+                let next = self.next.take();
+                self.let_go(next);
+                if let Some(next) = self.begin(host, made, passes) {
+                    self.grow_next(host, next, passes, asked, tuning);
+                }
+            }
+            Step::Grow => {
+                if let Some(next) = self.next.take() {
+                    self.grow_next(host, next, passes, asked, tuning);
+                }
+            }
+        }
+    }
+
+    fn begin(&mut self, host: &Host, made: Made, passes: u32) -> Option<Set> {
+        match room_to_make() {
+            Ok(margin_mb) => {
+                if ROOM_SAID.swap(false, Relaxed) {
+                    tracing::info!("DLSS 5 neural rendering: the PC can commit {margin_mb} MB more: the model is loaded");
+                }
+            }
+            Err((margin_mb, limit_mb)) => {
+                NO_ROOM.store(true, Relaxed);
+                if !ROOM_SAID.swap(true, Relaxed) {
+                    tracing::warn!("DLSS 5 neural rendering: waits: {}", commit_refusal(margin_mb, limit_mb));
+                }
+                return None;
+            }
+        }
+        if self.live.is_some() && !passes::fits_beside(crate::memory::card_budget::figures_now(), made.work, passes) {
+            let (live, spare) = (self.live.take(), self.spare.take());
+            self.let_go(live);
+            self.let_go(spare);
+            self.gap = true;
+            return None;
+        }
+        match Set::new(host, made) {
+            Ok(set) => Some(set),
+            Err(why) => {
+                self.refuse(made, why);
+                None
+            }
+        }
+    }
+
+    fn grow_next(&mut self, host: &Host, mut next: Set, passes: u32, asked: u32, tuning: &Tuning) {
+        let grown = self.grow(host, &mut next, passes, asked, tuning);
+        let made = next.made;
+        self.next = Some(next);
+        if let Err(why) = grown {
+            self.refuse(made, why);
+        }
+    }
+
+    fn grow(&mut self, host: &Host, set: &mut Set, passes: u32, asked: u32, tuning: &Tuning) -> Result<(), String> {
+        let have = set.passes();
+        let mut ping = None;
+        if have > 0 {
+            let needs_ping = set.textures.ping.is_none();
+            let memory = crate::memory::card_budget::figures_now();
+            let affordable = passes::affordable(memory, set.made.work, have, passes, needs_ping);
+            if affordable < passes {
+                tracing::warn!(asked, passes = affordable, "DLSS 5 neural rendering: fewer passes for want of card memory");
+                self.budget.limit(asked, affordable);
+            }
+            if affordable == have {
+                return Ok(());
+            }
+            if needs_ping {
+                let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+                match texture(host, set.made.work, PROXY_FORMAT, uav, OUTPUT_REST) {
+                    Ok(made) => ping = Some(made),
+                    Err(why) => {
+                        tracing::warn!("DLSS 5 neural rendering: it stays at one pass: {why}");
+                        self.budget.limit(asked, have);
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        match self.add_pass(host, set, ping, tuning) {
+            Err(why) if have > 0 && why != runtime::UPDATE => {
+                tracing::warn!(passes = have, "DLSS 5 neural rendering: a further pass was not made: {why}");
+                self.budget.limit(asked, have);
+                Ok(())
+            }
+            done => done,
+        }
+    }
+
+    fn add_pass(
+        &mut self,
+        host: &Host,
+        set: &mut Set,
+        ping: Option<ID3D12Resource>,
+        tuning: &Tuning,
+    ) -> Result<(), String> {
+        arm_session()?;
+        let tuning = set.tuning(tuning);
+        let mut inner = runtime::Feature::prepare(|map| configure_creation(map, set.made.work, &tuning))?;
+        host.log_video_memory("right before the DLSS 5 neural rendering feature is made");
+        let mut result = 0;
+        let began = Instant::now();
+        let (ran, model) = features::grown_by(host, || self.run(host, |list| result = inner.create(list)));
+        let model = model.min(MODEL_MOST);
+        let made_ms = began.elapsed().as_millis() as u64;
+        host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
+        let surface = ping.as_ref().map_or(0, |_| passes::surface_bytes(set.made.work));
+        let feature = Feature {
+            inner: Arc::new(inner),
+            made_at: self.sent,
+            fresh: true,
+            _memory: features::Held::new(CardFeature::Neural, model.saturating_add(surface)),
+        };
+        if ran && succeeded(result) && feature.inner.created() {
+            FEATURES.fetch_add(1, Relaxed);
+            if ping.is_some() {
+                set.textures.ping = ping;
+            }
+            set.features.push(feature);
+            if set.passes() == 1 {
+                held(&pressure::PRESSURE).measured(set.made.work, model);
+            }
+            tracing::info!(
+                model = format_args!("{}x{}", set.made.work[0], set.made.work[1]),
+                pass = set.passes(),
+                model_mb = model >> 20,
+                made_ms,
+                "DLSS 5 neural rendering: a pass is made"
+            );
+            return Ok(());
+        }
+        self.retire(Box::new(feature));
+        Err(if result == runtime::OUT_OF_DATE {
+            runtime::UPDATE.into()
+        } else if ran {
+            feature_creation_error(result)
+        } else {
+            "the list that makes the feature did not run".to_owned()
+        })
+    }
+
+    fn refuse(&mut self, made: Made, why: String) {
+        let next = self.next.take();
+        self.let_go(next);
+        if self.live.is_none() || why == runtime::UPDATE {
+            return give_up(why);
+        }
+        tracing::warn!(
+            model = format_args!("{}x{}", made.work[0], made.work[1]),
+            "DLSS 5 neural rendering: the feature was not made beside the running one: {why}"
+        );
+        if self.automatic.is_some() {
+            self.refused = Some(made);
+        } else {
+            let live = self.live.take();
+            self.let_go(live);
+            self.gap = true;
+        }
+    }
+
+    fn show(&mut self, mut set: Set) {
+        for feature in &mut set.features {
+            feature.fresh = true;
+        }
+        let made = set.made;
+        tracing::info!(
+            picture = format_args!("{}x{} format {}", made.size[0], made.size[1], made.picture.store.0),
+            model = format_args!("{}x{}", made.work[0], made.work[1]),
+            passes = set.passes(),
+            preset = made.preset,
+            local_structure = made.structure,
+            hdr10 = made.picture.hdr,
+            "DLSS 5 neural rendering: feature in use (experimental; evaluated on every new picture with its depth and \
+             motion vectors)"
+        );
+        let before = self.live.replace(set);
+        let kept = self.automatic.is_some() && before.as_ref().is_some_and(|set| set.made.differs_in_size_only(&made));
+        let gone = if kept { std::mem::replace(&mut self.spare, before) } else { before };
+        self.let_go(gone);
+        self.gap = true;
+    }
+
+    fn resolved(&mut self, host: &Host, size: [u32; 2], store: DXGI_FORMAT) -> Result<Arc<HostTexture>, String> {
+        if let Some(resolved) = self.resolved.as_ref().filter(|r| r.size == size && r.store == store) {
+            return Ok(resolved.texture.clone());
+        }
+        let common = D3D12_RESOURCE_STATE_COMMON;
+        let made = texture(host, size, store, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, common)?;
+        let texture = Arc::new(HostTexture::own(made, common.0 as u32));
+        let _memory = features::Held::new(CardFeature::Neural, passes::surface_bytes(size));
+        if let Some(before) = self.resolved.replace(Resolved { size, store, texture: texture.clone(), _memory }) {
+            self.retire(Box::new(before));
+        }
+        Ok(texture)
     }
 
     fn run(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> bool {
@@ -1336,7 +1683,8 @@ fn configure_creation(map: &Map, [width, height]: [u32; 2], tuning: &Tuning) {
 }
 
 struct Frame<'a> {
-    textures: &'a Textures,
+    color: &'a ID3D12Resource,
+    output: &'a ID3D12Resource,
     inputs: &'a NrInputs,
     size: [u32; 2],
     reset: bool,
@@ -1344,26 +1692,23 @@ struct Frame<'a> {
 
 fn set_evaluation(map: &Map, frame: &Frame, tuning: &Tuning) {
     let Frame {
-        textures,
+        color,
+        output,
         inputs,
         size,
         reset,
     } = frame;
-    map.set_resource(c"DLSSNR.Color", textures.proxy.as_raw());
+    map.set_resource(c"DLSSNR.Color", color.as_raw());
     map.set_resource(c"DLSSNR.Depth", inputs.depth.as_raw());
     map.set_resource(c"DLSSNR.MVec", inputs.vectors.as_raw());
-    map.set_resource(c"DLSSNR.Output", textures.model.as_raw());
+    map.set_resource(c"DLSSNR.Output", output.as_raw());
     map.set_u32(c"DLSSNR.Enabled", 1);
     map.set_u32(c"DLSSNR.Width", size[0]);
     map.set_u32(c"DLSSNR.Height", size[1]);
     map.set_u32(c"DLSSNR.DepthInverted", u32::from(inputs.depth_inverted));
     map.set_u32(c"DLSSNR.Reset", u32::from(*reset));
-    let extent = |texture: &ID3D12Resource| {
-        let desc = unsafe { texture.GetDesc() };
-        [desc.Width as u32, desc.Height]
-    };
-    let depth = guide_region(inputs.render, extent(&inputs.depth));
-    let vectors = guide_region(inputs.vectors_size, extent(&inputs.vectors));
+    let depth = guide_size(&inputs.depth, inputs.render);
+    let vectors = guide_size(&inputs.vectors, inputs.vectors_size);
     for (base_x, base_y, width, height, region) in [
         (
             c"DLSSNR.ColorSubrectBaseX",
@@ -1406,7 +1751,7 @@ fn set_evaluation(map: &Map, frame: &Frame, tuning: &Tuning) {
 
 fn release(state: &mut Option<State>) {
     let Some(s) = state.as_mut() else { return };
-    s.retire_made();
+    s.retire_all();
     if s.reap() >= s.sent {
         *state = None;
         tracing::info!("DLSS 5 neural rendering: off; its feature and textures are released");
@@ -1435,7 +1780,7 @@ pub(crate) fn present(
         return None;
     }
     if epoch() == 0 {
-        if let Err(reason) = runtime::check(host) {
+        if let Err(reason) = runtime::check(host)? {
             give_up(reason.to_owned());
             return None;
         }
@@ -1450,17 +1795,13 @@ pub(crate) fn present(
     let begun = Instant::now();
     evaluate(host, shown, size, format, &mut guard, &mut enhanced);
     NEEDS_CLEANUP.store(true, Relaxed);
-    let applied = if enhanced.is_some() {
-        guard.as_ref().map_or(0, |s| s.settled.applied.0.to_bits())
-    } else {
-        0
-    };
-    ACTIVE_SCALE.store(applied, Relaxed);
     if !asked() {
         enhanced = None;
-        ACTIVE_SCALE.store(0, Relaxed);
     }
-    if let Some(s) = guard.as_ref() {
+    let live = guard.as_ref().and_then(|s| s.live.as_ref()).filter(|_| enhanced.is_some());
+    ACTIVE_SCALE.store(live.map_or(0, |live| live.made.scale.to_bits()), Relaxed);
+    if let Some(s) = guard.as_mut() {
+        s.follow(size, enhanced.is_some());
         let count = EVALUATED.load(Relaxed);
         if enhanced.is_some() && (count == 1 || count.is_multiple_of(300)) {
             tracing::debug!(
@@ -1511,9 +1852,8 @@ fn evaluate(
         s.epoch = current;
         s.gap = true;
     }
-    let wanted = tuning();
-    let (applied, preset) = s.settled.update((scale(), wanted.preset), Instant::now());
-    let tuning = Tuning { preset, ..wanted };
+    let chosen = choices();
+    let ask = s.settled.update(Ask::of(&chosen), Instant::now());
     let aside = |s: &mut State, counter: &AtomicU64| {
         counter.fetch_add(1, Relaxed);
         s.gap = true;
@@ -1528,7 +1868,7 @@ fn evaluate(
         .and_then(|hdr| picture(desc.Format, hdr))
         .filter(|p| valid_surface(&desc, size, format, *p));
     let Some(kind) = kind.filter(|p| {
-        s.made_for.is_some_and(|m| m.picture == *p)
+        s.live.as_ref().is_some_and(|live| live.made.picture == *p)
             || (usable(&host.device, p.view, false, false)
                 && usable(&host.device, p.store, true, false)
                 && usable(&host.device, PROXY_FORMAT, true, true))
@@ -1554,154 +1894,46 @@ fn evaluate(
             Err(why) => return give_up(why),
         }
     }
-    let work = work_size(size, applied);
-    {
-        let live = s.feature.is_some();
-        let rules = pressure::rules();
-        let mut watch = held(&pressure::PRESSURE);
-        let blocked = watch.blocked(
-            rules,
-            live,
-            crate::submission::frame::current(),
-            crate::memory::card_budget::pressure::level(),
-            crate::memory::card_budget::figures(),
-            [size, work],
-        );
-        let waits = watch.waits_for(rules).unwrap_or_default();
-        drop(watch);
-        if blocked {
-            if !PAUSED.swap(true, Relaxed) || live {
-                tracing::warn!(resumes_after_frames = waits, "DLSS 5 neural rendering: paused for card memory pressure");
-            }
-            if live {
-                s.retire_made();
-            }
-            return aside(s, &SHORT);
-        }
-        PAUSED.store(false, Relaxed);
-    }
+    let scale = s.scale(chosen.mode, ask.scale);
     let made = Made {
         size,
-        work,
+        work: work_size(size, scale),
         picture: kind,
-        preset,
+        scale,
+        preset: ask.preset,
+        structure: ask.structure,
     };
-    if s.made_for != Some(made) || s.feature.is_none() {
-        match room_to_make() {
-            Ok(margin_mb) => {
-                if ROOM_SAID.swap(false, Relaxed) {
-                    tracing::info!("DLSS 5 neural rendering: the PC can commit {margin_mb} MB more: the model is loaded");
-                }
-            }
-            Err((margin_mb, limit_mb)) => {
-                NO_ROOM.store(true, Relaxed);
-                if !ROOM_SAID.swap(true, Relaxed) {
-                    tracing::warn!("DLSS 5 neural rendering: waits: {}", commit_refusal(margin_mb, limit_mb));
-                }
-                return aside(s, &SHORT);
-            }
-        }
+    let asked = passes::most_on_card(crate::memory::ballast::effective_size(), ask.passes);
+    if s.short_of_memory([size, made.work], asked) {
+        return aside(s, &SHORT);
     }
-    if s.made_for != Some(made) {
-        s.retire_made();
-        s.reap();
-        let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-        let textures = (|| {
-            Ok::<_, String>(Textures {
-                proxy: texture(host, work, PROXY_FORMAT, uav, PROXY_REST)?,
-                model: texture(host, work, PROXY_FORMAT, uav, OUTPUT_REST)?,
-                resolved: Arc::new(HostTexture::own(
-                    texture(host, size, kind.store, uav, D3D12_RESOURCE_STATE_COMMON)?,
-                    D3D12_RESOURCE_STATE_COMMON.0 as u32,
-                )),
-            })
-        })();
-        match textures {
-            Ok(textures) => {
-                s.textures = Some(textures);
-                s.made_for = Some(made);
-            }
-            Err(why) => return give_up(why),
-        }
-    }
-    if s.feature.is_none() {
-        if !arm_session() {
-            return;
-        }
-        let mut inner = match runtime::Feature::prepare(host, |map| {
-            configure_creation(map, work, &tuning)
-        }) {
-            Ok(feature) => feature,
-            Err(why) => {
-                disarm_session();
-                return give_up(why.into());
-            }
-        };
-        host.log_video_memory("right before the DLSS 5 neural rendering feature is made");
-        let mut result = 0;
-        let (ran, model) = features::grown_by(host, || s.run(host, |list| result = inner.create(list)));
-        let model = model.min(MODEL_MOST);
-        host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
-        let feature = Feature {
-            inner: Arc::new(inner),
-            made_at: s.sent,
-            fresh: true,
-            _memory: features::Held::new(CardFeature::Neural, texture_bytes([size, work]).saturating_add(model)),
-        };
-        if !ran || !succeeded(result) || !feature.inner.created() {
-            s.retire(Box::new(feature));
-            disarm_session();
-            return give_up(if result == runtime::OUT_OF_DATE {
-                runtime::UPDATE.into()
-            } else if ran {
-                feature_creation_error(result)
-            } else {
-                "the list that makes the feature did not run".to_owned()
-            });
-        }
-        FEATURES.fetch_add(1, Relaxed);
-        held(&pressure::PRESSURE).measured(work, model);
-        tracing::info!(
-            picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
-            model = format_args!("{}x{}", work[0], work[1]),
-            model_mb = model >> 20,
-            textures_mb = texture_bytes([size, work]) >> 20,
-            hdr10 = kind.hdr,
-            ?tuning,
-            "DLSS 5 neural rendering: feature made (experimental; evaluated from the next frame with depth and motion \
-             vectors on)"
-        );
-        s.feature = Some(feature);
+    let passes = s.budget.allowed(asked);
+    s.make(host, made, passes, asked, &chosen.tuning);
+    let finished = s.reap();
+    let next = s.sent + 1;
+    if GIVEN_UP.get().is_some() || s.live.is_none() {
         s.gap = true;
         return;
     }
-    let finished = s.reap();
-    let next = s.sent + 1;
     if !slot_available(next, finished) {
         return aside(s, &BUSY);
     }
-    let (Some(feature), Some(textures)) = (s.feature.as_ref(), s.textures.as_ref()) else {
+    let resolved = match s.resolved(host, size, kind.store) {
+        Ok(resolved) => resolved,
+        Err(why) => return give_up(why),
+    };
+    let (Some(live), Some(pass)) = (s.live.as_ref(), s.pass.clone()) else {
         return;
     };
-    if feature.made_at > finished {
-        s.gap = true;
-        return;
-    }
-    let textures = Textures {
-        proxy: textures.proxy.clone(),
-        model: textures.model.clone(),
-        resolved: textures.resolved.clone(),
-    };
-    let Some(pass) = s.pass.clone() else {
-        return;
-    };
-    let inner = feature.inner.clone();
-    let frame = Frame {
-        textures: &textures,
-        inputs: &inputs,
-        size: work,
-        reset: inputs.reset || feature.fresh || s.gap,
-    };
+    let most = if live.textures.ping.is_some() { live.features.len() } else { 1 };
+    let features: Vec<(Arc<runtime::Feature>, bool)> = live
+        .features
+        .iter()
+        .take(most)
+        .take_while(|feature| feature.made_at <= finished)
+        .map(|feature| (feature.inner.clone(), inputs.reset || feature.fresh || s.gap))
+        .collect();
+    let (textures, tuning, work) = (live.textures.clone(), live.tuning(&chosen.tuning), live.made.work);
     let constants = Constants {
         mode: 0,
         hdr: u32::from(kind.hdr),
@@ -1711,12 +1943,19 @@ fn evaluate(
         work,
         white: crate::presentation::hdr::ui_white(),
         max_ratio: MAX_RATIO,
-        pad: [0.0; 2],
+        strength: chosen.strength,
+        pad: 0.0,
     };
     let slot = (next % u64::from(VIEW_RING)) as u32 * VIEWS_PER_FRAME;
-    let (proxy, model, resolved) = (&textures.proxy, &textures.model, &textures.resolved.texture);
+    let surfaces = chain::Surfaces {
+        proxy: &textures.proxy,
+        model: &textures.model,
+        ping: textures.ping.as_ref(),
+    };
+    let (proxy, shown_as) = (surfaces.proxy, &resolved.texture);
     let picture_view = Some((&shown.texture, kind.view));
     let mut result = None;
+    let mut done = 0;
     let mut timer = s.timer.take();
     let sample = timer
         .as_ref()
@@ -1753,17 +1992,35 @@ fn evaluate(
         if let Some(t) = sample {
             t.mark(list, 1);
         }
-        let evaluated = inner.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
+        let mut order = chain::Chain::new();
+        let mut model = surfaces.model;
+        for (nth, (feature, reset)) in features.iter().enumerate() {
+            let (read, written, changes) = order.pass(nth);
+            surfaces.change(list, changes);
+            model = surfaces.of(written);
+            let frame = Frame {
+                color: surfaces.of(read),
+                output: model,
+                inputs: &inputs,
+                size: work,
+                reset: *reset,
+            };
+            let evaluated = feature.evaluate(list, |map| set_evaluation(map, &frame, &tuning));
+            result = Some(evaluated);
+            if !succeeded(evaluated) {
+                break;
+            }
+            done += 1;
+        }
         if let Some(t) = sample {
             t.mark(list, 2);
         }
-        result = Some(evaluated);
-        if succeeded(evaluated) {
+        if done == features.len() {
             let read_back = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
             unsafe {
                 list.ResourceBarrier(&[
                     transition(model, OUTPUT_REST, read_back),
-                    transition(resolved, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
+                    transition(shown_as, D3D12_RESOURCE_STATE_COMMON, OUTPUT_REST),
                 ]);
                 pass.dispatch(
                     list,
@@ -1773,7 +2030,7 @@ fn evaluate(
                         Some((proxy, PROXY_FORMAT)),
                         Some((model, PROXY_FORMAT)),
                     ],
-                    (resolved, kind.store),
+                    (shown_as, kind.store),
                     &Constants {
                         mode: 1,
                         ..constants
@@ -1782,10 +2039,11 @@ fn evaluate(
                 );
                 list.ResourceBarrier(&[
                     transition(model, read_back, OUTPUT_REST),
-                    transition(resolved, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
+                    transition(shown_as, OUTPUT_REST, D3D12_RESOURCE_STATE_COMMON),
                 ]);
             }
         }
+        surfaces.change(list, order.rest());
         crate::submission::barriers::record_textures(list, &unread);
         if let Some(t) = sample {
             t.mark(list, 3);
@@ -1800,19 +2058,20 @@ fn evaluate(
     s.timer = timer;
     match result {
         Some(code) if ran && succeeded(code) => {
-            *enhanced = Some(textures.resolved.clone());
+            *enhanced = Some(resolved.clone());
             EVALUATED.fetch_add(1, Relaxed);
+            ACTIVE_PASSES.store(done as u32, Relaxed);
             s.failures = 0;
             s.gap = false;
-            if let Some(feature) = s.feature.as_mut() {
-                feature.fresh = false;
+            if let Some(live) = s.live.as_mut() {
+                live.features.iter_mut().take(done).for_each(|feature| feature.fresh = false);
             }
             static SAID: AtomicBool = AtomicBool::new(false);
             if !SAID.swap(true, Relaxed) {
                 tracing::info!(
                     picture = format_args!("{}x{} format {}", size[0], size[1], format.0),
-                    depth = ?frame_region(&frame, false),
-                    motion_vectors = ?frame_region(&frame, true),
+                    depth = ?guide_size(&inputs.depth, inputs.render),
+                    motion_vectors = ?guide_size(&inputs.vectors, inputs.vectors_size),
                     "DLSS 5 neural rendering: the first frame was evaluated"
                 );
             }
@@ -1824,11 +2083,16 @@ fn evaluate(
             if let Some(code) = refused.filter(|_| s.failures == 1) {
                 tracing::warn!(
                     result = format_args!("{code:#x}"),
+                    pass = done + 1,
                     "DLSS 5 neural rendering: NGX refused an evaluation; the frame is shown as it is"
                 );
             }
             if refused == Some(runtime::OUT_OF_DATE) {
                 give_up(runtime::UPDATE.into());
+            } else if ran && done > 0 {
+                s.keep_passes(1);
+                s.budget.limit(asked, 1);
+                s.failures = 0;
             } else if s.failures >= GIVE_UP_AFTER {
                 give_up(match refused {
                     Some(code) => {
@@ -1844,17 +2108,13 @@ fn evaluate(
         inputs.depth,
         inputs.vectors,
         textures,
+        resolved,
         Held(Some(shown.texture.clone())),
     )));
 }
 
-fn frame_region(frame: &Frame, vectors: bool) -> [u32; 2] {
-    let (used, texture) = if vectors {
-        (frame.inputs.vectors_size, &frame.inputs.vectors)
-    } else {
-        (frame.inputs.render, &frame.inputs.depth)
-    };
-    let desc = unsafe { texture.GetDesc() };
+fn guide_size(guide: &ID3D12Resource, used: [u32; 2]) -> [u32; 2] {
+    let desc = unsafe { guide.GetDesc() };
     guide_region(used, [desc.Width as u32, desc.Height])
 }
 
@@ -1864,59 +2124,6 @@ mod tests {
 
     fn figures(budget: u64, used: u64) -> Option<crate::memory::card_budget::Figures> {
         Some(crate::memory::card_budget::Figures { budget, system: budget, used, shared: 0 })
-    }
-
-    #[test]
-    fn the_start_settings_are_off_by_default_and_the_model_s_own_when_unset() {
-        let none = start_from(|_| None);
-        assert!(!none.enabled);
-        assert_eq!(none.scale, 1.0);
-        assert_eq!(none.tuning, Tuning::DEFAULT);
-        let vars = |name: &str| {
-            Some(
-                match name {
-                    "COROQ_DLSS_NR" => "on",
-                    "COROQ_DLSS_NR_SCALE" => "75",
-                    "COROQ_DLSS_NR_PRESET" => "",
-                    "COROQ_DLSS_NR_NETWORK" => "b",
-                    "COROQ_DLSS_NR_MODEL" => "9",
-                    "COROQ_DLSS_NR_INTENSITY" => "0.5",
-                    "COROQ_DLSS_NR_STRUCTURE" => "3",
-                    "COROQ_DLSS_NR_TONE" => "default",
-                    "COROQ_DLSS_NR_SKIN" => "-4",
-                    "COROQ_DLSS_NR_AUTOMASK" => "off",
-                    _ => return None,
-                }
-                .to_owned(),
-            )
-        };
-        let asked = start_from(vars);
-        assert!(asked.enabled);
-        assert_eq!(asked.scale, 0.75);
-        assert_eq!(
-            asked.tuning,
-            Tuning {
-                preset: 2,
-                style: 2,
-                intensity: 0.5,
-                local_structure: 2.0,
-                local_tone: 0.0,
-                skin_structure: -1.0,
-                auto_mask: false,
-            }
-        );
-        for (word, on) in [("1", true), ("ON", true), ("yes", true), ("", false), ("0", false), ("off", false)] {
-            assert_eq!(parse_enabled(Some(word)), on, "{word}");
-        }
-        assert!(!parse_enabled(None));
-        assert_eq!((parse_preset(None), parse_preset(Some("A")), parse_preset(Some("2")), parse_preset(Some("auto"))), (0, 1, 2, 0));
-        assert_eq!((parse_style(None), parse_style(Some("b")), parse_style(Some("c"))), (0, 1, 2));
-        assert!(parse_auto_mask(None) && parse_auto_mask(Some("1")) && !parse_auto_mask(Some("0")));
-        for (word, scale) in [("100", 1.0), ("50%", 0.5), ("0.25", 0.25), ("25", 0.25), ("", 1.0), ("x", 1.0)] {
-            assert_eq!(parse_scale(Some(word)), scale, "{word}");
-        }
-        assert_eq!(parse_strength(Some("0.1"), 1.0), 0.1);
-        assert_eq!(parse_strength(Some("NaN"), 1.0), 1.0);
     }
 
     #[test]
@@ -2025,17 +2232,19 @@ mod tests {
             upscaling: true,
             applied: 0.0,
             requested: 1.0,
+            passes: 1,
+            automatic: false,
             unread: false,
             no_room: true,
             paused: false,
         };
         assert_eq!(status_of(&waiting), NO_ROOM_TEXT);
         assert!(NO_ROOM_TEXT.chars().count() <= 74);
-        let report = report_of(&waiting, Some(true));
+        let report = report_of(&waiting, Some(true), None);
         assert!(report.asked && !report.active && report.reason.as_deref() == Some(NO_ROOM_TEXT));
         let running = Now { applied: 1.0, ..waiting };
         assert_eq!(status_of(&running), "Active at 100% resolution.");
-        assert_eq!(report_of(&running, Some(true)).reason, None);
+        assert_eq!(report_of(&running, Some(true), None).reason, None);
     }
 
     #[test]
@@ -2126,34 +2335,10 @@ mod tests {
 
     #[test]
     fn quarter_scale_keeps_even_dimensions_and_the_model_minimum() {
-        assert_eq!(nearest_scale(0.25), 0.25);
-        assert_eq!(nearest_scale(0.375), 0.5);
         assert_eq!(work_size([1920, 1080], 0.25), [480, 270]);
         assert_eq!(work_size([1366, 768], 0.25), [342, 192]);
         assert_eq!(work_size([320, 180], 0.25), [80, 64]);
         assert_eq!(work_size([64, 64], 0.25), [64, 64]);
-    }
-
-    #[test]
-    fn the_scale_asked_is_the_nearest_one_offered() {
-        for (asked, taken) in [
-            (1.0, 1.0),
-            (0.9, 1.0),
-            (0.875, 1.0),
-            (0.8, 0.75),
-            (0.7, 0.75),
-            (0.625, 0.75),
-            (0.6, 0.5),
-            (0.3, 0.25),
-            (0.0, 0.25),
-            (-1.0, 0.25),
-            (4.0, 1.0),
-        ] {
-            assert_eq!(nearest_scale(asked), taken, "{asked}");
-        }
-        for offered in SCALES {
-            assert_eq!(nearest_scale(offered), offered);
-        }
     }
 
     #[test]
@@ -2171,143 +2356,62 @@ mod tests {
     }
 
     #[test]
-    fn a_preset_edit_settles_with_the_scale_and_makes_the_feature_again_once() {
+    fn what_needs_the_feature_again_settles_together() {
         let t = Instant::now();
-        let mut made = Settled::new((1.0_f32, 0_u32));
+        let ask = |scale, preset, passes| Ask { scale, passes, preset, structure: 1.0 };
+        let mut made = Settled::new(ask(1.0, 0, 1));
         let mut set = |ms, v| made.update(v, t + Duration::from_millis(ms));
-        assert_eq!(set(0, (1.0, 1)), (1.0, 0));
-        assert_eq!(set(100, (0.5, 1)), (1.0, 0), "an edit of either waits anew");
-        assert_eq!(set(349, (0.5, 1)), (1.0, 0));
-        assert_eq!(set(350, (0.5, 1)), (0.5, 1), "both are taken at once");
-        assert_eq!(set(400, (0.5, 2)), (0.5, 1));
-        assert_eq!(set(500, (0.5, 1)), (0.5, 1), "an edit taken back makes nothing again");
-        assert_eq!(set(600, (0.5, 2)), (0.5, 1));
-        assert_eq!(set(850, (0.5, 2)), (0.5, 2));
-        let kind = picture(PROXY_FORMAT, false).unwrap();
-        let made = |preset| Made {
-            size: [1920, 1080],
-            work: [960, 540],
-            picture: kind,
-            preset,
-        };
-        assert_eq!(made(1), made(1));
-        assert_ne!(made(1), made(2));
+        assert_eq!(set(0, ask(1.0, 1, 1)), ask(1.0, 0, 1));
+        assert_eq!(set(100, ask(0.5, 1, 1)), ask(1.0, 0, 1), "an edit of either waits anew");
+        assert_eq!(set(349, ask(0.5, 1, 1)), ask(1.0, 0, 1));
+        assert_eq!(set(350, ask(0.5, 1, 1)), ask(0.5, 1, 1), "both are taken at once");
+        assert_eq!(set(400, ask(0.5, 2, 1)), ask(0.5, 1, 1));
+        assert_eq!(set(500, ask(0.5, 1, 1)), ask(0.5, 1, 1), "an edit taken back makes nothing again");
+        assert_eq!(set(600, ask(0.5, 1, 3)), ask(0.5, 1, 1));
+        assert_eq!(set(850, ask(0.5, 1, 3)), ask(0.5, 1, 3));
+
+        let choices = Choices { scale: 0.75, passes: 2, ..Choices::DEFAULT };
+        let style = Tuning { style: 2, local_tone: 0.5, skin_structure: 0.0, auto_mask: false, ..choices.tuning };
+        let live = Choices { strength: 0.2, tuning: style, ..choices };
+        assert_eq!(Ask::of(&choices), Ask::of(&live), "the rest is given at every evaluation");
+    }
+
+    fn made(scale: f32) -> Made {
+        let size = [2560, 1440];
+        let picture = picture(PROXY_FORMAT, false).unwrap();
+        Made { size, work: work_size(size, scale), picture, scale, preset: 0, structure: 1.0 }
     }
 
     #[test]
-    fn tuning_is_held_to_what_the_model_takes() {
-        assert_eq!(
-            Tuning::DEFAULT,
-            Tuning {
-                preset: 0,
-                style: 0,
-                intensity: 1.0,
-                local_structure: 1.0,
-                local_tone: 0.0,
-                skin_structure: -1.0,
-                auto_mask: true,
-            }
-        );
-        assert_eq!(Tuning::DEFAULT.clamped(), Tuning::DEFAULT);
-        let wild = Tuning {
-            preset: 9,
-            style: u32::MAX,
-            intensity: 7.5,
-            local_structure: -3.0,
-            local_tone: 2.5,
-            skin_structure: -4.0,
-            auto_mask: false,
-        };
-        assert_eq!(
-            wild.clamped(),
-            Tuning {
-                preset: 2,
-                style: 2,
-                intensity: 2.0,
-                local_structure: 0.0,
-                local_tone: 2.0,
-                skin_structure: -1.0,
-                auto_mask: false,
-            }
-        );
-        let within = Tuning {
-            preset: 1,
-            style: 2,
-            intensity: 0.35,
-            local_structure: 1.75,
-            local_tone: 0.5,
-            skin_structure: 0.0,
-            auto_mask: false,
-        };
-        assert_eq!(within.clamped(), within);
-        let ends = Tuning {
-            preset: 2,
-            style: 0,
-            intensity: 0.0,
-            local_structure: 2.0,
-            local_tone: 2.0,
-            skin_structure: 2.0,
-            auto_mask: true,
-        };
-        assert_eq!(ends.clamped(), ends);
-        assert_eq!(
-            Tuning {
-                intensity: -0.25,
-                skin_structure: 2.5,
-                ..within
-            }
-            .clamped(),
-            Tuning {
-                intensity: 0.0,
-                skin_structure: 2.0,
-                ..within
-            }
-        );
-        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            let broken = Tuning {
-                intensity: bad,
-                local_structure: bad,
-                local_tone: bad,
-                skin_structure: bad,
-                ..within
-            };
-            assert_eq!(
-                broken.clamped(),
-                Tuning {
-                    intensity: 1.0,
-                    local_structure: 1.0,
-                    local_tone: 0.0,
-                    skin_structure: -1.0,
-                    ..within
-                },
-                "{bad}"
-            );
+    fn the_running_feature_stays_until_the_next_one_is_whole() {
+        let (full, half) = (Some(made(1.0)), Some(made(0.5)));
+        let next = |passes, finished| Some(Making { made: made(0.5), passes, finished });
+        let step = |next| next_step(made(0.5), 2, [full, None, None], next);
+        assert_eq!(step(None), Step::Begin);
+        assert_eq!(step(next(1, false)), Step::Wait);
+        assert_eq!(step(next(1, true)), Step::Grow);
+        assert_eq!(step(next(2, false)), Step::Wait);
+        assert_eq!(step(next(2, true)), Step::Show);
+        assert_eq!(next_step(made(0.75), 2, [full, None, None], next(2, true)), Step::Begin, "another size was asked since");
+        assert_eq!(next_step(made(1.0), 2, [full, None, None], next(2, true)), Step::Stay);
+        assert_eq!(next_step(made(0.5), 1, [None, None, None], next(1, true)), Step::Show);
+        assert_eq!(next_step(made(0.5), 1, [full, half, None], None), Step::Return);
+        assert_eq!(next_step(made(0.5), 1, [full, None, half], None), Step::Stay, "it was refused beside this one");
+        assert_eq!(next_step(made(0.5), 1, [None, None, half], None), Step::Begin);
+    }
+
+    #[test]
+    fn only_a_size_of_the_same_model_and_picture_is_kept_for_later() {
+        let full = made(1.0);
+        assert!(full.differs_in_size_only(&made(0.5)) && full.same_picture(&made(0.5)));
+        for other in [
+            Made { preset: 2, ..made(0.5) },
+            Made { structure: 0.5, ..made(0.5) },
+            Made { size: [1920, 1080], ..made(0.5) },
+        ] {
+            assert!(!full.differs_in_size_only(&other), "{other:?}");
         }
-    }
-
-    #[test]
-    fn the_tuning_asked_is_the_tuning_read_held_to_its_ranges() {
-        assert_eq!(tuning(), Tuning::DEFAULT);
-        let asked = Tuning {
-            preset: 2,
-            style: 1,
-            intensity: 0.5,
-            local_structure: 3.0,
-            local_tone: 0.25,
-            skin_structure: f32::NAN,
-            auto_mask: false,
-        };
-        set_tuning(asked);
-        assert_eq!(
-            tuning(),
-            Tuning {
-                local_structure: 2.0,
-                skin_structure: -1.0,
-                ..asked
-            }
-        );
-        set_tuning(Tuning::DEFAULT);
-        assert_eq!(tuning(), Tuning::DEFAULT);
+        assert!(!full.same_picture(&Made { size: [1920, 1080], ..full }));
     }
 
     #[test]
@@ -2348,17 +2452,22 @@ mod tests {
             upscaling: true,
             applied: 0.0,
             requested: 0.75,
+            passes: 1,
+            automatic: false,
             unread: false,
             no_room: false,
             paused: false,
         };
         assert_eq!(status_of(&off), "");
         assert_eq!(
-            report_of(&off, None),
+            report_of(&off, None, Some(3.5)),
             Report {
                 asked: false,
+                automatic: false,
                 active: false,
                 scale: 0.75,
+                passes: 0,
+                gpu_ms: None,
                 reason: None,
                 runtime: None,
             }
@@ -2368,17 +2477,20 @@ mod tests {
             ..off
         };
         assert_eq!(status_of(&ended), "");
-        assert_eq!(report_of(&ended, Some(false)).reason, None);
-        assert_eq!(report_of(&ended, Some(false)).runtime, Some(false));
+        assert_eq!(report_of(&ended, Some(false), None).reason, None);
+        assert_eq!(report_of(&ended, Some(false), None).runtime, Some(false));
 
         let waiting = Now { asked: true, ..off };
         assert_eq!(status_of(&waiting), NO_GUIDES);
         assert_eq!(
-            report_of(&waiting, Some(true)),
+            report_of(&waiting, Some(true), None),
             Report {
                 asked: true,
+                automatic: false,
                 active: false,
                 scale: 0.75,
+                passes: 0,
+                gpu_ms: None,
                 reason: Some(NO_GUIDES.to_owned()),
                 runtime: Some(true),
             }
@@ -2388,7 +2500,7 @@ mod tests {
             ..waiting
         };
         assert_eq!(status_of(&unread), NO_GUIDES);
-        assert_eq!(report_of(&unread, Some(true)).reason.as_deref(), Some(NOT_READ));
+        assert_eq!(report_of(&unread, Some(true), None).reason.as_deref(), Some(NOT_READ));
 
         let no_upscaler = Now {
             upscaling: false,
@@ -2396,7 +2508,7 @@ mod tests {
             ..waiting
         };
         assert_eq!(status_of(&no_upscaler), NO_UPSCALER);
-        let report = report_of(&no_upscaler, None);
+        let report = report_of(&no_upscaler, None, None);
         assert!(!report.active);
         assert_eq!(report.reason.as_deref(), Some(NO_UPSCALER));
         assert_eq!(report.scale, 0.75);
@@ -2407,11 +2519,14 @@ mod tests {
         };
         assert_eq!(status_of(&active), "Active at 75% resolution.");
         assert_eq!(
-            report_of(&active, Some(true)),
+            report_of(&active, Some(true), Some(3.5)),
             Report {
                 asked: true,
+                automatic: false,
                 active: true,
                 scale: 0.75,
+                passes: 1,
+                gpu_ms: Some(3.5),
                 reason: None,
                 runtime: Some(true),
             }
@@ -2425,10 +2540,17 @@ mod tests {
             status_of(&settling),
             "Active at 100% resolution. Pending 50% resolution."
         );
-        let report = report_of(&settling, Some(true));
+        let report = report_of(&settling, Some(true), None);
         assert!(report.active);
         assert_eq!(report.scale, 1.0, "the scale in use, not the one waited for");
-        assert_eq!(report_of(&Now { unread: true, ..active }, Some(true)).reason, None);
+        let lowered = Now { automatic: true, applied: 0.5, requested: 1.0, passes: 2, ..waiting };
+        assert_eq!(status_of(&lowered), "Active at 50% resolution, 2 passes. Lowered from 100%.");
+        let report = report_of(&lowered, Some(true), None);
+        assert!(report.automatic && report.active);
+        assert_eq!((report.scale, report.passes), (0.5, 2));
+        let settled = Now { requested: 0.5, passes: 1, ..lowered };
+        assert_eq!(status_of(&settled), "Active at 50% resolution.");
+        assert_eq!(report_of(&Now { unread: true, ..active }, Some(true), None).reason, None);
 
         let short = Now {
             given_up: Some("Update the NVIDIA driver to 610.88 or newer"),
@@ -2440,11 +2562,14 @@ mod tests {
             "Update the NVIDIA driver to 610.88 or newer. Restart to retry."
         );
         assert_eq!(
-            report_of(&short, Some(false)),
+            report_of(&short, Some(false), None),
             Report {
                 asked: true,
+                automatic: false,
                 active: false,
                 scale: 0.75,
+                passes: 0,
+                gpu_ms: None,
                 reason: Some("Update the NVIDIA driver to 610.88 or newer. Restart to retry.".to_owned()),
                 runtime: Some(false),
             }
@@ -2458,13 +2583,13 @@ mod tests {
             status_of(&long),
             "Unavailable. See local log for details. Restart to retry."
         );
-        let reason = report_of(&long, Some(true)).reason.unwrap();
+        let reason = report_of(&long, Some(true), None).reason.unwrap();
         assert!(reason.starts_with("its pipeline was not made (the device said"));
         assert!(reason.ends_with(". Restart to retry."));
         let paused = Now { paused: true, ..waiting };
         assert_eq!(status_of(&paused), PAUSED_TEXT);
         assert_eq!(standing_of(&paused), Standing::Paused);
-        assert_eq!(report_of(&paused, Some(true)).reason.as_deref(), Some(PAUSED_TEXT));
+        assert_eq!(report_of(&paused, Some(true), None).reason.as_deref(), Some(PAUSED_TEXT));
         for row in [NO_UPSCALER, NO_GUIDES, NO_ROOM_TEXT, PAUSED_TEXT] {
             assert!(row.chars().count() <= 74, "{row}");
         }
@@ -2500,33 +2625,30 @@ mod tests {
     }
 
     #[test]
-    fn disabled_by_default_and_reset_does_not_request_guides() {
-        assert!(!asked());
-        assert_eq!(scale(), 1.0);
+    fn off_by_default_and_a_choice_taken_back_does_not_request_guides() {
+        assert!(!wanted());
+        assert_eq!(choices(), Choices::DEFAULT);
         assert_eq!(epoch(), 0);
-        ask(Some(false));
+        let of = |mode| Choices { mode, scale: 0.75, ..Choices::DEFAULT };
+        choose(of(Mode::Off));
         assert!(!asked());
-        ask(Some(true));
+        assert_eq!(choices(), of(Mode::Off), "kept for the time it is turned on");
+        choose(of(Mode::On));
         assert!(asked());
         assert_eq!(epoch(), 0, "no probe has passed");
+        assert_eq!(in_use(), (0.75, 1));
         EPOCH.store(PENDING + 1, Relaxed);
-        ACTIVE_SCALE.store(0.75_f32.to_bits(), Relaxed);
-        ask(Some(true));
+        ACTIVE_SCALE.store(0.5_f32.to_bits(), Relaxed);
+        ACTIVE_PASSES.store(2, Relaxed);
+        choose(of(Mode::Auto));
         assert_eq!(epoch(), PENDING + 1, "asking again keeps the activation");
+        assert_eq!(in_use(), (0.5, 2));
         suspend();
         assert!(asked(), "disabling the upscaler preserves the preference");
         assert_eq!(epoch(), 0, "stale guides cannot be reused");
-        assert_eq!(ACTIVE_SCALE.load(Relaxed), 0);
-        ask(None);
+        assert_eq!(in_use(), (0.75, 1));
+        choose(Choices::DEFAULT);
         assert!(!asked());
         assert_eq!(epoch(), 0);
-        ask_scale(Some(0.7));
-        assert_eq!(scale(), 0.75);
-        ask_scale(Some(f64::NAN));
-        assert_eq!(scale(), 1.0, "what is no number is the whole picture");
-        ask_scale(Some(0.5));
-        assert_eq!(scale(), 0.5);
-        ask_scale(None);
-        assert_eq!(scale(), 1.0);
     }
 }

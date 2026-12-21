@@ -25,7 +25,7 @@ pub(crate) mod indirect;
 mod issue;
 pub(crate) use issue::ahead;
 mod flights;
-mod frame_time;
+pub(crate) mod frame_time;
 pub(crate) mod gpu_upload;
 mod half_probe;
 mod igdext;
@@ -103,7 +103,7 @@ pub(crate) use objects::may_go;
 pub(crate) use objects::test_submissions;
 pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
-    shown_dpi, shown_how, shown_window,
+    screen_interval, shown_dpi, shown_how, shown_window,
 };
 pub(crate) use present_queue::{PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{

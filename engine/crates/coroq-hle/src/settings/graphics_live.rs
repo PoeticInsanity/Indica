@@ -57,6 +57,7 @@ pub fn key(path: &str) -> Key<'_> {
         "draw_distance" => Key::Layer("draw_distance"),
         "crowd_density" => Key::Layer("crowd_density"),
         "traffic_density" => Key::Layer("traffic_density"),
+        k if super::switches::live(k) => Key::Live,
         k if super::switches::of(k).is_some() => Key::NextStart,
         _ => match path.strip_prefix("title_settings.") {
             Some(option) if !option.is_empty() => Key::Title(option),

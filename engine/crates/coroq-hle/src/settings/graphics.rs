@@ -494,6 +494,9 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
             fields.get(editor::DLSS_SHARPENER),
         ));
     }
+    if changed.iter().any(|key| super::switches::live(key)) {
+        super::switches::adopt(fields);
+    }
 
     if has("console_request")
         || has("dlss_preset")

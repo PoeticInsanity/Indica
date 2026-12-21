@@ -13,6 +13,7 @@ internal sealed class SwitchKey {
     internal int Page;
     internal bool Advanced;
     internal string Label { get { return "menu.sw." + Key; } }
+    internal bool Live { get { return Key.StartsWith("dlss_nr",StringComparison.Ordinal); } }
     internal bool Toggle { get { return Words.Length == 2 && Words.Contains("on") && Words.Contains("off"); } }
 }
 
@@ -28,7 +29,7 @@ internal static class SwitchKeys {
         return new SwitchKey { Key = key, Env = env, Words = words, Card = card, Page = page, Advanced = advanced, Group = group };
     }
     internal static readonly SwitchKey[] All = {
-        Make("dlss_nr","COROQ_DLSS_NR",OffOn,CardRtx50,1,false,Upscaling),
+        Make("dlss_nr","COROQ_DLSS_NR",new[]{"off","auto","on"},CardRtx50,1,false,Upscaling),
         Make("render_grid","COROQ_RENDER_GRID",OnOff,null,1,true,Upscaling),
         Make("menu_fg_pause","COROQ_MENU_FG_PAUSE",OnOff,null,1,false,Generation),
         Make("rt_hold_frames","COROQ_RT_HOLD_FRAMES",AutoOff,null,2,true,null),
@@ -69,6 +70,8 @@ internal static class SwitchKeys {
         Make("camera_turn","COROQ_MOUSE_TURN_UNCLAMPED",new[]{"all","mouse","title"},null,5,true,null),
         Make("audio_cores","COROQ_AUDIO_CORES",new[]{"fast","primary","all"},null,7,true,null),
         Make("audio_realtime","COROQ_AUDIO_MMCSS",OffOn,null,7,true,null),
+        Make("dlss_nr_strength","COROQ_DLSS_NR_STRENGTH",new[]{"100","80","60","40","20"},CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_passes","COROQ_DLSS_NR_PASSES",new[]{"1","2","3"},CardRtx50,1,true,Upscaling),
         Make("dlss_nr_intensity","COROQ_DLSS_NR_INTENSITY",NrStrengths,CardRtx50,1,true,Upscaling),
         Make("dlss_nr_detail","COROQ_DLSS_NR_STRUCTURE",NrStrengths,CardRtx50,1,true,Upscaling),
         Make("dlss_nr_tone","COROQ_DLSS_NR_TONE",NrStrengths,CardRtx50,1,true,Upscaling),
@@ -80,7 +83,7 @@ internal static class SwitchKeys {
         Make("resizable_bar","COROQ_REBAR",OnOff,null,0,true,Memory),
         Make("dlss_nr_scale","COROQ_DLSS_NR_SCALE",new[]{"100","75","50","25"},CardRtx50,1,true,Upscaling),
         Make("dlss_nr_preset","COROQ_DLSS_NR_PRESET",new[]{"auto","a","b"},CardRtx50,1,true,Upscaling),
-        Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"0","1","2"},CardRtx50,1,true,Upscaling),
+        Make("dlss_nr_style","COROQ_DLSS_NR_MODEL",new[]{"1","0","2"},CardRtx50,1,true,Upscaling),
         Make("dlss_nr_auto_mask","COROQ_DLSS_NR_AUTOMASK",OnOff,CardRtx50,1,true,Upscaling),
         Make("fsr_version","COROQ_FSR_VERSION",new[]{"auto","4","3.1"},null,1,false,Fsr),
         Make("fsr_sharpener","COROQ_FSR_SHARPENER",new[]{"rcas","nis"},null,1,true,Fsr),
@@ -102,7 +105,7 @@ internal static class SwitchKeys {
     internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
     internal static SwitchKey Find(string key) { return All.FirstOrDefault(s => s.Key == key); }
     internal static Dictionary<string,string> WithEffects(Dictionary<string,string> effects) {
-        foreach (var s in All) effects[s.Key] = "next_start";
+        foreach (var s in All) effects[s.Key] = s.Live ? "live" : "next_start";
         return effects;
     }
 }

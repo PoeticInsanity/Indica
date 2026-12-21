@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod overlap;
+pub(crate) mod recent;
 mod spans;
 mod wait;
 
@@ -474,6 +475,7 @@ impl Host {
             (&mut state.window, &mut state.second, &mut state.split, &mut state.overlap);
         state.frames.done(ended, |outcome| match outcome {
             FrameResult::Measured { frame, measure, joined } => {
+                let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
                 load_stall::card(frame, ended, || {
                     let calibrated = split.as_ref().is_some_and(|s| s.calibration.is_some());
@@ -486,7 +488,7 @@ impl Host {
                     split.totals.add(busy, &wait, ms);
                     wait.columns_us(frequency)
                 });
-                let times = Times { busy, span, neural, generation }.map(|ticks| ticks as f64 * ms);
+                let times = Times { busy, span, load, neural, generation }.map(|ticks| ticks as f64 * ms);
                 let complete = columns.filter(|_| wait.from_previous);
                 crate::diag::hitch_window::measured(frame, times.busy, complete);
                 crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
@@ -505,6 +507,7 @@ impl Host {
         });
         if let Some(mean) = state.window.frame(std::time::Instant::now()) {
             crate::overlay::perf::card(mean.map(|m| [m.busy, m.span]));
+            recent::publish(mean);
         }
         drop(held);
         load_stall::report(false);
@@ -529,7 +532,7 @@ pub(super) fn line() {
     if let Some(wait) = totals {
         tracing::info!(target: "coroq_gpu::host", "{wait}");
     }
-    let Times { busy, span, neural, generation } = times.map(|ms| match measured {
+    let Times { busy, span, neural, generation, .. } = times.map(|ms| match measured {
         0 => "-".to_owned(),
         n => format!("{:.1}", ms / f64::from(n)),
     });

@@ -1823,7 +1823,7 @@ fn search_dirs(model: Option<&str>) -> Vec<String> {
         crate::presentation::framewarp::runtime::runtime().ok().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf)),
         "Frame Warp's runtime",
     );
-    add(super::nr::ngx_dir().cloned(), "DLSS 5 neural rendering's model");
+    add(super::nr::ngx_dir(model).cloned(), "DLSS 5 neural rendering's model");
     dirs
 }
 

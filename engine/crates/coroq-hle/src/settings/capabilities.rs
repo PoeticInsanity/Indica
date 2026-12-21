@@ -323,16 +323,23 @@ fn ray_tracing_entry(
 fn neural_rendering() -> Value {
     use coroq_gpu::presentation::upscale::nr;
     let r = nr::report();
-    let t = nr::tuning();
+    let chosen = nr::choices();
+    let t = chosen.tuning;
     let hundredths = |v: f32| (f64::from(v) * 100.0).round() / 100.0;
     json!({
         "setting": r.asked,
+        "mode": chosen.mode.word(),
         "running": r.active,
+        "state": nr::standing().word(),
         "runtime": r.runtime,
         "scale": (r.scale * 100.0).round() as u32,
+        "passes": r.passes,
+        "gpu_ms": r.gpu_ms.map(|ms| (f64::from(ms) * 10.0).round() / 10.0),
         "reason": r.reason,
         "status": nr::status(),
         "tuning": {
+            "strength": hundredths(chosen.strength),
+            "passes": chosen.passes,
             "preset": t.preset,
             "style": t.style,
             "intensity": hundredths(t.intensity),

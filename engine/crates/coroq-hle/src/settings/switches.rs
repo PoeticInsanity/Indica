@@ -1,8 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use coroq_gpu::presentation::upscale::nr;
 use serde_json::{Map, Value};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Card {
@@ -54,8 +55,15 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card, place: Place)
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card, place }
 }
 
-pub(super) const SWITCHES: [Switch; 70] = [
-    opt_in("dlss_nr", "COROQ_DLSS_NR", Card::Rtx50, Place::Upscaling),
+pub(super) const SWITCHES: [Switch; 72] = [
+    Switch {
+        key: "dlss_nr",
+        env: "COROQ_DLSS_NR",
+        words: &["off", "auto", "on"],
+        values: &[None, Some("auto"), Some("1")],
+        card: Card::Rtx50,
+        place: Place::Upscaling,
+    },
     kept_on("render_grid", "COROQ_RENDER_GRID", Card::Any, Place::Upscaling),
     kept_on("menu_fg_pause", "COROQ_MENU_FG_PAUSE", Card::Any, Place::Generation),
     Switch {
@@ -209,6 +217,22 @@ pub(super) const SWITCHES: [Switch; 70] = [
     },
     opt_in("audio_realtime", "COROQ_AUDIO_MMCSS", Card::Any, Place::Hidden),
     Switch {
+        key: "dlss_nr_strength",
+        env: "COROQ_DLSS_NR_STRENGTH",
+        words: &["100", "80", "60", "40", "20"],
+        values: &[None, Some("80"), Some("60"), Some("40"), Some("20")],
+        card: Card::Rtx50,
+        place: Place::Hidden,
+    },
+    Switch {
+        key: "dlss_nr_passes",
+        env: "COROQ_DLSS_NR_PASSES",
+        words: &["1", "2", "3"],
+        values: &[None, Some("2"), Some("3")],
+        card: Card::Rtx50,
+        place: Place::Hidden,
+    },
+    Switch {
         key: "dlss_nr_intensity",
         env: "COROQ_DLSS_NR_INTENSITY",
         words: &NR_STRENGTHS,
@@ -278,8 +302,8 @@ pub(super) const SWITCHES: [Switch; 70] = [
     Switch {
         key: "dlss_nr_style",
         env: "COROQ_DLSS_NR_MODEL",
-        words: &["0", "1", "2"],
-        values: &[None, Some("1"), Some("2")],
+        words: &["1", "0", "2"],
+        values: &[None, Some("0"), Some("2")],
         card: Card::Rtx50,
         place: Place::Hidden,
     },
@@ -371,6 +395,10 @@ pub(super) fn of(key: &str) -> Option<usize> {
     SWITCHES.iter().position(|s| s.key == key)
 }
 
+pub(super) fn live(key: &str) -> bool {
+    key.starts_with("dlss_nr") && of(key).is_some()
+}
+
 fn word_of(sw: &Switch, v: &Value) -> Option<usize> {
     let word = v.as_str()?.trim();
     sw.words.iter().position(|w| w.eq_ignore_ascii_case(word))
@@ -427,6 +455,38 @@ pub fn export() {
         }
         Start { forced, picks }
     });
+}
+
+static TAKEN: Mutex<Option<Picks>> = Mutex::new(None);
+
+fn taken() -> std::sync::MutexGuard<'static, Option<Picks>> {
+    TAKEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(super) fn adopt(fields: &Map<String, Value>) {
+    let picks = picks_of(fields);
+    *taken() = Some(picks);
+    nr::choose(neural_rendering(&picks, forced, |env| std::env::var(env).ok()));
+}
+
+fn neural_rendering(
+    picks: &Picks,
+    forced: impl Fn(usize) -> bool,
+    var: impl Fn(&str) -> Option<String>,
+) -> nr::Choices {
+    nr::Choices::read(|env| match SWITCHES.iter().position(|sw| sw.env == env) {
+        Some(at) if !forced(at) => SWITCHES[at].values[usize::from(picks[at])].map(str::to_owned),
+        _ => var(env),
+    })
+}
+
+pub(super) fn in_force(mut start: Picks) -> Picks {
+    if let Some(taken) = *taken() {
+        for (at, _) in SWITCHES.iter().enumerate().filter(|(_, sw)| live(sw.key)) {
+            start[at] = taken[at];
+        }
+    }
+    start
 }
 
 pub fn report() {

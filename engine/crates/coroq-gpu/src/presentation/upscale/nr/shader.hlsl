@@ -12,8 +12,8 @@ cbuffer Params : register(b0) {
     uint g_work_h;
     float g_white;
     float g_max_ratio;
-    float g_pad0;
-    float g_pad1;
+    float g_strength;
+    float g_pad;
 };
 
 Texture2D<float4> g_src : register(t0);
@@ -139,6 +139,9 @@ void resolve_pass(uint2 tid) {
         if (now > most) {
             result *= most / now;
         }
+    }
+    if (g_strength < 1.0) {
+        result = lerp(before, result, g_strength);
     }
     result += min(original, 0.0);
     g_dst[tid] = float4(encode(finite_or_zero(result)), source.a);

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Host, Map, OnceLock, succeeded};
+use super::{Host, Map, Once, OnceLock, succeeded};
 use crate::presentation::upscale::dlss::{CreateFeature, DestroyParams, EvaluateFeature, Ngx, ReleaseFeature, lock, ngx};
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
@@ -10,6 +10,7 @@ use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, RawHandle};
 use std::path::{Component, Path, PathBuf, Prefix};
 use windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList;
+use windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1;
 use windows::core::Interface;
 
 const RUNTIME: &str = "nvngx_dlssnr.dll";
@@ -452,14 +453,11 @@ fn signed_copies<T>(
     Ok(copies)
 }
 
-fn discover(host: &Host) -> Result<Selection, &'static str> {
-    let desc = host
-        .nr_adapter()
-        .ok_or("Cannot identify the selected GPU")?;
+fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
     let card = card(
-        desc.VendorId,
+        adapter.VendorId,
         on_wine(),
-        &String::from_utf16_lossy(&desc.Description),
+        &String::from_utf16_lossy(&adapter.Description),
     )
     .ok_or("Requires an eligible NVIDIA RTX GPU on native Windows")?;
     if !super::rtx50() {
@@ -492,15 +490,22 @@ fn discover(host: &Host) -> Result<Selection, &'static str> {
 
 static CHECK: OnceLock<Result<Selection, &'static str>> = OnceLock::new();
 
-fn selection(host: &Host) -> Result<&'static Selection, &'static str> {
-    CHECK
-        .get_or_init(|| discover(host))
-        .as_ref()
-        .map_err(|e| *e)
-}
-
-pub(super) fn check(host: &Host) -> Result<(), &'static str> {
-    selection(host).map(|_| ())
+pub(super) fn check(host: &Host) -> Option<Result<(), &'static str>> {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        let Some(adapter) = host.nr_adapter() else {
+            let _ = CHECK.set(Err("Cannot identify the selected GPU"));
+            return;
+        };
+        let look = move || {
+            let _ = CHECK.set(discover(&adapter));
+        };
+        if let Err(e) = std::thread::Builder::new().name("coroq-nr-check".into()).spawn(look) {
+            tracing::warn!("DLSS 5 neural rendering: checked on the presenting thread ({e})");
+            look();
+        }
+    });
+    CHECK.get().map(|found| found.as_ref().map(|_| ()).map_err(|e| *e))
 }
 
 pub(super) fn checked() -> Option<bool> {
@@ -521,8 +526,8 @@ pub(super) struct Feature {
 }
 
 impl Feature {
-    pub(super) fn prepare(host: &Host, configure: impl FnOnce(&Map)) -> Result<Self, &'static str> {
-        let ngx = selection(host)?.ngx;
+    pub(super) fn prepare(configure: impl FnOnce(&Map)) -> Result<Self, &'static str> {
+        let ngx = CHECK.get().and_then(|found| found.as_ref().ok()).ok_or(NO_NGX)?.ngx;
         let params = Parameters::new(ngx)?;
         if params.probe().needs_update() {
             return Err(UPDATE);

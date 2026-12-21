@@ -347,6 +347,19 @@ internal static class LauncherBatchChecks {
         var trimmed = VramFit.Reduce(c8,probe);
         need(trimmed.SequenceEqual(new[]{"neural_rendering","ray_reconstruction","frame_warp","dlss_preset","frame_generation"}),"trimmed in order: " + String.Join(",",trimmed));
         need(probe.DlssPreset == "default" && heavyLoad.RayReconstruction,"the choice measured left as it was");
+        Func<double,double,int,long> neural = (gb,scale,passes) => {
+            var one = quality.Copy(); one.NeuralRendering = true; one.NeuralScale = scale; one.NeuralPasses = passes;
+            var fit = VramFit.Measure(card("NVIDIA GeForce RTX 5080",gb,"series-x",1920,1080),one);
+            return fit.Costs[fit.Parts.IndexOf("neural_rendering")];
+        };
+        need(neural(16,1,1) == 420 && neural(16,0.5,1) == 300 && neural(16,1,3) == 1260 && neural(8,1,3) == 420,
+            "DLSS 5 by its working size and passes, one pass on 8 GB");
+        var rtx50 = new Gpu { name = "NVIDIA GeForce RTX 5080", vendor = 0x10de };
+        var nrSettings = GraphicsSettings.Defaults();
+        need(!VramFit.Choice.Of(nrSettings,rtx50).NeuralRendering,"DLSS 5 off by default");
+        nrSettings.SetSwitch("dlss_nr","auto"); nrSettings.SetSwitch("dlss_nr_scale","75"); nrSettings.SetSwitch("dlss_nr_passes","2");
+        var nrChoice = VramFit.Choice.Of(nrSettings,rtx50);
+        need(nrChoice.NeuralRendering && nrChoice.NeuralScale == 0.75 && nrChoice.NeuralPasses == 2,"DLSS 5 on Auto counts, at the size and passes chosen");
         need(VramFit.Reduce(calibrated(card("NVIDIA GeForce RTX 4090",24,"series-x",3840,2160)),quality).Count == 0,"nothing trimmed when it fits");
         var gs = GraphicsSettings.Defaults();
         gs.Upscaler = "dlss"; gs.FrameGeneration = "4x"; gs.FrameWarp = true; gs.DlssPreset = "m"; gs.SetSwitch("dlss_nr","on");

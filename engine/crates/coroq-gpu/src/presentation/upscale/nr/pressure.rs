@@ -200,6 +200,10 @@ impl Pressure {
         self.model.filter(|(at, _)| *at == work).map_or(0, |(_, model)| model)
     }
 
+    pub(super) fn relent(&mut self) {
+        (self.recovery, self.card, self.level) = (None, Strain::NEW, Strain::NEW);
+    }
+
     fn recovery(&mut self, r: &Rules, frame: u64, severe: bool) -> &mut Recovery {
         let repeat = self.resumed.is_some_and(|at| frame.saturating_sub(at) <= r.thrash);
         self.recovery.get_or_insert_with(|| Recovery { slow: severe || repeat, ..Recovery::default() })
@@ -373,6 +377,26 @@ mod tests {
         assert!(fits_to_resume(r, figures(need + r.margin, 0), sizes, 0));
         assert!(super::super::fits_budget(figures(need + 1, 0), sizes));
         assert!(!fits_to_resume(r, None, sizes, 0));
+    }
+
+    #[test]
+    fn what_was_given_back_buys_the_running_feature_the_same_patience_again() {
+        let r = &RIDE_OUT;
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let budget = 13_100 << 20;
+        let over = figures(budget, budget + r.over_slack + 1);
+        let mut p = Pressure::NEW;
+        let mut frame = 0;
+        for _ in 0..2 {
+            for n in 1..=r.card_frames {
+                assert_eq!(p.blocked(r, true, frame, CALM, over, sizes), n == r.card_frames);
+                frame += 1;
+            }
+            p.relent();
+            assert_eq!(p.waits_for(r), None);
+        }
+        assert!(!p.blocked(r, true, frame, CALM, figures(budget, budget / 2), sizes));
+        assert!(p.resumed.is_none(), "it never paused");
     }
 
     #[test]

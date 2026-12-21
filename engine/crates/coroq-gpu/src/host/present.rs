@@ -249,6 +249,10 @@ fn vsync_period(vsync: bool) -> Option<std::time::Duration> {
     if !vsync || !crate::submission::frame::paced_interval().is_zero() {
         return None;
     }
+    screen_interval()
+}
+
+pub(crate) fn screen_interval() -> Option<std::time::Duration> {
     let refresh = vblanks::exact_refresh(shown_window()?)?;
     (refresh.num != 0 && refresh.den != 0).then(|| {
         std::time::Duration::from_nanos(u64::try_from(u128::from(refresh.den) * 1_000_000_000 / u128::from(refresh.num)).unwrap_or(u64::MAX))

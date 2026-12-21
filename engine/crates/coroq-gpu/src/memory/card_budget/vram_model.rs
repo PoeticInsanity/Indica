@@ -71,6 +71,7 @@ pub(crate) struct Settings {
     pub(crate) frame_warp: bool,
     pub(crate) neural_rendering: bool,
     pub(crate) neural_rendering_scale: f64,
+    pub(crate) neural_rendering_passes: u32,
     pub(crate) stream_mib: u64,
     pub(crate) kept_mips_mb: u64,
     pub(crate) pro_detail: bool,
@@ -183,6 +184,10 @@ impl Model {
             .unwrap_or([1.0, 1.0])
     }
 
+    pub(crate) fn neural_pass_mib(&self, pixels: f64) -> i64 {
+        self.neural_base + (self.neural_rate * pixels / self.output_pixels).round() as i64
+    }
+
     pub(crate) fn costs(&self, s: &Settings, budget: i64, adapter: Adapter) -> Costs {
         let Adapter { nvidia, amd, .. } = adapter;
         let tier = usize::from(budget >= self.split);
@@ -232,7 +237,8 @@ impl Model {
         }
         if nvidia && enabled && s.neural_rendering {
             let nr = if s.neural_rendering_scale > 0.0 { s.neural_rendering_scale.min(1.0) } else { 1.0 };
-            c.neural = self.neural_base + (self.neural_rate * (out / (self.output_pixels / 1e6)) * nr * nr).round() as i64;
+            let passes = i64::from(s.neural_rendering_passes.max(1));
+            c.neural = self.neural_pass_mib(out * 1e6 * nr * nr) * passes;
         }
         let imported_dlss = !nvidia && s.frame_generator == "dlss";
         let alternate = imported_dlss || matches!(s.frame_generator.as_str(), "fsr" | "xess");
