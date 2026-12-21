@@ -281,6 +281,13 @@ impl Translator {
         }
     }
 
+    pub(crate) fn helper_at_entry(self) -> bool {
+        match self {
+            Translator::Current => current::emit::helper_at_entry(),
+            Translator::Next => false,
+        }
+    }
+
     pub(crate) fn user_data_dynamic_row(self) -> bool {
         match self {
             Translator::Current => current::emit::user_data_dynamic_row(),

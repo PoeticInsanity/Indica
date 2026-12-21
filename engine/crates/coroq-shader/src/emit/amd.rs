@@ -12,6 +12,7 @@ impl AmdProfile {
     const DIMENSIONS: u8 = 8;
     const RDNA2: u8 = 16;
     const RDNA: u8 = 32;
+    const RDNA3: u8 = 64;
 
     pub fn select(vendor: u32, device: u32, scalar: bool, leave: bool, coherent: bool) -> Self {
         let rdna2 = matches!(device, 0x73a0..=0x73ef | 0x73f1..=0x73ff | 0x7420..=0x743f);
@@ -33,6 +34,9 @@ impl AmdProfile {
         }
         if rdna2 {
             bits |= Self::RDNA2;
+        }
+        if matches!(device, 0x73f0 | 0x7440..=0x74ff) {
+            bits |= Self::RDNA3;
         }
         Self(bits)
     }
@@ -67,6 +71,10 @@ impl AmdProfile {
 
     pub(super) fn rdna(self) -> bool {
         self.0 & Self::RDNA != 0
+    }
+
+    pub(super) fn rdna3(self) -> bool {
+        self.0 & Self::RDNA3 != 0
     }
 }
 

@@ -1419,6 +1419,7 @@ struct Lower<'a> {
     user_reads: BTreeMap<u32, UserData>,
     dynamic_rows: bool,
     zero_word: Option<V>,
+    helper_at_entry: Option<V>,
     half_views: std::collections::BTreeSet<(u8, u32)>,
     half_accesses: u32,
     constant_reads: BTreeMap<(u8, u32), (u32, u32)>,
@@ -4547,6 +4548,7 @@ impl<'a> Lower<'a> {
             user_reads: BTreeMap::new(),
             dynamic_rows: x.native.stage != HwStage::Cs && super::user_data_dynamic_row(),
             zero_word: None,
+            helper_at_entry: None,
             half_views: Default::default(),
             half_accesses: 0,
             constant_reads: BTreeMap::new(),
@@ -8812,7 +8814,19 @@ impl<'a> Lower<'a> {
             return first;
         }
         let c = self.cur;
-        let helper = self.s.op(c, "isHelperLane.i1", Attr::ReadOnly, self.s.t.i1, 221, &[]);
+        let helper = if KILLS_GO_ON.get() && super::helper_at_entry() {
+            match self.helper_at_entry {
+                Some(h) => h,
+                None => {
+                    let entry = self.s.entry;
+                    let h = self.s.op(entry, "isHelperLane.i1", Attr::ReadOnly, self.s.t.i1, 221, &[]);
+                    self.helper_at_entry = Some(h);
+                    h
+                }
+            }
+        } else {
+            self.s.op(c, "isHelperLane.i1", Attr::ReadOnly, self.s.t.i1, 221, &[])
+        };
         self.s.m.select(c, helper, own, first)
     }
 

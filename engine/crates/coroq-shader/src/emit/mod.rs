@@ -1073,6 +1073,39 @@ pub fn kills_go_on() -> bool {
     kill_exits_mode().form(host_vendor()) == KillForm::GoOn
 }
 
+fn helper_at_entry_of(value: Option<&str>, vendor: Vendor, rdna3: bool) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => false,
+        Some("1" | "on" | "true" | "yes") => true,
+        _ => vendor == Vendor::Amd && rdna3,
+    }
+}
+
+pub fn helper_at_entry() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_HELPER_AT_ENTRY.get() {
+        return on;
+    }
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_HELPER_AT_ENTRY").ok());
+    helper_at_entry_of(asked.as_deref(), host_vendor(), amd_profile().rdna3())
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_HELPER_AT_ENTRY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+#[test]
+fn helpers_are_asked_at_the_entry_on_rdna3_unless_switched() {
+    assert!(helper_at_entry_of(None, Vendor::Amd, true));
+    assert!(!helper_at_entry_of(None, Vendor::Amd, false));
+    assert!(!helper_at_entry_of(None, Vendor::Nvidia, true));
+    assert!(!helper_at_entry_of(Some(" 0 "), Vendor::Amd, true));
+    assert!(helper_at_entry_of(Some("1"), Vendor::Nvidia, false));
+    assert!(helper_at_entry_of(Some("x"), Vendor::Amd, true));
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DynamicRow {
     Auto,
