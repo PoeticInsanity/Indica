@@ -58,7 +58,7 @@ internal static class PcReadiness {
         Try(delegate { ReadBoard(f); });
         Try(delegate { f.CpuFeatures = CpuFeatures(); });
         Try(delegate { f.GameMode = GameModeOn(); });
-        Try(delegate { f.Hvci = HvciOn(); f.Vbs = f.Hvci == true ? true : VbsOn(); });
+        Try(delegate { f.Hvci = HvciOn(); f.Vbs = VbsFrom(f.Hvci,HypervisorOn(),VbsPolicy()); });
         Try(delegate { ReadPower(f); });
         Try(delegate {
             f.Links = DisplayColor.Links();
@@ -204,9 +204,20 @@ internal static class PcReadiness {
         int? enabled = Dword(Registry.LocalMachine,DeviceGuard + @"\Scenarios\HypervisorEnforcedCodeIntegrity","Enabled");
         return enabled.HasValue ? (bool?)(enabled.Value == 1) : null;
     }
-    static bool? VbsOn() {
+    static bool? VbsPolicy() {
         int? enabled = Dword(Registry.LocalMachine,DeviceGuard,"EnableVirtualizationBasedSecurity");
         return enabled.HasValue ? (bool?)(enabled.Value == 1) : null;
+    }
+    [DllImport("coroq_simd.dll",ExactSpelling = true)] static extern uint coroq_hypervisor();
+    static bool? HypervisorOn() {
+        try { return coroq_hypervisor() != 0; }
+        catch (Exception e) {
+            if (e is DllNotFoundException || e is EntryPointNotFoundException || e is BadImageFormatException) return null;
+            throw;
+        }
+    }
+    internal static bool? VbsFrom(bool? hvci,bool? hypervisor,bool? policy) {
+        return hvci == true ? true : hypervisor == false ? false : policy;
     }
 
     [DllImport("powrprof.dll")] static extern uint PowerGetActiveScheme(IntPtr root,out IntPtr scheme);
@@ -482,7 +493,7 @@ internal static class PcReadiness {
         text.Append("vc++ runtime   ").Append(f.RuntimeMissing == null ? "unknown" : f.RuntimeMissing.Length == 0 ? "present" : "missing " + String.Join(", ",f.RuntimeMissing)).Append('\n');
         text.Append("game mode      ").Append(f.GameMode.HasValue ? (f.GameMode.Value ? "on" : "off") : "default").Append('\n');
         text.Append("core isolation ").Append(f.Hvci == true ? "memory integrity on" : f.Vbs == true ? "virtualization-based security on"
-            : f.Hvci == false ? "off" : "unknown").Append('\n');
+            : f.Hvci == false || f.Vbs == false ? "off" : "unknown").Append('\n');
         text.Append("power          ").Append(f.OnBattery ? "on battery" : f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver ? "power saver" : "ok").Append('\n');
         foreach (var k in f.Links)
             text.Append("display        ").Append(Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))

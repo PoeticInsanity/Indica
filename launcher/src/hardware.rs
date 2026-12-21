@@ -251,6 +251,12 @@ pub extern "system" fn coroq_cpu_zen4() -> u32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn coroq_hypervisor() -> u32 {
+    const PRESENT: u32 = 1 << 31;
+    u32::from(std::arch::x86_64::__cpuid(1).ecx & PRESENT != 0)
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn coroq_cpu_features() -> u32 {
     macro_rules! bits {
         ($($feature:tt),+) => {{

@@ -90,6 +90,11 @@ internal static class PcReadinessChecks {
             need(overlay.Count == 1 && overlay[0].Value == "RivaTuner Statistics Server" && overlay[0].State == CheckState.Warn,"RTSS running: the overlay row names it alone (" + String.Join(",",running) + ")");
         }
         need(PcReadiness.HvciFrom(0x400) && PcReadiness.HvciFrom(0xC01) && !PcReadiness.HvciFrom(0) && !PcReadiness.HvciFrom(0x801),"memory integrity from the kernel's enforcement bit only");
+        need(PcReadiness.VbsFrom(false,false,true) == false && PcReadiness.VbsFrom(null,false,true) == false && PcReadiness.VbsFrom(null,false,null) == false,
+            "the registry asks for virtualization-based security, no hypervisor runs: off");
+        need(PcReadiness.VbsFrom(false,true,true) == true && PcReadiness.VbsFrom(null,null,true) == true && PcReadiness.VbsFrom(false,true,false) == false
+            && PcReadiness.VbsFrom(null,true,null) == null,"under a hypervisor, or not known, the registry says it");
+        need(PcReadiness.VbsFrom(true,false,false) == true && PcReadiness.VbsFrom(true,null,null) == true,"memory integrity on: virtualization-based security with it");
         need(PcReadiness.MissingRuntimes(@"Z:\nowhere",null).Length == PcReadiness.Runtimes.Length,"no runtime where there is none");
         string report = PcReadiness.Report(PcFacts.Sample(),@"C:\Games",null);
         need(report.Contains("memory speed   6000 of 6000 MT/s") && !report.Contains("ROG"),"the report names no board model");
