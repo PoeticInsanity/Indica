@@ -1,0 +1,397 @@
+# Serveur MCP de Coroq
+
+`Docs / Ligne de commande / coroq-cli mcp`
+
+Connecter un client d’IA à Coroq avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
+
+**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-cest) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de séance](#exemple-de-séance)
+
+English: [mcp.md](mcp.md)
+
+## Utilisation
+
+```powershell
+coroq-cli mcp --install claude-desktop
+coroq-cli mcp --print-config cursor
+```
+
+| Option | Ce qu’elle fait |
+| --- | --- |
+| sans option | Démarre le serveur sur l’entrée et la sortie standard. Le client d’IA le démarre d’après sa configuration. |
+| `--print-config <client>` | Affiche l’entrée de Coroq pour le client : son JSON, TOML ou YAML, ou, pour Claude Code, la commande qui l’ajoute. |
+| `--install <client> [--yes] [--json]` | Écrit Coroq dans le fichier de configuration MCP propre au client, après une sauvegarde de ce fichier à côté de lui. Demande d’abord `Write it? [y/N]` ; `--yes` répond pour vous. |
+| `--uninstall <client> [--yes] [--json]` | Retire Coroq de ce fichier, après une sauvegarde ; rien d’autre n’y change. |
+| `--clients [--json]` | Chaque client : s’il peut être installé ou seulement affiché, son fichier, s’il est sur ce PC et si Coroq s’y trouve. |
+
+Clients : `claude-desktop`, `claude-code`, `cursor`, `vscode`, `windsurf`, `codex`, `gemini`, `lmstudio`, `zed`,
+`continue`, `generic` (voir [Installer](#installer)).
+
+Le serveur répond en JSON-RPC sur la sortie standard (voir [Ce que c’est](#ce-que-cest)). Un outil en échec rend le
+code de sortie du lanceur (voir [Erreurs](#erreurs)).
+
+## Ce que c’est
+
+`coroq-cli mcp` démarre un serveur MCP local pour un client d’IA.
+
+- Transport : entrée et sortie standard seulement. Un message JSON-RPC 2.0 par ligne. Les journaux du serveur vont sur
+  la sortie d’erreur.
+- Aucun réseau : le serveur n’ouvre ni écoute ni socket. Un test du code source l’interdit.
+- Versions du protocole, de la plus récente à la plus ancienne : `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`.
+  Un client qui en demande une autre reçoit la plus récente.
+- Aucun état propre. Chaque outil exécute une commande du lanceur : `Coroq.exe --cli <commande> --json --origin
+  agent`. Le lanceur est le `Coroq.exe` à côté de `coroq-cli.exe`, jamais un autre.
+- Le lanceur démarre avec un environnement nettoyé : `COROQ_*`, `BENCHMARK_*`, `COR_*`, `CORECLR_*`, `DOTNET_*` et
+  `__COMPAT_LAYER` sont retirés.
+- Le serveur n’ouvre aucun fichier. Le lanceur ne lit que le dossier de Coroq (`%APPDATA%\Coroq`). Les identifiants sont vérifiés avant tout chemin,
+  les liens sont refusés, et les dossiers du joueur sont masqués dans ce que reçoit l’IA (`%COROQ%`,
+  `%LOCALAPPDATA%`, `%APPDATA%`, `%USERPROFILE%`).
+
+La ligne de commande derrière chaque outil est décrite dans [cli.md](cli.md).
+
+## Installer
+
+1. Les agents IA sont activés par défaut : Paramètres › Agents IA › Autoriser les agents IA. Un joueur qui les a coupés
+   les garde coupés ; la variable `COROQ_MCP=0` ferme la page, le serveur et toute commande d’agent
+   (`agent_unavailable`), même avec un choix déjà enregistré.
+2. Dans Paramètres › Agents IA › Connecter une IA, chaque client a sa ligne : **Installer** écrit Coroq dans le
+   fichier de configuration propre au client une fois que vous confirmez (une sauvegarde du fichier reste à côté de lui,
+   `<fichier>.coroq-<date>.bak`, les trois plus récentes), **Retirer** l’en enlève, **Copier** copie l’entrée d’un client
+   que Coroq n’écrit pas. Redémarrez ensuite le client. La même chose depuis un terminal :
+
+   ```powershell
+   coroq-cli mcp --clients
+   coroq-cli mcp --install cursor
+   coroq-cli mcp --uninstall cursor
+   coroq-cli mcp --print-config zed
+   ```
+
+| Client | `<client>` | Fichier écrit par `--install` | Entrée |
+| --- | --- | --- | --- |
+| Claude Desktop | `claude-desktop` | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers.coroq` : `command`, `args` |
+| Claude Code | `claude-code` | `%USERPROFILE%\.claude.json` (portée utilisateur) | `mcpServers.coroq` : `type: "stdio"`, `command`, `args`, `env` |
+| Cursor | `cursor` | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers.coroq` |
+| VS Code (Copilot) | `vscode` | `%APPDATA%\Code\User\mcp.json` | `servers.coroq` : `type: "stdio"`, `command`, `args` |
+| Windsurf | `windsurf` | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers.coroq` |
+| Codex CLI | `codex` | `%CODEX_HOME%\config.toml`, sinon `%USERPROFILE%\.codex\config.toml` | la table `[mcp_servers.coroq]` |
+| Gemini CLI | `gemini` | `%USERPROFILE%\.gemini\settings.json` | `mcpServers.coroq` |
+| LM Studio | `lmstudio` | `%USERPROFILE%\.lmstudio\mcp.json` | `mcpServers.coroq` |
+| Zed | `zed` | aucun : affiché seulement | `context_servers.coroq` (`source: "custom"`), à fusionner dans le `settings.json` de Zed |
+| Continue | `continue` | aucun : affiché seulement | un bloc YAML `mcpServers:` pour `config.yaml` |
+| Autre client | `generic` | aucun : affiché seulement | `name`, `transport: "stdio"`, `command`, `args` |
+
+- Coroq n’écrit le fichier d’un client que si le dossier propre à ce client existe (sinon code 3, `missing.client`).
+  Il ne change que sa propre entrée `coroq`, rien d’autre ; un fichier qui n’est pas du JSON simple (commentaires,
+  virgules finales) est laissé tel quel et refusé (code 6, `refused.client-config`) : ajoutez l’entrée à la main à
+  partir de `--print-config`.
+- Le `settings.json` de Zed contient des commentaires et son format pour les serveurs de contexte a changé en 2025, et la
+  configuration de Continue est en YAML : Coroq les affiche et ne les écrit jamais (`refused.print-only`).
+- Sans `--yes`, `--install` et `--uninstall` demandent dans le terminal ; sans terminal, ils refusent (code 7,
+  `consent.not-confirmed`). Rien à changer (déjà là, ou déjà retiré) ne demande rien et n’écrit rien.
+- Claude Code compte comme présent quand `%USERPROFILE%\.claude\` ou `.claude.json` existe. Un fichier de configuration
+  qui est un lien est refusé au lieu d’être remplacé. Chaque fichier garde ses clés dans leur ordre.
+- Un client peut abandonner un outil avant la réponse du joueur : Codex CLI attend un outil 60 s par défaut. Ajoutez
+  `tool_timeout_sec = 330` sous `[mcp_servers.coroq]` si le joueur met plus de temps à répondre.
+- Le chemin écrit est celui du `coroq-cli.exe` qui a tourné. Avec `C:\Program Files\Coroq\coroq-cli.exe` :
+
+`claude-desktop` :
+
+```json
+{
+  "mcpServers": {
+    "coroq": {
+      "args": [
+        "mcp"
+      ],
+      "command": "C:\\Program Files\\Coroq\\coroq-cli.exe"
+    }
+  }
+}
+```
+
+`claude-code` :
+
+```powershell
+claude mcp add coroq -- "C:\Program Files\Coroq\coroq-cli.exe" mcp
+```
+
+`codex` :
+
+```toml
+[mcp_servers.coroq]
+command = "C:\\Program Files\\Coroq\\coroq-cli.exe"
+args = ["mcp"]
+```
+
+`generic` :
+
+```json
+{
+  "args": [
+    "mcp"
+  ],
+  "command": "C:\\Program Files\\Coroq\\coroq-cli.exe",
+  "name": "coroq",
+  "transport": "stdio"
+}
+```
+
+## Ce que le joueur garde
+
+Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation propre au client ne compte jamais.
+
+- Activé par défaut, coupé avec l’interrupteur. Sans Autoriser les agents IA, toute tâche et toute lecture sont refusées
+  (`agent_disabled`) ; seuls le schéma et la version répondent.
+- **Ce que les agents peuvent faire**, famille par famille (Paramètres › Agents IA) : lectures ; changements de réglages
+  (les touches comprises) ; préparation des shaders (et vidage du cache) ; bancs ; lancement et arrêt du jeu ;
+  sauvegardes ; mods ; captures montrées à l’agent. Tout est activé par défaut sauf les captures. Une famille coupée est
+  refusée avant toute question (`permission_off`, code 6) : le dire au joueur et s’arrêter.
+- **Autoriser les lectures sans demander** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
+- **Temps pour répondre** : 60, 120 (le défaut), 180 ou 300 s.
+- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un banc, une
+  préparation, le lancement du jeu, son arrêt, un changement ou une remise à zéro des réglages, le conseil appliqué, une
+  restauration des réglages, un profil enregistré, remplacé ou supprimé, un instantané des sauvegardes ou une
+  restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
+  les réglages changés, le profil avec ses réglages, l’instantané, le mod, les parties et les minutes, et que le jeu
+  prend l’écran. Refuser est le choix par défaut. Sans réponse dans le temps choisi par le joueur, c’est un refus
+  (`consent_timeout`, code 7). Ce qui se fait est ce que le dialogue a montré : ce qui a changé (ou est apparu) après la
+  question est laissé tel quel (`consent_refused`).
+- Une sauvegarde passe d’abord : les réglages du jeu dans `agent\backups\`, les touches dans
+  `agent\backups\controls\`, les sauvegardes de jeu sous forme d’instantané `beforeRestore`.
+- Chaque opération est classée une seule fois, dans le lanceur : une lecture ne change aucune donnée du joueur (elle
+  n’écrit que dans `agent\` : sa ligne de journal, la copie d’une capture), et un changement ne passe jamais par le
+  chemin des lectures.
+- Refus sans question : pour une tâche, le PC est sur batterie, un programme est en plein écran, la session Windows est
+  verrouillée, le processeur est occupé à plus de 15 % ailleurs, ou une variable d’instrumentation lourde est définie
+  dans l’environnement ; pour un changement, la session est verrouillée ou un programme est en plein écran (le joueur
+  est en train de jouer : un agent arrête son propre jeu avec `job_stop`).
+- Bornes d’une tâche : 24 parties et 90 minutes au plus, la partie jetable et les références comprises. Le joueur peut
+  baisser les deux dans la page (jusqu’à 1 partie et 10 minutes). Dans le fichier de réglages, `agentGames` et
+  `agentMinutes` à 0 (jamais choisis) valent ce défaut, 24 parties et 90 minutes ; une valeur sous 10 minutes compte pour 10. Une partie dont la fin dépasserait les bornes ne
+  démarre pas ; la tâche s’arrête à la borne même, la partie en cours terminée comme avec Échap.
+- Pendant la tâche, un bandeau montre l’étape et les minutes restantes, et propose Arrêter. Ouvrir Coroq demande s’il
+  faut arrêter la tâche (Arrêter et ouvrir, Laisser finir). Un jeu lancé depuis Steam arrête la tâche
+  (`player_wants_to_play`).
+- Chaque commande d’agent est écrite dans `agent\audit.jsonl` : la commande, ses arguments en bref (noms d’options,
+  identifiants, nombres, clés de réglages et valeurs proposées ; tout autre mot devient `<text>`), la réponse au consentement, le
+  code de sortie, la durée. La page l’affiche sous Journal.
+
+> [!WARNING]
+> Deux risques restent.
+>
+> - Un agent qui contrôle le bureau (un agent d’usage de l’ordinateur, par exemple) peut cliquer lui-même le dialogue de
+>   consentement. Le dialogue protège contre un agent qui ne parle qu’au serveur MCP, pas contre celui qui pilote aussi
+>   l’écran.
+> - Avec Montrer les captures à l’agent activé, les captures que l’IA regarde partent chez son fournisseur.
+
+## Outils
+
+Chaque schéma d’entrée est fermé (`additionalProperties: false`). Le serveur vérifie chaque entrée contre sa
+déclaration avant tout appel : clés connues, identifiants conformes à leur motif, nombres dans leurs bornes, mots de
+leur liste. Une entrée invalide renvoie un résultat d’erreur de code 2 et n’exécute rien.
+
+Nature : lecture, écriture (change les fichiers propres de l’agent ou les réglages du jeu), tâche (lance une tâche
+longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
+
+| Outil | Ce qu’il fait | Nature | Consentement |
+| --- | --- | --- | --- |
+| `get_config` | Ce PC tel que le moteur en a besoin : cartes, processeur, mémoire, Windows, écrans, alimentation ; ce que le moteur a vu de chaque jeu. | lecture | non |
+| `list_games` | La bibliothèque : numéro, titre, console, état des shaders. | lecture | non |
+| `get_status` | Ce qui tourne et les shaders de chaque jeu, `prep_incomplete`, les écrans d’accueil passés. | lecture | non |
+| `get_settings_reference` | Le catalogue des réglages : clés, valeurs, défaut, contraintes. | lecture | non |
+| `get_game_settings` | Les réglages en vigueur d’un jeu, les valeurs refusées, les réglages imposés par une variable. | lecture | non |
+| `validate_settings` | Vérifie des réglages contre le catalogue et ses contraintes ; n’écrit rien dans le jeu. | lecture | non |
+| `profile_save` | Enregistre un profil d’agent (`agent\profiles`, à part des préréglages du joueur). | écriture | oui |
+| `profile_list` | Les profils de l’agent. | lecture | non |
+| `profile_delete` | Supprime un profil de l’agent, jamais un préréglage du joueur. | écriture | oui |
+| `profile_apply_to_game` | Écrit un profil dans les réglages propres du jeu après une sauvegarde. | tâche | oui |
+| `profile_restore_game` | Remet les réglages d’avant le profil (dernière sauvegarde). | tâche | oui |
+| `prep_start` | Prépare les shaders d’un jeu (`essential` ou `complete`). | tâche | oui |
+| `bench_plan` | Le plan d’un banc sans le jouer : parties, combinaisons ignorées avec leur raison, minutes. Une combinaison que les réglages de la base rendent impossible (`taa` à 0 avec DLSS ou FSR) est ignorée avec une raison qui nomme la valeur de la base et le `set` qui permet de la mesurer. | lecture | non |
+| `bench_start` | Lance un banc. | tâche | oui |
+| `job_status` | L’état d’une tâche, son étape, son code et sa raison, avec ses derniers événements. | lecture | non |
+| `job_wait` | Attend les prochains événements d’une tâche, 50 s au plus. | lecture | non |
+| `job_stop` | Arrête la tâche en cours de cette session ; son jeu se termine comme avec Échap. | écriture | non |
+| `list_results` | Les résultats des bancs, du plus récent au plus ancien, avec leurs marques et `zones` (chaque zone parcourue : `zone`, `fps`, `low1`, `over100`, `worst`). Les identifiants sont `run:<yyyyMMdd-HHmmss>[-<suffixe>]`, le suffixe jusqu’à 32 lettres minuscules et chiffres (les 32 chiffres hexadécimaux d’un passage lancé depuis la fenêtre). | lecture | non |
+| `get_result` | Les résultats d’un passage, les réglages appliqués, les marques, les pipelines et captures comptés. | lecture | non |
+| `compare_results` | Deux passages comparés ; refusé s’ils ne sont pas comparables ; une différence seulement au-delà du bruit connu. | lecture | non |
+| `get_frames` | Les temps d’image d’un passage par tranches, les saccades, les fréquences ; images paginées avec `offset` et `limit`. Chaque liste compte 500 éléments au plus par défaut (`most`, de 10 à 3000) : tranches fusionnées en tranches plus larges (`step_ms` en donne la largeur), saccades, fréquences et sonde coupées, le nombre d’éléments laissés de côté dans `truncated`. | lecture | non |
+| `list_shots` | Les captures d’un passage : nom, zone, heure, point. | lecture | non |
+| `get_shot` | Une capture en image. | lecture | voir Images |
+| `compare_shots` | Les captures de deux passages appariées, en images. | lecture | voir Images |
+| `list_sessions` | Les séances mesurées (« Mesurer ce jeu »). | lecture | non |
+| `get_session` | Les chiffres d’une séance mesurée, par minute. | lecture | non |
+| `get_live_stats` | Pendant qu’un jeu tourne : images par seconde affichées et rendues, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
+| `launch_game` | Lance un jeu pour le joueur (une tâche : suivez-la avec `job_wait` ; elle finit quand le jeu finit). `profile` facultatif. | tâche | oui |
+| `stop_game` | Arrête le jeu en cours, comme Échap puis Quitter. | écriture | oui |
+| `set_game_settings` | Change certains réglages d’un jeu par les clés du catalogue (`settings: {key: value}`), après une sauvegarde. | écriture | oui |
+| `reset_game_settings` | Remet les réglages d’un jeu au conseil pour ce PC, après une sauvegarde. | écriture | oui |
+| `get_recommendations` | Les réglages conseillés pour ce PC, chaque changement avec sa raison (`from`, `to`, `reason`, `why`). | lecture | non |
+| `apply_recommendations` | Écrit le conseil dans les réglages du jeu, après une sauvegarde. | écriture | oui |
+| `estimate_vram` | La mémoire vidéo que demandent les réglages d’un jeu sur cette carte, avec `settings` essayés sur une copie. | lecture | non |
+| `get_pc_checks` | Les vérifications de ce PC (ReBAR, vitesse mémoire, délai du pilote, disques, logiciels en conflit, Mode Jeu, plan d’alimentation, fréquence d’écran, âge du pilote, Common Controls, VC++…), chacune avec sa correction. | lecture | non |
+| `list_crashes` | Les rapports de plantage du moteur : cause, module fautif, résumé. | lecture | non |
+| `get_crash` | Un rapport de plantage : cause, module fautif, exception, la correction connue, les lignes du rapport (masquées). | lecture | non |
+| `get_logs` | La fin de `launcher.log` ou `engine.log` (`source`, `tail` jusqu’à 2000 lignes), masquée. | lecture | non |
+| `list_saves` | Les instantanés des sauvegardes d’un jeu. | lecture | non |
+| `snapshot_save` | Prend un instantané des sauvegardes. | écriture | oui |
+| `restore_save` | Remet un instantané, après avoir gardé les sauvegardes actuelles comme instantané. | écriture | oui |
+| `list_mods` | Les mods et si chacun est activé. | lecture | non |
+| `set_mod_enabled` | Active ou désactive un mod (dès le prochain lancement). | écriture | oui |
+| `shader_cache_status` | Les shaders de chaque jeu et la taille du cache. | lecture | non |
+| `clear_shader_cache` | Vide le cache de shaders console d’un jeu : le prochain lancement prépare de nouveau. | écriture | oui |
+| `get_bindings` | Les touches, par section (`keys`, `pad`, `mouse`…). | lecture | non |
+| `set_bindings` | Écrit des touches dans chaque fichier de touches, après une sauvegarde (`bindings: {section: {action: "Key"}}`, 64 Ko au plus). | écriture | oui |
+| `get_version` | La version du lanceur, son canal et la version du moteur. | lecture | non |
+| `get_changelog` | Les notes hors ligne d’une version (`version` facultatif). | lecture | non |
+
+> [!NOTE]
+> - `send_preview` et `send_results` restent listés par le serveur et sont toujours refusés : tous deux renvoient une
+>   erreur de code 2, sans `reason_id`, avec le message « Sending results was removed in test.46: results stay on this PC. »
+>   (l’envoi a été retiré en test.46, les résultats restent sur ce PC).
+> - `profile_save` (il peut remplacer un profil), `profile_delete`, `profile_apply_to_game`, `profile_restore_game` et
+>   `job_stop`, comme chaque nouveau changement qui remplace ou retire quelque chose (les réglages du jeu, les
+>   sauvegardes, les touches, le cache, le jeu en cours), portent l’indication destructive. Un changement ou une lecture
+>   attend la réponse du joueur : le serveur lui laisse 330 s (le plus long temps pour répondre, 300 s, et une marge)
+>   avant d’abandonner.
+> - Chaque outil a un `title`, les indications `readOnlyHint`, `destructiveHint`, `idempotentHint` et `openWorldHint`
+>   (faux : rien ne sort du PC) et, sauf `get_shot` et `compare_shots` (images), un `outputSchema` pour son
+>   `structuredContent`.
+> - Une famille que le joueur a coupée répond code 6 avec `reason_id` `permission_off` : ne jamais réessayer.
+> - `job_stop` déclare un `job_id` obligatoire. Le serveur exécute `stop --job` du lanceur : cette tâche seulement, et
+>   seulement si cette session l’a lancée. `job_status` et `job_wait` ne lisent qu’une tâche de cette session (`not_found`
+>   sinon).
+> - Le serveur ne lit ni n’écrit aucun fichier : chaque réponse vient du lanceur, les réglages passent par son entrée
+>   standard, les captures arrivent dans la réponse. Chaque serveur a son propre jeton de session, joint à chaque commande.
+
+## Tâches longues
+
+Une tâche tourne dans le lanceur, pas dans le serveur : elle continue si le client se ferme, dans ses bornes.
+
+1. `bench_start`, `prep_start`, `launch_game`, `profile_apply_to_game` ou `profile_restore_game` lance la commande du lanceur avec un
+   identifiant de tâche (`job:<date>-<heure>-<hex>`) et attend au plus 45 s la réponse du joueur, l’effacement de la
+   fenêtre et la première partie. Il rend `{job_id, state, plan, eta_s}` : `plan` donne le nombre de parties, les
+   références, les combinaisons et les ignorées ; `eta_s` est la durée estimée en secondes.
+2. État `asking` : le joueur n’a pas encore répondu. Il est refusé après le temps pour répondre du joueur (120 s par défaut).
+   Suivez avec `job_wait`.
+3. `job_wait` (`job_id`, `cursor`, `timeout_s` jusqu’à 50) rend les événements après le curseur, le curseur suivant et
+   l’état. Rappelez-le avec le nouveau curseur jusqu’à ce que l’état soit `done`, `interrupted`, `failed` ou
+   `refused`. Si le client donne un `progressToken`, le serveur envoie des `notifications/progress` pour chaque
+   événement de partie ou de progression, et l’outil qui lance une tâche en envoie une pendant que le joueur est
+   interrogé et une quand la tâche démarre.
+4. `job_status` donne à tout moment l’état et les cinq derniers événements.
+5. `job_stop` arrête la tâche de cette session en cours.
+6. Un seul moteur sur la carte à la fois. Un second client qui lance une tâche pendant qu’une autre tourne reçoit le
+   code 4 (`engine_running` ou `window_busy`).
+
+Si le lanceur refuse au départ, le résultat d’erreur porte `job_id`, `code`, `reason_id` et `message`.
+
+## Images
+
+`get_shot` rend une capture en JPEG. Largeur : 1280 px par défaut, 1568 au plus, à partir de l’original de 1920 px.
+`crop` est `[x, y, w, h]` en pixels de l’original.
+
+`compare_shots` apparie les captures de deux passages par zone, heure et point, et rend deux paires par appel, soit 4
+images au plus. `pair` est l’indice de la première paire à montrer (0 par défaut) ; rappelez avec un indice plus grand
+pour les suivantes. Chaque image porte son passage, son nom, sa zone, son heure et son point.
+
+Les deux outils ne marchent que si le joueur a activé Montrer les captures à l’agent. Sinon le résultat est le code 7,
+`consent_refused`. Il en va de même pour la ressource des captures.
+
+## Ressources et prompts
+
+Ressources :
+
+| URI | Contenu |
+| --- | --- |
+| `coroq://reference/settings.md` | Chaque réglage, ses valeurs, quand il s’applique, ses contraintes. |
+| `coroq://reference/variables.md` | Les variables du moteur qu’un agent peut régler : aucune dans cette version. |
+| `coroq://reference/schema.json` | Les clés de chaque ligne JSON, les codes de sortie et d’erreur, les raisons, les contraintes. |
+| `coroq://config` | Ce PC. |
+| `coroq://runs` | Les résultats. |
+| `coroq://runs/latest` | Les résultats du passage le plus récent. |
+| `coroq://games` | La bibliothèque. |
+| `coroq://live` | Les chiffres en direct du jeu en cours (`get_live_stats`). |
+| `coroq://doctor` | Les vérifications de ce PC et leurs corrections (`get_pc_checks`). |
+| `coroq://crashes` | Les rapports de plantage (`list_crashes`). |
+| `coroq://logs/launcher` | Les 200 dernières lignes de `launcher.log`, masquées. |
+| `coroq://logs/engine` | Les 200 dernières lignes de `engine.log`, masquées. |
+| `coroq://version` | La version, le canal et la version du moteur. |
+
+Modèles de ressources :
+
+| Modèle d’URI | Contenu |
+| --- | --- |
+| `coroq://games/{n}/capabilities` | Ce que le moteur a vu d’un jeu. |
+| `coroq://games/{n}/settings` | Les réglages d’un jeu. |
+| `coroq://games/{n}/recommendations` | Les réglages conseillés pour ce PC, avec leurs raisons. |
+| `coroq://games/{n}/vram` | La mémoire vidéo que demandent les réglages du jeu. |
+| `coroq://games/{n}/saves` | Les instantanés des sauvegardes du jeu. |
+| `coroq://crashes/{id}` | Un rapport de plantage. |
+| `coroq://runs/{id}/results` | Les résultats d’un passage. |
+| `coroq://runs/{id}/frames.csv?offset={offset}&limit={limit}` | Les images d’un passage, pages de 5000 lignes au plus. |
+| `coroq://runs/{id}/shots/{name}` | Une capture, avec la permission du joueur. |
+| `coroq://sweeps/{id}` | Un balayage ou une matrice. |
+| `coroq://jobs/{id}/log` | Les événements d’une tâche (NDJSON). |
+
+Prompts :
+
+| Prompt | Arguments | But |
+| --- | --- | --- |
+| `optimize_for_fps` | `game`, `target_fps` | Trouver les réglages les plus beaux qui tiennent une cadence sur ce PC. |
+| `compare_profiles` | `game`, `a`, `b` | Mesurer deux profils l’un contre l’autre, bruit mesuré. |
+| `inspect_captures` | `a`, `b` | Comparer les captures de deux passages et dire ce qui change dans l’image. |
+| `optimize_for_60` | `game` | Les réglages pour 60 images par seconde sur ce PC : le conseil et la mémoire vidéo d’abord, puis la mesure. |
+| `find_stutter` | `game` | Ce qui saccade et pourquoi : shaders, chiffres en direct, images des derniers passages, vérifications du PC, journaux. |
+| `compare_runs` | `a`, `b` | Deux passages comparés : chiffres au-delà du bruit, images, captures. |
+| `diagnose_crash` | `id` (facultatif) | La cause d’un plantage et sa correction, d’après le rapport, le journal du moteur et les vérifications du PC. |
+| `check_this_pc` | aucun | Ce qu’il faut corriger sur ce PC, le plus important d’abord. |
+
+Règles que chaque prompt répète :
+
+1. Lire `get_status` d’abord : le jeu doit être préparé (`prep_incomplete` faux) et avoir passé ses écrans d’accueil.
+2. Planifier avec `bench_plan` avant `bench_start`, dans les bornes (24 parties et 90 minutes par défaut, 0 dans les
+   réglages du joueur valant ce défaut, ou celles, plus basses, du joueur).
+3. La première partie d’une tâche est jetable, jamais mesurée. La garder.
+4. Une différence ne compte qu’au-delà du bruit mesuré par les références. `unknown` avec la raison `drift` veut dire
+   que le PC a changé pendant la tâche : ne pas conclure.
+5. Ne jamais déclarer un réglage sans effet avant d’avoir comparé ses captures avec `compare_shots`.
+6. Le joueur est interrogé avant chaque tâche et chaque changement : attendre avec `job_wait`, ne jamais réessayer après
+   un refus (code 7), et s’arrêter quand une famille est coupée (code 6, `permission_off`).
+
+## Erreurs
+
+Un outil en échec renvoie `isError: true` et un résultat `{code, reason_id, error_code, message}`. Le code est le code
+de sortie du lanceur ; `error_code` est le code textuel de l’erreur, `famille.motif`, par exemple `busy.engine-running`.
+Un agent lit `reason_id` ou `error_code`, pas le message. Les vérifications propres du serveur renvoient le code 2,
+`usage.bad-argument`, sans `reason_id`. `coroq-cli explain <code>` dit ce que signifie un code et comment réparer.
+
+| Code | Famille | Sens |
+| --- | --- | --- |
+| 0 | | terminé |
+| 1 | `failed` | échec ; le code d’erreur nomme ce qui a échoué |
+| 2 | `usage` | arguments erronés, ou profil inconnu |
+| 3 | `missing` | jeu, passage, capture ou profil introuvable |
+| 4 | `busy` | occupé : un moteur tourne, la fenêtre est occupée, le joueur est en plein écran, ou le PC est occupé ailleurs |
+| 5 | `stopped` | interrompu : arrêté, un lancement Steam, les bornes de la tâche |
+| 6 | `refused` | refusé : ne peut pas tourner ici, agents coupés, non comparable |
+| 7 | `consent` | consentement absent ou refusé : le dialogue du joueur, ou captures non autorisées |
+| 8 | `quota` | quota atteint |
+
+La liste des valeurs de `reason_id` est dans [cli.md](cli.md), section « Errors and reasons ». Les erreurs de protocole
+utilisent les codes JSON-RPC : -32700 (erreur d’analyse), -32600 (requête invalide, lots), -32601 (méthode inconnue),
+-32602 (outil inconnu ou paramètres invalides), -32603 (le lanceur n’a pas pu être exécuté), -32002 (ressource
+introuvable), -32003 (capture refusée).
+
+## Exemple de séance
+
+1. `get_status` avec `game: 1` : vérifier que les shaders sont `ready`, que `prep_incomplete` est faux et que les
+   écrans d’accueil sont passés. Sinon `prep_start`, puis `job_wait`.
+2. `bench_plan` avec `game: 1`, `factors: {"upscaler_mode": ["quality", "performance"]}`, `set: {"upscaler": "dlss"}`.
+   Lire les parties, les combinaisons ignorées et les minutes.
+3. `bench_start` avec les mêmes arguments. Il rend `{job_id, state: "asking", plan, eta_s}`. Le joueur répond dans
+   Coroq.
+4. `job_wait` avec le `job_id` et `cursor: 0`. Répéter avec le `cursor` rendu jusqu’à ce que `state` soit `done`.
+5. `list_results`, puis `get_result` pour l’identifiant de la matrice, et `compare_results` pour deux passages
+   comparables. Ne croire une différence qu’au-delà du bruit.
+6. `list_shots`, puis `compare_shots` avec les deux identifiants de passage. Si le joueur n’a pas autorisé les
+   captures, le code 7 revient : le dire et s’arrêter.

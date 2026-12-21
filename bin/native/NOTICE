@@ -1,0 +1,302 @@
+Coroq — Copyright (C) 2026 the Coroq contributors. Licensed under the GNU General Public License v3.0 or later (see LICENSE).
+
+This notice covers the Coroq engine, the Coroq launcher and the binary
+package built from them. Third-party components shipped with Coroq keep
+their own notices: see THIRD_PARTY.md and the files under licenses/.
+
+Coroq is a fork of Kelvaroq (GPL-3.0-or-later), by the Kelvaroq contributors.
+
+
+Upstream projects
+=================
+
+Portions of Coroq are derived from the free-software projects below. Their
+authors keep their copyright; Coroq as a whole is distributed under
+GPL-3.0-or-later. The parts taken from the projects marked GPL-3.0-only are
+distributed under GPL-3.0, and so is any build that holds them.
+
+  Kelvaroq                        no public address
+                                  GPL-3.0-or-later; the Kelvaroq contributors
+  VIctory                         https://github.com/Marvisak/VIctory
+                                  GPL-3.0-or-later; Marvisak and the VIctory contributors
+  larp                            https://github.com/larpcity/larp/tree/stock-original
+                                  GPL-3.0-or-later; CNF and the larp contributors
+  Darner                          https://github.com/tyr0nsur/Darner
+                                  GPL-3.0-or-later; TrustNo1, readmet3xt-lab, Marvisak, fxceless, avatarmanz,
+                                  codec-d, DexNom, Belobug and the Darner contributors
+  VODKA                           https://github.com/skuza-oss/vodka
+                                  GPL-3.0-or-later; skuza and the VODKA contributors, among them the pull requests
+                                  of VGLALALA, HombaGay420, jocost4, hen1dev (with mirjomi), TokyoMkt, justlacia
+                                  (with lysergia25), fromthemoonx, sanleesam, yadavsachinX and Nik1313132
+  jaxe                            https://git.gtahub.st/MrEikka/jaxe
+                                  GPL-3.0-or-later; MrEikka and the jaxe contributors
+  DropItLikeItsHot (dilih-stable) https://github.com/RicerBoy/DropItLikeItsHot
+                                  GPL-3.0-or-later; RicerBoy and the DropItLikeItsHot contributors
+  VIctory-Kibagami-NVIDIA         https://github.com/kibagami-nc/VIctory-Kibagami-NVIDIA
+                                  GPL-3.0-or-later; kibagami-nc and contributors
+  cold-project-vi                 https://github.com/felicienradio/cold-project-vi
+                                  GPL-3.0-or-later; felicienradio and contributors
+  VIctory-AMD-4K                  https://github.com/elaboratecl/VIctory-AMD-4K
+                                  GPL-3.0-or-later; elaboratecl and contributors
+  Vice-Tay                        https://github.com/TaynanGT/Vice-Tay
+                                  GPL-3.0-or-later; TaynanGT and contributors
+  Project-VI                      https://github.com/hello3928/Project-VI
+                                  GPL-3.0-or-later; hello3928 and contributors
+  GimzzyLarp                      https://git.gtahub.st/gimzzy/GimzzyLarp
+                                  GPL-3.0-or-later; Modifications Copyright (C) 2026 GIMZZY
+  OceanDrive                      https://oceanport.site/SpaYco/OceanDrive
+                                  GPL-3.0-or-later; SpaYco and the OceanDrive contributors
+  larp (SousaTrashBin)            https://github.com/SousaTrashBin/larp
+                                  GPL-3.0-or-later; SousaTrashBin and contributors
+  larp-frontier                   https://git.gtahub.st/cuddlyblanket/larp-frontier
+                                  GPL-3.0-or-later; cuddlyblanket and contributors
+  larp-amd-mix                    https://github.com/unluckiestly/larp-amd-mix
+                                  GPL-3.0-or-later; unluckiestly and the LarpCity contributors
+  Kestrel                         https://github.com/AGVibecoder/Kestrel
+                                  GPL-3.0-or-later (as a fork of larp); AGVibecoder and contributors
+  vespera                         https://github.com/JonathanMXO/vespera
+                                  GPL-3.0-or-later; JonathanMXO and contributors
+  Delusion                        https://github.com/DelusionalWizard/Delusion
+                                  GPL-3.0-or-later; DelusionalWizard and contributors
+  wizardslop                      https://github.com/wizard369op/wizardslop
+                                  GPL-3.0-or-later; wizard369op and contributors
+  victory-fork (RipcuBAN)         https://github.com/RipcuBAN/victory-fork
+                                  GPL-3.0-or-later; RipcuBAN and contributors
+  bandaid                         https://github.com/dasidk/bandaid
+                                  GPL-3.0-or-later; dasidk and contributors
+  XCL                             https://github.com/xcl-dev/xcl
+                                  GPL-3.0-or-later; ivall and the XCL contributors
+  Mesa                            https://gitlab.freedesktop.org/mesa/mesa
+                                  MIT; Copyright (c) 2018 Valve Corporation
+  VIrage                          https://github.com/VIrage-bench/VIrage
+                                  GPL-3.0-or-later from 0.7.1; enzo_frnt and the VIrage Team
+                                  (code taken from releases up to 0.7.0: MIT; Copyright (c) 2026 The VIrage Team)
+  FFmpeg                          https://ffmpeg.org
+                                  LGPL-2.1-or-later, used under GPL-3.0-or-later; the FFmpeg developers
+  victory-fork                    https://github.com/fxceless/victory-fork
+                                  GPL-3.0-or-later
+  VIctory-Neo                     https://github.com/KyleS98/VIctory-Neo
+                                  GPL-3.0-or-later
+  VIctory-NVIDIA                  https://github.com/trustno1-coder/VIctory-NVIDIA
+                                  GPL-3.0-or-later
+  VIctory-7900XTX                 https://github.com/avatarmanz/VIctory-7900XTX
+                                  GPL-3.0-or-later
+  RAZDA4A-XEN                     https://github.com/crossducking/RAZDA4A-XEN
+                                  GPL-3.0-or-later
+  foxhound                        https://github.com/readmet3xt-lab/foxhound
+                                  GPL-3.0-or-later
+  VIctory (DexNom)                https://github.com/DexNom/VIctory
+                                  GPL-3.0-or-later
+  mavis-9070xt                    https://github.com/mavis140/mavis-9070xt
+                                  GPL-3.0-or-later
+  VIctory_sm86                    https://github.com/whiteh4cker-tr/VIctory_sm86
+                                  GPL-3.0-or-later
+  victory-nvidia-megafork         https://github.com/rorodev6/victory-nvidia-megafork
+                                  GPL-3.0-or-later
+  playablegames-peppa             https://github.com/Peppacodes/playablegames-peppa
+                                  GPL-3.0-or-later
+  VIctory-NVIDIA-LowStutter       https://github.com/tiadiff/VIctory-NVIDIA-LowStutter
+                                  GPL-3.0-or-later
+  MiniVI                          https://github.com/Androtim/MiniVI
+                                  GPL-3.0-or-later
+  Kitty6                          https://github.com/kitty-core/Kitty6
+                                  GPL-3.0-or-later
+  zslayer-pc-port-runtime         https://github.com/ZSlayerHQ/zslayer-pc-port-runtime
+                                  GPL-3.0-or-later
+  mandy-port                      https://github.com/bolado-dev/mandy-port
+                                  GPL-3.0-or-later
+  LNX-victory                     https://github.com/Linox-IDK/LNX-victory
+                                  GPL-3.0-or-later
+  ScarlettPort                    https://github.com/ZigZagBoi1/ScarlettPort
+                                  GPL-3.0-or-later (its engine/ part)
+  VIPRY                           https://github.com/privacydied/VIPRY
+                                  GPL-3.0-or-later
+  VI-BR-PORT                      https://github.com/edsuuu/VI-BR-PORT
+                                  GPL-3.0-or-later
+  VIctory-RTX3090                 https://github.com/all3n1k/VIctory-RTX3090
+                                  GPL-3.0-or-later
+  VIctory-NVIDIA-Hybrid           https://github.com/Bebrik229/VIctory-NVIDIA-Hybrid
+                                  GPL-3.0-or-later
+  VIctory-Hydra                   https://github.com/ToLIManl/VIctory-Hydra
+                                  GPL-3.0-or-later
+  NVIctory                        https://github.com/n-romanovich/NVIctory
+                                  GPL-3.0-or-later
+  VItoriaBr                       https://github.com/uiliannn/VItoriaBr
+                                  GPL-3.0-or-later
+  VIctory-Fast                    https://github.com/maren-halv/VIctory-Fast
+                                  GPL-3.0
+  CCS03                           https://github.com/JozefDeTremmerie/CCS03
+                                  GPL-3.0-or-later
+  LarpCity larp                   https://github.com/larpcity/larp
+                                  GPL-3.0-or-later; the LarpCity larp contributors, among them vanya890 (with
+                                  SnakeD) and ExzoTikStyle
+  larp-xmem                       https://github.com/DekompileDisDih/larp-xmem
+                                  GPL-3.0-or-later
+  larp-amd                        https://github.com/iceboerg00/larp-amd
+                                  GPL-3.0-or-later
+  vodka-rdna                      https://github.com/VGLALALA/vodka-rdna
+                                  GPL-3.0-or-later
+  SHADDER                         https://github.com/shadder6/SHADDER
+                                  GPL-3.0-or-later
+  nerr-fork                       https://github.com/larp-dan/nerr-fork
+                                  GPL-3.0-or-later
+  POLSKAGUROM                     https://github.com/polackangry/POLSKAGUROM
+                                  GPL-3.0-or-later; Modifications Copyright (C) 2026 GIMZZY
+  gimzzy-larp-mouse-keyboard      https://github.com/IndianStalker/gimzzy-larp-mouse-keyboard
+                                  GPL-3.0-or-later; Modifications Copyright (C) 2026 GIMZZY
+  SomeRandomGame                  https://github.com/NoneNameDev/SomeRandomGame
+                                  GPL-3.0-or-later
+  SAS-CNF-LARP-LAUNCHER           https://github.com/SASKOMANDO/SAS-CNF-LARP-LAUNCHER
+                                  GPL-3.0-or-later
+  thanos-larp                     https://github.com/LovelyCrybaby/thanos-larp
+                                  GPL-3.0-or-later (as a fork of larp)
+  larp-more-better                https://git.gtahub.st/larp-more-better/larp-more-better
+                                  GPL-3.0-or-later; the larp-more-better contributors
+  OceanBay                        https://github.com/JulioCacko/OceanBay
+                                  GPL-3.0-or-later; the OceanBay contributors
+  Kelvaroq-Resurrectum            https://git.gtahub.st/Resurrectum/Kelvaroq-Resurrectum
+                                  GPL-3.0-or-later; the Kelvaroq-Resurrectum contributors
+  victory-bogdy                   https://git.victorybogdy.com/victory-bogdy/victory-bogdy
+                                  GPL-3.0-or-later up to V2.5; GPL-3.0-only from V3.0 (the title list fence);
+                                  ByBogdy and the victory-bogdy contributors
+  larp-nerr                       https://git.gtahub.st/Nerr/larp-nerr
+                                  GPL-3.0-or-later; Nerr, Knaox, phys1ks and the larp-nerr contributors
+  PengVIn                         rad:z2K8fticzSEZb5PF9YDFk2GHY3V3b (earlier https://git.gtahub.st/joshdude/PengVIn)
+                                  GPL-3.0-or-later; PengVIn (joshdude) and the PengVIn contributors (directly and
+                                  through VODKA)
+  Legend                          https://github.com/fixafail/Legend
+                                  GPL-3.0-or-later; fixafail (Legend[FAC])
+  larp-rt-ultra                   no public address (through VODKA)
+                                  GPL-3.0-or-later; sov87 and aqu1nex
+  Whiskey                         no public address (through VODKA)
+                                  GPL-3.0-or-later; nerofrizzy (frizzynero)
+  Tequila                         https://github.com/recompdev/tequila
+                                  GPL-3.0-or-later; recompdev, Xmarc, megafist-dragon and the Tequila contributors
+  NEAT-Xbox-compatibility-layer   https://github.com/clemthohere/NEAT-Xbox-compatibility-layer
+                                  GPL-3.0-or-later; clemthohere and contributors
+  Clancy (clancy-larp)            https://github.com/ka1qux/clancy-larp
+                                  GPL-3.0-or-later; ka1qux
+  Rain fix (Enlil)                no public address (through VODKA)
+                                  GPL-3.0-or-later; Enlil, rebased by kGierek
+  Larp-Universal-Rain-Fix         https://github.com/KetcappDev/Larp-Universal-Rain-Fix
+                                  MIT (the rain fix's base, through VODKA); KetcappDev
+  funk-larp                       no public address (through Darner)
+                                  GPL-3.0; GCSC666
+  larp-on-arc                     https://git.gtahub.st/ArcVI/larp-on-arc
+                                  GPL-3.0-or-later; lezmox and contributors
+  larp-battlemage                 https://git.gtahub.st/BuxtonBolte/larp-battlemage
+                                  GPL-3.0-or-later; BuxtonBolte and contributors
+  cnf-larp-arc-b580               https://git.gtahub.st/maximaster3557/cnf-larp-arc-b580
+                                  GPL-3.0-or-later; maximaster3557 and contributors
+  LarperZ3n                       https://git.gtahub.st/r3vansith/LarperZ3n
+                                  GPL-3.0-or-later; r3vansith and contributors
+  larp-amd-rdna1                  https://git.gtahub.st/BluTiger/larp-amd-rdna1
+                                  GPL-3.0-or-later; BluTiger and contributors
+  Native-Runtime-AMD              https://git.gtahub.st/BosequiousBohai/Native-Runtime-AMD
+                                  GPL-3.0-or-later; BosequiousBohai and contributors
+  LarpSandwich                    https://git.gtahub.st/MochaMishu/LarpSandwich
+                                  GPL-3.0-or-later; MochaMishu and contributors
+  LarpRTX                         https://git.gtahub.st/cixx/LarpRTX
+                                  GPL-3.0-or-later; cixx and contributors
+  LinkoArts-build                 https://github.com/linkoovosh/LinkoArts-build
+                                  GPL-3.0-or-later; linkoovosh and the LinkoArts contributors
+  VictoryX                        https://github.com/VictoryX-dev/VictoryX
+                                  GPL-3.0-or-later; VictoryX-dev and contributors
+  Ravana                          https://github.com/iamsandakelum/ravana
+                                  GPL-3.0-or-later; iamsandakelum and contributors
+  PegasusVI                       https://git.gtahub.st/HellzYeahh/PegasusVI
+                                  GPL-3.0-or-later; HellzYeahh and contributors
+  jf-pc-native-controls           https://git.gtahub.st/jfmmm/jf-pc-native-controls
+                                  GPL-3.0-or-later; jfmmm and contributors
+  CNF-Mouse-Keyboard              https://git.gtahub.st/GreedTV92/CNF-Mouse-Keyboard
+                                  GPL-3.0-or-later; GreedTV92 and contributors
+  truekeys                        https://github.com/FiveNine/truekeys
+                                  GPL-3.0-only; FiveNine and contributors
+  AmericasLauncher                https://github.com/isaac-btw/AmericasLauncher
+                                  GPL-3.0-only (the phone photos reader); isaac-btw and contributors
+  larp-launcher                   https://git.gtahub.st/aawii/larp-launcher
+                                  GPL-3.0-or-later; aawii and contributors
+  SAS-Launcher                    https://git.gtahub.st/SASKOMANDO/SAS-Launcher
+                                  GPL-3.0-or-later; SASKOMANDO and contributors
+  vtbr-launcher                   https://git.gtahub.st/UgBr/vtbr-launcher
+                                  GPL-3.0-or-later; UgBr and contributors
+  vice-launcher                   https://git.gtahub.st/kkeyxz/vice-launcher
+                                  GPL-3.0; kkeyxz and contributors
+  BCSHealth                       https://git.gtahub.st/Thalez.cs/BCSHealth
+                                  GPL-3.0-or-later; Thalez.cs and contributors
+  vcrr                            https://github.com/sh4rron/vcrr
+                                  GPL-3.0-or-later; sh4rron and contributors
+  LinkoArts-build                 https://github.com/linkoovosh/LinkoArts-build
+                                  GPL-3.0-or-later; linkoovosh and contributors
+  Ravana                          https://github.com/iamsandakelum/ravana
+                                  GPL-3.0-or-later; iamsandakelum and contributors
+  tempo                           https://git.gtahub.st/sethwololo/tempo
+                                  GPL-3.0-or-later; sethwololo, mhbzr and contributors
+  LarpRTX                         https://git.gtahub.st/cixx/LarpRTX
+                                  GPL-3.0-or-later; cixx and contributors
+  Mandy                           no public address (through OceanBay)
+                                  GPL-3.0-or-later; the Mandy contributors
+  moist_larp                      https://git.gtahub.st/moistman/moist_larp
+                                  GPL-3.0-or-later; moistman and contributors
+  Vilocity                        https://github.com/Voidopcode/Vilocity
+                                  GPL-3.0-or-later; Voidopcode and contributors (through VODKA)
+  VODKA pull requests             https://github.com/skuza-oss/vodka/pulls
+                                  GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
+                                  smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex),
+                                  yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz, fromthemoonx, LOLQQ1,
+                                  justlacia, Nik1313132 and sanleesam
+  VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
+                                  GPL-3.0-or-later; masyaprogg1488-oss and contributors
+  larp-frontier (Ketcapp)         no public address (through VODKA-AMD)
+                                  GPL-3.0-or-later; Ketcapp (KetcappDev) and contributors
+  vodka (eldavier888)             https://github.com/eldavier888/vodka
+                                  GPL-3.0-or-later; eldavier888 and contributors
+  Fidelity                        https://git.gtahub.st/808squigg/Fidelity
+                                  GPL-3.0-or-later; 808squigg and contributors
+  vodka-amd (PKMNPlatin)          https://github.com/PKMNPlatin/vodka-amd
+                                  GPL-3.0-or-later; PKMNPlatin and contributors
+  vodka (MrHumanRebel)            https://github.com/MrHumanRebel/vodka
+                                  GPL-3.0-or-later; MrHumanRebel and contributors
+  crsn-nightlight-fix             https://git.gtahub.st/crsN/crsn-nightlight-fix
+                                  GPL-3.0-or-later; crsN and contributors
+  Fortuna                         https://git.gtahub.st/TeYroX/Fortuna
+                                  GPL-3.0-or-later; TeYroX and contributors
+
+Inspired by
+===========
+
+The projects below were studied for how they solve comparable problems. No
+code from them remains in Coroq.
+
+  Cemu                            https://github.com/cemu-project/Cemu
+  Dolphin                         https://github.com/dolphin-emu/dolphin
+  Eden                            https://github.com/eden-emulator/mirror
+  RPCS3                           https://github.com/RPCS3/rpcs3
+  Ryujinx                         https://git.ryujinx.app/ryubing/ryujinx
+  shadPS4                         https://github.com/shadps4-emu/shadPS4
+  xemu                            https://github.com/xemu-project/xemu
+  Xenia Canary                    https://github.com/xenia-canary/xenia-canary
+  AnyXboxX                        https://github.com/LooperSalty/AnyXboxX
+  larp-weather-fix                https://github.com/sov87/larp-weather-fix
+  rrdna3                          https://github.com/realdody/rrdna3
+  vodka-reflex2-framewarp         https://github.com/tomk134/vodka-reflex2-framewarp-public
+  Emberoq                         private fork, no public address
+  LauncherVI                      https://git.gtahub.st/KitamaruRamito/LauncherVI
+  Leila                           https://github.com/tshadofr/Leila
+  VIctory-xmem                    https://github.com/lobomfz/VIctory-xmem
+  VIctory Suspect                 https://github.com/DKSus17/Suspect
+
+
+Additional terms under GPL-3.0 section 7(e)
+===========================================
+
+Use of the Coroq name, logo or visual identity is not permitted. The GPL-3.0 grants no trademark rights to them (section 7(e)).
+
+
+Third-party components
+======================
+
+Components embedded or shipped with Coroq under their own licences
+(SDL3, AMD FidelityFX, Intel XeSS, NVIDIA DLSS and Streamline, the D3D12
+Agility SDK, D3D12 Memory Allocator, mimalloc, fonts, icons and others) are
+listed in THIRD_PARTY.md, with their licence texts under licenses/.
