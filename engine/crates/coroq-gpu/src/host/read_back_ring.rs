@@ -111,7 +111,7 @@ pub(crate) struct Rows {
     buffer: ID3D12Resource,
     slot: Option<Slot>,
     dst: usize,
-    shape: [usize; 3],
+    shape: crate::textures::resource::ReadbackRows,
 }
 
 impl Rows {
@@ -119,7 +119,7 @@ impl Rows {
         buffer: ID3D12Resource,
         slot: Option<Slot>,
         dst: *mut u8,
-        shape: [usize; 3],
+        shape: crate::textures::resource::ReadbackRows,
     ) -> Rows {
         Rows {
             buffer,
@@ -130,36 +130,28 @@ impl Rows {
     }
 
     pub(crate) fn title_range(&self) -> Option<(usize, usize)> {
-        let [row, rows, pitch] = self.shape;
-        (row > 0 && rows > 0).then(|| {
-            let span = rows
-                .saturating_sub(1)
-                .saturating_mul(pitch)
-                .saturating_add(row);
-            (self.dst, self.dst.saturating_add(span))
-        })
+        (self.shape.row > 0).then(|| (self.dst, self.dst.saturating_add(self.shape.span())))
     }
 
     pub(crate) fn deliver(&self) {
-        let [row, rows, pitch] = self.shape;
-        let from_row = row.next_multiple_of(256);
+        let shape = self.shape;
         match &self.slot {
             Some(slot) => {
                 let at = slot.offset() as usize;
                 let read = D3D12_RANGE {
                     Begin: at,
-                    End: at + from_row * rows.saturating_sub(1) + row,
+                    End: at + shape.host_span(),
                 };
                 let mut data = std::ptr::null_mut();
                 unsafe {
                     if slot.buffer().Map(0, Some(&read), Some(&mut data)).is_ok() && !data.is_null()
                     {
                         let from = slot.ring.data.add(at);
-                        for line in 0..rows {
+                        for (src, dst) in shape.offsets() {
                             std::ptr::copy_nonoverlapping(
-                                from.add(line * from_row),
-                                (self.dst as *mut u8).add(line * pitch),
-                                row,
+                                from.add(src),
+                                (self.dst as *mut u8).add(dst),
+                                shape.row,
                             );
                         }
                         slot.buffer()
@@ -173,11 +165,11 @@ impl Rows {
                 unsafe {
                     if self.buffer.Map(0, None, Some(&mut data)).is_ok() && !data.is_null() {
                         let from = data.cast::<u8>().cast_const();
-                        for line in 0..rows {
+                        for (src, dst) in shape.offsets() {
                             std::ptr::copy_nonoverlapping(
-                                from.add(line * from_row),
-                                (self.dst as *mut u8).add(line * pitch),
-                                row,
+                                from.add(src),
+                                (self.dst as *mut u8).add(dst),
+                                shape.row,
                             );
                         }
                         self.buffer.Unmap(0, None);

@@ -1469,6 +1469,24 @@ fn transient_copy_buffer(
         .or_else(|| host.uav_buffer(crate::memory::host_pools::Pool::Bind, size))
 }
 
+fn readback_extent(region: Option<[u32; 6]>, whole: impl FnOnce() -> [u32; 3]) -> Option<[u32; 3]> {
+    let Some([x, y, z, right, bottom, back]) = region else { return Some(whole()) };
+    (x < right && y < bottom && z < back).then(|| [right - x, bottom - y, back - z])
+}
+
+#[cfg(test)]
+mod readback_extent_tests {
+    use super::readback_extent;
+
+    #[test]
+    fn readback_extent_uses_source_mip_only_without_a_box() {
+        assert_eq!(readback_extent(None, || [16, 8, 1]), Some([16, 8, 1]));
+        assert_eq!(readback_extent(Some([9, 3, 1, 11, 5, 3]), || unreachable!()), Some([2, 2, 2]));
+        assert_eq!(readback_extent(Some([9, 3, 1, 8, 5, 3]), || unreachable!()), None);
+        assert_eq!(readback_extent(Some([9, 3, 1, 9, 5, 3]), || unreachable!()), None);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn read_back(
     list: &crate::host::HostList,
@@ -1485,15 +1503,34 @@ fn read_back(
     if dst.kind != FOOTPRINT || src.kind == FOOTPRINT {
         return Err("not a texture subresource into a placed footprint");
     }
-    if (x, y, z) != (0, 0, 0) {
-        return Err("a destination corner other than the footprint's");
-    }
     let host = crate::host::host().ok_or("no host")?;
-    let (footprint, [size, row, rows, pitch]) = dst.footprint.host_rows().ok_or("an unknown format")?;
-    let bytes = pitch * (rows - 1) + row;
+    let texture = crate::textures::resource::host_resource(src.resource).ok_or("no host texture")?;
+    let region = unsafe { source_box.as_ref() }.copied();
+    let Some(extent) = readback_extent(region, || {
+        use windows::Win32::Graphics::Direct3D12::D3D12_PLACED_SUBRESOURCE_FOOTPRINT;
+        let mut layout = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
+        unsafe {
+            host.device.GetCopyableFootprints(
+                &texture.GetDesc(),
+                src.footprint.offset as u32,
+                1,
+                0,
+                Some(&mut layout),
+                None,
+                None,
+                None,
+            );
+        }
+        let f = layout.Footprint;
+        [f.Width, f.Height, f.Depth]
+    }) else {
+        return Ok(());
+    };
+    let (footprint, size, rows) =
+        dst.footprint.host_rows([x, y, z], extent).ok_or("invalid read-back footprint or box")?;
+    let bytes = dst.footprint.bytes().ok_or("an unknown format")?;
     let data = buffer_range(dst.resource, dst.footprint.offset, bytes).ok_or("a destination outside its buffer")?;
     crate::memory::buffer_objects::destination(data as usize, bytes as usize);
-    let texture = crate::textures::resource::host_resource(src.resource).ok_or("no host texture")?;
     let owned = if crate::memory::regions::owned(data as usize, bytes as usize) {
         use windows::Win32::Graphics::Direct3D12::D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT;
         let mut title = dst.footprint;
@@ -1528,7 +1565,7 @@ fn read_back(
         to.footprint = placed;
         let host_box = (!source_box.is_null()).then(|| source_box.cast::<D3D12_BOX>());
         crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBefore);
-        unsafe { list.list.copy_texture((&raw const to).cast(), [0, 0, 0], (&raw const from).cast(), host_box) };
+        unsafe { list.list.copy_texture((&raw const to).cast(), [x, y, z], (&raw const from).cast(), host_box) };
         crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyAfter);
         crate::host::read_back_ring::into_owned();
         return Ok(());
@@ -1549,12 +1586,12 @@ fn read_back(
     #[cfg(feature = "diagnostics")]
     list.note_op(|| {
         format!(
-            "read back of {:?} sub {} into buffer {:?}+{:#x}: {rows} rows of {row} bytes",
+            "read back of {:?} sub {} into buffer {:?}+{:#x} at ({x},{y},{z}): footprint {bytes} bytes box {region:?} extent {extent:?}",
             src.resource, src.footprint.offset as u32, dst.resource, dst.footprint.offset
         )
     });
-    unsafe { list.list.copy_texture((&raw const to).cast(), [0, 0, 0], (&raw const from).cast(), host_box) };
-    list.defer_read_back(crate::host::read_back_ring::Rows::new(buffer, slot, data, [row as usize, rows as usize, pitch as usize]));
+    unsafe { list.list.copy_texture((&raw const to).cast(), [x, y, z], (&raw const from).cast(), host_box) };
+    list.defer_read_back(crate::host::read_back_ring::Rows::new(buffer, slot, data, rows));
     Ok(())
 }
 
