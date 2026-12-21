@@ -14,11 +14,13 @@ mod cpu_bound;
 mod frames;
 mod nvapi;
 pub(crate) use nvapi::load_nvapi;
+mod refusals;
 mod sl_policy;
 mod sleep_guard;
 
 use cpu_bound::{Change, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
 use frames::frames;
+use refusals::{Call, Refusals};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Driver {
@@ -79,6 +81,16 @@ enum Calls {
     },
     Streamline,
     Xell,
+}
+
+impl Api {
+    fn name(&self) -> &'static str {
+        match self.calls {
+            Calls::Nvapi { .. } => "NVAPI",
+            Calls::Streamline => "Streamline",
+            Calls::Xell => "Xe Low Latency",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -378,7 +390,7 @@ static TICK_NUMBERED: AtomicU64 = AtomicU64::new(0);
 static SELF_NUMBERED: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_BY_RENDER: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_BY_SUBMIT: AtomicU64 = AtomicU64::new(0);
-static NVAPI_REFUSALS: AtomicU64 = AtomicU64::new(0);
+static REFUSED: Refusals = Refusals::new();
 static UNSLEPT: AtomicU64 = AtomicU64::new(0);
 
 fn set_marker(api: &Api, frame: u64, kind: Kind) {
@@ -391,7 +403,7 @@ fn set_marker(api: &Api, frame: u64, kind: Kind) {
         Calls::Xell => crate::presentation::framegen::xefg::xell_marker(frame, kind as u32),
     };
     if !taken {
-        NVAPI_REFUSALS.fetch_add(1, Relaxed);
+        REFUSED.note(Call::Marker(kind));
     }
 }
 
@@ -417,7 +429,7 @@ fn pace_now(api: &'static Api, measuring: bool) -> (Option<u64>, bool) {
     let give = |on: bool| {
         let taken = nvapi_mode(api, on, on && boost) == 0;
         if !taken {
-            NVAPI_REFUSALS.fetch_add(1, Relaxed);
+            REFUSED.note(Call::Mode);
         }
         taken
     };
@@ -580,20 +592,15 @@ fn sleep_before_tick(api: &Api, frame: u64) {
         Calls::Xell => crate::presentation::framegen::xefg::xell_sleep(frame),
     };
     if !taken {
-        NVAPI_REFUSALS.fetch_add(1, Relaxed);
+        REFUSED.note(Call::Sleep);
     }
     let slept = before.elapsed().as_micros() as u64;
     SLEEP_COUNT.fetch_add(1, Relaxed);
     SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
     SLEEP_MAX_US.fetch_max(slept, Relaxed);
     if sleep_guard::note(slept) {
-        let route = match api.calls {
-            Calls::Nvapi { .. } => "NVAPI",
-            Calls::Streamline => "Streamline",
-            Calls::Xell => "Xe Low Latency",
-        };
         tracing::warn!(
-            route,
+            route = api.name(),
             slept_ms = slept / 1_000,
             "latency: the driver's sleep before the game tick lasted over {} ms {} times in a \
              row; the low latency mode is off {} \
@@ -915,7 +922,7 @@ pub(crate) fn line() {
     let own = SELF_NUMBERED.swap(0, Relaxed);
     let not_begun = SKIPPED_BY_RENDER.swap(0, Relaxed);
     let not_run = SKIPPED_BY_SUBMIT.swap(0, Relaxed);
-    let refused = NVAPI_REFUSALS.swap(0, Relaxed);
+    let (refused, refused_calls) = REFUSED.take();
     let unslept = UNSLEPT.swap(0, Relaxed);
     let limit_us = GIVEN_LIMIT.load(Relaxed);
     let notable = driver && ((sleeps > 0 && (avg_ms >= 3.0 || longest_ms >= 10.0)) || not_begun > 0 || not_run > 0 || refused > 0);
@@ -924,14 +931,14 @@ pub(crate) fn line() {
             limit_us,
             "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
-             begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}; ticks without a sleep {unslept}"
+             begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}{refused_calls}; ticks without a sleep {unslept}"
         );
     } else {
         tracing::debug!(
             limit_us,
             "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
-             begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}; ticks without a sleep {unslept}"
+             begin {not_begun} and posted ones the submit thread did not {not_run}; calls refused {refused}{refused_calls}; ticks without a sleep {unslept}"
         );
     }
     let timed = TIMED.swap(0, Relaxed);
