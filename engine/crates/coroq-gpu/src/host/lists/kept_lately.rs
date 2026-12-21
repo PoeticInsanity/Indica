@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
@@ -9,6 +10,40 @@ use windows::core::{IUnknown, Interface};
 use crate::host::deferred::Deferred;
 
 const SLOTS: usize = 64;
+
+pub(crate) struct KeptByList<'a, T>(&'a T);
+
+impl<T> Clone for KeptByList<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for KeptByList<'_, T> {}
+
+impl<'a, T> KeptByList<'a, T> {
+    pub(super) fn new(object: &'a T) -> Self {
+        KeptByList(object)
+    }
+
+    pub(in crate::host) fn object(self) -> &'a T {
+        self.0
+    }
+
+    pub(in crate::host) fn lent(self) -> Lent<T> {
+        Lent(ManuallyDrop::new(unsafe { std::ptr::read(self.0) }))
+    }
+}
+
+pub(in crate::host) struct Lent<T>(ManuallyDrop<T>);
+
+impl<T> std::ops::Deref for Lent<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
 
 pub(crate) struct KeptLately([[AtomicUsize; 3]; SLOTS]);
 
@@ -80,4 +115,15 @@ where
     }
     lately.note(p, r, id);
     true
+}
+
+#[cfg(test)]
+#[test]
+fn what_a_list_keeps_is_lent_without_a_count() {
+    let object = std::sync::Arc::new(7);
+    let kept = KeptByList::new(&object);
+    let lent = [kept.lent(), kept.lent()];
+    assert_eq!((std::sync::Arc::strong_count(&object), **lent[1]), (1, 7));
+    drop(lent);
+    assert_eq!((std::sync::Arc::strong_count(&object), **kept.object()), (1, 7));
 }

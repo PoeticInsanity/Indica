@@ -1,6 +1,7 @@
 use super::folded::{FoldLog, Folded};
 use super::recording::Recording;
 use super::*;
+use crate::host::lists::{KeptByList, Lent};
 use crate::host::vendor_profile::{self, Lever};
 use crate::submission::barriers::coalesce::{self, Held};
 use crate::submission::barriers::stages;
@@ -40,8 +41,9 @@ pub(super) struct Span {
 pub(super) enum Command {
     Heaps(Vec<Option<ID3D12DescriptorHeap>>),
     InlineHeaps([Option<ID3D12DescriptorHeap>; 2], usize),
-    Root(Pipe, ID3D12RootSignature),
-    Pipeline(ID3D12PipelineState),
+    Root(Pipe, Lent<ID3D12RootSignature>),
+    Pipeline(Lent<ID3D12PipelineState>),
+    OwnPipeline(ID3D12PipelineState),
     View(Pipe, Arg, u32, u64),
     Constants(Pipe, u32, Span, u32),
     Word(Pipe, u32, u32, u32),
@@ -82,6 +84,7 @@ impl Command {
             | Command::InlineHeaps(..)
             | Command::Root(..)
             | Command::Pipeline(_)
+            | Command::OwnPipeline(_)
             | Command::View(..)
             | Command::Constants(..)
             | Command::Word(..)
@@ -143,9 +146,10 @@ impl Chunk {
             match command {
                 Heaps(heaps) => l.SetDescriptorHeaps(heaps),
                 InlineHeaps(heaps, n) => l.SetDescriptorHeaps(&heaps[..*n]),
-                Root(Pipe::Compute, root) => l.SetComputeRootSignature(root),
-                Root(Pipe::Graphics, root) => l.SetGraphicsRootSignature(root),
-                Pipeline(pso) => first_bind::run(pso, || l.SetPipelineState(pso)),
+                Root(Pipe::Compute, root) => l.SetComputeRootSignature(&**root),
+                Root(Pipe::Graphics, root) => l.SetGraphicsRootSignature(&**root),
+                Pipeline(pso) => first_bind::run(pso, || l.SetPipelineState(&**pso)),
+                OwnPipeline(pso) => first_bind::run(pso, || l.SetPipelineState(pso)),
                 View(pipe, kind, p, v) => match (pipe, kind) {
                     (Pipe::Compute, Arg::Srv) => l.SetComputeRootShaderResourceView(*p, *v),
                     (Pipe::Compute, Arg::Cbv) => l.SetComputeRootConstantBufferView(*p, *v),
@@ -849,8 +853,10 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
-    pub(crate) fn set_compute_root(&self, root: &ID3D12RootSignature) {
-        self.mirror(false, |_| Command::Root(Pipe::Compute, root.clone()), |l| unsafe { l.SetComputeRootSignature(root) });
+    pub(crate) fn set_compute_root(&self, root: KeptByList<ID3D12RootSignature>) {
+        self.mirror(false, |_| Command::Root(Pipe::Compute, root.lent()), |l| unsafe {
+            l.SetComputeRootSignature(root.object())
+        });
     }
 
     #[track_caller]
@@ -936,9 +942,9 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
-    pub(crate) fn set_graphics_root(&self, root: &ID3D12RootSignature) {
-        if !self.capture_wide(|_| Command::Root(Pipe::Graphics, root.clone())) {
-            unsafe { self.raw_kept(Location::caller()).SetGraphicsRootSignature(root) };
+    pub(crate) fn set_graphics_root(&self, root: KeptByList<ID3D12RootSignature>) {
+        if !self.capture_wide(|_| Command::Root(Pipe::Graphics, root.lent())) {
+            unsafe { self.raw_kept(Location::caller()).SetGraphicsRootSignature(root.object()) };
         }
     }
 
@@ -972,21 +978,23 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
-    pub(crate) fn graphics_pipeline(&self, pso: &ID3D12PipelineState) {
+    pub(crate) fn graphics_pipeline(&self, pso: KeptByList<ID3D12PipelineState>) {
         self.park_mesh();
-        if !self.capture_wide(|_| Command::Pipeline(pso.clone())) {
+        self.graphics_pipeline_kept(pso);
+    }
+
+    #[track_caller]
+    fn graphics_pipeline_kept(&self, pso: KeptByList<ID3D12PipelineState>) {
+        if !self.capture_wide(|_| Command::Pipeline(pso.lent())) {
             let list = self.raw_kept(Location::caller());
-            first_bind::run(pso, || unsafe { list.SetPipelineState(pso) });
+            first_bind::run(pso.object(), || unsafe { list.SetPipelineState(pso.object()) });
         }
     }
 
     #[track_caller]
-    pub(crate) fn mesh_pipeline(&self, pso: &ID3D12PipelineState) {
-        if !self.capture_wide(|_| Command::Pipeline(pso.clone())) {
-            let list = self.raw_kept(Location::caller());
-            first_bind::run(pso, || unsafe { list.SetPipelineState(pso) });
-        }
-        self.mesh_bound(pso);
+    pub(crate) fn mesh_pipeline(&self, pso: KeptByList<ID3D12PipelineState>) {
+        self.graphics_pipeline_kept(pso);
+        self.mesh_bound(pso.object());
     }
 
     #[track_caller]

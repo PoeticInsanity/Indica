@@ -100,35 +100,39 @@ impl State {
             once!("draw: dropped, a descriptor heap it binds has no host heap yet");
             return false;
         }
-        let root = p.root.as_raw() as usize;
-        if self.host_roots[usize::from(compute)] != root {
-            if compute {
-                l.set_compute_root(&p.root);
-            } else {
-                l.set_graphics_root(&p.root);
-                if let Some(param) = p.zero_word {
-                    l.set_graphics_word(param, 0, 0);
-                }
-            }
-            self.host_roots[usize::from(compute)] = root;
-            self.sent.begin(compute);
-        }
         let raw_shadow = if compute && crate::presentation::upscale::raw_shadows::armed() {
             self.raw_chains.bind_pipeline(p)
         } else {
             crate::presentation::upscale::raw_shadows::Bound::default()
         };
         let pso = raw_shadow.pso.as_ref().map_or_else(|| p.bound_pso(), |made| &made.pso);
-        if self.host_pipeline != pso.as_raw() as usize {
-            if compute {
-                l.compute_pipeline(pso);
-            } else if p.mesh {
-                l.mesh_pipeline(pso);
-            } else {
-                l.graphics_pipeline(pso);
+        let (raw_pso, raw_root) = (pso.as_raw() as usize, p.root.as_raw() as usize);
+        let new_root = self.host_roots[usize::from(compute)] != raw_root;
+        let new_pipeline = self.host_pipeline != raw_pso;
+        if new_root || new_pipeline {
+            let (pso, root) = list.keep_pipeline(pso, &p.root, &p.name);
+            if new_root {
+                if compute {
+                    l.set_compute_root(root);
+                } else {
+                    l.set_graphics_root(root);
+                    if let Some(param) = p.zero_word {
+                        l.set_graphics_word(param, 0, 0);
+                    }
+                }
+                self.host_roots[usize::from(compute)] = raw_root;
+                self.sent.begin(compute);
             }
-            self.host_pipeline = pso.as_raw() as usize;
-            list.keep_pipeline(pso, &p.root, &p.name);
+            if new_pipeline {
+                if compute {
+                    l.compute_pipeline(pso);
+                } else if p.mesh {
+                    l.mesh_pipeline(pso);
+                } else {
+                    l.graphics_pipeline(pso);
+                }
+                self.host_pipeline = raw_pso;
+            }
         }
         for stage in &p.stages {
             let t = stage.translated();

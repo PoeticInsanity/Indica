@@ -17,6 +17,8 @@ pub(in crate::host) mod touched;
 mod used_lately;
 
 use kept_lately::keep_lately;
+pub(crate) use kept_lately::KeptByList;
+pub(super) use kept_lately::Lent;
 pub(super) use markers::MarkerNotes;
 
 pub(crate) fn issue_id() -> u64 {
@@ -1027,18 +1029,24 @@ impl HostList {
         self.pipelines.lock().unwrap_or_else(|e| e.into_inner()).add(pso, name);
     }
 
-    pub(crate) fn keep_pipeline(&self, pso: &ID3D12PipelineState, root: &ID3D12RootSignature, name: &str) {
+    pub(crate) fn keep_pipeline<'a>(
+        &self,
+        pso: &'a ID3D12PipelineState,
+        root: &'a ID3D12RootSignature,
+        name: &str,
+    ) -> (KeptByList<'a, ID3D12PipelineState>, KeptByList<'a, ID3D12RootSignature>) {
         let raw = pso.as_raw() as usize;
-        if !(keep_lately() && record_lean()) {
+        if keep_lately() && record_lean() {
+            let id = self.id() as usize;
+            kept_lately::keep_pipeline_in(&self.deferred, &self.pipelines_lately, id, pso, root, || {
+                self.used_pipeline_state(raw, name);
+            });
+        } else {
             self.used_pipeline_state(raw, name);
             self.keep(pso);
             self.keep(root);
-            return;
         }
-        let id = self.id() as usize;
-        kept_lately::keep_pipeline_in(&self.deferred, &self.pipelines_lately, id, pso, root, || {
-            self.used_pipeline_state(raw, name);
-        });
+        (KeptByList::new(pso), KeptByList::new(root))
     }
 
     pub(crate) fn wrote(&self) -> Vec<(usize, std::sync::Arc<crate::textures::resource::HostTexture>)> {

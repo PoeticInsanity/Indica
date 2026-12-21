@@ -1,6 +1,7 @@
 use super::deferred_record::{Chunk, Command, NativeSection, Stream};
 use super::notes::Notes;
 use super::*;
+use crate::host::lists::KeptByList;
 use crate::host::lists::finish::Trace;
 use crate::submission::barriers::coalesce::{self, Held};
 use crate::submission::barriers::structure_chain::{self, Access, Chain, Join};
@@ -368,7 +369,7 @@ impl<T> Recording<T> {
 
     #[track_caller]
     fn bind_kept(&self, pso: &ID3D12PipelineState) {
-        if !self.capture_wide(|_| Command::Pipeline(pso.clone())) {
+        if !self.capture_wide(|_| Command::OwnPipeline(pso.clone())) {
             let site = Location::caller();
             self.direct_now(site);
             unsafe { self.seven.SetPipelineState(pso) };
@@ -791,7 +792,8 @@ impl Recording<ID3D12GraphicsCommandList> {
     }
 
     #[track_caller]
-    pub(crate) fn compute_pipeline(&self, pso: &ID3D12PipelineState) {
+    pub(crate) fn compute_pipeline(&self, kept: KeptByList<ID3D12PipelineState>) {
+        let pso = kept.object();
         self.park_mesh();
         if self
             .shared
@@ -803,7 +805,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         }
         self.mirror(
             false,
-            |_| Command::Pipeline(pso.clone()),
+            |_| Command::Pipeline(kept.lent()),
             |l| super::deferred_record::first_bind::run(pso, || unsafe { l.SetPipelineState(pso) }),
         );
     }
