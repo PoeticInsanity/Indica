@@ -12,12 +12,17 @@ const PAGE: usize = 4096;
 static ALLOCATOR: AtomicUsize = AtomicUsize::new(0);
 static RANGE: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 static PROTECT: AtomicUsize = AtomicUsize::new(0);
-static LIVE: Mutex<BTreeMap<usize, usize>> = Mutex::new(BTreeMap::new());
+static LIVE: Mutex<BTreeMap<usize, Allocation>> = Mutex::new(BTreeMap::new());
 static COUNTS: [AtomicU64; 8] = [const { AtomicU64::new(0) }; 8];
 const COMMITS: usize = 4;
 const COMMIT_NS: usize = 5;
 const DECOMMITS: usize = 6;
 const DECOMMIT_NS: usize = 7;
+
+struct Allocation {
+    len: usize,
+    counted: bool,
+}
 
 pub(crate) const SMALL: usize = 64 << 10;
 pub(crate) const BLOCK: usize = 64 << 10;
@@ -113,8 +118,47 @@ fn in_range(at: usize) -> bool {
     base != 0 && base <= at && at < RANGE[1].load(Relaxed)
 }
 
-fn live() -> std::sync::MutexGuard<'static, BTreeMap<usize, usize>> {
+fn live() -> std::sync::MutexGuard<'static, BTreeMap<usize, Allocation>> {
     LIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn pages(at: usize, len: usize) -> (usize, usize) {
+    (at & !(PAGE - 1), (at + len).next_multiple_of(PAGE))
+}
+
+fn charge(live: &mut BTreeMap<usize, Allocation>, counts: &[AtomicU64; 8], at: usize) {
+    let Some(entry) = live.get_mut(&at).filter(|entry| !entry.counted) else {
+        return;
+    };
+    entry.counted = true;
+    let (from, to) = pages(at, entry.len);
+    let now = counts[0].fetch_add((to - from) as u64, Relaxed) + (to - from) as u64;
+    counts[1].fetch_max(now, Relaxed);
+}
+
+fn freeing_with(
+    live: &mut BTreeMap<usize, Allocation>,
+    counts: &[AtomicU64; 8],
+    at: usize,
+    decommit: impl FnOnce(usize, usize),
+) {
+    let Some(Allocation { len, counted }) = live.remove(&at) else {
+        return;
+    };
+    let below = live.range(..at).next_back().map_or(0, |(&a, entry)| a + entry.len);
+    let above = live.range(at..).next().map_or(usize::MAX, |(&a, _)| a);
+    let (start, end) = pages(at, len);
+    let from = start.max(below.next_multiple_of(PAGE));
+    let to = end.min(above & !(PAGE - 1));
+    if counted {
+        counts[0].fetch_sub((end - start) as u64, Relaxed);
+    }
+    if from < to {
+        let started = std::time::Instant::now();
+        decommit(from, to - from);
+        counts[DECOMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
+        counts[DECOMMITS].fetch_add(1, Relaxed);
+    }
 }
 
 pub fn allocated(allocator: usize, at: usize, len: usize) {
@@ -122,13 +166,12 @@ pub fn allocated(allocator: usize, at: usize, len: usize) {
         return;
     }
     let len = len.max(1);
-    let (from, to) = (at & !(PAGE - 1), (at + len).next_multiple_of(PAGE));
+    let (from, to) = pages(at, len);
     let mut live = live();
-    live.insert(at, len);
+    live.insert(at, Allocation { len, counted: false });
     if len > SMALL && touch_on() {
         TOUCH[DEFERRED].fetch_add(1, Relaxed);
-        let now = COUNTS[0].fetch_add((to - from) as u64, Relaxed) + (to - from) as u64;
-        COUNTS[1].fetch_max(now, Relaxed);
+        charge(&mut live, &COUNTS, at);
         return;
     }
     let started = std::time::Instant::now();
@@ -154,30 +197,19 @@ pub fn allocated(allocator: usize, at: usize, len: usize) {
             tracing::error!(at = format_args!("{at:#x}"), len, %error, "write-combined heap: an allocation's pages could not be committed");
             return;
         }
+        charge(&mut self::live(), &COUNTS, at);
+        return;
     }
-    let now = COUNTS[0].fetch_add((to - from) as u64, Relaxed) + (to - from) as u64;
-    COUNTS[1].fetch_max(now, Relaxed);
+    charge(&mut live, &COUNTS, at);
 }
 
 pub fn freeing(allocator: usize, at: usize) {
     if at == 0 || allocator != ALLOCATOR.load(Relaxed) || !in_range(at) {
         return;
     }
-    let mut live = live();
-    let Some(len) = live.remove(&at) else {
-        return;
-    };
-    let below = live.range(..at).next_back().map_or(0, |(&a, &n)| a + n);
-    let above = live.range(at..).next().map_or(usize::MAX, |(&a, _)| a);
-    let from = (at & !(PAGE - 1)).max(below.next_multiple_of(PAGE));
-    let to = (at + len).next_multiple_of(PAGE).min(above & !(PAGE - 1));
-    COUNTS[0].fetch_sub(((at + len).next_multiple_of(PAGE) - (at & !(PAGE - 1))) as u64, Relaxed);
-    if from < to {
-        let started = std::time::Instant::now();
-        unsafe { VirtualFree(from as *mut _, to - from, MEM_DECOMMIT) };
-        COUNTS[DECOMMIT_NS].fetch_add(started.elapsed().as_nanos() as u64, Relaxed);
-        COUNTS[DECOMMITS].fetch_add(1, Relaxed);
-    }
+    freeing_with(&mut live(), &COUNTS, at, |from, size| unsafe {
+        VirtualFree(from as *mut _, size, MEM_DECOMMIT);
+    });
 }
 
 pub(crate) fn figures() -> Option<([u64; 4], [f64; 4])> {
@@ -210,7 +242,10 @@ fn install() {
         let page = at & !(PAGE - 1);
         let inside = if touch_on() {
             LIVE.try_lock().ok().and_then(|live| {
-                live.range(..=at).next_back().filter(|&(&a, &n)| at < a + n).map(|(&a, &n)| (a, n))
+                live.range(..=at)
+                    .next_back()
+                    .filter(|&(&a, entry)| at < a + entry.len)
+                    .map(|(&a, entry)| (a, entry.len))
             })
         } else {
             None
@@ -231,7 +266,7 @@ fn install() {
                 at = format_args!("{at:#x}"),
                 code = format_args!("{:#x}", r.ExceptionAddress as usize),
                 write = what == 1,
-                "write-combined heap: an access outside a live allocation, its page committed"
+                "write-combined heap: an uncommitted page was accessed and committed"
             );
         }
         EXCEPTION_CONTINUE_EXECUTION
@@ -240,4 +275,89 @@ fn install() {
     ONCE.call_once(|| unsafe {
         AddVectoredExceptionHandler(1, Some(outside));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zero_counts() -> [AtomicU64; 8] {
+        [const { AtomicU64::new(0) }; 8]
+    }
+
+    fn hand_out(
+        live: &mut BTreeMap<usize, Allocation>,
+        counts: &[AtomicU64; 8],
+        at: usize,
+        len: usize,
+        committed: bool,
+    ) {
+        live.insert(at, Allocation { len, counted: false });
+        if committed {
+            charge(live, counts, at);
+        }
+    }
+
+    #[test]
+    fn refused_commit_keeps_the_shared_page_and_never_goes_below_zero() {
+        let base = 0x10000;
+        let half = PAGE / 2;
+        for (refused, neighbour) in [(base, base + half), (base + half, base)] {
+            let mut live = BTreeMap::new();
+            let counts = zero_counts();
+            hand_out(&mut live, &counts, refused, half, false);
+            assert!(!live[&refused].counted);
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[1].load(Relaxed), 0);
+            hand_out(&mut live, &counts, neighbour, half, true);
+            assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+            freeing_with(&mut live, &counts, neighbour, |_, _| panic!("shared page still in use"));
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[DECOMMITS].load(Relaxed), 0);
+            let mut decommitted = None;
+            freeing_with(&mut live, &counts, refused, |from, size| decommitted = Some((from, size)));
+            assert_eq!(decommitted, Some((base, PAGE)));
+            assert!(live.is_empty());
+            assert_eq!(counts[0].load(Relaxed), 0);
+            assert_eq!(counts[DECOMMITS].load(Relaxed), 1);
+        }
+    }
+
+    #[test]
+    fn freeing_a_refused_commit_first_keeps_the_neighbours_charge_and_page() {
+        let mut live = BTreeMap::new();
+        let counts = zero_counts();
+        let base = 0x10000;
+        let other = base + PAGE / 2;
+        hand_out(&mut live, &counts, base, PAGE / 2, true);
+        hand_out(&mut live, &counts, other, PAGE, false);
+        let mut freed = Vec::new();
+        freeing_with(&mut live, &counts, other, |from, size| freed.push((from, size)));
+        assert_eq!(freed, [(base + PAGE, PAGE)]);
+        assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+        freeing_with(&mut live, &counts, base, |from, size| freed.push((from, size)));
+        assert_eq!(freed, [(base + PAGE, PAGE), (base, PAGE)]);
+        assert_eq!(counts[0].load(Relaxed), 0);
+    }
+
+    #[test]
+    fn a_live_neighbour_keeps_the_shared_page_until_both_are_freed() {
+        let mut live = BTreeMap::new();
+        let counts = zero_counts();
+        let base = 0x10000;
+        hand_out(&mut live, &counts, base, PAGE / 2, true);
+        hand_out(&mut live, &counts, base + PAGE / 2, PAGE / 2, true);
+        charge(&mut live, &counts, base);
+        assert_eq!(counts[0].load(Relaxed), (PAGE * 2) as u64);
+        assert_eq!(counts[1].load(Relaxed), (PAGE * 2) as u64);
+        let mut decommitted = None;
+        freeing_with(&mut live, &counts, base, |from, size| decommitted = Some((from, size)));
+        assert_eq!(decommitted, None);
+        assert_eq!(counts[0].load(Relaxed), PAGE as u64);
+        freeing_with(&mut live, &counts, base + PAGE / 2, |from, size| decommitted = Some((from, size)));
+        assert_eq!(decommitted, Some((base, PAGE)));
+        assert_eq!(counts[0].load(Relaxed), 0);
+        assert_eq!(counts[1].load(Relaxed), (PAGE * 2) as u64);
+        assert_eq!(counts[DECOMMITS].load(Relaxed), 1);
+    }
 }
