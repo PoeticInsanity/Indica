@@ -5495,7 +5495,7 @@ internal static class Checks {
             case "saveListTheme":
                 Shell.SaveListThemeChecks(home);
                 break;
-            case "saveImportFiles": case "saveImportFolder": case "saveDelete": case "saveRefuse":
+            case "saveImportFiles": case "saveImportFolder": case "saveDelete": case "saveRefuse": case "saveZeroId":
                 SaveChecks.Run(suite,root,home,p);
                 break;
             case "consoleMoments":

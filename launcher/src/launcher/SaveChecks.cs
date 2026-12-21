@@ -75,6 +75,7 @@ internal static class SaveChecks {
             case "saveImportFolder": ImportFolder(root,p,history,active); break;
             case "saveDelete": Delete(root,p,history,active); break;
             case "saveRefuse": Refuse(root,p,history,active); break;
+            case "saveZeroId": ZeroId(root,p,history); break;
             default: throw new ArgumentException(suite);
         }
     }
@@ -128,6 +129,55 @@ internal static class SaveChecks {
         plan.Discard();
         Need(SaveFiles.IsSnapshot(snap.Path),"a snapshot archive recognised");
         Console.WriteLine("saveImportFiles: a version's files, a data blob and its header (manifest made again), an archive of an older save replacing one (said first, snapshot), the same again: nothing");
+    }
+    static void ZeroId(string root,Preferences p,string history) {
+        const string ZeroScid = "00000000-0000-0000-0000-000000000000", OwnScid = "00000000-0000-0000-0000-00007952987a";
+        Func<string,string,string> provider = (under,title) => Path.Combine(under,title,"saves",SaveFiles.User,title == SaveFiles.ZeroTitle ? ZeroScid : OwnScid);
+        Action<string,DateTime> age = (folder,at) => { foreach (var f in Directory.GetFiles(folder,"*",SearchOption.AllDirectories)) File.SetLastWriteTimeUtc(f,at); };
+        string data = p.ActiveData, zero = Path.Combine(data,SaveFiles.ZeroTitle), own = Path.Combine(data,"7952987A");
+        var past = DateTime.UtcNow.AddMinutes(-10);
+        Save(provider(data,SaveFiles.ZeroTitle),"SARC0000","Story",3,4096,1);
+        Save(provider(data,SaveFiles.ZeroTitle),"SARC0001","Older",2,4096,2);
+        age(Path.Combine(zero,"saves"),past);
+        int zeroFiles = Directory.GetFiles(zero,"*",SearchOption.AllDirectories).Length;
+        Need(SaveFiles.List(data).Count == 2 && !SaveFiles.Superseded(zero),"the zero-id saves alone: listed");
+        Save(provider(data,"7952987A"),"SARC0000","Story",3,4096,1);
+        Save(provider(data,"7952987A"),"SARC0001","Older",2,4096,2);
+        Need(SaveFiles.List(data).Count == 4 && !SaveFiles.Superseded(zero),"a copy without the engine's mark: both listed");
+        string mark = Path.Combine(own,SaveFiles.ZeroCopied);
+        File.WriteAllText(mark,"00000000\n2\n");
+        var list = SaveFiles.List(data);
+        Need(SaveFiles.Superseded(zero) && list.Count == 2 && list.All(s => Files.Within(Files.Full(s.Folder),Files.Full(own))),"after the copy: the title's saves only");
+        var providers = SaveFiles.Providers(data);
+        Need(providers.Count == 1 && Files.Names.Equals(Files.Full(providers[0]),Files.Full(provider(data,"7952987A"))),"imports go to the title's saves");
+        Archives.Write(data,history,"abc","manual",null);
+        var kept = SnapshotFiles(root,Archives.History(history).First());
+        Need(kept.Keys.Any(k => k.Contains(SaveFiles.ZeroTitle + "\\saves")) && kept.Keys.Any(k => k.Contains(SaveFiles.ZeroCopied)),"a snapshot keeps every file");
+        string other = Path.Combine(root,"zeroOther","data");
+        Save(provider(other,SaveFiles.ZeroTitle),"SARC0002","Zero only",1,4096,3);
+        Save(provider(other,"7952987A"),"SARC0003","Copied",1,4096,4);
+        age(Path.Combine(other,SaveFiles.ZeroTitle),past);
+        File.WriteAllText(Path.Combine(other,"7952987A",SaveFiles.ZeroCopied),"00000000\n1\n");
+        foreach (var pick in new[]{ other, Path.GetDirectoryName(other) }) {
+            var plan = SaveFiles.Plan(new[]{pick},true,data);
+            Need(plan.Slots.Count == 1 && plan.Slots[0].Key.Name == "SARC0003" && plan.Slots[0].Key.Title == "7952987A","an import from a copied data folder takes the title's saves (" + pick + ")");
+            plan.Discard();
+        }
+        foreach (var pick in new[]{ Path.Combine(other,SaveFiles.ZeroTitle), Path.Combine(other,SaveFiles.ZeroTitle,"saves"), provider(other,SaveFiles.ZeroTitle) })
+            Need(Refused(() => SaveFiles.Plan(new[]{pick},true,data)) == "saveNone","the zero-id folder picked alone after its copy: nothing (" + pick + ")");
+        var source = ForeignSaves.Read(other,data);
+        Need(source != null && source.Slots == 1,"another install's copied saves counted once");
+        string late = Directory.GetFiles(Path.Combine(zero,"saves"),"*",SearchOption.AllDirectories).First();
+        File.SetLastWriteTimeUtc(late,DateTime.UtcNow.AddMinutes(1));
+        Need(!SaveFiles.Superseded(zero) && SaveFiles.List(data).Count == 4,"a zero-id save written after the copy: both listed again");
+        File.SetLastWriteTimeUtc(late,past);
+        Need(SaveFiles.List(data).Count == 2,"back to the title's saves");
+        string aside = Path.Combine(own,"saves.aside");
+        Directory.Move(Path.Combine(own,"saves"),aside);
+        Need(!SaveFiles.Superseded(zero) && SaveFiles.List(data).Count == 2 && SaveFiles.List(data).All(s => Files.Within(Files.Full(s.Folder),Files.Full(zero))),"no saves in the title's folder: the zero-id ones listed");
+        Directory.Move(aside,Path.Combine(own,"saves"));
+        Need(Directory.Exists(zero) && Directory.GetFiles(zero,"*",SearchOption.AllDirectories).Length == zeroFiles,"the zero-id folder never touched");
+        Console.WriteLine("saveZeroId: after the engine's copy of 00000000, the saves list, the import target and folder imports take the title's saves only; a snapshot keeps both; a later zero-id save, or no saves in the title, shows them again; 00000000 never touched");
     }
     static void ImportFolder(string root,Preferences p,string history,string active) {
         Save(active,"SARC0000","Mine",4,4096,1);

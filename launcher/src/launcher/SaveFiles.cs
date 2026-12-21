@@ -104,6 +104,26 @@ internal static class SaveFiles {
         return list.Count >= 2 ? list : null;
     }
     static bool Hex(string name,int length) { return name != null && name.Length == length && name.All(Uri.IsHexDigit); }
+    internal const string ZeroTitle = "00000000", ZeroCopied = "saves-from-00000000.txt";
+    internal static bool Superseded(string title) {
+        try {
+            title = title.TrimEnd('\\','/');
+            if (!Files.Names.Equals(Path.GetFileName(title),ZeroTitle)) return false;
+            string data = Path.GetDirectoryName(title);
+            if (String.IsNullOrEmpty(data) || !Directory.Exists(data)) return false;
+            string saves = Path.Combine(title,"saves");
+            foreach (var other in Directory.GetDirectories(data)) {
+                string name = Path.GetFileName(other);
+                if (!Hex(name,8) || Files.Names.Equals(name,ZeroTitle) || !Directory.Exists(Path.Combine(other,"saves"))) continue;
+                var mark = new FileInfo(Path.Combine(other,ZeroCopied));
+                if (!mark.Exists) continue;
+                if (!Directory.Exists(saves)) return true;
+                DateTime copied = mark.LastWriteTimeUtc;
+                if (!new DirectoryInfo(saves).EnumerateFiles("*",SearchOption.AllDirectories).Any(f => f.LastWriteTimeUtc > copied)) return true;
+            }
+        } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is System.Security.SecurityException)) throw; }
+        return false;
+    }
     static bool VersionName(string name,out long number) {
         number = 0;
         return name.Length > 1 && name.Length <= 19 && name[0] == 'v' && name.Skip(1).All(c => c >= '0' && c <= '9') &&
@@ -302,7 +322,7 @@ internal static class SaveFiles {
         if (!Directory.Exists(data)) return list;
         foreach (var title in Directory.GetDirectories(data)) {
             string saves = Path.Combine(title,"saves");
-            if (!Hex(Path.GetFileName(title),8) || !Directory.Exists(saves)) continue;
+            if (!Hex(Path.GetFileName(title),8) || !Directory.Exists(saves) || Superseded(title)) continue;
             if ((File.GetAttributes(saves) & FileAttributes.ReparsePoint) != 0) continue;
             list.AddRange(Scan(saves,false,false));
         }
@@ -335,10 +355,11 @@ internal static class SaveFiles {
                 StageFiles(picked,plan.Stage);
                 root = plan.Stage;
             }
-            var roots = SavesRoots(root);
+            bool hidden;
+            var roots = SavesRoots(root,out hidden);
             var slots = new List<SaveSlot>();
             if (roots.Count > 0) foreach (var saves in roots) slots.AddRange(Scan(saves,true,false));
-            else slots = Scan(root,true,true);
+            else if (!hidden) slots = Scan(root,true,true);
             if (slots.Count == 0) throw new Problem("saveNone");
             Target(plan,slots,data);
             return plan;
@@ -348,15 +369,19 @@ internal static class SaveFiles {
             plan.Discard(); throw;
         }
     }
-    static List<string> SavesRoots(string root) {
+    static List<string> SavesRoots(string root,out bool hidden) {
+        hidden = false;
         var found = new List<string>();
+        for (var up = new DirectoryInfo(root); up != null; up = up.Parent)
+            if (Superseded(up.FullName)) { hidden = true; return found; }
         var pending = new Stack<KeyValuePair<string,int>>();
         pending.Push(new KeyValuePair<string,int>(root,0));
         while (pending.Count > 0) {
             var top = pending.Pop();
             string name = Path.GetFileName(top.Key), parent = Path.GetDirectoryName(top.Key), saves = Path.Combine(top.Key,"saves");
-            if (Files.Names.Equals(name,"saves") && parent != null && Hex(Path.GetFileName(parent),8)) { found.Add(top.Key); continue; }
+            if (Files.Names.Equals(name,"saves") && parent != null && Hex(Path.GetFileName(parent),8)) { if (Superseded(parent)) hidden = true; else found.Add(top.Key); continue; }
             if (Hex(name,8) && Directory.Exists(saves)) {
+                if (Superseded(top.Key)) { hidden = true; continue; }
                 if ((File.GetAttributes(saves) & FileAttributes.ReparsePoint) != 0) throw new Problem("saveLinked");
                 found.Add(saves); continue;
             }
@@ -445,7 +470,7 @@ internal static class SaveFiles {
     internal static List<string> Providers(string data) {
         var found = new List<KeyValuePair<DateTime,string>>();
         if (!Directory.Exists(data)) return new List<string>();
-        foreach (var title in Directory.GetDirectories(data).Where(t => Hex(Path.GetFileName(t),8))) {
+        foreach (var title in Directory.GetDirectories(data).Where(t => Hex(Path.GetFileName(t),8) && !Superseded(t))) {
             string user = Path.Combine(title,"saves",User);
             if (!Directory.Exists(user)) continue;
             foreach (var config in Directory.GetDirectories(user).Where(c => Decode(Path.GetFileName(c)) != null)) {
