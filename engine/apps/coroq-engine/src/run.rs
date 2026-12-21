@@ -100,8 +100,7 @@ pub fn run(
     let wanted = |dll: &str| title_dll(&resolver.host, dll);
     let title_dir = exe.parent().unwrap_or(Path::new("."));
     let package_dir = cfg.game_dir.as_deref().unwrap_or(title_dir);
-    let manifest_path = package_dir.join("MicrosoftGame.config");
-    let manifest = std::fs::read_to_string(&manifest_path).unwrap_or_default();
+    let (manifest_path, manifest) = read_manifest(package_dir);
     redact_title(exe, cfg.game_dir.as_deref(), Some(&manifest));
     let title = coroq_hle::runtime::Title::from_manifest(&manifest).or_own(&manifest_path, !manifest.is_empty());
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id))?;
@@ -482,6 +481,26 @@ fn series_s_fallback(
 fn diagnostics() {
     coroq_loader::dump_stacks_on_schedule();
     coroq_hle::modules::media::audio::timing_probe();
+}
+
+fn read_manifest(package_dir: &Path) -> (std::path::PathBuf, String) {
+    let Some(path) = coroq_base::manifest::find_title_manifest(package_dir) else {
+        return (package_dir.join(coroq_base::manifest::CONFIG), String::new());
+    };
+    match std::fs::read_to_string(&path) {
+        Ok(text) => {
+            if coroq_base::manifest::is_fallback(&path) {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                println!("manifest       {name} (fallback)");
+                tracing::info!("title manifest: {name} read in place of {}", coroq_base::manifest::CONFIG);
+            }
+            (path, text)
+        }
+        Err(error) => {
+            tracing::warn!(path = %path.display(), %error, "title manifest: the file does not read");
+            (path, String::new())
+        }
+    }
 }
 
 fn redact_title(exe: &Path, game_dir: Option<&Path>, manifest: Option<&str>) {

@@ -175,8 +175,12 @@ pub(crate) fn installed_build() -> std::result::Result<BuildId, String> {
         .ok()
         .and_then(|c| c.game_dir)
         .ok_or("COROQ_GAME_DIR is not set")?;
-    let config = std::fs::read_to_string(game.join("MicrosoftGame.config"))
-        .map_err(|e| format!("the game folder's MicrosoftGame.config does not read ({})", e.kind()))?;
+    let config = coroq_base::manifest::find_title_manifest(&game)
+        .ok_or_else(|| "the game folder holds no MicrosoftGame.config".to_owned())
+        .and_then(|path| {
+            std::fs::read_to_string(path)
+                .map_err(|e| format!("the game folder's MicrosoftGame.config does not read ({})", e.kind()))
+        })?;
     let exe = shipped::title_executable(&config)
         .ok_or("the game folder's MicrosoftGame.config names no executable")?;
     crate::tools::manifest::build_id(&game.join(exe))

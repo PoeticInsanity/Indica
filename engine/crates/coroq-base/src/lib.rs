@@ -8,6 +8,7 @@ pub mod cpu_phase;
 pub mod last_state;
 pub mod names;
 pub mod logging;
+pub mod manifest;
 pub mod out;
 pub mod overlays;
 pub mod policy;

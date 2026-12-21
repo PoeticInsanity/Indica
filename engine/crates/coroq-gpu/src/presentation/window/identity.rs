@@ -26,8 +26,6 @@ use windows::core::{BOOL, PCWSTR};
 
 pub const ENGINE: &str = "Coroq";
 
-const GAME_CONFIG_FILE: &str = "MicrosoftGame.config";
-
 const LOGOS: [&str; 4] = ["Square44x44Logo", "Square150x150Logo", "Square480x480Logo", "StoreLogo"];
 
 const NAME_MOST: usize = 200;
@@ -319,7 +317,7 @@ pub fn read_text(path: &Path) -> String {
 }
 
 fn build_identity(dir: &Path, exe: &Path) -> Identity {
-    let manifest = read_text(&dir.join(GAME_CONFIG_FILE));
+    let manifest = coroq_base::manifest::find_title_manifest(dir).map(|path| read_text(&path)).unwrap_or_default();
     let exe_name = exe.file_name().and_then(|n| n.to_str()).unwrap_or_default();
     let visuals = parse(&manifest, exe_name);
     let languages: Vec<String> = super::language().into_iter().chain(user_languages()).collect();

@@ -226,8 +226,8 @@ pub(crate) fn build_id(exe: &Path) -> Result<BuildId> {
         build.image_guid = cv.guid;
         build.image_age = cv.age;
     }
-    let config = exe.parent().unwrap_or(Path::new(".")).join("MicrosoftGame.config");
-    if let Ok(text) = std::fs::read_to_string(&config) {
+    let config = coroq_base::manifest::find_title_manifest(exe.parent().unwrap_or(Path::new(".")));
+    if let Some(text) = config.and_then(|config| std::fs::read_to_string(config).ok()) {
         build.package = package_version(&text).unwrap_or_default();
     }
     Ok(build)
