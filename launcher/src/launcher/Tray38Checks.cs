@@ -12,7 +12,7 @@ internal sealed partial class Shell {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("tray38: " + what); };
         string home = Path.Combine(root,"tray38"); Directory.CreateDirectory(home);
-        need(TrayGlyph == "" && TrayGlyph != "","an arrow down");
+        need(TrayGlyph != "\uE70D" && TrayGlyph != "\uE70E" && Icons.NameOf(TrayGlyph) != null,"an icon of its own, not the chevron of Details");
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,true);
         Demo.Fill(p);
@@ -31,7 +31,7 @@ internal sealed partial class Shell {
             need(l.T("warmTrayAction") != "warmTrayAction" && l.T("warmTrayAction").Length > 0,code + ": tray label");
             need(l.T("warmToTrayTip") != "warmToTrayTip" && l.T("warmToTrayTip").Length > l.T("warmToTray").Length && (code == "en" || l.T("warmToTrayTip") != tip),code + ": the tip's words");
         }
-        Console.WriteLine("tray38: the tray button is an arrow down with a tip that says where it goes, 7 languages");
+        Console.WriteLine("tray38: the tray button has its own icon and a tip that says where it goes, " + Locale.Codes.Length + " languages");
     }
 }
 }

@@ -204,7 +204,7 @@ internal sealed partial class Shell {
     }
     int WorkersFor(bool full,bool waited) { return RunWorkers(Precompile.Intensity(prefs.warmMode),full,waited,Environment.ProcessorCount); }
     internal static bool TrayLabel { get { return Product.Enabled("COROQ_TRAY_LABEL"); } }
-    internal const string TrayGlyph = "\uE70D";
+    internal const string TrayGlyph = "\uE73F";
     UIElement WarmModeChoice() {
         return Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
