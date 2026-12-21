@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 pub type HRESULT = i32;
 pub const S_OK: HRESULT = 0;
@@ -121,7 +121,7 @@ pub(crate) fn release_boxed_held<T, G>(this: This, hold: impl FnOnce() -> G) -> 
     match refs.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1)) {
         Ok(1) => {
             let held = hold();
-            lock_private_data().retain(|&(object, _), _| object != this as usize);
+            forget_private_data(this as usize);
             drop(unsafe { Box::from_raw(this.cast_mut().cast::<T>()) });
             drop(held);
             0
@@ -131,10 +131,32 @@ pub(crate) fn release_boxed_held<T, G>(this: This, hold: impl FnOnce() -> G) -> 
     }
 }
 
-static PRIVATE_DATA: Mutex<BTreeMap<(usize, Iid), Vec<u8>>> = Mutex::new(BTreeMap::new());
+type PrivateData = BTreeMap<(usize, Iid), Vec<u8>>;
 
-fn lock_private_data() -> std::sync::MutexGuard<'static, BTreeMap<(usize, Iid), Vec<u8>>> {
+static PRIVATE_DATA: Mutex<PrivateData> = Mutex::new(BTreeMap::new());
+
+static PRIVATE_DATA_HELD: AtomicUsize = AtomicUsize::new(0);
+
+fn lock_private_data() -> std::sync::MutexGuard<'static, PrivateData> {
     PRIVATE_DATA.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn no_private_data() -> bool {
+    PRIVATE_DATA_HELD.load(Ordering::Acquire) == 0
+}
+
+fn forget_private_data(object: usize) {
+    if !no_private_data() {
+        forget_private_data_in(&mut lock_private_data(), &PRIVATE_DATA_HELD, object);
+    }
+}
+
+fn forget_private_data_in(data: &mut PrivateData, held: &AtomicUsize, object: usize) {
+    let ids = (object, [0; 16])..=(object, [u8::MAX; 16]);
+    while let Some(key) = data.range(ids.clone()).next().map(|(&key, _)| key) {
+        data.remove(&key);
+    }
+    held.store(data.len(), Ordering::Release);
 }
 
 extern "system" fn get_private_data(
@@ -146,6 +168,10 @@ extern "system" fn get_private_data(
     let (Some(id), Some(size)) = (unsafe { (id.as_ref(), size.as_mut()) }) else {
         return E_INVALIDARG;
     };
+    if no_private_data() {
+        *size = 0;
+        return NOT_FOUND;
+    }
     let map = lock_private_data();
     let Some(value) = map.get(&(this as usize, *id)) else {
         *size = 0;
@@ -179,6 +205,7 @@ extern "system" fn set_private_data(
         let value = unsafe { std::slice::from_raw_parts(data, size as usize) };
         map.insert((this as usize, id), value.to_vec());
     }
+    PRIVATE_DATA_HELD.store(map.len(), Ordering::Release);
     S_OK
 }
 
@@ -333,4 +360,83 @@ pub(crate) const fn missing_table<const KIND: usize, const N: usize>() -> [*cons
     table[1] = add_ref as *const ();
     table[2] = release as *const ();
     table
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[repr(C)]
+    struct Boxed {
+        header: Object,
+    }
+
+    static TABLE: Table<3> =
+        Table([std::ptr::null(), add_ref as *const (), release_boxed::<Boxed> as *const ()]);
+
+    fn boxed() -> This {
+        let object: This = Box::into_raw(Box::new(Boxed { header: Object::new(&TABLE) })).cast();
+        add_ref(object);
+        object
+    }
+
+    #[test]
+    fn a_released_object_takes_only_its_own_range_out_of_the_table() {
+        let (first, middle, last) = ([0; 16], [0x5a; 16], [u8::MAX; 16]);
+        let mut data = PrivateData::from([
+            ((0x1000, first), vec![1]),
+            ((0x1000, middle), vec![2, 3]),
+            ((0x1000, last), vec![4]),
+            ((0x0fff, last), vec![8]),
+            ((0x2000, first), vec![9]),
+        ]);
+        let held = AtomicUsize::new(data.len());
+        forget_private_data_in(&mut data, &held, 0x1500);
+        assert_eq!((data.len(), held.load(Ordering::Acquire)), (5, 5));
+        forget_private_data_in(&mut data, &held, 0x1000);
+        assert_eq!(data.keys().copied().collect::<Vec<_>>(), [(0x0fff, last), (0x2000, first)]);
+        assert_eq!(held.load(Ordering::Acquire), 2);
+        forget_private_data_in(&mut data, &held, 0x0fff);
+        forget_private_data_in(&mut data, &held, 0x2000);
+        assert_eq!((data.len(), held.load(Ordering::Acquire)), (0, 0));
+    }
+
+    #[test]
+    fn private_data_is_read_back_until_its_object_is_released() {
+        let one = guid(0x1111_2222, 0x3333, 0x4444, [1, 2, 3, 4, 5, 6, 7, 8]);
+        let two = guid(0x5555_6666, 0x7777, 0x8888, [8, 7, 6, 5, 4, 3, 2, 1]);
+        let (a, b) = (boxed(), boxed());
+        let set = |object, id: &Iid, bytes: &[u8]| set_private_data(object, id, bytes.len() as u32, bytes.as_ptr());
+        assert_eq!(set(a, &one, &[10, 20, 30]), S_OK);
+        assert_eq!(set(a, &two, &[40, 50]), S_OK);
+        assert_eq!(set(b, &one, &[60, 70]), S_OK);
+
+        let mut size = 0;
+        assert_eq!(get_private_data(a, &one, &mut size, std::ptr::null_mut()), S_OK);
+        assert_eq!(size, 3);
+        let mut bytes = [0; 3];
+        size = 2;
+        assert_eq!(get_private_data(a, &one, &mut size, bytes.as_mut_ptr()), MORE_DATA);
+        assert_eq!((size, bytes), (3, [0; 3]));
+        assert_eq!(get_private_data(a, &one, &mut size, bytes.as_mut_ptr()), S_OK);
+        assert_eq!(bytes, [10, 20, 30]);
+
+        let released = a as usize;
+        assert_eq!(release_boxed::<Boxed>(a), 0);
+        assert!(!lock_private_data().contains_key(&(released, one)));
+        assert!(!lock_private_data().contains_key(&(released, two)));
+        size = 2;
+        assert_eq!(get_private_data(b, &one, &mut size, bytes.as_mut_ptr()), S_OK);
+        assert_eq!(bytes[..2], [60, 70]);
+
+        assert_eq!(set_private_data(b, &one, 0, std::ptr::null()), S_OK);
+        {
+            let data = lock_private_data();
+            assert_eq!(PRIVATE_DATA_HELD.load(Ordering::Acquire), data.len());
+        }
+        size = 16;
+        assert_eq!(get_private_data(b, &one, &mut size, std::ptr::null_mut()), NOT_FOUND);
+        assert_eq!(size, 0);
+        assert_eq!(release_boxed::<Boxed>(b), 0);
+    }
 }
