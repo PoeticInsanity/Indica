@@ -87,11 +87,12 @@ Section "Install" SecInstall
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "EstimatedSize" $0
 
-  ; Start Menu and Desktop shortcuts.
+  ; Start Menu keeps a plain launcher link; Desktop launches straight into the
+  ; game with the Indica icon, matching the launcher's upgraded quick-play link.
   CreateDirectory "$SMPROGRAMS\${APP_NAME}"
   CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\Indica Launcher.exe" "" "$INSTDIR\Indica.ico" 0
   CreateShortCut "$SMPROGRAMS\${APP_NAME}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\Indica Launcher.exe" "" "$INSTDIR\Indica.ico" 0
+  CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\Indica Launcher.exe" "--play" "$INSTDIR\Indica.ico" 0 SW_SHOWNORMAL "" "Indica - Purple Haze - Poetic Insanity"
 SectionEnd
 
 Section "Uninstall"
