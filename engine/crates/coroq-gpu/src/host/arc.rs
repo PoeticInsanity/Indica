@@ -97,8 +97,10 @@ pub(crate) fn before_indirect(
     (POLICY.get()?.sync && (counted || (compute && !structures))).then_some(ORDER_ALL)
 }
 
-pub(crate) fn after_dispatch(hash: &str) -> Option<GlobalBarrier> {
-    (POLICY.get()?.sync && hash == "741447eb077ae6d3").then_some(ORDER_ALL)
+pub(crate) const ORDERED_AFTER: &str = "741447eb077ae6d3";
+
+pub(crate) fn after_dispatch() -> Option<GlobalBarrier> {
+    POLICY.get()?.sync.then_some(ORDER_ALL)
 }
 
 pub(super) fn upload_failed(device: &ID3D12Device) {

@@ -4,7 +4,6 @@
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use coroq_shader::RootType;
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_COMMAND_SIGNATURE_DESC, D3D12_INDIRECT_ARGUMENT_DESC, D3D12_INDIRECT_ARGUMENT_TYPE,
     ID3D12CommandSignature, ID3D12Resource, ID3D12RootSignature,
@@ -14,23 +13,22 @@ use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
+use crate::pipeline::host::Named;
 
 use super::memo::Asker;
 use super::{RECTANGLES, State};
 
-const WINDOW_CULL: &str = "a1f6cdf8874960a9";
-
 #[inline]
-pub(super) fn window_cull_before(hash: &str) -> Option<crate::submission::barriers::GlobalBarrier> {
-    if hash != WINDOW_CULL {
+pub(super) fn window_cull_before(named: Named) -> Option<crate::submission::barriers::GlobalBarrier> {
+    if !named.is(Named::WINDOW_CULL) {
         return None;
     }
     window_cull_prepare(crate::pipeline::window_emissives())
 }
 
 #[inline]
-pub(super) fn window_cull_order(hash: &str) -> Option<crate::submission::barriers::GlobalBarrier> {
-    if hash != WINDOW_CULL {
+pub(super) fn window_cull_order(named: Named) -> Option<crate::submission::barriers::GlobalBarrier> {
+    if !named.is(Named::WINDOW_CULL) {
         return None;
     }
     window_cull_barrier(crate::pipeline::window_emissives())
@@ -67,8 +65,8 @@ mod window_cull_tests {
         assert_eq!(barrier.sync, [SYNC_COMPUTE_SHADING, SYNC_ALL]);
         assert_eq!(barrier.access, [ACCESS_UNORDERED_ACCESS, ACCESS_COMMON]);
         assert!(window_cull_barrier(false).is_none());
-        assert!(window_cull_order("577248728544d74b").is_none());
-        assert!(window_cull_order("").is_none());
+        assert!(window_cull_order(Named::default()).is_none());
+        assert!(window_cull_order(Named::HAIR_RESOLVE).is_none());
     }
 
     #[test]
@@ -77,7 +75,7 @@ mod window_cull_tests {
         assert_eq!(barrier.sync, [SYNC_ALL, SYNC_COMPUTE_SHADING]);
         assert_eq!(barrier.access, [ACCESS_COMMON, ACCESS_COMMON]);
         assert!(window_cull_prepare(false).is_none());
-        assert!(window_cull_before("577248728544d74b").is_none());
+        assert!(window_cull_before(Named::default()).is_none());
     }
 }
 
@@ -87,12 +85,8 @@ impl State {
         if kind != DISPATCH || max != 1 || counted || crate::pipeline::is_skipped(self.pipeline as This) {
             return false;
         }
-        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
-            return false;
-        };
-        p.compute
-            && locate_group_base(&p).is_some()
-            && p.stages.first().is_some_and(|stage| crate::submission::indirect::bounded(stage.shader.hash.as_str()).is_none())
+        crate::pipeline::host_pipeline(self.pipeline as This)
+            .is_some_and(|p| p.dispatch.group_base.is_some() && p.dispatch.bound.is_none())
     }
 
     pub(crate) fn execute_indirect(
@@ -176,7 +170,7 @@ impl State {
         let water = if kind == DISPATCH && max == 1 && count.is_none() {
             let records = super::water::Records { buffer_start, address: arguments, bytes: len };
             self.water_arguments(p, &records, args.span())
-                .filter(|r| !r.needs_split || locate_group_base(p).is_some())
+                .filter(|r| !r.needs_split || p.dispatch.group_base.is_some())
         } else {
             None
         };
@@ -190,13 +184,12 @@ impl State {
         };
         let offset = args.offset(arguments);
         let based = if kind == DISPATCH && max == 1 && count.is_none() {
-            locate_group_base(p)
+            p.dispatch.group_base
         } else {
             None
         };
         let exempt = based
-            .and(p.stages.first())
-            .and_then(|stage| crate::submission::indirect::bounded(stage.shader.hash.as_str()))
+            .and(p.dispatch.bound)
             .filter(|_| !water.as_ref().is_some_and(|r| r.needs_split));
         let parts = based
             .filter(|_| exempt.is_none())
@@ -238,9 +231,9 @@ impl State {
             };
             let unclamped = parts.is_none() && guarded.is_none();
             let bounded = if parts.is_some() {
-                let hash = p.stages.first().map_or("", |stage| stage.shader.hash.as_str());
+                let flags = p.dispatch.split_flags;
                 let read_by = |before: &HostList| args.refresh(before, arguments, len, Ask::sized(Who::Indirect, len));
-                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, hash, &read_by)
+                crate::submission::indirect::clamp_into_parts(list, (&args.buffer, offset), split, flags, &read_by)
                     .map(|(scratch, at)| (std::borrow::Cow::Owned(scratch), at))
             } else if let Some((scratch, at)) = guarded {
                 Some((std::borrow::Cow::Owned(scratch), at))
@@ -270,8 +263,13 @@ impl State {
             DRAW | INDEXED => self.prepare(list, kind == INDEXED),
             MESH => self.prepare_raster(list, false, true),
             DISPATCH => {
-                self.note_hair_tables(p);
-                hair.bind(|| self.bind(list, p, true)) && (!self.reflection_hits(list, p) || self.bind(list, p, true))
+                if p.dispatch.named.is(Named::HAIR_RESOLVE) {
+                    self.note_hair_tables(p);
+                }
+                hair.bind(|| self.bind(list, p, true))
+                    && (!p.dispatch.named.is(Named::REFLECTION_HITS)
+                        || !self.reflection_hits(list, p)
+                        || self.bind(list, p, true))
             }
             _ => false,
         };
@@ -282,7 +280,7 @@ impl State {
         let order = p
             .stages
             .first()
-            .filter(|_| kind == DISPATCH)
+            .filter(|_| kind == DISPATCH && p.dispatch.named.is(Named::FAR_GATHER))
             .map(|stage| {
                 crate::raytracing::irradiance::prepare(
                     list,
@@ -295,7 +293,7 @@ impl State {
             list.list7.global_barrier(barrier);
         }
         if kind == DISPATCH
-            && let Some(barrier) = p.stages.first().and_then(|stage| window_cull_before(&stage.shader.hash))
+            && let Some(barrier) = window_cull_before(p.dispatch.named)
         {
             list.list7.global_barrier(barrier);
         }
@@ -368,7 +366,7 @@ impl State {
             list.list7.global_barrier(barrier);
         }
         if kind == DISPATCH
-            && let Some(barrier) = p.stages.first().and_then(|stage| window_cull_order(&stage.shader.hash))
+            && let Some(barrier) = window_cull_order(p.dispatch.named)
         {
             list.list7.global_barrier(barrier);
         }
@@ -488,14 +486,6 @@ pub(super) fn split_report(frames: f64) {
         over as f64 / frames,
         if over == 0 { "none".to_owned() } else { format!("{tag:08x}") },
     );
-}
-
-pub(super) fn locate_group_base(p: &crate::pipeline::host::HostPipeline) -> Option<(u32, u32)> {
-    let stage = p.stages.first().filter(|_| p.compute)?;
-    let (param, _) = stage.user_data?;
-    let base = RootType::Other(coroq_shader::emit::USER_GROUP_BASE);
-    let word = stage.translated().host.user_data.iter().find(|u| u.root == base)?;
-    Some((param, word.index))
 }
 
 fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {

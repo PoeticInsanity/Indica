@@ -95,7 +95,7 @@ fn recovery_requested() -> bool {
     })
 }
 
-fn live_gather(hash: &str, traces: bool) -> bool {
+pub(crate) fn live_gather(hash: &str, traces: bool) -> bool {
     traces && matches!(hash, PRIMARY_WITH_FAR | GATHER_WITH_FAR)
 }
 

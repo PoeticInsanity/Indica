@@ -16,6 +16,7 @@ use crate::host::host;
 mod amd_roots;
 mod depth_bias;
 mod depth_only;
+mod dispatch_plan;
 mod fp16_exports;
 mod lean;
 mod mesh_prune;
@@ -25,6 +26,7 @@ mod rr_sibling;
 mod wave_pin;
 pub(crate) mod zero_word;
 
+pub(crate) use dispatch_plan::{DispatchPlan, Named};
 use lean::{LeanStages, retry_lean};
 pub(crate) use promoted::PROMOTED_STAGE_MAX_TABLES;
 
@@ -549,6 +551,7 @@ pub(crate) struct HostPipeline {
     pub(crate) mesh: bool,
     pub(crate) pso: ID3D12PipelineState,
     pub(crate) root: ID3D12RootSignature,
+    pub(crate) dispatch: DispatchPlan,
     pub(crate) stages: Vec<Stage>,
     pub(crate) slots: u32,
     pub(crate) inputs: Vec<Input>,
@@ -1001,6 +1004,7 @@ impl HostPipeline {
                 mesh: false,
                 pso,
                 root,
+                dispatch: DispatchPlan::of(&bound[0]),
                 stages: bound,
                 name: format!("{shaders:?}"),
                 slots: 0,
@@ -1063,6 +1067,7 @@ impl HostPipeline {
                 mesh: true,
                 pso,
                 root,
+                dispatch: DispatchPlan::default(),
                 stages: bound,
                 name: format!("{shaders:?}"),
                 slots: 0,
@@ -1181,6 +1186,7 @@ impl HostPipeline {
             mesh: false,
             pso,
             root,
+            dispatch: DispatchPlan::default(),
             stages: bound,
             name: format!("{shaders:?}"),
             slots: g.slots(),

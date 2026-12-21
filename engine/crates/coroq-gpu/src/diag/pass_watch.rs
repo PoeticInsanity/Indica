@@ -146,6 +146,13 @@ fn watch() -> Option<&'static Watch> {
         .as_ref()
 }
 
+pub(crate) fn watches(hash: &str) -> bool {
+    watch().is_some_and(|watch| {
+        let tally = watch.tally.lock().unwrap_or_else(|e| e.into_inner());
+        u64::from_str_radix(hash, 16).is_ok_and(|hash| tally.programs.contains(&hash))
+    })
+}
+
 pub(crate) fn note_dispatch(hash: &str) {
     let Some(watch) = watch() else { return };
     if let Ok(hash) = u64::from_str_radix(hash, 16) {

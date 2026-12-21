@@ -15,9 +15,8 @@ use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
-use crate::pipeline::host::HostPipeline;
+use crate::pipeline::host::{HostPipeline, Named};
 
-use super::indirect::locate_group_base;
 #[cfg(feature = "diagnostics")]
 use super::listing::dropped;
 use super::memo::Asker;
@@ -317,18 +316,25 @@ impl State {
         if crate::presentation::upscale::raw_shadows::armed() && self.raw_chains.skip_pipeline(p) {
             return;
         }
-        self.note_hair_tables(p);
+        let named = p.dispatch.named;
+        if named.is(Named::HAIR_RESOLVE) {
+            self.note_hair_tables(p);
+        }
         if !hair.bind(|| self.bind(list, p, true)) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        if self.reflection_hits(list, p) && !self.bind(list, p, true) {
+        if named.is(Named::REFLECTION_HITS) && self.reflection_hits(list, p) && !self.bind(list, p, true) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
         if let Some(stage) = p.stages.first() {
-            crate::diag::pass_watch::note_dispatch(&stage.shader.hash);
-            crate::host::arc::exposure::before_dispatch(list, &stage.shader.hash);
+            if named.is(Named::WATCHED) {
+                crate::diag::pass_watch::note_dispatch(&stage.shader.hash);
+            }
+            if named.is(Named::EXPOSURE) {
+                crate::host::arc::exposure::before_dispatch(list, &stage.shader.hash);
+            }
         }
         let asked = [x, y, z];
         let [x, y, z] = if threads { threads_to_groups(p, asked, &mut hair) } else { asked };
@@ -337,7 +343,7 @@ impl State {
             let all = |n: [u32; 3]| n.into_iter().map(u64::from).fold(1, u64::saturating_mul);
             crate::submission::list::note_dispatch_x(all(asked), all([x, y, z]));
         }
-        let group_base = locate_group_base(p);
+        let group_base = p.dispatch.group_base;
         let groups = [x, y, z];
         let ([x, y, z], cut) = clamp_direct_dispatch(groups, group_base.is_some());
         if cut {
@@ -356,7 +362,7 @@ impl State {
         let op = crate::diag::capture::current_op_line();
         #[cfg(feature = "diagnostics")]
         let recorded = self.record_pass_inputs(list, true, || format!("dispatch {x}x{y}x{z}"));
-        if let Some(barrier) = p.stages.first().and_then(|stage| super::indirect::window_cull_before(&stage.shader.hash)) {
+        if let Some(barrier) = super::indirect::window_cull_before(named) {
             list.list7.global_barrier(barrier);
         }
         match group_base {
@@ -375,20 +381,16 @@ impl State {
                 }
             }
         }
-        if let Some(barrier) = p
-            .stages
-            .first()
-            .and_then(|stage| crate::host::arc::after_dispatch(&stage.shader.hash))
+        if named.is(Named::ARC_ORDER)
+            && let Some(barrier) = crate::host::arc::after_dispatch()
         {
             list.list7.global_barrier(barrier);
         }
-        if let Some(barrier) = p.stages.first().and_then(|stage| super::indirect::window_cull_order(&stage.shader.hash)) {
+        if let Some(barrier) = super::indirect::window_cull_order(named) {
             list.list7.global_barrier(barrier);
         }
-        if let Some(word) = p
-            .stages
-            .first()
-            .and_then(|stage| crate::raytracing::absent::uniform_light(&stage.shader.hash))
+        if named.is(Named::RAYLESS_LIGHT)
+            && let Some(word) = crate::raytracing::absent::uniform_light()
         {
             self.rayless_light(list, word);
         }

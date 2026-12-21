@@ -231,8 +231,8 @@ fn parse_level(value: Option<&str>) -> Option<f32> {
     }
 }
 
-pub(crate) fn uniform_light(hash: &str) -> Option<u32> {
-    if !walks_left_out() || !hash.eq_ignore_ascii_case(RESOLVE) {
+pub(crate) fn uniform_light() -> Option<u32> {
+    if !walks_left_out() {
         return None;
     }
     light_level().map(|level| light_word(level, sky_share()))

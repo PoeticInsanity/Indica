@@ -34,6 +34,10 @@ thread_local! {
     pub(crate) static TEST_ON: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
+pub(crate) fn waited_for(hash: &str) -> bool {
+    [SUMS, METERS].iter().any(|program| hash.eq_ignore_ascii_case(program))
+}
+
 fn waits_for(hash: &str, flush: bool) -> &'static [GlobalBarrier] {
     if hash.eq_ignore_ascii_case(SUMS) {
         if flush { &[FLUSH, WAIT] } else { &[WAIT] }

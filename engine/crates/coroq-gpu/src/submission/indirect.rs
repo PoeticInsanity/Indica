@@ -483,7 +483,7 @@ pub(crate) fn clamp_into_parts(
     list: &HostList,
     src: (&ID3D12Resource, u64),
     parts: u32,
-    hash: &str,
+    flags: u32,
     read_by: &dyn Fn(&HostList),
 ) -> Option<(ID3D12Resource, u64)> {
     let spec = (2, 12, 1);
@@ -495,7 +495,7 @@ pub(crate) fn clamp_into_parts(
         && let Some((dst, at)) = list.indirect_slot(bytes)
     {
         read_by(before);
-        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, split_flags(hash));
+        let recorded = encode_clamp(c, before, (&dst, at), budget, src, None, spec, flags);
         if recorded {
             group::clamped(list);
         }
@@ -503,10 +503,10 @@ pub(crate) fn clamp_into_parts(
     }
     let budget = list.budget()?;
     let (dst, at) = list.indirect_slot(bytes)?;
-    clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, split_flags(hash)).then_some((dst, at))
+    clamp_with_barrier(list, c, (&dst, at), budget, src, None, spec, flags).then_some((dst, at))
 }
 
-fn split_flags(hash: &str) -> u32 {
+pub(crate) fn split_flags(hash: &str) -> u32 {
     if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() { FLAG_IN_PARTS | FLAG_SPLIT_2D } else { FLAG_IN_PARTS }
 }
 
@@ -849,6 +849,22 @@ mod tests {
             assert!(OVER.binary_search(&h).is_err(), "{h}");
             assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
         }
+    }
+
+    #[test]
+    fn a_program_runs_in_parts_only_when_its_records_may_pass_the_limit() {
+        for &hash in OVER.iter().chain(OVER_UHD).chain(&SPLIT_2D_PROGRAMS) {
+            assert_eq!(bounded(hash), None, "{hash}");
+        }
+        for &(hash, bound) in BOUNDED {
+            assert_eq!(bounded(hash), Some(bound), "{hash}");
+            assert_eq!(split_flags(hash), FLAG_IN_PARTS, "{hash}");
+        }
+        for hash in ["", "unknown", "a1f6cdf8874960a9"] {
+            assert_eq!(bounded(hash), Some(Bound::Unread), "{hash}");
+        }
+        assert_eq!(split_flags(SPLIT_2D_PROGRAMS[0]), FLAG_IN_PARTS | FLAG_SPLIT_2D);
+        assert_eq!(split_flags(OVER[0]), FLAG_IN_PARTS);
     }
 
     #[test]
