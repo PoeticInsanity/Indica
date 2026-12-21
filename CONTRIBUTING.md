@@ -226,3 +226,23 @@ releases without a suffix go to the stable channel.
    (Ed25519 and ML-DSA-65). The launcher refuses an update that is not signed. The keys never enter the repository.
 7. **Tag and publish.** Tag the release commit on `main` as `vX.Y.Z` (annotated; signed by the maintainer who
    publishes), then publish the forge release with the packages, their SHA-256 sums and the release notes.
+8. **Online update.** Attach the release's update files to the forge release: `Coroq-X.Y.Z-update.zip`, which holds
+   every file of the portable package at its path, and `coroq-update.json`, the signed update information. The latter
+   is a JSON object whose `payload` is the Base64 of the update manifest (format 1: `product`, `channel`, `version`,
+   `sequence`, `published`, `expires`, `rollout`, then each file's `path`, `size`, `sha256` and `blob_size`, and the
+   `package` with its `path`, `size` and `sha256`), and whose `signatures` hold the `k1` Ed25519 signature of the
+   payload and the `pq1` signature of `kvupd-pq1\0` followed by the payload. Files over 95 MB are refused by the
+   forge's proxy: they go to the `downloads` branch under `vX.Y.Z/` and become external assets pointing at their
+   `raw/branch/downloads/vX.Y.Z/` URL. Attach `coroq-update.json` last.
+
+The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
+window comes back (at most once a minute). Each channel reads these releases:
+
+| Launcher channel | Forge request | Releases taken | Manifest `channel` |
+| --- | --- | --- | --- |
+| stable | `releases/latest` | not marked as pre-release, tag `vX.Y.Z` | `stable` |
+| beta, or a stable build whose player chose the preview channel | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z` | `beta` for those pre-releases |
+| testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` | `testers` for those |
+
+The highest release above the running version wins. Its manifest must name the channel its release belongs to, carry
+both signatures, be unexpired, and list files that match the package; anything else is refused and nothing is staged.

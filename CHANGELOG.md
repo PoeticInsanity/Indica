@@ -8,7 +8,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- **Launcher:** Automatic updates from the releases of the Coroq repository on `git.gtahub.st`. The launcher checks at
+  start, every 10 minutes while it runs, the tray included, and when its window comes back, at most once a minute;
+  Settings › Updates has **Check now**. Each check is one GET of the release information. A newer release is
+  downloaded in the background, resumed if it was cut, and staged only when its update information carries both the
+  `k1` and the `pq1` signatures and every file matches them; the launcher then offers to restart, and installs once
+  the game is closed. **Check for updates automatically** turns the checks off, `COROQ_LAUNCHER_UPDATES=0` turns the
+  feature off entirely, and `COROQ_UPDATE_SOURCE` points the check at another forge for tests. A release that cannot
+  be read without signing in is taken as no update, quietly.
 
 ## [1.2.8] - 2026-12-21
 
