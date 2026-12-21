@@ -57,14 +57,14 @@ Les valeurs que le lanceur choisit pour chaque carte : [Réglages conseillés](r
 
 ## Les PC de 16 Go de mémoire
 
-La vérification du PC (Paramètres › Matériel) a deux lignes pour eux.
+La vérification de ce PC (dans les Paramètres) a deux lignes pour eux.
 
-- **Mémoire système** : sous 16 Gio, « Mémoire système faible. 16 Gio de RAM sont recommandés pour le chargement. »
-- **Mémoire virtuelle** : « Jusqu'à … (RAM et fichier d'échange) ; une partie demande environ … ». Une partie demande environ 26 Go plus la mémoire de la carte (16 Go au plus), et au moins la RAM plus la mémoire de la carte plus 8 Go. Avec 16 Go de RAM et une carte de 8 Go : environ 34 Go, donc un fichier d'échange d'au moins 18 432 Mo.
+- **Mémoire système** : sous 16 Go, « Peu de mémoire. 16 Go de RAM sont recommandés. »
+- **Mémoire pour le jeu** : « 34 Go nécessaires, gérés par Windows », ou ce qui est libre quand le fichier d'échange a une taille fixe. Le chiffre compte la RAM et le fichier d'échange ensemble. Il vient des plus grosses parties mesurées avec une carte de 16 Go.
 
-Sous ce qu'une partie demande, Windows peut refuser de la mémoire et le jeu s'arrête, souvent pendant un chargement (code de sortie 6). La ligne dit alors quoi changer dans votre cas : pas de fichier d'échange, une taille fixe trop petite, un lecteur trop plein pour qu'il grandisse, ou le plafond de Windows. Le chemin : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier. Windows accepte le fichier d'échange sur n'importe quel lecteur.
+Quand Windows n'a plus de mémoire à donner, le jeu s'arrête, souvent pendant un chargement (code de sortie 6). Fermez les applications inutilisées et laissez Windows gérer le fichier d'échange : la ligne a un bouton pour cela quand la taille est fixe. À la main : Démarrer › tapez « Afficher les paramètres avancés du système » › Performances : Paramètres › Avancé › Mémoire virtuelle : Modifier › « Gestion automatique du fichier d'échange pour les lecteurs », puis redémarrez le PC.
 
-Avant **Jouer**, la même vérification affiche « Windows risque de manquer de mémoire », avec **Jouer quand même**. Une fois que vous avez joué quand même, elle ne redemande plus tant que le lanceur reste ouvert.
+Avant **Jouer**, la même vérification affiche « Windows risque de manquer de mémoire » et propose **Continuer quand même**. Elle ne redemande plus tant que le lanceur reste ouvert.
 
 ## Pilote graphique
 

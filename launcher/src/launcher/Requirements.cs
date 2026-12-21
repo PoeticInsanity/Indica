@@ -16,6 +16,8 @@ internal sealed class HardwareCheck {
     internal string Copy;
     internal CheckState State;
     internal string Brand, Shown;
+    internal CheckGroup Group;
+    internal CheckFix Fix;
 }
 
 internal static class Requirements {

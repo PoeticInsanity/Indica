@@ -9,7 +9,8 @@ internal static class CommitAdvice {
     internal const string Switch = "COROQ_PAGEFILE_MARGIN";
     internal const string HeadroomSwitch = "COROQ_PAGEFILE_HEADROOM";
     internal const string LargeFile = "pageFileLarge";
-    const long SessionBytes = 31L << 30;
+    internal const int SessionGiB = 34;
+    internal const long SessionBytes = (long)SessionGiB << 30;
     const long MaxPageBytes = 32L << 30;
     const long ExcessBytes = 24L << 30;
 
@@ -55,6 +56,11 @@ internal static class CommitAdvice {
         return total == 0 ? (long?)null : total;
     }
 
+    internal static HardwareCheck Now(Locale locale) {
+        long ram, limit, available;
+        return HardwareProbe.CommitLimit(out ram,out limit,out available) ? Check(ram,limit,available,Requirements.PagingFiles(),locale) : null;
+    }
+
     internal static bool Warns(HardwareCheck row) {
         return row != null && row.State == CheckState.Warn;
     }
@@ -65,27 +71,20 @@ internal static class CommitAdvice {
         if (!fixedBytes.HasValue) return null;
         var row = new HardwareCheck { Key = "commit", Glyph = "\uE964", Label = locale.T("checkCommit"), State = CheckState.Ok };
         if (fixedBytes == 0) {
-            row.Value = locale.T("commitManaged");
+            row.Value = locale.T("commitManaged",SessionGiB);
             return row;
         }
         if (!Valid(ram,limit,available)) return null;
+        row.Value = locale.T("commitRoom",SessionGiB,available >> 30);
         if (HeadroomOnly) {
-            if (!Short(available)) {
-                row.Value = locale.T("commitFixedOk");
-                return row;
-            }
-            row.Value = locale.T("commitRoomShort");
+            if (!Short(available)) return row;
         } else {
             if (ram > Int64.MaxValue - MaxPageBytes || limit > Int64.MaxValue - SessionBytes) return null;
             long need = Math.Min(limit - available + SessionBytes,ram + MaxPageBytes);
-            if (limit < need) {
-                row.Value = locale.T("commitRoomShort");
-            } else if (fixedBytes.Value - Math.Max(0,need - ram) >= ExcessBytes) {
+            if (limit >= need) {
+                if (fixedBytes.Value - Math.Max(0,need - ram) < ExcessBytes) return row;
                 row.Key = LargeFile;
                 row.Value = locale.T("commitLarge");
-            } else {
-                row.Value = locale.T("commitRoomOk");
-                return row;
             }
         }
         row.State = CheckState.Warn;

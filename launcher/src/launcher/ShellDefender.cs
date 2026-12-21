@@ -30,6 +30,7 @@ internal sealed partial class Shell {
                 Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate {
                     bool changed = defenderState != read;
                     defenderState = read; defenderReadAt = DateTime.UtcNow; defenderReading = false;
+                    if (changed) SayChecks();
                     if (changed && page == "settings" && section == "storage") RefreshSection();
                 }); }));
             });

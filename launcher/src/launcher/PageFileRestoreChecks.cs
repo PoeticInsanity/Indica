@@ -37,12 +37,12 @@ internal static class PageFileRestoreChecks {
             return 0;
         };
         var ample = new[]{@"C:\pagefile.sys 32768 32768"};
-        foreach (long? margin in new long?[]{null,-1,31L << 30,51L << 30}) {
+        foreach (long? margin in new long?[]{null,-1,CommitAdvice.SessionBytes,51L << 30}) {
             Need(PageFileRestore.Notice(ample,false,margin) == PageFileNotice.None,"no warning with enough or unknown headroom");
             Need(PageFileRestore.Restore(() => ample,succeed,() => margin) == PageFileResult.Unchanged && calls == 0,
                 "recheck margin before elevation");
         }
-        Need(PageFileRestore.Notice(ample,false,(31L << 30) - 1) == PageFileNotice.Fixed,"one byte short");
+        Need(PageFileRestore.Notice(ample,false,CommitAdvice.SessionBytes - 1) == PageFileNotice.Fixed,"one byte short");
         Need(PageFileRestore.Notice(new[]{files[0]},false,low()) == PageFileNotice.Fixed,"small fixed file under pressure");
         Need(PageFileRestore.Notice(files,true,low()) == PageFileNotice.Fixed,"fixed again after a restore");
         foreach (var entries in new[]{null,new string[0],managed,mixed,new[]{@"C:\pagefile.sys 0 0"},

@@ -57,14 +57,14 @@ The values the launcher picks for each card: [Recommended settings](recommendati
 
 ## PCs with 16 GB of memory
 
-The PC check (Settings › Hardware) has two rows for them.
+The check of this PC (in Settings) has two rows for them.
 
-- **System memory**: under 16 GiB, "Low system memory. 16 GiB of RAM is recommended for loading."
-- **Virtual memory**: "Up to … (RAM and page file); a game needs about …". A game asks about 26 GB plus the card's memory (16 GB at most), and at least the RAM plus the card's memory plus 8 GB. With 16 GB of RAM and an 8 GB card: about 34 GB, so a page file of at least 18,432 MB.
+- **System memory**: under 16 GB, "Low memory. 16 GB of RAM is recommended."
+- **Memory for the game**: "34 GB needed, managed by Windows", or how much is free when the page file has a fixed size. The figure counts RAM and page file together. It comes from the largest sessions measured with a 16 GB card.
 
-Below what a game asks, Windows can refuse memory and the game stops, often while loading (exit code 6). The row then says what to change in your case: no page file, a fixed size too small, a drive too full for it to grow, or Windows' own cap. The way there: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change. Windows accepts the page file on any drive.
+When Windows has no more memory to give, the game stops, often while loading (exit code 6). Close the apps you do not use, and let Windows manage the page file: the row has a button for it when the size is fixed. By hand: Start › type "View advanced system settings" › Performance: Settings › Advanced › Virtual memory: Change › "Automatically manage paging file size for all drives", then restart the PC.
 
-Before **Play**, the same check asks "Windows may run out of memory", with **Play anyway**. Once you play anyway, it does not ask again while the launcher stays open.
+Before **Play**, the same check says "Windows may run out of memory" and offers **Continue anyway**. It does not ask again while the launcher stays open.
 
 ## Graphics driver
 

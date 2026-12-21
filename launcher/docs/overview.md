@@ -37,7 +37,7 @@ To start the launcher with Windows, add `--minimized` (the window starts minimiz
 - **Your own game.** The Xbox Series version of a game you own, in a folder of this PC.
 - **Windows.** Windows 10 21H2 (build 19044) or later; Windows 11 is recommended.
 - **Graphics card.** Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended.
-- **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended.
+- **Memory and processor.** 16 GB of RAM and 6 cores or more are recommended. A game asks for about 34 GB, RAM and page file together: leave the page file managed by Windows.
 
 The launcher checks all of this on its first start (Settings › Hardware) and says what is missing.
 

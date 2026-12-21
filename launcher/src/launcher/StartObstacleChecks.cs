@@ -171,7 +171,7 @@ internal sealed partial class Shell {
                 press(Logical(host).OfType<Button>().Single(b => NameOf(b) == shell.T("diagWindowsUpdate")));
                 need(opened.Count == 1 && opened[0] == "ms-settings:windowsupdate",code + ": Windows Update (" + String.Join(",",opened) + ")");
                 rows = pc(400L << 30);
-                rows.Add(new HardwareCheck { Key = "commit", Label = shell.T("checkCommit"), Value = shell.T("commitRoomShort"), State = CheckState.Warn,
+                rows.Add(new HardwareCheck { Key = "commit", Label = shell.T("checkCommit"), Value = shell.T("commitRoom",CommitAdvice.SessionGiB,12), State = CheckState.Warn,
                     Advice = shell.T("crashHint_pagefile") });
                 press(alone);
                 need(words(host).FirstOrDefault() == shell.T("diagCommitShort"),code + ": the commit limit short, its title");

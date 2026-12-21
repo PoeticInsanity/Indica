@@ -71,7 +71,7 @@ The full list of changes in this release is in the [changelog](CHANGELOG.md) and
 | **Game** | The Xbox Series version of a game you own, in a folder of this PC. |
 | **Windows** | Windows 10 21H2 (build 19044) or later, 64-bit. Windows 11 is recommended. |
 | **Processor** | x86-64 with AVX2 (x86-64-v3). 6 cores or more are recommended. |
-| **Memory** | 16 GB of RAM is recommended. |
+| **Memory** | 16 GB of RAM is recommended. A game asks for about 34 GB, RAM and page file together: leave the page file managed by Windows. |
 | **Graphics card** | Direct3D 12 with Shader Model 6.6 and mesh shaders: NVIDIA GeForce RTX 20 series, AMD Radeon RX 6000 series, Intel Arc, or newer. 8 GB of video memory or more is recommended. |
 
 The launcher checks all of this on its first start (**Settings › Hardware**) and says what is missing.

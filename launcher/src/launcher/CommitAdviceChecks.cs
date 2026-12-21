@@ -32,11 +32,10 @@ internal static class CommitAdviceChecks {
                 }
 
                 var row = CommitAdvice.Check(ram * G,limit,limit - 8 * G,Fixed(file),locale);
-                bool shortage = file == 4 && ram < 64;
+                bool shortage = ram + file - 8 < CommitAdvice.SessionGiB;
                 bool large = !headroom && (file == 87 || (file == 24 && ram == 64));
                 Need(row != null && CommitAdvice.Warns(row) == (shortage || large),"fixed " + pc);
-                string adequate = headroom ? "commitFixedOk" : "commitRoomOk";
-                Need(row.Value == locale.T(shortage ? "commitRoomShort" : large ? "commitLarge" : adequate),"reason " + pc);
+                Need(row.Value == (large ? locale.T("commitLarge") : locale.T("commitRoom",CommitAdvice.SessionGiB,ram + file - 8)),"reason " + pc);
                 Need(row.Key == (large ? CommitAdvice.LargeFile : "commit"),"row " + pc);
                 var obstacle = StartObstacle.Find(new[]{row},null,"C:",null);
                 Need(obstacle.Check == (shortage ? row : null),"start diagnosis " + pc);
@@ -59,14 +58,14 @@ internal static class CommitAdviceChecks {
             string hint = headroom ? l.T("commitCloseApps") + " " + l.T("commitShortAdvice") : l.T("crashHint_pagefile");
             Need(hint.Contains(labels[code]) && low.Advice == hint + " " + l.T("commitWhere",l.T("commitPath"))
                 && large.Advice == (headroom ? null : low.Advice) && low.Value != large.Value,code + " recommendation");
-            Need(!(low.Advice + low.Value + large.Value + l.T("commitGateBody")).Any(Char.IsDigit),code + " numeric advice");
+            Need(!low.Advice.Any(Char.IsDigit),code + " numeric advice");
             Need(!l.Strings.Keys.Any(k => k.StartsWith("adviceCommit",StringComparison.Ordinal)),code + " retired advice");
         }
     }
 
     internal static void Run() {
         var en = new Locale("en");
-        const long margin = 31 * G;
+        const long margin = CommitAdvice.SessionBytes;
         Need(CommitAdvice.HeadroomOnly,"default");
         var ample = CommitAdvice.Check(32 * G,64 * G,51 * G,Fixed(32),en);
         Need(ample.State == CheckState.Ok && ample.Advice == null,"keep a sufficient fixed file");
@@ -87,8 +86,8 @@ internal static class CommitAdviceChecks {
         Need(CommitAdvice.Check(0,20 * G,0,Fixed(4),en) == null && CommitAdvice.Check(16 * G,0,0,Fixed(4),en) == null
             && CommitAdvice.Check(16 * G,20 * G,-1,Fixed(4),en) == null && CommitAdvice.Check(16 * G,20 * G,21 * G,Fixed(4),en) == null,
             "inconsistent sample");
-        Need(!CommitAdvice.Warns(CommitAdvice.Check(16 * G,40 * G,31 * G,Fixed(24),en)),"exact session margin");
-        Need(CommitAdvice.Warns(CommitAdvice.Check(16 * G,40 * G,31 * G - 1,Fixed(24),en)),"one byte short");
+        Need(!CommitAdvice.Warns(CommitAdvice.Check(16 * G,40 * G,margin,Fixed(24),en)),"exact session margin");
+        Need(CommitAdvice.Warns(CommitAdvice.Check(16 * G,40 * G,margin - 1,Fixed(24),en)),"one byte short");
         Environment.SetEnvironmentVariable(CommitAdvice.HeadroomSwitch,"0");
         try {
             Matrix(en,false);
@@ -102,7 +101,7 @@ internal static class CommitAdviceChecks {
         Environment.SetEnvironmentVariable(CommitAdvice.Switch,"0");
         Need(CommitAdvice.Check(16 * G,20 * G,0,Fixed(4),en) == null
             && CommitAdvice.Check(64 * G,88 * G,80 * G,Fixed(24),en) == null,"switch off");
-        Console.WriteLine("commitAdvice: session headroom, fixed sizes, managed silent, 7 languages, fallback");
+        Console.WriteLine("commitAdvice: session headroom, fixed sizes, managed silent, " + Locale.Codes.Length + " languages, fallback");
     }
 }
 }

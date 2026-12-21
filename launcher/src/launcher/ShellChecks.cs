@@ -17,51 +17,6 @@ internal sealed partial class Shell {
     string CapabilitiesPath { get { return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(GraphicsSettings.PathIn(LatestHome)),"capabilities.json"); } }
     static string SystemDrive { get { return (Environment.GetEnvironmentVariable("SystemDrive") ?? "C:").TrimEnd('\\'); } }
     bool demoAslrOff;
-    List<HardwareCheck> HardwareChecks(bool unmeasured = false) {
-        string cache = CheckedCache;
-        long? free = demo ? (long?)(412L << 30) : Requirements.FreeBytes(prefs.ActiveCache);
-        var os = demo ? null : EngineOs.Read(CapabilitiesPath);
-        var checks = Requirements.Checks(hardware,locale,Now,free,cache,Size,EnginePath,os != null && os.Checks.Count > 0 ? os.Checks : null,demo ? null : GpuPreference.Read(EnginePath));
-        if (AslrPolicy.Check && (demo ? demoAslrOff : AslrPolicy.SystemDisabled()))
-            checks.Insert(0,AslrPolicy.Warning(locale,AslrPolicy.Force));
-        var commit = CommitRow();
-        if (commit != null) checks.Add(commit);
-        else if (unmeasured && !demo)
-            checks.Add(new HardwareCheck { Key = "commit", Glyph = "\uE964", Label = T("checkCommit"), Value = T("unknown"), State = CheckState.Unknown });
-        string systemDrive = SystemDrive;
-        long[] systemSpace = demo ? null : Requirements.DriveSpace(systemDrive + "\\");
-        var system = Requirements.SystemDiskCheck(systemSpace != null ? (long?)systemSpace[0] : null,systemDrive,locale,Size);
-        string cacheDrive = (System.IO.Path.GetPathRoot(cache ?? "") ?? "").TrimEnd('\\');
-        bool cacheWarns = checks.Any(c => c.Key == "disk" && c.State != CheckState.Ok);
-        if (system != null && !(cacheWarns && String.Equals(cacheDrive,systemDrive,StringComparison.OrdinalIgnoreCase))) checks.Add(system);
-        if (unmeasured && !demo && systemSpace == null)
-            checks.Add(new HardwareCheck { Key = "systemDisk", Glyph = "\uEDA2", Label = T("checkSystemDisk"), Value = T("unknown"), State = CheckState.Unknown });
-        var driverShaders = Requirements.DriverShaderCacheCheck(NvidiaPc,demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal,prefs.nvGlobalCache,locale,Size,NvGlobalSwitchPath,NvRepairPath);
-        if (driverShaders != null) checks.Add(driverShaders);
-        if (os == null && !demo) {
-            int build = Requirements.WindowsBuildNow();
-            if (Requirements.HagsSetting(build) == false) checks.Add(new HardwareCheck { Key = "hags", Glyph = Shell.GlyphOf(0xE7F4), Label = T("checkHags"), Value = T("hagsOffSetting"), State = CheckState.Warn, Advice = T("adviceHags") });
-        }
-        if (os != null) {
-            if (os.Supported == false || os.Unsupported) {
-                string why = os.UnsupportedReason ?? T("adviceWindowsOld");
-                if (os.MissingImports.Count > 0) why += "\n" + T("missingImports",String.Join(", ",os.MissingImports.Take(8)) + (os.MissingImports.Count > 8 ? ", …" : ""));
-                checks.Add(new HardwareCheck { Key = "preflight", Glyph = Shell.GlyphOf(0xE7BA), Label = T("checkPreflight"), Value = T("preflightRefused"), State = CheckState.Fail, Advice = why });
-            } else if (os.MissingImports.Count > 0)
-                checks.Add(new HardwareCheck { Key = "preflight", Glyph = Shell.GlyphOf(0xE7BA), Label = T("checkPreflight"), Value = T("importsMissing",os.MissingImports.Count), State = CheckState.Warn,
-                    Advice = T("missingImports",String.Join(", ",os.MissingImports.Take(8)) + (os.MissingImports.Count > 8 ? ", …" : "")) });
-            if (os.Hags == false && os.HagsSupported != false) checks.Add(new HardwareCheck { Key = "hags", Glyph = Shell.GlyphOf(0xE7F4), Label = T("checkHags"), Value = T("hagsOff"), State = CheckState.Warn, Advice = T("adviceHags") });
-            bool windows10 = os.Windows11 == false || (os.Build > 0 && os.Build < Requirements.Windows11Build);
-            if (windows10 && os.Missing.Count > 0) {
-                var names = os.Missing.Select(m => OsFeature(m.Key) + (m.Value > 0 ? " (build " + m.Value + ")" : ""));
-                checks.Add(new HardwareCheck { Key = "windows11", Glyph = Shell.GlyphOf(0xE770), Label = T("checkWindows11"), Value = T("windows11Missing",os.Missing.Count),
-                    State = CheckState.Warn, Advice = T("adviceWindows11",String.Join(", ",names)) });
-            }
-        }
-        PcRows(checks,cache);
-        if (!demo) checks.AddRange(GameFolder.Rows(GameFolder.Inspect(GameFolder.RootOf(CheckedGame == null ? null : CheckedGame.path)),locale));
-        return checks;
-    }
     PcFacts pcFacts;
     Task<PcFacts> pcReading;
     GameEntry CheckedGame { get { return current ?? (prefs.library.Count > 0 ? prefs.library[0] : null); } }
@@ -73,24 +28,6 @@ internal sealed partial class Shell {
             catch (ArgumentException) { return null; }
         }
     }
-    static readonly Dictionary<string,string> PcAnchors = new Dictionary<string,string> {
-        {"cpuFeatures","cpu"}, {"ramSpeed","ram"}, {"vcRuntime","windows"}, {"memoryIntegrity","windows"}, {"tdr","driver"}, {"gameDrive","disk"}, {"cacheDrive","disk"} };
-    void PcRows(List<HardwareCheck> checks,string cache) {
-        var facts = demo ? PcFacts.Sample() : pcFacts;
-        if (facts == null) return;
-        var rebar = checks.FirstOrDefault(c => c.Key == "rebar" && c.State == CheckState.Warn && c.Value == T("rebarOff"));
-        if (rebar != null && hardware != null) rebar.Advice = PcReadiness.RebarAdvice(hardware.Preferred,hardware.Cpu,facts,locale);
-        foreach (var row in PcReadiness.Rows(facts,locale,CheckedGameFolder,cache,demo ? new string[0] : PcReadiness.Running())) {
-            string anchor;
-            int at = PcAnchors.TryGetValue(row.Key,out anchor) ? checks.FindLastIndex(c => c.Key == anchor) : -1;
-            if (at >= 0) checks.Insert(at + 1,row); else checks.Add(row);
-        }
-        int? mode = null;
-        if (!demo) try { mode = PcReadiness.Dword(Microsoft.Win32.Registry.LocalMachine,@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers","HwSchMode"); }
-            catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        var card = hardware == null ? null : hardware.Preferred;
-        PcReadiness.Hags(checks,facts.Hags,mode,locale,card != null && card.vendor == 0x10de);
-    }
     async void ReadPcFacts(Hardware fresh) {
         if (demo || pcReading != null) return;
         var folders = prefs.library.Where(g => g != null && !String.IsNullOrEmpty(g.path)).Select(g => g.path).ToList();
@@ -99,15 +36,13 @@ internal sealed partial class Shell {
         try { pcFacts = await pcReading; }
         catch (Exception e) { if (e is OutOfMemoryException) throw; return; }
         finally { pcReading = null; }
+        SayChecks();
         if (!Locked && (page == "settings" || page == "setup")) RenderPage(false);
     }
     HardwareCheck CommitRow() {
         if (SessionUsesCommit) return null;
         if (CommitRowProbe != null) return CommitRowProbe();
-        if (demo) return null;
-        long ram, limit, available;
-        if (!HardwareProbe.CommitLimit(out ram,out limit,out available)) return null;
-        return CommitAdvice.Check(ram,limit,available,Requirements.PagingFiles(),locale);
+        return demo ? CommitAdvice.Check(32L << 30,64L << 30,52L << 30,new[]{@"?:\pagefile.sys"},locale) : CommitAdvice.Now(locale);
     }
     bool commitAccepted;
     bool CommitGate(GameEntry g,bool playNow,BenchRun run) {
@@ -122,12 +57,8 @@ internal sealed partial class Shell {
     void AskCommit(HardwareCheck row,Action proceed) {
         bool large = row.Key == CommitAdvice.LargeFile;
         string message = row.Value + "\n\n" + row.Advice;
-        if (!large) message += "\n\n" + T("commitGateBody");
+        if (!large) message += "\n\n" + T("commitGateBody",CommitAdvice.SessionGiB);
         Ask(T(large ? "checkCommit" : "commitGateTitle"),message,T("commitContinue"),proceed);
-    }
-    string OsFeature(string id) {
-        string key = "os_" + id;
-        return locale.Strings.ContainsKey(key) ? T(key) : id;
     }
     Brush StateBrush(CheckState s) {
         return P(s == CheckState.Ok ? "Ok" : s == CheckState.Warn ? "Amber" : s == CheckState.Fail ? "Danger" : "Never");

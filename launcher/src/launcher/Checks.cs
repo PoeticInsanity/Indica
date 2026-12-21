@@ -5144,6 +5144,12 @@ internal static class Checks {
             case "playPreloadInside":
                 Shell.PlayPreloadChecks(root,home);
                 break;
+            case "readyChecks":
+                PcGameChecks.Table();
+                break;
+            case "readySource":
+                Shell.OneSourceChecks(root,home);
+                break;
             case "shaderState":
                 ShaderStateChecks.Table();
                 break;

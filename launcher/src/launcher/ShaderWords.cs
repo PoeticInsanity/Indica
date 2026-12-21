@@ -25,18 +25,14 @@ internal sealed partial class Shell {
     string Timed(ShaderTime t,string plain,string timed) { return t.Known ? T(timed,ShaderTimeText(t)) : T(plain); }
 
     internal string ShaderWord(ShaderState s) {
+        string plain = ShaderState.WordKey(s.Phase);
         switch (s.Phase) {
-            case ShaderPhase.Unavailable: return T("shadersUnavailable");
-            case ShaderPhase.ToPrepare: return T("shadersToPrepare");
-            case ShaderPhase.Rebuild: return T("shadersToRebuild");
-            case ShaderPhase.Queued: return T("queued");
-            case ShaderPhase.Preparing: return s.Step == ShaderStep.Finishing && !s.Percent.HasValue ? T("shadersFinishing") : At(s,"shadersPreparing","playPreparing");
-            case ShaderPhase.Paused: return At(s,"shadersPaused","shadersPausedAt");
+            case ShaderPhase.Preparing: return s.Step == ShaderStep.Finishing && !s.Percent.HasValue ? T("shadersFinishing") : At(s,plain,"playPreparing");
+            case ShaderPhase.Paused: return At(s,plain,"shadersPausedAt");
             case ShaderPhase.Stalled: return T("warmIdle",Lasted(s.Still));
-            case ShaderPhase.Stopped: return At(s,"shadersStopped","shadersStoppedAt");
+            case ShaderPhase.Stopped: return At(s,plain,"shadersStoppedAt");
             case ShaderPhase.World: return T("shadersMore",Grouped(s.World));
-            case ShaderPhase.Partial: return T("shadersPartial");
-            default: return T("shadersReady");
+            default: return T(plain);
         }
     }
     internal string ShaderSub(ShaderState s) {

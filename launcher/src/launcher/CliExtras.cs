@@ -282,40 +282,25 @@ internal static class CliExtras {
     internal static List<HardwareCheck> PcChecks(string home,Preferences prefs) {
         var l = English;
         var hw = HardwareOf(home);
-        string cache = prefs.ActiveCache;
-        long? free = Requirements.FreeBytes(cache);
-        string engine = Product.EngineIn(Engine.Folder);
         var first = prefs.library.FirstOrDefault(x => x != null);
-        string capabilities = Path.Combine(first != null ? CliInfo.TitleHome(home,first) : home,"capabilities.json");
-        var os = EngineOs.Read(capabilities);
-        var checks = Requirements.Checks(hw,l,DateTime.Now,free,cache,SizeWords,engine,os != null && os.Checks.Count > 0 ? os.Checks : null,GpuPreference.Read(engine));
-        if (AslrPolicy.Check && AslrPolicy.SystemDisabled()) checks.Insert(0,AslrPolicy.Warning(l,AslrPolicy.Force));
-        long ram, limit, available;
-        if (HardwareProbe.CommitLimit(out ram,out limit,out available)) {
-            var commit = CommitAdvice.Check(ram,limit,available,Requirements.PagingFiles(),l);
-            if (commit != null) checks.Add(commit);
-        }
-        if (os == null && Requirements.HagsSetting(Requirements.WindowsBuildNow()) == false)
-            checks.Add(new HardwareCheck { Key = "hags", Glyph = Shell.GlyphOf(0xE7F4), Label = l.T("checkHags"), Value = l.T("hagsOffSetting"), State = CheckState.Warn, Advice = l.T("adviceHags") });
         var folders = prefs.library.Where(x => x != null && !String.IsNullOrEmpty(x.path)).Select(x => x.path).ToList();
-        folders.Add(cache);
+        folders.Add(prefs.ActiveCache);
         PcFacts facts = null;
         try { facts = PcReadiness.Read(hw,folders); } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is InvalidOperationException)) throw; }
-        if (facts != null) {
-            var rebar = checks.FirstOrDefault(c => c.Key == "rebar" && c.State == CheckState.Warn && c.Value == l.T("rebarOff"));
-            if (rebar != null && hw != null) rebar.Advice = PcReadiness.RebarAdvice(hw.Preferred,hw.Cpu,facts,l);
-            string gameFolder = null;
-            try { gameFolder = first != null && !String.IsNullOrEmpty(first.path) ? Path.GetDirectoryName(first.path) : null; } catch (ArgumentException) {}
-            checks.AddRange(PcReadiness.Rows(facts,l,gameFolder,cache,PcReadiness.Running()));
-            int? mode = null;
-            try { mode = PcReadiness.Dword(Microsoft.Win32.Registry.LocalMachine,@"SYSTEM\CurrentControlSet\Control\GraphicsDrivers","HwSchMode"); }
-            catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-            var card = hw == null ? null : hw.Preferred;
-            PcReadiness.Hags(checks,facts.Hags,mode,l,card != null && card.vendor == 0x10de);
+        string capabilities = Path.Combine(first != null ? CliInfo.TitleHome(home,first) : home,"capabilities.json");
+        var f = ReadyFacts.Read(hw,facts,l,SizeWords,prefs.ActiveCache,capabilities,first == null ? null : first.path);
+        f.Commit = CommitAdvice.Now(l);
+        f.EngineProblem = ReadyChecks.EngineProblem(l);
+        f.Antivirus = Shell.DefenderStateProbe != null ? Shell.DefenderStateProbe() : DefenderExclusion.Read();
+        f.Excluded = prefs.defenderFolders != null && prefs.defenderFolders.Count > 0 && Files.Names.Equals(prefs.defenderRoot,prefs.ActiveCache);
+        if (first != null) {
+            f.Shaders = ShaderState.Of(new ShaderFacts { Game = first, Available = Precompile.Available, CompleteChosen = prefs.prepLevel == "complete",
+                Blocked = WarmRetry.Blocked(first,first.shaders == "ready",Product.Version) });
+            f.ShaderWord = l.T(ShaderState.WordKey(f.Shaders.Phase));
         }
-        if (first != null) checks.AddRange(GameFolder.Rows(GameFolder.Inspect(GameFolder.RootOf(first.path)),l));
-        checks.Add(CommonControls());
-        return checks;
+        var rows = ReadyChecks.Rows(f);
+        rows.Add(CommonControls());
+        return rows;
     }
     internal static Func<string,bool> SideBySideProbe;
     internal static HardwareCheck CommonControls() {

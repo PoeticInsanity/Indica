@@ -1547,6 +1547,7 @@ internal sealed partial class Shell : Window {
         if (SettleForHardware(fresh)) changed = true;
         Guard(CheckWindows);
         Guard(delegate { ReadPcFacts(fresh); });
+        SayChecks();
         if (changed && !Locked) { RenderPage(false); RefreshRail(); }
     }
     void RefreshRail() { if (layout != null) { layout.Children.RemoveAt(0); layout.Children.Insert(0,Rail()); } }
@@ -1564,14 +1565,7 @@ internal sealed partial class Shell : Window {
         Guard(next);
     }
 
-    string EngineProblem() {
-        try {
-            if (!File.Exists(Product.EngineIn(Engine.Folder))) return T("engineMissing");
-            Engine.Check(Engine.Folder);
-            return null;
-        } catch (Problem p) { return locale.Error(p); }
-        catch (Exception e) { if (Diagnostics.Unavailable(e)) return locale.Error(e); throw; }
-    }
+    string EngineProblem() { return ReadyChecks.EngineProblem(locale); }
     void CheckEngineFolder() {
         if (demo) return;
         string problem = EngineProblem();

@@ -63,6 +63,20 @@ internal sealed class ShaderState {
         return s;
     }
 
+    internal static string WordKey(ShaderPhase phase) {
+        switch (phase) {
+            case ShaderPhase.Unavailable: return "shadersUnavailable";
+            case ShaderPhase.ToPrepare: return "shadersToPrepare";
+            case ShaderPhase.Rebuild: return "shadersToRebuild";
+            case ShaderPhase.Queued: return "queued";
+            case ShaderPhase.Preparing: case ShaderPhase.Stalled: return "shadersPreparing";
+            case ShaderPhase.Paused: return "shadersPaused";
+            case ShaderPhase.Stopped: return "shadersStopped";
+            case ShaderPhase.Partial: return "shadersPartial";
+            default: return "shadersReady";
+        }
+    }
+
     static ShaderPhase PhaseOf(ShaderFacts f,ShaderState s,bool wants) {
         var g = f.Game;
         if (f.Running) {
