@@ -364,7 +364,11 @@ fn load_api() -> Result<Api, String> {
 static FRAME_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 fn issue_frame_number() -> u64 {
-    FRAME_COUNTER.fetch_add(1, Relaxed) + 1
+    issue_frame_numbers(1)
+}
+
+fn issue_frame_numbers(count: u64) -> u64 {
+    FRAME_COUNTER.fetch_add(count, Relaxed) + 1
 }
 
 static SLEEP_COUNT: AtomicU64 = AtomicU64::new(0);
@@ -700,16 +704,38 @@ pub(crate) fn present_finish(frame: u64) {
 
 static PRESENTING: AtomicU64 = AtomicU64::new(0);
 
-fn ordered_present(frame: u64, last: u64, fresh: impl FnOnce() -> u64) -> u64 {
-    if frame > last { frame } else { fresh() }
+const RENUMBER_ROOM: u64 = 16;
+const _: () = assert!(RENUMBER_ROOM > 2 * frames::QUEUE_CAP as u64 && RENUMBER_ROOM < cpu_bound::STALE);
+
+struct PresentOrder {
+    last: u64,
+    room_end: u64,
+}
+
+impl PresentOrder {
+    const fn new() -> Self {
+        Self { last: 0, room_end: 0 }
+    }
+
+    fn id(&mut self, frame: u64, issue: impl FnOnce(u64) -> u64) -> u64 {
+        if frame > self.last {
+            self.last = frame;
+        } else if self.last < self.room_end {
+            self.last += 1;
+        } else {
+            self.last = issue(RENUMBER_ROOM);
+            self.room_end = self.last + RENUMBER_ROOM - 1;
+        }
+        self.last
+    }
 }
 
 fn present_in_order(frame: u64) -> u64 {
-    static LAST_PRESENT: AtomicU64 = AtomicU64::new(0);
+    static ORDER: Mutex<PresentOrder> = Mutex::new(PresentOrder::new());
     static REPAIRS: AtomicU64 = AtomicU64::new(0);
-    let last = LAST_PRESENT.load(Relaxed);
-    let id = ordered_present(frame, last, issue_frame_number);
-    LAST_PRESENT.store(id, Relaxed);
+    let mut order = ORDER.lock().unwrap_or_else(PoisonError::into_inner);
+    let last = order.last;
+    let id = order.id(frame, issue_frame_numbers);
     if id != frame {
         let repairs = REPAIRS.fetch_add(1, Relaxed) + 1;
         if repairs.is_power_of_two() {
@@ -942,22 +968,57 @@ fn overlay_adapter_reflex_does_not_label_xell() {
 
 #[cfg(test)]
 mod present_order_tests {
-    use super::ordered_present;
+    use super::PresentOrder;
+    use std::collections::VecDeque;
+
+    fn issue(issued: &mut u64, count: u64) -> u64 {
+        let first = *issued + 1;
+        *issued += count;
+        first
+    }
 
     #[test]
     fn presents_keep_their_numbers_in_order_through_repeats_and_late_ticks() {
-        let mut last = 0;
-        let mut next = 10;
-        for (frame, expected) in [(0, 10), (12, 12), (12, 13), (11, 14), (18, 18)] {
-            next = u64::max(next, frame + 1);
-            let id = ordered_present(frame, last, || {
-                let id = next;
-                next += 1;
-                id
-            });
+        let mut order = PresentOrder::new();
+        let mut issued = 9;
+        for (frame, expected) in [(0, 10), (8, 11), (9, 12), (26, 26), (26, 27), (24, 28), (43, 43)] {
+            issued = issued.max(frame);
+            let last = order.last;
+            let id = order.id(frame, |count| issue(&mut issued, count));
             assert_eq!(id, expected);
             assert!(id > last);
-            last = id;
+        }
+    }
+
+    #[test]
+    fn a_tick_presented_late_renumbers_only_the_frames_already_on_their_way() {
+        for ahead in 0..=2 * super::frames::QUEUE_CAP {
+            let mut order = PresentOrder::new();
+            let mut issued = 0;
+            let mut ticks = VecDeque::from([issue(&mut issued, 1)]);
+            for _ in 0..240 {
+                let own = issue(&mut issued, 1);
+                assert_eq!(order.id(own, |_| unreachable!()), own);
+            }
+            ticks.extend((0..ahead).map(|_| issue(&mut issued, 1)));
+            let (mut renumbered, mut rooms) = (Vec::new(), 0);
+            for shown in 0..1_000 {
+                let frame = ticks.pop_front().unwrap_or_else(|| issue(&mut issued, 1));
+                let last = order.last;
+                let id = order.id(frame, |count| {
+                    rooms += 1;
+                    issue(&mut issued, count)
+                });
+                assert!(id > last);
+                if id != frame {
+                    renumbered.push(shown);
+                }
+                if ahead > 0 {
+                    ticks.push_back(issue(&mut issued, 1));
+                }
+            }
+            assert_eq!(renumbered, (0..=ahead).collect::<Vec<_>>(), "{ahead} ticks begun ahead of the present");
+            assert_eq!(rooms, 1, "{ahead}");
         }
     }
 }
