@@ -4,6 +4,7 @@
 mod abi;
 mod frame_time;
 pub(crate) mod low_latency;
+mod numbers;
 mod said;
 
 use std::any::Any;
@@ -638,7 +639,7 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     }
     let taken = dlssfg::handed(!g.on);
     trace.proxy("XeSS", &taken);
-    let id = frame as u32;
+    let id = held(&NUMBERS).of(frame).unwrap_or(frame as u32);
     let handle = rt.fg_handle as abi::Handle;
     if id != 0 {
         let set = unsafe { (rt.fg.present_id)(handle, id) };
@@ -946,14 +947,19 @@ pub(crate) fn xell_mode(mode: u32) -> bool {
     abi::succeeded(unsafe { (xell.sleep_mode)(handle, &abi::sleep_params(mode)) })
 }
 
+static NUMBERS: Mutex<numbers::Numbers> = Mutex::new(numbers::Numbers::new());
+
 pub(crate) fn xell_sleep(frame: u64) -> bool {
     let Some((xell, handle)) = xell_context() else { return false };
-    let result = unsafe { (xell.sleep)(handle, frame as u32) };
+    let id = held(&NUMBERS).next();
+    let result = unsafe { (xell.sleep)(handle, id) };
     let slept = abi::succeeded(result);
-    if !slept {
+    if slept {
+        held(&NUMBERS).slept(frame, id);
+    } else {
         static SAID: AtomicU64 = AtomicU64::new(0);
         if SAID.fetch_add(1, Relaxed) < 8 {
-            tracing::warn!(frame, result, "Xe Low Latency: its sleep failed (said 8 times at most)");
+            tracing::warn!(frame, id, result, "Xe Low Latency: its sleep failed (said 8 times at most)");
         }
     }
     slept
@@ -961,7 +967,12 @@ pub(crate) fn xell_sleep(frame: u64) -> bool {
 
 pub(crate) fn xell_marker(frame: u64, kind: u32) -> bool {
     let Some((xell, handle)) = xell_context() else { return false };
-    abi::succeeded(unsafe { (xell.marker)(handle, frame as u32, kind) })
+    let Some(id) = held(&NUMBERS).of(frame) else { return true };
+    abi::succeeded(unsafe { (xell.marker)(handle, id, kind) })
+}
+
+pub(crate) fn xell_renumbered(frame: u64, to: u64) {
+    held(&NUMBERS).renumbered(frame, to);
 }
 
 #[cfg(test)]

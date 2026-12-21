@@ -744,6 +744,7 @@ fn present_in_order(frame: u64) -> u64 {
     let last = order.last;
     let id = order.id(frame, issue_frame_numbers);
     if id != frame {
+        crate::presentation::framegen::xefg::xell_renumbered(frame, id);
         let repairs = REPAIRS.fetch_add(1, Relaxed) + 1;
         if repairs.is_power_of_two() {
             tracing::info!(frame, last, id, repairs, "low latency: a present renumbered to keep the numbers in order");
