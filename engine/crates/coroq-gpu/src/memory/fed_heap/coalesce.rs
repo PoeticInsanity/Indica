@@ -159,14 +159,18 @@ pub(super) fn locked_for_send(made: &mut Option<Made>) -> MutexGuard<'static, Fe
     loop {
         let mut feed = super::feed();
         let own = std::mem::take(&mut feed.cards_own);
-        let sent = feed.send_kept(made, &own);
+        let sent = feed.send_kept(made, &own).and_then(|()| feed.send_owed(made, &own));
         feed.cards_own = own;
         let Err(want) = sent else { return feed };
         drop(feed);
         drop(made.take());
         let Some(m) = want.make() else {
             no_upload_memory();
-            return super::feed();
+            let mut feed = super::feed();
+            let Feed { kept, owed, .. } = &mut *feed;
+            owed.owe(kept.writes());
+            kept.clear();
+            return feed;
         };
         *made = Some(m);
     }
@@ -229,6 +233,20 @@ impl Feed {
         if self.kept.meets(at, end, pad) {
             self.send_kept(made, own)?;
             count(LARGER, 1);
+        }
+        Ok(())
+    }
+
+    fn send_owed(
+        &mut self,
+        made: &mut Option<Made>,
+        own: &[(usize, usize)],
+    ) -> Result<(), Want> {
+        let Some(start) = self.heap.as_ref().map(|heap| heap.start) else {
+            return Ok(());
+        };
+        while self.owed.take_again(&mut self.kept, start, own) {
+            self.send_kept(made, own)?;
         }
         Ok(())
     }

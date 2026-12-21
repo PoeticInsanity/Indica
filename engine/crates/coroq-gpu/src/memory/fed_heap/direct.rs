@@ -587,6 +587,20 @@ mod tests {
     }
 
     #[test]
+    fn a_page_still_owed_a_copy_stays_pending_behind_another_copy_into_it() {
+        use super::COPY_SPAN;
+        let m = Marks::with_page(2 * SPAN, COPY_SPAN);
+        m.sent([(0, 2 * SPAN as u64)].into_iter(), 1);
+        m.sent([(0, 64), (COPY_SPAN as u64, 64)].into_iter(), 2);
+        m.queued(100, 200);
+        assert_eq!(m.check(0, 64, 2, 2), Verdict::CopyPending);
+        assert_eq!(m.check(COPY_SPAN, COPY_SPAN + 64, 2, 2), Verdict::InPlace);
+        m.sent([(100, 100)].into_iter(), 3);
+        assert_eq!(m.check(0, 64, 2, 3), Verdict::CopyPending);
+        assert_eq!(m.check(0, 64, 3, 3), Verdict::InPlace);
+    }
+
+    #[test]
     fn writes_in_place_order_by_the_stripes_they_meet() {
         use super::stripes_met;
         let met = |pieces: &[(usize, usize)]| stripes_met(pieces.iter().copied(), 4).into_vec();

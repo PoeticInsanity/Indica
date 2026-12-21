@@ -102,7 +102,7 @@ impl Kept {
         self.writes.is_empty()
     }
 
-    pub(super) fn places(&self) -> impl Iterator<Item = (u64, u64)> {
+    pub(super) fn writes(&self) -> impl Iterator<Item = (u64, u64)> {
         self.writes.iter().map(|w| (w.at, w.end()))
     }
 

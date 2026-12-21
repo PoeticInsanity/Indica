@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Graphics::Direct3D12::ID3D12Resource;
 
 use super::kept::{HOLE_MOST, KEPT_MOST, Kept};
+use super::owed::Owed;
 use super::{EVENTS, Event, Feed, Outside, QUEUED, Queued, SLEEP_MS, SPINS, YIELDS};
 use crate::diag::lock_waits::Lock as LockKind;
 use crate::memory::staging::{Made, Piece, Want};
@@ -544,6 +545,40 @@ fn replay_from<const BORROW: bool, S: Sink>(
     sink.send_kept(lanes)
 }
 
+fn settle<S: Sink>(
+    owed: &mut Owed,
+    start: usize,
+    own: &[(usize, usize)],
+    sink: &mut S,
+) -> Result<(), S::Want> {
+    while owed.take_again(sink.kept(), start, own) {
+        sink.send_kept(&[])?;
+    }
+    Ok(())
+}
+
+fn owe_the_rest<T>(
+    steps: &[(u64, u32, u32)],
+    taken: &[Batch],
+    queue: &mut [Option<T>],
+    out: &mut Vec<T>,
+    kept: &mut Kept,
+    owed: &mut Owed,
+) {
+    let small = steps.iter().filter(|step| step.1 != QUEUE).map(|&(_, source, index)| {
+        let e = &taken[source as usize].entries[index as usize];
+        (e.at, e.at + u64::from(e.len))
+    });
+    owed.owe(small.chain(kept.writes()));
+    kept.clear();
+    out.extend(
+        steps
+            .iter()
+            .filter(|step| step.1 == QUEUE)
+            .filter_map(|&(_, _, index)| queue[index as usize].take()),
+    );
+}
+
 struct Fed<'a> {
     feed: &'a mut Feed,
     made: &'a mut Option<Made>,
@@ -663,6 +698,7 @@ struct Sender {
     steps: Vec<(u64, u32, u32)>,
     offsets: Vec<u32>,
     kept: Kept,
+    owed: Owed,
     own: Vec<(usize, usize)>,
 }
 
@@ -674,6 +710,7 @@ static SENDER: Mutex<Sender> = Mutex::new(Sender {
     steps: Vec::new(),
     offsets: Vec::new(),
     kept: Kept::new(),
+    owed: Owed::new(),
     own: Vec::new(),
 });
 
@@ -772,7 +809,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
     let mut made: Option<Made> = None;
     let mut feed = super::feed_counted(LockKind::FeedSend);
     let mut held = Instant::now();
-    let Some(buffer) = feed.heap.as_ref().map(|h| h.shadow.buffer.clone()) else {
+    let Some((buffer, start)) = feed.heap.as_ref().map(|h| (h.shadow.buffer.clone(), h.start)) else {
         QUEUED.store(true, Ordering::SeqCst);
         return None;
     };
@@ -805,6 +842,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
                 pad,
             };
             replay(&s.steps, &mut next, &s.taken, &mut sink, &mut done)
+                .and_then(|()| settle(&mut s.owed, start, &own, &mut sink))
         };
         feed.cards_own = own;
         out = std::mem::replace(&mut feed.queued, queued);
@@ -817,15 +855,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
         held = Instant::now();
         if made.is_none() {
             super::no_upload_memory();
-            for &(_, source, index) in &s.steps[next..] {
-                if let Some(q) = (source == QUEUE)
-                    .then(|| s.queue[index as usize].take())
-                    .flatten()
-                {
-                    out.push(q);
-                }
-            }
-            feed.kept.clear();
+            owe_the_rest(&s.steps[next..], &s.taken, &mut s.queue, &mut out, &mut feed.kept, &mut s.owed);
             break;
         }
     }
@@ -833,7 +863,7 @@ pub(super) fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
         feed.staging.taken(q.arena, number);
     }
     left += feed.queued.len() as u64;
-    if left > 0 {
+    if left > 0 || !s.owed.is_empty() {
         QUEUED.store(true, Ordering::SeqCst);
     }
     drop(feed);
@@ -934,27 +964,20 @@ fn gather_unlocked(
                 borrow,
             };
             replay(&s.steps, &mut next, &s.taken, &mut sink, &mut done)
+                .and_then(|()| settle(&mut s.owed, start, &s.own, &mut sink))
         };
         let Err(want) = replayed else { break };
         drop(made.take());
         made = want.make();
         if made.is_none() {
             super::no_upload_memory();
-            for &(_, source, index) in &s.steps[next..] {
-                if let Some(q) = (source == QUEUE)
-                    .then(|| s.queue[index as usize].take())
-                    .flatten()
-                {
-                    out.push(q);
-                }
-            }
-            s.kept.clear();
+            owe_the_rest(&s.steps[next..], &s.taken, &mut s.queue, &mut out, &mut s.kept, &mut s.owed);
             break;
         }
     }
     drop(made);
     count(C_UNLOCKED_NS, replaying.elapsed().as_nanos() as u64);
-    if left > 0 {
+    if left > 0 || !s.owed.is_empty() {
         QUEUED.store(true, Ordering::SeqCst);
     }
     count(C_LEFT, left);
@@ -1053,4 +1076,175 @@ pub(super) fn line(frames: f64) {
         frames: 0.0,
         counts: [0; 11],
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::coalesce::{Split, send_kept_as};
+    use super::super::kept::KEPT_CAP;
+    use super::*;
+
+    type Large = (usize, Vec<u8>);
+
+    struct Card {
+        bytes: Vec<u8>,
+        sends: usize,
+        kept: Kept,
+        queue: Vec<Option<Large>>,
+        out: Vec<Large>,
+    }
+
+    impl Card {
+        fn new(len: usize) -> Card {
+            Card { bytes: vec![0; len], sends: 0, kept: Kept::new(), queue: Vec::new(), out: Vec::new() }
+        }
+
+        fn land(&mut self) {
+            for (at, bytes) in self.out.drain(..) {
+                self.bytes[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+
+        fn take(
+            &mut self,
+            sends: usize,
+            taken: &[Batch],
+            large: Vec<(u64, Large)>,
+            owed: &mut Owed,
+            (start, own): (usize, &[(usize, usize)]),
+        ) -> bool {
+            let (tickets, large): (Vec<u64>, Vec<Large>) = large.into_iter().unzip();
+            self.sends = sends;
+            self.queue = large.into_iter().map(Some).collect();
+            let mut steps = Vec::new();
+            merge_sorted(&mut steps, taken, tickets.into_iter());
+            let (mut next, mut done) = (0, Replayed::default());
+            let sent = replay(&steps, &mut next, taken, self, &mut done)
+                .and_then(|()| settle(owed, start, own, self))
+                .is_ok();
+            if !sent {
+                let Card { kept, queue, out, .. } = self;
+                owe_the_rest(&steps[next..], taken, queue, out, kept, owed);
+            }
+            self.land();
+            sent
+        }
+    }
+
+    impl Sink for Card {
+        type Want = ();
+
+        fn kept(&mut self) -> &mut Kept {
+            &mut self.kept
+        }
+
+        fn send_kept(&mut self, lanes: &[Batch]) -> Result<(), ()> {
+            let (mut upload, mut spans) = (vec![0; KEPT_CAP], Vec::new());
+            let data = upload.as_mut_ptr();
+            let sends = &mut self.sends;
+            send_kept_as(
+                Split::Serial,
+                &mut self.kept,
+                lanes,
+                None,
+                |_, _| unreachable!("no holes are asked for"),
+                |_| {
+                    *sends = sends.checked_sub(1).ok_or(())?;
+                    Ok((data, ()))
+                },
+                |(), span, _| spans.push(span),
+            )?;
+            self.out.extend(spans.into_iter().map(|span| {
+                let offset = span.offset as usize;
+                (span.at as usize, upload[offset..offset + span.len as usize].to_vec())
+            }));
+            Ok(())
+        }
+
+        fn place(&self, index: usize) -> (u64, u64) {
+            self.queue[index].as_ref().map_or((0, 0), |(at, bytes)| (*at as u64, (at + bytes.len()) as u64))
+        }
+
+        fn queue(&mut self, index: usize) {
+            self.out.extend(self.queue[index].take());
+        }
+
+        fn pad(&self) -> u64 {
+            0
+        }
+    }
+
+    fn announced(title: &[u8], ranges: &[(u64, usize, usize)]) -> Batch {
+        let mut batch = Batch::new();
+        for &(ticket, from, to) in ranges {
+            let place = batch.bytes.len() as u32;
+            batch.bytes.extend_from_slice(&title[from..to]);
+            batch.entries.push(Entry { ticket, at: from as u64, from: place, len: (to - from) as u32 });
+        }
+        batch
+    }
+
+    #[test]
+    fn small_writes_without_upload_memory_go_up_with_the_next_send_as_title_memory_has_them() {
+        let mut title = vec![0u8; 64 << 10];
+        let base = title.as_ptr() as usize;
+        let (mut card, mut owed) = (Card::new(title.len()), Owed::new());
+
+        title[100..200].fill(1);
+        title[400..500].fill(2);
+        title[50_000..60_000].fill(3);
+        let taken = [announced(&title, &[(1, 100, 200)]), announced(&title, &[(3, 400, 500)])];
+        let large = vec![(2, (50_000, title[50_000..60_000].to_vec()))];
+        assert!(!card.take(0, &taken, large, &mut owed, (base, &[])));
+        assert_eq!(owed.ranges(), [(100, 200), (400, 500)]);
+        assert_eq!(card.bytes[50_000..60_000], title[50_000..60_000]);
+        assert_eq!(card.bytes[100..500], [0; 400]);
+
+        title[150..250].fill(4);
+        let taken = [announced(&title, &[(4, 150, 250)])];
+        assert!(!card.take(0, &taken, Vec::new(), &mut owed, (base, &[])));
+        assert_eq!(owed.ranges(), [(100, 250), (400, 500)]);
+
+        title[180..190].fill(5);
+        title[40_000..40_100].fill(6);
+        let taken = [announced(&title, &[(5, 40_000, 40_100)])];
+        let own = [(base + 450, base + 500)];
+        assert!(card.take(2, &taken, Vec::new(), &mut owed, (base, &own)));
+        assert!(owed.is_empty() && card.kept.is_empty());
+        assert_eq!(card.bytes[..450], title[..450]);
+        assert_eq!(card.bytes[450..500], [0; 50]);
+        assert_eq!(card.bytes[500..], title[500..]);
+    }
+
+    #[test]
+    fn what_could_not_be_taken_again_stays_owed_with_the_ranges_of_the_same_send() {
+        let title = vec![9u8; 8 << 10];
+        let base = title.as_ptr() as usize;
+        let (mut card, mut owed) = (Card::new(title.len()), Owed::new());
+        owed.owe([(0, 64), (4096, 4100)].into_iter());
+        let taken = [announced(&title, &[(1, 1000, 1010)])];
+        assert!(!card.take(1, &taken, Vec::new(), &mut owed, (base, &[])));
+        assert_eq!(card.bytes[1000..1010], [9; 10]);
+        assert_eq!(owed.ranges(), [(0, 64), (4096, 4100)]);
+        assert!(card.kept.is_empty());
+        assert!(card.take(1, &[], Vec::new(), &mut owed, (base, &[])));
+        assert!(owed.is_empty());
+        assert_eq!((card.bytes[63], card.bytes[64], card.bytes[4099]), (9, 0, 9));
+    }
+
+    #[test]
+    fn a_send_refused_half_way_owes_what_it_kept_and_what_was_left() {
+        let title = vec![3u8; 4 << 10];
+        let base = title.as_ptr() as usize;
+        let (mut card, mut owed) = (Card::new(title.len()), Owed::new());
+        let taken = [announced(&title, &[(1, 0, 16), (3, 32, 48), (5, 96, 100)])];
+        let large = vec![(2, (8, vec![7; 4])), (4, (40, vec![8; 4]))];
+        assert!(!card.take(1, &taken, large, &mut owed, (base, &[])));
+        assert_eq!(owed.ranges(), [(32, 48), (96, 100)]);
+        assert_eq!(card.bytes[..16], [3, 3, 3, 3, 3, 3, 3, 3, 7, 7, 7, 7, 3, 3, 3, 3]);
+        assert_eq!(card.bytes[40..44], [8; 4]);
+        assert!(card.take(1, &[], Vec::new(), &mut owed, (base, &[])));
+        assert_eq!(card.bytes[32..48], [3; 16]);
+        assert_eq!(card.bytes[96..100], [3; 4]);
+    }
 }

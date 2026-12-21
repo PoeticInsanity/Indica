@@ -15,9 +15,11 @@ pub(crate) mod coalesce;
 mod direct;
 mod kept;
 mod lanes;
+mod owed;
 mod room;
 use kept::Kept;
 pub(crate) use lanes::lane_counts;
+use owed::Owed;
 
 fn lanes_on() -> bool {
     lanes::on() && !direct::wanted()
@@ -332,6 +334,7 @@ struct Feed {
     filling: Vec<Fill>,
     ticket: u64,
     kept: Kept,
+    owed: Owed,
 }
 
 static FEED: Mutex<Feed> = Mutex::new(Feed {
@@ -344,6 +347,7 @@ static FEED: Mutex<Feed> = Mutex::new(Feed {
     filling: Vec::new(),
     ticket: 0,
     kept: Kept::new(),
+    owed: Owed::new(),
 });
 
 const IN_PLACE_MOST: usize = 8;
@@ -1098,15 +1102,15 @@ fn gather(number: u64) -> Option<(Vec<Queued>, ID3D12Resource)> {
     let mut in_place = None;
     let gathered = {
         let mut feed = coalesce::locked_for_send(&mut made);
-        QUEUED.store(!feed.kept.is_empty(), Ordering::Release);
+        QUEUED.store(!feed.owed.is_empty(), Ordering::Release);
         let queued = std::mem::replace(&mut feed.queued, spare);
         for q in queued.iter().filter(|q| q.cut) {
             feed.staging.taken(q.arena, number);
         }
         if feed.direct != 0 {
             direct::sent(queued.iter().map(|q| (q.at, q.len)), number);
-            for (from, to) in feed.kept.places() {
-                direct::queued(from as usize, to as usize);
+            for &(from, to) in feed.owed.ranges() {
+                direct::queued(from, to);
             }
             in_place = Some(direct::take_locked());
         }

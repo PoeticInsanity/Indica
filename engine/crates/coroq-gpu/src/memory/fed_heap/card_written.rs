@@ -63,7 +63,7 @@ fn meets(ranges: &[(usize, usize)], from: usize, to: usize) -> bool {
     ranges.get(first).is_some_and(|&(start, _)| start < to)
 }
 
-fn joined(a: &[(usize, usize)], b: &[(usize, usize)]) -> Vec<(usize, usize)> {
+pub(super) fn joined(a: &[(usize, usize)], b: &[(usize, usize)]) -> Vec<(usize, usize)> {
     let mut all: Vec<(usize, usize)> = a.iter().chain(b).copied().filter(|&(from, to)| from < to).collect();
     all.sort_unstable();
     let mut out: Vec<(usize, usize)> = Vec::with_capacity(all.len());
