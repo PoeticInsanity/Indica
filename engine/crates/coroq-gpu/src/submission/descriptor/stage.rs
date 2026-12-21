@@ -39,6 +39,14 @@ fn idle_frames() -> u64 {
     asked.unwrap_or_else(|| if crate::memory::card_budget::tight_budget() { TIGHT_IDLE_FRAMES } else { ROOMY_IDLE_FRAMES })
 }
 
+fn note_handed_out(handed: u32, slots: u32) {
+    static EIGHTH: AtomicU32 = AtomicU32::new(0);
+    let eighth = (u64::from(handed) * 8 / u64::from(slots.max(1))) as u32;
+    if eighth >= 2 && EIGHTH.fetch_max(eighth, Relaxed) < eighth {
+        tracing::info!(handed, slots, "staged views: {}% of the staged region handed out", u64::from(handed) * 100 / u64::from(slots));
+    }
+}
+
 fn slots_pressed(slots: u32, next: u32, back: impl FnOnce() -> usize) -> bool {
     let untouched = slots.saturating_sub(next.min(slots));
     if untouched >= slots / 4 {
@@ -2010,6 +2018,7 @@ impl Mine {
                 });
                 return None;
             }
+            note_handed_out(first + BLOCK, heap.slots);
             self.slots.extend(first..first + BLOCK);
         }
         self.slots.pop()

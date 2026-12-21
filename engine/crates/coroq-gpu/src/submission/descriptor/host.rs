@@ -148,9 +148,9 @@ pub(crate) const fn view_heap_size() -> u32 {
     VIEW_HEAP_CAP
 }
 
-const SINGLES: u32 = 1 << 17;
+const SINGLES: u32 = 1 << 18;
 
-const STAGED: u32 = 1 << 18;
+const STAGED: u32 = 1 << 17;
 
 pub(crate) fn title_end(size: u32) -> u32 {
     size.saturating_sub(2 + SINGLES + STAGED)
@@ -3558,6 +3558,16 @@ pub(super) fn null_view(at: D3D12_CPU_DESCRIPTOR_HANDLE) {
             .CreateShaderResourceView(None::<&ID3D12Resource>, Some(&desc), at)
     };
     crate::diag::view_targets::record_descriptor_write(at, None, "null");
+}
+
+#[cfg(test)]
+mod region_tests {
+    use super::*;
+
+    #[test]
+    fn the_title_s_slots_end_where_translated_shaders_say() {
+        assert_eq!(title_end(view_heap_size()), 606_782);
+    }
 }
 
 #[cfg(test)]
