@@ -373,6 +373,10 @@ pub(crate) fn settle_for_fence() {
     settle_now(WHY_FENCE);
 }
 
+pub(crate) fn settle_for_sync() {
+    settle_now(WHY_SYNC);
+}
+
 pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     let mut line = line();
     if done(&line) {

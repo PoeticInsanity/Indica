@@ -912,6 +912,58 @@ static MADE_WAIT_US: AtomicU64 = AtomicU64::new(0);
 static MADE_WAITS: AtomicU64 = AtomicU64::new(0);
 static OVERDUE: AtomicU64 = AtomicU64::new(0);
 
+fn resize_reset_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FG_RESIZE_RESET").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "frame generation: a frame whose render, motion vector or output size differs from the last one given {} \
+             (COROQ_FG_RESIZE_RESET)",
+            if on { "starts the generation's history anew" } else { "keeps the history" }
+        );
+        on
+    })
+}
+
+pub(crate) fn sizes_changed(last: &mut Option<[[u32; 2]; 3]>, now: [[u32; 2]; 3]) -> bool {
+    let before = last.replace(now);
+    resize_reset_on() && before.is_some_and(|b| b != now)
+}
+
+fn steady_interval_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FG_STEADY_INTERVAL").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "frame generation: the title's frame interval paced by is {} (COROQ_FG_STEADY_INTERVAL)",
+            if on { "three quarters the running one and a quarter the last step" } else { "half the running one and half the last step" }
+        );
+        on
+    })
+}
+
+fn steadied(running: Duration, step: Duration) -> Duration {
+    if steady_interval_on() { (running * 3 + step) / 4 } else { (running + step) / 2 }
+}
+
+fn over_picture_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FG_OVER_PICTURE").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "frame generation: the list that reads the title's picture is sent {} (COROQ_FG_OVER_PICTURE)",
+            if on { "behind the card's work still in flight on the other queues" } else { "as the other lists of ours" }
+        );
+        on
+    })
+}
+
 fn reset_shows_kept() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
@@ -1624,6 +1676,7 @@ struct Presenting {
     interval: Duration,
     earlier: Option<View>,
     anew: bool,
+    input_sizes: Option<[[u32; 2]; 3]>,
     step: Duration,
     failures: u32,
     again: bool,
@@ -1665,6 +1718,7 @@ impl Presenting {
             interval: Duration::from_micros(33_333),
             earlier: None,
             anew: true,
+            input_sizes: None,
             step: Duration::from_micros(33_333),
             failures: 0,
             again: false,
@@ -1707,6 +1761,14 @@ impl Presenting {
     }
 
     fn run(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<Turn> {
+        self.run_as(host, false, record)
+    }
+
+    fn run_over_picture(&mut self, host: &Host, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<Turn> {
+        self.run_as(host, over_picture_on(), record)
+    }
+
+    fn run_as(&mut self, host: &Host, over_picture: bool, record: impl FnOnce(&ID3D12GraphicsCommandList)) -> Option<Turn> {
         let finished = self.let_go_run();
         let index = match self.lists.iter().position(|l| l.sent <= finished) {
             Some(i) => i,
@@ -1744,7 +1806,11 @@ impl Presenting {
                     crate::diag::gpu_markers::exit(l, marker);
                 }
                 own.list.Close()?;
-                host.run_for_present(&own.list, &self.fence, self.sent + 1)
+                if over_picture {
+                    host.run_for_present_over_picture(&own.list, &self.fence, self.sent + 1)
+                } else {
+                    host.run_for_present(&own.list, &self.fence, self.sent + 1)
+                }
             })()
         };
         match ran {
@@ -2406,7 +2472,7 @@ pub(crate) fn present(
     if let Some(last) = p.last.replace(now) {
         p.step = now.duration_since(last);
         let step = p.step.clamp(Duration::from_millis(4), Duration::from_millis(100));
-        p.interval = (p.interval + step) / 2;
+        p.interval = steadied(p.interval, step);
     }
     let inputs = take_submitted();
     let hudless = crate::presentation::framegen::hudless::take(&shown.texture, over.is_empty(), size, format, generator.name());
@@ -2425,6 +2491,10 @@ pub(crate) fn present(
     };
     if trace.read_now {
         trace.note(|d| d.decision = "readback");
+        return aside(p, &STEPPED_ASIDE);
+    }
+    if generator == Generator::Dlss && crate::presentation::framegen::streamline::settings_paused() {
+        trace.note(|d| d.decision = "paused_settings");
         return aside(p, &STEPPED_ASIDE);
     }
     let recover = crate::presentation::upscale::recovery::enabled();
@@ -2541,7 +2611,8 @@ pub(crate) fn present(
         );
         return aside(p, failed);
     };
-    let Some(motion) = view.motion(p.earlier, p.anew || inputs.reset) else {
+    let resized = sizes_changed(&mut p.input_sizes, [inputs.render, inputs.vectors_size, size]);
+    let Some(motion) = view.motion(p.earlier, p.anew || inputs.reset || resized) else {
         trace.note(|d| d.decision = "camera");
         return aside(p, &NO_CAMERA);
     };
@@ -2560,7 +2631,7 @@ pub(crate) fn present(
         }
         return aside(p, failed);
     }
-    let ran = p.run(host, |list| {
+    let ran = p.run_over_picture(host, |list| {
         unsafe {
             let (mut read, mut unread) = crate::submission::barriers::bracket(shown, crate::submission::barriers::ACCESS_COPY_SOURCE);
             for plane in over {

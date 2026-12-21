@@ -4,7 +4,9 @@
 use super::{Api, Calls, LatencyResult, Marker, SleepMode};
 use std::ffi::c_void;
 use windows::core::{Interface, w};
-use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows_sys::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW, LoadLibraryW,
+};
 
 type Query = unsafe extern "C" fn(u32) -> *mut c_void;
 type Initialize = unsafe extern "C" fn() -> i32;
@@ -13,9 +15,37 @@ type Sleep = unsafe extern "C" fn(*mut c_void) -> i32;
 type SetMarker = unsafe extern "C" fn(*mut c_void, *mut Marker) -> i32;
 type Latency = unsafe extern "C" fn(*mut c_void, *mut LatencyResult) -> i32;
 
+fn from_system() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_NVAPI_SYSTEM32").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "NVAPI: {} (COROQ_NVAPI_SYSTEM32)",
+            if on {
+                "nvapi64.dll and what it needs are loaded from the system folder only"
+            } else {
+                "nvapi64.dll is loaded with the plain search, which starts in the program's folder"
+            }
+        );
+        on
+    })
+}
+
+pub(crate) fn load_nvapi() -> windows_sys::Win32::Foundation::HMODULE {
+    let name = w!("nvapi64.dll").as_ptr();
+    unsafe {
+        if from_system() {
+            LoadLibraryExW(name, std::ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32)
+        } else {
+            LoadLibraryW(name)
+        }
+    }
+}
+
 fn interface() -> Result<Query, String> {
     unsafe {
-        let library = LoadLibraryW(w!("nvapi64.dll").as_ptr());
+        let library = load_nvapi();
         if library.is_null() {
             return Err("no nvapi64.dll: the card's driver is not NVIDIA's".into());
         }

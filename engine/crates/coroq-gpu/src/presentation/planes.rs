@@ -13,6 +13,66 @@ use crate::presentation::display::Layout;
 mod hdr;
 pub(crate) use hdr::{Lit, record_hdr};
 
+const AREA_HLSL: &str = r#"
+float4 fetch(Texture2D<float4> t, SamplerState s, float2 uv) {
+    uint w, h;
+    t.GetDimensions(w, h);
+    float2 size = float2(w, h);
+    float2 foot = float2(abs(ddx(uv.x)), abs(ddy(uv.y))) * size;
+    float4 col = 0.0;
+    [branch] if (foot.x <= 1.01 && foot.y <= 1.01) {
+        col = t.SampleLevel(s, uv, 0.0);
+    } else {
+        float2 lo = uv * size - 0.5 * foot;
+        float2 hi = lo + foot;
+        int2 first = int2(floor(lo));
+        int2 last = min(int2(ceil(hi)) - 1, first + 7);
+        int2 most = int2(w, h) - 1;
+        float4 sum = 0.0;
+        float total = 0.0;
+        [loop] for (int y = first.y; y <= last.y; ++y) {
+            float wy = max(min(hi.y, y + 1.0) - max(lo.y, float(y)), 0.0);
+            [loop] for (int x = first.x; x <= last.x; ++x) {
+                float wx = max(min(hi.x, x + 1.0) - max(lo.x, float(x)), 0.0);
+                float k = wx * wy;
+                sum += k * t.Load(int3(clamp(int2(x, y), int2(0, 0), most), 0));
+                total += k;
+            }
+        }
+        col = sum / max(total, 1e-6);
+    }
+    return col;
+}
+"#;
+
+const SAMPLE_HLSL: &str = r#"
+float4 fetch(Texture2D<float4> t, SamplerState s, float2 uv) {
+    return t.Sample(s, uv);
+}
+"#;
+
+fn area_filter() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_PLANE_AREA_FILTER").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "present planes: {} (COROQ_PLANE_AREA_FILTER)",
+            if on {
+                "a plane larger than its place on the window is averaged over each pixel's footprint, at most 8 by 8 \
+                 texels"
+            } else {
+                "every plane is sampled bilinearly"
+            }
+        );
+        on
+    })
+}
+
+pub(super) fn with_fetch(source: &str) -> String {
+    [if area_filter() { AREA_HLSL } else { SAMPLE_HLSL }, source].concat()
+}
+
 const PLANE_HLSL: &str = r#"
 Texture2D<float4> plane : register(t0);
 SamplerState stretch : register(s0);
@@ -27,7 +87,7 @@ Corner corner(uint i : SV_VertexID) {
     return c;
 }
 float4 texel(Corner c) : SV_Target {
-    return plane.Sample(stretch, c.uv);
+    return fetch(plane, stretch, c.uv);
 }
 "#;
 
@@ -125,8 +185,9 @@ impl PlaneCompositor {
 
     fn build_pipeline(&self, device: &ID3D12Device, format: DXGI_FORMAT, blend: bool) -> windows::core::Result<ID3D12PipelineState> {
         use windows::core::s;
-        let vs = crate::host::compile(PLANE_HLSL, s!("corner"), s!("vs_5_1"))?;
-        let ps = crate::host::compile(PLANE_HLSL, s!("texel"), s!("ps_5_1"))?;
+        let source = with_fetch(PLANE_HLSL);
+        let vs = crate::host::compile(&source, s!("corner"), s!("vs_5_1"))?;
+        let ps = crate::host::compile(&source, s!("texel"), s!("ps_5_1"))?;
         make_pipeline(device, &self.root, format, blend, &vs, &ps)
     }
 }

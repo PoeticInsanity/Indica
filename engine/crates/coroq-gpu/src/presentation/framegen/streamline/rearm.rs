@@ -36,6 +36,10 @@ impl Watch {
         }
     }
 
+    pub(super) fn gap_at(&self, now: Instant) -> bool {
+        self.last_present.is_some_and(|last| now.saturating_duration_since(last) > HISTORY_GAP)
+    }
+
     pub(super) fn absorb_focus_reset(&mut self) {
         if FORCE_RESET.swap(false, AcqRel) {
             self.force_reset = true;
@@ -147,6 +151,24 @@ pub(super) fn set_menu_open(open: bool) {
 
 pub(super) fn menu_pause_active() -> bool {
     MENU_OPEN.load(Acquire) && menu_pause_enabled()
+}
+
+pub(super) fn settings_pause_enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_menu_pause(std::env::var("COROQ_SETTINGS_FG_PAUSE").ok().as_deref());
+        tracing::info!(
+            target: "coroq_gpu::host",
+            on,
+            "DLSS frame generation, through Streamline or direct: {} while the settings menu is open (COROQ_SETTINGS_FG_PAUSE)",
+            if on { "paused" } else { "kept on" }
+        );
+        on
+    })
+}
+
+pub(super) fn settings_pause_active() -> bool {
+    crate::overlay::menu_visible() && settings_pause_enabled()
 }
 
 #[cfg(test)]

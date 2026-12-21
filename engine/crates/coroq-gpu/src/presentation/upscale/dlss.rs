@@ -169,14 +169,43 @@ fn upscaler_of(taken: u64) -> u32 {
     }
 }
 
-fn answer(asked: u32, dlss: bool, fsr: bool, xess: bool, generating: bool) -> (u32, bool) {
+fn arc_of(vendor: u32, name: &str) -> bool {
+    vendor == 0x8086 && name.to_ascii_lowercase().contains("arc")
+}
+
+fn xess_first() -> bool {
+    static ARC: OnceLock<bool> = OnceLock::new();
+    if let Some(&arc) = ARC.get() {
+        return arc;
+    }
+    let Some((vendor, device, name)) = crate::host::made_adapter() else { return false };
+    *ARC.get_or_init(|| {
+        let on = std::env::var("COROQ_ARC_XESS_FIRST").ok().is_none_or(|v| v.trim() != "0");
+        let arc = arc_of(vendor, &name) || crate::host::arc::on_discrete_arc();
+        if arc {
+            tracing::info!(
+                on,
+                device = format_args!("{device:#06x}"),
+                name = name.as_str(),
+                "upscaler: on Intel Arc, Auto takes XeSS before FSR (COROQ_ARC_XESS_FIRST: on unless 0)"
+            );
+        }
+        on && arc
+    })
+}
+
+fn chain(arc: bool) -> &'static [u32] {
+    if arc { &[DLSS, XESS, FSR] } else { &[DLSS, FSR] }
+}
+
+fn answer(asked: u32, dlss: bool, fsr: bool, xess: bool, generating: bool, arc: bool) -> (u32, bool) {
     let ready = |u: u32| match u {
         DLSS => dlss,
         FSR => fsr,
         XESS => xess,
         _ => true,
     };
-    let first = [DLSS, FSR].into_iter().find(|&u| ready(u));
+    let first = chain(arc).iter().copied().find(|&u| ready(u));
     match asked {
         DEFAULT => (first.unwrap_or(OWN), false),
         OWN if generating => first.map_or((OWN, false), |u| (u, true)),
@@ -192,6 +221,7 @@ fn answered() -> (u32, bool) {
         ready(FSR),
         ready(XESS),
         crate::presentation::framegen::dlssfg::will_generate(),
+        xess_first(),
     );
     if title_aa_keeps(upscaler) {
         return (title_sizes::choice(), false);
@@ -327,6 +357,7 @@ fn title_aa_asked_in_place_of() -> Option<u32> {
         ready(FSR),
         ready(XESS),
         crate::presentation::framegen::dlssfg::will_generate(),
+        xess_first(),
     );
     title_aa_keeps(upscaler).then_some(upscaler)
 }
@@ -1256,6 +1287,7 @@ const DLSS_MV_LOW_RES: i32 = 1 << 1;
 const DLSS_MV_JITTERED: i32 = 1 << 2;
 const DLSS_DEPTH_INVERTED: i32 = 1 << 3;
 const DLSS_AUTO_EXPOSURE: i32 = 1 << 6;
+const PRESET_F: u32 = 6;
 const PRESET_K: u32 = 11;
 const PRESET_L: u32 = 12;
 const PRESET_M: u32 = 13;
@@ -1917,6 +1949,7 @@ struct Feature {
     kind: Kind,
     render: [u32; 2],
     output: [u32; 2],
+    quality: i32,
     auto_exposure: bool,
     history: history::History,
     lighting: lighting::Filter,
@@ -2201,7 +2234,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     }
     let upscaler = match upscaler_of(taken()) {
         _ if SPATIAL.load(Relaxed) => NIS,
-        OWN => [DLSS, FSR, XESS].into_iter().find(|&u| ready(u)).unwrap_or(DLSS),
+        OWN => if xess_first() { [DLSS, XESS, FSR] } else { [DLSS, FSR, XESS] }.into_iter().find(|&u| ready(u)).unwrap_or(DLSS),
         u => u,
     };
     let (fsr, code) = match upscaler {
@@ -2243,6 +2276,7 @@ pub extern "system" fn create_context(context: *mut *mut c_void, desc: *const u8
     if !ctx.spatial {
         CONTEXT_RENDER.store((u64::from(ctx.max_render[0]) << 32) | u64::from(ctx.max_render[1]), Relaxed);
     }
+    crate::presentation::upscale::sharpen::prewarm_in_background(upscaler, ctx.flags & FFX_HDR != 0);
     unsafe { context.write(Box::into_raw(Box::new(ctx)).cast()) };
     code
 }
@@ -2264,6 +2298,7 @@ pub extern "system" fn destroy_context(context: *mut *mut c_void, _alloc: *const
     }
     drop(unsafe { Box::from_raw(ctx.cast::<Context>()) });
     sanitize::clear();
+    mask::clear();
     crate::presentation::upscale::rr::forget();
     if DLSS_CONTEXTS.fetch_sub(1, Relaxed) <= 1 {
         DLSS_CONTEXTS.store(0, Relaxed);
@@ -2291,9 +2326,11 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
     }
     let ctx = if context.is_null() { std::ptr::null_mut() } else { unsafe { context.read() } };
     let mut spatial = ctx.is_null() && SPATIAL.load(Relaxed);
+    let mut dlss = ctx.is_null() && upscaler() == DLSS;
     if !ctx.is_null() {
         let ctx = unsafe { &*ctx.cast::<Context>() };
         spatial = ctx.spatial;
+        dlss = ctx.fsr.is_none() && ctx.xess.is_none() && !ctx.spatial;
         if let Some(fsr) = &ctx.fsr
             && let Some(code) = crate::presentation::upscale::fsr::query(fsr, desc)
         {
@@ -2316,7 +2353,9 @@ pub extern "system" fn query(context: *mut *mut c_void, desc: *mut u8) -> u32 {
             if render == 0 || out.is_null() {
                 return FFX_PARAMETER;
             }
-            let count = inputs::phases(render, display, spatial);
+            let count = inputs::phases(render, display, spatial, dlss, || {
+                crate::presentation::upscale::rr::watching() && crate::presentation::upscale::rr::locked().is_none()
+            });
             unsafe { out.write(count) };
             FFX_OK
         }
@@ -2384,8 +2423,43 @@ fn perf_quality(ratio: f32) -> i32 {
     }
 }
 
+const PERF_QUALITY_DLAA: i32 = 5;
+const PERF_QUALITY_MAX_QUALITY: i32 = 2;
+
+fn exact_dlaa() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DLAA_EXACT").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "DLSS: DLAA only for a render exactly the output's size, and a DLAA feature never used for a smaller one \
+             (NGX leaves the rest of the picture unwritten); a smaller render takes the quality mode \
+             (COROQ_DLAA_EXACT: on unless 0)"
+        );
+        on
+    })
+}
+
 fn feature_quality(render: [u32; 2], output: [u32; 2]) -> i32 {
-    perf_quality(render[0] as f32 / output[0].max(1) as f32)
+    quality_of(render, output, exact_dlaa())
+}
+
+fn quality_of(render: [u32; 2], output: [u32; 2], exact: bool) -> i32 {
+    if !exact {
+        return perf_quality(render[0] as f32 / output[0].max(1) as f32);
+    }
+    if output[0] > 0 && output[1] > 0 && render == output {
+        return PERF_QUALITY_DLAA;
+    }
+    let along = |i: usize| render[i] as f32 / output[i].max(1) as f32;
+    match perf_quality(along(0).min(along(1))) {
+        PERF_QUALITY_DLAA => PERF_QUALITY_MAX_QUALITY,
+        quality => quality,
+    }
+}
+
+fn quality_serves(made: i32, made_render: [u32; 2], render: [u32; 2], exact: bool) -> bool {
+    !exact || made != PERF_QUALITY_DLAA || made_render == render
 }
 
 pub fn applied() -> (&'static str, &'static str, Option<[u32; 2]>) {
@@ -2429,12 +2503,14 @@ fn mode_word(quality: i32) -> &'static str {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn make_feature(
     ngx: &Ngx,
     ctx: &Context,
     list: *mut c_void,
     render: [u32; 2],
     output: [u32; 2],
+    quality: i32,
     auto_exposure: bool,
     kind: Kind,
 ) -> Option<Feature> {
@@ -2446,7 +2522,6 @@ fn make_feature(
         return None;
     }
     let map = Map { params, layout: ngx.layout };
-    let quality = feature_quality(render, output);
     let auto_exposure = auto_exposure && (kind == Kind::Super || crate::presentation::upscale::rr::auto_exposure_on());
     let flags = inputs::feature_flags(ctx.flags, auto_exposure);
     map.set_u32(c"CreationNodeMask", 1);
@@ -2528,6 +2603,7 @@ fn make_feature(
         kind,
         render,
         output,
+        quality,
         auto_exposure,
         history,
         lighting: lighting::Filter::new(kind, ctx.flags, ngx.negate_jitter),
@@ -2559,11 +2635,14 @@ fn take_feature(
     auto_exposure: bool,
 ) -> Taken {
     use crate::presentation::upscale::rr::keeps_spare;
+    let exact = exact_dlaa();
+    let quality = feature_quality(if wanted_render == upscale { render } else { wanted_render }, upscale);
     let fits = |f: &Feature, kind: Kind| {
         f.kind == kind
             && f.output == upscale
             && render[0] <= f.render[0]
             && render[1] <= f.render[1]
+            && quality_serves(f.quality, f.render, render, exact)
             && ((kind == Kind::Reconstruction && !crate::presentation::upscale::rr::auto_exposure_on())
                 || f.auto_exposure
                 || !auto_exposure)
@@ -2614,7 +2693,7 @@ fn take_feature(
     taken.made_here = true;
     let made = {
         let _held = lock();
-        make_feature(ngx, ctx, list, wanted_render, upscale, auto_exposure, kind)
+        make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, kind)
     };
     *refused = made.is_none().then_some(asked);
     let Some(made) = made.map(Arc::new) else {
@@ -2635,7 +2714,7 @@ fn take_feature(
     {
         let ahead = {
             let _held = lock();
-            make_feature(ngx, ctx, list, wanted_render, upscale, auto_exposure, Kind::Super)
+            make_feature(ngx, ctx, list, wanted_render, upscale, quality, auto_exposure, Kind::Super)
         };
         if let Some(ahead) = ahead {
             tracing::info!("DLSS: Super Resolution's feature made beside Ray Reconstruction's, for a hand-over without a hitch");
@@ -2899,20 +2978,15 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             NO_EXPOSURE.fetch_add(1, Relaxed);
         }
         let given = reactive;
-        let bias_asked = mask::super_bias() || crate::presentation::upscale::rr::bias_mask();
-        let mask = if bias_asked { mask::bind(list, reactive, render) } else { mask::none(list) };
-        let reactive = mask.resource;
-        if reactive.is_some() {
-            REACTIVE_GIVEN.fetch_add(1, Relaxed);
-        }
-        let transparency = read::<usize>(desc, 0x108) != 0;
-        masks_line(given, reactive.is_some(), transparency, dispatch_flags);
+        let transparency_given = resource(0x108);
+        let transparency = !transparency_given.is_null();
         let running = ctx.feature.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|f| f.kind == Kind::Reconstruction);
         let guides = crate::presentation::upscale::rr::ready(
             list,
             state,
             &crate::presentation::upscale::rr::Dispatch {
                 depth: frame.depth,
+                vectors: frame.vectors,
                 render,
                 output: upscale,
                 planes: frame.planes,
@@ -2932,10 +3006,28 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             }
             made
         });
+        let wanted_render = [ctx.max_render[0].max(render[0]), ctx.max_render[1].max(render[1])];
+        let mask = mask::prepare(
+            list,
+            state,
+            &mask::Asked {
+                reactive: given,
+                transparency: transparency_given,
+                color: textures[0],
+                render,
+                alloc: wanted_render,
+                sr: mask::super_mask().binds(|| chosen().0 == PRESET_F),
+                rr: guides.is_ok(),
+            },
+        );
+        if mask.bound() {
+            REACTIVE_GIVEN.fetch_add(1, Relaxed);
+        }
+        masks_line(given, mask.bound(), transparency, dispatch_flags);
+        let rr_textures = mask.rr_color.as_ref().map(|c| [c, textures[1], textures[2]]);
         crate::diag::card_time::own(list, "layer: DLSS upscaling");
         let marker = crate::diag::gpu_markers::enter_in(list, "DLSS upscaling");
         let raw = list.list.as_raw();
-        let wanted_render = [ctx.max_render[0].max(render[0]), ctx.max_render[1].max(render[1])];
         let auto_exposure = ctx.flags & FFX_AUTO_EXPOSURE != 0 || exposure.is_none();
         let availability = guides.as_ref().map(|g| g.step).map_err(|&reason| reason);
         let mut kind = if guides.is_ok() { Kind::Reconstruction } else { Kind::Super };
@@ -2963,11 +3055,14 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             map.set_resource(c"Depth", depth);
             map.set_resource(c"MotionVectors", vectors);
             map.set_resource(c"ExposureTexture", exposure.unwrap_or(std::ptr::null_mut()));
-            let bias = reactive.filter(|_| match feature.kind {
-                Kind::Super => mask::super_bias(),
-                Kind::Reconstruction => crate::presentation::upscale::rr::bias_mask(),
-            });
-            map.set_resource(c"DLSS.Input.Bias.Current.Color.Mask", bias.unwrap_or(std::ptr::null_mut()));
+            match feature.kind {
+                Kind::Super => map.set_resource(c"DLSS.Input.Bias.Current.Color.Mask", mask.super_bias()),
+                Kind::Reconstruction => {
+                    let (bias, responsivity) = mask.reconstruction();
+                    map.set_resource(c"DLSS.Input.Bias.Current.Color.Mask", bias);
+                    map.set_resource(c"DLSSD.ResponsivityMask", responsivity);
+                }
+            }
             map.set_f32(c"Jitter.Offset.X", jitter[0]);
             map.set_f32(c"Jitter.Offset.Y", jitter[1]);
             map.set_f32(c"MV.Scale.X", motion_scale[0]);
@@ -3005,7 +3100,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 .clone()
             };
             let inputs = lighting::Inputs {
-                textures,
+                textures: rr_textures.filter(|_| feature.kind == Kind::Reconstruction).unwrap_or(textures),
                 dispatch: &frame,
                 flags: dispatch_flags,
                 reset: reset_value,
@@ -3049,7 +3144,10 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                             inputs.trace(
                                 feature.kind,
                                 discard,
-                                reactive.is_some(),
+                                match feature.kind {
+                                    Kind::Super => !mask.super_bias().is_null(),
+                                    Kind::Reconstruction => mask.reconstruction() != (std::ptr::null_mut(), std::ptr::null_mut()),
+                                },
                                 reprojected,
                                 result,
                             );
@@ -3220,5 +3318,49 @@ mod size_and_preset_tests {
         assert!(sr_preset_hints(PRESET_M).iter().all(|h| h.1 == PRESET_M));
         assert_eq!(expected(0, Why::Engine, 3), Some('M'));
         assert_eq!(expected(0, Why::Engine, 4), Some('L'));
+    }
+}
+
+#[cfg(test)]
+mod exact_dlaa_tests {
+    use super::{PERF_QUALITY_DLAA, PERF_QUALITY_MAX_QUALITY, quality_of, quality_serves};
+
+    #[test]
+    fn dlaa_needs_an_exact_match_and_serves_no_smaller_render() {
+        for dims in [[1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160]] {
+            assert_eq!(quality_of(dims, dims, true), PERF_QUALITY_DLAA, "{dims:?}");
+        }
+        for (render, output) in [([1920, 1072], [1920, 1080]), ([3840, 2144], [3840, 2160]), ([3776, 2128], [3840, 2160])] {
+            assert_eq!(quality_of(render, output, true), PERF_QUALITY_MAX_QUALITY, "{render:?}");
+            assert_eq!(quality_of(render, output, false), PERF_QUALITY_DLAA, "{render:?} as before");
+        }
+        assert_eq!(quality_of([2560, 1440], [3840, 2160], true), 2);
+        assert_eq!(quality_of([2224, 1248], [3840, 2160], true), 1);
+        assert_eq!(quality_of([1920, 1080], [3840, 2160], true), 0);
+        assert_eq!(quality_of([1280, 720], [3840, 2160], true), 3);
+        assert!(quality_serves(PERF_QUALITY_DLAA, [3840, 2160], [3840, 2160], true));
+        assert!(!quality_serves(PERF_QUALITY_DLAA, [3840, 2160], [3456, 1944], true));
+        assert!(quality_serves(PERF_QUALITY_DLAA, [3840, 2160], [3456, 1944], false));
+        assert!(quality_serves(PERF_QUALITY_MAX_QUALITY, [3840, 2160], [3840, 2160], true));
+        assert!(quality_serves(PERF_QUALITY_MAX_QUALITY, [3840, 2160], [3456, 1944], true));
+    }
+}
+
+#[cfg(test)]
+mod arc_chain_tests {
+    use super::{DEFAULT, DLSS, FSR, OWN, XESS, answer, arc_of};
+
+    #[test]
+    fn arc_takes_xess_before_fsr_in_auto() {
+        assert!(arc_of(0x8086, "Intel(R) Arc(TM) B580 Graphics"));
+        assert!(!arc_of(0x8086, "Intel(R) UHD Graphics 770"));
+        assert!(!arc_of(0x1002, "AMD Radeon RX 7800 XT"));
+        assert_eq!(answer(DEFAULT, false, true, true, false, true), (XESS, false));
+        assert_eq!(answer(DEFAULT, false, true, true, false, false), (FSR, false));
+        assert_eq!(answer(DEFAULT, false, true, false, false, true), (FSR, false));
+        assert_eq!(answer(DEFAULT, true, true, true, false, true), (DLSS, false));
+        assert_eq!(answer(OWN, false, true, true, true, true), (XESS, true));
+        assert_eq!(answer(OWN, false, true, true, true, false), (FSR, true));
+        assert_eq!(answer(FSR, false, true, true, false, true), (FSR, false));
     }
 }

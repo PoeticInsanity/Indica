@@ -4,16 +4,39 @@
 #[cfg(feature = "diagnostics")]
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use windows::Win32::Foundation::RECT;
+
 use crate::device::object::This;
+use crate::host::HostList;
 use crate::pipeline::host::HostPipeline;
 
-use super::State;
+use super::{State, fixed_states};
 
 #[derive(Clone, Copy)]
 pub(super) enum Quad {
     Whole,
     Pixels(u32, bool),
 }
+
+fn fade_hide() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_QUAD_FADE_HIDE").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "quad sample mask: {} (COROQ_QUAD_FADE_HIDE)",
+            if on {
+                "a fade that leaves at most one pixel of each quad draws no pixel while its mask variant is not made \
+                 yet, its vertex stage still runs"
+            } else {
+                "a fade whose mask variant is not made yet is drawn whole"
+            }
+        );
+        on
+    })
+}
+
+const MOST_SCISSORS: usize = 16;
 
 #[cfg(feature = "diagnostics")]
 #[derive(Clone, Copy)]
@@ -175,13 +198,13 @@ impl State {
     pub(super) fn quad_pipeline<'p>(
         &mut self,
         p: crate::pipeline::zones::Lease<'p>,
-    ) -> crate::pipeline::zones::Lease<'p> {
+    ) -> (crate::pipeline::zones::Lease<'p>, bool) {
         #[cfg(feature = "diagnostics")]
         if self.quad_mask.is_some() {
             self.note_mask_used();
         }
         let Quad::Pixels(pixels, _partial) = self.quad_class(&p) else {
-            return p;
+            return (p, false);
         };
         #[cfg(feature = "diagnostics")]
         {
@@ -195,14 +218,43 @@ impl State {
                 #[cfg(feature = "diagnostics")]
                 quad_count(QuadN::Variant, 1);
                 self.quad_bits = pixels;
-                v
+                (v, false)
             }
             _ => {
                 #[cfg(feature = "diagnostics")]
                 quad_count(QuadN::Whole, 1);
-                p
+                (p, pixels.count_ones() <= 1 && fade_hide())
             }
         }
+    }
+
+    pub(super) fn quad_unhide(&mut self, list: &HostList) {
+        if !std::mem::take(&mut self.quad_hidden) {
+            return;
+        }
+        if fixed_states::on() {
+            self.posed.scissors_to(list, &self.scissors);
+        } else {
+            crate::submission::draw::scissors(list, &self.scissors);
+        }
+    }
+
+    pub(super) fn quad_hide(&mut self, list: &HostList) {
+        static FIRST: std::sync::Once = std::sync::Once::new();
+        FIRST.call_once(|| {
+            tracing::info!(
+                "quad sample mask: a fade that leaves at most one pixel of each quad drew no pixel while its mask \
+                 variant was not made (COROQ_QUAD_FADE_HIDE)"
+            )
+        });
+        let empty = [RECT::default(); MOST_SCISSORS];
+        let rects = &empty[..self.scissors.len().clamp(1, MOST_SCISSORS)];
+        if fixed_states::on() {
+            self.posed.scissors_to(list, rects);
+        } else {
+            crate::submission::draw::scissors(list, rects);
+        }
+        self.quad_hidden = true;
     }
 
     #[cfg(feature = "diagnostics")]

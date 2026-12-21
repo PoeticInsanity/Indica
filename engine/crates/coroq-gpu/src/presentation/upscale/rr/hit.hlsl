@@ -12,6 +12,12 @@ cbuffer Constants : register(b0)
 };
 
 static const float ROUGH_DISTANCE = 64.0;
+static const float FARTHEST = 1000.0;
+static const float SKY_DISTANCE = 65504.0;
+static const float MISSED = 9999.0;
+static const uint FILTER_BILATERAL = 0u;
+static const uint FILTER_NEAREST = 1u;
+static const uint FILTER_LEGACY = 2u;
 
 #ifdef SNAPSHOT
 
@@ -40,12 +46,13 @@ float linear_depth(float d)
     return valid ? (near_plane * far_plane) / (near_plane + rz * (far_plane - near_plane)) : 0.0;
 }
 
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID)
+int2 depth_tap(int2 q, int2 full_max)
 {
-    if (id.x >= size.x || id.y >= size.y)
-        return;
-    float4 g = normals_in.Load(int3(id.xy, 0));
+    return clamp(int2(((2u * uint2(q) + 1u) * size - 1u) / (2u * hit_size)), int2(0, 0), full_max);
+}
+
+float legacy(uint2 id, float4 g)
+{
     bool surface = any(g.xyz != 0.0) && all(isfinite(g));
     float rough = surface ? saturate(g.w) : 1.0;
     float hit = ROUGH_DISTANCE;
@@ -72,8 +79,7 @@ void main(uint3 id : SV_DispatchThreadID)
                 float w = (dx == 0 && dy == 0) ? 3.0 : 1.0 / (1.0 + 0.5 * float(dx * dx + dy * dy));
                 if (has_depth && zc > 0.0 && (dx != 0 || dy != 0))
                 {
-                    int2 dq = clamp(int2(((2u * uint2(q) + 1u) * size - 1u) / (2u * hit_size)), int2(0, 0), full_max);
-                    float zq = linear_depth(depth_in.Load(int3(dq, 0)));
+                    float zq = linear_depth(depth_in.Load(int3(depth_tap(q, full_max), 0)));
                     if (zq <= 0.0 || abs(zq - zc) > eps)
                         continue;
                 }
@@ -84,7 +90,105 @@ void main(uint3 id : SV_DispatchThreadID)
         if (inv_sum > 0.0)
             hit = lerp(ROUGH_DISTANCE, clamp(w_sum / inv_sum, 0.12, ROUGH_DISTANCE), saturate((0.48 - rough) / 0.12));
     }
-    hit_out[id.xy] = hit;
+    return hit;
+}
+
+float filtered(uint2 id, float4 g, uint mode)
+{
+    float rough = saturate(g.w);
+    float3 normal = g.xyz;
+    float max_hit = (isfinite(far_plane) && far_plane > 1.0) ? min(far_plane, FARTHEST) : FARTHEST;
+    float hit = 0.0;
+    if ((flags & 1u) != 0u && rough < 0.85 && hit_size.x > 0u && hit_size.y > 0u)
+    {
+        int2 hit_max = int2(int(hit_size.x) - 1, int(hit_size.y) - 1);
+        int2 full_max = int2(int(size.x) - 1, int(size.y) - 1);
+        float2 uv = (float2(id.xy) + 0.5) / float2(size);
+        int2 hc = clamp(int2(floor(uv * float2(hit_size))), int2(0, 0), hit_max);
+        if (mode == FILTER_NEAREST)
+        {
+            float raw = hit_in.Load(int3(hc, 0));
+            float d = abs(raw);
+            if (isfinite(raw) && d > 0.001)
+                hit = d >= MISSED ? max_hit : clamp(d, 0.05, max_hit);
+        }
+        else
+        {
+            bool has_depth = (flags & 4u) != 0u;
+            float zc = has_depth ? linear_depth(depth_in.Load(int3(id.xy, 0))) : 0.0;
+            float eps = zc > 0.0 ? max(zc * 0.04, 0.08) : 1e9;
+            float d_sum = 0.0;
+            float w_sum = 0.0;
+            bool center_miss = false;
+            uint miss_count = 0u;
+            [unroll] for (int dy = -1; dy <= 1; ++dy)
+            {
+                [unroll] for (int dx = -1; dx <= 1; ++dx)
+                {
+                    int2 q = hc + int2(dx, dy);
+                    if (q.x < 0 || q.y < 0 || q.x > hit_max.x || q.y > hit_max.y)
+                        continue;
+                    float raw = hit_in.Load(int3(q, 0));
+                    float d = abs(raw);
+                    if (!isfinite(raw) || d <= 0.001)
+                        continue;
+                    if (dx != 0 || dy != 0)
+                    {
+                        int2 dq = depth_tap(q, full_max);
+                        if (has_depth && zc > 0.0)
+                        {
+                            float zq = linear_depth(depth_in.Load(int3(dq, 0)));
+                            if (zq <= 0.0 || abs(zq - zc) > eps)
+                                continue;
+                        }
+                        float4 gq = normals_in.Load(int3(dq, 0));
+                        if (!all(isfinite(gq)) || !any(gq.xyz != 0.0))
+                            continue;
+                        if (dot(normal, gq.xyz) < 0.90)
+                            continue;
+                    }
+                    if (d >= MISSED)
+                    {
+                        if (dx == 0 && dy == 0)
+                            center_miss = true;
+                        miss_count += 1u;
+                        continue;
+                    }
+                    float w = (dx == 0 && dy == 0) ? 4.0 : ((dx == 0 || dy == 0) ? 2.0 : 1.0);
+                    d_sum += w * clamp(d, 0.05, max_hit);
+                    w_sum += w;
+                }
+            }
+            if (center_miss)
+                hit = max_hit;
+            else if (w_sum > 0.0)
+                hit = clamp(d_sum / w_sum, 0.05, max_hit);
+            else if (miss_count > 0u)
+                hit = max_hit;
+        }
+    }
+    return hit;
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= size.x || id.y >= size.y)
+        return;
+    float4 g = normals_in.Load(int3(id.xy, 0));
+    uint mode = (flags >> 3u) & 3u;
+    if (mode == FILTER_LEGACY)
+    {
+        hit_out[id.xy] = legacy(id.xy, g);
+        return;
+    }
+    bool finite = all(isfinite(g));
+    if (finite && !any(g.xyz != 0.0))
+    {
+        hit_out[id.xy] = (flags & 1u) != 0u ? SKY_DISTANCE : 0.0;
+        return;
+    }
+    hit_out[id.xy] = finite ? filtered(id.xy, g, mode) : 0.0;
 }
 
 #endif

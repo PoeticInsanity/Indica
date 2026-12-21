@@ -12,6 +12,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
+pub(super) mod first_bind;
+
 pub(crate) type Call = Box<dyn Fn(&ID3D12GraphicsCommandList7) + Send>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,7 +144,7 @@ impl Chunk {
                 InlineHeaps(heaps, n) => l.SetDescriptorHeaps(&heaps[..*n]),
                 Root(Pipe::Compute, root) => l.SetComputeRootSignature(root),
                 Root(Pipe::Graphics, root) => l.SetGraphicsRootSignature(root),
-                Pipeline(pso) => l.SetPipelineState(pso),
+                Pipeline(pso) => first_bind::run(pso, || l.SetPipelineState(pso)),
                 View(pipe, kind, p, v) => match (pipe, kind) {
                     (Pipe::Compute, Arg::Srv) => l.SetComputeRootShaderResourceView(*p, *v),
                     (Pipe::Compute, Arg::Cbv) => l.SetComputeRootConstantBufferView(*p, *v),
@@ -969,14 +971,16 @@ impl Recording<ID3D12GraphicsCommandList> {
     pub(crate) fn graphics_pipeline(&self, pso: &ID3D12PipelineState) {
         self.park_mesh();
         if !self.capture_wide(|_| Command::Pipeline(pso.clone())) {
-            unsafe { self.raw_kept(Location::caller()).SetPipelineState(pso) };
+            let list = self.raw_kept(Location::caller());
+            first_bind::run(pso, || unsafe { list.SetPipelineState(pso) });
         }
     }
 
     #[track_caller]
     pub(crate) fn mesh_pipeline(&self, pso: &ID3D12PipelineState) {
         if !self.capture_wide(|_| Command::Pipeline(pso.clone())) {
-            unsafe { self.raw_kept(Location::caller()).SetPipelineState(pso) };
+            let list = self.raw_kept(Location::caller());
+            first_bind::run(pso, || unsafe { list.SetPipelineState(pso) });
         }
         self.mesh_bound(pso);
     }

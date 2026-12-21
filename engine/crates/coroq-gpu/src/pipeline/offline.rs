@@ -713,6 +713,10 @@ fn verified(key: &str) -> bool {
     keys().get(key).is_some_and(Entry::verified)
 }
 
+fn kept_by_the_game(key: &str) -> bool {
+    keys().get(key).is_some_and(|e| e.stamp.is_none() && e.ready())
+}
+
 const COMPLETE: &str = "precompile-complete.txt";
 
 pub fn scope_essential() -> bool {
@@ -880,6 +884,7 @@ pub struct Built {
     seconds: f64,
     removed: Option<String>,
     left: [usize; CAUSES.len()],
+    set_aside: usize,
 }
 
 impl Built {
@@ -897,6 +902,7 @@ impl Built {
             seconds: 0.0,
             removed: None,
             left: [0; CAUSES.len()],
+            set_aside: 0,
         }
     }
 
@@ -932,8 +938,16 @@ impl Built {
     pub fn worker_line(&self) -> String {
         use std::fmt::Write;
         let mut line = format!(
-            "{WORKER_LINE} {} {} {} {} {} {} {} {:.1}",
-            self.total, self.done, self.failed, self.no_blob, self.retried, self.retry_threads, self.recovered, self.seconds
+            "{WORKER_LINE} {} {} {} {} {} {} {} {} {:.1}",
+            self.total,
+            self.done,
+            self.failed,
+            self.no_blob,
+            self.retried,
+            self.retry_threads,
+            self.recovered,
+            self.set_aside,
+            self.seconds
         );
         for n in self.causes.iter().chain(&self.left) {
             let _ = write!(line, " {n}");
@@ -945,8 +959,10 @@ impl Built {
     fn of_worker_line(line: &str) -> Option<Built> {
         let mut words = line.trim().strip_prefix(WORKER_LINE)?.split_ascii_whitespace();
         let mut n = || words.next()?.parse::<usize>().ok();
-        let (total, done, failed, no_blob, retried, retry_threads, recovered) = (n()?, n()?, n()?, n()?, n()?, n()?, n()?);
-        let mut built = Built { done, failed, no_blob, retried, retry_threads, recovered, ..Built::new(total, 0) };
+        let (total, done, failed, no_blob, retried, retry_threads, recovered, set_aside) =
+            (n()?, n()?, n()?, n()?, n()?, n()?, n()?, n()?);
+        let mut built =
+            Built { done, failed, no_blob, retried, retry_threads, recovered, set_aside, ..Built::new(total, 0) };
         built.seconds = words.next()?.parse().ok()?;
         for at in 0..2 * CAUSES.len() {
             let count = words.next()?.parse().ok()?;
@@ -977,6 +993,7 @@ impl Built {
             all.retried += part.retried;
             all.retry_threads += part.retry_threads;
             all.recovered += part.recovered;
+            all.set_aside += part.set_aside;
             all.seconds = all.seconds.max(part.seconds);
             for (sum, n) in all.causes.iter_mut().zip(part.causes) {
                 *sum += n;
@@ -1019,6 +1036,14 @@ impl std::fmt::Display for Built {
             self.threads,
             self.seconds
         )?;
+        if self.set_aside > 0 {
+            write!(
+                f,
+                "; {} refused by the host at both tries, set aside for this host and translation (the game tries them \
+                 at their first draw)",
+                self.set_aside
+            )?;
+        }
         if let Some(removed) = &self.removed {
             write!(f, "; host device removed: {removed}")?;
         }
@@ -1037,10 +1062,29 @@ fn described(e: &windows::core::Error) -> String {
     format!("HRESULT {:#010x} {}", e.code().0 as u32, e.message())
 }
 
+const NO_DEVICE: &str = "no host device";
+
+fn set_aside(failure: &Failure) -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    matches!(failure.cause, Cause::Refused)
+        && failure.detail != NO_DEVICE
+        && *ON.get_or_init(|| {
+            let on = std::env::var("COROQ_PRECOMPILE_SET_ASIDE").as_deref() != Ok("0");
+            tracing::info!(
+                target: PRECOMPILE,
+                on,
+                "precompile: a pipeline the host refuses at both tries is set aside for this host and translation \
+                 (journaled with no blob; a new driver or translation tries it again) instead of failing the \
+                 preparation at every start (COROQ_PRECOMPILE_SET_ASIDE, =0 keeps it failing)"
+            );
+            on
+        })
+}
+
 fn refusal(reason: Option<super::host::Refusal>) -> Failure {
     use super::host::Refusal;
     let (cause, detail) = match reason {
-        Some(Refusal::NoDevice) => (Cause::Refused, "no host device".to_owned()),
+        Some(Refusal::NoDevice) => (Cause::Refused, NO_DEVICE.to_owned()),
         Some(Refusal::Translation { stage, hash, form, error }) => (
             Cause::Translation,
             format!("{stage} {hash} ({form}): {}", error.as_deref().unwrap_or("its error was not kept")),
@@ -1314,7 +1358,7 @@ impl Plan {
                 .chain(quad.then(|| (make::quad_key(key), true)))
             {
                 if seen.insert(key.clone()) {
-                    if verified(&key) {
+                    if verified(&key) || kept_by_the_game(&key) {
                         done.push(Job { record, key, quad, cost: 0 });
                     } else {
                         jobs.push(Job { record, key, quad, cost: 0 });
@@ -1809,7 +1853,13 @@ impl Plan {
                     Ok(()) => built.recovered += 1,
                     Err(failure) => {
                         say(&mut said, job, &failure, "second try");
-                        settle(&mut built, failure.cause);
+                        if set_aside(&failure) && !gone.load(Ordering::Acquire) {
+                            let _ = journaled(job, Left::NoBlob)?;
+                            built.set_aside += 1;
+                            built.done += 1;
+                        } else {
+                            settle(&mut built, failure.cause);
+                        }
                     }
                 }
                 progress(built.done, built.failed - built.waiting_for_containers())?;

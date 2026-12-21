@@ -474,7 +474,11 @@ impl SharpenPass {
         sharpener: Sharpener,
         hdr: bool,
     ) -> Option<&ID3D12PipelineState> {
-        self.pipelines[sharpener.index() * 2 + usize::from(hdr)]
+        let at = sharpener.index() * 2 + usize::from(hdr);
+        if PREWARMING[at].load(Acquire) {
+            return self.pipelines[at].get().and_then(Option::as_ref);
+        }
+        self.pipelines[at]
             .get_or_init(|| {
                 let made = self.build_pipeline(device, sharpener, hdr);
                 made.map_err(|e| disable_pass(sharpener, format!("its pipeline, HDR {hdr} ({e})")))
@@ -725,6 +729,61 @@ pub(crate) struct Ready {
     prepared: Prepared<'static>,
     output: ID3D12Resource,
     sharpener: Sharpener,
+}
+
+static PREWARMING: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+
+fn prewarm_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_SHARPEN_PREWARM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "sharpening: its pipeline prepared on a thread of its own when the title makes its upscaler, so its shader \
+             is never compiled on the thread that records the frame (COROQ_SHARPEN_PREWARM: on unless 0)"
+        );
+        on
+    })
+}
+
+pub(crate) fn prewarm_in_background(by: u32, hdr: bool) {
+    static STARTED: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+    let strength = strength();
+    let Some(sharpener) = pass_for(by, strength, wanted()) else { return };
+    if disabled(sharpener).is_some() || !prewarm_on() {
+        return;
+    }
+    let at = sharpener.index() * 2 + usize::from(hdr);
+    if STARTED[at].swap(true, Relaxed) {
+        return;
+    }
+    PREWARMING[at].store(true, Release);
+    let spawned = std::thread::Builder::new().name("coroq-sharpen-prewarm".into()).spawn(move || {
+        let began = std::time::Instant::now();
+        let ready = crate::host::host()
+            .and_then(|host| ensure_sharpener(&host.device).map(|pass| (host, pass)))
+            .and_then(|(host, pass)| {
+                pass.pipelines[at]
+                    .get_or_init(|| {
+                        let made = pass.build_pipeline(&host.device, sharpener, hdr);
+                        made.map_err(|e| disable_pass(sharpener, format!("its pipeline, HDR {hdr} ({e})"))).ok()
+                    })
+                    .as_ref()
+            })
+            .is_some();
+        PREWARMING[at].store(false, Release);
+        tracing::info!(
+            ready,
+            sharpener = sharpener.name(),
+            hdr,
+            ms = began.elapsed().as_millis() as u64,
+            "sharpening: pipeline prepared ahead of the first pass"
+        );
+    });
+    if spawned.is_err() {
+        PREWARMING[at].store(false, Release);
+        STARTED[at].store(false, Relaxed);
+    }
 }
 
 fn prepare_pass(output: *mut c_void, hdr: bool, strength: f32, sharpener: Sharpener) -> Option<Ready> {

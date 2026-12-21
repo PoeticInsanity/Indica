@@ -181,6 +181,7 @@ pub(crate) struct State {
     quad_mask: Option<u64>,
     quad_classed: Option<(usize, Quad)>,
     quad_bits: u32,
+    quad_hidden: bool,
     #[cfg(feature = "diagnostics")]
     quad_unused: bool,
     #[cfg(feature = "diagnostics")]

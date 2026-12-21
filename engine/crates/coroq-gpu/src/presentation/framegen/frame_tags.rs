@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-pub(crate) const MOST: usize = 4;
+pub(crate) const MOST: usize = 5;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FrameTags<T: Copy + Default> {

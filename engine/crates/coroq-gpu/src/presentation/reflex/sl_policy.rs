@@ -81,12 +81,40 @@ pub(super) fn parse_sl_sleep(value: &str) -> SlSleep {
     }
 }
 
-pub(super) const fn should_sl_sleep(policy: SlSleep, dlss_fg_running: bool, dlss_fg_unlocker: bool, limit_active: bool) -> bool {
+pub(super) const fn should_sl_sleep(
+    policy: SlSleep,
+    dlss_fg_running: bool,
+    dlss_fg_unlocker: bool,
+    sleep_under_unlocker: bool,
+    limit_active: bool,
+) -> bool {
     match policy {
-        SlSleep::Auto => !(dlss_fg_running && dlss_fg_unlocker) || limit_active,
+        SlSleep::Auto => sleep_under_unlocker || !(dlss_fg_running && dlss_fg_unlocker) || limit_active,
         SlSleep::Always => true,
         SlSleep::Off => false,
     }
+}
+
+pub(super) fn parse_sleep_under_unlocker(value: Option<&str>) -> bool {
+    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+pub(super) fn sleep_under_unlocker() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_sleep_under_unlocker(std::env::var("COROQ_SL_REFLEX_SLEEP_UNLOCKER").ok().as_deref());
+        tracing::info!(
+            on,
+            "Reflex: {} (COROQ_SL_REFLEX_SLEEP_UNLOCKER)",
+            if on {
+                "in auto, Streamline's sleep keeps running while DLSS frame generation runs through the unlocker"
+            } else {
+                "in auto, Streamline's sleep is skipped while DLSS frame generation runs through the unlocker without a \
+                 Streamline limit"
+            }
+        );
+        on
+    })
 }
 
 pub(super) fn sl_sleep_policy() -> SlSleep {
@@ -95,8 +123,8 @@ pub(super) fn sl_sleep_policy() -> SlSleep {
         let policy = parse_sl_sleep(&std::env::var("COROQ_SL_REFLEX_SLEEP").unwrap_or_default());
         match policy {
             SlSleep::Auto => tracing::info!(
-                "Reflex: Streamline's sleep before each game tick runs, except while DLSS frame generation runs through \
-                 the unlocker without a Streamline limit (COROQ_SL_REFLEX_SLEEP=auto; 1 always, 0 never)"
+                "Reflex: Streamline's sleep before each game tick follows the frame generation in use \
+                 (COROQ_SL_REFLEX_SLEEP=auto; 1 always, 0 never)"
             ),
             SlSleep::Always => tracing::info!(
                 "Reflex: Streamline's sleep runs before every game tick, also under the unlocker (COROQ_SL_REFLEX_SLEEP=1)"
@@ -154,15 +182,39 @@ mod tests {
     }
 
     #[test]
-    fn the_sleep_is_skipped_only_while_unlocked_generation_runs_in_auto() {
-        assert!(should_sl_sleep(SlSleep::Auto, false, false, false));
-        assert!(should_sl_sleep(SlSleep::Auto, true, false, false));
-        assert!(should_sl_sleep(SlSleep::Auto, false, true, false));
-        assert!(!should_sl_sleep(SlSleep::Auto, true, true, false));
-        assert!(should_sl_sleep(SlSleep::Auto, true, true, true));
-        assert!(should_sl_sleep(SlSleep::Always, false, false, false));
-        assert!(should_sl_sleep(SlSleep::Always, true, true, false));
-        assert!(!should_sl_sleep(SlSleep::Off, false, false, false));
-        assert!(!should_sl_sleep(SlSleep::Off, true, false, true));
+    fn the_sleep_keeps_running_under_the_unlocker_in_auto() {
+        for unlocked in [false, true] {
+            for running in [false, true] {
+                for limited in [false, true] {
+                    assert!(should_sl_sleep(SlSleep::Auto, running, unlocked, true, limited));
+                }
+            }
+        }
+        assert!(should_sl_sleep(SlSleep::Always, true, true, true, false));
+        assert!(!should_sl_sleep(SlSleep::Off, true, true, true, true));
+        assert!(!should_sl_sleep(SlSleep::Off, false, false, true, false));
+    }
+
+    #[test]
+    fn the_former_rule_skips_only_while_unlocked_generation_runs_in_auto() {
+        assert!(should_sl_sleep(SlSleep::Auto, false, false, false, false));
+        assert!(should_sl_sleep(SlSleep::Auto, true, false, false, false));
+        assert!(should_sl_sleep(SlSleep::Auto, false, true, false, false));
+        assert!(!should_sl_sleep(SlSleep::Auto, true, true, false, false));
+        assert!(should_sl_sleep(SlSleep::Auto, true, true, false, true));
+        assert!(should_sl_sleep(SlSleep::Always, false, false, false, false));
+        assert!(should_sl_sleep(SlSleep::Always, true, true, false, false));
+        assert!(!should_sl_sleep(SlSleep::Off, false, false, false, false));
+        assert!(!should_sl_sleep(SlSleep::Off, true, false, false, true));
+    }
+
+    #[test]
+    fn the_unlocker_switch_is_on_unless_turned_off() {
+        for value in [None, Some(""), Some("1"), Some("on"), Some("other")] {
+            assert!(parse_sleep_under_unlocker(value), "{value:?}");
+        }
+        for value in ["0", "off", " OFF ", "false"] {
+            assert!(!parse_sleep_under_unlocker(Some(value)), "{value}");
+        }
     }
 }

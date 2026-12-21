@@ -377,6 +377,39 @@ fn probe() -> &'static str {
     }
 }
 
+const STARTUP_RETRIM_FLOOR: u64 = 3 << 30;
+
+fn startup_retrim_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DRIVER_CACHE_STARTUP_RETRIM").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "driver shader cache: at the startup warm-map, views an earlier look already trimmed are trimmed again \
+             while free RAM is under 3 GB, so the pages the cached pipelines' loads brought back do not stay \
+             (COROQ_DRIVER_CACHE_STARTUP_RETRIM: on unless 0)"
+        );
+        on
+    })
+}
+
+fn retrims_at_startup(done: &[CacheView], headroom: Option<(u64, u64)>, on: bool) -> bool {
+    on && !done.is_empty() && physical_pressure(headroom, Some(STARTUP_RETRIM_FLOOR))
+}
+
+fn trim_startup_views(
+    done: &mut Vec<CacheView>,
+    views: &[CacheView],
+    retrim: impl FnOnce(&[CacheView]) -> bool,
+    trim: impl FnMut(&CacheView) -> u64,
+) -> (u64, bool, bool) {
+    done.retain(|view| views.contains(view));
+    let fresh: Vec<_> = views.iter().filter(|v| !done.contains(v)).collect();
+    let retrim = retrim(done.as_slice());
+    let skipped = trim_views(done, &fresh, retrim, trim);
+    (skipped, !needs_probe(done), retrim)
+}
+
 pub(crate) fn warm_at_startup() {
     let started = Instant::now();
     let mut done = DONE.lock().unwrap_or_else(|e| e.into_inner());
@@ -389,14 +422,16 @@ pub(crate) fn warm_at_startup() {
         done = DONE.lock().unwrap_or_else(|e| e.into_inner());
         views = find();
     }
-    done.retain(|view| views.contains(view));
-    let fresh: Vec<_> = views.iter().filter(|v| !done.contains(v)).collect();
-    let skipped = trim_views(&mut done, &fresh, false, take_out);
-    let mapped = !needs_probe(&done);
+    let (skipped, mapped, retrim) = trim_startup_views(
+        &mut done,
+        &views,
+        |done| retrims_at_startup(done, avail_memory_headroom(), startup_retrim_on()),
+        take_out,
+    );
     WARM_MAPPED.store(mapped, Ordering::Relaxed);
     tracing::info!(
         forced, status, views = views.len(), mapped_mb = last_mapped_mb(), warm_mapped = mapped,
-        skipped, elapsed_ms = started.elapsed().as_millis(),
+        retrim, skipped, elapsed_ms = started.elapsed().as_millis(),
         "driver shader cache: startup warm-map"
     );
 }
@@ -837,6 +872,49 @@ mod tests {
         assert!(!ram_pressure(true, Some((8 * gib, 3 * gib))));
         assert!(ram_pressure(true, None));
         assert!(!ram_pressure(false, None));
+    }
+
+    #[test]
+    fn startup_retrim_gates_on_physical_ram_pressure() {
+        let existing = cache_view(16 << 30);
+        let fresh = CacheView { base: 2 * PAGE, len: 2 << 30, path: String::new() };
+        let gate = |headroom: Option<(u64, u64)>| move |done: &[CacheView]| retrims_at_startup(done, headroom, true);
+        for headroom in [Some((12715 << 20, 2142 << 20)), Some((12715 << 20, 2500 << 20))] {
+            let mut done = vec![existing.clone()];
+            let mut trimmed = Vec::new();
+            let (skipped, mapped, retrim) =
+                trim_startup_views(&mut done, std::slice::from_ref(&existing), gate(headroom), |v| {
+                    trimmed.push(v.len);
+                    0
+                });
+            assert_eq!((skipped, mapped, retrim), (0, true, true), "{headroom:?}");
+            assert_eq!(trimmed, [16 << 30]);
+        }
+        for headroom in [Some((24 << 30, 12 << 30)), Some((12 << 30, STARTUP_RETRIM_FLOOR)), Some((2 << 30, 2 << 30)), None] {
+            let mut done = vec![existing.clone()];
+            let mut trimmed = Vec::new();
+            let (_, _, retrim) = trim_startup_views(&mut done, std::slice::from_ref(&existing), gate(headroom), |v| {
+                trimmed.push(v.len);
+                0
+            });
+            assert!(!retrim, "{headroom:?}");
+            assert!(trimmed.is_empty(), "{headroom:?}");
+        }
+        let mut done = vec![existing.clone()];
+        let mut trimmed = Vec::new();
+        let views = [existing.clone(), fresh];
+        let (_, _, retrim) = trim_startup_views(&mut done, &views, gate(Some((24 << 30, 12 << 30))), |v| {
+            trimmed.push(v.len);
+            0
+        });
+        assert!(!retrim);
+        assert_eq!(trimmed, [2 << 30]);
+        assert_eq!(done.len(), 2);
+        let mut done = vec![existing.clone()];
+        let (_, _, retrim) = trim_startup_views(&mut done, std::slice::from_ref(&existing), |d: &[CacheView]| {
+            retrims_at_startup(d, Some((12715 << 20, 2142 << 20)), false)
+        }, |_| 0);
+        assert!(!retrim);
     }
 
     #[test]

@@ -16,6 +16,7 @@ use coroq_shader::{Container, DxilProgram, FourCC, HwStage, NativeProgram, Resou
 use crate::presentation::upscale::raw_shadows::Group;
 
 mod sidecars;
+mod signatures;
 mod wave16;
 pub(super) mod wave64;
 
@@ -173,7 +174,14 @@ pub(crate) fn stands_in(hash: &str, stage: &str) -> bool {
 }
 
 pub fn open() -> Result<(), String> {
-    FOLDER.get_or_init(|| folder().and_then(|dir| read(&dir))).as_ref().map(|_| ()).map_err(Clone::clone)
+    FOLDER
+        .get_or_init(|| {
+            let _ = signatures::guard_on();
+            folder().and_then(|dir| read(&dir))
+        })
+        .as_ref()
+        .map(|_| ())
+        .map_err(Clone::clone)
 }
 
 fn files() -> &'static HashMap<(String, &'static str), File> {
@@ -948,6 +956,17 @@ pub(super) fn apply_with_original(hash: &str, stage: &str, host: &mut HostShader
             "shader replacement refused: it binds {b}, which the host does not declare for this program (it \
              declares: {}); the translation is used",
             interface(&with)
+        );
+        return None;
+    }
+    if signatures::guard_on() && !signatures::compatible(stage, &host.dxil, &file.bytes) {
+        REFUSED.fetch_add(1, Relaxed);
+        tracing::warn!(
+            hash,
+            stage,
+            file = %file.path.display(),
+            "shader replacement refused: its inter-stage signature differs from the translation's in a component \
+             type or mask (OSG1/ISG1/PSG1, COROQ_REPLACE_SIG_GUARD); the translation is used"
         );
         return None;
     }

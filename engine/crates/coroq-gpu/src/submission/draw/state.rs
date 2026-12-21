@@ -91,6 +91,7 @@ impl State {
             quad_mask,
             quad_classed,
             quad_bits,
+            quad_hidden,
             #[cfg(feature = "diagnostics")]
             quad_unused,
             #[cfg(feature = "diagnostics")]
@@ -161,6 +162,7 @@ impl State {
         *quad_mask = None;
         *quad_classed = None;
         *quad_bits = 0;
+        *quad_hidden = false;
         #[cfg(feature = "diagnostics")]
         {
             *quad_unused = false;
@@ -467,6 +469,7 @@ impl State {
     }
 
     pub(crate) fn set_scissors(&mut self, list: &HostList, rects: &[RECT]) {
+        self.quad_hidden = false;
         self.scissors.clear();
         self.scissors.extend_from_slice(rects);
         self.scissors_set = true;

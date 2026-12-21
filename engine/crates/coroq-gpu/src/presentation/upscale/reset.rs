@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::submission::slotfree::FRAMES_BEFORE_RETURN;
@@ -37,12 +37,42 @@ fn held_frames_of(value: Option<&str>) -> u64 {
         .map_or(HELD_FRAMES, |n| n.min(1200))
 }
 
-fn held_cap(budget: Option<u64>) -> u64 {
-    budget.map_or(1 << 30, |b| b / 4)
+const HOLD_SPARE_MB: u64 = 2048;
+
+fn commit_hold() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_RESET_HOLD_COMMIT").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            spare_mb = HOLD_SPARE_MB,
+            "upscaler: the targets the title lets go at a change's reset are held only while the commit margin stays \
+             past its threshold and this spare (each byte of the card's memory carries its commit); past it they go \
+             once the card is done with them (COROQ_RESET_HOLD_COMMIT: on unless 0)"
+        );
+        on
+    })
 }
 
-fn holds_more(held: u64, bytes: u64, budget: Option<u64>) -> bool {
-    held.saturating_add(bytes) <= held_cap(budget)
+fn commit_room() -> Option<u64> {
+    if !commit_hold() {
+        return None;
+    }
+    let r = crate::memory::commit::room();
+    commit_room_of(r.limit_mb, r.margin_mb, crate::memory::commit::margin_threshold_mb(r.limit_mb))
+}
+
+fn commit_room_of(limit_mb: u64, margin_mb: u64, threshold_mb: u64) -> Option<u64> {
+    (limit_mb != 0).then(|| margin_mb.saturating_sub(threshold_mb + HOLD_SPARE_MB) << 20)
+}
+
+fn held_cap(budget: Option<u64>, commit: Option<u64>) -> u64 {
+    let cap = budget.map_or(1 << 30, |b| b / 4);
+    commit.map_or(cap, |room| cap.min(room))
+}
+
+fn holds_more(held: u64, bytes: u64, budget: Option<u64>, commit: Option<u64>) -> bool {
+    held.saturating_add(bytes) <= held_cap(budget, commit)
 }
 
 fn room_hold() -> bool {
@@ -119,20 +149,22 @@ impl Held {
         object: T,
         bytes: u64,
         budget: Option<u64>,
+        commit: Option<u64>,
         room: Option<u64>,
         now: u64,
         guarded: bool,
     ) -> Result<(), T> {
         let submitted = now.saturating_add(FRAMES_BEFORE_RETURN);
         let roomy = fits_room(self.bytes, bytes, room);
-        if holds_more(self.bytes, bytes, budget) && roomy {
+        let committed = !holds_more(self.bytes, bytes, budget, commit) && holds_more(self.bytes, bytes, budget, None);
+        if holds_more(self.bytes, bytes, budget, commit) && roomy {
             self.resources.push(Box::new(object));
             self.bytes += bytes;
             if guarded {
                 self.until = self.until.max(submitted);
             }
         } else if guarded {
-            if !roomy {
+            if !roomy || committed {
                 self.short[0] += 1;
                 self.short[1] += bytes;
             }
@@ -152,8 +184,8 @@ impl Held {
                 mb = self.bytes >> 20,
                 let_go_early = self.short[0],
                 let_go_early_mb = self.short[1] >> 20,
-                "upscaler: retiring reset resources (let_go_early: those past the card's room, gone once the frames \
-                 in flight were done)"
+                "upscaler: retiring reset resources (let_go_early: those past the card's room or the commit margin, \
+                 gone once the frames in flight were done)"
             );
             self.bytes = 0;
             self.until = 0;
@@ -178,13 +210,26 @@ pub(crate) fn hold<T: Send + 'static>(object: T, bytes: u64) -> Result<(), T> {
     let figures = crate::memory::card_budget::figures();
     let budget = figures.as_ref().map(|f| f.budget);
     let room = if room_hold() { room_of(figures.as_ref().map(|f| (f.target(), f.used))) } else { None };
+    let commit = commit_room();
     let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
     let now = crate::submission::frame::current().max(1);
     if !within_hold(RESET_FRAME.load(Ordering::Acquire), now, held_frames()) {
         return Err(object);
     }
-    held.keep(object, bytes, budget, room, now, title_aa_guard())
+    let over = !holds_more(held.bytes, bytes, budget, commit) && holds_more(held.bytes, bytes, budget, None);
+    if over && !COMMIT_SAID.swap(true, Ordering::Relaxed) {
+        tracing::warn!(
+            held_mb = held.bytes >> 20,
+            bytes,
+            commit_room_mb = commit.unwrap_or(0) >> 20,
+            "upscaler: the commit margin holds no more of the old targets at this reset: past it they go once the \
+             card is done with them (each byte of the card's memory carries its commit)"
+        );
+    }
+    held.keep(object, bytes, budget, commit, room, now, title_aa_guard())
 }
+
+static COMMIT_SAID: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn advance(now: u64) {
     if RESET_FRAME.load(Ordering::Acquire) == 0 {
@@ -217,8 +262,30 @@ fn a_reset_hold_stays_within_the_cards_room() {
     let mut held = Held::new();
     let budget = Some(9908 * MB);
     let room = Some(520 * MB);
-    assert!(held.keep(1u8, 400 * MB, budget, room, 10, true).is_ok());
-    assert!(held.keep(2u8, 400 * MB, budget, room, 10, true).is_ok());
+    assert!(held.keep(1u8, 400 * MB, budget, None, room, 10, true).is_ok());
+    assert!(held.keep(2u8, 400 * MB, budget, None, room, 10, true).is_ok());
     assert_eq!((held.resources.len(), held.pending.len(), held.short[0]), (1, 1, 1));
-    assert_eq!(held.keep(3u8, 400 * MB, budget, room, 10, false), Err(3u8));
+    assert_eq!(held.keep(3u8, 400 * MB, budget, None, room, 10, false), Err(3u8));
+}
+
+#[test]
+fn the_commit_margin_caps_what_a_reset_holds() {
+    let gb = 1u64 << 30;
+    assert_eq!(held_cap(Some(30 * gb), None), 30 * gb / 4);
+    assert_eq!(held_cap(None, None), gb);
+    assert_eq!(commit_room_of(55_816, 6000, 5581), Some(0));
+    assert_eq!(commit_room_of(55_816, 5581 + 2048 + 1024, 5581), Some(1024 << 20));
+    assert_eq!(commit_room_of(0, 6000, 0), None);
+    assert_eq!(held_cap(Some(30 * gb), Some(gb)), gb);
+    assert_eq!(held_cap(Some(30 * gb), Some(40 * gb)), 30 * gb / 4);
+    assert!(!holds_more(0, 512 << 20, Some(30 * gb), Some(0)));
+    assert!(holds_more(0, 512 << 20, Some(30 * gb), Some(gb)));
+    assert!(!holds_more(gb, 1, Some(30 * gb), Some(gb)));
+    let mut held = Held::new();
+    assert!(held.keep(1u32, 512 << 20, Some(30 << 30), Some(0), None, 10, true).is_ok());
+    assert!(held.resources.is_empty());
+    assert_eq!((held.pending.len(), held.short[0]), (1, 1));
+    assert!(held.keep(2u32, 512 << 20, Some(30 << 30), Some(0), None, 10, false).is_err());
+    assert!(held.keep(3u32, 512 << 20, Some(30 << 30), Some(1 << 30), None, 10, false).is_ok());
+    assert_eq!(held.resources.len(), 1);
 }

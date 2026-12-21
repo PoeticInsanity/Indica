@@ -31,6 +31,41 @@ fn index_view_size(size: u32, left: u64) -> Option<u32> {
     (left != 0).then(|| backed_view_size(size, left))
 }
 
+#[cold]
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn drawn_again(
+    list: &HostList,
+    s: &State,
+    ran: bool,
+    count: u32,
+    instances: u32,
+    first: u32,
+    base: i32,
+    first_instance: u32,
+    indexed: bool,
+) {
+    use crate::presentation::framegen::hudless;
+    let target = match (s.targets.as_slice(), s.depth) {
+        ([target], 0) => Some(*target),
+        _ => None,
+    };
+    let call = if indexed {
+        hudless::DrawnCall::Indexed { indices: count, instances, first, base, first_instance }
+    } else {
+        hudless::DrawnCall::Plain { vertices: count, instances, first, first_instance }
+    };
+    let drawn = hudless::Drawn {
+        target,
+        view: s.target_views.first().and_then(|r| r.desc()),
+        viewport: s.viewports.first().copied(),
+        scissor: s.scissors.first().copied(),
+        as_given: s.topology != RECTANGLES && s.quad_mask.is_none(),
+        call,
+    };
+    hudless::drawn_after(list, s.pipeline as This, ran, &drawn);
+}
+
 #[cfg(feature = "diagnostics")]
 static INPUT_BUFFER_BINDS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
 
@@ -74,12 +109,17 @@ impl State {
         if p.rects && self.topology != RECTANGLES {
             once!("rectangle pipeline: drawn with another topology");
         }
-        let p = &*self.quad_pipeline(p);
+        self.quad_unhide(list);
+        let (p, hide) = self.quad_pipeline(p);
+        let p = &*p;
         if !self.bind(list, p, false) {
             return false;
         }
         if !self.bind_input_buffers(list, p.slots, indexed) {
             return false;
+        }
+        if hide {
+            self.quad_hide(list);
         }
         self.targets_used(list);
         if let Some(target) = self.rect_target.take() {
@@ -315,6 +355,9 @@ impl State {
         let op = crate::diag::capture::current_op_line();
         #[cfg(feature = "diagnostics")]
         let recorded = self.record_pass_inputs(list, true, || format!("dispatch {x}x{y}x{z}"));
+        if let Some(barrier) = p.stages.first().and_then(|stage| super::indirect::window_cull_before(&stage.shader.hash)) {
+            list.list7.global_barrier(barrier);
+        }
         match group_base {
             Some((param, dword)) if x > crate::submission::indirect::GROUPS_PER_PART => {
                 for (base, count) in direct_dispatch_parts(x) {
@@ -476,11 +519,30 @@ impl State {
             self.note_views(list, false, None);
             super::count_drawn();
         }
-        self.queried(list, ran);
+        self.queried_after(list, ran, vertices, instances, first, 0, first_instance, false);
         if !ran {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             dropped(self.pipeline);
+        }
+    }
+
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn queried_after(
+        &self,
+        list: &HostList,
+        ran: bool,
+        count: u32,
+        instances: u32,
+        first: u32,
+        base: i32,
+        first_instance: u32,
+        indexed: bool,
+    ) {
+        self.queried(list, ran);
+        if crate::presentation::framegen::hudless::drawn_waits() {
+            drawn_again(list, self, ran, count, instances, first, base, first_instance, indexed);
         }
     }
 
@@ -612,7 +674,7 @@ impl State {
             self.note_views(list, false, None);
             super::count_drawn();
         }
-        self.queried(list, ran);
+        self.queried_after(list, ran, indices, instances, first, base, first_instance, true);
         if !ran {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]

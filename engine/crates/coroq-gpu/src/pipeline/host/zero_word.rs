@@ -70,12 +70,23 @@ pub(in crate::pipeline) fn variant(s: &Arc<Shader>) -> Arc<Shader> {
 
 pub(super) fn full(shaders: &[Arc<Shader>], dwords: u32) {
     let n = FULL.fetch_add(1, Relaxed) + 1;
-    tracing::warn!(
-        ?shaders,
-        dwords,
-        full = n,
-        "host pipeline: its root signature takes {dwords} dwords with the zero word and the tables' constant views \
-         bound directly, past {ROOT_DWORDS}: made with its user data read at constant rows and its tables' constants \
-         read through the lists (COROQ_USER_DATA_DYNAMIC_ROW, COROQ_DIRECT_BINDINGS)"
-    );
+    if n == 1 {
+        tracing::info!(
+            ?shaders,
+            dwords,
+            full = n,
+            "host pipeline: its root signature takes {dwords} dwords with the zero word and the tables' constant \
+             views bound directly, past {ROOT_DWORDS}: made with its user data read at constant rows and its tables' \
+             constants read through the lists, as planned (COROQ_USER_DATA_DYNAMIC_ROW, COROQ_DIRECT_BINDINGS; the \
+             next ones at debug level)"
+        );
+    } else {
+        tracing::debug!(
+            ?shaders,
+            dwords,
+            full = n,
+            "host pipeline: its root signature takes {dwords} dwords with the zero word, past {ROOT_DWORDS}: made \
+             with its user data read at constant rows"
+        );
+    }
 }

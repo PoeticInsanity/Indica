@@ -1,6 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod combine;
+
+pub(super) use combine::clear;
+
 use super::{This, c_void};
 use crate::host::HostList;
 use crate::submission::barriers::{
@@ -8,21 +12,97 @@ use crate::submission::barriers::{
 };
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_RESOURCE_DESC, D3D12_RESOURCE_DIMENSION_TEXTURE2D,
-    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE,
+    D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE, ID3D12Resource,
 };
 use windows::core::Interface;
 
-pub(super) fn super_bias() -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SuperMask {
+    Off,
+    PresetF,
+    Force,
+}
+
+impl SuperMask {
+    pub(super) fn binds(self, preset_f: impl FnOnce() -> bool) -> bool {
+        match self {
+            Self::Off => false,
+            Self::PresetF => preset_f(),
+            Self::Force => true,
+        }
+    }
+}
+
+pub(super) fn super_mask() -> SuperMask {
+    static MODE: std::sync::OnceLock<SuperMask> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = super_mask_by(std::env::var("COROQ_DLSS_REACTIVE").ok().as_deref());
+        tracing::info!(
+            ?mode,
+            "DLSS Super Resolution: the title's reactive and transparency masks combined into a binary current-colour \
+             bias (COROQ_DLSS_REACTIVE: off by default, 1 with preset F only, the one preset that reads it, force on \
+             any preset)"
+        );
+        mode
+    })
+}
+
+fn super_mask_by(value: Option<&str>) -> SuperMask {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("1" | "on" | "true" | "yes") => SuperMask::PresetF,
+        Some("force" | "all") => SuperMask::Force,
+        _ => SuperMask::Off,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RrMask {
+    Bias,
+    Responsivity,
+    Reactive,
+    Off,
+}
+
+pub(super) fn rr_mask() -> RrMask {
+    static MODE: std::sync::OnceLock<RrMask> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let reactive = crate::presentation::upscale::rr::bias_mask();
+        let mode = rr_mask_by(std::env::var("COROQ_DLSS_RR_MASK").ok().as_deref(), reactive);
+        tracing::info!(
+            ?mode,
+            "DLSS Ray Reconstruction: its mask (COROQ_DLSS_RR_MASK: bias by default, the title's reactive and \
+             transparency masks and its fireflies as the current-colour bias; responsivity, the same as its \
+             responsivity mask; reactive, the title's reactive mask alone, as COROQ_RR_BIAS_MASK=1; off)"
+        );
+        mode
+    })
+}
+
+fn rr_mask_by(value: Option<&str>, reactive: bool) -> RrMask {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "none") => RrMask::Off,
+        Some("responsivity" | "resp" | "r16f") => RrMask::Responsivity,
+        Some("reactive" | "title") => RrMask::Reactive,
+        None | Some("") if reactive => RrMask::Reactive,
+        _ => RrMask::Bias,
+    }
+}
+
+pub(super) fn rr_clamp_color() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
-        let on = super_bias_by(std::env::var("COROQ_DLSS_REACTIVE").ok().as_deref());
-        tracing::info!(on, "DLSS Super Resolution: the title's reactive mask as the current-colour bias (COROQ_DLSS_REACTIVE)");
+        let on = on_unless_off(std::env::var("COROQ_RR_SANITIZE_COLOR").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: its colour read from a copy without NaN, infinity or negatives and at most 65000 \
+             (COROQ_RR_SANITIZE_COLOR: on unless 0)"
+        );
         on
     })
 }
 
-fn super_bias_by(value: Option<&str>) -> bool {
-    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
+fn on_unless_off(value: Option<&str>) -> bool {
+    !matches!(value.map(|v| v.trim().to_ascii_lowercase()).as_deref(), Some("0" | "off" | "false" | "no"))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -55,69 +135,160 @@ fn access(desc: &D3D12_RESOURCE_DESC, render: [u32; 2], alias: bool, layout: u32
     }
 }
 
-pub(super) struct Mask<'a> {
-    pub(super) resource: Option<*mut c_void>,
-    list: &'a HostList,
-    back: Option<TextureBarrier>,
-}
-
-impl Drop for Mask<'_> {
-    fn drop(&mut self) {
-        if let Some(back) = self.back.take() {
-            barriers::record_textures(&self.list.list, &[back]);
-        }
-    }
-}
-
-pub(super) fn none(list: &HostList) -> Mask<'_> {
-    Mask { list, resource: None, back: None }
-}
-
-pub(super) fn bind(list: &HostList, resource: This, render: [u32; 2]) -> Mask<'_> {
+fn take<'a>(list: &HostList, resource: This, render: [u32; 2], back: &mut Vec<TextureBarrier>) -> Option<&'a ID3D12Resource> {
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
         std::env::var_os("COROQ_DLSS_MASK_LAYOUT").is_none_or(|v| v != "0")
     });
-    let mut mask = Mask {
-        list,
-        resource: None,
-        back: None,
-    };
-    if !*ON {
-        mask.resource = super::input(list, resource);
-        return mask;
+    if resource.is_null() {
+        return None;
     }
-    let Some((texture, alias)) = super::resolved_input(list, resource) else {
-        return mask;
-    };
-    let Some(copy) = crate::textures::resource::host_copy_made(resource) else {
-        return mask;
-    };
+    if !*ON {
+        return super::input_resource(list, resource);
+    }
+    let (texture, alias) = super::resolved_input(list, resource)?;
+    let copy = crate::textures::resource::host_copy_made(resource)?;
     if copy.texture.as_raw() != texture.as_raw() {
-        return mask;
+        return None;
     }
     let desc = unsafe { texture.GetDesc() };
     let layout = list.layout_here(&copy, 0);
     match access(&desc, render, alias, layout) {
-        Access::Omit => return mask,
+        Access::Omit => return None,
         Access::Read => {}
         Access::Transition => {
-            let [there, back] =
-                barriers::around(texture, barriers::WHOLE, layout, ACCESS_SHADER_RESOURCE);
+            let [there, again] = barriers::around(texture, barriers::WHOLE, layout, ACCESS_SHADER_RESOURCE);
             barriers::record_textures(&list.list, &[there]);
-            mask.back = Some(back);
+            back.push(again);
         }
     }
-    mask.resource = Some(texture.as_raw());
-    mask
+    Some(texture)
+}
+
+pub(super) struct Asked<'a> {
+    pub(super) reactive: This,
+    pub(super) transparency: This,
+    pub(super) color: &'a ID3D12Resource,
+    pub(super) render: [u32; 2],
+    pub(super) alloc: [u32; 2],
+    pub(super) sr: bool,
+    pub(super) rr: bool,
+}
+
+pub(super) struct Masks<'a> {
+    list: &'a HostList,
+    back: Vec<TextureBarrier>,
+    sr: Option<*mut c_void>,
+    rr: Option<*mut c_void>,
+    rr_mode: RrMask,
+    pub(super) rr_color: Option<ID3D12Resource>,
+}
+
+impl Drop for Masks<'_> {
+    fn drop(&mut self) {
+        if !self.back.is_empty() {
+            barriers::record_textures(&self.list.list, &self.back);
+        }
+    }
+}
+
+impl Masks<'_> {
+    pub(super) fn bound(&self) -> bool {
+        self.sr.is_some() || self.rr.is_some()
+    }
+
+    pub(super) fn super_bias(&self) -> *mut c_void {
+        self.sr.unwrap_or(std::ptr::null_mut())
+    }
+
+    pub(super) fn reconstruction(&self) -> (*mut c_void, *mut c_void) {
+        let mask = self.rr.unwrap_or(std::ptr::null_mut());
+        match self.rr_mode {
+            RrMask::Bias | RrMask::Reactive => (mask, std::ptr::null_mut()),
+            RrMask::Responsivity => (std::ptr::null_mut(), mask),
+            RrMask::Off => (std::ptr::null_mut(), std::ptr::null_mut()),
+        }
+    }
+}
+
+pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::draw::State, asked: &Asked<'_>) -> Masks<'a> {
+    let rr_mode = if asked.rr { rr_mask() } else { RrMask::Off };
+    let clamp = asked.rr && rr_clamp_color();
+    let mut masks = Masks { list, back: Vec::new(), sr: None, rr: None, rr_mode, rr_color: None };
+    let combined = asked.sr || matches!(rr_mode, RrMask::Bias | RrMask::Responsivity);
+    let reactive = (asked.sr || rr_mode != RrMask::Off)
+        .then(|| take(list, asked.reactive, asked.render, &mut masks.back))
+        .flatten();
+    let transparency = (combined && asked.transparency != asked.reactive)
+        .then(|| take(list, asked.transparency, asked.render, &mut masks.back))
+        .flatten();
+    if asked.sr && (reactive.is_some() || transparency.is_some()) {
+        masks.sr = combine::record(list, state, reactive, transparency, asked.render, asked.alloc)
+            .or_else(|| reactive.map(Interface::as_raw));
+    }
+    if rr_mode == RrMask::Reactive {
+        masks.rr = reactive.map(Interface::as_raw);
+    }
+    let format = match rr_mode {
+        RrMask::Bias => Some(combine::RrFormat::Bias),
+        RrMask::Responsivity => Some(combine::RrFormat::Responsivity),
+        RrMask::Reactive | RrMask::Off => None,
+    };
+    if format.is_some() || clamp {
+        let prep = combine::record_rr(list, state, reactive, transparency, asked.color, format, clamp, asked.render, asked.alloc);
+        masks.rr = masks.rr.or(prep.mask);
+        masks.rr_color = prep.color;
+    }
+    said(&masks, reactive.is_some(), transparency.is_some(), asked);
+    masks
+}
+
+fn said(masks: &Masks<'_>, reactive: bool, transparency: bool, asked: &Asked<'_>) {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    static SUPER: AtomicBool = AtomicBool::new(false);
+    static RECONSTRUCTION: AtomicBool = AtomicBool::new(false);
+    if masks.sr.is_some() && !SUPER.swap(true, Relaxed) {
+        tracing::info!(
+            reactive,
+            transparency,
+            "DLSS Super Resolution: the title's masks combined into its binary current-colour bias (said once)"
+        );
+    }
+    if asked.rr && (masks.rr.is_some() || masks.rr_color.is_some()) && !RECONSTRUCTION.swap(true, Relaxed) {
+        tracing::info!(
+            reactive,
+            transparency,
+            mode = ?masks.rr_mode,
+            mask = masks.rr.is_some(),
+            colour_clamped = masks.rr_color.is_some(),
+            "DLSS Ray Reconstruction: its mask from the title's masks and fireflies, and its colour clamped (said once)"
+        );
+    }
 }
 
 #[cfg(test)]
-mod super_bias_tests {
-    use super::super_bias_by;
+mod mode_tests {
+    use super::*;
 
     #[test]
-    fn the_reactive_mask_is_left_out_unless_asked() {
-        assert!(!super_bias_by(None) && !super_bias_by(Some("0")) && !super_bias_by(Some("off")));
-        assert!(super_bias_by(Some("1")) && super_bias_by(Some(" On ")));
+    fn super_resolution_takes_the_mask_with_preset_f_or_when_forced() {
+        assert_eq!(super_mask_by(None), SuperMask::Off);
+        assert_eq!(super_mask_by(Some("0")), SuperMask::Off);
+        assert_eq!(super_mask_by(Some(" On ")), SuperMask::PresetF);
+        assert_eq!(super_mask_by(Some("force")), SuperMask::Force);
+        assert!(!SuperMask::Off.binds(|| true));
+        assert!(SuperMask::PresetF.binds(|| true) && !SuperMask::PresetF.binds(|| false));
+        assert!(SuperMask::Force.binds(|| false));
+    }
+
+    #[test]
+    fn ray_reconstruction_takes_the_bias_mask_unless_told() {
+        assert_eq!(rr_mask_by(None, false), RrMask::Bias);
+        assert_eq!(rr_mask_by(Some(""), false), RrMask::Bias);
+        assert_eq!(rr_mask_by(Some("bias"), true), RrMask::Bias);
+        assert_eq!(rr_mask_by(None, true), RrMask::Reactive);
+        assert_eq!(rr_mask_by(Some("R16F"), false), RrMask::Responsivity);
+        assert_eq!(rr_mask_by(Some(" off "), true), RrMask::Off);
+        assert_eq!(rr_mask_by(Some("reactive"), false), RrMask::Reactive);
+        assert!(on_unless_off(None) && on_unless_off(Some("1")) && !on_unless_off(Some(" OFF ")));
     }
 }

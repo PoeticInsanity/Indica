@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 mod abi;
+mod bare;
 mod options;
 mod rearm;
 mod recovery;
+
+pub(crate) use bare::draw as draw_bare;
 
 use std::any::Any;
 use std::collections::VecDeque;
@@ -105,7 +108,30 @@ static MISSED: AtomicU64 = AtomicU64::new(0);
 
 static WHY_NOT: Mutex<Option<String>> = Mutex::new(None);
 
-static PREPARED: Mutex<Option<Result<dlssfg::Handed, dlssfg::NoFrame>>> = Mutex::new(None);
+struct Prepared {
+    taken: Result<dlssfg::Handed, dlssfg::NoFrame>,
+    tagged: Option<(i32, i32)>,
+}
+
+static PREPARED: Mutex<Option<Prepared>> = Mutex::new(None);
+
+fn tags_on_list() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_SL_TAGS_ON_LIST").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame generation through Streamline: a frame's constants and tags {} (COROQ_SL_TAGS_ON_LIST)",
+            if on {
+                "given on the present's own list as it is recorded, valid only then, so that Streamline copies them \
+                 there; frame generation switched just before the present"
+            } else {
+                "given just before the present, valid until it"
+            }
+        );
+        on
+    })
+}
 
 fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -117,6 +143,10 @@ pub(crate) fn live() -> bool {
 
 pub(crate) fn handed() -> bool {
     HANDED.load(Acquire) && !LET_GO.load(Acquire)
+}
+
+pub(crate) fn bare_wanted() -> bool {
+    live() && bare::on() && super::hudless::looking()
 }
 
 pub(crate) fn on() -> bool {
@@ -555,6 +585,34 @@ unsafe extern "C" fn api_error(error: *const i32) {
     }
 }
 
+fn factory_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_SL_FACTORY_ONLY").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame generation through Streamline: {} (COROQ_SL_FACTORY_ONLY)",
+            if on {
+                "only the DXGI factory, and through it the swap chain, is Streamline's; the device and its direct queue \
+                 stay native"
+            } else {
+                "the device, its direct queue and the swap chain are Streamline's proxies"
+            }
+        );
+        on
+    })
+}
+
+fn upgraded<T: Interface>(sl: &Sl, of: &T) -> Result<IUnknown, i32> {
+    let mut raw = of.clone().into_raw();
+    let result = unsafe { (sl.upgrade_interface)(&mut raw) };
+    let back = (!raw.is_null()).then(|| unsafe { IUnknown::from_raw(raw) });
+    match back {
+        Some(proxy) if recovery::accepted(result) && proxy.as_raw() != of.as_raw() => Ok(proxy),
+        _ => Err(result),
+    }
+}
+
 pub(crate) fn device_made(device: &ID3D12Device) -> Option<ID3D12CommandQueue> {
     if !STARTED.load(Acquire) {
         return None;
@@ -566,7 +624,7 @@ pub(crate) fn device_made(device: &ID3D12Device) -> Option<ID3D12CommandQueue> {
             if let Some(state) = FEATURES.get().and_then(state) {
                 heard_most(state.most_generated, "with the host device handed over", false);
             }
-            Some(native)
+            native
         }
         Err(refused) => {
             not_taken(refused);
@@ -575,7 +633,7 @@ pub(crate) fn device_made(device: &ID3D12Device) -> Option<ID3D12CommandQueue> {
     }
 }
 
-fn hand_over(device: &ID3D12Device) -> Result<(ID3D12CommandQueue, String), Refused> {
+fn hand_over(device: &ID3D12Device) -> Result<(Option<ID3D12CommandQueue>, String), Refused> {
     let sl = SL.get().ok_or_else(|| Refused::at(RouteStep::SetDevice, "Streamline is not loaded"))?;
     let result = unsafe { (sl.set_d3d_device)(device.as_raw()) };
     if !recovery::accepted(result) {
@@ -614,9 +672,19 @@ fn hand_over(device: &ID3D12Device) -> Result<(ID3D12CommandQueue, String), Refu
             pcl_set_marker: std::mem::transmute::<*mut c_void, abi::PclSetMarker>(function(abi::FEATURE_PCL, c"slPCLSetMarker")?),
         }
     };
-    let (proxies, native) = queue_through_proxy(sl, device)?;
+    let native = if factory_only() {
+        None
+    } else {
+        let (proxies, native) = queue_through_proxy(sl, device)?;
+        let _ = PROXIES.set(proxies);
+        Some(native)
+    };
+    let queues = if native.is_some() {
+        "the direct queue made through the device's proxy, the layer's submissions on the native queue behind it"
+    } else {
+        "the device and its direct queue native, only the DXGI factory to be Streamline's"
+    };
     let _ = FEATURES.set(features);
-    let _ = PROXIES.set(proxies);
     let version = |feature: u32| {
         let mut version = abi::FeatureVersion::new();
         if unsafe { (sl.get_feature_version)(feature, &mut version) } == abi::OK {
@@ -629,7 +697,7 @@ fn hand_over(device: &ID3D12Device) -> Result<(ID3D12CommandQueue, String), Refu
         native,
         format!(
             "frame generation through Streamline: the host device handed over; DLSS frame generation {}, Reflex {}; \
-             the direct queue made through the device's proxy, the layer's submissions on the native queue behind it",
+             {queues}",
             version(abi::FEATURE_DLSS_G),
             version(abi::FEATURE_REFLEX)
         ),
@@ -640,19 +708,17 @@ fn queue_through_proxy(
     sl: &Sl,
     device: &ID3D12Device,
 ) -> Result<(Proxies, ID3D12CommandQueue), Refused> {
-    let mut slot = device.as_raw();
-    let result = unsafe { (sl.upgrade_interface)(&mut slot) };
-    if !recovery::accepted(result) || slot.is_null() || slot == device.as_raw() {
-        return Err(Refused {
+    let proxy = match upgraded(sl, device) {
+        Ok(proxy) => proxy,
+        Err(result) => return Err(Refused {
             step: RouteStep::DeviceProxy,
             why: format!(
                 "Streamline gave no proxy of the device ({})",
                 abi::result_name(result)
             ),
             code: refusing(result),
-        });
-    }
-    let proxy = unsafe { IUnknown::from_raw(slot) };
+        }),
+    };
     let proxy: ID3D12Device =
         proxy.cast().map_err(|e| Refused::at(RouteStep::DeviceProxy, format!("Streamline's proxy of the device is no device ({e})")))?;
     let queue: ID3D12CommandQueue = unsafe {
@@ -685,27 +751,32 @@ pub(crate) fn buffers() -> Option<u32> {
     }))
 }
 
-pub(crate) fn swap_chain_factory(factory: &IDXGIFactory2) -> Option<(IDXGIFactory2, ID3D12CommandQueue)> {
+pub(crate) fn swap_chain_factory(factory: &IDXGIFactory2, native: &ID3D12CommandQueue) -> Option<(IDXGIFactory2, ID3D12CommandQueue)> {
     if !handed() {
         return None;
     }
-    let (sl, proxies) = (SL.get()?, PROXIES.get()?);
-    let mut slot = factory.as_raw();
-    let result = unsafe { (sl.upgrade_interface)(&mut slot) };
-    if !recovery::accepted(result) || slot.is_null() || slot == factory.as_raw() {
-        swap_chain_refused(Refused {
-            step: RouteStep::SwapChain,
-            why: format!(
-                "Streamline gave no proxy of the DXGI factory ({})",
-                abi::result_name(result)
-            ),
-            code: refusing(result),
-        });
-        return None;
-    }
-    let proxy = unsafe { IUnknown::from_raw(slot) };
+    let sl = SL.get()?;
+    let queue = match PROXIES.get() {
+        Some(proxies) => proxies.queue.clone(),
+        None if factory_only() => native.clone(),
+        None => return None,
+    };
+    let proxy = match upgraded(sl, factory) {
+        Ok(proxy) => proxy,
+        Err(result) => {
+            swap_chain_refused(Refused {
+                step: RouteStep::SwapChain,
+                why: format!(
+                    "Streamline gave no proxy of the DXGI factory ({})",
+                    abi::result_name(result)
+                ),
+                code: refusing(result),
+            });
+            return None;
+        }
+    };
     match proxy.cast::<IDXGIFactory2>() {
-        Ok(proxy) => Some((proxy, proxies.queue.clone())),
+        Ok(proxy) => Some((proxy, queue)),
         Err(e) => {
             swap_chain_made(Err(format!("Streamline's proxy of the factory is no IDXGIFactory2 ({e})")));
             None
@@ -720,7 +791,8 @@ pub(crate) fn swap_chain_made(made: Result<(), String>) {
             if first {
                 tracing::info!(
                     buffers = buffers().unwrap_or(0),
-                    "frame generation through Streamline: the swap chain is Streamline's proxy, on its proxy of the direct queue"
+                    "frame generation through Streamline: the swap chain is Streamline's proxy, on {}",
+                    if PROXIES.get().is_some() { "its proxy of the direct queue" } else { "the host's native direct queue" }
                 );
             }
         }
@@ -862,6 +934,11 @@ struct Generation {
     watch: rearm::Watch,
     rearm_wait: u32,
     rearm_held: u64,
+    bare: options::Hints,
+    bare_formats: [u32; 2],
+    ui_run: u32,
+    recompose_refused: bool,
+    input_sizes: Option<[[u32; 2]; 3]>,
 }
 
 impl Generation {
@@ -892,6 +969,18 @@ impl Generation {
             watch: rearm::Watch::new(),
             rearm_wait: 0,
             rearm_held: 0,
+            bare: options::Hints {
+                hudless_format: 0,
+                ui_format: 0,
+                recompose: false,
+                inputs_size: [0; 2],
+                vectors_format: 0,
+                depth_format: 0,
+            },
+            bare_formats: [0; 2],
+            ui_run: 0,
+            recompose_refused: false,
+            input_sizes: None,
         }
     }
 }
@@ -918,8 +1007,8 @@ fn asked_count() -> u32 {
     }
 }
 
-fn set_mode(features: &Features, mode: u32, generated: u32, buffers: [u32; 2]) -> i32 {
-    let options = options::for_mode(mode, generated, buffers);
+fn set_mode(features: &Features, mode: u32, generated: u32, buffers: [u32; 2], bare: options::Hints) -> i32 {
+    let options = options::for_mode(mode, generated, buffers, bare);
     let viewport = abi::Viewport::new(VIEWPORT);
     unsafe { (features.dlssg_set_options)(&viewport, &options) }
 }
@@ -947,7 +1036,7 @@ fn say_switch(g: &mut Generation, line: std::fmt::Arguments) {
     }
 }
 
-fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32; 2]) -> bool {
+fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32; 2], bare: options::Hints) -> bool {
     if g.most.is_none() {
         let state = state(features);
         let most = state.as_ref().map_or(1, |s| s.most_generated.max(1));
@@ -969,7 +1058,7 @@ fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32;
     if target == 0 {
         return false;
     }
-    if g.active_count(target) {
+    if g.active_count(target) && g.bare == bare {
         return true;
     }
     if buffers[0].min(buffers[1]) < g.least_size {
@@ -986,7 +1075,22 @@ fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32;
         return false;
     }
     let taken = |result: i32| result == abi::OK || result == abi::WARN_OUT_OF_VRAM;
-    let mut result = set_mode(features, abi::DLSSG_ON, target, buffers);
+    let mut bare = bare;
+    let mut result = set_mode(features, abi::DLSSG_ON, target, buffers, bare);
+    if !taken(result) && bare.recompose {
+        let without = options::Hints { recompose: false, ..bare };
+        let again = set_mode(features, abi::DLSSG_ON, target, buffers, without);
+        if taken(again) {
+            g.recompose_refused = true;
+            tracing::warn!(
+                "frame generation through Streamline: laying the interface over the generated frames refused ({}); the \
+                 interface is still tagged, without it",
+                abi::result_name(result)
+            );
+            bare = without;
+            result = again;
+        }
+    }
     let mut given = target;
     if !taken(result) && target > 1 {
         tracing::warn!(
@@ -994,7 +1098,7 @@ fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32;
             abi::result_name(result)
         );
         given = 1;
-        result = set_mode(features, abi::DLSSG_ON, 1, buffers);
+        result = set_mode(features, abi::DLSSG_ON, 1, buffers, bare);
     }
     if !taken(result) {
         static AGAIN: AtomicU64 = AtomicU64::new(0);
@@ -1018,12 +1122,21 @@ fn switch_on(features: &Features, g: &mut Generation, asked: u32, buffers: [u32;
     } else if given != target {
         g.refused = Some((count, given));
     }
+    let changed = !g.on || g.generated != given;
+    g.bare = bare;
+    if !changed {
+        tracing::debug!(
+            hudless_format = bare.hudless_format,
+            ui_format = bare.ui_format,
+            recompose = bare.recompose,
+            "frame generation through Streamline: its options given again for the frame without the interface"
+        );
+        return true;
+    }
     if result == abi::WARN_OUT_OF_VRAM {
         tracing::warn!("frame generation through Streamline: on, short of video memory (Streamline says so)");
     }
-    if !g.on || g.generated != given {
-        g.confirmed.clear();
-    }
+    g.confirmed.clear();
     g.on = true;
     g.generated = given;
     g.status = 0;
@@ -1038,14 +1151,33 @@ fn switch_off(features: &Features, g: &mut Generation, buffers: [u32; 2], why: &
     switch_off_as(features, g, buffers, why, false);
 }
 
+fn settle_before_off() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_SL_PAUSE_SETTLE").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame generation through Streamline: before it goes off, {} (COROQ_SL_PAUSE_SETTLE)",
+            if on { "the host's lists still in flight are sent first" } else { "nothing is waited for" }
+        );
+        on
+    })
+}
+
 fn switch_off_as(features: &Features, g: &mut Generation, buffers: [u32; 2], why: &str, release: bool) {
+    if settle_before_off() {
+        crate::host::settle_for_sync();
+    }
+    let bare = options::Hints { recompose: false, ..g.bare };
     let result = if release {
-        let options = options::off_released(g.generated, buffers);
+        let options = options::off_released(g.generated, buffers, bare);
         let viewport = abi::Viewport::new(VIEWPORT);
         unsafe { (features.dlssg_set_options)(&viewport, &options) }
     } else {
-        set_mode(features, abi::DLSSG_OFF, g.generated, buffers)
+        set_mode(features, abi::DLSSG_OFF, g.generated, buffers, bare)
     };
+    g.bare = bare;
+    g.ui_run = 0;
     g.on = false;
     g.tagged = false;
     g.owed = 0;
@@ -1100,12 +1232,18 @@ fn hudless_given(shown: &Shown) -> Option<&ID3D12Resource> {
     shown.hudless.as_ref().filter(|_| hudless_fits(shown.rect, shown.own)).map(|p| &p.texture)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BareTags {
+    Copy(bool),
+    Drawn { hudless: bool, ui: bool },
+}
+
 fn tags_of(
     depth: [u32; 2],
     vectors: [u32; 2],
     rect: [u32; 4],
     own: [u32; 2],
-    hudless: bool,
+    bare: BareTags,
 ) -> super::frame_tags::FrameTags<(u32, [u32; 4], bool)> {
     let whole = |size: [u32; 2]| [0, 0, size[0], size[1]];
     let mut tags = super::frame_tags::FrameTags::from([
@@ -1113,8 +1251,16 @@ fn tags_of(
         (abi::BUFFER_MOTION_VECTORS, whole(vectors), true),
         (abi::BUFFER_BACKBUFFER, rect, false),
     ]);
-    if hudless && hudless_fits(rect, own) {
-        tags.push((abi::BUFFER_HUDLESS, whole(own), true));
+    match bare {
+        BareTags::Copy(hudless) => {
+            if hudless && hudless_fits(rect, own) {
+                tags.push((abi::BUFFER_HUDLESS, whole(own), true));
+            }
+        }
+        BareTags::Drawn { hudless, ui } => {
+            tags.push((abi::BUFFER_HUDLESS, rect, hudless));
+            tags.push((abi::BUFFER_UI_COLOR_AND_ALPHA, rect, ui));
+        }
     }
     tags
 }
@@ -1127,16 +1273,44 @@ fn tag_of(
     abi::ResourceTag::new(resource, buffer, abi::Extent { top, left, width, height })
 }
 
-fn tag(sl: &Sl, token: *const abi::FrameToken, f: &dlssfg::Handed, shown: &Shown) -> i32 {
+fn tag(
+    sl: &Sl,
+    token: *const abi::FrameToken,
+    f: &dlssfg::Handed,
+    shown: &Shown,
+    drawn: Option<&Option<bare::Drawn>>,
+    on_list: Option<&crate::host::HostList>,
+) -> i32 {
     let viewport = abi::Viewport::new(VIEWPORT);
-    let hudless = hudless_given(shown);
-    let planned = tags_of(f.depth_size, f.vectors_size, shown.rect, shown.own, hudless.is_some());
+    let drawn_bare = drawn.and_then(Option::as_ref);
+    let hudless = match drawn {
+        Some(_) => drawn_bare.map(|d| &d.hudless.texture),
+        None => hudless_given(shown),
+    };
+    let ui = drawn_bare.and_then(|d| d.ui.as_ref()).map(|t| &t.texture);
+    let bare_tags = match drawn {
+        Some(_) => BareTags::Drawn { hudless: hudless.is_some(), ui: ui.is_some() },
+        None => BareTags::Copy(hudless.is_some()),
+    };
+    let planned = tags_of(f.depth_size, f.vectors_size, shown.rect, shown.own, bare_tags);
+    let rest = super::hudless::REST.0 as u32;
+    let of = |texture: Option<&ID3D12Resource>, state: u32| match (texture, on_list) {
+        (Some(t), Some(_)) => abi::Resource::described(t, state),
+        (t, _) => abi::Resource::texture(t.map_or(std::ptr::null_mut(), |t| t.as_raw()), state),
+    };
     let resource_of = |buffer: u32| match buffer {
-        abi::BUFFER_DEPTH => abi::Resource::texture(f.depth.as_raw(), f.state),
-        abi::BUFFER_MOTION_VECTORS => abi::Resource::texture(f.vectors.as_raw(), f.state),
-        abi::BUFFER_HUDLESS => abi::Resource::texture(hudless.map_or(std::ptr::null_mut(), |t| t.as_raw()), super::hudless::REST.0 as u32),
+        abi::BUFFER_DEPTH => of(Some(&f.depth), f.state),
+        abi::BUFFER_MOTION_VECTORS => of(Some(&f.vectors), f.state),
+        abi::BUFFER_HUDLESS => of(hudless, rest),
+        abi::BUFFER_UI_COLOR_AND_ALPHA => of(ui, rest),
         _ => abi::Resource::texture(std::ptr::null_mut(), 0),
     };
+    let lifecycle = |tag: abi::ResourceTag| if on_list.is_some() { tag.now() } else { tag };
+    let _native = on_list.map(|l| l.list.native_section());
+    let list = on_list.map_or(std::ptr::null_mut(), |l| {
+        let raw: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList = &l.list;
+        raw.as_raw()
+    });
     if tags_in_place() {
         let mut resources: [abi::Resource; super::frame_tags::MOST] =
             std::array::from_fn(|k| resource_of(planned.get(k).map_or(u32::MAX, |t| t.0)));
@@ -1145,14 +1319,15 @@ fn tag(sl: &Sl, token: *const abi::FrameToken, f: &dlssfg::Handed, shown: &Shown
             let resource = unsafe { at.add(k) };
             planned.get(k).map_or_else(
                 || abi::ResourceTag::new(std::ptr::null_mut(), u32::MAX, abi::Extent::default()),
-                |t| tag_of(t, resource),
+                |t| lifecycle(tag_of(t, resource)),
             )
         });
-        return unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), planned.len() as u32, std::ptr::null_mut()) };
+        return unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), planned.len() as u32, list) };
     }
     let mut resources: Vec<abi::Resource> = planned.iter().map(|t| resource_of(t.0)).collect();
-    let tags: Vec<abi::ResourceTag> = planned.iter().zip(resources.iter_mut()).map(|(t, r)| tag_of(t, std::ptr::from_mut(r))).collect();
-    unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), tags.len() as u32, std::ptr::null_mut()) }
+    let tags: Vec<abi::ResourceTag> =
+        planned.iter().zip(resources.iter_mut()).map(|(t, r)| lifecycle(tag_of(t, std::ptr::from_mut(r)))).collect();
+    unsafe { (sl.set_tag_for_frame)(token, &viewport, tags.as_ptr(), tags.len() as u32, list) }
 }
 
 fn tags_in_place() -> bool {
@@ -1225,25 +1400,73 @@ fn give_up(
     *held(&WHY_NOT) = Some(why);
 }
 
-pub(crate) fn prepare(list: &crate::host::HostList, read_now: bool) {
+pub(crate) fn prepare(list: &crate::host::HostList, read_now: bool, buffers: [u32; 2], shown: &Shown) {
     *held(&PREPARED) = None;
-    if !live() || !dlssfg::motion_repair_on() {
+    let repair = dlssfg::motion_repair_on();
+    if !live() || !(repair || tags_on_list()) {
         return;
     }
     let g = held(&GENERATION);
-    let count = if rearm::menu_pause_active() { 0 } else { asked_count() };
+    let count = if rearm::menu_pause_active() || rearm::settings_pause_active() { 0 } else { asked_count() };
     if count == 0 || read_now || (rearm::needs_rearm() && g.on) {
         return;
     }
     let anew = !(g.on && g.tagged);
     drop(g);
-    dlssfg::warm_motion_repair();
-    let taken = dlssfg::handed_repaired(anew, list);
-    *held(&PREPARED) = Some(taken);
+    let taken = if repair {
+        dlssfg::warm_motion_repair();
+        dlssfg::handed_repaired(anew, list)
+    } else {
+        dlssfg::handed(anew)
+    };
+    let tagged = match &taken {
+        Ok(f) if tags_on_list() => tag_on_list(list, f, buffers, shown),
+        _ => None,
+    };
+    *held(&PREPARED) = Some(Prepared { taken, tagged });
+}
+
+fn tag_on_list(list: &crate::host::HostList, f: &dlssfg::Handed, buffers: [u32; 2], shown: &Shown) -> Option<(i32, i32)> {
+    let sl = SL.get()?;
+    let frame = crate::presentation::reflex::presenting();
+    if frame == 0 || !inputs_fit(f) {
+        return None;
+    }
+    let token = token(sl, frame)?;
+    let mut g = held(&GENERATION);
+    g.watch.absorb_focus_reset();
+    let mut constants = constants(f);
+    let resized = dlssfg::sizes_changed(&mut g.input_sizes, [f.depth_size, f.vectors_size, buffers]);
+    if g.watch.force_reset || g.watch.gap_at(Instant::now()) || resized {
+        constants.reset = abi::TRUE;
+    }
+    drop(g);
+    let viewport = abi::Viewport::new(VIEWPORT);
+    let set = unsafe { (sl.set_constants)(&constants, token, &viewport) };
+    let tagged = bare::with_drawn(|drawn| tag(sl, token, f, shown, drawn, Some(list)));
+    list.keep(&f.depth);
+    list.keep(&f.vectors);
+    if let Some(picture) = &shown.hudless {
+        list.keep(&picture.texture);
+    }
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Relaxed) {
+        tracing::info!(
+            constants = abi::result_name(set),
+            tags = abi::result_name(tagged),
+            "frame generation through Streamline: the first frame's constants and tags given on the present's own list"
+        );
+    }
+    Some((set, tagged))
 }
 
 pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::trace::Frame, shown: Shown) {
     let prepared = held(&PREPARED).take();
+    let (prepared, given) = match prepared {
+        Some(Prepared { taken, tagged }) => (Some(taken), tagged),
+        None => (None, None),
+    };
+    let drawn = bare::take().map(|d| d.filter(|d| d.size == buffers));
     if !live() {
         return;
     }
@@ -1254,17 +1477,33 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     g.watch.presenting(Instant::now());
     g.watch.absorb_focus_reset();
     let menu_paused = rearm::menu_pause_active();
-    let count = if menu_paused { 0 } else { asked_count() };
+    let settings_paused = !menu_paused && rearm::settings_pause_active();
+    let count = if menu_paused || settings_paused { 0 } else { asked_count() };
     let missed = MISSED.swap(0, Relaxed) > 0 && g.on && g.tagged;
     let anew = !(g.on && g.tagged);
     let taken = prepared.unwrap_or_else(|| dlssfg::handed(anew));
     trace.proxy("Streamline", &taken);
     if count == 0 {
-        trace.note(|d| d.decision = if menu_paused { "paused_menu" } else { "bypass" });
+        trace.note(|d| {
+            d.decision = if menu_paused {
+                "paused_menu"
+            } else if settings_paused {
+                "paused_settings"
+            } else {
+                "bypass"
+            }
+        });
         if g.on {
-            switch_off(features, &mut g, buffers, if menu_paused { "a title menu is open" } else { "not asked for" });
+            let why = if menu_paused {
+                "a title menu is open"
+            } else if settings_paused {
+                "the settings menu is open"
+            } else {
+                "not asked for"
+            };
+            switch_off(features, &mut g, buffers, why);
         }
-        if menu_paused {
+        if menu_paused || settings_paused {
             g.watch.force_reset = true;
         } else {
             g.refused = None;
@@ -1356,7 +1595,33 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
     }
     g.rearm_wait = 0;
     let was_on = g.on;
-    if !switch_on(features, &mut g, count, buffers) {
+    let drawn_bare = drawn.as_ref().and_then(Option::as_ref);
+    if let Some(d) = drawn_bare {
+        g.bare_formats[0] = d.format.0 as u32;
+        if d.ui.is_some() {
+            g.bare_formats[1] = bare::UI_FORMAT.0 as u32;
+        }
+    }
+    let ui_now = drawn_bare.is_some_and(|d| d.ui.is_some());
+    let run = if ui_now { g.ui_run.saturating_add(1) } else { 0 };
+    g.ui_run = run;
+    let mut hints = if drawn.is_some() {
+        options::Hints {
+            hudless_format: g.bare_formats[0],
+            ui_format: g.bare_formats[1],
+            recompose: !g.recompose_refused && bare::wants_recomposition(run, g.bare.recompose),
+            ..options::Hints::default()
+        }
+    } else {
+        options::Hints::default()
+    };
+    if options::inputs_given() {
+        let (depth, vectors) = unsafe { (f.depth.GetDesc(), f.vectors.GetDesc()) };
+        hints.inputs_size = [(depth.Width.max(vectors.Width)) as u32, depth.Height.max(vectors.Height)];
+        hints.vectors_format = options::typed(vectors.Format.0);
+        hints.depth_format = options::typed(depth.Format.0);
+    }
+    if !switch_on(features, &mut g, count, buffers, hints) {
         trace.note(|d| d.decision = "count_refused");
         if rearm::needs_rearm() {
             rearm::drop_rearm();
@@ -1370,14 +1635,22 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         g.watch.rearmed(Instant::now());
         tracing::info!("frame generation through Streamline: re-armed after a focus return or a stall");
     }
-    let mut constants = constants(&f);
-    if g.watch.force_reset {
-        constants.reset = abi::TRUE;
-    }
-    let viewport = abi::Viewport::new(VIEWPORT);
-    let set = unsafe { (sl.set_constants)(&constants, token, &viewport) };
-    let tagged = tag(sl, token, &f, &shown);
-    trace.note(|d| d.hudless = hudless_given(&shown).is_some());
+    let (set, tagged) = match given {
+        Some(given) => given,
+        None => {
+            let mut constants = constants(&f);
+            if g.watch.force_reset {
+                constants.reset = abi::TRUE;
+            }
+            if dlssfg::sizes_changed(&mut g.input_sizes, [f.depth_size, f.vectors_size, buffers]) {
+                constants.reset = abi::TRUE;
+            }
+            let viewport = abi::Viewport::new(VIEWPORT);
+            let set = unsafe { (sl.set_constants)(&constants, token, &viewport) };
+            (set, tag(sl, token, &f, &shown, drawn.as_ref(), None))
+        }
+    };
+    trace.note(|d| d.hudless = drawn.as_ref().map_or(hudless_given(&shown).is_some(), |b| b.is_some()));
     let code = recovery::frame_error(set, tagged);
     let refused = code.is_some();
     trace.note(|d| d.decision = if refused { "tags_refused" } else { "handed" });
@@ -1423,7 +1696,7 @@ pub(crate) fn before_present(frame: u64, buffers: [u32; 2], trace: &mut super::t
         f.history_reset,
         Some(dlssfg::Reset::InputLayout | dlssfg::Reset::FrameGap | dlssfg::Reset::CameraCut | dlssfg::Reset::FastTurn)
     ));
-    let keep: Arc<dyn Any + Send + Sync> = Arc::new((f.keep, shown.hudless));
+    let keep: Arc<dyn Any + Send + Sync> = Arc::new((f.keep, shown.hudless, drawn.flatten()));
     hold(&mut g.kept, keep, window(self::buffers().unwrap_or(BUFFERS)), crate::host::retire);
     if given_up_for_the_test(g.handed_all, give_up_after()) {
         let why = format!("asked after {} frames handed over (COROQ_STREAMLINE_GIVE_UP_AFTER, a card test)", g.handed_all);
@@ -1441,6 +1714,17 @@ pub(crate) fn after_present(shown: bool, trace: &mut super::trace::Frame) {
         return;
     }
     let Some(state) = state(features) else { return };
+    {
+        static HELD_MB: AtomicU64 = AtomicU64::new(u64::MAX);
+        let mb = state.estimated_vram >> 20;
+        if HELD_MB.swap(mb, Relaxed).abs_diff(mb) >= 16 {
+            tracing::info!(
+                estimated_mb = mb,
+                inputs = format_args!("{}x{}", g.bare.inputs_size[0], g.bare.inputs_size[1]),
+                "frame generation through Streamline: the card memory it holds (said when it moves by 16 MB)"
+            );
+        }
+    }
     trace.note(|d| d.provider = Some((i64::from(state.status), state.presented)));
     g.read += 1;
     g.shown += u64::from(state.presented);
@@ -1512,6 +1796,10 @@ pub(crate) fn set_menu_fg_pause(open: bool) {
     rearm::set_menu_open(open);
 }
 
+pub(crate) fn settings_paused() -> bool {
+    rearm::settings_pause_active()
+}
+
 pub(crate) fn menu_fg_pause_asked() -> bool {
     rearm::menu_pause_enabled()
 }
@@ -1529,6 +1817,8 @@ pub(crate) fn swap_chain_changing() {
     g.rearm_wait = 0;
     g.watch.stall_frames = 0;
     g.watch.force_reset = true;
+    g.bare_formats = [0; 2];
+    bare::forget();
     rearm::drop_rearm();
     for old in g.kept.drain(..) {
         crate::host::retire(old);

@@ -17,6 +17,9 @@ use crate::submission::barriers::{ACCESS_COPY_SOURCE, LAYOUT_RENDER_TARGET, LAYO
 
 mod window;
 
+mod drawn;
+pub(crate) use drawn::{Call as DrawnCall, Drawn, after as drawn_after, waits as drawn_waits};
+
 pub(crate) const COMPOSITE: [&str; 2] = ["0602c2384acbb3b2", "a78d088fa55aa495"];
 
 pub(crate) const REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -179,7 +182,9 @@ const COMPOSITES: usize = 3;
 const AGAIN: usize = 4;
 const HELD: usize = 5;
 const OTHERS: usize = 6;
-static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+const DRAWN: usize = 7;
+const SCENES: usize = 8;
+static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 static FRAMES: AtomicU64 = AtomicU64::new(0);
 
 pub(super) fn held_count() -> u64 {
@@ -189,9 +194,16 @@ pub(super) fn held_count() -> u64 {
 static OTHERS_SEEN: Mutex<Vec<(usize, String)>> = Mutex::new(Vec::new());
 
 pub(crate) fn before_draw(list: &HostList, title: This, target: usize, pipeline: This) {
-    if !presented(target) {
-        return;
+    if presented(target) {
+        before_presented(list, title, target, pipeline);
+    } else if drawn::may_composite(pipeline) {
+        drawn::scene(list, title, target, pipeline);
     }
+}
+
+#[inline(never)]
+fn before_presented(list: &HostList, title: This, target: usize, pipeline: This) {
+    drawn::shown(list, title, target, pipeline);
     let programs: Vec<&str> = crate::pipeline::program_hashes(pipeline).collect();
     let (key, recording) = (title as usize, list.id());
     if !is_composite(&programs) {
@@ -382,6 +394,8 @@ fn report() {
         again_in_a_list = since(AGAIN),
         every_picture_held = since(HELD),
         other_draws_into_the_picture = since(OTHERS),
+        last_pass_drawn_again = since(DRAWN),
+        copied_in_front_of_the_composite = since(SCENES),
         "frame generation, the picture without the interface: the last {REPORT_EVERY} frames with frame generation"
     );
 }
@@ -390,6 +404,7 @@ pub(crate) fn forget() {
     held(&LEDGER).clear();
     WAITING.store(false, Relaxed);
     *held(&POOL) = None;
+    drawn::forget();
     for s in &SHOWN {
         s.store(0, Relaxed);
     }

@@ -68,12 +68,44 @@ pub(super) fn entries() -> Option<PathBuf> {
 }
 
 pub(crate) fn append_creation_list() {
-    match super::created::save() {
+    said_creation_list(super::created::save());
+}
+
+fn said_creation_list(saved: Option<std::io::Result<(usize, usize)>>) {
+    match saved {
         Some(Ok((new, listed))) if new > 0 => {
             tracing::debug!(new, listed, "pipeline creations: listed for the next start")
         }
         Some(Err(e)) => tracing::warn!(error = %e, "pipeline creations: the list for the next start is not saved"),
         _ => {}
+    }
+}
+
+fn exit_save_limit() -> Option<Duration> {
+    static MS: OnceLock<u64> = OnceLock::new();
+    let ms = *MS.get_or_init(|| {
+        let ms = std::env::var("COROQ_CREATED_SAVE_EXIT_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(2000);
+        tracing::info!(
+            ms,
+            "pipeline creations: at the end, the save of the list waits at most this long for a save of it still \
+             being written, so a stalled write never holds the exit (COROQ_CREATED_SAVE_EXIT_MS, 0: waits for it)"
+        );
+        ms
+    });
+    (ms > 0).then(|| Duration::from_millis(ms))
+}
+
+pub(crate) fn append_creation_list_at_exit() {
+    let Some(limit) = exit_save_limit() else {
+        return append_creation_list();
+    };
+    match super::created::save_within(limit) {
+        Ok(saved) => said_creation_list(saved),
+        Err(waited_ms) => tracing::warn!(
+            waited_ms,
+            "pipeline creations: the end's save of the list gave up waiting for the one still being written; the \
+             creations not yet listed are noted again when the title makes them at the next start"
+        ),
     }
 }
 

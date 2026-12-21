@@ -428,6 +428,22 @@ pub(crate) fn parse_ahead(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
 
+static UNBOUND_AHEAD: AtomicU64 = AtomicU64::new(0);
+
+fn unbound_ahead_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_ahead(std::env::var("COROQ_RR_UNBOUND_AHEAD").ok().as_deref());
+        tracing::info!(
+            "DLSS Ray Reconstruction: COROQ_RR_UNBOUND_AHEAD={} (fresh guides made at the submission when the G-buffer was \
+             bound in this frame or the one before but not again since the dispatch before, in the order the lists were \
+             recorded)",
+            u8::from(on)
+        );
+        on
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Where {
     Here,
@@ -534,6 +550,7 @@ pub(crate) fn early_armed() -> bool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Geometry {
     pub(crate) depth: usize,
+    pub(crate) pair: Pair,
     pub(crate) render: [u32; 2],
     pub(crate) planes: [f32; 2],
     pub(crate) fov: f32,
@@ -563,7 +580,7 @@ pub(crate) fn before_discard(list: &crate::host::HostList, state: &mut crate::su
     const NON_PIXEL_SHADER_RESOURCE: u32 = 0x40;
     let mut discarded = Vec::new();
     crate::submission::barriers::undefined_entries(count, groups, &mut discarded);
-    if discarded.is_empty() {
+    if discarded.is_empty() || guides::still_making() {
         return;
     }
     let Some(geometry) = *LAST_GEOMETRY.lock().unwrap_or_else(|e| e.into_inner()) else { return };
@@ -571,7 +588,7 @@ pub(crate) fn before_discard(list: &crate::host::HostList, state: &mut crate::su
     let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let candidates: Vec<Candidate> = seen.iter().map(|s| s.candidate).collect();
     let now = crate::submission::frame::current();
-    let Some(at) = pick(&candidates, geometry.depth, geometry.render, now, EPOCH.load(Relaxed)) else { return };
+    let Some(at) = pick(&candidates, geometry.depth, geometry.pair, geometry.render, now, EPOCH.load(Relaxed)) else { return };
     let s = &seen[at];
     if !hands_on_gbuffer(&discarded, &s.targets, s.bound, BOUND_AT_DISPATCH.load(Relaxed), made) {
         return;
@@ -611,12 +628,12 @@ pub(crate) fn before_discard(list: &crate::host::HostList, state: &mut crate::su
     }
 }
 
-fn early_for(d: &Dispatch) -> Option<Early> {
+fn early_for(d: &Dispatch, pair: Pair) -> Option<Early> {
     let early = (*EARLY_MADE.lock().unwrap_or_else(|e| e.into_inner()))?;
     let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let candidates: Vec<Candidate> = seen.iter().map(|s| s.candidate).collect();
     let now = crate::submission::frame::current();
-    let at = pick(&candidates, d.depth as usize, d.render, now, EPOCH.load(Relaxed))?;
+    let at = pick(&candidates, d.depth as usize, pair, d.render, now, EPOCH.load(Relaxed))?;
     early_serves(&early, seen[at].bound, d.render, BOUND_AT_DISPATCH.load(Relaxed)).then_some(early)
 }
 
@@ -628,21 +645,85 @@ pub(crate) fn is_gbuffer(formats: &[u32], depth: bool) -> bool {
 
 const RECENT: u64 = 3;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Pair {
+    pub(crate) depth: usize,
+    pub(crate) vectors: usize,
+}
+
+impl Pair {
+    fn owns(&self, named: &Pair) -> bool {
+        self.depth != 0 && self.vectors != 0 && self == named
+    }
+}
+
+fn same_target(this: This) -> usize {
+    if this.is_null() {
+        return 0;
+    }
+    if !crate::textures::resource::is_resource(this) {
+        return this as usize;
+    }
+    crate::textures::resource::alias_of(this).map_or(this as usize, |target| target as usize)
+}
+
+pub(crate) fn pair_of(depth: This, vectors: This) -> Pair {
+    if !gbuffer_pairs_on() {
+        return Pair::default();
+    }
+    Pair { depth: same_target(depth), vectors: same_target(vectors) }
+}
+
+fn gbuffer_pairs_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_ahead(std::env::var("COROQ_RR_GBUFFER_PAIRS").ok().as_deref());
+        tracing::info!(
+            "DLSS Ray Reconstruction: COROQ_RR_GBUFFER_PAIRS={} (the guides from the G-buffer pass that drew the dispatch's \
+             motion vectors and depth; the freshest, largest pass only when none did)",
+            u8::from(on)
+        );
+        on
+    })
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
     pub(crate) depth: usize,
+    pub(crate) pair: Pair,
     pub(crate) size: [u32; 2],
     pub(crate) frame: u64,
     pub(crate) epoch: u64,
 }
 
-pub(crate) fn pick(candidates: &[Candidate], depth: usize, render: [u32; 2], now: u64, epoch: u64) -> Option<usize> {
+pub(crate) fn pick(candidates: &[Candidate], depth: usize, pair: Pair, render: [u32; 2], now: u64, epoch: u64) -> Option<usize> {
+    pick_by(candidates, depth, pair, gbuffer_pairs_on(), render, now, epoch)
+}
+
+fn pick_by(candidates: &[Candidate], depth: usize, pair: Pair, paired: bool, render: [u32; 2], now: u64, epoch: u64) -> Option<usize> {
     let fits = |c: &Candidate| {
         c.epoch == epoch && now.saturating_sub(c.frame) <= RECENT && c.size[0] >= render[0] && c.size[1] >= render[1]
     };
     let area = |c: &Candidate| u64::from(c.size[0]) * u64::from(c.size[1]);
-    let own = candidates.iter().enumerate().filter(|&(_, c)| fits(c) && c.depth == depth).max_by_key(|&(_, c)| c.frame);
-    own.or_else(|| candidates.iter().enumerate().filter(|&(_, c)| fits(c)).max_by_key(|&(_, c)| (area(c), c.frame)))
+    if !paired {
+        let own = candidates.iter().enumerate().filter(|&(_, c)| fits(c) && c.depth == depth).max_by_key(|&(_, c)| c.frame);
+        return own
+            .or_else(|| candidates.iter().enumerate().filter(|&(_, c)| fits(c)).max_by_key(|&(_, c)| (area(c), c.frame)))
+            .map(|(i, _)| i);
+    }
+    let age = |c: &Candidate| now.saturating_sub(c.frame);
+    let own = candidates.iter().enumerate().filter(|&(_, c)| fits(c) && c.pair.owns(&pair)).min_by_key(|&(_, c)| (age(c), area(c)));
+    if let Some((i, _)) = own {
+        return Some(i);
+    }
+    if candidates.iter().any(|c| c.epoch == epoch && c.pair.owns(&pair)) {
+        return None;
+    }
+    candidates
+        .iter()
+        .enumerate()
+        .filter(|&(_, c)| fits(c))
+        .min_by_key(|&(_, c)| (age(c), std::cmp::Reverse(area(c))))
         .map(|(i, _)| i)
 }
 
@@ -655,6 +736,7 @@ struct Seen {
 
 static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
 const SEEN_MOST: usize = 4;
+const SEEN_MOST_PAIRED: usize = 8;
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static BOUND: AtomicU64 = AtomicU64::new(0);
 static BOUND_AT_DISPATCH: AtomicU64 = AtomicU64::new(0);
@@ -689,6 +771,7 @@ pub(crate) fn targets_set(views: &[crate::submission::descriptor::RtvRecord], de
     let desc = unsafe { c0.texture.GetDesc() };
     let candidate = Candidate {
         depth: depth.resource as usize,
+        pair: pair_of(depth.resource, views[4].resource),
         size: [desc.Width as u32, desc.Height],
         frame: crate::submission::frame::current(),
         epoch: EPOCH.load(Relaxed),
@@ -701,7 +784,17 @@ pub(crate) fn targets_set(views: &[crate::submission::descriptor::RtvRecord], de
         s.bound = bound;
         return;
     }
-    if seen.len() >= SEEN_MOST
+    if gbuffer_pairs_on() {
+        let area = |c: &Candidate| u64::from(c.size[0]) * u64::from(c.size[1]);
+        if seen.len() >= SEEN_MOST_PAIRED
+            && let Some((at, evicted)) = seen.iter().enumerate().min_by_key(|(_, s)| (s.candidate.frame, area(&s.candidate)))
+        {
+            if evicted.candidate.frame == candidate.frame && area(&evicted.candidate) > area(&candidate) {
+                return;
+            }
+            seen.swap_remove(at);
+        }
+    } else if seen.len() >= SEEN_MOST
         && let Some(oldest) = seen.iter().enumerate().min_by_key(|(_, s)| s.candidate.frame).map(|(i, _)| i)
     {
         seen.swap_remove(oldest);
@@ -851,6 +944,7 @@ pub(crate) struct Ready {
 
 pub(crate) struct Dispatch {
     pub(crate) depth: This,
+    pub(crate) vectors: This,
     pub(crate) render: [u32; 2],
     pub(crate) output: [u32; 2],
     pub(crate) planes: [f32; 2],
@@ -955,14 +1049,21 @@ fn ready_now(
         }
         return Err(Reason::CardMemory);
     }
+    if guides::still_making() {
+        COUNTS[SUPER].fetch_add(1, Relaxed);
+        count_line();
+        return Err(Reason::Waiting);
+    }
+    let pair = pair_of(d.depth, d.vectors);
     *LAST_GEOMETRY.lock().unwrap_or_else(|e| e.into_inner()) = Some(Geometry {
         depth: d.depth as usize,
+        pair,
         render: d.render,
         planes: d.planes,
         fov: d.fov,
         depth_inverted: d.depth_inverted,
     });
-    let early = if early_guides_on() { early_for(d) } else { None };
+    let early = if early_guides_on() { early_for(d, pair) } else { None };
     let camera = if early.is_some() {
         None
     } else {
@@ -971,7 +1072,7 @@ fn ready_now(
     if early.is_none() && camera.is_none() {
         COUNTS[NO_CAMERA].fetch_add(1, Relaxed);
     }
-    let found = camera.and_then(|m| sources(list, d, false).map(|s| (m, s)));
+    let found = camera.and_then(|m| sources(list, d, pair, false).map(|s| (m, s)));
     BOUND_AT_DISPATCH.store(BOUND.load(Relaxed), Relaxed);
     let cause = if early.is_none() && camera.is_none() { Reason::NoCamera } else { Reason::GuidesMissing };
     let kept = guides::kept(d.render);
@@ -997,6 +1098,20 @@ fn ready_now(
                 *LAST_MATRICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(matrices);
                 COUNTS[AHEAD].fetch_add(1, Relaxed);
                 let raw = made.each_ref().map(windows::core::Interface::as_raw);
+                if guides::water_on()
+                    && let Some(depth) = depth.as_ref().filter(|depth| {
+                        list.written(&depth.copy) && {
+                            let t = at_dispatch(list, &depth.copy);
+                            crate::submission::barriers::layout_permits(t.named.unwrap_or(t.submitted), crate::submission::barriers::ACCESS_SHADER_RESOURCE)
+                        }
+                    })
+                    && let Err(why) = guides::record_water(list, state, depth, d.render, &matrices, made.each_ref())
+                {
+                    static SAID: AtomicBool = AtomicBool::new(false);
+                    if !SAID.swap(true, Relaxed) {
+                        tracing::warn!(why = why.as_str(), "DLSS Ray Reconstruction: no water guides at the dispatch (said once)");
+                    }
+                }
                 ask_ahead(Ahead { list: list.id(), sources, render: d.render, matrices, guides: made, depth });
                 Some((raw, matrices))
             }
@@ -1048,17 +1163,17 @@ pub(super) fn regeneration_guides(
     d: &Dispatch,
     matrices: &Matrices,
 ) -> Option<[windows::Win32::Graphics::Direct3D12::ID3D12Resource; 3]> {
-    let (sources, _, _) = sources(list, d, true)?;
+    let (sources, _, _) = sources(list, d, pair_of(d.depth, d.vectors), true)?;
     BOUND_AT_DISPATCH.store(BOUND.load(Relaxed), Relaxed);
     guides::record(list, state, &sources, None, d.render, matrices, true).ok()
 }
 
-fn sources(list: &crate::host::HostList, d: &Dispatch, exact: bool) -> Option<(guides::Sources, Option<guides::Depth>, Where)> {
+fn sources(list: &crate::host::HostList, d: &Dispatch, pair: Pair, exact: bool) -> Option<(guides::Sources, Option<guides::Depth>, Where)> {
     const NON_PIXEL_SHADER_RESOURCE: u32 = 0x40;
     let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let candidates: Vec<Candidate> = seen.iter().map(|s| s.candidate).collect();
     let now = crate::submission::frame::current();
-    let Some(at) = pick(&candidates, d.depth as usize, d.render, now, EPOCH.load(Relaxed)) else {
+    let Some(at) = pick(&candidates, d.depth as usize, pair, d.render, now, EPOCH.load(Relaxed)) else {
         COUNTS[NO_GBUFFER].fetch_add(1, Relaxed);
         return None;
     };
@@ -1066,13 +1181,22 @@ fn sources(list: &crate::host::HostList, d: &Dispatch, exact: bool) -> Option<(g
     if exact && !current_surface(&s.candidate, d, now) {
         return None;
     }
-    if !fresh(s.bound, BOUND_AT_DISPATCH.load(Relaxed)) {
+    let rebound = fresh(s.bound, BOUND_AT_DISPATCH.load(Relaxed));
+    if !rebound && (exact || !unbound_ahead_on() || now.saturating_sub(s.candidate.frame) > 1) {
         COUNTS[NOT_REBOUND].fetch_add(1, Relaxed);
         return None;
     }
     let at = s.copies.each_ref().map(|copy| at_dispatch(list, copy));
     let ahead = !exact && guides_ahead_on() && s.copies.iter().all(|copy| copy.rest().is_none());
-    let Some(place) = read_of(&at, ahead) else {
+    let read = read_of(&at, ahead);
+    if !rebound && !matches!(read, Some(Where::Ahead)) {
+        COUNTS[NOT_REBOUND].fetch_add(1, Relaxed);
+        return None;
+    }
+    if !rebound {
+        UNBOUND_AHEAD.fetch_add(1, Relaxed);
+    }
+    let Some(place) = read else {
         COUNTS[NOT_READABLE].fetch_add(1, Relaxed);
         static SAID: AtomicBool = AtomicBool::new(false);
         if !exact && !SAID.swap(true, Relaxed) {
@@ -1091,7 +1215,28 @@ fn sources(list: &crate::host::HostList, d: &Dispatch, exact: bool) -> Option<(g
         }
         return None;
     };
-    let matched = if s.candidate.depth == d.depth as usize { "the dispatch's depth target" } else { "its size alone" };
+    let matched = match (gbuffer_pairs_on(), s.candidate.pair.owns(&pair), s.candidate.depth == d.depth as usize) {
+        (true, true, _) => "the dispatch's motion vectors and depth target",
+        (true, false, _) => "the freshest, largest pass",
+        (false, _, true) => "the dispatch's depth target",
+        (false, _, false) => "its size alone",
+    };
+    if gbuffer_pairs_on() && !s.candidate.pair.owns(&pair) {
+        static TAKEN: AtomicU64 = AtomicU64::new(0);
+        let taken = TAKEN.fetch_add(1, Relaxed);
+        if taken < 8 || taken % 4096 == 0 {
+            tracing::warn!(
+                seen_vectors = format_args!("{:#x}", s.candidate.pair.vectors),
+                seen_depth = format_args!("{:#x}", s.candidate.pair.depth),
+                dispatch_vectors = format_args!("{:#x}", pair.vectors),
+                dispatch_depth = format_args!("{:#x}", pair.depth),
+                size = format_args!("{}x{}", s.candidate.size[0], s.candidate.size[1]),
+                taken = taken + 1,
+                "DLSS Ray Reconstruction: no G-buffer pass drew the dispatch's motion vectors and depth; the freshest, \
+                 largest pass is taken"
+            );
+        }
+    }
     static MATCHED: AtomicBool = AtomicBool::new(false);
     if !MATCHED.swap(true, Relaxed) {
         tracing::info!(matched, "Reconstruction guides: G-buffer identified");
@@ -1282,7 +1427,9 @@ fn count_line() {
     tracing::info!(
         passes,
         sky_by_depth,
-        "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth)"
+        water_at_dispatch = guides::WATER_PASSES.swap(0, Relaxed),
+        "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth; the water's at the \
+         dispatch)"
     );
     tracing::info!(
         fresh,
@@ -1295,11 +1442,13 @@ fn count_line() {
         made_before_the_pages_went = early,
         made_at_the_submission = ahead,
         not_made_at_the_submission = ahead_missed,
+        not_drawn_again_made_at_the_submission = UNBOUND_AHEAD.swap(0, Relaxed),
         evaluated = EVALUATED.load(Relaxed),
         "DLSS Ray Reconstruction: its last dispatches (fresh guides, the last guides, handed to Super Resolution; guides \
          missing for the camera, no G-buffer bound, a G-buffer target not readable, the surfaces not drawn again since the \
          dispatch before; guides made before the shared alias pool handed the G-buffer's pages on; fresh guides made right \
-         before the dispatch's list at its submission, and those its submission could not make; evaluations since the start)"
+         before the dispatch's list at its submission, and those its submission could not make; of those, the surfaces not \
+         drawn again in the order the lists were recorded; evaluations since the start)"
     );
 }
 
@@ -1411,5 +1560,31 @@ mod idle_guide_tests {
         for reason in [Reason::NoCamera, Reason::GuidesMissing, Reason::CardMemory, Reason::GuidesFailed] {
             assert!(!lets_go_at_once(reason), "{reason:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::{Candidate, Pair, pick_by};
+
+    fn at(frame: u64, size: [u32; 2], pair: Pair) -> Candidate {
+        Candidate { depth: pair.depth, pair, size, frame, epoch: 0 }
+    }
+
+    #[test]
+    fn a_dispatch_takes_the_pass_of_its_own_vectors_and_depth_first() {
+        let render = [1707, 960];
+        let own = Pair { depth: 0x80, vectors: 0x40 };
+        let other = Pair { depth: 0x81, vectors: 0x41 };
+        let mirror = at(100, [2560, 1440], other);
+        let scene = at(100, [2560, 1440], own);
+        assert_eq!(pick_by(&[mirror, scene], own.depth, own, true, render, 100, 0), Some(1));
+        assert_eq!(pick_by(&[at(100, [3840, 2160], other), at(99, [1707, 960], own)], own.depth, own, true, render, 100, 0), Some(1));
+        assert_eq!(pick_by(&[at(100, [2560, 1440], own), at(100, [1707, 960], own)], own.depth, own, true, render, 100, 0), Some(1));
+        assert_eq!(pick_by(&[mirror, at(100, [1280, 720], own)], own.depth, own, true, render, 100, 0), None);
+        assert_eq!(pick_by(&[at(100, [512, 512], other), mirror, at(99, [3840, 2160], other)], own.depth, own, true, render, 100, 0), Some(1));
+        assert_eq!(pick_by(&[at(100, [512, 512], other)], own.depth, own, true, render, 100, 0), None);
+        assert!(!Pair::default().owns(&Pair::default()));
+        assert_eq!(pick_by(&[mirror, scene], own.depth, Pair::default(), false, render, 100, 0), Some(1));
     }
 }

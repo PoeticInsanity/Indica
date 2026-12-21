@@ -610,6 +610,29 @@ impl Host {
                     }
                 }
             }
+            let sl_bare = streamline && !lit && crate::presentation::framegen::streamline::bare_wanted();
+            if sl_bare {
+                let copy_picture = crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "DLSS (Streamline)");
+                crate::presentation::framegen::streamline::draw_bare(
+                    self,
+                    copy,
+                    &layout,
+                    format,
+                    composed,
+                    scene_format,
+                    whole,
+                    over.is_empty(),
+                    copy_picture,
+                    crate::overlay::shown(),
+                    |ui, ui_format| {
+                        let mut any = false;
+                        for plane in &over {
+                            any |= crate::presentation::planes::record(self, list, ui, &layout, ui_format, &plane.0.texture, plane.1, true);
+                        }
+                        any
+                    },
+                );
+            }
             let capture = crate::diag::capture::wanted(frame)
                 .then(|| {
                     if drawn {
@@ -702,8 +725,14 @@ impl Host {
                 };
                 crate::presentation::framegen::fsrswap::before_present(list, shown);
             }
-            if streamline {
-                crate::presentation::framegen::streamline::prepare(copy, read_now);
+            let sl_shown = streamline.then(|| {
+                let hudless = (crate::presentation::framegen::hudless::looking() && !lit && !sl_bare)
+                    .then(|| crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "DLSS (Streamline)"))
+                    .flatten();
+                crate::presentation::framegen::streamline::Shown { rect: layout.picture, own: [own.0, own.1], hudless }
+            });
+            if let Some(shown) = &sl_shown {
+                crate::presentation::framegen::streamline::prepare(copy, read_now, [bw, bh], shown);
             }
             crate::diag::card_time::close_engine_list_timing(list);
             copy.close();
@@ -777,11 +806,7 @@ impl Host {
                 exclusive::leave_before_present(&p.swap_chain.raw);
                 crate::diag::frame_file::presenting(p.swap_chain.raw.as_raw() as usize, false);
                 crate::diag::teleport::observe_camera();
-                if streamline {
-                    let hudless = (crate::presentation::framegen::hudless::looking() && !lit)
-                        .then(|| crate::presentation::framegen::hudless::take(texture, over.is_empty(), [own.0, own.1], format, "DLSS (Streamline)"))
-                        .flatten();
-                    let picture = crate::presentation::framegen::streamline::Shown { rect: layout.picture, own: [own.0, own.1], hudless };
+                if let Some(picture) = sl_shown {
                     crate::presentation::framegen::streamline::before_present(crate::presentation::reflex::presenting(), [bw, bh], &mut trace, picture);
                 }
                 if xefg {
@@ -1024,7 +1049,7 @@ impl Host {
             let proxied = if xefg.is_some() {
                 None
             } else {
-                crate::presentation::framegen::streamline::swap_chain_factory(&factory).map(
+                crate::presentation::framegen::streamline::swap_chain_factory(&factory, &self.queues[crate::submission::queue::host_queues::GRAPHICS]).map(
                     |(proxy, queue)| {
                         let made = proxy
                             .CreateSwapChainForHwnd(&queue, hwnd, &desc, None, None)

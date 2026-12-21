@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use super::output::Basis;
 use coroq_shader::emit::key;
@@ -42,9 +42,20 @@ impl Trust {
     }
 
     fn check_marker(&self) {
-        if !matches!(std::fs::symlink_metadata(&self.marker), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
-            let _guard = self.publication();
-            self.rejected.store(true, Ordering::Release);
+        match std::fs::symlink_metadata(&self.marker) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) if marker_errors_trust() => {
+                tracing::warn!(
+                    %error,
+                    marker = %self.marker.display(),
+                    "shader cache: the distrust marker cannot be read (another program holds it, or no access): \
+                     taken as absent, translations still checked against the release tables"
+                );
+            }
+            _ => {
+                let _guard = self.publication();
+                self.rejected.store(true, Ordering::Release);
+            }
         }
     }
 
@@ -73,6 +84,19 @@ impl Trust {
             tracing::warn!(%error, "shader cache: the tables' withdrawal cannot be kept for the next starts");
         }
     }
+}
+
+fn marker_errors_trust() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DISTRUST_MARKER_LENIENT").map_or(true, |v| !matches!(v.trim(), "0" | "off"));
+        tracing::info!(
+            on,
+            "shader cache: a distrust marker that cannot be read is taken as absent, not as a withdrawal of the \
+             release tables for the whole session (COROQ_DISTRUST_MARKER_LENIENT, =0: any read error withdraws them)"
+        );
+        on
+    })
 }
 
 #[derive(Default)]

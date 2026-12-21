@@ -20,8 +20,12 @@ use super::{RECTANGLES, State};
 
 const WINDOW_CULL: &str = "a1f6cdf8874960a9";
 
-fn window_order_requested(value: Option<&str>) -> bool {
-    value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off"))
+#[inline]
+pub(super) fn window_cull_before(hash: &str) -> Option<crate::submission::barriers::GlobalBarrier> {
+    if hash != WINDOW_CULL {
+        return None;
+    }
+    window_cull_prepare(crate::pipeline::window_emissives())
 }
 
 #[inline]
@@ -29,13 +33,16 @@ pub(super) fn window_cull_order(hash: &str) -> Option<crate::submission::barrier
     if hash != WINDOW_CULL {
         return None;
     }
-    static ENABLED: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        let value = std::env::var("COROQ_WINDOW_EMISSIVE_BARRIER").ok();
-        let on = window_order_requested(value.as_deref());
-        tracing::info!(on, "distant window cull: its writes ordered before later work (COROQ_WINDOW_EMISSIVE_BARRIER)");
-        on
-    });
-    window_cull_barrier(*ENABLED)
+    window_cull_barrier(crate::pipeline::window_emissives())
+}
+
+fn window_cull_prepare(enabled: bool) -> Option<crate::submission::barriers::GlobalBarrier> {
+    use crate::submission::barriers::{ACCESS_COMMON, GlobalBarrier, SYNC_ALL, SYNC_COMPUTE_SHADING};
+
+    enabled.then_some(GlobalBarrier {
+        sync: [SYNC_ALL, SYNC_COMPUTE_SHADING],
+        access: [ACCESS_COMMON, ACCESS_COMMON],
+    })
 }
 
 fn window_cull_barrier(enabled: bool) -> Option<crate::submission::barriers::GlobalBarrier> {
@@ -65,12 +72,12 @@ mod window_cull_tests {
     }
 
     #[test]
-    fn the_switch_is_on_unless_turned_off() {
-        assert!(window_order_requested(None));
-        assert!(window_order_requested(Some("1")));
-        assert!(window_order_requested(Some("on")));
-        assert!(!window_order_requested(Some("0")));
-        assert!(!window_order_requested(Some(" OFF ")));
+    fn the_window_cull_waits_for_everything_before() {
+        let barrier = window_cull_prepare(true).expect("on");
+        assert_eq!(barrier.sync, [SYNC_ALL, SYNC_COMPUTE_SHADING]);
+        assert_eq!(barrier.access, [ACCESS_COMMON, ACCESS_COMMON]);
+        assert!(window_cull_prepare(false).is_none());
+        assert!(window_cull_before("577248728544d74b").is_none());
     }
 }
 
@@ -270,6 +277,11 @@ impl State {
             })
             .unwrap_or_default();
         if let Some(barrier) = order.before {
+            list.list7.global_barrier(barrier);
+        }
+        if kind == DISPATCH
+            && let Some(barrier) = p.stages.first().and_then(|stage| window_cull_before(&stage.shader.hash))
+        {
             list.list7.global_barrier(barrier);
         }
         #[cfg(feature = "diagnostics")]

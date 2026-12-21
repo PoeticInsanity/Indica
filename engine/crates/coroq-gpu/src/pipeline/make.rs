@@ -62,6 +62,7 @@ pub(crate) struct Pending {
     owner: AtomicU64,
     culls: OnceLock<bool>,
     shadow: OnceLock<bool>,
+    casts: OnceLock<bool>,
     expired: AtomicBool,
     slow: AtomicBool,
     live: bool,
@@ -100,6 +101,7 @@ impl Pending {
             owner: AtomicU64::new(0),
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
+            casts: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: false,
@@ -133,6 +135,7 @@ impl Pending {
             owner: AtomicU64::new(0),
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
+            casts: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: base.live,
@@ -317,6 +320,14 @@ impl Pending {
         *self.shadow.get_or_init(|| self.shaders.iter().any(|s| shadow_named(&s.container)))
     }
 
+    fn casts_shadows(&self) -> bool {
+        *self.casts.get_or_init(|| self.shaders.iter().any(|s| super::cull_first::shadow_caster(&s.container)))
+    }
+
+    fn waits_at_first_draw(&self) -> bool {
+        self.culls() || (self.base.is_none() && super::cull_first::shadow_first() && self.casts_shadows())
+    }
+
     fn bakes(&self) -> bool {
         self.shaders.iter().any(|s| crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
     }
@@ -327,7 +338,10 @@ impl Pending {
 
     fn culls(&self) -> bool {
         *self.culls.get_or_init(|| {
-            super::cull_first::on() && self.shaders.iter().any(|s| super::cull_first::of_container(s.stage, &s.container))
+            super::cull_first::on()
+                && self.shaders.iter().any(|s| {
+                    super::cull_first::of_container(s.stage, &s.container) || super::cull_first::window_draw(&s.hash)
+                })
         })
     }
 
@@ -336,7 +350,9 @@ impl Pending {
     }
 
     fn may_go_without(&self) -> bool {
-        *self.goes_without.get_or_init(|| !self.lasting() && self.graphics_state().is_some_and(depth_tested))
+        *self.goes_without.get_or_init(|| {
+            !self.lasting() && !self.waits_at_first_draw() && self.graphics_state().is_some_and(depth_tested)
+        })
     }
 
     #[cfg(feature = "diagnostics")]
@@ -898,7 +914,7 @@ fn world_wait_limit(p: &Pending, startup: bool) -> Option<Duration> {
         );
         n
     });
-    if seconds == 0 || startup || p.culls() {
+    if seconds == 0 || startup || p.waits_at_first_draw() {
         return None;
     }
     Some(if p.lasting() { Duration::from_secs(seconds) * 5 / 2 } else { Duration::from_secs(seconds) })

@@ -158,9 +158,30 @@ static PACER: LazyLock<Mutex<Pacer>> = LazyLock::new(|| {
 static FRAMES_BEGUN: AtomicU64 = AtomicU64::new(0);
 static VBLANK_HOLD_NS: AtomicU64 = AtomicU64::new(0);
 
+const MOST_HOLD_SHORTENING_PER_CENT: u128 = 1;
+
+fn stale_hold_ignored() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_VBLANK_HOLD_STALE").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "frame interval: a vblank hold more than 1 % shorter than the paced interval is {} \
+             (COROQ_VBLANK_HOLD_STALE)",
+            if on { "left out until the next present sets it again" } else { "applied" }
+        );
+        on
+    })
+}
+
 fn held_to_vblanks(interval: Duration) -> Duration {
     match VBLANK_HOLD_NS.load(Ordering::Acquire) {
         0 => interval,
+        ns if stale_hold_ignored()
+            && u128::from(ns) * 100 < interval.as_nanos() * (100 - MOST_HOLD_SHORTENING_PER_CENT) =>
+        {
+            interval
+        }
         ns => interval.min(Duration::from_nanos(ns)),
     }
 }

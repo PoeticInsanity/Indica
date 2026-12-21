@@ -238,7 +238,8 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; Voidopcode and contributors (through VODKA)
   VODKA pull requests             https://github.com/skuza-oss/vodka/pulls
                                   GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
-                                  smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex)
+                                  smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex),
+                                  yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz and fromthemoonx
   VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
                                   GPL-3.0-or-later; masyaprogg1488-oss and contributors
   larp-frontier (Ketcapp)         no public address (through VODKA-AMD)
@@ -247,6 +248,14 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; eldavier888 and contributors
   Fidelity                        https://git.gtahub.st/808squigg/Fidelity
                                   GPL-3.0-or-later; 808squigg and contributors
+  vodka-amd (PKMNPlatin)          https://github.com/PKMNPlatin/vodka-amd
+                                  GPL-3.0-or-later; PKMNPlatin and contributors
+  vodka (MrHumanRebel)            https://github.com/MrHumanRebel/vodka
+                                  GPL-3.0-or-later; MrHumanRebel and contributors
+  crsn-nightlight-fix             https://git.gtahub.st/crsN/crsn-nightlight-fix
+                                  GPL-3.0-or-later; crsN and contributors
+  Fortuna                         https://git.gtahub.st/TeYroX/Fortuna
+                                  GPL-3.0-or-later; TeYroX and contributors
 
 Inspired by
 ===========

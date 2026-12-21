@@ -132,12 +132,15 @@ pub(super) fn phase_of(d: &Dispatched) -> Option<(u32, u32)> {
     if d.render.contains(&0) {
         return None;
     }
-    let phases = [(1, 1, 8), (2, 3, 18), (1, 2, 32), (1, 3, 72)]
-        .into_iter()
-        .find(|&(render, upscale, _)| {
-            d.render.map(|v| u64::from(v) * upscale) == d.upscale.map(|v| u64::from(v) * render)
-        })
-        .map(|(_, _, phases)| phases)?;
+    let phases = match super::inputs::answered() {
+        0 => [(1, 1, 8), (2, 3, 18), (1, 2, 32), (1, 3, 72)]
+            .into_iter()
+            .find(|&(render, upscale, _)| {
+                d.render.map(|v| u64::from(v) * upscale) == d.upscale.map(|v| u64::from(v) * render)
+            })
+            .map(|(_, _, phases)| phases)?,
+        answered => answered,
+    };
     let phase = (0..phases).find(|&i| {
         let at = |step: f32| 0.5 - step.mul_add(i as f32, 0.5).fract();
         d.jitter

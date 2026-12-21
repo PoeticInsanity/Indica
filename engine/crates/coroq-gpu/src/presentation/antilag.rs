@@ -4,7 +4,7 @@
 mod rules;
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::Instant;
 
@@ -44,6 +44,37 @@ static PROXIES: AtomicU64 = AtomicU64::new(0);
 static LAST_ERROR: AtomicI32 = AtomicI32::new(0);
 static DELAY_US: AtomicU64 = AtomicU64::new(0);
 static DELAY_MAX_US: AtomicU64 = AtomicU64::new(0);
+static HOLDS: AtomicU32 = AtomicU32::new(0);
+static STUCK: AtomicBool = AtomicBool::new(false);
+
+const LONG_HOLD_US: u64 = 60_000;
+const LONG_HOLDS: u32 = 10;
+
+fn stuck_guard() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_ANTILAG_STUCK_GUARD").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "AMD Anti-Lag 2: {} (COROQ_ANTILAG_STUCK_GUARD)",
+            if on {
+                "after 10 waits of 60 ms or more in a row the driver's wait stops and our own pacing takes over, until \
+                 it is asked for anew"
+            } else {
+                "the driver's wait is kept however long it holds the ticks"
+            }
+        );
+        on
+    })
+}
+
+fn held(run: u32, waited_us: u64) -> (u32, bool) {
+    if waited_us < LONG_HOLD_US {
+        return (0, false);
+    }
+    let run = run.saturating_add(1);
+    if run >= LONG_HOLDS { (0, true) } else { (run, false) }
+}
 
 pub fn reporting() -> bool {
     static SHOW: OnceLock<bool> = OnceLock::new();
@@ -190,7 +221,12 @@ pub fn before_input() {
     }
     let xell = super::framegen::xefg::live() || super::reflex::sleeps_through_xell();
     let before = SESSION.state();
-    let result = SESSION.input(asked(), xell, |enabled| {
+    let wanted = asked();
+    if !wanted {
+        STUCK.store(false, Relaxed);
+        HOLDS.store(0, Relaxed);
+    }
+    let result = SESSION.input(wanted && !STUCK.load(Relaxed), xell, |enabled| {
         INPUT_SLEEP.set(enabled);
         let _zone = coroq_telemetry::zone!("Anti-Lag 2: input");
         let start = Instant::now();
@@ -200,6 +236,19 @@ pub fn before_input() {
             UPDATES.fetch_add(1, Relaxed);
             DELAY_US.fetch_add(us, Relaxed);
             DELAY_MAX_US.fetch_max(us, Relaxed);
+            if stuck_guard() {
+                let (run, stuck) = held(HOLDS.load(Relaxed), us);
+                HOLDS.store(run, Relaxed);
+                if stuck && !STUCK.swap(true, Relaxed) {
+                    tracing::warn!(
+                        waited_ms = us / 1_000,
+                        "AMD Anti-Lag 2: the driver held {LONG_HOLDS} game ticks in a row for {} ms or more; our own \
+                         pacing takes over until Anti-Lag is asked for anew (COROQ_ANTILAG_STUCK_GUARD=0 keeps the \
+                         driver's)",
+                        LONG_HOLD_US / 1_000,
+                    );
+                }
+            }
         }
         code
     });
@@ -316,6 +365,30 @@ pub(crate) fn line() {
             diagnostic().unwrap_or_default()
         );
     }
+}
+
+#[test]
+fn only_ten_long_holds_in_a_row_stop_the_driver_wait() {
+    let mut run = 0;
+    for _ in 0..1_000 {
+        for _ in 1..LONG_HOLDS {
+            let (next, stuck) = held(run, LONG_HOLD_US);
+            assert!(!stuck);
+            run = next;
+        }
+        let (next, stuck) = held(run, LONG_HOLD_US - 1);
+        assert!(!stuck && next == 0);
+        run = next;
+    }
+    let stops: Vec<bool> = (0..LONG_HOLDS)
+        .map(|_| {
+            let (next, stuck) = held(run, 190_000);
+            run = next;
+            stuck
+        })
+        .collect();
+    assert_eq!(stops.iter().position(|&s| s), Some(LONG_HOLDS as usize - 1));
+    assert_eq!(run, 0);
 }
 
 #[test]

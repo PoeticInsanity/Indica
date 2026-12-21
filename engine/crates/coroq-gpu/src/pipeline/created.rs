@@ -183,9 +183,26 @@ fn append(path: &Path, whole: u64, tag: &[u8; 8], bodies: &[(String, Vec<u8>)]) 
 }
 
 pub(crate) fn save() -> Option<std::io::Result<(usize, usize)>> {
+    save_held(LIST_INDEX.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+pub(crate) fn save_within(limit: std::time::Duration) -> Result<Option<std::io::Result<(usize, usize)>>, u64> {
+    let began = std::time::Instant::now();
+    loop {
+        match LIST_INDEX.try_lock() {
+            Ok(disk) => return Ok(save_held(disk)),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(save_held(e.into_inner())),
+            Err(std::sync::TryLockError::WouldBlock) if began.elapsed() < limit => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(std::sync::TryLockError::WouldBlock) => return Err(began.elapsed().as_millis() as u64),
+        }
+    }
+}
+
+fn save_held(mut disk: std::sync::MutexGuard<'_, Option<ListIndex>>) -> Option<std::io::Result<(usize, usize)>> {
     let dir = super::blobs::dir()?;
     let shaders_file = super::blobs::containers_file()?;
-    let mut disk = LIST_INDEX.lock().unwrap_or_else(|e| e.into_inner());
     let (fresh, fresh_shaders, fresh_quads) = {
         let mut noted = NOTED.lock().unwrap_or_else(|e| e.into_inner());
         let noted = noted.as_mut()?;

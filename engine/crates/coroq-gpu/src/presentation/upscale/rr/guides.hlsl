@@ -16,6 +16,10 @@ static const uint NORMALS_IN_VIEW = 2u;
 static const uint UNWRITTEN_NEUTRAL = 8u;
 static const uint SKY_BY_DEPTH = 16u;
 static const uint DEPTH_INVERTED = 32u;
+static const uint WATER_AT_DISPATCH = 512u;
+static const float WATER_F0 = 0.02;
+static const float WATER_ROUGHNESS = 0.03;
+static const float3 WATER_DIFFUSE = float3(0.02, 0.03, 0.035);
 static const float SKIN_F0 = 0.028;
 
 #ifndef SHOW
@@ -70,12 +74,65 @@ bool at_far_plane(float depth)
     return (flags & DEPTH_INVERTED) != 0u ? depth <= 0.0 : depth >= 1.0;
 }
 
+float3 ray_at(int2 p)
+{
+    float2 ndc = float2((float(p.x) + 0.5) * right_w.w - 1.0, 1.0 - (float(p.y) + 0.5) * up_h.w);
+    return forward.xyz + ndc.x * right_w.xyz + ndc.y * up_h.xyz;
+}
+
+float3 water_normal(int2 p)
+{
+    float3 n = normalize(up_h.xyz);
+    if ((flags & DEPTH_INVERTED) != 0u)
+    {
+        int2 last = int2(size) - 1;
+        int2 l = int2(max(p.x - 1, 0), p.y);
+        int2 r = int2(min(p.x + 1, last.x), p.y);
+        int2 u = int2(p.x, max(p.y - 1, 0));
+        int2 d = int2(p.x, min(p.y + 1, last.y));
+        float dl = depth_in.Load(int3(l, 0));
+        float dr = depth_in.Load(int3(r, 0));
+        float du = depth_in.Load(int3(u, 0));
+        float dd = depth_in.Load(int3(d, 0));
+        if (!(at_far_plane(dl) || at_far_plane(dr) || at_far_plane(du) || at_far_plane(dd)))
+        {
+            float3 across = ray_at(r) / dr - ray_at(l) / dl;
+            float3 down = ray_at(d) / dd - ray_at(u) / du;
+            float3 c = cross(across, down);
+            float len = length(c);
+            if (len > 0.0)
+            {
+                c /= len;
+                n = dot(c, ray_at(p)) > 0.0 ? -c : c;
+            }
+        }
+    }
+    return n;
+}
+
+void water(uint2 id)
+{
+    if (at_far_plane(depth_in.Load(int3(id, 0))) || any(normals_out[id]))
+        return;
+    float3 n = water_normal(int2(id));
+    float3 ray = normalize(ray_at(int2(id)));
+    diffuse_out[id] = float4(WATER_DIFFUSE, 1.0);
+    specular_out[id] = float4(env_brdf_approx2(WATER_F0.xxx, WATER_ROUGHNESS * WATER_ROUGHNESS, dot(n, -ray)), 1.0);
+    normals_out[id] = float4(n, WATER_ROUGHNESS);
+}
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= size.x || id.y >= size.y)
         return;
     int3 at = int3(id.xy, 0);
+
+    if ((flags & WATER_AT_DISPATCH) != 0u)
+    {
+        water(id.xy);
+        return;
+    }
 
     if ((flags & SKY_BY_DEPTH) != 0u && at_far_plane(depth_in.Load(at)))
     {

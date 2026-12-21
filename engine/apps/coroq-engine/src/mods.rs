@@ -11,7 +11,9 @@ use windows_sys::Win32::Foundation::HMODULE;
 use windows_sys::Win32::System::Diagnostics::Debug::{
     SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX, SetThreadErrorMode,
 };
-use windows_sys::Win32::System::LibraryLoader::LoadLibraryW;
+use windows_sys::Win32::System::LibraryLoader::{
+    LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LoadLibraryExW, LoadLibraryW,
+};
 
 fn dll_name(name: &str) -> bool {
     !name.contains(['/', '\\', ':'])
@@ -70,8 +72,26 @@ pub(super) fn load_library(
     result
 }
 
+fn own_folder_first() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var_os("COROQ_MODS_OWN_FOLDER").is_none_or(|v| v != "0");
+        println!("mods           libraries a mod needs looked for in its folder first: {on} (COROQ_MODS_OWN_FOLDER)");
+        on
+    })
+}
+
 fn load_mod(path: &Path) {
-    match load_library(path, |wide| unsafe { LoadLibraryW(wide) }) {
+    let flags = LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
+    let loaded = if own_folder_first() && path.is_absolute() {
+        match load_library(path, |wide| unsafe { LoadLibraryExW(wide, std::ptr::null_mut(), flags) }) {
+            Err(error) if error.raw_os_error() == Some(126) => load_library(path, |wide| unsafe { LoadLibraryW(wide) }),
+            loaded => loaded,
+        }
+    } else {
+        load_library(path, |wide| unsafe { LoadLibraryW(wide) })
+    };
+    match loaded {
         Ok(_) => println!("mod            {path:?} loaded"),
         Err(error) => println!("mod            {path:?} refused: {error}"),
     }

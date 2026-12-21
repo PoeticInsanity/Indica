@@ -781,7 +781,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.mirror(
             false,
             |_| Command::Pipeline(pso.clone()),
-            |l| unsafe { l.SetPipelineState(pso) },
+            |l| super::deferred_record::first_bind::run(pso, || unsafe { l.SetPipelineState(pso) }),
         );
     }
 

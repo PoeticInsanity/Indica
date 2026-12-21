@@ -957,6 +957,7 @@ mod container_bytes;
 mod containers;
 mod created;
 mod cull_first;
+pub(crate) use cull_first::window_emissives;
 mod driver_cache;
 pub(crate) use driver_cache::second as driver_cache_second;
 mod effect_forms;
@@ -1088,7 +1089,7 @@ pub fn save_pipeline_cache() {
     make::stalls::save();
     make::recent::save();
     blobs::end();
-    blobs::append_creation_list();
+    blobs::append_creation_list_at_exit();
     manifest::session::write_now();
 }
 

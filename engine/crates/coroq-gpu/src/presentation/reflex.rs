@@ -13,6 +13,7 @@ use windows::core::Interface;
 mod cpu_bound;
 mod frames;
 mod nvapi;
+pub(crate) use nvapi::load_nvapi;
 mod sl_policy;
 mod sleep_guard;
 
@@ -108,11 +109,16 @@ pub fn requested() -> Mode {
 }
 
 fn resolve_mode() -> u8 {
-    resolved(
-        MODE_SETTING.load(Relaxed),
-        sleep_guard::tripped(),
-        generating,
-    )
+    let asked = MODE_SETTING.load(Relaxed);
+    let frame_generation =
+        crate::presentation::framegen::dlssfg::requested() || crate::presentation::framegen::xefg::asked();
+    if sleep_guard::rearm(asked, frame_generation) {
+        tracing::info!(
+            "latency: the driver's sleep before the game tick is given a new chance, the low latency mode or frame \
+             generation was changed (COROQ_TICK_SLEEP_GUARD_REARM)"
+        );
+    }
+    resolved(asked, sleep_guard::tripped(), generating)
 }
 
 fn resolved(asked: u8, tripped: bool, generating: impl FnOnce() -> bool) -> u8 {
@@ -314,7 +320,8 @@ fn apply_sleep_mode(wanted: u8, limit: u32) {
                     limit_us = limit,
                     ?sleep,
                     unlocker,
-                    sleep_with_frame_generation = sl_policy::should_sl_sleep(sleep, true, unlocker, limit != 0),
+                    sleep_with_frame_generation =
+                        sl_policy::should_sl_sleep(sleep, true, unlocker, sl_policy::sleep_under_unlocker(), limit != 0),
                     markers_opt = crate::presentation::framegen::streamline::markers_to_optimize(),
                     "Reflex: low latency mode on through Streamline (COROQ_SL_REFLEX_SLEEP, COROQ_SL_REFLEX_LIMIT, \
                      COROQ_SL_REFLEX_MARKERS_OPT)"
@@ -419,6 +426,7 @@ fn sl_sleep_now() -> bool {
         sl_policy::sl_sleep_policy(),
         crate::presentation::framegen::streamline::on(),
         crate::presentation::framegen::unlocker::loaded(),
+        sl_policy::sleep_under_unlocker(),
         GIVEN_LIMIT.load(Relaxed) != 0,
     )
 }
@@ -571,10 +579,15 @@ fn sleep_before_tick(api: &Api, frame: u64) {
             route,
             slept_ms = slept / 1_000,
             "latency: the driver's sleep before the game tick lasted over {} ms {} times in a \
-             row; the low latency mode is off for the rest of the session \
+             row; the low latency mode is off {} \
              (COROQ_TICK_SLEEP_GUARD=0 keeps it)",
             sleep_guard::LONG_US / 1_000,
             sleep_guard::LIMIT,
+            if sleep_guard::rearms() {
+                "until it or frame generation is changed"
+            } else {
+                "for the rest of the session"
+            },
         );
     }
 }

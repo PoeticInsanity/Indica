@@ -76,7 +76,7 @@ pub(super) fn held(
 }
 
 pub(super) fn effective_sync(base: u32, vblanks: u32) -> u32 {
-    base.saturating_mul(vblanks)
+    base.saturating_mul(vblanks).min(MOST_VBLANKS as u32)
 }
 
 pub(super) fn drain_flips(

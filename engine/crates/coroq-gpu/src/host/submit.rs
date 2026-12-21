@@ -506,11 +506,20 @@ impl Host {
     }
 
     pub(crate) fn run_own_over_picture(&self, list: &ID3D12GraphicsCommandList, fence: &ID3D12Fence, value: u64) -> windows::core::Result<()> {
+        self.run_for_present_over_picture(list, fence, value).map(drop)
+    }
+
+    pub(crate) fn run_for_present_over_picture(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        fence: &ID3D12Fence,
+        value: u64,
+    ) -> windows::core::Result<super::queue_lock::graphics::Turn> {
         let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
         let _submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
         drop(locking);
         self.graphics_send(crate::submission::queue::host_queues::SEND_LAYER_PASSES, |_| false);
-        self.run_own(list, fence, value)
+        self.run_for_present(list, fence, value)
     }
 
     pub(crate) fn nr_adapter(&self) -> Option<windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1> {

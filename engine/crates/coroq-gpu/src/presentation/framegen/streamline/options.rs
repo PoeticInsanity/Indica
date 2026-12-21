@@ -20,13 +20,55 @@ fn keep_by(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
-pub(super) fn for_mode(mode: u32, generated: u32, size: [u32; 2]) -> abi::DlssgOptions {
-    let hints = (!*MINIMAL).then(|| (super::buffers().unwrap_or_default(), size));
-    options(mode, generated, hints, *KEEP)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Hints {
+    pub(super) hudless_format: u32,
+    pub(super) ui_format: u32,
+    pub(super) recompose: bool,
+    pub(super) inputs_size: [u32; 2],
+    pub(super) vectors_format: u32,
+    pub(super) depth_format: u32,
 }
 
-pub(super) fn off_released(generated: u32, size: [u32; 2]) -> abi::DlssgOptions {
-    let mut options = for_mode(abi::DLSSG_OFF, generated, size);
+static INPUTS: LazyLock<bool> = LazyLock::new(|| {
+    let on = std::env::var("COROQ_SL_INPUT_HINTS").ok().is_none_or(|v| v.trim() != "0");
+    tracing::info!(
+        on,
+        "frame generation through Streamline: its options {} (COROQ_SL_INPUT_HINTS)",
+        if on {
+            "give the sizes and formats of the depth and motion vectors tagged, so it sizes its own copies to them"
+        } else {
+            "leave the inputs' sizes and formats out"
+        }
+    );
+    on
+});
+
+pub(super) fn inputs_given() -> bool {
+    *INPUTS
+}
+
+const TYPELESS: [i32; 17] = [1, 5, 9, 15, 19, 23, 27, 33, 39, 44, 48, 53, 60, 90, 92, 94, 97];
+
+pub(super) fn typed(format: i32) -> u32 {
+    if TYPELESS.contains(&format) { 0 } else { format as u32 }
+}
+
+pub(super) fn for_mode(mode: u32, generated: u32, size: [u32; 2], hints: Hints) -> abi::DlssgOptions {
+    let given = (!*MINIMAL).then(|| (super::buffers().unwrap_or_default(), size));
+    let mut options = options(mode, generated, given, *KEEP);
+    options.hudless_format = hints.hudless_format;
+    options.ui_format = hints.ui_format;
+    options.ui_recomposition = if hints.recompose && mode == abi::DLSSG_ON { abi::TRUE } else { abi::FALSE };
+    options.vectors_depth_width = hints.inputs_size[0];
+    options.vectors_depth_height = hints.inputs_size[1];
+    options.vectors_format = hints.vectors_format;
+    options.depth_format = hints.depth_format;
+    options
+}
+
+pub(super) fn off_released(generated: u32, size: [u32; 2], hints: Hints) -> abi::DlssgOptions {
+    let mut options = for_mode(abi::DLSSG_OFF, generated, size, hints);
     options.flags &= !abi::DLSSG_KEEP_WHEN_OFF;
     options
 }

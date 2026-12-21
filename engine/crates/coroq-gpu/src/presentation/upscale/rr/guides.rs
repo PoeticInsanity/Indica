@@ -32,6 +32,7 @@ pub(super) const REGENERATION: u32 = 4;
 pub(super) const UNWRITTEN_NEUTRAL: u32 = 8;
 pub(super) const SKY_BY_DEPTH: u32 = 16;
 pub(super) const DEPTH_INVERTED: u32 = 32;
+pub(super) const WATER_AT_DISPATCH: u32 = 512;
 
 pub(crate) struct Sources {
     pub(crate) textures: [Arc<crate::textures::resource::HostTexture>; 3],
@@ -57,9 +58,54 @@ struct Pass {
 unsafe impl Send for Pass {}
 unsafe impl Sync for Pass {}
 
+static PASS: OnceLock<Result<Pass, String>> = OnceLock::new();
+static PASS_ASKED: AtomicBool = AtomicBool::new(false);
+
+fn behind_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = unwritten_by(std::env::var("COROQ_RR_GUIDES_BEHIND").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: the guides' pass made on a thread of its own, Super Resolution answering until it is \
+             (COROQ_RR_GUIDES_BEHIND)"
+        );
+        on
+    })
+}
+
 fn pass() -> Result<&'static Pass, String> {
-    static PASS: OnceLock<Result<Pass, String>> = OnceLock::new();
-    PASS.get_or_init(make_pass).as_ref().map_err(Clone::clone)
+    if let Some(made) = PASS.get() {
+        return made.as_ref().map_err(Clone::clone);
+    }
+    if !behind_on() {
+        return pass_now();
+    }
+    if !PASS_ASKED.swap(true, Relaxed) {
+        let spawned = std::thread::Builder::new().name("coroq-rr-guides".into()).spawn(|| {
+            let _ = pass_now();
+        });
+        if let Err(e) = spawned {
+            let _ = PASS.set(Err(format!("no thread to make its pass on ({e})")));
+        }
+    }
+    Err("its pass is still being made".to_owned())
+}
+
+fn pass_now() -> Result<&'static Pass, String> {
+    PASS.get_or_init(|| {
+        std::panic::catch_unwind(make_pass).unwrap_or_else(|_| Err("its pass panicked while being made".to_owned()))
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+}
+
+pub(super) fn still_making() -> bool {
+    if PASS.get().is_some() || !behind_on() {
+        return false;
+    }
+    let _ = pass();
+    PASS.get().is_none()
 }
 
 fn make_pass() -> Result<Pass, String> {
@@ -167,7 +213,7 @@ pub(super) fn release() -> Option<[u32; 2]> {
 }
 
 pub(super) fn prepare(render: [u32; 2]) -> Result<(), String> {
-    pass()?;
+    pass_now()?;
     textures_for(render)?;
     Ok(())
 }
@@ -476,6 +522,65 @@ pub(super) fn record_on(
     Ok(())
 }
 
+pub(super) fn water_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = unwritten_by(std::env::var("COROQ_RR_WATER").ok().as_deref()) && !normals_in_view();
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: a calm water surface's guides at the dispatch where the guides made at the \
+             submission found the sky and the depth there has a surface (COROQ_RR_WATER)"
+        );
+        on
+    })
+}
+
+pub(super) static WATER_PASSES: AtomicU32 = AtomicU32::new(0);
+
+pub(super) fn record_water(
+    list: &HostList,
+    state: &mut crate::submission::draw::State,
+    depth: &Depth,
+    render: [u32; 2],
+    m: &super::Matrices,
+    guides: [&ID3D12Resource; 3],
+) -> Result<(), String> {
+    let pass = pass()?;
+    let host = crate::host::host().ok_or("no host device")?;
+    let format = depth_read(&depth.copy, render).ok_or("its depth's format or size")?;
+    let _native = list.list.native_section();
+    crate::diag::card_time::own(list, "layer: DLSS Ray Reconstruction's water guides");
+    let l: &ID3D12GraphicsCommandList = &list.list;
+    let mut words = with_depth(constants(render, m, false, false), Some(depth.inverted));
+    words[2] |= WATER_AT_DISPATCH;
+    let slot = pass.next.fetch_add(1, Relaxed) % RING * VIEWS;
+    let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
+    let write = uav(GUIDE_FORMAT);
+    unsafe {
+        for at in 0..3 {
+            host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&srv(GUIDE_FORMAT)), cpu(at));
+        }
+        host.device.CreateShaderResourceView(&depth.copy.texture, Some(&srv(format)), cpu(3));
+        for (at, guide) in guides.iter().enumerate() {
+            host.device.CreateUnorderedAccessView(*guide, None::<&ID3D12Resource>, Some(&write), cpu(READS + at as u32));
+        }
+        crate::submission::barriers::record_textures(l, &guides.map(|g| guide_barrier(g, true)));
+        l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
+        l.SetComputeRootSignature(&pass.root);
+        l.SetPipelineState(&pass.guides);
+        l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, words.as_ptr().cast(), 0);
+        l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) });
+        l.Dispatch(render[0].div_ceil(GROUP), render[1].div_ceil(GROUP), 1);
+        crate::submission::barriers::record_textures(l, &guides.map(|g| guide_barrier(g, false)));
+    }
+    for guide in guides {
+        list.keep(guide);
+    }
+    state.after_foreign(list);
+    WATER_PASSES.fetch_add(1, Relaxed);
+    Ok(())
+}
+
 static MADE: [AtomicU32; 2] = [const { AtomicU32::new(0) }; 2];
 
 fn note_made(sky: bool) {
@@ -579,6 +684,7 @@ mod tests {
             ("UNWRITTEN_NEUTRAL", UNWRITTEN_NEUTRAL),
             ("SKY_BY_DEPTH", SKY_BY_DEPTH),
             ("DEPTH_INVERTED", DEPTH_INVERTED),
+            ("WATER_AT_DISPATCH", WATER_AT_DISPATCH),
         ] {
             assert!(SOURCE.contains(&format!("static const uint {name} = {value}u;")), "{name}");
         }

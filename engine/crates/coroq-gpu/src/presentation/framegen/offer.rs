@@ -224,9 +224,8 @@ const _: () = assert!(size_of::<ArchInfo>() == 16 && size_of::<LogicalGpu>() == 
 
 fn nvidia_architecture(luid: windows::Win32::Foundation::LUID) -> Result<u32, String> {
     use std::ffi::c_void;
-    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-    let name: Vec<u16> = "nvapi64.dll\0".encode_utf16().collect();
-    let module = unsafe { LoadLibraryW(name.as_ptr()) };
+    use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
+    let module = crate::presentation::reflex::load_nvapi();
     if module.is_null() {
         return Err("no nvapi64.dll".into());
     }

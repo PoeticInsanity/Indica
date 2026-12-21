@@ -78,9 +78,9 @@ float3 scene_light(float3 c) {
     return l;
 }
 float4 compose(Corner c) : SV_Target {
-    float3 l = scene_light(scene.Sample(stretch, c.uv).rgb);
+    float3 l = scene_light(fetch(scene, stretch, c.uv).rgb);
     if (has_ui != 0) {
-        float4 o = ui.Sample(stretch, c.uv);
+        float4 o = fetch(ui, stretch, c.uv);
         float a = saturate(o.a);
         float3 colour = a > 0.0 ? saturate(o.rgb / a) : float3(0.0, 0.0, 0.0);
         float3 u = mul(BT709_TO_BT2020, pow(colour, 2.2)) * white;
@@ -184,8 +184,9 @@ impl HdrCompositor {
             pStaticSamplers: &sampler,
             Flags: D3D12_ROOT_SIGNATURE_FLAG_NONE,
         };
-        let vs = crate::host::compile(HDR_HLSL, s!("corner"), s!("vs_5_1"))?;
-        let ps = crate::host::compile(HDR_HLSL, s!("compose"), s!("ps_5_1"))?;
+        let source = super::with_fetch(HDR_HLSL);
+        let vs = crate::host::compile(&source, s!("corner"), s!("vs_5_1"))?;
+        let ps = crate::host::compile(&source, s!("compose"), s!("ps_5_1"))?;
         unsafe {
             let mut blob: Option<windows::Win32::Graphics::Direct3D::ID3DBlob> = None;
             D3D12SerializeRootSignature(&desc, D3D_ROOT_SIGNATURE_VERSION_1, &mut blob, None)?;

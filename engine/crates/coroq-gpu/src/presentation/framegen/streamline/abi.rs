@@ -19,8 +19,10 @@ pub(super) const FEATURE_DLSS_G: u32 = 1000;
 pub(super) const BUFFER_DEPTH: u32 = 0;
 pub(super) const BUFFER_MOTION_VECTORS: u32 = 1;
 pub(super) const BUFFER_HUDLESS: u32 = 2;
+pub(super) const BUFFER_UI_COLOR_AND_ALPHA: u32 = 23;
 pub(super) const BUFFER_BACKBUFFER: u32 = 53;
 
+pub(super) const ONLY_VALID_NOW: u32 = 0;
 pub(super) const VALID_UNTIL_PRESENT: u32 = 1;
 
 pub(super) const RESOURCE_TEXTURE: c_char = 0;
@@ -201,6 +203,20 @@ impl Resource {
             reserved: 0,
         }
     }
+
+    pub(super) fn described(texture: &windows::Win32::Graphics::Direct3D12::ID3D12Resource, state: u32) -> Resource {
+        use windows::core::Interface;
+        let desc = unsafe { texture.GetDesc() };
+        Resource {
+            width: desc.Width as u32,
+            height: desc.Height,
+            format: desc.Format.0 as u32,
+            mips: u32::from(desc.MipLevels),
+            layers: u32::from(desc.DepthOrArraySize),
+            flags: desc.Flags.0 as u32,
+            ..Resource::texture(texture.as_raw(), state)
+        }
+    }
 }
 
 #[repr(C)]
@@ -215,6 +231,10 @@ pub(super) struct ResourceTag {
 impl ResourceTag {
     pub(super) fn new(resource: *mut Resource, buffer: u32, extent: Extent) -> ResourceTag {
         ResourceTag { head: Head::of(RESOURCE_TAG, 1), resource, buffer, lifecycle: VALID_UNTIL_PRESENT, extent }
+    }
+
+    pub(super) fn now(self) -> ResourceTag {
+        ResourceTag { lifecycle: ONLY_VALID_NOW, ..self }
     }
 }
 

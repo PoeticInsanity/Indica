@@ -45,6 +45,44 @@ fn wanted_by(value: Option<&str>) -> bool {
     value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off"))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Filter {
+    Bilateral = 0,
+    Nearest = 1,
+    Legacy = 2,
+}
+
+impl Filter {
+    fn word(self) -> &'static str {
+        match self {
+            Filter::Bilateral => "bilateral3",
+            Filter::Nearest => "nearest",
+            Filter::Legacy => "legacy",
+        }
+    }
+}
+
+fn filter() -> Filter {
+    static FILTER: OnceLock<Filter> = OnceLock::new();
+    *FILTER.get_or_init(|| {
+        let filter = filter_by(std::env::var("COROQ_RR_HIT_FILTER").ok().as_deref());
+        tracing::info!(
+            filter = filter.word(),
+            "DLSS Ray Reconstruction: the reflections' hit distance filter (COROQ_RR_HIT_FILTER: bilateral3 over 3x3 \
+             texels stopped by depth and normals, up to 1000 m; nearest; legacy, 5x5 by depth up to 64 m)"
+        );
+        filter
+    })
+}
+
+fn filter_by(value: Option<&str>) -> Filter {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("nearest" | "point") => Filter::Nearest,
+        Some("legacy" | "harmonic" | "harmonic5") => Filter::Legacy,
+        _ => Filter::Bilateral,
+    }
+}
+
 pub(crate) fn asked() -> bool {
     wanted()
         && super::asked()
@@ -488,7 +526,7 @@ pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame) -> Option
         && desc.Height >= f.render[1])
         .then(|| depth_view_format(desc.Format))
         .flatten();
-    let flags = 1 | (u32::from(f.depth_inverted) << 1) | (u32::from(depth_format.is_some()) << 2);
+    let flags = 1 | (u32::from(f.depth_inverted) << 1) | (u32::from(depth_format.is_some()) << 2) | ((filter() as u32) << 3);
     let words = [f.render[0], f.render[1], flags, 0, f.planes[0].to_bits(), f.planes[1].to_bits(), hit.size[0], hit.size[1]];
     let reads = [
         Some((normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
@@ -532,6 +570,18 @@ mod tests {
         assert_eq!(active_size([1920, 1080], None, true), Some([1920, 1080]));
         assert_eq!(active_size([1921, 1081], None, false), Some([961, 541]));
         assert_eq!(active_size([0, 1080], None, false), None);
+    }
+
+    #[test]
+    fn the_hit_filter_is_bilateral_unless_asked_and_agrees_with_the_shader() {
+        assert_eq!(filter_by(None), Filter::Bilateral);
+        assert_eq!(filter_by(Some("bilateral3")), Filter::Bilateral);
+        assert_eq!(filter_by(Some(" Nearest ")), Filter::Nearest);
+        assert_eq!(filter_by(Some("legacy")), Filter::Legacy);
+        assert_eq!(filter_by(Some("x")), Filter::Bilateral);
+        for (name, value) in [("FILTER_BILATERAL", Filter::Bilateral), ("FILTER_NEAREST", Filter::Nearest), ("FILTER_LEGACY", Filter::Legacy)] {
+            assert!(SOURCE.contains(&format!("static const uint {name} = {}u;", value as u32)), "{name}");
+        }
     }
 
     #[test]

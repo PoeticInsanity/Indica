@@ -374,6 +374,22 @@ fn fsr_sharpening<T>(nis: bool, strength: f32, prepare: impl FnOnce() -> Option<
     (strength, None)
 }
 
+fn exposure_guard() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_FSR_EXPOSURE_GUARD").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "FSR: a pre-exposure that is not finite or not above 0 is given as 1 (COROQ_FSR_EXPOSURE_GUARD: on unless 0)"
+        );
+        on
+    })
+}
+
+fn guarded_exposure(value: f32, guard: bool) -> f32 {
+    if guard && !(value.is_finite() && value > 0.0) { 1.0 } else { value }
+}
+
 pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_list: This) -> u32 {
     let _zone = coroq_telemetry::zone!("upscaler: FSR dispatch");
     let title = unsafe { desc.cast::<DispatchUpscale>().read_unaligned() };
@@ -445,6 +461,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 );
                 d.sharpen = u8::from(sharpness > 0.0);
                 d.sharpness = sharpness;
+                d.pre_exposure = guarded_exposure(d.pre_exposure, exposure_guard());
                 let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
                 let Live { handle, regeneration } = &mut *context;
                 let mut stage =
@@ -463,7 +480,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                             cleaned.1.as_ref().or(host[2]).expect("resolved FSR input"),
                         ],
                         dispatch: super::rr::Dispatch {
-                            depth: named[1], render: title.render, output: title.upscale,
+                            depth: named[1], vectors: named[2], render: title.render, output: title.upscale,
                             planes: title.planes, fov: title.fov,
                             depth_inverted: ctx_flags & DEPTH_INVERTED != 0,
                             hdr, running: false,
@@ -543,4 +560,20 @@ pub(crate) fn report(frames: f64) -> String {
         CONTEXTS_DROPPED.load(Relaxed),
         CONTEXTS_REFUSED.load(Relaxed),
     )
+}
+
+#[cfg(test)]
+mod exposure_tests {
+    use super::guarded_exposure;
+
+    #[test]
+    fn a_pre_exposure_not_finite_or_not_positive_becomes_one() {
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -0.0, -2.5] {
+            assert_eq!(guarded_exposure(bad, true), 1.0, "{bad}");
+        }
+        assert_eq!(guarded_exposure(0.75, true), 0.75);
+        assert_eq!(guarded_exposure(4.0, true), 4.0);
+        assert!(guarded_exposure(f32::NAN, false).is_nan());
+        assert_eq!(guarded_exposure(0.0, false), 0.0);
+    }
 }
