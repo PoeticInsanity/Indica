@@ -99,6 +99,7 @@
      "fixed": [
       "Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.",
       "Flicker of lighting, cars and textures with frame generation or when video memory is full.",
+      "Objects that could be missing for a moment while the world loads.",
       "Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.",
       "Discord shows Coroq's name and logo.",
       "coroq-cli commands print in a terminal again.",
@@ -112,6 +113,7 @@
      "fixed": [
       "Saccades avec la génération d’images quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
       "Scintillement de l’éclairage, des voitures et des textures avec la génération d’images ou quand la mémoire vidéo est pleine.",
+      "Objets qui pouvaient manquer un instant pendant le chargement du monde.",
       "Plantages de la carte graphique avec le ray tracing sur RX 6000, et dans le monde sur RX 7000.",
       "Discord affiche le nom et le logo de Coroq.",
       "Les commandes coroq-cli s’affichent de nouveau dans un terminal.",
@@ -125,6 +127,7 @@
      "fixed": [
       "Tirones con la generación de fotogramas cuando la tarjeta gráfica está al límite, por ejemplo con DLSS 5.",
       "Parpadeo de la iluminación, los coches y las texturas con la generación de fotogramas o con la memoria de vídeo llena.",
+      "Objetos que podían faltar un instante mientras carga el mundo.",
       "Fallos de la tarjeta gráfica con trazado de rayos en las RX 6000, y en el mundo en las RX 7000.",
       "Discord muestra el nombre y el logotipo de Coroq.",
       "Los comandos de coroq-cli vuelven a mostrarse en un terminal.",
@@ -138,6 +141,7 @@
      "fixed": [
       "Ruckeln mit Frame Generation, wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
       "Flackern von Beleuchtung, Autos und Texturen mit Frame Generation oder bei vollem Videospeicher.",
+      "Objekte, die beim Laden der Spielwelt kurz fehlen konnten.",
       "Ausfälle der Grafikkarte mit Raytracing auf RX 6000 und in der Spielwelt auf RX 7000.",
       "Discord zeigt Namen und Logo von Coroq.",
       "coroq-cli-Befehle geben im Terminal wieder Text aus.",
@@ -151,6 +155,7 @@
      "fixed": [
       "Scatti con la generazione di fotogrammi quando la scheda grafica è al limite, per esempio con DLSS 5.",
       "Sfarfallio di illuminazione, auto e texture con la generazione di fotogrammi o con la memoria video piena.",
+      "Oggetti che potevano mancare per un attimo durante il caricamento del mondo di gioco.",
       "Arresti della scheda grafica con il ray tracing sulle RX 6000 e nel mondo di gioco sulle RX 7000.",
       "Discord mostra il nome e il logo di Coroq.",
       "I comandi di coroq-cli vengono di nuovo visualizzati nel terminale.",
@@ -164,6 +169,7 @@
      "fixed": [
       "Engasgos com a geração de quadros quando a placa de vídeo está no limite, por exemplo com DLSS 5.",
       "Cintilação da iluminação, dos carros e das texturas com a geração de quadros ou com a memória de vídeo cheia.",
+      "Objetos que podiam sumir por um instante enquanto o mundo do jogo carrega.",
       "Falhas da placa de vídeo com ray tracing nas RX 6000 e no mundo do jogo nas RX 7000.",
       "O Discord mostra o nome e o logotipo do Coroq.",
       "Os comandos do coroq-cli voltaram a aparecer no terminal.",
@@ -177,6 +183,7 @@
      "fixed": [
       "Рывки при генерации кадров, когда видеокарта загружена до предела, например с DLSS 5.",
       "Мерцание освещения, машин и текстур при генерации кадров или заполненной видеопамяти.",
+      "Объекты, которые могли ненадолго пропадать при загрузке игрового мира.",
       "Сбои видеокарты при трассировке лучей на RX 6000 и в игровом мире на RX 7000.",
       "Discord показывает название и логотип Coroq.",
       "Команды coroq-cli снова выводят текст в терминале.",
@@ -190,6 +197,7 @@
      "fixed": [
       "Szarpanie przy generowaniu klatek, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
       "Migotanie oświetlenia, samochodów i tekstur przy generowaniu klatek lub pełnej pamięci wideo.",
+      "Obiekty, których na chwilę mogło brakować podczas ładowania świata gry.",
       "Awarie karty graficznej przy ray tracingu na RX 6000 oraz w świecie gry na RX 7000.",
       "Discord pokazuje nazwę i logo Coroq.",
       "Polecenia coroq-cli znów wyświetlają tekst w terminalu.",
@@ -203,6 +211,7 @@
      "fixed": [
       "修复显卡满负荷时（例如开启 DLSS 5）帧生成出现的抖动。",
       "修复开启帧生成或显存占满时光照、车辆和纹理的闪烁。",
+      "修复加载游戏世界时部分物体短暂消失的问题。",
       "修复 RX 6000 显卡开启光线追踪时，以及 RX 7000 显卡在游戏世界中的设备丢失。",
       "Discord 显示 Coroq 的名称和图标。",
       "coroq-cli 命令重新在终端中显示输出。",

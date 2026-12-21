@@ -32,6 +32,8 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
   with DLSS 5: the game's own picture could be shown right after a generated one.
 - **Upscaling and frame generation:** Reflex reads its timings again while the engine's own frame generation runs.
 - **Picture:** Flicker of lighting, cars and textures with frame generation or when video memory is full.
+- **Picture:** Draws skipped while the world loads, when no view slot was left for the lists' own views: objects could be
+  missing for a moment. There are twice as many of these slots.
 - **AMD:** Lost devices with ray tracing on RDNA 2 cards and with a mesh pipeline on RDNA 3 cards. Top-level structures
   are rebuilt in full.
 - **Memory and streaming:** Video memory kept by placed textures after their release. Large releases no longer hold up

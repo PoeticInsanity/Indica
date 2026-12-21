@@ -10,6 +10,7 @@ Channel: stable · 22 December 2026
 
 - Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.
 - Flicker of lighting, cars and textures with frame generation or when video memory is full.
+- Objects that could be missing for a moment while the world loads.
 - Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.
 - Discord shows Coroq's name and logo.
 - `coroq-cli` commands print in a terminal again.
