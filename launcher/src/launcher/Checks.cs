@@ -5099,6 +5099,12 @@ internal static class Checks {
             case "changelogTolerant":
                 ChangelogChecks.Run();
                 break;
+            case "whatsNewPackaged":
+                Shell.WhatsNewPackagedChecks(root);
+                break;
+            case "changelogOnline":
+                ChangelogOnlineChecks.Run(root);
+                break;
             case "playTint":
                 PlayTintChecks.Run();
                 break;
