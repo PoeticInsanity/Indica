@@ -110,7 +110,7 @@ impl Module {
         }
     }
 
-    fn op_of(&self, v: V) -> Option<&Op> {
+    pub(super) fn op_of(&self, v: V) -> Option<&Op> {
         let V::Inst(i) = v else { return None };
         Some(&self.insts[i as usize].op)
     }
@@ -151,7 +151,7 @@ impl Module {
         uses
     }
 
-    fn emit_dx_op(&mut self, block: usize, suffix: &str, attr: Attr, ret: Ty, opcode: u32, args: &[V]) -> V {
+    pub(super) fn emit_dx_op(&mut self, block: usize, suffix: &str, attr: Attr, ret: Ty, opcode: u32, args: &[V]) -> V {
         let i32t = self.int(32);
         let mut params = Vec::with_capacity(args.len() + 1);
         params.push(i32t);

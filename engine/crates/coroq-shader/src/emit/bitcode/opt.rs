@@ -35,6 +35,7 @@ mod stores;
 mod stores_tests;
 #[cfg(test)]
 mod reduction_tests;
+mod road;
 mod rr_strip;
 mod table;
 mod wide;
@@ -410,6 +411,9 @@ impl Module {
         }
         if passes & MORE != 0 && passes & DEAD == 0 {
             self.drop_unused_functions();
+        }
+        if road::road_gradients_on() && crate::emit::by_hash::current_hash() == road::ROAD_MATERIAL {
+            self.road_normal_gradients();
         }
     }
 
