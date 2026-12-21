@@ -8,26 +8,40 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-### Added
+Nothing yet.
 
-- **Launcher:** Automatic updates from the releases of the Coroq repository on `git.gtahub.st`. The launcher checks at
-  start, every 10 minutes while it runs, the tray included, and when its window comes back, at most once a minute;
-  Settings › Updates has **Check now**. Each check is one GET of the release information. A newer release is
-  downloaded in the background from the protected `downloads` branch at the path of its tag, resumed if it was cut,
-  and staged only when it matches its SHA-256 in `SHA256SUMS.txt` and its files match its own file list; the launcher
-  then offers to restart, and installs once the game is closed. **Check for updates automatically** turns the checks
-  off, `COROQ_LAUNCHER_UPDATES=0` turns the feature off entirely, and `COROQ_UPDATE_SOURCE` points the check at
-  another forge for tests. A release that cannot be read without logging in is taken as no update, quietly.
+## [1.2.9] - 2026-12-22
 
-### Removed
+Even frame generation, and fewer lost graphics devices. Stable channel.
 
-- **Launcher:** `coroq_pq.dll` is no longer part of the package.
+### Changed
+
+- **Upscaling and frame generation:** Generated pictures follow an even cadence, counted from when the graphics card
+  made them. `COROQ_FG_CADENCE=0` brings back the former pacing.
+- **Upscaling and frame generation:** On RTX 20 and 30 cards, the DLSS frame generation route loads only when it is
+  asked for.
+- **Engine and performance:** The phase 11 split across recording threads is off by default. `COROQ_P11_SPLIT=1` turns
+  it on.
+- **Engine and performance:** The frame pacer works only under a frame limit or vsync; no limit is added by default.
+- **NVIDIA:** Prebuilt ray tracing structures are no longer compacted on RTX 50 cards, which could lose the device. They
+  use more video memory.
 
 ### Fixed
 
+- **Upscaling and frame generation:** Judder with every frame generator in 1.2.8, when the game's own picture was shown
+  right after a generated one.
+- **Upscaling and frame generation:** Reflex reads its timings again while the engine's own frame generation runs.
+- **Picture:** Flicker of lighting, cars and textures with frame generation or when video memory is full.
+- **AMD:** Lost devices with ray tracing on RDNA 2 cards and with a mesh pipeline on RDNA 3 cards. Top-level structures
+  are rebuilt in full.
+- **Memory and streaming:** Video memory kept by placed textures after their release. Large releases no longer hold up
+  the thread that shows the picture.
+- **Launcher:** Discord shows Coroq's name and logo.
+- **Command line and MCP:** `coroq-cli config`, `list`, `version` and the other launcher commands print in an
+  interactive terminal.
 - **Launcher:** What's new and `coroq-cli changelog` show the release notes again, offline. The package ships
-  `changelog.json` with the notes of every release in every launcher language, and the launcher reads it when the copy in
-  its data folder is missing, older or unreadable. When an online update finds a newer release, its
+  `changelog.json` with the notes of every release in every launcher language, and the launcher reads it when the copy
+  in its data folder is missing, older or unreadable. When an online update finds a newer release, its
   `downloads/vX.Y.Z/changelog.json` is kept so What's new shows the coming version's notes.
 
 ## [1.2.8] - 2026-12-21
@@ -45,6 +59,15 @@ Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stab
 - **Launcher:** Import from Kelvaroq: once, at first start, the launcher copies the settings, library and saves left
   by Kelvaroq into Coroq's folders, without overwriting a file. Kelvaroq's own folders are left as they are.
 
+- **Launcher:** Automatic updates from the releases of the Coroq repository on `git.gtahub.st`. The launcher checks at
+  start, every 10 minutes while it runs, the tray included, and when its window comes back, at most once a minute;
+  Settings › Updates has **Check now**. Each check is one GET of the release information. A newer release is
+  downloaded in the background from the protected `downloads` branch at the path of its tag, resumed if it was cut,
+  and staged only when it matches its SHA-256 in `SHA256SUMS.txt` and its files match its own file list; the launcher
+  then offers to restart, and installs once the game is closed. **Check for updates automatically** turns the checks
+  off, `COROQ_LAUNCHER_UPDATES=0` turns the feature off entirely, and `COROQ_UPDATE_SOURCE` points the check at
+  another forge for tests. A release that cannot be read without logging in is taken as no update, quietly.
+
 ### Changed
 
 - **Upscaling and frame generation:** Frame Warp turns every shown picture, real or generated, about the eye without
@@ -55,6 +78,10 @@ Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stab
 - **Setup:** Coroq Setup has its own application id and leaves other installations alone. Environment variables use
   the `COROQ_` prefix only.
 - **Shaders:** The shader and pipeline caches are built anew once, and Shader Preparation runs again.
+
+### Removed
+
+- **Launcher:** `coroq_pq.dll` is no longer part of the package.
 
 ### Fixed
 

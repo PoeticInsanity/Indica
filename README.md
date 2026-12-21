@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.2.8">
+  <img src="docs/assets/brand/badge-version.svg" alt="Version 1.2.9">
   <img src="docs/assets/brand/badge-channel.svg" alt="Channel: stable">
   <img src="docs/assets/brand/badge-license.svg" alt="License: GPL-3.0-or-later">
   <img src="docs/assets/brand/badge-windows.svg" alt="Platform: Windows x64">
@@ -80,7 +80,7 @@ The launcher checks all of this on its first start (**Settings › Hardware**) a
 
 Coroq is portable: it runs from any folder and needs no installation.
 
-1. Download `Coroq-1.2.8-windows-x64.zip` from the **Releases** page of this repository.
+1. Download `Coroq-1.2.9-windows-x64.zip` from the **Releases** page of this repository.
 2. Extract the whole archive into one folder, for example `D:\Games\Coroq`. Keep the folder complete: the engine lives
    in `native\`, next to `Coroq.exe`.
 3. Start `Coroq.exe`. The programs are not code-signed yet, so Windows SmartScreen may ask for confirmation
