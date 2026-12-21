@@ -63,7 +63,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | Ce qui tourne (un moteur, la fenêtre et son état, la tâche d’un agent), les shaders de chaque jeu (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, les écrans d’accueil passés. `--wait-prep` attend la fin de la préparation du jeu. |
 | `coroq-cli schema [--json]` | Les clés de chaque ligne JSON, les codes de sortie et leurs familles, les codes d’erreur, les valeurs de `reason_id`, les réglages et leurs contraintes. |
 | `coroq-cli explain [<code>] [--json]` | Ce que signifie un code d’erreur et comment le réparer ; sans code, tous les codes avec leur numéro de sortie (voir [Erreurs et raisons](#erreurs-et-raisons)). |
-| `coroq-cli changelog [version] [--lang CODE] [--json]` | Lit les notes vérifiées d’une version dans le cache du canal courant. |
+| `coroq-cli changelog [version] [--lang CODE] [--json]` | Lit les notes d’une version, livrées avec le lanceur ou gardées d’une recherche de mise à jour. |
 | `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | Les profils des agents, dans `agent\profiles\`, à part des préréglages du joueur. Enregistrer et supprimer demandent d’abord au joueur. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | Les résultats des bancs (voir [Résultats](#résultats)). |
 | `coroq-cli sessions list [--limit N] \| show <id>` | Les séances mesurées (« Mesurer ce jeu »). |
@@ -191,9 +191,11 @@ coroq-cli changelog 1.2.7 --lang fr --json
 coroq-cli changelog --help --lang en
 ```
 
-`changelog` cherche la version installée, exactement. Si cette version est absente, il rend la première version du cache
-(la plus récente d’abord). Une version donnée doit correspondre exactement. Utilisez `X.Y.Z` ou `X.Y.Z-test.N`, sans `v` devant.
-La commande vérifie de nouveau le format et le canal à chaque lecture. Elle ne télécharge jamais de notes et n’écrit jamais dans le cache.
+`changelog` lit les notes livrées à côté de `Coroq.exe` (`changelog.json`), ou la copie du dossier de données quand elle
+contient une version plus récente. Il cherche la version installée, exactement. Si cette version est absente, il rend la
+première version des notes (la plus récente d’abord). Une version donnée doit correspondre exactement. Utilisez `X.Y.Z` ou
+`X.Y.Z-test.N`, sans `v` devant. La commande vérifie de nouveau le format et le canal à chaque lecture. Elle ne télécharge
+jamais de notes et n’écrit jamais la copie.
 Une demande venue d’un agent passe les vérifications habituelles des lectures, y compris l’exigence de session. La commande n’existe
 que dans la ligne de commande. Le [guide MCP](mcp.fr.md) liste les outils et les ressources offerts aux agents.
 
@@ -206,10 +208,10 @@ version rendue, la date et la langue réelle, suivies des sections non vides. L�
 entrées au plus, de 400 caractères au plus chacune. Les liens sont masqués et les lignes contenant des séparateurs de chemin sont omises.
 L’événement final `result` répète la version rendue. Ni points forts ni images ne sont inclus.
 
-Un échec d’accès au profil rend 1. Des arguments invalides rendent 2. Un cache absent, une version absente ou aucune note
+Un échec d’accès au profil rend 1. Des arguments invalides rendent 2. Aucune note, une version absente ou aucune note
 utilisable rend 3 (`not_found`).
-Un cache mal formé ou un mauvais canal rend 6, sans notes. Le même code couvre un cache
-trop gros (`too_large`), un lien (`outside_root`) ou une version en cache invalide (`bad_id`).
+Une copie mal formée, d’un autre canal, trop grosse ou un lien est écartée au profit des notes livrées. Sans notes
+livrées, elle rend 6, sans notes (`too_large`, `outside_root`), tout comme une version invalide (`bad_id`).
 Avec `COROQ_CLI_CHANGELOG=0`, la commande disparaît de la liste, de l’aide et du schéma, et est refusée comme inconnue.
 Elle est activée par défaut.
 

@@ -48,16 +48,55 @@ internal static class Changelog {
     internal static string ChannelForTests;
     internal static string Channel(bool preview) { return ChannelForTests ?? (preview ? "beta" : "stable"); }
     static void Log(string home,string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
+    internal static string PackagedForTests;
+    internal static string PackagedPath { get { return PackagedForTests ?? Path.Combine(Product.Base,CacheName); } }
+
     internal static ChangelogFile Cached(string home,bool preview) {
+        ChangelogFile cache = null;
         try {
             string path = Path.Combine(home,CacheName);
-            return File.Exists(path) ? Open(File.ReadAllText(path),Channel(preview)) : null;
-        } catch (Exception e) { if (Diagnostics.Unavailable(e)) return null; throw; }
+            if (File.Exists(path)) cache = Accepted(File.ReadAllText(path),preview);
+        } catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is OverflowException || e is InvalidCastException)) throw; }
+        return Newer(cache,Packaged(preview));
     }
     internal static ChangelogFile Cached(string home,bool preview,out string reason) {
         reason = null;
-        try { return Open(Confined.ReadChangelog(home,out reason),Channel(preview)); }
-        catch (Exception e) { if (Diagnostics.Unavailable(e) || e is OverflowException || e is InvalidCastException) return null; throw; }
+        ChangelogFile cache = null;
+        try { cache = Accepted(Confined.ReadChangelog(home,out reason),preview); }
+        catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is OverflowException || e is InvalidCastException)) throw; }
+        var packaged = Packaged(preview);
+        if (packaged != null) reason = null;
+        return Newer(cache,packaged);
+    }
+    internal static ChangelogFile Packaged(bool preview) {
+        try {
+            string path = PackagedPath;
+            if (!File.Exists(path) || new FileInfo(path).Length > MaxBytes) return null;
+            return Accepted(new UTF8Encoding(false).GetString(File.ReadAllBytes(path)).TrimStart('\uFEFF'),preview);
+        } catch (Exception e) { if (Diagnostics.Unavailable(e) || e is OverflowException || e is InvalidCastException) return null; throw; }
+    }
+    internal static ChangelogFile Accepted(string text,bool preview) {
+        string mine = Channel(preview);
+        return Open(text,mine) ?? (mine == "stable" ? null : Open(text,"stable"));
+    }
+    internal static ChangelogFile Newer(ChangelogFile cache,ChangelogFile packaged) {
+        if (cache == null || cache.releases == null || cache.releases.Count == 0) return packaged ?? cache;
+        if (packaged == null || packaged.releases == null || packaged.releases.Count == 0) return cache;
+        ReleaseNumber mine = Newest(cache), shipped = Newest(packaged);
+        if (mine > shipped) return cache;
+        if (mine < shipped) return packaged;
+        return Stamp(cache) > Stamp(packaged) ? cache : packaged;
+    }
+    internal static ReleaseNumber Newest(ChangelogFile file) {
+        ReleaseNumber best = null;
+        if (file != null && file.releases != null)
+            foreach (var r in file.releases) { var n = ReleaseNumber.Parse(r.version); if (n != null && n > best) best = n; }
+        return best;
+    }
+    static DateTime Stamp(ChangelogFile file) {
+        DateTime when;
+        return file.generated != null && DateTime.TryParse(file.generated,System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal,out when) ? when : DateTime.MinValue;
     }
 
     internal static ChangelogFile Open(string text,string channel) {

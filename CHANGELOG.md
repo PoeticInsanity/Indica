@@ -23,6 +23,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Launcher:** `coroq_pq.dll` is no longer part of the package.
 
+### Fixed
+
+- **Launcher:** What's new and `coroq-cli changelog` show the release notes again, offline. The package ships
+  `changelog.json` with the notes of every release in every launcher language, and the launcher reads it when the copy in
+  its data folder is missing, older or unreadable. When an online update finds a newer release, its
+  `downloads/vX.Y.Z/changelog.json` is kept so What's new shows the coming version's notes.
+
 ## [1.2.8] - 2026-12-21
 
 Zen 4 engine, Frame Warp on every shown picture, and DLSS 5 in the package. Stable channel.

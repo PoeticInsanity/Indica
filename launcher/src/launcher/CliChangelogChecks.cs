@@ -38,7 +38,7 @@ internal static class CliChangelogChecks {
         return Files.Json.Serialize(new { format = "coroq-changelog", version = 1, product = "coroq", channel = channel, releases = releases });
     }
 
-    static Dictionary<string,object> Read(string home,int expected,string reason,params string[] words) {
+    internal static Dictionary<string,object> Read(string home,int expected,string reason,params string[] words) {
         var args = new[]{"changelog","--json"}.Concat(words).ToArray();
         string error;
         var r = Cli.Parse(args,out error);
@@ -155,7 +155,8 @@ internal static class CliChangelogChecks {
         string home = Path.Combine(profile,"Roaming","Coroq"), path = Path.Combine(home,Changelog.CacheName);
         var prefs = new Preferences { language = "fr", channel = "preview", agentOn = false };
         prefs.Write(home);
-        var available = AgentPolicy.AvailableProbe; string owner = AgentGate.Owner;
+        var available = AgentPolicy.AvailableProbe; string owner = AgentGate.Owner, packaged = Changelog.PackagedForTests;
+        Changelog.PackagedForTests = Path.Combine(profile,"no-package",Changelog.CacheName);
         try {
             string channel = Changelog.Channel(true);
             Read(home,Cli.NoGame,"not_found");
@@ -205,7 +206,7 @@ internal static class CliChangelogChecks {
             Need((string)Read(home,Cli.Ok,null)["version"] == Product.Version,"installed version even when second");
             File.WriteAllText(path,Files.Json.Serialize(new Dictionary<string,object> { {"payload",Convert.ToBase64String(Encoding.UTF8.GetBytes(cached))}, {"signatures",new List<object>()} }));
             Read(home,Cli.Refused,null);
-            File.WriteAllText(path,Notes(channel == "stable" ? "beta" : "stable",Second));
+            File.WriteAllText(path,Notes(channel == "beta" ? "testers" : "beta",Second));
             Read(home,Cli.Refused,null);
             File.WriteAllText(path,"{");
             Read(home,Cli.Refused,null);
@@ -214,7 +215,7 @@ internal static class CliChangelogChecks {
             SparseNotes(home,path,channel);
             Console.WriteLine("cliChangelog: verified offline reads, selection, languages, bounds, agent policy and rollback");
         } finally {
-            AgentPolicy.AvailableProbe = available; AgentGate.Owner = owner;
+            AgentPolicy.AvailableProbe = available; AgentGate.Owner = owner; Changelog.PackagedForTests = packaged;
         }
     }
 }
