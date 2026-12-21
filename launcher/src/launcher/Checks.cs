@@ -5543,6 +5543,9 @@ internal static class Checks {
             case "playerProfiles": case "startPoints":
                 ProfileChecks.Run(suite,root,home,p);
                 break;
+            case "stopWords":
+                Shell.StopWordsChecks();
+                break;
             case "startObstacle":
                 Shell.StartObstacleChecks();
                 OutdatedNotice(root,"startObstacleInside");
