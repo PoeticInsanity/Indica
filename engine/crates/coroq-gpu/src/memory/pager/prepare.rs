@@ -11,6 +11,8 @@ const HELD_AFTER_GIVE_BACK: Duration = Duration::from_secs(5);
 const TOUCH: usize = 4 << 10;
 const STOCK_FIRST_SHIFT: u32 = 2;
 const STOCK_LAST_SHIFT: u32 = 1;
+const TRIM_AT_ONCE: u64 = 128 << 20;
+const TAILS_AT_ONCE: u32 = (2 << 20) / PAGE as u32;
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -95,12 +97,17 @@ fn order_for(cap: u64, wanted: usize) -> Option<usize> {
     (0..=most).rev().find(|&k| (PAGE as u64) << k <= cap / 4)
 }
 
-fn trim_limit(cap: u64) -> u64 {
-    cap.saturating_add(cap / 4)
+fn ahead(cap: u64) -> u64 {
+    cap.min(warm::CAP_NORMAL)
 }
 
-fn trim_goal(limit: u64) -> u64 {
-    limit / 10 * 9
+fn trim_limit(cap: u64) -> u64 {
+    cap.max(ahead(cap) + ahead(cap) / 4)
+}
+
+fn trim_goal(limit: u64, have: u64, steps: bool) -> u64 {
+    let goal = limit / 10 * 9;
+    if steps && limit != 0 { goal.max(have.saturating_sub(TRIM_AT_ONCE)) } else { goal }
 }
 
 struct Stock {
@@ -140,6 +147,7 @@ fn run() {
             trim(cap);
             trimmed = Instant::now();
         }
+        let cap = ahead(cap);
         let order = order_for(cap, WANTED.load(Relaxed));
         if let Some(mut order) = order.filter(|_| !held_back()) {
             let goal = if loaded { stock.goal(cap, warm::BYTES.load(Relaxed)) } else { cap };
@@ -246,11 +254,14 @@ fn trim(cap: u64) {
     let batch = {
         let mut g = state();
         let Some(st) = g.as_mut() else { return };
+        if warm::keeps() {
+            TRIMMED.fetch_add(st.trim_tails(warm::tails_most(cap), TAILS_AT_ONCE), Relaxed);
+        }
         let before = st.warm.bytes();
         if before <= limit {
             return;
         }
-        st.warm.evict_over(trim_goal(limit), &mut st.pending);
+        st.warm.evict_over(trim_goal(limit, before, warm::keeps()), &mut st.pending);
         TRIMMED.fetch_add(before - st.warm.bytes(), Relaxed);
         st.take_pending()
     };
@@ -295,9 +306,28 @@ mod prepare_tests {
     #[test]
     fn trimming_starts_past_the_pool_and_a_quarter_and_ends_at_nine_tenths() {
         assert_eq!(trim_limit(512 << 20), 640 << 20);
-        assert_eq!(trim_goal(trim_limit(512 << 20)), 576 << 20);
+        assert_eq!(trim_goal(trim_limit(512 << 20), 641 << 20, true), 576 << 20);
         assert_eq!(trim_limit(0), 0);
-        assert_eq!(trim_goal(0), 0);
+        assert_eq!(trim_goal(0, 1 << 20, true), 0);
+    }
+
+    #[test]
+    fn a_larger_pool_is_filled_by_what_the_title_gives_back_and_not_ahead() {
+        let gib = 1u64 << 30;
+        assert_eq!(ahead(2 * gib), 512 << 20);
+        assert_eq!(ahead(128 << 20), 128 << 20);
+        assert_eq!(trim_limit(576 << 20), 640 << 20);
+        assert_eq!(trim_limit(2 * gib), 2 * gib);
+    }
+
+    #[test]
+    fn a_pool_far_past_its_limit_goes_back_in_steps_and_at_once_when_nothing_may_stay() {
+        let gib = 1u64 << 30;
+        let limit = trim_limit(128 << 20);
+        assert_eq!(trim_goal(limit, 2 * gib, true), 2 * gib - TRIM_AT_ONCE);
+        assert_eq!(trim_goal(limit, 200 << 20, true), 144 << 20);
+        assert_eq!(trim_goal(limit, 2 * gib, false), 144 << 20);
+        assert_eq!(trim_goal(0, 2 * gib, true), 0);
     }
 
     #[test]

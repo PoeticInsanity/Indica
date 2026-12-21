@@ -47,13 +47,13 @@ fn commit_reclaim_on() -> bool {
 }
 
 fn refused_commit(at_limit: bool, allow_reclaim: bool, holds_commit: bool) -> Take {
-    if at_limit && allow_reclaim && holds_commit { Take::Reclaim } else { Take::NoRoom }
+    if at_limit && allow_reclaim && holds_commit { Take::Reclaim(None) } else { Take::NoRoom }
 }
 
 #[cfg(test)]
 #[test]
 fn only_a_commit_refused_at_the_limit_with_commit_held_reclaims() {
-    assert!(matches!(refused_commit(true, true, true), Take::Reclaim));
+    assert!(matches!(refused_commit(true, true, true), Take::Reclaim(None)));
     assert!(matches!(refused_commit(true, true, false), Take::NoRoom));
     assert!(matches!(refused_commit(true, false, true), Take::NoRoom));
     assert!(matches!(refused_commit(false, true, true), Take::NoRoom));
@@ -346,6 +346,7 @@ struct Block {
     order: u8,
     kind: Kind,
     committed: u32,
+    tail: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -438,6 +439,11 @@ impl Buddy {
         }
         self.free[order].insert(at);
     }
+
+    fn free_below(&self, at: u32, order: usize) -> u32 {
+        let end = at + (1 << order);
+        self.free[..order].iter().enumerate().map(|(k, free)| (free.range(at..end).count() as u32) << k).sum()
+    }
 }
 
 fn order_for(bytes: u64) -> usize {
@@ -461,6 +467,7 @@ struct State {
     counted: u64,
     kept: BTreeMap<usize, usize>,
     warm: warm::Pool,
+    tails: u32,
     pending: Vec<warm::Pending>,
     cap: u64,
     arena_gen: u64,
@@ -476,18 +483,19 @@ impl Drop for State {
         }
         self.pending.clear();
         warm::BYTES.store(0, Relaxed);
+        warm::TAIL_BYTES.store(0, Relaxed);
     }
 }
 
 enum Got {
     At { at: usize, warm: bool },
-    Reclaim,
+    Reclaim(Option<usize>),
     No(Refusal),
 }
 
 enum Take {
-    Page { page: u32, warm: bool, committed: u32 },
-    Reclaim,
+    Page { page: u32, warm: bool, tail: u32 },
+    Reclaim(Option<usize>),
     NoRoom,
 }
 
@@ -515,7 +523,8 @@ fn finish(batch: Option<warm::Batch>) {
 pub(crate) fn drop_warm() -> u64 {
     let Ok(mut g) = STATE.try_lock() else { return 0 };
     let Some(st) = g.as_mut() else { return 0 };
-    let bytes = st.warm.bytes();
+    let tails = if warm::keeps() { st.trim_tails(0, u32::MAX) } else { 0 };
+    let bytes = st.warm.bytes() + tails;
     if bytes == 0 {
         return 0;
     }
@@ -555,6 +564,7 @@ impl State {
             counted: 0,
             kept: BTreeMap::new(),
             warm: warm::Pool::new(),
+            tails: 0,
             pending: Vec::new(),
             cap: 0,
             arena_gen: warm::ARENA_GEN.fetch_add(1, Relaxed).saturating_add(1),
@@ -564,6 +574,7 @@ impl State {
 
     fn take_pending(&mut self) -> Option<warm::Batch> {
         warm::BYTES.store(self.warm.bytes(), Relaxed);
+        warm::TAIL_BYTES.store(self.tail_bytes(), Relaxed);
         if self.pending.is_empty() {
             return None;
         }
@@ -578,6 +589,41 @@ impl State {
 
     fn drain_warm(&mut self) {
         self.warm.drain_all(&mut self.pending);
+    }
+
+    fn reclaim_window(&mut self, order: usize) -> bool {
+        let Some(at) = self.warm.window_for(order, |at| self.buddy.free_below(at, order)) else { return false };
+        self.warm.evict_window(at, order, &mut self.pending);
+        true
+    }
+
+    fn tail_bytes(&self) -> u64 {
+        u64::from(self.tails) * PAGE as u64
+    }
+
+    fn trim_tails(&mut self, most: u64, pages: u32) -> u64 {
+        let over = self.tail_bytes().saturating_sub(most).div_ceil(PAGE as u64);
+        let goal = pages.min(u32::try_from(over).unwrap_or(u32::MAX));
+        let mut left = goal;
+        let mut gone = Vec::new();
+        for (&page, b) in &mut self.blocks {
+            if left == 0 {
+                break;
+            }
+            let n = b.tail.min(left);
+            if n == 0 {
+                continue;
+            }
+            b.tail -= n;
+            left -= n;
+            gone.push(warm::Pending { page: page + b.committed + b.tail, order: None, committed: n });
+        }
+        self.tails -= goal - left;
+        for run in warm::runs_of(self.base, &mut gone, self.single, warm::region_of) {
+            State::decommit_at(self.base, run.page, run.pages);
+        }
+        warm::TAIL_BYTES.store(self.tail_bytes(), Relaxed);
+        u64::from(goal - left) * PAGE as u64
     }
 
     fn absorb_pending_tail(&mut self, page: u32, order: usize, committed: u32) -> u32 {
@@ -689,7 +735,7 @@ impl State {
     fn take_pages(&mut self, order: usize, needed: u32, allow_reclaim: bool, warm_used: bool) -> Take {
         self.settle_for_take(order);
         let holds = self.holds();
-        let popped = match self.warm.pop_for(order, needed) {
+        let popped = match self.warm.pop_for(order, needed, warm::keeps()) {
             None if holds => self.split_warm(order),
             popped => popped,
         };
@@ -711,23 +757,26 @@ impl State {
             } else if had > needed && !holds {
                 self.pending.push(warm::Pending { page: page + needed, order: None, committed: had - needed });
             }
-            let committed = if holds { had.max(needed) } else { needed };
-            return Take::Page { page, warm: true, committed };
+            let tail = if holds { had.saturating_sub(needed) } else { 0 };
+            return Take::Page { page, warm: true, tail };
         }
         warm::MISSES.fetch_add(1, Relaxed);
         let Some(page) = self.buddy.take(order) else {
             let fits = u32::try_from(order).ok().and_then(|o| 1u32.checked_shl(o)).is_some_and(|n| n <= self.pages);
             let reclaimable =
                 warm_used || !self.warm.is_empty() || self.pending.iter().any(|p| p.order.is_some());
-            return if allow_reclaim && fits && reclaimable { Take::Reclaim } else { Take::NoRoom };
+            return if allow_reclaim && fits && reclaimable { Take::Reclaim(Some(order)) } else { Take::NoRoom };
         };
-        let holds_commit = warm_used || !self.warm.is_empty() || !self.pending.is_empty();
+        let holds_commit = warm_used
+            || !self.warm.is_empty()
+            || !self.pending.is_empty()
+            || (warm::keeps() && self.tails != 0);
         if let Err(at_limit) = self.commit(page, needed, own_first && holds_commit) {
             self.buddy.give(page, order);
             return refused_commit(at_limit, own_first, holds_commit);
         }
         prepare::missed(order);
-        Take::Page { page, warm: false, committed: needed }
+        Take::Page { page, warm: false, tail: 0 }
     }
 
     fn commit(&self, page: u32, pages: u32, own_first: bool) -> Result<(), bool> {
@@ -804,15 +853,16 @@ impl State {
     fn block(&mut self, bytes: u64, kind: Kind, allow_reclaim: bool, warm_used: bool) -> Got {
         let order = order_for(bytes);
         let committed = (round64k(bytes) / PAGE as u64) as u32;
-        let (page, warm, committed) = match self.take_pages(order, committed, allow_reclaim, warm_used) {
-            Take::Page { page, warm, committed } => (page, warm, committed),
-            Take::Reclaim => return Got::Reclaim,
+        let (page, warm, tail) = match self.take_pages(order, committed, allow_reclaim, warm_used) {
+            Take::Page { page, warm, tail } => (page, warm, tail),
+            Take::Reclaim(room) => return Got::Reclaim(room),
             Take::NoRoom => {
                 add(REFUSED_ROOM, 1);
                 return Got::No(Refusal::Room);
             }
         };
-        self.blocks.insert(page, Block { order: order as u8, kind, committed });
+        self.blocks.insert(page, Block { order: order as u8, kind, committed, tail });
+        self.tails += tail;
         self.counted += round64k(bytes);
         Got::At { at: self.address(page), warm }
     }
@@ -833,8 +883,9 @@ impl State {
             return None;
         }
         self.blocks.remove(&page);
+        self.tails -= b.tail;
         self.forget_kept(address, PAGE << b.order);
-        let committed = self.absorb_pending_tail(page, b.order as usize, b.committed);
+        let committed = self.absorb_pending_tail(page, b.order as usize, b.committed + b.tail);
         self.give(page, b.order as usize, committed);
         self.counted = self.counted.saturating_sub(round64k(bytes));
         crate::memory::streamed::card_pieces::released(address, PAGE << b.order);
@@ -982,7 +1033,7 @@ impl State {
         }
         let (page, warm) = match self.take_pages(0, 1, allow_reclaim, warm_used) {
             Take::Page { page, warm, .. } => (page, warm),
-            Take::Reclaim => return Got::Reclaim,
+            Take::Reclaim(room) => return Got::Reclaim(room),
             Take::NoRoom => {
                 add(REFUSED_ROOM, 1);
                 return Got::No(Refusal::Room);
@@ -1105,6 +1156,7 @@ unsafe fn alloc_map_locked(map: *mut u8) -> bool {
                 commit_refuses: crate::memory::commit::margin::arena_refuses,
                 cap,
                 allow_reclaim: round < warm::RECLAIM_ROUNDS,
+                one_window: round == 0 && warm::keeps(),
             };
             unsafe { hand_out_map(&t, &STATE, &admit, map) }
         };
@@ -1155,6 +1207,7 @@ struct Admit {
     commit_refuses: fn(u64) -> bool,
     cap: u64,
     allow_reclaim: bool,
+    one_window: bool,
 }
 
 struct Gate {
@@ -1208,7 +1261,7 @@ unsafe fn hand_out_map(
     st.cap = admit.cap;
     let mut done = 0;
     let mut failed = None;
-    let mut reclaim = false;
+    let mut reclaim = None;
     let mut warm_used = false;
     let mut checked_slots = [false; 2];
     let mut blocks = 0u64;
@@ -1227,8 +1280,8 @@ unsafe fn hand_out_map(
                 warm_used |= warm;
                 at
             }
-            Got::Reclaim => {
-                reclaim = true;
+            Got::Reclaim(room) => {
+                reclaim = Some(room);
                 break;
             }
             Got::No(why) => {
@@ -1239,7 +1292,7 @@ unsafe fn hand_out_map(
         unsafe { chunk(map, i).add(1).write_unaligned(at as u64) };
         done += 1;
     }
-    if reclaim {
+    if let Some(room) = reclaim {
         for i in (0..done).rev() {
             let s = size(i);
             let at = unsafe { chunk(map, i).add(1).read_unaligned() } as usize;
@@ -1250,7 +1303,12 @@ unsafe fn hand_out_map(
                 let _ = st.unblock(at, round64k(s), kind, "a reclaimed map's hand-out back");
             }
         }
-        st.drain_warm();
+        if room.is_none() && warm::keeps() {
+            st.trim_tails(0, u32::MAX);
+        }
+        if !room.is_some_and(|order| admit.one_window && st.reclaim_window(order)) {
+            st.drain_warm();
+        }
         return (Handed::Reclaim, st.take_pending());
     }
     let projected = t.used().saturating_add(blocks).max(need);
@@ -1751,4 +1809,111 @@ pub(crate) fn refusals_said() -> Option<String> {
         budget >> 20,
         small >> 20
     ))
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    struct Arena {
+        state: Option<State>,
+        base: usize,
+    }
+
+    impl Arena {
+        fn of(pages: u32) -> Arena {
+            use windows_sys::Win32::System::Memory::{MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+            let len = pages as usize * PAGE;
+            let base = unsafe { VirtualAlloc(std::ptr::null(), len, MEM_RESERVE, PAGE_READWRITE) } as usize;
+            assert_ne!(base, 0);
+            let mut state = State::new(base, pages);
+            assert!(state.single);
+            state.cap = warm::CAP_NORMAL;
+            Arena { state: Some(state), base }
+        }
+
+        fn state(&mut self) -> &mut State {
+            self.state.as_mut().expect("open until the drop")
+        }
+
+        fn take(&mut self, pages: u32) -> usize {
+            match self.state().block(u64::from(pages) * PAGE as u64, Kind::Gpu, false, false) {
+                Got::At { at, .. } => at,
+                _ => panic!("no block of {pages} pages"),
+            }
+        }
+
+        fn give(&mut self, at: usize, pages: u32) {
+            assert!(self.state().unblock(at, u64::from(pages) * PAGE as u64, Kind::Gpu, "a test's block").is_some());
+        }
+
+        fn is_committed(&self, page: usize) -> bool {
+            use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEMORY_BASIC_INFORMATION, VirtualQuery};
+            let mut m = MEMORY_BASIC_INFORMATION::default();
+            let size = size_of::<MEMORY_BASIC_INFORMATION>();
+            assert_eq!(unsafe { VirtualQuery((self.base + page * PAGE) as *const _, &mut m, size) }, size);
+            m.State == MEM_COMMIT
+        }
+
+        fn decommit_staged(&mut self) {
+            let base = self.base;
+            for item in std::mem::take(&mut self.state().pending) {
+                State::decommit_at(base, item.page, item.committed);
+                if let Some(order) = item.order {
+                    self.state().buddy.give(item.page, order);
+                }
+            }
+        }
+    }
+
+    impl Drop for Arena {
+        fn drop(&mut self) {
+            use windows_sys::Win32::System::Memory::{MEM_RELEASE, VirtualFree};
+            self.state = None;
+            assert_ne!(unsafe { VirtualFree(self.base as *mut _, 0, MEM_RELEASE) }, 0);
+        }
+    }
+
+    #[test]
+    fn pages_kept_past_a_chunk_go_back_when_asked_and_the_chunk_stays() {
+        let mut arena = Arena::of(8);
+        let at = arena.take(8);
+        arena.give(at, 8);
+        let at = arena.take(5);
+        assert_eq!(at, arena.base);
+        assert_eq!(arena.state().tail_bytes(), 3 * PAGE as u64);
+        assert_eq!(arena.state().trim_tails(3 * PAGE as u64, u32::MAX), 0);
+        assert_eq!(arena.state().trim_tails(0, 1), PAGE as u64);
+        assert_eq!([4, 5, 6, 7].map(|page| arena.is_committed(page)), [true, true, true, false]);
+        assert_eq!(arena.state().trim_tails(PAGE as u64, u32::MAX), PAGE as u64);
+        assert_eq!([4, 5, 6, 7].map(|page| arena.is_committed(page)), [true, true, false, false]);
+        arena.give(at, 5);
+        assert_eq!(arena.state().tail_bytes(), 0);
+        assert_eq!(arena.state().warm.bytes(), 6 * PAGE as u64);
+        assert_eq!(arena.take(7), at);
+        assert_eq!([5, 6, 7].map(|page| arena.is_committed(page)), [true, true, false]);
+        unsafe { ((at + 7 * PAGE - 1) as *mut u8).write_volatile(1) };
+    }
+
+    #[test]
+    fn a_full_arena_gives_back_the_blocks_in_the_way_and_keeps_the_others() {
+        let mut arena = Arena::of(16);
+        let pages: Vec<usize> = (0..16).map(|_| arena.take(1)).collect();
+        let kept = arena.base + 5 * PAGE;
+        for at in pages.into_iter().filter(|&at| at != kept) {
+            arena.give(at, 1);
+        }
+        assert!(matches!(arena.state().take_pages(2, 4, true, false), Take::Reclaim(Some(2))));
+        assert!(arena.state().reclaim_window(2));
+        assert_eq!(arena.state().pending.len(), 4);
+        assert_eq!(arena.state().warm.bytes(), 11 * PAGE as u64);
+        arena.decommit_staged();
+        let at = arena.take(4);
+        assert_eq!((at - arena.base) / PAGE % 4, 0);
+        assert_eq!(arena.state().warm.bytes(), 11 * PAGE as u64);
+        assert!(arena.state().reclaim_window(2));
+        assert!(arena.state().reclaim_window(2));
+        assert!(!arena.state().reclaim_window(2));
+        assert_eq!(arena.state().warm.bytes(), 3 * PAGE as u64);
+    }
 }

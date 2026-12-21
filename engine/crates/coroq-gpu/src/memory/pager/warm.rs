@@ -7,8 +7,9 @@ use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::{MAX_ORDER, PAGE};
+use crate::memory::commit::{Room, SMALL_PC_MB};
 
-const CAP_NORMAL: u64 = 512 << 20;
+pub(super) const CAP_NORMAL: u64 = 512 << 20;
 const CAP_LOW: u64 = 128 << 20;
 const CAP_TIGHT: u64 = 64 << 20;
 const CAP_CRITICAL: u64 = 0;
@@ -16,6 +17,11 @@ const HEADROOM_LOW: u64 = 6 << 30;
 const HEADROOM_TIGHT: u64 = 3 << 30;
 const HEADROOM_CRITICAL: u64 = 1536 << 20;
 const HEADROOM_REFRESH: Duration = Duration::from_millis(250);
+const CAP_KEPT_MOST: u64 = 2 << 30;
+const KEPT_SPARE: u64 = 8 << 30;
+const KEPT_SHARE: u64 = 4;
+const TAIL_SHARE: u64 = 4;
+const FIT_AMONG: usize = 16;
 
 pub(super) const RECLAIM_ROUNDS: usize = 2;
 
@@ -27,13 +33,49 @@ pub(super) fn on() -> bool {
             "streamed memory: blocks given back {} (COROQ_PAGER_WARM: unset or 1 kept warm, 0 decommitted at once); \
              decommits run outside the pager's locks, adjacent runs merged",
             if on {
-                "stay committed in a pool of up to 512 MiB, less as the PC's commit headroom falls (none under 1.5 GiB)"
+                "stay committed in a pool of up to 512 MiB (more where COROQ_STREAM_KEEP_COMMIT has memory to spare), \
+                 less as the PC's commit headroom falls (none under 1.5 GiB)"
             } else {
                 "are decommitted at once"
             }
         );
         on
     })
+}
+
+pub(super) fn keeps() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_STREAM_KEEP_COMMIT").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "streamed memory: {} (COROQ_STREAM_KEEP_COMMIT: on unless 0)",
+            if on {
+                "a hand-out takes the warm block whose committed pages fit it best among the 16 newest of its size; on \
+                 a PC of more than 16 GB the warm pool also takes a quarter of what the PC has to spare over 8 GB, \
+                 2 GB at the most; a full arena gives back only the warm blocks in the way; while the commit margin is \
+                 short the pages kept past a block's chunk are given back"
+            } else {
+                "a hand-out takes the newest warm block of its size, the warm pool stays within 512 MB and a full \
+                 arena gives the whole pool back"
+            }
+        );
+        on
+    })
+}
+
+fn cap_for(keeps: bool, room: Room) -> u64 {
+    let known = (room != Room::UNKNOWN).then(|| room.margin_mb.saturating_mul(1 << 20));
+    let cap = cap_for_headroom(known);
+    if !keeps || known.is_none() || cap < CAP_NORMAL || room.total_mb <= SMALL_PC_MB {
+        return cap;
+    }
+    let spare = room.margin_mb.min(room.available_mb).saturating_mul(1 << 20).saturating_sub(KEPT_SPARE);
+    (cap + spare / KEPT_SHARE).min(CAP_KEPT_MOST) & !(PAGE as u64 - 1)
+}
+
+pub(super) fn tails_most(cap: u64) -> u64 {
+    if cap < CAP_NORMAL { cap / TAIL_SHARE } else { u64::MAX }
 }
 
 fn cap_for_headroom(headroom: Option<u64>) -> u64 {
@@ -44,11 +86,6 @@ fn cap_for_headroom(headroom: Option<u64>) -> u64 {
         Some(h) if h < HEADROOM_LOW => CAP_LOW,
         Some(_) => CAP_NORMAL,
     }
-}
-
-fn headroom() -> Option<u64> {
-    let room = crate::memory::commit::room();
-    (room != crate::memory::commit::Room::UNKNOWN).then(|| room.margin_mb.saturating_mul(1 << 20))
 }
 
 #[derive(Clone, Copy)]
@@ -72,7 +109,7 @@ pub(super) fn cap() -> u64 {
             return c.cap;
         }
         drop(guard);
-        let cap = cap_for_headroom(headroom());
+        let cap = cap_for(keeps(), crate::memory::commit::room());
         LAST_CAP.store(cap, Relaxed);
         if let Ok(mut guard) = CAP_CACHE.try_lock() {
             *guard = Some(CapCache { checked: now, cap });
@@ -242,7 +279,7 @@ impl Pool {
         (node.page, order, node.committed)
     }
 
-    pub(super) fn pop_for(&mut self, order: usize, needed: u32) -> Option<(u32, u32)> {
+    pub(super) fn pop_for(&mut self, order: usize, needed: u32, fitting: bool) -> Option<(u32, u32)> {
         let top = *self.by_order.get(order)?;
         if top == NONE {
             return None;
@@ -250,10 +287,54 @@ impl Pool {
         let chosen = if self.nodes[top as usize].committed == needed || order == 0 {
             top
         } else {
-            self.by_exact.get(&(order as u8, needed)).copied().unwrap_or(top)
+            let exact = self.by_exact.get(&(order as u8, needed)).copied();
+            exact.unwrap_or_else(|| if fitting { self.fitting(top, needed) } else { top })
         };
         let (page, _, committed) = self.unlink(chosen);
         Some((page, committed))
+    }
+
+    fn fitting(&self, newest: u32, needed: u32) -> u32 {
+        let older = |&at: &u32| Some(self.nodes[at as usize].ord_prev).filter(|&at| at != NONE);
+        std::iter::successors(Some(newest), older)
+            .take(FIT_AMONG)
+            .min_by_key(|&at| {
+                let committed = self.nodes[at as usize].committed;
+                (needed.saturating_sub(committed), committed)
+            })
+            .unwrap_or(newest)
+    }
+
+    fn oldest_first(&self) -> impl Iterator<Item = (u32, Node)> + '_ {
+        let next = |&at: &u32| Some(self.nodes[at as usize].age_next).filter(|&at| at != NONE);
+        std::iter::successors(Some(self.age_head).filter(|&at| at != NONE), next)
+            .map(|at| (at, self.nodes[at as usize]))
+    }
+
+    pub(super) fn window_for(&self, order: usize, free_in: impl Fn(u32) -> u32) -> Option<u32> {
+        let size = 1u32 << order;
+        let mut windows = std::collections::BTreeMap::<u32, (u32, u32)>::new();
+        for (_, node) in self.oldest_first() {
+            let window = windows.entry(node.page & !(size - 1)).or_default();
+            window.0 += (1u32 << node.order).min(size);
+            window.1 += node.committed;
+        }
+        windows
+            .into_iter()
+            .filter(|&(at, (warm, _))| warm + free_in(at) == size)
+            .min_by_key(|&(_, (_, committed))| committed)
+            .map(|(at, _)| at)
+    }
+
+    pub(super) fn evict_window(&mut self, at: u32, order: usize, pending: &mut Vec<Pending>) {
+        let size = 1u32 << order;
+        let inside: Vec<u32> =
+            self.oldest_first().filter(|(_, node)| node.page & !(size - 1) == at).map(|(idx, _)| idx).collect();
+        EVICTED.fetch_add(inside.len() as u64, Relaxed);
+        for idx in inside {
+            let (page, order, committed) = self.unlink(idx);
+            pending.push(Pending { page, order: Some(order), committed });
+        }
     }
 
     pub(super) fn pop_above(&mut self, order: usize) -> Option<(u32, usize, u32)> {
@@ -305,6 +386,7 @@ pub(super) static HITS: AtomicU64 = AtomicU64::new(0);
 pub(super) static MISSES: AtomicU64 = AtomicU64::new(0);
 pub(super) static EVICTED: AtomicU64 = AtomicU64::new(0);
 pub(super) static BYTES: AtomicU64 = AtomicU64::new(0);
+pub(super) static TAIL_BYTES: AtomicU64 = AtomicU64::new(0);
 
 pub(super) static ARENA_GEN: AtomicU64 = AtomicU64::new(0);
 
@@ -489,9 +571,13 @@ pub(super) fn single_reservation(base: usize, len: usize) -> bool {
 }
 
 pub(super) fn said() -> String {
+    let mb = |b: &AtomicU64| b.load(Relaxed) as f64 / (1 << 20) as f64;
     format!(
-        "; warm blocks {:.1} MB (hits {}, misses {}, evicted {} since the start)",
-        BYTES.load(Relaxed) as f64 / (1 << 20) as f64,
+        "; warm blocks {:.1} MB of a pool of {:.1} MB, pages kept past their chunk {:.1} MB (hits {}, misses {}, \
+         evicted {} since the start)",
+        mb(&BYTES),
+        mb(&LAST_CAP),
+        mb(&TAIL_BYTES),
         HITS.load(Relaxed),
         MISSES.load(Relaxed),
         EVICTED.load(Relaxed)
@@ -517,14 +603,99 @@ mod warm_tests {
         assert!(pool.push(0, 2, 3));
         assert!(pool.push(4, 2, 4));
         assert!(pool.push(8, 2, 3));
-        assert_eq!(pool.pop_for(2, 4), Some((4, 4)));
-        assert_eq!(pool.pop_for(2, 1), Some((8, 3)));
+        assert_eq!(pool.pop_for(2, 4, false), Some((4, 4)));
+        assert_eq!(pool.pop_for(2, 1, false), Some((8, 3)));
         let mut pending = Vec::new();
         assert!(pool.evict_oldest(&mut pending));
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0].page, 0);
         assert!(pool.is_empty());
         assert_eq!(pool.bytes(), 0);
+    }
+
+    #[test]
+    fn the_shortest_block_that_covers_is_taken_then_the_longest() {
+        let mut pool = Pool::new();
+        for (page, committed) in [(0, 7), (8, 6), (16, 3), (24, 6), (32, 2)] {
+            assert!(pool.push(page, 3, committed));
+        }
+        assert_eq!(pool.pop_for(3, 5, true), Some((24, 6)));
+        assert_eq!(pool.pop_for(3, 5, true), Some((8, 6)));
+        assert_eq!(pool.pop_for(3, 5, true), Some((0, 7)));
+        assert_eq!(pool.pop_for(3, 5, true), Some((16, 3)));
+        assert_eq!(pool.pop_for(3, 2, true), Some((32, 2)));
+        assert_eq!(pool.pop_for(3, 5, true), None);
+    }
+
+    #[test]
+    fn only_the_newest_blocks_of_a_size_are_looked_at_for_a_fit() {
+        let mut pool = Pool::new();
+        assert!(pool.push(0, 3, 6));
+        for i in 1..=FIT_AMONG as u32 {
+            assert!(pool.push(i * 8, 3, 8));
+        }
+        assert_eq!(pool.pop_for(3, 5, true), Some((FIT_AMONG as u32 * 8, 8)));
+        assert_eq!(pool.pop_for(3, 5, true), Some((0, 6)));
+    }
+
+    fn pc(total_gb: u64, margin_gb: u64, available_gb: u64) -> Room {
+        Room {
+            margin_mb: margin_gb << 10,
+            available_mb: available_gb << 10,
+            total_mb: total_gb << 10,
+            committed_mb: 0,
+            limit_mb: 0,
+            job_limit_mb: 0,
+        }
+    }
+
+    #[test]
+    fn a_pc_of_16_gb_keeps_the_pool_it_had() {
+        for (margin, available) in [(40, 15), (12, 12), (8, 4), (5, 9), (2, 9), (1, 9)] {
+            let room = pc(16, margin, available);
+            assert_eq!(cap_for(true, room), cap_for_headroom(Some(margin << 30)), "{margin} {available}");
+            assert_eq!(cap_for(false, room), cap_for(true, room));
+        }
+        assert_eq!(cap_for(true, Room::UNKNOWN), CAP_NORMAL);
+    }
+
+    #[test]
+    fn past_16_gb_the_pool_takes_a_quarter_of_what_both_margins_spare() {
+        const MB: u64 = 1 << 20;
+        for (margin, available, pool) in
+            [(40, 8, 512), (8, 40, 512), (40, 10, 1024), (10, 40, 1024), (13, 17, 1792), (60, 50, 2048), (5, 50, 128)]
+        {
+            assert_eq!(cap_for(true, pc(64, margin, available)), pool * MB, "{margin} {available}");
+        }
+        assert_eq!(cap_for(false, pc(64, 60, 50)), CAP_NORMAL);
+    }
+
+    #[test]
+    fn kept_pages_are_bounded_only_while_the_margin_is_short() {
+        assert_eq!(tails_most(CAP_NORMAL), u64::MAX);
+        assert_eq!(tails_most(CAP_KEPT_MOST), u64::MAX);
+        assert_eq!(tails_most(CAP_LOW), 32 << 20);
+        assert_eq!(tails_most(CAP_CRITICAL), 0);
+    }
+
+    #[test]
+    fn a_full_arena_loses_the_window_that_commits_least() {
+        let mut pool = Pool::new();
+        for (page, order, committed) in [(0, 1, 2), (2, 1, 2), (4, 0, 1), (6, 1, 1), (8, 1, 2), (12, 2, 1)] {
+            assert!(pool.push(page, order, committed));
+        }
+        let free = |at: u32| [0, 1, 0, 0][at as usize / 4];
+        assert_eq!(pool.window_for(2, free), Some(12));
+        let mut pending = Vec::new();
+        pool.evict_window(12, 2, &mut pending);
+        assert_eq!(pending.iter().map(|p| (p.page, p.order, p.committed)).collect::<Vec<_>>(), [(12, Some(2), 1)]);
+        assert_eq!(pool.window_for(2, free), Some(4));
+        pending.clear();
+        pool.evict_window(4, 2, &mut pending);
+        assert_eq!(pending.iter().map(|p| p.page).collect::<Vec<_>>(), [4, 6]);
+        assert_eq!(pool.bytes(), 6 * PAGE as u64);
+        assert_eq!(pool.window_for(2, free), Some(0));
+        assert_eq!(pool.window_for(3, |_| 0), None);
     }
 
     #[test]

@@ -59,7 +59,7 @@ pub(super) fn line(pool: Pool) {
         pool,
         &by_size,
     );
-    tracing::info!("{said}{}", super::backoff::said());
+    tracing::info!("{said}{}{}{}", super::backoff::said(), super::warm::said(), super::prepare::said());
 }
 
 fn text(
