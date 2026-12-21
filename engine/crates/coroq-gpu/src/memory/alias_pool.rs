@@ -4,6 +4,7 @@
 mod buffer_pages;
 mod formats;
 mod half_targets;
+pub(crate) mod left;
 mod packing;
 pub(crate) mod readback;
 pub(crate) mod rules;
@@ -87,6 +88,7 @@ struct Layout {
 #[derive(Default)]
 struct State {
     members: BTreeMap<usize, Member>,
+    displaced: HashSet<usize>,
     layouts: Vec<Layout>,
     aside: Vec<Option<ID3D12Heap>>,
     refused: Vec<(usize, usize, u64)>,
@@ -169,14 +171,50 @@ pub(crate) fn member(object: usize, address: usize, end: usize, desc: D3D12_RESO
     if crate::memory::regions::pool_range_of(address).is_none() {
         return;
     }
-    state().get_or_insert_with(State::default).members.insert(address, Member { object, end, desc, casts });
+    state().get_or_insert_with(State::default).place(object, address, Member { object, end, desc, casts });
 }
 
-pub(crate) fn gone(object: usize, address: usize) {
-    let mut g = state();
-    let Some(s) = g.as_mut() else { return };
-    if s.members.get(&address).is_some_and(|m| m.object == object) {
-        s.members.remove(&address);
+pub(crate) fn gone(object: usize, address: usize) -> Option<left::Place> {
+    state().as_mut()?.gone(object, address, crate::memory::regions::pool_placements())
+}
+
+impl State {
+    fn place(&mut self, object: usize, address: usize, member: Member) {
+        self.displaced.remove(&object);
+        if let Some(before) = self.members.insert(address, member).filter(|m| m.object != object) {
+            self.displaced.insert(before.object);
+        }
+    }
+
+    fn gone(&mut self, object: usize, address: usize, placement: u64) -> Option<left::Place> {
+        let displaced = self.displaced.remove(&object);
+        if self.members.get(&address).is_some_and(|m| m.object == object) {
+            self.members.remove(&address);
+        } else if !displaced {
+            return None;
+        }
+        Some(left::Place { address, placement, displaced })
+    }
+}
+
+#[cfg(test)]
+mod member_tests {
+    use super::*;
+
+    fn member(object: usize) -> Member {
+        Member { object, end: 0x2_0000, desc: buffer_desc(PAGE as u64), casts: Box::default() }
+    }
+
+    #[test]
+    fn a_target_let_go_after_another_took_its_address_is_known_to_be_displaced() {
+        let mut s = State::default();
+        s.place(1, 0x1_0000, member(1));
+        s.place(2, 0x1_0000, member(2));
+        assert_eq!(s.gone(1, 0x1_0000, 5), Some(left::Place { address: 0x1_0000, placement: 5, displaced: true }));
+        assert_eq!(s.gone(1, 0x1_0000, 5), None);
+        assert_eq!(s.gone(2, 0x1_0000, 6), Some(left::Place { address: 0x1_0000, placement: 6, displaced: false }));
+        assert_eq!(s.gone(3, 0x1_0000, 6), None);
+        assert!(s.members.is_empty() && s.displaced.is_empty());
     }
 }
 

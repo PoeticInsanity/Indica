@@ -2833,6 +2833,12 @@ impl Drop for Resource {
                 );
             }
         }
+        if let Backing::Address(at) = self.backing
+            && let Some(place) = crate::memory::alias_pool::gone(std::ptr::from_ref::<Resource>(self) as usize, at as usize)
+            && let Some((host, twin)) = &made
+        {
+            crate::memory::alias_pool::left::add(place, copies_of(host, twin.as_deref()));
+        }
         if let Some((host, twin)) = made {
             let made = if !fills(&self.desc) {
                 let mut bytes = host.bytes;
@@ -2852,9 +2858,6 @@ impl Drop for Resource {
                 }
             }
         }
-        if let Backing::Address(at) = self.backing {
-            crate::memory::alias_pool::gone(std::ptr::from_ref::<Resource>(self) as usize, at as usize);
-        }
         crate::textures::host_copies::forget(std::ptr::from_ref::<Resource>(self) as usize);
         crate::submission::descriptor::forget(std::ptr::from_ref::<Resource>(self) as usize);
         crate::textures::hair_tables::forget(std::ptr::from_ref::<Resource>(self) as usize);
@@ -2868,6 +2871,16 @@ impl Drop for Resource {
             crate::textures::mips::object_gone(handle);
         }
     }
+}
+
+fn copies_of<'a>(
+    host: &'a HostTexture,
+    twin: Option<&'a Twin>,
+) -> impl Iterator<Item = (windows::Win32::Graphics::Direct3D12::ID3D12Resource, u64)> + 'a {
+    [Some(host), twin.map(|t| &*t.colour), twin.and_then(Twin::plane_if_made).map(|p| &**p)]
+        .into_iter()
+        .flatten()
+        .map(|copy| (copy.texture.clone(), copy.bytes))
 }
 
 pub(crate) extern "system" fn create_committed(

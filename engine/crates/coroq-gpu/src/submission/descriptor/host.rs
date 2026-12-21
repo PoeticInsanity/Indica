@@ -1032,7 +1032,24 @@ impl HostHeap {
         true
     }
 
-    pub(crate) fn unmake_due(&self) {
+    pub(crate) fn let_go_of(&self, copies: &crate::host::FastMap<usize, u64>, found: &mut Vec<usize>) {
+        let title = &self.kept[..(self.count as usize).min(self.kept.len())];
+        for (index, copy) in kept_slots::showing(title, copies) {
+            let made = self.made.lock(index as usize);
+            let key = made.key(index as usize);
+            let shows_an_object = matches!(
+                view_at(key as u32, (key >> 32) as u32),
+                Some(View::Shader(object, _) | View::Unordered(object, _, _)) if object != 0
+            );
+            if shows_an_object || !self.kept[index as usize].keeps(copy) {
+                continue;
+            }
+            self.stale.decide(super::slot_waits::Clear { slot: index, key, started: crate::host::started() });
+            found.push(copy as usize);
+        }
+    }
+
+    pub(crate) fn unmake_due(&self, handle_of: impl Fn(u32) -> Option<u64>) {
         for clear in self.stale.due(crate::host::finished()) {
             let index = clear.slot;
             let mut made = self.made.lock(index as usize);
@@ -1041,8 +1058,9 @@ impl HostHeap {
             }
             made.set(index as usize, 0);
             self.unmark(index);
-            match view_at(clear.key as u32, (clear.key >> 32) as u32) {
-                Some(view) => null_for(&view, self.cpu(index)),
+            let view = view_at(clear.key as u32, (clear.key >> 32) as u32);
+            match &view {
+                Some(view) => null_for(view, self.cpu(index)),
                 None => null_view(self.cpu(index)),
             }
             self.set_shift(index, 0);
@@ -1050,6 +1068,12 @@ impl HostHeap {
             #[cfg(feature = "diagnostics")]
             self.set_null_why(index, 0);
             self.keep(index, None);
+            drop(made);
+            if view.as_ref().is_some_and(names_a_target)
+                && let Some(handle) = handle_of(index)
+            {
+                self.mirror(index, handle, true);
+            }
         }
     }
 
@@ -3351,6 +3375,15 @@ fn sampler_in_views(view: &View, sampler_heap: bool, create: bool, place: &'stat
 fn view_heap_samplers_made() -> bool {
     static CREATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *CREATE.get_or_init(|| std::env::var("COROQ_VIEW_HEAP_SAMPLER").is_ok_and(|v| v.trim() == "create"))
+}
+
+fn names_a_target(view: &View) -> bool {
+    match view {
+        View::Placed(_, resource, desc) if resource[0] != 1 => {
+            crate::textures::resource::object_at(u64::from(desc[10]) | u64::from(desc[11]) << 32).is_some()
+        }
+        _ => false,
+    }
 }
 
 pub(super) fn null_for(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) {

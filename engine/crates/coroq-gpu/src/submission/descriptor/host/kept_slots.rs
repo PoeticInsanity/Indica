@@ -132,6 +132,16 @@ impl KeptSlot {
     }
 }
 
+pub(crate) fn showing(
+    kept: &[KeptSlot],
+    copies: &crate::host::FastMap<usize, u64>,
+) -> impl Iterator<Item = (u32, *mut c_void)> {
+    kept.iter()
+        .enumerate()
+        .map(|(index, slot)| (index as u32, slot.0.load(Ordering::Acquire)))
+        .filter(|(_, copy)| !copy.is_null() && copies.contains_key(&(*copy as usize)))
+}
+
 impl Drop for KeptSlot {
     fn drop(&mut self) {
         let raw = std::mem::replace(self.0.get_mut(), std::ptr::null_mut());
@@ -148,5 +158,19 @@ impl Drop for KeptSlot {
 impl super::super::dynamic_slots::Parked<KeptResource> for KeptSlot {
     fn take_parked(&self) -> Option<KeptResource> {
         self.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_slots_that_show_a_copy_looked_for_are_found() {
+        let slot = |copy: usize| KeptSlot(AtomicPtr::new(copy as *mut c_void), AtomicPtr::default());
+        let kept = std::mem::ManuallyDrop::new([slot(0x10), slot(0), slot(0x30), slot(0x10)]);
+        let copies = [(0x10, 1), (0x40, 1)].into_iter().collect();
+        let found: Vec<_> = showing(&*kept, &copies).map(|(index, copy)| (index, copy as usize)).collect();
+        assert_eq!(found, [(0, 0x10), (3, 0x10)]);
     }
 }

@@ -402,7 +402,7 @@ impl State {
         let ended = crate::submission::descriptor::ended_count();
         let changes = crate::submission::descriptor::stage::changes_in(picks.seq, seq);
         let entries = crate::submission::descriptor::ended_in(picks.ended, ended);
-        host.unmake_due();
+        host.unmake_due(|index| heap.handle(index));
         let mut written = host.buffer_changes();
         written.sort_unstable();
         let mut selection =

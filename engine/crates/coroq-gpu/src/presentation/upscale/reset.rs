@@ -118,6 +118,10 @@ pub(super) fn begin(changed: bool, render_hook: bool) {
     }
 }
 
+pub(crate) fn holding() -> bool {
+    within_hold(RESET_FRAME.load(Ordering::Acquire), crate::submission::frame::current(), held_frames())
+}
+
 pub(crate) fn guarding_buffers() -> bool {
     RESET_FRAME.load(Ordering::Acquire) != 0 && title_aa_guard()
 }
