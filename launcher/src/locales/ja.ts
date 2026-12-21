@@ -2154,5 +2154,7 @@ export default {
   "Generic (all cores)": "Generic (all cores)",
   "On (cap + boost)": "On (cap + boost)",
   "Legacy (no title cap)": "Legacy (no title cap)",
+  "Slow submit timing (experimental)": "Slow submit timing (experimental)",
+  "Logs a per-stage breakdown when a GPU submission takes 10 ms or more. Off by default; diagnostic only, does not change rendering.": "Logs a per-stage breakdown when a GPU submission takes 10 ms or more. Off by default; diagnostic only, does not change rendering.",
 
 } satisfies Record<string, string>

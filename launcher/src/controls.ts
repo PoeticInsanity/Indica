@@ -275,6 +275,12 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'slowSubmit',
+    label: 'Slow submit timing (experimental)',
+    description: 'Logs a per-stage breakdown when a GPU submission takes 10 ms or more. Off by default; diagnostic only, does not change rendering.',
+    control: 'toggle',
+  },
+  {
     key: 'aniso16',
     label: '16× anisotropic filtering (experimental)',
     description: 'Raises already-anisotropic texture samplers to 16×. Off by default for A/B testing; needs a pipeline prepare.',
@@ -615,6 +621,7 @@ export const advancedEngineFields: string[] = [
   'gpuCrashDiagnostics',
   'subrenderWorkers',
   'diagEnabled',
+  'slowSubmit',
   'aniso16',
   'cpuPlacement',
   'listPriority',

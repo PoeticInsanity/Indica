@@ -92,7 +92,7 @@ fn empty_config_has_the_windows_wire_defaults() {
             "dsInput": "auto", "dsTriggers": true, "dsTriggerStrength": "strong",
             "dsLightbar": "dynamic", "dsHaptics": true, "dstorageCacheGb": null,
             "useMfgUnlocker": true, "mfgUnlocker": "",
-            "diagEnabled": false, "aniso16": false,
+            "diagEnabled": false, "slowSubmit": false, "aniso16": false,
             "cpuPlacement": "auto", "listPriority": "auto",
             "translatorThreads": "auto", "spotifyMod": false
         }

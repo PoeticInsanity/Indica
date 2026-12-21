@@ -74,6 +74,7 @@ export interface LaunchOptions {
   useMfgUnlocker: boolean
   mfgUnlocker: string
   diagEnabled: boolean
+  slowSubmit: boolean
   aniso16: boolean
   cpuPlacement: 'auto' | 'x3d' | 'generic'
   listPriority: 'auto' | 'on' | 'legacy'

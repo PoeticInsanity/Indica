@@ -31,6 +31,7 @@ The launcher forwards these opt-in settings to the runtime. Defaults stay at sto
 | Launcher setting | Runtime effect | Default |
 | --- | --- | --- |
 | Diagnostics (`diagEnabled`) | Sets `LARP_INDICA_DIAG=1` and writes a frame CSV to `logs/indica-frames-<timestamp>.csv` | Off |
+| Slow submit timing (`slowSubmit`) | Sets `LARP_SLOW_SUBMIT_MS=10` for Play so submissions taking 10 ms or more log a per-stage breakdown | Off |
 | 16x anisotropic filtering (`aniso16`) | Sets `LARP_ANISO_16=1` (optional visual change) | Off |
 | CPU placement (`cpuPlacement=x3d`) | Sets `LARP_THIN_CORES=fast` to keep translator work on the fast CCD of dual-CCD X3D CPUs | Auto (unset) |
 | Title list priority (`listPriority`) | `on` sets `LARP_TITLE_PRIORITY_MAX=1`; `legacy` sets it to `off` | Auto (unset) |

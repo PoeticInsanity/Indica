@@ -131,6 +131,7 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_DSTORAGE_CACHE_GB",
     "LARP_INDICA_DIAG",
     "LARP_INDICA_DIAG_CSV",
+    "LARP_SLOW_SUBMIT_MS",
     "LARP_ANISO_16",
     "LARP_THIN_CORES",
     "LARP_THIN_THREADS",
@@ -571,6 +572,11 @@ fn build_for_adapter(
             .env("LARP_INDICA_DIAG_CSV", csv);
     } else {
         child.env_remove("LARP_INDICA_DIAG").env_remove("LARP_INDICA_DIAG_CSV");
+    }
+    if kind == Kind::Play && launch.slow_submit {
+        child.env("LARP_SLOW_SUBMIT_MS", "10");
+    } else {
+        child.env_remove("LARP_SLOW_SUBMIT_MS");
     }
     match launch.cpu_placement.as_str() {
         "x3d" => {

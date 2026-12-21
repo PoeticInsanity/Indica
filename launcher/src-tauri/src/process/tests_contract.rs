@@ -505,7 +505,7 @@ const MANAGED: &str = "
     UPSCALER_SCALE SHARPENING SHARPENER RR FRAME_GENERATION FRAME_GENERATOR REFLEX
     FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
     HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER
-    ANISO_16 INDICA_DIAG INDICA_DIAG_CSV SECONDARY_MIP_BIAS THIN_CORES THIN_THREADS TITLE_PRIORITY_MAX";
+    ANISO_16 INDICA_DIAG INDICA_DIAG_CSV SLOW_SUBMIT_MS SECONDARY_MIP_BIAS THIN_CORES THIN_THREADS TITLE_PRIORITY_MAX";
 
 #[test]
 fn every_action_removes_stale_managed_values_and_inherits_user_overrides() {
@@ -662,6 +662,31 @@ fn aniso16_is_forwarded_to_shader_preparation_and_play_alike() {
                         .find(|(key, _)| *key == "LARP_ANISO_16")
                         .map(|(_, value)| value.map(|v| v.to_str().unwrap().to_owned()));
                     assert_eq!(found, Some(expected.map(str::to_owned)), "{kind:?} aniso16={aniso16}");
+                }
+            }
+        },
+    );
+}
+
+#[test]
+fn slow_submit_timing_is_forwarded_only_for_play_when_enabled() {
+    isolated(
+        |child, _| {
+            child.env("LARP_SLOW_SUBMIT_MS", "999");
+        },
+        |root| {
+            let mut config = fixture(root);
+            assert!(!config.launch.slow_submit, "slow submit timing is off by default");
+            for (enabled, expected) in [(true, Some("10")), (false, None)] {
+                config.launch.slow_submit = enabled;
+                for kind in [Kind::Shaders, Kind::Play] {
+                    let child = prepare_command(&config, root, kind).unwrap();
+                    let found = child
+                        .get_envs()
+                        .find(|(key, _)| *key == "LARP_SLOW_SUBMIT_MS")
+                        .map(|(_, value)| value.map(|v| v.to_str().unwrap().to_owned()));
+                    let want = if kind == Kind::Play { expected.map(str::to_owned) } else { None };
+                    assert_eq!(found.flatten(), want, "{kind:?} slowSubmit={enabled}");
                 }
             }
         },

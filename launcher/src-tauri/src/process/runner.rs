@@ -44,7 +44,7 @@ fn indica_play_header(config: &Config) -> String {
     let launch = &config.launch;
     let on_off = |value: bool| if value { "on" } else { "off" };
     format!(
-        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} aniso16={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
+        "Indica session: launcher={} channel={} profile=\"{}\" data=\"{}\" resolution={} rt={} dlssPreset={} secondaryMipBias=on diag={} slowSubmit={} aniso16={} cpuPlacement={} listPriority={} translatorThreads={} spotifyMod={}",
         env!("CARGO_PKG_VERSION"),
         crate::indica_update::channel(),
         config.active_profile,
@@ -53,6 +53,7 @@ fn indica_play_header(config: &Config) -> String {
         launch.rt,
         launch.dlss_preset,
         on_off(launch.diag_enabled),
+        on_off(launch.slow_submit),
         on_off(launch.aniso16),
         launch.cpu_placement,
         launch.list_priority,
@@ -688,6 +689,7 @@ fn failed_rotation_still_appends_to_the_launcher_log() {
 fn indica_play_header_records_toggles() {
     let mut config = Config::default();
     config.launch.diag_enabled = true;
+    config.launch.slow_submit = true;
     config.launch.aniso16 = false;
     config.launch.cpu_placement = "x3d".into();
     config.launch.list_priority = "on".into();
@@ -697,6 +699,7 @@ fn indica_play_header_records_toggles() {
     assert!(header.starts_with("Indica session: launcher=0.2.0-exp.2 "));
     assert!(header.contains("secondaryMipBias=on"));
     assert!(header.contains("diag=on"));
+    assert!(header.contains("slowSubmit=on"));
     assert!(header.contains("aniso16=off"));
     assert!(header.contains("cpuPlacement=x3d"));
     assert!(header.contains("listPriority=on"));

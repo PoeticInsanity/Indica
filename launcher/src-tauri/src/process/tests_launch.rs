@@ -935,6 +935,7 @@ fn every_key_prepare_command_sets_is_managed() {
     launch.kept_mips_mb = Some(1024);
     launch.dstorage_cache_gb = Some(4);
     launch.gpu_crash_diagnostics = true;
+    launch.slow_submit = true;
     let child = prepare_command(&config, &root, Kind::Play).unwrap();
     let set: Vec<String> = child
         .get_envs()
@@ -949,6 +950,7 @@ fn every_key_prepare_command_sets_is_managed() {
         "LARP_MIP_BIAS",
         "LARP_KEPT_MIPS_MB",
         "LARP_DSTORAGE_CACHE_GB",
+        "LARP_SLOW_SUBMIT_MS",
         "LARP_D3D12_DRED",
         "LARP_DUALSENSE",
         "LARP_DS_SDL",

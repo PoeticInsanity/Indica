@@ -122,6 +122,7 @@ pub struct LaunchOptions {
     pub mfg_unlocker: PathBuf,
     /// Indica 0.2.0 experiments/toggles (all opt-in; stock defaults unchanged).
     pub diag_enabled: bool,
+    pub slow_submit: bool,
     pub aniso16: bool,
     pub cpu_placement: String,
     pub list_priority: String,
@@ -207,6 +208,7 @@ impl Default for LaunchOptions {
             use_mfg_unlocker: true,
             mfg_unlocker: PathBuf::new(),
             diag_enabled: false,
+            slow_submit: false,
             aniso16: false,
             cpu_placement: "auto".into(),
             list_priority: "auto".into(),
