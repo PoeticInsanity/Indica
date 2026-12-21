@@ -368,13 +368,11 @@ internal static class App {
         if (args.Length == 1 && Shell.StartOptions.Contains(args[0])) { Shell.StartAs = args[0].Substring(2); args = new string[0]; }
         if (args.Length >= 2 && args[0] == "--stand-in-engine") return Checks.StandInEngine(args);
         if (args.Length == 1 && args[0] == "--rebar-probe") { try { return RebarProbe.Run(); } catch (Exception) { return 1; } }
-        if (!(args.Length == 2 && args[0] == "--self-test") && !(args.Length > 0 && args[0] == "--ui-demo")) KelvaroqImport.Run(Product.Roaming,Product.Local);
         Cli.Request cliRun = null;
         string[] cliArgs = null;
         if (args.Length > 0 && args[0] == "--cli") {
             Cli.AttachParent();
             Cli.Utf8Console();
-            foreach (string line in KelvaroqImport.Said) Console.Error.WriteLine(line);
             string usage;
             cliRun = Cli.Parse(args.Skip(1).ToArray(),out usage);
             Cli.AsJson = cliRun != null && cliRun.Json;
@@ -384,6 +382,9 @@ internal static class App {
             if (cliRun == null) { Cli.Fail(Cli.Usage,null,usage,usage.StartsWith("unknown command",StringComparison.Ordinal) ? "usage.unknown-command" : "usage.bad-argument"); Cli.Out(Cli.HelpLine()); return Cli.Usage; }
             if (cliRun.Command == "help" || cliRun.Help) { Cli.Out(Cli.Help(cliRun.Lang ?? CliLanguage(),cliRun.Command == "help" ? cliRun.Words.FirstOrDefault() : cliRun.Command)); return Cli.Ok; }
             string cliHome;
+            KelvaroqImport.Run(Product.Roaming,Product.Local);
+            foreach (string line in KelvaroqImport.Said) Console.Error.WriteLine(line);
+            if (KelvaroqImport.Elsewhere) { Cli.Error("busy: Coroq is copying the library, saves and settings of Kelvaroq; run the command again in a minute","window_busy"); return Cli.Busy; }
             try { string unwritable; cliHome = Home(RoamingHome,out unwritable); }
             catch (Problem p) { return CliFailure(cliRun,p); }
             LogImport(cliHome);
@@ -439,6 +440,12 @@ internal static class App {
         string wanted = home, refused = null;
         try {
             if (!demo && !test) try { locale = new Locale(GraphicsSettings.LanguageIn(home) ?? "en"); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            if (!demo && !test && !dump && cliRun == null) {
+                Action<Action<long,long>> import = progress => KelvaroqImport.Run(Product.Roaming,Product.Local,progress,-1);
+                if (Product.TestHeadless) import(null);
+                else ImportWindow.Run(() => new Locale(GraphicsSettings.LanguageIn(RoamingHome)),Shell.SystemDark(),import,() => KelvaroqImport.Stopped = true);
+                if (KelvaroqImport.Stopped) return 0;
+            }
             if (!demo && !test && !dump) home = Home(home,out refused);
             if (!demo && !test) LogImport(home);
             if (dump) {

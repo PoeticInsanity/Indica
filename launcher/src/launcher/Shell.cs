@@ -81,7 +81,7 @@ internal sealed partial class Shell : Window {
                 Toast(T("updatedTitle",Product.Version),T("updatedBody"),"success",whatsNew);
             };
         }
-        if (!demo && CliRun == null && KelvaroqImport.Imported) Loaded += delegate { Toast(T("kelvaroqImportTitle"),T("kelvaroqImport"),"success"); };
+        if (!demo && CliRun == null) Loaded += delegate { Guard(ImportSaid); };
         if (!demo) {
             Guard(MoveFormerFolders);
             Guard(CacheTidy);
@@ -1658,6 +1658,12 @@ internal sealed partial class Shell : Window {
     void RepairEngine() {
         if (demo || working) return;
         Toast(T("repairTitle"),T("repairUnavailable"),"error",null,true);
+    }
+    void ImportSaid() {
+        var trouble = KelvaroqImport.Trouble;
+        bool open = trouble != null && trouble.Message == "kelvaroqImportOpen";
+        if (trouble != null && (!open || prefs.library.Count == 0)) Toast(T("kelvaroqImportTitle"),locale.Error(trouble),open ? "info" : "error",null,true);
+        else if (trouble == null && KelvaroqImport.Library) Toast(T("kelvaroqImportTitle"),T("kelvaroqImport"),"success");
     }
     void UpdateOnStart() {
         if (demo) return;

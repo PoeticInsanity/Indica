@@ -4069,6 +4069,7 @@ internal static class Checks {
         FormerPut(Path.Combine(fromLocal,"updates","update.json"),"{}");
         FormerPut(Path.Combine(to,"settings"),"mine");
         KelvaroqImport.Imported = false; KelvaroqImport.Said.Clear();
+        KelvaroqImport.Playing = () => false;
         KelvaroqImport.Run(roaming,local);
         Check(KelvaroqImport.Imported && File.ReadAllText(Path.Combine(to,"settings")) == "mine" && File.ReadAllText(Path.Combine(to,"games","a.json")) == "game"
             && File.ReadAllText(Path.Combine(toLocal,slot)) == "save-1");
@@ -4869,6 +4870,9 @@ internal static class Checks {
             case "formerMove":
                 FormerFoldersChecks(root);
                 KelvaroqImportChecks(root);
+                break;
+            case "kelvaroqImport":
+                Coroq.KelvaroqImportChecks.Run(root);
                 break;
             case "streamFloor":
                 StreamFloorChecks(root,home,p);

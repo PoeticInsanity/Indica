@@ -57,6 +57,11 @@ internal static class Files {
             }
         }
     }
+    internal static bool DiskFull(Exception e) { int code = e.HResult & 0xFFFF; return e is IOException && (code == 0x70 || code == 0x27); }
+    internal static void Settle(string path) {
+        try { using (var stream = new FileStream(path,FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite | FileShare.Delete)) stream.Flush(true); }
+        catch (IOException) {} catch (UnauthorizedAccessException) {}
+    }
     internal static string ReadOptional(string file,int limit) {
         try {
             using (var stream = File.OpenRead(file)) {
