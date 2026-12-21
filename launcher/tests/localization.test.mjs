@@ -12,7 +12,9 @@ import {
 } from '../src/controls.ts'
 import { getLanguage, LAUNCHER_LANGUAGES, setLanguage, systemLocale, t } from '../src/i18n.ts'
 import { PALETTE_PRESETS } from '../src/palette.ts'
-import { bindingConflicts } from '../src/pages/settings/bindings.ts'
+import {
+  bindingConflicts, detectKeyboardScheme, schemeBaseFor, schemeDiff, schemeIds, schemeKeysFor, schemeLabel,
+} from '../src/pages/settings/bindings.ts'
 import { settingCopy } from '../src/pages/settings/copy.ts'
 import { ShaderStats } from '../src/shaderStats.ts'
 
@@ -1013,12 +1015,14 @@ test('trigger hints keep the correct pressure shortcuts in every language', asyn
 
 function keyboardFixture() {
   const functions = statements.filter(node =>
-    ts.isFunctionDeclaration(node) && ['renderBindingSwitch', 'renderKeybindsTab'].includes(node.name?.text))
+    ts.isFunctionDeclaration(node) && ['renderBindingSwitch', 'renderKeybindsTab', 'renderSchemePanel', 'formatSchemeKeys', 'formatKeyLabel'].includes(node.name?.text))
   const state = {
     bindingsLoading: false, bindingsSource: undefined, bindingsState: { keys: {}, aimSensitivity: 0.0015, sensitivity: 0.135 },
     bindingConflicts, autoPadLayoutControl, keybindGroups, boot: { singleKeyActions: [] }, capturingBind: null, lookKeysOpen: false,
     promptStyleOptions, autoCenterOptions, sprintModeOptions, icons: {}, dualsenseFields: [], renderFieldByKey: () => '',
     t, tx: (...args) => esc(t(...args)), esc, renderSwitch, renderChoices,
+    detectKeyboardScheme, schemeBaseFor, schemeDiff, schemeIds, schemeKeysFor, schemeLabel, schemeRecord: () => ({}),
+    bindingsSchemeBase: undefined, bindingsSchemePreview: undefined,
   }
   runInNewContext(launcherScript(functions.map(node => node.getText()).join('\n')), state)
   return state
@@ -1090,12 +1094,12 @@ test('aircraft bindings match F10 defaults and have translated controls', async 
     assert.equal(html.match(new RegExp(`data-row-key="${key}"`, 'g'))?.length, 1, key)
   }
   for (const [key, pad, binding] of [
-    ['AircraftPitchForward', 'LS Up', 'Shift'],
-    ['AircraftPitchBack', 'LS Down', 'Ctrl'],
+    ['AircraftPitchForward', 'LS Up', 'Num8'],
+    ['AircraftPitchBack', 'LS Down', 'Num5'],
     ['AircraftGear', 'LS', 'G'],
-    ['AircraftRollLeft', 'LS Left', 'none'],
-    ['AircraftRollRight', 'LS Right', 'none'],
-    ['AircraftFire', 'Air RB', 'none'],
+    ['AircraftRollLeft', 'LS Left', 'Num4'],
+    ['AircraftRollRight', 'LS Right', 'Num6'],
+    ['AircraftFire', 'Air RB', 'Mouse1'],
   ]) {
     const rows = aircraft.filter(action => action.key === key)
     assert.equal(rows.length, 1, key)

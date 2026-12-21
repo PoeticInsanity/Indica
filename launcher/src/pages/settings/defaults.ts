@@ -10,7 +10,7 @@ import { applyUiScale, readUiScale, writeUiScale } from '../../scale'
 import { state } from '../../state'
 import { views } from '../../views'
 import { persistBindings, refreshBindings } from '../keybinds'
-import { bindingDefaults, bindingChanged, resetBinding } from './bindings'
+import { bindingDefaults, bindingChanged, resetBinding, schemeBaseFor, schemeKeysFor } from './bindings'
 import { settingsSections, type Section } from './sections'
 
 export function changedSettings(sections: Section[]): Set<string> {
@@ -18,7 +18,10 @@ export function changedSettings(sections: Section[]): Set<string> {
   for (const section of sections) {
     for (const key of section.keys) {
       if (section.id === 'keybinds' || Object.hasOwn(bindingDefaults, key)) {
-        if (state.bindingsState && bindingChanged(state.bindingsState, key)) changed.add(key)
+        if (state.bindingsState) {
+          const base = Object.hasOwn(bindingDefaults, key) ? undefined : schemeKeysFor(schemeBaseFor(state.bindingsState.keys, state.bindingsSchemeBase))
+          if (bindingChanged(state.bindingsState, key, base)) changed.add(key)
+        }
       } else if (key.startsWith('runner-') && state.config.linux) {
         const id = key.slice(7) as Pin
         if (state.config.linux.pins[id] !== state.boot.platform.defaultPins?.[id]) changed.add(key)
@@ -84,7 +87,10 @@ export async function resetActiveSettingsTab(hooks: ResetHooks): Promise<void> {
       }
       return
     }
-    for (const key of section.keys) resetBinding(state.bindingsState, key)
+    const base = schemeBaseFor(state.bindingsState.keys, state.bindingsSchemeBase)
+    state.bindingsState.keys = schemeKeysFor(base)
+    state.bindingsSchemeBase = base
+    state.bindingsSchemePreview = undefined
     await persistBindings(t('Keybinds reset'))
     views.drawSettingsTabContent()
     return
@@ -120,7 +126,7 @@ export async function resetActiveSettingsTab(hooks: ResetHooks): Promise<void> {
     }
   }
   const label = t('{0} reset', t(section.label))
-  const writes: Promise<void>[] = [flushSettingWrites(label)]
+  const writes: Promise<unknown>[] = [flushSettingWrites(label)]
   if (launchChanged) writes.push(saveConfig(label))
   if (bindingsChanged) writes.push(persistBindings(label))
   views.drawSettingsTabContent()
@@ -151,7 +157,8 @@ export async function resetSetting(key: string, hooks: ResetHooks): Promise<void
     views.renderPane()
     await saveConfig(t('Color Theme'))
   } else if (state.bindingsState) {
-    resetBinding(state.bindingsState, key)
+    const base = Object.hasOwn(bindingDefaults, key) ? undefined : schemeKeysFor(schemeBaseFor(state.bindingsState.keys, state.bindingsSchemeBase))
+    resetBinding(state.bindingsState, key, base)
     void persistBindings(t('Keybind saved'))
   }
   views.drawSettingsTabContent()

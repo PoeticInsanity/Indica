@@ -1,5 +1,8 @@
 import { renderSubviewLink } from './settings/links'
-import { bindingConflicts } from './settings/bindings'
+import {
+  bindingConflicts, canonicalKey, detectKeyboardScheme, schemeBaseFor, schemeDiff, schemeIds, schemeKeysFor, schemeLabel,
+  type SchemeId, type SchemeStatus,
+} from './settings/bindings'
 import { backendText } from '../backend-text'
 import {
   autoCenterOptions,
@@ -150,6 +153,165 @@ function mouseButtonToToken(button: number): string | null {
   }
 }
 
+const SCHEME_STORE_KEY = 'larp-kbm-schemes-v1'
+
+type SchemeSnapshot = { keys: Bindings['keys']; base: SchemeId }
+type SchemeRecord = { base?: SchemeId; snapshot?: SchemeSnapshot }
+type SchemeStore = Record<string, SchemeRecord>
+
+// Scheme memory (the base a Custom layout was edited from, and the previous
+// custom layout) is scoped to the bindings file and never written into the INI.
+function schemeStore(): SchemeStore {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(SCHEME_STORE_KEY) : null
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed as SchemeStore : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeSchemeStore(store: SchemeStore): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(SCHEME_STORE_KEY, JSON.stringify(store))
+  } catch { /* session only */ }
+}
+
+function schemePath(): string {
+  return state.bindingsSource?.path || ''
+}
+
+function schemeRecord(): SchemeRecord {
+  return schemeStore()[schemePath()] ?? {}
+}
+
+function rememberSchemeBaseBeforeEdit(): void {
+  if (!state.bindingsState) return
+  const status = detectKeyboardScheme(state.bindingsState.keys)
+  const path = schemePath()
+  const base: SchemeId = status === 'classic' || status === 'modern' ? status : schemeBaseFor(state.bindingsState.keys, state.bindingsSchemeBase)
+  state.bindingsSchemePreview = undefined
+  if (!path) return
+  const store = schemeStore()
+  const record = store[path] ?? {}
+  if (record.base === base) return
+  store[path] = { ...record, base }
+  writeSchemeStore(store)
+  state.bindingsSchemeBase = base
+}
+
+function formatSchemeKeys(tokens: string[]): string {
+  if (!tokens.length) return tx('Unbound')
+  return tokens.map(formatKeyLabel).join(' / ')
+}
+
+function renderSchemePanel(b: Bindings): string {
+  const status = detectKeyboardScheme(b.keys)
+  const record = schemeRecord()
+  const remembered = record.base ?? state.bindingsSchemeBase
+  const base = schemeBaseFor(b.keys, remembered)
+  const statusLabel = status === 'custom'
+    ? tx('Custom (based on {0})', tx(schemeLabel(base)))
+    : tx(schemeLabel(status))
+  const preview = state.bindingsSchemePreview
+  const labels = new Map(keybindGroups.flatMap(group => group.actions.map(action => [action.key, action.label] as const)))
+  const choices = schemeIds.map(id => {
+    const pending = preview === id
+    const current = status === id
+    return `<button type="button" class="btn sm${pending ? ' active' : ''}" data-kb-scheme="${id}" aria-pressed="${pending || current}">${tx(schemeLabel(id))}</button>`
+  }).join('')
+  let previewHtml = ''
+  if (preview) {
+    const diff = schemeDiff(b.keys, preview)
+    const rows = diff.slice(0, 8).map(({ action, from, to }) => {
+      const label = labels.get(action)
+      return `<li><span class="kb-scheme-action">${esc(label ? t(label) : action)}</span>: <bdi>${esc(formatSchemeKeys(from))}</bdi> → <bdi>${esc(formatSchemeKeys(to))}</bdi></li>`
+    }).join('')
+    const more = diff.length > 8 ? `<li>${tx('and {0} more', String(diff.length - 8))}</li>` : ''
+    previewHtml = `<div class="setting-row kb-scheme-preview" data-row-key="kbmSchemePreview">
+      <div class="setting-info">
+        <div class="setting-label-row"><span class="setting-label">${tx('Changes from your current layout')}</span><span class="kb-pad-tag">${tx(schemeLabel(preview))}</span></div>
+        ${diff.length
+          ? `<ul class="kb-scheme-diff">${rows}${more}</ul><p class="setting-desc">${tx('Keys change only after you press Apply.')}</p>`
+          : `<p class="setting-desc">${tx('No key differences.')}</p>`}
+      </div>
+      <div class="setting-control-cell">
+        <div class="kb-scheme-actions">
+          ${diff.length ? `<button type="button" class="btn sm primary" data-kb-scheme-apply="1">${tx('Apply')}</button>` : ''}
+          <button type="button" class="btn sm ghost" data-kb-scheme-cancel="1">${tx('Cancel')}</button>
+        </div>
+      </div>
+    </div>`
+  }
+  const snapshotHtml = record.snapshot
+    ? `<div class="setting-row" data-row-key="kbmSchemeSnapshot">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Restore previous custom layout')}</span></div>
+          <p class="setting-desc">${tx('The custom layout you had before switching is saved for this bindings file.')}</p>
+        </div>
+        <div class="setting-control-cell">
+          <button type="button" class="btn sm ghost" data-kb-restore-custom="1">${tx('Restore')}</button>
+        </div>
+      </div>`
+    : ''
+  return `<div class="adv-section" id="kb-scheme" data-row-key="kbmScheme">
+    <h3 class="adv-section-title">${tx('Keyboard & Mouse Scheme')}</h3>
+    <div class="flat-rows">
+      <div class="setting-row" data-row-key="kbmScheme">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Keyboard & Mouse Scheme')}</span><span class="kb-pad-tag">${statusLabel}</span></div>
+          <p class="setting-desc">${tx('Classic matches GTA V on PC. Modern keeps the original VODKA layout.')}</p>
+        </div>
+        <div class="setting-control-cell">
+          <div class="kb-pills" role="group" aria-label="${tx('Keyboard & Mouse Scheme')}">${choices}</div>
+        </div>
+      </div>
+      ${previewHtml}
+      ${snapshotHtml}
+      <div class="setting-row" data-row-key="kbmResetScheme">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Reset scheme')}</span></div>
+          <p class="setting-desc">${tx('Restores {0} keys only. Mouse, camera and controller settings stay as they are.', tx(schemeLabel(base)))}</p>
+        </div>
+        <div class="setting-control-cell">
+          <button type="button" class="btn sm ghost" data-kb-reset-scheme="1">${tx('Reset scheme')}</button>
+        </div>
+      </div>
+      <div class="setting-row" data-row-key="kbmFactoryReset">
+        <div class="setting-info">
+          <div class="setting-label-row"><span class="setting-label">${tx('Factory reset (Classic)')}</span></div>
+          <p class="setting-desc">${tx('Restores the Classic keys and every default mouse, camera and controller binding preference.')}</p>
+        </div>
+        <div class="setting-control-cell">
+          <button type="button" class="btn sm ghost" data-kb-factory-reset="1">${tx('Factory reset')}</button>
+        </div>
+      </div>
+    </div>
+  </div>`
+}
+
+function confirmFactoryReset(): Promise<boolean> {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'version-picker reset-section-dialog'
+  dialog.setAttribute('aria-labelledby', 'reset-heading')
+  dialog.innerHTML = `<form method="dialog">
+    <h2 id="reset-heading">${tx('Factory reset keyboard and mouse settings?')}</h2>
+    <p>${tx('This restores the Classic keyboard layout and default mouse, camera and controller binding preferences. Other launcher settings are kept.')}</p>
+    <div class="version-actions">
+      <button type="submit" value="cancel" class="btn" autofocus>${tx('Cancel')}</button>
+      <button type="submit" value="reset" class="btn primary">${tx('Factory reset')}</button>
+    </div>
+  </form>`
+  document.body.append(dialog)
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      dialog.remove()
+      resolve(dialog.returnValue === 'reset')
+    }, { once: true })
+    dialog.showModal()
+  })
+}
+
 function bindingPaths() {
   const { bindings, gameDir, dataDir } = state.config.paths
   return { bindingsPath: bindings, gameDir, dataDir }
@@ -159,6 +321,8 @@ function applyBindings(payload: BindingsPayload): void {
   state.bindingsState = payload.bindings ?? undefined
   state.bindingsSource = payload.source
   state.bindingsError = payload.error ?? undefined
+  state.bindingsSchemePreview = undefined
+  state.bindingsSchemeBase = schemeRecord().base
 }
 
 async function refreshBindings(notify = false): Promise<void> {
@@ -195,10 +359,10 @@ async function refreshBindings(notify = false): Promise<void> {
 
 // Both saves and resets replace the whole file. Serialize immutable snapshots
 // and ignore stale responses so older edits cannot win on disk or on screen.
-function persistBindings(label = t('Saved'), reset = false): Promise<void> {
+function persistBindings(label = t('Saved'), reset = false): Promise<boolean> {
   window.clearTimeout(state.bindingsSaveTimer)
   state.bindingsSaveTimer = undefined
-  if (!state.bindingsSource || (!state.bindingsState && !reset)) return state.bindingsQueue
+  if (!state.bindingsSource || (!state.bindingsState && !reset)) return state.bindingsQueue.then(() => false)
   // Queued edits from the same load share the last successfully written
   // revision. A reload starts a new chain and cannot retarget an older edit.
   const expected = state.bindingsSource
@@ -214,12 +378,12 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
   state.saveError = undefined
   state.savingCount++
   updateSyncPill()
-  state.bindingsQueue = state.bindingsQueue.then(async () => {
+  const task = state.bindingsQueue.then(async (): Promise<boolean> => {
     const payload = reset
       ? await invoke<BindingsPayload>('reset_bindings', { ...paths, expected })
       : await invoke<BindingsPayload>('save_bindings', { ...paths, expected, bindings: snapshot })
     Object.assign(expected, payload.source)
-    if (revision !== state.bindingsRevision) return
+    if (revision !== state.bindingsRevision) return false
     applyBindings(payload)
     // A first save may have fallen back to the data folder. Update the label
     // without redrawing the active controls while the player is editing.
@@ -232,8 +396,9 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
       else if (state.tab === 'Settings') views.syncSettingsCounts()
     }
     if (revision === state.bindingsRevision) flashSaved(label)
+    return true
   }).catch(error => {
-    if (revision !== state.bindingsRevision) return
+    if (revision !== state.bindingsRevision) return false
     if (error === 'bindings-changed') {
       state.bindingsState = undefined
       state.bindingsSource = undefined
@@ -241,10 +406,11 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
       state.bindingsError = t('Bindings changed on disk. Your edit was not saved. Reload and try again.')
       reportSaveFailure(state.bindingsError)
       if (!reset && state.tab === 'Settings') views.drawSettingsTabContent()
-      return
+      return false
     }
     state.bindingsError = error instanceof Error ? error.message : String(error)
     reportSaveFailure(error)
+    return false
   }).finally(() => {
     state.savingCount = Math.max(0, state.savingCount - 1)
     updateSyncPill()
@@ -253,7 +419,139 @@ function persistBindings(label = t('Saved'), reset = false): Promise<void> {
       if (state.tab === 'Settings') views.drawSettingsTabContent()
     }
   })
-  return state.bindingsQueue
+  state.bindingsQueue = task.then(() => undefined, () => undefined)
+  return task
+}
+
+function restoreSchemeStore(path: string, previous: SchemeRecord | undefined): void {
+  if (!path) return
+  const store = schemeStore()
+  if (previous === undefined) delete store[path]
+  else store[path] = previous
+  writeSchemeStore(store)
+}
+
+// Applies a preset's keyboard mappings only, after an explicit Apply. The
+// previous custom layout is snapshotted first; other bindings settings stay.
+async function applyKeyboardScheme(): Promise<void> {
+  const scheme = state.bindingsSchemePreview
+  if (!scheme || !state.bindingsState || !state.bindingsSource) return
+  const status = detectKeyboardScheme(state.bindingsState.keys)
+  if (status === scheme) {
+    state.bindingsSchemePreview = undefined
+    views.drawSettingsTabContent()
+    return
+  }
+  const path = schemePath()
+  const store = schemeStore()
+  const previousStore = store[path] === undefined ? undefined : structuredClone(store[path])
+  const previousBase = state.bindingsSchemeBase
+  const previousKeys = structuredClone(state.bindingsState.keys)
+  const record: SchemeRecord = { ...(store[path] ?? {}), base: scheme }
+  if (status === 'custom' && path) {
+    record.snapshot = { keys: structuredClone(state.bindingsState.keys), base: schemeBaseFor(state.bindingsState.keys, previousStore?.base ?? previousBase) }
+  }
+  if (path) { store[path] = record; writeSchemeStore(store) }
+  state.bindingsSchemeBase = scheme
+  state.bindingsSchemePreview = undefined
+  state.bindingsState.keys = schemeKeysFor(scheme)
+  views.drawSettingsTabContent()
+  const ok = await persistBindings(t('Keyboard scheme applied'))
+  if (!ok) {
+    restoreSchemeStore(path, previousStore)
+    state.bindingsSchemeBase = previousBase
+    if (state.bindingsState) {
+      state.bindingsState.keys = previousKeys
+      views.drawSettingsTabContent()
+    }
+  }
+}
+
+// Restores the custom layout saved when the user switched to a preset.
+async function restoreCustomLayout(): Promise<void> {
+  if (!state.bindingsState || !state.bindingsSource) return
+  const path = schemePath()
+  const store = schemeStore()
+  const snapshot = path ? store[path]?.snapshot : undefined
+  if (!snapshot) return
+  const previousStore = structuredClone(store)
+  const previousBase = state.bindingsSchemeBase
+  const previousKeys = structuredClone(state.bindingsState.keys)
+  state.bindingsSchemeBase = snapshot.base
+  state.bindingsSchemePreview = undefined
+  const record: SchemeRecord = { ...store[path], base: snapshot.base }
+  delete record.snapshot
+  store[path] = record
+  writeSchemeStore(store)
+  state.bindingsState.keys = structuredClone(snapshot.keys)
+  views.drawSettingsTabContent()
+  const ok = await persistBindings(t('Keyboard scheme applied'))
+  if (!ok) {
+    writeSchemeStore(previousStore)
+    state.bindingsSchemeBase = previousBase
+    if (state.bindingsState) {
+      state.bindingsState.keys = previousKeys
+      views.drawSettingsTabContent()
+    }
+  }
+}
+
+// Restores the current base scheme's keyboard mappings only.
+async function resetKeyboardScheme(): Promise<void> {
+  if (!state.bindingsState || !state.bindingsSource) return
+  const path = schemePath()
+  const store = schemeStore()
+  const status = detectKeyboardScheme(state.bindingsState.keys)
+  const base = schemeBaseFor(state.bindingsState.keys, state.bindingsSchemeBase ?? (path ? store[path]?.base : undefined))
+  const previousStore = store[path] === undefined ? undefined : structuredClone(store[path])
+  const previousBase = state.bindingsSchemeBase
+  const previousKeys = structuredClone(state.bindingsState.keys)
+  if (status === base) {
+    state.bindingsSchemePreview = undefined
+    views.drawSettingsTabContent()
+    return
+  }
+  const record: SchemeRecord = { ...(store[path] ?? {}), base }
+  if (status === 'custom' && path) {
+    record.snapshot = { keys: structuredClone(state.bindingsState.keys), base: schemeBaseFor(state.bindingsState.keys, previousBase) }
+  }
+  if (path) { store[path] = record; writeSchemeStore(store) }
+  state.bindingsSchemeBase = base
+  state.bindingsSchemePreview = undefined
+  state.bindingsState.keys = schemeKeysFor(base)
+  views.drawSettingsTabContent()
+  const ok = await persistBindings(t('Keyboard scheme applied'))
+  if (!ok) {
+    restoreSchemeStore(path, previousStore)
+    state.bindingsSchemeBase = previousBase
+    if (state.bindingsState) {
+      state.bindingsState.keys = previousKeys
+      views.drawSettingsTabContent()
+    }
+  }
+}
+
+// Full factory reset: Classic keys plus every default binding preference,
+// keeping Enabled and unrelated launcher settings. Distinct from Reset scheme.
+async function factoryResetBindings(): Promise<void> {
+  if (!state.bindingsSource || state.bindingsLoading) return
+  if (!await confirmFactoryReset()) return
+  const path = schemePath()
+  const previousStore = path && schemeStore()[path] !== undefined ? structuredClone(schemeStore()[path]) : undefined
+  const previousBase = state.bindingsSchemeBase
+  const previousBindings = state.bindingsState ? structuredClone(state.bindingsState) : undefined
+  state.bindingsSchemePreview = undefined
+  restoreSchemeStore(path, undefined)
+  state.bindingsSchemeBase = undefined
+  const ok = await persistBindings(t('Keybinds reset'), true)
+  if (!ok) {
+    restoreSchemeStore(path, previousStore)
+    state.bindingsSchemeBase = previousBase
+    // A generic write failure keeps the loaded source; restore the previous view.
+    // bindings-changed already cleared the stale draft for an explicit Reload.
+    if (previousBindings && state.bindingsSource) state.bindingsState = previousBindings
+    views.drawSettingsTabContent()
+  }
 }
 
 function scheduleBindingsSave(label = t('Saved'), delay = 180): void {
@@ -277,6 +575,7 @@ function commitCapturedKey(token: string): void {
     views.drawSettingsTabContent()
     return
   }
+  rememberSchemeBaseBeforeEdit()
   if (index === null) {
     if (existingIdx === -1) current.push(token)
   } else if (existingIdx !== -1 && existingIdx !== index) {
@@ -400,7 +699,7 @@ function renderKeybindsTab(bindingsOnly = true): string {
           <div class="flat-rows">
             ${hasAircraft ? renderBindingSwitch('aircraftBumperYaw',
               'Aircraft Bumper Yaw',
-              'Classic PC flight layout for keyboard, Xbox and DualSense. Controller remapping requires Extra PC keys.') : ''}
+              'Controller flight remap: Xbox LB/RB or DualSense L1/R1 yaw, hold X or Square for the weapon wheel, A or Cross fires. Keyboard flight keys work without it.') : ''}
             ${hasAircraft ? renderBindingSwitch('aircraftTenkeyless',
               'Aircraft Tenkeyless',
               'While piloting, use keyboard look keys for pitch and roll (I/K and J/L by default).') : ''}
@@ -427,6 +726,7 @@ function renderKeybindsTab(bindingsOnly = true): string {
       </button>
     </div>
 
+    ${renderSchemePanel(b)}
     ${groupsHtml}`
 
   return `${disabledNotice}<div class="adv-section">
@@ -519,7 +819,24 @@ function renderKeybindsTab(bindingsOnly = true): string {
 }
 
 function handleBindingClick(button: HTMLButtonElement): boolean {
-  if (button.dataset.kbCancel) {
+  if (button.dataset.kbScheme) {
+    const scheme = button.dataset.kbScheme as SchemeId
+    if (schemeIds.includes(scheme)) {
+      state.bindingsSchemePreview = scheme
+      views.drawSettingsTabContent()
+    }
+  } else if (button.dataset.kbSchemeCancel) {
+    state.bindingsSchemePreview = undefined
+    views.drawSettingsTabContent()
+  } else if (button.dataset.kbSchemeApply) {
+    void applyKeyboardScheme()
+  } else if (button.dataset.kbRestoreCustom) {
+    void restoreCustomLayout()
+  } else if (button.dataset.kbResetScheme) {
+    void resetKeyboardScheme()
+  } else if (button.dataset.kbFactoryReset) {
+    void factoryResetBindings()
+  } else if (button.dataset.kbCancel) {
     state.capturingBind = null
     views.drawSettingsTabContent()
   } else if (button.dataset.kbBindEsc) {
@@ -534,6 +851,7 @@ function handleBindingClick(button: HTMLButtonElement): boolean {
     const idx = Number.parseInt(button.dataset.kbIndex, 10)
     const list = [...(state.bindingsState.keys[action] ?? [])]
     if (idx >= 0 && idx < list.length) {
+      rememberSchemeBaseBeforeEdit()
       list.splice(idx, 1)
       state.bindingsState.keys[action] = list
       views.drawSettingsTabContent()
@@ -622,8 +940,10 @@ function handleBindingRange(target: HTMLInputElement): boolean {
 }
 
 export {
+  applyKeyboardScheme,
   commitCapturedKey,
   domKeyToToken,
+  factoryResetBindings,
   handleBindingChange,
   handleBindingClick,
   handleBindingRange,
@@ -631,4 +951,8 @@ export {
   persistBindings,
   refreshBindings,
   renderKeybindsTab,
+  renderSchemePanel,
+  resetKeyboardScheme,
+  restoreCustomLayout,
+  schemeRecord,
 }

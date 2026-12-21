@@ -145,7 +145,7 @@ impl Default for Bindings {
             ("LT", &["Mouse2"][..]),
             ("A", &["Shift", "Enter"][..]),
             ("B", &["R", "Backspace"][..]),
-            ("X", &["Space", "X"][..]),
+            ("X", &["Space"][..]),
             ("Y", &["F"][..]),
             ("LB", &["Tab"][..]),
             ("RB", &["Q", "Mouse5"][..]),
@@ -158,19 +158,19 @@ impl Default for Bindings {
             ("DpadLeft", &["Left"][..]),
             ("DpadRight", &["E", "Right"][..]),
             ("Headlights", &["H"][..]),
-            ("QuickThrow", &["G"][..]),
+            ("QuickThrow", &["T"][..]),
             ("SwitchShoulder", &["X"][..]),
             ("Dive", &["Ctrl"][..]),
             ("VehicleAim", &["Mouse2"][..]),
-            ("Horn", &["N"][..]),
+            ("Horn", &["G"][..]),
             ("Handbrake", &["Space"][..]),
-            ("AircraftYawLeft", &["Q"][..]),
-            ("AircraftYawRight", &["E"][..]),
-            ("AircraftRollLeft", &[][..]),
-            ("AircraftRollRight", &[][..]),
-            ("AircraftFire", &[][..]),
-            ("AircraftPitchForward", &["Shift"][..]),
-            ("AircraftPitchBack", &["Ctrl"][..]),
+            ("AircraftYawLeft", &["A"][..]),
+            ("AircraftYawRight", &["D"][..]),
+            ("AircraftRollLeft", &["Num4"][..]),
+            ("AircraftRollRight", &["Num6"][..]),
+            ("AircraftFire", &["Mouse1"][..]),
+            ("AircraftPitchForward", &["Num8"][..]),
+            ("AircraftPitchBack", &["Num5"][..]),
             ("AircraftGear", &["G"][..]),
             ("Focus", &["CapsLock", "Mouse4"][..]),
             ("RightStickMouse", &["Alt"][..]),
@@ -653,16 +653,18 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         return Ok(b);
     }
     // Backfill newly added native/vehicle/minigame action defaults when reading
-    // an older bindings.ini that never specified them.
-    // Existing files can already use N for a different action. Keep that
-    // key and serialize Horn = none instead of masking it on the next save.
-    let active = |action: &str| b.aircraft_bumper_yaw
-        || !matches!(action, "AircraftRollLeft" | "AircraftRollRight" | "AircraftFire");
-    let mut active_keys = b.keys.iter().filter(|(action, _)| active(action)).flat_map(|(_, keys)| keys);
-    let horn_key_taken = active_keys.clone().any(|key| key == "N" || key == "0x4E");
+    // an older bindings.ini that never specified them. Existing files keep their
+    // effective legacy behavior: aircraft lines they never had fall back to the
+    // legacy Q/E yaw, Shift/Ctrl pitch and unbound roll/fire pair instead of the
+    // new Classic defaults.
+    let legacy_file = !seen_actions.is_empty();
+    let active_keys = || b.keys.iter().filter(|(action, _)| action.as_str() != "AircraftGear").flat_map(|(_, keys)| keys);
+    // The game shares G between Horn and AircraftGear. Any other action (notably
+    // a legacy QuickThrow = G) keeps Horn unbound instead of masking it on save.
+    let horn_key_taken = active_keys().any(|key| key == "G" || key == "0x47");
     // The game reads a missing Focus line as CapsLock alone. Never add the
     // default file's Mouse4 to Focus when the file gives it to another action.
-    let focus_mouse_taken = active_keys.any(|key| key == "Mouse4" || key == "0x05");
+    let focus_mouse_taken = b.keys.iter().flat_map(|(_, keys)| keys).any(|key| key == "Mouse4" || key == "0x05");
     let pitch_explicit = seen_actions.contains("AircraftPitchForward") || seen_actions.contains("AircraftPitchBack");
     for &action in BACKFILL_ACTIONS {
         if pitch_explicit && matches!(action, "AircraftPitchForward" | "AircraftPitchBack") {
@@ -671,10 +673,16 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         if action == "Horn" && horn_key_taken {
             continue;
         }
-        if !seen_actions.contains(action)
-            && let Some(def_keys) = defaults.keys.get(action)
-        {
-            let mut keys = def_keys.clone();
+        if !seen_actions.contains(action) {
+            let mut keys: Vec<String> = if legacy_file
+                && let Some((_, list)) = LEGACY_AIRCRAFT_KEYS.iter().find(|(name, _)| *name == action)
+            {
+                list.iter().map(|key| (*key).to_owned()).collect()
+            } else if let Some(def_keys) = defaults.keys.get(action) {
+                def_keys.clone()
+            } else {
+                continue;
+            };
             if action == "Focus" && focus_mouse_taken {
                 keys.retain(|key| key != "Mouse4");
             }
@@ -682,26 +690,53 @@ fn parse_with_extras(text: &str, mut keep: impl FnMut(&str)) -> Result<Bindings>
         }
     }
     // Match runtime migration before an unrelated launcher edit can persist
-    // an implicit choice. A missing Focus line is CapsLock alone in game.
+    // an implicit choice. Both the Classic defaults and the legacy VODKA layout
+    // count as stock, so existing default files stay in automatic layout mode.
     if !explicit_layout && !seen_actions.is_empty() {
-        b.auto_pad_layout = seen_actions.contains("Focus") && defaults.keys.iter().all(|(action, stock)| {
-            if !active(action) {
-                return true;
-            }
-            let mut effective = Vec::new();
-            for key in &b.keys[action] {
-                let key = stock_key_name(key);
-                if !effective.contains(&key) {
-                    effective.push(key);
+        let matches = |stock: &BTreeMap<String, Vec<String>>| {
+            defaults.keys.keys().all(|action| {
+                let mut effective = Vec::new();
+                for key in &b.keys[action] {
+                    let key = stock_key_name(key);
+                    if !effective.contains(&key) {
+                        effective.push(key);
+                    }
+                    if SINGLE_KEY_ACTIONS.contains(&action.as_str()) {
+                        break;
+                    }
                 }
-                if SINGLE_KEY_ACTIONS.contains(&action.as_str()) {
-                    break;
-                }
-            }
-            effective == *stock
-        });
+                effective == stock[action]
+            })
+        };
+        let legacy = legacy_layout_keys(&defaults.keys);
+        b.auto_pad_layout = seen_actions.contains("Focus") && (matches(&defaults.keys) || matches(&legacy));
     }
     Ok(b)
+}
+
+/// Legacy VODKA aircraft keys, used only to backfill an existing file that never
+/// had these lines so its effective keyboard flight behavior is unchanged.
+const LEGACY_AIRCRAFT_KEYS: [(&str, &[&str]); 7] = [
+    ("AircraftYawLeft", &["Q"]),
+    ("AircraftYawRight", &["E"]),
+    ("AircraftRollLeft", &[]),
+    ("AircraftRollRight", &[]),
+    ("AircraftFire", &[]),
+    ("AircraftPitchForward", &["Shift"]),
+    ("AircraftPitchBack", &["Ctrl"]),
+];
+
+/// The pre-Classic VODKA keyboard layout, derived from the Classic defaults so
+/// both stay in sync on every other action.
+fn legacy_layout_keys(classic: &BTreeMap<String, Vec<String>>) -> BTreeMap<String, Vec<String>> {
+    let mut keys = classic.clone();
+    for (action, list) in [("X", &["Space", "X"][..]), ("QuickThrow", &["G"][..]), ("Horn", &["N"][..])] {
+        keys.insert(action.to_owned(), list.iter().map(|key| (*key).to_owned()).collect());
+    }
+    for (action, list) in LEGACY_AIRCRAFT_KEYS {
+        keys.insert(action.to_owned(), list.iter().map(|key| (*key).to_owned()).collect());
+    }
+    keys
 }
 
 pub fn validate_and_normalize(mut b: Bindings) -> Result<Bindings> {
@@ -1017,30 +1052,179 @@ mod tests {
         assert!(reset(&path).unwrap().bindings.unwrap().auto_pad_layout);
     }
 
+    fn legacy_ini_text() -> String {
+        format_ini(&Bindings::default())
+            .replace("X = Space\n", "X = Space, X\n")
+            .replace("QuickThrow = T\n", "QuickThrow = G\n")
+            .replace("Horn = G\n", "Horn = N\n")
+            .replace("AircraftYawLeft = A\n", "AircraftYawLeft = Q\n")
+            .replace("AircraftYawRight = D\n", "AircraftYawRight = E\n")
+            .replace("AircraftFire = Mouse1\n", "AircraftFire = none\n")
+            .replace("AircraftPitchForward = Num8\n", "AircraftPitchForward = Shift\n")
+            .replace("AircraftPitchBack = Num5\n", "AircraftPitchBack = Ctrl\n")
+            .replace("AircraftRollLeft = Num4\n", "AircraftRollLeft = none\n")
+            .replace("AircraftRollRight = Num6\n", "AircraftRollRight = none\n")
+    }
+
     #[test]
     fn legacy_auto_layout_compares_keys_after_backfill_and_respects_explicit_choices() {
-        let legacy = format_ini(&Bindings::default()).lines()
-            .filter(|line| !["AutoPadLayout", "Horn", "AircraftPitch", "AircraftGear"]
-                .iter().any(|name| line.starts_with(name)))
+        // A file that records no AutoPadLayout may use either stock layout.
+        let classic = format_ini(&Bindings::default())
+            .lines()
+            .filter(|line| !line.starts_with("AutoPadLayout"))
+            .collect::<Vec<_>>().join("\n");
+        let classic_alias = classic.replace("Shift, Enter", "0x10, Return").replace("Ctrl", "Control")
+            .replace("MoveUp = W", "MoveUp = 0x57").replace("0.135", "0.2");
+        assert!(parse(&classic_alias).unwrap().auto_pad_layout);
+
+        // Legacy VODKA defaults without AutoPadLayout, pitching/rolling/firing lines
+        // omitted so the legacy backfill supplies Shift/Ctrl and none.
+        let legacy = legacy_ini_text()
+            .lines()
+            .filter(|line| {
+                !["AutoPadLayout", "AircraftPitch", "AircraftRoll", "AircraftFire"]
+                    .iter().any(|name| line.starts_with(name))
+            })
             .collect::<Vec<_>>().join("\n");
         let stock = legacy.replace("Shift, Enter", "0x10, Return").replace("Ctrl", "Control")
             .replace("MoveUp = W", "MoveUp = 0x57").replace("0.135", "0.2");
-        assert!(parse(&stock).unwrap().auto_pad_layout);
-        let dormant = parse(&format!("{stock}\nAircraftRollLeft = N\nAircraftRollRight = U\nAircraftFire = O")).unwrap();
-        assert!(dormant.auto_pad_layout);
-        assert_eq!(dormant.keys["Horn"], ["N"]);
+        let parsed = parse(&stock).unwrap();
+        assert!(parsed.auto_pad_layout, "{stock}");
+        assert_eq!(parsed.keys["AircraftPitchForward"], ["Shift"]);
+        assert_eq!(parsed.keys["AircraftPitchBack"], ["Ctrl"]);
+        assert!(parsed.keys["AircraftRollLeft"].is_empty());
+        assert!(parsed.keys["AircraftFire"].is_empty());
+        assert_eq!(parsed.keys["Horn"], ["N"]);
         assert!(!parse(&format!("{stock}\nAutoPadLayout = 0")).unwrap().auto_pad_layout);
+        assert!(!parse(&format!("{classic_alias}\nAutoPadLayout = 0")).unwrap().auto_pad_layout);
         for custom in [
+            classic.replace("B = R, Backspace", "B = C, Backspace"),
+            classic.replace("LS = Ctrl", "LS = none"),
+            classic.replace("MoveUp = W", "MoveUp = Z"),
+            classic.replace("SwitchShoulder = X", "SwitchShoulder = Z"),
             legacy.replace("B = R, Backspace", "B = C, Backspace"),
-            legacy.replace("LS = Ctrl", "LS = none"),
             legacy.replace("MoveUp = W", "MoveUp = Z"),
-            legacy.replace("SwitchShoulder = X", "SwitchShoulder = Z"),
             "A = Space\nB = Ctrl\nLS = Shift\nX = R".to_owned(),
         ] {
             assert!(!parse(&custom).unwrap().auto_pad_layout, "{custom}");
             assert!(!parse(&format!("{custom}\nAutoPadLayout = 0")).unwrap().auto_pad_layout);
             assert!(parse(&format!("{custom}\nauto_pad_layout = 1")).unwrap().auto_pad_layout);
         }
+    }
+
+    #[test]
+    fn legacy_vodka_defaults_load_without_changes_and_survive_unrelated_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        // A pre-change runtime file omits the roll/fire lines and AircraftBumperYaw.
+        let legacy = legacy_ini_text()
+            .lines()
+            .filter(|line| !["AircraftRoll", "AircraftFire"].iter().any(|name| line.starts_with(name)))
+            .collect::<Vec<_>>().join("\n");
+        fs::write(&path, &legacy).unwrap();
+        let loaded = load(&path).unwrap();
+        let b = loaded.bindings.unwrap();
+        assert_eq!(b.keys["X"], ["Space", "X"]);
+        assert_eq!(b.keys["QuickThrow"], ["G"]);
+        assert_eq!(b.keys["Horn"], ["N"]);
+        assert_eq!(b.keys["AircraftYawLeft"], ["Q"]);
+        assert_eq!(b.keys["AircraftYawRight"], ["E"]);
+        assert_eq!(b.keys["AircraftPitchForward"], ["Shift"]);
+        assert_eq!(b.keys["AircraftPitchBack"], ["Ctrl"]);
+        assert!(b.keys["AircraftRollLeft"].is_empty());
+        assert!(b.keys["AircraftRollRight"].is_empty());
+        assert!(b.keys["AircraftFire"].is_empty());
+        assert!(!b.aircraft_bumper_yaw);
+        // An unrelated edit saves the same effective layout (no Classic keys injected).
+        let mut edited = b.clone();
+        edited.sensitivity = 0.2;
+        edit(&path, &loaded.source, Some(edited)).unwrap();
+        let reloaded = load(&path).unwrap().bindings.unwrap();
+        assert_eq!(reloaded.keys, b.keys);
+        assert_eq!(reloaded.sensitivity, 0.2);
+        assert!(!reloaded.aircraft_bumper_yaw);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("AircraftBumperYaw"));
+        assert!(text.contains("AircraftRollLeft = none\n"));
+        assert!(text.contains("AircraftFire = none\n"));
+    }
+
+    #[test]
+    fn legacy_horn_and_quick_throw_backfill_rules() {
+        // Older files without Horn take G when free; another action on G keeps
+        // Horn unbound, while AircraftGear on G is aircraft-only and does not.
+        for (text, expected) in [
+            ("MoveUp = Z\n", "G"),
+            ("AircraftGear = G\n", "G"),
+            ("Y = N\n", "G"),
+            ("Y = G\n", ""),
+            ("Y = 0x47\n", ""),
+            ("QuickThrow = G\n", ""),
+            ("Headlights = G\n", ""),
+            ("A = Shift, G\n", ""),
+            ("Y = G\nHorn = P\n", "P"),
+            ("Y = G\nHorn = G\n", "G"),
+        ] {
+            let parsed = parse(text).unwrap();
+            let horn = parsed.keys["Horn"].join(",");
+            assert_eq!(horn, expected, "{text}");
+            if expected.is_empty() {
+                let saved = format_ini(&parsed);
+                assert!(saved.contains("\nHorn = none\n"), "{text}: {saved}");
+                assert_eq!(parse(&saved).unwrap().keys, parsed.keys, "{text}");
+            }
+        }
+        // Missing QuickThrow falls back to T; explicit old G is preserved.
+        assert_eq!(parse("MoveUp = Z\n").unwrap().keys["QuickThrow"], ["T"]);
+        assert_eq!(parse("QuickThrow = G\n").unwrap().keys["QuickThrow"], ["G"]);
+        // Legacy aircraft lines not present in the file stay legacy, not Classic.
+        let old = parse("MoveUp = Z\n").unwrap();
+        assert_eq!(old.keys["AircraftYawLeft"], ["Q"]);
+        assert_eq!(old.keys["AircraftYawRight"], ["E"]);
+        assert_eq!(old.keys["AircraftPitchForward"], ["Shift"]);
+        assert_eq!(old.keys["AircraftPitchBack"], ["Ctrl"]);
+        assert!(old.keys["AircraftRollLeft"].is_empty());
+        assert!(old.keys["AircraftFire"].is_empty());
+    }
+
+    #[test]
+    fn modern_layout_roundtrips_through_save_and_load_without_classic_backfill() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bindings.ini");
+        let defaults = Bindings::default();
+        let mut modern = defaults.clone();
+        modern.keys = legacy_layout_keys(&defaults.keys);
+        modern.aircraft_tenkeyless = true;
+        modern.sensitivity = 0.2;
+        fs::write(&path, format_ini(&modern)).unwrap();
+        let loaded = load(&path).unwrap().bindings.unwrap();
+        assert_eq!(loaded.keys, modern.keys);
+        assert_eq!(loaded.sensitivity, 0.2);
+        assert!(loaded.aircraft_tenkeyless);
+        assert!(!loaded.aircraft_bumper_yaw);
+        assert!(loaded.keys["AircraftRollLeft"].is_empty());
+        let text = fs::read_to_string(&path).unwrap();
+        for line in [
+            "X = Space, X\n", "QuickThrow = G\n", "Horn = N\n", "AircraftYawLeft = Q\n", "AircraftYawRight = E\n",
+            "AircraftPitchForward = Shift\n", "AircraftPitchBack = Ctrl\n", "AircraftRollLeft = none\n",
+            "AircraftRollRight = none\n", "AircraftFire = none\n",
+        ] {
+            assert!(text.contains(line), "{line}");
+        }
+        assert!(!text.contains("AircraftBumperYaw"));
+        // Saving through the normal launcher edit keeps Modern and unrelated preferences.
+        let payload = load(&path).unwrap();
+        let mut edited = payload.bindings.unwrap();
+        edited.invert_y = true;
+        let saved = edit(&path, &payload.source, Some(edited)).unwrap().bindings.unwrap();
+        assert_eq!(saved.keys, modern.keys);
+        let reloaded = load(&path).unwrap().bindings.unwrap();
+        assert_eq!(reloaded.keys, modern.keys);
+        assert!(reloaded.invert_y && reloaded.aircraft_tenkeyless && !reloaded.aircraft_bumper_yaw);
+        // A factory reset restores Classic defaults.
+        let reset = edit(&path, &load(&path).unwrap().source, None).unwrap().bindings.unwrap();
+        assert_eq!(reset.keys, defaults.keys);
+        assert!(!reset.aircraft_tenkeyless);
     }
 
     #[test]
@@ -1108,12 +1292,26 @@ mod tests {
     #[test]
     fn aircraft_defaults_match_legacy_files_and_custom_bindings_roundtrip() {
         let defaults = Bindings::default();
-        for b in [defaults, parse("MoveUp = Z\nMoveDown = S").unwrap()] {
-            assert_eq!(b.keys["AircraftPitchForward"], ["Shift"]);
-            assert_eq!(b.keys["AircraftPitchBack"], ["Ctrl"]);
-            assert_eq!(b.keys["AircraftGear"], ["G"]);
-            assert_eq!(parse(&format_ini(&b)).unwrap().keys, b.keys);
-        }
+        assert_eq!(defaults.keys["AircraftYawLeft"], ["A"]);
+        assert_eq!(defaults.keys["AircraftYawRight"], ["D"]);
+        assert_eq!(defaults.keys["AircraftPitchForward"], ["Num8"]);
+        assert_eq!(defaults.keys["AircraftPitchBack"], ["Num5"]);
+        assert_eq!(defaults.keys["AircraftRollLeft"], ["Num4"]);
+        assert_eq!(defaults.keys["AircraftRollRight"], ["Num6"]);
+        assert_eq!(defaults.keys["AircraftFire"], ["Mouse1"]);
+        assert_eq!(defaults.keys["AircraftGear"], ["G"]);
+        assert_eq!(parse(&format_ini(&defaults)).unwrap().keys, defaults.keys);
+        // A legacy partial file keeps the legacy aircraft controls instead of Classic's.
+        let legacy = parse("MoveUp = Z\nMoveDown = S").unwrap();
+        assert_eq!(legacy.keys["AircraftYawLeft"], ["Q"]);
+        assert_eq!(legacy.keys["AircraftYawRight"], ["E"]);
+        assert_eq!(legacy.keys["AircraftPitchForward"], ["Shift"]);
+        assert_eq!(legacy.keys["AircraftPitchBack"], ["Ctrl"]);
+        assert!(legacy.keys["AircraftRollLeft"].is_empty());
+        assert!(legacy.keys["AircraftRollRight"].is_empty());
+        assert!(legacy.keys["AircraftFire"].is_empty());
+        assert_eq!(legacy.keys["AircraftGear"], ["G"]);
+        assert_eq!(parse(&format_ini(&legacy)).unwrap().keys, legacy.keys);
         let custom = parse(
             "MoveUp = I, Z\nMoveDown = K\nAircraftPitchForward = Num8, LShift\nAircraftPitchForward = P\n\
              AircraftPitchBack = Num2\nLandingGear = P\naircraft_gear = Mouse5\nHorn = N",
@@ -1161,6 +1359,16 @@ mod tests {
         edit(&path, &source, Some(b)).unwrap();
         assert!(!fs::read_to_string(&path).unwrap().contains("AircraftBumperYaw"));
         assert!(!reset(&path).unwrap().bindings.unwrap().aircraft_bumper_yaw);
+        assert!(!load(&path).unwrap().bindings.unwrap().aircraft_bumper_yaw);
+        // An explicit off line loads off, stays off across an unrelated save, and
+        // never silently enables controller remapping.
+        fs::write(&path, "MoveLeft = A\nAircraftYawLeft = Q\nAircraftBumperYaw = 0\n").unwrap();
+        let payload = load(&path).unwrap();
+        let mut explicit = payload.bindings.unwrap();
+        assert!(!explicit.aircraft_bumper_yaw);
+        explicit.sensitivity = 0.2;
+        edit(&path, &payload.source, Some(explicit)).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("AircraftBumperYaw"));
         assert!(!load(&path).unwrap().bindings.unwrap().aircraft_bumper_yaw);
     }
 
@@ -1210,16 +1418,25 @@ mod tests {
     }
 
     #[test]
-    fn aircraft_overrides_default_to_unbound_and_can_be_cleared() {
+    fn aircraft_classic_extras_are_bound_by_default_and_can_be_cleared() {
         let actions = ["AircraftRollLeft", "AircraftRollRight", "AircraftFire"];
-        for b in [Bindings::default(), parse("MoveUp = Z").unwrap()] {
-            let text = format_ini(&b);
-            for action in actions {
-                assert!(b.keys[action].is_empty());
-                assert!(text.contains(&format!("{action} = none\n")));
-            }
-            assert_eq!(parse(&text).unwrap(), b);
+        let classic = Bindings::default();
+        let text = format_ini(&classic);
+        assert_eq!(classic.keys["AircraftRollLeft"], ["Num4"]);
+        assert_eq!(classic.keys["AircraftRollRight"], ["Num6"]);
+        assert_eq!(classic.keys["AircraftFire"], ["Mouse1"]);
+        assert!(text.contains("AircraftRollLeft = Num4\n"));
+        assert!(text.contains("AircraftRollRight = Num6\n"));
+        assert!(text.contains("AircraftFire = Mouse1\n"));
+        assert_eq!(parse(&text).unwrap(), classic);
+        // A legacy file that never declared the roll/fire lines keeps them unbound.
+        let legacy = parse("MoveUp = Z").unwrap();
+        let legacy_text = format_ini(&legacy);
+        for action in actions {
+            assert!(legacy.keys[action].is_empty(), "{action}");
+            assert!(legacy_text.contains(&format!("{action} = none\n")), "{action}");
         }
+        assert_eq!(parse(&legacy_text).unwrap(), legacy);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bindings.ini");
         let mut b = parse(
@@ -1236,19 +1453,6 @@ mod tests {
         assert!(SINGLE_KEY_ACTIONS.contains(&"AircraftFire"));
         assert!(!SINGLE_KEY_ACTIONS.contains(&"AircraftRollLeft"));
         assert!(!SINGLE_KEY_ACTIONS.contains(&"AircraftRollRight"));
-    }
-
-    #[test]
-    fn legacy_horn_does_not_take_an_existing_key() {
-        for action in ["Y = n", "Y = 0x4e", "A = Shift, N", "Headlights = N"] {
-            let parsed = parse(action).unwrap();
-            assert!(parsed.keys["Horn"].is_empty());
-            let saved = format_ini(&parsed);
-            assert!(saved.contains("Horn = none"));
-            assert_eq!(parse(&saved).unwrap().keys, parsed.keys);
-        }
-        assert_eq!(parse("Y = N\nHorn = P").unwrap().keys["Horn"], ["P"]);
-        assert_eq!(parse("Y = N\nHorn = N").unwrap().keys["Horn"], ["N"]);
     }
 
     #[test]
@@ -1280,8 +1484,16 @@ mod tests {
         assert!(parsed.native_actions);
         assert!(parsed.keyboard_driving);
         assert_eq!(parsed.keys["Headlights"], vec!["H"]);
-        assert_eq!(parsed.keys["Horn"], vec!["N"]);
+        assert_eq!(parsed.keys["Horn"], vec!["G"]);
+        assert_eq!(parsed.keys["QuickThrow"], vec!["T"]);
         assert_eq!(parsed.keys["Focus"], vec!["CapsLock", "Mouse4"]);
+        // Legacy files keep their effective aircraft behavior on backfill.
+        assert_eq!(parsed.keys["AircraftYawLeft"], vec!["Q"]);
+        assert_eq!(parsed.keys["AircraftYawRight"], vec!["E"]);
+        assert_eq!(parsed.keys["AircraftPitchForward"], vec!["Shift"]);
+        assert_eq!(parsed.keys["AircraftPitchBack"], vec!["Ctrl"]);
+        assert!(parsed.keys["AircraftRollLeft"].is_empty());
+        assert!(parsed.keys["AircraftFire"].is_empty());
     }
 
     #[test]

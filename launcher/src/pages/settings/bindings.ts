@@ -8,7 +8,22 @@ export const bindingDefaults: Omit<Bindings, 'enabled' | 'keys'> = {
   nativeActions: true, aircraftBumperYaw: false, aircraftTenkeyless: false, autoPadLayout: true, wheelWeaponSwitch: true, sprintMode: 'tap',
 }
 
+// Classic: the GTA V-style keyboard layout, default for fresh installs and
+// factory resets. Kept identical to the runtime INI and bindings.rs defaults.
 export const defaultKeys: Bindings['keys'] = {
+  MoveUp: ['W'], MoveDown: ['S'], MoveLeft: ['A'], MoveRight: ['D'], Sprint: [],
+  RT: ['Mouse1'], LT: ['Mouse2'], A: ['Shift', 'Enter'], B: ['R', 'Backspace'],
+  X: ['Space'], Y: ['F'], LB: ['Tab'], RB: ['Q', 'Mouse5'], LS: ['Ctrl'], RS: ['C', 'Mouse3'],
+  Menu: ['Esc'], View: ['V'], DpadUp: ['Up'], DpadDown: ['Down'], DpadLeft: ['Left'], DpadRight: ['E', 'Right'],
+  Headlights: ['H'], QuickThrow: ['T'], SwitchShoulder: ['X'], Dive: ['Ctrl'], VehicleAim: ['Mouse2'],
+  Horn: ['G'], Handbrake: ['Space'], AircraftYawLeft: ['A'], AircraftYawRight: ['D'],
+  AircraftRollLeft: ['Num4'], AircraftRollRight: ['Num6'], AircraftFire: ['Mouse1'],
+  AircraftPitchForward: ['Num8'], AircraftPitchBack: ['Num5'], AircraftGear: ['G'], Focus: ['CapsLock', 'Mouse4'],
+  RightStickMouse: ['Alt'], LookUp: ['I'], LookDown: ['K'], LookLeft: ['J'], LookRight: ['L'],
+}
+
+// Modern: VODKA's original layout and flight behavior (pre-Classic defaults).
+export const modernKeys: Bindings['keys'] = {
   MoveUp: ['W'], MoveDown: ['S'], MoveLeft: ['A'], MoveRight: ['D'], Sprint: [],
   RT: ['Mouse1'], LT: ['Mouse2'], A: ['Shift', 'Enter'], B: ['R', 'Backspace'],
   X: ['Space', 'X'], Y: ['F'], LB: ['Tab'], RB: ['Q', 'Mouse5'], LS: ['Ctrl'], RS: ['C', 'Mouse3'],
@@ -20,17 +35,115 @@ export const defaultKeys: Bindings['keys'] = {
   RightStickMouse: ['Alt'], LookUp: ['I'], LookDown: ['K'], LookLeft: ['J'], LookRight: ['L'],
 }
 
-export function bindingChanged(b: Bindings, key: string): boolean {
-  if (Object.hasOwn(defaultKeys, key)) {
+export type SchemeId = 'classic' | 'modern'
+export type SchemeStatus = SchemeId | 'custom'
+export const schemeIds: SchemeId[] = ['classic', 'modern']
+export const schemeKeys: Record<SchemeId, Bindings['keys']> = { classic: defaultKeys, modern: modernKeys }
+
+// Tokens arrive normalized from the backend, but users and old files may spell
+// the same physical key as a hexadecimal virtual key. Compare physically.
+const hexNames: Record<number, string> = {
+  0x01: 'Mouse1', 0x02: 'Mouse2', 0x04: 'Mouse3', 0x05: 'Mouse4', 0x06: 'Mouse5',
+  0x08: 'Backspace', 0x09: 'Tab', 0x0d: 'Enter', 0x10: 'Shift', 0x11: 'Ctrl', 0x12: 'Alt',
+  0x14: 'CapsLock', 0x1b: 'Esc', 0x20: 'Space', 0x25: 'Left', 0x26: 'Up', 0x27: 'Right', 0x28: 'Down',
+  0x60: 'Num0', 0x61: 'Num1', 0x62: 'Num2', 0x63: 'Num3', 0x64: 'Num4', 0x65: 'Num5',
+  0x66: 'Num6', 0x67: 'Num7', 0x68: 'Num8', 0x69: 'Num9',
+  0xa0: 'LShift', 0xa1: 'RShift', 0xa2: 'LCtrl', 0xa3: 'RCtrl', 0xa4: 'LAlt', 0xa5: 'RAlt',
+}
+for (let code = 0x41; code <= 0x5a; code++) hexNames[code] = String.fromCharCode(code).toUpperCase()
+for (let code = 0x30; code <= 0x39; code++) hexNames[code] = String.fromCharCode(code)
+for (let code = 0x70; code <= 0x7b; code++) hexNames[code] = `F${code - 0x6f}`
+
+const namedAliases: Record<string, string> = {
+  LMB: 'Mouse1', LEFTMOUSE: 'Mouse1', RMB: 'Mouse2', RIGHTMOUSE: 'Mouse2', MMB: 'Mouse3',
+  MB4: 'Mouse4', XBUTTON1: 'Mouse4', MB5: 'Mouse5', XBUTTON2: 'Mouse5', WHEELUP: 'WheelUp', WHEELDOWN: 'WheelDown',
+  BKSP: 'Backspace', BACK: 'Backspace', RETURN: 'Enter', CONTROL: 'Ctrl', MENU: 'Alt',
+  LEFT_SHIFT: 'LShift', LEFTSHIFT: 'LShift', RIGHT_SHIFT: 'RShift', RIGHTSHIFT: 'RShift',
+  LEFT_CTRL: 'LCtrl', LEFTCTRL: 'LCtrl', RIGHT_CTRL: 'RCtrl', RIGHTCTRL: 'RCtrl',
+  LEFT_ALT: 'LAlt', LEFTALT: 'LAlt', RIGHT_ALT: 'RAlt', RIGHTALT: 'RAlt', CAPS: 'CapsLock', ESCAPE: 'Esc',
+  SPACEBAR: 'Space', PGUP: 'PageUp', PGDN: 'PageDown', INS: 'Insert', DEL: 'Delete',
+  ARROW_LEFT: 'Left', ARROW_UP: 'Up', ARROW_RIGHT: 'Right', ARROW_DOWN: 'Down',
+  NUMPAD0: 'Num0', NUMPAD1: 'Num1', NUMPAD2: 'Num2', NUMPAD3: 'Num3', NUMPAD4: 'Num4',
+  NUMPAD5: 'Num5', NUMPAD6: 'Num6', NUMPAD7: 'Num7', NUMPAD8: 'Num8', NUMPAD9: 'Num9',
+}
+
+const canonicalNames = new Set([
+  ...Object.values(hexNames), ...Object.values(namedAliases),
+  'Mouse1', 'Mouse2', 'Mouse3', 'Mouse4', 'Mouse5', 'WheelUp', 'WheelDown', 'Backspace', 'Tab', 'Enter',
+  'Shift', 'LShift', 'RShift', 'Ctrl', 'LCtrl', 'RCtrl', 'Alt', 'LAlt', 'RAlt', 'CapsLock', 'Esc', 'Space',
+  'PageUp', 'PageDown', 'End', 'Home', 'Left', 'Up', 'Right', 'Down', 'Insert', 'Delete',
+])
+
+export function canonicalKey(token: string): string {
+  const trimmed = token.trim()
+  if (/^0x[0-9a-f]{2}$/i.test(trimmed)) {
+    const code = Number.parseInt(trimmed.slice(2), 16)
+    return hexNames[code] ?? '0x' + code.toString(16).toUpperCase().padStart(2, '0')
+  }
+  if (trimmed.length === 1) return trimmed.toUpperCase()
+  const upper = trimmed.toUpperCase()
+  if (namedAliases[upper]) return namedAliases[upper]
+  for (const name of canonicalNames) if (name.toUpperCase() === upper) return name
+  return trimmed
+}
+
+export function sameKeyList(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((key, index) => canonicalKey(key) === canonicalKey(b[index]))
+}
+
+export function keysMatchScheme(keys: Bindings['keys'], scheme: SchemeId): boolean {
+  const preset = schemeKeys[scheme]
+  return Object.keys(preset).every(action => sameKeyList(keys[action] ?? [], preset[action] ?? []))
+    && Object.keys(keys).every(action => Object.hasOwn(preset, action) || (keys[action] ?? []).length === 0)
+}
+
+export function detectKeyboardScheme(keys: Bindings['keys']): SchemeStatus {
+  if (keysMatchScheme(keys, 'classic')) return 'classic'
+  if (keysMatchScheme(keys, 'modern')) return 'modern'
+  return 'custom'
+}
+
+export function schemeLabel(scheme: SchemeId): string {
+  return scheme === 'classic' ? 'Classic' : 'Modern'
+}
+
+export function schemeKeysFor(scheme: SchemeId): Bindings['keys'] {
+  return Object.fromEntries(Object.entries(schemeKeys[scheme]).map(([action, list]) => [action, [...list]]))
+}
+
+// The scheme a Custom layout is based on. Pre-change custom files are based on
+// Modern (the layout they predate) unless the user edited from Classic.
+export function schemeBaseFor(keys: Bindings['keys'] | undefined, remembered?: string | null): SchemeId {
+  const status = keys ? detectKeyboardScheme(keys) : 'classic'
+  if (status !== 'custom') return status
+  return remembered === 'classic' ? 'classic' : 'modern'
+}
+
+export function schemeDiff(keys: Bindings['keys'], scheme: SchemeId): { action: string; from: string[]; to: string[] }[] {
+  const preset = schemeKeys[scheme]
+  return Object.keys(preset)
+    .filter(action => !sameKeyList(keys[action] ?? [], preset[action] ?? []))
+    .map(action => ({ action, from: [...(keys[action] ?? [])], to: [...(preset[action] ?? [])] }))
+}
+
+export function resetKeysToScheme(keys: Bindings['keys'], scheme: SchemeId): void {
+  const preset = schemeKeys[scheme]
+  for (const action of new Set([...Object.keys(preset), ...Object.keys(keys)])) {
+    keys[action] = [...(preset[action] ?? [])]
+  }
+}
+
+export function bindingChanged(b: Bindings, key: string, baseKeys: Bindings['keys'] = defaultKeys): boolean {
+  if (Object.hasOwn(baseKeys, key)) {
     const current = b.keys[key] ?? []
-    return current.length !== defaultKeys[key].length || current.some((k, i) => k !== defaultKeys[key][i])
+    return !sameKeyList(current, baseKeys[key])
   }
   const prop = key as keyof typeof bindingDefaults
   return b[prop] !== bindingDefaults[prop]
 }
 
-export function resetBinding(b: Bindings, key: string): void {
-  if (Object.hasOwn(defaultKeys, key)) b.keys[key] = [...defaultKeys[key]]
+export function resetBinding(b: Bindings, key: string, baseKeys: Bindings['keys'] = defaultKeys): void {
+  if (Object.hasOwn(baseKeys, key)) b.keys[key] = [...baseKeys[key]]
   else if (Object.hasOwn(bindingDefaults, key)) Object.assign(b, { [key]: bindingDefaults[key as keyof typeof bindingDefaults] })
 }
 
@@ -64,18 +177,85 @@ const virtualKeys: Record<string, number> = {
 }
 
 function codes(token: string): (number | string)[] {
-  if (/^F\d+$/.test(token)) return [111 + Number(token.slice(1))]
-  if (/^Num\d$/.test(token)) return [96 + Number(token.slice(3))]
-  if (token.length === 1) return [token.toUpperCase().charCodeAt(0)]
-  const vk = /^0x/i.test(token) ? Number(token) : virtualKeys[token]
+  const canonical = canonicalKey(token)
+  if (/^F\d+$/.test(canonical)) return [111 + Number(canonical.slice(1))]
+  if (/^Num\d$/.test(canonical)) return [96 + Number(canonical.slice(3))]
+  if (canonical.length === 1) return [canonical.charCodeAt(0)]
+  const vk = /^0x/i.test(canonical) ? Number(canonical) : virtualKeys[canonical]
   if (vk >= 16 && vk <= 18) return [160 + (vk - 16) * 2, 161 + (vk - 16) * 2]
-  return [vk ?? token]
+  return [vk ?? canonical]
+}
+
+function slotsOverlap(a: string[], b: string[]): boolean {
+  return a.some(left => codes(left).some(code => b.some(right => codes(right).includes(code))))
+}
+
+const padButtonActions = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LS', 'RS', 'Menu', 'View', 'DpadUp', 'DpadDown', 'DpadLeft', 'DpadRight']
+const list = (keys: Bindings['keys'], action: string): string[] => keys[action] ?? []
+const flightKey = (keys: Bindings['keys'], action: string): string[] => list(keys, action).slice(0, 1)
+const rejectedFlightKey = (token: string): boolean => codes(token).some(code => typeof code === 'number'
+  && ((code >= 0x74 && code <= 0x79) || code === 0xdb || code === 0xdd))
+
+// Mirrors FlightControls::resolve in gameinput/mnk.rs: the separate keyboard
+// roll pair is active only when both directions have a usable key.
+export function aircraftRollActive(keys: Bindings['keys']): boolean {
+  const yaw = [...flightKey(keys, 'AircraftYawLeft'), ...flightKey(keys, 'AircraftYawRight')]
+  const occupied = [...yaw, ...flightKey(keys, 'RightStickMouse'), ...list(keys, 'LT'), ...list(keys, 'RT'),
+    ...list(keys, 'MoveLeft'), ...list(keys, 'MoveRight'), ...list(keys, 'MoveDown'), ...list(keys, 'MoveUp'),
+    ...list(keys, 'LookLeft'), ...list(keys, 'LookRight'), ...list(keys, 'LookDown'), ...list(keys, 'LookUp'),
+    ...list(keys, 'Focus')]
+  const gear = flightKey(keys, 'AircraftGear')
+  const fire = flightKey(keys, 'AircraftFire')
+  const pitch = [...list(keys, 'AircraftPitchForward'), ...list(keys, 'AircraftPitchBack')]
+  const buttons = padButtonActions.flatMap(action => list(keys, action))
+  const usable = (token: string, otherDirection: string[]): boolean => {
+    if (rejectedFlightKey(token)) return false
+    if (slotsOverlap([token], occupied) || slotsOverlap([token], gear) || slotsOverlap([token], fire)) return false
+    if (slotsOverlap([token], pitch) || slotsOverlap([token], otherDirection) || slotsOverlap([token], buttons)) return false
+    return true
+  }
+  const leftRaw = list(keys, 'AircraftRollLeft')
+  const rightRaw = list(keys, 'AircraftRollRight')
+  const left = leftRaw.filter(token => usable(token, rightRaw))
+  const right = rightRaw.filter(token => usable(token, leftRaw))
+  return left.length > 0 && right.length > 0
+}
+
+// Mirrors the fire override validation in FlightControls::resolve: the fire key
+// may share a trigger (Mouse1 = RT) or the X/RB buttons; those yield in flight.
+export function aircraftFireActive(keys: Bindings['keys']): boolean {
+  const fire = flightKey(keys, 'AircraftFire')
+  if (!fire.length) return false
+  const yaw = [...flightKey(keys, 'AircraftYawLeft'), ...flightKey(keys, 'AircraftYawRight')]
+  const reserved = [...yaw, ...flightKey(keys, 'RightStickMouse'), ...list(keys, 'MoveLeft'), ...list(keys, 'MoveRight'),
+    ...list(keys, 'MoveDown'), ...list(keys, 'MoveUp'), ...list(keys, 'LookLeft'), ...list(keys, 'LookRight'),
+    ...list(keys, 'LookDown'), ...list(keys, 'LookUp'), ...list(keys, 'Focus')]
+  if (rejectedFlightKey(fire[0]) || slotsOverlap(fire, reserved)) return false
+  if (slotsOverlap(fire, flightKey(keys, 'AircraftGear'))) return false
+  const pitchOrRoll = ['AircraftPitchForward', 'AircraftPitchBack', 'AircraftRollLeft', 'AircraftRollRight'].flatMap(action => list(keys, action))
+  if (slotsOverlap(fire, pitchOrRoll)) return false
+  const buttons = padButtonActions.filter(action => action !== 'X' && action !== 'RB').flatMap(action => list(keys, action))
+  return !slotsOverlap(fire, buttons)
 }
 
 export type BindingConflict = { index: number; others: string[] }
 
 export function bindingConflicts(keys: Bindings['keys'], single: string[]): Map<string, BindingConflict[]> {
   const result = new Map<string, BindingConflict[]>()
+  const rollActive = aircraftRollActive(keys)
+  const fireActive = aircraftFireActive(keys)
+  const intentional = (a: string, b: string): boolean => {
+    const pair = new Set([a, b])
+    if (rollActive && pair.size === 2) {
+      const yaw = pair.has('AircraftYawLeft') || pair.has('AircraftYawRight')
+      const move = pair.has('MoveLeft') || pair.has('MoveRight')
+      if (yaw && move) return true
+    }
+    if (fireActive && pair.size === 2 && pair.has('AircraftFire')) {
+      if (pair.has('RT') || pair.has('LT') || pair.has('RB')) return true
+    }
+    return false
+  }
   const slots = Object.entries(keys).flatMap(([action, list]) =>
     (single.includes(action) ? list.slice(0, 1) : list).map((token, index) => ({
       action, index, keys: codes(token), contexts: actionContexts[action] ?? [],
@@ -83,7 +263,8 @@ export function bindingConflicts(keys: Bindings['keys'], single: string[]): Map<
   for (const slot of slots) {
     const others = slots.filter(other => other.action !== slot.action &&
       slot.keys.some(code => other.keys.includes(code)) &&
-      slot.contexts.some(ctx => other.contexts.includes(ctx)))
+      slot.contexts.some(ctx => other.contexts.includes(ctx)) &&
+      !intentional(slot.action, other.action))
     if (!others.length) continue
     const conflicts = result.get(slot.action) ?? []
     conflicts.push({ index: slot.index, others: [...new Set(others.map(o => o.action))] })

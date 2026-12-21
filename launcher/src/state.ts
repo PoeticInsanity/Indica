@@ -102,6 +102,8 @@ class LauncherState {
   bindingsSaveTimer: number | undefined
   bindingsRevision = 0
   bindingsQueue: Promise<void> = Promise.resolve()
+  bindingsSchemeBase: 'classic' | 'modern' | undefined
+  bindingsSchemePreview: 'classic' | 'modern' | undefined
   lastSaveFailure: { error: unknown } | undefined
   capturedButton: number | null = null
   capturingBind: { action: string; index: number | null } | null = null

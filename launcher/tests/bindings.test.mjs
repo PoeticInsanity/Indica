@@ -23,6 +23,7 @@ function fixture() {
     el: id => id === 'kb-toolbar-path' ? toolbar : null,
     window: { clearTimeout() {} }, updateSyncPill() {}, flashSaved() {}, drawSettingsTabContent() {}, syncSettingsCounts() {},
     saveConfig() { saved.push(paths.bindings) }, reportSaveFailure(error) { state.failure = error },
+    schemeRecord: () => ({}),
     invoke(command, { bindingsPath, gameDir, dataDir, expected }) {
       calls.push([command, bindingsPath, gameDir, dataDir, structuredClone(expected)])
       const source = command === 'load_bindings'

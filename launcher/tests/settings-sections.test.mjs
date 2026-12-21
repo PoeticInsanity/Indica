@@ -11,7 +11,9 @@ import {
 } from '../src/controls.ts'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from '../src/i18n.ts'
 import {
-  actionContexts, bindingChanged, bindingConflicts, bindingDefaults, defaultKeys, resetBinding,
+  actionContexts, aircraftFireActive, aircraftRollActive, bindingChanged, bindingConflicts, bindingDefaults, defaultKeys,
+  detectKeyboardScheme, keysMatchScheme, modernKeys, resetBinding, resetKeysToScheme, sameKeyList, schemeBaseFor, schemeDiff,
+  schemeIds, schemeKeysFor, schemeLabel,
 } from '../src/pages/settings/bindings.ts'
 registerHooks({
   resolve(specifier, context, next) {
@@ -289,7 +291,8 @@ test('aim sensitivity accepts its default and Controls and Keybinds both flag di
   const s = {
     bindingsState: { ...bindingDefaults, enabled: false, keys: {} },
     boot: { singleKeyActions: [] }, bindingConflicts, keybindGroups: [], autoPadLayoutControl, icons: {},
-    t, tx: t, esc: String, renderSubviewLink: () => '', renderBindingSwitch: () => '', renderChoices: () => '',
+    t, tx: t, esc: String, renderSubviewLink: () => '', renderBindingSwitch: () => '', renderChoices: () => '', renderSchemePanel: () => '',
+    bindingsSchemeBase: undefined, bindingsSchemePreview: undefined,
     autoCenterOptions: [], promptStyleOptions: [], sprintModeOptions,
   }
   runHandlers(s, 'renderKeybindsTab')
@@ -336,6 +339,7 @@ test('Clear removes one colliding slot and saves once, preserving unrelated keys
   const state = {
     boot: { singleKeyActions: singles }, bindingsState: { keys: { B: ['R', 'Space', 'Backspace'], X: ['Space'], Horn: ['H'] } },
     drawSettingsTabContent() {}, el() {}, t: String, persistBindings(label) { saves.push(label) },
+    rememberSchemeBaseBeforeEdit() {},
   }
   runInNewContext(launcherScript(handlers.map(h => h.getText()).join('\n')), state)
   assert.equal(state.handleBindingClick({ dataset: { kbRemove: 'B', kbIndex: '1' } }), true)
@@ -347,7 +351,7 @@ test('Clear removes one colliding slot and saves once, preserving unrelated keys
 })
 
 function resetFixture() {
-  const names = ['fields', 'changedSettings', 'resetActiveSettingsTab', 'isFieldModified', 'isTitleModified', 'isLaunchModified', 'settingValue']
+  const names = ['fields', 'changedSettings', 'resetActiveSettingsTab', 'resetSetting', 'isFieldModified', 'isTitleModified', 'isLaunchModified', 'settingValue']
   const handlers = statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
   const calls = []
   const state = {
@@ -356,7 +360,8 @@ function resetFixture() {
     config: { launch: { console: 'series-x', resolution: 'default' }, language: 'auto', paths: { gameDir: 'game', bindings: 'custom.ini' } },
     boot: { defaultLaunch: { console: 'series-s', resolution: 'default' } },
     values: { frame_rate: '30', draw_scale: '85%', bvh_quality: 'high' }, pendingSettingWrites: { frame_rate: '60' },
-    bindingDefaults, bindingChanged, bindingsState: { ...bindingDefaults, invertY: true, keys: defaultKeys },
+    bindingDefaults, bindingChanged, schemeKeysFor, schemeBaseFor, bindingsSchemeBase: undefined,
+    bindingsState: { ...bindingDefaults, invertY: true, keys: defaultKeys },
     hasCustomTokenOverrides: () => false, detectActivePreset: () => 'indica', readUiScale: () => 'auto',
     activeConsoleProfile: () => 'series-x', clearTrimUndo(all) { state.cleared = all },
     confirmSection: async () => false, saveConfig: () => calls.push('config'),
@@ -365,6 +370,123 @@ function resetFixture() {
   runInNewContext(launcherScript(handlers.map(node => node.getText().replace(/^export /, '')).join('\n')), state)
   return { state, calls, changed: () => [...state.changedSettings(settingsSections(definitions))].sort() }
 }
+
+test('Classic defaults are conflict-free and aircraft overrides follow the roll and fire rules', () => {
+  assert.equal(bindingConflicts(defaultKeys, singles).size, 0)
+  assert.equal(aircraftRollActive(defaultKeys), true)
+  assert.equal(aircraftFireActive(defaultKeys), true)
+  // Roll active: A/D yaw intentionally shares the ground steering keys in the pilot seat.
+  assert.ok(!bindingConflicts({ ...defaultKeys, MoveLeft: ['A'] }, singles).has('AircraftYawLeft'))
+  // Disabled, incomplete, duplicate or conflicting roll pairs drop the override, so
+  // A/D yaw overlaps ground steering again and that clash is reported.
+  for (const { roll, rollWarnings } of [
+    { roll: { AircraftRollLeft: [], AircraftRollRight: [] }, rollWarnings: false },
+    { roll: { AircraftRollLeft: [], AircraftRollRight: ['Num6'] }, rollWarnings: false },
+    { roll: { AircraftRollLeft: ['Num4'], AircraftRollRight: ['Num4'] }, rollWarnings: true },
+    { roll: { AircraftRollLeft: ['A'], AircraftRollRight: ['D'] }, rollWarnings: true },
+    { roll: { AircraftRollLeft: ['F9'], AircraftRollRight: ['Num6'] }, rollWarnings: false },
+    { roll: { AircraftRollLeft: ['Num4'], AircraftRollRight: ['G'] }, rollWarnings: true },
+  ]) {
+    const keys = { ...defaultKeys, ...roll }
+    assert.equal(aircraftRollActive(keys), false, JSON.stringify(roll))
+    const conflicts = bindingConflicts(keys, singles)
+    assert.ok((conflicts.get('AircraftYawLeft') ?? []).some(c => c.others.includes('MoveLeft')), JSON.stringify(roll))
+    assert.ok((conflicts.get('MoveLeft') ?? []).some(c => c.others.includes('AircraftYawLeft')), JSON.stringify(roll))
+    const rollEntry = ['AircraftRollLeft', 'AircraftRollRight'].some(action => (conflicts.get(action) ?? []).length > 0)
+    assert.equal(rollEntry, rollWarnings, JSON.stringify(roll))
+  }
+  // A genuine roll-vs-steering clash is never suppressed.
+  const rollClash = bindingConflicts({ ...defaultKeys, AircraftRollLeft: ['A'] }, singles)
+  assert.ok((rollClash.get('AircraftRollLeft') ?? []).some(c => c.others.includes('MoveLeft')))
+  // Fire override claims RT's Mouse1 in the pilot seat; without a valid override the
+  // overlap is reported normally.
+  assert.ok(!bindingConflicts(defaultKeys, singles).has('AircraftFire'))
+  assert.ok(!bindingConflicts({ ...defaultKeys, AircraftFire: ['Q'] }, singles).has('AircraftFire'), 'RB yields to the fire override in flight')
+  for (const fire of [['W'], ['G'], ['Num8'], ['A']]) {
+    const keys = { ...defaultKeys, AircraftFire: fire }
+    assert.equal(aircraftFireActive(keys), false, JSON.stringify(fire))
+    assert.ok(bindingConflicts(keys, singles).has('AircraftFire'), JSON.stringify(fire))
+  }
+  assert.equal(aircraftFireActive({ ...defaultKeys, AircraftFire: ['F10'] }), false)
+})
+
+test('Classic and Modern presets match the runtime INI defaults exactly', () => {
+  const runtime = rust('../../crates/larp-hle/src/modules/gameinput/mnk.rs').replaceAll('\r\n', '\n')
+  const iniBlock = name => {
+    const start = runtime.indexOf(`const ${name}: &str = "`)
+    assert.ok(start >= 0, name)
+    const from = runtime.indexOf('\\\n', start) + 2
+    const end = runtime.indexOf('";', from)
+    assert.ok(from >= 2 && end > from, name)
+    return Object.fromEntries(runtime.slice(from, end).split('\n').map(line => line.trim())
+      .filter(line => line && !line.startsWith('#') && line.includes(' = '))
+      .map(line => { const at = line.indexOf('='); return [line.slice(0, at).trim(), line.slice(at + 1).trim()] }))
+  }
+  for (const [name, keys] of [['DEFAULT_BINDINGS_INI', defaultKeys], ['MODERN_BINDINGS_INI', modernKeys]]) {
+    const ini = iniBlock(name)
+    for (const [action, list] of Object.entries(keys)) {
+      if (!Object.hasOwn(ini, action)) {
+        assert.equal(list.length, 0, `${name} omits ${action}`)
+        continue
+      }
+      const tokens = ini[action] === 'none' ? [] : ini[action].split(',').map(token => token.trim())
+      assert.ok(sameKeyList(tokens, list), `${name} ${action}: ${ini[action]} vs ${list.join(', ')}`)
+    }
+    for (const action of Object.keys(ini).filter(action => Object.hasOwn(defaultKeys, action))) {
+      assert.ok(Object.hasOwn(keys, action) && (keys[action].length > 0 || ini[action] === 'none'), `${name} extra ${action}`)
+    }
+  }
+  assert.deepEqual(modernKeys, {
+    MoveUp: ['W'], MoveDown: ['S'], MoveLeft: ['A'], MoveRight: ['D'], Sprint: [],
+    RT: ['Mouse1'], LT: ['Mouse2'], A: ['Shift', 'Enter'], B: ['R', 'Backspace'],
+    X: ['Space', 'X'], Y: ['F'], LB: ['Tab'], RB: ['Q', 'Mouse5'], LS: ['Ctrl'], RS: ['C', 'Mouse3'],
+    Menu: ['Esc'], View: ['V'], DpadUp: ['Up'], DpadDown: ['Down'], DpadLeft: ['Left'], DpadRight: ['E', 'Right'],
+    Headlights: ['H'], QuickThrow: ['G'], SwitchShoulder: ['X'], Dive: ['Ctrl'], VehicleAim: ['Mouse2'],
+    Horn: ['N'], Handbrake: ['Space'], AircraftYawLeft: ['Q'], AircraftYawRight: ['E'],
+    AircraftRollLeft: [], AircraftRollRight: [], AircraftFire: [],
+    AircraftPitchForward: ['Shift'], AircraftPitchBack: ['Ctrl'], AircraftGear: ['G'], Focus: ['CapsLock', 'Mouse4'],
+    RightStickMouse: ['Alt'], LookUp: ['I'], LookDown: ['K'], LookLeft: ['J'], LookRight: ['L'],
+  })
+})
+
+test('Keyboard scheme detection, diff and base-relative changed keys and resets', () => {
+  assert.equal(detectKeyboardScheme(defaultKeys), 'classic')
+  assert.equal(detectKeyboardScheme(modernKeys), 'modern')
+  const custom = { ...schemeKeysFor('classic'), Horn: ['Z'] }
+  assert.equal(detectKeyboardScheme(custom), 'custom')
+  assert.equal(keysMatchScheme(defaultKeys, 'classic'), true)
+  assert.equal(keysMatchScheme(defaultKeys, 'modern'), false)
+  assert.equal(schemeBaseFor(defaultKeys, 'modern'), 'classic')
+  assert.equal(schemeBaseFor(modernKeys, 'classic'), 'modern')
+  assert.equal(schemeBaseFor(custom, undefined), 'modern')
+  assert.equal(schemeBaseFor(custom, 'classic'), 'classic')
+  // Equivalent spellings still detect the stock schemes.
+  assert.equal(detectKeyboardScheme({ ...schemeKeysFor('classic'), A: ['0x10', 'Return'], X: ['0x20'] }), 'classic')
+  assert.equal(detectKeyboardScheme({ ...schemeKeysFor('modern'), X: ['0x20', 'x'] }), 'modern')
+  assert.deepEqual(schemeIds, ['classic', 'modern'])
+  assert.equal(schemeLabel('classic'), 'Classic')
+  assert.equal(schemeLabel('modern'), 'Modern')
+  assert.deepEqual(schemeDiff(defaultKeys, 'modern').map(entry => entry.action).sort(), [
+    'AircraftFire', 'AircraftPitchBack', 'AircraftPitchForward', 'AircraftRollLeft', 'AircraftRollRight',
+    'AircraftYawLeft', 'AircraftYawRight', 'Horn', 'QuickThrow', 'X',
+  ])
+  assert.deepEqual(schemeDiff(defaultKeys, 'classic'), [])
+  const b = { enabled: true, ...bindingDefaults, keys: schemeKeysFor('modern') }
+  assert.equal(bindingChanged(b, 'Horn', modernKeys), false)
+  assert.equal(bindingChanged(b, 'Horn', defaultKeys), true)
+  assert.equal(bindingChanged(b, 'QuickThrow', defaultKeys), true)
+  assert.equal(bindingChanged(b, 'X', defaultKeys), true)
+  assert.equal(bindingChanged(b, 'X', modernKeys), false)
+  resetBinding(b, 'Horn', defaultKeys)
+  assert.deepEqual(b.keys.Horn, ['G'])
+  resetBinding(b, 'Horn', modernKeys)
+  assert.deepEqual(b.keys.Horn, ['N'])
+  resetKeysToScheme(b.keys, 'classic')
+  assert.equal(detectKeyboardScheme(b.keys), 'classic')
+  resetKeysToScheme(b.keys, 'modern')
+  assert.equal(detectKeyboardScheme(b.keys), 'modern')
+  assert.equal(bindingChanged(b, 'aircraftBumperYaw'), false)
+})
 
 test('Changed combines live edits, optional paths, bindings and raw settings without counting install paths', () => {
   const { state, changed } = resetFixture()
@@ -464,6 +586,31 @@ test('the overlay shortcut stays editable when the launch overlay is off', () =>
   const html = state.fields(['panel_scale', 'panel_key'])
   assert.match(html, /panel_key/)
   assert.doesNotMatch(html, /panel_scale/)
+})
+
+test('Keybind changes, per-key resets and scheme reset follow the active base scheme', async () => {
+  const { state, calls } = resetFixture()
+  state.bindingsSchemeBase = 'modern'
+  state.bindingsState.keys = { ...schemeKeysFor('modern'), Horn: ['G'], QuickThrow: ['T'] }
+  state.bindingsState.invertY = true
+  state.persistBindings = () => { calls.push('bindings'); return Promise.resolve(true) }
+  state.resetBinding = resetBinding
+  const changed = state.changedSettings(settingsSections(definitions))
+  assert.ok(changed.has('Horn') && changed.has('QuickThrow'))
+  assert.ok(!changed.has('X'), 'Modern X still matches its base')
+  assert.ok(!changed.has('AircraftYawLeft'))
+  // resetting one key restores the Modern value, not the Classic one
+  await state.resetSetting('Horn', {})
+  assert.deepEqual(state.bindingsState.keys.Horn, ['N'])
+  // Reset scheme (Key bindings section reset) restores the whole Modern base and
+  // leaves unrelated preferences alone.
+  state.settingsTab = 'keybinds'
+  state.confirmSection = async () => true
+  calls.length = 0
+  await state.resetActiveSettingsTab({})
+  assert.deepEqual(state.bindingsState.keys, modernKeys)
+  assert.equal(state.bindingsState.invertY, true)
+  assert.deepEqual(calls, ['bindings'])
 })
 
 test('the F10 rain override is hidden at default, counted when set, and cleared by Game reset', async () => {

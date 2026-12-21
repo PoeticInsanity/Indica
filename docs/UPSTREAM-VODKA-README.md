@@ -168,9 +168,11 @@ For native display sizing and custom FOV or HUD settings, set **Resolution** to 
 
 Use **F10 → Controls** for aim sensitivity, driving, **Extra PC keys** and **Button icons**. Open **F10 → Key bindings** to remap an action. Select its key, then press a new key or mouse button. Esc cancels and Delete clears the binding.
 
-Extra PC keys include **H** for headlights, **G** for quick throw or detonation, **X** to switch shoulders, **Ctrl** to dive and the right mouse button to aim from a vehicle without braking. Controls are adapted from `CNF-Mouse-Keyboard`, `Night6767/NativeKeyboardandMouse`, `Darner` and `larpcity/larp` (GPL-3.0-or-later).
+Extra PC keys include **H** for headlights, **T** for quick throw or detonation, **X** to switch shoulders, **Ctrl** to dive and the right mouse button to aim from a vehicle without braking. Controls are adapted from `CNF-Mouse-Keyboard`, `Night6767/NativeKeyboardandMouse`, `Darner` and `larpcity/larp` (GPL-3.0-or-later).
 
-Keep your current controller scheme. With the default keyboard bindings, use **Shift** to run, **Space** to jump or use the handbrake, **Ctrl** to crouch or lean, **N** for the horn, and **Enter** to confirm menus. For automatic repeated taps, bind **Shift** to **Auto-sprint** under **F10 → Key bindings** and choose **Tap** under **F10 → Controls → Sprint input**. To mute controller feedback, set **Vibration & Haptics Strength** to **0** in the game's controller settings.
+The launcher's **Keybinds** page offers two keyboard and mouse schemes: **Classic** (the default for fresh installs and factory resets, matching GTA V on PC) and **Modern** (the original VODKA layout and flight behavior). **Reset scheme** restores only the keys of the current scheme's base, while **Factory reset** also restores every default mouse, camera and controller binding preference; both leave unrelated launcher settings alone. Switching schemes asks for an explicit **Apply**, previews the changed keys first, and saves the previous custom layout so it can be restored. `bindings.ini` is never rewritten just by opening the launcher, and existing VODKA-default files are recognised as Modern.
+
+With the default **Classic** bindings, use **Shift** to run, **Space** to jump or use the handbrake, **Ctrl** to crouch or lean, **Q** to take cover, **R** to reload, **F** to enter or exit a vehicle, **Tab** for the weapon wheel, **H** for headlights, **C** to look behind, **G** for the horn while driving, **T** for quick throw or detonation, **X** to switch shoulders and **Enter** to confirm menus. **Caps Lock** triggers Focus (LS + RS) and the right mouse button aims from a vehicle. Hold **Left arrow** to open the radio wheel and move the mouse to pick a station; the comma and period keys are not mapped to the D-pad because that would send the same input for both and could interfere with menus and text entry. For automatic repeated taps, bind **Shift** to **Auto-sprint** under **F10 → Key bindings** and choose **Tap** under **F10 → Controls → Sprint input**. To mute controller feedback, set **Vibration & Haptics Strength** to **0** in the game's controller settings.
 
 **Partial trigger pressure** — For a minigame that needs a steady trigger, hold **U** for LT or **O** for RT. Each starts at 50%. For a single-trigger prompt, a vehicle interaction, or a minigame that doesn't detect these keys, hold **Alt** as well (the default **RightStickMouse** modifier).
 
@@ -183,9 +185,7 @@ Use the top row of number keys. Release the number to keep that pressure, then r
 
 **Slow walk** — Walk is unbound by default. Add `Walk = LAlt` to `bindings.ini` and hold **Left Alt** while moving on foot. Set `WalkScale` to a fraction (0.1–1.0) or percentage (10%–100%) of full stick travel. The default is 0.3. Values outside the range are clamped. Vehicles, menus, minigames and the radio keep normal movement. With this example and the default `RightStickMouse = Alt`, use **Right Alt** for mouse stick control and partial triggers.
 
-With **Keyboard vehicle controls** on, pilots use **W/S** for throttle, **Shift/Ctrl** for pitch, **Q/E** for yaw and **G** for landing gear. Throttle follows the forward and back bindings. Choose two non-conflicting pitch keys under **F10 → Key bindings → Aircraft** or **Vehicles and aircraft** in the launcher to keep those keys on throttle. If either direction has no usable key, forward and back control pitch instead.
-
-For a classic PC flight layout, enable **Aircraft bumper yaw** under **F10 → Controls → Aircraft**. Edit the active `bindings.ini`, use **F10 → Key bindings → Aircraft**, or open **Keybinds → Vehicles and aircraft** in the launcher:
+With **Keyboard vehicle controls** on, the default **Classic** keyboard flight layout uses **W/S** for throttle, **A/D** for yaw, **Num8/Num5** for pitch, **Num4/Num6** for roll, **G** for landing gear, **H** for lights and **Mouse1** to fire (firing through the RB mapping only while piloting, so it never raises the throttle). These keyboard flight keys work without the controller bumper-yaw switch. Throttle follows the forward and back bindings. Choose two non-conflicting pitch keys under **F10 → Key bindings → Aircraft** or **Vehicles and aircraft** in the launcher to keep those keys on throttle. If either direction has no usable key, forward and back control pitch instead.
 
 ```ini
 AircraftYawLeft = A
@@ -194,23 +194,23 @@ AircraftPitchForward = Num8
 AircraftPitchBack = Num5
 AircraftRollLeft = Num4
 AircraftRollRight = Num6
-AircraftFire = Space
+AircraftFire = Mouse1
 AircraftGear = G
 ```
 
-Yaw, pitch and landing gear bindings apply even when **Aircraft bumper yaw** is off. The switch enables separate roll and fire bindings, the tenkeyless option and controller remapping. Save the file to reload valid changes during play. `Num4` means the numeric keypad, while `4` means the top number row; enable Num Lock for the keypad. Throttle continues to follow `MoveUp` / `MoveDown` (W/S by default), so changing those shared bindings also changes movement and ground-vehicle controls.
+Save the file or use the launcher to reload valid changes during play. `Num4` means the numeric keypad, while `4` means the top number row; enable Num Lock for the keypad. Throttle continues to follow `MoveUp` / `MoveDown` (W/S by default), so changing those shared bindings also changes movement and ground-vehicle controls.
 
-`AircraftRollLeft`, `AircraftRollRight`, and `AircraftFire` are unbound by default in the launcher. Roll directions accept multiple keys; `AircraftFire` accepts one key. Clear the bindings to keep the original shared roll axis and fire mapping.
-
-Set both roll directions to usable, non-conflicting keys to replace the shared left/right movement axis **only while piloting**. A/D can then supply yaw without also banking. `AircraftFire` sends aircraft weapon fire independently of the yaw keys. On foot, in ground vehicles, as a passenger and in menus, the ordinary bindings remain active. Quick Navigation keeps its menu buttons, and manual right-stick / forced on-foot modes keep their existing behavior.
+Roll directions accept multiple keys; `AircraftFire` accepts one key and may share a trigger key such as **Mouse1** or the **X**/**RB** buttons, which yield to it in the pilot seat. Set both roll directions to usable, non-conflicting keys to replace the shared left/right movement axis **only while piloting**, so A/D can supply yaw without also banking. Clear the roll pair or `AircraftFire` to return to the original shared roll axis and fire mapping. On foot, in ground vehicles, as a passenger and in menus, the ordinary bindings remain active. Quick Navigation keeps its menu buttons, and manual right-stick / forced on-foot modes keep their existing behavior.
 
 With **NativeActions** enabled on supported retail build 1.0.2.1, yaw uses dedicated native flight inputs once both directions are connected. Holding the yaw key then no longer sends the virtual X/B buttons shared with phone actions; the explicit cancel binding still works. Until those routes are available, or with native actions disabled, yaw keeps the virtual-pad fallback and can still overlap phone actions.
 
-Leaving the optional roll/fire bindings unassigned preserves the shared roll axis and fire fallback. An incomplete or conflicting roll pair falls back to the shared movement axis. Existing files and the default layout are not rewritten. Keyboard driving must be enabled; some aircraft do not have weapons or retractable landing gear.
+An incomplete or conflicting roll pair falls back to the shared movement axis. Existing files and the default layout are not rewritten.
+
+**Aircraft bumper yaw (controllers)** — **Aircraft bumper yaw** in **F10 → Controls** or the launcher's **Keybinds → Vehicles and aircraft** now remaps physical controller flight only. It is off by default. With **Extra PC keys** enabled and both native yaw routes connected on supported build 1.0.2.1, Xbox **LB/RB** or DualSense **L1/R1** turn the nose, hold **X** or **Square** for the weapon wheel, **A** or **Cross** fires and confirms, and **B** or **Circle** keeps its usual cancel action. Drone races keep the default controls. These controller changes do not alter the keyboard flight keys above.
+
+**Aircraft tenkeyless** — Enable this option to use the keyboard look keys for pitch and roll while piloting (I/K and J/L by default). It is independent of **Aircraft bumper yaw** and falls back to the regular aircraft bindings if the four look keys conflict.
 
 **Other shortcuts** · `F5` temporarily use on-foot controls · `F6` lock or unlock the cursor · `F7` switch views · `F8` cycle vehicle camera auto-center · `[` / `]` adjust aim sensitivity · `Alt+Enter` toggle borderless fullscreen.
-
-**Classic PC flight layout on controllers** — Enable **Aircraft bumper yaw** in **F10 → Controls** or the launcher's **Keybinds → Vehicles and aircraft**. It is off by default. With **Extra PC keys** enabled and both native yaw routes connected on supported build 1.0.2.1, Xbox **LB/RB** or DualSense **L1/R1** turn the nose. Hold **X** or **Square** for the weapon wheel, and release to close it. **A** or **Cross** fires and confirms. **B** or **Circle** keeps its usual cancel action. Drone races keep the default controls. For a keyboard without a number pad, also enable **Aircraft tenkeyless** to use the keyboard look keys for pitch and roll.
 
 ### Photo mode export
 
