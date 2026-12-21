@@ -81,10 +81,11 @@ internal sealed partial class Shell {
             bool fresh = feedReady != r.Version;
             feedReady = r.Version;
             if (fresh || (manual && (feedToast == null || feedToast.Parent == null))) FeedPrompt();
-        } else if (manual && r.Error != null) Toast(T("updateRefused"),FeedReason(r),"error");
+        } else if (manual && r.Error != null) Toast(FeedTitle(r),FeedReason(r),"error");
         FeedRefresh();
     }
     void FeedRefresh() { if (page == "settings" && section == "updates" && sectionHost != null) RefreshSection(); }
+    string FeedTitle(FeedResult r) { return T(r.Error.Message == "updateNoRoom" ? "updateNotInstalledTitle" : "updateRefused"); }
     string FeedReason(FeedResult r) {
         if (r == null || r.Error == null) return null;
         return r.Error is Problem ? locale.Error(r.Error) : T("updateHelperFailed") + " " + Files.Reason(r.Error);
@@ -138,7 +139,7 @@ internal sealed partial class Shell {
         if (feedRunning) status = feedProgress ?? T("updateChecking");
         else if (feedResult == null) status = T("updateNotChecked");
         else if (feedResult.Outcome == UpdateFeed.Unreachable) status = T("updateUnreachable");
-        else if (feedResult.Error != null) { status = T("updateRefused"); detail = FeedReason(feedResult); }
+        else if (feedResult.Error != null) { status = FeedTitle(feedResult); detail = FeedReason(feedResult); }
         else status = T("updateUpToDate");
         var check = Btn(T("updateCheckNow"),delegate { FeedCheck(true); },"Button",GlyphOf(0xE72C));
         check.IsEnabled = !feedRunning && !demo && UpdateSource.Current != null;

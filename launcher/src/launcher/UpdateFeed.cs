@@ -169,7 +169,7 @@ internal static class UpdateHttp {
     }
 
     internal static bool Resumed;
-    internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop) {
+    internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room = null) {
         string part = file + ".part";
         Files.NoLinks(part);
         long have = File.Exists(part) ? new FileInfo(part).Length : 0;
@@ -193,6 +193,7 @@ internal static class UpdateHttp {
                 }
                 if (total > most) throw new Failure("size",code,total.ToString(CultureInfo.InvariantCulture) + " bytes");
                 if (response.ContentLength > most - from) throw new Failure("size",code,(from + response.ContentLength).ToString(CultureInfo.InvariantCulture) + " bytes");
+                if (room != null) room(Math.Max(0,total - from));
                 using (var input = response.GetResponseStream())
                 using (var output = new FileStream(part,partial ? FileMode.Append : FileMode.Create,FileAccess.Write,FileShare.None)) {
                     var buffer = new byte[65536];
@@ -260,6 +261,9 @@ internal sealed class FeedState {
     public string modified { get; set; }
     public string outcome { get; set; }
     public string when { get; set; }
+    public string tag { get; set; }
+    public string sha { get; set; }
+    public string problem { get; set; }
     internal const string FileName = "feed.json";
     internal static string PathIn(UpdateStore store) { return Path.Combine(store.Root,FileName); }
     internal static FeedState Load(UpdateStore store) {
@@ -331,7 +335,7 @@ internal static class UpdateFeed {
         try { return Run(o,result); }
         catch (Problem e) {
             if (e.Message == "updatesUnavailable") return Done(result,Off,null,"off (" + e.Message + ")");
-            return Done(result,Refused,result.Version,"refused: " + e.Message,e);
+            return Done(result,Refused,result.Version,"refused: " + e.Message + (e.Args.Length > 0 ? " (" + String.Join(", ",e.Args) + ")" : ""),e);
         }
         catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw;
@@ -381,6 +385,9 @@ internal static class UpdateFeed {
             return Done(result,Unreachable,version,SumsName + " of Coroq " + version + " is not reachable (" + Why(e) + ")");
         }
         if (sha == null) return Done(result,Refused,version,SumsName + " of Coroq " + version + " gives no single SHA-256 for " + name,new Problem("updateUntrusted"));
+        if (!o.Manual && state != null && state.outcome == Refused && state.source == o.Source.Text && state.launcher == o.Current && state.tag == tag && state.sha == sha)
+            return Done(result,Refused,version,"the package of Coroq " + version + " was refused before (" + state.when + "); the same one is downloaded again only from Check now",
+                new Problem(state.problem == "updateUntrusted" ? "updateUntrusted" : "updatePackage"));
 
         o.Store.Begin(tag);
         string folder = o.Store.Folder(tag), downloads = Path.Combine(folder,"download");
@@ -388,13 +395,19 @@ internal static class UpdateFeed {
         Directory.CreateDirectory(downloads);
         string zip = Path.Combine(downloads,name);
         if (File.Exists(zip) && (new FileInfo(zip).Length > o.Most || Updater.HashFile(zip) != sha)) File.Delete(zip);
-        if (!File.Exists(zip)) {
+        for (bool again = false; !File.Exists(zip); again = true) {
+            long left = 0;
             try {
                 UpdateHttp.Download(o.Source.Download(tag,name),zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
-                    o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop);
+                    o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); });
+                if (UpdateHttp.Resumed && !again && Updater.HashFile(zip) != sha) File.Delete(zip);
+            } catch (IOException e) {
+                if (!Files.DiskFull(e)) throw;
+                Drop(zip + ".part");
+                throw Updater.NoRoom(downloads,left + FormerFolders.Margin);
             } catch (UpdateHttp.Failure e) {
                 if (e.Kind == "size" || e.Kind == "place" || e.Kind == "redirect") {
-                    try { File.Delete(zip + ".part"); } catch (Exception again) { if (!Diagnostics.Unavailable(again)) throw; }
+                    Drop(zip + ".part");
                     return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
                 }
                 if (e.Kind == "status" && e.Status == 404)
@@ -404,9 +417,17 @@ internal static class UpdateFeed {
         }
         if (Updater.HashFile(zip) != sha) {
             File.Delete(zip);
+            Refuse(o,tag,sha,"updateUntrusted");
             return Done(result,Refused,version,"the package of Coroq " + version + " does not match its SHA-256 in " + SumsName,new Problem("updateUntrusted"));
         }
-        var record = Stage(o.Store,best.Channel,version,zip,tag,o.Current);
+        UpdateRecord record;
+        try { record = Stage(o.Store,best.Channel,version,zip,tag,o.Current); }
+        catch (Exception e) {
+            if (!Diagnostics.Unavailable(e) && !(e is InvalidDataException)) throw;
+            try { Files.RemoveTree(Path.Combine(folder,"staged")); } catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; }
+            if (e is InvalidDataException || (e is Problem && e.Message == "updatePackage")) { Drop(zip); Refuse(o,tag,sha,"updatePackage"); }
+            throw;
+        }
         try { File.Delete(zip); Directory.Delete(downloads); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         result.Fresh = true;
         return Done(result,Staged,version,"Coroq " + version + " downloaded and checked: " + (record.removed.Count + Directory.GetFiles(record.staged,"*",SearchOption.AllDirectories).Length - 1).ToString(CultureInfo.InvariantCulture) + " file(s) to change at the restart");
@@ -443,6 +464,11 @@ internal static class UpdateFeed {
         }
     }
 
+    static void Drop(string file) { try { File.Delete(file); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; } }
+    static void Refuse(Options o,string tag,string sha,string problem) {
+        new FeedState { format = 1, source = o.Source.Text, channel = o.Channel, launcher = o.Current, outcome = Refused, tag = tag, sha = sha, problem = problem,
+            when = DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture) }.Save(o.Store);
+    }
     static void Remember(Options o,UpdateHttp.Reply reply,string outcome) {
         new FeedState { format = 1, source = o.Source.Text, channel = o.Channel, launcher = o.Current, outcome = outcome, etag = reply.Tag, modified = reply.Modified,
             when = DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture) }.Save(o.Store);
@@ -470,16 +496,22 @@ internal static class UpdateFeed {
                 throw new Problem("updatePackage");
             var listed = Listed(inventory);
             if (listed == null || listed.Count != entries.Count || !listed.All(entries.ContainsKey)) throw new Problem("updatePackage");
+            var same = new Dictionary<string,string>(Files.Names);
+            foreach (var entry in entries.Values) {
+                string have = Path.Combine(install,UpdateManifest.Local(entry.FullName));
+                if (!File.Exists(have) || new FileInfo(have).Length != entry.Length) continue;
+                string mine = Updater.HashFile(have);
+                if (Copy(entry,null) == mine) same[entry.FullName] = mine;
+            }
+            long bytes = entries.Values.Where(e => !same.ContainsKey(e.FullName)).Sum(e => e.Length);
+            Updater.Room(staged,bytes);
             foreach (var entry in entries.Values.OrderBy(e => e.FullName,StringComparer.Ordinal)) {
-                string local = UpdateManifest.Local(entry.FullName), have = Path.Combine(install,local), sha = null;
-                if (File.Exists(have) && new FileInfo(have).Length == entry.Length) {
-                    string mine = Updater.HashFile(have);
-                    if (Copy(entry,null) == mine) sha = mine;
-                }
-                if (sha == null) {
-                    string target = Path.Combine(staged,local);
+                string sha;
+                if (!same.TryGetValue(entry.FullName,out sha)) {
+                    string target = Path.Combine(staged,UpdateManifest.Local(entry.FullName));
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
-                    sha = Copy(entry,target);
+                    try { sha = Copy(entry,target); }
+                    catch (IOException e) { if (!Files.DiskFull(e)) throw; throw Updater.NoRoom(staged,bytes + FormerFolders.Margin); }
                 }
                 manifest.files.Add(new UpdateFile { path = entry.FullName, size = entry.Length, sha256 = sha });
             }

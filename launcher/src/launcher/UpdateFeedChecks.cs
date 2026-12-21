@@ -302,6 +302,7 @@ internal static class UpdateFeedChecks {
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Load() == null && Zips(server) &&
                     !File.Exists(Path.Combine(f.Store.Folder(forged.Tag),"download",forged.PackageName)),"a package whose SHA-256 differs from " + UpdateFeed.SumsName + ": refused and deleted: " + Said(r));
+                Settled(f,server,"updateUntrusted");
 
                 var bad = new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal);
                 bad["extra.dll"] = Encoding.UTF8.GetBytes("not in the list");
@@ -309,6 +310,8 @@ internal static class UpdateFeedChecks {
                 releases.Clear(); releases.Add(extra);
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package holding a file its " + UpdateManifest.FileList + " does not list: refused: " + Said(r));
+                Need(!Directory.Exists(Path.Combine(f.Store.Folder(extra.Tag),"staged")) && !File.Exists(Path.Combine(f.Store.Folder(extra.Tag),"download",extra.PackageName)),"what a refused package leaves on the disk");
+                Settled(f,server,"updatePackage");
                 var missing = Tree(newer,true);
                 missing.Remove("same.dll");
                 var lacking = Make(new Published { Version = newer, Files = missing });
@@ -334,6 +337,9 @@ internal static class UpdateFeedChecks {
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a redirect of " + UpdateFeed.SumsName + " to another host refused: " + Said(r));
 
                 own = null;
+                Tight(Prepare(root,"feed-room",server),server,good);
+                Spoiled(Prepare(root,"feed-part",server),server,good);
+                Updater.RootForTests = f.Updates;
                 string part = Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName + ".part");
                 r = Check(f,most: good.Zip.Length - 1);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && r.Line.Contains("size") && !File.Exists(part) && f.Store.Load() == null,
@@ -422,10 +428,56 @@ internal static class UpdateFeedChecks {
                 Need(stableOnly.Outcome == UpdateFeed.Current,"the stable channel reads releases/latest only: " + Said(stableOnly));
             }
         }
+        Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
+            "half-download started over in the same check");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
             "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE");
+    }
+    static void Settled(Fixture f,Server server,string problem) {
+        for (int i = 0; i < 2; i++) {
+            server.Forget();
+            var r = Check(f);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == problem && !Zips(server),"a refused package downloaded again by an automatic check: " + Said(r));
+        }
+        server.Forget();
+        var asked = Check(f,manual: true);
+        Need(asked.Outcome == UpdateFeed.Refused && asked.Error.Message == problem && Zips(server),"a refused package not downloaded again from Check now: " + Said(asked));
+    }
+    static void Tight(Fixture f,Server server,Published release) {
+        var free = Updater.FreeSpace;
+        try {
+            string zip = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName);
+            foreach (long mb in new[]{ 0L,511L }) {
+                Updater.FreeSpace = folder => mb << 20;
+                var r = Check(f);
+                Need(r.Outcome == UpdateFeed.Refused && r.Error is Problem && r.Error.Message == "updateNoRoom" && Equals(((Problem)r.Error).Args[2],mb) && f.Store.Load() == null &&
+                    !File.Exists(zip) && !File.Exists(zip + ".part"),"a package downloaded with " + mb + " MB free: " + Said(r));
+            }
+            int asked = 0;
+            Updater.FreeSpace = folder => asked++ == 0 ? FormerFolders.Free(folder) : 1L << 20;
+            var late = Check(f);
+            Need(late.Outcome == UpdateFeed.Refused && late.Error.Message == "updateNoRoom" && f.Store.Load() == null && File.Exists(zip) && !Directory.Exists(Path.Combine(f.Store.Folder(release.Tag),"staged")),
+                "no room for the package's files: " + Said(late));
+            Updater.FreeSpace = FormerFolders.Free;
+            server.Forget();
+            var after = Check(f);
+            Need(after.Outcome == UpdateFeed.Staged && !Zips(server),"the package already here not used once there is room: " + Said(after));
+        } finally { Updater.FreeSpace = free; }
+        foreach (string code in Locale.Codes) {
+            string text = new Locale(code).Error(new Problem("updateNoRoom","C:",700,100));
+            Need(text.Contains("C:") && text.Contains("700") && text.Contains("100") && !text.Contains("{"),code + ": what a full disk says: " + text);
+        }
+    }
+    static void Spoiled(Fixture f,Server server,Published release) {
+        string part = Path.Combine(f.Store.Folder(release.Tag),"download",release.PackageName + ".part");
+        Directory.CreateDirectory(Path.GetDirectoryName(part));
+        File.WriteAllBytes(part,new byte[release.Zip.Length / 2]);
+        server.Forget();
+        var r = Check(f);
+        var asked = server.Seen.Where(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)).Select(s => s.Range).ToList();
+        Need(r.Outcome == UpdateFeed.Staged && asked.Count == 2 && asked[0] != null && asked[1] == null,"a spoiled half-download not started over in the same check: " + Said(r));
     }
     static Server serverOf;
     static Process Wait() {
