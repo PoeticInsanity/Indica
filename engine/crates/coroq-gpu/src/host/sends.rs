@@ -7,6 +7,7 @@ use super::submit::FINISHED;
 
 mod mip_plan;
 mod mip_slots;
+mod read_now;
 
 fn tiles_after_copies() -> bool {
     use vendor_profile::Lever;
@@ -813,10 +814,10 @@ impl Host {
         copy: impl FnOnce(&[std::mem::MaybeUninit<u8>]) -> Vec<u8>,
     ) -> Option<Vec<u8>> {
         struct Own {
-            list: Prelude,
+            list: Option<Prelude>,
             fence: ID3D12Fence,
             event: HANDLE,
-            sent: u64,
+            copy: read_now::ReadNow<ID3D12Resource>,
         }
         unsafe impl Send for Own {}
         static OWN: Mutex<Option<Own>> = Mutex::new(None);
@@ -825,19 +826,20 @@ impl Host {
         super::issue::drain(super::issue::Why::ReadNow);
         let mut own = OWN.lock().unwrap_or_else(|e| e.into_inner());
         if own.is_none() {
-            let list = self.own_pair()?;
             *own = unsafe {
                 let fence: ID3D12Fence = self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).ok()?;
                 let event = CreateEventW(None, false, false, None).ok()?;
-                Some(Own { list, fence, event, sent: 0 })
+                Some(Own { list: None, fence, event, copy: Default::default() })
             };
         }
         let o = own.as_mut()?;
-        let buffer = self.read_back_buffer(Pool::ReadBack, total)?;
-        o.sent += 1;
-        let ((allocator, list), fence, event, sent) = (&o.list, &o.fence, o.event, o.sent);
+        if o.list.is_none() {
+            o.list = self.own_pair();
+        }
+        let ((allocator, list), fence, event) = (o.list.as_ref()?, &o.fence, o.event);
         let ran = unsafe {
-            (|| -> windows::core::Result<()> {
+            let record = || -> windows::core::Result<_> {
+                let buffer = self.read_back_buffer(Pool::ReadBack, total).ok_or_else(windows::core::Error::empty)?;
                 allocator.Reset()?;
                 list.Reset(allocator, None)?;
                 for (sub, footprint) in parts {
@@ -854,20 +856,30 @@ impl Host {
                     list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
                 }
                 list.Close()?;
+                Ok((list.cast::<ID3D12CommandList>()?, texture.clone(), buffer))
+            };
+            o.copy.run(|| fence.GetCompletedValue(), record, |cmd, sent| {
                 let graphics = &self.queues[crate::submission::queue::host_queues::GRAPHICS];
-                self.execute_lists_from(super::frame_time::Origin::ReadNow, crate::submission::queue::host_queues::GRAPHICS, &[Some(list.cast::<ID3D12CommandList>()?)]);
+                self.execute_lists_from(super::frame_time::Origin::ReadNow, crate::submission::queue::host_queues::GRAPHICS, &[Some(cmd)]);
                 super::issue::signal(graphics, fence, sent, "a level read back could not be followed by a signal")?;
                 self.card_mark(crate::submission::queue::host_queues::GRAPHICS, super::clock::ClockMark::Private(fence.clone(), sent));
                 fence.SetEventOnCompletion(sent, event)?;
                 let _waiting = coroq_telemetry::zone!("wait: the card (a level read back)");
                 WaitForSingleObject(event, INFINITE);
                 Ok(())
-            })()
+            })
         };
-        if let Err(e) = ran {
-            tracing::warn!(target: "coroq_gpu::host", error = %e, "mips: a level could not be read back from the card");
-            return None;
-        }
+        let buffer = match ran {
+            Ok(Some(buffer)) => buffer,
+            Ok(None) => return None,
+            Err(e) => {
+                if !o.copy.in_flight() {
+                    o.list = None;
+                }
+                tracing::warn!(target: "coroq_gpu::host", error = %e, "mips: a level could not be read back from the card");
+                return None;
+            }
+        };
         #[must_use = "the mapping must stay live until the copy has finished"]
         struct Mapping<'a>(&'a ID3D12Resource);
         impl Drop for Mapping<'_> {
