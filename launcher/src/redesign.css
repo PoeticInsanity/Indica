@@ -523,10 +523,11 @@
 .switch-track::after {
   width: 20px;
   height: 20px;
-  background: #fff;
+  background: #000;
 }
 .switch input:checked + .switch-track::after {
   transform: translateX(calc(var(--inline-sign) * 20px));
+  background: #fff;
 }
 .switch input:focus-visible + .switch-track {
   outline-color: var(--fg);

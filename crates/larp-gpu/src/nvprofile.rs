@@ -4,8 +4,9 @@
 //! NVIDIA's Windows driver keeps settings per application in profiles (its
 //! driver settings database, by the program's file name) and applies a
 //! process's profile to it. Setting [`SETTING`] is not in NVAPI's header;
-//! with bit [`BIT`] the driver's heap for shaders is larger, and without it
-//! the title under the layer is reported to crash on that driver. Until now
+//! its DWORD value is the driver's heap for shaders in bytes, which we raise
+//! from the driver's 512 MiB default to [`HEAP_MIB`] (2048 MiB), and without
+//! it the title under the layer is reported to crash on that driver. Until now
 //! each user set it by hand with NVIDIA Profile Inspector (a profile, the
 //! setting, the program added to it). Those steps are made here through
 //! NVAPI's driver settings calls, before the host device is made:
@@ -15,9 +16,9 @@
 //!   and used. With none, the program's file name is put into a profile of
 //!   our own ([`PROFILE`]), made if it is not there, so a renamed program
 //!   gets its own entry in the same profile.
-//! - The bit is added to the value the profile has, and the database is
-//!   saved only when the profile or the value changed: every start after
-//!   the first reads and writes nothing more.
+//! - The value is set to the 2048 MiB heap size (replacing an older 1024 MiB
+//!   value), and the database is saved only when the profile or the value
+//!   changed: every start after the first reads and writes nothing more.
 //! - The change is the user's driver configuration: it stays when the
 //!   program is gone, and is undone by deleting the profile (Profile
 //!   Inspector, or the driver's own settings program).
@@ -50,9 +51,12 @@ const FIND_APPLICATION_BY_NAME: u32 = 0xEEE5_66B2;
 const SET_SETTING: u32 = 0x577D_D202;
 const GET_SETTING: u32 = 0x73BF_8338;
 
-/// The setting and the bit of its value that is set.
+/// The setting and the heap size in MiB / bytes written to it. The driver's
+/// setting is a byte count, so 2048 MiB is `0x8000_0000` (not an OR of the
+/// old 1024 MiB `0x4000_0000` value).
 const SETTING: u32 = 0x001A_BC0F;
-const BIT: u32 = 0x4000_0000;
+const HEAP_MIB: u32 = 2048;
+const HEAP_BYTES: u32 = HEAP_MIB << 20;
 
 /// The profile a program with none is put into.
 const PROFILE: &str = "larp";
@@ -309,7 +313,7 @@ fn write(api: &Api) -> Result<Done, Refused> {
         SETTING_NOT_FOUND => 0,
         _ => return Err(Refused { why: format!("NvAPI_DRS_GetSetting: status {status}"), status }),
     };
-    let now = before | BIT;
+    let now = HEAP_BYTES;
     if now != before {
         let mut setting = zeroed::<Setting>();
         setting.version = crate::reflex::version::<Setting>();
@@ -361,6 +365,12 @@ pub fn ensure() -> Outcome {
 }
 
 #[test]
+fn shader_heap_is_written_as_2048_mib_bytes() {
+    assert_eq!(HEAP_MIB, 2048);
+    assert_eq!(HEAP_BYTES, 0x8000_0000);
+}
+
+#[test]
 fn gpu_tests_leave_the_driver_profile_alone() {
     assert!(matches!(ensure(), Outcome::NotHere(why) if why == "driver profile changes disabled in GPU tests"));
 }
@@ -385,7 +395,7 @@ pub(crate) fn apply() {
         ),
         Outcome::Refused { why, needs_administrator: true } => tracing::warn!(
             %setting,
-            bit = format_args!("{BIT:#010x}"),
+            value = format_args!("{HEAP_BYTES:#010x}"),
             why,
             "NVIDIA driver profile: the shader heap setting is not set, and writing it needs administrator rights: \
              run `vodka.exe nvprofile` as administrator once, or set \
@@ -393,7 +403,7 @@ pub(crate) fn apply() {
         ),
         Outcome::Refused { why, needs_administrator: false } => tracing::warn!(
             %setting,
-            bit = format_args!("{BIT:#010x}"),
+            value = format_args!("{HEAP_BYTES:#010x}"),
             why,
             "NVIDIA driver profile: the shader heap setting could not be written; set it by hand in this program's \
              profile (NVIDIA Profile Inspector)"
