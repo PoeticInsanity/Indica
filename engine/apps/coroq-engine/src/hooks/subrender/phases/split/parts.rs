@@ -218,6 +218,13 @@ extern "C" fn on_light_at_63b4() -> usize {
         }
         ROLE_C => {
             sync::wait_for_c();
+            if sync::c_mirrors_ready() {
+                let exact = mirror_weights_for_worker();
+                if let Some(weights) = exact {
+                    bind_mirror_weights(weights);
+                }
+                unsafe { rebind_mirror_state(base(), exact.map(|w| w.id)) };
+            }
             0
         }
         _ => 0,
@@ -307,6 +314,10 @@ impl MirrorWeights {
         Some(Self { epoch, id, bytes: data.try_into().ok()? })
     }
 
+    fn for_epoch(snapshot: Option<Self>, epoch: u64) -> Option<Self> {
+        snapshot.filter(|w| w.epoch == epoch)
+    }
+
     unsafe fn bind(&self, context: usize, upload: UploadConstants, notify: NotifyConstants) {
         let slot = (self.id >> 2) as usize;
         let data = upload(context, self.id, self.bytes.as_ptr(), MIRROR_BYTES);
@@ -327,13 +338,25 @@ pub(super) extern "system" fn mirror_weights(context: usize, id: u32, source: *c
     upload(context, id, source, len)
 }
 
-fn take_mirror_weights() -> Option<MirrorWeights> {
-    if light_role() != ROLE_B {
-        return None;
+fn mirror_weights_for_worker() -> Option<MirrorWeights> {
+    match light_role() {
+        ROLE_B => sync::wait_past_46(),
+        ROLE_C => {}
+        _ => return None,
     }
-    sync::wait_past_46();
-    let epoch = sync::MY_EPOCH.with(Cell::get);
-    MIRROR.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|w| w.epoch == epoch)
+    MirrorWeights::for_epoch(*MIRROR.lock().unwrap_or_else(|e| e.into_inner()), sync::MY_EPOCH.with(Cell::get))
+}
+
+fn bind_mirror_weights(weights: MirrorWeights) {
+    let base = base();
+    unsafe {
+        let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
+        if context != 0 {
+            let upload: UploadConstants = std::mem::transmute(base + sites::MIRROR_UPLOAD.rva);
+            let notify: NotifyConstants = std::mem::transmute(base + sites::MIRROR_NOTIFY.rva);
+            weights.bind(context, upload, notify);
+        }
+    }
 }
 
 fn marker(context: usize, id: u32) -> u64 {
@@ -357,17 +380,9 @@ pub(super) extern "system" fn light_at_48(context: usize, id: u32) -> u64 {
 
 pub(super) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usize) -> u64 {
     let part_b = light_role() == ROLE_B;
-    let exact = take_mirror_weights();
+    let exact = mirror_weights_for_worker();
     if let Some(weights) = exact {
-        let base = base();
-        unsafe {
-            let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
-            if context != 0 {
-                let upload: UploadConstants = std::mem::transmute(base + sites::MIRROR_UPLOAD.rva);
-                let notify: NotifyConstants = std::mem::transmute(base + sites::MIRROR_NOTIFY.rva);
-                weights.bind(context, upload, notify);
-            }
-        }
+        bind_mirror_weights(weights);
     }
     let f: extern "system" fn(usize, usize, usize, usize) -> u64 =
         unsafe { std::mem::transmute(base() + sites::RESOLVE_49B) };
@@ -677,5 +692,26 @@ mod tests {
         assert_eq!(asked, 2);
         assert_eq!(size_of_val(&blend), 48);
         assert_eq!(blend.0, [1.0, 2.0, 3.0, 4.0, 7.0, 0.0, 0.0, 0.0, -0.5, -1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn mirror_weights_are_shared_only_within_their_split() {
+        for role in [ROLE_A, ROLE_A2] {
+            let mut source = std::array::from_fn::<u8, MIRROR_BYTES, _>(|i| i as u8);
+            let original = source;
+            let snapshot = MirrorWeights::capture(role, 23, 9, &source);
+            source.fill(0);
+            let first = MirrorWeights::for_epoch(snapshot, 23).unwrap();
+            assert_eq!((first.id, first.bytes), (9, original));
+            let second = MirrorWeights::for_epoch(snapshot, 23).unwrap();
+            assert_eq!((second.id, second.bytes), (9, original), "B and C both read the same copy");
+            assert!(MirrorWeights::for_epoch(snapshot, 24).is_none());
+        }
+        let data = [0; MIRROR_BYTES];
+        for role in [0, ROLE_B, ROLE_C] {
+            assert!(MirrorWeights::capture(role, 23, 9, &data).is_none());
+        }
+        assert!(MirrorWeights::capture(ROLE_A, 23, 0, &data).is_none());
+        assert!(MirrorWeights::capture(ROLE_A, 23, 9, &data[..47]).is_none());
     }
 }

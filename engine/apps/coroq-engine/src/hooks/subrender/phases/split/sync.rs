@@ -241,6 +241,22 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
     !timed_out
 }
 
+pub(super) fn c_mirrors_ready() -> bool {
+    c_mirrors_ready_in(switches().sync)
+}
+
+fn c_mirrors_ready_in(mode: Wait) -> bool {
+    let synced = match mode {
+        Wait::None | Wait::Past46 => true,
+        Wait::Past47 => PAST_47.load(Ordering::Acquire),
+        Wait::Full => A_DONE.load(Ordering::Acquire) && B_DONE.load(Ordering::Acquire),
+    };
+    synced
+        && PAST_46.load(Ordering::Acquire)
+        && A1_DONE.load(Ordering::Acquire)
+        && EPOCH.load(Ordering::Acquire) == MY_EPOCH.with(Cell::get)
+}
+
 pub(super) fn wait_a_done() {
     if !A_DONE.load(Ordering::Acquire) {
         wait_light(|g| g.a_done, &PROFILE_B_WAIT_US);
@@ -380,6 +396,32 @@ mod tests {
             }
             assert!(wait_for_c_within(mode, Duration::ZERO), "{mode:?}");
         }
+    }
+
+    #[test]
+    fn part_c_reads_the_mirror_state_only_after_the_whole_handoff_of_its_set() {
+        let _serial = serial();
+        let cases: [(Wait, &[fn()]); 3] =
+            [(Wait::Past46, &[past_46]), (Wait::Past47, &[past_47]), (Wait::Full, &[a_done, b_done])];
+        for (mode, signals) in cases {
+            let epoch = light_reset(true);
+            MY_EPOCH.with(|e| e.set(epoch));
+            assert!(!c_mirrors_ready_in(mode), "{mode:?}");
+            for signal in signals {
+                signal();
+            }
+            assert!(!c_mirrors_ready_in(mode), "{mode:?}: A1 still owns the set");
+            a1_done();
+            assert!(c_mirrors_ready_in(mode), "{mode:?}");
+            MY_EPOCH.with(|e| e.set(epoch.wrapping_add(1)));
+            assert!(!c_mirrors_ready_in(mode), "{mode:?}: another set");
+        }
+        let epoch = light_reset(false);
+        MY_EPOCH.with(|e| e.set(epoch));
+        assert!(!c_mirrors_ready_in(Wait::Past46));
+        past_46();
+        assert!(c_mirrors_ready_in(Wait::Past46));
+        assert!(!c_mirrors_ready_in(Wait::Past47));
     }
 
     #[test]

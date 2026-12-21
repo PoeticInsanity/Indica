@@ -61,7 +61,7 @@ pub(super) fn switches() -> &'static Switches {
             lighting,
             three_way,
             four_way,
-            p11: kept_on(var("COROQ_P11_SPLIT").as_deref()),
+            p11: opted_in(var("COROQ_P11_SPLIT").as_deref()),
             sync,
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
@@ -742,7 +742,8 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
     let s = switches();
     tracing::info!(
         "render phases: lighting split {} (COROQ_LIGHTING_SPLIT, off by default, =1 turns it on; COROQ_LIGHTING_SPLIT_3WAY {}, \
-         COROQ_LIGHTING_SPLIT_4WAY {}, COROQ_LIGHTING_3WAY_SYNC {:?}), phase 11 split {} (COROQ_P11_SPLIT, on by default)",
+         COROQ_LIGHTING_SPLIT_4WAY {}, COROQ_LIGHTING_3WAY_SYNC {:?}), phase 11 split {} (COROQ_P11_SPLIT, off by default, \
+         =1 turns it on)",
         s.lighting,
         s.three_way,
         s.four_way,
@@ -872,7 +873,7 @@ fn install_lighting(base: usize, s: &Switches) {
         "render phases: lighting split placed in {} ways (part C waits {:?}, and in four ways until A1 has left \
          the title, A1 taking its wave's first credit and no thread starting C ahead of it: {}, \
          COROQ_LIGHTING_4WAY_C_AFTER_A1; A2 ahead of B: {}, COROQ_SUBRENDER_A2_FIRST; each part's viewport its own, \
-         mirror weights carried to B)",
+         mirror weights shared with B and C after the handoff)",
         if four { 4 } else if three { 3 } else { 2 },
         s.sync,
         s.c_after_a1,
@@ -1066,5 +1067,15 @@ mod tests {
         assert_eq!(Wait::read(Some("full")), Wait::Full);
         assert_eq!(Wait::read(Some(" 47 ")), Wait::Past47);
         assert_eq!(Wait::read(Some("none")), Wait::None);
+    }
+
+    #[test]
+    fn the_phase_11_split_needs_an_explicit_opt_in() {
+        for value in ["", "0", "false", "off", "NO", "auto", "2"] {
+            assert!(!opted_in(Some(value)), "{value:?}");
+        }
+        for value in ["1", "true", " ON ", "Yes"] {
+            assert!(opted_in(Some(value)), "{value:?}");
+        }
     }
 }
