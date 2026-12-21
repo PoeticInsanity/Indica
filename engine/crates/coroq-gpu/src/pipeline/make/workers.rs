@@ -44,10 +44,25 @@ pub(super) fn take_recheck_on() -> bool {
     })
 }
 
+pub(super) fn recovery_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = on_unless_zero(std::env::var("COROQ_PIPELINE_RECOVERY").ok().as_deref());
+        tracing::info!(
+            on,
+            "host pipeline workers: until the title's render phases are built, those the memory held back work again \
+             as soon as a trim of the driver's shader cache has given it back; under {CRITICAL_MB} MB one works and a \
+             trim is asked at once (COROQ_PIPELINE_RECOVERY, =0 off)"
+        );
+        on
+    })
+}
+
 fn on_unless_zero(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+pub(super) const CRITICAL_MB: u64 = 1024;
 pub(super) const FLOOR_LOW_MB: u64 = 2048;
 pub(super) const FLOOR_RESUME_MB: u64 = 3072;
 

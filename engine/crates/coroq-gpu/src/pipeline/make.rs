@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use super::{Shader, pressure};
 use super::host::{GraphicsState, HostPipeline};
+use admission::{Admission, Change, Rule};
 
 pub(super) mod slow;
 
@@ -20,6 +21,10 @@ mod preload_card;
 pub(super) mod retry;
 
 mod workers;
+
+mod headroom;
+
+mod admission;
 
 mod take;
 
@@ -907,7 +912,35 @@ pub(super) fn recovering_preloads() -> bool {
 }
 
 pub(super) fn under_memory_floor() -> bool {
-    memory_floor()
+    memory_floor(recovering().then(memory_now))
+}
+
+static HEADROOM: headroom::Headroom = headroom::Headroom::new();
+
+fn memory_now() -> headroom::Sample {
+    HEADROOM.sample(Instant::now(), || {
+        let margin_mb = crate::memory::commit::room_now().margin_mb;
+        (workers_available_mb().unwrap_or(u64::MAX >> 20), margin_mb)
+    })
+}
+
+pub(super) fn recovery_on() -> bool {
+    workers::recovery_on()
+}
+
+fn recovering() -> bool {
+    recovery_on() && recovering_preloads()
+}
+
+pub(super) fn memory_freed() {
+    if recovering() {
+        HEADROOM.freed();
+    }
+}
+
+pub(super) fn ram_short() -> bool {
+    let seen = memory_now();
+    seen.ram_is_tighter() && seen.available_mb < workers::FLOOR_RESUME_MB
 }
 
 const WORLD_WAIT_S: u64 = 4;
@@ -2202,18 +2235,18 @@ fn world_most(plan: Workers) -> usize {
     }
 }
 
-fn memory_floor() -> bool {
+fn memory_floor(seen: Option<headroom::Sample>) -> bool {
     if !workers::floor_on() {
         return false;
     }
     static FLOOR: Mutex<(bool, Option<Instant>)> = Mutex::new((false, None));
     static SAID: AtomicU64 = AtomicU64::new(0);
     let mut floor = FLOOR.lock().unwrap_or_else(|e| e.into_inner());
-    if floor.1.is_some_and(|at| at.elapsed() < FLOOR_EVERY) {
+    if seen.is_none() && floor.1.is_some_and(|at| at.elapsed() < FLOOR_EVERY) {
         return floor.0;
     }
-    let available = workers_available_mb().unwrap_or(u64::MAX >> 20);
-    let margin = crate::memory::commit::room().margin_mb;
+    let available = seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
+    let margin = seen.map_or_else(|| crate::memory::commit::room().margin_mb, |s| s.margin_mb);
     let held = workers::floor_holds(floor.0, available, margin);
     if held != floor.0 && SAID.fetch_add(1, Ordering::Relaxed) < 32 {
         if held {
@@ -2436,16 +2469,23 @@ pub(super) fn allowed_workers() -> usize {
 
 fn measure_allowed_workers() -> usize {
     let plan = worker_plan();
-    let floor = memory_floor();
-    if plan.forced {
-        return if floor { workers::under_floor(plan.most, plan.most) } else { plan.most };
-    }
-    let world = world_most(plan);
-    static NOW: Mutex<Option<(Instant, usize)>> = Mutex::new(None);
+    static NOW: Mutex<Option<Admission>> = Mutex::new(None);
     static SAID: Mutex<Option<Instant>> = Mutex::new(None);
     let mut now = NOW.lock().unwrap_or_else(|e| e.into_inner());
-    let (at, allowed) = *now.get_or_insert_with(|| (Instant::now(), plan.start));
-    if floor {
+    let admission = now.get_or_insert_with(|| Admission::new(plan.start, Instant::now()));
+    let seen = recovering().then(memory_now);
+    let floor = memory_floor(seen);
+    if admission.turns_critical(seen)
+        && let Some(seen) = seen
+    {
+        memory_critical(seen);
+    }
+    if plan.forced {
+        return admission.forced(plan.most, floor);
+    }
+    let world = world_most(plan);
+    let before = admission.allowed();
+    let held = |allowed| {
         let mut held = workers::under_floor(allowed, plan.most);
         if held > 1
             && crate::memory::commit::physical_budgets_on()
@@ -2453,25 +2493,37 @@ fn measure_allowed_workers() -> usize {
         {
             held = held.min(c.worker_bound(workers_kept_mb()).0);
         }
-        *now = Some((Instant::now(), held));
-        return held.min(world);
-    }
-    if at.elapsed() < MEMORY_EVERY {
-        return allowed.min(world);
-    }
-    let free = workers_available_mb().unwrap_or(u64::MAX >> 20);
-    let kept = workers_kept_mb();
-    let by_memory = next_workers(allowed, free, kept, MB_PER_WORKER, plan.most);
-    let caps = crate::memory::commit::caps();
-    let budget = caps.map(|c| c.worker_bound(kept));
-    let next = within_commit(by_memory, commit_bound(IN_GAME, budget));
-    if next != allowed {
+        held
+    };
+    let mut measured = None;
+    let change = admission.measure(Instant::now(), seen, floor, held, || {
+        let free_mb = seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
+        let kept_mb = workers_kept_mb();
+        let caps = crate::memory::commit::caps();
+        let budget = caps.map(|c| c.worker_bound(kept_mb));
+        let rule = Rule { free_mb, kept_mb, most: plan.most, bound: commit_bound(IN_GAME, budget) };
+        measured = Some((rule, caps, budget));
+        rule
+    });
+    let allowed = admission.allowed();
+    if let (Some(change), Some((rule, caps, budget))) = (change, measured) {
+        let margin_mb = caps.map_or(0, |c| c.room.margin_mb);
         let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-        if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+        if change == Change::Freed {
+            tracing::info!(
+                workers = allowed,
+                before,
+                most = plan.most,
+                free_mb = rule.free_mb,
+                commit_margin_mb = margin_mb,
+                "host pipeline workers: a trim of the driver's shader cache gave memory back, those it has room for \
+                 work again (COROQ_PIPELINE_RECOVERY)"
+            );
+        } else if said.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
             *said = Some(Instant::now());
             let bound = bound_with_commit(
-                next,
-                by_memory,
+                allowed,
+                rule.by_memory(before),
                 plan.most,
                 super::guard::card_cap().map(|c| c.cap),
                 uncapped_most(logical()),
@@ -2479,11 +2531,11 @@ fn measure_allowed_workers() -> usize {
                     .is_some_and(|(c, (_, mb))| mb < c.room.margin_mb),
             );
             tracing::info!(
-                workers = next,
-                before = allowed,
+                workers = allowed,
+                before,
                 most = plan.most,
-                free_mb = free,
-                commit_margin_mb = caps.map_or(0, |c| c.room.margin_mb),
+                free_mb = rule.free_mb,
+                commit_margin_mb = margin_mb,
                 commit_cap = budget.map_or(0, |b| b.0),
                 worker_budget_mb = budget.map_or(0, |b| b.1),
                 bound,
@@ -2493,8 +2545,29 @@ fn measure_allowed_workers() -> usize {
             );
         }
     }
-    *now = Some((Instant::now(), next));
-    next.min(world)
+    allowed.min(world)
+}
+
+fn memory_critical(seen: headroom::Sample) {
+    static SAID: AtomicU64 = AtomicU64::new(0);
+    let trim_asked = seen.ram_is_tighter() && super::driver_cache::pressure_now();
+    if SAID.fetch_add(1, Ordering::Relaxed) < 32 {
+        tracing::warn!(
+            available_mb = seen.available_mb,
+            commit_margin_mb = seen.margin_mb,
+            trim_asked,
+            "host pipeline workers: memory critical, one works until {} MB are free again (COROQ_PIPELINE_RECOVERY)",
+            workers::FLOOR_LOW_MB
+        );
+    }
+}
+
+fn wait_at_gate(generation: u64) {
+    if recovering() {
+        HEADROOM.wait(generation, GATE_POLL);
+    } else {
+        std::thread::sleep(GATE_POLL);
+    }
 }
 
 const MEMORY_EVERY: Duration = Duration::from_secs(2);
@@ -2612,15 +2685,16 @@ fn workers() -> bool {
                             worker_ends(i);
                             return;
                         }
+                        let generation = HEADROOM.generation();
                         if i >= allowed_workers() {
-                            std::thread::sleep(GATE_POLL);
+                            wait_at_gate(generation);
                             continue;
                         }
                         let since = *asked.get_or_insert_with(Instant::now);
                         let (p, made_ahead, translating, permit) = match next(i) {
                             Next::Take(p, made_ahead, translating, permit) => (p, made_ahead, translating, permit),
                             Next::Gate => {
-                                std::thread::sleep(GATE_POLL);
+                                wait_at_gate(generation);
                                 continue;
                             }
                             Next::Again => continue,
@@ -3465,6 +3539,10 @@ fn bulk_building() -> bool {
     HOLD.load(Ordering::Relaxed) || AT_PHASES.load(Ordering::Relaxed)
 }
 
+pub(super) fn trims_go_first() -> bool {
+    recovery_on() && bulk_building()
+}
+
 fn sync_worker_priority(bulk: bool, current_bulk: &mut Option<bool>) {
     use windows_sys::Win32::System::Threading::{THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_NORMAL};
     if *current_bulk == Some(bulk) {
@@ -3634,6 +3712,35 @@ mod refused_tests {
         panicked.asked.store(12, Ordering::Relaxed);
         assert!(panicked.catch_make(|| panic!("test")));
         assert!(panicked.refused());
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    #[test]
+    fn the_workers_and_the_trimmer_measure_the_memory_side_by_side() {
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    crate::pipeline::guard::TEST_VENDOR.set(Some(0x10DE));
+                    let most = worker_plan().most;
+                    for _ in 0..500 {
+                        assert!((1..=most).contains(&allowed_workers()));
+                    }
+                });
+            }
+            s.spawn(|| {
+                for _ in 0..100 {
+                    let before = HEADROOM.generation();
+                    memory_freed();
+                    assert_eq!(HEADROOM.generation() > before, recovering());
+                    under_memory_floor();
+                    ram_short();
+                }
+            });
+        });
     }
 }
 

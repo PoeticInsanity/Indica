@@ -12,6 +12,8 @@ static PRESSURE_CHECK: AtomicBool = AtomicBool::new(false);
 static WORKER: OnceLock<std::thread::Thread> = OnceLock::new();
 static PENDING: AtomicBool = AtomicBool::new(false);
 static RETRIM: AtomicBool = AtomicBool::new(false);
+static CRITICAL: AtomicBool = AtomicBool::new(false);
+static OWED: AtomicBool = AtomicBool::new(false);
 static PROBING: AtomicBool = AtomicBool::new(false);
 static WARM_MAPPED: AtomicBool = AtomicBool::new(false);
 static LAST_MAPPED_MB: AtomicU64 = AtomicU64::new(0);
@@ -38,6 +40,18 @@ pub(crate) fn long_wait() {
     {
         worker.unpark();
     }
+}
+
+pub(super) fn pressure_now() -> bool {
+    let Some(worker) = WORKER.get() else { return false };
+    request_critical(&CRITICAL, &PENDING);
+    worker.unpark();
+    true
+}
+
+fn request_critical(critical: &AtomicBool, pending: &AtomicBool) {
+    critical.store(true, Ordering::Relaxed);
+    pending.store(true, Ordering::Release);
 }
 
 static LOW_RAM: AtomicBool = AtomicBool::new(false);
@@ -100,6 +114,14 @@ fn take_retrim(look: Option<u32>) -> bool {
     look.is_none() && RETRIM.swap(false, Ordering::Relaxed)
 }
 
+fn take_critical(critical: &AtomicBool, look: Option<u32>, still_short: impl FnOnce() -> bool) -> bool {
+    look.is_none() && critical.swap(false, Ordering::Relaxed) && still_short()
+}
+
+fn take_owed(owed: &AtomicBool, look: Option<u32>) -> bool {
+    look.is_some() && owed.swap(false, Ordering::Relaxed)
+}
+
 fn request_check(pending: &AtomicBool, preloading: bool) -> bool {
     !preloading && !pending.swap(true, Ordering::Relaxed)
 }
@@ -135,7 +157,22 @@ impl BurstTimer {
 
     fn completed(&mut self, now: Instant) {
         self.due = None;
-        self.allowed = Some(now + Self::COOLDOWN);
+        self.cool_down(now);
+    }
+
+    fn cool_down(&mut self, now: Instant) {
+        let allowed = now + Self::COOLDOWN;
+        self.allowed = Some(allowed);
+        self.due = self.due.map(|due| due.max(allowed));
+    }
+
+    fn looked(&mut self, now: Instant, trimmed: bool, early: bool, critical: &AtomicBool, pending: &AtomicBool) {
+        if trimmed {
+            self.cool_down(now);
+        }
+        if early {
+            request_critical(critical, pending);
+        }
     }
 
     fn wait(&mut self, until: Option<Instant>, mut inspect: impl FnMut()) {
@@ -558,14 +595,20 @@ fn trim_startup_views(
 
 pub(crate) fn warm_at_startup(warm_clamp: impl FnOnce() -> bool + Send + 'static) {
     let mode = WarmMode::parse(std::env::var(WARM_SWITCH).ok().as_deref());
-    warm_views(
+    let trimmed = warm_views(
         mode,
         find,
         startup_headroom,
         warm_clamp,
-        |done| retrims_at_startup(done, avail_memory_headroom(), startup_retrim_on()),
-        take_out,
+        |done| {
+            OWED.swap(false, Ordering::Relaxed)
+                | retrims_at_startup(done, avail_memory_headroom(), startup_retrim_on())
+        },
+        |view| take_out(view, || {}),
     );
+    if trimmed {
+        super::make::memory_freed();
+    }
 }
 
 fn startup_headroom() -> bool {
@@ -620,27 +663,65 @@ fn warm_views(
         retrim = retrimmed, skipped, elapsed_ms = started.elapsed().as_millis(),
         "driver shader cache: startup warm-map ({WARM_SWITCH}: auto unless 0 or 1)"
     );
-    fresh
+    fresh || retrimmed
+}
+
+fn set_pass_priority(first: bool) {
+    use windows::Win32::System::Threading::{
+        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_IDLE, THREAD_PRIORITY_NORMAL,
+    };
+    let priority = if first { THREAD_PRIORITY_NORMAL } else { THREAD_PRIORITY_IDLE };
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), priority);
+    }
+}
+
+struct Pass {
+    first: std::cell::Cell<bool>,
+}
+
+impl Pass {
+    fn begin(first: bool) -> Self {
+        let pass = Self { first: std::cell::Cell::new(false) };
+        pass.follow(first);
+        pass
+    }
+
+    fn follow(&self, first: bool) {
+        if self.first.replace(first) != first {
+            set_pass_priority(first);
+        }
+    }
+}
+
+impl Drop for Pass {
+    fn drop(&mut self) {
+        self.follow(false);
+    }
+}
+
+fn trims_at_start(on: bool, scan: impl FnOnce() -> Vec<CacheView>) -> bool {
+    on && !needs_probe(&scan())
 }
 
 fn run(schedule: Schedule, mut adaptive: bool) {
-    use windows::Win32::System::Threading::{
-        GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_IDLE,
-    };
-    unsafe {
-        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
-    }
+    use super::make::trims_go_first;
+    set_pass_priority(false);
+    let recovery = super::make::recovery_on();
     let trim = schedule != Schedule::Report;
     let every = schedule.interval();
     let trial = adaptive && schedule == Schedule::Pressure;
     let step = Duration::from_millis(if trial { 500 } else { 1000 });
     let inspect = |look: Option<u32>, early: bool| {
+        let pass = Pass::begin(trims_go_first());
+        let take_out = |view: &CacheView| take_out(view, || pass.follow(trims_go_first()));
         let t0 = Instant::now();
         let Some(mut state) = lock_for_trim() else {
             tracing::debug!(look, "driver shader cache: no trim while the startup probe runs");
-            return;
+            return false;
         };
-        let retrim = take_retrim(look);
+        let retrim =
+            take_retrim(look) | take_critical(&CRITICAL, look, super::make::ram_short) | take_owed(&OWED, look);
         let done = &mut state.done;
         let views = find();
         done.retain(|view| views.contains(view));
@@ -659,11 +740,13 @@ fn run(schedule: Schedule, mut adaptive: bool) {
             0
         };
         let earlier = done.len();
-        let mut skipped = if trim { trim_views(done, &fresh, retrim, take_out) } else { 0 };
+        let mut skipped = if trim { trim_views(done, &fresh, retrim, &take_out) } else { 0 };
+        let trimmed = trim && (!fresh.is_empty() || retrim && earlier != 0);
         if trial && early {
             let mut retried = 0;
             for view in &done[..earlier] {
-                if !super::make::recovering_preloads()
+                if recovery
+                    || !super::make::recovering_preloads()
                     || !physical_pressure(
                         avail_memory_headroom(),
                         drawn_preload_floor(),
@@ -682,6 +765,9 @@ fn run(schedule: Schedule, mut adaptive: bool) {
         }
         state.publish_warm();
         drop(state);
+        if trimmed {
+            super::make::memory_freed();
+        }
         crate::diag::hitch::note_us(crate::diag::hitch::Activity::DriverCacheLooks, t0.elapsed().as_micros() as u64);
         if trial && (early || !fresh.is_empty()) {
             resample_drawn_preloads();
@@ -694,7 +780,7 @@ fn run(schedule: Schedule, mut adaptive: bool) {
                     "driver shader cache: checked views during pipeline creation"
                 );
             }
-            return;
+            return trimmed;
         };
         tracing::info!(
             "driver shader cache (COROQ_DRIVER_CACHE_TRIM), look {look} of {LOOKS}: {} views of {} MB mapped; new views {} \
@@ -703,7 +789,7 @@ fn run(schedule: Schedule, mut adaptive: bool) {
             mapped_mb,
             fresh.len(),
             if trim {
-                if fresh.is_empty() {
+                if !trimmed {
                     "already trimmed".to_owned()
                 } else {
                     "trimmed from working set".to_owned()
@@ -718,13 +804,28 @@ fn run(schedule: Schedule, mut adaptive: bool) {
             skipped,
             t0.elapsed().as_millis(),
         );
+        trimmed
     };
     let proactive = adaptive;
     let mut bursts = BurstTimer::default();
+    let mapped = {
+        let _pass = Pass::begin(trims_go_first());
+        trims_at_start(recovery && proactive, find)
+    };
+    if mapped {
+        tracing::info!(
+            mapped_mb = last_mapped_mb(),
+            "driver shader cache: mapped already as the pipeline workers start, trimmed now (COROQ_PIPELINE_RECOVERY)"
+        );
+        OWED.store(inspect(None, false), Ordering::Relaxed);
+        bursts.completed(Instant::now());
+    }
     for look in 1..=LOOKS {
         let mut sleep = |dt| {
             if proactive {
-                bursts.wait(Some(Instant::now() + dt), || inspect(None, false));
+                bursts.wait(Some(Instant::now() + dt), || {
+                    inspect(None, false);
+                });
             } else {
                 std::thread::sleep(dt);
             }
@@ -750,12 +851,17 @@ fn run(schedule: Schedule, mut adaptive: bool) {
         if early {
             tracing::info!(look, "driver shader cache: advancing check under sustained startup RAM pressure");
         }
-        inspect(Some(look), early);
+        let trimmed = inspect(Some(look), early);
+        if recovery && proactive {
+            bursts.looked(Instant::now(), trimmed, early, &CRITICAL, &PENDING);
+        }
         adaptive &= schedule.keep_waiting(look, early);
         PRESSURE_CHECK.store(adaptive, Ordering::Relaxed);
     }
     if proactive {
-        bursts.wait(None, || inspect(None, false));
+        bursts.wait(None, || {
+            inspect(None, false);
+        });
     }
 }
 
@@ -990,7 +1096,7 @@ fn resident(base: usize, len: usize) -> u64 {
     pages * PAGE as u64
 }
 
-fn take_out(view: &CacheView) -> u64 {
+fn take_out(view: &CacheView, before_piece: impl Fn()) -> u64 {
     use windows_sys::Win32::System::Memory::VirtualUnlock;
     let mut at = view.base;
     let Some(end) = view.base.checked_add(view.len) else {
@@ -998,6 +1104,7 @@ fn take_out(view: &CacheView) -> u64 {
     };
     let mut skipped = 0;
     while at < end {
+        before_piece();
         let n = PIECE.min(end - at);
         if !still_view(view, at, at + n - 1)
             || mapped_path(at).as_deref() != Some(view.path.as_str())
@@ -1441,6 +1548,98 @@ mod tests {
     }
 
     #[test]
+    fn only_a_large_view_is_trimmed_as_the_workers_start() {
+        assert!(trims_at_start(true, || vec![cache_view(16 << 20), cache_view(16 << 30)]));
+        assert!(!trims_at_start(true, || vec![cache_view(16 << 20)]));
+        assert!(!trims_at_start(true, Vec::new));
+        assert!(!trims_at_start(false, || panic!("nothing is looked for without the recovery")));
+    }
+
+    #[test]
+    fn a_view_trimmed_at_the_start_is_trimmed_once_more_by_the_first_look() {
+        let owed = AtomicBool::new(true);
+        assert!(!take_owed(&owed, None), "a pass between two looks leaves it owed");
+        assert!(take_owed(&owed, Some(1)));
+        assert!(!take_owed(&owed, Some(2)));
+    }
+
+    #[test]
+    fn a_pass_leaves_the_idle_priority_only_while_the_title_waits() {
+        use windows_sys::Win32::System::Threading::{
+            GetCurrentThread, GetThreadPriority, THREAD_PRIORITY_IDLE, THREAD_PRIORITY_NORMAL,
+        };
+        std::thread::spawn(|| {
+            let priority = || unsafe { GetThreadPriority(GetCurrentThread()) };
+            set_pass_priority(false);
+            let pass = Pass::begin(false);
+            assert_eq!(priority(), THREAD_PRIORITY_IDLE);
+            for first in [true, true, false, true] {
+                pass.follow(first);
+                assert_eq!(priority(), if first { THREAD_PRIORITY_NORMAL } else { THREAD_PRIORITY_IDLE });
+            }
+            drop(pass);
+            assert_eq!(priority(), THREAD_PRIORITY_IDLE);
+            drop(Pass::begin(true));
+            assert_eq!(priority(), THREAD_PRIORITY_IDLE);
+        })
+        .join()
+        .unwrap();
+    }
+
+    #[test]
+    fn every_pass_shares_one_cooldown() {
+        let asked = || (AtomicBool::new(false), AtomicBool::new(false));
+        let second = Duration::from_secs(1);
+        let start = Instant::now();
+        let (critical, pending) = asked();
+        let mut timer = BurstTimer::default();
+        timer.completed(start);
+        timer.looked(start + second, false, false, &critical, &pending);
+        assert!(!critical.load(Ordering::Relaxed) && !pending.load(Ordering::Acquire));
+        timer.looked(start + second, false, true, &critical, &pending);
+        assert_eq!(timer.delay(start + second, pending.load(Ordering::Acquire)), Some(BurstTimer::COOLDOWN - second));
+        request_critical(&critical, &pending);
+        assert_eq!(timer.delay(start + second, pending.load(Ordering::Acquire)), Some(BurstTimer::COOLDOWN - second));
+        timer.looked(start + second, true, true, &critical, &pending);
+        assert_eq!(timer.delay(start + second, pending.load(Ordering::Acquire)), Some(BurstTimer::COOLDOWN));
+        let due = start + second + BurstTimer::COOLDOWN;
+        assert_eq!(timer.delay(due, pending.swap(false, Ordering::Acquire)), Some(Duration::ZERO));
+        assert!(take_critical(&critical, None, || true));
+        timer.completed(due);
+        assert_eq!(timer.delay(due, pending.load(Ordering::Acquire)), None, "lasting pressure asks for nothing more");
+        request_critical(&critical, &pending);
+        assert_eq!(timer.delay(due, pending.load(Ordering::Acquire)), Some(BurstTimer::COOLDOWN));
+    }
+
+    #[test]
+    fn a_critical_request_trims_again_only_while_ram_is_still_short() {
+        let critical = AtomicBool::new(false);
+        assert!(!take_critical(&critical, None, || panic!("nothing asked")));
+        critical.store(true, Ordering::Relaxed);
+        assert!(!take_critical(&critical, Some(1), || panic!("a scheduled look leaves it pending")));
+        assert!(take_critical(&critical, None, || true));
+        assert!(!take_critical(&critical, None, || panic!("one pass for each request")));
+        critical.store(true, Ordering::Relaxed);
+        assert!(!take_critical(&critical, None, || false), "the pass it waited for gave the RAM back");
+        assert!(!critical.load(Ordering::Relaxed));
+        assert!(!pressure_now(), "no trimmer runs here");
+        assert!(!CRITICAL.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_startup_trim_of_earlier_views_counts_as_memory_given_back() {
+        let _serial = STARTUP_TEST.lock().unwrap_or_else(|e| e.into_inner());
+        let view = cache_view(8 << 30);
+        lock_for_trim().unwrap().done.push(view.clone());
+        let warm = |retrim: bool| {
+            warm_views(WarmMode::Off, || vec![view.clone()], || panic!(), || true, move |_| retrim, |_| 0)
+        };
+        assert!(!warm(false));
+        assert!(warm(true));
+        lock_for_trim().unwrap().done.clear();
+    }
+
+    #[test]
     fn skips_a_partly_committed_reservation_without_crossing_its_end() {
         use windows_sys::Win32::System::Memory::{
             MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc, VirtualFree,
@@ -1581,7 +1780,7 @@ mod tests {
             len: PIECE + PAGE,
             path: String::new(),
         };
-        assert_eq!(take_out(&view), 2);
+        assert_eq!(take_out(&view, || panic!("no piece to take out")), 2);
     }
 
     #[test]
