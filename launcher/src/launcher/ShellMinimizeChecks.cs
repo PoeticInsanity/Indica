@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -112,7 +113,7 @@ internal sealed partial class Shell {
                 need(shell.WindowSeen && new WindowInteropHelper(shell).Handle == handle && shell.journalWindow == null,"single window");
                 need(!activated && GetForegroundWindow() == foreground,"foreground");
                 need(!shell.quiet && !Motion.Held && !shell.playing && shell.sharedTimer.IsEnabled && shell.savesCalm.IsEnabled,"resume");
-                need(!unexpected || shell.reportResult != null,"reliability panel");
+                need(LogicalTexts(shell.overlay).Contains(shell.T("crashTitle")) == unexpected,"reliability panel");
             } finally {
                 if (!child.HasExited) { child.Kill(); child.WaitForExit(5000); }
                 shell.working = false;

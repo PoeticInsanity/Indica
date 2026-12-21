@@ -92,22 +92,24 @@ internal sealed partial class Shell {
         int seen = 0;
         foreach (string lang in new[]{"en","fr","de","ru"})
             foreach (var size in sizes)
-                foreach (bool crashed in new[]{true,false}) {
+                foreach (string kind in new[]{"stop","stop's report","problem"}) {
                     var p = new Preferences { onboarded = true, language = lang };
                     var shell = new Shell(home,p,true);
                     Demo.Fill(p);
                     shell.current = p.library[0]; shell.view = size; shell.Draw();
                     Action lay = delegate { for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); } };
                     lay();
-                    if (crashed) shell.ShowReport(new Crash { Game = p.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
+                    var stopped = new Crash { Game = p.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
                         Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "coroq 0.1.0 f962b38e",
-                        ReportPath = @"%APPDATA%\Coroq\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() });
-                    else shell.ShowReport(null,true);
+                        ReportPath = @"%APPDATA%\Coroq\crash-20261128-101500.txt", Duration = TimeSpan.FromMinutes(42), Detail = Demo.LogTail.Last() };
+                    if (kind == "stop") shell.ShowReport(stopped);
+                    else if (kind == "problem") shell.ShowReport(null,true);
+                    else shell.ReportStop(stopped);
                     lay();
-                    string where = lang + " " + size.Width + "x" + size.Height + (crashed ? " crash report" : " report an issue");
+                    string where = lang + " " + size.Width + "x" + size.Height + " " + kind;
                     var shade = shell.overlay.Children.OfType<Grid>().LastOrDefault();
                     if (shade == null) { problems.Add(where + ": not shown"); continue; }
-                    foreach (string key in new[]{"saveReport","close"}) {
+                    foreach (string key in new[]{kind == "stop" ? "reportIssue" : "saveReport","close"}) {
                         var label = Below<TextBlock>(shade).FirstOrDefault(t => t.Text == shell.T(key) && t.ActualWidth > 0);
                         if (label == null) { problems.Add(where + ": no " + key); continue; }
                         var at = label.TransformToAncestor(shell.root).TransformBounds(new Rect(label.RenderSize));
@@ -126,7 +128,7 @@ internal sealed partial class Shell {
             } catch (InvalidOperationException e) { problems.Add("actions in a panel of the content: " + e.Message); }
         }
         if (problems.Count > 0) throw new InvalidOperationException("dialogFit: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(10)));
-        Console.WriteLine("dialogFit: Save and Close in sight in " + seen / 2 + " reports, " + sizes.Length + " window sizes, 4 languages");
+        Console.WriteLine("dialogFit: the main action and Close in sight in " + seen / 2 + " dialogs, " + sizes.Length + " window sizes, 4 languages");
     }
     internal static void DialogScrollChecks(string home) {
         UiContext();

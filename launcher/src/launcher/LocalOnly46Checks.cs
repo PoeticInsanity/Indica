@@ -117,22 +117,24 @@ internal sealed partial class Shell {
                         steps++;
                     }
                 }
-                foreach (bool crashed in new[]{ false,true }) {
+                foreach (string kind in new[]{ "problem","stop","stop's report" }) {
                     var r = new Preferences { onboarded = true, language = lang };
                     var report = new Shell(home,r,true);
                     Demo.Fill(r);
                     report.current = r.library[0]; report.view = sizes; report.Draw();
-                    if (crashed) report.ShowReport(new Crash { Game = r.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
+                    var stopped = new Crash { Game = r.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
                         Summary = "device removed", Engine = "coroq 0.1.0", ReportPath = @"%APPDATA%\Coroq\crash.txt",
-                        Duration = TimeSpan.FromMinutes(1), Detail = Demo.LogTail.Last() });
-                    else report.ShowReport(null,true);
+                        Duration = TimeSpan.FromMinutes(1), Detail = Demo.LogTail.Last() };
+                    if (kind == "problem") report.ShowReport(null,true);
+                    else if (kind == "stop") report.ShowReport(stopped);
+                    else report.ReportStop(stopped);
                     Pump(() => false,300);
                     var shade = report.overlay.Children.OfType<Grid>().LastOrDefault();
                     NeedLocal(shade != null,lang + ": the report not shown");
                     report.root.Measure(report.view); report.root.Arrange(new Rect(report.view)); report.root.UpdateLayout();
                     var said = ScreenTexts(shade);
-                    NoWords(lang,crashed ? "a stop's report" : "Report an issue",said);
-                    NeedLocal(said.Contains(report.T("saveReport")) && said.Contains(report.T("close")),lang + ": the report's Save and Close");
+                    NoWords(lang,kind,said);
+                    NeedLocal(said.Contains(report.T(kind == "stop" ? "reportIssue" : "saveReport")) && said.Contains(report.T("close")),lang + ": the main action and Close, " + kind);
                     screens++;
                 }
                 var player = ShellIn(home,new Preferences { onboarded = true, language = lang });
