@@ -715,7 +715,6 @@ export default {
   "Asynchronous compute": "Eşzamansız hesaplama",
   "Auto": "Otomatik",
   "Auto (0.2)": "Otomatik (0,2)",
-  "Auto (1.5s)": "Otomatik (1,5 sn)",
   "Auto (2.40)": "Otomatik (2,40)",
   "Auto (PC)": "Otomatik (PC)",
   "Auto (default)": "Otomatik (varsayılan)",

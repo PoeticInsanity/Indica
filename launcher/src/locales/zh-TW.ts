@@ -722,7 +722,6 @@ export default {
   "Asynchronous compute": "非同步運算",
   "Auto": "自動",
   "Auto (0.2)": "自動（0.2）",
-  "Auto (1.5s)": "自動（1.5 秒）",
   "Auto (2.40)": "自動（2.40）",
   "Auto (Desktop)": "自動（桌面解析度）",
   "Auto (PC)": "自動（PC）",

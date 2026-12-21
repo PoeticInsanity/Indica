@@ -715,7 +715,6 @@ export default {
   "Asynchronous compute": "Computação assíncrona",
   "Auto": "Auto",
   "Auto (0.2)": "Auto (0,2)",
-  "Auto (1.5s)": "Auto (1,5 s)",
   "Auto (2.40)": "Auto (2,40)",
   "Auto (PC)": "Auto (PC)",
   "Auto (default)": "Auto (padrão)",

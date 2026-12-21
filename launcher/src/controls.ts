@@ -448,7 +448,7 @@ export const promptStyleOptions: SegmentedOption[] = [
 ]
 
 export const autoCenterOptions: SegmentedOption[] = [
-  { value: 'auto', label: 'Auto (1.5s)' },
+  { value: 'auto', label: 'Auto (PC)' },
   { value: 'off', label: 'Off' },
   { value: 'on', label: 'Stock' },
 ]
