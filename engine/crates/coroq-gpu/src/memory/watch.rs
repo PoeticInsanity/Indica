@@ -36,6 +36,21 @@ const AHEAD_MAX: usize = (1 << 30) / PAGE;
 
 pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
     let _zone = coroq_telemetry::zone!("write watch: ask ahead");
+    let pieces = pieces_to_ask(ranges);
+    if pieces.len() < 2 {
+        return;
+    }
+    let mut j = journal();
+    if j.kept {
+        return;
+    }
+    let j = &mut *j;
+    ask_pieces(j, &pieces);
+    #[cfg(feature = "diagnostics")]
+    calls::covering(&j.ahead, ranges);
+}
+
+fn pieces_to_ask(ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
     let mut pieces: Vec<(usize, usize)> = ranges
         .iter()
         .filter(|r| r.0 < r.1)
@@ -49,15 +64,11 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
             crate::diag::vm_calls::spared();
         }
     }
-    if pieces.len() < 2 {
-        return;
-    }
     pieces.sort_unstable();
-    let mut j = journal();
-    if j.kept {
-        return;
-    }
-    let j = &mut *j;
+    pieces
+}
+
+fn ask_pieces(j: &mut Journal, pieces: &[(usize, usize)]) {
     j.asked += 1;
     j.ahead_asked = j.asked;
     j.ahead.clear();
@@ -76,8 +87,6 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
         ask_run(j, &pieces[i..k]);
         i = k;
     }
-    #[cfg(feature = "diagnostics")]
-    calls::covering(&j.ahead, ranges);
 }
 
 #[cfg(feature = "diagnostics")]
@@ -107,14 +116,10 @@ pub(crate) fn ask_ahead_done() {
 
 pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
     let _zone = coroq_telemetry::zone!("write watch: one asking");
-    ask_once_end();
-    ask_ahead(ranges);
+    let pieces = pieces_to_ask(ranges);
     let mut j = journal();
     let j = &mut *j;
-    if j.ahead.is_empty() {
-        j.asked += 1;
-        j.ahead_asked = j.asked;
-    }
+    ask_pieces(j, &pieces);
     for &(start, end) in ranges {
         if start >= end {
             continue;
@@ -1207,7 +1212,7 @@ pub(crate) mod calls {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::cell::RefCell;
 
@@ -1217,6 +1222,81 @@ mod tests {
 
     fn told() -> Vec<(usize, usize)> {
         TOLD.with(|told| std::mem::take(&mut *told.borrow_mut()))
+    }
+
+    pub(crate) struct Watched {
+        pub(crate) at: usize,
+        pub(crate) len: usize,
+    }
+
+    impl Watched {
+        pub(crate) fn new(len: usize) -> Watched {
+            use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+            const MEM_WRITE_WATCH: u32 = 0x20_0000;
+            let at = unsafe {
+                VirtualAlloc(std::ptr::null(), len, MEM_RESERVE | MEM_COMMIT | MEM_WRITE_WATCH, PAGE_READWRITE)
+            };
+            assert!(!at.is_null(), "no write-watched memory: {}", std::io::Error::last_os_error());
+            let memory = Watched { at: at as usize, len };
+            (0..len).step_by(KERNEL_PAGE).for_each(|offset| memory.write(offset, 0));
+            memory
+        }
+
+        pub(crate) fn write(&self, offset: usize, value: u8) {
+            assert!(offset < self.len);
+            unsafe { ((self.at + offset) as *mut u8).write_volatile(value) };
+        }
+    }
+
+    impl Drop for Watched {
+        fn drop(&mut self) {
+            use windows_sys::Win32::System::Memory::{MEM_RELEASE, VirtualFree};
+            unsafe { VirtualFree(self.at as *mut _, 0, MEM_RELEASE) };
+        }
+    }
+
+    #[test]
+    fn one_asking_never_dates_a_write_before_the_asking_it_followed() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        const ROUNDS: usize = 4_000;
+        let memory = Watched::new((AHEAD_GAP + 8) * PAGE);
+        let (alone, near) = (memory.at, memory.at + (AHEAD_GAP + 2) * PAGE);
+        let ranges = [(alone, alone + PAGE), (near, near + PAGE), (near + 3 * PAGE, near + 4 * PAGE)];
+        let (begun, ended) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let reach = |round: &AtomicUsize, i: usize| {
+            while round.load(Ordering::Acquire) < i {
+                std::thread::yield_now();
+            }
+        };
+        let missed = std::thread::scope(|s| {
+            s.spawn(|| {
+                for i in 1..=ROUNDS {
+                    reach(&begun, i);
+                    ask_once(&ranges);
+                    ask_once_end();
+                    ended.store(i, Ordering::Release);
+                }
+            });
+            let mut written = Vec::new();
+            let mut missed = None;
+            for i in 1..=ROUNDS {
+                begun.store(i, Ordering::Release);
+                for _ in 0..i % 256 {
+                    std::hint::spin_loop();
+                }
+                let asked = writes_into(alone, alone + PAGE, &mut written).expect("write-watched");
+                memory.write(0, i as u8);
+                reach(&ended, i);
+                writes_into(alone, alone + PAGE, &mut written).expect("write-watched");
+                if !written.iter().any(|&(_, at)| at > asked) {
+                    missed = Some((i, asked, written));
+                    break;
+                }
+            }
+            begun.store(ROUNDS, Ordering::Release);
+            missed
+        });
+        assert_eq!(missed, None, "a write made after an asking, dated before it (round, asking, pages)");
     }
 
     #[test]
