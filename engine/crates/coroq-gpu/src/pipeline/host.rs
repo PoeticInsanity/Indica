@@ -14,6 +14,7 @@ use super::{Shader, Translated};
 use crate::host::host;
 
 mod amd_roots;
+mod depth_bias;
 mod depth_only;
 mod fp16_exports;
 mod lean;
@@ -31,6 +32,7 @@ pub(crate) struct GraphicsState {
     blend: D3D12_BLEND_DESC,
     sample_mask: u32,
     rasterizer: D3D12_RASTERIZER_DESC,
+    title_bias: depth_bias::TitleBias,
     depth: D3D12_DEPTH_STENCIL_DESC,
     depth_bounds: bool,
     inputs: Vec<D3D12_INPUT_ELEMENT_DESC>,
@@ -73,6 +75,7 @@ impl Default for GraphicsState {
                 DepthClipEnable: true.into(),
                 ..Default::default()
             },
+            title_bias: depth_bias::TitleBias::default(),
             depth: D3D12_DEPTH_STENCIL_DESC {
                 DepthEnable: true.into(),
                 DepthWriteMask: D3D12_DEPTH_WRITE_MASK_ALL,
@@ -156,7 +159,10 @@ impl GraphicsState {
             match kind {
                 8 => self.blend = data.cast::<D3D12_BLEND_DESC>().read_unaligned(),
                 9 => self.sample_mask = data.cast::<u32>().read_unaligned(),
-                10 => self.rasterizer = data.cast::<D3D12_RASTERIZER_DESC>().read_unaligned(),
+                10 => {
+                    self.rasterizer = data.cast::<D3D12_RASTERIZER_DESC>().read_unaligned();
+                    self.rasterizer.DepthBias = self.title_bias.raster(self.rasterizer.DepthBias);
+                }
                 11 => {
                     self.depth = data.cast::<D3D12_DEPTH_STENCIL_DESC>().read_unaligned();
                     self.depth_bounds = false;
@@ -219,6 +225,7 @@ impl GraphicsState {
                 16 => {
                     let f = data.cast::<u32>().read_unaligned();
                     self.depth_format = DXGI_FORMAT(crate::textures::resource::pc_format(f) as i32);
+                    self.rasterizer.DepthBias = self.title_bias.target(f);
                 }
                 17 => self.samples = data.cast::<DXGI_SAMPLE_DESC>().read_unaligned(),
                 _ => return false,
