@@ -42,16 +42,48 @@ fn present_max_inflight_of(value: &str) -> usize {
     }
 }
 
-fn present_max_inflight() -> usize {
-    static LIMIT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+fn explicit_max_inflight() -> Option<usize> {
+    static LIMIT: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
-        let limit = std::env::var_os("COROQ_PRESENT_MAX_INFLIGHT")
-            .map_or(0, |value| present_max_inflight_of(&value.to_string_lossy()));
-        if limit != 0 {
-            tracing::info!(limit, "presents: at most this many present copies the card has not finished (COROQ_PRESENT_MAX_INFLIGHT)");
+        let limit = std::env::var_os("COROQ_PRESENT_MAX_INFLIGHT").map(|value| present_max_inflight_of(&value.to_string_lossy()));
+        if let Some(limit) = limit {
+            tracing::info!(
+                limit,
+                "presents: at most this many present copies the card has not finished, 0 for no limit, on every route \
+                 (COROQ_PRESENT_MAX_INFLIGHT)"
+            );
         }
         limit
     })
+}
+
+fn paced_in_flight(explicit: Option<usize>, plain: bool, buffers: u32) -> usize {
+    explicit.unwrap_or_else(|| if plain { buffers.saturating_sub(2) as usize } else { 0 })
+}
+
+fn generator_effective() -> bool {
+    use crate::presentation::framegen::dlssfg;
+    dlssfg::requested() && (dlssfg::running().is_some() || dlssfg::will_generate())
+}
+
+fn plain_route(own_queue: bool, warping: bool) -> bool {
+    !own_queue
+        && !warping
+        && !crate::presentation::framegen::streamline::live()
+        && !crate::presentation::framegen::xefg::live()
+        && !crate::presentation::framegen::fsrswap::taken()
+        && !generator_effective()
+        && crate::presentation::reflex::presenting() == 0
+}
+
+fn present_max_inflight(buffers: u32) -> usize {
+    let explicit = explicit_max_inflight();
+    if explicit.is_some() {
+        return paced_in_flight(explicit, false, buffers);
+    }
+    let warping = crate::presentation::framewarp::setting() || crate::presentation::framewarp::input::wanted();
+    let plain = plain_route(super::present_queue::swap_chain_queue().is_some(), warping);
+    paced_in_flight(None, plain, buffers)
 }
 
 fn oldest_excess_flight<T>(ahead: &[(T, u64)], finished: u64, limit: usize) -> Option<u64> {
@@ -71,7 +103,29 @@ fn oldest_excess_flight<T>(ahead: &[(T, u64)], finished: u64, limit: usize) -> O
 
 #[cfg(test)]
 mod inflight_tests {
-    use super::{oldest_excess_flight, present_max_inflight_of};
+    use super::{native_buffers_of, oldest_excess_flight, paced_in_flight, present_max_inflight_of};
+
+    #[test]
+    fn the_graphics_queue_swap_chain_takes_three_buffers_by_default() {
+        assert_eq!(native_buffers_of(None), 3);
+        assert_eq!(native_buffers_of(Some("invalid")), 3);
+        assert_eq!(native_buffers_of(Some("1")), 2);
+        assert_eq!(native_buffers_of(Some(" 3 ")), 3);
+        assert_eq!(native_buffers_of(Some("4")), 4);
+        assert_eq!(native_buffers_of(Some("8")), 4);
+    }
+
+    #[test]
+    fn a_plain_route_holds_its_flights_to_the_buffers_less_two_and_an_explicit_limit_wins() {
+        for buffers in 2..=4 {
+            assert_eq!(paced_in_flight(None, true, buffers), (buffers - 2) as usize);
+            assert_eq!(paced_in_flight(None, false, buffers), 0);
+            for plain in [false, true] {
+                assert_eq!(paced_in_flight(Some(3), plain, buffers), 3);
+                assert_eq!(paced_in_flight(Some(0), plain, buffers), 0);
+            }
+        }
+    }
 
     #[test]
     fn the_limit_takes_only_none_or_one_to_eight() {
@@ -156,9 +210,53 @@ const BACK_BUFFER_COUNT: u32 = 2;
 
 const OWN_QUEUE_BUFFERS: u32 = 4;
 
+const NATIVE_BUFFERS: u32 = 3;
+
+fn native_buffers_of(value: Option<&str>) -> u32 {
+    value.and_then(|v| v.trim().parse::<u32>().ok()).map_or(NATIVE_BUFFERS, |n| n.clamp(2, 4))
+}
+
+fn native_buffers() -> u32 {
+    static COUNT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *COUNT.get_or_init(|| {
+        let count = native_buffers_of(std::env::var("COROQ_SWAPCHAIN_BUFFERS").ok().as_deref());
+        tracing::info!(
+            count,
+            "swap chain: {count} buffers where it presents from the graphics queue without Streamline, XeSS or Frame \
+             Warp, and the present copies the card has not finished held to {} there unless asked otherwise \
+             (COROQ_SWAPCHAIN_BUFFERS, 2 to 4)",
+            count.saturating_sub(2)
+        );
+        count
+    })
+}
+
 fn back_buffers() -> u32 {
-    let buffers = crate::presentation::framegen::streamline::buffers().unwrap_or(BACK_BUFFER_COUNT);
+    let buffers = match crate::presentation::framegen::streamline::buffers() {
+        Some(buffers) => buffers,
+        None if crate::presentation::framegen::xefg::asked() || crate::presentation::framewarp::setting() => BACK_BUFFER_COUNT,
+        None => native_buffers(),
+    };
     if super::present_queue::swap_chain_queue().is_some() { buffers.max(OWN_QUEUE_BUFFERS) } else { buffers }
+}
+
+fn follow_buffers(buffers: u32) {
+    let fallback = super::present_queue::swap_chain_queue().is_none();
+    crate::submission::slotfree::follow_swap_chain(if fallback { buffers } else { 0 });
+}
+
+fn vsync_period(vsync: bool) -> Option<std::time::Duration> {
+    if !vsync || !crate::submission::frame::paced_interval().is_zero() {
+        return None;
+    }
+    let refresh = vblanks::exact_refresh(shown_window()?)?;
+    (refresh.num != 0 && refresh.den != 0).then(|| {
+        std::time::Duration::from_nanos(u64::try_from(u128::from(refresh.den) * 1_000_000_000 / u128::from(refresh.num)).unwrap_or(u64::MAX))
+    })
+}
+
+fn note_vsync(swap_chain: &SwapChain) {
+    crate::submission::frame::note_vsync(vsync_period(swap_chain.vsync() && !swap_chain.tearing()));
 }
 
 mod exclusive;
@@ -173,6 +271,7 @@ pub(crate) use tearing::SwapChain;
 pub(super) struct Presenter {
     pacing: latency::Binding,
     swap_chain: SwapChain,
+    buffers: u32,
     layout: crate::presentation::display::Layout,
     format: DXGI_FORMAT,
     copy: HostList,
@@ -412,12 +511,15 @@ impl Host {
             if let Some(queue) = super::present_queue::swap_chain_queue() {
                 queue.idle();
             }
+            let buffers = back_buffers();
             let resized = super::queue_lock::graphics::call(|| unsafe {
-                p.swap_chain.resize(back_buffers(), bw, bh, format)
+                p.swap_chain.resize(buffers, bw, bh, format)
             });
             match resized {
                 Ok(()) => {
                     p.format = format;
+                    p.buffers = buffers;
+                    follow_buffers(buffers);
                     crate::presentation::display::set_output_space(crate::presentation::display::OutputSpace::of(format, None));
                     p.hdr_tried = false;
                     tracing::info!(
@@ -466,6 +568,7 @@ impl Host {
         let read_now = crate::diag::capture::wanted(frame) || crate::diag::capture::is_full_capture_frame(frame) || looking || curtain_looking;
         trace.read_now = read_now;
         crate::presentation::upscale::sharpen::trim_idle();
+        crate::presentation::framegen::hudless::release_idle();
         let enhanced = crate::presentation::upscale::nr::present(self, shown, [own.0, own.1], scene_format);
         if enhanced.is_some() && crate::presentation::framegen::hudless::looking() {
             drop(crate::presentation::framegen::hudless::take(
@@ -504,6 +607,7 @@ impl Host {
                 p.stand_ins.release_unused(queue);
             }
             vblanks::release();
+            note_vsync(&p.swap_chain);
             p.keep.presented(false);
             crate::presentation::keep_alive::title_presented();
             let timed = self.frame_time_end(frame, true);
@@ -521,7 +625,7 @@ impl Host {
             let mut air = 0;
             let slot = if late() && !read_now {
                 let mut finished = FINISHED.load(Ordering::Acquire);
-                let limit = present_max_inflight();
+                let limit = present_max_inflight(p.buffers);
                 while let Some(oldest) = oldest_excess_flight(&p.ahead, finished, limit) {
                     super::flights::relay_wait(super::flights::WHY_MOST, |_| FINISHED.load(Ordering::Acquire) >= oldest);
                     finished = FINISHED.load(Ordering::Acquire);
@@ -820,6 +924,7 @@ impl Host {
                     crate::presentation::framegen::xefg::before_present(crate::presentation::reflex::presenting(), &mut trace, picture);
                 }
                 crate::presentation::framegen::fsrswap::submitted();
+                note_vsync(&p.swap_chain);
                 let held = vblanks::present_vblanks(
                     shown_window(),
                     vblanks::Presenting {
@@ -829,9 +934,9 @@ impl Host {
                             && crate::presentation::framegen::streamline::on()
                             || xefg && crate::presentation::framegen::xefg::on()
                             || crate::presentation::framegen::fsrswap::taken()
-                            || crate::presentation::framegen::dlssfg::requested(),
+                            || generator_effective(),
                         warping: warped.is_some() || crate::presentation::framewarp::input::wanted(),
-                        cap_pacing: true,
+                        cap_pacing: !crate::submission::frame::adaptive_holding(),
                     },
                 );
                 let stamp = crate::diag::present_times::stamp();
@@ -866,7 +971,7 @@ impl Host {
                 if shown && !streamline && !xefg && !crate::presentation::framegen::fsrswap::taken() {
                     latency::presented(&p.swap_chain.raw);
                 }
-                if shown {
+                if shown && !crate::submission::frame::adaptive_holding() {
                     vblanks::drain(&p.swap_chain.raw, held);
                 }
             }
@@ -1043,6 +1148,7 @@ impl Host {
             let supported = crate::platform::supports_tearing(&factory);
             let timing = tearing::Timing::new(allowed, supported, choice::sync_enabled());
             let desc = timing.descriptor(width, height, format, back_buffers());
+            let mut made_with = desc.BufferCount;
             let xefg = crate::presentation::framegen::xefg::swap_chain(
                 &factory,
                 &self.queues[crate::submission::queue::host_queues::GRAPHICS],
@@ -1073,12 +1179,20 @@ impl Host {
                 let queue =
                     super::present_queue::make(&self.device, graphics, holder, elsewhere).map_or(graphics, |own| &own.queue);
                 let wrapped = holder == super::present_queue::Holder::FsrSwapChain;
+                let buffers = back_buffers();
                 latency::Binding::create(timing, wrapped, |policy| {
-                    let desc = policy.descriptor(width, height, format, back_buffers());
+                    let desc = policy.descriptor(width, height, format, buffers);
                     factory.CreateSwapChainForHwnd(queue, hwnd, &desc, None, None)?.cast::<IDXGISwapChain3>()
                 })
+                .map(|made| (made, buffers))
             };
             let proxy = |raw| (SwapChain { raw, timing }, latency::Binding::Disabled);
+            let mut plain_made = || {
+                plain().map(|(made, buffers)| {
+                    made_with = buffers;
+                    made
+                })
+            };
             let (SwapChain { raw: swap_chain, timing }, pacing) = match (xefg, proxied) {
                 (Some(swap_chain), _) => (
                     SwapChain {
@@ -1097,10 +1211,11 @@ impl Host {
                 }
                 (None, Some((_, Err(e)))) => {
                     crate::presentation::framegen::streamline::swap_chain_made(Err(e.to_string()));
-                    plain()?
+                    plain_made()?
                 }
-                (None, None) => plain()?,
+                (None, None) => plain_made()?,
             };
+            follow_buffers(made_with);
             let swap_chain = crate::presentation::framegen::fsrswap::wrap(swap_chain, &self.queues[crate::submission::queue::host_queues::GRAPHICS]);
             exclusive::keep_alt_enter_off(hwnd, &maker, &factory, &swap_chain);
             crate::diag::screen_frames::watch(&swap_chain);
@@ -1121,7 +1236,7 @@ impl Host {
                 chain_flags = timing.chain_flags.0,
                 sync_interval = timing.interval,
                 present_flags = timing.present_flags.0,
-                buffers = back_buffers(),
+                buffers = made_with,
                 own_queue = super::present_queue::swap_chain_queue().is_some(),
                 "swap chain: presenting to a window"
             );
@@ -1134,6 +1249,7 @@ impl Host {
                     raw: swap_chain,
                     timing,
                 },
+                buffers: made_with,
                 layout,
                 format,
                 copy,

@@ -9,26 +9,45 @@ pub(crate) const FRAMES_BEFORE_RETURN: u64 = 3;
 
 const LIMIT: usize = 65_536;
 
+static CHAIN: AtomicU64 = AtomicU64::new(0);
+
+const DEFAULT_SWAP_BUFFERS: u64 = 3;
+
+pub(crate) fn follow_swap_chain(buffers: u32) {
+    CHAIN.store(u64::from(buffers), Relaxed);
+}
+
 pub(crate) fn swap_buffers() -> u64 {
     match crate::presentation::framegen::streamline::buffers() {
         Some(buffers) if !crate::presentation::framegen::xefg::on() => u64::from(buffers),
         _ => {
-            static COUNT: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-            *COUNT.get_or_init(|| {
-                let count = plain_swap_buffers(std::env::var("COROQ_SWAP_BUFFERS").ok().as_deref());
-                tracing::info!(
-                    "freed view slots: a slot goes back to the title's pool {} frames after its free, once the next \
-                     submission has finished (COROQ_SWAP_BUFFERS={count})",
-                    frames_for(count)
-                );
-                count
-            })
+            static EXPLICIT: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+            let explicit = *EXPLICIT.get_or_init(|| explicit_swap_buffers(std::env::var("COROQ_SWAP_BUFFERS").ok().as_deref()));
+            let count = plain_swap_buffers(CHAIN.load(Relaxed), explicit);
+            say_depth(count);
+            count
         }
     }
 }
 
-fn plain_swap_buffers(raw: Option<&str>) -> u64 {
-    raw.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(3).clamp(2, 4) as u64
+fn say_depth(count: u64) {
+    static SAID: AtomicU64 = AtomicU64::new(0);
+    if SAID.swap(count, Relaxed) != count {
+        tracing::info!(
+            "freed view slots: a slot goes back to the title's pool {} frames after its free, once the next \
+             submission has finished (the buffers of a swap chain on the graphics queue, COROQ_SWAP_BUFFERS at least, \
+             {count})",
+            frames_for(count)
+        );
+    }
+}
+
+fn explicit_swap_buffers(raw: Option<&str>) -> Option<u64> {
+    raw.and_then(|v| v.trim().parse::<i64>().ok()).map(|n| n.clamp(2, 4) as u64)
+}
+
+fn plain_swap_buffers(chain: u64, explicit: Option<u64>) -> u64 {
+    chain.max(explicit.unwrap_or(DEFAULT_SWAP_BUFFERS))
 }
 
 fn frames_for(buffers: u64) -> u64 {
@@ -333,4 +352,23 @@ pub(crate) fn line(frames: f64) {
     }
     #[cfg(not(feature = "diagnostics"))]
     let _ = frames;
+}
+
+#[cfg(test)]
+mod depth_tests {
+    use super::{explicit_swap_buffers, frames_for, plain_swap_buffers};
+
+    #[test]
+    fn the_retirement_depth_follows_the_swap_chain_on_the_graphics_queue() {
+        for (raw, expected) in [(None, None), (Some("bad"), None), (Some(" 4 "), Some(4)), (Some("9"), Some(4)), (Some("1"), Some(2))] {
+            assert_eq!(explicit_swap_buffers(raw), expected);
+        }
+        assert_eq!(frames_for(plain_swap_buffers(0, None)), 4);
+        assert_eq!(frames_for(plain_swap_buffers(2, None)), 4);
+        assert_eq!(frames_for(plain_swap_buffers(3, None)), 4);
+        assert_eq!(frames_for(plain_swap_buffers(4, None)), 5);
+        assert_eq!(frames_for(plain_swap_buffers(2, Some(4))), 5);
+        assert_eq!(frames_for(plain_swap_buffers(4, Some(2))), 5);
+        assert_eq!(frames_for(plain_swap_buffers(0, Some(2))), 4);
+    }
 }
