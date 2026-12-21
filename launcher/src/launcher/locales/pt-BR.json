@@ -945,6 +945,7 @@
   "dllFilter": "Arquivos DLL",
   "remove": "Remover",
   "scriptHookRefused": "Este arquivo não pode ser um script hook: escolha um arquivo .dll deste PC.",
+  "scriptHooksFull": "No máximo {0} script hooks. Remova um primeiro.",
   "optimizeTitle": "Otimizar para o meu PC",
   "optimizeButton": "Otimizar",
   "recommendedFor": "Para este PC: {0}.",

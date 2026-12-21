@@ -8,8 +8,11 @@ using System.Linq;
 namespace Coroq {
 internal sealed class ModFile { internal string Name, Path; internal bool Legacy; }
 internal sealed class ModRow { internal string Name; internal ModFile File; internal int Order; }
+internal enum DllKind { Mod, Hook, Narrow, Wrong }
 internal static class Mods {
     internal const string Variable = "COROQ_MODS";
+    internal const int HookLimit = 16;
+    const string HookEntry = "_on_title_mapped";
     internal static string[] Folders(string local) {
         return new[]{ Path.Combine(local,"Coroq","mods") };
     }
@@ -54,6 +57,71 @@ internal static class Mods {
     }
     internal static string List(List<string> enabled) {
         return enabled == null || enabled.Count == 0 ? null : String.Join(";",enabled);
+    }
+    internal static List<string> CleanHooks(IEnumerable<string> paths,IEnumerable<string> except = null) {
+        var seen = new HashSet<string>(except ?? new string[0],Files.Names);
+        return (paths ?? new string[0]).Where(p => Preferences.HookPath(p) && seen.Add(p)).Take(HookLimit).ToList();
+    }
+    internal static void ToggleHook(List<string> on,List<string> off,string path,bool want) {
+        var into = want ? on : off;
+        if (!into.Contains(path,Files.Names)) {
+            if (into.Count >= HookLimit) throw new Problem("scriptHooksFull",HookLimit);
+            into.Add(path);
+        }
+        (want ? off : on).RemoveAll(p => Files.Names.Equals(p,path));
+    }
+    internal static DllKind KindOf(string path) {
+        using (var disk = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read | FileShare.Delete))
+        using (var read = new BinaryReader(disk)) {
+            try { return KindOf(disk,read); } catch (EndOfStreamException) { return DllKind.Wrong; }
+        }
+    }
+    static DllKind KindOf(Stream disk,BinaryReader read) {
+        if (read.ReadUInt16() != 0x5A4D) return DllKind.Wrong;
+        disk.Position = 0x3C;
+        long head = read.ReadUInt32();
+        disk.Position = head;
+        if (read.ReadUInt32() != 0x4550) return DllKind.Wrong;
+        ushort machine = read.ReadUInt16(), count = read.ReadUInt16();
+        disk.Position = head + 20;
+        ushort optional = read.ReadUInt16(), traits = read.ReadUInt16();
+        if ((traits & 0x2000) == 0) return DllKind.Wrong;
+        if (machine != 0x8664 || read.ReadUInt16() != 0x20B) return DllKind.Narrow;
+        disk.Position = head + 132;
+        uint directories = read.ReadUInt32(), exports = read.ReadUInt32();
+        if (directories == 0 || exports == 0) return DllKind.Mod;
+        var sections = new List<uint[]>();
+        disk.Position = head + 24 + optional;
+        for (int i = 0; i < count; i++) {
+            var row = read.ReadBytes(40);
+            if (row.Length < 40) return DllKind.Wrong;
+            sections.Add(new[]{8,12,16,20}.Select(at => BitConverter.ToUInt32(row,at)).ToArray());
+        }
+        Func<uint,long> place = address => {
+            foreach (var s in sections) if (address >= s[1] && address - s[1] < Math.Max(s[0],s[2])) return (long)s[3] + address - s[1];
+            return -1;
+        };
+        long table = place(exports);
+        if (table < 0) return DllKind.Mod;
+        disk.Position = table + 24;
+        uint names = read.ReadUInt32();
+        disk.Position = table + 32;
+        long list = place(read.ReadUInt32());
+        if (list < 0 || names > UInt16.MaxValue + 1) return DllKind.Mod;
+        disk.Position = list;
+        var addresses = read.ReadBytes((int)names * 4);
+        for (int i = 0; i + 4 <= addresses.Length; i += 4) {
+            long at = place(BitConverter.ToUInt32(addresses,i));
+            if (at < 0) continue;
+            disk.Position = at;
+            if (Name(read).EndsWith(HookEntry,StringComparison.Ordinal)) return DllKind.Hook;
+        }
+        return DllKind.Mod;
+    }
+    static string Name(BinaryReader read) {
+        var text = new System.Text.StringBuilder();
+        for (byte b = read.ReadByte(); b != 0 && text.Length < 512; b = read.ReadByte()) text.Append((char)b);
+        return text.ToString();
     }
     internal static bool Scripts(IEnumerable<string> paths) {
         return (paths ?? new string[0]).Any(p => p != null && p.EndsWith(".asi",StringComparison.OrdinalIgnoreCase));

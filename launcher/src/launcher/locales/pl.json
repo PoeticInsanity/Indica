@@ -945,6 +945,7 @@
   "dllFilter": "Pliki DLL",
   "remove": "Usuń",
   "scriptHookRefused": "Wybierz lokalny plik .dll rozszerzenia.",
+  "scriptHooksFull": "Najwyżej {0} rozszerzeń skryptowych. Najpierw usuń jedno.",
   "optimizeTitle": "Optymalizuj dla tego PC",
   "optimizeButton": "Optymalizuj",
   "recommendedFor": "Dla tego PC: {0}.",

@@ -339,6 +339,7 @@ internal sealed class Preferences {
     internal void TakeStream(int budget) { streamBudget = budget; streamTuned = budget; streamPicked = false; }
     internal void PickStream(int budget) { streamBudget = budget; streamPicked = true; }
     public List<string> scriptHooks { get; set; }
+    public List<string> scriptHooksOff { get; set; }
     public string saveCopy { get; set; }
     internal static readonly int[] StreamBudgets = {0,6000,5500,5000,4500,4000,3500,3000,2500,2000};
     internal static readonly int[] CardBudgets = {0,16384,15360,14336,13312,12288,11264,10240,9216,8192,7168,6144,5120,4096};
@@ -353,7 +354,7 @@ internal sealed class Preferences {
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
         theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; updateDownload = true; sort = "recent";
-        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>();
+        sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>(); scriptHooksOff = new List<string>();
         profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Coroq");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");
@@ -393,7 +394,8 @@ internal sealed class Preferences {
         if (!StreamBudgets.Contains(streamBudget)) streamBudget = 0;
         if (streamTuned.HasValue && !StreamBudgets.Contains(streamTuned.Value)) streamTuned = null;
         if (!VideoBudget.Accepts(cardBudget)) cardBudget = 0;
-        scriptHooks = (scriptHooks ?? new List<string>()).Where(HookPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
+        scriptHooks = Mods.CleanHooks(scriptHooks);
+        scriptHooksOff = Mods.CleanHooks(scriptHooksOff,scriptHooks);
         if (agentGames < 0 || agentGames > AgentPolicy.MostGames) agentGames = 0;
         if (agentMinutes < 0 || agentMinutes > AgentPolicy.MostMinutes) agentMinutes = 0;
         if (agentConsent != 0 && (agentConsent < AgentPolicy.LeastConsent || agentConsent > AgentPolicy.MostConsent)) agentConsent = 0;
@@ -424,7 +426,7 @@ internal sealed class Preferences {
         effective.preload = game.preload;
         if (game.ownMods) {
             effective.mods = Mods.Clean(game.mods);
-            effective.scriptHooks = (game.scriptHooks ?? new List<string>()).Where(HookPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
+            effective.scriptHooks = Mods.CleanHooks(game.scriptHooks);
         }
         return effective;
     }

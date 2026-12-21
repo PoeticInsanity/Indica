@@ -945,6 +945,7 @@
   "dllFilter": "DLL 文件",
   "remove": "移除",
   "scriptHookRefused": "此文件不能用作脚本挂钩，请选择本机的 .dll 文件。",
+  "scriptHooksFull": "最多 {0} 个脚本挂钩，请先移除一个。",
   "optimizeTitle": "为本机优化",
   "optimizeButton": "优化",
   "recommendedFor": "适合本机：{0}。",

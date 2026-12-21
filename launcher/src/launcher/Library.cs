@@ -26,6 +26,7 @@ internal sealed class GameEntry {
     public bool ownMods { get; set; }
     public List<string> mods { get; set; }
     public List<string> scriptHooks { get; set; }
+    public List<string> scriptHooksOff { get; set; }
     public int prepared { get; set; }
     public int gamesSincePrep { get; set; }
     public string gamesKey { get; set; }

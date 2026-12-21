@@ -5097,7 +5097,8 @@ internal static class Checks {
                 break;
             case "mods":
                 ModsFolder(root,home,p);
-                Console.WriteLine("mods: scan, order, preferences and guide checked");
+                ModFilesChecks.Run(root);
+                Console.WriteLine("mods: scan, order, preferences, guide, kinds of DLL and script hooks on or off checked");
                 break;
             case "ModsEmptyRefreshDiscoversFirstFile":
                 Shell.ModsEmptyRefreshDiscoversFirstFile(root);
