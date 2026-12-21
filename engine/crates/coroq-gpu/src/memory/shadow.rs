@@ -1441,6 +1441,9 @@ impl Shadow {
             return;
         }
         let frame = crate::submission::frame::current();
+        if self.asked_frame.load(Ordering::Relaxed) == frame && self.asked_mask.load(Ordering::Relaxed) & 1 != 0 {
+            return;
+        }
         let last = self.asked_frame.swap(frame, Ordering::Relaxed);
         let age = frame.saturating_sub(last);
         let mask = self.asked_mask.load(Ordering::Relaxed);
