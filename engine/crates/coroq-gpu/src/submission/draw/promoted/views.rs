@@ -1260,7 +1260,8 @@ impl State {
         }
         if let Some((scope, idx, proofs, records)) = pending
             && !made.missed
-            && self.bundle_scope(list, ctx.heap_key) == (scope, proofs)
+            && let (scope_now, proofs_now) = self.bundle_scope(list, ctx.heap_key)
+            && (scope_now, BundleProofs { texture_writes: proofs.texture_writes, ..proofs_now }) == (scope, proofs)
         {
             let Promoted { bundle_records, bundle_reads, .. } = &mut self.promoted;
             let shown = (records, &*bundle_reads);
