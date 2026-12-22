@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -174,6 +175,7 @@ internal static class KeptVersionChecks {
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
             First(Path.Combine(root,"first"),suite);
             Waiting(Path.Combine(root,"waiting"),suite);
+            Slow(Path.Combine(root,"slow"),suite);
         } finally { Environment.SetEnvironmentVariable(KeptVersion.Switch,saved); f.Restore(); }
     }
 
@@ -221,6 +223,34 @@ internal static class KeptVersionChecks {
             Need(suite,!KeptVersion.Settling(f.Store),"the look for a kept version waits for a helper that is gone");
         }
         Console.WriteLine(suite + ": the look for a kept version waits for the helper that sets it aside");
+    }
+
+    static void Slow(string root,string suite) {
+        var f = Prepare(root,suite,false);
+        var hash = KeptVersion.Hash; var patience = KeptVersion.Patience;
+        try {
+            File.Delete(KeptVersion.InstalledPath(f.Store));
+            File.Copy(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName,Path.Combine(f.Install,ProductNames.Desktop),true);
+            KeptVersion.Patience = TimeSpan.FromMilliseconds(300);
+            using (var read = new ManualResetEvent(false))
+            using (var over = new ManualResetEvent(false)) {
+                KeptVersion.Hash = file => { read.WaitOne(20000); return hash(file); };
+                bool waited = true;
+                var clock = new System.Diagnostics.Stopwatch();
+                string outcome = Updater.Run(f.Store,Stage(f,"v" + Newer).tag,0,folder => {
+                    clock.Start();
+                    waited = KeptVersion.Within(f.Root,() => { try { KeptVersion.Describe(f.Store,Newer); } finally { over.Set(); } });
+                    clock.Stop();
+                    Updater.Confirm(f.Store,Newer);
+                    return f.Run("/c ping -n 2 127.0.0.1 >nul");
+                },TimeSpan.FromSeconds(30));
+                read.Set();
+                Need(suite,!waited && clock.ElapsedMilliseconds < 5000 && outcome == "confirmed" && f.Holds(f.New) && f.Store.Load().state == "done" && KeptVersion.Folders(f.Install).Count == 0,
+                    "a file that takes too long to read: " + outcome + " after " + clock.ElapsedMilliseconds + " ms");
+                Need(suite,over.WaitOne(20000) && KeptVersion.Channel(KeptVersion.InstalledPath(f.Store),Newer) != null,"a file that takes too long to read: the list written late");
+            }
+        } finally { KeptVersion.Hash = hash; KeptVersion.Patience = patience; }
+        Console.WriteLine(suite + ": a file that takes too long to read keeps nothing and does not hold the update");
     }
 
     static void Switching(string root) {

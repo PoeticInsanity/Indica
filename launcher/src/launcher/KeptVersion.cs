@@ -58,7 +58,10 @@ internal static class KeptVersion {
         string text = Channel(Path.Combine(store.Folder(tag),StagedName),version);
         if (text != null) Remember(store,text,version);
     }
+    internal static TimeSpan Patience = TimeSpan.FromSeconds(Updater.ConfirmSeconds / 3);
+    internal static Func<string,string> Hash = Updater.HashFile;
     internal static bool Describe(UpdateStore store,string version) {
+        var until = DateTime.UtcNow + Patience;
         var r = Enabled ? store.Load() : null;
         if (r == null || r.installer != null || r.state != "applied" || r.tag != "v" + version || Channel(InstalledPath(store),r.from) != null) return false;
         string text = Channel(Path.Combine(store.Folder(r.tag),StagedName),version);
@@ -68,23 +71,30 @@ internal static class KeptVersion {
         if (!File.Exists(desktop) || FileVersionInfo.GetVersionInfo(desktop).ProductVersion != r.from) return false;
         var files = UpdateManifest.Open(text,version).files.ToDictionary(f => UpdateManifest.Local(f.path),f => f,Files.Names);
         foreach (string name in r.added) files.Remove(name);
-        var until = DateTime.UtcNow.AddSeconds(Updater.ConfirmSeconds / 3);
         foreach (string name in Relative(r.backup)) {
-            if (DateTime.UtcNow > until) return false;
             string at = Path.Combine(r.backup,name);
-            files[name] = new UpdateFile { path = name.Replace('\\','/'), size = new FileInfo(at).Length, sha256 = Updater.HashFile(at) };
+            files[name] = new UpdateFile { path = name.Replace('\\','/'), size = new FileInfo(at).Length, sha256 = Hash(at) };
+            if (DateTime.UtcNow > until) return false;
         }
         var listed = Updater.Shipped(ProductNames.FileListIn(r.backup) != null ? r.backup : r.install);
         if (listed.Count == 0 || !listed.All(files.ContainsKey)) return false;
         return Remember(store,Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id, channel = ReleaseNumber.Parse(r.from).Pre == null ? "stable" : "testers",
             version = r.from, files = files.Values.OrderBy(f => f.path,StringComparer.Ordinal).ToList() }),r.from);
     }
-    internal static void DescribeOnStart(string home) {
-        try { Describe(UpdateStore.Current,Product.Version); }
-        catch (Exception e) {
-            if (e is OutOfMemoryException) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Kept version: the files set aside could not be listed (" + e.GetType().Name + ": " + Files.Reason(e) + ")");
-        }
+    internal static void DescribeOnStart(string home) { Within(home,() => Describe(UpdateStore.Current,Product.Version)); }
+    internal static bool Within(string home,Action describe) {
+        Action<string> say = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Kept version: the files set aside " + line); };
+        var work = new Thread(() => {
+            try { describe(); }
+            catch (Exception e) {
+                if (e is OutOfMemoryException) throw;
+                say("could not be listed (" + e.GetType().Name + ": " + Files.Reason(e) + ")");
+            }
+        }) { IsBackground = true, Name = "kept version" };
+        work.Start();
+        if (work.Join(Patience)) return true;
+        say("take too long to read; the update goes on without them");
+        return false;
     }
     internal static bool Settling(UpdateStore store) {
         var r = store.Load();
