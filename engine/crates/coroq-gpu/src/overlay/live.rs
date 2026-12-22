@@ -11,6 +11,7 @@ use super::limiter::Limit;
 use super::panel::pacing;
 use super::panel::rates::rates;
 use super::panel::system::Upscaler;
+use super::perf::Timing;
 use super::upscaling::Upscaling;
 use crate::device::console::Console;
 use crate::presentation::framegen::{automatic, dlssfg};
@@ -105,16 +106,13 @@ struct Reader {
 impl Reader {
     fn read(&mut self) -> Snapshot {
         let limit = super::limiter::current();
-        let (rendered, title_ms, displayed) =
-            super::perf::with_frames(|f| (f.fps, f.frame_ms, f.displayed)).unwrap_or_default();
+        let Timing { fps: rendered, displayed, frame_ms: title_ms, cpu_ms, gpu_ms, .. } = super::perf::timing();
         super::perf::window(&mut self.window);
         let low1 = pacing::summary(&mut self.window, super::perf::unified_metrics()).and_then(|p| p.low1);
         let generated = dlssfg::generated_each();
         let generating = dlssfg::running().filter(|_| generated > 0);
         let r = rates(rendered, displayed, generating.map(|_| generated));
         let counted = |v: f32| (v.is_finite() && v > 0.0).then_some(v);
-        let [cpu_ms, _, _] = super::perf::per_second();
-        let [gpu_ms, _] = super::perf::card_time();
         let vram = crate::memory::card_budget::panel_figures().map(|(f, _)| f.shown());
         let [made, loaded, making, _] = crate::pipeline::host_counts();
         let pending = crate::pipeline::waited_for();
@@ -138,7 +136,7 @@ impl Reader {
             displayed_fps: counted(displayed),
             rendered_fps: counted(rendered),
             frame_ms: r.headline.and_then(|_| counted(r.headline_ms(title_ms))),
-            low1_fps: low1,
+            low1_fps: low1.map(|low| low * r.each()),
             cpu_ms,
             gpu_ms,
             gpu_busy_percent: gpu_busy(),

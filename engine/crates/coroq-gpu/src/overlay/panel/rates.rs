@@ -27,6 +27,13 @@ pub(crate) fn rates(rendered: f32, displayed: f32, generated_each: Option<u32>) 
 }
 
 impl Rates {
+    pub(crate) fn each(&self) -> f32 {
+        match (self.headline, self.generation.and_then(|g| g.rendered)) {
+            (Some(shown), Some(rendered)) => shown / rendered,
+            _ => 1.0,
+        }
+    }
+
     pub(crate) fn headline_ms(&self, title_ms: f32) -> f32 {
         let shown = self.generation.is_some_and(|g| g.rendered.is_some());
         match self.headline {

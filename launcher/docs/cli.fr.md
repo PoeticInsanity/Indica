@@ -132,13 +132,13 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 par seconde tant que le lanceur le fait tourner (`%APPDATA%\Coroq\live\live.json` ; rien n’écoute sur le réseau). Il
 ne répond que pendant que ce jeu tourne : sinon, code 3, `game_not_running`.
 
-Ligne `live` : `running`, `game`, `fps`, `displayed_fps` (images affichées, génération d’images comprise), `rendered_fps`
-(images que le jeu rend), `frame_ms`, `low1_fps`, `cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`,
-`gpu`, `vram`, `memory`, `display` ou `unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders`
-(`state` `idle` ou `compiling`, `pending`, `compiled`), `upscaler` (`name`, `mode`, tailles de rendu et de sortie,
-`frame_generation`, `chain`), `console`, `age_ms` (l’âge des chiffres). Une valeur que le moteur ne connaît pas est
-`null`. `--watch` affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la fin du jeu ou jusqu’à
-`--count` lignes.
+Ligne `live` : `running`, `game`, `fps`, `displayed_fps` (images affichées, génération d’images comprise),
+`rendered_fps` (images que le jeu rend), `frame_ms`, `low1_fps` (le 1 % bas, dans la même unité que
+`fps`), `cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`, `gpu`, `vram`, `memory`, `display` ou
+`unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders` (`state` `idle` ou `compiling`,
+`pending`, `compiled`), `upscaler` (`name`, `mode`, tailles de rendu et de sortie, `frame_generation`,
+`chain`), `console`, `age_ms` (l’âge des chiffres). Une valeur que le moteur ne connaît pas est `null`. `--watch`
+affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la fin du jeu ou jusqu’à `--count` lignes.
 
 ## Ce PC, plantages et journaux
 

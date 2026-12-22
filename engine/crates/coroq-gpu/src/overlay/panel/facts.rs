@@ -38,7 +38,7 @@ impl Rate {
             (Some(displayed), Some(rendered)) if large_rendered => {
                 (Some(rendered), Some(Beside::Displayed(displayed)), 1.0)
             }
-            (Some(displayed), Some(rendered)) => (Some(displayed), Some(Beside::Rendered(rendered)), displayed / rendered),
+            (Some(displayed), Some(rendered)) => (Some(displayed), Some(Beside::Rendered(rendered)), seen.each()),
             (rate, _) => (rate, None, 1.0),
         };
         Rate {

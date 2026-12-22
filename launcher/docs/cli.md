@@ -127,12 +127,13 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 the launcher runs it (`%APPDATA%\Coroq\live\live.json`; nothing listens on the network). It answers only while
 that game runs: otherwise code 3, `game_not_running`.
 
-`live` line: `running`, `game`, `fps`, `displayed_fps` (pictures shown, frame generation included), `rendered_fps`
-(frames the game renders), `frame_ms`, `low1_fps`, `cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`,
-`gpu`, `vram`, `memory`, `display` or `unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders`
-(`state` `idle` or `compiling`, `pending`, `compiled`), `upscaler` (`name`, `mode`, render and output sizes,
-`frame_generation`, `chain`), `console`, `age_ms` (how old the figures are). A value the engine does not know is
-`null`. `--watch` prints a line every `--interval` seconds (1 by default) until the game ends or `--count` lines.
+`live` line: `running`, `game`, `fps`, `displayed_fps` (pictures shown, frame generation included),
+`rendered_fps` (frames the game renders), `frame_ms`, `low1_fps` (the 1% low, in the same unit as `fps`),
+`cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`, `gpu`, `vram`, `memory`, `display` or
+`unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders` (`state` `idle` or `compiling`,
+`pending`, `compiled`), `upscaler` (`name`, `mode`, render and output sizes, `frame_generation`, `chain`),
+`console`, `age_ms` (how old the figures are). A value the engine does not know is `null`. `--watch` prints a line
+every `--interval` seconds (1 by default) until the game ends or `--count` lines.
 
 ## This PC, crashes and logs
 
