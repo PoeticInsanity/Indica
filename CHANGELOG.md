@@ -81,6 +81,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and the default resolution in the comparison of two settings are those of the game's console.
 - **Launcher:** With upscaling off, the size the game draws at is the real one: 1712 × 960 for a 2560 × 1440 picture, and
   2304 × 960 on Series X for 3440 × 1440, no longer 1706 × 960 and 2293 × 960.
+- **Engine and performance:** With eight recording threads, the layer no longer puts "off" in the game's own setting for
+  asynchronous compute, which the game then wrote to its settings file. The game never reads it back from there, so
+  nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 
 ## [1.3.1] - 2026-12-22
 

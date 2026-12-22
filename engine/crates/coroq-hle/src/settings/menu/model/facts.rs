@@ -103,7 +103,7 @@ pub(in crate::settings::menu) fn line(item: Item) -> Option<String> {
 fn ceiling(s: &State, i: usize) -> Option<String> {
     let o = &s.opts[i];
     let asked = wanted(s, i).and_then(|k| o.def.choices.get(k)).map(|c| c.value);
-    let held = retail_caps::cap(o.def.key, asked, o.title)?;
+    let held = retail_caps::in_effect(o.def.key, asked, o.title)?;
     let k = o.def.choices.iter().position(|c| (c.value - held).abs() < 1e-6)?;
     Some(tell("menu.held_at", &[&choices::name(s, i, Entry::Choice(k))]))
 }

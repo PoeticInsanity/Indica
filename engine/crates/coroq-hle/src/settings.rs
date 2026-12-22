@@ -1383,11 +1383,6 @@ pub unsafe fn asking(manager: usize) {
                 continue;
             }
             let v = held_for_upscaler(o.def, v);
-            let v = if o.def.key == "async_compute_enabled" {
-                retail_caps::cap(o.def.key, Some(v), o.title).unwrap_or(v)
-            } else {
-                v
-            };
             unsafe { put(block, o.def.target, v) };
             quality.include(o);
             tell_scale(o.def, v);
