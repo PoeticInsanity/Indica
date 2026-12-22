@@ -60,6 +60,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
+- **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that
+  was gone while its count was not. The answer is now no ground, as with no contact; `COROQ_ENTITY_FAULT=1` ends the run
+  as before.
 - **Engine and performance:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by
   default), the glass of buildings could flicker at night. The part that lights the reflections now always waits for the
   part that sets the views they share, as in the game's own order.

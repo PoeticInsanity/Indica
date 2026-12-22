@@ -69,6 +69,7 @@ const SCRIPT_VM: ScriptVm = ScriptVm {
 pub(super) enum Holder {
     R14,
     Rax,
+    Rcx,
 }
 
 pub(super) struct NullRead {
@@ -83,7 +84,7 @@ pub(super) struct NullRead {
     times: AtomicU64,
 }
 
-static NULL_READS: [NullRead; 3] = [
+static NULL_READS: [NullRead; 4] = [
     NullRead {
         at: 0x4aad563,
         holder: Holder::R14,
@@ -147,6 +148,29 @@ static NULL_READS: [NullRead; 3] = [
         ],
         what: "search for a free character read the tasks of one that has none yet",
         then: "that character counts as not free",
+        times: AtomicU64::new(0),
+    },
+    NullRead {
+        at: 0x33ae9a0,
+        holder: Holder::Rcx,
+        field: 0x8,
+        resume: 0x33ae9d9,
+        answer: Some(0),
+        code: &[
+            (0x33ae304, &[0xe8, 0xe7, 0x05, 0x00, 0x00, 0x89, 0xc7]),
+            (0x33ae8f0, &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x70]),
+            (0x33ae923, &[0x0f, 0xb7, 0x5e, 0x1e, 0x66, 0x85, 0xdb, 0x0f, 0x84, 0xa3, 0x00, 0x00, 0x00]),
+            (0x33ae999, &[0x48, 0x8b, 0x0e, 0x48, 0xc1, 0xe0, 0x06, 0xc5, 0xfa, 0x10, 0x44, 0x01, 0x08]),
+            (
+                0x33ae9d3,
+                &[
+                    0x66, 0x85, 0xdb, 0x0f, 0x95, 0xc0, 0x48, 0x83, 0xc4, 0x70, 0x5b, 0x5f, 0x5e, 0x41, 0x5e, 0x41, 0x5f,
+                    0xc3,
+                ],
+            ),
+        ],
+        what: "search for the ground under a character read a list of contacts that is gone while its count is not",
+        then: "it answers no ground, as with no contact,",
         times: AtomicU64::new(0),
     },
 ];
@@ -240,6 +264,7 @@ impl NullRead {
         match self.holder {
             Holder::R14 => context.R14,
             Holder::Rax => context.Rax,
+            Holder::Rcx => context.Rcx,
         }
     }
 
@@ -448,6 +473,7 @@ mod tests {
                 (0x4aad563, 0x8, 0x4aad5e9, None),
                 (0x56edab, 0xe, 0x56edae, Some(0xff)),
                 (0x4bebb60, 0x650, 0x4bebbb1, None),
+                (0x33ae9a0, 0x8, 0x33ae9d9, Some(0)),
             ]) {
                 assert_eq!(resumes(case, &code_at(case, base), base, at, 0, 0, field), Some(base + resume), "{at:#x}");
                 assert_eq!(case.answer, answer, "{at:#x}");
@@ -478,10 +504,13 @@ mod tests {
     fn a_null_read_is_told_from_the_register_that_held_the_pointer() {
         let mut context: CONTEXT = unsafe { std::mem::zeroed() };
         context.R14 = 1;
-        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [1, 0, 0]);
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [1, 0, 0, 0]);
         context.Rax = 2;
         context.R14 = 0;
-        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 2, 2]);
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 2, 2, 0]);
+        context.Rax = 0;
+        context.Rcx = 3;
+        assert_eq!(NULL_READS.each_ref().map(|case| case.held(&context)), [0, 0, 0, 3]);
     }
 
     #[test]
