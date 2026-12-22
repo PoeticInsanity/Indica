@@ -121,7 +121,9 @@ internal sealed partial class Shell {
         scene.Children.Add(setupGame == null ? FaintMark(view.Height) : CoverHost(setupGame,"banner"));
         var c = pal["Page"];
         var fade = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
-        foreach (var stop in new[]{ new[]{1.0,0.3}, new[]{0.8,0.54}, new[]{0.36,0.77}, new[]{0.08,0.92}, new[]{0.0,1.0} })
+        var stops = pal.Dark ? new[]{ new[]{1.0,0.3}, new[]{0.8,0.54}, new[]{0.36,0.77}, new[]{0.08,0.92}, new[]{0.0,1.0} } :
+            new[]{ new[]{1.0,0.44}, new[]{0.97,0.54}, new[]{0.87,0.64}, new[]{0.68,0.74}, new[]{0.43,0.83}, new[]{0.18,0.91}, new[]{0.05,0.96}, new[]{0.0,1.0} };
+        foreach (var stop in stops)
             fade.GradientStops.Add(new GradientStop(Color.FromArgb((byte)Math.Round(255 * stop[0]),c.R,c.G,c.B),stop[1]));
         fade.Freeze();
         scene.OpacityMask = fade;
