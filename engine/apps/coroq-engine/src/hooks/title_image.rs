@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 pub(super) const BUILD: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
@@ -43,12 +43,14 @@ pub(super) fn assert_holds(rva: usize, bytes: &[u8]) {
     }
 }
 
-pub(super) fn mapped_without_running() -> Option<usize> {
+pub(super) fn mapped_without_running() -> Option<(usize, MutexGuard<'static, ()>)> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::System::LibraryLoader::{DONT_RESOLVE_DLL_REFERENCES, LoadLibraryExW};
+    static ONE_TEST_AT_A_TIME: Mutex<()> = Mutex::new(());
     let wide: Vec<u16> = path(BUILD)?.as_os_str().encode_wide().chain([0]).collect();
     let module = unsafe { LoadLibraryExW(wide.as_ptr(), std::ptr::null_mut(), DONT_RESOLVE_DLL_REFERENCES) };
-    (!module.is_null()).then_some(module as usize)
+    let turn = ONE_TEST_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    (!module.is_null()).then_some((module as usize, turn))
 }
 
 pub(super) fn runnable(code: &[u8]) -> usize {
@@ -57,4 +59,19 @@ pub(super) fn runnable(code: &[u8]) -> usize {
     assert!(!page.is_null());
     unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), page.cast::<u8>(), code.len()) };
     page as usize
+}
+
+pub(super) fn with_pages(end: usize, pages: &[std::ops::Range<usize>]) -> usize {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, PAGE_NOACCESS, VirtualAlloc};
+    let base = unsafe { VirtualAlloc(std::ptr::null(), end, MEM_RESERVE, PAGE_NOACCESS) } as usize;
+    assert_ne!(base, 0);
+    for page in pages {
+        let got = unsafe { VirtualAlloc((base + page.start) as *const _, page.len(), MEM_COMMIT, PAGE_EXECUTE_READWRITE) };
+        assert!(!got.is_null());
+    }
+    base
+}
+
+pub(super) fn write(at: usize, bytes: &[u8]) {
+    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len()) };
 }

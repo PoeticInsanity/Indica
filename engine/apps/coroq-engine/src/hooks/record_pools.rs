@@ -353,11 +353,11 @@ pub fn install(blake3_hex: &str, base: usize) {
         |addr, orig| unsafe { restore_code_bytes(addr, orig) },
     ) {
         Ok(placed) => {
-            let larger = larger_code_known(blake3_hex, base);
+            let larger = super::release_lists::install(blake3_hex, base) && larger_code_known(blake3_hex, base);
             if trees_asked() && !larger {
                 tracing::warn!(
-                    "poolfix: the frame heaps' layout is not the code read for a pool past {MAX_RECORD_COUNT} records: the tree \
-                     batches keep a smaller pool"
+                    "poolfix: the frame heaps' layout or the title's release lists are not known to hold more than \
+                     {MAX_RECORD_COUNT} records: the tree batches keep a smaller pool"
                 );
             }
             let _ = AT.set(At { rp, base, cfg, larger });
@@ -375,6 +375,7 @@ pub fn install(blake3_hex: &str, base: usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::release_lists;
     use super::*;
 
     #[test]
@@ -402,7 +403,7 @@ mod tests {
         assert_eq!(record48_target_count(0, PoolConfig::Default, false), 0);
         assert_eq!(record32_target_count(0, PoolConfig::Default), 0);
 
-        assert_eq!(MAX_RECORD_COUNT, 40_000);
+        assert_eq!(MAX_RECORD_COUNT as usize, release_lists::BUILT);
         assert_eq!(record48_target_count(20_000, PoolConfig::Default, false), 40_000);
         assert_eq!(record32_target_count(20_000, PoolConfig::Default), 40_000);
         assert_eq!(record32_target_count(40_000, PoolConfig::Default), 40_000);
@@ -423,6 +424,7 @@ mod tests {
         assert!(TREES_RECORD_COUNT <= 0xFFFF);
         assert!(TREES_RECORD_COUNT < RECORD_INDEX_MOST);
         assert!(u64::from(TREES_RECORD_COUNT) * RECORD48_STRIDE <= RECORD48_BYTES_MOST);
+        assert!(TREES_RECORD_COUNT as usize <= release_lists::ROOM);
         let r48 = record48_target_count(20_000, PoolConfig::Default, true);
         assert_eq!(r48, TREES_RECORD_COUNT);
         assert!(u64::from(r48 - 20_000) * RECORD48_STRIDE <= R3_EXTRA_BYTES - SLAB_HEADROOM_BYTES);

@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn the_whole_title_image_follows_the_queue_to_its_new_place() {
         title_image::assert_holds(EMPTIED, &EMPTIED_CALL);
-        let Some(base) = title_image::mapped_without_running() else { return };
+        let Some((base, _turn)) = title_image::mapped_without_running() else { return };
         assert_eq!(title_image::BUILD, IMAGE);
         let field = |rva: u32| i64::from(unsafe { ((base + rva as usize) as *const i32).read_unaligned() });
         let began = std::time::Instant::now();
