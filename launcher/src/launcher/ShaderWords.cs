@@ -36,6 +36,10 @@ internal sealed partial class Shell {
             default: return T(plain);
         }
     }
+    internal string ShaderRow(ShaderState s) {
+        string key = ShaderState.RowKey(s.Phase);
+        return s.Phase == ShaderPhase.World || key == ShaderState.WordKey(s.Phase) ? ShaderWord(s) : T(key);
+    }
     internal string ShaderSub(ShaderState s) {
         if (s.EssentialReady) return "";
         switch (s.Phase) {

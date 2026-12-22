@@ -295,7 +295,7 @@ internal static class CliExtras {
         if (first != null) {
             f.Shaders = ShaderState.Of(new ShaderFacts { Game = first, Available = Precompile.Available, CompleteChosen = prefs.prepLevel == "complete",
                 Blocked = WarmRetry.Blocked(first,first.shaders == "ready",Product.Version) });
-            f.ShaderWord = l.T(ShaderState.WordKey(f.Shaders.Phase));
+            f.ShaderWord = l.T(ShaderState.RowKey(f.Shaders.Phase));
         }
         var rows = ReadyChecks.Rows(f);
         rows.Add(CommonControls());

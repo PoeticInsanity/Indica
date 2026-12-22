@@ -16,7 +16,7 @@ internal static class PcGameChecks {
         f.Commit = CommitAdvice.Check(64 * G,96 * G,80 * G,new[]{@"C:\pagefile.sys 32768 32768"},l);
         f.Antivirus = DefenderState.Active; f.Excluded = true;
         f.Shaders = ShaderState.Of(new ShaderFacts { Game = new GameEntry { shaders = "ready", prepared = 100, pipelines = 100 }, Available = true });
-        f.ShaderWord = l.T("shadersReady");
+        f.ShaderWord = l.T("shadersFit");
         return f;
     }
     static List<HardwareCheck> With(Locale l,Action<ReadyFacts> change) { var f = Well(l); change(f); return ReadyChecks.Rows(f); }

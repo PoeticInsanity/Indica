@@ -77,6 +77,17 @@ internal sealed class ShaderState {
         }
     }
 
+    internal static string RowKey(ShaderPhase phase) {
+        string word = WordKey(phase);
+        switch (word) {
+            case "shadersUnavailable": return "shadersRowUnavailable";
+            case "shadersToPrepare": return "shadersRowPrepare";
+            case "shadersToRebuild": return "shadersRowRebuild";
+            case "shadersReady": return "shadersFit";
+            default: return word;
+        }
+    }
+
     static ShaderPhase PhaseOf(ShaderFacts f,ShaderState s,bool wants) {
         var g = f.Game;
         if (f.Running) {

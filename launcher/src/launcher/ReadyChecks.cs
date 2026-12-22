@@ -218,7 +218,7 @@ internal sealed partial class Shell {
         f.Repairing = repairs.Busy;
         f.RepairWord = repairs.Busy || repairs.Broken ? RepairWord(repairs) : null;
         f.RepairWhy = !repairs.Busy && repairs.Broken ? repairs.Why : null;
-        if (g != null) { f.Shaders = ShadersOf(g); f.ShaderWord = f.Shaders.Phase == ShaderPhase.Ready ? T("shadersFit") : ShaderWord(f.Shaders); }
+        if (g != null) { f.Shaders = ShadersOf(g); f.ShaderWord = ShaderRow(f.Shaders); }
         return f;
     }
 
