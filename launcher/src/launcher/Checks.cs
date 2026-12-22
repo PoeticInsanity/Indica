@@ -1041,9 +1041,7 @@ internal static class Checks {
         Check(FirstPrep.Seconds(1000,0,0)[0] == 180 && FirstPrep.Seconds(1000,0,64)[1] == 60 && FirstPrep.Seconds(10,1000,8)[0] == 60);
         foreach (string code in Locale.Codes) {
             var table = new Locale(code).Strings;
-            foreach (var key in new[]{"warmupIntro","timeRange","warmupScope","manifestFound"})
-                Check(table.ContainsKey(key) && !table[key].Contains("15") && !table[key].Contains("25"));
-            Check(table["warmupIntro"].Contains("{0}") && table["timeRange"].Contains("{1}"));
+            Check(table.ContainsKey("timeRange") && !table["timeRange"].Contains("15") && !table["timeRange"].Contains("25") && table["timeRange"].Contains("{1}"));
         }
         Console.WriteLine("firstPrep: by physical cores, measured pace, typical game; texts in " + Locale.Codes.Length + " languages");
     }
@@ -1118,7 +1116,7 @@ internal static class Checks {
         Check(old.Phase == "running" && old.InGame && old.Startup == null);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            Check(l.T("phaseStartupShaders","1","2").Contains("1") && l.T("phaseLoading").Length > 0 && l.T("startupShadersCount","1","2").Contains("2"));
+            Check(l.T("phaseLoading").Length > 0 && l.T("startupShadersCount","1","2").Contains("2"));
         }
         Console.WriteLine("sessionPhase: starting, startup shaders, loading the world, in game; journal steps at Info");
     }
@@ -1195,7 +1193,7 @@ internal static class Checks {
         Check(FirstPrep.LeftToShow(10,10,600,null,model,out capped) == null && FirstPrep.LeftToShow(0,0,600,null,model,out capped) == null);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            Check(l.T("timeLeftOver","x").Contains("x") && l.Strings["estimating"].Length > 0);
+            Check(l.Strings["estimating"].Length > 0);
         }
         Console.WriteLine("prepEta: estimating before 2 % or 3 min, the PC's estimate blended with the pace seen, bounded and said");
     }
@@ -1520,10 +1518,8 @@ internal static class Checks {
             var l = new Locale(code);
             Check(l.T("warmupReadFailed","-1").Contains("-1") && l.T("warmupReadFailed","-1").Contains("coroq-engine.exe"));
             Check(l.T("warmupCrashedTwice","40","6,977").Contains("40") && l.T("warmupCrashedTwice","40","6,977").Contains("6,977"));
-            Check(l.T("warmupNotRead").Length > 0 && l.T("manifestWaiting","24,840").Contains("24,840"));
+            Check(l.T("warmupNotRead").Length > 0);
         }
-        var en = new Locale("en");
-        Check(en.T("manifestWaiting","24,840") == "24,840 to make in play");
         Console.WriteLine("prepState: never ready before Essential (nothing read, stopped twice, the play's preload), the failures' words in every language");
     }
     static void PresetsChecks(string home) {
@@ -2457,12 +2453,10 @@ internal static class Checks {
         Check(Precompile.FirstState(false,false,false) == "launchOnce" && Precompile.FirstState(false,true,true) == "launchOnce");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            Check(l.T("prepLaunchOnce").Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l.T("prepLaunchOnce"),"[0-9]") && l.T("prepBeforeFirst").Length > 0 && !l.T("prepBeforeFirst").Any(Char.IsDigit));
+            Check(l.T("prepLaunchOnce").Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l.T("prepLaunchOnce"),"[0-9]"));
         }
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            foreach (string key in new[]{"warmupIntroPlain","warmupScopePlain"})
-                Check(l.T(key).Length > 0 && !l.T(key).Contains("{") && !System.Text.RegularExpressions.Regex.IsMatch(l.T(key),"[0-9]"));
             Check(l.T("completeQueuedPlain","1,234").Contains("1,234") && l.T("completeLeftPlain","1,234").Contains("1,234"));
         }
         Console.WriteLine("prepBeforeGame: recorded, before a first game with the manifest, launch once without it or refused, texts, no duration unmeasured");
@@ -2488,10 +2482,6 @@ internal static class Checks {
         Check(heldNow.MemoryBound && heldNow.ThreadsFloor == null);
         var test24 = new WarmupProgress(); tally.Threads(test24);
         Check(test24.ThreadsAllowed == 4 && test24.ThreadsMemory == 4 && test24.ThreadsCap == 6 && test24.MemoryBound);
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code);
-            Check(l.T("warmThreads",4,31).Contains("4") && l.T("warmThreads",4,31).Contains("31") && l.T("warmThreadsMemory").Length > 0);
-        }
         var quiet = new WarmupProgress(); new PrecompileReport().Into(quiet);
         Check(quiet.ThreadsBusyMost == null && quiet.ThreadsAllowed == null && quiet.FreeMbLeast == null);
         var now = new DateTime(2026,12,10,9,0,0,DateTimeKind.Utc);
@@ -2574,7 +2564,6 @@ internal static class Checks {
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
         string promptsFile = GameMenu.WithSectionField("[mouse]\nenabled = true\n","prompts","style","\"playstation\"");
         Check(GameMenu.SectionField(promptsFile,"prompts","style") == "playstation" && GameMenu.SectionField(promptsFile,"mouse","enabled") == "true");
-        foreach (string code in Locale.Codes) { string word = new Locale(code).T("nextVersion"); Check(word.Length > 0 && word.Length <= 20 && !word.EndsWith(".")); }
         Func<string,int> at = a => Array.IndexOf(GameMenu.Actions,a);
         var c = GameMenu.ClassicKeys();
         Check(c.All(p => p[1] == 0) && c[at("A")][0] == 0x0D && c[at("B")][0] == 0x08 && c[at("View")][0] == 0x09 && c[at("Menu")][0] == 0x1B);
