@@ -1521,6 +1521,7 @@
   "perfNotMeasured": "未测量",
   "perfInto": "{0}，{1}",
   "perfHeld": "受限于 {0}",
+  "perfHeldMemory": "受限于 {0}",
   "perfHeldLimit": "已达帧率上限",
   "perfTimes": "典型的一帧：{0}",
   "perfMeasure": "测试条件",

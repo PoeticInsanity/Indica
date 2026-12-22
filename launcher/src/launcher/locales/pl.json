@@ -1521,6 +1521,7 @@
   "perfNotMeasured": "bez pomiaru",
   "perfInto": "{0}, {1}",
   "perfHeld": "Ogranicza {0}",
+  "perfHeldMemory": "Ogranicza {0}",
   "perfHeldLimit": "Na limicie FPS",
   "perfTimes": "Typowa klatka: {0}",
   "perfMeasure": "Warunki",

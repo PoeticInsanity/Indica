@@ -1521,6 +1521,7 @@
   "perfNotMeasured": "не измерено",
   "perfInto": "{0}, {1}",
   "perfHeld": "Ограничивает {0}",
+  "perfHeldMemory": "Ограничивает {0}",
   "perfHeldLimit": "На лимите кадров",
   "perfTimes": "Обычный кадр: {0}",
   "perfMeasure": "Условия",

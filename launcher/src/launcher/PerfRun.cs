@@ -174,8 +174,7 @@ internal sealed partial class Shell {
         var o = result.Overall;
         string why = result.Metrics == null ? "unknown" : result.Metrics.Bound, held = null;
         if (why == "gpu" || why == "cpu") held = T("perfHeld",why.ToUpperInvariant());
-        else if (why == "vram") held = T("perfHeld","VRAM");
-        else if (why == "ram") held = T("perfHeld","RAM");
+        else if (why == "vram" || why == "ram") held = T("perfHeldMemory",why.ToUpperInvariant());
         else if (why == "frame_cap") held = T("perfHeldLimit");
         if (o.GpuBusy == null) return held;
         string card = T("perfTimes","GPU " + Ms(o.GpuBusy.P50));
