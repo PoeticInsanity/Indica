@@ -14,6 +14,7 @@ use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::pipeline::host::Named;
+use crate::submission::indirect::Bound;
 
 use super::memo::Asker;
 use super::{RECTANGLES, State};
@@ -86,7 +87,7 @@ impl State {
             return false;
         }
         crate::pipeline::host_pipeline(self.pipeline as This)
-            .is_some_and(|p| p.dispatch.group_base.is_some() && p.dispatch.bound.is_none())
+            .is_some_and(|p| p.dispatch.group_base.is_some() && !p.dispatch.bound.is_some_and(Bound::holds))
     }
 
     pub(crate) fn execute_indirect(
@@ -190,6 +191,7 @@ impl State {
         };
         let exempt = based
             .and(p.dispatch.bound)
+            .filter(|bound| bound.holds())
             .filter(|_| !water.as_ref().is_some_and(|r| r.needs_split));
         let parts = based
             .filter(|_| exempt.is_none())
@@ -410,12 +412,12 @@ impl Execution {
 }
 
 #[cfg(feature = "diagnostics")]
-static UNSPLIT_DISPATCHES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static UNSPLIT_DISPATCHES: [AtomicU64; Bound::KINDS] = [const { AtomicU64::new(0) }; Bound::KINDS];
 #[cfg(feature = "diagnostics")]
 static SPLIT_DISPATCHES: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
 
 #[cfg(feature = "diagnostics")]
-fn count_group_base_dispatch(exempt: Option<crate::submission::indirect::Bound>, split: Option<&crate::pipeline::host::HostPipeline>) {
+fn count_group_base_dispatch(exempt: Option<Bound>, split: Option<&crate::pipeline::host::HostPipeline>) {
     if let Some(b) = exempt {
         UNSPLIT_DISPATCHES[b as usize].fetch_add(1, Ordering::Relaxed);
     }
@@ -434,7 +436,7 @@ fn count_group_base_dispatch(exempt: Option<crate::submission::indirect::Bound>,
 
 #[cfg(feature = "diagnostics")]
 pub(super) fn split_report(frames: f64) {
-    let [cpu, writer, screen, unread] = [0, 1, 2, 3].map(|i| UNSPLIT_DISPATCHES[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    let [cpu, writer, screen, unread, half] = [0, 1, 2, 3, 4].map(|i| UNSPLIT_DISPATCHES[i].swap(0, Ordering::Relaxed) as f64 / frames);
     let mut by: Vec<(String, u64)> =
         SPLIT_DISPATCHES.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default().into_iter().collect();
     by.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
@@ -443,9 +445,10 @@ pub(super) fn split_report(frames: f64) {
     tracing::debug!(
         "  indirect dispatches of programs that take their first group's number, per frame: {:.1} executed as the \
          title made them ({cpu:.1} bounded by the CPU's caps, {writer:.1} by their writer's groups, {screen:.1} by \
-         the screen's tiles, {unread:.1} with no bound read and nothing read that passes the limit); {split:.1} \
+         the screen's tiles, {half:.1} by the reflections' half size, {unread:.1} with no bound read and nothing read \
+         that passes the limit); {split:.1} \
          executed in parts through our clamp pass ({} programs), by program, most first: {}",
-        cpu + writer + screen + unread,
+        cpu + writer + screen + unread + half,
         by.len(),
         most.join(", "),
     );

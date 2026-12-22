@@ -547,6 +547,39 @@ pub(crate) enum Bound {
     Writer = 1,
     Screen = 2,
     Unread = 3,
+    HalfReflections = 4,
+}
+
+impl Bound {
+    pub(crate) const KINDS: usize = 5;
+
+    pub(crate) fn holds(self) -> bool {
+        self != Self::HalfReflections || !reflections_past_the_limit()
+    }
+}
+
+fn reflections_past_the_limit() -> bool {
+    if !crate::raytracing::reflections::full_resolution() || !uhd_split() {
+        return false;
+    }
+    let (_, render) = crate::presentation::upscale::dlss::render_now();
+    let past = past_the_limit(render);
+    if past {
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| {
+            tracing::info!(
+                render = format_args!("{}x{}", render[0], render[1]),
+                "indirect: reflections at their full size may ask more than 65,535 groups at this render size: their \
+                 {} programs run in parts (COROQ_INDIRECT_SPLIT_UHD; said once)",
+                REFLECTIONS.len()
+            );
+        });
+    }
+    past
+}
+
+fn past_the_limit(render: [u32; 2]) -> bool {
+    output_tiles(render) > u64::from(tiles_in(1))
 }
 
 const OVER: &[&str] = &[
@@ -583,6 +616,30 @@ const OVER_UHD: &[&str] = &[
     "4a1a6cda9de2974b",
     "cfd83392ec9ae408",
     "f41afb810c1e29c6",
+];
+
+const REFLECTIONS: &[&str] = &[
+    "049459e0c78e0d50",
+    "0ffd3b911e35e7d0",
+    "11276d0c8bbe180a",
+    "2d16a9b30ad8b6bb",
+    "3257f01e42c55983",
+    "381b0f5373ee35d4",
+    "3b91b8b7fbd36f87",
+    "63381c3250b287fa",
+    "6547aeeef562cc81",
+    "6fad2980c2774c90",
+    "8673201660135e58",
+    "88def822f75bd744",
+    "89ed0b981f99573c",
+    "a6478bc7f3711c07",
+    "b7953a05b189dfc1",
+    "bb85ae39b74872a7",
+    "cdaa46da629ca631",
+    "dce085c07b9414b6",
+    "edb8e66237fc38e6",
+    "fd8393c7f4e0e3da",
+    "ff6fdf23ce0b9048",
 ];
 
 fn uhd_split_wanted(value: Option<&str>) -> bool {
@@ -634,7 +691,6 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("5d31643ffcd84085", Bound::Writer),
     ("5d6ccbb896943e8f", Bound::Screen),
     ("5e197ce95da2d6ad", Bound::Writer),
-    ("63381c3250b287fa", Bound::Screen),
     ("6697dff15287e544", Bound::Writer),
     ("6f47c21364591991", Bound::Screen),
     ("7398df71d31fc190", Bound::Writer),
@@ -690,7 +746,6 @@ const BOUNDED: &[(&str, Bound)] = &[
     ("ede59e0c382bd4d9", Bound::Writer),
     ("fb251bdc3c450bd3", Bound::Writer),
     ("fc5e66f8f873d3bb", Bound::Cpu),
-    ("ff6fdf23ce0b9048", Bound::Screen),
 ];
 
 pub(crate) fn bounded(hash: &str) -> Option<Bound> {
@@ -699,6 +754,9 @@ pub(crate) fn bounded(hash: &str) -> Option<Bound> {
     }
     if SPLIT_2D_PROGRAMS.contains(&hash) && split_2d() {
         return None;
+    }
+    if REFLECTIONS.binary_search(&hash).is_ok() {
+        return Some(Bound::HalfReflections);
     }
     Some(BOUNDED.binary_search_by(|(h, _)| (*h).cmp(hash)).map_or(Bound::Unread, |i| BOUNDED[i].1))
 }
@@ -849,6 +907,12 @@ mod tests {
             assert!(OVER.binary_search(&h).is_err(), "{h}");
             assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
         }
+        assert!(REFLECTIONS.windows(2).all(|w| w[0] < w[1]));
+        for &h in REFLECTIONS {
+            assert_eq!(h.len(), 16, "{h}");
+            assert!(OVER.binary_search(&h).is_err() && OVER_UHD.binary_search(&h).is_err(), "{h}");
+            assert!(BOUNDED.binary_search_by(|(b, _)| (*b).cmp(h)).is_err(), "{h}");
+        }
     }
 
     #[test]
@@ -865,6 +929,21 @@ mod tests {
         }
         assert_eq!(split_flags(SPLIT_2D_PROGRAMS[0]), FLAG_IN_PARTS | FLAG_SPLIT_2D);
         assert_eq!(split_flags(OVER[0]), FLAG_IN_PARTS);
+    }
+
+    #[test]
+    fn the_reflections_run_in_parts_only_at_their_full_size_and_past_1080p() {
+        for &hash in REFLECTIONS {
+            assert_eq!(bounded(hash), Some(Bound::HalfReflections), "{hash}");
+        }
+        for render in [[1920, 1080], [1706, 960], [1280, 720]] {
+            assert!(!past_the_limit(render), "{render:?}");
+        }
+        for render in [[2560, 1440], [3440, 1440], [3840, 2160]] {
+            assert!(past_the_limit(render), "{render:?}");
+        }
+        assert!([Bound::Cpu, Bound::Writer, Bound::Screen, Bound::Unread].iter().all(|bound| bound.holds()));
+        assert_eq!(Bound::HalfReflections as usize + 1, Bound::KINDS);
     }
 
     #[test]
