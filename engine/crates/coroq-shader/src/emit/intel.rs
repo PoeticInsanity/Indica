@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 use super::super::SLOT_STRIDES_COUNT;
 use super::super::bitcode::{Attr, Bin, Term, V, pred};
+use super::super::shader::flags;
 use super::{Lower, Why};
 use crate::resource::{Site, Source};
 
@@ -12,22 +13,17 @@ use crate::resource::{Site, Source};
 pub struct IntelProfile(u8);
 
 impl IntelProfile {
-    const TABLE_ATOMICS: u8 = 1;
-    const PERM_BYTES: u8 = 2;
-    const MEDIAN_BITS: u8 = 4;
+    pub const TABLE_ATOMICS: Self = Self(1);
+    pub const PERM_BYTES: Self = Self(2);
+    pub const MEDIAN_BITS: Self = Self(4);
+    pub const TEXEL_MAX: Self = Self(8);
 
-    pub fn select(table_atomics: bool, perm_bytes: bool, median_bits: bool) -> Self {
-        let mut bits = 0;
-        if table_atomics {
-            bits |= Self::TABLE_ATOMICS;
-        }
-        if perm_bytes {
-            bits |= Self::PERM_BYTES;
-        }
-        if median_bits {
-            bits |= Self::MEDIAN_BITS;
-        }
-        Self(bits)
+    pub fn of(forms: &[(Self, bool)]) -> Self {
+        Self(forms.iter().filter(|(_, on)| *on).fold(0, |bits, (form, _)| bits | form.0))
+    }
+
+    fn has(self, form: Self) -> bool {
+        self.0 & form.0 != 0
     }
 
     pub fn key(self) -> u8 {
@@ -35,15 +31,19 @@ impl IntelProfile {
     }
 
     pub fn table_atomics(self) -> bool {
-        self.0 & Self::TABLE_ATOMICS != 0
+        self.has(Self::TABLE_ATOMICS)
     }
 
     pub fn perm_bytes(self) -> bool {
-        self.0 & Self::PERM_BYTES != 0
+        self.has(Self::PERM_BYTES)
     }
 
     pub fn median_bits(self) -> bool {
-        self.0 & Self::MEDIAN_BITS != 0
+        self.has(Self::MEDIAN_BITS)
+    }
+
+    pub fn texel_max(self) -> bool {
+        self.has(Self::TEXEL_MAX)
     }
 }
 
@@ -124,6 +124,63 @@ pub(super) fn atomic(
     let phi = l.s.m.phi(join, i32t);
     l.s.m.set_phi(phi, ends);
     Ok(Some(l.end_guarded(at, &[(phi, old)])[0]))
+}
+
+const COHERENT: u32 = 0x4000;
+const ORDERED: u32 = 0x2000;
+const TEXEL_TRIES: u32 = 16;
+
+pub(super) fn texel_max(
+    l: &mut Lower,
+    (site, src): (Site, &Source),
+    guard: Option<V>,
+    kind: u32,
+    at: &[V],
+    value: &[V],
+    returned: bool,
+) -> Result<Option<Vec<V>>, Why> {
+    let pixel = l.s.pixel;
+    let (&[x, y, z], &[low, high]) = (at, value) else {
+        return Ok(None);
+    };
+    if !intel_profile().texel_max() || returned && !pixel {
+        return Ok(None);
+    }
+    super::super::fired("ARC-TEXEL-MAX");
+    l.s.flags |= flags::TYPED_UAV_LOADS | if pixel { flags::ROVS } else { 0 };
+    let view = if pixel { ORDERED } else { COHERENT };
+    let h = l.handle(site, src, false, (kind | 0x1000 | view, 0x205))?;
+    let open = l.begin_guarded(guard);
+    let (before, i32t, void) = (l.cur, l.s.t.i32, l.s.t.void);
+    let iu = l.s.m.undef(i32t);
+    let [look, write, done] = [(); 3].map(|()| l.s.m.new_block());
+    l.s.m.terminate(before, Term::Br(look));
+    let tries = (!pixel).then(|| l.s.m.phi(look, i32t));
+    let ret = l.s.m.named_struct("dx.types.ResRet.i32", vec![i32t; 5]);
+    let texel = l.s.op(look, "textureLoad.i32", Attr::ReadOnly, ret, 66, &[h, iu, x, y, z, iu, iu, iu]);
+    let [old_low, old_high] = [0, 1].map(|k| l.s.m.extract(look, texel, k));
+    let above = l.s.m.cmp(look, pred::IUGT, high, old_high);
+    let level = l.s.m.cmp(look, pred::EQ, high, old_high);
+    let over = l.s.m.cmp(look, pred::IUGT, low, old_low);
+    let tie = l.s.m.bin(look, Bin::And, level, over);
+    let mut go = l.s.m.bin(look, Bin::Or, above, tie);
+    if let Some(tries) = tries {
+        let most = l.s.m.i32(TEXEL_TRIES);
+        let left = l.s.m.cmp(look, pred::IULT, tries, most);
+        go = l.s.m.bin(look, Bin::And, go, left);
+    }
+    l.s.m.terminate(look, Term::CondBr(go, write, done));
+    let all = l.s.m.i8(0xF);
+    l.s.op(write, "textureStore.i32", Attr::NoUnwind, void, 67, &[h, x, y, z, low, high, low, low, all]);
+    if let Some(tries) = tries {
+        let [zero, one] = [0, 1].map(|n| l.s.m.i32(n));
+        let next = l.s.m.bin(write, Bin::Add, tries, one);
+        l.s.m.set_phi(tries, vec![(zero, before), (next, write)]);
+    }
+    l.s.m.terminate(write, Term::Br(if pixel { done } else { look }));
+    l.cur = done;
+    let kept = [(old_low, low), (old_high, high)];
+    Ok(Some(l.end_guarded(open, if returned { &kept } else { &[] })))
 }
 
 pub(super) fn median(l: &mut Lower, a: V, b: V, third: V) -> Option<V> {

@@ -69,6 +69,10 @@ pub(crate) fn has_doubles(sheet: &Sheet) -> bool {
     sheet.offer.features.has(Feature::Doubles)
 }
 
+pub(crate) fn has_typed_atomics(sheet: &Sheet) -> bool {
+    sheet.offer.features.has(Feature::TypedAtomics)
+}
+
 pub(crate) fn that_are(like: impl Fn(&Sheet) -> bool) -> Vec<&'static Sheet> {
     SHEETS.iter().filter(|sheet| like(sheet)).collect()
 }

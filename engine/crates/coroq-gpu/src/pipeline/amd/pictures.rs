@@ -4,7 +4,7 @@
 use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, HostShader};
 use coroq_shader::native::StageIo;
-use coroq_shader::{Container, FourCC, HwStage, NativeProgram, io, ir, resource, structure};
+use coroq_shader::{Container, FourCC, HwStage, NativeProgram, RootParam, UsedResource, io, ir, resource, structure};
 use windows::Win32::Foundation::{HANDLE, RECT};
 use windows::Win32::Graphics::Direct3D::{D3D_FEATURE_LEVEL_12_0, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST};
 use windows::Win32::Graphics::Direct3D12::*;
@@ -54,13 +54,26 @@ fn container(parts: [(FourCC, Vec<u8>); 2]) -> Vec<u8> {
     out
 }
 
+pub(in crate::pipeline) type Resources = (Vec<RootParam>, Vec<UsedResource>);
+
 pub(in crate::pipeline) fn made(stage: HwStage, io: StageIo, code: &[u32], inputs: Vec<u8>, outputs: Vec<u8>, leave: bool) -> HostShader {
+    made_with((Vec::new(), Vec::new()), stage, io, code, [inputs, outputs], leave)
+}
+
+pub(in crate::pipeline) fn made_with(
+    (layout, used): Resources,
+    stage: HwStage,
+    io: StageIo,
+    code: &[u32],
+    [inputs, outputs]: [Vec<u8>; 2],
+    leave: bool,
+) -> HostShader {
     let native = NativeProgram {
         stage,
         wave64: true,
         vgprs: 8,
-        layout: Vec::new(),
-        used: Vec::new(),
+        layout,
+        used,
         io,
         code: code.iter().flat_map(|w| w.to_le_bytes()).collect(),
     };
@@ -80,8 +93,24 @@ pub(in crate::pipeline) fn made(stage: HwStage, io: StageIo, code: &[u32], input
     shader
 }
 
+pub(in crate::pipeline) struct Copied {
+    read: ID3D12Resource,
+    pitch: usize,
+    row: usize,
+}
+
+pub(in crate::pipeline) struct Targets {
+    pub(in crate::pipeline) pictures: [ID3D12Resource; 2],
+    pub(in crate::pipeline) views: [D3D12_CPU_DESCRIPTOR_HANDLE; 2],
+    _heap: ID3D12DescriptorHeap,
+}
+
+pub(in crate::pipeline) fn bytecode(s: &HostShader) -> D3D12_SHADER_BYTECODE {
+    D3D12_SHADER_BYTECODE { pShaderBytecode: s.dxil.as_ptr().cast(), BytecodeLength: s.dxil.len() }
+}
+
 pub(in crate::pipeline) struct Pictures {
-    device: ID3D12Device,
+    pub(in crate::pipeline) device: ID3D12Device,
     root: ID3D12RootSignature,
     corner: HostShader,
 }
@@ -108,7 +137,7 @@ impl Pictures {
         made.expect("a resource")
     }
 
-    fn texture(&self, format: DXGI_FORMAT, flags: D3D12_RESOURCE_FLAGS, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
+    pub(in crate::pipeline) fn texture(&self, format: DXGI_FORMAT, flags: D3D12_RESOURCE_FLAGS, state: D3D12_RESOURCE_STATES) -> ID3D12Resource {
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: u64::from(SIDE),
@@ -123,7 +152,7 @@ impl Pictures {
         self.resource(D3D12_HEAP_TYPE_DEFAULT, &desc, state)
     }
 
-    fn heap(&self, kind: D3D12_DESCRIPTOR_HEAP_TYPE, count: u32) -> (ID3D12DescriptorHeap, usize, usize) {
+    pub(in crate::pipeline) fn heap(&self, kind: D3D12_DESCRIPTOR_HEAP_TYPE, count: u32) -> (ID3D12DescriptorHeap, usize, usize) {
         let desc = D3D12_DESCRIPTOR_HEAP_DESC { Type: kind, NumDescriptors: count, ..Default::default() };
         unsafe {
             let heap: ID3D12DescriptorHeap = self.device.CreateDescriptorHeap(&desc).expect("a heap");
@@ -132,13 +161,16 @@ impl Pictures {
         }
     }
 
-    pub(in crate::pipeline) fn drawn(&self, pixel: &HostShader, state: D3D12_DEPTH_STENCIL_DESC, depth: f32) -> [Vec<u32>; 4] {
-        let device = &self.device;
-        let code = |s: &HostShader| D3D12_SHADER_BYTECODE { pShaderBytecode: s.dxil.as_ptr().cast(), BytecodeLength: s.dxil.len() };
+    pub(in crate::pipeline) fn pipeline(
+        &self,
+        root: &ID3D12RootSignature,
+        pixel: &HostShader,
+        state: D3D12_DEPTH_STENCIL_DESC,
+    ) -> ID3D12PipelineState {
         let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
-            pRootSignature: unsafe { std::mem::transmute_copy(&self.root) },
-            VS: code(&self.corner),
-            PS: code(pixel),
+            pRootSignature: unsafe { std::mem::transmute_copy(root) },
+            VS: bytecode(&self.corner),
+            PS: bytecode(pixel),
             SampleMask: u32::MAX,
             RasterizerState: D3D12_RASTERIZER_DESC {
                 FillMode: D3D12_FILL_MODE_SOLID,
@@ -157,90 +189,134 @@ impl Pictures {
             desc.RTVFormats[n] = DXGI_FORMAT_R32G32B32A32_FLOAT;
             desc.BlendState.RenderTarget[n].RenderTargetWriteMask = 15;
         }
-        let at = |ptr| D3D12_CPU_DESCRIPTOR_HANDLE { ptr };
+        unsafe { self.device.CreateGraphicsPipelineState(&desc) }.expect("a pipeline")
+    }
+
+    pub(in crate::pipeline) fn list(&self, pipeline: &ID3D12PipelineState) -> (ID3D12CommandAllocator, ID3D12GraphicsCommandList) {
         unsafe {
-            let pipeline: ID3D12PipelineState = device.CreateGraphicsPipelineState(&desc).expect("a pipeline");
+            let allocator = self.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
+            let list = self.device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, pipeline).expect("a list");
+            (allocator, list)
+        }
+    }
+
+    pub(in crate::pipeline) fn whole(list: &ID3D12GraphicsCommandList, near: f32, far: f32) {
+        let side = SIDE as f32;
+        let view = D3D12_VIEWPORT { Width: side, Height: side, MinDepth: near, MaxDepth: far, ..Default::default() };
+        unsafe {
+            list.RSSetViewports(&[view]);
+            list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: SIDE as i32, bottom: SIDE as i32 }]);
+            list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        }
+    }
+
+    pub(in crate::pipeline) fn copied(
+        &self,
+        list: &ID3D12GraphicsCommandList,
+        from: &ID3D12Resource,
+        plane: u32,
+        state: D3D12_RESOURCE_STATES,
+    ) -> Copied {
+        unsafe {
+            let mut barrier = crate::host::transition(from, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            (*barrier.Anonymous.Transition).Subresource = plane;
+            list.ResourceBarrier(&[barrier]);
+            let mut layout = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
+            let (mut row, mut bytes) = (0u64, 0u64);
+            let desc = from.GetDesc();
+            self.device.GetCopyableFootprints(&desc, plane, 1, 0, Some(&mut layout), None, Some(&mut row), Some(&mut bytes));
+            let into = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+                Width: bytes,
+                Height: 1,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+                ..Default::default()
+            };
+            let read = self.resource(D3D12_HEAP_TYPE_READBACK, &into, D3D12_RESOURCE_STATE_COPY_DEST);
+            let source = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(from),
+                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: plane },
+            };
+            let place = D3D12_TEXTURE_COPY_LOCATION {
+                pResource: std::mem::transmute_copy(&read),
+                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: layout },
+            };
+            list.CopyTextureRegion(&place, 0, 0, 0, &source, None);
+            Copied { read, pitch: layout.Footprint.RowPitch as usize, row: row as usize }
+        }
+    }
+
+    pub(in crate::pipeline) fn finished<const N: usize>(&self, list: &ID3D12GraphicsCommandList, copies: [Copied; N]) -> [Vec<u32>; N] {
+        unsafe {
+            list.Close().expect("closed");
+            let queue: ID3D12CommandQueue = self.device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue");
+            let fence: ID3D12Fence = self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+            queue.ExecuteCommandLists(&[Some(windows::core::Interface::cast(list).expect("a list"))]);
+            queue.Signal(&fence, 1).expect("a signal");
+            fence.SetEventOnCompletion(1, HANDLE::default()).expect("done");
+        }
+        copies.map(|Copied { read, pitch, row }| {
+            let mut at = std::ptr::null_mut();
+            let bytes: Vec<u8> = unsafe {
+                read.Map(0, None, Some(&mut at)).expect("mapped");
+                let rows = (0..SIDE as usize).flat_map(|y| std::slice::from_raw_parts(at.cast::<u8>().add(y * pitch), row));
+                let bytes = rows.copied().collect();
+                read.Unmap(0, None);
+                bytes
+            };
+            if row == SIDE as usize {
+                bytes.into_iter().map(u32::from).collect()
+            } else {
+                bytes.chunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().expect("4 bytes"))).collect()
+            }
+        })
+    }
+
+    pub(in crate::pipeline) fn targets(&self) -> Targets {
+        let (format, target) = (DXGI_FORMAT_R32G32B32A32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET);
+        let pictures = [(); 2].map(|()| self.texture(format, target, D3D12_RESOURCE_STATE_RENDER_TARGET));
+        let (heap, first, step) = self.heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2);
+        let views = [first, first + step].map(|ptr| D3D12_CPU_DESCRIPTOR_HANDLE { ptr });
+        for (picture, &view) in pictures.iter().zip(&views) {
+            unsafe { self.device.CreateRenderTargetView(picture, None, view) };
+        }
+        Targets { pictures, views, _heap: heap }
+    }
+
+    pub(in crate::pipeline) fn drawn(&self, pixel: &HostShader, state: D3D12_DEPTH_STENCIL_DESC, depth: f32) -> [Vec<u32>; 4] {
+        let device = &self.device;
+        let pipeline = self.pipeline(&self.root, pixel, state);
+        let Targets { pictures: targets, views, .. } = &self.targets();
+        unsafe {
             let colour = D3D12_RESOURCE_STATE_RENDER_TARGET;
-            let targets = [(); 2].map(|()| self.texture(DXGI_FORMAT_R32G32B32A32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, colour));
             let written = D3D12_RESOURCE_STATE_DEPTH_WRITE;
             let surface = self.texture(DXGI_FORMAT_R32G8X24_TYPELESS, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, written);
-            let (_colours, first, step) = self.heap(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2);
             let (_depths, deep, _) = self.heap(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1);
-            let views = [at(first), at(first + step)];
-            for (target, &view) in targets.iter().zip(&views) {
-                device.CreateRenderTargetView(target, None, view);
-            }
+            let deep = D3D12_CPU_DESCRIPTOR_HANDLE { ptr: deep };
             let view = D3D12_DEPTH_STENCIL_VIEW_DESC {
                 Format: DXGI_FORMAT_D32_FLOAT_S8X24_UINT,
                 ViewDimension: D3D12_DSV_DIMENSION_TEXTURE2D,
                 ..Default::default()
             };
-            device.CreateDepthStencilView(&surface, Some(&view), at(deep));
-            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
-            let list: ID3D12GraphicsCommandList =
-                device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, &pipeline).expect("a list");
-            for &view in &views {
+            device.CreateDepthStencilView(&surface, Some(&view), deep);
+            let (_allocator, list) = self.list(&pipeline);
+            for &view in views {
                 list.ClearRenderTargetView(view, &[CLEARED; 4], None);
             }
-            list.ClearDepthStencilView(at(deep), D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, depth, BEFORE, None);
+            list.ClearDepthStencilView(deep, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, depth, BEFORE, None);
             list.SetGraphicsRootSignature(&self.root);
-            list.OMSetRenderTargets(2, Some(views.as_ptr()), false, Some(&at(deep)));
+            list.OMSetRenderTargets(2, Some(views.as_ptr()), false, Some(&deep));
             list.OMSetStencilRef(u32::from(WRITTEN));
-            let side = SIDE as f32;
-            list.RSSetViewports(&[D3D12_VIEWPORT { Width: side, Height: side, MaxDepth: 1.0, ..Default::default() }]);
-            list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: SIDE as i32, bottom: SIDE as i32 }]);
-            list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            Self::whole(&list, 0.0, 1.0);
             list.DrawInstanced(3, 1, 0, 0);
             let planes = [(&targets[0], 0, colour), (&targets[1], 0, colour), (&surface, 0, written), (&surface, 1, written)];
-            let copies = planes.map(|(from, plane, state)| {
-                let mut barrier = crate::host::transition(from, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-                (*barrier.Anonymous.Transition).Subresource = plane;
-                list.ResourceBarrier(&[barrier]);
-                let mut layout = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
-                let (mut row, mut bytes) = (0u64, 0u64);
-                device.GetCopyableFootprints(&from.GetDesc(), plane, 1, 0, Some(&mut layout), None, Some(&mut row), Some(&mut bytes));
-                let into = D3D12_RESOURCE_DESC {
-                    Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
-                    Width: bytes,
-                    Height: 1,
-                    DepthOrArraySize: 1,
-                    MipLevels: 1,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
-                    ..Default::default()
-                };
-                let read = self.resource(D3D12_HEAP_TYPE_READBACK, &into, D3D12_RESOURCE_STATE_COPY_DEST);
-                let source = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(from),
-                    Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: plane },
-                };
-                let place = D3D12_TEXTURE_COPY_LOCATION {
-                    pResource: std::mem::transmute_copy(&read),
-                    Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                    Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: layout },
-                };
-                list.CopyTextureRegion(&place, 0, 0, 0, &source, None);
-                (read, layout.Footprint.RowPitch as usize, row as usize)
-            });
-            list.Close().expect("closed");
-            let queue: ID3D12CommandQueue = device.CreateCommandQueue(&D3D12_COMMAND_QUEUE_DESC::default()).expect("a queue");
-            let fence: ID3D12Fence = device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
-            queue.ExecuteCommandLists(&[Some(windows::core::Interface::cast(&list).expect("a list"))]);
-            queue.Signal(&fence, 1).expect("a signal");
-            fence.SetEventOnCompletion(1, HANDLE::default()).expect("done");
-            copies.map(|(read, pitch, row)| {
-                let mut at = std::ptr::null_mut();
-                read.Map(0, None, Some(&mut at)).expect("mapped");
-                let bytes = (0..SIDE as usize).flat_map(|y| std::slice::from_raw_parts(at.cast::<u8>().add(y * pitch), row));
-                let bytes: Vec<u8> = bytes.copied().collect();
-                read.Unmap(0, None);
-                if row == SIDE as usize {
-                    bytes.into_iter().map(u32::from).collect()
-                } else {
-                    bytes.chunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().expect("4 bytes"))).collect()
-                }
-            })
+            let copies = planes.map(|(from, plane, state)| self.copied(&list, from, plane, state));
+            self.finished(&list, copies)
         }
     }
 }

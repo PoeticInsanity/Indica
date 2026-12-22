@@ -15522,6 +15522,15 @@ impl<'a> Lower<'a> {
             };
             let width = if wide { 2 } else { 1 };
             let vals = self.vgprs(inst, data, if compare { 2 * width } else { width })?;
+            if op == "umax"
+                && wide
+                && let Some(old) = intel::texel_max(self, (site, src), guard, kind, &cs, &vals, cache.glc)?
+            {
+                for (value, to) in old.into_iter().zip(reg..) {
+                    self.write(inst, Reg::V(to), value, None);
+                }
+                return Ok(());
+            }
             let (ty, component) = if wide {
                 self.s.flags |= flags::INT64 | flags::ATOMIC_TYPED64 | flags::ATOMIC_HEAP64;
                 (self.s.m.int(64), 0x107)

@@ -13,6 +13,7 @@ pub struct TranslatorPolicy {
     pub device_id: u32,
     pub wave_lanes: (u32, u32),
     pub doubles: bool,
+    pub typed_atomics64: bool,
     pub native_half: bool,
     pub queries: bool,
 }
@@ -25,7 +26,7 @@ impl TranslatorPolicy {
         translator::set_host_doubles(self.doubles);
         translator::set_host_vendor(Vendor::from_pci(self.vendor_id));
         amd::configure(self.vendor_id, self.device_id);
-        intel::configure(self.vendor_id);
+        intel::configure(self.vendor_id, self.typed_atomics64);
         translator::set_host_native_half(self.native_half);
         translator::set_host_queries(self.queries);
     }
@@ -62,6 +63,7 @@ pub fn host_switches() -> Vec<&'static str> {
             Lever::ArcTableAtomics,
             Lever::ArcPermBytes,
             Lever::ArcMedianBits,
+            Lever::ArcTexelMax,
         ]
         .map(Lever::switch),
     );
@@ -97,7 +99,8 @@ impl TranslationProfile {
             Self::AmdRdna4 => (vendor_profile::AMD, 0x7550, (32, 64), true, true),
             Self::Intel => (vendor_profile::INTEL, 0x56a0, (8, 32), false, false),
         };
-        TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, native_half, queries: true }
+        let typed_atomics64 = self != Self::Intel;
+        TranslatorPolicy { vendor_id, device_id, wave_lanes, doubles, typed_atomics64, native_half, queries: true }
     }
 }
 

@@ -16,7 +16,7 @@ use super::super::host::{GraphicsState, HostPipeline, Refusal, take_refusal};
 use super::super::shader_code::Slot;
 use super::super::{Shader, Translated, amd, amd_arch, intel, shader_replace, translator, untranslated_error};
 use crate::host::card_as::sheet;
-use crate::host::card_as::tests::{has_doubles, is_the_child, missing, of_each_card, that_are};
+use crate::host::card_as::tests::{has_doubles, has_typed_atomics, is_the_child, missing, of_each_card, that_are};
 use crate::host::vendor_profile;
 use crate::submission::descriptor::host::{title_end, view_heap_size};
 
@@ -165,7 +165,8 @@ fn every_program_of_a_file_runs_on_the_card_asked_for_and_its_like_or_is_named()
     let traces = |rays: i32| rays >= D3D12_RAYTRACING_TIER_1_1.0;
     let arch = |device| (asked.vendor == vendor_profile::AMD).then(|| amd_arch(device));
     let cards = that_are(|card| {
-        (card.vendor, card.offer.waves, has_doubles(card)) == (asked.vendor, asked.offer.waves, has_doubles(asked))
+        (card.vendor, card.offer.waves, has_doubles(card), has_typed_atomics(card))
+            == (asked.vendor, asked.offer.waves, has_doubles(asked), has_typed_atomics(asked))
             && arch(card.device) == arch(asked.device)
             && traces(card.offer.ray_tracing) == traces(asked.offer.ray_tracing)
     });
@@ -177,7 +178,7 @@ fn every_program_of_a_file_runs_on_the_card_asked_for_and_its_like_or_is_named()
     translator::set_host_doubles(has_doubles(asked));
     translator::set_host_vendor(Vendor::from_pci(asked.vendor));
     amd::configure(asked.vendor, asked.device);
-    intel::configure(asked.vendor);
+    intel::configure(asked.vendor, has_typed_atomics(asked));
     translator::set_host_native_half(asked.vendor == vendor_profile::AMD);
     translator::set_host_queries(traces(asked.offer.ray_tracing));
     let views = view_heap_size();

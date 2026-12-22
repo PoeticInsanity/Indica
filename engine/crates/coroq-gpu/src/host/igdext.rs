@@ -180,7 +180,7 @@ fn emulate(adapter: Option<&IDXGIAdapter1>) -> Result<String, String> {
     unsafe { D3D12CreateDevice(adapter, D3D_FEATURE_LEVEL_12_0, &mut device) }
         .map_err(|e| format!("no device of its own on the card ({e})"))?;
     let device = device.ok_or("no device of its own on the card")?;
-    if own_support(&device) {
+    if typed_atomics64(&device) {
         return Ok("the card has its own, nothing asked".to_owned());
     }
     let library = library()?;
@@ -205,7 +205,7 @@ fn windows_default() -> Result<IDXGIAdapter1, String> {
         .map_err(|e| format!("Windows' default adapter not found ({e})"))
 }
 
-fn own_support(device: &ID3D12Device) -> bool {
+pub(super) fn typed_atomics64(device: &ID3D12Device) -> bool {
     let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS9::default();
     unsafe {
         device.CheckFeatureSupport(

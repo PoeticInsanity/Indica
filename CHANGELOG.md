@@ -459,6 +459,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   a number, as the console does. Intel's compiler can take the usual form for a plain minimum or maximum, which answers
   otherwise. It concerns the 57 shaders that keep exact numbers, and no fault in the picture is tied to it so far
   (`COROQ_ARC_MEDIAN_BITS=0`: as before).
+- **Intel:** On Arc cards of the A series, the hair of people far away and many see-through surfaces are drawn. Their
+  shaders keep the largest of several 64-bit values in a texture with a single instruction that these cards do not have,
+  and Direct3D 12 refused every pipeline that asked for it. The value is now read, compared and written, one pixel after
+  the other in a pixel shader, and looked at again after the write in a compute shader (`COROQ_ARC_TEXEL_MAX=0`: refused
+  as before; `1`: on any card).
 
 ## [1.4.2] - 2026-12-23
 

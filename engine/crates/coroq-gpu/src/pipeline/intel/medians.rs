@@ -21,7 +21,7 @@ const MEDIANS: [u32; 32] = [
 fn medians(as_bits: bool) -> HostShader {
     let io = StageIo::Ps { inputs: Vec::new(), input_addr: 0b1111 << 8, db_shader_control: 0, patches: Vec::new() };
     let targets = part(&[("SV_Target", 0, 64, 15), ("SV_Target", 1, 64, 15)]);
-    with_intel_profile(IntelProfile::select(false, false, as_bits), || {
+    with_intel_profile(IntelProfile::of(&[(IntelProfile::MEDIAN_BITS, as_bits)]), || {
         made(HwStage::Ps, io, &MEDIANS, part(&[("SV_Position", 0, 1, 15)]), targets, false)
     })
 }

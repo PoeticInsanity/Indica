@@ -134,6 +134,18 @@ pub(super) mod intel;",
             return r;
         }",
     ),
+    (
+        "emit/lower.rs",
+        r#"if op == "umax"
+                && wide
+                && let Some(old) = intel::texel_max(self, (site, src), guard, kind, &cs, &vals, cache.glc)?
+            {
+                for (value, to) in old.into_iter().zip(reg..) {
+                    self.write(inst, Reg::V(to), value, None);
+                }
+                return Ok(());
+            }"#,
+    ),
 ];
 
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {

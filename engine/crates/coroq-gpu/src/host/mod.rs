@@ -809,7 +809,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         crate::pipeline::translator::set_host_vendor(vendor);
         if let Some(desc) = description {
             crate::pipeline::amd::configure(desc.VendorId, desc.DeviceId);
-            crate::pipeline::intel::configure(desc.VendorId);
+            crate::pipeline::intel::configure(desc.VendorId, igdext::typed_atomics64(&device));
         }
         native_half(&device, &queue, description.map(|d| d.VendorId));
         let translator = crate::pipeline::translator::chosen();
