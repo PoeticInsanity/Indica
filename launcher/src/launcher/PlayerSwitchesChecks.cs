@@ -37,8 +37,13 @@ internal sealed partial class Shell {
             var l = new Locale(code,code);
             need(l.T("mfgNative2x") != "mfgNative2x" && l.T("mfgNative2x").Contains("×2"),code + ": mfgNative2x");
         }
-        need(FsrSelected("fsr",true,true) && FsrSelected("auto",false,true) && !FsrSelected("auto",true,true) && !FsrSelected("dlss",false,true) && !FsrSelected("off",false,true),
-            "FSR chosen, or the default where DLSS is not offered");
+        need(FsrSelected("fsr","dlss") && FsrSelected("auto","fsr") && !FsrSelected("auto","dlss") && !FsrSelected("auto","xess") && !FsrSelected("dlss","fsr") && !FsrSelected("off","fsr"),
+            "FSR chosen, or Auto's own");
+        var arc = new Gpu { name = "Intel(R) Arc(TM) B580 Graphics", vendor = 0x8086 };
+        var amd = new Gpu { name = "AMD Radeon RX 9070 XT", vendor = 0x1002 };
+        need(AutoUpscaler(arc,false,true,true) == "xess" && AutoUpscaler(arc,false,true,false) == "fsr" && AutoUpscaler(amd,false,true,true) == "fsr"
+            && AutoUpscaler(null,false,true,true) == "fsr" && AutoUpscaler(amd,true,true,true) == "dlss" && AutoUpscaler(arc,false,false,false) == "off",
+            "Auto: DLSS, then XeSS on an Intel Arc, then FSR");
 
         string dir = Path.Combine(root,"player-switches"); Directory.CreateDirectory(dir);
         var g = GraphicsSettings.Defaults();

@@ -25,8 +25,13 @@ internal sealed partial class Shell {
         return !CapabilitiesStale() && AdapterSettings.Matches(SettingsGpu,caps) ? caps : null;
     }
 
-    internal static bool FsrSelected(string upscaler,bool dlss,bool fsr) {
-        return upscaler == "fsr" || (upscaler == GraphicsSettings.Auto && !dlss && fsr);
+    internal const string ArcXess = "COROQ_ARC_XESS_FIRST";
+    internal static string AutoUpscaler(Gpu gpu,bool dlss,bool fsr,bool xess) {
+        bool xessFirst = gpu != null && gpu.Arc && Product.Enabled(ArcXess);
+        return dlss ? "dlss" : xessFirst && xess ? "xess" : fsr ? "fsr" : "off";
+    }
+    internal static bool FsrSelected(string upscaler,string auto) {
+        return upscaler == "fsr" || (upscaler == GraphicsSettings.Auto && auto == "fsr");
     }
 
     string UpscalerLock(Dictionary<string,object> caps,string upscaler,bool here,string missing) {

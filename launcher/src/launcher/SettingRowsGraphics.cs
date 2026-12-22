@@ -49,7 +49,7 @@ internal sealed partial class Shell {
             {"dlss",plain ? M(n.Nvidia ? "panel.rtx_only" : "panel.nvidia_only") : UpscalerLock(caps,"dlss",n.Dlss,T("upscalerMenuNoDlss"))},
             {"fsr",UpscalerLock(caps,"fsr",n.Fsr,T("fgNoFsr"))},
             {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
-        string engine = why["dlss"] == null ? "dlss" : why["fsr"] == null ? "fsr" : "off";
+        string engine = AutoUpscaler(SettingsGpu,why["dlss"] == null,why["fsr"] == null,why["xess"] == null);
         string running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? engine : g.Upscaler;
         var words = GraphicsSettings.Upscalers.Where(u => why[u] == null || u == running).ToArray();
         var row = Line(n,"upscaler",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler")).Locked(MenuLock(s))

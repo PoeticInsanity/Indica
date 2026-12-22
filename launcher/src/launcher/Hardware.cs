@@ -57,6 +57,7 @@ internal sealed class Gpu {
     internal bool Nvidia { get { return vendor == 0x10de; } }
     internal bool Rtx { get { return Nvidia && (name ?? "").IndexOf("RTX",StringComparison.OrdinalIgnoreCase) >= 0; } }
     internal bool Amd { get { return vendor == 0x1002; } }
+    internal bool Arc { get { return vendor == 0x8086 && (name ?? "").IndexOf("Arc",StringComparison.OrdinalIgnoreCase) >= 0; } }
     internal bool Dxr11 {
         get {
             if (dxr.HasValue) return dxr.Value >= 11;

@@ -45,7 +45,7 @@ internal sealed partial class Shell {
         n.Upscaled = GraphicsSettings.Upscales(g.Upscaler);
         bool offered = n.Dlss && (!AdapterSettings.Enabled || EngineOffer.Upscaler(n.Caps,"dlss").Available != false);
         n.DlssPicked = GraphicsSettings.DlssChosen(g.Upscaler) && (!AdapterSettings.Enabled || offered);
-        n.FsrPicked = FsrSelected(g.Upscaler,n.Dlss,n.Fsr);
+        n.FsrPicked = FsrSelected(g.Upscaler,AutoUpscaler(SettingsGpu,n.Dlss,n.Fsr,UpscalerLock(n.Caps,"xess",demo || Engine.HasXess(folder),"") == null));
         n.Made = Offered(n.Fsr,g);
         n.Generates = g.FrameGeneration != "off";
         n.Traced = g.RayTracingMode != "off" && Traces;
