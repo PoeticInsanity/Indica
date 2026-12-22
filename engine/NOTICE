@@ -132,13 +132,13 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later
   LarpCity larp                   https://github.com/larpcity/larp
                                   GPL-3.0-or-later; the LarpCity larp contributors, among them vanya890 (with
-                                  SnakeD) and ExzoTikStyle
+                                  SnakeD), ExzoTikStyle, SergeAx and RomanFama592
   larp-xmem                       https://github.com/DekompileDisDih/larp-xmem
                                   GPL-3.0-or-later
   larp-amd                        https://github.com/iceboerg00/larp-amd
                                   GPL-3.0-or-later
   vodka-rdna                      https://github.com/VGLALALA/vodka-rdna
-                                  GPL-3.0-or-later
+                                  GPL-3.0-or-later; VGLALALA, Zalthor and contributors
   SHADDER                         https://github.com/shadder6/SHADDER
                                   GPL-3.0-or-later
   nerr-fork                       https://github.com/larp-dan/nerr-fork
@@ -156,7 +156,8 @@ distributed under GPL-3.0, and so is any build that holds them.
   larp-more-better                https://git.gtahub.st/larp-more-better/larp-more-better
                                   GPL-3.0-or-later; the larp-more-better contributors, among them iPixzl and ZakME
   Sauce                           https://git.gtahub.st/Glypto/Sauce
-                                  GPL-3.0-or-later; Glypto and the Sauce contributors, among them wearefreess
+                                  GPL-3.0-or-later; Glypto and the Sauce contributors, among them wearefreess and
+                                  nolan-k
   OceanBay                        https://github.com/JulioCacko/OceanBay
                                   GPL-3.0-or-later; the OceanBay contributors
   Kelvaroq-Resurrectum            https://git.gtahub.st/Resurrectum/Kelvaroq-Resurrectum
@@ -185,8 +186,8 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; Enlil, rebased by kGierek
   Larp-Universal-Rain-Fix         https://github.com/KetcappDev/Larp-Universal-Rain-Fix
                                   MIT (the rain fix's base, through VODKA); KetcappDev
-  funk-larp                       no public address (through Darner)
-                                  GPL-3.0; GCSC666
+  funk-larp                       https://github.com/funkyraptorzz/funk-larp
+                                  GPL-3.0-or-later; funkyraptorzz, GCSC666 (through Darner) and contributors
   larp-on-arc                     https://git.gtahub.st/ArcVI/larp-on-arc
                                   GPL-3.0-or-later; lezmox and contributors
   larp-battlemage                 https://git.gtahub.st/BuxtonBolte/larp-battlemage
@@ -231,25 +232,24 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; Thalez.cs and contributors
   vcrr                            https://github.com/sh4rron/vcrr
                                   GPL-3.0-or-later; sh4rron and contributors
-  LinkoArts-build                 https://github.com/linkoovosh/LinkoArts-build
-                                  GPL-3.0-or-later; linkoovosh and contributors
-  Ravana                          https://github.com/iamsandakelum/ravana
-                                  GPL-3.0-or-later; iamsandakelum and contributors
   tempo                           https://git.gtahub.st/sethwololo/tempo
                                   GPL-3.0-or-later; sethwololo, mhbzr and contributors
-  LarpRTX                         https://git.gtahub.st/cixx/LarpRTX
-                                  GPL-3.0-or-later; cixx and contributors
   Mandy                           no public address (through OceanBay)
                                   GPL-3.0-or-later; the Mandy contributors
   moist_larp                      https://git.gtahub.st/moistman/moist_larp
                                   GPL-3.0-or-later; moistman and contributors
   Vilocity                        https://github.com/Voidopcode/Vilocity
-                                  GPL-3.0-or-later; Voidopcode and contributors (through VODKA)
+                                  GPL-3.0-or-later; Voidopcode, KettyDev and contributors (directly and through
+                                  VODKA)
   VODKA pull requests             https://github.com/skuza-oss/vodka/pulls
                                   GPL-3.0-or-later; HombaGay420, nicecraftz, notgoodatstocks and the Eclipse team,
                                   smasimar, Dark-Matter7232, VGLALALA, Gaetarra and moscow-squirrel (kasetex),
                                   yadavsachinX, Johnnycyan, Therecalloftheonion, xicvz, fromthemoonx, LOLQQ1,
-                                  justlacia, Nik1313132 and sanleesam
+                                  justlacia, Nik1313132, sanleesam, lixonik, andrewpozdnakov7-jpg (with Agellar),
+                                  nvdw1, Davery239, Schiffer-Ulquiorra, rdj415, ripsnortntear, tckqt (with hajrs),
+                                  dsh38, a-elkaim (with swad231 and piereacy), CUWF, Rohan03x, pedrovl97-netizen,
+                                  1tsethan, weedude12, SlyWater, jessenic, bmarcnhii1-max, fantastic-candy,
+                                  JD-Espinoza, KurepaBoss, hodenbaer, QuantumOracle and asayed18
   VODKA-AMD                       https://git.gtahub.st/pidorpi/vodka-amd
                                   GPL-3.0-or-later; masyaprogg1488-oss and contributors
   larp-frontier (Ketcapp)         no public address (through VODKA-AMD)
@@ -266,6 +266,26 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; crsN and contributors
   Fortuna                         https://git.gtahub.st/TeYroX/Fortuna
                                   GPL-3.0-or-later; TeYroX and contributors
+  Beer by Foxhound                no public address (earlier https://github.com/readmet3xt-lab/Beer-by-Foxhound)
+                                  GPL-3.0-or-later; readmet3xt-lab and contributors (through larp-more-better)
+  mothercore                      https://github.com/motherforge/mothercore
+                                  GPL-3.0-or-later; ERROR890, motherforge and contributors
+  vodka-shot                      https://github.com/zbigniewstefaniuk/vodka-shot
+                                  GPL-3.0-or-later; zayn and contributors
+  DarlingLucia                    https://github.com/Praisser/DarlingLucia
+                                  GPL-3.0-or-later; Praisser and contributors
+  Vodka_AMD                       https://github.com/Momenzi/Vodka_AMD
+                                  GPL-3.0-or-later; Momenzi and contributors
+  vodka-rdna2-21x9                https://github.com/Jarvis-69/vodka-rdna2-21x9
+                                  GPL-3.0-or-later; Jarvis-69 and contributors
+  larp-mainline                   https://github.com/phoenixclyde
+                                  GPL-3.0-or-later; phoenixclyde and contributors
+  ButterCream                     https://github.com/edwardteach247/ButterCream
+                                  GPL-3.0-or-later; edwardteach247 and contributors
+  sixmoon                         https://git.gtahub.st/Srmoon/sixmoon
+                                  GPL-3.0-or-later; srmoon and contributors (through ButterCream)
+  DriveLab                        https://codefloe.com/eswrg1243124srg/DriveLab
+                                  MIT; Copyright (c) 2026 DriveLab contributors (through VODKA)
 
 Inspired by
 ===========
