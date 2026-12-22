@@ -517,7 +517,7 @@ pub(super) fn look(s: &mut State, now: Instant) {
     if s.menu.shelf.looked.is_some_and(|at| now.saturating_duration_since(at) < LOOK_AGAIN) {
         return;
     }
-    s.menu.shelf = Shelf { own: folder_of(editor::path()).map(|folder| read_own(&folder)).unwrap_or_default(), looked: Some(now) };
+    s.menu.shelf = Shelf { own: folder_of(editor::asked()).map(|folder| read_own(&folder)).unwrap_or_default(), looked: Some(now) };
 }
 
 pub(super) struct Undo {
@@ -695,7 +695,7 @@ fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 pub(super) fn save(s: &mut State) -> bool {
     let now = fields_now(s);
     let pc = machine(s, &now);
-    let Some(folder) = folder_of(editor::path()) else { return false };
+    let Some(folder) = folder_of(editor::asked()) else { return false };
     let taken = |name: &str| {
         let theirs = s.menu.shelf.own.iter().any(|own| own.name.to_lowercase() == name.to_lowercase());
         theirs || folder.join(format!("{}.json", stem_of(name))).exists()

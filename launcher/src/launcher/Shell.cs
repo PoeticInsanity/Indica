@@ -996,6 +996,14 @@ internal sealed partial class Shell : Window {
     internal void GraphicsSetAside(string path) {
         Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(Path.GetDirectoryName(path)); },"Button",GlyphOf(0xE838)),true);
     }
+    internal void SaySettingsApart(List<SettingsApart.Kept> found) {
+        if (Diagnostics.Enabled) foreach (var one in found)
+            Diagnostics.LauncherLog(home,"Settings: the game could not write " + one.Refused + "; " + (!one.Choices ? "nothing was changed in the game" : one.Taken ? "its choices are put back in it" : "its choices stay in " + one.Folder));
+        var said = found.FirstOrDefault(k => k.Unwritable) ?? found.FirstOrDefault(k => k.Choices && k.Taken) ?? found.FirstOrDefault(k => !k.Choices);
+        if (said == null) return;
+        Toast(T("settingsApartTitle"),said.Unwritable ? T("settingsApartKept",said.Refused,said.Folder) : T(said.Choices ? "settingsApart" : "settingsApartNone",said.Refused),"error",
+            Btn(T("showFile"),delegate { Reveal(Path.GetDirectoryName(said.Refused)); },"Button",GlyphOf(0xE838)),true);
+    }
     internal void SettingsSetAside(string path) {
         Toast(T("settingsSetAsideTitle"),T("settingsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button","\uE838"),true);
     }
@@ -1191,6 +1199,7 @@ internal sealed partial class Shell : Window {
         bool nvDue = NvWatch;
         string nvResult = null, sessionError = null;
         var missed = new Dictionary<string,Exception>();
+        var apart = new List<SettingsApart.Kept>();
         int enginePid = 0;
         var journal = StartJournal(g);
         QuietStart(shown != started);
@@ -1226,6 +1235,7 @@ internal sealed partial class Shell : Window {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
             });
             sessionError = error;
+            apart = SettingsApart.TakeBack(home,prefs.ActiveData);
             var lasted = DateTime.UtcNow - started;
             quickRestarts = ExitStatus == SessionEnd.RestartCode && lasted < SessionEnd.Quick ? quickRestarts + 1 : 0;
             end = SessionEnd.Of(ExitStatus,stoppedByPlayer,bench != null,quickRestarts);
@@ -1247,6 +1257,7 @@ internal sealed partial class Shell : Window {
             Persist();
         },delegate {
             SayMissedCopies(missed);
+            SaySettingsApart(apart);
             var outdated = Outdated(hardware);
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
             if (journal != null && journal.WorldAt > 0) { g.On(launchConsole,delegate { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); }); Guard(Persist); }

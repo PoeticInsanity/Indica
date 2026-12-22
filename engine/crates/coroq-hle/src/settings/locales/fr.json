@@ -704,6 +704,7 @@
   "ui.help.texture": "Chaque niveau en moins économise de la mémoire vidéo.",
   "ui.blend_missing": "Cette sortie ne prend en charge qu’un panneau opaque.",
   "ui.show_perf": "Panneau de performances",
+  "menu.file_apart": "{0} ne peut pas être écrit : vos choix sont gardés à part, et le lanceur les reprend après la partie.",
   "menu.file_refused": "{0} ne peut pas être écrit : la modification n’est pas enregistrée.",
   "menu.page.sound": "Son",
   "audio.device": "Sortie audio",

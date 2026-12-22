@@ -704,6 +704,7 @@
   "ui.help.texture": "每降低一级都能节省显存。",
   "ui.blend_missing": "此输出仅支持不透明面板。",
   "ui.show_perf": "性能面板",
+  "menu.file_apart": "无法写入 {0}：你的选择会单独保存，游戏结束后由启动器取回。",
   "menu.file_refused": "无法写入 {0}：更改未保存。",
   "menu.page.sound": "声音",
   "audio.device": "输出设备",

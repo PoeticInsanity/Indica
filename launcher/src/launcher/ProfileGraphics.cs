@@ -29,7 +29,7 @@ internal sealed class ProfileGraphics {
         }
         return kept.ToArray();
     }
-    static bool Key(string name) { return name != null && name.Length == 16 && name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
+    internal static bool Key(string name) { return name != null && name.Length == 16 && name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
 
     internal static Presets.Preset Kept(string home,string id,string game) {
         string file = Path.Combine(Folder(home,id),Path.GetFileName(game) + ".json");

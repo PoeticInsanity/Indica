@@ -704,6 +704,7 @@
   "ui.help.texture": "Cada nível a menos economiza memória de vídeo.",
   "ui.blend_missing": "Esta saída suporta apenas um painel opaco.",
   "ui.show_perf": "Painel de desempenho",
+  "menu.file_apart": "Não é possível gravar {0}: suas escolhas ficam guardadas à parte e o inicializador as recupera depois da partida.",
   "menu.file_refused": "Não é possível gravar {0}: a alteração não é salva.",
   "menu.page.sound": "Som",
   "audio.device": "Saída de áudio",

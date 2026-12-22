@@ -704,6 +704,7 @@
   "ui.help.texture": "Each level down saves video memory.",
   "ui.blend_missing": "This output only supports an opaque panel.",
   "ui.show_perf": "Performance panel",
+  "menu.file_apart": "{0} cannot be written: your choices are kept apart, and the launcher takes them back after the game.",
   "menu.file_refused": "{0} cannot be written: the change is not saved.",
   "menu.page.sound": "Sound",
   "audio.device": "Output device",

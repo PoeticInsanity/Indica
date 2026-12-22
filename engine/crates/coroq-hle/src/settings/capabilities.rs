@@ -13,7 +13,7 @@ use coroq_gpu::presentation::framegen::{
 use serde_json::{Map, Value, json};
 
 pub(super) fn path() -> PathBuf {
-    super::editor::path().with_file_name("capabilities.json")
+    super::editor::asked().with_file_name("capabilities.json")
 }
 
 fn write_lock() -> MutexGuard<'static, ()> {

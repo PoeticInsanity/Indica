@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::io;
+use std::path::Path;
 use std::time::Instant;
 
 use serde_json::{Map, Value, json};
@@ -13,7 +14,7 @@ use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, prof
 use super::model::choices::{self, CHANNELS, Entry, LATENCIES, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
 use super::model::input_rows::{self, InputRow};
 use super::model::sharpening::{self, Filter};
-use super::model::{self, Item, card, timing};
+use super::model::{self, Item, card, tell, timing};
 use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
@@ -276,11 +277,20 @@ pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
 
 pub(super) fn edit_profile(s: &mut State, change: impl FnOnce(&mut Profile)) -> bool {
     match profile::edit(change) {
-        Ok(()) => true,
+        Ok(()) => {
+            kept_apart(s, profile::refused_file());
+            true
+        }
         Err(e) => {
             s.menu.note = Some(refused(profile::path(), &e));
             false
         }
+    }
+}
+
+pub(super) fn kept_apart(s: &mut State, refused: Option<&Path>) {
+    if let Some(file) = refused {
+        s.menu.note = Some(tell("menu.file_apart", &[&file.display().to_string()]));
     }
 }
 
@@ -409,6 +419,7 @@ pub(super) fn edit(s: &mut State, change: impl FnOnce(&[Opt], &mut Map<String, V
     }
     let changed = graphics_live::changed(&editor::flat(&before), &editor::flat(&after));
     graphics::adopt(s, &after, &changed);
+    kept_apart(s, editor::refused_file());
     true
 }
 

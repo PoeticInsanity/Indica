@@ -305,9 +305,9 @@ pub fn read_start_settings() {
 pub(super) fn read_fields() -> Option<Map<String, Value>> {
     let explicit = std::env::var_os("COROQ_GRAPHICS_FILE").filter(|p| !p.is_empty());
     let path = super::editor::path();
-    let text = match std::fs::read_to_string(path) {
+    let text = match editor::patiently(editor::EDIT_RETRIES, || std::fs::read_to_string(path)) {
         Ok(text) => text,
-        Err(e) if (explicit.is_none() || super::editor::fell_back()) && e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) if (explicit.is_none() || editor::refused_file().is_some()) && e.kind() == std::io::ErrorKind::NotFound => return None,
         Err(e) => {
             tracing::warn!("graphics: {} not applied: {e}", path.display());
             return None;
@@ -341,7 +341,7 @@ pub(super) fn load(opts: &mut [Opt]) {
     let _ = BASE.set(opts.iter().map(|o| o.wanted).collect());
     let time = editor::stamp();
     let fields = read_fields();
-    editor::shared().started(Instant::now(), time, fields.as_ref().map(editor::flat));
+    editor::shared().started(Instant::now(), time.filter(|_| fields.is_some()), fields.as_ref().map(editor::flat));
     if let Some(fields) = fields {
         editor::observe(&fields);
         read_into(opts, fields, true);
