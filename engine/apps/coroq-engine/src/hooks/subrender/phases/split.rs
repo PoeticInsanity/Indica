@@ -886,6 +886,7 @@ fn install_lighting(base: usize, s: &Switches) {
                         (sites::LIGHT_47, Hook::Call(parts::light_at_47 as *const () as usize)),
                         (sites::LIGHT_49, Hook::Jump(parts::coroq_light_at_49 as *const () as usize)),
                         (sites::LIGHT_49B, Hook::Call(parts::light_at_49b as *const () as usize)),
+                        (sites::LIGHT_62EB, Hook::Call(parts::light_at_62eb as *const () as usize)),
                         (sites::LIGHT_4E, Hook::Call(parts::light_at_4e as *const () as usize)),
                     ],
                 )
@@ -936,7 +937,7 @@ fn install_lighting(base: usize, s: &Switches) {
         "render phases: lighting split placed in {} ways (part C waits {:?}, and in four ways until A1 has left \
          the title, A1 taking its wave's first credit and no thread starting C ahead of it: {}, \
          COROQ_LIGHTING_4WAY_C_AFTER_A1; A2 ahead of B: {}, COROQ_SUBRENDER_A2_FIRST; each part's viewport its own, \
-         mirror weights shared with B and C after the handoff)",
+         mirror weights shared with B and C after the handoff, the reflections lit in B after it)",
         if four { 4 } else if three { 3 } else { 2 },
         s.sync,
         s.c_after_a1,

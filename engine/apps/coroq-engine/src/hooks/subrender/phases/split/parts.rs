@@ -461,6 +461,14 @@ pub(super) extern "system" fn light_at_49b(a: usize, b: usize, c: usize, d: usiz
     result
 }
 
+pub(super) extern "system" fn light_at_62eb() -> u64 {
+    if light_role() == ROLE_B {
+        sync::wait_past_46();
+    }
+    let light: extern "system" fn() -> u64 = unsafe { std::mem::transmute(base() + sites::LIGHT_REFLECTIONS) };
+    light()
+}
+
 #[repr(C, align(16))]
 struct MirrorConstants<T>(T);
 
@@ -753,6 +761,7 @@ coroq_p11_list_clear:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hooks::title_image;
 
     #[test]
     fn mirror_constants_keep_the_title_layout() {
@@ -789,6 +798,35 @@ mod tests {
         assert_eq!(sites::P11_ENTER.target(), sites::ENTER_PHASE);
         assert_eq!(sites::P11_SKY.target(), sites::SKY);
         assert_eq!(sites::SKY_VALUE_READ.target(), sites::SKY_VALUE);
+    }
+
+    #[test]
+    fn the_block_of_the_reflections_is_bound_first_in_part_a_then_in_part_b() {
+        const BINDS_THE_BLOCK: usize = 0x052D_22B0;
+        let first_bind = [
+            (0x015B_5723, [0xE8, 0x78, 0x9E, 0xFD, 0x01], 0x0358_F5A0),
+            (0x0358_F643, [0xE8, 0x68, 0x2C, 0xD4, 0x01], BINDS_THE_BLOCK),
+        ];
+        let next_binds = [
+            (sites::LIGHT_62EB.rva, sites::LIGHT_62EB.bytes, sites::LIGHT_REFLECTIONS),
+            (0x0359_A3EA, [0xE8, 0x81, 0xA6, 0xFF, 0xFF], 0x0359_4A70),
+            (0x0359_519C, [0xE8, 0x0F, 0xD1, 0xD3, 0x01], BINDS_THE_BLOCK),
+        ];
+        for (rva, call, target) in first_bind.into_iter().chain(next_binds) {
+            assert_eq!(title_image::aims_at(rva, &call, 1, 0), target, "title+{rva:#x}");
+            title_image::assert_holds(rva, &call);
+        }
+        assert!((sites::LIGHTING_A2_START..sites::LIGHT_47.rva).contains(&first_bind[0].0));
+        assert!((sites::LIGHTING_B_START..sites::LIGHTING_C_START).contains(&sites::LIGHT_62EB.rva));
+
+        let (no_mirror, skips) = (0x015B_61F4, [0x0F, 0x84, 0xE2, 0x00, 0x00, 0x00]);
+        title_image::assert_holds(no_mirror, &skips);
+        let after = title_image::aims_at(no_mirror, &skips, 2, 0);
+        assert!((sites::LIGHT_49B.rva + 5..=sites::LIGHT_62EB.rva).contains(&after), "the wait of the mirrors is not enough");
+
+        title_image::assert_holds(BINDS_THE_BLOCK + 0xC, &[0xBA, 0x2F, 0x00, 0x00, 0x00]);
+        title_image::assert_holds(sites::LIGHT_REFLECTIONS, &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x31, 0xC9]);
+        assert_eq!(title_image::BUILD, sites::RETAIL);
     }
 
     #[test]

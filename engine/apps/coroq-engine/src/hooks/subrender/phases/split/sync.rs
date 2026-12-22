@@ -449,6 +449,30 @@ mod tests {
     }
 
     #[test]
+    fn part_b_goes_on_at_the_handoff_of_its_own_set() {
+        let _serial = serial();
+        let part_b = |epoch: u64| {
+            thread::spawn(move || {
+                MY_EPOCH.with(|e| e.set(epoch));
+                wait_past_46();
+            })
+        };
+        let next_set = || {
+            light_reset(false);
+        };
+        let ends: [&dyn Fn(); 4] = [&past_46, &past_47, &a_done, &next_set];
+        for end in ends {
+            let b = part_b(light_reset(false));
+            thread::sleep(Duration::from_millis(20));
+            assert!(!b.is_finished());
+            end();
+            b.join().unwrap();
+        }
+        past_46();
+        part_b(epoch()).join().unwrap();
+    }
+
+    #[test]
     fn part_c_waits_for_a1_and_the_sync_point_in_either_order() {
         let _serial = serial();
         let pause = Duration::from_millis(20);
