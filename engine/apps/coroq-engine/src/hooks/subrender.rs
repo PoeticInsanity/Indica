@@ -853,6 +853,43 @@ mod tests {
     }
 
     #[test]
+    fn an_object_that_grows_has_room_past_its_own_fields_for_every_added_thread() {
+        const LAST_OF_RCX: [u8; 3] = [0x48, 0x8D, 0x8E];
+        const LAST_OF_RDI: [u8; 3] = [0x48, 0x8D, 0xBE];
+        let s = table();
+        let highest = *s.added.iter().max().unwrap() as usize;
+        let objects: [(usize, &[(usize, usize, [u8; 3], usize)]); 4] = [
+            (0, &[(7, 0x5D4_48D0, LAST_OF_RCX, 0x2440)]),
+            (2, &[(8, 0x32B_5CAA, LAST_OF_RCX, 0x2480)]),
+            (4, &[(9, 0x1D1_8563, LAST_OF_RDI, 0x2470)]),
+            (6, &[(10, 0x5C0_C661, LAST_OF_RCX, 0x2490), (11, 0x5C0_C69D, LAST_OF_RCX, 0x4880), (12, 0x5C0_C6D9, LAST_OF_RCX, 0x6C70)]),
+        ];
+        assert_eq!(s.grown.len(), 2 * objects.len());
+        for (made, arrays) in objects {
+            let sizes = [made, made + 1].map(|k| {
+                let (site, size) = &s.grown[k];
+                title_image::assert_holds(site.rva, site.old);
+                (u32::from_le_bytes(site.old[1..].try_into().unwrap()) as usize, *size as usize)
+            });
+            assert_eq!(sizes[0], sizes[1], "object {made}: made and freed with one size");
+            let (own, grown) = sizes[0];
+            let mut places: Vec<usize> = Vec::new();
+            for &(k, at, code, last) in arrays {
+                let built = &s.built[k];
+                title_image::assert_holds(at, &[&code[..], &(last as u32).to_le_bytes()[..]].concat());
+                title_image::assert_holds(built.call.rva, &built.call.bytes);
+                assert!(matches!(built.by, By::Worker) && built.rows == [0] && built.into.is_none());
+                assert!(last + built.stride <= own);
+                assert!(last + (highest - (BUILT - 1)) * built.stride + built.stride <= grown, "object {made}, array {k}");
+                places.extend(s.added.iter().map(|&index| last + (index as usize - (BUILT - 1)) * built.stride));
+            }
+            places.sort_unstable();
+            assert!(places[0] >= own, "object {made}: {:#x} is inside the title's {own:#x}", places[0]);
+            assert!(places.windows(2).all(|p| p[0] + s.built[arrays[0].0].stride <= p[1]));
+        }
+    }
+
+    #[test]
     fn particles_and_the_async_queue_hold_the_highest_index() {
         let s = table();
         let highest = *s.added.iter().max().unwrap() as usize;
