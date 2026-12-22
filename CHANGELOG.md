@@ -23,7 +23,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   The game traces reflections at half the render size; this traces them at the full size. They are sharper, for four times
   the work, so the frame rate drops. It applies at the next start, on Series X with ray tracing on
   (`COROQ_RT_SPECULAR_FULL=1`). At render sizes above 1080p their work is done in parts, since a card takes no more than
-  65,535 groups at once (`COROQ_INDIRECT_SPLIT_UHD=0`).
+  65,535 groups at once (`COROQ_INDIRECT_SPLIT_UHD=0`). The Performance preset turns it off.
 - **Launcher:** After a stop in the NVIDIA driver with frame generation off, the window says what helps: update the
   driver, then, if it happens again, Developer Mode in Windows, which lets the engine hold back the driver's background
   compilation during play. A button opens Windows' page; Coroq never turns the mode on. The crash report now gives the

@@ -841,6 +841,20 @@ mod tests {
     }
 
     #[test]
+    fn performance_puts_reflections_back_to_half_resolution_and_the_others_leave_the_choice() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let now = fields(json!({ "full_reflections": "on" }));
+        assert_eq!(picked("performance", &now, &pc).get("full_reflections"), None);
+        for id in ["balanced", "quality"] {
+            assert_eq!(picked(id, &now, &pc).get("full_reflections"), Some(&json!("on")), "{id}");
+        }
+        let mut after = picked("performance", &now, &pc);
+        assert_eq!(in_use_of(&after, &pc).changed, 0);
+        after.insert("full_reflections".into(), json!("on"));
+        assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built("performance"), changed: 1 });
+    }
+
+    #[test]
     fn a_preset_left_takes_back_what_is_still_its_own() {
         let pc = pc(Tier::Rtx40, 16., 1440);
         let mut now = picked("performance", &Fields::new(), &pc);

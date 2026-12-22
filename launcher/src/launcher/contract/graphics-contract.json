@@ -151,7 +151,7 @@
         "preset": "performance", "label": "choice.performance", "line": "preset.performance.line", "plain": "preset.performance.line.plain", "help": "preset.performance.help",
         "settings": {
           "upscaler": "card", "dlss_mode": "performance", "frame_generation": "off", "texture_detail": "card",
-          "draw_distance": 80, "crowd_density": 70, "traffic_density": 70,
+          "draw_distance": 80, "crowd_density": 70, "traffic_density": 70, "full_reflections": null,
           "title_settings": {
             "directional_shadow_quality": "medium", "local_shadow_quality": "low", "reflection_quality": "low", "bvh_quality": "low",
             "rt_directional_shadows": "low", "rt_local_shadows": "low", "rt_lod_light_shadows": "off", "rt_dynamic_shadows": "off"
