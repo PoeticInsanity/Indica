@@ -192,6 +192,15 @@ internal sealed partial class Shell {
                 rest();
                 need(shell.stage.Children.Count == 1 && AtRest(shell.stage.Child) && Near(Marks.Place(item,"Face",shell.root),item.TransformToAncestor(shell.root).TransformBounds(new Rect(item.RenderSize))),entry + ": the page or its mark is not at rest");
             }
+            var second = new GameEntry { title = "Another game", path = game.path + ".other" };
+            shell.prefs.library.Add(second); shell.RefreshRail(); Settle();
+            since.Restart(); shell.Go("details",game); rest();
+            foreach (var to in new[]{ second, game }) {
+                since.Restart(); shell.Go("details",to);
+                double from = shell.stage.Child.RenderTransform.Value.OffsetY;
+                need(shell.stage.Children.Count == 2 && Math.Sign(from) == Math.Sign(shell.prefs.library.IndexOf(to) - 0.5),"a game comes from the side it has in the list (" + from + ")");
+                rest();
+            }
             since.Restart(); shell.Go("settings"); rest();
             var tabs = (Panel)shell.settingsTabs;
             foreach (int at in new[]{ 2, 1, tabs.Children.Count - 1, 0 }) {

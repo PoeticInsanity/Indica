@@ -851,9 +851,9 @@ internal sealed partial class Shell : Window {
         Guard(FlushSlide);
         if (page == "setup" && next != "setup") LeaveSetup();
         if (next != page) { settingsQuery = ""; searchGroups = null; }
+        double? before = RailAt(RailHere);
         if (game != null) current = game;
         if (next == page && game == null) return;
-        double? before = RailAt(RailHere);
         page = next;
         if (layout != null && (railSetup || page == "details" && current != null && !navigation.ContainsKey(GameKey(current)))) RefreshRail();
         string key = RailHere;
