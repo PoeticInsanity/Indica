@@ -6,6 +6,96 @@
   "meta": ["format", "version", "updated_at", "updated_by", "recommended", "frame_generation_unlock"],
   "retired": ["frame_generation_pause"],
   "unused": ["quality", "lod_bias", "shadows", "ray_tracing", "reflections", "volumetrics", "ambient_occlusion"],
+  "menu": {
+    "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"unread\" keys are read by nobody in the game: they have no row.",
+    "pages": [
+      {"page": "quick", "label": "menu.tab.quick", "icon": "sparkles", "groups": [
+        {"group": "quick", "rows": ["preset"], "shortcuts": ["display.mode", "resolution", "frame_rate", "upscaler", "upscaler_mode", "frame_generation", "ray_tracing_mode", "texture_detail", "display.hdr"]}
+      ]},
+      {"page": "graphics", "label": "menu.tab.graphics", "icon": "image", "groups": [
+        {"group": "rendering", "rows": ["upscaler", "upscaler_mode", "render_scale", "upscaler_sharpening", "scaling_mode", "taa"]},
+        {"group": "frame_rate", "label": "menu.part.frame_rate", "rows": ["frame_rate", "frame_generation", "frame_generator", "frame_generation_auto", "frame_rate_cap_frames", "reflex"]},
+        {"group": "ray_tracing", "label": "menu.part.light", "rows": ["ray_tracing_mode", "ray_tracing_quality", "dlss_rr", "fsr_rr", "rt_off_light"]},
+        {"group": "detail", "label": "menu.part.detail", "rows": ["texture_detail", "anisotropic_filtering", "shadow_quality", "draw_distance", "crowd_density", "traffic_density", "rain_fix"]},
+        {"group": "advanced_upscaling", "label": "menu.part.advanced_upscaling", "fold": true, "tag": "support", "rows": ["dlss_preset", "fsr_version", "render_grid", "dlss_nr", "dlss_nr_scale", "dlss_nr_passes", "dlss_nr_strength", "dlss_nr_style", "dlss_nr_detail", "dlss_nr_tone", "dlss_nr_faces", "dlss_nr_intensity", "dlss_nr_preset", "dlss_nr_auto_mask"]},
+        {"group": "advanced_frame_generation", "label": "menu.part.advanced_frame_generation", "fold": true, "rows": ["menu_fg_pause", "frame_warp", "frame_warp_reach", "frame_warp_edges", "mfg_unlocker", "dlss_fg_rtx2030", "xefg_mfg"], "launcher": ["fg_motion_repair"]},
+        {"group": "advanced_ray_tracing", "label": "menu.part.advanced_ray_tracing", "fold": true, "rows": ["reflection_quality", "bvh_quality", "rt_directional_shadows", "rt_local_shadows", "rt_lod_light_shadows", "rt_dynamic_shadows", "rr_raw_shadows", "rt_hold_frames", "rt_tuning", "gi_ultra"], "launcher": ["rr_reflections", "rr_model", "rt_compact_prebuilt", "rt_experimental", "rt_probes", "hair_shadows"]},
+        {"group": "shadows", "label": "menu.part.shadows", "fold": true, "rows": ["directional_shadow_quality", "local_shadow_quality", "directional_screen_space_shadow_quality", "shadow_alpha_shadow_quality", "shadow_alpha_tinted_shadows", "shadow_grass_shadows", "shadow_long_shadows", "shadow_particle_shadows", "shadow_soft_shadows", "world_height_shadow_quality"]},
+        {"group": "lighting", "label": "menu.part.lighting", "fold": true, "rows": ["lighting_quality", "global_illumination_quality", "volumetrics_quality", "volumetrics_lighting_quality", "volumetrics_raymarch_resolution_unclamped", "timecycle_quality", "subsurface_scatter_quality", "alpha_transmission", "ssro_sample_count", "lens_flares_screen_res_div_exponent"]},
+        {"group": "textures", "label": "menu.part.textures", "fold": true, "rows": ["texture_streaming_quality", "max_tex_upgrades_per_frame", "decoration_resolution_shift", "ped_max_texture_quality", "ped_prop_max_texture_quality", "vehicle_max_texture_quality", "weapon_max_texture_quality", "tex_lod_scale_global"]},
+        {"group": "texture_distance", "label": "menu.part.texture_distance", "fold": true, "within": "textures", "rows": ["tex_lod_scale_mat_high", "tex_lod_scale_mat_med", "tex_lod_scale_mat_low", "tex_lod_scale_buildings", "tex_lod_scale_objects", "tex_lod_scale_hd", "tex_lod_scale_orphan_hd", "tex_lod_scale_lod", "tex_lod_scale_slod1", "tex_lod_scale_slod2", "tex_lod_scale_slod3", "tex_lod_scale_slod4"]},
+        {"group": "distance", "label": "menu.part.distance", "fold": true, "rows": ["lod_scale", "grass_lod", "small_cull_threshold", "tessellation", "pom_quality", "imposter_quality", "decal_quality", "deepsurface_quality", "vehicle_lod_bias", "vehicle_hd_count", "damage_models_enabled", "particle_quality"]},
+        {"group": "water", "label": "menu.part.water", "fold": true, "rows": ["water_quality", "water_lighting_quality", "water_simulation_quality", "water_surface_wave_sim_quality", "water_tessellation_quality", "water_reflection_res_x", "water_reflection_res_y", "water_reflection_ssr", "mirror_quality"]},
+        {"group": "vegetation", "label": "menu.part.vegetation", "fold": true, "rows": ["tree_quality", "tree_distance", "tree_tessellation_enabled", "fur_display_quality", "hair_gpu_memory_budget", "hair_simulation_quality"]},
+        {"group": "engine_features", "label": "menu.part.engine_features", "fold": true, "rows": ["async_compute_enabled", "transfer_queues_enabled", "vrs_enabled", "map_msaa"], "launcher": ["async_compute_queue"]},
+        {"group": "frame_pacing", "label": "menu.part.frame_pacing", "fold": true, "rows": ["sync_interval", "background_frame_cap", "frame_rate_vrr"], "launcher": ["frame_latency"]},
+        {"group": "memory", "label": "menu.part.memory", "fold": true, "tag": "support", "rows": ["vram_limit_mb", "alias_share", "texture_budget", "manual_mip_bias"], "launcher": ["prefs.streamBudget", "prefs.cardBudget", "zlib_cache_mb", "driver_cache_trim", "shared_pressure", "world_targets_room", "copy_heap_mib", "stream_pool_12g", "resizable_bar", "dlss_keep_sr"]},
+        {"group": "other", "label": "menu.part.other", "fold": true, "rows": ["*"]}
+      ]},
+      {"page": "display", "label": "menu.tab.display", "icon": "monitor", "groups": [
+        {"group": "screen", "rows": ["display.mode", "resolution", "display.shape", "display.aspect", "display.wide_ui", "display.tearing"], "launcher": ["display.monitor"]},
+        {"group": "color", "label": "menu.part.color", "rows": ["gamma", "display.hdr", "display.hdr_peak", "display.hdr_paper_white", "display.hdr_black", "dolby_vision", "dolby_vision_hold"], "launcher": ["hdr_refresh"]},
+        {"group": "hdr_tone", "label": "menu.part.hdr_tone", "fold": true, "rows": ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness"]},
+        {"group": "camera", "label": "menu.part.camera", "rows": ["first_person", "first_person_fov", "fov_on_foot", "fov_vehicle"]},
+        {"group": "effects", "label": "menu.part.effects", "fold": true, "rows": ["motion_blur", "motion_blur_limit", "motion_blur_scale", "vignette", "depth_of_field", "heat_haze", "dark_edges", "aim_vignette", "speed_vignette", "film_grain", "lens_flares", "cutscene_bars"]}
+      ]},
+      {"page": "controls", "label": "menu.tab.controls", "icon": "gamepad-2", "groups": [
+        {"group": "controls", "rows": ["keys.layout", "mouse.sensitivity", "mouse.invert_y", "mouse.vehicle_camera", "pad.menu_open", "prompts.style", "dualsense.vibration_intensity"]},
+        {"group": "keys", "label": "menu.part.keys", "fold": true, "rows": ["keys.context", "keys.*", "on_foot.sprint_mode", "on_foot.walk_scale", "on_foot.aim", "keys.reset"], "launcher": ["keys.files"]},
+        {"group": "mouse", "label": "menu.part.mouse", "fold": true, "rows": ["mouse.enabled", "mouse.scope_sensitivity", "mouse.steady_aim", "mouse.vehicle_sensitivity", "mouse.vertical_sensitivity", "mouse.wheel_invert", "mouse.wheel_zoom", "camera_turn", "pad.ignore_kbm", "keys.native.enabled"], "launcher": ["keys.native.pressure", "mouse_raw_reclaim", "vehicle_right_click"]},
+        {"group": "steering", "label": "menu.part.steering", "fold": true, "rows": ["keys.MouseSteer", "steering.key_ramp"]},
+        {"group": "steering_land", "label": "menu.keys.context.vehicle", "within": "steering", "rows": ["steering.vehicle", "steering.vehicle_speed", "steering.bike_lean", "mouse.car_camera", "mouse.bike_camera"]},
+        {"group": "steering_boat", "label": "menu.keys.context.boat", "within": "steering", "rows": ["steering.boat", "steering.boat_speed", "mouse.boat_camera"]},
+        {"group": "steering_aircraft", "label": "menu.keys.context.aircraft", "within": "steering", "rows": ["steering.aircraft", "steering.aircraft_speed", "steering.aircraft_yaw", "steering.aircraft_invert", "mouse.plane_camera", "mouse.helicopter_camera"]},
+        {"group": "sticks", "label": "menu.part.sticks", "fold": true, "rows": ["sticks.left_sensitivity", "sticks.left_curve", "sticks.right_sensitivity", "sticks.right_curve"]},
+        {"group": "dualsense", "label": "menu.part.dualsense", "fold": true, "rows": ["dualsense.adaptive_triggers", "dualsense.trigger_intensity", "dualsense.haptics", "ps5_feel", "dualsense.touchpad", "dualsense.light_bar", "xbox_light", "rumble_glow", "player_light"]},
+        {"group": "pad_buttons", "label": "menu.part.pad_buttons", "fold": true, "rows": ["pad.bumper_yaw", "pad.*", "pad.reset"]}
+      ]},
+      {"page": "sound", "label": "menu.page.sound", "icon": "volume-2", "groups": [
+        {"group": "sound", "rows": ["audio.device", "audio.volume", "audio.mute_unfocused", "audio.channels", "audio.latency"], "launcher": ["audio_cores", "audio_realtime"]}
+      ]},
+      {"page": "overlay", "label": "menu.tab.overlay", "icon": "gauge", "groups": [
+        {"group": "overlay", "rows": ["overlay.shown", "overlay.view", "overlay.corner", "overlay.large_figure", "overlay.cycle_key", "overlay.key", "overlay.alerts", "overlay.shader_badge"]},
+        {"group": "look", "label": "menu.part.look", "fold": true, "rows": ["overlay.opacity", "overlay.scale", "overlay.simple_background", "overlay.simple_top_center", "overlay.simple_close", "overlay.prep_overlay"]},
+        {"group": "panel_sections", "label": "menu.group.sections", "fold": true, "rows": ["overlay.sections"]},
+        {"group": "measuring", "label": "menu.part.measuring", "fold": true, "rows": ["overlay.bench_size", "overlay.bench_position", "overlay.measure", "overlay.limiter"]}
+      ]},
+      {"page": "system", "label": "menu.tab.system", "icon": "settings", "groups": [
+        {"group": "system", "rows": ["language", "console_request", "skip_intro", "dlc.enabled", "restart"], "launcher": ["prefs.preload"]},
+        {"group": "addons", "label": "menu.part.addons", "fold": true, "rows": ["dlc.specialedition", "dlc.preorderpack"]},
+        {"group": "processor", "label": "menu.part.processor", "fold": true, "tag": "support", "rows": ["process_priority", "cpu_placement", "efficient_cores", "ccd_placement", "pipeline_workers", "keep_awake", "indirect_guard", "amd_glass_prepass"], "launcher": ["recording_threads"]},
+        {"group": "troubleshooting", "label": "menu.group.troubleshooting", "fold": true, "tag": "support", "rows": [], "launcher": ["weather_fix", "storm_rain", "window_lights_fix", "water_order", "trees_after_world", "lod_yield", "fg_motion_blur", "save_background", "xma_lead_wait", "file_cache", "zlib_decoder", "pool_loan", "amd_wave32", "barrier_merge", "barrier_skip_reads", "transition_runs", "coalesce_list_barriers", "queue_layer_barriers", "coalesce_mixed_barriers"]},
+        {"group": "about", "label": "about", "fold": true, "rows": ["about.version", "about.authors", "about.license", "about.third_party"]}
+      ]}
+    ],
+    "names": {"resolution": "menu.row.resolution", "frame_rate": "menu.row.frame_rate", "gamma": "menu.row.gamma", "shadow_quality": "menu.row.shadow_quality", "ray_tracing_quality": "menu.row.ray_tracing_quality", "language": "menu.page.language", "console_request": "panel.console"},
+    "beside": {
+      "dlss_mode": "upscaler_mode",
+      "sharpen": "upscaler_sharpening", "sharpen_dlss": "upscaler_sharpening", "sharpen_fsr": "upscaler_sharpening", "sharpen_xess": "upscaler_sharpening", "dlss_sharpener": "upscaler_sharpening", "fsr_sharpener": "upscaler_sharpening",
+      "frame_rate_cap": "frame_rate",
+      "frame_generation_multiplier": "frame_generation",
+      "anti_lag": "reflex", "vendor_latency": "reflex",
+      "display.width": "resolution", "display.height": "resolution", "display.lines": "resolution", "display.refresh": "resolution",
+      "audio.device_name": "audio.device"
+    },
+    "together": {
+      "shadow_quality": {
+        "low": {"directional_shadow_quality": "low", "local_shadow_quality": "low"},
+        "medium": {"directional_shadow_quality": "medium", "local_shadow_quality": "medium"},
+        "high": {"directional_shadow_quality": "high", "local_shadow_quality": "high"},
+        "ultra": {"directional_shadow_quality": "ultra", "local_shadow_quality": "ultra"}
+      },
+      "ray_tracing_quality": {
+        "low": {"reflection_quality": "low", "bvh_quality": "low", "rt_directional_shadows": "low", "rt_local_shadows": "low", "rt_lod_light_shadows": "off", "rt_dynamic_shadows": "off"},
+        "medium": {"reflection_quality": "medium", "bvh_quality": "medium", "rt_directional_shadows": "medium", "rt_local_shadows": "medium", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "off"},
+        "high": {"reflection_quality": "high", "bvh_quality": "high", "rt_directional_shadows": "high", "rt_local_shadows": "high", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "on"},
+        "ultra": {"reflection_quality": "ultra", "bvh_quality": "ultra", "rt_directional_shadows": "ultra", "rt_local_shadows": "ultra", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "on"}
+      }
+    },
+    "flags": {"dlss_nr": "experimental", "frame_warp": "experimental", "dolby_vision_hold": "experimental", "keys.native.enabled": "experimental", "mfg_unlocker": "unofficial", "dlss_fg_rtx2030": "unofficial", "xefg_mfg": "unofficial", "amd_wave32": "experimental", "shared_pressure": "experimental", "world_targets_room": "experimental", "coalesce_mixed_barriers": "experimental"},
+    "pause": ["upscaler", "upscaler_mode", "render_scale", "frame_generation", "frame_generator"],
+    "unread": ["desired_fps", "graphics_quality_preset", "texture_quality", "sharpen_intensity"]
+  },
   "keys": {
     "language": {"type": "word", "values": ["system", "en", "fr", "es", "de", "it", "pt-BR", "ru", "pl", "zh-CN"], "default": "en", "effect": "live", "label": "language"},
     "upscaler": {"type": "word", "values": ["off", "dlss", "fsr", "xess"], "older": {"native": "off"}, "default": "auto", "absent": "off", "effect": "live", "label": "panel.upscaler", "card": "dlss: NVIDIA RTX; fsr: any card; xess: what the XeSS runtime accepts"},

@@ -5,6 +5,8 @@ pub(crate) mod addons;
 pub(crate) mod bindings;
 mod applied;
 mod capabilities;
+#[cfg(test)]
+mod contract_tests;
 mod driver_cache;
 mod editor;
 mod effects;
