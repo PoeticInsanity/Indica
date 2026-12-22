@@ -71,17 +71,19 @@ mod tests {
     #[test]
     fn every_sleep_is_expected_whatever_the_engine_s_numbers_do() {
         let (mut numbers, mut runtime) = (Numbers::new(), Runtime { last: None, slept: Vec::new() });
-        let mut frame = 0;
+        let (mut frame, mut before) = (0, None);
         for step in 0..2_000 {
-            frame += match step % 7 {
+            let ahead = match step % 7 {
                 0 => 1,
                 3 => 240,
                 5 => 16,
                 _ => 2,
             };
+            frame += ahead;
             assert!(tick(&mut numbers, &mut runtime, frame));
             assert_eq!(numbers.of(frame), runtime.last);
-            assert_eq!(numbers.of(frame - 1), None);
+            assert_eq!(numbers.of(frame - 1), before.filter(|_| ahead == 1));
+            before = runtime.last;
         }
         assert_eq!(runtime.slept.len(), 2_000);
         assert_eq!(numbers.slept.len(), KEPT);
