@@ -49,6 +49,10 @@ fn lines(judge: Judge, previous: bool) -> (u64, u64) {
     (commit, physical)
 }
 
+pub(crate) fn ram_lines(judge: Judge) -> (u64, u64) {
+    (lines(judge, false).1, lines(judge, true).1)
+}
+
 fn pressure(judge: Judge, previous: bool, headroom: Option<(u64, u64)>) -> bool {
     let Some((commit, physical)) = headroom else { return previous };
     let (least_commit, least_physical) = lines(judge, previous);
@@ -173,6 +177,8 @@ mod tests {
         assert!(pressure(Judge::Commit, false, at(511)));
         assert!(pressure(Judge::Commit, true, at(767)));
         assert!(!pressure(Judge::Commit, true, at(768)));
+        assert_eq!(ram_lines(Judge::Commit), (512 << 20, 768 << 20));
+        assert_eq!(ram_lines(Judge::Physical), (2 << 30, 3 << 30));
     }
 
     #[test]

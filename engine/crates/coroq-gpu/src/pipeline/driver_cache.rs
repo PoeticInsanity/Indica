@@ -70,30 +70,56 @@ fn request_critical(critical: &AtomicBool, pending: &AtomicBool) {
     pending.store(true, Ordering::Release);
 }
 
-static LOW_RAM: AtomicBool = AtomicBool::new(false);
-static PRESSURE_RETRIMS: AtomicU64 = AtomicU64::new(0);
+struct RamTrims {
+    ready: bool,
+    last: Option<Instant>,
+    asked_at: Option<u64>,
+}
+
+static RAM_TRIMS: Mutex<RamTrims> = Mutex::new(RamTrims::new());
+
+impl RamTrims {
+    const APART: Duration = Duration::from_secs(600);
+
+    const fn new() -> Self {
+        Self { ready: true, last: None, asked_at: None }
+    }
+
+    fn asks(&mut self, now: Instant, free: u64, (under, again): (u64, u64), accepted: impl FnOnce() -> bool) -> bool {
+        self.ready |= free >= again;
+        let early = self.last.is_some_and(|last| now.saturating_duration_since(last) < Self::APART);
+        if !self.ready || early || free >= under || !accepted() {
+            return false;
+        }
+        *self = Self { ready: false, last: Some(now), asked_at: Some(free) };
+        true
+    }
+}
+
+fn ram_trims() -> std::sync::MutexGuard<'static, RamTrims> {
+    RAM_TRIMS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn ram_lines() -> (u64, u64) {
+    crate::memory::commit::low_ram::ram_lines(crate::memory::commit::judge())
+}
 
 fn pressure_retrim_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = std::env::var("COROQ_DRIVER_CACHE_PRESSURE_RETRIM").ok().is_none_or(|v| v.trim() != "0");
+        let (under, again) = ram_lines();
         tracing::info!(
             on,
-            "driver shader cache: under physical RAM pressure (free RAM or commit under 2 GB, until both are past 3 GB, \
-             RAM the shorter) its views are trimmed again once, at the onset; not again while it lasts, since the \
-             driver would fault them back in at each later compile (COROQ_DRIVER_CACHE_PRESSURE_RETRIM: on unless 0)"
+            "driver shader cache: once the game runs, its views are trimmed again when free RAM falls under {} MB; the \
+             next such trim comes after {} MB have been free and {} minutes later at the earliest, since the driver \
+             faults the views back in at each later compile (COROQ_DRIVER_CACHE_PRESSURE_RETRIM: on unless 0)",
+            under >> 20,
+            again >> 20,
+            RamTrims::APART.as_secs() / 60,
         );
         on
     })
-}
-
-fn ram_pressure(previous: bool, headroom: Option<(u64, u64)>) -> bool {
-    let Some((commit, physical)) = headroom else { return previous };
-    commit.min(physical) < if previous { 3 << 30 } else { 2 << 30 }
-}
-
-fn retrims_on_pressure(was: bool, now: bool, headroom: Option<(u64, u64)>) -> bool {
-    now && !was && headroom.is_some_and(|(commit, physical)| physical <= commit)
 }
 
 pub(crate) fn second() {
@@ -101,18 +127,9 @@ pub(crate) fn second() {
     if !pressure_retrim_on() {
         return;
     }
-    let headroom = avail_memory_headroom();
-    let was = LOW_RAM.load(Ordering::Relaxed);
-    let ram = ram_pressure(was, headroom);
-    LOW_RAM.store(ram, Ordering::Relaxed);
-    if retrims_on_pressure(was, ram, headroom) && request_retrim(super::make::recovering_preloads()) {
-        let asked = PRESSURE_RETRIMS.fetch_add(1, Ordering::Relaxed) + 1;
-        tracing::debug!(
-            asked,
-            commit_free_mb = headroom.map_or(0, |(c, _)| c >> 20),
-            ram_free_mb = headroom.map_or(0, |(_, p)| p >> 20),
-            "driver shader cache: a trim of its views asked under physical RAM pressure"
-        );
+    let Some((_, free)) = avail_memory_headroom() else { return };
+    let accepted = || !is_probing() && request_retrim(super::make::recovering_preloads());
+    if ram_trims().asks(Instant::now(), free, ram_lines(), accepted) {
         worker.unpark();
     }
 }
@@ -793,11 +810,13 @@ fn run(schedule: Schedule, mut adaptive: bool) {
             tracing::debug!(look, "driver shader cache: no trim while the startup probe runs");
             return false;
         };
-        let retrim =
-            take_retrim(look) | take_critical(&CRITICAL, look, super::make::ram_short) | take_owed(&OWED, look);
+        let asked = take_retrim(look);
+        let short_at = if asked { ram_trims().asked_at.take() } else { None };
+        let retrim = asked | take_critical(&CRITICAL, look, super::make::ram_short) | take_owed(&OWED, look);
         let done = &mut state.done;
         let views = find();
         done.retain(|view| views.contains(view));
+        let for_ram = short_at.map(|free| (free, views.iter().map(|v| resident(v.base, v.len)).sum::<u64>()));
         let headroom = || avail_memory_headroom().map(|(c, p)| (c >> 20, p >> 20));
         let before_trim = (trial && early).then(headroom).flatten();
         let mapped_mb = last_mapped_mb();
@@ -836,6 +855,7 @@ fn run(schedule: Schedule, mut adaptive: bool) {
                 "driver shader cache: startup RAM pressure check finished"
             );
         }
+        let free_after = for_ram.and_then(|_| headroom());
         state.publish_warm();
         drop(state);
         if trimmed {
@@ -847,7 +867,20 @@ fn run(schedule: Schedule, mut adaptive: bool) {
         }
         let mb = |b: u64| b >> 20;
         let Some(look) = look else {
-            if retrim || !fresh.is_empty() {
+            if let Some((free, in_ram)) = for_ram {
+                tracing::info!(
+                    "driver shader cache: trimmed because free RAM was at {} MB, under {} MB: {} MB of its {} MB of views \
+                     were in RAM, free RAM is now {} MB; pieces skipped {} (must be 0); {} ms \
+                     (COROQ_DRIVER_CACHE_PRESSURE_RETRIM)",
+                    mb(free),
+                    mb(ram_lines().0),
+                    mb(in_ram),
+                    mapped_mb,
+                    free_after.map_or(0, |(_, ram)| ram),
+                    skipped,
+                    t0.elapsed().as_millis(),
+                );
+            } else if retrim || !fresh.is_empty() {
                 tracing::info!(
                     mapped_mb, new_views = fresh.len(), retrim, skipped, elapsed_ms = t0.elapsed().as_millis(),
                     "driver shader cache: checked views during pipeline creation"
@@ -1461,26 +1494,49 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[test]
-    fn physical_pressure_onset_retrims_the_driver_cache() {
-        let gib = 1 << 30;
-        assert!(retrims_on_pressure(false, true, Some((8 * gib, gib))));
-        assert!(retrims_on_pressure(false, true, Some((gib, gib))));
-        assert!(!retrims_on_pressure(false, true, Some((gib, 8 * gib))));
-        assert!(!retrims_on_pressure(true, true, Some((8 * gib, gib))));
-        assert!(!retrims_on_pressure(false, false, Some((8 * gib, gib))));
-        assert!(!retrims_on_pressure(false, true, None));
+    fn lines_in_use() -> (u64, u64) {
+        crate::memory::commit::low_ram::ram_lines(crate::memory::commit::Judge::Commit)
     }
 
     #[test]
-    fn ram_pressure_enters_under_two_gib_and_leaves_past_three() {
-        let gib: u64 = 1 << 30;
-        assert!(ram_pressure(false, Some((8 * gib, 2 * gib - 1))));
-        assert!(!ram_pressure(false, Some((8 * gib, 2 * gib))));
-        assert!(ram_pressure(true, Some((8 * gib, 3 * gib - 1))));
-        assert!(!ram_pressure(true, Some((8 * gib, 3 * gib))));
-        assert!(ram_pressure(true, None));
-        assert!(!ram_pressure(false, None));
+    fn a_trim_for_ram_that_is_refused_keeps_its_chance() {
+        let now = Instant::now();
+        let mut trims = RamTrims::new();
+        for _ in 0..3 {
+            assert!(!trims.asks(now, 400 << 20, lines_in_use(), || false), "refused while the game loads");
+        }
+        assert_eq!(trims.asked_at, None);
+        assert!(!trims.asks(now, 512 << 20, lines_in_use(), || panic!("enough RAM is free")));
+        assert!(trims.asks(now, 511 << 20, lines_in_use(), || true));
+        assert_eq!(trims.asked_at, Some(511 << 20));
+    }
+
+    #[test]
+    fn trims_for_ram_wait_until_ram_was_free_and_for_ten_minutes() {
+        let start = Instant::now();
+        let mut trims = RamTrims::new();
+        let mut asks = |minute: u64, free_mb: u64| {
+            trims.asks(start + Duration::from_secs(60 * minute), free_mb << 20, lines_in_use(), || true)
+        };
+        assert!(asks(0, 300));
+        for minute in 1..=60 {
+            assert!(!asks(minute, 300 + 467 * (minute % 2)), "the same shortage goes on");
+        }
+        assert!(!asks(61, 768), "enough RAM is free");
+        assert!(asks(62, 300));
+        assert!(!asks(63, 9_000), "enough RAM is free");
+        for minute in 64..72 {
+            assert!(!asks(minute, 300), "too soon after the last one");
+        }
+        assert!(asks(72, 300), "the shortage that came too soon is not forgotten");
+    }
+
+    #[test]
+    fn only_a_pc_whose_ram_is_used_up_is_trimmed_for_it() {
+        use crate::memory::commit::pcs::CASES;
+        let asks = |mb: u64| RamTrims::new().asks(Instant::now(), mb << 20, lines_in_use(), || true);
+        let trimmed: Vec<_> = CASES.iter().filter(|pc| asks(pc.room.available_mb)).map(|pc| pc.name).collect();
+        assert_eq!(trimmed, ["16 GB, RAM used up with commit left"]);
     }
 
     #[test]
