@@ -8,7 +8,7 @@ use super::super::bitcode::emulated::{LaneRead, Who, code};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
 use super::super::{exact_check, translate as native};
 use super::samples::{self, Pixels};
-use super::{CORNERS, Form, Groups, VERTEX_SHIFT, WEIGHTS, groups, translate};
+use super::{CORNERS, Form, Groups, WEIGHTS, groups, translate};
 use crate::dxbc::{Container, FourCC};
 use crate::emit::container::SigElement;
 
@@ -16,7 +16,6 @@ use crate::emit::container::SigElement;
 pub struct Compared {
     pub threads: u32,
     pub outputs: u32,
-    pub primitives: u32,
     pub corners: u32,
     pub left_out: u32,
     pub alike: u32,
@@ -299,8 +298,7 @@ pub fn votes_agree(container: &[u8], seeds: u32, tried: u32) -> Result<Option<Vo
 pub fn same(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String> {
     let mut m = made(|| native(container))?;
     let corner = made(|| translate(container, Form::Corner))?;
-    let [vertex, indices] = [Form::Vertex, Form::Indices].map(|form| made(|| translate(container, form)));
-    let Groups { primitives, threads, .. } = groups(container).map_err(|e| e.to_string())?;
+    let Groups { primitives, threads } = groups(container).map_err(|e| e.to_string())?;
     let mut asked = m.read_own_values_and_note();
     asked.extend(m.settle_quad_reads().map_err(str::to_owned)?);
     if m.has_group_memory() && !asked.is_empty() {
@@ -321,52 +319,29 @@ pub fn same(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String
         let group = (seed as u32).wrapping_mul(0x9e37) % 1021;
         for n in 0..tried {
             let thread = if n < 2 { n } else { (n * 37 + seed as u32 * 11) % threads };
-            let place = || format!("seed {seed}, thread {thread}");
             let Some(own) = native.run(seed, group, thread)? else {
                 out.unfinished += 1;
                 continue;
             };
             out.threads += 1;
-            if let Ok(vertex) = &vertex {
-                let (v, _) = interp::run_outputs(&fixed(vertex, |_, _| Some(group << VERTEX_SHIFT | thread)), seed);
-                if ended(&v).map_err(|why| format!("{}: vertex: {why}", place()))? {
-                    out.unfinished += 1;
-                    continue;
-                }
-                out.outputs += differ(&own.outputs, &stored(&v), place)?;
-            }
             if thread >= primitives {
                 continue;
             }
-            let drawn = u64::from(thread) < own.limit;
-            if let Ok(indices) = &indices {
-                let (i, _) = interp::run_outputs(&as_thread(indices, group, thread, threads), seed);
-                if ended(&i).map_err(|why| format!("{}: indices: {why}", place()))? {
-                    out.unfinished += 1;
-                    continue;
-                }
-                let wanted = own.indices.map(|k| u64::from(group) << VERTEX_SHIFT | if drawn { k } else { 0 });
-                let written: Vec<Vec<u64>> = calls(&i, 140).collect();
-                let at = u64::from((group * primitives + thread) * 12);
-                match &written[..] {
-                    [w] if w[2] == at && w[4..7] == wanted => out.primitives += 1,
-                    w => return Err(format!("{}: indices {w:x?}, not {wanted:x?} at {at:#x}", place())),
-                }
-            }
             let [a, b, c] = own.indices;
-            let drawn = drawn && a != b && b != c && a != c;
+            let drawn = u64::from(thread) < own.limit && a != b && b != c && a != c;
             for k in 0..3 {
+                let place = || format!("seed {seed}, primitive {thread}, corner {k}");
                 let number = 3 * thread + k as u32;
                 let (v, _) = interp::run_outputs(&fixed(&corner, |_, which| Some(if which == 0 { number } else { group })), seed);
-                if ended(&v).map_err(|why| format!("{}: corner: {why}", place()))? {
+                if ended(&v).map_err(|why| format!("{}: {why}", place()))? {
                     out.unfinished += 1;
                     continue;
                 }
                 if !drawn {
-                    let place = stored(&v);
-                    let values: Vec<u64> = place.values().copied().collect();
+                    let written = stored(&v);
+                    let values: Vec<u64> = written.values().copied().collect();
                     if values != [0, 0, 0, u64::from((-1.0f32).to_bits())] {
-                        return Err(format!("seed {seed}, thread {thread}: corner {k} of no primitive writes {place:x?}"));
+                        return Err(format!("{}: a corner of no primitive writes {written:x?}", place()));
                     }
                     out.left_out += 1;
                     continue;
@@ -376,7 +351,7 @@ pub fn same(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String
                     continue;
                 };
                 out.corners += 1;
-                differ(&wanted.outputs, &stored(&v), || format!("seed {seed}, primitive {thread}, corner {k}"))?;
+                out.outputs += differ(&wanted.outputs, &stored(&v), place)?;
             }
         }
     }

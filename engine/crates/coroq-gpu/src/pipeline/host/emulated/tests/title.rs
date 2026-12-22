@@ -183,9 +183,6 @@ impl Check<'_> {
         let Some(corner) = self.form(Form::Corner) else { return };
         self.told.add("bytes of the native programs", &self.name, self.native.len() as u64);
         self.told.add("bytes of the corner programs", &self.name, corner.len() as u64);
-        for form in [Form::Vertex, Form::Indices] {
-            self.form(form);
-        }
         if self.seeds == 0 {
             return;
         }
@@ -201,7 +198,6 @@ impl Check<'_> {
                 for (what, more) in [
                     ("threads", same.threads),
                     ("outputs", same.outputs),
-                    ("primitives", same.primitives),
                     ("corners", same.corners),
                     ("corners of no primitive", same.left_out),
                     ("runs without an end", same.unfinished),

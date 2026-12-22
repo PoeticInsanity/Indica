@@ -159,6 +159,7 @@ impl Module {
         }
     }
 
+    #[cfg(feature = "test-kernels")]
     pub(crate) fn keep_all_exact(&mut self) {
         self.exact_fp = (0..self.insts.len() as u32).collect();
     }
