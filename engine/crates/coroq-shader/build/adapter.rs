@@ -76,7 +76,7 @@ const INTEL_HOOKS: &[(&str, &str)] = &[
     (
         "emit/mod.rs",
         "pub use lower::intel::{
-    IntelProfile, VIEW_INT32, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
+    IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
 };",
     ),
     (
@@ -103,13 +103,11 @@ pub(super) mod intel;",
 
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
     for &(path, hook) in hooks {
-        let Some(source) = files.get_mut(path) else {
+        let Some(source) = files.get_mut(path).filter(|source| source.contains(hook)) else {
+            println!("cargo:warning=one card's code counts in every card's shader key: {path} no longer holds {hook:?}");
             return false;
         };
-        if source.matches(hook).count() != 1 {
-            return false;
-        }
-        *source = source.replacen(hook, "", 1);
+        *source = source.replace(hook, "");
     }
     modules.iter().all(|m| files.remove(*m).is_some())
 }
