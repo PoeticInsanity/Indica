@@ -460,13 +460,32 @@ impl Bools {
         self.given(b, known)
     }
 
+    fn never(&self, b: Bool, v: u32, value: bool, seen: &mut Set<Bool>) -> bool {
+        if b == Bool::FALSE {
+            return true;
+        }
+        let (bv, lo, hi) = self.nodes[b.0 as usize];
+        if bv > v {
+            return false;
+        }
+        if bv == v {
+            return (if value { hi } else { lo }) == Bool::FALSE;
+        }
+        if seen.contains(&b) {
+            return true;
+        }
+        let never = self.never(lo, v, value, seen) && self.never(hi, v, value, seen);
+        if never {
+            seen.insert(b);
+        }
+        never
+    }
+
     fn given(&mut self, mut b: Bool, known: Bool) -> Bool {
         for v in self.vars(b) {
-            let x = self.mk(v, Bool::FALSE, Bool::TRUE);
-            let nx = self.not(x);
-            if self.implies(known, x) {
+            if self.never(known, v, false, &mut Set::default()) {
                 b = self.restrict(b, v, true, &mut Map::default());
-            } else if self.implies(known, nx) {
+            } else if self.never(known, v, true, &mut Set::default()) {
                 b = self.restrict(b, v, false, &mut Map::default());
             }
         }
@@ -2062,5 +2081,78 @@ mod tests {
                 .any(|&e| matches!(s.bools.support(e)[..], [Atom::Lane(_)])),
             "{edges:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod given_tests {
+    use super::*;
+
+    fn given_by_building(s: &mut Bools, mut b: Bool, known: Bool) -> Bool {
+        for v in s.vars(b) {
+            let x = s.mk(v, Bool::FALSE, Bool::TRUE);
+            let nx = s.not(x);
+            if s.implies(known, x) {
+                b = s.restrict(b, v, true, &mut Map::default());
+            } else if s.implies(known, nx) {
+                b = s.restrict(b, v, false, &mut Map::default());
+            }
+        }
+        b
+    }
+
+    fn atoms(s: &mut Bools, count: u32) -> Vec<Bool> {
+        (0..count).map(|n| s.atom(Atom::Lane(Value(n)), n as usize)).collect()
+    }
+
+    #[test]
+    fn what_a_condition_decides_is_read_without_a_node() {
+        let mut s = Bools::new();
+        let x = atoms(&mut s, 6);
+        let b = x[1..].iter().fold(x[0], |b, &x| s.xor(b, x));
+        let (first, second, third) = (s.or(x[0], x[1]), s.or(x[2], x[3]), s.xor(x[4], x[5]));
+        let known = s.and(first, second);
+        let known = s.and(known, third);
+        let before = s.nodes.len();
+        assert_eq!(s.given(b, known), b);
+        assert_eq!(s.nodes.len(), before);
+        assert_eq!(given_by_building(&mut s, b, known), b);
+        assert!(s.nodes.len() > before);
+    }
+
+    #[test]
+    fn reading_the_condition_answers_as_building_it_did() {
+        let mut s = Bools::new();
+        let x = atoms(&mut s, 8);
+        let mut state = 0x2545_F491_4F6C_DD1D_u64;
+        let mut next = |n: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % n as u64) as usize
+        };
+        let mut pool = [x.clone(), vec![Bool::FALSE, Bool::TRUE]].concat();
+        let (mut changed, mut kept) = (0, 0);
+        for step in 0..3000 {
+            let (f, g) = (pool[next(pool.len())], pool[next(pool.len())]);
+            let literal = x[next(x.len())];
+            let known = s.and(g, literal);
+            for (v, &atom) in x.iter().enumerate() {
+                let not = s.not(atom);
+                assert_eq!(s.never(known, v as u32, false, &mut Set::default()), s.implies(known, atom), "step {step}");
+                assert_eq!(s.never(known, v as u32, true, &mut Set::default()), s.implies(known, not), "step {step}");
+            }
+            let built = given_by_building(&mut s, f, known);
+            assert_eq!(s.given(f, known), built, "step {step}");
+            *(if built == f { &mut kept } else { &mut changed }) += 1;
+            let made = match step % 4 {
+                0 => s.and(f, g),
+                1 => s.or(f, literal),
+                2 => s.xor(f, g),
+                _ => s.not(f),
+            };
+            pool.push(made);
+        }
+        assert!(changed > 100 && kept > 100, "{changed} changed, {kept} kept");
     }
 }

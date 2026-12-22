@@ -158,6 +158,10 @@ impl Alike {
 }
 
 pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<Alike> {
+    settle(p, st, own_reads).map(|(alike, _)| alike)
+}
+
+fn settle(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<(Alike, usize)> {
     let n = p.blocks.len();
     let regions = super::lower::branch_regions(st, true)?;
     let order = crate::ir::reverse_postorder(&p.blocks);
@@ -270,7 +274,9 @@ pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<
         all: vec![true; n],
         own: own_reads.to_vec(),
     };
+    let mut passes = 0;
     loop {
+        passes += 1;
         let bool_alike = |a: &Alike, b: Bool, at: usize| {
             st.bools.support(b).iter().all(|atom| match *atom {
                 Atom::Uniform(v) | Atom::Lane(v) => a.holds(v, at),
@@ -294,7 +300,7 @@ pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<
             }
         }
         a.all = all;
-        let mut struck: Vec<Value> = Vec::new();
+        let mut struck = false;
         for &b in &order {
             let block = &p.blocks[b];
             if !block.phis.is_empty() {
@@ -317,9 +323,7 @@ pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<
                     }
                     let ok = arrive
                         && block.preds.iter().zip(&phi.args).all(|(&q, &arg)| !reached(q) || a.holds(arg, q));
-                    if !ok {
-                        struck.push(phi.value);
-                    }
+                    struck |= !ok && a.same.remove(&phi.value);
                 }
             }
             for (i, inst) in block.insts.iter().enumerate() {
@@ -334,9 +338,7 @@ pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<
                             Some(&Shape::Active(..) | &Shape::ActiveF64(..)) => a.all[b],
                             _ => false,
                         };
-                        if !ok && a.same.contains(&w) {
-                            struck.push(w);
-                        }
+                        struck |= !ok && a.same.remove(&w);
                     }
                     continue;
                 }
@@ -344,17 +346,12 @@ pub(super) fn find(p: &Program, st: &Structured, own_reads: &[Value]) -> Option<
                 for &(reg, w) in &inst.writes {
                     let compare = matches!(inst.fields, Fields::Valu(_)) && matches!(reg, Reg::S(_)) && is_mask(w);
                     let ok = if compare { bits } else { numbers };
-                    if !ok && a.same.contains(&w) {
-                        struck.push(w);
-                    }
+                    struck |= !ok && a.same.remove(&w);
                 }
             }
         }
-        if struck.is_empty() {
-            return Some(a);
-        }
-        for v in struck {
-            a.same.remove(&v);
+        if !struck {
+            return Some((a, passes));
         }
     }
 }
@@ -515,5 +512,54 @@ fn alike_nowhere(inst: &Inst) -> bool {
         Fields::Buffer { .. } => !name.starts_with("buffer_load_"),
         Fields::Image { .. } => !["image_load", "image_sample", "image_gather"].iter().any(|k| name.starts_with(k)),
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settled(words: &[u32], wave64: bool, vgprs: u16) -> (Program, Alike, usize) {
+        let code: Vec<u8> = words.iter().chain(&[0xBF81_0000]).flat_map(|w| w.to_le_bytes()).collect();
+        let program = crate::ir::build(&code, wave64, vgprs).expect("built");
+        let structured = crate::structure::structure(&program).expect("structured");
+        let (alike, passes) = settle(&program, &structured, &[]).expect("settled");
+        (program, alike, passes)
+    }
+
+    #[test]
+    fn a_chain_of_lane_values_goes_in_one_pass() {
+        const LINKS: usize = 40;
+        let mut words = vec![0xD504_0001, 0x0000_1700];
+        for _ in 0..LINKS {
+            words.extend([0xD504_0001, 0x0000_1701]);
+        }
+        words.extend([0xD504_0002, 0x0000_160F]);
+        let (program, alike, passes) = settled(&words, false, 3);
+        let insts = &program.blocks[0].insts;
+        for (i, inst) in insts[..=LINKS].iter().enumerate() {
+            let link = inst.write(Reg::V(1)).expect("each link writes v1");
+            assert!(!alike.holds(link, 0), "link {i} is the lane's own");
+        }
+        let scalar = insts[LINKS + 1].write(Reg::V(2)).expect("made of scalars alone");
+        assert!(alike.holds(scalar, 0));
+        assert_eq!(passes, 2);
+    }
+
+    #[test]
+    fn what_a_join_makes_goes_in_the_pass_of_the_join() {
+        let (program, alike, passes) = settled(
+            &[
+                0xD504_0002, 0x0000_160F, 0xD504_0001, 0x0000_1700, 0xBF06_0504, 0xBF84_0002, 0xD504_0002, 0x0000_1701,
+                0xD504_0003, 0x0000_1702,
+            ],
+            false,
+            4,
+        );
+        let join = program.blocks.iter().position(|b| !b.phis.is_empty()).expect("v2 joins");
+        let phi = program.blocks[join].phis.iter().find(|phi| phi.reg == Reg::V(2)).expect("v2 joins");
+        let made = program.blocks[join].insts[0].write(Reg::V(3)).expect("v3 is made of it");
+        assert!(!alike.same.contains(&phi.value) && !alike.same.contains(&made));
+        assert_eq!(passes, 2);
     }
 }
