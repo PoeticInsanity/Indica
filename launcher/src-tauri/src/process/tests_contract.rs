@@ -523,7 +523,7 @@ fn rr_denoiser_and_sun_rr_are_forwarded_consistently_to_play_and_shaders() {
             for (mode, denoiser, raw, title, sun) in [
                 ("stock", None, None, None, "0"),
                 ("light", Some("light"), None, None, "0"),
-                ("raw", None, Some("1"), Some("beer"), "0"),
+                ("raw", None, Some("1"), Some("hooks"), "0"),
             ] {
                 config.launch.rr_denoiser = mode.into();
                 config.launch.sun_rr = false;

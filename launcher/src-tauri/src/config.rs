@@ -125,11 +125,13 @@ pub struct LaunchOptions {
     pub slow_submit: bool,
     pub aniso16: bool,
     /// Ray Reconstruction denoiser selector: `stock`, `light`, or `raw`.
-    /// `light` and `raw` are reserved for the 0.2.0 Raw RR work and are inert
-    /// in 0.1.2; `stock` keeps Indica native filtering.
+    /// `raw` maps to the experimental Raw Reflections backend using Hooks title
+    /// mode (`LARP_RR_RAW=1` + `LARP_RR_RAW_TITLE=hooks`) so Indica can fall
+    /// back per frame. `light` remains reserved and inactive; `stock` keeps
+    /// Indica native filtering.
     pub rr_denoiser: String,
-    /// Raw Sun Shadow Reconstruction selector (`LARP_SUN_RR`). Reserved for
-    /// 0.2.0 and inert in 0.1.2; default off.
+    /// Raw Sun Shadow Reconstruction selector (`LARP_SUN_RR`). Reserved and
+    /// inactive in this build (Raw Sun integration deferred); default off.
     pub sun_rr: bool,
     pub cpu_placement: String,
     pub list_priority: String,

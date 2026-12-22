@@ -314,10 +314,10 @@ fn build_for_adapter(
     } else {
         child.env_remove("LARP_ANISO_16");
     }
-    // Raw RR / Light / Raw Sun controls stay in the launcher UI so 0.1.2 is
-    // forward-compatible with the 0.2.0 Raw RR work, but this runtime has no
-    // backend for them. They are inert and listed as runtime-only in the
-    // pipeline manifest so changing them never invalidates prepared pipelines.
+    // Raw Reflections is active (experimental). Light and Raw Sun remain
+    // reserved and inactive in this build; the manifest keeps those switches
+    // runtime-only so changing them stays pipeline-cache neutral. Hooks title
+    // mode lets Indica stand back down to Stock per frame.
     match launch.rr_denoiser.as_str() {
         "light" => {
             child
@@ -329,7 +329,7 @@ fn build_for_adapter(
             child
                 .env_remove("LARP_RR_DENOISER")
                 .env("LARP_RR_RAW", "1")
-                .env("LARP_RR_RAW_TITLE", "beer");
+                .env("LARP_RR_RAW_TITLE", "hooks");
         }
         _ => {
             child

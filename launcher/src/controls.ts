@@ -289,14 +289,14 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'rrDenoiser',
     label: 'Ray Reconstruction Denoiser (experimental)',
-    description: 'Stock keeps Indica native filtering. Light and Raw Reflections are reserved for the 0.2.0 Raw RR work and do nothing in 0.1.2. Requires Ray Reconstruction and a restart.',
+    description: 'Stock keeps Indica native filtering. Light is reserved and inactive in this build. Raw Reflections enables the experimental raw reflection pipeline and requires Ray Reconstruction and a restart.',
     control: 'select',
     choices: [['stock', 'Stock'], ['light', 'Light'], ['raw', 'Raw Reflections']],
   },
   {
     key: 'sunRr',
     label: 'Raw Sun Shadow Reconstruction (experimental)',
-    description: 'Reserved for the 0.2.0 raw sun-shadow work and does nothing in 0.1.2. Off by default.',
+    description: 'Reserved for the deferred Raw Sun Shadow Reconstruction experiment and inactive in this build. Off by default.',
     control: 'toggle',
   },
   {
