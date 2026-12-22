@@ -3,7 +3,7 @@
 
 use crate::device::object::This;
 use crate::host::HostList;
-use crate::pipeline::host::{HostPipeline, Named};
+use crate::pipeline::host::HostPipeline;
 use crate::presentation::upscale::rr::{hit, water};
 use crate::submission::descriptor::View;
 
@@ -11,12 +11,12 @@ use super::{Root, State};
 
 impl State {
     pub(super) fn kept_for_reconstruction(&mut self, list: &HostList, p: &HostPipeline) -> bool {
-        let kept = if p.dispatch.named.is(Named::REFLECTION_HITS) {
-            self.reflection_hits(list)
-        } else {
-            water::asked()
-                && p.stages.first().is_some_and(|stage| water::traces(&stage.shader.hash))
-                && self.water_surface(list)
+        let Some(program) = p.stages.first().map(|stage| stage.shader.hash.as_str()) else {
+            return false;
+        };
+        let kept = match hit::view(program) {
+            Some(distance) => self.reflection_hits(list, distance),
+            None => water::asked() && water::traces(program) && self.water_surface(list),
         };
         if kept {
             self.after_foreign(list);
@@ -24,11 +24,11 @@ impl State {
         kept
     }
 
-    fn reflection_hits(&self, list: &HostList) -> bool {
+    fn reflection_hits(&self, list: &HostList, distance: (usize, u64)) -> bool {
         if !hit::asked() {
             return false;
         }
-        let Some(View::Shader(texture, _)) = self.view_read(hit::VIEW) else {
+        let Some(View::Shader(texture, _)) = self.view_read(distance) else {
             return false;
         };
         let size = match self.view_read(hit::SIZE_VIEW) {

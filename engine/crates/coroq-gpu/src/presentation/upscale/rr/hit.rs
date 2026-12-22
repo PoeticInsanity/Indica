@@ -16,7 +16,15 @@ use crate::submission::barriers::{
 };
 
 pub(crate) const RESOLVE: &str = "71883e40620a567a";
-pub(crate) const VIEW: (usize, u64) = (1, 2);
+const VIEWS_SLOT: usize = 1;
+const RESOLVES: [(&str, u64); 6] = [
+    (RESOLVE, 2),
+    ("0ffd3b911e35e7d0", 7),
+    ("6547aeeef562cc81", 7),
+    ("4031c6c05fa7ec48", 5),
+    ("81c535cf85fd9fd5", 5),
+    ("3c9d23fa83d63d43", 5),
+];
 pub(crate) const SIZE_VIEW: (usize, u64) = (0, 129);
 pub(crate) const ENTRY_BYTES: u64 = 32;
 
@@ -31,7 +39,6 @@ const RING: usize = 4;
 const ALONE: usize = 0;
 const LATELY: u64 = 3;
 const HIT_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16_FLOAT;
-const SNAPSHOT_SOURCE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
@@ -85,6 +92,10 @@ fn filter_by(value: Option<&str>) -> Filter {
         Some("legacy" | "harmonic" | "harmonic5") => Filter::Legacy,
         _ => Filter::Bilateral,
     }
+}
+
+pub(crate) fn view(program: &str) -> Option<(usize, u64)> {
+    RESOLVES.iter().find(|(resolve, _)| *resolve == program).map(|&(_, entry)| (VIEWS_SLOT, entry))
 }
 
 pub(crate) fn asked() -> bool {
@@ -357,6 +368,14 @@ pub(crate) fn read_size(at: u64, len: u32) -> Option<[f32; 2]> {
     Some([f32::from_le_bytes(bytes[0..4].try_into().ok()?), f32::from_le_bytes(bytes[4..8].try_into().ok()?)])
 }
 
+fn distance_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
+    Some(match format {
+        DXGI_FORMAT_R16G16B16A16_FLOAT | DXGI_FORMAT_R16G16B16A16_TYPELESS => DXGI_FORMAT_R16G16B16A16_FLOAT,
+        DXGI_FORMAT_R16_FLOAT | DXGI_FORMAT_R16_TYPELESS => DXGI_FORMAT_R16_FLOAT,
+        _ => return None,
+    })
+}
+
 fn active_size(source: [u32; 2], constants: Option<[f32; 2]>, full_resolution: bool) -> Option<[u32; 2]> {
     if source[0] == 0 || source[1] == 0 {
         return None;
@@ -383,14 +402,12 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
     let Some(pass) = pass() else { return false };
     let Some(copy) = crate::textures::resource::host_copy_made(source) else { return false };
     let desc = unsafe { copy.texture.GetDesc() };
-    if desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D
-        || !matches!(desc.Format, SNAPSHOT_SOURCE_FORMAT | DXGI_FORMAT_R16G16B16A16_TYPELESS)
-        || desc.DepthOrArraySize != 1
-        || desc.SampleDesc.Count != 1
-        || desc.Width == 0
-        || desc.Width > u64::from(u32::MAX)
-        || desc.Height == 0
-    {
+    let one_picture = desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
+        && desc.DepthOrArraySize == 1
+        && desc.SampleDesc.Count == 1
+        && (1..=u64::from(u32::MAX)).contains(&desc.Width)
+        && desc.Height > 0;
+    let Some(format) = distance_format(desc.Format).filter(|_| one_picture) else {
         static SAID: AtomicBool = AtomicBool::new(false);
         if !SAID.swap(true, Relaxed) {
             tracing::info!(
@@ -401,7 +418,7 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
             );
         }
         return false;
-    }
+    };
     let at = super::at_dispatch(list, &copy);
     if !crate::submission::barriers::layout_permits(at.named.unwrap_or(at.submitted), ACCESS_SHADER_RESOURCE) {
         return false;
@@ -459,7 +476,7 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
     {
         let _native = list.list.native_section();
         let l: &ID3D12GraphicsCommandList = &list.list;
-        run(l, pass, &pass.snapshot, [Some((&copy.texture, SNAPSHOT_SOURCE_FORMAT)), None, None, None], &target, &constants_words, active);
+        run(l, pass, &pass.snapshot, [Some((&copy.texture, format)), None, None, None], &target, &constants_words, active);
     }
     list.keep(&target);
     list.keep(&copy.texture);
@@ -643,9 +660,33 @@ mod tests {
     }
 
     #[test]
-    fn the_views_sit_where_the_resolve_reads_them() {
-        assert_eq!(VIEW.1 * ENTRY_BYTES, 16 * 4);
+    fn the_views_sit_where_each_resolve_reads_them() {
+        let half_size = [("71883e40620a567a", 16)];
+        let full_size = [("0ffd3b911e35e7d0", 56), ("6547aeeef562cc81", 56)];
+        let one_pass = [("4031c6c05fa7ec48", 40), ("81c535cf85fd9fd5", 40), ("3c9d23fa83d63d43", 40)];
+        for (program, words) in half_size.into_iter().chain(full_size).chain(one_pass) {
+            assert_eq!(view(program).map(|(slot, entry)| (slot, entry * ENTRY_BYTES)), Some((1, words * 4)), "{program}");
+        }
         assert_eq!(SIZE_VIEW.1 * ENTRY_BYTES, 1032 * 4);
+        for (at, (program, _)) in RESOLVES.iter().enumerate() {
+            assert!(RESOLVES[..at].iter().all(|(other, _)| other != program), "{program}");
+        }
+        for of_the_water in ["9a33a94e28209a2f", "cdaa46da629ca631", "441c0b3940ddfa2d", "049459e0c78e0d50"] {
+            assert_eq!(view(of_the_water), None);
+        }
+        assert_eq!(view(""), None);
+        assert_eq!(view("71883e40620a567"), None);
+    }
+
+    #[test]
+    fn a_distance_is_read_with_or_without_the_colour_beside_it() {
+        assert_eq!(distance_format(DXGI_FORMAT_R16G16B16A16_TYPELESS), Some(DXGI_FORMAT_R16G16B16A16_FLOAT));
+        assert_eq!(distance_format(DXGI_FORMAT_R16G16B16A16_FLOAT), Some(DXGI_FORMAT_R16G16B16A16_FLOAT));
+        assert_eq!(distance_format(DXGI_FORMAT_R16_TYPELESS), Some(DXGI_FORMAT_R16_FLOAT));
+        assert_eq!(distance_format(DXGI_FORMAT_R16_FLOAT), Some(DXGI_FORMAT_R16_FLOAT));
+        for other in [DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16_UNORM, DXGI_FORMAT_R32_UINT] {
+            assert_eq!(distance_format(other), None, "{}", other.0);
+        }
     }
 
     #[test]
@@ -657,13 +698,17 @@ mod tests {
         for keeps in [false, true] {
             let mut b = Bench::new();
             let pass = make_on(&b.device).expect("the passes");
-            let traced = b.picture(SNAPSHOT_SOURCE_FORMAT, size, |_, _| [0x4400u16, 0, 0, 0]);
+            let traced = if keeps {
+                (b.picture(DXGI_FORMAT_R16_FLOAT, size, |_, _| 0x4400u16), DXGI_FORMAT_R16_FLOAT)
+            } else {
+                (b.picture(DXGI_FORMAT_R16G16B16A16_FLOAT, size, |_, _| [0x4400u16, 0, 0, 0]), DXGI_FORMAT_R16G16B16A16_FLOAT)
+            };
             let normals = b.picture(DXGI_FORMAT_R16G16B16A16_FLOAT, size, |x, _| [0u16, if x == 15 { 0 } else { 0x3C00 }, 0, 0]);
             let depth = b.picture(DXGI_FORMAT_R32_FLOAT, size, |_, _| 0.02f32);
             let water = b.picture(KEPT_FORMAT, size, |x, _| [0u16, 0, u16::from((4..12).contains(&x)), 0]);
             let [snapshot, out] = [0; 2].map(|_: u32| b.picture(HIT_FORMAT, size, |_, _| 0u16));
             let words = [size[0], size[1], 0, 0, 0, 0, 0, 0];
-            run(&b.list, &pass, &pass.snapshot, [Some((&traced, SNAPSHOT_SOURCE_FORMAT)), None, None, None], &snapshot, &words, size);
+            run(&b.list, &pass, &pass.snapshot, [Some((&traced.0, traced.1)), None, None, None], &snapshot, &words, size);
             let flags = 1 | 2 | 4 | (u32::from(keeps) * WATER_KEPT);
             let words = [size[0], size[1], flags, 0, 0.1f32.to_bits(), 1000f32.to_bits(), size[0], size[1]];
             let reads = [
