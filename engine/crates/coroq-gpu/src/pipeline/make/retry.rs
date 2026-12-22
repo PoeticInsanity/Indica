@@ -413,7 +413,20 @@ struct Ask {
 
 struct State {
     asks: Vec<Ask>,
+    trying: Option<String>,
     taken: u64,
+}
+
+impl State {
+    fn holds(&self, key: &str) -> bool {
+        self.trying.as_deref() == Some(key) || self.asks.iter().any(|a| a.key == key)
+    }
+
+    fn try_now(&mut self, at: usize) -> Ask {
+        let ask = self.asks.swap_remove(at);
+        self.trying = Some(ask.key.clone());
+        ask
+    }
 }
 
 type Remake = Box<dyn Fn(&str) -> Attempt + Send + Sync>;
@@ -434,6 +447,7 @@ impl Retrier {
             rules,
             state: Mutex::new(State {
                 asks: Vec::new(),
+                trying: None,
                 taken: 0,
             }),
             wake: Condvar::new(),
@@ -547,7 +561,7 @@ impl Retrier {
                 continue;
             };
             let Ok(Some((ask, permit))) =
-                pressure::take(limit, || Some(state.asks.swap_remove(at)))
+                pressure::take(limit, || Some(state.try_now(at)))
             else {
                 state = self
                     .wake
@@ -566,6 +580,7 @@ impl Retrier {
                 .room_since
                 .map_or(0, |t| ended.duration_since(t).as_millis() as u64);
             state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            state.trying = None;
             if pressure::take_deferred() {
                 state.asks.push(Ask {
                     due: next,
@@ -617,6 +632,11 @@ impl Retrier {
             }
         }
     }
+}
+
+pub(super) fn holds(key: &str) -> bool {
+    ANY.load(Relaxed)
+        && retrier().is_some_and(|r| r.state.lock().unwrap_or_else(|e| e.into_inner()).holds(key))
 }
 
 fn retrier() -> Option<&'static Retrier> {
@@ -684,5 +704,23 @@ mod refusal_tests {
         assert_eq!(room_of(None), REFUSAL_ROOM_MB);
         assert_eq!(room_of(Some(" 0 ")), 0);
         assert_eq!(room_of(Some("x")), REFUSAL_ROOM_MB);
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_held_from_its_ask_to_the_end_of_its_last_attempt() {
+        let now = Instant::now();
+        let ask = |key: &str| Ask { key: key.to_owned(), due: now, tries: 0, asked: now, room_since: None };
+        let mut state = State { asks: vec![ask("a"), ask("b")], trying: None, taken: 2 };
+        assert!(state.holds("a") && state.holds("b") && !state.holds("c"));
+        let tried = state.try_now(0);
+        assert_eq!((tried.key.as_str(), state.asks.len()), ("a", 1));
+        assert!(state.holds("a") && state.holds("b"));
+        state.trying = None;
+        assert!(!state.holds("a") && state.holds("b"));
     }
 }

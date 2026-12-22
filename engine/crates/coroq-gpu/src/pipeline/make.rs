@@ -161,7 +161,11 @@ impl Pending {
     }
 
     pub(super) fn refused(&self) -> bool {
-        matches!(self.made.get(), Some(None)) && !self.available()
+        self.refused_unless(retry::holds)
+    }
+
+    fn refused_unless(&self, made_again_later: impl FnOnce(&str) -> bool) -> bool {
+        matches!(self.made.get(), Some(None)) && !self.available() && !made_again_later(&self.key)
     }
 
     fn make(&self) -> bool {
@@ -3757,6 +3761,15 @@ mod refused_tests {
         panicked.asked.store(12, Ordering::Relaxed);
         assert!(panicked.catch_make(|| panic!("test")));
         assert!(panicked.refused());
+    }
+
+    #[test]
+    fn a_pipeline_that_will_be_made_again_is_not_refused_yet() {
+        let p = Pending::new(Vec::new(), None);
+        assert!(!p.refused_unless(|_| panic!("asked before the answer")));
+        assert!(p.made.set(None).is_ok());
+        assert!(!p.refused_unless(|key| key == p.key()));
+        assert!(p.refused_unless(|_| false));
     }
 }
 
