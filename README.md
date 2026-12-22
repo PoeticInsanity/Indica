@@ -62,6 +62,10 @@ work, always with the player's consent.
 | **Diagnostics** | Every error starts with a code and says how to repair it (`coroq-cli explain <code>`). The crash card names the module at fault, and a diagnostics report is a ZIP that stays on your PC until you share it. |
 
 <p align="center">
+  <img src="docs/assets/screens/launcher.png" width="820" alt="The launcher, on its Library page">
+</p>
+
+<p align="center">
   <img src="docs/assets/screens/f10.png" width="820" alt="The in-game menu, on its Quick settings page">
 </p>
 
