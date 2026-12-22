@@ -233,6 +233,15 @@ internal sealed partial class Shell : Window {
     void AdoptLanguage(string language) {
         prefs.language = Locale.Clean(language); Guard(Persist);
         locale = new Locale(prefs.language);
+        LanguageToGames();
+        if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Language " + prefs.language + " chosen in the game's menu: the launcher and every game's settings follow");
+    }
+    void SetLanguage(string choice) {
+        prefs.language = Locale.Clean(choice); Persist();
+        locale = new Locale(prefs.language); Draw();
+        LanguageToGames();
+    }
+    void LanguageToGames() {
         if (demo) return;
         try {
             foreach (string where in AllSettingsHomes().ToList()) {
@@ -243,15 +252,6 @@ internal sealed partial class Shell : Window {
                 }
             }
         } finally { SharedWritten(); }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Language " + prefs.language + " chosen in the game's menu: the launcher and every game's settings follow");
-    }
-    void SetLanguage(string choice) {
-        prefs.language = Locale.Clean(choice); Persist();
-        locale = new Locale(prefs.language); Draw();
-        if (!demo) {
-            try { foreach (string where in AllSettingsHomes().ToList()) GraphicsSettings.SaveLanguage(where,prefs.language); }
-            finally { SharedWritten(); }
-        }
     }
     void SharedWritten() { if (!demo) sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); }
     void FgAutoResetOnce() {

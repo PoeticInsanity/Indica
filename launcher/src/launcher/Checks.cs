@@ -5559,6 +5559,9 @@ internal static class Checks {
             case "settingsRefused":
                 Shell.SettingsRefusedChecks(root);
                 break;
+            case "languageGames":
+                Shell.LanguageGamesChecks(root);
+                break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
                 break;
