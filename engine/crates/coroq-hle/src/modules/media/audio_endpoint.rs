@@ -282,7 +282,7 @@ impl Openings {
 const BUSY: Duration = Duration::from_millis(250);
 const TRIES: u32 = 40;
 
-fn reopen(why: &'static str) {
+pub(super) fn reopen(why: &'static str) {
     if !on() {
         return;
     }
@@ -1667,6 +1667,9 @@ extern "system" fn notify_state(this: *mut Notify, id: *const u16, state: u32) -
         let wide: Vec<u16> = id.unwrap_or_default().into_iter().chain([0]).collect();
         return f(notify_title(this), wide.as_ptr(), state);
     }
+    if state == ACTIVE {
+        audio_return::active(&id);
+    }
     if audio_return::changed() || state != ACTIVE {
         return S_OK;
     }
@@ -1706,7 +1709,7 @@ extern "system" fn notify_default(this: *mut Notify, flow: u32, role: u32, id: *
 }
 
 extern "system" fn notify_property(this: *mut Notify, id: *const u16, key: *const c_void) -> HRESULT {
-    if id_of(id).is_some_and(|id| current().as_ref() != Some(&id) && audio_return::changed_on(&id)) {
+    if id_of(id).is_some_and(|id| current().as_ref() != Some(&id) && audio_return::property(&id)) {
         return S_OK;
     }
     let f: extern "system" fn(*mut Host, *const u16, *const c_void) -> HRESULT = unsafe { title_slot(this, 7) };

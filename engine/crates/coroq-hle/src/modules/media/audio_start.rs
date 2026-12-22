@@ -243,6 +243,10 @@ fn started(chosen: &Output, headphones: u32, began: Instant) {
     tell(if nothing { (!endpoint::silenced()).then_some(Told::NoOutput) } else { in_place_of_the_choice(chosen) });
 }
 
+pub(super) fn stays_on(plays: String) {
+    tell(endpoint::chosen().map(|_| Told::Default { plays }));
+}
+
 fn in_place_of_the_choice(plays: &Output) -> Option<Told> {
     endpoint::choice_missing().then(|| Told::Default { plays: plays.name.clone() })
 }

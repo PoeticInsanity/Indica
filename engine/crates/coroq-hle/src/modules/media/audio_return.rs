@@ -4,13 +4,15 @@
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::audio_endpoint as endpoint;
 use super::outputs::{self, Refused};
+use super::{audio_endpoint as endpoint, audio_start};
 
 const AGAIN_AFTER: [Duration; 3] = [Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(60)];
 const SETTLED: Duration = Duration::from_millis(300);
 const HELD: Duration = Duration::from_secs(60);
 const STUCK: Duration = Duration::from_secs(5);
+const FOLLOWED_FOR: Duration = Duration::from_secs(300);
+const BETWEEN_PROPERTIES: Duration = Duration::from_secs(5);
 const FRONT_PAIR: u32 = 0x6;
 
 type Id = Option<Vec<u16>>;
@@ -42,19 +44,35 @@ struct Fallback {
     told: bool,
 }
 
+struct Followed {
+    id: Id,
+    times: u32,
+    until: Instant,
+}
+
 struct Watch {
     fallback: Option<Fallback>,
     about: Id,
     asks: usize,
+    asked_at: Option<Instant>,
     back: Option<Instant>,
-    followed: Id,
+    followed: Option<Followed>,
     asking: Option<Instant>,
     running: bool,
 }
 
 impl Watch {
     const fn new() -> Watch {
-        Watch { fallback: None, about: None, asks: 0, back: None, followed: None, asking: None, running: false }
+        Watch {
+            fallback: None,
+            about: None,
+            asks: 0,
+            asked_at: None,
+            back: None,
+            followed: None,
+            asking: None,
+            running: false,
+        }
     }
 
     fn wait(&self) -> Duration {
@@ -82,15 +100,32 @@ impl Watch {
     }
 
     fn changed(&mut self, now: Instant) -> bool {
+        self.changed_at(now, now + SETTLED)
+    }
+
+    fn property(&mut self, id: &[u16], now: Instant) -> bool {
+        let about = self.fallback.as_ref().is_some_and(|fallback| fallback.refusal.id.as_deref() == Some(id));
+        let rested = self.asked_at.map_or(now, |at| at + BETWEEN_PROPERTIES);
+        about && self.changed_at(now, (now + SETTLED).max(rested))
+    }
+
+    fn changed_at(&mut self, now: Instant, next: Instant) -> bool {
         let Some(fallback) = &mut self.fallback else { return false };
-        fallback.next = fallback.next.min(now + SETTLED);
+        fallback.next = fallback.next.min(next);
         fallback.told = true;
         self.asks = 0;
         self.running && self.asking.is_none_or(|since| now.saturating_duration_since(since) < STUCK)
     }
 
+    fn active(&mut self, id: &Id) {
+        if self.followed.as_ref().is_some_and(|followed| followed.id == *id) {
+            self.followed = None;
+        }
+    }
+
     fn asked(&mut self, now: Instant) {
         let Some(mut fallback) = self.fallback.take() else { return };
+        self.asked_at = Some(now);
         if !std::mem::take(&mut fallback.told) {
             self.asks += 1;
         }
@@ -98,14 +133,18 @@ impl Watch {
         self.fallback = Some(fallback);
     }
 
-    fn follows(&mut self, id: Id, takes: bool) -> bool {
-        let known = self.followed == id;
-        if takes {
-            self.followed = id;
-        } else if known {
-            self.followed = None;
+    fn follows(&mut self, id: Id, takes: bool, now: Instant) -> bool {
+        let known = self.followed.take().filter(|followed| followed.id == id);
+        if !takes {
+            return false;
         }
-        takes && !known
+        if let Some(followed) = known.as_ref().filter(|followed| now < followed.until) {
+            self.followed = Some(Followed { id, times: followed.times, until: followed.until });
+            return false;
+        }
+        let times = known.map_or(0, |followed| followed.times + 1);
+        self.followed = Some(Followed { id, times, until: now + FOLLOWED_FOR * (1 << times.min(8)) });
+        true
     }
 }
 
@@ -164,9 +203,16 @@ pub(super) fn changed() -> bool {
     watched
 }
 
-pub(super) fn changed_on(id: &[u16]) -> bool {
-    let about = lock().fallback.as_ref().is_some_and(|fallback| fallback.refusal.id.as_deref() == Some(id));
-    about && changed()
+pub(super) fn property(id: &[u16]) -> bool {
+    let watched = lock().property(id, Instant::now());
+    if watched {
+        WAKE.notify_one();
+    }
+    watched
+}
+
+pub(super) fn active(id: &Id) {
+    lock().active(id);
 }
 
 fn run() {
@@ -192,18 +238,28 @@ fn run() {
         }
         watch.asking = Some(now);
         drop(watch);
-        let Asked { id, name, answer } = ask(&refusal);
+        let Asked { id, name, plays, answer } = ask(&refusal);
         watch = lock();
         watch.asking = None;
         if watch.fallback.as_ref().is_none_or(|fallback| fallback.refusal != refusal) {
             continue;
         }
-        watch.asked(Instant::now());
-        let goes_back = watch.follows(id, answer.is_ok());
+        let now = Instant::now();
+        if plays {
+            refused = 0;
+            watch.plays(&id, now);
+            drop(watch);
+            tracing::info!(output = %name, "audio output: the output that plays is now the one to play on: the sound goes on");
+            audio_start::stays_on(name);
+            watch = lock();
+            continue;
+        }
+        watch.asked(now);
+        let goes_back = watch.follows(id, answer.is_ok(), now);
         if goes_back {
             refused = 0;
             tracing::info!(output = %name, "audio output: asked again, it takes the game's sound: the game goes back to it");
-            endpoint::restart("the output that refused takes the sound");
+            endpoint::reopen("the output that refused takes the sound");
         } else if let Err((step, hr)) = answer {
             refused += 1;
             if refused.is_power_of_two() {
@@ -222,24 +278,26 @@ fn run() {
 struct Asked {
     id: Id,
     name: String,
+    plays: bool,
     answer: Result<(), Refused>,
 }
 
 fn ask(refusal: &Refusal) -> Asked {
     let Some(output) = endpoint::chosen_output() else {
-        return Asked { id: None, name: String::new(), answer: Err(("Windows has no output", 0)) };
+        return Asked { id: None, name: String::new(), plays: false, answer: Err(("Windows has no output", 0)) };
     };
     let output = output.pointer();
     let id = endpoint::device_id(output);
+    let plays = refusal.instead == Instead::Another && id.is_some() && id == endpoint::current();
     let answer = if id.is_none() {
         Err(("Windows does not name it", 0))
-    } else if refusal.instead == Instead::Another && id == endpoint::current() {
+    } else if plays {
         Ok(())
     } else {
         let channels = outputs::mix(endpoint::device(output, None).pointer()).map(|mix| mix.channels);
         outputs::opens_stream(output, refusal.objects_for(&id, channels))
     };
-    Asked { id, name: outputs::friendly_name(output).unwrap_or_default(), answer }
+    Asked { id, name: outputs::friendly_name(output).unwrap_or_default(), plays, answer }
 }
 
 #[cfg(test)]
@@ -303,29 +361,68 @@ mod tests {
 
     #[test]
     fn the_sound_that_plays_is_cut_for_a_yes_only() {
-        let mut watch = fallen(refusal(HDMI, Instead::Another), Instant::now());
+        let now = Instant::now();
+        let mut watch = fallen(refusal(HDMI, Instead::Another), now);
         for _ in 0..3 {
-            assert!(!watch.follows(id(HDMI), false));
-            assert!(!watch.follows(None, false));
+            assert!(!watch.follows(id(HDMI), false, now));
+            assert!(!watch.follows(None, false, now));
         }
-        assert!(watch.follows(id(HDMI), true));
+        assert!(watch.follows(id(HDMI), true, now));
     }
 
     #[test]
     fn a_yes_that_the_title_did_not_get_is_not_followed_again_before_a_no() {
         let now = Instant::now();
         let mut watch = fallen(refusal(HDMI, Instead::Another), now);
-        assert!(watch.follows(id(HDMI), true));
+        assert!(watch.follows(id(HDMI), true, now));
         for _ in 0..3 {
             watch.fell_back(refusal(HDMI, Instead::Another), now);
-            assert!(!watch.follows(id(HDMI), true));
+            assert!(!watch.follows(id(HDMI), true, now));
         }
-        assert!(!watch.follows(id(HDMI), false));
-        assert!(watch.follows(id(HDMI), true));
-        assert!(watch.follows(id(HEADSET), true));
+        assert!(!watch.follows(id(HDMI), false, now));
+        assert!(watch.follows(id(HDMI), true, now));
+        assert!(watch.follows(id(HEADSET), true, now));
         watch.plays(&id(HEADSET), now);
         watch.fell_back(refusal(HEADSET, Instead::Another), now);
-        assert!(watch.follows(id(HEADSET), true));
+        assert!(watch.follows(id(HEADSET), true, now));
+    }
+
+    #[test]
+    fn a_yes_that_led_nowhere_is_followed_again_later_and_less_and_less_often() {
+        let began = Instant::now();
+        let mut watch = fallen(refusal(HDMI, Instead::Another), began);
+        let minutes: Vec<u64> =
+            (0..90).filter(|m| watch.follows(id(HDMI), true, began + Duration::from_secs(m * 60))).collect();
+        assert_eq!(minutes, [0, 5, 15, 35, 75]);
+        assert!(watch.follows(id(HEADSET), true, began + seconds(5400)));
+    }
+
+    #[test]
+    fn a_yes_is_followed_at_once_when_windows_says_the_output_is_active_again() {
+        let now = Instant::now();
+        let mut watch = fallen(refusal(HDMI, Instead::Another), now);
+        assert!(watch.follows(id(HDMI), true, now));
+        watch.active(&id(HEADSET));
+        assert!(!watch.follows(id(HDMI), true, now));
+        watch.active(&id(HDMI));
+        assert!(watch.follows(id(HDMI), true, now));
+    }
+
+    #[test]
+    fn a_property_written_by_the_question_itself_does_not_ask_it_in_a_loop() {
+        let began = Instant::now();
+        let mut watch = fallen(refusal(HDMI, Instead::Another), began);
+        assert!(!watch.property(&[HEADSET], began));
+        assert!(watch.property(&[HDMI], began));
+        assert_eq!(next(&watch, began), SETTLED);
+        let (mut now, mut questions) = (began + SETTLED, 0);
+        while now < began + seconds(60) {
+            watch.asked(now);
+            questions += 1;
+            assert!(watch.property(&[HDMI], now));
+            now += next(&watch, now);
+        }
+        assert_eq!(questions, 12);
     }
 
     #[test]
