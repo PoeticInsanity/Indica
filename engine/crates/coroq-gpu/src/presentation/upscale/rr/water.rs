@@ -100,6 +100,9 @@ fn target(render: [u32; 2], frame: u64) -> Option<ID3D12Resource> {
 
 pub(crate) fn keep(list: &HostList, surface: This, depth: This) -> bool {
     let (Some(render), Ok(pass)) = (super::last_render(), guides::pass()) else { return false };
+    if pass.water.is_none() {
+        return false;
+    }
     let made = crate::textures::resource::host_copy_made;
     let (Some(surface_copy), Some(depth_copy)) = (made(surface), made(depth)) else { return false };
     let [surface_desc, depth_desc] = [&surface_copy, &depth_copy].map(|copy| unsafe { copy.texture.GetDesc() });
@@ -164,6 +167,9 @@ pub(crate) fn give(list: &HostList, state: &mut crate::submission::draw::State, 
 
 fn write(list: &HostList, ready: &super::Ready, f: &Frame, kept: Option<&ID3D12Resource>) -> Result<(), &'static str> {
     let pass = guides::pass().map_err(|_| "its pass is not made")?;
+    if pass.water.is_none() {
+        return Err("its programs are not made");
+    }
     let depth_format = guides::depth_read(f.depth, f.render).ok_or("its depth's format or size")?;
     let guides = [&ready.diffuse, &ready.specular, &ready.normals].map(|raw| unsafe { ID3D12Resource::from_raw_borrowed(raw) });
     let [Some(diffuse), Some(specular), Some(normals)] = guides else { return Err("a guide is missing") };
@@ -195,11 +201,12 @@ impl guides::Pass {
         target: &ID3D12Resource,
         size: [u32; 2],
     ) {
+        let Some(water) = &self.water else { return };
         let mut words = [0u32; guides::CONSTANT_WORDS as usize];
         words[..2].copy_from_slice(&size);
         self.run(
             l,
-            &self.keep_water,
+            &water.keep,
             [(Some(surface), DXGI_FORMAT_R8G8B8A8_UNORM), UNUSED, UNUSED, (Some(depth), depth_format)],
             [UNUSED, UNUSED, UNUSED, (Some(target), KEPT_FORMAT)],
             &words,
@@ -208,12 +215,13 @@ impl guides::Pass {
     }
 
     fn give(&self, l: &ID3D12GraphicsCommandList, give: &Give, guides: [&ID3D12Resource; 3], render: [u32; 2], m: &super::Matrices) {
+        let Some(water) = &self.water else { return };
         let mut words = guides::with_depth(guides::constants(render, m, false, false), Some(give.inverted));
         words[2] |= (u32::from(give.kept.is_some()) * WATER_KEPT) | (u32::from(give.calm) * WATER_CALM);
         let [diffuse, specular, normals] = guides.map(|guide| (Some(guide), GUIDE_FORMAT));
         self.run(
             l,
-            &self.water,
+            &water.give,
             [UNUSED, UNUSED, UNUSED, (Some(give.depth.0), give.depth.1)],
             [diffuse, specular, normals, (give.kept, KEPT_FORMAT)],
             &words,

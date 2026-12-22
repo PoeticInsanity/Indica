@@ -67,6 +67,11 @@ impl Program {
 pub(super) type Texture<'a> = (Option<&'a ID3D12Resource>, DXGI_FORMAT);
 pub(super) const UNUSED: Texture = (None, GUIDE_FORMAT);
 
+pub(super) struct Water {
+    pub(super) keep: ID3D12PipelineState,
+    pub(super) give: ID3D12PipelineState,
+}
+
 pub(super) struct Pass {
     device: ID3D12Device,
     views: ID3D12DescriptorHeap,
@@ -76,8 +81,7 @@ pub(super) struct Pass {
     next: AtomicU32,
     root: ID3D12RootSignature,
     guides: ID3D12PipelineState,
-    pub(super) keep_water: ID3D12PipelineState,
-    pub(super) water: ID3D12PipelineState,
+    pub(super) water: Option<Water>,
     show: OnceLock<Option<ID3D12PipelineState>>,
 }
 
@@ -184,12 +188,19 @@ pub(super) fn make_pass_on(device: &ID3D12Device) -> Result<Pass, String> {
     .map_err(|e| format!("its view heap ({e})"))?;
     crate::memory::host_pools::descriptor_heap(device, &views);
     let made = |program| pipeline(device, &root, program);
-    let (guides, keep_water, water) = (made(Program::Guides)?, made(Program::KeepWater)?, made(Program::Water)?);
+    let guides = made(Program::Guides)?;
+    let water = match (made(Program::KeepWater), made(Program::Water)) {
+        (Ok(keep), Ok(give)) => Some(Water { keep, give }),
+        (Err(why), _) | (_, Err(why)) => {
+            tracing::warn!(why, "Reconstruction guides: none for the water, the others are given");
+            None
+        }
+    };
     let (cpu, gpu, step) = unsafe {
         (views.GetCPUDescriptorHandleForHeapStart().ptr, views.GetGPUDescriptorHandleForHeapStart().ptr, device.GetDescriptorHandleIncrementSize(kind))
     };
     tracing::info!("Reconstruction guides: pass created");
-    Ok(Pass { device: device.clone(), views, cpu, gpu, step, next: AtomicU32::new(0), root, guides, keep_water, water, show: OnceLock::new() })
+    Ok(Pass { device: device.clone(), views, cpu, gpu, step, next: AtomicU32::new(0), root, guides, water, show: OnceLock::new() })
 }
 
 pub(super) fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
