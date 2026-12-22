@@ -347,6 +347,22 @@ def pinned(folder, sums, name):
     return data
 
 
+def shader_key(files):
+    with tempfile.TemporaryDirectory(prefix="coroq-key-") as native:
+        for name, data in {**files, PurePosixPath(ENGINE_SWITCHES).name: engine_switches()}.items():
+            if name in ("coroq-engine.exe", "engine-switches.txt") or name.startswith("shader-replace/"):
+                path = Path(native) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+        plain = {name: value for name, value in os.environ.items() if not name.upper().startswith("COROQ_")}
+        said = subprocess.run([str(Path(native) / "coroq-engine.exe"), "shader-key", "--print"], cwd=native, env=plain,
+                              capture_output=True, text=True)
+    key = said.stdout.strip()
+    if said.returncode != 0 or not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError(f"coroq-engine.exe does not say the key of its shaders (shader-key --print): {said.stderr.strip()[-400:]}")
+    return key
+
+
 def engine_files(folder):
     shaders = folder / "shader-replace"
     sums = engine_sums(folder)
@@ -451,8 +467,7 @@ def engine_files(folder):
         "patches": [],
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())},
     }
-    digest = folder / "cache-digest.txt"
-    receipt["cache_digest"] = hashlib.sha256(digest.read_bytes()).hexdigest() if digest.is_file() else None
+    receipt["cache_digest"] = shader_key(files)
     return files, source.read_bytes(), json.dumps(receipt, indent=2).encode(), streamline_files(folder / "streamline"), licences
 
 
