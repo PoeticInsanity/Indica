@@ -132,6 +132,10 @@ fn probe_candidates(
     preferred.chain(others).map(|(i, _)| i).find(|&i| usable(i))
 }
 
+fn not_taken(wanted: Option<Pci>, actual: Option<Pci>, simulated: bool) -> Option<Pci> {
+    wanted.filter(|&card| !simulated && actual != Some(card))
+}
+
 pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
     if let Some(desc) = actual.filter(|d| software(d)) {
         tracing::error!(
@@ -141,9 +145,8 @@ pub(super) fn confirm(actual: Option<&DXGI_ADAPTER_DESC1>) {
             describe(desc)
         );
     }
-    if let Some(wanted) = preferred()
-        && actual.map(|d| (d.VendorId, d.DeviceId)) != Some(wanted)
-    {
+    let actual = actual.map(|d| (d.VendorId, d.DeviceId));
+    if let Some(wanted) = not_taken(preferred(), actual, super::card_as::sheet().is_some()) {
         tracing::warn!(
             ?wanted,
             "host adapter: the card asked for could not be selected"
@@ -358,5 +361,15 @@ mod preferred_tests {
         assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "Default")]), None);
         assert_eq!(of(&[launcher, ("COROQ_DEDICATED_GPU", "0")]), None);
         assert_eq!(of(&[launcher, ("COROQ_ADAPTER", "a card")]), Some((0x10DE, 0x2C02)), "no card's number");
+    }
+
+    #[test]
+    fn a_simulated_card_is_not_said_to_have_been_passed_over() {
+        let (asked, other) = (Some((0x10DE, 0x2C02)), Some((0x10DE, 0x1C03)));
+        assert_eq!(not_taken(asked, asked, false), None);
+        assert_eq!(not_taken(asked, other, false), asked);
+        assert_eq!(not_taken(asked, None, false), asked);
+        assert_eq!(not_taken(asked, other, true), None, "the card is the one asked for, under another name");
+        assert_eq!(not_taken(None, other, false), None);
     }
 }
