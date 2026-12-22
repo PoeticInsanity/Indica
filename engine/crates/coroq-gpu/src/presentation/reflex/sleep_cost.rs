@@ -44,10 +44,11 @@ struct Sums {
     us: u64,
     idle_us: u64,
     paced_us: u64,
+    slept_us: u64,
 }
 
 impl Sums {
-    const NONE: Self = Self { frames: 0, us: 0, idle_us: 0, paced_us: 0 };
+    const NONE: Self = Self { frames: 0, us: 0, idle_us: 0, paced_us: 0, slept_us: 0 };
 }
 
 #[derive(Debug)]
@@ -106,11 +107,12 @@ impl SleepCost {
         self.sums.us += load.frame_us;
         self.sums.idle_us += load.frame_us * (100 - busy.min(100)) / 100;
         self.sums.paced_us += load.paced_us;
+        self.sums.slept_us += load.slept_us;
         if self.sums.frames < WINDOW_FRAMES {
             return None;
         }
-        let Sums { frames, us, idle_us, paced_us } = std::mem::replace(&mut self.sums, Sums::NONE);
-        let idle_us = idle_us.saturating_sub(paced_us);
+        let Sums { frames, us, idle_us, paced_us, slept_us } = std::mem::replace(&mut self.sums, Sums::NONE);
+        let idle_us = idle_us.saturating_sub(paced_us).min(slept_us);
         let at_the_limit = us * 100 <= load.limit_us * u64::from(frames) * LIMIT_PERCENT;
         if at_the_limit || idle_us * 100 < us * IDLE_PERCENT {
             self.clear += 1;
@@ -154,7 +156,7 @@ impl SleepCost {
 mod tests {
     use super::*;
 
-    const FRAME: Load = Load { gpu_wait_us: 0, present_us: 300, paced_us: 0, frame_us: 16_800, limit_us: 0 };
+    const FRAME: Load = Load { gpu_wait_us: 0, present_us: 300, paced_us: 0, frame_us: 16_800, limit_us: 0, slept_us: 7_000 };
 
     fn settled() -> SleepCost {
         let mut cost = SleepCost::new();
@@ -198,6 +200,13 @@ mod tests {
         assert_eq!(window(Load { frame_us: 17_100, ..limited }, 80), None);
         assert_eq!(window(Load { frame_us: 18_300, ..limited }, 86), Some(2_562));
         assert_eq!(window(Load { frame_us: 18_300, paced_us: 900, ..limited }, 86), None);
+    }
+
+    #[test]
+    fn a_sleep_costs_at_most_what_it_lasted() {
+        assert_eq!(window(Load { slept_us: 0, ..FRAME }, 40), None);
+        assert_eq!(window(Load { slept_us: 1_600, ..FRAME }, 70), None);
+        assert_eq!(window(Load { slept_us: 1_700, ..FRAME }, 70), Some(1_700));
     }
 
     #[test]

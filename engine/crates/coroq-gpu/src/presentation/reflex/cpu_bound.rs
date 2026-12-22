@@ -68,6 +68,7 @@ pub(crate) struct Load {
     pub(crate) paced_us: u64,
     pub(crate) frame_us: u64,
     pub(crate) limit_us: u64,
+    pub(crate) slept_us: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -511,7 +512,7 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
 
-    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0, frame_us: 0, limit_us: 0 };
+    const FREE: Load = Load { gpu_wait_us: 0, present_us: 400, paced_us: 0, frame_us: 0, limit_us: 0, slept_us: 0 };
 
     fn until(state: &mut CpuBound, load: Load, busy: u64, most: u32) -> Option<(u32, Change)> {
         (1..=most).find_map(|n| state.frame(load, Some(busy), false).map(|to| (n, to)))
@@ -901,7 +902,7 @@ mod tests {
         (s, changes, asleep)
     }
 
-    const TIMED: Load = Load { frame_us: 16_800, ..FREE };
+    const TIMED: Load = Load { frame_us: 16_800, slept_us: 7_000, ..FREE };
 
     #[test]
     fn a_card_the_sleep_leaves_idle_goes_without_it_most_of_the_time() {
@@ -924,8 +925,14 @@ mod tests {
         assert_eq!(played(20_000, |_, _| (TIMED, 95)).1, []);
         let (_, changes, _) = played(5_000, |n, sleeps| {
             let paced_us = if n % 3 == 0 { 2_000 } else { 0 };
-            (Load { frame_us: 16_667, limit_us: 16_667, paced_us, ..FREE }, if sleeps { 70 } else { 72 })
+            (Load { frame_us: 16_667, limit_us: 16_667, paced_us, ..TIMED }, if sleeps { 70 } else { 72 })
         });
+        assert_eq!(changes, []);
+    }
+
+    #[test]
+    fn a_card_idle_for_another_reason_than_the_sleep_keeps_it() {
+        let (_, changes, _) = played(20_000, |_, _| (Load { slept_us: 300, ..TIMED }, 89));
         assert_eq!(changes, []);
     }
 
@@ -944,7 +951,7 @@ mod tests {
     #[test]
     fn a_screen_the_sleep_was_waiting_for_gets_it_back_and_is_seldom_asked_again() {
         let (s, _, asleep) = played(30_000, |_, sleeps| {
-            (Load { frame_us: 16_667, present_us: if sleeps { 400 } else { 9_000 }, ..FREE }, 89)
+            (Load { frame_us: 16_667, present_us: if sleeps { 400 } else { 9_000 }, ..TIMED }, 89)
         });
         assert!(s.cost.rests <= 9, "{}", s.cost.rests);
         assert!(asleep > 29_000, "{asleep}");

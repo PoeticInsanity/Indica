@@ -99,9 +99,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** With Reflex, the low latency mode pauses for a while where the driver's sleep
   leaves the graphics card without work for a tenth of the time or more. The driver starts each update so that the first
   work of a picture reaches the card just in time; in the city, the rest comes later and the card ran dry in every
-  picture. The frame rate goes up, and the picture can reach the screen a little later. The mode stays while frames are
-  generated, under a frame rate limit that holds, and where its sleep costs nothing (`COROQ_REFLEX_SLEEP_COST=0`: the
-  pauses of 1.3.0 only).
+  picture. The frame rate goes up, and a picture can take 6 to 30 ms more to reach the screen. The mode stays while
+  frames are generated, under a frame rate limit that holds, and where its sleep is too short to be the cause
+  (`COROQ_REFLEX_SLEEP_COST=0`: the pauses of 1.3.0 only).
 
 ### Fixed
 

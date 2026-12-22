@@ -495,6 +495,7 @@ fn sl_sleep_now() -> bool {
 static GPU_WAIT_US: AtomicU64 = AtomicU64::new(0);
 static PRESENT_US: AtomicU64 = AtomicU64::new(0);
 static PACED_US: AtomicU64 = AtomicU64::new(0);
+static SLEPT_US: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn note_gpu_wait(us: u64) {
     crate::overlay::perf::held(us);
@@ -523,6 +524,7 @@ pub(crate) fn frame_presented(frame_us: u32) {
         paced_us: PACED_US.swap(0, Relaxed),
         frame_us: u64::from(frame_us),
         limit_us: u64::from(crate::submission::frame::limit_us()),
+        slept_us: SLEPT_US.swap(0, Relaxed),
     });
 }
 
@@ -647,6 +649,7 @@ fn begin_tick() {
             crate::overlay::perf::tick_held(slept);
             SLEEP_COUNT.fetch_add(1, Relaxed);
             SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
+            SLEPT_US.fetch_add(slept, Relaxed);
             SLEEP_MAX_US.fetch_max(slept, Relaxed);
         } else {
             UNSLEPT.fetch_add(1, Relaxed);
