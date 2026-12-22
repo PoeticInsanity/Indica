@@ -198,6 +198,10 @@ settings that apply while playing, and several causes of crashes and freezes cor
   request (`COROQ_STREAM_KEEP_COMMIT=0`).
 - **Memory and streaming:** The decoded data store trims its oldest records at launch only, never while playing, and
   leaves a tenth of the disk free, between 12 and 16 GB.
+- **Memory and streaming:** The decoded data store keeps textures only. The other files it held, up to 8 GB, made neither
+  loading nor play faster in the same flights with the store full, empty and without them, and writing them made the first
+  load longer. A store that has some starts over at the next launch, which gives the space back
+  (`COROQ_DSTORAGE_STORE_ZLIB=1`).
 - **Shaders:** While the game loads, a PC with 16 GB of memory makes pipelines with four compilers instead of one or
   two, as long as 1 GB of RAM is free (`COROQ_PIPELINE_SMALL_PC=0`).
 - **Shaders:** A translation kept in the cache is named by its content, no longer by the release and the translator's

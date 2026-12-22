@@ -36,6 +36,7 @@ Stable channel · 22 December 2026
 - The game keeps its processor cores while textures load, mostly on processors with six cores or fewer.
 - PCs with 16 GB of memory: the game no longer treats memory as full while Windows can still give it more. F9 stops warning about it, textures kept ready stay in memory, and shaders get more of the processor while the game loads.
 - PCs with 24 GB of memory or less: the code of the shaders leaves memory once the graphics card has it, about 500 MB in the sessions measured. When memory runs out, the driver's shader cache leaves it too.
+- Unpacked game files are no longer kept on the drive, where they took up to 8 GB: in our measurements, they made nothing faster. The space comes back the next time the game starts.
 - NVIDIA cards: when the driver keeps a large shader cache, it opens while the game starts and no longer while you play. The start window says so.
 - The video memory of a paused upscaler, frame generation or DLSS 5 is kept for its return.
 - When video memory is full, Windows can move a small part of it out instead of a large block, and the game asks for it back once there is room.
