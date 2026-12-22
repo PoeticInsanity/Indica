@@ -7,6 +7,7 @@ use super::super::kit::{ink, radius};
 use super::super::menu::font::{Font, Style};
 use super::super::panel::draw::{DrawList, Rect};
 use super::places::Spot;
+use crate::presentation::splash::lockup::glide;
 
 pub(super) const HEIGHT: f32 = 28.0;
 const SIDE: f32 = 11.0;
@@ -16,7 +17,6 @@ const FIGURE_GAP: f32 = 10.0;
 const UNIT_GAP: f32 = 3.0;
 const RAIL: f32 = 4.0;
 const GLIDE: f32 = 40.0;
-const GLIDE_FOR: f32 = 1.8;
 
 const GAUGE_SIDE: f32 = 12.0;
 const GAUGE: f32 = 168.0;
@@ -85,12 +85,6 @@ impl Body {
             Body::State { mood, text, after } => state(out, font, *mood, text, after),
         }
     }
-}
-
-pub(in crate::overlay) fn glide(clock: f32) -> (f32, f32) {
-    let x = (clock / GLIDE_FOR).fract();
-    let e = x * x * (3.0 - 2.0 * x);
-    ((e * 1.3 - 0.3).max(0.0), (e * 1.3).min(1.0))
 }
 
 fn dot(out: &mut DrawList, x: f32, top: f32, line: f32, s: f32, tone: Tone) {
@@ -275,12 +269,5 @@ mod tests {
         let two = height("What happens\nWhat to do");
         assert!(one < two);
         assert!(height(&"word ".repeat(200)) <= two + 1.0);
-    }
-
-    #[test]
-    fn the_glide_crosses_the_whole_bar() {
-        let steps: Vec<(f32, f32)> = (0..=180).map(|n| glide(n as f32 / 100.0)).collect();
-        assert!(steps.iter().all(|(a, b)| (0.0..=1.0).contains(a) && (0.0..=1.0).contains(b) && a <= b));
-        assert!(steps.iter().any(|&(a, _)| a < 0.01) && steps.iter().any(|&(_, b)| b > 0.99));
     }
 }

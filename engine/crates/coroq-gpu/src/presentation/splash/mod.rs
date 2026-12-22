@@ -1,11 +1,12 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod eta;
 mod gpu;
 mod hold;
+pub(crate) mod lockup;
+pub(crate) mod logotype;
 pub(crate) mod look;
-mod mark;
+pub(crate) mod mark;
 mod text;
 
 pub use hold::{end_hold, is_holding};
@@ -114,14 +115,21 @@ pub fn open() {
 }
 
 #[cfg(feature = "overlay-shot")]
-pub(crate) fn shot(language: &str, scale: f32, at: f32) -> Result<(String, u32, u32, Vec<u8>)> {
+pub(crate) fn shot(stage: &str, language: &str, scale: f32, at: f32) -> std::result::Result<(String, u32, u32, Vec<u8>), String> {
+    let stage = match stage {
+        "starting" => Stage::Starting,
+        "shaders" => Stage::Shaders,
+        "loading" => Stage::Loading,
+        "driver-cache" => Stage::DriverCache,
+        other => return Err(format!("unknown stage `{other}`; the stages are starting, shaders, loading, driver-cache")),
+    };
     let language = text::Language::from_tag(language);
-    let plain = matches!(language, text::Language::Ru | text::Language::ZhCn);
-    let (width, height) = ((gpu::WIDTH_DIP * scale).round() as u32, (gpu::HEIGHT_DIP * scale).round() as u32);
-    let (done, total) = (1873, 4096);
-    let detail = language.detail(Stage::Shaders, done, total, Some(Duration::from_secs(48)), false);
-    let what = gpu::What { t: at, still: false, stage: Stage::Shaders, done, total, detail: &detail, language };
-    let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, plain, &what)?;
+    let plain = matches!(language, text::Language::ZhCn);
+    let [width, height] = lockup::CARD.map(|side| (side * scale).round() as u32);
+    let preparing = stage == Stage::Shaders;
+    let left = if preparing { language.left(Duration::from_secs(48)) } else { String::new() };
+    let what = gpu::What { t: at, still: false, stage, done: preparing.then_some(0.46), left: &left, language };
+    let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, plain, &what).map_err(|e| e.to_string())?;
     Ok((adapter, width, height, pixels))
 }
 
@@ -274,14 +282,14 @@ fn run() -> Result<()> {
     let (work, dpi) = crate::presentation::window::home().unwrap_or((RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, 96));
     let scale = dpi as f32 / 96.0;
     DIP_SCALE.set(scale);
-    let (width, height) = ((gpu::WIDTH_DIP * scale).round() as i32, (gpu::HEIGHT_DIP * scale).round() as i32);
+    let [width, height] = lockup::CARD.map(|side| (side * scale).round() as i32);
     let x = work.left + (work.right - work.left - width) / 2;
     let y = work.top + (work.bottom - work.top - height) / 2;
     let window = create_launch_window(x, y, width, height)?;
     let hwnd = window.0;
     let warp = std::env::var_os("COROQ_SPLASH_WARP").is_some_and(|v| v == "1");
     let language = text::Language::user();
-    let plain = matches!(language, text::Language::Ru | text::Language::ZhCn);
+    let plain = matches!(language, text::Language::ZhCn);
     let mut renderer = gpu::Renderer::new(hwnd, width as u32, height as u32, dpi as f32, warp, plain)?;
     let interval = sync_interval();
     let still = still();
@@ -295,7 +303,6 @@ fn run() -> Result<()> {
         language = ?language,
         "launch window: open"
     );
-    let mut eta = eta::Eta::new();
     let mut closing: Option<Instant> = None;
     let mut free_since: Option<Instant> = None;
     let mut prepared_since: Option<Instant> = None;
@@ -371,19 +378,12 @@ fn run() -> Result<()> {
         }
         let now = Instant::now();
         let t = began.get_or_insert(now).elapsed().as_secs_f32();
-        let left = eta.sample(t as f64, done, total);
-        let by_costs = crate::pipeline::start_time_left();
-        let (left, estimating) = if done < total {
-            (by_costs, by_costs.is_none())
-        } else {
-            (left, eta.estimating())
-        };
-        let shown = total;
-        let detail = language.detail(stage, done, shown, left, estimating);
+        let preparing = stage == Stage::Shaders && done < total;
+        let left = preparing.then(crate::pipeline::start_time_left).flatten();
         match stage {
-            Stage::Shaders if told.is_none_or(|(d, s, at)| (d, s) != (done, shown) && at.elapsed() >= Duration::from_secs(1)) => {
-                tell_launcher(&format!("shaders {done} {shown}"));
-                told = Some((done, shown, Instant::now()));
+            Stage::Shaders if told.is_none_or(|(d, s, at)| (d, s) != (done, total) && at.elapsed() >= Duration::from_secs(1)) => {
+                tell_launcher(&format!("shaders {done} {total}"));
+                told = Some((done, total, Instant::now()));
             }
             Stage::Loading if !told_loading => {
                 tell_launcher("loading");
@@ -391,7 +391,9 @@ fn run() -> Result<()> {
             }
             _ => {}
         }
-        renderer.draw(&gpu::What { t, still, stage, done, total: shown, detail: &detail, language })?;
+        let left = left.map(|left| language.left(left)).unwrap_or_default();
+        let done = (stage == Stage::Shaders && total > 0).then(|| done as f32 / total as f32);
+        renderer.draw(&gpu::What { t: clock(), still, stage, done, left: &left, language })?;
         renderer.present(interval)?;
         if frames == 0 {
             unsafe {

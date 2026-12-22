@@ -178,7 +178,6 @@ pub(crate) mod fonts {
     }
 
     pub(crate) const TEXT: &str = super::tokens::font::text::FAMILY;
-    pub(crate) const MONO: &str = super::tokens::font::mono::FAMILY;
 
     pub(crate) struct Embedded {
         factory: IDWriteFactory,

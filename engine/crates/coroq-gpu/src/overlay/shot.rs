@@ -79,9 +79,16 @@ pub struct Splash {
     pub adapter: String,
 }
 
-pub fn splash(light: Option<bool>, language: &str, scale: f32, at: f32, background: Option<&Path>) -> Result<Splash, String> {
+pub fn splash(
+    light: Option<bool>,
+    stage: &str,
+    language: &str,
+    scale: f32,
+    at: f32,
+    background: Option<&Path>,
+) -> Result<Splash, String> {
     super::design::set_theme(light);
-    let (adapter, w, h, card) = crate::presentation::splash::shot(language, scale, at).map_err(|e| e.to_string())?;
+    let (adapter, w, h, card) = crate::presentation::splash::shot(stage, language, scale, at)?;
     let margin = (32.0 * scale).round() as u32;
     let size = [w + 2 * margin, h + 2 * margin];
     let back = match background {

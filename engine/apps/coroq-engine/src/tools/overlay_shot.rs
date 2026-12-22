@@ -12,7 +12,7 @@ const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png
 [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
-       coroq-engine overlay-shot --splash --out <png> [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
+       coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 const SPLASH_AT: f32 = 1.6;
 
@@ -38,6 +38,7 @@ struct Asked {
     language: String,
     warp: bool,
     splash: bool,
+    stage: String,
     scale: f32,
     at: Option<f32>,
 }
@@ -80,6 +81,7 @@ fn parse() -> Result<Asked, String> {
         language: "en".to_owned(),
         warp: false,
         splash: false,
+        stage: "shaders".to_owned(),
         scale: 1.0,
         at: None,
     };
@@ -140,6 +142,7 @@ fn parse() -> Result<Asked, String> {
             "--language" => asked.language = value()?,
             "--warp" => asked.warp = true,
             "--splash" => asked.splash = true,
+            "--stage" => asked.stage = value()?,
             "--scale" => asked.scale = value()?.parse().ok().filter(|s: &f32| (0.5..=4.0).contains(s)).ok_or("--scale takes 0.5 to 4")?,
             "--at" => {
                 let at = value()?.parse().ok().filter(|s: &f32| (0.0..=60.0).contains(s));
@@ -160,7 +163,8 @@ fn parse() -> Result<Asked, String> {
 
 fn splash(asked: &Asked) -> ExitCode {
     let background = (!asked.background.as_os_str().is_empty()).then_some(asked.background.as_path());
-    match overlay_shot::splash(asked.light, &asked.language, asked.scale, asked.at.unwrap_or(SPLASH_AT), background) {
+    let at = asked.at.unwrap_or(SPLASH_AT);
+    match overlay_shot::splash(asked.light, &asked.stage, &asked.language, asked.scale, at, background) {
         Ok(taken) => {
             if let Err(e) = std::fs::write(&asked.out, &taken.png) {
                 eprintln!("Error: {}: {e}", asked.out.display());

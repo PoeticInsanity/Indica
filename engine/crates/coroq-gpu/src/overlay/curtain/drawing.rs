@@ -12,7 +12,8 @@ use crate::overlay::menu::font::{Font, Mark, Style};
 use crate::overlay::panel::draw::{DrawList, Rect};
 use crate::overlay::panel::gpu::Buffer;
 use crate::overlay::panel::{Fonts, PAINTER, painter};
-use crate::overlay::{kit, signs};
+use crate::overlay::kit;
+use crate::presentation::splash::lockup;
 
 struct Drawing {
     fonts: Fonts,
@@ -75,6 +76,6 @@ fn fullscreen(out: &mut DrawList, font: &Font, view: View, w: f32, h: f32, t: f3
     let words = crate::overlay::perf::translated(if view.shaders { "sign.shaders" } else { "sign.world" });
     out.text_centred(font, Style::Title, cx, title, &words, kit::ink(pal().ink, 1.0));
     let bar = Rect::new((cx - 140.0 * s).round(), (title + 22.0 * s).round(), (280.0 * s).round(), (3.0 * s).max(2.0).round());
-    let (from, to) = view.bar.map_or_else(|| signs::glide(t), |done| (0.0, f32::from(done) / 100.0));
+    let (from, to) = view.bar.map_or_else(|| lockup::glide(t), |done| (0.0, f32::from(done) / 100.0));
     kit::progress(out, bar, from, to);
 }

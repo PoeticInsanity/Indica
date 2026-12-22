@@ -7,8 +7,6 @@ pub(super) mod motion;
 pub(super) mod places;
 mod shape;
 
-pub(super) use shape::glide;
-
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};

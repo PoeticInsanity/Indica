@@ -18,29 +18,16 @@ use windows::Win32::Graphics::Dxgi::*;
 use windows::core::{BOOL, Interface, PCWSTR, Result, w};
 
 use super::Stage;
-use super::mark::{self, Place};
+use super::lockup::{self, BAR, BAR_RADIUS, GLOW, GLOW_STOPS, Glow, LINE, Lockup, MARGIN, TRACK};
+use super::logotype::Logotype;
+use super::mark;
 use super::text::Language;
-use crate::overlay::design::fonts::{self as design_fonts, Embedded, File};
+use crate::overlay::design::fonts::{self as design_fonts, Embedded};
 use crate::overlay::design::{self, Tone, tokens};
 
-pub const WIDTH_DIP: f32 = 720.0;
-pub const HEIGHT_DIP: f32 = 440.0;
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const RADIUS: f32 = tokens::shape::scale::R4;
 const EDGE: f32 = tokens::shape::EDGE_WIDTH;
-const DOT: f32 = tokens::shape::dot::SIZE;
-const MARGIN: f32 = 36.0;
-const LOCKUP_Y: f32 = 176.0;
-const GLOW: (f32, f32) = (176.0, 150.0);
-const LOGO: f32 = 56.0;
-const LOGO_BOX: f32 = 120.0;
-const MARK_EM: f32 = 1.67;
-const GAP_EM: f32 = 0.763;
-const LOWER_EM: f32 = 0.015;
-const LINE: f32 = 84.0;
-const BAR: f32 = 4.0;
-const BAR_Y: f32 = 54.0;
-const FOOT: f32 = 36.0;
 const SHEEN: f32 = 44.0;
 const RIM_AT: [f32; 5] = [0.0, 0.24, 0.5, 0.8, 1.0];
 const RIM: f32 = 0.55;
@@ -49,40 +36,28 @@ pub struct What<'a> {
     pub t: f32,
     pub still: bool,
     pub stage: Stage,
-    pub done: u64,
-    pub total: u64,
-    pub detail: &'a str,
+    pub done: Option<f32>,
+    pub left: &'a str,
     pub language: Language,
 }
 
 struct Theme {
-    sky: [(Tone, f32, [f32; 2], [f32; 2]); 3],
     sheen: Tone,
     top: Tone,
     glow: Tone,
     dense: Tone,
     rim: [Tone; 5],
-    light: Tone,
 }
 
 macro_rules! theme {
-    ($sky:ident, $glass:ident) => {{
+    ($glass:ident) => {{
         use tokens::glass::$glass as g;
-        use tokens::gradient::$sky::{glows_0 as a, glows_1 as b, glows_2 as c};
-        Theme {
-            sky: [(a::COLOR, a::ALPHA, a::CENTER, a::RADIUS), (b::COLOR, b::ALPHA, b::CENTER, b::RADIUS), (c::COLOR, c::ALPHA, c::CENTER, c::RADIUS)],
-            sheen: g::SHEEN,
-            top: g::TOP,
-            glow: g::GLOW,
-            dense: g::DENSE,
-            rim: g::RIM,
-            light: g::lights::COPPER,
-        }
+        Theme { sheen: g::SHEEN, top: g::TOP, glow: g::GLOW, dense: g::DENSE, rim: g::RIM }
     }};
 }
 
 fn theme() -> Theme {
-    if design::light() { theme!(sky_light, light) } else { theme!(sky, dark) }
+    if design::light() { theme!(light) } else { theme!(dark) }
 }
 
 struct Inset {
@@ -93,27 +68,17 @@ struct Inset {
     tone: Tone,
 }
 
-struct Word {
-    layout: IDWriteTextLayout,
-    left: f32,
-    width: f32,
-    top: f32,
-    baseline: f32,
-}
-
 struct Fonts {
     stage: IDWriteTextFormat,
-    detail: IDWriteTextFormat,
-    logotype: Word,
-    footer: IDWriteTextLayout,
+    left: IDWriteTextFormat,
+    logotype: Logotype,
     _embedded: Option<Embedded>,
 }
 
 struct Look {
     key: (u32, u32, u32, u8),
     layer: ID2D1Bitmap1,
-    place: Place,
-    word: (f32, f32),
+    lockup: Lockup,
     ring: ID2D1PathGeometry,
     glow: ID2D1RadialGradientBrush,
     fill: ID2D1LinearGradientBrush,
@@ -250,62 +215,20 @@ fn font_family(dwrite: &IDWriteFactory, names: &[PCWSTR]) -> PCWSTR {
     w!("Segoe UI")
 }
 
-fn face_family(collection: &IDWriteFontCollection, face: &IDWriteFontFace) -> Option<(Vec<u16>, DWRITE_FONT_WEIGHT, DWRITE_FONT_STRETCH)> {
-    unsafe {
-        let font = collection.GetFontFromFontFace(face).ok()?;
-        let names = font.GetFontFamily().ok()?.GetFamilyNames().ok()?;
-        let (mut index, mut exists) = (0, BOOL(0));
-        if names.FindLocaleName(w!("en-us"), &mut index, &mut exists).is_err() || !exists.as_bool() {
-            index = 0;
-        }
-        let mut name = vec![0u16; names.GetStringLength(index).ok()? as usize + 1];
-        names.GetString(index, &mut name).ok()?;
-        Some((name, font.GetWeight(), font.GetStretch()))
-    }
-}
-
 fn text_format(
     dwrite: &IDWriteFactory,
     family: PCWSTR,
     collection: Option<&IDWriteFontCollection>,
     weight: DWRITE_FONT_WEIGHT,
-    stretch: DWRITE_FONT_STRETCH,
     size: f32,
     align: DWRITE_TEXT_ALIGNMENT,
 ) -> Result<IDWriteTextFormat> {
     unsafe {
-        let f = dwrite.CreateTextFormat(family, collection, weight, DWRITE_FONT_STYLE_NORMAL, stretch, size, w!(""))?;
+        let f = dwrite.CreateTextFormat(family, collection, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, w!(""))?;
         f.SetTextAlignment(align)?;
         f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
         f.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
         Ok(f)
-    }
-}
-
-fn spaced(dwrite: &IDWriteFactory, words: &str, format: &IDWriteTextFormat, tracking: f32, width: f32, height: f32) -> Result<IDWriteTextLayout> {
-    let text = wide(words);
-    unsafe {
-        let layout = dwrite.CreateTextLayout(&text, format, width, height)?;
-        if let Ok(spaced) = layout.cast::<IDWriteTextLayout1>() {
-            let range = DWRITE_TEXT_RANGE { startPosition: 0, length: text.len() as u32 };
-            spaced.SetCharacterSpacing(tracking / 2.0, tracking / 2.0, 0.0, range)?;
-        }
-        Ok(layout)
-    }
-}
-
-fn word(dwrite: &IDWriteFactory, format: &IDWriteTextFormat) -> Result<Word> {
-    let wide = 4.0 * WIDTH_DIP;
-    let layout = spaced(dwrite, "COROQ", format, LOGO * tokens::r#type::logotype::TRACKING, wide, LOGO_BOX)?;
-    unsafe {
-        let mut metrics = DWRITE_TEXT_METRICS::default();
-        layout.GetMetrics(&mut metrics)?;
-        let ink = layout.GetOverhangMetrics()?;
-        let mut lines = [DWRITE_LINE_METRICS::default()];
-        let mut count = 0u32;
-        layout.GetLineMetrics(Some(&mut lines), &mut count)?;
-        let left = -ink.left;
-        Ok(Word { layout, left, width: wide + ink.right - left, top: -ink.top, baseline: metrics.top + lines[0].baseline })
     }
 }
 
@@ -315,43 +238,29 @@ fn fonts(plain: bool) -> Result<Fonts> {
         let embedded = Embedded::new(&dwrite)
             .map_err(|e| tracing::warn!(error = %e, "launch window: the embedded typefaces could not be loaded, the system's are used"))
             .ok();
+        let text_name = wide_z(design_fonts::TEXT);
         let ours = embedded.as_ref().and_then(|e| e.collection().ok()).filter(|c| {
             let (mut index, mut exists) = (0, BOOL(0));
-            let name = wide_z(design_fonts::TEXT);
-            c.FindFamilyName(PCWSTR(name.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool()
+            c.FindFamilyName(PCWSTR(text_name.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool()
         });
         let ours_ref = ours.as_deref();
-        let logo = ours_ref.zip(embedded.as_ref()).and_then(|(c, e)| face_family(c, &e.face(File::Logo).ok()?));
-        let (text_name, mono_name) = (wide_z(design_fonts::TEXT), wide_z(design_fonts::MONO));
-        let display = font_family(&dwrite, &[w!("Segoe UI Variable Display"), w!("Segoe UI")]);
-        let body = font_family(&dwrite, &[w!("Segoe UI Variable Text"), w!("Segoe UI")]);
-        let mono = font_family(&dwrite, &[w!("Cascadia Mono"), w!("Consolas"), w!("Segoe UI")]);
-        let (text, figures) = match ours_ref {
-            Some(_) => (PCWSTR(text_name.as_ptr()), PCWSTR(mono_name.as_ptr())),
-            None => (body, mono),
-        };
-        let (words, words_figures, words_ref) = if plain { (body, mono, None) } else { (text, figures, ours_ref) };
-        let normal = DWRITE_FONT_STRETCH_NORMAL;
-        let logo_format = match &logo {
-            Some((name, weight, stretch)) => {
-                text_format(&dwrite, PCWSTR(name.as_ptr()), ours_ref, *weight, *stretch, LOGO, DWRITE_TEXT_ALIGNMENT_LEADING)?
+        let logotype = ours_ref.zip(embedded.as_ref()).and_then(|(c, e)| Logotype::embedded(&dwrite, e, c).ok());
+        let logotype = match logotype {
+            Some(logotype) => logotype,
+            None => {
+                let display = font_family(&dwrite, &[w!("Segoe UI Variable Display"), w!("Segoe UI")]);
+                Logotype::new(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL)?
             }
-            None => text_format(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, normal, LOGO, DWRITE_TEXT_ALIGNMENT_LEADING)?,
         };
-        let tag = tokens::r#type::tag::SIZE;
-        let footer_format = text_format(&dwrite, figures, ours_ref, DWRITE_FONT_WEIGHT_MEDIUM, normal, tag, DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+        let system = font_family(&dwrite, &[w!("Segoe UI Variable Text"), w!("Segoe UI")]);
+        let (words, words_ref) = match ours_ref {
+            Some(_) if !plain => (PCWSTR(text_name.as_ptr()), ours_ref),
+            _ => (system, None),
+        };
         Ok(Fonts {
-            stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_SEMI_BOLD, normal, 13.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
-            detail: text_format(&dwrite, words_figures, words_ref, DWRITE_FONT_WEIGHT_MEDIUM, normal, 12.0, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
-            logotype: word(&dwrite, &logo_format)?,
-            footer: spaced(
-                &dwrite,
-                "THE COROQ CONTRIBUTORS",
-                &footer_format,
-                tag * tokens::r#type::tag::TRACKING,
-                WIDTH_DIP - 2.0 * MARGIN,
-                22.0,
-            )?,
+            stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_MEDIUM, 13.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
+            left: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_NORMAL, 12.5, DWRITE_TEXT_ALIGNMENT_TRAILING)?,
+            logotype,
             _embedded: embedded,
         })
     }
@@ -470,11 +379,10 @@ impl Painter {
             let layer = dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &properties(dpi, D2D1_BITMAP_OPTIONS_TARGET))?;
             let card = rounded(rect(0.0, 0.0, w, h), RADIUS);
             let line = rounded(rect(EDGE / 2.0, EDGE / 2.0, w - EDGE, h - EDGE), RADIUS - EDGE / 2.0);
-            let sky = theme
-                .sky
+            let sky = lockup::sky()
                 .iter()
-                .map(|&(tone, alpha, at, radius)| {
-                    radial(dc, (at[0] * w, at[1] * h), (radius[0] * w, radius[1] * h), &[(color(tone, alpha), 0.0), (color(tone, 0.0), 1.0)])
+                .map(|&Glow { tone, strength, centre: [x, y], radii: [rx, ry] }| {
+                    radial(dc, (x * w, y * h), (rx * w, ry * h), &[(color(tone, strength), 0.0), (color(tone, 0.0), 1.0)])
                 })
                 .collect::<Result<Vec<_>>>()?;
             let sheen = linear(dc, (0.0, 0.0), (0.0, h), &[(color(theme.sheen, 1.0), 0.0), (color(theme.sheen, 0.0), (SHEEN / h).min(0.48))])?;
@@ -502,29 +410,16 @@ impl Painter {
             b.SetColor(&color(p.edge, 1.0));
             dc.DrawRoundedRectangle(&line, b, EDGE, None::<&ID2D1StrokeStyle>);
             dc.DrawRoundedRectangle(&line, &rim, EDGE, None::<&ID2D1StrokeStyle>);
-            b.SetColor(&color(p.faint, 1.0));
-            dc.DrawTextLayout(point(MARGIN, h - FOOT), &self.fonts.footer, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
             dc.EndDraw(None, None)?;
             dc.SetTarget(None);
-            let word = &self.fonts.logotype;
-            let size = MARK_EM * LOGO;
-            let gap = GAP_EM * LOGO;
-            let k = size / mark::GRID;
-            let reach = mark::REACH * k;
-            let left = (w - (reach + gap + word.width)) / 2.0;
-            let place = Place { x: left, y: LOCKUP_Y + LOWER_EM * LOGO - size / 2.0, k };
-            let word_at = (left + reach + gap - word.left, LOCKUP_Y - (word.top + word.baseline) / 2.0);
-            let ring = mark::ring(&dc.GetFactory()?, &place)?;
-            let light = theme.light;
-            let glow = radial(
-                dc,
-                (place.x + size / 2.0, LOCKUP_Y),
-                GLOW,
-                &[(color(light, 0.9), 0.0), (color(light, 0.38), 0.45), (color(light, 0.0), 1.0)],
-            )?;
-            let (from, to) = (tokens::gradient::progress::STOPS[0].1, tokens::gradient::progress::STOPS[1].1);
-            let fill = linear(dc, (MARGIN, 0.0), (w - MARGIN, 0.0), &[(color(p.copper, 1.0), from), (color(p.accent_line, 1.0), to)])?;
-            self.look = Some(Look { key, layer, place, word: word_at, ring, glow, fill });
+            let lockup = Lockup::new(&self.fonts.logotype.metrics);
+            let ring = mark::ring(&lockup.place).geometry(&dc.GetFactory()?)?;
+            let light = lockup::light();
+            let stops = GLOW_STOPS.map(|(at, alpha)| (color(light, alpha), at));
+            let glow = radial(dc, (lockup.glow[0], lockup.glow[1]), (GLOW[0], GLOW[1]), &stops)?;
+            let [from, to] = lockup::fill().map(|tone| color(tone, 1.0));
+            let fill = linear(dc, (MARGIN, 0.0), (w - MARGIN, 0.0), &[(from, 0.0), (to, 1.0)])?;
+            self.look = Some(Look { key, layer, lockup, ring, glow, fill });
         }
         Ok(())
     }
@@ -534,13 +429,13 @@ impl Painter {
         let Some(look) = &self.look else {
             return Ok(());
         };
-        let (w, h) = (width as f32 * 96.0 / dpi, height as f32 * 96.0 / dpi);
+        let w = width as f32 * 96.0 / dpi;
         let p = design::pal();
         let pose = if what.still { mark::rest() } else { mark::pose(what.t) };
-        let (ring_tone, drop_tone) = if design::light() { (p.copper, p.copper) } else { (p.copper, p.accent) };
+        let [ring_tone, drop_tone] = lockup::tones();
         let factory = unsafe { self.d2d.GetFactory()? };
-        let drop = mark::drop(&factory, &look.place, &pose)?;
-        let bead = mark::bead(&factory, &look.place, &pose)?;
+        let drop = mark::drop(&look.lockup.place, &pose).geometry(&factory)?;
+        let bead = mark::bead(&look.lockup.place, &pose).map(|bead| bead.geometry(&factory)).transpose()?;
         let dc = &self.d2d;
         let b = &self.brush;
         unsafe {
@@ -549,8 +444,8 @@ impl Painter {
             dc.BeginDraw();
             dc.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             dc.DrawImage(&look.layer, None, None, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPOSITE_MODE_SOURCE_COPY);
-            look.glow.SetOpacity(if what.still { 1.0 } else { 0.82 + 0.18 * (what.t * 1.3).sin() });
-            dc.FillEllipse(&ellipse(look.place.x + MARK_EM * LOGO / 2.0, LOCKUP_Y, GLOW.0, GLOW.1), &look.glow);
+            look.glow.SetOpacity(lockup::glow_strength(what.t, what.still));
+            dc.FillEllipse(&ellipse(look.lockup.glow[0], look.lockup.glow[1], GLOW[0], GLOW[1]), &look.glow);
             b.SetColor(&color(ring_tone, 1.0));
             dc.FillGeometry(&look.ring, b, None::<&ID2D1Brush>);
             if let Some(bead) = &bead {
@@ -560,35 +455,24 @@ impl Painter {
             b.SetColor(&color(drop_tone, 1.0));
             dc.FillGeometry(&drop, b, None::<&ID2D1Brush>);
             b.SetColor(&color(p.ink, 1.0));
-            dc.DrawTextLayout(point(look.word.0, look.word.1), &self.fonts.logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
-            let text = |words: &str, format: &IDWriteTextFormat, r: D2D_RECT_F, tone: Tone| {
-                b.SetColor(&color(tone, 1.0));
-                dc.DrawText(&wide(words), format, &r, b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
-            };
-            let line = h - LINE;
-            let dot = ellipse(MARGIN + DOT / 2.0, line + 11.0, DOT / 2.0, DOT / 2.0);
-            b.SetColor(&color(p.accent, 1.0));
-            dc.FillEllipse(&dot, b);
-            b.SetColor(&color(p.accent_line, 1.0));
-            dc.DrawEllipse(&ellipse(MARGIN + DOT / 2.0, line + 11.0, DOT / 2.0 - 0.5, DOT / 2.0 - 0.5), b, 1.0, None::<&ID2D1StrokeStyle>);
-            let words_x = MARGIN + DOT + 10.0;
-            text(what.language.stage(what.stage), &self.fonts.stage, rect(words_x, line, w - MARGIN - words_x, 22.0), p.ink);
-            if !what.detail.is_empty() {
-                text(what.detail, &self.fonts.detail, rect(MARGIN, line, w - 2.0 * MARGIN, 22.0), p.muted);
-            }
-            let (bx, by, bw) = (MARGIN, h - BAR_Y, w - 2.0 * MARGIN);
-            b.SetColor(&color(p.ink, 0.10));
-            dc.FillRoundedRectangle(&rounded(rect(bx, by, bw, BAR), BAR / 2.0), b);
-            let (from, to) = if what.total > 0 && what.stage == Stage::Shaders {
-                (0.0, (what.done as f32 / what.total as f32).clamp(0.0, 1.0))
-            } else {
-                let x = (what.t / 1.8).fract();
-                let e = x * x * (3.0 - 2.0 * x);
-                ((e * 1.3 - 0.3).max(0.0), (e * 1.3).min(1.0))
-            };
+            let [word_x, word_y] = look.lockup.word;
+            dc.DrawTextLayout(point(word_x, word_y), &self.fonts.logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            let ([bar_y, bar_h], bar_w) = (BAR, w - 2.0 * MARGIN);
+            b.SetColor(&color(p.ink, TRACK));
+            dc.FillRoundedRectangle(&rounded(rect(MARGIN, bar_y, bar_w, bar_h), BAR_RADIUS), b);
+            let (from, to) = what.done.map_or_else(|| lockup::glide(what.t), |done| (0.0, done.clamp(0.0, 1.0)));
             if to > from {
-                let span = bw * (to - from);
-                dc.FillRoundedRectangle(&rounded(rect(bx + bw * from, by, span, BAR), (BAR / 2.0).min(span / 2.0)), &look.fill);
+                let span = bar_w * (to - from);
+                dc.FillRoundedRectangle(&rounded(rect(MARGIN + bar_w * from, bar_y, span, bar_h), BAR_RADIUS.min(span / 2.0)), &look.fill);
+            }
+            let text = |words: &str, format: &IDWriteTextFormat, tone: Tone| {
+                b.SetColor(&color(tone, 1.0));
+                let line = rect(MARGIN, LINE[0], bar_w, LINE[1]);
+                dc.DrawText(&wide(words), format, &line, b, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+            };
+            text(what.language.stage(what.stage), &self.fonts.stage, p.ink);
+            if !what.left.is_empty() {
+                text(what.left, &self.fonts.left, p.muted);
             }
             dc.EndDraw(None, None)?;
         }
