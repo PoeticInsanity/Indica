@@ -47,8 +47,7 @@ internal sealed partial class Shell {
         int left = Math.Max(0,g.pipelines - g.prepared);
         if (g.shaders != "needed" || g.pipelines <= 0) return null;
         string text = g.prepared > 0 ? T("preparedOf",Grouped(g.prepared),Grouped(g.pipelines)) : T("pipelineCount",Grouped(g.pipelines));
-        if (left > 0 && PaceMeasured(g.essentialTotal > 0)) text += "  ·  " + PrepTime(left,g.essentialTotal > 0);
-        return text;
+        return left > 0 && PaceMeasured(g.essentialTotal > 0) ? locale.Listed(text,PrepTime(left,g.essentialTotal > 0)) : text;
     }
     string CompleteLine(GameEntry g) {
         if (g.shaders != "ready" || g.fullLeft <= 0) return null;
@@ -632,7 +631,7 @@ internal sealed partial class Shell {
     }
     string ShadersAgain(List<GameEntry> auto) {
         int threads = ShaderThreads(WorkersFor(false,false));
-        return T("shadersAgainAuto",ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
+        return locale.Listed(T("shadersAgainAuto"),ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
     }
     void ReportOutdated(List<GameEntry> games,bool driver,List<GameEntry> auto = null) {
         var lines = new List<string>();
@@ -644,7 +643,7 @@ internal sealed partial class Shell {
         if (updated && !driver) { updatedShaders = lines[0]; return; }
         Border notice = null;
         outdatedPrepare = games.Count == 0 ? null : Btn(T("warmUp"),delegate { PrepareAgain(games); if (notice != null) Dismiss(notice); },"Primary","\uE945");
-        outdatedFollow = auto == null || auto.Count == 0 ? null : Btn(T("prepFollow"),delegate { OpenShaders(auto[0]); if (notice != null) Dismiss(notice); },"Button","");
+        outdatedFollow = auto == null || auto.Count == 0 ? null : Btn(T("prepFollow"),delegate { OpenShaders(auto[0]); if (notice != null) Dismiss(notice); },"Button");
         notice = Toast(outdatedTitle,outdatedLine,"update",outdatedPrepare ?? outdatedFollow,true,outdatedPrepare != null ? outdatedFollow : null);
     }
     internal Button outdatedPrepare, outdatedFollow;

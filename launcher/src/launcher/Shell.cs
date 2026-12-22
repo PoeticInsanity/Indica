@@ -982,7 +982,7 @@ internal sealed partial class Shell : Window {
     internal void HomeFallback(string wanted,string reason) {
         if (FolderPath.Enabled && reason.StartsWith("folder",StringComparison.Ordinal) && locale.Strings.ContainsKey(reason))
             reason = T(reason);
-        Toast(T("homeFallbackTitle"),T("homeFallback",wanted,reason,home),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",""),true);
+        Toast(T("homeFallbackTitle"),T("homeFallback",wanted,reason,home),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);
     }
     internal void GraphicsSetAside(string path) {
         Toast(T("graphicsSetAsideTitle"),T("graphicsSetAside",Path.GetFileName(path)),"error",Btn(T("logsFolder"),delegate { Reveal(home); },"Button",GlyphOf(0xE838)),true);

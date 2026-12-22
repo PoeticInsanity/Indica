@@ -526,7 +526,7 @@ internal sealed partial class Shell {
             need(shell.outdatedPrepare == null && shell.outdatedFollow != null,"nothing left to the player: See progress alone");
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code,code);
-                need(l.T("shadersAgainAuto","7").Contains("7") && l.T("shadersAgainYou","7").Contains("7") && l.T("prepFollow").Length > 0,"the words in " + code);
+                need(l.T("shadersAgainAuto").Length > 0 && !l.T("shadersAgainAuto").Contains("{") && l.T("shadersAgainYou","7").Contains("7") && l.T("prepFollow").Length > 0,"the words in " + code);
             }
         } finally { BackgroundProbe = null; EngineRunningProbe = null; }
         Console.WriteLine("driverNotice: a new driver said in one line, the games prepared again by themselves and the others, See progress");

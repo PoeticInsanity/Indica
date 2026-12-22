@@ -30,7 +30,7 @@ internal sealed partial class Shell {
                 need(shell.updated && toast(shell) == null && card(shell) == null,code + ": something is said before the window is ready");
                 shell.ReportOutdated(new List<GameEntry>{ h },false,new List<GameEntry>{ g });
                 string line = shell.updatedShaders, time = shell.ShaderTimeText(shell.ShaderTimeFor(g,false,shell.ShaderThreads(shell.WorkersFor(false,false))));
-                need(toast(shell) == null && time.Length > 0 && line == shell.T("shadersAgainAuto",time) && line.EndsWith(time) && !line.Contains("{"),code + ": " + line);
+                need(toast(shell) == null && time.Length > 0 && line == shell.locale.Listed(shell.T("shadersAgainAuto"),time) && line.EndsWith(time) && !line.Contains("{"),code + ": " + line);
                 shell.ShowWhatsNew(false);
                 need(card(shell) != null && card(shell).Contains(line) && toast(shell) == null && shell.prefs.whatsNewSeen == Product.Version,code + ": the card with the line, and nothing else: " + card(shell) + " / " + toast(shell));
 
