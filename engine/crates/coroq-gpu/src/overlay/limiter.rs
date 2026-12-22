@@ -70,15 +70,15 @@ pub struct Round {
     pub frame_ms: f32,
     pub busy: Option<f32>,
     pub world: bool,
-    pub cap: Option<u32>,
+    pub cap: Option<f32>,
     pub vram_short: bool,
     pub ram_short: bool,
     pub shaders: u64,
 }
 
 fn falls_short(r: &Round) -> bool {
-    match r.cap.filter(|&c| c > 0) {
-        Some(cap) => r.fps < CAP_SHORT * cap as f32,
+    match r.cap {
+        Some(cap) => r.fps < CAP_SHORT * cap,
         None => r.fps < UNCAPPED_SHORT,
     }
 }
@@ -100,9 +100,7 @@ fn classify_with(r: &Round, shown: Limit, gpu_first: bool) -> Limit {
     {
         return Limit::Unknown;
     }
-    if r.cap
-        .is_some_and(|cap| cap > 0 && r.fps >= CAP_HELD * cap as f32)
-    {
+    if r.cap.is_some_and(|cap| r.fps >= CAP_HELD * cap) {
         return Limit::FrameCap;
     }
     if r.vram_short {
@@ -225,6 +223,33 @@ pub fn set_cap(cap: Option<u32>) {
     CAP.store(cap.unwrap_or(0), Relaxed);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Cap {
+    pub shown: u32,
+    pub rendered: f32,
+}
+
+const UNLIMITED_US: u32 = 1_000;
+const SAME_RATE: f32 = 0.03;
+
+fn cap_of(interval_us: u32, pictures: u32, set: Option<u32>, counts_displayed: bool) -> Option<Cap> {
+    if interval_us <= UNLIMITED_US {
+        return None;
+    }
+    let rendered = 1e6 / interval_us as f32;
+    let displayed = rendered * pictures.max(1) as f32;
+    let same = |set: u32, rate: f32| (set as f32 - rate).abs() <= SAME_RATE * rate;
+    let counted = if counts_displayed { displayed } else { rendered };
+    let shown = set.filter(|&n| same(n, rendered) || same(n, displayed)).unwrap_or(counted.round() as u32);
+    Some(Cap { shown, rendered })
+}
+
+pub(super) fn cap() -> Option<Cap> {
+    use crate::submission::frame;
+    let set = Some(CAP.load(Relaxed)).filter(|&c| c > 0);
+    cap_of(frame::interval_us(), frame::pictures_now(), set, frame::displayed_cap().is_some())
+}
+
 pub(crate) fn world(in_world: bool) {
     WORLD.store(in_world, Relaxed);
 }
@@ -316,7 +341,7 @@ pub(super) fn tick() {
         frame_ms,
         busy,
         world: WORLD.load(Relaxed),
-        cap: Some(CAP.load(Relaxed)).filter(|&c| c > 0),
+        cap: cap().map(|c| c.rendered),
         vram_short: pressure::vram_short(),
         ram_short: pressure::warning() == Some(pressure::Warning::CommitFull) || room_short,
         shaders: crate::pipeline::waited_for(),
@@ -344,7 +369,7 @@ pub(super) fn tick() {
 mod tests {
     use super::*;
 
-    fn round(fps: f32, cap: Option<u32>, shaders: u64) -> Round {
+    fn round(fps: f32, cap: Option<f32>, shaders: u64) -> Round {
         Round {
             fps,
             frame_ms: 1000.0 / fps,
@@ -362,8 +387,27 @@ mod tests {
         assert_eq!(classify_with(&round(40.0, None, SHADERS_HEAVY), Limit::Unknown, true), Limit::Shaders);
         assert_eq!(classify_with(&round(40.0, None, SHADERS_SOME), Limit::Unknown, true), Limit::Shaders);
         assert_eq!(classify_with(&round(60.0, None, SHADERS_SOME), Limit::Unknown, true), Limit::Cpu);
-        assert_eq!(classify_with(&round(30.0, Some(30), SHADERS_HEAVY), Limit::Unknown, true), Limit::FrameCap);
-        assert_eq!(classify_with(&round(25.0, Some(30), SHADERS_SOME), Limit::Unknown, true), Limit::Shaders);
+        assert_eq!(classify_with(&round(30.0, Some(30.0), SHADERS_HEAVY), Limit::Unknown, true), Limit::FrameCap);
+        assert_eq!(classify_with(&round(25.0, Some(30.0), SHADERS_SOME), Limit::Unknown, true), Limit::Shaders);
+    }
+
+    #[test]
+    fn a_limit_on_displayed_frames_holds_the_rendered_ones() {
+        let cap = cap_of(33_334, 2, Some(60), true).unwrap();
+        assert_eq!(cap.shown, 60);
+        assert!((cap.rendered - 30.0).abs() < 0.01);
+        assert_eq!(classify_with(&round(30.0, Some(cap.rendered), 0), Limit::Unknown, true), Limit::FrameCap);
+        assert_eq!(cap_of(16_667, 2, Some(60), false).unwrap().shown, 60);
+        assert_eq!(cap_of(16_667, 1, Some(60), true).unwrap().shown, 60);
+    }
+
+    #[test]
+    fn a_limit_nobody_set_is_said_as_it_is_paced() {
+        assert_eq!(cap_of(7_234, 1, None, true).unwrap().shown, 138);
+        assert_eq!(cap_of(14_468, 2, None, true).unwrap().shown, 138);
+        assert_eq!(cap_of(66_667, 1, Some(60), false).unwrap().shown, 15);
+        assert_eq!(cap_of(0, 1, Some(60), true), None);
+        assert_eq!(cap_of(1_000, 1, None, false), None);
     }
 
     #[test]
