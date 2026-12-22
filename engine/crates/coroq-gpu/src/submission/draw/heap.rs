@@ -8,6 +8,7 @@ use windows::core::Interface;
 use crate::device::object::This;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
+use crate::memory::shadow::Shadow;
 
 use super::State;
 use super::stale_slots::{Dropped, Was};
@@ -16,12 +17,14 @@ mod frame_gate;
 mod order;
 mod pool;
 mod selection;
+mod spans;
 mod watch;
 mod watch_stats;
 
 pub(crate) use order::ahead as heap_refresh_ahead;
 #[cfg(feature = "diagnostics")]
 use selection::{joined, meets};
+use spans::{Copied, Published, Spans};
 pub(crate) use watch::heap_watch_index;
 
 #[cfg(feature = "diagnostics")]
@@ -97,8 +100,8 @@ fn resolve_slot(
     }))
 }
 
-struct Picked<T = crate::memory::shadow::Shadow> {
-    copy: Option<(std::sync::Arc<T>, u64, u64)>,
+struct Picked<T = Shadow> {
+    copy: Option<Copied<T>>,
     watch: (u64, u64),
     entry: Option<u32>,
 }
@@ -117,9 +120,7 @@ impl<T> Picked<T> {
     }
 }
 
-type Published<T> = std::sync::Arc<[(std::sync::Arc<T>, u64, u64)]>;
-
-struct Picks<T = crate::memory::shadow::Shadow> {
+struct Picks<T = Shadow> {
     passes: u64,
     seq: u64,
     ended: u64,
@@ -130,20 +131,18 @@ struct Picks<T = crate::memory::shadow::Shadow> {
     by_watch: crate::host::FastMap<(u64, u64), std::collections::BTreeSet<u32>>,
     index: Option<watch::Index>,
     upkeep: watch_stats::Upkeep,
-    spans: crate::host::FastMap<usize, Span<T>>,
-    views: u32,
+    spans: Spans<T>,
     dropped: Dropped,
-    published: Option<Published<T>>,
 }
 
 impl<T> Default for Picks<T> {
     fn default() -> Self {
-        Self::with_index(heap_watch_index())
+        Self::with(heap_watch_index(), spans::bounds_kept())
     }
 }
 
 impl<T> Picks<T> {
-    fn with_index(enabled: bool) -> Self {
+    fn with(indexed: bool, bounds_kept: bool) -> Self {
         Picks {
             passes: 0,
             seq: 0,
@@ -153,25 +152,11 @@ impl<T> Picks<T> {
             slots: Default::default(),
             by_entry: Default::default(),
             by_watch: Default::default(),
-            index: enabled.then(watch::Index::new),
+            index: indexed.then(watch::Index::new),
             upkeep: Default::default(),
-            spans: Default::default(),
-            views: 0,
+            spans: Spans::new(bounds_kept),
             dropped: Default::default(),
-            published: None,
         }
-    }
-}
-
-struct Span<T = crate::memory::shadow::Shadow> {
-    shadow: std::sync::Arc<T>,
-    from: std::collections::BTreeMap<u64, u32>,
-    to: std::collections::BTreeMap<u64, u32>,
-}
-
-impl<T> Span<T> {
-    fn covers(&self) -> Option<(u64, u64)> {
-        Some((*self.from.keys().next()?, *self.to.keys().next_back()?))
     }
 }
 
@@ -181,99 +166,70 @@ impl<T> Picks<T> {
         if let Some(entry) = was.entry {
             self.by_entry.remove(&(entry, slot));
         }
-        if let Some((shadow, from, to)) = &was.copy {
-            let key = std::sync::Arc::as_ptr(shadow) as usize;
-            if let Some(span) = self.spans.get_mut(&key) {
-                let covered = span.covers();
-                for (ends, at) in [(&mut span.from, from), (&mut span.to, to)] {
-                    if let Some(n) = ends.get_mut(at) {
-                        *n -= 1;
-                        if *n == 0 {
-                            ends.remove(at);
-                        }
-                    }
-                }
-                if span.from.is_empty() {
-                    self.spans.remove(&key);
-                    self.published = None;
-                } else if span.covers() != covered {
-                    self.published = None;
-                }
-                self.views -= 1;
-            }
+        if let Some(copy) = &was.copy {
+            self.spans.remove(copy);
         }
-        if let Some(at) = self.by_watch.get_mut(&was.watch) {
+        self.unwatch(slot, was.watch);
+        Some(was)
+    }
+
+    fn unwatch(&mut self, slot: u32, watch: (u64, u64)) {
+        if let Some(at) = self.by_watch.get_mut(&watch) {
             at.remove(&slot);
             if at.is_empty() {
-                self.by_watch.remove(&was.watch);
-                watch::Index::maintain(&mut self.index, &mut self.upkeep, was.watch, false);
+                self.by_watch.remove(&watch);
+                watch::Index::maintain(&mut self.index, &mut self.upkeep, watch, false);
             }
         }
-        Some(was)
+    }
+
+    fn watch(&mut self, slot: u32, watch: (u64, u64)) {
+        let at = self.by_watch.entry(watch).or_default();
+        if at.insert(slot) && at.len() == 1 {
+            watch::Index::maintain(&mut self.index, &mut self.upkeep, watch, true);
+        }
     }
 
     fn put(&mut self, slot: u32, picked: Picked<T>) {
         if let Some(entry) = picked.entry {
             self.by_entry.insert((entry, slot));
         }
-        if let Some((shadow, from, to)) = &picked.copy {
-            let mut made = false;
-            let span = self
-                .spans
-                .entry(std::sync::Arc::as_ptr(shadow) as usize)
-                .or_insert_with(|| {
-                    made = true;
-                    Span {
-                        shadow: shadow.clone(),
-                        from: Default::default(),
-                        to: Default::default(),
-                    }
-                });
-            let covered = span.covers();
-            *span.from.entry(*from).or_default() += 1;
-            *span.to.entry(*to).or_default() += 1;
-            if made || span.covers() != covered {
-                self.published = None;
-            }
-            self.views += 1;
+        if let Some(copy) = &picked.copy {
+            self.spans.add(copy);
         }
-        let at = self.by_watch.entry(picked.watch).or_default();
-        if at.insert(slot) && at.len() == 1 {
-            watch::Index::maintain(&mut self.index, &mut self.upkeep, picked.watch, true);
-        }
+        self.watch(slot, picked.watch);
         self.slots.insert(slot, picked);
     }
 
     fn update(&mut self, slot: u32, now: Option<Picked<T>>) -> bool {
-        match (self.slots.get(&slot), &now) {
+        match (self.slots.get_mut(&slot), now) {
             (None, None) => return false,
-            (Some(was), Some(now)) if was.same(now) => return false,
-            _ => {}
-        }
-        let _was = self.take(slot);
-        if let Some(now) = now {
-            self.put(slot, now);
+            (Some(was), Some(now)) if was.same(&now) => return false,
+            (Some(at), Some(now)) if self.spans.keep => {
+                let was = std::mem::replace(at, now);
+                if was.entry != at.entry {
+                    if let Some(entry) = was.entry {
+                        self.by_entry.remove(&(entry, slot));
+                    }
+                    if let Some(entry) = at.entry {
+                        self.by_entry.insert((entry, slot));
+                    }
+                }
+                self.spans.change(was.copy.as_ref(), at.copy.as_ref());
+                let watch = at.watch;
+                if was.watch != watch {
+                    self.unwatch(slot, was.watch);
+                    self.watch(slot, watch);
+                }
+            }
+            (_, now) => {
+                let _was = self.take(slot);
+                if let Some(now) = now {
+                    self.put(slot, now);
+                }
+            }
         }
         true
-    }
-
-    fn published_spans(&mut self) -> (Published<T>, bool) {
-        if let Some(kept) = &self.published {
-            return (kept.clone(), false);
-        }
-        let made = self.spans_now();
-        self.published = Some(made.clone());
-        (made, true)
-    }
-
-    fn spans_now(&self) -> Published<T> {
-        self.spans
-            .values()
-            .filter_map(|span| {
-                let (from, to) = span.covers()?;
-                Some((span.shadow.clone(), from, to))
-            })
-            .collect()
     }
 
     #[cfg(feature = "diagnostics")]
@@ -627,11 +583,11 @@ impl State {
                 );
             }
         }
-        let views = picks.views;
+        let views = picks.spans.views();
         crate::memory::census_paths::indexed(|| picks.slots.values().filter_map(|p| p.copy.as_ref()));
         let spans = if lean {
             use crate::submission::record_lean::{Count, count};
-            let (spans, made) = picks.published_spans();
+            let (spans, made) = picks.spans.published();
             count(Count::HeapSame, same);
             count(Count::HeapChanged, changed);
             let spans_count = if made {
@@ -642,7 +598,7 @@ impl State {
             count(spans_count, 1);
             spans
         } else {
-            picks.spans_now()
+            picks.spans.list()
         };
         let sample = locked.map(|(at, wait)| {
             let mut upkeep = std::mem::take(&mut picks.upkeep);
@@ -653,7 +609,6 @@ impl State {
         });
         drop(kept);
         let sample = sample.map(|(at, wait, upkeep)| (at.elapsed(), wait, upkeep));
-        let bytes: u64 = spans.iter().map(|s| s.2 - s.1).sum();
         if !spans.is_empty() {
             list.carries_indexed_refreshes(gpu);
         }
@@ -682,6 +637,7 @@ impl State {
         let seen = LOGGED.load(Ordering::Relaxed);
         if u64::from(views) > seen + seen / 2 {
             LOGGED.store(u64::from(views), Ordering::Relaxed);
+            let bytes: u64 = spans.iter().map(|s| s.2 - s.1).sum();
             tracing::debug!(
                 slots = slots.len(),
                 views,

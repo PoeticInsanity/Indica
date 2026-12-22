@@ -85,6 +85,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes, unless no output takes the sound).
 - **Engine and performance:** The names of the pipelines a command list binds are put in order when a report reads them, no
   longer at each first bind (`COROQ_NAMES_SORTED_LATE=0`).
+- **Engine and performance:** When a view of the title's heap changes, the same pass touches only what differs in it
+  (`COROQ_HEAP_BOUNDS_KEPT=0`).
 - **Engine and performance:** The groups of textures and buffers a shader reads from the game's tables are copied at once
   from the descriptors every command list shares, where each list found, checked and described them again
   (`COROQ_BUNDLE_FROM_STAGED=0`).
