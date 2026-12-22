@@ -111,7 +111,7 @@ internal static partial class Demo {
                 {"reason_id",loaded ? "rtx2030_route" : tier + "_no_streamline"}, {"reason","the engine's words"}, {"tier",tier}, {"most",null} }},
             {"dlss_fg_rtx2030",new Dictionary<string,object> { {"setting",state != "off"}, {"state",state},
                 {"reason_id",on ? "on" : failed ? reasonId : "off_by_player"},
-                {"reason",on ? "MFG Unlocker 1.7.3 loaded before the host device; Streamline starts with it" : failed ? why : "turned off by the player (graphics.json dlss_fg_rtx2030 false; on by default since test.42)"},
+                {"reason",on ? "MFG Unlocker 1.7.3 loaded before the host device; Streamline starts with it" : failed ? why : "turned off by the player (graphics.json dlss_fg_rtx2030 false; on by default)"},
                 {"tier",state == "off" ? "not_checked" : tier}, {"most",on ? RouteMost : null}, {"experimental",true} }} };
         return Files.Json.Serialize(caps);
     }

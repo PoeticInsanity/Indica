@@ -235,7 +235,7 @@ codes d’erreur qui s’y terminent.
 | 5 | `stopped` | interrompu (shaders en pause, un passage ou un balayage arrêté, `stop`, un lancement depuis Steam, les bornes de la tâche) |
 | 6 | `refused` | refusé (le banc ne peut pas tourner ici, un profil refusé, un balayage qui ne peut rien dire, agents coupés) |
 | 7 | `consent` | consentement absent ou refusé (le dialogue du joueur, ou « Voir les captures » coupé) |
-| 8 | `quota` | quota atteint (aucune commande ne le donne depuis le retrait de l’envoi en test.46) |
+| 8 | `quota` | n’est plus donné : les résultats restent sur ce PC |
 
 Le moteur, `native\coroq-engine.exe`, garde ses propres numéros : 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
 6 `memory`, 7 à 9 `prepare`, et 1313817424 (`0x4E4F4350`) `host` quand le processeur n’a pas les instructions dont il a besoin.

@@ -4,7 +4,7 @@
 
 The game stops, freezes, shows orange dots or runs short of memory: what it means and what to do.
 
-**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped after 30 s"](#the-game-froze-then-stopped-after-30-s) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
+**On this page:** [The game stops with code 4](#the-game-stops-with-code-4) · ["The game froze, then stopped by itself"](#the-game-froze-then-stopped-by-itself) · [Orange dots at night](#orange-dots-at-night) · [The graphics card fills up](#the-graphics-card-fills-up) · [PCs with 16 GB of memory](#pcs-with-16-gb-of-memory) · [Graphics driver](#graphics-driver) · ["This PC cannot run the game"](#this-pc-cannot-run-the-game) · [Preparing the shaders stops](#preparing-the-shaders-stops) · [A file of Coroq is missing or damaged](#a-file-of-coroq-is-missing-or-damaged) · [The launcher window turns black or grey](#the-launcher-window-turns-black-or-grey) · [Variables for the in-game menu](#variables-for-the-in-game-menu)
 
 Each section starts from what you see. To save what happened in a report you can share: [Logs and crash reports](crash-reports.md).
 
@@ -20,9 +20,9 @@ In `engine.log`, this stop reads `gpu.device-lost`; `coroq-cli explain gpu.devic
 > [!NOTE]
 > **Detailed graphics card diagnostics** (Settings › Privacy, off by default) records them at the next start, once. It is slower: turn it on only when asked to.
 
-## "The game froze, then stopped after 30 s"
+## "The game froze, then stopped by itself"
 
-The picture froze, and the game's own watchdog ended it 30 seconds later. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
+The picture froze, no other came, and the game's own watchdog ended it. The crash report names an access violation at that moment: that is how the watchdog stops the game, not what froze it.
 
 - During a benchmark, the window adds **The freeze happened while the benchmark moved between two zones.** Run the benchmark again: what was prepared is kept, and the next run usually goes through.
 - In a game, relaunch, then save the report with what you were doing.

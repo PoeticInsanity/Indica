@@ -92,7 +92,7 @@ Codes that come from Windows rather than the engine:
 | `0xC000013A` | the session was closed from outside. |
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | the graphics card stopped answering (driver reset or card lost). |
 
-- After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped after 30 s.", whatever the code.
+- After a freeze that the game's watchdog ended, the cause reads "the game froze, then stopped by itself.", whatever the code.
 - On code 2 the title becomes **This PC cannot run the game**, with what is missing and no **Play again**: it changes nothing while the cause remains.
 - When the unlock of multiple frame generation was turned off after the stop, the window says so, with **Turn back on**.
 

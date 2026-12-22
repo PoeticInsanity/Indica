@@ -260,7 +260,7 @@ internal sealed partial class Shell : Window {
         if (!changed) return;
         Persist();
         if (Diagnostics.Enabled)
-            Diagnostics.LauncherLog(home,"Frame generation's automatic mode: off in " + reset + " settings file(s), once (test.46)"
+            Diagnostics.LauncherLog(home,"Frame generation's automatic mode: off in " + reset + " settings file(s), once"
                 + (prefs.fgAutoPending != null ? "; " + prefs.fgAutoPending.Count + " to try again at the next start" : ""));
     }
     void IntroOnce() {
@@ -577,7 +577,7 @@ internal sealed partial class Shell : Window {
         if (!changed && off == 0) return false;
         if (changed) Persist();
         if (Diagnostics.Enabled)
-            Diagnostics.LauncherLog(home,"Intel Arc: ray tracing off in " + off + " settings file(s) where it came from the default, once (test.46)"
+            Diagnostics.LauncherLog(home,"Intel Arc: ray tracing off in " + off + " settings file(s) where it came from the default, once"
                 + (changed ? "" : "; a file to try again at the next start"));
         return off > 0;
     }
@@ -1288,7 +1288,7 @@ internal sealed partial class Shell : Window {
         int set = ProcessTree.SkipShaders(child,Product.EngineNames);
         startSkipped = set > 0;
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,set > 0 ? "Session: the start's shaders skipped by the player; the rest is made in the background"
-            : "Session: Skip asked, but the engine has no skip event (an engine before test.26, or past its start)");
+            : "Session: Skip asked, but the engine has no skip event (an older engine, or past its start)");
         if (set == 0) Toast(T("skipStartShadersNone"),null,"info");
         SayPlay();
     }

@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté au bout de 30 s »](#-le-jeu-sest-figé-puis-sest-arrêté-au-bout-de-30-s-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#-le-jeu-sest-figé-puis-sest-arrêté-de-lui-même-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -20,9 +20,9 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 > [!NOTE]
 > **Diagnostic détaillé de la carte** (Paramètres › Confidentialité, désactivé par défaut) l'enregistre à la prochaine partie, une fois. C'est plus lent : ne l'activez que si on vous le demande.
 
-## « Le jeu s'est figé, puis s'est arrêté au bout de 30 s »
+## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 
-L'image s'est figée, et le chien de garde du jeu lui-même l'a arrêté 30 secondes plus tard. Le rapport de plantage nomme une violation d'accès à ce moment : c'est ainsi que le chien de garde arrête le jeu, pas ce qui l'a figé.
+L'image s'est figée, aucune autre n'est venue, et le chien de garde du jeu lui-même l'a arrêté. Le rapport de plantage nomme une violation d'accès à ce moment : c'est ainsi que le chien de garde arrête le jeu, pas ce qui l'a figé.
 
 - Pendant un benchmark, la fenêtre ajoute **Le gel est arrivé pendant un déplacement du benchmark entre deux zones.** Relancez le benchmark : ce qui a été préparé est gardé, la mesure suivante passe en général.
 - En partie, relancez, puis enregistrez le rapport avec ce que vous faisiez.

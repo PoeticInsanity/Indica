@@ -92,7 +92,7 @@ Les codes qui viennent de Windows plutôt que du moteur :
 | `0xC000013A` | la partie a été fermée de l'extérieur. |
 | `0x887A0005`, `0x887A0006`, `0x887A0007`, `0x887A0020` | la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue). |
 
-- Après un gel que le chien de garde du jeu a arrêté, la cause indique « le jeu s'est figé, puis s'est arrêté au bout de 30 s. », quel que soit le code.
+- Après un gel que le chien de garde du jeu a arrêté, la cause indique « le jeu s'est figé, puis s'est arrêté de lui-même. », quel que soit le code.
 - Sur le code 2, le titre devient **Ce PC ne peut pas lancer le jeu**, avec ce qui manque et sans **Rejouer** : cela ne change rien tant que la cause reste.
 - Quand le déblocage de la génération multiple a été coupé après l'arrêt, la fenêtre le dit, avec **Réactiver**.
 

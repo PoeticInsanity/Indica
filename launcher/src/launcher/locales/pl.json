@@ -905,7 +905,7 @@
   "reasonCrash": "nieoczekiwany błąd spowodował awarię silnika.",
   "reasonHang": "gra przestała odpowiadać i została zamknięta.",
   "reasonOom": "zabrakło pamięci systemowej lub wideo.",
-  "reasonFrozen": "gra zawiesiła się i po 30 s została zatrzymana.",
+  "reasonFrozen": "gra zawiesiła się, a potem sama się zatrzymała.",
   "crashBenchTeleport": "Gra zawiesiła się przy zmianie strefy testu.",
   "crashReportSummary": "Raport: {0}",
   "crashReportAt": "Raport awarii: {0}",

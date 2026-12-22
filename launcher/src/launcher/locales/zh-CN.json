@@ -905,7 +905,7 @@
   "reasonCrash": "引擎因意外错误崩溃。",
   "reasonHang": "游戏失去响应，已关闭。",
   "reasonOom": "系统内存或显存耗尽。",
-  "reasonFrozen": "游戏卡死，30 秒后停止。",
+  "reasonFrozen": "游戏卡死，随后自行停止。",
   "crashBenchTeleport": "基准测试切换区域时发生卡死。",
   "crashReportSummary": "报告：{0}",
   "crashReportAt": "崩溃报告：{0}",
