@@ -447,8 +447,6 @@ fn fits_budget(memory: Option<crate::memory::card_budget::Figures>, sizes: [[u32
     memory.is_some_and(|f| f.budget.saturating_sub(f.used) >= texture_bytes(sizes))
 }
 
-const MODEL_MOST: u64 = 2 << 30;
-
 fn feature_creation_error(result: u32) -> String {
     format!("NR {result:#x}. Check the driver and nvngx_dlssnr.dll")
 }

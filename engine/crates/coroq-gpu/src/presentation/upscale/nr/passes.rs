@@ -20,6 +20,11 @@ fn feature_bytes(work: [u32; 2]) -> u64 {
     (vram_model::model().neural_pass_mib(pixels(work) as f64) as u64) << 20
 }
 
+pub(super) fn plausible(work: [u32; 2], measured: u64) -> u64 {
+    let planned = feature_bytes(work);
+    measured.clamp(planned / 4, planned + planned / 2)
+}
+
 pub(super) fn surfaces_bytes(work: [u32; 2], passes: u32) -> u64 {
     surface_bytes(work) * if passes > 1 { 3 } else { 2 }
 }
@@ -142,6 +147,17 @@ mod tests {
             assert!(running_goes_first(takes, running, true, || false), "the card is full");
             assert_eq!(running_goes_first(takes, running, false, || true), takes < running, "the PC can commit little");
         }
+    }
+
+    #[test]
+    fn what_the_game_took_beside_a_loading_is_not_taken_for_the_model() {
+        const MB: u64 = 1 << 20;
+        let measured = [(WORK, 378), (WORK, 429), (WORK, 615), ([1280, 720], 169), ([1280, 720], 414)];
+        for (work, took) in measured {
+            assert_eq!(plausible(work, took * MB), took * MB, "what an RTX 5080 gave, on the card and in commit");
+        }
+        assert_eq!(plausible(WORK, 5 << 30), feature_bytes(WORK) * 3 / 2);
+        assert_eq!(plausible(WORK, 0), feature_bytes(WORK) / 4, "the game gave more back than the model took");
     }
 
     #[test]

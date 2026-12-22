@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 use super::choices::Tuning;
 use super::pressure::on_unless_off;
-use super::{CardFeature, Feature, MODEL_MOST, Made, OUTPUT_REST, PROXY_FORMAT, Pass, STATE, Set};
+use super::{CardFeature, Feature, Made, OUTPUT_REST, PROXY_FORMAT, Pass, STATE, Set};
 use super::{arm_session, configure_creation, feature_creation_error, held, passes, room, runtime, texture};
 use crate::diag::hitch;
 use crate::host::Host;
@@ -112,8 +112,9 @@ impl Order {
         let (before, own) = (commit::private_and_peak(), own_pools());
         let (ran, model) =
             features::grown_by(host, || on_a_list(host, |list| (result, made) = inner.create(list, settle)));
-        let (model, own) = (model.min(MODEL_MOST), [own, own_pools()]);
-        let committed = room::grown(before, commit::private_and_peak(), own).max(model);
+        let (model, own) = (passes::plausible(self.made.work, model), [own, own_pools()]);
+        let committed = room::grown(before, commit::private_and_peak(), own);
+        let committed = passes::plausible(self.made.work, committed).max(model);
         host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
         hitch::note_us(hitch::Activity::DlssFeatures, made.as_micros() as u64);
         let card = match ran {
