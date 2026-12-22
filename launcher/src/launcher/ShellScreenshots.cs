@@ -128,7 +128,7 @@ internal sealed partial class Shell {
             tile.Host.Tag = shot;
             shotGrid.Children.Add(tile.Host);
             if (s.Path != null) LoadPicture(tile,() => Thumbnail(s.Path,PictureWidth));
-            else if (current != null) { var art = ArtFor(current); if (art.Ready) tile.Frame.Child = CoverContent(current,"thumb",art); }
+            else DemoPicture(tile);
         }
         shotGrid.Visibility = shots.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         shotEmpty.Visibility = shots.Count > 0 && shots.Count <= PicturesShown ? Visibility.Collapsed : Visibility.Visible;
@@ -138,6 +138,11 @@ internal sealed partial class Shell {
     MenuEntry[] ScreenshotMenu(Screenshot shot) {
         return new[]{ new MenuEntry("image",T("open"),delegate { OpenScreenshot(shot); }), new MenuEntry("folder-open",T("shotShow"),delegate { if (Present(shot)) ShowFile(shot.Path); }),
             new MenuEntry("trash",T("shotDelete"),delegate { DeleteScreenshot(shot); }) { Danger = true } };
+    }
+    void DemoPicture(PictureTile tile) {
+        if (current == null) return;
+        var art = ArtFor(current);
+        if (art.Ready) tile.Frame.Child = CoverContent(current,"thumb",art);
     }
     static List<Screenshot> DemoScreenshots() {
         return Enumerable.Range(0,3).Select(n => new Screenshot { Time = Demo.Clock.AddHours(-3 - n * 20), Size = 6100000 - n * 420000 }).ToList();

@@ -31,7 +31,7 @@ internal sealed partial class Shell {
         int generation = ++photoGeneration;
         List<PhonePhotos.Photo> photos;
         string data = prefs.ActiveData;
-        try { photos = demo ? new List<PhonePhotos.Photo>() : await Task.Run(() => PhonePhotos.List(data)); }
+        try { photos = demo ? DemoPhotos() : await Task.Run(() => PhonePhotos.List(data)); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw; photos = new List<PhonePhotos.Photo>(); }
         if (generation != photoGeneration || photoGrid == null) return;
         photoGrid.Children.Clear();
@@ -41,13 +41,17 @@ internal sealed partial class Shell {
                 new MenuEntry("download",T("photoExport"),delegate { ExportPhoto(p); }) });
             tile.Host.Tag = photo;
             photoGrid.Children.Add(tile.Host);
-            LoadPicture(tile,() => PhonePhotos.Read(p,PictureWidth));
+            if (demo) DemoPicture(tile); else LoadPicture(tile,() => PhonePhotos.Read(p,PictureWidth));
         }
         photoGroup.Visibility = photos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         photoMore.Visibility = photos.Count > PicturesShown ? Visibility.Visible : Visibility.Collapsed;
         photoMore.Text = T("photosMore",Grouped(Math.Max(0,photos.Count - PicturesShown)));
     }
+    List<PhonePhotos.Photo> DemoPhotos() {
+        return Enumerable.Range(0,demoSavesEmpty ? 0 : 2).Select(n => new PhonePhotos.Photo { Time = Demo.Clock.AddHours(-5 - n * 26) }).ToList();
+    }
     void ShowPhoto(PhonePhotos.Photo photo) {
+        if (demo) return;
         var image = PhonePhotos.Read(photo,0);
         var sheet = OpenSheet(Dated(photo.Time),null,Math.Max(480,Math.Min(1120,ActualWidth - 160)));
         sheet.Body.Children.Add(Theme.ClipRound(new Border { CornerRadius = Theme.Round("shot"), Margin = new Thickness(0,16,0,0), HorizontalAlignment = HorizontalAlignment.Center,
