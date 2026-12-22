@@ -3770,13 +3770,9 @@ fn make_zeros() -> Option<&'static (ID3D12Resource, u64)> {
     if FAILED_IN.load(Ordering::Acquire) == frame {
         return None;
     }
-    let made = host()
-        .and_then(|host| host.shared_buffer(crate::memory::host_pools::Pool::Copies, NULL_PAGE))
-        .map(|(buffer, _)| {
-            crate::host::name(&buffer, || "zeros for views at a null address".into());
-            let gpu = unsafe { buffer.GetGPUVirtualAddress() };
-            (buffer, gpu)
-        });
+    let made = host().and_then(|host| {
+        host.shared_zeros(crate::memory::host_pools::Pool::Copies, NULL_PAGE, "zeros for views at a null address")
+    });
     let Some(made) = made else {
         FAILED_IN.store(frame, Ordering::Release);
         if FAILURES.fetch_add(1, Ordering::Relaxed) == 0 {
