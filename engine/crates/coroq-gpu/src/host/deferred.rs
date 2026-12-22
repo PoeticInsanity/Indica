@@ -673,7 +673,7 @@ pub(super) static PARALLEL_FLUSH_COUNTERS: [std::sync::atomic::AtomicU64; 6] = [
 #[derive(Default)]
 pub(super) struct Batch {
     refreshes: Vec<MirrorRefresh>,
-    index: std::collections::HashMap<usize, usize>,
+    index: FastMap<usize, usize>,
 }
 
 struct MirrorRefresh {

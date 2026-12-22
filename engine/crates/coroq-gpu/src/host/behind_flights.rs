@@ -70,8 +70,7 @@ pub(super) enum Planned {
 
 thread_local! {
     pub(super) static CARD_COPIES: std::cell::RefCell<Vec<MirrorCopy>> = const { std::cell::RefCell::new(Vec::new()) };
-    pub(super) static PLANNED: std::cell::RefCell<std::collections::HashMap<usize, Planned>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    pub(super) static PLANNED: std::cell::RefCell<FastMap<usize, Planned>> = std::cell::RefCell::default();
 }
 
 fn planned(step: &Step) -> bool {
@@ -139,7 +138,7 @@ pub(super) fn plan_card_order(runs: &[&HostList]) {
             });
         }
     }
-    let mut gpu_writes: std::collections::HashMap<usize, Vec<(usize, usize, usize)>> = std::collections::HashMap::new();
+    let mut gpu_writes: FastMap<usize, Vec<(usize, usize, usize)>> = FastMap::default();
     for t in items.iter().filter(|t| t.kind == 4) {
         if let Some(c) = &t.shadow {
             gpu_writes.entry(Arc::as_ptr(c) as usize).or_default().push((t.list, t.from, t.to));
@@ -164,7 +163,7 @@ pub(super) fn plan_card_order(runs: &[&HostList]) {
         !c.writes_stay() && c.offset_in(from as u64).is_some() && c.left(from as u64) >= len as u64
     };
     let key = |c: &Arc<crate::memory::shadow::Shadow>| Arc::as_ptr(c) as usize;
-    let mut plan: std::collections::HashMap<usize, Planned> = std::collections::HashMap::new();
+    let mut plan: FastMap<usize, Planned> = FastMap::default();
     let mut reads: Vec<usize> = Vec::new();
     let mut writes: Vec<usize> = Vec::new();
     fn take(reads: &mut Vec<usize>, writes: &mut Vec<usize>, from: &[usize], to: usize) -> bool {

@@ -830,7 +830,7 @@ impl Host {
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::AskOnce);
         crate::diag::vm_calls::set(crate::diag::vm_calls::SubmissionPhase::AskOnce);
         {
-            let mut spans: std::collections::HashMap<usize, (usize, usize)> = std::collections::HashMap::new();
+            let mut spans: FastMap<usize, (usize, usize)> = FastMap::default();
             for list in runs {
                 for step in &list.deferred().copies {
                     if let Step::Refresh(shadow, address, len, _) = step
