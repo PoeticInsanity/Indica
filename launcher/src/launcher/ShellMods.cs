@@ -348,7 +348,9 @@ internal sealed partial class Shell {
         foreach (string path in paths.Select(Files.Full)) {
             string name = Path.GetFileName(path);
             if (!File.Exists(path) || !Mods.ValidName(name)) { refuse(name,Mods.Scripts(new[]{path}) ? "modsAsi" : "modsNotDll"); continue; }
-            var kind = Mods.KindOf(path);
+            DllKind kind;
+            try { kind = Mods.KindOf(path); }
+            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused.Add(T("modsRefusal",name,Files.Reason(e))); continue; }
             if (kind == DllKind.Narrow || kind == DllKind.Wrong) refuse(name,kind == DllKind.Narrow ? "modsNarrow" : "modsBroken");
             else if (kind == DllKind.Hook && Preferences.HookPath(path)) hooks.Add(path);
             else mods.Add(path);
@@ -358,20 +360,33 @@ internal sealed partial class Shell {
         var same = mods.Where(p => File.Exists(dest(p)) && !Files.Names.Equals(p,dest(p))).Select(Path.GetFileName).ToList();
         Action add = delegate {
             var g = ModsGame;
+            var names = new List<string>();
             if (mods.Count > 0) { Files.NoLinks(folder); Directory.CreateDirectory(folder); }
-            foreach (string path in mods) {
-                string to = dest(path);
-                if (!Files.Names.Equals(path,to)) { if (File.Exists(to)) SetAside(to); File.Copy(path,to); }
-                Mods.Toggle(ModList(g),Path.GetFileName(path),true);
-            }
-            foreach (string path in hooks) Mods.ToggleHook(HookList(g),HooksOff(g),path,true);
-            ModsChanged();
-            var names = mods.Concat(hooks).Select(Path.GetFileName).ToList();
+            try {
+                foreach (string path in mods) {
+                    string name = Path.GetFileName(path);
+                    try { CopyMod(path,dest(path)); }
+                    catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; refused.Add(T("modsRefusal",name,Files.Reason(e))); continue; }
+                    Mods.Toggle(ModList(g),name,true); names.Add(name);
+                }
+                foreach (string path in hooks) { Mods.ToggleHook(HookList(g),HooksOff(g),path,true); names.Add(Path.GetFileName(path)); }
+            } finally { ModsChanged(); }
             if (names.Count > 0) Say(names.Count == 1 ? T("modsAdded",names[0]) : T("modsAddedMany",names.Count));
             if (refused.Count > 0) Toast(T("modsNotAdded"),String.Join("\n",refused),"error");
         };
         if (same.Count == 0) { add(); return; }
         Ask(T("modsReplaceTitle",locale.Listed(same.ToArray())),T("modsReplaceBody"),T("modsReplace"),add);
+    }
+    void CopyMod(string path,string to) {
+        if (Files.Names.Equals(path,to)) return;
+        string made = Files.Unique(Path.GetDirectoryName(to));
+        try { File.Copy(path,made); PutMod(made,to); }
+        finally { File.Delete(made); }
+    }
+    void PutMod(string from,string to) {
+        string old = File.Exists(to) ? SetAside(to) : null;
+        try { Files.Publish(from,to); }
+        catch { if (old != null) File.Move(old,to); throw; }
     }
     void RemoveMod(GameEntry g,ModEntry mod) {
         if (playing) return;
@@ -387,16 +402,17 @@ internal sealed partial class Shell {
             ModsChanged();
         });
     }
-    void SetAside(string path) {
+    string SetAside(string path) {
         Directory.CreateDirectory(RemovedFolder);
         string dest = Path.Combine(RemovedFolder,Path.GetFileName(path));
         if (File.Exists(dest)) dest = Path.Combine(RemovedFolder,Path.GetFileNameWithoutExtension(path) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".dll");
         File.Move(path,dest);
+        return dest;
     }
     void RestoreMod(ModFile file) {
         if (demo || playing) return;
         string dest = Path.Combine(ModsFolder,file.Name);
-        Action back = delegate { if (File.Exists(dest)) SetAside(dest); File.Move(file.Path,dest); ModsChanged(); };
+        Action back = delegate { PutMod(file.Path,dest); ModsChanged(); };
         if (File.Exists(dest)) Ask(T("modsReplaceTitle",file.Name),T("modsReplaceBody"),T("modsReplace"),back); else back();
     }
     void OpenModsFolder() {

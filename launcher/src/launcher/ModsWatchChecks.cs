@@ -94,6 +94,19 @@ internal sealed partial class Shell {
         NeedMods(File.ReadAllBytes(Path.Combine(ModsFolder,"lights.dll")).SequenceEqual(newer) && File.ReadAllBytes(Path.Combine(RemovedFolder,"lights.dll")).SequenceEqual(ModFilesChecks.Mod)
             && ModList(game).SequenceEqual(new[]{"lights.dll","first.dll"}),scope + ": the earlier file goes to the removed mods, the order stays");
 
+        string held = made("lights.dll",ModFilesChecks.Mod);
+        int removed = Directory.GetFiles(RemovedFolder).Length;
+        toastHost.Children.Clear();
+        AddMods(new[]{ held, made("late.dll",ModFilesChecks.Mod) });
+        using (File.Open(held,FileMode.Open,FileAccess.ReadWrite,FileShare.None)) Answer(T("modsReplace"));
+        NeedMods(File.ReadAllBytes(Path.Combine(ModsFolder,"lights.dll")).SequenceEqual(newer) && Directory.GetFiles(RemovedFolder).Length == removed && Directory.GetFiles(ModsFolder,".coroq-*").Length == 0,
+            scope + ": a copy that fails leaves the mod in place");
+        settingsTail.GetAwaiter().GetResult();
+        NeedMods(ModList(game).SequenceEqual(new[]{"lights.dll","first.dll","late.dll"}) && File.ReadAllText(Path.Combine(home,"settings")).Contains("late.dll") && toggle("late.dll") != null,
+            scope + ": the others are added, saved and shown");
+        NeedMods(LogicalTexts(toastHost).Any(s => s.StartsWith(T("modsRefusal","lights.dll",""),StringComparison.Ordinal)),scope + ": the one that was not added is named");
+        RemoveMod(game,entry("late.dll")); Answer(T("modsRemove").TrimEnd('…'));
+
         RemoveMod(game,entry("first.dll")); Answer(T("modsRemove").TrimEnd('…'));
         NeedMods(!File.Exists(first) && File.Exists(Path.Combine(RemovedFolder,"first.dll")) && !ModList(game).Contains("first.dll"),scope + ": removed, nothing deleted");
         RestoreMod(RemovedMods().Single(m => m.Name == "first.dll"));
