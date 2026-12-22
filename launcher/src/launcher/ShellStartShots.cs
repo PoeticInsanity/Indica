@@ -13,16 +13,19 @@ internal sealed partial class Shell {
     static readonly string[] SavesShots = {"details-saves","details-saves-menu","details-saves-restore","details-saves-delete","details-saves-replace","details-saves-refused","details-saves-empty",
         "details-profiles","details-profile-new","details-profile-switch","details-start-points","details-start-open","details-start-save"};
     static readonly string[] ForeignShots = {"details-saves-foreign","details-foreign-ask","details-foreign-strip"};
+    static readonly string[] LibraryShots = {"library-add","empty-library","drop","ask-remove"};
     bool demoSavesEmpty;
 
     partial void StartShots(List<string> names) {
         names.AddRange(ModShots);
         names.AddRange(SavesShots); names.AddRange(ForeignShots); names.Add(ScreenshotsShot);
+        names.AddRange(LibraryShots);
     }
     partial void StartShot(string shot,bool drawn) {
         if (drawn) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); }
         if (ModShots.Contains(shot)) ModShot(shot,drawn);
         if (SavesShots.Contains(shot) || ForeignShots.Contains(shot) || shot == ScreenshotsShot) SaveShot(shot,drawn);
+        if (LibraryShots.Contains(shot)) LibraryShot(shot,drawn);
     }
     void ModShot(string shot,bool drawn) {
         if (!drawn) {
@@ -65,5 +68,15 @@ internal sealed partial class Shell {
     void SavesShot(string shot) {}
     void ForeignShot(string shot) {}
     void ScreenshotsShotTaken(string shot) {}
+    void LibraryShot(string shot,bool drawn) {
+        if (!drawn) {
+            page = "library";
+            if (shot == "empty-library") { prefs.library.Clear(); current = null; }
+            return;
+        }
+        if (shot == "library-add") AddGamesDialog();
+        if (shot == "drop") DropOverlay(true);
+        if (shot == "ask-remove") Remove(prefs.library[0]);
+    }
 }
 }

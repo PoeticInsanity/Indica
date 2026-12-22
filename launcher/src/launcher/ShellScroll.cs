@@ -21,11 +21,6 @@ internal sealed partial class Shell {
         internal readonly Stopwatch Clock = new Stopwatch();
         internal EventHandler Step;
     }
-    ScrollViewer KeptScroll(UIElement content,string key) {
-        var scroll = Scroll(content);
-        KeepScroll(scroll,key);
-        return scroll;
-    }
     ScrollViewer PageScroller(ScrollViewer scroll) {
         Glide(scroll);
         pageScroll = scroll;

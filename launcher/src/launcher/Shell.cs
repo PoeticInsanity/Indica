@@ -116,11 +116,11 @@ internal sealed partial class Shell : Window {
         if (prefs.startPage == "recent" && Library.Recent(prefs.library) != null) { current = Library.Recent(prefs.library); page = "details"; }
         if (!demo && FirstRun) page = "setup";
         AllowDrop = !demo && Product.Enabled("COROQ_LAUNCHER_DROP");
-        DragEnter += (s,e) => { if (!working && e.Data.GetDataPresent(DataFormats.FileDrop)) DropOverlay(true); };
+        DragEnter += (s,e) => { if (TakesDrops && e.Data.GetDataPresent(DataFormats.FileDrop)) DropOverlay(true); };
         DragLeave += (s,e) => DropOverlay(false);
-        DragOver += (s,e) => { e.Effects = !working && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
+        DragOver += (s,e) => { e.Effects = TakesDrops && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; e.Handled = true; };
         Drop += (s,e) => { DropOverlay(false); Guard(delegate {
-            if (working || demo) return;
+            if (!TakesDrops || demo) return;
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (paths == null || paths.Length == 0) throw new Problem("selectExe");
             string kind = DropKind;
@@ -1003,23 +1003,6 @@ internal sealed partial class Shell : Window {
         return null;
     }
 
-    Border dropLayer;
-    void DropOverlay(bool show) {
-        if (overlay == null) return;
-        if (!show) { if (dropLayer != null) overlay.Children.Remove(dropLayer); dropLayer = null; return; }
-        if (dropLayer != null) return;
-        var frame = new Grid { Margin = new Thickness(20) };
-        frame.Children.Add(new Plate { Stroke = P("AccentLine"), StrokeThickness = 2, Dashes = new DoubleCollection { 6, 5 }, Role = "dialog" });
-        var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var tile = IconTile("\uE896","Accent",72); tile.HorizontalAlignment = HorizontalAlignment.Center;
-        center.Children.Add(tile);
-        var t = Heading(T(DropKind == "mods" ? "modsDropTitle" : "dropTitle"),PageTitleSize,P("Ink")); t.Margin = new Thickness(0,18,0,6); t.HorizontalAlignment = HorizontalAlignment.Center; center.Children.Add(t);
-        var d = Text(T(DropKind == "mods" ? "modsDropHint" : "dropHint"),14,P("Muted")); d.HorizontalAlignment = HorizontalAlignment.Center; d.TextAlignment = TextAlignment.Center; center.Children.Add(d);
-        frame.Children.Add(center);
-        dropLayer = new Border { Background = P("Shade"), Child = frame, IsHitTestVisible = false };
-        overlay.Children.Add(dropLayer);
-        Motion.Enter(dropLayer,0,0,160);
-    }
     internal void FolderWarnings() {
         var message = Text(prefs.ProfileIssue.Text(locale) + "\n" + T("folderProfileOff"),13,P("Muted"));
         Toast(T("settings"),null,"error",sticky:true,content:message);
@@ -1083,68 +1066,6 @@ internal sealed partial class Shell : Window {
         return "Session: the launch stopped on an error: " + System.Text.RegularExpressions.Regex.Replace(words ?? "",@"\s*[\r\n]+\s*"," ").Trim();
     }
 
-    GameEntry AddGame(string path) {
-        var game = Installation.Select(path); GameFolder.Apart(game.Root,prefs);
-        var existing = Library.Find(prefs,game.Image);
-        if (GameFolder.Enabled) existing = TakeStale(game,existing);
-        if (existing != null) return existing;
-        if (prefs.library.Count >= Library.Limit) throw new Problem("libraryFull");
-        var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, preload = prefs.preload, console = prefs.console,
-            fullWanted = CompleteChosen };
-        try { entry.title = GamePackage.Read(game.Root).Title; } catch (Problem) {}
-        prefs.library.Add(entry);
-        gamesTaken++;
-        return entry;
-    }
-    void AddGames(IEnumerable<string> paths) {
-        GameEntry last = null; var errors = new List<string>(); int added = 0, before = prefs.library.Count;
-        gamesTaken = 0; libraryTidied = false;
-        foreach (var path in paths) {
-            try { last = AddGame(path); }
-            catch (Exception ex) { if (ex is OutOfMemoryException) throw; errors.Add(Path.GetFileName(path.TrimEnd('\\')) + " · " + locale.Error(ex)); }
-        }
-        added = GameFolder.Enabled ? gamesTaken : prefs.library.Count - before;
-        if (added > 0 || libraryTidied) Persist();
-        query = ""; page = "library"; Draw();
-        if (added > 0) Toast(T("added",added),added == 1 && last != null ? last.Title : null,"success");
-        else if (last != null) Toast(T("alreadyAdded"),last.Title,"info");
-        if (errors.Count > 0) Toast(T("notAdded"),String.Join("\n",errors.Take(3)),"error");
-    }
-    void AddGamesDialog() {
-        if (demo) return;
-        if (page == "setup") { SetupPickFolder(); return; }
-        string folder = FolderPicker.Show(this,T("chooseFolder"),PickerStart());
-        if (folder == null) return;
-        try { Installation.Select(folder); }
-        catch (Problem p) {
-            if (p.Message == "ambiguous") { AddExeDialog(p.Args.Length > 0 && p.Args[0] is string ? (string)p.Args[0] : folder); return; }
-        }
-        AddGames(new[]{folder});
-    }
-    async void FindGames() {
-        if (demo || working) return;
-        var known = prefs.library.Select(g => g.path).ToList();
-        List<string> found = null;
-        working = true; SetBusy(true,T("findGamesBusy"));
-        try {
-            found = await Task.Run(() => GameSearch.Find().Where(folder => {
-                try {
-                    var game = Installation.Select(folder);
-                    return !known.Any(k => Files.Names.Equals(k,game.Image));
-                } catch (Exception e) { if (e is Problem || e is IOException || e is UnauthorizedAccessException || GameFolder.Expected(e)) return false; throw; }
-            }).ToList());
-        } finally { working = false; SetBusy(false,null); }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Library: game search found " + found.Count + " new game folder(s)");
-        if (found.Count == 0) { Toast(T("findGamesNone"),T("findGamesNoneHint"),"info"); return; }
-        AddGames(found);
-    }
-    void AddExeDialog(string start) {
-        if (demo) return;
-        var d = new OpenFileDialog { Filter = T("execFilter") + " (*.exe)|*.exe", CheckFileExists = true, Title = T("chooseExe"), Multiselect = true };
-        if (start == null) start = Library.LastFolder(prefs.library);
-        if (start != null && Directory.Exists(start)) d.InitialDirectory = start;
-        if (d.ShowDialog(this) == true) AddGames(d.FileNames);
-    }
     internal void OpenArgument(string path) {
         if (page == "setup") LeaveSetup();
         Guard(delegate {

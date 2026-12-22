@@ -56,12 +56,6 @@ internal sealed partial class Shell {
         scene.Children.Add(new Viewbox { Child = canvas, Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Right });
         return scene;
     }
-    Border IconTile(string glyph,string tone,double size = 40) {
-        Brush ink = P(tone == "Accent" ? "AccentLine" : tone);
-        Brush soft = tone == "Accent" ? P("AccentSoft") : tone == "Danger" ? P("DangerSoft") : tone == "Amber" ? P("AmberSoft") : tone == "Teal" ? P("TealSoft") : P("Deep");
-        var icon = Glyph(glyph,Math.Round(size * 0.46),ink); icon.HorizontalAlignment = HorizontalAlignment.Center;
-        return new Border { Width = size, Height = size, Background = soft, Child = icon, CornerRadius = Theme.Round(size >= 48 ? "panel" : "icon") };
-    }
     Border KeyCap(string keys,bool onArt = false) {
         return new Border { Background = onArt ? Palette.Solid(Colors.Black,0.25) : P("Edge"),
             Padding = new Thickness(7,0,7,0), Height = 22, VerticalAlignment = VerticalAlignment.Center, CornerRadius = Theme.Round("key"),

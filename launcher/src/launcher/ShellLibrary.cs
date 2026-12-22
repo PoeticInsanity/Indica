@@ -33,7 +33,7 @@ internal sealed partial class Shell {
     FrameworkElement LibraryPage() {
         libraryFeature = null; libraryGrid = null;
         if (!SearchShown) query = "";
-        if (prefs.library.Count == 0) return KeptScroll(EmptyLibrary(),"library");
+        if (prefs.library.Count == 0) return EmptyLibrary();
         var body = new StackPanel();
         bool alone = prefs.library.Count == 1;
         AddPageFileNotice(body);
@@ -189,46 +189,6 @@ internal sealed partial class Shell {
 
     FrameworkElement NoMatches() {
         return Nothing(T("noMatches"),T("noMatchesHint"),Btn(T("clearSearch"),delegate { search.Text = ""; }));
-    }
-    FrameworkElement EmptyLibrary() {
-        var body = Page();
-        AddPageFileNotice(body);
-        var hero = new Grid { MinHeight = Math.Max(420,view.Height - TopBarHeight - 160) };
-        var center = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 640 };
-        var logo = Theme.Logo(96,P("Copper")); logo.HorizontalAlignment = HorizontalAlignment.Center;
-        center.Children.Add(logo);
-        var word = Theme.Logotype(22,P("Ink"),Cyrillic ? Theme.DisplayPlain : null); word.HorizontalAlignment = HorizontalAlignment.Center; word.Margin = new Thickness(0,14,0,0);
-        center.Children.Add(word);
-        var title = Heading(T("emptyTitle"),PageTitleSize,P("Ink")); title.HorizontalAlignment = HorizontalAlignment.Center; title.Margin = new Thickness(0,28,0,8);
-        title.TextAlignment = TextAlignment.Center;
-        center.Children.Add(title);
-        var hint = Text(T("emptyHint"),15,P("Muted")); hint.TextAlignment = TextAlignment.Center; hint.HorizontalAlignment = HorizontalAlignment.Center; hint.MaxWidth = 520;
-        center.Children.Add(hint);
-        var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,32,0,0) };
-        var add = Btn(T("chooseFolder"),AddGamesDialog,"Primary","\uE8B7"); add.MinHeight = 44; add.Padding = new Thickness(24,0,24,0);
-        actions.Children.Add(add);
-        var find = Btn(T("findGames"),FindGames,"Button","\uE721"); find.MinHeight = 44; find.Margin = new Thickness(12,0,0,0);
-        actions.Children.Add(find);
-        var exe = Btn(T("chooseExe"),delegate { AddExeDialog(null); },"Ghost"); exe.MinHeight = 44; exe.Margin = new Thickness(12,0,0,0);
-        actions.Children.Add(exe);
-        center.Children.Add(actions);
-        var zone = new Grid { Height = 112, Margin = new Thickness(0,32,0,0), MinWidth = 560 };
-        zone.Children.Add(new Border { CornerRadius = Theme.Round("panel"), Background = P("Field"), Opacity = 0.6 });
-        zone.Children.Add(new Plate { Stroke = P("EdgeStrong"), StrokeThickness = 1, Dashes = new DoubleCollection { 6, 4 }, Role = "panel" });
-        var zoneText = Text(T("dropFolder"),14,P("Muted"),500); zoneText.HorizontalAlignment = HorizontalAlignment.Center;
-        zone.Children.Add(zoneText);
-        center.Children.Add(zone);
-        var file = News;
-        var release = file == null || file.releases == null ? null : file.releases.FirstOrDefault(r => r.version == Product.Version) ?? file.releases.FirstOrDefault();
-        if (release != null) {
-            var notes = LinkBtn(T("whatsNewEyebrow","v" + release.version),delegate { Go("news"); });
-            notes.HorizontalAlignment = HorizontalAlignment.Center; notes.Margin = new Thickness(0,24,0,0);
-            center.Children.Add(notes);
-        }
-        hero.Children.Add(center);
-        body.Children.Add(hero);
-        Motion.Enter(center,16);
-        return body;
     }
     Art ArtFor(GameEntry g) {
         Art a;

@@ -62,15 +62,6 @@ internal sealed partial class Shell {
         var note = Text(reason,13,P("Amber")); note.Margin = new Thickness(0,6,0,0);
         return note;
     }
-    Button LinkBtn(string caption,Action act) {
-        var words = new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center }; Kit.SetCenterText(words,true);
-        var link = new Button { Style = S("Ghost"), Content = words, Foreground = P("AccentLine"), FontSize = 13, FontWeight = FontWeights.SemiBold, MinHeight = 24, Padding = new Thickness(0),
-            HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.Transparent };
-        Kit.SetWash(link,null);
-        link.Click += delegate { Guard(act); };
-        AutomationProperties.SetName(link,caption);
-        return link;
-    }
 
     internal static readonly string[] WorldKeys = {"draw_distance","crowd_density","traffic_density"};
     internal static readonly string[] SliderKeys = {"render_scale","upscaler_sharpening","draw_distance","crowd_density","traffic_density","gamma",
