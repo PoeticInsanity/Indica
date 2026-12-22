@@ -763,6 +763,10 @@ fn room_ahead(wanted: room::Wanted) -> bool {
         && room::to_make(wanted, None).is_ok()
 }
 
+fn keeps(automatic: &Option<auto::Automatic>, kept: &Made, asked: &Made) -> bool {
+    kept.differs_in_size_only(asked) && automatic.as_ref().is_some_and(|automatic| automatic.serves(kept.scale))
+}
+
 fn fresh_dispatch(serial: u64, last: u64) -> bool {
     serial != 0 && serial != last
 }
@@ -1127,6 +1131,7 @@ struct Making {
     order: Order,
     worker: maker::Making,
     wanted: bool,
+    kept: bool,
 }
 
 struct State {
@@ -1138,7 +1143,7 @@ struct State {
     resolved: Option<Resolved>,
     live: Option<Set>,
     next: Option<Set>,
-    spare: Option<Set>,
+    kept: Vec<Set>,
     refused: Option<Made>,
     gone: Option<Gone>,
     making: Option<Making>,
@@ -1180,14 +1185,15 @@ enum Step {
 fn next_step(
     asked: Made,
     passes: u32,
-    [live, spare, refused]: [Option<Made>; 3],
+    [live, refused]: [Option<Made>; 2],
+    kept: bool,
     next: Option<(Made, u32)>,
     making: bool,
 ) -> Step {
     if live == Some(asked) || (live.is_some() && refused == Some(asked)) {
         return Step::Stay;
     }
-    if spare == Some(asked) {
+    if kept {
         return Step::Return;
     }
     match next.filter(|(made, _)| *made == asked) {
@@ -1218,7 +1224,7 @@ impl State {
             resolved: None,
             live: None,
             next: None,
-            spare: None,
+            kept: Vec::new(),
             refused: None,
             gone: None,
             making: None,
@@ -1278,9 +1284,10 @@ impl State {
     }
 
     fn retire_all(&mut self) {
-        for set in [self.live.take(), self.next.take(), self.spare.take()] {
+        for set in [self.live.take(), self.next.take()] {
             self.let_go(set);
         }
+        self.let_kept_go();
         if let Some(resolved) = self.resolved.take() {
             self.retire(Box::new(resolved));
         }
@@ -1293,7 +1300,7 @@ impl State {
     }
 
     fn holds_a_model(&self) -> bool {
-        self.live.is_some() || self.next.is_some() || self.spare.is_some() || self.making.is_some()
+        self.live.is_some() || self.next.is_some() || !self.kept.is_empty() || self.making.is_some()
     }
 
     fn abandon(&mut self) {
@@ -1325,8 +1332,11 @@ impl State {
         } else if !waits && self.quiet.may_load(now) {
             let passes = self.budget.allowed(asked);
             let whole = self.live.as_ref().is_some_and(|live| live.made == made && live.passes() >= passes);
-            if !whole && room_ahead(made.wanted(passes)) {
+            if whole || room_ahead(made.wanted(passes)) {
                 self.make(made, passes, asked, tuning);
+            }
+            if whole && self.making.is_none() {
+                self.keep_another(made, tuning);
             }
         }
         if self.making.is_none() && !self.live.as_ref().is_some_and(|live| live.used) {
@@ -1334,13 +1344,35 @@ impl State {
         }
     }
 
+    fn keep_another(&mut self, made: Made, tuning: &Tuning) {
+        let Some(automatic) = &self.automatic else { return };
+        let there = |scale: f32| self.kept.iter().any(|kept| kept.made.scale == scale);
+        let Some(scale) = automatic.others().into_iter().find(|&scale| !there(scale)) else { return };
+        let other = Made { scale, work: work_size(made.size, scale), ..made };
+        if room_ahead(other.wanted(1)) {
+            self.start(other, tuning, Part::Set, true);
+        }
+    }
+
     fn let_unused_go(&mut self) -> bool {
-        let unused = [self.live.take_if(|live| !live.used), self.next.take(), self.spare.take()];
-        let any = self.is_wanted() || unused.iter().any(Option::is_some);
+        let unused = [self.live.take_if(|live| !live.used), self.next.take()];
+        let any = self.let_kept_go() || self.is_wanted() || unused.iter().any(Option::is_some);
         for set in unused {
             self.let_go(set);
         }
         self.abandon();
+        any
+    }
+
+    fn let_kept_go(&mut self) -> bool {
+        let making = self.making.as_mut().filter(|making| making.wanted && making.kept);
+        let any = making.is_some() || !self.kept.is_empty();
+        if let Some(making) = making {
+            making.wanted = false;
+        }
+        for set in std::mem::take(&mut self.kept) {
+            self.let_go(Some(set));
+        }
         any
     }
 
@@ -1356,7 +1388,6 @@ impl State {
         let Some(mut automatic) = self.automatic.take() else { return };
         let live = self.live.as_ref().map(|live| (live.made, live.passes()));
         let running = live.map(|(made, _)| made.scale);
-        let kept = self.spare.as_ref().map(|spare| spare.made.scale);
         let mut crowded = false;
         automatic.presented(evaluated, running, |scale| {
             let beside = || {
@@ -1364,13 +1395,13 @@ impl State {
                     room_for_both(Made { work: work_size(size, scale), scale, ..made }.wanted(passes))
                 })
             };
-            let way = auto::way(scale, running, kept, beside);
+            let kept: Vec<f32> = self.kept.iter().map(|kept| kept.made.scale).collect();
+            let way = auto::way(scale, running, &kept, beside);
             crowded = way == auto::Way::KeptSizeFirst;
             way == auto::Way::Open
         });
         if crowded {
-            let spare = self.spare.take();
-            self.let_go(spare);
+            self.let_kept_go();
         }
         self.automatic = Some(automatic);
     }
@@ -1381,9 +1412,11 @@ impl State {
         let finished = self.reap();
         let frame = crate::submission::frame::current();
         let (level, memory) = (card::level(), figures());
-        if level != card::CALM || !memory.is_some_and(|f| f.used <= f.optional_target()) {
-            let spare = self.spare.take();
-            self.let_go(spare);
+        if tight() && self.let_kept_go() {
+            tracing::info!(
+                "DLSS 5 neural rendering (automatic): the sizes kept beside the running one give their memory back, the \
+                 card or Windows is getting short of it"
+            );
         }
         let level = if self.budget.settling(frame, finished) { card::CALM } else { level };
         let running = self.live.is_some() || self.next.is_some() || self.gone.is_some() || self.is_wanted();
@@ -1468,18 +1501,20 @@ impl State {
         if self.live.as_ref().is_some_and(|live| live.made.size != made.size) {
             self.retire_all();
         }
-        if self.automatic.is_none() || self.spare.as_ref().is_some_and(|spare| !spare.made.differs_in_size_only(&made)) {
-            let spare = self.spare.take();
-            self.let_go(spare);
+        let stale: Vec<Set> = self.kept.extract_if(.., |kept| !keeps(&self.automatic, &kept.made, &made)).collect();
+        for set in stale {
+            self.let_go(Some(set));
         }
         self.refused = self.refused.filter(|refused| *refused == made);
-        if self.making.as_ref().is_some_and(|making| making.order.part == Part::Set && making.order.made != made) {
-            self.abandon();
+        if let Some(making) = self.making.as_mut().filter(|making| making.order.part == Part::Set) {
+            let asked = making.order.made == made;
+            making.kept &= !asked;
+            making.wanted &= asked || (making.kept && keeps(&self.automatic, &making.order.made, &made));
         }
-        let made_of = |set: &Option<Set>| set.as_ref().map(|set| set.made);
-        let known = [made_of(&self.live), made_of(&self.spare), self.refused];
+        let known = [self.live.as_ref().map(|live| live.made), self.refused];
+        let kept = self.kept.iter().position(|kept| kept.made == made);
         let next = self.next.as_ref().map(|next| (next.made, next.passes()));
-        match next_step(made, passes, known, next, self.making.is_some()) {
+        match next_step(made, passes, known, kept.is_some(), next, self.making.is_some()) {
             Step::Stay => {
                 self.wait = None;
                 let next = self.next.take();
@@ -1491,8 +1526,9 @@ impl State {
                 }
             }
             Step::Return => {
-                if let Some(spare) = self.spare.take() {
-                    self.show(spare);
+                if let Some(at) = kept {
+                    let kept = self.kept.swap_remove(at);
+                    self.show(kept);
                 }
             }
             Step::Wait => {}
@@ -1536,9 +1572,9 @@ impl State {
                 "DLSS 5 neural rendering: no room for this size beside the running one, which goes first: the frames \
                  are shown as they are until the other is made"
             );
-            let (live, spare) = (self.live.take(), self.spare.take());
+            let live = self.live.take();
             self.let_go(live);
-            self.let_go(spare);
+            self.let_kept_go();
             (self.gone, self.gap) = (running, true);
             return;
         }
@@ -1553,7 +1589,7 @@ impl State {
                 wait.since.elapsed().as_secs_f32()
             );
         }
-        self.start(made, tuning, Part::Set);
+        self.start(made, tuning, Part::Set, false);
     }
 
     fn grow(&mut self, Lacking { made, have, ping }: Lacking, passes: u32, asked: u32, tuning: &Tuning) {
@@ -1564,17 +1600,18 @@ impl State {
             self.budget.limit(asked, affordable);
         }
         if affordable > have {
-            self.start(made, tuning, Part::Pass { nth: have + 1, asked, ping });
+            self.start(made, tuning, Part::Pass { nth: have + 1, asked, ping }, false);
         }
     }
 
-    fn start(&mut self, made: Made, tuning: &Tuning, part: Part) {
+    fn start(&mut self, made: Made, tuning: &Tuning, part: Part, kept: bool) {
         let order = Order { made, tuning: made.tuning(tuning), part, shader: self.pass.is_none() };
-        self.making = Some(Making { order, worker: maker::start(order), wanted: true });
+        self.making = Some(Making { order, worker: maker::start(order), wanted: true, kept });
     }
 
     fn collect(&mut self) {
-        let Some(Making { order, worker, wanted }) = self.making.take_if(|making| making.worker.ended()) else { return };
+        let Some(ended) = self.making.take_if(|making| making.worker.ended()) else { return };
+        let Making { order, worker, wanted, kept } = ended;
         let done = worker.take().unwrap_or_else(|| Err("its loading ended in an error".to_owned()));
         if !wanted {
             drop(done);
@@ -1584,7 +1621,14 @@ impl State {
             return;
         }
         match (done, order.part) {
-            (Ok(done), _) => self.receive(order, done),
+            (Ok(done), _) => self.receive(order, done, kept),
+            (Err(why), Part::Set) if kept => {
+                tracing::info!(
+                    model = format_args!("{}x{}", order.made.work[0], order.made.work[1]),
+                    "DLSS 5 neural rendering (automatic): this size is not kept beside the running one: {why}"
+                );
+                self.quiet.gave_way(Instant::now());
+            }
             (Err(why), Part::Set) => self.refuse(order.made, why),
             (Err(why), Part::Pass { nth, asked, .. }) if why != runtime::UPDATE => {
                 tracing::warn!(passes = nth - 1, "DLSS 5 neural rendering: a further pass was not made: {why}");
@@ -1594,7 +1638,7 @@ impl State {
         }
     }
 
-    fn receive(&mut self, order: Order, done: maker::Done) {
+    fn receive(&mut self, order: Order, done: maker::Done, kept: bool) {
         let maker::Done { shader, piece, took } = done;
         self.pass = shader.or(self.pass.take());
         FEATURES.fetch_add(1, Relaxed);
@@ -1606,8 +1650,12 @@ impl State {
             Piece::Set(set) => {
                 held(&pressure::PRESSURE).measured(order.made.work, took.model);
                 room::loaded(order.made.wanted(1), took.committed);
-                let before = self.next.replace(set);
-                self.let_go(before);
+                if kept {
+                    self.kept.push(set);
+                } else {
+                    let before = self.next.replace(set);
+                    self.let_go(before);
+                }
             }
             Piece::Pass(feature, ping) => {
                 let of = |set: &Option<Set>| set.as_ref().is_some_and(|set| set.made == order.made);
@@ -1680,9 +1728,11 @@ impl State {
         );
         self.gone = None;
         let before = self.live.replace(set);
-        let kept = self.automatic.is_some() && before.as_ref().is_some_and(|set| set.made.differs_in_size_only(&made));
-        let gone = if kept { std::mem::replace(&mut self.spare, before) } else { before };
-        self.let_go(gone);
+        if before.as_ref().is_some_and(|before| keeps(&self.automatic, &before.made, &made)) {
+            self.kept.extend(before);
+        } else {
+            self.let_go(before);
+        }
         self.gap = true;
     }
 
@@ -2538,21 +2588,21 @@ mod tests {
     fn the_running_feature_stays_until_the_next_one_is_whole() {
         let (full, half) = (Some(made(1.0)), Some(made(0.5)));
         let next = |passes| Some((made(0.5), passes));
-        let step = |next, making| next_step(made(0.5), 2, [full, None, None], next, making);
+        let step = |next, making| next_step(made(0.5), 2, [full, None], false, next, making);
         assert_eq!(step(None, false), Step::Begin);
         assert_eq!(step(None, true), Step::Wait);
         assert_eq!(step(next(1), false), Step::Grow);
         assert_eq!(step(next(1), true), Step::Wait);
         assert_eq!(step(next(2), false), Step::Show);
         assert_eq!(step(next(2), true), Step::Show, "whatever is still being loaded");
-        let other = |making| next_step(made(0.75), 2, [full, None, None], next(2), making);
+        let other = |making| next_step(made(0.75), 2, [full, None], false, next(2), making);
         assert_eq!(other(false), Step::Begin, "another size was asked since");
         assert_eq!(other(true), Step::Wait, "one is loaded at a time");
-        assert_eq!(next_step(made(1.0), 2, [full, None, None], next(2), true), Step::Stay);
-        assert_eq!(next_step(made(0.5), 1, [None, None, None], next(1), false), Step::Show);
-        assert_eq!(next_step(made(0.5), 1, [full, half, None], None, true), Step::Return);
-        assert_eq!(next_step(made(0.5), 1, [full, None, half], None, false), Step::Stay, "it was refused beside this one");
-        assert_eq!(next_step(made(0.5), 1, [None, None, half], None, false), Step::Begin);
+        assert_eq!(next_step(made(1.0), 2, [full, None], false, next(2), true), Step::Stay);
+        assert_eq!(next_step(made(0.5), 1, [None, None], false, next(1), false), Step::Show);
+        assert_eq!(next_step(made(0.5), 1, [full, None], true, None, true), Step::Return);
+        assert_eq!(next_step(made(0.5), 1, [full, half], false, None, false), Step::Stay, "it was refused beside this one");
+        assert_eq!(next_step(made(0.5), 1, [None, half], false, None, false), Step::Begin);
     }
 
     struct Rig {
@@ -2616,7 +2666,7 @@ mod tests {
 
         fn ended(&mut self, made: Made, part: Part, done: Result<maker::Done, String>) {
             let order = Order { made, tuning: Tuning::DEFAULT, part, shader: false };
-            self.state().making = Some(Making { order, worker: maker::Worker::Here(done), wanted: true });
+            self.state().making = Some(Making { order, worker: maker::Worker::Here(done), wanted: true, kept: false });
         }
 
         fn loading(&mut self, made: Made, id: usize) {
@@ -2628,7 +2678,7 @@ mod tests {
             });
             let order = Order { made, tuning: Tuning::DEFAULT, part: Part::Set, shader: false };
             self.gate = Some(open);
-            self.state().making = Some(Making { order, worker: maker::Worker::Apart(thread), wanted: true });
+            self.state().making = Some(Making { order, worker: maker::Worker::Apart(thread), wanted: true, kept: false });
         }
 
         fn loaded(&mut self) {
@@ -2650,6 +2700,14 @@ mod tests {
 
         fn running(&self) -> Option<(f32, u32)> {
             self.state.as_ref()?.live.as_ref().map(|live| (live.made.scale, live.passes()))
+        }
+
+        fn to_keep(&mut self) {
+            self.state().making.as_mut().expect("a loading").kept = true;
+        }
+
+        fn kept(&self) -> Vec<f32> {
+            self.state.iter().flat_map(|state| &state.kept).map(|kept| kept.made.scale).collect()
         }
     }
 
@@ -2737,6 +2795,77 @@ mod tests {
         rig.loaded();
         rig.state().collect();
         assert_eq!(released(), [1, 3]);
+    }
+
+    #[test]
+    fn auto_goes_to_a_size_loaded_ahead_and_back_without_loading_one() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().automatic = Some(auto::Automatic::new(1.0));
+        for (scale, id) in [(0.75, 2), (0.5, 3)] {
+            rig.ended(made(scale), Part::Set, Rig::done(Piece::Set(rig.set(made(scale), id))));
+            rig.to_keep();
+            rig.ask(made(1.0), 1);
+        }
+        assert_eq!((rig.running(), rig.kept()), (Some((1.0, 1)), vec![0.75, 0.5]));
+        for (scale, beside) in [(0.75, [0.5, 1.0]), (0.5, [1.0, 0.75]), (0.75, [1.0, 0.5]), (1.0, [0.5, 0.75])] {
+            rig.ask(made(scale), 1);
+            assert_eq!((rig.running(), rig.kept()), (Some((scale, 1)), beside.to_vec()));
+            assert!(rig.state().making.is_none());
+        }
+        rig.card_reaches(1);
+        assert_eq!(released(), []);
+
+        assert!(rig.state().let_kept_go() && !rig.state().let_kept_go());
+        assert_eq!((rig.running(), rig.kept()), (Some((1.0, 1)), vec![]));
+        rig.card_reaches(2);
+        assert_eq!(released(), [3, 2]);
+    }
+
+    #[test]
+    fn a_size_loaded_to_be_kept_never_touches_the_running_one_unless_it_is_asked_for() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().automatic = Some(auto::Automatic::new(1.0));
+        rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
+        rig.to_keep();
+        rig.ask(made(1.0), 1);
+        assert_eq!((rig.running(), rig.state().refused), (Some((1.0, 1)), None));
+        assert!(!rig.state().quiet.may_load(Instant::now()), "nor is it tried again at the next look");
+
+        rig.loading(made(0.5), 2);
+        rig.to_keep();
+        rig.ask(made(1.0), 1);
+        assert!(rig.state().let_kept_go() && !rig.state().is_wanted());
+        rig.loaded();
+        rig.ask(made(1.0), 1);
+        assert_eq!((rig.kept(), released()), (vec![], vec![2]), "its memory was needed elsewhere meanwhile");
+
+        rig.loading(made(0.75), 3);
+        rig.to_keep();
+        rig.ask(made(0.75), 1);
+        assert!(!rig.state().let_kept_go() && rig.state().is_wanted(), "asked for, it is no longer one to be kept");
+        rig.loaded();
+        rig.ask(made(0.75), 1);
+        assert_eq!((rig.running(), rig.kept()), (Some((0.75, 1)), vec![1.0]));
+
+        rig.state().automatic = None;
+        rig.ask(made(0.75), 1);
+        rig.card_reaches(1);
+        assert_eq!((rig.kept(), released()), (vec![], vec![1]), "only Auto keeps others");
+    }
+
+    #[test]
+    fn auto_keeps_the_sizes_it_may_go_to_of_the_model_that_runs() {
+        let full = made(1.0);
+        let auto = |chosen| Some(auto::Automatic::new(chosen));
+        assert!(keeps(&auto(1.0), &made(0.5), &full) && keeps(&auto(1.0), &full, &made(0.5)));
+        assert!(!keeps(&None, &made(0.5), &full));
+        assert!(!keeps(&auto(0.5), &full, &made(0.5)), "over the player's choice");
+        assert!(!keeps(&auto(1.0), &made(0.25), &full), "under half");
+        assert!(!keeps(&auto(1.0), &Made { preset: 2, ..made(0.5) }, &full), "another model");
     }
 
     #[test]

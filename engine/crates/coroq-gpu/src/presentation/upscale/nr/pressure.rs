@@ -151,13 +151,14 @@ pub(super) struct Pressure {
     resumed: Option<u64>,
     card: Strain,
     level: Strain,
-    model: Option<([u32; 2], u64)>,
+    models: Vec<([u32; 2], u64)>,
 }
 
 pub(super) static PRESSURE: Mutex<Pressure> = Mutex::new(Pressure::NEW);
 
 impl Pressure {
-    const NEW: Self = Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW, model: None };
+    const NEW: Self =
+        Self { recovery: None, resumed: None, card: Strain::NEW, level: Strain::NEW, models: Vec::new() };
 
     pub(super) fn blocked(
         &mut self,
@@ -192,11 +193,12 @@ impl Pressure {
     }
 
     pub(super) fn measured(&mut self, work: [u32; 2], model: u64) {
-        self.model = Some((work, model));
+        self.models.retain(|(at, _)| *at != work);
+        self.models.push((work, model));
     }
 
     fn model_at(&self, work: [u32; 2]) -> u64 {
-        self.model.filter(|(at, _)| *at == work).map_or(0, |(_, model)| model)
+        self.models.iter().find(|(at, _)| *at == work).map_or(0, |(_, model)| *model)
     }
 
     pub(super) fn relent(&mut self) {

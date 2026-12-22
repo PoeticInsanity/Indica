@@ -71,6 +71,17 @@ impl Machine {
         SCALES.into_iter().rev().find(|&s| s > self.at && s <= self.chosen)
     }
 
+    fn serves(&self, scale: f32) -> bool {
+        scale == self.chosen || (SMALLEST..self.chosen).contains(&scale)
+    }
+
+    fn others(&self) -> Vec<f32> {
+        let far = |scale: f32| (scale - self.at).abs();
+        let mut sizes: Vec<f32> = SCALES.into_iter().filter(|&s| s != self.at && self.serves(s)).collect();
+        sizes.sort_by(|&a, &b| far(a).total_cmp(&far(b)).then(a.total_cmp(&b)));
+        sizes
+    }
+
     fn refused(&mut self, running: f32) {
         (self.at, self.since_up) = (running, None);
         self.wait = (self.wait * 2.0).min(LONGEST_WAIT);
@@ -148,10 +159,10 @@ pub(super) enum Way {
     Shut,
 }
 
-pub(super) fn way(to: f32, running: Option<f32>, kept: Option<f32>, room_for_both: impl FnOnce() -> bool) -> Way {
-    if kept == Some(to) || room_for_both() {
+pub(super) fn way(to: f32, running: Option<f32>, kept: &[f32], room_for_both: impl FnOnce() -> bool) -> Way {
+    if kept.contains(&to) || room_for_both() {
         Way::Open
-    } else if kept.is_some() {
+    } else if !kept.is_empty() {
         Way::KeptSizeFirst
     } else if running.is_some_and(|running| to < running) {
         Way::Open
@@ -183,6 +194,14 @@ impl Automatic {
 
     pub(super) fn scale(&mut self, chosen: f32) -> f32 {
         self.machine.scale(chosen)
+    }
+
+    pub(super) fn serves(&self, scale: f32) -> bool {
+        self.machine.serves(scale)
+    }
+
+    pub(super) fn others(&self) -> Vec<f32> {
+        self.machine.others()
     }
 
     pub(super) fn refused(&mut self, running: f32) {
@@ -358,31 +377,51 @@ mod tests {
 
     #[test]
     fn a_full_card_never_keeps_it_from_going_down_and_never_lets_it_go_up() {
-        fn run_full(m: &mut Machine, seconds: f32, figures: Option<Figures>, mut kept: Option<f32>) -> Vec<(f32, f32)> {
+        fn run_full(m: &mut Machine, seconds: f32, figures: Option<Figures>, mut kept: Vec<f32>) -> Vec<(f32, f32)> {
             let mut steps = Vec::new();
             for round in 1..=(seconds / HALF) as u32 {
                 let running = Some(m.at);
                 let mut crowded = false;
                 let step = m.round(HALF, running, figures, |to| {
-                    let way = way(to, running, kept, || false);
+                    let way = way(to, running, &kept, || false);
                     crowded = way == Way::KeptSizeFirst;
                     way == Way::Open
                 });
                 if crowded {
-                    kept = None;
+                    kept.clear();
                 }
                 steps.extend(step.map(|to| (round as f32 * HALF, to)));
             }
             steps
         }
         let mut m = Machine::new(1.0);
-        assert_eq!(run_full(&mut m, 60.0, heavy(), None), [(4.0, 0.75), (8.0, 0.5)]);
-        assert_eq!(run_full(&mut m, 60.0, light(), None), []);
+        assert_eq!(run_full(&mut m, 60.0, heavy(), vec![]), [(4.0, 0.75), (8.0, 0.5)]);
+        assert_eq!(run_full(&mut m, 60.0, light(), vec![]), []);
 
         let mut m = Machine::new(1.0);
         run(&mut m, 4.0, heavy());
-        assert_eq!(run_full(&mut m, 60.0, heavy(), Some(1.0)), [(4.5, 0.5)], "the size kept for later goes first");
-        assert_eq!(run_full(&mut m, 60.0, light(), Some(0.75)), [(8.0, 0.75)], "a size still there needs no room");
+        assert_eq!(run_full(&mut m, 60.0, heavy(), vec![1.0]), [(4.5, 0.5)], "the size kept for later goes first");
+        assert_eq!(run_full(&mut m, 60.0, light(), vec![0.75]), [(8.0, 0.75)], "a size still there needs no room");
+
+        let mut m = Machine::new(1.0);
+        assert_eq!(run_full(&mut m, 60.0, heavy(), vec![0.75, 0.5]), [(4.0, 0.75), (8.0, 0.5)], "nor do two");
+    }
+
+    #[test]
+    fn the_sizes_kept_are_those_it_may_go_to_the_nearest_first() {
+        let mut m = Machine::new(1.0);
+        assert_eq!(m.others(), [0.75, 0.5]);
+        run(&mut m, 4.0, heavy());
+        assert_eq!((m.at, m.others()), (0.75, vec![0.5, 1.0]), "the lower one of two as near");
+        run(&mut m, 4.0, heavy());
+        assert_eq!((m.at, m.others()), (0.5, vec![0.75, 1.0]));
+        assert_eq!(m.scale(0.75), 0.75);
+        assert_eq!(m.others(), [0.5]);
+        assert!(m.serves(0.75) && m.serves(0.5) && !m.serves(1.0) && !m.serves(0.25));
+        for own in [0.5, 0.25] {
+            assert_eq!(m.scale(own), own);
+            assert!(m.others().is_empty() && m.serves(own), "nothing under half, nor over the player's own");
+        }
     }
 
     #[test]
