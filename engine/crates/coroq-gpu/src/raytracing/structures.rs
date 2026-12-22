@@ -1566,6 +1566,11 @@ fn create_structure_buffer(size: u64, what: &'static str, backing: Backing) -> O
     }
 }
 
+pub(crate) fn reserves_blocks() -> Option<bool> {
+    ensure_rt_state()?;
+    Some(crate::memory::sparse::reserves(&crate::host::made()?.device, Class::Structures))
+}
+
 pub(crate) fn create_guest_allocation(size: u64, title: impl FnOnce(u64) -> u64) -> u64 {
     if ensure_rt_state().is_none() {
         return title(size);
@@ -5318,9 +5323,6 @@ fn report_positions(frames: f64, delta: &[u32]) {
 static PREVIOUS_COUNTS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 #[cfg(feature = "diagnostics")]
-static PREVIOUS_ALLOC_FAILURES: AtomicU64 = AtomicU64::new(0);
-
-#[cfg(feature = "diagnostics")]
 pub(crate) fn report(frames: f64) {
     let c: Vec<u64> = EVENTS.iter().map(|v| v.swap(0, Ordering::Relaxed)).collect();
     let pc: Vec<Vec<u64>> = PROGRAM_TALLY.iter().map(|p| p.iter().map(|v| v.swap(0, Ordering::Relaxed)).collect()).collect();
@@ -5590,8 +5592,7 @@ pub(crate) fn report(frames: f64) {
     {
         let (arena, arena_bytes, other, other_bytes) = tally_allocations();
         let mb = |b: u64| b as f64 / (1 << 20) as f64;
-        let failed = crate::raytracing::bvh::read_alloc_failures();
-        let failed_delta = failed.map(|n| n.saturating_sub(PREVIOUS_ALLOC_FAILURES.swap(n, Ordering::Relaxed)));
+        let without_room = crate::raytracing::bvh::read_alloc_failures();
         tracing::debug!(
             "  host ray tracing, the title's structure memory (host buffers named by their card address): blocks \
              alive, the arena's {arena} ({:.1} MB), the others' (top levels, cube, quad) {other} ({:.1} MB); per \
@@ -5599,9 +5600,9 @@ pub(crate) fn report(frames: f64) {
              builds and copies refused: the host's size larger than the range the title gave {:.2} (must be 0), at an \
              address in no range the title handed out {:.2}; frees of an address neither a range of the arena nor \
              a block {:.2}; structure buffers kept aside for meeting streamed memory's range {:.2}, met it when it \
-             was reserved {} (must be 0); the title's failed allocations {}; builds refused for their scratch in \
-             the title's buffer: none named {:.2}, not memory the card owns {:.2}, smaller than the host's need \
-             {:.2}, a host address not on 256 bytes {:.2} (all must be 0)",
+             was reserved {} (must be 0); the title's structures without room in its last frame {}; builds refused \
+             for their scratch in the title's buffer: none named {:.2}, not memory the card owns {:.2}, smaller than \
+             the host's need {:.2}, a host address not on 256 bytes {:.2} (all must be 0)",
             mb(arena_bytes),
             mb(other_bytes),
             per(EV_BLOCKS_MADE),
@@ -5612,10 +5613,7 @@ pub(crate) fn report(frames: f64) {
             per(EV_FREED_NEITHER),
             per(EV_ASIDE),
             OVERLAPS_AT_OPEN.load(Ordering::Relaxed),
-            match (failed, failed_delta) {
-                (Some(n), Some(d)) => format!("{:.2} per frame ({n} since the start)", d as f64 / frames),
-                _ => "not known for this build".to_owned(),
-            },
+            without_room.map_or_else(|| "not known for this build".to_owned(), |n| n.to_string()),
             per(EV_SCRATCH_NONE),
             per(EV_SCRATCH_NOT_OWNED),
             per(EV_SCRATCH_SHORT),

@@ -298,6 +298,12 @@ pub struct WaterSampleSlots {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct StructureSizes {
+    pub choose: GuestFunction,
+    pub arena: usize,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct VideoFrameDone {
     pub writeback: GuestFunction,
     pub no_textures_at: usize,
@@ -813,6 +819,7 @@ pub struct BuildHooks {
     pub bvh_free: Option<GuestFunction>,
     pub bvh_arena: Option<usize>,
     pub bvh_alloc_fail: Option<usize>,
+    pub bvh_sizes: Option<StructureSizes>,
     pub view_pool_free: Option<GuestFunction>,
     pub stream_band: Option<GuestFunction>,
     pub settings: Option<GuestSettingsManager>,
@@ -1223,6 +1230,14 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
     bvh_free: Some(GuestFunction { rva: 0xBF_AFB0, entry: &[0x56, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] }),
     bvh_arena: Some(0x842_0808),
     bvh_alloc_fail: Some(0x840_DB20),
+    bvh_sizes: Some(StructureSizes {
+        choose: GuestFunction {
+            rva: 0x325_E740,
+            entry: &[0x48, 0x83, 0xEC, 0x28, 0x83, 0xF9, 0x03],
+            rip_relative: &[],
+        },
+        arena: 0x842_07E0,
+    }),
     view_pool_free: Some(GuestFunction {
         rva: 0x4FB_0580,
         entry: &[0x48, 0x89, 0xC8, 0x48, 0x2B, 0x05, 0x5E, 0x6F, 0x63, 0x02],

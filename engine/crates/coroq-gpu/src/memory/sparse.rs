@@ -200,6 +200,10 @@ fn tier(device: &ID3D12Device) -> i32 {
     tier
 }
 
+pub(crate) fn reserves(device: &ID3D12Device, class: Class) -> bool {
+    tier(device) >= class.tier()
+}
+
 fn geometry_on_copy_queue() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
@@ -286,7 +290,7 @@ impl Sparse {
             });
             return None;
         }
-        if tier(&host.device) < class.tier() || chunk == 0 || !chunk.is_multiple_of(TILE) {
+        if !reserves(&host.device, class) || chunk == 0 || !chunk.is_multiple_of(TILE) {
             return None;
         }
         let width = round_up_to_chunk(size, chunk)?;

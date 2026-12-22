@@ -133,6 +133,35 @@ pub fn now_hooked(console_prebuild: usize) {
     );
 }
 
+const SERIES_X_ARENA: u64 = 500 << 20;
+
+const WHOLE_ARENA_CARD: u64 = 9 << 30;
+
+fn arena_for(title: u64, reserved: bool, card: u64) -> u64 {
+    if reserved || card >= WHOLE_ARENA_CARD { title.max(SERIES_X_ARENA) } else { title }
+}
+
+fn arena_widened(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+pub fn structure_arena(title: u64) -> u64 {
+    if !arena_widened(std::env::var("COROQ_RT_STRUCTURE_ROOM").ok().as_deref()) {
+        tracing::info!(mb = title >> 20, "host ray tracing: the title's own room for its structures (COROQ_RT_STRUCTURE_ROOM=0)");
+        return title;
+    }
+    let Some(reserved) = super::structures::reserves_blocks() else { return title };
+    let bytes = arena_for(title, reserved, crate::memory::ballast::effective_size());
+    tracing::info!(
+        title_mb = title >> 20,
+        mb = bytes >> 20,
+        "host ray tracing: the title's room for its structures, never less than in Series X; {} \
+         (COROQ_RT_STRUCTURE_ROOM=0: the title's own)",
+        if reserved { "only what is used takes card memory" } else { "all of it takes card memory" }
+    );
+    bytes
+}
+
 static ARENA_POINTER_AT: AtomicUsize = AtomicUsize::new(0);
 
 static ALLOC_FAILURES_AT: AtomicUsize = AtomicUsize::new(0);
@@ -169,7 +198,7 @@ pub(crate) fn read_alloc_failures() -> Option<u64> {
     Some(read_guest::<u64>(at)?.max(read_guest::<u64>(at + 8)?))
 }
 
-static ALLOC_FAILURES_SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static MOST_WITHOUT_ROOM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static ALLOC_FAILURES_READ_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 const ALLOC_FAILURES_EVERY_MS: u64 = 5_000;
@@ -184,14 +213,11 @@ pub(crate) fn note_alloc_failures() {
         return;
     }
     let Some(failed) = read_alloc_failures() else { return };
-    let said = ALLOC_FAILURES_SAID.swap(failed, Ordering::Relaxed);
-    if failed > said {
+    if failed > MOST_WITHOUT_ROOM.fetch_max(failed, Ordering::Relaxed) {
         tracing::info!(
             failed,
-            new = failed - said,
-            "host ray tracing: the title's structure memory allocations failed {failed} times since the start ({} \
-             since the last line); each leaves a structure out of the scene",
-            failed - said
+            "host ray tracing: {failed} structures of the title found no room in one frame, the most seen so far; each \
+             is left out of the scene its rays run through"
         );
     }
 }
@@ -279,4 +305,40 @@ pub(crate) fn timing_line(by: &[(String, (u64, u64, u64))], frames: f64) {
 
 pub(crate) fn skip_binning(hash: &str, compute: bool, memory: bool, structures: bool, heap: bool, enabled: bool) -> bool {
     enabled && compute && memory && !structures && !heap && hash == "6d7fe7745ab9c6d8"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MB: u64 = 1 << 20;
+    const SERIES_S: u64 = 250 * MB;
+    const SERIES_X: u64 = 500 * MB;
+    const TOP_QUALITY: u64 = 700 * MB;
+
+    #[test]
+    fn both_consoles_have_the_same_room_for_the_structures_of_their_rays() {
+        for card in [6_144, 8_188, 10_053, 12_282, 24_564].map(|mb: u64| mb * MB) {
+            assert_eq!(arena_for(SERIES_S, true, card), SERIES_X);
+            assert_eq!(arena_for(SERIES_X, true, card), SERIES_X);
+            assert_eq!(arena_for(TOP_QUALITY, true, card), TOP_QUALITY);
+        }
+    }
+
+    #[test]
+    fn a_card_that_holds_the_whole_room_gets_the_larger_one_from_10_gb() {
+        assert_eq!(arena_for(SERIES_S, false, 6_144 * MB), SERIES_S);
+        assert_eq!(arena_for(SERIES_S, false, 8_188 * MB), SERIES_S);
+        assert_eq!(arena_for(SERIES_S, false, 10_053 * MB), SERIES_X);
+        assert_eq!(arena_for(SERIES_X, false, 8_188 * MB), SERIES_X);
+        assert_eq!(arena_for(TOP_QUALITY, false, 8_188 * MB), TOP_QUALITY);
+    }
+
+    #[test]
+    fn the_title_s_own_room_comes_back_with_the_switch() {
+        assert!(arena_widened(None));
+        assert!(arena_widened(Some("1")));
+        assert!(!arena_widened(Some("0")));
+        assert!(!arena_widened(Some(" 0 ")));
+    }
 }

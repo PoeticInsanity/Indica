@@ -203,6 +203,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   sizes the last rays of a form that was not known could be lost, since a card takes no more than 65,535 groups at once.
   All of them now run in parts (`COROQ_INDIRECT_SPLIT_RAY_FORMS=0`: as before). With ray tracing off, all of them are left
   out, no longer that form alone (`COROQ_RT_ABSENT_WALKS=run`: none).
+- **Ray tracing:** The game keeps the structures its rays run through in a room of 250 MB on Series S, and on Series X
+  when their quality is Low, against 500 MB elsewhere. When the room is full, it leaves structures out, others at each
+  frame, and far buildings can blink in reflections. It now has 500 MB everywhere. Only what is used takes card memory
+  (`COROQ_RT_STRUCTURE_ROOM=0`: the game's own room, as before).
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is

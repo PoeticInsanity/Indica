@@ -41,6 +41,7 @@ pub(crate) mod screen_fx;
 pub(crate) mod small_constants;
 pub(crate) mod spin_fixes;
 mod stream_pool;
+mod structure_room;
 pub(crate) mod subrender;
 #[cfg(test)]
 mod title_image;
@@ -1436,6 +1437,9 @@ pub fn bvh_memory(blake3_hex: &str, base: usize) -> bool {
                 return false;
             }
         }
+    }
+    if let Some(sizes) = hooks.and_then(|h| h.bvh_sizes) {
+        structure_room::install(&sizes, base);
     }
     true
 }
