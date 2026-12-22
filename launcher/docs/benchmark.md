@@ -2,144 +2,145 @@
 
 `Docs / Benchmark and results`
 
-Measure a game on this PC with the built-in benchmarking tool, then read and compare the results.
+Everything the launcher measures is on the **Performance** tab of a game's page: the figures of a running game, the benchmark and its runs, two runs side by side, and the past sessions.
 
-**On this page:** [The built-in benchmark](#the-built-in-benchmark) · [Start a run](#start-a-run) · [The three measures](#the-three-measures) · [During the run](#during-the-run) · [Results](#results) · [Captures](#captures) · [Environment](#environment) · [Note](#note) · [Past runs](#past-runs) · [Your results stay on this PC](#your-results-stay-on-this-pc) · [When a run stops](#when-a-run-stops)
+**On this page:** [Live](#live) · [The benchmark](#the-benchmark) · [Start a run](#start-a-run) · [During the run](#during-the-run) · [Runs](#runs) · [A run](#a-run) · [Frame pacing](#frame-pacing) · [Compare two runs](#compare-two-runs) · [Compare settings](#compare-settings) · [Captures](#captures) · [Sessions](#sessions) · [Your results stay on this PC](#your-results-stay-on-this-pc) · [When a run stops](#when-a-run-stops)
 
-## The built-in benchmark
+## Live
 
-**Benchmark**, beside **Play** on a game's page, starts the game with the built-in benchmark for one launch. The last result shows under the button.
+**Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. The part that holds the frame rate back is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
 
-Made by enzo_frnt and its team (GPL-3.0 license), adapted for Coroq. A scripted camera flies six zones, at noon then at 22:00, the same on every PC: Island road, Downtown, Coast, Port road, House and Fast drive. Each run starts a new game straight into the open world: no save is used, and yours are never read. At the end the game closes by itself and the results open in the launcher.
+The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it.
 
-Before a first run:
+## The benchmark
 
-- Prepare the game's shaders first, from the game's page: a run measures the game, not its shaders. **Essential** is enough.
+Made by enzo_frnt and its team (GPL-3.0 license), adapted for Coroq. A scripted camera flies six zones, at noon then at 22:00, the same on every PC: Island road, Downtown, Coast, Port road, House and Fast drive. Each run starts a new game straight into the open world: no save is used, and yours are never read. At the end the game closes by itself and the run opens on the tab.
+
+Prepare the game's shaders first. A run started before they are ready counts the stutters of the shaders built on the way: the launcher says so, offers to prepare them and then start by itself, and marks a run started anyway. A marked run is never compared with prepared ones.
 
 ## Start a run
 
+**Run the benchmark**, on the **Performance** tab, opens the choices.
+
 | Setting | Choices | What it does |
 | --- | --- | --- |
-| **Warm-up pass** | off by default | one unmeasured lap first: steadier results. Without it, as in the original benchmark, two runs can differ by up to 3 % |
-| **Settings** | **Yours**, **Graphics card**, **Processor** | the game's settings during the run, below |
-| **Runs** | 1, 2, 3, 4, 5, 10 | the route flown that many times in the same game; the result gives the mean and the spread |
-| **Compare settings** | **Compare** | 2 to 4 configurations, each in a game of its own |
-| **Pure measure (no performance panel)** | on or off | nothing is drawn over the measured pictures; the progress stays in the launcher |
-| **Note** | free text | an overclock, an undervolt, what ran beside the game |
+| **Settings** | **Yours**, **Card at its limit**, **Processor at its limit** | the game's settings during the run, below |
+| **Runs** | 1, 2, 3, 4, 5, 10 | the route flown that many times in the same game; the series gives the mean and the spread |
+| **Lap first** | off by default | one unmeasured lap first: steadier results. Without it, two runs can differ by up to 3 % |
+| **No panel** | on or off | nothing is drawn over the measured pictures; the progress stays in the launcher |
+| **Note** | free text, 500 characters | an overclock, an undervolt, what ran beside the game |
 
-The card gives the run's duration, from this PC's earlier runs once there are some. It warns when other programs use more than 15 % of the processor: close them first. **Start the benchmark** launches the game.
-
-## The three measures
+The duration comes from this PC's earlier runs once there are some. A line warns when other programs use more than 15 % of the processor: close them first.
 
 | Settings | What the run uses |
 | --- | --- |
 | **Yours** | the game's settings as you set them |
-| **Graphics card** | the same on every PC: native 4K, ray tracing where the card has it, no upscaler, no frame cap |
-| **Processor** | the same on every PC: 1280×720, the upscaler in Performance (DLSS on an RTX card, FSR otherwise), ray tracing off, no frame cap |
+| **Card at its limit** | the same on every PC: native 4K, ray tracing where the card has it, no upscaler, no frame rate limit |
+| **Processor at its limit** | the same on every PC: 1280 × 720, the upscaler in Performance (DLSS on an RTX card, FSR otherwise), ray tracing off, no frame rate limit |
 
-**Graphics card** and **Processor** run in Series X, without frame generation, with Reflex off, from a copy of your settings: yours are back for the next game. Their results read "Standard benchmark: Graphics card" (or Processor) and never replace the result under the button.
+**Card at its limit** and **Processor at its limit** run in Series X, without frame generation, with Reflex off, from a copy of your settings: yours are back for the next game.
 
 ## During the run
 
 > [!WARNING]
 > Do not open a menu or switch windows: a faded screen stops the run.
 
-- The launcher shows the zone and the time left; so does the game, unless the measure is pure.
+- **Runs** shows the run at its top: the zones done and the one in progress, the time left, the frames rendered now and those over 100 ms. The game shows its progress too, unless **No panel** is on.
+- When the game waits for something the benchmark cannot do, an amber line says what, with **Switch to the game**.
 - Your mods and script hooks are set aside for the run and back for the next game. Programs that inject themselves on their own (a trainer, an overlay, a ScriptHook started apart) stay: close them before. See [Mods](mods.md).
 - **Stop the game** ends the run. In a series, finished runs are kept and the one in progress is dropped.
 
-## Results
+## Runs
+
+**Runs** lists the runs of this PC, the newest first, with a graph of the runs that share the newest one's settings.
+
+- Runs of one day with the same settings, card and driver are grouped, with their mean and spread. An amber sign marks a group whose runs differ too much for the mean to say anything.
+- A series, a comparison of settings and the sweeps of the [command line](cli.md) and of AI agents are groups too. Click a group's title to open it.
+- Tick two runs, then **Compare the two**.
+- Interrupted runs stay hidden until **Show interrupted**.
+- The menu beside **Run the benchmark** exports every run (CSV) and opens their folder.
+
+## A run
 
 | Figure | Meaning |
 | --- | --- |
-| **Average FPS** | all the measured frames |
-| **1% low** | the frame rate of the slowest 1 % of frames |
-| Frames over 100 ms | the hitches you see, with the longest |
-| **Average of the zones** | the mean of the zones' figures |
-| p95, p99 | frame times, in ms |
+| **Rendered** | the frames the game itself rendered, a second |
+| **Displayed** | with frame generation, the pictures shown a second |
+| **Pacing** | with frame generation, how evenly they came, [below](#frame-pacing) |
+| **1% low**, **0.1% low** | the frame rate of the slowest frames |
+| **Frames over 100 ms** | the hitches you see, with the longest |
 
-FPS and frame times count the game's own frames only. With frame generation, the pictures shown a second come apart: "Pictures shown with frame generation". **Shaders: ready**, or how many the driver compiled during the run.
+Under **Rendered**, the change from the previous run with the same settings, card and driver, or "same as the last run" when it is smaller than the difference between two identical runs (1 % after an unmeasured lap, 3 % without it).
 
-A table gives each zone: **Average FPS**, p95, p99, frames over 100 ms and its frame times. Under the figures:
+**Frame times** draws every zone, with its frame rate and what held it back: the graphics card, the processor, a memory or the frame rate limit. Point at the curve to read it. **Settings** and **Conditions** say what the run was measured with: route, version, driver, card clock, video memory peak, other programs, power plan. The clock is read on NVIDIA cards only; what cannot be read is left out.
 
-- the change since the last comparable run (same settings, card and driver), "within the noise" when smaller than the spread of identical runs, or what differs from the previous run;
-- in amber, a driver still busy or other programs over 15 % of the processor during the run: run it again.
+A line warns when the shaders were not ready, when some were built during the run, or when the driver or other programs were busy: run it again.
 
-Buttons: **Open the run folder**, **Copy the summary**, **Past runs**. Each run keeps its files in `%APPDATA%\Coroq\benchmarks\<date>`.
+The p95 and p99 frame times are in the copied summary and in the export.
 
-### Series
+**Copy the summary** and **Open the run folder** are in the run's menu. The note is under the run and can be changed at any time; a series or a comparison has one note for all its runs.
 
-With **Runs** above 1, the result is the mean of the complete runs ± standard deviation, followed by each run.
+## Frame pacing
 
-### Compare settings
+With frame generation, a high displayed rate says little if the pictures come two by two. The run therefore says how evenly they came, as a percentage.
 
-1. Click **Compare** on the benchmark's card. The first column, **Current**, is your settings: the reference.
-2. **Add** up to three configurations: upscaling and its mode, frame generation and its generator, ray tracing, **Output resolution**.
+- The pictures are read in groups: one rendered frame and the pictures generated before it. For each place in the group, the launcher takes the median gap to the picture before.
+- The percentage is the smallest of these gaps against the largest: 100 % when all are equal.
+- Pictures that come less than half a step after the one before are **stuck together**: the screen hardly shows the first one.
+- The figure is in amber under 75 %, or when 15 % of the pictures or more are stuck together.
+
+The smallest and the largest of these gaps stand under the figure.
+
+> [!NOTE]
+> The times are those at which the pictures are handed to Windows for display. The driver and the screen can still move them a little. No figure when too few pictures were generated, or when the generator presents its pictures itself (FSR, XeSS): their times are then not known.
+
+## Compare two runs
+
+**Compare** puts two complete runs side by side, A and B, with the change of each figure, in points for the pacing: green or red when it is real, gray when it is smaller than the difference between two identical runs. Below, what differs (settings, driver, version, note), then each zone.
+
+When both runs have captures of the same places, they follow in pairs. **Compare blind** shows two of them, left and right in a random order, and asks which one you prefer; the settings show after the answer. Votes are kept with the two runs, and Compare counts them.
+
+## Compare settings
+
+1. **Compare settings…**, on **Compare**, takes 2 to 4 configurations. The first one is your settings.
+2. For each, choose the upscaling, frame generation, ray tracing and output resolution.
 3. **Zones**: **2 zones**, enough to rank settings, or all of them.
 4. **Start the comparison**. The launcher restarts the game for each configuration.
-5. **Settings compared** ranks them on the frames the game renders; "≈" marks less than 2 %, within the noise. With frame generation, the pictures shown are beside them.
-6. **Apply this one** writes a configuration to the game's settings. Until then, yours do not change.
+5. The result ranks them on the frames the game renders; the pictures shown with frame generation are beside them.
+6. **Apply** writes a configuration to the game's settings. Until then, yours do not change.
 
 ## Captures
 
-On the first measured pass of each zone, the engine takes a capture a quarter into the flight (noon) and three quarters into it (night): the same spot on every PC and in every version.
+On the first measured pass of each zone, the engine takes a capture a quarter into the flight (noon) and three quarters into it (night): the same spot on every PC and in every version. A click enlarges one; **Open in the viewer** passes it to Windows.
 
-- The results show a row per zone, with the game's time under each capture. A click enlarges it; Esc closes it; **Open in the viewer** passes it to Windows.
-- **Compare**, in the history, puts the captures of two runs side by side, zone by zone; an empty side reads "No capture".
-- They stay in the run's folder (`shots\`), never go into a report, and are never cleaned up by the launcher.
+They stay in the run's folder (`shots\`), never go into a report, and are never cleaned up by the launcher.
 
-## Environment
+## Sessions
 
-Read before and during the game, never asked; what cannot be read is left out.
-
-| Line | Content |
-| --- | --- |
-| **GPU clocks at idle** | core and memory clocks just before the game |
-| **GPU clocks under load** | over the measured flights: median, with the lowest and highest |
-| **Power plan** | Balanced, High performance, Ultimate Performance, Power saver or Other; never the plan's name |
-| **Processes at start** | how many processes ran when the run began |
-
-> [!NOTE]
-> The clocks are read on NVIDIA cards only, through the driver's own library, which changes nothing on the card.
-
-## Note
-
-Up to 500 characters on 4 lines, written on the start card, under the results, or later from the history. A series or a comparison has one note for all its runs. It stays on this PC.
-
-## Past runs
-
-**Past runs** lists each run of this PC: date, version, console, settings, result (**Complete**, **Interrupted**, **Crash**) and duration.
-
-- **Hide interrupted** hides runs that did not finish.
-- **Compare**: tick two complete runs. The comparison gives the change, the settings that differ and the captures side by side.
-- **Trend** shows from two complete runs.
-- **Export (CSV)** writes the whole history.
-
-> [!NOTE]
-> The **Community** view, statistics by card family, is no longer shown: the launcher sends no results.
+**Sessions** lists the last games: when each one started, with which settings, how it ended and how long it lasted. **Log** opens the log of the running game, or of the last one.
 
 ## Your results stay on this PC
 
-Nothing is sent, not even automatically: the results, the captures and the note stay in the run's folder and in **Past runs**. To share a result, use **Export (CSV)**, or **Report an issue**, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message. See Your data.
+Nothing is sent, not even automatically. Each run keeps its files in `%APPDATA%\Coroq\benchmarks\<date>`. To share a result, use **Copy the summary**, **Export (CSV)**, or **Report an issue**, whose **Last benchmark run** part holds the run's logs and results, and attach the file yourself to your message.
 
 ## When a run stops
 
-The results say what happened, where (before the open world, during the warm-up, or in a zone) and what to do; when the benchmark stops a run, it also gives its code, for a report. Zones measured before the stop are shown for information only.
+The run says what happened, where (before the open world, during the unmeasured lap, or in a zone) and what to do; when the benchmark stops a run, it also gives its code, for a report. Zones measured before the stop are shown for information only.
 
 | Message | What to do |
 | --- | --- |
-| The game froze for … s: the benchmark lost its route and stopped the run. | run it again: what was prepared is kept, and the next run usually goes through. If it stops in the same zone again, this PC is too slow there: lower the graphics settings |
-| The game froze at a checkpoint: the benchmark refuses the run. | run it again |
-| The benchmark stopped the run. | follow the line under it: free disk space, or run it again; if it stops at the same place, save a report |
-| The engine could not stream the world fast enough …: the benchmark stopped the run. | a limit of the engine at that speed, most often on the fast drive, not a crash: run it again, or lower the graphics settings |
-| The benchmark module could not set itself up. | reinstall Coroq; if it happens again, save a report |
-| Game frozen: no picture for 12 s. / Flight stuck. / Route stuck. | the game was stopped: run it again; if it stops at the same place, save a report |
-| The game did not reach the open world in 5 minutes. | the same |
-| Run stopped before the end. | run it again for a complete result |
-| The run's pictures could not be read: no result. | run it again; if it happens again, save a report |
-| The game's save failed: its error screen covers the picture. | a program is probably watching the folder (sync, antivirus): exclude `%APPDATA%\Coroq\benchmarks`, then run it again |
-| The game closed before the end. | run it again and leave the game open: it closes by itself at the end |
-| The game stopped on an error. | save the error report that opens, then run it again |
-| Failed: the benchmark's hook could not start. | the hook did not load into the game within 90 s, or the engine refused it: close any program that injects itself into games (a trainer, an overlay, a ScriptHook started apart), then start the benchmark again. The details are in the run folder |
+| The game froze for … s: the benchmark lost its route and stopped the run | run it again: what was prepared is kept, and the next run usually goes through. If it stops in the same zone again, this PC is too slow there: lower the graphics settings |
+| The game froze at a checkpoint: the benchmark refuses the run | run it again |
+| The benchmark stopped the run | follow the line under it: free disk space, or run it again; if it stops at the same place, save a report |
+| The engine could not stream the world fast enough: the benchmark stopped the run | a limit of the engine at that speed, most often on the fast drive, not a crash: run it again, or lower the graphics settings |
+| The benchmark module could not set itself up | reinstall Coroq; if it happens again, save a report |
+| Game frozen: no picture for 12 s / Flight stuck / Route stuck | the game was stopped: run it again; if it stops at the same place, save a report |
+| The game did not reach the open world in 5 minutes | the same |
+| Run stopped before the end | run it again for a complete result |
+| The run's pictures could not be read: no result | run it again; if it happens again, save a report |
+| The game's save failed: its error screen covers the picture | a program is probably watching the folder (sync, antivirus): exclude `%APPDATA%\Coroq\benchmarks`, then run it again |
+| The game closed before the end | run it again and leave the game open: it closes by itself at the end |
+| The game stopped on an error | save the error report that opens, then run it again |
+| The benchmark's hook could not start | the hook did not load into the game within 90 s, or the engine refused it: close any program that injects itself into games (a trainer, an overlay, a ScriptHook started apart), then start the benchmark again. The details are in the run folder |
 
 For the report itself: [Logs and crash reports](crash-reports.md).
