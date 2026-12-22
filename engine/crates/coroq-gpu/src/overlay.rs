@@ -93,6 +93,10 @@ pub fn set_simple_top_center(enabled: bool) {
 
 static LARGE_RENDERED: AtomicBool = AtomicBool::new(false);
 
+pub fn set_large_figure(rendered: bool) {
+    LARGE_RENDERED.store(rendered, Ordering::Relaxed);
+}
+
 static BENCH_PLACE: AtomicUsize = AtomicUsize::new(0);
 
 pub fn set_bench_place(place: usize) {

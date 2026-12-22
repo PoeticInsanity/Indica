@@ -39,6 +39,7 @@ pub struct Profile {
     pub scale: u8,
     pub corner: usize,
     pub simple_top_center: bool,
+    pub large_rendered: bool,
     pub bench_place: usize,
     pub bench_full: bool,
     pub shader_badge: bool,
@@ -934,6 +935,7 @@ impl Default for Profile {
             simple_background: true,
             corner: 0,
             simple_top_center: false,
+            large_rendered: false,
             bench_place: 0,
             bench_full: false,
             shader_badge: true,
@@ -977,6 +979,8 @@ pub fn scale_step(percent: u16) -> u8 {
 }
 
 pub const CORNERS: [&str; 4] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+pub const LARGE_FIGURES: [&str; 2] = ["displayed", "rendered"];
 
 pub fn alert_mode(index: usize) -> coroq_gpu::overlay::advisor::Mode {
     use coroq_gpu::overlay::advisor::Mode;
@@ -1105,6 +1109,7 @@ pub(crate) fn parse_for(
                 }
                 ("overlay", "corner") => profile.corner = CORNERS.iter().position(|&s| s == value).unwrap_or(0),
                 ("overlay", "simple_top_center") => profile.simple_top_center = raw == "true",
+                ("overlay", "large_figure") => profile.large_rendered = value.eq_ignore_ascii_case(LARGE_FIGURES[1]),
                 ("overlay", "bench_position") => {
                     profile.bench_place = BENCH_PLACES.iter().position(|s| s.eq_ignore_ascii_case(value)).unwrap_or(0);
                 }
@@ -1159,6 +1164,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
             .collect::<Vec<_>>()
             .join(",")
     );
+    let large_figure = format!("large_figure = \"{}\"", LARGE_FIGURES[usize::from(p.large_rendered)]);
     let shader_badge = format!("shader_badge = {}", p.shader_badge);
     let alerts = format!("alerts = \"{}\"", alert_mode(p.alerts).word());
     let bench_position = format!(
@@ -1178,6 +1184,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
         view,
         opacity,
         hidden,
+        large_figure,
         shader_badge,
         alerts,
         bench_position,
@@ -1261,6 +1268,7 @@ pub(crate) fn write_for(old: &str, p: &Profile, enabled: bool) -> String {
                         | "view"
                         | "opacity"
                         | "hidden"
+                        | "large_figure"
                         | "shader_badge"
                         | "alerts"
                         | "bench_position"
@@ -1544,5 +1552,22 @@ mod flight_text_tests {
         let written = write("[pad]\nbumper_yaw = on\n", &on);
         assert_eq!(written.matches("bumper_yaw = ").count(), 1, "{written}");
         assert_eq!(parse(&written), on);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_large_figure_is_read_and_written_by_its_word() {
+        for (word, rendered) in [("rendered", true), ("Rendered", true), ("displayed", false), ("both", false)] {
+            assert_eq!(parse(&format!("[overlay]\nlarge_figure = \"{word}\"\n")).large_rendered, rendered, "{word}");
+        }
+        assert!(!parse("[overlay]\n").large_rendered);
+        let p = Profile { large_rendered: true, ..Profile::default() };
+        let text = write("[overlay]\nlarge_figure = \"displayed\"\nmine = 1\n", &p);
+        assert_eq!(text.matches("large_figure").count(), 1);
+        assert!(text.contains("mine = 1") && parse(&text) == p);
     }
 }
