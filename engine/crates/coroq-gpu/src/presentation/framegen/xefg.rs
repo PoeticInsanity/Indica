@@ -191,7 +191,7 @@ pub fn chosen() -> bool {
 }
 
 pub fn asked() -> bool {
-    super::swap_maker::asked() == super::swap_maker::Maker::Xess
+    super::swap_maker::takes_xess()
 }
 
 fn chosen_by(value: Option<&str>, chosen: bool) -> bool {

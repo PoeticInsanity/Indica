@@ -3,13 +3,14 @@
 
 use std::sync::OnceLock;
 
-use super::{dlssfg, unlocker, xefg};
+use super::{dlssfg, fsrswap, unlocker, xefg};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Maker {
     Engine,
     Streamline,
     Xess,
+    Amd,
 }
 
 impl Maker {
@@ -18,6 +19,7 @@ impl Maker {
             Maker::Engine => "the engine's own",
             Maker::Streamline => "NVIDIA Streamline's",
             Maker::Xess => "Intel XeSS's",
+            Maker::Amd => "AMD FidelityFX's",
         }
     }
 }
@@ -37,7 +39,9 @@ pub struct Start {
     pub generating: bool,
     pub warp: bool,
     pub streamline: bool,
+    pub fsr4: bool,
     pub xess_switch: Option<bool>,
+    pub fsr_switch: Option<bool>,
 }
 
 impl Start {
@@ -47,7 +51,9 @@ impl Start {
             generating,
             warp,
             streamline: false,
-            xess_switch: xess_switch(),
+            fsr4: false,
+            xess_switch: switch(&XESS_SWITCH, "COROQ_XESS_SWAPCHAIN"),
+            fsr_switch: switch(&FSR_SWITCH, "COROQ_FSR_SWAPCHAIN"),
         }
     }
 
@@ -72,6 +78,13 @@ impl Start {
                 None => {}
             }
         }
+        let fsr4 = self.fsr4 && self.generating && matches!(self.picked, Picked::Auto | Picked::Fsr);
+        match self.fsr_switch {
+            Some(true) => return (Maker::Amd, "COROQ_FSR_SWAPCHAIN=1"),
+            Some(false) if fsr4 => return (Maker::Engine, "COROQ_FSR_SWAPCHAIN=0"),
+            None if fsr4 => return (Maker::Amd, "FSR 4 frame generation is on at this start"),
+            _ => {}
+        }
         if self.generating {
             (Maker::Engine, "it presents the pictures DLSS and FSR generate")
         } else {
@@ -80,9 +93,11 @@ impl Start {
     }
 }
 
-fn xess_switch() -> Option<bool> {
-    static SWITCH: OnceLock<Option<bool>> = OnceLock::new();
-    *SWITCH.get_or_init(|| switch_of(std::env::var("COROQ_XESS_SWAPCHAIN").ok().as_deref()))
+static XESS_SWITCH: OnceLock<Option<bool>> = OnceLock::new();
+static FSR_SWITCH: OnceLock<Option<bool>> = OnceLock::new();
+
+fn switch(held: &OnceLock<Option<bool>>, name: &str) -> Option<bool> {
+    *held.get_or_init(|| switch_of(std::env::var(name).ok().as_deref()))
 }
 
 fn switch_of(value: Option<&str>) -> Option<bool> {
@@ -104,23 +119,36 @@ pub fn decide() {
 }
 
 fn start() -> Start {
-    START.get().copied().unwrap_or_default()
+    START.get().copied().unwrap_or_else(|| Start::of(Picked::Auto, false, false))
 }
 
-pub(crate) fn asked() -> Maker {
-    start().maker()
+fn on_this_card() -> Start {
+    let start = start();
+    Start {
+        fsr4: start.generating && fsrswap::card_generates_fsr4(),
+        ..start
+    }
+}
+
+pub(crate) fn takes_xess() -> bool {
+    start().maker() == Maker::Xess
+}
+
+pub(crate) fn takes_amd() -> bool {
+    on_this_card().maker() == Maker::Amd
 }
 
 pub fn waits_for_xess() -> bool {
-    asked() != Maker::Xess && Start::now(Picked::Xess).maker() == Maker::Xess
+    !takes_xess() && Start::now(Picked::Xess).maker() == Maker::Xess
 }
 
 pub(crate) fn made_by(maker: Maker) {
-    let (asked, why) = start().reasoned();
+    let (asked, why) = on_this_card().reasoned();
     if maker == asked {
         tracing::info!(
             target: "coroq_gpu::host",
-            "swap chain: {}: {why} (COROQ_XESS_SWAPCHAIN=1 makes Intel's at every start where XeSS is the generator)",
+            "swap chain: {}: {why} (COROQ_XESS_SWAPCHAIN=1 makes Intel's at every start where XeSS is the generator, \
+             COROQ_FSR_SWAPCHAIN=1 AMD's)",
             maker.words()
         );
     } else {
@@ -137,34 +165,40 @@ pub(crate) fn made_by(maker: Maker) {
 mod tests {
     use super::*;
 
-    const PICKS: [Picked; 4] = [Picked::Auto, Picked::Dlss, Picked::Fsr, Picked::Xess];
-    const SWITCHES: [Option<bool>; 3] = [None, Some(false), Some(true)];
+    const SWITCHES: [(Option<bool>, Option<bool>); 5] =
+        [(None, None), (Some(false), None), (Some(true), None), (None, Some(false)), (None, Some(true))];
 
     #[test]
-    fn xess_makes_the_swap_chain_where_it_is_the_generator_and_generation_is_on() {
-        let (ours, xess) = (Maker::Engine, Maker::Xess);
-        for (picked, off, on) in [
-            (Picked::Auto, [ours; 3], [ours; 3]),
-            (Picked::Dlss, [ours; 3], [ours; 3]),
-            (Picked::Fsr, [ours; 3], [ours; 3]),
-            (Picked::Xess, [ours, ours, xess], [xess, ours, xess]),
+    fn the_generator_generation_the_card_and_the_switches_name_one_maker() {
+        use Maker::{Amd as A, Engine as E, Xess as X};
+        for (picked, generating, other_card, rx_9000) in [
+            (Picked::Auto, false, [E, E, E, E, A], [E, E, E, E, A]),
+            (Picked::Auto, true, [E, E, E, E, A], [A, A, A, E, A]),
+            (Picked::Dlss, false, [E, E, E, E, A], [E, E, E, E, A]),
+            (Picked::Dlss, true, [E, E, E, E, A], [E, E, E, E, A]),
+            (Picked::Fsr, false, [E, E, E, E, A], [E, E, E, E, A]),
+            (Picked::Fsr, true, [E, E, E, E, A], [A, A, A, E, A]),
+            (Picked::Xess, false, [E, E, X, E, A], [E, E, X, E, A]),
+            (Picked::Xess, true, [X, E, X, X, X], [X, E, X, X, X]),
         ] {
-            for (generating, made) in [(false, off), (true, on)] {
-                let start = Start { picked, generating, ..Start::default() };
-                assert_eq!(SWITCHES.map(|xess_switch| Start { xess_switch, ..start }.maker()), made, "{picked:?} {generating}");
+            for (fsr4, made) in [(false, other_card), (true, rx_9000)] {
+                let start = Start { picked, generating, fsr4, ..Start::default() };
+                let makers = SWITCHES.map(|(xess_switch, fsr_switch)| Start { xess_switch, fsr_switch, ..start }.maker());
+                assert_eq!(makers, made, "{picked:?} {generating} {fsr4}");
+                let routed = SWITCHES.map(|(xess_switch, fsr_switch)| {
+                    Start { streamline: true, xess_switch, fsr_switch, ..start }.maker()
+                });
+                assert_eq!(routed, [Maker::Streamline; 5], "{picked:?} {generating} {fsr4}");
             }
         }
     }
 
     #[test]
-    fn frame_warp_and_the_route_of_rtx_20_and_30_leave_xess_no_swap_chain() {
-        for picked in PICKS {
-            for generating in [false, true] {
-                for xess_switch in SWITCHES {
-                    let start = Start { picked, generating, xess_switch, ..Start::default() };
-                    assert_eq!(Start { warp: true, ..start }.maker(), Maker::Engine);
-                    assert_eq!(Start { streamline: true, ..start }.maker(), Maker::Streamline);
-                }
+    fn frame_warp_leaves_xess_no_swap_chain() {
+        for generating in [false, true] {
+            for xess_switch in [None, Some(false), Some(true)] {
+                let start = Start { picked: Picked::Xess, generating, warp: true, xess_switch, ..Start::default() };
+                assert_eq!(start.maker(), Maker::Engine);
             }
         }
     }

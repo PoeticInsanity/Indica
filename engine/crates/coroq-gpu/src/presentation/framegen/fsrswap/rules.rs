@@ -1,14 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-pub fn switch_of(value: Option<&str>) -> Option<bool> {
-    match value.map(str::trim) {
-        Some("1" | "on") => Some(true),
-        Some("0" | "off") => Some(false),
-        _ => None,
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Plain {
     NotAsked,

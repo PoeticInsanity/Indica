@@ -43,27 +43,19 @@ const _: () = {
 const HELD_FRAMES: usize = 4;
 
 pub(crate) fn asked() -> bool {
-    static ASKED: OnceLock<bool> = OnceLock::new();
-    if let Some(&asked) = ASKED.get() {
-        return asked;
+    super::swap_maker::takes_amd()
+}
+
+pub(super) fn card_generates_fsr4() -> bool {
+    static FOUND: OnceLock<bool> = OnceLock::new();
+    if crate::host::host().is_none() {
+        return false;
     }
-    let switch = rules::switch_of(std::env::var("COROQ_FSR_SWAPCHAIN").ok().as_deref());
-    let asked = match switch {
-        Some(asked) => asked,
-        None if crate::host::host().is_none() => return false,
-        None => {
-            crate::host::vendor() == 0x1002
-                && ffx::prepare().is_ok()
-                && ffx::versions(ffx::CREATE_FRAMEGENERATION).iter().any(|o| o.number().is_some_and(|[major, ..]| major >= 4))
-        }
-    };
-    tracing::info!(
-        on = asked,
-        by_default = switch.is_none(),
-        "FSR frame generation: AMD's swap chain, by default on the cards with FSR 4's frame generation (RX 9000) \
-         (COROQ_FSR_SWAPCHAIN=0/1 decides)"
-    );
-    *ASKED.get_or_init(|| asked)
+    *FOUND.get_or_init(|| {
+        crate::host::vendor() == 0x1002
+            && ffx::prepare().is_ok()
+            && ffx::versions(ffx::CREATE_FRAMEGENERATION).iter().any(|o| o.number().is_some_and(|[major, ..]| major >= 4))
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -189,7 +181,7 @@ fn wrapped(
     Ok((
         presenting,
         format!(
-            "the swap chain is AMD's proxy (COROQ_FSR_SWAPCHAIN=1), version {running} (offered {names}); it generates and paces \
+            "the swap chain is AMD's proxy, version {running} (offered {names}); it generates and paces \
              FSR's frames, the layer's own presenting of them is off"
         ),
     ))

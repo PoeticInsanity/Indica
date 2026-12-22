@@ -1225,9 +1225,9 @@ impl Host {
                 }
                 (None, None) => plain_made()?,
             };
-            swap_maker::made_by(maker_of_chain);
             follow_buffers(made_with);
             let swap_chain = crate::presentation::framegen::fsrswap::wrap(swap_chain, &self.queues[crate::submission::queue::host_queues::GRAPHICS]);
+            swap_maker::made_by(if crate::presentation::framegen::fsrswap::taken() { Maker::Amd } else { maker_of_chain });
             exclusive::keep_alt_enter_off(hwnd, &maker, &factory, &swap_chain);
             crate::diag::screen_frames::watch(&swap_chain);
             tracing::info!(target: "coroq_gpu::host", "window: {}", super::adapter::display_line(hwnd, self.device.GetAdapterLuid()));
