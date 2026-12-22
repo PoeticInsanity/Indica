@@ -431,23 +431,31 @@ pub(super) fn commit(s: &mut State, why: &str) -> bool {
     if !s.menu.staged.waiting() {
         return true;
     }
+    let (picks, locked) = offered(s);
     let held = s.menu.staged.take();
-    let picks = held
-        .iter()
-        .copied()
-        .filter(|&(i, to)| {
-            s.opts[i].wanted != to
-                && model::reason(s, Item::Setting(i)).is_none()
-                && to.is_none_or(|k| model::locks::setting_choice(s, i, k).is_none())
-        })
-        .collect();
     let given = write(s, Change { picks, fields: Vec::new() }, why);
     if given {
         measure(s);
+        for (i, why) in locked {
+            tracing::info!("settings menu: {} left as it was: {why}", s.opts[i].def.key);
+            quality_change::choice(&s.opts[i], s.opts[i].wanted, Stage::Cancelled);
+            s.menu.note = Some(tell("fg.why.generator", &[&model::label(s, Item::Setting(i)), &why]));
+        }
     } else {
         s.menu.staged.restore(held);
     }
     given
+}
+
+pub(super) fn offered(s: &State) -> (Vec<(usize, Pick)>, Vec<(usize, String)>) {
+    let (mut picks, mut locked) = (Vec::new(), Vec::new());
+    for (i, to) in s.menu.staged.pending().filter(|&(i, to)| s.opts[i].wanted != to) {
+        match model::reason(s, Item::Setting(i)).or_else(|| model::locks::setting_choice(s, i, to?)) {
+            Some(why) => locked.push((i, why)),
+            None => picks.push((i, to)),
+        }
+    }
+    (picks, locked)
 }
 
 pub(super) fn discard(s: &mut State) {

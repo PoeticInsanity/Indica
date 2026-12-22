@@ -548,6 +548,25 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
 }
 
 #[test]
+fn the_choices_that_wait_are_judged_together() {
+    let _card = Shown::on(Tier::Rtx50);
+    let mut s = menu();
+    put(&mut s, "frame_generator", Some("fsr"));
+    let pick = |s: &State, key: &str, word: &str| {
+        let i = model::option(s, key).expect("a setting of that name");
+        (i, s.opts[i].def.choices.iter().position(|c| c.text == word))
+    };
+    let (dlss, fsr, four) =
+        (pick(&s, "frame_generator", "dlss"), pick(&s, "frame_generator", "fsr"), pick(&s, "frame_generation", "4x"));
+    pick::hold(&mut s, vec![dlss, four]);
+    assert_eq!(pick::offered(&s), (vec![dlss, four], Vec::new()));
+    pick::hold(&mut s, vec![fsr]);
+    let (given, locked) = pick::offered(&s);
+    assert!(given.is_empty() && matches!(&locked[..], [(i, why)] if *i == four.0 && why.contains("FSR")), "{given:?} {locked:?}");
+    pick::discard(&mut s);
+}
+
+#[test]
 fn the_internal_resolution_stays_in_sight_where_it_is_that_of_ultra_quality() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();
