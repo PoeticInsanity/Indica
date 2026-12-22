@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -105,6 +106,27 @@ internal sealed partial class Shell {
             }
         } finally { shell.Close(); }
     }
+    static void ContrastKeysChecks(string home,Action<bool,string> need) {
+        var before = Materials.Probe;
+        try {
+            foreach (var look in ContrastLooks) {
+                Materials.Probe = look.Value;
+                var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { hardware = Hardware.Sample() };
+                try {
+                    shell.page = "help"; shell.current = null; shell.LayPage(new Size(1280,800));
+                    var search = new TextBox { Style = shell.S("Search") };
+                    Kit.SetKeys(search,"Ctrl F"); shell.root.Children.Add(search);
+                    shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
+                    var filled = Below<Border>(shell.root).Where(b => b.Child is TextBlock && b.Visibility == Visibility.Visible && b.Background is SolidColorBrush && ((SolidColorBrush)b.Background).Color.A == 255).ToList();
+                    foreach (string key in new[]{ "F1","Ctrl F" }) need(filled.Any(b => ((TextBlock)b.Child).Text == key),look.Key + ": the key " + key + " drawn");
+                    foreach (var mark in filled.Concat(new[]{ shell.Count("3"), shell.Count("3",true) })) {
+                        var words = (TextBlock)mark.Child;
+                        need(PlayTint.Contrast(((SolidColorBrush)words.Foreground).Color,((SolidColorBrush)mark.Background).Color) >= 4.5,look.Key + ": \"" + words.Text + "\" read on its ground");
+                    }
+                } finally { shell.Close(); }
+            }
+        } finally { Materials.Probe = before; }
+    }
     internal static void HelpPageChecks(string root) {
         UiContext();
         Motion.Still = true;
@@ -145,8 +167,9 @@ internal sealed partial class Shell {
             } finally { OpenProbe = probe; shell.Close(); }
             ReportSheetChecks(home,code,need);
         }
+        ContrastKeysChecks(home,need);
         Console.WriteLine("helpPage: the last stops from the reports and the sessions, one line each, four at most; Help, What's new and the report's window in " + Locale.Codes.Length
-            + " languages, at 960 x 620 and 1600 x 1000, nothing cut; what is kept, masked and never sent is said");
+            + " languages, at 960 x 620 and 1600 x 1000, nothing cut; what is kept, masked and never sent is said; the keys and the counts are read in high contrast");
     }
 }
 }

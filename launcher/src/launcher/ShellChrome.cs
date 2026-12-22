@@ -71,7 +71,7 @@ internal sealed partial class Shell {
         Resources["CaptionInk"] = light ? P("Muted") : P("OnArtSoft");
         Resources["CaptionLit"] = light ? P("Ink") : P("OnArt");
         Resources["CaptionWash"] = light ? P("Hover") : Palette.Solid(pal["OnArt"],0.12);
-        Resources["CaptionPress"] = light ? P("Edge") : Palette.Solid(pal["OnArt"],0.18);
+        Resources["CaptionPress"] = light ? P("Track") : Palette.Solid(pal["OnArt"],0.18);
     }
     Button CaptionButton(string style,UIElement mark,string name,Action act) {
         var b = new Button { Style = S(style), Content = mark, Height = TopBarHeight, Width = CaptionWidth, ToolTip = name };

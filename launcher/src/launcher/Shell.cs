@@ -377,7 +377,7 @@ internal sealed partial class Shell : Window {
     Border Count(string text,bool asks = false) {
         var words = new TextBlock { Text = text, FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.tag.size"),
             Foreground = asks ? P("AccentLine") : P("Muted"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        var pill = new Border { CornerRadius = Theme.Round("tag"), Background = asks ? P("AccentSoft") : P("Edge"),
+        var pill = new Border { CornerRadius = Theme.Round("tag"), Background = asks ? P("AccentSoft") : P("Track"),
             Height = Tokens.Number("badge.count.height"), MinWidth = Tokens.Number("badge.count.minWidth"),
             Padding = new Thickness(Tokens.Number("badge.count.padding"),0,Tokens.Number("badge.count.padding"),0), VerticalAlignment = VerticalAlignment.Center,
             SnapsToDevicePixels = true, Child = words };

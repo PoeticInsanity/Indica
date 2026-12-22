@@ -57,7 +57,7 @@ internal sealed partial class Shell {
         return scene;
     }
     Border KeyCap(string keys,bool onArt = false) {
-        return new Border { Background = onArt ? Palette.Solid(Colors.Black,0.25) : P("Edge"),
+        return new Border { Background = onArt ? Palette.Solid(Colors.Black,0.25) : P("Track"),
             Padding = new Thickness(7,0,7,0), Height = 22, VerticalAlignment = VerticalAlignment.Center, CornerRadius = Theme.Round("key"),
             Child = new TextBlock { Text = keys, FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.tag.size"), Foreground = onArt ? P("OnArtMuted") : P("Muted"),
                 VerticalAlignment = VerticalAlignment.Center } };
