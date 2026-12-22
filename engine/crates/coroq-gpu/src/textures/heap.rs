@@ -647,6 +647,16 @@ pub(crate) fn drain(heaps: &[usize]) {
     unsafe { coroq_d3d12ma_drain(raw.as_ptr(), raw.len() as u32) };
 }
 
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    use windows::Win32::Graphics::Direct3D12::{D3D12_RESIDENCY_PRIORITY_HIGH, D3D12_RESIDENCY_PRIORITY_NORMAL};
+    let pieces = pieces();
+    let Some(p) = pieces.as_ref() else { return };
+    for (at, heap) in &p.held {
+        let made_at = if p.targets.contains(at) { D3D12_RESIDENCY_PRIORITY_HIGH } else { D3D12_RESIDENCY_PRIORITY_NORMAL };
+        all.add_unless_told(heap, p.sizes.get(at).copied().unwrap_or(0), Some(made_at));
+    }
+}
+
 pub(crate) fn taken_in(heaps: &[usize]) -> Vec<u64> {
     let p = pieces();
     heaps.iter().map(|h| p.as_ref().and_then(|p| p.by_heap.get(h)).copied().unwrap_or(0)).collect()

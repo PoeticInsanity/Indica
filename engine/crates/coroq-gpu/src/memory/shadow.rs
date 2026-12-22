@@ -3188,6 +3188,17 @@ pub(crate) fn give_back_pass(goal: u64) -> [u64; 4] {
     [moved, bytes, lowered, candidates]
 }
 
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    let table = buffers();
+    for shadow in table.map().values().filter_map(|entry| entry.shadow.as_ref()) {
+        if let Some(lines) = &shadow.lines {
+            all.add(&lines.heap, lines.bytes);
+        } else if shadow.card.is_some() || shadow.owned() {
+            all.add(&shadow.buffer, shadow.copy_width());
+        }
+    }
+}
+
 fn made_again_whole(shadow: &Shadow) -> bool {
     let Some(card) = &shadow.card else { return false };
     !(shadow.owned

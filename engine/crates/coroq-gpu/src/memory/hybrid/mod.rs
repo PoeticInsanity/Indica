@@ -87,6 +87,7 @@ pub(crate) fn start() {
                 }
                 crate::memory::heaps::second();
                 crate::textures::heap::apply_tiers();
+                crate::memory::card_budget::again::second();
                 if !seconds.is_multiple_of(5) {
                     continue;
                 }

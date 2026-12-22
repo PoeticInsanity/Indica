@@ -534,6 +534,12 @@ fn lock_fresh() -> std::sync::MutexGuard<'static, [FreshPool; 2]> {
     FRESH.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub(super) fn living(all: &mut crate::memory::host_pools::Living) {
+    for h in lock_fresh()[0].heaps.iter().flatten() {
+        all.add(&h.heap, h.size);
+    }
+}
+
 pub(super) fn fresh_back(kind: Kind, number: usize, len: u64) {
     let Some(slot) = fresh_slot(kind) else { return };
     FRESH_BYTES[slot][1].fetch_sub(len, Ordering::Relaxed);

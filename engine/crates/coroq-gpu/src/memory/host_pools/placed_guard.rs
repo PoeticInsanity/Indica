@@ -21,6 +21,10 @@ impl Outcome {
     pub(crate) fn took(&self) -> bool {
         matches!(self.result, Some(Ok(())))
     }
+
+    pub(super) fn refused(&self) -> bool {
+        matches!(self.result, Some(Err(_)))
+    }
 }
 
 fn parse(text: Option<&str>) -> bool {
@@ -45,15 +49,15 @@ pub(crate) fn removed() -> u64 {
     REMOVED.load(Ordering::Relaxed)
 }
 
-pub(crate) fn set_with(
+fn set_with(
     device: &ID3D12Device1,
     objects: &[Option<ID3D12Pageable>],
     priorities: &[D3D12_RESIDENCY_PRIORITY],
-    guard: bool,
+    note: bool,
 ) -> Outcome {
     debug_assert_eq!(objects.len(), priorities.len());
     let count = objects.len();
-    let filtered = selection::without_pieces(objects, priorities, guard, |object| {
+    let filtered = selection::without_pieces(objects, priorities, on(), |object| {
         object.as_ref().is_some_and(|o| super::super::heaps::is_piece(o))
     });
     let call = |objects: &[Option<ID3D12Pageable>], priorities: &[D3D12_RESIDENCY_PRIORITY]| {
@@ -70,6 +74,9 @@ pub(crate) fn set_with(
             removed,
             "residency priorities: a placed buffer was kept out of a priority call (said once; counted, COROQ_RESIDENCY_PLACED_GUARD)"
         );
+    }
+    if note && crate::memory::card_budget::again::on() {
+        super::told::note(objects, priorities);
     }
     let result = (!objects.is_empty()).then(|| {
         let started = std::time::Instant::now();
@@ -94,5 +101,13 @@ pub(crate) fn set(
     objects: &[Option<ID3D12Pageable>],
     priorities: &[D3D12_RESIDENCY_PRIORITY],
 ) -> Outcome {
-    set_with(device, objects, priorities, on())
+    set_with(device, objects, priorities, true)
+}
+
+pub(super) fn again(
+    device: &ID3D12Device1,
+    objects: &[Option<ID3D12Pageable>],
+    priorities: &[D3D12_RESIDENCY_PRIORITY],
+) -> Outcome {
+    set_with(device, objects, priorities, false)
 }

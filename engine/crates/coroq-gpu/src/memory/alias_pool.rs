@@ -754,6 +754,12 @@ fn try_layout(
     Ok(Layout { range, placement, heaps, places, reads })
 }
 
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    for heap in state().iter().flat_map(|s| &s.layouts).flat_map(|l| &l.heaps) {
+        all.add(heap, heap_shape(heap).bytes);
+    }
+}
+
 fn heap_shape(h: &ID3D12Heap) -> Shape {
     let desc = unsafe { h.GetDesc() };
     Shape { bytes: desc.SizeInBytes, alignment: desc.Alignment, flags: desc.Flags.0 }

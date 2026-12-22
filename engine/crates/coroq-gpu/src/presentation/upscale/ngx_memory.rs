@@ -1,9 +1,10 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::OnceLock;
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_CUSTOM, D3D12_HEAP_TYPE_DEFAULT, D3D12_MEMORY_POOL_L1,
@@ -50,6 +51,17 @@ fn note_live(live: &[AtomicU64; 2], bytes: u64, made: bool) {
         let less = |by: u64| move |v: u64| Some(v.saturating_sub(by));
         let _ = live[0].fetch_update(Relaxed, Relaxed, less(1));
         let _ = live[1].fetch_update(Relaxed, Relaxed, less(bytes));
+    }
+}
+
+fn on_the_card() -> MutexGuard<'static, HashMap<usize, (ID3D12Resource, u64)>> {
+    static HELD: LazyLock<Mutex<HashMap<usize, (ID3D12Resource, u64)>>> = LazyLock::new(Mutex::default);
+    HELD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    for (resource, bytes) in on_the_card().values() {
+        all.add_unless_told(resource, *bytes, Some(D3D12_RESIDENCY_PRIORITY_HIGH));
     }
 }
 
@@ -135,6 +147,7 @@ extern "C" fn allocate<const FEATURE: usize>(
         let priorities = [D3D12_RESIDENCY_PRIORITY_HIGH];
         if unsafe { device.SetResidencyPriority(1, objects.as_ptr(), priorities.as_ptr()) }.is_ok() {
             COUNTS[2].fetch_add(1, Relaxed);
+            on_the_card().insert(resource.as_raw() as usize, (resource.clone(), bytes));
         }
     }
     crate::host::name(&resource, || format!("NGX's own {}x{}", desc.Width, desc.Height));
@@ -147,6 +160,7 @@ extern "C" fn release<const FEATURE: usize>(resource: *mut c_void) {
     }
     let unknown = unsafe { windows::core::IUnknown::from_raw(resource) };
     if let (Some(host), Ok(made)) = (crate::host::host(), unknown.cast::<ID3D12Resource>()) {
+        on_the_card().remove(&(made.as_raw() as usize));
         let desc = unsafe { made.GetDesc() };
         let bytes = size_of_desc(&host.device, &desc);
         note_live(&LIVE, bytes, false);

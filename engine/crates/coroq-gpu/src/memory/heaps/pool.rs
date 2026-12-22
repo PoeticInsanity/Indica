@@ -69,6 +69,10 @@ impl<H> Heap<H> {
     pub(super) fn empty(&self) -> bool {
         self.free_bytes == self.size
     }
+
+    pub(super) fn made(&self) -> &H {
+        &self.heap
+    }
 }
 
 #[derive(Default)]

@@ -1533,6 +1533,20 @@ pub(crate) fn cold_priority_pass(most: usize) -> [u64; 2] {
     [picked.len() as u64, bytes]
 }
 
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    let textures = textures();
+    for &at in &textures.objects {
+        let r = unsafe { &*(at as *const Resource) };
+        let Ok(made) = r.host.made.try_lock() else { continue };
+        let Some((host, twin)) = made.as_ref() else { continue };
+        let twin = twin.as_ref();
+        let own = Some(host).filter(|h| h.own_priority);
+        for h in own.into_iter().chain(twin.map(|t| &t.colour)).chain(twin.and_then(|t| t.plane_if_made())) {
+            all.add(&h.texture, h.bytes);
+        }
+    }
+}
+
 pub(crate) static COPIES_MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 struct Textures {

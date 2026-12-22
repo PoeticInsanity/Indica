@@ -356,6 +356,14 @@ impl<H: Clone> Drop for Slot<H> {
     }
 }
 
+impl Slabs<Arc<SlabHeap>> {
+    pub(super) fn living(&self, all: &mut crate::memory::host_pools::Living) {
+        for h in self.pools().0.iter().flatten() {
+            all.add(&h.heap.heap, h.size);
+        }
+    }
+}
+
 pub(super) struct SlabHeap {
     pub(super) heap: ID3D12Heap,
     size: u64,

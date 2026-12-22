@@ -10,6 +10,8 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{GUID, HRESULT, IUnknown, Interface};
 
 mod placed_guard;
+mod told;
+pub(crate) use told::{Living, tell_again};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(usize)]

@@ -116,6 +116,18 @@ fn free_mb<H>(heaps: &[Option<Heap<H>>]) -> u64 {
     heaps.iter().flatten().map(|h| h.free_bytes).sum::<u64>() >> 20
 }
 
+pub(crate) fn living(all: &mut crate::memory::host_pools::Living) {
+    {
+        let pools = pools();
+        let on_card = (0..KINDS).filter(|&kind| place_of_kind(kind) == crate::memory::host_pools::Place::Card);
+        for h in on_card.flat_map(|kind| pools[kind].heaps.iter().flatten()) {
+            all.add(h.made(), h.size);
+        }
+    }
+    fresh::living(all);
+    slabs::SLABS.living(all);
+}
+
 pub(crate) fn card_free_mb() -> Option<[u64; 3]> {
     let pools = POOLS.try_lock().ok()?;
     Some(PLACED_CARD_KINDS.map(|kind| free_mb(&pools[kind as usize].heaps)))
