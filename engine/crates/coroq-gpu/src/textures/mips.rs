@@ -24,7 +24,7 @@ pub(crate) mod grace;
 mod kept_scan;
 mod returns;
 mod spare;
-pub(crate) use spare::drop_kept as drop_read_buffers;
+pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};
 
 pub const HANDLE: u64 = 1 << 62;
 

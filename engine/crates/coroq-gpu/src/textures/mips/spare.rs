@@ -7,6 +7,7 @@ use std::time::Duration;
 pub(super) const SMALLEST: usize = 4 << 10;
 pub(super) const LARGEST: usize = 16 << 20;
 pub(super) const KEPT_BYTES: usize = 256 << 20;
+const BACK_AT_ONCE: usize = 32 << 20;
 const CLASSES: usize = (LARGEST / SMALLEST).trailing_zeros() as usize + 1;
 const ALIGN: usize = 16;
 
@@ -79,11 +80,16 @@ pub(super) fn take(len: usize, what: &'static str, most: Option<Duration>) -> Op
 }
 
 pub(super) fn give(at: *mut u8, cap: usize) {
-    STORE.give(at, cap, crate::memory::commit::margin::pressed())
+    use crate::memory::commit::{low_ram, margin};
+    STORE.give(at, cap, margin::pressed() || low_ram::low_ram())
 }
 
 pub(crate) fn drop_kept() -> u64 {
-    STORE.drop_kept() as u64
+    STORE.drop_kept(usize::MAX) as u64
+}
+
+pub(crate) fn drop_some() {
+    STORE.drop_kept(BACK_AT_ONCE);
 }
 
 pub(super) fn report() {
@@ -173,20 +179,23 @@ impl Store {
         unsafe { std::alloc::dealloc(at, layout(cap)) };
     }
 
-    fn drop_kept(&self) -> usize {
-        let blocks: Vec<(usize, usize)> = {
-            let mut k = self.lock();
-            k.bytes = 0;
-            k.free
-                .iter_mut()
-                .enumerate()
-                .flat_map(|(c, free)| free.drain(..).map(move |at| (at, SMALLEST << c)))
-                .collect()
-        };
+    fn drop_kept(&self, most: usize) -> usize {
+        let mut blocks = Vec::new();
         let mut bytes = 0;
+        {
+            let mut k = self.lock();
+            for (c, free) in k.free.iter_mut().enumerate().rev() {
+                while bytes < most
+                    && let Some(at) = free.pop_front()
+                {
+                    blocks.push((at, SMALLEST << c));
+                    bytes += SMALLEST << c;
+                }
+            }
+            k.bytes -= bytes;
+        }
         for (at, cap) in blocks {
             self.freed.fetch_add(1, Relaxed);
-            bytes += cap;
             unsafe { std::alloc::dealloc(at as *mut u8, layout(cap)) };
         }
         bytes
@@ -229,8 +238,24 @@ mod spare_tests {
         store.give(a, SMALLEST, true);
         assert_eq!(store.counts().kept_bytes, 0);
         store.give(b, SMALLEST, false);
-        assert_eq!(store.drop_kept(), SMALLEST);
+        assert_eq!(store.drop_kept(usize::MAX), SMALLEST);
         assert_eq!(store.counts().kept_bytes, 0);
+    }
+
+    #[test]
+    fn a_drop_takes_the_largest_blocks_first_and_stops_at_its_share() {
+        let store = Store::new(KEPT_BYTES);
+        let caps = [SMALLEST, LARGEST, 2 * SMALLEST, LARGEST, SMALLEST];
+        let blocks: Vec<_> = caps.iter().map(|&cap| (store.take(cap, "a test", None).unwrap(), cap)).collect();
+        for (at, cap) in blocks {
+            store.give(at, cap, false);
+        }
+        assert_eq!(store.drop_kept(LARGEST + 1), 2 * LARGEST);
+        assert_eq!(store.counts().kept_bytes, 4 * SMALLEST as u64);
+        assert_eq!(store.drop_kept(1), 2 * SMALLEST);
+        assert_eq!(store.drop_kept(LARGEST), 2 * SMALLEST);
+        assert_eq!(store.drop_kept(LARGEST), 0);
+        assert_eq!((store.counts().kept_bytes, store.counts().freed), (0, 5));
     }
 
     #[test]

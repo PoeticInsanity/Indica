@@ -122,6 +122,7 @@ fn headroom() -> Option<(u64, u64)> {
 pub(crate) fn second() {
     say_pressed(&super::room());
     if step(judge(), &LOW_RAM, headroom()) {
+        crate::textures::mips::drop_some_read_buffers();
         notify(&ON_LOW_RAM);
     }
 }
