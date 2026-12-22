@@ -116,7 +116,7 @@ internal sealed partial class Shell {
         code = Cli.Ok;
         var saved = CliProfiles.Find(home,said);
         if (saved != null) return saved;
-        Cli.Error("no such profile: " + said + " (see \"profile list\", or a preset's name in Coroq)","not_found",Cli.Usage,"usage.unknown-profile");
+        Cli.Error("no such profile: " + said + " (see \"profile list\", or a preset's name in Coroq)" + CliProfiles.Unusable(home,said),"not_found",Cli.Usage,"usage.unknown-profile");
         code = Cli.Usage; return null;
     }
 

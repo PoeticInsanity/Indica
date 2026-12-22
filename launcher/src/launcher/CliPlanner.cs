@@ -105,7 +105,7 @@ internal static class AgentGate {
         code = Cli.Ok; profile = null; seal = null; r.ApprovedSettings = null;
         if (r.Sub == "apply") {
             var p = CliProfiles.Find(home,r.Profile);
-            if (p == null) { code = Cli.Fail(Cli.Usage,"not_found","no such profile: " + r.Profile + " (see \"profile list\")","usage.unknown-profile"); return null; }
+            if (p == null) { code = Cli.Fail(Cli.Usage,"not_found","no such profile: " + r.Profile + " (see \"profile list\")" + CliProfiles.Unusable(home,r.Profile),"usage.unknown-profile"); return null; }
             profile = p.Name;
             seal = Seal(p);
             return CliPlanner.Shown(p.Settings);
@@ -146,7 +146,7 @@ internal static class AgentGate {
         if (r.Command == "launch") {
             ask.Kind = "launch";
             if (r.Profile != null && CliProfiles.Find(home,r.Profile) == null)
-                return Audit(r,home,args,null,Cli.Fail(Cli.Usage,"not_found","no such profile: " + r.Profile + " (see \"profile list\")","usage.unknown-profile"));
+                return Audit(r,home,args,null,Cli.Fail(Cli.Usage,"not_found","no such profile: " + r.Profile + " (see \"profile list\")" + CliProfiles.Unusable(home,r.Profile),"usage.unknown-profile"));
             ask.Changes = r.Profile != null ? new List<string>{ "profile " + r.Profile } : new List<string>();
         } else if (r.Command == "bench") {
             if (r.Resume != null) { var resumed = Resumed(r,home,prefs); if (resumed == null) return Audit(r,home,args,null,Cli.Fail(Cli.NoGame,"not_found","no matrix to resume: " + r.Resume,"missing.run")); g = resumed; }
@@ -235,7 +235,7 @@ internal static class AgentGate {
         Presets.Preset p = null;
         if (r.Profile != null) {
             p = CliProfiles.Find(home,r.Profile);
-            if (p == null) { code = Cli.Usage; reason = "not_found"; error = "no such profile: " + r.Profile; return null; }
+            if (p == null) { code = Cli.Usage; reason = "not_found"; error = "no such profile: " + r.Profile + CliProfiles.Unusable(home,r.Profile); return null; }
         }
         var spec = CliPlanner.Spec(r,home,out error,out reason);
         if (spec == null) { code = reason == "forbidden_variable" || reason == "outside_root" || reason == "too_large" ? Cli.Refused : Cli.Usage; return null; }

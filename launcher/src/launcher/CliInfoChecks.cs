@@ -219,6 +219,17 @@ internal static class CliInfoChecks {
             Need(Refused("profile","save","Bad","--set","COROQ_MEMORY_CENSUS=1"),"an engine variable never in a profile");
             Said(() => change(Parse("profile","save","Bad","--set","reflex=turbo","--json")),out code);
             Need(code == Cli.Refused,"a value outside the choices refused");
+            docs = Said(() => change(Parse("profile","save","Bad","--set","traffic_density=20","--json")),out code);
+            Need(code == Cli.Refused && ((string)docs.Last()["message"]).Contains("traffic_density: 20 is not one of its values (20%, 30%"),"a refused value is told with those offered: " + docs.Last()["message"]);
+            string unusable = Path.Combine(CliProfiles.Folder(home),"Unusable.json");
+            File.WriteAllText(unusable,Presets.Export(new Presets.Preset { Name = "Unusable", Settings = new Dictionary<string,object> { {"upscaler","dlss"},
+                {"title_settings",new Dictionary<string,object> { {"traffic_density",20} }} } }));
+            docs = Said(() => CliInfo.Run(Parse("profile","show","Unusable","--json"),home),out code);
+            Need(code == Cli.NoGame && ((string)docs.Last()["message"]).EndsWith("Unusable.json is there but cannot be used: value not allowed for title_settings.traffic_density",StringComparison.Ordinal),
+                "a profile that is there but cannot be read says why: " + docs.Last()["message"]);
+            docs = Said(() => CliInfo.Run(Parse("profile","show","Absent","--json"),home),out code);
+            Need(code == Cli.NoGame && !((string)docs.Last()["message"]).Contains("is there"),"a profile that is not there: only that");
+            File.Delete(unusable);
             AgentPolicy.ConsentProbe = null;
             docs = Said(() => CliInfo.Run(Parse("settings","get","1","--json"),home),out code);
             Need(code == Cli.Ok && docs.Last().Keys.SequenceEqual(CliProfiles.GetKeys) && ((Dictionary<string,object>)docs.Last()["settings"])["reflex"] as string == "boost"

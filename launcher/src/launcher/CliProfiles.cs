@@ -16,16 +16,38 @@ internal static class CliProfiles {
     internal static List<Presets.Preset> List(string home) {
         var found = new List<Presets.Preset>();
         foreach (string file in Confined.Entries(home,Folder(home),"*.json",false)) {
-            try {
-                var p = Presets.Import(Confined.ReadText(home,file,Presets.MostBytes));
-                p.File = file; p.Merge = true;
-                var doc = Confined.ReadJson(home,file,Presets.MostBytes);
-                DateTime when;
-                if (doc.Get("saved_at") is string && DateTime.TryParse((string)doc["saved_at"],CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out when)) p.Saved = when;
-                found.Add(p);
-            } catch (Exception e) { if (!(e is Problem || e is InvalidDataException || Diagnostics.Unavailable(e))) throw; }
+            string why;
+            var p = Read(home,file,out why);
+            if (p != null) found.Add(p);
         }
         return found.OrderBy(p => p.Name,StringComparer.OrdinalIgnoreCase).ToList();
+    }
+    static Presets.Preset Read(string home,string file,out string why) {
+        why = null;
+        try {
+            var p = Presets.Import(Confined.ReadText(home,file,Presets.MostBytes));
+            p.File = file; p.Merge = true;
+            var doc = Confined.ReadJson(home,file,Presets.MostBytes);
+            DateTime when;
+            if (doc.Get("saved_at") is string && DateTime.TryParse((string)doc["saved_at"],CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out when)) p.Saved = when;
+            return p;
+        } catch (Exception e) {
+            if (!(e is Problem || e is InvalidDataException || Diagnostics.Unavailable(e))) throw;
+            why = e is Problem ? Words(e.Message,((Problem)e).Args) : Files.Reason(e);
+            return null;
+        }
+    }
+    static string Words(string key,params object[] about) {
+        string said = new Locale("en","en").T(key,about).TrimEnd('.');
+        return Char.ToLowerInvariant(said[0]) + said.Substring(1);
+    }
+    static string Values(MenuSetting s) { return " is not one of its values (" + String.Join(", ",s.Choices) + ")"; }
+    internal static string Unusable(string home,string name) {
+        foreach (string file in Confined.Entries(home,Folder(home),"*.json",false)) {
+            string why;
+            if (Files.Names.Equals(Path.GetFileNameWithoutExtension(file),name) && Read(home,file,out why) == null) return "; agent\\profiles\\" + Path.GetFileName(file) + " is there but cannot be used: " + why;
+        }
+        return "";
     }
     internal static Presets.Preset Find(string home,string name) {
         return Presets.Find(PlayerPresets(home),name) ?? Presets.Find(List(home),name);
@@ -39,14 +61,14 @@ internal static class CliProfiles {
         switch (r.Sub) {
             case "show": {
                 var p = Presets.Find(List(home),r.Words[0]);
-                if (p == null) return Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + r.Words[0] + " (see \"profile list\")","missing.profile");
+                if (p == null) return Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + r.Words[0] + " (see \"profile list\")" + Unusable(home,r.Words[0]),"missing.profile");
                 var d = Json(p);
                 Cli.Say("result",new Dictionary<string,object>(d) { {"schema",Cli.Schema}, {"command","profile"} },p.Name + ": " + Files.Json.Serialize(p.Settings));
                 return Cli.Ok;
             }
             case "delete": {
                 var p = Presets.Find(List(home),r.Words[0]);
-                if (p == null) return Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + r.Words[0],"missing.profile");
+                if (p == null) return Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + r.Words[0] + Unusable(home,r.Words[0]),"missing.profile");
                 if (r.ApprovedChange == null || r.ApprovedChange != CliGate.ChangeSeal(r,p))
                     return Cli.Fail(Cli.Consent,"consent_refused",r.ApprovedChange == null ? "the player did not allow this delete" : "the profile changed after the delete was allowed");
                 string reason;
@@ -104,10 +126,10 @@ internal static class CliProfiles {
         string text = null;
         if (r.From != null) { int code; text = FromText(r,home,out code); if (text == null) return code; }
         try { settings = Wanted(r,home,text,changes); }
-        catch (Problem p) { return Cli.Fail(Cli.Refused,null,"refused: " + p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args) : "")); }
+        catch (Problem p) { return Cli.Fail(Cli.Refused,null,"refused: " + Words(p.Message,p.Args)); }
         catch (ArgumentException e) { return Cli.Fail(Cli.Refused,e.Message.StartsWith("forbidden",StringComparison.Ordinal) ? "forbidden_variable" : null,e.Message); }
         var refused = Presets.Refused(settings);
-        if (refused.HasValue) return Cli.Fail(Cli.Refused,null,"refused: " + refused.Value.Key + " " + refused.Value.Value);
+        if (refused.HasValue) return Cli.Fail(Cli.Refused,null,"refused: " + Words(refused.Value.Key,refused.Value.Value));
         var list = List(home);
         var same = Presets.Find(list,name);
         if (r.ApprovedChange != CliGate.ChangeSeal(r,same)) return Cli.Fail(Cli.Consent,"consent_refused","the profile changed (or appeared) after the save was allowed");
@@ -139,7 +161,7 @@ internal static class CliProfiles {
         bool menu = doc.Keys.Any(k => CliMatrix.Setting(k) != null);
         if (!menu) {
             var refused = Presets.Refused(doc);
-            if (refused.HasValue) throw new ArgumentException(refused.Value.Key + " " + refused.Value.Value);
+            if (refused.HasValue) throw new ArgumentException(Words(refused.Value.Key,refused.Value.Value));
             return doc;
         }
         var g = GraphicsSettings.Defaults();
@@ -149,7 +171,7 @@ internal static class CliProfiles {
             var s = CliMatrix.Setting(p.Key);
             string v = Convert.ToString(p.Value,CultureInfo.InvariantCulture);
             if (s == null) throw new ArgumentException(p.Key + ": not a setting (see \"coroq-cli settings\")");
-            if (!s.Choices.Contains(v)) throw new ArgumentException(s.Key + ": " + v + " is not one of its values");
+            if (!s.Choices.Contains(v)) throw new ArgumentException(s.Key + ": " + v + Values(s));
             GameMenu.Choose(g,s,v);
             changes[s.Key] = v;
         }
@@ -212,11 +234,11 @@ internal static class CliProfiles {
         if (object.Equals(doc.Get("format"),Presets.Format)) {
             kind = "preset";
             string why = null;
-            try { Presets.Import(text); } catch (Problem p) { why = p.Message + (p.Args.Length > 0 ? " " + String.Join(" ",p.Args.Select(a => Convert.ToString(a,CultureInfo.InvariantCulture))) : ""); }
+            try { Presets.Import(text); } catch (Problem p) { why = Words(p.Message,p.Args); }
             var settings = doc.Get("settings") as Dictionary<string,object> ?? new Dictionary<string,object>();
             foreach (var p in settings) {
                 var one = Presets.Refused(new Dictionary<string,object> { {p.Key,p.Value} });
-                keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null} });
+                keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null}, {"why",one.HasValue ? Words(one.Value.Key,one.Value.Value) : null} });
             }
             if (why != null && keys.Cast<Dictionary<string,object>>().All(k => (bool)k["ok"])) keys.Add(new Dictionary<string,object> { {"key","(file)"}, {"ok",false}, {"reason",why} });
         } else if (doc.Keys.Any(k => CliMatrix.Setting(k) != null || ProductNames.IsVariable(k))) {
@@ -227,7 +249,7 @@ internal static class CliProfiles {
                 var s = CliMatrix.Setting(p.Key);
                 if (ProductNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) { reason = "forbidden_variable"; why = "an engine variable"; }
                 else if (s == null) why = "not a setting";
-                else if (!s.Choices.Contains(v)) { reason = "value_not_offered"; why = v + " is not one of its values"; }
+                else if (!s.Choices.Contains(v)) { reason = "value_not_offered"; why = v + Values(s); }
                 else values[s.Key] = v;
                 keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",why == null}, {"reason",reason}, {"why",why} });
             }
@@ -237,7 +259,7 @@ internal static class CliProfiles {
             kind = "graphics";
             foreach (var p in doc) {
                 var one = Presets.Refused(new Dictionary<string,object> { {p.Key,p.Value} });
-                keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null} });
+                keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null}, {"why",one.HasValue ? Words(one.Value.Key,one.Value.Value) : null} });
             }
         }
         bool valid = keys.Cast<Dictionary<string,object>>().All(k => (bool)k["ok"]) && constraints.Count == 0;

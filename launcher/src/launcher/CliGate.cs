@@ -155,7 +155,7 @@ internal static class CliGate {
         var existing = Presets.Find(CliProfiles.List(home),name);
         var ask = new AgentPolicy.Ask { Language = prefs.language, Profile = name, WindowCloses = false, Seconds = AgentPolicy.Of(prefs).Consent };
         if (r.Sub == "delete") {
-            if (existing == null) return Refused(r,home,Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + name,"missing.profile"));
+            if (existing == null) return Refused(r,home,Cli.Fail(Cli.NoGame,"not_found","no such agent profile: " + name + CliProfiles.Unusable(home,name),"missing.profile"));
             ask.Kind = "profile-delete"; ask.Changes = CliPlanner.Shown(existing.Settings);
         } else {
             ask.Kind = existing != null ? "profile-replace" : "profile-save";

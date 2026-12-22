@@ -158,6 +158,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** With a Windows taskbar that hides itself, a maximized launcher covered the whole screen and Windows took
   it for a full-screen program, so the taskbar no longer came up at the edge. The launcher's windows now tell Windows
   that they are never full screen.
+- **Launcher:** `coroq-cli` refused a profile with a name from its own code (`presetBadValue`), and said that a profile did
+  not exist when its file was there but could not be used. It now says why, and lists the values a setting takes.
 
 ## [1.3.0] - 2026-12-22
 
