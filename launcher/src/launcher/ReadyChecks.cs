@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Coroq {
 internal enum CheckGroup { Pc, Game }
@@ -193,12 +194,19 @@ internal sealed partial class Shell {
     void SayChecks() { if (ChecksChanged != null) ChecksChanged(); }
 
     internal List<HardwareCheck> ChecksOf(GameEntry g) { return ReadyChecks.Rows(ReadyNow(g,false)); }
-    internal List<HardwareCheck> MainChecks(GameEntry g) { return ReadyChecks.Shortlist(ChecksOf(g)); }
     List<HardwareCheck> HardwareChecks(bool unmeasured = false) { return ReadyChecks.Rows(ReadyNow(CheckedGame,unmeasured && !demo)); }
 
-    ReadyFacts ReadyNow(GameEntry g,bool unmeasured) {
-        var f = demo ? ReadyFacts.Sample(hardware,locale,Size,CheckedCache,EnginePath)
-            : ReadyFacts.Read(hardware,pcFacts,locale,Size,prefs.ActiveCache,CapabilitiesPath,g == null ? null : g.path);
+    Func<ReadyFacts> ReadyReader(GameEntry g) {
+        if (demo) return () => ReadyFacts.Sample(hardware,locale,Size,CheckedCache,EnginePath);
+        var pc = hardware; var facts = pcFacts; var words = locale;
+        string cache = prefs.ActiveCache, capabilities = CapabilitiesPath, path = g == null ? null : g.path;
+        return () => ReadyFacts.Read(pc,facts,words,Size,cache,capabilities,path);
+    }
+    void ChecksLater(GameEntry g,Action<List<HardwareCheck>> then) {
+        Task.Run(ReadyReader(g)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate { then(t.IsFaulted ? null : ReadyChecks.Rows(ReadyWith(t.Result,g,false))); })));
+    }
+    ReadyFacts ReadyNow(GameEntry g,bool unmeasured) { return ReadyWith(ReadyReader(g)(),g,unmeasured); }
+    ReadyFacts ReadyWith(ReadyFacts f,GameEntry g,bool unmeasured) {
         f.Today = Now; f.Unmeasured = unmeasured;
         if (demo) f.AslrOff = demoAslrOff;
         f.Commit = CommitRow();

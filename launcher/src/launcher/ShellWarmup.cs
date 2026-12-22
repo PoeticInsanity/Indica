@@ -654,19 +654,17 @@ internal sealed partial class Shell {
         OpenShaders(games[0]);
     }
     void RefreshWarm() {
-        SayShaders();
+        kept.Clear();
+        bool said = SayShaders();
         if (working || stage == null) return;
-        if (SetupShowsShaders) RenderPage(false); else SayPlay();
+        if (SetupShowsShaders) RenderPage(false); else if (!said) SayPlay();
         RefreshRail();
     }
-    void UpdateWarm() {
-        SayShaders(warmGame);
-        UpdateStatus();
-    }
+    void UpdateWarm() { SayShaders(warmGame); }
 
     string FirstStateOf(GameEntry g) {
         if (demo) return g.shaders == "never" ? "beforeGame" : "recorded";
-        return Precompile.FirstState(Precompile.HasRecipes(prefs.ActiveCache,g.console),Precompile.ManifestIn(Engine.Folder,g.console) != null,g.manifestRefused);
+        return Kept("first|" + g.path,() => Precompile.FirstState(Precompile.HasRecipes(prefs.ActiveCache,g.console),Precompile.ManifestIn(Engine.Folder,g.console) != null,g.manifestRefused));
     }
 }
 

@@ -151,9 +151,8 @@ internal sealed partial class Shell : Window {
                 SettingsSaved.ContinueWith(t => Dispatcher.BeginInvoke(new Action(Close)),TaskScheduler.Default);
             }
         };
-        ShadersChanged += delegate { SayPlay(); };
         RepairChanged += delegate { SayPlay(); };
-        ChecksChanged += delegate { checksRead = DateTime.MinValue; SayPlay(); };
+        ChecksChanged += delegate { checksRead = DateTime.MinValue; kept.Clear(); SayPlay(); };
         UseOwnFrame();
         SourceInitialized += delegate { Chrome(); HookFrame(); FitFrame(); };
         Loaded += delegate { FitToWorkArea(); };
@@ -638,7 +637,7 @@ internal sealed partial class Shell : Window {
     void Draw() {
         drawOwed = false;
         CloseTour(false);
-        navigation.Clear();
+        navigation.Clear(); checksSeen.Clear();
         LoadStyles();
         drawnFor = Materials.Seen;
         pal = new Palette(dark); pal.Publish(Resources); Resources["MonoFace"] = Mono; FontFamily = TextFace;
@@ -861,7 +860,7 @@ internal sealed partial class Shell : Window {
     }
     Action pageFit;
     void RenderPage(bool animate) {
-        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear();
+        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); kept.Clear();
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
         FrameworkElement content;

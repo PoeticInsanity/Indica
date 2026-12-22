@@ -35,6 +35,7 @@ internal sealed class ShotStrip : Panel {
 
 internal sealed partial class Shell {
     static readonly TimeSpan HomeFresh = TimeSpan.FromSeconds(30), ChecksFresh = TimeSpan.FromSeconds(5);
+    readonly Dictionary<string,List<HardwareCheck>> checksSeen = new Dictionary<string,List<HardwareCheck>>(Files.Names);
     DateTime checksRead;
     sealed class HomeFacts {
         internal string Save;
@@ -175,18 +176,15 @@ internal sealed partial class Shell {
         Grid.SetIsSharedSizeScope(list,true);
         body.Children.Add(list);
         string shown = null;
+        bool reading = false;
         checksRead = DateTime.MinValue;
-        Action say = delegate {
-            if (DateTime.UtcNow - checksRead < ChecksFresh) return;
-            checksRead = DateTime.UtcNow;
-            var rows = MainChecks(g);
-            var s = ShadersOf(g);
-            if (s.Phase == ShaderPhase.Ready) rows.Add(ChecksOf(g).FirstOrDefault(c => c.Key == "shaders"));
-            rows.RemoveAll(c => c == null);
+        Action<List<HardwareCheck>> show = all => {
+            var rows = ReadyChecks.Shortlist(all);
+            if (ShadersOf(g).Phase == ShaderPhase.Ready) rows.AddRange(all.Where(c => c.Key == "shaders"));
             string key = String.Join("|",rows.Select(c => c.Key + c.Value + c.State));
             if (key == shown) return;
             shown = key;
-            list.Children.Clear();
+            list.MinHeight = 0; list.Children.Clear();
             foreach (var row in rows) {
                 var c = row;
                 string fix = c.State == CheckState.Ok ? null : FixWord(c);
@@ -196,6 +194,19 @@ internal sealed partial class Shell {
             }
             LastLine(list);
         };
+        Action say = delegate {
+            if (reading || DateTime.UtcNow - checksRead < ChecksFresh) return;
+            checksRead = DateTime.UtcNow;
+            if (demo) { show(ChecksOf(g)); return; }
+            reading = true;
+            ChecksLater(g,all => {
+                reading = false;
+                if (all != null) { checksSeen[g.path] = all; show(all); }
+                if (checksRead == DateTime.MinValue) SayPlay();
+            });
+        };
+        List<HardwareCheck> before;
+        if (checksSeen.TryGetValue(g.path,out before)) show(before); else if (!demo) list.MinHeight = (ReadyChecks.LeastMain + 1) * 27;
         say(); pageSays.Add(say);
     }
     static string CheckTone(CheckState state) { return state == CheckState.Ok ? "Ok" : state == CheckState.Warn ? "Amber" : state == CheckState.Fail ? "Danger" : "Faint"; }

@@ -96,7 +96,7 @@ internal sealed partial class Shell {
         return ShaderPace.Time(pipelines,complete,complete ? prefs.prepRate : prefs.essentialRate,threads,Environment.ProcessorCount);
     }
     ShaderTime ReadTime(GameEntry g) {
-        return g != null && !demo && g.shaders != "ready" && ReadsFirst(g,false) ? ShaderTime.Of(ShaderPace.ReadLow,ShaderPace.ReadHigh,true) : default(ShaderTime);
+        return g != null && !demo && g.shaders != "ready" && Kept("reads|" + g.path,() => ReadsFirst(g,false)) ? ShaderTime.Of(ShaderPace.ReadLow,ShaderPace.ReadHigh,true) : default(ShaderTime);
     }
     ShaderTime ShaderTimeFor(GameEntry g,bool complete,int threads) {
         var time = ReadTime(g).Plus(TimeOf(ShaderPace.EssentialLeft(g),false,threads));

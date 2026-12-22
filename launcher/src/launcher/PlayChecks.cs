@@ -193,6 +193,7 @@ internal sealed partial class Shell {
         string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, away = title + "-away";
         File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
         bool quiet = NoWindowsNotice;
+        var passes = new List<string>();
         EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
         try {
             var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
@@ -208,8 +209,24 @@ internal sealed partial class Shell {
             Directory.Move(away,title);
             Pump(() => face().Look == PlayLook.Flame,12000);
             need(face().Look == PlayLook.Flame,"its drive is back, and the page says so by itself: " + face().Look + ", " + face().Sub);
+
+            Pump(() => LogicalTexts(shell.stage).Contains(shell.T("checkEngineFiles")),8000);
+            need(LogicalTexts(shell.stage).Contains(shell.T("checkEngineFiles")),"This PC is read beside the window's thread, then shown");
+            ShaderState one = null, two = null;
+            shell.pageSays.Add(delegate { one = shell.ShadersOf(p.library[0]); two = shell.ShadersOf(p.library[0]); });
+            shell.SayPlay();
+            need(one != null && ReferenceEquals(one,two),"a pass works a game's shaders out once");
+            need(!ReferenceEquals(shell.ShadersOf(p.library[0]),shell.ShadersOf(p.library[0])),"between two passes they are read anew");
+            for (int i = 2; i < 7; i++) p.library.Add(new GameEntry { path = Path.Combine(title,"title" + i + ".exe"), title = "Title " + i, shaders = "needed", outputOffered = true });
+            foreach (string where in new[]{ "details", "library" }) {
+                shell.page = where; shell.current = p.library[0]; shell.RenderPage(false); shell.RefreshRail(); shell.Lay();
+                Pump(() => false,400);
+                var watch = Stopwatch.StartNew();
+                for (int i = 0; i < 200; i++) shell.SayPlay();
+                passes.Add(where + " " + (watch.Elapsed.TotalMilliseconds / 200).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture) + " ms");
+            }
         } finally { EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
-        Console.WriteLine("playFolder: Play follows a game's drive that goes away and comes back");
+        Console.WriteLine("playFolder: Play follows a game's drive that goes away and comes back; a pass over the page: " + String.Join(", ",passes));
     }
 
     internal static void PlayGateChecks(string home) {

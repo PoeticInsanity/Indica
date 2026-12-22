@@ -15,15 +15,17 @@ public sealed class UpdatePlay {
 }
 
 internal sealed partial class Shell {
-    static readonly TimeSpan UpdatePlayFor = TimeSpan.FromMinutes(10), PlaceFresh = TimeSpan.FromSeconds(3);
+    static readonly TimeSpan UpdatePlayFor = TimeSpan.FromMinutes(10), PlaceFresh = TimeSpan.FromSeconds(3), KeptFresh = TimeSpan.FromSeconds(5);
     sealed class GamePlace {
         internal bool There = true, Looking;
         internal DateTime Looked;
     }
     readonly Dictionary<string,GamePlace> places = new Dictionary<string,GamePlace>(Files.Names);
     readonly List<Action> pageSays = new List<Action>();
+    readonly Dictionary<string,object> kept = new Dictionary<string,object>();
+    Dictionary<GameEntry,ShaderState> passStates;
     DispatcherTimer placeTimer;
-    DateTime engineChecked;
+    DateTime engineChecked, keptRead;
     string engineProblem, demoProblem, benchSaid;
     bool demoMissing;
 
@@ -56,9 +58,19 @@ internal sealed partial class Shell {
         placeTimer.Stop(); placeTimer.Start();
     }
     void SayPlay() {
-        foreach (var say in pageSays.ToArray()) say();
-        UpdateStatus();
-        if (tray != null) tray.Text = TrayText();
+        if (DateTime.UtcNow - keptRead > KeptFresh) { kept.Clear(); keptRead = DateTime.UtcNow; }
+        passStates = new Dictionary<GameEntry,ShaderState>();
+        try {
+            foreach (var say in pageSays.ToArray()) say();
+            UpdateStatus();
+            if (tray != null) tray.Text = TrayText();
+        } finally { passStates = null; }
+    }
+    T Kept<T>(string name,Func<T> read) {
+        if (passStates == null) return read();
+        object had;
+        if (!kept.TryGetValue(name,out had)) kept[name] = had = read();
+        return (T)had;
     }
     void SayBench(string line) {
         benchSaid = line;
@@ -99,7 +111,7 @@ internal sealed partial class Shell {
         var s = journalSession;
         bool starting = s != null && !s.Ended && !s.InGame;
         var span = Now - playStarted;
-        string runs = SessionConsoleOf(g), next = NextConsoleOf(g);
+        string runs = SessionConsoleOf(g), next = Kept("console|" + g.path,() => NextConsoleOf(g));
         return new PlayFace { Look = PlayLook.Live, Icon = "live", Tone = "Teal", Status = runs != null && runs != next ? T("consoleNextLaunch",ConsoleName(next)) : T("playKeys",TourPanelKey()), Act = delegate { if (!demo) ShowJournal(true); },
             Label = T(!starting ? "playLive" : s.Startup == "loading" ? "phaseLoading" : "phaseStarting"),
             Sub = !starting ? T("playTime",MinutesText(Math.Max(1,(int)span.TotalMinutes)))
@@ -112,17 +124,19 @@ internal sealed partial class Shell {
     string Shut(GameEntry g,out string more) {
         more = null;
         if (playing) { more = T("playOneGame"); return T("playOther",playGame.Title); }
-        if (!demo && Requirements.WindowsTooOld(Requirements.WindowsBuildNow())) { more = T("windowsRequired"); return T("playOldWindows"); }
+        if (!demo && Kept("windows",() => Requirements.WindowsTooOld(Requirements.WindowsBuildNow()))) { more = T("windowsRequired"); return T("playOldWindows"); }
         if (!GameThere(g)) { more = T("playGameMissing"); return T("playNoFolder"); }
         if (working) { more = T("playSoon"); return T("playBusy"); }
         return null;
     }
     int ActiveMods(GameEntry g) {
-        var effective = prefs.For(g);
-        return (effective.mods ?? new List<string>()).Count + (effective.scriptHooks ?? new List<string>()).Count;
+        return Kept("mods|" + g.path,() => {
+            var effective = prefs.For(g);
+            return (effective.mods ?? new List<string>()).Count + (effective.scriptHooks ?? new List<string>()).Count;
+        });
     }
     string ConsoleSub(GameEntry g) {
-        string console = ConsoleName(NextConsoleOf(g));
+        string console = ConsoleName(Kept("console|" + g.path,() => NextConsoleOf(g)));
         int mods = ActiveMods(g);
         return mods == 0 ? console : mods == 1 ? T("playModsOne",console) : T("playMods",console,mods);
     }

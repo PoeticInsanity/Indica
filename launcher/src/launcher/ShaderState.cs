@@ -161,8 +161,11 @@ internal sealed partial class Shell {
 
     internal ShaderState ShadersOf(GameEntry g) {
         if (g == null) return new ShaderState { Phase = ShaderPhase.Unavailable };
-        var s = ShaderState.Of(ShaderFactsOf(g));
+        ShaderState s;
+        if (passStates != null && passStates.TryGetValue(g,out s)) return s;
+        s = ShaderState.Of(ShaderFactsOf(g));
         TimeShaders(s);
+        if (passStates != null) passStates[g] = s;
         return s;
     }
     internal List<ShaderState> ShaderQueue() {
@@ -195,19 +198,21 @@ internal sealed partial class Shell {
         return (int)Math.Max(0,(Now - warmStart).TotalSeconds - warmClock.LastAdvance);
     }
 
-    void SayShaders(GameEntry only = null) {
+    bool SayShaders(GameEntry only = null) {
         if (!warmReading) readSaid = -1;
         else if (warmRead != readSaid) { readSaid = warmRead; readSaidAt = Now; }
         var tell = ShadersChanged;
-        if (tell == null) return;
+        bool changed = false;
         foreach (var gone in shadersSaid.Keys.Where(g => !prefs.library.Contains(g)).ToList()) shadersSaid.Remove(gone);
         foreach (var g in only != null ? new List<GameEntry> { only } : prefs.library.ToList()) {
             var now = ShadersOf(g);
             ShaderState said;
             if (shadersSaid.TryGetValue(g,out said) && now.Same(said)) continue;
-            shadersSaid[g] = now;
-            tell(now);
+            shadersSaid[g] = now; changed = true;
+            if (tell != null) tell(now);
         }
+        if (changed) SayPlay();
+        return changed;
     }
 }
 }
