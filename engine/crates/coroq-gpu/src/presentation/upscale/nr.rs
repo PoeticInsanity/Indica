@@ -800,7 +800,7 @@ fn guide_region(used: [u32; 2], texture: [u32; 2]) -> [u32; 2] {
 struct Feature {
     inner: Arc<runtime::Feature>,
     fresh: bool,
-    _memory: features::Held,
+    memory: features::Held,
 }
 
 #[derive(Clone)]
@@ -863,7 +863,7 @@ struct Set {
     used: bool,
     textures: Textures,
     features: Vec<Feature>,
-    _memory: features::Held,
+    memory: features::Held,
 }
 
 impl Set {
@@ -874,8 +874,13 @@ impl Set {
             model: texture(host, made.work, PROXY_FORMAT, uav, OUTPUT_REST)?,
             ping: None,
         };
-        let _memory = features::Held::new(CardFeature::Neural, passes::surface_bytes(made.work).saturating_mul(2));
-        Ok(Set { made, used: false, textures, features: Vec::new(), _memory })
+        let memory = features::Held::new(CardFeature::Neural, passes::surface_bytes(made.work).saturating_mul(2));
+        Ok(Set { made, used: false, textures, features: Vec::new(), memory })
+    }
+
+    fn leaves_no_room(&mut self) {
+        self.memory.is_spare();
+        self.features.iter_mut().for_each(|feature| feature.memory.is_spare());
     }
 
     fn passes(&self) -> u32 {
@@ -1282,16 +1287,20 @@ impl State {
     }
 
     fn let_go(&mut self, set: Option<Set>) {
-        if let Some(set) = set {
+        if let Some(mut set) = set {
+            if self.live.is_some() {
+                set.leaves_no_room();
+            }
             self.retire(Box::new(set));
         }
     }
 
     fn retire_all(&mut self) {
-        for set in [self.live.take(), self.next.take()] {
-            self.let_go(set);
-        }
+        let next = self.next.take();
+        self.let_go(next);
         self.let_kept_go();
+        let live = self.live.take();
+        self.let_go(live);
         if let Some(resolved) = self.resolved.take() {
             self.retire(Box::new(resolved));
         }
@@ -1374,7 +1383,8 @@ impl State {
         if let Some(making) = making {
             making.wanted = false;
         }
-        for set in std::mem::take(&mut self.kept) {
+        for mut set in std::mem::take(&mut self.kept) {
+            set.leaves_no_room();
             self.let_go(Some(set));
         }
         any
@@ -2673,8 +2683,8 @@ mod tests {
 
         fn set(&self, made: Made, id: usize) -> Set {
             let textures = Textures { proxy: self.surface(), model: self.surface(), ping: None };
-            let _memory = features::Held::new(CardFeature::Neural, 0);
-            Set { made, used: true, textures, features: vec![feature(id)], _memory }
+            let memory = features::Held::new(CardFeature::Neural, 0);
+            Set { made, used: true, textures, features: vec![feature(id)], memory }
         }
 
         fn runs(&mut self, made: Made, id: usize) {
@@ -2731,11 +2741,17 @@ mod tests {
         fn kept(&self) -> Vec<f32> {
             self.state.iter().flat_map(|state| &state.kept).map(|kept| kept.made.scale).collect()
         }
+
+        fn leaving(&self) -> Vec<(f32, bool)> {
+            let things = self.state.iter().flat_map(|state| &state.retiring);
+            let sets = things.filter_map(|(_, thing)| thing.downcast_ref::<Set>());
+            sets.map(|set| (set.made.scale, set.memory.spare() && set.features.iter().all(|f| f.memory.spare()))).collect()
+        }
     }
 
     fn feature(id: usize) -> Feature {
-        let _memory = features::Held::new(CardFeature::Neural, 0);
-        Feature { inner: Arc::new(runtime::stand_in::feature(id)), fresh: true, _memory }
+        let memory = features::Held::new(CardFeature::Neural, 0);
+        Feature { inner: Arc::new(runtime::stand_in::feature(id)), fresh: true, memory }
     }
 
     #[test]
@@ -2843,6 +2859,26 @@ mod tests {
         assert_eq!((rig.running(), rig.kept()), (Some((1.0, 1)), vec![]));
         rig.card_reaches(2);
         assert_eq!(released(), [3, 2]);
+    }
+
+    #[test]
+    fn a_pause_keeps_the_room_of_the_running_size_and_of_no_other() {
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().automatic = Some(auto::Automatic::new(1.0));
+        rig.ended(made(0.75), Part::Set, Rig::done(Piece::Set(rig.set(made(0.75), 2))));
+        rig.to_keep();
+        rig.ask(made(1.0), 1);
+        rig.state().next = Some(rig.set(made(0.5), 3));
+        assert_eq!((rig.running(), rig.kept()), (Some((1.0, 1)), vec![0.75]));
+        rig.state().retire_all();
+        assert_eq!(rig.leaving(), [(0.5, true), (0.75, true), (1.0, false)]);
+
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().next = Some(rig.set(made(0.5), 2));
+        rig.ask(made(0.5), 1);
+        assert_eq!((rig.running(), rig.leaving()), (Some((0.5, 1)), vec![(1.0, true)]), "the other took its place");
     }
 
     #[test]

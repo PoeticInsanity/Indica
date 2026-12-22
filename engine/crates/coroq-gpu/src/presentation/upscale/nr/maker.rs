@@ -181,7 +181,7 @@ impl Order {
             return Err(feature_creation_error(result));
         }
         let memory = features::Held::new(CardFeature::Neural, model.saturating_add(surface));
-        let feature = Feature { inner: Arc::new(inner), fresh: true, _memory: memory };
+        let feature = Feature { inner: Arc::new(inner), fresh: true, memory };
         Ok((feature, Took { model, committed, made, card }))
     }
 }

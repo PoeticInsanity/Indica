@@ -45,6 +45,11 @@ impl Table {
         self.whole[feature as usize].fetch_max(held.unwrap_or(0), Relaxed);
     }
 
+    fn less_for_good(&self, feature: Feature, bytes: u64) {
+        self.less(feature, bytes);
+        let _ = self.whole[feature as usize].fetch_update(Relaxed, Relaxed, |whole| Some(whole.saturating_sub(bytes)));
+    }
+
     fn held(&self) -> [u64; COUNT] {
         self.held.each_ref().map(|bytes| bytes.load(Relaxed))
     }
@@ -84,18 +89,32 @@ pub(crate) fn less(feature: Feature, bytes: u64) {
 pub(crate) struct Held {
     feature: Feature,
     bytes: u64,
+    spare: bool,
 }
 
 impl Held {
     pub(crate) fn new(feature: Feature, bytes: u64) -> Self {
         add(feature, bytes);
-        Self { feature, bytes }
+        Self { feature, bytes, spare: false }
+    }
+
+    pub(crate) fn is_spare(&mut self) {
+        self.spare = true;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn spare(&self) -> bool {
+        self.spare
     }
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
-        less(self.feature, self.bytes);
+        if self.spare {
+            TABLE.less_for_good(self.feature, self.bytes);
+        } else {
+            less(self.feature, self.bytes);
+        }
     }
 }
 
@@ -275,6 +294,31 @@ mod tests {
         assert_eq!(table.paused(), 374 * MB);
         table.second(asked(&[]));
         assert_eq!(table.paused(), 0);
+    }
+
+    #[test]
+    fn a_size_kept_beside_the_running_one_leaves_no_room_behind_it() {
+        let neural = asked(&[Feature::Neural]);
+        for (settled, kept_first) in [(true, true), (true, false), (false, true), (false, false)] {
+            let table = Table::new();
+            table.add(Feature::Neural, 1_000 * MB);
+            table.second(neural);
+            table.second(neural);
+            table.add(Feature::Neural, 800 * MB);
+            if settled {
+                table.second(neural);
+                table.second(neural);
+            }
+            if kept_first {
+                table.less_for_good(Feature::Neural, 800 * MB);
+                assert_eq!(table.paused(), 0, "the running one is all there is");
+                table.less(Feature::Neural, 1_000 * MB);
+            } else {
+                table.less(Feature::Neural, 1_000 * MB);
+                table.less_for_good(Feature::Neural, 800 * MB);
+            }
+            assert_eq!(table.paused(), 1_000 * MB, "settled {settled}, kept one first {kept_first}");
+        }
     }
 
     #[test]
