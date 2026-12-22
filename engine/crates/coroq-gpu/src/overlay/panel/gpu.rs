@@ -136,6 +136,9 @@ float halo(float2 uv, float4 within, float spread) {
     }
     return 1 - clear;
 }
+float grain(float2 at) {
+    return frac(52.9829189 * frac(dot(floor(at), float2(0.06711056, 0.00583715)))) - 0.5;
+}
 float4 pixel(Out i) : SV_Target {
     float cover = 1;
     uint kind = i.mode & 255u;
@@ -236,7 +239,11 @@ float4 pixel(Out i) : SV_Target {
         c.rgb = pq_encode(mul(BT709_TO_BT2020, c.rgb) * white);
     }
     float a = c.a * cover;
-    return float4(c.rgb * a, a);
+    float3 lit = c.rgb * a;
+    if (kind == 8 && outputMode != 1) {
+        lit += grain(i.pos.xy) / (outputMode == 2 ? 1023.0 : 255.0);
+    }
+    return float4(lit, a);
 }
 "#;
 
