@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 const SOURCE: &str = "src/raytracing/structures/position_copy.hlsl";
+const STORED: &str = "build/kernels/position_copy.dxil";
 
 pub(super) fn compiler() -> Command {
     if let Some(path) = std::env::var_os("DXC").filter(|p| !p.is_empty()) {
@@ -37,6 +38,7 @@ pub(super) fn compiler() -> Command {
 pub(super) fn compile() {
     println!("cargo:rerun-if-env-changed=DXC");
     println!("cargo:rerun-if-changed={SOURCE}");
+    println!("cargo:rerun-if-changed={STORED}");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("position_copy.dxil");
     let result = compiler()
         .args(["-T", "cs_6_0", "-E", "main", "-O3", "-Qstrip_debug", "-Fo"])
@@ -50,8 +52,8 @@ pub(super) fn compile() {
             String::from_utf8_lossy(&run.stderr)
         ),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            println!("cargo:warning=no DXC for {SOURCE}, compatibility mode will use scalar loads");
-            std::fs::write(out, []).expect("clear stale position copy bytecode");
+            println!("cargo:warning=no DXC for {SOURCE}: the stored {STORED} is used");
+            std::fs::copy(STORED, out).unwrap_or_else(|e| panic!("{STORED}: {e}"));
         }
         Err(e) => panic!("cannot start DXC for {SOURCE}: {e}"),
     }

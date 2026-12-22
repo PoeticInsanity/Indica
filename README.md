@@ -96,7 +96,8 @@ Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`.
 
 - **Windows 10 or 11, x64.**
 - **Visual Studio 2022 Build Tools** with *Desktop development with C++*: MSVC v143 and a Windows 10/11 SDK. The SDK
-  provides `rc.exe` and `fxc.exe` for the launcher and `dxc.exe` for the engine (set `DXC` to use another `dxc.exe`).
+  provides `rc.exe` and `fxc.exe` for the launcher and `dxc.exe` for the engine (set `DXC` to use another `dxc.exe`;
+  without one, the engine takes the compiled shaders kept in the tree).
 - **rustup.** The engine pins Rust 1.98.1 in [`engine/rust-toolchain.toml`](engine/rust-toolchain.toml); rustup
   installs it on the first build. The launcher builds with stable Rust 1.88 or later.
 - **Python 3.11 or later** on `PATH`. The launcher's [`build.rs`](launcher/build.rs) runs

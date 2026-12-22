@@ -1,6 +1,8 @@
 use crate::position_copy::compiler;
 use std::path::{Path, PathBuf};
 
+const STORED: &str = "build/kernels";
+
 const FLAGS: [&str; 9] = [
     "-nologo",
     "-T",
@@ -55,6 +57,7 @@ pub fn build() {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     println!("cargo:rerun-if-env-changed=DXC");
     println!("cargo:rerun-if-changed=build/shadow_tiles.rs");
+    println!("cargo:rerun-if-changed={STORED}");
     println!("cargo:rerun-if-changed={}", dir.display());
     println!("cargo:rerun-if-changed={}", sources.display());
 
@@ -63,7 +66,7 @@ pub fn build() {
         .output()
         .is_ok_and(|o| o.status.success());
     if !available {
-        println!("cargo:warning=no dxc: the whole-tile shadow kernels are left out");
+        println!("cargo:warning=no dxc: the whole-tile shadow kernels are copied from {STORED}");
     }
     let compile = |source: &Path, name: &str, defines: &[&str]| {
         let path = out.join(name);
@@ -71,7 +74,8 @@ pub fn build() {
             let strict = source.starts_with(sources);
             compile_to_dxil(source, &path, defines, strict).unwrap_or_else(|why| panic!("{why}"));
         } else {
-            std::fs::write(path, b"").expect("empty shader");
+            let stored = Path::new(STORED).join(name);
+            std::fs::copy(&stored, path).unwrap_or_else(|e| panic!("{}: {e}", stored.display()));
         }
     };
     let exact = "COROQ_WAVE64_EXACT";
