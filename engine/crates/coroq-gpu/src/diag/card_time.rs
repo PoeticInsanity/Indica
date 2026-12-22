@@ -933,6 +933,10 @@ pub(crate) fn profile_report() {
          name, as ms a frame (stretches a frame, draws, dispatches, copies and clears in them, barriers that wait in them) => {}",
         table.families()
     );
+    tracing::info!(
+        "the ray tracing structures the card builds (COROQ_GPU_PROFILE), per frame over {frames:.0} frames to qpc {qpc}: {}",
+        crate::raytracing::structures::built::line(frames)
+    );
     if by_barriers() {
         tracing::info!(
             "the card between two passes (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: from \

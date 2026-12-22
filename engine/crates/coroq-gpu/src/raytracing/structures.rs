@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 mod arc_updates;
 mod broken_shapes;
 mod build_overlap;
+pub(crate) mod built;
 mod compaction;
 pub(super) mod fast_read;
 mod full_tops;
@@ -1203,6 +1204,7 @@ pub(crate) fn structure(list: &HostList, title: Option<u64>, hash: &str, view: u
             return None;
         };
         note_trace(list, s, pool);
+        built::read(s.gpu, built::Through::View);
         list.keep(&s.resource);
         attach_span(list, &s.span);
         if let Some(holds) = &s.holds {
@@ -1972,6 +1974,7 @@ fn keep_slots_in_three_passes(list: &HostList) -> usize {
         for title in &titles {
             if let Some(s) = m.get(title).filter(|s| s.top) {
                 note_trace(list, s, pool);
+                built::read(s.gpu, built::Through::Heap);
                 list.keep(&s.resource);
                 attach_span(list, &s.span);
                 if let Some(holds) = &s.holds {
@@ -3375,6 +3378,9 @@ fn rewrite_instances(
         let live = snapshot_blases(ready.copies.gpu);
         let holds = live.holds.clone();
         let (ranges, under) = (live.ranges.clone(), live.under.clone());
+        if tables.is_empty() {
+            built::inputs(l);
+        }
         let Some([table_gpu, offsets_gpu]) = live_table::addresses(l, &live, &mut copied) else { continue };
         ready.copies.instances.bind(l);
         l.hold(Box::new(array.clone()));
@@ -3497,6 +3503,7 @@ fn record_builds(
     {
         let base = unsafe { out.GetGPUVirtualAddress() };
         let mut at = 0u64;
+        built::inputs(l);
         if jobs.iter().any(|j| !j.decodes.is_empty()) {
             wait.before_pass(l);
             ready.decode.bind(l);
@@ -3991,7 +3998,7 @@ fn record_builds(
             ORDERED_POSITION_COPIES.fetch_add(1, Ordering::Relaxed);
         }
     }
-    crate::diag::card_time::own(l, "layer: ray-tracing structure builds");
+    built::mark(l, &descs, |b| jobs[b.job].geometries.iter().map(|g| u64::from(count_triangles(g))).sum());
     let marker = crate::diag::gpu_markers::enter_in(l, "ray-tracing structure builds");
     unsafe {
         let post_gpu = post

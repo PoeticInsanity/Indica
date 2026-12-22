@@ -29,6 +29,16 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
+- **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
+  and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
+  resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
+  `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
+  barrier there waits for, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the
+  log says how long the graphics and the compute queues ran at once, and gives the card's frequencies, power and
+  temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
+  count as one family. The ray tracing structures are told apart by level, with how many the card builds and updates per
+  frame, their triangles and instances, and how often programs read each top level. Nothing of it runs without these
+  switches.
 - **Launcher:** The checks of this PC say when Windows' power mode holds the processor back. Best power efficiency and
   Energy saver slow a laptop down even when it is plugged in, and nothing said so. A button opens Windows' page; Coroq
   never changes the mode. `coroq-cli doctor` and the checks given to an AI agent have the same line, and
@@ -49,14 +59,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   every computation reads is compared between the two, in the game's own order. Every 20 seconds, the log says that no
   order changed, or names the part, the place and what was read out of turn. The game runs slower meanwhile.
   `COROQ_SPLIT_PROOF=times` only gives the time each step of the two phases takes.
-- **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase
-  and by family of passes, with the draws, dispatches and waiting barriers of each, the title's copies, clears and
-  resolves and the layer's clamps of indirect records apart, and the time between two lists. A third way,
-  `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, by what the
-  barrier there waits for, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the
-  log says how long the graphics and the compute queues ran at once, and gives the card's frequencies, power and
-  temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
-  count as one family. Nothing of it runs without these switches.
 - **Engine and performance:** With one of these measures, or with `COROQ_DRAW_RUNS=1`, the log counts the draws by what is
   set between one and the next: nothing, views, tables, states or another pipeline. It tells how many could go to the card
   together (`COROQ_DRAW_RUNS=0`: not counted).
