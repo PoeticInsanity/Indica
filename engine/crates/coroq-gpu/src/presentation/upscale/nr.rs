@@ -6,6 +6,7 @@ mod chain;
 mod choices;
 mod passes;
 mod pressure;
+mod room;
 mod runtime;
 mod timing;
 
@@ -33,6 +34,7 @@ use crate::presentation::framegen::dlssfg::NrInputs;
 use crate::presentation::framegen::offer::{self, Tier};
 use crate::presentation::upscale::dlss::{Map, succeeded};
 use crate::textures::resource::HostTexture;
+use room::{Lack, Short};
 
 const NGX_FEATURE_NEURAL_RENDERING: i32 = 18;
 const DLL_NAME: &str = "nvngx_dlssnr.dll";
@@ -77,7 +79,7 @@ static NOT_THIS_PICTURE: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicU64 = AtomicU64::new(0);
 static FEATURES: AtomicU64 = AtomicU64::new(0);
 static NO_ROOM: AtomicBool = AtomicBool::new(false);
-static ROOM_SAID: AtomicBool = AtomicBool::new(false);
+static MISSING_MB: AtomicU64 = AtomicU64::new(0);
 static SHORT: AtomicU64 = AtomicU64::new(0);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 static CLOSED: AtomicBool = AtomicBool::new(false);
@@ -459,8 +461,14 @@ fn failure_status(why: &str) -> String {
 const NO_UPSCALER: &str = "Enable DLSS, FSR or XeSS upscaling to use Neural Rendering.";
 const NO_GUIDES: &str = "Waiting for depth and motion vectors from DLSS, FSR or XeSS.";
 const NOT_READ: &str = "This picture is not one Neural Rendering reads (8- or 10-bit SDR, or HDR10).";
-const NO_ROOM_TEXT: &str = "Waiting: too little memory to commit. Set the page file to system managed.";
 const PAUSED_TEXT: &str = "Paused while the card is short of memory.";
+
+fn no_room_text(missing_mb: u64) -> String {
+    match missing_mb {
+        0 => "Paused while Windows is short of memory.".to_owned(),
+        mb => format!("Waiting: Windows is short of memory ({mb} MB more needed)."),
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Now<'a> {
@@ -473,6 +481,7 @@ struct Now<'a> {
     automatic: bool,
     unread: bool,
     no_room: bool,
+    missing_mb: u64,
     paused: bool,
 }
 
@@ -488,6 +497,7 @@ fn latest<R>(read: impl FnOnce(&Now) -> R) -> R {
         automatic: choices.mode == Mode::Auto,
         unread: UNREAD.load(Relaxed),
         no_room: NO_ROOM.load(Relaxed),
+        missing_mb: MISSING_MB.load(Relaxed),
         paused: PAUSED.load(Relaxed),
     })
 }
@@ -504,13 +514,12 @@ fn status_of(now: &Now) -> String {
     }
     if now.applied == 0.0 {
         return if now.paused {
-            PAUSED_TEXT
+            PAUSED_TEXT.into()
         } else if now.no_room {
-            NO_ROOM_TEXT
+            no_room_text(now.missing_mb)
         } else {
-            NO_GUIDES
-        }
-        .into();
+            NO_GUIDES.into()
+        };
     }
     let passes = if now.passes > 1 { format!(", {} passes", now.passes) } else { String::new() };
     let mut text = format!("Active at {}{passes}.", scale_name(now.applied));
@@ -592,6 +601,7 @@ pub struct Report {
     pub passes: u32,
     pub gpu_ms: Option<f32>,
     pub reason: Option<String>,
+    pub missing_mb: Option<u64>,
     pub runtime: Option<bool>,
 }
 
@@ -607,7 +617,7 @@ fn report_of(now: &Now, runtime: Option<bool>, gpu_ms: Option<f32>) -> Report {
     } else if now.paused {
         Some(PAUSED_TEXT.to_owned())
     } else if now.no_room {
-        Some(NO_ROOM_TEXT.to_owned())
+        Some(no_room_text(now.missing_mb))
     } else if now.unread {
         Some(NOT_READ.to_owned())
     } else {
@@ -622,6 +632,7 @@ fn report_of(now: &Now, runtime: Option<bool>, gpu_ms: Option<f32>) -> Report {
         passes: if active { now.passes } else { 0 },
         gpu_ms: gpu_ms.filter(|_| active),
         reason,
+        missing_mb: Some(now.missing_mb).filter(|&mb| mb != 0 && standing_of(now) == Standing::NoRoom),
         runtime,
     }
 }
@@ -728,23 +739,9 @@ fn usable(device: &ID3D12Device, format: DXGI_FORMAT, store: bool, sample: bool)
                 && support.Support2.0 & D3D12_FORMAT_SUPPORT2_UAV_TYPED_STORE.0 != 0))
 }
 
-fn commit_refusal(margin_mb: u64, limit_mb: u64, floor_mb: u64) -> String {
-    format!(
-        "the PC can commit only {margin_mb} MB more of its limit of {limit_mb} MB, and the model is not loaded \
-         under {floor_mb} MB (a system-managed page file raises the limit); the frames are shown as \
-         they are until it can"
-    )
-}
-
-fn room_to_make(floor_mb: u64, just_freed: bool) -> Result<u64, (u64, u64)> {
-    let room = crate::memory::commit::room();
-    let room = if just_freed || room.margin_mb >= floor_mb { crate::memory::commit::room_now() } else { room };
-    if room.margin_mb >= floor_mb { Ok(room.margin_mb) } else { Err((room.margin_mb, room.limit_mb)) }
-}
-
-fn room_for_both(work: [u32; 2], passes: u32) -> bool {
-    room_to_make(passes::COMMIT_FLOOR_MB, false).is_ok()
-        && passes::fits_beside(crate::memory::card_budget::figures_now(), work, passes)
+fn room_for_both(wanted: room::Wanted) -> bool {
+    room::to_make(wanted, None).is_ok()
+        && passes::fits_beside(crate::memory::card_budget::figures_now(), wanted.work, wanted.passes)
 }
 
 fn fresh_dispatch(serial: u64, last: u64) -> bool {
@@ -818,6 +815,10 @@ impl Ask {
 }
 
 impl Made {
+    fn wanted(&self, passes: u32) -> room::Wanted {
+        room::Wanted { work: self.work, model: [self.preset, self.structure.to_bits()], passes }
+    }
+
     fn same_picture(&self, other: &Made) -> bool {
         self.size == other.size && self.picture == other.picture
     }
@@ -1112,6 +1113,7 @@ struct State {
     spare: Option<Set>,
     refused: Option<Made>,
     gone: Option<Gone>,
+    wait: Option<room::Wait>,
     budget: passes::Budget,
     automatic: Option<auto::Automatic>,
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
@@ -1189,6 +1191,7 @@ impl State {
             spare: None,
             refused: None,
             gone: None,
+            wait: None,
             budget: passes::Budget::default(),
             automatic: None,
             retiring: Vec::new(),
@@ -1246,11 +1249,17 @@ impl State {
 
     fn follow(&mut self, size: [u32; 2], evaluated: bool) {
         let Some(mut automatic) = self.automatic.take() else { return };
-        let (running, passes) = self.live.as_ref().map_or((None, 1), |live| (Some(live.made.scale), live.passes()));
+        let live = self.live.as_ref().map(|live| (live.made, live.passes()));
+        let running = live.map(|(made, _)| made.scale);
         let kept = self.spare.as_ref().map(|spare| spare.made.scale);
         let mut crowded = false;
         automatic.presented(evaluated, running, |scale| {
-            let way = auto::way(scale, running, kept, || room_for_both(work_size(size, scale), passes));
+            let beside = || {
+                live.is_some_and(|(made, passes)| {
+                    room_for_both(Made { work: work_size(size, scale), scale, ..made }.wanted(passes))
+                })
+            };
+            let way = auto::way(scale, running, kept, beside);
             crowded = way == auto::Way::KeptSizeFirst;
             way == auto::Way::Open
         });
@@ -1261,8 +1270,9 @@ impl State {
         self.automatic = Some(automatic);
     }
 
-    fn short_of_memory(&mut self, sizes: [[u32; 2]; 2], asked: u32) -> bool {
-        use crate::memory::card_budget::{figures, pressure as card};
+    fn short_of_memory(&mut self, made: &Made, asked: u32) -> bool {
+        use crate::memory::card_budget::{figures, held_for_windows, pressure as card};
+        let sizes = [made.size, made.work];
         let finished = self.reap();
         let frame = crate::submission::frame::current();
         let (level, memory) = (card::level(), figures());
@@ -1278,25 +1288,65 @@ impl State {
             PAUSED.store(false, Relaxed);
             return false;
         }
+        let held_for_windows = held_for_windows();
         if self.live.as_ref().is_some_and(|live| live.passes() > 1 || self.next.is_some()) {
             watch.relent();
             drop(watch);
-            tracing::warn!("DLSS 5 neural rendering: down to one pass for card memory pressure");
+            tracing::warn!(
+                "DLSS 5 neural rendering: down to one pass: {} is short of memory",
+                Short::of(held_for_windows, None, false, None).name()
+            );
             let next = self.next.take();
             self.let_go(next);
             self.keep_passes(1);
             self.budget.shed(asked, self.sent);
             return false;
         }
-        let waits = watch.waits_for(rules).unwrap_or_default();
+        let (waits, calm) = (watch.waits_for(rules).unwrap_or_default(), watch.calm());
         drop(watch);
-        if !PAUSED.swap(true, Relaxed) || running {
-            tracing::warn!(resumes_after_frames = waits, "DLSS 5 neural rendering: paused for card memory pressure");
-        }
         if running {
+            let short = Short::of(held_for_windows, None, false, None);
+            tracing::warn!(
+                calm_frames_asked = waits,
+                "DLSS 5 neural rendering: paused, {} is short of memory: its model is taken off, and loaded again once \
+                 there is room",
+                short.name()
+            );
             self.retire_all();
+            let mut wait = room::Wait::new(short);
+            wait.tells(short, false);
+            self.wait = Some(wait);
+            self.stand(short, None);
+            return true;
         }
+        let given_back = self.retiring.is_empty();
+        let wanted = made.wanted(self.budget.allowed(asked));
+        let lack = given_back.then(|| room::to_make(wanted, None).err()).flatten();
+        let before = self.wait.as_ref().map(|wait| wait.short);
+        self.wait_for(Short::of(held_for_windows, lack, calm, before), lack);
         true
+    }
+
+    fn stand(&self, short: Short, lack: Option<Lack>) {
+        PAUSED.store(short == Short::Card, Relaxed);
+        MISSING_MB.store(lack.map_or(0, |lack| lack.missing_mb()), Relaxed);
+        NO_ROOM.store(short == Short::Windows, Relaxed);
+    }
+
+    fn wait_for(&mut self, short: Short, lack: Option<Lack>) {
+        self.stand(short, lack);
+        if !self.wait.get_or_insert_with(|| room::Wait::new(short)).tells(short, lack.is_some()) {
+            return;
+        }
+        let (what, meanwhile) = if self.live.is_some() {
+            ("the model asked for waits", "the running one goes on")
+        } else {
+            ("its model is not loaded", "the frames are shown as they are until it is")
+        };
+        let figures = lack.map_or_else(String::new, |lack| {
+            format!(": {}", lack.said(crate::pipeline::page_file_growth_mb()))
+        });
+        tracing::warn!("DLSS 5 neural rendering: {what}, {} is short of memory{figures}; {meanwhile}", short.name());
     }
 
     fn keep_passes(&mut self, passes: u32) {
@@ -1326,6 +1376,7 @@ impl State {
         });
         match next_step(made, passes, known, next) {
             Step::Stay => {
+                self.wait = None;
                 let next = self.next.take();
                 self.let_go(next);
                 self.keep_passes(passes);
@@ -1367,9 +1418,13 @@ impl State {
         if self.gone.is_some() && !self.retiring.is_empty() {
             return None;
         }
+        let wanted = made.wanted(passes);
+        if self.live.is_none() && self.gone.is_none() && crate::memory::card_budget::held_for_windows() {
+            self.wait_for(Short::Windows, room::to_make(wanted, None).err());
+            return None;
+        }
         let takes = passes::set_bytes(made.work, passes);
-        let floor_mb = passes::commit_floor_mb(takes, self.gone.map(|gone| gone.bytes));
-        let room = room_to_make(floor_mb, self.gone.is_some());
+        let room = room::to_make(wanted, self.gone.map(|gone| gone.bytes));
         let running = self
             .live
             .as_ref()
@@ -1388,19 +1443,19 @@ impl State {
             (self.gone, self.gap) = (running, true);
             return None;
         }
-        match room {
-            Ok(margin_mb) => {
-                if ROOM_SAID.swap(false, Relaxed) {
-                    tracing::info!("DLSS 5 neural rendering: the PC can commit {margin_mb} MB more: the model is loaded");
-                }
-            }
-            Err((margin_mb, limit_mb)) => {
-                NO_ROOM.store(true, Relaxed);
-                if !ROOM_SAID.swap(true, Relaxed) {
-                    tracing::warn!("DLSS 5 neural rendering: waits: {}", commit_refusal(margin_mb, limit_mb, floor_mb));
-                }
+        let margin_mb = match room {
+            Ok(margin_mb) => margin_mb,
+            Err(lack) => {
+                self.wait_for(Short::Windows, Some(lack));
                 return None;
             }
+        };
+        if let Some(wait) = self.wait.take() {
+            tracing::info!(
+                "DLSS 5 neural rendering: there is room, Windows can commit {margin_mb} MB more: its model is being \
+                 loaded after a wait of {:.1} s",
+                wait.since.elapsed().as_secs_f32()
+            );
         }
         match Set::new(host, made) {
             Ok(set) => Some(set),
@@ -1468,10 +1523,12 @@ impl State {
         let mut inner = runtime::Feature::prepare(|map| configure_creation(map, set.made.work, &tuning))?;
         host.log_video_memory("right before the DLSS 5 neural rendering feature is made");
         let mut result = 0;
+        let before = crate::memory::commit::private_and_peak();
         let began = Instant::now();
         let (ran, model) = features::grown_by(host, || self.run(host, |list| result = inner.create(list)));
         let model = model.min(MODEL_MOST);
         let made_ms = began.elapsed().as_millis() as u64;
+        let committed = room::grown(before, crate::memory::commit::private_and_peak()).max(model);
         host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
         let surface = ping.as_ref().map_or(0, |_| passes::surface_bytes(set.made.work));
         let feature = Feature {
@@ -1488,11 +1545,13 @@ impl State {
             set.features.push(feature);
             if set.passes() == 1 {
                 held(&pressure::PRESSURE).measured(set.made.work, model);
+                room::loaded(set.made.wanted(1), committed);
             }
             tracing::info!(
                 model = format_args!("{}x{}", set.made.work[0], set.made.work[1]),
                 pass = set.passes(),
                 model_mb = model >> 20,
+                commit_mb = committed >> 20,
                 made_ms,
                 "DLSS 5 neural rendering: a pass is made"
             );
@@ -1513,7 +1572,14 @@ impl State {
         self.let_go(next);
         let running = self.live.as_ref().map(|live| live.made.scale);
         let Some(ran) = running.or(self.gone.take().map(|gone| gone.scale)).filter(|_| why != runtime::UPDATE) else {
-            return give_up(why);
+            if why == runtime::UPDATE || !room::forget() {
+                return give_up(why);
+            }
+            tracing::warn!(
+                "DLSS 5 neural rendering: its model was not loaded again: {why}; one more try once Windows can commit {} MB",
+                room::FIRST_MB
+            );
+            return self.retire_all();
         };
         tracing::warn!(
             model = format_args!("{}x{}", made.work[0], made.work[1]),
@@ -1932,7 +1998,7 @@ fn evaluate(
         structure: ask.structure,
     };
     let asked = passes::most_on_card(crate::memory::ballast::effective_size(), ask.passes);
-    if s.short_of_memory([size, made.work], asked) {
+    if s.short_of_memory(&made, asked) {
         return aside(s, &SHORT);
     }
     let passes = s.budget.allowed(asked);
@@ -2244,15 +2310,7 @@ mod tests {
     }
 
     #[test]
-    fn the_model_is_not_loaded_on_a_pc_that_can_commit_no_more() {
-        for just_freed in [false, true] {
-            assert!(room_to_make(u64::MAX, just_freed).is_err());
-            assert!(room_to_make(0, just_freed).is_ok());
-        }
-        assert!(crate::memory::commit::Room::UNKNOWN.margin_mb >= passes::COMMIT_FLOOR_MB);
-        let why = commit_refusal(8, 48_818, passes::COMMIT_FLOOR_MB);
-        assert!(why.contains("8 MB more") && why.contains("48818 MB") && why.contains("page file"), "{why}");
-        assert!(why.contains("under 4096 MB"), "{why}");
+    fn a_wait_for_windows_says_how_much_is_missing() {
         let waiting = Now {
             asked: true,
             given_up: None,
@@ -2263,12 +2321,20 @@ mod tests {
             automatic: false,
             unread: false,
             no_room: true,
+            missing_mb: 1193,
             paused: false,
         };
-        assert_eq!(status_of(&waiting), NO_ROOM_TEXT);
-        assert!(NO_ROOM_TEXT.chars().count() <= 74);
+        let text = "Waiting: Windows is short of memory (1193 MB more needed).";
+        assert_eq!(status_of(&waiting), text);
         let report = report_of(&waiting, Some(true), None);
-        assert!(report.asked && !report.active && report.reason.as_deref() == Some(NO_ROOM_TEXT));
+        assert!(report.asked && !report.active && report.reason.as_deref() == Some(text));
+        assert_eq!(report.missing_mb, Some(1193));
+        let held_down = Now { missing_mb: 0, ..waiting };
+        assert_eq!(status_of(&held_down), "Paused while Windows is short of memory.");
+        assert_eq!((standing_of(&held_down), report_of(&held_down, None, None).missing_mb), (Standing::NoRoom, None));
+        for other in [Now { applied: 1.0, ..waiting }, Now { paused: true, ..waiting }, Now { asked: false, ..waiting }] {
+            assert_eq!(report_of(&other, Some(true), None).missing_mb, None);
+        }
         let running = Now { applied: 1.0, ..waiting };
         assert_eq!(status_of(&running), "Active at 100% resolution.");
         assert_eq!(report_of(&running, Some(true), None).reason, None);
@@ -2483,6 +2549,7 @@ mod tests {
             automatic: false,
             unread: false,
             no_room: false,
+            missing_mb: 0,
             paused: false,
         };
         assert_eq!(status_of(&off), "");
@@ -2496,6 +2563,7 @@ mod tests {
                 passes: 0,
                 gpu_ms: None,
                 reason: None,
+                missing_mb: None,
                 runtime: None,
             }
         );
@@ -2519,6 +2587,7 @@ mod tests {
                 passes: 0,
                 gpu_ms: None,
                 reason: Some(NO_GUIDES.to_owned()),
+                missing_mb: None,
                 runtime: Some(true),
             }
         );
@@ -2555,6 +2624,7 @@ mod tests {
                 passes: 1,
                 gpu_ms: Some(3.5),
                 reason: None,
+                missing_mb: None,
                 runtime: Some(true),
             }
         );
@@ -2598,6 +2668,7 @@ mod tests {
                 passes: 0,
                 gpu_ms: None,
                 reason: Some("Update the NVIDIA driver to 610.88 or newer. Restart to retry.".to_owned()),
+                missing_mb: None,
                 runtime: Some(false),
             }
         );
@@ -2617,7 +2688,7 @@ mod tests {
         assert_eq!(status_of(&paused), PAUSED_TEXT);
         assert_eq!(standing_of(&paused), Standing::Paused);
         assert_eq!(report_of(&paused, Some(true), None).reason.as_deref(), Some(PAUSED_TEXT));
-        for row in [NO_UPSCALER, NO_GUIDES, NO_ROOM_TEXT, PAUSED_TEXT] {
+        for row in [NO_UPSCALER, NO_GUIDES, PAUSED_TEXT, &no_room_text(0), &no_room_text(4096)] {
             assert!(row.chars().count() <= 74, "{row}");
         }
     }

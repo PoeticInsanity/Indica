@@ -336,6 +336,7 @@ fn neural_rendering() -> Value {
         "passes": r.passes,
         "gpu_ms": r.gpu_ms.map(|ms| (f64::from(ms) * 10.0).round() / 10.0),
         "reason": r.reason,
+        "missing_mb": r.missing_mb,
         "status": nr::status(),
         "tuning": {
             "strength": hundredths(chosen.strength),

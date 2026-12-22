@@ -192,6 +192,43 @@ fn cap_hold_on() -> bool {
     })
 }
 
+const fn calm_over_mb(threshold_mb: u64) -> u64 {
+    threshold_mb / 4 + CAP_HOLD_ABOVE_MB
+}
+
+pub(crate) fn calm_from_mb(r: &room::Room) -> u64 {
+    calm_from(cap_large_pc_on(), r)
+}
+
+fn calm_from(large_pc_rule: bool, r: &room::Room) -> u64 {
+    let threshold = room::threshold_mb(r.limit_mb);
+    if large_pc_rule && room::large_pc(r.total_mb, r.job_limit_mb) {
+        calm_over_mb(threshold)
+    } else {
+        threshold + CAP_HOLD_ABOVE_MB
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_card_s_budget_is_its_own_from_the_calm_margin_on() {
+    let pc = |total_mb, limit_mb, job_limit_mb| room::Room { total_mb, limit_mb, job_limit_mb, ..room::Room::UNKNOWN };
+    for (r, calm) in [
+        (pc(62_884, 90_532, 0), 1_536),
+        (pc(16_000, 24_000, 0), 2_400 + 512),
+        (pc(62_884, 90_532, 16_384), 4_096 + 512),
+    ] {
+        assert_eq!(calm_from(true, &r), calm);
+        assert!(calm_from(false, &r) >= calm);
+        let cut = |margin| {
+            room::card_cap_binds(true, r.total_mb, r.job_limit_mb, margin, r.limit_mb)
+                && room::card_cap_given_by(12_000, 11_000, margin, r.limit_mb, 900, |target| target).is_some()
+        };
+        assert!(!cut(calm), "nothing holds it down at {calm} MB");
+        assert!(cut(calm - CAP_HOLD_ABOVE_MB - 65), "it is held down under it");
+    }
+}
+
 fn cap_held(binds: bool, margin_mb: u64, limit_mb: u64) -> bool {
     if !cap_hold_on() {
         return binds;
@@ -209,7 +246,7 @@ fn held_at(bound_ms: &AtomicU64, now: u64, binds: bool, margin_mb: u64, threshol
     if since == 0 {
         return false;
     }
-    let held = now < since + CAP_HOLD_MS || margin_mb < threshold_mb / 4 + CAP_HOLD_ABOVE_MB;
+    let held = now < since + CAP_HOLD_MS || margin_mb < calm_over_mb(threshold_mb);
     if !held {
         bound_ms.store(0, Relaxed);
     }

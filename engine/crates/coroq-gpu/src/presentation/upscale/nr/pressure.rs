@@ -186,7 +186,6 @@ impl Pressure {
         if self.recovery(r, frame, severe).observe(r, frame, good, under_target(memory)) {
             self.recovery = None;
             self.resumed = Some(frame);
-            tracing::info!("DLSS 5 neural rendering: resuming after the memory pressure");
             return false;
         }
         true
@@ -211,6 +210,10 @@ impl Pressure {
 
     pub(super) fn waits_for(&self, r: &Rules) -> Option<u16> {
         self.recovery.as_ref().map(|recovery| recovery.waits_for(r))
+    }
+
+    pub(super) fn calm(&self) -> bool {
+        self.recovery.as_ref().is_some_and(|recovery| recovery.good != 0)
     }
 }
 
@@ -308,11 +311,13 @@ mod tests {
         assert!(p.blocked(r, true, 0, CALM, severe, sizes));
         let left = with_it(budget + r.severe_over + 1);
         for frame in 1..4 * u64::from(r.slow) {
-            assert!(p.blocked(r, false, frame, CALM, left, sizes));
+            assert!(p.blocked(r, false, frame, CALM, left, sizes) && !p.calm());
         }
         let at = 4 * u64::from(r.slow);
         let resumed = (at..at + u64::from(r.slow)).find(|&frame| !p.blocked(r, false, frame, CALM, with_it(budget), sizes));
         assert_eq!(resumed, Some(at + u64::from(r.slow) - 1));
+        assert!(p.blocked(r, true, 0, CALM, severe, sizes) && !p.calm());
+        assert!(p.blocked(r, false, 1, CALM, with_it(budget), sizes) && p.calm());
     }
 
     #[test]

@@ -415,8 +415,11 @@ pub(crate) fn card_cap_binds(
     margin_mb: u64,
     limit_mb: u64,
 ) -> bool {
-    let large = total_mb > CAP_LARGE_PC_MB && (job_limit_mb == 0 || job_limit_mb > CAP_LARGE_PC_MB);
-    !large_pc_rule || !large || arena_emergency(margin_mb, limit_mb, 0)
+    !large_pc_rule || !large_pc(total_mb, job_limit_mb) || arena_emergency(margin_mb, limit_mb, 0)
+}
+
+pub(crate) fn large_pc(total_mb: u64, job_limit_mb: u64) -> bool {
+    total_mb > CAP_LARGE_PC_MB && (job_limit_mb == 0 || job_limit_mb > CAP_LARGE_PC_MB)
 }
 
 pub(crate) const CAP_STILL_S: u64 = 20;

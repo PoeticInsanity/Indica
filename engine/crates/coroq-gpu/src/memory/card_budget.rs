@@ -321,6 +321,11 @@ pub(crate) fn last_budget() -> Option<(u64, Source)> {
         .map(|(f, source)| (f.budget, source))
 }
 
+pub(crate) fn held_for_windows() -> bool {
+    let look = LOOK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    look.figures.is_some_and(|(_, source)| source == Source::Margin)
+}
+
 pub(crate) fn figures() -> Option<Figures> {
     look(false).0
 }

@@ -601,10 +601,15 @@ fn give_back_parts(drop_kept: bool) -> (u64, [u64; 3], u64) {
 const COPIES_GOAL: u64 = 1 << 30;
 
 fn private() -> u64 {
+    private_and_peak()[0]
+}
+
+pub(crate) fn private_and_peak() -> [u64; 2] {
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
-    if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } != 0 { c.PagefileUsage as u64 } else { 0 }
+    let read = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb) } != 0;
+    if read { [c.PagefileUsage as u64, c.PeakPagefileUsage as u64] } else { [0; 2] }
 }
 
 fn system() -> (u64, u64) {
