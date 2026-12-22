@@ -25,6 +25,7 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 - **Engine and performance:** The frame pacer works only under a frame limit or vsync; no limit is added by default.
 - **NVIDIA:** Prebuilt ray tracing structures are no longer compacted on RTX 50 cards, which could lose the device. They
   use more video memory.
+- **Shaders:** Shader Preparation runs again once after the update.
 
 ### Fixed
 

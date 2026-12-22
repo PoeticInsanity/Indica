@@ -5,6 +5,7 @@ Channel: stable · 22 December 2026
 ## Changed
 
 - RTX 50: ray tracing structures use more video memory, to avoid losing the graphics device.
+- Shader Preparation runs once more after the update.
 
 ## Fixed
 

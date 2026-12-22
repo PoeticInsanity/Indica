@@ -95,7 +95,9 @@
    "notes": {
     "en": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "Shader Preparation runs once more after the update."
+     ],
      "fixed": [
       "Judder with frame generation when the graphics card is at its limit, for example with DLSS 5.",
       "Reflex could stop reading latency after a loading screen, until the game was closed.",
@@ -112,7 +114,9 @@
     },
     "fr": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "La préparation des shaders se relance une fois après la mise à jour."
+     ],
      "fixed": [
       "Saccades avec la génération d’images quand la carte graphique est à sa limite, par exemple avec DLSS 5.",
       "Reflex pouvait ne plus mesurer la latence après un écran de chargement, jusqu’à la fermeture du jeu.",
@@ -129,7 +133,9 @@
     },
     "es": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "La preparación de shaders se ejecuta una vez más tras la actualización."
+     ],
      "fixed": [
       "Tirones con la generación de fotogramas cuando la tarjeta gráfica está al límite, por ejemplo con DLSS 5.",
       "Reflex podía dejar de medir la latencia tras una pantalla de carga, hasta cerrar el juego.",
@@ -146,7 +152,9 @@
     },
     "de": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "Die Shader-Vorbereitung läuft nach dem Update noch einmal."
+     ],
      "fixed": [
       "Ruckeln mit Frame Generation, wenn die Grafikkarte am Limit ist, zum Beispiel mit DLSS 5.",
       "Reflex konnte nach einem Ladebildschirm die Latenz nicht mehr messen, bis das Spiel beendet wurde.",
@@ -163,7 +171,9 @@
     },
     "it": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "La preparazione degli shader viene eseguita ancora una volta dopo l’aggiornamento."
+     ],
      "fixed": [
       "Scatti con la generazione di fotogrammi quando la scheda grafica è al limite, per esempio con DLSS 5.",
       "Reflex poteva smettere di misurare la latenza dopo una schermata di caricamento, fino alla chiusura del gioco.",
@@ -180,7 +190,9 @@
     },
     "pt-BR": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "A Preparação de shaders roda mais uma vez depois da atualização."
+     ],
      "fixed": [
       "Engasgos com a geração de quadros quando a placa de vídeo está no limite, por exemplo com DLSS 5.",
       "O Reflex podia parar de medir a latência depois de uma tela de carregamento, até o jogo ser fechado.",
@@ -197,7 +209,9 @@
     },
     "ru": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "После обновления подготовка шейдеров выполнится ещё раз."
+     ],
      "fixed": [
       "Рывки при генерации кадров, когда видеокарта загружена до предела, например с DLSS 5.",
       "После экрана загрузки Reflex мог перестать измерять задержку до выхода из игры.",
@@ -214,7 +228,9 @@
     },
     "pl": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "Po aktualizacji przygotowanie shaderów uruchomi się jeszcze raz."
+     ],
      "fixed": [
       "Szarpanie przy generowaniu klatek, gdy karta graficzna pracuje na granicy możliwości, na przykład z DLSS 5.",
       "Reflex mógł przestać mierzyć opóźnienie po ekranie ładowania, aż do zamknięcia gry.",
@@ -231,7 +247,9 @@
     },
     "zh-CN": {
      "new": [],
-     "improved": [],
+     "improved": [
+      "更新后会再运行一次着色器准备。"
+     ],
      "fixed": [
       "修复显卡满负荷时（例如开启 DLSS 5）帧生成出现的抖动。",
       "修复加载画面之后 Reflex 可能不再读取延迟、直到关闭游戏才恢复的问题。",
