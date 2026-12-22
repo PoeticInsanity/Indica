@@ -156,11 +156,14 @@ pub fn tidy_caches() -> Option<String> {
     (!said.is_empty()).then(|| said.join("; "))
 }
 
+pub fn all_cores() -> bool {
+    floor_switch(std::env::var("COROQ_PRECOMPILE_ALL_CORES").ok().as_deref())
+}
+
 pub fn for_preparation() {
     super::make::for_preparation();
-    let switch = |name: &str| floor_switch(std::env::var(name).ok().as_deref());
-    let all_cores = switch("COROQ_PRECOMPILE_ALL_CORES");
-    let driver_free = switch("COROQ_PRECOMPILE_DRIVER_BG_FREE");
+    let all_cores = all_cores();
+    let driver_free = floor_switch(std::env::var("COROQ_PRECOMPILE_DRIVER_BG_FREE").ok().as_deref());
     let compiles = if all_cores {
         pressure::for_preparation();
         "under the memory guard alone, no ceiling of eight"

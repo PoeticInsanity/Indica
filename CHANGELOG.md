@@ -280,6 +280,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
   Quality preset asked for full textures, and the notes for small cards did not show. It now counts as a small card, as
   in F10.
+- **Shader Preparation:** On a PC with 24 GB of memory or less, "Maximum" and the preparation you wait for before
+  playing now use every thread of the processor, as the launcher says. They stopped at 8 threads up to 16 GB and at 12
+  above: fewer than "Normal" on many laptops. A preparation already running when you press Play gets every thread too.
+  The free memory still decides how many work at once (`COROQ_PRECOMPILE_ALL_CORES=0`: as before).
 - **Memory and streaming:** With ray tracing off or missing, the programs of the indirect light that need it are left
   out, and nothing writes their buffers. Where the render targets share memory, those buffers now have memory of their
   own: what reads them finds zeros, not the bytes of another picture (`COROQ_ALIAS_UNWRITTEN=0`: shared as the others).
