@@ -19,16 +19,10 @@ pub fn unified_metrics() -> bool {
 }
 
 pub fn panel_rates() -> Option<String> {
-    if !unified_metrics() || !visible() {
-        return None;
-    }
-    let sample = super::panel::system::latest()?;
-    let (rendered, ms, displayed) = with_frames(|f| (f.fps, f.frame_ms, f.displayed))?;
-    super::panel::ui::rate_text(&sample, rendered, ms, displayed)
+    None
 }
 
 static ADVANCED: AtomicBool = AtomicBool::new(false);
-static OPENS_ADVANCED: AtomicBool = AtomicBool::new(false);
 static HIDDEN: AtomicU8 = AtomicU8::new(0);
 
 pub fn configure(advanced: bool, hidden: u8) {
@@ -38,14 +32,6 @@ pub fn configure(advanced: bool, hidden: u8) {
 
 pub fn advanced() -> bool {
     ADVANCED.load(Ordering::Relaxed)
-}
-
-pub fn opens_on(advanced: bool) {
-    OPENS_ADVANCED.store(advanced, Ordering::Relaxed);
-}
-
-pub(crate) fn opens_advanced() -> bool {
-    OPENS_ADVANCED.load(Ordering::Relaxed)
 }
 
 pub(crate) fn hidden() -> u8 {
@@ -188,7 +174,6 @@ pub(crate) struct Frames {
     pub frame_ms: f32,
     pub displayed: f32,
     cpu_ms: Option<f32>,
-    pub revision: u64,
 }
 
 impl Frames {
@@ -202,7 +187,6 @@ impl Frames {
             frame_ms: 0.0,
             displayed: 0.0,
             cpu_ms: None,
-            revision: 0,
         }
     }
 
@@ -235,7 +219,6 @@ impl Frames {
         self.displayed = next.shown.saturating_sub(was.shown) as f32 / seconds;
         self.cpu_ms = Some(processor_ms(ms, was.frames, held_us));
         self.count = next;
-        self.revision += 1;
         true
     }
 }
@@ -247,14 +230,12 @@ fn lock() -> MutexGuard<'static, Option<Frames>> {
 }
 
 #[cfg(any(feature = "menu-captures", feature = "overlay-shot"))]
-pub(in crate::overlay) fn capture_frames() {
+pub(in crate::overlay) fn capture_frames(times: VecDeque<f32>, timing: Timing) {
     let mut frames = Frames::new(Instant::now());
-    frames.times = (0..160).map(|i| 16.0 + (i % 5) as f32 * 0.3).collect();
-    (frames.fps, frames.frame_ms, frames.displayed, frames.revision) = (60.0, 16.67, 60.0, 1);
+    frames.times = times;
+    (frames.fps, frames.frame_ms, frames.displayed) = (timing.fps, timing.frame_ms, timing.displayed);
+    frames.cpu_ms = timing.cpu_ms;
     *lock() = Some(frames);
-    second(5.2, 0.0, 70.0);
-    let times = Times { busy: 10.4, span: 12.0, ..Times::default() };
-    card(Some(Mean { times, unsent: None }));
 }
 
 #[cfg(test)]
@@ -291,15 +272,22 @@ pub(crate) fn frame(timed: Option<u64>) {
     let mut held = lock();
     let f = held.get_or_insert_with(|| Frames::new(now));
     f.timed = timed;
-    f.step(now);
+    let fresh = f.step(now);
     if !visible() {
         return;
     }
     if !super::corner_shown() {
         super::show_corner();
     }
+    super::panel::system::want(match (advanced(), super::bench_runs()) {
+        (true, _) => 2,
+        (false, false) => 1,
+        (false, true) => 0,
+    });
     drop(held);
-    super::panel::system::want(if advanced() || super::bench_runs() { 2 } else { 1 });
+    if fresh {
+        super::panel::system::counted();
+    }
 }
 
 static TRANSLATE: std::sync::OnceLock<fn(&str) -> String> = std::sync::OnceLock::new();

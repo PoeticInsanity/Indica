@@ -578,6 +578,13 @@ enum RegValue {
     Text(String),
 }
 
+pub(crate) fn registry_text(key: &str, value: &str) -> Option<String> {
+    match registry(key, value, true)? {
+        RegValue::Text(text) => Some(text),
+        RegValue::Number(_) => None,
+    }
+}
+
 fn registry(key: &str, value: &str, text: bool) -> Option<RegValue> {
     type Get = unsafe extern "system" fn(isize, *const u16, *const u16, u32, *mut u32, *mut c_void, *mut u32) -> i32;
     let get =

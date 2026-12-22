@@ -80,8 +80,6 @@ fn parsed(text: &str) -> Profile {
 fn apply(p: &Profile) {
     let opens = p.opens_wide(coroq_gpu::overlay::bench_runs());
     coroq_gpu::overlay::perf::configure(opens, p.hidden);
-    coroq_gpu::overlay::perf::opens_on(opens);
-    coroq_gpu::overlay::set_simple_close(p.simple_close);
     coroq_gpu::overlay::set_corner(p.corner);
     coroq_gpu::overlay::set_simple_top_center(
         profile_text::band_enabled() && p.simple_top_center,

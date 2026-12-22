@@ -1173,7 +1173,6 @@ pub fn report_start() {
     road_moire::start();
     quality_lod::enabled();
     precedence();
-    crate::overlay::upscaling::report_start();
     tracing::info!(
         "upscaler: COROQ_S_TITLE_AA={}",
         u8::from(series_s::enabled())

@@ -9,13 +9,6 @@ const WINDOW_MS: f32 = 10_000.0;
 const WINDOW_FRAMES: usize = 1_000;
 pub(crate) const TARGETS: [u32; 2] = [30, 60];
 
-pub(crate) fn in_simple_view() -> bool {
-    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
-        std::env::var_os("COROQ_PANEL_ONE_LOW").is_none_or(|v| v != "0")
-    });
-    *ON
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Summary {
     pub frames: u32,

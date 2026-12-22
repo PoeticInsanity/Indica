@@ -2,15 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(super) mod draw;
+pub(crate) mod facts;
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(super) mod given;
 pub(crate) mod gpu;
 pub(crate) mod pacing;
 pub(super) mod rates;
-mod scale;
+pub(super) mod scale;
 pub(crate) mod system;
 pub(super) mod ui;
 mod warning;
 pub(super) mod words;
 
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -19,13 +23,17 @@ use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Reso
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
 use super::menu::font::{self, Font};
-use super::perf;
+use super::{figures, perf};
 use crate::presentation::window::Script;
 use draw::DrawList;
 use gpu::{Buffer, Painter};
 use system::Sample;
+use ui::{Place, View};
 
 const FADE: Duration = Duration::from_millis(160);
+const KEY_FOR: Duration = Duration::from_secs(6);
+const FAST_FROM: f32 = 90.0;
+const FAST_UNTIL: f32 = 80.0;
 const FADE_FROM_HIDDEN: f32 = 0.0;
 const FADE_FROM_OTHER_VIEW: f32 = 0.55;
 
@@ -143,19 +151,16 @@ impl Fonts {
 }
 
 #[derive(Clone, PartialEq)]
-#[cfg_attr(test, derive(Default))]
 struct Key {
     size: [u32; 2],
-    advanced: bool,
+    view: View,
     hidden: u8,
-    revision: u64,
-    per_second: [Option<u32>; 3],
-    card: Option<u32>,
+    large_rendered: bool,
+    fast: bool,
+    key: bool,
     opacity: u8,
-    corner: usize,
-    simple_top_center: bool,
-    bench: Option<(u64, usize)>,
-    scale: u8,
+    place: Place,
+    bench: Option<u64>,
     fading: bool,
     theme: u8,
 }
@@ -172,14 +177,20 @@ struct Laid {
 
 struct State {
     fonts: Fonts,
-    view: Option<bool>,
+    view: Option<View>,
     changed: Option<Instant>,
     fade_from: f32,
     graph_top: f32,
-    unit: [f32; 2],
+    fast: bool,
+    units: [[f32; 2]; 3],
+    widest: ui::band::Widest,
     laid: Option<Laid>,
     layout: DrawList,
     graph: DrawList,
+}
+
+fn turns_fast(fast: bool, rate: f32) -> bool {
+    rate > if fast { FAST_UNTIL } else { FAST_FROM }
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -191,6 +202,10 @@ pub(super) fn record(
     format: DXGI_FORMAT,
     size: [u32; 2],
 ) -> Option<Vec<Arc<Buffer>>> {
+    let bench = super::bench_runs();
+    if bench && super::bench::apart() {
+        return None;
+    }
     let mut held = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let st = held.get_or_insert_with(|| State {
         fonts: Fonts::default(),
@@ -198,7 +213,9 @@ pub(super) fn record(
         changed: None,
         fade_from: FADE_FROM_HIDDEN,
         graph_top: 0.0,
-        unit: scale::FIRST_UNIT,
+        fast: false,
+        units: ui::FIRST_UNITS,
+        widest: ui::band::Widest::default(),
         laid: None,
         layout: DrawList::new(),
         graph: DrawList::new(),
@@ -206,60 +223,58 @@ pub(super) fn record(
     let now = Instant::now();
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
     let Some(painter) = painter(&mut making, format) else {
-        super::BLENDING.store(!matches!(*making, Making::Failed), std::sync::atomic::Ordering::Relaxed);
+        super::BLENDING.store(!matches!(*making, Making::Failed), Relaxed);
         return None;
     };
-    super::BLENDING.store(true, std::sync::atomic::Ordering::Relaxed);
-    let Some(sample) = system::latest() else {
-        st.view = None;
+    super::BLENDING.store(true, Relaxed);
+    let Some(sample) = system::latest().filter(|s| s.timing.fps > 0.0) else {
+        (st.view, st.units) = (None, ui::FIRST_UNITS);
         return None;
+    };
+    let corner = Place::of(super::CORNER.load(Relaxed));
+    let asked = match (bench, super::SIMPLE_TOP_CENTER.load(Relaxed)) {
+        (true, _) => Place::of(super::BENCH_PLACE.load(Relaxed)),
+        (false, true) => Place::TopCentre,
+        (false, false) => corner,
     };
     let factor = super::panel_scale();
-    let advanced = perf::advanced();
-    let bench = super::bench_runs();
-    let band_scale = (!bench
-        && !advanced
-        && super::SIMPLE_TOP_CENTER.load(std::sync::atomic::Ordering::Relaxed))
-    .then(|| scale::requested(size, sample.dpi, factor).clamp(0.5, 4.0))
-    .filter(|&s| ui::band::fits(size, s));
-    let scale = band_scale.unwrap_or_else(|| scale::scale_for(size, sample.dpi, factor, st.unit));
+    let wanted = scale::requested(size, sample.dpi, factor).clamp(0.5, 4.0);
+    let unit = |view: View| st.units[view as usize];
+    let view = if perf::advanced() {
+        View::Advanced
+    } else if asked.centred() && scale::holds(size, wanted, unit(View::Band)[0]) {
+        View::Band
+    } else {
+        View::Simple
+    };
+    let place = if bench || view == View::Band { asked } else { corner };
+    let scale = if view == View::Band { wanted } else { scale::scale_for(size, sample.dpi, factor, unit(view)) };
     let (font, atlas) = st.fonts.at(scale)?;
     let pipeline = painter.pipeline(host, format)?;
-    if st.view != Some(advanced) {
+    if st.view != Some(view) {
         st.fade_from = if st.view.is_none() { FADE_FROM_HIDDEN } else { FADE_FROM_OTHER_VIEW };
         st.changed = Some(now);
-        st.view = Some(advanced);
+        st.view = Some(view);
+        st.widest = ui::band::Widest::default();
     }
-    let t = st.changed.map_or(1.0, |at| (now.duration_since(at).as_secs_f32() / FADE.as_secs_f32()).min(1.0));
+    let since = st.changed.map_or(KEY_FOR, |at| now.duration_since(at));
+    let t = (since.as_secs_f32() / FADE.as_secs_f32()).min(1.0);
     let ease = 1.0 - (1.0 - t).powi(3);
     let fade = st.fade_from + (1.0 - st.fade_from) * ease;
-    let (fps, frame_ms, displayed, revision) =
-        perf::with_frames(|f| (f.fps, f.frame_ms, f.displayed, f.revision)).unwrap_or_default();
-    let per_second = perf::per_second();
-    let [card, _] = perf::card_time();
-    let background = if advanced || super::bench_runs() {
-        &super::OPACITY
-    } else {
-        &super::SIMPLE_OPACITY
-    };
-    let opacity = background.load(std::sync::atomic::Ordering::Relaxed);
+    st.fast = turns_fast(st.fast, sample.timing.fps);
+    let background = if view == View::Advanced || bench { &super::OPACITY } else { &super::SIMPLE_OPACITY };
+    let percent = background.load(Relaxed);
+    let opacity = f32::from(percent) / 100.0;
     let key = Key {
         size,
-        advanced,
+        view,
         hidden: perf::hidden(),
-        revision,
-        per_second: per_second.map(|v| v.map(f32::to_bits)),
-        card: card.map(f32::to_bits),
-        opacity,
-        corner: super::CORNER.load(std::sync::atomic::Ordering::Relaxed),
-        simple_top_center: band_scale.is_some(),
-        bench: bench.then(|| {
-            (
-                super::bench::revision(),
-                super::BENCH_PLACE.load(std::sync::atomic::Ordering::Relaxed),
-            )
-        }),
-        scale: (factor * 100.0).round() as u8,
+        large_rendered: super::LARGE_RENDERED.load(Relaxed),
+        fast: st.fast,
+        key: since < KEY_FOR,
+        opacity: percent,
+        place,
+        bench: bench.then(super::bench::revision),
         fading: t < 1.0,
         theme: super::design::theme_key(),
     };
@@ -267,34 +282,35 @@ pub(super) fn record(
         .laid
         .as_ref()
         .is_none_or(|l| l.key != key || !Arc::ptr_eq(&l.font, &font) || !Arc::ptr_eq(&l.sample, &sample));
-    let night = opacity < 40;
+    let night = opacity < ui::BARE_UNDER;
     if key.fading || stale {
         let out = &mut st.layout;
         out.clear();
-        let (rect, graph) = super::design::night(night, || ui::corner(
-            out,
-            &ui::Inputs {
-                font: &font,
-                sample: &sample,
-                info: system::info(),
-                fps,
-                frame_ms,
-                displayed,
-                per_second,
-                card,
-                advanced,
-                hidden: key.hidden,
-                output: (size[0], size[1]),
-                opacity: f32::from(opacity) / 100.0,
-                corner: key.corner,
-                simple_top_center: key.simple_top_center,
-                ease,
-                fade,
-            },
-        ));
-        if !key.simple_top_center {
-            st.unit = [rect.w / font.scale, rect.h / font.scale];
-        }
+        let look = bench.then(super::bench::look).flatten();
+        let said = bench.then(|| look.as_ref().map_or_else(super::bench::said, |l| l.said.clone()));
+        let (rect, graph) = super::design::night(night, || {
+            ui::corner(
+                out,
+                &ui::Inputs {
+                    font: &font,
+                    sample: &sample,
+                    info: system::info(),
+                    size,
+                    view,
+                    hidden: key.hidden,
+                    large_rendered: key.large_rendered,
+                    fast: key.fast,
+                    key: key.key,
+                    opacity,
+                    place,
+                    run: said.as_ref().map(|said| ui::benchmark::Run { look: look.as_deref(), said }),
+                    widest: &st.widest,
+                    ease,
+                    fade,
+                },
+            )
+        });
+        st.units[view as usize] = [rect.w / font.scale, rect.h / font.scale];
         let quads = out.quads();
         st.laid = painter.upload(host, &out.verts).map(|buffer| Laid {
             key,
@@ -308,13 +324,14 @@ pub(super) fn record(
     }
     let laid = st.laid.as_ref()?;
     let mut graph = None;
-    if let Some(at) = laid.graph {
+    if let Some(at) = &laid.graph {
         let out = &mut st.graph;
         out.clear();
         out.fade = fade;
-        let median = sample.pacing.map(|p| p.median_ms);
         let top = &mut st.graph_top;
-        super::design::night(night, || perf::with_frames(|f| ui::graph(out, &font, &sample.words, &f.times, at, f.frame_ms, median, top)));
+        super::design::night(night, || {
+            perf::with_frames(|f| figures::graph(out, &font, &f.times, at.rect, &at.guides, top, at.bare))
+        });
         if out.quads() > 0 {
             graph = painter.upload(host, &out.verts).map(|b| (b, out.quads()));
         }
@@ -337,4 +354,29 @@ pub(super) fn record(
 #[cfg(feature = "overlay-shot")]
 pub(super) fn settled() -> bool {
     STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|st| st.laid.is_some() && st.fonts.idle())
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn set_opened(just_now: bool) {
+    if let Some(st) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        st.changed = Instant::now().checked_sub(if just_now { FADE } else { KEY_FOR });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_guides_do_not_flicker_around_ninety() {
+        let mut fast = false;
+        let said: Vec<bool> = [60.0, 91.0, 88.0, 81.0, 79.0, 88.0, 90.5]
+            .into_iter()
+            .map(|rate| {
+                fast = turns_fast(fast, rate);
+                fast
+            })
+            .collect();
+        assert_eq!(said, [false, true, true, true, false, false, true]);
+    }
 }

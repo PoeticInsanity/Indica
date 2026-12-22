@@ -122,11 +122,6 @@ fn dot_size(s: f32) -> (f32, f32) {
     ((DOT * s).round(), (tag::GAP * s).round())
 }
 
-pub(super) fn tag_width(font: &Font, word: &str, s: f32, dot: bool) -> f32 {
-    let (d, gap) = dot_size(s);
-    (font.measure(Style::Small, word, 0.0) + if dot { d + gap } else { 0.0 }).ceil()
-}
-
 pub(super) fn tag(out: &mut DrawList, font: &Font, word: &str, x: f32, mid: f32, s: f32, dot: Option<Tone>, text: Tone) -> Rect {
     let (d, gap) = dot_size(s);
     let face = font.face(Style::Small);

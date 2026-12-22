@@ -11,7 +11,6 @@ pub(crate) const SOLID: u32 = 0;
 pub(crate) const GLYPH: u32 = 1;
 pub(crate) const BOX: u32 = 2;
 pub(crate) const OUTLINE: u32 = 3;
-pub(crate) const LINE: u32 = 4;
 pub(crate) const STROKE: u32 = 5;
 pub(crate) const HALO: u32 = 6;
 pub(crate) const GLOW: u32 = 8;
@@ -260,24 +259,6 @@ impl DrawList {
         self.rounded(r, radius, 0.5, [color; 4], OUTLINE, thickness);
     }
 
-    pub fn line(&mut self, a: [f32; 2], b: [f32; 2], width: f32, color: Rgba) {
-        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 1e-3 {
-            return;
-        }
-        let half = width / 2.0;
-        let reach = half + 1.0;
-        let (nx, ny) = (-dy / len * reach, dx / len * reach);
-        self.quad(
-            [[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [a[0] - nx, a[1] - ny], [b[0] - nx, b[1] - ny]],
-            [[0.0, reach], [len, reach], [0.0, -reach], [len, -reach]],
-            [color; 4],
-            [half, 0.0, 0.0, 0.0],
-            LINE,
-        );
-    }
-
     pub fn stroke(&mut self, a: [f32; 2], b: [f32; 2], width: f32, color: Rgba) {
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let len = (dx * dx + dy * dy).sqrt();
@@ -395,7 +376,6 @@ impl DrawList {
         }
         x0 + g.advance
     }
-
 
     pub fn text_right(&mut self, font: &Font, style: Style, right: f32, y: f32, text: &str, color: Rgba, tracking: f32) -> f32 {
         let x = right - font.measure(style, text, tracking);

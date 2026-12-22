@@ -7,16 +7,13 @@ use std::sync::{Arc, Mutex};
 use windows::Win32::Graphics::Direct3D12::{ID3D12GraphicsCommandList, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
-use super::super::design::pal;
-use super::super::kit::{self, Surface};
-use super::super::menu::font::{Font, Style};
-use super::super::menu::icon::{self, Icon};
-use super::super::panel::draw::{DrawList, Rect, Rgba, Vertex};
+use super::super::glass::Pane;
+use super::super::menu::font::Font;
+use super::super::panel::draw::{DrawList, Vertex};
 use super::super::panel::gpu::Buffer;
-use super::super::panel::{Fonts, PAINTER, painter};
-use super::{LOOK, Look, OUTPUT, REVISION, number, settings_lines};
-
-const WIDTH: f32 = 440.0;
+use super::super::panel::ui::{Place, benchmark};
+use super::super::panel::{Fonts, PAINTER, painter, scale};
+use super::{LOOK, Look, OUTPUT, REVISION};
 
 static FONT: Mutex<Option<Arc<Font>>> = Mutex::new(None);
 static PREPARED: Mutex<Option<Arc<Prepared>>> = Mutex::new(None);
@@ -27,6 +24,7 @@ struct Prepared {
     size: [u32; 2],
     font: Arc<Font>,
     verts: Vec<Vertex>,
+    panes: Vec<Pane>,
     quads: usize,
 }
 
@@ -35,6 +33,7 @@ struct Laid {
     size: [u32; 2],
     font: Arc<Font>,
     buffer: Arc<Buffer>,
+    panes: Vec<Pane>,
     quads: usize,
 }
 
@@ -47,14 +46,20 @@ struct Drawing {
 
 static DRAWING: Mutex<Option<Drawing>> = Mutex::new(None);
 
-pub(super) type LaidFrom = Option<(u64, [u32; 2], usize)>;
-
-fn scale_for(height: u32) -> f32 {
-    ((height as f32 / 1080.0 * 4.0).round() / 4.0).clamp(0.5, 4.0)
+#[cfg(feature = "overlay-shot")]
+pub(super) fn settled() -> bool {
+    DRAWING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|d| d.laid.is_some() && d.fonts.idle())
 }
 
+pub(super) type LaidFrom = Option<(u64, [u32; 2], usize)>;
+
 pub(super) fn shows(look: &Look) -> bool {
-    look.results.is_some()
+    look.results.is_some() || !super::super::perf::advanced()
+}
+
+fn lay_out(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2]) {
+    let place = Place::of(super::super::BENCH_PLACE.load(Ordering::Relaxed));
+    benchmark::card(out, font, look, size, place);
 }
 
 pub(super) fn prepare(from: &mut LaidFrom, layout: &mut DrawList, look: Option<&Arc<Look>>) {
@@ -72,14 +77,14 @@ pub(super) fn prepare(from: &mut LaidFrom, layout: &mut DrawList, look: Option<&
         return;
     }
     layout.clear();
-    card(layout, &font, look, size);
+    lay_out(layout, &font, look, size);
     let quads = layout.quads();
-    let verts = std::mem::take(&mut layout.verts);
     let prepared = Arc::new(Prepared {
         revision,
         size,
         font,
-        verts,
+        verts: std::mem::take(&mut layout.verts),
+        panes: std::mem::take(&mut layout.panes),
         quads,
     });
     let old = PREPARED
@@ -120,7 +125,8 @@ pub(in crate::overlay) fn record(
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
     let painter = painter(&mut making, format)?;
     let pipeline = painter.pipeline(host, format)?;
-    let (font, atlas) = d.fonts.at(scale_for(size[1]))?;
+    let factor = super::super::panel_scale();
+    let (font, atlas) = d.fonts.at(scale::scale_for(size, crate::host::shown_dpi(), factor, benchmark::UNIT))?;
     if !d.given.as_ref().is_some_and(|f| Arc::ptr_eq(f, &font)) {
         *FONT.lock().unwrap_or_else(|e| e.into_inner()) = Some(font.clone());
         d.given = Some(font.clone());
@@ -140,249 +146,28 @@ pub(in crate::overlay) fn record(
                 size,
                 font: font.clone(),
                 buffer,
+                panes: p.panes.clone(),
                 quads: p.quads,
             });
         }
     } else if !d.laid.as_ref().is_some_and(|l| same(l, revision)) {
         let out = &mut d.out;
         out.clear();
-        card(out, &font, &look, size);
+        lay_out(out, &font, &look, size);
         d.laid = painter.upload(host, &out.verts).map(|buffer| Laid {
             revision,
             size,
             font: font.clone(),
             buffer,
+            panes: out.panes.clone(),
             quads: out.quads(),
         });
     }
     let laid = d.laid.as_ref()?;
-    let behind = super::super::glass::prepare(host, list, back, format, size, &d.out.panes);
+    let behind = super::super::glass::prepare(host, list, back, format, size, &laid.panes);
     painter.draw(host, list, back, format, size, &pipeline, &atlas, &font, &[(&*laid.buffer, laid.quads)], behind.as_ref());
     DRAWN.fetch_add(1, Ordering::Relaxed);
     let mut kept = vec![atlas, laid.buffer.clone()];
     kept.extend(behind.iter().flat_map(super::super::glass::Backdrop::kept));
     Some(kept)
-}
-
-fn c(t: super::super::design::Tone, a: f32) -> Rgba {
-    kit::ink(t, a)
-}
-
-fn settings_text(
-    out: &mut DrawList,
-    font: &Font,
-    settings: &str,
-    x: f32,
-    top: f32,
-    width: f32,
-) -> f32 {
-    let small = font.face(Style::Small);
-    let pitch = (small.cap * 1.9).round();
-    let lines = settings_lines(font, Style::Small, settings, width);
-    for (k, line) in lines.iter().enumerate() {
-        out.text(
-            font,
-            Style::Small,
-            x,
-            top + small.cap + pitch * k as f32,
-            line,
-            c(pal().faint, 1.0),
-            0.0,
-        );
-    }
-    top + small.cap + pitch * lines.len().saturating_sub(1) as f32
-}
-
-fn card(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2]) {
-    let Some(r) = &look.results else { return };
-    let s = font.scale;
-    let w = (WIDTH * s).round();
-    let pad = 24.0 * s;
-    let inner = w - 2.0 * pad;
-    let start = out.verts.len();
-    out.fade = look.card;
-    let (x, mut y) = (pad, pad + 6.0 * s);
-    let mid = y + 6.0 * s;
-    let flown = r.zones.iter().filter(|z| z.is_some()).count();
-    let heading = format!("{} \u{b7} {flown:02} / {:02}", look.said.results, look.zones);
-    kit::eyebrow(out, font, x, mid, &heading, c(pal().muted, 1.0));
-    if !r.complete {
-        let tw = kit::tag_width(font, &look.said.incomplete, s, true);
-        kit::tag(out, font, &look.said.incomplete, x + inner - tw, mid, s, Some(pal().amber), pal().muted);
-    }
-    y += 12.0 * s + 20.0 * s;
-    let big = font.face(Style::Big);
-    let base = (y + big.cap).round();
-    let mean = r
-        .headline(super::unified_metrics())
-        .map_or_else(|| "\u{2013}".to_owned(), |m| number(m, 1, look.comma));
-    let e = out.text(
-        font,
-        Style::Big,
-        x - 1.0 * s,
-        base,
-        &mean,
-        c(pal().ink, 1.0),
-        0.0,
-    );
-    out.text(
-        font,
-        Style::Small,
-        e + 5.0 * s,
-        base,
-        &look.said.fps,
-        c(pal().muted, 1.0),
-        0.0,
-    );
-    let small = font.face(Style::Small);
-    y = base + 8.0 * s;
-    let what = match r.series {
-        Some(series) => {
-            let runs = look.said.series.replace("{0}", &series.done.to_string());
-            match series.spread {
-                Some(spread) => format!("{runs} \u{b7} \u{b1} {}", number(spread, 1, look.comma)),
-                None => runs,
-            }
-        }
-        None => look.said.mean.clone(),
-    };
-    out.text(
-        font,
-        Style::Small,
-        x,
-        y + small.cap,
-        &what,
-        c(pal().muted, 1.0),
-        0.0,
-    );
-    y += small.cap + 18.0 * s;
-    if super::unified_metrics()
-        && let Some(stats) = r.overall
-    {
-        let mut values = Vec::new();
-        if stats.generated
-            && let Some(rate) = stats.displayed
-        {
-            values.push(format!(
-                "{} {} {}",
-                number(rate, 1, look.comma),
-                look.said.fps,
-                look.said.shown
-            ));
-        }
-        for (label, low) in look.said.lows.iter().zip([stats.low1, stats.low01]) {
-            if let Some(rate) = low {
-                values.push(format!(
-                    "{label} {} {}",
-                    number(rate, 1, look.comma),
-                    look.said.fps
-                ));
-            }
-        }
-        if !values.is_empty() {
-            y = settings_text(out, font, &values.join(" · "), x, y, inner) + 10.0 * s;
-        }
-    }
-    let half = inner / 2.0;
-    let caps = font.face(Style::Small);
-    let mono = font.face(Style::Mono);
-    for (k, (label, v)) in [
-        ("P95", r.overall.map(|o| o.p95)),
-        ("P99", r.overall.map(|o| o.p99)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let cx = x + half * k as f32;
-        out.text(font, Style::Small, cx, y + caps.cap, label, c(pal().muted, 1.0), 0.0);
-        let value = v.map_or_else(|| "\u{2013}".to_owned(), |v| number(v, 1, look.comma));
-        let vb = y + caps.cap + 8.0 * s + mono.cap;
-        let e = out.text(font, Style::Mono, cx, vb, &value, c(pal().ink, 1.0), 0.0);
-        if v.is_some() {
-            out.text(
-                font,
-                Style::Small,
-                e + 3.0 * s,
-                vb,
-                "ms",
-                c(pal().muted, 1.0),
-                0.0,
-            );
-        }
-    }
-    y += caps.cap + 8.0 * s + mono.cap + 18.0 * s;
-    let mid = y + 8.0 * s;
-    let isize = (15.0 * s).round();
-    icon::draw(
-        out,
-        Icon::Flag,
-        x.round(),
-        (mid - isize / 2.0).round(),
-        isize,
-        c(pal().amber, 1.0),
-    );
-    let strong = font.face(Style::Strong);
-    let e = out.text(
-        font,
-        Style::Small,
-        x + isize + 8.0 * s,
-        mid + small.cap / 2.0,
-        &look.said.slowest,
-        c(pal().muted, 1.0),
-        0.0,
-    );
-    if let Some((zone, fps)) = r.slowest() {
-        let name = look
-            .said
-            .zone
-            .replace("{0}", &zone.to_string())
-            .replace("{1}", &look.zones.to_string());
-        let text = format!(
-            "{name} \u{b7} {} {}",
-            number(fps, 1, look.comma),
-            look.said.fps
-        );
-        out.text(
-            font,
-            Style::Strong,
-            e + 10.0 * s,
-            mid + strong.cap / 2.0,
-            &text,
-            c(pal().ink, 1.0),
-            0.0,
-        );
-    }
-    y += 16.0 * s + 14.0 * s;
-    if !look.shaders.is_empty() {
-        out.text(
-            font,
-            Style::Small,
-            x,
-            y + small.cap,
-            &look.shaders,
-            c(pal().muted, 1.0),
-            0.0,
-        );
-        y += small.cap + 14.0 * s;
-    }
-    out.rect(
-        Rect::new(x.round(), y.round(), inner.round(), s.max(1.0).round()),
-        c(pal().edge, 1.0),
-    );
-    y += 12.0 * s;
-    y = settings_text(out, font, &look.settings, x, y, inner) + pad;
-    let height = y.ceil();
-    let ox = ((size[0] as f32 - w) / 2.0).round();
-    let oy = ((size[1] as f32 - height) / 2.0 + (1.0 - look.card) * 14.0 * s).round();
-    out.shift(start, ox, oy);
-    kit::body(
-        out,
-        start,
-        Rect::new(ox, oy, w, height),
-        s,
-        pal().glass.alpha,
-        look.card,
-        &Surface::DIALOG,
-    );
-    out.fade = 1.0;
 }

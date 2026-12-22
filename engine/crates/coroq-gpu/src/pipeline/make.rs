@@ -486,10 +486,6 @@ pub(crate) fn kept_counts() -> [u64; 3] {
     [KEPT_FOR_DRAWS.load(Ordering::Relaxed), KEPT_COMPUTE.load(Ordering::Relaxed), RELEASED.load(Ordering::Relaxed)]
 }
 
-pub(crate) fn live_count() -> u64 {
-    KEPT_FOR_DRAWS.load(Ordering::Relaxed) + KEPT_COMPUTE.load(Ordering::Relaxed)
-}
-
 static DONE: (Mutex<()>, Condvar) = (Mutex::new(()), Condvar::new());
 
 const WAIT_BUDGET: Duration = Duration::from_millis(500);
@@ -1730,7 +1726,7 @@ static FINISHED: AtomicU64 = AtomicU64::new(0);
 
 static LISTING: OnceLock<[u64; 6]> = OnceLock::new();
 
-pub(super) fn bench_fields() -> (String, u64) {
+pub(super) fn bench_fields() -> String {
     let b = super::blobs::bench_counts();
     let w = boost::waits_since_start();
     let mut text = format!(
@@ -1752,7 +1748,7 @@ pub(super) fn bench_fields() -> (String, u64) {
             ",\"cache_listed\":{listed},\"cache_queued\":{queued},\"cache_quad_variants\":{variants},\"cache_with_blob\":{with_blob},\"cache_left_to_preparation\":{left},\"cache_without_shader\":{without_shader}"
         ));
     }
-    (text, b.compiled.iter().map(|kind| kind[0]).sum())
+    text
 }
 
 static FIRST_QUEUED: OnceLock<Instant> = OnceLock::new();

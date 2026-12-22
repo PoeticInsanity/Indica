@@ -8,7 +8,6 @@ pub(crate) mod bench;
 pub(crate) mod curtain;
 pub use curtain::{prep_override, set_prep_fullscreen};
 pub(crate) mod design;
-#[allow(dead_code)]
 mod figures;
 pub mod gauge;
 pub(crate) mod glass;
@@ -47,12 +46,6 @@ pub(crate) fn wheel(delta: i32) -> bool {
     }
     WHEEL.fetch_add(delta, Ordering::Relaxed);
     true
-}
-
-static SIMPLE_CLOSE: AtomicBool = AtomicBool::new(false);
-
-pub fn set_simple_close(enabled: bool) {
-    SIMPLE_CLOSE.store(enabled, Ordering::Relaxed);
 }
 
 pub fn panel_cycle(now: Option<bool>, first: bool, simple_close: bool) -> Option<bool> {
@@ -97,6 +90,8 @@ static SIMPLE_TOP_CENTER: AtomicBool = AtomicBool::new(false);
 pub fn set_simple_top_center(enabled: bool) {
     SIMPLE_TOP_CENTER.store(enabled, Ordering::Relaxed);
 }
+
+static LARGE_RENDERED: AtomicBool = AtomicBool::new(false);
 
 static BENCH_PLACE: AtomicUsize = AtomicUsize::new(0);
 

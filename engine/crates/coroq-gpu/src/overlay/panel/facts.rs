@@ -1,0 +1,562 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::super::limiter::Limit;
+use super::super::upscaling::Upscaling;
+use super::rates::rates;
+use super::system::{Info, Sample, Upscaler};
+use super::words::Words;
+use crate::device::console::Console;
+use crate::memory::card_budget::Source;
+use crate::memory::card_budget::pressure::Warning;
+use crate::memory::host_pools::Pool;
+use crate::presentation::framegen::automatic::{Reason, SUSPEND_UNDER_FPS};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Beside {
+    Rendered(f32),
+    Displayed(f32),
+    Limit(u32),
+    Frame(f32),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rate {
+    pub hero: Option<f32>,
+    pub other: Option<Beside>,
+    pub limit: Option<u32>,
+    pub frame_ms: Option<f32>,
+    each: f32,
+}
+
+impl Rate {
+    pub fn of(s: &Sample, large_rendered: bool) -> Rate {
+        let t = &s.timing;
+        let seen = rates(t.fps, t.displayed, s.generating.map(|(_, n)| n));
+        let rendered = seen.generation.and_then(|g| g.rendered);
+        let (hero, other, each) = match (seen.headline, rendered) {
+            (Some(displayed), Some(rendered)) if large_rendered => {
+                (Some(rendered), Some(Beside::Displayed(displayed)), 1.0)
+            }
+            (Some(displayed), Some(rendered)) => (Some(displayed), Some(Beside::Rendered(rendered)), displayed / rendered),
+            (rate, _) => (rate, None, 1.0),
+        };
+        Rate {
+            hero,
+            other,
+            limit: s.cap.filter(|_| s.limit == Some(Limit::FrameCap)),
+            frame_ms: Some(t.frame_ms).filter(|ms| ms.is_finite() && *ms > 0.0),
+            each,
+        }
+    }
+
+    pub fn beside(&self) -> Option<Beside> {
+        self.other.or(self.limit.map(Beside::Limit)).or(self.frame_ms.map(Beside::Frame))
+    }
+
+    pub fn low(&self, of_rendered: Option<f32>) -> Option<f32> {
+        of_rendered.map(|rate| rate * self.each)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Part {
+    Cpu,
+    Gpu,
+}
+
+pub(crate) fn held_by(s: &Sample) -> Option<Part> {
+    match s.limit? {
+        Limit::Gpu => Some(Part::Gpu),
+        Limit::Cpu | Limit::Shaders => Some(Part::Cpu),
+        Limit::Unknown | Limit::FrameCap | Limit::Vram | Limit::Ram => None,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TimeScale {
+    pub target_ms: Option<f32>,
+    pub full_ms: f32,
+}
+
+pub(crate) fn time_scale(s: &Sample) -> TimeScale {
+    let t = &s.timing;
+    let pictures = s.generating.map_or(1, |(_, n)| n + 1) as f32;
+    let target_ms = s
+        .interval_ms
+        .or_else(|| s.refresh_hz.map(|hz| 1000.0 * pictures / hz as f32))
+        .or_else(|| (t.fps > 0.0).then(|| 1000.0 / if t.fps >= 60.0 { 60.0 } else { 30.0 }));
+    let full_ms = [target_ms, t.cpu_ms, t.gpu_ms].into_iter().flatten().fold(t.frame_ms, f32::max);
+    TimeScale { target_ms, full_ms: full_ms.max(1.0) }
+}
+
+pub(crate) fn gib(bytes: u64) -> f32 {
+    (bytes as f64 / f64::from(1u32 << 30)) as f32
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Level {
+    Fine,
+    High,
+    Full,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Room {
+    pub used: u64,
+    pub total: u64,
+    pub level: Level,
+}
+
+impl Room {
+    pub fn fraction(&self) -> f32 {
+        (self.used as f64 / self.total.max(1) as f64).min(1.0) as f32
+    }
+
+    pub fn used_text(&self, w: &Words) -> String {
+        w.number(gib(self.used), 1)
+    }
+
+    pub fn total_text(&self, w: &Words) -> String {
+        let total = gib(self.total);
+        let whole = (total - total.round()).abs() <= 0.15 || total >= 32.0;
+        format!("/ {} {}", w.number(total, usize::from(!whole)), w.memory_unit)
+    }
+}
+
+const HIGH: u64 = 90;
+const FULL: u64 = 97;
+
+pub(crate) fn video_memory(s: &Sample) -> Option<Room> {
+    let (used, budget) = s.vram.filter(|&(_, budget)| budget > 0)?;
+    let needed = used.saturating_sub(s.vram_cache);
+    let over = |bytes: u64, percent: u64| u128::from(bytes) * 100 >= u128::from(budget) * u128::from(percent);
+    let level = if used > budget || over(needed, FULL) {
+        Level::Full
+    } else if over(needed, HIGH) || over(used, FULL) {
+        Level::High
+    } else {
+        Level::Fine
+    };
+    Some(Room { used, total: s.vram_capacity.max(budget), level })
+}
+
+pub(crate) fn pc_memory(s: &Sample) -> Option<Room> {
+    let (used, total) = s.ram.filter(|&(_, total)| total > 0)?;
+    Some(Room { used, total, level: Level::Fine })
+}
+
+const LEAST_USE: u64 = 1 << 26;
+
+pub(crate) fn memory_uses(s: &Sample) -> Vec<(String, u64)> {
+    let names = &s.words.uses;
+    let of = |pools: &[Pool]| -> u64 {
+        s.pools.iter().filter(|(pool, _)| pool.is_some_and(|p| pools.contains(&p))).map(|&(_, bytes)| bytes).sum()
+    };
+    let textures = of(&[Pool::Streamed, Pool::Textures]);
+    let kept = s.vram_cache.min(textures);
+    let other = s.pools.iter().filter(|(pool, _)| pool.is_none()).map(|&(_, bytes)| bytes).sum();
+    let mut uses = vec![
+        (&names.textures, textures - kept),
+        (&names.kept, kept),
+        (&names.ray_tracing, of(&[Pool::RayTracing])),
+        (&names.generation, of(&[Pool::FrameGen])),
+        (&names.buffers, of(&[Pool::Copies, Pool::FedHeap, Pool::Geometry, Pool::Bind, Pool::Upload])),
+        (&names.surfaces, of(&[Pool::AliasPool])),
+        (&names.other, other),
+    ];
+    uses.retain(|&(_, bytes)| bytes >= LEAST_USE);
+    uses.sort_by_key(|&(_, bytes)| std::cmp::Reverse(bytes));
+    uses.truncate(3);
+    uses.into_iter().map(|(name, bytes)| (name.clone(), bytes)).collect()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Note {
+    pub warning: bool,
+    pub text: String,
+}
+
+const SHARED_AWAY: u64 = 80;
+
+fn memory_warning(s: &Sample) -> Option<String> {
+    let notes = &s.words.notes;
+    let text = match s.warning? {
+        Warning::CommitFull => &notes.memory,
+        Warning::OverBudget | Warning::CardFull => match s.vram_source {
+            Some(Source::Launcher) => &notes.vram_limit,
+            Some(Source::Margin) => &notes.memory,
+            Some(Source::Dxgi | Source::Physical) | None => {
+                let budget = s.vram.map_or(0, |(_, budget)| budget);
+                let taken = budget > 0 && budget * 100 < s.vram_capacity * SHARED_AWAY;
+                if taken {
+                    &notes.vram_shared
+                } else if video_memory(s).is_some_and(|room| room.level == Level::Full) {
+                    &notes.vram_full
+                } else {
+                    &notes.vram
+                }
+            }
+        },
+    };
+    Some(text.clone())
+}
+
+pub(crate) fn note(s: &Sample) -> Option<Note> {
+    let notes = &s.words.notes;
+    if let Some(text) = memory_warning(s).or_else(|| s.rt_unavailable.then(|| notes.rays.clone())) {
+        return Some(Note { warning: true, text });
+    }
+    let making = s.making.map(|n| if n == 1 { notes.making_one.clone() } else { notes.making.replace("{0}", &n.to_string()) });
+    let arc = || s.arc_limited.then(|| notes.arc.clone());
+    let suspended = || {
+        s.fg_suspended.map(|reason| match reason {
+            Reason::VramShort => notes.no_room.clone(),
+            Reason::LowBase | Reason::Rearmed => notes.low_base.replace("{0}", &format!("{SUSPEND_UNDER_FPS:.0}")),
+        })
+    };
+    making.or_else(arc).or_else(suspended).map(|text| Note { warning: false, text })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub value: String,
+    pub short: Option<String>,
+    pub name: String,
+    pub cost: Option<String>,
+}
+
+fn step(value: String, name: &str) -> Step {
+    Step { value, short: None, name: name.to_owned(), cost: None }
+}
+
+fn picture([w, h]: [u32; 2]) -> String {
+    format!("{w} \u{d7} {h}")
+}
+
+fn upscaler_name(up: Upscaler, fsr: Option<&str>) -> String {
+    match up {
+        Upscaler::Dlss => "DLSS".to_owned(),
+        Upscaler::Xess => "XeSS".to_owned(),
+        Upscaler::Fsr => match fsr.and_then(|v| v.split_once('.')) {
+            Some((major, _)) if major != "3" => format!("FSR {major}"),
+            Some((major, rest)) => format!("FSR {major}.{}", rest.split('.').next().unwrap_or_default()),
+            None => "FSR".to_owned(),
+        },
+    }
+}
+
+fn upscaling(s: &Sample) -> Option<Step> {
+    let w = &s.words;
+    let name = &w.path.upscaling;
+    let (up, mode) = match s.upscaling {
+        Upscaling::Running(up, mode) => (up, mode),
+        Upscaling::TitleAa => return Some(step(w.title_aa.clone(), name)),
+        Upscaling::Off => return None,
+    };
+    let upscaler = upscaler_name(up, s.fsr.as_deref());
+    if mode == 0 {
+        let value = if up == Upscaler::Dlss { "DLAA".to_owned() } else { format!("{upscaler} {}", w.native_aa) };
+        return Some(step(value, name));
+    }
+    if let Some(percent) = s.custom {
+        return Some(step(format!("{upscaler} {}", w.percent(percent as f32)), name));
+    }
+    let [value, short] = [false, true].map(|short| format!("{upscaler} {}", w.mode(mode, short)).trim_end().to_owned());
+    Some(Step { short: (short != value).then_some(short), ..step(value, name) })
+}
+
+pub(crate) fn path(s: &Sample) -> Vec<Step> {
+    let names = &s.words.path;
+    let render = match (s.render, &s.scaling) {
+        (Some(([w, h, _, _], _)), _) => Some([w, h]),
+        (None, Some(chain)) => Some(chain.render).filter(|&size| s.output.is_some_and(|out| out != size)),
+        (None, None) => None,
+    };
+    let screen = s.refresh_hz.map(|hz| if s.hdr10 { format!("{hz} Hz HDR10") } else { format!("{hz} Hz") });
+    let cost = |ms: Option<f32>| ms.map(|ms| format!("{} ms", s.words.number(ms, 1)));
+    [
+        render.filter(|[w, h]| *w > 0 && *h > 0).map(|size| step(picture(size), &names.render)),
+        upscaling(s),
+        s.dlss5.map(|scale| Step { cost: cost(s.timing.neural_ms), ..step(s.words.percent(scale * 100.0), "DLSS 5") }),
+        s.output.map(|size| step(picture(size), &names.output)),
+        s.generating.map(|(g, n)| Step {
+            cost: cost(s.timing.generation_ms),
+            ..step(format!("{} \u{d7}{}", g.name(), n + 1), &names.generation)
+        }),
+        screen.or_else(|| s.hdr10.then(|| "HDR10".to_owned())).map(|value| step(value, &names.screen)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+pub(crate) fn release(given: Option<&str>) -> &str {
+    let number = |v: &&str| {
+        v.len() <= 32
+            && v.starts_with(|c: char| c.is_ascii_digit())
+            && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    };
+    given.map(str::trim).filter(number).unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+pub(crate) fn foot(s: &Sample, info: Option<&Info>, release: &str) -> Vec<String> {
+    let w = &s.words;
+    let mut parts = vec![format!("Coroq {release}"), w.consoles[usize::from(s.console == Console::SeriesS)].clone()];
+    if let Some(info) = info {
+        parts.extend([info.cpu.clone(), info.gpu.clone()]);
+        if !info.driver.is_empty() {
+            parts.push(w.driver.replace("{0}", &info.driver));
+        }
+        parts.push(info.os.clone());
+    }
+    parts.extend(s.low_latency.map(str::to_owned));
+    if !s.ray_tracing {
+        parts.push(w.rays_off.clone());
+    }
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+pub(crate) fn played(s: &Sample) -> String {
+    let minutes = s.played.as_secs() / 60;
+    s.words.played.replace("{0}", &format!("{}:{:02}", minutes / 60, minutes % 60))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::given::{self, State};
+    use super::super::words::LOCALES;
+    use super::*;
+    use crate::memory::host_pools::Pool;
+    use crate::presentation::framegen::dlssfg::Generator;
+
+    fn sample(state: State) -> Sample {
+        given::sample(state, Words::in_language("en"))
+    }
+
+    #[test]
+    fn the_second_line_says_the_first_thing_that_applies() {
+        let beside = |state| Rate::of(&sample(state), false).beside();
+        assert_eq!(beside(State::Generation), Some(Beside::Rendered(43.0)));
+        assert_eq!(beside(State::Limit), Some(Beside::Limit(60)));
+        assert_eq!(beside(State::Processor), Some(Beside::Frame(21.3)));
+        let mut both = sample(State::Generation);
+        (both.limit, both.cap) = (Some(Limit::FrameCap), Some(130));
+        assert_eq!(Rate::of(&both, false).beside(), Some(Beside::Rendered(43.0)));
+        let mut cap_not_reached = sample(State::Processor);
+        cap_not_reached.cap = Some(60);
+        assert_eq!(Rate::of(&cap_not_reached, false).beside(), Some(Beside::Frame(21.3)));
+        assert_eq!(Rate::of(&Sample::default(), false).beside(), None);
+    }
+
+    #[test]
+    fn the_large_figure_turns_the_two_rates_round_only_while_frames_are_generated() {
+        let s = sample(State::Generation);
+        let shown = Rate::of(&s, false);
+        assert_eq!((shown.hero, shown.other), (Some(128.0), Some(Beside::Rendered(43.0))));
+        let turned = Rate::of(&s, true);
+        assert_eq!((turned.hero, turned.other), (Some(43.0), Some(Beside::Displayed(128.0))));
+        for state in [State::Limit, State::Processor, State::Shaders] {
+            let s = sample(state);
+            assert_eq!(Rate::of(&s, true), Rate::of(&s, false));
+        }
+    }
+
+    #[test]
+    fn a_low_is_told_in_the_units_of_the_large_figure() {
+        let s = sample(State::Generation);
+        let low = s.pacing.unwrap().low1;
+        assert_eq!(Rate::of(&s, true).low(low), low);
+        assert_eq!(Rate::of(&s, false).low(low).map(f32::round), Some(96.0));
+        assert_eq!(Rate::of(&s, false).low(None), None);
+    }
+
+    #[test]
+    fn only_a_known_culprit_is_written_in_flame() {
+        assert_eq!(held_by(&sample(State::Generation)), Some(Part::Gpu));
+        assert_eq!(held_by(&sample(State::Processor)), Some(Part::Cpu));
+        assert_eq!(held_by(&sample(State::Shaders)), Some(Part::Cpu));
+        assert_eq!(held_by(&sample(State::Limit)), None);
+        let mut s = sample(State::Generation);
+        for limit in [None, Some(Limit::Unknown), Some(Limit::Vram), Some(Limit::Ram), Some(Limit::FrameCap)] {
+            s.limit = limit;
+            assert_eq!(held_by(&s), None, "{limit:?}");
+        }
+    }
+
+    #[test]
+    fn the_target_is_the_limit_then_the_screen_then_the_nearest_usual_rate() {
+        let near = |a: Option<f32>, b: f32| (a.unwrap() - b).abs() < 0.01;
+        let mut s = sample(State::Generation);
+        assert!(near(time_scale(&s).target_ms, 3000.0 / 144.0));
+        s.generating = None;
+        assert!(near(time_scale(&s).target_ms, 1000.0 / 144.0));
+        s.interval_ms = Some(25.0);
+        assert!(near(time_scale(&s).target_ms, 25.0));
+        (s.interval_ms, s.refresh_hz) = (None, None);
+        assert!(near(time_scale(&s).target_ms, 1000.0 / 30.0));
+        s.timing.fps = 71.0;
+        assert!(near(time_scale(&s).target_ms, 1000.0 / 60.0));
+        assert_eq!(time_scale(&Sample::default()).target_ms, None);
+    }
+
+    #[test]
+    fn both_time_bars_fit_their_scale() {
+        for state in State::ALL {
+            let s = sample(state);
+            let scale = time_scale(&s);
+            for ms in [s.timing.cpu_ms, s.timing.gpu_ms, scale.target_ms].into_iter().flatten() {
+                assert!(ms <= scale.full_ms, "{state:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn memory_kept_in_reserve_does_not_raise_the_alarm() {
+        const GIB: u64 = 1 << 30;
+        let mut s = Sample { vram: Some((4 * GIB, 8 * GIB)), vram_capacity: 8 * GIB, ..Sample::default() };
+        let mut level = |used: u64, kept: u64| {
+            (s.vram, s.vram_cache) = (Some((used * GIB / 100, 8 * GIB)), kept * GIB / 100);
+            video_memory(&s).unwrap().level
+        };
+        assert_eq!(level(700, 0), Level::Fine);
+        assert_eq!(level(721, 0), Level::High);
+        assert_eq!(level(740, 40), Level::Fine);
+        assert_eq!(level(777, 0), Level::Full);
+        assert_eq!(level(777, 60), Level::High);
+        assert_eq!(level(801, 300), Level::Full);
+        assert_eq!(video_memory(&Sample::default()), None);
+    }
+
+    #[test]
+    fn the_size_shown_is_the_cards_unless_windows_gives_more() {
+        const GIB: u64 = 1 << 30;
+        let w = Words::in_language("en");
+        let text = |capacity: u64, budget: u64| {
+            let s = Sample { vram: Some((GIB, budget)), vram_capacity: capacity, ..Sample::default() };
+            video_memory(&s).unwrap().total_text(&w)
+        };
+        assert_eq!(text(16 * GIB - (90 << 20), 15 * GIB), "/ 16 GB");
+        assert_eq!(text(GIB / 2, 11 * GIB), "/ 11 GB");
+        assert_eq!(text(13 * GIB / 2, 6 * GIB), "/ 6.5 GB");
+        let s = Sample { vram: Some((GIB, 6 * GIB)), vram_capacity: 13 * GIB / 2, ..Sample::default() };
+        assert_eq!(video_memory(&s).unwrap().total_text(&Words::in_language("fr")), "/ 6,5 Go");
+    }
+
+    #[test]
+    fn the_three_largest_uses_of_video_memory_are_named_once() {
+        let s = sample(State::Generation);
+        let uses = memory_uses(&s);
+        let said: Vec<(&str, f32)> = uses.iter().map(|(name, bytes)| (name.as_str(), (gib(*bytes) * 10.0).round() / 10.0)).collect();
+        assert_eq!(said, [("textures", 5.1), ("ray tracing", 1.2), ("kept", 1.0)]);
+        let tiny = Sample { pools: vec![(Some(Pool::RayTracing), 1 << 20)], ..Sample::default() };
+        assert_eq!(memory_uses(&tiny), []);
+    }
+
+    #[test]
+    fn one_note_is_said_and_the_most_useful_first() {
+        let mut s = Sample { words: sample(State::Limit).words, ..Sample::default() };
+        assert_eq!(note(&s), None);
+        s.fg_suspended = Some(Reason::LowBase);
+        assert!(!note(&s).unwrap().warning && note(&s).unwrap().text.contains("30"));
+        s.arc_limited = true;
+        assert_eq!(note(&s).unwrap(), Note { warning: false, text: s.words.notes.arc.clone() });
+        s.making = Some(12);
+        assert_eq!(note(&s).unwrap(), Note { warning: false, text: "Making 12 shaders".to_owned() });
+        s.making = Some(1);
+        assert_eq!(note(&s).unwrap().text, "Making 1 shader");
+        s.rt_unavailable = true;
+        assert_eq!(note(&s).unwrap(), Note { warning: true, text: s.words.notes.rays.clone() });
+        s.warning = Some(Warning::CommitFull);
+        assert_eq!(note(&s).unwrap().text, s.words.notes.memory);
+        s.warning = Some(Warning::CardFull);
+        assert_eq!(note(&s).unwrap().text, "Video memory is almost full. Lower Texture detail.");
+        assert_eq!(note(&sample(State::Full)).unwrap().text, "Video memory is full. Lower Texture detail.");
+        (s.vram, s.vram_capacity, s.vram_source) = (Some((5 << 30, 5 << 30)), 8 << 30, Some(Source::Dxgi));
+        assert_eq!(note(&s).unwrap().text, s.words.notes.vram_shared);
+        s.vram_source = Some(Source::Launcher);
+        assert_eq!(note(&s).unwrap().text, s.words.notes.vram_limit);
+    }
+
+    #[test]
+    fn the_path_leaves_out_what_does_not_exist() {
+        let said = |s: &Sample| path(s).into_iter().map(|step| (step.value, step.name)).collect::<Vec<_>>();
+        let of = |pairs: &[(&str, &str)]| pairs.iter().map(|&(v, n)| (v.to_owned(), n.to_owned())).collect::<Vec<_>>();
+        let mut s = sample(State::Generation);
+        assert_eq!(
+            said(&s),
+            of(&[
+                ("1280 \u{d7} 720", "game render"),
+                ("DLSS Performance", "upscaling"),
+                ("75%", "DLSS 5"),
+                ("2560 \u{d7} 1440", "output"),
+                ("DLSS \u{d7}3", "generation"),
+                ("144 Hz", "screen"),
+            ])
+        );
+        let costs = |s: &Sample| path(s).into_iter().filter_map(|step| step.cost).collect::<Vec<_>>();
+        assert_eq!(costs(&s), ["3.4 ms", "2.6 ms"]);
+        (s.timing.neural_ms, s.timing.generation_ms) = (None, None);
+        assert!(costs(&s).is_empty());
+        s.hdr10 = true;
+        (s.dlss5, s.generating) = (None, Some((Generator::Fsr, 1)));
+        (s.upscaling, s.render) = (Upscaling::Off, None);
+        assert_eq!(said(&s), of(&[("2560 \u{d7} 1440", "output"), ("FSR \u{d7}2", "generation"), ("144 Hz HDR10", "screen")]));
+        assert_eq!(path(&Sample::default()), []);
+    }
+
+    #[test]
+    fn an_upscaler_is_named_with_its_version_and_mode() {
+        let value = |up, mode, fsr: Option<&str>, custom| {
+            let s = Sample {
+                words: Words::in_language("en").into(),
+                upscaling: Upscaling::Running(up, mode),
+                fsr: fsr.map(str::to_owned),
+                custom,
+                ..Sample::default()
+            };
+            upscaling(&s).unwrap().value
+        };
+        assert_eq!(value(Upscaler::Dlss, 0, None, None), "DLAA");
+        assert_eq!(value(Upscaler::Dlss, 1, None, None), "DLSS Quality");
+        assert_eq!(value(Upscaler::Dlss, 5, None, Some(62)), "DLSS 62%");
+        assert_eq!(value(Upscaler::Fsr, 3, Some("4.0.2"), None), "FSR 4 Performance");
+        assert_eq!(value(Upscaler::Fsr, 0, Some("3.1.5"), None), "FSR 3.1 Native AA");
+        assert_eq!(value(Upscaler::Fsr, 2, None, None), "FSR Balanced");
+        assert_eq!(value(Upscaler::Xess, 4, None, None), "XeSS Ultra performance");
+    }
+
+    #[test]
+    fn the_foot_drops_what_it_does_not_know() {
+        let mut s = sample(State::Generation);
+        let full = foot(&s, Some(&given::info(State::Generation)), "1.3.0");
+        assert_eq!(full, ["Coroq 1.3.0", "Series X", "Ryzen 9 9950X3D", "GeForce RTX 5080", "driver 621.14"]);
+        s.ray_tracing = false;
+        s.low_latency = Some("Reflex");
+        assert_eq!(foot(&s, None, "1.3.0"), ["Coroq 1.3.0", "Series X", "Reflex", "ray tracing off"]);
+        assert_eq!(played(&s), "0:42 played");
+    }
+
+    #[test]
+    fn a_release_name_is_taken_only_when_it_is_one() {
+        assert_eq!(release(Some(" 1.3.0-rc.1 ")), "1.3.0-rc.1");
+        for wrong in [None, Some(""), Some("next"), Some("1.3.0 beta"), Some("1.3.0\u{b7}x")] {
+            assert_eq!(release(wrong), env!("CARGO_PKG_VERSION"), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn no_blank_is_left_in_a_sentence_in_any_language() {
+        for (code, _) in LOCALES {
+            for state in State::ALL {
+                let s = given::sample(state, Words::in_language(code));
+                let mut said = vec![played(&s)];
+                said.extend(note(&s).map(|n| n.text));
+                said.extend(path(&s).into_iter().flat_map(|step| [step.value, step.name]));
+                said.extend(foot(&s, Some(&given::info(state)), "1.3.0"));
+                assert!(said.iter().all(|text| !text.is_empty() && !text.contains('{')), "{code} {state:?}: {said:?}");
+            }
+        }
+    }
+}

@@ -13,23 +13,6 @@ use crate::overlay::limiter;
 const EVERY: Duration = Duration::from_millis(500);
 
 static STARTED: OnceLock<()> = OnceLock::new();
-#[derive(Clone)]
-pub(super) struct Measured {
-    flights: usize,
-    pub compiled: u64,
-    pub settings: String,
-}
-
-static MEASURED: std::sync::Mutex<Option<Measured>> = std::sync::Mutex::new(None);
-
-pub(super) fn measured(flights: usize) -> Option<Measured> {
-    MEASURED
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .filter(|sample| sample.flights == flights)
-        .cloned()
-}
 
 pub(super) fn start(dir: PathBuf) {
     STARTED.get_or_init(|| {
@@ -45,45 +28,16 @@ fn watch(dir: &Path) {
     let (mut offset, mut partial) = (0u64, String::new());
     let passes = super::plan(dir).0;
     let mut zone = 0usize;
-    let mut measured = false;
-    let mut first = None;
-    let mut flights = 0;
     line(&out, "start", "", 0, zone, None);
     loop {
         std::thread::sleep(EVERY);
         for text in super::new_lines(&events, &mut offset, &mut partial) {
             let Some(e) = run::event(&text) else { continue };
             if e.kind == "pass" {
-                let pass = e
-                    .name
-                    .parse::<usize>()
-                    .ok()
-                    .and_then(|n| passes.get(n.wrapping_sub(1)));
-                zone = pass.map_or(0, |p| p.zone);
-                measured = pass.is_some_and(|p| !p.warmup);
+                zone = e.name.parse::<usize>().ok().and_then(|n| passes.get(n.wrapping_sub(1))).map_or(0, |p| p.zone);
             }
-            let sample = super::unified_metrics()
-                .then(super::super::panel::system::latest)
-                .flatten();
-            let compiled = line(&out, &e.kind, &e.name, e.ns, zone, sample.as_deref());
-            if measured && super::unified_metrics() {
-                if e.kind == "phase" && e.name == "flight" {
-                    first.get_or_insert(compiled);
-                } else if e.kind == "finish"
-                    && e.name == "flyover"
-                    && let Some(start) = first
-                {
-                    flights += 1;
-                    *MEASURED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Measured {
-                        flights,
-                        compiled: compiled.saturating_sub(start),
-                        settings: sample
-                            .as_deref()
-                            .map(|st| super::super::panel::ui::settings(st, true))
-                            .unwrap_or_default(),
-                    });
-                }
-            }
+            let sample = super::super::panel::system::latest();
+            line(&out, &e.kind, &e.name, e.ns, zone, sample.as_deref());
             if (e.kind == "finish" && e.name == "session") || e.kind == "error" {
                 tracing::info!("benchmark pipelines: pipelines.jsonl written to the session's end");
                 return;
@@ -99,8 +53,8 @@ fn line(
     ns: i64,
     zone: usize,
     sample: Option<&super::super::panel::system::Sample>,
-) -> u64 {
-    let (fields, compiled) = crate::pipeline::bench_fields();
+) {
+    let fields = crate::pipeline::bench_fields();
     let mut text = format!(
         "{{\"event\":\"{}\",\"name\":\"{}\",\"ns\":{ns},\"zone\":{zone},{}",
         clean(kind),
@@ -160,7 +114,6 @@ fn line(
     if let Err(e) = written {
         tracing::warn!(error = %e, "benchmark pipelines: a line of pipelines.jsonl not written");
     }
-    compiled
 }
 
 fn clean(s: &str) -> String {

@@ -1,42 +1,107 @@
-use super::{DrawList, Inputs, MARGIN, Rect, compiling, displayed, rate, simple_metrics, warning};
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
 
-const RATES: f32 = 288.0;
-const GAP: f32 = 24.0;
-const GRAPH: f32 = 212.0;
-const METRICS: f32 = 232.0;
-pub(super) const WIDTH: f32 = 32.0 + RATES + GRAPH + METRICS + 2.0 * GAP;
+use std::cell::Cell;
 
-pub(in crate::overlay::panel) fn fits(size: [u32; 2], scale: f32) -> bool {
-    size[0] as f32 >= (WIDTH + 2.0 * MARGIN) * scale
-        && size[1] as f32 >= (232.0 + 2.0 * MARGIN) * scale
+use super::*;
+
+pub(super) const RADIUS: f32 = 16.0;
+const HEIGHT: f32 = 54.0;
+const SIDE: f32 = 22.0;
+const GAP: f32 = 28.0;
+const BESIDE: f32 = 10.0;
+const PAIR: f32 = 7.0;
+const CLOSE: f32 = 20.0;
+const GRAPH: [f32; 2] = [170.0, 26.0];
+
+const HERO: usize = 0;
+const SECOND: usize = 1;
+const LOW: usize = 2;
+const CPU: usize = 3;
+const GPU: usize = 4;
+const VRAM: usize = 5;
+
+#[derive(Default)]
+pub(in crate::overlay) struct Widest(Cell<[f32; 6]>);
+
+impl Widest {
+    fn keep(&self, place: usize, width: f32) -> f32 {
+        let mut all = self.0.get();
+        all[place] = all[place].max(width);
+        self.0.set(all);
+        all[place]
+    }
 }
 
-pub(super) fn body(
-    out: &mut DrawList,
-    i: &Inputs,
-    x: f32,
-    top: f32,
-    width: f32,
-    s: f32,
-) -> (f32, Option<Rect>) {
-    let (font, w) = (i.font, &*i.sample.words);
-    let right = x + RATES * s;
-    let base = rate(out, font, w, i, x, top, right, s);
-    let left_end = displayed(out, font, w, i, x, base + 12.0 * s, right, s);
-    let left_end = super::one_low::line(out, font, w, i.sample.pacing, x, left_end, RATES * s, s);
-    let graph_x = right + GAP * s;
-    let metrics_x = graph_x + (GRAPH + GAP) * s;
-    let right_end = simple_metrics(out, i, metrics_x, top, METRICS * s, s);
-    let bottom = left_end.max(right_end);
-    let graph = Rect::new(graph_x, top, GRAPH * s, bottom - top);
-    let mut end = bottom;
-    if i.sample.pipelines[3] != 0
-        || i.sample.warning.is_some()
-        || i.sample.arc_limited
-        || i.sample.rt_unavailable
-    {
-        let y = compiling(out, font, w, i, x, bottom + 14.0 * s, width, s);
-        end = warning(out, font, w, i, x, y, width, s);
+pub(super) fn draw(pen: &mut Pen, i: &Inputs) -> ([f32; 2], Option<GraphAt>) {
+    let s = pen.s;
+    let keep = |place: usize, width: f32| i.widest.keep(place, width / s) * s;
+    let (w, st) = (i.words(), i.sample);
+    let rate = Rate::of(st, i.large_rendered);
+    let mut x = hero(pen, w, &rate, SIDE * s, &keep) + GAP * s;
+    let [width, height] = GRAPH.map(|v| (v * s).round());
+    let graph = Rect::new(x.round(), (HEIGHT * s / 2.0 - height / 2.0).round(), width, height);
+    x = graph.right();
+    let base = pen.base(Style::Value, (HEIGHT / 2.0 - 9.0) * s, 18.0);
+    let muted = pen.inks.muted;
+    if let Some(low) = rate.low(st.pacing.and_then(|p| p.low1)) {
+        let value = pen.text(Style::Label, x + GAP * s, base, &w.lows[0], muted) + PAIR * s;
+        let text = whole(low);
+        pen.text(Style::Value, value, base, &text, pen.inks.ink);
+        x = value + keep(LOW, pen.width(Style::Value, &text));
+    } else if i.key {
+        x += (GAP + PAIR) * s + pen.width(Style::Label, &w.lows[0]) + pen.width(Style::Value, "00");
     }
-    (end - top, Some(graph))
+    let held = facts::held_by(st);
+    let parts = [("CPU", st.timing.cpu_ms, Part::Cpu, CPU), ("GPU", st.timing.gpu_ms, Part::Gpu, GPU)];
+    let mut gap = GAP;
+    for (name, ms, part, place) in parts {
+        if ms.is_none() && !i.key {
+            continue;
+        }
+        let text = w.number(ms.unwrap_or(0.0), 1);
+        let mut value = x + gap * s + pen.width(Style::Label, name) + PAIR * s;
+        if ms.is_some() {
+            value = pen.text(Style::Label, x + gap * s, base, name, muted) + PAIR * s;
+            pen.with_unit(Style::Value, value, base, &text, "ms", pen.held_tone(part, held));
+        }
+        x = value + keep(place, pen.with_unit_width(Style::Value, &text, "ms"));
+        gap = CLOSE;
+    }
+    if let Some(room) = facts::video_memory(st) {
+        let [_, tone] = pen.room_tones(&room);
+        let value = pen.text(Style::Label, x + GAP * s, base, &w.vram, muted) + PAIR * s;
+        let (used, total) = (room.used_text(w), room.total_text(w));
+        pen.with_unit(Style::Value, value, base, &used, &total, tone);
+        x = value + keep(VRAM, pen.with_unit_width(Style::Value, &used, &total));
+    }
+    let width = x + SIDE * s;
+    let mut height = HEIGHT * s;
+    if let Some(note) = i.note() {
+        height = pen.note(&note, SIDE * s, height - 4.0 * s, width - 2.0 * SIDE * s) + 14.0 * s;
+    }
+    ([width, height], Some(GraphAt { rect: graph, guides: Vec::new(), bare: pen.bare }))
+}
+
+fn hero(pen: &mut Pen, w: &Words, rate: &Rate, left: f32, keep: &impl Fn(usize, f32) -> f32) -> f32 {
+    let s = pen.s;
+    let Some(number) = rate.hero.map(whole) else { return left };
+    let base = pen.base(Style::HeroBand, (HEIGHT / 2.0 - 13.0) * s, 26.0);
+    let color = ink(pen.inks.ink, 1.0);
+    figures::hero(pen.out, pen.font, Style::HeroBand, left, base, &number, color);
+    let x = left + keep(HERO, figures::hero_width(pen.font, Style::HeroBand, &number)) + BESIDE * s;
+    let muted = ink(pen.inks.muted, 1.0);
+    if let Some((number, word)) = second_of(rate, w) {
+        let x = figures::caps(pen.out, pen.font, x, base, &w.fps, muted) + (BESIDE + PAIR) * s;
+        figures::hero(pen.out, pen.font, Style::Second, x, base, &number, color);
+        let x = x + keep(SECOND, figures::hero_width(pen.font, Style::Second, &number)) + PAIR * s;
+        return pen.text(Style::Label, x, base, &word, pen.inks.muted);
+    }
+    let unit = pen.base(figures::UNIT, (HEIGHT / 2.0 - 15.0) * s, 12.0);
+    let end = figures::caps(pen.out, pen.font, x, unit, &w.fps, muted);
+    let what = rate.beside().map_or(x, |what| {
+        let base = pen.base(Style::Count, (HEIGHT / 2.0 + 1.0) * s, 14.0);
+        pen.beside(w, what, x, base)
+    });
+    x + keep(SECOND, end.max(what) - x)
 }

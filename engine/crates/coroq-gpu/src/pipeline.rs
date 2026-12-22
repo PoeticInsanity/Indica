@@ -723,13 +723,6 @@ pub(crate) fn kept_pipelines() -> [u64; 3] {
     make::kept_counts()
 }
 
-pub(crate) use make::live_count as live_host_count;
-
-pub(crate) fn panel_counts() -> [u64; 4] {
-    let [_, _, making, waiting] = host_counts();
-    [live_host_count(), 0, making, waiting]
-}
-
 #[cfg(feature = "diagnostics")]
 static DROPS_BY_REASON: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 
@@ -1086,7 +1079,7 @@ pub(crate) fn splash_counts() -> (u64, u64) { make::splash_counts() }
 
 pub(crate) fn start_time_left() -> Option<std::time::Duration> { make::start_time_left() }
 
-pub(crate) fn bench_fields() -> (String, u64) {
+pub(crate) fn bench_fields() -> String {
     make::bench_fields()
 }
 

@@ -2,18 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Condvar, LazyLock, Mutex, Once, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::{Arc, Condvar, Mutex, Once, OnceLock};
 use std::time::Duration;
 
+use super::super::perf::{self, Timing};
 use super::super::upscaling::Upscaling;
 use super::pacing::{self, Summary};
 use super::words::Words;
+use crate::device::console::Console;
+use crate::host::vendor_profile as vendor;
 use crate::memory::card_budget::{self, Source};
 use crate::memory::host_pools::{Place, Pool};
+use crate::presentation::framegen::{automatic, dlssfg};
+use crate::presentation::low_latency;
+use crate::presentation::upscale::{dlss, fsr, nr};
+use crate::raytracing::structures;
 
-pub(super) static VRAM_LABEL: LazyLock<bool> =
-    LazyLock::new(|| std::env::var_os("COROQ_VRAM_LABEL").is_some_and(|v| v == "1"));
 mod cpu;
 mod gpu_load;
 
@@ -24,64 +29,53 @@ pub(crate) fn log_settings() {
 #[derive(Debug, Default)]
 pub(crate) struct Info {
     pub cpu: String,
-    pub cores: u32,
-    pub efficient_cores: u32,
-    pub threads: u32,
     pub gpu: String,
     pub driver: String,
     pub os: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) struct Textures {
-    pub count: u64,
-    pub card: u64,
-    pub pc: u64,
-}
-
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Sample {
     pub words: Arc<Words>,
+    pub timing: Timing,
+    pub pacing: Option<Summary>,
+    pub limit: Option<super::super::limiter::Limit>,
+    pub cap: Option<u32>,
+    pub interval_ms: Option<f32>,
     pub vram: Option<(u64, u64)>,
     pub vram_source: Option<Source>,
     pub vram_capacity: u64,
     pub vram_cache: u64,
-    pub dpi: Option<(u32, u32)>,
-    pub cpu_total: Option<f32>,
-    pub cpu_process: Option<f32>,
-    pub cpu_busiest: Option<f32>,
+    pub pools: Vec<(Option<Pool>, u64)>,
     pub ram: Option<(u64, u64)>,
     pub private: Option<u64>,
-    pub working_set: Option<u64>,
-    pub commit: Option<(u64, u64)>,
-    pub shared: Option<(u64, u64)>,
-    pub refresh_hz: Option<u32>,
-    pub screen: Option<(u32, u32)>,
+    pub cpu_total: Option<f32>,
+    pub cpu_busiest: Option<f32>,
+    pub gpu_busy: Option<u32>,
     pub gpu_temp: Option<u32>,
     pub gpu_clock: Option<u32>,
     pub gpu_power: Option<f32>,
-    pub gpu_busy: Option<u32>,
-    pub pools: Vec<(Option<Pool>, u64)>,
-    pub pools_rest: u64,
-    pub textures: Option<Textures>,
-    pub pipelines: [u64; 4],
-    pub reflex: Option<crate::presentation::reflex::Mode>,
-    pub anti_lag: Option<String>,
-    pub xell: Option<String>,
     pub upscaling: Upscaling,
-    pub suited: Upscaler,
+    pub fsr: Option<String>,
+    pub custom: Option<u32>,
     pub render: Option<([u32; 4], bool)>,
-    pub scaling: Option<crate::presentation::upscale::dlss::chain::Chain>,
-    pub generating: Option<(crate::presentation::framegen::dlssfg::Generator, u32)>,
-    pub fg_suspended: Option<crate::presentation::framegen::automatic::Reason>,
-    pub pacing: Option<Summary>,
-    pub scene: bool,
+    pub scaling: Option<dlss::chain::Chain>,
+    pub dlss5: Option<f32>,
     pub output: Option<[u32; 2]>,
-    pub console: crate::device::console::Console,
-    pub warning: Option<crate::memory::card_budget::pressure::Warning>,
-    pub arc_limited: bool,
+    pub generating: Option<(dlssfg::Generator, u32)>,
+    pub fg_suspended: Option<automatic::Reason>,
+    pub refresh_hz: Option<u32>,
+    pub hdr10: bool,
+    pub low_latency: Option<&'static str>,
+    pub ray_tracing: bool,
     pub rt_unavailable: bool,
-    pub limit: Option<super::super::limiter::Limit>,
+    pub warning: Option<card_budget::pressure::Warning>,
+    pub arc_limited: bool,
+    pub making: Option<u64>,
+    pub scene: bool,
+    pub console: Console,
+    pub played: Duration,
+    pub dpi: Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,14 +85,6 @@ pub(crate) enum Upscaler {
     Xess,
 }
 
-pub(crate) fn suited_upscaler(family: &str) -> Upscaler {
-    match family {
-        "rtx50" | "rtx40" | "rtx30" | "rtx20" => Upscaler::Dlss,
-        "intel" => Upscaler::Xess,
-        _ => Upscaler::Fsr,
-    }
-}
-
 static WANTED: AtomicU8 = AtomicU8::new(0);
 static PARKED: Mutex<Rounds> = Mutex::new(Rounds { changed: false });
 static WAKE: Condvar = Condvar::new();
@@ -106,7 +92,9 @@ static LATEST: Mutex<Option<Arc<Sample>>> = Mutex::new(None);
 static INFO: OnceLock<Info> = OnceLock::new();
 static START: Once = Once::new();
 
-const PERIOD: Duration = Duration::from_millis(500);
+static COUNTED: AtomicBool = AtomicBool::new(false);
+
+const LONGEST: Duration = Duration::from_millis(750);
 
 #[derive(Default)]
 struct Rounds {
@@ -123,7 +111,7 @@ impl Rounds {
             && let Some(s) = latest
         {
             let s = Arc::make_mut(s);
-            (s.cpu_total, s.cpu_process, s.cpu_busiest) = (None, None, None);
+            (s.cpu_total, s.cpu_busiest) = (None, None);
         }
     }
 
@@ -166,14 +154,20 @@ pub(crate) fn want(level: u8) {
     WAKE.notify_all();
 }
 
+pub(crate) fn counted() {
+    if WANTED.load(Ordering::Relaxed) == 0 {
+        return;
+    }
+    let parked = PARKED.lock().unwrap_or_else(|e| e.into_inner());
+    COUNTED.store(true, Ordering::Release);
+    drop(parked);
+    WAKE.notify_all();
+}
+
 #[cfg(any(feature = "menu-captures", feature = "overlay-shot"))]
-pub(in crate::overlay) fn capture_sample() {
-    let mut sample = Sampler::default().sample(false);
-    sample.dpi = None;
-    sample.vram = Some((3 << 30, 7 << 30));
-    sample.vram_source = Some(Source::Dxgi);
-    sample.vram_capacity = 8 << 30;
-    *LATEST.lock().unwrap() = Some(Arc::new(sample));
+pub(in crate::overlay) fn capture_sample(sample: Sample, info: Info) {
+    let _ = INFO.set(info);
+    *LATEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(sample));
 }
 
 pub(crate) fn latest() -> Option<Arc<Sample>> {
@@ -194,6 +188,7 @@ fn run() {
                 parked = WAKE.wait(parked).unwrap_or_else(|e| e.into_inner());
             }
             parked.begin(&mut sampler, slept);
+            COUNTED.store(false, Ordering::Release);
             WANTED.load(Ordering::Acquire)
         };
         if level >= 2 && INFO.get().is_none() {
@@ -209,44 +204,59 @@ fn run() {
         }
         let parked = PARKED.lock().unwrap_or_else(|e| e.into_inner());
         let _ = WAKE
-            .wait_timeout_while(parked, PERIOD, |p| {
-                !p.changed && WANTED.load(Ordering::Acquire) == level
+            .wait_timeout_while(parked, LONGEST, |p| {
+                !p.changed && !COUNTED.load(Ordering::Acquire) && WANTED.load(Ordering::Acquire) == level
             })
             .unwrap_or_else(|e| e.into_inner());
     }
 }
 
-#[cfg(test)]
-pub(super) fn sampled(advanced: bool) -> Sample {
-    Sampler::default().sample(advanced)
+#[derive(Default)]
+struct Making {
+    said: bool,
+    against: u32,
+    count: u64,
+}
+
+impl Making {
+    const TWICE: u32 = 2;
+
+    fn next(&mut self, waiting: u64) -> Option<u64> {
+        self.against = if (waiting > 0) == self.said { 0 } else { self.against + 1 };
+        if self.against == Self::TWICE {
+            (self.said, self.against) = (!self.said, 0);
+        }
+        if waiting > 0 {
+            self.count = waiting;
+        }
+        self.said.then_some(self.count)
+    }
 }
 
 #[derive(Default)]
 struct Sampler {
     cpu: cpu::Meter,
-    threads: u32,
     nvml: Option<Nvml>,
     gpu_load: gpu_load::Meter,
     evaluated: [u64; 3],
     window: Vec<f32>,
     hitches: crate::diag::hitch_window::Sampler,
-    words: Option<Arc<Words>>,
-    vram_capacity: u64,
+    words: Arc<Words>,
+    making: Making,
 }
 
 impl Sampler {
     fn info(&mut self) -> Info {
-        let (cores, efficient_cores, threads) = cpu_topology();
-        self.threads = threads;
-        let mut info =
-            Info { cpu: clean_cpu_name(&cpu_brand()), cores, efficient_cores, threads, os: os_version(), ..Info::default() };
+        let mut info = Info { cpu: short_name(&clean_cpu_name(&cpu_brand())), os: windows_build(), ..Info::default() };
         if let Some((desc, driver)) = adapter() {
             let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
-            info.gpu = clean_name(&String::from_utf16_lossy(&desc.Description[..len]));
-            info.driver = driver;
+            let raw = String::from_utf16_lossy(&desc.Description[..len]);
+            let name = clean_name(&raw);
+            info.driver = driver.map_or_else(String::new, |v| driver_release(v, desc.VendorId, &raw));
+            info.gpu = short_name(&name);
             self.gpu_load = gpu_load::Meter::new(&desc);
-            if desc.VendorId == 0x10DE {
-                self.nvml = Nvml::open(&info.gpu);
+            if desc.VendorId == vendor::NVIDIA {
+                self.nvml = Nvml::open(&name);
             }
         }
         info
@@ -254,117 +264,90 @@ impl Sampler {
 
     fn sample(&mut self, advanced: bool) -> Sample {
         let words = Words::load();
-        let words = match &self.words {
-            Some(w) if **w == words => w.clone(),
-            _ => Arc::new(words),
-        };
-        self.words = Some(words.clone());
-        let groups = crate::host::host().and_then(|h| h.video_memory_groups());
-        if *VRAM_LABEL && self.vram_capacity == 0 {
-            self.vram_capacity = crate::host::dedicated_memory();
+        if *self.words != words {
+            self.words = Arc::new(words);
         }
-        let (vram, vram_source) = card_budget::panel_figures()
-            .map(|(f, source)| (f.shown(), source))
-            .unzip();
+        let cap = super::super::limiter::cap();
+        let (vram, vram_source) = card_budget::panel_figures().map(|(f, source)| (f.shown(), source)).unzip();
+        let generated = dlssfg::generated_each();
+        let end = perf::window(&mut self.window);
+        let captured = advanced.then(|| self.hitches.capture(&self.window, end)).flatten();
         let mut s = Sample {
-            words,
+            words: self.words.clone(),
+            timing: perf::timing(),
+            pacing: pacing::summary(&mut self.window, perf::unified_metrics()),
+            limit: super::super::limiter::shown(),
+            cap: cap.map(|c| c.shown),
+            interval_ms: cap.map(|c| 1000.0 / c.rendered),
             vram,
             vram_source,
-            vram_capacity: self.vram_capacity,
-            vram_cache: crate::memory::card_budget::pressure::cache_bytes(),
-            dpi: crate::host::shown_dpi(),
-            cpu_total: None,
-            cpu_process: None,
-            cpu_busiest: None,
-            ram: None,
-            private: None,
-            working_set: None,
-            commit: None,
-            shared: None,
-            refresh_hz: None,
-            screen: None,
-            gpu_temp: None,
-            gpu_clock: None,
-            gpu_power: None,
-            gpu_busy: None,
-            pools: Vec::new(),
-            pools_rest: 0,
-            textures: None,
-            pipelines: crate::pipeline::panel_counts(),
-            reflex: None,
-            anti_lag: None,
-            xell: None,
+            vram_capacity: vram_capacity(),
+            vram_cache: card_budget::pressure::cache_bytes(),
             upscaling: Upscaling::sample(&mut self.evaluated),
-            suited: if crate::host::host().is_some() {
-                suited_upscaler(crate::presentation::framegen::offer::tier().word())
-            } else {
-                Upscaler::Fsr
-            },
-            render: None,
-            scaling: None,
-            generating: None,
-            fg_suspended: None,
-            pacing: None,
-            scene: crate::diag::capture::scene_shown(),
             output: crate::presentation::display::title_output(),
-            console: crate::device::console::current(),
+            generating: dlssfg::running().filter(|_| generated > 0).map(|g| (g, generated)),
+            fg_suspended: automatic::suspension(),
+            rt_unavailable: structures::requested_but_off(),
             warning: super::warning::current(),
             arc_limited: crate::host::arc::load::visible(),
-            rt_unavailable: crate::raytracing::structures::requested_but_off(),
-            limit: super::super::limiter::shown(),
+            making: self.making.next(crate::pipeline::waited_for()),
+            scene: crate::diag::capture::scene_shown(),
+            console: crate::device::console::current(),
+            dpi: crate::host::shown_dpi(),
+            ..Sample::default()
         };
-        let generated = crate::presentation::framegen::dlssfg::generated_each();
-        s.generating = crate::presentation::framegen::dlssfg::running().filter(|_| generated > 0).map(|g| (g, generated));
-        s.fg_suspended = crate::presentation::framegen::automatic::suspension();
+        if let (Some(window), Some(summary)) = (captured, s.pacing) {
+            window.report(summary);
+        }
         if !advanced {
             self.gpu_load.pause();
-            if pacing::in_simple_view() {
-                super::super::perf::window(&mut self.window);
-                let nearest_rank = crate::overlay::perf::unified_metrics();
-                s.pacing = pacing::summary(&mut self.window, nearest_rank);
-            }
             return s;
         }
-        self.cpu.sample(self.threads, &mut s);
+        self.cpu.sample(&mut s);
         memory(&mut s);
-        s.shared = groups.map(|[_, shared]| (shared[1], shared[0]));
-        if let Some((width, height, hz)) = display_mode() {
-            s.screen = Some((width, height));
-            s.refresh_hz = (hz > 1).then_some(hz);
-        }
+        layer_memory(&mut s);
         if let Some(nvml) = &self.nvml {
             nvml.read(&mut s);
         }
         self.gpu_load.sample(&mut s);
-        layer_memory(&mut s);
-        if crate::presentation::antilag::reporting() {
-            s.anti_lag = crate::presentation::antilag::state()
-                .map(|state| crate::overlay::perf::translated(state.label()));
-        }
-        if s.anti_lag.is_none() {
-            s.reflex = crate::presentation::reflex::in_effect();
-        }
-        s.xell = crate::presentation::reflex::xell_in_effect().map(|mode| {
-            let on = mode != crate::presentation::reflex::Mode::Off;
-            crate::overlay::perf::translated(if on { "on" } else { "off" })
-        });
         s.render = s.upscaling.render();
-        s.scaling = s.scene.then(crate::presentation::upscale::dlss::chain::now);
-        let end = super::super::perf::window(&mut self.window);
-        let captured = self.hitches.capture(&self.window, end);
-        s.pacing = pacing::summary(&mut self.window, crate::overlay::perf::unified_metrics());
-        if let (Some(window), Some(summary)) = (captured, s.pacing) {
-            window.report(summary);
-        }
+        s.fsr = (s.upscaling.running() == Some(Upscaler::Fsr)).then(fsr::version).flatten();
+        s.custom = s.upscaling.running().and_then(|_| dlss::chosen_custom());
+        s.scaling = s.scene.then(dlss::chain::now);
+        let neural = nr::report();
+        s.dlss5 = neural.active.then_some(neural.scale);
+        s.refresh_hz = refresh_rate();
+        s.hdr10 = crate::presentation::hdr::output_pq();
+        s.low_latency = low_latency::in_use().map(low_latency::InUse::name);
+        s.ray_tracing = !(s.rt_unavailable || structures::title_shadows_off());
+        s.played = played();
         s
     }
+}
 
+fn vram_capacity() -> u64 {
+    use crate::memory::ballast;
+    match (ballast::effective_size(), card_budget::requested()) {
+        (size, 0) => size,
+        (size, asked) => size.min(asked),
+    }
+}
+
+fn played() -> Duration {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
+    let [mut created, mut exited, mut kernel, mut user, mut now] = [FILETIME::default(); 5];
+    let known = unsafe {
+        GetSystemTimeAsFileTime(&mut now);
+        GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user)
+    } != 0;
+    if known { Duration::from_nanos(ticks(now).saturating_sub(ticks(created)).saturating_mul(100)) } else { Duration::ZERO }
 }
 
 fn memory(s: &mut Sample) {
-    use windows_sys::Win32::System::ProcessStatus::{
-        K32GetPerformanceInfo, K32GetProcessMemoryInfo, PERFORMANCE_INFORMATION, PROCESS_MEMORY_COUNTERS_EX,
-    };
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
@@ -374,32 +357,15 @@ fn memory(s: &mut Sample) {
     let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
     if unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), (&raw mut c).cast(), c.cb) } != 0 {
         s.private = Some(c.PrivateUsage as u64);
-        s.working_set = Some(c.WorkingSetSize as u64);
-    }
-    let mut p = PERFORMANCE_INFORMATION { cb: size_of::<PERFORMANCE_INFORMATION>() as u32, ..Default::default() };
-    if unsafe { K32GetPerformanceInfo(&mut p, p.cb) } != 0 {
-        let page = p.PageSize as u64;
-        s.commit = Some((p.CommitTotal as u64 * page, p.CommitLimit as u64 * page));
     }
 }
 
 fn layer_memory(s: &mut Sample) {
-    use std::sync::atomic::Ordering::Relaxed;
-    let a = crate::memory::host_pools::now();
-    let top: Vec<(Pool, u64)> = a.largest(Place::Card).into_iter().take(3).collect();
-    s.pools_rest = a.total(Place::Card).saturating_sub(top.iter().map(|&(_, bytes)| bytes).sum());
-    s.pools = top.into_iter().map(|(p, bytes)| (Some(p), bytes)).collect();
+    let account = crate::memory::host_pools::now();
+    s.pools = account.largest(Place::Card).into_iter().map(|(pool, bytes)| (Some(pool), bytes)).collect();
     if let Some((used, _)) = s.vram {
-        s.pools.push((None, used.saturating_sub(a.total(Place::Card))));
+        s.pools.push((None, used.saturating_sub(account.total(Place::Card))));
     }
-    let textures = |place: Place| {
-        a.pools[Pool::Streamed as usize][place as usize] + a.pools[Pool::Textures as usize][place as usize]
-    };
-    s.textures = Some(Textures {
-        count: crate::textures::resource::HOST_TEXTURES[0].load(Relaxed),
-        card: textures(Place::Card),
-        pc: textures(Place::Pc),
-    });
 }
 
 fn cpu_brand() -> String {
@@ -440,54 +406,24 @@ fn clean_name(raw: &str) -> String {
     kept.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn cpu_topology() -> (u32, u32, u32) {
-    use windows_sys::Win32::System::SystemInformation::{GetLogicalProcessorInformationEx, RelationProcessorCore};
-    let mut len = 0u32;
-    unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, std::ptr::null_mut(), &mut len) };
-    let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
-    if len == 0
-        || unsafe { GetLogicalProcessorInformationEx(RelationProcessorCore, buffer.as_mut_ptr().cast(), &mut len) } == 0
-    {
-        return (0, 0, 0);
+fn short_name(name: &str) -> String {
+    let mut words: Vec<&str> = name.split(" with ").next().unwrap_or(name).split(' ').collect();
+    if let Some(at) = words.iter().position(|&w| w == "Gen") {
+        words.drain(..=at);
     }
-    let bytes = unsafe { std::slice::from_raw_parts(buffer.as_ptr().cast::<u8>(), len as usize) };
-    let classes = core_classes(bytes);
-    let threads: u32 = classes.iter().map(|&(_, t)| t).sum();
-    let lowest = classes.iter().map(|&(c, _)| c).min().unwrap_or(0);
-    let highest = classes.iter().map(|&(c, _)| c).max().unwrap_or(0);
-    let efficient = if highest > lowest { classes.iter().filter(|&&(c, _)| c == lowest).count() as u32 } else { 0 };
-    (classes.len() as u32, efficient, threads)
-}
-
-fn core_classes(bytes: &[u8]) -> Vec<(u8, u32)> {
-    let mut out = Vec::new();
-    let mut at = 0usize;
-    let u16_at = |b: &[u8], i: usize| b.get(i..i + 2).map(|s| u16::from_le_bytes([s[0], s[1]]));
-    let u32_at = |b: &[u8], i: usize| b.get(i..i + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
-    let u64_at = |b: &[u8], i: usize| {
-        b.get(i..i + 8).map(|s| u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
-    };
-    while let (Some(kind), Some(size)) = (u32_at(bytes, at), u32_at(bytes, at + 4)) {
-        let size = size as usize;
-        if size < 32 || at + size > bytes.len() {
-            break;
-        }
-        if kind == 0 {
-            let class = bytes[at + 9];
-            let groups = u16_at(bytes, at + 30).unwrap_or(0) as usize;
-            let threads = (0..groups).filter_map(|g| u64_at(bytes, at + 32 + 16 * g)).map(u64::count_ones).sum();
-            out.push((class, threads));
-        }
-        at += size;
+    words.retain(|w| !matches!(*w, "AMD" | "Intel" | "NVIDIA" | "GPU") && !w.ends_with("-Core"));
+    if words.first() == Some(&"Arc") && words.last() == Some(&"Graphics") {
+        words.pop();
     }
-    out
+    words.join(" ")
 }
 
-fn os_version() -> String {
-    crate::platform::windows().label()
+fn windows_build() -> String {
+    let windows = crate::platform::windows();
+    if windows.known { format!("{} {}", windows.name(), windows.build) } else { String::new() }
 }
 
-fn display_mode() -> Option<(u32, u32, u32)> {
+fn refresh_rate() -> Option<u32> {
     use windows::Win32::Graphics::Gdi::{
         DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO,
         MONITORINFOEXW, MonitorFromWindow,
@@ -506,21 +442,35 @@ fn display_mode() -> Option<(u32, u32, u32)> {
         if !EnumDisplaySettingsW(windows::core::PCWSTR(info.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut mode).as_bool() {
             return None;
         }
-        (mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0).then_some((mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency))
+        Some(mode.dmDisplayFrequency).filter(|&hz| hz > 1)
     }
 }
 
-fn adapter() -> Option<(windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1, String)> {
+fn adapter() -> Option<(windows::Win32::Graphics::Dxgi::DXGI_ADAPTER_DESC1, Option<u64>)> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIDevice, IDXGIFactory4};
     use windows::core::Interface;
     let host = crate::host::host()?;
-    let (desc, version) = unsafe {
+    unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
         let adapter: IDXGIAdapter1 = factory.EnumAdapterByLuid(host.device.GetAdapterLuid()).ok()?;
-        (adapter.GetDesc1().ok()?, adapter.CheckInterfaceSupport(&IDXGIDevice::IID).ok())
-    };
-    let driver = version.map_or_else(String::new, |v| driver_version(v as u64, desc.VendorId));
-    Some((desc, driver))
+        Some((adapter.GetDesc1().ok()?, adapter.CheckInterfaceSupport(&IDXGIDevice::IID).ok().map(|v| v as u64)))
+    }
+}
+
+fn driver_release(v: u64, vendor: u32, name: &str) -> String {
+    let system = driver_version(v, vendor);
+    let release = (vendor == vendor::AMD).then(|| radeon_software(name, &system)).flatten();
+    release.unwrap_or_else(|| system.split(' ').next().unwrap_or_default().to_owned())
+}
+
+fn radeon_software(name: &str, driver: &str) -> Option<String> {
+    const CARDS: &str = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+    (0..32).find_map(|card| {
+        let key = format!(r"{CARDS}\{card:04}");
+        let text = |value| crate::platform::registry_text(&key, value);
+        let this = text("DriverDesc")? == name && text("DriverVersion")? == driver;
+        if this { text("RadeonSoftwareVersion") } else { None }
+    })
 }
 
 pub(crate) fn driver_version(v: u64, vendor: u32) -> String {
@@ -633,4 +583,37 @@ unsafe fn proc_address_only_system(library: &str, name: &std::ffi::CStr) -> Opti
         return None;
     }
     unsafe { GetProcAddress(module as _, name.as_ptr().cast()).map(|f| f as *const c_void) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaders_are_said_after_two_rounds_and_kept_for_two_more() {
+        let mut making = Making::default();
+        let said: Vec<Option<u64>> = [3, 0, 12, 9, 0, 4, 0, 0, 0].into_iter().map(|waiting| making.next(waiting)).collect();
+        assert_eq!(said, [None, None, None, Some(9), Some(9), Some(4), Some(4), None, None]);
+    }
+
+    #[test]
+    fn a_part_is_named_without_its_maker_or_its_core_count() {
+        for (raw, name) in [
+            ("AMD Ryzen 9 9950X3D 16-Core Processor", "Ryzen 9 9950X3D"),
+            ("AMD Ryzen 7 8845HS w/ Radeon 780M Graphics", "Ryzen 7 8845HS w/ Radeon 780M Graphics"),
+            ("13th Gen Intel(R) Core(TM) i7-13700K", "Core i7-13700K"),
+            ("Intel(R) Core(TM) Ultra 9 285K", "Core Ultra 9 285K"),
+            ("Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz", "Core i5-10400F"),
+        ] {
+            assert_eq!(short_name(&clean_cpu_name(raw)), name);
+        }
+        for (raw, name) in [
+            ("NVIDIA GeForce RTX 5080", "GeForce RTX 5080"),
+            ("NVIDIA GeForce RTX 5070 Ti Laptop GPU", "GeForce RTX 5070 Ti Laptop"),
+            ("AMD Radeon RX 9070 XT", "Radeon RX 9070 XT"),
+            ("Intel(R) Arc(TM) B580 Graphics", "Arc B580"),
+        ] {
+            assert_eq!(short_name(&clean_name(raw)), name);
+        }
+    }
 }

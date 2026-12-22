@@ -3,11 +3,9 @@
 
 use super::ui::MARGIN;
 
-pub(super) const FIRST_UNIT: [f32; 2] = [600.0, 820.0];
-
 const SLACK: f32 = 0.98;
 
-pub(super) fn requested(size: [u32; 2], dpi: Option<(u32, u32)>, factor: f32) -> f32 {
+pub(in crate::overlay) fn requested(size: [u32; 2], dpi: Option<(u32, u32)>, factor: f32) -> f32 {
     let (dpi, client) = dpi.unwrap_or((96, size[1]));
     let stretch = if client > 0 {
         size[1] as f32 / client as f32
@@ -18,7 +16,11 @@ pub(super) fn requested(size: [u32; 2], dpi: Option<(u32, u32)>, factor: f32) ->
     (wanted * 4.0).round() / 4.0
 }
 
-pub(super) fn scale_for(
+pub(in crate::overlay) fn holds(size: [u32; 2], scale: f32, width: f32) -> bool {
+    size[0] as f32 >= (width + 2.0 * MARGIN) * scale
+}
+
+pub(in crate::overlay) fn scale_for(
     size: [u32; 2],
     dpi: Option<(u32, u32)>,
     factor: f32,

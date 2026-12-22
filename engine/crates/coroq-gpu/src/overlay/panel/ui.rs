@@ -1,1052 +1,430 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#![allow(clippy::too_many_arguments)]
-
+mod advanced;
 pub(super) mod band;
-mod benchmark;
-mod limiter;
-mod metrics;
-mod one_low;
-use crate::overlay::perf::unified_metrics;
-pub(in crate::overlay) use metrics::{rate_text, settings};
-
+pub(in crate::overlay) mod benchmark;
 #[cfg(feature = "menu-captures")]
 pub(in crate::overlay) mod capture;
-#[cfg(any(test, feature = "menu-captures"))]
-mod fixture;
-mod target;
-mod vram;
+mod simple;
 
-use std::collections::VecDeque;
-use std::fmt::Write as _;
-
-use super::super::kit::{self, Surface};
+use super::super::design::Tone;
+use super::super::figures::{self, Guide, Inks};
+use super::super::kit::{self, ink};
 use super::super::menu::font::{Font, Mark, Style};
 use super::draw::{DrawList, Rect, Rgba};
-use super::rates::{Rates, rates};
-use super::system::{Info, Sample, Upscaler, VRAM_LABEL};
-use super::words::{DASH, Words};
+use super::facts::{self, Beside, Level, Note, Part, Rate, Room};
+use super::system::{Info, Sample};
+use super::words::Words;
 
-pub(in crate::overlay) mod palette {
-    use crate::overlay::design::{Tone, pal};
-
-    pub const INK: u32 = 0;
-    pub const MUTED: u32 = 1;
-    pub const FAINT: u32 = 2;
-    pub const ACCENT: u32 = 3;
-    pub const WARM: u32 = 4;
-    pub const HOT: u32 = 5;
-    pub const FIELD: u32 = 6;
-    pub const COPPER: u32 = 7;
-
-    pub fn tone(slot: u32) -> Tone {
-        let p = pal();
-        match slot {
-            INK => p.ink,
-            MUTED => p.muted,
-            FAINT => p.faint,
-            ACCENT => p.accent_line,
-            WARM => p.amber,
-            HOT => p.danger,
-            COPPER => p.copper,
-            _ => p.field,
-        }
-    }
-}
-use palette::*;
-
-fn fps_tone(fps: f32) -> u32 {
-    if fps < 20.0 {
-        HOT
-    } else if fps < 27.0 {
-        WARM
-    } else {
-        INK
-    }
-}
-
-fn c(slot: u32, a: f32) -> Rgba {
-    let t = palette::tone(slot);
-    Rgba::hex(t.rgb, t.alpha * a)
-}
-
-const PAIR_PAD: f32 = 12.0;
-const SIMPLE_WIDTH: f32 = 252.0;
-const ADVANCED_WIDTH: f32 = 600.0;
-const PANEL_PAD: f32 = 16.0;
-const COLUMN_GAP: f32 = 24.0;
 pub(super) const MARGIN: f32 = 18.0;
-const CONSOLE_MS: f32 = 1000.0 / 30.0;
+pub(super) const FIRST_UNITS: [[f32; 2]; 3] = [[simple::WIDTH, 249.0], [900.0, 54.0], [advanced::WIDTH, 380.0]];
+const SLIDE: f32 = 6.0;
+pub(super) const BARE_UNDER: f32 = 0.5;
+const RADIUS: f32 = 20.0;
+const UNIT_GAP: f32 = 4.0;
+const WORD_GAP: f32 = 5.0;
+const NOTE_LINES: usize = 3;
+const CALM: f32 = 0.8;
+const FOOT_GAP: f32 = 18.0;
+const FOOT_LINE: f32 = 18.0;
 
-fn engine() -> String {
-    let profile = if cfg!(debug_assertions) { "debug" } else { "release" };
-    let features = if cfg!(feature = "diagnostics") { " \u{B7} diagnostics" } else { "" };
-    format!("{} \u{B7} {profile}{features}", release(std::env::var("COROQ_RELEASE").ok().as_deref()))
+const THIRTY: Guide = Guide { ms: 1000.0 / 30.0, label: "30" };
+const SIXTY: Guide = Guide { ms: 1000.0 / 60.0, label: "60" };
+const FAST: Guide = Guide { ms: 1000.0 / 120.0, label: "120" };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum View {
+    Simple,
+    Band,
+    Advanced,
 }
 
-fn release(given: Option<&str>) -> String {
-    match given.map(str::trim) {
-        Some(v)
-            if !v.is_empty()
-                && v.len() <= 32
-                && v.starts_with(|c: char| c.is_ascii_digit())
-                && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')) =>
-        {
-            v.to_owned()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::overlay) enum Place {
+    Corner(usize),
+    TopCentre,
+    BottomCentre,
+}
+
+impl Place {
+    pub(in crate::overlay) fn of(n: usize) -> Place {
+        match n {
+            4 => Place::TopCentre,
+            5 => Place::BottomCentre,
+            n => Place::Corner(n.min(3)),
         }
-        _ => env!("CARGO_PKG_VERSION").to_owned(),
+    }
+
+    pub(in crate::overlay) fn centred(self) -> bool {
+        !matches!(self, Place::Corner(_))
+    }
+
+    fn low(self) -> bool {
+        match self {
+            Place::Corner(n) => n & 2 != 0,
+            Place::TopCentre => false,
+            Place::BottomCentre => true,
+        }
+    }
+
+    fn rect(self, size: [f32; 2], screen: [u32; 2], s: f32, slide: f32) -> Rect {
+        let ([width, height], [screen_width, screen_height]) = (size.map(f32::round), screen.map(|v| v as f32));
+        let margin = MARGIN * s;
+        let x = match self {
+            Place::Corner(n) if n & 1 != 0 => screen_width - margin - width,
+            Place::Corner(_) => margin,
+            Place::TopCentre | Place::BottomCentre => (screen_width - width) / 2.0,
+        };
+        let y = if self.low() { screen_height - margin - height + slide } else { margin - slide };
+        Rect::new(x.round(), y.round(), width, height)
     }
 }
 
-pub(super) struct Inputs<'a> {
+pub(in crate::overlay) struct Inputs<'a> {
     pub font: &'a Font,
     pub sample: &'a Sample,
-    pub info: Option<&'static Info>,
-    pub fps: f32,
-    pub frame_ms: f32,
-    pub displayed: f32,
-    pub per_second: [Option<f32>; 3],
-    pub card: Option<f32>,
-    pub advanced: bool,
+    pub info: Option<&'a Info>,
+    pub size: [u32; 2],
+    pub view: View,
     pub hidden: u8,
-    pub output: (u32, u32),
+    pub large_rendered: bool,
+    pub fast: bool,
+    pub key: bool,
     pub opacity: f32,
-    pub corner: usize,
-    pub simple_top_center: bool,
+    pub place: Place,
+    pub run: Option<benchmark::Run<'a>>,
+    pub widest: &'a band::Widest,
     pub ease: f32,
     pub fade: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct GraphAt {
+impl Inputs<'_> {
+    fn words(&self) -> &Words {
+        &self.sample.words
+    }
+
+    fn shows(&self, section: u8) -> bool {
+        self.hidden & (1 << section) == 0
+    }
+
+    fn note(&self) -> Option<Note> {
+        self.run.as_ref().and_then(benchmark::Run::asked).or_else(|| facts::note(self.sample))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::overlay) struct GraphAt {
     pub rect: Rect,
-    pub field_alpha: f32,
-    pub advanced: bool,
+    pub guides: Vec<Guide<'static>>,
+    pub bare: bool,
 }
 
-fn vram_cache(w: &Words, cache: u64) -> Option<String> {
-    (gib(cache) >= 0.05).then(|| w.vram_cache.replace("{0}", &format!("{} {}", w.number(gib(cache), 1), w.memory_unit)))
-}
-
-fn used(w: &Words, v: Option<(u64, u64)>) -> String {
-    match v {
-        Some((used, all)) if all > 0 => {
-            format!("{} / {} {}", w.number(gib(used), 1), w.number(gib(all), 1), w.memory_unit)
-        }
-        _ => DASH.to_string(),
-    }
-}
-
-fn gib(bytes: u64) -> f32 {
-    (bytes as f64 / f64::from(1u32 << 30)) as f32
-}
-
-fn bar_tone(fraction: f32) -> u32 {
-    if fraction > 0.95 {
-        HOT
-    } else if fraction > 0.85 {
-        WARM
-    } else {
-        ACCENT
-    }
-}
-
-fn fitting<'t>(font: &Font, style: Style, text: &'t str, room: f32) -> (&'t str, f32) {
-    let face = font.face(style);
-    let ellipsis = font.measure(style, "\u{2026}", 0.0);
-    let mut width = 0.0;
-    let mut end = 0;
-    for (i, ch) in text.char_indices() {
-        let advance = face.glyph(ch).map_or(0.0, |g| g.advance);
-        if width + advance + ellipsis > room {
-            break;
-        }
-        width += advance;
-        end = i + ch.len_utf8();
-    }
-    let kept = text[..end].trim_end();
-    (kept, font.measure(style, kept, 0.0) + ellipsis)
-}
-
-fn fit_right(out: &mut DrawList, font: &Font, style: Style, right: f32, base: f32, text: &str, room: f32, color: Rgba) {
-    if font.measure(style, text, 0.0) <= room {
-        out.text_right(font, style, right, base, text, color, 0.0);
-        return;
-    }
-    if unified_metrics() {
-        metrics::fit(out, font, style, right - room, base, text, room, color);
-        return;
-    }
-    let (kept, width) = fitting(font, style, text, room);
-    let e = out.text(font, style, right - width, base, kept, color, 0.0);
-    out.text(font, style, e, base, "\u{2026}", color, 0.0);
-}
-
-fn fit_left(out: &mut DrawList, font: &Font, style: Style, x: f32, base: f32, text: &str, room: f32, color: Rgba) -> f32 {
-    if font.measure(style, text, 0.0) <= room {
-        return out.text(font, style, x, base, text, color, 0.0);
-    }
-    if unified_metrics() {
-        return metrics::fit(out, font, style, x, base, text, room, color);
-    }
-    let (kept, _) = fitting(font, style, text, room);
-    let e = out.text(font, style, x, base, kept, color, 0.0);
-    out.text(font, style, e, base, "\u{2026}", color, 0.0)
-}
-
-struct Block<'a> {
+struct Pen<'a> {
+    out: &'a mut DrawList,
     font: &'a Font,
-    x: f32,
-    w: f32,
-    y: f32,
+    inks: &'static Inks,
     s: f32,
-    first: bool,
-    row_pad: f32,
+    bare: bool,
 }
 
-const ROW_PAD: f32 = 6.0;
-const ABOVE_TITLE: f32 = 12.0;
-const TITLE_LINE: f32 = 18.0;
-const BAR: f32 = 3.0;
-const UNDER_BAR: f32 = 7.0;
-
-impl Block<'_> {
-    fn new<'a>(font: &'a Font, x: f32, w: f32, y: f32, s: f32) -> Block<'a> {
-        Block { font, x, w, y, s, first: true, row_pad: ROW_PAD }
+impl Pen<'_> {
+    fn base(&self, style: Style, top: f32, line: f32) -> f32 {
+        figures::base_in(self.font, style, top, line * self.s)
     }
 
-    fn pitch(&self) -> f32 {
-        let (small, mono) = (self.font.face(Style::Small), self.font.face(Style::Mono));
-        ((small.ascent + small.descent).max(mono.ascent + mono.descent) + self.row_pad * self.s).round()
+    fn width(&self, style: Style, text: &str) -> f32 {
+        self.font.measure(style, text, 0.0)
     }
 
-    fn base(&self, style: Style, h: f32) -> f32 {
-        (self.y + h / 2.0 + self.font.face(style).cap / 2.0).round()
+    fn text(&mut self, style: Style, x: f32, base: f32, text: &str, tone: Tone) -> f32 {
+        self.out.text(self.font, style, x, base, text, ink(tone, 1.0), 0.0)
     }
 
-    fn title(&mut self, out: &mut DrawList, text: &str) {
-        if !self.first {
-            self.y += (ABOVE_TITLE * self.s).round();
+    fn text_right(&mut self, style: Style, right: f32, base: f32, text: &str, tone: Tone) -> f32 {
+        self.out.text_right(self.font, style, right, base, text, ink(tone, 1.0), 0.0)
+    }
+
+    fn with_unit_width(&self, style: Style, value: &str, unit: &str) -> f32 {
+        let unit = if unit.is_empty() { 0.0 } else { UNIT_GAP * self.s + self.width(Style::Label, unit) };
+        self.width(style, value) + unit
+    }
+
+    fn with_unit(&mut self, style: Style, x: f32, base: f32, value: &str, unit: &str, tone: Tone) -> f32 {
+        let end = self.text(style, x, base, value, tone);
+        if unit.is_empty() { end } else { self.text(Style::Label, end + UNIT_GAP * self.s, base, unit, self.inks.faint) }
+    }
+
+    fn beside(&mut self, w: &Words, what: Beside, x: f32, base: f32) -> f32 {
+        let ink = self.inks.ink;
+        match what {
+            Beside::Limit(rate) => {
+                let word = self.text(Style::Label, x, base, &w.limit, self.inks.faint);
+                self.text(Style::Count, word + WORD_GAP * self.s, base, &rate.to_string(), ink)
+            }
+            Beside::Frame(ms) => self.with_unit(Style::Count, x, base, &w.number(ms, 1), "ms", ink),
+            Beside::Rendered(rate) => self.with_unit(Style::Count, x, base, &whole(rate), &w.rendered, ink),
+            Beside::Displayed(rate) => self.with_unit(Style::Count, x, base, &whole(rate), &w.displayed, ink),
         }
-        self.first = false;
-        let h = (TITLE_LINE * self.s).round();
-        let upper = text.to_uppercase();
-        if kit::eyebrow_width(self.font, &upper) <= self.w {
-            kit::eyebrow(out, self.font, self.x, (self.y + h / 2.0).round(), &upper, c(MUTED, 1.0));
-        } else {
-            fit_left(out, self.font, Style::Mono, self.x, self.base(Style::Mono, h), &upper, self.w, c(MUTED, 1.0));
+    }
+
+    fn corner_sign(&mut self, i: &Inputs, right: f32, top: f32) {
+        if i.key && !i.words().key.is_empty() {
+            figures::key(self.out, self.font, right, top, &i.words().key, self.bare);
+        } else if i.run.is_none() {
+            let mark = *self.font.mark(Mark::Corner);
+            self.out.mark(self.font, Mark::Corner, right - mark.width as f32, top, ink(self.inks.copper, 1.0));
         }
-        self.y += h;
     }
 
-    fn name(&mut self, out: &mut DrawList, text: &str) {
-        self.first = false;
-        let body = self.font.face(Style::Body);
-        let h = (body.ascent + body.descent + 4.0 * self.s).round();
-        let dash = DASH.to_string();
-        let text = if text.is_empty() { dash.as_str() } else { text };
-        fit_left(out, self.font, Style::Body, self.x, self.base(Style::Body, h), text, self.w, c(INK, 1.0));
-        self.y += h;
+    fn note(&mut self, note: &Note, x: f32, top: f32, width: f32) -> f32 {
+        let dot = if note.warning { self.inks.amber } else { self.inks.copper };
+        let lines = figures::note_lines(self.font, &note.text, width, NOTE_LINES);
+        figures::note(self.out, self.font, x, top, &lines, ink(dot, 1.0), ink(self.inks.ink, 1.0), self.bare)
     }
 
-    fn note(&mut self, out: &mut DrawList, text: &str) {
-        if text.is_empty() {
-            return;
-        }
-        let small = self.font.face(Style::Small);
-        let h = (small.ascent + small.descent + 4.0 * self.s).round();
-        fit_left(out, self.font, Style::Small, self.x, self.base(Style::Small, h), text, self.w, c(MUTED, 1.0));
-        self.y += h;
-    }
-
-    fn row(&mut self, out: &mut DrawList, label: &str, value: &str, tone: u32) {
-        self.first = false;
-        let h = self.pitch();
-        let dash = DASH.to_string();
-        let value = if value.is_empty() { dash.as_str() } else { value };
-        let gap = 10.0 * self.s;
-        let value_w = self.font.measure(Style::Mono, value, 0.0).min(self.w * 0.6);
-        let label_end = fit_left(out, self.font, Style::Small, self.x, self.base(Style::Small, h), label, self.w - value_w - gap, c(MUTED, 1.0));
-        let room = self.x + self.w - label_end - gap;
-        fit_right(out, self.font, Style::Mono, self.x + self.w, self.base(Style::Mono, h), value, room, c(tone, 1.0));
-        self.y += h;
-    }
-
-    fn row_fitting(&mut self, out: &mut DrawList, label: &str, values: &[&str], tone: u32) {
-        let room = self.w - self.font.measure(Style::Small, label, 0.0) - 10.0 * self.s;
-        let value = values
-            .iter()
-            .find(|v| self.font.measure(Style::Mono, v, 0.0) <= room)
-            .or(values.last())
-            .copied()
-            .unwrap_or("");
-        self.row(out, label, value, tone);
-    }
-
-    fn bar(&mut self, out: &mut DrawList, fraction: Option<f32>) {
+    fn foot(&mut self, parts: &[String], end: &str, left: f32, right: f32, top: f32) -> f32 {
         let s = self.s;
-        let bar = Rect::new(self.x.round(), self.y.round(), self.w.round(), (BAR * s).round().max(2.0));
-        filled(out, bar, fraction.unwrap_or(0.0));
-        self.y = bar.bottom() + (UNDER_BAR * s).round();
+        let (gap, faint) = (FOOT_GAP * s, self.inks.faint);
+        let mark = *self.font.mark(Mark::Small);
+        let first = left + mark.advance + 9.0 * s;
+        let last = if end.is_empty() { 0.0 } else { self.width(Style::Fine, end) + gap };
+        let widths: Vec<f32> = parts.iter().map(|part| self.width(Style::Fine, part)).collect();
+        let one_line = first + widths.iter().map(|w| w + gap).sum::<f32>() - gap + last <= right;
+        let middle = top + (14.0 * s - mark.height as f32) / 2.0;
+        self.out.mark(self.font, Mark::Small, left, middle.round(), ink(self.inks.copper, 1.0));
+        let (mut x, mut line) = (first, top);
+        for (part, width) in parts.iter().zip(&widths) {
+            if line == top && x > first && x + width > right {
+                (x, line) = (first, top + FOOT_LINE * s);
+            }
+            let room = right - x - if one_line || line > top { last } else { 0.0 };
+            let part = figures::fit(self.font, Style::Fine, part, room);
+            x = self.text(Style::Fine, x, self.base(Style::Fine, line, 14.0), &part, faint) + gap;
+        }
+        if !one_line && line == top && !end.is_empty() {
+            line += FOOT_LINE * s;
+        }
+        self.text_right(Style::Fine, right, self.base(Style::Fine, line, 14.0), end, faint);
+        line + 14.0 * s
+    }
+
+    fn held_tone(&self, part: Part, held: Option<Part>) -> Tone {
+        if held == Some(part) { self.inks.flame } else { self.inks.ink }
+    }
+
+    fn room_tones(&self, room: &Room) -> [Tone; 2] {
+        match room.level {
+            Level::Fine => [self.inks.copper, self.inks.ink],
+            Level::High => [self.inks.amber; 2],
+            Level::Full => [self.inks.danger; 2],
+        }
     }
 }
 
-pub(in crate::overlay) fn background(out: &mut DrawList, start: usize, panel: Rect, s: f32, opacity: f32, fade: f32) {
-    kit::body(out, start, panel, s, opacity, fade, &Surface::CARD);
+fn whole(rate: f32) -> String {
+    format!("{:.0}", rate.max(0.0))
 }
 
-fn filled(out: &mut DrawList, r: Rect, fraction: f32) {
-    let f = fraction.clamp(0.0, 1.0);
-    let tone = bar_tone(f);
-    if tone == ACCENT {
-        kit::progress(out, r, 0.0, f);
-    } else {
-        let radius = kit::radius::bar(r.h);
-        out.round(r, radius, c(INK, 0.1));
-        out.round(Rect::new(r.x, r.y, (r.w * f).round().max(r.h), r.h), radius, c(tone, 1.0));
+fn second_of(rate: &Rate, w: &Words) -> Option<(String, String)> {
+    match rate.other? {
+        Beside::Rendered(v) => Some((whole(v), w.rendered.clone())),
+        Beside::Displayed(v) => Some((whole(v), w.displayed.clone())),
+        Beside::Limit(_) | Beside::Frame(_) => None,
     }
 }
 
-pub(super) fn corner(out: &mut DrawList, i: &Inputs) -> (Rect, Option<GraphAt>) {
-    if crate::overlay::bench_runs() {
-        let look = crate::overlay::bench::look();
-        let place = benchmark::Place::of(crate::overlay::BENCH_PLACE.load(std::sync::atomic::Ordering::Relaxed));
-        return benchmark::panel(out, i, look.as_deref(), place);
-    }
-    let (font, w) = (i.font, &*i.sample.words);
-    let s = font.scale;
-    let band = i.simple_top_center && !i.advanced && band::fits([i.output.0, i.output.1], s);
-    let expanded = i.advanced && !(unified_metrics() && i.hidden & 0x7f == 0x7f);
-    let width = if band {
-        band::WIDTH
-    } else if expanded {
-        ADVANCED_WIDTH
-    } else if unified_metrics() {
-        320.0
-    } else {
-        SIMPLE_WIDTH
-    } * s;
-    let pad = PANEL_PAD * s;
+pub(in crate::overlay) fn corner(out: &mut DrawList, i: &Inputs) -> (Rect, Option<GraphAt>) {
+    let s = i.font.scale;
     let start = out.verts.len();
     out.fade = i.fade;
-    let inner = width - 2.0 * pad;
-    let mut y = pad;
-    y += header(out, font, w, expanded, pad, y, inner, s);
-    y += 14.0 * s;
-    let (height, graph) = if band {
-        band::body(out, i, pad, y, inner, s)
-    } else if expanded {
-        advanced(out, i, pad, y, inner, s)
-    } else {
-        simple(out, i, pad, y, inner, s)
+    let opacity = if i.run.is_some() { benchmark::opacity(i.opacity) } else { i.opacity };
+    let bare = opacity < BARE_UNDER;
+    let mut pen = Pen { out, font: i.font, inks: figures::inks_on(bare), s, bare };
+    let (size, graph) = match i.view {
+        View::Simple => simple::draw(&mut pen, i),
+        View::Band => band::draw(&mut pen, i),
+        View::Advanced => advanced::draw(&mut pen, i),
     };
-    y += height + pad;
-    let height = y.ceil();
-    let margin = MARGIN * s;
-    let (right, bottom) = (i.corner & 1 != 0, !band && i.corner & 2 != 0);
-    let size = [i.output.0 as f32, i.output.1 as f32];
-    let ox = if band {
-        (size[0] - width) / 2.0
-    } else if right {
-        size[0] - margin - width
-    } else {
-        margin
-    };
-    let oy = if bottom { size[1] - margin - height } else { margin };
-    let slide = (1.0 - i.ease) * 6.0 * s * if bottom { 1.0 } else { -1.0 };
-    let (ox, oy) = (ox.round(), (oy + slide).round());
-    out.shift(start, ox, oy);
-    let rect = Rect::new(ox, oy, width, height);
-    if i.opacity < 0.4 {
+    let r = i.place.rect(size, i.size, s, (1.0 - i.ease) * SLIDE * s);
+    out.shift(start, r.x, r.y);
+    if bare {
         out.outline_glyphs(start, s);
     }
-    if i.opacity > 0.0 {
-        background(out, start, rect, s, i.opacity, i.fade);
+    if opacity > 0.0 {
+        kit::pane(out, start, r, if i.view == View::Band { band::RADIUS } else { RADIUS }, s, opacity);
     }
     out.fade = 1.0;
-    let graph = graph.map(|r| GraphAt {
-        rect: Rect::new(r.x + ox, r.y + oy, r.w, r.h),
-        field_alpha: (i.opacity / 0.4).min(1.0),
-        advanced: i.advanced,
-    });
-    (rect, graph)
+    let graph = graph.map(|at| GraphAt { rect: Rect::new(at.rect.x + r.x, at.rect.y + r.y, at.rect.w, at.rect.h), ..at });
+    (r, graph)
 }
 
-fn next_action(w: &Words, advanced: bool, first: bool, simple_close: bool) -> &str {
-    match crate::overlay::panel_cycle(Some(advanced), first, simple_close) {
-        Some(view) => &w.views[usize::from(view)],
-        None => &w.hide,
+#[cfg(test)]
+pub(super) mod tests {
+    use super::super::draw::GLYPH;
+    use super::super::given::{self, State};
+    use super::super::words::LOCALES;
+    use super::*;
+    use crate::overlay::menu::font;
+    use crate::presentation::window::Script;
+
+    const VIEWS: [(View, f32); 3] = [(View::Simple, 18.0), (View::Band, 22.0), (View::Advanced, 24.0)];
+
+    pub(super) fn languages(scale: f32) -> Vec<(Font, Vec<&'static str>)> {
+        [Script::Latin, Script::Cyrillic, Script::Chinese]
+            .into_iter()
+            .map(|script| {
+                let of = |code: &str| match code {
+                    "ru" => Script::Cyrillic,
+                    "zh-CN" => Script::Chinese,
+                    _ => Script::Latin,
+                };
+                let codes = LOCALES.into_iter().map(|(code, _)| code).filter(|code| of(code) == script).collect();
+                (font::build(scale, script).unwrap(), codes)
+            })
+            .collect()
     }
-}
 
-fn header(out: &mut DrawList, font: &Font, w: &Words, advanced: bool, x: f32, y: f32, width: f32, s: f32) -> f32 {
-    let h = 20.0 * s;
-    let mid = y + h / 2.0;
-    let mark = font.mark(Mark::Small);
-    let copper = crate::overlay::design::pal().copper;
-    let end = out.mark(font, Mark::Small, x, mid - mark.height as f32 / 2.0, Rgba::hex(copper.rgb, copper.alpha));
-    let brand = font.face(Style::Brand);
-    let mut left = out.text(font, Style::Brand, end + 7.0 * s, mid + brand.cap / 2.0, "COROQ", c(INK, 1.0), 0.02 * 13.0 * s);
-    let small = font.face(Style::Small);
-    let cap_w = kit::key_width(font, &w.key, s);
-    let cap = kit::key(out, font, &w.key, x + width - cap_w, mid, s, c(INK, 0.9));
-    if advanced {
-        let tag_w = kit::tag_width(font, &w.badge, s, false);
-        if left + 12.0 * s + tag_w <= cap.x - 8.0 * s {
-            left = kit::tag(out, font, &w.badge, left + 12.0 * s, mid, s, None, palette::tone(MUTED)).right();
+    pub(super) fn inputs<'a>(font: &'a Font, sample: &'a Sample, view: View, widest: &'a band::Widest) -> Inputs<'a> {
+        Inputs {
+            font,
+            sample,
+            info: None,
+            size: [3840, 2160],
+            view,
+            hidden: 0,
+            large_rendered: false,
+            fast: false,
+            key: false,
+            opacity: 0.88,
+            place: Place::Corner(0),
+            run: None,
+            widest,
+            ease: 1.0,
+            fade: 1.0,
         }
     }
-    let next = next_action(
-        w,
-        advanced,
-        crate::overlay::perf::opens_advanced(),
-        crate::overlay::SIMPLE_CLOSE.load(std::sync::atomic::Ordering::Relaxed),
-    );
-    let room = cap.x - 7.0 * s - (left + 10.0 * s);
-    if room > 12.0 * s {
-        fit_right(out, font, Style::Small, cap.x - 7.0 * s, mid + small.cap / 2.0, next, room, c(MUTED, 1.0));
+
+    fn drawn(font: &Font, code: &str, state: State, view: View, change: impl FnOnce(&mut Inputs)) -> (DrawList, Rect) {
+        let sample = given::sample(state, Words::in_language(code));
+        let (info, widest) = (given::info(state), band::Widest::default());
+        let mut input = Inputs { info: Some(&info), ..inputs(font, &sample, view, &widest) };
+        change(&mut input);
+        let mut out = DrawList::new();
+        let (rect, _) = corner(&mut out, &input);
+        (out, rect)
     }
-    h
-}
 
-fn rates_of(i: &Inputs) -> Rates {
-    rates(i.fps, i.displayed, i.sample.generating.map(|(_, generated)| generated))
-}
-
-fn rate(out: &mut DrawList, font: &Font, w: &Words, i: &Inputs, x: f32, top: f32, right: f32, s: f32) -> f32 {
-    let (big, caps) = (font.face(Style::Big), font.face(Style::Small));
-    let base = (top + big.cap).round();
-    let rates = rates_of(i);
-    let fps = rates.headline.map_or_else(|| DASH.to_string(), |v| w.number(v, 0));
-    let frame_ms = rates.headline_ms(i.frame_ms);
-    let ms = if frame_ms > 0.0 { w.number(frame_ms, 1) } else { DASH.to_string() };
-    let unit = out.text_right(font, Style::Small, right, base, "ms", c(MUTED, 1.0), 0.0);
-    let ms_at = out.text_right(font, Style::Mono, unit - 3.0 * s, base, &ms, c(INK, 1.0), 0.0);
-    if !unified_metrics() {
-        out.text_right(
-            font,
-            Style::Small,
-            right,
-            top + caps.cap,
-            &w.frame_time,
-            c(MUTED, 1.0),
-            0.0,
-        );
+    pub(super) fn glyphs(out: &DrawList) -> Vec<Rect> {
+        out.verts
+            .chunks_exact(4)
+            .filter(|quad| quad[0].mode & 255 == GLYPH)
+            .map(|quad| {
+                let ([x, y], [right, bottom]) = (quad[0].pos, quad[3].pos);
+                Rect::new(x, y, right - x, bottom - y)
+            })
+            .collect()
     }
-    let end = out.text(font, Style::Big, x - 1.0 * s, base, &fps, c(INK, 1.0), 0.0);
-    let end = out.text(font, Style::Small, end + 5.0 * s, base, &w.fps, c(MUTED, 1.0), 0.0);
-    let shown_rate = rates.generation.is_some_and(|g| g.rendered.is_some());
-    if unified_metrics() {
-        let start = end + 6.0 * s;
-        let label = if shown_rate { &w.shown } else { &w.rendered };
-        fit_right(
-            out,
-            font,
-            Style::Small,
-            right,
-            top + caps.cap,
-            &w.frame_time,
-            right - start,
-            c(MUTED, 1.0),
-        );
-        fit_left(
-            out,
-            font,
-            Style::Small,
-            start,
-            base,
-            label,
-            ms_at - 6.0 * s - start,
-            c(INK, 1.0),
-        );
-    } else if shown_rate {
-        let room = ms_at - 10.0 * s - (end + 6.0 * s);
-        if let Some(style) = [Style::Body, Style::Small].into_iter().find(|&st| font.measure(st, &w.shown, 0.0) <= room) {
-            out.text(font, style, end + 6.0 * s, base, &w.shown, c(INK, 1.0), 0.0);
-        }
-    }
-    base
-}
 
-fn displayed(out: &mut DrawList, font: &Font, w: &Words, i: &Inputs, x: f32, y: f32, right: f32, s: f32) -> f32 {
-    let Some(generation) = rates_of(i).generation else {
-        if let Some(reason) = i.sample.fg_suspended {
-            let figure = font.face(Style::Figure);
-            let mid = (y + figure.cap / 2.0).round();
-            let chip_w = kit::tag_width(font, &w.fg_suspended, s, true);
-            let chip_at = kit::tag(out, font, &w.fg_suspended, right - chip_w, mid, s, Some(palette::tone(WARM)), palette::tone(MUTED)).x;
-            let base = (y + figure.cap).round();
-            fit_left(out, font, Style::Body, x, base, &suspended_why(w, reason), chip_at - 10.0 * s - x, c(MUTED, 1.0));
-            return y + figure.cap + 12.0 * s;
-        }
-        return y;
-    };
-    let figure = font.face(Style::Figure);
-    let base = (y + figure.cap).round();
-    let mid = base - figure.cap / 2.0;
-    let chip = format!("FG {}\u{D7}", generation.multiplier);
-    let chip_w = kit::tag_width(font, &chip, s, true);
-    let chip_at = kit::tag(out, font, &chip, right - chip_w, mid, s, Some(palette::tone(ACCENT)), palette::tone(MUTED)).x;
-    if let Some(rendered) = generation.rendered {
-        let e = out.text(font, Style::Figure, x - 0.5 * s, base, &w.number(rendered, 0), c(INK, 1.0), 0.0);
-        let e = out.text(font, Style::Small, e + 4.0 * s, base, &w.fps, c(MUTED, 1.0), 0.0);
-        let mut room_end = chip_at - 10.0 * s;
-        if i.frame_ms > 0.0 {
-            let unit = out.text_right(font, Style::Small, room_end, base, "ms", c(MUTED, 1.0), 0.0);
-            room_end = out.text_right(font, Style::Mono, unit - 3.0 * s, base, &w.number(i.frame_ms, 1), c(INK, 1.0), 0.0) - 10.0 * s;
-        }
-        fit_left(out, font, Style::Body, e + 5.0 * s, base, &w.rendered, room_end - (e + 5.0 * s), c(INK, 1.0));
-    }
-    base + 12.0 * s
-}
-
-pub(super) fn suspended_why(w: &Words, reason: crate::presentation::framegen::automatic::Reason) -> String {
-    use crate::presentation::framegen::automatic::{Reason, SUSPEND_UNDER_FPS};
-    match reason {
-        Reason::VramShort => w.fg_vram.clone(),
-        _ => w.fg_low_base.replace("{0}", &format!("{SUSPEND_UNDER_FPS:.0}")),
-    }
-}
-
-fn compiling(out: &mut DrawList, font: &Font, w: &Words, i: &Inputs, x: f32, y: f32, width: f32, s: f32) -> f32 {
-    let [_, _, making, waiting] = i.sample.pipelines;
-    if waiting == 0 && (!unified_metrics() || making == 0) {
-        return y;
-    }
-    let small = font.face(Style::Small);
-    let base = (y + small.cap).round();
-    let e = if i.simple_top_center && !i.advanced {
-        fit_left(
-            out,
-            font,
-            Style::Small,
-            x,
-            base,
-            &w.compiling,
-            width * 0.5,
-            c(WARM, 1.0),
-        )
-    } else {
-        out.text(font, Style::Small, x, base, &w.compiling, c(WARM, 1.0), 0.0)
-    };
-    let tail = format!("{making} {} \u{B7} {} {}", w.queued, waiting.saturating_sub(making), w.waiting);
-    fit_right(out, font, Style::Small, x + width, base, &tail, x + width - e - 8.0 * s, c(MUTED, 1.0));
-    base + 12.0 * s
-}
-
-pub(super) fn card_full_words(w: &Words, running: Option<Upscaler>, suited: Upscaler) -> String {
-    let name = |u: Upscaler| match u {
-        Upscaler::Dlss => "DLSS",
-        Upscaler::Fsr => "FSR",
-        Upscaler::Xess => "XeSS",
-    };
-    match running {
-        Some(upscaler) => w.warn_card_upscaled.replace("{0}", name(upscaler)),
-        None => w.warn_card.replace("{0}", name(suited)),
-    }
-}
-
-fn warning(out: &mut DrawList, font: &Font, w: &Words, i: &Inputs, x: f32, y: f32, width: f32, s: f32) -> f32 {
-    use crate::memory::card_budget::pressure::{WARN_BY_SOURCE, Warning};
-    let y = if i.sample.rt_unavailable {
-        let base = (y + font.face(Style::Small).cap).round();
-        fit_left(out, font, Style::Small, x, base, &w.warn_rt, width, c(WARM, 1.0));
-        base + 12.0 * s
-    } else {
-        y
-    };
-    let y = if i.sample.arc_limited {
-        notice(out, font, i, &w.arc_load, WARM, false, x, y, width, s)
-    } else {
-        y
-    };
-    let by_source = *WARN_BY_SOURCE && i.sample.warning != Some(Warning::CommitFull);
-    let Some(text) = vram::advice(w, i.sample, by_source) else {
-        return y;
-    };
-    notice(out, font, i, &text, HOT, by_source, x, y, width, s)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn notice(
-    out: &mut DrawList,
-    font: &Font,
-    i: &Inputs,
-    text: &str,
-    tone: u32,
-    whole: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> f32 {
-    let small = font.face(Style::Small);
-    let step = (small.ascent + small.descent + 3.0 * s).round();
-    let lines = font
-        .chinese_lines(Style::Small, text, width)
-        .unwrap_or_else(|| {
-            let mut lines: Vec<String> = Vec::new();
-            for word in text.split_whitespace() {
-                match lines.last_mut() {
-                    Some(line)
-                        if font.measure(Style::Small, &format!("{line} {word}"), 0.0) <= width =>
-                    {
-                        line.push(' ');
-                        line.push_str(word);
+    #[test]
+    fn every_word_stays_inside_the_glass_in_every_language() {
+        for scale in [1.0, 2.0] {
+            for (font, codes) in languages(scale) {
+                for code in codes {
+                    for state in State::ALL {
+                        for (view, side) in VIEWS {
+                            for (key, large_rendered) in [(false, false), (true, true)] {
+                                let (out, r) = drawn(&font, code, state, view, |i| (i.key, i.large_rendered) = (key, large_rendered));
+                                let side = (side - 2.0) * scale;
+                                for g in glyphs(&out) {
+                                    let inside = g.x >= r.x + side && g.right() <= r.right() - side && g.y > r.y && g.bottom() < r.bottom();
+                                    assert!(inside, "{code} {state:?} {view:?} x{scale}: {g:?} in {r:?}");
+                                }
+                            }
+                        }
                     }
-                    _ => lines.push(word.to_owned()),
                 }
             }
-            lines
-        });
-    let mut base = (y + small.cap).round();
-    let shown = if whole {
-        lines.len()
-    } else {
-        lines.len().min(3)
-    };
-    for (k, line) in lines.iter().take(shown).enumerate() {
-        if k + 1 == shown && lines.len() > shown {
-            fit_left(out, font, Style::Small, x, base, &lines[k..].join(" "), width, c(tone, 1.0));
-        } else if whole && font.measure(Style::Small, line, 0.0) > width {
-            metrics::fit(out, font, Style::Small, x, base, line, width, c(tone, 1.0));
-        } else if i.simple_top_center && !i.advanced {
-            fit_left(out, font, Style::Small, x, base, line, width, c(tone, 1.0));
-        } else {
-            out.text(font, Style::Small, x, base, line, c(tone, 1.0), 0.0);
         }
-        base += step;
     }
-    base - step + 12.0 * s
-}
 
-fn simple(out: &mut DrawList, i: &Inputs, x: f32, y: f32, width: f32, s: f32) -> (f32, Option<Rect>) {
-    let (font, w) = (i.font, &*i.sample.words);
-    let top = y;
-    let right = x + width;
-    let base = rate(out, font, w, i, x, top, right, s);
-    let y = displayed(out, font, w, i, x, base + 12.0 * s, right, s);
-    let y = one_low::line(out, font, w, i.sample.pacing, x, y, width, s);
-    let y = compiling(out, font, w, i, x, y, width, s);
-    let y = warning(out, font, w, i, x, y, width, s);
-    if unified_metrics() && i.hidden & 0x7f == 0x7f {
-        return (y - top, None);
-    }
-    let mut y = limiter::line(out, font, w, i.sample.limit, x, y, width, s);
-    let graph = Rect::new(x, y, width, 46.0 * s);
-    y += graph.h + 14.0 * s;
-    (simple_metrics(out, i, x, y, width, s) - top, Some(graph))
-}
-
-fn simple_metrics(out: &mut DrawList, i: &Inputs, x: f32, mut y: f32, width: f32, s: f32) -> f32 {
-    let (font, w) = (i.font, &*i.sample.words);
-    let (caps, strong) = (font.face(Style::Small), font.face(Style::Mono));
-    let right = x + width;
-    let half = width / 2.0;
-    let value_base = y + caps.cap + 8.0 * s + strong.cap;
-    let labels = if unified_metrics() {
-        [w.submit.as_str(), w.card_time.as_str()]
-    } else {
-        ["CPU", "GPU"]
-    };
-    for (k, (label, value)) in labels
-        .into_iter()
-        .zip([i.per_second[0], i.card])
-        .enumerate()
-    {
-        let cx = x + half * k as f32;
-        fit_left(
-            out,
-            font,
-            Style::Small,
-            cx,
-            y + caps.cap,
-            label,
-            half - 6.0 * s,
-            c(MUTED, 1.0),
-        );
-        let text = value.map_or_else(|| DASH.to_string(), |v| w.number(v, 1));
-        let e = out.text(font, Style::Mono, cx, value_base, &text, c(INK, 1.0), 0.0);
-        if value.is_some() {
-            out.text(font, Style::Small, e + 3.0 * s, value_base, "ms", c(MUTED, 1.0), 0.0);
-        }
-    }
-    y = value_base + 14.0 * s;
-    if *VRAM_LABEL {
-        let mut block = Block::new(font, x, width, y, s);
-        block.vram_details(out, i.sample, true);
-        return block.y;
-    }
-    let label_base = y + caps.cap;
-    let value_start = match i.sample.vram {
-        Some((used, budget)) if budget > 0 => {
-            let tail = format!(" / {} {}", w.number(gib(budget), 1), w.memory_unit);
-            let e = out.text_right(font, Style::Small, right, label_base, &tail, c(MUTED, 1.0), 0.0);
-            out.text_right(font, Style::Mono, e, label_base, &w.number(gib(used), 1), c(INK, 1.0), 0.0)
-        }
-        _ => out.text_right(font, Style::Mono, right, label_base, &DASH.to_string(), c(INK, 1.0), 0.0),
-    };
-    let fraction = match i.sample.vram {
-        Some((used, budget)) if budget > 0 => (used as f32 / budget as f32).clamp(0.0, 1.0),
-        _ => 0.0,
-    };
-    fit_left(out, font, Style::Small, x, label_base, &w.vram, value_start - x - 8.0 * s, c(MUTED, 1.0));
-    y = label_base + 9.0 * s;
-    let bar = Rect::new(x.round(), y.round(), width.round(), (4.0 * s).round().max(3.0));
-    filled(out, bar, fraction);
-    let mut block = Block::new(font, x, width, y + bar.h, s);
-    block.budget_source(out, i.sample);
-    y = block.y;
-    if let Some(text) = vram_cache(w, i.sample.vram_cache) {
-        let small = font.face(Style::Small);
-        let base = (y + 6.0 * s + small.cap).round();
-        fit_right(out, font, Style::Small, right, base, &text, width, c(MUTED, 1.0));
-        y = base + small.descent;
-    }
-    y
-}
-
-fn advanced(out: &mut DrawList, i: &Inputs, x: f32, y: f32, width: f32, s: f32) -> (f32, Option<Rect>) {
-    let (font, w) = (i.font, &*i.sample.words);
-    let (caps, strong) = (font.face(Style::Small), font.face(Style::Mono));
-    let top = y;
-    let right = x + width;
-    let base = rate(out, font, w, i, x, top, right, s);
-    let y = displayed(out, font, w, i, x, base + 12.0 * s, right, s);
-    let y = compiling(out, font, w, i, x, y, width, s);
-    let y = warning(out, font, w, i, x, y, width, s);
-    let mut y = limiter::line(out, font, w, i.sample.limit, x, y, width, s);
-    let p = i.sample.pacing;
-    let column = width / 4.0;
-    let shown = |k: u8| i.hidden & (1 << k) == 0;
-    let mut t = String::new();
-    for line in 0..2 {
-        if !shown(0) {
-            break;
-        }
-        let value_base = y + caps.cap + 7.0 * s + strong.cap;
-        for k in 0..4 {
-            let cx = x + column * k as f32;
-            let room = column - 8.0 * s;
-            fit_left(out, font, Style::Small, cx, y + caps.cap, &w.pacing[line * 4 + k], room, c(MUTED, 1.0));
-            t.clear();
-            let mut tone = INK;
-            let mut unit = "";
-            match (line, k, p) {
-                (0, 0, Some(p)) => {
-                    t.push_str(&w.number(p.average_fps, 1));
-                    unit = w.fps.as_str();
-                    tone = fps_tone(p.average_fps);
+    #[test]
+    fn no_word_is_written_over_another() {
+        for (font, codes) in languages(1.0) {
+            for code in codes {
+                for state in State::ALL {
+                    for (view, _) in VIEWS {
+                        let (out, _) = drawn(&font, code, state, view, |i| i.key = true);
+                        let all = glyphs(&out);
+                        for (at, a) in all.iter().enumerate() {
+                            for b in &all[at + 1..] {
+                                let w = a.right().min(b.right()) - a.x.max(b.x);
+                                let h = a.bottom().min(b.bottom()) - a.y.max(b.y);
+                                let shared = w.max(0.0) * h.max(0.0);
+                                let least = (a.w * a.h).min(b.w * b.h);
+                                assert!(shared <= 0.4 * least, "{code} {state:?} {view:?}: {a:?} and {b:?}");
+                            }
+                        }
+                    }
                 }
-                (0, 1, Some(p)) if p.low1.is_some() => {
-                    let v = p.low1.unwrap_or_default();
-                    t.push_str(&w.number(v, 1));
-                    unit = w.fps.as_str();
-                    tone = fps_tone(v);
-                }
-                (0, 2, Some(p)) if p.low01.is_some() => {
-                    let v = p.low01.unwrap_or_default();
-                    t.push_str(&w.number(v, 1));
-                    unit = w.fps.as_str();
-                    tone = fps_tone(v);
-                }
-                (0, 3, Some(p)) => {
-                    let _ = write!(t, "{}", p.hitches);
-                    tone = if p.hitches > 0 { WARM } else { INK };
-                }
-                (1, 0, Some(p)) => {
-                    t.push_str(&w.number(p.min_ms, 1));
-                    unit = "ms";
-                }
-                (1, 1, Some(p)) => {
-                    t.push_str(&w.number(p.max_ms, 1));
-                    unit = "ms";
-                    tone = if p.max_ms > 2.0 * p.median_ms { WARM } else { INK };
-                }
-                (1, 2, Some(p)) => {
-                    t.push_str(&w.number(p.median_ms, 1));
-                    unit = "ms";
-                }
-                (1, 3, Some(p)) => {
-                    let _ = write!(t, "{:.0} s \u{B7} {}", p.seconds, p.frames);
-                    unit = w.frames.as_str();
-                    tone = MUTED;
-                }
-                _ => t.push(DASH),
-            }
-            let unit_w = if unit.is_empty() { 0.0 } else { font.measure(Style::Small, unit, 0.0) + 3.0 * s };
-            let e = fit_left(out, font, Style::Mono, cx, value_base, &t, (room - unit_w).max(room * 0.5), c(tone, 1.0));
-            if !unit.is_empty() && e + 3.0 * s + font.measure(Style::Small, unit, 0.0) <= cx + room {
-                out.text(font, Style::Small, e + 3.0 * s, value_base, unit, c(MUTED, 1.0), 0.0);
             }
         }
-        y = value_base + 14.0 * s;
     }
-    if shown(0)
-        && let Some(next) = target::line(out, font, w, p, x, y, width, s)
-    {
-        y = next;
-    }
-    let mut graph = None;
-    if shown(1) {
-        let r = Rect::new(x, y, width, 64.0 * s);
-        graph = Some(r);
-        y += r.h + 14.0 * s;
-    }
-    let gap = COLUMN_GAP * s;
-    let cw = (width - gap) / 2.0;
-    let (lx, rx) = (x, x + cw + gap);
-    for pair in 0..2 {
-        let (one, two) = if pair == 0 { (2, 3) } else { (4, 5) };
-        if !shown(one) && !shown(two) {
-            continue;
-        }
-        out.rect(Rect::new(x.round(), y.round(), width.round(), s.max(1.0).round()), c(INK, 0.08));
-        y += (PAIR_PAD * s).round();
-        let mut left = Block::new(font, lx, cw, y, s);
-        let mut right_block = Block::new(font, rx, cw, y, s);
-        if pair == 0 {
-            if shown(one) {
-                cpu_block(out, &mut left, i);
-            }
-            if shown(two) {
-                gpu_block(out, &mut right_block, i);
-            }
-        } else {
-            if shown(one) {
-                memory_block(out, &mut left, i, shown(6));
-            }
-            if shown(two) {
-                config_block(out, &mut right_block, i);
-            }
-        }
-        let bottom = left.y.max(right_block.y);
-        out.rect(Rect::new((x + cw + gap / 2.0).round(), y.round(), s.max(1.0).round(), (bottom - y).round()), c(INK, 0.06));
-        y = bottom + (PAIR_PAD * s).round();
-    }
-    (y - top - (PAIR_PAD * s).round(), graph)
-}
 
-fn ms(w: &Words, v: Option<f32>) -> String {
-    v.map_or_else(|| DASH.to_string(), |v| format!("{} ms", w.number(v, 1)))
-}
+    #[test]
+    fn the_panel_keeps_its_size_while_the_figures_move() {
+        let font = font::build(1.0, Script::Latin).unwrap();
+        let mut sizes = Vec::new();
+        let widest = band::Widest::default();
+        for (displayed, low) in [(188.0f32, 31.0f32), (111.0, 11.1), (166.0, 40.0)] {
+            let mut sample = given::sample(State::Generation, Words::in_language("en"));
+            sample.timing.displayed = displayed;
+            sample.pacing.as_mut().unwrap().low1 = Some(low);
+            sizes.push(VIEWS.map(|(view, _)| {
+                let input = Inputs { place: Place::TopCentre, ..inputs(&font, &sample, view, &widest) };
+                let (r, _) = corner(&mut DrawList::new(), &input);
+                [r.x, r.y, r.w, r.h]
+            }));
+        }
+        assert_eq!(sizes[1], sizes[0]);
+        assert_eq!(sizes[2], sizes[0]);
+    }
 
-fn cpu_block(out: &mut DrawList, b: &mut Block, i: &Inputs) {
-    let (w, st) = (&*i.sample.words, i.sample);
-    b.title(out, &w.cpu);
-    b.name(out, i.info.map_or("", |i| i.cpu.as_str()));
-    let mut t = String::new();
-    if let Some(info) = i.info.filter(|i| i.cores > 0) {
-        let _ = write!(t, "{} {}", info.cores, w.cores);
-        if info.efficient_cores > 0 {
-            let _ = write!(t, ", {} {} E", w.efficient, info.efficient_cores);
-        }
-        let _ = write!(t, " \u{B7} {} {}", info.threads, w.threads);
+    #[test]
+    fn an_unknown_figure_keeps_its_place_until_the_panel_settles() {
+        let font = font::build(1.0, Script::Latin).unwrap();
+        let heights = |view, key| drawn(&font, "en", State::Unknown, view, |i| i.key = key).1.h;
+        assert_eq!(heights(View::Simple, true), heights(View::Simple, false));
+        let widths = |key| drawn(&font, "en", State::Unknown, View::Band, |i| i.key = key).1.w;
+        assert!(widths(true) > widths(false));
     }
-    b.note(out, &t);
-    for (label, value, hot) in
-        [(&w.total, st.cpu_total, 90.0), (&w.process, st.cpu_process, 90.0), (&w.busiest, st.cpu_busiest, 95.0)]
-    {
-        let text = value.map_or_else(|| DASH.to_string(), |v| w.percent(v));
-        b.row(out, label, &text, if value.is_some_and(|v| v >= hot) { WARM } else { INK });
-    }
-    b.row(out, &w.submit, &ms(w, i.per_second[0]), INK);
-}
 
-fn gpu_block(out: &mut DrawList, b: &mut Block, i: &Inputs) {
-    let (w, st) = (&*i.sample.words, i.sample);
-    b.title(out, &w.gpu);
-    b.name(out, i.info.map_or("", |i| i.gpu.as_str()));
-    b.row(out, &w.driver, i.info.map_or("", |i| i.driver.as_str()), MUTED);
-    if *VRAM_LABEL {
-        b.vram_details(out, st, true);
-    } else {
-        b.row(out, &w.vram, &used(w, st.vram), INK);
-        b.bar(
-            out,
-            st.vram
-                .map(|(used, budget)| used as f32 / budget.max(1) as f32),
-        );
-        b.budget_source(out, st);
-        if let Some(text) = vram_cache(w, st.vram_cache) {
-            b.note(out, &text);
-        }
-    }
-    b.row(out, &w.shared, &used(w, st.shared), INK);
-    if let Some(v) = i.card {
-        b.row(out, &w.card_time, &ms(w, Some(v)), INK);
-    }
-    b.row(out, &w.card_wait, &ms(w, i.per_second[1]), INK);
-    if let Some(v) = metrics::gpu_load(i) {
-        b.row(out, &w.busy, &w.percent(v), INK);
-    } else if unified_metrics() {
-        b.row(out, &w.busy, &DASH.to_string(), FAINT);
-    }
-    if st.gpu_temp.is_some() || st.gpu_clock.is_some() || st.gpu_power.is_some() {
-        let mut t = String::new();
-        let mut sep = "";
-        if let Some(temp) = st.gpu_temp {
-            let _ = write!(t, "{temp} \u{B0}C");
-            sep = " \u{B7} ";
-        }
-        if let Some(clock) = st.gpu_clock {
-            let _ = write!(t, "{sep}{clock} MHz");
-            sep = " \u{B7} ";
-        }
-        if let Some(power) = st.gpu_power {
-            let _ = write!(t, "{sep}{power:.0} W");
-        }
-        b.row(out, &w.sensors, &t, if st.gpu_temp.is_some_and(|c| c >= 85) { WARM } else { INK });
-    }
-}
-
-fn memory_block(out: &mut DrawList, b: &mut Block, i: &Inputs, pools: bool) {
-    let (w, st) = (&*i.sample.words, i.sample);
-    let unit = &w.memory_unit;
-    b.title(out, &w.memory);
-    b.row(out, &w.ram, &used(w, st.ram), INK);
-    b.bar(out, st.ram.map(|(used, total)| used as f32 / total.max(1) as f32));
-    for (label, value) in [(&w.private, st.private), (&w.working_set, st.working_set)] {
-        let text = value.map_or_else(|| DASH.to_string(), |bytes| format!("{} {unit}", w.number(gib(bytes), 1)));
-        b.row(out, label, &text, INK);
-    }
-    let warm = st.commit.is_some_and(|(u, l)| u as f64 > 0.9 * l as f64);
-    b.row(out, &w.commit, &used(w, st.commit), if warm { WARM } else { INK });
-    if let Some(t) = st.textures {
-        b.title(out, &w.textures);
-        b.row(out, &w.on_card, &format!("{} \u{B7} {} {unit}", t.count, w.number(gib(t.card), 2)), INK);
-        b.row(out, &w.in_pc, &format!("{} {unit}", w.number(gib(t.pc), 2)), if t.pc > 0 { WARM } else { INK });
-    }
-    if pools && !st.pools.is_empty() {
-        b.title(out, &w.pools_title);
-        for &(pool, bytes) in st.pools.iter().filter(|(pool, _)| pool.is_some()) {
-            b.row(out, w.pool(pool), &format!("{} {unit}", w.number(gib(bytes), 2)), MUTED);
-        }
-        if gib(st.pools_rest) >= 0.005 {
-            b.row(out, &w.pools_rest, &format!("{} {unit}", w.number(gib(st.pools_rest), 2)), MUTED);
-        }
-        for &(pool, bytes) in st.pools.iter().filter(|(pool, _)| pool.is_none()) {
-            b.row(out, w.pool(pool), &format!("{} {unit}", w.number(gib(bytes), 2)), MUTED);
-        }
-    }
-}
-
-fn config_block(out: &mut DrawList, b: &mut Block, i: &Inputs) {
-    let (w, st) = (&*i.sample.words, i.sample);
-    b.title(out, &w.config);
-    if let Some(label) = &st.anti_lag {
-        b.row(out, "AMD Anti-Lag 2", label, INK);
-    }
-    if let Some(label) = &st.xell {
-        b.row(out, "Intel XeLL", label, INK);
-    }
-    b.row(out, &w.os, i.info.map_or("", |i| i.os.as_str()), INK);
-    let mut t = String::new();
-    if let Some((width, height)) = st.screen {
-        let _ = write!(t, "{width}\u{D7}{height}");
-        if let Some(hz) = st.refresh_hz {
-            let _ = write!(t, " \u{B7} {hz} Hz");
-        }
-    }
-    let unknown_screen = t.is_empty();
-    if unknown_screen {
-        t.push(DASH);
-    }
-    b.row(out, &w.output, &t, if unknown_screen { FAINT } else { INK });
-    metrics::configuration(out, b, st, false);
-    b.row(out, &w.play_time, &clock(played()), INK);
-    b.row(out, &w.engine, &engine(), MUTED);
-}
-
-fn played() -> std::time::Duration {
-    use windows_sys::Win32::Foundation::FILETIME;
-    use windows_sys::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
-    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-    let ticks = |t: FILETIME| (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime);
-    let zero = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
-    let (mut created, mut exited, mut kernel, mut user, mut now) = (zero, zero, zero, zero, zero);
-    let known = unsafe {
-        GetSystemTimeAsFileTime(&mut now);
-        GetProcessTimes(GetCurrentProcess(), &mut created, &mut exited, &mut kernel, &mut user)
-    } != 0;
-    if !known {
-        return std::time::Duration::ZERO;
-    }
-    std::time::Duration::from_nanos(ticks(now).saturating_sub(ticks(created)).saturating_mul(100))
-}
-
-fn clock(d: std::time::Duration) -> String {
-    let s = d.as_secs();
-    format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-}
-
-pub(super) fn graph(
-    out: &mut DrawList,
-    font: &Font,
-    w: &Words,
-    times: &VecDeque<f32>,
-    at: GraphAt,
-    frame_ms: f32,
-    median_ms: Option<f32>,
-    top: &mut f32,
-) {
-    let (r, s) = (at.rect, font.scale);
-    if at.field_alpha > 0.0 {
-        let hollow = crate::overlay::glass::look().hollow;
-        let field = Rect::new(r.x.round(), r.y.round(), r.w.round(), r.h.round());
-        out.round(field, (kit::radius::CONTROL * s).round(), Rgba::hex(hollow.rgb, hollow.alpha * at.field_alpha));
-    }
-    let inner = Rect::new(r.x + 1.0 * s, r.y + 5.0 * s, r.w - 2.0 * s, r.h - 6.0 * s);
-    let spacing = 2.0 * s;
-    let room = (inner.w / spacing).floor() as usize + 1;
-    let n = times.len().min(room);
-    let target = CONSOLE_MS;
-    let shown = || times.iter().skip(times.len() - n).copied();
-    let peak = shown().fold(0.0f32, f32::max);
-    let want = (peak * 1.15).max(target * 1.4).clamp(8.0, 2000.0);
-    *top = if *top <= 0.0 { want } else { *top + (want - *top) * 0.08 };
-    let scale = top.max(1.0);
-    let y_of = |ms: f32| inner.bottom() - (ms / scale).clamp(0.0, 1.0) * inner.h;
-    let line = (target < scale).then(|| {
-        let ty = y_of(target).round() + 0.5;
-        let mut dx = inner.x + 4.0 * s;
-        while dx < inner.right() - 4.0 * s {
-            let dash = Rect::new(dx, ty - 0.5 * s.max(1.0), (3.0 * s).min(inner.right() - dx), s.max(1.0));
-            out.rect(dash, c(INK, if at.advanced { 0.24 } else { 0.14 }));
-            dx += 7.0 * s;
-        }
-        ty
-    });
-    if n >= 2 {
-        let x0 = inner.right() - (n - 1) as f32 * spacing;
-        let hitch = match (at.advanced, median_ms) {
-            (true, Some(median)) => 2.0 * median,
-            _ => frame_ms.max(target) * 1.4,
+    #[test]
+    fn a_hidden_section_closes_up() {
+        let font = font::build(1.0, Script::Latin).unwrap();
+        let size = |hidden: u8| {
+            let (_, r) = drawn(&font, "en", State::Generation, View::Advanced, |i| i.hidden = hidden);
+            [r.w, r.h]
         };
-        let fill = |y: f32| c(ACCENT, 0.26 * ((inner.bottom() - y) / inner.h).clamp(0.0, 1.0));
-        let bottom = inner.bottom();
-        let mut before: Option<([f32; 2], f32)> = None;
-        for (k, ms) in shown().enumerate() {
-            let b = [x0 + k as f32 * spacing, y_of(ms)];
-            if let Some((a, last)) = before {
-                out.quad_colours(
-                    [[a[0], a[1]], [b[0], b[1]], [a[0], bottom], [b[0], bottom]],
-                    [fill(a[1]), fill(b[1]), fill(bottom), fill(bottom)],
-                );
-                let spike = last.max(ms) > hitch;
-                out.line(a, b, 1.6 * s, c(if spike { WARM } else { ACCENT }, 1.0));
-            }
-            before = Some((b, ms));
+        let [width, full] = size(0);
+        for section in [2u8, 3, 4, 5, 6] {
+            let [w, h] = size(1 << section);
+            assert!(w == width && h < full, "section {section}: {w} x {h} of {width} x {full}");
         }
+        let [w, h] = size(0b111_1111);
+        assert!(w < width / 2.0 && h < full / 2.0);
     }
-    if let (true, Some(ty)) = (at.advanced, line) {
-        let small = font.face(Style::Small);
-        let label = &w.console_line;
-        let lw = font.measure(Style::Small, label, 0.0) + 8.0 * s;
-        let base = (ty - 4.0 * s).max(inner.y + small.cap + 2.0 * s);
-        let plate = Rect::new(inner.x + 2.0 * s, base - small.cap - 3.0 * s, lw, small.cap + 6.0 * s);
-        out.round(plate, kit::radius::TINY * s, c(FIELD, 0.85));
-        out.text(font, Style::Small, inner.x + 6.0 * s, base, label, c(MUTED, 1.0), 0.0);
+
+    #[test]
+    fn a_place_is_a_corner_or_a_middle() {
+        assert_eq!([0, 3, 4, 5, 9].map(Place::of), [
+            Place::Corner(0),
+            Place::Corner(3),
+            Place::TopCentre,
+            Place::BottomCentre,
+            Place::Corner(3),
+        ]);
+        assert_eq!([0, 1, 2, 3, 4, 5].map(|n| Place::of(n).low()), [false, false, true, true, false, true]);
+        assert!(Place::TopCentre.centred() && !Place::Corner(1).centred());
     }
 }

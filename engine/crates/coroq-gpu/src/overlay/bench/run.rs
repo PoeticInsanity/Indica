@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 pub const NS: i64 = 1_000_000_000;
 
@@ -160,7 +160,6 @@ pub struct Run {
     open: Option<(usize, i64, usize)>,
     pub finished: Option<i64>,
     pub failed: bool,
-    pub unified: bool,
 }
 
 impl Run {
@@ -185,7 +184,6 @@ impl Run {
             open: None,
             finished: None,
             failed: false,
-            unified: false,
         }
     }
 
@@ -267,14 +265,6 @@ impl Run {
         Some(here + self.after(self.pass))
     }
 
-    pub fn flight_at(&self, ns: i64) -> Option<usize> {
-        self.windows
-            .iter()
-            .find(|w| w.1 <= ns && ns < w.2)
-            .map(|w| w.0)
-            .or_else(|| self.open.filter(|o| o.1 <= ns).map(|o| o.0))
-    }
-
     pub fn flown(&self) -> bool {
         self.measured() > 0 && self.windows.len() >= self.measured()
     }
@@ -343,14 +333,6 @@ pub struct Series {
 }
 
 impl Results {
-    pub fn headline(&self, unified: bool) -> Option<f64> {
-        if unified {
-            self.overall.map(|s| s.fps)
-        } else {
-            self.mean()
-        }
-    }
-
     pub fn mean(&self) -> Option<f64> {
         self.series.map(|s| s.fps).or(self.fps_of_zones).or(self.overall.map(|o| o.fps))
     }
@@ -380,11 +362,7 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
     let mut last: HashMap<u32, (i64, usize)> = HashMap::new();
     for f in frames {
         let ns = to_ns(f.ticks, hz);
-        let Some((flight, &(zone, _, _, _))) = windows
-            .iter()
-            .enumerate()
-            .find(|(_, w)| w.1 <= ns && ns < w.2)
-        else {
+        let Some(&(zone, _, _, _)) = windows.iter().find(|w| w.1 <= ns && ns < w.2) else {
             if !f.generated {
                 last.remove(&f.chain);
             }
@@ -395,14 +373,13 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
             generated.insert((f.chain, zone));
             continue;
         }
-        let segment = if run.unified { flight } else { zone };
         if let Some(&(ticks, z)) = last.get(&f.chain)
-            && z == segment
+            && z == zone
             && f.ticks > ticks
         {
             by_chain.entry(f.chain).or_default().entry(zone).or_default().push((f.ticks - ticks) as f64 * 1000.0 / hz as f64);
         }
-        last.insert(f.chain, (f.ticks, segment));
+        last.insert(f.chain, (f.ticks, zone));
     }
     let Some((&top, main)) = by_chain.iter().max_by_key(|(c, z)| (z.values().map(Vec::len).sum::<usize>(), std::cmp::Reverse(**c))) else {
         return results;
@@ -424,13 +401,9 @@ fn compute_over(run: &Run, windows: &[Window], measured: usize, frames: &[Frame]
         o
     });
     for i in 1..=run.zones {
-        let chain = if run.unified {
-            by_chain.iter().filter_map(|(&chain,zones)| zones.get(&i).map(|v| (v.len(),std::cmp::Reverse(chain))))
-                .max().map_or(top, |(_, c)| c.0)
-        } else { top };
-        let z = by_chain[&chain].get(&i).and_then(|l| summarize(l)).map(|mut z| {
-            z.generated = generated.contains(&(chain,i));
-            z.displayed = displayed(chain,&windows.iter().filter(|w| w.0 == i).collect::<Vec<_>>());
+        let z = main.get(&i).and_then(|l| summarize(l)).map(|mut z| {
+            z.generated = generated.contains(&(top, i));
+            z.displayed = displayed(top, &windows.iter().filter(|w| w.0 == i).collect::<Vec<_>>());
             z
         });
         results.zones.push(z);
@@ -503,115 +476,6 @@ pub fn compute_series(run: &Run, frames: &[Frame], hz: i64) -> Results {
     all.complete = all.complete && done.len() == run.rounds;
     all.series = Some(Series { rounds: run.rounds, done: done.len(), fps: m, spread });
     all
-}
-
-#[derive(Debug, Default)]
-pub struct Live {
-    recent: VecDeque<Frame>,
-    last: HashMap<u32, (i64, Option<usize>)>,
-    slow: HashMap<u32, u32>,
-    intervals: HashMap<u32, usize>,
-    waiting: VecDeque<Frame>,
-}
-
-pub const SLOW_MS: f64 = 100.0;
-pub const RECENT: i64 = 8;
-pub const SETTLE_NS: i64 = NS;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Now {
-    pub fps: Option<f64>,
-    pub generated: f64,
-    pub displayed: f64,
-    pub times: Vec<f32>,
-    pub slow: u32,
-}
-
-impl Live {
-    pub fn push(&mut self, frame: Frame) {
-        self.recent.push_back(frame);
-        self.waiting.push_back(frame);
-    }
-
-    pub fn settle(&mut self, run: &Run, hz: i64, newest: i64) {
-        while let Some(f) = self.waiting.front().copied() {
-            let ns = to_ns(f.ticks, hz);
-            if newest - ns < SETTLE_NS {
-                break;
-            }
-            self.waiting.pop_front();
-            let zone = run.flight_at(ns);
-            if zone.is_none() {
-                if !f.generated {
-                    self.last.remove(&f.chain);
-                }
-                continue;
-            }
-            if f.generated {
-                continue;
-            }
-            if let Some(&(ticks, z)) = self.last.get(&f.chain)
-                && z == zone
-                && f.ticks > ticks
-            {
-                *self.intervals.entry(f.chain).or_default() += 1;
-                if (f.ticks - ticks) as f64 * 1000.0 / hz as f64 > SLOW_MS {
-                    *self.slow.entry(f.chain).or_default() += 1;
-                }
-            }
-            self.last.insert(f.chain, (f.ticks, zone));
-        }
-        while let Some(f) = self.recent.front() {
-            if newest - to_ns(f.ticks, hz) <= RECENT * NS {
-                break;
-            }
-            self.recent.pop_front();
-        }
-    }
-
-    pub fn now(&self, hz: i64, newest: i64, seconds: i64) -> Now {
-        let mut count: HashMap<u32, usize> = HashMap::new();
-        for f in &self.recent {
-            *count.entry(f.chain).or_default() += 1;
-        }
-        let Some(main) = count.iter().max_by_key(|(c, n)| (**n, std::cmp::Reverse(**c))).map(|(c, _)| *c) else {
-            return Now::default();
-        };
-        let mut times = Vec::new();
-        let (mut sum, mut n, mut generated, mut displayed) = (0.0f64, 0usize, 0usize, 0usize);
-        let mut prev: Option<i64> = None;
-        for f in self.recent.iter().filter(|f| f.chain == main) {
-            let ns = to_ns(f.ticks, hz);
-            if newest - ns < NS {
-                displayed += 1;
-            }
-            if f.generated {
-                if newest - ns <= NS {
-                    generated += 1;
-                }
-                continue;
-            }
-            if let Some(p) = prev {
-                let ms = (f.ticks - p) as f64 * 1000.0 / hz as f64;
-                if newest - ns <= seconds * NS {
-                    times.push(ms as f32);
-                }
-                if newest - ns <= NS {
-                    sum += ms;
-                    n += 1;
-                }
-            }
-            prev = Some(f.ticks);
-        }
-        let slow_chain = self.intervals.iter().max_by_key(|(c, n)| (**n, std::cmp::Reverse(**c))).map(|(c, _)| *c);
-        Now {
-            fps: (n > 0 && sum > 0.0).then(|| 1000.0 * n as f64 / sum),
-            generated: generated as f64,
-            displayed: displayed as f64,
-            times,
-            slow: slow_chain.and_then(|c| self.slow.get(&c).copied()).unwrap_or(0),
-        }
-    }
 }
 
 #[cfg(test)]

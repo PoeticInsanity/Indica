@@ -1,286 +1,305 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod figures;
-mod run;
-mod sections;
+use super::*;
+use crate::overlay::bench::{self, Ask, Look, Phase, Results, Said};
+use crate::overlay::design;
 
-use crate::overlay::bench::{self, Look, Said};
-use crate::overlay::kit;
-use crate::overlay::menu::font::{Mark, Style};
+pub(in crate::overlay) const UNIT: [f32; 2] = [simple::WIDTH, 151.0];
 
-use super::super::draw::{DrawList, Rect};
-use super::palette::*;
-use super::{GraphAt, Inputs, MARGIN, background, c, fit_right};
-use figures::{rates, settings, summary};
-use run::run;
-use sections::{config, cpu, gpu, memory, pair, stacked};
+const OPACITY: f32 = 0.88;
+const OPACITY_LEAST: f32 = 0.8;
+const SIDE: f32 = 18.0;
+const LINE: f32 = 16.0;
+const WORDS: f32 = 4.0;
+const GAP: f32 = 9.0;
+const BAR: f32 = 5.0;
+const WORD: f32 = 14.0;
+const UNDER: f32 = 18.0;
+const TRAVEL: f32 = 8.0;
 
-pub(super) const OPACITY_FLOOR: f32 = 0.8;
-
-const CORNER_COMPACT: f32 = 340.0;
-const CORNER_FULL: f32 = 600.0;
-const BAND_COMPACT: f32 = 880.0;
-const BAND_FULL: f32 = 940.0;
-const BAND_FIRST: f32 = 300.0;
-const BAND_GRAPH: f32 = 230.0;
-const PAD: f32 = 16.0;
-const GAP: f32 = 24.0;
-const ROW_PAD: f32 = 3.0;
-const GRAPH_FULL: f32 = 56.0;
-const GRAPH_COMPACT: f32 = 40.0;
-const GRAPH_BAND: f32 = 44.0;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::overlay) enum Place {
-    Corner(usize),
-    TopCentre,
-    BottomCentre,
-}
-
-impl Place {
-    pub(in crate::overlay) fn of(n: usize) -> Place {
-        match n {
-            4 => Place::TopCentre,
-            5 => Place::BottomCentre,
-            n => Place::Corner(n.min(3)),
-        }
-    }
-
-    fn band(self) -> bool {
-        matches!(self, Place::TopCentre | Place::BottomCentre)
-    }
-
-    fn bottom(self) -> bool {
-        matches!(self, Place::BottomCentre) || matches!(self, Place::Corner(n) if n & 2 != 0)
-    }
+pub(in crate::overlay) struct Run<'a> {
+    pub look: Option<&'a Look>,
+    pub said: &'a Said,
 }
 
 pub(super) fn opacity(player: f32) -> f32 {
-    player.max(OPACITY_FLOOR)
+    player.max(OPACITY_LEAST)
 }
 
-pub(super) fn panel(
-    out: &mut DrawList,
-    i: &Inputs,
-    look: Option<&Look>,
-    place: Place,
-) -> (Rect, Option<GraphAt>) {
-    let s = i.font.scale;
-    let full = i.advanced;
-    let said = bench::said();
-    let width = match (place.band(), full) {
-        (false, false) => CORNER_COMPACT,
-        (false, true) => CORNER_FULL,
-        (true, false) => BAND_COMPACT,
-        (true, true) => BAND_FULL,
-    } * s;
-    let pad = PAD * s;
-    let inner = width - 2.0 * pad;
+struct Left {
+    before: String,
+    time: String,
+    after: String,
+}
+
+impl Left {
+    fn of(look: &Look, said: &Said) -> Option<Left> {
+        let seconds = look.left.filter(|&seconds| seconds >= 1.0)?;
+        let (before, after) = said.left.split_once("{0}").unwrap_or_default();
+        Some(Left { before: before.to_owned(), time: bench::clock(seconds), after: after.to_owned() })
+    }
+
+    fn width(&self, pen: &Pen) -> f32 {
+        pen.width(Style::Label, &self.before) + pen.width(Style::Count, &self.time) + pen.width(Style::Label, &self.after)
+    }
+
+    fn draw(&self, pen: &mut Pen, x: f32, base: f32) {
+        let x = pen.text(Style::Label, x, base, &self.before, pen.inks.faint);
+        let x = pen.text(Style::Count, x, base, &self.time, pen.inks.ink);
+        pen.text(Style::Label, x, base, &self.after, pen.inks.faint);
+    }
+}
+
+impl Look {
+    fn measures(&self) -> bool {
+        matches!(self.phase, Phase::Flight | Phase::Night) && !self.warmup_pass && self.asked.is_none()
+    }
+
+    fn words(&self) -> (String, Vec<String>) {
+        let said = &self.said;
+        let measured = !self.warmup_pass;
+        let phase = match self.phase {
+            Phase::Loading if measured => &said.loading,
+            Phase::Flight | Phase::Night if measured => &said.title,
+            Phase::Done => &said.done,
+            _ => &said.warmup,
+        };
+        let mut rest = Vec::new();
+        let place = match (self.zone_name, self.phase) {
+            (Some(zone), Phase::Flight) if measured => said.day.replace("{0}", zone),
+            (Some(zone), Phase::Night) if measured => said.night.replace("{0}", zone),
+            (Some(zone), _) => {
+                rest.push(phase.clone());
+                zone.to_owned()
+            }
+            (None, _) => phase.clone(),
+        };
+        let of = |text: &str, n: usize, all: usize| text.replace("{0}", &n.to_string()).replace("{1}", &all.to_string());
+        if self.rounds > 1 && self.round >= 1 && measured {
+            rest.push(of(&said.run, self.round, self.rounds));
+        }
+        if self.configs > 1 && self.config >= 1 {
+            rest.push(of(&said.config, self.config, self.configs));
+        }
+        (place, rest)
+    }
+
+    fn request(&self) -> Option<&str> {
+        let said = &self.said;
+        Some(match self.asked? {
+            Ask::Camera => &said.camera,
+            Ask::FirstScreens => &said.first_screens,
+            Ask::Dialog => &said.dialog,
+            Ask::Other => &said.waiting,
+        })
+    }
+}
+
+impl Run<'_> {
+    pub(super) fn asked(&self) -> Option<Note> {
+        Some(Note { warning: true, text: self.look?.request()?.to_owned() })
+    }
+
+    pub(super) fn header(&self, pen: &mut Pen, left: f32, right: f32, top: f32) -> f32 {
+        let s = pen.s;
+        let (place, rest) = self.look.map_or_else(|| (self.said.loading.clone(), Vec::new()), Look::words);
+        let (base, small) = (pen.base(Style::Step, top, LINE), pen.base(Style::Label, top, LINE));
+        let mut room = right;
+        if let Some(time) = self.look.and_then(|look| Left::of(look, self.said)) {
+            let x = right - time.width(pen);
+            time.draw(pen, x, small);
+            room = x - WORD * s;
+        }
+        let place = figures::fit(pen.font, Style::Step, &place, room - left);
+        let mut x = pen.text(Style::Step, left, base, &place, pen.inks.ink) + WORD * s;
+        for text in &rest {
+            if x + pen.width(Style::Label, text) > room {
+                break;
+            }
+            x = pen.text(Style::Label, x, small, text, pen.inks.muted) + WORD * s;
+        }
+        let y = top + (LINE + GAP) * s;
+        progress(pen, self.look, left, right, y);
+        y + (BAR + UNDER) * s
+    }
+}
+
+fn progress(pen: &mut Pen, look: Option<&Look>, left: f32, right: f32, top: f32) {
+    let r = Rect::new(left.round(), top.round(), (right - left).round(), (BAR * pen.s).round());
+    figures::bar(pen.out, r, look.map_or(0.0, |look| look.progress), ink(pen.inks.copper, 1.0), pen.bare);
+}
+
+pub(in crate::overlay) fn card(out: &mut DrawList, font: &Font, look: &Look, size: [u32; 2], place: Place) -> Rect {
+    let s = font.scale;
     let start = out.verts.len();
-    out.fade = i.fade;
-    let mut y = pad;
-    y += header(out, i, &said, full, pad, y, inner, s) + 12.0 * s;
-    let (bottom, graph) = match (place.band(), full) {
-        (false, false) => corner_compact(out, i, look, &said, pad, y, inner, s),
-        (false, true) => corner_full(out, i, look, &said, pad, y, inner, s),
-        (true, false) => band_compact(out, i, look, &said, pad, y, inner, s),
-        (true, true) => band_full(out, i, look, &said, pad, y, inner, s),
-    };
-    let height = (bottom + pad).ceil();
-    let margin = MARGIN * s;
-    let size = [i.output.0 as f32, i.output.1 as f32];
-    let ox = match place {
-        Place::Corner(n) if n & 1 != 0 => size[0] - margin - width,
-        Place::Corner(_) => margin,
-        Place::TopCentre | Place::BottomCentre => (size[0] - width) / 2.0,
-    };
-    let oy = if place.bottom() {
-        size[1] - margin - height
-    } else {
-        margin
-    };
-    let slide = (1.0 - i.ease) * 6.0 * s * if place.bottom() { 1.0 } else { -1.0 };
-    let (ox, oy) = (ox.round(), (oy + slide).round());
-    out.shift(start, ox, oy);
-    let rect = Rect::new(ox, oy, width, height);
-    background(out, start, rect, s, opacity(i.opacity), i.fade);
-    out.fade = 1.0;
-    let graph = graph.map(|r| GraphAt {
-        rect: Rect::new(r.x + ox, r.y + oy, r.w, r.h),
-        field_alpha: 1.0,
-        advanced: true,
+    let bare = look.results.is_none() && look.measures();
+    out.fade = look.card;
+    let height = design::night(bare, || {
+        let mut pen = Pen { out, font, inks: figures::inks_on(bare), s, bare };
+        match &look.results {
+            Some(results) => ended(&mut pen, look, results),
+            None if bare => measuring(&mut pen, look),
+            None => running(&mut pen, look),
+        }
     });
-    (rect, graph)
-}
-
-fn corner_full(
-    out: &mut DrawList,
-    i: &Inputs,
-    look: Option<&Look>,
-    said: &Said,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> (f32, Option<Rect>) {
-    let mut y = run(out, i, look, said, x, y, width, s);
-    y = rule(out, x, y, width, s);
-    y = rates(out, i, x, y, width, s, true);
-    let graph = Rect::new(x, y + 10.0 * s, width, GRAPH_FULL * s);
-    y = rule(out, x, graph.bottom(), width, s);
-    y = pair(out, i, x, y, width, s, cpu, gpu);
-    y = rule(out, x, y, width, s);
-    y = pair(out, i, x, y, width, s, memory, config);
-    (y, Some(graph))
-}
-
-fn corner_compact(
-    out: &mut DrawList,
-    i: &Inputs,
-    look: Option<&Look>,
-    said: &Said,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> (f32, Option<Rect>) {
-    let mut y = run(out, i, look, said, x, y, width, s);
-    y = rule(out, x, y, width, s);
-    y = rates(out, i, x, y, width, s, false);
-    let graph = Rect::new(x, y + 10.0 * s, width, GRAPH_COMPACT * s);
-    y = rule(out, x, graph.bottom(), width, s);
-    y = summary(out, i, x, y, width, s);
-    y = settings(out, i, look, x, y + 4.0 * s, width, s);
-    (y, Some(graph))
-}
-
-fn band_full(
-    out: &mut DrawList,
-    i: &Inputs,
-    look: Option<&Look>,
-    said: &Said,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> (f32, Option<Rect>) {
-    let (gap, first) = (GAP * s, BAND_FIRST * s);
-    let column = (width - first - 2.0 * gap) / 2.0;
-    let mut left = run(out, i, look, said, x, y, first, s);
-    left = rule(out, x, left, first, s);
-    left = rates(out, i, x, left, first, s, true);
-    let graph = Rect::new(x, left + 10.0 * s, first, GRAPH_BAND * s);
-    let (mx, rx) = (x + first + gap, x + first + gap + column + gap);
-    let middle = stacked(out, i, mx, y, column, s, cpu, gpu);
-    let right = stacked(out, i, rx, y, column, s, memory, config);
-    let bottom = graph.bottom().max(middle).max(right);
-    divider(out, mx - gap / 2.0, y, bottom, s);
-    divider(out, rx - gap / 2.0, y, bottom, s);
-    (bottom, Some(graph))
-}
-
-fn band_compact(
-    out: &mut DrawList,
-    i: &Inputs,
-    look: Option<&Look>,
-    said: &Said,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> (f32, Option<Rect>) {
-    let (gap, first, last) = (GAP * s, BAND_FIRST * s, BAND_GRAPH * s);
-    let middle = width - first - last - 2.0 * gap;
-    let mut left = run(out, i, look, said, x, y, first, s);
-    left = rule(out, x, left, first, s);
-    left = summary(out, i, x, left, first, s);
-    let mx = x + first + gap;
-    let centre = rates(out, i, mx, y, middle, s, false);
-    let row = left.max(centre);
-    let graph = Rect::new(mx + middle + gap, y, last, (row - y).max(GRAPH_FULL * s));
-    let bottom = row.max(graph.bottom());
-    divider(out, mx - gap / 2.0, y, bottom, s);
-    let y = settings(out, i, look, x, bottom + 10.0 * s, width, s);
-    (y, Some(graph))
-}
-
-fn rule(out: &mut DrawList, x: f32, y: f32, width: f32, s: f32) -> f32 {
-    let y = y + 10.0 * s;
-    out.rect(
-        Rect::new(x.round(), y.round(), width.round(), s.max(1.0).round()),
-        c(INK, 0.08),
-    );
-    y + s.max(1.0).round() + 10.0 * s
-}
-
-fn divider(out: &mut DrawList, x: f32, top: f32, bottom: f32, s: f32) {
-    out.rect(
-        Rect::new(
-            x.round(),
-            top.round(),
-            s.max(1.0).round(),
-            (bottom - top).round(),
-        ),
-        c(INK, 0.06),
-    );
-}
-
-fn header(
-    out: &mut DrawList,
-    i: &Inputs,
-    said: &Said,
-    full: bool,
-    x: f32,
-    y: f32,
-    width: f32,
-    s: f32,
-) -> f32 {
-    let (font, w) = (i.font, &*i.sample.words);
-    let h = 20.0 * s;
-    let mid = y + h / 2.0;
-    let mark = font.mark(Mark::Small);
-    let end = out.mark(
-        font,
-        Mark::Small,
-        x,
-        mid - mark.height as f32 / 2.0,
-        c(COPPER, 1.0),
-    );
-    let brand = font.face(Style::Brand);
-    let mut left = out.text(
-        font,
-        Style::Brand,
-        end + 7.0 * s,
-        mid + brand.cap / 2.0,
-        "COROQ",
-        c(INK, 1.0),
-        0.02 * 13.0 * s,
-    );
-    let cap_w = kit::key_width(font, &w.key, s);
-    let cap = kit::key(out, font, &w.key, x + width - cap_w, mid, s, c(INK, 0.9));
-    let tag_w = kit::tag_width(font, &said.title, s, true);
-    if left + 10.0 * s + tag_w <= cap.x - 8.0 * s {
-        left = kit::tag(out, font, &said.title, left + 10.0 * s, mid, s, Some(tone(ACCENT)), tone(MUTED)).right();
-    }
-    let next = if full == crate::overlay::perf::opens_advanced() {
-        &w.bench_sizes[usize::from(!full)]
+    let r = place.rect([simple::WIDTH * s, height], size, s, (1.0 - look.card) * TRAVEL * s);
+    out.shift(start, r.x, r.y);
+    if bare {
+        out.outline_glyphs(start, s);
     } else {
-        &w.hide
-    };
-    let room = cap.x - 7.0 * s - (left + 10.0 * s);
-    if room > 12.0 * s {
-        let small = font.face(Style::Small);
-        fit_right(
-            out,
-            font,
-            Style::Small,
-            cap.x - 7.0 * s,
-            mid + small.cap / 2.0,
-            next,
-            room,
-            c(MUTED, 1.0),
-        );
+        kit::pane(out, start, r, RADIUS, s, OPACITY);
     }
-    h
+    out.fade = 1.0;
+    r
+}
+
+fn measuring(pen: &mut Pen, look: &Look) -> f32 {
+    let s = pen.s;
+    let (left, top) = (SIDE * s, SIDE * s);
+    figures::dot(pen.out, left, top, s, ink(pen.inks.flame, 1.0), true);
+    if let Some(time) = Left::of(look, &look.said) {
+        time.draw(pen, left + figures::note_indent(s), pen.base(Style::Label, top, LINE));
+    }
+    (LINE + 2.0 * SIDE) * s
+}
+
+fn running(pen: &mut Pen, look: &Look) -> f32 {
+    let s = pen.s;
+    let (left, right, top) = (SIDE * s, (simple::WIDTH - SIDE) * s, SIDE * s);
+    let from = left + figures::note_indent(s);
+    let asked = look.request();
+    let dot = if asked.is_some() { pen.inks.amber } else { pen.inks.flame };
+    figures::dot(pen.out, left, top, s, ink(dot, 1.0), false);
+    pen.text(Style::Step, from, pen.base(Style::Step, top, LINE), &look.said.title, pen.inks.ink);
+    if let Some(time) = Left::of(look, &look.said) {
+        let (x, base) = (right - time.width(pen), pen.base(Style::Label, top, LINE));
+        time.draw(pen, x, base);
+    }
+    let mut y = top + (LINE + WORDS) * s;
+    let (place, rest) = look.words();
+    let base = pen.base(Style::Label, y, LINE);
+    let place = figures::fit(pen.font, Style::Label, &place, right - from);
+    let mut x = pen.text(Style::Label, from, base, &place, pen.inks.muted) + WORD * s;
+    for text in &rest {
+        if x + pen.width(Style::Label, text) > right {
+            break;
+        }
+        x = pen.text(Style::Label, x, base, text, pen.inks.faint) + WORD * s;
+    }
+    y += (LINE + GAP) * s;
+    progress(pen, Some(look), left, right, y);
+    y += BAR * s;
+    if let Some(text) = asked {
+        y += GAP * s;
+        for line in figures::lines(pen.font, Style::Label, text, right - left, NOTE_LINES) {
+            pen.text(Style::Label, left, pen.base(Style::Label, y, LINE), &line, pen.inks.ink);
+            y += LINE * s;
+        }
+    }
+    y + SIDE * s
+}
+
+fn ended(pen: &mut Pen, look: &Look, results: &Results) -> f32 {
+    let s = pen.s;
+    let (left, right, mut y) = (SIDE * s, (simple::WIDTH - SIDE) * s, SIDE * s);
+    let said = &look.said;
+    if let Some(mean) = results.mean() {
+        let low = results.overall.and_then(|all| all.low1).map(|low| whole(low as f32));
+        let generated = results.overall.is_some_and(|all| all.generated);
+        let rendered = if generated { said.rendered.as_str() } else { "" };
+        let low = low.as_deref().map(|low| [said.low.as_str(), low, ""]);
+        y = simple::large(pen, &whole(mean as f32), [&said.fps, rendered], low, [left, right], y) + UNDER * s;
+    }
+    let (text, dot) = if results.complete { (&said.saved, design::pal().ok) } else { (&said.incomplete, pen.inks.amber) };
+    let lines = figures::note_lines(pen.font, text, right - left, NOTE_LINES);
+    figures::note(pen.out, pen.font, left, y, &lines, ink(dot, 1.0), ink(pen.inks.ink, 1.0), false) + SIDE * s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::draw::HALO;
+    use super::super::tests::{glyphs, languages};
+    use super::*;
+    use crate::overlay::bench::given::{Stage, look};
+    use crate::overlay::bench::said_with;
+    use crate::overlay::panel::words::{LOCALES, text};
+
+    fn given(stage: Stage, code: &str) -> Look {
+        look(stage, said_with(|key| text(code, key)))
+    }
+
+    #[test]
+    fn every_word_stays_inside_the_card_in_every_language() {
+        for scale in [1.0, 2.0] {
+            for (font, codes) in languages(scale) {
+                for code in codes {
+                    for stage in Stage::ALL {
+                        let mut out = DrawList::new();
+                        let r = card(&mut out, &font, &given(stage, code), [1920, 1080], Place::Corner(0));
+                        let side = (SIDE - 2.0) * scale;
+                        for g in glyphs(&out) {
+                            let inside = g.x >= r.x + side && g.right() <= r.right() - side && g.y > r.y && g.bottom() < r.bottom();
+                            assert!(inside, "{code} {stage:?} x{scale}: {g:?} in {r:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_dot_and_the_time_left_stay_while_it_measures() {
+        for (font, codes) in languages(1.0) {
+            for code in codes {
+                let look = given(Stage::Measure, code);
+                let mut out = DrawList::new();
+                card(&mut out, &font, &look, [1920, 1080], Place::Corner(0));
+                let written = look.said.left.replace("{0}", "9:43");
+                assert!(out.panes.is_empty(), "{code}");
+                let letters = written.chars().filter(|c| !c.is_whitespace()).count();
+                assert_eq!(glyphs(&out).len(), letters, "{code}: {written}");
+                assert_eq!(out.verts.iter().filter(|v| v.mode & 255 == HALO).count(), 4 * letters, "{code}: {written}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_place_is_said_in_words() {
+        for (code, _) in LOCALES {
+            let [mut measured, warm_up] = [Stage::Measure, Stage::WarmUp].map(|stage| given(stage, code));
+            let day = measured.words();
+            measured.phase = Phase::Night;
+            let night = measured.words();
+            assert!(day.0.starts_with("Downtown") && night.0.starts_with("Downtown") && day.0 != night.0, "{code}");
+            assert_eq!(warm_up.words(), ("Downtown".to_owned(), vec![warm_up.said.warmup.clone(), day.1[0].clone()]));
+            assert!(!day.1[0].contains(['/', '{']), "{code}: {}", day.1[0]);
+        }
+    }
+
+    #[test]
+    fn a_question_to_the_player_brings_the_card_back() {
+        let mut look = given(Stage::Measure, "en");
+        assert!(look.measures());
+        look.asked = Some(Ask::Dialog);
+        assert!(!look.measures());
+        assert_eq!(look.request(), Some(look.said.dialog.as_str()));
+        look.asked = None;
+        look.warmup_pass = true;
+        assert!(!look.measures());
+    }
+
+    #[test]
+    fn every_language_has_every_word_of_the_benchmark() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        said_with(|key| {
+            asked.borrow_mut().push(key.to_owned());
+            String::new()
+        });
+        for (code, _) in LOCALES {
+            for key in asked.borrow().iter() {
+                assert!(!text(code, key).is_empty(), "{code}: {key}");
+            }
+        }
+    }
 }

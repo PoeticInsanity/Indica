@@ -149,8 +149,6 @@ float4 pixel(Out i) : SV_Target {
     } else if (kind == 3) {
         float d = box(i.uv, i.shape.xy, i.shape.z);
         cover = saturate(0.5 - d) - saturate(0.5 - d - i.shape.w);
-    } else if (kind == 4) {
-        cover = saturate(i.shape.x + 0.5 - abs(i.uv.y));
     } else if (kind == 5) {
         float2 q = float2(i.uv.x - clamp(i.uv.x, 0, i.shape.y), i.uv.y);
         cover = saturate(i.shape.x + 0.5 - length(q));
