@@ -88,6 +88,21 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Picture:** The row Texture level bias, which changed nothing in the game. A settings file or a preset that still holds
   it is read without a warning.
+- **Launcher and in-game menu:** What 1.3.0 took away or moved without saying so. The launcher no longer gives, under
+  each setting, the value recommended for this PC with its Apply, nor how many settings differ from it, and the Optimize
+  window is gone. Balanced sets these values together, but for the console, the resolution, the frame rate limit and the
+  streaming memory, and `coroq-cli recommend` lists them all with the reason for each. Restore previous settings, kept
+  on the disk until used, became Undo, which lasts until the next change or until the launcher closes. A preset saved by
+  the player holds the resolution, the frame rate limit, the latency option and the picture settings of Graphics; no
+  longer the rest of Display (camera, screen effects, HDR, gamma, display mode), nor the frame pacing and memory rows.
+  One saved before 1.3.0 applies whole until it is saved again. F9 no longer says in words what limits the frame rate:
+  the figure of the CPU or of the GPU turns orange, or the limit reached is given, and the words are in F10, Overlay ›
+  Benchmark and measuring. The video memory budget is in the help of VRAM limit, in F10, Graphics › Memory, and what
+  sets it is said only once that memory is full. The advanced view of F9 no longer has the average rate, the shortest
+  and the median frame time, the time measured, the 30 and 60 FPS targets, the commit charge, the shared memory, the
+  working set, the textures on the card and in the PC's memory, the uses of video memory after the three largest, the
+  cores and threads, the engine's share of the processor, the time to submit, the wait for the card, the pipelines, or
+  what the next press of its key does.
 
 ### Fixed
 
