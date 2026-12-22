@@ -28,8 +28,10 @@ use windows::core::{PCWSTR, Result, w};
 
 use std::sync::atomic::AtomicBool;
 
+use crate::pipeline::driver_cache::WarmStep;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Stage { Starting, Shaders, Loading }
+enum Stage { Starting, Shaders, Loading, DriverCache }
 
 static GUEST_PRESENTED: AtomicBool = AtomicBool::new(false);
 static WINDOW_UP: AtomicBool = AtomicBool::new(false);
@@ -64,6 +66,7 @@ const FADE_OUT: f32 = 0.3;
 const LOADING_GRACE: Duration = Duration::from_secs(25);
 const MAX_FREE_WAIT: Duration = Duration::from_secs(90);
 const MIN_FRAME: Duration = Duration::from_millis(12);
+const SLOW_DRIVER_CACHE: Duration = Duration::from_secs(2);
 
 pub fn is_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -241,6 +244,14 @@ fn still() -> bool {
     read.is_ok() && !animate.as_bool()
 }
 
+fn stays_for_driver_cache(step: WarmStep, free_for: Duration) -> bool {
+    match step {
+        WarmStep::Due => free_for < MAX_FREE_WAIT,
+        WarmStep::Running => true,
+        WarmStep::Over => false,
+    }
+}
+
 fn run() -> Result<()> {
     let opened = Instant::now();
     let (work, dpi) = crate::presentation::window::home().unwrap_or((RECT { left: 0, top: 0, right: 1920, bottom: 1080 }, 96));
@@ -274,6 +285,8 @@ fn run() -> Result<()> {
     let mut frames = 0u64;
     let mut told: Option<(u64, u64, Instant)> = None;
     let mut told_loading = false;
+    let mut cache_since: Option<Instant> = None;
+    let mut told_cache = false;
     let mut began: Option<Instant> = None;
     loop {
         let mut message = MSG::default();
@@ -288,7 +301,19 @@ fn run() -> Result<()> {
         }
         let held = crate::pipeline::holding_input();
         let (done, total) = crate::pipeline::splash_counts();
-        let stage = if held || done < total {
+        let cache = crate::pipeline::driver_cache_step();
+        let slow_cache = cache == WarmStep::Running
+            && cache_since.get_or_insert_with(Instant::now).elapsed() >= SLOW_DRIVER_CACHE;
+        if slow_cache && !told_cache {
+            told_cache = true;
+            tracing::info!(
+                "launch window: the driver has been opening its shader cache for {} s, the window says so until it is done",
+                SLOW_DRIVER_CACHE.as_secs()
+            );
+        }
+        let stage = if slow_cache {
+            Stage::DriverCache
+        } else if held || done < total {
             Stage::Shaders
         } else if GUEST_LOADING.load(Ordering::Acquire) {
             Stage::Loading
@@ -305,6 +330,8 @@ fn run() -> Result<()> {
             Some("the title's picture is not black")
         } else if crate::diag::capture::scene_shown() {
             Some("the title shows a scene")
+        } else if stays_for_driver_cache(cache, free_for) {
+            None
         } else if prepared && crate::pipeline::held_once() {
             Some("the pipelines are made, the menu shows")
         } else if prepared && prepared_for >= LOADING_GRACE {
@@ -373,4 +400,24 @@ fn run() -> Result<()> {
     drop(window);
     tracing::info!(seconds = opened.elapsed().as_secs_f32(), frames, "launch window: closed");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_window_stays_until_the_driver_has_opened_its_cache() {
+        let after = Duration::from_secs;
+        for (step, free_for, stays) in [
+            (WarmStep::Over, after(0), false),
+            (WarmStep::Due, after(0), true),
+            (WarmStep::Due, after(40), true),
+            (WarmStep::Due, MAX_FREE_WAIT, false),
+            (WarmStep::Running, after(1), true),
+            (WarmStep::Running, after(200), true),
+        ] {
+            assert_eq!(stays_for_driver_cache(step, free_for), stays, "{step:?} {free_for:?}");
+        }
+    }
 }

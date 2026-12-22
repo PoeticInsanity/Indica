@@ -34,6 +34,22 @@ pub(crate) fn last_mapped_mb() -> u64 {
     LAST_MAPPED_MB.load(Ordering::Relaxed)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WarmStep {
+    Due,
+    Running,
+    Over,
+}
+
+pub(crate) fn may_open_slowly() -> bool {
+    static LARGE: OnceLock<bool> = OnceLock::new();
+    adaptive()
+        && *LARGE.get_or_init(|| {
+            WarmMode::parse(std::env::var(WARM_SWITCH).ok().as_deref()) != WarmMode::Off
+                && cache_dir().is_some_and(|dir| !large_files(&dir).is_empty())
+        })
+}
+
 pub(crate) fn long_wait() {
     if let Some(worker) = WORKER.get()
         && request_retrim(super::make::recovering_preloads())

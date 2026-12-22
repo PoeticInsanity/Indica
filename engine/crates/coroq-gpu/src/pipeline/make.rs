@@ -1682,6 +1682,19 @@ pub(crate) fn render_phases_ready() -> bool {
     !PHASES_HOOKED.load(Ordering::Relaxed) || background::phases_were_built()
 }
 
+static WARM: std::sync::Once = std::sync::Once::new();
+
+pub(crate) fn driver_cache_step() -> super::driver_cache::WarmStep {
+    use super::driver_cache::{WarmStep, is_probing, may_open_slowly};
+    if WARM.is_completed() || !PHASES_HOOKED.load(Ordering::Relaxed) || !may_open_slowly() {
+        WarmStep::Over
+    } else if is_probing() {
+        WarmStep::Running
+    } else {
+        WarmStep::Due
+    }
+}
+
 pub fn wait_until_all_made() {
     let began = Instant::now();
     listed_ahead::feed();
@@ -1692,7 +1705,6 @@ pub fn wait_until_all_made() {
         std::thread::sleep(Duration::from_millis(50));
     }
     if super::driver_cache::adaptive() {
-        static WARM: std::sync::Once = std::sync::Once::new();
         WARM.call_once(|| super::driver_cache::warm_at_startup(crate::submission::indirect::warm_clamp));
     }
     AT_PHASES.store(false, Ordering::Relaxed);

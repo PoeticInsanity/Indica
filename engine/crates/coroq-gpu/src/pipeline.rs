@@ -1082,6 +1082,8 @@ pub(crate) fn launch_prepared() -> bool { make::launch_prepared() }
 
 pub(crate) fn held_once() -> bool { make::held_once() }
 
+pub(crate) use make::driver_cache_step;
+
 pub use make::menu::{hold_menu_devices, phase_wait_ready};
 
 pub fn holding_input() -> bool {

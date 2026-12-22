@@ -79,6 +79,15 @@ impl Language {
             (Stage::Loading, ZhCn) => "正在加载游戏",
             (Stage::Loading, Pl) => "Wczytywanie gry",
             (Stage::Loading, Ru) => "Загрузка игры",
+            (Stage::DriverCache, En) => "Opening the driver's shader cache",
+            (Stage::DriverCache, Fr) => "Ouverture du cache de shaders du pilote",
+            (Stage::DriverCache, Es) => "Abriendo la caché de shaders del controlador",
+            (Stage::DriverCache, De) => "Shader-Cache des Treibers wird geöffnet",
+            (Stage::DriverCache, It) => "Apertura della cache shader del driver",
+            (Stage::DriverCache, Pt) => "Abrindo o cache de shaders do driver",
+            (Stage::DriverCache, ZhCn) => "正在打开驱动程序的着色器缓存",
+            (Stage::DriverCache, Pl) => "Otwieranie pamięci podręcznej shaderów sterownika",
+            (Stage::DriverCache, Ru) => "Открытие кэша шейдеров драйвера",
         }
     }
 
@@ -151,7 +160,7 @@ impl Language {
     }
 
     pub fn detail(self, stage: Stage, done: u64, total: u64, left: Option<Duration>, estimating: bool) -> String {
-        if total == 0 || (stage == Stage::Loading && done >= total) {
+        if total == 0 || stage == Stage::DriverCache || (stage == Stage::Loading && done >= total) {
             return String::new();
         }
         let count = format!("{} / {}", self.number(done), self.number(total));
@@ -170,5 +179,26 @@ impl Language {
             None if estimating => format!("{count}  ·  {}", self.estimating()),
             None => count,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_drivers_cache_has_its_words_in_every_language_and_no_count() {
+        use Language::*;
+        let mut words = Vec::new();
+        for language in [En, Fr, Es, De, It, Pt, Ru, Pl, ZhCn] {
+            let said = language.stage(Stage::DriverCache);
+            assert_ne!(said, language.stage(Stage::Loading), "{language:?}");
+            words.push(said);
+            assert_eq!(language.detail(Stage::DriverCache, 12, 4096, Some(Duration::from_secs(48)), false), "");
+            assert!(!language.detail(Stage::Shaders, 12, 4096, None, false).is_empty());
+        }
+        words.sort_unstable();
+        words.dedup();
+        assert_eq!(words.len(), 9);
     }
 }
