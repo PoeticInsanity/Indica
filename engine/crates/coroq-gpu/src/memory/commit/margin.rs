@@ -229,6 +229,72 @@ fn the_card_s_budget_is_its_own_from_the_calm_margin_on() {
     }
 }
 
+const CAP_AT_ONCE_MB: u64 = 512;
+
+fn kept_first_on() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = kept_give_way_on() && large_pc_asked(std::env::var("COROQ_MARGIN_KEPT_FIRST").ok().as_deref());
+        tracing::info!(
+            on,
+            "commit margin: on a PC of more than {} MB the card's cap binds {} (COROQ_MARGIN_KEPT_FIRST: on unless 0)",
+            room::CAP_LARGE_PC_MB,
+            if on {
+                format!(
+                    "after the kept mip textures gave way: once the margin's emergency has lasted {} s, or at once \
+                     under {CAP_AT_ONCE_MB} MB",
+                    hysteresis::GRACE.as_secs()
+                )
+            } else {
+                "as the margin's emergency begins".to_owned()
+            }
+        );
+        on
+    })
+}
+
+fn cap_binds(
+    kept_first: bool,
+    large_pc_rule: bool,
+    low: &mut hysteresis::LowMargin,
+    now: Instant,
+    r: &room::Room,
+) -> bool {
+    let binds = room::card_cap_binds(large_pc_rule, r.total_mb, r.job_limit_mb, r.margin_mb, r.limit_mb);
+    if kept_first && large_pc_rule && room::large_pc(r.total_mb, r.job_limit_mb) {
+        low.sustained(now, binds, r.margin_mb < CAP_AT_ONCE_MB)
+    } else {
+        binds
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_kept_textures_give_way_before_the_card_s_cap_binds() {
+    use std::time::Duration;
+    let start = Instant::now();
+    let bound_after = |kept_first: bool, total_mb: u64, margins: &[(u64, u64)]| {
+        let mut low = hysteresis::LowMargin::new();
+        let mut ms = 0;
+        for &(margin_mb, lasts) in margins {
+            for _ in 0..lasts / 50 {
+                let r = room::Room { total_mb, limit_mb: 90_532, margin_mb, ..room::Room::UNKNOWN };
+                if cap_binds(kept_first, true, &mut low, start + Duration::from_millis(ms), &r) {
+                    return Some(ms);
+                }
+                ms += 50;
+            }
+        }
+        None
+    };
+    let spells = [(1_023, 2_400), (1_024, 50), (700, 2_400), (3_000, 1_000), (512, 2_900), (1_100, 50)];
+    assert_eq!(bound_after(true, 62_884, &spells), None);
+    assert_eq!(bound_after(false, 62_884, &spells), Some(0));
+    assert_eq!(bound_after(true, 62_884, &[(900, 10_000)]), Some(3_000));
+    assert_eq!(bound_after(true, 62_884, &[(900, 1_000), (511, 50)]), Some(1_000));
+    assert_eq!(bound_after(true, 16_000, &[(4_000, 50)]), Some(0));
+}
+
 fn cap_held(binds: bool, margin_mb: u64, limit_mb: u64) -> bool {
     if !cap_hold_on() {
         return binds;
@@ -268,12 +334,12 @@ fn a_bound_cap_holds_ten_seconds_and_past_a_quarter_of_the_threshold() {
 pub(crate) fn card_cap_mb(budget_mb: u64, used_mb: u64) -> Option<u64> {
     let asked = card_cap_on()?;
     let r = super::room();
-    let binds = asked != CardCap::Auto
-        || cap_held(
-            room::card_cap_binds(cap_large_pc_on(), r.total_mb, r.job_limit_mb, r.margin_mb, r.limit_mb),
-            r.margin_mb,
-            r.limit_mb,
-        );
+    let binds = asked != CardCap::Auto || {
+        static LOW: Mutex<hysteresis::LowMargin> = Mutex::new(hysteresis::LowMargin::new());
+        let mut low = LOW.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let binds = cap_binds(kept_first_on(), cap_large_pc_on(), &mut low, Instant::now(), &r);
+        cap_held(binds, r.margin_mb, r.limit_mb)
+    };
     let under = binds && r.margin_mb < room::threshold_mb(r.limit_mb);
     let givable = if asked == CardCap::Auto && under { givable_mb() } else { 0 };
     let cap = if binds {

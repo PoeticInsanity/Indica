@@ -23,7 +23,7 @@ fn pulse_on(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
-const GRACE: Duration = Duration::from_secs(3);
+pub(crate) const GRACE: Duration = Duration::from_secs(3);
 const STEP: u64 = 512 << 20;
 const INTERVAL: Duration = Duration::from_secs(1);
 
