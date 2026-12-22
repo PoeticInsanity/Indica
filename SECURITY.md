@@ -10,9 +10,9 @@ release.
 
 | Version | Supported |
 | --- | --- |
-| 1.2.x, latest patch release | Yes |
-| Earlier 1.2 patch releases | No: update to the latest |
-| Before 1.2.7, beta and test builds | No |
+| The latest stable release | Yes |
+| Earlier stable releases | No: update to the latest |
+| Beta and test builds | No |
 
 ## Reporting a vulnerability
 
