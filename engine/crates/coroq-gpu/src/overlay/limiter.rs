@@ -6,6 +6,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::memory::card_budget::pressure;
+use crate::memory::commit;
 
 pub(super) mod load;
 
@@ -342,7 +343,6 @@ pub(super) fn tick() {
             .or_else(|| super::perf::per_second()[2].map(|percent| percent / 100.0))
     };
     BUSY.store(busy.unwrap_or(f32::NAN).to_bits(), Relaxed);
-    let room_short = crate::memory::commit::room().pressed();
     let round = Round {
         fps,
         frame_ms,
@@ -350,7 +350,7 @@ pub(super) fn tick() {
         world: WORLD.load(Relaxed),
         cap: cap().map(|c| c.rendered),
         vram_short: pressure::vram_short(),
-        ram_short: pressure::warning() == Some(pressure::Warning::CommitFull) || room_short,
+        ram_short: commit::room().ram_used_up(commit::judge()),
         shaders: crate::pipeline::waited_for(),
     };
     let before = live.judge.shown();

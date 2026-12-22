@@ -58,6 +58,15 @@ fn memory_pressure_follows_the_commit_left_with_a_floor_of_free_ram() {
 }
 
 #[test]
+fn commit_nearly_full_does_not_use_up_the_ram() {
+    use super::room::Judge;
+    for Case { name, room, .. } in CASES {
+        assert_eq!(room.ram_used_up(Judge::Commit), room.available_mb == 400, "{name}");
+        assert_eq!(room.ram_used_up(Judge::Physical), room.available_mb < 2_048, "{name}, on free RAM");
+    }
+}
+
+#[test]
 fn only_the_word_physical_brings_the_free_ram_rule_back() {
     use super::room::Judge;
     assert_eq!(Judge::of(Some(" physical ")), Judge::Physical);

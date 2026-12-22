@@ -117,9 +117,7 @@ impl Problem {
     fn seen(self) -> bool {
         match self {
             Problem::VideoMemory => pressure::vram_short(),
-            Problem::Memory => {
-                pressure::warning() == Some(pressure::Warning::CommitFull) || crate::memory::commit::room().pressed()
-            }
+            Problem::Memory => crate::memory::commit::low_ram::low_ram(),
         }
     }
 
@@ -309,7 +307,7 @@ pub(crate) fn frame() {
     if world && !quiet {
         advise_page_file(&mut st);
     }
-    let on_panel = super::corner_shown() && pressure::warning().is_some();
+    let on_panel = super::corner_shown() && super::panel::warning::current().is_some();
     if on_panel {
         notice::dismiss(PREFIX);
     }

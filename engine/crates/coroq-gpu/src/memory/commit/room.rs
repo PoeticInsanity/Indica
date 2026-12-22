@@ -109,8 +109,12 @@ impl Room {
         self.pressed_by(judge())
     }
 
-    pub(crate) fn pressed_by(&self, judge: Judge) -> bool {
+    pub(crate) fn ram_used_up(&self, judge: Judge) -> bool {
         self.available_mb < judge.least_available_mb()
+    }
+
+    pub(crate) fn pressed_by(&self, judge: Judge) -> bool {
+        self.ram_used_up(judge)
             || (self.limit_mb > 0
                 && self.committed_mb.saturating_mul(100)
                     >= self.limit_mb.saturating_mul(PRESSED_PERCENT))

@@ -11,7 +11,7 @@ pub(super) mod rates;
 pub(super) mod scale;
 pub(crate) mod system;
 pub(super) mod ui;
-mod warning;
+pub(super) mod warning;
 pub(super) mod words;
 
 use std::sync::atomic::Ordering::Relaxed;

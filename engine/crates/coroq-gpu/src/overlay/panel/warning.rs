@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use crate::memory::card_budget::pressure::{self, Warning};
 
-pub(super) fn current() -> Option<Warning> {
+pub(in crate::overlay) fn current() -> Option<Warning> {
     static LAUNCHER: LazyLock<bool> =
         LazyLock::new(|| std::env::var_os("COROQ_PAGEFILE_LAUNCHER").is_none_or(|v| v != "0"));
     visible(pressure::warning(), *LAUNCHER)
