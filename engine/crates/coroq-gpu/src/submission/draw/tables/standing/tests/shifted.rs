@@ -12,6 +12,7 @@ use windows::core::Interface;
 use super::super::super::super::entries::at_once::{ASKED_APART, ONE_AFTER_THE_OTHER};
 use super::super::super::packed_shifts::READ_AT_A_BIND;
 use super::super::super::room::ONE_BY_ONE;
+use super::super::super::straight::STEP_BY_STEP;
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -20,10 +21,26 @@ struct Way {
     one_by_one: bool,
     one_after_the_other: bool,
     asked_apart: bool,
+    step_by_step: bool,
 }
 
-const NOW: Way = Way { read_at_a_bind: false, one_by_one: false, one_after_the_other: false, asked_apart: false };
-const BEFORE: Way = Way { read_at_a_bind: true, one_by_one: true, one_after_the_other: true, asked_apart: true };
+const NOW: Way =
+    Way { read_at_a_bind: false, one_by_one: false, one_after_the_other: false, asked_apart: false, step_by_step: false };
+const BEFORE: Way =
+    Way { read_at_a_bind: true, one_by_one: true, one_after_the_other: true, asked_apart: true, step_by_step: true };
+
+mod bound;
+
+impl Way {
+    fn goes(self) {
+        STREAMED_ASKED_AGAIN.set(false);
+        READ_AT_A_BIND.set(self.read_at_a_bind);
+        ONE_BY_ONE.set(self.one_by_one);
+        ONE_AFTER_THE_OTHER.set(self.one_after_the_other);
+        ASKED_APART.set(self.asked_apart);
+        STEP_BY_STEP.set(self.step_by_step);
+    }
+}
 
 struct Stage {
     host: HostShader,
@@ -138,11 +155,7 @@ impl Read {
 
 impl Side {
     fn lists(&mut self, stage: &Stage, way: Way) -> (u64, Vec<(u8, u32)>) {
-        STREAMED_ASKED_AGAIN.set(false);
-        READ_AT_A_BIND.set(way.read_at_a_bind);
-        ONE_BY_ONE.set(way.one_by_one);
-        ONE_AFTER_THE_OTHER.set(way.one_after_the_other);
-        ASKED_APART.set(way.asked_apart);
+        way.goes();
         let program = Program {
             host: &stage.host,
             tables: &stage.tables,
@@ -156,7 +169,18 @@ impl Side {
     }
 
     fn seen(&mut self, tables: &Tables, bound: &[Bound], stage: &Stage, lists: (u64, Vec<(u8, u32)>), given: &mut Vec<Read>) -> Seen {
-        let (title, (handle, made)) = (&tables.title, lists);
+        self.read(tables, bound, (false, &stage.tables), lists, given)
+    }
+
+    fn read(
+        &mut self,
+        tables: &Tables,
+        bound: &[Bound],
+        (compute, plans): (bool, &[TablePlan]),
+        (handle, made): (u64, Vec<(u8, u32)>),
+        given: &mut Vec<Read>,
+    ) -> Seen {
+        let title = &tables.title;
         let host = title::heap(title.heap as This).host().expect("a view heap");
         let mut views = self.state.list_views.iter();
         let chunk = views.find(|&(_, &view)| host.gpu_handle(view).ptr == handle).expect("the view of a chunk").0.1;
@@ -165,11 +189,11 @@ impl Side {
         let mut seen = Seen::new();
         for (slot, bit) in made {
             let dword = bit / 32;
-            let plan = stage.tables.iter().find(|plan| plan.slot == slot).expect("a table of the program");
-            let described = self.state.table_slots[0][usize::from(slot)].described;
+            let plan = plans.iter().find(|plan| plan.slot == slot).expect("a table of the program");
+            let described = self.state.table_slots[usize::from(compute)][usize::from(slot)].described;
             let at = if let Described::Persistent(i) = described { At::Persistent(i) } else { At::Slot(slot) };
             let picked = plan.halves.iter().copied().chain(plan.indexed.iter().map(|index| index.byte_offset / 32));
-            let reach = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(false, at).count);
+            let reach = picked.map(|k| k + 1).fold(plan.named.len() as u32, u32::max).max(self.state.built_ref(compute, at).count);
             let words = Read::now(&chunk, dword, reach as usize);
             let first = bound[usize::from(slot)].first;
             for (k, &word) in (0..).zip(&words) {
@@ -243,7 +267,7 @@ fn lists_whose_entries_are_named_at_once_read_as_those_named_one_after_the_other
             true,
         );
     }
-    programs_read_the_same([Way { one_after_the_other: true, ..NOW }, NOW]);
+    programs_read_the_same([Way { one_after_the_other: true, step_by_step: true, ..NOW }, Way { step_by_step: true, ..NOW }]);
     let [constants, places, named, first] =
         [N::OnceConstants, N::OncePlaces, N::OnceNamed, N::OnceFirst].map(counted_for_test);
     println!(
@@ -251,6 +275,64 @@ fn lists_whose_entries_are_named_at_once_read_as_those_named_one_after_the_other
          had named, {first} it had not"
     );
     assert!([constants, places, named, first].iter().all(|&n| n > 2_000));
+}
+
+#[test]
+fn lists_made_in_one_pass_read_as_those_looked_for_among_the_ones_made_before() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "lists_made_in_one_pass_read_as_those_looked_for_among_the_ones_made_before",
+            true,
+        );
+    }
+    programs_read_the_same([Way { step_by_step: true, ..NOW }, NOW]);
+    let [straight, built, entries] = [N::Straight, N::BuiltTransient, N::Entries].map(counted_for_test);
+    println!("{straight} lists made in one pass, of {built} made; {entries} entries in all");
+    assert!(straight > 2_000);
+}
+
+#[test]
+fn a_list_takes_up_no_slot_of_the_one_its_state_served_before() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_list_takes_up_no_slot_of_the_one_its_state_served_before",
+            true,
+        );
+    }
+    stage::LEFT_OUT_ONE_IN.store(2, std::sync::atomic::Ordering::Relaxed);
+    on_warp();
+    let (title, _objects) = Title::fed(0x5BE0_CD19_137E_2179, 96, 24);
+    let layouts = vec![Layout::with(&title, 0, 40, 0..40)];
+    let tables = Tables { title, layouts, kept: Vec::new() };
+    tables.settle();
+    let title = &tables.title;
+    let layout = &tables.layouts[0];
+    let stage = Stage { host: shader(true), tables: vec![read_table(0, Named::every(&layout.entries))] };
+    let mut side = Side::new(title, false);
+    let firsts = [title.slots - 8, 0, 48, 0];
+    let (mut own, mut straight, mut past) = (0, 0, 0);
+    let mut shown: BTreeMap<u32, Seen> = BTreeMap::new();
+    for list in 0..8 {
+        for &first in &firsts[1 - list % 2..] {
+            let before = counted_for_test(N::Straight);
+            side.set_table(title, 0, title.at(first), Some(layout.at));
+            let lists = side.lists(&stage, NOW);
+            let seen = side.seen(&tables, &[Bound { first, layout: Some(0) }], &stage, lists, &mut Vec::new());
+            let was = shown.entry(first).or_insert_with(|| seen.clone());
+            assert_eq!(*was, seen, "list {list}: the table at {first} is not read as it was by the first list");
+            let made_straight = counted_for_test(N::Straight) != before;
+            (straight, past) = (straight + u64::from(made_straight), past + u64::from(!made_straight));
+            assert_eq!(made_straight, first + 40 <= title.slots, "list {list}: the table at {first}");
+            own += side.state.built_ref(false, At::Slot(0)).own.len();
+        }
+        let stands = side.given.iter().all(|&(at, was)| ledger::written(at) == Some(was) && was.stands());
+        assert!(stands, "list {list}: a slot the list names was written again");
+        side.opened_again(title);
+    }
+    println!("{own} slots of the lists' own in {straight} lists made in one pass, {past} tables that run past the heap");
+    assert!(own as u64 > straight && past == 4);
 }
 
 #[test]
@@ -499,10 +581,12 @@ fn what_the_lists_of_a_town_cost_each_way() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "what_the_lists_of_a_town_cost_each_way", false);
     }
-    const WAYS: [(&str, Way, usize); 9] = [
+    const WAYS: [(&str, Way, usize); 11] = [
         ("before", BEFORE, 0),
         ("all", NOW, 0),
+        ("all but one pass", Way { step_by_step: true, ..NOW }, 1),
         ("all but asked at once", Way { asked_apart: true, ..NOW }, 1),
+        ("all but one pass and asked at once", Way { asked_apart: true, step_by_step: true, ..NOW }, 1),
         ("shifts written once", Way { read_at_a_bind: false, ..BEFORE }, 0),
         ("a room", Way { one_by_one: false, ..BEFORE }, 0),
         ("named at once", Way { one_after_the_other: false, ..BEFORE }, 0),

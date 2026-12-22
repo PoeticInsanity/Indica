@@ -33,6 +33,7 @@ mod pending;
 mod room;
 mod stage_words;
 mod standing;
+mod straight;
 
 use packed_shifts::Shifts;
 use pending::Pending;
@@ -40,6 +41,7 @@ use room::Place;
 pub(super) use room::Room;
 pub(super) use stage_words::StageWords;
 use standing::Ground;
+pub(super) use straight::OfItsOwn;
 
 #[derive(Default)]
 pub(super) struct Built {
@@ -69,6 +71,7 @@ pub(super) struct Built {
     shaped: u64,
     fills: fills::Fills,
     asked: Vec<u64>,
+    own: Vec<OfItsOwn>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -751,6 +754,10 @@ impl State {
                 built.count_left();
             }
             built.shaped = built.shaped.wrapping_add(1);
+            if let Some((layout, once)) = self.goes_straight(host, staged_here, in_heap, described) {
+                self.straight(list, host, ground, (table, first, layout), once, now, reads, packs, built)?;
+                return Some(false);
+            }
             let layout = match described {
                 Described::Transient(layout) => layout,
                 _ => 0,
@@ -765,6 +772,7 @@ impl State {
                 && built.counts.moved == now.moved;
             built.made = false;
             built.fills.clear();
+            built.own.clear();
             self.scratch.fills.clear();
             std::mem::swap(&mut built.entries, &mut built.before);
             std::mem::swap(&mut built.bytes, &mut built.before_bytes);
@@ -1353,7 +1361,7 @@ fn slot_viewed(built: &Built, every_slot: bool, slot_bits: &[u64], reads: Reads<
             let slot = slot_bits.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0);
             (every_slot || slot) && reads.has(k)
         })
-        .filter_map(|&k| Some((k, entry_kind(*built.entries.get(usize::from(*built.at.get(k as usize)?).checked_sub(1)?)?))))
+        .filter_map(|&k| Some((k, entry_kind(*built.entries.get(built.at(k)?)?))))
         .collect()
 }
 
@@ -1380,6 +1388,7 @@ impl Built {
             + of(&self.before)
             + of(&self.before_bytes)
             + of(&self.found)
+            + of(&self.own)
             + self.fills.room()
     }
 
@@ -1396,8 +1405,16 @@ impl Built {
         self.before = Vec::new();
         self.before_bytes = Vec::new();
         self.found = Vec::new();
+        self.own = Vec::new();
         self.asked = Vec::new();
         self.fills.let_room_go();
+    }
+
+    fn at(&self, k: u32) -> Option<usize> {
+        if self.at.is_empty() {
+            return self.entries.iter().rposition(|e| e & crate::submission::tablefill::INDEX == k);
+        }
+        usize::from(*self.at.get(k as usize)?).checked_sub(1)
     }
 
     fn owes(&self, k: u32) -> bool {

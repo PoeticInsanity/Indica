@@ -46,7 +46,9 @@ pub(super) fn on() -> bool {
             on,
             "table lists: an entry whose record tells its word, and for which the list has nothing to make ready, {} \
              (COROQ_ENTRIES_AT_ONCE)",
-            if on { "is named from its record alone, without a memo" } else { "goes through the same steps as the others" }
+            if on { "is named from its record alone, without a memo" } else {
+                "goes through the same steps as the others, and no list is made in one pass over its records"
+            }
         );
         on
     })
@@ -85,6 +87,10 @@ pub(in crate::submission::draw) struct AtOnce {
 }
 
 impl AtOnce {
+    pub(in crate::submission::draw) fn has_heap(&self) -> bool {
+        self.fed.is_some()
+    }
+
     #[inline]
     fn place(&mut self, address: u64, len: u32, who: Who) -> Option<u32> {
         let units = self.fed.as_ref()?.units(address, len)?;

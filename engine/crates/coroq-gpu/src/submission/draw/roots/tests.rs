@@ -10,6 +10,12 @@ use crate::submission::barriers::ORDER_ALL;
 use crate::submission::draw::title_for_test::calls::{self, Call};
 use crate::submission::draw::title_for_test::*;
 
+impl Sent {
+    pub(in crate::submission::draw) fn one_by_one_for_test(&mut self) {
+        self.together = false;
+    }
+}
+
 struct Things {
     roots: Vec<ID3D12RootSignature>,
     pipelines: Vec<ID3D12PipelineState>,

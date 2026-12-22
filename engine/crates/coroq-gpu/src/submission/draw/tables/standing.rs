@@ -52,13 +52,12 @@ impl Settled {
 }
 
 impl Built {
+    pub(super) fn stood_on(&self, ground: Ground) -> bool {
+        self.part == ground.part && self.list == ground.list && self.live == ground.live && self.heap == ground.heap
+    }
+
     pub(super) fn stands_on(&self, ground: Ground) -> bool {
-        self.made
-            && self.part == ground.part
-            && self.list == ground.list
-            && self.live == ground.live
-            && self.heap == ground.heap
-            && self.writes == ground.writes
+        self.made && self.stood_on(ground) && self.writes == ground.writes
     }
 
     #[inline]
@@ -133,7 +132,7 @@ impl Built {
         }
         let mut worked = 0;
         let mut work = |built: &mut Built, k: u32| {
-            let i = usize::from(built.at[k as usize]) - 1;
+            let Some(i) = built.at(k) else { return };
             let e = built.entries[i];
             worked += 1;
             if let Some(lasts) = read(k, built.words[k as usize], entry_kind(e)) {

@@ -189,6 +189,7 @@ impl Side {
             return (None, word);
         }
         let host = title::heap(title.heap as This).host().expect("a view heap");
+        assert!(self.state.names_its_own_for_test(host, word), "a list names slot {word}, which another list was given");
         let (at, shift, address) = host.slot_for_test(word);
         let written = ledger::written(at).expect("a view written");
         self.given.push((at, written));

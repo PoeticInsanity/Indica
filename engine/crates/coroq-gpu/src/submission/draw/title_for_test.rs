@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use coroq_shader::ResourceType;
@@ -8,8 +9,10 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
 
+use super::State;
 use crate::device::object::This;
 use crate::pipeline::host::BundlePlan;
+use crate::submission::descriptor::host::HostHeap;
 use crate::submission::descriptor::host::promoted::{RAW_BUFFER, TYPED_BUFFER, view_shape};
 use crate::submission::descriptor::{self as title, View, stage};
 use crate::textures::resource::{PAGEABLE_IIDS, placed_desc_key};
@@ -46,6 +49,23 @@ pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
         String::from_utf8_lossy(&output.stderr)
     );
     print!("{stdout}");
+}
+
+#[derive(Default)]
+pub(super) struct Differences(BTreeMap<String, (u64, String)>);
+
+impl Differences {
+    pub(super) fn note(&mut self, what: String, example: impl FnOnce() -> String) {
+        self.0.entry(what).or_insert_with(|| (0, example())).0 += 1;
+    }
+
+    pub(super) fn none(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(super) fn told(&self, of: &str) {
+        self.0.iter().for_each(|(what, (count, example))| println!("{of}: {what}, {count} times, first {example}\n"));
+    }
 }
 
 pub(super) struct Dice(pub(super) u64);
@@ -346,6 +366,12 @@ pub(super) struct Title {
     shown: u64,
     spare: u64,
     pub(super) memory: u64,
+}
+
+impl State {
+    pub(super) fn names_its_own_for_test(&self, host: &HostHeap, slot: u32) -> bool {
+        !host.in_the_ring_for_test(slot) || self.dynamic.iter().any(|run| run.has_for_test(slot))
+    }
 }
 
 pub(super) fn shown_as(view: Option<&View>) -> ResourceType {

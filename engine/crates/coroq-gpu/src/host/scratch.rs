@@ -457,6 +457,36 @@ impl HostList {
         let scratch = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
         scratch.chunks.iter().map(|c| c.1).sum()
     }
+
+    #[cfg(test)]
+    pub(crate) fn scratch_for_test(&self, gpu: u64, words: usize) -> Option<Vec<InScratch>> {
+        use super::deferred::Step;
+        let (at, words) = {
+            let scratch = self.scratch.lock().unwrap_or_else(|e| e.into_inner());
+            let (block, size) = scratch.chunks.iter().find(|(block, size)| (block.gpu..block.gpu + size).contains(&gpu))?;
+            let within = gpu - block.gpu;
+            (block.data + within as usize, words.min((size - within) as usize / 4))
+        };
+        let deferred = self.deferred();
+        let later = deferred.copies.iter().filter_map(|step| match *step {
+            Step::Fill(to, from, len, _) => Some((to, from, len)),
+            _ => None,
+        });
+        let meets = |&(to, _, len): &(usize, usize, usize)| to < at + 4 * words && at < to + len;
+        let fills: Vec<_> = later.chain(deferred.at_close.held_for_test().iter().copied()).filter(meets).collect();
+        let word = |to: usize| match fills.iter().rev().find(|&&(first, _, len)| (first..first + len).contains(&to)) {
+            Some(&(first, from, _)) => InScratch::Of(from + (to - first)),
+            None => InScratch::Is(unsafe { (to as *const u32).read_volatile() }),
+        };
+        Some((0..words).map(|k| word(at + 4 * k)).collect())
+    }
+}
+
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum InScratch {
+    Is(u32),
+    Of(usize),
 }
 
 const GRANULE: u64 = 256;

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 use crate::host::FastSet;
+use crate::submission::descriptor::pairs_of;
 use crate::submission::tablefill::{self, Described};
 
 pub(super) mod again;
@@ -309,6 +310,22 @@ impl Build {
             content(list, content_key(self.content));
         }
     }
+}
+
+pub(super) fn built_straight<'a>(
+    list: u64,
+    (layout, count): (u64, u32),
+    (entries, places): (&[u32], usize),
+    record: impl Fn(usize, u32) -> &'a [u32; 8],
+) {
+    let mut build = Build::start(layout, count);
+    for (i, &entry) in entries.iter().enumerate() {
+        let record = pairs_of(record(i, entry));
+        build.entry(entry & (tablefill::INDEX | 3 << tablefill::CLASS_SHIFT), Some(&record));
+        build.not_carried(list, Some(&record), entry);
+        build.found(i < places);
+    }
+    build.built(list, Described::Transient(layout), false, 0);
 }
 
 pub(super) fn called(entry: Option<&super::tables::Entry>, null: u32) {

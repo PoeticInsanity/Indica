@@ -1787,7 +1787,21 @@ fn take_placed(i: u32, generation: u32, make: bool) -> Got {
     }
 }
 
+#[cfg(test)]
+pub(crate) static LEFT_OUT_ONE_IN: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(test)]
+fn left_out(key: u64) -> bool {
+    let one_in = LEFT_OUT_ONE_IN.load(Relaxed);
+    one_in != 0 && (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) % one_in == 0
+}
+
 fn make_kept(view: View, key: u64) -> Result<Arc<Kept>, Got> {
+    #[cfg(test)]
+    if left_out(key) {
+        count(N::Direct);
+        return Err(Got::Direct(view));
+    }
     let Some(heap) = heap() else {
         count(N::Direct);
         return Err(Got::Direct(view));

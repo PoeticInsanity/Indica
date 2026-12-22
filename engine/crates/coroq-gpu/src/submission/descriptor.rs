@@ -488,6 +488,11 @@ impl DynamicRun {
             n,
         }
     }
+
+    #[cfg(test)]
+    pub(crate) fn has_for_test(&self, slot: u32) -> bool {
+        (self.first..self.first + self.n).contains(&slot)
+    }
 }
 
 pub(crate) fn release_dynamic(run: DynamicRun) {
@@ -1609,6 +1614,32 @@ pub(crate) fn read_records_batch<T>(entries: &[T], out: &mut [[u64; 4]], handle_
     }
 }
 
+pub(crate) fn read_table(table: u64, count: usize, out: &mut Vec<[u32; 8]>) {
+    use std::sync::atomic::{Ordering, fence};
+    let (park, together) = (record_park(), together());
+    let span = 32 << together;
+    out.reserve(count);
+    let (mut handle, mut left) = (table, count);
+    while left != 0 {
+        let n = left.min((span - handle % span).div_ceil(32) as usize);
+        let stripe = &STRIPE[stripe_index(handle, park, together)].0;
+        let records = (0..n as u64).map(|k| handle + 32 * k);
+        let (read, before) = (out.len(), stripe.load(Ordering::Acquire));
+        let mut stands = before & STRIPE_WRITERS == 0;
+        if stands {
+            out.extend(records.clone().map(read_words::<8>));
+            fence(Ordering::Acquire);
+            stands = stripe.load(Ordering::Relaxed) == before;
+        }
+        if !stands {
+            out.truncate(read);
+            out.extend(records.map(|handle| read_in(stripe, park, || read_words::<8>(handle))));
+        }
+        handle += 32 * n as u64;
+        left -= n;
+    }
+}
+
 #[inline]
 fn read_in<const N: usize>(
     stripe: &std::sync::atomic::AtomicU64,
@@ -1865,6 +1896,11 @@ pub(super) fn constants_in(&[_, i, generation, ..]: &[u32; 8]) -> Option<(u64, u
 #[inline]
 pub(super) fn words_of(record: &[u64; 4]) -> [u32; 8] {
     unsafe { std::mem::transmute::<[u64; 4], [u32; 8]>(*record) }
+}
+
+#[inline]
+pub(super) fn pairs_of(words: &[u32; 8]) -> [u64; 4] {
+    unsafe { std::mem::transmute::<[u32; 8], [u64; 4]>(*words) }
 }
 
 pub(super) fn staged_words(words: [u32; 8]) -> Option<Record> {

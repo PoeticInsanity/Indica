@@ -56,6 +56,10 @@ pub(crate) fn unfilled(table: u64) -> Described {
     load_persistent().and_then(|p| p.at(table)).map_or(Described::None, Described::Persistent)
 }
 
+pub(super) fn size_of(layout: u64) -> u32 {
+    u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() })
+}
+
 pub(crate) fn entries(described: Described, out: &mut Vec<u32>) -> Option<u32> {
     entries_with(described, out, plan::enabled())
 }
@@ -70,7 +74,7 @@ pub(super) fn entries_with(described: Described, out: &mut Vec<u32>, planned: bo
         return None;
     }
     let byte = |at: u64| -> u32 { u32::from(unsafe { ((layout + at) as *const u8).read() }) };
-    let count = u32::from(unsafe { ((layout + 8) as *const u16).read_unaligned() });
+    let count = size_of(layout);
     let runs = if persistent {
         [(SRV, byte(10) + byte(11)), (UAV, byte(12) + byte(13)), (CBV, byte(15))]
     } else {
@@ -290,9 +294,10 @@ pub(crate) enum N {
     OncePlaces,
     OnceNamed,
     OnceFirst,
+    Straight,
 }
 
-const COUNTER_COUNT: usize = N::OnceFirst as usize + 1;
+const COUNTER_COUNT: usize = N::Straight as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -366,7 +371,8 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          set; {:.0} transient lists built from the list of the fill before at their root slot, {:.0} entries carried \
          from it, {:.0} of those lists in its place (no word changed); root arguments at a bind, sent and not sent as \
          the host list had them: tables {:.0} and {:.0}, views {:.0} and {:.0}, blocks of constants {:.0} and {:.0}; \
-         {:.1} lists built afresh for kept vectors of another length; {:.0} binds of a standing list read in place by \
+         {:.1} lists built afresh for kept vectors of another length; {:.0} transient lists made in one pass over their \
+         records (COROQ_TABLE_LISTS_STRAIGHT); {:.0} binds of a standing list read in place by \
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
          filled constants written since; {:.0} lists written with a shifted raw view among theirs, {:.0} copied at a \
          bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
@@ -400,6 +406,7 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::RootConstants),
         at(N::RootConstantsSame),
         at(N::Reshaped),
+        at(N::Straight),
         at(N::Quick),
         at(N::Touched),
         at(N::Shifted),

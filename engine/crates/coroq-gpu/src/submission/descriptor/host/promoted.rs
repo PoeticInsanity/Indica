@@ -95,6 +95,11 @@ impl HostHeap {
     }
 
     #[cfg(test)]
+    pub(crate) fn in_the_ring_for_test(&self, index: u32) -> bool {
+        (self.dynamic_base..self.dynamic_base + super::SINGLES).contains(&index)
+    }
+
+    #[cfg(test)]
     pub(crate) fn slot_for_test(&self, index: u32) -> (usize, u32, u64) {
         let at = index as usize;
         let shift = self.shifts.as_deref().map_or(0, |s| unsafe { s.table().card.add(at).read_volatile() });

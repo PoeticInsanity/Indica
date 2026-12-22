@@ -42,6 +42,10 @@ pub(in crate::submission::draw) fn taken() -> HashMap<usize, Vec<Call>> {
     MADE.lock().unwrap().take().unwrap_or_default()
 }
 
+pub(in crate::submission::draw) fn taken_of(list: usize) -> Vec<Call> {
+    MADE.lock().unwrap().as_mut().and_then(|made| made.remove(&list)).unwrap_or_default()
+}
+
 macro_rules! views {
     ($($name:ident $compute:literal $kind:literal;)*) => {$(
         unsafe extern "system" fn $name(this: *mut c_void, param: u32, value: u64) {
@@ -181,52 +185,72 @@ unsafe fn keep_those(calls: *mut ID3D12GraphicsCommandList7_Vtbl) {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::submission::draw) struct Shown {
-    ran: Option<Call>,
-    pipeline: usize,
-    root: usize,
-    views: BTreeMap<u32, (&'static str, u64)>,
-    words: BTreeMap<(u32, u32), u32>,
+    pub(in crate::submission::draw) ran: Option<Call>,
+    pub(in crate::submission::draw) heaps: Vec<usize>,
+    pub(in crate::submission::draw) pipeline: usize,
+    pub(in crate::submission::draw) root: usize,
+    pub(in crate::submission::draw) views: BTreeMap<u32, (&'static str, u64)>,
+    pub(in crate::submission::draw) words: BTreeMap<(u32, u32), u32>,
+}
+
+#[derive(Default)]
+pub(in crate::submission::draw) struct Follow([Shown; 2]);
+
+impl Follow {
+    pub(in crate::submission::draw) fn shown(&mut self, calls: &[Call]) -> Vec<Shown> {
+        let now = &mut self.0;
+        let mut all = Vec::new();
+        for call in calls {
+            match call {
+                Call::Heaps(heaps) => now.iter_mut().for_each(|side| side.heaps.clone_from(heaps)),
+                Call::Root(compute, root) => {
+                    let side = &mut now[usize::from(*compute)];
+                    let heaps = std::mem::take(&mut side.heaps);
+                    *side = Shown { root: *root, pipeline: side.pipeline, heaps, ..Default::default() };
+                }
+                Call::Pipeline(pso) => now.iter_mut().for_each(|side| side.pipeline = *pso),
+                Call::View(compute, kind, param, value) => {
+                    now[usize::from(*compute)].views.insert(*param, (kind, *value));
+                }
+                Call::Words(compute, param, at, words) => {
+                    let side = &mut now[usize::from(*compute)];
+                    side.words.extend((*at..).zip(words).map(|(k, word)| ((*param, k), *word)));
+                }
+                Call::Ran(what, _) => {
+                    let side = &now[usize::from(*what == "dispatch")];
+                    all.push(Shown { ran: Some(call.clone()), ..side.clone() });
+                }
+                Call::Order(_) | Call::Closed => {}
+            }
+        }
+        all
+    }
 }
 
 pub(in crate::submission::draw) fn shown(calls: &[Call]) -> Vec<Shown> {
-    let mut now: [Shown; 2] = Default::default();
-    let mut all = Vec::new();
-    for call in calls {
-        match call {
-            Call::Root(compute, root) => {
-                let side = &mut now[usize::from(*compute)];
-                *side = Shown { root: *root, pipeline: side.pipeline, ..Default::default() };
-            }
-            Call::Pipeline(pso) => now.iter_mut().for_each(|side| side.pipeline = *pso),
-            Call::View(compute, kind, param, value) => {
-                now[usize::from(*compute)].views.insert(*param, (kind, *value));
-            }
-            Call::Words(compute, param, at, words) => {
-                let side = &mut now[usize::from(*compute)];
-                side.words.extend((*at..).zip(words).map(|(k, word)| ((*param, k), *word)));
-            }
-            Call::Ran(what, _) => {
-                let side = &now[usize::from(*what == "dispatch")];
-                all.push(Shown { ran: Some(call.clone()), ..side.clone() });
-            }
-            Call::Heaps(_) | Call::Order(_) | Call::Closed => {}
-        }
-    }
-    all
+    Follow::default().shown(calls)
 }
 
 #[repr(C)]
 struct Thing {
-    calls: &'static ID3D12Object_Vtbl,
+    calls: &'static ID3D12PipelineState_Vtbl,
     held: AtomicU32,
 }
 
-static THING_CALLS: ID3D12Object_Vtbl = ID3D12Object_Vtbl {
-    base__: IUnknown_Vtbl { QueryInterface: Thing::query, AddRef: Thing::add, Release: Thing::release },
-    GetPrivateData: Thing::told,
-    SetPrivateData: Thing::tell,
-    SetPrivateDataInterface: Thing::tell_of,
-    SetName: Thing::name,
+static THING_CALLS: ID3D12PipelineState_Vtbl = ID3D12PipelineState_Vtbl {
+    base__: ID3D12Pageable_Vtbl {
+        base__: ID3D12DeviceChild_Vtbl {
+            base__: ID3D12Object_Vtbl {
+                base__: IUnknown_Vtbl { QueryInterface: Thing::query, AddRef: Thing::add, Release: Thing::release },
+                GetPrivateData: Thing::told,
+                SetPrivateData: Thing::tell,
+                SetPrivateDataInterface: Thing::tell_of,
+                SetName: Thing::name,
+            },
+            GetDevice: Thing::query,
+        },
+    },
+    GetCachedBlob: Thing::kept,
 };
 
 impl Thing {
@@ -261,6 +285,45 @@ impl Thing {
 
     unsafe extern "system" fn name(_: *mut c_void, _: PCWSTR) -> HRESULT {
         S_OK
+    }
+
+    unsafe extern "system" fn kept(_: *mut c_void, _: *mut *mut c_void) -> HRESULT {
+        E_NOTIMPL
+    }
+}
+
+unsafe fn a_pipeline(out: *mut *mut c_void) -> HRESULT {
+    unsafe { out.write(a_thing::<ID3D12PipelineState>().into_raw()) };
+    S_OK
+}
+
+unsafe extern "system" fn graphics_pipeline(
+    _: *mut c_void,
+    _: *const D3D12_GRAPHICS_PIPELINE_STATE_DESC,
+    _: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
+    unsafe { a_pipeline(out) }
+}
+
+unsafe extern "system" fn compute_pipeline(
+    _: *mut c_void,
+    _: *const D3D12_COMPUTE_PIPELINE_STATE_DESC,
+    _: *const GUID,
+    out: *mut *mut c_void,
+) -> HRESULT {
+    unsafe { a_pipeline(out) }
+}
+
+pub(in crate::submission::draw) fn make_any_pipeline() {
+    let device = &crate::host::made().expect("WARP").device;
+    unsafe {
+        let calls = *device.as_raw().cast::<*mut ID3D12Device_Vtbl>();
+        let mut was = 0;
+        assert_ne!(VirtualProtect(calls.cast(), size_of::<ID3D12Device_Vtbl>(), PAGE_READWRITE, &mut was), 0);
+        (*calls).CreateGraphicsPipelineState = graphics_pipeline;
+        (*calls).CreateComputePipelineState = compute_pipeline;
+        assert_ne!(VirtualProtect(calls.cast(), size_of::<ID3D12Device_Vtbl>(), was, &mut was), 0);
     }
 }
 
