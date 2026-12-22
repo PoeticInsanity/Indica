@@ -361,7 +361,7 @@
     "cutscene_bars": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.cutscene_bars", "switch": true},
     "display.mode": {"type": "word", "values": ["borderless", "fullscreen", "windowed"], "default": "borderless", "effect": "live", "label": "panel.display"},
     "display.aspect": {"type": "word", "values": ["wide", "pillarbox", "stretch", "screen"], "default": "screen", "effect": "live", "label": "panel.aspect"},
-    "display.shape": {"type": "word", "values": ["16:9", "screen", "21:9", "32:9"], "default": "16:9", "effect": "next_start", "label": "menu.shape"},
+    "display.shape": {"type": "word", "values": ["16:9", "screen", "21:9", "32:9"], "default": "screen", "effect": "next_start", "label": "menu.shape"},
     "display.lines": {"type": "integer", "least": 720, "most": 2160, "nullable": true, "default": null, "effect": "next_start"},
     "display.wide_ui": {"type": "word", "values": ["edges", "centered"], "nullable": true, "default": null, "effect": "next_start", "label": "menu.wide_ui"},
     "display.monitor": {"type": "text", "nullable": true, "default": null, "effect": "next_start"},

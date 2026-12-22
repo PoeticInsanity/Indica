@@ -41,7 +41,7 @@ internal static partial class OutputShapes {
         var full = ShapeOutput(shape,mw,mh);
         int? lines = LinesOf(g), width = g.DisplayNumber("width"), height = g.DisplayNumber("height"), unchosen = UnchosenLines(mh);
         bool pair = width.HasValue && height.HasValue;
-        bool native = !pair && !lines.HasValue && g.DisplayValue("shape") != null && full != null
+        bool native = !pair && !lines.HasValue && GraphicsSettings.Known(g.DisplayValue("shape"),Shapes) != null && full != null
             && mw > 0 && mh > 0 && SameShape(full[0],full[1],mw,mh) && !(unchosen.HasValue && mh > unchosen.Value);
         int w = pair ? width.Value : mw, h = pair ? height.Value : mh;
         if (enabled && (pair || native) && Supported(w,h)) {

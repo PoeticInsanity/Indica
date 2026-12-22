@@ -59,7 +59,7 @@ internal static class SettingsChanged {
      .Concat(new[]{
         W("display.mode","borderless",GraphicsSettings.DisplayModes),
         R("display.width",null,320,16384), R("display.height",null,320,16384), N("display.refresh",null,1,1000),
-        B("display.tearing",true,true), W("display.aspect","wide",GraphicsSettings.Aspects), W("display.shape","16:9",OutputShapes.Shapes), R("display.lines",null,720,2160), W("display.wide_ui","edges",OutputShapes.WideUis),
+        B("display.tearing",true,true), W("display.aspect","wide",GraphicsSettings.Aspects), W("display.shape","screen",OutputShapes.Shapes), R("display.lines",null,720,2160), W("display.wide_ui","edges",OutputShapes.WideUis),
         W("display.hdr","off",GraphicsSettings.HdrModes), I("display.hdr_peak",0,GraphicsSettings.HdrPeaks),
         I("display.hdr_paper_white",200,GraphicsSettings.HdrPaperWhites), I("display.hdr_black",0,GraphicsSettings.HdrBlacks),
         R("audio.volume",100,0,100), B("audio.mute_unfocused",false,false),
@@ -129,7 +129,7 @@ internal static class SettingsChanged {
         }
         string pass;
         if (g.Passes.TryGetValue(name,out pass)) return pass;
-        if (name == "display.aspect") return g.DisplayValue("aspect") as string == "stretch" ? "stretch" : null;
+        if (name == "display.aspect") return OutputShapes.Stretched(g) ? "stretch" : null;
         if (name.StartsWith("display.",StringComparison.Ordinal)) return g.DisplayValue(name.Substring(8));
         if (name.StartsWith("audio.",StringComparison.Ordinal)) return g.AudioValue(name.Substring(6));
         if (name.StartsWith(Title,StringComparison.Ordinal)) { object v; return g.TitleSettings.TryGetValue(name.Substring(Title.Length),out v) ? v : null; }
@@ -170,6 +170,7 @@ internal static class SettingsChanged {
             if (held != null && held.Contains(s.Name)) continue;
             object now = Read(s,RawOf(g,s.Name)), was = Read(s,RawOf(d,s.Name));
             if (s.Name == "reflex" && generating) { now = ReflexUnderGeneration(now); was = ReflexUnderGeneration(was); }
+            if (s.Name == "display.shape") { was = OutputShapes.ShapeDefault(g); if (g.DisplayValue("shape") == null) now = was; }
             if (Same(now,was)) continue;
             if (s.Name == Title + "frame_rate" && !titleClock) continue;
             found.Add(new Change { Name = s.Name, Value = now, Default = was });

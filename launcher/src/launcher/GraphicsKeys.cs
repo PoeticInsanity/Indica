@@ -127,7 +127,7 @@ internal sealed partial class GraphicsSettings {
             case "alias_share": case "audio.channels": case "audio.latency": return "auto";
             case "display.mode": return "borderless";
             case "display.aspect": return "screen";
-            case "display.shape": return "16:9";
+            case "display.shape": return "screen";
             case "display.hdr": return "off";
             case "display.hdr_peak": return 0;
             case "display.hdr_paper_white": return 200;
@@ -233,6 +233,7 @@ internal sealed partial class GraphicsSettings {
         double? d = Parsed(w);
         return d == 0 || d == 1 || d == 2 ? (object)(int)d.Value : Bad;
     }
+    internal static string Known(object v,string[] words) { return WordOf(v,words) as string; }
     static object WordOf(object v,string[] words) {
         var s = v as string;
         if (s == null) return Bad;
