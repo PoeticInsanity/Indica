@@ -47,8 +47,8 @@ internal sealed partial class Shell {
         AutomationProperties.SetName(row,line);
         return row;
     }
-    const double CoverFrom = 750, HeroSmall = 300;
-    double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.49))); } }
+    const double CoverFrom = 750, LowWindow = 612;
+    double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.46))); } }
     double ColumnWidth { get { return Math.Min(ContentColumn.Widest,Math.Max(0,view.Width - RailWidth - 2 * ContentColumn.Side)); } }
     FrameworkElement CoverBox(GameEntry g,double width,double height,string role,bool lifted) {
         var box = new Grid { Width = width, Height = height, VerticalAlignment = VerticalAlignment.Bottom };
@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         var picture = PagePicture(g,height);
         host.Children.Add(picture);
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 12 : 22) };
-        bool small = !compact && height < HeroSmall;
+        bool small = !compact && view.Height < LowWindow;
         var cover = CoverBox(g,compact ? 45 : small ? 90 : 120,compact ? 60 : small ? 120 : 160,compact ? "thumb" : "control",!compact);
         cover.Margin = new Thickness(0,0,compact ? 16 : 24,0);
         DockPanel.SetDock(cover,Dock.Left); row.Children.Add(cover);
