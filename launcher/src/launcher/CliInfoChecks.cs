@@ -219,16 +219,16 @@ internal static class CliInfoChecks {
             Need(Refused("profile","save","Bad","--set","COROQ_MEMORY_CENSUS=1"),"an engine variable never in a profile");
             Said(() => change(Parse("profile","save","Bad","--set","reflex=turbo","--json")),out code);
             Need(code == Cli.Refused,"a value outside the choices refused");
+            Func<string> said = () => docs.Last().Get("message") as string ?? "";
             docs = Said(() => change(Parse("profile","save","Bad","--set","traffic_density=20","--json")),out code);
-            Need(code == Cli.Refused && ((string)docs.Last()["message"]).Contains("traffic_density: 20 is not one of its values (20%, 30%"),"a refused value is told with those offered: " + docs.Last()["message"]);
+            Need(code == Cli.Refused && said().Contains("traffic_density: 20 is not one of its values (20%, 30%"),"a refused value is told with those offered: " + code + " " + said());
             string unusable = Path.Combine(CliProfiles.Folder(home),"Unusable.json");
-            File.WriteAllText(unusable,Presets.Export(new Presets.Preset { Name = "Unusable", Settings = new Dictionary<string,object> { {"upscaler","dlss"},
-                {"title_settings",new Dictionary<string,object> { {"traffic_density",20} }} } }));
+            File.WriteAllText(unusable,"{\"format\":\"" + Presets.Format + "\",\"version\":1,\"name\":\"Unusable\",\"settings\":{\"upscaler\":\"dlss\",\"title_settings\":{\"traffic_density\":20}}}");
             docs = Said(() => CliInfo.Run(Parse("profile","show","Unusable","--json"),home),out code);
-            Need(code == Cli.NoGame && ((string)docs.Last()["message"]).EndsWith("Unusable.json is there but cannot be used: value not allowed for title_settings.traffic_density",StringComparison.Ordinal),
-                "a profile that is there but cannot be read says why: " + docs.Last()["message"]);
+            Need(code == Cli.NoGame && said().EndsWith("Unusable.json is there but cannot be used: value not allowed for title_settings.traffic_density",StringComparison.Ordinal),
+                "a profile that is there but cannot be read says why: " + code + " " + said());
             docs = Said(() => CliInfo.Run(Parse("profile","show","Absent","--json"),home),out code);
-            Need(code == Cli.NoGame && !((string)docs.Last()["message"]).Contains("is there"),"a profile that is not there: only that");
+            Need(code == Cli.NoGame && !said().Contains("is there"),"a profile that is not there: only that");
             File.Delete(unusable);
             AgentPolicy.ConsentProbe = null;
             docs = Said(() => CliInfo.Run(Parse("settings","get","1","--json"),home),out code);
