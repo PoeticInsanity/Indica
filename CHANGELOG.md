@@ -46,6 +46,9 @@ Even frame generation, and fewer lost graphics devices. Stable channel.
 - **Launcher:** An update checks its files again before it moves any, and each of its steps can be played again: an
   update cut by a shutdown is finished or undone at the next start. The free space is checked before the download, and
   a refused package is downloaded again only from Check now or once the release changes.
+- **Launcher:** The version that a first online update replaces is kept, as with later updates, and Settings › Updates
+  goes back to it. What's new stays closed after going back, and the automatic check leaves alone the version the
+  player came back from: Check now downloads it again.
 - **Launcher:** The import from Kelvaroq copies each file and each save aside, then renames it into place. It never
   merges into a save already played in Coroq, copies nothing while Kelvaroq or its game runs, and starts again after
   a cut.

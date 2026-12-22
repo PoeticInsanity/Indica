@@ -15,6 +15,7 @@ Channel: stable · 22 December 2026
 - Objects that could be missing for a moment while the world loads.
 - Lost graphics devices with ray tracing on RX 6000 cards, and in the world on RX 7000 cards.
 - An update interrupted by a shutdown is finished or undone at the next start.
+- The version before an update is kept from the first online update on, so you can go back to it.
 - Import from Kelvaroq: a save you already play in Coroq is left alone, and an interrupted import starts again.
 - Discord shows Coroq's name and logo.
 - `coroq-cli` commands print in a terminal again.
