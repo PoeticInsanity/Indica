@@ -139,8 +139,7 @@ internal sealed partial class Shell {
     }
     void FolderRow(Panel list,Dictionary<string,TextBlock> sizes,string kind,string path,string sample,Action move = null,Func<MenuEntry[]> more = null) {
         string label = T(kind == "screenshots" ? kind : "diskUse." + kind);
-        var size = Words("\u2026",13.5,18,P("Muted")); size.TextAlignment = TextAlignment.Right;
-        Typography.SetNumeralAlignment(size,FontNumeralAlignment.Tabular);
+        var size = Words("\u2026",13,18,P("Muted")); size.FontFamily = Mono; size.TextAlignment = TextAlignment.Right;
         sizes[kind] = size;
         var open = Btn("",delegate {
             if (demo) return;
