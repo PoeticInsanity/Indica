@@ -1454,7 +1454,7 @@
   "benchFail_exited": "The game closed {0}, before the end",
   "benchWhat_exited": "Run it again and leave the game open: it closes by itself at the end.",
   "benchFail_crashed": "The game stopped on an error {0}",
-  "benchWhat_crashed": "Save the error report that opens, then run it again.",
+  "benchWhat_crashed": "Run it again. If it happens again, save a report.",
   "benchDriverBusy": "Driver still busy ({0} cores in the background): the result may be low. Run it again.",
   "benchPcBusy": "Other programs at {0}% of the processor during the run: run it again",
   "benchHistoryWhen": "Date",

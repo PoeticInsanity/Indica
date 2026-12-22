@@ -1454,7 +1454,7 @@
   "benchFail_exited": "游戏在{0}提前关闭",
   "benchWhat_exited": "请重试并让游戏保持打开，结束时会自动关闭。",
   "benchFail_crashed": "游戏在{0}因错误停止",
-  "benchWhat_crashed": "请保存弹出的错误报告，然后重试。",
+  "benchWhat_crashed": "请重试，若再次发生请保存报告。",
   "benchDriverBusy": "驱动仍在后台占用 {0} 个核心，结果可能偏低。请重试。",
   "benchPcBusy": "测试时其他程序占用了 {0}% 的 CPU，请重试",
   "benchHistoryWhen": "日期",

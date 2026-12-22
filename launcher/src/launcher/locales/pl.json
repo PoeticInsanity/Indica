@@ -1454,7 +1454,7 @@
   "benchFail_exited": "Gra zamknięta {0}, przed końcem",
   "benchWhat_exited": "Ponów próbę i nie zamykaj gry. Zamknie się sama po teście.",
   "benchFail_crashed": "Gra zatrzymała się z powodu błędu {0}",
-  "benchWhat_crashed": "Zapisz raport, który się otworzy, i spróbuj ponownie.",
+  "benchWhat_crashed": "Ponów próbę. Jeśli problem wróci, zapisz raport.",
   "benchDriverBusy": "Sterownik nadal pracuje w tle (rdzenie: {0}). Wynik może być zaniżony. Ponów próbę.",
   "benchPcBusy": "Inne programy zajmowały {0}% procesora. Ponów próbę",
   "benchHistoryWhen": "Data",

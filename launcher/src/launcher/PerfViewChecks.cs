@@ -41,6 +41,18 @@ internal sealed partial class Shell {
         need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
         need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
     }
+    static void PerfStopChecks(string home) {
+        var shell = PerfShell(home,"en");
+        Func<string,string,double?,bool> offered = (kind,cause,seconds) => {
+            var body = new StackPanel();
+            shell.Stopped(body,new BenchRecord { Folder = "stopped", Status = "failed", Failure = kind, FailureCause = cause },
+                new RunDetail { Result = new Benchmark.Result { Failure = kind, FailureCause = cause, FailureSeconds = seconds } });
+            return LogicalAll<Button>(body).Any(b => NameOf(b) == shell.T("reportIssue"));
+        };
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (stops): " + what); };
+        need(offered("crashed",null,null) && offered("frames",null,null) && offered("stalled",null,null) && offered("plugin","flight_position_mismatch",null),"the report offered where the advice asks for one");
+        need(!offered("cancelled",null,null) && !offered("save",null,null) && !offered("plugin","flight_position_mismatch",12),"no report offered where the advice is another");
+    }
     internal static void PerfViewChecks(string home) {
         UiContext();
         bool still = Motion.Still;
@@ -48,7 +60,7 @@ internal sealed partial class Shell {
         int views = 0, texts = 0;
         var wrong = new List<string>();
         try {
-            PerfZoneChecks(home);
+            PerfZoneChecks(home); PerfStopChecks(home);
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));

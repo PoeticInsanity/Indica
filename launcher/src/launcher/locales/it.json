@@ -1454,7 +1454,7 @@
   "benchFail_exited": "Il gioco si è chiuso {0}, prima della fine",
   "benchWhat_exited": "Riavvia e lascia il gioco aperto: si chiude da solo alla fine.",
   "benchFail_crashed": "Il gioco si è fermato con un errore {0}",
-  "benchWhat_crashed": "Salva il rapporto di errore che si apre, poi riavvia.",
+  "benchWhat_crashed": "Riavvia. Se succede di nuovo, salva un rapporto.",
   "benchDriverBusy": "Driver ancora occupato ({0} core in background): la misura può essere bassa. Ripetila.",
   "benchPcBusy": "Altri programmi al {0} % del processore durante la misura: ripetila",
   "benchHistoryWhen": "Data",

@@ -1454,7 +1454,7 @@
   "benchFail_exited": "Le jeu s’est fermé {0}, avant la fin",
   "benchWhat_exited": "Relancez et laissez le jeu ouvert : il se ferme seul à la fin.",
   "benchFail_crashed": "Le jeu s’est arrêté sur une erreur {0}",
-  "benchWhat_crashed": "Enregistrez le rapport d’erreur qui s’ouvre, puis relancez.",
+  "benchWhat_crashed": "Relancez. Si cela revient, enregistrez un rapport.",
   "benchDriverBusy": "Pilote encore occupé ({0} cœurs en arrière-plan) : mesure peut-être basse. Refaites-la.",
   "benchPcBusy": "Autres programmes à {0} % du processeur pendant la mesure : refaites-la",
   "benchHistoryWhen": "Date",

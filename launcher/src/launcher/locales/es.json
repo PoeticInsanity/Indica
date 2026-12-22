@@ -1454,7 +1454,7 @@
   "benchFail_exited": "El juego se cerró {0}, antes del final",
   "benchWhat_exited": "Vuelve a lanzarlo y deja el juego abierto: se cierra solo al final.",
   "benchFail_crashed": "El juego se detuvo por un error {0}",
-  "benchWhat_crashed": "Guarda el informe de error que se abre y vuelve a lanzarlo.",
+  "benchWhat_crashed": "Vuelve a lanzarlo. Si vuelve a pasar, guarda un informe.",
   "benchDriverBusy": "Controlador aún ocupado ({0} núcleos en segundo plano): la medición puede ser baja. Repítela.",
   "benchPcBusy": "Otros programas al {0} % del procesador durante la medición: repítela",
   "benchHistoryWhen": "Fecha",

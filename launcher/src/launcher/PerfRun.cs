@@ -118,7 +118,7 @@ internal sealed partial class Shell {
     }
     void Stopped(StackPanel body,BenchRecord r,RunDetail d) {
         var words = StopOf(d.Result ?? (r.Failure == null ? null : new Benchmark.Result { Failure = r.Failure, FailureCause = r.FailureCause }));
-        body.Children.Add(Warning(words.Title,null,null,null,words.Soft ? "Amber" : "Danger"));
+        body.Children.Add(Warning(words.Title,words.Report ? T("reportIssue") : null,delegate { ShowReport(null,true); },null,words.Soft ? "Amber" : "Danger"));
         var more = new StackPanel { Margin = new Thickness(0,0,0,20) };
         foreach (string line in new[]{ words.Saw, words.What }) if (line != null) { var t = Words(line,14,22,P("Ink"),400,true); t.Margin = new Thickness(0,0,0,4); more.Children.Add(t); }
         var facts = new List<string>();

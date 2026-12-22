@@ -1454,7 +1454,7 @@
   "benchFail_exited": "Das Spiel wurde {0} geschlossen, vor dem Ende",
   "benchWhat_exited": "Starten Sie erneut und lassen Sie das Spiel offen: Es schließt sich am Ende selbst.",
   "benchFail_crashed": "Das Spiel ist {0} mit einem Fehler beendet worden",
-  "benchWhat_crashed": "Speichern Sie den Fehlerbericht, der sich öffnet, und starten Sie erneut.",
+  "benchWhat_crashed": "Starten Sie erneut. Passiert es wieder, speichern Sie einen Bericht.",
   "benchDriverBusy": "Treiber noch beschäftigt ({0} Kerne im Hintergrund): Ergebnis evtl. zu niedrig. Wiederholen Sie die Messung.",
   "benchPcBusy": "Andere Programme bei {0} % des Prozessors während der Messung: Wiederholen Sie sie",
   "benchHistoryWhen": "Datum",

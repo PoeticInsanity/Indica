@@ -8,7 +8,7 @@ using System.Linq;
 namespace Coroq {
 internal sealed class RunStop {
     internal string Title, Saw, What, Code;
-    internal bool Soft;
+    internal bool Soft, Report;
 }
 
 internal sealed partial class Shell {
@@ -139,8 +139,10 @@ internal sealed partial class Shell {
     }
     double NoiseOf(params BenchRecord[] runs) { return runs.All(r => r.Warm) ? BenchHistory.WarmNoise : BenchHistory.ColdNoise; }
 
+    static readonly string[] ReportedStops = { "benchWhat_crashed", "benchWhat_frames", "benchWhat_plugin", "benchWhat_setup", "benchWhat_stalled" };
     RunStop StopOf(Benchmark.Result r) {
         var s = new RunStop();
+        Action<string> what = key => { s.What = T(key); s.Report = ReportedStops.Contains(key); };
         string where = r == null || r.FailureZone <= 0 ? T("benchWhereStart") : T(r.FailureWarm ? "benchWhereWarm" : "benchWhereZone",r.FailureZone);
         string kind = r != null ? r.Failure : null;
         if (r == null || kind == null && r.Overall == null) s.Title = T("benchNoResults");
@@ -149,26 +151,26 @@ internal sealed partial class Shell {
             bool inFlight = r.FailureSeconds.HasValue;
             string stop = Benchmark.StopKind(r.FailureCause,inFlight);
             var words = Benchmark.StopText(r.FailureCause,inFlight);
-            s.Saw = words[0] != null ? T(words[0]) : null; s.What = T(words[1]); s.Code = r.FailureCause;
+            s.Saw = words[0] != null ? T(words[0]) : null; what(words[1]); s.Code = r.FailureCause;
             if (stop == "flight" && r.FailureCause == "camera_not_on_route") { s.Title = T("benchFail_stream",where); s.Saw = null; }
             else if (stop == "flight" && r.FreezeMs.HasValue && r.FreezeMs.Value >= 400) {
                 s.Title = T("benchFail_freeze",where,(r.FreezeMs.Value / 1000).ToString("0.0",locale.Culture),(r.FreezeAt ?? 0).ToString("0",locale.Culture));
-                if (words[1] == "benchAdvice_slow") s.What = T("benchAdvice_freeze");
+                if (words[1] == "benchAdvice_slow") what("benchAdvice_freeze");
             } else s.Title = stop == "setup" ? T("benchFail_setup") : T("benchFail_stop",where);
         }
         else if (kind == "stalled") {
             string detail = new[]{ "pictures", "flight", "transition", "warmup", "world" }.Contains(r.FailureDetail) ? r.FailureDetail : "flight";
-            s.Title = T("benchFail_stalled_" + detail,where); s.What = T("benchWhat_stalled");
+            s.Title = T("benchFail_stalled_" + detail,where); what("benchWhat_stalled");
         }
-        else if (kind == "cancelled") { s.Title = T("benchFail_cancelled"); s.What = T("benchWhat_cancelled"); s.Soft = true; }
-        else if (kind == "waiting") { s.Title = T("benchWaited"); s.Saw = T(Benchmark.WaitWords(r.FailureDetail)); s.What = T("benchWaitAfter"); s.Soft = true; }
-        else if (kind == "frames") { s.Title = T(r.FailureCause == "generated_unknown" ? "benchFail_generated" : "benchFail_frames"); s.What = T("benchWhat_frames"); }
-        else if (kind == "timing") { s.Title = T("benchFail_timing",where); s.What = T("benchWhat_freeze"); }
+        else if (kind == "cancelled") { s.Title = T("benchFail_cancelled"); what("benchWhat_cancelled"); s.Soft = true; }
+        else if (kind == "waiting") { s.Title = T("benchWaited"); s.Saw = T(Benchmark.WaitWords(r.FailureDetail)); what("benchWaitAfter"); s.Soft = true; }
+        else if (kind == "frames") { s.Title = T(r.FailureCause == "generated_unknown" ? "benchFail_generated" : "benchFail_frames"); what("benchWhat_frames"); }
+        else if (kind == "timing") { s.Title = T("benchFail_timing",where); what("benchWhat_freeze"); }
         else if (kind == "hook") {
             string cause = new[]{ "not_loaded", "unsupported", "refused", "taken", "plugin", "silent" }.Contains(r.FailureCause) ? r.FailureCause : "silent";
-            s.Title = T("benchHookFailed"); s.Saw = T("benchHookCause_" + cause); s.What = T("benchHookWhat");
+            s.Title = T("benchHookFailed"); s.Saw = T("benchHookCause_" + cause); what("benchHookWhat");
         }
-        else if (kind == "save" || kind == "exited" || kind == "crashed") { s.Title = T("benchFail_" + kind,where); s.What = T("benchWhat_" + kind); }
+        else if (kind == "save" || kind == "exited" || kind == "crashed") { s.Title = T("benchFail_" + kind,where); what("benchWhat_" + kind); }
         else s.Title = T("benchNoResults");
         return s;
     }
