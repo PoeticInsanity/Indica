@@ -738,7 +738,7 @@ impl DecodedCall {
                     access: r.access,
                 });
             }
-            match actions.copy {
+            match actions.copy.filter(|_| twin_scope::copy_is_read(&twin)) {
                 Some(true) => {
                     self.twins.push((true, at, twin, r.sub));
                     after = twin_read_after(after);
@@ -748,7 +748,7 @@ impl DecodedCall {
                         && twin.plane_if_made().is_none()
                         && crate::submission::descriptor::host::has_registered_depth_plane_uav(r.resource)
                     {
-                        let _ = crate::textures::resource::twin_plane_resource(resource);
+                        crate::textures::resource::make_twin_plane(resource);
                     }
                     self.twins.push((false, at, twin, r.sub));
                     before = twin_written_before(before);

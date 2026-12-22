@@ -3059,12 +3059,7 @@ pub(super) fn make(view: &View, at: D3D12_CPU_DESCRIPTOR_HANDLE) -> Option<(Kept
                 }
             }
             let mut desc = desc.as_ref().map(decode_uav);
-            let twin = crate::textures::resource::twin_resource(resource)
-                .and_then(|twin| Some((twin, make_twin_uav(twin, desc.as_ref())?)))
-                .or_else(|| {
-                    let twin = crate::textures::resource::twin_plane_resource(resource)?;
-                    Some((twin, make_twin_uav(twin, desc.as_ref())?))
-                });
+            let twin = crate::textures::resource::twin_view(resource, |twin| make_twin_uav(twin, desc.as_ref()));
             let texture = match twin {
                 Some((twin, view)) => {
                     desc = Some(view);

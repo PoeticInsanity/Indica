@@ -405,11 +405,84 @@ pub(crate) struct Twin {
     pub(crate) through: Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource>,
     plane: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     plane_desc: Option<ResourceDesc>,
-    #[cfg(feature = "diagnostics")]
-    asked: [std::sync::atomic::AtomicBool; 2],
+    views: TwinViews,
+}
+
+#[derive(Default)]
+pub(crate) struct TwinViews {
+    colour: std::sync::atomic::AtomicBool,
+    plane: std::sync::atomic::AtomicBool,
+    copies_before: std::sync::atomic::AtomicU32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TwinCopy {
+    Wanted,
+    LastForNoView,
+    ForNoView,
+}
+
+impl TwinViews {
+    const COPIES_FOR_NO_VIEW: u32 = 256;
+
+    pub(crate) fn next_copy(&self) -> TwinCopy {
+        use std::sync::atomic::Ordering::Relaxed;
+        if self.colour.load(Relaxed) || self.plane.load(Relaxed) {
+            return TwinCopy::Wanted;
+        }
+        if self.copies_before.load(Relaxed) >= Self::COPIES_FOR_NO_VIEW {
+            return TwinCopy::ForNoView;
+        }
+        match self.copies_before.fetch_add(1, Relaxed) + 1 {
+            Self::COPIES_FOR_NO_VIEW => TwinCopy::LastForNoView,
+            _ => TwinCopy::Wanted,
+        }
+    }
+}
+
+#[cfg(test)]
+mod twin_view_tests {
+    use super::{TwinCopy, TwinViews};
+    use std::sync::atomic::Ordering::Relaxed;
+
+    #[test]
+    fn a_twin_is_copied_until_enough_copies_went_by_without_a_view() {
+        let views = TwinViews::default();
+        for _ in 1..TwinViews::COPIES_FOR_NO_VIEW {
+            assert_eq!(views.next_copy(), TwinCopy::Wanted);
+        }
+        assert_eq!(views.next_copy(), TwinCopy::LastForNoView);
+        for _ in 0..1000 {
+            assert_eq!(views.next_copy(), TwinCopy::ForNoView);
+        }
+    }
+
+    #[test]
+    fn a_view_of_either_plane_brings_the_copies_back_for_good() {
+        for plane in [false, true] {
+            let views = TwinViews::default();
+            for _ in 0..2 * TwinViews::COPIES_FOR_NO_VIEW {
+                views.next_copy();
+            }
+            assert_eq!(views.next_copy(), TwinCopy::ForNoView);
+            if plane { &views.plane } else { &views.colour }.store(true, Relaxed);
+            for _ in 0..2 * TwinViews::COPIES_FOR_NO_VIEW {
+                assert_eq!(views.next_copy(), TwinCopy::Wanted);
+            }
+        }
+    }
 }
 
 impl Twin {
+    pub(crate) fn views(&self) -> &TwinViews {
+        &self.views
+    }
+
+    pub(crate) fn bytes(&self) -> u64 {
+        let through = self.through.as_ref().map_or(0, |buffer| unsafe { buffer.GetDesc() }.Width.next_multiple_of(KIB_64));
+        self.colour.bytes + self.plane_if_made().map_or(0, |plane| plane.bytes) + through
+    }
+
     pub(crate) fn has_plane(&self) -> bool {
         self.plane_desc.is_some()
     }
@@ -467,32 +540,29 @@ pub(crate) static TWINS: [std::sync::atomic::AtomicU64; 4] =
 pub(crate) static PLANES: [std::sync::atomic::AtomicU64; 2] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
-pub(crate) fn twin_resource<'a>(
+pub(crate) fn twin_view<'a, V>(
     this: This,
-) -> Option<&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
-    if this.is_null() {
-        return None;
-    }
-    let (_, twin) = hosted(this, true)?;
-    #[cfg(feature = "diagnostics")]
-    if let Some(t) = &twin {
-        t.asked[0].store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    twin.map(|t| unsafe { &*std::ptr::from_ref(&t.colour.texture) })
-}
-
-pub(crate) fn twin_plane_resource<'a>(
-    this: This,
-) -> Option<&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+    view: impl Fn(&windows::Win32::Graphics::Direct3D12::ID3D12Resource) -> Option<V>,
+) -> Option<(&'a windows::Win32::Graphics::Direct3D12::ID3D12Resource, V)> {
     if this.is_null() {
         return None;
     }
     let (_, twin) = hosted(this, true)?;
     let twin = twin?;
-    let plane = twin.plane_or_make()?;
-    #[cfg(feature = "diagnostics")]
-    twin.asked[1].store(true, std::sync::atomic::Ordering::Relaxed);
-    Some(unsafe { &*std::ptr::from_ref(&plane.texture) })
+    let of = |texture: &HostTexture, viewed: &std::sync::atomic::AtomicBool| {
+        let view = view(&texture.texture)?;
+        viewed.store(true, std::sync::atomic::Ordering::Relaxed);
+        Some((unsafe { &*std::ptr::from_ref(&texture.texture) }, view))
+    };
+    of(&twin.colour, &twin.views.colour).or_else(|| of(twin.plane_or_make()?, &twin.views.plane))
+}
+
+pub(crate) fn make_twin_plane(this: This) {
+    if let Some((_, Some(twin))) = (!this.is_null()).then(|| hosted(this, true)).flatten()
+        && twin.plane_or_make().is_some()
+    {
+        twin.views.plane.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn twin_plane_format(format: u32) -> Option<u32> {
@@ -586,8 +656,7 @@ fn twin_texture(
         through,
         plane: std::sync::OnceLock::new(),
         plane_desc: plane_format.map(|format| ResourceDesc { format, ..d }),
-        #[cfg(feature = "diagnostics")]
-        asked: Default::default(),
+        views: TwinViews::default(),
     }))
 }
 
@@ -2059,18 +2128,18 @@ pub(crate) fn census() -> Census {
                     let mut all_bytes = t.colour.bytes;
                     c.twins[0] += 1;
                     c.twins[1] += t.colour.bytes;
-                    let colour_asked = t.asked[0].load(Relaxed);
-                    if colour_asked {
+                    let colour_viewed = t.views.colour.load(Relaxed);
+                    if colour_viewed {
                         c.twins[6] += 1;
                         c.twins[7] += t.colour.bytes;
                     }
-                    let mut plane_asked = false;
+                    let mut plane_viewed = false;
                     if let Some(p) = t.plane_if_made() {
                         all_bytes += p.bytes;
                         c.twins[2] += 1;
                         c.twins[3] += p.bytes;
-                        plane_asked = t.asked[1].load(Relaxed);
-                        if plane_asked {
+                        plane_viewed = t.views.plane.load(Relaxed);
+                        if plane_viewed {
                             c.twins[8] += 1;
                             c.twins[9] += p.bytes;
                         }
@@ -2081,7 +2150,7 @@ pub(crate) fn census() -> Census {
                         c.twins[4] += 1;
                         c.twins[5] += bytes;
                     }
-                    if !colour_asked && !plane_asked {
+                    if !colour_viewed && !plane_viewed {
                         c.twins[10] += 1;
                         c.twins[11] += all_bytes;
                     }
@@ -3975,8 +4044,7 @@ impl Twin {
             plane_desc: None,
             through: None,
             colour,
-            #[cfg(feature = "diagnostics")]
-            asked: [const { std::sync::atomic::AtomicBool::new(false) }; 2],
+            views: TwinViews::default(),
         };
         TWINS[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         twin

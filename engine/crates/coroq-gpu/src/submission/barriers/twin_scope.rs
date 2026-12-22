@@ -34,6 +34,38 @@ fn scoped_of(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+fn viewed_only() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = scoped_of(std::env::var("COROQ_TWIN_VIEWED_ONLY").ok().as_deref());
+        tracing::info!(
+            "depth twins: a twin no shader has a view of {} (COROQ_TWIN_VIEWED_ONLY={})",
+            if on { "is no longer copied after its first copies" } else { "is copied like the others" },
+            u8::from(on)
+        );
+        on
+    })
+}
+
+pub(crate) fn copy_is_read(twin: &crate::textures::resource::Twin) -> bool {
+    use crate::textures::resource::TwinCopy;
+    if !viewed_only() {
+        return true;
+    }
+    match twin.views().next_copy() {
+        TwinCopy::Wanted => true,
+        TwinCopy::LastForNoView => {
+            UNVIEWED[0].fetch_add(1, Relaxed);
+            UNVIEWED[1].fetch_add(twin.bytes(), Relaxed);
+            true
+        }
+        TwinCopy::ForNoView => {
+            seen(Seen::LeftUnviewed);
+            false
+        }
+    }
+}
+
 pub(crate) fn touches_twin(layout: u32) -> bool {
     matches!(
         layout,
@@ -268,9 +300,11 @@ pub(crate) enum Seen {
     LeftDiscard = 3,
     LeftEqual = 4,
     Strip = 5,
+    LeftUnviewed = 6,
 }
 
-static COUNT: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static COUNT: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+static UNVIEWED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 pub(crate) fn seen(what: Seen) {
     COUNT[what as usize].fetch_add(1, Relaxed);
@@ -281,12 +315,14 @@ pub(crate) fn second() {
     if SECONDS.fetch_add(1, Relaxed) % 60 != 59 {
         return;
     }
-    let c: [u64; 6] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
+    let c: [u64; 7] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
+    let [unviewed, unviewed_bytes] = [0, 1].map(|i| UNVIEWED[i].load(Relaxed));
     tracing::info!(
         "depth twins (COROQ_TWIN_SCOPED={}), since the start: global barriers for title \
          entries on depth textures with a twin {} recorded, {} left out (no layout with unordered \
          access); copies between a depth texture and its twin {} made, {} left out for a \
-         discard, {} left out as the list made the pair equal already, {} trimmed to a strip",
+         discard, {} left out as the list made the pair equal already, {} trimmed to a strip, {} left out as no \
+         shader has a view of the twin ({unviewed} such twins, {} MB)",
         u8::from(on()),
         c[Seen::Global as usize],
         c[Seen::GlobalLeft as usize],
@@ -294,6 +330,8 @@ pub(crate) fn second() {
         c[Seen::LeftDiscard as usize],
         c[Seen::LeftEqual as usize],
         c[Seen::Strip as usize],
+        c[Seen::LeftUnviewed as usize],
+        unviewed_bytes >> 20,
     );
 }
 

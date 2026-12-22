@@ -982,8 +982,6 @@ impl LegacyOperand {
             return crate::textures::resource::buffer_bytes(resource).is_none().then_some(Self::Global);
         };
         if uav && let Some(twin) = twin {
-            #[cfg(feature = "diagnostics")]
-            let _ = crate::textures::resource::twin_resource(resource);
             return Some(Self::Twin(twin));
         }
         Some(if copy.rest().is_some() {
