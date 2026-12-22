@@ -10,7 +10,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 
-use super::describe::{Place, is_code, readable_from};
+use super::describe::{Place, is_code, module_of, readable_from};
 
 pub(crate) const MAX_FRAMES: usize = 64;
 const MOST_GUESSES: usize = 24;
@@ -111,8 +111,9 @@ impl Walk {
         let function = unsafe { RtlLookupFunctionEntry(c.Rip, &mut base, null_mut()) };
         if function.is_null() {
             let top = word_in(&self.readable, sp).ok_or(End::Unreadable(at, sp))?;
+            let returns = || is_code(top as usize) && (follows_a_call(top) || module_of(c.Rip as usize).is_some());
             match (at, is_code(c.Rip as usize)) {
-                (0, true) if is_code(top as usize) || is_a_return(c.Rip) => {}
+                (0, true) if returns() || is_a_return(c.Rip) => {}
                 (0, false) if follows_a_call(top) => {}
                 (_, true) => return Err(End::Untold(at)),
                 (0, false) => return Err(End::NoCaller(top)),
@@ -622,8 +623,11 @@ mod tests {
         (leaf.rip, leaf.rsp) = (leaf.code.at(NOT_IN_TABLE), 9);
         leaf.rbp = leaf.slot(12);
         assert_eq!((leaf.walked().frames.len(), leaf.walked().end), (2, End::Start));
-        leaf.words[9] = 3;
-        assert_eq!((leaf.walked().frames.len(), leaf.walked().end), (1, End::Untold(0)));
+        for top in [3, leaf.code.at(NO_CALL)] {
+            leaf.words[9] = top;
+            assert_eq!((leaf.walked().frames.len(), leaf.walked().end), (1, End::Untold(0)));
+            assert!(!leaf.walked().damaged());
+        }
     }
 
     #[test]
