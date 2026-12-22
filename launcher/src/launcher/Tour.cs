@@ -34,7 +34,8 @@ internal sealed partial class Shell {
     internal FrameworkElement tourBubble;
     GameEntry tourGame;
     bool tourMini;
-    string tourWasTab, tourWasSection;
+    string tourWasTab, tourWasSection, tourWasPlace;
+    GameEntry tourWasGame;
     int tourWasPage;
     Rect tourArea = Rect.Empty;
     Grid tourRoot;
@@ -46,13 +47,11 @@ internal sealed partial class Shell {
         tourGame = mini ? current : Library.Recent(prefs.library) ?? prefs.library.OrderByDescending(g => g.added).FirstOrDefault();
         var game = tourGame;
         var steps = new List<TourStep>();
-        Action library = delegate { query = ""; if (search != null) search.Text = ""; Go("library"); };
+        Action library = delegate { Go("library"); };
         Action overview = delegate { detailsTab = "overview"; if (page != "details" || current != game) Go("details",game); else RenderPage(false); };
         Action stay = delegate {};
-        if (!mini) {
-            steps.Add(Step("add",() => T("addGames"),library,() => Registered("add")));
-            if (game != null) steps.Add(Step("play",() => T("play"),overview,() => Registered("play"),true));
-        }
+        if (!mini && game == null) steps.Add(Step("add",() => T("addGames"),library,() => Registered("add")));
+        if (!mini && game != null) steps.Add(Step("play",() => T("play"),overview,() => Registered("play"),true));
         if (game != null) {
             steps.Add(Step("graphics",() => T("gameSettings"),overview,() => NamedIn(detailsSwitch,T("gameSettings")),true));
             var bench = Step("bench",() => T("gameTabPerformance"),overview,() => NamedIn(detailsSwitch,T("gameTabPerformance")),true);
@@ -98,12 +97,13 @@ internal sealed partial class Shell {
 
     internal void StartTour(int at,bool mini = false) {
         if (overlay == null || Locked || (mini && (page != "details" || current == null))) return;
+        bool again = tour != null;
         CloseTour(false);
         if (gameTourWait != null) { gameTourWait.Stop(); gameTourWait = null; }
         var steps = TourSteps(mini);
         if (steps.Count == 0) return;
         tourMini = mini; tourSteps = steps;
-        tourWasTab = detailsTab; tourWasPage = gamePage; tourWasSection = section;
+        if (!again) { tourWasTab = detailsTab; tourWasPage = gamePage; tourWasSection = section; tourWasPlace = page; tourWasGame = page == "details" ? current : null; }
         tourAt = Math.Max(0,Math.Min(at,tourSteps.Count - 1));
         tour = new Grid { Background = Brushes.Transparent };
         var full = new RectangleGeometry(new Rect(0,0,10000,10000));
@@ -228,8 +228,7 @@ internal sealed partial class Shell {
         for (int i = 1; i < buttons.Children.Count; i++) ((FrameworkElement)buttons.Children[i]).Margin = new Thickness(8,0,0,0);
         DockPanel.SetDock(buttons,Dock.Right); foot.Children.Add(buttons);
         var marks = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        for (int i = 0; i < count; i++)
-            marks.Children.Add(new Border { Width = i == tourAt ? 16 : 6, Height = 6, CornerRadius = Theme.RoundFit("dot",6,6), Margin = new Thickness(0,0,5,0), Background = i == tourAt ? P("Accent") : P("EdgeStrong") });
+        for (int i = 0; i < count; i++) { var mark = Dot(P(i == tourAt ? "Accent" : "EdgeStrong")); mark.Margin = new Thickness(0,0,6,0); marks.Children.Add(mark); }
         foot.Children.Add(marks);
         body.Children.Add(foot);
         var card = Floating("dialog",new Border { Padding = new Thickness(26,24,24,22), Child = body },48);
@@ -258,8 +257,8 @@ internal sealed partial class Shell {
         TourSeen(prefs,tourMini,finished || tourAt >= tourSteps.Count - 1,tourSteps.Any(s => s.OnGame));
         Guard(Persist);
         detailsTab = tourWasTab ?? "overview"; gamePage = tourWasPage; section = tourWasSection ?? "general";
-        if (tourMini) { if (page == "details") RenderPage(false); }
-        else if (page != "library") Go("library");
+        if (page == tourWasPlace && (page != "details" || current == tourWasGame)) RenderPage(false);
+        else Go(tourWasPlace,tourWasGame);
         Keyboard.Focus(stage);
     }
     internal static void TourSeen(Preferences p,bool mini,bool finished,bool showedGame) {
@@ -331,7 +330,7 @@ internal sealed partial class Shell {
         var pad = Text(T("keyPad"),13,P("Muted")); pad.Margin = new Thickness(0,8,0,4); card.Children.Add(pad);
     }
 
-    static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5","tour-6",
+    static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5",
         "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi",
         "optimize","optimize-done","reco-image","reco-upscaling","reco-rt"};
     void UxShot(string shot) {

@@ -18,7 +18,7 @@ internal sealed partial class Shell {
         Motion.Still = true;
         var problems = new List<string>();
         Action<bool,string> need = (ok,what) => { if (!ok) problems.Add(what); };
-        var full = new List<string>{"add","play","graphics","bench","help","news"};
+        var full = new List<string>{"play","graphics","bench","help","news"};
         var empty = new List<string>{"add","help","news"};
         var mini = new List<string>{"graphics","bench"};
         var sizes = new[]{ new Size(1440,900), new Size(1152,720), new Size(960,600), new Size(1024,768), new Size(819,614), new Size(682,512) };
@@ -74,9 +74,8 @@ internal sealed partial class Shell {
                 var shell = new Shell(home,p,true);
                 Demo.Fill(p);
                 shell.view = sizes[0]; shell.Draw();
-                shell.StartTour(full.IndexOf("add"));
                 Motion.Still = false;
-                try { shell.TourMove(1); } finally { Motion.Still = true; }
+                try { shell.StartTour(0); } finally { Motion.Still = true; }
                 var page = shell.stage.Children.Count > 0 ? shell.stage.Children[0] as FrameworkElement : null;
                 var slide = page == null ? null : page.RenderTransform as TranslateTransform;
                 need(shell.page == "details" && page != null && (slide == null || slide.Y == 0) && page.Opacity == 1,"the game's page opened by the tour slides in (its ring would be measured off its place)");
@@ -127,10 +126,14 @@ internal sealed partial class Shell {
             shown.view = sizes[0]; shown.Draw();
             shown.detailsTab = "overview"; shown.section = "general";
             shown.StartTour(0);
-            need(shown.tourSteps != null && shown.tourSteps[0].Key == "add","the launcher's tour does not start with Add games");
+            need(shown.tourSteps != null && shown.tourSteps[0].Key == "play","the launcher's tour does not start with Play");
             if (shown.tourSteps != null) { shown.StartTour(shown.tourSteps.FindIndex(x => x.Key == "bench")); shown.CloseTour(true); }
             need(u.tour == TourVersion && u.tourGame == TourGameVersion && shown.page == "library" && shown.detailsTab == "overview" && shown.section == "general",
                 "the launcher's tour left: tour " + u.tour + ", game page's " + u.tourGame + ", page " + shown.page + ", view " + shown.detailsTab + ", section " + shown.section);
+            var played = u.library[0];
+            shown.Go("details",played); shown.OpenTab(played,"saves");
+            shown.StartTour(0); shown.CloseTour(true);
+            need(shown.page == "details" && shown.current == played && shown.detailsTab == "saves","the tour does not end where it began: " + shown.page + ", " + shown.detailsTab);
 
             foreach (string code in Locale.Codes) {
                 var locale = new Locale(code,code);
