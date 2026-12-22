@@ -58,6 +58,8 @@ internal sealed partial class Shell {
                             RingOn(shell,b,size,at,need);
                             var bubble = new Rect(shell.tourBubble.Margin.Left,shell.tourBubble.Margin.Top,shell.tourBubble.ActualWidth,shell.tourBubble.ActualHeight);
                             need(bubble.Width > 0 && bubble.Left >= 0 && bubble.Top >= 0 && bubble.Right <= size.Width + 0.5 && bubble.Bottom <= size.Height + 0.5,at + ": the bubble out of the window " + bubble);
+                            var marks = Below<StackPanel>(shell.tourBubble).FirstOrDefault(s => s.Children.Count == shell.tourSteps.Count && s.Children.OfType<Border>().Count() == s.Children.Count);
+                            need(marks != null && marks.Children.OfType<Border>().Sum(m => m.ActualWidth + m.Margin.Right) <= marks.ActualWidth + 0.5,at + ": the marks of the steps cut");
                             var covered = bubble; covered.Intersect(b);
                             double share = covered.IsEmpty ? 0 : covered.Width * covered.Height / (b.Width * b.Height);
                             need(share <= (roomy ? 0.1 : 0.5),at + ": the bubble over the element (" + share.ToString("P0") + ")");
