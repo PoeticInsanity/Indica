@@ -34,7 +34,7 @@ Les lignes suivantes apparaissent quand **HDR** n'est pas désactivé :
 | **Blanc de l'interface** | La luminosité du HUD et des menus. | 80 à 500 nits | 200 nits, comme sur la console | tout de suite |
 | **Niveau de noir** | Le noir annoncé au jeu. Écran : celui que donne Windows. | Écran, 0,0001 à 0,1 nit | Écran | prochain lancement |
 | **Dolby Vision** | Demande l'option « Utiliser le mode Dolby Vision » de Windows. Auto retire les métadonnées HDR10 du jeu tant que Windows envoie du Dolby Vision. | Désactivé, Activé, Auto | Auto | prochain lancement |
-| **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une session Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Maintien Dolby Vision** | Expérimental. Garde Windows aux commandes de l'affichage pendant une partie en Dolby Vision, grâce à une fenêtre d'un pixel. Peut ajouter un peu de latence. | Désactivé, Activé | Désactivé | prochain lancement |
 
 ## Rendu HDR du jeu
 

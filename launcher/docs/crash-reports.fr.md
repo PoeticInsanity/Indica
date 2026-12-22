@@ -14,7 +14,7 @@ Tout est dans `%APPDATA%\Coroq` : **Aide**, puis **Ouvrir** sous **Journaux**.
 | --- | --- |
 | `session.log` | la sortie du moteur pendant la dernière partie |
 | `session-previous.log` | la même, pour la partie d'avant |
-| `engine.log`, `engine.*.log` | le journal propre du moteur, et ses quatre sessions précédentes |
+| `engine.log`, `engine.*.log` | le journal propre du moteur, et ceux des quatre parties précédentes |
 | `launcher.log` | le lanceur : ses démarrages, les jeux lancés, ce qu'il a changé |
 | `precompile.log`, `precompile-engine.log` | les shaders : ce qui a été préparé, et les messages du moteur |
 | `crash-<date>.txt` | le rapport de plantage du moteur, un par arrêt anormal |
@@ -126,13 +126,13 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 
 | Élément | Contenu |
 | --- | --- |
-| **Journal du moteur** | les journaux de la dernière session et de la précédente |
+| **Journal du moteur** | les journaux de la dernière partie et de la précédente |
 | **Dernière mesure du benchmark** | les journaux du benchmark et les résultats |
 | **Journaux de plantage** | les rapports de plantage trouvés |
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
-| **Journal du lanceur** | démarrages du lanceur, sessions et profil moteur utilisé |
+| **Journal du lanceur** | démarrages du lanceur, parties et profil moteur utilisé |
 | **Export du moniteur de performances** | le dernier CSV enregistré depuis le moniteur |
-| **Résumé du système** | GPU, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
+| **Résumé du système** | carte graphique, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 

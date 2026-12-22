@@ -4,7 +4,7 @@
 
 Connecter un client d’IA à Coroq avec `coroq-cli mcp` : ce que fait le serveur, ses outils, et ce que le joueur garde.
 
-**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-cest) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de séance](#exemple-de-séance)
+**Sur cette page :** [Utilisation](#utilisation) · [Ce que c’est](#ce-que-cest) · [Installer](#installer) · [Ce que le joueur garde](#ce-que-le-joueur-garde) · [Outils](#outils) · [Tâches longues](#tâches-longues) · [Images](#images) · [Ressources et prompts](#ressources-et-prompts) · [Erreurs](#erreurs) · [Exemple de session](#exemple-de-session)
 
 English: [mcp.md](mcp.md)
 
@@ -142,12 +142,12 @@ Les garde-fous sont dans le lanceur, pas dans le client d’IA. La confirmation 
 - Activé par défaut, coupé avec l’interrupteur. Sans Autoriser les agents IA, toute tâche et toute lecture sont refusées
   (`agent_disabled`) ; seuls le schéma et la version répondent.
 - **Ce que les agents peuvent faire**, famille par famille (Paramètres › Agents IA) : lectures ; changements de paramètres
-  (les touches comprises) ; préparation des shaders (et vidage du cache) ; bancs ; lancement et arrêt du jeu ;
+  (les touches comprises) ; préparation des shaders (et vidage du cache) ; benchmarks ; lancement et arrêt du jeu ;
   sauvegardes ; mods ; captures montrées à l’agent. Tout est activé par défaut sauf les captures. Une famille coupée est
   refusée avant toute question (`permission_off`, code 6) : le dire au joueur et s’arrêter.
 - **Lire sans demander à chaque fois** (activé par défaut). Coupé, chaque lecture interroge aussi le joueur.
 - **Temps pour répondre** : 60, 120 (le défaut), 180 ou 300 s.
-- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un banc, des
+- Avant chaque tâche et chaque changement, Coroq demande au joueur dans son propre dialogue : un benchmark, des
   shaders à préparer, le lancement du jeu, son arrêt, un changement ou une remise à zéro des paramètres, le conseil appliqué, une
   restauration des paramètres, un profil enregistré, remplacé ou supprimé, une copie des sauvegardes ou une
   restauration, un mod activé ou désactivé, le cache de shaders vidé, les touches importées. Le dialogue montre le jeu,
@@ -206,20 +206,20 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 | `profile_apply_to_game` | Écrit un profil dans les paramètres propres du jeu après une sauvegarde. | tâche | oui |
 | `profile_restore_game` | Remet les paramètres d’avant le profil (dernière sauvegarde). | tâche | oui |
 | `prep_start` | Prépare les shaders d’un jeu (`essential` ou `complete`). | tâche | oui |
-| `bench_plan` | Le plan d’un banc sans le jouer : parties, combinaisons ignorées avec leur raison, minutes. Une combinaison que les paramètres de la base rendent impossible (`taa` à 0 avec DLSS ou FSR) est ignorée avec une raison qui nomme la valeur de la base et le `set` qui permet de la mesurer. | lecture | non |
-| `bench_start` | Lance un banc. | tâche | oui |
+| `bench_plan` | Le plan d’un benchmark sans le jouer : parties, combinaisons ignorées avec leur raison, minutes. Une combinaison que les paramètres de la base rendent impossible (`taa` à 0 avec DLSS ou FSR) est ignorée avec une raison qui nomme la valeur de la base et le `set` qui permet de la mesurer. | lecture | non |
+| `bench_start` | Lance un benchmark. | tâche | oui |
 | `job_status` | L’état d’une tâche, son étape, son code et sa raison, avec ses derniers événements. | lecture | non |
 | `job_wait` | Attend les prochains événements d’une tâche, 50 s au plus. | lecture | non |
 | `job_stop` | Arrête la tâche en cours de cette session ; son jeu se termine comme avec Échap. | écriture | non |
-| `list_results` | Les résultats des bancs, du plus récent au plus ancien, avec leurs marques et `zones` (chaque zone parcourue : `zone`, `fps`, `low1`, `over100`, `worst`). Les identifiants sont `run:<yyyyMMdd-HHmmss>[-<suffixe>]`, le suffixe jusqu’à 32 lettres minuscules et chiffres (les 32 chiffres hexadécimaux d’un passage lancé depuis la fenêtre). | lecture | non |
+| `list_results` | Les résultats des benchmarks, du plus récent au plus ancien, avec leurs marques et `zones` (chaque zone parcourue : `zone`, `fps`, `low1`, `over100`, `worst`). Les identifiants sont `run:<yyyyMMdd-HHmmss>[-<suffixe>]`, le suffixe jusqu’à 32 lettres minuscules et chiffres (les 32 chiffres hexadécimaux d’un passage lancé depuis la fenêtre). | lecture | non |
 | `get_result` | Les résultats d’un passage, les paramètres appliqués, les marques, les pipelines et captures comptés. | lecture | non |
 | `compare_results` | Deux passages comparés ; refusé s’ils ne sont pas comparables ; une différence seulement au-delà du bruit connu. | lecture | non |
 | `get_frames` | Les temps d’image d’un passage par tranches, les saccades, les fréquences ; images paginées avec `offset` et `limit`. Chaque liste compte 500 éléments au plus par défaut (`most`, de 10 à 3000) : tranches fusionnées en tranches plus larges (`step_ms` en donne la largeur), saccades, fréquences et sonde coupées, le nombre d’éléments laissés de côté dans `truncated`. | lecture | non |
 | `list_shots` | Les captures d’un passage : nom, zone, heure, point. | lecture | non |
 | `get_shot` | Une capture en image. | lecture | voir Images |
 | `compare_shots` | Les captures de deux passages appariées, en images. | lecture | voir Images |
-| `list_sessions` | Les séances mesurées (« Mesurer ce jeu »). | lecture | non |
-| `get_session` | Les chiffres d’une séance mesurée, par minute. | lecture | non |
+| `list_sessions` | Les parties mesurées (« Mesurer cette partie »). | lecture | non |
+| `get_session` | Les chiffres d’une partie mesurée, par minute. | lecture | non |
 | `get_live_stats` | Pendant qu’un jeu tourne : images par seconde affichées et rendues, temps d’image, 1 % bas, ce qui limite, VRAM utilisée et budget, compilation des shaders, chaîne d’upscaling (`coroq-cli live`). Sinon code 3 `game_not_running`. | lecture | non |
 | `launch_game` | Lance un jeu pour le joueur (une tâche : suivez-la avec `job_wait` ; elle finit quand le jeu finit). `profile` facultatif. | tâche | oui |
 | `stop_game` | Arrête le jeu en cours, comme Échap puis Quitter. | écriture | oui |
@@ -381,7 +381,7 @@ utilisent les codes JSON-RPC : -32700 (erreur d’analyse), -32600 (requête inv
 -32602 (outil inconnu ou paramètres invalides), -32603 (le lanceur n’a pas pu être exécuté), -32002 (ressource
 introuvable), -32003 (capture refusée).
 
-## Exemple de séance
+## Exemple de session
 
 1. `get_status` avec `game: 1` : vérifier que les shaders sont `ready`, que `prep_incomplete` est faux et que les
    écrans d’accueil sont passés. Sinon `prep_start`, puis `job_wait`.

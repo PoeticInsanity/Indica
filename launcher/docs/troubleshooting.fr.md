@@ -13,7 +13,7 @@ Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé d
 **La carte graphique a été retirée par le pilote.** Le pilote a retiré la carte au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
 Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gpu.device-lost` dit la même chose.
 
-1. Rejouez. La session qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
+1. Rejouez. La partie qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
 2. Si le jeu s'arrête encore, enregistrez le rapport depuis cette fenêtre : voir [Signaler un problème](crash-reports.fr.md#signaler-un-problème). Son résumé du système contient les événements de Windows autour de la perte.
 3. Si la vérification du PC dit que le pilote est ancien, mettez-le à jour. Sur une carte NVIDIA, **Réparer** aide aussi : voir [Pilote graphique](#pilote-graphique).
 
@@ -22,7 +22,7 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 
 ## Le jeu s'arrête dans le pilote NVIDIA
 
-La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est éteinte. Cela peut arriver pendant que le pilote recompile des shaders en arrière-plan, en pleine partie. Avec la génération d'images allumée, la fenêtre conseille d'abord une session sans elle.
+La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est désactivée. Cela peut arriver pendant que le pilote recompile des shaders en arrière-plan, en pleine partie. Avec la génération d'images activée, la fenêtre conseille d'abord une partie sans elle.
 
 1. Mettez le pilote à jour : voir [Pilote graphique](#pilote-graphique).
 2. Si cela se reproduit, activez le **Mode développeur** dans Windows. **Ouvrir les paramètres de Windows**, dans la même fenêtre, ouvre la bonne page ; à la main, cherchez « développeur » dans les Paramètres de Windows.
@@ -96,7 +96,7 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 | Cause | Que faire |
 | --- | --- |
 | Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
-| « GPU incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
+| « Carte graphique incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
 
 ## La préparation des shaders s'arrête
 

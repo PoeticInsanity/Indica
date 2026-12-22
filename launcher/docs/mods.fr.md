@@ -92,7 +92,7 @@ L'onglet **Mods** de la page d'un jeu est celui de ce jeu :
   - **Non chargé la dernière fois**, avec la raison en mots simples ; la ligne du moteur s'affiche en la survolant ([section 4](#4-journaux-et-un-mod-qui-plante)).
   - **Sans doute en conflit avec un autre script hook** : au moins deux script hooks étaient chargés, et le `shvi.log` à côté de celui-ci, écrit pendant cette partie, dit qu'il n'a pas pris la main sur le jeu.
 - **Liste propre à ce jeu** : désactivé, l'onglet montre et change la liste commune ; activé, il ne change que la liste de ce jeu.
-- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la session suivante.
+- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la suivante.
 - **Mods retirés**, en bas, quand il y en a : les mods retirés vont dans `mods\removed` et ne sont jamais effacés sans question. **Remettre** en rend un ; **Supprimer…** redemande avant de l'effacer. Ajouter un fichier dont le nom existe déjà pose d'abord une question, et l'ancien fichier rejoint les retirés.
 - **Guide des mods** : ce fichier.
 

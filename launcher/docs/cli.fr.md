@@ -3,7 +3,7 @@
 `Docs / Ligne de commande / coroq-cli`
 
 `coroq-cli.exe`, à côté de `Coroq.exe` dans le paquet, exécute le travail du lanceur sans sa fenêtre : la même
-bibliothèque, les mêmes shaders, les mêmes jeux et le même banc, avec une sortie en texte ou en JSON et un code de sortie
+bibliothèque, les mêmes shaders, les mêmes jeux et le même benchmark, avec une sortie en texte ou en JSON et un code de sortie
 sur lequel un script peut compter.
 
 English: [cli.md](cli.md)
@@ -28,7 +28,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 
 - **Un seul moteur sur la carte à la fois.** Une commande qui démarre un moteur (`prepare`, `warmup`, `launch`, `bench`,
   `settings apply`) est refusée (code 4) tant qu’un moteur tourne ou que la fenêtre du lanceur est occupée par un jeu, ses
-  shaders ou un banc. Une fenêtre au repos s’efface devant la tâche d’un agent IA, comme pour Steam, et se rouvre à
+  shaders ou un benchmark. Une fenêtre au repos s’efface devant la tâche d’un agent IA, comme pour Steam, et se rouvre à
   la fin.
 - **Les lectures n’ont pas besoin de verrou.** `list`, `config`, `status`, `schema`, `changelog`, `version`, `settings` (catalogue, `get`, `validate`),
   `profile`, `results`, `sessions`, `shots`, `live`, `recommend`, `vram`, `doctor`, `crash`, `logs`, `saves list`, `mods list`,
@@ -54,7 +54,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli prepare <game> [--level essential\|complete] [--console C] [--json]` | Prépare les shaders du jeu. |
 | `coroq-cli warmup <game> [--console C] [--json]` | Prépare tous les shaders du jeu, comme le lanceur : sur une installation neuve, la passe cachée les lit d’abord, puis vient l’Essentiel, puis le reste. |
 | `coroq-cli launch <game> [--profile P] [--console C] [--json]` | Lance le jeu et attend sa fin. |
-| `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | Le banc intégré : toutes les zones, ou celles données ; `--warm` les survole d’abord une fois, sans mesure. |
+| `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | Le benchmark intégré : toutes les zones, ou celles données ; `--warm` les survole d’abord une fois, sans mesure. |
 | `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | Un passage court pour chaque valeur d’un paramètre, comparé à la référence (voir [Balayage](#balayage-quels-paramètres-changent-les-performances)). |
 | `coroq-cli bench <game> [--set k=v]... [--matrix M \| --matrix-file -] [options] [--json]` | Une matrice de paramètres (voir [Matrice](#matrice-plusieurs-paramètres-dans-une-tâche)) ; `--matrix-file -` la lit sur l’entrée standard. |
 | `coroq-cli settings [--scope graphics\|title\|all] [--json]` | Le catalogue des paramètres : clés, valeurs, défaut, moment où chacun s’applique, variable qui le remplace, contraintes. |
@@ -68,8 +68,8 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli explain [<code>] [--json]` | Ce que signifie un code d’erreur et comment le réparer ; sans code, tous les codes avec leur numéro de sortie (voir [Erreurs et raisons](#erreurs-et-raisons)). |
 | `coroq-cli changelog [version] [--lang CODE] [--json]` | Lit les notes d’une version, livrées avec le lanceur ou gardées d’une recherche de mise à jour. |
 | `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | Les profils des agents, dans `agent\profiles\`, à part des préréglages du joueur. Remplacer un profil et supprimer demandent d’abord ; un nouveau profil ne demande que si un agent l’enregistre. |
-| `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | Les résultats des bancs (voir [Résultats](#résultats)). |
-| `coroq-cli sessions list [--limit N] \| show <id>` | Les séances mesurées (« Mesurer ce jeu »). |
+| `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | Les résultats des benchmarks (voir [Résultats](#résultats)). |
+| `coroq-cli sessions list [--limit N] \| show <id>` | Les parties mesurées (« Mesurer cette partie »). |
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | Les captures d’un passage (voir [Captures](#captures)). |
 | `coroq-cli stop [--json]` | Arrête la tâche de l’agent IA en cours : elle se termine par le code 5. |
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | Une page du `frames.csv` du passage (1000 lignes au plus), et l’endroit où la suivante commence. |
@@ -103,11 +103,11 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 - `--color auto|always|never` : la couleur dans les erreurs. `auto` ne colore que dans un terminal ; `NO_COLOR` l’emporte.
 - Aucune commande ne lit un fichier nommé sur sa ligne de commande : des paramètres, un profil ou une matrice arrivent sur
   l’entrée standard (`--from -`, `settings validate -`, `--matrix-file -`), 64 Ko au plus.
-- Pour arrêter un jeu ou un banc, quittez le jeu (Échap pendant un banc), ou lancez `coroq-cli stop` pour la tâche d’un agent :
+- Pour arrêter un jeu ou un benchmark, quittez le jeu (Échap pendant un benchmark), ou lancez `coroq-cli stop` pour la tâche d’un agent :
   la commande se termine par le code 5.
 
 > [!IMPORTANT]
-> Le banc demande que le jeu soit préparé (`prepare` ou `warmup`) et lancé une fois, écrans d’accueil passés.
+> Le benchmark demande que le jeu soit préparé (`prepare` ou `warmup`) et lancé une fois, écrans d’accueil passés.
 
 ## Sortie : texte, JSON, tableau, CSV
 
@@ -151,7 +151,7 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   accélérée par le matériel, le mode Jeu de Windows, le mode d’alimentation et la batterie, la fréquence de rafraîchissement des écrans, les programmes connus
   pour entrer en conflit (outils de remappage des touches, overlays), le runtime Visual C++, les instructions du processeur, Common Controls 6. Le
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
-- `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une séance de la
+- `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la
   bibliothèque correspond), `cause`, `module` (le module fautif), `summary`, `rule` (une cause connue : `amd-compiler`,
   `frame-generation`, `nvidia-background`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
   ajoute `exit` (le code d’exception), `offset`, `engine`, `hints`, `steps` (la correction connue) et `report` (les 200
@@ -234,7 +234,7 @@ codes d’erreur qui s’y terminent.
 | 3 | `missing` | jeu, passage, capture, profil, rapport de plantage, instantané, mod ou notes de version introuvable ; aucun jeu ne tourne (`live`, `stop-game`) |
 | 4 | `busy` | occupé : un moteur tourne, la fenêtre du lanceur est occupée, le joueur est en plein écran, ou le PC est occupé ailleurs |
 | 5 | `stopped` | interrompu (shaders en pause, un passage ou un balayage arrêté, `stop`, un lancement depuis Steam, les bornes de la tâche) |
-| 6 | `refused` | refusé (le banc ne peut pas tourner ici, un profil refusé, un balayage qui ne peut rien dire, agents coupés) |
+| 6 | `refused` | refusé (le benchmark ne peut pas tourner ici, un profil refusé, un balayage qui ne peut rien dire, agents coupés) |
 | 7 | `consent` | consentement absent ou refusé (le dialogue du joueur, ou « Voir les captures » coupé) |
 | 8 | `quota` | n’est plus donné : les résultats restent sur ce PC |
 
@@ -279,21 +279,21 @@ La liste des valeurs de `reason_id` est fermée :
 | `player_busy_fullscreen` | Un programme est en plein écran (un jeu, une présentation). |
 | `session_locked` | La session Windows est verrouillée, ou n’a pas d’écran où demander. |
 | `pc_busy` | Le processeur est occupé à plus de 15 % ailleurs. |
-| `window_busy` | La fenêtre du lanceur est occupée par un jeu ou un banc : elle ne s’efface pas. |
+| `window_busy` | La fenêtre du lanceur est occupée par un jeu ou un benchmark : elle ne s’efface pas. |
 | `prep_running` | Des shaders sont en préparation : attendez avec `status <game> --wait-prep`. |
 | `engine_running` | Un moteur tourne. |
-| `prep_incomplete` | Les shaders du jeu ne sont pas tous prêts : le banc d’un agent les attend. |
-| `first_screens` | N’est plus donné : le banc démarre seul un jeu neuf, écrans d’accueil passés (`status` dit `true`). |
+| `prep_incomplete` | Les shaders du jeu ne sont pas tous prêts : le benchmark d’un agent les attend. |
+| `first_screens` | N’est plus donné : le benchmark démarre seul un jeu neuf, écrans d’accueil passés (`status` dit `true`). |
 | `value_not_offered` | Une valeur que ce PC ou ce paquet ne propose pas (DLSS sans carte NVIDIA, par exemple). |
 | `forbidden_variable` | Une variable du moteur a été donnée : aucune n’est offerte à un agent. |
-| `heavy_instrumentation` | Une variable d’instrumentation lourde est définie dans l’environnement : le banc se mesurerait lui-même. |
+| `heavy_instrumentation` | Une variable d’instrumentation lourde est définie dans l’environnement : le benchmark se mesurerait lui-même. |
 | `budget_exceeded` | La tâche dépasserait, ou a dépassé, ses bornes (24 parties, 90 min, ou celles, plus basses, du joueur). |
 | `player_wants_to_play` | Le joueur a lancé un jeu depuis Steam : la tâche lui a cédé la place. |
 | `quota_local` | N’est plus donné : les résultats restent sur ce PC. |
 | `quota_server` | N’est plus donné : les résultats restent sur ce PC. |
 | `intake_refused` | N’est plus donné : les résultats restent sur ce PC. |
 | `intake_not_ready` | N’est plus donné : les résultats restent sur ce PC. |
-| `not_found` | Pas de passage, de capture, de profil, de séance, de jeu ou de notes de version en cache de ce nom. |
+| `not_found` | Pas de passage, de capture, de profil, de partie, de jeu ou de notes de version en cache de ce nom. |
 | `bad_id` | Pas un identifiant de ce genre. |
 | `outside_root` | Un chemin hors du dossier de Coroq, ou passant par un lien. |
 | `too_large` | Un fichier au-dessus de sa limite (résultats 2 Mo, une image 16 Mo, une entrée 64 Ko, des notes de version 2 Mo). |
@@ -319,14 +319,14 @@ des champs sont ajoutés, jamais renommés, retirés ni changés de sens. `coroq
 Sans `--json`, les erreurs vont sur la sortie d’erreur. Redirigées (un tube, un fichier), les deux sorties sont en UTF-8 sans marque d’ordre des octets.
 
 Résultat de **bench** : `schema`, `command` (`"bench"`), `mode` (`"run"`), `game`, `console`, `profile`, `status`
-(`complete`, `incomplete`, `failed`, `not_run`), `failure`, `failure_cause`, `failure_code` (le code stable du banc : `scenario_error`
+(`complete`, `incomplete`, `failed`, `not_run`), `failure`, `failure_cause`, `failure_code` (le code stable du benchmark : `scenario_error`
 quand il a arrêté lui-même le vol, `camera_not_on_route` compris, `startup_timeout`, `scenario_timeout`, `frames_stalled`,
 `game_exited`, `hook_not_loaded`…), `folder`, `route`, `warmup_pass`, `zones`
 (un objet par zone : `zone`, `part`, puis les chiffres), `overall` (les chiffres de toutes les zones mesurées).
 
 Chiffres : `fps` (images que le jeu rend par seconde ; les images de la génération d’images exclues), `low1` (le 1 % bas),
 `p50`, `p95`, `p99` (temps d’image, ms), `over100` (images de plus de 100 ms), `worst` (ms), `samples`, `displayed` (images
-affichées par seconde avec la génération d’images, sinon null). Ce sont les statistiques propres du banc, les mêmes que les résultats de la fenêtre.
+affichées par seconde avec la génération d’images, sinon null). Ce sont les statistiques propres du benchmark, les mêmes que les résultats de la fenêtre.
 
 ## Balayage : quels paramètres changent les performances
 
@@ -457,13 +457,13 @@ Le serveur MCP passe l’option cachée `--origin agent` et le `--owner` propre 
   joueur qui les a coupés les garde coupés ; `COROQ_MCP=0` les ferme) : coupés, toute commande sauf `schema` et `version` est
   refusée (`agent_disabled`), rien n’est lu ni écrit.
 - Ce que les agents peuvent faire, par famille, chacune activée par défaut sauf les captures : les lectures, les changements de paramètres (et de touches), la
-  préparation des shaders (et le vidage du cache), les bancs, le démarrage et l’arrêt du jeu, les sauvegardes, les mods, les captures montrées à
+  préparation des shaders (et le vidage du cache), les benchmarks, le démarrage et l’arrêt du jeu, les sauvegardes, les mods, les captures montrées à
   l’agent. Une famille coupée est refusée avant toute question (`permission_off`). « Autoriser les lectures sans demander » (activé par
   défaut) : coupé, chaque lecture d’un agent demande d’abord au joueur, comme un changement.
 - Une session ne voit et n’arrête que ses propres tâches : `status --job <id> [--cursor N] [--wait S]` (l’état de la tâche et ses
   événements après le curseur, attendus jusqu’à S secondes), `stop --job <id>`. Le `coroq-cli stop` du joueur arrête
   la tâche qui tourne, quelle qu’elle soit.
-- Chaque tâche (un banc, des shaders à préparer, `launch`, `settings apply`, `settings restore`), chaque changement de la liste
+- Chaque tâche (un benchmark, des shaders à préparer, `launch`, `settings apply`, `settings restore`), chaque changement de la liste
   ci-dessus et chaque profil enregistré ou supprimé demande d’abord au joueur, dans le dialogue propre de Coroq : le jeu, les paramètres
   changés (ceux d’un profil, tels que montrés, sont ce qui entre), les parties et les minutes, et que le jeu prend l’écran.
   Refuser est le choix par défaut ; sans réponse dans le délai que le joueur a choisi (120 s par défaut, de 60 à 300 s), c’est un refus (code 7).
@@ -471,10 +471,10 @@ Le serveur MCP passe l’option cachée `--origin agent` et le `--owner` propre 
   jusqu’à la fin du jeu, sans la borne des minutes ; `stop --job` la termine comme Échap puis Quitter.
 - Refusé sans question : sur batterie, un programme en plein écran, la session verrouillée, le processeur occupé à plus de 15 %
   ailleurs, une variable d’instrumentation lourde dans l’environnement.
-- Le processus du moteur n’hérite jamais des variables propres du moteur, de celles du banc, des profileurs du runtime .NET
+- Le processus du moteur n’hérite jamais des variables propres du moteur, de celles du benchmark, des profileurs du runtime .NET
   ni de la couche de compatibilité.
 - Une fenêtre du lanceur au repos s’efface (`agent\agent-run.request`, 20 s au plus) et se rouvre sur sa page à la fin ; une fenêtre
-  occupée par un jeu ou un banc refuse (`window_busy`), une fenêtre qui prépare des shaders refuse (`prep_running`).
+  occupée par un jeu ou un benchmark refuse (`window_busy`), une fenêtre qui prépare des shaders refuse (`prep_running`).
 - Pendant la tâche, un bandeau dit l’étape, les minutes restantes et propose Arrêter (masqué pendant qu’un vol est mesuré).
   Ouvrir Coroq demande s’il faut arrêter la tâche ; un lancement depuis Steam l’arrête (`player_wants_to_play`).
 - Chaque commande d’agent est écrite dans `agent\audit.jsonl` : la commande, ses arguments en bref (noms d’options,

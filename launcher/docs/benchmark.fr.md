@@ -2,9 +2,9 @@
 
 `Docs / Benchmark et résultats`
 
-Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les sessions passées.
+Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un jeu : les chiffres du jeu en cours, le benchmark et ses mesures, deux mesures côte à côte, et les parties passées.
 
-**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures](#captures) · [Sessions](#sessions) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-sarrête)
+**Sur cette page :** [En direct](#en-direct) · [Le benchmark](#le-benchmark) · [Lancer une mesure](#lancer-une-mesure) · [Pendant la mesure](#pendant-la-mesure) · [Mesures](#mesures) · [Une mesure](#une-mesure) · [Régularité des images](#régularité-des-images) · [Comparer deux mesures](#comparer-deux-mesures) · [Comparer des paramètres](#comparer-des-paramètres) · [Captures](#captures) · [Parties](#parties) · [Vos résultats restent sur ce PC](#vos-résultats-restent-sur-ce-pc) · [Quand une mesure s'arrête](#quand-une-mesure-sarrête)
 
 ## En direct
 
@@ -115,9 +115,9 @@ Au premier passage mesuré de chaque zone, le moteur prend une capture au quart 
 
 Elles restent dans le dossier de la mesure (`shots\`), ne partent jamais dans un rapport, et le lanceur ne les efface jamais.
 
-## Sessions
+## Parties
 
-**Sessions** liste les dernières parties : leur début, leurs paramètres, leur fin et leur durée. **Journal** ouvre le journal du jeu en cours, ou de la dernière partie.
+**Parties** liste les dernières : leur début, leurs paramètres, leur fin et leur durée. **Journal** ouvre le journal du jeu en cours, ou de la dernière partie.
 
 ## Vos résultats restent sur ce PC
 
