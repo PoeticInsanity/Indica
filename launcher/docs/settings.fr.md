@@ -106,7 +106,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `rr_raw_shadows` | Ombres sous Ray Reconstruction | `off`, `sun`, `both` | `off` | Prochain lancement |
 | `rt_hold_frames` | Attente après un chargement | `auto`, `off` | `auto` | Prochain lancement |
 | `rt_tuning` | Ajustement du débruitage RT | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Prochain lancement |
-| `gi_ultra` | Illumination globale Ultra | `off`, `on` | `off` | Prochain lancement |
+| `gi_ultra` | Éclairage global Ultra | `off`, `on` | `off` | Prochain lancement |
 | `full_reflections` | Reflets en pleine résolution | `off`, `on` | `off` | Prochain lancement |
 | `rr_reflections` | Débruiteurs des reflets (RR) | `title`, `strip`, `raw` | `title` | Prochain lancement |
 | `rr_model` | Modèle de Ray Reconstruction | `auto`, `d`, `e`, `f`, `default` | `auto` | Prochain lancement |

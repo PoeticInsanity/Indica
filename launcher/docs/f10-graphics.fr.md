@@ -126,7 +126,7 @@ Puis :
 | **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse nettoyer les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
 | **Attente après un chargement** | Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
 | **Ajustement du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
-| **Illumination globale Ultra** | Laisse l'illumination globale monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
+| **Éclairage global Ultra** | Laisse l'éclairage global monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
 | **Reflets en pleine résolution** | Calcule les reflets à la taille de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins d'images par seconde. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
 
 ## Les paramètres du jeu lui-même
