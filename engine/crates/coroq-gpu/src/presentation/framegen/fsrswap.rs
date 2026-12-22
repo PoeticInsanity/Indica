@@ -275,6 +275,7 @@ pub(crate) fn before_present(list: &ID3D12GraphicsCommandList, shown: Shown) {
     match context.hand_over(list, r.proxy.as_raw(), &handed) {
         Ok(()) => {
             HANDED.fetch_add(1, Relaxed);
+            GENERATES.store(true, Relaxed);
             let keep: Arc<dyn Any + Send + Sync> = Arc::new((frame.keep, hudless));
             r.held.push_back(keep);
             while r.held.len() > HELD_FRAMES {
@@ -344,9 +345,14 @@ fn drain_handle(handle: usize, most: u32) -> u32 {
     taken
 }
 
-pub(crate) fn presented() {
+static GENERATES: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn presented(shown: bool) {
     if !taken() {
         return;
+    }
+    if GENERATES.swap(false, Relaxed) && shown {
+        crate::overlay::presents::generated(1);
     }
     let handle = WAITABLE.load(Relaxed);
     if handle == 0 {

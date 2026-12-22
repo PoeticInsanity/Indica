@@ -959,7 +959,7 @@ impl Host {
                     stamp,
                 );
                 dark_entry::presented(By::Title, shown);
-                crate::presentation::framegen::fsrswap::presented();
+                crate::presentation::framegen::fsrswap::presented(shown);
                 super::present_queue::plain_presented();
                 if streamline {
                     crate::presentation::framegen::streamline::after_present(shown, &mut trace);
