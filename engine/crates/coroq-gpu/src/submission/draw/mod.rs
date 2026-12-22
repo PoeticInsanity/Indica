@@ -14,6 +14,8 @@ macro_rules! once {
 }
 
 mod bind;
+#[cfg(test)]
+mod canvas_for_test;
 pub(crate) mod census;
 #[cfg(test)]
 pub(crate) mod city;
@@ -54,6 +56,8 @@ pub(crate) mod title_for_test;
 #[cfg(feature = "diagnostics")]
 mod unordered;
 mod water;
+#[cfg(test)]
+mod weights_tests;
 
 #[cfg(feature = "diagnostics")]
 pub(crate) use self::diffuse_views::{Via, ViewFacts};

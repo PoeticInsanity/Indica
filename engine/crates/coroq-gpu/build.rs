@@ -56,6 +56,7 @@ fn code_digests() {
         ("PIPELINE_HOST", "src/pipeline/host.rs"),
         ("SAMPLER_TABLE", "src/pipeline/sampler_table.rs"),
         ("SAMPLER_ORDER", "src/pipeline/sampler_order.rs"),
+        ("EMULATED", "src/pipeline/host/emulated.rs"),
     ] {
         let path = root.join(file);
         println!("cargo:rerun-if-changed={}", path.display());
@@ -102,7 +103,7 @@ const PIPELINE_PATH: [&str; 10] = [
     "src/pipeline/shader_replace",
 ];
 
-const DIGESTED_APART: [&str; 1] = ["src/pipeline/host/amd_roots.rs"];
+const DIGESTED_APART: [&str; 2] = ["src/pipeline/host/amd_roots.rs", "src/pipeline/host/emulated"];
 
 fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
     fn walk(path: &Path, files: &mut Vec<PathBuf>) {
@@ -127,7 +128,7 @@ fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
             let rel = path.strip_prefix(root).expect("under the crate").to_string_lossy().replace('\\', "/");
             (rel, path)
         })
-        .filter(|(rel, _)| !DIGESTED_APART.contains(&rel.as_str()))
+        .filter(|(rel, _)| !DIGESTED_APART.iter().any(|apart| rel.starts_with(apart)))
         .collect();
     named.sort();
     let mut hash = blake3::Hasher::new();

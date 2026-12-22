@@ -18,6 +18,7 @@ mod amd_roots;
 mod depth_bias;
 mod depth_only;
 mod dispatch_plan;
+pub(crate) mod emulated;
 mod fp16_exports;
 mod lean;
 mod mesh_prune;
@@ -1109,6 +1110,7 @@ impl HostPipeline {
                 Err(e) => tracing::warn!(error = %e, ?shaders, "rectangle geometry stage: not made, the draws fall back"),
             }
         }
+        emulated::corner_stage(&codes, &mut rect_gs);
         let mut desc = D3D12_GRAPHICS_PIPELINE_STATE_DESC {
             pRootSignature: unsafe { std::mem::transmute_copy(&root) },
             VS: code(0),

@@ -18,10 +18,16 @@ const HOOKS: &[(&str, &str)] = &[
     ("let input = input | access;", ""),
 ];
 
+const EMULATION: &str = "emulated";
+
+fn without_emulation(source: &str) -> String {
+    source.split_inclusive('\n').filter(|line| !line.contains(EMULATION)).collect()
+}
+
 pub fn host(root: &Path, path: &Path) -> [u8; 32] {
     let roots = root.join("src/pipeline/host/amd_roots.rs");
     println!("cargo:rerun-if-changed={}", roots.display());
-    let mut source = std::fs::read_to_string(path).expect("host pipeline source");
+    let mut source = without_emulation(&std::fs::read_to_string(path).expect("host pipeline source"));
     let mut full = blake3::Hasher::new();
     full.update(&super::digest_source(&source));
     full.update(&super::digest(&roots));

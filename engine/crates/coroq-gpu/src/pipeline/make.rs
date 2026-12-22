@@ -148,6 +148,11 @@ impl Pending {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn holding(made: HostPipeline) -> Pending {
+        Pending { made: OnceLock::from(Some(made)), ..Pending::new(Vec::new(), None) }
+    }
+
     pub(crate) fn quad_of(base: &Arc<Pending>) -> Pending {
         Pending {
             shaders: base.shaders.clone(),

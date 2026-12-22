@@ -634,6 +634,7 @@ pub(super) fn context() -> Option<&'static str> {
         super::shader_replace::wave64::feed_context(&mut h);
         h.update(&super::code_digest::PIPELINE_HOST);
         h.update(&super::code_digest::PIPELINE_PATH);
+        super::host::emulated::feed_context(&mut h);
         program::feed_context(&mut h);
         if super::sampler_order::on() {
             h.update(b"static sampler table ");

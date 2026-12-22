@@ -126,6 +126,15 @@ impl HostPipeline {
         let _scope = super::shader_gate::scope(shaders);
         let kept = super::direct_guard::kept_on_lists(shaders);
         let shaders = kept.as_deref().unwrap_or(shaders);
+        super::host::emulated::pipeline(shaders, graphics, quad)
+            .unwrap_or_else(|| Self::of_stages(shaders, graphics, quad))
+    }
+
+    pub(super) fn of_stages(
+        shaders: &[Arc<Shader>],
+        graphics: Option<&GraphicsState>,
+        quad: bool,
+    ) -> Result<Self, Option<Refusal>> {
         retry(shaders, |stages, fallback| {
             let mut pipeline =
                 Self::new(stages, graphics, quad).ok_or_else(super::host::take_refusal)?;

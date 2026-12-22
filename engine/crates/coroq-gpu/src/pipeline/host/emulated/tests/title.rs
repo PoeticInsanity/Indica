@@ -1,0 +1,168 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::sync::Mutex;
+
+use coroq_shader::emit::emulated::{self as forms, Form, probe};
+use coroq_shader::emit::validator::Validator;
+use coroq_shader::emit::{self, Vendor};
+use coroq_shader::HwStage;
+
+const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
+const SLICE: &str = "COROQ_TEST_SLICE";
+const CARD: &str = "COROQ_TEST_CARD";
+const SEEDS: &str = "COROQ_TEST_SEEDS";
+
+fn as_the_card_asked_for() {
+    let asked = std::env::var(CARD).unwrap_or_else(|_| "nvidia".to_owned());
+    let (vendor, lanes, doubles, halves) = match asked.as_str() {
+        "nvidia" => (Vendor::Nvidia, 32, true, false),
+        "amd" => (Vendor::Amd, 64, true, true),
+        "intel" => (Vendor::Intel, 32, false, false),
+        other => panic!("{CARD}={other} is none of nvidia, amd, intel"),
+    };
+    emit::set_host_vendor(vendor);
+    emit::set_host_max_wave(lanes);
+    emit::set_host_doubles(doubles);
+    emit::set_host_native_half(halves);
+    println!("as on a card of {asked}");
+}
+
+fn slice_asked_for() -> (usize, usize) {
+    let asked = std::env::var(SLICE).unwrap_or_else(|_| "0/1".to_owned());
+    let (which, of) = asked.split_once('/').expect("a slice such as 0/12");
+    (which.parse().expect("a slice's number"), of.parse().expect("a number of slices"))
+}
+
+struct Programs {
+    file: BufReader<File>,
+    next: usize,
+    slice: (usize, usize),
+}
+
+impl Iterator for Programs {
+    type Item = Vec<u8>;
+
+    fn next(&mut self) -> Option<Vec<u8>> {
+        loop {
+            let mut whole = vec![0; 28];
+            self.file.read_exact(&mut whole).ok()?;
+            assert_eq!(&whole[..4], b"DXBC");
+            let size = u32::from_le_bytes(whole[24..].try_into().expect("four bytes")) as usize;
+            self.next += 1;
+            if (self.next - 1) % self.slice.1 != self.slice.0 {
+                self.file.seek(SeekFrom::Current(size as i64 - 28)).expect("a whole container");
+                continue;
+            }
+            whole.resize(size, 0);
+            self.file.read_exact(&mut whole[28..]).expect("a whole container");
+            return Some(whole);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Told(Mutex<BTreeMap<String, (u64, String)>>);
+
+impl Told {
+    fn add(&self, what: impl Into<String>, name: &str, more: u64) {
+        self.0.lock().expect("counts").entry(what.into()).or_insert_with(|| (0, name.to_owned())).0 += more;
+    }
+
+    fn count(&self, what: &str) -> u64 {
+        self.0.lock().expect("counts").iter().filter(|(k, _)| k.starts_with(what)).map(|(_, v)| v.0).sum()
+    }
+}
+
+struct Check<'a> {
+    seeds: u32,
+    told: &'a Told,
+    validator: &'a mut Validator,
+    container: &'a [u8],
+    name: String,
+}
+
+impl Check<'_> {
+    fn add(&self, what: impl Into<String>) {
+        self.told.add(what, &self.name, 1);
+    }
+
+    fn wrong(&self, what: &str, why: &str) {
+        self.add(format!("WRONG {what}"));
+        println!("{}\t{what}\t{}", self.name, why.replace('\n', " | "));
+    }
+
+    fn form(&mut self, form: Form) -> Option<Vec<u8>> {
+        let made = match forms::translate(self.container, form) {
+            Ok(made) => made,
+            Err(why) => {
+                self.wrong(&format!("no {} form", form.name()), &why.to_string());
+                return None;
+            }
+        };
+        match self.validator.validate(&mut made.dxil.clone()) {
+            Ok(()) => self.add(format!("{} form, valid", form.name())),
+            Err(why) => self.wrong(&format!("{} form", form.name()), &why),
+        }
+        Some(made.dxil)
+    }
+
+    fn pixel(&mut self) {
+        self.add("pixel programs that ask for barycentric weights");
+        let Some(form) = self.form(Form::Weights) else { return };
+        self.add(if forms::wants_corners(&form) { "weights form, from the corners" } else { "weights form, nothing left to ask for" });
+        if self.seeds == 0 {
+            return;
+        }
+        match probe::same_pixels(self.container, self.seeds) {
+            Ok(same) => {
+                for (what, more) in [
+                    ("pixels", same.pixels),
+                    ("pixels thrown away", same.thrown),
+                    ("values of the pixels kept", same.outputs),
+                    ("pixels without an end", same.unfinished),
+                ] {
+                    self.told.add(format!("compared: {what}"), &self.name, more.into());
+                }
+            }
+            Err(why) => self.wrong("other pixels", &why),
+        }
+    }
+}
+
+#[test]
+#[ignore = "runs the console programs of the file named by COROQ_TEST_PROGRAMS, one container after the other, in an interpreter"]
+fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
+    let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
+    as_the_card_asked_for();
+    let slice = slice_asked_for();
+    let seeds = std::env::var(SEEDS).map_or(3, |n| n.parse().expect("a number of seeds"));
+    let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice });
+    let told = Told::default();
+    let one = || {
+        let mut validator = Validator::load(Validator::default_path().as_deref()).expect("a validator");
+        loop {
+            let Some(container) = programs.lock().expect("the programs").next() else { return };
+            let name = crate::pipeline::containers::short_hash(blake3::hash(&container)).to_string();
+            let mut check = Check { seeds, told: &told, validator: &mut validator, container: &container, name };
+            match emit::translate(&container) {
+                Err(why) => check.add(format!("not translated: {why}")),
+                Ok(native) => {
+                    check.add(format!("{:?} programs", native.stage));
+                    if native.stage == HwStage::Ps && forms::reads_barycentrics(&native.dxil) {
+                        check.pixel();
+                    }
+                }
+            }
+        }
+    };
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().div_ceil(4));
+    std::thread::scope(|scope| (0..threads).for_each(|_| drop(scope.spawn(one))));
+    for (what, (many, name)) in told.0.lock().expect("counts").iter() {
+        println!("{many:9}  {what}   [{name}]");
+    }
+    assert_eq!(told.count("WRONG"), 0);
+}

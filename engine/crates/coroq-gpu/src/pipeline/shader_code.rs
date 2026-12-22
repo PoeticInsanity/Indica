@@ -187,6 +187,7 @@ impl Shader {
         let plain = || super::host_shader(source, recipe.quad, self.prune.as_ref(), self.fp16);
         let rows = || if recipe.fixed_rows { translator::chosen().with_fixed_rows(plain) } else { plain() };
         let run = || if recipe.lean { shader_cache::with_nothing_promoted(rows) } else { rows() };
+        let run = || host::emulated::within(self, run);
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
             .unwrap_or_else(|_| Err("shader translation panicked".to_owned()))
     }

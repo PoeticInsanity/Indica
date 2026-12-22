@@ -26,9 +26,14 @@ pub(super) enum ContainerBytes {
     Shared(Arc<[u8]>),
     Private(Vec<u8>),
     InFile(Arc<file::View>, Range<usize>),
+    Of(Arc<super::Shader>),
 }
 
 impl ContainerBytes {
+    pub(super) fn of(shader: &Arc<super::Shader>) -> Self {
+        Self::Of(Arc::clone(shader))
+    }
+
     pub(super) fn copy(bytes: &[u8]) -> Self {
         Self::new(bytes, sharing())
     }
@@ -62,6 +67,7 @@ impl Clone for ContainerBytes {
                 SHARED_BYTES.fetch_add(at.len() as u64, Relaxed);
                 Self::InFile(Arc::clone(view), at.clone())
             }
+            Self::Of(shader) => Self::Of(Arc::clone(shader)),
         }
     }
 }
@@ -74,6 +80,7 @@ impl std::ops::Deref for ContainerBytes {
             Self::Shared(bytes) => bytes,
             Self::Private(bytes) => bytes,
             Self::InFile(view, at) => &view[at.clone()],
+            Self::Of(shader) => &shader.container,
         }
     }
 }
