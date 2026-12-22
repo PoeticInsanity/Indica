@@ -157,6 +157,13 @@ impl Window {
     }
 }
 
+#[cfg(test)]
+pub(super) fn now(luid: windows::Win32::Foundation::LUID) -> Option<String> {
+    let mut window = Window::new();
+    window.add(read(&KernelAdapter::open(luid.LowPart, luid.HighPart)?)?);
+    window.line()
+}
+
 static WINDOW: Mutex<Window> = Mutex::new(Window::new());
 
 fn start() {

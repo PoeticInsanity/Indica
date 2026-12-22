@@ -15,6 +15,8 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::Interface;
 
+#[cfg(test)]
+mod costs;
 mod families;
 mod frequencies;
 mod spans;
