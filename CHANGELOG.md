@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **In-game menu:** A line under Sound › Output device says which output plays when it is not the chosen one, or that
   the game has no sound. The help beside it says why.
+- **Engine and performance:** The log says when the game waited more than 100 ms for a free frame batch: how long, and
+  how many batches were out, one line every ten seconds at most (`COROQ_FRAME_BATCH_WAIT=0`: no wait, as before).
 - **Picture:** Texture sharpness, under the anisotropic filtering in F10 and in the launcher. Sharp, the default, gives
   the detail the game asks for; Soft gives one level less, which shimmers less on fine patterns; Off drops it. It applies
   while playing, and `COROQ_SECOND_LOD_BIAS` still has the last word.
