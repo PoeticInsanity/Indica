@@ -213,6 +213,8 @@ internal sealed partial class Shell {
                 shown.Head.IsChecked = false; shown.Head.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(!shell.settingFolds.Contains(shown.Part.Id),code + ": a fold closes");
             }
+            shell.LayPage(new Size(960,620));
+            need(((ScrollViewer)LogicalTreeHelper.GetParent(shell.pane.Pages)).ScrollableHeight < 0.5,code + ": the list of the pages scrolls at 960 x 620");
         }
         Console.WriteLine("settingsLayout: F10's " + MenuMap.Pages.Count + " pages in its order, their groups and folds closed at first, the help on the first row, every name and value said, Off first, in " + Locale.Codes.Length + " languages");
     }

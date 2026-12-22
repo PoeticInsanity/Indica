@@ -1475,7 +1475,7 @@
   "settingsBack": "Torna al valore predefinito",
   "settingsShow": "Mostra",
   "settingsMeasured": "Su questo PC, ultimo benchmark",
-  "settingsDefaults": "Ripristina le impostazioni predefinite",
+  "settingsDefaults": "Ripristina valori predefiniti",
   "settingsDefaultsBody": "Lingua, console, tasti, pulsanti, salvataggi e mod restano invariati.",
   "settingsDefaultsYes": "Ripristina",
   "vramLimitOver": "Limite memoria video oltre il budget della scheda ({0}): nessun effetto. Consigliato: «{1}».",
