@@ -752,7 +752,7 @@ internal sealed partial class Shell : Window {
         NavItem(head,"library",Icons.Of("library-big"),T("library"),null);
         var games2 = new DockPanel { Margin = new Thickness(12,18,6,6), Height = 26 };
         var add = Btn("",AddGamesDialog,"IconStyle",Icons.Of("plus")); add.MinHeight = 26; add.MinWidth = 26;
-        add.ToolTip = T("addGames") + "  Ctrl+O"; AutomationProperties.SetName(add,T("addGames")); add.IsEnabled = !demo || Motion.Still;
+        add.ToolTip = T("addGames") + "  " + WithCtrl("O"); AutomationProperties.SetName(add,T("addGames")); add.IsEnabled = !demo || Motion.Still;
         WhilePlaying(add);
         tourTargets["add"] = add;
         DockPanel.SetDock(add,Dock.Right); games2.Children.Add(add);
@@ -859,7 +859,7 @@ internal sealed partial class Shell : Window {
     }
     TextBox SearchField() {
         var box = new TextBox { Style = S("Search"), Tag = T("searchShort"), Text = query, Width = 280 };
-        AutomationProperties.SetName(box,T("searchHint"));
+        Kit.SetKeys(box,WithCtrl("K")); AutomationProperties.SetName(box,T("searchHint"));
         box.TextChanged += delegate {
             if (box.Text == query) return;
             query = box.Text;

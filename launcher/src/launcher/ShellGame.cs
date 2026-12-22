@@ -15,6 +15,7 @@ using System.Windows.Threading;
 namespace Coroq {
 internal sealed partial class Shell {
     string M(string key) { return GameMenu.Tr(locale.Code,key); }
+    string WithCtrl(string key) { return M("key.ctrl") + " " + key; }
     static MenuSetting Setting(string key) { return GameMenu.Settings.First(s => s.Key == key); }
 
     Dictionary<string,Dictionary<string,string>> consoleValues;

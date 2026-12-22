@@ -159,7 +159,7 @@ internal sealed partial class Shell {
         filters.Children.Add(Filter(T("journalErrors"),P("Danger"),() => jError,() => jError = !jError));
         filters.Children.Add(Filter(T("journalDetails"),P("Faint"),() => jDetails,() => jDetails = !jDetails));
         var search = new TextBox { Style = S("Search"), Tag = T("journalSearch"), Text = jQuery, Width = 300, Margin = new Thickness(16,0,0,0), VerticalAlignment = VerticalAlignment.Center };
-        Kit.SetKeys(search,"Ctrl F");
+        Kit.SetKeys(search,WithCtrl("F"));
         AutomationProperties.SetName(search,T("journalSearch"));
         search.TextChanged += delegate { jQuery = search.Text.Trim(); JournalFill(); };
         DockPanel.SetDock(search,Dock.Right); tools.Children.Add(search);

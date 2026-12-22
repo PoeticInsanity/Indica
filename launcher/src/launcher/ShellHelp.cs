@@ -135,8 +135,8 @@ internal sealed partial class Shell {
     }
     void KeysPane(Panel parent,bool wide) {
         var body = Pane(parent,T("helpKeys"),new Flow(new UIElement[]{ PaneLink(T("tourReplay"),delegate { StartTour(0); },null), KeyCap("F1") }) { Middle = true, Gap = 14 });
-        var keys = new[]{ new[]{ "Ctrl K",T("keySearch") }, new[]{ "Ctrl F",T("keySearchSettings") }, new[]{ "Ctrl O",T("addGames") }, new[]{ "Ctrl " + T("keyEnter"),T("keyPlay") },
-            new[]{ "Ctrl 1 2 3 4",T("keyPages") }, new[]{ "Ctrl Tab",T("keySections") }, new[]{ T("keyEscape"),T("keyBack") } };
+        var keys = new[]{ new[]{ WithCtrl("K"),T("keySearch") }, new[]{ WithCtrl("F"),T("keySearchSettings") }, new[]{ WithCtrl("O"),T("addGames") }, new[]{ WithCtrl(T("keyEnter")),T("keyPlay") },
+            new[]{ WithCtrl("1 2 3 4"),T("keyPages") }, new[]{ WithCtrl("Tab"),T("keySections") }, new[]{ T("keyEscape"),T("keyBack") } };
         var columns = new PaneRow { Gap = 32, Least = 280 };
         body.Children.Add(columns);
         int each = wide ? (keys.Length + 1) / 2 : keys.Length;

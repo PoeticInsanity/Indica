@@ -320,7 +320,7 @@ public static class Kit {
     public static readonly DependencyProperty WashProperty = DependencyProperty.RegisterAttached("Wash",typeof(Brush),typeof(Kit),new FrameworkPropertyMetadata(null));
     public static Brush GetWash(DependencyObject o) { return (Brush)o.GetValue(WashProperty); }
     public static void SetWash(DependencyObject o,Brush v) { o.SetValue(WashProperty,v); }
-    public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached("Keys",typeof(string),typeof(Kit),new FrameworkPropertyMetadata("Ctrl K"));
+    public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached("Keys",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
     public static string GetKeys(DependencyObject o) { return (string)o.GetValue(KeysProperty); }
     public static void SetKeys(DependencyObject o,string v) { o.SetValue(KeysProperty,v); }
     public static readonly DependencyProperty CenterTextProperty = DependencyProperty.RegisterAttached("CenterText",typeof(bool),typeof(Kit),
