@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod asset_pass;
 pub(crate) mod audio_start;
 pub(crate) mod camera_fov;
 pub(crate) mod copy_back;
