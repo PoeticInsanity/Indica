@@ -17,7 +17,7 @@ internal static partial class OutputShapes {
         }
     }
 
-    static bool Supported(int w,int h) {
+    internal static bool Supported(int w,int h) {
         return h >= 720 && h <= Lines && w >= 1280 && w <= WidthMost && w % 8 == 0 && w * 9 >= h * 16 && w * 9 <= h * 32;
     }
 

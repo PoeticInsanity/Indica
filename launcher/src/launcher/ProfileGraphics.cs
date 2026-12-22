@@ -27,15 +27,17 @@ internal sealed class ProfileGraphics {
             object format, settings, of;
             if (doc == null || !doc.TryGetValue("format",out format) || !object.Equals(format,Presets.Format) ||
                 !doc.TryGetValue("settings",out settings) || !(settings is Dictionary<string,object>)) return null;
-            var p = new Presets.Preset { Name = id, File = file, Settings = (Dictionary<string,object>)settings };
+            var p = new Presets.Preset { Name = id, File = file, Settings = (Dictionary<string,object>)settings, Whole = true };
             if (doc.TryGetValue("graphics_version",out of) && of is int) p.Of = (int)of;
             return p;
         } catch (Exception e) { if (e is ArgumentException || e is InvalidOperationException || Diagnostics.Unavailable(e)) return null; throw; }
     }
     static void Keep(string home,string id,string game,Dictionary<string,object> graphics,DateTime now) {
+        var settings = Presets.Kept(graphics);
+        if (graphics.ContainsKey(GraphicsPresets.Record)) settings[GraphicsPresets.Record] = graphics[GraphicsPresets.Record];
         var doc = new Dictionary<string,object> { {"format",Presets.Format}, {"version",Presets.Version}, {"name",id},
             {"graphics_version",GraphicsSettings.Version}, {"saved_at",now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)},
-            {"settings",Presets.Kept(graphics)} };
+            {"settings",settings} };
         Files.WriteAtomic(Path.Combine(Folder(home,id),Path.GetFileName(game) + ".json"),Files.Json.Serialize(doc));
     }
 

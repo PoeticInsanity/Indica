@@ -10,12 +10,21 @@ namespace Coroq {
 internal static class Presets {
     internal const string Format = "coroq-preset";
     internal const int Version = 1, MostName = 40, Most = 50;
-    internal static readonly HashSet<string> Left = new HashSet<string>(new[]{"format","version","updated_by","updated_at","language","console_request","recommended"});
+    internal static readonly HashSet<string> Left = new HashSet<string>(new[]{"format","version","updated_by","updated_at","language","console_request","recommended","preset"});
+    internal const string OfThisPc = "vram_limit_mb";
     static readonly Dictionary<string,string[]> Machine = new Dictionary<string,string[]> {
         {"display",new[]{"monitor"}}, {"audio",new[]{"device","device_name"}} };
     internal static readonly Dictionary<string,string[]> ThisScreen = new Dictionary<string,string[]> {
         {"display",new[]{"hdr","hdr_peak","hdr_paper_white","hdr_black","refresh"}},
         {"title_settings",new[]{"gamma","hdr_peak_brightness","hdr_black_level","hdr_brightness"}} };
+
+    internal static bool Portable(string key) {
+        int dot = key.IndexOf('.');
+        string name = dot < 0 ? key : key.Substring(0,dot);
+        string[] here;
+        return name != OfThisPc && !Left.Contains(name) && !(dot > 0 && Machine.TryGetValue(name,out here) && here.Contains(key.Substring(dot + 1)));
+    }
+    internal static bool SameName(string a,string b) { return a != null && b != null && String.Equals(a,b,StringComparison.CurrentCultureIgnoreCase); }
 
     internal const int MostBytes = 64 * 1024;
     static bool Num(object v,out double d) {
@@ -107,6 +116,7 @@ internal static class Presets {
     internal static Dictionary<string,object> Shared(Dictionary<string,object> settings) {
         var shared = new Dictionary<string,object>();
         foreach (var pair in settings ?? new Dictionary<string,object>()) {
+            if (pair.Key == OfThisPc) continue;
             object value = pair.Value;
             var inner = value as Dictionary<string,object>;
             if (inner != null && (pair.Key == "display" || pair.Key == "audio" || pair.Key == "title_settings")) {
@@ -186,7 +196,7 @@ internal static class Presets {
         internal DateTime Saved;
         internal int Of = GraphicsSettings.Version;
         internal Dictionary<string,object> Settings = new Dictionary<string,object>();
-        internal bool Merge;
+        internal bool Merge, Whole;
     }
     internal static string Folder(string home) { return Path.Combine(home,"presets"); }
     internal static string Clean(string name) {
@@ -216,7 +226,7 @@ internal static class Presets {
         }
         return found.OrderBy(p => p.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
     }
-    internal static Preset Find(IEnumerable<Preset> list,string name) { return list.FirstOrDefault(p => String.Equals(p.Name,name,StringComparison.CurrentCultureIgnoreCase)); }
+    internal static Preset Find(IEnumerable<Preset> list,string name) { return list.FirstOrDefault(p => SameName(p.Name,name)); }
     internal static Dictionary<string,object> Kept(Dictionary<string,object> graphics) {
         var kept = new Dictionary<string,object>();
         foreach (var pair in graphics ?? new Dictionary<string,object>()) if (!Left.Contains(pair.Key)) kept[pair.Key] = pair.Value;
@@ -238,6 +248,7 @@ internal static class Presets {
             for (int n = 2; System.IO.File.Exists(file); n++) file = Path.Combine(folder,stem + " " + n.ToString(CultureInfo.InvariantCulture) + ".json");
         }
         var p = new Preset { Name = name, File = file, Saved = now, Settings = Kept(graphics) };
+        p.Settings.Remove(OfThisPc);
         var doc = new Dictionary<string,object> { {"format",Format}, {"version",Version}, {"name",name}, {"graphics_version",p.Of},
             {"saved_at",now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture)}, {"settings",p.Settings} };
         Files.WriteAtomic(file,Files.Json.Serialize(doc));
@@ -245,9 +256,10 @@ internal static class Presets {
     }
     internal static Dictionary<string,object> Applied(Dictionary<string,object> current,Preset p,DateTime now) {
         if (p.Merge) return Merged(current,p,now);
+        if (!p.Whole) return Stamped(Picked(current,p),now);
         var next = new Dictionary<string,object>();
-        foreach (var pair in current ?? new Dictionary<string,object>()) if (Left.Contains(pair.Key)) next[pair.Key] = pair.Value;
-        foreach (var pair in p.Settings) if (!Left.Contains(pair.Key)) next[pair.Key] = pair.Value;
+        foreach (var pair in current ?? new Dictionary<string,object>()) if (Left.Contains(pair.Key) && pair.Key != GraphicsPresets.Record) next[pair.Key] = pair.Value;
+        foreach (var pair in p.Settings) if (!Left.Contains(pair.Key) || pair.Key == GraphicsPresets.Record) next[pair.Key] = pair.Value;
         foreach (var machine in Machine) {
             object had; var mine = current != null && current.TryGetValue(machine.Key,out had) ? had as Dictionary<string,object> : null;
             object got; var theirs = next.TryGetValue(machine.Key,out got) ? got as Dictionary<string,object> : null;
@@ -259,6 +271,14 @@ internal static class Presets {
             }
             if (merged.Count > 0) next[machine.Key] = merged; else next.Remove(machine.Key);
         }
+        return Stamped(next,now);
+    }
+    static Dictionary<string,object> Picked(Dictionary<string,object> current,Preset p) {
+        var g = current == null ? new GraphicsSettings() : GraphicsSettings.Of(current);
+        GraphicsPresets.Write(GraphicsPresets.OwnOf(p),g,new PresetPc());
+        return g.Written();
+    }
+    static Dictionary<string,object> Stamped(Dictionary<string,object> next,DateTime now) {
         next["format"] = GraphicsSettings.Format;
         if (!next.ContainsKey("version")) next["version"] = GraphicsSettings.Version;
         next["updated_by"] = "launcher"; next["updated_at"] = now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
@@ -267,10 +287,7 @@ internal static class Presets {
     static Dictionary<string,object> Merged(Dictionary<string,object> current,Preset p,DateTime now) {
         var next = (Dictionary<string,object>)Overlay(current,new Dictionary<string,object>());
         foreach (var pair in p.Settings) if (!Left.Contains(pair.Key)) next[pair.Key] = Overlay(next.ContainsKey(pair.Key) ? next[pair.Key] : null,pair.Value);
-        next["format"] = GraphicsSettings.Format;
-        if (!next.ContainsKey("version")) next["version"] = GraphicsSettings.Version;
-        next["updated_by"] = "launcher"; next["updated_at"] = now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
-        return next;
+        return Stamped(next,now);
     }
     static object Overlay(object under,object over) {
         var top = over as Dictionary<string,object>;

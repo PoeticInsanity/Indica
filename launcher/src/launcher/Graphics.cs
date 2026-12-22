@@ -591,13 +591,12 @@ internal sealed partial class GraphicsSettings {
         var s = Load(home);
         return s.Exists && s.HasLanguage ? s.Language : null;
     }
-    internal void Save(string home,string by) {
+    internal void Save(string home,string by,Action<Dictionary<string,object>> last = null) {
         if (ReadOnly) throw new Problem("graphicsNewer");
-        using (SettingsWriteLock.Hold(FileName)) SaveHeld(home,by);
+        using (SettingsWriteLock.Hold(FileName)) SaveHeld(home,by,last);
     }
-    void SaveHeld(string home,string by) {
-        var current = LoadFile(PathIn(home));
-        if (current.ReadOnly) throw new Problem("graphicsNewer");
+    internal Dictionary<string,object> Written() { return Next(this); }
+    Dictionary<string,object> Next(GraphicsSettings current) {
         var next = new Dictionary<string,object>(current.Exists ? current.raw : raw);
         foreach (var pair in forced) {
             Dictionary<string,object> keys;
@@ -609,7 +608,6 @@ internal sealed partial class GraphicsSettings {
             }
             else if (pair.Value == Unset) next.Remove(pair.Key); else next[pair.Key] = pair.Value;
         }
-        forced.Clear(); touched.Clear();
         next["format"] = Format; next["version"] = Version;
         foreach (var pair in Typed()) {
             object was;
@@ -629,6 +627,14 @@ internal sealed partial class GraphicsSettings {
             else title["frame_rate"] = TitleFrameRate;
         }
         if (title != null) next["title_settings"] = title;
+        return next;
+    }
+    void SaveHeld(string home,string by,Action<Dictionary<string,object>> last) {
+        var current = LoadFile(PathIn(home));
+        if (current.ReadOnly) throw new Problem("graphicsNewer");
+        var next = Next(current);
+        forced.Clear(); touched.Clear();
+        if (last != null) last(next);
         next["updated_by"] = by; next["updated_at"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
         string text = Files.Json.Serialize(next);
         try {
