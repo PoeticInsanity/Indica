@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -53,6 +53,10 @@ const A1_UNSTARTED_MOST: Duration = Duration::from_millis(100);
 static P11: (Mutex<(u64, bool)>, Condvar) = (Mutex::new((0, true)), Condvar::new());
 static P11_EPOCH: AtomicU64 = AtomicU64::new(0);
 static P11_READY: AtomicBool = AtomicBool::new(true);
+pub(super) static P11_EARLIER: Earlier = Earlier::new();
+static P11_EARLIER_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
+
+const P11_EARLIER_MOST: Duration = Duration::from_millis(100);
 
 pub(super) static PROFILE_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A_US: AtomicU64 = AtomicU64::new(0);
@@ -64,6 +68,7 @@ pub(super) static PROFILE_C_WAIT_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_P11_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_P11_A_US: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_P11_B_US: AtomicU64 = AtomicU64::new(0);
+pub(super) static PROFILE_P11_B_WAIT_US: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     pub(super) static MY_EPOCH: Cell<u64> = const { Cell::new(0) };
@@ -296,6 +301,92 @@ pub(super) fn p11_wait() {
     }
 }
 
+pub(super) struct Earlier {
+    phases: [AtomicUsize; 2],
+    queued: AtomicU32,
+    running: AtomicU32,
+    lock: Mutex<()>,
+    ended: Condvar,
+}
+
+impl Earlier {
+    const fn new() -> Self {
+        Self {
+            phases: [const { AtomicUsize::new(0) }; 2],
+            queued: AtomicU32::new(0),
+            running: AtomicU32::new(0),
+            lock: Mutex::new(()),
+            ended: Condvar::new(),
+        }
+    }
+
+    pub(super) fn set(&self, phases: impl Iterator<Item = usize>) -> bool {
+        let mut n = 0;
+        for phase in phases {
+            let Some(slot) = self.phases.get(n) else {
+                return false;
+            };
+            slot.store(phase, Ordering::Relaxed);
+            n += 1;
+        }
+        self.running.store((1 << n) - 1, Ordering::Release);
+        self.queued.store((1 << n) - 1, Ordering::Release);
+        true
+    }
+
+    fn take(&self, left: &AtomicU32, phase: usize) -> bool {
+        if left.load(Ordering::Acquire) == 0 {
+            return false;
+        }
+        let Some(k) = self.phases.iter().position(|p| p.load(Ordering::Relaxed) == phase) else {
+            return false;
+        };
+        left.fetch_and(!(1 << k), Ordering::AcqRel) == 1 << k
+    }
+
+    pub(super) fn began(&self, phase: usize) {
+        self.take(&self.queued, phase);
+    }
+
+    pub(super) fn all_began(&self) -> bool {
+        self.queued.load(Ordering::Acquire) == 0
+    }
+
+    pub(super) fn ended(&self, phase: usize) {
+        if self.take(&self.running, phase) {
+            drop(locked(&self.lock));
+            self.ended.notify_all();
+        }
+    }
+
+    fn wait_within(&self, most: Duration) -> bool {
+        if self.running.load(Ordering::Acquire) == 0 {
+            return true;
+        }
+        let start = now_us();
+        let limit = self
+            .ended
+            .wait_timeout_while(locked(&self.lock), most, |()| self.running.load(Ordering::Acquire) != 0)
+            .unwrap_or_else(|e| e.into_inner())
+            .1;
+        blocked(start, &PROFILE_P11_B_WAIT_US);
+        !limit.timed_out()
+    }
+}
+
+pub(super) fn wait_for_earlier() {
+    if P11_EARLIER.wait_within(P11_EARLIER_MOST) {
+        return;
+    }
+    let n = P11_EARLIER_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
+    if n == 1 || (n >= 64 && n.is_power_of_two()) {
+        tracing::warn!(
+            "render phases: phase 11 part B went on after {} ms, a phase queued before it had not ended ({n} so far)",
+            P11_EARLIER_MOST.as_millis()
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -319,6 +410,42 @@ mod tests {
             in_time
         });
         (released, c)
+    }
+
+    #[test]
+    fn a_part_waits_for_the_earlier_phases_it_was_given_and_for_no_other() {
+        let earlier = Earlier::new();
+        let still = Duration::from_millis(1);
+        assert!(earlier.all_began() && earlier.wait_within(Duration::ZERO));
+        assert!(earlier.set([0x10, 0x20].into_iter()));
+        earlier.began(0x10);
+        earlier.began(0x30);
+        assert!(!earlier.all_began());
+        earlier.began(0x20);
+        assert!(earlier.all_began());
+        earlier.ended(0x30);
+        earlier.ended(0x10);
+        earlier.ended(0x10);
+        assert!(!earlier.wait_within(still));
+        earlier.ended(0x20);
+        assert!(earlier.wait_within(Duration::ZERO));
+        assert!(earlier.set([0x40].into_iter()));
+        earlier.ended(0x20);
+        assert!(!earlier.wait_within(still));
+        earlier.ended(0x40);
+        assert!(earlier.wait_within(Duration::ZERO));
+        assert!(!earlier.set([0x10, 0x20, 0x30].into_iter()));
+    }
+
+    #[test]
+    fn the_end_of_an_earlier_phase_wakes_the_part() {
+        static EARLIER: Earlier = Earlier::new();
+        assert!(EARLIER.set([0x10].into_iter()));
+        let part = thread::spawn(|| EARLIER.wait_within(Duration::from_secs(20)));
+        thread::sleep(Duration::from_millis(20));
+        assert!(!part.is_finished());
+        EARLIER.ended(0x10);
+        assert!(part.join().unwrap());
     }
 
     #[test]

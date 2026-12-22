@@ -131,8 +131,10 @@ unsafe fn bind_lighting_inputs(base: usize) {
     }
 }
 
-unsafe fn set_thread_constants(base: usize) {
+unsafe fn set_thread_state(base: usize) {
     unsafe {
+        let mode: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_DRAW_MODE);
+        mode(P11_DRAW_MODE);
         let scale: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_SCALE_CONSTANTS);
         scale(0);
         for at in [sites::SET_LIGHT_CONSTANTS, sites::SET_SIZE_CONSTANTS] {
@@ -142,6 +144,7 @@ unsafe fn set_thread_constants(base: usize) {
     }
 }
 
+const P11_DRAW_MODE: u32 = 3;
 const VIEWPORT_SIZE: usize = 0x730;
 
 #[repr(align(64))]
@@ -272,6 +275,37 @@ pub(super) extern "system" fn p11_enter(this: usize, id: u32, waits: u8) -> u64 
     enter(this, id, p11_waits(P11_ROLE.with(Cell::get), waits))
 }
 
+static SKY_VALUE_BEFORE: AtomicU64 = AtomicU64::new(0);
+
+const SKY_VALUE_KEPT: u64 = 1 << 32;
+
+fn sky_value() -> f32 {
+    let value: extern "system" fn() -> f32 = unsafe { std::mem::transmute(base() + sites::SKY_VALUE) };
+    value()
+}
+
+fn sky_value_as_before(now: f32, before: u64) -> f32 {
+    if before & SKY_VALUE_KEPT != 0 { f32::from_bits(before as u32) } else { now }
+}
+
+pub(super) extern "system" fn sky_value_read() -> f32 {
+    let now = sky_value();
+    sky_value_as_before(now, SKY_VALUE_BEFORE.load(Ordering::Acquire))
+}
+
+pub(super) fn release_sky_value() {
+    SKY_VALUE_BEFORE.store(0, Ordering::Release);
+}
+
+pub(super) extern "system" fn p11_sky() {
+    if P11_ROLE.with(Cell::get) == 2 {
+        sync::wait_for_earlier();
+        SKY_VALUE_BEFORE.store(SKY_VALUE_KEPT | u64::from(sky_value().to_bits()), Ordering::Release);
+    }
+    let sky: extern "system" fn() = unsafe { std::mem::transmute(base() + sites::SKY) };
+    sky();
+}
+
 extern "C" fn on_p11_list_clear() {
     let base = base();
     let frame: extern "system" fn() -> u32 = unsafe { std::mem::transmute(base + sites::FRAME_INDEX) };
@@ -298,7 +332,7 @@ extern "C" fn on_p11_at_58(this: usize) -> usize {
             bind_globals(base, context);
         }
         set_viewport(this + 0x7C0 + worker * VIEWPORT_SIZE);
-        set_thread_constants(base);
+        set_thread_state(base);
         bind_target(0);
         bind_lighting_inputs(base);
         if context != 0 {
@@ -753,6 +787,16 @@ mod tests {
         assert_eq!(word(12) as usize, sites::FRAME_SIZE);
         assert_eq!((word(19) as usize, word(23)), (sites::FRAME_LIST_COUNT, 0));
         assert_eq!(sites::P11_ENTER.target(), sites::ENTER_PHASE);
+        assert_eq!(sites::P11_SKY.target(), sites::SKY);
+        assert_eq!(sites::SKY_VALUE_READ.target(), sites::SKY_VALUE);
+    }
+
+    #[test]
+    fn a_kept_sky_value_hides_the_new_one() {
+        assert_eq!(sky_value_as_before(2.0, 0), 2.0);
+        for kept in [0.0f32, 1.5, -3.0] {
+            assert_eq!(sky_value_as_before(2.0, SKY_VALUE_KEPT | u64::from(kept.to_bits())), kept);
+        }
     }
 
     #[test]

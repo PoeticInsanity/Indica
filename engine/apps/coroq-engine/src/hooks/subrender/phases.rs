@@ -181,6 +181,7 @@ extern "system" fn run_task(task: usize, context: usize, async_context: usize) -
         put_back(raised);
     }
     if let Some(phase) = phase {
+        split::phase_ended(phase.at);
         record(b, phase, part, took.saturating_sub(Duration::from_micros(blocked)));
     }
     if RUNS_AHEAD.replace(false) {

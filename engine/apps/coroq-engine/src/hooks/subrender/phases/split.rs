@@ -108,7 +108,7 @@ impl Part {
     }
 
     pub(super) fn ready(self) -> bool {
-        self != Self::P11B || sync::p11_ready()
+        self != Self::P11B || (sync::p11_ready() && sync::P11_EARLIER.all_began())
     }
 
     pub(super) fn seed(self) -> Option<u32> {
@@ -206,6 +206,8 @@ static P11_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
 static LIGHT_UNDRAINED: AtomicU64 = AtomicU64::new(0);
 static P11_UNDRAINED: AtomicU64 = AtomicU64::new(0);
 static P11_LIST: ListClear = ListClear::new();
+
+const COUNTS_THE_STARS: u32 = 0x24;
 
 const FRAME_LIGHT: u8 = 1;
 const FRAME_THREE: u8 = 2;
@@ -335,6 +337,7 @@ impl Running {
 }
 
 pub(super) fn begin(phase: usize) -> Option<Running> {
+    sync::P11_EARLIER.began(phase);
     let part = claim_part(phase)?;
     let mut tier = 0;
     match part {
@@ -364,7 +367,7 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
 pub(super) fn end(running: Running) -> u64 {
     let Running { part, tier, started } = running;
     let blocked = match part {
-        Part::LightB | Part::LightC => sync::BLOCKED_US.with(Cell::get),
+        Part::LightB | Part::LightC | Part::P11B => sync::BLOCKED_US.with(Cell::get),
         _ => 0,
     };
     match part {
@@ -430,9 +433,10 @@ fn profile(part: Part, took: u64) {
     }
     if part == Part::P11A && (sync::PROFILE_P11_FRAMES.fetch_add(1, Ordering::Relaxed) + 1) % 120 == 0 {
         tracing::info!(
-            "phase 11 split over 120 frames (COROQ_LIGHTING_PROF): A {:.2} ms, B {:.2} ms",
+            "phase 11 split over 120 frames (COROQ_LIGHTING_PROF): A {:.2} ms, B {:.2} ms (waited {:.2} ms)",
             ms(&sync::PROFILE_P11_A_US),
-            ms(&sync::PROFILE_P11_B_US)
+            ms(&sync::PROFILE_P11_B_US),
+            ms(&sync::PROFILE_P11_B_WAIT_US)
         );
     }
 }
@@ -475,18 +479,28 @@ impl PhaseRing {
         }
     }
 
-    unsafe fn usable(&self, list: usize, room: usize, flag: usize) -> Option<usize> {
+    unsafe fn on_the_main_thread(list: usize, id: u32) -> bool {
+        unsafe {
+            let flags = ((list + 0x530) as *const usize).read();
+            flags == 0 || ((flags + id as usize * 4) as *const u32).read() == 0x8000_0000
+        }
+    }
+
+    unsafe fn threaded_before(&self, list: usize, k: usize, id: u32) -> impl Iterator<Item = usize> {
+        let threaded = unsafe { !Self::on_the_main_thread(list, id) };
+        (0..if threaded { k } else { 0 })
+            .map(|j| unsafe { self.at(j) })
+            .filter(move |&phase| phase != 0 && unsafe { phase_fields(phase) }.4 == id)
+    }
+
+    unsafe fn usable(&self, list: usize, room: usize, id: u32) -> Option<usize> {
         unsafe {
             let write = self.write.read() as usize;
             let count = self.count.read() as usize;
             if count < 4 || count + room > 121 || (self.read + count) % 128 != write % 128 {
                 return None;
             }
-            let flags = ((list + 0x530) as *const usize).read();
-            if flags == 0 || ((flags + flag * 4) as *const u32).read() == 0x8000_0000 {
-                return None;
-            }
-            Some(count)
+            (!Self::on_the_main_thread(list, id)).then_some(count)
         }
     }
 }
@@ -587,6 +601,10 @@ fn inject_p11(list: usize, base: usize) -> u8 {
         let source = ring.at(k);
         let (wait, _, this, argument, _) = phase_fields(source);
         let ready = wait == 0 || AtomicI32::from_ptr(wait as *mut i32).load(Ordering::Acquire) < 0;
+        if !sync::P11_EARLIER.set(ring.threaded_before(list, k, COUNTS_THE_STARS)) {
+            P11_IN_FLIGHT.store(0, Ordering::Release);
+            return 0;
+        }
         sync::p11_reset(ready);
         P11_LIST.shared_by(2);
         P11_SOURCE.store(source, Ordering::Release);
@@ -606,6 +624,7 @@ pub(super) fn before_phases(list: usize) {
         frame |= inject_lighting(list, base);
     }
     if P11_PLACED.load(Ordering::Acquire) {
+        parts::release_sky_value();
         frame |= inject_p11(list, base);
     }
     FRAME.store(frame, Ordering::Release);
@@ -613,6 +632,10 @@ pub(super) fn before_phases(list: usize) {
 
 pub(super) fn after_phases() {
     FRAME.store(0, Ordering::Release);
+}
+
+pub(super) fn phase_ended(phase: usize) {
+    sync::P11_EARLIER.ended(phase);
 }
 
 pub(super) struct LightingOrder {
@@ -830,6 +853,8 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
                         (sites::P11_6D, Hook::Jump(parts::coroq_p11_at_6d as *const () as usize)),
                         (sites::P11_ENTER, Hook::Call(parts::p11_enter as *const () as usize)),
                         (sites::P11_LIST_CLEAR, Hook::Jump(parts::coroq_p11_list_clear as *const () as usize)),
+                        (sites::P11_SKY, Hook::Call(parts::p11_sky as *const () as usize)),
+                        (sites::SKY_VALUE_READ, Hook::Call(parts::sky_value_read as *const () as usize)),
                     ],
                 )
             })
@@ -1092,6 +1117,26 @@ mod tests {
         assert!(running(Part::LightA, 4).raised(true));
         assert!(!running(Part::LightC, 4).raised(true));
         assert!(!running(Part::P11A, 0).raised(true));
+    }
+
+    #[test]
+    fn only_the_threaded_phases_queued_before_are_waited_for() {
+        let phases = [0x08u64, 0x24, 0x24, 0x0B, 0x24].map(|id| [0, 0, 0, id << 32]);
+        let mut flags = [1u32; 0x60];
+        let mut list = [0usize; 0x540 / 8];
+        for (k, phase) in phases.iter().enumerate() {
+            list[0x50 / 8 + 1 + k] = phase.as_ptr() as usize;
+        }
+        let before = |list: &[usize; 0x540 / 8], id: u32| unsafe {
+            let at = list.as_ptr() as usize;
+            PhaseRing::of(at).threaded_before(at, 3, id).collect::<Vec<_>>()
+        };
+        assert!(before(&list, 0x24).is_empty(), "no table of the phases' threads");
+        list[0x530 / 8] = flags.as_ptr() as usize;
+        assert_eq!(before(&list, 0x24), [1, 2].map(|k: usize| phases[k].as_ptr() as usize));
+        flags[0x24] = 0x8000_0000;
+        list[0x530 / 8] = flags.as_ptr() as usize;
+        assert!(before(&list, 0x24).is_empty(), "a phase of the main thread has ended before the next ones start");
     }
 
     #[test]

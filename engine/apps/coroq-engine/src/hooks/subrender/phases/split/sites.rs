@@ -75,6 +75,9 @@ pub(super) const BIND_TARGET_GLOBAL: usize = 0x050C_C3C0;
 pub(super) const SET_SCALE_CONSTANTS: usize = 0x0533_8CA0;
 pub(super) const SET_LIGHT_CONSTANTS: usize = 0x0533_8C90;
 pub(super) const SET_SIZE_CONSTANTS: usize = 0x050D_3DA0;
+pub(super) const SET_DRAW_MODE: usize = 0x04ED_7E40;
+pub(super) const SKY: usize = 0x0327_8690;
+pub(super) const SKY_VALUE: usize = 0x0049_6FC0;
 pub(super) const SCENE_UAV: usize = 0x0542_5710;
 pub(super) const TRACK_REQUEST: usize = 0x04DB_CE00;
 pub(super) const TEXTURE_LIMIT: usize = 0x0A94_3AB8;
@@ -93,6 +96,9 @@ pub(super) const LIGHT_4E: CallSite = site("lighting marker 0x4e", 0x015B_644A, 
 pub(super) const P11_58: CallSite = site("phase 11 marker 0x58", 0x0125_8B62, [0xE8, 0xE9, 0x0E, 0x11, 0xFF]);
 pub(super) const P11_6D: CallSite = site("phase 11 marker 0x6d", 0x0125_90BA, [0xE8, 0x91, 0x09, 0x11, 0xFF]);
 pub(super) const P11_ENTER: CallSite = site("phase 11's entry", 0x002E_6E7F, [0xE8, 0xFC, 0x2B, 0x08, 0x00]);
+pub(super) const P11_SKY: CallSite = site("phase 11's sky", 0x0125_912D, [0xE8, 0x5E, 0xF5, 0x01, 0x02]);
+pub(super) const SKY_VALUE_READ: CallSite =
+    site("phase 0x28's read of the sky's value", 0x011A_9284, [0xE8, 0x37, 0xDD, 0x2E, 0xFF]);
 pub(super) const P11_LIST_CLEAR: CallSite = site("phase 11's list clear", 0x0327_70D1, [0xE8, 0x7A, 0x3C, 0x0C, 0x02]);
 
 pub(super) const MIRROR_UPLOAD: ByteCheck = ByteCheck {
@@ -171,7 +177,7 @@ pub(super) const P11_LIST_CLEAR_REST: ByteCheck = ByteCheck {
     ],
 };
 
-pub(super) const P11_CHECKS: [ByteCheck; 15] = [
+pub(super) const P11_CHECKS: [ByteCheck; 18] = [
     P11_LIST_CLEAR_REST,
     ByteCheck { name: "what follows phase 11's list clear", rva: P11_LIST_CLEARED, expected: &[0x48, 0x8B, 0x4E, 0x08] },
     ByteCheck {
@@ -204,6 +210,24 @@ pub(super) const P11_CHECKS: [ByteCheck; 15] = [
         name: "the light constants' setter",
         rva: SET_LIGHT_CONSTANTS,
         expected: &[0xE9, 0x1B, 0x07, 0x00, 0x00],
+    },
+    ByteCheck {
+        name: "the draw mode phase 11 sets",
+        rva: 0x0060_F28B,
+        expected: &[0xB9, 0x03, 0x00, 0x00, 0x00, 0xE8, 0xAB, 0x8B, 0x8C, 0x04],
+    },
+    ByteCheck {
+        name: "the draw mode's place in the thread block",
+        rva: 0x04ED_7E89,
+        expected: &[0x48, 0x8B, 0x00, 0x89, 0x88, 0xF8, 0x11, 0x00, 0x00, 0xC3],
+    },
+    ByteCheck {
+        name: "the sky value's getter",
+        rva: SKY_VALUE,
+        expected: &[
+            0x48, 0x83, 0xEC, 0x28, 0xE8, 0x87, 0x3D, 0xEA, 0x04, 0x89, 0xC0, 0x48, 0x8D, 0x0D, 0x2E, 0x70, 0xFF, 0x07,
+            0x48, 0x6B, 0xC0, 0x34, 0xC5, 0xFA, 0x10, 0x44, 0x08, 0x2C, 0x48, 0x83, 0xC4, 0x28, 0xC3,
+        ],
     },
     ByteCheck {
         name: "the size constants' setter",
