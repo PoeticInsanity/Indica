@@ -1191,7 +1191,7 @@
   "menu.antilag.failed": "Ошибка SDK",
   "menu.antilag.help": "Снижает задержку между вводом и изображением на картах AMD. Можно отключить, в том числе с генерацией кадров.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Снижает задержку между вводом и изображением на картах Intel. Boost держит частоты видеокарты высокими.",
+  "menu.xell.help": "Снижает задержку между вводом и изображением на картах Intel.",
   "menu.latency.no_boost": "Режима Boost на этой карте нет.",
   "search.menu.antilag": "anti-lag, задержка, латентность, amd, radeon",
   "menu.frame_warp": "Frame Warp (экспериментально)",

@@ -99,7 +99,7 @@ internal static class LowLatency44Checks {
                 code + ": the notes' forms");
         }
         Func<string,string> en = k => GameMenu.Tr("en",k);
-        Need(en("menu.xell.help") == "Lowers the delay between input and picture on Intel cards. Boost keeps the card's clocks high."
+        Need(en("menu.xell.help") == "Lowers the delay between input and picture on Intel cards."
             && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed · next launch",
             "the English texts, the engine's");
 
@@ -144,9 +144,9 @@ internal static class LowLatency44Checks {
             && LowLatency.Shown(AntiLag,"on",false,true,Env()) == 0 && LowLatency.Shown(AntiLag,"off",true,true,Env()) == 0,"AMD: Off until asked and while anti_lag is false, Boost as On");
         Need(LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.AntiLagSwitch,"1")) == 1 && LowLatency.Shown(AntiLag,"on",true,false,Env(LowLatency.ProfileSwitch,"1")) == 1,
             "AMD set up by a variable: the file's level");
-        Need(LowLatency.Shown(Xell,"boost",false,true,Env()) == 2 && LowLatency.Shown(Xell,"boost",true,false,Env()) == 0 && LowLatency.Shown(Xell,"bogus",true,true,Env()) == 0,
-            "Intel: the file's level once asked, anti_lag aside");
-        Need(!LowLatency.HasBoost(AntiLag) && LowLatency.HasBoost(Xell) && LowLatency.HasBoost(Reflex),"Boost: Reflex's and XeLL's, not Anti-Lag 2's");
+        Need(LowLatency.Shown(Xell,"on",false,true,Env()) == 1 && LowLatency.Shown(Xell,"boost",false,true,Env()) == 1 && LowLatency.Shown(Xell,"boost",true,false,Env()) == 0
+            && LowLatency.Shown(Xell,"bogus",true,true,Env()) == 0,"Intel: the file's level once asked, anti_lag aside, Boost as On");
+        Need(!LowLatency.HasBoost(AntiLag) && !LowLatency.HasBoost(Xell) && LowLatency.HasBoost(Reflex) && LowLatency.HasBoost(null),"Boost: Reflex's alone");
         var g = GraphicsSettings.Defaults();
         Need(!g.VendorLatency && g.Field("vendor_latency") == null,"vendor_latency: off by default, no key");
         g.AntiLag = false; g.Reflex = "off";
@@ -161,8 +161,8 @@ internal static class LowLatency44Checks {
         LowLatency.Choose(g,AntiLag,0);
         Need(g.Reflex == "off" && !g.VendorLatency && g.Field("vendor_latency") == null && !g.AntiLag,"AMD, Off picked: reflex off, vendor_latency no key, anti_lag left");
         g = GraphicsSettings.Defaults(); g.AntiLag = false;
-        LowLatency.Choose(g,Xell,2);
-        Need(g.Reflex == "boost" && g.VendorLatency && !g.AntiLag,"Intel, Boost picked: reflex boost, vendor_latency true, anti_lag left alone");
+        LowLatency.Choose(g,Xell,1);
+        Need(g.Reflex == "on" && g.VendorLatency && !g.AntiLag,"Intel, On picked: reflex on, vendor_latency true, anti_lag left alone");
 
         Need(LowLatency.LaunchSwitch(0x1002,true,Env()) == LowLatency.AntiLagSwitch && LowLatency.LaunchSwitch(0x8086,true,Env()) == LowLatency.XellSwitch,
             "a level asked on its row: COROQ_ANTILAG2 on an AMD card, COROQ_XELL on an Intel card, at the engine's start");
@@ -216,7 +216,9 @@ internal static class LowLatency44Checks {
         Func<Gpu,string,string> cli = (gpu,value) => CliPlanner.StaticLock(Pc(gpu),"series-x")("reflex",value);
         Need(LowLatency.NoBoostRefusal == "AMD Anti-Lag 2 has no Boost" && cli(amd,"on") == null && cli(amd,"off") == null && cli(amd,"boost") == LowLatency.NoBoostRefusal,
             "AMD: On taken, Boost refused (" + cli(amd,"boost") + ")");
-        Need(cli(intel,"boost") == null && cli(intel,"on") == null && cli(nvidia,"boost") == null,"Intel and NVIDIA: every level");
+        Need(LowLatency.XellNoBoostRefusal == "Intel XeLL has no Boost" && cli(intel,"on") == null && cli(intel,"off") == null && cli(intel,"boost") == LowLatency.XellNoBoostRefusal,
+            "Intel: On taken, Boost refused (" + cli(intel,"boost") + ")");
+        Need(cli(nvidia,"boost") == null && cli(nvidia,"on") == null,"NVIDIA: every level");
         Need(LowLatency.Refusal(0x1414,"on") == LowLatency.NvidiaRefusal && cli(Card("Microsoft Basic Render Driver",0x1414,0),"off") == null,"another maker: Off alone");
 
         Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch," 0 ");
@@ -304,14 +306,15 @@ internal sealed partial class Shell {
                 BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,settings("on",true));
                 row = RowNamed(shell,intelName);
                 need(row != null && named(intelName) == 1 && RowNamed(shell,reflexName) == null && RowNamed(shell,amdName) == null,code + ": Intel: one row, Intel XeLL's (" + rows() + ")");
-                need(helped(row,"menu.xell.help") && ChoicesOf(row).Count == 3 && RowOpen(row,intelName) && picked(row) == 0 && ChoicesOf(row)[2].IsEnabled,
-                    code + ": Intel before any game: its help, free, Off until asked, Boost a choice");
-                ChoicesOf(row)[2].IsChecked = true;
+                need(helped(row,"menu.xell.help") && ChoicesOf(row).Count == 3 && RowOpen(row,intelName) && picked(row) == 0 && !ChoicesOf(row)[2].IsEnabled,
+                    code + ": Intel before any game: its help, free, Off until asked, no Boost");
+                ChoicesOf(row)[1].IsChecked = true;
                 row = RowNamed(shell,intelName);
-                need(shell.demoGraphics.Reflex == "boost" && shell.demoGraphics.VendorLatency && row != null && picked(row) == 2,code + ": Intel: Boost written and shown");
+                need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && row != null && picked(row) == 1,code + ": Intel: On written and shown");
                 need(shell.OptLabel("reflex") == intelName && shell.OptReason(new TuneChange { Key = "reflex", Reason = "nvidia" }) == null,
                     code + ": Intel: the recommendation names XeLL, not an NVIDIA card");
-                need(shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x")("boost") == null,code + ": Intel: the CLI's sweep takes Boost");
+                sweep = shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x");
+                need(sweep("on") == null && sweep("boost") == LowLatency.XellNoBoostRefusal,code + ": Intel: the CLI's sweep takes Off and On, not Boost");
                 BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
                 row = RowNamed(shell,intelName);
                 need(row != null && !RowOpen(row,intelName) && RowSays(row,"no runtime"),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
@@ -343,7 +346,7 @@ internal sealed partial class Shell {
         });
         Console.WriteLine("lowLatency44 (window): AMD Anti-Lag 2's row on an AMD card (free, Off until asked, On writing reflex, vendor_latency and anti_lag, Off both off,"
             + " Boost greyed, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
-            + " Boost written, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; the recommendation and the CLI; " + LowLatency.OneRowSwitch + "=0 test.43's rows;"
+            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; the recommendation and the CLI; " + LowLatency.OneRowSwitch + "=0 test.43's rows;"
             + " English, French, Polish and Chinese");
     }
 }

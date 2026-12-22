@@ -964,7 +964,7 @@
   "menu.antilag.sample": "Ultimo stato SDK",
   "menu.antilag.help": "Riduce il ritardo tra input e immagine sulle schede AMD. Si può disattivare, anche con la generazione di fotogrammi.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Riduce il ritardo tra input e immagine sulle schede Intel. Boost mantiene alte le frequenze della scheda.",
+  "menu.xell.help": "Riduce il ritardo tra input e immagine sulle schede Intel.",
   "menu.latency.no_boost": "Nessun Boost su questa scheda.",
   "menu.frame_warp": "Frame Warp (sperimentale)",
   "menu.frame_warp.help": "L’immagine viene ruotata in base all’ultimo movimento della telecamera appena prima della visualizzazione; schede NVIDIA RTX, senza generazione di fotogrammi.",

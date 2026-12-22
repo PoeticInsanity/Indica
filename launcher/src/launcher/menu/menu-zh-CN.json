@@ -964,7 +964,7 @@
   "menu.antilag.sample": "上次 SDK 状态",
   "menu.antilag.help": "减少 AMD 显卡的输入延迟。开启帧生成时也可关闭。",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "减少 Intel 显卡的输入延迟。Boost 让显卡保持高频运行。",
+  "menu.xell.help": "减少 Intel 显卡的输入延迟。",
   "menu.latency.no_boost": "此显卡无 Boost 模式。",
   "menu.frame_warp": "Frame Warp（实验性）",
   "menu.frame_warp.help": "画面在显示前会根据最新的镜头移动进行旋转；适用于 NVIDIA RTX 显卡，不可与帧生成同时使用。",

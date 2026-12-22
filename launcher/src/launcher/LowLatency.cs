@@ -10,7 +10,7 @@ internal static class LowLatency {
     internal const string XellSwitch = "COROQ_XELL";
     internal const string ProfileSwitch = "COROQ_VENDOR_LATENCY_DEFAULT";
     internal const string Reflex = "reflex", AntiLag = "anti_lag", Xell = "xell";
-    internal const string NoBoostRefusal = "AMD Anti-Lag 2 has no Boost";
+    internal const string NoBoostRefusal = "AMD Anti-Lag 2 has no Boost", XellNoBoostRefusal = "Intel XeLL has no Boost";
     internal const string NvidiaRefusal = "NVIDIA Reflex needs an NVIDIA card";
 
     internal static bool OneRow { get { return OneRowBy(Environment.GetEnvironmentVariable(OneRowSwitch)); } }
@@ -43,7 +43,7 @@ internal static class LowLatency {
 
     internal static string NameKey(string maker) { return maker == AntiLag ? "menu.antilag" : maker == Xell ? "menu.xell" : "panel.reflex"; }
     internal static string HelpKey(string maker) { return maker == AntiLag ? "menu.antilag.help" : maker == Xell ? "menu.xell.help" : "panel.help.reflex"; }
-    internal static bool HasBoost(string maker) { return maker != AntiLag; }
+    internal static bool HasBoost(string maker) { return maker != AntiLag && maker != Xell; }
 
     internal sealed class Unarmed {
         internal string Assignment;
@@ -91,9 +91,9 @@ internal static class LowLatency {
     internal static int Shown(string maker,string reflex,bool antiLag,bool asked,Func<string,string> env) {
         var next = UnarmedBy(maker,env(SwitchOf(maker)),asked,env(ProfileSwitch));
         if (next != null && next.OnRequest) return 0;
+        if (maker == AntiLag && !antiLag) return 0;
         int at = Math.Max(0,Array.IndexOf(GraphicsSettings.Reflexes,reflex));
-        if (maker != AntiLag) return at;
-        return antiLag ? Math.Min(at,1) : 0;
+        return HasBoost(maker) ? at : Math.Min(at,1);
     }
 
     internal static void Choose(GraphicsSettings g,string maker,int index) {
@@ -121,9 +121,9 @@ internal static class LowLatency {
 
     internal static string Refusal(int vendor,string value) {
         string row = OneRow ? RowOfVendor(vendor) : null;
-        if (row == Reflex || row == Xell) return null;
-        if (row == AntiLag) return value == "boost" ? NoBoostRefusal : null;
-        return NvidiaRefusal;
+        if (row == null) return NvidiaRefusal;
+        if (HasBoost(row) || value != "boost") return null;
+        return row == AntiLag ? NoBoostRefusal : XellNoBoostRefusal;
     }
 
     static Dictionary<string,object> Block(Dictionary<string,object> caps) { return caps.Get("low_latency") as Dictionary<string,object>; }

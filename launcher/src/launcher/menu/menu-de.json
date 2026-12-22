@@ -964,7 +964,7 @@
   "menu.antilag.sample": "Letzter SDK-Status",
   "menu.antilag.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf AMD-Karten. Lässt sich abschalten, auch mit Bildgenerierung.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten. Boost hält die Taktraten der Karte hoch.",
+  "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten.",
   "menu.latency.no_boost": "Kein Boost auf dieser Karte.",
   "menu.frame_warp": "Frame Warp (experimentell)",
   "menu.frame_warp.help": "Das Bild wird kurz vor der Anzeige nach der letzten Kamerabewegung gedreht; NVIDIA-RTX-Karten, ohne Bildgenerierung.",

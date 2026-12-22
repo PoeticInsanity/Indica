@@ -964,7 +964,7 @@
   "menu.antilag.sample": "Ostatni stan SDK",
   "menu.antilag.help": "Zmniejsza opóźnienie sterowania na kartach AMD. Można wyłączyć także przy generowaniu klatek.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Zmniejsza opóźnienie sterowania na kartach Intel. Boost utrzymuje wysokie taktowanie karty.",
+  "menu.xell.help": "Zmniejsza opóźnienie sterowania na kartach Intel.",
   "menu.latency.no_boost": "Brak trybu Boost na tej karcie.",
   "menu.frame_warp": "Frame Warp (eksperymentalne)",
   "menu.frame_warp.help": "Obraz jest obracany zgodnie z ostatnim ruchem kamery tuż przed wyświetleniem; karty NVIDIA RTX, bez generowania klatek.",

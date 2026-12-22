@@ -44,7 +44,7 @@ impl Row {
     }
 
     pub fn boost(self) -> bool {
-        self != Self::AntiLag
+        self == Self::Reflex
     }
 
     pub fn own_switch(self) -> Option<&'static str> {
@@ -149,5 +149,17 @@ pub fn level(row: Row, mode: u8) -> u8 {
         1
     } else {
         mode.min(2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_reflex_has_a_boost() {
+        assert_eq!([Row::Reflex, Row::AntiLag, Row::Xell].map(|row| level(row, 2)), [2, 1, 1]);
+        assert_eq!([Row::Reflex, Row::AntiLag, Row::Xell].map(|row| level(row, 1)), [1; 3]);
+        assert_eq!(level(Row::Xell, 0), 0);
     }
 }

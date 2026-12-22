@@ -1191,7 +1191,7 @@
   "menu.antilag.failed": "SDK-Fehler",
   "menu.antilag.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf AMD-Karten. Lässt sich abschalten, auch mit Bildgenerierung.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten. Boost hält die Taktraten der Karte hoch.",
+  "menu.xell.help": "Verringert die Verzögerung zwischen Eingabe und Bild auf Intel-Karten.",
   "menu.latency.no_boost": "Kein Boost auf dieser Karte.",
   "search.menu.antilag": "anti-lag, latenz, verzögerung, amd, radeon",
   "menu.frame_warp": "Frame Warp (experimentell)",

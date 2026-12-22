@@ -1191,7 +1191,7 @@
   "menu.antilag.failed": "Error del SDK",
   "menu.antilag.help": "Reduce el retraso entre la acción y la imagen en las tarjetas AMD. Se puede desactivar, también con la generación de fotogramas.",
   "menu.xell": "Intel XeLL",
-  "menu.xell.help": "Reduce el retraso entre la acción y la imagen en las tarjetas Intel. Boost mantiene alta la frecuencia de la tarjeta.",
+  "menu.xell.help": "Reduce el retraso entre la acción y la imagen en las tarjetas Intel.",
   "menu.latency.no_boost": "Sin Boost en esta tarjeta.",
   "search.menu.antilag": "anti-lag, latencia, retraso, amd, radeon",
   "menu.frame_warp": "Frame Warp (experimental)",

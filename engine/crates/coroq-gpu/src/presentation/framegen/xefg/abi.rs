@@ -107,7 +107,6 @@ pub(super) const UI_AUTO: u32 = 0;
 pub(super) const LOG_WARNING: i32 = 2;
 
 pub(super) const LOW_LATENCY_MODE: u32 = 1 << 0;
-pub(super) const LOW_LATENCY_BOOST: u32 = 1 << 1;
 
 pub(super) type FgLog = unsafe extern "C" fn(*const c_char, i32, *mut c_void);
 pub(super) type XellLog = unsafe extern "C" fn(*const c_char, i32);
@@ -196,14 +195,9 @@ pub(super) fn version_text(v: Version) -> Option<String> {
 }
 
 pub(super) fn sleep_params(mode: u32) -> SleepParams {
-    let modes = match mode {
-        0 => 0,
-        1 => LOW_LATENCY_MODE,
-        _ => LOW_LATENCY_MODE | LOW_LATENCY_BOOST,
-    };
     SleepParams {
         minimum_interval_us: 0,
-        modes,
+        modes: if mode == 0 { 0 } else { LOW_LATENCY_MODE },
     }
 }
 
