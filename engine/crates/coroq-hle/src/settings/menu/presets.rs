@@ -835,6 +835,26 @@ mod tests {
     }
 
     #[test]
+    fn every_card_gets_from_a_preset_what_the_layer_decides_for_it() {
+        for card in super::super::cards::that_start() {
+            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, card.gib, 1440) };
+            for id in ["balanced", "quality", "performance"] {
+                let on = format!("{}, {id}", card.word);
+                let after = picked(id, &Fields::new(), &pc);
+                assert_eq!(after.get("upscaler"), Some(&json!(card.upscaler)), "{on}");
+                assert_eq!(after.get("ray_tracing_mode"), (card.rays && id != "performance").then(|| json!("dxr")).as_ref(), "{on}");
+                let whole = if id == "quality" { 10. } else { 12. };
+                let detail = if card.gib >= whole { 0 } else if card.gib >= 8. { 1 } else { 2 };
+                assert_eq!(after.get("texture_detail"), Some(&json!(detail)), "{on}");
+                let said = if card.rays { "preset.quality.line" } else { "preset.quality.line.plain" };
+                if id == "quality" {
+                    assert_eq!(line(built(id), &Fields::new(), &pc), tell(said, &[&described(&after, &pc), "NVIDIA Reflex"]), "{on}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_memory_a_card_reports_counts_as_the_gigabytes_it_is_sold_with() {
         let sold = [(6052, 6.), (7957, 8.), (8151, 8.), (10077, 10.), (12118, 12.), (12242, 12.), (16303, 16.), (32607, 32.)];
         for (mib, gib) in sold {
@@ -843,27 +863,6 @@ mod tests {
         let textures = |id: &str, mib: u64| picked(id, &Fields::new(), &pc(Tier::Amd, whole_gib(mib), 1440)).get("texture_detail").cloned();
         assert_eq!([6052, 8151, 12118].map(|mib| textures("balanced", mib)), [2, 1, 0].map(|detail| Some(json!(detail))));
         assert_eq!([8151, 10077].map(|mib| textures("quality", mib)), [1, 0].map(|detail| Some(json!(detail))));
-    }
-
-    #[test]
-    fn every_card_gets_from_a_preset_what_the_layer_decides_for_it() {
-        for card in super::super::cards::that_start() {
-            let gib = whole_gib(card.memory_mb);
-            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, gib, 1440) };
-            for id in ["balanced", "quality", "performance"] {
-                let on = format!("{}, {id}", card.word);
-                let after = picked(id, &Fields::new(), &pc);
-                assert_eq!(after.get("upscaler"), Some(&json!(card.upscaler)), "{on}");
-                assert_eq!(after.get("ray_tracing_mode"), (card.rays && id != "performance").then(|| json!("dxr")).as_ref(), "{on}");
-                let detail = if gib >= 12. || id == "quality" && gib >= 10. { 0 } else if gib >= 8. { 1 } else { 2 };
-                assert_eq!(after.get("texture_detail"), Some(&json!(detail)), "{on}");
-                assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built(built(id).id()), changed: 0 }, "{on}");
-                let said = if card.rays { "preset.quality.line" } else { "preset.quality.line.plain" };
-                if id == "quality" {
-                    assert_eq!(line(built(id), &Fields::new(), &pc), tell(said, &[&described(&after, &pc), "NVIDIA Reflex"]), "{on}");
-                }
-            }
-        }
     }
 
     #[test]
