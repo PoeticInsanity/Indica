@@ -12,7 +12,7 @@ internal enum RowKind { Switch, Step, Segment, Drop, Slide, Act, Say, Own }
 internal sealed class SettingRow {
     internal const string Live = "live", Pause = "pause", Next = "next";
     internal readonly string Id;
-    internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, Mark, Other;
+    internal string Label, Name, Help, When, Flag, Lock, Warn, FixLabel, Mark, Other, FactsName;
     internal RowKind Kind;
     internal string[] Labels = new string[0], Off;
     internal int At = -1, Rest = -1;

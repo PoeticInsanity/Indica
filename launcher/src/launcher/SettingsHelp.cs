@@ -66,7 +66,10 @@ internal sealed partial class Shell {
         body.Children.Add(Headline(now.Label,15.5,20,P("Ink"),true));
         if (now.Flag != null) HelpText(body,now.Flag,"Faint",12.5);
         HelpText(body,now.Help);
-        if (now.Facts.Count > 0) body.Children.Add(HelpFacts(now.Facts));
+        if (now.Facts.Count > 0) {
+            if (now.FactsName != null) { var head = Words(now.FactsName,13.5,20,P("Ink"),600,true); head.Margin = new Thickness(0,14,0,-6); body.Children.Add(head); }
+            body.Children.Add(HelpFacts(now.Facts));
+        }
         foreach (string note in now.Notes) HelpText(body,note);
         if (now.Kind != RowKind.Say && now.Kind != RowKind.Act && now.When != null)
             HelpText(body,M(now.When == SettingRow.Live ? "menu.when.live" : now.When == SettingRow.Pause ? "menu.when.pause" : "menu.when.launch"),"Faint",12.5);

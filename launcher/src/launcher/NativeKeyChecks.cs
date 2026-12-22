@@ -162,7 +162,9 @@ internal sealed partial class Shell {
                 Func<Button> key = () => LogicalAll<Button>(shell.RowDrawn(id).Control).Single();
                 Func<List<string>> map = () => {
                     var help = shell.RowSaid(id); var facts = shell.pane.Rows[id].Now.Facts;
-                    need(facts.Count > 0 && help.Skip(help.IndexOf(facts[0][0])).Take(facts.Count * 2).SequenceEqual(facts.SelectMany(f => f.Take(2))),code + ": the map in the gauge's help (" + String.Join(" | ",help.Take(6)) + ")");
+                    int first = facts.Count > 0 ? help.IndexOf(facts[0][0]) : 0;
+                    need(first > 0 && help[first - 1] == GameMenu.Tr(code,"menu.keys.map") && help.Skip(first).Take(facts.Count * 2).SequenceEqual(facts.SelectMany(f => f.Take(2))),
+                        code + ": the map in the gauge's help, under its name (" + String.Join(" | ",help.Take(6)) + ")");
                     return facts.Select(f => f[0] + ", " + f[1]).ToList();
                 };
                 var rows = shell.RowsShown("controls");

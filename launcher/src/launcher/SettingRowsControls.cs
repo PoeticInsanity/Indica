@@ -41,6 +41,7 @@ internal sealed partial class Shell {
             if (waiting) Waits(row);
             row.Set = pressure != GameMenu.PressureDefault;
             row.Clear = delegate { bindAction = -1; bindNote = null; SavePressure(GameMenu.PressureDefault); RefreshSection(); };
+            row.FactsName = M("menu.keys.map");
             foreach (var line in GameMenu.ControlMap(locale.Code,KeysIn(n.Context),pressure,n.Context == GameMenu.Aircraft ? GameMenu.YawKeys(n.Text) : null)) row.Fact(line.Key,line.Value);
             return row;
         };
