@@ -15,6 +15,7 @@ pub(crate) mod job_pool;
 pub(crate) mod job_waits;
 pub(crate) mod map_stage;
 pub(crate) mod mips;
+pub(crate) mod mixer_lock;
 pub(crate) mod model_check;
 pub(crate) mod model_info;
 pub(crate) mod pieces;
@@ -29,6 +30,8 @@ pub(crate) mod screen_fx;
 pub(crate) mod spin_fixes;
 mod stream_pool;
 pub(crate) mod subrender;
+#[cfg(test)]
+mod title_image;
 pub(crate) mod title_release;
 pub(crate) mod tree_detail;
 pub(crate) mod trees;
