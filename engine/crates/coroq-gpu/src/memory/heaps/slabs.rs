@@ -715,6 +715,52 @@ mod tests {
         assert!(heaps <= 8, "{heaps} heaps made for 20,000 copies");
     }
 
+    fn made_and_unused_under_pressure(small: u64) -> [u64; 2] {
+        const PIECE: u64 = 64 << 10;
+        let slabs = leaked(never);
+        let mut state = 0x2545_F491_4F6C_DD1Du64;
+        let mut below = |n: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state % n
+        };
+        let mut living = std::collections::BTreeMap::new();
+        let (mut made, mut copies, mut unused) = (0u64, 0u64, 0u64);
+        for frame in 0..2_400u64 {
+            living = living.split_off(&(frame, 0));
+            clean_all(slabs);
+            let mut lives = Vec::new();
+            if frame == 0 {
+                lives.resize(3_300, 1 << 20);
+            }
+            for _ in 0..1 + frame % 2 {
+                lives.push(if below(5) == 0 { 800 + below(11_200) } else { 1 + below(20) });
+            }
+            if below(66) == 0 {
+                lives.resize(lives.len() + 30 + below(90) as usize, 140 + below(110));
+            }
+            for life in lives {
+                let slot = slabs.allocate(Producer::Uploaded, PIECE, PC_CAPACITY, |_| true, |whole| {
+                    made += 1;
+                    Some((made as u32, if made <= 50 { whole } else { small }))
+                });
+                copies += 1;
+                living.insert((frame + life, copies), slot.expect("a place"));
+            }
+            let [live, kept, _] = slabs.stats();
+            unused += (kept - live) / 2_400;
+        }
+        [made - 50, unused]
+    }
+
+    #[test]
+    fn small_heaps_of_eight_pieces_are_made_less_than_half_as_often_for_little_more_memory() {
+        let [[four, before], [eight, after]] = [256 << 10, 512 << 10].map(made_and_unused_under_pressure);
+        assert!(eight * 2 < four, "{eight} heaps made, {four} of four pieces");
+        assert!(after < before + (3 << 20), "{} KiB unused on average, {} with four pieces", after >> 10, before >> 10);
+    }
+
     fn software_device() -> ID3D12Device {
         use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
         use windows::Win32::Graphics::Dxgi::*;

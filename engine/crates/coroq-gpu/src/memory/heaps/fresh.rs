@@ -24,10 +24,17 @@ fn fresh_heap(kind: Kind) -> u64 {
 }
 const FRESH_MOST: u64 = 1 << 20;
 
-const SMALL_HEAP: u64 = 256 << 10;
-
 fn small_heap(len: u64) -> u64 {
-    len.max(1).next_multiple_of(SMALL_HEAP)
+    static STEP: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let step = *STEP.get_or_init(|| {
+        let bytes = fresh_size::small(std::env::var("COROQ_SMALL_COPY_HEAP_KIB").ok().as_deref());
+        tracing::info!(
+            kib = bytes >> 10,
+            "small copies under pressure: size of a small heap (COROQ_SMALL_COPY_HEAP_KIB 256, 512 or 1024; unset: 512)"
+        );
+        bytes
+    });
+    len.max(1).next_multiple_of(step)
 }
 
 fn compact_copy(vendor: u32, kind: Kind, len: u64) -> bool {
