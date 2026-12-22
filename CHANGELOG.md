@@ -161,7 +161,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   be left unfinished; the save before it stayed whole. The exit now waits for it a second time, just before the end.
 - **Game (saves):** A save folder of the first layout, put back by hand where the game already had a save of that name, was
   deleted at the next start without a look at its content. Unless it holds the same files, it is now kept aside, whole, as
-  `<folder>~old`, and the game goes on with the save it was using.
+  `<folder>~old`, and the game goes on with the save it was using. A folder that also holds files the game did not write
+  is kept aside too once its save is converted, and one whose place is taken by another save is left where it is.
 - **Picture:** On screens wider than 16:9, the choices that open beside an object (coffee machine, fridge, shop counter,
   petrol pump, car boot) were moved and cut when the game's safe zone was under 100%. They now have the whole screen,
   and the prompts stay where they were (`COROQ_UI_FIT=0` turns this off).

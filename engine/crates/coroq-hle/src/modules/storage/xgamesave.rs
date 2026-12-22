@@ -348,12 +348,24 @@ fn beside(old: &Path) -> PathBuf {
 fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
     let started = failure::start();
     let dir = locate_container(root, name);
-    let held = load_named_version(&dir, name).ok()?;
+    let held = match current(&dir) {
+        Ok(held) => held,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return None,
+    };
+    if let Some(other) = held.as_ref().filter(|version| version.name != name) {
+        say_another_save(&dir, &other.name);
+        return None;
+    }
     let not_yet = |file: &Path, e: std::io::Error| -> Option<PathBuf> {
         if started.is_some() {
             Failure::io(Phase::Migration, &e).report(started);
-        } else {
-            tracing::warn!(container = name, file = %file.display(), "game save: not moved to the versioned layout yet: {e}");
+        } else if first_look(file) {
+            tracing::warn!(
+                container = name,
+                file = %file.display(),
+                "game save: not moved to the versioned layout yet, it is tried again each time the game lists its saves: {e}"
+            );
         }
         None
     };
@@ -362,17 +374,20 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
         Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
     };
     let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut foreign = false;
     for entry in std::fs::read_dir(old).ok()? {
         let entry = match entry {
             Ok(entry) => entry,
             Err(e) => return not_yet(old, e),
         };
-        let Some(blob) = entry.file_name().to_str().and_then(decode) else {
-            continue;
-        };
-        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+        if entry.file_name() == OLD_DISPLAY {
             continue;
         }
+        let blob = entry.file_name().to_str().and_then(decode);
+        let Some(blob) = blob.filter(|_| !entry.file_type().is_ok_and(|t| t.is_dir())) else {
+            foreign = true;
+            continue;
+        };
         match std::fs::read(entry.path()) {
             Ok(data) => blobs.push((blob, data)),
             Err(e) => return not_yet(&entry.path(), e),
@@ -401,6 +416,19 @@ fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
                 .collect();
             commit(&dir, 1, name, &display, &sources).ok()?;
         }
+    }
+    if foreign {
+        let aside = beside(old);
+        if let Err(e) = std::fs::rename(old, &aside) {
+            return not_yet(old, e);
+        }
+        tracing::info!(
+            container = name,
+            kept_as = %aside.display(),
+            "game save: moved to the versioned layout; its old folder also held files that are not the game's, and is \
+             kept aside"
+        );
+        return Some(dir);
     }
     std::fs::remove_dir_all(old).ok()?;
     if started.is_none() {
@@ -1141,6 +1169,61 @@ mod container_tests {
         assert!(!root.join("SARC%200001").exists() && !root.join("SARC%200001~old").exists());
         let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
         assert_eq!((version.number, &version.blobs[..]), (1, &["slot 1".to_owned(), "slot 2".to_owned()][..]));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_waits_while_its_folder_holds_another_save() {
+        let root = fresh_root("old-another");
+        save(&root, "SARC0000");
+        let taken = locate_container(&root, "SARC 0001");
+        copy_folder(&locate_container(&root, "SARC0000"), &taken);
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")]);
+        let before = every_file(&root);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC0000"]);
+            assert_eq!(every_file(&root), before);
+        }
+        fs::remove_dir_all(&taken).unwrap();
+        assert_eq!(names(&root), ["SARC 0001", "SARC0000"]);
+        let version = current(&taken).unwrap().unwrap();
+        assert_eq!(fs::read(version.blob(0)).unwrap(), b"old save");
+        assert!(!root.join("SARC%200001").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn what_a_player_put_in_an_old_container_is_kept() {
+        let root = fresh_root("old-foreign");
+        let old = [("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")];
+        put_files(&root, &old);
+        put_files(&root, &[("SARC%200001/notes.txt", "mine"), ("SARC%200001/copy/slot%201", "older save")]);
+        for _ in 0..2 {
+            assert_eq!(names(&root), ["SARC 0001"]);
+        }
+        let aside = root.join("SARC%200001~old");
+        assert_eq!(fs::read(aside.join("notes.txt")).unwrap(), b"mine");
+        assert_eq!(fs::read(aside.join("copy").join("slot%201")).unwrap(), b"older save");
+        let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
+        assert_eq!((version.number, &version.blobs[..]), (1, &["slot 1".to_owned()][..]));
+        assert_eq!(fs::read(version.blob(0)).unwrap(), b"old save");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_another_program_holds_is_said_once_and_converted_once_free() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = fresh_root("old-held");
+        put_files(&root, &[("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")]);
+        let slot = root.join("SARC%200001").join("slot%201");
+        let other_program = fs::OpenOptions::new().read(true).share_mode(0).open(&slot).unwrap();
+        for _ in 0..2 {
+            assert!(names(&root).is_empty());
+            assert!(!first_look(&slot));
+        }
+        drop(other_program);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        assert!(!root.join("SARC%200001").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
