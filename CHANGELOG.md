@@ -202,6 +202,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CARD_EMULATE_MB` bounded the memory a run may take, but the choices made from the size of the
   card (upload memory on the card, whole geometry buffers, the masks of the upscaler) still followed the real one, so
   the simulated card held more than a true one. They now follow the simulated size.
+- **Diagnostics:** On a nearly full card, the log said every second that memory was being given back, even when none was.
+  It now says which of the two it is, and repeats the second every ten seconds at most.
 - **Diagnostics:** The log gave millions of megabytes waiting for a command list the game left open: a buffer held in many
   places was counted whole each time. It is now counted once, when nothing else holds it.
 - **Diagnostics:** The blocks of the PC's memory made for the geometry that finds no room on the card held the game while

@@ -59,6 +59,8 @@ fn pressed_to_give() -> bool {
         && (crate::memory::card_budget::pressure::giving() || crate::memory::card_budget::pressure::recover_bytes() > 0)
 }
 
+const SAID_AGAIN_MS: u64 = 10_000;
+
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn active() -> bool {
@@ -110,6 +112,13 @@ pub(crate) fn second() {
     if !(active || was_active) {
         return;
     }
+    let gave = textures != 0 || moved != 0 || heaps_emptied != 0;
+    static SAID_MS: AtomicU64 = AtomicU64::new(0);
+    let now = crate::host::now_ms();
+    if !gave && active == was_active && now.saturating_sub(SAID_MS.load(Relaxed)) < SAID_AGAIN_MS {
+        return;
+    }
+    SAID_MS.store(now, Relaxed);
     let mb = |b: u64| b >> 20;
     let [textures_total, textures_total_bytes] = crate::textures::resource::given_back();
     let [total, total_bytes] = crate::memory::shadow::given_back();
@@ -126,13 +135,18 @@ pub(crate) fn second() {
         mb(f.used),
         mb(f.target()),
         mb(f.budget),
-        match (active, by_pressure) {
-            (true, true) if crate::memory::card_budget::pressure::over() => {
+        match (active, by_pressure, gave) {
+            (true, true, true) if crate::memory::card_budget::pressure::over() => {
                 "over the budget (COROQ_VRAM_FULL): giving back at once, down to the budget less its margin"
             }
-            (true, true) => "nearly full (COROQ_VRAM_FULL): giving back",
-            (true, false) => "past the target: giving back",
-            _ => "under the target",
+            (true, true, false) if crate::memory::card_budget::pressure::over() => {
+                "over the budget (COROQ_VRAM_FULL): nothing given back this second"
+            }
+            (true, true, true) => "nearly full (COROQ_VRAM_FULL): giving back",
+            (true, true, false) => "nearly full (COROQ_VRAM_FULL): nothing given back this second",
+            (true, false, true) => "past the target: giving back",
+            (true, false, false) => "past the target: nothing given back this second",
+            (false, ..) => "under the target",
         },
         alike,
         mb(alike_bytes),
