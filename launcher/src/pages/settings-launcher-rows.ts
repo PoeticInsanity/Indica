@@ -20,13 +20,21 @@ import { views } from '../views'
 let savingWindowState: boolean | undefined
 let savingSteamClose: boolean | undefined
 let editingShortcut = false
+let pendingSteamShortcut: 'create' | 'remove' | undefined
 let shortcutError: typeof state.notice
+
+function steamProgressLabel(action?: 'create' | 'remove'): string {
+  if (action === 'create') return t('Adding to Steam…')
+  if (action === 'remove') return t('Removing from Steam…')
+  return ''
+}
 
 export function renderLauncherRows(): string {
   const checked = savingWindowState ?? state.config.rememberWindowState ?? true
   const steamClose = savingSteamClose ?? state.config.steamCloseRunning ?? false
   const disabled = editingShortcut ? ' disabled' : ''
-  const steam = state.boot?.platform?.steamShortcut === false ? '' : `<div class="setting-row" data-row-key="steamShortcut">
+  const steamPending = editingShortcut ? steamProgressLabel(pendingSteamShortcut) : ''
+  const steam = state.boot?.platform?.steamShortcut === false ? '' : `<div class="setting-row" id="steam-shortcut-row" data-row-key="steamShortcut" aria-busy="${steamPending ? 'true' : 'false'}">
       <div class="setting-info">
         <span class="setting-label" id="steam-shortcut-label">${tx('Steam shortcut')}</span>
         <p class="setting-desc">${tx('Adds "Grand Theft Auto VI" to Steam with the same name and art, launching straight into the game.')}</p>
@@ -35,6 +43,7 @@ export function renderLauncherRows(): string {
           <span>${tx('Close Steam automatically')}</span>
         </label>
         <p class="setting-desc">${tx('If Steam is running, Indica closes it to write the change and reopens it afterwards.')}</p>
+        <p class="setting-desc shortcut-progress" id="steam-shortcut-progress" role="status"${steamPending ? '' : ' hidden'}>${esc(steamPending)}</p>
       </div>
       <div class="setting-control-cell shortcut-actions" role="group" aria-labelledby="steam-shortcut-label">
         <button type="button" class="btn sm" id="steam-shortcut-create" data-shortcut="steam-create"${disabled}${savingSteamClose !== undefined ? ' disabled' : ''}>${tx('Add to Steam')}</button>
@@ -158,7 +167,7 @@ function steamConfirmation(status: SteamShortcutStatus, create: boolean): { head
       + `<p><code>${esc(`"${status.targetExe}" --play`)}</code></p>`
       + previous
       + `<p>${esc(t('Steam accounts: {0}', status.accounts))}</p>`
-      + `<p>${esc(t('The existing Grand Theft Auto VI icon and grid art are reused.'))}</p>`
+      + `<p>${esc(t('Existing Grand Theft Auto VI icon and grid art are kept, including custom art. Missing official artwork is downloaded on first use.'))}</p>`
       + running,
     action: status.entryFound ? t('Update shortcut') : t('Add shortcut'),
   }
@@ -176,6 +185,17 @@ export async function editShortcut(action: string, flush: () => Promise<void>): 
     for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-shortcut]')) btn.disabled = disabled
     const toggle = el<HTMLInputElement>('launcher-steamCloseRunning')
     if (toggle) toggle.disabled = disabled || savingSteamClose !== undefined
+  }
+  const setSteamProgress = (action?: 'create' | 'remove') => {
+    pendingSteamShortcut = action
+    const text = steamProgressLabel(action)
+    const row = el('steam-shortcut-row')
+    const status = el('steam-shortcut-progress')
+    if (row) row.setAttribute('aria-busy', String(!!text))
+    if (status) {
+      status.textContent = text
+      status.hidden = !text
+    }
   }
   disable(true)
   el('shortcut-toast')?.remove()
@@ -195,6 +215,9 @@ export async function editShortcut(action: string, flush: () => Promise<void>): 
     }
     if (create) await flush()
     if (state.updateInstalling || revision !== state.updateRevision) return
+    // On-demand Steam artwork is downloaded inside this command, which can take
+    // a while on first use; show an indeterminate status until it returns.
+    if (steam) setSteamProgress(create ? 'create' : 'remove')
     const result = steam
       ? await (create ? createSteamShortcut() : removeSteamShortcut())
       : await (create ? createDesktopShortcut() : removeDesktopShortcut())
@@ -209,6 +232,7 @@ export async function editShortcut(action: string, flush: () => Promise<void>): 
     shortcutError = state.notice
     el('notice')?.scrollIntoView({ block: 'nearest' })
   } finally {
+    if (steam) setSteamProgress(undefined)
     disable(false)
     if (document.activeElement === document.body) el('shortcut-' + action)?.focus({ preventScroll: true })
   }

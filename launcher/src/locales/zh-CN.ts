@@ -2272,4 +2272,12 @@ export default {
   "CPU placement overrides are unavailable in 0.2.0-exp.4; using Auto.": "CPU 放置覆盖在 0.2.0-exp.4 中不可用；正在使用 Auto。",
   "List translator priority overrides are unavailable in 0.2.0-exp.4; using Auto.": "列表转换器优先级覆盖在 0.2.0-exp.4 中不可用；正在使用 Auto。",
   "Translator thread overrides are unavailable in 0.2.0-exp.4; using Auto.": "转换器线程覆盖在 0.2.0-exp.4 中不可用；正在使用 Auto。",
+  "Adding to Steam…": "正在添加到 Steam…",
+  "Removing from Steam…": "正在从 Steam 移除…",
+  "Existing Grand Theft Auto VI icon and grid art are kept, including custom art. Missing official artwork is downloaded on first use.": "保留现有的 Grand Theft Auto VI 图标和网格图片（包括自定义图片）。缺失的官方图片会在首次使用时下载。",
+  "The VIrage archive is incomplete": "VIrage 压缩包不完整",
+  "The VIrage archive is too large": "VIrage 压缩包过大",
+  "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage 安装不完整。请删除 {0} 后重试。",
+  "VIrage track is missing: {0}": "缺少 VIrage 赛道：{0}",
+  "VIrage run failed": "VIrage 运行失败",
 } satisfies Record<string, string>

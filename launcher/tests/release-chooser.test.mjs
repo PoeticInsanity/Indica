@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { setImmediate as tick } from 'node:timers/promises'
 import { Script } from 'node:vm'
 import test from 'node:test'
@@ -167,6 +168,61 @@ async function open(state, reply = catalog) {
   await opening
   return state.dialog
 }
+
+const backendFixture = JSON.parse(readFileSync(new URL('./fixtures/release-catalog.json', import.meta.url), 'utf8'))
+
+test('the Agent 1 ReleaseCatalogView fixture sorts, marks the installed release and drives confirmation', async () => {
+  const normalized = normalizeCatalog(backendFixture)
+  assert.deepEqual(normalized.releases.map(release => release.version), ['0.2.0-rc.1', '0.2.0-exp.4', '0.2.0-exp.3', '0.1.2'])
+  assert.equal(normalized.currentVersion, '0.2.0-exp.4')
+  assert.equal(normalized.defaultChannel, 'experimental')
+  const experimental = normalized.releases.find(release => release.version === '0.2.0-exp.4')
+  assert.equal(experimental.buildId, '665544332211-20261222000001')
+  assert.equal(experimental.size, 10485760)
+  assert.equal(experimental.sha256, '3'.repeat(64))
+  assert.equal(experimental.payloadUrl, 'https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.4/indica-payload.zip')
+
+  const state = fixture()
+  const dialog = await open(state, backendFixture)
+  assert.deepEqual(state.requests.map(request => request.command), ['release_catalog'])
+  assert.equal(state.updateInstalling, false)
+  assert.equal(dialog.summary.textContent, 'Installed v0.2.0-exp.4 · Default channel: Experimental')
+  const rows = dialog.content.buttons.filter(button => button.dataset.releaseAction === 'select')
+  assert.deepEqual(rows.map(button => button.dataset.releaseVersion), ['0.2.0-rc.1', '0.2.0-exp.4', '0.2.0-exp.3', '0.1.2'])
+  const installed = rows.find(button => button.dataset.releaseVersion === '0.2.0-exp.4')
+  assert.equal(installed.disabled, true)
+  assert.match(dialog.content.innerHTML, /data-release-version="0\.2\.0-exp\.4"[^>]*disabled[^>]*aria-current="true"/)
+  assert.match(dialog.content.innerHTML, /release-installed">Installed</)
+  assert.match(dialog.content.innerHTML, /release-badge release-rc">RC</)
+  assert.match(dialog.content.innerHTML, /release-badge release-experimental">Experimental</)
+  assert.match(dialog.content.innerHTML, /release-badge release-stable">Stable</)
+  assert.match(dialog.content.innerHTML, /665544332211/)
+  assert.match(dialog.content.innerHTML, /0123456789ab/)
+  assert.match(dialog.content.innerHTML, /10\.0 MB/)
+  // The installed release is rejected even if its row is activated directly.
+  click(state, 'select', '0.2.0-exp.4')
+  assert.doesNotMatch(dialog.content.innerHTML, /Switch from/)
+  // Downgrade across channels to v0.1.2 carries every warning.
+  click(state, 'select', '0.1.2')
+  assert.match(dialog.content.innerHTML, /Switch from v0\.2\.0-exp\.4 to v0\.1\.2\?/)
+  assert.match(dialog.content.innerHTML, /update channel from Experimental to Stable/)
+  assert.match(dialog.content.innerHTML, /This is a downgrade from v0\.2\.0-exp\.4 to v0\.1\.2/)
+  assert.match(dialog.content.innerHTML, /v0\.1\.2&#39;s launcher has no release chooser|v0\.1\.2's launcher has no release chooser/)
+  assert.doesNotMatch(dialog.content.innerHTML, /This is a prerelease/)
+  click(state, 'back')
+  click(state, 'select', '0.2.0-rc.1')
+  assert.match(dialog.content.innerHTML, /update channel from Experimental to RC/)
+  assert.match(dialog.content.innerHTML, /This is a prerelease/)
+  assert.doesNotMatch(dialog.content.innerHTML, /This is a downgrade/)
+  click(state, 'back')
+  click(state, 'select', '0.2.0-exp.3')
+  assert.doesNotMatch(dialog.content.innerHTML, /update channel from/)
+  assert.match(dialog.content.innerHTML, /This is a prerelease/)
+  assert.match(dialog.content.innerHTML, /This is a downgrade from v0\.2\.0-exp\.4 to v0\.2\.0-exp\.3/)
+  click(state, 'cancel')
+  assert.equal(state.dialog, null)
+  assert.deepEqual(state.requests.map(request => request.command), ['release_catalog'])
+})
 
 test('signed catalog normalization validates, sorts and rejects malformed entries', () => {
   const normalized = normalizeCatalog(catalog)

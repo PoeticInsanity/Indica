@@ -363,7 +363,9 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
   assert.match(prompts[0].body, /Indica Launcher\.exe&quot; --play/)
   assert.match(prompts[0].body, /Existing shortcut: D:\\Games\\Larp More Better\\larp-launcher\.exe/)
   assert.match(prompts[0].body, /Steam accounts: 1/)
-  assert.match(prompts[0].body, /icon and grid art are reused/)
+  assert.match(prompts[0].body, /icon and grid art are kept/)
+  assert.match(prompts[0].body, /including custom art/)
+  assert.match(prompts[0].body, /Missing official artwork is downloaded on first use/)
   assert.match(prompts[0].body, /close it and reopen it automatically/)
   assert.equal(s.toast.textContent, 'Steam shortcut updated')
   await s.editShortcut('steam-remove', async () => { calls.push('flush') })
@@ -400,6 +402,80 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
   await s.editShortcut('steam-create', async () => {})
   assert.equal(s.notice.text, 'Steam is not installed, or its folder could not be found.')
   assert.ok(s.buttons.every(b => !b.disabled))
+})
+
+test('Steam shortcut creation reports on-demand artwork work until it returns and clears it on failure', async () => {
+  const s = fixture()
+  s.boot.platform = { shortcut: true, steamShortcut: true }
+  s.config.steamCloseRunning = false
+  s.steamShortcutStatus = async () => ({
+    steamFound: true, steamRunning: false, accounts: 1, entryFound: false, entryExe: null, entryStartDir: null,
+    targetExe: 'C:\\Games\\Indica\\Indica Launcher.exe', targetDir: 'C:\\Games\\Indica',
+  })
+  s.confirmAction = async () => true
+  const row = { attrs: {}, setAttribute(key, value) { this.attrs[key] = value } }
+  const progress = { hidden: true, textContent: '' }
+  s.elements['steam-shortcut-row'] = row
+  s.elements['steam-shortcut-progress'] = progress
+  const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+  const idle = s.renderLauncherRows()
+  assert.match(idle, /id="steam-shortcut-row"[^>]*aria-busy="false"/)
+  assert.match(idle, /id="steam-shortcut-progress" role="status" hidden><\/p>/)
+
+  // Creating while artwork downloads keeps an indeterminate status and marks the row busy.
+  let releaseCreate
+  s.createSteamShortcut = () => new Promise(resolve => { releaseCreate = resolve })
+  const creating = s.editShortcut('steam-create', async () => {})
+  await settle()
+  assert.equal(progress.hidden, false)
+  assert.equal(progress.textContent, 'Adding to Steam…')
+  assert.equal(row.attrs['aria-busy'], 'true')
+  assert.ok(s.buttons.every(button => button.disabled))
+  const pendingHtml = s.renderLauncherRows()
+  assert.match(pendingHtml, /id="steam-shortcut-row"[^>]*aria-busy="true"/)
+  assert.match(pendingHtml, /id="steam-shortcut-progress" role="status">Adding to Steam…<\/p>/)
+  releaseCreate('created')
+  await creating
+  assert.equal(s.toast.textContent, 'Steam shortcut added')
+  assert.equal(progress.hidden, true)
+  assert.equal(progress.textContent, '')
+  assert.equal(row.attrs['aria-busy'], 'false')
+  assert.ok(s.buttons.every(button => !button.disabled))
+
+  // Removing uses its own status text.
+  let releaseRemove
+  s.removeSteamShortcut = () => new Promise(resolve => { releaseRemove = resolve })
+  const removing = s.editShortcut('steam-remove', async () => {})
+  await settle()
+  assert.equal(progress.hidden, false)
+  assert.equal(progress.textContent, 'Removing from Steam…')
+  assert.equal(row.attrs['aria-busy'], 'true')
+  releaseRemove('removed')
+  await removing
+  assert.equal(s.toast.textContent, 'Steam shortcut removed')
+  assert.equal(progress.hidden, true)
+  assert.equal(row.attrs['aria-busy'], 'false')
+
+  // Cancelling before the native call never claims to be adding anything.
+  s.confirmAction = async () => false
+  let native = 0
+  s.createSteamShortcut = async () => { native++; return 'created' }
+  await s.editShortcut('steam-create', async () => {})
+  assert.equal(native, 0)
+  assert.equal(progress.hidden, true)
+  assert.equal(row.attrs['aria-busy'], 'false')
+
+  // A native failure clears the busy state, re-enables the buttons and surfaces the error.
+  s.confirmAction = async () => true
+  s.createSteamShortcut = async () => { throw 'Steam artwork download failed' }
+  await s.editShortcut('steam-create', async () => {})
+  assert.equal(s.notice.text, 'Steam artwork download failed')
+  assert.equal(s.notice.error, true)
+  assert.equal(progress.hidden, true)
+  assert.equal(progress.textContent, '')
+  assert.equal(row.attrs['aria-busy'], 'false')
+  assert.ok(s.buttons.every(button => !button.disabled))
 })
 
 test('the close-Steam toggle renders under the Steam row and saves through the config queue', async () => {

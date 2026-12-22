@@ -2083,4 +2083,12 @@ export default {
   "CPU placement overrides are unavailable in 0.2.0-exp.4; using Auto.": "Substituições de posicionamento de CPU não estão disponíveis em 0.2.0-exp.4; Auto é usado.",
   "List translator priority overrides are unavailable in 0.2.0-exp.4; using Auto.": "Substituições de prioridade do tradutor de listas não estão disponíveis em 0.2.0-exp.4; Auto é usado.",
   "Translator thread overrides are unavailable in 0.2.0-exp.4; using Auto.": "Substituições de threads do tradutor não estão disponíveis em 0.2.0-exp.4; Auto é usado.",
+  "Adding to Steam…": "Adicionando ao Steam…",
+  "Removing from Steam…": "Removendo do Steam…",
+  "Existing Grand Theft Auto VI icon and grid art are kept, including custom art. Missing official artwork is downloaded on first use.": "O ícone e as imagens de grade existentes do Grand Theft Auto VI são mantidos, incluindo artes personalizadas. As artes oficiais ausentes são baixadas no primeiro uso.",
+  "The VIrage archive is incomplete": "O arquivo do VIrage está incompleto",
+  "The VIrage archive is too large": "O arquivo do VIrage é grande demais",
+  "The VIrage installation is incomplete. Remove {0} and try again.": "A instalação do VIrage está incompleta. Remova {0} e tente novamente.",
+  "VIrage track is missing: {0}": "A pista do VIrage está ausente: {0}",
+  "VIrage run failed": "A execução do VIrage falhou",
 } satisfies Record<string, string>

@@ -2238,4 +2238,12 @@ export default {
   "CPU placement overrides are unavailable in 0.2.0-exp.4; using Auto.": "CPU 配置の上書きは 0.2.0-exp.4 では利用できません。Auto を使用します。",
   "List translator priority overrides are unavailable in 0.2.0-exp.4; using Auto.": "リスト変換の優先度の上書きは 0.2.0-exp.4 では利用できません。Auto を使用します。",
   "Translator thread overrides are unavailable in 0.2.0-exp.4; using Auto.": "変換スレッドの上書きは 0.2.0-exp.4 では利用できません。Auto を使用します。",
+  "Adding to Steam…": "Steam に追加中…",
+  "Removing from Steam…": "Steam から削除中…",
+  "Existing Grand Theft Auto VI icon and grid art are kept, including custom art. Missing official artwork is downloaded on first use.": "既存の Grand Theft Auto VI のアイコンとグリッド画像（カスタム画像を含む）は保持されます。不足している公式画像は初回使用時にダウンロードされます。",
+  "The VIrage archive is incomplete": "VIrage のアーカイブが不完全です",
+  "The VIrage archive is too large": "VIrage のアーカイブが大きすぎます",
+  "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage のインストールが不完全です。{0} を削除して再試行してください。",
+  "VIrage track is missing: {0}": "VIrage のトラックが見つかりません: {0}",
+  "VIrage run failed": "VIrage の実行に失敗しました",
 } satisfies Record<string, string>

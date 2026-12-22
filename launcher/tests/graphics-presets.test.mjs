@@ -307,6 +307,70 @@ test('leaving Ultra after a console change still clears Ultra overrides and keep
   assert.equal(pro.graphicsPresets().find(pro.matchesPreset)?.id, 'balanced')
 })
 
+test('Ultra honors Linux platform pins and still matches after pinned choices', () => {
+  const app = fixture('blackwell')
+  app.config.linux = { pins: { upscaler: 'fsr', upscaler_mode: 'performance', frame_generation: '2x' } }
+  app.values.upscaler = 'fsr'
+  app.values.upscaler_mode = 'performance'
+  app.values.frame_generation = '2x'
+  const pinned = ['upscaler', 'upscaler_mode', 'frame_generation']
+  assert.deepEqual([...app.presetOverrides()], pinned)
+  assert.equal(Object.keys(app.ultraSettings()).length, 82)
+  for (const key of pinned) assert.ok(!(key in app.ultraSettings()), key)
+  app.applyGraphicsPreset('quality')
+  const batch = app.writes.at(-1)
+  assert.equal(Object.keys(batch).length, 82)
+  for (const key of pinned) assert.ok(!(key in batch), key)
+  for (const [key, value] of Object.entries(ultraFixture.settings)) {
+    if (!pinned.includes(key)) assert.equal(app.settingValue(key), value, key)
+  }
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality')
+  assert.equal(app.activeConsoleProfile(), 'series-x')
+  app.applyGraphicsPreset('balanced')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
+  for (const key of pinned) assert.ok(!(key in app.writes.at(-1)), key + ' must not be written')
+  assert.equal(app.values.reflection_quality, undefined)
+  assert.equal(app.values.texture_quality, undefined)
+})
+
+test('Ultra state and cleanup stay within the active profile and preserve edits made after returning', () => {
+  const app = fixture('blackwell')
+  app.config.activeProfile = 'Mine'
+  app.values.texture_quality = 'high'
+  app.applyGraphicsPreset('quality')
+  assert.equal(app.config.activeProfile, 'Mine')
+  assert.equal(app.settingValue('texture_quality'), 'ultra')
+  const mineValues = structuredClone(app.values)
+  const mineLaunch = structuredClone(app.config.launch)
+  // Another profile must not see this profile's Ultra values, cleanup or Undo.
+  app.config.activeProfile = 'Other'
+  app.values = { frame_rate: '40' }
+  app.config.launch = { console: 'series-s', resolution: 'default', useMfgUnlocker: false, dlssInt8: 'off' }
+  assert.doesNotMatch(app.renderPresetRow(), /undo-preset/)
+  app.applyGraphicsPreset('balanced')
+  assert.equal(app.config.activeProfile, 'Other')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
+  assert.equal(app.settingValue('texture_quality'), 'default')
+  assert.equal(app.settingValue('global_illumination_quality'), 'default')
+  // Returning keeps the first profile's Ultra state; the discarded one-step Undo does not leak back.
+  app.config.activeProfile = 'Mine'
+  app.values = mineValues
+  app.config.launch = mineLaunch
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'quality')
+  assert.doesNotMatch(app.renderPresetRow(), /undo-preset/)
+  // Manual edits made after returning survive leaving Ultra; untouched overrides are cleared.
+  app.values.texture_quality = 'high'
+  app.values.global_illumination_quality = 'high'
+  app.applyGraphicsPreset('balanced')
+  assert.equal(app.config.activeProfile, 'Mine')
+  assert.equal(app.graphicsPresets().find(app.matchesPreset)?.id, 'balanced')
+  assert.equal(app.settingValue('texture_quality'), 'high')
+  assert.equal(app.settingValue('global_illumination_quality'), 'high')
+  assert.equal(app.settingValue('reflection_quality'), 'default')
+  assert.equal(app.settingValue('tex_lod_scale_slod4'), 'default')
+  assert.equal(app.config.launch.console, 'series-s')
+})
+
 test('a legacy 100% Quality profile is Custom, never relabeled Ultra, and nothing applies on startup', () => {
   const app = fixture('blackwell')
   app.config.launch.console = 'series-x'

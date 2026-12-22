@@ -56,11 +56,48 @@ const formattedMessages: readonly [RegExp, string][] = [
   [/ Your previous Indica saves were kept in (.+)\.$/, ' Your previous Indica saves were kept in {0}.'],
 ]
 
+// Benchmark download and provisioning errors arrive as an anyhow chain such as
+// "Downloading VIrage: HTTP status client error (404 Not Found) for url (...)".
+// Present a concise localized reason instead of the raw chain.
+function benchmarkProblem(source: string): string | null {
+  const downloadProblem = (reason: string) => t('Could not download {0}. {1}', 'VIrage', t(reason))
+  if (source === 'Downloading VIrage failed' || source === 'Downloading VIrage') {
+    return downloadProblem('Network request failed.')
+  }
+  const context = 'Downloading VIrage: '
+  if (source.startsWith(context)) {
+    const detail = source.slice(context.length)
+    const status = /^HTTP status (?:client|server) error \((\d{3})\b/.exec(detail)
+    if (status) return t('Could not download {0}. {1}', 'VIrage', t('HTTP error {0}.', status[1]))
+    const sha = /^SHA-256 mismatch for (.+?)\. Expected ([0-9a-fA-F]+), received ([0-9a-fA-F]+)/.exec(detail)
+    if (sha) return t('SHA-256 mismatch for {0}. Expected {1}, received {2}', sha[1], sha[2], sha[3])
+    if (detail === 'The VIrage archive is too large') return t('The VIrage archive is too large')
+    if (detail === 'The VIrage archive is incomplete') return t('The VIrage archive is incomplete')
+    if (/timed out|timeout/i.test(detail)) return downloadProblem('Connection timed out.')
+    if (/dns error|failed to lookup|name or service not known|could not resolve/i.test(detail)) return downloadProblem('DNS lookup failed.')
+    if (/certificate|tls|ssl|handshake/i.test(detail)) return downloadProblem('Certificate verification failed.')
+    if (/connect|connection refused|connection reset|unexpected eof/i.test(detail)) return downloadProblem('Connection failed.')
+    return downloadProblem('Network request failed.')
+  }
+  if (source === 'The VIrage archive is incomplete') return t('The VIrage archive is incomplete')
+  if (source === 'The VIrage archive is too large') return t('The VIrage archive is too large')
+  const incomplete = /^The VIrage installation is incomplete\. Remove (.+) and try again\.$/.exec(source)
+  if (incomplete) return t('The VIrage installation is incomplete. Remove {0} and try again.', incomplete[1])
+  const track = /^VIrage track is missing: (.+)$/.exec(source)
+  if (track) return t('VIrage track is missing: {0}', track[1])
+  const failed = /^VIrage failed \(([^)]+)\)$/.exec(source)
+  if (failed) return t('VIrage failed ({0})', failed[1])
+  if (source === 'VIrage run failed') return t('VIrage run failed')
+  return null
+}
+
 export function backendText(source: string): string {
   // Keep the launcher's initial label in every language until the scan reports counters.
   if (/^containers\s+scanning for shaders$/i.test(source)) {
     return t('Scanning game shader archives (~1–2 min on first pass)…')
   }
+  const benchmark = benchmarkProblem(source)
+  if (benchmark !== null) return benchmark
   if (getLanguage() === 'en') return source
   // The RTSS notice combines the same translated cause and steps as the Play card.
   if (source.startsWith('RivaTuner Statistics Server (RTSS) ') && source.includes('\n')) {

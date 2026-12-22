@@ -49,11 +49,14 @@ export async function renderReport(
   locale: ReportLocale,
 ): Promise<{ blob: Blob; canvas: HTMLCanvasElement }> {
   const icon = new Image()
-  icon.src = virageIcon
-  await icon.decode()
   const brand = new Image()
-  brand.src = '/brand/indica-icon.svg'
-  await brand.decode()
+  try {
+    icon.src = virageIcon
+    brand.src = '/brand/indica-icon.svg'
+    await Promise.all([icon.decode(), brand.decode()])
+  } catch {
+    throw new Error(locale.failure)
+  }
   const theme = palette()
   const colors = [theme.accent, ...SERIES]
   const canvas = document.createElement('canvas')

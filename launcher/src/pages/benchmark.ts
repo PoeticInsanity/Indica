@@ -484,7 +484,10 @@ async function generate(): Promise<void> {
     })
     showReport()
   } catch (reason) {
-    page.reportError = String(reason)
+    page.reportError = reason instanceof Error ? reason.message
+      : typeof reason === 'object' && reason !== null && typeof (reason as { message?: unknown }).message === 'string'
+        ? (reason as { message: string }).message
+        : String(reason)
   } finally {
     page.exporting = false
     redraw()

@@ -2287,4 +2287,12 @@ export default {
   "CPU placement overrides are unavailable in 0.2.0-exp.4; using Auto.": "CPU 배치 재정의는 0.2.0-exp.4에서 사용할 수 없습니다. Auto를 사용합니다.",
   "List translator priority overrides are unavailable in 0.2.0-exp.4; using Auto.": "목록 변환기 우선순위 재정의는 0.2.0-exp.4에서 사용할 수 없습니다. Auto를 사용합니다.",
   "Translator thread overrides are unavailable in 0.2.0-exp.4; using Auto.": "변환기 스레드 재정의는 0.2.0-exp.4에서 사용할 수 없습니다. Auto를 사용합니다.",
+  "Adding to Steam…": "Steam에 추가하는 중…",
+  "Removing from Steam…": "Steam에서 제거하는 중…",
+  "Existing Grand Theft Auto VI icon and grid art are kept, including custom art. Missing official artwork is downloaded on first use.": "기존 Grand Theft Auto VI 아이콘과 그리드 이미지(사용자 지정 이미지 포함)는 유지됩니다. 누락된 공식 이미지는 처음 사용할 때 다운로드됩니다.",
+  "The VIrage archive is incomplete": "VIrage 압축 파일이 불완전합니다",
+  "The VIrage archive is too large": "VIrage 압축 파일이 너무 큽니다",
+  "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage 설치가 불완전합니다. {0}을(를) 삭제한 후 다시 시도하세요.",
+  "VIrage track is missing: {0}": "VIrage 트랙이 없습니다: {0}",
+  "VIrage run failed": "VIrage 실행 실패",
 } satisfies Record<string, string>
