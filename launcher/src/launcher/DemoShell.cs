@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -23,10 +24,17 @@ internal static partial class Demo {
 internal sealed partial class Shell {
     static readonly string[] GameStates = { "game","game-menu","game-play-menu","game-play-menu-nomods","game-mods-on","game-running","game-running-menu","game-starting","game-prepare","game-prepare-menu",
         "game-play-gate","game-rebuild","game-counting","game-reading","game-preparing","game-preparing-menu","game-preparing-then-play","game-finalizing","game-paused","game-stalled","game-recovery",
-        "game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-benchmark","game-stop","game-other","toast" };
+        "game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","toast" };
     static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-preparing","library-search" };
     const int DemoEssential = 6977, DemoEverything = 104329;
 
+    void NoteFaults(string shot,string folder) {
+        if (Environment.GetEnvironmentVariable("COROQ_CAPTURE_FAULTS") != "1") return;
+        var found = PageFaults(this,shot);
+        if (lastPageFailure != null) found.Insert(0,shot + ": " + lastPageFailure);
+        lastPageFailure = null;
+        if (found.Count > 0) File.WriteAllLines(Path.Combine(folder,shot + ".txt"),found);
+    }
     partial void FrameShots(List<string> names) { names.AddRange(GameStates); names.AddRange(LibraryStates); }
     partial void FrameShot(string shot,bool drawn) {
         if (drawn) { FrameDrawn(shot); return; }
@@ -78,7 +86,7 @@ internal sealed partial class Shell {
             case "game-shaders-world": g.prepared = 3734; g.prepMissing = 3243; g.prepAt = 1765224000; g.worldAt = 1765227600; break;
             case "game-queued": DemoOthers(1); DemoRun(prefs.library[1],true,41861,DemoEverything,266,262); warmQueue.Add(g); break;
             case "game-repair": demoProblem = T("engineAgilityMissing","D3D12Core.dll"); break;
-            case "game-update": feedReady = "1.3.1"; break;
+            case "game-update": case "game-update-shaders": feedReady = "1.3.1"; updateRebuilds = shot == "game-update-shaders"; break;
             case "game-benchmark": playing = true; playGame = g; playStarted = Demo.Clock.AddMinutes(-2); bench = new BenchRun(); benchSaid = T("benchRunOf","2","6"); break;
             case "game-other": DemoOthers(1); playing = true; playGame = prefs.library[1]; playStarted = Demo.Clock.AddMinutes(-12); break;
         }
@@ -104,8 +112,7 @@ internal sealed partial class Shell {
         Action<Button> press = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         switch (shot) {
             case "game-menu": press((Button)tourTargets["menu"]); break;
-            case "game-play-menu": case "game-play-menu-nomods": case "game-prepare-menu": case "game-preparing-menu": case "library-play-menu": press(play.More); break;
-            case "game-running-menu": OpenMenu(play,true,PlayMenu(current)); break;
+            case "game-play-menu": case "game-play-menu-nomods": case "game-prepare-menu": case "game-preparing-menu": case "game-running-menu": case "library-play-menu": if (play.Face.Menu) press(play.More); break;
             case "game-play-gate": ShowGate(current); break;
             case "game-stop": AskStop(current,null); break;
             case "toast": Say(T("gameFilesSound")); break;

@@ -973,6 +973,7 @@ internal sealed partial class Shell {
                 ScreenshotsShotTaken(shot);
                 ComponentsShotTaken(shot);
                 Render(Path.Combine(into,shot + ".png"),view,scale);
+                NoteFaults(shot,into);
                 ShotLanguageBack();
                 sessionTimer.Stop(); dropLayer = null;
             }

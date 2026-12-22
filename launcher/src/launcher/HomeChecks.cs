@@ -1,0 +1,119 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    static readonly Size[] PageSizes = { new Size(1280,800), new Size(960,620), new Size(960,520), new Size(1920,1080), new Size(3440,1440) };
+    static readonly string[] HomeStates = { "game","game-running","game-prepare","game-counting","game-preparing","game-preparing-then-play","game-paused","game-stalled","game-shaders-partial","game-repair" };
+
+    static List<string> PageFaults(Shell shell,string at) {
+        var said = new List<string>();
+        foreach (var head in Below<HeadRow>(shell.root)) {
+            var boxes = new List<Rect>();
+            foreach (var part in head.Children.OfType<FrameworkElement>().Where(e => e.ActualWidth > 0 && e.Visibility == Visibility.Visible)) {
+                var box = part.TransformToAncestor(head).TransformBounds(new Rect(part.RenderSize));
+                if (box.Left < -0.5 || box.Right > head.ActualWidth + 0.5 || box.Top < -0.5) said.Add(at + ": the head's " + part.GetType().Name + " takes " + Math.Round(box.Width) + " of " + Math.Round(head.ActualWidth) + " px");
+                foreach (var other in boxes) { var both = Rect.Intersect(other,box); if (!both.IsEmpty && both.Width > 1 && both.Height > 1) said.Add(at + ": the head's " + part.GetType().Name + " lies over another part"); }
+                boxes.Add(box);
+            }
+        }
+        foreach (var text in Below<TextBlock>(shell.root)) {
+            if (text.ActualWidth <= 0 || String.IsNullOrWhiteSpace(text.Text) || shell.prefs.library.Any(g => g.Title == text.Text)) continue;
+            bool shown = true;
+            for (DependencyObject up = text; up != null && up != shell.root; up = VisualTreeHelper.GetParent(up)) { var e = up as UIElement; if (e != null && (e.Visibility != Visibility.Visible || e.Opacity == 0)) { shown = false; break; } }
+            if (!shown) continue;
+            var box = text.TransformToAncestor(shell.root).TransformBounds(new Rect(text.RenderSize));
+            if (box.Left < -0.5 || box.Right > shell.root.ActualWidth + 0.5) said.Add(at + ": " + Named(text) + " leaves the window");
+            var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
+            var whole = new FormattedText(text.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,text.FontSize,Brushes.Black,1.0);
+            if (text.TextWrapping == TextWrapping.NoWrap) { if (whole.WidthIncludingTrailingWhitespace > text.ActualWidth + 1) said.Add(at + ": " + Named(text) + " cut (" + Math.Round(whole.WidthIncludingTrailingWhitespace) + " px in " + Math.Round(text.ActualWidth) + ")"); }
+            else if (!Double.IsInfinity(text.MaxHeight)) {
+                double one = whole.Height;
+                whole.MaxTextWidth = text.ActualWidth + 0.5;
+                int lines = (int)Math.Round(whole.Height / one);
+                if (lines * text.LineHeight > text.MaxHeight + 1) said.Add(at + ": " + Named(text) + " takes " + lines + " lines");
+            }
+        }
+        return said;
+    }
+
+    internal static void GamePageChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        int seen = 0;
+        var problems = new List<string>();
+        foreach (string lang in Locale.Codes)
+            foreach (var size in lang == "en" || lang == "de" || lang == "ru" ? PageSizes : PageSizes.Take(2)) {
+                var shell = new Shell(home,new Preferences { onboarded = true, language = lang },true) { view = size };
+                foreach (string shot in HomeStates) {
+                    string at = shot + " " + lang + " " + size.Width + "x" + size.Height;
+                    Action<bool,string> need = (ok,what) => { seen++; if (!ok) problems.Add(at + ": " + what); };
+                    shell.Restate(shot);
+                    var body = (Panel)Below<ContentColumn>(shell.tabBody).First().Child;
+                    var parts = body.Children.OfType<FrameworkElement>().Where(e => e.ActualHeight > 0).ToList();
+                    var pane = Below<FrameworkElement>(shell.tabBody).FirstOrDefault(e => e.ActualHeight > 0 && NameOf(e) == shell.T("shaderPane"));
+                    need(pane == null || parts[0].IsAncestorOf(pane) || parts[0] == pane,"the shaders come first");
+                    var facts = Below<Button>(shell.tabBody).Where(b => new[]{"factPlayed","homeLastSession","factSave","factBench"}.Any(k => NameOf(b).StartsWith(shell.T(k),StringComparison.Ordinal))).ToList();
+                    need(facts.Count == 4,facts.Count + " facts of 4");
+                    foreach (string word in new[]{"pictureTitle","pcTitle"}) need(Below<TextBlock>(shell.tabBody).Any(t => t.Text == shell.T(word)),"no " + word);
+                    var shots = Below<ShotStrip>(shell.tabBody).SelectMany(s => s.Children.OfType<FrameworkElement>()).Where(e => e.ActualWidth > 0).ToList();
+                    need(shots.Count >= 1 && shots.Select(e => Math.Round(e.TransformToAncestor(shell.stage).Transform(new Point()).Y)).Distinct().Count() == 1 && shots.All(e => NameOf(e).Length > 0),"the last screenshots, in one row, each with a name");
+                    problems.AddRange(PageFaults(shell,at));
+                }
+                if (size != PageSizes[0]) continue;
+                foreach (var fact in new[]{ Tuple.Create("factSave","saves"),Tuple.Create("factPlayed","performance"),Tuple.Create("factBench","performance") }) {
+                    shell.Restate("game");
+                    Below<Button>(shell.tabBody).First(b => NameOf(b).StartsWith(shell.T(fact.Item1),StringComparison.Ordinal)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    seen++; if (shell.detailsTab != fact.Item2) problems.Add(lang + ": " + fact.Item1 + " opens " + shell.detailsTab);
+                }
+            }
+        if (problems.Count > 0) throw new InvalidOperationException("gamePage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
+        Console.WriteLine("gamePage: " + seen + " checks: shaders first, four facts that open their tab, two panes, the last screenshots; nothing cut from 960 x 520 to 3440 x 1440");
+    }
+
+    internal static void LibraryPageChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        int seen = 0;
+        var problems = new List<string>();
+        foreach (string lang in new[]{"en","fr","de","ru","pl"})
+            foreach (var size in PageSizes)
+                foreach (int count in new[]{1,2,5,8}) {
+                    string at = count + " " + lang + " " + size.Width + "x" + size.Height;
+                    Action<bool,string> need = (ok,what) => { seen++; if (!ok) problems.Add(at + ": " + what); };
+                    var shell = new Shell(home,new Preferences { onboarded = true, language = lang },true) { view = size };
+                    Demo.Fill(shell.prefs);
+                    var games = shell.prefs.library;
+                    while (games.Count < count) games.Add(new GameEntry { title = "Harbor " + games.Count, path = Demo.Folder("Harbor " + games.Count) + @"\Harbor.exe", shaders = "never", console = "series-x", added = games.Count });
+                    if (games.Count > count) games.RemoveRange(count,games.Count - count);
+                    shell.page = "library"; shell.Draw(); shell.Lay();
+                    var featured = shell.Featured;
+                    need(Below<PlaySplit>(shell.stage).Count() == 1,"one Play button");
+                    var tiles = Below<TileGrid>(shell.stage).SelectMany(t => t.Children.OfType<Button>()).ToList();
+                    need(count == 1 ? tiles.Count == 0 : tiles.Count == count,tiles.Count + " tiles");
+                    need(tiles.All(t => t.Tag != featured),"the first game twice");
+                    need(Below<Button>(shell.stage).Any(b => NameOf(b) == shell.T("openGame",featured.Title)),"the large picture opens its page");
+                    need((shell.search != null && Below<TextBox>(shell.stage).Any()) == count >= SearchFrom,"the search from " + SearchFrom + " games");
+                    need(Below<ComboBox>(shell.stage).Any() == count > 1,"the sorting from two games");
+                    need(shell.tourTargets["add"].ActualHeight > 0,"a way to add a game");
+                    problems.AddRange(PageFaults(shell,at));
+                    if (count < SearchFrom) continue;
+                    shell.query = "zzzz"; shell.RefillLibrary(); shell.Lay();
+                    need(shell.libraryFeature.Visibility == Visibility.Collapsed && Below<TextBlock>(shell.libraryGrid).Count(t => t.Text == shell.T("noMatches")) == 1,"nothing found, said once");
+                    shell.query = "harbor"; shell.RefillLibrary(); shell.Lay();
+                    var found = Below<TileGrid>(shell.libraryGrid).SelectMany(t => t.Children.OfType<Button>()).ToList();
+                    need(found.Count == games.Count(g => g.Title.IndexOf("harbor",StringComparison.OrdinalIgnoreCase) >= 0) && found.All(t => t.Tag != null),"the games found, without the tile that adds one");
+                }
+        if (problems.Count > 0) throw new InvalidOperationException("libraryPage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
+        Console.WriteLine("libraryPage: " + seen + " checks: the last game large, the others once each, sorting from two, search from " + SearchFrom + "; nothing cut from 960 x 520 to 3440 x 1440");
+    }
+}
+}

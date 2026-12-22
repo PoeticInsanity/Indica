@@ -41,10 +41,10 @@ internal sealed partial class Shell {
             Func<List<string>> options = () => { var column = new StackPanel(); shell.GameOptions(column,g); return texts(column); };
             string s = shell.T("seriesS"), x = shell.T("seriesX"), nextX = shell.T("consoleNextLaunch",x), nextS = shell.T("consoleNextLaunch",s);
             shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-s";
-            need(play().Any(t => t.StartsWith(s,StringComparison.Ordinal)) && !play().Any(t => t.Contains(nextX)),"started in S: Play says S alone (" + String.Join(" | ",play()) + ")");
+            need(!play().Any(t => t.Contains(nextX) || t.Contains(nextS)),"started in S: Play names no other console (" + String.Join(" | ",play()) + ")");
             need(!options().Contains(shell.T("consoleThisSession",s)),"started in S: the launch options name no other console");
             var asked = GraphicsSettings.Load(titleHome); asked.ConsoleRequest = "series-x"; asked.Save(titleHome,"engine");
-            need(play().Any(t => t.StartsWith(s,StringComparison.Ordinal) && t.Contains(nextX)),"X asked: Play names the session's S and the next launch's X (" + String.Join(" | ",play()) + ")");
+            need(play().Contains(nextX),"X asked: Play names the next launch's X (" + String.Join(" | ",play()) + ")");
             need(options().Contains(shell.T("consoleThisSession",s)),"X asked: the launch options say this session runs S");
             shell.playing = false; shell.playGame = null; shell.sessionConsole = null;
             need(!options().Contains(shell.T("consoleThisSession",s)) && shell.NextConsoleOf(g) == "series-x","ended: the next start's X alone");
@@ -52,7 +52,7 @@ internal sealed partial class Shell {
                 && GraphicsSettings.Load(titleHome).ConsoleRequest == "series-x","looking: no request taken, no preparation, the shaders as they were");
             need(GraphicsSettings.Load(titleHome).TakeConsoleRequest(g,titleHome) && g.console == "series-x","started again: the request taken at the start");
             shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-x";
-            need(play().Any(t => t.StartsWith(x,StringComparison.Ordinal)) && !play().Any(t => t.Contains(nextS) || t.Contains(nextX)) && !options().Contains(shell.T("consoleThisSession",x)),"started again in X: X alone");
+            need(!play().Any(t => t.Contains(nextS) || t.Contains(nextX)) && !options().Contains(shell.T("consoleThisSession",x)),"started again in X: X alone");
             shell.playing = false; shell.playGame = null; shell.sessionConsole = null;
             asked = GraphicsSettings.Load(titleHome); asked.ConsoleRequest = "series-x"; asked.Save(titleHome,"engine");
             shell.ChooseConsole(g,"series-s");

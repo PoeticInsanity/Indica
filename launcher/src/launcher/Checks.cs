@@ -4105,6 +4105,7 @@ internal static class Checks {
         string home = Path.Combine(root,"preferences"), history = Path.Combine(home,"snapshots");
         var p = new Preferences { data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
         Directory.CreateDirectory(home);
+        ReadyChecks.EngineProbe = () => null;
         switch (suite) {
             case "diagnostics":
                 DiagnosticChecks.Run(root,home,p);
@@ -4542,7 +4543,7 @@ internal static class Checks {
                 Shell.ShaderHeapChecks(root,home);
                 break;
             case "readyOnce":
-                OutdatedNotice(root,"readyOnceInside");
+                PlayPackage(root,"readyOnceInside");
                 break;
             case "readyOnceInside":
                 Shell.ReadyOnceChecks(root,home);
@@ -5191,7 +5192,7 @@ internal static class Checks {
                 Shell.BenchPrepGateChecks(root,home);
                 break;
             case "warmPause":
-                OutdatedNotice(root,"warmPauseInside");
+                PlayPackage(root,"warmPauseInside");
                 break;
             case "warmPauseInside":
                 Shell.WarmPauseChecks(root,home);
@@ -5440,6 +5441,24 @@ internal static class Checks {
                 break;
             case "saveListTheme":
                 Shell.SaveListThemeChecks(home);
+                break;
+            case "playFaces":
+                Shell.PlayFaceChecks(home);
+                break;
+            case "gamePage":
+                Shell.GamePageChecks(home);
+                break;
+            case "libraryPage":
+                Shell.LibraryPageChecks(home);
+                break;
+            case "playUpdate":
+                PlayPackage(root,"playUpdateInside");
+                break;
+            case "playUpdateInside":
+                Shell.PlayUpdateChecks(root,home);
+                break;
+            case "playGate":
+                Shell.PlayGateChecks(home);
                 break;
             case "kitLayers":
                 Shell.KitLayerChecks(home);

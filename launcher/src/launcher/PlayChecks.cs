@@ -1,0 +1,170 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    sealed class FaceCase {
+        internal string Shot, Label, Status, Tone;
+        internal PlayLook Look;
+        internal bool Pane, Now, Bare;
+        internal FaceCase(string shot,PlayLook look,string label = null,string status = null,string tone = null) { Shot = shot; Look = look; Label = label; Status = status; Tone = tone; }
+    }
+    static readonly FaceCase[] FaceCases = {
+        new FaceCase("game",PlayLook.Flame,"play","readyToPlay","Ok"),
+        new FaceCase("game-running",PlayLook.Live,"playLive",null,"Teal"),
+        new FaceCase("game-starting",PlayLook.Live,"phaseStarting",null,"Teal"),
+        new FaceCase("game-prepare",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-rebuild",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-counting",PlayLook.Work) { Pane = true, Now = true },
+        new FaceCase("game-reading",PlayLook.Work) { Pane = true, Now = true },
+        new FaceCase("game-preparing",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-preparing-then-play",PlayLook.Work) { Pane = true, Now = true },
+        new FaceCase("game-finalizing",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-paused",PlayLook.Held,"resume") { Pane = true, Now = true },
+        new FaceCase("game-stalled",PlayLook.Work,"shadersRetry") { Pane = true, Now = true },
+        new FaceCase("game-recovery",PlayLook.Held,"resume") { Pane = true, Now = true },
+        new FaceCase("game-shaders-rest",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-shaders-partial",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-shaders-world",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-queued",PlayLook.Flame,"play") { Pane = true },
+        new FaceCase("game-repair",PlayLook.Repair,"repair","playRepairNote","Amber") { Bare = true },
+        new FaceCase("game-update",PlayLook.Flame,"playUpdate","","Ok"),
+        new FaceCase("game-update-shaders",PlayLook.Flame,"playUpdate","","Ok"),
+        new FaceCase("game-benchmark",PlayLook.Live,"playBench","playBenchStatus","Teal"),
+        new FaceCase("game-other",PlayLook.Off,"play","playOneGame","Amber") { Bare = true },
+    };
+    static IEnumerable<string> Untrue(Shell shell,GameEntry g,PlayFace face) {
+        var rows = shell.ChecksOf(g);
+        Func<string,bool> well = key => rows.Any(r => r.Key == key && r.State == CheckState.Ok);
+        if (face.Look == PlayLook.Repair && well("engineFiles")) yield return "Repair, and a tick on the engine files";
+        if (!shell.ShadersOf(g).EssentialReady && well("shaders")) yield return "shaders to prepare, and a tick on them";
+        if (shell.CopyIssue(g) != null && well("gameFiles")) yield return "a copy not recognized, and a tick on its files";
+        if (face.Status == shell.T("readyToPlay") && rows.Any(r => r.State == CheckState.Fail)) yield return "ready to play, and a check that fails: " + rows.First(r => r.State == CheckState.Fail).Key;
+    }
+    void Restate(string shot) {
+        Demo.Fill(prefs); playing = false; warmGame = null; warmQueue.Clear(); warmThenPlay = null; warmReading = warmChecking = warmSkip = false;
+        FrameShot(shot,false); Draw(); Lay();
+    }
+    void Lay() { for (int pass = 0; pass < 2; pass++) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); } }
+    static bool Tidy(string words) { return !String.IsNullOrWhiteSpace(words) && words.IndexOf('·') < 0 && !words.EndsWith(".",StringComparison.Ordinal) && !words.Contains("{"); }
+
+    internal static void PlayFaceChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        int seen = 0;
+        var problems = new List<string>();
+        foreach (string lang in Locale.Codes)
+            foreach (var size in new[]{ new Size(1280,800), new Size(960,520) }) {
+                var shell = new Shell(home,new Preferences { onboarded = true, language = lang },true) { view = size };
+                Rect? place = null;
+                foreach (var c in FaceCases) {
+                    string at = c.Shot + " " + lang + " " + size.Width;
+                    shell.Restate(c.Shot);
+                    Action<bool,string> need = (ok,what) => { seen++; if (!ok) problems.Add(at + ": " + what); };
+                    var splits = Below<PlaySplit>(shell.stage).ToList();
+                    need(splits.Count == 1,splits.Count + " Play buttons");
+                    if (splits.Count != 1) continue;
+                    var face = splits[0].Face;
+                    need(face.Look == c.Look,"looks " + face.Look);
+                    need(c.Label == null || face.Label == shell.T(c.Label),"says " + face.Label);
+                    need(c.Pane || c.Status == "" ? face.Status == null : c.Status == null || face.Status == shell.T(c.Status),"under the title: " + face.Status);
+                    need(c.Pane || face.Tone == c.Tone,"tone " + face.Tone);
+                    var now = Below<Button>(shell.stage).FirstOrDefault(b => NameOf(b).StartsWith(shell.T("playNow"),StringComparison.Ordinal) && b.ActualHeight > 0);
+                    need((now != null) == c.Now && (face.Now != null) == c.Now,"Play now beside it: " + !c.Now);
+                    need(face.Menu != c.Bare && splits[0].More.Visibility == (face.Menu ? Visibility.Visible : Visibility.Collapsed),"its chevron: " + face.Menu);
+                    var title = Below<HeadRow>(shell.stage).Single().Children.OfType<TextBlock>().First();
+                    Func<FrameworkElement,Rect> box = e => e.TransformToAncestor(shell.stage).TransformBounds(new Rect(e.RenderSize));
+                    var name = box(title);
+                    if (place == null) place = name;
+                    need(NearRect(place.Value,name),"the title moves from " + place + " to " + name);
+                    var first = box(now ?? (FrameworkElement)splits[0]);
+                    need(first.Left >= name.Right + 9.5 && Math.Abs(first.Bottom - box(splits[0]).Bottom) < 1,"the buttons beside the title: " + first + " after " + name);
+                    need(lang != "en" || now == null || Math.Abs(splits[0].ActualWidth - 230) < 1,"Play takes " + splits[0].ActualWidth + " px");
+                    foreach (string untrue in Untrue(shell,shell.current,face)) need(false,untrue);
+                    need(Tidy(face.Label) && Tidy(face.Sub),"words " + face.Label + " / " + face.Sub);
+                    need(face.Status != face.Sub && face.Status != face.Label && face.Sub != face.Label,"the same thing twice: " + face.Label + " / " + face.Sub + " / " + face.Status);
+                    need(shell.railLines.Where(l => l.Game == shell.current).All(l => l.Row.Visibility == Visibility.Collapsed),"its state once more in the rail");
+                    need(Below<FrameworkElement>(shell.stage).Any(e => e.IsVisible | e.ActualHeight > 0 && NameOf(e) == shell.T("shaderPane")) == c.Pane,"the shaders on the page: " + !c.Pane);
+                    int flames = splits.Count(s => s.Face.Look == PlayLook.Flame || s.Face.Look == PlayLook.Repair) + Below<Button>(shell.stage).Count(b => b.Style == shell.S("Primary") && b.ActualHeight > 0);
+                    need(flames <= 1,flames + " main buttons on one page");
+                    foreach (string cut in Overflows(splits[0]).Concat(now == null ? new List<string>() : Overflows(now))) need(false,cut);
+                    var menu = shell.PlayMenu(shell.current,now != null).Where(m => m != MenuEntry.Rule).ToList();
+                    need(menu.Any(m => m.Off == null) != c.Bare,"what its menu offers");
+                    need(menu.All(m => Tidy(m.Label) && (m.Line == null || Tidy(m.Line)) && (m.Off == null || Tidy(m.Off))),"the menu's words: " + String.Join(" / ",menu.Select(m => m.Label + ", " + m.Line + ", " + m.Off)));
+                    need(menu.Select(m => m.Label).Distinct().Count() == menu.Count && menu.All(m => m.Label != face.Label && (now == null || m.Label != shell.T("playNow"))),"a menu that repeats itself: " + String.Join(" / ",menu.Select(m => m.Label)));
+                }
+            }
+        var all = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = new Size(1280,800) };
+        foreach (string shot in GameStates.Concat(LibraryStates)) {
+            all.Restate(shot);
+            foreach (var split in Below<PlaySplit>(all.stage)) foreach (string untrue in Untrue(all,all.current ?? all.Featured,split.Face)) problems.Add(shot + ": " + untrue);
+            seen++;
+        }
+        if (problems.Count > 0) throw new InvalidOperationException("playFaces: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(24)));
+        Console.WriteLine("playFaces: " + seen + " checks: " + FaceCases.Length + " states of Play in " + Locale.Codes.Length + " languages, their words, their menu and the shaders of the page");
+    }
+
+    internal static void PlayUpdateChecks(string root,string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playUpdate: " + what); };
+        string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, path = Path.Combine(title,"title.exe");
+        File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllText(path,"stand-in");
+        ProcessStartInfo play = null;
+        bool quiet = NoWindowsNotice;
+        LaunchProbe = start => play = start; EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
+        try {
+            Func<UpdatePlay,Shell> open = asked => {
+                play = null;
+                var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache"), updatePlay = asked };
+                var made = new Shell(home,p,false); made.commitAccepted = true;
+                var g = made.AddGame(path); g.outputOffered = true; g.shaders = "ready"; g.preload = false;
+                made.PlayAfterUpdate(); Pump(() => play != null,800);
+                need(p.updatePlay == null,"the wish is spent");
+                return made;
+            };
+            Func<string,string,TimeSpan,UpdatePlay> wish = (where,version,ago) => new UpdatePlay { path = where, version = version, at = (DateTime.UtcNow - ago).Ticks };
+            var shell = open(wish(path,Product.Version,TimeSpan.FromMinutes(1)));
+            need(play != null && shell.page == "details" && shell.current != null && shell.current.path == path,"updated, the game starts on its page");
+            open(wish(path,"0.0.1",TimeSpan.FromMinutes(1))); need(play == null,"another version than the one asked: no start");
+            open(wish(path,Product.Version,TimeSpan.FromHours(2))); need(play == null,"two hours later: no start");
+            open(wish(path + "x",Product.Version,TimeSpan.FromMinutes(1))); need(play == null,"a game that left the library: no start");
+            open(null); need(play == null,"nothing asked: no start");
+        } finally { LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
+        Console.WriteLine("playUpdate: Update and play starts the game once, in the version asked, within ten minutes");
+    }
+
+    internal static void PlayGateChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playGate: " + what); };
+        var shell = KitWindow(home,"en");
+        try {
+            shell.FrameShot("game-prepare",false); shell.Draw(); Settle();
+            var play = Below<PlaySplit>(shell.stage).Single();
+            play.Main.Focus(); Settle();
+            shell.ShowGate(shell.current); Settle();
+            var labels = shell.TopLayer == null ? new List<string>() : Below<Button>(shell.TopLayer.Face).Select(NameOf).Where(n => n.Length > 0).ToList();
+            need(labels.SequenceEqual(new[]{ shell.T("cancel"),shell.T("playNow"),shell.T("prepareThenPlay") }),"its three ways out: " + String.Join(" / ",labels));
+            PressKey(shell,Key.Escape);
+            need(shell.TopLayer == null && shell.pageHeld == 0,"Escape leaves it");
+            need(play.Main.IsKeyboardFocused,"and the focus is back on Play");
+            shell.ShowGate(shell.current); Settle();
+            Below<Button>(shell.TopLayer.Face).First(b => NameOf(b) == shell.T("prepareThenPlay")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle();
+            need(shell.TopLayer == null,"a choice closes it");
+        } finally { shell.Close(); Motion.Still = still; }
+        Console.WriteLine("playGate: three ways out, Escape cancels, the focus goes back to Play");
+    }
+}
+}

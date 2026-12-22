@@ -440,7 +440,7 @@ internal sealed partial class Shell {
             need(started.Count == 1 && started[0] == g && shell.bgWarm == g && shell.warmGame == g,"its preparation started in the background");
             need(shell.outdatedPrepare != null,"the game with preload off: the notice and its button, as before");
             string tone;
-            need(shell.RailNote(g,out tone) != null && tone == "Accent","the rail shows it");
+            need(shell.GameNote(g,out tone,true) != null && tone == "Accent","the rail shows it");
             shell.PrepareThenPlay(g);
             need(shell.warmThenPlay == g && shell.page == "details" && shell.current == g && !shell.warmSkip,"Prepare, then play on its game joins it");
             need(shell.FaceOf(g).Look == PlayLook.Work,"joined: its Play says it prepares");
@@ -1091,7 +1091,7 @@ internal sealed partial class Shell {
             retry.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             need(shell.lastPageFailure == null && !words(shell.stage).Contains(shell.T("pageFailed")),"Try again builds the page");
             need(shell.ShowPageError(new InvalidOperationException("a layout")) && words(shell.stage).Contains(shell.T("pageFailed"))
-                && File.ReadAllText(log).Contains("Page failed (window, page warmup): InvalidOperationException: a layout"),"a failure of the window in the page's place");
+                && File.ReadAllText(log).Contains("Page failed (window, page news): InvalidOperationException: a layout"),"a failure of the window in the page's place");
         } finally { LogFiles.CrashFolder = null; }
         Console.WriteLine("pageNet: every page and section with a player's profile over a cut session; a failing section keeps its cards, a failing page says it in its place and in launcher.log");
     }

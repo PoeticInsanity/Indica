@@ -303,6 +303,7 @@ internal static class FileRepairChecks {
 
 internal sealed partial class Shell {
     internal static void RepairShellChecks(string root) {
+        ReadyChecks.EngineProbe = null;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("repairShell: " + what); };
         UiContext();
         Motion.Still = true;

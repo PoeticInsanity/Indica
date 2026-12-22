@@ -133,8 +133,8 @@ exit 0
             && !CompleteDue(stored.library.Single()),"recount persisted");
         shell.engineChecked = DateTime.UtcNow; shell.engineProblem = null;
         shell.Go("details",g);
-        var play = shell.tourTargets["play"] as Button;
-        FinishNeed(play != null && play.IsEnabled && AutomationProperties.GetName(play) == shell.T("play") + " " + g.Title,"Play restored");
+        var play = ((PlaySplit)shell.tourTargets["play"]).Main;
+        FinishNeed(play.IsEnabled && AutomationProperties.GetName(play) == shell.T("play") + " " + g.Title,"Play restored");
         var lines = FinishLog(profile);
         Func<string,int> events = stage => lines.Count(s => s.Contains("Complete pass " + stage + " "));
         FinishNeed(lines.Length <= 11 && lines.Sum(line => System.Text.Encoding.UTF8.GetByteCount(line) + 2) <= 4096,"bounded pass log");
