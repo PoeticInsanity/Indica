@@ -65,6 +65,7 @@ internal sealed partial class Shell {
         if (s == null) { journalTimer.Stop(); return; }
         var added = s.Take();
         QuietTick(s);
+        StillTick(s);
         if (journalWindow != null && added.Count > 0) JournalAppend(added);
         if (s.ErrorSeen && !s.ErrorShown) {
             s.ErrorShown = true;
