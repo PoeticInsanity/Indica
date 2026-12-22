@@ -885,7 +885,7 @@
   "summaryRtOff": "sem ray tracing",
   "launcherCrashed": "O Coroq encontrou um erro inesperado.",
   "launcherCrashReport": "Um relatório de falha foi gravado em {0}. Abrir agora?",
-  "graphicsSetAsideTitle": "Configurações gráficas restauradas",
+  "graphicsSetAsideTitle": "Configurações gráficas redefinidas",
   "graphicsSetAside": "graphics.json não pôde ser lido: foi guardado como {0} e os valores padrão foram gravados no lugar.",
   "engineStartFailed": "O Windows não conseguiu iniciar {0} ({1}). Verifique se o arquivo existe e se o seu antivírus o permite.",
   "nvToolFailed": "O Windows não conseguiu iniciar {0} ({1})",
