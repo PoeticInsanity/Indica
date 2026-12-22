@@ -145,6 +145,7 @@ internal sealed partial class Shell {
         List<BenchCaptures.Shot> ofA = BenchCaptures.Read(a.Folder), ofB = BenchCaptures.Read(b.Folder);
         var pairs = BenchCaptures.Pairs(ofA,ofB);
         if (pairs.Count == 0) return;
+        if (pairs.Any(p => p.A != null && p.B != null)) pairs = pairs.Where(p => p.A != null && p.B != null).ToList();
         GroupTitle(body,T("benchShots"));
         if (BlindChoice.Places(a,ofA,b,ofB).Count > 0) {
             var ask = Small(Btn(T("blindOpen"),delegate { PerfGo("blind",a.Folder,b.Folder); },"Button",Icons.Of("image")));

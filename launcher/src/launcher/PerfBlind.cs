@@ -44,7 +44,7 @@ internal sealed partial class Shell {
         if (blindTry != null && SameFolder(blindTry.A.Folder,left) && SameFolder(blindTry.B.Folder,right)) return blindTry;
         BenchRecord a = RunAt(left), b = RunAt(right);
         if (a == null || b == null) return null;
-        var t = new BlindTry { A = a, B = b, Random = demo ? new Random(11) : BlindDraws, Route = demo ? DemoRoute : Benchmark.Route(b.Route) ?? Benchmark.RouteOf(b.Folder),
+        var t = new BlindTry { A = a, B = b, Random = demo ? new Random(11) : BlindDraws, Route = RouteFor(b),
             Places = BlindChoice.Places(a,BenchCaptures.Read(a.Folder),b,BenchCaptures.Read(b.Folder)) };
         if (t.Places.Count == 0) return null;
         if (!demo) t.Places = t.Places.OrderBy(p => t.Random.Next()).ToList();

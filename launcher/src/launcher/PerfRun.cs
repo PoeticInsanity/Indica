@@ -135,8 +135,8 @@ internal sealed partial class Shell {
         if (o != null && o.Over100 > 0) end = Words(T("perfSlowLine",Whole(o.Over100),Ms(o.Worst)),13,20,P(o.Worst >= 1000 ? "Amber" : "Muted"));
         var pane = Pane(body,T("benchFrameTimes"),end);
         if (!r.Complete) { var part = Words(T("benchZonesBefore"),13,20,P("Muted"),400,true); part.Margin = new Thickness(0,-4,0,12); pane.Children.Add(part); }
-        int count = result.Zones.Count;
-        var curves = Enumerable.Range(0,count).Select(i => i < result.Series.Count ? result.Series[i] : null).ToList();
+        var zones = FlownOf(r,result);
+        var curves = zones.Select(n => n <= result.Series.Count ? result.Series[n - 1] : null).ToList();
         double typical = o != null ? o.P50 : result.Zones.Where(z => z != null).Average(z => z.P50), slow = o != null ? o.P99 : result.Zones.Where(z => z != null).Max(z => z.P99);
         var chart = new ZoneChart(ChartBrushes(),curves,typical,slow);
         AutomationProperties.SetName(chart,T("benchFrameTimes"));
@@ -146,22 +146,22 @@ internal sealed partial class Shell {
             if (zone < 0) { bubble.Visibility = Visibility.Collapsed; return; }
             var lines = new StackPanel();
             lines.Children.Add(Words(Ms(ms),13,18,P("Ink"),600));
-            lines.Children.Add(Words(T("perfInto",ZoneName(d.Route,zone + 1),Length(part * Benchmark.Seconds(d.Route,zone + 1))),12.5,18,P("Muted")));
+            lines.Children.Add(Words(T("perfInto",ZoneName(d.Route,zones[zone]),Length(part * Benchmark.Seconds(d.Route,zones[zone]))),12.5,18,P("Muted")));
             bubble.Child = lines;
             PlaceBubble(bubble,layer.ActualWidth,x,8);
         };
         var both = new Grid(); both.Children.Add(chart); both.Children.Add(layer);
         pane.Children.Add(both);
         var names = new ZoneCells { Rows = 2 }; names.Margin = new Thickness(0,10,0,0);
-        for (int i = 0; i < count; i++) {
-            var z = result.Zones[i];
+        foreach (int n in zones) {
+            var z = result.Zones[n - 1];
             var cell = new StackPanel();
-            names.Children.Add(Words(ZoneName(d.Route,i + 1),13,17,P("Muted"),400,true));
+            names.Children.Add(Words(ZoneName(d.Route,n),13,17,P("Muted"),400,true));
             var rate = Words(z == null ? T("perfNotMeasured") : Rate(z.Fps),z == null ? 12.5 : 14,20,P(z == null ? "Faint" : "Ink"),400,z == null);
             if (z != null) rate.FontFamily = Mono;
             cell.Children.Add(rate);
             if (z != null && z.HasLow1) cell.Children.Add(Words(T("perfLow1Of",Rate(z.Low1)),12.5,17,P("Faint")));
-            AutomationProperties.SetName(cell,ZoneName(d.Route,i + 1) + Comma + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
+            AutomationProperties.SetName(cell,ZoneName(d.Route,n) + Comma + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
             names.Children.Add(cell);
         }
         pane.Children.Add(names);
@@ -169,6 +169,10 @@ internal sealed partial class Shell {
         if (o == null) return;
         var bound = HeldWords(result);
         if (bound != null) { var line = Words(bound,13,20,P("Muted"),400,true); line.Margin = new Thickness(0,14,0,0); pane.Children.Add(line); }
+    }
+    static List<int> FlownOf(BenchRecord r,Benchmark.Result result) {
+        var asked = r.Asked;
+        return Enumerable.Range(1,result.Zones.Count).Where(n => asked == null || asked.Contains(n) || result.Zones[n - 1] != null).ToList();
     }
     string HeldWords(Benchmark.Result result) {
         var o = result.Overall;
@@ -197,7 +201,7 @@ internal sealed partial class Shell {
         var result = d.Result;
         var pairs = new List<string>();
         Action<string,string> pair = (name,value) => { if (!String.IsNullOrEmpty(value)) { pairs.Add(name); pairs.Add(value); } };
-        pair(T("benchSet_route"),RouteWords(d.Route,Benchmark.SelectedZone(r.Settings)));
+        pair(T("benchSet_route"),RouteWords(r,d.Route));
         string standard = demo ? null : Benchmark.RecordedStandard(SessionFolder(r.Folder));
         if (standard != null) pair(T("benchModeHead"),T("benchMode_" + standard));
         if (r.Warm) pair(T("benchWarm"),T("benchYes"));
@@ -215,12 +219,11 @@ internal sealed partial class Shell {
         Pairs(pane,PairWidth,pairs.ToArray());
     }
     static string SessionFolder(string folder) { int round; return Benchmark.SessionOf(folder,out round) ?? folder; }
-    string RouteWords(BenchRoute route,int zone) {
+    string RouteWords(BenchRecord r,BenchRoute route) {
         route = route ?? Benchmark.Builtin;
-        if (zone > 0) return ZoneName(route,zone);
         var offered = OfferedRoutes();
         int at = offered.FindIndex(x => x.Name == route.Name);
-        return RouteLabel(route,Math.Max(0,at)) + (route.Builtin ? "" : Comma + T("perfZones",route.Zones.Length));
+        return RouteLabel(route,Math.Max(0,at)) + (route.Builtin && r.Asked == null ? "" : Comma + ZonesWords(r));
     }
     string SummaryHead(BenchRecord r) {
         string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = r.Setting("gpu_driver");
@@ -234,7 +237,7 @@ internal sealed partial class Shell {
         if (o.HasLow1) figures.Add(T("benchLow1") + " " + T("perfFps",Rate(o.Low1)));
         if (o.Low01.HasValue) figures.Add(T("perfLow01Name") + " " + T("perfFps",Rate(o.Low01)));
         figures.Add("p95 " + Ms(o.P95)); figures.Add("p99 " + Ms(o.P99)); figures.Add(T("perfSlow") + " " + Whole(o.Over100)); figures.Add(T("perfLongestName") + " " + Ms(o.Worst));
-        var zones = d.Result.Zones.Select((z,i) => ZoneName(d.Route,i + 1) + " " + (z == null ? T("perfNotMeasured") : Rate(z.Fps)));
+        var zones = FlownOf(r,d.Result).Select(n => ZoneName(d.Route,n) + " " + (d.Result.Zones[n - 1] == null ? T("perfNotMeasured") : Rate(d.Result.Zones[n - 1].Fps)));
         var lines = new[]{ SummaryHead(r), String.Join(Comma,figures), String.Join(Comma,zones), HeldWords(d.Result), d.Pacing == null ? null : T("perfPacing") + " " + T("percent",d.Pacing.Percent) };
         return String.Join(Environment.NewLine,lines.Where(l => l != null));
     }

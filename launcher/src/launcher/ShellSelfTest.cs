@@ -185,13 +185,16 @@ internal sealed partial class Shell {
         var both = new StackPanel();
         shell.ComparedShots(both,a,b,Benchmark.Builtin);
         var compared = LogicalTexts(both).ToList();
-        need(compared.Contains(en.T("benchShots")) && compared.Count(t => t == en.T("benchShotNone")) == 3 && compared.Count(t => t == "A") == 4 && compared.Count(t => t == "B") == 4
-            && compared.Any(t => t.Contains(shell.ShotPlace(Benchmark.Builtin,1,1))) && compared.Any(t => t.Contains(shell.ShotPlace(Benchmark.Builtin,2,3))),"two runs compared: " + String.Join(" | ",compared));
+        need(compared.Contains(en.T("benchShots")) && !compared.Contains(en.T("benchShotNone")) && compared.Count(t => t == "A") == 1 && compared.Count(t => t == "B") == 1
+            && compared.Any(t => t.Contains(shell.ShotPlace(Benchmark.Builtin,1,1))),"two runs compared, the place both have: " + String.Join(" | ",compared));
+        var lone = new StackPanel();
+        shell.ComparedShots(lone,a,new BenchRecord { Folder = bare },Benchmark.Builtin);
+        need(LogicalTexts(lone).Count(t => t == en.T("benchShotNone")) == 3,"beside a run without captures: said at each place");
         LogicalAll<Button>(both).First(x => x.IsEnabled && NameOf(x).StartsWith("A, ",StringComparison.Ordinal)).RaiseEvent(click);
         var large = LogicalTexts(shell.TopLayer.Face).ToList();
         need(large.Count(t => t.StartsWith("A, ",StringComparison.Ordinal) || t.StartsWith("B, ",StringComparison.Ordinal)) == 2,"the two of a place side by side, named: " + String.Join(" | ",large));
         shell.CloseTop();
-        Console.WriteLine("benchShots (window): a tile a capture, one large, two compared (" + compared.Count(t => t == en.T("benchShotNone")) + " sides without)");
+        Console.WriteLine("benchShots (window): a tile a capture, one large, two compared at the places both have");
     }
     static IEnumerable<T> LogicalAll<T>(object node) where T : class {
         var mine = node as T;

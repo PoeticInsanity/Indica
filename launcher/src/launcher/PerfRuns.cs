@@ -138,7 +138,7 @@ internal sealed partial class Shell {
         return row;
     }
     void CompareWith(BenchRecord r) {
-        var before = BenchHistory.Comparable(perfRuns ?? new List<BenchRecord>(),r).FirstOrDefault() ?? BenchHistory.LastComplete(perfRuns ?? new List<BenchRecord>(),r);
+        var before = Before(perfRuns ?? new List<BenchRecord>(),r);
         PerfGo("compare",before == null ? null : before.Folder,r.Folder);
     }
 

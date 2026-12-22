@@ -59,12 +59,17 @@ internal sealed partial class Shell {
         if (fg == "off") return alone ? T("off") : null;
         return BenchFgWords(fg,r.Setting("frame_multiplier"),alone || made != r.Setting("upscaler") ? made : null);
     }
+    BenchRoute RouteFor(BenchRecord r) { return demo ? DemoRoute : r.Route == null ? Benchmark.Builtin : Benchmark.Route(r.Route) ?? Benchmark.RouteOf(r.Folder); }
+    string ZonesWords(BenchRecord r) {
+        var route = RouteFor(r);
+        var asked = r.Asked ?? Enumerable.Range(1,route.Zones.Length).ToArray();
+        return asked.Length == 1 ? ZoneName(route,asked[0]) : T("perfZones",asked.Length);
+    }
     static string SizeOf(string resolution) { return resolution == null ? null : resolution.Replace("x"," × "); }
 
     string SetupWords(BenchRecord r,ICollection<string> varied = null) {
         var parts = new List<string>();
-        int zone = Benchmark.SelectedZone(r.Settings);
-        if (zone > 0) parts.Add(ZoneName(r.Route == null ? Benchmark.Builtin : Benchmark.Route(r.Route),zone));
+        if (r.Asked != null) parts.Add(ZonesWords(r));
         string up = UpscalerWords(r), fg = GenerationWords(r,false);
         if (up != null && fg != null && fg[0] == '×') parts.Add(up + " " + fg);
         else { if (up != null) parts.Add(up); if (fg != null) parts.Add(fg); }
@@ -90,6 +95,7 @@ internal sealed partial class Shell {
             case "upscaler": return UpscalerWords(r);
             case "frame_generation": return GenerationWords(r,true);
             case "neural_rendering": return value == null && r.Settings != null ? T("off") : value == "on" ? T("on") : value;
+            case "zones": return ZonesWords(r);
         }
         if (value == null) return key == "resolution" && r.Settings != null ? M("menu.hint.default") : null;
         switch (key) {

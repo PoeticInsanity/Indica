@@ -12,6 +12,33 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    static BenchRecord FlownRun(string folder,string asked,params double?[] zones) {
+        return new BenchRecord { Folder = folder, At = new DateTime(2026,12,21,19,0,0,DateTimeKind.Utc), Status = "complete", Fps = zones.Average(), Low1 = 30, Route = Benchmark.DefaultRoute, Zones = zones,
+            Settings = new Dictionary<string,object> { {"upscaler","off"}, {"frame_generation","2x"}, {"route",Benchmark.DefaultRoute}, {"zones",asked}, {"gpu","NVIDIA GeForce RTX 5080"}, {"gpu_driver","32.0.16.2114"} } };
+    }
+    static void PerfZoneChecks(string home) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("perfViews (zones): " + what); };
+        var shell = PerfShell(home,"en");
+        var en = shell.locale;
+        BenchRecord whole = FlownRun("whole",null,50,40,45,52,47), one = FlownRun("one","2",null,44,null,null,null), two = FlownRun("two","1,2",51,43,null,null,null);
+        var names = Enumerable.Range(1,5).Select(n => shell.ZoneName(shell.RouteFor(one),n)).ToArray();
+        need(whole.Asked == null && one.Asked.SequenceEqual(new[]{ 2 }) && two.Asked.SequenceEqual(new[]{ 1, 2 }) && FlownRun("odd","x",50).Asked == null,"the zones asked for");
+        need(shell.SetupWords(whole) == "TAA ×2" && shell.SetupWords(one) == names[1] + ", TAA ×2" && shell.SetupWords(two) == en.T("perfZones",2) + ", TAA ×2","named in the row: " + shell.SetupWords(one));
+        need(shell.SettingWords(whole,"zones") == en.T("perfZones",shell.RouteFor(whole).Zones.Length) && shell.SettingWords(one,"zones") == names[1],"named in Compare");
+
+        var result = new Benchmark.Result { Overall = new Benchmark.Stats { Samples = 900, Fps = 44, P50 = 22, P99 = 40, Low1 = 30 } };
+        for (int n = 1; n <= 5; n++) { result.Zones.Add(n == 2 ? result.Overall : null); result.Series.Add(n == 2 ? new double[]{ 21, 24, 22 } : null); }
+        Func<BenchRecord,List<string>> chart = r => { var body = new StackPanel(); shell.FrameTimes(body,r,new RunDetail { Result = result, Route = shell.RouteFor(r) }); return LogicalTexts(body).ToList(); };
+        List<string> alone = chart(one), both = chart(two);
+        need(alone.Contains(names[1]) && !alone.Contains(names[0]) && !alone.Contains(en.T("perfNotMeasured")),"only the zone flown: " + String.Join(" | ",alone));
+        need(both.Contains(names[0]) && both.Contains(names[1]) && !both.Contains(names[2]) && both.Count(t => t == en.T("perfNotMeasured")) == 1,"a zone asked for and not reached is said: " + String.Join(" | ",both));
+
+        Func<BenchRecord,BenchRecord,List<string>> compared = (a,b) => LogicalAll<TextBlock>(shell.ComparedTable(a,b,new BenchPacing[2])).Select(PerfTextOf).ToList();
+        var apart = compared(whole,one);
+        need(apart.Contains(names[1]) && !apart.Contains(names[0]) && apart.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 1 && apart.Contains(shell.Signed(10)),"a change only for the zone both flew: " + String.Join(" | ",apart));
+        var level = compared(whole,FlownRun("again",null,55,44,45,52,47));
+        need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
+    }
     internal static void PerfViewChecks(string home) {
         UiContext();
         bool still = Motion.Still;
@@ -19,6 +46,7 @@ internal sealed partial class Shell {
         int views = 0, texts = 0;
         var wrong = new List<string>();
         try {
+            PerfZoneChecks(home);
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));

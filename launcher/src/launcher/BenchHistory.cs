@@ -32,6 +32,13 @@ internal sealed class BenchRecord {
     internal string Outcome { get { return Complete ? "complete" : Failure == "crashed" ? "crash" : "interrupted"; } }
     internal string Version { get { return Setting("launcher") ?? Launcher ?? Setting("engine"); } }
     internal string Fingerprint { get { return BenchHistory.Fingerprint(Settings,Warm); } }
+    internal int[] Asked {
+        get {
+            int n;
+            var asked = (Setting("zones") ?? "").Split(',').Select(z => Int32.TryParse(z,NumberStyles.None,CultureInfo.InvariantCulture,out n) ? n : 0).Where(z => z > 0).ToArray();
+            return asked.Length > 0 ? asked : null;
+        }
+    }
     internal string Setting(string key) { object v; return Settings != null && Settings.TryGetValue(key,out v) && v != null ? Convert.ToString(v,CultureInfo.InvariantCulture) : null; }
 }
 
