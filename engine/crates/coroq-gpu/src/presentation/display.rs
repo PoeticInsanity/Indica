@@ -8,6 +8,7 @@ pub mod tearing;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dxgi::Common::{
@@ -461,6 +462,19 @@ fn shape_monitor() -> Option<[u32; 2]> {
     let screen = pick_screen()?;
     let (w, h) = (screen.area.right - screen.area.left, screen.area.bottom - screen.area.top);
     (w > 0 && h > 0).then_some([w as u32, h as u32])
+}
+
+pub fn screen_wide() -> bool {
+    static SEEN: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    match *seen {
+        Some((at, wide)) if at.elapsed() < Duration::from_secs(1) => wide,
+        _ => {
+            let wide = shape_monitor().and_then(screen_output_size).is_some();
+            *seen = Some((Instant::now(), wide));
+            wide
+        }
+    }
 }
 
 pub fn screen_output() -> Output {

@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a
   window. The launcher said 16:9 while the game filled a wide screen, and its reset button wrote it. Picture fit is
   always shown under it, as in F10.
+- **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
 
 ## [1.3.1] - 2026-12-22
 

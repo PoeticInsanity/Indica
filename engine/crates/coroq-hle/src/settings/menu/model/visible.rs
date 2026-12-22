@@ -10,7 +10,7 @@ use coroq_gpu::device::console;
 use coroq_gpu::overlay::adapter;
 use coroq_gpu::presentation::{
     antilag,
-    display::{Shape, next_shape, tearing},
+    display::{self, Shape, next_shape, tearing},
     framegen::{
         dlssfg,
         offer::{self, Tier},
@@ -35,7 +35,11 @@ pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
         }
         Item::Sharpening => upscaler(s) != Some("off"),
         Item::Tearing => tearing::offered(),
-        Item::WideUi => next_shape() != Shape::Own,
+        Item::WideUi => match next_shape() {
+            Shape::Own => false,
+            Shape::Screen => display::screen_wide(),
+            Shape::Wide21 | Shape::Wide32 => true,
+        },
         Item::HdrPeak | Item::HdrPaper | Item::HdrBlack => hdr_shown() != hdr::Mode::Off,
         Item::DlssModel => dlss_chosen(s),
         Item::RtOffLight => {
