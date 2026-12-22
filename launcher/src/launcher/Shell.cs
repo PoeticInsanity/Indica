@@ -32,7 +32,7 @@ internal sealed partial class Shell : Window {
     Hardware hardware;
     Locale locale;
     Palette pal;
-    bool dark, working;
+    bool dark, working, drawOwed;
     bool playing, stoppedByPlayer;
     DateTime playStarted;
     GameEntry playGame;
@@ -225,7 +225,7 @@ internal sealed partial class Shell : Window {
         if (image) try { language = GraphicsSettings.LanguageIn(SettingsHome); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         if (language != null && language != prefs.language) {
             AdoptLanguage(language);
-            if (!Locked) Draw();
+            DrawSoon();
             return;
         }
         if (!Locked && bindAction < 0 && (SettingsShown || page == "settings" && section == "general")) RefreshSection();
@@ -324,8 +324,8 @@ internal sealed partial class Shell : Window {
     }
     void ThemeChanged(object sender,UserPreferenceChangedEventArgs e) {
         Dispatcher.BeginInvoke(new Action(delegate {
-            if (dark != ThemeDark() || drawnFor != Materials.Seen) { dark = ThemeDark(); Chrome(); if (!Locked) Draw(); }
-            else if (stylesCalm != Motion.Calm && !Locked) Draw();
+            if (dark != ThemeDark() || drawnFor != Materials.Seen) { dark = ThemeDark(); Chrome(); DrawSoon(); }
+            else if (stylesCalm != Motion.Calm) DrawSoon();
         }));
     }
 
@@ -634,7 +634,9 @@ internal sealed partial class Shell : Window {
     Brush ShaderBrush(string state) { return P(state == "ready" ? "AccentLine" : state == "needed" ? "Amber" : "Never"); }
     string ConsoleName(string console) { return T(console == "series-s" ? "seriesS" : "seriesX"); }
 
+    void DrawSoon() { if (Locked) drawOwed = true; else Draw(); }
     void Draw() {
+        drawOwed = false;
         CloseTour(false);
         navigation.Clear();
         LoadStyles();
@@ -989,7 +991,7 @@ internal sealed partial class Shell : Window {
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }
             SetBusy(false,null);
         }
-        Draw();
+        if (drawOwed) Draw(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
         if (failure != null) Toast(T("failedTitle"),failure,"error");
         else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);
