@@ -396,7 +396,7 @@
   "seriesX": "Series X",
   "sessionLog": "Log di sessione",
   "sessionLogHint": "Conserva gli ultimi due, per i rapporti di arresto",
-  "nothingSent": "Non viene inviato nulla. Il launcher va online solo per cercare aggiornamenti.",
+  "nothingSent": "Non viene inviato nulla, tranne la tua attività su Discord se è attiva qui sotto. Il launcher va online solo per cercare aggiornamenti.",
   "shaders": "Shader",
   "shadersEveryGame": "Shader di tutti i giochi",
   "deleteShadersOf": "Elimina gli shader {0}…",

@@ -396,7 +396,7 @@
   "seriesX": "Series X",
   "sessionLog": "Registro de sesión",
   "sessionLogHint": "Guarda los dos últimos, para los informes de fallo",
-  "nothingSent": "No se envía nada. El lanzador solo se conecta para buscar actualizaciones.",
+  "nothingSent": "No se envía nada, salvo tu actividad en Discord si está activada aquí abajo. El lanzador solo se conecta para buscar actualizaciones.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders de todos los juegos",
   "deleteShadersOf": "Eliminar los shaders de {0}…",

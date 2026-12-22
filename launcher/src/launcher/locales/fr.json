@@ -396,7 +396,7 @@
   "seriesX": "Series X",
   "sessionLog": "Journal de la partie",
   "sessionLogHint": "Garde les deux derniers, pour les rapports de plantage",
-  "nothingSent": "Rien n’est envoyé. Le lanceur ne va en ligne que pour chercher les mises à jour.",
+  "nothingSent": "Rien n’est envoyé, sauf votre activité Discord si elle est activée ici. Le lanceur ne va en ligne que pour chercher les mises à jour.",
   "shaders": "Shaders",
   "shadersEveryGame": "Shaders de tous les jeux",
   "deleteShadersOf": "Supprimer les shaders {0}…",

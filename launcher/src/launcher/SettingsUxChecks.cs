@@ -78,7 +78,14 @@ internal sealed partial class Shell {
                 foreach (string key in new[]{ "nvProfileKeep","nvHeap","nvGlobalCache","nvRepairRow","defenderExcl" }) at(key,"pc");
                 foreach (string key in new[]{ "prepLevel","warmMode","preload","shadersEveryGame","diskUse.shaders","diskUse.saves","screenshots","diskUse.logs","diskUnneeded","recent","days","saveCopy" }) at(key,"storage");
                 foreach (string key in new[]{ "updateChoice","updateChannel" }) at(key,"updates");
-                foreach (string key in new[]{ "sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
+                foreach (string key in new[]{ "discordPresence","discordGameTitle","sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
+                need(shell.T("nothingSent").Contains("Discord") && shell.T("discordPresence").Contains("Discord"),code + ": what leaves the PC while Discord is on, said where its switch is");
+                string kept = Environment.GetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS");
+                try {
+                    Environment.SetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS","0");
+                    var alone = new StackPanel(); shell.BuildSection("privacy",alone);
+                    need(shell.Sections().Contains("privacy") && LogicalAll<CheckBox>(alone).Count() == 2,code + ": the Discord switches stay without the launcher's own logs");
+                } finally { Environment.SetEnvironmentVariable("COROQ_LAUNCHER_DIAGNOSTICS",kept); }
                 foreach (string key in new[]{ "aboutLauncher","aboutEngine","firstStart" }) at(key,"about");
                 foreach (string key in new[]{ "streamBudget","cardBudget" }) need(!owner.ContainsKey(shell.T(key)),code + ": " + key + " belongs to a game");
 

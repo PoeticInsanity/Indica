@@ -15,7 +15,7 @@ internal sealed partial class Shell {
         var list = new List<string> { "general", "pc" };
         if (demo || Product.Enabled("COROQ_LAUNCHER_STORAGE") || Product.Enabled("COROQ_SAVE_HISTORY")) list.Add("storage");
         if (Product.Enabled("COROQ_LAUNCHER_UPDATES")) list.Add("updates");
-        if (Diagnostics.Enabled) list.Add("privacy");
+        if (Diagnostics.Enabled || PresenceConfig.Configured) list.Add("privacy");
         if (AgentsOffered) list.Add("agents");
         list.Add("about");
         return list;
@@ -103,8 +103,6 @@ internal sealed partial class Shell {
         SettingLine(start,T("minimizeWhilePlaying"),Switch(T("minimizeWhilePlaying"),!prefs.stayOpenWhilePlaying,true,on => { prefs.stayOpenWhilePlaying = !on; if (!demo) Persist(); }));
         SettingLine(start,T("consoleNewGames"),Segmented(T("consoleNewGames"),new[]{ T("seriesX"), T("seriesS") },prefs.console == "series-s" ? 1 : 0,
             i => { prefs.console = GameEntry.Consoles[i]; StreamLog(Tuning.RaiseToFloor(prefs)); Persist(); UpdateStatus(); }));
-
-        if (PresenceConfig.Configured) PresenceRows(RowGroup(panel));
     }
 
     GraphicsSettings demoGraphics;
