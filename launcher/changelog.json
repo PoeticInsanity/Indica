@@ -201,7 +201,7 @@
       "Les fichiers de touches acceptent MB4, MB5 et Bksp pour Mouse4, Mouse5 et Backspace."
      ],
      "fixed": [
-      "Le jeu pouvait ne pas démarrer quand il restait des shaders à préparer, avec « Charger les shaders au lancement du jeu » activé : la fenêtre de préparation arrêtait le lancement.",
+      "Le jeu pouvait ne pas démarrer quand il restait des shaders à préparer, avec « Charger les shaders au lancement du jeu » activé : la fenêtre de préparation arrêtait le lancement.",
       "Une texture refusée faute de mémoire restait noire ou floue jusqu’à ce que le jeu la recharge. Le moteur la redemande maintenant quand il y a de la place.",
       "Le jeu pouvait se fermer quand il cherchait le sol sous un personnage, par exemple pendant une téléportation.",
       "Le jeu pouvait se fermer quand il changeait de contenu alors qu’une partie de ses données de navigation servait encore.",
