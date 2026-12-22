@@ -762,7 +762,7 @@ internal sealed partial class Shell : Window {
         foreach (var g in games) steps.Children.Add(GameNavItem(g));
         var scroll = new ScrollViewer { Style = S("PageScroll"), Content = steps, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-        Glide(scroll);
+        Glide(scroll); ScrollFade.SetSoft(scroll,true);
         rail.Children.Add(scroll);
         return rail;
     }

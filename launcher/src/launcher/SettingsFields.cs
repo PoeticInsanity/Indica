@@ -11,14 +11,14 @@ using System.Windows.Input;
 namespace Coroq {
 internal sealed partial class Shell {
     const int PanelKeyBind = 3100, PanelCycleBind = 3101;
-    const double KeySlotWidth = 112;
+    const double KeySlotWidth = 124;
 
     Button KeyButton(string text,SettingRow row,string slot,bool waiting,Action act) {
         var words = Words(waiting ? T("pressKey") : text,waiting ? 13 : 12,18,P(waiting ? "AccentLine" : text == GameMenu.KeyLabel(locale.Code,0) ? "Faint" : "Ink"),500);
         if (!waiting) words.FontFamily = Mono;
         words.HorizontalAlignment = HorizontalAlignment.Center;
         var button = Small(new Button { Style = S("Button"), Content = words, MinWidth = KeySlotWidth, IsEnabled = row.Free });
-        button.Padding = new Thickness(4,0,4,0);
+        button.Padding = new Thickness(8,0,8,0);
         if (waiting) button.BorderBrush = P("AccentLine");
         AutomationProperties.SetName(button,String.Join(", ",new[]{row.Label,slot,waiting ? T("pressKey") : text}.Where(x => !String.IsNullOrEmpty(x))));
         button.Click += delegate { Guard(act); };

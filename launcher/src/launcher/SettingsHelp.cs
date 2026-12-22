@@ -31,6 +31,7 @@ internal sealed partial class Shell {
         var body = new StackPanel { Margin = pane.Narrow ? new Thickness(16,12,24,12) : new Thickness(22,TabTop,18,28) };
         if (row != null) RowHelp(body,row);
         else if (fold != null) FoldHelp(body,fold);
+        pane.Beside.Visibility = body.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         pane.Help.Content = body;
         if (helpShown != settingPicked) pane.Help.ScrollToTop();
         helpShown = settingPicked;
@@ -141,8 +142,14 @@ internal sealed partial class Shell {
             if (run == null) return;
             rendered = run.Fps; displayed = pane.Now.Generates ? DisplayedOf(run) : null;
         }
-        var title = Words(T("settingsMeasured"),12.5,16,P("Faint"),400,true); title.Margin = new Thickness(0,20,0,2); body.Children.Add(title);
         string rate = RateWords(displayed ?? rendered.Value), said = T("fps",rate);
+        if (pane.Narrow) {
+            var one = Words(T("settingsMeasured") + "  ",12.5,18,P("Faint"),400,true); one.Margin = new Thickness(0,8,0,0);
+            one.Inlines.Add(new Run(Tied(said)) { Foreground = P("Ink"), FontWeight = FontWeights.Medium });
+            body.Children.Add(one);
+            return;
+        }
+        var title = Words(T("settingsMeasured"),12.5,16,P("Faint"),400,true); title.Margin = new Thickness(0,20,0,2); body.Children.Add(title);
         int at = said.IndexOf(rate,StringComparison.Ordinal);
         var line = Words(said.Substring(0,at),13,28,P("Muted"));
         line.Inlines.Add(new Run(rate) { FontSize = 22, Foreground = P("Ink"), FontFamily = Cyrillic ? Theme.DisplayPlain : Theme.Title,

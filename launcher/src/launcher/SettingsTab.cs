@@ -39,7 +39,7 @@ internal sealed partial class Shell {
         internal StackPanel List;
         internal ScrollViewer Scroll;
         internal ScrollViewer Help;
-        internal Border Bar, Notice;
+        internal Border Bar, Notice, Beside;
         internal Panel Pages;
         internal Button Defaults, Guide;
         internal readonly List<ShownPart> Parts = new List<ShownPart>();
@@ -83,10 +83,14 @@ internal sealed partial class Shell {
         Grid.SetColumn(middle,1); root.Children.Add(middle);
 
         pane.Help = new ScrollViewer { Style = S("PageScroll"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-        var help = new Border { BorderBrush = P("Edge"), BorderThickness = narrow ? new Thickness(0,1,0,0) : new Thickness(1,0,0,0), Child = pane.Help,
-            Margin = narrow ? new Thickness(18,0,18,0) : new Thickness(), MaxHeight = narrow ? 132 : Double.PositiveInfinity };
-        Grid.SetColumn(help,narrow ? 1 : 2); Grid.SetRow(help,narrow ? 1 : 0);
-        root.Children.Add(help);
+        pane.Beside = new Border { BorderBrush = P("Edge"), BorderThickness = narrow ? new Thickness(0,1,0,0) : new Thickness(1,0,0,0), Child = pane.Help,
+            Margin = narrow ? new Thickness(18,0,18,0) : new Thickness(), MaxHeight = narrow ? 148 : Double.PositiveInfinity };
+        Grid.SetColumn(pane.Beside,narrow ? 1 : 2); Grid.SetRow(pane.Beside,narrow ? 1 : 0);
+        root.Children.Add(pane.Beside);
+        if (narrow) {
+            ScrollFade.SetSoft(pane.Scroll,true); ScrollFade.SetSoft(pane.Help,true);
+            root.SizeChanged += delegate { mine.Beside.MaxHeight = Math.Min(148,Math.Round(root.ActualHeight * 0.36)); };
+        }
 
         ShowSettings();
         if (settingsQuery.Length == 0) pane.Scroll.Loaded += delegate { BackTo(mine.Scroll,SettingsPlace(g)); };
@@ -111,7 +115,9 @@ internal sealed partial class Shell {
         var list = (Panel)SideList(T("gameSettings"),pages.Select(p => p.Icon).ToArray(),pages.Select(p => M(p.Label)).ToArray(),
             settingsQuery.Length > 0 ? -1 : pages.FindIndex(p => p.Id == settingPage),i => OpenSettingPage(pages[i].Id));
         pane.Pages = list; list.KeyDown += PageKeys;
-        var body = new ScrollViewer { Style = S("PageScroll"), Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+        var body = new ScrollViewer { Style = S("PageScroll"), Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
+            Margin = new Thickness(0,0,-8,0) };
+        list.Margin = new Thickness(0,0,8,0); ScrollFade.SetSoft(body,true);
         var foot = new StackPanel { Margin = new Thickness(0,10,0,0) };
         foot.Children.Add(pane.Guide = SideLink(T("docsGuide"),"file-text",delegate { OpenGuide(PageGuide); }));
         foot.Children.Add(pane.Defaults = SideLink(T("settingsDefaults"),"rotate-ccw",delegate { AskDefaults(g); }));
@@ -311,7 +317,7 @@ internal sealed partial class Shell {
         }
     }
     bool LowestIsNothing(SettingRow now) { return new[]{M("off"),M("menu.hint.default"),"0"}.Contains(now.Labels[0]); }
-    static readonly double[] SegmentPads = {8,7,6,5};
+    static readonly double[] SegmentPads = {8,7};
     double SegmentPad(string[] labels) {
         double wide = 0;
         foreach (string label in labels) {

@@ -98,7 +98,7 @@ internal sealed partial class Shell {
         pageBleeds = true; setupMain = null; setupBar = null;
         if (!setupListens) { setupListens = true; ShadersChanged += SetupMoved; ChecksChanged += SetupChecked; }
         if (setupGame != null && !prefs.library.Contains(setupGame)) setupGame = null;
-        var body = new StackPanel { Margin = new Thickness(14,2,20,2) };
+        var body = new StackPanel { Margin = new Thickness(14,2,28,2) };
         var foot = new DockPanel { LastChildFill = false, Margin = new Thickness(0,20,0,0) };
         switch (SetupAt) {
             case "welcome": SetupWelcome(body,foot); break;
@@ -110,7 +110,8 @@ internal sealed partial class Shell {
         var column = new Grid();
         column.RowDefinitions.Add(new RowDefinition()); column.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         var scroll = PageScroller(new ScrollViewer { Style = S("PageScroll"), Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(-14,-2,-20,-2) });
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(-14,-2,-28,-2) });
+        ScrollFade.SetSoft(scroll,true);
         column.Children.Add(scroll);
         Grid.SetRow(foot,1); column.Children.Add(foot);
         setupColumn = column;

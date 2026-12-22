@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -22,6 +24,43 @@ public static class ScrollFade {
         if (view == null || !(bool)e.NewValue || view.GetValue(FaderProperty) != null) return;
         var fader = new Fader(view);
         view.SetValue(FaderProperty,fader);
+    }
+
+    public static readonly DependencyProperty SoftProperty = DependencyProperty.RegisterAttached("Soft",typeof(bool),typeof(ScrollFade),
+        new FrameworkPropertyMetadata(false,Softened));
+    public static bool GetSoft(DependencyObject o) { return (bool)o.GetValue(SoftProperty); }
+    public static void SetSoft(DependencyObject o,bool v) { o.SetValue(SoftProperty,v); }
+
+    static void Softened(DependencyObject d,DependencyPropertyChangedEventArgs e) {
+        var view = d as ScrollViewer;
+        if (view == null) return;
+        view.ScrollChanged -= FadeEnds;
+        if ((bool)e.NewValue) view.ScrollChanged += FadeEnds;
+    }
+    static void FadeEnds(object sender,ScrollChangedEventArgs e) {
+        var view = (ScrollViewer)sender;
+        if (e.OriginalSource != view || view.Template == null) return;
+        var face = view.Template.FindName("PART_ScrollContentPresenter",view) as UIElement;
+        if (face == null) return;
+        double above = view.VerticalOffset, below = view.ScrollableHeight - view.VerticalOffset;
+        var content = view.Content as Panel;
+        var drawn = content == null ? new List<FrameworkElement>() : content.Children.OfType<FrameworkElement>().Where(c => c.Visibility == Visibility.Visible && c.ActualHeight > 0).ToList();
+        if (drawn.Count > 0) {
+            above = -drawn.Min(c => c.TranslatePoint(new Point(),face).Y);
+            below = drawn.Max(c => c.TranslatePoint(new Point(0,c.ActualHeight),face).Y) - view.ViewportHeight;
+        }
+        face.OpacityMask = Ends(view.ViewportHeight,Math.Max(0,above),Math.Max(0,below));
+    }
+    internal static Brush Ends(double high,double above,double below) {
+        double most = Math.Min(Tokens.Number("scroll.soft"),high / 4), top = Math.Min(most,3 * above), foot = Math.Min(most,3 * below);
+        if (Materials.Contrast || high <= 0 || top < 0.5 && foot < 0.5) return null;
+        var mask = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0,0), EndPoint = new Point(0,high) };
+        mask.GradientStops.Add(new GradientStop(top < 0.5 ? Colors.Black : Colors.Transparent,0));
+        mask.GradientStops.Add(new GradientStop(Colors.Black,top / high));
+        mask.GradientStops.Add(new GradientStop(Colors.Black,1 - foot / high));
+        mask.GradientStops.Add(new GradientStop(foot < 0.5 ? Colors.Black : Colors.Transparent,1));
+        mask.Freeze();
+        return mask;
     }
 
     internal static double Shown(ScrollViewer view) {

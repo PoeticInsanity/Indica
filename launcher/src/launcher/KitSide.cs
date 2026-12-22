@@ -138,7 +138,7 @@ internal sealed partial class Shell {
             one.Margin = new Thickness(row.Children.Count == 0 ? 0 : 10,0,0,0); one.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(one);
         }
-        var host = new Grid(); host.Children.Add(row);
+        var host = new Grid { Tag = BesideTag }; host.Children.Add(row);
         return host;
     }
     Grid InColumns(string group,params UIElement[] parts) {

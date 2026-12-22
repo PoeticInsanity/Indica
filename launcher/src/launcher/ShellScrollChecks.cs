@@ -59,10 +59,19 @@ internal sealed partial class Shell {
                 more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(list.Items.Cast<UIElement>().All(e => e.Visibility == Visibility.Visible) && NameOf(more) == shell.T("listShowFewer"),lang + ": Show all shows every row");
                 need(list.MaxHeight == Double.PositiveInfinity,lang + ": the list does not scroll inside the page");
+                Func<double,double,UIElement> ends = (row,margin) => {
+                    var rows = new StackPanel { Margin = new Thickness(0,0,0,margin) };
+                    for (int i = 0; i < 3; i++) rows.Children.Add(new Border { Height = row });
+                    var view = new ScrollViewer { Style = shell.S("PageScroll"), Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                    ScrollFade.SetSoft(view,true);
+                    view.Measure(new Size(200,120)); view.Arrange(new Rect(0,0,200,120)); view.UpdateLayout();
+                    return (UIElement)view.Template.FindName("PART_ScrollContentPresenter",view);
+                };
+                need(ends(40,30).OpacityMask == null && ends(60,0).OpacityMask == null == Materials.Contrast,lang + ": an end fades over a row it cuts, not over a margin");
             } finally { shell.Close(); }
             PagePlaceChecks(home,lang,need);
         }
-        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and pages of settings pinned, no page scroll area inside another, a page's place kept; long lists with Show all, EN/FR");
+        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and pages of settings pinned, no page scroll area inside another, a page's place kept; its ends fade over what they cut; long lists with Show all, EN/FR");
     }
     static void PagePlaceChecks(string home,string lang,Action<bool,string> need) {
         var shell = SettingsWindow(home,lang);

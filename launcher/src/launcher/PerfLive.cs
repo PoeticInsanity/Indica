@@ -431,7 +431,9 @@ internal sealed partial class Shell {
         page.Path.Child = path;
     }
     FrameworkElement LiveSpan() {
-        return (FrameworkElement)Segmented(T("perfSpan"),new[]{ T("perfMinutes",1), T("perfMinutes",10) },liveLong ? 1 : 0,i => { liveLong = i == 1; PerfDraw(); });
+        var pick = (FrameworkElement)Segmented(T("perfSpan"),new[]{ T("perfMinutes",1), T("perfMinutes",10) },liveLong ? 1 : 0,i => { liveLong = i == 1; PerfDraw(); });
+        pick.VerticalAlignment = VerticalAlignment.Center;
+        return pick;
     }
 }
 }

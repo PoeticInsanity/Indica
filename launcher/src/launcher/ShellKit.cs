@@ -17,7 +17,7 @@ internal sealed partial class Shell {
         if (holder != null) holder.Children.Remove(actions);
         var scroll = new ScrollViewer { Style = S("DialogScroll"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = content, Focusable = false };
-        Theme.RoomForRings(scroll,content);
+        Theme.RoomForRings(scroll,content); ScrollFade.SetSoft(scroll,true);
         var dock = new DockPanel();
         if (actions != null) { DockPanel.SetDock(actions,Dock.Bottom); dock.Children.Add(actions); }
         dock.Children.Add(scroll);

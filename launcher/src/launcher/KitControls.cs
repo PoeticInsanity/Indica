@@ -119,7 +119,7 @@ internal sealed class KitColumn {
 }
 
 internal sealed partial class Shell {
-    const string FoldTag = "fold";
+    const string FoldTag = "fold", BesideTag = "beside";
     const double ControlColumn = 232;
 
     RowView Entry(Panel list,string label,UIElement control = null,string note = null,UIElement mark = null) {
@@ -136,7 +136,7 @@ internal sealed partial class Shell {
         if (flag != null) { flag.Margin = new Thickness(14,0,0,0); flag.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(flag,1); grid.Children.Add(flag); }
         var held = control as FrameworkElement;
         if (held != null) {
-            bool quiet = held is ToggleButton || held is Button || held is TextBlock;
+            bool quiet = held is ToggleButton || held is Button || held is TextBlock || held.Tag as string == BesideTag;
             held.HorizontalAlignment = quiet ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             held.VerticalAlignment = VerticalAlignment.Center;
             grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held };
@@ -192,7 +192,7 @@ internal sealed partial class Shell {
         DockPanel.SetDock(arrow,Dock.Right); row.Children.Add(arrow);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(Words(name,14.5,19,P("Ink"),600));
-        if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,12.5,16,P("Faint")));
+        if (!String.IsNullOrEmpty(line)) words.Children.Add(Words(line,12.5,16,P("Faint"),400,true));
         row.Children.Add(words);
         var button = new Button { Style = S("FieldButton"), Content = row, MinHeight = height, HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button,String.IsNullOrEmpty(line) ? name : name + ", " + line);
