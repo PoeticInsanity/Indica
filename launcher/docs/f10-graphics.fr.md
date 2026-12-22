@@ -68,7 +68,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 ## Mise à l'échelle avancée
 
-Ce volet porte la mention **Pour l'assistance** : ne touchez à ses trois premières lignes que si l'assistance vous le demande. DLSS 5, lui, est à essayer librement.
+Les valeurs par défaut des trois premières lignes conviennent à presque toutes les cartes. DLSS 5, lui, est à essayer librement.
 
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
@@ -230,7 +230,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 ## Mémoire
 
-Ce volet porte aussi la mention **Pour l'assistance**.
+Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistance vous le demande.
 
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |

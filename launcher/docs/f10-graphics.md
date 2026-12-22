@@ -68,7 +68,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 
 ## Advanced upscaling
 
-This fold is tagged **For support**: leave its first three rows alone unless support asks. DLSS 5 is yours to try.
+The defaults of the first three rows suit nearly every card. DLSS 5 is yours to try.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
@@ -230,7 +230,7 @@ Inside this fold, **Texture distance by category** sets the same distance for on
 
 ## Memory
 
-This fold is tagged **For support** too.
+This fold is tagged **For support**: leave it alone unless support asks.
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
