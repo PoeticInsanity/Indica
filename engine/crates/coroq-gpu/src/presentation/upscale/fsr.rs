@@ -142,6 +142,8 @@ pub fn fsr4() -> ffx::Fsr4 {
 
 struct SharedContext {
     context: Mutex<Live>,
+    dispatches: AtomicU64,
+    continuity: super::continuity::Continuity,
 }
 
 struct Live {
@@ -293,7 +295,12 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
     );
     *LAST_PROVIDER.lock().unwrap_or_else(|e| e.into_inner()) = running;
     let live = Live { handle: context, regeneration: Default::default() };
-    (Context { runtime: Some(Arc::new(SharedContext { context: Mutex::new(live) })) }, ffx::OK)
+    let runtime = SharedContext {
+        context: Mutex::new(live),
+        dispatches: AtomicU64::new(0),
+        continuity: super::continuity::Continuity::new(),
+    };
+    (Context { runtime: Some(Arc::new(runtime)) }, ffx::OK)
 }
 
 pub(crate) fn query(ctx: &Context, desc: *mut u8) -> Option<u32> {
@@ -400,12 +407,15 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
         crate::presentation::framegen::dlssfg::missed_upscale(title_list);
         return ffx::ERROR;
     };
+    let dispatch = runtime.dispatches.fetch_add(1, Relaxed) + 1;
     let mut code = ffx::ERROR;
     let mut ran = false;
     crate::submission::list::with_state(title_list, |list, state| {
         ran = true;
         let _external = list.list.external_section();
         let named = title.resources.map(|r| r.resource as This);
+        let now = super::continuity::now_us();
+        let reset = title.reset != 0 || runtime.continuity.lost(dispatch, now);
         let result = with_dispatch_resources(
             title.resources.map(|r| r.state),
             |i| match i {
@@ -463,6 +473,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 d.sharpen = u8::from(sharpness > 0.0);
                 d.sharpness = sharpness;
                 d.pre_exposure = guarded_exposure(d.pre_exposure, exposure_guard());
+                d.reset = u8::from(reset);
                 let mut context = runtime.context.lock().unwrap_or_else(|e| e.into_inner());
                 let Live { handle, regeneration } = &mut *context;
                 let mut stage =
@@ -486,7 +497,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                             depth_inverted: ctx_flags & DEPTH_INVERTED != 0,
                             hdr, running: false,
                         },
-                        flags: ctx_flags, reset: title.reset != 0, jitter: title.jitter,
+                        flags: ctx_flags, reset, jitter: title.jitter,
                     };
                     if let Some(filtered) = stage.record(list, state, inputs) {
                         d.resources[0] = filtered;
@@ -510,6 +521,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
             },
         );
         let Some(result) = result else { return };
+        runtime.continuity.evaluated(dispatch, now, result == ffx::OK);
         state.after_foreign(list);
         list.hold(Box::new(runtime.clone()));
         if result != ffx::OK {
@@ -529,7 +541,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
                 upscale: title.upscale,
                 vectors_scale: title.vectors_scale,
                 jitter: title.jitter,
-                reset: title.reset != 0,
+                reset,
                 planes: title.planes,
                 fov: title.fov,
                 depth_inverted: ctx_flags & DEPTH_INVERTED != 0,

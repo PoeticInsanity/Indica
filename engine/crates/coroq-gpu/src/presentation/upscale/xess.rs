@@ -231,7 +231,8 @@ fn first_reset_on() -> bool {
         let on = first_reset_by(std::env::var("COROQ_XESS_FIRST_RESET").ok().as_deref());
         tracing::info!(
             on,
-            "XeSS: a new context's first execution resets its history (COROQ_XESS_FIRST_RESET)"
+            "XeSS: an execution that does not follow the last one, a new context's first included, resets its history \
+             (COROQ_XESS_FIRST_RESET)"
         );
         on
     })
@@ -241,8 +242,8 @@ fn first_reset_by(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
-fn history_reset(asked: bool, fresh: bool, on: bool) -> bool {
-    asked || (fresh && on)
+fn history_reset(asked: bool, lost: bool, on: bool) -> bool {
+    asked || (lost && on)
 }
 
 fn exposure_multiplier(pre_exposure: f32) -> f32 {
@@ -300,7 +301,7 @@ struct Made {
     output: [u32; 2],
     flags: u32,
     range: [Size; 2],
-    fresh: AtomicBool,
+    continuity: super::continuity::Continuity,
 }
 
 unsafe impl Send for Made {}
@@ -456,7 +457,7 @@ fn make(api: &Api, request: &mut Refusal, render: [u32; 2], first: usize) -> Res
         output,
         flags,
         range,
-        fresh: AtomicBool::new(true),
+        continuity: super::continuity::Continuity::new(),
     })
 }
 
@@ -464,6 +465,7 @@ pub(crate) struct Context {
     made: Mutex<Option<Arc<Made>>>,
     refused: Mutex<Option<Refusal>>,
     responsive: Mutex<Responsive>,
+    dispatches: AtomicU64,
 }
 
 impl Context {
@@ -472,6 +474,7 @@ impl Context {
             made: Mutex::new(None),
             refused: Mutex::new(None),
             responsive: Mutex::new(Responsive::default()),
+            dispatches: AtomicU64::new(0),
         }
     }
 
@@ -594,6 +597,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
         return FFX_ERROR;
     };
     let inputs = Inputs::read(desc);
+    let dispatch = ctx.dispatches.fetch_add(1, Relaxed) + 1;
     let mut code = FFX_ERROR;
     let mut ran = false;
     crate::submission::list::with_state(inputs.title_list, |list, state| {
@@ -673,9 +677,10 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
                 out.as_raw(),
             ],
         );
+        let now = super::continuity::now_us();
         params.reset_history = u32::from(history_reset(
             inputs.reset,
-            made.fresh.load(Relaxed),
+            made.continuity.lost(dispatch, now),
             first_reset_on(),
         ));
         let [sx, sy] = velocity_scale(inputs.vectors_scale);
@@ -694,9 +699,8 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8) -> u32 {
             }
         };
         drop(lent);
-        if result.is_ok() {
-            made.fresh.store(false, Relaxed);
-        } else if mask.is_some() {
+        made.continuity.evaluated(dispatch, now, result.is_ok());
+        if result.is_err() && mask.is_some() {
             ctx.leave_mask("a dispatch failed");
         }
         state.after_foreign(list);
@@ -838,7 +842,7 @@ mod mask_tests {
             output,
             flags: init_flags(FFX_HDR, true, mask),
             range,
-            fresh: AtomicBool::new(true),
+            continuity: crate::presentation::upscale::continuity::Continuity::new(),
         };
         for (has, asks) in [(true, true), (false, false), (true, false), (false, true)] {
             assert_eq!(

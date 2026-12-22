@@ -115,6 +115,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).
 - **Upscaling and frame generation:** With DLSS 5 in use, Restart in F10 brought the game back without it: the run
   before was taken for one that had ended badly.
+- **Upscaling and frame generation:** With FSR or XeSS, the first picture after a stop of more than a second could still
+  hold a trace of the one before it. The upscaler's history now starts again there, as that of DLSS already did.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
   a full card. The last one known stands in for it, or the size of the card.
 - **Game (controls):** The camera stayed without the mouse until the game restarted after an overlay that opened and closed

@@ -1951,30 +1951,7 @@ struct Feature {
     auto_exposure: bool,
     history: history::History,
     lighting: lighting::Filter,
-    next_dispatch: AtomicU64,
-    last_evaluation_us: AtomicU64,
-}
-
-const MOST_HISTORY_GAP_US: u64 = 1_000_000;
-
-fn now_us() -> u64 {
-    static EPOCH: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
-    EPOCH.elapsed().as_micros() as u64 + MOST_HISTORY_GAP_US + 1
-}
-
-fn history_lost(next_dispatch: u64, last_us: u64, dispatch: u64, now_us: u64) -> bool {
-    next_dispatch != dispatch || now_us.saturating_sub(last_us) > MOST_HISTORY_GAP_US
-}
-
-impl Feature {
-    fn history_lost(&self, dispatch: u64, now_us: u64) -> bool {
-        history_lost(self.next_dispatch.load(Relaxed), self.last_evaluation_us.load(Relaxed), dispatch, now_us)
-    }
-
-    fn evaluated_at(&self, dispatch: u64, now_us: u64, ok: bool) {
-        self.last_evaluation_us.store(now_us, Relaxed);
-        self.next_dispatch.store(if ok { dispatch.wrapping_add(1) } else { 0 }, Relaxed);
-    }
+    continuity: super::continuity::Continuity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2627,8 +2604,7 @@ fn make_feature(
         auto_exposure,
         history,
         lighting: lighting::Filter::new(kind, ctx.flags, ngx.negate_jitter),
-        next_dispatch: AtomicU64::new(0),
-        last_evaluation_us: AtomicU64::new(0),
+        continuity: super::continuity::Continuity::new(),
     })
 }
 
@@ -3199,10 +3175,10 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             );
             (result, reset_history)
         };
-        let now = now_us();
-        let lost = feature.history_lost(dispatch, now);
+        let now = super::continuity::now_us();
+        let lost = feature.continuity.lost(dispatch, now);
         let (mut result, mut reset_history) = run(&*feature, restart || lost);
-        feature.evaluated_at(dispatch, now, succeeded(result));
+        feature.continuity.evaluated(dispatch, now, succeeded(result));
         let mut feature = feature;
         if feature.kind == Kind::Reconstruction {
             crate::presentation::upscale::rr::evaluated(succeeded(result), result);
@@ -3214,9 +3190,9 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 }
                 drop(std::mem::take(&mut again.gone));
                 if let Some(answer) = again.feature {
-                    let lost = answer.history_lost(dispatch, now);
+                    let lost = answer.continuity.lost(dispatch, now);
                     let (answered, reset) = run(&*answer, restart || lost);
-                    answer.evaluated_at(dispatch, now, succeeded(answered));
+                    answer.continuity.evaluated(dispatch, now, succeeded(answered));
                     crate::presentation::upscale::rr::answered_by_super(succeeded(answered));
                     list.hold(Box::new(std::mem::replace(&mut feature, answer)));
                     (result, reset_history) = (answered, reset);
