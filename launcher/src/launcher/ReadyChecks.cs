@@ -147,7 +147,7 @@ internal static class ReadyChecks {
     static List<HardwareCheck> Game(ReadyFacts f) {
         var l = f.Words;
         var rows = GameFolder.Rows(f.Files,l);
-        if (f.Files != null && f.Files.Missing.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("filesComplete"),CheckState.Ok));
+        if (f.Files != null && f.Files.Missing.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("gameFilesFound"),CheckState.Ok));
         rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.RepairWord ?? l.T(f.EngineProblem != null ? "engineFilesMissing" : "filesComplete"),
             f.Repairing ? CheckState.Unknown : f.EngineProblem != null ? CheckState.Fail : f.RepairWord != null ? CheckState.Warn : CheckState.Ok,f.RepairWhy ?? f.EngineProblem));
         if (f.Shaders != null) rows.Add(Row("shaders","\uE945",l.T("warmup"),f.ShaderWord,Shaders(f.Shaders)));

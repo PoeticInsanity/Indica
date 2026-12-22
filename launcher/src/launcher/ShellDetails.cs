@@ -110,9 +110,12 @@ internal sealed partial class Shell {
     void CheckGameFiles(GameEntry g) {
         if (demo || working) return;
         var issue = CheckCopy(g);
-        var row = issue != null ? null : ChecksOf(g).FirstOrDefault(c => c.Key == "gameFiles");
-        if (issue == null && (row == null || row.State == CheckState.Ok)) Say(T("gameFilesSound"));
-        else Toast(T("gameFilesWrong"),issue != null ? locale.Error(issue) : (row.Value + "\n" + row.Advice).Trim(),"error",Btn(T("chooseFolder"),AddGamesDialog,"Button"));
+        var rows = issue != null ? new List<HardwareCheck>() : ChecksOf(g).Where(c => c.Key == "gameFiles" || c.Key == "gameBuild").ToList();
+        var wrong = rows.Where(c => c.State != CheckState.Ok).ToList();
+        if (issue == null && rows.Count == 0) Toast(T("gameFilesUnread"),null,"info");
+        else if (issue == null && wrong.Count == 0) Say(T("gameFilesSound"));
+        else Toast(issue != null || wrong.Any(c => c.Key == "gameFiles") ? T("gameFilesWrong") : wrong[0].Label,
+            issue != null ? locale.Error(issue) : String.Join("\n",wrong.Select(c => (c.Value + "\n" + c.Advice).Trim())),"error",Btn(T("chooseFolder"),AddGamesDialog,"Button"));
         SayPlay(); RefreshRail();
     }
     FrameworkElement OverviewTab(GameEntry g) {

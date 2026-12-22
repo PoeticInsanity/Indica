@@ -115,6 +115,14 @@ internal sealed partial class Shell {
                 string word = shell.FixWord(new HardwareCheck { Fix = fix });
                 need((word == null) == (fix == CheckFix.None) && (word == null || word.Length > 0),"the word of " + fix);
             }
+            Func<string,bool> answers = key => { shell.toastHost.Children.Clear(); shell.CheckGameFiles(g); return LogicalTexts(shell.toastHost).Contains(shell.T(key)); };
+            need(answers("gameFilesWrong"),"files missing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            foreach (string name in GameFolder.Needed) File.WriteAllText(Path.Combine(folder,name),"stand-in");
+            need(answers("checkGameBuild") && !LogicalTexts(shell.toastHost).Contains(shell.T("gameFilesSound")),"the main data file missing: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            string data = Path.Combine(folder,GameFolder.Ttpf);
+            Directory.CreateDirectory(Path.GetDirectoryName(data));
+            using (var file = File.Create(data)) file.SetLength(GameFolder.TtpfBytes);
+            need(answers("gameFilesSound"),"all there: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
             var room = shell.RoomForSession();
             need(room == null || (room.Need == CommitAdvice.SessionBytes && room.Free >= 0 && (!room.Short || room.PageFileFixed)),"the memory of a session");
         } finally { CliInfo.HardwareProbe = before; DefenderStateProbe = defender; }
