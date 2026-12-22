@@ -39,7 +39,8 @@ internal sealed partial class Shell {
     string JournalLook { get { return locale.Code + " " + dark + " " + drawnFor; } }
     ObservableCollection<JournalLine> journalShown;
     ListBox journalList;
-    StackPanel journalHeader, journalActions;
+    StackPanel journalHeader;
+    Flow journalActions;
     TextBlock journalCount;
     bool jInfo = true, jWarn = true, jError = true, jDetails, jPaused;
     string jQuery = "";
@@ -147,25 +148,20 @@ internal sealed partial class Shell {
         var root = new Grid { Background = P("Base") };
         foreach (var h in new[]{GridLength.Auto,GridLength.Auto,new GridLength(1,GridUnitType.Star),GridLength.Auto})
             root.RowDefinitions.Add(new RowDefinition { Height = h });
-        var head = new DockPanel { Margin = new Thickness(24,16,24,16) };
-        journalActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        journalActions = new Flow { Gap = 6, VerticalAlignment = VerticalAlignment.Center };
         JournalTools();
-        DockPanel.SetDock(journalActions,Dock.Right); head.Children.Add(journalActions);
         journalHeader = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        head.Children.Add(journalHeader);
-        root.Children.Add(head);
-        var tools = new DockPanel { Margin = new Thickness(24,0,24,16) };
+        root.Children.Add(new SideRow(journalHeader,journalActions) { Margin = new Thickness(24,16,24,16) });
         var filters = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         filters.Children.Add(Filter(T("journalInfo"),P("Teal"),() => jInfo,() => jInfo = !jInfo));
         filters.Children.Add(Filter(T("journalWarnings"),P("Amber"),() => jWarn,() => jWarn = !jWarn));
         filters.Children.Add(Filter(T("journalErrors"),P("Danger"),() => jError,() => jError = !jError));
         filters.Children.Add(Filter(T("journalDetails"),P("Faint"),() => jDetails,() => jDetails = !jDetails));
-        var search = new TextBox { Style = S("Search"), Tag = T("journalSearch"), Text = jQuery, Width = 300, Margin = new Thickness(16,0,0,0), VerticalAlignment = VerticalAlignment.Center };
+        var search = new TextBox { Style = S("Search"), Tag = T("journalSearch"), Text = jQuery, Width = 300, VerticalAlignment = VerticalAlignment.Center };
         Kit.SetKeys(search,WithCtrl("F"));
         AutomationProperties.SetName(search,T("journalSearch"));
         search.TextChanged += delegate { jQuery = search.Text.Trim(); JournalFill(); };
-        DockPanel.SetDock(search,Dock.Right); tools.Children.Add(search);
-        tools.Children.Add(filters);
+        var tools = new SideRow(filters,search) { Least = Double.MaxValue, Below = 4, Margin = new Thickness(24,0,24,16) };
         Grid.SetRow(tools,1); root.Children.Add(tools);
         var frame = new Border { CornerRadius = Theme.Round("list"), Margin = new Thickness(24,0,24,0), Background = P("Field"),
             BorderBrush = P("Edge"), BorderThickness = new Thickness(1), Padding = new Thickness(4,4,0,4) };
@@ -205,14 +201,13 @@ internal sealed partial class Shell {
     void JournalTools() {
         if (journalActions == null) return;
         journalActions.Children.Clear();
-        journalActions.Children.Add(Tool(Btn(T("journalCopy"),JournalCopy,"Ghost",GlyphOf(0xE8C8))));
-        journalActions.Children.Add(Tool(Btn(T("journalSave"),JournalSave,"Ghost",GlyphOf(0xE74E))));
-        journalActions.Children.Add(Tool(Btn(T("logsFolder"),delegate { Reveal(home); },"Ghost",GlyphOf(0xE838))));
-        journalActions.Children.Add(Tool(Btn(jPaused ? T("journalResume") : T("journalPause"),delegate {
+        journalActions.Children.Add(Btn(T("journalCopy"),JournalCopy,"Ghost",GlyphOf(0xE8C8)));
+        journalActions.Children.Add(Btn(T("journalSave"),JournalSave,"Ghost",GlyphOf(0xE74E)));
+        journalActions.Children.Add(Btn(T("logsFolder"),delegate { Reveal(home); },"Ghost",GlyphOf(0xE838)));
+        journalActions.Children.Add(Btn(jPaused ? T("journalResume") : T("journalPause"),delegate {
             jPaused = !jPaused; JournalTools(); if (!jPaused) JournalEnd();
-        },jPaused ? "Button" : "Ghost",GlyphOf(jPaused ? 0xE768 : 0xE769))));
+        },jPaused ? "Button" : "Ghost",GlyphOf(jPaused ? 0xE768 : 0xE769)));
     }
-    static Button Tool(Button b) { b.Margin = new Thickness(6,0,0,0); return b; }
     FrameworkElement Filter(string label,Brush tone,Func<bool> on,Action toggle) {
         var check = new CheckBox { Style = S("Check"), IsChecked = on(), Margin = new Thickness(0,0,8,0) };
         AutomationProperties.SetName(check,label);
@@ -297,9 +292,8 @@ internal sealed partial class Shell {
         if (journalHeader == null || journalSession == null) return;
         var s = journalSession;
         journalHeader.Children.Clear();
-        var title = Heading(T("journalShort"),SectionTitleSize,P("Ink"));
+        var title = Heading(String.IsNullOrEmpty(s.Title) ? T("journalShort") : s.Title,SectionTitleSize,P("Ink"));
         title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
-        if (!String.IsNullOrEmpty(s.Title)) title.Inlines.Add(new System.Windows.Documents.Run("   " + s.Title) { Foreground = P("Muted") });
         journalHeader.Children.Add(title);
         Brush tone; string state, reason = null;
         switch (s.Phase) {
@@ -329,9 +323,10 @@ internal sealed partial class Shell {
         if (!String.IsNullOrEmpty(reason)) journalHeader.Children.Add(Text(reason,13,P("Muted")));
         if (s.Phase == "preparing" && s.Total > 0) {
             ScaleTransform fill;
-            var track = Progress((double)Math.Min(s.Done,s.Total) / s.Total,out fill,4,new Thickness(0,8,0,0));
-            track.Width = 420; track.HorizontalAlignment = HorizontalAlignment.Left;
-            journalHeader.Children.Add(track);
+            var bar = new Grid();
+            bar.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 420 });
+            bar.Children.Add(Progress((double)Math.Min(s.Done,s.Total) / s.Total,out fill,4,new Thickness(0,8,0,0)));
+            journalHeader.Children.Add(bar);
         }
     }
     IEnumerable<JournalLine> JournalChosen() {

@@ -632,7 +632,7 @@ internal sealed partial class Shell {
     void RenderElement(FrameworkElement element,string file,Size size) {
         for (int pass = 0; pass < 3; pass++) {
             element.Measure(size); element.Arrange(new Rect(size)); element.UpdateLayout();
-            if (pass == 0) JournalEnd();
+            if (pass < 2) JournalEnd();
         }
         var bmp = new RenderTargetBitmap((int)size.Width,(int)size.Height,96,96,PixelFormats.Pbgra32);
         bmp.Render(element);

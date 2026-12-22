@@ -211,7 +211,7 @@ internal static class Journal {
         if (parts.Length == 0) return target;
         string crate = parts[0];
         string last = parts[parts.Length - 1];
-        return (parts.Length == 1 ? crate : crate + " · " + last).Replace('_',' ');
+        return (parts.Length == 1 ? crate : crate + " / " + last).Replace('_',' ');
     }
     internal static bool Running(JournalLine line) {
         return line.Text.StartsWith("frame interval:",StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(line.Text,@"^\d+(\.\d+)? fps,");
