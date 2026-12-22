@@ -41,18 +41,37 @@ pub fn sources_digest(root: &Path) -> Result<[u8; 32], String> {
     let mut h = blake3::Hasher::new();
     h.update(b"coroq translator sources\0");
     for name in names {
-        let raw = fs::read(root.join(&name)).map_err(|e| format!("{name}: {e}"))?;
-        let content: Vec<_> = raw
-            .iter()
-            .enumerate()
-            .filter_map(|(i, &b)| (!(b == b'\r' && raw.get(i + 1) == Some(&b'\n'))).then_some(b))
-            .collect();
-        for bytes in [name.as_bytes(), &content] {
+        let mut content = fs::read_to_string(root.join(&name)).map_err(|e| format!("{name}: {e}"))?.replace("\r\n", "\n");
+        if name.starts_with("../../Cargo.") {
+            content = without_own_versions(&content);
+        }
+        for bytes in [name.as_bytes(), content.as_bytes()] {
             h.update(&(bytes.len() as u64).to_le_bytes());
             h.update(bytes);
         }
     }
     Ok(*h.finalize().as_bytes())
+}
+
+fn without_own_versions(manifest: &str) -> String {
+    fn keep(section: &mut Vec<&str>, kept: &mut String) {
+        let own = match section.first().map(|line| line.trim_end()) {
+            Some("[workspace.package]") => true,
+            Some("[[package]]") => !section.iter().any(|line| line.starts_with("source = ")),
+            _ => false,
+        };
+        kept.extend(section.drain(..).filter(|line| !(own && line.starts_with("version = "))));
+    }
+    let mut kept = String::with_capacity(manifest.len());
+    let mut section = Vec::new();
+    for line in manifest.split_inclusive('\n') {
+        if line.starts_with('[') {
+            keep(&mut section, &mut kept);
+        }
+        section.push(line);
+    }
+    keep(&mut section, &mut kept);
+    kept
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

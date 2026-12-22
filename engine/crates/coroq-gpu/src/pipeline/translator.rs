@@ -306,7 +306,7 @@ impl Translator {
         super::amd::rules(self, current::emit::amd_profile(), self.program_rules(container))
     }
 
-    pub(crate) fn program_rules(self, container: &[u8]) -> [u8; 32] {
+    fn program_rules(self, container: &[u8]) -> [u8; 32] {
         let rules = match self {
             Translator::Current => current::emit::rules_for(container),
             Translator::Next => next::emit::rules_for(container),

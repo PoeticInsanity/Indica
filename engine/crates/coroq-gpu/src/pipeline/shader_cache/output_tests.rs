@@ -51,7 +51,7 @@ fn output_lookup(cache: &Cache, trusts: &Trusts, digest: u64) -> Lookup {
     let source = CacheKey::for_version("shader.dxil", VERSION, b"source key input");
     Lookup {
         id: "shader.dxil",
-        key: output::output_key("shader.dxil", &signature, digest, 2, 0, &[1; 32], CONTAINER),
+        key: output::output_key("shader.dxil", digest, CONTAINER),
         source,
         basis: Basis::Output { profile: 0, signature, digest },
         trust: Some(trusts.of(cache.root(), SOURCES, signature)),
@@ -61,10 +61,11 @@ fn output_lookup(cache: &Cache, trusts: &Trusts, digest: u64) -> Lookup {
 
 #[test]
 fn the_output_key_moves_with_the_digest_and_never_meets_a_source_key() {
-    let key = |digest| output::output_key("shader.dxil", &[5; 16], digest, 2, 0, &[1; 32], CONTAINER);
+    let key = |digest| output::output_key("shader.dxil", digest, CONTAINER);
     assert_eq!(key(7), key(7));
     assert_ne!(key(7), key(8));
-    assert_ne!(output::output_key("shader-quad-mask.dxil", &[5; 16], 7, 2, 0, &[1; 32], CONTAINER), key(7));
+    assert_ne!(output::output_key("shader-quad-mask.dxil", 7, CONTAINER), key(7));
+    assert_ne!(output::output_key("shader.dxil", 7, b"another program"), key(7));
     let source = CacheKey::for_version("shader.dxil", VERSION, &[[0; 32].as_slice(), &[2, 0], &[1; 32], CONTAINER].concat());
     assert_ne!(source, key(7));
     assert_eq!(output::covered("shader.dxil"), Some(Covered::Base));
@@ -86,6 +87,25 @@ fn a_translation_that_breaks_the_table_is_kept_under_its_source_key_and_withdraw
     assert!(!cache.contains(&lookup.key));
     let later = Trusts::default();
     assert!(!later.of(cache.root(), SOURCES, [5; 16]).trusted(), "the withdrawal outlives the start");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_unchanged_translation_is_served_to_a_release_with_other_sources_and_settings() {
+    let dir = folder("table-next-release");
+    let cache = Cache::open(&dir).expect("a cache folder");
+    let trusts = Trusts::default();
+    let digest = body::digest_body_bytes(&body::encode(&shader(3)));
+    let lookup = output_lookup(&cache, &trusts, digest);
+    assert_eq!(serve(&cache, &lookup, CONTAINER, |_| Ok(shader(3))), Ok(shader(3)));
+    let next = [9; 16];
+    let lookup = Lookup {
+        source: CacheKey::for_version("shader.dxil", VERSION, b"the next release's source key input"),
+        basis: Basis::Output { profile: 3, signature: next, digest },
+        trust: Some(Trusts::default().of(cache.root(), &SOURCES.replace('0', "f"), next)),
+        ..lookup
+    };
+    assert_eq!(serve(&cache, &lookup, CONTAINER, |_| Err("not translated again".into())), Ok(shader(3)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

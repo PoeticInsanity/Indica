@@ -290,8 +290,7 @@ fn translation_keyed(
     {
         let trust = opened.trusts.of(opened.cache.root(), identity::sources_digest(), signature);
         if trust.trusted() {
-            let rules = translator.program_rules(container);
-            lookup.key = output::output_key(id, &signature, digest, profile, marks, &rules, container);
+            lookup.key = output::output_key(id, digest, container);
             lookup.basis = basis;
             lookup.trust = Some(trust);
             lookup.form = Some(form);

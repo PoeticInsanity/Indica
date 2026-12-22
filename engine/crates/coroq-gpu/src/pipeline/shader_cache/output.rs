@@ -49,24 +49,7 @@ pub(super) fn basis(table: Option<&Manifest>, profile: u16, signature: [u8; 16],
     }
 }
 
-pub(super) fn output_key(
-    id: &str,
-    signature: &[u8; 16],
-    digest: u64,
-    profile: u8,
-    marks: u8,
-    rules: &[u8; 32],
-    container: &[u8],
-) -> CacheKey {
-    let input = [
-        b"coroq out\0".as_slice(),
-        &body::FORMAT.to_le_bytes(),
-        signature,
-        &digest.to_be_bytes(),
-        &[profile, marks],
-        rules,
-        container,
-    ]
-    .concat();
+pub(super) fn output_key(id: &str, digest: u64, container: &[u8]) -> CacheKey {
+    let input = [b"coroq out\0".as_slice(), &body::FORMAT.to_le_bytes(), &digest.to_be_bytes(), container].concat();
     CacheKey::for_version(id, VERSION, &input)
 }
