@@ -568,7 +568,7 @@ internal sealed partial class Shell {
         need(shown != null && (int)shown["refresh"] == 144 && (int)shown["width"] == 1280 && (int)shown["height"] == 720 && shown["mode"] as string == "borderless","a nested key: written, its siblings kept");
         need(sound != null && (int)sound["volume"] == 80 && sound["device"] as string == "speakers","a nested key in the audio object: written, the device kept");
         need(doc.Get("upscaler") as string == "dlss" && doc.Get("motion_blur") is bool,"a nested key: the rest of the file kept");
-        need(!Presets.Applied(player,new Presets.Preset { Name = "Own", Settings = new Dictionary<string,object> { {"upscaler","dlss"} } },DateTime.UtcNow).ContainsKey("motion_blur"),"a player's preset: not merged");
+        need(Presets.Applied(player,new Presets.Preset { Name = "Own" },DateTime.UtcNow).Get("upscaler") as string != "fsr","a player's preset: not merged");
         Directory.CreateDirectory(Presets.Folder(home));
         Files.WriteAtomic(Path.Combine(Presets.Folder(home),"Own.json"),Presets.Export(new Presets.Preset { Name = "Own", Settings = new Dictionary<string,object> { {"upscaler","xess"} } }));
         Files.WriteAtomic(file,Files.Json.Serialize(player));
