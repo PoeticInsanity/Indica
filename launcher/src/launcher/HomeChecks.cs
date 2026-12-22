@@ -105,7 +105,16 @@ internal sealed partial class Shell {
                     need(Below<ComboBox>(shell.stage).Any() == count > 1,"the sorting from two games");
                     need(shell.tourTargets["add"].ActualHeight > 0,"a way to add a game");
                     problems.AddRange(PageFaults(shell,at));
-                    if (count < SearchFrom) continue;
+                    if (count < SearchFrom) {
+                        shell.OpenSearch(); shell.Lay();
+                        need(Below<TextBox>(shell.stage).Any() == count > 1,"Ctrl K shows the search when there is a choice");
+                        problems.AddRange(PageFaults(shell,at + " search"));
+                        shell.LeaveSearch(); shell.Lay();
+                        need(!Below<TextBox>(shell.stage).Any(),"the search leaves with Escape");
+                        shell.query = "zzzz"; shell.RenderPage(false); shell.Lay();
+                        need(Below<TextBox>(shell.stage).Any() == count > 1 && shell.query == (count > 1 ? "zzzz" : ""),"what is searched for is always in sight");
+                        continue;
+                    }
                     shell.query = "zzzz"; shell.RefillLibrary(); shell.Lay();
                     need(shell.libraryFeature.Visibility == Visibility.Collapsed && Below<TextBlock>(shell.libraryGrid).Count(t => t.Text == shell.T("noMatches")) == 1,"nothing found, said once");
                     shell.query = "harbor"; shell.RefillLibrary(); shell.Lay();

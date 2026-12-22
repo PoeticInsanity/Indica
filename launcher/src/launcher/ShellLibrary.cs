@@ -32,6 +32,7 @@ internal sealed partial class Shell {
 
     FrameworkElement LibraryPage() {
         libraryFeature = null; libraryGrid = null;
+        if (!SearchShown) query = "";
         if (prefs.library.Count == 0) return KeptScroll(EmptyLibrary(),"library");
         var body = new StackPanel();
         bool alone = prefs.library.Count == 1;
@@ -59,10 +60,23 @@ internal sealed partial class Shell {
         var sort = Dropdown(T("sortBy"),new[]{T("sortRecent"),T("sortTitle"),T("sortTime")},Math.Max(0,Array.IndexOf(Library.Sorts,prefs.sort)),
             i => { prefs.sort = Library.Sorts[i]; Persist(); RefillLibrary(); RefreshRail(); },180);
         tools.Children.Add(sort);
-        if (prefs.library.Count >= SearchFrom) { search = SearchField(); search.Width = 220; search.Margin = new Thickness(8,0,0,0); tools.Children.Add(search); }
+        if (SearchShown) { search = SearchField(); search.Width = 220; search.Margin = new Thickness(8,0,0,0); tools.Children.Add(search); }
         return tools;
     }
     const int SearchFrom = 8;
+    bool searchAsked;
+    bool SearchShown { get { return prefs.library.Count >= SearchFrom || (prefs.library.Count > 1 && (searchAsked || query.Length > 0)); } }
+    void OpenSearch() {
+        bool shown = page == "library" && SearchShown;
+        searchAsked = true;
+        if (page != "library") Go("library"); else if (!shown && SearchShown) RenderPage(false);
+        if (SearchShown) { search.Focus(); search.SelectAll(); }
+    }
+    void LeaveSearch() {
+        searchAsked = false;
+        if (!SearchShown) RenderPage(false);
+        Keyboard.Focus(stage);
+    }
     void RefillLibrary(bool animate = false) {
         if (libraryGrid == null || libraryFeature == null) { RenderPage(false); return; }
         bool searching = query.Trim().Length > 0;

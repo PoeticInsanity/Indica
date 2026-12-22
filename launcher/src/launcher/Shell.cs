@@ -969,7 +969,7 @@ internal sealed partial class Shell : Window {
         if (SearchablePage && e.Key == Key.Escape && settingsSearch != null && (settingsSearch.IsKeyboardFocused || settingsSearch.Text.Length > 0)) {
             SearchEscape(); e.Handled = true; return;
         }
-        if (shortcut == "search") { if (page != "library") Go("library"); search.Focus(); search.SelectAll(); e.Handled = true; }
+        if (shortcut == "search") { OpenSearch(); e.Handled = true; }
         else if (shortcut == "add" && !working) { Guard(AddGamesDialog); e.Handled = true; }
         else if (shortcut == "play" && !working && !(Keyboard.FocusedElement is Button && page == "library")) {
             var g = page == "details" ? current : page == "library" && prefs.library.Count > 0 ? Featured : null;
@@ -979,7 +979,7 @@ internal sealed partial class Shell : Window {
         else if (ctrl && shortcut.StartsWith("page:",StringComparison.Ordinal) && !working) { Go(shortcut.Substring(5)); e.Handled = true; }
         else if (e.Key == Key.Escape) {
             if (search.IsKeyboardFocused && search.Text.Length > 0) { search.Text = ""; e.Handled = true; }
-            else if (search.IsKeyboardFocused) { Keyboard.Focus(stage); e.Handled = true; }
+            else if (search.IsKeyboardFocused) { LeaveSearch(); e.Handled = true; }
             else if (page == "details") { Go("library"); e.Handled = true; }
         } else if (e.Key == Key.Down && search.IsKeyboardFocused && page == "library") {
             var first = FindTile(stage); if (first != null) { first.Focus(); e.Handled = true; }
