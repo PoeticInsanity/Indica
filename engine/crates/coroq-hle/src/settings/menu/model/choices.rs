@@ -459,7 +459,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::Together(at) => together(s, usize::from(at)),
         Item::Sharpening => sharpening::choices(s),
         Item::Display => {
-            keyed(["panel.windowed", "panel.fullscreen"], usize::from(overlay::fullscreen()), Look::Segments)
+            keyed(["panel.windowed", "panel.fullscreen"], usize::from(overlay::fullscreen() || card::preview()), Look::Segments)
         }
         Item::Tearing => switch(display::tearing::next()),
         Item::Aspect => {
