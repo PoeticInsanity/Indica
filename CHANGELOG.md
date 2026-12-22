@@ -351,6 +351,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Game (saves):** A copy of a save's folder made in Explorer was read as a second save of the same name: the game was
   given both, the copy took some of the space each player has for saves, and its older versions were removed. A folder
   counts as a save only under the exact name its manifest gives.
+- **Launcher (saves):** The launcher lists, replaces and deletes a folder as a save only where the game keeps its saves and
+  under the exact name its manifest gives. A copy made by hand was listed as one more save, and deleting a copied version
+  folder put beside the saves deleted the folder that holds them all; an import could go into a copy of that folder.
 - **In-game menu:** The performance panel could name the wrong limit: the card from 80 % of the frame's time, when more
   work for it lengthens the frame only from about 93 %; the PC's memory while RAM was still free; the processor while it
   waited as long as the card, under V-Sync for instance, or while the card worked on another of its queues; the card or
