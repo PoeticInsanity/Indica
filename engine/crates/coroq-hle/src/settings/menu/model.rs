@@ -901,6 +901,7 @@ pub(super) fn driver_status(target: Target) -> Driver {
                 None => Driver::After(dlss::status()),
             }
         }
+        Target::Reflex if reflex::xell_takes_over_with_xess() => Driver::After(tr("menu.xell.with_xess")),
         Target::Reflex if card::latency_row() == Some(LatencyRow::AntiLag) => {
             Driver::After(card::anti_lag_status())
         }

@@ -7,7 +7,6 @@ namespace Coroq {
 internal static class ReflexOffer {
     internal const string Variable = "COROQ_REFLEX_OFFER_EARLY";
     internal static bool Early { get { return Product.Enabled(Variable); } }
-    internal const string Xell = "xell", Refused = "refused";
 
     internal static bool XellRan(Dictionary<string,object> caps) {
         var generation = caps.Get("frame_generation") as Dictionary<string,object>;
@@ -19,10 +18,9 @@ internal static class ReflexOffer {
         if (!String.IsNullOrEmpty(forced)) return String.Equals(forced.Trim(),"xess",StringComparison.OrdinalIgnoreCase);
         return generator == "xess";
     }
-    internal static string Lock(Gpu gpu,Dictionary<string,object> caps,string generator,bool playing,bool early) {
-        if (AdapterSettings.Reflex(gpu,caps)) return null;
-        if (!early || gpu == null || !gpu.Nvidia || !XellRan(caps)) return Refused;
-        return playing || XessNext(generator) ? Xell : null;
+    internal static bool Refused(Gpu gpu,Dictionary<string,object> caps,bool early) {
+        if (AdapterSettings.Reflex(gpu,caps)) return false;
+        return !early || gpu == null || !gpu.Nvidia || !XellRan(caps);
     }
 }
 }

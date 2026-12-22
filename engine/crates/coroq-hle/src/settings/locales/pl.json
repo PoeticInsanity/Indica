@@ -1192,6 +1192,7 @@
   "menu.antilag.help": "Zmniejsza opóźnienie sterowania na kartach AMD. Można wyłączyć także przy generowaniu klatek.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Zmniejsza opóźnienie sterowania na kartach Intel.",
+  "menu.xell.with_xess": "Intel XeLL, gdy XeSS generuje klatki",
   "menu.latency.no_boost": "Brak trybu Boost na tej karcie.",
   "search.menu.antilag": "anti-lag, opóźnienie, lag, amd, radeon",
   "menu.frame_warp": "Frame Warp (eksperymentalne)",

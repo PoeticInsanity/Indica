@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
+use super::reflex::{self, Mode};
 use crate::host::vendor_profile::{self, AMD, INTEL, Lever, NVIDIA};
 
 pub const ONE_ROW: &str = "COROQ_LATENCY_ONE_ROW";
@@ -137,6 +138,36 @@ pub fn xell_unavailable() -> Option<&'static str> {
     super::framegen::xefg::low_latency::unavailable()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InUse {
+    pub row: Row,
+    pub boost: bool,
+}
+
+impl InUse {
+    pub fn name(self) -> &'static str {
+        match self.row {
+            Row::Reflex if self.boost => "Reflex Boost",
+            Row::Reflex => "Reflex",
+            Row::AntiLag => "Anti-Lag 2",
+            Row::Xell => "XeLL",
+        }
+    }
+}
+
+pub fn in_use() -> Option<InUse> {
+    in_use_of(reflex::xell_in_effect(), super::antilag::last_accepted() == Some(true), reflex::in_effect())
+}
+
+fn in_use_of(xell: Option<Mode>, anti_lag: bool, reflex: Option<Mode>) -> Option<InUse> {
+    let on = |row: Row, mode: Option<Mode>| {
+        mode.filter(|&mode| mode != Mode::Off).map(|mode| InUse { row, boost: mode == Mode::Boost && row.boost() })
+    };
+    on(Row::Xell, xell)
+        .or_else(|| anti_lag.then_some(InUse { row: Row::AntiLag, boost: false }))
+        .or_else(|| on(Row::Reflex, reflex))
+}
+
 pub fn assignment(why: Unarmed) -> String {
     match why {
         Unarmed::Switched(switch) => format!("{switch}=0"),
@@ -155,6 +186,20 @@ pub fn level(row: Row, mode: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_one_in_use_is_named_and_xe_low_latency_comes_first() {
+        let name = |xell, anti_lag, reflex| in_use_of(xell, anti_lag, reflex).map(InUse::name);
+        assert_eq!(name(None, false, Some(Mode::On)), Some("Reflex"));
+        assert_eq!(name(None, false, Some(Mode::Boost)), Some("Reflex Boost"));
+        assert_eq!(name(None, true, None), Some("Anti-Lag 2"));
+        assert_eq!(name(Some(Mode::On), false, None), Some("XeLL"));
+        assert_eq!(name(Some(Mode::Boost), true, Some(Mode::On)), Some("XeLL"));
+        assert_eq!(name(Some(Mode::Off), true, None), Some("Anti-Lag 2"));
+        for off in [None, Some(Mode::Off)] {
+            assert_eq!(name(off, false, off), None);
+        }
+    }
 
     #[test]
     fn only_reflex_has_a_boost() {

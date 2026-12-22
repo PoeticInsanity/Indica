@@ -1224,7 +1224,6 @@
   "fgFsrRoute": "Not with the unofficial DLSS frame generation on: Streamline presents the frames.",
   "summaryFg": "frame generation {0}",
   "fgReflex": "Frame generation keeps Reflex on.",
-  "reflexXell": "Replaced by Xe Low Latency while XeSS is the frame generator.",
   "soon": "soon",
   "nextVersion": "next version",
   "fgFsrSoon": "The AMD FidelityFX component is missing.",

@@ -226,6 +226,10 @@ pub(crate) fn sleeps_through_xell() -> bool {
     Paths::given().driver.is_some_and(Api::is_xell)
 }
 
+pub fn xell_takes_over_with_xess() -> bool {
+    Role::given() != Role::Unused
+}
+
 pub(crate) fn xell_held_the_ticks() -> bool {
     sleep_guard::XELL.tripped()
 }

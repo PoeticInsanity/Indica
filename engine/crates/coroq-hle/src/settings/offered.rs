@@ -68,7 +68,18 @@ pub(super) fn low_latency(card: bool) -> Value {
         _ => None,
     };
     let reason = (row == Some(Row::Xell)).then(low_latency::xell_unavailable).flatten();
-    low_latency_value(low_latency::one_row(), row, unarmed, reason)
+    let mut value = low_latency_value(low_latency::one_row(), row, unarmed, reason);
+    value["in_use"] = json!(low_latency::in_use().map(|now| json!({ "row": word(now.row), "boost": now.boost })));
+    value
+}
+
+fn word(row: coroq_gpu::presentation::low_latency::Row) -> &'static str {
+    use coroq_gpu::presentation::low_latency::Row;
+    match row {
+        Row::Reflex => "reflex",
+        Row::AntiLag => "anti_lag",
+        Row::Xell => "xell",
+    }
 }
 
 fn low_latency_value(
@@ -77,14 +88,10 @@ fn low_latency_value(
     unarmed: Option<coroq_gpu::presentation::low_latency::Unarmed>,
     reason: Option<&str>,
 ) -> Value {
-    use coroq_gpu::presentation::low_latency::{Row, Unarmed, assignment};
+    use coroq_gpu::presentation::low_latency::{Unarmed, assignment};
     json!({
         "one_row": one_row,
-        "row": row.map(|r| match r {
-            Row::Reflex => "reflex",
-            Row::AntiLag => "anti_lag",
-            Row::Xell => "xell",
-        }),
+        "row": row.map(word),
         "armed": row.map(|_| unarmed.is_none()),
         "unarmed": unarmed.map(assignment),
         "on_request": unarmed.map(|u| matches!(u, Unarmed::OnRequest(_))),

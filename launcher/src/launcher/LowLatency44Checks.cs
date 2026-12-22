@@ -78,7 +78,7 @@ internal static class LowLatency44Checks {
 
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
-            foreach (string key in new[]{"menu.antilag","menu.antilag.help","menu.xell","menu.xell.help","menu.latency.no_boost","menu.status.forced",
+            foreach (string key in new[]{"menu.antilag","menu.antilag.help","menu.xell","menu.xell.help","menu.xell.with_xess","menu.latency.no_boost","menu.status.forced",
                     "menu.status.next","menu.status.pending","menu.antilag.sample","menu.antilag.failed","unknown","panel.reflex"})
                 Need(menu.ContainsKey(key) && !String.IsNullOrWhiteSpace(menu[key]),code + ": " + key + " in menu-" + code + ".json");
             Need(!menu.ContainsKey("menu.latency.on_request"),code + ": no on request text, the row is the player's");
@@ -246,7 +246,7 @@ internal sealed partial class Shell {
             foreach (string code in new[]{"en","fr","pl","zh-CN"}) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 string reflexName = GameMenu.Label(Setting("reflex"),code,false), amdName = shell.M("menu.antilag"), intelName = shell.M("menu.xell");
-                string noBoost = shell.M("menu.latency.no_boost"), next = shell.M("menu.status.next"), changed = shell.M("menu.status.pending");
+                string xellNote = shell.M("menu.xell.with_xess"), noBoost = shell.M("menu.latency.no_boost"), next = shell.M("menu.status.next"), changed = shell.M("menu.status.pending");
                 Func<string,bool,GraphicsSettings> settings = (reflex,antiLag) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "fsr"; g.FrameGeneration = "off"; g.Reflex = reflex;
                     if (!antiLag) g.AntiLag = false;
@@ -302,6 +302,9 @@ internal sealed partial class Shell {
                 need(!RowSays(RowNamed(shell,amdName),next),code + ": AMD after that game: no note");
                 var sweep = shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x");
                 need(sweep("on") == null && sweep("off") == null && sweep("boost") == LowLatency.NoBoostRefusal,code + ": AMD: the CLI's sweep takes Off and On, not Boost");
+                var xess = settings("on",true); xess.FrameGenerator = "xess"; xess.FrameGeneration = "2x";
+                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,xess);
+                need(RowSays(RowNamed(shell,amdName),xellNote),code + ": AMD while XeSS generates: XeLL named under Anti-Lag 2");
 
                 BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,settings("on",true));
                 row = RowNamed(shell,intelName);
@@ -315,6 +318,8 @@ internal sealed partial class Shell {
                     code + ": Intel: the recommendation names XeLL, not an NVIDIA card");
                 sweep = shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x");
                 need(sweep("on") == null && sweep("boost") == LowLatency.XellNoBoostRefusal,code + ": Intel: the CLI's sweep takes Off and On, not Boost");
+                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,xess);
+                need(RowNamed(shell,intelName) != null && !RowSays(RowNamed(shell,intelName),xellNote),code + ": Intel while XeSS generates: its own row, no note");
                 BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
                 row = RowNamed(shell,intelName);
                 need(row != null && !RowOpen(row,intelName) && RowSays(row,"no runtime"),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
@@ -346,7 +351,7 @@ internal sealed partial class Shell {
         });
         Console.WriteLine("lowLatency44 (window): AMD Anti-Lag 2's row on an AMD card (free, Off until asked, On writing reflex, vendor_latency and anti_lag, Off both off,"
             + " Boost greyed, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
-            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; the recommendation and the CLI; " + LowLatency.OneRowSwitch + "=0 test.43's rows;"
+            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates; the recommendation and the CLI; " + LowLatency.OneRowSwitch + "=0 test.43's rows;"
             + " English, French, Polish and Chinese");
     }
 }

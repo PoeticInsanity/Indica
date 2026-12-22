@@ -1192,6 +1192,7 @@
   "menu.antilag.help": "Reduce el retraso entre la acción y la imagen en las tarjetas AMD. Se puede desactivar, también con la generación de fotogramas.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Reduce el retraso entre la acción y la imagen en las tarjetas Intel.",
+  "menu.xell.with_xess": "Intel XeLL mientras XeSS genera fotogramas",
   "menu.latency.no_boost": "Sin Boost en esta tarjeta.",
   "search.menu.antilag": "anti-lag, latencia, retraso, amd, radeon",
   "menu.frame_warp": "Frame Warp (experimental)",

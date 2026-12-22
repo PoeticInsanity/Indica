@@ -97,7 +97,7 @@ internal sealed partial class Shell {
         var offered = FrameGenRows(card,g,edit,dlss,fsr,names);
         FrameGeneratorRows(card,g,edit,offered,names);
         SwitchRows(card,g,edit,1,false,SwitchKeys.Generation);
-        if (!AdapterSettings.Enabled || SettingsGpu != null) { ReflexRow(card,g,edit,nvidia,ReflexWhyNot(nvidia,caps,g.FrameGenerator)); FrameWarpRows(card,g,edit,nvidia,caps); }
+        if (!AdapterSettings.Enabled || SettingsGpu != null) { ReflexRow(card,g,edit,nvidia,ReflexWhyNot(nvidia,caps)); FrameWarpRows(card,g,edit,nvidia,caps); }
         AntiLagRow(card,g,edit,caps);
     }
 
@@ -194,13 +194,18 @@ internal sealed partial class Shell {
         XefgMfgRow(card,g,edit,f);
         FgAutoRow(card,g,edit,f);
     }
-    string ReflexWhyNot(bool nvidia,Dictionary<string,object> caps,string generator) {
+    string ReflexWhyNot(bool nvidia,Dictionary<string,object> caps) {
         if (!nvidia) return Capital(M("panel.not_nvidia"));
-        string word = ReflexLock(caps,generator);
-        return word == ReflexOffer.Xell ? T("reflexXell") : word == ReflexOffer.Refused ? T("fgNotOffered") : null;
+        return ReflexRefused(caps) ? T("fgNotOffered") : null;
     }
-    string ReflexLock(Dictionary<string,object> caps,string generator) {
-        return AdapterSettings.Enabled ? ReflexOffer.Lock(SettingsGpu,caps,generator,playing,ReflexOffer.Early) : null;
+    bool ReflexRefused(Dictionary<string,object> caps) {
+        return AdapterSettings.Enabled && ReflexOffer.Refused(SettingsGpu,caps,ReflexOffer.Early);
+    }
+    static bool XessGenerates(GraphicsSettings g) { return g.FrameGeneration != "off" && ReflexOffer.XessNext(g.FrameGenerator); }
+    TextBlock XellNote(GraphicsSettings g) {
+        if (!XessGenerates(g)) return null;
+        var note = Text(M("menu.xell.with_xess"),13,P("Muted")); note.Margin = new Thickness(0,6,0,0);
+        return note;
     }
     void ReflexRow(Panel card,GraphicsSettings g,bool edit,bool nvidia,string whyNot) {
         var reflex = Setting("reflex");
@@ -209,8 +214,8 @@ internal sealed partial class Shell {
         bool shown = nvidia && whyNot == null;
         string name = GameMenu.Label(reflex,locale.Code,false), locked = MenuLock(reflex) ?? whyNot;
         Opt(card,name,When("reflex"),LineOf(reflex),LockedSegments(name,
-            new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)},ReflexShown(g.Reflex,shown),new[]{shown && g.FrameGeneration != "off" ? T("fgReflex") : null,null,null},
-            i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },edit && locked == null),LockNote(locked),null,"reflex");
+            new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)},ReflexShown(g.Reflex,shown),new[]{shown && g.FrameGeneration != "off" && !XessGenerates(g) ? T("fgReflex") : null,null,null},
+            i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },edit && locked == null),LockNote(locked) ?? XellNote(g),null,"reflex");
     }
     internal static int ReflexShown(string reflex,bool nvidia) {
         return nvidia ? Math.Max(0,Array.IndexOf(GraphicsSettings.Reflexes,reflex)) : 0;

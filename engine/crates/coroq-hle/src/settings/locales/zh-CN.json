@@ -1192,6 +1192,7 @@
   "menu.antilag.help": "减少 AMD 显卡的输入延迟。开启帧生成时也可关闭。",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "减少 Intel 显卡的输入延迟。",
+  "menu.xell.with_xess": "XeSS 生成帧时使用 Intel XeLL",
   "menu.latency.no_boost": "此显卡无 Boost 模式。",
   "search.menu.antilag": "anti-lag, 延迟, 输入延迟, amd, radeon",
   "menu.frame_warp": "Frame Warp（实验性）",

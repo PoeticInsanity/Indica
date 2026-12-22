@@ -1224,7 +1224,6 @@
   "fgFsrRoute": "Niedostępne z nieoficjalnym generowaniem DLSS. Klatki wyświetla Streamline.",
   "summaryFg": "generowanie klatek {0}",
   "fgReflex": "Generowanie klatek wymaga włączonego Reflex.",
-  "reflexXell": "Zastąpiony przez Xe Low Latency, dopóki generatorem klatek jest XeSS.",
   "soon": "wkrótce",
   "nextVersion": "następna wersja",
   "fgFsrSoon": "Brak składnika AMD FidelityFX.",

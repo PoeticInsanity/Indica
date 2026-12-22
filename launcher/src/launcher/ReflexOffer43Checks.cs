@@ -26,42 +26,32 @@ internal static class ReflexOffer43Checks {
             var gpu = Rtx5070();
             var xell = AfterGame(true);
             var driver = AfterGame(false);
-            string word = ReflexOffer.Lock(gpu,xell,null,false,true);
-            need(word == null,"RTX 5070, the last game with XeSS as the generator, Automatique now: Reflex offered at the next start (" + (word ?? "null") + ")");
-            foreach (string generator in new[]{"dlss","fsr"}) {
-                word = ReflexOffer.Lock(gpu,xell,generator,false,true);
-                need(word == null,"RTX 5070, " + generator + " now: Reflex offered at the next start (" + (word ?? "null") + ")");
-            }
+            need(!ReflexOffer.Refused(gpu,xell,true),"RTX 5070, the last game with XeSS as the generator and no Reflex: offered");
             need(ReflexOffer.XellRan(xell) && !ReflexOffer.XellRan(driver) && !ReflexOffer.XellRan(null),"Xe Low Latency read from frame_generation.xess");
-            need(ReflexOffer.Lock(gpu,xell,"xess",false,true) == ReflexOffer.Xell,"XeSS still the generator: Xe Low Latency's lock");
-            need(ReflexOffer.Lock(gpu,xell,null,true,true) == ReflexOffer.Xell,"the game with Xe Low Latency in progress: its lock");
-            foreach (string generator in new[]{null,"dlss","fsr","xess"})
-                need(ReflexOffer.Lock(gpu,driver,generator,false,true) == ReflexOffer.Refused,"the driver's refusal, " + (generator ?? "Automatique") + ": not offered");
+            need(ReflexOffer.Refused(gpu,driver,true),"the driver's refusal: not offered");
             var ran = Demo.GameCaps("rtx50",12227,null);
             ((Dictionary<string,object>)ran["card"])["reflex_available"] = true;
-            foreach (string generator in new[]{null,"xess"}) {
-                need(ReflexOffer.Lock(gpu,null,generator,false,true) == null,"before any game, " + (generator ?? "Automatique") + ": offered");
-                need(ReflexOffer.Lock(gpu,ran,generator,false,true) == null,"after a game that ran Reflex, " + (generator ?? "Automatique") + ": offered");
-            }
+            need(!ReflexOffer.Refused(gpu,null,true),"before any game: offered");
+            need(!ReflexOffer.Refused(gpu,ran,true),"after a game that ran Reflex: offered");
+            need(ReflexOffer.XessNext("xess") && !ReflexOffer.XessNext("dlss") && !ReflexOffer.XessNext(null),"the file's generator");
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR"," XeSS ");
-            need(ReflexOffer.XessNext("dlss") && ReflexOffer.Lock(gpu,xell,"dlss",false,true) == ReflexOffer.Xell,"COROQ_FRAME_GENERATOR=XeSS: Xe Low Latency's lock");
+            need(ReflexOffer.XessNext("dlss"),"COROQ_FRAME_GENERATOR=XeSS: XeSS next");
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR","dlss");
-            need(!ReflexOffer.XessNext("xess") && ReflexOffer.Lock(gpu,xell,"xess",false,true) == null,"COROQ_FRAME_GENERATOR=dlss: Reflex offered");
+            need(!ReflexOffer.XessNext("xess"),"COROQ_FRAME_GENERATOR=dlss: DLSS next");
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR",null);
-            foreach (string generator in new[]{null,"xess"})
-                need(ReflexOffer.Lock(gpu,xell,generator,false,false) == ReflexOffer.Refused,"without early, " + (generator ?? "Automatique") + ": test.42's lock");
+            need(ReflexOffer.Refused(gpu,xell,false),"without early: test.42's lock");
             Environment.SetEnvironmentVariable(ReflexOffer.Variable,null);
             need(ReflexOffer.Early,ReflexOffer.Variable + ": on by default");
             Environment.SetEnvironmentVariable(ReflexOffer.Variable,"0");
             need(!ReflexOffer.Early,ReflexOffer.Variable + "=0: off");
             var amd = new Gpu { name = "AMD Radeon RX 9070 XT", vendor = 0x1002, vram = 16L << 30 };
-            need(ReflexOffer.Lock(amd,null,null,false,true) == ReflexOffer.Refused && ReflexOffer.Lock(null,null,null,false,true) == ReflexOffer.Refused,"no NVIDIA card: no Reflex");
+            need(ReflexOffer.Refused(amd,null,true) && ReflexOffer.Refused(null,null,true),"no NVIDIA card: no Reflex");
         } finally {
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR",forcedBefore);
             Environment.SetEnvironmentVariable(ReflexOffer.Variable,earlyBefore);
         }
-        Console.WriteLine("reflexOffer43: after a game with XeSS as the generator, Reflex offered at the next start once XeSS is no longer it, Xe Low Latency's lock while it is or"
-            + " while that game runs; the driver's refusal locked as before; offered before any game; COROQ_FRAME_GENERATOR as the engine takes it; " + ReflexOffer.Variable + "=0 test.42's lock");
+        Console.WriteLine("reflexOffer43: Reflex offered after a game with XeSS as the generator and before any game; the driver's refusal locked as before;"
+            + " COROQ_FRAME_GENERATOR as the engine takes it; " + ReflexOffer.Variable + "=0 test.42's lock");
     }
 }
 
@@ -79,16 +69,17 @@ internal sealed partial class Shell {
             foreach (string code in new[]{"en","fr"}) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 string reflexName = GameMenu.Label(Setting("reflex"),code,false), warpName = shell.M("menu.frame_warp");
-                string xellWhy = shell.T("reflexXell"), notOffered = shell.T("fgNotOffered");
-                Func<string,GraphicsSettings> settings = generator => {
-                    var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "off"; g.FrameGenerator = generator; g.Reflex = "on"; return g;
+                string xellNote = shell.M("menu.xell.with_xess"), notOffered = shell.T("fgNotOffered");
+                Func<string,string,GraphicsSettings> generating = (generator,generation) => {
+                    var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = generation; g.FrameGenerator = generator; g.Reflex = "on"; return g;
                 };
+                Func<string,GraphicsSettings> settings = generator => generating(generator,"off");
                 Func<OptRow> reflexRow = () => RowNamed(shell,reflexName);
                 Func<CheckBox> warp = () => { var row = RowNamed(shell,warpName); return row == null ? null : Logical(row).OfType<CheckBox>().FirstOrDefault(); };
                 Func<string> reflexSays = () => {
                     var row = reflexRow();
                     if (row == null) return "no row";
-                    return RowSays(row,xellWhy) ? "Xe Low Latency" : RowSays(row,notOffered) ? notOffered : RowOpen(row,reflexName) ? "free" : "locked";
+                    return RowSays(row,notOffered) ? notOffered : (RowOpen(row,reflexName) ? "free" : "locked") + (RowSays(row,xellNote) ? ", Xe Low Latency named" : "");
                 };
                 const string gpu = "NVIDIA GeForce RTX 5070";
 
@@ -97,8 +88,14 @@ internal sealed partial class Shell {
                     code + ": after a game with XeSS as the generator, Automatique now: Reflex free, the file's On (" + reflexSays() + ")");
                 need(warp() != null && warp().IsEnabled && !RowSays(RowNamed(shell,warpName),notOffered),code + ": Frame Warp free");
                 BuildUpscaling(shell,"reflexOffer43",gpu,0x10de,12,ReflexOffer43Checks.AfterGame(true),settings("xess"));
-                need(!RowOpen(reflexRow(),reflexName) && RowSays(reflexRow(),xellWhy) && !RowSays(reflexRow(),notOffered),code + ": XeSS chosen: Reflex locked with Xe Low Latency's reason (" + reflexSays() + ")");
+                need(RowOpen(reflexRow(),reflexName) && !RowSays(reflexRow(),xellNote) && !RowSays(reflexRow(),notOffered),code + ": XeSS chosen, no generation: Reflex free (" + reflexSays() + ")");
                 need(warp() != null && warp().IsEnabled,code + ": XeSS chosen: Frame Warp free");
+                BuildUpscaling(shell,"reflexOffer43",gpu,0x10de,12,ReflexOffer43Checks.AfterGame(true),generating("xess","2x"));
+                need(RowOpen(reflexRow(),reflexName) && RowSays(reflexRow(),xellNote) && ChoicesOf(reflexRow())[0].IsEnabled,
+                    code + ": XeSS generates: Reflex free, Off too, Xe Low Latency named (" + reflexSays() + ")");
+                BuildUpscaling(shell,"reflexOffer43",gpu,0x10de,12,ReflexOffer43Checks.AfterGame(true),generating("dlss","2x"));
+                need(RowOpen(reflexRow(),reflexName) && !RowSays(reflexRow(),xellNote) && !ChoicesOf(reflexRow())[0].IsEnabled,
+                    code + ": DLSS generates: Reflex kept on, no word of Xe Low Latency (" + reflexSays() + ")");
                 BuildUpscaling(shell,"reflexOffer43",gpu,0x10de,12,ReflexOffer43Checks.AfterGame(false),settings(null));
                 need(!RowOpen(reflexRow(),reflexName) && RowSays(reflexRow(),notOffered),code + ": the driver's refusal: Reflex not offered (" + reflexSays() + ")");
                 need(warp() != null && !warp().IsEnabled && RowSays(RowNamed(shell,warpName),notOffered),code + ": the driver's refusal: Frame Warp not offered");
@@ -111,8 +108,8 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable(ReflexOffer.Variable,null);
             }
         } finally { foreach (var pair in kept) Environment.SetEnvironmentVariable(pair.Key,pair.Value); }
-        Console.WriteLine("reflexOffer43 (window): on an RTX 5070 after a game with XeSS as the generator, Reflex and Frame Warp free with Automatique, Reflex locked with Xe Low Latency's"
-            + " reason while XeSS is chosen; the driver's refusal locks both; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
+        Console.WriteLine("reflexOffer43 (window): on an RTX 5070 after a game with XeSS as the generator, Reflex and Frame Warp free, Xe Low Latency named under Reflex while XeSS"
+            + " generates; the driver's refusal locks both; free before any game; " + ReflexOffer.Variable + "=0 test.42's lock; English and French");
     }
 }
 }

@@ -1224,7 +1224,6 @@
   "fgFsrRoute": "Pas avec la génération DLSS non officielle : Streamline présente les images.",
   "summaryFg": "génération d’images {0}",
   "fgReflex": "La génération d’images garde Reflex activé.",
-  "reflexXell": "Remplacé par Xe Low Latency tant que XeSS est le générateur d’images.",
   "soon": "bientôt",
   "nextVersion": "prochaine version",
   "fgFsrSoon": "Le composant AMD FidelityFX manque.",

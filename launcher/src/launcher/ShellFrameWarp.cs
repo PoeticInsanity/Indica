@@ -14,13 +14,13 @@ internal sealed partial class Shell {
 
     internal string FrameWarpReachText(int tenths) { return (tenths / 10.0).ToString("0.0",locale.Culture) + "\u00B0"; }
     internal string[] FrameWarpEdgeChoices() { return GraphicsSettings.FrameWarpEdgeFills.Select(w => M("menu.frame_warp_edges." + w)).ToArray(); }
-    string FrameWarpWhyNot(bool nvidia,Dictionary<string,object> caps,string generator) {
+    string FrameWarpWhyNot(bool nvidia,Dictionary<string,object> caps) {
         if (!nvidia) return Capital(M("panel.not_nvidia"));
-        if (ReflexLock(caps,generator) == ReflexOffer.Refused) return T("fgNotOffered");
+        if (ReflexRefused(caps)) return T("fgNotOffered");
         return AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps) ? M("panel.rtx_only") : null;
     }
     void FrameWarpRows(Panel card,GraphicsSettings g,bool edit,bool nvidia,Dictionary<string,object> caps) {
-        string locked = FrameWarpWhyNot(nvidia,caps,g.FrameGenerator);
+        string locked = FrameWarpWhyNot(nvidia,caps);
         bool on = g.FrameWarp && locked == null, free = edit && locked == null;
         string name = M(FrameWarpLabels["frame_warp"]);
         string file = locked == null ? NvidiaFileWhyNot(NvidiaFiles.FrameWarp) : null;

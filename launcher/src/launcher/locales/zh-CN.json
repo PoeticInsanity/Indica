@@ -1224,7 +1224,6 @@
   "fgFsrRoute": "非官方 DLSS 帧生成开启时由 Streamline 呈现帧，此项不可用。",
   "summaryFg": "帧生成 {0}",
   "fgReflex": "帧生成会保持 Reflex 开启。",
-  "reflexXell": "XeSS 为帧生成器时由 Xe Low Latency 代替。",
   "soon": "即将推出",
   "nextVersion": "下一版",
   "fgFsrSoon": "缺少 AMD FidelityFX 组件。",

@@ -26,11 +26,12 @@ internal sealed partial class Shell {
             string said = waits ?? LowLatency.Sample(maker,caps,AntiLagReporting,M);
             if (said != null) { below = Text(said,13,P("Muted")); below.Margin = new Thickness(0,6,0,0); }
         }
+        var xess = locked == null && maker != LowLatency.Xell ? XellNote(g) : null;
         Opt(card,name,When("reflex"),M(LowLatency.HelpKey(maker)),LockedSegments(name,
             new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)},
             LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency,Environment.GetEnvironmentVariable),
             new[]{null,null,LowLatency.HasBoost(maker) ? null : M("menu.latency.no_boost")},
-            i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },edit && locked == null),below,null,"reflex");
+            i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },edit && locked == null),Below(below,xess),null,"reflex");
     }
 }
 }

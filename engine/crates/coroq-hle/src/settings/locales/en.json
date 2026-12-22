@@ -1192,6 +1192,7 @@
   "menu.antilag.help": "Lowers the delay between input and picture on AMD cards. Can be turned off, frame generation included.",
   "menu.xell": "Intel XeLL",
   "menu.xell.help": "Lowers the delay between input and picture on Intel cards.",
+  "menu.xell.with_xess": "Intel XeLL while XeSS generates frames",
   "menu.latency.no_boost": "No Boost on this card.",
   "search.menu.antilag": "anti-lag, latency, input lag, amd, radeon",
   "menu.frame_warp": "Frame Warp (experimental)",

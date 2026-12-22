@@ -1224,7 +1224,6 @@
   "fgFsrRoute": "Nicht bei eingeschalteter inoffizieller DLSS-Bildgenerierung: Streamline gibt die Bilder aus.",
   "summaryFg": "Bildgenerierung {0}",
   "fgReflex": "Die Bildgenerierung hält Reflex eingeschaltet.",
-  "reflexXell": "Durch Xe Low Latency ersetzt, solange XeSS der Bildgenerator ist.",
   "soon": "bald",
   "nextVersion": "nächste Version",
   "fgFsrSoon": "Die Komponente AMD FidelityFX fehlt.",
