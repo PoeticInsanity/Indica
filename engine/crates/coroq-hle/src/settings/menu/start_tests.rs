@@ -9,12 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
 
-use super::super::{graphics, load};
+use super::super::{graphics, keep_choices_for_next_start, load};
+use super::tests::{MANAGER, that_waits};
 use super::*;
 
 const HOME: &str = "COROQ_TEST_START_HOME";
 const WAITS: &str = "COROQ_TEST_START_WAITS";
 const PICKS: &str = "COROQ_TEST_START_PICKS";
+const LEAVES: &str = "COROQ_TEST_START_LEAVES";
 const GAME: &str = "0123456789abcdef";
 const LAUNCHER: &str = r#"{"format":"coroq-graphics","version":1,"language":"fr","upscaler":"fsr","dlss_mode":"performance","frame_rate_cap":40,"display":{"mode":"windowed"},"title_settings":{"motion_blur":"off"}}"#;
 const PANEL: &str = "[overlay]\nopacity = 55\nkey = \"Insert\"\n";
@@ -144,9 +146,26 @@ fn a_start() {
         assert!(pick::edit_profile(s, |p| p.shader_badge = !p.shader_badge));
         assert!(s.menu.note.as_ref().is_some_and(|note| note.contains("overlay.toml")), "{:?}", s.menu.note);
     }
+    let mut left = Vec::new();
+    if std::env::var_os(LEAVES).is_some() {
+        let mut guard = state();
+        let s = guard.as_mut().unwrap();
+        (s.manager, s.live) = (Some(&MANAGER), true);
+        open(s, None);
+        let item = that_waits(s);
+        let Item::Setting(i) = item else { panic!("{item:?}") };
+        let k = usize::from(s.opts[i].wanted == Some(0));
+        let before = fs::read_to_string(editor::path()).unwrap();
+        assert!(pick::choose(s, item, k), "{:?}", s.menu.note);
+        assert!(s.menu.staged.get(i).is_some(), "{} waits", s.opts[i].def.key);
+        assert_eq!(fs::read_to_string(editor::path()).unwrap(), before);
+        left.push(format!("left {}={}", s.opts[i].def.key, s.opts[i].text(s.menu.staged.get(i).unwrap())));
+        drop(guard);
+        keep_choices_for_next_start();
+    }
     let mut guard = state();
     let said = in_force(guard.as_mut().unwrap());
-    fs::write(home.join("said"), said.join("\n")).unwrap();
+    fs::write(home.join("said"), said.into_iter().chain(left).collect::<Vec<_>>().join("\n")).unwrap();
 }
 
 #[test]
@@ -207,6 +226,21 @@ fn a_refused_file_is_read_and_the_choices_of_the_game_are_kept_apart() {
     fs::write(pc.graphics(), LAUNCHER.replace("performance", "balanced")).unwrap();
     pc.lock(true);
     has(&pc.played(&[]), &["upscaler=fsr", "upscaler_mode=balanced", "opacity=55"]);
+}
+
+#[test]
+fn the_game_closed_with_the_menu_open_keeps_the_choice_that_waited() {
+    let pc = Pc::new();
+    let said = pc.played(&[(LEAVES, "1")]);
+    let left = said.iter().find_map(|line| line.strip_prefix("left ")).expect("a choice that waits");
+    has(&pc.played(&[]), &[left, TAKEN[0]]);
+}
+
+#[test]
+fn the_switch_gives_the_end_with_the_menu_open_back() {
+    let pc = Pc::new();
+    pc.played(&[(LEAVES, "1"), ("COROQ_F10_KEEP_AT_END", "0")]);
+    assert_eq!(fs::read_to_string(pc.graphics()).unwrap(), LAUNCHER);
 }
 
 #[test]

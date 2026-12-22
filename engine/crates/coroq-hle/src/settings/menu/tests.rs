@@ -13,7 +13,7 @@ use super::*;
 
 const NOWHERE: GuestFunction = GuestFunction { rva: 0, entry: &[], rip_relative: &[] };
 
-static MANAGER: GuestSettingsManager = GuestSettingsManager {
+pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     apply: NOWHERE,
     update: NOWHERE,
     needs_update: NOWHERE,
@@ -64,7 +64,7 @@ fn all_items(s: &State) -> Vec<Item> {
     items
 }
 
-fn that_waits(s: &State) -> Item {
+pub(super) fn that_waits(s: &State) -> Item {
     let waits = |item: &Item| matches!(*item, Item::Setting(i) if model::timing::heavy(s, i));
     let free = |item: &Item| model::visible(s, *item) && model::reason(s, *item).is_none();
     let steps = |item: &Item| model::choices(s, *item).is_some_and(|c| c.look == Look::Levels && c.names.len() > 3);
