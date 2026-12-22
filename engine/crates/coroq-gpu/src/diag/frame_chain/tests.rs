@@ -428,3 +428,22 @@ fn what_a_thread_does_is_recorded_as_it_happened() {
     assert!(seen[5].to - seen[5].from >= frequency() / 1000);
     assert_eq!(track.role(), Role::Render);
 }
+
+#[test]
+fn the_file_holds_each_event_and_the_time_of_day() {
+    let path = std::env::temp_dir().join(format!("coroq-frame-chain-{}.csv", std::process::id()));
+    let ms = frequency() / 1000;
+    let mut rows = Rows::create(&path).unwrap();
+    rows.event(1, &Event { what: What::Queued, name: Name::phase(1, 3), from: 5 * ms, to: 5 * ms, key: 4 });
+    rows.event(0, &Event { what: What::Ran, name: Name::phase(1, 3), from: 6 * ms, to: 9 * ms, key: 12 });
+    rows.threads([Role::Recording, Role::Render].into_iter());
+    drop(rows);
+    let text = std::fs::read_to_string(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("frame_chain,1,cycles_hz,"), "{text}");
+    assert_eq!(lines[1..5], ["queued,1,1,3,0.0,4", "ran,0,Phase,1,3,1000.0,4000.0,12", "thread,0,Recording", "thread,1,Render"]);
+    let clock: Vec<&str> = lines[5].split(',').collect();
+    let unix: u64 = clock[2].parse().unwrap();
+    assert!(clock[0] == "clock" && clock[1].parse::<f64>().is_ok() && unix > 1_700_000_000_000, "{text}");
+}

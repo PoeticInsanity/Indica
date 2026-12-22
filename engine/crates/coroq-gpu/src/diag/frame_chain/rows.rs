@@ -93,6 +93,10 @@ impl Rows {
             }
             self.put(format_args!("thread,{n},{role:?}"));
         }
+        if let (Some(zero), Ok(unix)) = (self.zero, std::time::SystemTime::UNIX_EPOCH.elapsed()) {
+            let us = (super::counter() - zero) as f64 * 1e6 / self.hz;
+            self.put(format_args!("clock,{us:.1},{}", unix.as_millis()));
+        }
         let _ = self.out.flush();
     }
 }
