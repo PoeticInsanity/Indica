@@ -240,7 +240,7 @@ Consent: the player is asked in Coroq.
 
 > [!NOTE]
 > - `send_preview` and `send_results` are still listed by the server and always refused: both answer an error of code 2,
->   without `reason_id`, with the message "Sending results was removed in test.46: results stay on this PC."
+>   without `reason_id`. Results stay on this PC.
 > - `profile_save` (it may replace a profile), `profile_delete`, `profile_apply_to_game`, `profile_restore_game` and
 >   `job_stop`, like every new change that replaces or removes something (the game's settings, the saves, the keys,
 >   the cache, the game under way), carry the destructive hint. A change or a read waits for the player's answer: the

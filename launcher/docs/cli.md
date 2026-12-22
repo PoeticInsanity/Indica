@@ -225,7 +225,7 @@ codes it ends with.
 | 5 | `stopped` | interrupted (shaders paused, a run or sweep stopped, `stop`, a start from Steam, the job's bounds) |
 | 6 | `refused` | refused (the benchmark cannot run here, a profile refused, a sweep that cannot tell anything, agents off) |
 | 7 | `consent` | consent missing or refused (the player's dialog, or "See the captures" off) |
-| 8 | `quota` | quota reached (no command gives it since sending was removed in test.46) |
+| 8 | `quota` | no longer given: results stay on this PC |
 
 The engine, `native\coroq-engine.exe`, keeps its own numbers: 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
 6 `memory`, 7 to 9 `prepare`, and 1313817424 (`0x4E4F4350`) `host` when the processor lacks the instructions it needs.
@@ -277,10 +277,10 @@ The list of `reason_id` values is closed:
 | `heavy_instrumentation` | A heavy instrumentation variable is set in the environment: it would measure itself. |
 | `budget_exceeded` | The job would pass, or passed, its bounds (24 games, 90 min, or the player's lower ones). |
 | `player_wants_to_play` | The player started a game from Steam: the job gave way. |
-| `quota_local` | No command gives it since sending was removed (test.46). |
-| `quota_server` | No command gives it since sending was removed (test.46). |
-| `intake_refused` | No command gives it since sending was removed (test.46). |
-| `intake_not_ready` | No command gives it since sending was removed (test.46). |
+| `quota_local` | No longer given: results stay on this PC. |
+| `quota_server` | No longer given: results stay on this PC. |
+| `intake_refused` | No longer given: results stay on this PC. |
+| `intake_not_ready` | No longer given: results stay on this PC. |
 | `not_found` | No such run, capture, profile, session, game or cached release notes. |
 | `bad_id` | Not an id of its kind. |
 | `outside_root` | A path outside the Coroq folder, or through a link. |

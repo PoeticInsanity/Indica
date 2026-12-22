@@ -246,8 +246,7 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 
 > [!NOTE]
 > - `send_preview` et `send_results` restent listés par le serveur et sont toujours refusés : tous deux renvoient une
->   erreur de code 2, sans `reason_id`, avec le message « Sending results was removed in test.46: results stay on this PC. »
->   (l’envoi a été retiré en test.46, les résultats restent sur ce PC).
+>   erreur de code 2, sans `reason_id`. Les résultats restent sur ce PC.
 > - `profile_save` (il peut remplacer un profil), `profile_delete`, `profile_apply_to_game`, `profile_restore_game` et
 >   `job_stop`, comme chaque nouveau changement qui remplace ou retire quelque chose (les réglages du jeu, les
 >   sauvegardes, les touches, le cache, le jeu en cours), portent l’indication destructive. Un changement ou une lecture

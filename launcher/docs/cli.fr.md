@@ -285,10 +285,10 @@ La liste des valeurs de `reason_id` est fermée :
 | `heavy_instrumentation` | Une variable d’instrumentation lourde est définie dans l’environnement : le banc se mesurerait lui-même. |
 | `budget_exceeded` | La tâche dépasserait, ou a dépassé, ses bornes (24 parties, 90 min, ou celles, plus basses, du joueur). |
 | `player_wants_to_play` | Le joueur a lancé un jeu depuis Steam : la tâche lui a cédé la place. |
-| `quota_local` | Aucune commande ne le donne depuis le retrait de l’envoi (test.46). |
-| `quota_server` | Aucune commande ne le donne depuis le retrait de l’envoi (test.46). |
-| `intake_refused` | Aucune commande ne le donne depuis le retrait de l’envoi (test.46). |
-| `intake_not_ready` | Aucune commande ne le donne depuis le retrait de l’envoi (test.46). |
+| `quota_local` | N’est plus donné : les résultats restent sur ce PC. |
+| `quota_server` | N’est plus donné : les résultats restent sur ce PC. |
+| `intake_refused` | N’est plus donné : les résultats restent sur ce PC. |
+| `intake_not_ready` | N’est plus donné : les résultats restent sur ce PC. |
 | `not_found` | Pas de passage, de capture, de profil, de séance, de jeu ou de notes de version en cache de ce nom. |
 | `bad_id` | Pas un identifiant de ce genre. |
 | `outside_root` | Un chemin hors du dossier de Coroq, ou passant par un lien. |
