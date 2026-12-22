@@ -157,6 +157,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   of memory, one whose shader was not made yet could be skipped, and the mark stayed missing or the skin black. The
   engine waited for only six of the 339 programs that draw them; it now knows all of them by their name, on both consoles
   (`COROQ_DECORATION_WAIT=0`: the six, as before).
+- **Ray tracing:** The game can trace its indirect light and its reflections in several forms, with the rays sorted first
+  or not. Only the form Series X uses was known; Series S was seen preparing its rays for the other one. At large render
+  sizes the last rays of a form that was not known could be lost, since a card takes no more than 65,535 groups at once.
+  All of them now run in parts (`COROQ_INDIRECT_SPLIT_RAY_FORMS=0`: as before). With ray tracing off, all of them are left
+  out, no longer that form alone (`COROQ_RT_ABSENT_WALKS=run`: none).
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is

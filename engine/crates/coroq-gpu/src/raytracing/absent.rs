@@ -138,8 +138,20 @@ pub(crate) fn without_ray_tracing(sync: [u32; 2], access: [u32; 2]) -> ([u32; 2]
     (sync, access)
 }
 
-pub(crate) const INDIRECT_WALKS: [&str; 3] =
-    ["f22a76fcb967ee59", "b58eb3ca6ee46427", "f607780aa8e502d0"];
+pub(crate) const INDIRECT_WALKS: [&str; 12] = [
+    "f22a76fcb967ee59",
+    "9ac4b1d124bf5473",
+    "306e8053bb5c7b83",
+    "3adb6fc86da11a5b",
+    "d5f6125b52723fc9",
+    "f76abe011ea678b3",
+    "ca91c1392fd098a4",
+    "0f9382de73901605",
+    "b58eb3ca6ee46427",
+    "a74a0746279f960d",
+    "f607780aa8e502d0",
+    "5f13c9550dc4ab39",
+];
 
 fn walks_skipped_by_switch() -> bool {
     static SKIP: OnceLock<bool> = OnceLock::new();
@@ -350,4 +362,40 @@ pub(crate) fn rgb9e5(colour: [f32; 3]) -> u32 {
     }
     let m = c.map(|v| ((v / step + 0.5).floor() as u32).min(511));
     m[0] | m[1] << 9 | m[2] << 18 | ((exponent + 15) as u32) << 27
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_that_only_walks_structures_is_left_out_whichever_form_a_console_uses() {
+        const WALKS: [(&str, &str); 12] = [
+            ("f22a76fcb967ee59", "ScreenProbes_TraceRays_RayBinning_BVH_Mixed_ShaderBinning_WithFar"),
+            ("9ac4b1d124bf5473", "ScreenProbes_TraceRays_RayBinning_BVH_Mixed_ShaderBinning"),
+            ("306e8053bb5c7b83", "ScreenProbes_TraceRays_RayBinning_BVH_Shared_ShaderBinning_WithFar"),
+            ("3adb6fc86da11a5b", "ScreenProbes_TraceRays_RayBinning_BVH_Shared_ShaderBinning"),
+            ("d5f6125b52723fc9", "ScreenProbes_TraceRays_BVH_Mixed_ShaderBinning_WithFar"),
+            ("f76abe011ea678b3", "ScreenProbes_TraceRays_BVH_Mixed_ShaderBinning"),
+            ("ca91c1392fd098a4", "ScreenProbes_TraceRays_BVH_Shared_ShaderBinning_WithFar"),
+            ("0f9382de73901605", "ScreenProbes_TraceRays_BVH_Shared_ShaderBinning"),
+            ("b58eb3ca6ee46427", "IrradianceCache_GatherVBuffer_WithFar"),
+            ("a74a0746279f960d", "IrradianceCache_GatherVBuffer"),
+            ("f607780aa8e502d0", "IrradianceCache_ShadowTrace_WithFar"),
+            ("5f13c9550dc4ab39", "IrradianceCache_ShadowTrace"),
+        ];
+        const KEPT: [(&str, &str); 4] = [
+            ("05767b5d544b0c7a", "ScreenProbes_TraceRays_Voxels"),
+            ("a953d5b93efe8424", "ScreenProbes_TraceRays_Fallback"),
+            ("64673ea7805c27be", "IrradianceCache_Gather_Voxels"),
+            (RESOLVE, "the light that stands in for the rays"),
+        ];
+        for (hash, form) in WALKS {
+            assert!(INDIRECT_WALKS.contains(&hash), "{form}");
+        }
+        for (hash, form) in KEPT {
+            assert!(!INDIRECT_WALKS.contains(&hash), "{form}");
+        }
+        assert_eq!(INDIRECT_WALKS.len(), WALKS.len());
+    }
 }
