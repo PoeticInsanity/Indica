@@ -151,6 +151,9 @@ internal sealed partial class Shell {
             open(wish(path,Product.Version,TimeSpan.FromHours(2))); need(play == null,"two hours later: no start");
             open(wish(path + "x",Product.Version,TimeSpan.FromMinutes(1))); need(play == null,"a game that left the library: no start");
             open(null); need(play == null,"nothing asked: no start");
+            var lost = open(null);
+            lost.feedReady = "9.9.9"; lost.UpdateThenPlay(lost.prefs.library[0]);
+            need(lost.prefs.updatePlay == null && lost.feedReady == null && LogicalTexts(lost.toastHost).Contains(lost.T("updateLost","9.9.9")),"the update is gone: it says so, and nothing waits for it");
 
             const int essential = 5900;
             int prepared = 0, atPlay = -1;

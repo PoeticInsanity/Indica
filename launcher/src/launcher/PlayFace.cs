@@ -146,7 +146,8 @@ internal sealed partial class Shell {
         if (demo || feedReady == null) return;
         prefs.updatePlay = new UpdatePlay { path = g.path, version = feedReady, at = DateTime.UtcNow.Ticks };
         Persist();
-        FeedRestart();
+        if (FeedRestart()) return;
+        prefs.updatePlay = null; Persist();
     }
     bool startsGame;
     GameEntry UpdatePlayed() {
