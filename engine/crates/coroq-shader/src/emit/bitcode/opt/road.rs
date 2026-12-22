@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use crate::emit::bitcode::{Attr, Module, Op, V};
-
-pub(super) const ROAD_MATERIAL: u64 = 0xd4f7_cbbb_f181_e452;
+use crate::emit::bitcode::{Attr, Cast, Module, Op, V};
 
 pub(crate) fn road_gradients_on() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -13,6 +11,13 @@ pub(crate) fn road_gradients_on() -> bool {
 }
 
 impl Module {
+    fn bits_of(&self, x: V) -> V {
+        match self.op_of(x) {
+            Some(&Op::Cast(Cast::Bitcast, bits)) => bits,
+            _ => x,
+        }
+    }
+
     pub(super) fn road_normal_gradients(&mut self) -> bool {
         let Some(&sample) = self.func_ids.get("dx.op.sample.f32") else {
             return false;
@@ -38,13 +43,12 @@ impl Module {
                 if *f != sample || args.len() != 11 || channels.get(&id) != Some(&3) {
                     continue;
                 }
-                let (Some(&Op::Select(cond, u, s)), Some(&Op::Select(other, v, t))) =
-                    (self.op_of(args[3]), self.op_of(args[4]))
-                else {
+                let chosen = [args[3], args[4]].map(|x| self.op_of(self.bits_of(x)));
+                let [Some(&Op::Select(cond, u, s)), Some(&Op::Select(other, v, t))] = chosen else {
                     continue;
                 };
-                let uv = [u, v, s, t];
-                let Some(&join) = joins.get(&u) else {
+                let uv = [u, v, s, t].map(|x| self.bits_of(x));
+                let Some(&join) = joins.get(&uv[0]) else {
                     continue;
                 };
                 if cond == other && uv.iter().all(|x| joins.get(x) == Some(&join)) {
@@ -52,7 +56,7 @@ impl Module {
                 }
             }
         }
-        let &[(.., join, uv), _, _, _] = sites.as_slice() else {
+        let Some(&(.., join, uv)) = sites.first() else {
             return false;
         };
         let tree = self.dominator_tree();
@@ -63,6 +67,7 @@ impl Module {
         }
 
         let float = self.float();
+        let uv = uv.map(|x| if self.type_of(x) == float { x } else { self.cast(join, Cast::Bitcast, x, float) });
         let gradients =
             [85, 86].map(|fine| uv.map(|x| self.emit_dx_op(join, "unary.f32", Attr::ReadNone, float, fine, &[x])));
         let undef = self.undef(float);
@@ -87,5 +92,106 @@ impl Module {
         }
         self.drop_unused_functions();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::check_ssa;
+    use super::*;
+    use crate::emit::bitcode::{Term, pred};
+
+    struct Road {
+        m: Module,
+        join: usize,
+        layers: Vec<usize>,
+    }
+
+    fn road(layers: usize, integers: bool) -> Road {
+        let mut m = Module::default();
+        let [entry, near, far, join] = [(); 4].map(|_| m.new_block());
+        let (float, int) = (m.float(), m.int(32));
+        let varying = m.global("varying", float, 3);
+        let depth = m.load(entry, varying);
+        let half = m.f32(0.5f32.to_bits());
+        let close = m.cmp(entry, pred::OGT, depth, half);
+        m.terminate(entry, Term::CondBr(close, near, far));
+        m.terminate(near, Term::Br(join));
+        m.terminate(far, Term::Br(join));
+        let (part, there) = if integers {
+            (m.cast(entry, Cast::Bitcast, depth, int), m.i32(0.5f32.to_bits()))
+        } else {
+            (depth, half)
+        };
+        let [u, v, s, t] = [(); 4].map(|_| {
+            let joined = m.phi(join, m.type_of(part));
+            m.set_phi(joined, vec![(part, near), (there, far)]);
+            joined
+        });
+        let ret = m.named_struct("dx.types.ResRet.f32", vec![float, float, float, float, int]);
+        let (zero, none, unread) = (m.i32(0), m.undef(float), m.undef(int));
+        let mut from = join;
+        let layers = (0..layers)
+            .map(|_| {
+                let [layer, next] = [(); 2].map(|_| m.new_block());
+                let shown = m.cmp(from, pred::OGT, depth, half);
+                m.terminate(from, Term::CondBr(shown, layer, next));
+                let [x, y] = [(u, s), (v, t)].map(|(a, b)| {
+                    let chosen = m.select(layer, close, a, b);
+                    if integers { m.cast(layer, Cast::Bitcast, chosen, float) } else { chosen }
+                });
+                let args = [zero, zero, x, y, none, none, unread, unread, unread, none];
+                let read = m.emit_dx_op(layer, "sample.f32", Attr::ReadOnly, ret, 60, &args);
+                for channel in 0..2 {
+                    let value = m.extract(layer, read, channel);
+                    m.store(layer, varying, value);
+                }
+                m.terminate(layer, Term::Br(next));
+                from = next;
+                layer
+            })
+            .collect();
+        m.terminate(from, Term::Ret);
+        Road { m, join, layers }
+    }
+
+    fn calls(m: &Module, block: usize, name: &str) -> Vec<Vec<V>> {
+        let Some(&f) = m.func_ids.get(name) else {
+            return Vec::new();
+        };
+        m.blocks[block]
+            .body
+            .iter()
+            .filter_map(|&id| match &m.insts[id as usize].op {
+                Op::Call(g, args) if *g == f => Some(args.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_road_shape_reads_its_layers_with_the_gradients_of_their_join() {
+        for (count, integers) in [(2, false), (4, false), (2, true), (4, true)] {
+            let Road { mut m, join, layers } = road(count, integers);
+            assert!(m.road_normal_gradients());
+            check_ssa(&m);
+            assert_eq!(calls(&m, join, "dx.op.unary.f32").len(), 8);
+            for &layer in &layers {
+                assert!(calls(&m, layer, "dx.op.sample.f32").is_empty());
+                assert_eq!(calls(&m, layer, "dx.op.sampleGrad.f32").iter().map(Vec::len).collect::<Vec<_>>(), [17]);
+            }
+            assert!(!m.func_ids.contains_key("dx.op.sample.f32"));
+            assert!(!m.road_normal_gradients(), "a second pass");
+        }
+    }
+
+    #[test]
+    fn a_layer_read_before_the_branches_keeps_every_read_as_it_is() {
+        let Road { mut m, join, layers } = road(4, true);
+        let moved = std::mem::take(&mut m.blocks[layers[0]].body);
+        m.blocks[join].body.splice(0..0, moved);
+        assert!(!m.road_normal_gradients());
+        assert!(calls(&m, join, "dx.op.unary.f32").is_empty());
+        assert_eq!(calls(&m, join, "dx.op.sample.f32").len(), 1);
     }
 }

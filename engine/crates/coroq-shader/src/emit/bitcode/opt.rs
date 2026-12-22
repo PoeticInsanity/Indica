@@ -419,7 +419,7 @@ impl Module {
         if passes & MORE != 0 && passes & DEAD == 0 {
             self.drop_unused_functions();
         }
-        if road::road_gradients_on() && crate::emit::by_hash::current_hash() == road::ROAD_MATERIAL {
+        if road::road_gradients_on() {
             self.road_normal_gradients();
         }
     }
