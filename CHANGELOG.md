@@ -291,6 +291,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
   the game's own behavior.
 - **Game (audio):** Center, bass and rear speakers of a 5.1 output silent while a headset, or a controller by USB, is
   plugged in elsewhere (`COROQ_AUDIO_ALL_SPEAKERS=0`).
+- **Picture:** Textures were read one to two levels too coarse, so clothes, lettering, tires and roads looked blurred: the bias
+  the game sets for its upscaler, `log2(render / output) - 1`, was dropped since 1.2.7. It is passed on again.
+  `COROQ_SECOND_LOD_BIAS=soft` gives one level less, which shimmers less on fine patterns; `0` drops it.
 - **Picture:** The depth bias of 16-bit targets was 256 times too small, so shadows of headlights and lamps could ripple
   over surfaces (`COROQ_D16_BIAS=0`).
 - **Picture:** HDR: on a screen dimmer than the game's Highlights setting, 1,000 nits unless changed, everything between

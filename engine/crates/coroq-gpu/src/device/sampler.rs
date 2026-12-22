@@ -9,7 +9,7 @@ pub(crate) fn capture_quality_bias(words: &mut [u32; 27]) {
     }
     let original = f32::from_bits(words[12]);
     if let Some(target) = crate::presentation::upscale::dlss::sampler_bias()
-        && second_bias()
+        && upscaler_bias() == UpscalerBias::Sharp
         && adjust_quality(words, target)
     {
         static FIRST: std::sync::Once = std::sync::Once::new();
@@ -215,10 +215,10 @@ pub(crate) fn console(words: &[u32; 27]) -> D3D12_SAMPLER_DESC {
             );
         }
     }
-    descriptor(words, second_bias())
+    descriptor(words, upscaler_bias())
 }
 
-fn descriptor(words: &[u32; 27], with_second: bool) -> D3D12_SAMPLER_DESC {
+fn descriptor(words: &[u32; 27], mode: UpscalerBias) -> D3D12_SAMPLER_DESC {
     let f = |i: usize| f32::from_bits(words[i]);
     Fields {
         mag: words[1],
@@ -228,7 +228,7 @@ fn descriptor(words: &[u32; 27], with_second: bool) -> D3D12_SAMPLER_DESC {
         address: [words[6], words[7], words[8]],
         min_lod: f(9),
         max_lod: f(10),
-        bias: level_bias(f(11), f(12), with_second),
+        bias: level_bias(f(11), f(12), mode),
         anisotropy: words[13],
         compare: words[16],
         border: [f(17), f(18), f(19), f(20)],
@@ -236,28 +236,62 @@ fn descriptor(words: &[u32; 27], with_second: bool) -> D3D12_SAMPLER_DESC {
     .host()
 }
 
-fn level_bias(first: f32, second: f32, with_second: bool) -> f32 {
-    const SECOND: (f32, f32) = (-2.0, 1.9375);
-    let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
-    let second = if with_second {
-        finite(second).clamp(SECOND.0, SECOND.1)
-    } else {
-        0.0
-    };
-    (finite(first) + second).clamp(D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UpscalerBias {
+    Off,
+    Soft,
+    Sharp,
 }
 
-fn second_bias() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
-        let on = std::env::var("COROQ_SECOND_LOD_BIAS")
+impl UpscalerBias {
+    const DEFAULT: Self = Self::Sharp;
+
+    fn named(word: &str) -> Option<Self> {
+        match word.trim().to_ascii_lowercase().as_str() {
+            "0" | "off" => Some(Self::Off),
+            "soft" => Some(Self::Soft),
+            "1" | "sharp" => Some(Self::Sharp),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Soft => "soft",
+            Self::Sharp => "sharp",
+        }
+    }
+
+    fn of(self, second: f32) -> f32 {
+        const SECOND: (f32, f32) = (-2.0, 1.9375);
+        let second = if second.is_finite() { second } else { 0.0 };
+        match self {
+            Self::Off => 0.0,
+            Self::Soft if second < 0.0 => (second + 1.0).clamp(SECOND.0, 0.0),
+            Self::Soft | Self::Sharp => second.clamp(SECOND.0, SECOND.1),
+        }
+    }
+}
+
+fn level_bias(first: f32, second: f32, mode: UpscalerBias) -> f32 {
+    let first = if first.is_finite() { first } else { 0.0 };
+    (first + mode.of(second)).clamp(D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX)
+}
+
+fn upscaler_bias() -> UpscalerBias {
+    static MODE: std::sync::OnceLock<UpscalerBias> = std::sync::OnceLock::new();
+    *MODE.get_or_init(|| {
+        let mode = std::env::var("COROQ_SECOND_LOD_BIAS")
             .ok()
-            .is_some_and(|v| v.trim() == "1");
+            .and_then(|v| UpscalerBias::named(&v))
+            .unwrap_or(UpscalerBias::DEFAULT);
         tracing::info!(
-            on,
-            "samplers: the console's secondary LOD bias reaches the host's (COROQ_SECOND_LOD_BIAS: off by default, 1 on)"
+            mode = mode.name(),
+            "samplers: the sharper texture levels the title asks for its upscaler (COROQ_SECOND_LOD_BIAS: sharp, as the \
+             title asks, by default; soft, one level coarser, those of the output's size; 0 off)"
         );
-        on
+        mode
     })
 }
 
@@ -300,5 +334,46 @@ mod tests {
         let mixed = fields(1, 2, 2, 1).host_with(true);
         assert_eq!(mixed.Filter, D3D12_FILTER_MIN_POINT_MAG_MIP_LINEAR);
         assert_eq!(mixed.MaxAnisotropy, 1);
+    }
+
+    fn asked_by_the_title(scale: f32) -> f32 {
+        scale.log2() - 1.0
+    }
+
+    #[test]
+    fn soft_takes_the_levels_of_the_outputs_size() {
+        for (scale, soft, sharp) in [
+            (1.0, 0.0, -1.0),
+            (0.77, -0.377, -1.377),
+            (2.0 / 3.0, -0.585, -1.585),
+            (0.5, -1.0, -2.0),
+            (1.0 / 3.0, -1.585, -2.0),
+        ] {
+            let second = asked_by_the_title(scale);
+            for (mode, expected) in [(UpscalerBias::Off, 0.0), (UpscalerBias::Soft, soft), (UpscalerBias::Sharp, sharp)] {
+                let bias = level_bias(0.0, second, mode);
+                assert!((bias - expected).abs() < 1e-3, "{mode:?} at {scale}: {bias}, not {expected}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bias_that_is_not_the_upscalers_stays_as_the_title_gives_it() {
+        assert_eq!(level_bias(0.5, 0.0, UpscalerBias::Soft), 0.5);
+        assert_eq!(level_bias(0.5, 1.0, UpscalerBias::Soft), 1.5);
+        assert_eq!(level_bias(0.0, -0.5, UpscalerBias::Soft), 0.0);
+        assert_eq!(level_bias(f32::NAN, f32::INFINITY, UpscalerBias::Sharp), 0.0);
+        assert_eq!(level_bias(-15.5, -2.0, UpscalerBias::Sharp), D3D12_MIP_LOD_BIAS_MIN);
+    }
+
+    #[test]
+    fn the_switch_names_the_three_modes() {
+        for mode in [UpscalerBias::Off, UpscalerBias::Soft, UpscalerBias::Sharp] {
+            assert_eq!(UpscalerBias::named(mode.name()), Some(mode));
+        }
+        assert_eq!(UpscalerBias::named(" 1 "), Some(UpscalerBias::Sharp));
+        assert_eq!(UpscalerBias::named("0"), Some(UpscalerBias::Off));
+        assert_eq!(UpscalerBias::named(""), None);
+        assert_eq!(UpscalerBias::DEFAULT, UpscalerBias::Sharp);
     }
 }
