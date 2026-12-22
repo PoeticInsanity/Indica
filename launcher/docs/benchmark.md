@@ -45,7 +45,7 @@ The duration comes from this PC's earlier runs once there are some. A line warns
 > [!WARNING]
 > Do not open a menu or switch windows: a faded screen stops the run.
 
-- **Runs** shows the run at its top: the zones done and the one in progress, the time left, the frames rendered now and those over 100 ms. The game shows its progress too, unless **No panel** is on.
+- **Runs** shows the run at its top: the zones done and the one in progress, the frames rendered now and those over 100 ms. The green button above says how long is left. The game shows its progress too, unless **No panel** is on.
 - When the game waits for something the benchmark cannot do, an amber line says what, with **Switch to the game**.
 - Your mods and script hooks are set aside for the run and back for the next game. Programs that inject themselves on their own (a trainer, an overlay, a ScriptHook started apart) stay: close them before. See [Mods](mods.md).
 - **Stop the game** ends the run. In a series, finished runs are kept and the one in progress is dropped.

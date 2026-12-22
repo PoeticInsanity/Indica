@@ -50,7 +50,8 @@ internal sealed partial class Shell {
         else if (p.Lap) parts.Add(T("perfLap"));
         if (zones && p.Now != BenchProgress.Stage.Loading) parts.Add(T("perfZoneOf",p.Step + 1,Math.Max(1,p.Zones.Count)));
         if (where && (p.Now == BenchProgress.Stage.Approach || p.Now == BenchProgress.Stage.Flight) && p.Step < p.Zones.Count) parts.Add(ZoneName(run.Route,p.Zones[p.Step]));
-        var left = WholeLeft(run);
+        bool flying = p.Now != BenchProgress.Stage.Loading && p.Now != BenchProgress.Stage.Waiting;
+        var left = zones == flying ? WholeLeft(run) : null;
         if (left >= 1) parts.Add(LeftWords(left.Value));
         return Cap(String.Join(Comma,parts));
     }

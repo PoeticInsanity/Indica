@@ -45,7 +45,7 @@ La durée vient des mesures précédentes de ce PC dès qu'il en a. Une ligne av
 > [!WARNING]
 > N'ouvrez pas de menu et ne changez pas de fenêtre : un écran en fondu arrête la mesure.
 
-- **Mesures** montre la mesure en cours tout en haut : les zones faites et celle en cours, le temps restant, les images rendues en ce moment et celles de plus de 100 ms. Le jeu montre aussi sa progression, sauf avec **Sans panneau**.
+- **Mesures** montre la mesure en cours tout en haut : les zones faites et celle en cours, les images rendues en ce moment et celles de plus de 100 ms. Le bouton vert au-dessus dit combien de temps il reste. Le jeu montre aussi sa progression, sauf avec **Sans panneau**.
 - Quand le jeu attend quelque chose que le benchmark ne peut pas faire, une ligne en ambre dit quoi, avec **Passer au jeu**.
 - Vos mods et script hooks sont mis de côté pendant la mesure et reviennent à la partie suivante. Les programmes qui s'injectent d'eux-mêmes (un trainer, un overlay, un ScriptHook lancé à part) restent : fermez-les avant. Voir [Mods](mods.fr.md).
 - **Arrêter le jeu** met fin à la mesure. Dans une série, les mesures terminées sont gardées et celle en cours est abandonnée.
