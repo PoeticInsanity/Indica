@@ -160,7 +160,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1,GridUnitType.Star) });
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var head = new DockPanel { Margin = new Thickness(40,24,40,0) };
+        var head = new DockPanel { Margin = new Thickness(40,24,40,0), LastChildFill = false };
         var language = new ComboBox { Style = S("Picker"), Width = 196, VerticalAlignment = VerticalAlignment.Center };
         foreach (var name in SetupText.Names) language.Items.Add(name);
         language.SelectedIndex = Array.IndexOf(SetupText.Codes,text.Code);
@@ -169,7 +169,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         language.IsEnabled = run == null || run.Finished;
         DockPanel.SetDock(language,Dock.Right); head.Children.Add(language);
         layout.Children.Add(head);
-        host.Margin = new Thickness(32,12,32,0);
+        host.Margin = new Thickness(32,12,16,0);
         Grid.SetRow(host,1); layout.Children.Add(host);
         footerHost.Margin = new Thickness(40,8,40,24);
         Grid.SetRow(footerHost,2); layout.Children.Add(footerHost);
@@ -181,7 +181,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (next == "failed" && ExitStatus == 0 && Environment.GetEnvironmentVariable("COROQ_SETUP_STATUS") != "0")
             ExitStatus = 1;
         page = next;
-        var content = new StackPanel { Margin = new Thickness(8,0,8,24) };
+        var content = new StackPanel { Margin = new Thickness(8,0,24,24) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         switch (page) {
             case "choose": CopyChoices(content,buttons); break;
@@ -207,13 +207,13 @@ internal sealed partial class SetupWindow : GlassWindow {
     void SayVersion(string version) { footNote = Text(T("version",version),Pt("detail"),P("Muted")); }
     StackPanel Card(Panel content,double top = 16) {
         var rows = new StackPanel();
-        content.Children.Add(new Glass { Role = "card", Padding = new Thickness(24,8,24,8), Child = rows, Margin = new Thickness(0,top,0,0) });
+        content.Children.Add(new Plate { Role = "pane", Fill = (Brush)Resources["Pane"], Stroke = (Brush)Resources["PaneEdge"], Padding = new Thickness(20,8,20,8), Child = rows,
+            Margin = new Thickness(0,top,0,0) });
         return rows;
     }
     TextBlock Hint(string s) { var t = Hints.Mark(Text(s,Pt("detail"),P("Muted"))); return t; }
     TextBlock Readout(string s) { var t = Mono(s,Pt("readout"),P("Muted")); t.TextWrapping = TextWrapping.Wrap; return t; }
     void Row(Panel card,string caption,FrameworkElement detail,UIElement action,params FrameworkElement[] below) {
-        if (card.Children.Count > 0) card.Children.Add(new Border { Height = 1, Background = P("Line"), Margin = new Thickness(0,2,0,2) });
         var dock = new DockPanel { Margin = new Thickness(0,12,0,12) };
         if (action != null) {
             var holder = new Border { Child = action, Margin = new Thickness(20,0,0,0), VerticalAlignment = VerticalAlignment.Center };
