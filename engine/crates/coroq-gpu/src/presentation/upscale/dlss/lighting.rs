@@ -88,7 +88,7 @@ pub(super) struct Inputs<'a> {
     pub flags: u32,
     pub reset: u8,
     pub swapped: bool,
-    pub optional: [bool; 3],
+    pub optional: [bool; 2],
     pub pre_exposure: f32,
 }
 
@@ -328,9 +328,7 @@ impl Inputs<'_> {
             scale_y = d.vectors_scale[1],
             jitter_x = d.jitter[0],
             jitter_y = d.jitter[1],
-            reactive = self.optional[1],
             mask,
-            composition = self.optional[2],
             reset = self.reset,
             discard,
             reprojected,

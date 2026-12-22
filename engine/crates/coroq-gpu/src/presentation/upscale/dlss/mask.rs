@@ -5,7 +5,7 @@ mod combine;
 
 pub(super) use combine::clear;
 
-use super::{This, c_void};
+use super::{Kind, This, c_void};
 use crate::host::HostList;
 use crate::submission::barriers::{
     self, ACCESS_SHADER_RESOURCE, LAYOUT_UNORDERED_ACCESS, TextureBarrier,
@@ -240,6 +240,17 @@ impl Masks<'_> {
             RrMask::Off => (std::ptr::null_mut(), std::ptr::null_mut()),
         }
     }
+
+    pub(super) fn read_by(&self, kind: Kind) -> bool {
+        reads(kind, self.super_bias(), self.reconstruction())
+    }
+}
+
+fn reads(kind: Kind, super_bias: *mut c_void, reconstruction: (*mut c_void, *mut c_void)) -> bool {
+    match kind {
+        Kind::Super => !super_bias.is_null(),
+        Kind::Reconstruction => reconstruction != (std::ptr::null_mut(), std::ptr::null_mut()),
+    }
 }
 
 pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::draw::State, asked: &Asked<'_>) -> Masks<'a> {
@@ -332,6 +343,21 @@ mod mode_tests {
         assert!(!SuperMask::Off.binds(|| true));
         assert!(SuperMask::PresetF.binds(|| true) && !SuperMask::PresetF.binds(|| false));
         assert!(SuperMask::Force.binds(|| false));
+    }
+
+    #[test]
+    fn the_continuous_history_stops_only_for_a_mask_super_resolution_reads() {
+        let (none, some) = (std::ptr::null_mut(), std::ptr::dangling_mut::<c_void>());
+        let keeps = |exposure, bias, reconstruction| {
+            let optional = [exposure, reads(Kind::Super, bias, reconstruction)];
+            super::super::history::eligible(0, 1, 1.0, optional, false)
+        };
+        assert!(keeps(false, none, (none, none)));
+        assert!(keeps(false, none, (some, none)));
+        assert!(!keeps(false, some, (none, none)));
+        assert!(!keeps(true, none, (none, none)));
+        assert!(reads(Kind::Reconstruction, none, (some, none)) && reads(Kind::Reconstruction, none, (none, some)));
+        assert!(!reads(Kind::Reconstruction, some, (none, none)));
     }
 
     #[test]

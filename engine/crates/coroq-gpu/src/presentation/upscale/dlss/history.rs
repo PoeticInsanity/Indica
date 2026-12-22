@@ -36,7 +36,7 @@ pub(super) fn eligible(
     flags: u32,
     reset: u8,
     pre_exposure: f32,
-    optional: [bool; 3],
+    optional: [bool; 2],
     generating: bool,
 ) -> bool {
     reset == 1 && standard_dispatch(flags, pre_exposure, optional, generating)
@@ -45,7 +45,7 @@ pub(super) fn eligible(
 pub(super) fn standard_dispatch(
     flags: u32,
     pre_exposure: f32,
-    optional: [bool; 3],
+    optional: [bool; 2],
     generating: bool,
 ) -> bool {
     flags == 0 && pre_exposure == 1.0 && !optional.contains(&true) && !generating

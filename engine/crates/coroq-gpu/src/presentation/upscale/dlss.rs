@@ -3092,7 +3092,8 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
             );
             map.set_f32(c"DLSS.Exposure.Scale", 1.0);
             map.set_f32(c"FrameTimeDeltaInMsec", frame_delta);
-            let optional = [exposure_given, !given.is_null(), transparency];
+            let masked = mask.read_by(feature.kind);
+            let optional = [exposure_given, masked];
             let view = std::cell::OnceCell::new();
             let sample = || {
                 view.get_or_init(|| {
@@ -3151,10 +3152,7 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                             inputs.trace(
                                 feature.kind,
                                 discard,
-                                match feature.kind {
-                                    Kind::Super => !mask.super_bias().is_null(),
-                                    Kind::Reconstruction => mask.reconstruction() != (std::ptr::null_mut(), std::ptr::null_mut()),
-                                },
+                                masked,
                                 reprojected,
                                 result,
                             );
