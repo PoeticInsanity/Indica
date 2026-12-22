@@ -573,6 +573,31 @@ internal static class SaveFiles {
         Archives.Prune(history,prefs);
     }
 
+    internal static void Export(IList<SaveSlot> slots,string data,string target) {
+        string active = Files.Full(data), temp = Files.Unique(Path.GetDirectoryName(Files.Full(target)));
+        try {
+            using (var disk = new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite)) {
+                using (var zip = new ZipArchive(disk,ZipArchiveMode.Create,true)) foreach (var slot in slots) {
+                    if (slot.Damaged) throw new Problem("saveMissing",Shown(slot.Name));
+                    foreach (string file in slot.Blobs.Select(b => b.Value).Concat(Sidecars(slot))) {
+                        string full = Files.Full(file);
+                        if (!Files.Within(full,active)) throw new Problem("unsafePath");
+                        Files.NoLinks(full,true);
+                        var entry = zip.CreateEntry(full.Substring(active.TrimEnd('\\').Length + 1).Replace('\\','/'),CompressionLevel.Optimal);
+                        using (var input = new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
+                        using (var output = entry.Open()) input.CopyTo(output);
+                    }
+                }
+                disk.Flush(true);
+            }
+            Files.Publish(temp,target);
+        } finally { File.Delete(temp); }
+    }
+    static IEnumerable<string> Sidecars(SaveSlot slot) {
+        string file = slot.Version != null ? Path.Combine(slot.Version,ManifestFile) : Path.Combine(slot.Folder,DisplayFile);
+        return File.Exists(file) ? new[]{file} : new string[0];
+    }
+
     internal static void Delete(IList<SaveSlot> slots,string data,string history,string build,Preferences prefs,Func<bool> held) {
         if (held()) throw new Problem("savesHeld");
         string active = Files.Full(data);

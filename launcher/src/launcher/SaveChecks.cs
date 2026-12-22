@@ -128,7 +128,32 @@ internal static class SaveChecks {
         Need(plan.Count == 0 && plan.Same == 1,"the same save twice: nothing to do");
         plan.Discard();
         Need(SaveFiles.IsSnapshot(snap.Path),"a snapshot archive recognised");
-        Console.WriteLine("saveImportFiles: a version's files, a data blob and its header (manifest made again), an archive of an older save replacing one (said first, snapshot), the same again: nothing");
+
+        string shared = Path.Combine(root,"shared.zip");
+        var both = SaveFiles.List(p.ActiveData).Where(s => s.Name == "SARC0001" || s.Name == "SARC0002").ToList();
+        int listed = SaveFiles.List(p.ActiveData).Count, copies = Archives.History(history).Count;
+        SaveFiles.Export(both,p.ActiveData,shared);
+        Need(both.Count == 2 && !SaveFiles.IsSnapshot(shared) && SaveFiles.List(p.ActiveData).Count == listed && Archives.History(history).Count == copies,"two saves exported, nothing here changed");
+        var elsewhere = new Preferences { data = Path.Combine(root,"elsewhere-data"), cache = p.cache, recent = 50 };
+        Save(Provider(elsewhere.ActiveData),"SARC0009","Here first",1,1024,7);
+        plan = SaveFiles.Plan(new[]{shared},false,elsewhere.ActiveData);
+        Need(plan.Slots.Count == 2 && plan.Replaced.Count == 0,"the export read as two saves");
+        SaveFiles.Apply(plan,elsewhere.ActiveData,Path.Combine(root,"elsewhere-history"),"abc",elsewhere,Free); plan.Discard();
+        foreach (var slot in both) {
+            var back = Listed(elsewhere,slot.Name);
+            Need(back != null && back.Caption == slot.Caption && Blob(back.Folder,0).SequenceEqual(Blob(slot.Folder,0)) && Blob(back.Folder,1).SequenceEqual(Blob(slot.Folder,1)),slot.Name + " imported elsewhere, the same bytes");
+        }
+        Need(Listed(elsewhere,"SARC0009") != null,"the save already there kept");
+
+        DateTime written = File.GetLastWriteTimeUtc(snap.Path);
+        Func<Snapshot> again = () => Archives.History(history).Single(s => Files.Names.Equals(s.Path,snap.Path));
+        Archives.Relabel(snap.Path,"Before the storm");
+        var named = again(); var inside = SnapshotFiles(root,named);
+        Need(named.Info.label == "Before the storm" && named.Info.reason == snap.Info.reason && named.Time == snap.Time && File.GetLastWriteTimeUtc(snap.Path) == written,"a copy's name changed, its date and its reason kept");
+        Need(inside.Count == kept.Count && kept.Where(f => Path.GetFileName(f.Key) != "manifest.json").All(f => inside[f.Key].SequenceEqual(f.Value)),"a copy's saves the same after a new name");
+        Archives.Relabel(snap.Path,"");
+        Need(again().Info.label == null,"a copy's name taken off");
+        Console.WriteLine("saveImportFiles: a version's files, a data blob and its header (manifest made again), an archive of an older save replacing one (said first, copied), the same again: nothing; two saves exported and imported elsewhere; a copy named and unnamed");
     }
     static void ZeroId(string root,Preferences p,string history) {
         const string ZeroScid = "00000000-0000-0000-0000-000000000000", OwnScid = "00000000-0000-0000-0000-00007952987a";
@@ -272,7 +297,7 @@ internal static class SaveChecks {
                 string line = locale.Error(new Problem(key,"SARC0011"));
                 Need(line.Length > 0 && line.IndexOf('\n') < 0 && line.Length <= 120,code + " " + key + ": one line");
             }
-            foreach (var key in new[]{"saveFiles","saveFilesEmpty","saveRefresh","saveDelete","saveImportFolder","saveFilesFilter","saveDamaged","saveDeleteBody",
+            foreach (var key in new[]{"saveFiles","saveFilesEmpty","saveDelete","saveImportFolder","saveFilesFilter","saveDamaged","saveDeleteBody",
                     "saveReplaceBody","saveReplace","saveImportedData","saveImportedSame","saveRefused","beforeDelete","beforeImport"})
                 Need(!String.IsNullOrEmpty(locale.T(key)),code + " " + key);
             foreach (var key in new[]{"saveDeleteOne","saveDeleteMany","saveDeletedOne","saveDeletedMany","saveReplaceOne","saveReplaceMany","saveImportedOne","saveImportedMany"})

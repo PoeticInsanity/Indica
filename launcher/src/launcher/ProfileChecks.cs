@@ -152,6 +152,13 @@ internal static class ProfileChecks {
         Archives.Inspect(own.Archive,inspect);
         Need(Files.Tree(inspect).Where(File.Exists).All(f => f.Substring(inspect.Length + 1).StartsWith(TitleId + "\\saves\\",StringComparison.OrdinalIgnoreCase)) &&
             Same(Names(inspect),"SARC0000","SettingsProfileSettings"),"its archive: the saves and nothing else");
+        string two = Path.Combine(root,"two-saves"), apart = Path.Combine(root,"one-home");
+        SaveChecks.Save(Provider(two),"SARC0000","Harbor",1,4096,1);
+        SaveChecks.Save(Provider(two),"SettingsProfileSettings","Settings",1,1024,3);
+        string dawn = SaveChecks.Save(Provider(two),"SARC0001","Dawn",1,4096,2);
+        Directory.CreateDirectory(apart);
+        var one = StartPoints.SaveOwn(apart,two,"abc","Dawn",null,Now,dawn);
+        Need(Same(InSnapshot(root,one.Archive),"SARC0001","SettingsProfileSettings"),"made from one save: that one and the title's settings, no other save");
 
         var x = StartPoints.Open(own,false,p,home,"abc",Free,Now,null);
         Need(x.kind == PlayerProfiles.Start && x.point == own.Id && x.name == "Harbor" && p.profile == x.id && p.ActiveData == PlayerProfiles.DataIn(x),"opened in a profile of its own");

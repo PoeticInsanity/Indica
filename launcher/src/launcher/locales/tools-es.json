@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "Otros emuladores",
   "foreignImport": "Importar",
   "foreignOne": "1 partida",
   "foreignMany": "{0} partidas",
-  "foreignFound": "Partidas de {0} encontradas en este PC",
+  "foreignFound": "Encontrado en {0}: {1}",
   "foreignAsk": "¿Importar las partidas de {0}?",
-  "foreignAskBody": "Se copian aquí sus partidas y los ajustes del juego. Antes se guarda una copia de tus partidas actuales en el historial de partidas.",
+  "foreignAskBody": "Se copian aquí sus partidas y los ajustes del juego. Tus partidas actuales se copian antes, así que podrás volver a ellas.",
   "foreignNewerOne": "Una de tus partidas de aquí es más reciente y se queda como está.",
   "foreignNewerMany": "{0} de tus partidas de aquí son más recientes y se quedan como están.",
   "pastEnded": "Terminó con normalidad",
@@ -16,11 +15,12 @@
   "componentsChanged": "Modificado desde la instalación",
   "componentsMissing": "Falta",
   "componentsBroken": "Archivos que faltan o han cambiado",
-  "shotsRefresh": "Actualizar capturas",
-  "shotsEmpty": "Pulsa F12 en el juego para hacer una.",
-  "shotsMore": "Y {0} más antiguas en la carpeta.",
+  "shotsEmpty": "Pulsa F12 en el juego para hacer una",
+  "shotsMore": "Capturas más antiguas en la carpeta: {0}",
   "shotShow": "Mostrar en la carpeta",
+  "openFolder": "Carpeta",
+  "fileGone": "Este archivo ya no está",
   "shotDelete": "Eliminar…",
   "shotDeleteAsk": "¿Eliminar esta captura?",
-  "shotNotDeleted": "No se pudo eliminar la captura."
+  "shotNotDeleted": "No se pudo eliminar la captura"
 }

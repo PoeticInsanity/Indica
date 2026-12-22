@@ -114,7 +114,7 @@ internal sealed partial class Shell {
         Motion.Release();
         if (padTimer != null) padTimer.Start();
         if (minimizeInGame) {
-            if (savesCalm != null && (savesDirty || historyDirty)) savesCalm.Start();
+            if (savesCalm != null && (savesDirty || historyDirty || shotsDirty)) savesCalm.Start();
             if (deferShared) { deferShared = false; sharedTimer.Start(); }
         }
         if (journalTimer != null) journalTimer.Interval = JournalEvery;

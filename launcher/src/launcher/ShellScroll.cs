@@ -96,33 +96,32 @@ internal sealed partial class Shell {
         return true;
     }
     internal const int ListRows = 6;
-    void ListMore(ListBox list) {
+    void ListMore(ListBox list,int rows = ListRows) {
         bool all = false;
         Button more = null;
         Action shape = null;
         shape = delegate {
             int count = list.Items.Count;
-            if (list.SelectedIndex >= ListRows) all = true;
+            if (list.SelectedIndex >= rows) all = true;
             for (int i = 0; i < count; i++) {
                 var item = list.Items[i] as UIElement;
-                if (item != null) item.Visibility = all || i < ListRows ? Visibility.Visible : Visibility.Collapsed;
+                if (item != null) item.Visibility = all || i < rows ? Visibility.Visible : Visibility.Collapsed;
             }
             var host = list.Parent as Panel;
-            if (more == null && host != null && count > ListRows) {
-                more = new Button { Style = S("Ghost"), Foreground = P("AccentLine"), FontSize = 13, MinHeight = 28, Padding = new Thickness(0),
-                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,4,0,0) };
+            if (more == null && host != null && count > rows) {
+                more = new Button { Style = S("LinkStyle"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8,6,0,-6) };
                 more.Click += delegate { all = !all; shape(); };
                 host.Children.Insert(host.Children.IndexOf(list) + 1,more);
             }
             if (more == null) return;
-            more.Visibility = count > ListRows && list.IsVisible ? Visibility.Visible : Visibility.Collapsed;
+            more.Visibility = count > rows && list.IsVisible ? Visibility.Visible : Visibility.Collapsed;
             more.Content = all ? T("listShowFewer") : T("listShowAll",Grouped(count));
             AutomationProperties.SetName(more,(string)more.Content);
         };
         ((System.Collections.Specialized.INotifyCollectionChanged)list.Items).CollectionChanged += delegate { shape(); };
         list.Loaded += delegate { shape(); };
         list.IsVisibleChanged += delegate { if (more != null) shape(); };
-        list.SelectionChanged += delegate { if (!all && list.SelectedIndex >= ListRows) shape(); };
+        list.SelectionChanged += delegate { if (!all && list.SelectedIndex >= rows) shape(); };
     }
     static bool KeysOwned(DependencyObject focused,ScrollViewer page) {
         for (var node = focused; node != null && node != page; node = Above(node)) {

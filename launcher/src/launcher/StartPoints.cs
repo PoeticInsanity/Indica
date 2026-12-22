@@ -19,11 +19,13 @@ internal sealed class StartPoint {
 internal static class StartPoints {
     internal const string OriginBenchmark = "benchmark", OriginTeam = "team", OriginOwn = "own";
     internal const string OwnFormat = "coroq-start-point";
+    internal const string GameSaves = "SARC";
     internal const int MostSituation = 160, MostOwn = 50;
     static readonly Regex IdShape = new Regex(@"\A(?:benchmark|team-[a-z0-9][a-z0-9-]{0,39}|own-[0-9a-f]{12})\z");
     internal static bool ValidId(string id) { return id != null && IdShape.IsMatch(id); }
     internal static string Folder(string home) { return Path.Combine(home,"start-points"); }
     static bool Hex8(string name) { return name != null && name.Length == 8 && name.All(Uri.IsHexDigit); }
+    internal static bool Starts(SaveSlot slot) { return !slot.Damaged && slot.Name != null && slot.Name.StartsWith(GameSaves,StringComparison.Ordinal); }
 
     internal static List<StartPoint> List(string home,string bundled,StartPointChannel.Catalog catalog,string language) {
         var list = new List<StartPoint>();
@@ -67,14 +69,14 @@ internal static class StartPoints {
         return (p.profiles ?? new List<PlayerProfile>()).FirstOrDefault(x => x.kind == PlayerProfiles.Start && x.point == pointId);
     }
 
-    internal static StartPoint SaveOwn(string home,string data,string build,string name,string situation,DateTime now) {
+    internal static StartPoint SaveOwn(string home,string data,string build,string name,string situation,DateTime now,string only = null) {
         string clean = Presets.Clean(name);
         if (clean == null) throw new Problem("startNameEmpty");
         if (Mine(home).Count >= MostOwn) throw new Problem("startsFull",MostOwn);
         if (!Benchmark.HasGameSave(data)) throw new Problem("startNoSaves");
         string stage = Files.Unique(Path.GetTempPath()) + ".start", folder = Folder(home);
         try {
-            TakeSaves(data,stage);
+            TakeSaves(data,stage,only == null ? null : Files.Full(only));
             Check(stage);
             Directory.CreateDirectory(folder);
             string id = "own-" + Guid.NewGuid().ToString("N").Substring(0,12);
@@ -153,14 +155,19 @@ internal static class StartPoints {
             try { Files.RemoveTree(stage); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
         }
     }
-    static void TakeSaves(string from,string dest) {
+    static void TakeSaves(string from,string dest,string only = null) {
         Directory.CreateDirectory(dest);
         foreach (string title in Directory.GetDirectories(from).Where(t => Hex8(Path.GetFileName(t)))) {
             string saves = Path.Combine(title,"saves");
             if (!Directory.Exists(saves)) continue;
             Copy(saves,Path.Combine(dest,Path.GetFileName(title).ToUpperInvariant(),"saves"),p => {
-                foreach (string part in p.Split('\\'))
+                string at = Files.Full(saves);
+                foreach (string part in p.Split('\\')) {
                     if (part.EndsWith(".new",StringComparison.OrdinalIgnoreCase) || part.EndsWith(".gone",StringComparison.OrdinalIgnoreCase)) return false;
+                    if (only == null || Files.Names.Equals(at,only)) continue;
+                    at = Path.Combine(at,part);
+                    if (part.StartsWith(GameSaves,StringComparison.Ordinal) && !Files.Names.Equals(at,only)) return false;
+                }
                 return true;
             });
         }
@@ -185,7 +192,7 @@ internal static class StartPoints {
         bool any = false;
         foreach (string title in Directory.GetDirectories(staged))
             foreach (var slot in SaveFiles.Scan(Path.Combine(title,"saves"),false,false)) {
-                if (slot.Name == null || !slot.Name.StartsWith("SARC",StringComparison.Ordinal)) continue;
+                if (slot.Name == null || !slot.Name.StartsWith(GameSaves,StringComparison.Ordinal)) continue;
                 if (slot.Damaged) { SaveFiles.Scan(slot.Folder,true,false); throw new Problem("saveMissing",SaveFiles.Shown(slot.Name)); }
                 any = true;
             }

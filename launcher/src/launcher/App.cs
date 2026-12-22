@@ -49,6 +49,7 @@ internal sealed class Locale {
         if (local.Date == now.Date) return T("dateToday",time);
         return T("dateDay",local.ToString(Strings[local.Year == now.Year ? "dateDayMonth" : "dateDayMonthYear"],Culture),time);
     }
+    internal string Listed(params string[] parts) { return String.Join(T("listComma"),parts.Where(p => !String.IsNullOrEmpty(p))); }
     internal string Error(Exception ex) {
         var problem = ex as Problem;
         if (problem != null && problem.Folder != null) return problem.Folder.Text(this);

@@ -10,16 +10,6 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    Grid FloatingCard(double width,string tone,out StackPanel body) {
-        var card = new Grid { Width = width, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        card.Children.Add(DialogGlass());
-        var face = new Plate { Role = "dialog", Padding = new Thickness(28,26,26,22) };
-        body = new StackPanel();
-        face.Child = body;
-        card.Children.Add(face);
-        FitDialog(card,face,body);
-        return card;
-    }
     const double DialogRoom = 2 * TopBarHeight + 8, DialogRoomBeside = 32;
     void FitDialog(Grid card,Decorator face,Panel content,FrameworkElement actions = null) {
         if (face.Child == content) face.Child = null;
@@ -44,12 +34,6 @@ internal sealed partial class Shell {
             host.SizeChanged += follow;
             card.Unloaded += delegate { host.SizeChanged -= follow; };
         }
-    }
-    FrameworkElement DialogGlass() { return Floating("dialog",null,60); }
-    Plate DialogFace(Grid card,Thickness padding,bool clip = false) {
-        card.Children.Add(DialogGlass());
-        var face = Theme.Plate("dialog"); face.Padding = padding; face.ClipContent = clip;
-        return face;
     }
     internal static FrameworkElement Affiche() {
         Func<string,Color> art = path => Tokens.Color(Tokens.Text(path));

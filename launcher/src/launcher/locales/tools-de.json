@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "Andere Emulatoren",
   "foreignImport": "Importieren",
   "foreignOne": "1 Spielstand",
   "foreignMany": "{0} Spielstände",
-  "foreignFound": "Spielstände von {0} auf diesem PC gefunden",
+  "foreignFound": "Gefunden in {0}: {1}",
   "foreignAsk": "Spielstände von {0} importieren?",
-  "foreignAskBody": "Seine Spielstände und die Spieleinstellungen werden hierher kopiert. Ihre aktuellen Spielstände werden vorher im Spielstandverlauf gesichert.",
+  "foreignAskBody": "Seine Spielstände und die Spieleinstellungen werden hierher kopiert. Ihre aktuellen Spielstände werden vorher gesichert: Sie können jederzeit zu ihnen zurück.",
   "foreignNewerOne": "Einer Ihrer Spielstände hier ist neuer und bleibt, wie er ist.",
   "foreignNewerMany": "{0} Ihrer Spielstände hier sind neuer und bleiben, wie sie sind.",
   "pastEnded": "Normal beendet",
@@ -16,11 +15,12 @@
   "componentsChanged": "Seit der Installation geändert",
   "componentsMissing": "Fehlt",
   "componentsBroken": "Fehlende oder geänderte Dateien",
-  "shotsRefresh": "Screenshots aktualisieren",
-  "shotsEmpty": "Drücken Sie im Spiel F12, um einen aufzunehmen.",
-  "shotsMore": "Und {0} ältere im Ordner.",
+  "shotsEmpty": "Drücken Sie im Spiel F12, um einen aufzunehmen",
+  "shotsMore": "Ältere Screenshots im Ordner: {0}",
   "shotShow": "Im Ordner anzeigen",
+  "openFolder": "Ordner",
+  "fileGone": "Diese Datei ist nicht mehr da",
   "shotDelete": "Löschen…",
   "shotDeleteAsk": "Diesen Screenshot löschen?",
-  "shotNotDeleted": "Der Screenshot konnte nicht gelöscht werden."
+  "shotNotDeleted": "Der Screenshot konnte nicht gelöscht werden"
 }

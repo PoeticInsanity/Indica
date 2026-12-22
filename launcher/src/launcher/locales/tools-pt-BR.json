@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "Outros emuladores",
   "foreignImport": "Importar",
   "foreignOne": "1 salvamento",
   "foreignMany": "{0} salvamentos",
-  "foreignFound": "Salvamentos de {0} encontrados neste PC",
+  "foreignFound": "Encontrado em {0}: {1}",
   "foreignAsk": "Importar os salvamentos de {0}?",
-  "foreignAskBody": "Os salvamentos dele e as configurações do jogo são copiados para cá. Antes, seus salvamentos atuais são guardados no histórico de salvamentos.",
+  "foreignAskBody": "Os salvamentos dele e as configurações do jogo são copiados para cá. Seus salvamentos atuais são copiados antes, então você pode voltar a eles.",
   "foreignNewerOne": "Um dos seus salvamentos aqui é mais recente e fica como está.",
   "foreignNewerMany": "{0} dos seus salvamentos aqui são mais recentes e ficam como estão.",
   "pastEnded": "Encerrada normalmente",
@@ -16,11 +15,12 @@
   "componentsChanged": "Alterado desde a instalação",
   "componentsMissing": "Ausente",
   "componentsBroken": "Arquivos ausentes ou alterados",
-  "shotsRefresh": "Atualizar capturas",
-  "shotsEmpty": "Pressione F12 no jogo para tirar uma.",
-  "shotsMore": "E mais {0} antigas na pasta.",
+  "shotsEmpty": "Pressione F12 no jogo para tirar uma",
+  "shotsMore": "Capturas mais antigas na pasta: {0}",
   "shotShow": "Mostrar na pasta",
+  "openFolder": "Pasta",
+  "fileGone": "Este arquivo não está mais lá",
   "shotDelete": "Excluir…",
   "shotDeleteAsk": "Excluir esta captura?",
-  "shotNotDeleted": "Não foi possível excluir a captura."
+  "shotNotDeleted": "Não foi possível excluir a captura"
 }

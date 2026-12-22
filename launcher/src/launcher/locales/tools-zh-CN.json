@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "其他模拟器",
   "foreignImport": "导入",
   "foreignOne": "1 个存档",
   "foreignMany": "{0} 个存档",
-  "foreignFound": "在此电脑上找到 {0} 的存档",
+  "foreignFound": "在 {0} 中找到：{1}",
   "foreignAsk": "导入 {0} 的存档？",
-  "foreignAskBody": "其存档和游戏设置将复制到这里。当前存档会先备份到存档历史中。",
+  "foreignAskBody": "其存档和游戏设置将复制到这里。会先备份当前存档，可随时恢复。",
   "foreignNewerOne": "这里有 1 个存档更新，将保持不变。",
   "foreignNewerMany": "这里有 {0} 个存档更新，将保持不变。",
   "pastEnded": "正常结束",
@@ -16,11 +15,12 @@
   "componentsChanged": "安装后已更改",
   "componentsMissing": "缺失",
   "componentsBroken": "缺失或已更改的文件",
-  "shotsRefresh": "刷新截图",
-  "shotsEmpty": "在游戏中按 F12 截图。",
-  "shotsMore": "文件夹中还有 {0} 张更早的截图。",
+  "shotsEmpty": "在游戏中按 F12 截图",
+  "shotsMore": "文件夹中更早的截图：{0}",
   "shotShow": "在文件夹中显示",
+  "openFolder": "文件夹",
+  "fileGone": "此文件已不存在",
   "shotDelete": "删除…",
   "shotDeleteAsk": "删除此截图？",
-  "shotNotDeleted": "无法删除截图。"
+  "shotNotDeleted": "无法删除截图"
 }

@@ -1075,7 +1075,7 @@ internal sealed partial class Shell : Window {
         }
         Draw();
         if (failure != null) Toast(T("failedTitle"),failure,"error");
-        else if (success != null || message != null) Toast(T("done"),success ?? message,"success");
+        else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);
     }
     internal static string SessionFailure(Exception ex) {

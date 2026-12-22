@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "Inne emulatory",
   "foreignImport": "Importuj",
   "foreignOne": "1 zapis",
   "foreignMany": "Zapisy: {0}",
-  "foreignFound": "Na tym komputerze znaleziono zapisy z {0}",
+  "foreignFound": "Znaleziono w {0}: {1}",
   "foreignAsk": "Zaimportować zapisy z {0}?",
-  "foreignAskBody": "Jego zapisy i ustawienia gry zostaną skopiowane tutaj. Bieżące zapisy najpierw trafią do historii zapisów.",
+  "foreignAskBody": "Jego zapisy i ustawienia gry zostaną skopiowane tutaj. Bieżące zapisy zostaną najpierw skopiowane, więc można do nich wrócić.",
   "foreignNewerOne": "Jeden z Twoich zapisów tutaj jest nowszy i zostaje bez zmian.",
   "foreignNewerMany": "Nowsze zapisy tutaj zostają bez zmian: {0}.",
   "pastEnded": "Zakończona normalnie",
@@ -16,11 +15,12 @@
   "componentsChanged": "Zmieniony od instalacji",
   "componentsMissing": "Brak",
   "componentsBroken": "Brakujące lub zmienione pliki",
-  "shotsRefresh": "Odśwież zrzuty ekranu",
-  "shotsEmpty": "Naciśnij F12 w grze, aby zrobić zrzut.",
-  "shotsMore": "I {0} starszych w folderze.",
+  "shotsEmpty": "Naciśnij F12 w grze, aby zrobić zrzut",
+  "shotsMore": "Starsze zrzuty w folderze: {0}",
   "shotShow": "Pokaż w folderze",
+  "openFolder": "Folder",
+  "fileGone": "Tego pliku już nie ma",
   "shotDelete": "Usuń…",
   "shotDeleteAsk": "Usunąć ten zrzut ekranu?",
-  "shotNotDeleted": "Nie udało się usunąć zrzutu ekranu."
+  "shotNotDeleted": "Nie udało się usunąć zrzutu ekranu"
 }

@@ -15,29 +15,23 @@ using System.Windows.Media.Imaging;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal const int ShotsShown = 24;
-    internal const string ScreenshotsShot = "details-saves-shots";
-    ListBox shotList;
+    internal const int PicturesShown = 12;
+    const int PictureWidth = 400;
+    Panel shotGrid;
     TextBlock shotEmpty;
-    readonly List<Button> shotButtons = new List<Button>();
     int shotGeneration;
 
     internal sealed class Screenshot { internal string Path; internal DateTime Time; internal long Size; }
     internal static List<Screenshot> Screenshots(string folder) {
         var list = new List<Screenshot>();
-        foreach (string one in ScreenshotFolders(folder)) {
-            try {
-                if (String.IsNullOrEmpty(one) || !Directory.Exists(one)) continue;
-                foreach (var f in new DirectoryInfo(one).EnumerateFiles("*.png")) {
-                    if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.Length < 64) continue;
-                    list.Add(new Screenshot { Path = f.FullName, Time = f.LastWriteTimeUtc, Size = f.Length });
-                }
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
-        }
+        try {
+            if (String.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return list;
+            foreach (var f in new DirectoryInfo(folder).EnumerateFiles("*.png")) {
+                if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.Length < 64) continue;
+                list.Add(new Screenshot { Path = f.FullName, Time = f.LastWriteTimeUtc, Size = f.Length });
+            }
+        } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw; }
         return list.OrderByDescending(s => s.Time).ToList();
-    }
-    static IEnumerable<string> ScreenshotFolders(string folder) {
-        yield return folder;
     }
     static BitmapSource Thumbnail(string path,int width) {
         using (var input = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete)) {
@@ -53,92 +47,123 @@ internal sealed partial class Shell {
         }
     }
 
-    void ScreenshotsCard(Panel column) {
-        var refresh = Btn("",delegate { FillScreenshots(); },"IconStyle",Icons.Of("refresh-cw"));
-        refresh.ToolTip = T("shotsRefresh"); AutomationProperties.SetName(refresh,T("shotsRefresh"));
-        var card = Card(column,T("screenshots"),null,refresh);
-        shotList = SaveList(T("screenshots"),SelectionMode.Single);
-        shotList.MouseDoubleClick += (s,e) => Guard(delegate { OpenScreenshot(shotList.SelectedItem as ListBoxItem); });
-        shotList.KeyDown += (s,e) => {
-            if (e.Key == Key.Enter) { e.Handled = true; Guard(delegate { OpenScreenshot(shotList.SelectedItem as ListBoxItem); }); }
-            else if (e.Key == Key.Delete) { e.Handled = true; Guard(delegate { DeleteScreenshot(shotList.SelectedItem as ListBoxItem); }); }
+    sealed class PictureTile {
+        internal Button Host;
+        internal Border Frame;
+        internal Image Picture;
+        internal TextBlock Words;
+    }
+    Panel PictureGrid(string name) {
+        var grid = new TileGrid { MinTile = 200, Gap = 16 };
+        KeyboardNavigation.SetDirectionalNavigation(grid,KeyboardNavigationMode.Contained);
+        KeyboardNavigation.SetTabNavigation(grid,KeyboardNavigationMode.Once);
+        AutomationProperties.SetName(grid,name);
+        return grid;
+    }
+    PictureTile Tile(string name,string when,Action open,Func<MenuEntry[]> menu,Action remove = null) {
+        var tile = new PictureTile { Picture = new Image { Stretch = Stretch.UniformToFill } };
+        tile.Frame = new Border { Child = tile.Picture };
+        var face = Theme.ClipRound(new Border { CornerRadius = Theme.Round("shot"), Background = P("Field"), Child = new Aspect { Child = tile.Frame } },"shot");
+        var edge = new Border { CornerRadius = Theme.Round("shot"), BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        var more = MoreButton(28,"GlassStyle","OnArt"); more.Focusable = false; more.Visibility = Visibility.Hidden;
+        more.HorizontalAlignment = HorizontalAlignment.Right; more.VerticalAlignment = VerticalAlignment.Top; more.Margin = new Thickness(0,8,8,0);
+        var picture = new Grid(); picture.Children.Add(face); picture.Children.Add(edge); picture.Children.Add(more);
+        tile.Words = Words(when,12.5,17,P("Faint")); tile.Words.Margin = new Thickness(0,7,0,0);
+        var stack = new StackPanel(); stack.Children.Add(picture); stack.Children.Add(tile.Words);
+        var host = tile.Host = new Button { Style = S("Tile"), Content = stack, VerticalAlignment = VerticalAlignment.Top };
+        AutomationProperties.SetName(host,name + ", " + when);
+        Action show = delegate {
+            bool on = host.IsMouseOver || host.IsKeyboardFocused;
+            more.Visibility = on ? Visibility.Visible : Visibility.Hidden; edge.BorderBrush = P(on ? "EdgeStrong" : "PaneEdge");
         };
-        shotEmpty = Text(T("shotsEmpty"),14,P("Muted")); shotEmpty.Margin = new Thickness(0,6,0,6);
-        card.Children.Add(shotList); card.Children.Add(shotEmpty);
-        var actions = Actions(card,12);
-        shotButtons.Clear();
-        shotButtons.Add(Add(actions,Btn(T("open"),delegate { OpenScreenshot(shotList.SelectedItem as ListBoxItem); },"Button",Icons.Of("image"))));
-        shotButtons.Add(Add(actions,Btn(T("shotShow"),delegate { ShowScreenshot(shotList.SelectedItem as ListBoxItem); },"Button","")));
-        shotButtons.Add(Add(actions,Btn(T("shotDelete"),delegate { DeleteScreenshot(shotList.SelectedItem as ListBoxItem); },"Ghost",GlyphOf(0xE74D))));
+        host.MouseEnter += delegate { show(); }; host.MouseLeave += delegate { show(); };
+        host.GotKeyboardFocus += delegate { show(); }; host.LostKeyboardFocus += delegate { show(); };
+        host.Click += delegate { Guard(open); };
+        more.Click += (s,e) => { e.Handled = true; Guard(delegate { OpenMenu(more,true,menu()); }); };
+        host.MouseRightButtonUp += (s,e) => { e.Handled = true; Guard(delegate { OpenMenu(host,true,menu()); }); };
+        host.KeyDown += (s,e) => {
+            if (e.Key == Key.Delete && remove != null) { e.Handled = true; Guard(remove); }
+            else if (e.Key == Key.Apps || e.SystemKey == Key.F10 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0) { e.Handled = true; Guard(delegate { OpenMenu(host,true,menu()); }); }
+        };
+        return tile;
+    }
+    DockPanel PictureHead(Panel parent,string title,Button end) {
+        var head = new DockPanel { Margin = new Thickness(0,12,0,12), MinHeight = 28 };
+        if (end != null) { end.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(end,Dock.Right); head.Children.Add(end); }
+        head.Children.Add(Headline(title,CardTitleSize,22,P("Ink")));
+        parent.Children.Add(head);
+        return head;
+    }
+    void LoadPicture(PictureTile tile,Func<BitmapSource> read) {
+        Task.Run(read).ContinueWith(t => {
+            if (t.IsFaulted) { var none = t.Exception; tile.Words.Text = T("photoUnreadable"); return; }
+            tile.Picture.Source = t.Result;
+        },TaskScheduler.FromCurrentSynchronizationContext());
+    }
+
+    void ScreenshotsGroup(Panel body) {
+        PictureHead(body,T("screenshots"),PaneLink(T("openFolder"),OpenScreenshots,null));
+        shotGrid = PictureGrid(T("screenshots"));
+        shotEmpty = Quiet(T("shotsEmpty")); shotEmpty.Visibility = Visibility.Collapsed;
+        body.Children.Add(shotGrid); body.Children.Add(shotEmpty);
         FillScreenshots();
     }
+    void OpenScreenshots() {
+        if (demo) return;
+        Directory.CreateDirectory(ScreenshotsFolder());
+        Reveal(ScreenshotsFolder());
+    }
     async void FillScreenshots() {
-        if (shotList == null) return;
+        if (shotGrid == null) return;
         int generation = ++shotGeneration;
-        shotList.Items.Clear();
         string folder = ScreenshotsFolder();
         List<Screenshot> shots;
-        try { shots = demo ? DemoScreenshots() : await Task.Run(() => Screenshots(folder)); }
+        try { shots = demo ? demoSavesEmpty ? new List<Screenshot>() : DemoScreenshots() : await Task.Run(() => Screenshots(folder)); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; shots = new List<Screenshot>(); }
-        if (generation != shotGeneration || shotList == null) return;
-        var shown = shots.Take(ShotsShown).ToList();
-        foreach (var shot in shown) {
-            var line = new DockPanel();
-            var thumb = new Image { Width = 96, Height = 54, Stretch = Stretch.UniformToFill };
-            var frame = Theme.ClipRound(new Border { CornerRadius = Theme.Round("cover"), Background = P("Field"), Child = thumb, Width = 96, Height = 54, Margin = new Thickness(0,0,12,0) },"cover");
-            DockPanel.SetDock(frame,Dock.Left); line.Children.Add(frame);
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            string when = shot.Time.ToLocalTime().ToString("g",locale.Culture);
-            text.Children.Add(Line(when,14,P("Ink"),600));
-            var detail = Line(Size(shot.Size),13,P("Muted"));
-            text.Children.Add(detail);
-            line.Children.Add(text);
-            var item = new ListBoxItem { Content = line, Tag = shot };
-            AutomationProperties.SetName(item,T("screenshots") + ", " + when);
-            shotList.Items.Add(item);
+        if (generation != shotGeneration || shotGrid == null) return;
+        shotGrid.Children.Clear();
+        foreach (var shot in shots.Take(PicturesShown)) {
             var s = shot;
-            if (s.Path == null) continue;
-            var loading = Task.Run(() => Thumbnail(s.Path,192)).ContinueWith(t => {
-                if (t.IsFaulted) { var none = t.Exception; detail.Text = T("photoUnreadable"); return; }
-                thumb.Source = t.Result;
-            },TaskScheduler.FromCurrentSynchronizationContext());
+            var tile = Tile(T("screenshots"),Dated(shot.Time),delegate { OpenScreenshot(s); },() => ScreenshotMenu(s),delegate { DeleteScreenshot(s); });
+            tile.Host.Tag = shot;
+            shotGrid.Children.Add(tile.Host);
+            if (s.Path != null) LoadPicture(tile,() => Thumbnail(s.Path,PictureWidth));
+            else if (current != null) { var art = ArtFor(current); if (art.Ready) tile.Frame.Child = CoverContent(current,"thumb",art); }
         }
-        if (shotList.SelectedItem == null && shown.Count > 0) shotList.SelectedIndex = 0;
-        shotList.Visibility = shown.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        shotEmpty.Visibility = shown.Count > 0 && shots.Count <= shown.Count ? Visibility.Collapsed : Visibility.Visible;
-        shotEmpty.Text = shots.Count > shown.Count ? T("shotsMore",shots.Count - shown.Count) : T("shotsEmpty");
-        foreach (var b in shotButtons) b.IsEnabled = shown.Count > 0;
+        shotGrid.Visibility = shots.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        shotEmpty.Visibility = shots.Count > 0 && shots.Count <= PicturesShown ? Visibility.Collapsed : Visibility.Visible;
+        shotEmpty.Text = shots.Count > PicturesShown ? T("shotsMore",Grouped(shots.Count - PicturesShown)) : T("shotsEmpty");
+        shotEmpty.Margin = new Thickness(0,shots.Count > 0 ? 12 : 0,0,0);
     }
-    void ScreenshotsShotTaken(string shot) { if (shot == ScreenshotsShot) ShotScrollTo(shotList); }
+    MenuEntry[] ScreenshotMenu(Screenshot shot) {
+        return new[]{ new MenuEntry("image",T("open"),delegate { OpenScreenshot(shot); }), new MenuEntry("folder-open",T("shotShow"),delegate { if (Present(shot)) ShowFile(shot.Path); }),
+            new MenuEntry("trash",T("shotDelete"),delegate { DeleteScreenshot(shot); }) { Danger = true } };
+    }
     static List<Screenshot> DemoScreenshots() {
         return Enumerable.Range(0,3).Select(n => new Screenshot { Time = Demo.Clock.AddHours(-3 - n * 20), Size = 6100000 - n * 420000 }).ToList();
     }
-    Screenshot ShotOf(ListBoxItem item) {
-        var shot = item == null ? null : item.Tag as Screenshot;
-        if (shot == null || demo) return null;
-        if (!File.Exists(shot.Path)) { FillScreenshots(); throw new Problem("folderMissing"); }
-        return shot;
+    bool Present(Screenshot shot) {
+        if (demo || shot.Path == null) return false;
+        if (!File.Exists(shot.Path)) { FillScreenshots(); throw new Problem("fileGone"); }
+        return true;
     }
-    void OpenScreenshot(ListBoxItem item) {
-        var shot = ShotOf(item);
-        if (shot == null) return;
+    void OpenScreenshot(Screenshot shot) {
+        if (!Present(shot)) return;
         if (OpenProbe != null) { OpenProbe(shot.Path); return; }
         Process.Start(new ProcessStartInfo(shot.Path) { UseShellExecute = true });
     }
-    void ShowScreenshot(ListBoxItem item) {
-        var shot = ShotOf(item);
-        if (shot == null) return;
-        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),
-            "/select,\"" + shot.Path + "\"") { UseShellExecute = false });
-    }
-    void DeleteScreenshot(ListBoxItem item) {
-        var shot = ShotOf(item);
-        if (shot == null) return;
+    void DeleteScreenshot(Screenshot shot) {
+        if (!Present(shot)) return;
         Ask(T("shotDeleteAsk"),Path.GetFileName(shot.Path),T("shotDelete").TrimEnd('…'),delegate {
             try { File.Delete(shot.Path); }
             catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; throw new Problem("shotNotDeleted"); }
             FillScreenshots();
         },true);
+    }
+    void ShowFile(string path) {
+        if (demo) return;
+        if (!File.Exists(path)) throw new Problem("fileGone");
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"/select,\"" + path + "\"") { UseShellExecute = false });
     }
 }
 }

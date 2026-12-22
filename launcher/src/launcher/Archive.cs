@@ -258,6 +258,28 @@ internal static class Archives {
         } finally { Files.RemoveTree(stage); }
         Prune(history,prefs);
     }
+    internal static void Relabel(string file,string label) {
+        string temp = Files.Unique(Path.GetDirectoryName(file));
+        try {
+            using (var disk = File.OpenRead(file))
+            using (var from = new ZipArchive(disk,ZipArchiveMode.Read))
+            using (var made = new FileStream(temp,FileMode.CreateNew)) {
+                var m = Header(from);
+                m.label = String.IsNullOrEmpty(label) ? null : label;
+                using (var to = new ZipArchive(made,ZipArchiveMode.Create,true)) {
+                    foreach (var entry in from.Entries.Where(e => e.FullName != "manifest.json"))
+                        using (var input = entry.Open())
+                        using (var output = to.CreateEntry(entry.FullName,CompressionLevel.Fastest).Open()) input.CopyTo(output);
+                    using (var w = new StreamWriter(to.CreateEntry("manifest.json").Open(),new UTF8Encoding(false))) w.Write(Files.Json.Serialize(m));
+                }
+                made.Flush(true);
+            }
+            Inspect(temp,null);
+            DateTime written = File.GetLastWriteTimeUtc(file);
+            Files.Publish(temp,file);
+            File.SetLastWriteTimeUtc(file,written);
+        } finally { File.Delete(temp); }
+    }
     internal static void Export(string source, string dest) {
         if (Files.Names.Equals(Files.Full(source),Files.Full(dest))) throw new Problem("overlap");
         string tmp = Files.Unique(Path.GetDirectoryName(dest));

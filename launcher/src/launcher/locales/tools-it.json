@@ -1,11 +1,10 @@
 {
-  "foreignTitle": "Altri emulatori",
   "foreignImport": "Importa",
   "foreignOne": "1 salvataggio",
   "foreignMany": "{0} salvataggi",
-  "foreignFound": "Salvataggi di {0} trovati su questo PC",
+  "foreignFound": "Trovato in {0}: {1}",
   "foreignAsk": "Importare i salvataggi di {0}?",
-  "foreignAskBody": "I suoi salvataggi e le impostazioni del gioco vengono copiati qui. Prima i tuoi salvataggi attuali vengono conservati nella cronologia salvataggi.",
+  "foreignAskBody": "I suoi salvataggi e le impostazioni del gioco vengono copiati qui. I salvataggi attuali vengono copiati prima: potrai tornare indietro.",
   "foreignNewerOne": "Uno dei tuoi salvataggi qui è più recente e resta com’è.",
   "foreignNewerMany": "{0} dei tuoi salvataggi qui sono più recenti e restano come sono.",
   "pastEnded": "Terminata normalmente",
@@ -16,11 +15,12 @@
   "componentsChanged": "Modificato dopo l’installazione",
   "componentsMissing": "Mancante",
   "componentsBroken": "File mancanti o modificati",
-  "shotsRefresh": "Aggiorna screenshot",
-  "shotsEmpty": "Premi F12 nel gioco per farne uno.",
-  "shotsMore": "E altri {0} più vecchi nella cartella.",
+  "shotsEmpty": "Premi F12 nel gioco per farne uno",
+  "shotsMore": "Screenshot più vecchi nella cartella: {0}",
   "shotShow": "Mostra nella cartella",
+  "openFolder": "Cartella",
+  "fileGone": "Questo file non c’è più",
   "shotDelete": "Elimina…",
   "shotDeleteAsk": "Eliminare questo screenshot?",
-  "shotNotDeleted": "Impossibile eliminare lo screenshot."
+  "shotNotDeleted": "Impossibile eliminare lo screenshot"
 }

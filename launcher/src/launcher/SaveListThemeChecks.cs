@@ -48,12 +48,10 @@ internal sealed partial class Shell {
         layout.Children.Clear();
         layout.ColumnDefinitions.Clear();
         layout.Background = P("Base");
-        var cards = new Columns { MinColumn = 440 };
-        layout.Children.Add(cards);
-        SaveFilesCard(cards);
-        Saves(cards);
-        StartPointsCard(cards);
-        ProfilesCard(cards);
+        var body = new StackPanel();
+        layout.Children.Add(body);
+        var row = Panes(body); SaveFilesPane(row); CopiesPane(row);
+        row = Panes(body); StartPointsPane(row); ProfilesPane(row);
         historyList.MaxHeight = 170; saveFilesList.MaxHeight = 170;
         saveFilesList.SelectedIndex = 0;
         UpdateLayout();
@@ -82,7 +80,7 @@ internal sealed partial class Shell {
 
     void CheckSaveQuestion(string step,int count,double scale) {
         bool invoked = false;
-        saveDelete.Focus();
+        ((ListBoxItem)saveFilesList.Items[0]).Focus();
         var before = SaveFrame(root,scale);
         string title = count == 1 ? T("saveDeleteOne",((SaveSlot)((ListBoxItem)saveFilesList.Items[0]).Tag).Label) : T("saveDeleteMany",count);
         Ask(title,T("saveDeleteBody"),T("saveDelete").TrimEnd('…'),delegate { invoked = true; },true);
@@ -108,7 +106,7 @@ internal sealed partial class Shell {
         };
         cancel.RaiseEvent(escape);
         var after = SaveFrame(root,scale);
-        SaveListCheck(escape.Handled && overlay.Children.Count == 0 && pageHeld == 0 && layout.IsHitTestVisible && saveDelete.IsEnabled &&
+        SaveListCheck(escape.Handled && overlay.Children.Count == 0 && pageHeld == 0 && layout.IsHitTestVisible &&
             saveFilesList.IsEnabled && historyList.IsEnabled && !invoked && !working,step + " escape");
         SaveListCheck(saveFilesList.SelectedItems.Count == count && ((ListBoxItem)saveFilesList.Items[0]).IsSelected &&
             ((ListBoxItem)saveFilesList.Items[2]).IsSelected == (count == 2) && historyList.SelectedIndex == 0,step + " selection");
@@ -126,6 +124,7 @@ internal sealed partial class Shell {
 
     static Color SavePixel(BitmapSource frame,Point at) {
         int x = (int)(at.X * frame.DpiX / 96), y = (int)(at.Y * frame.DpiY / 96);
+        SaveListCheck(x >= 0 && y >= 0 && x < frame.PixelWidth && y < frame.PixelHeight,"a point outside the picture: " + x + ", " + y + " of " + frame.PixelWidth + "x" + frame.PixelHeight);
         var bytes = new byte[4];
         frame.CopyPixels(new Int32Rect(x,y,1,1),bytes,4,0);
         return Color.FromArgb(bytes[3],bytes[2],bytes[1],bytes[0]);

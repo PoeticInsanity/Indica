@@ -16,7 +16,6 @@ internal sealed partial class Shell {
     bool foreignLooking, demoForeign;
     DateTime foreignAt;
     readonly HashSet<string> foreignClosed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    internal static readonly string[] ForeignShots = {"details-saves-foreign","details-foreign-ask","details-foreign-strip"};
 
     List<ForeignSource> ForeignOffered() {
         if (demo) return demoForeign ? DemoForeign() : new List<ForeignSource>();
@@ -69,52 +68,20 @@ internal sealed partial class Shell {
     }
     string ForeignDetail(ForeignSource s) {
         var parts = new List<string> { s.Slots == 1 ? T("foreignOne") : T("foreignMany",s.Slots) };
-        if (s.Progress.HasValue) parts.Add(T("saveProgress",(s.Progress.Value * 100).ToString("0.0",locale.Culture)));
-        if (s.Newest > DateTime.MinValue) parts.Add(s.Newest.ToLocalTime().ToString("g",locale.Culture));
-        return String.Join("  ·  ",parts);
+        if (s.Progress.HasValue) parts.Add(T("saveComplete",(s.Progress.Value * 100).ToString("0.0",locale.Culture)));
+        if (s.Newest > DateTime.MinValue) parts.Add(Within(Dated(s.Newest)));
+        return locale.Listed(parts.ToArray());
     }
-
-    internal void ForeignCard(Panel column) {
-        var offered = ForeignOffered();
-        if (offered.Count == 0) return;
-        var card = Card(column,T("foreignTitle"),null);
-        foreach (var source in offered) {
-            var s = source;
-            var import = Btn(T("foreignImport"),delegate { ImportForeign(s); },"Button",Icons.Of("folder-input"));
-            WhilePlaying(import);
-            var where = Text(demo ? s.Install : Product.Shown(s.Install),13,P("Faint"));
-            where.FontFamily = Mono; where.TextTrimming = TextTrimming.CharacterEllipsis; where.TextWrapping = TextWrapping.NoWrap; where.Margin = new Thickness(0,3,0,0);
-            where.ToolTip = s.Install;
-            Row(card,s.Name,ForeignDetail(s),import,where);
-        }
+    FrameworkElement ForeignLine(ForeignSource s,Action close) {
+        var line = Warning(T("foreignFound",s.Name,ForeignDetail(s)),T("import"),delegate { ImportForeign(s); },close,"Info");
+        line.ToolTip = demo ? s.Install : Product.Shown(s.Install);
+        foreach (var import in LogicalAll<Button>(line).Where(b => AutomationProperties.GetName(b) == T("import"))) { import.IsEnabled = !working; WhilePlaying(import); }
+        return line;
     }
-
     internal FrameworkElement ForeignStrip() {
         var s = ForeignOffered().FirstOrDefault();
         if (s == null || (!demo && foreignOurs != 0) || foreignClosed.Contains(s.Data)) return null;
-        string sentence = T("foreignFound",s.Name);
-        var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P("AmberSoft"), Padding = new Thickness(16,10,8,10), Margin = new Thickness(0,16,0,0) };
-        var dock = new DockPanel();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var import = Btn(T("foreignImport"),delegate { ImportForeign(s); },"Button",Icons.Of("folder-input"));
-        import.Margin = new Thickness(10,0,0,0); import.IsEnabled = !working;
-        WhilePlaying(import);
-        buttons.Children.Add(import);
-        var hide = Btn("",delegate { foreignClosed.Add(s.Data); RenderPage(false); },"IconStyle",GlyphOf(0xE711));
-        hide.ToolTip = T("close"); AutomationProperties.SetName(hide,T("close")); hide.Margin = new Thickness(4,0,0,0);
-        buttons.Children.Add(hide);
-        DockPanel.SetDock(buttons,Dock.Right); dock.Children.Add(buttons);
-        var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        var mark = Glyph(Icons.Of("folder-input"),15,P("Amber")); mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,2,0,0);
-        DockPanel.SetDock(mark,Dock.Left); line.Children.Add(mark);
-        var words = new StackPanel { Margin = new Thickness(10,0,0,0) };
-        var title = Text(sentence,14,P("Ink"),600); title.TextWrapping = TextWrapping.Wrap; words.Children.Add(title);
-        var detail = Text(ForeignDetail(s),13,P("Muted")); detail.Margin = new Thickness(0,2,0,0); words.Children.Add(detail);
-        line.Children.Add(words);
-        dock.Children.Add(line);
-        strip.Child = dock;
-        AutomationProperties.SetName(strip,sentence + ". " + ForeignDetail(s));
-        return strip;
+        return ForeignLine(s,delegate { foreignClosed.Add(s.Data); RenderPage(false); });
     }
 
     void ImportForeign(ForeignSource s) {
@@ -132,23 +99,19 @@ internal sealed partial class Shell {
         });
     }
     void ConfirmForeign(ForeignSource s,SaveImport plan,int newer) {
-        if (plan.Count == 0) { plan.Discard(); Toast(T("saveImportedSame"),null,"info"); LookForForeign(true); return; }
+        if (plan.Count == 0) { plan.Discard(); Say(T("saveImportedSame"),"Teal"); LookForForeign(true); return; }
         int n = plan.Slots.Count;
         string done = n == 1 ? T("saveImportedOne",plan.Slots[0].Key.Label) : n > 1 ? T("saveImportedMany",n) : T("saveImportedData");
         string data = prefs.ActiveData;
         string body = T("foreignAskBody");
-        if (newer > 0) body += "\n\n" + (newer == 1 ? T("foreignNewerOne") : T("foreignNewerMany",newer));
+        if (newer > 0) body += "\n" + (newer == 1 ? T("foreignNewerOne") : T("foreignNewerMany",newer));
         Ask(T("foreignAsk",s.Name),body,T("foreignImport"),delegate {
             if (SavesHeld()) { plan.Discard(); throw new Problem("savesHeld"); }
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: import from " + Product.Shown(s.Data) + " (" + plan.Slots.Count + " saves, " + plan.Storage.Count + " files; " + newer + " newer here kept)");
             Work(() => Task.Run(() => SaveFiles.Apply(plan,data,history,BuildId,prefs,EngineRuns)),T("busy"),plan.Discard,delegate { LookForForeign(true); },done);
-        },false,plan.Discard,null,Icons.Of("folder-input"));
+        },false,plan.Discard);
     }
 
-    void ForeignShot(string shot) {
-        if (!ForeignShots.Contains(shot)) return;
-        if (shot == "details-foreign-ask") Ask(T("foreignAsk","Portable 0.6.2"),T("foreignAskBody") + "\n\n" + T("foreignNewerOne"),T("foreignImport"),delegate {},false,null,null,Icons.Of("folder-input"));
-    }
     void ShotScrollTo(FrameworkElement target) {
         if (target == null) return;
         root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout();
