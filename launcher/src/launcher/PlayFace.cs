@@ -88,7 +88,7 @@ internal sealed partial class Shell {
         string problem = EngineProblemNow();
         if (problem != null) return RepairFace(problem);
         string more, shut = Shut(g,out more);
-        if (shut != null) return new PlayFace { Look = PlayLook.Off, Label = T("play"), Sub = shut, Status = more, Tone = "Amber" };
+        if (shut != null) return new PlayFace { Look = PlayLook.Off, Label = T("play"), Sub = shut, Why = shut, Status = more, Tone = "Amber" };
         if (UpdateFirst) return new PlayFace { Icon = "download", Label = T("playUpdate"), Sub = UpdateShaderLine(g) ?? "Coroq " + feedReady, Why = "Coroq " + feedReady, Act = delegate { UpdateThenPlay(g); } };
         if (CopyIssue(g) != null) return new PlayFace { Look = PlayLook.Repair, Icon = "folder-open", Tone = "Amber", Label = T("playPick"), Sub = T("copyUnrecognized"), Status = T("playPickNote"), Why = locale.Error(CopyIssue(g)), Act = AddGamesDialog };
         var face = new PlayFace { Label = T("play"), Sub = ShaderSub(s), Status = PaneShows(s) ? null : T("readyToPlay"), Act = delegate { Launch(g); } };
@@ -184,11 +184,11 @@ internal sealed partial class Shell {
         }
         if (launchAfterWarm == g) return list.ToArray();
         var s = ShadersOf(g);
-        if (UpdateFirst) list.Add(new MenuEntry("play",T("playOld"),delegate { Launch(g); }) { Line = T("playOldNote") });
-        foreach (var act in new[]{ ShaderAct.PrepareThenPlay, ShaderAct.PlayNow, ShaderAct.PrepareRest, ShaderAct.Pause })
-            if (act != s.Main && s.Offers(act) && !(beside && act == ShaderAct.PlayNow)) list.Add(ActEntry(g,act));
-        if (s.Running && s.Offers(ShaderAct.Cancel)) list.Add(new MenuEntry("shrink",T("warmToTray"),ToTray) { Line = T("playTrayNote") });
         string unused, shut = EngineProblemNow() != null ? T("playRepair") : Shut(g,out unused) ?? (CopyIssue(g) != null ? T("copyUnrecognized") : null);
+        if (UpdateFirst) list.Add(new MenuEntry("play",T("playOld"),delegate { Launch(g); }) { Line = T("playOldNote"), Off = shut });
+        foreach (var act in new[]{ ShaderAct.PrepareThenPlay, ShaderAct.PlayNow, ShaderAct.PrepareRest, ShaderAct.Pause })
+            if (act != s.Main && s.Offers(act) && !(beside && act == ShaderAct.PlayNow)) list.Add(ActEntry(g,act,act == ShaderAct.Pause ? null : shut));
+        if (s.Running && s.Offers(ShaderAct.Cancel)) list.Add(new MenuEntry("shrink",T("warmToTray"),ToTray) { Line = T("playTrayNote") });
         int mods = ActiveMods(g), before = list.Count;
         if (mods > 0) list.Add(new MenuEntry("puzzle",T("playWithoutMods"),delegate { PlayWithoutMods(g); }) { Line = mods == 1 ? T("playModOff") : T("playModsOff",mods), Off = shut });
         if (Benchmark.Available && Benchmark.Supports(g)) list.Add(new MenuEntry("gauge",T("playBenchAsk"),delegate { StartBenchmark(g); }) { Line = T("playBenchNote"), Off = shut });
@@ -204,7 +204,7 @@ internal sealed partial class Shell {
             default: return "zap";
         }
     }
-    MenuEntry ActEntry(GameEntry g,ShaderAct act) { return new MenuEntry(ActIcon(act),ShaderActWord(act),delegate { DoShaders(g,act); }) { Line = ShaderActNote(act) }; }
+    MenuEntry ActEntry(GameEntry g,ShaderAct act,string off) { return new MenuEntry(ActIcon(act),ShaderActWord(act),delegate { DoShaders(g,act); }) { Line = ShaderActNote(act), Off = off }; }
     void ToTray() { if (demo) return; TrayStart(); Hide(); }
     void AskStop(GameEntry g,BenchRun run) {
         if (g == null) return;

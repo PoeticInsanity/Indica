@@ -110,7 +110,7 @@ internal sealed class PlaySplit : Grid {
         label.Text = face.Label; sub.Text = face.Sub;
         Main.IsEnabled = face.Act != null; mainWash.Visibility = face.Act == null ? Visibility.Collapsed : Visibility.Visible;
         Main.ToolTip = face.Why; More.ToolTip = more;
-        Say(Main,face.Label + " " + title,face.Why == null ? face.Sub : face.Sub + ", " + face.Why);
+        Say(Main,face.Label + " " + title,face.Why == null || face.Why == face.Sub ? face.Sub : face.Sub + ", " + face.Why);
         Say(More,more,title);
         Level(was != null && was.Fill >= 0);
     }
@@ -275,7 +275,7 @@ internal sealed partial class Shell {
             row.Visibility = face.Status == null ? Visibility.Hidden : Visibility.Visible;
             dot.Background = P(face.Tone);
             if (said.Text == (face.Status ?? "")) return;
-            said.Text = face.Status ?? ""; said.ToolTip = face.Why ?? face.Status; AutomationProperties.SetName(row,said.Text);
+            said.Text = face.Status ?? ""; said.ToolTip = face.Why == null || face.Why == face.Sub ? face.Status : face.Why; AutomationProperties.SetName(row,said.Text);
         };
         say(); pageSays.Add(say);
         return row;
