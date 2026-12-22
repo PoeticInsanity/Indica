@@ -126,7 +126,7 @@ pub(in crate::overlay) fn record(
     let painter = painter(&mut making, format)?;
     let pipeline = painter.pipeline(host, format)?;
     let factor = super::super::panel_scale();
-    let (font, atlas) = d.fonts.at(scale::scale_for(size, crate::host::shown_dpi(), factor, benchmark::UNIT))?;
+    let (font, atlas) = d.fonts.at(scale::scale_for(size, scale::shown(), factor, benchmark::UNIT))?;
     if !d.given.as_ref().is_some_and(|f| Arc::ptr_eq(f, &font)) {
         *FONT.lock().unwrap_or_else(|e| e.into_inner()) = Some(font.clone());
         d.given = Some(font.clone());

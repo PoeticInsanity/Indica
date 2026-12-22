@@ -401,6 +401,7 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     super::design::set_theme(shot.light);
     crate::presentation::hdr::shot_output_pq(shot.output == Output::Hdr10);
     let dpi = (shot.dpi, shot.size[1]);
+    super::panel::scale::give(dpi);
     if let Some(panel) = &shot.panel {
         show(panel, dpi);
     } else {
@@ -412,7 +413,7 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
         super::bench::capture(stage);
     }
     crate::presentation::splash::set_clock(shot.at);
-    super::signs::capture::show(&shot.signs, shot.notice.clone(), dpi);
+    super::signs::capture::show(&shot.signs, shot.notice.clone());
     let size = shot.size;
     let output = shot.output;
     let rgba = picture(background, size)?;

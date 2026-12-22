@@ -18,7 +18,7 @@ use super::kit;
 use super::menu::font::Font;
 use super::panel::draw::{DrawList, Rect};
 use super::panel::gpu::Buffer;
-use super::panel::{Fonts, Glyphs, PAINTER, painter};
+use super::panel::{Fonts, Glyphs, PAINTER, painter, scale};
 use super::{Place, advisor, badge, curtain, gauge, notice};
 use motion::Fade;
 use places::Spot;
@@ -184,7 +184,7 @@ fn scale_of(height: u32, dpi: Option<(u32, u32)>) -> f32 {
 }
 
 pub(super) fn system_scale(height: u32) -> f32 {
-    scale_of(height, dpi())
+    scale_of(height, scale::shown())
 }
 
 fn scale_for(height: u32, dpi: Option<(u32, u32)>) -> f32 {
@@ -290,7 +290,7 @@ pub(super) fn record(
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
     let painter = painter(&mut making, format)?;
     let pipeline = painter.pipeline(host, format)?;
-    let (font, atlas) = glyphs(scale_for(size[1], dpi()))?;
+    let (font, atlas) = glyphs(scale_for(size[1], scale::shown()))?;
     let there = stage.step(Instant::now(), wanted(), crate::presentation::splash::still);
     STANDS.store(stage.shown.is_some(), Ordering::Release);
     let key = Key {
@@ -338,14 +338,6 @@ pub(super) fn settled() -> bool {
     let state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let fonts = FONTS.lock().unwrap_or_else(|e| e.into_inner());
     state.as_ref().is_some_and(|st| st.laid.as_ref().is_some_and(|l| l.key.there == 255)) && fonts.as_ref().is_some_and(Fonts::idle)
-}
-
-fn dpi() -> Option<(u32, u32)> {
-    #[cfg(feature = "overlay-shot")]
-    if let Some(dpi) = capture::dpi() {
-        return Some(dpi);
-    }
-    crate::host::shown_dpi()
 }
 
 #[cfg(test)]

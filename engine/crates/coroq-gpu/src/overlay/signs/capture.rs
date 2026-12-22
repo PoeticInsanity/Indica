@@ -48,17 +48,12 @@ impl Sign {
 }
 
 static GIVEN: Mutex<Option<Asked>> = Mutex::new(None);
-static DPI: Mutex<Option<(u32, u32)>> = Mutex::new(None);
 
 pub(super) fn given() -> Option<Asked> {
     GIVEN.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-pub(super) fn dpi() -> Option<(u32, u32)> {
-    *DPI.lock().unwrap_or_else(|e| e.into_inner())
-}
-
-pub(in crate::overlay) fn show(signs: &[Sign], notice: Option<String>, dpi: (u32, u32)) {
+pub(in crate::overlay) fn show(signs: &[Sign], notice: Option<String>) {
     let mut asked = Asked { notice: notice.map(|text| (String::new(), text)), ..Asked::default() };
     for sign in signs {
         match sign {
@@ -73,7 +68,6 @@ pub(in crate::overlay) fn show(signs: &[Sign], notice: Option<String>, dpi: (u32
             Sign::CurtainShaders => curtain::capture(true),
         }
     }
-    *DPI.lock().unwrap_or_else(|e| e.into_inner()) = Some(dpi);
     *GIVEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(asked);
     super::show();
 }
