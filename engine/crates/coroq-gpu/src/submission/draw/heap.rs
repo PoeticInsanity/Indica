@@ -6,9 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use windows::core::Interface;
 
 use crate::device::object::This;
-use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
-use crate::memory::shadow::Shadow;
+use crate::memory::shadow::{Copied, Shadow};
 
 use super::State;
 use super::stale_slots::{Dropped, Was};
@@ -21,10 +20,13 @@ mod spans;
 mod watch;
 mod watch_stats;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use order::ahead as heap_refresh_ahead;
 #[cfg(feature = "diagnostics")]
 use selection::{joined, meets};
-use spans::{Copied, Published, Spans};
+use spans::{Published, Spans};
 pub(crate) use watch::heap_watch_index;
 
 #[cfg(feature = "diagnostics")]
@@ -135,14 +137,14 @@ struct Picks<T = Shadow> {
     dropped: Dropped,
 }
 
-impl<T> Default for Picks<T> {
+impl Default for Picks {
     fn default() -> Self {
-        Self::with(heap_watch_index(), spans::bounds_kept())
+        Self::with(heap_watch_index(), spans::bounds_kept(), Shadow::asks_more_than_a_hold)
     }
 }
 
 impl<T> Picks<T> {
-    fn with(indexed: bool, bounds_kept: bool) -> Self {
+    fn with(indexed: bool, bounds_kept: bool, asks: fn(&T) -> bool) -> Self {
         Picks {
             passes: 0,
             seq: 0,
@@ -154,7 +156,7 @@ impl<T> Picks<T> {
             by_watch: Default::default(),
             index: indexed.then(watch::Index::new),
             upkeep: Default::default(),
-            spans: Spans::new(bounds_kept),
+            spans: Spans::new(bounds_kept, asks),
             dropped: Default::default(),
         }
     }
@@ -609,16 +611,14 @@ impl State {
         });
         drop(kept);
         let sample = sample.map(|(at, wait, upkeep)| (at.elapsed(), wait, upkeep));
-        if !spans.is_empty() {
+        if !spans.all.is_empty() {
             list.carries_indexed_refreshes(gpu);
         }
-        for (shadow, from, to) in spans.iter() {
-            shadow.refresh(list, *from, to - from, Ask::sized(Who::HeapViews, to - from));
-        }
+        spans.refresh(list, |_, _| {});
         order::post(turn.stamp(), &spans);
         turn.done();
         HEAP_PASS_VIEWS[0].fetch_add(slots.len() as u64, Ordering::Relaxed);
-        HEAP_PASS_VIEWS[1].fetch_add(spans.len() as u64, Ordering::Relaxed);
+        HEAP_PASS_VIEWS[1].fetch_add(spans.all.len() as u64, Ordering::Relaxed);
         HEAP_BUFFER_PASSES.fetch_add(1, Ordering::Relaxed);
         let elapsed = started.elapsed();
         HEAP_BUFFER_MICROS.fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
@@ -637,11 +637,11 @@ impl State {
         let seen = LOGGED.load(Ordering::Relaxed);
         if u64::from(views) > seen + seen / 2 {
             LOGGED.store(u64::from(views), Ordering::Relaxed);
-            let bytes: u64 = spans.iter().map(|s| s.2 - s.1).sum();
+            let bytes: u64 = spans.all.iter().map(|s| s.2 - s.1).sum();
             tracing::debug!(
                 slots = slots.len(),
                 views,
-                copies = spans.len(),
+                copies = spans.all.len(),
                 mb = bytes >> 20,
                 ms = started.elapsed().as_millis(),
                 "buffer views picked by index: those of the heap made ready"

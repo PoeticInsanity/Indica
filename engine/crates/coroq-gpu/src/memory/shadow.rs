@@ -5,6 +5,10 @@ mod answers;
 mod card_register;
 mod census;
 use census::{Cause, Path as Request};
+mod listed;
+pub(crate) use listed::{Copied, Listed};
+#[cfg(test)]
+pub(crate) use listed::ONE_BY_ONE;
 mod radix;
 mod relay;
 mod runs;
@@ -1461,8 +1465,17 @@ impl Shadow {
     }
 
     pub(crate) fn owned_use(self: &Arc<Self>, list: &HostList, address: u64, asked: u64, ask: crate::diag::refresh_asks::Ask) -> bool {
-        let len = asked.min(self.start + self.len - address);
         let first = list.hold_copy(self);
+        self.asked_while_held(list, address, asked, ask);
+        first
+    }
+
+    pub(crate) fn asks_more_than_a_hold(&self) -> bool {
+        !self.owned || self.uploaded.is_some() || cfg!(feature = "diagnostics") && !self.fed
+    }
+
+    pub(crate) fn asked_while_held(self: &Arc<Self>, list: &HostList, address: u64, asked: u64, ask: crate::diag::refresh_asks::Ask) {
+        let len = asked.min(self.start + self.len - address);
         if let Some(object) = &self.uploaded {
             self.note_asked();
             if object.lock_open() && list.note_open_use(object) {
@@ -1471,16 +1484,15 @@ impl Shadow {
             }
             #[cfg(not(feature = "diagnostics"))]
             let _ = (address, len, asked, ask);
-            return first;
+            return;
         }
         if self.fed {
-            return first;
+            return;
         }
         #[cfg(feature = "diagnostics")]
         crate::memory::regions::kept(address as usize, len as usize);
         #[cfg(not(feature = "diagnostics"))]
         let _ = (address, len);
-        first
     }
 
     pub(crate) fn refresh_exact(self: &Arc<Self>, list: &HostList, address: u64, len: u64, ask: crate::diag::refresh_asks::Ask) {

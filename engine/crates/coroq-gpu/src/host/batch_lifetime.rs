@@ -60,7 +60,7 @@ impl Holdings {
                 self.uploads += d.uploads.len();
                 self.kept += d.kept.len();
                 self.held += d.held.len();
-                self.mirrors += d.copies_held.len();
+                self.mirrors += d.held_copies().count();
             } else {
                 self.partial = true;
             }

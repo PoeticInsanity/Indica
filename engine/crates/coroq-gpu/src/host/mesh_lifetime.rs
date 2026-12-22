@@ -47,7 +47,7 @@ pub(super) fn enabled(host: &Host) -> bool {
 }
 
 fn retained(deferred: &Deferred, mirror: usize) -> Option<bool> {
-    if deferred.copies_held.contains_key(&mirror)
+    if deferred.holds_copy(mirror)
         || deferred
             .copies
             .iter()

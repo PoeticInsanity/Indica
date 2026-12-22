@@ -286,7 +286,7 @@ fn lot(
             lot.indexed.push(views);
         }
         lot.open |= !d.open_uses.is_empty();
-        lot.held.extend(d.copies_held.values().map(|copy| {
+        lot.held.extend(d.held_copies().map(|copy| {
             let (start, len) = copy.span();
             (start as usize, (start + len) as usize)
         }));

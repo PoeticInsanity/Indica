@@ -107,7 +107,7 @@ fn context(list: &HostList, trace: &Trace) -> String {
         let d = list.deferred();
         (
             d.kept.len(),
-            d.copies_held.len(),
+            d.held_copies().count(),
             d.uploads.len(),
             d.held.len(),
         )

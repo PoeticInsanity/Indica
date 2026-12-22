@@ -68,9 +68,13 @@ fn next_pick(dice: &mut Dice, copies: &[Arc<u64>], was: Option<&Picked<u64>>) ->
 type Ranges = Vec<(usize, u64, u64)>;
 
 fn listed(list: &Published<u64>) -> Ranges {
-    let mut all: Ranges = list.iter().map(|(copy, from, to)| (Arc::as_ptr(copy) as usize, *from, *to)).collect();
+    let mut all: Ranges = list.all.iter().map(|(copy, from, to)| (Arc::as_ptr(copy) as usize, *from, *to)).collect();
     all.sort_unstable();
     all
+}
+
+fn asks(copy: &u64) -> bool {
+    copy.is_multiple_of(3)
 }
 
 fn recounted(picks: &Picks<u64>) -> (Ranges, u32) {
@@ -89,7 +93,7 @@ fn bounds_kept_beside_each_copy_list_what_a_full_recount_lists() {
     for indexed in [false, true] {
         let mut dice = Dice(0x9E37_79B9_7F4A_7C15);
         let mut copies: Vec<Arc<u64>> = (0..10).map(Arc::new).collect();
-        let mut ways = [false, true].map(|keep| Picks::<u64>::with(indexed, keep));
+        let mut ways = [false, true].map(|keep| Picks::<u64>::with(indexed, keep, asks));
         let (mut made, mut apart) = ([0; 2], 0);
         for step in 0..60_000 {
             if dice.one_in(40) {
@@ -106,6 +110,8 @@ fn bounds_kept_beside_each_copy_list_what_a_full_recount_lists() {
                 assert!(lists[0].1 || !lists[1].1, "step {step}: a list made again that two trees keep");
                 for (k, (list, new)) in lists.iter().enumerate() {
                     assert_eq!(listed(list), expected, "step {step}, way {k}");
+                    let asking: Vec<u32> = (0..).zip(&list.all).filter(|(_, (copy, ..))| asks(copy)).map(|(k, _)| k).collect();
+                    assert_eq!(list.asking, asking, "step {step}, way {k}");
                     assert_eq!((ways[k].spans.views(), ways[k].spans.len()), (views, expected.len()), "step {step}, way {k}");
                     made[k] += u32::from(*new);
                 }
@@ -129,7 +135,7 @@ fn bounds_kept_beside_each_copy_list_what_a_full_recount_lists() {
         assert!(made[1] > 1_000 && made[1] <= made[0] && apart > 1_000, "{made:?} {apart}");
         for picks in &mut ways {
             (0..60).for_each(|slot| assert!(picks.update(slot, None) || !picks.slots.contains_key(&slot)));
-            assert!(picks.spans.published().0.is_empty() && picks.spans.views() == 0);
+            assert!(picks.spans.published().0.all.is_empty() && picks.spans.views() == 0);
         }
         assert!(copies.iter().all(|copy| Arc::strong_count(copy) == 1));
     }
@@ -142,7 +148,7 @@ fn what_a_pass_over_changed_views_costs_each_way() {
     const SLOTS: u64 = 25_000;
     const CHANGED: u64 = 330;
     let copies: Vec<Arc<u64>> = (0..COPIES).map(Arc::new).collect();
-    let mut ways = [false, true].map(|keep| Picks::<u64>::with(true, keep));
+    let mut ways = [false, true].map(|keep| Picks::<u64>::with(true, keep, asks));
     let mut dice = Dice(0x2545_F491_4F6C_DD1D);
     let mut next = 0;
     let mut pick = |dice: &mut Dice| {
@@ -170,7 +176,7 @@ fn what_a_pass_over_changed_views_costs_each_way() {
             let started = Instant::now();
             let list = ways[way].spans.list();
             times[way][1].push(started.elapsed().as_nanos());
-            assert!(list.len() as u64 <= COPIES);
+            assert!(list.all.len() as u64 <= COPIES);
         }
     }
     let [old, new] = times.map(|way| {

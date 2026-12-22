@@ -760,7 +760,7 @@ impl HostList {
         AskedOfList {
             textures: named.iter().map(|(&at, n)| (at, (n.last, n.seen, n.write))).collect(),
             refreshed: deferred.refreshed.iter().copied().collect(),
-            held: deferred.copies_held.keys().copied().collect(),
+            held: deferred.held_copies().map(|copy| std::sync::Arc::as_ptr(copy) as usize).collect(),
             open: deferred.open_uses.iter().map(|object| std::sync::Arc::as_ptr(object) as usize).collect(),
             written: deferred.gpu_written.iter().copied().collect(),
         }
@@ -970,6 +970,7 @@ impl HostList {
                 && deferred.uploads.is_empty()
                 && deferred.kept.is_empty()
                 && deferred.copies_held.is_empty()
+                && deferred.copies_listed.is_empty()
                 && deferred.held.is_empty()
                 && deferred.textures.is_empty()
                 && deferred.indexed.is_none()
@@ -1126,6 +1127,16 @@ impl HostList {
         }
     }
 
+    pub(crate) fn hold_listed(&self, copies: &std::sync::Arc<crate::memory::shadow::Listed>) {
+        if copies.all.is_empty() {
+            return;
+        }
+        let mut deferred = self.deferred();
+        if !deferred.copies_listed.iter().any(|held| std::sync::Arc::ptr_eq(held, copies)) {
+            deferred.copies_listed.push(copies.clone());
+        }
+    }
+
     pub(crate) fn hold_copy(&self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> bool {
         let copy = std::sync::Arc::as_ptr(shadow) as usize;
         let lately = &self.held_lately[used_lately::set_of(copy)];
@@ -1153,7 +1164,7 @@ impl HostList {
 
     #[cfg(feature = "diagnostics")]
     pub(crate) fn holds_copy(&self, shadow: &std::sync::Arc<crate::memory::shadow::Shadow>) -> bool {
-        self.deferred().copies_held.contains_key(&(std::sync::Arc::as_ptr(shadow) as usize))
+        self.deferred().holds_copy(std::sync::Arc::as_ptr(shadow) as usize)
     }
 
     pub(crate) fn keep(&self, object: &impl Interface) {

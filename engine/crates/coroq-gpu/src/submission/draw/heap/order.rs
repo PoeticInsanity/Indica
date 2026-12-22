@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
-use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 
 use super::Published;
@@ -192,17 +191,13 @@ pub(crate) fn ahead(runs: &[&HostList]) {
     let (mut ranges, mut bytes, mut whole) = (0u64, 0u64, 0u64);
     if let Some(list) = met.carrier.map(|at| runs[at]) {
         for refreshes in &met.claimed {
-            for (shadow, from, to) in refreshes.iter() {
-                let len = to - from;
-                shadow.refresh(list, *from, len, Ask::sized(Who::HeapViews, len));
-                ranges += 1;
-                if !shadow.only_held() {
-                    bytes += len;
-                    if shadow.unwatched() {
-                        whole += len;
-                    }
+            ranges += refreshes.all.len() as u64;
+            refreshes.refresh(list, |shadow, len| {
+                bytes += len;
+                if shadow.unwatched() {
+                    whole += len;
                 }
-            }
+            });
         }
     }
     for (slot, n) in [

@@ -120,6 +120,8 @@ pub(crate) use buffers::upload_heap;
 pub(crate) use buffers::{FILL_ON_CPU, FILL_WAITED, fill_line, fill_way};
 #[cfg(feature = "diagnostics")]
 pub(crate) use buffers::MADE;
+#[cfg(test)]
+pub(crate) use lists::AskedOfList;
 #[cfg(feature = "diagnostics")]
 pub(crate) use lists::{LISTS, STAMPS};
 #[cfg(feature = "diagnostics")]

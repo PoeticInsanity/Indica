@@ -5,10 +5,9 @@ use std::collections::BTreeMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Arc, OnceLock};
 
-use crate::memory::shadow::Shadow;
+use crate::memory::shadow::{Copied, Listed};
 
-pub(super) type Copied<T = Shadow> = (Arc<T>, u64, u64);
-pub(super) type Published<T> = Arc<Vec<Copied<T>>>;
+pub(super) type Published<T> = Arc<Listed<T>>;
 type Range = (u64, u64);
 
 pub(super) fn bounds_kept() -> bool {
@@ -130,12 +129,14 @@ impl Reads {
 struct Span<T> {
     shadow: Arc<T>,
     reads: Reads,
+    asks: bool,
 }
 
 pub(super) struct Spans<T> {
     copies: crate::host::FastMap<usize, Span<T>>,
     views: u32,
     published: Option<Published<T>>,
+    asks: fn(&T) -> bool,
     pub(super) keep: bool,
 }
 
@@ -144,8 +145,8 @@ fn key_of<T>(copy: &Copied<T>) -> usize {
 }
 
 impl<T> Spans<T> {
-    pub(super) fn new(keep: bool) -> Self {
-        Spans { copies: Default::default(), views: 0, published: None, keep }
+    pub(super) fn new(keep: bool, asks: fn(&T) -> bool) -> Self {
+        Spans { copies: Default::default(), views: 0, published: None, asks, keep }
     }
 
     pub(super) fn len(&self) -> usize {
@@ -160,7 +161,7 @@ impl<T> Spans<T> {
         let range = (copy.1, copy.2);
         let changed = match self.copies.entry(key_of(copy)) {
             Entry::Vacant(at) => {
-                at.insert(Span { shadow: copy.0.clone(), reads: Reads::first(range, self.keep) });
+                at.insert(Span { shadow: copy.0.clone(), reads: Reads::first(range, self.keep), asks: (self.asks)(&copy.0) });
                 true
             }
             Entry::Occupied(at) => {
@@ -227,11 +228,15 @@ impl<T> Spans<T> {
 
     pub(super) fn list(&self) -> Published<T> {
         let mut all = Vec::with_capacity(if self.keep { self.copies.len() } else { 0 });
+        let mut asking = Vec::new();
         for span in self.copies.values() {
+            if span.asks {
+                asking.push(all.len() as u32);
+            }
             let (from, to) = span.reads.range();
             all.push((span.shadow.clone(), from, to));
         }
-        Arc::new(all)
+        Arc::new(Listed { all, asking })
     }
 }
 

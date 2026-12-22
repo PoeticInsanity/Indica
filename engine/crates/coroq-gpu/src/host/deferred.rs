@@ -65,6 +65,7 @@ pub(super) struct Deferred {
     pub(super) kept: Vec<windows::core::IUnknown>,
     pub(super) kept_ids: FastSet<usize>,
     pub(super) copies_held: FastMap<usize, std::sync::Arc<crate::memory::shadow::Shadow>>,
+    pub(super) copies_listed: Vec<std::sync::Arc<crate::memory::shadow::Listed>>,
     pub(super) held: Vec<Box<dyn std::any::Any + Send>>,
     pub(super) refreshed: FastSet<(usize, usize, usize)>,
     pub(super) textures: FastSet<usize>,
@@ -92,6 +93,15 @@ fn upload_allocation(size: u64) -> u64 {
 }
 
 impl Deferred {
+    pub(super) fn held_copies(&self) -> impl Iterator<Item = &std::sync::Arc<crate::memory::shadow::Shadow>> {
+        self.copies_held.values().chain(self.copies_listed.iter().flat_map(|list| list.only_held()))
+    }
+
+    pub(super) fn holds_copy(&self, copy: usize) -> bool {
+        self.copies_held.contains_key(&copy)
+            || self.copies_listed.iter().any(|list| list.only_held().any(|held| std::sync::Arc::as_ptr(held) as usize == copy))
+    }
+
     pub(super) fn hold_upload(&mut self, buffer: ID3D12Resource, size: u64) {
         ALIVE[6].fetch_add(1, Ordering::Relaxed);
         ALIVE[7].fetch_add(size, Ordering::Relaxed);
@@ -126,6 +136,7 @@ impl Deferred {
             kept,
             kept_ids,
             copies_held,
+            copies_listed,
             held,
             refreshed,
             textures,
@@ -156,6 +167,7 @@ impl Deferred {
         kept.reuse();
         kept_ids.reuse();
         copies_held.reuse();
+        copies_listed.reuse();
         held.reuse();
         refreshed.reuse();
         let reclaim =
