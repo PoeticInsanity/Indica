@@ -45,6 +45,8 @@ const _: () = {
 };
 
 const TICK: Duration = Duration::from_millis(1);
+const TICK_WITHOUT_A_PAD: Duration = Duration::from_millis(16);
+const LAST_TICK_WAIT: Duration = Duration::from_millis(250);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
 const RUMBLE_SPAN_MS: u32 = 2000;
 const RUMBLE_REFRESH: Duration = Duration::from_secs(1);
@@ -334,7 +336,7 @@ pub(super) fn shutdown() {
     if let Some(done) = FINISHED.get()
         && !STOP.swap(true, Ordering::Release)
     {
-        let _ = lock(done).recv_timeout(Duration::from_millis(250));
+        let _ = lock(done).recv_timeout(LAST_TICK_WAIT);
     }
 }
 
@@ -496,6 +498,10 @@ struct Thread<'a> {
     haptics: super::haptics::Player,
 }
 
+fn pause(open_pads: usize) -> Duration {
+    if open_pads == 0 { TICK_WITHOUT_A_PAD } else { TICK }
+}
+
 fn run(ready: SyncSender<Result<String, String>>, shared: &Shared) {
     let (api, what, dll) = match sdl() {
         Ok(started) => started,
@@ -522,7 +528,7 @@ fn run(ready: SyncSender<Result<String, String>>, shared: &Shared) {
         return;
     }
     while !STOP.load(Ordering::Acquire) {
-        std::thread::sleep(TICK);
+        std::thread::sleep(pause(thread.pads.iter().flatten().count()));
         thread.tick();
     }
     thread.stop();
@@ -785,5 +791,17 @@ fn pump() {
             TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_open_pad_is_read_every_millisecond_and_an_empty_desk_sixteen_times_less() {
+        assert!((1..=PADS).all(|open| pause(open) == TICK));
+        assert_eq!(pause(0), 16 * TICK);
+        assert!(pause(0) * 10 < LAST_TICK_WAIT);
     }
 }

@@ -55,6 +55,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and the prompts stay where they were (`COROQ_UI_FIT=0` turns this off).
 - **Game (controls):** L2 and R2 of a DualSense or a DualShock 4 held all the way down could stop just short of the full
   value, which the game only takes at exactly 100%. The end of the travel now gives 100%, and the rest of it stays even.
+- **Engine and performance:** The engine looked for controllers other than Xbox's and PlayStation's every millisecond,
+  even when there was none. It now looks 62 times a second until one is there, and reads it every millisecond then.
 
 ## [1.3.0] - 2026-12-22
 
