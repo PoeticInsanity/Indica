@@ -21,7 +21,7 @@ internal sealed partial class Shell {
         internal DateTime Looked;
     }
     readonly Dictionary<string,GamePlace> places = new Dictionary<string,GamePlace>(Files.Names);
-    readonly List<Action> pageSays = new List<Action>();
+    readonly List<Action> pageSays = new List<Action>(), tileSays = new List<Action>();
     readonly Dictionary<string,object> kept = new Dictionary<string,object>();
     Dictionary<GameEntry,ShaderState> passStates;
     DispatcherTimer placeTimer;
@@ -64,7 +64,7 @@ internal sealed partial class Shell {
         if (DateTime.UtcNow - keptRead > KeptFresh) { kept.Clear(); keptRead = DateTime.UtcNow; }
         passStates = new Dictionary<GameEntry,ShaderState>();
         try {
-            foreach (var say in pageSays.ToArray()) say();
+            foreach (var say in pageSays.Concat(tileSays).ToArray()) say();
             UpdateStatus();
             if (tray != null) tray.Text = TrayText();
         } finally { passStates = null; }

@@ -862,7 +862,7 @@ internal sealed partial class Shell : Window {
     }
     Action pageFit;
     void RenderPage(bool animate) {
-        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); kept.Clear();
+        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear(); tileSays.Clear(); kept.Clear();
         coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; LeaveSettings();
         FrameworkElement content;

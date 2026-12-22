@@ -152,6 +152,7 @@ internal sealed partial class Shell {
                     need((shell.search != null && Below<TextBox>(shell.stage).Any()) == count >= SearchFrom,"the search from " + SearchFrom + " games");
                     need(Below<ComboBox>(shell.stage).Any() == count > 1,"the sorting from two games");
                     need(shell.tourTargets["add"].ActualHeight > 0,"a way to add a game");
+                    need(count == 1 ? Below<Button>(shell.stage).Any(b => NameOf(b) == shell.T("findGames")) : shell.AddMenu().Any(m => m.Label == shell.T("findGames")),"a way to look for the other games");
                     problems.AddRange(PageFaults(shell,at));
                     if (count < SearchFrom) {
                         shell.OpenSearch(); shell.Lay();
@@ -168,6 +169,7 @@ internal sealed partial class Shell {
                     shell.query = "harbor"; shell.RefillLibrary(); shell.Lay();
                     var found = Below<TileGrid>(shell.libraryGrid).SelectMany(t => t.Children.OfType<Button>()).ToList();
                     need(found.Count == games.Count(g => g.Title.IndexOf("harbor",StringComparison.OrdinalIgnoreCase) >= 0) && found.All(t => t.Tag != null),"the games found, without the tile that adds one");
+                    need(shell.tileSays.Count == found.Count,shell.tileSays.Count + " tiles kept up to date for " + found.Count + " shown");
                 }
         if (problems.Count > 0) throw new InvalidOperationException("libraryPage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
         Console.WriteLine("libraryPage: " + seen + " checks: the last game large, the others once each, sorting from two, search from " + SearchFrom + "; nothing cut from 960 x 520 to 3440 x 1440");
