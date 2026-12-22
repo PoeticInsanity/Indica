@@ -136,7 +136,7 @@ internal sealed class PlaySplit : Grid {
         sheen.Background = plain || !bright ? null : pal.Gradient("shine");
         floor.Background = plain ? null : pal.Gradient("splitFloor");
         seam.Background = plain ? Ink : bright ? Palette.Solid(Color.FromRgb(120,50,0),0.35) : Palette.Solid(Pale,0.14);
-        track.Background = plain ? pal.Brush("Edge") : Palette.Solid(Pale,0.16);
+        track.Background = plain ? pal.Brush("Track") : Palette.Solid(Pale,0.16);
         made.Background = plain ? pal.Brush("Accent") : Filled();
         gauge.Opacity = look == PlayLook.Held ? Dim : 1;
         rim.BorderBrush = plain ? Ink : Rim(live,bright);

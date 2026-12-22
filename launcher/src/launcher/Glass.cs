@@ -173,7 +173,7 @@ public sealed class Glass : Grid {
             }
         }
         if (contrast) {
-            rim.BorderBrush = Materials.Solid(Materials.Scheme[1]); rim.BorderThickness = new Thickness(1.5); rim.Opacity = 1;
+            rim.BorderBrush = Materials.Solid(Materials.Scheme[1]); rim.Opacity = 1;
             sheen.Visibility = deep.Visibility = glow.Visibility = top.Visibility = Visibility.Collapsed;
         } else {
             sheen.Visibility = deep.Visibility = glow.Visibility = top.Visibility = Visibility.Visible;
