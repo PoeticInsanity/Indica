@@ -300,6 +300,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
+- **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
+  one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
 
 ## [1.3.1] - 2026-12-22
 
