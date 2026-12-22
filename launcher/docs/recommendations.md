@@ -10,7 +10,7 @@ See what the launcher recommends for your PC, how it picks it, and apply it to a
 
 From the graphics card, its video memory and the PC's memory, the launcher picks one set of settings for this PC. Nothing is picked while the card or the memory is unknown.
 
-- **First start.** At the second step, once the hardware is known, the launcher applies them: the console of new games, the two memory budgets and the image. A console you pick on that step stays yours.
+- **First start.** At the step **This PC**, the launcher applies them: the console of new games, the two memory budgets and the image. The next step, **Look**, offers four presets as rows: Console, Balanced (the recommended image, marked **for this PC**), Quality and Performance. Only Console sets a frame rate limit, the console's own. A game you have already played keeps its settings.
 - **A game added later** starts with this PC's recommended image.
 - **In the game**, the preset **Balanced**, marked **for this PC**, applies the same recommendation from the in-game menu (F10). It leaves your frame rate limit and your resolution alone. See [Quick settings](f10-quick.md).
 - **On a game's page**, **Game settings** shows what differs from it, setting by setting.

@@ -30,7 +30,6 @@ internal sealed class Tuning {
     internal double Cap { get { return FrameRate == "30" ? 30 : FrameRate == "40" ? 40 : 60; } }
     internal bool RayTracing;
     internal bool ArcRtOff;
-    internal static readonly bool RayTracingToConfirm = true;
     internal static readonly bool RayTracingOnEveryDxr11Card = true;
     static readonly bool RadeonRayTracingMeasured = false;
     internal bool NoRebar;

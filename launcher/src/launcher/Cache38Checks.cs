@@ -34,15 +34,15 @@ internal sealed partial class Shell {
             shell.prefs.library.Clear();
             shell.page = "setup"; shell.setupStep = SetupIndex("shaders"); shell.RenderPage(false);
             var texts = LogicalTexts(shell.stage).ToList();
-            need(texts.Contains(shell.T("setupCacheTitle")) && texts.Contains(shell.T("setupCacheHint")),"the card on the setup's last step: " + String.Join(" | ",texts.Take(14)));
-            need(LogicalAll<Button>(shell.stage).Any(b => AutomationProperties.GetName(b) == shell.T("move") || (b.Content as string) == shell.T("move") || LogicalTexts(b).Contains(shell.T("move"))),"its Move button");
+            need(texts.Contains(shell.T("setupFolders")) && texts.Any(t => t != null && t.Contains(shell.T("setupCacheHint"))),"the shaders' folder on the setup's last step: " + String.Join(" | ",texts.Take(14)));
+            need(LogicalAll<Button>(shell.stage).Any(b => NameOf(b) == shell.T("stepShaders") + ", " + shell.T("move")),"its Move button");
             Environment.SetEnvironmentVariable(CacheChoiceVariable,"0");
             shell.RenderPage(false);
-            need(!LogicalTexts(shell.stage).Contains(shell.T("setupCacheTitle")),"switched off: no card");
+            need(!LogicalTexts(shell.stage).Any(t => t != null && t.Contains(shell.T("setupCacheHint"))),"switched off: no such folder");
             Environment.SetEnvironmentVariable(CacheChoiceVariable,null);
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code); var en = new Locale("en");
-                foreach (string key in new[]{"setupCacheTitle","setupCacheHint"})
+                foreach (string key in new[]{"setupFolders","setupCacheHint"})
                     need(l.T(key) != key && l.T(key).Length > 0 && (code == "en" || l.T(key) != en.T(key)),code + ": " + key);
             }
         } finally {

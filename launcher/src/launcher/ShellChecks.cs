@@ -67,41 +67,6 @@ internal sealed partial class Shell {
     static string StateGlyph(CheckState s) {
         return s == CheckState.Ok ? "\uE73E" : s == CheckState.Warn ? "\uE7BA" : s == CheckState.Fail ? "\uE711" : "\uE9CE";
     }
-    string VerdictText(CheckState s) {
-        return T(s == CheckState.Ok ? "verdictReady" : s == CheckState.Warn ? "verdictWarn" : s == CheckState.Fail ? "verdictFail" : "verdictUnknown");
-    }
-    Border VerdictBadge(CheckState s) {
-        return TagPill(VerdictText(s),StateBrush(s));
-    }
-    string TierText(string tier) { return tier == null ? T("unknown") : T(tier == "high" ? "tierHigh" : tier == "medium" ? "tierMedium" : "tierLow"); }
-    void CheckRows(Panel card,IEnumerable<HardwareCheck> checks) {
-        foreach (var c in checks) {
-            if (card.Children.Count > 0) card.Children.Add(new Border { Height = 1, Background = P("Edge") });
-            var dock = new DockPanel { Margin = new Thickness(0,11,0,11) };
-            var mark = new Border { Width = 24, Height = 24, Background = StateSoft(c.State), CornerRadius = Theme.Round("icon"),
-                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0,0,16,0), Child = Glyph(StateGlyph(c.State),12,StateBrush(c.State)) };
-            ((TextBlock)mark.Child).HorizontalAlignment = HorizontalAlignment.Center;
-            DockPanel.SetDock(mark,Dock.Left); dock.Children.Add(mark);
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var line = new Grid();
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(192) });
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            line.Children.Add(Line(c.Label,14,P("Ink"),600));
-            var value = Text(c.Brand != null ? c.Shown ?? c.Value : c.Value,13.5,P("Muted"));
-            FrameworkElement shown = c.Brand != null ? (FrameworkElement)Branded(value,c.Brand) : value;
-            Grid.SetColumn(shown,1); line.Children.Add(shown);
-            text.Children.Add(line);
-            if (!String.IsNullOrEmpty(c.Advice)) {
-                var advice = Text(c.Advice,13,c.State == CheckState.Fail ? P("Danger") : P("Ink"));
-                advice.Margin = new Thickness(0,5,0,0); advice.Opacity = c.State == CheckState.Fail ? 1 : 0.86;
-                text.Children.Add(advice);
-            }
-            if (!String.IsNullOrEmpty(c.Copy)) text.Children.Add(CopyLine(c.Copy));
-            AutomationProperties.SetName(dock,c.Label + ": " + c.Value + (String.IsNullOrEmpty(c.Advice) ? "" : ". " + c.Advice) + (String.IsNullOrEmpty(c.Copy) ? "" : " " + c.Copy));
-            dock.Children.Add(text);
-            card.Children.Add(dock);
-        }
-    }
     FrameworkElement CopyLine(string path) {
         var line = new DockPanel { Margin = new Thickness(0,8,0,0) };
         var copy = Btn(T("copyPath"),delegate {
@@ -113,24 +78,6 @@ internal sealed partial class Shell {
         var shown = Text(path,12.5,P("Ink")); shown.FontFamily = Mono;
         line.Children.Add(new Border { Background = P("Field"), CornerRadius = Theme.Round("field"), Padding = new Thickness(12,8,12,8), VerticalAlignment = VerticalAlignment.Center, Child = shown });
         return line;
-    }
-    void HardwareSummary(Panel parent) {
-        var gpu = hardware == null ? null : hardware.Preferred;
-        var checks = HardwareChecks();
-        var verdict = Requirements.Verdict(checks);
-        var badge = VerdictBadge(verdict);
-        var card = Card(parent,T("detected"),null,badge);
-        var head = new StackPanel { Margin = new Thickness(0,0,0,6) };
-        bool named = gpu != null && !String.IsNullOrWhiteSpace(gpu.name);
-        string maker = named ? BrandMarks.HardwareBrand(gpu.name,gpu.vendor) : null;
-        var name = Heading(named ? BrandMarks.Shown(gpu.name,maker) : T("unknown"),20,P("Ink"));
-        head.Children.Add(maker != null ? (UIElement)Branded(name,maker) : name);
-        string tier = Requirements.Tier(hardware);
-        var sub = Text(T("tierLine",TierText(tier)),13,P("Muted")); sub.Margin = new Thickness(0,4,0,4); head.Children.Add(sub);
-        card.Children.Add(head);
-        var rows = new StackPanel();
-        CheckRows(rows,checks);
-        card.Children.Add(rows);
     }
     FrameworkElement Detecting() {
         var wait = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,6,0,12) };

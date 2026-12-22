@@ -124,7 +124,7 @@ internal sealed partial class Shell : Window {
             var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (paths == null || paths.Length == 0) throw new Problem("selectExe");
             string kind = DropKind;
-            if (kind == "setup") SetupAdd(paths[0]); else if (kind == "mods") AddMods(paths); else AddGames(paths);
+            if (kind == "setup") SetupTake(paths); else if (kind == "mods") AddMods(paths); else AddGames(paths);
         }); };
         PreviewKeyDown += Keys;
         PreviewTextInput += (s,e) => {
@@ -376,25 +376,6 @@ internal sealed partial class Shell : Window {
         if (act != null) button.Click += delegate { Guard(act); };
         return button;
     }
-    Border Badge(string text,Brush fill,Brush ink) {
-        var solid = ink as SolidColorBrush;
-        bool neutral = solid == null || ink == P("Muted") || ink == P("Faint") || ink == P("Ink");
-        return TagPill(text,neutral ? null : ink);
-    }
-    Border TagPill(string text,Brush dot = null) {
-        var words = new TextBlock { Text = text, FontSize = Tokens.Number("type.tag.size"), FontWeight = FontWeights.Medium, Foreground = P("Muted"),
-            VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
-        UIElement child = words;
-        if (dot != null) {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var mark = Dot(dot); mark.Margin = new Thickness(0,0,Tokens.Number("badge.tag.gap"),0);
-            row.Children.Add(mark); row.Children.Add(words);
-            child = row;
-        }
-        var tag = new Border { Height = Tokens.Number("badge.tag.height"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
-            SnapsToDevicePixels = true, Child = child };
-        return tag;
-    }
     Border Count(string text,bool asks = false) {
         var words = new TextBlock { Text = text, FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.tag.size"),
             Foreground = asks ? P("AccentLine") : P("Muted"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -536,11 +517,6 @@ internal sealed partial class Shell : Window {
     }
     StackPanel Page() { return new StackPanel { Margin = new Thickness(40,32,40,40) }; }
     internal const double PageTitleSize = 28, SectionTitleSize = 20, CardTitleSize = 17;
-    void PageTitle(Panel body,string title,string subtitle) {
-        var head = Heading(title,PageTitleSize,P("Ink")); body.Children.Add(head);
-        if (!String.IsNullOrEmpty(subtitle)) { var s = Hints.Mark(Text(subtitle,14,P("Muted"))); s.Margin = new Thickness(0,6,0,0); s.MaxWidth = 720; s.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(s); }
-        body.Children.Add(new Border { Height = 24 });
-    }
     string BuildId { get { return build.patched_tree ?? "unknown"; } }
     string BuildText(string id) { return id == "unknown" ? T("unknown") : id.Substring(0,Math.Min(12,id.Length)); }
     string EngineVersion {
@@ -583,21 +559,6 @@ internal sealed partial class Shell : Window {
             && (engine.VideoMemoryGiB == 0 || Math.Abs(engine.VideoMemoryGiB - Hardware.GiB(gpu.vram)) <= 1) ? engine.RtxSeries : 0;
     }
     bool FrameGenerationOffered { get { var t = Tuned; return t == null || t.FrameGenerationOffered; } }
-    string TuningSummary(Tuning t,bool everything) {
-        var parts = new List<string>();
-        if (everything) {
-            parts.Add(ConsoleName(t.Console));
-            parts.Add(T("summaryStream",(t.StreamBudget == 0 ? T("budgetGame") : T("megabytes",t.StreamBudget.ToString("N0",locale.Culture))).ToLower(locale.Culture)));
-        }
-        parts.Add(t.Upscaler == "off" ? T("gameDefault") : t.Upscaler.ToUpperInvariant() + " " + ModeName(t.Upscaler,t.DlssMode));
-        parts.Add(T("fps",t.FrameRate));
-        if (t.Reflex == "on") parts.Add("Reflex");
-        if (t.FrameGeneration != null && t.FrameGeneration != "off") parts.Add(T("summaryFg",GeneratorName(t.FrameGeneration,null) + " ×" + FrameGen.Multiplier(t.FrameGeneration)));
-        parts.Add(t.RayTracing ? T("summaryRtOn") + (Tuning.RayTracingToConfirm ? " " + T("toConfirm") : "") : T("summaryRtOff"));
-        parts.Add(T("summaryTextures",T(t.TextureDetail == 0 ? "textureFull" : t.TextureDetail == 1 ? "textureDown1" : "textureDown2").ToLower(locale.Culture)));
-        if (everything && t.NoRebar) parts.Add(T("summaryNoRebar"));
-        return String.Join(" · ",parts);
-    }
     void KeepRecommended() {
         var tuned = Tuned;
         if (demo || tuned == null) return;
@@ -1391,7 +1352,7 @@ internal sealed partial class Shell : Window {
         var outdated = working ? new List<GameEntry>() : Outdated(fresh);
         if (outdated.Count > 0) { Guard(Persist); changed = true; }
         if (!working) Guard(delegate { PrepareOutdated(outdated,true); ResumeBackground(); });
-        if (page == "setup" && setupStep == 1) Guard(AdviseConsole);
+        if (page == "setup" && SetupAt == "pc") Guard(AdviseConsole);
         if (SettleForHardware(fresh)) changed = true;
         Guard(CheckWindows);
         Guard(delegate { ReadPcFacts(fresh); });
@@ -1429,6 +1390,7 @@ internal sealed partial class Shell : Window {
     }
     void ImportSaid() {
         var trouble = KelvaroqImport.Trouble;
+        if (trouble != null && page == "setup") return;
         bool open = trouble != null && trouble.Message == "kelvaroqImportOpen";
         if (trouble != null && (!open || prefs.library.Count == 0)) Toast(T("kelvaroqImportTitle"),locale.Error(trouble),open ? "info" : "error",null,true);
         else if (trouble == null && KelvaroqImport.Library) Toast(T("kelvaroqImportTitle"),T("kelvaroqImport"),"success");

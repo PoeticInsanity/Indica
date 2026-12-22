@@ -10,7 +10,7 @@ Voir ce que le lanceur conseille pour votre PC, comment il le choisit, et l'appl
 
 D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur choisit un ensemble de réglages pour ce PC. Rien n'est choisi tant que la carte ou la mémoire est inconnue.
 
-- **Premier démarrage.** À la deuxième étape, une fois le matériel connu, le lanceur les applique : la console des nouveaux jeux, les deux budgets de mémoire et l'image. Une console choisie à cette étape reste la vôtre.
+- **Premier démarrage.** À l'étape **Ce PC**, le lanceur les applique : la console des nouveaux jeux, les deux budgets de mémoire et l'image. L'étape suivante, **Image**, propose quatre préréglages en lignes : Console, Équilibré (l'image conseillée, marquée **pour ce PC**), Qualité et Performance. Seul Console limite la fréquence d'images, à celle de la console. Un jeu déjà lancé garde ses réglages.
 - **Un jeu ajouté plus tard** part de l'image conseillée pour ce PC.
 - **En jeu**, le préréglage **Équilibré**, marqué **pour ce PC**, applique le même conseil depuis le menu en jeu (F10). Il ne touche ni à votre limite d'images, ni à votre résolution. Voir [Réglages rapides](f10-quick.fr.md).
 - **Sur la page d'un jeu**, **Paramètres du jeu** montre ce qui s'en écarte, réglage par réglage.

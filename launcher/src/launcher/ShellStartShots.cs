@@ -14,18 +14,21 @@ internal sealed partial class Shell {
         "details-profiles","details-profile-new","details-profile-switch","details-start-points","details-start-open","details-start-save"};
     static readonly string[] ForeignShots = {"details-saves-foreign","details-foreign-ask","details-foreign-strip"};
     static readonly string[] LibraryShots = {"library-add","empty-library","drop","ask-remove"};
+    static readonly string[] SetupShots = {"setup-welcome","setup-import","setup-game","setup-game-error","setup-game-added","setup-pc","setup-look","setup-shaders","setup-folders","setup-running","setup-ready"};
     bool demoSavesEmpty;
 
     partial void StartShots(List<string> names) {
         names.AddRange(ModShots);
         names.AddRange(SavesShots); names.AddRange(ForeignShots); names.Add(ScreenshotsShot);
         names.AddRange(LibraryShots);
+        names.AddRange(SetupShots);
     }
     partial void StartShot(string shot,bool drawn) {
         if (drawn) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); }
         if (ModShots.Contains(shot)) ModShot(shot,drawn);
         if (SavesShots.Contains(shot) || ForeignShots.Contains(shot) || shot == ScreenshotsShot) SaveShot(shot,drawn);
         if (LibraryShots.Contains(shot)) LibraryShot(shot,drawn);
+        if (SetupShots.Contains(shot)) SetupShot(shot,drawn);
     }
     void ModShot(string shot,bool drawn) {
         if (!drawn) {
@@ -77,6 +80,22 @@ internal sealed partial class Shell {
         if (shot == "library-add") AddGamesDialog();
         if (shot == "drop") DropOverlay(true);
         if (shot == "ask-remove") Remove(prefs.library[0]);
+    }
+    void SetupShot(string shot,bool drawn) {
+        if (drawn) return;
+        page = "setup"; setupError = setupPicked = null; setupGame = null; setupReached = 0; setupFolders = false; demoImport = shot == "setup-import" ? new Problem("kelvaroqImportOpen") : null;
+        string step = shot == "setup-welcome" || shot == "setup-import" ? "welcome" : shot.StartsWith("setup-game",StringComparison.Ordinal) ? "game" : shot == "setup-pc" ? "pc" : shot == "setup-look" ? "look" : "shaders";
+        bool chosen = step != "welcome" && (step != "game" || shot == "setup-game-added");
+        if (chosen) { setupGame = current = prefs.library[0]; setupGame.lastPlayed = 0; prefs.library.RemoveRange(1,prefs.library.Count - 1); }
+        else { prefs.library.Clear(); current = null; }
+        if (shot == "setup-game-error") { setupError = T("pcVersion"); setupPicked = @"D:\Games\Glass Meridian PC"; }
+        setupStep = setupReached = SetupIndex(step);
+        setupFolders = shot == "setup-folders";
+        if (shot == "setup-shaders" || setupFolders) setupGame.shaders = "needed";
+        if (shot == "setup-running") {
+            setupGame.shaders = "needed"; warmGame = setupGame; warmScoped = true; warmValue = new WarmupProgress { Done = 1950, Total = 5792 };
+            warmStart = Demo.Clock.AddSeconds(-60); warmClock = new WarmClock(); warmClock.Add(20,650); warmClock.Add(60,1950);
+        }
     }
 }
 }

@@ -18,14 +18,14 @@ internal sealed partial class Shell {
             var shell = new Shell(home,new Preferences { language = "en" },true);
             shell.prefs.library.Clear();
             shell.page = "setup";
-            shell.setupStep = SetupIndex("game");
+            shell.setupStep = SetupIndex("shaders");
             shell.RenderPage(false);
             var names = LogicalAll<Button>(shell.stage).Select(b => AutomationProperties.GetName(b)).ToList();
-            foreach (string key in new[]{"data","cache"})
-                need(names.Contains(shell.T(key) + " · " + shell.T("move")),"first step " + key);
+            foreach (string key in new[]{"gameTabSaves","stepShaders"})
+                need(names.Contains(shell.T(key) + ", " + shell.T("move")),"last step " + key + " (" + String.Join(" | ",names) + ")");
             Environment.SetEnvironmentVariable(feature,"0");
             shell.RenderPage(false);
-            need(!LogicalTexts(shell.stage).Contains(shell.T("setupStorageHint")),"switch");
+            need(!LogicalAll<Button>(shell.stage).Any(b => NameOf(b) == shell.T("gameTabSaves") + ", " + shell.T("move")),"switch");
             Environment.SetEnvironmentVariable(feature,null);
 
             Func<Action,string> refused = act => {
@@ -58,11 +58,11 @@ internal sealed partial class Shell {
             need(refused(() => StorageChoice.Select(initial,home,parent,true)) == "destinationExists","no overwrite");
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code);
-                foreach (string key in new[]{"setupStorageHint","storageProgram","storageGame","storageBusy"})
+                foreach (string key in new[]{"setupFolders","storageProgram","storageGame","storageBusy"})
                     need(!String.IsNullOrWhiteSpace(l.T(key)),key);
             }
         } finally { Environment.SetEnvironmentVariable(feature,saved); }
-        Console.WriteLine("setupStorage: first step, refusal, relocation, reload");
+        Console.WriteLine("setupStorage: both folders on the last step, refusal, relocation, reload");
     }
 }
 }

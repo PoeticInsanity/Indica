@@ -171,9 +171,10 @@ internal sealed partial class Shell {
         }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Library: game search found " + found.Count + " new game folder(s)");
         if (sheet != null && !sheet.Open) return;
-        if (found.Count > 0) { AddGames(found); return; }
+        if (found.Count > 0) { if (page == "setup") SetupTake(found); else AddGames(found); return; }
         string none = T("findGamesNone") + "\n" + T("findGamesNoneHint");
         if (sheet != null) addSaid.Children.Add(AddNote(none,null,"Teal"));
+        else if (page == "setup") { setupError = none; setupPicked = null; RenderPage(false); }
         else Toast(T("findGamesNone"),T("findGamesNoneHint"),"info");
     }
 
@@ -191,6 +192,7 @@ internal sealed partial class Shell {
         }
         var actions = new WrapPanel { Margin = new Thickness(0,28,0,0) };
         actions.Children.Add(Btn(T("addGames"),AddGamesDialog,"Primary"));
+        var steps = Btn(T("setupAgain"),OpenSetup,"Ghost"); steps.Margin = new Thickness(8,0,0,0); actions.Children.Add(steps);
         column.Children.Add(actions);
         page.Children.Add(column);
         var scroll = PageScroller(new ScrollViewer { Style = S("PageScroll"), Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

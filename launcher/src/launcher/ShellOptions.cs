@@ -171,17 +171,6 @@ internal sealed partial class Shell {
         bool thirdParty = DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder);
         f.RouteNext(routeOn,fsr,thirdParty,DlssFgRtx2030.OfferEarly,DlssFgRtx2030.Bound(Environment.GetEnvironmentVariable(DlssFgRtx2030.MfgVariable)));
     }
-    string GeneratorName(string choice,string asked) {
-        string c = choice == null || choice == "off" ? "2x" : choice;
-        var f = Offered(demo || Engine.HasFsr(Engine.Folder),demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(SettingsHome));
-        string word = FrameGen.Asked.Contains(asked) ? asked : null;
-        if (word == null && !demo) {
-            var caps = EngineCapabilities();
-            string said = (caps.Get("frame_generation") as Dictionary<string,object>).Get("engine_choice") as string;
-            if (f.EngineChoiceHolds(c,said)) word = said;
-        }
-        return GameMenu.Choice(word ?? f.Generator(c,null),"en");
-    }
     static readonly string[] BaseWarnings = {"fgLowBase","fgLowBaseVram","fgWarnBase30","fgWarnBase40","fgWarnMemory"};
     static string RouteFallbackKey(string cause) { return cause == "entering_world" ? "dlssFg2030FallbackEntering" : "dlssFg2030FallbackBefore"; }
     void RouteReactivate(GameEntry game) {

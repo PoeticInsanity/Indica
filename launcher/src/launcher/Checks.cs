@@ -632,10 +632,6 @@ internal static class Checks {
         var unknownCardSlow = GraphicsSettings.Defaults(); unknownCardSlow.DlssMode = "performance"; unknownCardSlow.Recommend(null);
         need(GraphicsSettings.Defaults().DlssMode == "quality" && unknownCardSlow.DlssMode == "quality" && unknownCard.Recommended(),
             "DLSS Quality for an unknown card: " + GraphicsSettings.Defaults().DlssMode + ", " + unknownCardSlow.DlssMode);
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code);
-            need(l.T("setupImageDlss").Contains(l.T("qQuality")) && !l.T("setupImageDlss").Contains(l.T("qPerformance")),"the setup screen's DLSS mode, " + code);
-        }
     }
     static void HardwareProfiles(string home,Preferences prefs) {
         var locale = new Locale("en");
@@ -1030,9 +1026,9 @@ internal static class Checks {
         Check(FirstPrep.Seconds(1000,0,0)[0] == 180 && FirstPrep.Seconds(1000,0,64)[1] == 60 && FirstPrep.Seconds(10,1000,8)[0] == 60);
         foreach (string code in Locale.Codes) {
             var table = new Locale(code).Strings;
-            foreach (var key in new[]{"warmupIntro","shaderFactTime","timeRange","warmupScope","manifestFound"})
+            foreach (var key in new[]{"warmupIntro","timeRange","warmupScope","manifestFound"})
                 Check(table.ContainsKey(key) && !table[key].Contains("15") && !table[key].Contains("25"));
-            Check(table["warmupIntro"].Contains("{0}") && table["shaderFactTime"].Contains("{0}") && table["timeRange"].Contains("{1}"));
+            Check(table["warmupIntro"].Contains("{0}") && table["timeRange"].Contains("{1}"));
         }
         Console.WriteLine("firstPrep: by physical cores, measured pace, typical game; texts in " + Locale.Codes.Length + " languages");
     }
@@ -2452,7 +2448,7 @@ internal static class Checks {
         }
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            foreach (string key in new[]{"shaderFactEssential","warmupIntroPlain","warmupScopePlain"})
+            foreach (string key in new[]{"warmupIntroPlain","warmupScopePlain"})
                 Check(l.T(key).Length > 0 && !l.T(key).Contains("{") && !System.Text.RegularExpressions.Regex.IsMatch(l.T(key),"[0-9]"));
             Check(l.T("completeQueuedPlain","1,234").Contains("1,234") && l.T("completeLeftPlain","1,234").Contains("1,234"));
         }
@@ -3042,7 +3038,7 @@ internal static class Checks {
         Check(GraphicsSettings.Load(home).Upscaler == "dlss" && (string)Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))["panel_only"] == "kept");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","dlssMode","reflex","rayTracing","consoleImage","applyConsoleImage","recommendedLine","setupConsoleTitle","consoleAdvisedS"})
+            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","frameRate","dlssMode","reflex","rayTracing","consoleImage","applyConsoleImage","recommendedLine"})
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");

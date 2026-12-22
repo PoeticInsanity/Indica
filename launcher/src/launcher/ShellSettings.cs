@@ -173,13 +173,6 @@ internal sealed partial class Shell {
     }
 
     string Known(string value) { return String.IsNullOrWhiteSpace(value) ? T("unknown") : value; }
-    FrameworkElement Callout(string text) {
-        var row = new DockPanel();
-        var icon = Glyph("\uE7BA",14,P("Amber")); icon.VerticalAlignment = VerticalAlignment.Top; icon.Margin = new Thickness(0,1,10,0);
-        DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        row.Children.Add(Text(text,14,P("Ink"),500));
-        return new Border { CornerRadius = Theme.Round("notice"), Child = row, Background = P("AmberSoft"), Padding = new Thickness(14,10,14,11), Margin = new Thickness(0,4,0,6) };
-    }
 
     List<ModFile> ModFiles() { return demo ? Demo.ModFiles() : Mods.Scan(Mods.Folders()); }
     void RefreshSection() {
