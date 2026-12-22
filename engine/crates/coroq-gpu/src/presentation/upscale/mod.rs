@@ -16,6 +16,7 @@ pub mod refusal;
 pub mod regeneration;
 pub mod reset;
 pub mod rr;
+mod settle;
 pub mod sharpen;
 pub mod spatial;
 pub mod xess;

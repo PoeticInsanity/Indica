@@ -463,6 +463,11 @@ pub(crate) fn upscaler_changed() {
     }
 }
 
+pub(crate) fn room_for_new_targets() -> bool {
+    let targets = crate::textures::resource::HOST_TEXTURES[1].load(Relaxed);
+    figures().is_none_or(|f| f.used.saturating_add(targets) <= f.target())
+}
+
 pub(crate) fn room_short(bytes: u64) -> bool {
     let ((f, _), slabs) = look_with_slabs(false);
     f.is_some_and(|f| {

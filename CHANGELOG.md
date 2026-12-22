@@ -20,6 +20,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the usual way, Intel's driver runs them one after the other, even where nothing makes one wait for another, and a street
   has thousands of them (`COROQ_ARC_DISPATCH_OVERLAP=0`: one after the other; `all`: every compute pass of the game, which
   some Arc cards may not bear).
+- **Picture:** Going through the upscaler's modes has the game make its picture's memory again once, 1.2 seconds after
+  the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
+  the new one together. A first change still applies at once when the card has room for both
+  (`COROQ_UPSCALER_SETTLE_MS`: another wait, 0 for none).
 
 ### Fixed
 

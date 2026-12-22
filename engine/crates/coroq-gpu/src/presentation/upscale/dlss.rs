@@ -990,37 +990,43 @@ pub fn render_frame_begins() {
     let request = RESET_REQUEST.load(Relaxed);
     let taken = TAKEN.load(Relaxed);
     let phases_ready = crate::pipeline::render_phases_ready();
-    if phases_ready
+    let (asked, own_scale) = (asked_for(), OWN_SCALE.load(Relaxed));
+    let own_waits = phases_ready
         && request != 0
         && taken != NOT_TAKEN
-        && taken == asked_for()
-        && own_scale_waits(upscaler_of(taken), OWN_SCALE.load(Relaxed), OWN_TAKEN.load(Relaxed))
-    {
+        && taken == asked
+        && own_scale_waits(upscaler_of(taken), own_scale, OWN_TAKEN.load(Relaxed));
+    let waits = should_raise_reset_request(request, taken, asked, phases_ready);
+    if !(own_waits || waits) {
+        ROOM_AT.store(0, Relaxed);
+        super::settle::idle();
+        return;
+    }
+    if ROOM_AT.load(Relaxed) == 0 && !super::settle::due([asked, own_scale]) {
+        return;
+    }
+    if own_waits {
         ROOM_AT.store(0, Relaxed);
         unsafe { (request as *mut u8).write_volatile(1) };
         return;
     }
-    if should_raise_reset_request(request, taken, asked_for(), phases_ready) {
-        let frame = crate::submission::frame::current();
-        let roomed = ROOM_AT.load(Relaxed);
-        if roomed == 0 {
-            let bytes = crate::textures::mips::drop_kept_all();
-            crate::memory::card_budget::pressure::make_room(ROOM_FOR);
-            ROOM_AT.store(frame.max(1), Relaxed);
-            tracing::info!(
-                kept_let_go_mb = bytes >> 20,
-                "upscaler: a change waits: the kept mip textures let go and none kept for {} s; the title's reset asked in {ROOM_FRAMES} frames",
-                ROOM_FOR.as_secs()
-            );
-            return;
-        }
-        if frame < roomed + ROOM_FRAMES {
-            return;
-        }
-        unsafe { (request as *mut u8).write_volatile(1) };
-    } else {
-        ROOM_AT.store(0, Relaxed);
+    let frame = crate::submission::frame::current();
+    let roomed = ROOM_AT.load(Relaxed);
+    if roomed == 0 {
+        let bytes = crate::textures::mips::drop_kept_all();
+        crate::memory::card_budget::pressure::make_room(ROOM_FOR);
+        ROOM_AT.store(frame.max(1), Relaxed);
+        tracing::info!(
+            kept_let_go_mb = bytes >> 20,
+            "upscaler: a change waits: the kept mip textures let go and none kept for {} s; the title's reset asked in {ROOM_FRAMES} frames",
+            ROOM_FOR.as_secs()
+        );
+        return;
     }
+    if frame < roomed + ROOM_FRAMES {
+        return;
+    }
+    unsafe { (request as *mut u8).write_volatile(1) };
 }
 
 static ROOM_AT: AtomicU64 = AtomicU64::new(0);
@@ -1056,6 +1062,7 @@ pub fn resetting() {
         title_sizes::reset_observation();
     }
     OWN_TAKEN.store(OWN_SCALE.load(Relaxed), Relaxed);
+    super::settle::rebuilt();
     if guard_native_resets() {
         super::reset::begin(false, true);
         return;
