@@ -86,7 +86,7 @@ internal sealed partial class Shell {
         if (shot.EndsWith("-end",StringComparison.Ordinal)) ScrollDown(stage);
         if (shot == "settings-storage-menu") Push(Logical(stage).OfType<Button>().First(b => NameOf(b).StartsWith(T("more") + ", ",StringComparison.Ordinal)));
         if (shot == KeptAskShot) AskRollback(demoKept);
-        if (shot == "whats-new") WhatsNewCard(News.releases[0]);
+        if (shot == "whats-new" && News != null) WhatsNewCard(News.releases[0]);
         if (shot.StartsWith("report-",StringComparison.Ordinal)) ShowReport(null,shot == "report-problem" || shot == "report-preview");
         if (shot == "report-saved") ReportSaved(reportResult,@"D:\Reports\coroq-diagnostics-" + Demo.Clock.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + ".zip");
         if (shot == "report-preview") {
