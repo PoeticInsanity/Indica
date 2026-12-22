@@ -221,7 +221,7 @@ First release of Coroq, a fork of Kelvaroq. Changes are listed against Kelvaroq 
 - New layout: a games rail, tabs and a home page.
 - PC checks: Resizable BAR, memory speed, graphics timeout, hard drive and conflicting software.
 - The crash card names the module at fault.
-- Saves show progress and play time, and saves left by other emulators can be imported.
+- Saves show progress and play time, and saves left by other programs can be imported.
 - Phone photos, screenshots, past sessions, and a components page with Repair.
 - Desktop and Start menu shortcuts, and Play once without mods.
 - Presets show which one is in use and can be renamed.
