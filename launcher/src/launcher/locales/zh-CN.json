@@ -433,7 +433,7 @@
   "completeQueued": "后台完整准备：剩余 {0}，{1}",
   "completeDone": "全部着色器已准备好",
   "prepareComplete": "准备其余内容",
-  "prepareCompleteHint": "以低优先级在后台准备全部游戏着色器，随时可以开始游戏。",
+  "prepareCompleteHint": "以低优先级在后台准备全部游戏着色器。随时可以开始游戏。",
   "warmupNeeded": "着色器待准备",
   "warmupStopped": "着色器准备已暂停",
   "warmupPartial": "部分已准备",

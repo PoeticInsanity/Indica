@@ -433,7 +433,7 @@
   "completeQueued": "Completa in background: {0} rimanenti, {1}",
   "completeDone": "Tutti gli shader pronti",
   "prepareComplete": "Prepara il resto",
-  "prepareCompleteHint": "Tutti gli shader del gioco, in background, dopo le altre attività. Gioca non lo attende mai.",
+  "prepareCompleteHint": "Tutti gli shader del gioco, in background e a bassa priorità. Puoi giocare in qualsiasi momento.",
   "warmupNeeded": "Shader da preparare",
   "warmupStopped": "Shader in pausa",
   "warmupPartial": "Preparati in parte",

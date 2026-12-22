@@ -433,7 +433,7 @@
   "completeQueued": "Pełna w tle: pozostało {0}, {1}",
   "completeDone": "Wszystkie shadery gotowe",
   "prepareComplete": "Przygotuj resztę",
-  "prepareCompleteHint": "Wszystkie shadery gry w tle z niskim priorytetem. Nie opóźnia uruchomienia gry.",
+  "prepareCompleteHint": "Wszystkie shadery gry, w tle i z niskim priorytetem. Możesz grać w każdej chwili.",
   "warmupNeeded": "Shadery do przygotowania",
   "warmupStopped": "Shadery wstrzymane",
   "warmupPartial": "Przygotowane częściowo",
