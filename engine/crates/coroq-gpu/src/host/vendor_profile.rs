@@ -501,3 +501,18 @@ fn rdna3_makes_mesh_pipelines_without_conservative_rasterization() {
     assert_eq!(on(Lever::MeshConservative, (NVIDIA, 0x2c02)), Some(true));
     assert_eq!(state_in(Lever::MeshConservative, Some("1"), (AMD, 0x744c), None), Some(true));
 }
+
+#[test]
+fn an_integrated_radeon_takes_the_levers_of_its_generation() {
+    let on = |lever, device| state_in(lever, None, (AMD, device), None);
+    for device in [0x1114, 0x150e, 0x1586, 0x15bf, 0x15c8, 0x1900, 0x1901] {
+        assert_eq!(chip_of(AMD, device), Some(Chip::Rdna3), "{device:#06x}");
+        assert_eq!(on(Lever::MeshConservative, device), Some(false), "{device:#06x}");
+        assert_eq!(rt_gathers(AMD, device), [true, true], "{device:#06x}");
+    }
+    for device in [0x13c0, 0x1435, 0x1506, 0x163f, 0x164e, 0x1681] {
+        assert_eq!(chip_of(AMD, device), Some(Chip::Rdna2), "{device:#06x}");
+        assert_eq!(on(Lever::RtStagePostBuild, device), Some(true), "{device:#06x}");
+        assert_eq!(rt_max_batch(AMD, device), 4, "{device:#06x}");
+    }
+}

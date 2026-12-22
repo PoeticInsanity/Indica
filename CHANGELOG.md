@@ -93,6 +93,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   driver has supported it since version 21.9.1, of 2021. The page now says how to turn it on.
 - **Diagnostics:** The line on the graphics card, at the start of the log, said that the alias pool shares its memory on any
   card under 12 GB. Without ray tracing it never does, as on a GeForce GTX or a Radeon RX 5700 XT: the line now says so.
+- **AMD:** The engine picks its precautions with AMD's driver by the generation of the chip, which it knows by its number.
+  The Radeon 840M and 860M, the chip of the second Steam Deck and those of the Ryzen 9000 were missing from the list, and
+  ran without them. They now take those of their generation; each keeps its own switch.
 
 ## [1.3.1] - 2026-12-22
 
