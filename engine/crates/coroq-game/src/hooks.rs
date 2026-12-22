@@ -345,6 +345,8 @@ pub struct GuestSettingsManager {
     pub restart_flag_at: usize,
     pub set_slot: usize,
     pub world_lod_scale: usize,
+    pub open_page: usize,
+    pub saved_in: &'static str,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -1239,6 +1241,8 @@ const BUILD_HOOKS: &[BuildHooks] = &[BuildHooks {
         restart_flag_at: 0x248B,
         set_slot: 0x40,
         world_lod_scale: 0xA15_E200,
+        open_page: 0x78A_EF40,
+        saved_in: "SettingsProfileSettings",
     }),
     copy_back: Some(CpuReadTextures {
         view_init: GuestFunction { rva: 0x1FE_2E30, entry: &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20], rip_relative: &[] },
