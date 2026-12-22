@@ -146,13 +146,7 @@ pub(super) fn put(fields: &mut Map<String, Value>, def: &PlayerOption, pick: Pic
                     None,
                 ),
             };
-            let title = fields.entry("title_settings").or_insert_with(|| json!({}));
-            if title.is_null() {
-                *title = json!({});
-            }
-            let title = title
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("Invalid title_settings object"))?;
+            let title = block(fields, "title_settings")?;
             if let Some(rate) = delegated {
                 title.insert("frame_rate".into(), json!(rate));
             } else {
@@ -213,12 +207,7 @@ pub(super) fn put(fields: &mut Map<String, Value>, def: &PlayerOption, pick: Pic
             fields.insert(def.key.into(), value(choice));
         }
         key => {
-            let title = fields
-                .entry("title_settings")
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-                .ok_or_else(|| io::Error::other("Invalid title_settings object"))?;
-            title.insert(key.into(), json!(choice.unwrap_or("default")));
+            block(fields, "title_settings")?.insert(key.into(), json!(choice.unwrap_or("default")));
         }
     }
     Ok(())
@@ -305,12 +294,12 @@ pub fn edit(opts: &[Opt], change: impl FnOnce(&mut Map<String, Value>) -> io::Re
     Ok(())
 }
 
-fn display(fields: &mut Map<String, Value>) -> io::Result<&mut Map<String, Value>> {
-    fields
-        .entry("display")
-        .or_insert_with(|| json!({}))
-        .as_object_mut()
-        .ok_or_else(|| io::Error::other("Invalid display object"))
+pub(super) fn block<'a>(fields: &'a mut Map<String, Value>, name: &str) -> io::Result<&'a mut Map<String, Value>> {
+    let block = fields.entry(name).or_insert_with(|| json!({}));
+    if block.is_null() {
+        *block = json!({});
+    }
+    block.as_object_mut().ok_or_else(|| io::Error::other(format!("Invalid {name} object")))
 }
 
 pub(super) fn display_field(opts: &[Opt], key: &str, value: Value) -> io::Result<()> {
@@ -318,7 +307,7 @@ pub(super) fn display_field(opts: &[Opt], key: &str, value: Value) -> io::Result
 }
 
 pub(super) fn put_display(fields: &mut Map<String, Value>, key: &str, value: Value) -> io::Result<()> {
-    display(fields)?.insert(key.into(), value);
+    block(fields, "display")?.insert(key.into(), value);
     Ok(())
 }
 
