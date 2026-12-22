@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in F10, as both menus show. They rendered at Performance (`COROQ_UPSCALER_DEFAULT=0`).
 - **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
   again.
+- **Launcher and in-game menu:** A settings file that Windows refuses to the game no longer costs all the settings. One
+  refusal at the start, by an antivirus for instance, was enough for the game to play with the defaults and to put the
+  choices made in F10 where no game read them again. The game now waits for a file held a moment, and reads one it may
+  not write. What is chosen in F10 is kept apart, and the launcher puts it back in the file of that game after the play.
+  F10 and the launcher both say which file is refused (`COROQ_SETTINGS_CARRIED=0`).
 - **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings
   file, as it does for every other setting, and no longer counts a value left `null` as a mistake.
 - **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a

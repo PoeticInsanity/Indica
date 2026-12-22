@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod addons;
+mod apart;
 pub(crate) mod bindings;
 mod applied;
 mod capabilities;
@@ -80,7 +81,7 @@ fn advice_text(lang: lang::Lang, key: &str) -> String {
 }
 
 pub fn graphics_folder() -> PathBuf {
-    editor::path().parent().map(Path::to_path_buf).unwrap_or_default()
+    editor::asked().parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
 type Pick = Option<usize>;

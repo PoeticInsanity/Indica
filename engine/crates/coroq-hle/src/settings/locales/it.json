@@ -704,6 +704,7 @@
   "ui.help.texture": "Ogni livello in meno risparmia memoria video.",
   "ui.blend_missing": "Questa uscita supporta solo un pannello opaco.",
   "ui.show_perf": "Pannello prestazioni",
+  "menu.file_apart": "Impossibile scrivere {0}: le tue scelte vengono conservate a parte e il launcher le riprende dopo la partita.",
   "menu.file_refused": "Impossibile scrivere {0}: la modifica non viene salvata.",
   "menu.page.sound": "Audio",
   "audio.device": "Uscita audio",

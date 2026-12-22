@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{
+    apart::Place,
     bindings::{self, Action, Bindings},
     editor, padmap,
     profile_text::{self, Watch},
@@ -16,19 +17,26 @@ use std::time::{Instant, SystemTime};
 #[cfg(all(test, feature = "menu-captures"))]
 pub(super) static CAPTURE_PROFILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+fn place() -> &'static Place {
+    static PLACE: std::sync::OnceLock<Place> = std::sync::OnceLock::new();
+    PLACE.get_or_init(|| {
+        let asked = std::env::var_os("COROQ_SETTINGS")
+            .filter(|p| !p.is_empty())
+            .map_or_else(|| editor::asked().with_file_name("overlay.toml"), PathBuf::from);
+        Place::of(asked, "overlay.toml")
+    })
+}
+
 pub fn path() -> &'static std::path::Path {
     #[cfg(all(test, feature = "menu-captures"))]
     if let Some(file) = CAPTURE_PROFILE.get() {
         return file;
     }
-    static FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    static FELL_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    FILE.get_or_init(|| {
-        let asked = std::env::var_os("COROQ_SETTINGS")
-            .filter(|p| !p.is_empty())
-            .map_or_else(|| editor::path().with_file_name("overlay.toml"), PathBuf::from);
-        editor::usable_or_fallback(asked, "overlay.toml", &FELL_BACK)
-    })
+    &place().used
+}
+
+pub(super) fn refused_file() -> Option<&'static std::path::Path> {
+    place().refused()
 }
 
 fn read() -> io::Result<String> {
@@ -39,9 +47,10 @@ fn read() -> io::Result<String> {
 }
 
 fn load() -> Profile {
-    let time = stamp();
-    let text = read().unwrap_or_else(|e| {
-        tracing::warn!("settings: {} not read ({e}): the panel's and the keys' defaults", path().display());
+    let mut time = stamp();
+    let text = editor::patiently(editor::EDIT_RETRIES, read).unwrap_or_else(|e| {
+        tracing::warn!("settings: {} not read ({e}): the panel's and the keys' defaults until it can be", path().display());
+        time = None;
         String::new()
     });
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).noted(Instant::now(), time);
@@ -165,7 +174,7 @@ pub fn edit(change: impl FnOnce(&mut Profile)) -> io::Result<()> {
     let mut active = PROFILE.lock().unwrap_or_else(|e| e.into_inner());
     let path = path();
     let _lock = super::write_lock::hold(path);
-    let old = match std::fs::read_to_string(path) {
+    let old = match editor::patiently(editor::EDIT_RETRIES, || std::fs::read_to_string(path)) {
         Ok(s) => Some(s),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),

@@ -12,6 +12,8 @@ mod search;
 mod since;
 mod staged;
 #[cfg(test)]
+mod start_tests;
+#[cfg(test)]
 mod tests;
 mod view;
 
@@ -237,6 +239,7 @@ fn open(s: &mut State, pointer: Option<(f32, f32)>) {
         nav::expand_all(s);
     }
     nav::settle(s);
+    pick::kept_apart(s, editor::refused_file().or_else(profile::refused_file));
     tracing::info!("settings menu: opened");
 }
 

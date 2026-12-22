@@ -704,6 +704,7 @@
   "ui.help.texture": "Każdy poziom niżej oszczędza VRAM.",
   "ui.blend_missing": "To wyjście obsługuje tylko nieprzezroczysty panel.",
   "ui.show_perf": "Panel wydajności",
+  "menu.file_apart": "Nie można zapisać pliku {0}: twoje wybory są przechowywane osobno, a launcher przejmie je po grze.",
   "menu.file_refused": "Nie można zapisać pliku {0}: zmiana nie jest zachowana.",
   "menu.page.sound": "Dźwięk",
   "audio.device": "Urządzenie wyjściowe",

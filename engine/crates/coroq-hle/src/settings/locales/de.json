@@ -704,6 +704,7 @@
   "ui.help.texture": "Jede Stufe weniger spart Grafikspeicher.",
   "ui.blend_missing": "Diese Ausgabe unterstützt nur deckende Anzeigen.",
   "ui.show_perf": "Leistungsanzeige",
+  "menu.file_apart": "{0} kann nicht geschrieben werden: Ihre Auswahl wird getrennt aufbewahrt, und der Launcher übernimmt sie nach dem Spiel.",
   "menu.file_refused": "{0} kann nicht geschrieben werden: die Änderung wird nicht gespeichert.",
   "menu.page.sound": "Ton",
   "audio.device": "Audioausgabe",

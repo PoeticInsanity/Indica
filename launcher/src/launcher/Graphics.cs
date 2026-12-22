@@ -567,7 +567,7 @@ internal sealed partial class GraphicsSettings {
     }
     const int ReadTries = 5, ReadPause = 25;
     static bool Gone(Exception e) { return e is FileNotFoundException || e is DirectoryNotFoundException; }
-    static string ReadShared(string file) {
+    internal static string ReadShared(string file) {
         for (int attempt = 1; ; attempt++) {
             try {
                 using (var stream = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
@@ -655,32 +655,6 @@ internal sealed partial class GraphicsSettings {
         ConsoleRequest = null;
         if (!ReadOnly) Save(home,"launcher");
         return changed;
-    }
-    internal static bool ImportFallback(string home,string data) {
-        if (String.IsNullOrEmpty(data)) return false;
-        string from = Path.Combine(data,FileName), to = PathIn(home);
-        try {
-            if (!File.Exists(from) || String.Equals(Path.GetFullPath(from),Path.GetFullPath(to),StringComparison.OrdinalIgnoreCase)) return false;
-            if (File.Exists(to) && File.GetLastWriteTimeUtc(from) <= File.GetLastWriteTimeUtc(to)) return false;
-        } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || Diagnostics.Unavailable(e)) return false; throw; }
-        var fallback = LoadFile(from);
-        if (!fallback.Exists || fallback.ReadOnly) return false;
-        using (SettingsWriteLock.Hold(FileName)) return TakeFallback(fallback,to);
-    }
-    static bool TakeFallback(GraphicsSettings fallback,string to) {
-        var current = LoadFile(to);
-        if (current.ReadOnly) return false;
-        var merged = current.Exists ? new Dictionary<string,object>(current.raw) : new Dictionary<string,object>();
-        foreach (var pair in fallback.raw) merged[pair.Key] = pair.Value;
-        merged["format"] = Format; merged["version"] = Version;
-        merged["updated_by"] = "launcher"; merged["updated_at"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
-        try {
-            Files.WriteAtomic(to,Files.Json.Serialize(merged));
-        } catch (Exception e) {
-            if (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) return false;
-            throw;
-        }
-        return true;
     }
     internal static GraphicsSettings Ensure(string home,string language,Tuning t = null) {
         var s = Load(home);
