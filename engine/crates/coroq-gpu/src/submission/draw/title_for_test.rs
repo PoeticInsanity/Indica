@@ -15,7 +15,14 @@ use crate::submission::descriptor::{self as title, View, stage};
 use crate::textures::resource::{PAGEABLE_IIDS, placed_desc_key};
 use crate::textures::{events, mips};
 
+pub(super) mod ledger;
+
 pub(super) const CHILD: &str = "COROQ_TEST_FROM_STAGED_CHILD";
+
+pub(super) fn on_warp() {
+    crate::host::install_warp();
+    ledger::keep();
+}
 
 pub(super) fn is_the_child() -> bool {
     std::env::var_os(CHILD).is_some()
@@ -314,6 +321,10 @@ pub(super) fn shown_as(view: Option<&View>) -> ResourceType {
     }
 }
 
+pub(super) fn is_streamed(view: Option<&View>) -> bool {
+    view.is_some_and(events::shows_handle)
+}
+
 impl Title {
     pub(super) fn new(seed: u64, slots: u32, objects: usize) -> (Self, Objects) {
         let mut dice = Dice(seed | 1);
@@ -479,6 +490,13 @@ impl Title {
             entries.push((at, shift, table, entry, shape));
         }
         Rc::new(BundlePlan::new(0, count, entries))
+    }
+
+    pub(super) fn streamed_now(&self, slot: u32) -> Option<(ledger::Written, u32, u64)> {
+        let record = title::staged_record(self.at(slot)).filter(|_| is_streamed(self.view(slot).as_ref()))?;
+        let host = title::heap(self.heap as This).host()?;
+        let (at, shift, address) = host.slot_for_test(stage::quick(&record)?.index);
+        Some((ledger::written(at)?, shift, address))
     }
 
     pub(super) fn carries_a_slot(&self, slot: u32) -> bool {

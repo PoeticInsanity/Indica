@@ -248,9 +248,13 @@ pub(crate) enum N {
     Singles,
     SingleStaged,
     StagedAsked,
+    BundlesKept,
+    BundlesAsked,
+    StagesKept,
+    StagesFound,
 }
 
-const COUNTER_COUNT: usize = N::StagedAsked as usize + 1;
+const COUNTER_COUNT: usize = N::StagesFound as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -362,7 +366,9 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
         "; {:.0} bundles of promoted views made, {:.0} of their entries copied from the staged view every list shares, \
          {:.0} raw over such a view's copy, {:.0} made by the list; {:.0} promoted views alone, {:.0} of them at their \
          staged slot without the list's maps; {:.0} of these staged views asked to be readable, the others still were \
-         (COROQ_BUNDLE_FROM_STAGED)",
+         (COROQ_BUNDLE_FROM_STAGED); bundles the list had already made: {:.0} with nothing to ask of their views, {:.0} \
+         whose views were asked for again; promoted bindings of a stage: {:.0} times bound again as the list had kept \
+         them, {:.0} times found afresh (COROQ_STREAMED_READY)",
         at(N::Bundles),
         at(N::BundleStaged),
         at(N::BundleRaw),
@@ -370,6 +376,10 @@ fn format_promoted(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::Singles),
         at(N::SingleStaged),
         at(N::StagedAsked),
+        at(N::BundlesKept),
+        at(N::BundlesAsked),
+        at(N::StagesKept),
+        at(N::StagesFound),
     )
 }
 

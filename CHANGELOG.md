@@ -91,6 +91,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The groups of textures and buffers a shader reads from the game's tables are copied at once
   from the descriptors every command list shares, where each list found, checked and described them again
   (`COROQ_BUNDLE_FROM_STAGED=0`).
+- **Engine and performance:** A command list asks once whether a streamed texture its shaders read is ready, no longer at
+  every draw: some 38,000 times per frame downtown, for about 130 textures (`COROQ_STREAMED_READY=0`).
 
 ### Removed
 

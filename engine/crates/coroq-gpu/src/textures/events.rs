@@ -110,6 +110,10 @@ fn address(desc: &[u32; 16]) -> u64 {
     u64::from(desc[10]) | u64::from(desc[11]) << 32
 }
 
+pub(crate) fn shows_handle(view: &View) -> bool {
+    matches!(view, View::Placed(false, r, d) if r[0] != DIMENSION_BUFFER && crate::textures::mips::is_handle(address(d)))
+}
+
 pub(crate) fn takes(view: &View) -> bool {
     matches!(view, View::Placed(false, r, d) if r[0] != DIMENSION_BUFFER
         && (crate::textures::mips::is_handle(address(d)) || crate::textures::resource::object_at(address(d)).is_none()))

@@ -15,7 +15,7 @@ const NUMBER: GUID = GUID::from_u128(0x5b1f_38a2_77c4_4d0e_9a53_2f6e_81b0_c94d);
 const END: GUID = GUID::from_u128(0x5b1f_38a2_77c4_4d0e_9a53_2f6e_81b0_c94e);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Written {
+pub(in crate::submission::draw) enum Written {
     Constant(u64, u32),
     Read(u64, Option<[u32; 10]>),
     Write(u64, u64, Option<[u32; 10]>),
@@ -34,7 +34,7 @@ impl Written {
         }
     }
 
-    pub(super) fn stands(self) -> bool {
+    pub(in crate::submission::draw) fn stands(self) -> bool {
         let gone = GONE.lock().unwrap();
         self.objects().iter().all(|object| !gone.contains(object))
     }
@@ -92,7 +92,7 @@ fn number(object: *mut c_void) -> u64 {
     held
 }
 
-pub(super) fn ended() -> usize {
+pub(in crate::submission::draw) fn ended() -> usize {
     GONE.lock().unwrap().len()
 }
 
@@ -220,7 +220,7 @@ unsafe extern "system" fn copy_simple(
     unsafe { (real().CopyDescriptorsSimple)(this, count, to, from, kind) }
 }
 
-pub(super) fn keep() {
+pub(in crate::submission::draw) fn keep() {
     let device = &crate::host::made().expect("WARP").device;
     unsafe {
         let calls = *device.as_raw().cast::<*mut ID3D12Device_Vtbl>();
@@ -237,6 +237,6 @@ pub(super) fn keep() {
     }
 }
 
-pub(super) fn written(at: usize) -> Option<Written> {
+pub(in crate::submission::draw) fn written(at: usize) -> Option<Written> {
     WRITTEN.lock().unwrap().get(&at).copied()
 }

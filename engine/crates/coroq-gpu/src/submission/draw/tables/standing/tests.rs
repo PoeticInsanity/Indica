@@ -1,0 +1,412 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::time::Instant;
+
+use windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DIMENSION_BUFFER;
+
+use super::super::super::entries::staged_memo::StagedScope;
+use super::super::super::readable::STREAMED_ASKED_AGAIN;
+use super::super::super::title_for_test::*;
+use super::super::*;
+use super::*;
+use crate::submission::descriptor::{self as title, stage};
+use crate::submission::tablefill::{CBV, SRV, UAV, counted_for_test, filled, persistent_tables};
+
+const ROOTS: u8 = 6;
+const KEPT: u32 = 3;
+
+struct Layout {
+    at: u64,
+    entries: Vec<(u32, ResourceType)>,
+}
+
+impl Layout {
+    fn of(title: &Title, dice: &mut Dice, first: u32) -> Self {
+        let count = 16 + dice.below(40);
+        let mut classes = [const { Vec::new() }; 3];
+        for k in (0..count).filter(|_| !dice.one_in(8)) {
+            let class = match title.view(first + k) {
+                Some(View::Constant(..)) => CBV,
+                view if shown_as(view.as_ref()) == ResourceType::Uav => UAV,
+                _ => SRV,
+            };
+            classes[class as usize].push(k);
+        }
+        let [reads, writes, constants] = classes.each_ref().map(|class| class.len() as u32);
+        let mut words = vec![0, 0, count | reads << 24, writes << 8 | constants << 24, 0, 0];
+        words.extend(classes.iter().flatten().map(|k| k << 16));
+        let kinds = [ResourceType::Srv, ResourceType::Uav, ResourceType::Cbv];
+        let entries = classes.iter().zip(kinds).flat_map(|(class, kind)| class.iter().map(move |&k| (k, kind))).collect();
+        Layout { at: Box::leak(words.into_boxed_slice()).as_ptr() as u64, entries }
+    }
+}
+
+fn keep_some_tables(title: &Title, dice: &mut Dice) -> Vec<(u32, Layout)> {
+    let tables: Vec<_> = (0..KEPT).map(|k| 2 * k + 1).map(|first| (first, Layout::of(title, dice, first))).collect();
+    let objects: Vec<usize> =
+        tables.iter().map(|(first, layout)| Box::leak(Box::new([layout.at, title.at(*first)])).as_ptr() as usize).collect();
+    let made = Box::leak(Box::new(1u8));
+    persistent_tables(objects.leak().as_ptr() as usize, KEPT as usize, std::ptr::from_ref(made) as usize, 0, 8);
+    tables
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bound {
+    first: u32,
+    layout: Option<usize>,
+}
+
+struct Named {
+    named: Vec<Option<ResourceType>>,
+    bits: Vec<u64>,
+    picks: Vec<u32>,
+}
+
+impl Named {
+    fn some(dice: &mut Dice, entries: &[(u32, ResourceType)]) -> Self {
+        let reach = entries.iter().map(|&(k, _)| k + 1).max().unwrap_or(0) as usize;
+        let mut some = Named { named: vec![None; reach], bits: vec![0; reach.div_ceil(64)], picks: Vec::new() };
+        for &(k, kind) in entries {
+            if dice.one_in(3) {
+                some.named[k as usize] = Some(kind);
+                some.bits[k as usize / 64] |= 1 << (k % 64);
+            } else if dice.one_in(8) {
+                some.picks.push(k);
+            }
+        }
+        some.picks.sort_unstable();
+        some
+    }
+
+    fn reads(&self) -> Reads<'_> {
+        Reads { named: &self.named, bits: &self.bits, picks: &self.picks }
+    }
+}
+
+type Shown = (Option<(ledger::Written, u32, u64)>, u32);
+
+struct Side {
+    state: State,
+    list: HostList,
+    asks_again: bool,
+    worked: u64,
+    in_place: u64,
+    given: Vec<(usize, ledger::Written)>,
+}
+
+impl Side {
+    fn new(title: &Title, asks_again: bool) -> Self {
+        let list = crate::host::made().expect("a device").new_list().expect("a list");
+        let mut state = State::default();
+        state.set_heaps(&[title.heap as This]);
+        Side { state, list, asks_again, worked: 0, in_place: 0, given: Vec::new() }
+    }
+
+    fn set_table(&mut self, title: &Title, root: u8, table: u64, layout: Option<u64>) {
+        if let Some(layout) = layout {
+            filled(table, layout);
+        }
+        self.state.set_table(false, root.into(), table);
+        let kept = matches!(self.state.table_slots[0][usize::from(root)].described, Described::Persistent(_));
+        assert!(kept == layout.is_none() && title::heap(title.heap as This).index(table).is_some());
+    }
+
+    fn bind(&mut self, title: &Title, root: u8, reads: Reads<'_>) -> At {
+        STREAMED_ASKED_AGAIN.set(self.asks_again);
+        let before = [N::WorkedEntries, N::Quick].map(counted_for_test);
+        let Side { state, list, .. } = self;
+        let heap = title::heap(title.heap as This);
+        let host = heap.host().expect("a view heap");
+        let heap_key = std::ptr::from_ref(heap) as usize;
+        let region = stage::region_in(&host.heap);
+        assert!(region.is_some());
+        let live = state.live.begin();
+        state.seen.begin(list, live);
+        let moved = stage::moved();
+        state.seen.refreshes_now(list);
+        state.seen.textures_now(list);
+        state.seen.objects_now();
+        let now = Counts {
+            moved,
+            buffers: state.seen.buffers_emptied,
+            textures: state.seen.textures_emptied,
+            objects: state.seen.objects_emptied,
+        };
+        state.staged_memo.sync_in(StagedScope::now(heap_key, list.id(), state.live.serial()), region);
+        state.staged_memo.observe_move(now.moved);
+        let SlotTable { table, described, .. } = state.table_slots[0][usize::from(root)];
+        let at = match described {
+            Described::Persistent(k) => At::Persistent(k),
+            _ => At::Slot(root),
+        };
+        let ground = state.ground(list, heap_key, described);
+        let quiet = state.built_at(false, at).is_none_or(|built| built.fills.quiet(list));
+        if !quiet || state.bind_in_place(false, at, ground, now, reads).is_none() {
+            let lent = state.lent.take().unwrap_or_default();
+            let mut built = std::mem::replace(state.built_mut(false, at), lent);
+            let source = (table, heap.index(table).expect("a table of the heap"), described);
+            state.scratch.starved = false;
+            let stood = state.stand::<true>(list, host, heap, heap_key, true, source, now, reads, &mut built);
+            if std::mem::take(&mut state.scratch.starved) {
+                built.ask_again();
+            }
+            state.lent = Some(std::mem::replace(state.built_mut(false, at), built));
+            stood.expect("a list of the table");
+        }
+        self.worked += counted_for_test(N::WorkedEntries) - before[0];
+        self.in_place += counted_for_test(N::Quick) - before[1];
+        at
+    }
+
+    fn word(&self, at: At, k: u32) -> u32 {
+        self.state.built_ref(false, at).words[k as usize]
+    }
+
+    fn shown(&mut self, title: &Title, word: u32) -> Shown {
+        const PLACE: u32 = coroq_shader::emit::CONSTANTS_IN_HEAP | coroq_shader::emit::BYTES_IN_HEAP;
+        if word & PLACE != 0 {
+            return (None, word);
+        }
+        let host = title::heap(title.heap as This).host().expect("a view heap");
+        let (at, shift, address) = host.slot_for_test(word);
+        let written = ledger::written(at).expect("a view written");
+        self.given.push((at, written));
+        (Some((written, shift, address)), 0)
+    }
+
+    fn end(&mut self) {
+        self.state.tables_done();
+        self.state.clear();
+        self.given.clear();
+    }
+}
+
+struct Pair {
+    sides: [Side; 2],
+    bound: [Bound; ROOTS as usize],
+    streamed: u64,
+}
+
+struct Tables {
+    title: Title,
+    layouts: Vec<Layout>,
+    kept: Vec<(u32, Layout)>,
+}
+
+impl Tables {
+    fn table_for(&self, dice: &mut Dice) -> Bound {
+        if dice.one_in(3) {
+            return Bound { first: self.kept[dice.below(KEPT) as usize].0, layout: None };
+        }
+        Bound { first: 2 * dice.below(TABLES / 2), layout: Some(dice.below(self.layouts.len() as u32) as usize) }
+    }
+
+    fn entries(&self, bound: Bound) -> &[(u32, ResourceType)] {
+        match bound.layout {
+            Some(k) => &self.layouts[k].entries,
+            None => &self.kept.iter().find(|(first, _)| *first == bound.first).expect("a kept table").1.entries,
+        }
+    }
+
+    fn pair(&self, dice: &mut Dice) -> Pair {
+        let bound = [0; ROOTS as usize].map(|_| self.table_for(dice));
+        let mut pair = Pair { sides: [true, false].map(|again| Side::new(&self.title, again)), bound, streamed: 0 };
+        self.fill(&mut pair, true);
+        pair
+    }
+
+    fn fill(&self, pair: &mut Pair, all: bool) {
+        for (root, bound) in (0..ROOTS).zip(pair.bound).filter(|(_, bound)| all || bound.layout.is_some()) {
+            for side in &mut pair.sides {
+                side.set_table(&self.title, root, self.title.at(bound.first), bound.layout.map(|k| self.layouts[k].at));
+            }
+        }
+    }
+
+    fn bind(&self, pair: &mut Pair, dice: &mut Dice, what: &str) {
+        let title = &self.title;
+        let root = dice.below(ROOTS.into()) as u8;
+        let bound = pair.bound[usize::from(root)];
+        let entries = self.entries(bound);
+        let named = Named::some(dice, entries);
+        let first = dice.below(2) as usize;
+        for k in [first, 1 - first] {
+            pair.sides[k].bind(title, root, named.reads());
+        }
+        for &(k, kind) in entries {
+            let handle = title.at(bound.first + k);
+            let view = title::view(handle);
+            let words = pair.sides.each_ref().map(|side| {
+                let slot = &side.state.table_slots[0][usize::from(root)];
+                side.word(if let Described::Persistent(i) = slot.described { At::Persistent(i) } else { At::Slot(root) }, k)
+            });
+            if matches!(view, Some(View::Constant(..))) {
+                continue;
+            }
+            let [asked, stays] = [0, 1].map(|n| pair.sides[n].shown(title, words[n]));
+            assert_eq!(asked, stays, "{what}: entry {k} ({kind:?}) of the table at {} differs: {view:?}", bound.first);
+            if let Some(now) = title.streamed_now(bound.first + k) {
+                let first = bound.first;
+                assert_eq!(
+                    stays.0,
+                    Some(now),
+                    "{what}: entry {k} of the table at {first} shows a texture that was replaced"
+                );
+                pair.streamed += 1;
+            }
+        }
+    }
+
+    fn compare(pair: &Pair, what: &str) {
+        let [asked, stays] = pair.sides.each_ref().map(|side| side.list.asked_for_test());
+        assert_eq!(asked, stays, "{what}: the two ways asked their lists for other work");
+        for side in &pair.sides {
+            let stands = side.given.iter().all(|&(at, was)| ledger::written(at) == Some(was) && was.stands());
+            assert!(stands, "{what}: a view a live list names is gone");
+        }
+    }
+
+    fn end(&self, pair: &mut Pair, dice: &mut Dice, what: &str) {
+        Self::compare(pair, what);
+        pair.sides.iter_mut().for_each(Side::end);
+        let counted = pair.sides.each_ref().map(|side| (side.worked, side.in_place));
+        let streamed = pair.streamed;
+        *pair = self.pair(dice);
+        pair.streamed = streamed;
+        for (side, counted) in pair.sides.iter_mut().zip(counted) {
+            (side.worked, side.in_place) = counted;
+        }
+    }
+
+    fn settle(&self) {
+        let mut side = Side::new(&self.title, true);
+        loop {
+            let before = stage::seq();
+            for (first, layout) in (0..TABLES).step_by(2).flat_map(|first| self.layouts.iter().map(move |l| (first, l.at))) {
+                side.set_table(&self.title, 0, self.title.at(first), Some(layout));
+                side.bind(&self.title, 0, Reads { named: &[], bits: &[], picks: &[] });
+            }
+            if stage::seq() == before {
+                break;
+            }
+        }
+        side.end();
+        stage::changed(0, u64::MAX);
+    }
+}
+
+#[test]
+fn a_table_list_that_asks_for_a_streamed_texture_once_shows_it_as_it_is_now() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_table_list_that_asks_for_a_streamed_texture_once_shows_it_as_it_is_now",
+            true,
+        );
+    }
+    on_warp();
+    let (title, mut objects) = Title::new(0x57A2_D146_0B5E_55ED, 96, 24);
+    let mut dice = Dice(0x3C6E_F372_FE94_F82B);
+    let kept = keep_some_tables(&title, &mut dice);
+    let layouts = (0..8).map(|k| Layout::of(&title, &mut dice, 2 * (k % 4))).collect();
+    let tables = Tables { title, layouts, kept };
+    tables.settle();
+    let mut pairs = [0; 3].map(|_| tables.pair(&mut dice));
+    let (mut exchanged, mut described) = (0, 0);
+    for step in 0..30_000 {
+        let what = format!("step {step}");
+        let k = dice.below(3) as usize;
+        match dice.below(100) {
+            0..=69 => tables.bind(&mut pairs[k], &mut dice, &what),
+            70..=74 => {
+                let root = dice.below(ROOTS.into()) as usize;
+                let same = pairs[k].bound[root].layout.is_some() && dice.one_in(2);
+                if !same {
+                    pairs[k].bound[root] = tables.table_for(&mut dice);
+                }
+                tables.fill(&mut pairs[k], true);
+            }
+            75..=82 => {
+                let (published, moved) = (stage::published(), stage::moved());
+                title.stream_some(&mut objects);
+                assert_ne!(stage::published(), published, "{what}: a texture was replaced and no list was told");
+                exchanged += u64::from(stage::moved() != moved);
+            }
+            83 => {
+                title.describe_some(&mut objects);
+                tables.settle();
+                title.describe_placed_again();
+                pairs.iter_mut().for_each(|pair| tables.fill(pair, false));
+                described += 1;
+            }
+            84..=88 => pairs[k].sides.iter().for_each(|side| side.list.defer(|| {})),
+            89..=92 => {
+                let (object, desc) = dice.of(&objects.all);
+                if desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER {
+                    let state = dice.of(&[0x4, 0x400, 0x800]);
+                    pairs[k].sides.iter().for_each(|side| crate::submission::list::uses(&side.list, object as This, state));
+                }
+            }
+            93..=95 => {
+                crate::submission::frame::begun_for_test(if dice.one_in(6) { 40 } else { 1 });
+                stage::sweep();
+            }
+            96 | 97 => title.tell_a_change(&mut objects),
+            _ => tables.end(&mut pairs[k], &mut dice, &what),
+        }
+    }
+    pairs.iter().for_each(|pair| Tables::compare(pair, "the end"));
+    let sum = |of: fn(&Side) -> u64| [0, 1].map(|k| pairs.iter().map(|pair| of(&pair.sides[k])).sum::<u64>());
+    let (worked, in_place) = (sum(|side| side.worked), sum(|side| side.in_place));
+    let streamed: u64 = pairs.iter().map(|pair| pair.streamed).sum();
+    println!(
+        "entries of standing lists asked for again {worked:?}, binds read in place {in_place:?} (asked at every bind, once \
+         by each list); {streamed} entries of streamed textures compared with what a bind finds now, {exchanged} textures \
+         replaced under a list's words, {described} descriptions, {} host objects ended",
+        ledger::ended()
+    );
+    assert!(streamed > 0 && exchanged > 0 && ledger::ended() > 0);
+    assert!(worked[1] < worked[0] && in_place[1] > in_place[0]);
+    pairs.iter_mut().for_each(|pair| pair.sides.iter_mut().for_each(Side::end));
+}
+
+#[test]
+#[ignore = "a measure, on the card's own driver"]
+fn what_a_bind_of_a_standing_list_costs_each_way() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_a_bind_of_a_standing_list_costs_each_way", false);
+    }
+    const BINDS: usize = 200;
+    let (title, _objects) = Title::new(0x0F0F_1234_ABCD_9876, 1024, 200);
+    let mut dice = Dice(0x1357_9BDF_0246_8ACE);
+    let layouts = vec![Layout::of(&title, &mut dice, 0)];
+    let entries: Vec<_> = layouts[0].entries.iter().copied().filter(|&(k, _)| is_streamed(title.view(k).as_ref())).collect();
+    let tables = Tables { title, layouts, kept: Vec::new() };
+    tables.settle();
+    let named: Vec<Named> = (0..BINDS).map(|_| Named::some(&mut dice, &entries)).collect();
+    let asked = named.iter().map(|n| n.named.iter().flatten().count() + n.picks.len()).sum::<usize>() as f64 / BINDS as f64;
+    let mut times = [const { Vec::new() }; 2];
+    for round in 0..400 {
+        for way in [round % 2, 1 - round % 2] {
+            let mut side = Side::new(&title, way == 0);
+            side.set_table(&title, 0, title.at(0), Some(tables.layouts[0].at));
+            side.bind(&title, 0, Reads { named: &[], bits: &[], picks: &[] });
+            let started = Instant::now();
+            for named in &named {
+                side.bind(&title, 0, named.reads());
+            }
+            times[way].push(started.elapsed().as_nanos() as f64 / BINDS as f64);
+            side.end();
+        }
+        crate::submission::frame::begun_for_test(1);
+    }
+    let [again, once] = times.map(|mut times| {
+        times.sort_unstable_by(f64::total_cmp);
+        times[times.len() / 2]
+    });
+    println!(
+        "a bind of a standing list whose stage reads {asked:.1} streamed textures: {again:.0} ns when they are asked for at \
+         every bind, {once:.0} ns when once by each list"
+    );
+}

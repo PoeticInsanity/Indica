@@ -39,7 +39,7 @@ impl Readiness {
             Lasts::List => Readiness::Held { writes: false },
             Lasts::Opening => Readiness::Object,
             Lasts::Counts if !taken.look().texture => Readiness::Read,
-            Lasts::Counts if crate::submission::descriptor::stage::of_nothing(taken.view()) => Readiness::Any,
+            Lasts::Counts if asks_nothing(taken.view()) => Readiness::Any,
             Lasts::Counts => {
                 let copy = taken.texture()?.side.copy.as_ref()?;
                 Readiness::Texture(std::sync::Arc::as_ptr(copy) as usize)
@@ -63,6 +63,35 @@ fn own_writes_only() -> bool {
         );
         on
     })
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static STREAMED_ASKED_AGAIN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn streamed_stay_ready() -> bool {
+    #[cfg(test)]
+    if STREAMED_ASKED_AGAIN.get() {
+        return false;
+    }
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let followed = crate::textures::mips::timing::tracking();
+        let on = !followed && std::env::var("COROQ_STREAMED_READY").as_deref().map(str::trim) != Ok("0");
+        tracing::info!(
+            on,
+            followed,
+            "draws: a view of a streamed texture, for which a list has nothing to make ready, {} (COROQ_STREAMED_READY)",
+            if on { "is asked for once by each list" } else { "is asked for again at every bind" }
+        );
+        on
+    })
+}
+
+fn asks_nothing(view: &View) -> bool {
+    crate::submission::descriptor::stage::of_nothing(view)
+        || crate::textures::events::shows_handle(view) && streamed_stay_ready()
 }
 
 pub(super) fn answer_validity(steady: Option<Readiness>) -> Lasts {
@@ -169,7 +198,7 @@ fn readable_as(
     #[cfg(feature = "diagnostics")]
     let mut found = drawstat::OTHER;
     const UNORDERED_ACCESS: u32 = 0x8;
-    if crate::submission::descriptor::stage::of_nothing(view) {
+    if asks_nothing(view) {
         #[cfg(feature = "diagnostics")]
         drawstat::add(found, 1);
         return Some(Readiness::Any);

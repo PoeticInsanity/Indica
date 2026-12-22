@@ -1257,10 +1257,12 @@ impl State {
             self.promoted.bundle_records.sync(scope);
             match self.promoted.bundle_records.lookup(idx, bundle.id, records, proofs, |texture| still_ready(list, texture)) {
                 Some(BundleHit::Whole(first, shifts)) if !uav => {
+                    tablefill::add(N::BundlesKept, 1);
                     *shifts_out |= shifts;
                     return Some(first);
                 }
                 Some(BundleHit::Whole(first, shifts) | BundleHit::Views(first, shifts)) => {
+                    tablefill::add(N::BundlesAsked, 1);
                     let ready = self.bundle_views_ready(list, records, kind);
                     if !ready || uav {
                         *steady_out = false;

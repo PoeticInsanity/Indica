@@ -8,6 +8,7 @@ use coroq_shader::ResourceType;
 use crate::device::object::This;
 use crate::host::{FastMap, HostList};
 use crate::pipeline::host::Stage;
+use crate::submission::tablefill::{self, N};
 
 use super::State;
 use super::roots::Arg;
@@ -270,6 +271,7 @@ impl State {
                 pending = Some(PendingStage::new(epoch, tables, count));
             }
         }
+        tablefill::add(if replayed { N::StagesKept } else { N::StagesFound }, 1);
         if !replayed {
             let Some(resolved) = self.resolve_promoted(list, stage, compute, ctx, (refresh_key, stage_seq), &mut pending)
             else {

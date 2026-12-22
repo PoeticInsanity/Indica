@@ -11,6 +11,9 @@ use super::{At, Built, Counts, LASTS_SHIFT, Lasts, OWED, Pending, Reads, entry_k
 use crate::host::HostList;
 use crate::submission::tablefill::{self, Described, N};
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Ground {
     pub(super) part: u64,
