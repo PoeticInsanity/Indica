@@ -96,6 +96,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   sends to its asynchronous queue run on the card's own compute queue, beside the graphics queue. Before, nearly all of
   them went back to a graphics queue, one at a time. A step that needs the graphics queue goes there and comes back, in
   the game's order, and the log counts those steps. A card without such a queue keeps the graphics one.
+- **Engine and performance:** With `COROQ_CARD_TIMES=1`, the log says how many entries of the tables' lists no shader had
+  read when their list was given up for another.
 - **Engine and performance:** `COROQ_DRIVER_TRAINING=1`, off by default and still being measured: a graphics driver can
   watch the game's shaders while they run and make faster versions of them on the processor. NVIDIA's stops by itself
   where it fears for the frame rate. With this switch, Direct3D asks the driver to keep going until it has done, except

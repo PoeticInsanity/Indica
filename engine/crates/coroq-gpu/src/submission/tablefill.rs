@@ -280,9 +280,11 @@ pub(crate) enum N {
     Shifted,
     ShiftedApart,
     RoomAsked,
+    LeftEntries,
+    LeftUnread,
 }
 
-const COUNTER_COUNT: usize = N::RoomAsked as usize + 1;
+const COUNTER_COUNT: usize = N::LeftUnread as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -297,12 +299,17 @@ thread_local! {
 
 const FLUSH_EVERY: u32 = 256;
 
+#[inline]
+pub(crate) fn counting() -> bool {
+    cfg!(feature = "diagnostics") || crate::diag::card_time::times()
+}
+
 pub(crate) fn add(n: N, by: u64) {
     if matches!(n, N::Dropped | N::OddLayouts | N::Reshaped) {
         GLOBAL_COUNTS[n as usize].fetch_add(by, Relaxed);
         return;
     }
-    if !(cfg!(feature = "diagnostics") || crate::diag::card_time::times()) {
+    if !counting() {
         return;
     }
     THREAD_COUNTS.with(|l| {
@@ -355,7 +362,7 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
          filled constants written since; {:.0} lists written with a shifted raw view among theirs, {:.0} copied at a \
          bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
-         (COROQ_TABLE_LISTS_ROOM){}{}",
+         (COROQ_TABLE_LISTS_ROOM); {:.0} entries of lists given up for another, {:.0} of them read by no stage{}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -388,6 +395,8 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::Shifted),
         at(N::ShiftedApart),
         at(N::RoomAsked),
+        at(N::LeftEntries),
+        at(N::LeftUnread),
         format_promoted(v),
         format_carry_check(v),
     )

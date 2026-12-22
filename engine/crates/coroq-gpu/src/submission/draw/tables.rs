@@ -67,6 +67,7 @@ pub(super) struct Built {
     found: Vec<u64>,
     shaped: u64,
     fills: fills::Fills,
+    asked: Vec<u64>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -487,6 +488,9 @@ impl State {
                 stood?
             };
             table_time.end(if standing { Cause::Standing } else { Cause::Build });
+            if crate::submission::tablefill::counting() {
+                self.built_mut(compute, at).note_reads(reads);
+            }
             let replacement_time = Timer::start();
             let reach = (table_plan.named.len() as u32).max(picks.last().map_or(0, |&k| k + 1));
             if !table_plan.direct.is_empty() {
@@ -742,6 +746,9 @@ impl State {
         let title = |k: u32| (k < in_heap).then_some(first + k);
         let handle = |k: u32| table + u64::from(k) * 32;
         if !stands {
+            if tablefill::counting() && (built.made || built.prior) {
+                built.count_left();
+            }
             built.shaped = built.shaped.wrapping_add(1);
             let layout = match described {
                 Described::Transient(layout) => layout,
@@ -1374,11 +1381,31 @@ impl Built {
         self.before = Vec::new();
         self.before_bytes = Vec::new();
         self.found = Vec::new();
+        self.asked = Vec::new();
         self.fills.let_room_go();
     }
 
     fn owes(&self, k: u32) -> bool {
         self.owing.get(k as usize / 64).is_some_and(|w| w & 1 << (k % 64) != 0)
+    }
+
+    fn note_reads(&mut self, reads: Reads<'_>) {
+        self.asked.resize(self.words.len().div_ceil(64), 0);
+        self.asked.iter_mut().zip(reads.bits).for_each(|(asked, named)| *asked |= named);
+        for &k in reads.picks {
+            if let Some(asked) = self.asked.get_mut(k as usize / 64) {
+                *asked |= 1 << (k % 64);
+            }
+        }
+    }
+
+    fn count_left(&mut self) {
+        use crate::submission::tablefill::{INDEX, N, add};
+        let read = |e: &&u32| self.asked.get((*e & INDEX) as usize / 64).is_some_and(|w| w & 1 << (*e & INDEX) % 64 != 0);
+        let unread = self.entries.len() - self.entries.iter().filter(read).count();
+        add(N::LeftEntries, self.entries.len() as u64);
+        add(N::LeftUnread, unread as u64);
+        self.asked.clear();
     }
 }
 
