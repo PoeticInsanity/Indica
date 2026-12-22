@@ -303,6 +303,13 @@ pub(super) fn wait(host: &Host, on: &ID3D12CommandQueue, fence: &ID3D12Fence, va
     put(host, Call::Wait { on: on.clone(), fence: fence.clone(), value, failed });
 }
 
+#[cfg(test)]
+impl Host {
+    pub(crate) fn hold_queue(&self, queue: usize, gate: &ID3D12Fence, value: u64) {
+        wait(self, &self.queues[queue], gate, value, "a host queue could not be told to wait for the test's gate");
+    }
+}
+
 fn line_up(call: Call) {
     started();
     frame_chain::wakes(frame_chain::key::LINED);

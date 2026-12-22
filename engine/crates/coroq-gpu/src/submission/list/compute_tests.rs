@@ -10,7 +10,8 @@ use windows::core::{Interface, PCSTR};
 
 use super::*;
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
-use crate::submission::queue::host_queues::COMPUTE;
+use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
+use crate::submission::queue::waits_given_to_the_card;
 use crate::textures::resource;
 
 const COMPUTE_KIND: u32 = 2;
@@ -236,6 +237,7 @@ fn reached(fence: This, value: u64, what: &str) {
 
 fn queues_that_wait_for_each_other() {
     const FRAMES: u64 = 60;
+    const HELD: u64 = 2;
     static MARKS: [std::sync::atomic::AtomicU32; 2] = [const { std::sync::atomic::AtomicU32::new(0) }; 2];
     let (graphics, compute) = (TitleQueue::new(0), TitleQueue::new(COMPUTE_KIND));
     let [drawn, computed, ended] = std::array::from_fn(|_| {
@@ -247,7 +249,15 @@ fn queues_that_wait_for_each_other() {
     let (mut draws, mut dispatches) = (Frames::new(0, 12), Frames::new(COMPUTE_KIND, 4));
     let shared = texture(R32_UINT, UNORDERED, 0);
     let target = texture(R32_UINT, UNORDERED | TARGET, 0);
+    let host = crate::host::host().expect("the host");
+    let gate: ID3D12Fence = unsafe { host.device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("a gate");
+    let mut before = 0;
     for frame in 1..=FRAMES {
+        let turn = (frame - 1) % (2 * HELD);
+        if turn == 0 {
+            before = waits_given_to_the_card();
+            host.hold_queue(GRAPHICS, &gate, frame);
+        }
         let first = draws.record(|list| {
             write32(list, MARKS[0].as_ptr() as u64, frame as u32, 0, 0);
             moves(list, &[entry(shared, [0, 3], [ACCESS_COMMON, ACCESS_UAV])]);
@@ -271,13 +281,16 @@ fn queues_that_wait_for_each_other() {
         let last = draws.record(|list| moves(list, &[entry(shared, [0, 1], [ACCESS_COMMON, ACCESS_READ]), entry(shared, [1, 0], [ACCESS_READ, ACCESS_COMMON])]));
         graphics.execute(&[last]);
         graphics.signal(ended, frame);
+        if turn == HELD - 1 {
+            let given = waits_given_to_the_card() - before;
+            assert_eq!(given, 2 * HELD, "waits given to the card while nothing they wait for can end, up to frame {frame}");
+            unsafe { gate.Signal(frame) }.expect("the gate opens");
+        }
         reached(ended, frame.saturating_sub(2), "the frame two before");
     }
     reached(ended, FRAMES, "the last frame");
     let marks = MARKS.each_ref().map(|mark| mark.load(std::sync::atomic::Ordering::Acquire));
     assert_eq!(marks, [FRAMES as u32; 2], "what the lists write behind their work");
-    let on_card = crate::submission::queue::waits_given_to_the_card();
-    assert!(on_card >= FRAMES, "{on_card} waits of {} went to the card", 2 * FRAMES);
     let said = std::mem::take(&mut *SAID.lock().unwrap_or_else(|e| e.into_inner()));
     assert!(said.is_empty(), "queues that wait for each other:\n{}", said.join("\n"));
 }
