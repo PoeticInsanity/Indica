@@ -20,7 +20,7 @@ pub enum Key<'a> {
 
 pub fn key(path: &str) -> Key<'_> {
     match path {
-        "format" | "version" | "updated_at" | "updated_by" | "recommended" | "frame_generation_unlock"
+        "format" | "version" | "updated_at" | "updated_by" | "recommended" | "preset" | "frame_generation_unlock"
         | "frame_generation_pause" => Key::Meta,
         "language" | "display.mode" | "display.aspect" | "audio.device" | "audio.device_name" | "audio.channels"
         | "audio.volume" | "audio.mute_unfocused" | "audio.latency" => Key::Live,

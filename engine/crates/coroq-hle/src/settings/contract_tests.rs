@@ -165,3 +165,123 @@ fn every_name_of_the_table_is_written_in_every_language() {
     }
     labelled("menu.mixed");
 }
+
+fn accepts(contract: &Value, key: &str, value: &Value) -> bool {
+    if value.is_null() || value == "card" && contract["presets"]["card"].get(key).is_some() {
+        return true;
+    }
+    let rule = &contract["keys"][key];
+    match rule["type"].as_str() {
+        Some("word") => words(&rule["values"]).contains(&value.as_str().unwrap_or_default()),
+        Some("bool") => value.is_boolean(),
+        Some("integer" | "number") => {
+            let Some(number) = value.as_f64() else { return false };
+            match rule["values"].as_array() {
+                Some(list) => list.contains(value),
+                None => rule["automatic"] == *value || (rule["least"].as_f64().unwrap()..=rule["most"].as_f64().unwrap()).contains(&number),
+            }
+        }
+        _ => false,
+    }
+}
+
+fn check_block(contract: &Value, preset: &str, block: &Value) {
+    for (key, value) in object(block) {
+        match key.as_str() {
+            "title_settings" => {
+                for (key, value) in object(value) {
+                    assert!(game(key).is_some(), "{preset}: the game has no {key}");
+                    assert!(value.is_null() || offers(key, value.as_str().unwrap()), "{preset}: {key} has no {value}");
+                }
+            }
+            "display" => {
+                for (key, value) in object(value) {
+                    let key = format!("display.{key}");
+                    assert!(accepts(contract, &key, value), "{preset}: {key} takes no {value}");
+                }
+            }
+            _ => assert!(accepts(contract, key, value), "{preset}: {key} takes no {value}"),
+        }
+    }
+}
+
+#[test]
+fn presets_write_values_the_settings_take() {
+    let contract = contract();
+    let presets = &contract["presets"];
+    let mut seen: Vec<&str> = Vec::new();
+    for preset in presets["list"].as_array().unwrap() {
+        let id = preset["preset"].as_str().unwrap();
+        assert!(!seen.contains(&id), "two presets are called {id}");
+        if let Some(from) = preset["from"].as_str() {
+            assert!(seen.contains(&from), "{id} starts from {from}, a preset before it");
+        }
+        seen.push(id);
+        check_block(&contract, id, &preset["settings"]);
+        for case in preset["cases"].as_array().into_iter().flatten() {
+            check_block(&contract, id, &case["settings"]);
+            for condition in object(&case["when"]).keys() {
+                assert!(
+                    ["output_lines_up_to", "card_gib_under", "card_gib_over", "generates"].contains(&condition.as_str()),
+                    "{id}: {condition} is no condition"
+                );
+            }
+        }
+        for key in words(&preset["raises"]) {
+            let settings = &preset["settings"];
+            assert!(settings.get(key).or_else(|| settings["title_settings"].get(key)).is_some(), "{id} does not set {key}");
+        }
+        assert!(["console", "ps5pro"].contains(&id) || preset["settings"].get("frame_rate_cap").is_none(), "{id} limits the frame rate");
+    }
+    assert!(seen.starts_with(&["console", "balanced", "quality", "performance"]));
+}
+
+#[test]
+fn presets_hold_rows_of_the_table() {
+    let contract = contract();
+    let presets = &contract["presets"];
+    let held = words(&presets["groups"]);
+    let mut rows = BTreeSet::new();
+    let mut every = BTreeSet::new();
+    let mut names = BTreeSet::new();
+    for (_, group) in groups(&contract) {
+        let name = group["group"].as_str().unwrap();
+        names.insert(name);
+        every.extend(words(&group["rows"]));
+        if held.contains(&name) {
+            rows.extend(words(&group["rows"]));
+        }
+    }
+    for group in &held {
+        assert!(names.contains(group), "no group is called {group}");
+    }
+    for id in words(&presets["outside"]) {
+        assert!(rows.contains(id), "{id} is outside already");
+    }
+    for id in words(&presets["own"]) {
+        assert!(every.contains(id), "{id} has no row");
+    }
+    for key in object(&presets["card"]).keys() {
+        assert!(contract["keys"].get(key).is_some(), "{key} is no setting");
+    }
+    assert!(words(&contract["meta"]).contains(&presets["record"].as_str().unwrap()));
+}
+
+#[test]
+fn every_text_of_a_preset_is_written_in_every_language() {
+    let contract = contract();
+    for preset in contract["presets"]["list"].as_array().unwrap() {
+        for part in ["label", "note", "line", "plain", "help"] {
+            if let Some(key) = preset[part].as_str() {
+                labelled(key);
+                for hole in ["{0}", "{1}"] {
+                    let spoken = Lang::ALL.map(|lang| locale::text(lang, key).contains(hole));
+                    assert!(spoken.iter().all(|&has| has == spoken[0]), "{key}: {hole} is in some languages only");
+                }
+            }
+        }
+    }
+    for key in ["name", "none", "custom", "changed", "changed.one", "revert", "save", "undo"] {
+        labelled(&format!("preset.{key}"));
+    }
+}

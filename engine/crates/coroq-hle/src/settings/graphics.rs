@@ -1325,7 +1325,7 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     super::switches::take(&mut fields, skipped);
     for (key, v) in fields {
         match (key.as_str(), v) {
-            ("format" | "version" | "updated_at" | "updated_by" | "language" | "console_request" | "recommended", _) => {}
+            ("format" | "version" | "updated_at" | "updated_by" | "language" | "console_request" | "recommended" | "preset", _) => {}
             ("display", _) => {}
             ("audio", Value::Object(a)) => {
                 if launch {
