@@ -216,7 +216,7 @@
       "Le jeu garde ses cœurs de processeur pendant que les textures se chargent, surtout avec six cœurs ou moins.",
       "PC avec 16 Go de mémoire : le jeu ne croit plus la mémoire pleine quand Windows peut encore en donner. F9 ne le signale plus à tort, les textures gardées prêtes restent en mémoire, et les shaders reçoivent plus de processeur pendant le chargement.",
       "PC avec 24 Go de mémoire ou moins : le code des shaders quitte la mémoire une fois transmis à la carte graphique, soit environ 500 Mo dans les parties mesurées. Quand la mémoire manque, le cache de shaders du pilote la quitte aussi.",
-      "Les fichiers décompressés du jeu ne sont plus gardés sur le disque, où ils prenaient jusqu’à 8 Go : d’après nos mesures, ils n’accéléraient rien. La place est rendue au prochain lancement du jeu.",
+      "Les fichiers décompressés du jeu ne sont plus gardés sur le disque, où ils prenaient jusqu’à 8 Go : d’après nos mesures, ils n’accéléraient rien. La place est rendue au prochain lancement du jeu.",
       "Cartes NVIDIA : quand le pilote garde un gros cache de shaders, il l’ouvre au lancement du jeu et non plus en pleine partie. La fenêtre de démarrage l’indique.",
       "Quand la mise à l’échelle, la génération d’images ou DLSS 5 se met en pause, sa mémoire vidéo lui est gardée pour son retour.",
       "Quand la mémoire vidéo est pleine, Windows peut n’en sortir qu’une petite partie au lieu d’un gros bloc, et le jeu lui demande de la ramener dès qu’il y a de la place.",
