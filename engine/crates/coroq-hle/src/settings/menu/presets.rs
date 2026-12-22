@@ -233,6 +233,14 @@ fn effective(fields: &Fields, path: &str, pc: &Machine) -> Value {
     }
 }
 
+fn at_rest(path: &str) -> Value {
+    let key = &contract()["keys"][path];
+    match key.get("absent") {
+        Some(absent) if *absent != key["default"] => key["default"].clone(),
+        _ => Value::Null,
+    }
+}
+
 fn counted(path: &str) -> bool {
     let key = &contract()["keys"][path];
     key["effect"].as_str() != Some("kept") && key.get("companion").is_none()
@@ -298,7 +306,7 @@ fn taken_back(built: Built, now: &Fields, pc: &Machine) -> Fields {
     };
     let wrote = left.map(|left| block(left, now, pc)).unwrap_or_default();
     let still = |(path, value): &(String, Value)| now.get(path).is_some_and(|theirs| same(theirs, value));
-    wrote.into_iter().filter(still).map(|(path, _)| (path, Value::Null)).collect()
+    wrote.into_iter().filter(still).map(|(path, _)| (path.clone(), at_rest(&path))).collect()
 }
 
 fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
@@ -317,7 +325,8 @@ fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
     }
     if built.text("rest") == Some("default") {
         for path in scope(fields.keys(), false).into_iter().flatten() {
-            fields.entry(path).or_insert(Value::Null);
+            let rest = at_rest(&path);
+            fields.entry(path).or_insert(rest);
         }
     }
     for (path, value) in back {
@@ -337,11 +346,12 @@ fn written_own(own: &Own) -> Fields {
         .settings
         .iter()
         .filter(|(path, _)| !LEFT.contains(&path.as_str()) && !ELSEWHERE.contains(&path.as_str()))
-        .map(|(path, value)| (path.clone(), value.clone()))
+        .map(|(path, value)| (path.clone(), if value.is_null() { at_rest(path) } else { value.clone() }))
         .collect();
     for path in scope(fields.keys(), true).into_iter().flatten() {
         if !ELSEWHERE.contains(&path.as_str()) {
-            fields.entry(path).or_insert(Value::Null);
+            let rest = at_rest(&path);
+            fields.entry(path).or_insert(rest);
         }
     }
     fields
@@ -869,6 +879,24 @@ mod tests {
         let left = overlaid(&now, &written_own(&own));
         assert_eq!((left.get("title_settings.water_quality"), left.get("draw_distance")), (None, None));
         assert_eq!(left.get("upscaler"), Some(&json!("off")));
+    }
+
+    #[test]
+    fn a_preset_left_puts_the_latency_and_the_upscaler_back_to_their_defaults_and_not_to_off() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let balanced = picked("balanced", &fields(json!({ "reflex": "off" })), &pc);
+        assert_eq!(balanced.get("reflex"), Some(&json!("on")));
+        for id in ["quality", "performance"] {
+            let after = picked(id, &balanced, &pc);
+            assert_eq!(after.get("reflex"), Some(&json!("on")), "{id}");
+            assert_eq!(in_use_of(&after, &pc).changed, 0, "{id}");
+            let boosted = picked(id, &overlaid(&balanced, &fields(json!({ "reflex": "boost" }))), &pc);
+            assert_eq!(boosted.get("reflex"), Some(&json!("boost")), "{id}");
+        }
+        for settings in [json!({ "dlss_mode": "balanced" }), json!({ "dlss_mode": "balanced", "upscaler": null, "reflex": null })] {
+            let after = overlaid(&balanced, &written_own(&Own { name: "Mine".into(), settings: fields(settings) }));
+            assert_eq!((after.get("upscaler"), after.get("reflex")), (Some(&json!("auto")), Some(&json!("on"))));
+        }
     }
 
     #[test]

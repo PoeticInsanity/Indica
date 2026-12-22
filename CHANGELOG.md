@@ -24,6 +24,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   window. The launcher said 16:9 while the game filled a wide screen, and its reset button wrote it. Picture fit is
   always shown under it, as in F10.
 - **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
+- **Launcher and in-game menu:** Going from the Balanced preset to Quality or Performance no longer turns NVIDIA
+  Reflex off, nor does a preset of your own that does not mention it. The reset button of Upscaling brings the
+  automatic choice back instead of turning the upscaler off.
 
 ## [1.3.1] - 2026-12-22
 
