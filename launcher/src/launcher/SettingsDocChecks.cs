@@ -25,7 +25,7 @@ internal sealed partial class Shell {
         need(Mods.Guide(package,"en","settings") == null && Mods.Guide(null,"fr","settings") == null,"none in a build folder");
         File.WriteAllText(Path.Combine(inside,"settings.md"),"# Coroq settings files\n");
         need(Mods.Guide(package,"fr","settings") == Path.Combine(inside,"settings.md") && Mods.Guide(package,"en","settings") == Path.Combine(inside,"settings.md"),"English when the French is missing");
-        File.WriteAllText(Path.Combine(inside,"settings.fr.md"),"# Fichiers de réglages de Coroq\n");
+        File.WriteAllText(Path.Combine(inside,"settings.fr.md"),"# Fichiers de paramètres de Coroq\n");
         need(Mods.Guide(package,"fr","settings") == Path.Combine(inside,"settings.fr.md") && Mods.Guide(package,"de","settings") == Path.Combine(inside,"settings.md"),"French in French");
         need(Mods.Guide(package,"en") == null,"the mods guide is another file");
         Console.WriteLine("settingsDoc: every key of the contract in both pages of the guide, the guide found like the mods guide, English when a language has none");

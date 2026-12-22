@@ -31,7 +31,7 @@ Sauvegardes, caches et mods sont dans `%LOCALAPPDATA%\Coroq`.
 
 Paramètres › **Confidentialité** décide de ce qui est écrit :
 
-| Réglage | Effet |
+| Paramètre | Effet |
 | --- | --- |
 | **Journal de la partie** | garde les journaux des deux dernières parties, pour les rapports de plantage. Activé par défaut |
 | **Fenêtre du journal** | s'ouvre à chaque partie. Désactivé par défaut ; **Ouvrir** l'affiche tout de suite |
@@ -46,7 +46,7 @@ Paramètres › **Confidentialité** décide de ce qui est écrit :
 | **Résumé de ce PC** | **Copier** prend la version, la carte, son pilote, les vérifications et la dernière partie, à coller dans un message : ni chemin, ni nom |
 | **Diagnostic** | **Exporter…** enregistre tous les éléments ci-dessous dans un ZIP qui reste sur ce PC |
 
-**Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; réglages, sauvegardes et shaders restent.
+**Supprimer les journaux…** est dans Paramètres › **Shaders et stockage**, dans le menu de la ligne des journaux : les journaux et les rapports de plantage partent ; paramètres, sauvegardes et shaders restent.
 
 Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le diagnostic sans ouvrir la fenêtre.
 
@@ -55,7 +55,7 @@ Dans une invite de commandes, `Coroq.exe --dump-logs [dossier]` enregistre le di
 Les lignes du moteur, en direct pendant une partie, dans le thème et la langue du lanceur.
 
 - Chaque ligne : son heure locale, son niveau en couleur (Infos, Avertissements, Erreurs), sa source abrégée et son texte.
-- Par défaut, l'essentiel : préparation des shaders, mods et script hooks chargés, réglages appliqués, fenêtre et écran du jeu, avertissements et erreurs. **Détails techniques** ajoute les chiffres d'image de chaque seconde, chaque shader remplacé et le tableau de démarrage du moteur.
+- Par défaut, l'essentiel : préparation des shaders, mods et script hooks chargés, paramètres appliqués, fenêtre et écran du jeu, avertissements et erreurs. **Détails techniques** ajoute les chiffres d'image de chaque seconde, chaque shader remplacé et le tableau de démarrage du moteur.
 - Les filtres par niveau, la recherche (Ctrl+F), **Copier** (la sélection, sinon les lignes affichées), **Enregistrer…** (toutes les lignes, en texte), le dossier des journaux et **Suspendre le défilement**. Remonter dans la liste le suspend aussi.
 - Son en-tête dit où en est la partie : **Préparation des shaders** N / M, **Démarrage…**, **En jeu**, **Arrêté (code N)** avec la raison.
 - Hors partie, **Ouvrir** montre la dernière partie (`session.log`). **En jeu**, sur le bouton Jouer, l'ouvre en un clic.
@@ -132,7 +132,7 @@ Les mods qui provoquent des arrêts : [Mods](mods.fr.md).
 | **Journaux des shaders** | ce qui a été préparé, et les messages du moteur |
 | **Journal du lanceur** | démarrages du lanceur, sessions et profil moteur utilisé |
 | **Export du moniteur de performances** | le dernier CSV enregistré depuis le moniteur |
-| **Résumé du système** | GPU, pilote, Windows, mémoire, vérification du PC, réglages de Coroq et du jeu |
+| **Résumé du système** | GPU, pilote, Windows, mémoire, vérification du PC, paramètres de Coroq et du jeu |
 
 Depuis Aide, le journal du moteur, les journaux des shaders, le journal du lanceur et le résumé du système sont activés. Après un arrêt, et avec **Exporter…**, tout élément trouvé est activé.
 

@@ -1,6 +1,6 @@
-# Réglages rapides
+# Paramètres rapides
 
-`Docs / Menu en jeu (F10) / Réglages rapides`
+`Docs / Menu en jeu (F10) / Paramètres rapides`
 
 Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changent le plus.
 
@@ -13,11 +13,11 @@ Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changen
 | Préréglage | Ce que vous obtenez |
 | --- | --- |
 | **Console** | L'image telle que la console la dessine : ni mise à l'échelle, ni images générées, textures complètes et la cadence du jeu. Lourd pour la plupart des PC. |
-| **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le lancer de rayons si elle en est capable, des textures à la mesure de sa mémoire. Il suit les [réglages conseillés](recommendations.fr.md) du lanceur. |
+| **Équilibré**, pour ce PC | Une image nette qui reste fluide sur cette carte graphique : la meilleure mise à l'échelle qu'elle accepte, le lancer de rayons si elle en est capable, des textures à la mesure de sa mémoire. Il suit les [paramètres conseillés](recommendations.fr.md) du lanceur. |
 | **Qualité** | Pour une carte qui a de la réserve : mise à l'échelle en Qualité, ou taille native jusqu'en 1080p, ombres et lancer de rayons en Élevée, pas d'images générées, textures complètes à partir de 10 Go de mémoire vidéo. Ce que vous aviez réglé plus haut ne bouge pas. |
 | **Performance** | Plus d'images par seconde : mise à l'échelle en Performance, ombres et lancer de rayons allégés, distance d'affichage à 80 %, foule et trafic à 70 %. Une carte qui génère des images et a plus de 8 Go reçoit aussi la génération d'images ×2, avec **Génération automatique**. |
 | **PS5 Pro** | Proche de l'image d'une PS5 Pro : 2560 × 1440 en taille native, avec le lancer de rayons. Le jeu dessine 30 images par seconde et la génération d'images les double. Proposé quand la console est la Series X. |
-| **RTX 5090 Ultra HQ, DLAA** et **RTX 5090 Ultra HQ, DLSS** | Chaque réglage au plus haut pour un écran 4K HDR, en taille native ou avec DLSS Qualité, et la génération d'images ×2. Ils activent aussi le HDR, DLSS 5 et Frame Warp ; les deux derniers sont expérimentaux. Proposés seulement avec une RTX 5090 de bureau. |
+| **RTX 5090 Ultra HQ, DLAA** et **RTX 5090 Ultra HQ, DLSS** | Chaque paramètre au plus haut pour un écran 4K HDR, en taille native ou avec DLSS Qualité, et la génération d'images ×2. Ils activent aussi le HDR, DLSS 5 et Frame Warp ; les deux derniers sont expérimentaux. Proposés seulement avec une RTX 5090 de bureau. |
 | Les vôtres | Les préréglages que vous avez enregistrés, ici ou dans le lanceur. |
 
 - Votre limite d'images par seconde ne change pas. Seuls **Console**, qui remet la cadence du jeu, et **PS5 Pro** y touchent.
@@ -27,9 +27,9 @@ Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changen
 ## Après un choix
 
 - **Annuler** (Suppr, ou X à la manette) remet ce que vous aviez. Le bouton reste à côté du nom jusqu'à votre prochain changement.
-- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « Depuis Qualité, 2 réglages modifiés ».
+- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « Depuis Qualité, 2 paramètres modifiés ».
 - **Rétablir** (Suppr, ou X) revient au préréglage.
-- **Enregistrer** (S, ou Y) garde vos réglages dans un préréglage à vous, nommé d'après son contenu, comme « DLSS Qualité, 1440p ». Le lanceur le montre aussi, et c'est là qu'on le renomme ou le supprime.
+- **Enregistrer** (S, ou Y) garde vos paramètres dans un préréglage à vous, nommé d'après son contenu, comme « DLSS Qualité, 1440p ». Le lanceur le montre aussi, et c'est là qu'on le renomme ou le supprime.
 
 ## Les neuf lignes
 

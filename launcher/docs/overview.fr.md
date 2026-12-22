@@ -11,7 +11,7 @@ Installer Coroq, préparer un jeu, le régler pour votre PC, et trouver de l'aid
 
 ## Le lanceur
 
-- [Réglages conseillés](recommendations.fr.md) : Voir ce que le lanceur conseille pour votre PC, comment il le choisit, et l'appliquer à un jeu.
+- [Paramètres conseillés](recommendations.fr.md) : Voir ce que le lanceur conseille pour votre PC, comment il le choisit, et l'appliquer à un jeu.
 - [Profil NVIDIA et Réparer](nvidia-profile.fr.md) : Savoir ce que le profil du pilote NVIDIA règle pour le moteur, comment il reste en place, et ce que fait Réparer.
 
 Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre réduite) ou `--tray` (il attend dans la zone de notification) après `Coroq.exe` dans le raccourci. Rouvrir Coroq ramène la fenêtre.
@@ -20,12 +20,12 @@ Pour lancer le lanceur avec Windows, ajoutez `--minimized` (la fenêtre démarre
 
 - **Mises à jour.** Paramètres › **Mises à jour** dit où en est votre version, avec un seul bouton pour l'étape suivante. Une nouvelle version se télécharge seule et s'installe quand vous redémarrez le lanceur ; **Nouvelles versions** peut aussi être sur **Seulement prévenir** ou **Ne pas chercher**. Seuls les fichiers qui ont changé sont téléchargés, et chacun est d'abord comparé à son SHA-256 publié.
 - **Canal.** **Stable** n'a que les versions terminées, **Bêta** vient plus tôt, avec des changements encore à l'essai, **Versions d'essai** a tout en premier, y compris ce qui casse.
-- **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la reprend, sans rien télécharger. Vos sauvegardes, vos réglages et vos shaders préparés restent.
+- **Revenir en arrière.** La version d'avant une mise à jour reste sur ce PC : **Revenir à la …** la reprend, sans rien télécharger. Vos sauvegardes, vos paramètres et vos shaders préparés restent.
 - **Ce qui est envoyé.** Rien, sauf votre activité Discord tant qu'elle est activée dans Paramètres › **Confidentialité**. Le lanceur ne va en ligne que pour ses mises à jour et pour réparer ses propres fichiers.
 
 ## En jeu
 
-- [Menu en jeu (F10)](f10-menu.fr.md) : Ouvrir le menu en jeu au clavier ou à la manette, s'y déplacer, et trouver chaque réglage de chaque page.
+- [Menu en jeu (F10)](f10-menu.fr.md) : Ouvrir le menu en jeu au clavier ou à la manette, s'y déplacer, et trouver chaque paramètre de chaque page.
 
 ## Mods, benchmark et agents IA
 

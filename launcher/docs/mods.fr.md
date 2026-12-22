@@ -205,7 +205,7 @@ Codes de sortie du moteur : 0 normal, 1 erreur de démarrage, 2 PC ou Windows re
 
 ## 6. Aide-mémoire pour les agents
 
-- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; réglages : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus, `scriptHooksOff` = ceux gardés mais désactivés ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
+- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; paramètres : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus, `scriptHooksOff` = ceux gardés mais désactivés ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
 - Variables du moteur : `COROQ_MODS` (noms de fichiers séparés par `;`, ou `all`), `COROQ_LOAD_DLLS` (chemins absolus séparés par `;`). Le lanceur pose ou retire les deux à chaque lancement, d'après la liste du jeu ou la liste commune ; un benchmark retire `COROQ_MODS` et ne met que son propre hook dans `COROQ_LOAD_DLLS`.
 - Export d'un script hook : `int32_t coroq_on_title_mapped(const CoroqTitleInfo *)`, ABI C, x64, rend 0 ; structure `{u32 struct_size = 32; u32 version = 1; void *image_base; u64 image_size; const wchar_t *exe_path}`.
 - Ordre : crochets de Coroq → `COROQ_MODS` dans l'ordre → `COROQ_LOAD_DLLS` dans l'ordre (chargement, puis appel) → DLL du jeu, rappels TLS, point d'entrée.

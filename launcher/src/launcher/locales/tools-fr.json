@@ -4,7 +4,7 @@
   "foreignMany": "{0} sauvegardes",
   "foreignFound": "Trouvé dans {0} : {1}",
   "foreignAsk": "Importer les sauvegardes de {0} ?",
-  "foreignAskBody": "Ses sauvegardes et les réglages du jeu sont copiés ici. Vos sauvegardes actuelles sont copiées avant : vous pourrez y revenir.",
+  "foreignAskBody": "Ses sauvegardes et les paramètres du jeu sont copiés ici. Vos sauvegardes actuelles sont copiées avant : vous pourrez y revenir.",
   "foreignNewerOne": "Une de vos sauvegardes ici est plus récente : elle reste telle quelle.",
   "foreignNewerMany": "{0} de vos sauvegardes ici sont plus récentes : elles restent telles quelles.",
   "pastEnded": "Terminée normalement",

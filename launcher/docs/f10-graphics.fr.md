@@ -4,7 +4,7 @@
 
 La façon dont le jeu est dessiné : quoi changer pour plus de fluidité, pour une image plus fine, ou quand la mémoire vidéo manque.
 
-**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les réglages du jeu lui-même](#les-réglages-du-jeu-lui-même) · [Cadence des images](#cadence-des-images) · [Mémoire](#mémoire) · [Autres réglages du jeu](#autres-réglages-du-jeu)
+**Sur cette page :** [Mise à l'échelle](#mise-à-léchelle) · [Images par seconde et latence](#images-par-seconde-et-latence) · [Lumière](#lumière) · [Détails](#détails) · [Mise à l'échelle avancée](#mise-à-léchelle-avancée) · [Génération d'images avancée](#génération-dimages-avancée) · [Lancer de rayons avancé](#lancer-de-rayons-avancé) · [Les paramètres du jeu lui-même](#les-paramètres-du-jeu-lui-même) · [Cadence des images](#cadence-des-images) · [Mémoire](#mémoire) · [Autres paramètres du jeu](#autres-paramètres-du-jeu)
 
 À droite du titre, deux tailles : ce que le jeu dessine, puis ce qui arrive à l'écran, par exemple 1707 × 960 → 2560 × 1440.
 
@@ -12,7 +12,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 
 ## Mise à l'échelle
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Mise à l'échelle** | Dessine une image plus petite et reconstruit l'image complète. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu. Seul ce que cette carte accepte est proposé. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, sinon FSR | courte pause |
 | **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus rapide, image plus douce. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Qualité | courte pause |
@@ -23,7 +23,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 
 ## Images par seconde et latence
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. | Comme le jeu, 30, 40, 60, 120 FPS, Illimité | Comme le jeu : 30 FPS, comme sur console | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
@@ -46,7 +46,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 ## Lumière
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Lancer de rayons** | Désactivé, la carte est moins chargée : les ombres du soleil viennent alors des cartes d'ombres du jeu, et les intérieurs perdent leur lumière indirecte. Verrouillé sur une carte sans DXR 1.1. | Désactivé, Activé | Activé | prochain lancement |
 | **Qualité du lancer de rayons** | Règle ensemble les six premières lignes de [Lancer de rayons avancé](#lancer-de-rayons-avancé). Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | prochain lancement |
@@ -56,7 +56,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 ## Détails
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Détail des textures** | Chaque niveau en moins libère de la mémoire vidéo tout de suite. | Complet, 1 niveau en moins, 2 niveaux en moins | Complet | tout de suite |
 | **Filtrage anisotrope** | Des surfaces plus nettes de biais, pour un peu plus de travail. | Auto, 2×, 4×, 8×, 16× | Auto | tout de suite |
@@ -71,7 +71,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 
 Les valeurs par défaut des trois premières lignes conviennent à presque toutes les cartes. DLSS 5, lui, est à essayer librement.
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Modèle DLSS** | Affiché avec DLSS. Par défaut : K sur RTX 20 et 30 ; sur RTX 40 et 50, K en DLAA, Qualité et Équilibré, M en Performance, L en Ultra performance. Recommandé : cette table sur toutes les cartes. | Par défaut, Recommandé, J, K, L, M | Par défaut | prochain lancement |
 | **Version de FSR** | Affichée avec FSR. Auto : FSR 4 sur les Radeon RX 9000, FSR 3.1 sur les autres cartes. | Auto, FSR 4, FSR 3.1 | Auto | prochain lancement |
@@ -80,7 +80,7 @@ Les valeurs par défaut des trois premières lignes conviennent à presque toute
 
 Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Taille de travail de DLSS 5** | La part de chaque côté à laquelle le modèle travaille, et l'essentiel du coût : 50 % fait un quart des pixels. En Auto, la plus grande taille utilisée. | 100, 75, 50, 25 % | 100 % | tout de suite |
 | **Passes de DLSS 5** | Nombre de fois où le modèle travaille chaque image. Chaque passe coûte à peu près autant que la première. Une carte de 8 Go n'en fait qu'une. | 1, 2, 3 | 1 | tout de suite |
@@ -95,7 +95,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
 ## Génération d'images avancée
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Pause dans les menus du jeu** | Arrête la génération d'images DLSS tant qu'un menu du jeu est ouvert. | Désactivé, Activé | Activé | prochain lancement |
 | **Frame Warp** | Expérimental, NVIDIA RTX, sans génération d'images. Tourne l'image selon le dernier mouvement de caméra, juste avant l'affichage. | Désactivé, Activé | Désactivé | tout de suite |
@@ -112,7 +112,7 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 
 Les six lignes que **Qualité du lancer de rayons** règle ensemble, chacune à la valeur du jeu par défaut :
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité des reflets**, **Qualité des structures de rayons**, **Ombres du soleil par rayons**, **Ombres locales par rayons** | Faible, Moyenne, Élevée, Ultra | prochain lancement |
 | **Lumières lointaines par rayons**, **Ombres mobiles par rayons** | Désactivé, Activé | prochain lancement |
@@ -121,23 +121,23 @@ Deux d'entre elles ont un plafond, quel que soit votre choix : Coroq garde **Omb
 
 Puis :
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Ombres sous Ray Reconstruction** | Affichée avec DLSS Ray Reconstruction. Lui laisse nettoyer les ombres du soleil, ou du soleil et des lampes, à la place du filtre du jeu. | Du jeu, Soleil, Soleil et lampes | Du jeu | prochain lancement |
 | **Attente après un chargement** | Auto : sur les cartes AMD, le lancer de rayons attend environ une seconde après un écran de chargement. | Désactivé, Auto | Auto | prochain lancement |
-| **Réglage du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
+| **Ajustement du débruitage RT** | Comment le bruit des reflets et de l'éclairage par rayons est nettoyé. Désactivé garde la façon du jeu. | Désactivé, Auto, Net, Max, Brut | Désactivé | prochain lancement |
 | **Illumination globale Ultra** | Laisse l'illumination globale monter en Ultra. Désactivé la limite à Élevée. | Désactivé, Activé | Désactivé | prochain lancement |
 | **Reflets en pleine résolution** | Calcule les reflets à la taille de rendu entière ; le jeu les calcule à la moitié. Plus nets, pour quatre fois plus de travail : moins d'images par seconde. Absente en Series S. | Désactivé, Activé | Désactivé | prochain lancement |
 
-## Les réglages du jeu lui-même
+## Les paramètres du jeu lui-même
 
-Les volets qui suivent contiennent les réglages du jeu lui-même. Ce que chacun change sur PC n'est pas vérifié. La valeur par défaut est toujours celle du jeu, comme sur la console ; Suppr, ou Y à la manette, y revient.
+Les volets qui suivent contiennent les paramètres du jeu lui-même. Ce que chacun change sur PC n'est pas vérifié. La valeur par défaut est toujours celle du jeu, comme sur la console ; Suppr, ou Y à la manette, y revient.
 
 Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée et Ultra.
 
 ### Ombres
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité des ombres du soleil**, **Qualité des ombres locales** | Faible à Ultra | courte pause |
 | **Ombres d'écran du soleil** | 0 à 3 | tout de suite |
@@ -150,7 +150,7 @@ Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée 
 
 ### Éclairage et atmosphère
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité de l'éclairage**, **Qualité de l'éclairage global**, **Qualité volumétrique**, **Éclairage volumétrique** | Faible à Ultra | prochain lancement |
 | **Volumétrie en pleine résolution** | Désactivé, Activé | courte pause |
@@ -162,7 +162,7 @@ Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée 
 
 ### Textures et chargement
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité du chargement des textures** | Faible à Ultra | tout de suite |
 | **Améliorations de textures par image** | 1, 2, 5, 10, 20, 40 | tout de suite |
@@ -172,7 +172,7 @@ Quand une ligne va de Faible à Ultra, ses choix sont Faible, Moyenne, Élevée 
 
 Dans ce volet, **Distance des textures par catégorie** règle la même distance pour une seule sorte d'éléments à la fois, tout de suite :
 
-| Réglage | Choix |
+| Paramètre | Choix |
 | --- | --- |
 | **Distance des textures, mat. élevés** | 0,0625 à 1 |
 | **Distance des textures, mat. moyens** | 0,125 à 2 |
@@ -185,7 +185,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 ### Détails et distances
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Distance de détail des objets**, **Distance de détail de l'herbe** | 0,25 à 4 | tout de suite |
 | **Taille des petits objets cachés** | 0 à 4 ; plus haut, plus de petits objets sont omis | tout de suite |
@@ -199,7 +199,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 ### Eau et reflets
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité de l'eau**, **Éclairage de l'eau**, **Simulation de l'eau**, **Simulation des vagues**, **Tessellation de l'eau** | Faible à Ultra | prochain lancement |
 | **Largeur du reflet de l'eau** | 256 à 2048 | tout de suite |
@@ -209,7 +209,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 ### Végétation et cheveux
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Qualité des arbres** | Faible à Ultra | tout de suite |
 | **Distance des arbres** | 100, 150, 200, 300, 400 %. Propre à Coroq et expérimental : jusqu'où arbres et buissons gardent tout leur détail. 100 % est la distance prévue par le jeu ; plus haut coûte plus | prochain lancement |
@@ -218,13 +218,13 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 ### Fonctions du moteur
 
-| Réglage | Choix | S'applique |
+| Paramètre | Choix | S'applique |
 | --- | --- | --- |
 | **Calcul asynchrone**, **Files de transfert**, **Ombrage à taux variable**, **Multiéchantillonnage de la carte** | Désactivé, Activé | tout de suite |
 
 ## Cadence des images
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Intervalle de synchro** | Utilisé seulement si la cadence du jeu est à 0. | 1, 2, 3, 4 | celui du jeu | courte pause |
 | **Limite d'images en arrière-plan** | Tant que la fenêtre du jeu n'est pas au premier plan. | Désactivé, 30 FPS, 60 FPS | Désactivé | tout de suite |
@@ -234,7 +234,7 @@ Dans ce volet, **Distance des textures par catégorie** règle la même distance
 
 Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistance vous le demande.
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Plafond VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
 | **Mémoire partagée des surfaces** | Économise de la mémoire vidéo en la faisant partager entre surfaces de rendu ; peut laisser des [points orange la nuit](troubleshooting.fr.md#des-points-orange-la-nuit). Inutile avec 16 Go ou plus. | Désactivé, Activé, Auto | Auto | prochain lancement |
@@ -242,6 +242,6 @@ Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistanc
 
 Si la carte se remplit, commencez par **Détail des textures** : voir [La carte graphique se remplit](troubleshooting.fr.md#la-carte-graphique-se-remplit).
 
-## Autres réglages du jeu
+## Autres paramètres du jeu
 
-Un réglage du jeu qu'aucune autre ligne ne nomme arrive dans ce dernier volet. Il n'apparaît que s'il y en a un.
+Un paramètre du jeu qu'aucune autre ligne ne nomme arrive dans ce dernier volet. Il n'apparaît que s'il y en a un.

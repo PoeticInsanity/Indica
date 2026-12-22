@@ -1,16 +1,16 @@
-# Fichiers de réglages de Coroq
+# Fichiers de paramètres de Coroq
 
-`Docs / Lanceur / Fichiers de réglages`
+`Docs / Lanceur / Fichiers de paramètres`
 
-Où sont les fichiers de réglages d'un jeu, comment le lanceur et le menu en jeu les partagent, et ce que veut dire chaque clé de `graphics.json`.
+Où sont les fichiers de paramètres d'un jeu, comment le lanceur et le menu en jeu les partagent, et ce que veut dire chaque clé de `graphics.json`.
 
-**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des réglages](#partager-ou-comparer-des-réglages) · [Clés de `graphics.json`](#clés-de-graphicsjson)
+**Sur cette page :** [En bref](#en-bref) · [Où sont les fichiers](#où-sont-les-fichiers) · [Un seul fichier pour le lanceur et F10](#un-seul-fichier-pour-le-lanceur-et-f10) · [Partager ou comparer des paramètres](#partager-ou-comparer-des-paramètres) · [Clés de `graphics.json`](#clés-de-graphicsjson)
 
 Pour les joueurs. Version anglaise : `settings.md`.
 
 ## En bref
 
-- Chaque jeu garde ses réglages dans son propre dossier. Les **Paramètres du jeu** du lanceur et le menu en jeu (F10) sont un seul menu, avec les mêmes pages, les mêmes noms et les mêmes valeurs : ils lisent et écrivent les mêmes fichiers, et un changement fait dans l'un apparaît dans l'autre.
+- Chaque jeu garde ses paramètres dans son propre dossier. Les **Paramètres du jeu** du lanceur et le menu en jeu (F10) sont un seul menu, avec les mêmes pages, les mêmes noms et les mêmes valeurs : ils lisent et écrivent les mêmes fichiers, et un changement fait dans l'un apparaît dans l'autre.
 - Pour comparer deux configurations, ou en porter une sur un autre PC, exportez un préréglage et importez-le là-bas.
 - Coroq ne modifie jamais les fichiers du jeu.
 
@@ -26,23 +26,23 @@ Pour les joueurs. Version anglaise : `settings.md`.
 `<clé>` est un court code tiré du nom de l'exécutable du jeu ; cherchez le dossier modifié en dernier dans `%APPDATA%\Coroq\games`.
 
 > [!IMPORTANT]
-> Les deux fichiers sont du texte : n'importe quel éditeur les ouvre, mais fermez d'abord le jeu et les réglages du lanceur, sinon votre modification peut être écrasée.
+> Les deux fichiers sont du texte : n'importe quel éditeur les ouvre, mais fermez d'abord le jeu et les paramètres du lanceur, sinon votre modification peut être écrasée.
 
 ## Un seul fichier pour le lanceur et F10
 
-Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le fichier avant d'écrire et ne change que les clés que vous avez changées : ils ne s'annulent jamais l'un l'autre. Un réglage marqué **Prochain lancement** ci-dessous est enregistré tout de suite et pris au prochain démarrage du jeu ; pendant une partie, le lanceur nomme ce qui l'attend et propose **Relancer le jeu**.
+Le lanceur et le menu en jeu écrivent le même `graphics.json`. Chacun relit le fichier avant d'écrire et ne change que les clés que vous avez changées : ils ne s'annulent jamais l'un l'autre. Un paramètre marqué **Prochain lancement** ci-dessous est enregistré tout de suite et pris au prochain démarrage du jeu ; pendant une partie, le lanceur nomme ce qui l'attend et propose **Relancer le jeu**.
 
-## Partager ou comparer des réglages
+## Partager ou comparer des paramètres
 
-1. Ouvrez la page du jeu, puis **Paramètres du jeu**. **Préréglage** est la première ligne des **Réglages rapides** : cliquez dessus pour ouvrir la liste.
-2. Choisissez **Enregistrer ces réglages sous…** pour garder les réglages actuels, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
+1. Ouvrez la page du jeu, puis **Paramètres du jeu**. **Préréglage** est la première ligne des **Paramètres rapides** : cliquez dessus pour ouvrir la liste.
+2. Choisissez **Enregistrer ces paramètres sous…** pour garder ceux du moment, puis cliquez sur l'icône d'export à côté du nouveau préréglage.
 3. Copiez le fichier `.json` sur l'autre PC. Là, ouvrez la même liste et choisissez **Importer…**.
 
-Un préréglage contient la taille de l'image, la limite d'images par seconde et les réglages d'image des **Réglages rapides** et des **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
+Un préréglage contient la taille de l'image, la limite d'images par seconde et ce qui règle l'image dans **Paramètres rapides** et **Graphismes** ; ce qu'il ne nomme pas revient à son défaut. Le reste ne change pas sur ce PC : écran, touches, panneau de performances, son, langue, console et limite de mémoire de la carte. Pour comparer 1:1 avec un autre build, exportez un préréglage des deux côtés et comparez les deux fichiers dans un éditeur de texte : chaque ligne est une clé des tableaux ci-dessous.
 
-Le préréglage en cours est coché dans la liste. Changez un réglage qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de réglages modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
+Le préréglage en cours est coché dans la liste. Changez un paramètre qu'il contient et la ligne indique **Personnalisé**, avec le préréglage de départ et le nombre de paramètres modifiés : **Rétablir** revient à ce préréglage, **Enregistrer** garde votre mélange sous un nom. Juste après un choix, **Annuler** remet ce qu'il y avait avant. Les icônes à côté de vos préréglages les renomment, les exportent et les suppriment. Chaque jeu a son propre préréglage en cours, écrit sous la clé `preset` de son `graphics.json`.
 
-Un fichier importé doit être un préréglage Coroq de 64 Ko au plus, en JSON simple. Un réglage donné deux fois, un réglage inconnu, l'écran, le périphérique audio, la langue ou la console de ce PC, ou une valeur que les réglages du jeu refusent arrêtent l'import avant toute écriture ; remplacer un préréglage du même nom demande d'abord.
+Un fichier importé doit être un préréglage Coroq de 64 Ko au plus, en JSON simple. Un paramètre inconnu ou donné deux fois, l'écran, le périphérique audio, la langue ou la console de ce PC, ou une valeur que le jeu refuse arrêtent l'import avant toute écriture ; remplacer un préréglage du même nom demande d'abord.
 
 ## Clés de `graphics.json`
 
@@ -50,7 +50,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 
 ### Graphismes
 
-| Clé | Réglage | Valeurs | Défaut | Prise en compte |
+| Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `upscaler` | Mise à l’échelle | `off`, `dlss`, `fsr`, `xess` | `auto` | En direct |
 | `dlss_mode` | Mode de mise à l’échelle | `dlaa`, `quality`, `balanced`, `performance`, `ultra_performance`, `custom` | `quality` | En direct |
@@ -105,7 +105,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `fg_motion_repair` | Réparation du mouvement | `on`, `off` | `on` | Prochain lancement |
 | `rr_raw_shadows` | Ombres sous Ray Reconstruction | `off`, `sun`, `both` | `off` | Prochain lancement |
 | `rt_hold_frames` | Attente après un chargement | `auto`, `off` | `auto` | Prochain lancement |
-| `rt_tuning` | Réglage du débruitage RT | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Prochain lancement |
+| `rt_tuning` | Ajustement du débruitage RT | `off`, `auto`, `crisp`, `max`, `raw` | `off` | Prochain lancement |
 | `gi_ultra` | Illumination globale Ultra | `off`, `on` | `off` | Prochain lancement |
 | `full_reflections` | Reflets en pleine résolution | `off`, `on` | `off` | Prochain lancement |
 | `rr_reflections` | Débruiteurs des reflets (RR) | `title`, `strip`, `raw` | `title` | Prochain lancement |
@@ -133,7 +133,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 
 ### Affichage
 
-| Clé | Réglage | Valeurs | Défaut | Prise en compte |
+| Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `display.mode` | Mode d’affichage | `borderless`, `fullscreen`, `windowed` | `borderless` | En direct |
 | `display.lines` | Résolution | 720 – 2160 ou `null` | absent | Prochain lancement |
@@ -168,10 +168,10 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 
 ### Commandes
 
-| Clé | Réglage | Valeurs | Défaut | Prise en compte |
+| Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
-| `mouse_raw_reclaim` | Souris rendue après les surcouches | `on`, `off` | `on` | Prochain lancement |
+| `mouse_raw_reclaim` | Souris rendue après les overlays | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
 | `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |
 | `xbox_light` | Lumière du bouton Xbox | `on`, `off` | `on` | Prochain lancement |
@@ -180,7 +180,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 
 ### Son
 
-| Clé | Réglage | Valeurs | Défaut | Prise en compte |
+| Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `audio.device` | Sortie audio | texte ou `null` | `default` | En direct |
 | `audio.device_name` | Sortie audio | texte ou `null` | absent | En direct |
@@ -193,7 +193,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 
 ### Système
 
-| Clé | Réglage | Valeurs | Défaut | Prise en compte |
+| Clé | Paramètre | Valeurs | Défaut | Prise en compte |
 | --- | --- | --- | --- | --- |
 | `language` | Langue | `system`, `en`, `fr`, `es`, `de`, `it`, `pt-BR`, `ru`, `pl`, `zh-CN` | `en` | En direct |
 | `console_request` | Console | `series-x`, `series-s` ou `null` | absent | Prochain lancement |
@@ -206,14 +206,14 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `keep_awake` | Garder l’écran allumé | `true`, `false` | `true` | Prochain lancement |
 | `indirect_guard` | Garde des tracés indirects | `off`, `on` | `off` | Prochain lancement |
 | `amd_glass_prepass` | Prépasse du verre cassable | `auto`, `on`, `off` | `auto` | Prochain lancement |
-| `recording_threads` | Fils de rendu | `auto`, `5`, `6`, `7`, `8` | `auto` | Prochain lancement |
+| `recording_threads` | Threads de rendu | `auto`, `5`, `6`, `7`, `8` | `auto` | Prochain lancement |
 | `weather_fix` | Correctif de la météo | `on`, `off` | `on` | Prochain lancement |
-| `storm_rain` | Pluie d'orage | `on`, `off` | `on` | Prochain lancement |
+| `storm_rain` | Pluie d’orage | `on`, `off` | `on` | Prochain lancement |
 | `window_lights_fix` | Correctif des fenêtres éclairées au loin | `on`, `off` | `on` | Prochain lancement |
-| `water_order` | Remous d'eau stables | `on`, `off` | `on` | Prochain lancement |
-| `trees_after_world` | Réglages des arbres après le chargement du monde | `on`, `off` | `on` | Prochain lancement |
+| `water_order` | Remous d’eau stables | `on`, `off` | `on` | Prochain lancement |
+| `trees_after_world` | Paramètres des arbres après le chargement du monde | `on`, `off` | `on` | Prochain lancement |
 | `lod_yield` | Distance qui recule pour le streaming | `on`, `off` | `on` | Prochain lancement |
-| `fg_motion_blur` | Flou de mouvement avec la génération d'images | `on`, `off` | `on` | Prochain lancement |
+| `fg_motion_blur` | Flou de mouvement avec la génération d’images | `on`, `off` | `on` | Prochain lancement |
 | `save_background` | Sauvegarde en arrière-plan | `on`, `off` | `on` | Prochain lancement |
 | `xma_lead_wait` | Repos des décodeurs audio | `on`, `off` | `on` | Prochain lancement |
 | `file_cache` | Cache de fichiers Windows | `on`, `off` | `on` | Prochain lancement |

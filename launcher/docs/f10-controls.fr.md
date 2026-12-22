@@ -8,7 +8,7 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 
 ## L'essentiel
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Disposition des touches** | Jeu d'action : ZQSD, la souris pour la caméra et la visée, Espace pour sauter ; elle active la souris. Personnalisée s'affiche quand vos touches ne suivent ni l'une ni l'autre. | Classique, Jeu d'action | Jeu d'action | tout de suite |
 | **Sensibilité de la souris** | De combien la caméra tourne pour un même mouvement. | 0,25× à 6× | 1× | tout de suite |
@@ -25,7 +25,7 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 
 Chaque ligne prend deux touches. Validez, puis appuyez sur la nouvelle touche ; les boutons de la souris marchent aussi. ← → choisissent la première ou la seconde, Suppr la vide. Si une autre ligne utilise déjà la touche, appuyez encore pour la déplacer ici, ou sur Tab pour échanger les deux.
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Touches pour** | La situation dont les touches sont listées. Chacune a les siennes, et le jeu en change tout seul. | À pied, Véhicule, Bateau, Aérien, Passager, Menus | À pied | tout de suite |
 | **Bouton A** à **Stick droit : droite** | Une ligne par bouton et par direction de la manette : les touches qui les jouent. | deux touches | selon la disposition | tout de suite |
@@ -45,7 +45,7 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 
 ## Souris
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Souris** | Tourne la caméra et pointe dans les menus du jeu. Activée en cours de partie : boutons et molette tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
 | **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La rotation suit le zoom. | Comme la souris, 0,25× à 6× | Comme la souris | tout de suite |
@@ -62,14 +62,14 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 
 Ces deux lignes comptent pour tous les véhicules :
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Touche de direction à la souris** | Maintenue : la souris dirige ou pilote. Si une ligne plus bas est sur Toujours, elle fait au contraire tourner la vue. | deux touches | aucune | tout de suite |
 | **Touches de direction** | Progressive : les touches tournent le volant peu à peu, comme un stick. Immédiate : braquage complet d'un coup. | Immédiate, Progressive | Progressive | tout de suite |
 
 ### Véhicule
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Direction à la souris** | Voitures et motos. Avec la touche : la souris dirige tant que **Touche de direction à la souris** est maintenue. Toujours : elle dirige tout le temps. | Avec la touche, Toujours | Avec la touche | tout de suite |
 | **Vitesse de direction** | Jusqu'où tourne un mouvement de souris. La direction revient quand la souris s'arrête. | 10 % à 100 % | 50 % | tout de suite |
@@ -78,14 +78,14 @@ Ces deux lignes comptent pour tous les véhicules :
 
 ### Bateau
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Direction à la souris**, **Vitesse de direction** | Les deux mêmes, pour les bateaux. | comme plus haut | comme plus haut | tout de suite |
 | **Caméra du bateau** | Les choix de **Caméra du véhicule**, pour les bateaux. | Auto, Libre, Comme sur console | celui de **Caméra du véhicule** | tout de suite |
 
 ### Aérien
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Vol à la souris**, **Vitesse de direction** | Les deux mêmes, pour les avions et les hélicoptères. | comme plus haut | comme plus haut | tout de suite |
 | **Souris à gauche et à droite** | Roulis incline l'appareil, Lacet tourne son nez. | Roulis, Lacet | Roulis | tout de suite |
@@ -96,7 +96,7 @@ Ces deux lignes comptent pour tous les véhicules :
 
 En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Sensibilité du stick gauche** | Sous 100 %, une poussée complète déplace moins. | 25 % à 200 % | 100 % | tout de suite |
 | **Courbe du stick gauche** | Quadratique adoucit les petits mouvements et garde la poussée complète. | Linéaire, Quadratique | Linéaire | tout de suite |
@@ -105,7 +105,7 @@ En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 
 ## DualSense et voyants
 
-| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Gâchettes adaptatives** | L2 et R2 résistent et vibrent quand vous tirez et conduisez. DualSense seulement. | Désactivé, Activé | Activé | tout de suite |
 | **Force des gâchettes** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
