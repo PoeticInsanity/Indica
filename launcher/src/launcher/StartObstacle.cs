@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 
 namespace Coroq {
@@ -20,6 +21,16 @@ internal static class StartObstacle {
     static readonly string[] Blocking = { "preflight", "commit", "disk", "systemDisk" };
     static readonly string[] Measured = { "windows", "gpu", "disk", "commit", "systemDisk" };
 
+    internal static string Volume(string folder) {
+        if (String.IsNullOrEmpty(folder)) return null;
+        try {
+            string root = (Path.GetPathRoot(Path.GetFullPath(folder)) ?? "").TrimEnd(Path.DirectorySeparatorChar);
+            return root.Length == 0 ? null : root;
+        } catch (Exception e) {
+            if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException || e is System.Security.SecurityException) return null;
+            throw;
+        }
+    }
     internal static Finding Find(IEnumerable<HardwareCheck> checks,string cacheFolder,string systemDrive,DateTime? engineAt) {
         var rows = (checks ?? Enumerable.Empty<HardwareCheck>()).Where(c => c != null).ToList();
         var found = new Finding { EngineAt = engineAt };
@@ -33,7 +44,7 @@ internal static class StartObstacle {
         if (check == null) { found.Action = Act.Report; return found; }
         switch (check.Key) {
             case "disk":
-                found.Action = Act.Reveal; found.Target = cacheFolder; found.Drive = StaleSpace.Root(cacheFolder);
+                found.Action = Act.Reveal; found.Target = cacheFolder; found.Drive = Volume(cacheFolder);
                 if (found.Target == null) found.Action = Act.None;
                 break;
             case "systemDisk":

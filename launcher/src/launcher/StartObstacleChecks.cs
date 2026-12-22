@@ -114,7 +114,7 @@ internal sealed partial class Shell {
                 var shell = ShellIn(home,new Preferences { onboarded = true, language = code });
                 File.WriteAllText(caps,"{\"format\":\"coroq-capabilities\",\"os\":{\"build\":26100,\"windows11\":true,\"supported\":true}}");
                 File.SetLastWriteTimeUtc(caps,checkedAt);
-                string cache = shell.prefs.ActiveCache, drive = StaleSpace.Root(cache);
+                string cache = shell.prefs.ActiveCache, drive = StartObstacle.Volume(cache);
                 Func<long?,List<HardwareCheck>> pc = bytes => Requirements.Checks(Hardware.Sample(),shell.locale,DateTime.UtcNow,bytes,cache,shell.Size,"coroq-engine.exe");
                 var rows = pc(1L << 30);
                 StartChecksProbe = () => rows;

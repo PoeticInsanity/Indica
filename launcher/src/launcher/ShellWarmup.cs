@@ -589,20 +589,17 @@ internal sealed partial class Shell {
         worker.Start();
     }
     bool oldCacheDeleting;
-    TaskCompletionSource<long> oldCacheWeighed;
     void DeleteOldCache(Action done) {
         string cache = prefs.ActiveCache;
         if (oldCacheDeleting || CacheKeeper.Old(cache).Count == 0) { if (done != null) done(); return; }
         oldCacheDeleting = true;
-        var weighed = oldCacheWeighed = new TaskCompletionSource<long>();
         var worker = new System.Threading.Thread(() => {
             string said;
             try {
                 long bytes = CacheKeeper.OldSize(cache);
-                weighed.TrySetResult(bytes);
                 CacheKeeper.DeleteOld(cache);
                 said = "Shader cache: old shaders deleted (" + (bytes >> 20) + " MB)";
-            } catch (Exception e) { weighed.TrySetResult(0); said = "Shader cache: old shaders not deleted yet (" + e.GetType().Name + "): " + e.Message; }
+            } catch (Exception e) { said = "Shader cache: old shaders not deleted yet (" + e.GetType().Name + "): " + e.Message; }
             Dispatcher.BeginInvoke(new Action(() => {
                 oldCacheDeleting = false;
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,said);
@@ -631,43 +628,25 @@ internal sealed partial class Shell {
         if (adopted && found.Count == 0 && !demo) Guard(Persist);
         return found;
     }
+    string ShadersAgain(List<GameEntry> auto) {
+        int threads = ShaderThreads(WorkersFor(false,false));
+        return T("shadersAgainAuto",ShaderTimeText(auto.Select(g => ShaderTimeFor(g,false,threads)).Aggregate((a,b) => a.Plus(b))));
+    }
     void ReportOutdated(List<GameEntry> games,bool driver,List<GameEntry> auto = null) {
-        int mine = auto == null ? 0 : auto.Count;
-        if (games.Count == 0 && mine == 0) return;
+        var lines = new List<string>();
+        if (auto != null && auto.Count > 0) lines.Add(ShadersAgain(auto));
+        if (games.Count > 0) lines.Add(T("shadersAgainYou",games.Count));
+        if (lines.Count == 0) return;
+        outdatedTitle = T(driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = String.Join("\n",lines);
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + String.Join(", ",lines));
+        if (updated && !driver) { updatedShaders = lines[0]; return; }
         Border notice = null;
-        Button prepare = null, follow = null;
-        string line = T(driver ? "shadersStaleDriver" : "shadersStaleEngine");
-        if (mine > 0) {
-            line += " " + T("shadersAgainAuto",mine);
-            follow = Btn(T("prepFollow"),delegate { OpenShaders(auto[0]); if (notice != null) Dismiss(notice); },"Button","");
-        }
-        if (games.Count > 0) {
-            line += " " + T("shadersAgainYou",games.Count);
-            prepare = Btn(T("warmUp"),delegate { PrepareAgain(games); if (notice != null) Dismiss(notice); },"Primary","\uE945");
-        }
-        outdatedTitle = T(driver ? "driverUpdatedTitle" : "engineUpdatedTitle"); outdatedLine = line;
-        var space = Text("",13,P("Faint")); space.TextWrapping = TextWrapping.Wrap; space.Visibility = Visibility.Collapsed;
-        notice = Toast(outdatedTitle,line,"update",prepare ?? follow,true,prepare != null ? follow : null,space);
-        outdatedPrepare = prepare; outdatedFollow = follow;
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + line);
-        SayStaleSpace(space,!driver);
+        outdatedPrepare = games.Count == 0 ? null : Btn(T("warmUp"),delegate { PrepareAgain(games); if (notice != null) Dismiss(notice); },"Primary","\uE945");
+        outdatedFollow = auto == null || auto.Count == 0 ? null : Btn(T("prepFollow"),delegate { OpenShaders(auto[0]); if (notice != null) Dismiss(notice); },"Button","");
+        notice = Toast(outdatedTitle,outdatedLine,"update",outdatedPrepare ?? outdatedFollow,true,outdatedPrepare != null ? outdatedFollow : null);
     }
     internal Button outdatedPrepare, outdatedFollow;
-    internal string outdatedTitle, outdatedLine, outdatedSpace;
-    async void SayStaleSpace(TextBlock into,bool engine) {
-        outdatedSpace = null;
-        string cache = prefs.ActiveCache, local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var weighed = engine ? oldCacheWeighed : null;
-        Func<string> measure = () => demo ? StaleSpace.Line(locale,Size,"D:",412L << 30,"C:",38L << 30,0)
-            : StaleSpace.Line(locale,Size,StaleSpace.Root(cache),Requirements.FreeBytes(cache),StaleSpace.Root(local),Requirements.FreeBytes(local),
-                weighed == null ? 0 : weighed.Task.Result,false);
-        string said;
-        try { said = demo || Motion.Still ? measure() : await Task.Run(measure); }
-        catch (Exception e) { if (e is OutOfMemoryException) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Disk space for the notice not measured: " + e.Message); return; }
-        outdatedSpace = said;
-        if (said == null) return;
-        into.Text = said; into.Visibility = Visibility.Visible;
-    }
+    internal string outdatedTitle, outdatedLine;
     void PrepareAgain(List<GameEntry> games) {
         foreach (var g in games.Where(x => prefs.library.Contains(x) && x.shaders != "ready")) StartWarmup(g);
         OpenShaders(games[0]);

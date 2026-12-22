@@ -169,7 +169,7 @@ internal static class StoreCleanChecks {
             foreach (string k in new[]{"diskClean","diskCleanTitle","diskNothing","diskUnneeded","move"}.Concat(StoreClean.Kinds.Select(x => "diskUse." + x)))
                 Need(l.T(k).Trim().Length > 0,"the words in " + code + ": " + k);
             Need(l.T("diskPart","x","3 GiB").Contains("3 GiB") && l.T("diskFreed","3 GiB").Contains("3 GiB") && l.T("diskCleanConfirm","3 GiB").Contains("3 GiB")
-                && l.T("staleOldCacheHeld","3 GiB").Contains("3 GiB") && l.T("moveNoRoom","D:","9","2").Contains("D:"),"the sizes in " + code);
+                && l.T("moveNoRoom","D:","9","2").Contains("D:"),"the sizes in " + code);
         }
         Console.WriteLine("storeClean: stale downloads, backups and installer folders, the earliest cache layout and what passes the caps removed; staged, recent, unreadable,"
             + " saves, settings, identity and links kept; nothing while an engine runs (" + done.Removed + " removals, " + done.Bytes + " bytes)");

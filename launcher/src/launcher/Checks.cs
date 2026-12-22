@@ -5525,9 +5525,8 @@ internal static class Checks {
             case "gameFiles":
                 GameFilesChecks.Run(root);
                 break;
-            case "staleSpace":
-                Shell.StaleSpaceChecks();
-                OutdatedNotice(root,"staleSpaceInside");
+            case "updateNotice":
+                Shell.UpdateNoticeChecks(root);
                 break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
@@ -5537,9 +5536,6 @@ internal static class Checks {
                 break;
             case "storeScreenInside":
                 Shell.StoreScreenChecks(home);
-                break;
-            case "staleSpaceInside":
-                Shell.StaleSpaceNoticeChecks(home);
                 break;
             case "playerProfiles": case "startPoints":
                 ProfileChecks.Run(suite,root,home,p);

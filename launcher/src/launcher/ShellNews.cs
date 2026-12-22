@@ -108,14 +108,16 @@ internal sealed partial class Shell {
         return at.ToString(Regex.Replace(locale.Culture.DateTimeFormat.LongDatePattern,@"dddd,?\s*","").Trim(),locale.Culture);
     }
 
-    void ShowWhatsNew(bool atStart) {
-        if (demo || prefs.whatsNewOff || !(ReleaseNumber.Current > ReleaseNumber.Parse(prefs.whatsNewSeen))) return;
-        if (page == "setup" || prefs.library.Count == 0) { prefs.whatsNewSeen = Product.Version; Guard(Persist); return; }
+    bool NewsCard() {
+        if (demo || prefs.whatsNewOff || !(ReleaseNumber.Current > ReleaseNumber.Parse(prefs.whatsNewSeen))) return false;
+        if (page == "setup" || prefs.library.Count == 0) { prefs.whatsNewSeen = Product.Version; Guard(Persist); return false; }
+        if (!Settled) return false;
         var file = News;
         var release = file == null || file.releases == null ? null : file.releases.FirstOrDefault(r => r.version == Product.Version);
-        if (release == null) return;
+        if (release == null) return false;
         prefs.whatsNewSeen = Product.Version; Guard(Persist);
         WhatsNewCard(release);
+        return true;
     }
     void WhatsNewCard(ChangelogRelease r) {
         var high = Changelog.In(r.highlights,locale.Code);
@@ -123,6 +125,10 @@ internal sealed partial class Shell {
         foreach (string item in (high == null || high.items == null ? new List<string>() : high.items).Take(6)) {
             var line = Words(Tied(item),14.5,22,P("Ink"),400,true); line.Margin = new Thickness(0,12,0,0);
             sheet.Body.Children.Add(line);
+        }
+        if (updatedShaders != null) {
+            var again = Words(updatedShaders,13.5,20,P("Muted"),400,true); again.Margin = new Thickness(0,16,0,0);
+            sheet.Body.Children.Add(again);
         }
         var off = new DockPanel { Margin = new Thickness(0,22,0,0) };
         var choice = Switch(T("whatsNewOff"),prefs.whatsNewOff,true,on => { prefs.whatsNewOff = on; if (!demo) Guard(Persist); });

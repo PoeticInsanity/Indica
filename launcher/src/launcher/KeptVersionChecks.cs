@@ -412,7 +412,7 @@ internal sealed partial class Shell {
         foreach (string seen in new[]{ previous, Product.Version, left }) {
             shell.overlay.Children.Clear();
             shell.prefs.whatsNewSeen = seen;
-            shell.ShowWhatsNew(true);
+            shell.ShowWhatsNew(false);
             need(shell.overlay.Children.Count == (seen == previous ? 1 : 0),"What's new after " + seen + ": " + shell.overlay.Children.Count);
         }
     }

@@ -73,10 +73,7 @@ internal sealed partial class Shell : Window {
         string previous = prefs.lastVersion;
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
-            if (previous != null && !KelvaroqImport.Imported) Loaded += delegate {
-                var whatsNew = NotesButton(T("whatsNew"),"Button");
-                Toast(T("updatedTitle",Product.Version),T("updatedBody"),"success",whatsNew);
-            };
+            updated = previous != null && !KelvaroqImport.Imported;
         }
         if (!demo && CliRun == null) Loaded += delegate { Guard(ImportSaid); };
         if (!demo) {

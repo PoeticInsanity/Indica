@@ -497,19 +497,18 @@ internal sealed partial class Shell {
             shell.PrepareOutdated(games,true);
             need(g.autoPrepare && !h.autoPrepare && started.Count == 1 && started[0] == g,"preload on: prepared again by itself, in the background");
             need(shell.outdatedTitle == shell.T("driverUpdatedTitle"),"the driver named in the title (" + shell.outdatedTitle + ")");
-            string line = shell.T("shadersStaleDriver") + " " + shell.T("shadersAgainAuto",1) + " " + shell.T("shadersAgainYou",1);
-            need(shell.outdatedLine == line,"one line: the driver, what runs, what waits (" + shell.outdatedLine + ")");
+            string line = shell.ShadersAgain(new List<GameEntry>{ g }) + "\n" + shell.T("shadersAgainYou",1);
+            need(shell.outdatedLine == line,"what runs, then what waits (" + shell.outdatedLine + ")");
             need(shell.outdatedPrepare != null && shell.outdatedFollow != null,"its two buttons");
             shell.outdatedFollow.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             need(shell.page == "details" && shell.current == g && shell.detailsTab == "overview","See progress opens the game's shaders (" + shell.page + ")");
             foreach (var x in new[]{ g, h }) { x.shaders = "ready"; x.autoPrepare = false; x.preload = true; }
             shell.ReportOutdated(new List<GameEntry>(),false,new List<GameEntry>{ g, h });
-            need(shell.outdatedTitle == shell.T("engineUpdatedTitle") && shell.outdatedLine == shell.T("shadersStaleEngine") + " " + shell.T("shadersAgainAuto",2),"a new engine: said too");
+            need(shell.outdatedTitle == shell.T("engineUpdatedTitle") && shell.outdatedLine == shell.ShadersAgain(new List<GameEntry>{ g, h }),"a new engine: said too");
             need(shell.outdatedPrepare == null && shell.outdatedFollow != null,"nothing left to the player: See progress alone");
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code,code);
-                need(l.T("shadersAgainAuto","7").Contains("7") && l.T("shadersAgainYou","7").Contains("7") && l.T("shadersStaleDriver") != l.T("shadersStaleEngine")
-                    && l.T("prepFollow").Length > 0,"the words in " + code);
+                need(l.T("shadersAgainAuto","7").Contains("7") && l.T("shadersAgainYou","7").Contains("7") && l.T("prepFollow").Length > 0,"the words in " + code);
             }
         } finally { BackgroundProbe = null; EngineRunningProbe = null; }
         Console.WriteLine("driverNotice: a new driver said in one line, the games prepared again by themselves and the others, See progress");
