@@ -384,6 +384,12 @@ internal sealed partial class Shell {
                     shell.RepairFiles();
                     need(!shell.Repairs.Busy && server.Seen.Count == asked,"repaired again before the restart");
 
+                    lay(false); shell.toastHost.Children.Clear();
+                    shell.repairs = new RepairState { Phase = RepairPhase.Failed, Restart = true, Replaced = new[]{ "coroq-desktop.exe" }, Missing = new[]{ "coroq_simd.dll" }, Reason = new Problem("repairLocked","coroq_simd.dll") };
+                    shell.RepairFiles(); settle();
+                    need(shell.Repairs.Phase == RepairPhase.Done && shell.Repairs.Restart && shell.Repairs.Replaced.Count == 2 && File.ReadAllBytes(Path.Combine(install,"coroq_simd.dll")).SequenceEqual(whole["coroq_simd.dll"]),
+                        "a repair that stopped after one of the launcher's own files, tried again: " + shell.Repairs.Phase + ", " + String.Join(",",shell.Repairs.Replaced));
+
                     shell.repairs = new RepairState(); shell.toastHost.Children.Clear();
                     lay(false); absent = true;
                     shell.RepairFiles(); settle();

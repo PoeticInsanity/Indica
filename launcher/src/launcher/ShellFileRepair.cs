@@ -34,7 +34,7 @@ internal sealed partial class Shell {
     void StartRepair(bool replace) {
         if (demo || CliRun != null || repairs.Busy) return;
         if (playing || working) { if (replace) Toast(T("repairTitle"),T("repairLater"),"info"); return; }
-        if (repairs.Restart) { if (replace) RepairDone(); return; }
+        if (repairs.Restart && !repairs.Broken) { if (replace) RepairDone(); return; }
         if (replace) EndRepairToast(null);
         repairStop = false;
         var work = new FileRepair { Install = RepairInstall, Version = Product.Version, Store = new UpdateStore(Updater.Root,RepairInstall),
