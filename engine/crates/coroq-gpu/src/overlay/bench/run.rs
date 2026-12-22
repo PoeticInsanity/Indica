@@ -613,3 +613,35 @@ impl Live {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HZ: i64 = 10_000_000;
+
+    fn flown() -> Run {
+        let mut run = Run::new(vec![Pass { zone: 1, warmup: false, round: 1, seconds: 60.0 }], None);
+        for (kind, name, seconds) in [("pass", "1", 0), ("phase", "flight", 10), ("finish", "flyover", 70), ("finish", "session", 71)] {
+            run.push(&Event { kind: kind.to_owned(), name: name.to_owned(), ns: seconds * NS });
+        }
+        run
+    }
+
+    fn frames(generated: i64) -> Vec<Frame> {
+        (0..2_000i64)
+            .flat_map(|k| (0..=generated).map(move |g| Frame { ticks: 10 * HZ + k * HZ / 40 + g, chain: 0, generated: g > 0 }))
+            .collect()
+    }
+
+    #[test]
+    fn a_generators_pictures_count_as_displayed_and_leave_the_frame_times_alone() {
+        let run = flown();
+        let [plain, twice, four] = [0, 1, 3].map(|generated| compute(&run, &frames(generated), HZ).overall.unwrap());
+        assert!((plain.fps - 40.0).abs() < 1e-6 && !plain.generated && twice.generated);
+        for (stats, times) in [(plain, 1.0), (twice, 2.0), (four, 4.0)] {
+            assert_eq!((stats.fps, stats.low1, stats.p99, stats.samples), (plain.fps, plain.low1, plain.p99, plain.samples));
+            assert!((stats.displayed.unwrap() - times * plain.displayed.unwrap()).abs() < 1e-6);
+        }
+    }
+}

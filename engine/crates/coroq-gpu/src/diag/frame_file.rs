@@ -21,8 +21,17 @@ pub fn flush() {
     frame_file::flush();
 }
 
+thread_local! {
+    static TITLE_CHAIN: Cell<usize> = const { Cell::new(0) };
+}
+
 #[inline]
 pub(crate) fn presenting(swap_chain: usize, generated: bool) {
+    #[cfg(test)]
+    tests::LINES.with_borrow_mut(|lines| lines.push((swap_chain, generated)));
+    if !generated {
+        TITLE_CHAIN.set(swap_chain);
+    }
     if !super::session::recording() {
         return;
     }
@@ -33,6 +42,13 @@ pub(crate) fn presenting(swap_chain: usize, generated: bool) {
         let mut held = lock_busy();
         held.pairing.line(line);
         give_out(&mut held.pairing);
+    }
+}
+
+pub(crate) fn generated_behind(pictures: u32) {
+    let chain = TITLE_CHAIN.get();
+    if chain != 0 {
+        (0..pictures).for_each(|_| presenting(chain, true));
     }
 }
 
@@ -142,5 +158,33 @@ pub(crate) fn cpu_timer() -> impl FnOnce() -> u32 {
     move || {
         let end = thread_reading().expect("thread cycles");
         busy::cpu_us(&start, &end).expect("consistent clocks on the same thread")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::overlay::presents;
+
+    thread_local! {
+        pub(super) static LINES: RefCell<Vec<(usize, bool)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    #[test]
+    fn the_pictures_a_generator_presents_itself_are_written_beside_the_titles() {
+        presents::generated(1);
+        assert!(LINES.take().is_empty());
+        let before = presents::shown();
+        for more in [1, 1, 0, 3] {
+            presenting(7, false);
+            presents::generated(more);
+        }
+        let lines = LINES.take();
+        assert_eq!(lines.iter().filter(|&&line| line == (7, false)).count(), 4);
+        assert_eq!(lines.iter().filter(|&&line| line == (7, true)).count(), 5);
+        assert_eq!(&lines[..4], [(7, false), (7, true), (7, false), (7, true)]);
+        assert!(presents::shown() - before >= 5);
     }
 }

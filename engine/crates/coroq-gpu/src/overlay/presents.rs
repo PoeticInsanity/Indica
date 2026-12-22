@@ -55,6 +55,7 @@ pub(crate) fn presented(result: windows::core::HRESULT) -> bool {
 
 pub(crate) fn generated(n: u32) {
     TALLY.shown.fetch_add(u64::from(n), Relaxed);
+    crate::diag::frame_file::generated_behind(n);
     crate::diag::dark_entry::provider_generated(n);
 }
 
