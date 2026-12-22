@@ -217,8 +217,7 @@ internal sealed partial class Shell {
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
         var mark = BrandMark(brand,name.Foreground);
         if (mark != null) {
-            var slot = new Border { MinHeight = BrandMarks.IconSize, Margin = new Thickness(0,0,BrandMarks.Gap,0),
-                VerticalAlignment = VerticalAlignment.Center, Child = mark };
+            var slot = new Border { MinHeight = name.LineHeight, Margin = new Thickness(0,0,BrandMarks.Gap,0), VerticalAlignment = VerticalAlignment.Top, Child = mark };
             DockPanel.SetDock(slot,Dock.Left); row.Children.Add(slot);
         }
         name.VerticalAlignment = VerticalAlignment.Center;
