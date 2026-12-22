@@ -60,8 +60,9 @@ internal sealed partial class Shell {
         if (save.ShowDialog(this) != true) return;
         string target = save.FileName;
         Work(() => Task.Run(delegate {
+            var picture = PhonePhotos.Read(photo,0);
             if (File.Exists(target)) File.Delete(target);
-            PhonePhotos.ExportPng(PhonePhotos.Read(photo,0),target);
+            PhonePhotos.ExportPng(picture,target);
         }),T("busy"),null,null,T("photoExported"));
     }
     void ExportPhotos() {
