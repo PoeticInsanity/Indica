@@ -172,6 +172,9 @@ internal sealed partial class Shell {
             shell.detailsTab = "overview"; shell.RenderPage(false); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(offered(texts),"the Overview offers the import while no save is here");
+            Below<Button>(shell.stage).First(b => NameOf(b) == shell.T("close")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); shell.root.UpdateLayout();
+            need(shell.ForeignStrip() == null && Files.Json.Deserialize<Preferences>(shell.prefs.Snapshot()).foreignClosed.Count == 1,"closed, the offer stays away, at the next start too");
+            shell.prefs.foreignClosed = null;
             need(shell.Within("Nov 23, 19:00") == "Nov 23, 19:00" && shell.Within(shell.T("dateToday","19:00")) == "today, 19:00","inside a sentence, a month keeps its capital");
             shell.demoForeign = false; shell.RenderPage(false); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();

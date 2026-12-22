@@ -15,7 +15,6 @@ internal sealed partial class Shell {
     int foreignOurs = -1;
     bool foreignLooking, demoForeign;
     DateTime foreignAt;
-    readonly HashSet<string> foreignClosed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     List<ForeignSource> ForeignOffered() {
         if (demo) return demoForeign ? DemoForeign() : new List<ForeignSource>();
@@ -80,8 +79,8 @@ internal sealed partial class Shell {
     }
     internal FrameworkElement ForeignStrip() {
         var s = ForeignOffered().FirstOrDefault();
-        if (s == null || (!demo && foreignOurs != 0) || foreignClosed.Contains(s.Data)) return null;
-        return ForeignLine(s,delegate { foreignClosed.Add(s.Data); RenderPage(false); });
+        if (s == null || (!demo && foreignOurs != 0) || (prefs.foreignClosed != null && prefs.foreignClosed.Contains(s.Data,Files.Names))) return null;
+        return ForeignLine(s,delegate { (prefs.foreignClosed ?? (prefs.foreignClosed = new List<string>())).Add(s.Data); Persist(); RenderPage(false); });
     }
 
     void ImportForeign(ForeignSource s) {
