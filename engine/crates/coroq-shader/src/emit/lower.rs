@@ -1095,6 +1095,8 @@ struct PendingSlotWord {
 }
 
 const TWO_PI: f32 = std::f32::consts::TAU;
+const UNORM16_STEPS: f32 = 65535.0;
+const UNORM16_MARGIN: f32 = 1.0 / 64.0;
 const GS_ALLOC_REQ: u16 = 9;
 
 fn inline64(c: u8) -> Option<u64> {
@@ -13146,6 +13148,9 @@ impl<'a> Lower<'a> {
                     a = self.s.m.select(c, up, next, down);
                 } else if name == "v_cvt_flr_i32_f32" {
                     a = self.unary(27, a);
+                } else if name == "v_cvt_u32_f32" && converts_unorm16(self.x.p, &self.def_block, inst) {
+                    let margin = self.s.m.f32(UNORM16_MARGIN.to_bits());
+                    a = self.s.m.bin(c, Bin::Add, a, margin);
                 }
                 let op = if name == "v_cvt_u32_f32" {
                     Cast::FpToUi
@@ -18136,6 +18141,66 @@ impl HalfDst {
             let keep = e.k(0xFFFF_0000);
             let o = e.bin(Bin::And, old, keep);
             e.bin(Bin::Or, o, x)
+        }
+    }
+}
+
+fn converts_unorm16(p: &Program, def_block: &HashMap<Value, usize>, inst: &Inst) -> bool {
+    let made = |by: &Inst, operand: &Operand| {
+        let &Operand::Vector { reg, .. } = operand else { return None };
+        let value = by.read(Reg::V(reg))?;
+        let &block = def_block.get(&value)?;
+        p.blocks[block].insts.iter().find(|i| i.writes.iter().any(|w| w.1 == value))
+    };
+    let Fields::Valu(convert) = &inst.fields else { return false };
+    let Some(product) = convert.src.first().and_then(|operand| made(inst, operand)) else { return false };
+    let Fields::Valu(factors) = &product.fields else { return false };
+    let factors = factors.src.iter().take(2);
+    matches!(product.name(), "v_mul_f32" | "v_mul_legacy_f32")
+        && factors.clone().any(|f| *f == Operand::Literal(UNORM16_STEPS.to_bits()))
+        && factors.clone().any(|f| made(product, f).is_some_and(|i| i.name().starts_with("image_load")))
+}
+
+#[cfg(test)]
+mod unorm16_tests {
+    use super::*;
+
+    fn converted(words: &[u32]) -> bool {
+        let code: Vec<u8> = words.iter().chain(&[0xBF81_0000]).flat_map(|w| w.to_le_bytes()).collect();
+        let p = crate::ir::build(&code, false, 8).expect("built");
+        let mut def_block = HashMap::new();
+        for (b, block) in p.blocks.iter().enumerate() {
+            for inst in &block.insts {
+                def_block.extend(inst.writes.iter().map(|w| (w.1, b)));
+            }
+        }
+        let inst = p.blocks.iter().flat_map(|b| &b.insts).find(|i| i.name() == "v_cvt_u32_f32").expect("a conversion");
+        converts_unorm16(&p, &def_block, inst)
+    }
+
+    const LOAD: [u32; 2] = [0xF000_0108, 0x0002_0200];
+    const FETCH: [u32; 2] = [0xE030_2000, 0x8002_0200];
+    const BY_65535: [u32; 2] = [0x1004_04FF, 0x477F_FF00];
+    const BY_255: [u32; 2] = [0x1004_04FF, 0x437F_0000];
+    const CONVERT: u32 = 0x7E04_0F02;
+
+    #[test]
+    fn a_16_bit_step_read_from_an_image_is_told_from_the_rest() {
+        assert!(converted(&[LOAD[0], LOAD[1], BY_65535[0], BY_65535[1], CONVERT]));
+        assert!(!converted(&[LOAD[0], LOAD[1], BY_255[0], BY_255[1], CONVERT]));
+        assert!(!converted(&[FETCH[0], FETCH[1], BY_65535[0], BY_65535[1], CONVERT]));
+        assert!(!converted(&[LOAD[0], LOAD[1], CONVERT]));
+        assert!(!converted(&[BY_65535[0], BY_65535[1], CONVERT]));
+    }
+
+    #[test]
+    fn the_margin_gives_back_every_step_a_24_bit_target_holds() {
+        const HELD: f64 = ((1 << 24) - 1) as f64;
+        let read = |step: u32| ((f64::from(step) / 65535.0 * HELD).round() / HELD) as f32 * UNORM16_STEPS;
+        assert!((0..=65535).any(|step| read(step) as u32 != step));
+        for step in 0..=65535 {
+            assert_eq!((read(step) + UNORM16_MARGIN) as u32, step);
+            assert_eq!((step as f32 / UNORM16_STEPS * UNORM16_STEPS + UNORM16_MARGIN) as u32, step);
         }
     }
 }
