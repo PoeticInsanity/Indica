@@ -22,10 +22,18 @@ internal sealed class EngineErrors {
     readonly Queue<string> tail = new Queue<string>();
     static readonly Regex Private = new Regex(@"(?i)\b(?:token|secret|password|authorization|cookie|bearer)\b|[A-Za-z0-9_+/=-]{32,}|\b[A-Z2-7]{4}(?:-?[A-Z2-7]{4}){2,3}\b|://|[\\/]");
 
+    static readonly Regex Stopped = new Regex(@"\A(thread '[^'\\/]{0,64}'(?: \([0-9]{1,10}\))? panicked at )(?:[^\r\n""<>|]{0,400}[\\/])?([A-Za-z0-9_-]{1,64}\.rs:[0-9]{1,7}:[0-9]{1,5}:?)\s*\z");
+
+    internal static string Shown(string line) {
+        if (line.Length > 512) return "[private]";
+        var stopped = Stopped.Match(line);
+        if (stopped.Success) return stopped.Groups[1].Value + stopped.Groups[2].Value;
+        return Private.IsMatch(line) ? "[private]" : line;
+    }
     internal void Read(string line) {
         if (!enabled || String.IsNullOrWhiteSpace(line)) return;
         if (tail.Count >= 8) tail.Dequeue();
-        tail.Enqueue(line.Length > 512 || Private.IsMatch(line) ? "[private]" : line);
+        tail.Enqueue(Shown(line));
     }
     internal void Flush(string home,string text) {
         if (!enabled || String.IsNullOrEmpty(home)) return;
