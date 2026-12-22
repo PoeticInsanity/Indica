@@ -359,6 +359,17 @@ impl Meter {
              {full} runs spent all of it (their later records ran empty)",
             spent as f64 * 100.0 / f64::from(1u32 << 27),
         );
+        let turned = crate::submission::indirect::emulated::TURNED.each_ref().map(|n| n.swap(0, Ordering::Relaxed) as f64 / frames);
+        if turned[0] > 0.0 {
+            tracing::info!(
+                target: "coroq_gpu::host",
+                "mesh programs drawn as vertices: {:.0} indirect draws per frame, their records read in {:.1} passes, {:.1} of them \
+                 only because the records were in another buffer",
+                turned[0],
+                turned[1],
+                turned[2],
+            );
+        }
         {
             let n = CLAMP_NOTES.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames);
             tracing::debug!(

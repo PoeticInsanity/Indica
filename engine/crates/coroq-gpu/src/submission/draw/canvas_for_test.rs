@@ -13,6 +13,7 @@ use super::title_for_test::{CHILD, in_a_process_with};
 use crate::device::object::This;
 use crate::host::HostList;
 use crate::pipeline::host::emulated::tests::{Asked, Geometry, Programs, on_warp, this_cards_lines};
+use crate::submission::barriers::stages::{DRAWN, INDIRECT};
 
 pub(super) const SIDE: u32 = 256;
 const PIXEL: u32 = 16;
@@ -101,6 +102,7 @@ pub(super) enum What<'a> {
     Groups(u32),
     Records { records: &'a ID3D12Resource, at: u64, stride: u32, most: u32, count: Option<(&'a ID3D12Resource, u64)> },
     Strip,
+    Other(&'a dyn Fn(&HostList)),
 }
 
 impl Canvas {
@@ -276,25 +278,26 @@ pub(super) fn recorded(list: &HostList, draws: &[Draw]) {
         match draw.what {
             What::Groups(groups) => state.dispatch_mesh(list, groups),
             What::Strip => state.draw(list, 4, 1, 0, 0),
+            What::Other(work) => {
+                work(list);
+                state.host_pipeline = 0;
+                state.host_roots[1] = 0;
+            }
             What::Records { records, at, stride, most, count } => {
                 let emulated = crate::pipeline::host_pipeline(draw.pipeline).expect("a pipeline").emulated;
                 let spec = (MESH, stride, most);
-                let drawn = emulated.map(|draws| {
-                    let single = most == 1 && count.is_none();
-                    state.groups_drawn(list, draws, spec, (records, at), single).expect("records turned into draws")
-                });
+                let drawn = emulated.map(|corners| state.groups_drawn(list, corners, spec, (records, at)).expect("draws"));
                 assert!(state.prepare_raster(list, false, true));
-                match (emulated, drawn) {
-                    (Some(draws), Some(drawn)) => {
-                        state.pose_groups(list, draws);
-                        drawn.execute(list, (records, at), count, most);
+                let (as_mesh, signature, records, at) = match drawn {
+                    Some((signature, draws, at)) => {
+                        state.pose_triangles(list);
+                        (false, signature, draws, at)
                     }
-                    _ => {
-                        let signature = find_signature(MESH, stride).expect("a signature");
-                        let run = Execution::whole(at, count.map_or(0, |c| c.1), most);
-                        list.list.execute_indirect(true, signature, records, count.map(|c| c.0), run);
-                    }
-                }
+                    None => (true, find_signature(MESH, stride).expect("a signature"), records.clone(), at),
+                };
+                let run = Execution::of(at, count.map_or(0, |c| c.1), most);
+                list.list.notes().next_call(DRAWN | INDIRECT);
+                list.list.execute_indirect(as_mesh, signature, &records, count.map(|c| c.0), run);
             }
         }
     }

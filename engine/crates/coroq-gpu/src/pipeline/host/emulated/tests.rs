@@ -3,7 +3,6 @@
 
 use coroq_shader::emit::HostShader;
 use coroq_shader::emit::emulated::samples::{self, Meshes, Pixels};
-use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 
 use super::*;
@@ -103,11 +102,11 @@ fn shader(stage: &'static str, hash: String, host: HostShader) -> Arc<Shader> {
     })
 }
 
-fn derived(s: &Arc<Shader>, form: Form, primitives: u32, make: impl FnOnce() -> HostShader) {
+fn derived(s: &Arc<Shader>, form: Form, corners: u32, make: impl FnOnce() -> HostShader) {
     let host = forms::with_forms(form, make);
     assert!(forms::takes(&host.dxil, form), "{s:?} has no {} form", form.name());
     let shader = shader(stage(form), format!("{}.{}", s.hash, form.name()), host);
-    let made = Some(Derived { shader, primitives });
+    let made = Some(Derived { shader, corners });
     lock(&MADE).get_or_insert_with(HashMap::new).insert((s.hash.clone(), None, form), made);
 }
 
@@ -151,7 +150,7 @@ impl Programs {
         let (first, of_primitives) = match geometry {
             Geometry::Groups(mesh) => {
                 let ms = shader("mesh", format!("{mesh:?}"), samples::mesh(mesh));
-                derived(&ms, Form::Corner, mesh.primitives.min(mesh.threads), || samples::mesh(mesh));
+                derived(&ms, Form::Corner, 3 * mesh.primitives.min(mesh.threads), || samples::mesh(mesh));
                 (ms, mesh.of_primitives)
             }
             Geometry::Strip => (shader("vertex", "strip".to_owned(), samples::strip()), false),
@@ -186,7 +185,7 @@ impl Programs {
     }
 
     fn checked(&self, lacks: Lacks, made: HostPipeline) -> HostPipeline {
-        let corners = made.emulated.map(|draws| draws.corners);
+        let corners = made.emulated;
         match self.asked.geometry {
             Geometry::Groups(mesh) if lacks.meshes || self.asked.pixel.wants_corners() => {
                 assert!(made.mesh && corners == Some(3 * mesh.primitives.min(mesh.threads)));

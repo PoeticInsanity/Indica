@@ -18,7 +18,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
 use windows::core::Interface;
 
-use super::super::{Form, HostPipeline, Lacks, MADE, NUMBERS_BYTES, NUMBERS_SLOT, lock, pipeline_without};
+use super::super::{Form, HostPipeline, Lacks, MADE, lock, pipeline_without};
 use super::title::{PROGRAMS, Programs, as_the_card_asked_for, seeds_asked_for, slice_asked_for};
 use super::{Asked, Geometry, derived, install_the_card, reason, shader};
 
@@ -225,12 +225,7 @@ impl<'a> Board<'a> {
             list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             match drawn {
                 Drawn::Triangles(_) => list.DrawInstanced(3 * TRIANGLES, 1, 0, 0),
-                Drawn::Groups(HostPipeline { emulated: Some(draws), .. }) => {
-                    let numbers =
-                        D3D12_VERTEX_BUFFER_VIEW { BufferLocation: draws.numbers, SizeInBytes: NUMBERS_BYTES, StrideInBytes: 4 };
-                    list.IASetVertexBuffers(NUMBERS_SLOT, Some(&[numbers]));
-                    list.DrawInstanced(draws.corners, GROUPS, 0, 0);
-                }
+                Drawn::Groups(HostPipeline { emulated: Some(corners), .. }) => list.DrawInstanced(*corners, GROUPS, 0, 0),
                 Drawn::Groups(_) => list.cast::<ID3D12GraphicsCommandList6>().expect("mesh shaders").DispatchMesh(GROUPS, 1, 1),
             }
             let swaps = |back: bool| -> Vec<D3D12_RESOURCE_BARRIER> {

@@ -11,6 +11,12 @@ use super::*;
 use crate::device::object::This;
 use crate::memory::host_pools::Pool;
 use crate::pipeline::host::emulated::tests::{Programs, install_the_card, on_warp, this_cards_lines};
+use crate::submission::barriers::{
+    ACCESS_COPY_DEST, ACCESS_INDIRECT_ARGUMENT, ACCESS_SHADER_RESOURCE, ACCESS_UNORDERED_ACCESS, GlobalBarrier, SYNC_COMPUTE_SHADING,
+    SYNC_COPY, SYNC_EXECUTE_INDIRECT, SYNC_VERTEX_SHADING,
+};
+use crate::submission::indirect::emulated::tests::{copied_by_a_dispatch, told, turned};
+use crate::submission::indirect::emulated::{AT_ONCE, MOST_GROUPS};
 
 const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
 
@@ -134,7 +140,7 @@ impl Listed {
 
     fn one_by_one(&self, pipeline: This, constants: [u32; 4]) -> Vec<Draw<'static>> {
         let drawn = self.count.unwrap_or(u32::MAX) as usize;
-        self.x.iter().take(drawn).map(|&x| groups(pipeline, constants, x.min(MOST_GROUPS))).collect()
+        self.x.iter().take(drawn).filter(|&&x| x <= MOST_GROUPS).map(|&x| groups(pipeline, constants, x)).collect()
     }
 }
 
@@ -163,14 +169,97 @@ fn indirect_records_draw_the_groups_of_their_first_word() {
     }
     let mut canvas = Canvas::of(Pixels::Bits);
     let programs = programs(FEW, Pixels::Bits);
-    for x in [&[70_000][..], &[70_000, 3]] {
-        let list = Listed { what: "past the most groups", stride: 12, at: 0, x, rest: 1, count: None };
+    for (x, past) in [(&[MOST_GROUPS][..], 0), (&[70_000], 70_000), (&[u32::MAX, 300], u32::MAX)] {
+        let list = Listed { what: "about the most groups", stride: 12, at: 0, x, rest: 1, count: None };
         let (constants, made) = (constants(9, 0, 2), list.upload());
         let native = list.one_by_one(programs.native(), constants);
         let covered = same(&mut canvas, list.what, &native, &list.drawn(programs.emulated(), constants, &made));
-        println!("{x:?} groups: the first {MOST_GROUPS} of each, {covered} covered");
-        assert!(covered > 40_000);
+        println!("{x:?} groups: a record past {MOST_GROUPS} draws nothing, {covered} covered, the passes tell {:?}", told());
+        assert_eq!((covered == 0, told()[0]), (x == [70_000], past));
+        assert!([3, 8, 9, 1, 20].contains(&told()[1]));
     }
+}
+
+const OF_RECORDS: GlobalBarrier = GlobalBarrier {
+    sync: [SYNC_COPY | SYNC_COMPUTE_SHADING, SYNC_EXECUTE_INDIRECT | SYNC_COMPUTE_SHADING],
+    access: [ACCESS_COPY_DEST | ACCESS_UNORDERED_ACCESS, ACCESS_INDIRECT_ARGUMENT | ACCESS_SHADER_RESOURCE],
+};
+
+const RECORDS_READ: GlobalBarrier = GlobalBarrier {
+    sync: [SYNC_EXECUTE_INDIRECT, SYNC_COPY | SYNC_COMPUTE_SHADING],
+    access: [ACCESS_INDIRECT_ARGUMENT, ACCESS_COPY_DEST | ACCESS_UNORDERED_ACCESS],
+};
+
+const OF_VERTICES: GlobalBarrier = GlobalBarrier {
+    sync: [SYNC_VERTEX_SHADING, SYNC_VERTEX_SHADING],
+    access: [ACCESS_UNORDERED_ACCESS, ACCESS_SHADER_RESOURCE],
+};
+
+fn in_passes<'a>(canvas: &mut Canvas, what: &str, both: [This; 2], draws: impl Fn(This) -> Vec<Draw<'a>>, asked: [u64; 3]) {
+    turned();
+    let [native, emulated] = both.map(draws);
+    let covered = same(canvas, what, &native, &emulated);
+    let made = turned();
+    println!("{what}: the same pixels, {covered} covered, {} draws, their records read in {} passes", made[0], made[1]);
+    assert!(covered > 1_000 && made == asked, "{what}: {made:?} draws and passes, not {asked:?}");
+}
+
+#[test]
+fn indirect_draws_share_the_passes_that_read_their_records() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "indirect_draws_share_the_passes_that_read_their_records", on_warp());
+    }
+    install_the_card();
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let programs = programs(Meshes { counted: true, ..PLAIN }, Pixels::Bits);
+    let both = [programs.native(), programs.emulated()];
+    let [first, second, third] = [[7, 20], [30, 2], [1, 12]].map(|x| upload(&[x[0], 1, 1, 0, x[1], 1, 1, 0].repeat(8)));
+    let [written, other] = &[(); 2].map(|_| crate::host::made().expect("a device").uav_buffer(Pool::Bind, 256).expect("a buffer"));
+    let copied = |from: &ID3D12Resource, to: &ID3D12Resource, list: &HostList| {
+        list.list.copy_buffer(to, 0, from, 0, 256);
+        list.list7.global_barrier(OF_RECORDS);
+    };
+    let begun = |list: &HostList| {
+        copied(&first, written, list);
+        copied(&second, other, list);
+    };
+    let again = |list: &HostList| {
+        list.list7.global_barrier(RECORDS_READ);
+        copied(&third, written, list);
+    };
+    let computed = |list: &HostList| {
+        list.list7.global_barrier(RECORDS_READ);
+        copied_by_a_dispatch(list, &second, written);
+        list.list7.global_barrier(OF_RECORDS);
+    };
+    let of_vertices = |list: &HostList| list.list7.global_barrier(OF_VERTICES);
+    let of_records = |list: &HostList| list.list7.global_barrier(OF_RECORDS);
+    let work = |what| Draw { pipeline: both[0], constants: [0; 4], what: What::Other(what) };
+    let one = |pipeline, records, n: u32| {
+        let what = What::Records { records, at: u64::from(n % 16) * 16, stride: 16, most: 1, count: None };
+        Draw { pipeline, constants: constants(n + 1, 0, 8), what }
+    };
+    let from_both = |n| if n % 2 == 0 { written } else { other };
+    let c = &mut canvas;
+    let what = "one after the other";
+    in_passes(c, what, both, |p| vec![work(&begun), one(p, written, 0), one(p, written, 1), one(p, written, 2)], [3, 1, 0]);
+    let what = "from two buffers in turns";
+    let of_two = |p| [work(&begun)].into_iter().chain((0..10).map(|n| one(p, from_both(n), n))).collect();
+    in_passes(c, what, both, of_two, [10, 2, 1]);
+    let what = "written again by a copy";
+    let of_a_copy = |p| vec![work(&begun), one(p, written, 0), work(&again), one(p, written, 0), one(p, written, 1)];
+    in_passes(c, what, both, of_a_copy, [3, 2, 0]);
+    let what = "written again by a dispatch";
+    let of_a_dispatch = |p| vec![work(&begun), one(p, written, 0), work(&computed), one(p, written, 0), one(p, other, 1)];
+    in_passes(c, what, both, of_a_dispatch, [3, 3, 1]);
+    let what = "a barrier for vertex programs between";
+    in_passes(c, what, both, |p| vec![work(&begun), one(p, written, 0), work(&of_vertices), one(p, written, 1)], [2, 1, 0]);
+    let what = "a barrier for records between";
+    in_passes(c, what, both, |p| vec![work(&begun), one(p, written, 0), work(&of_records), one(p, written, 1)], [2, 2, 0]);
+    let what = "more than a pass reads";
+    let many = 2 * AT_ONCE + 9;
+    let of_many = |p| [work(&begun)].into_iter().chain((0..many).map(|n| one(p, written, n))).collect();
+    in_passes(c, what, both, of_many, [many.into(), 3, 0]);
 }
 
 #[test]
@@ -261,6 +350,7 @@ fn what_a_group_costs_each_way() {
     let half = Meshes { counted: true, ..full };
     let clock = Clock::new();
     let record = upload(&[16, 1, 1]);
+    let single = upload(&[1, 1, 1]);
     let records = upload(&[16, 1, 1].repeat(256));
     for (what, mesh, pixel) in [
         ("full groups", full, Pixels::Bits),
@@ -272,12 +362,14 @@ fn what_a_group_costs_each_way() {
         let both = [programs.native(), programs.emulated()];
         let own = |pipeline, what| Draw { pipeline, constants: constants(5, 0, 8), what };
         let one = What::Records { records: &record, at: 0, stride: 12, most: 1, count: None };
+        let least = What::Records { records: &single, at: 0, stride: 12, most: 1, count: None };
         let many = What::Records { records: &records, at: 0, stride: 12, most: 256, count: None };
         for (how, draws, of) in [
             ("1 draw of 4096 groups", 1, What::Groups(4096)),
             ("256 draws of 16 groups", 256, What::Groups(16)),
             ("4096 draws of 1 group", 4096, What::Groups(1)),
             ("256 indirect draws of 16 groups", 256, one),
+            ("4096 indirect draws of 1 group", 4096, least),
             ("1 indirect draw, 256 records of 16 groups", 1, many),
         ] {
             let [native, emulated] = both.map(|pipeline| {

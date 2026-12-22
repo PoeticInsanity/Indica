@@ -68,7 +68,6 @@ mod sends;
 pub(crate) use sends::{ChunkCopy, texture_send_lean};
 mod shaders;
 mod states;
-mod static_buffer;
 pub(crate) mod structure_access;
 mod submit;
 mod submit_check;

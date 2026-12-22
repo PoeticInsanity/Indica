@@ -79,7 +79,6 @@ const SCISSORS: u8 = 4;
 const BLEND: u8 = 8;
 const STENCIL: u8 = 16;
 const DEPTH_BOUNDS: u8 = 32;
-const NUMBERS: u8 = 64;
 
 fn viewport_bits(v: &D3D12_VIEWPORT) -> [u32; 6] {
     [
@@ -130,14 +129,6 @@ impl Posed {
 
     pub(super) fn topology_lent(&mut self) -> bool {
         std::mem::take(&mut self.topology_lent)
-    }
-
-    pub(super) fn numbers_go(&mut self, list: &impl FixedTarget) -> bool {
-        self.must_go(list.fixed_key(), NUMBERS, |_| true)
-    }
-
-    pub(super) fn numbers_gone(&mut self) {
-        self.known &= !NUMBERS;
     }
 
     pub(super) fn viewports_to(

@@ -54,7 +54,6 @@ impl Form {
 
 const MOST_IN_A_GROUP: u32 = 256;
 const LAST_ROW: u32 = 31;
-pub const GROUP_NUMBER: &str = "MESH_GROUP";
 const WEIGHTS: &str = "CORNER_WEIGHTS";
 const CORNERS: [&str; 2] = ["CORNER_B_", "CORNER_C_"];
 const TAG: u64 = 0x454d_554c_4154_4544;
@@ -711,7 +710,7 @@ fn corner(s: &mut Shader) -> Result<(), Why> {
     s.mesh = None;
     s.inputs.clear();
     let first = flat_primitives(s)?;
-    let (vertex, group) = (number(s, "SV_VertexID", 1), number(s, GROUP_NUMBER, 0));
+    let (vertex, group) = (number(s, "SV_VertexID", 1), number(s, "SV_InstanceID", 2));
     let three = s.m.i32(3);
     let primitive = s.m.bin(entry, Bin::UDiv, vertex, three);
     let corner = s.m.bin(entry, Bin::URem, vertex, three);

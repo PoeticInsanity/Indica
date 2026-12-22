@@ -15,7 +15,6 @@ use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
-use crate::pipeline::host::emulated::NUMBERS_SLOT;
 use crate::pipeline::host::{HostPipeline, Named};
 
 #[cfg(feature = "diagnostics")]
@@ -196,9 +195,6 @@ impl State {
             }
             if count > 0 {
                 l.vertex_buffers(0, &views[..count]);
-            }
-            if count > NUMBERS_SLOT as usize {
-                self.posed.numbers_gone();
             }
             if whole {
                 self.input_vertex = Some(vertex_key);
@@ -475,7 +471,7 @@ impl State {
                         crate::host::mesh_order::wait(list);
                     }
                     match emulated {
-                        Some(draws) => self.draw_groups(list, draws, x),
+                        Some(corners) => self.draw_groups(list, corners, x),
                         None => mesh.dispatch(list, x),
                     }
                     #[cfg(feature = "diagnostics")]

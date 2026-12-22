@@ -6,15 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use coroq_shader::emit::emulated::{self as forms, Form, Forms};
-use windows::Win32::Graphics::Direct3D12::D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+use windows::Win32::Graphics::Direct3D12::*;
 
-pub(crate) use self::groups::{Draws, MOST_GROUPS, NUMBERS_BYTES, NUMBERS_SLOT};
 use super::super::container_bytes::ContainerBytes;
 use super::super::translator::{self, Translator};
-use super::{GraphicsState, HostPipeline, Leases, Refusal, Shader};
+use super::{GraphicsState, HostPipeline, Leases, Refusal, Shader, depth_bias, mesh_raster};
 use crate::host::{Host, host};
-
-mod groups;
 
 const MESH_SWITCH: &str = "COROQ_MESH_EMULATION";
 const WEIGHTS_SWITCH: &str = "COROQ_BARYCENTRICS_FALLBACK";
@@ -80,7 +77,6 @@ pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
     h.update(&[u8::from(lacks.meshes), u8::from(lacks.weights)]);
     h.update(forms::sources());
     h.update(&super::super::code_digest::EMULATED);
-    h.update(&super::super::code_digest::EMULATED_GROUPS);
 }
 
 fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -120,7 +116,7 @@ fn count(took: bool) {
 #[derive(Clone)]
 struct Derived {
     shader: Arc<Shader>,
-    primitives: u32,
+    corners: u32,
 }
 
 type Made = HashMap<(String, Option<u8>, Form), Option<Derived>>;
@@ -147,11 +143,11 @@ fn made_as(s: &Arc<Shader>, form: Form) -> Option<Derived> {
         lean: Default::default(),
     });
     let code = forms::with_forms(form, || shader.code(false, false));
-    let primitives = match form {
+    let corners = match form {
         Form::Weights => Some(0),
-        _ => forms::groups(&s.container).ok().map(|groups| groups.primitives),
+        Form::Corner => forms::groups(&s.container).ok().map(|groups| 3 * groups.primitives),
     };
-    let took = primitives.filter(|_| code.is_some_and(|code| forms::takes(&code, form)));
+    let took = corners.filter(|_| code.is_some_and(|code| forms::takes(&code, form)));
     let mut made = lock(&MADE);
     let made = made.get_or_insert_with(HashMap::new).entry(key).or_insert_with(|| {
         count(took.is_some());
@@ -163,7 +159,7 @@ fn made_as(s: &Arc<Shader>, form: Form) -> Option<Derived> {
                 "a program for a card without mesh shaders or barycentrics: refused, its pipelines' draws are dropped"
             );
         }
-        took.map(|primitives| Derived { shader, primitives })
+        took.map(|corners| Derived { shader, corners })
     });
     made.clone()
 }
@@ -213,22 +209,38 @@ pub(super) fn pipeline_without(
     if corners && mesh.is_none() && g.topology != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE {
         return refuse("its pixel program reads barycentric weights, which this card gives in no other way than triangles");
     }
-    let mut draws = None;
+    let mut of_a_group = None;
     if let Some(ms) = mesh {
         let Some(made) = made_as(ms, Form::Corner) else {
             return refuse("its mesh program does not run as a vertex program");
         };
-        draws = Draws::of(made.primitives);
-        if draws.is_none() {
-            return refuse("no memory for the numbers of the mesh groups");
-        }
+        of_a_group = Some(made.corners);
         replace(ms, made.shader);
     }
     let asked = Forms { mesh: mesh.map(|_| Form::Corner), weights: weighed.is_some() };
     let made = |g| forms::with_forms(asked, || HostPipeline::of_stages(&with, Some(g), quad));
-    let Some(draws) = draws else { return Some(made(g)) };
-    let made = made(&groups::without_mesh(g));
-    Some(made.map(|p| HostPipeline { mesh: true, slots: 0, inputs: Vec::new(), emulated: Some(draws), ..p }))
+    if of_a_group.is_none() {
+        return Some(made(g));
+    }
+    Some(made(&without_mesh(g)).map(|p| HostPipeline { mesh: true, emulated: of_a_group, ..p }))
+}
+
+fn without_mesh(g: &GraphicsState) -> GraphicsState {
+    GraphicsState {
+        blend: g.blend,
+        sample_mask: g.sample_mask,
+        rasterizer: mesh_raster::rasterizer(g.rasterizer, mesh_raster::conservative_kept()),
+        title_bias: depth_bias::TitleBias::default(),
+        depth: g.depth,
+        depth_bounds: g.depth_bounds,
+        inputs: Vec::new(),
+        names: Vec::new(),
+        strip_cut: D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_DISABLED,
+        topology: D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE,
+        targets: g.targets,
+        depth_format: g.depth_format,
+        samples: g.samples,
+    }
 }
 
 pub(super) fn corner_stage(codes: &Leases, stage: &mut Option<Vec<u8>>) {

@@ -1236,7 +1236,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         if globals.is_empty() && textures.is_empty() {
             return;
         }
-        self.notes().barrier();
+        self.notes().barriers(globals);
         use crate::submission::barriers::twin_scope;
         if textures
             .iter()

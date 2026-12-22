@@ -577,7 +577,7 @@ pub(crate) struct HostPipeline {
     pub(crate) zero_word: Option<u32>,
     pub(crate) rr_strip: Option<rr_sibling::Sibling>,
     pub(crate) hair_resolve: bool,
-    pub(crate) emulated: Option<emulated::Draws>,
+    pub(crate) emulated: Option<u32>,
 }
 
 fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline> {

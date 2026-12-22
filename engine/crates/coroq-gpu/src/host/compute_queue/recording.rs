@@ -522,7 +522,7 @@ impl<T> Drop for Recording<T> {
 impl Recording<ID3D12GraphicsCommandList7> {
     #[track_caller]
     pub(crate) fn global_barrier(&self, barrier: crate::submission::barriers::GlobalBarrier) {
-        self.notes.barrier();
+        self.notes.barriers(&[barrier]);
         let _kept = self.keep_contents();
         self.park_mesh();
         coalesce::tally::add(coalesce::tally::ASKED, 1);
