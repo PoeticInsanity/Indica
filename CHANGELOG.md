@@ -62,9 +62,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** PCs with more than 24 GB of memory: when Windows is nearly out of memory, the textures kept
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
-
 - **Engine and performance:** The pass that makes the buffers of the title's heap ready, once a frame, no longer looks each
-  of its 6,000 copies up in a table of those already asked for, which never held one.
+  of its 6,000 copies up in a table of those already asked for, which never held one: 0.65 ms less per frame downtown on
+  the thread that does it, a Ryzen 9 9950X3D.
 
 ### Removed
 
@@ -132,6 +132,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   reading. It now says that the load is unavailable.
 - **Diagnostics:** `COROQ_PASS_WATCH` counted only the dispatches whose size the title gives directly, and said that most
   of the reflections' programs never ran. It now counts those whose size the card writes too.
+- **Diagnostics:** The log gave millions of megabytes waiting for a command list the game left open: a buffer held in many
+  places was counted whole each time. It is now counted once, when nothing else holds it.
 - **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
   The launcher now says that Windows did not let it read or write a file, and no longer downloads by itself an archive
   that was taken away twice; the button still does.
