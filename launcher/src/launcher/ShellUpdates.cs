@@ -58,9 +58,11 @@ internal sealed partial class Shell {
             FeedSay(line,said);
             words.Children.Add(title); words.Children.Add(line);
             var buttons = FeedButtons(now);
-            host.Children.Add(new SideRow(words,buttons.Count == 0 ? null : new Flow(buttons.Cast<UIElement>()) { Right = true, VerticalAlignment = VerticalAlignment.Center }) { MinHeight = 44, Below = 14 });
-            if (now.Phase == FeedPhase.Downloading) host.Children.Add(Progress(now.Fraction,out fill,4,new Thickness(0,12,0,2)));
-            else if (now.Phase == FeedPhase.Preparing) { ScaleTransform still; host.Children.Add(Progress(-1,out still,4,new Thickness(0,12,0,2))); }
+            FrameworkElement bar = null; ScaleTransform still;
+            if (now.Phase == FeedPhase.Downloading) bar = Progress(now.Fraction,out fill,4,new Thickness(0,12,0,2));
+            else if (now.Phase == FeedPhase.Preparing) bar = Progress(-1,out still,4,new Thickness(0,12,0,2));
+            host.Children.Add(new SideRow(words,buttons.Count == 0 ? null : new Flow(buttons.Cast<UIElement>()) { Right = true, VerticalAlignment = VerticalAlignment.Center },bar) {
+                MinHeight = bar == null ? 44 : 62, Below = 14, Whole = title });
             AutomationProperties.SetName(host,now.Title + (said == null ? "" : ", " + said));
             if (held) {
                 host.Focus();

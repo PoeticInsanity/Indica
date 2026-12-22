@@ -124,25 +124,31 @@ internal sealed class Flow : Panel {
 
 internal sealed class SideRow : Panel {
     internal double Gap = 16, Below = 8, Least = 260;
+    internal UIElement Whole;
+    readonly UIElement main, end, foot;
     bool under;
-    internal SideRow(UIElement main,UIElement end) { Children.Add(main); if (end != null) Children.Add(end); }
+    internal SideRow(UIElement main,UIElement end,UIElement foot = null) {
+        this.main = main; this.end = end; this.foot = foot;
+        foreach (var part in new[]{ main, end, foot }) if (part != null) Children.Add(part);
+    }
+    double Low { get { return foot == null ? 0 : foot.DesiredSize.Height; } }
     protected override Size MeasureOverride(Size available) {
-        var main = InternalChildren[0]; var end = InternalChildren.Count > 1 ? InternalChildren[1] : null;
-        if (end == null) { main.Measure(available); return main.DesiredSize; }
+        if (foot != null) foot.Measure(available);
+        if (end == null) { main.Measure(available); return new Size(main.DesiredSize.Width,main.DesiredSize.Height + Low); }
         end.Measure(new Size(available.Width,Double.PositiveInfinity));
         double beside = available.Width - Gap - end.DesiredSize.Width;
         main.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
-        under = beside < Math.Min(Least,main.DesiredSize.Width);
+        under = beside < Math.Min(Whole == null ? Least : Math.Max(Least,Whole.DesiredSize.Width),main.DesiredSize.Width);
         main.Measure(new Size(under ? available.Width : beside,Double.PositiveInfinity));
         double wide = Double.IsInfinity(available.Width) ? main.DesiredSize.Width + Gap + end.DesiredSize.Width : available.Width;
-        return under ? new Size(wide,main.DesiredSize.Height + Below + end.DesiredSize.Height) : new Size(wide,Math.Max(main.DesiredSize.Height,end.DesiredSize.Height));
+        return new Size(wide,Low + (under ? main.DesiredSize.Height + Below + end.DesiredSize.Height : Math.Max(main.DesiredSize.Height,end.DesiredSize.Height)));
     }
     protected override Size ArrangeOverride(Size final) {
-        var main = InternalChildren[0]; var end = InternalChildren.Count > 1 ? InternalChildren[1] : null;
-        if (end == null) { main.Arrange(new Rect(final)); return final; }
-        var foot = end.DesiredSize;
-        if (under) { main.Arrange(new Rect(0,0,final.Width,main.DesiredSize.Height)); end.Arrange(new Rect(0,main.DesiredSize.Height + Below,Math.Min(final.Width,foot.Width),foot.Height)); }
-        else { main.Arrange(new Rect(0,0,Math.Max(0,final.Width - Gap - foot.Width),final.Height)); end.Arrange(new Rect(Math.Max(0,final.Width - foot.Width),0,foot.Width,final.Height)); }
+        double beside = end == null || under ? 0 : end.DesiredSize.Width, high = under ? main.DesiredSize.Height : Math.Max(0,final.Height - Low);
+        main.Arrange(new Rect(0,0,Math.Max(0,final.Width - (beside > 0 ? Gap + beside : 0)),high));
+        if (foot != null) foot.Arrange(new Rect(0,high,final.Width,Low));
+        if (under) end.Arrange(new Rect(0,high + Low + Below,Math.Min(final.Width,end.DesiredSize.Width),end.DesiredSize.Height));
+        else if (end != null) end.Arrange(new Rect(Math.Max(0,final.Width - beside),0,beside,high));
         return final;
     }
 }
