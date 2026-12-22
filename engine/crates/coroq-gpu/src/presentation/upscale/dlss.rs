@@ -24,9 +24,6 @@ use crate::presentation::framegen::offer::{self, Tier};
 pub mod title_sizes;
 pub mod chain;
 mod inputs;
-mod quality_lod;
-
-pub(crate) use quality_lod::sampler_bias;
 mod series_s;
 
 pub fn wanted() -> bool {
@@ -1177,7 +1174,6 @@ fn report_off(reason: impl FnOnce() -> String) {
 
 pub fn report_start() {
     road_moire::start();
-    quality_lod::enabled();
     precedence();
     tracing::info!(
         "upscaler: COROQ_S_TITLE_AA={}",

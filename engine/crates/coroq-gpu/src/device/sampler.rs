@@ -3,35 +3,6 @@
 
 use windows::Win32::Graphics::Direct3D12::*;
 
-pub(crate) fn capture_quality_bias(words: &mut [u32; 27]) {
-    if words[12] == 0 {
-        return;
-    }
-    let original = f32::from_bits(words[12]);
-    if let Some(target) = crate::presentation::upscale::dlss::sampler_bias()
-        && upscaler_bias() == UpscalerBias::Sharp
-        && adjust_quality(words, target)
-    {
-        static FIRST: std::sync::Once = std::sync::Once::new();
-        FIRST.call_once(|| {
-            tracing::info!(
-                original,
-                target,
-                "samplers: DLSS Quality secondary LOD bias applied"
-            );
-        });
-    }
-}
-
-fn adjust_quality(words: &mut [u32; 27], target: f32) -> bool {
-    let second = f32::from_bits(words[12]);
-    if words[3] != 0 && (second - (target - 1.0)).abs() <= 1e-6 {
-        words[12] = target.to_bits();
-        return true;
-    }
-    false
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Fields {
     mag: u32,

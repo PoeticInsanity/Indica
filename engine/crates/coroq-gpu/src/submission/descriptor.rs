@@ -1969,8 +1969,7 @@ pub(crate) extern "system" fn create_sampler(_: This, desc: *const [u32; 13], ha
 }
 
 pub(crate) extern "system" fn create_sampler_x(_: This, desc: *const [u32; 27], handle: u64) {
-    if let Some(mut desc) = words(desc) {
-        crate::device::sampler::capture_quality_bias(&mut desc);
+    if let Some(desc) = words(desc) {
         record(handle, View::ConsoleSampler(desc));
     }
 }
