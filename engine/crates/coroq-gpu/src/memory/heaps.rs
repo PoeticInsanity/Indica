@@ -506,10 +506,14 @@ fn pc_spare_idle_ms() -> u64 {
     if pc_spare_hold() { PC_SPARE_IDLE_NOW.load(Ordering::Relaxed) } else { PC_SPARE_IDLE_MS }
 }
 
+fn made_again(gone: &AtomicU64, now_ms: u64) -> bool {
+    let gone = gone.swap(0, Ordering::Relaxed);
+    gone != 0 && (now_ms + 1).saturating_sub(gone) < MADE_AGAIN_MS
+}
+
 fn pc_heap_made() {
     PC_SPARE[SPARE_MADE].fetch_add(1, Ordering::Relaxed);
-    let gone = PC_SPARE_GONE_MS.load(Ordering::Relaxed);
-    if gone != 0 && (crate::host::now_ms() + 1).saturating_sub(gone) < MADE_AGAIN_MS {
+    if made_again(&PC_SPARE_GONE_MS, crate::host::now_ms()) {
         PC_SPARE[SPARE_MADE_AGAIN].fetch_add(1, Ordering::Relaxed);
         if pc_spare_hold() {
             let _ = PC_SPARE_IDLE_NOW.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |idle| {
@@ -934,6 +938,18 @@ mod pc_spare_tests {
             assert_eq!(roomy(Judge::Commit), !pressed, "{name}");
             assert!(!roomy(Judge::Physical), "{name}, on free RAM");
         }
+    }
+
+    #[test]
+    fn a_heap_given_back_lengthens_the_wait_once_whatever_is_made_after_it() {
+        let gone = AtomicU64::new(0);
+        assert!(!made_again(&gone, 5_000));
+        gone.store(5_001, Ordering::Relaxed);
+        assert!(made_again(&gone, 6_000));
+        assert!((0..4).all(|n| !made_again(&gone, 6_000 + n)));
+        gone.store(5_001, Ordering::Relaxed);
+        assert!(!made_again(&gone, 5_000 + MADE_AGAIN_MS), "too late to have been needed");
+        assert!(!made_again(&gone, 5_001));
     }
 
     #[test]
