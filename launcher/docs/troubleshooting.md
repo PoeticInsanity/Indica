@@ -82,7 +82,7 @@ Before **Play**, the same check says "Not enough memory for this start", with wh
 ## Graphics driver
 
 - **Graphics driver**, in the PC check, gives the version and its date. An NVIDIA driver shows as NVIDIA publishes it (621.14, not Windows' 32.0.16.2114). A driver more than a year old gets "This driver dates from …": install the latest one from the card's maker.
-- After a driver update, the launcher says **Graphics driver updated**: "Shaders prepared for the previous driver no longer apply." Prepare them again from the game's page.
+- After a driver update, the launcher says **Graphics driver updated**: the shaders prepared for the previous driver no longer apply. It prepares them again in the background, or says how many games are to be prepared, with **Prepare**.
 - On an NVIDIA card, Coroq's profile is checked before each game and applied again if it is missing or changed. If the engine sits in another NVIDIA profile, the launcher asks **Put the engine back in Coroq's profile?**
 - **Repair** (Settings › This PC › **Repair the NVIDIA settings**) applies the profile again, sets aside driver caches that are too large or outdated, and offers to remove what old installations left behind. Saves are never touched.
 - **NVIDIA driver cache** › **Clear…** (Settings › Shaders and storage, NVIDIA cards) deletes the driver's cache of the engine; the driver makes a new one at the next start of the game, which takes longer.

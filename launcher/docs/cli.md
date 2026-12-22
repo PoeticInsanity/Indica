@@ -229,7 +229,7 @@ codes it ends with.
 | 4 | `busy` | busy: an engine runs, the launcher's window is busy, the player is in full screen, or the PC is busy elsewhere |
 | 5 | `stopped` | interrupted (shaders paused, a run or sweep stopped, `stop`, a start from Steam, the job's bounds) |
 | 6 | `refused` | refused (the benchmark cannot run here, a profile refused, a sweep that cannot tell anything, agents off) |
-| 7 | `consent` | consent missing or refused (the player's dialog, or "See the captures" off) |
+| 7 | `consent` | consent missing or refused (the player's dialog, or "See the screenshots" off) |
 | 8 | `quota` | no longer given: results stay on this PC |
 
 The engine, `native\coroq-engine.exe`, keeps its own numbers: 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
@@ -451,7 +451,7 @@ The MCP server passes the hidden `--origin agent` and its session's own `--owner
   refused (`agent_disabled`), nothing read and nothing written.
 - What agents may do, by family, each on by default but the captures: reads, settings changes (and keys), preparing
   shaders (and clearing the cache), benchmarks, starting and stopping the game, saves, mods, captures shown to the
-  agent. A family turned off is refused before any question (`permission_off`). "Allow reads without asking" (on by
+  agent. A family turned off is refused before any question (`permission_off`). "Read without asking each time" (on by
   default): off, every read of an agent asks the player first, as a change does.
 - A session sees and stops its own jobs only: `status --job <id> [--cursor N] [--wait S]` (the job's state and its
   events after the cursor, waited for up to S seconds), `stop --job <id>`. The player's own `coroq-cli stop` stops

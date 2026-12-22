@@ -10,7 +10,7 @@ Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé d
 
 ## Le jeu s'arrête avec le code 4
 
-**La carte graphique a été retirée par le pilote.** Le pilote a retiré la carte au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
+**Le pilote a déconnecté la carte graphique.** Il l'a retirée au jeu, après une réinitialisation ou une faute de la carte ; le jeu ne peut pas continuer. Avec un code propre à Windows au lieu du code 4, la fenêtre dit **la carte graphique a cessé de répondre (pilote réinitialisé ou carte perdue).**
 Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gpu.device-lost` dit la même chose.
 
 1. Rejouez. La partie qui suit une carte perdue enregistre d'elle-même, une fois, le diagnostic détaillé de la carte ; son rapport dit alors ce que faisait la carte.
@@ -82,7 +82,7 @@ Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce
 ## Pilote graphique
 
 - **Pilote graphique**, dans la vérification du PC, donne la version et sa date. Un pilote NVIDIA s'affiche comme NVIDIA le publie (621.14, pas le 32.0.16.2114 de Windows). Un pilote de plus d'un an reçoit « Ce pilote date de … » : installez le dernier pilote du fabricant de la carte.
-- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Préparez-les de nouveau depuis la page du jeu.
+- Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : les shaders préparés pour le pilote précédent ne servent plus. Il les prépare de nouveau en arrière-plan, ou dit combien de jeux sont à préparer, avec **Préparer**.
 - Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Coroq ?**
 - **Réparer** (Paramètres › Ce PC › **Réparer les paramètres NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
 - **Cache du pilote NVIDIA** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) supprime le cache du pilote pour le moteur ; le pilote en refait un au prochain lancement du jeu, qui prend plus longtemps.

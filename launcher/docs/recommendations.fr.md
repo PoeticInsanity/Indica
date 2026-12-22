@@ -24,7 +24,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 
 L'**Aperçu** prévient quand les paramètres sont trop lourds pour cette carte :
 
-- le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160.**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
+- le jeu tourne sans mise à l'échelle à 1440 lignes ou plus, sur une carte qui en a besoin (**Aucune mise à l'échelle en 3840 × 2160**), sauf si votre dernière partie tenait déjà la cible ci-dessous ;
 - ou votre dernière partie a tourné sous 30 images par seconde avec un paramètre plus lourd que le conseillé.
 
 **Paramètres du jeu**, à côté de l'avertissement, ouvre la page où les changer. La croix le ferme jusqu'au prochain démarrage du lanceur.

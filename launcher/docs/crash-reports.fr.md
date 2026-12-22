@@ -79,7 +79,7 @@ Quand une partie se termine avec un code autre que 0, le lanceur ouvre une fenê
 | 1 | le moteur n'a pas pu démarrer : un fichier ou un dossier manque ou est refusé. |
 | 2 | ce PC ou cette version de Windows ne convient pas au moteur. |
 | 3 | le moteur a planté sur une erreur inattendue. |
-| 4 | la carte graphique a été retirée par le pilote. |
+| 4 | le pilote a déconnecté la carte graphique. |
 | 5 | le jeu ne répondait plus et a été fermé. |
 | 6 | la mémoire du PC a manqué (mémoire système ou mémoire vidéo). |
 

@@ -458,7 +458,7 @@ Le serveur MCP passe l’option cachée `--origin agent` et le `--owner` propre 
   refusée (`agent_disabled`), rien n’est lu ni écrit.
 - Ce que les agents peuvent faire, par famille, chacune activée par défaut sauf les captures : les lectures, les changements de paramètres (et de touches), la
   préparation des shaders (et le vidage du cache), les benchmarks, le démarrage et l’arrêt du jeu, les sauvegardes, les mods, les captures montrées à
-  l’agent. Une famille coupée est refusée avant toute question (`permission_off`). « Autoriser les lectures sans demander » (activé par
+  l’agent. Une famille coupée est refusée avant toute question (`permission_off`). « Lire sans demander à chaque fois » (activé par
   défaut) : coupé, chaque lecture d’un agent demande d’abord au joueur, comme un changement.
 - Une session ne voit et n’arrête que ses propres tâches : `status --job <id> [--cursor N] [--wait S]` (l’état de la tâche et ses
   événements après le curseur, attendus jusqu’à S secondes), `stop --job <id>`. Le `coroq-cli stop` du joueur arrête

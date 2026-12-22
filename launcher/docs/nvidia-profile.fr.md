@@ -36,21 +36,21 @@ La ligne sous l'interrupteur donne l'état :
 - **Absent ou modifié dans le pilote**
 - **Windows n'a pas donné les droits administrateur : le profil n'est pas appliqué. Appliquez-le d'ici quand vous voulez.**
 - **Désactivé : les paramètres du pilote s'appliquent**
-- **Le moteur est dans le profil NVIDIA « … » : les paramètres de Coroq ne s'y appliquent pas.**
+- **Le moteur est dans le profil NVIDIA « … » : les paramètres de Coroq ne s'y appliquent pas**
 
 ## Avant chaque partie
 
 Le pilote peut perdre le profil sans que le lanceur le voie : une installation propre du pilote, des paramètres NVIDIA remis à zéro ou importés. Tant que **Tenir le profil NVIDIA à jour** est activé, le lanceur relit donc le pilote avant chaque partie (en lecture seule) et vérifie trois choses : le profil est là, le moteur y est, chaque paramètre a sa valeur.
 
 - Quelque chose d'absent ou de modifié, ou les jeux de la bibliothèque changés depuis la dernière fois : le profil est réappliqué avant la partie.
-- Droits d'administrateur refusés auparavant : le lanceur ne redemande pas, et le dit en une ligne : **Profil NVIDIA de Coroq absent ou modifié : Paramètres › Ce PC › Réparer les paramètres NVIDIA.**
+- Droits d'administrateur refusés auparavant : le lanceur ne redemande pas, et le dit en une ligne : **Profil NVIDIA de Coroq absent ou modifié : Paramètres › Ce PC › Réparer les paramètres NVIDIA**
 - Aucun pilote NVIDIA ne répond : rien n'est vérifié.
 
 La partie démarre dans tous les cas. Ce que la vérification a trouvé va dans `launcher.log`, et les rapports de plantage portent l'état du profil.
 
 ## Le moteur dans un autre profil
 
-Un autre outil peut ranger `coroq-engine.exe` dans un profil à lui. Les paramètres de Coroq n'atteignent alors plus le moteur. Avant une partie, une fois par démarrage du lanceur, celui-ci demande **Remettre le moteur dans le profil de Coroq ?** : *Il est rangé dans le profil NVIDIA « … », où les paramètres de Coroq ne s'appliquent pas.*
+Un autre outil peut ranger `coroq-engine.exe` dans un profil à lui. Les paramètres de Coroq n'atteignent alors plus le moteur. Avant une partie, une fois par démarrage du lanceur, celui-ci demande **Remettre le moteur dans le profil de Coroq ?** : *Il est rangé dans le profil NVIDIA « … », où les paramètres de Coroq ne s'appliquent pas*.
 
 - **Remettre** range le moteur dans le profil Coroq, puis la partie démarre.
 - **Laisser** ne change rien, et la partie démarre.
