@@ -350,7 +350,7 @@ fn say_blocked_copy(list: &HostList, dst: usize, src: usize, len: usize, by_copy
         .filter(|&&(_, a, b)| a < src + len && src < b || a < dst + len && dst < b)
         .map(|&(o, a, b)| format!("{a:#x}..{b:#x} by {o:#x}"))
         .collect();
-    let pipelines: Vec<String> = list.pipelines.lock().unwrap_or_else(|e| e.into_inner()).iter().take(4).cloned().collect();
+    let pipelines: Vec<String> = list.pipelines.lock().unwrap_or_else(|e| e.into_inner()).all().into_iter().take(4).collect();
     tracing::debug!(
         target: "coroq_gpu::host",
         dst = format_args!("{dst:#x}"),

@@ -83,6 +83,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Game (audio):** An output that refuses the game's sound is asked again by itself after 5, 15 and 60 seconds, then
   every minute, and as soon as Windows tells of a change. The game goes back to it once it accepts, and the sound that
   plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes, unless no output takes the sound).
+- **Engine and performance:** The names of the pipelines a command list binds are put in order when a report reads them, no
+  longer at each first bind (`COROQ_NAMES_SORTED_LATE=0`).
 
 ### Removed
 

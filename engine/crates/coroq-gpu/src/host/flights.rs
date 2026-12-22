@@ -801,7 +801,7 @@ fn flight_snapshot(flights: &[&Flight], noted: usize) -> Vec<FlightReport> {
             let Some(list) = f.lists.get(index).map(crate::submission::list::Detached::host) else { continue };
             lists.push(ListReport {
                 index, order,
-                pipelines: try_snapshot(&list.pipelines, |names| (**names).clone()),
+                pipelines: try_snapshot(&list.pipelines, |names| names.all()),
                 #[cfg(feature = "diagnostics")]
                 notes: try_snapshot(&list.notes, |notes| {
                     let take = if i < noted { 400 } else { 0 };

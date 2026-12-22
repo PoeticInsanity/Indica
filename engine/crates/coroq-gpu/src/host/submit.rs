@@ -1368,7 +1368,7 @@ impl Host {
         crate::diag::copy_counts::record_gpu_wait(gpu.as_micros() as u64, || {
             let pipelines: std::collections::BTreeSet<String> = runs
                 .iter()
-                .flat_map(|l| try_snapshot(&l.pipelines, |names| (**names).clone()).unwrap_or_default())
+                .flat_map(|l| try_snapshot(&l.pipelines, |names| names.all()).unwrap_or_default())
                 .collect();
             let text = format!("{} lists, pipelines {pipelines:?}", runs.len());
             text.chars().take(1200).collect()
@@ -1376,7 +1376,7 @@ impl Host {
         if gpu > std::time::Duration::from_millis(250) {
             let pipelines: std::collections::BTreeSet<String> = runs
                 .iter()
-                .flat_map(|l| try_snapshot(&l.pipelines, |names| (**names).clone()).unwrap_or_default())
+                .flat_map(|l| try_snapshot(&l.pipelines, |names| names.all()).unwrap_or_default())
                 .collect();
             tracing::warn!(target: "coroq_gpu::host", ms = gpu.as_millis(), lists = runs.len(), ?pipelines, "host submission: slow, over 250 ms");
         }

@@ -529,7 +529,7 @@ impl Host {
 }
 
 pub(super) fn pipelines(list: &HostList) -> String {
-    try_snapshot(&list.pipelines, |names| (**names).clone())
+    try_snapshot(&list.pipelines, |names| names.all())
         .map_or_else(|| "unavailable".into(), |names| format!("{names:?}"))
 }
 

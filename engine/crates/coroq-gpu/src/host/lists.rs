@@ -13,6 +13,7 @@ use super::video_memory::private_bytes;
 pub(in crate::host) mod finish;
 mod kept_lately;
 mod markers;
+mod pipeline_names;
 pub(in crate::host) mod touched;
 mod used_lately;
 
@@ -20,6 +21,7 @@ use kept_lately::keep_lately;
 pub(crate) use kept_lately::KeptByList;
 pub(super) use kept_lately::Lent;
 pub(super) use markers::MarkerNotes;
+use pipeline_names::PipelineNames;
 
 pub(crate) fn issue_id() -> u64 {
     static ID_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -166,63 +168,6 @@ pub(crate) const REUSE_CAP_BYTES: usize = 256 << 10;
 pub(crate) type KeyHashBuilder = std::hash::BuildHasherDefault<crate::submission::descriptor::stage::KeyHasher>;
 pub(crate) type FastMap<K, V> = std::collections::HashMap<K, V, KeyHashBuilder>;
 pub(crate) type FastSet<K> = std::collections::HashSet<K, KeyHashBuilder>;
-
-#[derive(Default)]
-pub(crate) struct PipelineNames {
-    seen: FastSet<usize>,
-    names: std::collections::BTreeSet<String>,
-    spare: Vec<String>,
-}
-
-const SPARE_NAMES: usize = 64;
-
-impl PipelineNames {
-    fn add(&mut self, pso: usize, name: &str) {
-        if pso != 0 && !self.seen.insert(pso) {
-            return;
-        }
-        if !self.names.contains(name) {
-            let owned = match self.spare.pop() {
-                Some(mut kept) => {
-                    kept.clear();
-                    kept.push_str(name);
-                    kept
-                }
-                None => name.to_owned(),
-            };
-            self.names.insert(owned);
-        }
-    }
-
-    pub(crate) fn clear(&mut self) {
-        self.clear_keeping(crate::room::keep_room());
-    }
-
-    fn clear_keeping(&mut self, keep: bool) {
-        self.seen.reuse();
-        if keep && !self.names.is_empty() {
-            let room = SPARE_NAMES.saturating_sub(self.spare.len());
-            let names = std::mem::take(&mut self.names);
-            self.spare.extend(names.into_iter().take(room));
-        } else {
-            self.names.clear();
-        }
-    }
-}
-
-impl std::ops::Deref for PipelineNames {
-    type Target = std::collections::BTreeSet<String>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.names
-    }
-}
-
-impl std::fmt::Debug for PipelineNames {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.names.fmt(f)
-    }
-}
 
 fn reset_clears_card_notes() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
