@@ -362,14 +362,22 @@ internal static class Engine {
     }
 }
 internal static class Session {
-    internal static int Run(Preferences prefs,string history,string build,bool snapshots,Func<int> play) {
-        if (snapshots) Snapshot(prefs,history,build,"beforeLaunch");
+    internal static int Run(Preferences prefs,string history,string build,bool snapshots,Func<int> play,Action<string,Exception> missed = null) {
+        if (snapshots) Try("beforeLaunch",missed,() => Snapshot(prefs,history,build,"beforeLaunch"));
         int status = play();
         if ((status == 0 || status == SessionEnd.RestartCode) && snapshots) {
-            string written = Snapshot(prefs,history,build,"afterExit");
-            if (written != null) SaveCopy.Put(written,prefs.saveCopy);
+            string written = Try("afterExit",missed,() => Snapshot(prefs,history,build,"afterExit"));
+            if (written != null) Try("saveCopy",missed,() => SaveCopy.Put(written,prefs.saveCopy));
         }
         return status;
+    }
+    static string Try(string copy,Action<string,Exception> missed,Func<string> make) {
+        try { return make(); }
+        catch (Exception e) {
+            if (e is OutOfMemoryException) throw;
+            if (missed != null) missed(copy,e);
+            return null;
+        }
     }
     static string Snapshot(Preferences prefs,string history,string build,string reason) {
         if (Archives.Unchanged(prefs.ActiveData,history)) return null;

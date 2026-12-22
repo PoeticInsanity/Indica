@@ -1858,6 +1858,7 @@
   "saveCopyChoose": "Выбрать папку…",
   "saveCopyChange": "Изменить…",
   "saveCopyOff": "Не копировать",
+  "savesNotCopied": "Сохранения не скопированы",
   "vramFit": "Помещается в видеопамять",
   "vramFitValue": "≈ {0} из {1} ГБ",
   "vramFit_fits": "Помещается",

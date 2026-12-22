@@ -1858,6 +1858,7 @@
   "saveCopyChoose": "Choisir le dossier…",
   "saveCopyChange": "Changer…",
   "saveCopyOff": "Arrêter la copie",
+  "savesNotCopied": "Sauvegardes non copiées",
   "vramFit": "Tient en mémoire vidéo",
   "vramFitValue": "≈ {0} sur {1} Go",
   "vramFit_fits": "Tient",

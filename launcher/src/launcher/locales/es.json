@@ -1858,6 +1858,7 @@
   "saveCopyChoose": "Elegir carpeta…",
   "saveCopyChange": "Cambiar…",
   "saveCopyOff": "Dejar de copiar",
+  "savesNotCopied": "Partidas no copiadas",
   "vramFit": "Cabe en la memoria de vídeo",
   "vramFitValue": "≈ {0} de {1} GB",
   "vramFit_fits": "Cabe",

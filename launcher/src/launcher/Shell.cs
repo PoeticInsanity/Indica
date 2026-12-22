@@ -1144,6 +1144,7 @@ internal sealed partial class Shell : Window {
         var end = SessionEnd.Kind.Ended;
         bool nvDue = NvWatch;
         string nvResult = null, sessionError = null;
+        var missed = new Dictionary<string,Exception>();
         int enginePid = 0;
         var journal = StartJournal(g);
         QuietStart(shown != started);
@@ -1174,6 +1175,9 @@ internal sealed partial class Shell : Window {
                     if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Session exit code " + child.ExitCode);
                     return child.ExitCode;
                 }
+            },(copy,e) => {
+                missed[copy] = e;
+                if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Saves: the copy " + copy + " was not made: " + e.GetType().Name + ": " + e.Message);
             });
             sessionError = error;
             var lasted = DateTime.UtcNow - started;
@@ -1196,6 +1200,7 @@ internal sealed partial class Shell : Window {
             if (nvResult != null) { prefs.nvProfileApplied = nvResult; nvStatus = null; }
             Persist();
         },delegate {
+            SayMissedCopies(missed);
             var outdated = Outdated(hardware);
             if (outdated.Count > 0) { Persist(); RenderPage(false); RefreshRail(); Guard(delegate { PrepareOutdated(outdated,true); }); }
             if (journal != null && journal.WorldAt > 0) { g.worldAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Guard(Persist); }

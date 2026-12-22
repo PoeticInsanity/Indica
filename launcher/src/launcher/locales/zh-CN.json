@@ -1858,6 +1858,7 @@
   "saveCopyChoose": "选择文件夹…",
   "saveCopyChange": "更改…",
   "saveCopyOff": "停止备份",
+  "savesNotCopied": "存档未备份",
   "vramFit": "显存是否够用",
   "vramFitValue": "≈ {0} / {1} GB",
   "vramFit_fits": "够用",

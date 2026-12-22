@@ -224,12 +224,23 @@ internal sealed partial class Shell {
             if (demo) return;
             string chosen = FolderPicker.Show(this,T("saveCopy"),on ? folder : null);
             if (chosen == null) return;
-            string full = Files.Full(chosen);
-            foreach (string path in new[]{prefs.ActiveData,prefs.ActiveCache,history,home}) Files.Separate(full,path);
-            prefs.saveCopy = full; Persist(); RefreshSection();
+            TakeSaveCopy(chosen); RefreshSection();
         });
         var stop = on ? RowButton(T("saveCopyOff"),delegate { prefs.saveCopy = null; Persist(); RefreshSection(); }) : null;
         SettingLine(list,T("saveCopy"),on ? (UIElement)Beside(choose,stop) : choose,on ? Product.Shown(folder) : T("saveCopyHint"));
+    }
+    void TakeSaveCopy(string chosen) {
+        string full = Files.Full(chosen);
+        foreach (string path in new[]{prefs.ActiveData,prefs.ActiveCache,history,home}) Files.Separate(full,path);
+        Files.Probe(full,"destinationUnwritable");
+        prefs.saveCopy = full; Persist();
+    }
+    Border missedToast;
+    void SayMissedCopies(Dictionary<string,Exception> missed) {
+        if (missed.Count == 0) return;
+        if (missedToast != null) Dismiss(missedToast);
+        missedToast = Toast(T("savesNotCopied"),String.Join("\n",missed.Select(m => m.Value is Problem ? locale.Error(m.Value)
+            : m.Key == "saveCopy" ? T("destinationUnwritable",Product.Shown(prefs.saveCopy),Files.Reason(m.Value)) : Files.Reason(m.Value)).Distinct()),"error",null,true);
     }
 
     void MoveStorage(bool cache,Action after = null) {

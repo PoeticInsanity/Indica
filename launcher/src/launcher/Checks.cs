@@ -5553,6 +5553,9 @@ internal static class Checks {
             case "openAfterGame":
                 Shell.OpenAfterGameChecks(root);
                 break;
+            case "savesMissed":
+                Shell.SavesMissedChecks(root);
+                break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
                 break;
