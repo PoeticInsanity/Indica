@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::graphics_live::{Key, RETIRED, key as kind};
 use super::lang::Lang;
 use super::locale;
 use coroq_game::settings::{PLAYER_OPTIONS, PlayerOption};
@@ -328,4 +329,33 @@ fn the_settings_that_are_gone_are_those_of_the_contract() {
         assert_eq!(key(path), Key::Meta, "{path}");
         assert!(game(path.trim_start_matches("title_settings.")).is_none(), "{path} still has a row");
     }
+}
+
+#[test]
+fn every_setting_acts_when_the_contract_says() {
+    let contract = contract();
+    let mut wrong = Vec::new();
+    for (key, rule) in contract["keys"].as_object().unwrap() {
+        let said = rule["effect"].as_str().unwrap();
+        let does = match kind(key) {
+            Key::Meta => "kept",
+            Key::Live => "live",
+            Key::NextStart => "next_start",
+            Key::Layer(option) => {
+                let known = PLAYER_OPTIONS.iter().any(|def| def.key == option);
+                if known { "live" } else { "an option that is gone" }
+            }
+            Key::Title(_) => "a setting of the title",
+            Key::Unknown => "nothing",
+        };
+        if said != does {
+            wrong.push(format!("{key}: {said} in the contract, {does} in the engine"));
+        }
+    }
+    for def in PLAYER_OPTIONS.iter().filter(|def| def.target.writes_guest_block()) {
+        if !matches!(kind(&format!("title_settings.{}", def.key)), Key::Title(_)) && !RETIRED.contains(&def.key) {
+            wrong.push(format!("title_settings.{} is not read", def.key));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

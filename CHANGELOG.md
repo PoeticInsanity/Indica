@@ -302,6 +302,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   time. Direct3D gives clean memory almost always, not always.
 - **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
   one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
+- **Engine and performance:** The log says that film grain and lens flares changed in the launcher apply at once, as
+  they do. It said "at the next start".
 
 ## [1.3.1] - 2026-12-22
 
