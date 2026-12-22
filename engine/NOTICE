@@ -67,6 +67,8 @@ distributed under GPL-3.0, and so is any build that holds them.
                                   GPL-3.0-or-later; RipcuBAN and contributors
   bandaid                         https://github.com/dasidk/bandaid
                                   GPL-3.0-or-later; dasidk and contributors
+  XCL                             https://github.com/xcl-dev/xcl
+                                  GPL-3.0-or-later; ivall and the XCL contributors
   Mesa                            https://gitlab.freedesktop.org/mesa/mesa
                                   MIT; Copyright (c) 2018 Valve Corporation
   VIrage                          https://github.com/VIrage-bench/VIrage
@@ -297,7 +299,6 @@ code from them remains in Coroq.
   RPCS3                           https://github.com/RPCS3/rpcs3
   Ryujinx                         https://git.ryujinx.app/ryubing/ryujinx
   shadPS4                         https://github.com/shadps4-emu/shadPS4
-  XCL                             https://github.com/xcl-dev/xcl
   xemu                            https://github.com/xemu-project/xemu
   Xenia Canary                    https://github.com/xenia-canary/xenia-canary
   AnyXboxX                        https://github.com/LooperSalty/AnyXboxX
