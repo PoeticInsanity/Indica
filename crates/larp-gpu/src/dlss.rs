@@ -1419,6 +1419,30 @@ fn once_unknown(call: &str, kind: u64) {
     }
 }
 
+struct RawExit {
+    owed: bool,
+    report: fn(Option<bool>) -> bool,
+}
+
+impl RawExit {
+    fn new(owed: bool, report: fn(Option<bool>) -> bool) -> Self {
+        Self { owed, report }
+    }
+
+    fn report(&mut self, reconstructed: Option<bool>) -> bool {
+        self.owed = false;
+        (self.report)(reconstructed)
+    }
+}
+
+impl Drop for RawExit {
+    fn drop(&mut self) {
+        if self.owed {
+            (self.report)(None);
+        }
+    }
+}
+
 fn once_failed(what: &str, result: u32) {
     FAILED.fetch_add(1, Relaxed);
     static SAID: AtomicBool = AtomicBool::new(false);
@@ -2165,7 +2189,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
     let upscale: [u32; 2] = [read(desc, 0x180), read(desc, 0x184)];
     let frame_ms: f32 = read(desc, 0x190);
     let pre_exposure: f32 = read(desc, 0x194);
-    let reset = read::<u8>(desc, 0x198) != 0;
+    let requested_reset = read::<u8>(desc, 0x198) != 0;
     let dispatch_flags: u32 = read(desc, 0x1AC);
     if dispatch_flags != 0 && ctx.fsr.is_none() && ctx.xess.is_none() {
         static SAID: AtomicBool = AtomicBool::new(false);
@@ -2192,7 +2216,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 motion_scale = format_args!("{} {}", scale[0], scale[1]),
                 frame_ms,
                 pre_exposure,
-                reset,
+                reset = requested_reset,
                 exposure_given = !exposure.is_null(),
                 upscaler = if ctx.fsr.is_some() {
                     "FSR"
@@ -2210,7 +2234,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         Asked {
             resources: [color, depth, vectors, exposure, out].map(|r| r as usize),
             sizes: [render[0], render[1], upscale[0], upscale[1]],
-            reset,
+            reset: requested_reset,
             sound: [pre_exposure.is_finite() && pre_exposure > 0.0, frame_ms.is_finite() && frame_ms > 0.0],
         },
         pre_exposure,
@@ -2235,7 +2259,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 render,
                 upscale,
                 pre_exposure,
-                reset,
+                reset: requested_reset,
             };
             let Ok(recorded) = crate::xess::dispatch(xess, list, state, &asked) else {
                 crate::dlssfg::missed_upscale(Some(title_list));
@@ -2275,7 +2299,15 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return code;
     }
     let Some(ngx) = NGX.get() else { return FFX_ERROR };
+    let raw_eval = crate::rrraw::begin_eval(ctx.fsr.is_none() && ctx.xess.is_none());
+    let mut raw_exit = RawExit::new(
+        raw_eval != crate::rrraw::state::Eval::STOCK,
+        crate::rrraw::evaluated,
+    );
+    let reset = requested_reset || raw_eval.reset;
     let mut evaluated_reset = None;
+    let mut rr_evaluated = false;
+    let mut raw_ok = false;
     let mut ran = false;
     let (title_color, title_depth, title_vectors) = (color, depth, vectors);
     let dispatch = ctx.dispatches.fetch_add(1, Relaxed) + 1;
@@ -2352,12 +2384,29 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         });
         let combining = masks.is_some();
         let guides = with_rr_masks(masks.unwrap_or_default(), || {
-            crate::rr::gather(list, render, ctx.flags, color_res.as_ref())
+            crate::rr::gather(
+                list,
+                render,
+                ctx.flags,
+                color_res.as_ref(),
+                Some(crate::resource::canonical_texture(title_depth) as usize),
+            )
         });
         // Only the conversion reads the transparency texture. SR retains
         // the original reactive input even if RR creation or evaluation fails.
         drop(restore_glass);
         if let Some(guides) = guides {
+            if raw_eval.raw {
+                raw_ok = guides.raw_hit && guides.hit.is_some();
+                if !raw_ok {
+                    static SAID: AtomicBool = AtomicBool::new(false);
+                    if !SAID.swap(true, Relaxed) {
+                        tracing::warn!(
+                            "LARP_RR_RAW_GUIDE ok=0 reason=no_trace_hit_guide (raw evaluation will stand down)"
+                        );
+                    }
+                }
+            }
             let request = FeatureRequest { packed: Some(guides.packed), ..request };
             let (feature, made) = ensure_feature(ngx, ctx, &ctx.rr_feature, raw, render, request);
             if let Some(feature) = feature {
@@ -2389,8 +2438,10 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 };
                 state.after_foreign(list);
                 list.hold(Box::new(feature));
+                crate::rrraw::state::note_rr_eval(result.is_ok());
                 evaluated_reset = result.map_err(crate::rr::eval_failed).ok();
                 if evaluated_reset.is_some() {
+                    rr_evaluated = true;
                     *ctx.last_rr.lock().unwrap_or_else(|e| e.into_inner()) = Some(RrPicture {
                         dispatch,
                         last_rr_present: crate::queue::presented(),
@@ -2427,8 +2478,11 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                 if made || guides.converted {
                     state.after_foreign(list);
                 }
+                crate::rrraw::state::note_rr_eval(false);
                 crate::rr::creation_failed();
             }
+        } else {
+            crate::rrraw::state::note_rr_eval(false);
         }
 
         if evaluated_reset.is_none() {
@@ -2544,6 +2598,38 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
             );
         }
     });
+    let reconstructed = if rr_evaluated {
+        Some(true)
+    } else if evaluated_reset.is_some() {
+        Some(false)
+    } else {
+        None
+    };
+    let raw_result = if raw_eval.raw {
+        reconstructed.map(|rr| rr && raw_ok)
+    } else {
+        reconstructed
+    };
+    if raw_eval.raw && raw_result == Some(true) {
+        static LOGGED: AtomicU64 = AtomicU64::new(0);
+        let n = LOGGED.fetch_add(1, Relaxed) + 1;
+        if n <= 3 || n % 300 == 0 {
+            tracing::info!(
+                n,
+                render = format_args!("{}x{}", render[0], render[1]),
+                upscale = format_args!("{}x{}", upscale[0], upscale[1]),
+                energy = crate::rrraw::energy_recorded(),
+                layers = crate::rrraw::layer_recorded(),
+                "LARP_RR_RAW_EVAL ok=1 guides=raw_hit"
+            );
+        }
+    } else if raw_eval.raw && reconstructed == Some(true) {
+        static SAID: AtomicBool = AtomicBool::new(false);
+        if !SAID.swap(true, Relaxed) {
+            tracing::warn!("LARP_RR_RAW_EVAL ok=0 reason=raw_guides_missing (title stock guides evaluated)");
+        }
+    }
+    raw_exit.report(raw_result);
     if !ran {
         SKIPPED.fetch_add(1, Relaxed);
         static SAID: AtomicBool = AtomicBool::new(false);

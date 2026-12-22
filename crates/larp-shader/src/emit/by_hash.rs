@@ -31,6 +31,11 @@
 //! Containers that differ only around the code share either of the first two keys, so such a
 //! rule holds for each of them; a rule of the third kind is for the one container.
 
+#[path = "by_hash/rr_raw.rs"]
+pub(super) mod raw_sites;
+pub use raw_sites::{RR_RAW, RrRaw, rr_raw};
+pub(super) use raw_sites::with_rr_raw;
+
 use crate::dxbc::{Container, FourCC};
 use crate::ir::Reg;
 
@@ -1032,6 +1037,11 @@ pub(super) fn rule(c: &Container) -> Option<Rule> {
 }
 
 fn rule_of(h: u64) -> Option<Rule> {
+    // The raw material-mask program runs as paired lanes only in its raw
+    // sibling; the stock path keeps its existing translation/replacement.
+    if h == raw_sites::MATERIAL && raw_sites::scoped_rr_raw(h).is_some() {
+        return Some(Rule::LanePairs);
+    }
     // The native volume fallback exchanges both halves of the 8x8 group on Wave32.
     if h == SUBMERGED_VOLUME_COLUMNS && super::host_uses_wave32() && submerged_volume_columns_on() {
         return Some(Rule::WaveWideMade);
@@ -1204,6 +1214,8 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
     any |= feed_water_fallback(&mut f, h);
     // (tag 7)
     any |= super::sites::feed(h, &mut f);
+    // Raw-reflection sibling rules (scoped; inert on the stock path).
+    any |= raw_sites::feed_rr_raw(h, &mut f);
     // (tag 12) per-shader optimization profile (`PROFILES` / `LARP_SHADER_PROFILES`)
     let prof = opt_profile_of(h);
     if prof != OptProfile::Auto {
@@ -1649,5 +1661,70 @@ mod water_sun_cloud_tests {
         let offsets: Vec<usize> = insns.iter().map(|i| i.offset).collect();
         assert_eq!(offsets, [0, 4, 8, 12]);
         assert_eq!(insns[1].text(false), "v_mul_f32 v40, v40, v41");
+    }
+}
+
+#[cfg(test)]
+mod raw_sites_tests {
+    use super::*;
+
+    fn raw_digest(h: u64) -> [u8; 32] {
+        let mut f = Feed(blake3::Hasher::new());
+        if raw_sites::feed_rr_raw(h, &mut f) {
+            *f.0.finalize().as_bytes()
+        } else {
+            NO_RULES
+        }
+    }
+
+    #[test]
+    fn rr_raw_is_scoped_and_only_cull_keys_the_mask() {
+        assert_eq!(RrRaw::default().keep, 0x444);
+        assert_eq!(RR_RAW, [
+            0xfd83_93c7_f4e0_e3da,
+            0x0494_59e0_c78e_0d50,
+            0x1127_6d0c_8bbe_180a,
+            0x03e3_e267_83a5_799b,
+            0xf0c9_1b4d_2578_f5bf,
+        ]);
+        for h in RR_RAW {
+            assert!(rr_raw(h));
+            assert_eq!(raw_digest(h), NO_RULES, "raw tag on stock {h:016x}");
+            let keyed = |keep| raw_sites::with_rr_raw(RrRaw { keep }, || raw_digest(h));
+            let keys = [0x444, 0x244, 0x144, 0x744, 0x440].map(keyed);
+            assert!(!keys.contains(&NO_RULES));
+            assert_eq!(keyed(0xf444), keys[0]);
+            assert_eq!(
+                keys.into_iter().collect::<std::collections::BTreeSet<_>>().len(),
+                if h == raw_sites::CULL { 5 } else { 1 }
+            );
+            assert_eq!(raw_digest(h), NO_RULES, "scope leaked for {h:016x}");
+        }
+        raw_sites::with_rr_raw(RrRaw::default(), || {
+            assert!(stripped_gone_of(raw_sites::CULL));
+            assert_eq!(rule_of(raw_sites::MATERIAL), Some(Rule::LanePairs));
+            for h in [0x4031_c6c0_5fa7_ec48u64, 0xfd83_93c7_f4e0_e3da ^ 1] {
+                assert!(!rr_raw(h));
+                assert_eq!(raw_digest(h), NO_RULES);
+            }
+        });
+        // Stock behavior is unchanged outside the scope.
+        assert_ne!(rule_of(raw_sites::MATERIAL), Some(Rule::LanePairs));
+    }
+
+    #[test]
+    fn rr_raw_scope_restores_after_a_nested_failure() {
+        use raw_sites::scoped_rr_raw;
+        raw_sites::with_rr_raw(RrRaw::default(), || {
+            assert!(
+                std::panic::catch_unwind(|| raw_sites::with_rr_raw(RrRaw { keep: 0x744 }, || {
+                    assert_eq!(scoped_rr_raw(raw_sites::CULL).unwrap().keep, 0x744);
+                    panic!("translation failed");
+                }))
+                .is_err()
+            );
+            assert_eq!(scoped_rr_raw(raw_sites::CULL), Some(RrRaw::default()));
+        });
+        assert_eq!(scoped_rr_raw(raw_sites::CULL), None);
     }
 }

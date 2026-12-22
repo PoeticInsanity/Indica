@@ -174,6 +174,11 @@ pub(crate) fn ready() -> bool {
     asked() && crate::dlss::rr_available() && !GIVEN_UP.load(Relaxed)
 }
 
+/// Whether Ray Reconstruction gave up on the driver for this run.
+pub(crate) fn given_up() -> bool {
+    GIVEN_UP.load(Relaxed)
+}
+
 pub fn status() -> String {
     if !crate::dlss::rr_available() {
         return "Unavailable (NGX SuperSamplingDenoising missing; check bin/dlss/nvngx_dlssd.dll).".to_owned();
@@ -539,6 +544,22 @@ fn hit_off() -> bool {
     turned_off(&OFF, "LARP_RR_HIT", Some("DARNER_RR_HIT"))
 }
 
+/// Whether the hit-distance guide is enabled for this run (both the RR hit
+/// disable switch and the hit-distance switch must allow it).
+pub(crate) fn hit_guide_enabled() -> bool {
+    ready() && !hit_off() && crate::rrhit::wanted()
+}
+
+/// Whether the camera view guide is enabled for this run.
+pub(crate) fn camera_guide_enabled() -> bool {
+    ready() && !camera_off()
+}
+
+/// Whether the drawn reflection trace is needed at all for this run.
+pub(crate) fn trace_wanted() -> bool {
+    hit_guide_enabled() || camera_guide_enabled()
+}
+
 fn view(fresh: &std::ops::RangeInclusive<u64>) -> Option<View> {
     if camera_off() {
         return None;
@@ -591,6 +612,7 @@ pub(crate) fn reset_guides(keep_frame: Option<u64>) {
     gbuffer::reset(keep_frame);
     if keep_frame.is_none() {
         crate::rrhit::invalidate();
+        crate::rrraw::clear();
         reset_denoising();
     }
     let _ = HIT.lock().unwrap_or_else(|e| e.into_inner()).take_if(|(_, frame)| Some(*frame) != keep_frame);
@@ -619,8 +641,15 @@ pub(crate) struct Guides {
     pub specular_mv: Option<ID3D12Resource>,
     pub packed: bool,
     pub converted: bool,
+    /// The raw evaluate's hit guide came from the frame's trace snapshot.
+    pub raw_hit: bool,
     pub view: Option<View>,
     _held: Vec<crate::resource::Held>,
+}
+
+/// Builds the trace hit-distance pipeline ahead of raw arming.
+pub(crate) fn prepare_trace_hit() -> Result<(), String> {
+    convert::prepare_trace_hit()
 }
 
 fn fallback(why: &str) -> Option<Guides> {
@@ -676,6 +705,7 @@ pub(crate) fn gather(
     render: [u32; 2],
     flags: u32,
     color: Option<&ID3D12Resource>,
+    depth_title: Option<usize>,
 ) -> Option<Guides> {
     STALE_GAP.set(None);
     if !ready() {
@@ -707,12 +737,27 @@ pub(crate) fn gather(
         return fallback(&format!("G-buffer {} not bound in the last {limit} frames", gbuffer::pass_key(&map.pass)));
     }
     let mut held = Vec::new();
-    let hit_snap = hit_snapshot(list, &fresh, &mut held);
+    let raw_eval = crate::rrraw::replaces_hit();
+    // A raw evaluation takes its hit guide from the owned trace snapshot, not
+    // from the title denoiser's resolve texture.
+    let hit_snap = if raw_eval { None } else { hit_snapshot(list, &fresh, &mut held) };
+    let stock_view = view(&fresh);
+    let want_hit_trace = hit_snap.is_none() && (raw_eval || hit_guide_enabled());
+    let want_camera_trace = stock_view.is_none() && (raw_eval || camera_guide_enabled());
+    let trace = if crate::rrraw::wants_capture() && (want_hit_trace || want_camera_trace) {
+        crate::rrraw::for_frame(crate::frame::current(), render, depth_title)
+    } else {
+        None
+    };
     let mut slot_tex = |slot: usize, name: &str| -> Result<ID3D12Resource, String> {
         let &addr = bound.slots.get(slot).ok_or_else(|| format!("{name}: slot {slot} missing"))?;
         prepared_texture(list, addr, name, &mut held, render)
     };
-    let view = view(&fresh);
+    let view = if raw_eval {
+        trace.as_ref().map(|t| t.guide_view()).or(stock_view)
+    } else {
+        stock_view.or_else(|| if camera_guide_enabled() { trace.as_ref().map(|t| t.guide_view()) } else { None })
+    };
     if map.converts() {
         let mut cache: Vec<(usize, ID3D12Resource)> = Vec::new();
         let mut get_slot = |slot: usize, name: &str| -> Result<ID3D12Resource, String> {
@@ -762,7 +807,27 @@ pub(crate) fn gather(
             list.hold(Box::new(snap.lease));
         }
         // The hit distance and reactive mask are made only where their input is.
-        let convert::Outputs { albedo, specular, normals, hit, reactive } = made;
+        let convert::Outputs { albedo, specular, normals, mut hit, reactive } = made;
+        let mut raw_hit = false;
+        if let Some(trace) = trace.as_ref().filter(|_| raw_eval || hit.is_none() && hit_guide_enabled()) {
+            match convert::record_trace_hit(list, trace, &normals, render) {
+                Ok(texture) => {
+                    list.keep(&texture);
+                    hit = Some(texture);
+                    raw_hit = raw_eval;
+                }
+                Err(why) => {
+                    if raw_eval {
+                        crate::rrraw::state::taint(crate::rrraw::state::Taint::Refused("trace hit guide unavailable"));
+                    }
+                    static SAID: AtomicBool = AtomicBool::new(false);
+                    if !SAID.swap(true, Relaxed) {
+                        tracing::info!(why, "Ray Reconstruction: GI-Ultra trace hit-distance guide unavailable");
+                    }
+                }
+            }
+        }
+        crate::rrraw::state::note_hit_bound(hit.is_some());
         return Some(Guides {
             albedo,
             specular,
@@ -773,6 +838,7 @@ pub(crate) fn gather(
             specular_mv,
             packed: true,
             converted: true,
+            raw_hit,
             view,
             _held: held,
         });
@@ -806,6 +872,7 @@ pub(crate) fn gather(
             list.hold(Box::new(h.lease));
             h.texture
         });
+    crate::rrraw::state::note_hit_bound(hit.is_some());
     Some(Guides {
         albedo,
         specular,
@@ -816,6 +883,7 @@ pub(crate) fn gather(
         specular_mv,
         packed: map.roughness == Roughness::Packed,
         converted: false,
+        raw_hit: false,
         view,
         _held: held,
     })
@@ -876,7 +944,7 @@ mod tests {
         let list = crate::host::host().expect("D3D12 device").new_list().unwrap();
         ASKED_OVERRIDE.store(1, Relaxed);
         STALE_GAP.set(Some(5));
-        assert!(gather(&list, [16, 16], FFX_HDR, None).is_none());
+        assert!(gather(&list, [16, 16], FFX_HDR, None, None).is_none());
         assert_eq!(STALE_GAP.get(), None);
     }
 

@@ -1350,6 +1350,13 @@ pub(crate) struct HostTexture {
     /// in, which holds the views' reads and the copies out of it). None
     /// for a title texture's host copy.
     rest: Option<u32>,
+    /// Latest host layout covering subresource 0 recorded on an open list
+    /// (title barrier translation, [`HostList::stated`]), so cross-list
+    /// guide planning can observe a producer's layout before it submits.
+    recorded_layout0: std::sync::atomic::AtomicU32,
+    /// Whether the host copy is placed in the shared alias pool
+    /// (`crate::poolheap`), where another resource may reuse its memory.
+    pooled: bool,
 }
 
 /// The layouts of a host texture's subresources ([`HostTexture::layouts`]):
@@ -1706,6 +1713,12 @@ pub(crate) fn alias_of(this: This) -> Option<This> {
         }
     }
     Some(other)
+}
+
+/// Canonical title identity for a texture resource: an alias view resolves to
+/// the written texture it aliases, every other resource is its own identity.
+pub(crate) fn canonical_texture(this: This) -> This {
+    alias_of(this).unwrap_or(this)
 }
 
 /// Whether `d` describes a texture of a counted level chain and layers
@@ -2235,6 +2248,7 @@ impl HostTexture {
         let bytes = host_bytes(desc);
         HOST_TEXTURES[0].fetch_add(1, Relaxed);
         HOST_TEXTURES[1].fetch_add(bytes, Relaxed);
+        let pooled = crate::poolheap::pooled(&texture);
         HostTexture {
             layouts: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
             shape: shape_of(&texture, &desc),
@@ -2252,6 +2266,8 @@ impl HostTexture {
             noted: AtomicBool::new(false),
             low: AtomicBool::new(false),
             rest,
+            recorded_layout0: std::sync::atomic::AtomicU32::new(layout),
+            pooled,
         }
     }
 
@@ -2296,6 +2312,28 @@ impl HostTexture {
     pub(crate) fn stated(&self, sub: [u32; 6], layout: u32) {
         let mut layouts = self.layouts.lock().unwrap_or_else(|e| e.into_inner());
         layouts.state(self.shape, sub, layout);
+    }
+
+    /// Records the latest host layout covering subresource 0 written during
+    /// open-list barrier translation so cross-list guide planning can observe
+    /// non-undefined layouts before the producer command list submits.
+    pub(crate) fn note_recorded_layout0(&self, layout: u32) {
+        self.recorded_layout0.store(layout, std::sync::atomic::Ordering::Release);
+    }
+
+    /// The latest host layout covering subresource 0 recorded on any open list.
+    pub(crate) fn recorded_layout0(&self) -> u32 {
+        self.recorded_layout0.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Whether its host copy shares an alias-pool heap with other resources.
+    pub(crate) fn pooled(&self) -> bool {
+        self.pooled
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_test(texture: windows::Win32::Graphics::Direct3D12::ID3D12Resource, layout: u32) -> HostTexture {
+        HostTexture::new(texture, layout, false, None)
     }
 
     /// The layout of flattened subresource `subresource` after the lists

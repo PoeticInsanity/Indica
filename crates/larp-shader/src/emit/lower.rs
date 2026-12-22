@@ -33,6 +33,9 @@ mod halves;
 /// A mesh program's own counts (`LARP_MESH_EXACT`, [`super::meshexact`]), a child module likewise.
 #[path = "meshcounts.rs"]
 mod meshcounts;
+/// Raw-reflection sibling hooks (`LARP_RR_RAW`), a child module likewise.
+#[path = "lower/rr_raw.rs"]
+mod rr_raw;
 use super::meshexact::MeshExact;
 
 type Why = &'static str;
@@ -1633,6 +1636,10 @@ struct Lower<'a> {
     /// Whether this shader explicitly classifies NaN/Inf (`v_cmp*_class_f32/f16`),
     /// requiring exact `0 * anything = 0` legacy multiplication semantics.
     has_class_check: bool,
+    /// Raw-reflection lowering sites active for this program (`LARP_RR_RAW`).
+    raw: rr_raw::Sites,
+    /// Emitted scalar values captured for raw-reflection manifest constants.
+    capture: Option<Vec<V>>,
 }
 
 /// The round mode of 16-bit float results (MODE bits 3:2: 0 nearest even, 3 toward zero)
@@ -4320,6 +4327,8 @@ impl<'a> Lower<'a> {
             mesh_writes: Vec::new(),
             f16_sites: Default::default(),
             has_class_check,
+            raw: rr_raw::Sites::current(),
+            capture: None,
         }
     }
 
@@ -5099,6 +5108,7 @@ impl<'a> Lower<'a> {
         {
             return Err(unsupported(0, "a join made after the joins were filled"));
         }
+        self.raw.verify()?;
         let mesh_shape = self.mesh_shape_now();
         if let Some(stride) = self.exchange_bank_stride {
             if self.exchange_bank_pairs >= 2 && self.exchange_sites.len() >= 2 {
@@ -7946,6 +7956,10 @@ impl<'a> Lower<'a> {
 
     /// [`Self::write`] of a dword already placed (SDWA applied).
     fn write_placed(&mut self, inst: &Inst, reg: Reg, x: V, guard: Option<V>) {
+        if let Some(values) = &mut self.capture {
+            values.push(x);
+            return;
+        }
         let Some(new) = inst.write(reg) else { return };
         // (the register's old value is the register's, not what the scalars made)
         let free = std::mem::replace(&mut self.free_on, false);
@@ -10259,6 +10273,7 @@ impl<'a> Lower<'a> {
     }
 
     fn smem(&mut self, inst: &Inst, site: Site) -> Result<(), Why> {
+        self.smem_lowered(inst, site)?;
         if self.submerged_volume_columns
             && site.0 == 0
             && self.submerged_pixel_uv.is_none()
@@ -10273,6 +10288,10 @@ impl<'a> Lower<'a> {
         {
             self.submerged_pixel_uv = Some((vx, vy));
         }
+        Ok(())
+    }
+
+    fn smem_lowered(&mut self, inst: &Inst, site: Site) -> Result<(), Why> {
         let Fields::Smem {
             data,
             offset,
@@ -14224,6 +14243,7 @@ impl<'a> Lower<'a> {
                     Cast::UiToFp
                 };
                 let r = self.s.m.cast(c, op, a, self.s.t.f32);
+                let r = self.raw_ray(inst, r)?;
                 float(self, r)
             }
             "v_fma_mix_f32" | "v_fma_mixlo_f16" | "v_fma_mixhi_f16" => {
@@ -14387,6 +14407,7 @@ impl<'a> Lower<'a> {
                 let a = self.modified_src_bits(inst, 0)?;
                 let bb = self.modified_src_bits(inst, 1)?;
                 let r = self.s.m.select(c, cond, bb, a);
+                let r = self.raw_tag(inst, r)?;
                 write_bits(self, r)
             }
             "v_add_co_u32" | "v_sub_co_u32" | "v_subrev_co_u32" | "v_add_co_ci_u32"
@@ -14624,6 +14645,7 @@ impl<'a> Lower<'a> {
             }
             _ => {
                 let r = self.integer(inst, name)?;
+                let r = self.raw_cycle(inst, r)?;
                 int(self, r)
             }
         }
@@ -15940,6 +15962,7 @@ impl<'a> Lower<'a> {
             }
             _ => return Err(inst.name()),
         };
+        let r = self.raw_compare(inst, r)?;
         self.lane_bits_for(inst, r);
         Ok(())
     }

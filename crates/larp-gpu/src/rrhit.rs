@@ -310,6 +310,39 @@ pub fn set_full_res_reflections(full: bool) {
     FULL_RES_REFL.store(full, Relaxed);
 }
 
+/// Whether the title's current GI tier runs reflections at full resolution
+/// (GI Ultra), where the stock half-resolution temporal resolve is absent.
+pub(crate) fn full_res_reflections() -> bool {
+    FULL_RES_REFL.load(Relaxed)
+}
+
+/// Where the hit-distance guide comes from (`LARP_RR_HIT_SOURCE=postspatial|prespatial`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HitSource {
+    /// Default: the temporal resolve's RGBA16F snapshot (`71883e40620a567a`).
+    PostSpatial,
+    /// A/B: the pre-spatial reflection filter texture (`63381c3250b287fa`).
+    PreSpatial,
+}
+
+pub(crate) fn parse_hit_source(raw: Option<&str>) -> HitSource {
+    match raw.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("prespatial" | "pre" | "spatial") => HitSource::PreSpatial,
+        _ => HitSource::PostSpatial,
+    }
+}
+
+pub(crate) fn hit_source() -> HitSource {
+    static SOURCE: std::sync::OnceLock<HitSource> = std::sync::OnceLock::new();
+    *SOURCE.get_or_init(|| {
+        let mode = parse_hit_source(std::env::var("LARP_RR_HIT_SOURCE").ok().as_deref());
+        if mode == HitSource::PreSpatial {
+            tracing::info!("DLSS Ray Reconstruction: hit distance source override LARP_RR_HIT_SOURCE=prespatial");
+        }
+        mode
+    })
+}
+
 /// `LARP_RR_HIT_DISTANCE=0` turns the guide off (on by default while ray reconstruction runs).
 pub(crate) fn wanted() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -1050,4 +1083,15 @@ mod tests {
         assert!(crate::regions::untake(addr));
         assert_eq!(read_cbv_refl_size(addr as u64, 8), Some([1112.0, 624.0]));
     }
+
+    #[test]
+    fn hit_source_defaults_postspatial_and_accepts_prespatial_override() {
+        assert_eq!(parse_hit_source(None), HitSource::PostSpatial);
+        assert_eq!(parse_hit_source(Some("")), HitSource::PostSpatial);
+        assert_eq!(parse_hit_source(Some("postspatial")), HitSource::PostSpatial);
+        assert_eq!(parse_hit_source(Some(" PreSpatial ")), HitSource::PreSpatial);
+        assert_eq!(parse_hit_source(Some("pre")), HitSource::PreSpatial);
+        assert_eq!(parse_hit_source(Some("spatial")), HitSource::PreSpatial);
+    }
+
 }

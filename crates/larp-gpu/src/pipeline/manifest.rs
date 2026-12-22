@@ -271,12 +271,12 @@ const RUNTIME_ONLY: &[&str] = &[
     "LARP_INDICA_DIAG_CSV",
     // Opt-in submit-stage timing diagnostic; never changes a pipeline.
     "LARP_SLOW_SUBMIT_MS",
-    // Reserved Raw RR / Raw Sun switches from the 0.2.0 launcher. The 0.1.2
-    // runtime has no backend for them, so they must not change a pipeline's
-    // identity or invalidate prepared shaders.
+    // Inactive Raw switches while Stock is the default: the launcher may
+    // forward them, but the inactive Light denoiser and Raw Sun paths must
+    // not change a pipeline's identity or invalidate prepared shaders.
+    // Active Raw RR switches (`LARP_RR_RAW`, `LARP_RR_RAW_TITLE`) are
+    // intentionally absent so they key shader and pipeline identity.
     "LARP_RR_DENOISER",
-    "LARP_RR_RAW",
-    "LARP_RR_RAW_TITLE",
     "LARP_SUN_RR",
     "LARP_HDR_REFRESH",
     "LARP_COLOR_FILTER",
@@ -1288,8 +1288,8 @@ mod tests {
     }
 
     #[test]
-    fn reserved_raw_rr_switches_do_not_key_shader_or_pipeline_settings() {
-        for name in ["LARP_RR_DENOISER", "LARP_RR_RAW", "LARP_RR_RAW_TITLE", "LARP_SUN_RR"] {
+    fn inactive_raw_switches_do_not_key_shader_or_pipeline_settings() {
+        for name in ["LARP_RR_DENOISER", "LARP_SUN_RR"] {
             for value in ["0", "1", "stock", "light", "raw", "beer"] {
                 assert!(
                     blob_env([(OsString::from(name), OsString::from(value))].into_iter()).is_empty(),
@@ -1297,6 +1297,30 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn active_raw_rr_switches_key_shader_and_pipeline_settings() {
+        for name in ["LARP_RR_RAW", "LARP_RR_RAW_TITLE"] {
+            let off = blob_env([(OsString::from(name), OsString::from("0"))].into_iter());
+            let on = blob_env([(OsString::from(name), OsString::from("1"))].into_iter());
+            let title = blob_env([(OsString::from(name), OsString::from("hooks"))].into_iter());
+            assert!(!off.is_empty(), "{name} must not be runtime-only");
+            assert!(!on.is_empty(), "{name}=1 must key the active raw variant");
+            assert!(!title.is_empty(), "{name}=hooks must key the active raw variant");
+            assert_ne!(on, title, "{name} values must remain distinct identities");
+        }
+        let stock = blob_env([(OsString::from("LARP_RR_RAW"), OsString::from("0"))].into_iter());
+        let raw = blob_env(
+            [
+                (OsString::from("LARP_RR_RAW"), OsString::from("1")),
+                (OsString::from("LARP_RR_RAW_TITLE"), OsString::from("hooks")),
+            ]
+            .into_iter(),
+        );
+        assert_ne!(raw, stock, "Raw variant must not share Stock identity");
+        assert!(raw.iter().any(|(k, _)| k == b"LARP_RR_RAW"));
+        assert!(raw.iter().any(|(k, _)| k == b"LARP_RR_RAW_TITLE"));
     }
 
     #[test]

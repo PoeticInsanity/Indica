@@ -899,6 +899,9 @@ pub(crate) struct State {
     held: Vec<HeldResource>,
     held_raw_bufs: HeldRawBufs,
     raw_list: u64,
+    /// Raw sibling token for a compute bind waiting to be reported after its
+    /// dispatch is recorded; none for stock binds.
+    raw_binding: Option<Box<crate::rrraw::state::Token>>,
     /// The state's place in the order of lists
     /// (`crate::descriptor::stage::Live`): live from its first bind of
     /// tables through lists until the list has run or is reset, so the
@@ -7115,6 +7118,7 @@ impl State {
             held,
             held_raw_bufs,
             raw_list,
+            raw_binding,
             live,
             seen,
             staged_memo,
@@ -7231,6 +7235,7 @@ impl State {
         held.reuse();
         *held_raw_bufs = HeldRawBufs::default();
         *raw_list = 0;
+        *raw_binding = None;
         live.end();
         seen.clear();
         staged_memo.invalidate();
@@ -7391,6 +7396,7 @@ impl State {
             held: _,
             held_raw_bufs: _,
             raw_list: _,
+            raw_binding: _,
             live: _,
             seen: _,
             staged_memo: _,
@@ -8736,6 +8742,32 @@ impl State {
         list.flush_pending_barriers();
         let list_id = list.id();
         self.begin_raw_list(list_id);
+        self.raw_binding = None;
+        if compute && crate::rrraw::state::preparing() {
+            crate::rrraw::prepare();
+        }
+        // Raw sibling selection for a compute dispatch is decided before the
+        // PSO is bound and uses the token of the frame in the shader's own
+        // constants. Stock frames never build or bind a raw PSO.
+        let raw_token = if compute && crate::rrraw::state::armed() {
+            match p.raw_program().filter(|program| larp_shader::emit::rr_raw(*program)) {
+                Some(program) => crate::rrraw::bind_token(program, &|slot, dwords| self.raw_program_view(true, slot, dwords)),
+                None => crate::rrraw::state::Token::STOCK,
+            }
+        } else {
+            crate::rrraw::state::Token::STOCK
+        };
+        let (selected_pso, raw_selected) =
+            match crate::pipeline::host::select_raw_pso(raw_token, &p.pso, |keep| p.raw_bound(keep)) {
+                Ok(selected) => selected,
+                Err(_) => {
+                    // A raw token must never dispatch half a raw shader set. If
+                    // the required sibling is unexpectedly absent the dispatch is
+                    // refused and the frame is tainted so the next token is Stock.
+                    crate::rrraw::state::taint(crate::rrraw::state::Taint::Refused("sibling_absent"));
+                    return false;
+                }
+            };
         // Every count of the bind below is behind this.
         let counting = crate::cardzones::times();
         if counting {
@@ -8799,7 +8831,9 @@ impl State {
         }
         // By host object: a title pipeline released and another made at its
         // address is another host pipeline (the list keeps the old one).
-        if self.host_pipeline != p.pso.as_raw() as usize {
+        let pso = selected_pso;
+        let pso_raw = pso.as_raw() as usize;
+        if self.host_pipeline != pso_raw {
             let list_id = list.id();
             if self.kept_list != list_id {
                 self.kept_list = list_id;
@@ -8808,9 +8842,14 @@ impl State {
                 self.kept_unk.clear();
             }
             // SAFETY: an open list and a live pipeline. A PSO's first bind is
-            // not run on two threads at once (`FirstBind`, #2624).
+            // not run on two threads at once (`FirstBind`, #2624). Raw sibling
+            // PSOs are private to their host pipeline and bound directly.
             let set_pipeline = || {
-                p.first_bind.run(p.pso.as_raw() as usize, || unsafe { l.SetPipelineState(&p.pso) })
+                if raw_selected {
+                    unsafe { l.SetPipelineState(pso) }
+                } else {
+                    p.first_bind.run(pso_raw, || unsafe { l.SetPipelineState(pso) })
+                }
             };
             if let Some(trace) = &p.bind_trace {
                 let (bind, elapsed_us) = if compute {
@@ -8825,7 +8864,7 @@ impl State {
                         kind = if compute { "compute" } else { "graphics" },
                         prewarmed = trace.prewarmed,
                         list = list_id,
-                        pso = format_args!("{:p}", p.pso.as_raw()),
+                        pso = format_args!("{pso_raw:#x}"),
                         blob = %trace.blob,
                         shaders = %p.name,
                         "PSO bind: SetPipelineState"
@@ -8834,12 +8873,18 @@ impl State {
             } else {
                 set_pipeline();
             }
-            self.host_pipeline = p.pso.as_raw() as usize;
+            self.host_pipeline = pso_raw;
             if self.noted_pipelines.insert(self.host_pipeline) {
                 list.used_pipeline(&p.name);
             }
             // The title may release the pipeline before it submits the list.
-            self.keep_unk(list, self.host_pipeline, p.pso_unk.as_ref());
+            // Raw sibling PSOs belong to the host pipeline, so hold them on
+            // the list directly as well.
+            if raw_selected {
+                list.keep(pso);
+            } else {
+                self.keep_unk(list, self.host_pipeline, p.pso_unk.as_ref());
+            }
         }
         // Hoist per-draw invariant view-heap, live-serial, and epoch setup once
         // across all stages (VS/MS + PS) instead of repeating it 2-3 times per draw.
@@ -9694,8 +9739,11 @@ impl State {
         // Only here: a bind given up on above records no dispatch.
         if counting {
             inline_bind::bound(p, compute);
-            let repeat = self.counted.bound(list_id, p.pso.as_raw() as usize);
+            let repeat = self.counted.bound(list_id, pso_raw);
             crate::tablefill::add(crate::tablefill::N::ComputeRepeat, u64::from(repeat));
+        }
+        if raw_token.raw {
+            self.raw_binding = Some(Box::new(raw_token));
         }
         true
     }
@@ -10438,6 +10486,7 @@ impl State {
         crate::passrec::after(list, recorded);
         #[cfg(feature = "diagnostics")]
         self.note_views(list, true, None);
+        self.raw_dispatched(list, p);
         inc_dispatched();
     }
 
@@ -11353,6 +11402,60 @@ impl State {
         self.rr_resolve_views(heap.start, heap.end())
     }
 
+    /// Resolves a graphics or compute table entry to its view for the raw
+    /// reflection trace capture, with checked heap bounds and fault-safe,
+    /// stripe-coherent descriptor reads.
+    fn raw_program_view(&self, compute: bool, slot: usize, dwords: u64) -> Option<View> {
+        let frame = slot == 0 && dwords == 1032;
+        let fail = |why: &'static str, detail: &dyn std::fmt::Debug| {
+            if frame {
+                static FAILED: AtomicU64 = AtomicU64::new(0);
+                let n = FAILED.fetch_add(1, Ordering::Relaxed) + 1;
+                if n <= 24 || n % 600 == 0 {
+                    tracing::warn!(n, why, detail = ?detail, "LARP_RR_RAW_FRAME_LOOKUP missing");
+                }
+            }
+            None
+        };
+        let Some((heap_handle, heap)) = self.view_heap() else {
+            return fail("no_view_heap", &self.heaps);
+        };
+        let Some((heap_start, heap_end)) = heap.checked_view_bounds() else {
+            return fail("heap_unbounded", &heap_handle);
+        };
+        let root = self.roots_ref(compute).get(slot);
+        let Some(&Root::Table(base)) = root else {
+            return fail("root_not_table", &(compute, &self.compute, &self.graphics));
+        };
+        let Some(handle) = crate::rrhit::checked_descriptor_handle(base, dwords, heap_start, heap_end) else {
+            return fail("descriptor_outside_heap", &(base, heap_start, heap_end));
+        };
+        let Some(view) = crate::descriptor::view_safe(handle, heap.owns_memory()) else {
+            return fail("view_safe_none", &handle);
+        };
+        Some(crate::descriptor::host::placed_texture(&view).unwrap_or(view))
+    }
+
+    fn capture_trace_drawn(&self, list: &HostList) {
+        if !crate::rrraw::wants_capture() {
+            return;
+        }
+        let Some(p) = crate::pipeline::host_pipeline(self.pipeline as This) else {
+            return;
+        };
+        if !crate::rrraw::trace_stages(p.stages.iter().map(|s| s.shader.hash.as_str())) {
+            return;
+        }
+        let Some(vp) = self.viewports.first() else {
+            return;
+        };
+        crate::rrraw::trace_draw(
+            list,
+            Some([vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height]),
+            |slot, dwords| self.raw_program_view(false, slot, dwords),
+        );
+    }
+
     fn rr_resolve_views(&self, start: u64, end: u64) -> Option<(usize, Option<[f32; 2]>)> {
         let view = |(slot, dwords): (usize, u64)| {
             let &Root::Table(base) = self.compute.get(slot)? else { return None };
@@ -11372,6 +11475,34 @@ impl State {
         Some((source, size))
     }
 
+    /// Runs the role-based raw chain hook after a title compute dispatch:
+    /// consumes the pending raw sibling binding, records an energy/layer host
+    /// pass when the role needs one, and invalidates the title's bind state
+    /// when a host pass was recorded.
+    fn raw_dispatched(&mut self, list: &HostList, p: &HostPipeline) {
+        if !crate::rrraw::state::armed() {
+            return;
+        }
+        let Some(program) = p.compute_program() else {
+            return;
+        };
+        if crate::rrraw::state::role_of(program).is_none() {
+            return;
+        }
+        if let Some(token) = self.raw_binding.take().map(|token| *token) {
+            if token.raw && larp_shader::emit::rr_raw(program) {
+                crate::rrraw::state::note_bound(program, token);
+            }
+        }
+        let recorded = {
+            let lookup = |slot, dwords| self.raw_program_view(true, slot, dwords);
+            crate::rrraw::dispatched(list, program, &lookup)
+        };
+        if recorded {
+            self.after_foreign(list);
+        }
+    }
+
     fn observe_rr_dispatch(&self, list: &HostList, p: &HostPipeline) {
         if !crate::rr::ready() {
             return;
@@ -11379,8 +11510,12 @@ impl State {
         if p.indirect.rr_view {
             if crate::rrhit::wanted() {
                 let frame = crate::rrhit::current_frame();
-                if let Some((resource, cbv_refl_size)) = self.rr_resolve_lookup() {
-                    crate::rrhit::snapshot(list, resource, cbv_refl_size, frame);
+                if crate::rrhit::hit_source() == crate::rrhit::HitSource::PostSpatial {
+                    if let Some((resource, cbv_refl_size)) = self.rr_resolve_lookup() {
+                        crate::rrhit::snapshot(list, resource, cbv_refl_size, frame);
+                    } else {
+                        crate::rrhit::invalidate_for_frame(frame);
+                    }
                 } else {
                     crate::rrhit::invalidate_for_frame(frame);
                 }
@@ -15389,6 +15524,9 @@ impl State {
             #[cfg(feature = "diagnostics")]
             self.note_views(list, false, None);
             inc_drawn();
+            if vertices == 3 && instances == 1 {
+                self.capture_trace_drawn(list);
+            }
         }
         self.queried(list, ran);
         if !ran {
@@ -15580,6 +15718,9 @@ impl State {
             #[cfg(feature = "diagnostics")]
             self.note_views(list, false, None);
             inc_drawn();
+            if indices == 3 && instances == 1 {
+                self.capture_trace_drawn(list);
+            }
         }
         let ran = prepared.is_some();
         self.queried(list, ran);
@@ -16120,6 +16261,7 @@ impl State {
         #[cfg(feature = "diagnostics")]
         self.note_views(list, kind == DISPATCH, Some(if parts.is_some() { None } else { Some((arguments, len)) }));
         if kind == DISPATCH {
+            self.raw_dispatched(list, p);
             inc_dispatched();
         } else {
             inc_drawn();

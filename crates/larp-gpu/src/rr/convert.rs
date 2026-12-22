@@ -688,6 +688,445 @@ pub(super) fn record(
     Ok(outputs)
 }
 
+
+// ---------------------------------------------------------------------------
+// GI-Ultra hit distance from the drawn reflection trace (Indica adaptation).
+// ---------------------------------------------------------------------------
+
+const TRACE_CONSTANTS: u32 = 20;
+const TRACE_SRVS: u32 = 4;
+const TRACE_UAVS: u32 = 1;
+
+fn trace_ranges() -> [D3D12_DESCRIPTOR_RANGE; 2] {
+    let range = |kind, count, at| D3D12_DESCRIPTOR_RANGE {
+        RangeType: kind,
+        NumDescriptors: count,
+        BaseShaderRegister: 0,
+        RegisterSpace: 0,
+        OffsetInDescriptorsFromTableStart: at,
+    };
+    [
+        range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, TRACE_SRVS, 0),
+        range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, TRACE_UAVS, TRACE_SRVS),
+    ]
+}
+
+fn trace_root_signature(device: &ID3D12Device) -> windows::core::Result<ID3D12RootSignature> {
+    let ranges = trace_ranges();
+    let params = [
+        crate::host::root_param_constants(0, TRACE_CONSTANTS),
+        D3D12_ROOT_PARAMETER {
+            ParameterType: D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE,
+            Anonymous: D3D12_ROOT_PARAMETER_0 {
+                DescriptorTable: D3D12_ROOT_DESCRIPTOR_TABLE {
+                    NumDescriptorRanges: ranges.len() as u32,
+                    pDescriptorRanges: ranges.as_ptr(),
+                },
+            },
+            ShaderVisibility: D3D12_SHADER_VISIBILITY_ALL,
+        },
+    ];
+    crate::host::root_signature_from_params(device, &params)
+}
+
+struct TraceMade {
+    root: ID3D12RootSignature,
+    pso: ID3D12PipelineState,
+}
+
+unsafe impl Send for TraceMade {}
+unsafe impl Sync for TraceMade {}
+
+impl TraceMade {
+    fn new(device: &ID3D12Device) -> Result<TraceMade, String> {
+        let code = crate::host::compile(TRACE_SOURCE, windows::core::s!("main"), windows::core::s!("cs_5_1"))
+            .map_err(|e| format!("trace hit HLSL compile: {e}"))?;
+        let root = trace_root_signature(device).map_err(|e| format!("trace hit root signature: {e}"))?;
+        // SAFETY: valid compiled DXBC blob; the root signature is live.
+        unsafe {
+            let pso: ID3D12PipelineState = device
+                .CreateComputePipelineState(&D3D12_COMPUTE_PIPELINE_STATE_DESC {
+                    pRootSignature: std::mem::transmute_copy(&root),
+                    CS: D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() },
+                    ..Default::default()
+                })
+                .map_err(|e| format!("trace hit CreateComputePipelineState: {e}"))?;
+            Ok(TraceMade { root, pso })
+        }
+    }
+}
+
+fn trace_made() -> Result<&'static TraceMade, String> {
+    static MADE: OnceLock<Result<TraceMade, String>> = OnceLock::new();
+    let entry = MADE.get_or_init(|| {
+        let Some(host) = crate::host::host() else {
+            return Err("host device unavailable".to_owned());
+        };
+        let res = TraceMade::new(&host.device);
+        match &res {
+            Ok(_) => tracing::info!("Ray Reconstruction: GI-Ultra trace hit-distance pass ready"),
+            Err(why) => tracing::warn!("Ray Reconstruction: GI-Ultra trace hit-distance pass failed: {why}"),
+        }
+        res
+    });
+    entry.as_ref().map_err(Clone::clone)
+}
+
+pub(super) fn prepare_trace_hit() -> Result<(), String> {
+    trace_made().map(|_| ())
+}
+
+static TRACE_HIT: Mutex<Option<([u32; 2], ID3D12Resource)>> = Mutex::new(None);
+
+fn trace_hit_target(device: &ID3D12Device, render: [u32; 2]) -> Result<ID3D12Resource, String> {
+    let mut held = TRACE_HIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((size, texture)) = held.as_ref() {
+        if *size == render {
+            return Ok(texture.clone());
+        }
+    }
+    let desc = D3D12_RESOURCE_DESC {
+        Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+        Width: u64::from(render[0]),
+        Height: render[1],
+        DepthOrArraySize: 1,
+        MipLevels: 1,
+        Format: HIT_FORMAT,
+        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        Flags: D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
+        ..Default::default()
+    };
+    let mut texture: Option<ID3D12Resource> = None;
+    // SAFETY: committed texture in ALL_SHADER_RESOURCE, UAV allowed for the hit pass.
+    unsafe {
+        device
+            .CreateCommittedResource(
+                &DEFAULT_HEAP,
+                D3D12_HEAP_FLAG_NONE,
+                &desc,
+                D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+                None,
+                &mut texture,
+            )
+            .map_err(|e| format!("trace hit target creation: {e}"))?;
+    }
+    let texture = texture.ok_or_else(|| "trace hit target creation returned no texture".to_owned())?;
+    crate::hostmem::committed(crate::hostmem::Pool::RayReconstruction, &DEFAULT_HEAP, &texture);
+    tracing::info!(?render, "Ray Reconstruction: GI-Ultra trace hit target made");
+    *held = Some((render, texture.clone()));
+    Ok(texture)
+}
+
+/// Records the GI-Ultra hit-distance pass: trace distance/owners + depth and
+/// the converted normals guide become the full-resolution R16F hit guide.
+pub(crate) fn record_trace_hit(
+    list: &HostList,
+    trace: &crate::rrraw::TraceFrame,
+    normals: &ID3D12Resource,
+    render: [u32; 2],
+) -> Result<ID3D12Resource, String> {
+    let Some(host) = crate::host::host() else {
+        return Err("host device unavailable".to_owned());
+    };
+    let made = trace_made()?;
+    let hit = trace_hit_target(&host.device, render)?;
+    let (Some(distance), Some(owners), Some(depth)) = (trace.distance.as_ref(), trace.owners.as_ref(), trace.depth.as_ref()) else {
+        return Err("trace was captured for the camera only".to_owned());
+    };
+    let depth_format = crate::rrraw::depth_srv_format(unsafe { depth.GetDesc() }.Format)
+        .ok_or_else(|| "trace depth format unsupported".to_owned())?;
+    let (heap, slot) = views_slot(list, &host.device)
+        .map_err(|e| format!("failed creating trace hit descriptor slot: {e}"))?;
+    let srv = |format: DXGI_FORMAT| D3D12_SHADER_RESOURCE_VIEW_DESC {
+        Format: format,
+        ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
+        Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
+        Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
+            Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() },
+        },
+    };
+    let step = unsafe { host.device.GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV) as usize };
+    let offset = slot_offset(slot, step);
+    let table = D3D12_GPU_DESCRIPTOR_HANDLE {
+        ptr: unsafe { heap.GetGPUDescriptorHandleForHeapStart() }.ptr + offset as u64,
+    };
+    // SAFETY: slot is held by `list` for this submission and no in-flight list names it.
+    unsafe {
+        let start = heap.GetCPUDescriptorHandleForHeapStart().ptr + offset;
+        let at = |i: usize| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: start + i * step };
+        host.device.CreateShaderResourceView(normals, Some(&srv(DXGI_FORMAT_R16G16B16A16_FLOAT)), at(0));
+        host.device.CreateShaderResourceView(distance, Some(&srv(DXGI_FORMAT_R16G16_FLOAT)), at(1));
+        host.device.CreateShaderResourceView(owners, Some(&srv(DXGI_FORMAT_R32_UINT)), at(2));
+        host.device.CreateShaderResourceView(depth, Some(&srv(depth_format)), at(3));
+        let uav = D3D12_UNORDERED_ACCESS_VIEW_DESC {
+            Format: HIT_FORMAT,
+            ViewDimension: D3D12_UAV_DIMENSION_TEXTURE2D,
+            Anonymous: D3D12_UNORDERED_ACCESS_VIEW_DESC_0 {
+                Texture2D: D3D12_TEX2D_UAV::default(),
+            },
+        };
+        host.device.CreateUnorderedAccessView(&hit, None, Some(&uav), at(TRACE_SRVS as usize));
+    }
+    list.keep(&heap);
+    list.keep(normals);
+    list.keep(&hit);
+    list.keep(distance);
+    list.keep(owners);
+    list.keep(depth);
+    // Consumer-side lease: the producer list may already have completed while
+    // this list still names the snapshot slot on the GPU.
+    list.hold(Box::new(Arc::clone(&trace.lease)));
+
+    let cam = &trace.camera;
+    let mut words = [0u32; TRACE_CONSTANTS as usize];
+    words[0] = render[0];
+    words[1] = render[1];
+    words[2] = trace.grid[0];
+    words[3] = trace.grid[1];
+    for (row, axis) in cam.view_to_world[..3].iter().enumerate() {
+        words[4 + row * 4..7 + row * 4].copy_from_slice(&[axis[0], axis[1], axis[2]].map(f32::to_bits));
+    }
+    words[7] = cam.projection[0][0].to_bits();
+    words[11] = cam.projection[1][1].to_bits();
+    words[15] = cam.projection[3][2].to_bits();
+    words[16] = cam.projection[2][2].to_bits();
+    words[17] = 0;
+    words[18] = 0;
+    words[19] = trace.frame as u32;
+
+    // Trace inputs are our own stable snapshots already in NON_PIXEL_SHADER_RESOURCE.
+    let [to_uav, to_srv] = srv_to_uav_around(&hit);
+    list.flush_pending_barriers();
+    record_textures(&list.list, &[to_uav]);
+    list.note_gpu_work();
+    // SAFETY: open command list; descriptors are live in the held slot; PSO/root live.
+    unsafe {
+        list.list.SetDescriptorHeaps(&[Some(heap.clone())]);
+        list.list.SetComputeRootSignature(&made.root);
+        list.list.SetPipelineState(&made.pso);
+        list.list.SetComputeRoot32BitConstants(0, TRACE_CONSTANTS, words.as_ptr().cast(), 0);
+        list.list.SetComputeRootDescriptorTable(1, table);
+        list.list.Dispatch(render[0].div_ceil(GROUP), render[1].div_ceil(GROUP), 1);
+    }
+    record_textures(&list.list, &[to_srv]);
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        tracing::info!(?render, grid = ?trace.grid, "Ray Reconstruction: GI-Ultra trace hit-distance pass recorded");
+    }
+    Ok(hit)
+}
+
+const TRACE_SOURCE: &str = r#"
+cbuffer Constants : register(b0) {
+    uint width;
+    uint height;
+    uint grid_width;
+    uint grid_height;
+    float3 right;
+    float scale_x;
+    float3 up;
+    float scale_y;
+    float3 back;
+    float depth_scale;
+    float depth_bias;
+    float2 jitter;
+    uint frame;
+};
+
+Texture2D<float4> normals_in : register(t0);
+Texture2D<float2> hit_in : register(t1);
+Texture2D<uint> owner_in : register(t2);
+Texture2D<float> depth_in : register(t3);
+RWTexture2D<float> hit_out : register(u0);
+
+#define finite(x) ((asuint(x) & 0x7f800000u) != 0x7f800000u)
+
+bool unwritten_normal(float length_squared) {
+    return !(finite(length_squared) && length_squared > 0.25);
+}
+
+bool traced_word(uint packed_owner) {
+    return (packed_owner & 0x80000000u) != 0u && (packed_owner & 0x20000000u) == 0u && packed_owner != 0xffffffffu;
+}
+
+groupshared uint tile_need_halo;
+groupshared float sm_hit[144];
+groupshared float sm_z[144];
+groupshared float3 sm_n[144];
+
+[numthreads(8, 8, 1)]
+void main(uint3 gid : SV_GroupID, uint3 gtid : SV_GroupThreadID, uint3 id : SV_DispatchThreadID) {
+    uint flat = gtid.y * 8u + gtid.x;
+    if (flat == 0u) {
+        tile_need_halo = 0u;
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    bool in_bounds = id.x < width && id.y < height;
+    bool is_unwritten = false;
+    float3 n = float3(0.0, 0.0, 1.0);
+    float depth_tol = 0.1;
+    float z = 0.0;
+    float hit_distance = 0.0;
+    uint2 grid = uint2(grid_width, grid_height);
+    float4 trace_right = float4(right, scale_x);
+    float4 trace_up = float4(up, scale_y);
+    float4 trace_back = float4(back, depth_scale);
+    float trace_bias = depth_bias;
+    bool full = all(grid == uint2(width, height));
+    bool need_halo = false;
+
+    if (in_bounds) {
+        float3 normal = normals_in[id.xy].xyz;
+        float length_squared = dot(normal, normal);
+        is_unwritten = unwritten_normal(length_squared);
+        if (!is_unwritten) {
+            n = normal * rsqrt(length_squared);
+            float2 ndc = float2(((float)id.x + 0.5) / width * 2.0 - 1.0, 1.0 - ((float)id.y + 0.5) / height * 2.0);
+            float3 ray = normalize(ndc.x / trace_right.w * trace_right.xyz + ndc.y / trace_up.w * trace_up.xyz - trace_back.xyz);
+            float n_dot_v = saturate(dot(n, -ray));
+            depth_tol = 0.01 / max(n_dot_v, 0.1);
+            z = trace_back.w / (depth_in[id.xy] + trace_bias);
+            if (full && finite(z) && z > 0.0) {
+                uint packed_owner = owner_in[id.xy];
+                bool budgeted_full = packed_owner != 0xffffffffu && (packed_owner & 0xa0000000u) == 0xa0000000u;
+                if (traced_word(packed_owner)) {
+                    float distance = hit_in[id.xy].x;
+                    if (finite(distance) && distance < 0.0) {
+                        hit_distance = 65504.0;
+                    } else if (finite(distance) && distance > 0.0 && distance < 65504.0) {
+                        hit_distance = distance;
+                    } else {
+                        need_halo = true;
+                    }
+                } else if (budgeted_full) {
+                    need_halo = true;
+                }
+            }
+        }
+    }
+
+    if (need_halo) {
+        InterlockedOr(tile_need_halo, 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+    if (tile_need_halo != 0u) {
+        int2 tile_base = int2(gid.xy) * 8 - 2;
+        for (uint idx = flat; idx < 144u; idx += 64u) {
+            uint ty = idx / 12u;
+            uint tx = idx - ty * 12u;
+            int2 at = tile_base + int2(tx, ty);
+            float sh = 0.0;
+            float sz = 0.0;
+            float3 sn = 0.0;
+            if (at.x >= 0 && at.y >= 0 && at.x < int(width) && at.y < int(height)) {
+                uint po = owner_in[at];
+                if (traced_word(po)) {
+                    float d = hit_in[at].x;
+                    bool fh = finite(d) && d < 0.0;
+                    if (fh || (finite(d) && d > 0.0 && d < 65504.0)) {
+                        float oz = trace_back.w / (depth_in[at] + trace_bias);
+                        float3 on = normals_in[at].xyz;
+                        float ol = dot(on, on);
+                        if (finite(oz) && oz > 0.0 && finite(ol) && ol > 0.25) {
+                            sh = fh ? 65504.0 : d;
+                            sz = oz;
+                            sn = on * rsqrt(ol);
+                        }
+                    }
+                }
+            }
+            sm_hit[ty * 12u + tx] = sh;
+            sm_z[ty * 12u + tx] = sz;
+            sm_n[ty * 12u + tx] = sn;
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    if (!in_bounds) {
+        return;
+    }
+    if (is_unwritten) {
+        hit_out[id.xy] = 65504.0;
+        return;
+    }
+
+    if (need_halo) {
+        const int2 offsets[24] = {
+            int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1),
+            int2(-1, -1), int2(-1, 1), int2(1, -1), int2(1, 1),
+            int2(-2, 0), int2(2, 0), int2(0, -2), int2(0, 2),
+            int2(-2, -1), int2(-2, 1), int2(2, -1), int2(2, 1),
+            int2(-1, -2), int2(1, -2), int2(-1, 2), int2(1, 2),
+            int2(-2, -2), int2(-2, 2), int2(2, -2), int2(2, 2)
+        };
+        float best = 32.0;
+        int2 local = int2(gtid.xy) + int2(2, 2);
+        [loop]
+        for (uint i = 0u; i < 24u; ++i) {
+            if (i == 8u && hit_distance > 0.0) {
+                break;
+            }
+            int2 at = local + offsets[i];
+            float sh = sm_hit[at.y * 12u + at.x];
+            if (!(sh > 0.0)) {
+                continue;
+            }
+            float2 delta = float2(offsets[i]);
+            float separation = dot(delta, delta);
+            float oz = sm_z[at.y * 12u + at.x];
+            if (separation >= best || abs(z - oz) > depth_tol * min(z, oz)) {
+                continue;
+            }
+            if (dot(n, sm_n[at.y * 12u + at.x]) > 0.95) {
+                hit_distance = sh;
+                best = separation;
+            }
+        }
+    } else if (!full && finite(z) && z > 0.0) {
+        const int2 offsets[9] = {
+            int2(0, 0),
+            int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1),
+            int2(-1, -1), int2(-1, 1), int2(1, -1), int2(1, 1)
+        };
+        float best = 32.0;
+        [loop]
+        for (uint i = 0u; i < 9u; ++i) {
+            int2 sample_pos = int2(id.xy / 2) + offsets[i];
+            if (any(sample_pos < 0) || any(sample_pos >= int2(grid))) {
+                continue;
+            }
+            float distance = hit_in[sample_pos].x;
+            uint packed_owner = owner_in[sample_pos];
+            uint2 owner = uint2(sample_pos * 2) + ((packed_owner >> uint2(24, 25)) & 1);
+            bool traced = traced_word(packed_owner);
+            if (!traced || any(owner >= uint2(width, height))
+                    || !finite(distance) || distance == 0.0 || distance >= 65504.0) {
+                continue;
+            }
+            float2 delta = float2(owner) - float2(id.xy);
+            float separation = dot(delta, delta);
+            float owner_z = trace_back.w / (depth_in[owner] + trace_bias);
+            if (separation >= best || !finite(owner_z) || owner_z <= 0.0
+                    || abs(z - owner_z) > depth_tol * min(z, owner_z)) {
+                continue;
+            }
+            float3 owner_n = normals_in[owner].xyz;
+            float owner_length = dot(owner_n, owner_n);
+            if (finite(owner_length) && owner_length > 0.25 && dot(n, owner_n) > 0.95 * sqrt(owner_length)) {
+                hit_distance = distance < 0.0 ? 65504.0 : distance;
+                best = separation;
+                if (i == 0u) {
+                    break;
+                }
+            }
+        }
+    }
+    hit_out[id.xy] = hit_distance;
+}
+"#;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -999,4 +1438,12 @@ mod tests {
         assert_eq!(made.last(), Some(&Guide::Hit), "the hit target of the old size went with it");
         assert_ne!(third.hit, first.hit);
     }
+
+    #[test]
+    fn trace_hit_shader_compiles() {
+        let code = crate::host::compile(TRACE_SOURCE, windows::core::s!("main"), windows::core::s!("cs_5_1"))
+            .expect("trace hit HLSL compiles");
+        assert!(!code.is_empty());
+    }
+
 }

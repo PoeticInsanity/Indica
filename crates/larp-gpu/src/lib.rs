@@ -60,6 +60,7 @@ pub mod dlssfg;
 pub mod framewarp;
 pub mod rr;
 pub mod rrhit;
+pub mod rrraw;
 pub(crate) mod mip_bias;
 pub mod ffx;
 pub mod fsr;

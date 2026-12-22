@@ -421,14 +421,40 @@ pub(crate) fn host_shader_quad_masked(container: &[u8]) -> Result<HostShader, St
 pub(crate) fn host_shader_quad_unpromoted(container: &[u8]) -> Result<HostShader, String> {
     translation(container, Variant::QuadUnpromoted)
 }
+pub(crate) fn host_shader_rr_raw(
+    container: &[u8],
+    raw: larp_shader::emit::RrRaw,
+) -> Result<HostShader, String> {
+    translation(container, Variant::RrRaw(raw))
+}
+
+/// The raw-reflection translation with promotions disabled, matching a stock
+/// program translated through `replacement_abi` (for example MATERIAL, whose
+/// stock code is Indica's replacement over the unpromoted ABI).
+pub(crate) fn host_shader_rr_raw_unpromoted(
+    container: &[u8],
+    raw: larp_shader::emit::RrRaw,
+) -> Result<HostShader, String> {
+    translation(container, Variant::RrRawUnpromoted(raw))
+}
+
+/// Cache entry name of the raw-reflection sibling translation. Each of the
+/// five programs has its own entry under this id, and the cull program one per
+/// keep mask through its rules digest.
+pub(crate) const RR_RAW_ID: &str = "shader-rr-raw.dxil";
+/// Raw-reflection sibling with promotions disabled (stock replaced ABI).
+pub(crate) const RR_RAW_UNPROMOTED_ID: &str = "shader-rr-raw-unpromoted.dxil";
 
 fn translate_uncached(c: &[u8], variant: Variant, strips: Strips) -> Result<HostShader, String> {
     let translate = || match variant {
         Variant::Base | Variant::BaseUnpromoted => emit::translate(c),
         Variant::Quad | Variant::QuadUnpromoted => emit::translate_quad_masked(c),
+        Variant::RrRaw(raw) | Variant::RrRawUnpromoted(raw) => emit::translate_rr_raw(c, raw),
     };
     emit::with_postfx_strips(strips, || match variant {
-        Variant::BaseUnpromoted | Variant::QuadUnpromoted => emit::with_promote_cbvs_disabled(translate),
+        Variant::BaseUnpromoted | Variant::QuadUnpromoted | Variant::RrRawUnpromoted(_) => {
+            emit::with_promote_cbvs_disabled(translate)
+        }
         _ => translate(),
     })
     .map_err(|e| e.to_string())
@@ -440,6 +466,8 @@ enum Variant {
     Quad,
     BaseUnpromoted,
     QuadUnpromoted,
+    RrRaw(larp_shader::emit::RrRaw),
+    RrRawUnpromoted(larp_shader::emit::RrRaw),
 }
 
 fn variant_id(variant: Variant) -> &'static str {
@@ -448,6 +476,8 @@ fn variant_id(variant: Variant) -> &'static str {
         Variant::Quad => "shader-quad-mask.dxil",
         Variant::BaseUnpromoted => "shader-replace-base.dxil",
         Variant::QuadUnpromoted => "shader-quad-mask-lean.dxil",
+        Variant::RrRaw(_) => RR_RAW_ID,
+        Variant::RrRawUnpromoted(_) => RR_RAW_UNPROMOTED_ID,
     }
 }
 
@@ -489,7 +519,10 @@ fn basis(state: &BuildState, table: Option<&Manifest>, container: &[u8], variant
     let covered = match variant {
         Variant::Base => Covered::Base,
         Variant::Quad => Covered::Quad,
-        Variant::BaseUnpromoted | Variant::QuadUnpromoted => return KeyBasis::Source,
+        Variant::BaseUnpromoted
+        | Variant::QuadUnpromoted
+        | Variant::RrRaw(_)
+        | Variant::RrRawUnpromoted(_) => return KeyBasis::Source,
     };
     match table.and_then(|m| m.expected(profile, blake3::hash(container).as_bytes(), covered)) {
         Some(Expected::Digest(digest)) => KeyBasis::Output {
@@ -527,7 +560,10 @@ fn translation_key(state: &BuildState, container: &[u8], variant: Variant, strip
     let id = variant_id(variant);
     let wave32 = state.settings.wave32;
     let diagnostics = emit::differs_by_diagnostics(container);
-    let rules = postfx_key(emit::rules_for(container), strips);
+    let rules = match variant {
+        Variant::RrRaw(raw) | Variant::RrRawUnpromoted(raw) => emit::rules_for_rr_raw(container, raw),
+        _ => postfx_key(emit::rules_for(container), strips),
+    };
     let source = cache_key(id, &state.source, wave32, diagnostics, &rules, container);
     let mut lookup = Lookup {
         key: source,
@@ -1428,7 +1464,16 @@ mod tests {
             key: impl FnOnce() -> CacheKey,
             translate: impl FnOnce(&[u8]) -> Result<HostShader, String>,
         ) -> Result<HostShader, String> {
-            self.cached(c, Variant::Base, || source_lookup(key()), translate)
+            self.test_cached_variant(c, Variant::Base, key, translate)
+        }
+        fn test_cached_variant(
+            &self,
+            c: &[u8],
+            variant: Variant,
+            key: impl FnOnce() -> CacheKey,
+            translate: impl FnOnce(&[u8]) -> Result<HostShader, String>,
+        ) -> Result<HostShader, String> {
+            self.cached(c, variant, || source_lookup(key()), translate)
         }
         fn test_probe(&self, key: impl FnOnce() -> CacheKey) -> Option<Vec<u8>> {
             self.cached_dxil(|| source_lookup(key()))
@@ -1990,7 +2035,7 @@ mod tests {
     #[test]
     fn source_basis_for_unpromoted_variants() {
         let (s, t) = matched_fixture();
-        for variant in [Variant::BaseUnpromoted, Variant::QuadUnpromoted] {
+        for variant in [Variant::BaseUnpromoted, Variant::QuadUnpromoted, Variant::RrRawUnpromoted(Default::default())] {
             assert_eq!(
                 basis(&s, Some(&t), b"container", variant, Strips::default()),
                 KeyBasis::Source
@@ -2287,5 +2332,101 @@ mod tests {
         lookup.generation = lookup.generation.wrapping_add(1);
         assert_eq!(f.cache.cached_dxil(|| lookup.clone()), None);
         assert_eq!(f.cache.hits.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn rr_raw_cache_entries_are_separate_from_stock_and_quad() {
+        use larp_shader::emit::RrRaw;
+        let raw = Variant::RrRaw(RrRaw { keep: 0x444 });
+        let raw_unpromoted = Variant::RrRawUnpromoted(RrRaw { keep: 0x444 });
+        assert_eq!(RR_RAW_ID, "shader-rr-raw.dxil");
+        assert_eq!(RR_RAW_UNPROMOTED_ID, "shader-rr-raw-unpromoted.dxil");
+        assert_eq!(variant_id(raw), RR_RAW_ID);
+        assert_eq!(variant_id(raw_unpromoted), RR_RAW_UNPROMOTED_ID);
+        assert_ne!(variant_id(raw), variant_id(Variant::Base));
+        assert_ne!(variant_id(raw), variant_id(Variant::Quad));
+        assert_ne!(variant_id(raw_unpromoted), variant_id(Variant::Base));
+        assert_ne!(variant_id(raw_unpromoted), variant_id(raw));
+        assert_ne!(variant_id(raw_unpromoted), variant_id(Variant::BaseUnpromoted));
+        let key = |id, rules| cache_key(id, &[3; 32], true, false, &rules, b"container");
+        let stock = key(variant_id(Variant::Base), [7; 32]);
+        let raw_444 = key(variant_id(raw), [8; 32]);
+        let raw_244 = key(variant_id(raw), [9; 32]);
+        let unpromoted_444 = key(variant_id(raw_unpromoted), [8; 32]);
+        assert_ne!(raw_444, stock);
+        assert_ne!(unpromoted_444, stock);
+        assert_ne!(raw_444, raw_244, "cull keep masks use separate rules digests");
+        assert_ne!(raw_444, unpromoted_444);
+        assert_eq!(raw_444, key(variant_id(raw), [8; 32]));
+    }
+
+    #[test]
+    fn material_stock_and_raw_cache_entries_stay_separate_cold_and_warm() {
+        use larp_shader::emit::RrRaw;
+        let root = std::env::temp_dir().join(format!("larp-rrraw-material-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir(&root).unwrap();
+        let container = b"material synthetic container";
+        // MATERIAL's stock translation is unpromoted (replacement ABI), so its
+        // raw sibling uses the unpromoted raw cache variant.
+        let raw = Variant::RrRawUnpromoted(RrRaw { keep: 0x444 });
+        let rules = emit::rules_for_rr_raw(container, RrRaw { keep: 0x444 });
+        let key = |variant: Variant| cache_key(variant_id(variant), &[3; 32], true, false, &rules, container);
+        let stock_key = key(Variant::Base);
+        let raw_key = key(raw);
+        assert_ne!(stock_key, raw_key);
+        let stock = shader();
+        let mut raw_shader = shader();
+        raw_shader.dxil = vec![0x52; 12];
+        let stock_path = |cache: &ShaderCache| cache.disk.get().unwrap().cache.path_for(&stock_key);
+        let raw_path = |cache: &ShaderCache| cache.disk.get().unwrap().cache.path_for(&raw_key);
+
+        // Cold: translating the raw variant stores only its own entry.
+        let cold = ShaderCache::new();
+        cold.open(root.clone());
+        let made = cold
+            .test_cached_variant(container, raw, || raw_key, |bytes| {
+                assert_eq!(bytes, container);
+                Ok(raw_shader.clone())
+            })
+            .unwrap();
+        assert_eq!(made, raw_shader);
+        assert_eq!(cold.test_probe(|| raw_key), Some(raw_shader.dxil.clone()));
+        assert_eq!(cold.test_probe(|| stock_key), None, "raw must not populate the stock entry");
+        assert_ne!(raw_path(&cold), stock_path(&cold));
+        // Cold: the stock entry is stored separately and leaves the raw one intact.
+        let made = cold
+            .test_cached_variant(container, Variant::Base, || stock_key, |_| Ok(stock.clone()))
+            .unwrap();
+        assert_eq!(made, stock);
+        assert_eq!(cold.test_probe(|| stock_key), Some(stock.dxil.clone()));
+        assert_eq!(cold.test_probe(|| raw_key), Some(raw_shader.dxil.clone()));
+
+        // Warm in-process: both variants hit without calling the translator.
+        assert_eq!(
+            cold.test_cached_variant(container, raw, || raw_key, |_| panic!("raw warm miss")).unwrap(),
+            raw_shader
+        );
+        assert_eq!(
+            cold.test_cached_variant(container, Variant::Base, || stock_key, |_| panic!("stock warm miss"))
+                .unwrap(),
+            stock
+        );
+
+        // Warm across a fresh cache instance (a new process on the same folder).
+        drop(cold);
+        let warm = ShaderCache::new();
+        warm.open(root.clone());
+        assert_eq!(
+            warm.test_cached_variant(container, raw, || raw_key, |_| panic!("raw cold-process miss"))
+                .unwrap(),
+            raw_shader
+        );
+        assert_eq!(
+            warm.test_cached_variant(container, Variant::Base, || stock_key, |_| panic!("stock cold-process miss"))
+                .unwrap(),
+            stock
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -207,6 +207,25 @@ impl Heap {
     pub(crate) fn end(&self) -> u64 {
         increment(self.desc.kind).map_or(self.start, |step| self.start + u64::from(step) * u64::from(self.desc.count))
     }
+
+    /// Whether this heap's descriptor storage is backed by our own committed
+    /// memory allocation (never a placed title allocation or page-guard page).
+    pub(crate) fn owns_memory(&self) -> bool {
+        self.memory.is_some()
+    }
+
+    /// Checked `[start, end)` bounds for a shader-visible view heap
+    /// (`VIEWS_KIND` + `SHADER_VISIBLE`), returning `None` for sampler / RTV /
+    /// DSV / non-shader-visible heaps or any overflow / degenerate extent.
+    pub(crate) fn checked_view_bounds(&self) -> Option<(u64, u64)> {
+        if self.desc.kind != VIEWS_KIND || (self.desc.flags & SHADER_VISIBLE) == 0 || self.start == 0 {
+            return None;
+        }
+        let step = u64::from(increment(VIEWS_KIND)?);
+        let bytes = step.checked_mul(u64::from(self.desc.count))?;
+        let end = self.start.checked_add(bytes)?;
+        (end > self.start).then_some((self.start, end))
+    }
 }
 
 const VIEWS_KIND: u32 = 0;
@@ -1981,6 +2000,33 @@ pub(crate) fn view(handle: u64) -> Option<View> {
         return None;
     }
     view_at(i, generation)
+}
+
+/// Fault-safe AND stripe-coherent variant of [`view`]: reads the 12-byte
+/// header through [`crate::host::read_title`] (which never faults on guard or
+/// unmapped pages) under the same stripe sequence check as [`read_record`].
+/// `own_memory` selects the caller's knowledge of the descriptor heap backing;
+/// our safe read handles both our committed memory and placed title heaps.
+pub(crate) fn view_safe(handle: u64, _own_memory: bool) -> Option<View> {
+    if handle == 0 || handle & 15 != 0 {
+        return None;
+    }
+    let words = read_striped(handle, || {
+        let mut bytes = [0u8; 16];
+        if !crate::host::read_title(handle as *const u8, &mut bytes) {
+            return None;
+        }
+        let mut words = [0u32; 4];
+        for (word, chunk) in words.iter_mut().zip(bytes.chunks_exact(4)) {
+            *word = u32::from_ne_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+        }
+        Some(words)
+    })?;
+    view_from_header(words[0], words[1], words[2])
+}
+
+fn view_from_header(tag: u32, i: u32, generation: u32) -> Option<View> {
+    (tag == VIEW_TAG).then(|| view_at(i, generation)).flatten()
 }
 
 /// The address in the record words `i` and `generation`, if they name a

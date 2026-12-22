@@ -586,6 +586,7 @@ const GLOBALS: &[(&str, &str, &str, Class)] = &[
         EnvCache("LARP_CLASSIFIER_UINT"),
     ),
     ("emit/by_hash.rs", "tls", "LOWERING", ThreadScope),
+    ("emit/by_hash/rr_raw.rs", "tls", "RR_RAW_SCOPE", ThreadScope),
     (
         "emit/f16native.rs",
         "f16_native_setting",

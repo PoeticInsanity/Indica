@@ -48,7 +48,7 @@ fn disk_formats() {
             CREATED,
             r#"const STAGES: [&str; 8] = ["vertex", "pixel", "domain", "hull", "geometry", "compute", "amplification", "mesh"];"#,
         ),
-        (SAMPLERS, "const GENERATION: u32 = 1;"),
+        (SAMPLERS, "const GENERATION: u32 = 2;"),
         (
             HOST,
             "Version: windows::Win32::Graphics::Direct3D12::D3D_ROOT_SIGNATURE_VERSION_1_1,",
@@ -99,7 +99,7 @@ fn translation_inputs() {
     pin(
         "translator",
         larp_shader::sources().iter().copied().chain([SHADER]),
-        "b5f8337f60faefdda3421c0bc099f1961e9cc187b4363f8a5afabcfb2e0f99b9",
+        "f82d93b66d8bdc587fdf60e6740704494f09a44a0cd347be2c8b78d97b042cd7",
     );
     // Per-program rules are deliberately excluded from sources().
     let src = repo().join("crates/larp-shader/src/emit");
@@ -115,7 +115,7 @@ fn translation_inputs() {
     pin(
         "per-program rules",
         rules,
-        "fbc3383ad6fc57e501d392e65c1e5a362e6fa370d3b5471ddd136c21f1d30cf1",
+        "cbc291f5200483ed68a366c1ffbd40372abc594f652e99e34f1750580d2d657c",
     );
 }
 
@@ -171,7 +171,7 @@ fn pipeline_keys() {
             section(HOST, "fn build(", "let make = |desc:"),
             section(HOST, "fn code_bytes", "\n#[cfg(test)]"),
         ],
-        "166e4234f6dee1ad79e7d08bcb762b7b6fb540ba45a82ca0430f1d6720b3ec29",
+        "9286ea5306a7be90fd4ea214ee32ebcb9509640952b6d5cbbad04d6011d80d64",
     );
     // Include the conversion both to and from sampler words, as well as
     // the ordered table and the places appended to the serialized root.
@@ -179,7 +179,7 @@ fn pipeline_keys() {
         "static sampler encoding",
         [section(SAMPLERS, "type Words =", "\n#[cfg(test)]")],
         // The snapshot includes Wine priming (#3377). Native places and descriptor fields are unchanged.
-        "7132ec38df49da669dc8a40a82a3f1ee524568a27c592f5e2476637be76e7b04",
+        "1e7a0ae7f35ac1254bc97fdfe8cb0155d521344e354b05c433b21f0d8af2c124",
     );
     // Identical keys still miss if the host bucket or payload format moves.
     pin(
@@ -221,7 +221,7 @@ fn replacement_inputs() {
             section(build, "fn compile(", "fn stage_replacements(").to_owned(),
             section(build, "fn replacements()", "compile_pending(jobs,").to_owned(),
         ]),
-        "d845efa0bcc3dda7fffa712dfd479619adb6a61c035c1a68eac5a4eebe1bb92c",
+        "9eb2226b577286191f00eefbb2a1facc92b7ba371fb5efa1ff816ef7681371fd",
     );
 }
 

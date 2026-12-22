@@ -1110,6 +1110,8 @@ pub(crate) struct BuiltPipeline {
     pub(crate) card_name: std::sync::OnceLock<&'static str>,
     /// Precomputed `(root_param, dword_index)` for `USER_GROUP_BASE` on compute pipelines.
     pub(crate) group_base: Option<(u32, u32)>,
+    /// Raw-reflection sibling PSOs for one of the five raw programs.
+    raw: Option<RawSibling>,
 }
 
 /// Runtime metadata belongs to the finished pipeline. The same translation
@@ -1487,6 +1489,313 @@ impl HostPipeline {
         Some(HostPipeline {
             built, indirect, first_bind: FirstBind::default(), static_data_params, rtas_params, view_uses, share_inputs,
         })
+    }
+
+    /// The raw-reflection program identity of this host pipeline: one of the
+    /// five raw programs, or `None` for stock pipelines and raw-off boots.
+    pub(crate) fn raw_program(&self) -> Option<u64> {
+        self.built.raw.as_ref().map(|raw| raw.program)
+    }
+
+    /// The compute program's 64-bit shader hash, for role-based raw hooks and
+    /// other host passes that act after a title compute dispatch.
+    pub(crate) fn compute_program(&self) -> Option<u64> {
+        if !self.built.compute {
+            return None;
+        }
+        let hash = &self.built.stages.first()?.shader.hash;
+        u64::from_str_radix(hash, 16).ok()
+    }
+
+    /// The raw sibling PSO for this keep mask, when it was built successfully.
+    pub(crate) fn raw_bound(&self, keep: u16) -> Option<&ID3D12PipelineState> {
+        self.built.raw.as_ref()?.bound(keep)
+    }
+}
+
+/// Selects the PSO for one dispatch from its frame token: Stock tokens always
+/// bind the stock PSO, raw tokens bind only their raw sibling and fail closed
+/// when that sibling is unavailable, so a raw token never mixes a partial raw
+/// shader set with stock programs.
+pub(crate) fn select_raw_pso<'a, T>(
+    token: crate::rrraw::state::Token,
+    stock: &'a T,
+    raw: impl FnOnce(u16) -> Option<&'a T>,
+) -> Result<(&'a T, bool), &'static str> {
+    if !token.raw {
+        return Ok((stock, false));
+    }
+    raw(token.knobs.keep).map(|pso| (pso, true)).ok_or("sibling_absent")
+}
+
+const RAW_KEEP_SLOTS: usize = 4;
+
+struct KeepSlot<T> {
+    key: u16,
+    made: OnceLock<Option<T>>,
+}
+
+struct KeepSlots<T>([OnceLock<KeepSlot<T>>; RAW_KEEP_SLOTS]);
+
+impl<T> KeepSlots<T> {
+    fn new() -> Self {
+        Self(Default::default())
+    }
+
+    fn made(&self, key: u16) -> Option<&T> {
+        self.0
+            .iter()
+            .filter_map(OnceLock::get)
+            .find(|slot| slot.key == key)?
+            .made
+            .get()?
+            .as_ref()
+    }
+
+    fn reserve(&self, key: u16) -> Option<&KeepSlot<T>> {
+        self.0
+            .iter()
+            .map(|slot| slot.get_or_init(|| KeepSlot { key, made: OnceLock::new() }))
+            .find(|slot| slot.key == key)
+    }
+
+    fn fill(
+        &self,
+        key: u16,
+        make: impl FnOnce() -> Result<T, crate::rrraw::state::Refusal>,
+    ) -> Option<crate::rrraw::state::SiblingResult> {
+        let slot = self.reserve(key)?;
+        let mut published = None;
+        let _ = slot.made.get_or_init(|| {
+            let made = make();
+            published = Some(made.as_ref().map(|_| ()).map_err(|refusal| *refusal));
+            made.ok()
+        });
+        published
+    }
+}
+
+fn raw_key(program: u64, keep: u16) -> u16 {
+    if program == crate::rrraw::state::CULL { keep } else { 0 }
+}
+
+/// Raw siblings are built only on a boot that asked for raw and was not
+/// refused: the raw-off path never creates a raw pipeline state.
+fn raw_sibling_program(preparing: bool, program: Option<u64>) -> Option<u64> {
+    if preparing { program } else { None }
+}
+
+/// Stock MATERIAL keeps Indica's HLSL replacement; its raw sibling is the
+/// translated raw variant and deliberately bypasses that replacement. Other
+/// replaced programs are refused as raw siblings.
+fn raw_accepts_stock_replacement(program: u64, stock_replaced: bool) -> bool {
+    !stock_replaced || program == crate::rrraw::state::MATERIAL
+}
+
+/// Whether the raw sibling's binding ABI can run under the stock host
+/// pipeline's root signature and binding plan. The stock host may declare
+/// extra replacement-only bindings (MATERIAL's replacement adds promoted
+/// CBVs/SRVs and table views); every binding or slot the raw program needs
+/// must exist in the stock plan with the same mapping, and the host's table
+/// shift mode and half-view presentation must match exactly.
+fn raw_variant_compatible(
+    stock: &larp_shader::emit::HostShader,
+    variant: &larp_shader::emit::HostShader,
+) -> Result<(), &'static str> {
+    use larp_shader::emit::EVERY_ENTRY;
+    if variant.stage != stock.stage {
+        return Err("stage");
+    }
+    if !variant.user_data.iter().all(|u| stock.user_data.contains(u)) {
+        return Err("user_data");
+    }
+    if stock.samplers.len() < variant.samplers.len()
+        || stock.samplers[..variant.samplers.len()] != variant.samplers[..]
+    {
+        return Err("samplers");
+    }
+    if stock.static_samplers.len() < variant.static_samplers.len()
+        || stock.static_samplers[..variant.static_samplers.len()] != variant.static_samplers[..]
+    {
+        return Err("static_samplers");
+    }
+    if !variant.root_cbvs.iter().all(|v| stock.root_cbvs.contains(v)) {
+        return Err("root_cbvs");
+    }
+    if !variant.root_srvs.iter().all(|v| stock.root_srvs.contains(v)) {
+        return Err("root_srvs");
+    }
+    if !variant.root_uavs.iter().all(|v| stock.root_uavs.contains(v)) {
+        return Err("root_uavs");
+    }
+    if !variant
+        .root_indexed_views
+        .iter()
+        .all(|v| stock.root_indexed_views.contains(v))
+    {
+        return Err("root_indexed_views");
+    }
+    if variant.half_views != stock.half_views {
+        return Err("half_views");
+    }
+    let covers = |&(slot, entry): &(u8, u32)| {
+        stock.slot_views.contains(&(slot, entry))
+            || (entry != EVERY_ENTRY && stock.slot_views.contains(&(slot, EVERY_ENTRY)))
+    };
+    if !variant.slot_views.iter().all(covers) {
+        return Err("slot_views");
+    }
+    if !variant.promoted_cbvs.iter().all(|v| stock.promoted_cbvs.contains(v)) {
+        return Err("promoted_cbvs");
+    }
+    if !variant.promoted_srvs.iter().all(|v| stock.promoted_srvs.contains(v)) {
+        return Err("promoted_srvs");
+    }
+    if !variant
+        .promoted_table_srvs
+        .iter()
+        .all(|v| stock.promoted_table_srvs.contains(v))
+    {
+        return Err("promoted_table_srvs");
+    }
+    if !variant
+        .promoted_table_uavs
+        .iter()
+        .all(|v| stock.promoted_table_uavs.contains(v))
+    {
+        return Err("promoted_table_uavs");
+    }
+    if !variant
+        .promoted_samplers
+        .iter()
+        .all(|v| stock.promoted_samplers.contains(v))
+    {
+        return Err("promoted_samplers");
+    }
+    if variant.promoted_bundle > 0 {
+        let n = usize::from(variant.promoted_bundle);
+        if stock.promoted_bundle != variant.promoted_bundle
+            || stock.promoted_table_srvs.len() < n
+            || variant.promoted_table_srvs.len() < n
+            || stock.promoted_table_srvs[stock.promoted_table_srvs.len() - n..]
+                != variant.promoted_table_srvs[variant.promoted_table_srvs.len() - n..]
+        {
+            return Err("promoted_bundle");
+        }
+    }
+    if stock.packed_shifts != variant.packed_shifts {
+        return Err("packed_shifts");
+    }
+    if stock.raw_uav_shift_base != variant.raw_uav_shift_base {
+        return Err("raw_uav_shift_base");
+    }
+    Ok(())
+}
+
+/// The raw-reflection sibling of one compute program, built against the same
+/// root signature and binding ABI as its stock pipeline. Adapted from LMB
+/// v0.8.0 (larp-more-better) `pipeline/host.rs` (GPL-3.0-or-later); the stock
+/// shader's replacement (MATERIAL) is deliberately left untouched: only the
+/// raw PSO runs the translated raw variant.
+struct RawSibling {
+    program: u64,
+    device: ID3D12Device,
+    root: ID3D12RootSignature,
+    root_blob: Vec<u8>,
+    made: KeepSlots<ID3D12PipelineState>,
+}
+
+impl RawSibling {
+    fn new(
+        program: u64,
+        stage: &Stage,
+        device: &ID3D12Device,
+        root: &ID3D12RootSignature,
+        root_blob: Vec<u8>,
+    ) -> Self {
+        let sibling = Self {
+            program,
+            device: device.clone(),
+            root: root.clone(),
+            root_blob,
+            made: KeepSlots::new(),
+        };
+        sibling.make(stage, crate::rrraw::state::boot_keep());
+        sibling
+    }
+
+    fn bound(&self, keep: u16) -> Option<&ID3D12PipelineState> {
+        self.made.made(raw_key(self.program, keep))
+    }
+
+    fn make(&self, stage: &Stage, keep: u16) {
+        let result = self.made.fill(raw_key(self.program, keep), || {
+            rr_raw_sibling(self.program, stage, &self.device, &self.root, &self.root_blob, keep)
+        });
+        if let Some(result) = result {
+            crate::rrraw::state::note_sibling(self.program, keep, result);
+        }
+    }
+}
+
+fn compute_pipeline_raw(
+    device: &ID3D12Device,
+    root: &ID3D12RootSignature,
+    cs: D3D12_SHADER_BYTECODE,
+    name: &str,
+) -> windows::core::Result<ID3D12PipelineState> {
+    let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
+        // SAFETY: a borrowed pointer the description never releases.
+        pRootSignature: unsafe { std::mem::transmute_copy(root) },
+        CS: cs,
+        ..Default::default()
+    };
+    super::blobs::pipeline(name, "compute", |attempt| unsafe {
+        let desc = with_cached(&desc, attempt.cached, |d, c| d.CachedPSO = c);
+        attempt.create(PipelineDesc::Compute(device, &desc))
+    })
+}
+
+fn rr_raw_sibling(
+    program: u64,
+    stage: &Stage,
+    device: &ID3D12Device,
+    root: &ID3D12RootSignature,
+    root_blob: &[u8],
+    keep: u16,
+) -> Result<ID3D12PipelineState, crate::rrraw::state::Refusal> {
+    use crate::rrraw::state::Refusal;
+    let hash = &stage.shader.hash;
+    let stock = stage.translated();
+    if stage.quad || stage.fallback || stage.lean {
+        return Err(Refusal::BoundOther);
+    }
+    // Stock MATERIAL keeps Indica's HLSL replacement. The raw sibling is a
+    // translated raw variant and does not inherit that replacement; other
+    // replaced programs are not raw programs and stay stock.
+    if !raw_accepts_stock_replacement(program, stock.replaced) {
+        return Err(Refusal::BoundOther);
+    }
+    let variant = stage.shader.rr_raw_translated_for(keep).ok_or(Refusal::NoDxil)?;
+    if let Err(field) = raw_variant_compatible(&stock.host, &variant.host) {
+        tracing::warn!(%hash, keep, field, "rr raw variant: binding ABI differs from stock, the stock program stays bound");
+        return Err(Refusal::Abi(field));
+    }
+    let code = variant.stored_dxil().filter(|bytes| !bytes.is_empty()).ok_or(Refusal::NoDxil)?;
+    if stage.shader.dxil_bytes(false, false).is_some_and(|stock_code| stock_code == code) {
+        return Err(Refusal::SameAsStock);
+    }
+    let name = super::blobs::name("compute", root_blob, &[&code], &format!("rr raw {keep:03x}"));
+    let cs = D3D12_SHADER_BYTECODE { pShaderBytecode: code.as_ptr().cast(), BytecodeLength: code.len() };
+    match compute_pipeline_raw(device, root, cs, &name) {
+        Ok(pso) => {
+            crate::host::name(&pso, || format!("{hash} rr raw {keep:03x}"));
+            Ok(pso)
+        }
+        Err(error) => {
+            tracing::warn!(%hash, keep, %error, "rr raw variant: refused, the stock program stays bound");
+            Err(Refusal::PsoRefused)
+        }
     }
 }
 
@@ -2178,6 +2487,16 @@ impl HostPipeline {
                 let word = stage.translated().host.user_data.iter().find(|u| u.root == base)?;
                 Some((param, word.index))
             });
+            let raw = match raw_sibling_program(
+                crate::rrraw::state::preparing(),
+                bound.first().and_then(|stage| stage.shader.rr_raw_program()),
+            ) {
+                Some(program) => {
+                    let stage = bound.first()?;
+                    Some(RawSibling::new(program, stage, &host.device, &root, root_blob.as_ref().to_vec()))
+                }
+                None => None,
+            };
             let pso_unk = pso.cast::<windows::core::IUnknown>().ok();
             let root_unk = root.cast::<windows::core::IUnknown>().ok();
             return Some(HostPipeline {
@@ -2200,6 +2519,7 @@ impl HostPipeline {
                 quad_stage: false,
                 card_name: std::sync::OnceLock::new(),
                 group_base,
+                raw,
             });
         }
         let Some(g) = g else {
@@ -2267,6 +2587,7 @@ impl HostPipeline {
                 quad_stage: quad_stage.is_some(),
                 card_name: std::sync::OnceLock::new(),
                 group_base: None,
+                raw: None,
             });
         }
 
@@ -2420,6 +2741,7 @@ impl HostPipeline {
             quad_stage: quad_stage.is_some(),
             card_name: std::sync::OnceLock::new(),
             group_base: None,
+            raw: None,
             state: {
                 let (d, r, b) = (&g.depth, &g.rasterizer, &g.blend.RenderTarget[0]);
                 let face = |f: &D3D12_DEPTH_STENCILOP_DESC| {
@@ -3895,5 +4217,200 @@ pub(super) mod tests {
             vis: D3D12_SHADER_VISIBILITY_ALL.0,
         };
         assert_ne!(k1, k14);
+    }
+}
+
+
+#[cfg(test)]
+mod raw_sibling_tests {
+    use super::*;
+    use crate::rrraw::state::{Token, DEFAULT_KEEP, MATERIAL, OPAQUE};
+
+    fn token(raw: bool, keep: u16) -> Token {
+        Token {
+            title_frame: 7,
+            serial: 2,
+            raw,
+            issued: true,
+            knobs: crate::rrraw::state::Knobs { keep, guides: true, specmv: false },
+        }
+    }
+
+    #[test]
+    fn raw_selection_uses_stock_on_stock_tokens_and_raw_only_when_present() {
+        let stock = 11u32;
+        let raw = 22u32;
+        let (pso, used_raw) = select_raw_pso(token(false, DEFAULT_KEEP), &stock, |_| Some(&raw)).unwrap();
+        assert_eq!((*pso, used_raw), (stock, false));
+        let (pso, used_raw) = select_raw_pso(token(true, DEFAULT_KEEP), &stock, |keep| {
+            assert_eq!(keep, DEFAULT_KEEP);
+            Some(&raw)
+        })
+        .unwrap();
+        assert_eq!((*pso, used_raw), (raw, true));
+        assert_eq!(
+            select_raw_pso(token(true, DEFAULT_KEEP), &stock, |_| None).unwrap_err(),
+            "sibling_absent"
+        );
+    }
+
+    #[test]
+    fn raw_pso_keys_only_the_cull_mask_and_refusals_stay_cached() {
+        assert_eq!(raw_key(MATERIAL, 0x444), 0);
+        assert_eq!(raw_key(MATERIAL, 0x244), 0);
+        assert_eq!(raw_key(crate::rrraw::state::CULL, 0x444), 0x444);
+        assert_eq!(raw_key(crate::rrraw::state::CULL, 0x244), 0x244);
+
+        let slots: KeepSlots<u32> = KeepSlots::new();
+        let refused = std::cell::Cell::new(0);
+        let first = slots.fill(0x444, || {
+            refused.set(refused.get() + 1);
+            Err(crate::rrraw::state::Refusal::PsoRefused)
+        });
+        assert_eq!(first, Some(Err(crate::rrraw::state::Refusal::PsoRefused)));
+        let second = slots.fill(0x444, || {
+            refused.set(refused.get() + 1);
+            Ok(99)
+        });
+        assert_eq!(second, None, "a refused mask is published once and not remade");
+        assert_eq!(refused.get(), 1);
+        assert_eq!(slots.made(0x444), None);
+        assert_eq!(slots.made(0x244), None);
+
+        let ok = slots.fill(0x244, || Ok(5));
+        assert_eq!(ok, Some(Ok(())));
+        assert_eq!(slots.made(0x244), Some(&5));
+        assert_eq!(slots.fill(0x244, || panic!("made mask reused")), None);
+    }
+
+    #[test]
+    fn only_five_raw_programs_have_identity_and_cull_is_index_three() {
+        assert!(crate::rrraw::state::PROGRAMS.contains(&OPAQUE));
+        assert_eq!(crate::rrraw::state::CULL, crate::rrraw::state::PROGRAMS[3]);
+    }
+
+    #[test]
+    fn material_raw_sibling_may_use_a_subset_of_the_replaced_stock_bindings() {
+        use larp_shader::emit::{EVERY_ENTRY, HostShader, StaticSampler, USER_PROMOTED_SRV_SHIFTS, UserData};
+        use larp_shader::{HwStage, RootType};
+        fn blank(stage: HwStage) -> HostShader {
+            HostShader {
+                stage,
+                dxil: Vec::new(),
+                user_data: Vec::new(),
+                samplers: Vec::new(),
+                static_samplers: Vec::new(),
+                root_cbvs: Vec::new(),
+                root_srvs: Vec::new(),
+                root_uavs: Vec::new(),
+                root_indexed_views: Vec::new(),
+                half_views: Vec::new(),
+                half_accesses: 0,
+                lds_meetings: [0; 2],
+                constant_reads: Vec::new(),
+                slot_views: Vec::new(),
+                promoted_cbvs: Vec::new(),
+                promoted_srvs: Vec::new(),
+                promoted_table_srvs: Vec::new(),
+                promoted_bundle: 0,
+                promoted_samplers: Vec::new(),
+                promoted_table_uavs: Vec::new(),
+                raw_uav_shift_base: 0,
+                packed_shifts: false,
+            }
+        }
+        // The unpromoted raw translation's binding plan (matching MATERIAL's
+        // translation metadata: ud[1].x/y/z as tables and root constant).
+        let mut variant = blank(HwStage::Cs);
+        variant.user_data = vec![
+            UserData { index: 4, slot: 0, root: RootType::Table, dword: 0 },
+            UserData { index: 5, slot: 1, root: RootType::Table, dword: 0 },
+            UserData { index: 6, slot: 0, root: RootType::Constants, dword: 0 },
+        ];
+        variant.samplers = vec![[0, 12_582_912, 407_896_064, 0]];
+        variant.static_samplers = vec![StaticSampler::from_words([0, 12_582_912, 407_896_064, 0])];
+        variant.root_srvs = vec![252, 253];
+        variant.slot_views = vec![(0, 13), (0, 46), (1, 1), (1, 7)];
+        // Stock MATERIAL is the same base plus Indica's replacement's own
+        // promoted bindings and its every-entry view-table rule.
+        let mut stock = variant.clone();
+        stock.user_data.push(UserData {
+            index: 7,
+            slot: 0,
+            root: RootType::Other(USER_PROMOTED_SRV_SHIFTS),
+            dword: 0,
+        });
+        stock.root_cbvs = vec![128, 129, 130, 131, 132];
+        stock.root_srvs.extend([128, 129, 130]);
+        stock.promoted_cbvs = vec![(128, 0, 177), (129, 0, 178), (130, 0, 172), (131, 0, 174), (132, 1, 8)];
+        stock.promoted_srvs = vec![(128, 1, 0, 96), (129, 0, 22, 512), (130, 0, 24, 1632)];
+        stock.promoted_table_srvs = vec![(0, 0, 31, 11), (1, 0, 42, 11), (4, 0, 110, 2)];
+        stock.promoted_table_uavs = vec![(0, 1, 1, 2), (1, 1, 2, 2)];
+        stock.slot_views = vec![(0, EVERY_ENTRY), (1, EVERY_ENTRY)];
+        assert_eq!(raw_variant_compatible(&stock, &variant), Ok(()));
+        let mut covered = variant.clone();
+        covered.slot_views = vec![(0, 13), (1, 1)];
+        assert_eq!(raw_variant_compatible(&stock, &covered), Ok(()), "EVERY_ENTRY covers every slot");
+
+        let mut bad = variant.clone();
+        bad.stage = HwStage::Ps;
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("stage"));
+        let mut bad = variant.clone();
+        bad.user_data.push(UserData { index: 8, slot: 0, root: RootType::Constants, dword: 0 });
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("user_data"));
+        let mut bad = variant.clone();
+        bad.root_cbvs.push(7);
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("root_cbvs"));
+        let mut bad = variant.clone();
+        bad.root_srvs.push(254);
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("root_srvs"));
+        let mut bad = variant.clone();
+        bad.slot_views.push((2, 1));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("slot_views"));
+        let mut bad = variant.clone();
+        bad.half_views.push((0, 0));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("half_views"));
+        let mut bad = variant.clone();
+        bad.static_samplers.push(StaticSampler::from_words([1, 0, 0, 0]));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("static_samplers"));
+        let mut bad = variant.clone();
+        bad.promoted_cbvs.push((128, 0, 1));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("promoted_cbvs"));
+        let mut bad = variant.clone();
+        bad.promoted_srvs.push((128, 1, 1, 96));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("promoted_srvs"));
+        let mut bad = variant.clone();
+        bad.promoted_table_srvs.push((9, 0, 0, 2));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("promoted_table_srvs"));
+        let mut bad = variant.clone();
+        bad.promoted_table_uavs.push((2, 1, 3, 2));
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("promoted_table_uavs"));
+        let mut bad = variant.clone();
+        bad.packed_shifts = true;
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("packed_shifts"));
+        let mut bad = variant.clone();
+        bad.raw_uav_shift_base = 1;
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("raw_uav_shift_base"));
+        let mut bad = variant.clone();
+        bad.promoted_table_srvs = stock.promoted_table_srvs.clone();
+        bad.promoted_bundle = 2;
+        assert_eq!(raw_variant_compatible(&stock, &bad), Err("promoted_bundle"));
+    }
+
+    #[test]
+    fn raw_off_builds_no_raw_sibling_and_material_bypasses_only_its_replacement() {
+        // Raw off (or an arm refused before the pipeline exists): no sibling.
+        assert_eq!(raw_sibling_program(false, Some(MATERIAL)), None);
+        assert_eq!(raw_sibling_program(true, Some(MATERIAL)), Some(MATERIAL));
+        assert_eq!(raw_sibling_program(true, None), None);
+        // Stock MATERIAL is replaced by Indica's HLSL shader; its raw sibling
+        // is still allowed so the raw variant can be selected instead.
+        assert!(raw_accepts_stock_replacement(MATERIAL, true));
+        assert!(raw_accepts_stock_replacement(MATERIAL, false));
+        // A replaced OPAQUE/WATER/WATER_SSR/CULL program is not a raw sibling.
+        for program in [OPAQUE, crate::rrraw::state::WATER, crate::rrraw::state::WATER_SSR, crate::rrraw::state::CULL] {
+            assert!(!raw_accepts_stock_replacement(program, true), "{program:016x}");
+            assert!(raw_accepts_stock_replacement(program, false), "{program:016x}");
+        }
     }
 }

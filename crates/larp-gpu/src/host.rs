@@ -18858,6 +18858,10 @@ impl HostList {
     /// texture for the order between the host queues ([`Touch`]), as
     /// written where the entry says so.
     pub(crate) fn stated(&self, copy: &std::sync::Arc<crate::resource::HostTexture>, sub: [u32; 6], layout: u32, written: bool) {
+        let count_sub0 = crate::barriers::subresource_in_range(copy.shape(), sub, 0);
+        if count_sub0 {
+            copy.note_recorded_layout0(layout);
+        }
         self.mark_dirty(DIRTY_NAMED | DIRTY_ENTRIES);
         let mut session = self.record.session();
         session.named(|named| {
@@ -18899,6 +18903,54 @@ impl HostList {
             });
             crate::barriers::resolve_subresource_layout(shape, initial, relevant, subresource)
         })
+    }
+
+    /// Like [`HostList::layout_of_now`], but for unpooled DLSS-RR guide
+    /// targets: if this list has no barrier entry for `copy` yet and its
+    /// submitted layout is still `LAYOUT_UNDEFINED` (because an earlier
+    /// G-buffer command list recorded barriers without submitting yet),
+    /// observes the latest non-undefined subresource-0 layout recorded across
+    /// open lists.
+    pub(crate) fn guide_layout_of_now(
+        &self,
+        copy: &std::sync::Arc<crate::resource::HostTexture>,
+        subresource: u32,
+    ) -> Option<u32> {
+        let initial = copy.layout_of(subresource)?;
+        let shape = copy.shape();
+        let (resolved, has_own) = if !self.has_dirty(DIRTY_ENTRIES) {
+            (Some(initial), false)
+        } else {
+            self.record.session().entries(|entries| {
+                let mut has_own = false;
+                let mut layout = initial;
+                let Some(total) = shape[0].checked_mul(shape[1]).and_then(|v| v.checked_mul(shape[2])) else {
+                    return (None, false);
+                };
+                if subresource >= total {
+                    return (None, false);
+                }
+                for (held, sub, stated) in entries.iter() {
+                    if std::sync::Arc::ptr_eq(held, copy) {
+                        has_own = true;
+                        if crate::barriers::subresource_in_range(shape, *sub, subresource) {
+                            layout = *stated;
+                        }
+                    }
+                }
+                (Some(layout), has_own)
+            })
+        };
+        let resolved = resolved?;
+        // Recording order across open lists does not establish execution order.
+        // Never override a known submitted layout with another list's hint.
+        if subresource == 0 && !has_own && !copy.pooled() && resolved == crate::barriers::LAYOUT_UNDEFINED {
+            let recorded = copy.recorded_layout0();
+            if recorded != crate::barriers::LAYOUT_UNDEFINED {
+                return Some(recorded);
+            }
+        }
+        Some(resolved)
     }
 
     /// A texture of the layer's own (`crate::resource::HostTexture::rest`)
@@ -22696,6 +22748,7 @@ impl Host {
                 list.ResourceBarrier(&[transition(&back, state, D3D12_RESOURCE_STATE_PRESENT)]);
             }
             crate::cardzones::layer_close(list);
+            crate::rrraw::present(copy);
             copy.close();
             let flown = match slot {
                 Some(i) => {

@@ -1697,6 +1697,10 @@ impl Translated {
     pub(crate) fn plan(&self) -> Arc<host::Plan> {
         Arc::clone(self.plan.get_or_init(|| Arc::new(host::Plan::of(self))))
     }
+    /// Host DXIL bytes held for this translation, if any.
+    pub(crate) fn stored_dxil(&self) -> Option<Arc<[u8]>> {
+        self.dxil.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 impl Shader {
@@ -1823,7 +1827,27 @@ impl Shader {
                 // Our own code for the program in place of the translation's, its bindings the
                 // translation's (`shader_replace`); after the save, which keeps the translator's
                 // output.
+                //
+                // Raw Reflections builds its MATERIAL sibling against the stock host
+                // pipeline's root signature and binding plan. Indica's MATERIAL replacement
+                // has a different root-SRV layout, so when raw is requested keep the
+                // unreplaced translation instead; raw and Stock fallback frames then share
+                // one binding ABI.
+                let raw_material = raw_material_skips_replacement(
+                    crate::rrraw::state::preparing(),
+                    &self.hash,
+                );
                 match &mut done {
+                    Ok(t) if raw_material => {
+                        t.replaced = false;
+                        static SAID: std::sync::Once = std::sync::Once::new();
+                        SAID.call_once(|| {
+                            tracing::info!(
+                                hash = %self.hash,
+                                "raw reflections: keeping the unreplaced MATERIAL translation to share its binding plan with the raw sibling"
+                            );
+                        });
+                    }
                     Ok(t) => {
                         match replace(&self.container, &self.hash, self.stage, &mut t.host, without) {
                             Ok(replaced) => t.replaced = replaced,
@@ -2055,6 +2079,51 @@ impl Shader {
             },
         )
     }
+
+    /// The program's raw-reflection identity, if it is one of the five raw
+    /// programs (`LARP_RR_RAW`): its 64-bit hash.
+    pub(crate) fn rr_raw_program(&self) -> Option<u64> {
+        raw_program_identity(&self.hash)
+    }
+
+    /// The raw-reflection sibling translation of one of the five raw
+    /// programs for `keep` (the cull program keys its keep mask). Made on
+    /// demand, from its own cache entry; no shader replacement is applied.
+    /// A stock program translated unpromoted for its replacement (MATERIAL)
+    /// gets the unpromoted raw variant so the binding ABI matches.
+    pub(crate) fn rr_raw_translated_for(&self, keep: u16) -> Option<Translated> {
+        if self.container.is_empty() {
+            return None;
+        }
+        self.rr_raw_program()?;
+        let spill_cell = (self.stage == "compute").then_some(&self.builder_spilled);
+        let unpromoted = crate::shader_cache::replacement_abi(&self.container, &self.hash, Some(&self.stage));
+        let zone = larp_tracy::zone!("shader translation (rr raw variant)", "{}", self.hash);
+        let done = translate_rr_raw_variant(&self.container, larp_shader::emit::RrRaw { keep }, spill_cell, unpromoted);
+        drop(zone);
+        match done {
+            Ok(mut t) => {
+                t.store_dxil();
+                Some(t)
+            }
+            Err(e) => {
+                tracing::warn!(hash = %self.hash, keep, error = %e, "rr raw variant: does not translate, the stock program stays bound");
+                None
+            }
+        }
+    }
+}
+
+fn raw_program_identity(hash: &str) -> Option<u64> {
+    let hash = u64::from_str_radix(hash, 16).ok()?;
+    larp_shader::emit::rr_raw(hash).then_some(hash)
+}
+
+/// MATERIAL's Stock replacement has a different root-SRV layout from the
+/// original program's translation. When raw is preparing, bypass that
+/// replacement so the raw sibling can share the host pipeline's binding plan.
+fn raw_material_skips_replacement(preparing: bool, hash: &str) -> bool {
+    preparing && raw_program_identity(hash) == Some(crate::rrraw::state::MATERIAL)
 }
 
 /// Only a read of the persisted variant can justify dropping the held bytes.
@@ -2293,6 +2362,33 @@ fn translate(
         crate::shader_cache::host_shader_unpromoted(container)?
     } else {
         crate::shader_cache::host_shader(container)?
+    };
+    Ok(native_half(host, programs))
+}
+
+/// Raw-reflection sibling of one of the five raw programs: no shader
+/// replacement, its own cache key and DXIL (`LARP_RR_RAW`). With `unpromoted`
+/// it matches the stock translation's unpromoted ABI (replacement ABI).
+fn translate_rr_raw_variant(
+    container: &[u8],
+    raw: larp_shader::emit::RrRaw,
+    builder_spilled: Option<&OnceLock<bool>>,
+    unpromoted: bool,
+) -> Result<Translated, String> {
+    use larp_shader::{Container, FourCC};
+    crate::descriptor::host::probe_view_limit();
+    let c = Container::parse(container).map_err(|e| e.to_string())?;
+    let programs = match c.part(FourCC::DXIL) {
+        Some(part) => larp_shader::native_programs(part.data).map_err(|e| e.to_string())?,
+        None => Vec::new(),
+    };
+    if let Some(cell) = builder_spilled {
+        let _ = cell.set(programs.iter().any(larp_shader::spill::is_spilled));
+    }
+    let host = if unpromoted {
+        crate::shader_cache::host_shader_rr_raw_unpromoted(container, raw)?
+    } else {
+        crate::shader_cache::host_shader_rr_raw(container, raw)?
     };
     Ok(native_half(host, programs))
 }
@@ -3311,4 +3407,30 @@ mod shed_tests {
         assert_eq!(r.shed_unreplaced_if_safe_with(true, &persisted), Some(1));
         rebalance(r.translated().unwrap());
     }
+}
+
+#[cfg(test)]
+mod rr_raw_identity_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_five_raw_programs_have_a_raw_identity() {
+        for h in larp_shader::emit::RR_RAW {
+            assert_eq!(raw_program_identity(&format!("{h:016x}")), Some(h));
+        }
+        for h in [0x4031_c6c0_5fa7_ec48u64, 0xfd83_93c7_f4e0_e3da ^ 1, 0] {
+            assert_eq!(raw_program_identity(&format!("{h:016x}")), None);
+        }
+        assert_eq!(raw_program_identity("not-a-hash"), None);
+    }
+
+    #[test]
+    fn raw_mode_skips_only_the_material_replacement() {
+        assert!(raw_material_skips_replacement(true, "f0c91b4d2578f5bf"));
+        assert!(!raw_material_skips_replacement(false, "f0c91b4d2578f5bf"));
+        for h in [0xfd83_93c7_f4e0_e3dau64, 0x0494_59e0_c78e_0d50, 0x4031_c6c0_5fa7_ec48] {
+            assert!(!raw_material_skips_replacement(true, &format!("{h:016x}")));
+        }
+    }
+
 }

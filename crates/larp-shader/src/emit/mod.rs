@@ -107,7 +107,7 @@ mod partial_wave_tests;
 #[cfg(test)]
 mod buffer_tests;
 pub(crate) mod by_hash;
-pub use by_hash::{classifier_uint, code_key, rules_for};
+pub use by_hash::{RR_RAW, RrRaw, classifier_uint, code_key, rr_raw, rules_for};
 pub mod sites;
 mod container;
 mod counted;
@@ -703,6 +703,19 @@ pub fn link_mesh(
 /// (`lower::with_quad_mask`). Programs of other stages translate as by [`translate`].
 pub fn translate_quad_masked(container: &[u8]) -> Result<HostShader, ShaderError> {
     lower::with_quad_mask(|| translate(container))
+}
+
+/// Translates one of the five raw-reflection programs inside the raw
+/// translation scope ([`RrRaw`]): its translation carries the raw reflection
+/// hooks and cache key separate from stock.
+pub fn translate_rr_raw(container: &[u8], raw: RrRaw) -> Result<HostShader, ShaderError> {
+    by_hash::with_rr_raw(raw, || translate(container))
+}
+
+/// [`rules_for`] of a raw-reflection translation, including the raw scope and,
+/// for the cull program, its keep mask.
+pub fn rules_for_rr_raw(container: &[u8], raw: RrRaw) -> [u8; 32] {
+    by_hash::with_rr_raw(raw, || rules_for(container))
 }
 
 /// The pixel stage of the quad mask variant of a pipeline that has none (depth or
