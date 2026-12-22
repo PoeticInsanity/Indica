@@ -31,6 +31,7 @@ mod licm;
 #[cfg(test)]
 mod licm_tests;
 mod more;
+mod place;
 mod ranges;
 #[cfg(test)]
 mod ranges_tests;

@@ -5,7 +5,7 @@ const HOOKS: &[(&str, &str)] = &[
     ("emit/mod.rs", "mod amd;"),
     (
         "emit/mod.rs",
-        "pub use amd::{AmdProfile, amd_profile, amd_sources, lane_bits_stay, set_amd_profile};",
+        "pub use amd::{AmdProfile, amd_profile, amd_sources, lane_bits_stay, places_values, set_amd_profile};",
     ),
     (
         "emit/mod.rs",
@@ -15,11 +15,18 @@ const HOOKS: &[(&str, &str)] = &[
         "emit/mod.rs",
         "let stays = amd::kills_stay(by_hash::hash(c));",
     ),
+    ("emit/bitcode/opt.rs", "mod place;"),
     ("emit/bitcode/opt.rs", "Within(usize, Box<Key>),"),
     ("emit/bitcode/opt.rs", "let bits_stay = crate::emit::lane_bits_stay();"),
     (
         "emit/bitcode/opt.rs",
         "let key = if bits_stay && self.lane_bit(i) { Key::Within(b, Box::new(key)) } else { key };",
+    ),
+    (
+        "emit/shader.rs",
+        "if self.threads.is_some() && self.mesh.is_none() && super::places_values() {
+                self.m.place_values(passes);
+            }",
     ),
     (
         "emit/shader.rs",
@@ -123,7 +130,7 @@ pub fn common(files: &mut BTreeMap<String, String>) -> bool {
 }
 
 pub fn without_amd(files: &mut BTreeMap<String, String>) -> bool {
-    strip(files, HOOKS, &["emit/amd.rs", "emit/bitcode/amd.rs", "emit/rdna.rs"])
+    strip(files, HOOKS, &["emit/amd.rs", "emit/bitcode/amd.rs", "emit/bitcode/opt/place.rs", "emit/rdna.rs"])
 }
 
 pub fn without_intel(files: &mut BTreeMap<String, String>) -> bool {

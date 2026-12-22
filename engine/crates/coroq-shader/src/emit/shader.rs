@@ -881,6 +881,9 @@ impl Shader {
             self.m.set_group(self.host_threads(), self.wave_size.filter(|_| !UNPINNED.get()));
             let wave32 = self.threads.is_some() && self.mesh.is_none() && self.wave_size == Some(32);
             self.m.optimise_in(passes, wave32);
+            if self.threads.is_some() && self.mesh.is_none() && super::places_values() {
+                self.m.place_values(passes);
+            }
             if passes & super::bitcode::opt::DEAD != 0
                 && super::bitcode::opt::write_only_lds_strip()
                 && self.threads.is_some()

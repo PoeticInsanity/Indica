@@ -225,6 +225,12 @@ pub fn lane_bits_stay() -> bool {
     rdna2_lever(asked.as_deref(), amd_profile().rdna2())
 }
 
+pub fn places_values() -> bool {
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_PLACE_VALUES").ok());
+    rdna2_lever(asked.as_deref(), amd_profile().rdna2())
+}
+
 #[cfg(test)]
 pub(super) fn an_rdna2_card() -> AmdProfile {
     AmdProfile::select(0x1002, 0x73bf, true, true, true)
@@ -234,9 +240,10 @@ pub(super) fn an_rdna2_card() -> AmdProfile {
 fn an_rdna2_lever_is_on_for_those_cards_alone_unless_switched() {
     assert!(rdna2_lever(None, true) && !rdna2_lever(None, false));
     assert!(!rdna2_lever(Some(" Off "), true) && rdna2_lever(Some("1"), false) && rdna2_lever(Some("x"), true));
-    assert!(on(an_rdna2_card(), lane_bits_stay));
+    assert!(on(an_rdna2_card(), || lane_bits_stay() && places_values()));
     for (vendor, device) in [(0x1002, 0x744c), (0x1002, 0x7550), (0x10de, 0x2c02), (0x8086, 0xe20b)] {
-        assert!(!on(AmdProfile::select(vendor, device, true, true, true), lane_bits_stay), "{vendor:x}:{device:x}");
+        let card = AmdProfile::select(vendor, device, true, true, true);
+        assert!(!on(card, || lane_bits_stay() || places_values()), "{vendor:x}:{device:x}");
     }
 }
 

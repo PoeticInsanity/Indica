@@ -744,6 +744,11 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             "host device: yes/no values of a shader are worked out again in each block that reads them, not shared \
              between blocks (COROQ_AMD_LOCAL_LANE_BITS: auto on RDNA 2 cards, off on others; 0 off, 1 on)"
         );
+        tracing::info!(
+            places_values = translator.places_values(),
+            "host device: a compute shader that repeats much of its arithmetic in several branches makes it once \
+             (COROQ_AMD_PLACE_VALUES: auto on RDNA 2 cards, off on others; 0 off, 1 on)"
+        );
         let parks = mesh_park::settle(std::env::var("COROQ_MESH_PARK").ok().as_deref(), translator.host_vendor());
         tracing::info!("host device: {parks} (COROQ_MESH_PARK: auto on Intel cards, off on others; 0 off, 1 on)");
         tracing::info!(
