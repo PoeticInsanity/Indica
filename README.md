@@ -38,14 +38,14 @@ Gameplay validation on the integrated rc.4 build is still pending. We haven't es
 - The experimental Raw Reflections backend source for the five Raw RR programs remains present (separate Raw/stock cache keys, opt-in diagnostics) but inactive in this build.
 - Indica's Purple Haze launcher theme, leaf brand art, localized controls, custom About/Version views, Classic keybinding defaults, and F4-only Kerosene/console setup (`console_key=none`, `reload_key=none` in `ViceHook.ini`).
 - Classic, Modern, and Custom keyboard/mouse schemes. **Classic** is the default and follows the GTA V keyboard layout, including separate keyboard flight controls.
-- Steam integration: add or remove an Indica entry in Steam with bundled GTA VI grid art, create or remove the quick-play desktop shortcut, and optionally close a running Steam client before Play.
+- Steam integration: add or remove an Indica entry in Steam, create or remove the quick-play desktop shortcut, and optionally close a running Steam client before Play. GTA VI grid artwork is no longer embedded in the launcher: adding the shortcut downloads the exact pinned artwork on demand, caches it locally, works offline from cache (creating the shortcut without art when the cache is empty), and never overwrites existing custom Steam artwork.
 - An NVIDIA shader-heap profile setting the driver to **2048 MiB** (`0x80000000`), with a one-click Apply in **System -> Health**.
 - The Indica RR per-mode preset rule: auto **E** for DLAA / Ultra Quality / Quality / Balanced and auto **F** for Performance / Ultra Performance. The launcher strips `LARP_RR_PRESET` so this rule applies.
 - `LARP_SECONDARY_MIP_BIAS=1` forced by the launcher on Play to keep the Indica look.
 - RR hit-distance snapshot and camera view guides for GI High, with the launcher's opt-in slow-submit stage timing.
 - Optional Indica experiment toggles, all off or stock by default (see below).
 - Spotify Radio plugin support through the optional `spotifyMod` toggle.
-- Kerosene 0.14.1-alpha with the matching ViceHook package, pinned to **F4** only and shipped with the clean Indica Purple Haze theme. No personal trainer settings, state, or restore point are bundled in the release package.
+- Optional third-party add-ons (Kerosene 0.14.1-alpha, ViceHook and Spotify Radio) are supported by the launcher and can be placed in `mods\`; they are not bundled in the lightweight installer. No personal trainer settings, state, or restore point are bundled in any release package.
 - Signed private per-channel update feeds with channel-scoped Notify update UI, plus a **signed multi-release catalog** (`feed-releases/releases.json`) and **All releases** chooser that can explicitly install stable, RC or experimental releases, change channel or downgrade. Installed entries are disabled; prerequisites, downgrades and the v0.1.2 picker-loss warning are confirmed before staging. The apply helper records a managed-file inventory, retires stale managed files with backup/rollback, and keeps user data untouched.
 
 ## Launcher toggles
@@ -108,6 +108,12 @@ Local-only feed tooling:
 - `tools/indica-update/build-payload.py` - assembles a clean deterministic payload zip from the built runtime, launcher, and shader pack (only managed release files).
 - `tools/indica-update/build-feed.py` - computes payload SHA-256/size, checks that the signing key matches the launcher's embedded public key and that the payload URL points at the matching Indica release tag, and writes the signed `latest.json`. `--local-test` allows a `http://127.0.0.1:` payload for disposable local tests only.
 - `tools/indica-update/build-catalog.py` - builds and signs `releases.json` from release manifests (one `--manifest` per posted release), checks the signer's public key against the launcher's embedded key, and compares production catalogs against the public GitHub Releases list so posted releases or payload assets cannot be omitted and draft/unposted/unknown URLs cannot appear (`--verify-github` is accepted for clarity and production catalogs always check). `--local-test` is for disposable local fixtures only.
+
+## Packages
+
+The lightweight package follows VODKA rc.4's distribution model: the installer, portable ZIP and managed update payload ship the launcher, runtime, approved 211-file shader pack, required support files, branding and licenses. Downloadable graphics runtimes (Direct3D 12 Agility SDK, DLSS family, FSR, XeSS, Streamline, MFG-Unlocker and SDL3) are excluded because the launcher's GPU detection and SHA-256-verified runtime downloader already install and repair them. Existing installs keep their downloaded runtimes, mods, settings, saves and caches across updates.
+
+`scripts/build-indica-light-package.ps1` assembles a clean lightweight payload from the built executables and approved shader pack, optionally writes the portable ZIP and builds `Indica-Setup.exe` through `scripts/build-indica-installer.ps1` (NSIS, per-user, solid LZMA). Pass `-OfflineRuntimeRoot` to include the downloader-managed runtimes for an optional full offline package, or `-IncludeMods -ModsDir` to bundle optional add-ons. `tools/indica-update/build-payload.py` builds the small managed `indica-payload.zip` used by the signed update feeds.
 
 ## Build and tests
 
