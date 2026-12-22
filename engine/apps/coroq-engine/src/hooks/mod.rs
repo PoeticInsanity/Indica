@@ -37,6 +37,7 @@ pub(crate) mod release_lists;
 pub(crate) mod scene_queue;
 pub(crate) mod screen;
 pub(crate) mod screen_fx;
+pub(crate) mod small_constants;
 pub(crate) mod spin_fixes;
 mod stream_pool;
 pub(crate) mod subrender;

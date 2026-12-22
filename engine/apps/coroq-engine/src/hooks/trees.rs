@@ -188,7 +188,7 @@ fn start() -> Instant {
     *START.get_or_init(Instant::now)
 }
 
-fn read_into(address: usize, into: &mut [u8]) -> bool {
+pub(super) fn read_into(address: usize, into: &mut [u8]) -> bool {
     let mut done = 0;
     let ok = unsafe {
         ReadProcessMemory(GetCurrentProcess(), address as *const _, into.as_mut_ptr().cast(), into.len(), &mut done)
