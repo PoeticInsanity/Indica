@@ -64,6 +64,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** A block of streamed textures left empty is held for the next one, for 10 seconds at most,
   instead of being destroyed and made again on the game's own threads, 20 to 110 ms each time on a full card. It goes
   back at once when the card is short (`COROQ_TEXTURE_HEAP_KEPT=0`).
+- **Memory and streaming:** A block of the PC's memory made while the game waits for it is small: 8 MB for the geometry
+  that finds no room on a card of 8 GB (16 MB on a larger one), 32 MB for uploads when the PC is short of memory. They
+  were of 128 MB, and each held the game for 57 to 94 ms on a simulated card of 8 GB: the two hitches of more than
+  100 ms of the fast road came from there (`COROQ_PC_DEMAND_HEAPS_SMALL=0`).
 - **Memory and streaming:** PCs with more than 24 GB of memory: when Windows is nearly out of memory, the textures kept
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).

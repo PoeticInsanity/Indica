@@ -161,7 +161,7 @@ fn grew_within(kind: Kind, ms: u64) -> bool {
 }
 
 pub(super) fn keep_on_put(pool: &Pool, kind: usize) -> usize {
-    let Some(&kind) = AHEAD_KINDS.iter().find(|k| **k as usize == kind) else { return 1 };
+    let Some(&kind) = AHEAD_KINDS.iter().find(|k| **k as usize == kind) else { return super::demand::spares(kind) };
     if !on() {
         return 1;
     }

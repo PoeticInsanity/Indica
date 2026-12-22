@@ -4,8 +4,8 @@
 use super::growth::Probe;
 use super::pool::{REFUSE_COOLDOWN, Refusal};
 use super::{
-    Kind, MOST, Wait, activity, ahead, card_heap_made, fixed_heap_size, geometry_in_pc, join_uploads,
-    mapped_heap_size, pc_heap_made, pc_tiles_heap, pc_tiles_refused, pools,
+    Kind, Wait, activity, ahead, card_heap_made, demand, fixed_heap_size, geometry_in_pc, join_uploads, mapped_heap_size,
+    pc_heap_made, pc_tiles_heap, pc_tiles_refused, pools,
 };
 use std::sync::atomic::Ordering;
 use windows::Win32::Graphics::Direct3D12::*;
@@ -184,8 +184,10 @@ fn grow(
     if kind.in_card_upload() && !crate::host::gpu_upload::card_room(size) {
         return None;
     }
+    size = demand::copies(kind, size);
     if kind == Kind::PcTiles {
-        match crate::memory::commit::room().pc_block(size, MOST) {
+        let [wanted, least] = demand::tiles(len);
+        match crate::memory::commit::room().pc_block(wanted, least) {
             Some(block) => size = block,
             None => {
                 pc_tiles_refused(len);

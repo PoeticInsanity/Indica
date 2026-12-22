@@ -95,6 +95,7 @@ fn place_of_kind(kind: usize) -> crate::memory::host_pools::Place {
 mod activity;
 mod ahead;
 mod allocation;
+mod demand;
 mod growth;
 mod pool;
 pub(crate) use activity::{dedicated, dedicated_back, tracking};
