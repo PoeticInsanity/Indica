@@ -14,7 +14,7 @@ const DATA_MAGIC: &[u8; 16] = b"kvq packdata\0\0\0\0";
 const INDEX_MAGIC: &[u8; 16] = b"kvq packidx\0\0\0\0\0";
 const SHARD_MAGIC: &[u8; 16] = b"kvq packshd\0\0\0\0\0";
 
-const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 1;
 pub const FILE_HEADER_LEN: u64 = 52;
 
 const LIVE_RECORD_MAGIC: u32 = u32::from_le_bytes(*b"KPKR");

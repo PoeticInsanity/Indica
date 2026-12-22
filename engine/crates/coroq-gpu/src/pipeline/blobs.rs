@@ -240,7 +240,7 @@ pub(super) fn path_of(dir: &Path, name: &str) -> PathBuf {
     dir.join(&name[..split]).join(&name[split..])
 }
 
-const TAG: &[u8; 8] = b"VICBLOB1";
+pub(super) const TAG: &[u8; 8] = b"VICBLOB1";
 const HEADER: usize = 8 + 8 + 16;
 
 fn header(blob: &[u8]) -> [u8; HEADER] {

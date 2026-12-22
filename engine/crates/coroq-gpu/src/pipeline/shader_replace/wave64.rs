@@ -174,6 +174,13 @@ fn feed(h: &mut blake3::Hasher, label: &[u8], forms: impl IntoIterator<Item = (&
     }
 }
 
+pub(in crate::pipeline) fn feed_build(h: &mut blake3::Hasher) {
+    feed(h, b"whole-tile kernels, linear shadow atlas ", kernels(true));
+    feed(h, b"whole-tile kernels ", kernels(false));
+    feed(h, b"local shadow denoisers, the mean of nine ", denoiser_forms());
+    feed(h, b"local shadow traces with group barriers ", fenced_forms());
+}
+
 pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
     for (hash, bytes) in kernels(coroq_shader::shadow_atlas::enabled()) {
         if kernel_on(hash) && !bytes.is_empty() {

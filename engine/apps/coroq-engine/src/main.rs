@@ -168,6 +168,11 @@ enum Command {
     #[command(about = "Check the release tables built into this engine (present, and taken from exactly its \
         translator's sources); with --diff, what changed against an earlier set of tables")]
     ShaderKey {
+        #[arg(help = "Print one digest of all that makes the shaders and pipelines another build prepared useless to \
+            this one, and nothing else: the translator, the code that makes pipelines, the formats of the cache, the \
+            replacement shaders and engine-switches.txt beside this program. A package carries it in native/build.json")]
+        #[arg(long, conflicts_with_all = ["diff", "require_equal"])]
+        print: bool,
         #[arg(help = "A folder of earlier tables to compare with")]
         #[arg(long)]
         diff: Option<PathBuf>,
@@ -608,7 +613,11 @@ fn command(command: Command) -> Result<()> {
             }
             tools::shader_manifest::run(paths, &out, scratch, check, jobs)
         }
-        Command::ShaderKey { diff, require_equal } => tools::shader_manifest::key(diff, require_equal),
+        Command::ShaderKey { print: true, .. } => {
+            println!("{}", coroq_hle::modules::graphics::d3d12x::offline::build_key().map_err(anyhow::Error::msg)?);
+            Ok(())
+        }
+        Command::ShaderKey { diff, require_equal, .. } => tools::shader_manifest::key(diff, require_equal),
         Command::Run { launch, execute, title_args } => launch.start(execute, &title_args),
         Command::Play { launch, experimental_render, title_args, .. } => {
             if experimental_render {
@@ -690,4 +699,21 @@ pub(crate) fn default_paths(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     let game = coroq_base::Config::load()?.game_dir;
     anyhow::ensure!(game.is_some(), "no paths given and COROQ_GAME_DIR is not set");
     Ok(game.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shader_key_is_asked_alone_or_the_tables_are_compared() {
+        let asked = |rest: &[&str]| Cli::try_parse_from([&["coroq-engine", "shader-key"], rest].concat()).map(|cli| cli.command);
+        assert!(matches!(asked(&["--print"]), Ok(Command::ShaderKey { print: true, diff: None, require_equal: false })));
+        assert!(matches!(asked(&[]), Ok(Command::ShaderKey { print: false, diff: None, require_equal: false })));
+        assert!(matches!(
+            asked(&["--diff", "tables", "--require-equal"]),
+            Ok(Command::ShaderKey { print: false, diff: Some(_), require_equal: true })
+        ));
+        assert!(asked(&["--print", "--diff", "tables"]).is_err());
+    }
 }

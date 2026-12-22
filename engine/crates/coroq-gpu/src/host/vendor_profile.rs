@@ -206,6 +206,10 @@ impl Lever {
     pub(crate) fn switch(self) -> &'static str {
         self.row().switch
     }
+
+    pub(crate) fn defaults(self) -> String {
+        format!("{:?}", self.row())
+    }
 }
 
 pub(crate) const TRIAL_SWITCH: &str = "COROQ_AMD_TRIAL";

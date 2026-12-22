@@ -31,6 +31,9 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
         h.update(b"driver cache program ");
         h.update(program.as_bytes());
         h.update(&[0]);
+        if let Ok(key) = super::build_key() {
+            h.update(key.as_bytes());
+        }
     }
     static SAID: OnceLock<()> = OnceLock::new();
     SAID.get_or_init(|| {
@@ -38,7 +41,8 @@ pub(super) fn feed_context(h: &mut blake3::Hasher) {
             on = kept,
             program = program.unwrap_or("-"),
             "pipelines: the preparation is kept per engine program, the name the NVIDIA driver keys its own shader \
-             cache on: another program (a new name, the other processor build) is prepared again, every pipeline \
+             cache on: another program (a new name, the other processor build) is prepared again, and so is another \
+             shader key (shader-key --print), at which the launcher empties the driver's cache; every pipeline is \
              loaded from its blob in that program so that the driver fills its cache for it ({}: on on NVIDIA \
              cards, 0 off, 1 on)",
             Lever::PrepPerExe.switch()
