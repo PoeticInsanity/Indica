@@ -25,6 +25,7 @@ mod indirect;
 pub(crate) use indirect::{Execution, draw_stride, find_signature};
 mod interior;
 pub(crate) use interior::keeps_translation;
+mod left_out;
 mod listing;
 mod memo;
 mod mesh_inputs;

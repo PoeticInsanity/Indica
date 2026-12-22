@@ -475,6 +475,10 @@ fn every_card_shares_the_pool_page_for_page() {
         assert_eq!(layout.heaps.len(), if one_heap { 2 } else { 3 });
         println!("card| tiles of tier {tier}, heaps of tier {}, {} MB", 1 + i32::from(one_heap), held >> 20);
     }
+    let left_out = second + last + MB as usize;
+    assert!(super::super::buffer(left_out, MB).is_some());
+    super::super::unwritten::keep_apart(left_out as u64, MB);
+    assert!(super::super::buffer(left_out, MB).is_none(), "a buffer a program left out would write is not shared");
     let [textures_mapped, tiles] = [&MAPPED[0], &MAPPED[1]].map(|n| n.load(Ordering::Relaxed));
     assert_eq!((textures_mapped, tiles), (6, 128 + 128 + 128 + 32 + 64 + 16));
     ahead_of(host, true);

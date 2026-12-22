@@ -10,6 +10,7 @@ mod packing;
 pub(crate) mod readback;
 pub(crate) mod rules;
 pub(crate) mod tiles;
+pub(crate) mod unwritten;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -259,6 +260,9 @@ pub(crate) fn texture(address: usize, desc: &D3D12_RESOURCE_DESC) -> Option<Wher
 }
 
 pub(crate) fn buffer(address: usize, size: u64) -> Option<(ID3D12Heap, u64)> {
+    if unwritten::has(address) {
+        return None;
+    }
     let Where::Placed(heap, offset) = place(address, &buffer_desc(size))? else { return None };
     COUNT[PLACED_BUFFERS].fetch_add(1, Relaxed);
     Some((heap, offset))

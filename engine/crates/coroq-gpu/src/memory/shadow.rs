@@ -3385,6 +3385,31 @@ pub(crate) fn let_go_taken(start: u64) -> bool {
     any
 }
 
+pub(crate) fn let_go_owned(start: u64) -> bool {
+    let (mut gone, mut dropped) = (Vec::new(), Vec::new());
+    {
+        let mut table = buffers_mut(Cause::Release);
+        let keys: Vec<(u64, usize)> = table
+            .map()
+            .range((start, 0)..=(start, usize::MAX))
+            .filter(|(_, e)| e.shadow.as_ref().is_some_and(|s| s.owned() && !s.taken && !s.pieces))
+            .map(|(k, _)| *k)
+            .collect();
+        for key in keys {
+            let _edit = answers::changing(table.map(), key, key.0, Cause::Release);
+            let Some(entry_end) = table.map().get(&key).map(|e| e.end) else { continue };
+            let (shadow, old_radix) = table.clear_shadow(key, None);
+            dropped.extend(old_radix);
+            crate::submission::descriptor::stage::changed(key.0, entry_end);
+            gone.extend(shadow);
+        }
+    }
+    drop(dropped);
+    let any = !gone.is_empty();
+    gone.into_iter().for_each(retire_buffer);
+    any
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Upload {
     First,
@@ -3648,6 +3673,13 @@ pub(crate) fn extent(address: u64) -> Option<(u64, u64)> {
     let key = holding_radix(map, address, end)?;
     let entry = map.get(&key)?;
     Some((key.0, entry.end - key.0))
+}
+
+pub(crate) fn registered_around(address: u64, len: u64) -> Option<(u64, u64)> {
+    let end = address.checked_add(len.max(1))?;
+    let table = buffers();
+    let key = holding_radix(table.map(), address, end)?;
+    table.map().get(&key).map(|entry| (key.0, entry.end - key.0))
 }
 
 #[track_caller]

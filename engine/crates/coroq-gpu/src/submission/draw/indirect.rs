@@ -105,6 +105,7 @@ impl State {
             Dispatch::default()
         };
         if crate::pipeline::is_skipped(self.pipeline as This) {
+            self.left_out();
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
             return false;

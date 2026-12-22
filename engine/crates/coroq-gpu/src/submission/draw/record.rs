@@ -281,6 +281,7 @@ impl State {
         let call = if threads { Call::Threads } else { Call::Groups };
         let mut hair = Dispatch::begin(list, self.pipeline as This, call, [x, y, z]);
         if crate::pipeline::is_skipped(self.pipeline as This) {
+            self.left_out();
             DROPPED.fetch_add(1, Ordering::Relaxed);
             #[cfg(feature = "diagnostics")]
             crate::pipeline::note_drop(self.pipeline as This);
