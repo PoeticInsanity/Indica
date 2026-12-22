@@ -344,7 +344,7 @@ impl Sampler {
         if s.anti_lag.is_none() {
             s.reflex = crate::presentation::reflex::in_effect();
         }
-        s.xell = crate::presentation::reflex::xell_alone_in_effect().map(|mode| {
+        s.xell = crate::presentation::reflex::xell_in_effect().map(|mode| {
             let on = mode != crate::presentation::reflex::Mode::Off;
             crate::overlay::perf::translated(if on { "on" } else { "off" })
         });

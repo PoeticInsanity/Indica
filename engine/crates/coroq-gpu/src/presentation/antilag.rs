@@ -219,7 +219,7 @@ pub fn before_input() {
     if !*live {
         return;
     }
-    let xell = super::framegen::xefg::live() || super::reflex::sleeps_through_xell();
+    let xell = super::reflex::sleeps_through_xell();
     let before = SESSION.state();
     let wanted = asked();
     if !wanted {

@@ -267,6 +267,10 @@ pub(crate) fn generates() -> bool {
     live() && asked_count() > 0
 }
 
+pub(crate) fn makes_frames() -> bool {
+    live() && dlssfg::running() == Some(dlssfg::Generator::Xess)
+}
+
 fn asked_count() -> u32 {
     within_most(dlssfg::asked_for_streamline().1, MOST.load(Relaxed))
 }
@@ -635,7 +639,8 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     g.requested = dlssfg::asked_for_streamline().1;
     let count = within_most(g.requested, MOST.load(Relaxed));
     if g.on && count != 0 && count != g.count {
-        switch(rt, &mut g, 0);
+        turn(rt, &mut g, 0);
+        forget_confirmed(&mut g);
     }
     let taken = dlssfg::handed(!g.on);
     trace.proxy("XeSS", &taken);
@@ -649,7 +654,7 @@ pub(crate) fn before_present(frame: u64, trace: &mut super::trace::Frame, shown:
     } else {
         g.seen.no_id += 1;
     }
-    if id == 0 || count == 0 {
+    if id == 0 || count == 0 || crate::presentation::reflex::xell_held_the_ticks() {
         trace.note(|d| d.decision = if count == 0 { "bypass" } else { "no_frame_id" });
         pause(if count == 0 { Pause::Off } else { Pause::NoInputs });
         switch(rt, &mut g, 0);
@@ -754,10 +759,14 @@ fn switch(rt: &Runtime, g: &mut Generation, count: u32) {
     let was = (g.on, g.count);
     turn(rt, g, count);
     if was != (g.on, g.count) {
-        g.confirmed.clear();
-        super::confirmed::publish(None);
+        forget_confirmed(g);
     }
     dlssfg::through_xess(published(g.on, g.count));
+}
+
+fn forget_confirmed(g: &mut Generation) {
+    g.confirmed.clear();
+    super::confirmed::publish(None);
 }
 
 fn turn(rt: &Runtime, g: &mut Generation, count: u32) {

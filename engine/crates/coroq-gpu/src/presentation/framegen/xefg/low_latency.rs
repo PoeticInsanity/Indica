@@ -41,10 +41,6 @@ pub(super) fn context() -> Option<(&'static abi::Xell, abi::Handle)> {
     Some((&c.xell, c.handle as abi::Handle))
 }
 
-pub(crate) fn context_made() -> bool {
-    context().is_some()
-}
-
 pub fn unavailable() -> Option<&'static str> {
     CONTEXT.get()?.as_ref().err().map(String::as_str)
 }

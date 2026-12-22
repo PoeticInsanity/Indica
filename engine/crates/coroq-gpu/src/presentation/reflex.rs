@@ -5,11 +5,12 @@ use crate::host::SwapChain;
 use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, Once, OnceLock, PoisonError};
 use std::time::Instant;
 
 use windows::core::Interface;
 
+mod choice;
 mod cpu_bound;
 mod frames;
 mod nvapi;
@@ -18,6 +19,7 @@ mod refusals;
 mod sl_policy;
 mod sleep_guard;
 
+use choice::{Paths, Plan, Role, driving, intel};
 use cpu_bound::{Change, CpuSleep, Load, Watch, cpu_sleep_policy, follows_cpu_bound};
 use frames::frames;
 use refusals::{Call, Refusals};
@@ -91,6 +93,14 @@ impl Api {
             Calls::Xell => "Xe Low Latency",
         }
     }
+
+    fn is_xell(&self) -> bool {
+        matches!(self.calls, Calls::Xell)
+    }
+
+    fn refusals(&self) -> &'static Refusals {
+        if self.is_xell() { &XELL_REFUSED } else { &REFUSED }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -106,6 +116,7 @@ static MODE_SETTING: AtomicU8 = AtomicU8::new(Mode::On as u8);
 static LAST_SLEEP_MODE: AtomicU8 = AtomicU8::new(UNSET);
 static GIVEN_LIMIT: AtomicU32 = AtomicU32::new(u32::MAX);
 static LOW_LATENCY_ON: AtomicBool = AtomicBool::new(false);
+static XELL_ROLE: AtomicU8 = AtomicU8::new(Role::Unused as u8);
 const UNSET: u8 = u8::MAX;
 
 pub fn set(mode: Mode) {
@@ -120,17 +131,19 @@ pub fn requested() -> Mode {
     }
 }
 
-fn resolve_mode() -> u8 {
+fn resolve_mode(xell: Role) -> u8 {
     let asked = MODE_SETTING.load(Relaxed);
-    let frame_generation =
-        crate::presentation::framegen::dlssfg::requested() || crate::presentation::framegen::xefg::asked();
-    if sleep_guard::rearm(asked, frame_generation) {
+    if sleep_guard::rearm(asked, crate::presentation::framegen::dlssfg::requested()) {
         tracing::info!(
             "latency: the driver's sleep before the game tick is given a new chance, the low latency mode or frame \
              generation was changed (COROQ_TICK_SLEEP_GUARD_REARM)"
         );
     }
-    resolved(asked, sleep_guard::tripped(), generating)
+    resolved(asked, guard(xell).tripped(), generating)
+}
+
+fn guard(xell: Role) -> &'static sleep_guard::Guard {
+    if xell == Role::Drives || intel() { &sleep_guard::XELL } else { &sleep_guard::CARD }
 }
 
 fn resolved(asked: u8, tripped: bool, generating: impl FnOnce() -> bool) -> u8 {
@@ -144,11 +157,11 @@ fn resolved(asked: u8, tripped: bool, generating: impl FnOnce() -> bool) -> u8 {
 }
 
 fn generating() -> bool {
-    use crate::presentation::framegen::{dlssfg, fsrswap, streamline, xefg};
+    use crate::presentation::framegen::{dlssfg, fsrswap, streamline};
     generating_of(
         dlssfg::generated_each(),
         streamline::generates(),
-        xefg::generates(),
+        choice::xess_wants_low_latency(),
         fsr_swap_chain_counts() && fsrswap::generates(),
     )
 }
@@ -181,17 +194,11 @@ pub fn held_by_frame_generation() -> bool {
 }
 
 fn sleep_held() -> bool {
-    use crate::presentation::framegen::{dlssfg, xefg};
-    GIVEN_LIMIT.load(Relaxed) != 0 || generating() || dlssfg::will_generate() || xefg::asked()
-}
-
-fn reflex_backend(nvidia: bool, xell: bool) -> bool {
-    nvidia && !xell
+    GIVEN_LIMIT.load(Relaxed) != 0 || generating() || crate::presentation::framegen::dlssfg::will_generate()
 }
 
 pub fn offered_on(nvidia: bool) -> bool {
-    let xell = matches!(API.get(), Some(Ok(Api { calls: Calls::Xell, .. })));
-    reflex_backend(nvidia, xell) && unavailable().is_none()
+    nvidia && unavailable().is_none()
 }
 
 pub(crate) fn in_effect() -> Option<Mode> {
@@ -199,10 +206,7 @@ pub(crate) fn in_effect() -> Option<Mode> {
     if *adapter::ENABLED && !offered_on(adapter::current().is_some_and(adapter::nvidia)) {
         return None;
     }
-    if !matches!(API.get(), Some(Ok(_))) {
-        return None;
-    }
-    Some(given_mode())
+    driving().filter(|api| !api.is_xell()).map(|_| given_mode())
 }
 
 fn given_mode() -> Mode {
@@ -214,18 +218,20 @@ fn given_mode() -> Mode {
     }
 }
 
-pub(crate) fn xell_alone_in_effect() -> Option<Mode> {
-    let xell = matches!(API.get(), Some(Ok(Api { calls: Calls::Xell, .. })));
-    (xell && crate::presentation::framegen::xefg::low_latency::context_made()).then(given_mode)
+pub(crate) fn xell_in_effect() -> Option<Mode> {
+    driving().filter(|api| api.is_xell()).map(|_| given_mode())
 }
 
 pub(crate) fn sleeps_through_xell() -> bool {
-    LOW_LATENCY_ON.load(Relaxed) && matches!(API.get(), Some(Ok(Api { calls: Calls::Xell, .. })))
+    Paths::given().driver.is_some_and(Api::is_xell)
+}
+
+pub(crate) fn xell_held_the_ticks() -> bool {
+    sleep_guard::XELL.tripped()
 }
 
 pub(crate) fn pacer(anti_lag: bool) -> Driver {
-    let active = LOW_LATENCY_ON.load(Relaxed);
-    tick_driver(anti_lag, API.get().and_then(|a| a.as_ref().ok()).filter(|_| active))
+    tick_driver(anti_lag, Paths::given().driver)
 }
 
 fn tick_driver(anti_lag: bool, api: Option<&Api>) -> Driver {
@@ -240,14 +246,15 @@ fn tick_driver(anti_lag: bool, api: Option<&Api>) -> Driver {
 pub fn unavailable() -> Option<&'static str> { API.get()?.as_ref().err().map(String::as_str) }
 
 pub fn status() -> String {
-    let wanted = resolve_mode();
+    let Plan { mode: wanted, xell, .. } = Plan::now();
     if LAST_SLEEP_MODE.load(Relaxed) != wanted {
         return "Given to the driver at the title's next frame.".to_owned();
     }
-    match API.get() {
+    match API.get().filter(|_| xell != Role::Drives) {
         Some(Err(why)) if wanted != Mode::Off as u8 => format!("Not there: {why}."),
         _ if wanted != Mode::Off as u8 && !LOW_LATENCY_ON.load(Relaxed) => "The driver refused the mode.".to_owned(),
-        _ if sleep_guard::tripped() => "Off: the driver's sleep held the frames.".to_owned(),
+        _ if guard(xell).tripped() => "Off: the driver's sleep held the frames.".to_owned(),
+        _ if xell == Role::Drives => "Through Xe Low Latency while XeSS makes frames.".to_owned(),
         _ if held_by_frame_generation() => "On while frame generation makes frames.".to_owned(),
         _ => String::new(),
     }
@@ -258,16 +265,14 @@ fn through_streamline() -> bool {
 }
 
 fn nvapi() -> Option<&'static Api> {
-    API.get()?.as_ref().ok().filter(|api| matches!(api.calls, Calls::Nvapi { .. }))
+    driving().filter(|api| matches!(api.calls, Calls::Nvapi { .. }))
 }
 
-fn api() -> Option<&'static Api> {
-    let wanted = resolve_mode();
-    let limit = if through_streamline() { sl_policy::limit_now(wanted != Mode::Off as u8) } else { 0 };
-    if LAST_SLEEP_MODE.load(Relaxed) != wanted || GIVEN_LIMIT.load(Relaxed) != limit {
-        apply_sleep_mode(wanted, limit);
+fn paths() -> Paths {
+    if Plan::given() != Plan::now() {
+        apply_plan();
     }
-    if LOW_LATENCY_ON.load(Relaxed) { API.get()?.as_ref().ok() } else { None }
+    Paths::given()
 }
 
 fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
@@ -285,79 +290,106 @@ fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
 }
 
 #[cold]
-fn apply_sleep_mode(wanted: u8, limit: u32) {
+fn apply_plan() {
     static SLEEP_MODE_LOCK: Mutex<()> = Mutex::new(());
     let _one = SLEEP_MODE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-    if LAST_SLEEP_MODE.load(Relaxed) == wanted && GIVEN_LIMIT.load(Relaxed) == limit {
+    let (given, wanted) = (Plan::given(), Plan::now());
+    if given == wanted {
         return;
     }
-    let on = wanted != Mode::Off as u8;
-    let api = if on { Some(API.get_or_init(load_api)) } else { API.get() };
+    let on = wanted.mode != Mode::Off as u8;
+    let (drove, drives) = (given.xell == Role::Drives, wanted.xell == Role::Drives);
+    let card = if on && !drives { Some(API.get_or_init(load_api)) } else { API.get() };
     let mut frames = frames();
-    let mut given_limit = 0;
-    let active = match api {
-        None => false,
+    let mut active = LOW_LATENCY_ON.load(Relaxed);
+    if !wanted.same_driver(given) {
+        if let Some(mode) = wanted.for_the_card(given, active) {
+            active = give_card(card, mode, wanted.limit_us, drives == drove);
+        }
+        if drives {
+            active = on;
+        }
+        if drives != drove {
+            hand_over_line(drives);
+        }
+        frames.given(FRAME_COUNTER.load(Relaxed));
+    }
+    frames.change(active || wanted.xell == Role::Told);
+    LOW_LATENCY_ON.store(active, Relaxed);
+    GIVEN_LIMIT.store(wanted.limit_us, Relaxed);
+    XELL_ROLE.store(wanted.xell as u8, Relaxed);
+    LAST_SLEEP_MODE.store(wanted.mode, Relaxed);
+}
+
+fn hand_over_line(to_xell: bool) {
+    static TIMES: AtomicU64 = AtomicU64::new(0);
+    let times = TIMES.fetch_add(1, Relaxed) + 1;
+    if times.is_power_of_two() {
+        let now = if to_xell {
+            "XeSS makes frames, Xe Low Latency takes the place of the card's own"
+        } else {
+            "XeSS makes no frame, the card's own takes its place back"
+        };
+        tracing::info!(times, "low latency: {now}");
+    }
+}
+
+fn give_card(card: Option<&'static Result<Api, String>>, mode: u8, limit: u32, say: bool) -> bool {
+    let on = mode != Mode::Off as u8;
+    let api = match card {
+        None => return false,
         Some(Err(why)) => {
             if on {
-                tracing::warn!("graphics: reflex not applied: {why}");
+                static SAID: Once = Once::new();
+                SAID.call_once(|| tracing::warn!("graphics: reflex not applied: {why}"));
             }
-            false
+            return false;
         }
-        Some(Ok(api)) => {
-            let boost = wanted == Mode::Boost as u8;
-            let taken = match api.calls {
-                Calls::Nvapi { .. } => {
-                    let status = nvapi_mode(api, on, boost);
-                    if status != 0 {
-                        tracing::warn!(status, "graphics: reflex not applied: NvAPI_D3D_SetSleepMode refused the low latency mode");
-                    }
-                    status == 0
-                }
-                Calls::Streamline => {
-                    given_limit = limit;
-                    crate::presentation::framegen::streamline::reflex_mode(u32::from(wanted), limit)
-                }
-                Calls::Xell => crate::presentation::framegen::xefg::xell_mode(u32::from(wanted)),
-            };
-            if !taken {
-                false
-            } else if !on {
-                tracing::info!("Reflex: low latency mode off; no sleep and no markers");
-                false
-            } else if matches!(api.calls, Calls::Streamline) {
-                let unlocker = crate::presentation::framegen::unlocker::loaded();
-                let sleep = sl_policy::sl_sleep_policy();
-                tracing::info!(
-                    boost,
-                    limit_us = limit,
-                    ?sleep,
-                    unlocker,
-                    sleep_with_frame_generation =
-                        sl_policy::should_sl_sleep(sleep, true, unlocker, sl_policy::sleep_under_unlocker(), limit != 0),
-                    markers_opt = crate::presentation::framegen::streamline::markers_to_optimize(),
-                    "Reflex: low latency mode on through Streamline (COROQ_SL_REFLEX_SLEEP, COROQ_SL_REFLEX_LIMIT, \
-                     COROQ_SL_REFLEX_MARKERS_OPT)"
-                );
-                true
-            } else {
-                tracing::info!(
-                    boost,
-                    "Reflex: low latency mode on; the update thread sleeps before each game tick for as long as the driver says"
-                );
-                true
-            }
-        }
+        Some(Ok(api)) => api,
     };
-    frames.change(active);
-    frames.given(FRAME_COUNTER.load(Relaxed));
-    LOW_LATENCY_ON.store(active, Relaxed);
-    GIVEN_LIMIT.store(given_limit, Relaxed);
-    LAST_SLEEP_MODE.store(wanted, Relaxed);
+    let boost = mode == Mode::Boost as u8;
+    let taken = match api.calls {
+        Calls::Nvapi { .. } => {
+            let status = nvapi_mode(api, on, boost);
+            if status != 0 {
+                tracing::warn!(status, "graphics: reflex not applied: NvAPI_D3D_SetSleepMode refused the low latency mode");
+            }
+            status == 0
+        }
+        Calls::Streamline => crate::presentation::framegen::streamline::reflex_mode(u32::from(mode), limit),
+        Calls::Xell => crate::presentation::framegen::xefg::xell_mode(u32::from(mode)),
+    };
+    if !taken || !say {
+        return taken && on;
+    }
+    if !on {
+        tracing::info!("Reflex: low latency mode off; no sleep and no markers");
+    } else if matches!(api.calls, Calls::Streamline) {
+        let unlocker = crate::presentation::framegen::unlocker::loaded();
+        let sleep = sl_policy::sl_sleep_policy();
+        tracing::info!(
+            boost,
+            limit_us = limit,
+            ?sleep,
+            unlocker,
+            sleep_with_frame_generation =
+                sl_policy::should_sl_sleep(sleep, true, unlocker, sl_policy::sleep_under_unlocker(), limit != 0),
+            markers_opt = crate::presentation::framegen::streamline::markers_to_optimize(),
+            "Reflex: low latency mode on through Streamline (COROQ_SL_REFLEX_SLEEP, COROQ_SL_REFLEX_LIMIT, \
+             COROQ_SL_REFLEX_MARKERS_OPT)"
+        );
+    } else {
+        tracing::info!(
+            boost,
+            "Reflex: low latency mode on; the update thread sleeps before each game tick for as long as the driver says"
+        );
+    }
+    on
 }
 
 fn load_api() -> Result<Api, String> {
     let host = crate::host::host().ok_or("no host device")?;
-    if crate::presentation::framegen::xefg::xell_ready() {
+    if intel() && crate::presentation::framegen::xefg::xell_ready() {
         tracing::info!("Reflex: through Xe Low Latency (XeSS frame generation)");
         return Ok(Api { device: host.device.as_raw() as usize, calls: Calls::Xell });
     }
@@ -391,6 +423,7 @@ static SELF_NUMBERED: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_BY_RENDER: AtomicU64 = AtomicU64::new(0);
 static SKIPPED_BY_SUBMIT: AtomicU64 = AtomicU64::new(0);
 static REFUSED: Refusals = Refusals::new();
+static XELL_REFUSED: Refusals = Refusals::new();
 static UNSLEPT: AtomicU64 = AtomicU64::new(0);
 
 fn set_marker(api: &Api, frame: u64, kind: Kind) {
@@ -403,13 +436,13 @@ fn set_marker(api: &Api, frame: u64, kind: Kind) {
         Calls::Xell => crate::presentation::framegen::xefg::xell_marker(frame, kind as u32),
     };
     if !taken {
-        REFUSED.note(Call::Marker(kind));
+        api.refusals().note(Call::Marker(kind));
     }
 }
 
-fn marker(api: Option<&'static Api>) -> impl FnMut(u64, Kind) {
+fn marker(paths: Paths) -> impl FnMut(u64, Kind) {
     move |frame, kind| {
-        if let Some(api) = api {
+        for api in [paths.driver, paths.told].into_iter().flatten() {
             set_marker(api, frame, kind);
         }
     }
@@ -557,14 +590,14 @@ pub fn tick_begin() {
 
 fn begin_tick() {
     crate::diag::stall::game_tick(true);
-    let api = api();
+    let paths = paths();
     let anti_lag = super::antilag::take_input_sleep();
-    SwapChain::pace_tick(tick_driver(anti_lag, api));
+    SwapChain::pace_tick(tick_driver(anti_lag, paths.driver));
     let measuring = SwapChain::measuring_latency();
-    if api.is_none() && !measuring {
+    if !paths.any() && !measuring {
         return;
     }
-    let (activation, sleeps) = match api {
+    let (activation, sleeps) = match paths.driver {
         Some(nv) if matches!(nv.calls, Calls::Nvapi { .. }) => pace_now(nv, measuring),
         Some(sl) if matches!(sl.calls, Calls::Streamline) => (frames().tick_activation(measuring), sl_sleep_now()),
         Some(_) => (frames().tick_activation(measuring), true),
@@ -572,18 +605,24 @@ fn begin_tick() {
     };
     let Some(activation) = activation else { return };
     let frame = issue_frame_number();
-    if let Some(api) = api {
+    if let Some(api) = paths.driver {
         if sleeps {
-            sleep_before_tick(api, frame);
+            let slept = sleep_before_tick(api, frame);
+            SLEEP_COUNT.fetch_add(1, Relaxed);
+            SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
+            SLEEP_MAX_US.fetch_max(slept, Relaxed);
         } else {
             UNSLEPT.fetch_add(1, Relaxed);
         }
     }
+    if let Some(api) = paths.told {
+        sleep_before_tick(api, frame);
+    }
     remember_tick(frame);
-    frames().tick_begun(activation, frame, &mut marker(api));
+    frames().tick_begun(activation, frame, &mut marker(paths));
 }
 
-fn sleep_before_tick(api: &Api, frame: u64) {
+fn sleep_before_tick(api: &Api, frame: u64) -> u64 {
     let _zone = coroq_telemetry::zone!("Reflex: the driver's sleep before the game tick");
     let before = Instant::now();
     let taken = match api.calls {
@@ -592,13 +631,11 @@ fn sleep_before_tick(api: &Api, frame: u64) {
         Calls::Xell => crate::presentation::framegen::xefg::xell_sleep(frame),
     };
     if !taken {
-        REFUSED.note(Call::Sleep);
+        api.refusals().note(Call::Sleep);
     }
     let slept = before.elapsed().as_micros() as u64;
-    SLEEP_COUNT.fetch_add(1, Relaxed);
-    SLEEP_TOTAL_US.fetch_add(slept, Relaxed);
-    SLEEP_MAX_US.fetch_max(slept, Relaxed);
-    if sleep_guard::note(slept) {
+    let guard = if api.is_xell() { &sleep_guard::XELL } else { &sleep_guard::CARD };
+    if guard.note(slept) {
         tracing::warn!(
             route = api.name(),
             slept_ms = slept / 1_000,
@@ -614,87 +651,86 @@ fn sleep_before_tick(api: &Api, frame: u64) {
             },
         );
     }
+    slept
 }
 
 pub fn tick_end() {
     SIMULATING.store(u64::MAX, Relaxed);
     crate::diag::stall::game_tick(false);
     crate::diag::dark_entry::tick_finished();
-    let api = api();
-    if api.is_none() && !SwapChain::measuring_latency() {
+    let paths = paths();
+    if !paths.any() && !SwapChain::measuring_latency() {
         return;
     }
-    frames().tick_ended(&mut marker(api));
+    frames().tick_ended(&mut marker(paths));
 }
 
 pub fn frame_built() {
     let measuring = SwapChain::measuring_latency();
-    if !LOW_LATENCY_ON.load(Relaxed) && !measuring {
+    if !Paths::given().any() && !measuring {
         return;
     }
-    let api = api();
-    if api.is_none() && !measuring {
+    let paths = paths();
+    if !paths.any() && !measuring {
         return;
     }
-    frames().built(&mut marker(api));
+    frames().built(&mut marker(paths));
 }
 
 pub fn frame_posted(token: u64) {
     crate::diag::dark_entry::posted(token);
     let measuring = SwapChain::measuring_latency();
-    if LOW_LATENCY_ON.load(Relaxed) || measuring {
+    if Paths::given().any() || measuring {
         frames().posted(token, measuring, issue_frame_number);
     }
 }
 
 pub(crate) fn submit_begin() {
     crate::platform::thread_policy::phase::submit_begin();
-    let api = api();
+    let paths = paths();
     let measuring = SwapChain::measuring_latency();
-    if api.is_none() && !measuring {
+    if !paths.any() && !measuring {
         return;
     }
-    frames().submit_begun(measuring, issue_frame_number, &mut marker(api));
+    frames().submit_begun(measuring, issue_frame_number, &mut marker(paths));
 }
 
 pub(crate) fn submit_end_before_pace() {
-    let api = api();
-    if api.is_none() && !SwapChain::measuring_latency() {
+    let paths = paths();
+    if !paths.any() && !SwapChain::measuring_latency() {
         return;
     }
-    frames().submit_end_before_pace(&mut marker(api));
+    frames().submit_end_before_pace(&mut marker(paths));
 }
 
 pub(crate) fn present_prepare() -> u64 {
-    let api = api();
+    let paths = paths();
     let measuring = SwapChain::measuring_latency();
-    if api.is_none() && !measuring {
+    if !paths.any() && !measuring {
         PRESENTING.store(0, Relaxed);
         return 0;
     }
-    let frame = frames().present_prepare(measuring, issue_frame_number, present_in_order, &mut marker(api));
-    PRESENTING.store(if api.is_some() { frame } else { 0 }, Relaxed);
+    let frame = frames().present_prepare(measuring, issue_frame_number, present_in_order, &mut marker(paths));
+    PRESENTING.store(if paths.any() { frame } else { 0 }, Relaxed);
     frame
 }
 
 pub(crate) fn present_call_begin(frame: u64) {
-    if frame != 0
-        && let Some(api) = api()
-    {
-        frames().present_call_begin(frame, &mut marker(Some(api)));
+    if frame != 0 {
+        let paths = paths();
+        frames().present_call_begin(frame, &mut marker(paths));
     }
 }
 
 pub(crate) fn present_call_end(frame: u64) {
-    if frame != 0
-        && let Some(api) = api()
-    {
-        frames().present_call_end(frame, &mut marker(Some(api)));
+    if frame != 0 {
+        let paths = paths();
+        frames().present_call_end(frame, &mut marker(paths));
     }
 }
 
 pub(crate) fn present_handed_on(frame: u64) {
-    if frame != 0 && LOW_LATENCY_ON.load(Relaxed) {
+    if frame != 0 && Paths::given().any() {
         frames().present_handed_on(frame);
     }
 }
@@ -704,8 +740,8 @@ pub(crate) fn present_finish(frame: u64) {
     if frame == 0 {
         return;
     }
-    let api = api();
-    frames().present_finish(frame, &mut marker(api));
+    let paths = paths();
+    frames().present_finish(frame, &mut marker(paths));
     presented_since_tick(frame);
 }
 
@@ -899,7 +935,7 @@ pub fn report_of(frames: &[FrameReport], after: u64) -> Report {
 
 fn driver_report() -> Option<Report> {
     static NEWEST: AtomicU64 = AtomicU64::new(0);
-    let api = API.get()?.as_ref().ok()?;
+    let api = nvapi()?;
     let Calls::Nvapi { latency: Some(latency), .. } = api.calls else { return None };
     let mut result: Box<LatencyResult> = Box::new(LatencyResult::ZERO);
     result.version = make_version::<LatencyResult>();
@@ -912,10 +948,12 @@ fn driver_report() -> Option<Report> {
 }
 
 pub(crate) fn line() {
-    let driver = LOW_LATENCY_ON.load(Relaxed);
-    if !driver && !SwapChain::measuring_latency() {
+    let paths = Paths::given();
+    if !paths.any() && !SwapChain::measuring_latency() {
         return;
     }
+    let driver = paths.driver.is_some();
+    let through = paths.driver.map_or("none", Api::name);
     let sleeps = SLEEP_COUNT.swap(0, Relaxed);
     let avg_ms = SLEEP_TOTAL_US.swap(0, Relaxed) as f64 / 1e3 / sleeps.max(1) as f64;
     let longest_ms = SLEEP_MAX_US.swap(0, Relaxed) as f64 / 1e3;
@@ -923,12 +961,15 @@ pub(crate) fn line() {
     let own = SELF_NUMBERED.swap(0, Relaxed);
     let not_begun = SKIPPED_BY_RENDER.swap(0, Relaxed);
     let not_run = SKIPPED_BY_SUBMIT.swap(0, Relaxed);
-    let (refused, refused_calls) = REFUSED.take();
+    let (by_card, card_calls) = REFUSED.take(API.get().and_then(|api| api.as_ref().ok()).map_or("", Api::name));
+    let (by_xell, xell_calls) = XELL_REFUSED.take("Xe Low Latency");
+    let (refused, refused_calls) = (by_card + by_xell, card_calls + &xell_calls);
     let unslept = UNSLEPT.swap(0, Relaxed);
     let limit_us = GIVEN_LIMIT.load(Relaxed);
-    let notable = driver && ((sleeps > 0 && (avg_ms >= 3.0 || longest_ms >= 10.0)) || not_begun > 0 || not_run > 0 || refused > 0);
+    let notable = paths.any() && ((sleeps > 0 && (avg_ms >= 3.0 || longest_ms >= 10.0)) || not_begun > 0 || not_run > 0 || refused > 0);
     if notable {
         tracing::info!(
+            through,
             limit_us,
             "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
@@ -936,6 +977,7 @@ pub(crate) fn line() {
         );
     } else {
         tracing::debug!(
+            through,
             limit_us,
             "Reflex since the last line: {sleeps} sleeps before a game tick, {avg_ms:.1} ms on average, the longest {longest_ms:.1} ms; \
              presents with a tick's frame number {ticked} and with one of their own {own}; built frames the render thread did not \
@@ -963,15 +1005,6 @@ pub(crate) fn line() {
         },
     );
     auto_line(unslept);
-}
-
-#[cfg(test)]
-#[test]
-fn overlay_adapter_reflex_does_not_label_xell() {
-    assert!(!reflex_backend(false, true));
-    assert!(!reflex_backend(false, false));
-    assert!(!reflex_backend(true, true));
-    assert!(reflex_backend(true, false));
 }
 
 #[cfg(test)]

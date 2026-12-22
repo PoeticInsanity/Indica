@@ -9,8 +9,13 @@ pub(super) const LIMIT: u32 = 3;
 
 const UNSEEN: u32 = u32::MAX;
 
-static RUN: AtomicU32 = AtomicU32::new(0);
-static TRIPPED: AtomicBool = AtomicBool::new(false);
+pub(super) struct Guard {
+    run: AtomicU32,
+    tripped: AtomicBool,
+}
+
+pub(super) static CARD: Guard = Guard::new();
+pub(super) static XELL: Guard = Guard::new();
 static SEEN: AtomicU32 = AtomicU32::new(UNSEEN);
 
 fn on() -> bool {
@@ -31,17 +36,28 @@ pub(super) fn step(run: u32, slept_us: u64) -> (u32, bool) {
     }
 }
 
-pub(super) fn note(slept_us: u64) -> bool {
-    if !on() || TRIPPED.load(Relaxed) {
-        return false;
+impl Guard {
+    const fn new() -> Self {
+        Self { run: AtomicU32::new(0), tripped: AtomicBool::new(false) }
     }
-    let (run, trip) = step(RUN.load(Relaxed), slept_us);
-    RUN.store(run, Relaxed);
-    trip && !TRIPPED.swap(true, Relaxed)
-}
 
-pub(super) fn tripped() -> bool {
-    TRIPPED.load(Relaxed)
+    pub(super) fn note(&self, slept_us: u64) -> bool {
+        if !on() || self.tripped() {
+            return false;
+        }
+        let (run, trip) = step(self.run.load(Relaxed), slept_us);
+        self.run.store(run, Relaxed);
+        trip && !self.tripped.swap(true, Relaxed)
+    }
+
+    pub(super) fn tripped(&self) -> bool {
+        self.tripped.load(Relaxed)
+    }
+
+    fn rearm(&self) -> bool {
+        self.run.store(0, Relaxed);
+        self.tripped.swap(false, Relaxed)
+    }
 }
 
 pub(super) fn rearms() -> bool {
@@ -77,8 +93,7 @@ pub(super) fn rearm(asked: u8, frame_generation: bool) -> bool {
     if !changed(SEEN.swap(now, Relaxed), now) {
         return false;
     }
-    RUN.store(0, Relaxed);
-    TRIPPED.swap(false, Relaxed)
+    CARD.rearm() | XELL.rearm()
 }
 
 #[cfg(test)]
@@ -104,5 +119,17 @@ mod tests {
         assert!(!trip);
         assert!(step(run, LONG_US + 1).1);
         assert_eq!(step(run, LONG_US), (0, false));
+    }
+
+    #[test]
+    fn one_driver_s_long_sleeps_leave_the_other_s_alone() {
+        let (card, xell) = (Guard::new(), Guard::new());
+        let mut trips = 0;
+        for _ in 0..LIMIT {
+            assert!(!card.note(1_000));
+            trips += u32::from(xell.note(LONG_US + 1));
+        }
+        assert_eq!((trips, card.tripped(), xell.tripped()), (1, false, true));
+        assert!(xell.rearm() && !xell.tripped() && !card.rearm());
     }
 }
