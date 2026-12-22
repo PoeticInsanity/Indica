@@ -2208,7 +2208,7 @@ export default {
   "Grind first, cruise smoother in new areas.": "Mouds d'abord, les nouvelles zones seront plus douces.",
   "Skip the grind (may stutter)": "Zapper le grind (saccades possibles)",
   "Spark when done": "Allumer à la fin",
-  "Indica experiments": "Indica experiments",
+  "Indica 0.2.0 experiments": "Indica 0.2.0 experiments",
   "Test diagnostics (experimental)": "Test diagnostics (experimental)",
   "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.": "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.",
   "16× anisotropic filtering (experimental)": "16× anisotropic filtering (experimental)",

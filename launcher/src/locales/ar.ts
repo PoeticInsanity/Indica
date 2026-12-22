@@ -1979,7 +1979,7 @@ export default {
   "Grind first, cruise smoother in new areas.": "اطحن أولًا لتنطلق في المناطق الجديدة بشكل أنعم.",
   "Skip the grind (may stutter)": "تخطّ الطحن (قد يحدث تقطّع)",
   "Spark when done": "أشعلها عند الانتهاء",
-  "Indica experiments": "Indica experiments",
+  "Indica 0.2.0 experiments": "Indica 0.2.0 experiments",
   "Test diagnostics (experimental)": "Test diagnostics (experimental)",
   "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.": "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.",
   "16× anisotropic filtering (experimental)": "16× anisotropic filtering (experimental)",

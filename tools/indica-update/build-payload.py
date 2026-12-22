@@ -8,7 +8,7 @@ No saves, configs, caches, logs, mod user data, trainer state, or secrets are
 read. The zip has fixed timestamps so identical inputs produce identical bytes.
 
 Example:
-  python tools/indica-update/build-payload.py --version 0.1.2 \
+  python tools/indica-update/build-payload.py --version 0.2.0-exp.3 \
     --runtime-exe target/release/vodka.exe --launcher-exe target/release/larp-launcher.exe \
     --shader-pack target/release/shader-replace --out indica-payload.zip
 """

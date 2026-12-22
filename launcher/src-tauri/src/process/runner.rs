@@ -700,7 +700,7 @@ fn indica_play_header_records_toggles() {
     config.launch.translator_threads = "6".into();
     config.launch.spotify_mod = true;
     let header = indica_play_header(&config);
-    assert!(header.starts_with("Indica session: launcher=0.1.2 "));
+    assert!(header.starts_with("Indica session: launcher=0.2.0-exp.3 "));
     assert!(header.contains("secondaryMipBias=on"));
     assert!(header.contains("diag=on"));
     assert!(header.contains("slowSubmit=on"));

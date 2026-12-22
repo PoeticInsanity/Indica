@@ -289,7 +289,7 @@ enum Console {
 }
 
 /// Indica private build version shown in the in-game overlays and F10 menu.
-const INDICA_VERSION: &str = "0.1.2";
+const INDICA_VERSION: &str = "0.2.0-exp.3";
 
 fn main() -> Result<()> {
     #[cfg(windows)]

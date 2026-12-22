@@ -2135,7 +2135,7 @@ export default {
   "Grind first, cruise smoother in new areas.": "まず挽いておけば、新しいエリアもスムーズ。",
   "Skip the grind (may stutter)": "グラインドを省略（カクつく場合があります）",
   "Spark when done": "完了したら火をつける",
-  "Indica experiments": "Indica experiments",
+  "Indica 0.2.0 experiments": "Indica 0.2.0 experiments",
   "Test diagnostics (experimental)": "Test diagnostics (experimental)",
   "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.": "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.",
   "16× anisotropic filtering (experimental)": "16× anisotropic filtering (experimental)",

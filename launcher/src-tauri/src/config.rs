@@ -1262,4 +1262,83 @@ mod tests {
         assert_eq!(loaded.launch.card_budget, None);
         assert_eq!(loaded.launch.stream_budget, None);
     }
+
+    #[test]
+    fn synthetic_stable_and_experimental_profiles_survive_repair_without_losing_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        let data = base.join("data");
+        fs::create_dir(&data).unwrap();
+        let bindings = base.join("bindings.ini");
+        let bindings_text = "; personal Classic scheme\nPitchUp=KeyI\nPitchDown=KeyK\n";
+        fs::write(&bindings, bindings_text).unwrap();
+        let settings_ini = data.join("settings.ini");
+        let settings_text = "; personal settings without panel_key\nVehicleAutoCenter=off\nUnknownPersonalKey=keepme\n";
+        fs::write(&settings_ini, settings_text).unwrap();
+        let config_path = base.join("launcher-config.json");
+        let fixture = serde_json::json!({
+            "paths": {
+                "dataDir": data.to_string_lossy(),
+                "bindings": bindings.to_string_lossy(),
+            },
+            "launch": {
+                "resolution": "2560x1440",
+                "rrDenoiser": "light",
+                "sunRr": true,
+                "slowSubmit": true,
+                "diagEnabled": true,
+                "streamBudget": 511,
+            },
+            "activeProfile": "Friends",
+            "profiles": {
+                "Main": {
+                    "launch": { "resolution": "3840x2160", "rrDenoiser": "raw", "sunRr": true },
+                    "settings": { "panel_key": "f12", "aniso16": "1" }
+                },
+                "Old": {
+                    "launch": { "resolution": "9999x9999", "rrDenoiser": "light", "sunRr": true, "dstorageCacheGb": 18446744073709551615u64 },
+                    "settings": { "panel_key": "default", "store": "switch" }
+                }
+            },
+            "theme": { "preset": "indica", "colors": { "accent": "#aabbcc" } },
+            "language": "en",
+            "rememberWindowState": false,
+            "steamCloseRunning": true,
+        });
+        fs::write(&config_path, serde_json::to_vec_pretty(&fixture).unwrap()).unwrap();
+
+        let loaded = Config::load(base).unwrap();
+        loaded.validate().unwrap();
+        assert_eq!(loaded.active_profile, "Friends");
+        assert_eq!(loaded.profiles.len(), 2);
+        assert_eq!(loaded.launch.resolution, "2560x1440");
+        assert_eq!(loaded.launch.rr_denoiser, "light");
+        assert!(loaded.launch.sun_rr);
+        assert!(loaded.launch.slow_submit);
+        assert!(loaded.launch.diag_enabled);
+        assert_eq!(loaded.launch.stream_budget, None, "invalid budget repaired");
+        let main = &loaded.profiles["Main"];
+        assert_eq!(main.launch.resolution, "3840x2160");
+        assert_eq!(main.launch.rr_denoiser, "raw");
+        assert!(main.launch.sun_rr);
+        assert_eq!(main.settings["panel_key"], "f12");
+        assert_eq!(main.settings["aniso16"], "1");
+        let old = &loaded.profiles["Old"];
+        assert_eq!(old.launch.resolution, DEFAULT, "invalid inactive resolution repaired");
+        assert_eq!(old.launch.dstorage_cache_gb, None);
+        assert_eq!(old.launch.rr_denoiser, "light");
+        assert!(old.launch.sun_rr, "saved preference preserved even while inactive");
+        assert_eq!(old.settings["panel_key"], "default");
+        assert_eq!(old.settings["store"], "switch");
+        assert_eq!(loaded.theme.preset, "indica");
+        assert_eq!(loaded.theme.colors["accent"], "#aabbcc");
+        assert_eq!(loaded.language, "en");
+        assert!(!loaded.remember_window_state);
+        assert!(loaded.steam_close_running);
+        // Repair persists only its fields and remains idempotent.
+        assert_eq!(Config::load(base).unwrap(), loaded);
+        // Personal runtime files are not rewritten by config repair.
+        assert_eq!(fs::read_to_string(&bindings).unwrap(), bindings_text);
+        assert_eq!(fs::read_to_string(&settings_ini).unwrap(), settings_text);
+    }
 }

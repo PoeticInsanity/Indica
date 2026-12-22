@@ -2168,7 +2168,7 @@ export default {
   "Grind first, cruise smoother in new areas.": "先磨好，新区域也能更顺滑。",
   "Skip the grind (may stutter)": "跳过研磨（可能卡顿）",
   "Spark when done": "完成后点燃",
-  "Indica experiments": "Indica experiments",
+  "Indica 0.2.0 experiments": "Indica 0.2.0 experiments",
   "Test diagnostics (experimental)": "Test diagnostics (experimental)",
   "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.": "Writes per-present frame times and a session summary to logs for A/B testing. Off by default; no extra logging when off.",
   "16× anisotropic filtering (experimental)": "16× anisotropic filtering (experimental)",
