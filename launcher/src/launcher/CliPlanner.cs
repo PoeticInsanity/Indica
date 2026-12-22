@@ -131,7 +131,7 @@ internal static class AgentGate {
         var refusal = AgentPolicy.Refusal(Bounds,Environment.GetEnvironmentVariables());
         if (refusal != null) return Audit(r,home,args,null,Cli.Fail(refusal.Item1,refusal.Item2,refusal.Item3));
         if (AgentStore.CurrentJob(home) != null) return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"engine_running","another agent's job is under way: one at a time"));
-        if (Product.EnginePids().Any()) return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"engine_running","an engine runs: never two on the card"));
+        if ((Shell.EnginePidsProbe != null ? Shell.EnginePidsProbe() : Product.EnginePids()).Any()) return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"engine_running","an engine runs: never two on the card"));
         var holder = AgentStore.Holder(home);
         string state = holder != null ? holder.Get("state") as string : null;
         if (holder != null && (string)holder.Get("kind") == "window" && (state == "playing" || state == "benchmark"))
