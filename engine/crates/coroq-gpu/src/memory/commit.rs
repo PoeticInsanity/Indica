@@ -102,6 +102,7 @@ const HEAP_PAUSE: Duration = Duration::from_millis(50);
 
 mod caps;
 pub(crate) mod compact;
+mod driver_training;
 mod driver_work;
 pub(crate) mod host_part;
 pub mod low_ram;

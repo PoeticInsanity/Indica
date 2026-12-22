@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Direct3D12::{
 };
 use windows::core::Interface;
 
+use super::driver_training::{self, Training};
 use super::room::{self, Room};
 
 fn on() -> bool {
@@ -22,7 +23,10 @@ fn on() -> bool {
 
 fn in_world() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| in_world_asked(std::env::var("COROQ_DRIVER_BACKGROUND_IN_WORLD").ok().as_deref()))
+    *ON.get_or_init(|| {
+        driver_training::training() != Training::Kept
+            && in_world_asked(std::env::var("COROQ_DRIVER_BACKGROUND_IN_WORLD").ok().as_deref())
+    })
 }
 
 fn in_world_asked(value: Option<&str>) -> bool {
@@ -38,7 +42,7 @@ fn always() -> bool {
     })
 }
 
-fn held(r: &Room, was: bool) -> bool {
+pub(super) fn held(r: &Room, was: bool) -> bool {
     room::margin_pressed(r.margin_mb, r.limit_mb, was)
 }
 
@@ -73,7 +77,11 @@ pub(crate) fn availability() -> String {
 
 pub fn report_line() -> String {
     let (held, holds) = state();
-    report_words(held, holds, &availability())
+    let said = report_words(held, holds, &availability());
+    match driver_training::report_words() {
+        Some(tuning) => format!("{said}; {tuning}"),
+        None => said,
+    }
 }
 
 fn report_words(held: bool, holds: u64, availability: &str) -> String {
@@ -95,12 +103,13 @@ pub(super) fn answer_name(code: i32) -> String {
 
 pub(super) fn start() {
     static STARTED: std::sync::Once = std::sync::Once::new();
-    if !on() && !always() && !in_world() && !super::reserve::on() {
+    if !on() && !always() && !in_world() && !super::reserve::on() && driver_training::training() == Training::Driver {
         return;
     }
     STARTED.call_once(|| {
         let made = std::thread::Builder::new().name("coroq-commit-watch".to_owned()).spawn(|| {
             let mut probed = !on() && !always() && !in_world();
+            let mut tuning = driver_training::Watch::default();
             loop {
                 if !probed {
                     probed = probe();
@@ -112,6 +121,9 @@ pub(super) fn start() {
                 }
                 if probed && (on() || in_world()) && !always() && !REFUSED.load(Relaxed) {
                     evaluate(&r);
+                }
+                if probed {
+                    tuning.look(&r);
                 }
             }
         });
@@ -125,7 +137,7 @@ pub(super) fn start() {
     });
 }
 
-fn device6() -> Result<ID3D12Device6, bool> {
+pub(super) fn device6() -> Result<ID3D12Device6, bool> {
     let host = crate::host::host().ok_or(false)?;
     host.device.cast::<ID3D12Device6>().map_err(|_| true)
 }
