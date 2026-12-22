@@ -198,6 +198,52 @@ internal sealed partial class Shell {
             + Locale.Codes.Length + " languages; Revert puts the file back exactly and leaves keys, panel and memory alone; what the game writes raises no bar");
     }
 
+    static int DrawnAt(ShownRow row) {
+        int blank = row.Now.At < 0 && row.Now.Kind != RowKind.Switch ? 1 : 0;
+        var step = row.Control as StepControl;
+        if (step != null) return step.At - blank;
+        var box = row.Control as ComboBox;
+        if (box != null) return box.SelectedIndex - blank;
+        var slider = LogicalAll<Slider>(row.Control).FirstOrDefault();
+        if (slider != null) return (int)slider.Value;
+        var options = LogicalAll<RadioButton>(row.Control).ToList();
+        return options.Count > 0 ? options.FindIndex(o => o.IsChecked == true) - blank : LogicalAll<CheckBox>(row.Control).Single().IsChecked == true ? 1 : 0;
+    }
+    static Shell OwnSettings(string own) {
+        string kept = Path.Combine(own,"home"); Directory.CreateDirectory(kept);
+        var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(own,"data"), cache = Path.Combine(own,"cache") };
+        p.library.Add(new GameEntry { path = Path.Combine(own,"title","title.exe"), console = "series-x" }); p.Write(kept);
+        var shell = new Shell(kept,p,false) { hardware = Hardware.Sample(), current = p.library[0], page = "details", detailsTab = "settings" };
+        Directory.CreateDirectory(shell.SettingsHome);
+        var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.Save(shell.SettingsHome,"launcher");
+        File.WriteAllText(OverlayKey.PathIn(shell.SettingsHome),"[overlay]\ncorner = \"top-left\"\n");
+        shell.Draw();
+        return shell;
+    }
+    internal static void SettingsHeldChecks(string root) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, a file in use: " + what); };
+        var shell = OwnSettings(Path.Combine(root,"settings-held"));
+        string graphics = GraphicsSettings.PathIn(shell.SettingsHome), panel = OverlayKey.PathIn(shell.SettingsHome);
+        int rows = 0;
+        foreach (string id in new[]{"shadow_quality","ray_tracing_mode","upscaler","tree_quality","audio.volume","audio.channels","mouse.sensitivity","mouse.invert_y","overlay.corner"}) {
+            string file = id.StartsWith("mouse.",StringComparison.Ordinal) || id.StartsWith("overlay.",StringComparison.Ordinal) ? panel : graphics, before = File.ReadAllText(file);
+            var row = shell.RowDrawn(id);
+            int at = row.Now.At, to = Enumerable.Range(0,row.Now.Labels.Length).First(i => i != at && WhyNot(row.Now.Off,i) == null);
+            shell.toastHost.Children.Clear();
+            using (new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read)) shell.ChooseDrawn(row,to);
+            row = shell.pane.Rows[id];
+            need(File.ReadAllText(file) == before && LogicalTexts(shell.toastHost).Contains(shell.T("failedTitle")),id + ": not written, and said");
+            need(row.Now.At == at && DrawnAt(row) == at,id + ": it shows what the file holds (" + row.Now.At + " and " + DrawnAt(row) + " for " + at + ")");
+            shell.ChooseDrawn(row,to);
+            row = shell.pane.Rows[id];
+            need(File.ReadAllText(file) != before && row.Now.At == to && DrawnAt(row) == to,id + ": chosen again once the file is free, written");
+            rows++;
+        }
+        Console.WriteLine("settingsPage: a file in use: " + rows + " rows of every kind go back to what the file holds when the save fails, and take the next choice");
+    }
+
     internal static void SettingsKeyChecks(string home) {
         UiContext();
         bool still = Motion.Still;

@@ -336,7 +336,8 @@ internal sealed partial class Shell {
         now.At = at;
         if (shown) row.Drawn = FaceOf(row);
         PickSetting(row.Id);
-        now.Pick(at);
+        bool written = false;
+        try { now.Pick(at); written = true; } finally { if (!written) { row.Drawn = null; RefreshSection(); } }
     }
     ShownRow sliding;
     int slidTo;
