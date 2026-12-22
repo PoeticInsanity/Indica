@@ -27,8 +27,7 @@ pub(crate) const WHY_UNTOLD: usize = 3;
 pub(crate) const WHY_SETUP: usize = 4;
 pub(crate) const WHY_FETCH: usize = 5;
 pub(crate) const WHY_STRUCTURES: usize = 6;
-#[cfg(feature = "diagnostics")]
-const WAIT_REASONS: usize = 7;
+pub(crate) const WAIT_REASONS: usize = 7;
 
 #[cfg(feature = "diagnostics")]
 static QUEUE_COUNTS: [[std::sync::atomic::AtomicU64; 3 + WAIT_REASONS]; 2] =
@@ -70,10 +69,9 @@ fn count(queue: usize, at: usize) {
 }
 
 pub(crate) fn submitted(queue: usize) {
+    crate::host::compute_queue::tally::submitted(queue);
     #[cfg(feature = "diagnostics")]
     count(queue, 0);
-    #[cfg(not(feature = "diagnostics"))]
-    let _ = queue;
 }
 
 pub(crate) fn sent(queue: usize, beside: bool) {
@@ -89,10 +87,9 @@ pub(crate) fn sent(queue: usize, beside: bool) {
 }
 
 pub(crate) fn waited(queue: usize, why: usize) {
+    crate::host::compute_queue::tally::waited(queue, why);
     #[cfg(feature = "diagnostics")]
     count(queue, 3 + why);
-    #[cfg(not(feature = "diagnostics"))]
-    let _ = (queue, why);
 }
 
 pub(crate) fn untold_textures(queue: usize, found: [u32; 2], waited: bool) {

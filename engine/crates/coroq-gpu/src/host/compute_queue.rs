@@ -6,6 +6,7 @@ pub(crate) mod folded;
 pub(crate) mod notes;
 mod rate;
 mod recording;
+pub(crate) mod tally;
 pub(crate) use deferred_record::draw_runs::report as report_draw_runs;
 pub(crate) use deferred_record::{Arg as RootView, TargetSet, helps, work_first};
 pub(crate) use folded::Folded;
@@ -125,6 +126,7 @@ impl ComputeQueue {
         };
         let mut serial = self.serial.lock().unwrap_or_else(|e| e.into_inner());
         for run in lists.chunk_by(|a, b| auxiliary(a) == auxiliary(b)) {
+            tally::sent(!auxiliary(&run[0]), run.len());
             if auxiliary(&run[0]) {
                 *serial = serial.checked_add(1).expect("compute fence exhausted");
                 let value = *serial;

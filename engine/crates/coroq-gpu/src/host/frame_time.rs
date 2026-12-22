@@ -400,6 +400,7 @@ impl Host {
                 super::fail_hr(e.code(), format_args!("compute queue fence failed ({e})"));
             }
         } else {
+            super::compute_queue::tally::called(queue);
             let send = || unsafe { owner.ExecuteCommandLists(lists) };
             if queue == crate::submission::queue::host_queues::GRAPHICS {
                 super::queue_lock::graphics::call(send);

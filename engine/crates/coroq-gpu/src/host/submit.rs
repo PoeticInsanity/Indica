@@ -268,6 +268,7 @@ impl Host {
     pub(super) fn signal(&self, submitted: &mut [u64; 2], queue: usize) -> windows::core::Result<u64> {
         submitted[queue] += 1;
         let value = submitted[queue];
+        super::compute_queue::tally::signalled(queue);
         super::issue::signal(&self.queues[queue], &self.fences[queue], value, "a host queue's fence could not be signalled")?;
         self.signalled[queue].store(value, Ordering::Release);
         Ok(value)
