@@ -29,7 +29,10 @@ use coroq_gpu::presentation::{
     upscale::{regeneration, rr},
 };
 use coroq_gpu::submission::frame;
-use coroq_gpu::textures::anisotropy::{self, Level};
+use coroq_gpu::textures::{
+    anisotropy::{self, Level},
+    sharpness,
+};
 
 pub(in crate::settings::menu) const CHANNELS: [Channels; 4] =
     [Channels::Auto, Channels::Stereo, Channels::Surround51, Channels::Surround71];
@@ -511,6 +514,10 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
                 _ => format!("{}\u{d7}", level.taps()),
             };
             Choices::new(Level::ALL.iter().map(name).collect(), Some(anisotropy::wanted().index()), Look::Segments)
+        }
+        Item::TextureSharpness => {
+            let names = ["off", "menu.texture_sharpness.soft", "menu.texture_sharpness.sharp"];
+            keyed(names, sharpness::wanted().index(), Look::Segments)
         }
         Item::RayTracing => switch(!l.rt_off),
         Item::RtOffLight => switch(!l.light_off),

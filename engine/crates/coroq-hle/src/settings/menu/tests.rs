@@ -427,3 +427,16 @@ fn the_texture_budget_of_a_first_start_leaves_no_key() {
     assert_eq!(written(1), Some(vec![("texture_budget".to_owned(), Some("reduced".into()))]));
     assert_eq!(written(3), None);
 }
+
+#[test]
+fn the_texture_sharpness_is_written_by_its_word_and_waits_for_nothing() {
+    let s = menu();
+    let choices = model::choices(&s, Item::TextureSharpness).unwrap();
+    assert_eq!(choices.names, ["off", "menu.texture_sharpness.soft", "menu.texture_sharpness.sharp"].map(tr));
+    let written = |k| pick::of(&s, Item::TextureSharpness, k).map(|change| change.fields);
+    for (k, word) in ["off", "soft", "sharp"].into_iter().enumerate() {
+        assert_eq!(written(k), Some(vec![("texture_sharpness".to_owned(), Some(word.into()))]));
+    }
+    assert_eq!(written(3), None);
+    assert_eq!(crate::settings::graphics_live::key("texture_sharpness"), crate::settings::graphics_live::Key::Live);
+}

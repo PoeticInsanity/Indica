@@ -285,3 +285,21 @@ fn every_text_of_a_preset_is_written_in_every_language() {
         labelled(&format!("preset.{key}"));
     }
 }
+
+#[test]
+fn the_texture_sharpness_reads_the_cases_of_the_contract() {
+    use super::{editor::TEXTURE_SHARPNESS, graphics::texture_sharpness_of};
+    use coroq_gpu::textures::sharpness::{Sharpness, WORDS};
+    let contract = contract();
+    let key = &contract["keys"][TEXTURE_SHARPNESS];
+    assert_eq!(words(&key["values"]), WORDS);
+    assert_eq!(key["default"], Sharpness::default().word());
+    let cases = contract["cases"].as_array().unwrap().iter();
+    let mut read = 0;
+    for case in cases.filter(|case| case["read"].get(TEXTURE_SHARPNESS).is_some()) {
+        let sharpness = texture_sharpness_of(case["file"].get(TEXTURE_SHARPNESS));
+        assert_eq!(case["read"][TEXTURE_SHARPNESS], sharpness.word(), "{}", case["name"]);
+        read += 1;
+    }
+    assert!(read >= 4, "{read} cases");
+}

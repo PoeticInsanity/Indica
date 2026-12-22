@@ -76,6 +76,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `rt_off_light` | Éclairage de repli sans RT | `uniform`, `off` | `uniform` | Prochain lancement |
 | `texture_detail` | Détail des textures | `0`, `1`, `2` | `0` | En direct |
 | `anisotropic_filtering` | Filtrage anisotrope | `auto`, `2`, `4`, `8`, `16` | `auto` | En direct |
+| `texture_sharpness` | Netteté des textures | `off`, `soft`, `sharp` | `sharp` | En direct |
 | `draw_distance` | Distance d’affichage | `50`, `60`, `70`, `80`, `90`, `100`, `125`, `150`, `175`, `200` ou `null` | `100` | En direct |
 | `crowd_density` | Densité de la foule | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` ou `null` | `100` | En direct |
 | `traffic_density` | Densité du trafic | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` ou `null` | `100` | En direct |

@@ -76,6 +76,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `rt_off_light` | Fallback lighting without RT | `uniform`, `off` | `uniform` | Next launch |
 | `texture_detail` | Texture detail | `0`, `1`, `2` | `0` | Live |
 | `anisotropic_filtering` | Anisotropic filtering | `auto`, `2`, `4`, `8`, `16` | `auto` | Live |
+| `texture_sharpness` | Texture sharpness | `off`, `soft`, `sharp` | `sharp` | Live |
 | `draw_distance` | Draw distance | `50`, `60`, `70`, `80`, `90`, `100`, `125`, `150`, `175`, `200` or `null` | `100` | Live |
 | `crowd_density` | Crowd density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |
 | `traffic_density` | Traffic density | `20`, `30`, `40`, `50`, `60`, `70`, `80`, `90`, `100` or `null` | `100` | Live |

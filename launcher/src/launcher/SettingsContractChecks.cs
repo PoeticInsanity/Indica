@@ -201,6 +201,7 @@ internal static class SettingsContractChecks {
             case "alias_share": return g.AliasShare;
             case "texture_budget": return g.TextureBudget;
             case "anisotropic_filtering": return g.Anisotropy;
+            case "texture_sharpness": return g.TextureSharpness;
             case "console_request": return g.ConsoleRequest;
             case "mfg_unlocker": return MfgUnlocker.On(g);
             case "dlss_fg_rtx2030": return DlssFgRtx2030.On(g);
@@ -245,6 +246,7 @@ internal static class SettingsContractChecks {
             case "alias_share": return Set(GraphicsSettings.AliasShares);
             case "texture_budget": return Set(GraphicsSettings.TextureBudgets);
             case "anisotropic_filtering": return Set(GraphicsSettings.Anisotropies);
+            case "texture_sharpness": return Set(GraphicsSettings.TextureSharpnesses);
             case "rt_off_light": return Set(GraphicsSettings.RtOffLights);
             case "process_priority": return Set(GraphicsSettings.ProcessPriorities);
             case "cpu_placement": return Set(GraphicsSettings.CpuPlacements);

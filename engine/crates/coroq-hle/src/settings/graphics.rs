@@ -496,6 +496,9 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
     if has(editor::ANISOTROPY) {
         coroq_gpu::textures::anisotropy::set(anisotropy_of(fields.get(editor::ANISOTROPY)));
     }
+    if has(editor::TEXTURE_SHARPNESS) {
+        coroq_gpu::textures::sharpness::set(texture_sharpness_of(fields.get(editor::TEXTURE_SHARPNESS)));
+    }
     if has(editor::DLSS_SHARPENER) {
         coroq_gpu::presentation::upscale::sharpen::set(dlss_sharpener_of(
             fields.get(editor::DLSS_SHARPENER),
@@ -941,6 +944,18 @@ pub(super) fn anisotropy_of(v: Option<&Value>) -> coroq_gpu::textures::anisotrop
     }
 }
 
+pub(super) fn texture_sharpness_of(v: Option<&Value>) -> coroq_gpu::textures::sharpness::Sharpness {
+    use coroq_gpu::textures::sharpness::Sharpness;
+    let Some(v) = v else { return Sharpness::default() };
+    match v.as_str().and_then(Sharpness::of_word) {
+        Some(sharpness) => sharpness,
+        None => {
+            skipped(editor::TEXTURE_SHARPNESS, v);
+            Sharpness::default()
+        }
+    }
+}
+
 pub(super) fn dlss_sharpener_of(
     v: Option<&Value>,
 ) -> coroq_gpu::presentation::upscale::sharpen::Sharpener {
@@ -1197,6 +1212,10 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     let anisotropy = anisotropy_of(fields.remove(editor::ANISOTROPY).as_ref());
     if launch {
         coroq_gpu::textures::anisotropy::set(anisotropy);
+    }
+    let sharpness = texture_sharpness_of(fields.remove(editor::TEXTURE_SHARPNESS).as_ref());
+    if launch {
+        coroq_gpu::textures::sharpness::set(sharpness);
     }
     let sharpener = dlss_sharpener_of(fields.remove(editor::DLSS_SHARPENER).as_ref());
     if launch {

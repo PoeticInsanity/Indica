@@ -27,7 +27,7 @@ use coroq_gpu::presentation::{
 };
 use coroq_gpu::raytracing::structures::{self, Standing};
 use coroq_gpu::submission::frame;
-use coroq_gpu::textures::anisotropy;
+use coroq_gpu::textures::{anisotropy, sharpness};
 
 fn set_by(what: &str) -> String {
     tell("menu.status.forced", &[what])
@@ -70,6 +70,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         Item::AliasShare => given("COROQ_ALIAS_SHARE").then(|| set_by("COROQ_ALIAS_SHARE")),
         Item::TextureBudget => texture_budget::forced().map(|_| set_by(texture_budget::ENV)),
         Item::Anisotropy => anisotropy::forced().map(|_| set_by(anisotropy::SWITCH)),
+        Item::TextureSharpness => sharpness::forced().map(|_| set_by(sharpness::SWITCH)),
         Item::RayTracing => matches!(structures::standing(), Standing::BelowTier11(_)).then(|| tr("menu.rt.no_dxr")),
         Item::ScreenEffect(at) => screen_effect(at),
         Item::FgAuto => automatic::forced().map(|_| set_by("COROQ_FG_AUTO")),

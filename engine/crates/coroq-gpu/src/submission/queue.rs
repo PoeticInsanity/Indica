@@ -1064,6 +1064,7 @@ extern "system" fn present(
     crate::diag::capture::diffuse::finish(frame);
     crate::pipeline::prepare::presented(crate::submission::list::draws_recorded());
     crate::textures::anisotropy::presented();
+    crate::textures::sharpness::presented();
     #[cfg(feature = "diagnostics")]
     if crate::diag::capture::is_full_capture_frame(frame) {
         crate::diag::capture::dump_render_targets(frame);

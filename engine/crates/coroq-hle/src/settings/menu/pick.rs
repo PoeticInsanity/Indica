@@ -132,7 +132,7 @@ fn own_shape(aspect: Option<&str>, windowed: bool) -> Vec<(String, Option<Value>
 
 pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
     use coroq_gpu::memory::pager::texture_budget::WORDS;
-    use coroq_gpu::textures::anisotropy::Level;
+    use coroq_gpu::textures::{anisotropy::Level, sharpness::Sharpness};
     let on = k == 1;
     let file = |key: &str, value: Value| Some(Change::field(key, value));
     match item {
@@ -164,6 +164,7 @@ pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
             Some(Change { picks: Vec::new(), fields: vec![("texture_budget".to_owned(), (k != 0).then(|| json!(word)))] })
         }
         Item::Anisotropy => file(editor::ANISOTROPY, json!(Level::ALL.get(k)?.word())),
+        Item::TextureSharpness => file(editor::TEXTURE_SHARPNESS, json!(Sharpness::ALL.get(k)?.word())),
         Item::RayTracing => file("ray_tracing_mode", json!(if on { "dxr" } else { "off" })),
         Item::RtOffLight => file("rt_off_light", json!(editor::RT_OFF_LIGHTS[usize::from(!on)])),
         Item::ScreenEffect(at) => file(editor::SCREEN_EFFECTS.get(usize::from(at))?.0, json!(on)),

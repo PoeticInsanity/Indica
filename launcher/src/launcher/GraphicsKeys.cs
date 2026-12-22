@@ -12,6 +12,8 @@ internal sealed partial class GraphicsSettings {
     internal static readonly string[] AliasShares = {"auto","on","off"};
     internal static readonly string[] TextureBudgets = {"game","reduced","auto"};
     internal static readonly string[] Anisotropies = {"auto","2","4","8","16"};
+    internal static readonly string[] TextureSharpnesses = {"off","soft","sharp"};
+    internal const string TextureSharpnessDefault = "sharp";
     internal static readonly string[] DlssSharpeners = {"nis","cas"};
     internal static readonly string[] RtOffLights = {"uniform","off"};
     internal static readonly string[] ProcessPriorities = {"normal","above_normal"};
@@ -31,7 +33,7 @@ internal sealed partial class GraphicsSettings {
         {"language","live"}, {"upscaler","live"}, {"dlss_mode","live"}, {"render_scale","live"}, {"sharpen","live"},
         {"sharpen_dlss","kept"}, {"sharpen_fsr","kept"}, {"sharpen_xess","kept"}, {"dlss_sharpener","live"}, {"frame_generation","live"},
         {"frame_generation_multiplier","live"}, {"frame_generator","live"}, {"reflex","live"}, {"anti_lag","live"}, {"vendor_latency","next_start"},
-        {"frame_rate_cap","live"}, {"frame_rate_cap_frames","live"}, {"frame_rate_vrr","live"}, {"background_frame_cap","live"}, {"first_person","live"}, {"first_person_fov","live"}, {"rain_fix","live"}, {"fov_on_foot","live"}, {"fov_vehicle","live"}, {"texture_detail","live"}, {"anisotropic_filtering","live"}, {"draw_distance","live"}, {"crowd_density","live"}, {"traffic_density","live"}, {"dlss_preset","next_start"}, {"vram_limit_mb","next_start"},
+        {"frame_rate_cap","live"}, {"frame_rate_cap_frames","live"}, {"frame_rate_vrr","live"}, {"background_frame_cap","live"}, {"first_person","live"}, {"first_person_fov","live"}, {"rain_fix","live"}, {"fov_on_foot","live"}, {"fov_vehicle","live"}, {"texture_detail","live"}, {"anisotropic_filtering","live"}, {"texture_sharpness","live"}, {"draw_distance","live"}, {"crowd_density","live"}, {"traffic_density","live"}, {"dlss_preset","next_start"}, {"vram_limit_mb","next_start"},
         {"alias_share","next_start"}, {"texture_budget","next_start"}, {"console_request","next_start"}, {"ray_tracing_mode","next_start"}, {"rt_off_light","next_start"},
         {"vignette","live"}, {"depth_of_field","live"}, {"heat_haze","live"},
         {"dark_edges","live"}, {"aim_vignette","live"}, {"speed_vignette","live"}, {"film_grain","live"}, {"lens_flares","live"},
@@ -44,7 +46,7 @@ internal sealed partial class GraphicsSettings {
         {"audio.channels","live"}, {"audio.latency","live"} });
     internal static readonly Dictionary<string,string[]> NextStartValues = new Dictionary<string,string[]> { {"frame_generator",new[]{"xess"}} };
 
-    static readonly string[] ReadInPlace = new[]{"sharpen","sharpen_dlss","sharpen_fsr","sharpen_xess","dlss_sharpener","frame_generator","anti_lag","vendor_latency","texture_detail","anisotropic_filtering",
+    static readonly string[] ReadInPlace = new[]{"sharpen","sharpen_dlss","sharpen_fsr","sharpen_xess","dlss_sharpener","frame_generator","anti_lag","vendor_latency","texture_detail","anisotropic_filtering","texture_sharpness",
         "draw_distance","crowd_density","traffic_density","dlss_preset","vram_limit_mb","alias_share","texture_budget","mfg_unlocker","dlss_fg_rtx2030","xefg_mfg","frame_generation_auto","dlss_rr","fsr_rr",
         "process_priority","cpu_placement","efficient_cores","pipeline_workers","keep_awake","frame_warp","frame_warp_reach","frame_warp_edges",
         "frame_rate_cap_frames","frame_rate_vrr","background_frame_cap","first_person","first_person_fov","rain_fix","fov_on_foot","fov_vehicle","vignette","depth_of_field","heat_haze","dark_edges","aim_vignette","speed_vignette","film_grain","lens_flares","rt_off_light"}.Concat(SwitchKeys.Keys).ToArray();
@@ -108,6 +110,7 @@ internal sealed partial class GraphicsSettings {
             case "texture_detail": case "vram_limit_mb": return 0;
             case "texture_budget": return "game";
             case "anisotropic_filtering": return Anisotropies[0];
+            case "texture_sharpness": return TextureSharpnessDefault;
             case "rt_off_light": return "uniform";
             case "process_priority": return "normal";
             case "cpu_placement": return "fast";
@@ -140,7 +143,7 @@ internal sealed partial class GraphicsSettings {
                 case "dlss_mode": return "quality";
                 case "reflex": return "on";
                 case "display.tearing": case "anti_lag": case "dlss_preset": case "vram_limit_mb": case "alias_share": case "display.mode": case "display.aspect": case "display.shape": case "display.hdr": case "display.hdr_peak": case "display.hdr_paper_white": case "display.hdr_black":
-                case "texture_budget": case "anisotropic_filtering": case "rt_off_light": case "dlss_sharpener":
+                case "texture_budget": case "anisotropic_filtering": case "texture_sharpness": case "rt_off_light": case "dlss_sharpener":
                 case "process_priority": case "cpu_placement": case "efficient_cores": case "pipeline_workers": case "keep_awake":
                 case "frame_warp": case "frame_warp_reach": case "frame_warp_edges":
                     return Bad;
@@ -184,6 +187,7 @@ internal sealed partial class GraphicsSettings {
             case "alias_share": return WordOf(v,AliasShares);
             case "texture_budget": return WordOf(v,TextureBudgets);
             case "anisotropic_filtering": return WordOf(v,Anisotropies);
+            case "texture_sharpness": return WordOf(v,TextureSharpnesses);
             case "rt_off_light": return WordOf(v,RtOffLights);
             case "process_priority": return WordOf(v,ProcessPriorities);
             case "cpu_placement": return WordOf(v,CpuPlacements);

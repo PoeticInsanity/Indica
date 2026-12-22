@@ -137,6 +137,7 @@ pub(super) fn items_of(s: &State, id: &str, out: &mut Vec<Item>) {
         "frame_generation_auto" => Item::FgAuto,
         "frame_rate_cap_frames" => Item::CapFrames,
         "anisotropic_filtering" => Item::Anisotropy,
+        "texture_sharpness" => Item::TextureSharpness,
         "rain_fix" => Item::RainFix,
         "dlss_preset" => Item::DlssModel,
         "frame_warp" => Item::FrameWarp,

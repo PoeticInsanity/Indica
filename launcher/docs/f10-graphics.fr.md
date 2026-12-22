@@ -60,6 +60,7 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | --- | --- | --- | --- | --- |
 | **Détail des textures** | Chaque niveau en moins libère de la mémoire vidéo tout de suite. | Complet, 1 niveau en moins, 2 niveaux en moins | Complet | tout de suite |
 | **Filtrage anisotrope** | Des surfaces plus nettes de biais, pour un peu plus de travail. | Auto, 2×, 4×, 8×, 16× | Auto | tout de suite |
+| **Netteté des textures** | Nette : le détail que demande le jeu. Douce : un niveau de moins, et moins de scintillement sur les motifs fins. Désactivé : plus flou ; sans mise à l'échelle, pareil que Douce. | Désactivé, Douce, Nette | Nette | tout de suite |
 | **Qualité des ombres** | Règle ensemble **Qualité des ombres du soleil** et **Qualité des ombres locales**. Mixte quand elles diffèrent. | Faible, Moyenne, Élevée, Ultra | celle du jeu | courte pause |
 | **Distance d'affichage** | Plus bas : moins de détails au loin, moins de charge processeur. Au-delà de 100 % : plus des deux. | 50 % à 200 % | 100 % | tout de suite |
 | **Densité de la foule** | Les piétons. Plus bas : moins de charge processeur en ville. | 20 % à 100 % | 100 % | tout de suite |

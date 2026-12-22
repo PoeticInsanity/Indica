@@ -401,6 +401,10 @@ internal sealed partial class GraphicsSettings {
         get { return (string)Setting("anisotropic_filtering"); }
         set { SetField("anisotropic_filtering",value == Anisotropies[0] ? null : value); }
     }
+    internal string TextureSharpness {
+        get { return (string)Setting("texture_sharpness"); }
+        set { SetField("texture_sharpness",value == TextureSharpnessDefault ? null : value); }
+    }
     internal string RtOffLight {
         get { return (string)Setting("rt_off_light"); }
         set { SetField("rt_off_light",value == "uniform" ? null : value); }

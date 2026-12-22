@@ -51,7 +51,7 @@ internal static class Presets {
         {"sharpen_dlss",NumRangeOrNull(0,1)}, {"sharpen_fsr",NumRangeOrNull(0,1)}, {"sharpen_xess",NumRangeOrNull(0,1)},
         {"dlss_sharpener",Word(GraphicsSettings.DlssSharpeners)},
         {"texture_budget",Word(GraphicsSettings.TextureBudgets)}, {"rt_off_light",Word(GraphicsSettings.RtOffLights)},
-        {"anisotropic_filtering",Word(GraphicsSettings.Anisotropies)},
+        {"anisotropic_filtering",Word(GraphicsSettings.Anisotropies)}, {"texture_sharpness",Word(GraphicsSettings.TextureSharpnesses)},
         {"alias_share",Word(GraphicsSettings.AliasShares)}, {"vram_limit_mb",IntIn(Longs(GameMenu.Limits))}, {"mfg_unlocker",BoolOrNull},
         {"dlss_fg_rtx2030",BoolOrNull}, {"xefg_mfg",BoolOrNull}, {"frame_generation_auto",BoolOrNull},
         {"frame_rate_cap_frames",WordOrNull(GraphicsSettings.CapFramesWords)},

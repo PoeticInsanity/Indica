@@ -36,7 +36,7 @@ pub fn key(path: &str) -> Key<'_> {
         "frame_rate_cap_frames" | "background_frame_cap" | "frame_rate_vrr" | "frame_pacing" => Key::Live,
         "first_person" | "first_person_fov" | "fov_on_foot" | "fov_vehicle" | "rain_fix" => Key::Live,
         "frame_warp" | "frame_warp_reach" | "frame_warp_edges" => Key::Live,
-        "anisotropic_filtering" => Key::Live,
+        "anisotropic_filtering" | "texture_sharpness" => Key::Live,
         "dlss_sharpener" => Key::Live,
         "cpu_placement" | "efficient_cores" | "pipeline_workers" | "keep_awake" => Key::NextStart,
         "vendor_latency" => Key::NextStart,

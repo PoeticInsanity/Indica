@@ -428,6 +428,12 @@ internal sealed partial class Shell {
             return KeyedLine(n,"anisotropic_filtering","menu.anisotropy").Locked(forced == null ? null : ForcedBy(AnisotropyVariable))
                 .Segments(AnisotropyChoices(),Math.Max(0,Array.IndexOf(GraphicsSettings.Anisotropies,forced ?? g.Anisotropy)),i => { g.Anisotropy = GraphicsSettings.Anisotropies[i]; SaveGraphics(g); },0);
         };
+        all["texture_sharpness"] = n => {
+            var g = n.G; var words = GraphicsSettings.TextureSharpnesses; string forced = TextureSharpnessForced(Environment.GetEnvironmentVariable(TextureSharpnessVariable));
+            return KeyedLine(n,"texture_sharpness","menu.texture_sharpness").Locked(forced == null ? null : ForcedBy(TextureSharpnessVariable))
+                .Segments(TextureSharpnessChoices(),Array.IndexOf(words,forced ?? g.TextureSharpness),i => { g.TextureSharpness = words[i]; SaveGraphics(g); },
+                    Array.IndexOf(words,GraphicsSettings.TextureSharpnessDefault));
+        };
         all["rain_fix"] = n => KeyedLine(n,"rain_fix","menu.rain_fix").Turn(M("off"),M("on"),n.G.RainFix,on => { n.G.RainFix = on; SaveGraphics(n.G); },GraphicsSettings.Defaults().RainFix);
         all["first_person"] = n => KeyedLine(n,"first_person","menu.first_person").Turn(M("off"),M("on"),n.G.FirstPerson,on => { n.G.FirstPerson = on; SaveGraphics(n.G); },false);
         all["first_person_fov"] = n => !n.G.FirstPerson ? null : FieldLine(n,"first_person_fov","menu.first_person_fov",GraphicsSettings.FirstPersonFovs,n.G.FirstPersonFov,d => n.G.FirstPersonFov = d);

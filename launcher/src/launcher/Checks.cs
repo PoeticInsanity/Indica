@@ -4883,6 +4883,9 @@ internal static class Checks {
             case "aniso":
                 Shell.AnisotropyChecks(root,home);
                 break;
+            case "textureSharpness":
+                Shell.TextureSharpnessChecks(root,home);
+                break;
             case "dlssSharpener":
                 Shell.DlssSharpenerChecks(root,home);
                 break;

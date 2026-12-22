@@ -79,6 +79,7 @@ pub(super) enum Item {
     AliasShare,
     TextureBudget,
     Anisotropy,
+    TextureSharpness,
     RayTracing,
     RtOffLight,
     ScreenEffect(u8),

@@ -411,6 +411,8 @@ pub(super) fn frame_warp_edges_field(edges: crate::framewarp::Edges) -> (&'stati
 
 pub(super) const ANISOTROPY: &str = "anisotropic_filtering";
 
+pub(super) const TEXTURE_SHARPNESS: &str = "texture_sharpness";
+
 pub(super) const DLSS_SHARPENER: &str = "dlss_sharpener";
 
 pub(super) fn dlss_sharpener_field(sharpener: Sharpener) -> (&'static str, Value) {

@@ -60,6 +60,7 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | --- | --- | --- | --- | --- |
 | **Texture detail** | Each level down frees video memory at once. | Full, 1 level down, 2 levels down | Full | at once |
 | **Anisotropic filtering** | Sharper surfaces at an angle, for a little more work. | Auto, 2×, 4×, 8×, 16× | Auto | at once |
+| **Texture sharpness** | Sharp: the detail the game asks for. Soft: one level less, for less shimmer on fine patterns. Off: blurrier; without upscaling, the same as Soft. | Off, Soft, Sharp | Sharp | at once |
 | **Shadow quality** | Sets **Sun shadow quality** and **Local shadow quality** together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | short pause |
 | **Draw distance** | Lower: less detail far away, less processor load. Above 100%: more of both. | 50% to 200% | 100% | at once |
 | **Crowd density** | Pedestrians. Lower: less processor load in the city. | 20% to 100% | 100% | at once |

@@ -9,5 +9,6 @@ pub(crate) mod heap;
 pub(crate) mod host_copies;
 pub mod mips;
 pub mod resource;
+pub mod sharpness;
 pub mod views;
 mod volume;
