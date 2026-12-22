@@ -40,7 +40,10 @@ impl Published {
     }
 
     pub(super) fn may_hold(&self, at: u64, len: u64) -> bool {
-        LOOKED.with_borrow_mut(|look| self.looked(look, at, len))
+        LOOKED.try_with(|look| self.looked(&mut look.borrow_mut(), at, len)).unwrap_or_else(|_| {
+            let mut look = Look::NONE;
+            self.looked(&mut look, at, len)
+        })
     }
 
     fn looked(&self, look: &mut Look, at: u64, len: u64) -> bool {
@@ -74,4 +77,35 @@ pub(super) fn joined(a: &[(usize, usize)], b: &[(usize, usize)]) -> Vec<(usize, 
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    #[test]
+    fn a_thread_on_its_way_out_still_gets_the_ranges_answer() {
+        static RANGES: Published = Published::new();
+        static ANSWERS: Mutex<Vec<(bool, bool, bool)>> = Mutex::new(Vec::new());
+        struct Last;
+        impl Drop for Last {
+            fn drop(&mut self) {
+                let gone = LOOKED.try_with(|_| ()).is_err();
+                ANSWERS.lock().unwrap().push((gone, RANGES.may_hold(64, 8), RANGES.may_hold(256, 8)));
+            }
+        }
+        thread_local! {
+            static LAST: Last = const { Last };
+        }
+        RANGES.publish(&[], &[(64, 128)]);
+        std::thread::spawn(|| {
+            LAST.with(|_| ());
+            assert!(RANGES.may_hold(64, 8) && !RANGES.may_hold(256, 8));
+        })
+        .join()
+        .unwrap();
+        assert_eq!(*ANSWERS.lock().unwrap(), [(true, true, false)]);
+    }
 }
