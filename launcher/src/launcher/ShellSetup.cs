@@ -367,8 +367,8 @@ internal sealed partial class Shell {
         var list = new StackPanel { Margin = new Thickness(0,18,0,0) };
         KeyboardNavigation.SetDirectionalNavigation(list,KeyboardNavigationMode.Cycle);
         string group = "level" + Guid.NewGuid().ToString("N");
-        SetupChoice(list,group,T("levelEssential"),T("setupEssentialLine"),null,essential,!CompleteChosen,delegate { SetupLevel(false); });
-        SetupChoice(list,group,T("levelComplete"),T("setupCompleteLine"),null,complete,CompleteChosen,delegate { SetupLevel(true); });
+        SetupChoice(list,group,T("levelEssential"),T("levelEssentialNote"),null,essential,!CompleteChosen,delegate { SetupLevel(false); });
+        SetupChoice(list,group,T("levelComplete"),T("levelCompleteNote"),null,complete,CompleteChosen,delegate { SetupLevel(true); });
         body.Children.Add(list);
         threads = SetupIntensity(body,say);
         say();

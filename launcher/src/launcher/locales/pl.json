@@ -512,8 +512,6 @@
   "setupShadersTitle": "Przygotuj shadery",
   "setupShadersIntro": "Przygotowane wcześniej, zapobiegają przycięciom w grze",
   "setupShadersAfter": "Zostaną przygotowane przy pierwszym uruchomieniu gry",
-  "setupEssentialLine": "To, czego gra potrzebuje, by działać płynnie",
-  "setupCompleteLine": "Wszystkie shadery; grać można, gdy podstawowa część jest gotowa",
   "effortGentle": "Wątki: {0} z {1}, komputer pozostaje wolny do innych zadań",
   "effortQuiet": "Wątki: {0} z {1}",
   "effortFast": "Wątki: {0} z {1}, komputer może w tym czasie zwolnić",

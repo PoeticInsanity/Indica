@@ -512,8 +512,6 @@
   "setupShadersTitle": "准备着色器",
   "setupShadersIntro": "提前准备好，可避免游戏中的卡顿",
   "setupShadersAfter": "首次启动游戏时会进行准备",
-  "setupEssentialLine": "保证游戏流畅运行所需的着色器",
-  "setupCompleteLine": "全部着色器；基础部分就绪后即可开始游戏",
   "effortGentle": "使用 {0}/{1} 个线程：电脑仍可处理其他事务",
   "effortQuiet": "使用 {0}/{1} 个线程",
   "effortFast": "使用 {0}/{1} 个线程：期间电脑可能变慢",
