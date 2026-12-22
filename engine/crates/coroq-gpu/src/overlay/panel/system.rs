@@ -86,6 +86,8 @@ pub(crate) enum Upscaler {
 }
 
 static WANTED: AtomicU8 = AtomicU8::new(0);
+static PANEL: AtomicU8 = AtomicU8::new(0);
+static WATCHED: AtomicBool = AtomicBool::new(false);
 static PARKED: Mutex<Rounds> = Mutex::new(Rounds { changed: false });
 static WAKE: Condvar = Condvar::new();
 static LATEST: Mutex<Option<Arc<Sample>>> = Mutex::new(None);
@@ -128,6 +130,17 @@ impl Rounds {
 }
 
 pub(crate) fn want(level: u8) {
+    PANEL.store(level, Ordering::Relaxed);
+    select(if WATCHED.load(Ordering::Relaxed) { level.max(2) } else { level });
+}
+
+pub(crate) fn watched(on: bool) {
+    if WATCHED.swap(on, Ordering::Relaxed) != on {
+        select(if on { 2 } else { PANEL.load(Ordering::Relaxed) });
+    }
+}
+
+fn select(level: u8) {
     if WANTED.load(Ordering::Relaxed) == level {
         return;
     }

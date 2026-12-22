@@ -16,6 +16,8 @@ use crate::device::console::Console;
 use crate::presentation::framegen::{automatic, dlssfg};
 use crate::presentation::upscale::dlss;
 
+mod panel;
+
 const MOST_CHARS: usize = 160;
 const MODES: [&str; 5] = ["dlaa", "quality", "balanced", "performance", "ultra-performance"];
 
@@ -70,11 +72,12 @@ fn beside(path: &Path) -> PathBuf {
 fn run(path: &Path, wake: &Receiver<()>) {
     let staged = beside(path);
     let mut reader = Reader::default();
+    let mut watch = panel::Watch::beside(path);
     while wake.recv().is_ok() {
         let at_ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_millis());
-        let text = reader.read().json(at_ms, std::process::id());
+        let text = reader.read().json(at_ms, std::process::id(), watch.panel().as_deref());
         publish(path, &staged, &text);
     }
 }
@@ -234,7 +237,7 @@ struct Snapshot {
 }
 
 impl Snapshot {
-    fn json(&self, at_ms: u128, pid: u32) -> String {
+    fn json(&self, at_ms: u128, pid: u32, panel: Option<&str>) -> String {
         let mut out = format!("{{\"format\":\"coroq-live\",\"version\":1,\"at_ms\":{at_ms},\"pid\":{pid}");
         for (key, value) in [
             ("fps", self.fps),
@@ -276,7 +279,11 @@ impl Snapshot {
             text(self.frame_generation.as_deref()),
             text(self.chain.as_deref())
         );
-        let _ = write!(out, ",\"console\":{}}}", text(self.console));
+        let _ = write!(out, ",\"console\":{}", text(self.console));
+        if let Some(panel) = panel {
+            let _ = write!(out, ",\"panel\":{panel}");
+        }
+        out.push('}');
         out
     }
 }

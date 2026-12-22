@@ -167,6 +167,7 @@ impl Count {
 
 pub(crate) struct Frames {
     pub times: VecDeque<f32>,
+    total: u64,
     last: Option<Instant>,
     timed: Option<u64>,
     count: Count,
@@ -180,6 +181,7 @@ impl Frames {
     fn new(now: Instant) -> Frames {
         Frames {
             times: VecDeque::with_capacity(HISTORY),
+            total: 0,
             last: None,
             timed: None,
             count: Count::from(now),
@@ -202,8 +204,22 @@ impl Frames {
             self.times.pop_front();
         }
         self.times.push_back(elapsed.as_secs_f32() * 1000.0);
+        self.total += 1;
         self.count.frames += 1;
         self.counted(now)
+    }
+
+    fn recent(&self, out: &mut Vec<f32>, span_ms: f32) -> u64 {
+        let mut taken = 0.0;
+        for &ms in self.times.iter().rev() {
+            if taken >= span_ms {
+                break;
+            }
+            taken += ms;
+            out.push(ms);
+        }
+        out.reverse();
+        self.total
     }
 
     fn counted(&mut self, now: Instant) -> bool {
@@ -264,6 +280,11 @@ pub(crate) fn window(out: &mut Vec<f32>) -> Option<(Instant, Option<u64>)> {
     }
 }
 
+pub(crate) fn recent(out: &mut Vec<f32>, span_ms: f32) -> u64 {
+    out.clear();
+    with_frames(|f| f.recent(out, span_ms)).unwrap_or_default()
+}
+
 pub(crate) fn frame(timed: Option<u64>) {
     super::presents::title_frame();
     super::limiter::tick();
@@ -273,17 +294,16 @@ pub(crate) fn frame(timed: Option<u64>) {
     let f = held.get_or_insert_with(|| Frames::new(now));
     f.timed = timed;
     let fresh = f.step(now);
-    if !visible() {
-        return;
+    if visible() {
+        if !super::corner_shown() {
+            super::show_corner();
+        }
+        super::panel::system::want(match (advanced(), super::bench_runs()) {
+            (true, _) => 2,
+            (false, false) => 1,
+            (false, true) => 0,
+        });
     }
-    if !super::corner_shown() {
-        super::show_corner();
-    }
-    super::panel::system::want(match (advanced(), super::bench_runs()) {
-        (true, _) => 2,
-        (false, false) => 1,
-        (false, true) => 0,
-    });
     drop(held);
     if fresh {
         super::panel::system::counted();
@@ -325,6 +345,20 @@ mod tests {
         assert!(f.step(at(1000)));
         assert!((f.fps - 4.0).abs() < 0.01);
         assert_eq!(f.times.len(), 22);
+    }
+
+    #[test]
+    fn the_last_frames_are_given_in_order_with_their_running_count() {
+        let start = Instant::now();
+        let mut f = Frames::new(start);
+        for ms in [0, 10, 30, 60, 100] {
+            f.step(start + Duration::from_millis(ms));
+        }
+        let mut last = Vec::new();
+        assert_eq!(f.recent(&mut last, 50.0), 4);
+        assert_eq!(last.iter().map(|ms| ms.round() as u32).collect::<Vec<_>>(), [30, 40]);
+        last.clear();
+        assert_eq!((f.recent(&mut last, 5_000.0), last.len()), (4, 4));
     }
 
     #[test]
