@@ -98,8 +98,9 @@ internal sealed partial class Shell {
         if (steam != null) list.Add(steam);
         list.AddRange(ShortcutEntries(g));
         list.Add(MenuEntry.Rule);
-        list.Add(new MenuEntry("refresh-cw",T("gameMenuAgain"),delegate { DoShaders(g,ShaderAct.Prepare); OpenShaders(g); }) {
-            Off = held ?? (s.Running || s.Phase == ShaderPhase.Queued ? ShaderWord(s) : s.Offers(ShaderAct.Prepare) ? null : T("shadersUnavailable")) });
+        var again = s.Offers(ShaderAct.Prepare) ? ShaderAct.Prepare : ShaderAct.Resume;
+        list.Add(new MenuEntry("refresh-cw",T("gameMenuAgain"),delegate { DoShaders(g,again); OpenShaders(g); }) {
+            Off = held ?? (s.Running || s.Phase == ShaderPhase.Queued ? ShaderWord(s) : s.Offers(again) ? null : T("shadersUnavailable")) });
         list.Add(new MenuEntry("shield-check",T("gameMenuCheck"),delegate { CheckGameFiles(g); }) { Off = held });
         list.Add(new MenuEntry("scroll-text",T("gameMenuJournal"),delegate { if (!demo) ShowJournal(true); }));
         list.Add(MenuEntry.Rule);
