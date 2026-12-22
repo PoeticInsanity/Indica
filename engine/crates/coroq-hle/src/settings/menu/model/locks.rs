@@ -74,7 +74,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         }
         Item::DlssModel if given("COROQ_DLSS_PRESET") => Some(set_by("COROQ_DLSS_PRESET")),
         Item::DlssModel if card::preview() => None,
-        Item::DlssModel => dlss::unavailable(1).map(refused),
+        Item::DlssModel => dlss::not_offered(1).map(refused),
         Item::Vram => card_budget::budget_fixed().then(card::forced_budget),
         Item::AliasShare => given("COROQ_ALIAS_SHARE").then(|| set_by("COROQ_ALIAS_SHARE")),
         Item::TextureBudget => texture_budget::forced().map(|_| set_by(texture_budget::ENV)),

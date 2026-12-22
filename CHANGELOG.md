@@ -92,6 +92,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The log's window names the game in full: its buttons go below when they do not fit beside the name.
 - **Launcher:** A tooltip repeated the name of a game, a run or a shot that could be read whole under it. It is given
   only where the name is cut.
+- **In-game menu:** With DLSS chosen in a run that had started without an upscaler, the row DLSS model was closed as if
+  DLSS could not be used. It is open: the choice is for the next start, like DLSS itself.
 - **Launcher and in-game menu:** The search finds the VRAM limit, the draw distance, the crowd and traffic densities and
   the sharpness by the words meant for them, such as "video memory" or "pedestrians".
 - **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from
