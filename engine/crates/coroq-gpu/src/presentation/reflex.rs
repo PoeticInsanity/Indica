@@ -12,7 +12,10 @@ use windows::core::Interface;
 
 mod choice;
 mod cpu_bound;
+#[cfg(test)]
+mod driver_tests;
 mod frames;
+mod min_queue;
 mod nvapi;
 pub(crate) use nvapi::load_nvapi;
 mod refusals;
@@ -281,6 +284,10 @@ fn paths() -> Paths {
 }
 
 fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
+    min_queue::give(low_latency, |every_list| give_mode(api, low_latency, boost, every_list))
+}
+
+fn give_mode(api: &Api, low_latency: bool, boost: bool, every_list: bool) -> i32 {
     let Calls::Nvapi { set_sleep_mode, .. } = api.calls else { return -1 };
     let mut mode = SleepMode {
         version: make_version::<SleepMode>(),
@@ -288,7 +295,7 @@ fn nvapi_mode(api: &Api, low_latency: bool, boost: bool) -> i32 {
         boost: u8::from(boost),
         minimum_interval_us: 0,
         use_markers: 1,
-        use_min_queue_time: 0,
+        use_min_queue_time: u8::from(every_list),
         reserved: [0; 30],
     };
     unsafe { set_sleep_mode(api.device as *mut c_void, &mut mode) }

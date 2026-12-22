@@ -61,6 +61,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The log says every 5 seconds how long the game's submissions stood because the card already
   had 256 command lists before it, how many lists it had at most, and how long a submission waited for another thread's to
   end. `COROQ_FRAME_CHAIN=1` gives the same waits image by image, and how long the card had no work meanwhile.
+- **Engine and performance:** `COROQ_REFLEX_MIN_QUEUE=1`, off by default, asks NVIDIA's driver to time its sleep on every
+  part of a picture sent to the card, not on the first alone. The card then keeps working in the middle of a picture. For
+  tests: it may become the default once it is measured in the game.
 
 ### Changed
 
