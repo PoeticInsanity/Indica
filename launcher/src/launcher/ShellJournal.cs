@@ -35,7 +35,8 @@ internal sealed partial class Shell {
     JournalSession journalSession;
     string sessionStage;
     Window journalWindow;
-    bool journalDark;
+    string journalDrawn;
+    string JournalLook { get { return locale.Code + " " + dark + " " + drawnFor; } }
     ObservableCollection<JournalLine> journalShown;
     ListBox journalList;
     StackPanel journalHeader, journalActions;
@@ -102,7 +103,7 @@ internal sealed partial class Shell {
             var window = new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize) { Width = 1080, Height = 680, MinWidth = 760, MinHeight = 420,
                 ShowActivated = activate, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = Icon };
             window.Resources.MergedDictionaries.Add(Resources);
-            window.Activated += delegate { if (journalDark != dark) JournalBuild(); };
+            window.Activated += delegate { if (journalDrawn != JournalLook) JournalBuild(); };
             EventHandler closeWithShell = delegate { window.Close(); };
             Closed += closeWithShell;
             window.Closed += delegate { Closed -= closeWithShell; if (journalWindow == window) { journalWindow = null; journalList = null; } };
@@ -122,7 +123,8 @@ internal sealed partial class Shell {
     void JournalBuild() {
         if (journalWindow == null) return;
         journalWindow.Content = JournalContent();
-        journalDark = dark;
+        journalWindow.Title = JournalTitle();
+        journalDrawn = JournalLook;
         var glass = journalWindow as GlassWindow;
         if (glass != null) glass.Restyle(dark);
     }

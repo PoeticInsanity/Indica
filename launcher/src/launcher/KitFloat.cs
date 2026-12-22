@@ -58,9 +58,10 @@ internal sealed partial class Shell {
     }
     Grid Floating(string role,FrameworkElement content,double blur) {
         var box = new Grid();
-        box.Children.Add(new Plate { Role = role, Fill = P("Sheet"), Effect = SheetShadow(blur), IsHitTestVisible = false });
-        box.Children.Add(new Border { CornerRadius = Theme.Round(role), Background = Brushes.Transparent, BorderBrush = P(Materials.Contrast ? "Ink" : "PickEdge"), BorderThickness = new Thickness(1),
-            SnapsToDevicePixels = true, Child = content });
+        var ground = new Plate { Role = role, Effect = SheetShadow(blur), IsHitTestVisible = false }; ground.SetResourceReference(Plate.FillProperty,"Sheet");
+        var edge = new Border { CornerRadius = Theme.Round(role), Background = Brushes.Transparent, BorderThickness = new Thickness(1), SnapsToDevicePixels = true, Child = content };
+        edge.SetResourceReference(Border.BorderBrushProperty,Materials.Contrast ? "Ink" : "PickEdge");
+        box.Children.Add(ground); box.Children.Add(edge);
         return box;
     }
 
@@ -96,6 +97,7 @@ internal sealed partial class Shell {
         focusOwed = layer.Before;
         focusName = focusOwed == null ? "" : NameOf(focusOwed);
         SettleFocus();
+        if (drawOwed && pageHeld == 0) Dispatcher.BeginInvoke(new Action(DrawOwed),DispatcherPriority.Background);
     }
     void SettleFocus() { Dispatcher.BeginInvoke(new Action(FocusSettled),DispatcherPriority.Input); }
     void FocusSettled() {
@@ -288,9 +290,10 @@ internal sealed partial class Shell {
         Tell(kind,title,body);
         bool brief = String.IsNullOrEmpty(body) && content == null;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,5,0,5) };
-        words.Children.Add(Words(title,14,20,P("Ink"),brief ? 500 : 600,true));
+        var head = Words(title,14,20,null,brief ? 500 : 600,true); head.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+        words.Children.Add(head);
         if (!String.IsNullOrEmpty(body)) {
-            var more = Words(body,13,18,P("Muted"),400,true); more.Margin = new Thickness(0,2,0,0); more.TextTrimming = TextTrimming.WordEllipsis;
+            var more = Words(body,13,18,null,400,true); more.SetResourceReference(TextBlock.ForegroundProperty,"Muted"); more.Margin = new Thickness(0,2,0,0); more.TextTrimming = TextTrimming.WordEllipsis;
             more.MaxHeight = kind == "error" || kind == "update" ? 126 : 54;
             words.Children.Add(more);
         }
@@ -319,7 +322,7 @@ internal sealed partial class Shell {
     Border Slip(string tone,string name,FrameworkElement words,FrameworkElement end) {
         var row = new DockPanel();
         if (end != null) { DockPanel.SetDock(end,Dock.Right); row.Children.Add(end); }
-        var mark = Theme.Dot(P(tone)); mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,11,11,0);
+        var mark = Theme.Dot(null); mark.SetResourceReference(Border.BackgroundProperty,tone); mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,11,11,0);
         DockPanel.SetDock(mark,Dock.Left); row.Children.Add(mark);
         row.Children.Add(words);
         var holder = new Border { Margin = new Thickness(0,0,0,8), HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 560,

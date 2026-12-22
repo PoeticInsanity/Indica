@@ -177,6 +177,11 @@ internal sealed partial class Shell {
             "read again: nothing written (no loop)");
 
         shell.playing = true; shell.playGame = game;
+        foreach (string code in new[]{ "it", "fr" }) {
+            shell.current = other; f10(fields => fields["language"] = code); shell.SharedChanged();
+            need(shell.locale.Code == code && homes.All(h => GraphicsSettings.LanguageIn(h) == code),"F10's language taken while the window shows another game (" + shell.locale.Code + ")");
+        }
+        shell.current = game;
         shell.TakeLaunched(gameHome);
         shell.RowsShown(MenuMap.HomeOf(cores).Page.Id);
         need(new[]{cores,priority,ecores,workers,dlc}.All(id => shell.pane.Rows.ContainsKey(id)),"the rows of the system's page (" + String.Join(",",shell.pane.Rows.Keys) + ")");

@@ -30,6 +30,7 @@ internal sealed partial class Shell {
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(T("trayOpen"),null,delegate { Dispatcher.BeginInvoke(new Action(BringBack)); });
         menu.Items.Add(T("trayQuit"),null,delegate { Dispatcher.BeginInvoke(new Action(Close)); });
+        menu.Opening += delegate { menu.Items[0].Text = T("trayOpen"); menu.Items[1].Text = T("trayQuit"); };
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };
         tray.BalloonTipClicked += delegate { Dispatcher.BeginInvoke(new Action(BringBack)); };

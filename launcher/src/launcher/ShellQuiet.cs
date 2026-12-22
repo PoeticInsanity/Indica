@@ -122,6 +122,7 @@ internal sealed partial class Shell {
             SayPlay();
             if (!Motion.Still) sessionTimer.Start();
         }
+        DrawOwed();
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Launcher live again" + (playing ? " during the game" : " after the game"));
     }
 }

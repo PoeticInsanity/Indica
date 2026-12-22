@@ -168,7 +168,11 @@ internal sealed partial class Shell : Window {
 
     FileSystemWatcher sharedWatch;
     DispatcherTimer sharedTimer;
-    string sharedSeen, keySeen;
+    string sharedSeen, keySeen, playedSeen;
+    string PlayedText { get { return demo || !playing || playGame == null || playGame == current ? null : Snapshot(GraphicsSettings.PathIn(TitleFolder(playGame))); } }
+    string LanguageAt(string where) {
+        try { return GraphicsSettings.LanguageIn(where); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
+    }
     void ShareLanguage() {
         try {
             var shared = GraphicsSettings.LanguageIn(home);
@@ -212,7 +216,11 @@ internal sealed partial class Shell : Window {
     }
     void SharedChanged() {
         if (demo || layout == null) return;
-        string graphics = Snapshot(GraphicsSettings.PathIn(SettingsHome)), key = Snapshot(OverlayKey.PathIn(SettingsHome));
+        string graphics = Snapshot(GraphicsSettings.PathIn(SettingsHome)), key = Snapshot(OverlayKey.PathIn(SettingsHome)), played = PlayedText;
+        if (played != null && played != playedSeen) {
+            playedSeen = played;
+            if (Adopted(LanguageAt(TitleFolder(playGame)))) return;
+        }
         if (graphics == sharedSeen && key == keySeen) {
             if (AntiLagReporting && SettingsShown && !Locked && bindAction < 0 && AntiLagSample(EngineCapabilities()) != antiLagSeen)
                 RefreshSection();
@@ -221,14 +229,14 @@ internal sealed partial class Shell : Window {
         bool image = graphics != sharedSeen;
         SettingsChangedOutside();
         sharedSeen = graphics; keySeen = key;
-        string language = null;
-        if (image) try { language = GraphicsSettings.LanguageIn(SettingsHome); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        if (language != null && language != prefs.language) {
-            AdoptLanguage(language);
-            DrawSoon();
-            return;
-        }
+        if (image && Adopted(LanguageAt(SettingsHome))) return;
         if (!Locked && bindAction < 0 && (SettingsShown || page == "settings" && section == "general")) RefreshSection();
+    }
+    bool Adopted(string language) {
+        if (language == null || language == prefs.language) return false;
+        AdoptLanguage(language);
+        DrawSoon();
+        return true;
     }
     void AdoptLanguage(string language) {
         prefs.language = Locale.Clean(language); Guard(Persist);
@@ -253,7 +261,7 @@ internal sealed partial class Shell : Window {
             }
         } finally { SharedWritten(); }
     }
-    void SharedWritten() { if (!demo) sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); }
+    void SharedWritten() { if (!demo) { sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); playedSeen = PlayedText; } }
     void FgAutoResetOnce() {
         bool changed;
         int reset = FgAutoReset.Run(home,prefs,out changed);
@@ -343,8 +351,7 @@ internal sealed partial class Shell : Window {
     }
     void ThemeChanged(object sender,UserPreferenceChangedEventArgs e) {
         Dispatcher.BeginInvoke(new Action(delegate {
-            if (dark != ThemeDark() || drawnFor != Materials.Seen) { dark = ThemeDark(); Chrome(); DrawSoon(); }
-            else if (stylesCalm != Motion.Calm) DrawSoon();
+            if (dark != ThemeDark() || drawnFor != Materials.Seen || stylesCalm != Motion.Calm) DrawSoon();
         }));
     }
 
@@ -653,7 +660,18 @@ internal sealed partial class Shell : Window {
     Brush ShaderBrush(string state) { return P(state == "ready" ? "AccentLine" : state == "needed" ? "Amber" : "Never"); }
     string ConsoleName(string console) { return T(console == "series-s" ? "seriesS" : "seriesX"); }
 
-    void DrawSoon() { if (Locked) drawOwed = true; else Draw(); }
+    bool DrawWaits { get { return Locked || pageHeld > 0 || RestingInGame; } }
+    void DrawSoon() { drawOwed = true; DrawOwed(); }
+    void DrawOwed() {
+        if (!drawOwed || DrawWaits) return;
+        var notices = toastHost.Children.Cast<UIElement>().ToList();
+        toastHost.Children.Clear();
+        KeepFocus(delegate {
+            if (dark != ThemeDark() || drawnFor != Materials.Seen) { dark = ThemeDark(); Chrome(); }
+            Draw();
+        });
+        foreach (var notice in notices) toastHost.Children.Add(notice);
+    }
     void Draw() {
         drawOwed = false;
         CloseTour(false);
@@ -957,7 +975,8 @@ internal sealed partial class Shell : Window {
     }
 
     internal void FolderWarnings() {
-        var message = Text(prefs.ProfileIssue.Text(locale) + "\n" + T("folderProfileOff"),13,P("Muted"));
+        var message = Text(prefs.ProfileIssue.Text(locale) + "\n" + T("folderProfileOff"),13,null);
+        message.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
         Toast(T("settings"),null,"error",sticky:true,content:message);
     }
     internal void HomeFallback(string wanted,string reason) {
@@ -1015,7 +1034,7 @@ internal sealed partial class Shell : Window {
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }
             if (side || !beside) SetBusy(false,null);
         }
-        if (drawOwed && !Locked) Draw(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
+        if (drawOwed && !DrawWaits) DrawOwed(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
         if (failure != null) Toast(T("failedTitle"),failure,"error");
         else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);
