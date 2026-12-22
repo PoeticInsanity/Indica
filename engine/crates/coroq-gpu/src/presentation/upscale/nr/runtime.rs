@@ -479,7 +479,7 @@ fn discover(adapter: &DXGI_ADAPTER_DESC1) -> Result<Selection, &'static str> {
         copies = copies.len(),
         available = ?caps.available,
         needs_driver = ?caps.needs_driver,
-        init_result = format_args!("{:#x?}", caps.init_result),
+        init_result = ?caps.init_result.map(|said| format!("{said:#x}")),
         "DLSS 5 neural rendering: signed copies of NVIDIA's model found and what NGX says of the feature"
     );
     select(card, !copies.is_empty(), driver, caps)?;
