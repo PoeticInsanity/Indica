@@ -95,6 +95,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   console draws at, or from the game's render scale when one is chosen; DLSS or XeSS does it if FSR's files are missing.
   When the chosen upscaler is not there for the card, FSR takes its place in the chosen mode. F10 and the launcher say so.
   Series X does not change (`COROQ_S_FALLBACK=nis`: the stretched picture, as before).
+- **Picture:** With ray tracing off, the light the game measures at a few places is no longer close to zero indoors. The
+  brightness of the phone's screen is one of the things it sets. That light is now at least three times the even light
+  that stands in for the rays, which follows the hour (`COROQ_RT_ABSENT_LIGHT_RECORDS=0`: as before).
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is

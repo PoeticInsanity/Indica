@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod light;
+pub(crate) mod records;
 pub(crate) mod sky;
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -232,15 +233,17 @@ fn parse_level(value: Option<&str>) -> Option<f32> {
 }
 
 pub(crate) fn uniform_light() -> Option<u32> {
+    uniform_colour().map(rgb9e5)
+}
+
+fn uniform_colour() -> Option<[f32; 3]> {
     if !walks_left_out() {
         return None;
     }
-    light_level().map(|level| light_word(level, sky_share()))
-}
-
-pub(crate) fn light_word(level: f32, share: f32) -> u32 {
-    let lit = level * share;
-    rgb9e5(LIGHT_TINT.map(|c| c * lit))
+    light_level().map(|level| {
+        let lit = level * sky_share();
+        LIGHT_TINT.map(|c| c * lit)
+    })
 }
 
 static CLOCK: OnceLock<fn() -> Option<[u8; 32]>> = OnceLock::new();

@@ -395,6 +395,9 @@ impl State {
         {
             self.rayless_light(list, word);
         }
+        if let [stage] = p.stages.as_slice() {
+            self.light_records(list, &stage.shader.hash);
+        }
         hair.recorded();
         #[cfg(feature = "diagnostics")]
         crate::diag::pass_recorder::record_execution_outputs(list, recorded);

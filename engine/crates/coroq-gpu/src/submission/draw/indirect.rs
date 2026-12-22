@@ -360,6 +360,11 @@ impl State {
         if let Some((param, _, _)) = part_of {
             self.sent.forget(true, param);
         }
+        if kind == DISPATCH
+            && let [stage] = p.stages.as_slice()
+        {
+            self.light_records(list, &stage.shader.hash);
+        }
         #[cfg(feature = "diagnostics")]
         crate::diag::pass_recorder::record_execution_outputs(list, recorded);
         #[cfg(feature = "diagnostics")]
