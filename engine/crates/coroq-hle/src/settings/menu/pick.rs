@@ -10,7 +10,7 @@ use super::super::bindings::{Bindings, Context};
 use super::super::profile_text::{MenuOpen, MouseSettings, PadEffectSettings, Profile, PromptStyle, VehicleCamera};
 use super::super::quality_change::{self, Stage};
 use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, profile, switches};
-use super::model::choices::{self, CHANNELS, Entry, LATENCIES, OPACITY_STEP, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
+use super::model::choices::{self, CHANNELS, Entry, LATENCIES, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
 use super::model::input_rows::{self, InputRow};
 use super::model::sharpening::{self, Filter};
 use super::model::{self, Item, card, timing};
@@ -242,10 +242,7 @@ pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
         Item::SimpleClose => p.simple_close = on,
         Item::SimpleBackground => p.simple_background = on,
         Item::SimpleTopCenter => p.simple_top_center = on,
-        Item::Opacity => {
-            let steps = (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v);
-            p.opacity = at(&steps.collect::<Vec<u8>>(), k);
-        }
+        Item::Opacity => p.opacity = at(&choices::opacity_steps(p.opacity), k),
         Item::PanelScale => p.scale = at(&PANEL_SCALES, k),
         Item::Section(n) => p.hidden = if on { p.hidden & !(1 << n) } else { p.hidden | 1 << n },
         Item::ShaderBadge => p.shader_badge = on,

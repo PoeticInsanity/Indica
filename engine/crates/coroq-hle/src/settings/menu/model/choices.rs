@@ -37,7 +37,7 @@ use coroq_gpu::textures::{
 pub(in crate::settings::menu) const CHANNELS: [Channels; 4] =
     [Channels::Auto, Channels::Stereo, Channels::Surround51, Channels::Surround71];
 pub(in crate::settings::menu) const LATENCIES: [Latency; 3] = [Latency::Auto, Latency::Low, Latency::Safe];
-pub(in crate::settings::menu) const OPACITY_STEP: u8 = 5;
+const OPACITY_STEP: u8 = 5;
 pub(in crate::settings::menu) const VOLUME_STEP: u8 = 5;
 pub(in crate::settings::menu) const PANEL_SCALES: [u8; 7] = [50, 75, 100, 125, 150, 175, 200];
 
@@ -399,6 +399,15 @@ fn hdr_black() -> Choices {
         .or(|| name(now))
 }
 
+pub(in crate::settings::menu) fn opacity_steps(now: u8) -> Vec<u8> {
+    let mut steps: Vec<u8> =
+        (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v).collect();
+    steps.extend([profile::Profile::default().opacity, now]);
+    steps.sort_unstable();
+    steps.dedup();
+    steps
+}
+
 pub(in crate::settings::menu) fn vram_limits(saved: u64) -> Vec<u64> {
     let mut steps = limits::menu_steps();
     if let Err(at) = steps.binary_search(&saved) {
@@ -597,10 +606,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::SimpleClose => switch(p.simple_close),
         Item::SimpleBackground => switch(p.simple_background),
         Item::SimpleTopCenter => switch(p.simple_top_center),
-        Item::Opacity => {
-            let steps: Vec<u8> = (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v).collect();
-            percents(&steps, p.opacity, Look::Slider)
-        }
+        Item::Opacity => percents(&opacity_steps(p.opacity), p.opacity, Look::Slider),
         Item::PanelScale => {
             let steps: Vec<u16> = PANEL_SCALES.iter().map(|&v| u16::from(v)).collect();
             factors(&steps, u16::from(p.scale), Look::Levels)

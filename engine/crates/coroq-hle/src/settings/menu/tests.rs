@@ -455,6 +455,19 @@ fn the_texture_sharpness_is_written_by_its_word_and_waits_for_nothing() {
 }
 
 #[test]
+fn the_panel_background_has_its_own_default_among_its_steps() {
+    use crate::settings::profile::{Profile, opacity_percent};
+    let own = Profile::default().opacity;
+    let steps = model::choices::opacity_steps(own);
+    assert!(steps.contains(&own) && steps.windows(2).all(|pair| pair[0] < pair[1]), "{steps:?}");
+    assert!(steps.iter().all(|&v| v % 5 == 0 || v == own), "{steps:?}");
+    for now in [opacity_percent(0), 73, 100] {
+        let steps = model::choices::opacity_steps(now);
+        assert!(steps.contains(&now) && steps.contains(&own), "{now}: {steps:?}");
+    }
+}
+
+#[test]
 fn what_the_limit_counts_is_chosen_right_under_it_on_both_pages() {
     let mut s = menu();
     let limit = model::option(&s, "frame_rate").expect("the frame rate limit");
