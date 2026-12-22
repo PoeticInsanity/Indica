@@ -60,10 +60,17 @@ fn super_mask_by(value: Option<&str>) -> SuperMask {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum RrMask {
+    Fireflies,
     Bias,
     Responsivity,
     Reactive,
     Off,
+}
+
+impl RrMask {
+    fn reads_the_title_s(self) -> bool {
+        matches!(self, Self::Bias | Self::Responsivity | Self::Reactive)
+    }
 }
 
 pub(super) fn rr_mask() -> RrMask {
@@ -73,8 +80,8 @@ pub(super) fn rr_mask() -> RrMask {
         let mode = rr_mask_by(std::env::var("COROQ_DLSS_RR_MASK").ok().as_deref(), reactive);
         tracing::info!(
             ?mode,
-            "DLSS Ray Reconstruction: its mask (COROQ_DLSS_RR_MASK: bias by default, the title's reactive and \
-             transparency masks and its fireflies as the current-colour bias; responsivity, the same as its \
+            "DLSS Ray Reconstruction: its mask (COROQ_DLSS_RR_MASK: fireflies by default, them alone as the \
+             current-colour bias; bias, the title's reactive and transparency masks too; responsivity, the same as its \
              responsivity mask; reactive, the title's reactive mask alone, as COROQ_RR_BIAS_MASK=1; off)"
         );
         mode
@@ -84,10 +91,11 @@ pub(super) fn rr_mask() -> RrMask {
 fn rr_mask_by(value: Option<&str>, reactive: bool) -> RrMask {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("0" | "off" | "false" | "none") => RrMask::Off,
+        Some("bias" | "1" | "on" | "true") => RrMask::Bias,
         Some("responsivity" | "resp" | "r16f") => RrMask::Responsivity,
         Some("reactive" | "title") => RrMask::Reactive,
         None | Some("") if reactive => RrMask::Reactive,
-        _ => RrMask::Bias,
+        _ => RrMask::Fireflies,
     }
 }
 
@@ -235,7 +243,7 @@ impl Masks<'_> {
     pub(super) fn reconstruction(&self) -> (*mut c_void, *mut c_void) {
         let mask = self.rr.unwrap_or(std::ptr::null_mut());
         match self.rr_mode {
-            RrMask::Bias | RrMask::Reactive => (mask, std::ptr::null_mut()),
+            RrMask::Fireflies | RrMask::Bias | RrMask::Reactive => (mask, std::ptr::null_mut()),
             RrMask::Responsivity => (std::ptr::null_mut(), mask),
             RrMask::Off => (std::ptr::null_mut(), std::ptr::null_mut()),
         }
@@ -258,7 +266,7 @@ pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::dra
     let clamp = asked.rr && rr_clamp_color();
     let mut masks = Masks { back: Back::new(list), sr: None, rr: None, rr_mode, rr_color: None };
     let combined = asked.sr || matches!(rr_mode, RrMask::Bias | RrMask::Responsivity);
-    let reactive = (asked.sr || rr_mode != RrMask::Off)
+    let reactive = (asked.sr || rr_mode.reads_the_title_s())
         .then(|| take(list, asked.reactive, asked.render, &mut masks.back.barriers))
         .flatten();
     let transparency = (combined && asked.transparency != asked.reactive)
@@ -272,11 +280,12 @@ pub(super) fn prepare<'a>(list: &'a HostList, state: &mut crate::submission::dra
         masks.rr = reactive.map(Interface::as_raw);
     }
     let format = match rr_mode {
-        RrMask::Bias => Some(combine::RrFormat::Bias),
+        RrMask::Fireflies | RrMask::Bias => Some(combine::RrFormat::Bias),
         RrMask::Responsivity => Some(combine::RrFormat::Responsivity),
         RrMask::Reactive | RrMask::Off => None,
     };
     if format.is_some() || clamp {
+        let [reactive, transparency] = [reactive, transparency].map(|m| m.filter(|_| rr_mode.reads_the_title_s()));
         let prep = combine::record_rr(list, state, reactive, transparency, asked.color, format, clamp, asked.render, asked.alloc);
         masks.rr = masks.rr.or(prep.mask);
         masks.rr_color = prep.color;
@@ -303,7 +312,8 @@ fn said(masks: &Masks<'_>, reactive: bool, transparency: bool, asked: &Asked<'_>
             mode = ?masks.rr_mode,
             mask = masks.rr.is_some(),
             colour_clamped = masks.rr_color.is_some(),
-            "DLSS Ray Reconstruction: its mask from the title's masks and fireflies, and its colour clamped (said once)"
+            "DLSS Ray Reconstruction: its mask, from its fireflies and the title's masks where asked, and its colour \
+             clamped (said once)"
         );
     }
 }
@@ -361,14 +371,19 @@ mod mode_tests {
     }
 
     #[test]
-    fn ray_reconstruction_takes_the_bias_mask_unless_told() {
-        assert_eq!(rr_mask_by(None, false), RrMask::Bias);
-        assert_eq!(rr_mask_by(Some(""), false), RrMask::Bias);
-        assert_eq!(rr_mask_by(Some("bias"), true), RrMask::Bias);
+    fn ray_reconstruction_takes_the_title_s_masks_only_when_told() {
+        for none in [None, Some(""), Some("fireflies"), Some("x")] {
+            assert_eq!(rr_mask_by(none, false), RrMask::Fireflies, "{none:?}");
+        }
+        for bias in ["bias", " 1 ", "On", "true"] {
+            assert_eq!(rr_mask_by(Some(bias), true), RrMask::Bias, "{bias}");
+        }
         assert_eq!(rr_mask_by(None, true), RrMask::Reactive);
         assert_eq!(rr_mask_by(Some("R16F"), false), RrMask::Responsivity);
         assert_eq!(rr_mask_by(Some(" off "), true), RrMask::Off);
         assert_eq!(rr_mask_by(Some("reactive"), false), RrMask::Reactive);
+        assert!(!RrMask::Fireflies.reads_the_title_s() && !RrMask::Off.reads_the_title_s());
+        assert!([RrMask::Bias, RrMask::Responsivity, RrMask::Reactive].into_iter().all(RrMask::reads_the_title_s));
         assert!(on_unless_off(None) && on_unless_off(Some("1")) && !on_unless_off(Some(" OFF ")));
     }
 }
