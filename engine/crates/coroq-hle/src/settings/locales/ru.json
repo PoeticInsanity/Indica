@@ -166,6 +166,8 @@
   "menu.pad.open.auto": "Авто",
   "menu.pad.open.guide": "Кнопка PS / Home",
   "menu.pad.open.view_menu": "«Просмотр» + «Меню»",
+  "menu.pad.view": "Просмотр",
+  "menu.pad.create": "Создать",
   "menu.pad.open.help": "Удерживайте кнопку PS или Home 0,5 с или «Просмотр» + «Меню» вместе 1 с. «Авто» — кнопка PS на DualSense и DualShock 4, «Просмотр» + «Меню» на других геймпадах. PS / Home на геймпаде Xbox: может открыться и Game Bar.",
   "menu.pad.bumper_yaw": "Рыскание на LB и RB",
   "menu.pad.bumper_yaw.help": "В самолёте или вертолёте LB и RB (L1 и R1) поворачивают его, удержание X («квадрат») открывает колесо оружия, а A («крест») стреляет.",

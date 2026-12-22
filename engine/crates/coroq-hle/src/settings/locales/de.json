@@ -166,6 +166,8 @@
   "menu.pad.open.auto": "Auto",
   "menu.pad.open.guide": "PS-/Home-Taste",
   "menu.pad.open.view_menu": "Ansicht + Menü",
+  "menu.pad.view": "Ansicht",
+  "menu.pad.create": "Erstellen",
   "menu.pad.open.help": "PS- oder Home-Taste 0,5 s halten oder Ansicht + Menü zusammen 1 s. Auto: die PS-Taste bei DualSense und DualShock 4, Ansicht + Menü bei anderen Controllern. PS / Home auf einem Xbox-Controller: Die Game Bar kann sich ebenfalls öffnen.",
   "menu.pad.bumper_yaw": "Gieren mit LB und RB",
   "menu.pad.bumper_yaw.help": "Im Flugzeug oder Hubschrauber drehen LB und RB (L1 und R1), X (Quadrat) gehalten öffnet das Waffenrad und A (Kreuz) schießt.",

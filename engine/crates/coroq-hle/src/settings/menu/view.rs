@@ -44,9 +44,9 @@ fn names(pad: bool) -> Names {
         };
     }
     match last_family() {
-        Family::PlayStation => own(["\u{d7}", "\u{25cb}", "\u{25a1}", "\u{25b3}", "L1", "R1", "Create", "R3", "L2"]),
+        Family::PlayStation => own(["\u{d7}", "\u{25cb}", "\u{25a1}", "\u{25b3}", "L1", "R1", &tr("menu.pad.create"), "R3", "L2"]),
         Family::Nintendo => own(["B", "A", "Y", "X", "L", "R", "\u{2212}", "R3", "ZL"]),
-        Family::Xbox => own(["A", "B", "X", "Y", "LB", "RB", "View", "RS", "LT"]),
+        Family::Xbox => own(["A", "B", "X", "Y", "LB", "RB", &tr("menu.pad.view"), "RS", "LT"]),
     }
 }
 

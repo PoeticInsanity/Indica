@@ -166,6 +166,8 @@
   "menu.pad.open.auto": "Auto",
   "menu.pad.open.guide": "Przycisk PS / Home",
   "menu.pad.open.view_menu": "View + Menu",
+  "menu.pad.view": "View",
+  "menu.pad.create": "Create",
   "menu.pad.open.help": "Przytrzymaj PS lub Home przez 0,5 s albo View + Menu przez 1 s. W trybie automatycznym użyj PS na DualSense i DualShock 4, a View + Menu na innych padach. Na padzie Xbox przycisk PS / Home może też otworzyć pasek gry.",
   "menu.pad.bumper_yaw": "Odchylenie na LB i RB",
   "menu.pad.bumper_yaw.help": "W samolocie lub helikopterze LB i RB (L1 i R1) obracają maszynę, przytrzymany X (kwadrat) otwiera koło broni, a A (krzyżyk) strzela.",

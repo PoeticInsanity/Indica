@@ -256,7 +256,7 @@ pub(super) fn pad_menu_name(way: MenuOpen) -> String {
         MenuOpen::Auto => tr("menu.pad.open.auto"),
         MenuOpen::Guide => tr("menu.pad.open.guide"),
         MenuOpen::ViewMenu => match last_family() {
-            Family::PlayStation => "Create + Options".into(),
+            Family::PlayStation => format!("{} + Options", tr("menu.pad.create")),
             Family::Nintendo => "\u{2212} + +".into(),
             Family::Xbox => tr("menu.pad.open.view_menu"),
         },

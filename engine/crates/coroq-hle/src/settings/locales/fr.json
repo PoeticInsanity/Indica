@@ -166,6 +166,8 @@
   "menu.pad.open.auto": "Auto",
   "menu.pad.open.guide": "Touche PS / Home",
   "menu.pad.open.view_menu": "Affichage + Menu",
+  "menu.pad.view": "Affichage",
+  "menu.pad.create": "Créer",
   "menu.pad.open.help": "Maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s. Auto : la touche PS sur DualSense et DualShock 4, Affichage + Menu sur les autres manettes. PS / Home sur une manette Xbox : la Game Bar peut aussi s’ouvrir.",
   "menu.pad.bumper_yaw": "Lacet sur LB et RB",
   "menu.pad.bumper_yaw.help": "En avion ou en hélicoptère, LB et RB (L1 et R1) le font tourner, X (carré) maintenu ouvre la roue des armes et A (croix) tire.",

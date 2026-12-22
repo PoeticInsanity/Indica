@@ -166,6 +166,8 @@
   "menu.pad.open.auto": "Auto",
   "menu.pad.open.guide": "PS / Home button",
   "menu.pad.open.view_menu": "View + Menu",
+  "menu.pad.view": "View",
+  "menu.pad.create": "Create",
   "menu.pad.open.help": "Hold the PS or Home button 0.5 s, or View + Menu together 1 s. Auto: the PS button on DualSense and DualShock 4, View + Menu on other controllers. PS / Home on an Xbox controller: the Game Bar may open too.",
   "menu.pad.bumper_yaw": "Yaw on LB and RB",
   "menu.pad.bumper_yaw.help": "In a plane or a helicopter, LB and RB (L1 and R1) turn it, X (Square) held opens the weapon wheel and A (Cross) fires.",
