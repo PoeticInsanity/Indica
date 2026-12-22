@@ -82,6 +82,7 @@ internal sealed partial class Shell : Window {
         if (!demo) {
             Guard(MoveFormerFolders);
             Guard(CacheTidy);
+            Guard(delegate { DriverCacheNewKey(DriverCache.Folder); });
             Guard(StoreTidy);
             var outdated = Outdated(null);
             if (outdated.Count > 0) Guard(Persist);

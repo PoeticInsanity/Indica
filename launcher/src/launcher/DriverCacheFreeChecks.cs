@@ -50,8 +50,32 @@ internal sealed partial class Shell {
             need(log().Contains("Driver cache: 2 file(s) set aside before deleted, 2348 bytes (0 MB) given back"),"the start's bytes given back not said: " + log());
             shell.DriverCachePrune(folder);
             need(!there(held + ".old") && there(held) && foreign.All(there),"the file once held not deleted at the next start");
+
+            const string one = "00000000000000e1.nvph", two = "00000000000000e2.nvph";
+            var q = new Preferences { onboarded = true, language = "en" };
+            var keyed = new Shell(home,q,false);
+            string first = keyed.build.cache_digest;
+            need(first != null && q.driverCacheKey == first,"the first key met not recorded");
+            var game = new GameEntry { title = "Stand-in", path = Path.Combine(root,"stand-in.exe"), preload = true };
+            q.library.Add(game); q.driverCacheFiles = new List<string>{ one, two };
+            Action fill = () => { put(one,4096); put(two,2048); };
+            Func<string,int> start = key => { keyed.build.cache_digest = key; return keyed.DriverCacheNewKey(folder).Count; };
+            fill();
+            need(start(first) == 0 && there(one) && there(two),"the same key: the driver's files touched");
+            need(start("k2") == 2 && !there(one) && !there(two) && q.driverCacheKey == "k2" && there(held) && there(notDue),"another key: the driver's files not given back");
+            fill();
+            need(start("k2") == 0 && there(one) && there(two),"filled again by the preparation: deleted at the next start");
+            need(start(null) == 0 && there(one) && q.driverCacheKey == "k2","a version without a key: something deleted");
+            EnginePidsProbe = () => new[]{ 4242 };
+            need(start("k3") == 0 && there(one) && q.driverCacheKey == "k3","another key while an engine runs: its files deleted");
+            EnginePidsProbe = () => new int[0];
+            need(start("k3") == 0 && there(one),"a key met while an engine ran: the files deleted later, once filled again");
+            game.preload = false;
+            need(start("k4") == 0 && there(one) && q.driverCacheKey == "k4","no game prepared ahead: nothing would fill the files again, deleted");
+            game.preload = true; q.driverCacheKey = null;
+            need(start("k5") == 0 && there(one) && q.driverCacheKey == "k5","from a version without a key: the files deleted");
         } finally { DriverCache.DeleteProbe = null; EnginePidsProbe = null; }
-        Console.WriteLine("driverCacheFree: the driver's files deleted, the bytes given back said; renamed when Windows holds them, deleted at the next start; nothing else of the folder");
+        Console.WriteLine("driverCacheFree: the driver's files deleted, the bytes given back said; renamed when Windows holds them, deleted at the next start; given back once under a new key, when a preparation fills them again; nothing else of the folder");
     }
 }
 }

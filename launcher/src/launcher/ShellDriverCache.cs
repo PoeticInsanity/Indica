@@ -25,14 +25,25 @@ internal sealed partial class Shell {
         bool tiered = DriverCache.Tiered;
         long cap = DriverCache.Cap(hardware != null ? hardware.ram : null,tiered);
         bool capChanged = !tiered && prefs.driverCacheCap != cap;
-        bool keyChanged = tiered && CacheKey != null && prefs.driverCacheKey != null && prefs.driverCacheKey != CacheKey;
-        if ((EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any()) return done;
-        if (known.Count == 0) {
-            if (tiered && CacheKey != null && prefs.driverCacheKey != CacheKey) { prefs.driverCacheKey = CacheKey; Guard(Persist); }
-            return done;
-        }
+        if ((EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any() || known.Count == 0) return done;
         Func<string,long> size = n => DriverCache.SizeIn(folder,n);
-        var due = forced ? known.Where(n => size(n) > 0).ToList() : DriverCache.Due(known,size,cap,capChanged || keyChanged);
+        var due = forced ? known.Where(n => size(n) > 0).ToList() : DriverCache.Due(known,size,cap,capChanged);
+        bool all = FreeDriverCache(folder,due,forced ? ", by the player" : capChanged ? ", the cap changed to " + (cap >> 20) + " MB"
+            : ", over the threshold of " + (cap >> 20) + " MB",done);
+        if (all && prefs.driverCacheCap != cap) { prefs.driverCacheCap = cap; Guard(Persist); }
+        return done;
+    }
+    internal List<string> DriverCacheNewKey(string folder) {
+        var done = new List<string>();
+        if (demo || !DriverCache.Tiered || CacheKey == null || prefs.driverCacheKey == CacheKey) return done;
+        var known = prefs.driverCacheFiles ?? new List<string>();
+        bool filledAgain = prefs.driverCacheKey != null && prefs.library.Any(g => g.preload)
+            && !(EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any();
+        if (filledAgain) FreeDriverCache(folder,known.Where(n => DriverCache.SizeIn(folder,n) > 0).ToList(),", the engine's shader cache key changed",done);
+        prefs.driverCacheKey = CacheKey; Guard(Persist);
+        return done;
+    }
+    bool FreeDriverCache(string folder,List<string> due,string why,List<string> done) {
         bool all = true;
         long given = 0;
         foreach (string name in due) {
@@ -40,8 +51,6 @@ internal sealed partial class Shell {
             var freeing = DriverCache.Free(folder,name,line => Diagnostics.LauncherLog(home,line),out bytes,out aside);
             if (freeing == DriverCache.Freeing.None) { all = false; continue; }
             done.Add(name);
-            string why = forced ? ", by the player" : keyChanged ? ", the engine's shader cache key changed" : capChanged ? ", the cap changed to " + (cap >> 20) + " MB"
-                : ", over the threshold of " + (cap >> 20) + " MB";
             if (freeing == DriverCache.Freeing.Deleted) {
                 given += bytes;
                 Diagnostics.LauncherLog(home,"Driver cache: " + name + " (" + (bytes >> 20) + " MB, " + bytes + " bytes) deleted" + why);
@@ -53,9 +62,7 @@ internal sealed partial class Shell {
             Diagnostics.LauncherLog(home,"Driver cache: " + name + " renamed " + aside + why + ", deleted at the next start");
         }
         if (given > 0) Diagnostics.LauncherLog(home,"Driver cache: " + given + " bytes (" + (given >> 20) + " MB) given back");
-        if (all && prefs.driverCacheCap != cap) { prefs.driverCacheCap = cap; Guard(Persist); }
-        if (all && tiered && CacheKey != null && prefs.driverCacheKey != CacheKey) { prefs.driverCacheKey = CacheKey; Guard(Persist); }
-        return done;
+        return all;
     }
     internal void DriverCachePrune() { DriverCachePrune(DriverCache.Folder); }
     internal void DriverCachePrune(string folder) {
