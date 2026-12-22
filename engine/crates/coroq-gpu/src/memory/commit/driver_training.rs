@@ -20,6 +20,7 @@ const LOOK: Duration = Duration::from_secs(2);
 pub(super) enum Training {
     Driver,
     Asked,
+    OutOfWorld,
     Kept,
 }
 
@@ -32,6 +33,7 @@ fn training_of(value: Option<&str>) -> Training {
     match value.map(str::trim) {
         Some("1") => Training::Kept,
         Some(v) if v.eq_ignore_ascii_case("ask") => Training::Asked,
+        Some(v) if v.eq_ignore_ascii_case("menus") => Training::OutOfWorld,
         _ => Training::Driver,
     }
 }
@@ -42,13 +44,14 @@ enum Mode {
     Intrusive,
 }
 
-fn mode_for(training: Training, pressed: bool) -> Option<Mode> {
-    match training {
-        Training::Driver => None,
-        Training::Asked => Some(Mode::Allowed),
-        Training::Kept if pressed => Some(Mode::Allowed),
-        Training::Kept => Some(Mode::Intrusive),
-    }
+fn mode_for(training: Training, pressed: bool, world: bool) -> Option<Mode> {
+    let kept = match training {
+        Training::Driver => return None,
+        Training::Asked => false,
+        Training::OutOfWorld => !world,
+        Training::Kept => true,
+    };
+    Some(if kept && !pressed { Mode::Intrusive } else { Mode::Allowed })
 }
 
 fn ask(device: &ID3D12Device6, mode: Mode) -> windows::core::Result<bool> {
@@ -72,6 +75,7 @@ fn words(training: Training, wanting: u64, looks: u64) -> Option<String> {
     let way = match training {
         Training::Driver => return None,
         Training::Asked => "left to the driver",
+        Training::OutOfWorld => "kept on out of the world",
         Training::Kept => "kept on",
     };
     Some(format!("its tuning of the shaders in use {way}, it wanted more frames at {wanting} of {looks} looks"))
@@ -96,7 +100,8 @@ impl Watch {
             return;
         }
         self.pressed = driver_work::held(room, self.pressed);
-        let (Some(mode), Ok(device)) = (mode_for(training(), self.pressed), driver_work::device6()) else {
+        let mode = mode_for(training(), self.pressed, driver_work::world_now());
+        let (Some(mode), Ok(device)) = (mode, driver_work::device6()) else {
             return;
         };
         self.looked = Some(now);
@@ -163,16 +168,25 @@ mod tests {
         assert_eq!(training_of(Some("")), Training::Driver);
         assert_eq!(training_of(Some(" 1 ")), Training::Kept);
         assert_eq!(training_of(Some("Ask")), Training::Asked);
-        assert_eq!(mode_for(Training::Driver, false), None);
+        assert_eq!(training_of(Some("menus")), Training::OutOfWorld);
+        assert_eq!(mode_for(Training::Driver, false, false), None);
         assert!(words(Training::Driver, 0, 0).is_none());
     }
 
     #[test]
     fn a_short_commit_margin_gives_the_choice_back_to_the_driver() {
-        assert_eq!(mode_for(Training::Kept, false), Some(Mode::Intrusive));
-        assert_eq!(mode_for(Training::Kept, true), Some(Mode::Allowed));
-        assert_eq!(mode_for(Training::Asked, false), Some(Mode::Allowed));
-        assert_eq!(mode_for(Training::Asked, true), Some(Mode::Allowed));
+        for world in [false, true] {
+            assert_eq!(mode_for(Training::Kept, false, world), Some(Mode::Intrusive));
+            assert_eq!(mode_for(Training::Kept, true, world), Some(Mode::Allowed));
+            assert_eq!(mode_for(Training::OutOfWorld, true, world), Some(Mode::Allowed));
+            assert_eq!(mode_for(Training::Asked, false, world), Some(Mode::Allowed));
+        }
+    }
+
+    #[test]
+    fn the_world_keeps_the_driver_s_own_choice_when_only_the_menus_are_asked() {
+        assert_eq!(mode_for(Training::OutOfWorld, false, true), Some(Mode::Allowed));
+        assert_eq!(mode_for(Training::OutOfWorld, false, false), Some(Mode::Intrusive));
     }
 
     #[test]

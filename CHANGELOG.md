@@ -64,7 +64,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   watch the game's shaders while they run and make faster versions of them on the processor. NVIDIA's stops by itself
   where it fears for the frame rate. With this switch, Direct3D asks the driver to keep going until it has done, except
   when Windows is short of memory. The log says when the driver wants more frames for that and when it has enough.
-  `COROQ_DRIVER_TRAINING=ask` only asks it.
+  `COROQ_DRIVER_TRAINING=menus` lets it go on only in the menus and while the world loads; `=ask` only asks it.
 - **Diagnostics:** `COROQ_BENCH_SHOTS_BURST=16` keeps the sixteen rendered pictures that follow each picture taken by the
   benchmark, full size and without loss, in `shots/burst` of the run's folder, to look for what flickers in them. They
   are written once the flight is over. Off by default.

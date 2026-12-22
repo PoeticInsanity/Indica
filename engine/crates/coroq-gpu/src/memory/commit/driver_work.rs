@@ -214,7 +214,7 @@ fn refused_at_probe(code: i32) {
 
 const SETTLE: Duration = Duration::from_secs(5);
 
-fn world_now() -> bool {
+pub(super) fn world_now() -> bool {
     static SEEN: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     let drawn_for = crate::diag::capture::world_drawn_for();
