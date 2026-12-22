@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** A settings file held by another program, or damaged, no longer passes for a new one: your settings
   were replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept
   beside the new one.
+- **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
 
 ## [1.3.1] - 2026-12-22
 

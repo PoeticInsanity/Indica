@@ -206,7 +206,7 @@ longue, voir plus bas). Consentement : le joueur est interrogé dans Coroq.
 | `profile_apply_to_game` | Écrit un profil dans les paramètres propres du jeu après une sauvegarde. | tâche | oui |
 | `profile_restore_game` | Remet les paramètres d’avant le profil (dernière sauvegarde). | tâche | oui |
 | `prep_start` | Prépare les shaders d’un jeu (`essential` ou `complete`). | tâche | oui |
-| `bench_plan` | Le plan d’un benchmark sans le jouer : parties, combinaisons ignorées avec leur raison, minutes. Une combinaison que les paramètres de la base rendent impossible (`taa` à 0 avec DLSS ou FSR) est ignorée avec une raison qui nomme la valeur de la base et le `set` qui permet de la mesurer. | lecture | non |
+| `bench_plan` | Le plan d’un benchmark sans le jouer : parties, combinaisons ignorées avec leur raison, minutes. Une combinaison que les paramètres de la base rendent impossible (`taa` à 0 avec DLSS, FSR ou XeSS) est ignorée avec une raison qui nomme la valeur de la base et le `set` qui permet de la mesurer. | lecture | non |
 | `bench_start` | Lance un benchmark. | tâche | oui |
 | `job_status` | L’état d’une tâche, son étape, son code et sa raison, avec ses derniers événements. | lecture | non |
 | `job_wait` | Attend les prochains événements d’une tâche, 50 s au plus. | lecture | non |
