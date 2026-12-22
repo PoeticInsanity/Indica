@@ -436,11 +436,13 @@ pub(crate) unsafe fn interrupted(info: *const EXCEPTION_POINTERS) {
 
 unsafe fn early(info: *const EXCEPTION_POINTERS, said: &AtomicBool, why: &str) {
     let me = current_thread_id();
-    if EARLY_THREAD.load(Ordering::Acquire) == me || said.swap(true, Ordering::AcqRel) {
+    let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
+    let at = record.ExceptionAddress as usize;
+    let told = EARLY_THREAD.load(Ordering::Acquire) == me && EARLY_AT.load(Ordering::Acquire) == at;
+    if told || said.swap(true, Ordering::AcqRel) {
         return;
     }
-    let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
-    EARLY_AT.store(record.ExceptionAddress as usize, Ordering::Release);
+    EARLY_AT.store(at, Ordering::Release);
     EARLY_THREAD.store(me, Ordering::Release);
     let request = Request {
         cause: infer_cause(record, context),
