@@ -1129,7 +1129,7 @@
   "audioLatencyHint": "Niedrig reagiert schneller; Sicher vermeidet Knacken auf einem ausgelasteten PC.",
   "audioLow": "Niedrig",
   "audioSafe": "Sicher",
-  "percent": "{0} %",
+  "percent": "{0} %",
   "pair": "{0}: {1}",
   "audioPending": "Die aktuelle Engine liest diese Einstellungen, wendet sie aber noch nicht an: Sie wirken mit einer kommenden Engine-Version.",
   "fgDynamic": "Dynamisch",
