@@ -38,6 +38,7 @@ pub(crate) struct Named {
     pub pressure: Vec<u16>,
     pub yaw: [Vec<u16>; 2],
     pub fire: Vec<u16>,
+    pub cue: Vec<u16>,
     pub missing: Vec<&'static str>,
 }
 
@@ -71,12 +72,14 @@ impl Named {
         let pressure = each(names::PRESSURE);
         let yaw = names::YAW.map(&mut each);
         let fire = each(names::AIRCRAFT_FIRE);
+        let cue = each(names::CUE);
         Named {
             left,
             right,
             pressure,
             yaw,
             fire,
+            cue,
             missing,
         }
     }

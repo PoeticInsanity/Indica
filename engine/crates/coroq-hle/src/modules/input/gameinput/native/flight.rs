@@ -4,11 +4,11 @@
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use super::super::driving::{self, Title};
+use super::super::driving;
 use super::super::mouse::{gestures, title};
 use super::super::{A, B, DOWN, LEFT_SHOULDER, PADS, PadState, RIGHT_SHOULDER, X, YAW_LEFT, YAW_RIGHT};
 use super::translate::Named;
-use super::{PLACED, prepared, table, values};
+use super::{live, prepared, values};
 
 const YAW: u32 = YAW_LEFT | YAW_RIGHT;
 const BUMPERS: u32 = LEFT_SHOULDER | RIGHT_SHOULDER;
@@ -37,14 +37,7 @@ pub(super) fn values_of(named: &Named, actions: u32) -> Vec<(u16, f32)> {
 }
 
 fn answers(sides: &[Vec<u16>]) -> bool {
-    let (Some(placed), Some(prepared)) = (PLACED.get(), prepared()) else {
-        return false;
-    };
-    sides.iter().all(|side| {
-        side.iter().any(|&index| {
-            values::BANK.asked(index) && table::live(&Title, prepared.table.actions.at(index, &placed.layout), index, &placed.layout)
-        })
-    })
+    prepared().is_some_and(|p| sides.iter().all(|side| side.iter().any(|&index| values::BANK.asked(index) && live(&p, index))))
 }
 
 #[derive(Clone, Copy, Debug, Default)]

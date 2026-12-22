@@ -1078,6 +1078,9 @@ impl State {
         now: u64,
         events: &mut Vec<Event>,
     ) {
+        if let Some(Value::Pad(pad)) = &mut value {
+            *pad = native::cue::straight(*pad, native::cue::in_hand);
+        }
         let slot = &mut self.slots[index];
         if let Some(focus) = &mut self.focus {
             match &mut value {

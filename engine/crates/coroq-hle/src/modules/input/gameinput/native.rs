@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(crate) mod cue;
 pub(crate) mod flight;
 pub(crate) mod names;
 pub(crate) mod pressure;
@@ -46,6 +47,12 @@ static PREPARED: Mutex<Option<Arc<Prepared>>> = Mutex::new(None);
 
 fn prepared() -> Option<Arc<Prepared>> {
     PREPARED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+fn live(prepared: &Prepared, index: u16) -> bool {
+    PLACED
+        .get()
+        .is_some_and(|p| table::live(&Title, prepared.table.actions.at(index, &p.layout), index, &p.layout))
 }
 
 pub(crate) fn serving() -> bool {
@@ -273,6 +280,17 @@ pub(super) fn take(
     take_with(full, mouse, keys, keys_press, pad_pressed, flown, gauge_of(&profile))
 }
 
+fn console(full: &PadState, cue: bool) -> Console {
+    let stick = |x: f32, y: f32| if cue { [0.0; 2] } else { [x, y] };
+    Console {
+        buttons: full.buttons,
+        left_trigger: full.left_trigger,
+        right_trigger: full.right_trigger,
+        left: stick(full.left_x, full.left_y),
+        right: stick(full.right_x, full.right_y),
+    }
+}
+
 fn take_with(
     full: &PadState,
     mouse: &PadState,
@@ -328,22 +346,19 @@ fn take_with(
         pressure::show(&g);
         g.level
     };
+    let cue = !pad && cue::in_hand();
     if pad {
         values::BANK.publish(&flown);
     } else {
-        let console = Console {
-            buttons: full.buttons,
-            left_trigger: full.left_trigger,
-            right_trigger: full.right_trigger,
-            left: [full.left_x, full.left_y],
-            right: [full.right_x, full.right_y],
-        };
-        let mut given = translate::values(&prepared.table, &prepared.named, &console, level);
+        let mut given = translate::values(&prepared.table, &prepared.named, &console(full, cue), level);
         given.extend(flown);
         values::BANK.publish(&given);
     }
     if stalled() {
         values::BANK.tick();
+    }
+    if cue {
+        return Some(cue::sticks(full));
     }
     let lean = if context == Context::Vehicle && !pad {
         full.left_y
