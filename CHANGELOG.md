@@ -8,7 +8,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
+  one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
 
 ## [1.3.1] - 2026-12-22
 

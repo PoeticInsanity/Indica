@@ -4888,6 +4888,9 @@ internal static class Checks {
             case "set42Lock":
                 Set42Checks.Lock(root);
                 break;
+            case "settingsSync":
+                Shell.SettingsSyncChecks(root);
+                break;
             case "set42Window":
                 Shell.Set42WindowChecks(home);
                 break;
