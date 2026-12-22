@@ -71,7 +71,7 @@
   "failLocked": "{0} ist geöffnet: Schließen Sie es und versuchen Sie es erneut.",
   "anotherProgram": "Ein anderes Programm",
   "failStop": "Die Installation kann nicht fortgesetzt werden (Code {0}). Starten Sie Windows neu und versuchen Sie es erneut.",
-  "failPayload": "Dieses Setup ist beschädigt (Prüfsumme oder Signatur stimmt nicht). Laden Sie es erneut von coroq.app herunter.",
+  "failPayload": "Dieses Setup ist beschädigt. Laden Sie es erneut von coroq.app herunter.",
   "failStart": "Windows konnte die Installation nicht starten: {0}",
   "failNoPayload": "Diese Kopie von Coroq Setup dient nur zum Deinstallieren. Laden Sie Coroq Setup von coroq.app herunter.",
   "openLog": "Protokoll öffnen",

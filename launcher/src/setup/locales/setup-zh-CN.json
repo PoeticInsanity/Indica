@@ -71,7 +71,7 @@
   "failLocked": "{0} 已打开，请关闭后重试。",
   "anotherProgram": "其他程序",
   "failStop": "无法继续安装（代码 {0}）。请重启 Windows 后重试。",
-  "failPayload": "安装程序损坏（校验和或签名不符）。请从 coroq.app 重新下载。",
+  "failPayload": "安装程序已损坏。请从 coroq.app 重新下载。",
   "failStart": "Windows 无法启动安装：{0}",
   "failNoPayload": "此安装程序只能卸载。请从 coroq.app 下载 Coroq 安装程序。",
   "openLog": "打开日志",

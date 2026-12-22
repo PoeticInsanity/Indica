@@ -71,7 +71,7 @@
   "failLocked": "{0} è aperto: chiudilo, poi riprova.",
   "anotherProgram": "Un altro programma",
   "failStop": "L’installazione non può continuare (codice {0}). Riavvia Windows, poi riprova.",
-  "failPayload": "Questo programma di installazione è danneggiato (checksum o firma non corrispondono). Scaricalo di nuovo da coroq.app.",
+  "failPayload": "Questo programma di installazione è danneggiato. Scaricalo di nuovo da coroq.app.",
   "failStart": "Windows non è riuscito ad avviare l’installazione: {0}",
   "failNoPayload": "Questa copia di Coroq Setup serve solo a disinstallare. Scarica Coroq Setup da coroq.app.",
   "openLog": "Apri il registro",

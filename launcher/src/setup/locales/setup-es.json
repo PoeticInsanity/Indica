@@ -71,7 +71,7 @@
   "failLocked": "{0} está abierto: ciérralo y vuelve a intentarlo.",
   "anotherProgram": "Otro programa",
   "failStop": "La instalación no puede continuar (código {0}). Reinicia Windows y vuelve a intentarlo.",
-  "failPayload": "Este instalador está dañado (su suma de comprobación o su firma no coincide). Descárgalo de nuevo en coroq.app.",
+  "failPayload": "Este instalador está dañado. Descárgalo de nuevo en coroq.app.",
   "failStart": "Windows no pudo iniciar la instalación: {0}",
   "failNoPayload": "Esta copia de Coroq Setup solo sirve para desinstalar. Descarga Coroq Setup en coroq.app.",
   "openLog": "Abrir el registro",

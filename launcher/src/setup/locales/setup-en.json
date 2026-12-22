@@ -71,7 +71,7 @@
   "failLocked": "{0} is open: close it, then try again.",
   "anotherProgram": "Another program",
   "failStop": "The installation cannot continue (code {0}). Restart Windows, then try again.",
-  "failPayload": "This setup is damaged (its checksum or signature does not match). Download it again from coroq.app.",
+  "failPayload": "This copy of Setup is damaged. Download it again from coroq.app.",
   "failStart": "Windows could not start the installation: {0}",
   "failNoPayload": "This copy of Coroq Setup only uninstalls. Download Coroq Setup from coroq.app.",
   "openLog": "Open the log",

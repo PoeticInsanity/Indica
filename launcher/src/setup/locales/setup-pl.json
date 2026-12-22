@@ -71,7 +71,7 @@
   "failLocked": "Zamknij {0} i spróbuj ponownie.",
   "anotherProgram": "Inny program",
   "failStop": "Nie można kontynuować instalacji (kod {0}). Uruchom Windows ponownie i spróbuj jeszcze raz.",
-  "failPayload": "Uszkodzony instalator (niezgodna suma kontrolna lub podpis). Pobierz go ponownie z coroq.app.",
+  "failPayload": "Ten instalator jest uszkodzony. Pobierz go ponownie z coroq.app.",
   "failStart": "Windows nie uruchomił instalacji: {0}",
   "failNoPayload": "Ten instalator służy tylko do usuwania. Pobierz instalator z coroq.app.",
   "openLog": "Otwórz dziennik",
