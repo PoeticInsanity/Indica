@@ -60,6 +60,12 @@ internal sealed class SetupTarget {
         return new SetupTarget { AllUsers = all, Folder = folder, Existing = existing };
     }
 
+    internal static string Picked(string chosen) {
+        bool taken = Path.GetDirectoryName(chosen) != null && (String.Equals(Path.GetFileName(chosen.TrimEnd('\\')),"Coroq",StringComparison.OrdinalIgnoreCase) ||
+            ProductNames.Required.Any(name => File.Exists(Path.Combine(chosen,name))));
+        return taken ? chosen.TrimEnd('\\') : Path.Combine(chosen,"Coroq");
+    }
+
     internal static SetupTarget Select(bool all,string folder,Installed user,Installed machine) {
         var flags = new List<string> { all ? "/ALLUSERS" : "/CURRENTUSER" };
         if (folder != null) flags.Add("/DIR=" + folder);
