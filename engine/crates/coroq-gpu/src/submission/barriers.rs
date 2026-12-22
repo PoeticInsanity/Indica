@@ -10,6 +10,7 @@ use crate::host::HostList;
 use crate::host::vendor_profile::{self, Lever};
 
 pub(crate) mod card_copy;
+pub(crate) mod card_writes;
 pub(crate) mod coalesce;
 pub(crate) mod discard;
 pub(crate) mod stages;

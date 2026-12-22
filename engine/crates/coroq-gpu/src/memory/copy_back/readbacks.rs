@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 
 use crate::host::{Host, HostList};
 use crate::memory::shadow::Shadow;
+use crate::submission::barriers::card_writes;
 
 macro_rules! once {
     ($($arg:tt)*) => {{
@@ -507,7 +508,7 @@ pub(super) fn record(list: &ID3D12GraphicsCommandList, copies: &[Span]) {
         return;
     }
     unsafe {
-        list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() }]);
+        card_writes::finish(list, card_writes::Before::Copies);
         for c in copies {
             for &(from, to) in c.ranges.as_slice() {
                 list.CopyBufferRegion(&c.buffer, from as u64, &c.shadow.buffer, from as u64, (to - from) as u64);

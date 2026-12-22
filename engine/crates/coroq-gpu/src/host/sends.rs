@@ -4,6 +4,7 @@
 use super::*;
 use super::lists::Prelude;
 use super::submit::FINISHED;
+use crate::submission::barriers::card_writes;
 
 mod mip_plan;
 mod mip_slots;
@@ -120,6 +121,7 @@ pub(super) fn take_held() -> Vec<ID3D12CommandList> {
 pub(super) unsafe fn end_of_call(list: &ID3D12GraphicsCommandList, buffers: &[&ID3D12Resource]) {
     let barriers = end_of_call_barriers(buffers);
     unsafe { list.ResourceBarrier(&barriers) };
+    card_writes::finish(list, card_writes::Before::Anything);
 }
 
 fn end_of_call_barriers(buffers: &[&ID3D12Resource]) -> Vec<D3D12_RESOURCE_BARRIER> {
@@ -127,7 +129,6 @@ fn end_of_call_barriers(buffers: &[&ID3D12Resource]) -> Vec<D3D12_RESOURCE_BARRI
         .iter()
         .map(|b| transition(b, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON))
         .collect();
-    barriers.push(D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() });
     barriers.push(D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_ALIASING, ..Default::default() });
     barriers
 }
@@ -462,7 +463,7 @@ impl Host {
         let in_call = holding();
         let sent = unsafe {
             (|| -> windows::core::Result<()> {
-                list.ResourceBarrier(&[D3D12_RESOURCE_BARRIER { Type: D3D12_RESOURCE_BARRIER_TYPE_UAV, ..Default::default() }]);
+                card_writes::finish(&list, card_writes::Before::Copies);
                 for send in &owned {
                     list.CopyBufferRegion(&send.copy.buffer, send.dst_at, &send.upload, send.offset, send.len);
                 }
