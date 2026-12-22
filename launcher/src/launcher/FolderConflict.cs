@@ -78,8 +78,6 @@ internal sealed class FolderConflict {
                 (issue.Role == "cache" ? next.cache : next.data) != issue.Suggestion) throw failure;
             Files.Separate(issue.Suggestion,PlayerProfiles.Root(next));
             foreach (var game in next.library) FolderPath.Separate(issue.Suggestion,Installation.Select(game.path).Root);
-            if (!String.IsNullOrEmpty(next.executable) && Library.Find(next,next.executable) == null)
-                FolderPath.Separate(issue.Suggestion,Installation.Select(next.executable).Root);
             if (pass == 0 && !accept(issue,next.language)) return null;
         }
         try {
@@ -143,8 +141,6 @@ internal sealed class FolderConflict {
         next.Validate(home);
         if (next.profiles.Count != profiles || next.profile != active) throw new Problem("unsafePath") { FolderReason = "folderProfiles" };
         foreach (var game in next.library) Files.Separate(path,Installation.Select(game.path).Root);
-        if (!String.IsNullOrEmpty(next.executable) && Library.Find(next,next.executable) == null)
-            Files.Separate(path,Installation.Select(next.executable).Root);
         const uint addFile = 2, addSubdirectory = 4, readAttributes = 0x80, shareRead = 1, openExisting = 3;
         const uint directory = 0x02000000, openReparse = 0x00200000;
         var held = CreateFileW(path,addFile | addSubdirectory | readAttributes,shareRead,IntPtr.Zero,openExisting,

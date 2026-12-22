@@ -162,21 +162,13 @@ internal static class GameFolder {
             && !Recognized(g.path)).ToList();
     }
 
-    internal static bool Migrate(Preferences p) {
-        if (String.IsNullOrEmpty(p.executable) || Library.Find(p,p.executable) != null) return false;
+    internal static bool Adopt(Preferences p,GameEntry entry) {
         Installation game;
-        try { game = Installation.Select(p.executable); }
-        catch (Exception e) {
-            if (!Expected(e)) throw;
-            p.executable = null;
-            return true;
-        }
-        if (Library.Find(p,game.Image) == null && p.library.Count < Library.Limit) {
-            var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, preload = p.preload, console = p.console };
-            try { entry.title = GamePackage.Read(game.Root).Title; } catch (Exception e) { if (!Expected(e)) throw; }
-            p.library.Add(entry);
-        }
-        p.executable = game.Image;
+        try { game = Installation.Select(entry.path); }
+        catch (Exception e) { if (Expected(e)) return false; throw; }
+        if (Library.Find(p,game.Image) != null) return false;
+        entry.path = game.Image;
+        try { entry.title = GamePackage.Read(game.Root).Title; } catch (Exception e) { if (!Expected(e)) throw; }
         return true;
     }
     internal static bool Tidy(Preferences p) {
@@ -190,7 +182,6 @@ internal static class GameFolder {
             if (known == null) continue;
             foreach (var g in ghosts.Where(g => g != known && !Recognized(g.path))) {
                 p.library.Remove(g);
-                if (Files.Names.Equals(p.executable,g.path)) p.executable = known.path;
                 removed = true;
             }
         }

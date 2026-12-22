@@ -25,7 +25,6 @@ internal static class DiagnosticChecks {
         var app = Path.Combine(root,"application");
         var dest = Path.Combine(root,"exports");
         p.data = Path.Combine(profile,"data"); p.cache = Path.Combine(profile,"cache");
-        p.executable = Path.Combine(profile,"private-install","private.exe");
         var empty = new Hardware();
         string system = DiagnosticSystem.Describe(p,empty,new Product.Receipt(),new Locale("en"),false,privacy);
         var first = Diagnostics.Write(home,p,app,dest,system,privacy,4096);

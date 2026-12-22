@@ -8,13 +8,13 @@ using System.Linq;
 namespace Coroq {
 internal static class OldSettingsChecks {
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("oldSettings: " + what); }
-    static readonly string[] Gone = {"whilePlaying","benchSave","warmRate","monitor","customProfile","profileValues"}, GoneFromGames = {"profile","profileValues","monitor","lastProfile"};
+    static readonly string[] Gone = {"whilePlaying","benchSave","warmRate","monitor","customProfile","profileValues","executable"}, GoneFromGames = {"profile","profileValues","monitor","lastProfile"};
 
     static Preferences Sample(string root) {
         var p = new Preferences { language = "fr", recent = 12, days = 30, theme = "dark", console = "series-s", channel = "preview", sort = "time", prepRate = 4.5, warmMode = "gentle",
             prepLevel = "essential", updateChecks = false, onboarded = true, agentGames = 3, stayOpenWhilePlaying = true, streamBudget = 4500, streamPicked = true,
-            cache = Path.Combine(root,"store","cache"), data = Path.Combine(root,"store","data"), executable = Path.Combine(root,"one","title.exe") };
-        p.library.Add(new GameEntry { path = p.executable, title = "One", added = 5, lastPlayed = 7, playSeconds = 600, shaders = "ready", pipelines = 4210, prepared = 4210, console = "series-s", fullLeft = 12, fullChecked = true });
+            cache = Path.Combine(root,"store","cache"), data = Path.Combine(root,"store","data") };
+        p.library.Add(new GameEntry { path = Path.Combine(root,"one","title.exe"), title = "One", added = 5, lastPlayed = 7, playSeconds = 600, shaders = "ready", pipelines = 4210, prepared = 4210, console = "series-s", fullLeft = 12, fullChecked = true });
         p.library.Add(new GameEntry { path = Path.Combine(root,"two","title.exe"), title = "Two", shaders = "needed", prepPaused = true, preload = false });
         return p;
     }
@@ -24,8 +24,8 @@ internal static class OldSettingsChecks {
     internal static void Run(string root) {
         string clean = Files.Json.Serialize(Sample(root));
         Need(!Gone.Any(Doc(clean).ContainsKey) && !Games(Doc(clean)).Any(g => GoneFromGames.Any(g.ContainsKey)),"a removed setting is still written");
-        var usual = new object[]{ "minimize","own",3.5,true,true,new Dictionary<string,object> { {"COROQ_WIDE_THREADS",6} } };
-        var odd = new object[]{ "later",17,"fast","yes",new object[]{ 1 },"none" };
+        var usual = new object[]{ "minimize","own",3.5,true,true,new Dictionary<string,object> { {"COROQ_WIDE_THREADS",6} },Path.Combine(root,"one","title.exe") };
+        var odd = new object[]{ "later",17,"fast","yes",new object[]{ 1 },"none",new object[]{ 3 } };
         var games = new object[]{ "custom",new Dictionary<string,object> { {"COROQ_CARD_BUFFERS_MB",512} },true,"automatic" };
         var oddGames = new object[]{ "neon",new object[]{ 1,2 },"maybe",42 };
         int n = 0;
@@ -48,7 +48,22 @@ internal static class OldSettingsChecks {
             Need(!Gone.Any(now.ContainsKey) && !Games(now).Any(g => GoneFromGames.Any(g.ContainsKey)),at + ": still in the file");
             Need(Files.Json.Serialize(Preferences.Load(home)) == Files.Json.Serialize(read),at + ": read again");
         }
-        Console.WriteLine("oldSettings: a settings file of an earlier version keeps its games and every setting that is read, loses the " + (Gone.Length + GoneFromGames.Length) + " that were not, whatever they held");
+        string install = Directory.CreateDirectory(Path.Combine(root,"title","Content")).FullName, exe = Path.Combine(install,"title.exe");
+        File.WriteAllText(Path.Combine(install,GameFolder.Manifest),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllBytes(exe,new byte[0]);
+        foreach (int schema in new[]{ 1,2 }) foreach (string single in new[]{ exe,Path.Combine(root,"gone","title.exe"),null }) {
+            string home = Directory.CreateDirectory(Path.Combine(root,"one-" + ++n)).FullName, file = Path.Combine(home,"settings"), at = "one game, schema " + schema + ", " + (single ?? "none");
+            var old = Doc(clean);
+            old.Remove("library"); old["schema_version"] = schema; old["executable"] = single;
+            File.WriteAllText(file,Files.Json.Serialize(old));
+            var read = Preferences.Load(home);
+            Need(read.library.Count == (single == exe ? 1 : 0) && (single != exe || Files.Names.Equals(read.library[0].path,exe)),at + ": " + read.library.Count + " in the library");
+            Need(schema == 2 || !Doc(File.ReadAllText(file)).ContainsKey("executable"),at + ": still in the file");
+            Need(Preferences.Load(home).library.Count == read.library.Count,at + ": read again");
+        }
+        Need(Library.LastFolder(new List<GameEntry>()) == null,"a folder without a game");
+        Need(Library.LastFolder(new[]{ new GameEntry { path = @"D:\A\a.exe", added = 9, lastPlayed = 3 }, new GameEntry { path = @"D:\B\b.exe", added = 2, lastPlayed = 12 }, new GameEntry { path = @"D:\C\c.exe", added = 11 } }) == @"D:\B","the folder of the game used last");
+        Console.WriteLine("oldSettings: a settings file of an earlier version keeps its games and every setting that is read, loses the " + (Gone.Length + GoneFromGames.Length) + " that were not, whatever they held; the one game of the first versions goes into the library");
     }
 }
 }

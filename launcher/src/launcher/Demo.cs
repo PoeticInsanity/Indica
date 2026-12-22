@@ -82,7 +82,6 @@ internal static partial class Demo {
             Game("Paper Comets",27,72,"needed",1260,"series-x"),
             Game("Glass Meridian",-1,0,"never",0,"series-x"),
         };
-        p.executable = p.library[0].path;
         p.mods = new List<string> { "loose-files.dll", "free-camera.dll" };
         p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Coroq\hooks\frame-counter.dll" };
     }

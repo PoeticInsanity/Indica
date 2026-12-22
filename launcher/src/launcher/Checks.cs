@@ -785,8 +785,8 @@ internal static class Checks {
         File.WriteAllText(config,manifest("Readable  Name"));
         Check(GamePackage.Read(install).Title == "Readable Name");
 
-        p.executable = exe;
-        Check(Coroq.Library.Migrate(p) && p.library.Count == 1 && !Coroq.Library.Migrate(p));
+        Coroq.Library.Adopt(p,exe); Coroq.Library.Adopt(p,exe);
+        Check(p.library.Count == 1 && !Coroq.Library.Migrate(p) && Coroq.Library.LastFolder(p.library) == Path.GetDirectoryName(exe));
         var first = p.library[0];
         first.title = "Élan Vital"; first.lastPlayed = new DateTime(2026,11,1,0,0,0,DateTimeKind.Utc).Ticks; first.playSeconds = 60;
         var second = new GameEntry { path = Path.Combine(root,"other.exe"), title = "alpha", added = 5, playSeconds = 7200 };

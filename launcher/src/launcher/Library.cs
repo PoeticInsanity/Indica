@@ -94,10 +94,17 @@ internal static class Library {
     }
     internal static bool Migrate(Preferences p) {
         if (p.library == null) p.library = new List<GameEntry>();
-        if (GameFolder.Enabled) return GameFolder.Migrate(p) | GameFolder.Tidy(p);
-        if (String.IsNullOrEmpty(p.executable) || Find(p,p.executable) != null) return false;
-        p.library.Add(new GameEntry { path = p.executable, added = DateTime.UtcNow.Ticks, preload = p.preload, console = p.console });
-        return true;
+        return GameFolder.Enabled && GameFolder.Tidy(p);
+    }
+    internal static void Adopt(Preferences p,string single) {
+        if (p.library == null) p.library = new List<GameEntry>();
+        if (String.IsNullOrEmpty(single) || p.library.Contains(null) || Find(p,single) != null || p.library.Count >= Limit) return;
+        var entry = new GameEntry { path = single, added = DateTime.UtcNow.Ticks, preload = p.preload, console = p.console };
+        if (!GameFolder.Enabled || GameFolder.Adopt(p,entry)) p.library.Add(entry);
+    }
+    internal static string LastFolder(IEnumerable<GameEntry> games) {
+        var last = games.OrderByDescending(g => Math.Max(g.lastPlayed,g.added)).FirstOrDefault();
+        return last == null ? null : Path.GetDirectoryName(last.path);
     }
     internal static List<GameEntry> View(IEnumerable<GameEntry> games,string sort,string query,CultureInfo culture) {
         var found = games.Where(g => Matches(g.Title,query,culture));

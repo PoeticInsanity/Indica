@@ -149,7 +149,7 @@ internal sealed partial class Shell {
     string PickerStart() {
         try {
             if (!String.IsNullOrEmpty(setupPicked)) return Directory.Exists(setupPicked) ? setupPicked : Path.GetDirectoryName(setupPicked);
-            if (!String.IsNullOrEmpty(prefs.executable)) return Path.GetDirectoryName(prefs.executable);
+            return Library.LastFolder(prefs.library);
         } catch (ArgumentException) {}
         return null;
     }
@@ -168,7 +168,7 @@ internal sealed partial class Shell {
         setupPicked = path;
         try {
             var g = AddGame(path);
-            setupGame = g; setupError = null; prefs.executable = g.path; Persist();
+            setupGame = g; setupError = null; Persist();
         } catch (Exception ex) {
             if (ex is OutOfMemoryException) throw;
             setupGame = null; setupError = locale.Error(ex);

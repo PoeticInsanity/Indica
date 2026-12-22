@@ -264,7 +264,6 @@ internal sealed class Installation {
 internal sealed class Preferences {
     public int schema_version { get; set; }
     public string language { get; set; }
-    public string executable { get; set; }
     public string cache { get; set; }
     public string data { get; set; }
     public bool preload { get; set; }
@@ -432,6 +431,8 @@ internal sealed class Preferences {
         prefs.cache = KelvaroqImport.Repoint(prefs.cache,Product.Local,Product.Roaming);
         prefs.data = KelvaroqImport.Repoint(prefs.data,Product.Local,Product.Roaming);
         foreach (var profile in prefs.profiles ?? new List<PlayerProfile>()) if (profile != null) profile.folder = KelvaroqImport.Repoint(profile.folder,Product.Local,Product.Roaming);
+        object single;
+        if (props.TryGetValue("executable",out single)) Library.Adopt(prefs,single as string);
         if (!props.ContainsKey("sessionLog")) prefs.sessionLog = true;
         if (!props.ContainsKey("nvProfile")) prefs.nvProfile = true;
         if (!props.ContainsKey("nvGlobalCache")) prefs.nvGlobalCache = true;

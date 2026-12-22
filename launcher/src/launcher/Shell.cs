@@ -1112,7 +1112,7 @@ internal sealed partial class Shell : Window {
             catch (Exception ex) { if (ex is OutOfMemoryException) throw; errors.Add(Path.GetFileName(path.TrimEnd('\\')) + " · " + locale.Error(ex)); }
         }
         added = GameFolder.Enabled ? gamesTaken : prefs.library.Count - before;
-        if (added > 0 || libraryTidied) { if (last != null) prefs.executable = last.path; Persist(); }
+        if (added > 0 || libraryTidied) Persist();
         query = ""; page = "library"; Draw();
         if (added > 0) Toast(T("added",added),added == 1 && last != null ? last.Title : null,"success");
         else if (last != null) Toast(T("alreadyAdded"),last.Title,"info");
@@ -1149,14 +1149,14 @@ internal sealed partial class Shell : Window {
     void AddExeDialog(string start) {
         if (demo) return;
         var d = new OpenFileDialog { Filter = T("execFilter") + " (*.exe)|*.exe", CheckFileExists = true, Title = T("chooseExe"), Multiselect = true };
-        if (start == null && !String.IsNullOrEmpty(prefs.executable) && File.Exists(prefs.executable)) start = Path.GetDirectoryName(prefs.executable);
+        if (start == null) start = Library.LastFolder(prefs.library);
         if (start != null && Directory.Exists(start)) d.InitialDirectory = start;
         if (d.ShowDialog(this) == true) AddGames(d.FileNames);
     }
     internal void OpenArgument(string path) {
         if (page == "setup") LeaveSetup();
         Guard(delegate {
-            var entry = AddGame(path); prefs.executable = entry.path; Persist();
+            var entry = AddGame(path); Persist();
             current = entry; page = "details"; Draw(); Launch(entry);
         });
     }
@@ -1164,7 +1164,6 @@ internal sealed partial class Shell : Window {
         if (demo || working || g == warmGame) return;
         Ask(T("removeGame"),T("confirmRemove",g.Title),T("removeGame"),delegate {
             prefs.library.Remove(g); warmQueue.Remove(g);
-            if (Files.Names.Equals(prefs.executable,g.path)) prefs.executable = Library.Recent(prefs.library) == null ? null : Library.Recent(prefs.library).path;
             Persist(); page = "library"; Draw();
         },true);
     }
@@ -1279,7 +1278,7 @@ internal sealed partial class Shell : Window {
         DateTime shown = relaunchGame == g && relaunchFrom.HasValue && relaunchAt.HasValue && started - relaunchAt.Value < SessionEnd.RelaunchWithin ? relaunchFrom.Value : started;
         relaunchFrom = null; relaunchAt = null; relaunchGame = null;
         g.lastPlayed = started.Ticks;
-        prefs.executable = g.path; Persist();
+        Persist();
         current = g;
         sessionConsole = launchConsole == "series-s" ? "series-s" : "series-x";
         if (run == null && cliGraphics == null) TakeLaunched(titleHome); else launchedNext = null;

@@ -54,13 +54,11 @@ internal sealed partial class Shell {
             art.Remove(was); copyIssues.Remove(was);
             existing.path = game.Image;
             try { existing.title = GamePackage.Read(game.Root).Title; } catch (Problem) {}
-            if (Files.Names.Equals(prefs.executable,was)) prefs.executable = existing.path;
             gamesTaken++; libraryTidied = true;
         }
         foreach (var g in stale.Where(x => x != existing && x != warmGame && GameFolder.Unused(x))) {
             prefs.library.Remove(g); warmQueue.Remove(g);
             art.Remove(g.path); copyIssues.Remove(g.path);
-            if (Files.Names.Equals(prefs.executable,g.path)) prefs.executable = existing != null ? existing.path : null;
             libraryTidied = true;
         }
         return existing;

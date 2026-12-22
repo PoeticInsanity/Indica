@@ -54,7 +54,7 @@ internal sealed class DiagnosticPrivacy {
             console = known(GameEntry.Consoles,g.console), shaders = known(GameEntry.ShaderStates,g.shaders), g.preload,
             g.prepared, g.pipelines, g.fullChecked, g.fullLeft }).ToList();
         return Files.Json.Serialize(new { p.schema_version, language = Locale.Codes.Contains(p.language) ? p.language : "system",
-            executable = Folder(p.executable), cache = Folder(p.cache), data = Folder(p.data),
+            cache = Folder(p.cache), data = Folder(p.data),
             p.preload, prepLevel = p.prepLevel == null ? null : known(PrepLevels,p.prepLevel), p.recent, p.days,
             theme = known(Preferences.Themes,p.theme), console = known(GameEntry.Consoles,p.console),
             channel = known(Preferences.Channels,p.channel), p.sessionLog, games });

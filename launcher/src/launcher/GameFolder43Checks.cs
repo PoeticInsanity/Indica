@@ -66,14 +66,14 @@ internal sealed partial class Shell {
                 bool on = mode == "1";
                 string at = " (" + GameFolder.Switch + "=" + mode + ")";
                 foreach (string stale in new[]{looseExe,gone}) {
-                    var p = new Preferences { executable = stale };
-                    bool changed = Coroq.Library.Migrate(p);
-                    if (on) need(changed && p.library.Count == 0 && p.executable == null,"a stale executable of earlier settings made an entry: " + stale + at);
-                    else need(changed && p.library.Count == 1 && p.library[0].Title == "stand_in_master","test.42 made its entry, named after the executable" + at);
+                    var p = new Preferences();
+                    Coroq.Library.Adopt(p,stale);
+                    if (on) need(p.library.Count == 0,"a stale executable of earlier settings made an entry: " + stale + at);
+                    else need(p.library.Count == 1 && p.library[0].Title == "stand_in_master","test.42 made its entry, named after the executable" + at);
                 }
-                var q = new Preferences { executable = exe };
-                need(Coroq.Library.Migrate(q) && q.library.Count == 1 && Files.Names.Equals(q.library[0].path,exe) && !Coroq.Library.Migrate(q),
-                    "a recognized executable of earlier settings, once" + at);
+                var q = new Preferences();
+                Coroq.Library.Adopt(q,exe); Coroq.Library.Adopt(q,exe);
+                need(q.library.Count == 1 && Files.Names.Equals(q.library[0].path,exe),"a recognized executable of earlier settings, once" + at);
                 need(q.library[0].Title == (on ? "Stand In Game" : "stand_in_master"),"its title: " + q.library[0].Title + at);
                 var r = new Preferences();
                 var known = new GameEntry { path = exe, title = "Stand In Game" };
