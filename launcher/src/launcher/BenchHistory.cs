@@ -13,7 +13,7 @@ internal sealed class BenchRecord {
     internal string Folder, Status, Failure, FailureCause, Launcher;
     internal DateTime At;
     internal bool TooFewIntervals;
-    internal double? Fps, P95, P99, Worst, Driver, Background, Low1;
+    internal double? Fps, P95, P99, Worst, Driver, Background, Low1, Low01, Displayed, Generated;
     internal double? Duration, Load, PassTime, Exit;
     internal int? Over100;
     internal bool Warm;
@@ -21,13 +21,14 @@ internal sealed class BenchRecord {
     internal double?[] Zones = new double?[Benchmark.ZoneCount(Benchmark.Builtin)];
     internal string Route;
     internal Dictionary<string,object> Settings;
-    internal string Series;
+    internal string Series, Sweep;
     internal int Round, Rounds;
     internal bool Configs;
     internal BenchEnv Environment;
     internal string Note;
     internal bool PrepIncomplete;
     internal bool Complete { get { return Status == "complete" && Fps.HasValue; } }
+    internal bool Generating { get { return Displayed.HasValue && Generated.HasValue && Generated.Value >= 1; } }
     internal string Outcome { get { return Complete ? "complete" : Failure == "crashed" ? "crash" : "interrupted"; } }
     internal string Version { get { return Setting("launcher") ?? Launcher ?? Setting("engine"); } }
     internal string Fingerprint { get { return BenchHistory.Fingerprint(Settings,Warm); } }
@@ -35,7 +36,7 @@ internal sealed class BenchRecord {
 }
 
 internal static class BenchHistory {
-    internal static readonly string[] Compared = { "console", "resolution", "upscaler", "upscaler_mode", "frame_generation", "frame_multiplier", "ray_tracing", "reflex",
+    internal static readonly string[] Compared = { "console", "resolution", "upscaler", "upscaler_mode", "render_scale", "neural_rendering", "frame_generation", "frame_multiplier", "ray_tracing", "reflex",
         "frame_rate_cap", "pure", "save", "save_sha256", "gpu", "gpu_driver", "zones", "route" };
     internal const double WarmNoise = 1.0, ColdNoise = 3.0;
 
@@ -65,6 +66,7 @@ internal static class BenchHistory {
                     }
                     continue;
                 }
+                if (IsSweep(dir)) { list.AddRange(Steps(dir)); continue; }
                 if (Benchmark.IsSeries(dir)) {
                     var saved = Benchmark.ReadJson(Path.Combine(dir,"results.json"));
                     if (upgrade && saved == null && File.Exists(Path.Combine(dir,"scenario.jsonl")))
@@ -84,8 +86,21 @@ internal static class BenchHistory {
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
         return list.OrderByDescending(r => r.At).ToList();
     }
-    internal static readonly string[] Shown = { "launcher", "engine", "console", "resolution", "upscaler", "upscaler_mode", "frame_generation", "frame_multiplier",
-        "ray_tracing", "reflex", "frame_rate_cap", "pure", "save", "save_sha256", "warmup_pass", "route", "zones", "gpu", "gpu_driver" };
+    static bool IsSweep(string dir) { return File.Exists(Path.Combine(dir,CliBench.SweepFile)) || File.Exists(Path.Combine(dir,CliResults.MatrixFile)); }
+    static List<BenchRecord> Steps(string dir) {
+        var saved = Benchmark.ReadJson(Path.Combine(dir,CliBench.SweepFile));
+        var steps = new List<BenchRecord>();
+        for (int k = 1; k <= AgentPolicy.MostGames; k++) {
+            var one = Read(Path.Combine(dir,"step-" + k.ToString(CultureInfo.InvariantCulture)));
+            if (one == null) continue;
+            one.Series = Path.GetFileName(dir); one.Sweep = saved.Get("setting") as string ?? ""; one.Round = k;
+            steps.Add(one);
+        }
+        foreach (var one in steps) one.Rounds = steps.Count;
+        return steps;
+    }
+    internal static readonly string[] Shown = { "launcher", "engine", "console", "resolution", "upscaler", "upscaler_mode", "render_scale", "neural_rendering", "frame_generation",
+        "frame_multiplier", "ray_tracing", "reflex", "frame_rate_cap", "pure", "save", "save_sha256", "warmup_pass", "route", "zones", "gpu", "gpu_driver" };
     internal static List<string> AllDifferences(BenchRecord a,BenchRecord b) {
         var order = Shown.ToList(); order.Insert(order.IndexOf("frame_generation") + 1,"frame_generator");
         var keys = order.Where(k => k == "frame_generator" ? !SameGenerator(a,b) : a.Setting(k) != b.Setting(k)).ToList();
@@ -148,6 +163,8 @@ internal static class BenchHistory {
             var over = Real(summary,"frames_over_100ms"); r.Over100 = over.HasValue ? (int?)(int)over.Value : null;
             r.TooFewIntervals = RunMetrics.Enabled && Real(summary,"samples") < 100;
             r.Low1 = r.TooFewIntervals ? null : Real(summary,"low_1pct_fps");
+            r.Low01 = r.TooFewIntervals ? null : Real(summary,"low_0_1pct_fps");
+            r.Displayed = Real(summary,"displayed_fps"); r.Generated = Real(summary,"generated_fps");
         }
         var timing = doc.ContainsKey("timing") ? doc["timing"] as Dictionary<string,object> : null;
         r.Duration = Real(timing,"duration_seconds"); r.Load = Real(timing,"load_seconds"); r.PassTime = Real(timing,"pass_seconds"); r.Exit = Real(timing,"exit_seconds");
