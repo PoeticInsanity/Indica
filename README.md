@@ -105,6 +105,12 @@ Coroq keeps its settings, logs and reports in `%APPDATA%\Coroq`.
 
 ## Build from source
 
+```bash
+git clone --single-branch --branch main https://github.com/EternalEXE/coroq.git
+```
+
+The `downloads` branch holds the archives of the releases, which weigh more than everything else: this leaves it out.
+
 ### Tools
 
 - **Windows 10 or 11, x64.**
