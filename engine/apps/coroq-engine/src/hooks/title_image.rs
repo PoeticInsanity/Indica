@@ -77,6 +77,48 @@ pub(super) fn with_pages(end: usize, pages: &[std::ops::Range<usize>]) -> usize 
     base
 }
 
+pub(super) struct Roomy {
+    start: *mut u8,
+    len: usize,
+}
+
+pub(super) fn roomy(len: usize) -> Roomy {
+    use windows_sys::Win32::System::Memory::{
+        MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_NOACCESS, PAGE_READWRITE, VirtualAlloc, VirtualFree,
+    };
+    const ROOM: usize = 0x2000_0000;
+    for _ in 0..64 {
+        let hole = unsafe { VirtualAlloc(std::ptr::null(), len + 2 * ROOM, MEM_RESERVE, PAGE_NOACCESS) };
+        assert!(!hole.is_null());
+        assert_ne!(unsafe { VirtualFree(hole, 0, MEM_RELEASE) }, 0);
+        let start = unsafe { VirtualAlloc(hole.wrapping_byte_add(ROOM), len, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
+        if !start.is_null() {
+            return Roomy { start: start.cast(), len };
+        }
+    }
+    panic!("no place with free room around it");
+}
+
+impl std::ops::Deref for Roomy {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        unsafe { std::slice::from_raw_parts(self.start, self.len) }
+    }
+}
+
+impl std::ops::DerefMut for Roomy {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        unsafe { std::slice::from_raw_parts_mut(self.start, self.len) }
+    }
+}
+
+impl Drop for Roomy {
+    fn drop(&mut self) {
+        use windows_sys::Win32::System::Memory::{MEM_RELEASE, VirtualFree};
+        unsafe { VirtualFree(self.start.cast(), 0, MEM_RELEASE) };
+    }
+}
+
 pub(super) fn write(at: usize, bytes: &[u8]) {
     unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len()) };
 }

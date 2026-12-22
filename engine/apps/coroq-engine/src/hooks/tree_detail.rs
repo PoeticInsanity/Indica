@@ -316,12 +316,13 @@ pub(crate) fn install(blake3_hex: &str, base: usize) {
 
 #[cfg(test)]
 mod tests {
+    use super::super::title_image::{Roomy, roomy};
     use super::*;
 
     const IMAGE_BYTES: usize = 0x767_7000;
 
     struct Title {
-        image: Vec<u8>,
+        image: Roomy,
         rows: Vec<u8>,
         object: Vec<u8>,
         mesh: Vec<u8>,
@@ -335,7 +336,7 @@ mod tests {
 
     impl Title {
         fn blank() -> Self {
-            Self { image: vec![0; IMAGE_BYTES], rows: vec![0; 4 * ROW_SIZE], object: vec![0; 0x200], mesh: vec![0; 0x100] }
+            Self { image: roomy(IMAGE_BYTES), rows: vec![0; 4 * ROW_SIZE], object: vec![0; 0x200], mesh: vec![0; 0x100] }
         }
 
         fn with_code() -> Self {

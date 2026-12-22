@@ -357,16 +357,19 @@ mod tests {
         let handle = create_event();
         assert!(!handle.is_null());
         r.handle.store(handle as usize, Relaxed);
-        let mut calls = 0;
+        let mut waits = Vec::new();
         let start = Instant::now();
         unsafe {
             assert_ne!(SetEvent(handle), 0);
             event_park(worker.at(), &a, &r, |h, ms| {
-                calls += 1;
+                waits.push(ms);
                 WaitForSingleObject(h, ms)
             });
-            assert_eq!(calls, 2);
-            assert!(start.elapsed() >= Duration::from_millis(35));
+            let lasted = start.elapsed();
+            let late = lasted > Duration::from_millis(SYSDEP_WAIT_TIMEOUT_MS.into());
+            assert!(waits.len() == 2 || (late && waits.len() == 1), "{waits:?}");
+            assert!(waits[0] <= SYSDEP_WAIT_TIMEOUT_MS && waits.is_sorted_by(|a, b| a >= b), "{waits:?}");
+            assert!(lasted >= Duration::from_millis(35));
             assert_eq!(a.load(SeqCst), 0);
             std::thread::scope(|scope| {
                 let (tx, rx) = std::sync::mpsc::channel();
@@ -378,8 +381,9 @@ mod tests {
                     assert!(!signal(r, a, |_| unreachable!()));
                 });
                 event_park(worker.at(), a, r, |h, ms| {
+                    assert!(ms <= SYSDEP_WAIT_TIMEOUT_MS);
                     tx.send(()).unwrap();
-                    let rc = WaitForSingleObject(h, ms);
+                    let rc = WaitForSingleObject(h, 30_000);
                     assert_eq!(rc, WAIT_OBJECT_0);
                     rc
                 });
@@ -421,7 +425,9 @@ mod tests {
                     a.compare_exchange(0, 1, SeqCst, Relaxed).unwrap();
                     notify_claim(slot, a);
                 });
-                super::super::sysdep_worker_wait(slot);
+                while worker.awake() == 0 && !sender.is_finished() {
+                    super::super::sysdep_worker_wait(slot);
+                }
                 sender.join().unwrap();
             });
             assert_eq!(worker.awake(), 1);

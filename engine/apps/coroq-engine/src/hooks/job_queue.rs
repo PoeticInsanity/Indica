@@ -196,14 +196,18 @@ mod tests {
     #[test]
     fn a_thread_sleeps_while_the_one_before_it_is_held_and_goes_on_when_it_opens() {
         let opened = AtomicU16::new(6);
+        let (tell, told) = std::sync::mpsc::channel();
+        let sleeps = move |waited| {
+            let _ = tell.send(waited);
+        };
         std::thread::scope(|s| {
-            let waiter = s.spawn(|| open_in_turn(&opened, 7, 8, STUCK_FROM, |_| {}));
-            std::thread::sleep(Duration::from_millis(60));
+            let waiter = s.spawn(|| open_in_turn(&opened, 7, 8, Duration::from_millis(20), sleeps));
+            let so_far = told.recv_timeout(Duration::from_secs(20)).expect("it sleeps");
             assert!(!waiter.is_finished());
             assert_eq!(opened.load(Ordering::SeqCst), 6);
             assert_eq!(open_in_turn(&opened, 6, 7, STUCK_FROM, |_| {}), None);
             let waited = waiter.join().expect("the waiter").expect("it slept");
-            assert!(waited >= Duration::from_millis(20) && waited < Duration::from_secs(20), "{waited:?}");
+            assert!(so_far >= Duration::from_millis(20) && waited >= so_far, "{so_far:?}, {waited:?}");
         });
         assert_eq!(opened.load(Ordering::SeqCst), 8);
     }
