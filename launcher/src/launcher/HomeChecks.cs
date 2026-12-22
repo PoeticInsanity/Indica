@@ -69,14 +69,15 @@ internal sealed partial class Shell {
                     problems.AddRange(PageFaults(shell,at));
                 }
                 if (size != PageSizes[0]) continue;
-                foreach (var fact in new[]{ Tuple.Create("factSave","saves"),Tuple.Create("factPlayed","performance"),Tuple.Create("factBench","performance") }) {
+                foreach (var fact in new[]{ Tuple.Create("factSave","saves"),Tuple.Create("factPlayed","sessions"),Tuple.Create("homeLastSession","sessions"),Tuple.Create("factBench","runs") }) {
                     shell.Restate("game");
                     Below<Button>(shell.tabBody).First(b => NameOf(b).StartsWith(shell.T(fact.Item1),StringComparison.Ordinal)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                    seen++; if (shell.detailsTab != fact.Item2) problems.Add(lang + ": " + fact.Item1 + " opens " + shell.detailsTab);
+                    string place = shell.detailsTab == "performance" ? shell.perfAt.View : shell.detailsTab;
+                    seen++; if (place != fact.Item2) problems.Add(lang + ": " + fact.Item1 + " opens " + place);
                 }
             }
         if (problems.Count > 0) throw new InvalidOperationException("gamePage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
-        Console.WriteLine("gamePage: " + seen + " checks: shaders first, four facts that open their tab, two panes, the last screenshots; nothing cut from 960 x 520 to 3440 x 1440");
+        Console.WriteLine("gamePage: " + seen + " checks: shaders first, four facts that open their place, two panes, the last screenshots; nothing cut from 960 x 520 to 3440 x 1440");
     }
 
     internal static void LibraryPageChecks(string home) {

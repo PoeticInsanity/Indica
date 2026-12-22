@@ -123,7 +123,7 @@ internal sealed partial class Shell {
     FrameworkElement FactRow(GameEntry g,HomeFacts facts) {
         var list = new List<Fact>();
         var sessions = demo ? g.lastPlayed > 0 ? DemoSessions() : new List<PastSession>() : SessionHistory.Enabled ? SessionHistory.Read(TitleFolder(g)) : new List<PastSession>();
-        Action times = delegate { OpenTab(g,"performance"); };
+        Action times = delegate { OpenPerformance(g,"sessions"); };
         if (g.playSeconds > 0) {
             int recent = sessions.Count(s => s.Started.HasValue && Now - s.Started.Value < TimeSpan.FromDays(14));
             list.Add(new Fact { Label = T("factPlayed"), Parts = Figures(Played(g.playSeconds)), Note = recent == 0 ? null : recent == 1 ? T("factSession") : T("factSessions",recent), Act = times });
@@ -137,7 +137,7 @@ internal sealed partial class Shell {
                 Note = facts.Progress.HasValue || !facts.SaveAt.HasValue ? at : Cap(Moment(facts.SaveAt.Value)), Act = delegate { OpenTab(g,"saves"); } });
         }
         if (facts.Bench != null) list.Add(new Fact { Label = T("factBench"), Parts = new[]{ facts.Bench.Fps.Value.ToString("0.0",locale.Culture), T("factFps") },
-            Note = facts.Bench.Low1.HasValue ? T("factLow",facts.Bench.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = times });
+            Note = facts.Bench.Low1.HasValue ? T("factLow",facts.Bench.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = delegate { OpenPerformance(g,"runs"); } });
         if (list.Count == 0) return null;
         var row = (Panel)Facts(list.ToArray());
         while (row.Children.Count < 4) row.Children.Add(new Border());
