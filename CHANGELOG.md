@@ -21,7 +21,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   while playing, and `COROQ_SECOND_LOD_BIAS` still has the last word.
 - **Picture:** Full-resolution reflections, off by default, under Advanced ray tracing in F10 and in the launcher.
   The game traces reflections at half the render size; this traces them at the full size. They are sharper, for four times
-  the work, so the frame rate drops. It applies at the next start, on Series X only (`COROQ_RT_SPECULAR_FULL=1`).
+  the work, so the frame rate drops. It applies at the next start, on Series X with ray tracing on
+  (`COROQ_RT_SPECULAR_FULL=1`). At render sizes above 1080p their work is done in parts, since a card takes no more than
+  65,535 groups at once (`COROQ_INDIRECT_SPLIT_UHD=0`).
 - **Launcher:** After a stop in the NVIDIA driver with frame generation off, the window says what helps: update the
   driver, then, if it happens again, Developer Mode in Windows, which lets the engine hold back the driver's background
   compilation during play. A button opens Windows' page; Coroq never turns the mode on. The crash report now gives the
@@ -37,8 +39,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** An update downloads only the files that changed. Beside its whole archive, a release may offer a small one
   for each of the last versions; from 1.2.9 to 1.3.0, it would have been 26 MB instead of 445. The launcher takes it when
   `SHA256SUMS.txt` names it for the installed version and every file it leaves out is intact on this PC, and the whole
-  archive in any other case (`COROQ_SMALL_UPDATES=0`). Launchers up to 1.3.0 always take the whole archive, so the first
-  update to gain from it is the one that follows this version.
+  archive in any other case (`COROQ_SMALL_UPDATES=0`). A server that is busy or silent is asked again at the next check
+  before the whole archive is taken. Launchers up to 1.3.0 always take the whole archive, so the first update to gain
+  from it is the one that follows this version.
 - **Launcher:** In French, one word for one thing: a setting is a "paramètre", as in Windows and in the game, and a
   time spent in a game a "partie", in the launcher, F10, Setup, the command line and the guides. "Réglage" and
   "session" stood beside them, sometimes on the same page.
@@ -82,10 +85,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what is around them.
 - **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that
   was gone while its count was not. The answer is now no ground, as with no contact; `COROQ_ENTITY_FAULT=1` ends the run
-  as before.
+  as before, here and in the reads that 1.3.0 answered.
 - **Engine and performance:** The game ended its own run when it emptied its navigation data, on a change of content,
   while one object of it was still loading or in use. The object stays in memory and the others go
-  (`COROQ_REGISTRY_RELEASE=0`).
+  (`COROQ_REGISTRY_RELEASE=0`, which also turns off the correction below and the one of 1.3.0 for unloads).
 - **Engine and performance:** Content loaded again after an unload that had met an object still in use lacked the files
   which that unload had removed. What stayed open is unloaded again, at once and before the next load, and the title
   then opens the content with all its files (`COROQ_CONTENT_RELOAD=0`).
@@ -122,6 +125,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   queue, an unknown port and a null result, as the console does.
 - **Diagnostics:** With Reflex on Auto, the log said that the graphics card was 0% busy when the driver had given no
   reading. It now says that the load is unavailable.
+- **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
+  The launcher now says that Windows did not let it read or write a file, and no longer downloads by itself an archive
+  that was taken away twice; the button still does.
 - **Launcher:** Reports kept a part of IPv6 addresses written in short, or all of them (`2001:db8::42`, `::1`,
   `fe80::1%12`). Every form is now masked, and times and names of modules stay readable.
 - **Game (saves):** A save that the game sent while it was closing, or that an antivirus held for more than 5 s, could
