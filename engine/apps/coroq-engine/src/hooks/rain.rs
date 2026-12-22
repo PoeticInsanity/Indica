@@ -330,6 +330,21 @@ struct Patch {
     particles: Option<(u32, u32)>,
 }
 
+impl Patch {
+    fn sky_alone(self) -> Option<Patch> {
+        let borrowed = self.atmosphere.0 != self.atmosphere.1;
+        borrowed.then_some(Patch { replacement: self.original, particles: None, ..self })
+    }
+
+    fn without_the_sky_of(self, wanted: &[Option<Patch>; 2]) -> Patch {
+        let same = wanted.iter().flatten().any(|w| (w.index, w.kind, w.atmosphere) == (self.index, self.kind, self.atmosphere));
+        let mine = self.atmosphere.1;
+        if same { Patch { atmosphere: (mine, mine), ..self } } else { self }
+    }
+}
+
+type Weathers = [Option<(usize, u32)>; 2];
+
 impl Types {
     fn checked_with(table: usize, count: u32, cache: &mut MappedCache) -> Option<Self> {
         let count = count as usize;
@@ -393,6 +408,7 @@ impl Types {
         &self,
         index: usize,
         old: &[Option<Patch>; 2],
+        own_sky: &Weathers,
         cache: &mut MappedCache,
     ) -> Option<(f32, Option<Patch>)> {
         let current = self.preset(index)?;
@@ -420,7 +436,8 @@ impl Types {
         if amount <= 0.0 {
             return None;
         }
-        let atmosphere = (ours.map_or(sky, |p| p.atmosphere.0), self.atmosphere(base)?);
+        let sky = ours.map_or(sky, |p| p.atmosphere.0);
+        let atmosphere = (sky, if own_sky.contains(&Some((index, kind))) { sky } else { self.atmosphere(base)? });
         let borrowed = replacement != original;
         let particles = if borrowed {
             own_particles.or_else(|| storm_particles_for(kind, particles).map(|want| (particles, want)))
@@ -444,13 +461,14 @@ impl Types {
         &self,
         blend: Blend,
         old: &[Option<Patch>; 2],
+        own_sky: &Weathers,
         cache: &mut MappedCache,
     ) -> Option<Plan> {
-        let (prev, a) = self.sample(usize::try_from(blend.prev).ok()?, old, cache)?;
+        let (prev, a) = self.sample(usize::try_from(blend.prev).ok()?, old, own_sky, cache)?;
         let (next, b) = if blend.next == -1 || blend.next == blend.prev {
             (prev, None)
         } else {
-            self.sample(usize::try_from(blend.next).ok()?, old, cache)?
+            self.sample(usize::try_from(blend.next).ok()?, old, own_sky, cache)?
         };
         let amount = blend_rain(prev, blend.next, next, sanitize_interp(blend.interp));
         if amount <= 0.0 {
@@ -536,6 +554,24 @@ struct Blend {
     interp: f32,
 }
 
+const SEEN_SHARE: f32 = 0.02;
+
+impl Blend {
+    fn shows(self, index: usize) -> bool {
+        let next = if self.next < 0 || self.next == self.prev { 0.0 } else { sanitize_interp(self.interp) };
+        [(self.prev, 1.0 - next), (self.next, next)]
+            .into_iter()
+            .any(|(slot, share)| usize::try_from(slot) == Ok(index) && share > SEEN_SHARE)
+    }
+
+    fn shown(self, types: Types, cache: &mut MappedCache) -> Weathers {
+        [self.prev, self.next].map(|slot| {
+            let index = usize::try_from(slot).ok().filter(|&index| self.shows(index))?;
+            Some((index, types.kind(index, cache)?))
+        })
+    }
+}
+
 struct Plan {
     patches: [Option<Patch>; 2],
     intensity: f32,
@@ -545,6 +581,8 @@ struct Plan {
 struct State {
     table: Option<Types>,
     patches: [Option<Patch>; 2],
+    own_sky: Weathers,
+    rained: bool,
     fx: Option<(u32, u32)>,
     logged_active: Option<(i32, i32, u8)>,
     last_roots: (usize, usize),
@@ -558,24 +596,55 @@ impl State {
         }
     }
 
-    fn update(&mut self, types: Option<Types>, blend: Option<Blend>, fx: &AtomicU32) {
+    fn take_table(&mut self, types: Option<Types>, fx: &AtomicU32) -> Option<Types> {
         let Some(types) = types else {
             self.release_fx(fx);
-            return;
+            return None;
         };
         if self.table.is_some_and(|old| old.table != types.table) {
             self.release_fx(fx);
             self.patches = [None; 2];
+            (self.own_sky, self.rained) = ([None; 2], false);
         }
         self.table = Some(types);
-        let plan = blend.and_then(|b| types.plan(b, &self.patches, &mut self.mapped_cache));
+        Some(types)
+    }
+
+    fn hold(&mut self, types: Option<Types>, blend: Blend, fx: &AtomicU32) {
+        let Some(types) = self.take_table(types, fx) else { return };
+        self.release_fx(fx);
+        let kept = self.patches.map(|p| p.filter(|p| blend.shows(p.index)).and_then(Patch::sky_alone));
+        if self.rained {
+            let borrowed = |&(index, kind): &(usize, u32)| kept.iter().flatten().any(|p| (p.index, p.kind) == (index, kind));
+            self.own_sky = blend.shown(types, &mut self.mapped_cache).map(|w| w.filter(|w| !borrowed(w)));
+        }
+        self.place(types, kept, fx);
+    }
+
+    fn update(&mut self, types: Option<Types>, blend: Option<Blend>, fx: &AtomicU32) {
+        let Some(types) = self.take_table(types, fx) else { return };
+        let shown = blend.map_or([None; 2], |b| b.shown(types, &mut self.mapped_cache));
+        self.own_sky = self.own_sky.map(|w| w.filter(|w| shown.contains(&Some(*w))));
+        self.rained = blend.is_some();
+        let plan = blend.and_then(|b| types.plan(b, &self.patches, &self.own_sky, &mut self.mapped_cache));
         let wanted = plan.as_ref().map_or([None; 2], |p| p.patches);
+        if !self.place(types, wanted, fx) {
+            return;
+        }
+        let Some(plan) = plan else {
+            self.release_fx(fx);
+            return;
+        };
+        self.drive_fx(plan.intensity, fx);
+    }
+
+    fn place(&mut self, types: Types, wanted: [Option<Patch>; 2], fx: &AtomicU32) -> bool {
         let mut kept_unresolved = [None; 2];
         let mut unresolved_n = 0usize;
         for &patch in self.patches.iter().flatten() {
             if !wanted.contains(&Some(patch)) {
                 if patch.index < types.count {
-                    types.restore(patch, &mut self.mapped_cache);
+                    types.restore(patch.without_the_sky_of(&wanted), &mut self.mapped_cache);
                 } else if unresolved_n < kept_unresolved.len() {
                     kept_unresolved[unresolved_n] = Some(patch);
                     unresolved_n += 1;
@@ -590,7 +659,7 @@ impl State {
             }
             self.patches = kept_unresolved;
             self.release_fx(fx);
-            return;
+            return false;
         }
         for (i, change) in wanted.iter().enumerate() {
             let Some(patch) = *change else { continue };
@@ -602,13 +671,13 @@ impl State {
             }
             self.patches = [None; 2];
             self.release_fx(fx);
-            return;
+            return false;
         }
         self.patches = wanted;
-        let Some(plan) = plan else {
-            self.release_fx(fx);
-            return;
-        };
+        true
+    }
+
+    fn drive_fx(&mut self, intensity: f32, fx: &AtomicU32) {
         let now = fx.load(Ordering::Relaxed);
         let owned = self.fx.filter(|&(_, mine)| mine == now);
         if owned.is_none() {
@@ -619,7 +688,7 @@ impl State {
             }
         }
         let original = owned.map_or(now, |(saved, _)| saved);
-        let mine = plan.intensity.to_bits();
+        let mine = intensity.to_bits();
         if self.fx == Some((original, mine)) && now == mine {
             return;
         }
@@ -641,6 +710,8 @@ static SITE: OnceLock<Site> = OnceLock::new();
 static STATE: Mutex<State> = Mutex::new(State {
     table: None,
     patches: [None; 2],
+    own_sky: [None; 2],
+    rained: false,
     fx: None,
     logged_active: None,
     last_roots: (0, 0),
@@ -739,7 +810,7 @@ pub(crate) unsafe fn tick() {
 }
 
 unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
-    if !enabled && state.fx.is_none() && state.patches == [None; 2] {
+    if !enabled && state.fx.is_none() && state.patches == [None; 2] && !state.rained {
         return;
     }
     unsafe {
@@ -756,9 +827,12 @@ unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
             &mut state.mapped_cache,
         );
         let mission = site.mission_or_cutscene_with(&mut state.mapped_cache);
-        let blend = (enabled && !mission).then(|| site.active_blend());
+        let blend = enabled.then(|| site.active_blend());
         let fx = AtomicU32::from_ptr((base + RAIN_FX_OVERRIDE) as *mut u32);
-        state.update(types, blend, fx);
+        match blend {
+            Some(blend) if mission => state.hold(types, blend, fx),
+            _ => state.update(types, blend, fx),
+        }
         let active_key = state.fx.map(|(_, mine)| {
             let b = blend.unwrap_or(Blend {
                 prev: -1,
@@ -789,7 +863,8 @@ unsafe fn tick_at(site: &Site, state: &mut State, enabled: bool) {
                 } else {
                     "dry_or_external"
                 };
-                tracing::info!(reason, "rain fix: released");
+                let sky_kept = state.patches.iter().any(Option::is_some);
+                tracing::info!(reason, sky_kept, "rain fix: released");
             }
         }
     }
@@ -1094,6 +1169,95 @@ mod tests {
         state.update(Some(types), None, &world.fx);
         assert_eq!(types.atmosphere(18), Some(BASE_SKY));
         assert_eq!(types.preset(18), dry);
+    }
+
+    #[test]
+    fn a_mission_stops_the_rain_at_once_and_keeps_the_sky_until_its_weather_leaves() {
+        let world = World::new();
+        world.kind.store(THUNDER, Ordering::Relaxed);
+        let types = world.init();
+        let dry = Some(world.dry.as_ptr() as usize);
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        set_word(types, 17, TYPE_PARTICLES, NO_PARTICLES);
+        let mut state = State::default();
+        for _ in 0..2 {
+            state.update(Some(types), Some(WET), &world.fx);
+            assert_eq!((types.preset(17), types.atmosphere(17)), (types.preset(10), Some(0)));
+            assert_eq!((types.particles(17), world.intensity()), (Some(STORM_PARTICLES), 0.75));
+            for _ in 0..2 {
+                state.hold(Some(types), WET, &world.fx);
+                assert_eq!((types.preset(17), types.atmosphere(17)), (dry, Some(0)));
+                assert_eq!((types.particles(17), world.intensity()), (Some(NO_PARTICLES), -1.0));
+            }
+        }
+        for (interp, sky) in [(0.5, 0), (0.97, 0), (0.99, OWN_SKY)] {
+            state.hold(Some(types), Blend { prev: 17, next: 0, interp }, &world.fx);
+            assert_eq!(types.atmosphere(17), Some(sky), "{interp}");
+        }
+        assert_eq!(state.patches, [None; 2]);
+    }
+
+    #[test]
+    fn turning_the_rain_off_during_a_mission_gives_the_sky_back_at_once() {
+        let world = World::new();
+        let types = world.init();
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(WET), &world.fx);
+        state.hold(Some(types), WET, &world.fx);
+        state.update(Some(types), None, &world.fx);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+    }
+
+    #[test]
+    fn a_weather_that_came_during_a_mission_rains_under_its_own_sky_until_it_leaves() {
+        let world = World::new();
+        let types = world.init();
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let mut state = State::default();
+        state.update(Some(types), Some(DRY), &world.fx);
+        state.hold(Some(types), WET, &world.fx);
+        assert_eq!((state.patches, types.atmosphere(17)), ([None; 2], Some(OWN_SKY)));
+        for blend in [WET, WET, Blend { next: 0, interp: 0.5, ..WET }] {
+            state.update(Some(types), Some(blend), &world.fx);
+            assert_eq!((types.preset(17), types.atmosphere(17)), (types.preset(8), Some(OWN_SKY)));
+        }
+        state.hold(Some(types), WET, &world.fx);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!((types.atmosphere(17), world.intensity()), (Some(OWN_SKY), 0.75));
+        state.update(Some(types), Some(DRY), &world.fx);
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+    }
+
+    #[test]
+    fn the_sky_is_borrowed_after_a_mission_while_its_weather_hardly_shows_or_when_nothing_was_seen_before() {
+        let world = World::new();
+        let types = world.init();
+        set_word(types, 17, TYPE_ATMOSPHERE, OWN_SKY);
+        let coming = |interp| Blend { prev: 0, next: 17, interp };
+        let mut state = State::default();
+        state.update(Some(types), Some(DRY), &world.fx);
+        state.hold(Some(types), coming(0.01), &world.fx);
+        state.update(Some(types), Some(coming(0.015)), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+        state.update(Some(types), None, &world.fx);
+        let mut state = State::default();
+        state.hold(Some(types), WET, &world.fx);
+        assert_eq!(types.atmosphere(17), Some(OWN_SKY));
+        state.update(Some(types), Some(WET), &world.fx);
+        assert_eq!(types.atmosphere(17), Some(0));
+    }
+
+    #[test]
+    fn a_weather_shows_from_two_hundredths_of_the_blend() {
+        let blend = |prev, next, interp| Blend { prev, next, interp };
+        assert!(blend(17, 18, 0.5).shows(17) && blend(17, 18, 0.5).shows(18) && !blend(17, 18, 0.5).shows(0));
+        assert!(!blend(17, 18, 0.01).shows(18) && !blend(17, 18, 0.99).shows(17));
+        assert!(blend(17, -1, 1.0).shows(17) && blend(17, 17, 1.0).shows(17) && blend(17, 18, f32::NAN).shows(17));
+        assert!(!blend(-1, -1, 0.0).shows(0));
     }
 
     #[test]
@@ -1404,6 +1568,8 @@ mod tests {
 
         mission.store(1, Ordering::Relaxed);
         assert!(site.mission_or_cutscene());
+        state.hold(Some(types), site.active_blend(), &world.fx);
+        assert_eq!((state.patches, world.intensity()), ([None; 2], -1.0));
         mission.store(0, Ordering::Relaxed);
         assert!(!site.mission_or_cutscene());
 
