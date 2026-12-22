@@ -32,11 +32,11 @@ internal sealed partial class Shell : Window {
     Hardware hardware;
     Locale locale;
     Palette pal;
-    bool dark, working, drawOwed;
+    bool dark, working, beside, drawOwed;
     bool playing, stoppedByPlayer;
     DateTime playStarted;
     GameEntry playGame;
-    bool Locked { get { return working && !playing; } }
+    bool Locked { get { return beside || working && !playing; } }
     void WhilePlaying(FrameworkElement e) {
         if (!playing || e == null) return;
         e.IsEnabled = false; e.ToolTip = T("whilePlaying"); ToolTipService.SetShowOnDisabled(e,true);
@@ -145,7 +145,7 @@ internal sealed partial class Shell : Window {
         };
         Closing += (s,e) => {
             if (StopForClose()) { e.Cancel = true; return; }
-            e.Cancel = working;
+            e.Cancel = working || beside;
             if (!e.Cancel && !SettingsSaved.IsCompleted) {
                 e.Cancel = true;
                 SettingsSaved.ContinueWith(t => Dispatcher.BeginInvoke(new Action(Close)),TaskScheduler.Default);
@@ -734,6 +734,7 @@ internal sealed partial class Shell : Window {
         var games2 = new DockPanel { Margin = new Thickness(12,18,6,6), Height = 26 };
         var add = Btn("",AddGamesDialog,"IconStyle",Icons.Of("plus")); add.MinHeight = 26; add.MinWidth = 26;
         add.ToolTip = T("addGames") + "  Ctrl+O"; AutomationProperties.SetName(add,T("addGames")); add.IsEnabled = !demo || Motion.Still;
+        WhilePlaying(add);
         tourTargets["add"] = add;
         DockPanel.SetDock(add,Dock.Right); games2.Children.Add(add);
         games2.Children.Add(Words(T("railGames"),12.5,20,P("Faint"),500));
@@ -896,13 +897,13 @@ internal sealed partial class Shell : Window {
             SearchEscape(); e.Handled = true; return;
         }
         if (shortcut == "search") { OpenSearch(); e.Handled = true; }
-        else if (shortcut == "add" && !working) { Guard(AddGamesDialog); e.Handled = true; }
+        else if (shortcut == "add" && !Locked) { Guard(AddGamesDialog); e.Handled = true; }
         else if (shortcut == "play" && !working && !(Keyboard.FocusedElement is Button && page == "library")) {
             var g = page == "details" ? current : page == "library" && prefs.library.Count > 0 ? Featured : null;
             if (g != null) { Guard(delegate { PlayPressed(g); }); e.Handled = true; }
         }
         else if (shortcut == "section" && SearchablePage) { NextSection((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); e.Handled = true; }
-        else if (ctrl && shortcut.StartsWith("page:",StringComparison.Ordinal) && !working) { Go(shortcut.Substring(5)); e.Handled = true; }
+        else if (ctrl && shortcut.StartsWith("page:",StringComparison.Ordinal) && !Locked) { Go(shortcut.Substring(5)); e.Handled = true; }
         else if (e.Key == Key.Escape) {
             if (search.IsKeyboardFocused && search.Text.Length > 0) { search.Text = ""; e.Handled = true; }
             else if (search.IsKeyboardFocused) { LeaveSearch(); e.Handled = true; }
@@ -980,18 +981,24 @@ internal sealed partial class Shell : Window {
         Motion.To(fill,ScaleTransform.ScaleXProperty,Math.Max(0,Math.Min(1,fraction)),Motion.Still ? 0 : 500);
         return track;
     }
-    async void Work(Func<Task> action,string message,Action after = null,Action finished = null,string success = null,bool session = false) {
-        if (working) return;
-        working = true; if (!session) SetBusy(true,message);
+    bool RefusedWhilePlaying() {
+        if (playing) Toast(T("whilePlaying"),null,"info");
+        return playing;
+    }
+    async void Work(Func<Task> action,string message,Action after = null,Action finished = null,string success = null,bool session = false,bool duringGame = false) {
+        bool side = duringGame && playing && working;
+        if (side ? beside : working || beside && !session) { RefusedWhilePlaying(); return; }
+        if (side) beside = true; else working = true;
+        if (!session) SetBusy(true,message);
         string failure = null;
         try { await action(); }
         catch (Exception ex) { failure = locale.Error(ex); if (session && Diagnostics.Enabled) Diagnostics.LauncherLog(home,SessionFailure(ex)); }
         finally {
-            working = false;
+            if (side) beside = false; else working = false;
             if (after != null) try { after(); } catch (Exception ex) { if (failure == null) failure = locale.Error(ex); }
-            SetBusy(false,null);
+            if (side || !beside) SetBusy(false,null);
         }
-        if (drawOwed) Draw(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
+        if (drawOwed && !Locked) Draw(); else KeepFocus(delegate { RenderPage(false); RefreshRail(); });
         if (failure != null) Toast(T("failedTitle"),failure,"error");
         else if (success != null || message != null) Say(success ?? T("done"));
         if (finished != null) Guard(finished);

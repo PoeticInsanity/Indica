@@ -67,7 +67,7 @@ internal sealed partial class Shell {
     }
 
     void AddGamesDialog() {
-        if (working || Adding) return;
+        if (RefusedWhilePlaying() || working || Adding) return;
         if (page == "setup") { SetupPickFolder(); return; }
         addSheet = OpenSheet(T("addGames"));
         var zone = DropZone(140); zone.Margin = new Thickness(0,20,0,0); addSheet.Body.Children.Add(zone);
@@ -152,7 +152,7 @@ internal sealed partial class Shell {
         else if (refused.Count > 1) Toast(T("notAdded"),String.Join("\n",refused.Take(3).Select(r => Path.GetFileName(r.Key.TrimEnd('\\')) + "\n" + r.Value)),"error");
     }
     async void FindGames() {
-        if (demo || working) return;
+        if (demo || RefusedWhilePlaying() || working) return;
         var sheet = Adding ? addSheet : null;
         var known = prefs.library.Select(g => g.path).ToList();
         List<string> found = null;

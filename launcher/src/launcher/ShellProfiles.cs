@@ -101,7 +101,7 @@ internal sealed partial class Shell {
             Work(() => QueueSettings(delegate {
                 var made = PlayerProfiles.Create(prefs,home,chosen,PlayerProfiles.Player,null,preset,DateTime.UtcNow);
                 if (use) PlayerProfiles.Switch(prefs,home,made.id,BuildId,EngineRuns,DateTime.UtcNow);
-            }),T("busy"),null,null,T(use ? "profileSwitched" : "profileMade",chosen));
+            }),T("busy"),null,null,T(use ? "profileSwitched" : "profileMade",chosen),duringGame: !use);
         },"Primary");
         sheet.Foot(Btn(T("cancel"),sheet.Close,"Ghost"),create);
     }
@@ -114,7 +114,7 @@ internal sealed partial class Shell {
             if (chosen == null) throw new Problem("profileNameEmpty");
             if (!demo && PlayerProfiles.Taken(prefs,chosen,line.Id)) throw new Problem("profileNameTaken",chosen);
             sheet.Close();
-            if (!demo && chosen != line.Name) Work(() => QueueSettings(() => PlayerProfiles.Rename(prefs,home,line.Id,chosen)),null);
+            if (!demo && chosen != line.Name) Work(() => QueueSettings(() => PlayerProfiles.Rename(prefs,home,line.Id,chosen)),null,duringGame: true);
         },"Primary"));
     }
     void DeleteProfile(ProfileLine line) {

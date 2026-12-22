@@ -63,7 +63,7 @@ internal sealed partial class Shell {
         var save = new SaveFileDialog { Filter = "PNG (*.png)|*.png", DefaultExt = ".png", Title = T("photoExport").TrimEnd('…'), FileName = PhonePhotos.ExportName(photo,0) };
         if (save.ShowDialog(this) != true) return;
         string target = save.FileName;
-        Work(() => Task.Run(() => PhonePhotos.Export(PhonePhotos.Read(photo,0),target)),T("busy"),null,null,T("photoExported"));
+        Work(() => Task.Run(() => PhonePhotos.Export(PhonePhotos.Read(photo,0),target)),T("busy"),null,null,T("photoExported"),duringGame: true);
     }
     void ExportPhotos() {
         if (demo) return;
@@ -80,7 +80,7 @@ internal sealed partial class Shell {
                 try { PhonePhotos.ExportPng(PhonePhotos.Read(photo,0),Path.Combine(folder,name)); }
                 catch (InvalidDataException) {}
             }
-        }),T("busy"),null,null,T("photosExported"));
+        }),T("busy"),null,null,T("photosExported"),duringGame: true);
     }
 }
 }

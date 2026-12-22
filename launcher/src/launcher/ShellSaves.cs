@@ -239,7 +239,7 @@ internal sealed partial class Shell {
         string data = prefs.ActiveData, stamp = DateTime.Today.ToString("yyyyMMdd");
         string target = AskZip(T("export"),(slots.Count == 1 ? Path.GetFileName(slots[0].Name) : "Coroq") + "-" + stamp);
         if (target == null) return;
-        Work(() => Task.Run(() => SaveFiles.Export(slots,data,target)),T("busy"),null,null,slots.Count == 1 ? T("saveExportedOne",slots[0].Label) : T("saveExportedMany",slots.Count));
+        Work(() => Task.Run(() => SaveFiles.Export(slots,data,target)),T("busy"),null,null,slots.Count == 1 ? T("saveExportedOne",slots[0].Label) : T("saveExportedMany",slots.Count),duringGame: true);
     }
 
     void ImportSaves(bool folder) {
@@ -291,7 +291,7 @@ internal sealed partial class Shell {
     }
 
     void CopiesPane(Panel parent) {
-        var copy = PaneLink(T("snapshot"),CopyNow,null);
+        var copy = PaneLink(T("snapshot"),CopyNow,null); WhilePlaying(copy);
         var body = Pane(parent,T("saves"),copy);
         historyList = SaveList(T("saves"),SelectionMode.Single,CopiesShown);
         historyList.KeyDown += (s,e) => { if (e.Key == Key.Delete) { e.Handled = true; Guard(delegate { DeleteCopy(SelectedCopy()); }); } };
@@ -360,7 +360,7 @@ internal sealed partial class Shell {
         sheet.Foot(Btn(T("cancel"),sheet.Close,"Ghost"),Btn(T("startSaveDo"),delegate {
             string label = name.Text.Trim();
             sheet.Close();
-            if (!demo && label != (snap.Info.label ?? "")) Work(() => Task.Run(() => Archives.Relabel(snap.Path,label)),null);
+            if (!demo && label != (snap.Info.label ?? "")) Work(() => Task.Run(() => Archives.Relabel(snap.Path,label)),null,duringGame: true);
         },"Primary"));
     }
     void DeleteCopy(Snapshot snap) {
@@ -376,12 +376,12 @@ internal sealed partial class Shell {
         },true);
     }
     void CheckCopy(Snapshot snap) {
-        if (!demo) Work(() => Task.Run(() => Archives.Inspect(snap.Path,null)),T("busy"),null,null,T("verified"));
+        if (!demo) Work(() => Task.Run(() => Archives.Inspect(snap.Path,null)),T("busy"),null,null,T("verified"),duringGame: true);
     }
     void ExportCopy(Snapshot snap) {
         if (demo) return;
         string target = AskZip(T("export"),"Coroq-" + snap.Time.ToLocalTime().ToString("yyyyMMdd-HHmm"));
-        if (target != null) Work(() => Task.Run(() => Archives.Export(snap.Path,target)),T("busy"),null,null,T("snapshotExported"));
+        if (target != null) Work(() => Task.Run(() => Archives.Export(snap.Path,target)),T("busy"),null,null,T("snapshotExported"),duringGame: true);
     }
     void RestoreCopy(Snapshot snap) {
         string held = SnapshotSave(snap.Info), when = Dated(snap.Time);

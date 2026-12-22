@@ -141,6 +141,7 @@ internal sealed partial class Shell {
         var pick = Btn(T("chooseFolder"),AddGamesDialog,"Button"); pick.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(new SideRow(words,Small(pick)) { Margin = new Thickness(20,14,20,14), VerticalAlignment = VerticalAlignment.Center });
         tourTargets["add"] = row;
+        WhilePlaying(row);
         return row;
     }
     Button TileButton(string name,FrameworkElement face,string title,TextBlock line,Action act,out Border edge) {
@@ -183,6 +184,7 @@ internal sealed partial class Shell {
         face.Children.Add(plus);
         Border edge;
         var button = TileButton(T("addGames"),face,T("addGames"),Words(T("addTileHint"),12.5,16,P("Faint"),400,true),AddGamesDialog,out edge);
+        WhilePlaying(button);
         tourTargets["add"] = button;
         return button;
     }
