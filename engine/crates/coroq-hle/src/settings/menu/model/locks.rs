@@ -17,7 +17,7 @@ use coroq_gpu::memory::{card_budget, pager::texture_budget};
 use coroq_gpu::overlay::{self, adapter};
 use coroq_gpu::presentation::{
     antilag,
-    display::{Shape, WideUi, tearing},
+    display::{self, Shape, WideUi, tearing},
     framegen::{automatic, dlssfg, xefg},
     hdr, reflex,
     upscale::{
@@ -60,7 +60,7 @@ pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String>
         }
         Item::Sharpening => option(s, "upscaler_sharpening").and_then(|i| setting(s, i)),
         Item::Tearing => tearing::forced().map(|_| set_by("COROQ_PRESENT_TEARING")),
-        Item::Shape if console::current() == Console::SeriesS => Some(tr("menu.shape.locked_s")),
+        Item::Shape if !display::shapes_given() => Some(set_by(display::SHAPES_SERIES_S)),
         Item::Shape | Item::WideUi if !pool_can_be_sized() && !card::preview() => Some(not_available()),
         Item::WideUi => {
             let forced = std::env::var("COROQ_WIDE_UI").is_ok_and(|v| WideUi::of_word(&v).is_some());

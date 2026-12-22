@@ -238,6 +238,32 @@ pub const VERIFIED_SHAPES: &[(bool, Shape)] = &[
     (true, Shape::Wide32),
 ];
 
+pub const SHAPES_SERIES_S: &str = "COROQ_SHAPES_SERIES_S";
+
+pub fn shapes_given() -> bool {
+    shapes_given_on(crate::device::console::current(), std::env::var(SHAPES_SERIES_S).ok().as_deref())
+}
+
+fn shapes_given_on(console: crate::device::console::Console, series_s: Option<&str>) -> bool {
+    console != crate::device::console::Console::SeriesS || series_s.map(str::trim) != Some("0")
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::{Shape, shapes_given_on};
+    use crate::device::console::Console::{SeriesS, SeriesX};
+
+    #[test]
+    fn both_consoles_give_every_shape() {
+        for (console, series_s) in [(SeriesX, false), (SeriesS, true)] {
+            assert!(Shape::ALL.into_iter().all(|shape| shape.verified_on(series_s)), "{console:?}");
+            assert!(shapes_given_on(console, None) && shapes_given_on(console, Some("1")), "{console:?}");
+        }
+        assert!(!shapes_given_on(SeriesS, Some(" 0 ")));
+        assert!(shapes_given_on(SeriesX, Some("0")));
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Config {
     pub tearing: Option<bool>,
@@ -669,8 +695,8 @@ fn place(picture: [u32; 2]) -> Layout {
                     window = ?client,
                     given = ?title_output(),
                     "display: \"screen\" asked, but the picture has another shape than the window (the title's \
-                     output is chosen at the start, on a screen wider than 16:9, on Series X); the picture is \
-                     centred with black bars, as \"pillarbox\" (said once)"
+                     output is chosen at the start, on a screen wider than 16:9); the picture is centred with \
+                     black bars, as \"pillarbox\" (said once)"
                 );
             }
             Aspect::Pillarbox

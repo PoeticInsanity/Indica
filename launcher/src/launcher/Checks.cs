@@ -1330,7 +1330,7 @@ internal static class Checks {
         f.Resolution = null;
         Check(eq(OutputShapes.OutputOf(f,"series-x",3440,1440),2560,1440) && eq(OutputShapes.OutputOf(f,"series-s",3440,1440),1920,1080));
         foreach (string code in Locale.Codes) {
-            foreach (string key in new[]{"menu.shape","menu.shape.16_9","menu.shape.screen","menu.shape.21_9","menu.shape.32_9","menu.shape.help","menu.shape.locked_s"})
+            foreach (string key in new[]{"menu.shape","menu.shape.16_9","menu.shape.screen","menu.shape.21_9","menu.shape.32_9","menu.shape.help"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));
             foreach (string key in new[]{"menu.wide_ui","menu.wide_ui.edges","menu.wide_ui.centered","menu.wide_ui.help"})
                 Check(!String.IsNullOrEmpty(GameMenu.Text(code,key)));

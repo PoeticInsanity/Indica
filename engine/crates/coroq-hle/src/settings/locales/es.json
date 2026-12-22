@@ -1020,7 +1020,6 @@
   "menu.shape.help": "Más ancho muestra más a los lados. Pantalla sigue al monitor.",
   "menu.shape.status": "Render a {0}, interfaz {1} MB",
   "menu.taa.required": "Necesario para DLSS o FSR.",
-  "menu.shape.locked_s": "Series S se queda en 16:9: su interfaz se estiraría.",
   "menu.wide_ui": "Interfaz ultrapanorámica",
   "menu.wide_ui.edges": "Bordes de la pantalla",
   "menu.wide_ui.centered": "Centrada 16:9",

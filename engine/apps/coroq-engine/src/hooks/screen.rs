@@ -1,12 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-const SHAPES_SERIES_S: &str = "COROQ_SHAPES_SERIES_S";
-
-fn shapes_on_series_s(value: Option<&str>) -> bool {
-    value.map(str::trim) != Some("0")
-}
-
 fn interface_plane_at_console_output(value: Option<&str>) -> bool {
     value.map(str::trim) != Some("0")
 }
@@ -27,10 +21,11 @@ pub fn screen_output(blake3_hex: &str, base: usize) -> bool {
     let [width, height] = layout.output;
     let shape = coroq_hle::display::shape().word();
     let series_s = console::current() == Console::SeriesS;
-    if series_s && !shapes_on_series_s(std::env::var(SHAPES_SERIES_S).ok().as_deref()) {
+    if !coroq_hle::display::shapes_given() {
         tracing::info!(
-            "display: \"{shape}\" not applied on Series S ({SHAPES_SERIES_S}=0): the title keeps its own 16:9 sizes, \
-             centred with black bars"
+            "display: \"{shape}\" not applied on Series S ({}=0): the title keeps its own 16:9 sizes, centred with \
+             black bars",
+            coroq_hle::display::SHAPES_SERIES_S
         );
         return false;
     }

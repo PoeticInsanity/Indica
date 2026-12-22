@@ -356,7 +356,6 @@
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "画面越宽，两侧可见范围越大。“屏幕”跟随显示器。",
   "menu.shape.status": "渲染分辨率 {0}，界面 {1} MB",
-  "menu.shape.locked_s": "Series S 保持 16:9，以免界面拉伸。",
   "menu.wide_ui": "宽屏界面",
   "menu.wide_ui.edges": "屏幕边缘",
   "menu.wide_ui.centered": "16:9 居中",
