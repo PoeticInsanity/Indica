@@ -1,4 +1,8 @@
+mod visibility;
+
 use std::arch::x86_64::*;
+
+use super::check_title_code;
 
 struct Job {
     name: &'static str,
@@ -42,52 +46,92 @@ const SPHERE_SELECT: Job = Job {
     entry: &[0x56, 0x57, 0x48, 0x83, 0xec, 0x48],
 };
 
-fn code_matches(job: &Job, code: &[u8]) -> bool {
-    code.len() == job.len && blake3::hash(code).to_hex().as_str() == job.hash
+struct Loop {
+    start: usize,
+    end: usize,
+    before: &'static [u8],
+    call: *const (),
+    after: &'static [u8],
 }
 
-fn mapped_code(job: &Job, info: &coroq_image::Image) -> bool {
-    let end = job.rva + job.len;
-    end <= info.size_of_image as usize
-        && info.sections.iter().any(|s| {
-            let start = s.rva as usize;
-            s.characteristics & 0x2000_0000 != 0
-                && start <= job.rva
-                && end - start <= (s.virtual_size.min(s.file_size) as usize)
+const ADD_LOOP: Loop = Loop {
+    start: 0x04e5_4025,
+    end: 0x04e5_4135,
+    before: &[
+        0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x48, 0x83, 0xec, 0x28, 0x89, 0xc2,
+    ],
+    call: add_dependencies as *const (),
+    after: &[
+        0x48, 0x83, 0xc4, 0x28, 0x41, 0x59, 0x41, 0x58, 0x5a, 0x59, 0x58,
+    ],
+};
+const ADD_HASH: &str = "3a4b78fb2563100f6be6e4e2d8270e01d4f676c85fb86f05776803399c2a5c70";
+
+const MERGE_LOOP: Loop = Loop {
+    start: 0x04e5_421e,
+    end: 0x04e5_45c8,
+    before: &[],
+    call: merge_pending as *const (),
+    after: &[
+        0x4c, 0x89, 0xf1, 0x4c, 0x89, 0xe2, 0x49, 0x89, 0xd8, 0x45, 0x89, 0xe9, 0x48, 0x89, 0xf8,
+    ],
+};
+const MERGE_HASH: &str = "d1adfa199fa78e72c655613be52b0135679f6a102fbbd861927ec96e4b34f38c";
+
+impl Loop {
+    fn code(&self) -> Vec<u8> {
+        let mut code = self.before.to_vec();
+        code.extend([0x48, 0xb8]);
+        code.extend((self.call as u64).to_le_bytes());
+        code.extend([0xff, 0xd0]);
+        code.extend(self.after);
+        let next = self.start + code.len() + 5;
+        code.push(0xe9);
+        code.extend(((self.end - next) as u32).to_le_bytes());
+        code
+    }
+}
+
+fn replace_loops(base: usize, loops: &[Loop]) -> Result<(), String> {
+    let edits: Vec<(usize, Vec<u8>, Vec<u8>)> = loops
+        .iter()
+        .map(|l| {
+            let (at, code) = (base + l.start, l.code());
+            let title = unsafe { std::slice::from_raw_parts(at as *const u8, code.len()) }.to_vec();
+            (at, title, code)
         })
+        .collect();
+    let edits: Vec<(usize, &[u8], &[u8])> =
+        edits.iter().map(|(at, title, code)| (*at, title.as_slice(), code.as_slice())).collect();
+    unsafe { coroq_loader::patch_all(&edits) }.map_err(|e| e.to_string())
+}
+
+fn replace_dependency_loops(base: usize, info: &coroq_image::Image) -> Result<(), String> {
+    for (l, hash) in [(&ADD_LOOP, ADD_HASH), (&MERGE_LOOP, MERGE_HASH)] {
+        check_title_code(base, info, l.start, l.end - l.start, hash)?;
+    }
+    replace_loops(base, &[ADD_LOOP, MERGE_LOOP])
 }
 
 fn place(base: usize, info: &coroq_image::Image, job: &Job, with: usize) -> bool {
-    if !mapped_code(job, info) {
-        tracing::warn!(
-            job = job.name,
-            "title_opt: native job skipped (missing executable image range)"
-        );
-        return false;
-    }
-    let target = base + job.rva;
-    let code = unsafe { std::slice::from_raw_parts(target as *const u8, job.len) };
-    if !code_matches(job, code) {
-        tracing::warn!(
-            job = job.name,
-            "title_opt: native job skipped (title code differs); keeping the title's own"
-        );
-        return false;
-    }
-    match unsafe { coroq_loader::replace(target, job.entry, with) } {
-        Ok(()) => true,
-        Err(e) => {
-            tracing::warn!(
-                job = job.name,
-                "title_opt: native job skipped: {e}; keeping the title's own"
-            );
-            false
-        }
-    }
+    let placed = check_title_code(base, info, job.rva, job.len, job.hash).and_then(|()| {
+        unsafe { coroq_loader::replace(base + job.rva, job.entry, with) }.map_err(|e| e.to_string())
+    });
+    kept(job.name, placed)
 }
 
-pub(super) fn install(base: usize, info: &coroq_image::Image) {
-    let mut placed = Vec::with_capacity(4);
+fn kept(job: &str, placed: Result<(), String>) -> bool {
+    if let Err(e) = &placed {
+        tracing::warn!(
+            job,
+            "title_opt: native job skipped: {e}; keeping the title's own"
+        );
+    }
+    placed.is_ok()
+}
+
+pub(super) fn install(base: usize, info: &coroq_image::Image, loops: bool) {
+    let mut placed = Vec::with_capacity(6);
     if place(base, info, &INDEX_LOOKUP, lookup as *const () as usize) {
         placed.push(INDEX_LOOKUP.name);
     }
@@ -110,12 +154,22 @@ pub(super) fn install(base: usize, info: &coroq_image::Image) {
         ) {
             placed.push(RELEASE_DEPENDENCIES.name);
         }
+        if loops && kept("dependency_loops", replace_dependency_loops(base, info)) {
+            placed.push("dependency_loops");
+        }
+        if loops
+            && is_x86_feature_detected!("popcnt")
+            && kept("visibility_loops", visibility::replace(base, info))
+        {
+            placed.push("visibility_loops");
+        }
     }
     tracing::info!(
         placed = placed.join(","),
         count = placed.len(),
         avx2,
-        "title_opt: native title jobs installed (COROQ_NATIVE_JOBS=1)"
+        loops,
+        "title_opt: native title jobs installed (COROQ_NATIVE_JOBS=1; COROQ_NATIVE_LOOPS=0 keeps the title's loops)"
     );
 }
 
@@ -380,12 +434,37 @@ unsafe extern "win64" fn lookup(map: *const Indices, key: u32, result: *mut u32)
     }
 }
 
+const STRIDE: usize = 0x220;
+
 #[target_feature(enable = "avx2")]
 unsafe extern "win64" fn release_dependencies(graph: *mut u8, job: i16) {
-    const STRIDE: usize = 0x220;
+    unsafe {
+        update_dependencies::<false>(graph, job as u32);
+        graph.add(0x1850).write(1);
+    }
+}
+
+#[target_feature(enable = "avx2")]
+unsafe extern "win64" fn add_dependencies(graph: *mut u8, job: u32) {
+    unsafe { update_dependencies::<true>(graph, job) };
+}
+
+#[target_feature(enable = "avx2")]
+unsafe extern "win64" fn merge_pending(out: *mut u8, pending: *const u8) {
+    unsafe {
+        for offset in (0..STRIDE).step_by(32) {
+            let active = _mm256_loadu_si256(pending.add(offset).cast());
+            let blocked = _mm256_loadu_si256(out.add(STRIDE + offset).cast());
+            _mm256_storeu_si256(out.add(offset).cast(), _mm256_or_si256(active, blocked));
+        }
+    }
+}
+
+#[inline(always)]
+unsafe fn update_dependencies<const ADD: bool>(graph: *mut u8, job: u32) {
     unsafe {
         let rows = graph.add(0x1aa0).cast::<*const u8>().read();
-        let row = rows.add(job as u32 as usize * STRIDE);
+        let row = rows.add(job as usize * STRIDE);
         let counts = graph.add(0x310);
         let update = |offset: usize, half: bool| {
             let load = |p: *const u8| {
@@ -402,13 +481,18 @@ unsafe extern "win64" fn release_dependencies(graph: *mut u8, job: i16) {
                     _mm256_storeu_si256(p.cast(), value);
                 }
             };
-            let mut borrow = load(row.add(offset));
+            let mut carry = load(row.add(offset));
             let mut pending = _mm256_setzero_si256();
+            let unchanged = _mm256_testz_si256(carry, carry) != 0;
             for bit in 0..7 {
                 let plane = counts.add(bit * STRIDE + offset);
                 let old = load(plane);
-                let next = _mm256_xor_si256(old, borrow);
-                borrow = _mm256_andnot_si256(old, borrow);
+                if unchanged {
+                    pending = _mm256_or_si256(pending, old);
+                    continue;
+                }
+                let next = _mm256_xor_si256(old, carry);
+                carry = if ADD { _mm256_and_si256(old, carry) } else { _mm256_andnot_si256(old, carry) };
                 pending = _mm256_or_si256(pending, next);
                 store(plane, next);
             }
@@ -424,7 +508,6 @@ unsafe extern "win64" fn release_dependencies(graph: *mut u8, job: i16) {
         if head != 0 {
             update(STRIDE - 16, true);
         }
-        graph.add(0x1850).write(1);
     }
 }
 
@@ -452,17 +535,17 @@ mod tests {
     type RecycleFn = unsafe extern "win64" fn(*mut u8) -> *mut Buckets;
     type ReleaseFn = unsafe extern "win64" fn(*mut u8, i16);
 
-    struct Rng(u64);
+    pub(super) struct Rng(pub(super) u64);
 
     impl Rng {
-        fn next(&mut self) -> u64 {
+        pub(super) fn next(&mut self) -> u64 {
             self.0 ^= self.0 << 13;
             self.0 ^= self.0 >> 7;
             self.0 ^= self.0 << 17;
             self.0
         }
 
-        fn below(&mut self, n: u64) -> u64 {
+        pub(super) fn below(&mut self, n: u64) -> u64 {
             self.next() % n.max(1)
         }
 
@@ -848,9 +931,11 @@ mod tests {
     fn release_case(rng: &mut Rng) -> ReleaseCase {
         let jobs = 1 + rng.below(6) as usize;
         let mut rows = aligned_bytes(jobs * ROW);
-        for c in rows.iter_mut() {
-            for b in c.0.iter_mut() {
-                *b = rng.next() as u8 & rng.next() as u8;
+        for half in rows.iter_mut().flat_map(|c| c.0.chunks_exact_mut(16)) {
+            match rng.below(4) {
+                0 | 1 => {}
+                2 => half[rng.below(16) as usize] = 1 << rng.below(8),
+                _ => half.fill_with(|| rng.next() as u8 & rng.next() as u8),
             }
         }
         let shift = if rng.below(2) == 0 { 0 } else { 16 };
@@ -884,6 +969,15 @@ mod tests {
     }
 
     fn release_reference(graph: *mut u8, job: i16) {
+        update_reference(graph, job, u8::wrapping_sub);
+        unsafe { graph.add(0x1850).write(1) };
+    }
+
+    fn add_reference(graph: *mut u8, job: i16) {
+        update_reference(graph, job, u8::wrapping_add);
+    }
+
+    fn update_reference(graph: *mut u8, job: i16, by: fn(u8, u8) -> u8) {
         unsafe {
             let rows = graph.add(0x1aa0).cast::<*const u8>().read_unaligned();
             let row = rows.add(job as u32 as usize * ROW);
@@ -893,7 +987,7 @@ mod tests {
                     let get = |plane: usize| (counts.add(plane * ROW + byte).read() >> bit) & 1;
                     let mut value = (0..7).fold(0u8, |v, plane| v | (get(plane) << plane));
                     if (row.add(byte).read() >> bit) & 1 != 0 {
-                        value = value.wrapping_sub(1) & 0x7f;
+                        value = by(value, 1) & 0x7f;
                     }
                     for plane in 0..8 {
                         let set = if plane == 7 {
@@ -906,11 +1000,19 @@ mod tests {
                     }
                 }
             }
-            graph.add(0x1850).write(1);
         }
     }
 
-    fn avx2() -> bool {
+    fn merge_reference(graph: *mut u8) {
+        unsafe {
+            for byte in 0..ROW {
+                let active = graph.add(0x11f0 + byte).read();
+                graph.add(0x1410 + byte).write(active | graph.add(0x1630 + byte).read());
+            }
+        }
+    }
+
+    pub(super) fn avx2() -> bool {
         is_x86_feature_detected!("avx2")
             && is_x86_feature_detected!("fma")
             && is_x86_feature_detected!("popcnt")
@@ -1005,6 +1107,137 @@ mod tests {
         }
     }
 
+    #[test]
+    fn add_dependencies_matches_bit_sliced_reference() {
+        if !avx2() {
+            return;
+        }
+        let mut rng = Rng(0x4e54_0250_0bad_f00d);
+        for n in 0..1_500 {
+            let case = release_case(&mut rng);
+            let want = release_run(&case, add_reference);
+            let got = release_run(&case, |g, j| unsafe { add_dependencies(g, j as u32) });
+            assert!(want == got, "case {n}");
+        }
+    }
+
+    #[test]
+    fn a_job_added_then_released_leaves_the_counts_as_they_were() {
+        if !avx2() {
+            return;
+        }
+        let mut rng = Rng(0x4e54_0251_0bad_f00d);
+        for n in 0..500 {
+            let case = release_case(&mut rng);
+            let counts = |graph: Vec<u8>| graph[0x310..0x310 + 7 * ROW].to_vec();
+            let before = counts(release_run(&case, |_, _| {}));
+            let after = counts(release_run(&case, |g, j| unsafe {
+                add_dependencies(g, j as u32);
+                release_dependencies(g, j);
+            }));
+            assert!(before == after, "case {n}");
+        }
+    }
+
+    #[test]
+    fn merge_pending_matches_bytewise_reference() {
+        if !avx2() {
+            return;
+        }
+        let mut rng = Rng(0x4e54_21e0_0bad_f00d);
+        for n in 0..500 {
+            let case = release_case(&mut rng);
+            let want = release_run(&case, |g, _| merge_reference(g));
+            let got = release_run(&case, |g, _| unsafe { merge_pending(g.add(0x1410), g.add(0x11f0)) });
+            assert!(want == got, "case {n}");
+        }
+    }
+
+    #[test]
+    fn a_replaced_loop_calls_ours_and_goes_on_where_the_title_s_ended() {
+        use iced_x86::{Decoder, DecoderOptions, Mnemonic, OpKind};
+        for l in [&ADD_LOOP, &MERGE_LOOP] {
+            let code = l.code();
+            assert!(code.len() <= l.end - l.start);
+            let all: Vec<_> = Decoder::with_ip(64, &code, l.start as u64, DecoderOptions::NONE).into_iter().collect();
+            assert!(all.iter().all(|i| !i.is_invalid()));
+            let call = all.iter().position(|i| i.mnemonic() == Mnemonic::Call).unwrap();
+            assert_eq!((all[call - 1].mnemonic(), all[call - 1].op1_kind()), (Mnemonic::Mov, OpKind::Immediate64));
+            assert_eq!(all[call - 1].immediate64(), l.call as u64);
+            let last = all.last().unwrap();
+            assert_eq!((last.mnemonic(), last.near_branch_target()), (Mnemonic::Jmp, l.end as u64));
+            let moved: i32 = all.iter().map(|i| i.stack_pointer_increment()).sum::<i32>() + 8;
+            assert_eq!(moved, 0, "the stack ends where it began");
+        }
+    }
+
+    unsafe extern "win64" fn copy_bytes(to: *mut u8, from: *const u8, len: usize) -> *mut u8 {
+        unsafe { std::ptr::copy_nonoverlapping(from, to, len) };
+        to
+    }
+
+    #[test]
+    #[ignore = "requires COROQ_NATIVE_JOBS_TEST_IMAGE pointing at the retail image"]
+    fn dependency_loops_match_retail() {
+        use crate::title_opt::test_image::{RAX, RBX, RCX, RDI, RDX, RSI, Registers, TitleImage, retail_image};
+        const COPY: usize = 0x05f4_0560;
+        assert!(avx2());
+        let (file, info) = retail_image();
+        let spans = [(ADD_LOOP.start, ADD_LOOP.end), (MERGE_LOOP.start, MERGE_LOOP.end), (COPY, COPY + 6)];
+        let title = TitleImage::retail(&file, &info, &spans);
+        let ours = TitleImage::retail(&file, &info, &spans);
+        replace_dependency_loops(ours.base(), &info).unwrap();
+        assert!(replace_dependency_loops(ours.base(), &info).is_err(), "the title's code has changed");
+        for image in [&title, &ours] {
+            image.leave_at(ADD_LOOP.end);
+            image.leave_at(MERGE_LOOP.end);
+            image.jump_at(COPY, copy_bytes as *const () as usize);
+        }
+        let mut rng = Rng(0x04e5_4025_c0de_0008);
+        let mut noise = Registers::default();
+        let general = std::cell::RefCell::new(noise.clone());
+        let add = |image: &TitleImage, graph: *mut u8, job: i16| {
+            let mut with = general.borrow().clone();
+            (with.general[RCX], with.general[RAX]) = (graph as u64, job as u64);
+            let before = with.clone();
+            unsafe { image.enter_at(ADD_LOOP.start, &mut with) };
+            for n in (0..16).filter(|n| ![4, 10, 11, 14].contains(n)) {
+                assert_eq!(with.general[n], before.general[n], "register {n} after the title's add loop");
+            }
+            assert_eq!(with.stack, before.stack);
+        };
+        let merge = |image: &TitleImage, graph: *mut u8| {
+            let mut with = general.borrow().clone();
+            let (out, pending) = (graph as u64 + 0x1410, graph as u64 + 0x11f0);
+            (with.general[RCX], with.general[RDI]) = (out, out);
+            (with.general[RDX], with.general[RSI]) = (pending, pending);
+            (with.general[8], with.general[14]) = (ROW as u64, graph as u64);
+            with.general[13] &= 0xffff_ffff;
+            let before = with.clone();
+            unsafe { image.enter_at(MERGE_LOOP.start, &mut with) };
+            for (n, from) in [(RAX, RDI), (RCX, 14), (RDX, 12), (8, RBX), (9, 13)] {
+                assert_eq!(with.general[n], before.general[from], "register {n} after the title's merge loop");
+            }
+            for n in [RBX, 5, RSI, RDI, 12, 13, 14, 15] {
+                assert_eq!(with.general[n], before.general[n], "register {n} after the title's merge loop");
+            }
+        };
+        for n in 0..20_000 {
+            noise.general.fill_with(|| rng.next());
+            noise.vector.as_flattened_mut().fill_with(|| rng.next() as u32);
+            noise.stack.fill_with(|| rng.next());
+            *general.borrow_mut() = noise.clone();
+            let case = release_case(&mut rng);
+            let want = release_run(&case, |g, j| add(&title, g, j));
+            assert!(want == release_run(&case, |g, j| add(&ours, g, j)), "add at case {n}");
+            assert!(want == release_run(&case, add_reference), "plain add at case {n}");
+            let want = release_run(&case, |g, _| merge(&title, g));
+            assert!(want == release_run(&case, |g, _| merge(&ours, g)), "merge at case {n}");
+            assert!(want == release_run(&case, |g, _| merge_reference(g)), "plain merge at case {n}");
+        }
+        println!("dependency loops retail parity: 20000 adds and merges, mismatches=0");
+    }
+
     struct RetailCode(*mut c_void);
 
     impl RetailCode {
@@ -1020,11 +1253,7 @@ mod tests {
                 &image[at..at + len]
             };
             let code = file(job.rva, job.len);
-            assert!(
-                code_matches(job, code),
-                "{} differs from the retail code",
-                job.name
-            );
+            assert_eq!(blake3::hash(code).to_hex().as_str(), job.hash, "{}", job.name);
             let mut decoder = Decoder::with_ip(64, code, job.rva as u64, DecoderOptions::NONE);
             let mut fixups = Vec::new();
             let mut targets = Vec::<usize>::new();
@@ -1090,21 +1319,7 @@ mod tests {
     #[ignore = "requires COROQ_NATIVE_JOBS_TEST_IMAGE pointing at the retail image"]
     fn native_jobs_match_retail() {
         assert!(avx2());
-        let path = std::env::var_os("COROQ_NATIVE_JOBS_TEST_IMAGE").expect("retail image path");
-        let image = std::fs::read(path).expect("read retail image");
-        assert_eq!(
-            blake3::hash(&image).to_hex().as_str(),
-            super::super::TITLE_IMAGE_BLAKE3
-        );
-        let info = coroq_image::Image::parse(&image).unwrap();
-        for job in [
-            &INDEX_LOOKUP,
-            &SPHERE_SELECT,
-            &RECYCLE_BUCKETS,
-            &RELEASE_DEPENDENCIES,
-        ] {
-            assert!(mapped_code(job, &info), "{}", job.name);
-        }
+        let (image, info) = super::super::test_image::retail_image();
 
         let retail = RetailCode::new(&image, &info, &INDEX_LOOKUP);
         let retail_lookup: LookupFn = retail.entry();

@@ -1267,6 +1267,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let rt_prefetch_on = env_opt_in("COROQ_RT_COLLECTOR_PREFETCH");
     let priority_scan_on = env_opt_in("COROQ_FAST_SCAN_4D9D9F0");
     let native_jobs_on = env_default_on("COROQ_NATIVE_JOBS");
+    let native_loops_on = native_jobs_on && env_default_on("COROQ_NATIVE_LOOPS");
     let read_first_on = env_default_on("COROQ_READ_BIT_FIRST");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
@@ -1278,8 +1279,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_FAST_SCAN_4DA9EC0 = u8::from(scan_on),
         COROQ_FAST_SCAN_4D9D9F0 = u8::from(priority_scan_on),
         COROQ_NATIVE_JOBS = u8::from(native_jobs_on),
+        COROQ_NATIVE_LOOPS = u8::from(native_loops_on),
         COROQ_READ_BIT_FIRST = u8::from(read_first_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_READ_BIT_FIRST={}",
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
@@ -1287,6 +1289,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         u8::from(tanf_on),
         u8::from(scan_on),
         u8::from(native_jobs_on),
+        u8::from(native_loops_on),
         u8::from(read_first_on),
     );
     if !(pso_on
@@ -1378,7 +1381,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         priority_scan::install(base, info);
     }
     if native_jobs_on {
-        native_jobs::install(base, info);
+        native_jobs::install(base, info, native_loops_on);
     }
     if read_first_on {
         read_first::install(base, info);
