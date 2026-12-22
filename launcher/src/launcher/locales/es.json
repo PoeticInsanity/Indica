@@ -553,6 +553,7 @@
   "qQuality": "Calidad",
   "frameGen": "Generación de fotogramas",
   "graphicsNewer": "Una versión más reciente de Coroq guardó estos ajustes gráficos. Actualiza Coroq para cambiarlos aquí.",
+  "graphicsUnread": "Ahora mismo no se pueden leer ni cambiar los ajustes del juego ({0}).",
   "presetSave": "Guardar",
   "presetSaveAs": "Guardar estos ajustes como…",
   "presetKeeps": "Guarda los ajustes rápidos y los gráficos. La pantalla, las teclas y el sonido no cambian.",

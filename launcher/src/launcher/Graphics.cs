@@ -148,14 +148,25 @@ internal sealed partial class GraphicsSettings {
     internal bool Exists;
     internal bool HasLanguage;
     internal bool Corrupt;
+    internal string Unread;
+    internal static Action<string> KeptAside;
     internal static string SetAsideIfCorrupt(string home,string language) {
         using (SettingsWriteLock.Hold(FileName)) {
-            var s = Load(home);
-            if (!s.Corrupt) return null;
-            string aside = Files.SetAside(PathIn(home));
-            Ensure(home,language);
+            string aside = Load(home).KeepAside(PathIn(home));
+            if (aside != null && language != null) Ensure(home,language);
             return aside;
         }
+    }
+    internal string KeepAside(string file) {
+        if (!Corrupt) return null;
+        string aside = Files.SetAside(file);
+        var said = KeptAside;
+        if (said != null) said(aside);
+        return aside;
+    }
+    internal void NeedWritable(string file) {
+        if (Unread != null) throw new Problem("graphicsUnwritable",file,Unread);
+        if (ReadOnly) throw new Problem("graphicsNewer");
     }
     internal bool ReadOnly;
     internal string Text;
@@ -491,7 +502,7 @@ internal sealed partial class GraphicsSettings {
             text = ReadShared(file);
         } catch (Exception e) {
             if (!Diagnostics.Unavailable(e)) throw;
-            return new GraphicsSettings();
+            return Gone(e) ? new GraphicsSettings() : new GraphicsSettings { Unread = Files.Reason(e), ReadOnly = true };
         }
         return FromText(text);
     }
@@ -507,7 +518,7 @@ internal sealed partial class GraphicsSettings {
             return s;
         }
         object format;
-        if (raw == null || !raw.TryGetValue("format",out format) || !object.Equals(format,Format)) return s;
+        if (raw == null || !raw.TryGetValue("format",out format) || !object.Equals(format,Format)) { s.Corrupt = true; return s; }
         s.Text = text;
         s.Take(raw);
         return s;
@@ -551,16 +562,23 @@ internal sealed partial class GraphicsSettings {
             {"frame_generation",FrameGeneration}, {"reflex",Reflex}, {"ray_tracing_mode",RayTracingMode},
             {"console_request",ConsoleRequest}, {"language",Language} };
     }
+    const int ReadTries = 5, ReadPause = 25;
+    static bool Gone(Exception e) { return e is FileNotFoundException || e is DirectoryNotFoundException; }
     static string ReadShared(string file) {
-        using (var stream = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
-        using (var reader = new StreamReader(stream,Encoding.UTF8)) return reader.ReadToEnd();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                using (var stream = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream,Encoding.UTF8)) return reader.ReadToEnd();
+            } catch (IOException e) { if (attempt == ReadTries || Gone(e)) throw; }
+            System.Threading.Thread.Sleep(ReadPause);
+        }
     }
     internal static string LanguageIn(string home) {
         var s = Load(home);
         return s.Exists && s.HasLanguage ? s.Language : null;
     }
     internal void Save(string home,string by,Action<Dictionary<string,object>> last = null) {
-        if (ReadOnly) throw new Problem("graphicsNewer");
+        NeedWritable(PathIn(home));
         using (SettingsWriteLock.Hold(FileName)) SaveHeld(home,by,last);
     }
     internal Dictionary<string,object> Written() { return Next(this); }
@@ -599,13 +617,14 @@ internal sealed partial class GraphicsSettings {
     }
     void SaveHeld(string home,string by,Action<Dictionary<string,object>> last) {
         var current = LoadFile(PathIn(home));
-        if (current.ReadOnly) throw new Problem("graphicsNewer");
+        current.NeedWritable(PathIn(home));
         var next = Next(current);
         forced.Clear(); touched.Clear();
         if (last != null) last(next);
         next["updated_by"] = by; next["updated_at"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture);
         string text = Files.Json.Serialize(next);
         try {
+            current.KeepAside(PathIn(home));
             Files.WriteAtomic(PathIn(home),text);
         } catch (Exception e) {
             if (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException) throw new Problem("graphicsUnwritable",PathIn(home),Files.Reason(e));
@@ -662,6 +681,7 @@ internal sealed partial class GraphicsSettings {
     }
     internal static GraphicsSettings Ensure(string home,string language,Tuning t = null) {
         var s = Load(home);
+        if (s.Unread != null) s.NeedWritable(PathIn(home));
         if (s.Exists && (s.HasLanguage || s.ReadOnly)) return s;
         if (!s.Exists) {
             s = Defaults();

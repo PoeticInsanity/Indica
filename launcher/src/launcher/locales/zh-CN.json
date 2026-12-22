@@ -553,6 +553,7 @@
   "qQuality": "质量",
   "frameGen": "帧生成",
   "graphicsNewer": "这些图形设置由新版 Coroq 保存。请先更新再修改。",
+  "graphicsUnread": "目前无法读取或更改游戏设置（{0}）。",
   "presetSave": "保存",
   "presetSaveAs": "将这些设置另存为…",
   "presetKeeps": "保存快速设置和图形设置。屏幕、按键和声音保持不变。",

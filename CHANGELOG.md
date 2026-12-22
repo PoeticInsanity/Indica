@@ -27,6 +27,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** Going from the Balanced preset to Quality or Performance no longer turns NVIDIA
   Reflex off, nor does a preset of your own that does not mention it. The reset button of Upscaling brings the
   automatic choice back instead of turning the upscaler off.
+- **Launcher:** A settings file held by another program, or damaged, no longer passes for a new one: your settings
+  were replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept
+  beside the new one.
 
 ## [1.3.1] - 2026-12-22
 

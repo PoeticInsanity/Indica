@@ -516,14 +516,13 @@ internal static class App {
                     return 0;
                 }
                 if (!demo && cliRun == null) KeptVersion.DescribeOnStart(home);
-                string graphicsAside = null;
-                if (!demo) try { graphicsAside = GraphicsSettings.SetAsideIfCorrupt(home,prefs.language); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+                var graphicsAside = demo ? new string[0] : ProfileGraphics.SetAsideIfCorrupt(home,prefs.language);
                 if (!demo) LogFiles.Prune(home);
                 Shell.CliRun = cliRun;
                 var window = new Shell(home,prefs,demo);
                 if (cliRun != null) window.Loaded += delegate { window.RunCli(); };
                 if (setAside != null) window.Loaded += delegate { window.SettingsSetAside(setAside); };
-                if (graphicsAside != null) window.Loaded += delegate { window.GraphicsSetAside(graphicsAside); };
+                foreach (string aside in graphicsAside) { string kept = aside; window.Loaded += delegate { window.GraphicsSetAside(kept); }; }
                 if (refused != null) window.Loaded += delegate { window.HomeFallback(wanted,refused); };
                 if (FolderPath.Enabled && !demo && cliRun == null && prefs.ProfileIssue != null)
                     window.Loaded += delegate { window.FolderWarnings(); };
