@@ -6,10 +6,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -40,36 +38,6 @@ internal sealed partial class Shell {
         if (CompleteDue(g) && CompleteLine(g) != null) return CompleteLine(g);
         return T(warmGame == g ? "prepPill" : "warmupNeeded");
     }
-    internal Grid benchGate;
-    void ShowBenchPrepGate(GameEntry g) {
-        var shade = new Grid { Background = P("Shade") };
-        var card = new Grid { Width = 500, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var face = DialogFace(card,new Thickness(28,26,28,24));
-        var stack = new StackPanel();
-        var badge = new Border { CornerRadius = Theme.Round("icon"), Width = 44, Height = 44, Background = P("AmberSoft"), HorizontalAlignment = HorizontalAlignment.Left,
-            Child = Glyph("",18,P("Amber")) };
-        ((TextBlock)badge.Child).HorizontalAlignment = HorizontalAlignment.Center;
-        stack.Children.Add(badge);
-        var title = Heading(T("benchPrepIncomplete"),SectionTitleSize,P("Ink")); title.Margin = new Thickness(0,16,0,8); stack.Children.Add(title);
-        var what = Text(PrepLeft(g),14,P("AccentLine"),600); what.Margin = new Thickness(0,0,0,8); stack.Children.Add(what);
-        string time = PrepLeftTime(g);
-        stack.Children.Add(Text(time != null ? T("benchPrepFirst",time) : T("benchPrepFirstPlain"),14,P("Muted")));
-        var actions = new WrapPanel { Margin = new Thickness(0,22,0,0) };
-        Action close = delegate { overlay.Children.Remove(shade); if (benchGate == shade) benchGate = null; };
-        var finish = Btn(T("benchPrepFinish"),delegate { close(); FinishPrepFirst(g); },"Primary","");
-        var anyway = Btn(T("benchPrepAnyway"),delegate { close(); ShowBenchStart(g); },"Button",GlyphOf(0xEC4A));
-        var cancel = Btn(T("cancel"),delegate { close(); },"Ghost");
-        foreach (var b in new[]{finish,anyway,cancel}) { b.Margin = new Thickness(0,0,10,0); b.MinHeight = 40; actions.Children.Add(b); }
-        stack.Children.Add(actions);
-        card.Children.Add(face); FitDialog(card,face,stack,actions);
-        shade.Children.Add(card);
-        shade.MouseDown += (s,e) => { if (e.OriginalSource == shade) close(); };
-        overlay.Children.Add(shade);
-        benchGate = shade;
-        Motion.Enter(card,14);
-        FocusManager.SetFocusedElement(shade,finish);
-        finish.Focus();
-    }
     void FinishPrepFirst(GameEntry g) {
         if (warmGame == g) Precompile.Hurry(WorkersFor(warmFull,true));
         else if (PrepHoldsBench(g) || g.PartlyPrepared) {
@@ -87,21 +55,7 @@ internal sealed partial class Shell {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; Diagnostics.LauncherLog(home,"Benchmark: the incomplete preparation not noted beside the run: " + e.Message); }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: started with the preparation incomplete (" + PrepLeft(g) + "), the run marked");
     }
-    void BenchPrepLine(StackPanel stack,bool incomplete) {
-        if (!incomplete) return;
-        var line = Text(T("benchPrepIncomplete"),13,P("Amber"),600); line.Margin = new Thickness(0,-8,0,14);
-        stack.Children.Add(line);
-    }
 
-    static IEnumerable<Button> GateButtons(DependencyObject node) {
-        foreach (var child in LogicalTreeHelper.GetChildren(node)) {
-            var d = child as DependencyObject;
-            if (d == null) continue;
-            var b = d as Button;
-            if (b != null) { yield return b; continue; }
-            foreach (var deeper in GateButtons(d)) yield return deeper;
-        }
-    }
     internal static void BenchPrepGateChecks(string root,string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("benchPrepGate: " + what); };
         UiContext();
@@ -140,38 +94,37 @@ internal sealed partial class Shell {
         try {
             shell.BenchPrepDetailChecks(root,demoGame(1),need);
             need(started.Count == 0,"preparation details never start a pass");
-            Func<string,Button> named = name => shell.overlay.Children.Cast<UIElement>().SelectMany(e => GateButtons(e)).FirstOrDefault(b => AutomationProperties.GetName(b) == name);
+            Func<string,Button> named = name => LogicalAll<Button>(shell.overlay).LastOrDefault(b => NameOf(b) == name);
             Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Func<bool> asks = () => shell.TopLayer != null && LogicalTexts(shell.TopLayer.Face).Contains(shell.T("benchPrepIncomplete"));
+            int runs = 0;
+            Action run = delegate { runs++; };
             var g = demoGame(0); g.fullWanted = true; g.fullLeft = 96602;
-            shell.overlay.Children.Clear();
             shell.StartBenchmark(g);
-            need(shell.benchGate != null && shell.overlay.Children.Contains(shell.benchGate),"incomplete: the window");
-            need(named(shell.T("benchStart")) == null && shell.bench == null && started.Count == 0 && shell.warmThenPlay == null,"incomplete: nothing started, no start card");
-            var buttons = GateButtons(shell.benchGate).ToList();
-            need(buttons.Count == 3 && AutomationProperties.GetName(buttons[0]) == shell.T("benchPrepFinish") && AutomationProperties.GetName(buttons[1]) == shell.T("benchPrepAnyway")
-                && AutomationProperties.GetName(buttons[2]) == shell.T("cancel"),"its buttons: " + String.Join(", ",buttons.Select(b => AutomationProperties.GetName(b))));
-            need(buttons[0].Style == shell.S("Primary") && buttons[1].Style != shell.S("Primary") && buttons[2].Style == shell.S("Ghost"),"the first Primary, Cancel discreet");
-            need(FocusManager.GetFocusedElement(shell.benchGate) == buttons[0],"the first focused");
-            var said = LogicalTexts(shell.benchGate).ToList();
-            need(p.prepRate <= 0 && said.Contains(shell.T("benchPrepFirstPlain")),"the preparation finishes first: " + String.Join(" | ",said));
+            need(shell.TopLayer != null && !asks() && named(shell.T("benchStart")) != null,"the options first");
+            click(named(shell.T("benchStart")));
+            need(asks() && shell.bench == null && started.Count == 0 && shell.nextRun == null,"then what is left to prepare, nothing started");
+            var buttons = LogicalAll<Button>(shell.TopLayer.Face).ToList();
+            need(buttons.Select(b => NameOf(b)).SequenceEqual(new[]{ shell.T("cancel"), shell.T("benchPrepAnyway"), shell.T("benchPrepFinish") }),"its buttons: " + String.Join(", ",buttons.Select(b => NameOf(b))));
+            need(buttons[2].Style == shell.S("Primary") && buttons[1].Style == shell.S("Button") && buttons[0].Style == shell.S("Ghost"),"one filled button, Cancel discreet");
+            need(shell.TopLayer.Enter() == buttons[2],"Enter prepares first");
+            need(p.prepRate <= 0 && LogicalTexts(shell.TopLayer.Face).Contains(shell.T("perfGate")),"what a run now would count");
+            need(shell.CloseTop() && shell.TopLayer == null,"Escape leaves it");
             p.prepRate = 30;
             string time = shell.PrepLeftTime(g);
-            shell.overlay.Children.Clear(); shell.ShowBenchPrepGate(g);
-            said = LogicalTexts(shell.benchGate).ToList();
-            need(time == shell.T("aboutTime",shell.Duration(shell.PrepSeconds(96602,false)[0])) && said.Contains(shell.T("benchPrepFirst",time)),
-                "the time it still takes on this PC: " + String.Join(" | ",said));
+            shell.WhenPrepared(g,run);
+            need(time == shell.T("aboutTime",shell.Duration(shell.PrepSeconds(96602,false)[0])) && LogicalTexts(shell.TopLayer.Face).Contains(shell.Cap(shell.T("perfGateTime",time)) + " " + shell.T("perfGate")),
+                "the time it still takes on this PC: " + String.Join(" | ",LogicalTexts(shell.TopLayer.Face)));
             p.prepRate = 0;
-            buttons = GateButtons(shell.benchGate).ToList();
-            click(buttons[1]);
-            need(shell.benchGate == null && named(shell.T("benchStart")) != null && started.Count == 0 && shell.bench == null,"Start anyway: the start card, nothing started yet");
-            string run = Path.Combine(root,"bench-prep-gate","20261209-190000");
-            Directory.CreateDirectory(run);
-            shell.KeepPrepMark(g,run);
-            need(BenchPrepMark.Read(run),"Start anyway: the run marked");
+            click(named(shell.T("benchPrepAnyway")));
+            need(runs == 1 && shell.TopLayer == null && started.Count == 0 && shell.nextRun == null,"Start anyway: the run starts");
+            string kept = Path.Combine(root,"bench-prep-gate","20261209-190000");
+            Directory.CreateDirectory(kept);
+            shell.KeepPrepMark(g,kept);
+            need(BenchPrepMark.Read(kept),"Start anyway: the run marked");
             var done = demoGame(1);
-            shell.overlay.Children.Clear();
-            shell.StartBenchmark(done);
-            need(shell.benchGate == null && named(shell.T("benchStart")) != null,"complete: the start card, no window");
+            shell.WhenPrepared(done,run);
+            need(runs == 2 && shell.TopLayer == null,"complete: no question");
             string clean = Path.Combine(root,"bench-prep-gate","20261209-191500");
             Directory.CreateDirectory(clean);
             shell.KeepPrepMark(done,clean);
@@ -182,52 +135,59 @@ internal sealed partial class Shell {
             File.WriteAllText(Path.Combine(session,Benchmark.PlanFile),"{}");
             shell.KeepPrepMark(g,round);
             need(BenchPrepMark.Read(RunNote.Home(round)) && File.Exists(Path.Combine(session,BenchPrepMark.FileName)),"a run of a series: its session marked");
-            Benchmark.Save(run,new Benchmark.Result { Status = "complete", Overall = new Benchmark.Stats { Samples = 100, Fps = 40, P50 = 25, P95 = 30, P99 = 35, Worst = 50 } });
+            Benchmark.Save(kept,new Benchmark.Result { Status = "complete", Overall = new Benchmark.Stats { Samples = 100, Fps = 40, P50 = 25, P95 = 30, P99 = 35, Worst = 50 } });
             Benchmark.Save(clean,new Benchmark.Result { Status = "complete", Overall = new Benchmark.Stats { Samples = 100, Fps = 40, P50 = 25, P95 = 30, P99 = 35, Worst = 50 } });
-            var marked = BenchHistory.Read(run); var unmarked = BenchHistory.Read(clean);
+            var marked = BenchHistory.Read(kept); var unmarked = BenchHistory.Read(clean);
             need(marked != null && marked.PrepIncomplete && unmarked != null && !unmarked.PrepIncomplete,"read again: marked " + (marked != null && marked.PrepIncomplete) + ", clean " + (unmarked != null && unmarked.PrepIncomplete));
             string allow = Environment.GetEnvironmentVariable(AllowEssentialVariable);
             try {
                 Environment.SetEnvironmentVariable(AllowEssentialVariable,"1");
                 need(AllowEssential,"the variable read");
-                shell.overlay.Children.Clear();
-                shell.StartBenchmark(g);
-                need(shell.benchGate == null && named(shell.T("benchStart")) != null && CompleteDue(g),"COROQ_BENCH_ALLOW_ESSENTIAL=1: the start card, the Complete left");
+                shell.WhenPrepared(g,run);
+                need(runs == 3 && shell.TopLayer == null && CompleteDue(g),"COROQ_BENCH_ALLOW_ESSENTIAL=1: the run starts, the Complete left");
                 var unprepared = demoGame(3); unprepared.shaders = "needed"; unprepared.prepared = 0;
-                shell.overlay.Children.Clear();
-                shell.StartBenchmark(unprepared);
-                need(shell.benchGate != null,"COROQ_BENCH_ALLOW_ESSENTIAL=1: Essential to make still asks first");
+                shell.WhenPrepared(unprepared,run);
+                need(runs == 3 && asks(),"COROQ_BENCH_ALLOW_ESSENTIAL=1: Essential to make still asks first");
+                shell.CloseTop();
             } finally { Environment.SetEnvironmentVariable(AllowEssentialVariable,allow); }
             need(!AllowEssential,"off by default");
             Action<GameEntry> finishFor = x => {
-                shell.overlay.Children.Clear(); shell.page = "details";
-                shell.ShowBenchPrepGate(x);
-                var first = GateButtons(shell.benchGate).First();
-                click(first);
+                shell.page = "details";
+                shell.WhenPrepared(x,run);
+                click(named(shell.T("benchPrepFinish")));
             };
             var needed = demoGame(2); needed.shaders = "needed"; needed.prepared = 0;
             finishFor(needed);
-            need(started.Count == 1 && started[0] == needed && shell.page == "details" && shell.warmThenPlay == null && shell.bench == null && shell.benchGate == null,
-                "Finish first, to prepare: started, its page, nothing after it");
+            need(started.Count == 1 && started[0] == needed && shell.page == "details" && shell.warmThenPlay == null && shell.bench == null && shell.nextRun != null && shell.nextRun.Game == needed,
+                "Prepare first: its preparation started, the run waits for it");
+            shell.warmGame = needed; shell.NextRunTick();
+            need(runs == 3 && shell.nextRun != null && !shell.nextRun.Idle.HasValue,"under way: the run waits");
+            shell.warmGame = null; shell.NextRunTick();
+            need(runs == 3 && shell.nextRun.Idle.HasValue,"stopped before its end: a moment to take it up again");
+            needed.shaders = "ready"; needed.prepared = 5792; shell.NextRunTick();
+            need(runs == 4 && shell.nextRun == null,"ready: the run starts by itself");
+            var stopped = demoGame(3); stopped.shaders = "needed"; stopped.prepared = 0;
+            finishFor(stopped);
+            shell.NextRunTick(); shell.nextRun.Idle = DateTime.UtcNow.AddSeconds(-NextGraceSeconds - 1); shell.NextRunTick();
+            need(shell.nextRun == null,"the run that waited is dropped");
+            need(runs == 4,"a preparation stopped: no run");
             started.Clear();
             shell.bgHeld.Add(g);
             finishFor(g);
-            need(!shell.bgHeld.Contains(g) && started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null,"Finish first, Complete: taken up again in the background");
+            need(!shell.bgHeld.Contains(g) && started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null,"Prepare first, Complete: taken up again in the background");
             shell.warmGame = g; shell.warmStart = Demo.Clock.AddSeconds(-30);
             finishFor(g);
-            need(started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null && shell.warmGame == g,"Finish first, under way: joined");
-            shell.warmGame = null;
+            need(started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null && shell.warmGame == g,"Prepare first, under way: joined");
+            shell.warmGame = null; shell.DropNextRun();
         } finally { WarmProbe = null; }
         var en = new Locale("en");
         foreach (string code in Locale.Codes) {
             var words = new Locale(code);
-            foreach (var key in new[]{ "benchPrepIncomplete", "benchPrepFirstPlain", "benchPrepFinish", "benchPrepAnyway", "skipStutter" })
+            foreach (var key in new[]{ "benchPrepIncomplete", "benchPrepFinish", "benchPrepAnyway", "perfGate", "skipStutter" })
                 need(words.Strings.ContainsKey(key) && words.T(key).Trim().Length > 0 && (code == "en" || words.T(key) != en.T(key)),code + ": " + key);
-            need(words.Strings.ContainsKey("benchPrepFirst") && words.Strings["benchPrepFirst"].Contains("{0}") && words.T("benchPrepFirst","x").StartsWith(words.T("benchPrepFirstPlain").TrimEnd('.','。'),StringComparison.Ordinal)
-                && (code == "en" || words.Strings["benchPrepFirst"] != en.Strings["benchPrepFirst"]) && !words.Strings.ContainsKey("benchPrepGateBody"),code + ": the preparation finishes first, its time");
-            need(!words.Strings.ContainsKey("benchShadersFirst") && !words.Strings.ContainsKey("benchShadersFirstBody"),code + ": the refusal's words gone");
+            need(words.T("perfGateTime","x").Contains("x"),code + ": the time left");
         }
-        Console.WriteLine("benchPrepGate: " + cases.Count + " cases of an incomplete preparation, Essential only for our tools; the window, its time left, its buttons, Finish first (started, taken up, joined), Start anyway marked; COROQ_BENCH_ALLOW_ESSENTIAL; the mark read again; the words in " + Locale.Codes.Length + " languages");
+        Console.WriteLine("benchPrepGate: " + cases.Count + " cases of an incomplete preparation, Essential only for our tools; the options first, then the question with its time left; Prepare first (started, taken up, joined, the run after it, none when it stops), Start anyway marked; COROQ_BENCH_ALLOW_ESSENTIAL; the mark read again; the words in " + Locale.Codes.Length + " languages");
     }
 }
 

@@ -8,7 +8,6 @@
   "foreignAskBody": "I suoi salvataggi e le impostazioni del gioco vengono copiati qui. Prima i tuoi salvataggi attuali vengono conservati nella cronologia salvataggi.",
   "foreignNewerOne": "Uno dei tuoi salvataggi qui è più recente e resta com’è.",
   "foreignNewerMany": "{0} dei tuoi salvataggi qui sono più recenti e restano come sono.",
-  "pastSessions": "Sessioni",
   "pastEnded": "Terminata normalmente",
   "pastEndedEarly": "Chiusa prima del caricamento del mondo",
   "pastStopped": "Interrotta ({0})",

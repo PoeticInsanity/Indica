@@ -8,7 +8,6 @@
   "foreignAskBody": "Its saves and the game’s settings are copied here. Your current saves are backed up first in Save history.",
   "foreignNewerOne": "One of your saves here is newer and stays as it is.",
   "foreignNewerMany": "{0} of your saves here are newer and stay as they are.",
-  "pastSessions": "Sessions",
   "pastEnded": "Ended normally",
   "pastEndedEarly": "Closed before the world loaded",
   "pastStopped": "Stopped ({0})",

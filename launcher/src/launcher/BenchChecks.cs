@@ -768,8 +768,8 @@ internal static class BenchChecks {
             var missing = keys.Where(k => !l.Strings.ContainsKey(k) || l.Strings[k].Trim().Length == 0).ToList();
             Need(missing.Count == 0,"camera: " + language + " lacks " + String.Join(", ",missing));
             Need(l.T("benchByCamera",6).Contains("6") && l.T("benchByRoute",5).Contains("5") && l.T("benchCfgZonesAll",6).Contains("6") && l.T("benchFail_stream","Z").Contains("Z"),"camera: " + language + ": the counts said");
-            Need(new[]{ "benchBy", "benchByCamera", "benchByRoute", "benchByBuiltin", "benchByVaried", "benchCredit", "benchBy_atlantic", "benchBy_atlantic_day_night" }.All(k => l.Strings[k].Contains("GPL-3.0") && !l.Strings[k].Contains("MIT"))
-                && !l.Strings["benchHookWhat"].Contains("shvi"),"camera: " + language + ": the credit says GPL-3.0, no ScriptHook log");
+            Need(l.Strings["benchCredit"].Contains("GPL-3.0") && new[]{ "benchByCamera", "benchByRoute", "benchByBuiltin", "benchByVaried", "benchBy_atlantic", "benchBy_atlantic_day_night" }.All(k => !l.Strings[k].Contains("GPL"))
+                && !l.Strings["benchHookWhat"].Contains("shvi"),"camera: " + language + ": the credit once, with GPL-3.0, no ScriptHook log");
             Need(cam.Zones.Select(z => l.T(Shell.PlaceKey(z.Part))).Distinct().Count() == 6 && Benchmark.Builtin.Zones.Select(z => l.T(Shell.PlaceKey(z.Part))).Distinct().Count() == 5,
                 "camera: " + language + ": a name for each zone");
         }

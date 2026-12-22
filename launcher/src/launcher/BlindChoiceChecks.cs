@@ -16,7 +16,7 @@ using System.Windows.Media.Imaging;
 namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] BlindWords = { "blindOpen", "blindTitle", "blindAsk", "blindLeft", "blindRight", "blindNone", "blindLeftPicture", "blindRightPicture",
-        "blindChoseLeft", "blindChoseRight", "blindChoseNone", "blindChosen", "blindFigures", "blindStill", "blindAnother", "blindPictureSaid" };
+        "blindChose", "blindChosen", "blindFigures", "blindStill", "blindAnother", "blindPictureSaid" };
 
     internal static void BlindChoiceChecks(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("blindChoice: " + what); };
@@ -66,6 +66,14 @@ internal sealed partial class Shell {
         Console.WriteLine("blindChoice: places of one route and one output size, both captured alike; both orders drawn, each vote gives back the run on its side; no preference; the keys");
     }
 
+    static Shell PerfShell(string home,string code,params BenchRecord[] runs) {
+        var shell = ShellIn(home,new Preferences { onboarded = true, language = code });
+        shell.page = "details"; shell.detailsTab = "performance";
+        shell.perfGame = new GameEntry { title = "Stand-in" }; shell.perfRuns = runs.OrderByDescending(r => r.At).ToList();
+        shell.perfHost = new Decorator(); shell.perfBar = new Grid(); shell.perfWide = true;
+        shell.perfAt = new PerfPlace("runs");
+        return shell;
+    }
     internal static void BlindChoiceWindowChecks(string root,string home) {
         UiContext();
         Motion.Still = true;
@@ -76,88 +84,86 @@ internal sealed partial class Shell {
         need(places.Count == 2,"two places (" + places.Count + ")");
         var click = new RoutedEventArgs(ButtonBase.ClickEvent);
         var source = new BlindKeySource();
-        Action<BlindView,Key> press = (blind,key) => blind.Shade.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,source,0,key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         var english = new Locale("en","en");
-        int votes = 0;
+        int votes = BlindVotes.Between(a,b).All, before = votes;
         foreach (string code in Locale.Codes) {
-            var shell = ShellIn(home,new Preferences { onboarded = true, language = code });
-            string title = shell.Title;
-            var culture = shell.locale.Culture;
+            var shell = PerfShell(home,code,a,b);
+            Func<FrameworkElement> page = () => (FrameworkElement)shell.perfHost.Child;
+            Action<Key> press = key => page().RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,source,0,key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Func<BenchRecord,List<string>> naming = r => {
-                var words = new List<string> { shell.BenchSettingsLine(r), shell.BenchValue("upscaler_mode",r.Setting("upscaler_mode")), r.Version,
-                    r.Fps.Value.ToString("0.0",culture), r.Low1.Value.ToString("0.0",culture), r.At.ToLocalTime().ToString("g",culture), r.Folder, ".jpg" };
+                var words = new List<string> { shell.SetupWords(r), shell.ModeName("dlss",r.Setting("upscaler_mode")), r.Version, shell.Rate(r.Fps), shell.Rate(r.Low1), shell.When(r.At), r.Folder, ".jpg" };
                 words.AddRange(BenchCaptures.Read(r.Folder).Select(s => s.Name));
                 return words;
             };
-            Action<BlindView,string> neutral = (blind,where) => {
+            Action<string> neutral = where => {
+                var t = shell.blindTry;
                 where = code + " " + where;
-                need(blind != null && blind.Vote == null && blind.Said == null,where + ": the card, no vote yet");
-                var said = BlindSaid(blind.Shade);
+                need(shell.perfAt.View == "blind" && t != null && t.Vote == null && t.Title.Text == shell.T("blindAsk"),where + ": the question, no vote yet");
+                var said = BlindSaid(page());
                 foreach (var r in new[]{ a, b })
                     foreach (string word in naming(r)) need(!said.Any(s => s.Contains(word)),where + ": « " + word + " » before the vote");
-                need(LogicalAll<FrameworkElement>(blind.Shade).All(e => e.ToolTip == null),where + ": a tooltip before the vote");
-                need(AutomationProperties.GetName(blind.Pictures[0]) == shell.T("blindLeftPicture") && AutomationProperties.GetName(blind.Pictures[1]) == shell.T("blindRightPicture"),
-                    where + ": the pictures' names (" + AutomationProperties.GetName(blind.Pictures[0]) + ", " + AutomationProperties.GetName(blind.Pictures[1]) + ")");
-                need(blind.Ask.Focusable && blind.Ask.Visibility == Visibility.Visible && blind.Votes.Visibility == Visibility.Visible
-                    && new[]{ blind.Left, blind.None, blind.Right }.All(x => x.IsEnabled && x.Focusable && x.IsTabStop),where + ": the question, the votes reachable by Tab");
-                need(shell.Title == title,where + ": the window's title");
+                need(LogicalAll<FrameworkElement>(page()).All(e => e.ToolTip == null || object.Equals(e.ToolTip,shell.T("back"))),where + ": a tooltip before the vote");
+                need(AutomationProperties.GetName(t.Pictures[0]) == shell.T("blindLeftPicture") && AutomationProperties.GetName(t.Pictures[1]) == shell.T("blindRightPicture"),
+                    where + ": the pictures' names (" + AutomationProperties.GetName(t.Pictures[0]) + ", " + AutomationProperties.GetName(t.Pictures[1]) + ")");
+                need(new[]{ t.Left, t.None, t.Right }.All(x => x.IsEnabled && x.Focusable && x.IsTabStop),where + ": the votes reachable by Tab");
             };
-            Action<BlindView,BlindChoice.Vote,string> revealed = (blind,vote,where) => {
+            Action<BlindChoice.Vote,string> revealed = (vote,where) => {
+                var t = shell.blindTry;
                 where = code + " " + where;
-                var round = blind.Round;
-                var chosen = round.Chosen(vote);
-                need(blind.Vote == vote && blind.Said != null && blind.Said.Focusable && blind.Ask.Visibility == Visibility.Collapsed && blind.Votes.Visibility == Visibility.Collapsed,
-                    where + ": the vote, what was chosen in place of the question");
-                string summary = AutomationProperties.GetName(blind.Said);
+                var chosen = t.Round.Chosen(vote);
+                need(t.Vote == vote && !LogicalAll<Button>(page()).Any(x => x == t.Left || x == t.None || x == t.Right),where + ": the vote taken, its buttons gone");
+                string summary = AutomationProperties.GetName(t.Title);
                 for (int i = 0; i < 2; i++) {
-                    var r = i == 0 ? round.LeftRun : round.RightRun;
-                    string name = AutomationProperties.GetName(blind.Pictures[i]), side = shell.T(i == 0 ? "blindLeftPicture" : "blindRightPicture");
-                    foreach (string part in new[]{ side, shell.BenchSettingsLine(r), r.Fps.Value.ToString("0.0",culture), r.Low1.Value.ToString("0.0",culture) })
+                    var r = i == 0 ? t.Round.LeftRun : t.Round.RightRun;
+                    string name = AutomationProperties.GetName(t.Pictures[i]);
+                    foreach (string part in new[]{ shell.T(i == 0 ? "blindLeftPicture" : "blindRightPicture"), shell.SetupWords(r), shell.Rate(r.Fps), shell.Rate(r.Low1) })
                         need(name.Contains(part) && summary.Contains(part),where + ": « " + part + " » in the names (" + name + " | " + summary + ")");
-                    int badges = BlindSaid(blind.Heads[i]).Count(s => s == shell.T("blindChosen"));
-                    need(badges == (r == chosen ? 1 : 0),where + ": « " + shell.T("blindChosen") + " » over the side chosen only (" + side + ": " + badges + ")");
                 }
-                string expected = vote == BlindChoice.Vote.None ? shell.T("blindChoseNone")
-                    : shell.T(vote == BlindChoice.Vote.Left ? "blindChoseLeft" : "blindChoseRight",shell.BlindRunWords(chosen,chosen == a ? b : a));
-                need(blind.Said.Text == expected && summary.StartsWith(expected,StringComparison.Ordinal) && summary.EndsWith(shell.T("blindStill"),StringComparison.Ordinal),
-                    where + ": what was chosen (" + blind.Said.Text + ")");
-                votes++;
+                var marks = LogicalAll<TextBlock>(page()).Where(x => x.Text == shell.T("blindChosen")).ToList();
+                need(marks.Count == (chosen == null ? 0 : 1),where + ": « " + shell.T("blindChosen") + " » " + marks.Count + " times");
+                if (chosen != null) {
+                    var side = (FrameworkElement)marks[0];
+                    while (!(side.Parent is Grid)) side = (FrameworkElement)side.Parent;
+                    need(Grid.GetColumn(side) == (chosen == t.Round.LeftRun ? 0 : 1) && LogicalTexts(side).Any(x => x.Contains(shell.SetupWords(chosen))),where + ": on the side chosen");
+                }
+                string expected = vote == BlindChoice.Vote.None ? shell.T("blindNone") : shell.T("blindChose",chosen == a ? "A" : "B");
+                need(t.Title.Text == expected && summary.StartsWith(expected,StringComparison.Ordinal) && summary.EndsWith(shell.T("blindStill"),StringComparison.Ordinal),where + ": what was chosen (" + t.Title.Text + ")");
+                var tally = BlindVotes.Between(a,b);
+                need(tally.All == ++votes && LogicalTexts(page()).Contains(shell.TallyWords(a,b)),where + ": the votes of the two runs so far (" + tally.All + ", expected " + votes + ")");
             };
-            int before = shell.overlay.Children.Count;
-            shell.ShowBenchCompare(null,a,b);
-            var sheet = (FrameworkElement)shell.overlay.Children[shell.overlay.Children.Count - 1];
-            var open = LogicalAll<Button>(sheet).FirstOrDefault(x => AutomationProperties.GetName(x) == shell.T("blindOpen"));
-            need(open != null,code + ": « " + shell.T("blindOpen") + " » in the comparison");
-            open.RaiseEvent(click);
-            var top = (FrameworkElement)shell.overlay.Children[shell.overlay.Children.Count - 1];
-            need(shell.overlay.Children.Count == before + 2 && top.Tag is BlindView && sheet.Visibility == Visibility.Collapsed,code + ": the card over the comparison, which it collapses");
-            neutral((BlindView)top.Tag,"opened");
-            ((BlindView)top.Tag).Close.RaiseEvent(click);
-            need(shell.overlay.Children.Count == before + 1 && sheet.Visibility == Visibility.Visible,code + ": Close gives the comparison back");
+            shell.PerfGo("compare",a.Folder,b.Folder);
+            Func<Button> open = () => LogicalAll<Button>(page()).FirstOrDefault(x => AutomationProperties.GetName(x) == shell.T("blindOpen"));
+            PumpUntil(() => open() != null,10000,code + ": « " + shell.T("blindOpen") + " » in the comparison");
+            open().RaiseEvent(click);
+            neutral("opened");
+            need(shell.PerfEscape() && shell.perfAt.View == "compare" && shell.blindTry == null,code + ": Escape gives the comparison back");
             foreach (int forced in new[]{ 0, 1 }) {
                 string where = "draw " + forced;
-                var blind = shell.ShowBlindCompare(a,b,Benchmark.Builtin,places,open,new BlindDrawStandIn(forced));
-                neutral(blind,where);
-                need(sheet.Visibility == Visibility.Collapsed,code + " " + where + ": the comparison collapsed");
-                press(blind,Key.Right);
-                need(blind.Round.RightRun == (forced == 0 ? b : a) && BlindFrom(blind.Round.RightShot,blind.Round.RightRun),code + " " + where + ": → is the run on the right");
-                revealed(blind,BlindChoice.Vote.Right,where);
-                press(blind,Key.Left);
-                need(blind.Vote == BlindChoice.Vote.Right,code + " " + where + ": a key after the vote changes nothing");
-                need(blind.Another.Visibility == Visibility.Visible,code + " " + where + ": « " + shell.T("blindAnother") + " » after the vote");
-                blind.Another.RaiseEvent(click);
-                need(blind.At == 1 && blind.Round.Place == places[1],code + " " + where + ": the next place");
-                neutral(blind,where + ", another capture");
-                press(blind,Key.Down);
-                revealed(blind,BlindChoice.Vote.None,where + ", no preference");
-                blind.Close.RaiseEvent(click);
-                need(shell.overlay.Children.Count == before + 1 && sheet.Visibility == Visibility.Visible,code + " " + where + ": closed, the comparison back");
+                var t = new BlindTry { A = a, B = b, Route = Benchmark.Builtin, Places = places, Random = new BlindDrawStandIn(forced) };
+                t.Next(0);
+                shell.blindTry = t; shell.PerfGo("blind",a.Folder,b.Folder);
+                need(shell.blindTry == t,code + " " + where + ": the draw kept");
+                neutral(where);
+                press(Key.Right);
+                need(t.Round.RightRun == (forced == 0 ? b : a) && BlindFrom(t.Round.RightShot,t.Round.RightRun),code + " " + where + ": → is the run on the right");
+                revealed(BlindChoice.Vote.Right,where);
+                press(Key.Left);
+                need(t.Vote == BlindChoice.Vote.Right && BlindVotes.Between(a,b).All == votes,code + " " + where + ": a key after the vote changes nothing");
+                need(t.Another != null && LogicalAll<Button>(page()).Contains(t.Another),code + " " + where + ": « " + shell.T("blindAnother") + " » after the vote");
+                t.Another.RaiseEvent(click);
+                need(t.At == 1 && t.Round.Place == places[1],code + " " + where + ": the next place");
+                neutral(where + ", another capture");
+                press(Key.Down);
+                revealed(BlindChoice.Vote.None,where + ", no preference");
+                need(t.Another == null,code + " " + where + ": nothing after the last capture");
+                shell.PerfBack();
             }
-            var mouse = shell.ShowBlindCompare(a,b,Benchmark.Builtin,places,open,new BlindDrawStandIn(1));
+            var mouse = new BlindTry { A = a, B = b, Route = Benchmark.Builtin, Places = places, Random = new BlindDrawStandIn(1) };
+            mouse.Next(0);
+            shell.blindTry = mouse; shell.PerfGo("blind",a.Folder,b.Folder);
             mouse.Left.RaiseEvent(click);
             need(mouse.Round.LeftRun == b,code + ": the second run drawn on the left");
-            revealed(mouse,BlindChoice.Vote.Left,"the left button");
-            mouse.Close.RaiseEvent(click);
+            revealed(BlindChoice.Vote.Left,"the left button");
             foreach (string key in BlindWords) {
                 string value;
                 need(shell.locale.Strings.TryGetValue(key,out value) && value.Trim().Length > 0
@@ -165,166 +171,58 @@ internal sealed partial class Shell {
                     code + ": " + key);
             }
             need(shell.T("blindFigures","38.2","27.4").Contains("38.2") && shell.T("blindFigures","38.2","27.4").Contains("27.4")
-                && shell.T("blindChoseLeft","DLSS").Contains("DLSS") && shell.T("blindChoseRight","DLSS").Contains("DLSS")
+                && shell.T("blindChose","B").Contains("B")
                 && new[]{ "x1", "y2", "z3" }.All(w => shell.T("blindPictureSaid","x1","y2","z3").Contains(w)),code + ": the words' values");
         }
-        Console.WriteLine("blindChoice (window): in " + Locale.Codes.Length + " languages, nothing names a run before the vote; " + votes
-            + " votes by the keyboard and the mouse, each revealing the run on its side; another capture neutral again; no preference");
-    }
-    static void CheckBlindWide(bool ok,string what) {
-        if (!ok) throw new InvalidOperationException("blindWide: " + what);
-    }
-
-    Rect[] BlindDrawings(BlindView blind,int width,int height) {
-        root.Width = width; root.Height = height;
-        UpdateLayout();
-        bool revealed = blind.Vote.HasValue;
-        var focus = revealed ? blind.Said : blind.Ask;
-        Func<bool> focused = () => focus.IsKeyboardFocused || FocusManager.GetFocusedElement(this) == focus;
-        Pump(focused,1500);
-        UpdateLayout();
-        string at = width + "x" + height + (revealed ? " reveal" : " ask");
-        CheckBlindWide(focused(),at + ": focus");
-        CheckBlindWide(Math.Abs(overlay.ActualWidth - width) <= 1 && Math.Abs(overlay.ActualHeight - height) <= 1,at + ": host size");
-        var card = (Grid)blind.Shade.Children[0];
-        var scroll = Below<ScrollViewer>(card).Single(s => s.Content == blind.Content);
-        Func<FrameworkElement,Rect> bounds = e => e.TransformToAncestor(overlay).TransformBounds(new Rect(e.RenderSize));
-        CheckBlindWide(new Rect(overlay.RenderSize).Contains(bounds(card)),at + ": panel outside the window");
-        var viewport = bounds(scroll);
-        viewport.Inflate(1,1);
-        CheckBlindWide(scroll.ScrollableHeight <= 1 && viewport.Contains(bounds(focus)),at + ": content clipped");
-        var buttons = revealed ? new[]{ blind.Another, blind.Close } : new[]{ blind.Left, blind.None, blind.Right, blind.Close };
-        foreach (var button in buttons) {
-            var box = bounds(button);
-            CheckBlindWide(button.IsVisible && button.IsEnabled && button.IsTabStop && button.Focusable && box.Width > 0 && box.Height > 0
-                && bounds(card).Contains(box) && (button.Parent != blind.Votes || viewport.Contains(box)),at + ": button out of reach");
-        }
-        var drawn = new Rect[2];
-        for (int i = 0; i < drawn.Length; i++) {
-            var picture = blind.Pictures[i];
-            var bitmap = picture.Source as BitmapSource;
-            var drawing = VisualTreeHelper.GetDrawing(picture);
-            CheckBlindWide(bitmap != null && bitmap.PixelWidth == 1280 && bitmap.PixelHeight == 720 && bitmap.IsFrozen
-                && picture.Stretch == Stretch.Uniform && drawing != null,at + ": decoded demo " + i);
-            var rect = picture.TransformToAncestor(overlay).TransformBounds(drawing.Bounds);
-            var frame = bounds(blind.Frames[i]);
-            frame.Inflate(1,1);
-            CheckBlindWide(rect.Width > 0 && rect.Height > 0 && picture.IsVisible && frame.Contains(rect) && viewport.Contains(rect)
-                && Math.Abs(rect.Height - rect.Width * bitmap.PixelHeight / bitmap.PixelWidth) <= 1.1,at + ": crop or ratio " + i);
-            drawn[i] = rect;
-            string side = T(i == 0 ? "blindLeftPicture" : "blindRightPicture");
-            string name = AutomationProperties.GetName(picture);
-            var run = i == 0 ? blind.Round.LeftRun : blind.Round.RightRun;
-            CheckBlindWide(revealed ? name.Contains(side) && name.Contains(BenchSettingsLine(run)) : name == side,at + ": picture name " + i);
-        }
-        CheckBlindWide(Math.Abs(drawn[0].Width - drawn[1].Width) <= 1 && Math.Abs(drawn[0].Height - drawn[1].Height) <= 1
-            && drawn[0].Right < drawn[1].Left,at + ": equal sides");
-        if (!revealed) {
-            var said = BlindSaid(blind.Shade);
-            CheckBlindWide(LogicalAll<FrameworkElement>(blind.Shade).All(e => e.ToolTip == null)
-                && new[]{ blind.A, blind.B }.All(r => !said.Any(s => s.Contains(BenchSettingsLine(r)) || s.Contains(r.Folder) || s.Contains(".jpg"))),
-                at + ": session named before voting");
-        }
-        if (!blindWide) {
-            double expected = Math.Min(1600,width - 80);
-            CheckBlindWide(Math.Abs(card.ActualWidth - expected) <= 1 && blind.Pictures.All(p => p.MaxHeight == height - 380)
-                && drawn.All(r => Math.Abs(r.Width - ((expected - 56) / 2 - 6)) <= 1),at + ": original limits");
-        }
-        Console.WriteLine(String.Format(CultureInfo.InvariantCulture,
-            "blindWide mode={0} {1} card={2:0.##}x{3:0.##} left={4:0.##}x{5:0.##} right={6:0.##}x{7:0.##} limit={8:0.##} source=1280x720",
-            blindWide ? 1 : 0,at,card.ActualWidth,card.ActualHeight,drawn[0].Width,drawn[0].Height,drawn[1].Width,drawn[1].Height,blind.Pictures[0].MaxHeight));
-        return drawn;
-    }
-
-    BlindView OpenBlindDemo(int width,int height) {
-        root.Width = width; root.Height = height;
-        UpdateLayout();
-        BlindShot("bench-blind");
-        var top = overlay.Children.OfType<Grid>().Last();
-        CheckBlindWide(top.Tag is BlindView,"demo pair missing");
-        return (BlindView)top.Tag;
+        var kept = BlindVotes.Between(b,a); var other = BlindVotes.Between(a,b);
+        need(kept.A == other.B && kept.B == other.A && kept.None == other.None,"the same votes read from the other run");
+        Console.WriteLine("blindChoice (window): in " + Locale.Codes.Length + " languages, nothing names a run before the vote; " + (votes - before)
+            + " votes by the keyboard and the mouse, each revealing the run on its side and kept with both runs; another capture neutral again; no preference");
     }
 
     internal static void BlindWideChecks(string home) {
-        const string key = "COROQ_BLIND_WIDE";
-        string saved = Environment.GetEnvironmentVariable(key);
-        var render = RenderOptions.ProcessRenderMode;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("blindWide: " + what); };
+        UiContext();
         bool still = Motion.Still;
+        Motion.Still = true;
         try {
-            RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
-            UiContext();
-            Motion.Still = true;
-            Rect[] original = null;
-            foreach (string mode in new[]{ "0", null, "1" }) {
-                Environment.SetEnvironmentVariable(key,mode);
-                var shell = new Shell(home,new Preferences { onboarded = true, language = "fr" },true);
-                try {
-                    CheckBlindWide(shell.blindWide == (mode != "0"),"switch " + (mode ?? "default"));
-                    shell.current = shell.prefs.library[0];
-                    shell.Content = null;
-                    var host = new Canvas();
-                    host.Children.Add(shell.root);
-                    shell.Content = host;
-                    shell.PrepareOpening(true,true,null);
-                    shell.root.Width = 1280; shell.root.Height = 720;
-                    shell.Show();
-                    if (mode == "0") {
-                        foreach (int w in new[]{ 1280, 1920 }) {
-                            int h = w * 9 / 16;
-                            shell.BlindDrawings(shell.OpenBlindDemo(w,h),w,h);
-                            shell.overlay.Children.Clear();
+            foreach (string code in new[]{ "fr", "de" }) {
+                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                double last = 0;
+                foreach (var size in new[]{ new Size(960,620), new Size(1280,720), new Size(1920,1080), new Size(2560,1440), new Size(3440,1440) }) {
+                    shell.view = size;
+                    shell.PerfSet("perf-blind");
+                    shell.Draw();
+                    Func<string,Rect[]> drawn = where => {
+                        shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout();
+                        where = code + " " + size.Width + "x" + size.Height + " " + where;
+                        var t = shell.blindTry;
+                        Func<FrameworkElement,Rect> bounds = e => e.TransformToAncestor(shell.root).TransformBounds(new Rect(e.RenderSize));
+                        var window = new Rect(size);
+                        var frames = t.Frames.Select(f => bounds(f)).ToArray();
+                        need(Math.Abs(frames[0].Width - frames[1].Width) <= 1 && Math.Abs(frames[0].Height - frames[1].Height) <= 1 && Math.Abs(frames[0].Top - frames[1].Top) <= 0.5 && frames[0].Right < frames[1].Left,
+                            where + ": two pictures of one size, level: " + frames[0] + ", " + frames[1]);
+                        foreach (var frame in frames) need(window.Contains(frame) && Math.Abs(frame.Height - frame.Width * 9 / 16) <= 1.1,where + ": a picture cut or stretched: " + frame);
+                        for (int i = 0; i < 2; i++) {
+                            var picture = t.Pictures[i].Source as BitmapSource;
+                            need(picture != null && picture.IsFrozen && t.Pictures[i].Stretch == Stretch.Uniform,where + ": picture " + i + " not decoded");
                         }
-                    }
-                    var blind = shell.OpenBlindDemo(2560,1440);
-                    var covered = shell.overlay.Children[shell.overlay.Children.Count - 2];
-                    var round = blind.Round;
-                    var sources = blind.Pictures.Select(p => p.Source).ToArray();
-                    Func<int,int,Rect[]> measure = (w,h) => {
-                        var pair = shell.BlindDrawings(blind,w,h);
-                        CheckBlindWide(covered.Visibility == Visibility.Collapsed && blind.Round == round && blind.At == 0
-                            && blind.Pictures.Select(p => p.Source).SequenceEqual(sources),"resize changed the draw or reloaded a picture");
-                        return pair;
+                        foreach (var button in t.Vote.HasValue ? new[]{ t.Another } : new[]{ t.Left, t.None, t.Right }) {
+                            var box = bounds(button);
+                            need(button.IsEnabled && button.IsTabStop && box.Width > 0 && box.Height > 0 && window.Contains(box) && frames.All(f => !f.IntersectsWith(box)),where + ": a button out of reach: " + box);
+                        }
+                        return frames;
                     };
-                    var large = measure(2560,1440);
-                    if (mode == "0") original = large;
-                    else {
-                        CheckBlindWide(large.Zip(original,(a,b) => a.Width > b.Width && a.Height > b.Height).All(grew => grew),
-                            "2560x1440: both drawings must grow");
-                        CheckBlindWide(large.All(r => Math.Abs(r.Width - 1230) <= 1),"2560x1440: unused space");
-                        var small = measure(1280,720);
-                        var medium = measure(1920,1080);
-                        CheckBlindWide(small.All(r => r.Width >= 589 && r.Width <= 591) && medium.All(r => r.Width >= 909 && r.Width <= 911),
-                            "resize before the vote");
-                        var shortPair = measure(1920,620);
-                        CheckBlindWide(shortPair.All(r => r.Height < medium[0].Height),"short window: fit the height");
-                        measure(960,620);
-                        measure(2560,1440);
-                    }
-                    CheckBlindWide(blind.Vote == null && blind.Said == null,"unexpected vote");
-                    var source = PresentationSource.FromVisual(blind.Ask);
-                    var right = new KeyEventArgs(Keyboard.PrimaryDevice,source,0,Key.Right) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-                    blind.Ask.RaiseEvent(right);
-                    CheckBlindWide(right.Handled && blind.Vote == BlindChoice.Vote.Right && blind.Said != null,"keyboard vote");
-                    var reveal = measure(2560,1440);
-                    if (mode != "0") {
-                        CheckBlindWide(reveal.All(r => r.Width >= 1200),"large reveal");
-                        measure(1280,720);
-                        measure(1920,1080);
-                        measure(2560,1440);
-                    }
-                    CheckBlindWide(blind.Vote == BlindChoice.Vote.Right && blind.Said.Text.Contains(shell.BlindRunWords(round.RightRun,round.LeftRun))
-                        && BlindSaid(blind.Heads[1]).Contains(shell.T("blindChosen")),"right side revealed after resize");
-                    var escape = new KeyEventArgs(Keyboard.PrimaryDevice,source,0,Key.Escape) { RoutedEvent = Keyboard.KeyDownEvent };
-                    blind.Said.RaiseEvent(escape);
-                    CheckBlindWide(escape.Handled && !shell.overlay.Children.Contains(blind.Shade) && covered.Visibility == Visibility.Visible,
-                        "Escape restores the comparison");
-                } finally { shell.Close(); }
+                    var ask = drawn("ask");
+                    shell.BlindVote(shell.blindTry,BlindChoice.Vote.Right);
+                    var reveal = drawn("reveal");
+                    need(Math.Abs(ask[0].Top - reveal[0].Top) <= 0.5 && Math.Abs(ask[0].Width - reveal[0].Width) <= 0.5,code + " " + size + ": the pictures move at the vote: " + ask[0] + ", " + reveal[0]);
+                    need(ask[0].Width > last,code + " " + size + ": the pictures do not grow with the window (" + ask[0].Width + " after " + last + ")");
+                    if (size.Width < 3440) last = ask[0].Width; else last = 0;
+                    Console.WriteLine(String.Format(CultureInfo.InvariantCulture,"blindWide {0} {1}x{2}: pictures {3:0}x{4:0}",code,size.Width,size.Height,ask[0].Width,ask[0].Height));
+                }
             }
-        } finally {
-            Environment.SetEnvironmentVariable(key,saved);
-            Motion.Still = still;
-            RenderOptions.ProcessRenderMode = render;
-        }
+        } finally { Motion.Still = still; }
     }
 
     static bool BlindFrom(BenchCaptures.Shot shot,BenchRecord run) {

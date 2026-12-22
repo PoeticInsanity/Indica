@@ -8,7 +8,6 @@
   "foreignAskBody": "Os salvamentos dele e as configurações do jogo são copiados para cá. Antes, seus salvamentos atuais são guardados no histórico de salvamentos.",
   "foreignNewerOne": "Um dos seus salvamentos aqui é mais recente e fica como está.",
   "foreignNewerMany": "{0} dos seus salvamentos aqui são mais recentes e ficam como estão.",
-  "pastSessions": "Sessões",
   "pastEnded": "Encerrada normalmente",
   "pastEndedEarly": "Fechada antes de o mundo carregar",
   "pastStopped": "Interrompida ({0})",

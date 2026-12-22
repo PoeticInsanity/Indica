@@ -43,10 +43,11 @@ internal sealed class Locale {
     }
     internal string T(string key, params object[] args) { return String.Format(Culture,Strings[key],args); }
     internal static string Clock(DateTime local) { return local.ToString("t",CultureInfo.CurrentCulture); }
-    internal string BenchDate(DateTime utc) {
+    internal string RunDate(DateTime utc,DateTime now) {
         DateTime local = utc.ToLocalTime();
-        if (!Product.Enabled("COROQ_BENCH_WINDOWS_TIME")) return local.ToString("g",Culture);
-        return local.ToString("d",CultureInfo.CurrentCulture) + " " + local.ToString("t",CultureInfo.CurrentCulture);
+        string time = Clock(local);
+        if (local.Date == now.Date) return T("dateToday",time);
+        return T("dateDay",local.ToString(Strings[local.Year == now.Year ? "dateDayMonth" : "dateDayMonthYear"],Culture),time);
     }
     internal string Error(Exception ex) {
         var problem = ex as Problem;
@@ -507,7 +508,6 @@ internal static class App {
                     bool interactive = help && canAsk;
                     string start = "Launcher started " + Product.Version + " " + FolderConflict.Variable + "=" + (help ? "1" : "0")
                         + " " + AgentPolicy.StaSetting + " " + SegmentTrack.Switch + "=" + (SegmentTrack.Enabled ? "1" : "0")
-                        + " " + Shell.HistoryFooterSwitch + "=" + (Shell.HistoryFooterEnabled ? "1" : "0")
                         + " " + CliChangelog.Variable + "=" + (CliChangelog.Enabled ? "1" : "0")
                         + " " + Shell.PrimaryLauncherSwitch + "=" + (primaryLauncher ? "1" : "0")
                         + " " + BenchPrepDetail.Variable + "=" + (BenchPrepDetail.Enabled ? "1" : "0")

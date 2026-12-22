@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "Vous débutez avec les mods ? Consultez le guide.",
   "benchRouteChoice": "Parcours",
-  "benchRouteActor": "Personnage déplacé",
   "benchRouteCamera": "Caméra",
   "benchRouteWeather": "Météo variée",
   "benchRouteNumbered": "Parcours {0}",
-  "benchByWeather": "Benchmark : enzo_frnt et son équipe (MIT), modifié pour Coroq. {0} zones, une météo fixe par zone, à midi puis à 22 h.",
-  "benchZoneChoice": "Zone du banc",
   "benchZoneAll": "Parcours entier",
   "warmRetryHeld": "Le moteur s’est arrêté deux fois : les shaders ne se préparent plus tout seuls. Appuyez sur Reprendre pour réessayer.",
   "tourKicker": "Visite du lanceur",

@@ -60,24 +60,25 @@ internal sealed partial class Shell {
         var shell = new Shell(home,new Preferences { language = "en" },true);
         shell.hardware = Hardware.Sample();
         var game = shell.prefs.library[0];
-        shell.Draw(); shell.ShowBenchStart(game,0);
-        Func<ComboBox> picker = () => LogicalAll<ComboBox>(shell.overlay).SingleOrDefault(c => NameOf(c) == shell.T("benchRouteChoice"));
-        var first = picker();
-        VerifySuggestion(first != null && first.Items.Count == 3 && first.SelectedIndex == 0,"route choice, the default first");
-        first.SelectedIndex = 2;
-        var weather = picker();
-        VerifySuggestion(weather != null && weather.SelectedIndex == 2 && Benchmark.Weather.Zones.Length == 5,"the variant route chosen");
-        var texts = LogicalAll<TextBlock>(shell.overlay).Select(t => t.Text).ToList();
-        VerifySuggestion(texts.Contains(shell.T("benchByVaried",5)),"its credit line");
-        VerifySuggestion(Equals(weather.SelectedItem,shell.T("benchRouteWeather")),"its name in the choice");
-        var zones = LogicalAll<ComboBox>(shell.overlay).Single(c => NameOf(c) == shell.T("benchZoneChoice"));
-        VerifySuggestion(zones.Items.Count == 6,"zones of the chosen route");
-        foreach (var b in LogicalAll<Button>(shell.overlay)) if (NameOf(b) == shell.T("cancel")) b.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
-        shell.ShowBenchStart(game,0);
-        VerifySuggestion(picker().SelectedIndex == 0,"the choice lasts one window");
+        shell.Draw(); shell.AskBenchmark(game);
+        Func<string,ComboBox> choice = key => LogicalAll<ComboBox>(shell.overlay).SingleOrDefault(c => NameOf(c) == shell.T(key));
+        Func<List<string>> texts = () => LogicalTexts(shell.overlay).ToList();
+        var routes = choice("benchRouteChoice");
+        VerifySuggestion(routes != null && routes.Items.Count == shell.OfferedRoutes().Count && routes.SelectedIndex == 0,"route choice, the default first");
+        VerifySuggestion(texts().Contains(shell.BenchBy(shell.OfferedRoutes()[0])) && texts().Count(t => t.Contains(shell.T("benchCredit"))) == 1,"its line, the credit once");
+        int variant = shell.OfferedRoutes().FindIndex(r => r == Benchmark.Weather);
+        choice("benchCfgZones").SelectedIndex = 2;
+        routes.SelectedIndex = variant;
+        VerifySuggestion(Benchmark.Weather.Zones.Length == 5 && texts().Contains(shell.T("benchByVaried",5)),"the variant route's line");
+        VerifySuggestion(Equals(((ComboBoxItem)routes.SelectedItem).Content,shell.T("benchRouteWeather")),"its name in the choice");
+        VerifySuggestion(choice("benchCfgZones").Items.Count == 6 && choice("benchCfgZones").SelectedIndex == 0,"zones of the chosen route, all of them again");
+        VerifySuggestion(shell.CloseTop() && shell.TopLayer == null,"Escape leaves the sheet");
+        shell.AskBenchmark(game);
+        VerifySuggestion(choice("benchRouteChoice").SelectedIndex == 0,"the choice lasts one window");
+        shell.CloseTop();
         Environment.SetEnvironmentVariable("COROQ_BENCH_ROUTES","0");
-        shell.Draw(); shell.ShowBenchStart(game,0);
-        VerifySuggestion(picker() == null,"switched off: the window of test.38");
+        shell.AskBenchmark(game);
+        VerifySuggestion(choice("benchRouteChoice") == null,"switched off: the default route alone");
     }
 }
 }

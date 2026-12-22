@@ -8,7 +8,6 @@
   "foreignAskBody": "其存档和游戏设置将复制到这里。当前存档会先备份到存档历史中。",
   "foreignNewerOne": "这里有 1 个存档更新，将保持不变。",
   "foreignNewerMany": "这里有 {0} 个存档更新，将保持不变。",
-  "pastSessions": "游戏记录",
   "pastEnded": "正常结束",
   "pastEndedEarly": "在世界加载前关闭",
   "pastStopped": "已中止（{0}）",

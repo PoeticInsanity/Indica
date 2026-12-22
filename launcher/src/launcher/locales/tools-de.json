@@ -8,7 +8,6 @@
   "foreignAskBody": "Seine Spielstände und die Spieleinstellungen werden hierher kopiert. Ihre aktuellen Spielstände werden vorher im Spielstandverlauf gesichert.",
   "foreignNewerOne": "Einer Ihrer Spielstände hier ist neuer und bleibt, wie er ist.",
   "foreignNewerMany": "{0} Ihrer Spielstände hier sind neuer und bleiben, wie sie sind.",
-  "pastSessions": "Sitzungen",
   "pastEnded": "Normal beendet",
   "pastEndedEarly": "Vor dem Laden der Welt geschlossen",
   "pastStopped": "Abgebrochen ({0})",

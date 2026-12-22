@@ -8,7 +8,6 @@
   "foreignAskBody": "Se copian aquí sus partidas y los ajustes del juego. Antes se guarda una copia de tus partidas actuales en el historial de partidas.",
   "foreignNewerOne": "Una de tus partidas de aquí es más reciente y se queda como está.",
   "foreignNewerMany": "{0} de tus partidas de aquí son más recientes y se quedan como están.",
-  "pastSessions": "Sesiones",
   "pastEnded": "Terminó con normalidad",
   "pastEndedEarly": "Cerrada antes de cargar el mundo",
   "pastStopped": "Detenida ({0})",

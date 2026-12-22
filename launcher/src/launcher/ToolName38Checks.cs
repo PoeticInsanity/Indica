@@ -17,10 +17,10 @@ internal sealed partial class Shell {
             need(hits.Count == 0,code + ": " + String.Join(",",hits));
             string credit = l.T("benchCredit");
             need(credit.Contains("enzo_frnt") && credit.Contains("GPL-3.0") && !credit.Contains("MIT") && credit.Contains("Coroq") && (code == "en" || credit != new Locale("en").T("benchCredit")),code + ": the credit " + credit);
-            foreach (string key in new[]{"benchBy","benchByCamera","benchByRoute","benchByBuiltin","benchByVaried","benchBy_atlantic","benchBy_atlantic_day_night"})
-                need(l.T(key,3).StartsWith(credit),code + ": " + key + " starts with the credit");
+            foreach (string key in new[]{"benchByCamera","benchByRoute","benchByBuiltin","benchByVaried","benchBy_atlantic","benchBy_atlantic_day_night"})
+                need(l.T(key,3).Length > 0 && !l.T(key,3).Contains("enzo_frnt"),code + ": " + key + " leaves the credit to its own line");
             need(!l.Strings.ContainsKey("benchViragePage"),code + ": no page of the tool");
-            foreach (string key in new[]{"benchButton","benchTitle","benchModName"}) need(l.T(key).Length > 0 && !l.T(key).Contains("("),code + ": " + key + " " + l.T(key));
+            foreach (string key in new[]{"benchRun","benchTitle"}) need(l.T(key).Length > 0 && !l.T(key).Contains("("),code + ": " + key + " " + l.T(key));
         }
         foreach (string lang in new[]{"en","fr"}) need(!HiddenInTexts.IsMatch(Cli.Help(lang)),lang + ": the command line's help");
         var p2 = new Preferences { onboarded = true, language = "en" };
@@ -29,7 +29,7 @@ internal sealed partial class Shell {
         var texts = LogicalTexts(shell.stage).ToList();
         need(texts.Contains(shell.T("benchCredit")),"the credit on the About page");
         need(!texts.Any(t => HiddenInTexts.IsMatch(t)),"nothing of the tool's name or of github on the About page");
-        string head = shell.BenchSummaryHead(false,null);
+        string head = shell.SummaryHead(shell.DemoRuns()[0]);
         need(head.StartsWith("Coroq ") && !HiddenInTexts.IsMatch(head),"the copied summary's first line: " + head);
         Console.WriteLine("toolName38: the tool's name and the word github in no language file, no help text and no About page; the author's credit (GPL-3.0) in " + Locale.Codes.Length + " languages");
     }

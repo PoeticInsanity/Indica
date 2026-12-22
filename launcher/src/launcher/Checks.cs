@@ -263,10 +263,10 @@ internal static class Checks {
     }
     static void FgName() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("fg name: " + what); };
-        need(Shell.BenchFgWords("2x","2","fsr") == "FSR 2×","FSR 2×: " + Shell.BenchFgWords("2x","2","fsr"));
-        need(Shell.BenchFgWords("2x","2","dlss") == "DLSS 2×","DLSS 2×");
-        need(Shell.BenchFgWords("3x",null,"dlss") == "DLSS 3×","DLSS 3× without a multiplier");
-        need(Shell.BenchFgWords("2x","2",null) == "2×","a run from before test.19");
+        need(Shell.BenchFgWords("2x","2","fsr") == "FSR ×2","FSR ×2: " + Shell.BenchFgWords("2x","2","fsr"));
+        need(Shell.BenchFgWords("2x","2","dlss") == "DLSS ×2","DLSS ×2");
+        need(Shell.BenchFgWords("3x",null,"dlss") == "DLSS ×3","DLSS ×3 without a multiplier");
+        need(Shell.BenchFgWords("2x","2",null) == "×2","a run that names no generator");
         Func<string,string,Dictionary<string,object>> caps = (running,choice) => new Dictionary<string,object> { {"format","coroq-capabilities"},
             {"frame_generation",new Dictionary<string,object> { {"engine_choice",choice},
                 {"running",running == null ? null : new Dictionary<string,object> { {"generator",running}, {"multiplier","2x"}, {"dynamic",false} }} }} };
@@ -274,7 +274,7 @@ internal static class Checks {
         need(Shell.BenchGenerator(caps(null,"fsr"),"dlss") == "dlss","the one asked when nothing ran");
         need(Shell.BenchGenerator(caps(null,"fsr"),null) == "fsr","the engine's automatic pick");
         need(Shell.BenchGenerator(null,null) == null && Shell.BenchGenerator(caps(null,null),"auto") == null,"nothing said");
-        need(Shell.BenchFgWords("2x","2","xess") == "XeSS 2×","XeSS 2×: " + Shell.BenchFgWords("2x","2","xess"));
+        need(Shell.BenchFgWords("2x","2","xess") == "XeSS ×2","XeSS ×2: " + Shell.BenchFgWords("2x","2","xess"));
         need(Shell.BenchGenerator(caps("xess","fsr"),null) == "xess" && Shell.BenchGenerator(caps("xess","fsr"),"dlss") == "xess","XeSS running");
         need(Shell.BenchGenerator(caps(null,"fsr"),"xess") == "xess","a test.33 engine (nothing running under XeSS): the one asked");
         need(Shell.BenchGenerator(caps("foo","fsr"),"dlss") == "dlss" && Shell.BenchGenerator(caps("foo","fsr"),null) == "fsr","an unknown word: the one asked, then the engine's pick");
@@ -1893,8 +1893,7 @@ internal static class Checks {
         } finally { try { Directory.Delete(root,true); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            need(new[]{"benchModeHead","benchMode_player","benchMode_gpu","benchMode_cpu","benchModeHint_gpu","benchModeHint_cpu"}.All(k => l.T(k).Length > 0)
-                && l.T("benchStandardLine","X").Contains("X"),"the words in " + code);
+            need(new[]{"benchModeHead","benchMode_player","benchMode_gpu","benchMode_cpu","benchModeHint_gpu","benchModeHint_cpu"}.All(k => l.T(k).Length > 0),"the words in " + code);
         }
         Console.WriteLine("benchStandard: the card's and the processor's fixed settings, in a copy, recorded, the engine's applied line read");
     }
@@ -2359,7 +2358,7 @@ internal static class Checks {
         Check(RunNote.Bound(new string('x',3000)).Length == RunNote.Most && RunNote.Bound("a\nb\n\nc\nd\ne\nf").Split('\n').Length == RunNote.Lines);
         string cut = RunNote.Bound(new string('x',RunNote.Most - 1) + "\uD83D\uDE00");
         Check(cut.Length == RunNote.Most - 1 && !Char.IsSurrogate(cut[cut.Length - 1]));
-        Check(RunNote.Bound("a\u0007b\u202Ec") == "a b c" && RunNote.Bound(null) == "" && RunNote.OneLine("a\nb") == "a · b");
+        Check(RunNote.Bound("a\u0007b\u202Ec") == "a b c" && RunNote.Bound(null) == "" && RunNote.OneLine("a\nb") == "a b");
         RunNote.Write(one,"  \n ");
         Check(RunNote.Read(one) == null && !File.Exists(Path.Combine(one,RunNote.FileName)));
         File.WriteAllText(Path.Combine(one,RunNote.FileName),"{\"format\":\"other\",\"text\":\"x\"}");
@@ -2437,19 +2436,17 @@ internal static class Checks {
 
         var shownRuns = new List<BenchRecord> { BenchHistory.Read(one), BenchHistory.Read(second), BenchHistory.Read(first) };
         var texts = Shell.BenchNoteTexts(home,shownRuns,BenchHistory.Read(nothing),BenchHistory.Read(one),saved,one);
-        Check(texts.Contains("Core +150 MHz, memory +1000") && texts.Contains("Process Lasso off") && texts.Contains("Undervolt 0.95 V at 2700 MHz"));
+        foreach (string kept in new[]{ "Core +150 MHz, memory +1000", "Process Lasso off", "Undervolt 0.95 V at 2700 MHz" }) Check(texts.Any(t => t.EndsWith(kept,StringComparison.Ordinal)));
         var en = new Locale("en","en");
-        Check(texts.Contains(en.T("benchEnv")) && texts.Contains(en.T("benchEnvLoad")) && texts.Any(t => t.Contains("2,790") && t.Contains("2,700") && t.Contains("2,850")));
-        Check(texts.Count(t => t == "Core +150 MHz, memory +1000") >= 3);
+        Check(texts.Contains(en.T("perfClock")) && texts.Contains("2.79 GHz"));
+        Check(texts.Count(t => t.EndsWith("Core +150 MHz, memory +1000",StringComparison.Ordinal)) >= 3);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            foreach (string key in new[]{ "benchRunNote", "benchRunNoteHint", "benchRunNoteSaved", "benchEnv", "benchEnvIdle", "benchEnvLoad", "benchEnvPlan",
-                    "benchEnvProcesses", "benchEnvPlan_other" }.Concat(BenchEnvironment.Plans.Select(x => "benchEnvPlan_" + x.Key)))
+            foreach (string key in new[]{ "benchRunNote", "benchRunNoteHint", "benchRunNoteSaved", "perfClock", "benchEnvPlan", "benchEnvPlan_other" }.Concat(BenchEnvironment.Plans.Select(x => "benchEnvPlan_" + x.Key)))
                 Check(l.T(key).Length > 0 && (code == "en" || key == "benchRunNote" || l.T(key) != en.T(key)));
-            Check(l.T("benchEnvMhz","2700").Contains("2700") && l.T("benchEnvMemory","15001").Contains("15001"));
         }
         Console.WriteLine("benchNote: the note kept, edited, bounded, one a session; the environment from its samples (a stand-in reader), none without NVML; "
-            + "shown in the history, the comparison, the box, the field; the words");
+            + "shown in the runs, the comparison, the run, the field; the words");
     }
     static void PrepBeforeGameChecks() {
         Check(Precompile.FirstState(true,false,false) == "recorded" && Precompile.FirstState(true,true,true) == "recorded");
@@ -4389,9 +4386,6 @@ internal static class Checks {
             case "suggest38":
                 Shell.Suggest38Checks(root);
                 break;
-            case "send38":
-                Shell.Send38Checks(root);
-                break;
             case "memory38":
                 WithDefaultFeature(CommitAdvice.Switch,Memory38Checks.Run);
                 break;
@@ -4911,8 +4905,6 @@ internal static class Checks {
             case "engineHeap":
                 EngineHeap(root,p);
                 break;
-            case "historyFooter": Shell.HistoryFooterChecks(home); break;
-            case "historyWindowsClock": WithDefaultFeature("COROQ_BENCH_WINDOWS_TIME",() => Shell.HistoryClockChecks(home)); break;
             case "modsFirstGuide": WithDefaultFeature("COROQ_MODS_GUIDE_INTRO",() => Shell.ModsFirstGuideChecks(home)); break;
             case "benchRoutes":
                 WithDefaultFeature("COROQ_BENCH_ROUTES",() => Shell.BenchRoutesChecks(home));
@@ -5573,6 +5565,8 @@ internal static class Checks {
             case "benchGroups": BenchGroupsChecks.Groups(root); break;
             case "benchProgress": BenchProgressChecks.Run(root); break;
             case "liveFeed": LiveFeedChecks.Run(root); break;
+            case "runDates": RunDateChecks.Run(); break;
+            case "perfViews": Shell.PerfViewChecks(Path.Combine(root,"perfviews")); break;
             default: throw new ArgumentException(suite);
         }
     }
@@ -5581,36 +5575,6 @@ internal sealed partial class Shell {
     static void VerifySuggestion(bool ok,string message) {
         if (!ok) throw new InvalidOperationException(message);
     }
-    internal static void HistoryClockChecks(string home) {
-        UiContext();
-        var previous = System.Threading.Thread.CurrentThread.CurrentCulture;
-        try {
-            var local = new DateTime(2026,12,10,17,5,0,DateTimeKind.Local);
-            foreach (string code in new[] { "en","fr" }) {
-                var clock = (CultureInfo)CultureInfo.InvariantCulture.Clone();
-                clock.DateTimeFormat.ShortTimePattern = code == "en" ? "HH:mm" : "h:mm tt";
-                clock.DateTimeFormat.PMDesignator = "PM";
-                System.Threading.Thread.CurrentThread.CurrentCulture = clock;
-                var shell = new Shell(home,new Preferences { language = code },true);
-                string expected = local.ToString("d",clock) + (code == "en" ? " 17:05" : " 5:05 PM");
-                var runs = DemoBenchHistory();
-                runs[0].At = local.ToUniversalTime();
-                var table = shell.BenchRuns(null,runs,new List<BenchRecord>(),new Button(),delegate {});
-                VerifySuggestion(LogicalTexts(table).Contains(expected),"history row clock");
-                var chart = shell.BenchTrend(runs.Where(r => r.Complete).ToList(),0);
-                VerifySuggestion(LogicalTexts(chart).Contains(expected),"trend tooltip clock");
-                VerifySuggestion(LogicalAll<System.Windows.Shapes.Rectangle>(chart).Any(b => NameOf(b).StartsWith(expected,StringComparison.Ordinal)),"accessible trend clock");
-                runs[0].Series = "series"; runs[0].Round = 1; runs[0].Rounds = 2;
-                table = shell.BenchRuns(null,runs,new List<BenchRecord>(),new Button(),delegate {});
-                VerifySuggestion(LogicalTexts(table).Any(t => t.Contains(expected)),"series clock");
-                VerifySuggestion(runs[0].At == local.ToUniversalTime(),"history UTC");
-            }
-            Environment.SetEnvironmentVariable("COROQ_BENCH_WINDOWS_TIME","0");
-            var locale = new Locale("en","fr");
-            VerifySuggestion(locale.BenchDate(local.ToUniversalTime()) == local.ToString("g",locale.Culture),"locale clock when disabled");
-        } finally { System.Threading.Thread.CurrentThread.CurrentCulture = previous; }
-    }
-
     internal static void ModsFirstGuideChecks(string home) {
         UiContext();
         var prefs = new Preferences { language = "fr" };
@@ -5651,8 +5615,8 @@ internal sealed partial class Shell {
         shell.hardware = Hardware.Sample();
         var route = DemoRoute;
         var game = shell.prefs.library[0];
-        shell.Draw(); shell.ShowBenchStart(game,6);
-        var picker = LogicalAll<ComboBox>(shell.overlay).Single(c => NameOf(c) == shell.T("benchZoneChoice"));
+        shell.Draw(); shell.AskBenchmark(game,6);
+        var picker = LogicalAll<ComboBox>(shell.overlay).Single(c => NameOf(c) == shell.T("benchCfgZones"));
         VerifySuggestion(picker.SelectedIndex == 6 && picker.Items.Count == route.Zones.Length + 1,"zone selector");
         picker.SelectedIndex = 0;
         var full = Benchmark.WindowPlan(true,2,route,0);

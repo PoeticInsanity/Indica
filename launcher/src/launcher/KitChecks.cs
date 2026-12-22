@@ -194,7 +194,7 @@ internal sealed partial class Shell {
                 shell.UpdateLayout(); Settle();
                 var shade = (Grid)shell.TopLayer.Face; var card = (FrameworkElement)shade.Children[0]; var foot = sheet.Actions;
                 var box = place(card,shell.overlay); var under = place(foot,shell.overlay);
-                need(box.Top >= TopBarHeight && box.Bottom <= shell.overlay.ActualHeight && under.Bottom <= box.Bottom && under.Top > box.Top,"a tall sheet at " + size + ": under the caption buttons, its buttons in sight (" + box + ")");
+                need((box.Top >= TopBarHeight || box.Right <= shell.overlay.ActualWidth - 3 * CaptionWidth) && box.Bottom <= shell.overlay.ActualHeight && under.Bottom <= box.Bottom && under.Top > box.Top,"a tall sheet at " + size + ": clear of the caption buttons, its buttons in sight (" + box + ")");
                 sheet.Close(); Settle();
             }
         } finally { shell.Close(); Motion.Still = still; }

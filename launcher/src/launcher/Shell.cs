@@ -61,7 +61,6 @@ internal sealed partial class Shell : Window {
         home = folder; prefs = preferences;
         demo = preview; build = Product.Build(); locale = new Locale(prefs.language);
         if (!demo) SettingsWriteLock.Said = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); };
-        if (CliRun == null) StreamLog("COROQ_BLIND_WIDE=" + (blindWide ? "1" : "0"));
         if (Hardware.Enabled) hardware = demo ? Hardware.Sample() : Hardware.Cached(home);
         NvProfile.RamBytes = hardware != null ? hardware.ram : (long?)null;
         NvHeapSettle();
@@ -965,7 +964,7 @@ internal sealed partial class Shell : Window {
         string shortcut = ShortcutOf(e.Key,Keyboard.Modifiers,TypingIn(Keyboard.FocusedElement));
         bool ctrl = shortcut != null;
         if (!padSending) padLast = false;
-        if (e.Key == Key.Escape && page == "details" && ClosePresets()) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && page == "details" && (ClosePresets() || PerfEscape())) { e.Handled = true; return; }
         if (SearchablePage && OpensSearch(shortcut == "search-settings",e.Key,null,false)) { OpenSettingsSearch(false); e.Handled = true; return; }
         if (SearchablePage && e.Key == Key.Escape && settingsSearch != null && (settingsSearch.IsKeyboardFocused || settingsSearch.Text.Length > 0)) {
             SearchEscape(); e.Handled = true; return;

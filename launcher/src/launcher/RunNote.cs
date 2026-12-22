@@ -40,7 +40,7 @@ internal static class RunNote {
         Files.WriteAtomic(path,Files.Json.Serialize(new Dictionary<string,object> { {"format",Format}, {"version",1}, {"text",kept},
             {"updated_utc",DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)} }));
     }
-    internal static string OneLine(string note) { return String.Join(" · ",Bound(note).Split('\n').Where(l => l.Length > 0)); }
+    internal static string OneLine(string note) { return String.Join(" ",Bound(note).Split('\n').Where(l => l.Length > 0)); }
 
     internal static DiagnosticPrivacy Privacy() {
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

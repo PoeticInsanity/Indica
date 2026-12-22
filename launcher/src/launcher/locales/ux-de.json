@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "Neu bei Mods? Der Leitfaden hilft beim Einstieg.",
   "benchRouteChoice": "Route",
-  "benchRouteActor": "Figur bewegt",
   "benchRouteCamera": "Kamera",
   "benchRouteWeather": "Wechselndes Wetter",
   "benchRouteNumbered": "Route {0}",
-  "benchByWeather": "Benchmark: enzo_frnt und Team (MIT), für Coroq geändert. {0} Zonen, je ein festes Wetter, mittags und um 22 Uhr.",
-  "benchZoneChoice": "Benchmark-Zone",
   "benchZoneAll": "Gesamte Strecke",
   "warmRetryHeld": "Die Engine ist zweimal abgebrochen: Shader werden nicht mehr von selbst vorbereitet. Drücken Sie Fortsetzen, um es erneut zu versuchen.",
   "tourKicker": "Rundgang durch den Launcher",

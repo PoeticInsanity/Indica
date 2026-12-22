@@ -1,0 +1,96 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    internal static void PerfViewChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        int views = 0, texts = 0;
+        var wrong = new List<string>();
+        try {
+            foreach (string code in Locale.Codes) {
+                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));
+                foreach (var size in new[]{ new Size(960,620), new Size(1920,1080) })
+                    foreach (string shot in PerfShotNames) {
+                        string where = code + " " + size.Width + " " + shot + ": ";
+                        shell.view = size;
+                        shell.PerfSet(shot); shell.Draw(); shell.PerfShot(shot,true);
+                        shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout();
+                        views++;
+                        var parts = new List<DependencyObject> { shell.perfHost, shell.perfBar };
+                        if (shell.TopLayer != null) parts.Add(shell.TopLayer.Face);
+                        var all = parts.SelectMany(p => LogicalAll<FrameworkElement>(p)).Distinct().ToList();
+                        foreach (var element in all) {
+                            var text = element as TextBlock;
+                            var button = element as ButtonBase;
+                            string name = AutomationProperties.GetName(element), said = text != null ? PerfTextOf(text) : name;
+                            if (said.Length > 0) {
+                                texts++;
+                                if (said.IndexOfAny(new[]{ '·', '!', '！', '{', '}' }) >= 0 || keys.Contains(said)) wrong.Add(where + "\"" + said + "\"");
+                            }
+                            if ((text != null || button != null) && PerfSeen(element) && PerfCut(element)) wrong.Add(where + "cut: " + element.GetType().Name + " \"" + said + "\"");
+                            if (button != null && button.TemplatedParent == null && name.Length == 0 && !(button.Content is string) && !LogicalAll<TextBlock>(button).Any(t => PerfTextOf(t).Length > 0))
+                                wrong.Add(where + button.GetType().Name + " without a name");
+                        }
+                        if (shell.TopLayer != null && shot != "perf-ask" && LogicalAll<ScrollViewer>(shell.TopLayer.Face).Any(s => s.ScrollableHeight > 0)) wrong.Add(where + "the dialog does not show whole");
+                        foreach (var text in all.OfType<TextBlock>().Where(t => t.TextWrapping == TextWrapping.NoWrap && PerfSeen(t) && PerfTextOf(t).Length > 0)) {
+                            double shown = text.ActualWidth;
+                            text.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                            bool whole = text.DesiredSize.Width - text.Margin.Left - text.Margin.Right <= shown + 1;
+                            if (!whole && (text.FontFamily == shell.Mono || PerfTip(text) == null)) wrong.Add(where + "shortened: \"" + PerfTextOf(text) + "\"");
+                        }
+                    }
+            }
+        } finally { Motion.Still = still; }
+        if (wrong.Count > 0) throw new InvalidOperationException("perfViews: " + wrong.Count + "\n" + String.Join("\n",wrong.Distinct().Take(80)));
+        Console.WriteLine("perfViews: " + views + " views in " + Locale.Codes.Length + " languages, narrow and wide, " + texts + " texts: none cut, every button named");
+    }
+    static bool PerfSeen(FrameworkElement element) {
+        for (DependencyObject at = element; at != null; at = VisualTreeHelper.GetParent(at)) {
+            var ui = at as UIElement;
+            if (ui != null && ui.Visibility != Visibility.Visible) return false;
+        }
+        return element.ActualWidth > 0;
+    }
+    static object PerfTip(DependencyObject at) {
+        for (; at != null; at = VisualTreeHelper.GetParent(at)) {
+            var element = at as FrameworkElement;
+            if (element != null && element.ToolTip != null) return element.ToolTip;
+            if (at is ButtonBase) return null;
+        }
+        return null;
+    }
+    static string PerfTextOf(TextBlock text) {
+        return text.Inlines.Count == 0 ? text.Text : String.Concat(text.Inlines.OfType<Run>().Select(r => r.Text));
+    }
+    static bool PerfCut(FrameworkElement part) {
+        var whole = new Rect(part.RenderSize);
+        for (DependencyObject at = part; at != null; at = VisualTreeHelper.GetParent(at)) {
+            var element = at as FrameworkElement;
+            if (element == null) continue;
+            var clip = LayoutInformation.GetLayoutClip(element);
+            bool scrolls = element is ScrollContentPresenter;
+            if (clip != null || element.ClipToBounds || scrolls) {
+                var room = clip != null && !scrolls ? clip.Bounds : new Rect(element.RenderSize);
+                var seen = part.TransformToAncestor(element).TransformBounds(whole);
+                if (seen.Left < room.Left - 1 || seen.Right > room.Right + 1) return true;
+                if (!scrolls && (seen.Top < room.Top - 1 || seen.Bottom > room.Bottom + 1)) return true;
+            }
+            if (scrolls) return false;
+        }
+        return false;
+    }
+}
+}

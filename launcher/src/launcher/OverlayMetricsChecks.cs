@@ -40,7 +40,7 @@ internal static class OverlayMetricsChecks {
         need(RunMetrics.Estimate(60,60,16,15,12,true,true) == "frame_cap","frame cap");
         foreach (var code in Locale.Codes) {
             var words = new Locale(code);
-            need(words.T("benchLow01","8").Contains("8") && words.T("benchBound","GPU").Contains("GPU"),"overlay locales " + code);
+            need(words.T("perfLow01","8").Contains("8") && words.T("perfHeld","GPU").Contains("GPU"),"overlay locales " + code);
         }
         result.Overall = Benchmark.Summarize(intervals.Take(99).ToList());
         Benchmark.Save(folder,result);

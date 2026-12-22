@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "Pierwszy raz z modami? Zacznij od poradnika.",
   "benchRouteChoice": "Trasa",
-  "benchRouteActor": "Ruch postaci",
   "benchRouteCamera": "Kamera",
   "benchRouteWeather": "Zmienna pogoda",
   "benchRouteNumbered": "Trasa {0}",
-  "benchByWeather": "Test: enzo_frnt i zespół (MIT), zmiany na potrzeby Coroq. {0} stref, w każdej stała pogoda, w południe i o 22:00.",
-  "benchZoneChoice": "Strefa testu",
   "benchZoneAll": "Pełna trasa",
   "warmRetryHeld": "Silnik zatrzymał się dwa razy, więc shadery nie przygotowują się już same. Naciśnij Wznów, aby spróbować ponownie.",
   "tourKicker": "Prezentacja programu",

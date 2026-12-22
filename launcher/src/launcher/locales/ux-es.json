@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "¿Es tu primera vez con los mods? Consulta la guía.",
   "benchRouteChoice": "Ruta",
-  "benchRouteActor": "Personaje movido",
   "benchRouteCamera": "Cámara",
   "benchRouteWeather": "Clima variado",
   "benchRouteNumbered": "Ruta {0}",
-  "benchByWeather": "Benchmark: enzo_frnt y su equipo (MIT), modificado para Coroq. {0} zonas, un clima fijo en cada una, a mediodía y a las 22:00.",
-  "benchZoneChoice": "Zona de la prueba",
   "benchZoneAll": "Recorrido completo",
   "warmRetryHeld": "El motor se detuvo dos veces: los shaders ya no se preparan solos. Pulsa Reanudar para intentarlo de nuevo.",
   "tourKicker": "Recorrido por el lanzador",

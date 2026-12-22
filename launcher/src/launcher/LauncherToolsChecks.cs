@@ -165,9 +165,9 @@ internal sealed partial class Shell {
             shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
             var texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(texts.Contains(shell.T("foreignTitle")) && texts.Contains(shell.T("screenshots")) && texts.Contains("Portable 0.6.2"),"the Saves tab's new cards");
-            shell.detailsTab = "performance"; shell.RenderPage(false); shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
+            shell.OpenPerformance(shell.current,"sessions"); shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
-            need(texts.Contains(shell.T("pastSessions")) && texts.Any(t => t != null && t.StartsWith(shell.T("pastStopped","0xC0000005"),StringComparison.Ordinal)),"the Performance tab's sessions");
+            need(texts.Contains(shell.T("perfStarted")) && texts.Any(t => t != null && t.StartsWith(shell.T("pastStopped","0xC0000005"),StringComparison.Ordinal)),"the Performance tab's sessions");
             shell.detailsTab = "overview"; shell.RenderPage(false); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(texts.Contains(shell.T("foreignFound","Portable 0.6.2")),"the Overview offers the import while no save is here");

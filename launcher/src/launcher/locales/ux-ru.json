@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "Впервые используете моды? Начните с руководства.",
   "benchRouteChoice": "Маршрут",
-  "benchRouteActor": "Персонаж движется",
   "benchRouteCamera": "Камера",
   "benchRouteWeather": "Разная погода",
   "benchRouteNumbered": "Маршрут {0}",
-  "benchByWeather": "Бенчмарк: enzo_frnt и команда (MIT), изменён для Coroq. Зон: {0}, у каждой своя погода, в полдень, затем в 22:00.",
-  "benchZoneChoice": "Зона теста",
   "benchZoneAll": "Весь маршрут",
   "warmRetryHeld": "Движок остановился дважды, поэтому шейдеры больше не готовятся сами. Нажмите «Продолжить», чтобы попробовать снова.",
   "tourKicker": "Знакомство с лаунчером",

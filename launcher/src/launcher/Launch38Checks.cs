@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         string home = Path.Combine(root,"launch38"); Directory.CreateDirectory(home);
 
         part("locales",() => {
-            foreach (string key in new[]{"gpuEnginePicks","fsr4Rule","benchCfgFgLowered","benchCfgFgLoweredOne","benchWaitNotice","screenShapeHelp","benchCapTitle"}) {
+            foreach (string key in new[]{"gpuEnginePicks","fsr4Rule","benchCfgFgLowered","benchCfgFgLoweredOne","screenShapeHelp","benchCapTitle"}) {
                 string english = new Locale("en").T(key,"AAA","BBB","CCC");
                 need(english != key && english.Length > 0,"en: " + key);
                 foreach (string code in Locale.Codes) {
@@ -58,20 +58,6 @@ internal sealed partial class Shell {
             need(changed[0].Value.FrameGeneration == "3x" && changed[2].Value.Generator == "fsr","the configuration before the change is kept for the message");
             need(BenchConfigs.Revalidate(list,locked).Count == 0,"a second pass changes nothing");
             need(BenchConfigs.Revalidate(null,locked).Count == 0 && BenchConfigs.Revalidate(list,null).Count == 0,"no list, no offer");
-        });
-
-        part("B40",() => {
-            string was = Environment.GetEnvironmentVariable(BenchWait.Variable);
-            try {
-                Environment.SetEnvironmentVariable(BenchWait.Variable,null);
-                var warm = new GameEntry { title = "Stand-in", shaders = "ready", essentialTotal = 5792, pipelines = 5792, prepared = 5792 };
-                need(!BenchWait.Needed(warm,false),"a warm cache says nothing");
-                need(BenchWait.Needed(warm,true),"a Preparation under way says it");
-                need(BenchWait.Needed(new GameEntry { title = "New", shaders = "never" },false),"never prepared says it");
-                need(BenchWait.Needed(new GameEntry { title = "Old", shaders = "needed" },false),"a Preparation to take up says it");
-                Environment.SetEnvironmentVariable(BenchWait.Variable,"0");
-                need(!BenchWait.Needed(warm,true) && !BenchWait.Needed(new GameEntry { title = "New", shaders = "never" },false),"switched off");
-            } finally { Environment.SetEnvironmentVariable(BenchWait.Variable,was); }
         });
 
         part("B05",() => {
@@ -128,8 +114,8 @@ internal sealed partial class Shell {
         part("toast",() => {
             var p = new Preferences { onboarded = true, language = "en" };
             var shell = new Shell(home,p,true);
-            need(shell.BenchValue("frame_rate_cap","30") == "30 (the title decides)" && shell.BenchValue("frame_rate_cap","60") == "60" && shell.BenchValue("frame_rate_cap","0") == shell.T("benchNo"),
-                "frame_rate_cap 30 said as the title's");
+            Func<string,string> cap = value => shell.SettingWords(new BenchRecord { Settings = new Dictionary<string,object> { {"frame_rate_cap",value} } },"frame_rate_cap");
+            need(cap("30") == "30 (the game decides)" && cap("60") == "60 FPS" && cap("0") == shell.T("perfUnlimited"),"frame_rate_cap 30 said as the game's: " + cap("30"));
         });
 
         if (failed.Count > 0) throw new InvalidOperationException("launch38: " + String.Join(" | ",failed));

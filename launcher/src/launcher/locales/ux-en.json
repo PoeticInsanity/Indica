@@ -1,12 +1,9 @@
 {
   "modsFirstGuideHint": "New to mods? Open the guide to get started.",
   "benchRouteChoice": "Route",
-  "benchRouteActor": "Character moved",
   "benchRouteCamera": "Camera",
   "benchRouteWeather": "Varied weather",
   "benchRouteNumbered": "Route {0}",
-  "benchByWeather": "Benchmark: enzo_frnt and team (MIT), modified for Coroq. {0} zones, one fixed weather each, at noon then 22:00.",
-  "benchZoneChoice": "Benchmark zone",
   "benchZoneAll": "Full route",
   "warmRetryHeld": "The engine stopped twice, so shaders are no longer prepared by themselves. Press Resume to try again.",
   "tourKicker": "Launcher tour",

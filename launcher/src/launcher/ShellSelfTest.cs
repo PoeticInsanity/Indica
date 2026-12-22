@@ -111,15 +111,14 @@ internal sealed partial class Shell {
         var problems = new List<string>();
         int cards = 0, controls = 0;
         foreach (string lang in new[]{"en","fr","de","ru"})
-            foreach (var size in new[]{ new Size(1280,600), new Size(1366,720), new Size(1280,520) }) {
+            foreach (var size in new[]{ new Size(1280,560), new Size(1366,540), new Size(1280,520) }) {
                 var p = new Preferences { onboarded = true, language = lang };
                 var shell = new Shell(home,p,true);
                 Demo.Fill(p);
                 shell.current = p.library[0]; shell.view = size; shell.Draw();
                 Action lay = delegate { for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); } };
                 lay();
-                shell.benchMoreOpen = true;
-                shell.ShowBenchStart(p.library[0]);
+                shell.AskBenchmark(p.library[0]);
                 lay();
                 string where = lang + " " + size.Width + "x" + size.Height;
                 var shade = shell.overlay.Children.OfType<Grid>().LastOrDefault();
@@ -144,54 +143,55 @@ internal sealed partial class Shell {
                 if (inSight == 0) problems.Add(where + ": no control in sight");
             }
         if (problems.Count > 0) throw new InvalidOperationException("dialogScroll: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(10)));
-        Console.WriteLine("dialogScroll: the benchmark card, Advanced open, scrolls in " + cards + " windows, its bar beside " + controls + " controls in sight, none under it");
+        Console.WriteLine("dialogScroll: the benchmark sheet scrolls in " + cards + " windows, its bar beside " + controls + " controls in sight, none under it");
     }
     internal static List<string> BenchNoteTexts(string home,List<BenchRecord> runs,BenchRecord a,BenchRecord b,BenchEnv env,string noteFolder) {
         UiContext();
         Motion.Still = true;
-        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
-        var texts = new List<string>();
-        texts.AddRange(LogicalTexts(shell.BenchRuns(null,runs,new List<BenchRecord>(),new Button(),delegate {})));
-        int before = shell.overlay.Children.Count;
-        shell.ShowBenchCompare(null,a,b);
-        if (shell.overlay.Children.Count > before) texts.AddRange(LogicalTexts(shell.overlay.Children[shell.overlay.Children.Count - 1]));
-        var box = shell.BenchEnvBox(env);
-        if (box != null) texts.AddRange(LogicalTexts(box));
-        texts.AddRange(LogicalTexts(shell.RunNoteEditor(noteFolder)));
+        var shell = PerfShell(home,"en",runs.ToArray());
+        shell.PerfDraw();
+        Func<object,IEnumerable<string>> said = node => LogicalAll<TextBlock>(node).Select(PerfTextOf);
+        var texts = said(shell.perfHost.Child).ToList();
+        texts.AddRange(said(shell.ComparedTable(a,b,new BenchPacing[2])));
+        var body = new StackPanel();
+        shell.RunMeasure(body,b,new RunDetail { Result = new Benchmark.Result { Environment = env } });
+        shell.RunNoteBox(body,noteFolder);
+        texts.AddRange(said(body)); texts.AddRange(LogicalAll<TextBox>(body).Select(f => f.Text));
         return texts;
     }
     internal static void BenchShotsWindow(string home,string run,string bare,BenchRecord a,BenchRecord b) {
         UiContext();
         Motion.Still = true;
-        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
+        var shell = PerfShell(home,"en",a,b);
         var en = shell.locale;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("benchShots (window): " + what); };
-        Func<object,List<string>> texts = node => LogicalTexts(node).ToList();
         var click = new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent);
-        var box = shell.BenchShotsBox(run,Benchmark.Builtin);
-        need(box != null && shell.BenchShotsBox(bare,Benchmark.Builtin) == null && shell.BenchShotsBox(null,Benchmark.Builtin) == null,"the captures' box only with captures");
-        var shown = texts(box);
-        need(shown.Contains(en.T("benchShots")) && shown.Contains(shell.ZoneName(Benchmark.Builtin,1)) && shown.Contains(shell.ZoneName(Benchmark.Builtin,2))
-            && shown.Count(t => t == shell.ShotHour(12)) == 2 && shown.Count(t => t == shell.ShotHour(22)) == 1,"a row a zone, the hour under each: " + String.Join(" | ",shown));
-        var tiles = LogicalAll<Button>(box).ToList();
-        need(tiles.Count == 3 && LogicalAll<Image>(box).Count() == 3,"three tiles (" + tiles.Count + ")");
-        int before = shell.overlay.Children.Count;
+        var body = new StackPanel();
+        shell.RunShots(body,new BenchRecord { Folder = bare },Benchmark.Builtin);
+        need(body.Children.Count == 0,"nothing without captures");
+        shell.RunShots(body,new BenchRecord { Folder = run },Benchmark.Builtin);
+        var shown = LogicalTexts(body).ToList();
+        Func<int,int,string> under = (zone,hour) => shell.ZoneName(Benchmark.Builtin,zone) + ", " + shell.ShotHour(hour);
+        need(shown.SequenceEqual(new[]{ en.T("benchShots"), under(1,12), under(1,22), under(2,12) }),"a tile a capture, its zone and hour under it: " + String.Join(" | ",shown));
+        var tiles = LogicalAll<Button>(body).ToList();
+        need(tiles.Count == 3 && LogicalAll<Image>(body).Count() == 3 && tiles.Select(t => NameOf(t)).Distinct().Count() == 3,"three tiles, each its own name (" + tiles.Count + ")");
         tiles[0].RaiseEvent(click);
-        need(shell.overlay.Children.Count == before + 1,"a tile opens");
-        var large = shell.overlay.Children[shell.overlay.Children.Count - 1];
-        var said = texts(large);
-        need(said.Contains(shell.ZoneName(Benchmark.Builtin,1) + " · " + shell.ShotHour(12)) && said.Contains(en.T("benchShotOpen")),"one large: " + String.Join(" | ",said));
+        need(shell.TopLayer != null && LogicalTexts(shell.TopLayer.Face).Contains(NameOf(tiles[0])),"one large: " + (shell.TopLayer == null ? "none" : String.Join(" | ",LogicalTexts(shell.TopLayer.Face))));
         string opened = null; var probe = OpenProbe;
         OpenProbe = url => opened = url;
-        try { LogicalAll<Button>(large).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == en.T("benchShotOpen")).RaiseEvent(click); } finally { OpenProbe = probe; }
-        need(opened != null && Path.GetFileName(opened) == "zone1-12h-q1.jpg" && File.Exists(opened),"« Open in the viewer »: " + opened);
-        LogicalAll<Button>(large).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == en.T("close")).RaiseEvent(click);
-        need(shell.overlay.Children.Count == before,"Close");
-        shell.ShowBenchCompare(null,a,b);
-        var compared = texts(shell.overlay.Children[shell.overlay.Children.Count - 1]);
-        need(compared.Contains(en.T("benchShots")) && compared.Count(t => t == en.T("benchShotNone")) == 3 && compared.Contains(en.T("benchShotAt_1")) && compared.Contains(en.T("benchShotAt_3"))
-            && compared.Any(t => t.Contains(a.Version) && t.Contains("\n")) && compared.Any(t => t.Contains(b.Version) && t.Contains("\n")),"two runs compared: " + String.Join(" | ",compared));
-        Console.WriteLine("benchShots (window): a row a zone, one large, two compared (" + compared.Count(t => t == en.T("benchShotNone")) + " sides without)");
+        try { LogicalAll<Button>(shell.TopLayer.Face).First(x => NameOf(x) == en.T("benchShotOpen")).RaiseEvent(click); } finally { OpenProbe = probe; }
+        need(opened != null && Path.GetFileName(opened) == "zone1-12h-q1.jpg" && File.Exists(opened),"« " + en.T("benchShotOpen") + " »: " + opened);
+        need(shell.CloseTop() && shell.TopLayer == null,"Escape");
+        var both = new StackPanel();
+        shell.ComparedShots(both,a,b,Benchmark.Builtin);
+        var compared = LogicalTexts(both).ToList();
+        need(compared.Contains(en.T("benchShots")) && compared.Count(t => t == en.T("benchShotNone")) == 3 && compared.Count(t => t == "A") == 4 && compared.Count(t => t == "B") == 4
+            && compared.Any(t => t.Contains(shell.ShotPlace(Benchmark.Builtin,1,1))) && compared.Any(t => t.Contains(shell.ShotPlace(Benchmark.Builtin,2,3))),"two runs compared: " + String.Join(" | ",compared));
+        LogicalAll<Button>(both).First(x => x.IsEnabled && NameOf(x).StartsWith("A, ",StringComparison.Ordinal)).RaiseEvent(click);
+        var large = LogicalTexts(shell.TopLayer.Face).ToList();
+        need(large.Count(t => t.StartsWith("A, ",StringComparison.Ordinal) || t.StartsWith("B, ",StringComparison.Ordinal)) == 2,"the two of a place side by side, named: " + String.Join(" | ",large));
+        shell.CloseTop();
+        Console.WriteLine("benchShots (window): a tile a capture, one large, two compared (" + compared.Count(t => t == en.T("benchShotNone")) + " sides without)");
     }
     static IEnumerable<T> LogicalAll<T>(object node) where T : class {
         var mine = node as T;
@@ -394,7 +394,7 @@ internal sealed partial class Shell {
             need(g != null && shell.NvidiaCard(),code + ": a preview game on an NVIDIA card");
             int before = shell.overlay.Children.Count;
             shell.configsDraft = null;
-            try { shell.ShowBenchConfigsStart(g); }
+            try { shell.AskSettings(g); }
             catch (Exception e) { throw new InvalidOperationException("benchConfigs: " + code + ": the start card threw " + e.GetType().Name + ": " + e.Message); }
             need(shell.overlay.Children.Count > before,code + ": the start card is shown");
             need(shell.configsDraft != null && shell.configsDraft.Count >= BenchConfigs.Least,code + ": its configurations drafted");

@@ -102,10 +102,11 @@ internal sealed partial class Shell {
         else if (journalWindow != null) JournalHeader();
     }
 
+    string JournalTitle() { return T("journalShort") + " - Coroq"; }
     void ShowJournal(bool activate,bool minimized = false) {
         if (journalSession == null) journalSession = LastJournal();
         if (journalWindow == null) {
-            var window = new GlassWindow(dark,"Coroq: " + T("journalShort"),ResizeMode.CanResize) { Width = 1080, Height = 680, MinWidth = 760, MinHeight = 420,
+            var window = new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize) { Width = 1080, Height = 680, MinWidth = 760, MinHeight = 420,
                 ShowActivated = activate, WindowStartupLocation = WindowStartupLocation.CenterScreen, Icon = Icon };
             window.Resources.MergedDictionaries.Add(Resources);
             window.Activated += delegate { if (journalDark != dark) JournalBuild(); };
@@ -293,7 +294,9 @@ internal sealed partial class Shell {
     void JournalCount(string note = null) {
         if (journalCount == null || journalSession == null) return;
         string count = journalShown == null || journalShown.Count == 0 ? T("journalEmpty") : T("journalCount",journalShown.Count.ToString("N0",locale.Culture),journalSession.Lines.Count.ToString("N0",locale.Culture));
-        journalCount.Text = note == null ? count : note + "  ·  " + count;
+        journalCount.Text = "";
+        if (note != null) journalCount.Inlines.Add(new System.Windows.Documents.Run(note + "    ") { Foreground = P("Ink") });
+        journalCount.Inlines.Add(new System.Windows.Documents.Run(count));
     }
     void JournalHeader() {
         if (journalHeader == null || journalSession == null) return;
@@ -301,7 +304,7 @@ internal sealed partial class Shell {
         journalHeader.Children.Clear();
         var title = Heading(T("journalShort"),SectionTitleSize,P("Ink"));
         title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
-        if (!String.IsNullOrEmpty(s.Title)) title.Inlines.Add(new System.Windows.Documents.Run("  ·  " + s.Title) { Foreground = P("Muted") });
+        if (!String.IsNullOrEmpty(s.Title)) title.Inlines.Add(new System.Windows.Documents.Run("   " + s.Title) { Foreground = P("Muted") });
         journalHeader.Children.Add(title);
         Brush tone; string state, reason = null;
         switch (s.Phase) {
@@ -326,9 +329,9 @@ internal sealed partial class Shell {
         var line = new DockPanel { Margin = new Thickness(0,4,0,0) };
         var dot = Dot(tone); dot.Margin = new Thickness(0,0,8,0); DockPanel.SetDock(dot,Dock.Left); line.Children.Add(dot);
         var words = Text(state,13,failed ? P("Danger") : P("Muted"),failed ? 600 : 400);
-        if (reason != null) words.Inlines.Add(new System.Windows.Documents.Run("  ·  " + reason) { FontWeight = FontWeights.Normal });
         line.Children.Add(words);
         journalHeader.Children.Add(line);
+        if (!String.IsNullOrEmpty(reason)) journalHeader.Children.Add(Text(reason,13,P("Muted")));
         if (s.Phase == "preparing" && s.Total > 0) {
             ScaleTransform fill;
             var track = Progress((double)Math.Min(s.Done,s.Total) / s.Total,out fill,4,new Thickness(0,8,0,0));

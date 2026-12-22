@@ -1,0 +1,266 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+
+namespace Coroq {
+internal sealed class RunDetail {
+    internal Benchmark.Result Result;
+    internal BenchPacing Pacing;
+    internal BenchRoute Route;
+    internal long? Compiled;
+
+    internal static RunDetail Of(string folder) {
+        var d = new RunDetail { Route = Benchmark.RouteOf(folder), Pacing = BenchPacing.Of(folder) };
+        try { d.Result = Benchmark.Compute(folder); }
+        catch (Exception e) { if (!(Diagnostics.Unavailable(e) || e is FormatException || e is OverflowException)) throw; }
+        d.Compiled = d.Result != null && d.Result.Metrics != null && d.Result.Metrics.Value("compiled_pipelines").HasValue ? d.Result.Metrics.Value("compiled_pipelines") : BenchPipelines.CompiledDuringRun(folder);
+        return d;
+    }
+}
+
+internal sealed partial class Shell {
+    void Behind<T>(Func<T> read,Action<T> then) where T : class {
+        if (demo || SynchronizationContext.Current == null) { then(read()); return; }
+        var ui = TaskScheduler.FromCurrentSynchronizationContext();
+        var host = perfHost; var at = perfAt;
+        Task.Run(read).ContinueWith(t => {
+            if (perfHost != host || perfAt != at) return;
+            if (t.Status == TaskStatus.RanToCompletion) Guard(delegate { then(t.Result); });
+        },ui);
+    }
+    RunDetail DetailOf(string folder) { return demo ? DemoDetail(folder) : RunDetail.Of(folder); }
+
+    void RunView(StackPanel body,GameEntry g,string folder) {
+        var r = RunAt(folder);
+        if (r == null) { body.Children.Add(ViewHead(T("perfRunGone"),PerfBack)); return; }
+        var all = perfRuns ?? new List<BenchRecord>();
+        var around = BenchGroups.Around(all,r);
+        FrameworkElement compare = null;
+        if (r.Complete) compare = Btn(T("perfCompareWith"),delegate { CompareWith(r); },"Button",Icons.Of("git-compare-arrows"));
+        string title = Cap(Moment(r.At,true));
+        body.Children.Add(ViewHead(title,PerfBack,Side(compare,MoreMenu(() => new[]{
+            new MenuEntry("copy",T("benchCopy"),delegate { CopyRun(r); }) { Off = r.Complete ? null : T("perfStoppedNoFigures") },
+            new MenuEntry("folder-open",T("benchOpenFolder"),delegate { if (!demo) Reveal(r.Folder); }) }))));
+        var lead = new WrapPanel { Margin = new Thickness(0,-8,0,18) };
+        var setup = Words(SetupWords(r,Varied(all.Concat(new[]{ r }))),14,20,P("Muted")); setup.Margin = new Thickness(0,0,20,0); lead.Children.Add(setup);
+        if (around != null) {
+            var link = TextLink(around.Kind == BenchGroup.Sort.Same ? T("perfOneOf",around.Runs.Count) : T("benchRunOf",r.Round,Math.Max(r.Rounds,around.Runs.Count)),
+                delegate { PerfGo(around.Kind == BenchGroup.Sort.Configs ? "settings" : "group",around.Kind == BenchGroup.Sort.Same ? around.First.Folder : System.IO.Path.GetDirectoryName(r.Folder)); });
+            lead.Children.Add(link);
+        }
+        if (setup.Text.Length > 0 || around != null) body.Children.Add(lead);
+        var facts = new Border { Margin = new Thickness(0,0,0,24) };
+        var rest = new StackPanel();
+        body.Children.Add(facts); body.Children.Add(rest);
+        if (r.Complete) facts.Child = RunFacts(r,all,null); else facts.Visibility = Visibility.Collapsed;
+        if (r.Complete) { var room = new Border { Height = 260 }; rest.Children.Add(room); }
+        Behind(() => DetailOf(r.Folder),d => {
+            rest.Children.Clear();
+            if (r.Complete) facts.Child = RunFacts(r,all,d); else Stopped(rest,r,d);
+            foreach (string warning in RunWarnings(r,d)) rest.Children.Add(Warning(warning));
+            FrameTimes(rest,r,d);
+            RunShots(rest,r,d.Route);
+            var panes = Panes(rest);
+            RunSettings(panes,r); RunMeasure(panes,r,d);
+            RunNoteBox(rest,demo ? null : RunNote.Home(r.Folder));
+        });
+    }
+    FrameworkElement RunFacts(BenchRecord r,List<BenchRecord> all,RunDetail d) {
+        var last = BenchHistory.Comparable(all,r).FirstOrDefault();
+        var facts = new List<Fact> { new Fact { Label = T("perfRendered"), Parts = new[]{ Rate(r.Fps), FpsUnit }, Note = SinceLast(r,last), Tip = last == null ? null : SaidOf(last) } };
+        if (r.Generating) {
+            facts.Add(new Fact { Label = T("perfDisplayed"), Parts = new[]{ Rate(r.Displayed), FpsUnit }, Note = GenerationWords(r,true) });
+            var pace = d == null ? null : d.Pacing;
+            if (pace != null) facts.Add(new Fact { Label = T("perfPacing"), Parts = new[]{ T("percent",pace.Percent) }, Tone = pace.Even ? null : "Amber", Note = PaceGaps(pace), Tip = PaceTip(pace) });
+        }
+        facts.Add(new Fact { Label = T("benchLow1"), Parts = new[]{ Rate(r.Low1), FpsUnit }, Note = r.Low01.HasValue ? T("perfLow01",Rate(r.Low01)) : null });
+        if (r.Over100.HasValue && !r.Generating) facts.Add(new Fact { Label = T("perfSlow"), Parts = new[]{ Whole(r.Over100.Value), "" }, Note = r.Worst.HasValue ? T("perfLongest",Ms(r.Worst.Value)) : null });
+        return FactRow(facts.ToArray());
+    }
+    FrameworkElement FactRow(params Fact[] facts) {
+        var row = (PaneRow)Facts(facts);
+        if (perfWide) return row;
+        TextElement.SetFontFamily(row,Theme.Text);
+        double widest = 0;
+        foreach (UIElement fact in row.Children) { fact.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity)); widest = Math.Max(widest,fact.DesiredSize.Width); }
+        row.Gap = 16; row.Least = Math.Min(row.Least,Math.Ceiling(widest));
+        return row;
+    }
+    string PaceGaps(BenchPacing pace) {
+        string least = pace.Gaps.Min().ToString("0.0",locale.Culture), most = pace.Gaps.Max().ToString("0.0",locale.Culture);
+        return least == most ? null : T("perfGaps",least,most);
+    }
+    string PaceTip(BenchPacing pace) {
+        string said = String.Join(", ",new[]{ PaceGaps(pace), pace.Stuck >= 1 ? T("perfStuck",T("percent",pace.Stuck.ToString("0",locale.Culture))) : null }.Where(s => s != null));
+        return said.Length == 0 ? null : said;
+    }
+    string SinceLast(BenchRecord r,BenchRecord last) {
+        if (last == null) return null;
+        double change = BenchHistory.Change(last.Fps.Value,r.Fps.Value);
+        return Math.Abs(change) < NoiseOf(r) ? T("perfSameAs") : T("perfSince",Signed(change));
+    }
+    IEnumerable<string> RunWarnings(BenchRecord r,RunDetail d) {
+        if (r.PrepIncomplete) yield return T("perfUnreadyLine");
+        else if (d.Compiled > 0) yield return T("perfMade",Whole(d.Compiled.Value));
+        if (!r.Complete) yield break;
+        if (r.Background > Benchmark.BackgroundLimit) yield return T("benchPcBusy",r.Background.Value.ToString("0",locale.Culture));
+        else if (r.Driver > Benchmark.DriverWarmCores) yield return T("benchDriverBusy",r.Driver.Value.ToString("0.0",locale.Culture));
+    }
+    void Stopped(StackPanel body,BenchRecord r,RunDetail d) {
+        var words = StopOf(d.Result ?? (r.Failure == null ? null : new Benchmark.Result { Failure = r.Failure, FailureCause = r.FailureCause }));
+        body.Children.Add(Warning(words.Title,null,null,null,words.Soft ? "Amber" : "Danger"));
+        var more = new StackPanel { Margin = new Thickness(0,0,0,20) };
+        foreach (string line in new[]{ words.Saw, words.What }) if (line != null) { var t = Words(line,14,22,P("Ink"),400,true); t.Margin = new Thickness(0,0,0,4); more.Children.Add(t); }
+        var facts = new List<string>();
+        if (words.Code != null) facts.Add(T("benchStopCode",words.Code));
+        if (r.Duration.HasValue) facts.Add(T("perfAfter",Length(r.Duration.Value)));
+        if (facts.Count > 0) more.Children.Add(Words(Cap(String.Join(", ",facts)),13,20,P("Faint"),400,true));
+        if (more.Children.Count > 0) body.Children.Add(more);
+    }
+
+    void FrameTimes(StackPanel body,BenchRecord r,RunDetail d) {
+        var result = d.Result;
+        if (result == null || !result.Zones.Any(z => z != null)) return;
+        FrameworkElement end = null;
+        var o = result.Overall;
+        if (o != null && o.Over100 > 0) end = Words(T("perfSlowLine",Whole(o.Over100),Ms(o.Worst)),13,20,P(o.Worst >= 1000 ? "Amber" : "Muted"));
+        var pane = Pane(body,T("benchFrameTimes"),end);
+        if (!r.Complete) { var part = Words(T("benchZonesBefore"),13,20,P("Muted"),400,true); part.Margin = new Thickness(0,-4,0,12); pane.Children.Add(part); }
+        int count = result.Zones.Count;
+        var curves = Enumerable.Range(0,count).Select(i => i < result.Series.Count ? result.Series[i] : null).ToList();
+        double typical = o != null ? o.P50 : result.Zones.Where(z => z != null).Average(z => z.P50), slow = o != null ? o.P99 : result.Zones.Where(z => z != null).Max(z => z.P99);
+        var chart = new ZoneChart(ChartBrushes(),curves,typical,slow);
+        AutomationProperties.SetName(chart,T("benchFrameTimes"));
+        var layer = new Canvas { IsHitTestVisible = false };
+        var bubble = ChartBubble(layer);
+        chart.Shown = (zone,part,ms,x) => {
+            if (zone < 0) { bubble.Visibility = Visibility.Collapsed; return; }
+            var lines = new StackPanel();
+            lines.Children.Add(Words(Ms(ms),13,18,P("Ink"),600));
+            lines.Children.Add(Words(T("perfInto",ZoneName(d.Route,zone + 1),Length(part * Benchmark.Seconds(d.Route,zone + 1))),12.5,18,P("Muted")));
+            bubble.Child = lines;
+            PlaceBubble(bubble,layer.ActualWidth,x,8);
+        };
+        var both = new Grid(); both.Children.Add(chart); both.Children.Add(layer);
+        pane.Children.Add(both);
+        var names = new ZoneCells(); names.Margin = new Thickness(0,10,0,0);
+        for (int i = 0; i < count; i++) {
+            var z = result.Zones[i];
+            var cell = new StackPanel();
+            cell.Children.Add(Words(ZoneName(d.Route,i + 1),13,17,P("Muted"),400,true));
+            var rate = Words(z == null ? T("perfNotMeasured") : Rate(z.Fps),z == null ? 12.5 : 14,20,P(z == null ? "Faint" : "Ink"),400,z == null);
+            if (z != null) rate.FontFamily = Mono;
+            cell.Children.Add(rate);
+            if (z != null && z.HasLow1) cell.Children.Add(Words(T("perfLow1Of",Rate(z.Low1)),12.5,17,P("Faint")));
+            AutomationProperties.SetName(cell,ZoneName(d.Route,i + 1) + ", " + (z == null ? T("perfNotMeasured") : T("perfFps",Rate(z.Fps))));
+            names.Children.Add(cell);
+        }
+        pane.Children.Add(names);
+        if (result.FpsOfZones.HasValue && !r.Complete) return;
+        if (o == null) return;
+        var bound = HeldWords(result);
+        if (bound != null) { var line = Words(bound,13,20,P("Muted"),400,true); line.Margin = new Thickness(0,14,0,0); pane.Children.Add(line); }
+    }
+    string HeldWords(Benchmark.Result result) {
+        var o = result.Overall;
+        string why = result.Metrics == null ? "unknown" : result.Metrics.Bound, held = null;
+        if (why == "gpu" || why == "cpu") held = T("perfHeld",why.ToUpperInvariant());
+        else if (why == "vram") held = T("perfHeld","VRAM");
+        else if (why == "ram") held = T("perfHeld","RAM");
+        else if (why == "frame_cap") held = T("perfHeldLimit");
+        var times = new List<string>();
+        if (o.GpuBusy != null) times.Add("GPU " + Ms(o.GpuBusy.P50));
+        if (o.CpuBusy != null) times.Add("CPU " + Ms(o.CpuBusy.P50));
+        if (times.Count == 0) return held;
+        string busy = T("perfTimes",String.Join(", ",times));
+        return held == null ? busy : held + ". " + busy;
+    }
+
+    void RunSettings(Panel panes,BenchRecord r) {
+        if (r.Settings == null) return;
+        var pane = Pane(panes,T("benchHistorySettings"));
+        var pairs = new List<string>();
+        foreach (string key in new[]{ "upscaler", "frame_generation", "neural_rendering", "ray_tracing", "resolution", "reflex", "frame_rate_cap", "console" }) {
+            if (key == "neural_rendering" && r.Setting(key) != "on" || key == "frame_rate_cap" && (r.Setting(key) ?? "0") == "0") continue;
+            pairs.Add(SettingName(key)); pairs.Add(SettingWords(r,key));
+        }
+        Pairs(pane,PairWidth,pairs.ToArray());
+    }
+    double PairWidth { get { return locale.Code == "de" || locale.Code == "ru" || locale.Code == "pl" ? 190 : 160; } }
+    void RunMeasure(Panel panes,BenchRecord r,RunDetail d) {
+        var pane = Pane(panes,T("perfMeasure"));
+        var result = d.Result;
+        var pairs = new List<string>();
+        Action<string,string> pair = (name,value) => { if (!String.IsNullOrEmpty(value)) { pairs.Add(name); pairs.Add(value); } };
+        pair(T("benchSet_route"),RouteWords(d.Route,Benchmark.SelectedZone(r.Settings)));
+        string standard = demo ? null : Benchmark.RecordedStandard(SessionFolder(r.Folder));
+        if (standard != null) pair(T("benchModeHead"),T("benchMode_" + standard));
+        if (r.Warm) pair(T("benchWarm"),T("benchYes"));
+        if (r.Setting("pure") == "True" || r.Setting("pure") == "true") pair(T("benchPure"),T("benchYes"));
+        if (r.Setting("save") != null && r.Setting("save") != "bundled") pair(T("benchSet_save"),SettingWords(r,"save"));
+        if (r.Duration.HasValue && r.Complete) pair(T("benchDurationHead"),Length(r.Duration.Value));
+        pair(T("benchVersion"),r.Version == null ? null : r.Version + (r.Setting("engine") == null ? "" : ", " + SettingWords(r,"engine")));
+        pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (r.Setting("gpu_driver") == null ? "" : ", " + r.Setting("gpu_driver")));
+        var e = result != null && result.Environment != null ? result.Environment : r.Environment;
+        if (e != null && e.CoreMedian.HasValue) pair(T("perfClock"),(e.CoreMedian.Value / 1000.0).ToString("0.00",locale.Culture) + " GHz");
+        var m = result == null ? null : result.Metrics;
+        if (m != null && m.Value("used_peak_mb").HasValue) pair(T("perfPeak"),m.Value("card_total_mb") > 0 ? T("perfOf",Gb(m.Value("used_peak_mb").Value),Gb(m.Value("card_total_mb").Value)) : Gb(m.Value("used_peak_mb").Value));
+        if (r.Background.HasValue) pair(T("perfOthers"),T("perfOthersValue",T("percent",r.Background.Value.ToString("0",locale.Culture))));
+        if (e != null && e.Plan != null) pair(T("benchEnvPlan"),T("benchEnvPlan_" + e.Plan));
+        Pairs(pane,PairWidth,pairs.ToArray());
+    }
+    static string SessionFolder(string folder) { int round; return Benchmark.SessionOf(folder,out round) ?? folder; }
+    string RouteWords(BenchRoute route,int zone) {
+        route = route ?? Benchmark.Builtin;
+        if (zone > 0) return ZoneName(route,zone);
+        var offered = OfferedRoutes();
+        int at = offered.FindIndex(x => x.Name == route.Name);
+        return RouteLabel(route,Math.Max(0,at)) + (route.Builtin ? "" : ", " + T("perfZones",route.Zones.Length));
+    }
+    string SummaryHead(BenchRecord r) {
+        string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = r.Setting("gpu_driver");
+        return "Coroq" + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? ", " + setup : "")
+            + (driver == null ? "" : ", " + T("benchSet_gpu_driver") + " " + driver) + (r.Warm ? ", " + T("benchWarm") : "");
+    }
+    string BenchSummary(RunDetail d,BenchRecord r) {
+        var o = d.Result.Overall;
+        var figures = new List<string> { T("perfRendered") + " " + T("perfFps",Rate(o.Fps)) };
+        if (r.Generating) figures.Add(T("perfDisplayed") + " " + T("perfFps",Rate(r.Displayed)));
+        if (o.HasLow1) figures.Add(T("benchLow1") + " " + T("perfFps",Rate(o.Low1)));
+        if (o.Low01.HasValue) figures.Add(T("perfLow01Name") + " " + T("perfFps",Rate(o.Low01)));
+        figures.Add("p95 " + Ms(o.P95)); figures.Add("p99 " + Ms(o.P99)); figures.Add(T("perfSlow") + " " + Whole(o.Over100)); figures.Add(T("perfLongestName") + " " + Ms(o.Worst));
+        var zones = d.Result.Zones.Select((z,i) => ZoneName(d.Route,i + 1) + " " + (z == null ? T("perfNotMeasured") : Rate(z.Fps)));
+        var lines = new[]{ SummaryHead(r), String.Join(", ",figures), String.Join(", ",zones), HeldWords(d.Result), d.Pacing == null ? null : T("perfPacing") + " " + T("percent",d.Pacing.Percent) };
+        return String.Join(Environment.NewLine,lines.Where(l => l != null));
+    }
+    void CopyRun(BenchRecord r) {
+        Behind(() => DetailOf(r.Folder),d => {
+            if (d.Result == null || d.Result.Overall == null) return;
+            CopyText(BenchSummary(d,r));
+        });
+    }
+}
+
+internal sealed class ZoneCells : Panel {
+    internal double Axis = ZoneChart.Axis;
+    protected override Size MeasureOverride(Size available) {
+        double width = Double.IsInfinity(available.Width) ? 120 : ZoneChart.Slice(available.Width,Math.Max(1,InternalChildren.Count),Axis), high = 0;
+        foreach (UIElement child in InternalChildren) { child.Measure(new Size(width,Double.PositiveInfinity)); high = Math.Max(high,child.DesiredSize.Height); }
+        return new Size(Double.IsInfinity(available.Width) ? width * InternalChildren.Count : available.Width,high);
+    }
+    protected override Size ArrangeOverride(Size final) {
+        double width = ZoneChart.Slice(final.Width,Math.Max(1,InternalChildren.Count),Axis);
+        for (int i = 0; i < InternalChildren.Count; i++) InternalChildren[i].Arrange(new Rect(i * (width + ZoneChart.Between),0,width,final.Height));
+        return final;
+    }
+}
+}

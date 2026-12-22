@@ -387,27 +387,10 @@ internal sealed partial class Shell {
         return all;
     }
     internal void Capture(string directory) {
-        string requested = Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS");
-        bool suggestions = requested == "bench-suggestions";
-        segmentShot = requested == SegmentShot;
-        if (!suggestions) {
-            try { CaptureScreens(directory,false); }
-            finally { segmentShot = false; }
-            return;
-        }
-        var switches = new[] { "COROQ_BENCH_ZONE_PICKER","COROQ_BENCH_ROUTES","COROQ_MODS_GUIDE_INTRO","COROQ_BENCH_WINDOWS_TIME" };
-        var previous = switches.ToDictionary(key => key,key => Environment.GetEnvironmentVariable(key));
-        try {
-            foreach (string key in switches) Environment.SetEnvironmentVariable(key,"1");
-            CaptureScreens(directory,suggestions);
-        } finally {
-            foreach (var item in previous) Environment.SetEnvironmentVariable(item.Key,item.Value);
-        }
-    }
-    void CaptureScreens(string directory,bool suggestions) {
         string previous = Environment.GetEnvironmentVariable(WarmRetry.Switch);
-        try { CapturePages(directory,suggestions,previous); }
-        finally { Environment.SetEnvironmentVariable(WarmRetry.Switch,previous); }
+        segmentShot = Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") == SegmentShot;
+        try { CapturePages(directory,previous); }
+        finally { segmentShot = false; Environment.SetEnvironmentVariable(WarmRetry.Switch,previous); }
     }
 
     internal const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask";
@@ -420,15 +403,15 @@ internal sealed partial class Shell {
     static readonly Dictionary<string,Color[]> ContrastLooks = new Dictionary<string,Color[]> {
         { "contrast-dark", new[]{ "#202020","#FFFFFF","#8EE3F0","#263B50","#75E9FC","#A6A6A6" }.Select(Tokens.Color).ToArray() },
         { "contrast-light", new[]{ "#FFFAEF","#3D3D3D","#903909","#FFF5E3","#1C5E75","#676767" }.Select(Tokens.Color).ToArray() } };
-    void CapturePages(string directory,bool suggestions,string recoverySetting) {
+    void CapturePages(string directory,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
         var shots = new[]{"details-settings-mouse","library","library-hover","search","details","details-custom","settings-general","details-settings-0","details-settings-1","details-settings-2","details-settings-3","details-settings-4","details-settings-5","details-settings-6","details-settings-7","details-settings-8","details-settings-keys-custom","details-settings-render","details-settings-lod","details-settings-goal","details-settings-goal-custom","details-settings-goal-ps5pro","details-settings-fg8g","settings-hardware",
             "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","details-settings-rtx30","details-settings-rtx40","details-settings-nodxr","details-settings-rtx30-dlssfg","details-settings-rtx30-dlssfg-failed","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
-            "bench-start","bench-results","bench-stop","bench-history","bench-compare","bench-compare-cards","bench-detail","news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","bench-prep-gate","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
-        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(BenchShots).Concat(SeriesShots).Concat(ConfigsShots).Concat(HeavyShots)
-            .Concat(GameSettingsShots).Concat(SavesShots).Concat(PcDefaultsShots).Concat(SmallCardShots).Concat(ForeignShots).Concat(new[]{SessionsShot,ScreenshotsShot,ComponentsShot}).ToArray();
-        shots = shots.Concat(CaptureShots).Concat(BlindShots).Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
+            "news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
+        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots)
+            .Concat(GameSettingsShots).Concat(SavesShots).Concat(PcDefaultsShots).Concat(SmallCardShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot,ComponentsShot}).ToArray();
+        shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
         shots = shots.Concat(new[]{"details-settings-rr","details-settings-rr-off"}).ToArray();
         if (GraphicsSettings.TearingOffered) shots = shots.Concat(new[]{"details-settings-tearing-on","details-settings-tearing-off"}).ToArray();
         if (PanelBackground.Enabled)
@@ -471,7 +454,6 @@ internal sealed partial class Shell {
         shots = shots.Concat(lagShots).ToArray();
         if (GameMenu.ContextsOn) shots = shots.Concat(new[]{KeyContextShot}).ToArray();
         if (GameMenu.NativeOn) shots = shots.Concat(new[]{NativeKeysShot,NativeOffShot}).ToArray();
-        if (suggestions) only = new[] { "mods-empty","bench-start","bench-history-series","bench-history-point" };
         const string prepBadge = "details-settings-prep-badge", prepFull = "details-settings-prep-full";
         shots = shots.Concat(new[]{prepBadge,prepFull}.Where(name => only.Contains(name))).ToArray();
         const string bandShot = "details-settings-panel-band";
@@ -529,7 +511,6 @@ internal sealed partial class Shell {
                 }
                 prefs.prepLevel = selectedLevel;
                 prefs.warmMode = shot == PrepQuietShot ? "gentle" : selectedMode;
-                if (suggestions && shot == "mods-empty") prefs.modsGuideSeen = false;
                 demoAslrOff = shot == "settings-hardware-aslr";
                 prefs.sort = "recent";
                 hardware = Hardware.Sample();
@@ -561,6 +542,7 @@ internal sealed partial class Shell {
                 }
                 query = shot == "search" ? "er" : ""; forceHover = shot == "library-hover" ? "hero" : null;
                 settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null; gameRows = null;
+                demoLive = null; demoBench = null;
                 demoKept = shot == KeptShot || shot == KeptAskShot ? new Kept { Version = DemoPrevious(Product.Version), Folder = "" } : null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
                 warmClock = new WarmClock(); warmThenPlay = null; bgWarm = null; warmFull = false; warmScoped = false;
@@ -575,7 +557,6 @@ internal sealed partial class Shell {
                     prefs.goal = GraphicsGoal.Performance;
                 }
                 if (shot == "details-settings-fg8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; }
-                if (shot == "bench-prep-gate") { prefs.library[0].shaders = "ready"; prefs.library[0].essentialTotal = 5792; prefs.library[0].fullLeft = 96602; prefs.library[0].fullChecked = true; prefs.library[0].fullWanted = true; }
                 if (shot == "empty-library" || shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
                 bool rrShot = shot == "details-settings-rr" || shot == "details-settings-rr-off";
@@ -624,11 +605,11 @@ internal sealed partial class Shell {
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }
-                page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") || shot == "bench-prep-gate" ? "details" :
+                page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") ? "details" :
                     shot.StartsWith("settings") || shot == "about" ? "settings" : shot == "news" ? "news" : "library";
                 section = shot == "about" ? "about" : shot.StartsWith("settings-") ? shot.Substring(9).Split('-')[0] : "general";
                 demoForeign = ForeignShots.Contains(shot);
-                detailsTab = shot.StartsWith("details-settings") || shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : shot == SessionsShot ? "performance" : "overview";
+                detailsTab = shot.StartsWith("details-settings") || shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : "overview";
                 if (shot == ScrolledShot) { detailsTab = "settings"; gamePage = 0; }
                 bool adapterShot = shot == "details-settings-amd" || shot == "details-settings-intel";
                 bool budgetShot = shot == "details-settings-budget";
@@ -892,43 +873,11 @@ internal sealed partial class Shell {
                 if (shot == "settings-storage-disk" && diskClean != null) ScrollToShow(diskClean);
                 if (shot.StartsWith("session")) ShowSession(current,DateTime.UtcNow.AddMinutes(-42).AddSeconds(-17));
                 if (shot == KeptAskShot) AskRollback(demoKept);
-                prefs.benchRuns = shot == "bench-series-start" ? 3 : 0;
-                if (BenchPrepDetail.Enabled && (shot == "bench-start" || shot == "bench-series-start")) {
-                    current.shaders = "ready";
-                    current.pipelines = shot == "bench-start" ? 95621 : 63;
-                    current.prepared = shot == "bench-start" ? 62302 : 63;
-                    current.prepMissing = current.waiting = current.pipelines - current.prepared;
-                    current.prepFailed = 0; current.worldAt = 0;
-                }
-                if (shot == "bench-start" || shot == "bench-series-start") ShowBenchStart(current,suggestions ? 6 : 0);
-                if (shot == "bench-series") ShowBenchSeries(current,@"%APPDATA%\Coroq\benchmarks\20261207-190000",DemoSeries());
-                if (shot == "bench-series-stop") ShowBenchSeries(current,@"%APPDATA%\Coroq\benchmarks\20261207-190000",DemoSeries(true));
-                if (shot == "bench-configs-start") { configsDraft = null; ShowBenchConfigsStart(current); }
-                if (shot == "bench-configs") ShowBenchConfigs(current,DemoConfigs().Folder,DemoConfigs(),DemoConfigsResults());
                 if (shot == "whats-new") WhatsNewCard(News.releases[0]);
-                if (shot == "bench-results") ShowBenchResults(current,@"%APPDATA%\Coroq\benchmarks\20261206-201500",DemoResult());
-                if (shot == "bench-stop") ShowBenchResults(current,@"%APPDATA%\Coroq\benchmarks\20261207-161000",DemoStop());
-                if (shot == "bench-history") ShowBenchHistory(current);
-                if (BenchShots.Contains(shot)) CaptureHistory(shot);
                 if (shot == "details-heavy-optimize" || PcDefaultsShots.Contains(shot) || shot == "details-optimize-small") { var tuned = Tuned; if (tuned != null) ShowOptimize(tuned); }
-                if (shot == "bench-compare") { var runs = DemoBenchHistory(); ShowBenchCompare(current,runs[6],runs[1]); }
-                if (shot == "bench-compare-cards") { var runs = DemoBenchHistoryCards(); ShowBenchCompare(current,runs[6],runs[1]); }
-                if (CaptureShots.Contains(shot)) CapturesShot(shot);
-                if (BlindShots.Contains(shot)) BlindShot(shot);
-                if (shot == "bench-detail") {
-                    var record = DemoBenchHistory()[1];
-                    if (BenchPrepDetail.Enabled) {
-                        record.Settings["shaders"] = "ready";
-                        record.Settings["pipelines_total"] = 63;
-                        record.Settings["pipelines_prepared"] = 7;
-                        record.Settings["pipelines_waiting"] = 56;
-                    }
-                    ShowBenchDetail(current,record);
-                }
                 if (shot == "drop") DropOverlay(true);
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
-                if (shot == "bench-prep-gate") ShowBenchPrepGate(prefs.library[0]);
                 if (shot == "crash-report" || shot == "crash-antilag") {
                     var lost = new Crash { Game = prefs.library[0], Code = 1, EngineCode = 4, Cause = "device-removed",
                         Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Engine = "coroq 0.1.0 f962b38e",
@@ -1007,7 +956,7 @@ internal sealed partial class Shell {
             journalSession = Demo.Journal(false); jPaused = false; jDetails = false; jQuery = "";
             var content = JournalContent();
             content.Resources.MergedDictionaries.Add(Resources);
-            frame = new GlassWindow(dark,"Coroq: " + T("journalShort"),ResizeMode.CanResize) { Content = content }.Picture(Math.Min(1080,size.Width - 96),size.Height - 96);
+            frame = new GlassWindow(dark,JournalTitle(),ResizeMode.CanResize) { Content = content }.Picture(Math.Min(1080,size.Width - 96),size.Height - 96);
             journalList = null; journalSession = null;
         } else if (shot == "loader") {
             frame = LoaderSheet();

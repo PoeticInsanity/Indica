@@ -51,7 +51,6 @@ internal sealed partial class Shell {
             if (ModsEmptyRefreshEnabled) actions.Add(RefreshModsButton());
             body.Children.Add(EmptyState(Icons.Of("puzzle"),T("modsEmptyTitle"),T("modsEmptyBody"),actions.ToArray()));
             body.Children.Add(ModsDropZone());
-            BenchModCard(body);
             return;
         }
         var columns = new Columns { MinColumn = 520 };
@@ -60,7 +59,6 @@ internal sealed partial class Shell {
         HooksCard(columns,hooks,loads);
         if (removed.Count > 0) RemovedCard(columns,removed);
         body.Children.Add(columns);
-        BenchModCard(body);
     }
     FrameworkElement ModsNote(string glyph,string tone,string text) {
         var row = new DockPanel { Margin = new Thickness(0,0,0,8) };

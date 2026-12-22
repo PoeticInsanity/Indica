@@ -8,7 +8,6 @@
   "foreignAskBody": "Ses sauvegardes et les réglages du jeu sont copiés ici. Vos sauvegardes actuelles sont d’abord gardées dans l’historique des sauvegardes.",
   "foreignNewerOne": "Une de vos sauvegardes ici est plus récente : elle reste telle quelle.",
   "foreignNewerMany": "{0} de vos sauvegardes ici sont plus récentes : elles restent telles quelles.",
-  "pastSessions": "Sessions",
   "pastEnded": "Terminée normalement",
   "pastEndedEarly": "Fermée avant le chargement du monde",
   "pastStopped": "Arrêtée ({0})",

@@ -8,7 +8,6 @@
   "foreignAskBody": "Jego zapisy i ustawienia gry zostaną skopiowane tutaj. Bieżące zapisy najpierw trafią do historii zapisów.",
   "foreignNewerOne": "Jeden z Twoich zapisów tutaj jest nowszy i zostaje bez zmian.",
   "foreignNewerMany": "Nowsze zapisy tutaj zostają bez zmian: {0}.",
-  "pastSessions": "Sesje",
   "pastEnded": "Zakończona normalnie",
   "pastEndedEarly": "Zamknięta przed wczytaniem świata",
   "pastStopped": "Przerwana ({0})",
