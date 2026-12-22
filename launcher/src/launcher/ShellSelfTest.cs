@@ -1054,9 +1054,9 @@ internal sealed partial class Shell {
         int pages = 0;
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(home,code);
-            string line = shell.T("aliasShareWarn",shell.M("panel.alias_shares.1"),shell.M("panel.alias_shares.0"));
-            need(line.Contains(shell.M("panel.alias_shares.1")) && line.Contains(shell.M("panel.alias_shares.0")) && !line.Contains("{"),code + ": the line names On and Auto");
-            var names = new[]{2,1,0}.Select(i => shell.M("panel.alias_shares." + i)).ToArray();
+            var names = new[]{"off","on","menu.sw.auto"}.Select(shell.M).ToArray();
+            string line = shell.T("aliasShareWarn",names[1],names[2]);
+            need(line.Contains(names[1]) && line.Contains(names[2]) && !line.Contains("{"),code + ": the line names On and Auto");
             Action<long,string> build = (bytes,chosen) => {
                 shell.hardware = Hardware.Sample(); shell.hardware.gpus[0].vram = bytes;
                 shell.demoGraphics = GraphicsSettings.Defaults(); shell.demoGraphics.SetField("alias_share",chosen);
@@ -1068,17 +1068,17 @@ internal sealed partial class Shell {
             };
             Action<int> pick = i => {
                 var row = shell.RowDrawn("alias_share");
-                need(row.Now.Labels.OrderBy(x => x,StringComparer.Ordinal).SequenceEqual(names.OrderBy(x => x,StringComparer.Ordinal)),code + ": the row's three choices (" + String.Join(" | ",row.Now.Labels) + ")");
-                shell.ChooseDrawn(row,Array.IndexOf(row.Now.Labels,shell.M("panel.alias_shares." + i)));
+                need(row.Now.Labels.SequenceEqual(names),code + ": the row's three choices (" + String.Join(" | ",row.Now.Labels) + ")");
+                shell.ChooseDrawn(row,i);
                 pages++;
             };
             build(16L << 30,"on");
-            need(shell.RowNow("alias_share").Value == shell.M("panel.alias_shares.1"),code + ": On chosen");
+            need(shell.RowNow("alias_share").Value == names[1],code + ": On chosen");
             lineSaid("16 GB on",true);
-            pick(0);
+            pick(2);
             need(shell.demoGraphics.Field("alias_share") == null,code + ": Auto written");
             lineSaid("16 GB, Auto taken",false);
-            pick(2);
+            pick(0);
             need(Convert.ToString(shell.demoGraphics.Field("alias_share"),CultureInfo.InvariantCulture) == "off",code + ": Off written");
             lineSaid("16 GB, Off taken",false);
             pick(1);
@@ -1090,7 +1090,7 @@ internal sealed partial class Shell {
             lineSaid("16 GB off",false);
             build(8L << 30,"on");
             lineSaid("8 GB on",false);
-            pick(0); pick(1);
+            pick(2); pick(1);
             lineSaid("8 GB, On taken again",false);
             build(12L << 30,"on");
             lineSaid("12 GB on",false);

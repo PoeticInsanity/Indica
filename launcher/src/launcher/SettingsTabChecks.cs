@@ -176,6 +176,7 @@ internal sealed partial class Shell {
         UiContext();
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsLayout: " + what); };
+        var places = new Dictionary<string,string>();
         foreach (string code in Locale.Codes) {
             var shell = SettingsWindow(home,code);
             shell.RenderPage(false);
@@ -202,6 +203,9 @@ internal sealed partial class Shell {
                     need(row.Label.Length > 0 && !row.Label.StartsWith("menu.",StringComparison.Ordinal) && !row.Label.StartsWith("panel.",StringComparison.Ordinal),code + " " + row.Id + ": its name (" + row.Label + ")");
                     need(row.Labels.All(l => l != null && !l.StartsWith("menu.",StringComparison.Ordinal) && !l.StartsWith("choice.",StringComparison.Ordinal)),code + " " + row.Id + ": its values (" + String.Join(" | ",row.Labels) + ")");
                     need(row.Kind != RowKind.Switch && Array.IndexOf(row.Labels,shell.M("off")) > 0 == false || row.Kind == RowKind.Switch,code + " " + row.Id + ": Off comes first (" + String.Join(" | ",row.Labels) + ")");
+                    string place = row.Labels.Length + " " + row.At + " " + row.Rest, first;
+                    if (!places.TryGetValue(row.Id,out first)) places[row.Id] = place;
+                    else if (row.Id != "language") need(place == first,code + " " + row.Id + ": its choices in the order of the other languages (" + String.Join(" | ",row.Labels) + ")");
                 }
             }
             foreach (var shown in shell.pane.Parts.Where(p => p.Head != null && p.Open).Take(1)) {

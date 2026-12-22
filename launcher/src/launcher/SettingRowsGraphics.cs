@@ -452,8 +452,8 @@ internal sealed partial class Shell {
         all["alias_share"] = n => {
             var g = n.G; var words = GraphicsSettings.AliasShares; int at = Math.Max(0,Array.IndexOf(words,g.AliasShare));
             var row = Line(n,"alias_share",M("panel.alias_share"),M("panel.help.alias_share"),EffectOf("alias_share")).Locked(LockOf("COROQ_ALIAS_SHARE"))
-                .Segments(Enumerable.Range(0,3).Select(i => M("panel.alias_shares." + i)).ToArray(),at,i => { g.AliasShare = words[i]; SaveGraphics(g); },0);
-            return AliasShareWarned(hardware == null ? null : hardware.Preferred,words[at]) ? row.Warns(T("aliasShareWarn",M("panel.alias_shares.1"),M("panel.alias_shares.0"))) : row;
+                .Segments(new[]{M("menu.sw.auto"),M("on"),M("off")},at,i => { g.AliasShare = words[i]; SaveGraphics(g); },0);
+            return AliasShareWarned(hardware == null ? null : hardware.Preferred,words[at]) ? row.Warns(T("aliasShareWarn",M("on"),M("menu.sw.auto"))) : row;
         };
         all["vram_limit_mb"] = LimitLine;
         all["prefs.streamBudget"] = n => {
