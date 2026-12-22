@@ -311,11 +311,11 @@ internal sealed partial class Shell {
         }
     }
     bool LowestIsNothing(SettingRow now) { return new[]{M("off"),M("menu.hint.default"),"0"}.Contains(now.Labels[0]); }
-    static readonly double[] SegmentPads = {8,7,6};
+    static readonly double[] SegmentPads = {8,7,6,5};
     double SegmentPad(string[] labels) {
         double wide = 0;
         foreach (string label in labels) {
-            var words = Words(label,13.5,18,P("Ink"),500);
+            var words = Words(label,13.5,18,P("Ink"),500); words.FontFamily = FontFamily;
             words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             wide += Math.Ceiling(words.DesiredSize.Width);
         }

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -52,6 +53,7 @@ internal sealed partial class Shell {
         var acts = Beside(changed ? RowButton(M("preset.revert"),delegate { RevertPreset(game); },"Ghost","undo-2") : null,
             waits.Length > 0 ? RowButton(M("menu.restart"),delegate { RestartGame(game); },"Button","refresh-cw") : null);
         var whole = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
+        TextElement.SetFontFamily(first,FontFamily); TextElement.SetFontFamily(acts,FontFamily);
         first.Measure(whole); acts.Measure(whole);
         double room = Math.Min(view.Width - RailWidth,SettingsWidest) - SettingsSide() - (pane.Narrow ? 0 : SettingsHelpWidth) - 63;
         bool under = first.DesiredSize.Width + 16 + acts.DesiredSize.Width > room;

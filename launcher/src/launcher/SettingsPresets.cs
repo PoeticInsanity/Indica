@@ -51,6 +51,7 @@ internal sealed partial class Shell {
             act(M("preset.save"),delegate { AskPresetName(game); },"Button");
         }
         if (acts.Children.Count > 0) {
+            TextElement.SetFontFamily(acts,FontFamily);
             acts.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             words.Margin = new Thickness(0,0,acts.DesiredSize.Width - 36,0);
             row.Children.Add(acts);

@@ -149,6 +149,7 @@ internal sealed partial class Shell {
                         if (row.Control == null || row.Control.ActualWidth <= 0) continue;
                         var control = row.Control.TransformToAncestor(shell.root).TransformBounds(new Rect(row.Control.RenderSize));
                         if (control.Left < at.Left - 0.5 || control.Right > at.Right + 0.5 || control.Top < at.Top - 0.5 || control.Bottom > at.Bottom + 0.5) problems.Add(where + ": the control of " + row.Id + " out of its row");
+                        if (row.Now.Kind == RowKind.Segment && Math.Abs(control.Width - ControlColumn) > 0.5) problems.Add(where + ": the choices of " + row.Id + " are " + control.Width + " wide, not " + ControlColumn);
                         var label = row.View.Label.TransformToAncestor(shell.root).TransformBounds(new Rect(row.View.Label.RenderSize));
                         if (label.Right > control.Left + 0.5 && label.Bottom > control.Top + 0.5 && label.Top < control.Bottom - 0.5) problems.Add(where + ": the name of " + row.Id + " under its control");
                     }
