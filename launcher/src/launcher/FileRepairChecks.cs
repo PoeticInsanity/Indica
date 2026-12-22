@@ -215,8 +215,16 @@ internal static class FileRepairChecks {
         refused("an archive without a list","repairRefused","zip",place);
         serve(right);
 
+        server.Forget();
+        var closed = Again(place,source); closed.CanWrite = f => false;
+        var end = closed.Check();
+        Need(end.Phase == RepairPhase.Damaged && !end.CanRepair && end.Source == RepairSource.Unknown && end.Reason.Message == "repairUnwritable" && Same(end.Missing,Shader),"a folder that refuses, checked: " + place.Line);
+        closed = Again(place,source); closed.CanWrite = f => false;
+        end = closed.Run();
+        Need(end.Phase == RepairPhase.Failed && end.Reason.Message == "repairUnwritable" && server.Seen.Count == 0 && !File.Exists(place.At(Shader)),"a folder that refuses: " + place.Line);
+
         var full = Again(place,source); full.Free = f => 3L << 20;
-        var end = full.Run();
+        end = full.Run();
         Need(end.Reason.Message == "repairNoRoom" && (long)end.Reason.Args[1] >= 64 && (long)end.Reason.Args[2] == 3 && ((string)end.Reason.Args[0]).EndsWith(":",StringComparison.Ordinal),"a full drive: " + place.Line);
         full = Again(place,source); full.Free = f => f.StartsWith(place.Install,StringComparison.OrdinalIgnoreCase) ? 0 : 1L << 40;
         Need(full.Run().Reason.Message == "repairNoRoom" && !File.Exists(place.At(Shader)),"a full drive for the installed files");
@@ -313,8 +321,9 @@ internal sealed partial class Shell {
             bool absent = false;
             var release = UpdateFeedChecks.Make(new Published { Version = Product.Version, Files = whole });
             var restarts = new List<ProcessStartInfo>();
+            var opened = new List<string>();
             try {
-                RepairInstallProbe = install; EnginePidsProbe = () => new int[0]; RestartProbe = restarts.Add;
+                RepairInstallProbe = install; EnginePidsProbe = () => new int[0]; RestartProbe = restarts.Add; OpenProbe = opened.Add;
                 using (var server = new UpdateFeedChecks.Server(asked => absent ? null : UpdateFeedChecks.Serve(asked,new[]{ release }))) {
                     Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
                     Updater.RootForTests = Path.Combine(root,"updates");
@@ -336,7 +345,14 @@ internal sealed partial class Shell {
                     shell.toastHost.Children.Clear();
 
                     lay(false);
+                    shell.CheckEngineFolder();
+                    var notice = shell.repairEnd;
+                    need(notice != null && toasts().Contains(shell.T("engineDamagedTitle")),"the notice of the start: " + String.Join(" | ",toasts()));
+                    shell.playing = true; shell.RepairFiles(); shell.playing = false;
+                    need(shell.repairEnd == notice,"the notice of the start gone before anything was done");
                     shell.CheckFiles(); settle();
+                    need(shell.repairEnd == notice && notice.Parent != null,"the notice of the start gone with a check");
+                    shell.toastHost.Children.Clear();
                     need(shell.Repairs.CanRepair && row().Value == "Files missing: 1, changed: 1" && row().Fix == CheckFix.Repair && (row().State == CheckState.Warn || row().State == CheckState.Fail),"broken files in the checks: " + row().Value + " " + row().Fix);
                     need(rows >= 4 && told.Any(s => s.Phase == RepairPhase.Checking) && told.Last().Phase == RepairPhase.Damaged && shell.toastHost.Children.Count == 0,"the changes said: " + String.Join(" ",told.Select(s => s.Phase)));
 
@@ -355,6 +371,7 @@ internal sealed partial class Shell {
                     shell.warmGame = null; shell.warmQueue.Add(game);
                     need(!shell.GoOnPreparing() && !shell.ResumeBackground() && shell.warmGame == null,"another preparation starts while the repair waits");
                     settle(); shell.warmQueue.Clear();
+                    need(shell.repairEnd != null && shell.repairEnd != notice,"the result in place of the notice");
                     need(shell.Repairs.Phase == RepairPhase.Done && shell.Repairs.Restart && shell.Repairs.Replaced.Count == 2 && File.ReadAllBytes(Path.Combine(install,"coroq_simd.dll")).SequenceEqual(whole["coroq_simd.dll"]),"repaired: " + shell.Repairs.Phase);
                     need(toasts().Contains("Files replaced: 2") && toasts().Any(t => t.Contains("coroq_simd.dll") && t.Contains(shell.T("repairRestart"))) && !toasts().Contains(shell.T("repairWaiting")),"the result: " + String.Join(" | ",toasts()));
                     need(row().Fix == CheckFix.None || shell.EngineProblem() != null,"the checks after the repair: " + row().Value);
@@ -370,16 +387,27 @@ internal sealed partial class Shell {
                     lay(false); absent = true;
                     shell.RepairFiles(); settle();
                     string portable = "The update server does not offer this version. Download Coroq from coroq.app and extract it again over its folder. Your games, saves and settings stay.",
-                        installed = "The update server does not offer this version. Download Coroq Setup from coroq.app and run it again. Your games, saves and settings stay.", broken = "Files missing: 1, changed: 1\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md") + "\n";
-                    need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Why == portable && toasts().Contains(broken + portable) && toasts().Contains(shell.T("repairFailedTitle")),"not offered: " + String.Join(" | ",toasts()));
+                        installed = "The update server does not offer this version. Download Coroq Setup from coroq.app and run it again. Your games, saves and settings stay.", broken = "Files missing: 1, changed: 1\n", names = "\ncoroq_simd.dll\n" + Path.Combine("docs","guide.md");
+                    Func<string,Button> offered = text => Logical(shell.toastHost).OfType<Button>().LastOrDefault(b => NameOf(b) == text);
+                    Action<Button> press = b => b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    need(shell.Repairs.Phase == RepairPhase.Failed && shell.Repairs.Why == portable && toasts().Contains(broken + portable + names) && toasts().Contains(shell.T("repairFailedTitle")),"not offered: " + String.Join(" | ",toasts()));
+                    need(offered("coroq.app") != null && offered("Try again") == null,"the way out of a version that is not offered");
+                    press(offered("coroq.app"));
+                    need(opened.SequenceEqual(new[]{ Brand.Site }),"the site: " + String.Join(" ",opened));
                     need(row().Value == "Files missing: 1, changed: 1" && row().Advice == portable,"what is broken and what to do, in the checks: " + row().Value + " / " + row().Advice);
                     File.WriteAllText(Path.Combine(install,"CoroqSetup.exe"),"setup");
                     shell.RepairFiles(); settle();
-                    need(shell.Repairs.Why == installed && toasts().Contains(broken + installed),"not offered, an installed copy: " + String.Join(" | ",toasts()));
+                    need(shell.Repairs.Why == installed && toasts().Contains(broken + installed + names),"not offered, an installed copy: " + String.Join(" | ",toasts()));
                     Environment.SetEnvironmentVariable(UpdateSource.Variable,"http://127.0.0.1:9/InternalEXE/coroq");
                     shell.toastHost.Children.Clear();
                     shell.RepairFiles(); settle();
-                    need(toasts().Contains(broken + "The update server does not answer. " + shell.T("repairInstaller")),"no answer: " + String.Join(" | ",toasts()));
+                    need(toasts().Contains(broken + "The update server does not answer. Check this PC’s connection, then try again. " + shell.T("repairInstallerElse") + names),"no answer: " + String.Join(" | ",toasts()));
+                    need(offered("coroq.app") != null && offered("Try again") != null,"the ways out of no answer");
+                    var failed = shell.repairEnd;
+                    press(offered("Try again"));
+                    need(shell.Repairs.Busy && shell.repairEnd == null,"tried again: " + shell.Repairs.Phase);
+                    settle(); Pump(() => failed.Parent == null,5000);
+                    need(failed.Parent == null && toasts().Count(t => t == shell.T("repairFailedTitle")) == 1,"one message at a time: " + String.Join(" | ",toasts()));
                     Environment.SetEnvironmentVariable(UpdateSource.Variable,server.Prefix + "InternalEXE/coroq");
                     shell.CheckFiles(); settle();
                     need(shell.Repairs.Phase == RepairPhase.Damaged && !shell.Repairs.CanRepair && row().Advice == installed,"checked only: " + row().Advice);
@@ -387,7 +415,7 @@ internal sealed partial class Shell {
                     shell.Close();
                 }
                 Words(root,need);
-            } finally { RepairInstallProbe = null; EnginePidsProbe = null; RestartProbe = null; }
+            } finally { RepairInstallProbe = null; EnginePidsProbe = null; RestartProbe = null; OpenProbe = null; }
         }
         Console.WriteLine("repairShell: the state told at each step, the row of the checks, a preparation that gives way, no other starting meanwhile, the restart offered after the launcher's own files, "
             + "the way out said to installed and portable copies, the words in nine languages");
@@ -403,9 +431,15 @@ internal sealed partial class Shell {
             var shell = ShellIn(Directory.CreateDirectory(Path.Combine(root,"words-" + lang)).FullName,new Preferences { onboarded = true, language = lang, updateChecks = false });
             var said = states.Select(shell.RepairWord).ToList();
             need(said.All(w => w.Length > 0 && !w.Contains("{") && !w.EndsWith(".",StringComparison.Ordinal)) && said.Distinct().Count() == states.Length && said[1].Contains("42"),lang + ": " + String.Join(" | ",said));
-            foreach (var reason in reasons) {
-                string why = shell.RepairWhy(reason);
-                need(why.Length > 0 && !why.Contains("{") && !why.Contains("repair" + reason.Message.Substring(6)) && reason.Args.All(a => why.Contains(Convert.ToString(a))),lang + ": " + why);
+            foreach (bool setup in new[]{ false,true }) {
+                RepairInstallProbe = Directory.CreateDirectory(Path.Combine(root,"words-" + (setup ? "setup" : "package"))).FullName;
+                if (setup) File.WriteAllText(Path.Combine(RepairInstallProbe,"CoroqSetup.exe"),"setup");
+                foreach (var reason in reasons) {
+                    string why = shell.RepairWhy(reason);
+                    need(why.Length > 0 && !why.Contains("{") && !why.Contains("repair" + reason.Message.Substring(6)) && reason.Args.All(a => why.Contains(Convert.ToString(a))),lang + ": " + why);
+                    need(!SiteHelps.Contains(reason.Message) || why.Contains("coroq.app") && why.Contains("Coroq Setup") == setup,lang + ", the way out: " + why);
+                    need(SiteHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
+                }
             }
             shell.Close();
         }

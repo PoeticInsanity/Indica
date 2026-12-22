@@ -88,6 +88,7 @@ internal sealed class FileRepair {
     internal Func<bool> Stop = () => false, Begin = () => true;
     internal Action<string> Log = line => {};
     internal Func<string,long> Free = FormerFolders.Free;
+    internal Func<string,bool> CanWrite = Updater.Writable;
     internal int Pause = 500;
 
     readonly RepairState state = new RepairState();
@@ -117,7 +118,10 @@ internal sealed class FileRepair {
         if (shipped.Count == 0) return Failed("repairUnlisted");
         Compare(shipped);
         if (Stop()) return Stopped();
-        if (state.Broken && Ask() != null) Weigh();
+        if (state.Broken) {
+            if (!CanWrite(Install)) state.Reason = new Problem("repairUnwritable");
+            else if (Ask() != null) Weigh();
+        }
         Say(state.Broken ? RepairPhase.Damaged : RepairPhase.Sound);
         return state;
     }
@@ -163,7 +167,7 @@ internal sealed class FileRepair {
         Compare(shipped);
         if (Stop()) return Stopped();
         if (!state.Broken && shipped.All(f => f.Sha != null || Files.Names.Equals(f.Name,UpdateManifest.FileList))) { Say(RepairPhase.Sound); return state; }
-        if (!Updater.Writable(Install)) return Failed("repairUnwritable");
+        if (!CanWrite(Install)) return Failed("repairUnwritable");
         string sha = Ask();
         if (state.Source != RepairSource.Found) return Failed(SourceKey(state.Source));
         string zip = Fetch(sha);

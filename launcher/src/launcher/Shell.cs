@@ -1563,7 +1563,7 @@ internal sealed partial class Shell : Window {
         }
         if (problem == null) { CheckNvidiaFiles(); return; }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Engine folder check: " + problem.Replace('\n',' '));
-        Toast(T("engineDamagedTitle"),problem,"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true);
+        EndRepairToast(Toast(T("engineDamagedTitle"),problem,"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true));
     }
     void ImportSaid() {
         var trouble = KelvaroqImport.Trouble;

@@ -62,7 +62,7 @@ internal sealed partial class Shell {
         var lines = states.Where(s => NvidiaFiles.SentenceKey(s.Value) != null).Select(s => T(NvidiaFiles.SentenceKey(s.Value),s.Key)).ToList();
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"NVIDIA files: " + String.Join(", ",states.Select(s => s.Key + " " + s.Value)));
         if (lines.Count == 0) return;
-        Toast(T("engineDamagedTitle"),String.Join("\n",lines),"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true);
+        EndRepairToast(Toast(T("engineDamagedTitle"),String.Join("\n",lines),"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true));
     }
 }
 }

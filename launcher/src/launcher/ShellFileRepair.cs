@@ -15,11 +15,12 @@ internal sealed partial class Shell {
     internal static string RepairInstallProbe;
     internal static Action<ProcessStartInfo> RestartProbe;
     const int NamesShown = 3;
-    static readonly string[] SetupHelps = {"repairUnlisted","repairAbsent","repairUnreachable","repairRefused","repairUnwritable","repairFailed"};
+    static readonly string[] SiteHelps = {"repairUnlisted","repairAbsent","repairUnreachable","repairRefused","repairUnwritable","repairFailed"},
+        AgainHelps = {"repairUnreachable","repairNoRoom","repairLocked","repairFailed"};
     RepairState repairs = new RepairState();
     volatile bool repairStop;
     bool repairSwaps;
-    Border repairToast;
+    Border repairToast, repairEnd;
     TextBlock repairLine;
 
     internal RepairState Repairs { get { return repairs; } }
@@ -34,6 +35,7 @@ internal sealed partial class Shell {
         if (demo || CliRun != null || repairs.Busy) return;
         if (playing || working) { if (replace) Toast(T("repairTitle"),T("repairLater"),"info"); return; }
         if (repairs.Restart) { if (replace) RepairDone(); return; }
+        if (replace) EndRepairToast(null);
         repairStop = false;
         var work = new FileRepair { Install = RepairInstall, Version = Product.Version, Store = new UpdateStore(Updater.Root,RepairInstall),
             Source = UpdateFeed.Enabled ? UpdateSource.Current : null, Stop = () => repairStop || Dispatcher.HasShutdownStarted,
@@ -84,15 +86,26 @@ internal sealed partial class Shell {
         if (replace) {
             if (repairs.Phase == RepairPhase.Done) RepairDone();
             else if (repairs.Phase == RepairPhase.Sound) Toast(T("repairTitle"),T("repairSound"),"success");
-            else if (repairs.Phase == RepairPhase.Failed) Toast(T("repairFailedTitle"),(repairs.Broken ? RepairWord(repairs) + "\n" + FileNames(repairs.Missing.Concat(repairs.Changed).ToList()) + "\n" : "") + repairs.Why,"error",null,true);
+            else if (repairs.Phase == RepairPhase.Failed) RepairFailed();
         }
         SayRepair(); SayChecks();
         RenderPage(false); UpdateStatus();
         GoOnPreparing();
     }
+    void EndRepairToast(Border next) {
+        if (repairEnd != null) Dismiss(repairEnd);
+        repairEnd = next;
+    }
+    void RepairFailed() {
+        var broken = repairs.Missing.Concat(repairs.Changed).ToList();
+        string key = repairs.Reason.Message;
+        var again = AgainHelps.Contains(key) ? Btn(T("pageRetry"),RepairFiles,"Primary") : null;
+        var site = SiteHelps.Contains(key) ? Btn("coroq.app",delegate { Open(Brand.Site); },again == null ? "Primary" : "Button",GlyphOf(0xE774)) : null;
+        EndRepairToast(Toast(T("repairFailedTitle"),repairs.Broken ? RepairWord(repairs) + "\n" + repairs.Why + "\n" + FileNames(broken) : repairs.Why,"error",again,true,site));
+    }
     void RepairDone() {
-        Toast(T("repairDone",Grouped(repairs.Replaced.Count)),FileNames(repairs.Replaced) + (repairs.Restart ? "\n" + T("repairRestart") : ""),"success",
-            repairs.Restart ? Btn(T("updateRestart"),RestartRepaired,"Primary",GlyphOf(0xE72C)) : null,repairs.Restart);
+        EndRepairToast(Toast(T("repairDone",Grouped(repairs.Replaced.Count)),FileNames(repairs.Replaced) + (repairs.Restart ? "\n" + T("repairRestart") : ""),"success",
+            repairs.Restart ? Btn(T("updateRestart"),RestartRepaired,"Primary",GlyphOf(0xE72C)) : null,repairs.Restart));
     }
     internal void RestartRepaired() {
         if (demo) return;
@@ -120,8 +133,10 @@ internal sealed partial class Shell {
     }
     string RepairWhy(Problem reason) {
         string words = locale.Error(reason);
-        if (!SetupHelps.Contains(reason.Message)) return words;
-        return words + " " + T(File.Exists(Path.Combine(RepairInstall,"CoroqSetup.exe")) ? "repairInstaller" : "repairPackage");
+        if (!SiteHelps.Contains(reason.Message)) return words;
+        bool setup = File.Exists(Path.Combine(RepairInstall,"CoroqSetup.exe"));
+        return words + " " + T(reason.Message == "repairUnwritable" ? setup ? "repairAllow" : "repairElsewhere"
+            : reason.Message == "repairUnreachable" ? setup ? "repairInstallerElse" : "repairPackageElse" : setup ? "repairInstaller" : "repairPackage");
     }
     internal static string FileNames(IList<string> names) {
         return String.Join("\n",names.Take(NamesShown)) + (names.Count > NamesShown ? "\n+ " + (names.Count - NamesShown).ToString(CultureInfo.InvariantCulture) : "");
