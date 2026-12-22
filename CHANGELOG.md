@@ -168,6 +168,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   even when there was none. It now looks 62 times a second until one is there, and reads it every millisecond then.
 - **Launcher:** Coroq's NVIDIA profile was said to be missing or changed, and administrator rights asked for, as long as it
   did not name the two engines that 1.3.0 no longer has. It now only has to name the one there is.
+- **Launcher:** Back on the screen after a game, the launcher could still take its window for a minimized one, when
+  Windows had not told it so. It then stayed open and still during the next game.
 - **Launcher:** With a Windows taskbar that hides itself, a maximized launcher covered the whole screen and Windows took
   it for a full-screen program, so the taskbar no longer came up at the edge. The launcher's windows now tell Windows
   that they are never full screen.

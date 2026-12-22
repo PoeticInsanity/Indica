@@ -80,11 +80,13 @@ internal sealed partial class Shell {
         if (WindowState == WindowState.Minimized) WindowState = restoreTo;
     }
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window,int command);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     void RestoreGameWindow() {
         const int SW_SHOWNOACTIVATE = 4;
         var handle = new WindowInteropHelper(this).Handle;
         if (handle == IntPtr.Zero) return;
         ShowWindow(handle,SW_SHOWNOACTIVATE);
+        if (WindowState == WindowState.Minimized && !IsIconic(handle)) WindowState = WindowState.Normal;
         Activated -= MaximizeOnReturn;
         if (restoreTo == WindowState.Maximized && WindowState == WindowState.Normal)
             Activated += MaximizeOnReturn;

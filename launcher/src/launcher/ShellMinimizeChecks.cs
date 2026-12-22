@@ -110,7 +110,8 @@ internal sealed partial class Shell {
                 var wait = Stopwatch.StartNew();
                 while (!finished && wait.Elapsed.TotalSeconds < 15) Pump(TimeSpan.FromMilliseconds(30));
                 need(finished && child.HasExited && (child.ExitCode != 0) == unexpected && journal.ExitCode == child.ExitCode,"process exit");
-                need(shell.WindowSeen && new WindowInteropHelper(shell).Handle == handle && shell.journalWindow == null,"single window");
+                need(shell.WindowSeen,"window back: " + shell.WindowState + ", visible " + shell.IsVisible);
+                need(new WindowInteropHelper(shell).Handle == handle && shell.journalWindow == null,"single window");
                 need(!activated && GetForegroundWindow() == foreground,"foreground");
                 need(!shell.quiet && !Motion.Held && !shell.playing && shell.sharedTimer.IsEnabled && shell.savesCalm.IsEnabled,"resume");
                 need(LogicalTexts(shell.overlay).Contains(shell.T("crashTitle")) == unexpected,"reliability panel");
