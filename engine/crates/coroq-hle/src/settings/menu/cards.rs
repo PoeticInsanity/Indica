@@ -36,7 +36,7 @@ pub(super) fn that_start() -> Vec<Card> {
                 word: word(entry, "card"),
                 name: word(&entry["gpu"], "name"),
                 tier: TIERS.into_iter().find(|one| one.word() == tier).unwrap_or_else(|| panic!("{tier}")),
-                gib: ((engine["memory_mb"].as_u64().expect("the card's memory") + 512) >> 10) as f64,
+                gib: super::presets::whole_gib(engine["memory_mb"].as_u64().expect("the card's memory")),
                 rays: engine["rays"].as_bool().expect("ray tracing or not"),
                 upscaler: word(engine, "upscaler"),
                 latency: word(engine, "latency"),

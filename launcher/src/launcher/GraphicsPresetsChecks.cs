@@ -153,6 +153,8 @@ internal static class GraphicsPresetsChecks {
             delegate { g.CrowdDensity = 70; g.TextureDetail = pc.Tuned.TextureDetail; g.SetTitleChoice("directional_shadow_quality","medium"); });
         custom("what no preset holds: the frame rate, the latency, the brightness, the sound",0,delegate { g.MenuFrameRate = "40"; g.Reflex = "boost"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50); },
             delegate { g.MenuFrameRate = null; g.Reflex = "on"; g.SetTitleChoice("gamma",null); g.SetAudio("volume",null); });
+        custom("the upscaler left to the card, the same one",0,delegate { g.Upscaler = GraphicsSettings.Auto; },delegate { g.Upscaler = "dlss"; });
+        custom("no upscaler, its mode left as it is",1,delegate { g.Upscaler = "off"; },delegate { g.Upscaler = "dlss"; });
 
         g.CrowdDensity = 100; g.MenuFrameRate = "40"; g.SetTitleChoice("gamma","20");
         g = Again(g,dir);
@@ -162,6 +164,9 @@ internal static class GraphicsPresetsChecks {
 
         var older = GraphicsSettings.Defaults(); older.RecommendPicture(pc.Tuned);
         Need(older.Field(GraphicsPresets.Record) == null && Is(older,pc,"balanced"),"a file without a record: the preset that would change nothing");
+        older.RayTracingMode = "console";
+        Need(Is(older,pc,"balanced"),"an older word for ray tracing on: no change (" + Rows(State(older,pc)) + ")");
+        older.RayTracingMode = "dxr";
         older.CrowdDensity = 50; older.DrawDistance = 60;
         var counted = State(older,pc);
         Need(counted.Custom && counted.Preset.Id == "balanced" && !counted.Recorded && counted.Rows.Count == 2,"none would: Custom, from Balanced (" + Rows(counted) + ")");
@@ -181,9 +186,11 @@ internal static class GraphicsPresetsChecks {
         g.DlssMode = "custom"; g.RenderScale = 80;
         GraphicsPresets.Write(Of("quality"),g,pc);
         Need(g.DlssMode == "custom" && g.RenderScale == 80,"a size of 80 % above Quality's: kept");
-        g.RenderScale = 50;
-        GraphicsPresets.Write(Of("quality"),g,pc);
-        Need(g.DlssMode == "quality","one of 50 %: raised to Quality");
+        foreach (int share in new[]{50,67}) {
+            g.DlssMode = "custom"; g.RenderScale = share;
+            GraphicsPresets.Write(Of("quality"),g,pc);
+            Need(g.DlssMode == "quality","one of " + share + " %: Quality itself");
+        }
 
         var small = At(Pcs[1].Item2,1920,1080);
         g = GraphicsSettings.Defaults(); g.TextureDetail = 0;
@@ -199,6 +206,7 @@ internal static class GraphicsPresetsChecks {
         var g = GraphicsSettings.Defaults(); g.SetTitleChoice("gamma","20");
         GraphicsPresets.Write(Of("ps5pro"),g,pc);
         Need(g.MenuFrameRate == "60" && g.Resolution == "2560x1440" && g.Held("title_settings.motion_blur_scale") as string == "1.5","PS5 Pro set");
+        Need(g.DlssMode == "dlaa" && GraphicsPresets.Then(Of("quality"),g,pc).DlssMode == "quality","Quality is told as it would be written, what PS5 Pro had set given back first (" + GraphicsPresets.Then(Of("quality"),g,pc).DlssMode + ")");
         g.SetTitleChoice("texture_streaming_quality","ultra");
         GraphicsPresets.Write(Of("balanced"),g,pc);
         Need(Is(g,pc,"balanced") && g.MenuFrameRate != "60" && g.Held("title_settings.motion_blur_scale") == null && g.Held("title_settings.global_illumination_quality") == null && g.Resolution != "2560x1440",
@@ -215,6 +223,11 @@ internal static class GraphicsPresetsChecks {
         var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
         GraphicsPresets.Write(few,g,pc);
         Need(g.Upscaler == GraphicsSettings.Auto && g.Reflex == "on","a preset that names neither: the upscaler automatic, the latency setting on (" + g.Upscaler + ", " + g.Reflex + ")");
+        var noted = With("quality",pc);
+        ((Dictionary<string,object>)((Dictionary<string,object>)noted.Field(GraphicsPresets.Record))["settings"])["reflex"] = "on";
+        noted.CrowdDensity = 50; noted.Reflex = "boost";
+        GraphicsPresets.Revert(noted,Everything,pc);
+        Need(noted.CrowdDensity == 100 && noted.Reflex == "boost","Revert leaves a setting the preset does not hold, even one its record names (" + noted.Reflex + ")");
     }
 
     static void Memory(string dir) {
@@ -253,11 +266,23 @@ internal static class GraphicsPresetsChecks {
         Need(!state.Custom && state.Preset.Name == "Evening" && other.CrowdDensity == 50 && other.Resolution == "2560x1440" && other.MenuFrameRate == "40","picked elsewhere: its values (" + Rows(state) + ")");
         Need(other.Held("title_settings.water_quality") == null,"a row it does not name goes back to its default");
         Need(other.VramLimit == 6144,"the memory limit stays");
+        Need(other.Held("title_settings.gamma") as string == "12","the brightness of this screen stays (" + other.Held("title_settings.gamma") + ")");
+        other.SetTitleChoice("gamma","16"); other.SetField("display",new Dictionary<string,object> { {"hdr","on"} });
+        Need(GraphicsPresets.State(other,list,pc).Rows.Count == 0,"and is no change of the preset, nor its HDR (" + Rows(GraphicsPresets.State(other,list,pc)) + ")");
         other.MenuFrameRate = "60";
         state = GraphicsPresets.State(other,list,pc);
         Need(state.Custom && state.Rows.SequenceEqual(new[]{"frame_rate"}),"the frame rate is part of a player's preset (" + Rows(state) + ")");
         var gone = GraphicsPresets.State(other,Everything,pc);
         Need(!gone.Recorded && gone.Preset.Id == "balanced","its file gone: counted from Balanced");
+
+        var plain = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"dlss_mode\":\"balanced\"}");
+        var bare = GraphicsPresets.OwnOf(Presets.Save(home,"Bare",GraphicsPresets.Kept(plain),DateTime.UtcNow));
+        Need(Equals(bare.Settings.Get("upscaler"),"off") && Equals(bare.Settings.Get("reflex"),"off"),"a file with no upscaler and no latency setting, off for the game: saved as off");
+        var upscaled = With("performance",pc);
+        GraphicsPresets.Write(bare,upscaled,pc);
+        Need(upscaled.Upscaler == "off" && upscaled.Reflex == "off" && !GraphicsPresets.State(upscaled,new List<GraphicsPreset>{bare},pc).Custom,"and off once picked (" + upscaled.Upscaler + ", " + upscaled.Reflex + ")");
+        upscaled.Upscaler = "fsr"; GraphicsPresets.Revert(upscaled,new List<GraphicsPreset>{bare},pc);
+        Need(upscaled.Upscaler == "off","and after Revert (" + upscaled.Upscaler + ")");
     }
 
     static void DefaultWords(string dir) {

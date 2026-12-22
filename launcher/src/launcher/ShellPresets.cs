@@ -59,20 +59,23 @@ internal sealed partial class Shell {
         return note == null ? null : M(note);
     }
     string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
-        var then = GraphicsSettings.Of(g.Written());
-        foreach (var pair in GraphicsPresets.Block(p,then,pc)) then.Put(pair.Key,pair.Value);
-        string upscaling = UpscalingWords(then), latency = LatencyWords(then), generation = GenerationWords(then);
-        if (p.Own) return String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
+        var then = GraphicsPresets.Then(p,g,pc);
+        string upscaling = UpscalingWords(then,pc), latency = LatencyWords(then), generation = GenerationWords(then);
+        if (p.Own) {
+            string own = String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
+            return own == p.Name ? null : own;
+        }
         string line = M(p.Line);
         if (latency == null && line.Contains("{1}")) return upscaling;
-        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : then.RayTracingMode == "off")) line = M(p.Plain);
+        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : !pc.Dxr || then.RayTracingMode == "off")) line = M(p.Plain);
         return GameMenu.Format(line,upscaling,latency);
     }
-    string UpscalingWords(GraphicsSettings g) {
-        if (!GraphicsSettings.Upscales(g.Upscaler)) return M("preset.none");
-        bool dlss = GraphicsSettings.DlssChosen(g.Upscaler);
-        string maker = dlss ? "DLSS" : GameMenu.Choice(g.Upscaler,locale.Code), mode = UpscalerModes.Selected(g);
-        if (mode == "dlaa") return dlss ? M("choice.dlaa") : maker + " " + M("choice.native_aa");
+    string UpscalingWords(GraphicsSettings g,PresetPc pc) {
+        string upscaler = GraphicsPresets.UpscalerOf(g,pc);
+        if (!GraphicsSettings.Upscales(upscaler)) return M("preset.none");
+        bool dlss = upscaler == "dlss";
+        string maker = dlss ? "DLSS" : GameMenu.Choice(upscaler,locale.Code), mode = UpscalerModes.Selected(g);
+        if (mode == "dlaa") return dlss ? "DLAA" : maker + " " + M("choice.native_aa");
         if (mode == UpscalerModes.Ultra) return maker + " " + M("choice.ultra_quality");
         return maker + " " + (mode == "custom" ? Percent(g.RenderScale ?? GraphicsSettings.RenderScaleDefault) : DlssName(mode));
     }
@@ -91,9 +94,8 @@ internal sealed partial class Shell {
         return size == null ? null : size[1] >= 2160 && size[0] == 3840 ? "4K" : size[1].ToString(CultureInfo.InvariantCulture) + "p";
     }
     string PresetSuggestion(GraphicsSettings g,List<Presets.Preset> files) {
-        string name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null)));
-        for (int n = 2; Presets.Find(files,name) != null; n++)
-            name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null))) + " " + n.ToString(CultureInfo.InvariantCulture);
+        string said = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g,PcFor(g)),OutputWords(g)}.Where(x => x != null))), name = said;
+        for (int n = 2; Presets.Find(files,name) != null; n++) name = said + " " + n.ToString(CultureInfo.InvariantCulture);
         return name;
     }
     string ChangedWords(PresetState state) {

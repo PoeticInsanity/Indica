@@ -36,6 +36,7 @@ pub(super) struct Group {
     pub within: Option<usize>,
     pub support: bool,
     pub rows: Vec<&'static str>,
+    pub launcher: Vec<&'static str>,
     pub shortcuts: Vec<&'static str>,
 }
 
@@ -82,6 +83,7 @@ fn read(contract: &'static Value) -> Table {
                 within,
                 support: group["tag"].as_str() == Some("support"),
                 rows: words(&group["rows"]).collect(),
+                launcher: words(&group["launcher"]).collect(),
                 shortcuts: words(&group["shortcuts"]).collect(),
             });
         }

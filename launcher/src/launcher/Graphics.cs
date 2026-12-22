@@ -220,7 +220,7 @@ internal sealed partial class GraphicsSettings {
         TitleFrameRate = titleRate;
     }
     internal static string RayTracingFor(Tuning t) { return t.RayTracing ? "dxr" : "off"; }
-    internal static string RayTracingInEffect(string written) { return written ?? "dxr"; }
+    internal static string RayTracingInEffect(string written) { return written == null || written == "console" ? "dxr" : written; }
     internal static readonly string[] DisplayModes = {"borderless","fullscreen","windowed"};
     internal static readonly string[] DisplayModeChoices = {"borderless","windowed"};
     internal static string DisplayModeShown(string mode) {

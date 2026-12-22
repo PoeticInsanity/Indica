@@ -92,7 +92,6 @@ pub(super) fn waits() -> bool {
 
 pub(in crate::settings::menu) struct Output {
     pub pixels: [u32; 2],
-    #[cfg(test)]
     pub chosen: bool,
 }
 
@@ -106,7 +105,6 @@ pub(in crate::settings::menu) fn output_of(fields: &Flat<Value>, monitor: Option
     let planned = display::planned(&config, monitor);
     Output {
         pixels: planned.size.or(of_the_game).unwrap_or_else(|| output_unchosen(series_s, monitor)),
-        #[cfg(test)]
         chosen: of_the_game.is_some() || config.size.is_some() || config.lines.is_some(),
     }
 }
