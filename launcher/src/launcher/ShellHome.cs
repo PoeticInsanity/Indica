@@ -42,6 +42,7 @@ internal sealed partial class Shell {
         internal DateTime? SaveAt;
         internal double? Progress;
         internal BenchRecord Bench;
+        internal List<PastSession> Sessions = new List<PastSession>();
         internal List<Screenshot> Shots = new List<Screenshot>();
         internal DateTime Read;
         internal bool Reading;
@@ -52,11 +53,11 @@ internal sealed partial class Shell {
         HomeFacts facts;
         if (homeFacts.TryGetValue(g.path,out facts) && (demo || facts.Reading || DateTime.UtcNow - facts.Read < HomeFresh)) return facts;
         if (demo) return homeFacts[g.path] = DemoFacts(g);
-        if (facts == null) homeFacts[g.path] = facts = new HomeFacts();
+        if (facts == null) homeFacts[g.path] = facts = new HomeFacts { Sessions = SessionsOf(g) };
         facts.Reading = true;
-        string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, shots = ScreenshotsFolder();
+        string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, played = TitleFolder(g), shots = ScreenshotsFolder();
         bool only = prefs.library.Count == 1;
-        Task.Run(() => ReadFacts(path,data,runs,shots,only)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+        Task.Run(() => ReadFacts(path,data,runs,played,shots,only)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
             facts.Reading = false;
             if (t.IsFaulted) { facts.Read = DateTime.UtcNow; return; }
             homeFacts[path] = t.Result;
@@ -64,7 +65,12 @@ internal sealed partial class Shell {
         })));
         return facts;
     }
-    static HomeFacts ReadFacts(string path,string data,string runs,string shots,bool only) {
+    void ReadFactsAgain(GameEntry g) {
+        HomeFacts facts;
+        if (homeFacts.TryGetValue(g.path,out facts)) facts.Read = DateTime.MinValue;
+        SayPlay();
+    }
+    static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only) {
         var facts = new HomeFacts { Read = DateTime.UtcNow };
         try {
             string title = null;
@@ -75,6 +81,7 @@ internal sealed partial class Shell {
         } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
         try { facts.Bench = runs == null ? null : BenchHistory.Load(runs,12).FirstOrDefault(r => r.Complete); }
         catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
+        if (SessionHistory.Enabled) facts.Sessions = SessionHistory.Read(played);
         facts.Shots = Screenshots(shots).Take(ShotStrip.Most).ToList();
         return facts;
     }
@@ -82,7 +89,7 @@ internal sealed partial class Shell {
     HomeFacts DemoFacts(GameEntry g) {
         if (g.lastPlayed <= 0) return new HomeFacts();
         var newest = SaveSamples().First(StorySave);
-        return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = 0.642, Bench = DemoRuns().First(r => r.Complete), Shots = DemoScreenshots() };
+        return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = 0.642, Bench = DemoRuns().First(r => r.Complete), Sessions = DemoSessions(), Shots = DemoScreenshots() };
     }
 
     string Moment(DateTime utc,bool exact = false) {
@@ -110,20 +117,24 @@ internal sealed partial class Shell {
 
     FrameworkElement GameFacts(GameEntry g) {
         var host = new Border();
-        HomeFacts shown = null;
+        string shown = null;
         Action say = delegate {
-            var facts = FactsOf(g);
-            if (facts == shown) return;
-            shown = facts;
-            var row = FactRow(g,facts);
-            host.Child = row; host.Margin = new Thickness(0,0,0,row == null ? 0 : 24);
+            var list = FactsShown(g,FactsOf(g));
+            string key = String.Join("|",list.Select(f => f.Label + "=" + String.Join(" ",f.Parts) + "=" + f.Note));
+            if (key == shown) return;
+            shown = key;
+            host.Margin = new Thickness(0,0,0,list.Count == 0 ? 0 : 24);
+            if (list.Count == 0) { host.Child = null; return; }
+            var row = (Panel)Facts(list.ToArray());
+            while (row.Children.Count < 4) row.Children.Add(new Border());
+            host.Child = row;
         };
         say(); pageSays.Add(say);
         return host;
     }
-    FrameworkElement FactRow(GameEntry g,HomeFacts facts) {
+    List<Fact> FactsShown(GameEntry g,HomeFacts facts) {
         var list = new List<Fact>();
-        var sessions = demo ? g.lastPlayed > 0 ? DemoSessions() : new List<PastSession>() : SessionHistory.Enabled ? SessionHistory.Read(TitleFolder(g)) : new List<PastSession>();
+        var sessions = facts.Sessions;
         Action times = delegate { OpenPerformance(g,"sessions"); };
         if (g.playSeconds > 0) {
             int recent = sessions.Count(s => s.Started.HasValue && Now - s.Started.Value < TimeSpan.FromDays(14));
@@ -139,10 +150,7 @@ internal sealed partial class Shell {
         }
         if (facts.Bench != null) list.Add(new Fact { Label = T("factBench"), Parts = new[]{ facts.Bench.Fps.Value.ToString("0.0",locale.Culture), T("factFps") },
             Note = facts.Bench.Low1.HasValue ? T("factLow",facts.Bench.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = delegate { OpenPerformance(g,"runs"); } });
-        if (list.Count == 0) return null;
-        var row = (Panel)Facts(list.ToArray());
-        while (row.Children.Count < 4) row.Children.Add(new Border());
-        return row;
+        return list;
     }
 
     void PicturePane(Panel panes,GameEntry g) {
@@ -213,11 +221,12 @@ internal sealed partial class Shell {
 
     FrameworkElement ShotRow(GameEntry g) {
         var strip = new ShotStrip();
-        HomeFacts shown = null;
+        string shown = null;
         Action say = delegate {
             var facts = FactsOf(g);
-            if (facts == shown) return;
-            shown = facts;
+            string key = String.Join("|",facts.Shots.Select(s => s.Path + "=" + s.Time.Ticks));
+            if (key == shown) return;
+            shown = key;
             strip.Children.Clear();
             strip.Margin = new Thickness(0,facts.Shots.Count > 0 ? 6 : 0,0,0);
             foreach (var shot in facts.Shots) strip.Children.Add(ShotThumb(g,shot));
