@@ -153,25 +153,17 @@ internal sealed partial class Shell {
         }
         return row;
     }
-    FrameworkElement FactLine(Panel list,string label,string value,string brand = null,UIElement end = null,string note = null) {
+    FrameworkElement FactLine(Panel list,string label,string value,string brand = null) {
         Grid.SetIsSharedSizeScope(list,true);
         var row = new Grid { Margin = new Thickness(16,0,10,0), MinHeight = 34 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "factName" });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var name = Words(label,14,20,P("Muted"),400,true); name.MaxWidth = 210; name.MinWidth = 120; name.Margin = new Thickness(0,7,24,7); name.VerticalAlignment = VerticalAlignment.Top;
         row.Children.Add(name);
         var said = Words(String.IsNullOrEmpty(value) ? "\u2014" : Tied(value),14,20,P("Ink"),400,true);
         var shown = brand != null ? (FrameworkElement)Branded(said,brand) : said;
-        if (note != null) {
-            var both = new StackPanel(); both.Children.Add(shown);
-            var more = Words(Tied(note),13,18,P("Muted"),400,true); more.Margin = new Thickness(0,2,0,0); both.Children.Add(more);
-            shown = both; value += ", " + note;
-        }
         shown.Margin = new Thickness(0,7,0,7); shown.VerticalAlignment = VerticalAlignment.Top;
         Grid.SetColumn(shown,1); row.Children.Add(shown);
-        var last = end as FrameworkElement;
-        if (last != null) { last.Margin = new Thickness(14,0,0,0); last.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(last,2); row.Children.Add(last); }
         AutomationProperties.SetName(row,label + ", " + value);
         list.Children.Add(row);
         RegisterSearchRow(list,row,label,value,name);

@@ -34,17 +34,16 @@ internal sealed partial class Shell {
         if (shot == "settings-about-broken") demoComponents = ComponentFiles.Samples().Select(f => f.Label == "FSR" ? new ComponentFiles.Found { Label = f.Label, Version = f.Version, State = "changed" } : f).ToList();
         if (shot == "news-earlier" && News != null) newsOpen.UnionWith(News.releases.Skip(1).Take(1).Select(r => r.version));
         if (page == "help" && shot != "help-quiet") demoStops = DemoStops();
-        if (shot == "help" || shot == "help-end") demoAslrOff = true;
         prefs.updateDownload = shot != "settings-updates-waiting" && shot != "news-waiting";
     }
     void AppReset() {
         feedReady = null; updateRebuilds = false;
-        demoFeed = null; demoKept = null; demoStops = null; demoComponents = null; demoAslrOff = false;
+        demoFeed = null; demoKept = null; demoStops = null; demoComponents = null;
         newsOpen.Clear();
     }
     void AppPc(string shot) {
         var gpu = hardware.gpus[0];
-        if (shot == "settings-pc-asking") { gpu.upload_heap = false; gpu.cpu_visible = 256L << 20; demoAslrOff = true; }
+        if (shot == "settings-pc-asking") { gpu.upload_heap = false; gpu.cpu_visible = 256L << 20; }
         if (shot == MfgDriverShot) SetMfgLaptop(gpu);
         if (shot == "settings-pc-hybrid") {
             gpu.name = "NVIDIA GeForce RTX 4070 Laptop GPU"; gpu.vram = 8L << 30;

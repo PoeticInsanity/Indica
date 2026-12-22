@@ -53,7 +53,7 @@ internal sealed partial class Shell {
         var all = ChecksOf(g);
         var asking = Asking(all);
         foreach (var c in asking) CheckEntry(rows,c,g).Host.Margin = new Thickness(-16,0,-10,6);
-        foreach (var c in all.Where(c => (c.Group == CheckGroup.Game || c.Key == AslrPolicy.Key) && !asking.Contains(c)).OrderByDescending(c => c.Group)) rows.Children.Add(CheckLine(CheckTone(c.State),c.Label,c.Value));
+        foreach (var c in all.Where(c => c.Group == CheckGroup.Game && !asking.Contains(c))) rows.Children.Add(CheckLine(CheckTone(c.State),c.Label,c.Value));
     }
     void CheckAgain() {
         if (demo) return;

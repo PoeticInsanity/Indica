@@ -25,10 +25,10 @@ internal sealed partial class Shell {
             foreach (var c in asking) CheckEntry(first,c,null);
         }
         var facts = RowGroup(panel);
-        foreach (var c in checks.Where(c => !asking.Contains(c))) {
+        foreach (var c in checks.Where(c => c.Key != AslrPolicy.Key && !asking.Contains(c))) {
             var card = c.Key == "gpu" && c.State == CheckState.Ok ? hardware.Preferred : null;
             string brand = card == null || card.name == null ? c.Brand : BrandMarks.HardwareBrand(card.name,card.vendor);
-            FactLine(facts,c.Label,card == null || card.name == null ? c.Shown ?? c.Value : BrandMarks.Shown(card.name,brand),brand,null,c.Key == AslrPolicy.Key ? c.Advice : null);
+            FactLine(facts,c.Label,card == null || card.name == null ? c.Shown ?? c.Value : BrandMarks.Shown(card.name,brand),brand);
         }
         NvidiaGroup(panel);
         DefenderRow(RowGroup(panel));
@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         return checks.Where(c => c.State == CheckState.Fail).Concat(checks.Where(c => c.State == CheckState.Warn)).ToList();
     }
     RowView CheckEntry(Panel list,HardwareCheck c,GameEntry g) {
-        string word = FixWord(c), said = c.Value + (String.IsNullOrEmpty(c.Advice) ? "" : "\n" + Phrase(c.Advice));
+        string word = FixWord(c), said = c.Key == "antivirus" ? T("antivirusCost") : c.Value + (String.IsNullOrEmpty(c.Advice) ? "" : "\n" + Phrase(c.Advice));
         Button fix = null;
         if (word != null) {
             fix = RowButton(word,delegate { FixCheck(c,g); });

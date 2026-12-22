@@ -132,6 +132,16 @@ internal sealed partial class Shell {
                 foreach (var guide in HelpGuides) Push(RowNamed(shell.stage,shell.T(guide[0])));
                 need(opened.Count == HelpGuides.Length && opened.Distinct().Count() == opened.Count,code + ": each guide opens (" + String.Join(", ",opened) + ")");
                 need(Logical(shell.stage).OfType<Button>().Count(b => b.Style == shell.S("Primary")) == 1,code + ": one main button in Help");
+                var said = LogicalTexts(shell.stage).ToList();
+                need(said.Contains(Tied(shell.T("antivirusCost"))) && !said.Contains(Tied(shell.T("antivirusScans"))) && !said.Any(t => t.Contains(shell.T("defenderHint"))),code + ": what the antivirus costs and what its button does, in one sentence");
+                string forced = Environment.GetEnvironmentVariable(AslrPolicy.Switch);
+                try {
+                    shell.demoAslrOff = true;
+                    foreach (bool settled in new[]{ true,false }) {
+                        Environment.SetEnvironmentVariable(AslrPolicy.Switch,settled ? null : "0"); shell.RenderPage(false);
+                        need(LogicalTexts(shell.stage).Contains(shell.T("checkAslr")) != settled,code + ": the addresses Windows no longer mixes are a row only when Coroq leaves them so");
+                    }
+                } finally { Environment.SetEnvironmentVariable(AslrPolicy.Switch,forced); }
             } finally { OpenProbe = probe; shell.Close(); }
             ReportSheetChecks(home,code,need);
         }
