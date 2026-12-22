@@ -19,6 +19,7 @@ pub(crate) mod mips;
 pub(crate) mod mixer_lock;
 pub(crate) mod model_check;
 pub(crate) mod model_info;
+pub(crate) mod near_detail;
 pub(crate) mod pieces;
 pub(crate) mod pool_full;
 pub(crate) mod pool_walk;
