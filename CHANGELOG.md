@@ -221,6 +221,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   and an update starts only from a structure of its own command list or of one already sent to the card; otherwise the
   shape is built again. An Arc B580 has hung in such an update (`COROQ_ARC_RT_UPDATES=0`: as before; `fast` or `sent`:
   one of the two rules).
+- **Intel:** Turning Xe Low Latency on or off waits until the card has finished the frames it was sent, a few hundredths of
+  a second, as Intel asks of a game. It was changed in the middle of them (`COROQ_XELL_MODE_WAIT=0`: as before).
 - **Picture (Series S):** With upscaling off, as in the Console preset, the edges are smooth again. A real Series S
   rebuilds its picture with AMD's FidelityFX upscaler. On a PC, nothing did that work with upscaling off: the picture was
   only stretched from two thirds of its size, with stair-stepped edges. FSR now does it on every card, from the size the

@@ -13,6 +13,7 @@ use std::ffi::{c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D12::ID3D12CommandQueue;
@@ -958,8 +959,35 @@ fn xell_context() -> Option<(&'static abi::Xell, abi::Handle)> {
     low_latency::context()
 }
 
+const CARD_WORK_MOST: Duration = Duration::from_millis(250);
+
+fn mode_waits_for_the_card(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+fn landed(sent: u64, finished: impl Fn() -> u64, most: Duration) -> bool {
+    let began = Instant::now();
+    while finished() < sent {
+        if began.elapsed() >= most {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    true
+}
+
 pub(crate) fn xell_mode(mode: u32) -> bool {
     let Some((xell, handle)) = xell_context() else { return false };
+    if mode_waits_for_the_card(std::env::var("COROQ_XELL_MODE_WAIT").ok().as_deref()) {
+        let began = Instant::now();
+        let free = landed(crate::host::started(), crate::host::finished, CARD_WORK_MOST);
+        tracing::debug!(
+            mode,
+            free,
+            waited_ms = format_args!("{:.1}", began.elapsed().as_secs_f64() * 1e3),
+            "Xe Low Latency: its mode changes once the card has finished what it was sent (COROQ_XELL_MODE_WAIT)"
+        );
+    }
     abi::succeeded(unsafe { (xell.sleep_mode)(handle, &abi::sleep_params(mode)) })
 }
 
@@ -994,6 +1022,17 @@ pub(crate) fn xell_renumbered(frame: u64, to: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn low_latency_changes_its_mode_once_the_card_is_free() {
+        let asked = AtomicU64::new(0);
+        let finished = || asked.fetch_add(1, Relaxed);
+        assert!(landed(3, finished, CARD_WORK_MOST));
+        assert_eq!(asked.load(Relaxed), 4, "asked until the last list landed, and no more");
+        assert!(landed(0, || 0, Duration::ZERO), "nothing was sent: nothing to wait for");
+        assert!(!landed(9, || 8, Duration::from_millis(3)), "a card that never answers holds the game no longer than said");
+        assert!(mode_waits_for_the_card(None) && mode_waits_for_the_card(Some("1")) && !mode_waits_for_the_card(Some("0")));
+    }
 
     #[test]
     fn a_driver_too_old_is_told_from_a_card_that_cannot() {
