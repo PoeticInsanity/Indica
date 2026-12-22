@@ -76,7 +76,7 @@ internal sealed partial class Shell {
         exe.HorizontalAlignment = HorizontalAlignment.Left; exe.Margin = new Thickness(-8,10,0,0); addSheet.Body.Children.Add(exe);
         addSheet.Foot(Btn(T("cancel"),addSheet.Close,"Ghost"),Btn(T("findGames"),FindGames,"Button"),Btn(T("chooseFolder"),PickGameFolder,"Primary"));
     }
-    void PickGameFolder() { if (!working) AddGames(AskFolder()); }
+    void PickGameFolder() { if (!RefusedWhilePlaying() && !working) AddGames(AskFolder()); }
     string[] AskFolder() {
         if (demo) return null;
         string folder = FolderPicker.Show(this,T("chooseFolder"),PickerStart());

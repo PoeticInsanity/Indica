@@ -45,7 +45,7 @@ internal sealed partial class Shell {
                     PumpUntil(() => !shell.beside,20000,"a profile renamed during the game");
                     need(profile.name == "Two" && Said(shell).All(t => t != shell.T("whilePlaying")),code + ": the profile's name: " + profile.name);
 
-                    foreach (Action refused in new Action[] { shell.AddGamesDialog, shell.FindGames, delegate { shell.Work(() => { ran = true; return Task.FromResult(0); },null); } }) {
+                    foreach (Action refused in new Action[] { shell.AddGamesDialog, shell.FindGames, shell.PickGameFolder, delegate { shell.Work(() => { ran = true; return Task.FromResult(0); },null); } }) {
                         shell.toastHost.Children.Clear();
                         refused();
                         need(!ran && shell.overlay.Children.Count == 0 && shell.working && shell.toastHost.Children.Count == 1 && Said(shell).Contains(shell.T("whilePlaying")),code + ": refused without its words: " + String.Join("|",Said(shell)));
