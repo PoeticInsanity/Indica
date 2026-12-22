@@ -39,6 +39,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   sends to its asynchronous queue run on the card's own compute queue, beside the graphics queue. Before, nearly all of
   them went back to a graphics queue, one at a time. A step that needs the graphics queue goes there and comes back, in
   the game's order, and the log counts those steps. A card without such a queue keeps the graphics one.
+- **Diagnostics:** `COROQ_BENCH_SHOTS_BURST=16` keeps the sixteen rendered pictures that follow each picture taken by the
+  benchmark, full size and without loss, in `shots/burst` of the run's folder, to look for what flickers in them. They
+  are written once the flight is over. Off by default.
 
 ### Changed
 
