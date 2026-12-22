@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         if (g == null) { if (page != "library") Go("library"); return; }
         scrollKept.Remove(TabKey(g,"overview"));
         if (page != "details" || current != g || detailsTab != "overview") OpenTab(g,"overview");
-        else if (pageScroll != null) pageScroll.ScrollToTop();
+        PointAtShaders();
     }
 
     internal void DoShaders(GameEntry g,ShaderAct act) {

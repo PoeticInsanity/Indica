@@ -22,7 +22,8 @@ internal sealed partial class Shell {
         return s.Percent.HasValue ? ((s.Percent.Value >= 1 ? 100 : Math.Floor(Math.Min(0.99,s.Percent.Value) * 100 + 1e-9)) / 100).ToString("P0",locale.Culture) : "";
     }
     string At(ShaderState s,string plain,string at) { return s.Percent.HasValue && s.Percent.Value >= 0.01 ? T(at,ShaderPercent(s)) : T(plain); }
-    string Timed(ShaderTime t,string plain,string timed) { return t.Known ? T(timed,ShaderTimeText(t)) : T(plain); }
+    string ShaderTimeBrief(ShaderTime t) { return t.High >= 3600 ? MinutesText(Minutes(t.High)) : ShaderTimeText(t); }
+    string ShaderTimeBare(ShaderTime t) { return t.High >= 3600 ? MinutesText(Minutes(t.High)) : ShaderTimeShort(t); }
 
     internal string ShaderWord(ShaderState s) {
         string plain = ShaderState.WordKey(s.Phase);
@@ -36,26 +37,20 @@ internal sealed partial class Shell {
         }
     }
     internal string ShaderSub(ShaderState s) {
+        if (s.EssentialReady) return "";
         switch (s.Phase) {
-            case ShaderPhase.ToPrepare: return Timed(s.UntilPlay,"shadersFirst","shadersFirstTime");
-            case ShaderPhase.Rebuild: return Timed(s.UntilPlay,"shadersAgainFirst","shadersAgainFirstTime");
-            case ShaderPhase.Queued: return T("shadersTurn");
-            case ShaderPhase.Preparing: return RunSub(s);
-            case ShaderPhase.Stalled: return s.EssentialReady ? T("shadersRestOn") : ShaderWord(s);
-            case ShaderPhase.Paused: return s.EssentialReady ? T("shadersRestPaused") : ShaderWord(s);
-            case ShaderPhase.Stopped: return s.EssentialReady ? T("shadersRestStopped") : ShaderWord(s);
-            case ShaderPhase.World: return ShaderWord(s);
+            case ShaderPhase.ToPrepare: case ShaderPhase.Rebuild: case ShaderPhase.Queued:
+                return s.UntilPlay.Known ? T("shadersFirstTime",ShaderTimeBare(s.UntilPlay)) : T("shadersFirst");
+            case ShaderPhase.Preparing:
+                return !s.ThenPlay || s.Stopping ? RunStep(s) : s.UntilPlay.Known ? T("playStartsIn",ShaderTimeBrief(s.UntilPlay)) : T("playStartsReady");
+            case ShaderPhase.Stalled: case ShaderPhase.Paused: case ShaderPhase.Stopped: return ShaderWord(s);
             default: return "";
         }
     }
-    string RunSub(ShaderState s) {
-        if (s.Stopping || (s.Step == ShaderStep.Finishing && s.EssentialReady && !s.ThenPlay)) return T("shadersFinishing");
-        if (s.ThenPlay) return Timed(s.UntilPlay,"shadersThenPlay","shadersThenPlayIn");
-        if (s.EssentialReady) return s.Left.Known ? T("shadersCompleteIn",ShaderTimeShort(s.Left)) : T("shadersRestOn");
-        string pass = s.Passes > 0 ? T("shadersPass",s.Pass,s.Passes) : null;
-        string what = s.Step == ShaderStep.Reading ? T("shadersReading") : s.Step == ShaderStep.Counting ? T("shadersCounting")
-            : s.Still > 0 ? T("warmIdle",Lasted(s.Still)) : s.Left.Known ? T("shadersLeft",ShaderTimeText(s.Left)) : null;
-        return Cap(pass == null ? what ?? "" : what == null ? pass : pass + ", " + what);
+    string RunStep(ShaderState s) {
+        if (s.Stopping || s.Step == ShaderStep.Finishing) return T("shadersFinishing");
+        if (s.Step == ShaderStep.Reading || s.Step == ShaderStep.Counting) return Cap(T(s.Step == ShaderStep.Reading ? "shadersReading" : "shadersCounting"));
+        return s.Still > 0 ? T("warmIdle",Lasted(s.Still)) : s.Left.Known ? Cap(T("shadersLeft",ShaderTimeBrief(s.Left))) : "";
     }
     string Lasted(int seconds) {
         if (seconds < 60) return T("etaSeconds",seconds);
@@ -78,7 +73,7 @@ internal sealed partial class Shell {
     }
     internal string ShaderActNote(ShaderAct act) {
         switch (act) {
-            case ShaderAct.PlayNow: return T("playNowNote");
+            case ShaderAct.PlayNow: return T("playNowSub");
             case ShaderAct.PrepareThenPlay: return T(CompleteChosen ? "prepareThenPlayComplete" : "prepareThenPlayEssential");
             case ShaderAct.PrepareRest: return T("prepareCompleteHint");
             case ShaderAct.Pause: return T("pauseHint");

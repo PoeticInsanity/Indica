@@ -31,7 +31,7 @@ internal sealed partial class Shell {
         var after = Files.Json.Deserialize<GameEntry>(Files.Json.Serialize(g));
         Outdate(after,"engine");
         var s = ShadersOf(after);
-        return s.Phase == ShaderPhase.Unavailable ? null : T("shadersAfterUpdate",feedReady,ShaderTimeText(s.UntilPlay));
+        return s.Phase == ShaderPhase.Unavailable || !s.UntilPlay.Known ? null : T("shadersAfterUpdate",ShaderTimeBare(s.UntilPlay));
     }
 }
 }

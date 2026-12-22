@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -16,8 +17,20 @@ internal sealed partial class Shell {
     bool PaneShows(ShaderState s) { return !playing && s.Phase != ShaderPhase.Ready && s.Phase != ShaderPhase.Unavailable && CopyIssue(s.Game) == null; }
     static bool PaneWorks(ShaderState s) { return s.Running || s.Phase == ShaderPhase.ToPrepare || s.Phase == ShaderPhase.Rebuild || s.Phase == ShaderPhase.Queued; }
 
+    StackPanel shaderPane;
+    void PointAtShaders() {
+        LayRoot();
+        var face = shaderPane == null ? null : shaderPane.Children.OfType<Plate>().FirstOrDefault();
+        if (face == null) return;
+        face.BringIntoView();
+        if (Motion.Still) return;
+        var ring = new SolidColorBrush(pal["AccentLine"]);
+        var back = new ColorAnimation(pal[ShadersOf(current).Running ? "WorkEdge" : "PaneEdge"],TimeSpan.FromMilliseconds(900)) { BeginTime = TimeSpan.FromMilliseconds(300) };
+        face.Stroke = ring; ring.BeginAnimation(SolidColorBrush.ColorProperty,back);
+    }
+
     FrameworkElement ShaderPane(GameEntry g) {
-        var host = new StackPanel();
+        var host = shaderPane = new StackPanel();
         string shown = null;
         TextBlock made = null, time = null; ScaleTransform fill = null;
         Action say = delegate {
@@ -87,20 +100,22 @@ internal sealed partial class Shell {
                 if (s.Step == ShaderStep.Reading) return warmRead > 0 ? T("shaderPaneRead",Grouped(warmRead)) : T("shaderPaneReading");
                 return s.Step == ShaderStep.Counting ? T("shaderPaneCounting") : count;
             case ShaderPhase.Stalled: return T("shaderPaneStill",Lasted(s.Still));
-            case ShaderPhase.Stopped: return s.EssentialReady ? s.Failure ?? T("playHeld") : count;
+            case ShaderPhase.Stopped: return s.Failure ?? T("playHeld");
             case ShaderPhase.World: return T("shaderPaneWorld",Grouped(s.World));
             case ShaderPhase.Partial: return T("shaderPaneFailed",Grouped(Math.Max(1,s.Failed)));
             case ShaderPhase.Rest: return T("shaderPaneRest",Grouped(s.Rest > 0 ? s.Rest : ShaderPace.RestOf(s.Game)));
-            case ShaderPhase.ToPrepare: case ShaderPhase.Rebuild: return s.Done > 0 ? count : T("shaderPaneFirst");
+            case ShaderPhase.Rebuild: return T(s.Cause == "driver" ? "playNewDriver" : "playNewEngine");
+            case ShaderPhase.Queued: return warmGame != null && warmGame != s.Game ? T("playAfterGame",warmGame.Title) : T("shaderPaneFirst");
             default: return count.Length > 0 && s.Done > 0 ? count : T("shaderPaneFirst");
         }
     }
     string PaneTime(ShaderState s) {
         if (s.Stopping || s.Phase == ShaderPhase.Stalled || s.Phase == ShaderPhase.Partial) return "";
-        if (s.Running || s.EssentialReady) return s.Left.Known ? Cap(T("shadersLeft",ShaderTimeText(s.Left))) : "";
-        var part = ShaderTimeFor(s.Game,false,prefs.warmMode);
-        if (!part.Known) return "";
-        return CompleteChosen ? T("shaderPaneTimes",ShaderTimeText(part),ShaderTimeText(ShaderTimeFor(s.Game,true,prefs.warmMode))) : Cap(T("shadersLeft",ShaderTimeText(part)));
+        var left = s.Running && s.ThenPlay ? s.UntilPlay : s.Left;
+        if (!left.Known) return "";
+        string time = ShaderTimeText(left);
+        if (s.Running) return s.ThenPlay && s.EssentialReady ? T("shadersThenPlayIn",time) : Cap(T("shadersLeft",time));
+        return s.EssentialReady || !CompleteChosen ? Cap(time) : T("shaderPaneTimes",time,ShaderTimeText(ShaderTimeFor(s.Game,true,prefs.warmMode)));
     }
     void ShowShaderLog() {
         if (demo) return;
@@ -154,10 +169,10 @@ internal sealed partial class Shell {
         acts.Children.Add(QueueButton(g,"x",place == 0 ? "cancel" : "queueRemove",delegate { DoShaders(g,ShaderAct.Cancel); }));
         says.Add(delegate {
             var s = ShadersOf(g);
-            line.Text = s.Running ? s.Left.Known ? Cap(T("shadersLeft",ShaderTimeText(s.Left))) : ShaderSub(s) : s.Left.Known ? Cap(ShaderTimeText(s.Left)) : ShaderWord(s);
+            line.Text = s.Running ? s.Left.Known ? Cap(T("shadersLeft",ShaderTimeText(s.Left))) : RunStep(s) : s.Left.Known ? Cap(ShaderTimeText(s.Left)) : ShaderWord(s);
             state.Text = s.Running && s.Percent.HasValue ? ShaderPercent(s) : s.Running ? T("shadersPreparing") : T("queued");
             state.Foreground = P(s.Running ? "Ink" : "Faint");
-            bar.Visibility = s.Running ? Visibility.Visible : Visibility.Hidden;
+            bar.Visibility = s.Running ? Visibility.Visible : Visibility.Collapsed;
             Motion.To(fill,ScaleTransform.ScaleXProperty,s.Percent ?? 0,600);
         });
         AutomationProperties.SetName(row,g.Title);

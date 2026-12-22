@@ -114,15 +114,15 @@ internal sealed partial class Shell {
     }
     void TimeShaders(ShaderState s) {
         var g = s.Game;
-        int waited = ShaderThreads(WorkersFor(false,true)), calm = ShaderThreads(WorkersFor(s.EssentialReady,false));
+        int calm = ShaderThreads(WorkersFor(s.EssentialReady,false));
         if (s.Running) s.Left = RunTime();
         else if (!s.EssentialReady) s.Left = ShaderTimeFor(g,false,calm);
         else if (s.Phase == ShaderPhase.World) s.Left = TimeOf(s.World,false,calm);
         else if (!ShaderState.CompleteDone(g)) s.Left = TimeOf(ShaderPace.CompleteLeft(g),true,calm);
-        s.Wait = ShaderTimeFor(g,CompleteChosen,waited);
-        if (!s.ThenPlay) { if (!s.EssentialReady) s.UntilPlay = s.Running ? s.Left : ShaderTimeFor(g,false,waited); }
+        s.Wait = ShaderTimeFor(g,CompleteChosen,prefs.warmMode);
+        if (!s.ThenPlay) { if (!s.EssentialReady) s.UntilPlay = s.Left; }
         else if (!s.Running) s.UntilPlay = s.Wait;
-        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,waited));
+        else if (s.Left.Known) s.UntilPlay = s.Complete || !CompleteChosen || ShaderState.CompleteDone(g) ? s.Left : s.Left.Plus(TimeOf(ShaderPace.CompleteLeft(g),true,ShaderThreads(WorkersFor(false,true))));
     }
     void LearnPace(bool complete) {
         double before = complete ? prefs.prepRate : prefs.essentialRate;

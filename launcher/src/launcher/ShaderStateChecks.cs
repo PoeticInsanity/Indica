@@ -210,10 +210,10 @@ internal sealed partial class Shell {
             shell.updateRebuilds = true;
             string line = shell.UpdateShaderLine(g);
             var after = game(); Outdate(after,"engine");
-            string time = shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay);
-            need(time.Length > 0 && line != null && line.Contains(newer) && line.EndsWith(time) && !line.Contains("{") && !line.Contains("!"),code + ": " + line);
+            string time = shell.ShaderTimeBare(shell.ShadersOf(after).UntilPlay);
+            need(time.Length > 0 && line != null && line.EndsWith(time) && !line.Contains("{") && !line.Contains("!"),code + ": " + line);
             need(shell.ShaderSub(shell.ShadersOf(after)).EndsWith(time),code + ": Play gives another time once it is updated: " + shell.ShaderSub(shell.ShadersOf(after)));
-            need(code != "en" || line == "Coroq " + newer + ", then shaders, " + time,line);
+            need(code != "en" || line == "Then shaders, " + time,line);
             need(g.shaders == "ready" && g.prepared == 6000 && g.staleBy == null,"the game itself is changed");
             g.preload = false; need(shell.UpdateShaderLine(g) == null,code + ": a game whose shaders are not prepared ahead");
         }
