@@ -50,6 +50,37 @@ internal sealed class SegmentRow : Panel {
     }
 }
 
+internal sealed class RowGrid : Grid {
+    internal const double Gap = 14, Below = 8, Least = 140;
+    internal FrameworkElement Words, Place;
+    internal RowGrid() {
+        ColumnDefinitions.Add(new ColumnDefinition());
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition());
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+    }
+    internal bool Under { get { return Place != null && GetRow(Place) == 1; } }
+    protected override Size MeasureOverride(Size available) {
+        if (Place != null) Put(Tight(available.Width));
+        return base.MeasureOverride(available);
+    }
+    bool Tight(double width) {
+        Place.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+        double room = width - Gap - Place.DesiredSize.Width + Place.Margin.Left;
+        return room < Least && Tall(Math.Max(0,room)) > Tall(width) + Below + Place.DesiredSize.Height - Place.Margin.Top;
+    }
+    double Tall(double width) {
+        Words.Measure(new Size(width,Double.PositiveInfinity));
+        return Words.DesiredSize.Height;
+    }
+    void Put(bool under) {
+        SetRow(Place,under ? 1 : 0); SetColumn(Place,under ? 0 : 2); SetColumnSpan(Place,under ? 3 : 1);
+        Place.Margin = under ? new Thickness(0,Below,0,0) : new Thickness(Gap,0,0,0);
+        Place.HorizontalAlignment = under ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+    }
+}
+
 internal sealed class StepControl : ContentControl {
     internal string[] Labels;
     internal int At;
@@ -94,11 +125,8 @@ internal sealed partial class Shell {
     RowView Entry(Panel list,string label,UIElement control = null,string note = null,UIElement mark = null) {
         bool inner = list.Tag as string == FoldTag;
         var row = new RowView();
-        var grid = new Grid { MinHeight = (inner ? 46 : Tokens.Number("control.row")) - 12 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var grid = new RowGrid { MinHeight = (inner ? 46 : Tokens.Number("control.row")) - 12, Words = words };
         row.Label = Words(label,14.5,20,P("Ink"),inner ? 400 : 500,true); words.Children.Add(row.Label);
         row.Note = Words(note ?? "",12.5,17,P("Faint"),400,true);
         row.Note.Visibility = String.IsNullOrEmpty(note) ? Visibility.Collapsed : Visibility.Visible;
@@ -111,8 +139,8 @@ internal sealed partial class Shell {
             bool quiet = held is ToggleButton || held is Button || held is TextBlock;
             held.HorizontalAlignment = quiet ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
             held.VerticalAlignment = VerticalAlignment.Center;
-            var place = new Border { MinWidth = quiet ? 0 : ControlColumn, Margin = new Thickness(14,0,0,0), Child = held };
-            Grid.SetColumn(place,2); grid.Children.Add(place);
+            grid.Place = new Border { MinWidth = quiet ? 0 : ControlColumn, Child = held };
+            grid.Children.Add(grid.Place);
         }
         var bar = new Plate { Role = "bar", Width = 3, Height = 22, Fill = P("Accent"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(-16,0,0,0), Visibility = Visibility.Hidden, IsHitTestVisible = false };

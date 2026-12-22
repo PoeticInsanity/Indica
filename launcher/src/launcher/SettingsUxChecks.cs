@@ -104,6 +104,7 @@ internal sealed partial class Shell {
                     need(shell.lastPageFailure == null,code + ": " + name + " laid out");
                     NeedFit(shell.sectionHost,code + ": " + name + " at 960 x 620",need);
                     NeedFit(shell.settingsTabs,code + ": the list of pages at 960 x 620",need);
+                    need(!Below<RowGrid>(shell.sectionHost).Any(r => r.Under),code + ": " + name + ": a control under its words where there is room beside them");
                     NeedStops(shell.sectionHost,code + ": " + name,need);
                     pages++;
                 }
@@ -114,6 +115,15 @@ internal sealed partial class Shell {
                     NeedStops(shell.sectionHost,code + ": updates, " + state,need);
                 }
                 shell.demoFeed = null;
+                shell.section = "storage"; p.essentialRate = 4.6; p.prepRate = 30;
+                need(shell.LevelNotes().All(n => n != null),code + ": the time of each shader level once measured");
+                foreach (var size in new[]{ new Size(960,620), new Size(1280,800) }) {
+                    shell.LayPage(size);
+                    NeedFit(shell.sectionHost,code + ": the times of the shader levels at " + size.Width + " x " + size.Height,need);
+                    int under = Below<RowGrid>(shell.sectionHost).Count(r => r.Under);
+                    need(under == 0 || under == 1 && size.Width == 960,code + ": " + under + " controls under their words at " + size.Width + " x " + size.Height);
+                }
+                p.essentialRate = p.prepRate = 0;
                 foreach (string key in new[]{ "updateBusy","updateAnnouncedHint","rollbackAskBody","rollbackBusy","rollbackVerified","rollbackDoneBody","storageBusy","chooseDestination","confirmData","confirmDriverCache",
                     "nvApplied","nvRemoved","nvKept","nvUnavailable","nvElsewhere","defenderRefused","defenderFailed","pathNotCopied","agentsInstallAskBody","agentsRemoveAskBody","agentsInstalledToast" })
                     need(WellStopped(shell.locale.Strings[key]),code + ": one sentence has no period, several have one each: " + shell.locale.Strings[key]);
