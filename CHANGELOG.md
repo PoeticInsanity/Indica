@@ -308,6 +308,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in F10, as both menus show. They rendered at Performance (`COROQ_UPSCALER_DEFAULT=0`).
 - **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
   again.
+- **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings
+  file, as it does for every other setting, and no longer counts a value left `null` as a mistake.
 
 ## [1.3.1] - 2026-12-22
 
