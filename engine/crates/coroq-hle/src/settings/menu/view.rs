@@ -329,14 +329,15 @@ fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
             if valued && !(waits && !bind) {
                 said.push(hint(&[left, right], if bind { "menu.hint.slot" } else { "menu.hint.change" }));
             }
-            if kind.is_some() {
-                said.push(hint(&[confirm], match kind {
-                    Some(Kind::Fold { open: true }) => "menu.hint.close",
-                    Some(Kind::Fold { .. } | Kind::Found) => "menu.hint.open",
-                    _ if waits => "menu.hint.change",
-                    _ => "menu.hint.choose",
-                }));
-            }
+            let told = matches!(item, Some(Item::Limiter | Item::About(_)));
+            let act = match kind {
+                Some(Kind::Fold { open: true }) => Some("menu.hint.close"),
+                Some(Kind::Fold { .. } | Kind::Found) => Some("menu.hint.open"),
+                Some(_) if waits => Some("menu.hint.change"),
+                Some(_) if !told => Some("menu.hint.choose"),
+                _ => None,
+            };
+            said.extend(act.map(|word| hint(&[confirm], word)));
             said.push(hint(&[back], if nav::deeper(s, slot) { "back" } else { "menu.hint.close" }));
             if valued && !matches!(kind, Some(Kind::Found)) && item != Some(Item::Picker) {
                 if m.pad || !bind {

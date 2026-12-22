@@ -272,6 +272,17 @@ fn a_search_finds_rows_in_closed_folds_and_goes_to_them() {
 }
 
 #[test]
+fn a_line_that_only_informs_offers_nothing_to_select() {
+    let mut s = menu();
+    turned_to(&mut s, table().pages.len() - 1);
+    let selects = |s: &State| view::sheet(s).hints.iter().any(|hint| hint.word == model::tr("menu.hint.choose"));
+    assert!(selects(&s));
+    nav::expand_all(&mut s);
+    press(&mut s, LAST);
+    assert!(matches!(focused(&s), Item::About(_)) && !selects(&s));
+}
+
+#[test]
 fn the_mouse_points_opens_and_picks() {
     let mut s = menu();
     nav::click(&mut s, Hit::Tab(placement::GRAPHICS));
