@@ -168,6 +168,36 @@ static PART_B: StaticPhase = StaticPhase::new(1);
 static PART_C: StaticPhase = StaticPhase::new(1);
 static P11_B: StaticPhase = StaticPhase::new(0x0B);
 
+struct ListClear {
+    parts: AtomicU32,
+    count: AtomicUsize,
+}
+
+impl ListClear {
+    const fn new() -> Self {
+        Self { parts: AtomicU32::new(0), count: AtomicUsize::new(0) }
+    }
+
+    fn shared_by(&self, parts: u32) {
+        self.count.store(0, Ordering::Relaxed);
+        self.parts.store(parts, Ordering::Release);
+    }
+
+    fn put_off(&self, count: usize) {
+        self.count.store(count, Ordering::Release);
+    }
+
+    unsafe fn part_ended(&self) {
+        if self.parts.fetch_sub(1, Ordering::AcqRel) != 1 {
+            return;
+        }
+        let count = self.count.swap(0, Ordering::AcqRel);
+        if count != 0 {
+            unsafe { (count as *mut u32).write(0) };
+        }
+    }
+}
+
 static LIGHT_SOURCE: AtomicUsize = AtomicUsize::new(0);
 static P11_SOURCE: AtomicUsize = AtomicUsize::new(0);
 static LIGHT_TIER: AtomicU8 = AtomicU8::new(0);
@@ -175,6 +205,7 @@ static LIGHT_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
 static P11_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
 static LIGHT_UNDRAINED: AtomicU64 = AtomicU64::new(0);
 static P11_UNDRAINED: AtomicU64 = AtomicU64::new(0);
+static P11_LIST: ListClear = ListClear::new();
 
 const FRAME_LIGHT: u8 = 1;
 const FRAME_THREE: u8 = 2;
@@ -342,6 +373,7 @@ pub(super) fn end(running: Running) -> u64 {
                 sync::p11_signal();
             }
             P11_ROLE.with(|r| r.set(0));
+            unsafe { P11_LIST.part_ended() };
             release(&P11_IN_FLIGHT, if part == Part::P11A { P11_A_BIT } else { P11_B_BIT });
         }
         _ => {
@@ -556,6 +588,7 @@ fn inject_p11(list: usize, base: usize) -> u8 {
         let (wait, _, this, argument, _) = phase_fields(source);
         let ready = wait == 0 || AtomicI32::from_ptr(wait as *mut i32).load(Ordering::Acquire) < 0;
         sync::p11_reset(ready);
+        P11_LIST.shared_by(2);
         P11_SOURCE.store(source, Ordering::Release);
         P11_B.write(parts::p11_b as *const () as usize, this, argument, 0x0B);
         ring.insert_after(k, count, &[P11_B.at()]);
@@ -795,6 +828,8 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
                     &[
                         (sites::P11_58, Hook::Jump(parts::coroq_p11_at_58 as *const () as usize)),
                         (sites::P11_6D, Hook::Jump(parts::coroq_p11_at_6d as *const () as usize)),
+                        (sites::P11_ENTER, Hook::Call(parts::p11_enter as *const () as usize)),
+                        (sites::P11_LIST_CLEAR, Hook::Jump(parts::coroq_p11_list_clear as *const () as usize)),
                     ],
                 )
             })
@@ -802,7 +837,10 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
         match placed {
             Ok(()) => {
                 P11_PLACED.store(true, Ordering::Release);
-                tracing::info!("render phases: phase 11 split placed (A to marker 0x6c, B from 0x6d)");
+                tracing::info!(
+                    "render phases: phase 11 split placed (A to marker 0x6c, B from 0x6d; the phase's wait once, in A; \
+                     the frame's list cleared when both have ended)"
+                );
             }
             Err(why) => tracing::warn!("render phases: phase 11 left whole: {why}"),
         }
@@ -1054,6 +1092,34 @@ mod tests {
         assert!(running(Part::LightA, 4).raised(true));
         assert!(!running(Part::LightC, 4).raised(true));
         assert!(!running(Part::P11A, 0).raised(true));
+    }
+
+    #[test]
+    fn the_list_is_cleared_when_the_last_part_ends() {
+        let list = ListClear::new();
+        let mut count = 5u32;
+        let at = &raw mut count;
+        let read = || unsafe { at.read() };
+        list.shared_by(2);
+        list.put_off(at as usize);
+        unsafe { list.part_ended() };
+        assert_eq!(read(), 5, "the part that still runs finds the list as the title leaves it");
+        unsafe { list.part_ended() };
+        assert_eq!(read(), 0);
+
+        unsafe { at.write(3) };
+        list.shared_by(2);
+        unsafe { list.part_ended() };
+        list.put_off(at as usize);
+        assert_eq!(read(), 3);
+        unsafe { list.part_ended() };
+        assert_eq!(read(), 0);
+
+        unsafe { at.write(3) };
+        list.shared_by(2);
+        unsafe { list.part_ended() };
+        unsafe { list.part_ended() };
+        assert_eq!(read(), 3, "no clear asked, none made");
     }
 
     #[test]

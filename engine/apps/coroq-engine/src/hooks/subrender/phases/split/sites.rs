@@ -46,6 +46,13 @@ pub(super) const P11_BODY: usize = 0x0125_8AE0;
 pub(super) const P11_PHASE: usize = 0x0125_8AD0;
 pub(super) const P11_B_START: usize = 0x0125_90B2;
 pub(super) const P11_CLEANUP: usize = 0x0125_9370;
+pub(super) const P11_LIST_CLEARED: usize = 0x0327_70F1;
+pub(super) const ENTER_PHASE: usize = 0x0036_9A80;
+
+pub(super) const FRAME_INDEX: usize = 0x0533_AD50;
+pub(super) const FRAMES: usize = 0x0842_0E30;
+pub(super) const FRAME_SIZE: usize = 0x0003_68E0;
+pub(super) const FRAME_LIST_COUNT: usize = 0x0410;
 
 pub(super) const MARKER: usize = 0x0036_9A50;
 pub(super) const SET_VIEWPORT: usize = 0x0500_3EE0;
@@ -65,6 +72,9 @@ pub(super) const BIND_CONSTANTS_1: usize = 0x001D_9C50;
 pub(super) const BIND_CONSTANTS_2: usize = 0x001D_9CF0;
 pub(super) const BIND_GI_CONSTANTS: usize = 0x0357_4440;
 pub(super) const BIND_TARGET_GLOBAL: usize = 0x050C_C3C0;
+pub(super) const SET_SCALE_CONSTANTS: usize = 0x0533_8CA0;
+pub(super) const SET_LIGHT_CONSTANTS: usize = 0x0533_8C90;
+pub(super) const SET_SIZE_CONSTANTS: usize = 0x050D_3DA0;
 pub(super) const SCENE_UAV: usize = 0x0542_5710;
 pub(super) const TRACK_REQUEST: usize = 0x04DB_CE00;
 pub(super) const TEXTURE_LIMIT: usize = 0x0A94_3AB8;
@@ -82,6 +92,8 @@ pub(super) const LIGHT_63B4: CallSite = site("the lighting target lock", 0x015B_
 pub(super) const LIGHT_4E: CallSite = site("lighting marker 0x4e", 0x015B_644A, [0xE8, 0x01, 0x36, 0xDB, 0xFE]);
 pub(super) const P11_58: CallSite = site("phase 11 marker 0x58", 0x0125_8B62, [0xE8, 0xE9, 0x0E, 0x11, 0xFF]);
 pub(super) const P11_6D: CallSite = site("phase 11 marker 0x6d", 0x0125_90BA, [0xE8, 0x91, 0x09, 0x11, 0xFF]);
+pub(super) const P11_ENTER: CallSite = site("phase 11's entry", 0x002E_6E7F, [0xE8, 0xFC, 0x2B, 0x08, 0x00]);
+pub(super) const P11_LIST_CLEAR: CallSite = site("phase 11's list clear", 0x0327_70D1, [0xE8, 0x7A, 0x3C, 0x0C, 0x02]);
 
 pub(super) const MIRROR_UPLOAD: ByteCheck = ByteCheck {
     name: "the mirror weights upload",
@@ -150,7 +162,54 @@ pub(super) const LIGHT_4WAY_CHECKS: [ByteCheck; 5] = [
     ByteCheck { name: "the lighting flag's third test", rva: 0x015B_59EA, expected: &[0x40, 0x84, 0xFF] },
 ];
 
-pub(super) const P11_CHECKS: [ByteCheck; 7] = [
+pub(super) const P11_LIST_CLEAR_REST: ByteCheck = ByteCheck {
+    name: "the rest of phase 11's list clear",
+    rva: 0x0327_70D6,
+    expected: &[
+        0x89, 0xC0, 0x48, 0x8D, 0x0D, 0x51, 0x9D, 0x1A, 0x05, 0x48, 0x69, 0xC0, 0xE0, 0x68, 0x03, 0x00, 0xC7, 0x84,
+        0x08, 0x10, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    ],
+};
+
+pub(super) const P11_CHECKS: [ByteCheck; 15] = [
+    P11_LIST_CLEAR_REST,
+    ByteCheck { name: "what follows phase 11's list clear", rva: P11_LIST_CLEARED, expected: &[0x48, 0x8B, 0x4E, 0x08] },
+    ByteCheck {
+        name: "the frame's index",
+        rva: 0x0533_AD79,
+        expected: &[
+            0x8B, 0x15, 0xFD, 0x0D, 0x16, 0x03, 0x48, 0x8B, 0x08, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x29, 0xD0, 0xF6, 0x81,
+            0xD8, 0x12, 0x00, 0x00, 0x06, 0x0F, 0x44, 0xC2,
+        ],
+    },
+    ByteCheck {
+        name: "the arguments of phase 11's entry",
+        rva: 0x002E_6E75,
+        expected: &[0x83, 0xFA, 0x0B, 0x48, 0x89, 0xCE, 0x41, 0x0F, 0x94, 0xC0],
+    },
+    ByteCheck {
+        name: "the phase entry's wait",
+        rva: 0x0036_9AAF,
+        expected: &[
+            0x84, 0xDB, 0x74, 0x15, 0x8A, 0x8F, 0x61, 0x07, 0x00, 0x00, 0x48, 0x8B, 0x97, 0x70, 0x07, 0x00, 0x00, 0x41,
+            0x89, 0xF0, 0xE8, 0x08, 0x53, 0xF2, 0x02,
+        ],
+    },
+    ByteCheck {
+        name: "the scale constants' setter",
+        rva: SET_SCALE_CONSTANTS,
+        expected: &[0x53, 0x48, 0x83, 0xEC, 0x30, 0xC5, 0xFA, 0x10, 0x05, 0x2B, 0xE2, 0xC8, 0x00, 0x89, 0xCB],
+    },
+    ByteCheck {
+        name: "the light constants' setter",
+        rva: SET_LIGHT_CONSTANTS,
+        expected: &[0xE9, 0x1B, 0x07, 0x00, 0x00],
+    },
+    ByteCheck {
+        name: "the size constants' setter",
+        rva: SET_SIZE_CONSTANTS,
+        expected: &[0x48, 0x83, 0xEC, 0x48, 0x48, 0x8B, 0x05, 0x2D, 0xC6, 0x57, 0x02, 0x48, 0x8B, 0x48, 0x08],
+    },
     ByteCheck { name: "the scene colour view's getter", rva: SCENE_UAV, expected: &[0x48, 0x8B, 0x05, 0x41, 0x04, 0x24, 0x02, 0xC3] },
     ByteCheck {
         name: "the resource tracker",

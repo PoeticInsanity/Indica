@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
-    LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B, ROLE_C,
-    base, sites, sync, thread_block,
+    LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
+    ROLE_C, base, sites, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -28,6 +28,7 @@ static RESUME_49: AtomicUsize = AtomicUsize::new(0);
 static RESUME_63B4: AtomicUsize = AtomicUsize::new(0);
 static RESUME_P11_58: AtomicUsize = AtomicUsize::new(0);
 static RESUME_P11_6D: AtomicUsize = AtomicUsize::new(0);
+static RESUME_P11_LIST: AtomicUsize = AtomicUsize::new(0);
 
 static A2_CALLS: AtomicU64 = AtomicU64::new(0);
 static B_CALLS: AtomicU64 = AtomicU64::new(0);
@@ -46,6 +47,7 @@ pub(super) fn aim(base: usize) {
     set(&RESUME_63B4, sites::LIGHT_63B4.rva + 5);
     set(&RESUME_P11_58, sites::P11_58.rva + 5);
     set(&RESUME_P11_6D, sites::P11_6D.rva + 5);
+    set(&RESUME_P11_LIST, sites::P11_LIST_CLEARED);
 }
 
 fn light_role() -> u8 {
@@ -125,6 +127,17 @@ unsafe fn bind_lighting_inputs(base: usize) {
         for at in [sites::BIND_DEPTH_VIEW, sites::BIND_CONSTANTS_1, sites::BIND_CONSTANTS_2, sites::BIND_GI_CONSTANTS] {
             let bind: extern "system" fn() = std::mem::transmute(base + at);
             bind();
+        }
+    }
+}
+
+unsafe fn set_thread_constants(base: usize) {
+    unsafe {
+        let scale: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_SCALE_CONSTANTS);
+        scale(0);
+        for at in [sites::SET_LIGHT_CONSTANTS, sites::SET_SIZE_CONSTANTS] {
+            let set: extern "system" fn() = std::mem::transmute(base + at);
+            set();
         }
     }
 }
@@ -250,6 +263,26 @@ unsafe fn p11_track_scene(context: usize, view: usize, limit: u16, track: TrackS
     }
 }
 
+fn p11_waits(role: u8, asked: u8) -> u8 {
+    if role == 2 { 0 } else { asked }
+}
+
+pub(super) extern "system" fn p11_enter(this: usize, id: u32, waits: u8) -> u64 {
+    let enter: extern "system" fn(usize, u32, u8) -> u64 = unsafe { std::mem::transmute(base() + sites::ENTER_PHASE) };
+    enter(this, id, p11_waits(P11_ROLE.with(Cell::get), waits))
+}
+
+extern "C" fn on_p11_list_clear() {
+    let base = base();
+    let frame: extern "system" fn() -> u32 = unsafe { std::mem::transmute(base + sites::FRAME_INDEX) };
+    let count = base + sites::FRAMES + frame() as usize * sites::FRAME_SIZE + sites::FRAME_LIST_COUNT;
+    if P11_ROLE.with(Cell::get) == 2 {
+        P11_LIST.put_off(count);
+    } else {
+        unsafe { (count as *mut u32).write(0) };
+    }
+}
+
 extern "C" fn on_p11_at_58(this: usize) -> usize {
     if P11_ROLE.with(Cell::get) != 2 {
         return 0;
@@ -265,6 +298,7 @@ extern "C" fn on_p11_at_58(this: usize) -> usize {
             bind_globals(base, context);
         }
         set_viewport(this + 0x7C0 + worker * VIEWPORT_SIZE);
+        set_thread_constants(base);
         bind_target(0);
         bind_lighting_inputs(base);
         if context != 0 {
@@ -459,6 +493,7 @@ unsafe extern "C" {
     pub(super) fn coroq_light_at_63b4();
     pub(super) fn coroq_p11_at_58();
     pub(super) fn coroq_p11_at_6d();
+    pub(super) fn coroq_p11_list_clear();
 }
 
 std::arch::global_asm!(
@@ -656,6 +691,11 @@ coroq_p11_at_6d:
     jmp qword ptr [rip + {resume_p11_6d}]
 1:
     jmp rax
+
+    .globl coroq_p11_list_clear
+coroq_p11_list_clear:
+    call {on_p11_list_clear}
+    jmp qword ptr [rip + {resume_p11_list}]
     ",
     on_3f = sym on_light_at_3f,
     on_5120 = sym on_light_at_5120,
@@ -663,6 +703,7 @@ coroq_p11_at_6d:
     on_63b4 = sym on_light_at_63b4,
     on_p11_58 = sym on_p11_at_58,
     on_p11_6d = sym on_p11_at_6d,
+    on_p11_list_clear = sym on_p11_list_clear,
     marker = sym MARKER_TARGET,
     depth_view = sym DEPTH_VIEW_TARGET,
     lock_targets = sym LOCK_TARGETS_TARGET,
@@ -672,6 +713,7 @@ coroq_p11_at_6d:
     resume_63b4 = sym RESUME_63B4,
     resume_p11_58 = sym RESUME_P11_58,
     resume_p11_6d = sym RESUME_P11_6D,
+    resume_p11_list = sym RESUME_P11_LIST,
 );
 
 #[cfg(test)]
@@ -692,6 +734,25 @@ mod tests {
         assert_eq!(asked, 2);
         assert_eq!(size_of_val(&blend), 48);
         assert_eq!(blend.0, [1.0, 2.0, 3.0, 4.0, 7.0, 0.0, 0.0, 0.0, -0.5, -1.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn only_the_second_part_of_phase_11_enters_without_the_wait() {
+        assert_eq!([0, 1, 2].map(|role| p11_waits(role, 1)), [1, 1, 0]);
+        assert_eq!([0, 1, 2].map(|role| p11_waits(role, 0)), [0, 0, 0]);
+    }
+
+    #[test]
+    fn the_list_clear_is_the_one_the_title_makes() {
+        let code = sites::P11_LIST_CLEAR_REST;
+        let word = |at: usize| i32::from_le_bytes(code.expected[at..at + 4].try_into().unwrap());
+        assert_eq!(sites::P11_LIST_CLEAR.target(), sites::FRAME_INDEX);
+        assert_eq!(sites::P11_LIST_CLEAR.rva + 5, code.rva);
+        assert_eq!(code.rva + code.expected.len(), sites::P11_LIST_CLEARED);
+        assert_eq!((code.rva + 9).wrapping_add_signed(word(5) as isize), sites::FRAMES);
+        assert_eq!(word(12) as usize, sites::FRAME_SIZE);
+        assert_eq!((word(19) as usize, word(23)), (sites::FRAME_LIST_COUNT, 0));
+        assert_eq!(sites::P11_ENTER.target(), sites::ENTER_PHASE);
     }
 
     #[test]
