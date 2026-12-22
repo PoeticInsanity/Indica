@@ -91,7 +91,7 @@ internal sealed partial class Shell {
     HomeFacts DemoFacts(GameEntry g) {
         if (g.lastPlayed <= 0) return new HomeFacts();
         var newest = SaveSamples().First(StorySave);
-        return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = 0.642, Bench = DemoRuns().First(r => r.Complete), Sessions = DemoSessions(), Shots = DemoScreenshots() };
+        return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = newest.Progress, Bench = DemoRuns().First(r => r.Complete), Sessions = DemoSessions(), Shots = DemoScreenshots() };
     }
 
     string Moment(DateTime utc,bool exact = false) {

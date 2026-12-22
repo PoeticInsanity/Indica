@@ -469,6 +469,7 @@ internal sealed partial class Shell {
                 }
                 query = shot == "search" ? "er" : ""; forceHover = shot == "library-hover" ? "hero" : null;
                 settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null;
+                prefs.essentialRate = 60; prefs.prepRate = 160;
                 demoLive = null; demoBench = null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
                 warmClock = new WarmClock(); warmThenPlay = null; bgWarm = null; warmFull = false; warmScoped = false;
