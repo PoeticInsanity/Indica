@@ -345,7 +345,7 @@
   "search.panel.prep_overlay": "preparazione, mondo, shader, avanzamento, caricamento",
   "panel.shader_badge": "Avviso di preparazione degli shader",
   "panel.key_refused": "Tasto riservato",
-  "panel.help.console": "Series S: le sue impostazioni, a 1080p se non si sceglie una risoluzione.",
+  "panel.help.console": "Series S: le sue impostazioni, a 1080p su uno schermo 16:9 se non si sceglie una risoluzione.",
   "panel.help.reflex": "Boost mantiene alte le frequenze della scheda.",
   "panel.help.display": "Anche Alt+Invio o F11 lo cambiano.",
   "panel.help.aspect": "Quando schermo e immagine hanno formati diversi. Allungato deforma l’immagine.",

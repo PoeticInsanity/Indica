@@ -232,7 +232,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is
   drawn start from the console's own 1080p, no longer from 4K.
-- **F10 menu and launcher:** The help of Console says that Series S runs at 1080p only while no resolution is chosen.
+- **F10 menu and launcher:** The help of Console says that Series S runs at 1080p only on a 16:9 screen, while no
+  resolution is chosen.
 - **Launcher and performance:** During a benchmark, and when the launcher stays open while playing, its endless
   animations kept drawing behind the game: the launcher took 2 to 3 % of an RTX 5080 all along a benchmark. They now
   stand still while the game draws, unless the launcher is the window in use (`COROQ_LAUNCHER_STILL=0`: as before).

@@ -345,7 +345,7 @@
   "search.panel.prep_overlay": "przygotowanie świata, shadery, postęp, ładowanie, preparing, shaders, loading",
   "panel.shader_badge": "Wskaźnik przygotowywania shaderów",
   "panel.key_refused": "Klawisz zastrzeżony",
-  "panel.help.console": "Ustawienia Series S, w 1080p, dopóki nie wybrano rozdzielczości.",
+  "panel.help.console": "Ustawienia Series S, w 1080p na ekranie 16:9, dopóki nie wybrano rozdzielczości.",
   "panel.help.reflex": "Boost utrzymuje wysokie taktowanie karty.",
   "panel.help.display": "Możesz też użyć Alt+Enter lub F11.",
   "panel.help.aspect": "Gdy ekran i obraz mają różne proporcje. Rozciągnięty zniekształca obraz.",
