@@ -19,7 +19,7 @@ D'après la carte graphique, sa mémoire vidéo et la mémoire du PC, le lanceur
 **Paramètres du jeu** s'ouvre sur **Réglages rapides**, avec en haut un préréglage pour toute l'image.
 
 - Choisissez **Équilibré**, marqué **pour ce PC**, pour prendre ce que le lanceur conseille. **Annuler** remet ce que vous aviez, jusqu'au changement suivant.
-- Changez un réglage que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **À partir de Équilibré, 2 réglages modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
+- Changez un réglage que le préréglage tient et son nom devient **Personnalisé**, avec son point de départ : **Depuis Équilibré, 2 réglages modifiés**. **Rétablir** revient au préréglage ; **Enregistrer** garde votre mélange comme un préréglage à vous.
 - Votre limite d'images et votre résolution restent les vôtres.
 
 L'**Aperçu** prévient quand les réglages sont trop lourds pour cette carte :

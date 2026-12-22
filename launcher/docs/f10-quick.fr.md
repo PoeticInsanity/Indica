@@ -27,7 +27,7 @@ Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changen
 ## Après un choix
 
 - **Annuler** (Suppr, ou X à la manette) remet ce que vous aviez. Le bouton reste à côté du nom jusqu'à votre prochain changement.
-- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « À partir de Qualité, 2 réglages modifiés ».
+- Si vous changez une des lignes que règle un préréglage, son nom devient **Personnalisé**, avec le compte : « Depuis Qualité, 2 réglages modifiés ».
 - **Rétablir** (Suppr, ou X) revient au préréglage.
 - **Enregistrer** (S, ou Y) garde vos réglages dans un préréglage à vous, nommé d'après son contenu, comme « DLSS Qualité, 1440p ». Le lanceur le montre aussi, et c'est là qu'on le renomme ou le supprime.
 
