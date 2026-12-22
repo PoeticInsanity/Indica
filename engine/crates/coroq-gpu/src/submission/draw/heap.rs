@@ -657,20 +657,7 @@ impl State {
         if !spans.is_empty() {
             list.carries_indexed_refreshes(gpu);
         }
-        static WHOLE: std::sync::Mutex<Option<crate::host::FastMap<usize, u64>>> = std::sync::Mutex::new(None);
-        let mut whole = WHOLE.lock().unwrap_or_else(|e| e.into_inner());
-        let whole = whole.get_or_insert_with(Default::default);
         for (shadow, from, to) in spans.iter() {
-            if shadow.unwatched() {
-                let key = shadow.id() as usize;
-                const EVERY: u64 = 1;
-                match whole.get(&key) {
-                    Some(&last) if frame < last + EVERY => continue,
-                    _ => {
-                        whole.insert(key, frame);
-                    }
-                }
-            }
             shadow.refresh(list, *from, to - from, Ask::sized(Who::HeapViews, to - from));
         }
         order::post(turn.stamp(), &spans);
