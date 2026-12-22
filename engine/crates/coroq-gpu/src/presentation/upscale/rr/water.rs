@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -19,6 +19,7 @@ pub(crate) const DEPTH_VIEW: (usize, u64) = (1, 3);
 pub(super) const KEPT_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_UINT;
 
 const LATELY: u64 = 3;
+const REFUSED_BEFORE_SAID: u32 = 120;
 const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 
 pub(crate) fn traces(program: &str) -> bool {
@@ -54,6 +55,7 @@ unsafe impl Send for Keeper {}
 static KEEPER: Mutex<Option<Keeper>> = Mutex::new(None);
 static LIVE: AtomicBool = AtomicBool::new(false);
 static KEPT: AtomicU64 = AtomicU64::new(0);
+static REFUSED: AtomicU32 = AtomicU32::new(0);
 static GIVEN: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 fn formats(surface: &D3D12_RESOURCE_DESC, depth: &D3D12_RESOURCE_DESC, render: [u32; 2]) -> Option<DXGI_FORMAT> {
@@ -108,16 +110,18 @@ pub(crate) fn keep(list: &HostList, surface: This, depth: This) -> bool {
     let [surface_desc, depth_desc] = [&surface_copy, &depth_copy].map(|copy| unsafe { copy.texture.GetDesc() });
     let Some(depth_format) = formats(&surface_desc, &depth_desc, render) else {
         static SAID: AtomicBool = AtomicBool::new(false);
-        if !SAID.swap(true, Relaxed) {
+        if REFUSED.fetch_add(1, Relaxed) + 1 == REFUSED_BEFORE_SAID && !SAID.swap(true, Relaxed) {
             tracing::info!(
                 render = format_args!("{}x{}", render[0], render[1]),
                 surface = format_args!("{}x{} {}", surface_desc.Width, surface_desc.Height, surface_desc.Format.0),
                 depth = format_args!("{}x{} {}", depth_desc.Width, depth_desc.Height, depth_desc.Format.0),
-                "DLSS Ray Reconstruction: a water surface is not of the size or the formats looked for (not kept; said once)"
+                "DLSS Ray Reconstruction: the water's surface is not of the size or the formats looked for, {REFUSED_BEFORE_SAID} \
+                 times in a row (not kept; said once)"
             );
         }
         return false;
     };
+    REFUSED.store(0, Relaxed);
     let Some(target) = target(render, crate::submission::frame::current()) else { return false };
     list.uses(surface, &surface_copy, NON_PIXEL_SHADER_RESOURCE.0 as u32);
     list.uses(depth, &depth_copy, NON_PIXEL_SHADER_RESOURCE.0 as u32);
