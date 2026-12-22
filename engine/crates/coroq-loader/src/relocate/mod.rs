@@ -10,13 +10,20 @@ use image::{FunctionAt, Mapped};
 use references::Ranges;
 
 #[derive(Debug, Clone, Copy)]
+pub enum Sites {
+    Searched(u32),
+    Listed(&'static [u32]),
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct Moved {
     pub rva: u32,
     pub len: u32,
     pub room: u32,
-    pub sites: u32,
+    pub sites: Sites,
     pub extra: &'static [u32],
     pub fields: &'static [(u32, i32)],
+    pub subtracting: &'static [(u32, i32)],
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -31,6 +38,8 @@ pub enum MoveError {
     ImageRelative(u32, usize),
     #[error("the instruction at title+{0:#x} named for range {1} has no RIP-relative operand")]
     Extra(u32, usize),
+    #[error("the instruction at title+{0:#x} does not address range {1}")]
+    Listed(u32, usize),
     #[error("no room near the image for {0:#x} bytes")]
     NoRoom(usize),
     #[error("the block of ours is out of reach of the reference at title+{0:#x}")]
@@ -43,6 +52,7 @@ pub enum MoveError {
 struct Reference {
     field: u32,
     range: usize,
+    subtracts: bool,
 }
 
 pub unsafe fn move_data(base: usize, moved: &[Moved]) -> Result<Vec<usize>, MoveError> {
@@ -55,7 +65,8 @@ pub unsafe fn move_data(base: usize, moved: &[Moved]) -> Result<Vec<usize>, Move
         .iter()
         .map(|r| {
             let old = i64::from(image.u32(r.field).unwrap_or(0) as i32);
-            i32::try_from(old + shifts[r.range]).map(|new| (r.field, new)).map_err(|_| MoveError::Reach(r.field))
+            let shift = if r.subtracts { -shifts[r.range] } else { shifts[r.range] };
+            i32::try_from(old + shift).map(|new| (r.field, new)).map_err(|_| MoveError::Reach(r.field))
         })
         .collect::<Result<Vec<_>, _>>()?;
     for (m, &home) in moved.iter().zip(&homes) {
@@ -81,20 +92,37 @@ fn checked_references(image: &Mapped, base: usize, moved: &[Moved]) -> Result<Ve
     if let Some(error) = pointing_in {
         return Err(error);
     }
-    let found = references::find(image, &ranges, moved.len())?;
-    if let Some((range, (m, sites))) = moved.iter().zip(&found).enumerate().find(|(_, (m, s))| s.len() as u32 != m.sites) {
-        return Err(MoveError::Sites(range, m.rva, sites.len() as u32, m.sites));
-    }
+    let found = match moved.iter().any(|m| matches!(m.sites, Sites::Searched(_))) {
+        true => references::find(image, &ranges, moved.len())?,
+        false => vec![Vec::new(); moved.len()],
+    };
     let mut to_aim: Vec<Reference> = Vec::new();
-    for (range, (m, sites)) in moved.iter().zip(found).enumerate() {
-        to_aim.extend(sites.into_iter().map(|field| Reference { field, range }));
-        let extra = m.extra.iter().map(|&at| references::displacement_of(image, at).ok_or(MoveError::Extra(at, range)));
-        let fields = m.fields.iter().map(|&(field, value)| match image.u32(field) {
+    for (range, (m, found)) in moved.iter().zip(found).enumerate() {
+        let sites = match m.sites {
+            Sites::Searched(expected) if found.len() as u32 == expected => found,
+            Sites::Searched(expected) => return Err(MoveError::Sites(range, m.rva, found.len() as u32, expected)),
+            Sites::Listed(instructions) => {
+                let aimed = |&at: &u32| {
+                    let (field, target) = references::displacement_of(image, at)?;
+                    (ranges.holding(target) == Some(range)).then_some(field)
+                };
+                instructions.iter().map(|at| aimed(at).ok_or(MoveError::Listed(*at, range))).collect::<Result<_, _>>()?
+            }
+        };
+        to_aim.extend(sites.into_iter().map(|field| Reference { field, range, subtracts: false }));
+        let holding = |&(field, value): &(u32, i32)| match image.u32(field) {
             Some(held) if held as i32 == value => Ok(field),
             _ => Err(MoveError::Extra(field, range)),
+        };
+        let extra = m.extra.iter().map(|&at| match references::displacement_of(image, at) {
+            Some((field, _)) => Ok(field),
+            None => Err(MoveError::Extra(at, range)),
         });
-        for field in extra.chain(fields) {
-            to_aim.push(Reference { field: field?, range });
+        for field in extra.chain(m.fields.iter().map(holding)) {
+            to_aim.push(Reference { field: field?, range, subtracts: false });
+        }
+        for field in m.subtracting.iter().map(holding) {
+            to_aim.push(Reference { field: field?, range, subtracts: true });
         }
     }
     Ok(to_aim)
@@ -153,4 +181,103 @@ fn end_of_leaf(image: &Mapped, start: u32, limit: u32) -> Option<u32> {
         .map_while(|instruction| (!instruction.is_invalid()).then_some(instruction))
         .find(|instruction| instruction.mnemonic() == Mnemonic::Ret)
         .map(|ret| ret.next_ip() as u32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CODE: u32 = 0x1000;
+    const ARRAY: u32 = 0x2000;
+    const FROM_BASE: i32 = ARRAY as i32 - 0x40;
+
+    fn small_image() -> usize {
+        use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_READWRITE, VirtualAlloc};
+        const HEADER: usize = 0x80;
+        const OPTIONAL: usize = HEADER + 24;
+        const SECTION: usize = OPTIONAL + 0xF0;
+        let base = unsafe { VirtualAlloc(std::ptr::null(), 0x4000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) } as usize;
+        assert_ne!(base, 0);
+        let image = unsafe { std::slice::from_raw_parts_mut(base as *mut u8, 0x4000) };
+        let mut put = |at: usize, bytes: &[u8]| image[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, b"MZ");
+        put(0x3C, &(HEADER as u32).to_le_bytes());
+        put(HEADER, b"PE\0\0");
+        put(HEADER + 6, &1u16.to_le_bytes());
+        put(HEADER + 20, &0xF0u16.to_le_bytes());
+        put(OPTIONAL, &0x20Bu16.to_le_bytes());
+        put(OPTIONAL + 56, &0x4000u32.to_le_bytes());
+        put(SECTION + 8, &0x1000u32.to_le_bytes());
+        put(SECTION + 12, &CODE.to_le_bytes());
+        put(SECTION + 36, &0x6000_0020u32.to_le_bytes());
+        let code = CODE as usize;
+        put(code, &[0x48, 0x8D, 0x0D]);
+        put(code + 3, &(ARRAY as i32 - (CODE as i32 + 7)).to_le_bytes());
+        put(code + 7, &[0x8B, 0x84, 0x11]);
+        put(code + 10, &FROM_BASE.to_le_bytes());
+        put(code + 14, &[0x48, 0x8D, 0x84, 0x10]);
+        put(code + 18, &(-FROM_BASE).to_le_bytes());
+        put(code + 22, &[0xC3]);
+        put(ARRAY as usize, &[0x5A; 0x40]);
+        base
+    }
+
+    fn field(base: usize, rva: u32) -> i64 {
+        i64::from(unsafe { ((base + rva as usize) as *const i32).read_unaligned() })
+    }
+
+    const MOVED: Moved = Moved {
+        rva: ARRAY,
+        len: 0x40,
+        room: 0x2_0000,
+        sites: Sites::Searched(1),
+        extra: &[],
+        fields: &[(CODE + 10, FROM_BASE)],
+        subtracting: &[(CODE + 18, -FROM_BASE)],
+    };
+
+    #[test]
+    fn a_moved_range_is_followed_by_what_adds_and_what_subtracts_its_place() {
+        for sites in [Sites::Searched(1), Sites::Listed(&[CODE])] {
+            let base = small_image();
+            let homes = unsafe { move_data(base, &[Moved { sites, ..MOVED }]) }.unwrap();
+            let shift = homes[0] as i64 - (base + ARRAY as usize) as i64;
+            assert_ne!(shift, 0);
+            assert_eq!(field(base, CODE + 3), i64::from(ARRAY) - i64::from(CODE + 7) + shift);
+            assert_eq!(field(base, CODE + 10), i64::from(FROM_BASE) + shift);
+            assert_eq!(field(base, CODE + 18), -(i64::from(FROM_BASE) + shift));
+            let home = unsafe { std::slice::from_raw_parts(homes[0] as *const u8, 0x2_0000) };
+            assert!(home[..0x40].iter().all(|&b| b == 0x5A));
+            assert!(home[0x40..].iter().all(|&b| b == 0));
+        }
+    }
+
+    #[test]
+    fn a_listed_instruction_that_does_not_address_the_range_moves_nothing() {
+        let base = small_image();
+        let before = unsafe { std::slice::from_raw_parts(base as *const u8, 0x4000) }.to_vec();
+        let elsewhere = Moved { rva: ARRAY + 0x40, ..MOVED };
+        for wrong in [
+            Moved { sites: Sites::Listed(&[CODE + 7]), ..MOVED },
+            Moved { sites: Sites::Listed(&[CODE, CODE + 22]), ..MOVED },
+            Moved { sites: Sites::Listed(&[CODE]), ..elsewhere },
+        ] {
+            assert!(matches!(unsafe { move_data(base, &[wrong]) }, Err(MoveError::Listed(..))));
+        }
+        assert_eq!(unsafe { std::slice::from_raw_parts(base as *const u8, 0x4000) }, before);
+    }
+
+    #[test]
+    fn a_field_that_does_not_hold_the_named_value_moves_nothing() {
+        let base = small_image();
+        let before = unsafe { std::slice::from_raw_parts(base as *const u8, 0x4000) }.to_vec();
+        for wrong in [
+            Moved { subtracting: &[(CODE + 18, FROM_BASE)], ..MOVED },
+            Moved { fields: &[(CODE + 10, FROM_BASE + 1)], ..MOVED },
+            Moved { sites: Sites::Searched(2), ..MOVED },
+        ] {
+            assert!(unsafe { move_data(base, &[wrong]) }.is_err());
+        }
+        assert_eq!(unsafe { std::slice::from_raw_parts(base as *const u8, 0x4000) }, before);
+    }
 }

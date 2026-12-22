@@ -584,7 +584,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     let moved: Vec<coroq_loader::Moved> = s
         .tables
         .iter()
-        .map(|t| coroq_loader::Moved { rva: t.rva as u32, len: t.len as u32, room: relocated_size(t, highest) as u32, sites: t.sites, extra: t.extra, fields: t.fields })
+        .map(|t| coroq_loader::Moved { rva: t.rva as u32, len: t.len as u32, room: relocated_size(t, highest) as u32, sites: coroq_loader::Sites::Searched(t.sites), extra: t.extra, fields: t.fields, subtracting: &[] })
         .collect();
     let homes = match unsafe { coroq_loader::move_data(base, &moved) } {
         Ok(homes) => homes,

@@ -17,6 +17,7 @@ struct Layout {
     first: usize,
     end_at: usize,
     last: usize,
+    full: usize,
 }
 
 impl Layout {
@@ -39,13 +40,19 @@ impl Layout {
             return None;
         }
         let last = end_at.checked_sub(PERMITS.checked_mul(STRIDE)?)?;
-        Some(Self { add, first, end_at, last })
+        Some(Self { add, first, end_at, last, full: end_at })
+    }
+
+    fn moved_to(self, first: usize, room: usize) -> Option<Self> {
+        let full = first.checked_add(room.checked_mul(STRIDE)?)?;
+        let last = full.checked_sub(PERMITS * STRIDE)?;
+        (first < last).then_some(Self { first, last, full, ..self })
     }
 
     fn check_cursor(self, end: usize) -> Result<(), Refusal> {
-        let Self { first, last, end_at, .. } = self;
+        let Self { first, last, full, .. } = self;
         if !(first..last).contains(&end) || !(end - first).is_multiple_of(STRIDE) {
-            return Err(if (last..=end_at).contains(&end) && (end - last).is_multiple_of(STRIDE) {
+            return Err(if (last..=full).contains(&end) && (end - last).is_multiple_of(STRIDE) {
                 Refusal::Capacity
             } else {
                 Refusal::Cursor
@@ -155,7 +162,11 @@ pub(crate) fn install(blake3_hex: &str, base: usize, size_of_image: usize) {
         tracing::warn!("instance list: no guard for this build (COROQ_INSTANCE_LIST_GUARD)");
         return;
     };
-    let Some(layout) = Layout::checked(base, size_of_image, list) else {
+    let layout = Layout::checked(base, size_of_image, list).and_then(|layout| match super::scene_queue::moved_to() {
+        Some((first, room)) => layout.moved_to(first, room),
+        None => Some(layout),
+    });
+    let Some(layout) = layout else {
         tracing::warn!("instance list: the image's layout is not the table's; no guard");
         return;
     };
@@ -220,6 +231,26 @@ mod tests {
         }
         assert_eq!(forward(layout, &active, || first, |n| n + 1, 41), Ok(42));
         assert_eq!(forward(layout, &active, || last - STRIDE, |n| n, 7), Ok(7));
+    }
+
+    #[test]
+    fn a_moved_array_is_followed_and_its_own_room_counts() {
+        const HOME: usize = 0x7ffd_3000_0030;
+        const ROOM: usize = 1 << 20;
+        let built = Layout::checked(BASE, SIZE, list()).unwrap();
+        let moved = built.moved_to(HOME, ROOM).unwrap();
+        assert_eq!((moved.add, moved.end_at), (built.add, built.end_at));
+        for entries in [0, 47_500, 47_501, ROOM - PERMITS - 1] {
+            assert_eq!(moved.check_cursor(HOME + entries * STRIDE), Ok(()), "{entries}");
+        }
+        for entries in [ROOM - PERMITS, ROOM] {
+            assert_eq!(moved.check_cursor(HOME + entries * STRIDE), Err(Refusal::Capacity), "{entries}");
+        }
+        for end in [built.first, HOME - STRIDE, HOME + 1, HOME + (ROOM + 1) * STRIDE] {
+            assert_eq!(moved.check_cursor(end), Err(Refusal::Cursor), "{end:#x}");
+        }
+        assert!(built.moved_to(HOME, PERMITS).is_none());
+        assert!(built.moved_to(usize::MAX - 64, ROOM).is_none());
     }
 
     #[test]

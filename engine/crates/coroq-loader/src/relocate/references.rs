@@ -110,12 +110,14 @@ fn walk(image: &Mapped, ranges: &Ranges, (start, end): (u32, u32), sites: &mut [
     }
 }
 
-pub(super) fn displacement_of(image: &Mapped, at: u32) -> Option<u32> {
+pub(super) fn displacement_of(image: &Mapped, at: u32) -> Option<(u32, i64)> {
     let code = image.bytes(at, at.saturating_add(15));
-    let mut decoder = Decoder::with_ip(64, code, image.base as u64 + u64::from(at), DecoderOptions::NONE);
+    let base = image.base as u64;
+    let mut decoder = Decoder::with_ip(64, code, base + u64::from(at), DecoderOptions::NONE);
     let instruction = decoder.decode();
     let offsets = decoder.get_constant_offsets(&instruction);
     let rip_relative =
         !instruction.is_invalid() && instruction.is_ip_rel_memory_operand() && offsets.displacement_size() == 4;
-    rip_relative.then(|| at + offsets.displacement_offset() as u32)
+    let target = || instruction.ip_rel_memory_address().wrapping_sub(base) as i64;
+    rip_relative.then(|| (at + offsets.displacement_offset() as u32, target()))
 }

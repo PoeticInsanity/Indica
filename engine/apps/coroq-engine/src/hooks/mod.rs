@@ -29,6 +29,7 @@ pub(crate) mod prompts;
 pub(crate) mod rain;
 pub(crate) mod record_pools;
 pub(crate) mod reflections;
+pub(crate) mod scene_queue;
 pub(crate) mod screen;
 pub(crate) mod screen_fx;
 pub(crate) mod spin_fixes;
