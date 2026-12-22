@@ -341,7 +341,7 @@
     "dlss_nr_preset": {"type": "word", "values": ["auto", "a", "b"], "default": "auto", "absent": "auto", "effect": "live", "label": "menu.sw.dlss_nr_preset", "switch": true, "card": "RTX 40 and 50"},
     "dlss_nr_style": {"type": "word", "values": ["1", "0", "2"], "default": "1", "absent": "1", "effect": "live", "label": "menu.sw.dlss_nr_style", "switch": true, "card": "RTX 40 and 50"},
     "dlss_nr_auto_mask": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "live", "label": "menu.sw.dlss_nr_auto_mask", "switch": true, "card": "RTX 40 and 50"},
-    "fsr_version": {"type": "word", "values": ["auto", "4", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true},
+    "fsr_version": {"type": "word", "values": ["auto", "4", "3.1"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.fsr_version", "switch": true, "card": "AMD"},
     "fsr_sharpener": {"type": "word", "values": ["rcas", "nis"], "default": "rcas", "absent": "rcas", "effect": "next_start", "label": "menu.sw.fsr_sharpener", "switch": true},
     "rr_raw_shadows": {"type": "word", "values": ["off", "sun", "both"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.rr_raw_shadows", "switch": true, "card": "NVIDIA"},
     "xbox_light": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.xbox_light", "switch": true},

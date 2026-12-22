@@ -324,6 +324,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Ray tracing:** Where the engine cuts a long list of the game into parts, as it does on Intel Arc B cards, rays asked for
   in one part could see the moving objects where they were one picture before, although they had been placed anew earlier
   in the same list. The parts now count as one list, on every card (`COROQ_RT_LIST_PARTS=0`: as before).
+- **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but
+  Auto keeps FSR 3.1 on these cards. Both menus now say when FSR 4 is available and where to turn it on, and the FSR
+  version is asked only on a Radeon: every other card runs FSR 3.1. Frame generation no longer claims to turn Reflex on
+  with an AMD or Intel card, and the frame queue limit names Anti-Lag 2 and XeLL beside Reflex.
 
 ## [1.3.2] - 2026-12-23
 

@@ -81,6 +81,7 @@ internal sealed partial class Shell {
                 need(version.Label == shell.M("menu.sw.fsr_version") && version.Labels.SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4","FSR 3.1"}) && version.Value == shell.M("menu.sw.auto"),
                     code + " FSR: Auto, FSR 4, FSR 3.1, Auto chosen (" + labels("fsr_version") + ")");
                 need(shell.RowSaid("fsr_version").Contains(shell.M("menu.sw.fsr_version.help")),code + " FSR: its help line");
+                need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg_other")) && !shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a Radeon: frame generation, not a word of Reflex");
                 shell.RowPick("fsr_version","FSR 3.1");
                 need(shell.demoGraphics.SwitchWord("fsr_version") == "3.1",code + " FSR: FSR 3.1 picked (" + shell.demoGraphics.SwitchWord("fsr_version") + ")");
                 var sharpening = shell.RowNow("upscaler_sharpening");
@@ -93,6 +94,13 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION","4");
                 need(!shell.RowNow("fsr_version").Free && shell.RowSaid("fsr_version").Contains(GameMenu.Format(shell.M("menu.status.forced"),"COROQ_FSR_VERSION")),code + " FSR: set by COROQ_FSR_VERSION, said for the row");
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",null);
+                Func<string,bool> cardHas = key => shell.CardHas(SwitchKeys.Find(key));
+                need(cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " a Radeon: the FSR version to choose");
+                build("Intel(R) Arc(TM) B580 Graphics",0x8086,"fsr");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on an Arc: FSR 3.1 only, no version to choose");
+                build(geforce,0x10de,"fsr");
+                need(!cardHas("fsr_version") && cardHas("fsr_sharpener"),code + " FSR on a GeForce: FSR 3.1 only, no version to choose");
+                need(shell.RowSaid("frame_generation").Contains(shell.M("ui.help.fg")),code + " a GeForce: frame generation turns Reflex on");
                 build(geforce,0x10de,"dlss");
                 need(hidden("fsr_version") && !shell.RowNow("upscaler_sharpening").Labels.Any(l => l.StartsWith("RCAS",StringComparison.Ordinal)) && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",
                     code + " DLSS on a GeForce: no FSR rows (" + labels("upscaler_sharpening") + ")");

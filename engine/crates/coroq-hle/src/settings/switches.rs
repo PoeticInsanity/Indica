@@ -269,7 +269,7 @@ pub(super) const SWITCHES: [Switch; 75] = [
         env: "COROQ_FSR_VERSION",
         words: &["auto", "4", "3.1"],
         values: &[None, Some("4"), Some("3.1")],
-        card: Card::Any,
+        card: Card::Amd,
     },
     Switch {
         key: "fsr_sharpener",

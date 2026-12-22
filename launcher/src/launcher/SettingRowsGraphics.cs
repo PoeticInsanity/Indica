@@ -62,7 +62,9 @@ internal sealed partial class Shell {
         if (noFsr4 != null) row.Note(noFsr4.Text(locale));
         else {
             if (!String.IsNullOrWhiteSpace(version)) row.Fact(T("loadedLastSession"),GameMenu.Choice(running,locale.Code) + " " + version.Trim());
-            if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version)) row.Note(T("fsr4Rule"));
+            string asked = SwitchKeys.Forced(SwitchKeys.Find("fsr_version")) ?? g.SwitchWord("fsr_version");
+            if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version,asked)) row.Note(T("fsr4Rule"));
+            if (ConfigReasons.Fsr4LeftToChoose(SettingsGpu,caps,running,asked)) row.Note(GameMenu.Format(M("upscaler.status.fsr4_to_choose"),M("menu.sw.fsr_version")));
         }
         string standIn = running == "off" && !n.Generates && OutputShapes.StandsIn(n.Console) ? OutputShapes.StandIns.FirstOrDefault(u => why[u] == null) : null;
         if (standIn != null) row.Note(GameMenu.Format(M("upscaler.status.for_console"),GameMenu.Choice(standIn,locale.Code)));
@@ -263,7 +265,8 @@ internal sealed partial class Shell {
             : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
         var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? T("fgDynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
         var kept = Enumerable.Range(0,words.Length).Where(i => reasons[i] == null || words[i] == chosen).ToArray();
-        var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generation")).Locked(MenuLock(s))
+        string help = LatencyMaker() == null ? CatalogueHelp(s) : M("ui.help.fg_other");
+        var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),help,EffectOf("frame_generation")).Locked(MenuLock(s))
             .Steps(kept.Select(i => labels[i]).ToArray(),Array.FindIndex(kept,i => words[i] == chosen),i => {
                 g.FrameGeneration = words[kept[i]]; SaveGraphics(g); MfgConfigWritten(g);
             },0);

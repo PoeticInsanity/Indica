@@ -131,6 +131,13 @@ pub struct Fsr4 {
     pub reason_id: Option<&'static str>,
 }
 
+impl Fsr4 {
+    pub fn left_to_choose(&self) -> bool {
+        let major = self.served.as_deref().and_then(|v| v.split('.').next()?.parse::<u32>().ok());
+        self.offered && major.is_some_and(|major| major < 4)
+    }
+}
+
 pub fn fsr4(offered: &[Offered], running: Option<&Offered>, pick: Option<&Offered>) -> Fsr4 {
     let four = |o: &Offered| o.number().is_some_and(|[major, ..]| major >= 4);
     let served = running.or(pick).or_else(|| selected(offered));
@@ -193,5 +200,9 @@ mod tests {
         assert!(status.offered);
         assert_eq!(status.served.as_deref(), Some("3.1.6"));
         assert_eq!(status.reason_id, None);
+        assert!(status.left_to_choose(), "the card has FSR 4, the game runs another");
+        assert!(!fsr4(&offered, offered.first(), pick).left_to_choose(), "FSR 4 runs");
+        assert!(!fsr4(&offered[1..], None, pick).left_to_choose(), "FSR 4 is not there");
+        assert!(!fsr4(&[], None, None).left_to_choose());
     }
 }

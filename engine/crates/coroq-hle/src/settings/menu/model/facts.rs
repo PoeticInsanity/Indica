@@ -42,7 +42,7 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
         }
         Item::Setting(i) => match s.opts[i].def.target {
             Target::Upscaler => {
-                upscaler(&mut said);
+                upscaler(s, &mut said);
                 said.extend(without_dlss(s, i));
             }
             Target::UpscalerScale | Target::RenderScale => said.extend(held()),
@@ -122,7 +122,7 @@ fn over(asked: f64, peak: u32) -> Option<f64> {
     (asked > f64::from(peak)).then(|| f64::from(peak))
 }
 
-fn upscaler(said: &mut Vec<String>) {
+fn upscaler(s: &State, said: &mut Vec<String>) {
     if let Some(replaced) = dlss::title_aa_in_place_of() {
         said.push(title_aa(replaced));
         return;
@@ -153,7 +153,8 @@ fn upscaler(said: &mut Vec<String>) {
     };
     said.push(tell(key, &[&name]));
     if *upscaler == dlss::FSR {
-        said.extend(fsr4(&fsr::fsr4(), offer::tier() == Tier::Amd));
+        let auto = crate::settings::switches::of("fsr_version").is_some_and(|at| super::launch(s).switches[at] == 0);
+        said.extend(fsr4(&fsr::fsr4(), offer::tier() == Tier::Amd, auto));
     }
 }
 
@@ -170,12 +171,12 @@ fn dlss_absent(card: Tier, why: Option<String>) -> Option<String> {
     why.filter(|_| rtx).map(|why| tell("fg.why.generator", &["DLSS", &why]))
 }
 
-fn fsr4(fsr4: &Fsr4, amd: bool) -> Option<String> {
-    if !amd || fsr4.reason_id != Some(FSR4_NOT_OFFERED) {
-        return None;
+fn fsr4(fsr4: &Fsr4, amd: bool, auto: bool) -> Option<String> {
+    let served = fsr4.served.as_ref().filter(|_| amd)?;
+    if fsr4.reason_id == Some(FSR4_NOT_OFFERED) {
+        return Some(tell("upscaler.status.fsr4_not_offered", &[&format!("FSR {served}")]));
     }
-    let served = fsr4.served.as_ref()?;
-    Some(tell("upscaler.status.fsr4_not_offered", &[&format!("FSR {served}")]))
+    (auto && fsr4.left_to_choose()).then(|| tell("upscaler.status.fsr4_to_choose", &[&tr("menu.sw.fsr_version")]))
 }
 
 pub(super) fn title_aa(replaced: u32) -> String {
@@ -573,9 +574,14 @@ mod tests {
     }
 
     #[test]
-    fn fsr_4_is_named_only_where_amd_does_not_offer_it() {
+    fn a_radeon_says_that_fsr_4_is_missing_or_left_to_choose() {
         let refused = Fsr4 { offered: false, served: Some("3.1.5".into()), reason_id: Some(FSR4_NOT_OFFERED) };
-        assert!(fsr4(&refused, true).is_some_and(|said| said.contains("FSR 3.1.5")));
-        assert_eq!(fsr4(&refused, false), None);
+        assert!(fsr4(&refused, true, true).is_some_and(|said| said.contains("FSR 3.1.5")));
+        assert_eq!(fsr4(&refused, false, true), None);
+        let offered = |served: &str| Fsr4 { offered: true, served: Some(served.into()), reason_id: None };
+        assert!(fsr4(&offered("3.1.6"), true, true).is_some_and(|said| said.contains(&tr("menu.sw.fsr_version"))));
+        assert_eq!(fsr4(&offered("3.1.6"), true, false), None, "a version was chosen");
+        assert_eq!(fsr4(&offered("3.1.6"), false, true), None);
+        assert_eq!(fsr4(&offered("4.1.2"), true, true), None);
     }
 }
