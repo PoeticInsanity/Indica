@@ -36,7 +36,7 @@ fn software_of(flags: u32, id: (u32, u32), name: &[u16]) -> bool {
         || name.eq("Microsoft Basic Render Driver".encode_utf16())
 }
 
-fn software(desc: &DXGI_ADAPTER_DESC1) -> bool {
+pub(super) fn software(desc: &DXGI_ADAPTER_DESC1) -> bool {
     software_of(desc.Flags, (desc.VendorId, desc.DeviceId), &desc.Description)
 }
 
@@ -236,6 +236,7 @@ fn pick() -> Option<LUID> {
             let mut probe: Option<ID3D12Device> = None;
             D3D12CreateDevice(a, D3D_FEATURE_LEVEL_12_0, &mut probe).is_ok()
                 && probe.is_some_and(|device| {
+                    let _ = super::card_as::device(&device);
                     required_features(
                         crate::platform::shader_model_6_6(&device),
                         crate::platform::binding_tier_3(&device),

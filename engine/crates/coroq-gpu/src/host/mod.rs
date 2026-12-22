@@ -9,6 +9,7 @@ mod bind_trim;
 mod budget;
 mod buffers;
 mod capabilities;
+pub(crate) mod card_as;
 mod card_constants;
 mod card_copies;
 mod clock;
@@ -445,7 +446,7 @@ pub(crate) fn software_device_alone() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
-pub(crate) fn install_warp() {
+fn on_warp() -> windows::core::Result<Host> {
     assert_eq!(std::env::var("COROQ_D3D12_WARP").as_deref(), Ok("1"));
     assert!(HOST.get().is_none());
     let adapter = unsafe {
@@ -453,8 +454,19 @@ pub(crate) fn install_warp() {
             CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
         factory.EnumWarpAdapter::<IDXGIAdapter1>().expect("WARP")
     };
-    let warp = create(|| Some(adapter)).expect("WARP device");
+    create(|| Some(adapter))
+}
+
+#[cfg(any(test, feature = "menu-captures", feature = "overlay-shot"))]
+pub(crate) fn install_warp() {
+    let warp = on_warp().expect("WARP device");
     assert!(HOST.set(Some(warp)).is_ok());
+}
+
+#[cfg(test)]
+pub(crate) fn install_warp_or_say_why() {
+    let made = on_warp().inspect_err(|e| HOST_ERROR.set((e.code().0, e.message())).expect("one error"));
+    assert!(HOST.set(made.ok()).is_ok());
 }
 
 static HOST_ERROR: OnceLock<(i32, String)> = OnceLock::new();
@@ -631,6 +643,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         crate::diag::unclean_end::before();
         let mut device: Option<ID3D12Device> = None;
         let chosen = choose();
+        card_as::adapter(chosen.as_ref())?;
         vendor_profile::settle(
             chosen
                 .as_ref()
@@ -651,6 +664,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             },
         )?;
         let device = device.ok_or_else(windows::core::Error::empty)?;
+        card_as::device(&device)?;
         crate::diag::tdr::log();
         dred::say(&device, dred_on(), page_faults_on());
         dred::remove_after(&device);

@@ -18,15 +18,22 @@ pub fn refuse_gone() -> Result<(), String> {
     }
 }
 
-pub(crate) fn emulated() -> u64 {
-    static EMULATED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *EMULATED.get_or_init(|| {
+fn asked() -> u64 {
+    static ASKED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| {
         std::env::var("COROQ_CARD_EMULATE_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0) << 20
     })
 }
 
+pub(crate) fn emulated() -> u64 {
+    match asked() {
+        0 => crate::host::card_as::room(),
+        size => size,
+    }
+}
+
 pub(crate) fn capped(physical: u64) -> u64 {
-    match emulated() {
+    match asked() {
         0 => physical,
         cap => physical.min(cap),
     }
@@ -45,6 +52,10 @@ pub(crate) fn small_card() -> bool {
 const RESERVE: u64 = 512 << 20;
 
 pub(crate) fn card_memory() -> Option<(u64, u64)> {
+    crate::host::card_as::nvidia_tools().then(told_by_nvidia).flatten()
+}
+
+fn told_by_nvidia() -> Option<(u64, u64)> {
     use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW};
     type Proc = unsafe extern "system" fn() -> isize;
     type Init = unsafe extern "C" fn() -> i32;
@@ -84,7 +95,7 @@ fn wanted(host: &crate::host::Host) -> u64 {
         return 0;
     }
     let [budget, ours, ..] = host.video_memory().unwrap_or_default();
-    let room = match card_memory() {
+    let room = match told_by_nvidia() {
         Some((total, used)) => total.saturating_sub(used.saturating_sub(ours)).saturating_sub(RESERVE),
         None => budget,
     };
@@ -94,7 +105,7 @@ fn wanted(host: &crate::host::Host) -> u64 {
         room_mb = room >> 20,
         ours_mb = ours >> 20,
         ballast_mb = ballast >> 20,
-        nvml = card_memory().is_some(),
+        nvml = told_by_nvidia().is_some(),
         "card ballast: sized for a card that gives the title the emulated size (COROQ_CARD_EMULATE_MB)"
     );
     ballast
@@ -114,7 +125,7 @@ pub(crate) fn second() {
     let Some(host) = crate::host::host() else { return };
     let now = BUFFERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|b| b.len() as u64 * PIECE);
     let Some(now) = now else { return };
-    let (Some((total, used)), Some([_, ours, ..])) = (card_memory(), host.video_memory()) else { return };
+    let (Some((total, used)), Some([_, ours, ..])) = (told_by_nvidia(), host.video_memory()) else { return };
     let others = used.saturating_sub(ours);
     let want = total.saturating_sub(others).saturating_sub(RESERVE).saturating_sub(n);
     let free = total.saturating_sub(used).saturating_sub(RESERVE);

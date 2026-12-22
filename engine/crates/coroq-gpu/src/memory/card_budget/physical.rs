@@ -137,6 +137,7 @@ fn margin() -> Option<u64> {
     }
     *MARGIN.get_or_init(|| {
         let card = crate::memory::ballast::card_memory();
+        let own = crate::host::card_as::real_memory(dedicated);
         let compat = crate::platform::compat::active();
         let vendor = if compat && dedicated > 0 { crate::host::vendor() } else { 0 };
         let bytes = dxgi_margin(compat, vendor, dedicated, card.is_some(), asked.as_deref());
@@ -151,15 +152,15 @@ fn margin() -> Option<u64> {
         let emulated = crate::memory::ballast::emulated();
         let margin = card.and_then(|(total, _)| {
             let size = if emulated > 0 { total.min(emulated) } else { total };
-            margin_of(asked.as_deref(), size).filter(|_| same_card(total, dedicated))
+            margin_of(asked.as_deref(), size).filter(|_| same_card(total, own))
         });
         let why = match (asked.as_deref().map(str::trim), card) {
             (Some("0"), _) => "off (=0)".to_owned(),
             (_, None) => "off: no NVML on this card".to_owned(),
-            (_, Some((total, _))) if !same_card(total, dedicated) => format!(
+            (_, Some((total, _))) if !same_card(total, own) => format!(
                 "off: NVML's first card ({} MB) is not the host's ({} MB)",
                 total >> 20,
-                dedicated >> 20
+                own >> 20
             ),
             _ => format!("on, {} MB left free on the card", margin.unwrap_or(0) >> 20),
         };

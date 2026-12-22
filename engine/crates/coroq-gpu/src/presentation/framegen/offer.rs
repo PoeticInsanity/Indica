@@ -174,7 +174,9 @@ pub fn tier_before_device() -> Tier {
 
 fn family_of(vendor: Option<u32>, luid: Option<windows::Win32::Foundation::LUID>) -> Tier {
     match vendor {
-        Some(0x10DE) => match luid.ok_or_else(|| "no adapter".to_owned()).and_then(nvidia_architecture) {
+        Some(0x10DE) => match crate::host::card_as::architecture()
+            .map_or_else(|| luid.ok_or_else(|| "no adapter".to_owned()).and_then(nvidia_architecture), Ok)
+        {
             Ok(a) => tier_of_architecture(a),
             Err(why) => {
                 tracing::warn!("frame generation: the card's architecture is not known ({why})");
