@@ -15,6 +15,8 @@ mod device;
 mod program;
 mod sheet;
 #[cfg(test)]
+mod matrix;
+#[cfg(test)]
 pub(crate) mod tests;
 
 use sheet::{Offer, Sheet};

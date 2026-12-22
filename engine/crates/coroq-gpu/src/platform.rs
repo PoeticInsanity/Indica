@@ -119,11 +119,15 @@ fn too_old(w: &Windows) -> String {
 }
 
 fn graphics() -> Result<(), Unsupported> {
+    let started = crate::host::host().is_some();
+    graphics_on(started || agility().loaded)
+}
+
+pub(crate) fn graphics_on(runtime: bool) -> Result<(), Unsupported> {
     let Some(host) = crate::host::host() else {
         let (code, text) = crate::host::host_error().cloned().unwrap_or_else(|| (0, "not made".to_owned()));
-        let agility = agility();
-        let detail = format!("host device: none ({text}; HRESULT {:#010x}); {}", code as u32, agility.said());
-        return Err(Unsupported { summary: no_device(code, &text, agility.loaded).to_owned(), detail });
+        let detail = format!("host device: none ({text}; HRESULT {:#010x}); {}", code as u32, agility().said());
+        return Err(Unsupported { summary: no_device(code, &text, runtime).to_owned(), detail });
     };
     let device = &host.device;
     if !shader_model_6_6(device) {

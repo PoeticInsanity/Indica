@@ -231,6 +231,11 @@ fn answer(asked: u32, ready: Ready, generating: bool, arc: bool, stands_in: bool
     }
 }
 
+#[cfg(test)]
+pub(crate) fn automatic(dlss: bool) -> &'static str {
+    name(answer(DEFAULT, Ready { dlss, fsr: true, xess: true }, false, xess_first(), false).0)
+}
+
 fn answered() -> (u32, bool) {
     let (upscaler, in_place) = answer(
         ASKED_UPSCALER.load(Relaxed),

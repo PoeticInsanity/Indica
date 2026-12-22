@@ -61,6 +61,10 @@ pub(crate) fn of_cards(
         .collect()
 }
 
+pub(crate) fn missing(sheet: &Sheet, code: &[u8]) -> Option<String> {
+    program::missing(&sheet.offer, code)
+}
+
 fn warp() -> (IDXGIAdapter1, ID3D12Device) {
     unsafe {
         let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
@@ -273,7 +277,7 @@ fn direct3d_answers_and_refuses_as_the_card() {
     let third = adapter.cast::<IDXGIAdapter3>().expect("its memory");
     unsafe { third.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut memory) }.expect("its memory");
     assert_eq!(memory.Budget, sheet.budget_mb << 20);
-    println!("card| {offer:?}");
+    println!("\ncard| {offer:?}");
     let root = root(&device);
     let mut kept_from_it = Vec::new();
     let all = programs![
