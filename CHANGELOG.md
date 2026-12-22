@@ -29,6 +29,7 @@ shown differently in the other one.
   as it does for every other setting, and no longer counts a value left `null` as a mistake.
 - **Launcher:** The icons of Coroq's programs, of its shortcuts and of its installer show the logo alone, on a transparent
   ground. The copper square behind it is gone.
+- **Setup:** The installer is called `CoroqSetup.exe` in every release, without the version.
 
 ### Fixed
 

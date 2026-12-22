@@ -8,7 +8,7 @@ installer (installer/coroq.iss) as a resource, which it runs silently.
      (installed beside the launcher, it opens from Windows' Apps list to uninstall).
   2. python installer/build_bundle.py full --tree TREE --version X.Y.Z
      Builds the silent installer from the tree, then the front-end carrying it, and writes
-     target/dist/CoroqSetup-X.Y.Z.exe, unsigned.
+     target/dist/CoroqSetup.exe, unsigned. Every release publishes it under that one name.
 
 TREE is the release tree written by scripts/release_tree.py tree.
 """
@@ -77,7 +77,7 @@ def cmd_full(args):
             "version": args.version, "sha256": sha256(payload), "size": payload.stat().st_size, "installed_bytes": installed,
         }), encoding="utf-8")
         exe = front_end(work / "front-end", args.version, payload, work / "payload.json")
-        target = out / f"CoroqSetup-{args.version}.exe"
+        target = out / "CoroqSetup.exe"
         shutil.copyfile(exe, target)
         shutil.copyfile(payload, out / payload.name)
     print(f"{target} ({target.stat().st_size / 1e6:.1f} MB, UNSIGNED (test build)); backend {out / payload.name}")
