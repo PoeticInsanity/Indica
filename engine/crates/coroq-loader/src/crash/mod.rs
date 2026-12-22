@@ -23,6 +23,7 @@ use windows_sys::Win32::Foundation::EXCEPTION_STACK_OVERFLOW;
 use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
 
 pub use describe::locate;
+pub use registry_release::refused_releases;
 pub(crate) use describe::{describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, module_of};
 pub(crate) use unwind::{AlignedContext, MAX_FRAMES, diagnostic_bytes, walk_stack_into};
 #[cfg(feature = "diagnostics")]

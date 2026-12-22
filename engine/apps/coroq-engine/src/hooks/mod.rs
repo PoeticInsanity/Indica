@@ -4,6 +4,7 @@
 pub(crate) mod asset_pass;
 pub(crate) mod audio_start;
 pub(crate) mod camera_fov;
+pub(crate) mod content_reload;
 pub(crate) mod copy_back;
 pub(crate) mod cutscene_bars;
 pub(crate) mod density;

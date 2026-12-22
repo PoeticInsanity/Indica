@@ -63,6 +63,10 @@ pub(crate) fn forget(base: usize) {
     let _ = IMAGE.compare_exchange(base, 0, Ordering::AcqRel, Ordering::Acquire);
 }
 
+pub fn refused_releases() -> Option<u64> {
+    (IMAGE.load(Ordering::Acquire) != 0).then(|| KEPT.load(Ordering::Relaxed))
+}
+
 pub(crate) fn report_line(out: &mut String) {
     line_of(KEPT.load(Ordering::Relaxed), LAST_KEPT.load(Ordering::Relaxed), out);
 }
@@ -71,7 +75,8 @@ fn line_of(kept: u64, last: u32, out: &mut String) {
     if kept != 0 {
         let _ = writeln!(
             out,
-            "registry release: streamed objects kept after their content was unloaded: {kept}, the last {last:#x}"
+            "registry release: times a streamed object stayed, still in use when the title removed it: {kept}, the last \
+             {last:#x}"
         );
     }
 }
@@ -133,7 +138,7 @@ pub(super) fn resume(fault: &EXCEPTION_RECORD, ctx: &mut CONTEXT) -> bool {
     if kept.is_power_of_two() {
         let last = unsafe { GetLastError() };
         tracing::warn!(
-            kept,
+            times = kept,
             object = format_args!("{object:#x}"),
             "registry release: the title {title} while a streamed object of it is still in use or loading: the object \
              stays and the game goes on ({SWITCH}=0: the title's stop stands)"
@@ -394,7 +399,8 @@ mod tests {
         line_of(3, 0x0123_4567, &mut out);
         assert_eq!(
             out,
-            "registry release: streamed objects kept after their content was unloaded: 3, the last 0x1234567\n"
+            "registry release: times a streamed object stayed, still in use when the title removed it: 3, the last \
+             0x1234567\n"
         );
     }
 

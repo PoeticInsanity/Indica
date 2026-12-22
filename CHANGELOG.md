@@ -66,6 +66,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** The game ended its own run when it emptied its navigation data, on a change of content,
   while one object of it was still loading or in use. The object stays in memory and the others go
   (`COROQ_REGISTRY_RELEASE=0`).
+- **Engine and performance:** Content loaded again after an unload that had met an object still in use lacked the files
+  which that unload had removed. What stayed open is unloaded again, at once and before the next load, and the title
+  then opens the content with all its files (`COROQ_CONTENT_RELOAD=0`).
 - **Engine and performance:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by
   default), the glass of buildings could flicker at night. The part that lights the reflections now always waits for the
   part that sets the views they share, as in the game's own order.

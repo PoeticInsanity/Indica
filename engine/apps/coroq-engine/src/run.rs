@@ -226,6 +226,7 @@ pub fn run(
     crate::hooks::spin_fixes::install(&hash, image.base());
     crate::hooks::job_queue::install(&hash, image.base());
     crate::hooks::asset_pass::install(&hash, image.base());
+    crate::hooks::content_reload::install(&hash, image.base());
     crate::hooks::missing_parts::install(&hash, image.base());
     crate::hooks::loading_draw::install(&hash, image.base());
     crate::hooks::small_constants::install(&hash, image.base());
