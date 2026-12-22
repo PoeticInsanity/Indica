@@ -39,6 +39,12 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `SHA256SUMS.txt` names it for the installed version and every file it leaves out is intact on this PC, and the whole
   archive in any other case (`COROQ_SMALL_UPDATES=0`). Launchers up to 1.3.0 always take the whole archive, so the first
   update to gain from it is the one that follows this version.
+- **Launcher:** In French, one word for one thing: a setting is a "paramètre", as in Windows and in the game, and a
+  time spent in a game a "partie", in the launcher, F10, Setup, the command line and the guides. "Réglage" and
+  "session" stood beside them, sometimes on the same page.
+- **Launcher:** Units, percentages, dates and keys are written in each language's own way (мс and ГГц in Russian, Strg
+  in German), and a line no longer ends between a figure and its unit.
+- **Launcher:** Shorter pages: a state, a size or a name is said once in each place.
 - **Upscaling and frame generation:** DLSS 5 loads its model on a thread of its own: the pictures go on meanwhile, and
   it takes over once it is whole (`COROQ_DLSS_NR_THREAD=0`). Where memory is calm, that is done in the loading or the
   menu before the world (`COROQ_DLSS_NR_AHEAD=0`). Before, the picture stood still for 0.1 to 0.3 s each time. With
@@ -65,6 +71,15 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
+- **Launcher:** In a small window or at a large display scale, the list of the game's settings keeps more room, lists
+  and help fade at their ends instead of cutting a line, and the words of keys and choices are whole.
+- **Launcher:** A language chosen in F10, or a new Windows theme, while the game runs: the window is drawn again once
+  nothing is open in it.
+- **Launcher:** The log's window names the game in full: its buttons go below when they do not fit beside the name.
+- **Launcher and in-game menu:** The search finds the VRAM limit, the draw distance, the crowd and traffic densities and
+  the sharpness by the words meant for them, such as "video memory" or "pedestrians".
+- **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from
+  what is around them.
 - **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that
   was gone while its count was not. The answer is now no ground, as with no contact; `COROQ_ENTITY_FAULT=1` ends the run
   as before.
