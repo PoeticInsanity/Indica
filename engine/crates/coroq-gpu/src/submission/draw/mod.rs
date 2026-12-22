@@ -290,6 +290,7 @@ struct Scratch {
     direct: Vec<u64>,
     direct_rows: u32,
     records: Vec<[u64; 4]>,
+    starved: bool,
 }
 
 impl Scratch {
@@ -307,6 +308,7 @@ impl Scratch {
             direct,
             direct_rows,
             records,
+            starved,
         } = self;
         values.reuse();
         made.reuse();
@@ -319,6 +321,7 @@ impl Scratch {
         direct.reuse();
         *direct_rows = 0;
         records.reuse();
+        *starved = false;
     }
 }
 

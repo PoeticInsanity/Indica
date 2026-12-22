@@ -563,6 +563,7 @@ impl State {
                     constants(index)
                 }
                 None => {
+                    self.scratch.starved = true;
                     count(null_kind);
                     Some(Entry::lasting(host.title_null(), Own::None))
                 }

@@ -78,6 +78,10 @@ impl Built {
         Some(Settled::Idle { none_owed: false })
     }
 
+    pub(super) fn ask_again(&mut self) {
+        self.counts.moved = self.counts.moved.wrapping_sub(1);
+    }
+
     fn reopen<const DIRECT: bool>(&mut self, emptied: bool, opened: bool) {
         let mut pending =
             Pending::<DIRECT>::begin(&mut self.owing, &mut self.shaped, self.words.len());

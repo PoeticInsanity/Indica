@@ -434,6 +434,7 @@ impl State {
                 let mut built = std::mem::replace(self.built_mut(compute, at), lent);
                 let shaped = built.shaped;
                 let source = (table, first, described);
+                self.scratch.starved = false;
                 let stood = if pending::direct() {
                     self.stand::<true>(
                         list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
@@ -443,6 +444,9 @@ impl State {
                         list, host, heap, heap_key, staged_here, source, now, reads, &mut built,
                     )
                 };
+                if std::mem::take(&mut self.scratch.starved) {
+                    built.ask_again();
+                }
                 let (room, made) = ((built.shaped != shaped).then(|| built.room()), built.made);
                 self.lent = Some(std::mem::replace(self.built_mut(compute, at), built));
                 self.note_list(compute, at, room, made);
@@ -1334,7 +1338,7 @@ impl Held {
 
 #[cfg(test)]
 mod tests {
-    use super::{OWN_SHIFT, Own, carries};
+    use super::{Built, Counts, Ground, OWN_SHIFT, Own, Reads, carries};
 
     const NULL: u32 = 99;
 
@@ -1346,6 +1350,27 @@ mod tests {
     fn a_null_answer_is_looked_for_again_at_the_next_table() {
         assert!(!carries(entry(Own::None), NULL, false, NULL));
         assert!(carries(entry(Own::None), 12, false, NULL));
+    }
+
+    #[test]
+    fn a_table_short_of_upload_memory_is_asked_again_at_its_next_bind() {
+        let now = Counts { moved: 7, buffers: 1, textures: 2, objects: 3 };
+        let ground = Ground { part: 1, list: 2, live: 3, heap: 4, writes: 5 };
+        let reads = Reads { named: &[], bits: &[], picks: &[] };
+        let mut built = Built {
+            made: true,
+            part: ground.part,
+            list: ground.list,
+            live: ground.live,
+            heap: ground.heap,
+            writes: ground.writes,
+            counts: now,
+            ..Default::default()
+        };
+        assert!(built.idle(ground, now, reads).is_some());
+        built.ask_again();
+        assert!(built.stands_on(ground) && built.idle(ground, now, reads).is_none());
+        assert_ne!(built.counts.moved, now.moved);
     }
 
     #[test]
