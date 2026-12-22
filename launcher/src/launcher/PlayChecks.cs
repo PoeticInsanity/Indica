@@ -190,13 +190,14 @@ internal sealed partial class Shell {
             foreach (string about in new[]{"the NVIDIA profile","the screen's size"}) {
                 starts = 0;
                 var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
-                var shell = new Shell(home,p,false) { commitAccepted = true };
+                var shell = new Shell(home,p,false) { commitAccepted = true, view = PageSizes[0] };
                 var g = shell.AddGame(path); g.shaders = "ready"; g.preload = false;
                 shell.Go("details",g);
                 Action ask = delegate {
                     if (about == "the NVIDIA profile") shell.AskTake(g,false,null,"Another profile");
                     else shell.AskOutput(g,false,null,GraphicsSettings.Load(shell.TitleHome(g)),"series-x",new Display { Width = 2560, Height = 1440 },new[]{2560,1440});
                     need(shell.overlay.Children.Count == 1,about + ": asked");
+                    shell.Lay();
                 };
                 ask(); shell.CloseTop(); Pump(() => starts > 0,1500);
                 need(starts == 0 && shell.overlay.Children.Count == 0 && !g.outputOffered,about + ": Escape starts nothing and records no answer");
