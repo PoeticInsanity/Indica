@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Mutex, OnceLock};
 
 use crate::modules::storage::files::host;
-use coroq_gpu::platform::processors::RankedCpuSet;
+use coroq_gpu::platform::processors::{RankedCpuSet, cpu_as};
 use coroq_gpu::platform::thread_policy::HybridTopology;
 use crate::{HleModule, hle_export};
 
@@ -99,17 +99,18 @@ fn cores_with_class() -> Result<Vec<(u8, u64)>, CoreMapFailure> {
         }
         found.push((entry[9], read_le(&entry, 32, 8)));
     }
-    Ok(found)
+    Ok(cpu_as::cores(found))
 }
 
 fn l3_caches() -> Vec<(u64, u64)> {
     const CACHE_ENTRY_LEN: usize = 56;
-    processor_entries(RELATION_CACHE)
+    let found = processor_entries(RELATION_CACHE)
         .unwrap_or_default()
         .iter()
         .filter(|entry| entry.len() >= CACHE_ENTRY_LEN && entry[8] == 3 && read_le(entry, 48, 2) == 0)
         .map(|entry| (read_le(entry, 12, 4), read_le(entry, 40, 8)))
-        .collect()
+        .collect();
+    cpu_as::caches(found)
 }
 
 fn better_core_mask(cores: &[(u8, u64)], caches: &[(u64, u64)], allowed: u64, min: u32) -> Option<u64> {

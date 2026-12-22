@@ -76,7 +76,7 @@ fn processors() -> usize {
     *N.get_or_init(|| {
         let asked = std::env::var("COROQ_QUEUE_PRIORITY_COUNT").ok();
         let usable = crate::platform::processors::usable();
-        let pc = std::thread::available_parallelism().map_or(1, usize::from);
+        let pc = crate::platform::processors::on_this_pc().unwrap_or(1);
         let n = counted(asked.as_deref(), usable, pc);
         tracing::info!(
             counted = n,

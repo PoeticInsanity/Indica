@@ -71,6 +71,7 @@ fn total_ram_gib() -> Option<u64> {
 
 pub(super) fn split(asked: usize) -> Option<Split> {
     let logical = coroq_hle::platform::processors::usable();
+    let asked = asked.min(logical);
     let ram = total_ram_gib();
     let set = std::env::var(PROCS_VAR).ok();
     let most = offline::most_compiles_on_the_pc();

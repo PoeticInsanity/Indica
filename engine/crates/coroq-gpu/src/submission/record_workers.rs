@@ -338,7 +338,7 @@ pub(crate) fn streams() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| {
         let usable = crate::platform::processors::usable();
-        let pc = std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get);
+        let pc = crate::platform::processors::on_this_pc().unwrap_or(4);
         let processors = sized_on(usable, pc);
         let count = stream_count(std::env::var("COROQ_DEFERRED_WORKERS").ok().as_deref(), processors);
         tracing::info!(target: "coroq_gpu::host", workers = count, processors, pc, chunk = chunk(), wide = wide(),

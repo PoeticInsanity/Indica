@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CARD_AS=<card>`, for tests only: the graphics card, or Windows' software one, answers
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
+- **Diagnostics:** `COROQ_CPU_AS=<processor>`, for tests only: the engine counts its threads as on a smaller processor,
+  told by its cores and its threads (`4c8t`, `8c8t`, or `6p8e2l22t` for fast, efficient and low-power cores), and runs on
+  that many of this PC's processors alone. The log says at the start that the processor is simulated. The clock, the
+  caches, the power limit and the number of the driver's own threads stay those of the real one.
 - **Launcher:** Settings › This PC says when wire fences, foliage and some surfaces are still missing on the card, as on
   an Intel Arc A380 or A750, which cannot run the programs that draw them. The diagnostic report says it too.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
