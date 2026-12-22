@@ -51,6 +51,7 @@ internal sealed partial class GraphicsSettings {
             case "ray_tracing_mode": return RayTracingMode;
             case "console_request": return ConsoleRequest;
             case "language": return Language;
+            case "display.shape": return OutputShapes.ShapeOf(this);
             default: return InForce(key);
         }
     }

@@ -34,21 +34,20 @@ internal static partial class OutputShapes {
     }
     internal static int[] ConsoleOutput(string console) { return console == "series-s" ? new[]{1920,1080} : new[]{3840,2160}; }
     internal static string ShapeOf(GraphicsSettings g) {
-        string s = g.DisplayValue("shape") as string;
-        if (s != null && Shapes.Contains(s)) return s;
-        if (ChosenSize && g.DisplayValue("aspect") == null && (g.DisplayValue("mode") as string) != "windowed"
-            && g.DisplayNumber("width").HasValue && g.DisplayNumber("height").HasValue) return "screen";
-        return (g.DisplayValue("aspect") as string) == "screen" ? "screen" : "16:9";
+        string aspect = GraphicsSettings.Known(g.DisplayValue("aspect"),GraphicsSettings.Aspects);
+        return GraphicsSettings.Known(g.DisplayValue("shape"),Shapes) ?? (aspect == null ? ShapeDefault(g) : aspect == "screen" ? "screen" : "16:9");
+    }
+    internal static string ShapeDefault(GraphicsSettings g) { return GraphicsSettings.DisplayModeShown(g.DisplayValue("mode") as string) == "windowed" ? "16:9" : "screen"; }
+    internal static void ShapeAgain(GraphicsSettings g) {
+        bool stretched = Stretched(g);
+        g.SetDisplay("shape",stretched && ShapeDefault(g) == "screen" ? "screen" : null);
+        if (!stretched) g.SetDisplay("aspect",null);
     }
     internal static void SetShape(GraphicsSettings g,string shape) { g.SetDisplay("shape",shape); }
-    internal static bool Stretched(GraphicsSettings g) { return (g.DisplayValue("aspect") as string) == "stretch"; }
+    internal static bool Stretched(GraphicsSettings g) { return GraphicsSettings.Known(g.DisplayValue("aspect"),GraphicsSettings.Aspects) == "stretch"; }
     internal static void SetFit(GraphicsSettings g,bool stretched) {
         if (g.DisplayValue("shape") == null && ShapeOf(g) == "screen") SetShape(g,"screen");
         g.SetDisplay("aspect",stretched ? "stretch" : "pillarbox");
-    }
-    internal static bool FillsScreen(string shape,int monitorWidth,int monitorHeight) {
-        var picture = ShapeOutput(shape,monitorWidth,monitorHeight) ?? new[]{16,9};
-        return monitorWidth <= 0 || monitorHeight <= 0 || SameShape(monitorWidth,monitorHeight,picture[0],picture[1]);
     }
     const int Lines = 2160, WidthMost = 7680;
     static bool SameShape(int w,int h,int a,int b) { return Within(w,h,a,b,0.01); }

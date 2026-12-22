@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   again.
 - **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings
   file, as it does for every other setting, and no longer counts a value left `null` as a mistake.
+- **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a
+  window. The launcher said 16:9 while the game filled a wide screen, and its reset button wrote it. Picture fit is
+  always shown under it, as in F10.
 
 ## [1.3.1] - 2026-12-22
 

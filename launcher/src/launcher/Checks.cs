@@ -1301,7 +1301,29 @@ internal static class Checks {
         }
         Check(OutputShapes.Parse("3840x2160")[1] == 2160 && OutputShapes.Parse("x") == null);
         var f = GraphicsSettings.Defaults();
+        Check(OutputShapes.ShapeOf(f) == "screen");
+        f.SetDisplay("mode","windowed");
         Check(OutputShapes.ShapeOf(f) == "16:9");
+        foreach (string mode in new[]{null,"borderless","fullscreen","a newer mode"}) {
+            f.SetDisplay("mode",mode);
+            Check(OutputShapes.ShapeOf(f) == "screen");
+        }
+        f.SetDisplay("shape"," 21:9 "); f.SetDisplay("aspect","wide");
+        Check(OutputShapes.ShapeOf(f) == "21:9");
+        f.SetDisplay("shape","7:3");
+        Check(OutputShapes.ShapeOf(f) == "16:9");
+        f.SetDisplay("aspect","round");
+        Check(OutputShapes.ShapeOf(f) == "screen");
+        f.SetDisplay("shape","21:9"); f.SetDisplay("aspect","pillarbox");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "screen" && f.DisplayValue("shape") == null && f.DisplayValue("aspect") == null);
+        f.SetDisplay("shape","21:9"); f.SetDisplay("aspect","stretch");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "screen" && OutputShapes.Stretched(f));
+        f.SetDisplay("mode","windowed"); f.SetDisplay("shape","21:9");
+        OutputShapes.ShapeAgain(f);
+        Check(OutputShapes.ShapeOf(f) == "16:9" && f.DisplayValue("shape") == null && OutputShapes.Stretched(f));
+        f = GraphicsSettings.Defaults();
         f.SetDisplay("aspect","screen");
         Check(OutputShapes.ShapeOf(f) == "screen");
         OutputShapes.SetShape(f,"16:9");

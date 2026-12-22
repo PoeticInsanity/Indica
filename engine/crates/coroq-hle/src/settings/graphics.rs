@@ -136,18 +136,23 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
             None => skipped("display.hdr_black", &v),
         }
     }
-    match d.remove("aspect") {
-        Some(v) => match v.as_str().and_then(Aspect::of_word) {
-            Some(aspect) => config.aspect = aspect,
-            None => skipped("display.aspect", &v),
-        },
-        None if config.mode == Mode::Borderless => config.aspect = Aspect::Screen,
-        None => {}
-    }
+    let aspect = d.remove("aspect").and_then(|v| {
+        let aspect = v.as_str().and_then(Aspect::of_word);
+        if aspect.is_none() {
+            skipped("display.aspect", &v);
+        }
+        aspect
+    });
+    config.aspect = aspect.unwrap_or(if config.mode == Mode::Borderless { Aspect::Screen } else { Aspect::Wide });
     for (key, v) in d {
         skipped(&format!("display.{key}"), &v);
     }
     config
+}
+
+fn next_shape(d: Map<String, Value>) {
+    use coroq_gpu::presentation::display::{Shape, set_next_shape};
+    set_next_shape(Shape::of_config(&display(d)));
 }
 
 fn hdr_mode(word: &str) -> Option<coroq_gpu::presentation::hdr::Mode> {
@@ -160,6 +165,9 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
         let opts = guard.as_ref().map_or(&[][..], |s| &s.opts[..]);
         if let Err(e) = super::editor::display_field(opts, "mode", Value::from(mode.word())) {
             tracing::warn!("settings: {} not written: {e}", super::editor::path().display());
+        }
+        if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
+            next_shape(d);
         }
     });
     if let Err(e) = spawned {
@@ -559,12 +567,8 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
 
-    if has("display.shape") {
-        let shape = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
-        screen::set_next_shape(coroq_gpu::presentation::display::Shape::of_config(&shape));
+    if has("display.shape") || has("display.aspect") || has("display.mode") {
+        next_shape(fields.get("display").and_then(Value::as_object).cloned().unwrap_or_default());
     }
     if has("display.tearing") {
         let config = display(
