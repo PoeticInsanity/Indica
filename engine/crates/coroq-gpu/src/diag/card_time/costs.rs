@@ -18,7 +18,15 @@ use crate::submission::barriers::{
 };
 use crate::submission::keep_contents::FLAG_DISCARD;
 
+mod calls;
+mod network;
+mod objects;
+mod places;
 mod programs;
+mod rays;
+mod starts;
+mod state;
+mod structures;
 
 const SIDE: u32 = 256;
 const PICTURE: [u32; 3] = [1712, 960, 1];
@@ -128,7 +136,37 @@ fn chosen() -> u32 {
     std::env::var(CARD).map_or(0, |place| place.parse().expect("COROQ_COST_CARD is a card's place"))
 }
 
+fn watched() {
+    if std::env::var_os("COROQ_D3D12_DRED").is_some_and(|v| v == "1") {
+        let mut settings: Option<ID3D12DeviceRemovedExtendedDataSettings> = None;
+        unsafe {
+            D3D12GetDebugInterface(&mut settings).expect("DRED");
+            let settings = settings.expect("DRED");
+            settings.SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+            settings.SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
+        }
+    }
+}
+
+fn last_words(device: &ID3D12Device) -> String {
+    let mut words = String::new();
+    let Ok(told) = device.cast::<ID3D12DeviceRemovedExtendedData>() else { return words };
+    unsafe {
+        let mut node = told.GetAutoBreadcrumbsOutput().map_or(std::ptr::null(), |t| t.pHeadAutoBreadcrumbNode);
+        while let Some(n) = node.as_ref() {
+            let done = n.pLastBreadcrumbValue.as_ref().map_or(0, |v| *v);
+            words += &format!("; {done} of {} commands of a list done", n.BreadcrumbCount);
+            node = n.pNext;
+        }
+        if let Ok(fault) = told.GetPageFaultAllocationOutput() {
+            words += &format!("; a fault at {:#x}", fault.PageFaultVA);
+        }
+    }
+    words
+}
+
 fn device(card: Option<u32>) -> ID3D12Device {
+    watched();
     unsafe {
         let factory: IDXGIFactory6 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("DXGI");
         let adapter: IDXGIAdapter1 = if let Some(place) = card {
@@ -364,6 +402,12 @@ impl Bench {
         unsafe { self.given.GetGPUVirtualAddress() + Self::constants_at(u64::from(self.size.items)) + item * 256 }
     }
 
+    fn still_there(&self) {
+        if let Err(lost) = unsafe { self.device.GetDeviceRemovedReason() } {
+            panic!("the device is lost: {lost}{}", last_words(&self.device));
+        }
+    }
+
     fn land(&self, lists: &[Vec<Option<ID3D12CommandList>>]) {
         unsafe {
             for call in lists {
@@ -372,7 +416,7 @@ impl Bench {
             let value = self.fence.GetCompletedValue() + 1;
             self.queue.Signal(&self.fence, value).expect("signalled");
             self.fence.SetEventOnCompletion(value, HANDLE::default()).expect("landed");
-            self.device.GetDeviceRemovedReason().expect("the device is there");
+            self.still_there();
         }
     }
 
@@ -484,9 +528,13 @@ impl Bench {
     }
 
     fn side(&self, kind: D3D12_COMMAND_LIST_TYPE, record: &dyn Fn(&ID3D12GraphicsCommandList7)) -> Side {
+        let desc = D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() };
+        self.on(unsafe { self.device.CreateCommandQueue(&desc) }.expect("a queue"), record)
+    }
+
+    fn on(&self, queue: ID3D12CommandQueue, record: &dyn Fn(&ID3D12GraphicsCommandList7)) -> Side {
         unsafe {
-            let desc = D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() };
-            let queue: ID3D12CommandQueue = self.device.CreateCommandQueue(&desc).expect("a queue");
+            let kind = queue.GetDesc().Type;
             let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
             let list: ID3D12GraphicsCommandList7 = self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
             record(&list);
@@ -676,7 +724,7 @@ impl Bench {
                 side.done.SetEventOnCompletion(value, HANDLE::default()).expect("landed");
             }
             let took = start.elapsed().as_secs_f64() * 1e9;
-            self.device.GetDeviceRemovedReason().expect("the device is there");
+            self.still_there();
             took
         }) / f64::from(self.size.items)
     }
@@ -716,7 +764,7 @@ impl Bench {
             std::thread::sleep(self.size.warm / 50);
             turn.Signal(start).expect("let go");
             turn.SetEventOnCompletion(start + u64::from(hops) + 1, HANDLE::default()).expect("landed");
-            self.device.GetDeviceRemovedReason().expect("the device is there");
+            self.still_there();
             self.ns()
         }) / f64::from(hops)
     }
@@ -1014,6 +1062,44 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
     costs.extend(bench.passes());
     costs.extend(bench.woven());
     costs
+}
+
+fn errors(messages: &ID3D12InfoQueue) -> Vec<String> {
+    let mut said = Vec::new();
+    unsafe {
+        for i in 0..messages.GetNumStoredMessages() {
+            let mut len = 0usize;
+            _ = messages.GetMessage(i, None, &mut len);
+            let mut place = vec![0u64; len.div_ceil(8).max(1)];
+            let place = place.as_mut_ptr().cast::<D3D12_MESSAGE>();
+            messages.GetMessage(i, Some(place), &mut len).expect("a message");
+            let message = &*place;
+            if message.Severity.0 <= D3D12_MESSAGE_SEVERITY_ERROR.0 {
+                let text = std::slice::from_raw_parts(message.pDescription.cast::<u8>(), message.DescriptionByteLength);
+                said.push(String::from_utf8_lossy(text).into_owned());
+            }
+        }
+    }
+    said
+}
+
+fn text(rows: &[(String, f64)]) -> String {
+    rows.iter().map(|(name, ns)| format!("{ns:10.1} ns  {name}\n")).collect()
+}
+
+fn checked() -> (Bench, ID3D12InfoQueue) {
+    checked_at(Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO })
+}
+
+fn checked_at(size: Size) -> (Bench, ID3D12InfoQueue) {
+    let mut debug: Option<ID3D12Debug> = None;
+    unsafe {
+        D3D12GetDebugInterface(&mut debug).expect("the debug layer");
+        debug.expect("the debug layer").EnableDebugLayer();
+    }
+    let device = device(None);
+    let messages = device.cast().expect("the debug layer's messages");
+    (Bench::new(device, size), messages)
 }
 
 fn table(bench: &Bench) -> String {
