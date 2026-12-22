@@ -12,7 +12,7 @@ use crate::pipeline::host::BundlePlan;
 use crate::submission::descriptor::View;
 use crate::submission::descriptor::host::promoted::{RAW_BUFFER, TYPED_BUFFER, UAV_SHAPE, view_shape};
 
-use super::super::readable::{Readiness, readable, still_ready};
+use super::super::readable::{Readiness, readable, readable_again, still_ready};
 use super::super::{Root, State};
 use super::roots::ConstantSource;
 use super::sources::{PromotedNull, hold_fed};
@@ -784,12 +784,13 @@ impl State {
         let slot_key = (ctx.heap_key, r.i, r.generation, if uav { base_shape } else { encoded_shape });
         let asked = self.asked_now(list);
         if into == Target::Single {
-            if let Some(cached) = self.promoted.table_srv_slot_cache.get_mut(&slot_key).filter(|c| c.mip == mip) {
+            let Promoted { table_srv_slot_cache, written, .. } = &mut self.promoted;
+            if let Some(cached) = table_srv_slot_cache.get_mut(&slot_key).filter(|c| c.mip == mip) {
                 let answer = cached.reuse(
                     kind,
                     asked,
                     |texture| still_ready(list, texture),
-                    || readable(list, kind, &view, None),
+                    || readable_again(written, list, kind, &view, (r.i, r.generation)),
                 );
                 if cached.steady.is_none() || uav {
                     *steady_out = false;
@@ -1176,14 +1177,15 @@ impl State {
     }
 
     fn bundle_views_ready(&mut self, list: &HostList, records: &[[u32; 8]], kind: ResourceType) -> bool {
-        self.promoted.bundle_reads.clear();
+        let Promoted { bundle_reads, written, .. } = &mut self.promoted;
+        bundle_reads.clear();
         let mut steady = true;
         for record in records {
             if let Some(view) = crate::submission::descriptor::recorded_view(record)
                 && !matches!(view, View::Constant(..))
             {
-                let ready = readable(list, kind, &view, None);
-                self.promoted.bundle_reads.note(ready);
+                let ready = readable_again(written, list, kind, &view, (record[1], record[2]));
+                bundle_reads.note(ready);
                 steady &= ready.is_some();
             }
         }

@@ -97,6 +97,7 @@ pub(super) struct Promoted {
     bundle_reads: BundleReads,
     bundle_views: BundleViews,
     bundle_slots: (usize, std::ops::Range<u32>),
+    written: super::readable::WrittenViews,
     static_epoch: StaticEpoch,
     static_set: [Vec<StaticEpoch>; 2],
 }
@@ -132,6 +133,7 @@ impl Promoted {
         }
         self.bundle_records.clear();
         self.bundle_slots = (0, 0..0);
+        self.written.reuse();
         self.static_epoch = Default::default();
         self.static_set.iter_mut().for_each(Reuse::reuse);
     }

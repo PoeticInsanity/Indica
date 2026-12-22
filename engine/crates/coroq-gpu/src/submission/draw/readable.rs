@@ -9,7 +9,7 @@ use crate::device::object::This;
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
 use crate::submission::descriptor::View;
-use crate::submission::descriptor::host::TextureSide;
+use crate::submission::descriptor::host::{TextureSide, TextureUse};
 
 #[cfg(feature = "diagnostics")]
 use super::memo::{Asker, resolved_check};
@@ -82,11 +82,62 @@ fn stays_readable(side: &TextureSide, placed: bool, flags: u32, rest: Option<u32
         }
 }
 
+pub(super) struct Written {
+    view: View,
+    texture: TextureUse,
+}
+
+impl Written {
+    fn of(view: &View) -> Option<Written> {
+        let &View::Unordered(resource, ..) = view else { return None };
+        if crate::textures::resource::made_for_views(resource as This) {
+            return None;
+        }
+        let texture = crate::submission::descriptor::host::texture_use(view).filter(|texture| texture.side.copy.is_some())?;
+        Some(Written { view: view.clone(), texture })
+    }
+
+    fn again(&self, list: &HostList) -> Option<Readiness> {
+        readable_as(list, ResourceType::Uav, &self.view, None, Some(&self.texture))
+    }
+}
+
+pub(super) type WrittenViews = crate::host::FastMap<(u32, u32), Written>;
+
+pub(super) fn readable_again(
+    written: &mut WrittenViews,
+    list: &HostList,
+    kind: ResourceType,
+    view: &View,
+    entry: (u32, u32),
+) -> Option<Readiness> {
+    if kind != ResourceType::Uav {
+        return readable(list, kind, view, None);
+    }
+    if let Some(known) = written.get(&entry) {
+        return known.again(list);
+    }
+    match Written::of(view) {
+        Some(known) => written.entry(entry).or_insert(known).again(list),
+        None => readable(list, kind, view, None),
+    }
+}
+
 pub(super) fn readable(
     list: &HostList,
     kind: ResourceType,
     view: &View,
     staged: Option<&crate::submission::descriptor::stage::Taken>,
+) -> Option<Readiness> {
+    readable_as(list, kind, view, staged, staged.and_then(crate::submission::descriptor::stage::Taken::texture))
+}
+
+fn readable_as(
+    list: &HostList,
+    kind: ResourceType,
+    view: &View,
+    staged: Option<&crate::submission::descriptor::stage::Taken>,
+    kept: Option<&TextureUse>,
 ) -> Option<Readiness> {
     #[cfg(feature = "diagnostics")]
     use crate::submission::descriptor::host::drawstat;
@@ -111,7 +162,6 @@ pub(super) fn readable(
         return Some(Readiness::Any);
     }
     let mut steady = None;
-    let kept = staged.and_then(crate::submission::descriptor::stage::Taken::texture);
     #[cfg(feature = "diagnostics")]
     if let Some(kept) = kept {
         use crate::submission::descriptor::host::texture_check;
