@@ -140,5 +140,41 @@ internal sealed partial class Shell {
         Console.WriteLine("settingsUx: seven pages, " + rows + " rows in " + Locale.Codes.Length + " languages, each in one place; " + pages
             + " pages laid out at 960 x 620, no text cut, trimmed or over another; the search finds a row of every page; what deletes is in a menu");
     }
+    internal static void NvSwitchChecks(string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("nvCheck: " + what); };
+        int code = 0;
+        NvToolProbe = line => { if (code < 0) throw new Problem("nvToolTimeout"); return new NvRun { Code = code, Output = "" }; };
+        DefenderStateProbe = () => DefenderState.Unknown;
+        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },false) { hardware = Hardware.Sample(), page = "settings", section = "pc" };
+        var p = shell.prefs;
+        try {
+            Func<string,CheckBox> box = key => Logical(shell.sectionHost).OfType<CheckBox>().Single(c => NameOf(c) == shell.T(key));
+            Action<string> flip = key => {
+                shell.LayPage(new Size(1280,800));
+                var c = box(key); c.IsChecked = c.IsChecked != true; Push(c);
+                Pump(() => !shell.working,5000); shell.LayPage(new Size(1280,800));
+            };
+            foreach (int answer in new[]{ 0,3,1,-1 }) foreach (bool on in new[]{ true,false }) {
+                code = answer;
+                p.nvProfile = p.nvGlobalCache = on; p.nvGlobalCachePrevious = "0x00001000";
+                bool after = answer == 0 ? !on : on;
+                flip("nvProfileKeep"); flip("nvGlobalCache");
+                need(p.nvProfile == after && p.nvGlobalCache == after && box("nvProfileKeep").IsChecked == after && box("nvGlobalCache").IsChecked == after,
+                    "the switches after the tool's answer " + answer + ", from " + on + ": the profile " + p.nvProfile + ", the driver's cache " + p.nvGlobalCache);
+                shell.SettingsSaved.GetAwaiter().GetResult();
+                var kept = Preferences.Load(home);
+                need(kept.nvProfile == after && kept.nvGlobalCache == after,"the answer " + answer + ", from " + on + ": what the settings keep");
+            }
+            code = NvProfile.ElsewhereCode; p.nvProfile = false; flip("nvProfileKeep");
+            need(p.nvProfile,"applied, the engine in another profile: the switch stays on");
+            code = 0; p.nvProfile = false; flip("nvProfileKeep");
+            string pending = shell.T("nvPending");
+            need(!LogicalTexts(shell.sectionHost).Contains(pending),"applied: nothing waits");
+            Logical(shell.sectionHost).OfType<RadioButton>().Single(b => (b.Content as string) == shell.T("nvHeapGiB","2")).IsChecked = true;
+            need(LogicalTexts(shell.sectionHost).Contains(pending),"another address space: the profile's row says it waits for the next game");
+        } finally { NvToolProbe = null; DefenderStateProbe = null; shell.Close(); }
+        Console.WriteLine("nvCheck: a switch of the driver goes back when its tool is refused, fails or does not answer");
+    }
 }
 }

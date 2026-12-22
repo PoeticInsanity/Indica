@@ -5229,6 +5229,7 @@ internal static class Checks {
                 break;
             case "nvCheck":
                 NvCheckChecks();
+                Shell.NvSwitchChecks(home);
                 break;
             case "nvRepair":
                 NvRepairChecks(root);

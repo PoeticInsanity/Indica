@@ -11,7 +11,8 @@ using System.Windows;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static string NvTool { get { string p = Path.Combine(Product.Base,"coroq-nvprofile.exe"); return File.Exists(p) ? p : null; } }
+    internal static Func<string,NvRun> NvToolProbe;
+    static string NvTool { get { string p = Path.Combine(Product.Base,"coroq-nvprofile.exe"); return NvToolProbe != null || File.Exists(p) ? p : null; } }
     bool NvidiaPc { get { var g = hardware == null ? null : hardware.Preferred; return g != null && g.vendor == 0x10de; } }
     internal sealed class NvRun { internal int Code; internal string Output; }
     internal static string NvFingerprint(IEnumerable<GameEntry> games) {
@@ -35,6 +36,7 @@ internal sealed partial class Shell {
     string NvGlobalRaise { get { return NvGlobalRaiseFor(prefs.nvGlobalCache,NvidiaPc); } }
     internal static string NvGlobalRaiseFor(bool on,bool nvidia) { return on && nvidia ? NvGlobalCache.RaiseOrder : null; }
     static NvRun RunNvTool(string arguments) {
+        if (NvToolProbe != null) return NvToolProbe(arguments);
         if (Product.TestHeadless) return new NvRun { Code = -1, Output = "" };
         var start = new ProcessStartInfo(NvTool,arguments) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
@@ -216,11 +218,12 @@ internal sealed partial class Shell {
         NvRun run = null;
         bool done = false;
         Work(() => Task.Run(delegate { run = RunNvTool(NvArguments("global",null,false,order)); }),null,delegate {
+            done = run != null && run.Code == 0 && NvReport.LineOf(run.Output,NvReport.GlobalActionWord) != "failed";
+            if (!done) { prefs.nvGlobalCache = !on; Persist(); }
             if (run == null) return;
             NvLog("Driver shader cache switch " + (on ? "on" : "off") + ": global exit " + run.Code + NvExitWords(run.Code));
             NvGlobalNoted(run);
             Persist();
-            done = run.Code == 0 && NvReport.LineOf(run.Output,NvReport.GlobalActionWord) != "failed";
             nvGlobalStatus = done ? T("nvGlobalNow",NvGlobalShown(nvGlobal)) : run.Code == 3 ? Phrase(T("nvGlobalDeclined")) : run.Code == 2 ? T("nvUnavailable")
                 : T("nvGlobalFailed",run.Output);
         },delegate {
@@ -248,13 +251,19 @@ internal sealed partial class Shell {
         NvProfile.Rebar = NvRebarFor(hardware == null ? null : hardware.Preferred,word,Environment.GetEnvironmentVariable(RebarSwitch));
     }
     FrameworkElement nvRepairButton;
-    void NvChange(string command) {
+    void NvKeep(bool on) {
+        prefs.nvProfile = on; Persist();
+        NvChange(on ? "apply" : "remove",delegate { prefs.nvProfile = !on; });
+    }
+    void NvChange(string command,Action undo = null) {
         if (demo || NvTool == null) return;
         NvRebarSettle();
         string fingerprint = NvFingerprint(prefs.library);
         NvRun run = null;
         string said = null, arguments = NvArguments(command,prefs.library,false,command == "apply" ? NvGlobalRaise : null);
         Work(() => Task.Run(delegate { run = RunNvTool(arguments); }),null,delegate {
+            bool undone = undo != null && (run == null || (run.Code != 0 && run.Code != NvProfile.ElsewhereCode));
+            if (undone) { undo(); Persist(); }
             if (run == null) return;
             if (command == "apply") NvRecord(run,fingerprint);
             else if (run.Code == 0) { prefs.nvProfileApplied = null; nvRead = null; }
@@ -262,7 +271,7 @@ internal sealed partial class Shell {
             var read = NvRead.Parse(run.Output);
             said = run.Code == 0 ? T(command == "apply" ? "nvApplied" : "nvRemoved") : run.Code == 3 ? T(command == "apply" ? "nvDeclined" : "nvKept") : run.Code == 2 ? T("nvUnavailable")
                 : run.Code == NvProfile.ElsewhereCode && command == "apply" ? T("nvElsewhere",read != null && read.Holder != null ? read.Holder : "?") : T("nvFailed",run.Output);
-            nvStatus = run.Code == 0 ? null : said;
+            nvStatus = run.Code == 0 || undone ? null : said;
         },delegate {
             if (run != null) Toast(T(run.Code == 0 ? "done" : "nvGroup"),said,run.Code == 0 ? "success" : "error");
         });
