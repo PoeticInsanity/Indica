@@ -375,7 +375,7 @@ impl Process {
     fn open(pid: u32) -> Option<Process> {
         use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
         let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
-        (!handle.is_null()).then_some(Process(handle))
+        (!handle.is_null()).then(|| Process(handle))
     }
 
     fn ended(&self) -> bool {

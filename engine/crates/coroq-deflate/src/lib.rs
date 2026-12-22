@@ -23,7 +23,7 @@ pub struct Decompressor(*mut c_void);
 impl Decompressor {
     pub fn new() -> Option<Decompressor> {
         let d = unsafe { libdeflate_alloc_decompressor() };
-        (!d.is_null()).then_some(Decompressor(d))
+        (!d.is_null()).then(|| Decompressor(d))
     }
 
     pub fn zlib(&mut self, input: &[u8], out: &mut [u8]) -> Result<usize, Error> {

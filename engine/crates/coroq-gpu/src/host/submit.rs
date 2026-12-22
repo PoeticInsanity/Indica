@@ -58,8 +58,8 @@ mod fold;
 mod preparation;
 use preparation::Preparation;
 
-struct HeapCut<'a> {
-    host: &'a Host,
+struct HeapCut<S: FnMut(u64)> {
+    send: S,
     number: u64,
     fired: bool,
 }
@@ -78,23 +78,29 @@ fn cut_at_the_send() -> bool {
     })
 }
 
-impl<'a> HeapCut<'a> {
-    fn now(host: &'a Host, number: u64) -> Option<Self> {
-        crate::memory::fed_heap::cut(number).then_some(HeapCut { host, number, fired: false })
+impl<S: FnMut(u64)> HeapCut<S> {
+    fn of(cut: bool, number: u64, send: S) -> Option<Self> {
+        cut.then(|| HeapCut { send, number, fired: false })
     }
 
     fn fire(&mut self) {
         if !self.fired {
             self.fired = true;
-            super::issue::put(self.host, super::issue::Call::HeapExecuted(self.number));
+            (self.send)(self.number);
         }
     }
 }
 
-impl Drop for HeapCut<'_> {
+impl<S: FnMut(u64)> Drop for HeapCut<S> {
     fn drop(&mut self) {
         self.fire();
     }
+}
+
+fn cut_heap(host: &Host, number: u64) -> Option<HeapCut<impl FnMut(u64)>> {
+    HeapCut::of(crate::memory::fed_heap::cut(number), number, |cut| {
+        super::issue::put(host, super::issue::Call::HeapExecuted(cut));
+    })
 }
 
 pub(super) static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1104,7 +1110,7 @@ impl Host {
             }
         }
         self.copies_flush();
-        let early_cut = if cut_at_the_send() { None } else { HeapCut::now(self, this_submission) };
+        let early_cut = if cut_at_the_send() { None } else { cut_heap(self, this_submission) };
         crate::memory::sparse::send(self);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
         let card = self.card_before(runs, flown);
@@ -1178,7 +1184,7 @@ impl Host {
         if late {
             crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Execute);
             let split = sends_behind_call && super::compute_queue::split_async_prelude();
-            let mut heap_cut = early_cut.or_else(|| HeapCut::now(self, this_submission));
+            let mut heap_cut = early_cut.or_else(|| cut_heap(self, this_submission));
             let signalled = crate::diag::submit_zones::time_engine_call(|| {
                 let _order = (queue == crate::submission::queue::host_queues::COMPUTE).then(|| {
                     let order = QUEUE_ORDER.lock().unwrap_or_else(|e| e.into_inner());
@@ -1273,7 +1279,7 @@ impl Host {
         submitting(2, runs.len());
         crate::diag::vm_calls::set(crate::diag::vm_calls::SubmissionPhase::Card);
         self.behind_copies(crate::submission::queue::host_queues::GRAPHICS);
-        let mut heap_cut = early_cut.or_else(|| HeapCut::now(self, this_submission));
+        let mut heap_cut = early_cut.or_else(|| cut_heap(self, this_submission));
         for (i, group) in groups.iter().enumerate() {
             let _zone = coroq_telemetry::zone!("synchronous submission: run and wait");
             let started = std::time::Instant::now();
@@ -1550,6 +1556,19 @@ fn async_prelude_exposes_the_sends_mark_without_advancing_title_writes() {
     assert_eq!(submission_marks(&[41], 42, true), (41, &[][..]));
     assert_eq!(submission_marks(&[42], 43, false), (42, &[42][..]));
     assert_eq!(submission_marks(&[], 42, false), (42, &[][..]));
+}
+
+#[test]
+fn only_a_heap_that_was_cut_is_said_to_be_sent_and_once() {
+    let sent = std::cell::RefCell::new(Vec::new());
+    let cut = |cut, number| HeapCut::of(cut, number, |n| sent.borrow_mut().push(n));
+    assert!(cut(false, 7).is_none());
+    assert!(sent.borrow().is_empty());
+    let mut fired = cut(true, 8).unwrap();
+    fired.fire();
+    drop(fired);
+    drop(cut(true, 9));
+    assert_eq!(*sent.borrow(), [8, 9]);
 }
 
 #[test]
