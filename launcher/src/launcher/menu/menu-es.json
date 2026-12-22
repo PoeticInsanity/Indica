@@ -1333,7 +1333,7 @@
   "menu.sw.rumble_glow.help": "La luz del mando se intensifica con las vibraciones fuertes.",
   "menu.sw.player_light": "Luz de jugador",
   "menu.sw.player_light.help": "Mantiene encendida la luz de jugador 1 del DualSense.",
-  "menu.sw.ps5_feel": "Respuesta háptica de PS5",
+  "menu.sw.ps5_feel": "Respuesta háptica de PS5 (experimental)",
   "menu.sw.ps5_feel.help": "La vibración de PS5 del juego en los actuadores del DualSense, por USB o Bluetooth. Auto: para un mando conectado antes de iniciar el juego.",
   "menu.sw.ccd_placement": "Reparto entre CCD",
   "menu.sw.ccd_placement.help": "En Ryzen con dos CCD: el juego en uno (el de V-Cache en los X3D), el trabajo de fondo en el otro. Separados: los hilos de imagen de Coroq también van allí.",

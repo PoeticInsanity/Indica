@@ -1428,7 +1428,7 @@
   "menu.sw.rumble_glow.help": "Подсветка геймпада становится ярче при сильной вибрации.",
   "menu.sw.player_light": "Индикатор игрока",
   "menu.sw.player_light.help": "Держит включённым индикатор игрока 1 на DualSense.",
-  "menu.sw.ps5_feel": "Тактильная отдача PS5",
+  "menu.sw.ps5_feel": "Тактильная отдача PS5 (экспериментально)",
   "menu.sw.ps5_feel.help": "Вибрация PS5-версии игры на приводах DualSense, по USB или Bluetooth. Авто: если геймпад подключён до запуска игры.",
   "menu.sw.ccd_placement": "Распределение по CCD",
   "menu.sw.ccd_placement.help": "На Ryzen с двумя CCD: игра на одном (с V-Cache у X3D), фоновая работа на другом. Раздельно: потоки кадров Coroq тоже уходят туда.",

@@ -111,7 +111,7 @@ En jeu seulement : les menus et la roue des armes gardent la poussée complète.
 | **Gâchettes adaptatives** | L2 et R2 résistent et vibrent quand vous tirez et conduisez. DualSense seulement. | Désactivé, Activé | Activé | tout de suite |
 | **Force des gâchettes** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 | **Retour haptique** | Par câble USB, la vibration passe par les actionneurs de la manette ; sans fil, par sa vibration améliorée. Désactivé : la vibration classique. | Désactivé, Activé | Activé | tout de suite |
-| **Retour haptique PS5** | Les vibrations PS5 du jeu sur les actionneurs de la DualSense, en USB ou en Bluetooth. Auto : pour une manette connectée avant le lancement. | Désactivé, Auto, Activé | Désactivé | prochain lancement |
+| **Retour haptique PS5 (expérimental)** | Les vibrations PS5 du jeu sur les actionneurs de la DualSense, en USB ou en Bluetooth. Auto : pour une manette connectée avant le lancement. | Désactivé, Auto, Activé | Désactivé | prochain lancement |
 | **Pavé tactile** | Un balayage appuie sur la croix directionnelle. Avec le clic partagé, la moitié droite est Menu et la gauche View. | Bouton seulement, Balayages, Balayages et clic partagé | Balayages | tout de suite |
 | **Barre lumineuse** | Les couleurs du jeu, sur une DualSense ou une DualShock 4. Désactivé : la manette garde la sienne. | Désactivé, Activé | Activé | tout de suite |
 | **Lumière du bouton Xbox** | Suit les couleurs du jeu. Désactivé la laisse telle quelle. | Désactivé, Activé | Activé | prochain lancement |

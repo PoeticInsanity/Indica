@@ -1333,7 +1333,7 @@
   "menu.sw.rumble_glow.help": "A luz do controle fica mais forte com vibrações intensas.",
   "menu.sw.player_light": "Luz do jogador",
   "menu.sw.player_light.help": "Mantém acesa a luz do jogador 1 do DualSense.",
-  "menu.sw.ps5_feel": "Resposta tátil do PS5",
+  "menu.sw.ps5_feel": "Resposta tátil do PS5 (experimental)",
   "menu.sw.ps5_feel.help": "A vibração do jogo no PS5 nos atuadores do DualSense, por USB ou Bluetooth. Auto: para um controle conectado antes de iniciar o jogo.",
   "menu.sw.ccd_placement": "Distribuição nos CCDs",
   "menu.sw.ccd_placement.help": "Em Ryzen com dois CCDs: o jogo em um (o com V-Cache nos X3D), o trabalho de fundo no outro. Separados: as threads de quadros do Coroq também vão para lá.",

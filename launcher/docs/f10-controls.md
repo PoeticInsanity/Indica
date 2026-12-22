@@ -111,7 +111,7 @@ While playing only: the menus and the wheel keep the full push.
 | **Adaptive triggers** | L2 and R2 resist and vibrate as you shoot and drive. DualSense only. | Off, On | On | at once |
 | **Trigger strength** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 | **Haptic feedback** | By USB, the vibration plays on the controller's actuators; wireless, through its improved rumble. Off: the classic rumble. | Off, On | On | at once |
-| **PS5 haptics** | The game's PS5 vibration on the DualSense's actuators, over USB or Bluetooth. Auto: for a controller connected before the game starts. | Off, Auto, On | Off | next launch |
+| **PS5 haptics (experimental)** | The game's PS5 vibration on the DualSense's actuators, over USB or Bluetooth. Auto: for a controller connected before the game starts. | Off, Auto, On | Off | next launch |
 | **Touchpad** | A swipe presses the D-pad. With the split click, the right half is Menu and the left half View. | Button only, Swipes, Swipes and split click | Swipes | at once |
 | **Light bar** | The game's colors, on a DualSense or a DualShock 4. Off: the controller keeps its own. | Off, On | On | at once |
 | **Xbox button light** | Follows the game's colors. Off leaves it as it is. | Off, On | On | next launch |

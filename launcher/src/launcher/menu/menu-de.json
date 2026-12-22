@@ -1333,7 +1333,7 @@
   "menu.sw.rumble_glow.help": "Das Licht des Controllers wird bei starken Vibrationen heller.",
   "menu.sw.player_light": "Spielerleuchte",
   "menu.sw.player_light.help": "Lässt die Spieler-1-Leuchte des DualSense an.",
-  "menu.sw.ps5_feel": "PS5-Haptik",
+  "menu.sw.ps5_feel": "PS5-Haptik (experimentell)",
   "menu.sw.ps5_feel.help": "Die PS5-Vibration des Spiels auf den Aktuatoren des DualSense, über USB oder Bluetooth. Auto: für einen vor dem Spielstart verbundenen Controller.",
   "menu.sw.ccd_placement": "CCD-Verteilung",
   "menu.sw.ccd_placement.help": "Auf Ryzen mit zwei CCDs: das Spiel auf einem (dem mit V-Cache bei X3D), Hintergrundarbeit auf dem anderen. Getrennt: auch die Bild-Threads von Coroq dorthin.",

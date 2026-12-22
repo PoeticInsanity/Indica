@@ -171,7 +171,7 @@ Les clés écrites `groupe.nom` sont dans l'objet `groupe` (`display`, `audio`).
 | `camera_turn` | Vitesse de rotation de la caméra | `all`, `mouse`, `title` | `all` | Prochain lancement |
 | `mouse_raw_reclaim` | Souris rendue après les surcouches | `on`, `off` | `on` | Prochain lancement |
 | `vehicle_right_click` | Clic droit libre en véhicule | `on`, `off` | `on` | Prochain lancement |
-| `ps5_feel` | Retour haptique PS5 | `off`, `auto`, `on` | `off` | Prochain lancement |
+| `ps5_feel` | Retour haptique PS5 (expérimental) | `off`, `auto`, `on` | `off` | Prochain lancement |
 | `xbox_light` | Lumière du bouton Xbox | `on`, `off` | `on` | Prochain lancement |
 | `rumble_glow` | Lueur des vibrations | `on`, `off` | `on` | Prochain lancement |
 | `player_light` | Voyant du joueur | `on`, `off` | `on` | Prochain lancement |

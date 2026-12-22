@@ -171,7 +171,7 @@ Keys written `group.name` are inside the object `group` (`display`, `audio`). A 
 | `camera_turn` | Camera turn speed | `all`, `mouse`, `title` | `all` | Next launch |
 | `mouse_raw_reclaim` | Mouse back after overlays | `on`, `off` | `on` | Next launch |
 | `vehicle_right_click` | Right click free in vehicles | `on`, `off` | `on` | Next launch |
-| `ps5_feel` | PS5 haptics | `off`, `auto`, `on` | `off` | Next launch |
+| `ps5_feel` | PS5 haptics (experimental) | `off`, `auto`, `on` | `off` | Next launch |
 | `xbox_light` | Xbox button light | `on`, `off` | `on` | Next launch |
 | `rumble_glow` | Rumble glow | `on`, `off` | `on` | Next launch |
 | `player_light` | Player light | `on`, `off` | `on` | Next launch |

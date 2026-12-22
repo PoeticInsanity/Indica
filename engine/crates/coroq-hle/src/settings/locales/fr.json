@@ -1428,7 +1428,7 @@
   "menu.sw.rumble_glow.help": "La lumière de la manette s’intensifie avec les fortes vibrations.",
   "menu.sw.player_light": "Voyant du joueur",
   "menu.sw.player_light.help": "Garde allumé le voyant du joueur 1 de la DualSense.",
-  "menu.sw.ps5_feel": "Retour haptique PS5",
+  "menu.sw.ps5_feel": "Retour haptique PS5 (expérimental)",
   "menu.sw.ps5_feel.help": "Les vibrations PS5 du jeu sur les actionneurs de la DualSense, en USB ou en Bluetooth. Auto : pour une manette connectée avant le lancement.",
   "menu.sw.ccd_placement": "Répartition sur les CCD",
   "menu.sw.ccd_placement.help": "Sur les Ryzen à deux CCD : le jeu sur l’un (celui à V-Cache sur X3D), le travail de fond sur l’autre. Séparés : les fils d’image de Coroq y vont aussi.",

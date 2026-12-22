@@ -1333,7 +1333,7 @@
   "menu.sw.rumble_glow.help": "La luce del controller si intensifica con le vibrazioni forti.",
   "menu.sw.player_light": "Spia del giocatore",
   "menu.sw.player_light.help": "Tiene accesa la spia del giocatore 1 del DualSense.",
-  "menu.sw.ps5_feel": "Feedback aptico PS5",
+  "menu.sw.ps5_feel": "Feedback aptico PS5 (sperimentale)",
   "menu.sw.ps5_feel.help": "La vibrazione PS5 del gioco sugli attuatori del DualSense, via USB o Bluetooth. Auto: per un controller collegato prima dell’avvio del gioco.",
   "menu.sw.ccd_placement": "Ripartizione sui CCD",
   "menu.sw.ccd_placement.help": "Sui Ryzen con due CCD: il gioco su uno (quello con V-Cache sugli X3D), il lavoro di fondo sull’altro. Separati: anche i thread delle immagini di Coroq vanno lì.",
