@@ -104,7 +104,7 @@ internal sealed partial class Shell {
         var before = variables.ToDictionary(v => v,v => Environment.GetEnvironmentVariable(v));
         string oldRoot = Updater.RootForTests;
         var opened = new List<string>();
-        var oldOpen = OpenProbe; var oldCopy = CopyProbe;
+        var oldOpen = OpenProbe; var oldCopy = CopyProbe; var oldLicence = LicenceProbe;
         int pages = 0, sections = 0, clicks = 0, onRequests = 0, onSeen = 0;
         using (var watch = new NetworkWatch46()) {
             try {
@@ -120,6 +120,7 @@ internal sealed partial class Shell {
                 Updater.RootForTests = updates;
                 OpenProbe = url => opened.Add(url);
                 CopyProbe = text => {};
+                LicenceProbe = path => {};
 
                 File.WriteAllText(Path.Combine(home,"settings"),"{\"schema_version\":2,\"onboarded\":true,\"language\":\"en\",\"updates\":true," +
                     "\"autoInstallIdle\":true,\"updateNoticesOff\":false,\"channel\":\"preview\",\"handleShare\":true,\"handle\":\"player\",\"agentSends\":true}");
@@ -181,7 +182,7 @@ internal sealed partial class Shell {
                 UpdatesOn(root,watch,out onRequests,out onSeen);
             } finally {
                 foreach (var pair in before) Environment.SetEnvironmentVariable(pair.Key,pair.Value);
-                Updater.RootForTests = oldRoot; OpenProbe = oldOpen; CopyProbe = oldCopy;
+                Updater.RootForTests = oldRoot; OpenProbe = oldOpen; CopyProbe = oldCopy; LicenceProbe = oldLicence;
                 NetworkWatch46.Allowed = null;
             }
         }
