@@ -12,12 +12,14 @@ use windows::core::{Interface, s};
 
 use crate::host::{compile, root_param_constants, root_param_descriptor, root_signature_from_params, transition};
 use crate::submission::barriers::{
-    ACCESS_COMMON, ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_INDIRECT_ARGUMENT, ACCESS_UNORDERED_ACCESS, GlobalBarrier,
-    SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, record_global, record_groups,
+    ACCESS_COMMON, ACCESS_COPY_DEST, ACCESS_COPY_SOURCE, ACCESS_INDIRECT_ARGUMENT, ACCESS_NO_ACCESS, ACCESS_SHADER_RESOURCE,
+    ACCESS_UNORDERED_ACCESS, GlobalBarrier, LAYOUT_UNDEFINED, LAYOUT_UNORDERED_ACCESS, SYNC_ALL, SYNC_ALL_SHADING,
+    SYNC_COMPUTE_SHADING, SYNC_COPY, SYNC_EXECUTE_INDIRECT, SYNC_NONE, TextureBarrier, WHOLE, record_global, record_groups,
 };
+use crate::submission::keep_contents::FLAG_DISCARD;
 
 const SIDE: u32 = 256;
-const PICTURE: [u32; 2] = [1712, 960];
+const PICTURE: [u32; 3] = [1712, 960, 1];
 const WORDS: u32 = 8;
 const RECORD: u32 = size_of::<D3D12_DRAW_INDEXED_ARGUMENTS>() as u32;
 const ROOTED: u32 = 3 * size_of::<u64>() as u32 + RECORD;
@@ -25,6 +27,9 @@ const INDICES: u64 = 0;
 const GROUPS: u64 = 64;
 const EMPTY: u64 = 128;
 const RECORDS: u64 = 4096;
+const MOST_SLICES: u32 = D3D12_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION;
+const TRIANGLES: u32 = 1000;
+const LAYOUT_READ: u32 = 1;
 
 const SOURCE: &str = "
 cbuffer Words : register(b0) { uint4 words[2]; };
@@ -61,6 +66,7 @@ struct Bench {
     _target: ID3D12Resource,
     depth: ID3D12Resource,
     twin: ID3D12Resource,
+    slices: ID3D12Resource,
     given: ID3D12Resource,
     written: ID3D12Resource,
     read: ID3D12Resource,
@@ -70,6 +76,13 @@ struct Bench {
     rooted: ID3D12CommandSignature,
     dispatch: ID3D12CommandSignature,
     size: Size,
+}
+
+struct Side {
+    queue: ID3D12CommandQueue,
+    list: ID3D12CommandList,
+    _allocator: ID3D12CommandAllocator,
+    done: ID3D12Fence,
 }
 
 fn waits(from: u32, to: u32, before: u32, after: u32) -> GlobalBarrier {
@@ -120,7 +133,7 @@ fn buffer(device: &ID3D12Device, kind: D3D12_HEAP_TYPE, bytes: u64) -> ID3D12Res
 
 fn texture(
     device: &ID3D12Device,
-    [width, height]: [u32; 2],
+    [width, height, slices]: [u32; 3],
     format: DXGI_FORMAT,
     flags: D3D12_RESOURCE_FLAGS,
     state: D3D12_RESOURCE_STATES,
@@ -134,7 +147,7 @@ fn texture(
                 Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
                 Width: u64::from(width),
                 Height: height,
-                DepthOrArraySize: 1,
+                DepthOrArraySize: slices as u16,
                 MipLevels: 1,
                 Format: format,
                 SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
@@ -219,7 +232,7 @@ impl Bench {
                 })
                 .expect("a heap");
             let drawn = D3D12_RESOURCE_STATE_RENDER_TARGET;
-            let target = texture(&device, [SIDE; 2], format, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, drawn);
+            let target = texture(&device, [SIDE, SIDE, 1], format, D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET, drawn);
             device.CreateRenderTargetView(&target, None, targets.GetCPUDescriptorHandleForHeapStart());
             let queries = |kind, count| {
                 let mut made: Option<ID3D12QueryHeap> = None;
@@ -235,9 +248,12 @@ impl Bench {
                 view(D3D12_INDIRECT_ARGUMENT_TYPE_SHADER_RESOURCE_VIEW, 3),
                 draw_argument,
             ];
+            let unordered = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+            let array = [8, 8, size.items.min(MOST_SLICES)];
             let bench = Self {
                 depth: texture(&device, PICTURE, DXGI_FORMAT_D32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL, DEPTH),
-                twin: texture(&device, PICTURE, DXGI_FORMAT_R32_FLOAT, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS, WRITTEN),
+                twin: texture(&device, PICTURE, DXGI_FORMAT_R32_FLOAT, unordered, WRITTEN),
+                slices: texture(&device, array, DXGI_FORMAT_R32_FLOAT, unordered, D3D12_RESOURCE_STATE_COMMON),
                 given: buffer(&device, D3D12_HEAP_TYPE_DEFAULT, bytes),
                 written: buffer(&device, D3D12_HEAP_TYPE_DEFAULT, 64 << 10),
                 read: buffer(&device, D3D12_HEAP_TYPE_READBACK, 4096),
@@ -396,6 +412,112 @@ impl Bench {
         }) / f64::from(items)
     }
 
+    fn slice(&self, sync: [u32; 2], access: [u32; 2], layout: [u32; 2], flags: u32) -> TextureBarrier {
+        TextureBarrier { sync, access, layout, resource: self.slices.as_raw(), sub: [0; 6], flags }
+    }
+
+    fn layouts(&self, entry: TextureBarrier) -> f64 {
+        let count = self.size.items.min(MOST_SLICES);
+        let access = if entry.layout[0] == LAYOUT_READ { ACCESS_SHADER_RESOURCE } else { ACCESS_UNORDERED_ACCESS };
+        let start = if entry.layout[0] == LAYOUT_UNDEFINED { LAYOUT_UNORDERED_ACCESS } else { entry.layout[0] };
+        self.median(|| {
+            self.run(|l| {
+                let made = [LAYOUT_UNDEFINED, start];
+                let ready = self.slice([SYNC_NONE, SYNC_ALL_SHADING], [ACCESS_NO_ACCESS, access], made, FLAG_DISCARD);
+                record_groups(l, &[], &[TextureBarrier { sub: WHOLE, ..ready }]);
+            });
+            self.run(|l| {
+                self.state(l);
+                unsafe { l.SetPipelineState(&self.groups) };
+                self.mark(l, 0);
+                for i in 0..count {
+                    unsafe { l.Dispatch(1, 1, 1) };
+                    record_groups(l, &[], &[TextureBarrier { sub: [i, 0, 0, 0, 0, 0], ..entry }]);
+                }
+                self.mark(l, 1);
+            });
+            self.ns()
+        }) / f64::from(count)
+    }
+
+    fn side(&self, kind: D3D12_COMMAND_LIST_TYPE, record: &dyn Fn(&ID3D12GraphicsCommandList7)) -> Side {
+        unsafe {
+            let desc = D3D12_COMMAND_QUEUE_DESC { Type: kind, ..Default::default() };
+            let queue: ID3D12CommandQueue = self.device.CreateCommandQueue(&desc).expect("a queue");
+            let allocator: ID3D12CommandAllocator = self.device.CreateCommandAllocator(kind).expect("an allocator");
+            let list: ID3D12GraphicsCommandList7 = self.device.CreateCommandList(0, kind, &allocator, None).expect("a list");
+            record(&list);
+            list.Close().expect("closed");
+            let done = self.device.CreateFence(0, D3D12_FENCE_FLAG_NONE).expect("a fence");
+            Side { queue, list: list.cast().expect("a list"), _allocator: allocator, done }
+        }
+    }
+
+    fn chain(&self, l: &ID3D12GraphicsCommandList7, second: bool) {
+        let wait = waits(SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING, ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS);
+        unsafe {
+            l.SetComputeRootSignature(&self.root);
+            l.SetComputeRoot32BitConstants(0, WORDS, [0u32; WORDS as usize].as_ptr().cast(), 0);
+            l.SetComputeRootUnorderedAccessView(4, self.written.GetGPUVirtualAddress() + if second { 32 << 10 } else { 0 });
+            l.SetPipelineState(&self.groups);
+            for _ in 0..self.size.items {
+                l.Dispatch(1, 1, 1);
+                record_global(l, wait);
+            }
+        }
+    }
+
+    fn triangles(&self, l: &ID3D12GraphicsCommandList7) {
+        self.state(l);
+        unsafe {
+            l.SetPipelineState(&self.draws);
+            (0..self.size.items).for_each(|_| l.DrawIndexedInstanced(3, TRIANGLES, 0, 0, 0));
+        }
+    }
+
+    fn at_once(&self, sides: &[&Side]) -> f64 {
+        self.median(|| unsafe {
+            let value = self.fence.GetCompletedValue() + 1;
+            for side in sides {
+                side.queue.Wait(&self.fence, value).expect("held");
+                side.queue.ExecuteCommandLists(&[Some(side.list.clone())]);
+                side.queue.Signal(&side.done, value).expect("signalled");
+            }
+            std::thread::sleep(self.size.warm / 50);
+            let start = Instant::now();
+            self.fence.Signal(value).expect("let go");
+            for side in sides {
+                side.done.SetEventOnCompletion(value, HANDLE::default()).expect("landed");
+            }
+            let took = start.elapsed().as_secs_f64() * 1e9;
+            self.device.GetDeviceRemovedReason().expect("the device is there");
+            took
+        }) / f64::from(self.size.items)
+    }
+
+    fn queues(&self) -> Vec<(&'static str, f64)> {
+        let (graphics, compute) = (D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_LIST_TYPE_COMPUTE);
+        let chain = self.side(graphics, &|l| self.chain(l, false));
+        let draws = self.side(graphics, &|l| self.triangles(l));
+        let beside = [graphics, compute].map(|kind| self.side(kind, &|l| self.chain(l, true)));
+        let [on_graphics, on_compute] = &beside;
+        [
+            ("queues: a chain of a dispatch and a wait each, alone", vec![&chain]),
+            ("queues: the same chain on a compute queue, alone", vec![on_compute]),
+            ("queues: two chains at once, each on a graphics queue", vec![&chain, on_graphics]),
+            ("queues: two chains at once, one of them on a compute queue", vec![&chain, on_compute]),
+            ("queues: as many draws of 1,000 small triangles, alone", vec![&draws]),
+            ("queues: the draws and a chain at once, each on a graphics queue", vec![&draws, on_graphics]),
+            ("queues: the draws and a chain at once, the chain on a compute queue", vec![&draws, on_compute]),
+        ]
+        .into_iter()
+        .map(|(name, sides)| {
+            self.warm();
+            (name, self.at_once(&sides))
+        })
+        .collect()
+    }
+
     fn twinned(&self, l: &ID3D12GraphicsCommandList7) {
         let (read, filled) = (D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
         unsafe {
@@ -551,6 +673,34 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
             (0..4).for_each(|k| copy(l, 4 * i + k));
             record_global(l, out);
         })),
+        ("a dispatch, a draw, no wait", Box::new(move |l, _| {
+            unsafe { l.SetPipelineState(&b.groups) };
+            group(l);
+            unsafe { l.SetPipelineState(&b.draws) };
+            plain(l);
+        })),
+        ("a dispatch, a wait of all, a draw, a wait of all", Box::new(move |l, _| {
+            unsafe { l.SetPipelineState(&b.groups) };
+            group(l);
+            record_global(l, EVERYTHING);
+            unsafe { l.SetPipelineState(&b.draws) };
+            plain(l);
+            record_global(l, EVERYTHING);
+        })),
+    ];
+    let (used, idle) = (ACCESS_UNORDERED_ACCESS, ACCESS_NO_ACCESS);
+    let (from_use, into_use) = ([SYNC_ALL_SHADING, SYNC_NONE], [SYNC_NONE, SYNC_ALL_SHADING]);
+    let written = LAYOUT_UNORDERED_ACCESS;
+    let textures = [
+        ("a dispatch, a texture let go of, its layout kept", b.slice(from_use, [used, idle], [written; 2], 0)),
+        ("a dispatch, a texture let go of, its layout changed", b.slice(from_use, [used, idle], [written, LAYOUT_READ], 0)),
+        ("a dispatch, a texture taken into use, discarded", {
+            b.slice(into_use, [idle, used], [LAYOUT_UNDEFINED, written], FLAG_DISCARD)
+        }),
+        ("a dispatch, a texture taken into use, kept, no wait", b.slice(into_use, [idle, used], [LAYOUT_READ, written], 0)),
+        ("a dispatch, a texture taken into use, kept, behind all work", {
+            b.slice([SYNC_ALL, SYNC_ALL_SHADING], [ACCESS_COMMON, used], [LAYOUT_READ, written], 0)
+        }),
     ];
     let mut costs = Vec::new();
     for (name, primitives, each) in &draws {
@@ -562,6 +712,10 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
         bench.warm();
         costs.push((*name, bench.cost(&bench.groups, items, each)));
     }
+    for (name, entry) in textures {
+        bench.warm();
+        costs.push((name, bench.layouts(entry)));
+    }
     bench.warm();
     let there_and_back = bench.cost(&bench.groups, bench.size.lists, &|l, _| bench.twinned(l));
     costs.push(("a depth texture of 1712x960 copied to its twin and back", there_and_back));
@@ -569,6 +723,7 @@ fn costs(bench: &Bench) -> Vec<(&'static str, f64)> {
         bench.warm();
         costs.push((name, bench.small_lists(a_call)));
     }
+    costs.extend(bench.queues());
     costs
 }
 
@@ -583,7 +738,7 @@ fn every_case_draws_what_it_says() {
     let _alone = crate::host::software_device_alone();
     let bench = Bench::new(device(false), Size { items: 16, lists: 4, runs: 1, warm: Duration::ZERO });
     let table = table(&bench);
-    assert_eq!(table.lines().count(), 21, "{table}");
+    assert_eq!(table.lines().count(), 35, "{table}");
 }
 
 #[test]
