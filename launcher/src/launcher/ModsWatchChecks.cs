@@ -113,6 +113,13 @@ internal sealed partial class Shell {
         NeedMods(File.Exists(first) && toggle("first.dll").IsChecked == false,scope + ": put back, off");
         RemoveMod(game,entry("camera hook.dll")); Answer(T("modsRemove").TrimEnd('…'));
         NeedMods(HookList(game).Count == 0 && HooksOff(game).Count == 0 && File.Exists(hook),scope + ": a removed script hook leaves the list, its file stays");
+        string near = Path.Combine(ModsFolder,"near hook.dll");
+        File.WriteAllBytes(near,ModFilesChecks.Hook);
+        HookList(game).Add(near); (own ? prefs.scriptHooksOff : (game.scriptHooksOff = new List<string>())).Add(near);
+        RenderPage(false);
+        RemoveMod(game,entry("near hook.dll")); Answer(T("modsRemove").TrimEnd('…'));
+        NeedMods(!File.Exists(near) && File.Exists(Path.Combine(RemovedFolder,"near hook.dll")) && ModEntries(game).All(m => m.File != "near hook.dll")
+            && !prefs.scriptHooksOff.Concat(game.scriptHooksOff).Contains(near),scope + ": a script hook in the mods folder goes at the first Remove");
         aside();
 
         string log = Path.Combine(home,"session.log");

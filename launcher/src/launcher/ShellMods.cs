@@ -390,11 +390,15 @@ internal sealed partial class Shell {
     }
     void RemoveMod(GameEntry g,ModEntry mod) {
         if (playing) return;
-        bool aside = mod.Path != null && mod.Name != mod.Path;
+        bool hook = mod.Name == mod.Path, aside = mod.Path != null && (!hook || !mod.Missing && Files.Names.Equals(Path.GetDirectoryName(mod.Path),ModsFolder));
         Ask(T("modsRemoveTitle",mod.File),T(aside ? "modsRemoveBody" : mod.Hook ? "modsHookRemoveBody" : "modsGoneRemoveBody"),T("modsRemove").TrimEnd('…'),delegate {
             if (demo) return;
             if (aside) SetAside(mod.Path);
-            if (mod.Name == mod.Path) { HookList(g).RemoveAll(p => Files.Names.Equals(p,mod.Path)); HooksOff(g).RemoveAll(p => Files.Names.Equals(p,mod.Path)); }
+            if (hook) {
+                var lists = new List<List<string>> { HookList(g),HooksOff(g) };
+                if (aside) { lists.Add(prefs.scriptHooks); lists.Add(prefs.scriptHooksOff); foreach (var other in prefs.library) { lists.Add(other.scriptHooks); lists.Add(other.scriptHooksOff); } }
+                foreach (var list in lists) if (list != null) list.RemoveAll(p => Files.Names.Equals(p,mod.Path));
+            }
             else {
                 Mods.Toggle(prefs.mods,mod.Name,false);
                 foreach (var other in prefs.library) if (other.mods != null) Mods.Toggle(other.mods,mod.Name,false);
