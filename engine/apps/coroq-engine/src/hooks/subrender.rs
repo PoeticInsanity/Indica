@@ -614,6 +614,12 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     }
 }
 
+pub fn room_in_phase_queue(blake3_hex: &str, base: usize) {
+    if let Some(s) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.subrender) {
+        phases::room::install(&s.phases, base);
+    }
+}
+
 fn apply_extra_threads(s: &'static RecordingThreadPatch, base: usize, tls: u32, threads: usize) -> Result<usize, String> {
     let patch = |what: &str, rva: usize, old: &[u8], new: &[u8]| unsafe {
         coroq_loader::patch(base + rva, old, new).map_err(|e| format!("{what} at title+{rva:#x} not patched: {e}"))

@@ -206,6 +206,7 @@ pub fn run(
     diagnostics();
     crate::hooks::scene_queue::install(&hash, image.base());
     crate::hooks::subrender::recording_threads(&hash, image.base());
+    crate::hooks::subrender::room_in_phase_queue(&hash, image.base());
     bvh_builder(&image, &hash)?;
     crate::hooks::constant_uploads(&hash, image.base());
     crate::hooks::capacities(&hash, image.base());
