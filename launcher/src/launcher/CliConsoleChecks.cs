@@ -33,8 +33,8 @@ internal static class CliConsoleChecks {
             InConsole(cli,"config --nope",s => s.Exit == Cli.Usage && s.Screen.Contains("usage.bad-argument"),"config --nope (stderr and exit 2)");
             string french = Cli.Help("fr","warmup");
             char wide = french.FirstOrDefault(c => c > '\u00ff');
-            Need(wide != default(char) && french.Contains("Pr\u00e9paration"),"the warmup help in French holds a character beyond Latin-1");
-            InConsole(cli,"help warmup --lang fr",s => s.Exit == Cli.Ok && s.Screen.Contains(wide) && s.Screen.Contains("Pr\u00e9paration"),"help in French (Unicode)");
+            Need(wide != default(char) && french.Contains("Pr\u00e9pare"),"the warmup help in French holds a character beyond Latin-1");
+            InConsole(cli,"help warmup --lang fr",s => s.Exit == Cli.Ok && s.Screen.Contains(wide) && s.Screen.Contains("Pr\u00e9pare"),"help in French (Unicode)");
             using (var t = new Terminal(cli,"profile save console-input --from -",false)) {
                 t.Type("x\r");
                 t.Type("\u001a\r");
