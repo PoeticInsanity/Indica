@@ -43,6 +43,7 @@ internal static class ShaderStateChecks {
         Func<GameEntry,Action<ShaderFacts>,ShaderState> run = (g,set) => Of(g,f => { f.Running = true; f.Step = ShaderStep.Compiling; f.Before = 4000; f.Done = 200; f.Total = 6000; if (set != null) set(f); });
         const ShaderAct stop = ShaderAct.Pause | ShaderAct.Cancel;
         row("compiling",run(Game("needed",4000),null),ShaderPhase.Preparing,first | stop,ShaderAct.None,0.42);
+        row("compiling, its engine out of reach",run(Game("needed",4000),f => f.Available = false),ShaderPhase.Preparing,first | stop,ShaderAct.None,0.42);
         row("counting",run(Game("needed",4000),f => { f.Step = ShaderStep.Counting; f.Total = 0; }),ShaderPhase.Preparing,first | stop,ShaderAct.None,null);
         row("no change for 90 s",run(Game("needed",4000),f => f.Still = 90),ShaderPhase.Stalled,first | stop | ShaderAct.Retry,ShaderAct.Retry,0.42);
         row("finishing",run(Game("needed",4000),f => { f.Step = ShaderStep.Finishing; f.Done = 6000; f.Still = 200; }),ShaderPhase.Preparing,first | stop,ShaderAct.None,null);

@@ -119,7 +119,7 @@ internal sealed class ShaderState {
     static ShaderAct Offer(ShaderFacts f,ShaderState s) {
         if (f.Closed || s.Stopping) return ShaderAct.None;
         var can = s.EssentialReady ? ShaderAct.Play : ShaderAct.Play | ShaderAct.PlayNow;
-        if (!f.Available) return can;
+        if (!f.Available && !f.Running) return can;
         if (!s.ThenPlay && (!s.EssentialReady || (f.CompleteChosen && !CompleteDone(f.Game)))) can |= ShaderAct.PrepareThenPlay;
         switch (s.Phase) {
             case ShaderPhase.Preparing: return can | ShaderAct.Pause | ShaderAct.Cancel;

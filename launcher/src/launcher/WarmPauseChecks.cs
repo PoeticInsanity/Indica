@@ -101,6 +101,8 @@ internal sealed partial class Shell {
             pausedAt("read",new[]{ "read" });
             need(made == 0,"read: something compiled");
 
+            string read = Directory.CreateDirectory(Path.Combine(Engine.CacheFor(p.ActiveCache,"series-x"),"pipelines","series-x")).FullName;
+            File.WriteAllText(Path.Combine(read,Engine.PipelinesFile),"VICPSOS1 with records");
             g.console = "series-x"; shell.bgHeld.Clear();
             need(!shell.ReadsFirst(g,false),"Series X reads first");
             run("check",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Counting,"check: wrong phase"));
