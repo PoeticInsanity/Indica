@@ -99,7 +99,7 @@ internal static class LowLatency44Checks {
         }
         Func<string,string> en = k => GameMenu.Tr("en",k);
         Need(en("menu.xell.help") == "Lowers the delay between input and picture on Intel cards."
-            && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed · next launch",
+            && en("menu.latency.no_boost") == "No Boost on this card." && en("menu.status.next") == "Next launch" && en("menu.status.pending") == "Changed, next launch",
             "the English texts, the engine's");
 
         Func<string,string,bool,string,string> said = (maker,own,requested,profile) => Say(LowLatency.UnarmedBy(maker,own,requested,profile));
@@ -125,16 +125,16 @@ internal static class LowLatency44Checks {
             && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch," OFF "),en) == forcedBy("COROQ_XELL=0"),"its own switch at 0: locked, the switch named");
         Need(LowLatency.Lock(AntiLag,null,true,Env(LowLatency.AntiLagSwitch,"1"),en) == null && LowLatency.Lock(Xell,null,true,Env(LowLatency.XellSwitch,"1"),en) == null,"its switch at 1: free");
         var amdOn = Caps(AntiLag,true,null,null,null,"on");
-        Need(LowLatency.Lock(AntiLag,amdOn,true,Env(),en) == null && LowLatency.Sample(AntiLag,amdOn,true,en) == "Last SDK status · On",
+        Need(LowLatency.Lock(AntiLag,amdOn,true,Env(),en) == null && LowLatency.Sample(AntiLag,amdOn,true,en) == "On",
             "AMD after a game that set it up: free, the SDK's sample under it");
-        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),true,Env(),en) == "Last SDK status · SDK error"
-            && LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"unavailable"),true,Env(),en) == "Last SDK status · Unavailable","AMD: the SDK failed or unavailable");
+        Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),true,Env(),en) == "SDK error"
+            && LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"unavailable"),true,Env(),en) == "Unavailable","AMD: the SDK failed or unavailable");
         Need(LowLatency.Lock(AntiLag,Caps(AntiLag,true,null,null,null,"failed"),false,Env(),en) == null
             && LowLatency.Sample(AntiLag,amdOn,false,en) == null,"COROQ_ANTILAG2_STATUS=0: no sample");
         Need(LowLatency.Lock(Xell,Caps(Xell,true,null,null," no runtime ",null),true,Env(),en) == "no runtime"
             && LowLatency.Lock(Xell,Caps(AntiLag,true,null,null,"no runtime",null),true,Env(),en) == null,"Intel after a game that refused XeLL: the engine's reason, its own row's only");
         Need(LowLatency.Lock(Reflex,NotAsked(AntiLag),true,Env(LowLatency.AntiLagSwitch,"0"),en) == null && LowLatency.Sample(Xell,amdOn,true,en) == null,"no maker's lock on Reflex's row");
-        Need(LowLatency.WaitNote(AntiLag,NotAsked(AntiLag),false,en) == "Next launch" && LowLatency.WaitNote(Xell,NotAsked(Xell),true,en) == "Changed · next launch",
+        Need(LowLatency.WaitNote(AntiLag,NotAsked(AntiLag),false,en) == "Next launch" && LowLatency.WaitNote(Xell,NotAsked(Xell),true,en) == "Changed, next launch",
             "a game without the mode: the next launch, changed once the file asks for it");
         Need(LowLatency.WaitNote(AntiLag,amdOn,true,en) == null && LowLatency.WaitNote(AntiLag,null,true,en) == null && LowLatency.WaitNote(Xell,NotAsked(AntiLag),true,en) == null
             && LowLatency.WaitNote(Xell,Caps(Xell,false,"COROQ_XELL=0",false,null,null),true,en) == null,"no note where the mode runs, without a word, another row's, or a switch at 0");
@@ -286,10 +286,10 @@ internal sealed partial class Shell {
                 need(!row().Free && row().Lock == forced && says(forced),code + ": AMD, COROQ_ANTILAG2=0: locked");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,null);
                 amd(LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"failed"),settings("on",true));
-                string failed = shell.M("menu.antilag.sample") + " · " + shell.M("menu.antilag.failed");
+                string failed = shell.M("menu.antilag.failed");
                 need(!row().Free && row().Lock == failed && says(failed),code + ": AMD after a game whose SDK failed: locked, " + failed);
                 amd(LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"on"),settings("on",true));
-                need(row().Free && says(shell.M("menu.antilag.sample") + " · " + on),code + ": AMD after a game that ran it: free, its sample");
+                need(row().Free && says(shell.M("menu.antilag.sample")) && says(on),code + ": AMD after a game that ran it: free, its sample");
                 shell.playing = true; shell.playGame = shell.current;
                 try {
                     amd(LowLatency44Checks.NotAsked(LowLatency.AntiLag),settings("on",true));

@@ -70,9 +70,7 @@ internal static class LowLatency {
             return String.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         }
         string state = samples ? EngineOffer.AntiLagState(caps,false) : null;
-        if (state == "unavailable" || state == "failed")
-            return m("menu.antilag.sample") + " \u00B7 " + m(state == "unavailable" ? "unknown" : "menu.antilag.failed");
-        return null;
+        return state == "unavailable" || state == "failed" ? Sample(maker,caps,samples,m) : null;
     }
 
     internal static string WaitNote(string maker,Dictionary<string,object> caps,bool asked,Func<string,string> m) {
@@ -84,8 +82,8 @@ internal static class LowLatency {
 
     internal static string Sample(string maker,Dictionary<string,object> caps,bool samples,Func<string,string> m) {
         string state = maker == AntiLag && samples ? EngineOffer.AntiLagState(caps,false) : null;
-        if (state != "on" && state != "off" && state != "pending" && state != "paused") return null;
-        return m("menu.antilag.sample") + " · " + m(state == "on" || state == "off" ? state : "menu.antilag." + state);
+        if (state == null || state == "bypassed") return null;
+        return m(state == "on" || state == "off" ? state : state == "unavailable" ? "unknown" : "menu.antilag." + state);
     }
 
     internal static int Shown(string maker,string reflex,bool antiLag,bool asked,Func<string,string> env) {

@@ -323,10 +323,12 @@ internal sealed partial class Shell {
             else said.Turn(levels[0],levels[1],at > 0,on => { LowLatency.Choose(g,maker,on ? 1 : 0); SaveGraphics(g); },true);
             string waits = LowLatency.WaitNote(maker,caps,g.VendorLatency,M);
             if (waits != null) said.When = SettingRow.Next;
+            string sample = LowLatency.Sample(maker,caps,AntiLagReporting,M);
+            if (sample != null) said.Fact(M("menu.antilag.sample"),sample);
             if (said.Lock != null) return said;
             if (!boost) said.Note(M("menu.latency.no_boost"));
             if (maker != LowLatency.Xell && XessGenerates(g)) said.Note(M("menu.xell.with_xess"));
-            return said.Note(playing ? waits : null).Note(LowLatency.Sample(maker,caps,AntiLagReporting,M));
+            return said.Note(playing ? waits : null);
         }
         string whyNot = ReflexWhyNot(n.Nvidia,n.Caps);
         if (!n.Nvidia) return null;
