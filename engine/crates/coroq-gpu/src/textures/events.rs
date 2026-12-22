@@ -673,7 +673,7 @@ impl Hosted {
                 ran = true;
                 let _zone = coroq_telemetry::zone!("texture events: a host texture for the placement");
                 self.make().map_err(|code| {
-                    if attempt == Attempt::Ahead {
+                    if attempt == Attempt::Ahead || crate::textures::heap::is_moving() {
                         return Failed::ForNow;
                     }
                     CREATE_FAILED.fetch_add(1, Relaxed);

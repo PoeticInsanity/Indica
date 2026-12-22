@@ -169,6 +169,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   distance is written by the card before it is read, so it is now given in those frames too (`COROQ_RR_HIT_AHEAD=0`).
 - **Picture:** With DLSS Ray Reconstruction and reflections traced at the full render size, as with global illumination on
   Ultra, no frame had that distance: the title resolves them in other programs then, which are now read as well.
+- **Memory and streaming:** Emptying a sparse texture heap now only uses room other heaps already have. Without any, the
+  texture was made in the PC's memory and thrown away at once, or a new heap was made to empty the old one.
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
   coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).

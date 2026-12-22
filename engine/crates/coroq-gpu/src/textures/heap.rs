@@ -311,10 +311,13 @@ pub(crate) fn texture(
     if required {
         crate::memory::card_budget::world_targets::target_made();
     }
-    let held_back = !required && crate::memory::card_budget::world_targets::holds_back(room);
-    let hold = if gate && !held_back { crate::memory::card_budget::gate_hold(room) } else { None };
-    let past_cap = (gate && hold.is_none()) || held_back;
-    let grow = if held_back {
+    let moving = is_moving();
+    let held_back = !required && !moving && crate::memory::card_budget::world_targets::holds_back(room);
+    let hold = if gate && !held_back && !moving { crate::memory::card_budget::gate_hold(room) } else { None };
+    let past_cap = !moving && ((gate && hold.is_none()) || held_back);
+    let grow = if moving {
+        2
+    } else if held_back {
         crate::memory::card_budget::held_at_gate();
         2
     } else if !gate {
@@ -342,7 +345,7 @@ pub(crate) fn texture(
     };
     let mut call = took.elapsed();
     drop(hold);
-    let made = if grow == 2 && (made.is_err() || texture.is_null()) {
+    let made = if grow == 2 && !moving && (made.is_err() || texture.is_null()) {
         crate::memory::card_budget::pressure::ask(block());
         took = std::time::Instant::now();
         let made = unsafe {
@@ -364,7 +367,7 @@ pub(crate) fn texture(
     } else {
         made
     };
-    let made = if grow == 2 && (made.is_err() || texture.is_null()) {
+    let made = if grow == 2 && !moving && (made.is_err() || texture.is_null()) {
         match second_chance(room) {
             Some(held) => {
                 crate::memory::card_budget::add(crate::memory::card_budget::GATE_CEILING_HEAPS, 1);
@@ -396,6 +399,9 @@ pub(crate) fn texture(
         made
     };
     if made.is_err() || texture.is_null() {
+        if moving {
+            return Err(if made.is_err() { made } else { E_FAIL });
+        }
         if !required {
             refused::note(bytes);
         }
@@ -611,6 +617,25 @@ pub(crate) fn heaps_taken() -> Vec<(u64, usize)> {
     pieces().as_ref().map_or_else(Vec::new, |p| {
         p.by_heap.iter().filter(|(heap, _)| !p.targets.contains(heap)).map(|(&heap, &taken)| (taken, heap)).collect()
     })
+}
+
+thread_local! {
+    static MOVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn moving<T>(place: impl FnOnce() -> T) -> T {
+    struct Before(bool);
+    impl Drop for Before {
+        fn drop(&mut self) {
+            MOVING.set(self.0);
+        }
+    }
+    let _before = Before(MOVING.replace(true));
+    place()
+}
+
+pub(crate) fn is_moving() -> bool {
+    MOVING.get()
 }
 
 static DRAINING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -871,6 +896,17 @@ mod tests {
 
     unsafe extern "C" {
         fn coroq_d3d12ma_test_tlsf_best_fit() -> HRESULT;
+    }
+
+    #[test]
+    fn a_move_is_known_on_its_own_thread_while_it_looks_for_a_place() {
+        assert!(!is_moving());
+        moving(|| {
+            assert!(is_moving() && !std::thread::spawn(is_moving).join().unwrap());
+            moving(|| ());
+            assert!(is_moving());
+        });
+        assert!(!is_moving());
     }
 
     #[test]

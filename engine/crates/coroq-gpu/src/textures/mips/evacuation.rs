@@ -258,7 +258,7 @@ pub(super) fn run(m: &mut Mips) {
             continue;
         };
         heap::drain(&[target]);
-        let placed = new.texture(Maker::Thread).and_then(heap::piece_of);
+        let placed = heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of));
         heap::drain(&[]);
         if placed.is_none_or(|p| p.0 == target) {
             EVACUATED[4].fetch_add(1, Relaxed);
