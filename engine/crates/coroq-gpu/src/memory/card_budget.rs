@@ -28,6 +28,7 @@ pub(crate) mod pressure;
 mod reservation;
 mod reset_grace;
 mod rules;
+pub(crate) mod six_gb;
 pub mod small_profile;
 pub(crate) mod trim;
 pub(crate) mod vram_model;

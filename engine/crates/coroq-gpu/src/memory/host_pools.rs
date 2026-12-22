@@ -186,6 +186,11 @@ pub(crate) fn prioritize(object: &impl Interface, place: Place) {
     prioritize_as(object, place, None, false);
 }
 
+pub(crate) fn prioritize_structures(heap: &ID3D12Heap, place: Place) {
+    let pool = crate::memory::card_budget::six_gb::on().then_some(Pool::RayTracing);
+    prioritize_as(heap, place, pool, false);
+}
+
 pub(crate) fn small_priorities() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     if !crate::memory::ballast::small_card() {
@@ -197,10 +202,12 @@ pub(crate) fn small_priorities() -> bool {
     })
 }
 
-fn small_priority(pool: Option<Pool>, ordinary: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
+fn small_priority(pool: Option<Pool>, ordinary: bool, six_gb: bool) -> Option<D3D12_RESIDENCY_PRIORITY> {
     match pool {
         Some(Pool::Streamed) => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
         Some(Pool::Textures) if ordinary => Some(D3D12_RESIDENCY_PRIORITY_NORMAL),
+        Some(Pool::RayTracing) if six_gb => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
+        None if six_gb => None,
         None | Some(Pool::FedHeap) => Some(D3D12_RESIDENCY_PRIORITY_HIGH),
         _ => None,
     }
@@ -209,18 +216,39 @@ fn small_priority(pool: Option<Pool>, ordinary: bool) -> Option<D3D12_RESIDENCY_
 #[cfg(test)]
 #[test]
 fn smallcard_priorities_keep_card_heaps_above_textures() {
-    assert_eq!(small_priority(None, false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
-    assert_eq!(small_priority(Some(Pool::FedHeap), false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
-    assert_eq!(small_priority(Some(Pool::Textures), true), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
-    assert_eq!(small_priority(Some(Pool::Streamed), false), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
-    for pool in [Pool::Textures, Pool::FrameGen, Pool::AliasPool] {
-        assert_eq!(small_priority(Some(pool), false), None);
+    assert_eq!(small_priority(None, false, false), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+    assert_eq!(small_priority(Some(Pool::RayTracing), false, false), None);
+    for six_gb in [false, true] {
+        assert_eq!(small_priority(Some(Pool::FedHeap), false, six_gb), Some(D3D12_RESIDENCY_PRIORITY_HIGH));
+        assert_eq!(small_priority(Some(Pool::Textures), true, six_gb), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
+        assert_eq!(small_priority(Some(Pool::Streamed), false, six_gb), Some(D3D12_RESIDENCY_PRIORITY_NORMAL));
+        for pool in [Pool::Textures, Pool::FrameGen, Pool::AliasPool] {
+            assert_eq!(small_priority(Some(pool), false, six_gb), None);
+        }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_six_gigabyte_card_gives_up_what_the_pc_can_hold_before_what_it_cannot() {
+    use crate::memory::card_budget::{Kind, Level, level_of};
+    let given = |pool, ordinary| {
+        small_priority(pool, ordinary, true).map_or_else(|| level_of(Kind::Pool(pool), true).priority(), |p| p.0 as u32)
+    };
+    let [cold, kept] = [Kind::ColdCopy, Kind::StreamedCold].map(|kind| level_of(kind, true).priority());
+    let (streamed, ordinary) = (given(Some(Pool::Streamed), false), given(Some(Pool::Textures), true));
+    let movable = [None, Some(Pool::Copies), Some(Pool::Geometry), Some(Pool::Bind)].map(|pool| given(pool, false));
+    let held = [Pool::Textures, Pool::AliasPool, Pool::FrameGen, Pool::FedHeap, Pool::RayTracing]
+        .map(|pool| given(Some(pool), false));
+    assert!(cold < kept && kept < streamed && streamed == ordinary);
+    assert!(movable.iter().all(|&priority| priority == Level::Middle.priority() && streamed < priority));
+    assert!(held.iter().all(|&priority| priority >= D3D12_RESIDENCY_PRIORITY_HIGH.0 as u32));
 }
 
 fn priority_of(pool: Option<Pool>, ordinary: bool) -> D3D12_RESIDENCY_PRIORITY {
     use crate::memory::card_budget::{Kind, LEVEL_MIDDLE, LEVEL_TOP, Level, add, level_of, levels_on, tiers_on};
-    if small_priorities() && let Some(priority) = small_priority(pool, ordinary) {
+    let six_gb = crate::memory::card_budget::six_gb::on();
+    if small_priorities() && let Some(priority) = small_priority(pool, ordinary, six_gb) {
         return priority;
     }
     if !levels_on() {

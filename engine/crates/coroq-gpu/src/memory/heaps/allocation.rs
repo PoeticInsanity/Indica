@@ -296,7 +296,11 @@ pub(super) fn make_heap(
     if activity.is_some() {
         activity::made(kind, size);
     }
-    crate::memory::host_pools::prioritize(&heap, kind.place());
+    if kind == Kind::CardTilesFixed {
+        crate::memory::host_pools::prioritize_structures(&heap, kind.place());
+    } else {
+        crate::memory::host_pools::prioritize(&heap, kind.place());
+    }
     crate::host::name(&heap, || name.into());
     match kind {
         Kind::Card => card_heap_made(),

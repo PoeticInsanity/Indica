@@ -256,12 +256,32 @@ pub(crate) const LEVELS_FROM: u64 = 7 << 30;
 
 pub(crate) const LEVELS_DEFAULT: CapRule = CapRule::ByBudget;
 
-pub(crate) fn levels_on(rule: CapRule, card: u64) -> bool {
+pub(crate) fn levels_on(rule: CapRule, card: u64, six_gb: bool) -> bool {
     match rule {
         CapRule::Off => false,
         CapRule::On => true,
-        CapRule::ByBudget => card >= LEVELS_FROM,
+        CapRule::ByBudget => six_gb || card >= LEVELS_FROM,
     }
+}
+
+pub(crate) fn six_gb(value: Option<&str>, card: u64) -> bool {
+    flag_on(value) && (1..LEVELS_FROM).contains(&card)
+}
+
+#[cfg(test)]
+#[test]
+fn a_card_under_seven_gigabytes_has_rules_of_its_own_and_no_other_card_does() {
+    let mb = 1u64 << 20;
+    for (card, own) in [(0, false), (4_096, true), (4_520, true), (5_955, true), (6_029, true), (7_167, true)] {
+        assert_eq!(six_gb(None, card * mb), own, "{card}");
+        assert!(!six_gb(Some("0"), card * mb));
+    }
+    for card in [7_168, 7_209, 8_192, 12_288, 16_384] {
+        assert!(!six_gb(None, card * mb) && !six_gb(Some("1"), card * mb), "{card}");
+        assert!(levels_on(CapRule::ByBudget, card * mb, false));
+    }
+    assert!(levels_on(CapRule::ByBudget, 5_955 * mb, true) && !levels_on(CapRule::ByBudget, 5_955 * mb, false));
+    assert!(!levels_on(CapRule::Off, 5_955 * mb, true) && levels_on(CapRule::On, 5_955 * mb, false));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

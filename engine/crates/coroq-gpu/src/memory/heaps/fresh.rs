@@ -420,7 +420,7 @@ fn heap_make(device: &ID3D12Device, kind: Kind, slot: usize, size: u64, made_as:
     if made_as == Make::Full {
         FULL_MADE[slot].fetch_add(1, Ordering::Relaxed);
     }
-    if matches!(made_as, Make::Small | Make::Full) {
+    if matches!(made_as, Make::Small | Make::Full) && !crate::memory::card_budget::six_gb::on() {
         if kind == Kind::Card
             && let Ok(pageable) = heap.cast::<ID3D12Pageable>()
         {

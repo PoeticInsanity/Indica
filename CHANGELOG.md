@@ -66,6 +66,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   memory page by page (64 KB), as on the console, instead of block by block. The game fills under 500 MB of pages with
   them, where blocks took 1.4 GB on a simulated 8 GB card. Blocks stay wherever pages would not take less, and on AMD
   cards until it has been tried there (`COROQ_ALIAS_TILES`: 1 on every card that shares this memory, 0 on none).
+- **Memory and streaming:** On cards under 7 GB, when the game asks for more than the card has, Windows is told to move
+  out the copies no longer used first, then the streamed textures, then the geometry and the copies, and only last the
+  render targets and the ray tracing structures. These last two were not above the rest there
+  (`COROQ_SIX_GB_CARD=0`: the rules of an 8 GB card).
 - **Engine and performance:** With the lighting phase or phase 11 split over several threads (off by default), a part
   waits up to 2 seconds, not 100 ms, for a part no thread has started. When a wait still meets that limit, the phase
   stays whole for the next 600 frames, twice as long each time, then for the session (`COROQ_SPLIT_FALLBACK=0`: the old
