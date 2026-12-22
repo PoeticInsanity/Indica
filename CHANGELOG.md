@@ -30,6 +30,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
+- **Game (controls):** The camera stayed without the mouse until the game restarted after an overlay that opened and closed
+  in less than a second, or after one that took the mouse several times in a row. The mouse is now looked after for the
+  whole session: it is taken back as soon as nobody holds it, and asked for less and less often from a program that keeps
+  it (`COROQ_MOUSE_RAW_RECLAIM=0` turns this off).
 
 ## [1.3.0] - 2026-12-22
 

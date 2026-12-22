@@ -1160,8 +1160,7 @@ pub fn window_message(hwnd: *mut std::ffi::c_void, msg: u32, wparam: usize, lpar
     }
     match msg {
         wm::WM_INPUT => {
-            if !raw::active()
-                && captured()
+            if captured()
                 && let Some((dx, dy)) = host::raw_motion(lparam)
             {
                 add_motion(dx, dy);
@@ -1232,6 +1231,7 @@ pub(super) fn sample() -> Sample {
         MODE.store(0, Ordering::Relaxed);
         return Sample::default();
     }
+    raw::keep_fallback();
     let settings = effective(crate::settings::profile::current().mouse);
     LIVE_SENSITIVITY.store(settings.factor().to_bits(), Ordering::Relaxed);
     LIVE_INVERT.store(settings.invert_y, Ordering::Relaxed);
