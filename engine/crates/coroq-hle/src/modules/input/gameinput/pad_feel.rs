@@ -19,7 +19,7 @@ fn wanted(
     there: impl FnOnce() -> bool,
 ) -> Result<(), &'static str> {
     if feel == Feel::Off {
-        Err("COROQ_DS_PS5_FEEL=0")
+        Err("COROQ_DS_PS5_FEEL is off")
     } else if switch != Switch::Audio {
         Err("COROQ_DUALSENSE_HAPTICS keeps the pad's emulation")
     } else if pads == Mode::Off {

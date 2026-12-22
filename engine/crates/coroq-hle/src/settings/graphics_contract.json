@@ -127,7 +127,7 @@
     "xbox_light": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.xbox_light", "switch": true},
     "rumble_glow": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.rumble_glow", "switch": true},
     "player_light": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.player_light", "switch": true},
-    "ps5_feel": {"type": "word", "values": ["auto", "on", "off"], "default": "auto", "absent": "auto", "effect": "next_start", "label": "menu.sw.ps5_feel", "switch": true},
+    "ps5_feel": {"type": "word", "values": ["off", "auto", "on"], "default": "off", "absent": "off", "effect": "next_start", "label": "menu.sw.ps5_feel", "switch": true},
     "ccd_placement": {"type": "word", "values": ["ccd", "split", "off"], "default": "ccd", "absent": "ccd", "effect": "next_start", "label": "menu.sw.ccd_placement", "switch": true},
     "water_order": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.water_order", "switch": true},
     "fg_motion_blur": {"type": "word", "values": ["on", "off"], "default": "on", "absent": "on", "effect": "next_start", "label": "menu.sw.fg_motion_blur", "switch": true},

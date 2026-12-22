@@ -61,9 +61,9 @@ pub enum Feel {
 impl Feel {
     pub fn of(value: Option<&str>) -> Feel {
         match value.map(str::trim) {
-            Some(v) if v == "0" || v.eq_ignore_ascii_case("off") => Feel::Off,
             Some(v) if v == "1" || v.eq_ignore_ascii_case("on") => Feel::On,
-            _ => Feel::Auto,
+            Some(v) if v.eq_ignore_ascii_case("auto") => Feel::Auto,
+            _ => Feel::Off,
         }
     }
 }
@@ -382,10 +382,10 @@ mod tests {
     #[test]
     fn the_switches_read_the_usual_words() {
         for (value, feel) in [
-            (None, Feel::Auto),
-            (Some(""), Feel::Auto),
-            (Some("auto"), Feel::Auto),
-            (Some("maybe"), Feel::Auto),
+            (None, Feel::Off),
+            (Some(""), Feel::Off),
+            (Some(" Auto "), Feel::Auto),
+            (Some("maybe"), Feel::Off),
             (Some("0"), Feel::Off),
             (Some(" OFF "), Feel::Off),
             (Some("1"), Feel::On),

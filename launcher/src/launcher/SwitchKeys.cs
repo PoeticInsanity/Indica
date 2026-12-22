@@ -91,7 +91,7 @@ internal static class SwitchKeys {
         Make("xbox_light","COROQ_XBOX_LED",OnOff,null,5,true,Lighting),
         Make("rumble_glow","COROQ_LED_ACCENT",OnOff,null,5,true,Lighting),
         Make("player_light","COROQ_DS_PLAYER_LED",OnOff,null,5,true,Lighting),
-        Make("ps5_feel","COROQ_DS_PS5_FEEL",AutoOnOff,null,5,true,DualSense),
+        Make("ps5_feel","COROQ_DS_PS5_FEEL",new[]{"off","auto","on"},null,5,true,DualSense),
         Make("ccd_placement","COROQ_CORES_CCD",new[]{"ccd","split","off"},null,3,true,Engine),
         Make("water_order","COROQ_WATER_DISTURBER_ORDER",OnOff,null,3,true,Troubleshooting),
         Make("fg_motion_blur","COROQ_FG_MOTION_BLUR",OnOff,null,3,true,Troubleshooting),

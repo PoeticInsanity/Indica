@@ -345,8 +345,8 @@ pub(super) const SWITCHES: [Switch; 74] = [
     Switch {
         key: "ps5_feel",
         env: "COROQ_DS_PS5_FEEL",
-        words: &AUTO_ON_OFF,
-        values: &[None, Some("1"), Some("0")],
+        words: &["off", "auto", "on"],
+        values: &[None, Some("auto"), Some("1")],
         card: Card::Any,
         place: Place::Pad,
     },

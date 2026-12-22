@@ -16,7 +16,7 @@ internal sealed partial class Shell {
         new[]{"xbox_light","COROQ_XBOX_LED","on","off"},
         new[]{"rumble_glow","COROQ_LED_ACCENT","on","off"},
         new[]{"player_light","COROQ_DS_PLAYER_LED","on","off"},
-        new[]{"ps5_feel","COROQ_DS_PS5_FEEL","auto","on","off"},
+        new[]{"ps5_feel","COROQ_DS_PS5_FEEL","off","auto","on"},
         new[]{"ccd_placement","COROQ_CORES_CCD","ccd","split","off"},
     };
 
@@ -120,8 +120,8 @@ internal sealed partial class Shell {
                 need(lights.All(n => row(n) != null),code + " controls: the three light rows in Advanced");
                 need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == shell.M("menu.pad.lights").ToUpper(shell.locale.Culture)),code + " controls: their kicker");
                 string feel = shell.M("menu.sw.ps5_feel");
-                need(row(feel) != null && Logical(row(feel)).OfType<RadioButton>().Select(c => c.Content as string).SequenceEqual(new[]{shell.M("menu.sw.auto"),shell.M("on"),shell.M("off")}),
-                    code + " controls: the PS5 haptics, Auto, On or Off, in Advanced");
+                need(row(feel) != null && Logical(row(feel)).OfType<RadioButton>().Select(c => c.Content as string).SequenceEqual(new[]{shell.M("off"),shell.M("menu.sw.auto"),shell.M("on")}),
+                    code + " controls: the PS5 haptics, Off, Auto or On, in Advanced");
                 build(geforce,0x10de,"dlss",false,5);
                 need(lights.All(n => row(n) == null) && row(feel) == null,code + " controls: the light and haptics rows closed with Advanced");
             }
