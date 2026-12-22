@@ -6,6 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use crate::host::frame_time::Mean;
+
 use super::panel::pacing::HISTORY;
 
 pub fn unified_metrics() -> bool {
@@ -97,9 +99,10 @@ pub(crate) fn per_second() -> [Option<f32>; 3] {
 
 static CARD: [AtomicU32; 2] = [const { AtomicU32::new(0x7fc0_0000) }; 2];
 
-pub(crate) fn card(mean: Option<[f32; 2]>) {
-    super::limiter::load::card(mean.map(|v| v[0]));
-    for (slot, v) in CARD.iter().zip(mean.unwrap_or([f32::NAN; 2])) {
+pub(crate) fn card(mean: Option<Mean>) {
+    super::limiter::load::card(mean);
+    let times = mean.map_or([f32::NAN; 2], |m| [m.times.busy, m.times.span]);
+    for (slot, v) in CARD.iter().zip(times) {
         slot.store(v.to_bits(), Ordering::Relaxed);
     }
 }
@@ -140,7 +143,8 @@ pub(in crate::overlay) fn capture_frames() {
         revision: 1,
     });
     second(5.2, 0.0, 70.0);
-    card(Some([10.4, 12.0]));
+    let times = crate::host::frame_time::Times { busy: 10.4, span: 12.0, ..Default::default() };
+    card(Some(Mean { times, unsent: None }));
 }
 
 #[cfg(test)]

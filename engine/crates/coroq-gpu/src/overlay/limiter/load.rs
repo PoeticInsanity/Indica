@@ -4,9 +4,10 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use super::ROUND;
+use crate::host::frame_time::Mean;
 
 struct Readings {
-    time: Option<(Instant, f32)>,
+    time: Option<(Instant, Mean)>,
     sensor: Option<(Instant, u32)>,
 }
 
@@ -15,9 +16,9 @@ static READINGS: Mutex<Readings> = Mutex::new(Readings {
     sensor: None,
 });
 
-pub(in crate::overlay) fn card(ms: Option<f32>) {
+pub(in crate::overlay) fn card(mean: Option<Mean>) {
     if super::gpu_first() && (super::enabled() || super::measuring_run()) {
-        READINGS.lock().unwrap_or_else(|e| e.into_inner()).time = ms.map(|v| (Instant::now(), v));
+        READINGS.lock().unwrap_or_else(|e| e.into_inner()).time = mean.map(|v| (Instant::now(), v));
     }
 }
 
@@ -38,15 +39,37 @@ pub(super) fn share(now: Instant, frame_ms: f32) -> Option<f32> {
 impl Readings {
     fn share(&self, now: Instant, frame_ms: f32) -> Option<f32> {
         let fresh = |at| now.saturating_duration_since(at) < 2 * ROUND;
-        if let Some((at, ms)) = self.time
+        if let Some((at, card)) = self.time
             && fresh(at)
-            && ms.is_finite()
-            && ms > 0.0
+            && card.times.busy.is_finite()
+            && card.times.busy > 0.0
         {
-            return Some(ms / frame_ms);
+            return Some(match card.unsent {
+                Some(ms) => (1.0 - ms / frame_ms).clamp(0.0, 1.0),
+                None => card.times.busy / frame_ms,
+            });
         }
         self.sensor
             .filter(|&(at, percent)| fresh(at) && percent <= 100)
             .map(|(_, percent)| percent as f32 / 100.0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::host::frame_time::Times;
+
+    #[test]
+    fn the_card_holds_the_frame_unless_it_waits_for_work() {
+        let now = Instant::now();
+        let share = |busy: f32, unsent: Option<f32>, frame_ms: f32| {
+            let card = Mean { times: Times { busy, ..Times::default() }, unsent };
+            Readings { time: Some((now, card)), sensor: Some((now, 50)) }.share(now, frame_ms).unwrap()
+        };
+        assert!(share(16.4, Some(0.1), 23.8) > 0.99);
+        assert!((share(16.4, None, 23.8) - 0.689).abs() < 0.001);
+        assert!((share(9.0, Some(10.0), 20.0) - 0.5).abs() < 0.001);
+        assert_eq!(Readings { time: None, sensor: Some((now, 50)) }.share(now, 20.0), Some(0.5));
     }
 }

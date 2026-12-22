@@ -8,7 +8,8 @@ mod wait;
 
 use super::*;
 use crate::diag::load_stall;
-use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, Times, TimestampRing, Window};
+use spans::{Closed, FrameLedger, FrameResult, SLOT_TIMESTAMPS, SLOTS, TimestampRing, Window};
+pub(crate) use spans::{Mean, Times};
 pub(crate) use wait::Origin;
 use wait::{Calibration, Sent, Totals};
 
@@ -477,10 +478,8 @@ impl Host {
             FrameResult::Measured { frame, measure, joined } => {
                 let load = measure.load();
                 let wait::Measure { busy, span, wait, neural, generation, .. } = measure;
-                load_stall::card(frame, ended, || {
-                    let calibrated = split.as_ref().is_some_and(|s| s.calibration.is_some());
-                    load_sample(busy, span, &wait, frequency, joined && calibrated)
-                });
+                let known = joined && split.as_ref().is_some_and(|s| s.calibration.is_some());
+                load_stall::card(frame, ended, || load_sample(busy, span, &wait, frequency, known));
                 if let Some(meter) = overlap {
                     meter.finish(frame, true);
                 }
@@ -492,7 +491,7 @@ impl Host {
                 let complete = columns.filter(|_| wait.from_previous);
                 crate::diag::hitch_window::measured(frame, times.busy, complete);
                 crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
-                window.measured(times);
+                window.measured(times, (known && wait.unknown == 0).then(|| wait.unsent as f64 * ms));
                 second.0.add(times);
                 second.1 += 1;
             }
@@ -506,8 +505,8 @@ impl Host {
             }
         });
         if let Some(mean) = state.window.frame(std::time::Instant::now()) {
-            crate::overlay::perf::card(mean.map(|m| [m.busy, m.span]));
-            recent::publish(mean);
+            crate::overlay::perf::card(mean);
+            recent::publish(mean.map(|m| m.times));
         }
         drop(held);
         load_stall::report(false);

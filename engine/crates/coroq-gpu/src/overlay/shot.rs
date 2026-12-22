@@ -365,7 +365,8 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
         super::panel::system::capture_sample();
         super::perf::configure(advanced, 0);
         super::perf::second(6.4, 11.8, 72.0);
-        super::perf::card(Some([11.8, 4.1]));
+        let times = crate::host::frame_time::Times { busy: 11.8, span: 4.1, ..Default::default() };
+        super::perf::card(Some(crate::host::frame_time::Mean { times, unsent: None }));
         super::set_corner(shot.corner);
         super::show_corner();
     } else {

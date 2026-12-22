@@ -221,26 +221,41 @@ impl Times<f64> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Mean {
+    pub times: Times<f32>,
+    pub unsent: Option<f32>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Window {
     since: Option<Instant>,
     sum: Times<f64>,
     measured: u32,
+    unsent: f64,
+    split: u32,
 }
 
 impl Window {
-    pub(crate) fn measured(&mut self, ms: Times<f64>) {
+    pub(crate) fn measured(&mut self, ms: Times<f64>, unsent_ms: Option<f64>) {
         self.sum.add(ms);
         self.measured += 1;
+        if let Some(ms) = unsent_ms {
+            self.unsent += ms;
+            self.split += 1;
+        }
     }
 
-    pub(crate) fn frame(&mut self, now: Instant) -> Option<Option<Times<f32>>> {
+    pub(crate) fn frame(&mut self, now: Instant) -> Option<Option<Mean>> {
         let since = *self.since.get_or_insert(now);
         if now.saturating_duration_since(since) < HALF {
             return None;
         }
         let n = f64::from(self.measured);
-        let mean = (self.measured > 0).then(|| self.sum.map(|s| (s / n) as f32));
+        let mean = (self.measured > 0).then(|| Mean {
+            times: self.sum.map(|ms| (ms / n) as f32),
+            unsent: (2 * self.split > self.measured).then(|| (self.unsent / f64::from(self.split)) as f32),
+        });
         *self = Window { since: Some(now), ..Window::default() };
         Some(mean)
     }
