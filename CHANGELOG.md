@@ -29,6 +29,19 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   `SHA256SUMS.txt` names it for the installed version and every file it leaves out is intact on this PC, and the whole
   archive in any other case (`COROQ_SMALL_UPDATES=0`). Launchers up to 1.3.0 always take the whole archive, so the first
   update to gain from it is the one that follows this version.
+- **Upscaling and frame generation:** DLSS 5 loads its model on a thread of its own: the pictures go on meanwhile, and
+  it takes over once it is whole (`COROQ_DLSS_NR_THREAD=0`). Where memory is calm, that is done in the loading or the
+  menu before the world (`COROQ_DLSS_NR_AHEAD=0`). Before, the picture stood still for 0.1 to 0.3 s each time. With
+  DLSS as the upscaler, a size chosen while playing still holds it: NVIDIA's runtime takes one call at a time.
+- **Upscaling and frame generation:** In Auto, DLSS 5 has its other sizes ready, loaded in a loading or a menu when
+  there is room for them, so that going from one to another is a swap. They are the first to go when memory gets short.
+  Another format of picture, or HDR turned on or off, no longer loads the model again.
+- **Memory and streaming:** A block of streamed textures left empty is held for the next one, for 10 seconds at most,
+  instead of being destroyed and made again on the game's own threads, 20 to 110 ms each time on a full card. It goes
+  back at once when the card is short (`COROQ_TEXTURE_HEAP_KEPT=0`).
+- **Memory and streaming:** PCs with more than 24 GB of memory: when Windows is nearly out of memory, the textures kept
+  in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
+  after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
 
 ### Fixed
 
@@ -36,6 +49,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
+- **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
+  coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
+  at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).
+- **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
+  a full card. The last one known stands in for it, or the size of the card.
 - **Game (controls):** The camera stayed without the mouse until the game restarted after an overlay that opened and closed
   in less than a second, or after one that took the mouse several times in a row. The mouse is now looked after for the
   whole session: it is taken back as soon as nobody holds it, and asked for less and less often from a program that keeps
