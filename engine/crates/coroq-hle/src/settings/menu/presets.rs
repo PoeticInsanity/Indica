@@ -66,7 +66,7 @@ fn machine(s: &State, now: &Fields) -> Machine {
     Machine {
         card: card::tier(),
         name,
-        gib: mib as f64 / 1024.,
+        gib: whole_gib(mib),
         lines: dlss::output_size()[1],
         generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
         traces: !matches!(standing(), Standing::BelowTier11(_)),
@@ -75,6 +75,10 @@ fn machine(s: &State, now: &Fields) -> Machine {
         latency: latency.map(|item| model::label(s, item)),
         recommended: now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default(),
     }
+}
+
+fn whole_gib(mib: u64) -> f64 {
+    ((mib + 512) >> 10) as f64
 }
 
 impl Machine {
@@ -828,6 +832,17 @@ mod tests {
         assert_eq!(textures(8., json!({ "texture_detail": 2 })), Some(json!(1)));
         assert_eq!(textures(6., json!({ "upscaler": "dlss" })), Some(json!(2)));
         assert_eq!(textures(16., json!({})), Some(json!(0)));
+    }
+
+    #[test]
+    fn the_memory_a_card_reports_counts_as_the_gigabytes_it_is_sold_with() {
+        let sold = [(6052, 6.), (7957, 8.), (8151, 8.), (10077, 10.), (12118, 12.), (12242, 12.), (16303, 16.), (32607, 32.)];
+        for (mib, gib) in sold {
+            assert_eq!(whole_gib(mib), gib, "{mib} MB");
+        }
+        let textures = |id: &str, mib: u64| picked(id, &Fields::new(), &pc(Tier::Amd, whole_gib(mib), 1440)).get("texture_detail").cloned();
+        assert_eq!([6052, 8151, 12118].map(|mib| textures("balanced", mib)), [2, 1, 0].map(|detail| Some(json!(detail))));
+        assert_eq!([8151, 10077].map(|mib| textures("quality", mib)), [1, 0].map(|detail| Some(json!(detail))));
     }
 
     #[test]

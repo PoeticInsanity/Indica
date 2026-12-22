@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
 
+### Fixed
+
+- **In-game menu:** The presets counted a card's memory in exact gigabytes, but a card sold with 8, 10 or 12 GB reports a
+  little less. On a card of 10 GB, the Quality preset was not the launcher's, so one of the two said that a setting had
+  been changed; without the launcher's own choices, the textures were those of the size below. F10 now rounds as the
+  launcher does.
+
 ## [1.3.1] - 2026-12-22
 
 DLSS 5 ready before play, and only where it fits; less work for the processor in dense streets; textures and sound that
