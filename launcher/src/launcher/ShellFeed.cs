@@ -281,7 +281,7 @@ internal sealed partial class Shell {
             FeedCheck(true,true);
             return false;
         }
-        if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Coroq " + feedReady + " is applied by the helper; the launcher closes and starts again");
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Coroq " + feedReady + " is applied by the helper; the launcher closes and starts again");
         try { UpdateFeed.StartHelper(store,tag); }
         catch (Exception e) {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is System.ComponentModel.Win32Exception)) throw;

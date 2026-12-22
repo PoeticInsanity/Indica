@@ -414,7 +414,7 @@ internal sealed partial class Shell : Window {
         if (card.Children.Count > 0) card.Children.Add(Separator());
         var tipped = action as FrameworkElement;
         if (tipped != null && tipped.ToolTip == null && !String.IsNullOrEmpty(detail) && !(tipped is Panel)) tipped.ToolTip = detail;
-        var dock = new DockPanel { Margin = new Thickness(0,12,0,12), LastChildFill = true, Tag = RowTag };
+        var dock = new DockPanel { Margin = new Thickness(0,12,0,12), LastChildFill = true };
         if (action != null) {
             var host = new Border { Child = action, Margin = new Thickness(20,0,0,0), VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(host,Dock.Right); dock.Children.Add(host);

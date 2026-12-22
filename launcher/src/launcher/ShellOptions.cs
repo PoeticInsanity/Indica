@@ -2,14 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -18,7 +14,6 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal const string RowTag = "row";
     Border Separator() { return new Border { Height = 1, Background = P("Edge"), Margin = new Thickness(0,2,0,2) }; }
 
     List<AudioOutput> audioOutputs;

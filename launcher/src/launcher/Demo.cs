@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -391,7 +390,7 @@ internal sealed partial class Shell {
     void CapturePages(string directory,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
-        var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none","settings-search-hdr",
+        var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none",
             "session","session-settings","journal","journal-error","session-console","crash-report","crash-freeze","crash-unsupported","error-toast","driver-toast"};
         shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
