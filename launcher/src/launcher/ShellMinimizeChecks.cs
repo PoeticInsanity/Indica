@@ -36,7 +36,7 @@ internal sealed partial class Shell {
                     Environment.SetEnvironmentVariable(MinimizeSwitch,value);
                     var shell = TestGameWindow(home);
                     try {
-                        shell.playing = true;
+                        shell.playing = true; shell.playGame = shell.prefs.library[0];
                         shell.QuietStart();
                         need(!shell.minimizeInGame && shell.quiet && !shell.WindowSeen,"legacy start");
                         shell.EndSessionView(false);
@@ -131,7 +131,8 @@ internal sealed partial class Shell {
         using (var alive = Process.GetCurrentProcess()) {
             shell.sessionChild = alive;
             var world = new JournalSession { Startup = "world" };
-            Action<bool> start = again => { shell.playing = true; shell.QuietStart(again); shell.QuietTick(world); };
+            Action play = delegate { shell.playing = true; shell.playGame = shell.prefs.library[0]; };
+            Action<bool> start = again => { play(); shell.QuietStart(again); shell.QuietTick(world); };
             try {
                 shell.prefs.stayOpenWhilePlaying = true;
                 start(false);
@@ -143,7 +144,7 @@ internal sealed partial class Shell {
                 need(shell.WindowSeen && !shell.quiet,"preparation");
                 shell.warmGame = null;
                 shell.EndSessionView(false);
-                shell.playing = true;
+                play();
                 shell.QuietStart();
                 shell.QuietTick(new JournalSession { Phase = "running" });
                 shell.QuietTick(new JournalSession { Startup = "world", EngineCode = 0 });
@@ -177,7 +178,7 @@ internal sealed partial class Shell {
                 start(false);
                 shell.EndSessionView(true);
                 need(shell.WindowSeen && !shell.quiet,"restart prompt");
-                shell.playing = true;
+                play();
                 shell.QuietStart();
                 shell.WindowState = WindowState.Minimized;
                 shell.WindowState = WindowState.Normal;
