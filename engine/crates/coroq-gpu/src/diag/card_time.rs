@@ -4,7 +4,7 @@
 use crate::host::HostList;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_READBACK, D3D12_QUERY_HEAP_DESC,
@@ -154,6 +154,7 @@ struct TimingMark {
     scope: Option<&'static str>,
     name: Cow<'static, str>,
     pass: Option<&'static str>,
+    calls: u32,
 }
 
 impl TimingMark {
@@ -173,9 +174,19 @@ struct TimingRecord {
 
 unsafe impl Send for TimingRecord {}
 
+impl TimingRecord {
+    fn end_calls(&mut self, zones: &ListTiming) {
+        let calls = zones.calls.swap(0, Ordering::Relaxed);
+        if let Some(last) = self.marks.last_mut() {
+            last.calls = calls;
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct ListTiming {
     key: AtomicU64,
+    calls: AtomicU32,
     within: AtomicBool,
     marks: Mutex<TimingRecord>,
 }
@@ -190,6 +201,7 @@ impl ListTiming {
             return;
         }
         self.key.store(0, Ordering::Relaxed);
+        self.calls.store(0, Ordering::Relaxed);
         self.within.store(false, Ordering::Relaxed);
         let mut m = self.marks();
         m.marks.clear();
@@ -294,6 +306,19 @@ pub(crate) fn mark_pass(
     name: impl FnOnce() -> Cow<'static, str>,
     targets_name: impl FnOnce() -> Cow<'static, str>,
 ) {
+    open_pass(list, pipeline, targets, compute, name, targets_name);
+    list.zones.calls.fetch_add(1, Ordering::Relaxed);
+}
+
+#[inline(always)]
+fn open_pass(
+    list: &HostList,
+    pipeline: u64,
+    targets: u64,
+    compute: bool,
+    name: impl FnOnce() -> Cow<'static, str>,
+    targets_name: impl FnOnce() -> Cow<'static, str>,
+) {
     if list.zones.joins_the_work_before() {
         return;
     }
@@ -364,7 +389,8 @@ fn record_mark(
     if let Some(stamps) = &m.stamps {
         unsafe { list.EndQuery(&stamps.heap, D3D12_QUERY_TYPE_TIMESTAMP, at) };
     }
-    m.marks.push(TimingMark { scope, name, pass });
+    m.end_calls(zones);
+    m.marks.push(TimingMark { scope, name, pass, calls: 0 });
 }
 
 pub(crate) fn close(list: &HostList) {
@@ -380,6 +406,7 @@ fn resolve_list_stamps(list: &ID3D12GraphicsCommandList, zones: &ListTiming) {
     if !m.on || count == 0 {
         return;
     }
+    m.end_calls(zones);
     let Some(stamps) = &m.stamps else {
         return;
     };
@@ -400,7 +427,7 @@ const PROBE_EVERY: u64 = 8;
 
 static CLOSES_SEEN: AtomicU64 = AtomicU64::new(0);
 
-static RESOLVE_COSTS: [Mutex<Sum>; 2] = [const { Mutex::new(Sum { stretches: 0, ticks: 0, longest: 0 }) }; 2];
+static RESOLVE_COSTS: [Mutex<Sum>; 2] = [const { Mutex::new(Sum { stretches: 0, ticks: 0, longest: 0, calls: 0 }) }; 2];
 
 pub(crate) struct EngineListTiming {
     list: usize,
@@ -666,6 +693,7 @@ struct Sum {
     stretches: u64,
     ticks: u64,
     longest: u64,
+    calls: u64,
 }
 
 static KIND_SUMS: [Mutex<Option<std::collections::HashMap<String, Sum>>>; 2] = [const { Mutex::new(None) }; 2];
@@ -717,6 +745,7 @@ fn profiled(queue: usize, marks: &[TimingMark], t: &[u64]) {
         s.stretches += 1;
         s.ticks += ticks;
         s.longest = s.longest.max(ticks);
+        s.calls += u64::from(mark.calls);
     }
 }
 
@@ -740,8 +769,15 @@ pub(crate) fn profile_report() {
     struct Total {
         ms: f64,
         stretches: f64,
+        calls: f64,
         longest: f64,
         pipelines: HashMap<String, f64>,
+    }
+    impl Total {
+        fn add(&mut self, ms: f64, (stretches, calls): (f64, f64), longest: f64) {
+            (self.ms, self.stretches, self.calls) = (self.ms + ms, self.stretches + stretches, self.calls + calls);
+            self.longest = self.longest.max(longest);
+        }
     }
     let mut passes: HashMap<String, Total> = HashMap::new();
     let mut pipelines: HashMap<String, Total> = HashMap::new();
@@ -774,17 +810,17 @@ pub(crate) fn profile_report() {
         for (name, by_pass) in sums {
             let pipeline = format!("{name}{tag}");
             for ((scope, pass), s) in by_pass {
-                let (m, n, longest) = (ms(s.ticks) / frames, s.stretches as f64 / frames, ms(s.longest));
+                let (m, longest) = (ms(s.ticks) / frames, ms(s.longest));
+                let n = (s.stretches as f64 / frames, s.calls as f64 / frames);
                 *total += m;
-                table.add(scope, &name, pass, tag, (m, n));
+                table.add(scope, &name, pass, tag, m, n);
                 let by_pipeline = pass != Some(name.as_str());
                 if by_pipeline {
-                    let p = pipelines.entry(pipeline.clone()).or_default();
-                    (p.ms, p.stretches, p.longest) = (p.ms + m, p.stretches + n, p.longest.max(longest));
+                    pipelines.entry(pipeline.clone()).or_default().add(m, n, longest);
                 }
                 let label = format!("{} / {}{tag}", scope.unwrap_or("no phase named"), pass.unwrap_or(name.as_str()));
                 let p = passes.entry(label).or_default();
-                (p.ms, p.stretches, p.longest) = (p.ms + m, p.stretches + n, p.longest.max(longest));
+                p.add(m, n, longest);
                 if by_pipeline {
                     *p.pipelines.entry(pipeline.clone()).or_default() += m;
                 }
@@ -812,9 +848,9 @@ pub(crate) fn profile_report() {
             let inside: Vec<String> =
                 inside.into_iter().take(PROFILE_IN_PASS).map(|(name, ms)| format!("{ms:.3} {name}")).collect();
             if inside.is_empty() {
-                format!("{:.3} ms ({:.1}) {label}", t.ms, t.stretches)
+                format!("{:.3} ms ({:.1}, {:.1}) {label}", t.ms, t.stretches, t.calls)
             } else {
-                format!("{:.3} ms ({:.1}) {label} < {} >", t.ms, t.stretches, inside.join(" ; "))
+                format!("{:.3} ms ({:.1}, {:.1}) {label} < {} >", t.ms, t.stretches, t.calls, inside.join(" ; "))
             }
         })
         .collect();
@@ -822,7 +858,8 @@ pub(crate) fn profile_report() {
         "the card's time by pass (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: \
          graphics queue {:.2} ms, compute queue {:.2} ms in marked stretches, {full:.1} marks not taken (list full); \
          the heaviest {} of {count} passes (the title's phase / the draws' targets, the dispatches or the layer's \
-         work) as ms a frame (stretches a frame), each with its heaviest pipelines < ms a frame and programs > => {}",
+         work) as ms a frame (stretches a frame, draws and dispatches in them), each with its heaviest pipelines < ms a \
+         frame and programs > => {}",
         queues[0],
         queues[1],
         entries.len(),
@@ -831,12 +868,13 @@ pub(crate) fn profile_report() {
     let (top, count) = heaviest(pipelines, PROFILE_PIPELINES);
     let entries: Vec<String> = top
         .into_iter()
-        .map(|(name, t)| format!("{:.3} ms ({:.1}, {:.3}) {name}", t.ms, t.stretches, t.longest))
+        .map(|(name, t)| format!("{:.3} ms ({:.1}, {:.1}, {:.3}) {name}", t.ms, t.stretches, t.calls, t.longest))
         .collect();
     tracing::info!(
         "the card's time by pipeline (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc \
          {qpc}: the heaviest {} of {count} (draws by their pipeline's programs, dispatches by their program, the \
-         layer's work by name) as ms a frame (stretches a frame, the longest stretch in ms) => {}",
+         layer's work by name) as ms a frame (stretches a frame, draws and dispatches in them, the longest stretch in ms) \
+         => {}",
         entries.len(),
         entries.join(" | ")
     );
@@ -848,7 +886,8 @@ pub(crate) fn profile_report() {
     );
     tracing::info!(
         "the card's time by family (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: the file \
-         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame) => {}",
+         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame, draws \
+         and dispatches in them) => {}",
         table.families()
     );
     if by_barriers() {

@@ -17,11 +17,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
 - **Engine and performance:** The measure of the card's work (`COROQ_GPU_PROFILE`) also gives it by the title's phase and
-  by family of passes, the title's copies, clears and resolves apart, and the time between two lists. A third way,
-  `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between two passes, and how long the
-  work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the log says how long the graphics and the compute
-  queues ran at once, and gives the card's frequencies, power and temperature, which `COROQ_CARD_MHZ=1` gives alone.
-  Nothing of it runs without these switches.
+  by family of passes, with the draws and dispatches of each, the title's copies, clears and resolves apart, and the time
+  between two lists. A third way, `COROQ_GPU_PROFILE=barriers`, marks only the barriers: how long the card stands between
+  two passes, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the log says how long
+  the graphics and the compute queues ran at once, and gives the card's frequencies, power and temperature, which
+  `COROQ_CARD_MHZ=1` gives alone. Nothing of it runs without these switches.
 
 ### Changed
 
