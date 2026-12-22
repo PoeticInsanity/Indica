@@ -24,6 +24,7 @@ use super::mark;
 use super::text::Language;
 use crate::overlay::design::fonts::{self as design_fonts, Embedded};
 use crate::overlay::design::{self, Tone, tokens};
+use crate::overlay::menu::chinese_family;
 
 const FORMAT: DXGI_FORMAT = DXGI_FORMAT_B8G8R8A8_UNORM;
 const RADIUS: f32 = tokens::shape::scale::R4;
@@ -232,7 +233,7 @@ fn text_format(
     }
 }
 
-fn fonts(plain: bool) -> Result<Fonts> {
+fn fonts(chinese: bool) -> Result<Fonts> {
     unsafe {
         let dwrite: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
         let embedded = Embedded::new(&dwrite)
@@ -252,10 +253,10 @@ fn fonts(plain: bool) -> Result<Fonts> {
                 Logotype::new(&dwrite, display, None, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_STRETCH_NORMAL)?
             }
         };
-        let system = font_family(&dwrite, &[w!("Segoe UI Variable Text"), w!("Segoe UI")]);
-        let (words, words_ref) = match ours_ref {
-            Some(_) if !plain => (PCWSTR(text_name.as_ptr()), ours_ref),
-            _ => (system, None),
+        let (words, words_ref) = match (chinese.then(chinese_family).flatten(), ours_ref) {
+            (Some(family), _) => (family, None),
+            (None, Some(_)) => (PCWSTR(text_name.as_ptr()), ours_ref),
+            (None, None) => (font_family(&dwrite, &[w!("Segoe UI Variable Text"), w!("Segoe UI")]), None),
         };
         Ok(Fonts {
             stage: text_format(&dwrite, words, words_ref, DWRITE_FONT_WEIGHT_MEDIUM, 13.5, DWRITE_TEXT_ALIGNMENT_LEADING)?,
@@ -302,7 +303,7 @@ fn radial(dc: &ID2D1DeviceContext, at: (f32, f32), radius: (f32, f32), stops: &[
 }
 
 impl Painter {
-    fn new(dxgi: &IDXGIDevice, plain: bool) -> Result<Painter> {
+    fn new(dxgi: &IDXGIDevice, chinese: bool) -> Result<Painter> {
         unsafe {
             let factory: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let d2d = crate::diag::start_memory::watch(
@@ -312,7 +313,7 @@ impl Painter {
             )?
             .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             let brush = d2d.CreateSolidColorBrush(&color(design::pal().ink, 1.0), None)?;
-            Ok(Painter { d2d, brush, fonts: fonts(plain)?, look: None })
+            Ok(Painter { d2d, brush, fonts: fonts(chinese)?, look: None })
         }
     }
 
@@ -483,12 +484,12 @@ impl Painter {
 }
 
 impl Renderer {
-    pub fn new(hwnd: HWND, width: u32, height: u32, dpi: f32, warp: bool, plain: bool) -> Result<Self> {
+    pub fn new(hwnd: HWND, width: u32, height: u32, dpi: f32, warp: bool, chinese: bool) -> Result<Self> {
         let (device, context) = device(warp)?;
         unsafe {
             let dxgi: IDXGIDevice = device.cast()?;
             let adapter = adapter_name(&dxgi)?;
-            let painter = Painter::new(&dxgi, plain)?;
+            let painter = Painter::new(&dxgi, chinese)?;
             let factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
             let desc = DXGI_SWAP_CHAIN_DESC1 {
                 Width: width,
@@ -565,12 +566,12 @@ pub fn describe(r: &Renderer) -> String {
 }
 
 #[cfg(feature = "overlay-shot")]
-pub fn shot(width: u32, height: u32, dpi: f32, plain: bool, what: &What) -> Result<(String, Vec<u8>)> {
+pub fn shot(width: u32, height: u32, dpi: f32, chinese: bool, what: &What) -> Result<(String, Vec<u8>)> {
     let (device, _context) = device(true)?;
     unsafe {
         let dxgi: IDXGIDevice = device.cast()?;
         let adapter = adapter_name(&dxgi)?;
-        let mut painter = Painter::new(&dxgi, plain)?;
+        let mut painter = Painter::new(&dxgi, chinese)?;
         let size = D2D_SIZE_U { width, height };
         let target = painter.d2d.CreateBitmap(size, None, 0, &properties(dpi, D2D1_BITMAP_OPTIONS_TARGET))?;
         painter.paint(&target, width, height, dpi, what)?;

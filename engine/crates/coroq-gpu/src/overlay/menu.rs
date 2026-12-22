@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(super) mod font;
-pub use font::chinese_available;
+pub use font::{chinese_available, chinese_family};
 pub(super) mod icon;
 mod limiter;
 pub(super) mod lucide;

@@ -57,8 +57,12 @@ pub fn chinese_available() -> bool {
     select().is_some()
 }
 
+pub fn chinese_family() -> Option<PCWSTR> {
+    select().map(|at| FAMILIES[at])
+}
+
 pub(super) fn face(collection: &IDWriteFontCollection) -> Option<IDWriteFontFace> {
-    let (family, _) = family(collection, &[FAMILIES[select()?]])?;
+    let (family, _) = family(collection, &[chinese_family()?])?;
     system_face(&family, 400).ok()
 }
 

@@ -137,12 +137,12 @@ pub(crate) fn shot(stage: &str, language: &str, scale: f32, at: f32) -> std::res
         other => return Err(format!("unknown stage `{other}`; the stages are starting, shaders, loading, driver-cache")),
     };
     let language = text::Language::from_tag(language);
-    let plain = matches!(language, text::Language::ZhCn);
+    let chinese = matches!(language, text::Language::ZhCn);
     let [width, height] = lockup::CARD.map(|side| (side * scale).round() as u32);
     let preparing = stage == Stage::Shaders;
     let left = if preparing { language.left(Duration::from_secs(48)) } else { String::new() };
     let what = gpu::What { t: at, still: false, stage, done: preparing.then_some(0.46), left: &left, language };
-    let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, plain, &what).map_err(|e| e.to_string())?;
+    let (adapter, pixels) = gpu::shot(width, height, 96.0 * scale, chinese, &what).map_err(|e| e.to_string())?;
     Ok((adapter, width, height, pixels))
 }
 
@@ -309,8 +309,8 @@ fn run() -> Result<()> {
     let hwnd = window.0;
     let warp = std::env::var_os("COROQ_SPLASH_WARP").is_some_and(|v| v == "1");
     let language = text::Language::user();
-    let plain = matches!(language, text::Language::ZhCn);
-    let mut renderer = gpu::Renderer::new(hwnd, width as u32, height as u32, dpi as f32, warp, plain)?;
+    let chinese = matches!(language, text::Language::ZhCn);
+    let mut renderer = gpu::Renderer::new(hwnd, width as u32, height as u32, dpi as f32, warp, chinese)?;
     let interval = sync_interval();
     let still = still();
     tracing::info!(

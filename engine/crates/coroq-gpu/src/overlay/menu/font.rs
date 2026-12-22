@@ -8,7 +8,7 @@ use crate::overlay::design::fonts::{Embedded, File};
 use crate::presentation::window::Script;
 
 mod chinese;
-pub use chinese::chinese_available;
+pub use chinese::{chinese_available, chinese_family};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
