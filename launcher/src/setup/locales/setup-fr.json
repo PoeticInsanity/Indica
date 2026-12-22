@@ -16,7 +16,7 @@
   "confirmCancelUpdate": "Annuler la mise à jour ? La version précédente restera installée.",
   "cancelledUpdate": "Mise à jour annulée",
   "keptVersion": "La version précédente est toujours installée",
-  "failOtherCopy": "Fermez l’autre copie de Coroq depuis sa fenêtre ou son icône près de l’horloge, puis cliquez sur « Réessayer »",
+  "failOtherCopy": "Fermez l’autre copie de Coroq depuis sa fenêtre ou son icône près de l’horloge, puis cliquez sur « Réessayer »",
   "failTarget": "Vérifiez le dossier et choisissez une seule installation, personnelle ou commune",
   "noGame": "Coroq ne contient aucun jeu. Il ne lance qu’un jeu que vous possédez, installé depuis votre propre copie légale.",
   "updateLine": "La version {1} remplace la {0} dans le même dossier. Vos paramètres et sauvegardes sont gardés.",
@@ -96,6 +96,6 @@
   "runningLine": "Coroq tourne encore depuis cette installation. L’installation peut le fermer, puis désinstaller : une partie en cours s’arrête sans sauvegarder.",
   "closeAndUninstall": "Fermer Coroq et désinstaller",
   "lockedAtRestart": "Ces fichiers seront supprimés au prochain redémarrage de Windows :",
-  "failInUse": "Fermez Coroq depuis sa fenêtre ou son icône près de l’horloge, puis cliquez sur « Réessayer »",
+  "failInUse": "Fermez Coroq depuis sa fenêtre ou son icône près de l’horloge, puis cliquez sur « Réessayer »",
   "ok": "OK"
 }

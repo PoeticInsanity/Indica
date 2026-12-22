@@ -191,7 +191,7 @@
   "menu.keys.exported": "Touches exportées",
   "menu.keys.imported": "Touches importées",
   "menu.keys.import.refused": "Pas un fichier de touches",
-  "menu.keys.import.ask": "Remplacer vos touches et vos paramètres de souris et de manette par ceux de {0} ({1} valeurs) ?",
+  "menu.keys.import.ask": "Remplacer vos touches et vos paramètres de souris et de manette par ceux de {0} ({1} valeurs) ?",
   "menu.keys.import.yes": "Remplacer",
   "menu.keys.layout": "Disposition des touches",
   "menu.keys.layout.classic": "Classique",

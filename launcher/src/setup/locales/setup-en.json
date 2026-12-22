@@ -52,7 +52,7 @@
   "step_uninstall": "Removing the files",
   "stepPrepare": "Preparing the installation…",
   "copyDetail": "{0} of {1} files",
-  "runtimeDetail": "Windows may ask for permission to install Microsoft's runtime",
+  "runtimeDetail": "Windows may ask for permission to install Microsoft’s runtime",
   "stepFinish": "Creating the shortcuts…",
   "uninstallStep": "Removing Coroq…",
   "uninstallDetail": "{0} of {1} files",
@@ -95,7 +95,7 @@
   "runningTitle": "Coroq is open",
   "runningLine": "Coroq is still running from this installation. Setup can close it, then uninstall: a game in progress stops without saving.",
   "closeAndUninstall": "Close Coroq and uninstall",
-  "lockedAtRestart": "These files will be removed at Windows' next restart:",
+  "lockedAtRestart": "These files will be removed at Windows’ next restart:",
   "failInUse": "Close Coroq from its window or its icon next to the clock, then click “Try again”",
   "ok": "OK"
 }
