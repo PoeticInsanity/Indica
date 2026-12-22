@@ -57,19 +57,17 @@ internal static class GuidesChecks {
                     links++;
                 }
             }
-        Need(File.Exists(Path.Combine(Path.GetDirectoryName(docs),Guides.ReleaseNotes)),"RELEASE_NOTES.md beside docs");
+        Need(File.Exists(Path.Combine(Path.GetDirectoryName(docs),"RELEASE_NOTES.md")),"RELEASE_NOTES.md beside docs");
 
         string package = Path.Combine(home,"guides-package"), inside = Path.Combine(package,"docs");
         Directory.CreateDirectory(inside);
-        Need(Guides.Find(package,"troubleshooting","en") == null && Guides.Notes(package) == null,"none in an empty package");
+        Need(Guides.Find(package,"troubleshooting","en") == null,"none in an empty package");
         File.WriteAllText(Path.Combine(inside,"troubleshooting.md"),"# Troubleshooting\n");
         Need(Guides.Find(package,"troubleshooting","fr") == Path.Combine(inside,"troubleshooting.md"),"English when the French is missing");
         File.WriteAllText(Path.Combine(inside,"troubleshooting.fr.md"),"# Dépannage\n");
         Need(Guides.Find(package,"troubleshooting","fr") == Path.Combine(inside,"troubleshooting.fr.md") && Guides.Find(package,"troubleshooting","de") == Path.Combine(inside,"troubleshooting.md"),
             "French in French, English otherwise");
-        File.WriteAllText(Path.Combine(package,Guides.ReleaseNotes),"# Release notes\n");
-        Need(Guides.Notes(package) == Path.Combine(package,Guides.ReleaseNotes),"the release notes of the package");
-        Need(Guides.Find(@"docs","troubleshooting","en") == null && Guides.Notes("") == null && Guides.Notes(null) == null,"no guide outside a full path");
+        Need(Guides.Find(@"docs","troubleshooting","en") == null,"no guide outside a full path");
 
         var en = new Locale("en","en");
         foreach (string code in Locale.Codes) {
@@ -123,7 +121,6 @@ internal sealed partial class Shell {
                 var guides = named(bar,shell.T("modsGuide"));
                 need(guides.Count == 1,code + ": the mods guide, one button (" + guides.Count + ")");
                 opens(guides[0],@"docs\mods.md","the mods guide");
-                opens(shell.NotesButton(shell.T("whatsNew"),"Button"),Guides.ReleaseNotes,"What's new");
                 var help = shell.HelpPage();
                 foreach (var guide in HelpGuides) {
                     var line = named(help,shell.T(guide[0]));

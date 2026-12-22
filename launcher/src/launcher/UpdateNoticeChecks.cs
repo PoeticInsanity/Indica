@@ -40,6 +40,8 @@ internal sealed partial class Shell {
                 shell.ShowWhatsNew(false);
                 need(card(shell) == null && toast(shell).Contains(shell.T("updatedTitle",Product.Version)) && toast(shell).Contains(line) && !toast(shell).Contains(shell.T("updatedBody")),code + ": What's new turned off, one toast: " + toast(shell));
                 need(shell.toastHost.Children.Count == 1,code + ": " + shell.toastHost.Children.Count + " toasts");
+                Push(Logical(shell.toastHost).OfType<Button>().Single(b => NameOf(b) == shell.T("news")));
+                need(shell.page == "news",code + ": the toast's button opens " + shell.page);
             }
 
             var plain = start("en","1.0.0");

@@ -11,9 +11,6 @@ internal sealed partial class Shell {
     Button DocsButton(string topic,string caption = null,string style = "Ghost") {
         return GuideButton(GuidePath(topic),caption ?? T("docsGuide"),style);
     }
-    Button NotesButton(string caption,string style) {
-        return GuideButton(demo ? Guides.ReleaseNotes : Guides.Notes(Product.Base),caption,style);
-    }
     Button GuideButton(string path,string caption,string style) {
         if (path == null) return null;
         var button = Btn(caption,delegate { OpenGuide(path); },style,Icons.Of("file-text"));

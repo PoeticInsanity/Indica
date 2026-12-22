@@ -31,6 +31,7 @@ internal sealed partial class Shell {
                     if (feedPaint != null) feedPaint();
                 }),T("updateChannelHint." + channel));
         }
+        SettingLine(list,T("whatsNewShow"),Switch(T("whatsNewShow"),!prefs.whatsNewOff,true,on => { prefs.whatsNewOff = !on; Persist(); }));
         KeptRow(list);
     }
 
