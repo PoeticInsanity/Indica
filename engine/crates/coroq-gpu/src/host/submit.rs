@@ -132,6 +132,13 @@ fn sweep_settle() -> bool {
     })
 }
 
+static LAST_SWEEP_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn sweep_now() {
+    sweep();
+    LAST_SWEEP_MS.store(now_ms(), Ordering::Relaxed);
+}
+
 fn sweep() {
     tick();
     crate::submission::descriptor::stage::sweep();
@@ -343,6 +350,7 @@ impl Host {
             return None;
         };
         super::mesh_lifetime::submitted(self, &sent, &lists, &order);
+        let sweep_after = sent.sweep_after;
         if let Some(seen) = seen {
             seen.queue = sent.queue;
             seen.fence = sent.fence;
@@ -408,6 +416,10 @@ impl Host {
             relay_wait(WHY_MOST, |line| line.lists < LATE_MOST);
         } else {
             LINE_MOVED.notify_one();
+        }
+        if sweep_after {
+            crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Sweep);
+            sweep_now();
         }
         Some(submitted)
     }
@@ -771,16 +783,13 @@ impl Host {
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Sweep);
         tick();
         let behind = late && flying();
-        static LAST_SWEEP_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        if !behind {
-            sweep();
-            LAST_SWEEP_MS.store(now_ms(), Ordering::Relaxed);
-        } else if !sweep_settle() {
-            if now_ms() > LAST_SWEEP_MS.load(Ordering::Relaxed) + 1000 {
-                sweep();
-                LAST_SWEEP_MS.store(now_ms(), Ordering::Relaxed);
-            }
-        } else if now_ms() > LAST_SWEEP_MS.load(Ordering::Relaxed) + SWEEP_SETTLE_MS {
+        let drains = behind && sweep_settle();
+        let every = if drains { SWEEP_SETTLE_MS } else { 1000 };
+        let due = !behind || now_ms() > LAST_SWEEP_MS.load(Ordering::Relaxed) + every;
+        let sweep_after = due && late && !drains && !own;
+        if due && !late {
+            sweep_now();
+        } else if due && drains {
             early::waited();
             let waiting = std::time::Instant::now();
             self.settle(&mut submitted, WHY_SYNC);
@@ -790,8 +799,7 @@ impl Host {
                 READ_SETTLES[6].fetch_add(1, Ordering::Relaxed);
                 READ_SETTLES[7].fetch_add(waiting.elapsed().as_micros() as u64, Ordering::Relaxed);
             }
-            sweep();
-            LAST_SWEEP_MS.store(now_ms(), Ordering::Relaxed);
+            sweep_now();
         }
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Begin);
         let behind = late && flying();
@@ -1244,6 +1252,7 @@ impl Host {
                 touch,
                 layers: crate::diag::card_time::take_engine_lists(runs.len(), queue),
                 sent_at: crate::diag::card_time::take_send_record(),
+                sweep_after,
             };
             working(was_working);
             return Some((submitted, sent));

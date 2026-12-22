@@ -122,6 +122,7 @@ pub(super) struct Sent {
     pub(super) touch: Option<Box<Touch>>,
     pub(super) layers: Vec<crate::diag::card_time::EngineListTiming>,
     pub(super) sent_at: crate::diag::card_time::SendRecord,
+    pub(super) sweep_after: bool,
 }
 
 pub(super) struct Flight {
