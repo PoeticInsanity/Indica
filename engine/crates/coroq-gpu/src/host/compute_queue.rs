@@ -39,7 +39,7 @@ fn recent_compute(frame: u64, last: u64) -> bool {
     frame.checked_sub(last).is_some_and(|age| age <= 4)
 }
 
-pub(super) fn in_use() -> bool {
+pub(crate) fn in_use() -> bool {
     asynchronous() || recent_compute(crate::submission::frame::current(), LAST_COMPUTE_FRAME.load(Ordering::Relaxed))
 }
 

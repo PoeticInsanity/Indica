@@ -419,13 +419,14 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
     };
     let Some(host) = crate::host::host() else { return false };
     let frame = crate::submission::frame::current();
-    let in_order = !crate::host::compute_queue::enabled();
+    let in_order = !(crate::host::compute_queue::enabled() || crate::host::compute_queue::in_use());
+    let places = if in_order { ALONE + 1 } else { RING };
     let (slot, retired) = {
         let mut rings = RINGS.lock().unwrap_or_else(|e| e.into_inner());
         let mut retired = Vec::new();
-        if rings.as_ref().is_none_or(|r| r.size != active) {
+        if rings.as_ref().is_none_or(|r| r.size != active || r.slots.len() < places) {
             let made: Option<Vec<Slot>> =
-                (0..RING).map(|_| texture(&host.device, active).map(|texture| Slot { texture, lease: Arc::new(()) })).collect();
+                (0..places).map(|_| texture(&host.device, active).map(|texture| Slot { texture, lease: Arc::new(()) })).collect();
             let Some(slots) = made else { return false };
             RINGS_LIVE.store(true, Relaxed);
             if let Some(old) = rings.replace(Ring { size: active, slots, next: 0, newest: None, in_order }) {
