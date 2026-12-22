@@ -18,13 +18,13 @@ internal sealed class Palette {
         Dark = dark;
         foreach (var pair in Tokens.Map("color." + (dark ? "dark" : "light")))
             colors[Char.ToUpperInvariant(pair.Key[0]) + pair.Key.Substring(1)] = Tokens.Color((string)((Dictionary<string,object>)pair.Value)["value"]);
-        colors["Panel"] = colors["Raised"];
+        colors["Panel"] = colors["Raised"]; colors["Track"] = colors["Edge"];
         if (Materials.Contrast) Contrast(Materials.Scheme);
         colors["Shade"] = colors["Veil"];
     }
     static readonly string[] Grounds = {"Base","Rail","Surface","Glass","Raised","Panel","Deep","Field","Window","Page","Sheet","Pane","Work","Hollow","Thumb","ThumbTop","Scrim","GlassButton",
         "AccentSoft","TealSoft","AmberSoft","DangerSoft","OkSoft","InfoSoft","Shadow"};
-    static readonly string[] Lit = {"Hover","NavOn","RowOn","RowHover","Selection"};
+    static readonly string[] Lit = {"Hover","NavOn","RowOn","RowHover","Selection","Track"};
     void Contrast(Color[] scheme) {
         Color ground = scheme[0], ink = scheme[1];
         Func<byte,byte,byte> mix = (a,b) => (byte)(a + (b - a) * 0.2);

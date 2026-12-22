@@ -1047,7 +1047,7 @@ internal sealed partial class Shell : Window {
     }
     FrameworkElement Progress(double fraction,out ScaleTransform fill,double height = 4,Thickness margin = default(Thickness)) {
         var track = Theme.ClipRound(new Grid { Height = height, Margin = margin },"bar");
-        track.Children.Add(new Border { Background = P("Edge") });
+        track.Children.Add(new Border { Background = P("Track") });
         var bar = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(1,0) };
         bar.GradientStops.Add(new GradientStop(pal["Copper"],0)); bar.GradientStops.Add(new GradientStop(pal["AccentLine"],1));
         fill = new ScaleTransform(0,1);
