@@ -6,14 +6,14 @@ Ajouter des mods et des script hooks à un jeu, choisir leur ordre, et comprendr
 
 **Sur cette page :** [En bref](#en-bref) · [1. Installer un mod](#1-installer-un-mod) · [2. L'onglet Mods](#2-longlet-mods) · [3. Script hooks : `coroq_on_title_mapped`](#3-script-hooks--coroq_on_title_mapped) · [4. Journaux, et un mod qui plante](#4-journaux-et-un-mod-qui-plante) · [5. Mods connus pour poser problème](#5-mods-connus-pour-poser-problème) · [6. Aide-mémoire pour les agents](#6-aide-mémoire-pour-les-agents)
 
-Pour les joueurs, les auteurs de mods et leurs agents. Coroq 0.3.1-test.31 et suivants. Version anglaise : `mods.md`.
+Pour les joueurs, les auteurs de mods et leurs agents. Version anglaise : `mods.md`.
 
 ## En bref
 
 - **Mod** : une DLL copiée dans le dossier des mods et chargée avant le jeu.
 - **Script hook** : une DLL gardée dans son propre dossier, qui reçoit le jeu avant son premier code, comme un chargeur d'`.asi`.
 - **Les fichiers `.asi`** sont des scripts : Coroq ne les charge pas lui-même. Ajoutez leur chargeur comme script hook et mettez les `.asi` dans le dossier de ce chargeur.
-- Rien n'est activé par défaut.
+- Seuls les fichiers que vous ajoutez se chargent ; chacun a son interrupteur.
 - Coroq ne modifie jamais les fichiers du jeu. Ne mettez pas de DLL dans le dossier du jeu.
 
 > [!WARNING]
@@ -28,32 +28,32 @@ Pour les joueurs, les auteurs de mods et leurs agents. Coroq 0.3.1-test.31 et su
 | Mods | `%LOCALAPPDATA%\Coroq\mods` |
 | Mods retirés | `%LOCALAPPDATA%\Coroq\mods\removed` |
 | Script hooks | là où vous les gardez : n'importe quel dossier de ce PC, par chemin absolu (pas un chemin réseau) |
-| Listes et ordre | `%APPDATA%\Coroq\settings` (`mods`, `scriptHooks` ; par jeu : `ownMods`, `mods`, `scriptHooks`) |
+| Listes et ordre | `%APPDATA%\Coroq\settings` (`mods`, `scriptHooks`, `scriptHooksOff` ; par jeu : `ownMods` et les trois mêmes) |
 | Journaux et rapports de plantage | `%APPDATA%\Coroq` |
 
 ### Un mod
 
-1. Ouvrez la page du jeu (sa vignette dans la bibliothèque, ou son nom dans la barre latérale), puis son onglet **Mods**, après **Outils**.
-2. Cliquez sur **Ajouter un mod…**, ou déposez les fichiers `.dll` sur l'onglet. Ils sont copiés dans le dossier des mods, désactivés.
-3. Activez le mod. Les mods actifs se chargent dans l'ordre affiché (01, 02…) : glissez une ligne ou utilisez les flèches pour le changer.
-4. Lancez le jeu. Après la partie, la ligne indique **Chargé** ou **Refusé** avec la raison.
+1. Ouvrez la page du jeu (sa vignette dans la bibliothèque, ou son nom dans la barre latérale), puis son onglet **Mods**.
+2. Cliquez sur **Ajouter un mod…**, ou déposez les fichiers `.dll` sur l'onglet. Ils sont copiés dans le dossier des mods et activés.
+3. Les mods actifs se chargent dans l'ordre affiché. Pour le changer, glissez une ligne, ou utilisez **Monter** et **Descendre** dans son menu (Alt+Haut, Alt+Bas au clavier).
+4. Lancez le jeu. Quand un mod ne s'est pas chargé, sa ligne dit pourquoi après la partie.
 
-Vous pouvez aussi copier vous-même une `.dll` dans le dossier des mods (**Ouvrir le dossier des mods**), puis cliquer sur **Actualiser**.
+Vous pouvez aussi copier vous-même une `.dll` dans le dossier des mods (**Dossier** l'ouvre) : l'onglet suit le dossier de lui-même, et le nouveau fichier reste désactivé jusqu'à ce que vous l'activiez.
 
 ### Un script hook
 
 1. Gardez le hook et ses fichiers dans un dossier à lui, par exemple `D:\Mods\mon-hook\`. Laissez-le là : Coroq l'utilise sur place.
-2. Cliquez sur **Ajouter un script hook…** et choisissez sa `.dll`. Les script hooks se chargent après les mods, dans l'ordre affiché.
-3. Retirer un script hook de la liste ne fait que l'ôter de la liste : ses fichiers restent où ils sont.
+2. Cliquez sur **Ajouter un mod…** et choisissez sa `.dll`. Coroq lit le fichier, y voit `coroq_on_title_mapped` et marque la ligne **Script hook**. Les script hooks se chargent après les mods, dans l'ordre affiché.
+3. Retirer un script hook ne fait que l'ôter de la liste : ses fichiers restent où ils sont.
 
 > [!IMPORTANT]
-> Un script hook doit exporter `coroq_on_title_mapped` ([section 3](#3-script-hooks--coroq_on_title_mapped)). Une DLL sans cette fonction est refusée comme script hook : ajoutez-la plutôt comme mod.
+> Un script hook doit exporter `coroq_on_title_mapped` ([section 3](#3-script-hooks--coroq_on_title_mapped)). Une DLL sans cette fonction est ajoutée comme mod.
 
 ### Les scripts `.asi`
 
 Un fichier `.asi` est une DLL destinée à un chargeur d'`.asi`. Coroq n'a pas de chargeur d'`.asi` à lui :
 
-1. Ajoutez le chargeur (par exemple un cœur ScriptHook, `shvi_core.dll`) comme script hook.
+1. Ajoutez le chargeur (par exemple un cœur ScriptHook, `shvi_core.dll`) : c'est un script hook.
 2. Mettez les `.asi` là où ce chargeur les lit (pour ScriptHook : son dossier `plugins\`, à côté de lui).
 3. Le chargeur écrit son propre journal à côté de lui (ScriptHook : `shvi.log`).
 
@@ -83,20 +83,18 @@ Le benchmark met vos mods et script hooks de côté et ne charge que son propre 
 
 ## 2. L'onglet Mods
 
-La page d'un jeu a cinq onglets : **Aperçu**, **Paramètres du jeu**, **Sauvegardes**, **Outils** et **Mods**. L'onglet **Mods** est celui de ce jeu :
+L'onglet **Mods** de la page d'un jeu est celui de ce jeu :
 
-- **Liste propre à ce jeu**, en haut : désactivé, l'onglet montre et change la liste commune ; activé, il ne change que la liste de ce jeu. La ligne juste en dessous dit laquelle.
-- **Guide des mods** (en haut à droite) : ce fichier.
-- **L'avertissement**, une seule fois : les mods et les script hooks ont tous les droits sur votre PC.
-- **Mods à charger** : chaque ligne donne le rang de chargement, le nom (la description de la DLL, sinon son nom de fichier), la version, le fichier, sa taille et sa date, les flèches, **Retirer** et l'interrupteur. Un mod activé mais absent du dossier le dit.
-- **Script hooks** : de même, par chemin absolu.
-- **Retirés** : les mods retirés vont dans `mods\removed` et ne sont jamais effacés sans question. **Remettre** en rend un ; **Supprimer…** redemande avant de l'effacer. Ajouter un fichier dont le nom existe déjà pose d'abord une question, et l'ancien fichier rejoint les retirés.
-- **Les étiquettes de la dernière partie**, lues dans `session.log` :
-  - **Chargé** : le moteur l'a chargé.
-  - **Refusé** : avec la raison du moteur ([section 4](#4-journaux-et-un-mod-qui-plante)).
-  - **Conflit probable** : au moins deux script hooks étaient chargés, et le `shvi.log` à côté de l'un d'eux, écrit pendant cette partie, dit qu'il n'a pas pris la main sur le jeu.
-- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la session suivante. Le même bouton est dans **Outils**.
-- **Benchmark intégré** : le hook du benchmark. Il ne se charge que pour un benchmark lancé depuis la page d'un jeu.
+- **Ajouter un mod…** et **Dossier**, en tête de la liste. On peut aussi déposer des fichiers `.dll` sur l'onglet.
+- **La liste** : chaque ligne donne le nom (la description de la DLL, sinon son nom de fichier), le fichier, sa version et sa taille, le menu et l'interrupteur. **Script hook** marque les DLL qui reçoivent le jeu. Les mods actifs viennent d'abord, dans leur ordre de chargement. Un mod activé mais absent du dossier le dit.
+- **Le menu d'une ligne** : **Monter**, **Descendre**, son dossier, **Retirer…**.
+- **Sous une ligne**, après une partie, quand quelque chose n'a pas marché, d'après `session.log` :
+  - **Non chargé la dernière fois**, avec la raison en mots simples ; la ligne du moteur s'affiche en la survolant ([section 4](#4-journaux-et-un-mod-qui-plante)).
+  - **Sans doute en conflit avec un autre script hook** : au moins deux script hooks étaient chargés, et le `shvi.log` à côté de celui-ci, écrit pendant cette partie, dit qu'il n'a pas pris la main sur le jeu.
+- **Liste propre à ce jeu** : désactivé, l'onglet montre et change la liste commune ; activé, il ne change que la liste de ce jeu.
+- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la session suivante.
+- **Mods retirés**, en bas, quand il y en a : les mods retirés vont dans `mods\removed` et ne sont jamais effacés sans question. **Remettre** en rend un ; **Supprimer…** redemande avant de l'effacer. Ajouter un fichier dont le nom existe déjà pose d'abord une question, et l'ancien fichier rejoint les retirés.
+- **Guide des mods** : ce fichier.
 
 ## 3. Script hooks : `coroq_on_title_mapped`
 
@@ -144,8 +142,8 @@ Pour les scripts et les agents qui lancent eux-mêmes `native\coroq-engine.exe`,
 
 | Quoi | Où |
 | --- | --- |
-| Le journal du moteur de la dernière partie | `%APPDATA%\Coroq\session.log` (la partie d'avant : `session-previous.log`). Gardé tant que Paramètres › Diagnostic › **Journal de session** est activé (par défaut). |
-| En direct, pendant une partie | Paramètres › Diagnostic › **Fenêtre du journal** : les mods et script hooks font partie des lignes affichées par défaut. |
+| Le journal du moteur de la dernière partie | `%APPDATA%\Coroq\session.log` (la partie d'avant : `session-previous.log`). Gardé tant que Paramètres › Confidentialité › **Journal de la partie** est activé (par défaut). |
+| En direct, pendant une partie | Paramètres › Confidentialité › **Fenêtre du journal** : les mods et script hooks font partie des lignes affichées par défaut. |
 | Rapports de plantage | `%APPDATA%\Coroq\crash-<date>-<heure>.txt`, avec un `.dmp` à côté (les 20 plus récents sont gardés). |
 | Le journal propre d'un ScriptHook | `shvi.log`, à côté de sa `.dll` |
 | Le journal du lanceur | `%APPDATA%\Coroq\launcher.log` |
@@ -176,7 +174,7 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
 
 ### Quand le jeu s'arrête
 
-1. **Le panneau « Le jeu s'est arrêté »** : la cause et un résumé. « Le jeu s'est figé, puis s'est arrêté au bout de 30 s » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté au bout de 30 s. Un mod ou un script qui attend le jeu est un suspect habituel. Jusqu'à test.29, ce cas était présenté comme une violation d'accès.
+1. **« Le jeu s'est arrêté »** : ce qui s'est passé, ce qu'il faut faire, et **Jouer une fois sans mods** quand des mods étaient chargés. « Le jeu s'est figé, puis s'est arrêté de lui-même » signifie que le jeu ne répondait plus et que son propre chien de garde l'a arrêté. Un mod ou un script qui attend le jeu est un suspect habituel.
 2. **Le rapport de plantage** (`crash-<date>-<heure>.txt`). Ses premières lignes :
 
    ```
@@ -191,23 +189,23 @@ host dll       "D:\\Outils\\trainer.dll" refused: missing mapped-title callback
    Le détail liste `third-party modules (<n>, a fault may be theirs): …` : chaque module qui n'est ni de Windows, ni du pilote graphique, ni de Coroq, ni du jeu. Vos mods, vos script hooks et leurs `.asi` y figurent, comme les injecteurs et les overlays lancés à part (marqués `(overlay)`). `(mapped as the title's, not in the game's package)` désigne une DLL ajoutée au dossier du jeu, ou une DLL du jeu remplacée. Un cadre de votre DLL dans la trace d'appels est un signe fort.
 3. **Isolez.** Désactivez tous les mods et script hooks (ou donnez au jeu une liste propre vide), rejouez au même endroit, puis réactivez-les par moitié.
 4. **Hooks de type ScriptHook** : lisez leur `shvi.log`. `required signatures missing for title build …; staying inert` : fait pour une autre version du jeu. `tick hook failed; staying inert` : un autre hook a pris la main sur le jeu avant lui.
-5. **Signalez-le.** Le drapeau en haut du lanceur (**Signaler un problème**) enregistre sur ce PC un ZIP des journaux et des rapports de plantage. Dites quels mods étaient activés, et leurs versions. Si cela n'arrive qu'avec un mod, prévenez d'abord son auteur.
+5. **Signalez-le.** **Aide** › **Signaler un problème** enregistre sur ce PC un ZIP des journaux et des rapports de plantage. Dites quels mods étaient activés, et leurs versions. Si cela n'arrive qu'avec un mod, prévenez d'abord son auteur.
 
 Codes de sortie du moteur : 0 normal, 1 erreur de démarrage, 2 PC ou Windows refusé, 3 plantage, 4 carte graphique perdue, 5 blocage, 6 mémoire épuisée.
 
 ## 5. Mods connus pour poser problème
 
-- **Deux script hooks de type ScriptHook dans la même partie.** Seul le premier prend la main sur le jeu. Le `shvi.log` du second dit `0 raw hits`, `tick needs the script_call detour…` et `tick hook failed; staying inert`, et l'onglet Mods l'étiquette **Conflit probable**. Gardez-en un seul.
+- **Deux script hooks de type ScriptHook dans la même partie.** Seul le premier prend la main sur le jeu. Le `shvi.log` du second dit `0 raw hits`, `tick needs the script_call detour…` et `tick hook failed; staying inert`, et l'onglet Mods le dit **sans doute en conflit** avec l'autre. Gardez-en un seul.
 - **Trainers, injecteurs et overlays lancés à part**, hors de l'onglet Mods. Ils entrent dans le jeu sans que Coroq le sache, restent pendant un benchmark (fermez-les avant) et apparaissent dans les rapports de plantage comme modules tiers. Le module de capture de NVIDIA (`nvspcap64.dll`) figure dans beaucoup de rapports : l'application NVIDIA le charge même overlay coupé, et il n'est pas une cause à lui seul.
 - **ReShade et ses add-ons** (`.addon`, `.addon64`). L'onglet Mods ne charge pas ReShade, et ReShade dans le processus du moteur (DLSS, génération d'images, menu F10) n'est ni testé ni pris en charge.
-- **Le correctif météo de sov87.** Il corrige la logique du jeu lui-même (météo, saisons) : c'est un mod de jeu, pas un défaut d'émulation, car le jeu se comporte de la même façon sur console, et Coroq ne l'intègre pas. Il demande ReShade, que l'onglet Mods ne charge pas : les add-ons ReShade ne sont pas pris en charge, alors qu'une DLL de mod ou un script hook se charge avant le premier code du jeu.
+- **Le correctif météo de sov87.** Il corrige la logique du jeu lui-même (météo, saisons) : c'est un mod de jeu, pas un défaut de Coroq, car le jeu se comporte de la même façon sur console, et Coroq ne l'intègre pas. Il demande ReShade, que l'onglet Mods ne charge pas : les add-ons ReShade ne sont pas pris en charge, alors qu'une DLL de mod ou un script hook se charge avant le premier code du jeu.
 - **Les mods faits pour une autre version du jeu** (une autre plateforme ou une autre version) : leurs adresses ne correspondent pas. Un mod soigné reste inerte et le dit dans son journal ; les autres plantent.
 - **Des DLL dans le dossier du jeu** : les chargeurs par substitution (`dinput8.dll`, `version.dll`…) ne servent pas, et une DLL ajoutée là ou qui remplace une DLL du jeu est nommée dans les rapports de plantage. Gardez le dossier du jeu tel qu'il a été installé.
 - **Les DLL 32 bits** : refusées (`os error 193`).
 
 ## 6. Aide-mémoire pour les agents
 
-- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; réglages : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`).
+- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; réglages : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus, `scriptHooksOff` = ceux gardés mais désactivés ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
 - Variables du moteur : `COROQ_MODS` (noms de fichiers séparés par `;`, ou `all`), `COROQ_LOAD_DLLS` (chemins absolus séparés par `;`). Le lanceur pose ou retire les deux à chaque lancement, d'après la liste du jeu ou la liste commune ; un benchmark retire `COROQ_MODS` et ne met que son propre hook dans `COROQ_LOAD_DLLS`.
 - Export d'un script hook : `int32_t coroq_on_title_mapped(const CoroqTitleInfo *)`, ABI C, x64, rend 0 ; structure `{u32 struct_size = 32; u32 version = 1; void *image_base; u64 image_size; const wchar_t *exe_path}`.
 - Ordre : crochets de Coroq → `COROQ_MODS` dans l'ordre → `COROQ_LOAD_DLLS` dans l'ordre (chargement, puis appel) → DLL du jeu, rappels TLS, point d'entrée.

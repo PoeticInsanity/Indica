@@ -3,7 +3,7 @@
 `Docs / Command line / coroq-cli`
 
 `coroq-cli.exe`, beside `Coroq.exe` in the package, runs the launcher's own work without its window: the same
-library, preparation, games and benchmark, with text or JSON output and an exit code a script can trust.
+library, shaders, games and benchmark, with text or JSON output and an exit code a script can trust.
 
 Français : [cli.fr.md](cli.fr.md)
 
@@ -26,16 +26,17 @@ coroq-cli doctor --format table
 For the tools available to AI agents through the local MCP server (`coroq-cli mcp`), see [mcp.md](mcp.md).
 
 - **One engine on the card at a time.** A command that starts an engine (`prepare`, `warmup`, `launch`, `bench`,
-  `settings apply`) refuses (code 4) while an engine runs or the launcher's window is busy with a game, a preparation or
+  `settings apply`) refuses (code 4) while an engine runs or the launcher's window is busy with a game, its shaders or
   a benchmark. An idle window steps aside for an AI agent's job, as for Steam, and opens again at its end.
 - **Reads need no lock.** `list`, `config`, `status`, `schema`, `changelog`, `version`, `settings` (catalogue, `get`, `validate`),
   `profile`, `results`, `sessions`, `shots`, `live`, `recommend`, `vram`, `doctor`, `crash`, `logs`, `saves list`, `mods list`,
   `shaders status`, `controls export` and `stop` answer while the window is open or a game runs, and never start an engine.
   An agent's `list` gives each game's title and number, never its executable's path.
 - **Changes ask first.** `settings set`, `settings reset`, `recommend --apply`, `saves snapshot`, `saves restore`, `mods enable`,
-  `mods disable`, `shaders clear`, `controls import` and `stop-game` show Coroq's consent dialog before they change
-  anything, whoever runs them (a script as well as an AI agent), and keep a backup first.
-- Nothing else starts: no update, notice, tour, upload or background preparation.
+  `mods disable`, `shaders clear`, `controls import` and `stop-game` ask before they change anything, whoever runs them
+  (a script as well as an AI agent), and keep a backup first. Typed in a terminal window, the command asks there: `y`
+  allows, anything else refuses. From a script, or for an agent, Coroq asks in its consent dialog, on the PC's screen.
+- Nothing else starts: no update, notice, tour or upload, and no shaders in the background.
 - **A console or a pipe.** The text and the JSON go to the console `coroq-cli` runs in, or to the file or pipe it writes
   to; Ctrl+C in the console ends the command.
 - `coroq-cli help <command>` (or `coroq-cli <command> --help`) prints that command's help; `coroq-cli help` the whole of it;
@@ -47,7 +48,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | --- | --- |
 | `coroq-cli list [--json]` | The library: number, title, console, shader state. |
 | `coroq-cli prepare <game> [--level essential\|complete] [--console C] [--json]` | Prepares the game's shaders. |
-| `coroq-cli warmup <game> [--console C] [--json]` | The complete preparation, as the launcher does it: on a new installation the hidden pass reads the game's shaders first, then Essential, then the rest. |
+| `coroq-cli warmup <game> [--console C] [--json]` | Prepares every shader of the game, as the launcher does: on a new installation the hidden pass reads them first, then comes Essential, then the rest. |
 | `coroq-cli launch <game> [--profile P] [--console C] [--json]` | Starts the game and waits for its end. |
 | `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | The built-in benchmark: every zone, or those given; `--warm` flies them once first, unmeasured. |
 | `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | One short run for each value of a setting, against the reference (see [Sweep](#sweep-which-settings-change-performance)). |
@@ -58,11 +59,11 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli settings apply <game> --profile P [--json]` | Writes the profile into the game's own settings, after a backup in `agent\backups\`. The player allows it first in Coroq's dialog. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Puts a backup back (the latest by default). The player allows it first. |
 | `coroq-cli config [--json]` | This PC: cards (VRAM, budget, driver and its date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processor (cores, threads, 3D V-Cache), memory and page file, Windows, displays, hardware scheduling, power plan, battery; what the engine saw of each game (`capabilities.json`, filtered). |
-| `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | What runs (an engine, the window and its state, an agent's job), each game's shaders (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, the welcome screens passed. `--wait-prep` waits for the game's preparation to end. |
+| `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | What runs (an engine, the window and its state, an agent's job), each game's shaders (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, the welcome screens passed. `--wait-prep` waits while the game's shaders are being prepared. |
 | `coroq-cli schema [--json]` | The keys of every JSON line, the exit codes and their families, the error codes, the `reason_id` values, the settings and their constraints. |
 | `coroq-cli explain [<code>] [--json]` | What an error code means and how to repair it; without a code, every code with its exit number (see [Errors and reasons](#errors-and-reasons)). |
 | `coroq-cli changelog [version] [--lang CODE] [--json]` | Read one release's notes, shipped with the launcher or kept from an update check. |
-| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. Saving and deleting ask the player first. |
+| `coroq-cli profile list \| show <name> \| save <name> (--from - \| --set k=v...) \| delete <name>` | The agents' profiles, in `agent\profiles\`, apart from the player's presets. Saving over another profile and deleting ask first; a new profile asks only when an agent saves it. |
 | `coroq-cli results list [--limit N] \| show <id> [--detail full] \| compare <a> <b> \| frames <id> [--zone Z] [--step-ms 100] [--offset N --limit N]` | The benchmarks' results (see [Results](#results)). |
 | `coroq-cli sessions list [--limit N] \| show <id>` | The measured sessions ("Measure this game"). |
 | `coroq-cli shots list <id> \| get <id> <name> [--max-width 1280] [--crop x,y,w,h] \| pair <a> <b>` | A run's captures (see [Captures](#captures)). |
@@ -70,7 +71,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli results csv <id> [--offset N] [--limit M] [--json]` | A page of the run's `frames.csv` (1000 lines at most), and where the next starts. |
 | `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | While a game runs: displayed and rendered fps, frame time, 1% low, what limits it, VRAM used and budget, shader compilation, upscaler (see [While a game runs](#while-a-game-runs)). |
 | `coroq-cli stop-game [--json]` | Stops the game under way, as Esc then Quit does. The player allows it first. |
-| `coroq-cli recommend <game> [--apply] [--json]` | The settings advised for this PC ("Optimize for this PC"), each change with its reason; `--apply` writes them after a backup, the player allowing it first. |
+| `coroq-cli recommend <game> [--apply] [--json]` | The settings advised for this PC, each change with its reason; `--apply` writes them after a backup, the player allowing it first. |
 | `coroq-cli settings set <game> key=value... [--json]` | Changes some of the game's settings by the catalogue's keys, after a backup in `agent\backups\`. The player allows it first. |
 | `coroq-cli settings reset <game> [--json]` | Puts the game's settings back to the advice for this PC (every other setting at its default), after a backup. The player allows it first. |
 | `coroq-cli vram <game> [--set k=v]... [--json]` | The video memory the game's settings ask for on this card (Coroq's fit model), with `--set` values tried on a copy. |
@@ -127,17 +128,18 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 the launcher runs it (`%APPDATA%\Coroq\live\live.json`; nothing listens on the network). It answers only while
 that game runs: otherwise code 3, `game_not_running`.
 
-`live` line: `running`, `game`, `fps`, `displayed_fps` (pictures shown, frame generation included), `rendered_fps`
-(frames the game renders), `frame_ms`, `low1_fps`, `cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`,
-`gpu`, `vram`, `memory`, `display` or `unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders`
-(`state` `idle` or `compiling`, `pending`, `compiled`), `upscaler` (`name`, `mode`, render and output sizes,
-`frame_generation`, `chain`), `console`, `age_ms` (how old the figures are). A value the engine does not know is
-`null`. `--watch` prints a line every `--interval` seconds (1 by default) until the game ends or `--count` lines.
+`live` line: `running`, `game`, `fps`, `displayed_fps` (pictures shown, frame generation included),
+`rendered_fps` (frames the game renders), `frame_ms`, `low1_fps` (the 1% low, in the same unit as `fps`),
+`cpu_ms`, `gpu_ms`, `gpu_busy_percent`, `limited_by` (`cpu`, `gpu`, `vram`, `memory`, `display` or
+`unknown`), `vram_used_mb`, `vram_budget_mb`, `ram_private_mb`, `shaders` (`state` `idle` or `compiling`,
+`pending`, `compiled`), `upscaler` (`name`, `mode`, render and output sizes, `frame_generation`, `chain`),
+`console`, `age_ms` (how old the figures are). A value the engine does not know is `null`. `--watch` prints a line
+every `--interval` seconds (1 by default) until the game ends or `--count` lines.
 
 ## This PC, crashes and logs
 
 - `doctor` gives one `check` line a check: `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
-  (what to do, when there is something to do). The checks are those of Settings › Hardware: the card (Direct3D 12,
+  (what to do, when there is something to do). The checks are those of Settings › This PC: the card (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
   driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the page file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
@@ -154,10 +156,12 @@ that game runs: otherwise code 3, `game_not_running`.
 
 ## Changes: settings, saves, mods, shaders, keys
 
-Each change is planned first, then shown in Coroq's consent dialog (Refuse is the default; no answer in the time the
-player chose, 120 s by default, is a refusal, code 7), then done exactly as shown: if what it would change moved after
-the question (the game's settings file, the snapshot, the list of mods), nothing is done (code 7, `consent_refused`). A
-change that cannot run is refused before any question.
+Each change is planned first, then shown with its question: in the terminal window the command was typed in, or in
+Coroq's consent dialog (refusing is the default; no answer in the time the player chose, 120 s by default, is a refusal,
+code 7). It is then done exactly as shown: if what it would change moved after the question (the game's settings file,
+the snapshot, the list of mods), nothing is done (code 7, `consent_refused`). A change that cannot run is refused before
+any question. The question goes to the standard error: the output holds only what the command prints, as JSON lines with
+`--json`.
 
 | Command | Refused before the question | Backup | Result |
 | --- | --- | --- | --- |
@@ -172,7 +176,7 @@ change that cannot run is refused before any question.
 | `stop-game` | no game runs (`game_not_running`); for an agent, a program in full screen (`player_busy_fullscreen`: the player is playing) | — | `game`, `status` (`stopped`, or `asked` if it has not ended within 40 s) |
 
 `recommend` without `--apply` gives one `change` line a change: `key` (the catalogue's name), `from`, `to`, `reason`
-(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `goal`, `measured`, `estimated`, `unmeasured`, `display`),
+(`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
 `why` (the reason in words), `proposal` (a lighter choice offered on small cards, never applied by `--apply`),
 `launcher` (a choice of the launcher's, not of `graphics.json`). `vram` gives `estimate_mb`, `budget_mb` (88 % of the
 card), `card_mb`, `fits`, `verdict` (`fits`, `tight`, `over`), `headroom_mb`, `parts` (what weighs: the console, the
@@ -222,10 +226,10 @@ codes it ends with.
 | 2 | `usage` | wrong arguments, or an unknown profile |
 | 3 | `missing` | game, run, capture, profile, crash report, snapshot, mod or release notes not found; no game runs (`live`, `stop-game`) |
 | 4 | `busy` | busy: an engine runs, the launcher's window is busy, the player is in full screen, or the PC is busy elsewhere |
-| 5 | `stopped` | interrupted (a preparation paused, a run or sweep stopped, `stop`, a start from Steam, the job's bounds) |
+| 5 | `stopped` | interrupted (shaders paused, a run or sweep stopped, `stop`, a start from Steam, the job's bounds) |
 | 6 | `refused` | refused (the benchmark cannot run here, a profile refused, a sweep that cannot tell anything, agents off) |
 | 7 | `consent` | consent missing or refused (the player's dialog, or "See the captures" off) |
-| 8 | `quota` | quota reached (no command gives it since sending was removed in test.46) |
+| 8 | `quota` | no longer given: results stay on this PC |
 
 The engine, `native\coroq-engine.exe`, keeps its own numbers: 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
 6 `memory`, 7 to 9 `prepare`, and 1313817424 (`0x4E4F4350`) `host` when the processor lacks the instructions it needs.
@@ -265,26 +269,26 @@ The list of `reason_id` values is closed:
 | `consent_timeout` | No answer in time (120 s by default; the player chooses 60 to 300 s): a refusal. |
 | `on_battery` | The PC runs on its battery. |
 | `player_busy_fullscreen` | A program is in full screen (a game, a presentation). |
-| `session_locked` | The Windows session is locked. |
+| `session_locked` | The Windows session is locked, or has no screen to ask on. |
 | `pc_busy` | The processor is more than 15 % busy elsewhere. |
 | `window_busy` | The launcher's window is busy with a game or a benchmark: it does not step aside. |
-| `prep_running` | A preparation is under way: wait with `status <game> --wait-prep`. |
+| `prep_running` | Shaders are being prepared: wait with `status <game> --wait-prep`. |
 | `engine_running` | An engine runs. |
-| `prep_incomplete` | The game's preparation is not complete: an agent's benchmark waits for it. |
+| `prep_incomplete` | The game's shaders are not all prepared: an agent's benchmark waits for them. |
 | `first_screens` | No longer given: the benchmark starts a new game by itself, past the welcome screens (`status` says `true`). |
 | `value_not_offered` | A value this PC or package does not offer (DLSS without an NVIDIA card, for instance). |
 | `forbidden_variable` | An engine variable was given: none is offered to an agent. |
 | `heavy_instrumentation` | A heavy instrumentation variable is set in the environment: it would measure itself. |
 | `budget_exceeded` | The job would pass, or passed, its bounds (24 games, 90 min, or the player's lower ones). |
 | `player_wants_to_play` | The player started a game from Steam: the job gave way. |
-| `quota_local` | No command gives it since sending was removed (test.46). |
-| `quota_server` | No command gives it since sending was removed (test.46). |
-| `intake_refused` | No command gives it since sending was removed (test.46). |
-| `intake_not_ready` | No command gives it since sending was removed (test.46). |
+| `quota_local` | No longer given: results stay on this PC. |
+| `quota_server` | No longer given: results stay on this PC. |
+| `intake_refused` | No longer given: results stay on this PC. |
+| `intake_not_ready` | No longer given: results stay on this PC. |
 | `not_found` | No such run, capture, profile, session, game or cached release notes. |
 | `bad_id` | Not an id of its kind. |
 | `outside_root` | A path outside the Coroq folder, or through a link. |
-| `too_large` | A file over its cap (results 2 MB, an image 16 MB, an input 64 KB, a changelog 2 MiB). |
+| `too_large` | A file over its cap (results 2 MB, an image 16 MB, an input 64 KB, a changelog 2 MB). |
 | `not_comparable` | Two runs of another route, save, version, driver, console or output. |
 | `no_job` | No agent job under way. |
 | `profile_changes_disabled` | `COROQ_CLI_PROFILE_CHANGES=0`: profile and settings changes refused before any question. |
@@ -363,7 +367,7 @@ line has `step`, `steps`, `reference`, `value` and the run's fields of a bench r
   (`--seed N`, noted in the plan). Either way a **reference** (the base) opens the job, comes back after every four
   values and closes it: the noise and the drift are measured, never assumed. `--repeat N` plays each combination N
   times.
-- `--throwaway auto|on|off`: the first game after a preparation, a driver or an engine change runs about 3 % slower.
+- `--throwaway auto|on|off`: the first game after its shaders were prepared, or after a driver or an engine change, runs about 3 % slower.
   An agent's job always begins with a throwaway game, flown and never measured nor sent (it counts in the bounds). A
   player's script plays one with `auto` when the game's counter says so; with `off` its first run is marked
   `first_after_prep` and kept out of every comparison.
@@ -416,13 +420,13 @@ and a folder a game, `step-<n>\`.
 
 ## Captures
 
-- `shots list <id>` lists the run's captures (`shots\shots.json`): `name` (`zone<Z>-<HH>h-q<K>`), `zone`, `pass`,
+- `shots list <id>` lists the run's captures (`shots\shots.json`): `name` (`zone<Z>-<hh>h-q<K>`), `zone`, `pass`,
   `checkpoint`, `hour`, size.
 - `shots get <id> <name> [--max-width 1280] [--crop x,y,w,h] [--inline]` writes a copy into `agent\view\` (1568 pixels
   wide at most; the crop is in the original's pixels, 1920 wide) and says its file name; with `--inline`, the copy comes
   in the answer (`data`, base64) and nothing is written.
 - `shots pair <a> <b>` matches two runs' captures by zone, hour and point.
-- `shots get` and `shots pair` work only when the player turned on "Show the captures to the agent", whatever runs the
+- `shots get` and `shots pair` work only when the player turned on "See the screenshots", whatever runs the
   command (code 7 otherwise).
 
 Every file the command line reads or writes stays in the launcher's folder (`benchmarks`, `sessions`, `games`,
@@ -444,14 +448,14 @@ The MCP server passes the hidden `--origin agent` and its session's own `--owner
 - AI agents are on by default (Settings › AI agents, Allow AI agents; an older install that never chose is on too, a
   player who turned them off stays off; `COROQ_MCP=0` closes them): off, every command but `schema` and `version` is
   refused (`agent_disabled`), nothing read and nothing written.
-- What agents may do, by family, each on by default but the captures: reads, settings changes (and keys), shader
-  preparation (and clearing the cache), benchmarks, starting and stopping the game, saves, mods, captures shown to the
+- What agents may do, by family, each on by default but the captures: reads, settings changes (and keys), preparing
+  shaders (and clearing the cache), benchmarks, starting and stopping the game, saves, mods, captures shown to the
   agent. A family turned off is refused before any question (`permission_off`). "Allow reads without asking" (on by
   default): off, every read of an agent asks the player first, as a change does.
 - A session sees and stops its own jobs only: `status --job <id> [--cursor N] [--wait S]` (the job's state and its
   events after the cursor, waited for up to S seconds), `stop --job <id>`. The player's own `coroq-cli stop` stops
   whatever job runs.
-- Every job (a benchmark, a preparation, `launch`, `settings apply`, `settings restore`), every change of the list
+- Every job (a benchmark, shaders to prepare, `launch`, `settings apply`, `settings restore`), every change of the list
   above and every profile saved or deleted asks the player first in Coroq's own dialog: the game, the settings
   changed (a profile's own, as shown, is what goes in), the games and minutes, and that the game takes the screen.
   Refuse is the default; no answer in the time the player chose (120 s by default, 60 to 300 s) is a refusal (code 7).

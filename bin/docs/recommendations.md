@@ -2,96 +2,75 @@
 
 `Docs / Launcher / Recommended settings`
 
-See what the launcher recommends for your PC, how it picks it, and apply it to a game.
+What the launcher chooses for your PC, how it chooses, and how to come back to it.
 
-**On this page:** [What the launcher picks](#what-the-launcher-picks) · [On a game's page](#on-a-games-page) · [Optimize for this PC](#optimize-for-this-pc) · [Settings covered](#settings-covered) · [Tiers](#tiers) · [Upscaler mode and frame generation](#upscaler-mode-and-frame-generation)
+**On this page:** [What the launcher chooses](#what-the-launcher-chooses) · [On a game's page](#on-a-games-page) · [What Balanced sets](#what-balanced-sets) · [Console and streaming memory](#console-and-streaming-memory) · [Upscaling mode and frame generation](#upscaling-mode-and-frame-generation)
 
-## What the launcher picks
+## What the launcher chooses
 
-From the graphics card, its video memory and the PC's memory, the launcher picks one set of settings for this PC. Nothing is picked while the card or the memory is unknown.
+From the graphics card, its video memory and the PC's memory, the launcher works out three things for this PC: the console, the streaming memory, and what the preset **Balanced** sets. Nothing is chosen while the card or the memory is unknown.
 
-- **First start.** At the second step, once the hardware is known, the launcher applies them: the console of new games, the two memory budgets and the image. A console you pick on that step stays yours.
-- **A game added later** starts with this PC's recommended image.
-- **In the game**, **Recommended settings** in the in-game menu (F10) applies the same image. See [In-game menu](f10-menu.md).
-- **On a game's page**, **Game settings** shows what differs from it, setting by setting.
+- **First start.** At the step **This PC**, the launcher sets the console of new games and the streaming memory. The next step, **Look**, asks which preset new games start with: **Console**, **Balanced**, **Quality** or **Performance**, and **Balanced** if you skip it. A game you have already played keeps its settings.
+- **A game added later** starts with that same preset, made for this PC.
+- **In the game**, the menu (F10) has the same presets, with the same values. See [Quick settings](f10-quick.md).
 
 ## On a game's page
 
-Under **Game settings**:
+**Game settings** opens on **Quick settings**, with one preset for the whole picture at the top.
 
-- At the top, **Matches the recommendation**, or **3 differences from the recommendation** with **Restore**.
-- In the column of categories, an amber number counts the differences of **Picture**, **Upscaling & frame generation** and **Ray tracing**.
-- A setting that differs has an amber dot and, under it, **Recommended:** with the value and **Apply**, for that setting alone. The reason, when it helps, shows under the pointer. The notice that follows can undo it.
-- **Presets** › **Recommended settings** applies the recommended image at once, without a preview. It is ticked while the game uses it.
+- Choose **Balanced**, marked **for this PC**, to take what the launcher recommends. **Undo** puts back what you had, until your next change.
+- Change a setting the preset holds and its name becomes **Custom**, with where it comes from: **From Balanced, 2 settings changed**. **Revert** goes back to the preset; **Save** keeps your mix as a preset of your own.
+- Your frame rate limit and your resolution stay as they are.
 
-The two memory budgets are the launcher's, for every game: they are counted at the top, and set in Settings › General › **Console and memory**.
+**Overview** warns when the settings are too heavy for this card:
 
-## Optimize for this PC
+- the game runs without upscaling at 1440 lines or more, on a card that needs it (**No upscaling at 3840 × 2160.**), unless your last game already held the target below;
+- or your last game ran under 30 frames per second with a setting heavier than recommended.
 
-**Restore** opens **Optimize for this PC**, a preview: nothing changes before you apply.
+**Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.
 
-1. Each line is a setting that would change: its value now → the recommended value, with a short reason when it helps (**16 GB card**, **NVIDIA card**). The lines go by effect: upscaler, upscaler mode, ray tracing, frame generation, textures, frame rate, then console, Reflex, memory budgets and display.
-2. Every line is ticked. Untick what you want to keep: **Apply all** becomes **Apply selection**.
-3. **Already right:** lists the settings already at their recommended value.
-4. After you apply, a notice says how many settings changed. Its **Undo** puts the earlier values back.
+## What Balanced sets
+
+| Setting | On this PC |
+| --- | --- |
+| **Upscaling** | DLSS on an NVIDIA RTX card, XeSS on an Intel card that takes it, FSR on the others |
+| **Upscaling mode** | From the base frame rate, [below](#upscaling-mode-and-frame-generation) |
+| **Frame generation** | Off, or ×2 when a measure on this PC calls for it, [below](#upscaling-mode-and-frame-generation) |
+| **NVIDIA Reflex**, or the card's own latency option | On |
+| **Ray tracing** | On with a card that has DXR 1.1, off on an Intel Arc |
+| **Texture detail** | **Full** from 12 GB of video memory, **1 level down** from 8 GB, **2 levels down** below. A card of 8 GB stays at **1 level down** |
+| Shadows and ray tracing quality | The game's own |
+| **Draw distance**, **Crowd density**, **Traffic density** | 100% |
+
+## Console and streaming memory
+
+| Video memory and memory | Console | Streaming memory |
+| --- | --- | --- |
+| 16 GB and 32 GB or more | Series X | **Game's own** |
+| 12 GB and 32 GB or more | Series X | 5,000 MB |
+| 8 GB and 16 GB or more | Series S | **Game's own** |
+| Less | Series S | 3,500 MB |
+
+- A Radeon RX 6000 or 7000 needs 16 GB of video memory for Series X.
+- Laptop cards, the GeForce RTX 20, the Radeon RX 9000 and Intel Arc cards get Series S: they run it more smoothly.
+- Without Resizable BAR, the streaming memory and the texture detail follow the next lower size of video memory: 16 GB counts as 12, 12 as 10, 10 as 8, 8 as 6. A 12 GB card without it gets 4,000 MB on Series X.
+- A streaming memory you choose stays yours. The one the launcher sets follows its choice at each start. Both are in **Game settings** › **Graphics** › **Memory**, for all your games.
 
 > [!NOTE]
 > A new console means that game's shaders are prepared again: each console has its own cache.
 
-On the game's **Overview**, a strip says **Your settings are heavier than recommended for this GPU** when:
+## Upscaling mode and frame generation
 
-- the game runs without upscaling at an output of 1440 lines or more where an upscaler is recommended (**No upscaling at 3840 × 2160.**), unless your last game's base frame rate already reaches the target below;
-- or your last game ran under 30 fps with a setting heavier than recommended (**Last session: 24 fps.**).
+The base is the frame rate without frame generation. The launcher picks the sharpest upscaling mode whose base holds the target.
 
-Its **Optimize…** opens the same preview. The cross closes the strip until the launcher restarts.
-
-## Settings covered
-
-| Setting | Recommended |
-| --- | --- |
-| **Console** | Series X with 12 GB of video memory and 16 GB of memory or more; Series S otherwise |
-| **Upscaler** | DLSS on an NVIDIA RTX card, FSR on other cards |
-| **Upscaler mode** | from the base frame rate, below |
-| **Frame generation** | Off, except ×2 for a base of 40 to 45 fps on Series X, below |
-| **Ray tracing** | On with a card that has DXR 1.1, off without |
-| **Texture detail** | **Full** from 8 GB of video memory, **2 levels down** under 8 GB |
-| **Frame rate** | 60 fps on the high and medium tiers, 30 fps on the entry tier and below |
-| **NVIDIA Reflex** | On with an NVIDIA card |
-| **Streaming budget** | by tier, below |
-| **Graphics card budget** | **Whole card** |
-| **Display** | **Borderless fullscreen** on the main monitor at its native size, with the wider view on a monitor wider than 16:9 |
-
-The recommended image also has an output resolution: the largest size tested on that console that fits the main monitor, 2560 × 1440 at most on Series S. The first start, **Presets** › **Recommended settings** and F10 apply it; **Optimize for this PC** does not list it.
-
-## Tiers
-
-Settings › Hardware shows the tier as **Performance tier**; a PC below the entry tier shows there as entry.
-
-| Tier | Video memory and memory | Console | Frame rate | Streaming budget |
-| --- | --- | --- | --- | --- |
-| High | 16 GB and 32 GB or more | Series X | 60 fps | **Game's own** |
-| Medium | 12 GB and 16 GB or more | Series X | 60 fps | 5,000 MB; **Game's own** from 16 GB of video memory |
-| Entry | 8 GB and 16 GB or more | Series S | 30 fps | **Game's own** |
-| Below entry | less | Series S | 30 fps | 3,500 MB |
-
-Without Resizable BAR, the streaming budget and the texture detail go by the next lower band of video memory: 16 GB counts as 12, 12 as 10, 10 as 8, 8 as less than 8. A 12 GB card without it gets 4,000 MB on Series X.
-
-A streaming budget you pick in Settings › General stays yours. One set by the recommendation follows it at each start.
-
-## Upscaler mode and frame generation
-
-The base is the frame rate without frame generation. The launcher picks the sharpest upscaler mode whose base holds the target.
-
-1. **Target.** 45 fps on Series X, where the game runs at 60. 30 fps on Series S, where it runs at 30; a base of 28.5 counts as holding it.
-2. **Modes.** From the sharpest: DLAA (native with FSR), Quality, Balanced, Performance. Only the modes that render 720 lines or more: at 1080p, DLAA or Quality. Never Ultra performance.
-3. **Choice.** The sharpest mode whose base reaches the target. A sharper mode also stays when its base is 30 fps or more and the lightest mode would gain less than 10 %. Otherwise, the lightest mode allowed.
-4. **Frame generation.** ×2 only when the chosen mode's base is between 40 and 45 fps, on a card that makes ×2. Otherwise off, and never on Series S. The video memory alone never turns it on.
+1. **Target.** 45 frames per second on Series X, where the game runs at 60, and 30 on Series S. Where the game's own rate is 30, a base of 28.5 counts as holding it.
+2. **Modes.** From the sharpest: Quality, Balanced, Performance, and DLAA (native with FSR) once a game has been measured on a card of more than 8 GB. Only the modes that render 720 lines or more: at 1080p, Quality or DLAA. Never Ultra Performance.
+3. **Choice.** The sharpest mode whose base reaches the target. A sharper mode also stays when its base is 30 or more and the lightest mode would gain less than 10%. Otherwise, the lightest mode allowed.
+4. **Frame generation.** ×2 only when a game has been measured, the chosen mode's base is between 40 and 45, and the card makes ×2 and has more than 8 GB. Otherwise off, and never on Series S.
 
 Where the base comes from:
 
-- **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world with the same settings (menus and loading screens left out), on the recommended console, and with ray tracing on when it is recommended. The other modes are worked out from that measure.
-- **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its tier.
+- **After a game on this card**: the base measured in your last game, over 2 minutes or more of play in the world (menus and loading screens left out), on the console the launcher chose, and with ray tracing on when it is recommended. The other modes are worked out from that measure.
+- **Before that**: an estimate for the card's family, from benchmark results. A card outside the list goes by its memory.
 
-Either way, the base is never counted above the game's own frame rate. After each game, the measure can change the recommended mode, and the number of differences follows.
-
-When frame generation is on and the base is too low (your last game under 30 fps without generation; with no measure yet, a card of 8 GB or less), the game's page says so under it, in a **Base too low** line. See Upscaling and frame generation.
+Either way, the base is never counted above the game's own frame rate. After a game, the measure can change what **Balanced** sets: choose it again to take the new values.

@@ -1,0 +1,246 @@
+# Graphics
+
+`Docs / In-game menu (F10) / Graphics`
+
+How the game is drawn: what to change for speed, for a finer picture, or when video memory runs short.
+
+**On this page:** [Upscaling](#upscaling) · [Frame rate and latency](#frame-rate-and-latency) · [Light](#light) · [Detail](#detail) · [Advanced upscaling](#advanced-upscaling) · [Advanced frame generation](#advanced-frame-generation) · [Advanced ray tracing](#advanced-ray-tracing) · [The game's own settings](#the-games-own-settings) · [Frame pacing](#frame-pacing) · [Memory](#memory) · [Other game settings](#other-game-settings)
+
+At the right of the title, two sizes: what the game draws, then what reaches the screen, for example 1707 × 960 → 2560 × 1440.
+
+Upscaling, frame rate, light and detail stand on the page. Everything after them is in folds.
+
+## Upscaling
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale. Only what this card takes is listed. | Off, DLSS, FSR, XeSS | DLSS where the card has it, else FSR | short pause |
+| **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | Quality | short pause |
+| **Internal resolution** | The share of the output resolution, for each side. Shown with **Custom**. | 33% to 100% | 75% | short pause |
+| **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. | Off, then 1 to 10 for each filter | Off | at once |
+| **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
+| **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
+
+## Frame rate and latency
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Frame rate limit** | The most frames shown per second, generated ones included. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | As the game sets it: 30 FPS, as on the console | at once |
+| **Frame generation** | Adds frames between those the game draws, and turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
+| **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, else FSR | short pause; to or from XeSS, next launch |
+| **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. Shown while frames are generated. | Off, On | Off | at once |
+| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed frames, Rendered frames | Displayed frames | at once |
+| **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Boost, with Reflex, keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
+
+What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
+
+| Card | Frame generation |
+| --- | --- |
+| RTX 50 | DLSS from ×2 to the most its driver allows, and Dynamic |
+| RTX 40 | DLSS ×2, then ×3 and ×4 with **Unlock multiple frame generation** |
+| RTX 20 and 30 | DLSS up to ×4 with **DLSS frame generation** |
+| Any card | FSR ×2, and XeSS ×2 or more where its version offers it |
+
+- Expect more latency and artifacts when the game draws under 40 FPS by itself, at ×6 or more on an RTX 20, 30 or 40, and on a card with 8 GB of memory. The menu warns you when one of these applies.
+- With **Upscaling** off, DLSS frame generation draws the game at the size of DLSS Quality.
+
+## Light
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Ray tracing** | Off lightens the card's load: sun shadows then come from the game's shadow maps, and interiors lose their indirect light. Locked on a card without DXR 1.1. | Off, On | On | next launch |
+| **Ray tracing quality** | Sets the first six rows of [Advanced ray tracing](#advanced-ray-tracing) together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | next launch |
+| **DLSS Ray Reconstruction** | Less grain in ray-traced shadows and lighting, at a cost in frame rate. NVIDIA RTX, with DLSS. | Off, On | Off | at once |
+| **AMD FSR Ray Regeneration** | Takes the row above on Radeon RX 9000, with FSR. Experimental: look for blur or trails in shadows and reflections. | Off, On | Off | at once |
+| **Fallback lighting without RT** | A uniform ambient light in place of the indirect light. Off keeps the game's own. Shown without ray tracing. | Off, On | On | next launch |
+
+## Detail
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Texture detail** | Each level down frees video memory at once. | Full, 1 level down, 2 levels down | Full | at once |
+| **Anisotropic filtering** | Sharper surfaces at an angle, for a little more work. | Auto, 2×, 4×, 8×, 16× | Auto | at once |
+| **Shadow quality** | Sets **Sun shadow quality** and **Local shadow quality** together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | short pause |
+| **Draw distance** | Lower: less detail far away, less processor load. Above 100%: more of both. | 50% to 200% | 100% | at once |
+| **Crowd density** | Pedestrians. Lower: less processor load in the city. | 20% to 100% | 100% | at once |
+| **Traffic density** | Moving and parked vehicles. Lower: less processor load in the city. | 20% to 100% | 100% | at once |
+| **Free-roam rain** | Rain falls again outside missions when the weather is wet. Missions and cutscenes keep their own. | Off, On | On | at once |
+
+## Advanced upscaling
+
+The defaults of the first three rows suit nearly every card. DLSS 5 is yours to try.
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **DLSS model** | Shown with DLSS. Default: K on RTX 20 and 30; on RTX 40 and 50, K in DLAA, Quality and Balanced, M in Performance, L in Ultra performance. Recommended: that table on every card. | Default, Recommended, J, K, L, M | Default | next launch |
+| **FSR version** | Shown with FSR. Auto: FSR 4 on Radeon RX 9000, FSR 3.1 on other cards. | Auto, FSR 4, FSR 3.1 | Auto | next launch |
+| **Render size on a 16-pixel grid** | Rounds the drawn size to whole 16-pixel tiles. Off keeps the exact size. | Off, On | On | next launch |
+| **DLSS 5** | Experimental, RTX 50. Neural rendering over the finished picture, before frame generation. Auto lowers its working size when the card cannot keep up, never below 50%. Needs NVIDIA's signed DLSS 5 file. | Off, Auto, On | Off | at once |
+
+While **DLSS 5** is on Auto or On, its own rows follow:
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **DLSS 5 working size** | The share of each side the model works at, and most of the cost: 50% is a quarter of the pixels. With Auto, the largest size used. | 100, 75, 50, 25% | 100% | at once |
+| **DLSS 5 passes** | How many times the model works on each picture. Every pass costs about as much as the first. A card with 8 GB runs one. | 1, 2, 3 | 1 | at once |
+| **DLSS 5 strength** | How much of the neural picture is mixed in. Lower keeps more of the original light, at the same cost. | 100, 80, 60, 40, 20% | 100% | at once |
+| **DLSS 5 style** | Natural stays closest to the game's own light and shadows. | Natural, Standard, Cinematic | Natural | at once |
+| **DLSS 5 local detail** | Its strength on fine structures. | Default, 0 to 200% | Default | at once |
+| **DLSS 5 local tone** | Its strength on local brightness and contrast. | Default, 0 to 200% | Default | at once |
+| **DLSS 5 faces** | Its strength on the characters' skin, with the automatic mask. | Default, 0 to 200% | Default | at once |
+| **DLSS 5 model intensity** | How strongly the model itself reworks the picture, before the mix. | Default, 0 to 200% | Default, the model's own | at once |
+| **DLSS 5 model preset** | Auto leaves the choice to the model. B should be the lighter one: compare the card time. | Auto, A, B | Auto | at once |
+| **DLSS 5 automatic mask** | Lets the model find faces and skin by itself. | Off, On | On | at once |
+
+## Advanced frame generation
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Pause in game menus** | Stops DLSS frame generation while one of the game's menus is open. | Off, On | On | next launch |
+| **Frame Warp** | Experimental, NVIDIA RTX, without frame generation. Turns the picture to the latest camera movement just before it is shown. | Off, On | Off | at once |
+| **Maximum rotation** | Shown with **Frame Warp**. Higher follows fast turns further; the edges show more. | 1°, 1.5°, 1.9°, 2.5°, 3°, 4° | 1.9° | at once |
+| **Edges** | Shown with **Frame Warp**. What fills the strip a turn uncovers at the sides of the screen. | Mirror, Stretched | Mirror | at once |
+| **Unlock multiple frame generation** | Unofficial, RTX 40. DLSS at ×3 and ×4, without Dynamic. | Off, On | On | next launch |
+| **DLSS frame generation** | Unofficial, RTX 20 and 30. DLSS up to ×4; the files come with Coroq. While it is on, FSR does not generate frames. Turns itself off if a game does not start with it. | Off, On | On | next launch |
+| **XeSS FG ×3 and ×4** | Unofficial, NVIDIA and AMD cards with XeSS as the generator. Stays at ×2 if the XeSS version is not recognized. | Off, On | On | next launch |
+
+> [!NOTE]
+> An unofficial row may stop working after a graphics driver update.
+
+## Advanced ray tracing
+
+The six rows **Ray tracing quality** sets together, each at the game's value by default:
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Reflection quality**, **Ray-tracing structure quality**, **Ray-traced sun shadows**, **Ray-traced local shadows** | Low, Medium, High, Ultra | next launch |
+| **Ray-traced distant lights**, **Ray-traced moving shadows** | Off, On | next launch |
+
+Two of them have a ceiling, whatever you choose: Coroq keeps **Ray-traced sun shadows** on Low, and **Ray-traced local shadows** no higher than the game's own value.
+
+Then:
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Ray Reconstruction shadows** | Shown with DLSS Ray Reconstruction. Lets it clean up the sun's shadows, or the sun's and the lamps', in place of the game's filter. | Game's, Sun, Sun and lamps | Game's | next launch |
+| **Hold after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
+| **RT denoiser tuning** | How ray-traced reflections and lighting are cleaned of noise. Off keeps the game's. | Off, Auto, Crisp, Max, Raw | Off | next launch |
+| **Ultra global illumination** | Lets global illumination run at Ultra. Off holds it at High. | Off, On | Off | next launch |
+
+## The game's own settings
+
+The next folds hold the game's own settings. What each one changes on PC is not verified. The default is always the game's value, as on the console; Delete, or Y on the controller, goes back to it.
+
+Where a row goes from Low to Ultra, its choices are Low, Medium, High and Ultra.
+
+### Shadows
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Sun shadow quality**, **Local shadow quality** | Low to Ultra | short pause |
+| **Sun screen-space shadows** | 0 to 3 | at once |
+| **See-through shadow quality** | Low to Ultra | at once |
+| **Tinted see-through shadows** | Off, On | at once |
+| **Grass shadows** | Low to Ultra | at once |
+| **Long shadows**, **Particle shadows** | Off, On | at once |
+| **Soft shadows** | Low to Ultra | short pause |
+| **Height-map shadow quality** | 0 to 3 | at once |
+
+### Lighting and atmosphere
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Lighting quality**, **Global illumination quality**, **Volumetrics quality**, **Volumetric lighting quality** | Low to Ultra | next launch |
+| **Volumetric full resolution** | Off, On | short pause |
+| **Time-of-day quality** | Low to Ultra | at once |
+| **Subsurface scattering** | Low to Ultra | next launch |
+| **Light through thin surfaces** | Low to Ultra | at once |
+| **Screen-space samples** | 1, 2, 4, 8 | at once |
+| **Lens flare resolution shift** | 0 to 4; each step halves their resolution | at once |
+
+### Textures and streaming
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Texture streaming quality** | Low to Ultra | at once |
+| **Texture upgrades a frame** | 1, 2, 5, 10, 20, 40 | at once |
+| **Decoration texture resolution** | 0 to 3. 0 keeps tattoos and decals at full resolution; each step halves it, down to 1/8 | short pause |
+| **People texture limit**, **People props texture limit**, **Vehicle texture limit**, **Weapon texture limit** | Low to Ultra | at once |
+| **Texture distance, all** | 0.25 to 4 | at once |
+
+Inside this fold, **Texture distance by category** sets the same distance for one kind of thing at a time, at once:
+
+| Setting | Choices |
+| --- | --- |
+| **Texture distance, high mat.** | 0.0625 to 1 |
+| **Texture distance, medium mat.** | 0.125 to 2 |
+| **Texture distance, low mat.**, **Texture distance, buildings**, **Texture distance, objects**, **Texture distance, HD models**, **Texture distance, lone HD** | 0.25 to 4 |
+| **Texture distance, distant** | 0.5 to 8 |
+| **Texture distance, far 1** | 1 to 16 |
+| **Texture distance, far 2** | 2 to 32 |
+| **Texture distance, far 3** | 4 to 64 |
+| **Texture distance, far 4** | 8 to 128 |
+
+### Detail and distance
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Object detail distance**, **Grass detail distance** | 0.25 to 4 | at once |
+| **Small object cull size** | 0 to 4; higher leaves out more small objects | at once |
+| **Tessellation** | Low to Ultra | next launch |
+| **Parallax occlusion quality**, **Imposter quality**, **Decal quality** | Low to Ultra | at once |
+| **Deep surface quality** | Low to Ultra | short pause |
+| **Vehicle detail bias** | -1 to 1 | at once |
+| **High-detail vehicles** | 0 to 8 | at once |
+| **Damage models** | Off, On | at once |
+| **Particle quality** | Low to Ultra | next launch |
+
+### Water and reflections
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Water quality**, **Water lighting quality**, **Water simulation quality**, **Water wave simulation**, **Water tessellation** | Low to Ultra | next launch |
+| **Water reflection width** | 256 to 2048 | at once |
+| **Water reflection height** | 128 to 1024 | at once |
+| **Water screen-space reflection** | Off, On | at once |
+| **Mirror quality** | Low to Ultra | next launch |
+
+### Vegetation and hair
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Tree quality** | Low to Ultra | at once |
+| **Tree distance** | 100, 150, 200, 300, 400%. Coroq's own and experimental: how far trees and bushes keep their full detail. 100% is the game's own distance; higher costs more | next launch |
+| **Tree tessellation** | Off, On | at once |
+| **Fur display quality**, **Hair memory budget**, **Hair simulation quality** | Low to Ultra | at once |
+
+### Engine features
+
+| Setting | Choices | Applies |
+| --- | --- | --- |
+| **Asynchronous compute**, **Transfer queues**, **Variable-rate shading**, **Map multisampling** | Off, On | at once |
+
+## Frame pacing
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **Sync interval** | Only used when the game's frame rate is 0. | 1, 2, 3, 4 | the game's | short pause |
+| **Frame limit in the background** | While the game's window is not in front. | Off, 30 FPS, 60 FPS | Off | at once |
+| **Limit for variable refresh** | Keeps the frames shown just under the screen's refresh rate, as G-SYNC and FreeSync need: 138 FPS at 144 Hz. Takes the place of **Frame rate limit**. | Off, On | Off | at once |
+
+## Memory
+
+This fold is tagged **For support**: leave it alone unless support asks.
+
+| Setting | What it does | Choices | Default | Applies |
+| --- | --- | --- | --- | --- |
+| **VRAM limit** | The game sees a card of this size. Its budget can be lower still. | Auto, or 4 GB up to the size of your card | Auto | next launch |
+| **Shared surface memory** | Saves video memory by letting render surfaces share it; can leave [orange dots at night](troubleshooting.md#orange-dots-at-night). Not needed with 16 GB or more. | Off, On, Auto | Auto | next launch |
+| **Texture budget** | Adaptive: lowered only while a card under 10 GB runs short of memory. Auto: lowered from the start on those cards. Reduced: a third of video memory on every card, with less detailed textures. | Adaptive, Reduced, Auto | Adaptive | next launch |
+| **Texture level bias** | Below 0: sharper. Try -0.5 or -1 with upscaling; lower may shimmer. Above 0: blurrier. | -2, -1, -0.5, 0, 0.5, 1 | the game's | at once |
+
+If the card fills up, start with **Texture detail**: see [The graphics card fills up](troubleshooting.md#the-graphics-card-fills-up).
+
+## Other game settings
+
+A setting of the game that no other row names lands in this last fold. It is there only when there is one.
