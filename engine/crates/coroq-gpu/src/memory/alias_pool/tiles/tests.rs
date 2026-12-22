@@ -296,7 +296,7 @@ fn turned(texture: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_
     }
 }
 
-struct Card {
+pub(crate) struct Card {
     allocator: ID3D12CommandAllocator,
     list: ID3D12GraphicsCommandList,
     fence: ID3D12Fence,
@@ -304,7 +304,7 @@ struct Card {
 }
 
 impl Card {
-    fn new(host: &crate::host::Host) -> Self {
+    pub(crate) fn new(host: &crate::host::Host) -> Self {
         unsafe {
             let allocator: ID3D12CommandAllocator =
                 host.device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("an allocator");
@@ -340,49 +340,96 @@ impl Card {
     }
 
     fn read(&self, host: &crate::host::Host, texture: &ID3D12Resource) -> Vec<Vec<u32>> {
+        self.read_in(host, (texture, 0), D3D12_RESOURCE_STATE_COMMON)
+    }
+
+    pub(crate) fn read_in(
+        &self,
+        host: &crate::host::Host,
+        (texture, part): (&ID3D12Resource, u32),
+        state: D3D12_RESOURCE_STATES,
+    ) -> Vec<Vec<u32>> {
+        let picture = Beside::new(host, (texture, part), D3D12_HEAP_TYPE_READBACK);
+        self.run(host, |list| unsafe {
+            list.ResourceBarrier(&[turned(texture, state, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+            list.CopyTextureRegion(&picture.in_the_buffer(), 0, 0, 0, &part_of(texture, part), None);
+            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, state)]);
+        });
+        picture.rows().map(|row| row.to_vec()).collect()
+    }
+
+    pub(crate) fn filled_in(
+        &self,
+        host: &crate::host::Host,
+        (texture, part): (&ID3D12Resource, u32),
+        state: D3D12_RESOURCE_STATES,
+        word: u32,
+    ) {
+        let picture = Beside::new(host, (texture, part), D3D12_HEAP_TYPE_UPLOAD);
+        picture.rows().for_each(|row| row.fill(word));
+        self.run(host, |list| unsafe {
+            list.ResourceBarrier(&[turned(texture, state, D3D12_RESOURCE_STATE_COPY_DEST)]);
+            list.CopyTextureRegion(&part_of(texture, part), 0, 0, 0, &picture.in_the_buffer(), None);
+            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COPY_DEST, state)]);
+        });
+    }
+}
+
+fn part_of(texture: &ID3D12Resource, part: u32) -> D3D12_TEXTURE_COPY_LOCATION {
+    D3D12_TEXTURE_COPY_LOCATION {
+        pResource: unsafe { std::mem::transmute_copy(texture) },
+        Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
+        Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: part },
+    }
+}
+
+struct Beside {
+    buffer: ID3D12Resource,
+    place: D3D12_PLACED_SUBRESOURCE_FOOTPRINT,
+    rows: usize,
+    words: usize,
+}
+
+impl Beside {
+    fn new(host: &crate::host::Host, (texture, part): (&ID3D12Resource, u32), heap: D3D12_HEAP_TYPE) -> Self {
         let desc = crate::host::desc_of(texture);
         let mut place = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         let (mut rows, mut row, mut bytes) = (0, 0, 0);
         let mut made: Option<ID3D12Resource> = None;
-        let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_READBACK, ..Default::default() };
+        let state = if heap == D3D12_HEAP_TYPE_UPLOAD { D3D12_RESOURCE_STATE_GENERIC_READ } else { D3D12_RESOURCE_STATE_COPY_DEST };
         unsafe {
             host.device.GetCopyableFootprints(
-                &desc, 0, 1, 0, Some(&mut place), Some(&mut rows), Some(&mut row), Some(&mut bytes),
+                &desc, part, 1, 0, Some(&mut place), Some(&mut rows), Some(&mut row), Some(&mut bytes),
             );
-            let into = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_NONE, ..super::super::buffer_desc(bytes) };
+            let desc = D3D12_RESOURCE_DESC { Flags: D3D12_RESOURCE_FLAG_NONE, ..super::super::buffer_desc(bytes) };
+            let heap = D3D12_HEAP_PROPERTIES { Type: heap, ..Default::default() };
             host.device
-                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &into, D3D12_RESOURCE_STATE_COPY_DEST, None, &mut made)
-                .expect("a buffer to read");
+                .CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, state, None, &mut made)
+                .expect("a buffer beside the texture");
         }
-        let made = made.expect("a buffer to read");
-        self.run(host, |list| unsafe {
-            let from = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(texture),
-                Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
-            };
-            let to = D3D12_TEXTURE_COPY_LOCATION {
-                pResource: std::mem::transmute_copy(&made),
-                Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
-                Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: place },
-            };
-            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
-            list.CopyTextureRegion(&to, 0, 0, 0, &from, None);
-            list.ResourceBarrier(&[turned(texture, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON)]);
-        });
+        Self { buffer: made.expect("a buffer beside the texture"), place, rows: rows as usize, words: row as usize / 4 }
+    }
+
+    fn in_the_buffer(&self) -> D3D12_TEXTURE_COPY_LOCATION {
+        D3D12_TEXTURE_COPY_LOCATION {
+            pResource: unsafe { std::mem::transmute_copy(&self.buffer) },
+            Type: D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT,
+            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { PlacedFootprint: self.place },
+        }
+    }
+
+    fn rows(&self) -> impl Iterator<Item = &mut [u32]> {
         let mut data = std::ptr::null_mut();
-        unsafe { made.Map(0, None, Some(&mut data)) }.expect("read");
-        let words = row as usize / 4;
-        (0..rows as usize)
-            .map(|y| {
-                let start = unsafe { data.cast::<u8>().add(place.Offset as usize + y * place.Footprint.RowPitch as usize) };
-                unsafe { std::slice::from_raw_parts(start.cast::<u32>(), words) }.to_vec()
-            })
-            .collect()
+        unsafe { self.buffer.Map(0, None, Some(&mut data)) }.expect("the buffer's bytes");
+        let first = unsafe { data.cast::<u8>().add(self.place.Offset as usize) };
+        (0..self.rows).map(move |y| {
+            let start = unsafe { first.add(y * self.place.Footprint.RowPitch as usize) };
+            unsafe { std::slice::from_raw_parts_mut(start.cast::<u32>(), self.words) }
+        })
     }
 }
 
-fn every_word(rows: &[Vec<u32>], word: u32) -> bool {
+pub(crate) fn every_word(rows: &[Vec<u32>], word: u32) -> bool {
     !rows.is_empty() && rows.iter().flatten().all(|&read| read == word)
 }
 

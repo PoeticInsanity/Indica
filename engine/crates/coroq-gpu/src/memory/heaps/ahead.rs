@@ -73,7 +73,8 @@ const PAST_SAY_MS: u64 = 60_000;
 const NEAR_PCT: u64 = 90;
 
 const AHEAD_KINDS: [Kind; 4] = [Kind::Card, Kind::Upload, Kind::ReadBack, Kind::Shared];
-const CARD_KINDS: [Kind; 4] = [Kind::Card, Kind::CardTilesFixed, Kind::CardGeometryTiles, Kind::Upload];
+const CARD_KINDS: [Kind; 5] =
+    [Kind::Card, Kind::CardTilesFixed, Kind::CardGeometryTiles, Kind::CardTextureTiles, Kind::Upload];
 
 fn is_ahead(kind: Kind) -> bool {
     matches!(kind, Kind::Card | Kind::Upload | Kind::ReadBack | Kind::Shared)

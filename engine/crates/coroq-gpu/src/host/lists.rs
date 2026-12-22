@@ -3,6 +3,7 @@
 
 use super::*;
 use super::deferred::Deferred;
+use super::depth_twins::HeldTwin;
 use super::scratch::{ListScratch, recycle_blocks};
 use super::states::TEXTURE_WRITE_MASK;
 #[cfg(feature = "diagnostics")]
@@ -45,7 +46,8 @@ pub(crate) struct HostList {
     entries: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32)>>,
     starts: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, [u32; 6], u32, u32)>>,
     away: Mutex<Vec<(std::sync::Arc<crate::textures::resource::HostTexture>, u32)>>,
-    pub(super) twins: Mutex<FastMap<usize, std::sync::Arc<crate::textures::resource::Twin>>>,
+    pub(super) twins: Mutex<FastMap<usize, HeldTwin>>,
+    pub(super) twin_entries: Mutex<Vec<super::depth_twins::TwinEntry>>,
     pub(super) twin_proofs: Mutex<crate::submission::barriers::twin_scope::Proofs>,
     pub(super) pass_state: std::sync::atomic::AtomicBool,
     close_failed: std::sync::atomic::AtomicBool,
@@ -352,6 +354,7 @@ impl Host {
                 starts: Mutex::default(),
                 away: Mutex::default(),
                 twins: Mutex::default(),
+                twin_entries: Mutex::default(),
                 twin_proofs: Mutex::default(),
                 pass_state: std::sync::atomic::AtomicBool::new(false),
                 close_failed: std::sync::atomic::AtomicBool::new(false),
@@ -681,6 +684,7 @@ impl HostList {
         }
         if empty & touched::TWINS != 0 {
             touched::lock(&self.twins).clear();
+            touched::lock(&self.twin_entries).clear();
         }
         self.pass_state.store(false, Ordering::Relaxed);
         if empty & touched::PIPELINES != 0 {
@@ -915,6 +919,15 @@ impl HostList {
             return Vec::new();
         }
         self.starts.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub(super) fn twins_submitted(&self) {
+        if !self.may_hold(touched::TWINS) {
+            return;
+        }
+        for (pages, sub, entry) in touched::lock(&self.twin_entries).iter() {
+            pages.moves(*sub, *entry);
+        }
     }
 
     pub(super) fn layouts_submitted(&self, submission: u64) {

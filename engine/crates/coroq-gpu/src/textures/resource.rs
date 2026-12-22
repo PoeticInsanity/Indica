@@ -5,6 +5,7 @@
 
 pub(crate) mod ages;
 mod target_heap;
+pub(crate) mod twin_pages;
 
 use std::alloc::{Layout, dealloc};
 use std::ffi::c_void;
@@ -408,6 +409,7 @@ pub(crate) struct Twin {
     plane_desc: Option<ResourceDesc>,
     views: TwinViews,
     used: std::sync::atomic::AtomicU64,
+    pages: Option<std::sync::Arc<twin_pages::Pages>>,
 }
 
 #[derive(Default)]
@@ -507,6 +509,14 @@ impl Twin {
         crate::host::note_used(&self.used);
     }
 
+    pub(crate) fn pages(&self) -> Option<&std::sync::Arc<twin_pages::Pages>> {
+        self.pages.as_ref()
+    }
+
+    fn held(&self) -> u64 {
+        self.pages.as_ref().map_or_else(|| self.bytes(), |pages| pages.held())
+    }
+
     pub(crate) fn plane_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
         self.plane.get().and_then(Option::as_ref)
     }
@@ -597,6 +607,7 @@ fn twin_plane_format(format: u32) -> Option<u32> {
 fn twin_texture(
     desc: &ResourceDesc,
     depth: &windows::Win32::Graphics::Direct3D12::ID3D12Resource,
+    open: bool,
 ) -> Option<std::sync::Arc<Twin>> {
     use std::sync::atomic::Ordering::Relaxed;
     use windows::Win32::Graphics::Direct3D12::*;
@@ -621,29 +632,41 @@ fn twin_texture(
     d.alignment = 0;
     d.flags = UNORDERED;
     d.format = if stencil { R8_TYPELESS } else { typeless };
-    let heap = D3D12_HEAP_PROPERTIES {
-        Type: D3D12_HEAP_TYPE_DEFAULT,
-        ..Default::default()
+    let state = D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32);
+    let paged = if stencil {
+        None
+    } else {
+        twin_pages::Pages::make(unsafe { &*(&raw const d).cast::<D3D12_RESOURCE_DESC>() }, state, open)
     };
-    let mut texture: Option<ID3D12Resource> = None;
-    let made = unsafe {
-        host.device.CreateCommittedResource(
-            &heap,
-            D3D12_HEAP_FLAG_NONE,
-            (&raw const d).cast(),
-            D3D12_RESOURCE_STATES(UNORDERED_ACCESS as i32),
-            None,
-            &mut texture,
-        )
+    let (texture, pages) = match paged {
+        Some((texture, pages)) => (texture, Some(pages)),
+        None => {
+            let heap = D3D12_HEAP_PROPERTIES {
+                Type: D3D12_HEAP_TYPE_DEFAULT,
+                ..Default::default()
+            };
+            let mut texture: Option<ID3D12Resource> = None;
+            let made = unsafe {
+                host.device.CreateCommittedResource(
+                    &heap,
+                    D3D12_HEAP_FLAG_NONE,
+                    (&raw const d).cast(),
+                    state,
+                    None,
+                    &mut texture,
+                )
+            };
+            if let Err(e) = made {
+                tracing::warn!(error = %e, desc = ?d, "no colour twin for a depth texture");
+            }
+            let Some(texture) = texture else {
+                TWINS[1].fetch_add(1, Relaxed);
+                return None;
+            };
+            crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Textures, &heap, &texture);
+            (texture, None)
+        }
     };
-    if let Err(e) = made {
-        tracing::warn!(error = %e, desc = ?d, "no colour twin for a depth texture");
-    }
-    let Some(texture) = texture else {
-        TWINS[1].fetch_add(1, Relaxed);
-        return None;
-    };
-    crate::memory::host_pools::committed(crate::memory::host_pools::Pool::Textures, &heap, &texture);
     crate::host::name(&texture, || {
         format!("depth twin {}x{} f{}", d.width, d.height, d.format)
     });
@@ -673,13 +696,15 @@ fn twin_texture(
         None
     };
     TWINS[0].fetch_add(1, Relaxed);
+    let made = if pages.is_some() { HostTexture::at_handle } else { HostTexture::own };
     Some(std::sync::Arc::new(Twin {
-        colour: std::sync::Arc::new(HostTexture::own(texture, UNORDERED_ACCESS)),
+        colour: std::sync::Arc::new(made(texture, UNORDERED_ACCESS)),
         through,
         plane: std::sync::OnceLock::new(),
         plane_desc: plane_format.map(|format| ResourceDesc { format, ..d }),
         views: TwinViews::default(),
         used: std::sync::atomic::AtomicU64::new(0),
+        pages,
     }))
 }
 
@@ -1980,6 +2005,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             .clear
             .as_ref()
             .map_or(std::ptr::null(), |c| std::ptr::from_ref(c).cast::<c_void>());
+        let open = crate::submission::barriers::unordered_layout(layout);
         let layout = crate::submission::barriers::made_in(layout, r.desc.flags & 6 == 6);
         let at = match r.backing {
             Backing::Address(at) if !r.host.placed.load(Relaxed) => at as usize,
@@ -2012,7 +2038,7 @@ fn hosted(this: This, make: bool) -> Option<Made> {
                 crate::device::object::title_name(this).map(|n| format!(" \"{n}\"")).unwrap_or_default()
             )
         });
-        let twin = twin_texture(&r.desc, &texture);
+        let twin = twin_texture(&r.desc, &texture, open);
         if r.desc.flags & 6 == 6 {
             tracing::debug!(
                 resource = ?this,

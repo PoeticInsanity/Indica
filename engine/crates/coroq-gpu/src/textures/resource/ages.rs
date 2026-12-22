@@ -94,7 +94,7 @@ pub(crate) fn text() -> String {
         let r = unsafe { &*(at as *const Resource) };
         let Ok(made) = r.host.made.try_lock() else { continue };
         let Some((host, twin)) = made.as_ref() else { continue };
-        let twins = twin.as_ref().map_or(0, |twin| twin.bytes());
+        let twins = twin.as_ref().map_or(0, |twin| twin.held());
         if let Some(twin) = twin {
             ages.twins[age(twin.used.load(Relaxed))] += twins;
         }

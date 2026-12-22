@@ -8,6 +8,7 @@ use windows::core::Interface;
 
 use crate::host::HostList;
 use crate::host::vendor_profile::{self, Lever};
+use crate::textures::resource::twin_pages::{self, Entry};
 
 pub(crate) mod card_copy;
 pub(crate) mod card_writes;
@@ -555,6 +556,7 @@ pub(crate) struct DecodedCall {
     zeros: Vec<(usize, discard::Zeros)>,
     candidates: Vec<crate::submission::keep_contents::Candidate>,
     twins: Vec<(bool, usize, std::sync::Arc<crate::textures::resource::Twin>, [u32; 6])>,
+    twin_moves: Vec<(std::sync::Arc<crate::textures::resource::Twin>, [u32; 6], Entry, Option<crate::memory::sparse::Span>)>,
     discards: bool,
     refused: u32,
     pool_touched: Vec<crate::memory::alias_pool::contents::Touched>,
@@ -627,6 +629,7 @@ pub(crate) fn decode_call(count: u32, groups: *const u8, read: &mut DecodedCall)
     read.zeros.clear();
     read.candidates.clear();
     read.twins.clear();
+    read.twin_moves.clear();
     read.discards = false;
     read.refused = 0;
     read.pool_touched.clear();
@@ -776,7 +779,7 @@ impl DecodedCall {
         discard::note_written(&copy, r.layout[1]);
         let depth_unordered = crate::textures::resource::depth_and_unordered(resource);
         let [mut before, mut after] = [0, 1].map(|i| translate_side(r.layout[i], r.access[i], r.sync[i], depth_unordered));
-        let actions = twin.as_ref().map(|_| twin_scope::decide(r.layout, r.flags));
+        let mut actions = twin.as_ref().map(|_| twin_scope::decide(r.layout, r.flags));
         let transfer = actions.is_some_and(|a| a.global || a.copy.is_some());
         if coalesce::skips_read_after_read(before.0, after.0, r.flags, transfer) {
             return;
@@ -785,7 +788,19 @@ impl DecodedCall {
             self.copies.push(copy.clone());
         }
         let at = self.copies.len() - 1;
-        let twin_held = twin.is_some();
+        let mut brought_back = false;
+        if let Some(twin) = &twin
+            && let Some(pages) = twin.pages()
+            && let Some(entry) = twin_pages::entry(r.layout, r.flags)
+        {
+            let held;
+            (held, brought_back) = pages.recorded(r.sub, entry, !copy.shared() && crate::submission::keep_contents::on());
+            self.twin_moves.push((twin.clone(), r.sub, entry, held));
+        }
+        if brought_back {
+            actions = actions.map(|actions| twin_scope::Actions { copy: Some(true), ..actions });
+        }
+        let twin_held = twin.is_some() && !brought_back;
         if let Some((twin, actions)) = twin.zip(actions) {
             if actions.global {
                 twin.note_used();
@@ -845,7 +860,12 @@ impl DecodedCall {
                     r.layout[1]
                 )
             });
-        self.candidates.push(crate::submission::keep_contents::candidate([before.0, after.0], twin_held, copy.shared(), kept));
+        self.candidates.push(crate::submission::keep_contents::candidate(
+            [before.0, after.0],
+            twin_held,
+            copy.shared(),
+            kept || brought_back,
+        ));
     }
 
     fn append_kept(&mut self, g: GlobalBarrier) {
@@ -1150,6 +1170,9 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         read.textures.clear();
         read.copies.clear();
         read.twins.clear();
+        for (twin, sub, entry, _held) in read.twin_moves.drain(..) {
+            list.twin_moves(&twin, sub, entry);
+        }
         read.orders_indirect
     })
 }

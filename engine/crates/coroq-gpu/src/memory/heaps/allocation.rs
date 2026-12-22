@@ -260,7 +260,7 @@ pub(super) fn make_heap(
     let desc = D3D12_HEAP_DESC {
         SizeInBytes: size,
         Properties: match kind {
-            Kind::Card | Kind::CardTilesFixed | Kind::CardGeometryTiles => D3D12_HEAP_PROPERTIES {
+            Kind::Card | Kind::CardTilesFixed | Kind::CardGeometryTiles | Kind::CardTextureTiles => D3D12_HEAP_PROPERTIES {
                 Type: D3D12_HEAP_TYPE_DEFAULT,
                 ..Default::default()
             },
@@ -278,7 +278,11 @@ pub(super) fn make_heap(
             Kind::PcTiles => pc_tiles_heap(),
         },
         Alignment: 0,
-        Flags: D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS,
+        Flags: if kind == Kind::CardTextureTiles {
+            D3D12_HEAP_FLAG_ALLOW_ONLY_NON_RT_DS_TEXTURES
+        } else {
+            D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS
+        },
     };
     let mut heap: Option<ID3D12Heap> = None;
     let started = crate::host::create_times::start();
@@ -307,7 +311,7 @@ pub(super) fn make_heap(
     crate::host::name(&heap, || name.into());
     match kind {
         Kind::Card => card_heap_made(),
-        Kind::CardTilesFixed | Kind::CardGeometryTiles => {}
+        Kind::CardTilesFixed | Kind::CardGeometryTiles | Kind::CardTextureTiles => {}
         _ => pc_heap_made(),
     }
     if kind == Kind::PcTiles {

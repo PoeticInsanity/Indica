@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::core::{Interface, PCSTR};
 
 use super::*;
+use crate::memory::alias_pool::tiles::tests::{Card, every_word};
 use crate::submission::draw::title_for_test::{in_a_process_of_its_own, is_the_child};
 use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS};
 use crate::submission::queue::waits_given_to_the_card;
@@ -21,6 +22,7 @@ const UNORDERED: u32 = 4;
 const R32_UINT: u32 = 42;
 const R32_TYPELESS: u32 = 39;
 const R32G8X24_TYPELESS: u32 = 19;
+const R16_TYPELESS: u32 = 53;
 
 const SYNC_COMPUTE: u32 = 0x80;
 const SYNC_PIXEL: u32 = 0x10;
@@ -88,13 +90,17 @@ unsafe extern "system" fn say(
 }
 
 fn texture(format: u32, flags: u32, state: u32) -> This {
+    texture_of([256, 128, 1], format, flags, state)
+}
+
+fn texture_of([width, height, slices]: [u16; 3], format: u32, flags: u32, state: u32) -> This {
     let heap = [1u32, 0, 0, 1, 1];
     let desc = Desc {
         dimension: 3,
         alignment: 0,
-        width: 256,
-        height: 128,
-        depth_or_array_size: 1,
+        width: width.into(),
+        height: height.into(),
+        depth_or_array_size: slices,
         mip_levels: 1,
         format,
         sample_count: 1,
@@ -295,12 +301,8 @@ fn queues_that_wait_for_each_other() {
     assert!(said.is_empty(), "queues that wait for each other:\n{}", said.join("\n"));
 }
 
-#[test]
-fn a_compute_queue_takes_every_list_recorded_for_it() {
-    if !is_the_child() {
-        return in_a_process_of_its_own(module_path!(), "a_compute_queue_takes_every_list_recorded_for_it", true);
-    }
-    for name in ["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_QUEUE_WAIT_GPU"] {
+fn host_that_says_what_is_wrong(switches: &[&str]) -> &'static crate::host::Host {
+    for name in switches {
         unsafe { std::env::set_var(name, "1") };
     }
     crate::host::install_warp();
@@ -314,6 +316,15 @@ fn a_compute_queue_takes_every_list_recorded_for_it() {
         },
         Err(_) => println!("no debug layer on this PC: the commands of the lists are not checked"),
     }
+    host
+}
+
+#[test]
+fn a_compute_queue_takes_every_list_recorded_for_it() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_compute_queue_takes_every_list_recorded_for_it", true);
+    }
+    host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_QUEUE_WAIT_GPU"]);
     assert!(crate::host::compute_queue::asynchronous());
     let list = compute_list();
     assert!(on_compute(list));
@@ -382,4 +393,91 @@ fn a_compute_queue_takes_every_list_recorded_for_it() {
     dispatch_x(list, 0, 0, 0, 0);
     run(list, "a list that waits for earlier work");
     queues_that_wait_for_each_other();
+}
+
+#[test]
+fn a_twin_holds_pages_only_around_the_title_writing_through_it() {
+    use crate::textures::resource::twin_pages::give_back;
+    const LAMP: [u16; 3] = [512, 256, 6];
+    const TILE: u64 = 64 << 10;
+    const LAMPS: u64 = 24 * TILE;
+    const OTHERS: u64 = 2 * TILE;
+    const WRITTEN: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_twin_holds_pages_only_around_the_title_writing_through_it", true);
+    }
+    let host = host_that_says_what_is_wrong(&["COROQ_D3D12_DEBUG", "COROQ_ASYNC_COMPUTE", "COROQ_TWIN_PAGES"]);
+    let card = Card::new(host);
+    let held = || crate::memory::sparse::held(crate::memory::sparse::Class::DepthTwins)[0];
+    let taken_in = |depth: This, side: u32, layout: [u32; 2], what: &str| {
+        let list = compute_list();
+        let access = layout.map(|layout| match layout {
+            3 => ACCESS_UAV,
+            UNDEFINED => ACCESS_NONE,
+            _ => ACCESS_COMMON,
+        });
+        moves(list, &[TextureEntry { flags: 0, sub: [side, 0, 0, 0, 0, 0], ..entry(depth, layout, access) }]);
+        run(list, what);
+    };
+    let taken = |depth: This, layout: [u32; 2], what: &str| taken_in(depth, u32::MAX, layout, what);
+    let long_after = |what: &str| {
+        give_back(u64::MAX);
+        std::thread::sleep(Duration::from_millis(2_200));
+        run(compute_list(), what);
+    };
+    let lamp = texture_of(LAMP, R16_TYPELESS, DEPTH | UNORDERED, 0);
+    let other = texture(R32_TYPELESS, DEPTH | UNORDERED, 0);
+    let sides = |depth: This| {
+        let (copy, twin) = resource::host_side(depth).expect("a host texture");
+        let twin = twin.expect("a twin");
+        assert!(twin.pages().is_some() && twin.bytes() == 0, "no memory of its own");
+        [copy.texture.clone(), twin.colour.texture.clone()]
+    };
+    let [[lamp_depth, lamp_twin], [other_depth, other_twin]] = [lamp, other].map(sides);
+    assert_eq!(held(), 0, "nothing before the title writes through one");
+    let side = |n: u32| 0x1111_1111 * (n + 1);
+    let holds_the_sides = |texture: &ID3D12Resource, state| {
+        (0..6).all(|n| every_word(&card.read_in(host, (texture, n), state), side(n)))
+    };
+
+    taken(lamp, [0, 3], "into unordered access");
+    assert_eq!(held(), LAMPS);
+    (0..6).for_each(|n| card.filled_in(host, (&lamp_twin, n), WRITTEN, side(n)));
+    long_after("a texture left in unordered access");
+    assert_eq!(held(), LAMPS, "for as long as the title may write");
+    taken(other, [0, 3], "another into unordered access");
+    assert_eq!(held(), LAMPS + OTHERS);
+    card.filled_in(host, (&other_twin, 0), WRITTEN, 0x3f00_0000);
+    assert!(holds_the_sides(&lamp_twin, WRITTEN), "pages of its own");
+
+    taken(lamp, [3, 0], "out of unordered access");
+    taken(other, [3, 0], "the other out of unordered access");
+    assert_eq!(held(), LAMPS + OTHERS, "the title may go on with them");
+    long_after("textures out of use");
+    assert_eq!(held(), 0);
+    assert!(holds_the_sides(&lamp_depth, D3D12_RESOURCE_STATE_COMMON));
+    assert!(every_word(&card.read_in(host, (&other_depth, 0), D3D12_RESOURCE_STATE_COMMON), 0x3f00_0000));
+
+    taken(other, [0, 3], "the other again, in the first one's place");
+    taken(lamp, [0, 3], "the first again");
+    assert_eq!(held(), LAMPS + OTHERS);
+    assert!(holds_the_sides(&lamp_twin, WRITTEN), "brought back from the depth texture");
+    assert!(every_word(&card.read_in(host, (&other_twin, 0), WRITTEN), 0x3f00_0000), "brought back from the depth texture");
+
+    taken(lamp, [3, 0], "out of unordered access again");
+    taken(other, [3, 0], "the other out of unordered access again");
+    long_after("textures out of use again");
+    assert_eq!(held(), 0);
+    taken(other, [UNDEFINED, 3], "the other from UNDEFINED, in the first one's place");
+    for n in [4, 0, 1, 2, 3, 5] {
+        taken_in(lamp, n, [UNDEFINED, 3], "the first from UNDEFINED, side by side");
+    }
+    assert!(holds_the_sides(&lamp_twin, WRITTEN), "what the depth texture held, though the title says nothing of it");
+    card.filled_in(host, (&lamp_twin, 2), WRITTEN, 0x7777_7777);
+    taken(lamp, [3, 0], "out of unordered access with one side written");
+    for n in 0..6 {
+        let value = if n == 2 { 0x7777_7777 } else { side(n) };
+        assert!(every_word(&card.read_in(host, (&lamp_depth, n), D3D12_RESOURCE_STATE_COMMON), value), "side {n}");
+    }
+    println!("{}", crate::textures::resource::twin_pages::text());
 }

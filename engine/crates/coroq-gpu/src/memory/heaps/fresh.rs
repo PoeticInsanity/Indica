@@ -175,7 +175,12 @@ fn fresh_slot(kind: Kind) -> Option<usize> {
     match kind {
         Kind::Card => Some(0),
         Kind::Shared => Some(1),
-        Kind::Upload | Kind::ReadBack | Kind::PcTiles | Kind::CardTilesFixed | Kind::CardGeometryTiles => None,
+        Kind::Upload
+        | Kind::ReadBack
+        | Kind::PcTiles
+        | Kind::CardTilesFixed
+        | Kind::CardGeometryTiles
+        | Kind::CardTextureTiles => None,
     }
 }
 

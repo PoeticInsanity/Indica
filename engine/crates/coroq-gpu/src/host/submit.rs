@@ -1024,6 +1024,7 @@ impl Host {
                     lists.push(Some(ahead));
                 }
                 list.layouts_submitted(this_submission);
+                list.twins_submitted();
                 if crate::memory::alias_pool::contents::watched() {
                     crate::memory::alias_pool::contents::submitted(list.id());
                 }

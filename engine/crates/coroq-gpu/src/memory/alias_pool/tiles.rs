@@ -567,4 +567,4 @@ pub(super) fn mapped() -> [u64; 2] {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
