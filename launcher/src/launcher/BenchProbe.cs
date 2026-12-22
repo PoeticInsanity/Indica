@@ -62,8 +62,8 @@ internal sealed class BenchProbe : IDisposable {
             foreach (ProcessThread t in engine.Threads) {
                 int id = t.Id; seen.Add(id);
                 string name;
-                if (!names.TryGetValue(id,out name)) names[id] = name = Describe(id);
-                if (name == null || !name.StartsWith("D3D Background Thread",StringComparison.Ordinal)) continue;
+                if (!names.TryGetValue(id,out name) || name.Length == 0) names[id] = name = Describe(id);
+                if (!name.StartsWith("D3D Background Thread",StringComparison.Ordinal)) continue;
                 long cpu;
                 try { cpu = t.TotalProcessorTime.Ticks; } catch (InvalidOperationException) { continue; } catch (System.ComponentModel.Win32Exception) { continue; }
                 long prev;
