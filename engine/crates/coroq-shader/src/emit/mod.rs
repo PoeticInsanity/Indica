@@ -52,6 +52,7 @@ mod color_slots;
 mod color_slots_tests;
 mod container;
 mod counted;
+pub mod emulated;
 pub mod exact;
 pub mod exact_check;
 #[cfg(feature = "test-kernels")]

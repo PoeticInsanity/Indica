@@ -209,5 +209,6 @@ pub fn translation_scoped() -> bool {
     super::FIXED_ROWS.get()
         || super::LISTS_ONLY.get()
         || super::PROMOTIONS_OFF.get()
+        || super::emulated::scoped()
         || super::host_uses_wave32() != (super::lower::host_max_wave() == 32)
 }

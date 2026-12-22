@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+pub(super) mod emulated;
 pub(super) mod interp;
 #[cfg(test)]
 mod interp_tests;

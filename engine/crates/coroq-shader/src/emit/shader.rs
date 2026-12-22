@@ -857,6 +857,7 @@ impl Shader {
     }
 
     pub(super) fn finish_with(mut self, reductions: u32) -> Vec<u8> {
+        super::emulated::rewrite(&mut self);
         let ud_size = (self.user_data * 4).next_multiple_of(16);
         self.fix_user_data_size(ud_size);
         if super::fast_fp() {

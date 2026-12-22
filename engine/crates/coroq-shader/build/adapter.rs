@@ -148,6 +148,17 @@ pub(super) mod intel;",
     ),
 ];
 
+const EMULATION_HOOKS: &[(&str, &str)] = &[
+    ("emit/mod.rs", "pub mod emulated;"),
+    ("emit/bitcode.rs", "pub(super) mod emulated;"),
+    ("emit/shader.rs", "super::emulated::rewrite(&mut self);"),
+    ("emit/key.rs", "|| super::emulated::scoped()"),
+    ("emit/by_hash.rs", "any |= super::emulated::feed(&mut f);"),
+];
+
+const EMULATION: &[&str] = &["emit/emulated.rs", "emit/bitcode/emulated.rs"];
+const EMULATION_PROBE: &str = "emit/emulated/probe.rs";
+
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
     for &(path, hook) in hooks {
         let Some(source) = files.get_mut(path).filter(|source| source.contains(hook)) else {
@@ -169,4 +180,13 @@ pub fn without_amd(files: &mut BTreeMap<String, String>) -> bool {
 
 pub fn without_intel(files: &mut BTreeMap<String, String>) -> bool {
     strip(files, INTEL_HOOKS, &["emit/intel.rs"])
+}
+
+pub fn without_emulation(files: &mut BTreeMap<String, String>) -> bool {
+    files.remove(EMULATION_PROBE);
+    strip(files, EMULATION_HOOKS, EMULATION)
+}
+
+pub fn emulation(files: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    files.iter().filter(|(rel, _)| EMULATION.contains(&rel.as_str())).map(|(rel, text)| (rel.clone(), text.clone())).collect()
 }

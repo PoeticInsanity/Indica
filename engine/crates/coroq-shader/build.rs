@@ -31,7 +31,8 @@ fn main() {
         println!("cargo:warning=the translator's key takes the tests too: {why}");
     }
     let full = key::digest(&files, &parts);
-    let split = !tests_in_key && parts.unsure.is_none();
+    let emulated = key::digest(&adapter::emulation(&files), &parts);
+    let split = !tests_in_key && parts.unsure.is_none() && adapter::without_emulation(&mut files);
     let identity =
         |files: &std::collections::BTreeMap<String, String>,
          strip: fn(&mut std::collections::BTreeMap<String, String>) -> bool| {
@@ -54,6 +55,8 @@ fn main() {
         .expect("AMD translator identity");
     std::fs::write(out.join("intel_sources.rs"), format!("{intel:?}\n"))
         .expect("Intel translator identity");
+    std::fs::write(out.join("emulated_sources.rs"), format!("{emulated:?}\n"))
+        .expect("emulation identity");
     let sources = out.join("sources.rs");
     std::fs::write(&sources, format!("{digest:?}\n")).unwrap_or_else(|e| panic!("{}: {e}", sources.display()));
     let mut list = String::new();
