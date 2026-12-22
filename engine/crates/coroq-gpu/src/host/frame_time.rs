@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod overlap;
+pub(super) mod overlap;
 pub(crate) mod recent;
 mod spans;
 mod wait;
@@ -305,8 +305,7 @@ impl Host {
                         (false, _) => "; the compute queue's calls not timed (its clock is not the graphics queue's)",
                     }
                 );
-                let overlap = (kind == D3D12_COMMAND_LIST_TYPE_COMPUTE && compute.is_some())
-                    .then(overlap::Meter::default);
+                let overlap = compute.is_some().then(overlap::Meter::default);
                 let mut queues = [None, None];
                 queues[GRAPHICS] = Some(graphics);
                 queues[COMPUTE] = compute;
@@ -523,7 +522,8 @@ pub(super) fn line() {
         let mut held = lock(timing);
         let wait = held.split.as_mut().and_then(|split| split.totals.line(std::time::Instant::now()));
         let frequency = held.frequency;
-        let overlap = held.overlap.as_mut().map(|meter| meter.line(frequency));
+        let lists = overlap::take_lists();
+        let overlap = held.overlap.as_mut().and_then(|meter| meter.line(frequency, lists));
         (wait, overlap, std::mem::take(&mut held.second))
     };
     if let Some(line) = overlap {

@@ -819,6 +819,9 @@ impl Host {
         let floor = self.title_ordered(queue, after);
         crate::submission::queue::host_queues::submitted(queue);
         super::compute_queue::submitted(queue);
+        if !own && queue == crate::submission::queue::host_queues::COMPUTE {
+            super::frame_time::overlap::sent(runs.len());
+        }
         let setup = runs.iter().any(|r| r.repeat().syncs);
         for r in runs {
             let repeat = r.repeat();

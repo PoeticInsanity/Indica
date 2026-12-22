@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CARD_AS=<card>`, for tests only: the graphics card, or Windows' software one, answers
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
+- **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
+  there per frame, how long they run on the card and how much of that time the graphics queue works too
+  (`COROQ_GPU_TIMING=0`: no line).
 
 ### Changed
 
