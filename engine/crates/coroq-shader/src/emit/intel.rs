@@ -14,14 +14,18 @@ pub struct IntelProfile(u8);
 impl IntelProfile {
     const TABLE_ATOMICS: u8 = 1;
     const PERM_BYTES: u8 = 2;
+    const MEDIAN_BITS: u8 = 4;
 
-    pub fn select(table_atomics: bool, perm_bytes: bool) -> Self {
+    pub fn select(table_atomics: bool, perm_bytes: bool, median_bits: bool) -> Self {
         let mut bits = 0;
         if table_atomics {
             bits |= Self::TABLE_ATOMICS;
         }
         if perm_bytes {
             bits |= Self::PERM_BYTES;
+        }
+        if median_bits {
+            bits |= Self::MEDIAN_BITS;
         }
         Self(bits)
     }
@@ -37,6 +41,10 @@ impl IntelProfile {
     pub fn perm_bytes(self) -> bool {
         self.0 & Self::PERM_BYTES != 0
     }
+
+    pub fn median_bits(self) -> bool {
+        self.0 & Self::MEDIAN_BITS != 0
+    }
 }
 
 pub const VIEW_INT32: u32 = 1;
@@ -47,22 +55,27 @@ pub const VIEW_INTEGER: u32 = 4;
 
 static PROFILE: AtomicU8 = AtomicU8::new(0);
 
-#[cfg(test)]
 thread_local! {
-    pub(crate) static TEST_PROFILE: std::cell::Cell<Option<IntelProfile>> =
-        const { std::cell::Cell::new(None) };
+    static POSED: std::cell::Cell<Option<IntelProfile>> = const { std::cell::Cell::new(None) };
 }
 
 pub fn set_intel_profile(profile: IntelProfile) {
     PROFILE.store(profile.0, Ordering::Relaxed);
 }
 
-pub fn intel_profile() -> IntelProfile {
-    #[cfg(test)]
-    if let Some(profile) = TEST_PROFILE.get() {
-        return profile;
+pub fn with_intel_profile<R>(profile: IntelProfile, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<IntelProfile>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            POSED.set(self.0);
+        }
     }
-    IntelProfile(PROFILE.load(Ordering::Relaxed))
+    let _restore = Restore(POSED.replace(Some(profile)));
+    f()
+}
+
+pub fn intel_profile() -> IntelProfile {
+    POSED.get().unwrap_or_else(|| IntelProfile(PROFILE.load(Ordering::Relaxed)))
 }
 
 pub fn intel_sources() -> &'static [u8; 32] {
@@ -111,6 +124,25 @@ pub(super) fn atomic(
     let phi = l.s.m.phi(join, i32t);
     l.s.m.set_phi(phi, ends);
     Ok(Some(l.end_guarded(at, &[(phi, old)])[0]))
+}
+
+pub(super) fn median(l: &mut Lower, a: V, b: V, third: V) -> Option<V> {
+    if !intel_profile().median_bits() {
+        return None;
+    }
+    super::super::fired("ARC-MEDIAN-BITS");
+    let c = l.cur;
+    let low = l.binary(36, a, b);
+    let high = l.binary(35, a, b);
+    let top = l.binary(36, high, third);
+    let median = l.binary(35, low, top);
+    let least = l.binary(36, low, third);
+    let [first, second, last] = [a, b, third].map(|v| l.is_nan_f32(v));
+    let nan = l.s.m.bin(c, Bin::Or, first, second);
+    let nan = l.s.m.bin(c, Bin::Or, nan, last);
+    let (least, median) = (l.as_int(least), l.as_int(median));
+    let bits = l.s.m.select(c, nan, least, median);
+    Some(l.as_float(bits))
 }
 
 pub(super) fn perm_bytes(l: &mut Lower, a: V, b: V, sel: u32) -> Option<V> {

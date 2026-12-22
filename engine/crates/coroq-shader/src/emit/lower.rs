@@ -7176,6 +7176,9 @@ impl<'a> Lower<'a> {
         if super::fast_fp() {
             return self.med3_fast(a, b, third);
         }
+        if let Some(r) = intel::median(self, a, b, third) {
+            return r;
+        }
         if native_float::takes() {
             native_float::note(native_float::Taken::Median);
             return native_float::med3(&mut narrow16::Emit(self), a, b, third);

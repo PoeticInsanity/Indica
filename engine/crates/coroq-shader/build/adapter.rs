@@ -105,6 +105,7 @@ const INTEL_HOOKS: &[(&str, &str)] = &[
         "emit/mod.rs",
         "pub use lower::intel::{
     IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
+    with_intel_profile,
 };",
     ),
     (
@@ -126,6 +127,12 @@ pub(super) mod intel;",
         "if let Some(r) = intel::perm_bytes(self, a, b, sel) {
                     return Ok(r);
                 }",
+    ),
+    (
+        "emit/lower.rs",
+        "if let Some(r) = intel::median(self, a, b, third) {
+            return r;
+        }",
     ),
 ];
 

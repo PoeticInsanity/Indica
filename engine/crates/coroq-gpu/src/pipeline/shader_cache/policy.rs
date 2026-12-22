@@ -61,6 +61,7 @@ pub fn host_switches() -> Vec<&'static str> {
             Lever::AmdUavCoherence,
             Lever::ArcTableAtomics,
             Lever::ArcPermBytes,
+            Lever::ArcMedianBits,
         ]
         .map(Lever::switch),
     );

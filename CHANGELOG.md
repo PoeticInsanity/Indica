@@ -455,6 +455,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   at each pixel they leave out which others of its group of four remain. Radeon cards have been lost seconds after the
   city appeared with shaders in that form. Such a pixel now stops at once; in five of them, on RX 7000 cards, it goes on
   to the end like in the other shaders (`COROQ_KILL_EXITS=quad-exclusions`: as before).
+- **Intel:** On Arc cards, the median of three values in a shader picks its answer as bits when one of the values is not
+  a number, as the console does. Intel's compiler can take the usual form for a plain minimum or maximum, which answers
+  otherwise. It concerns the 57 shaders that keep exact numbers, and no fault in the picture is tied to it so far
+  (`COROQ_ARC_MEDIAN_BITS=0`: as before).
 
 ## [1.4.2] - 2026-12-23
 

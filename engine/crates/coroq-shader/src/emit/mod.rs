@@ -96,6 +96,7 @@ pub use amd::{
 };
 pub use lower::intel::{
     IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
+    with_intel_profile,
 };
 mod profile;
 #[cfg(test)]
