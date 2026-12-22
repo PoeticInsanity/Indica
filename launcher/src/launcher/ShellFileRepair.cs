@@ -134,10 +134,11 @@ internal sealed partial class Shell {
     string RepairWhy(Problem reason) {
         string words = locale.Error(reason);
         if (!SiteHelps.Contains(reason.Message)) return words;
-        bool setup = File.Exists(Path.Combine(RepairInstall,"CoroqSetup.exe"));
-        return words + " " + T(reason.Message == "repairUnwritable" ? setup ? "repairAllow" : "repairElsewhere"
-            : reason.Message == "repairUnreachable" ? setup ? "repairInstallerElse" : "repairPackageElse" : setup ? "repairInstaller" : "repairPackage");
+        if (reason.Message == "repairUnwritable") return words + " " + ClosedFolderHelp();
+        return words + " " + T(reason.Message == "repairUnreachable" ? BySetup ? "repairInstallerElse" : "repairPackageElse" : BySetup ? "repairInstaller" : "repairPackage");
     }
+    static bool BySetup { get { return File.Exists(Path.Combine(RepairInstall,"CoroqSetup.exe")); } }
+    internal string ClosedFolderHelp() { return T(BySetup ? "repairAllow" : "repairElsewhere"); }
     internal static string FileNames(IList<string> names) {
         return String.Join("\n",names.Take(NamesShown)) + (names.Count > NamesShown ? "\n+ " + (names.Count - NamesShown).ToString(CultureInfo.InvariantCulture) : "");
     }

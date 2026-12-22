@@ -467,7 +467,7 @@ internal sealed partial class Shell {
                 attempt = WarmRetry.Begin(g,full,bgWarm == g || autoWarm == g || resumed,Product.Version);
                 Persist();
             }
-            var game = Installation.Select(g.path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
+            var game = Installation.Select(g.path); GameFolder.Apart(game.Root,prefs);
             var effective = prefs.For(g);
             bool night = dark; var hw = CurrentHardware(); var loc = locale; string log = WarmLog, cache = prefs.ActiveCache;
             string console = PrepConsole(g);

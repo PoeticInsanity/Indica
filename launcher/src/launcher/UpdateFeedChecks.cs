@@ -669,6 +669,12 @@ internal sealed partial class Shell {
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => shell.feedChecks == 2 && !shell.feedRunning,15000);
                 need(shell.feedChecks == 2 && releasesAsked() == 2 && notesAsked() == 2 && server.Seen.Count == 4,"back to the window after a minute: checked again");
+                foreach (var pair in new Dictionary<string,string> { {"room:C:|700|100","Free some space, then restart Coroq to install the update."}, {@"locked:native\coroq-engine.exe","Close that program, then restart Coroq to install the update."} }) {
+                    var kept = UpdateStore.Current.Load(); kept.reason = pair.Key; UpdateStore.Current.Save(kept);
+                    shell.toastHost.Children.Clear();
+                    shell.UpdateOnStart();
+                    need(LogicalTexts(shell.toastHost).Any(t => t.EndsWith(" " + pair.Value,StringComparison.Ordinal)) && UpdateStore.Current.Load().reason == null,"an update that was not installed says what to do: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                }
                 shell.Close();
             }
         }

@@ -243,7 +243,8 @@ internal sealed class Installation {
                     if (family != null && !Files.Names.Equals(family,"Scarlett")) { others.Add(family); continue; }
                     var name = (string)entry.Attribute("Name");
                     if (String.IsNullOrEmpty(name) || !Files.Names.Equals(Path.GetExtension(name),".exe")) throw new Problem("badManifest");
-                    foreach (var part in name.Replace('/','\\').Split('\\')) if (part != ".") Files.ValidPart(part);
+                    try { foreach (var part in name.Replace('/','\\').Split('\\')) if (part != ".") Files.ValidPart(part); }
+                    catch (Problem) { throw new Problem("badManifest"); }
                     string full = Path.GetFullPath(Path.Combine(parent.FullName,name));
                     names.Add(full);
                     declared[full] = name;
@@ -254,7 +255,8 @@ internal sealed class Installation {
             string exe = folder ? names.First() : path;
             if (!names.Contains(exe)) throw new Problem("wrongExe");
             if (!File.Exists(exe)) throw check ? new Problem("exeMissingNamed",declared[exe]) : new Problem("exeMissing");
-            Files.CopyNoLinks(exe);
+            try { Files.CopyNoLinks(exe); }
+            catch (Problem) { throw new Problem("gameLinked"); }
             return new Installation { Root = parent.FullName, Image = exe, DisplayName = GamePackage.DisplayName(doc) };
         }
         throw new Problem(check && !folder ? "exeAlone" : "noManifest");

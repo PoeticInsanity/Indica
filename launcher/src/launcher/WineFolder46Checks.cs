@@ -65,11 +65,11 @@ internal sealed partial class Shell {
                 BrandMarks.OnLinux = linux;
                 string mode = linux ? "Wine" : "Windows";
                 need(outcome(() => Installation.Select(plain)) == "accepted","the plain copy under " + mode);
-                need(outcome(() => Installation.Select(linked)) == "unsafePath","the copy through a junction under " + mode);
+                need(outcome(() => Installation.Select(linked)) == "gameLinked","the copy through a junction under " + mode);
             }
             BrandMarks.OnLinux = true;
             Environment.SetEnvironmentVariable(FolderPath.Switch,"0");
-            need(outcome(() => Installation.Select(linked)) == "unsafePath","the copy through a junction at " + FolderPath.Switch + "=0");
+            need(outcome(() => Installation.Select(linked)) == "gameLinked","the copy through a junction at " + FolderPath.Switch + "=0");
         } finally {
             BrandMarks.OnLinux = wine;
             Environment.SetEnvironmentVariable(FolderPath.Switch,flag);

@@ -440,6 +440,8 @@ internal sealed partial class Shell {
                     need(!SiteHelps.Contains(reason.Message) || why.Contains("coroq.app") && why.Contains("Coroq Setup") == setup,lang + ", the way out: " + why);
                     need(SiteHelps.Contains(reason.Message) || AgainHelps.Contains(reason.Message),"no next step: " + reason.Message);
                 }
+                string closed = shell.FeedReason(new FeedResult { Error = new Problem("updateFolderUnwritable",RepairInstallProbe,"denied") });
+                need(closed.EndsWith(" " + shell.T(setup ? "repairAllow" : "repairElsewhere"),StringComparison.Ordinal),lang + ", an update in a folder that refuses: " + closed);
             }
             shell.Close();
         }

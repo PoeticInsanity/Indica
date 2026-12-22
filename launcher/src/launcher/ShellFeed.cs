@@ -88,7 +88,8 @@ internal sealed partial class Shell {
     string FeedTitle(FeedResult r) { return T(r.Error.Message == "updateNoRoom" ? "updateNotInstalledTitle" : "updateRefused"); }
     string FeedReason(FeedResult r) {
         if (r == null || r.Error == null) return null;
-        return r.Error is Problem ? locale.Error(r.Error) : T("updateHelperFailed") + " " + Files.Reason(r.Error);
+        if (!(r.Error is Problem)) return T("updateHelperFailed") + " " + Files.Reason(r.Error);
+        return locale.Error(r.Error) + (r.Error.Message == "updateFolderUnwritable" ? " " + ClosedFolderHelp() : "");
     }
     void FeedPrompt() {
         if (feedReady == null || toastHost == null) return;

@@ -4255,8 +4255,10 @@ internal static class Checks {
                 File.WriteAllText(config,"<Game><ExecutableList><Executable Name='bin/sample.exe'/><Executable Name='other.exe'/></ExecutableList></Game>");
                 Check(reason(() => Installation.Select(root)) == "ambiguous" && Installation.Select(exe).Image == exe);
                 Check(reason(() => Installation.Select(@"C:\Program Files\WindowsApps\Studio.Game_1.0_x64__abc")) == "protectedFolder");
-                File.WriteAllText(config,"<Game><ExecutableList><Executable Name='../outside.exe'/></ExecutableList></Game>"); Reject(() => Installation.Select(root));
-                File.WriteAllText(config,"<"); Reject(() => Installation.Select(root)); break;
+                File.WriteAllText(config,"<Game><ExecutableList><Executable Name='../outside.exe'/></ExecutableList></Game>"); Check(reason(() => Installation.Select(root)) == "badManifest");
+                File.WriteAllText(config,"<"); Check(reason(() => Installation.Select(root)) == "badManifest");
+                Check(reason(() => GameFolder.Apart(Path.Combine(root,"apart"),p)) == null && reason(() => GameFolder.Apart(root,p)) == "gameHoldsCoroq" && reason(() => GameFolder.Apart(Path.Combine(p.cache,"game"),p)) == "gameHoldsCoroq");
+                break;
             case "retention":
                 DateTime now = new DateTime(2026,11,10,16,0,0,DateTimeKind.Utc);
                 var samples = new[]{0,1,2,24,25,48,72}.Select(h => new Snapshot { Info = new Manifest { created_at = now.AddHours(-h).ToString("o") } }).ToList();

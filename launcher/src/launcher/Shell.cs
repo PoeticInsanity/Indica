@@ -1092,7 +1092,7 @@ internal sealed partial class Shell : Window {
     }
 
     GameEntry AddGame(string path) {
-        var game = Installation.Select(path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
+        var game = Installation.Select(path); GameFolder.Apart(game.Root,prefs);
         var existing = Library.Find(prefs,game.Image);
         if (GameFolder.Enabled) existing = TakeStale(game,existing);
         if (existing != null) return existing;
@@ -1213,7 +1213,7 @@ internal sealed partial class Shell : Window {
         if (NvGate(g,playNow,run)) return;
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }
-        var game = Installation.Select(g.path); Files.Separate(game.Root,prefs.ActiveData); Files.Separate(game.Root,prefs.ActiveCache);
+        var game = Installation.Select(g.path); GameFolder.Apart(game.Root,prefs);
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game folder: " + GameFolder.Report(GameFolder.Inspect(game.Root)));
         Files.Probe(prefs.ActiveCache,"cacheUnwritable");
         Files.Probe(prefs.ActiveData,"dataUnwritable");
@@ -1578,10 +1578,13 @@ internal sealed partial class Shell : Window {
         if (r == null) return;
         bool undone = r.state == "rolledback";
         if (!undone && (r.state != "staged" || r.reason == null)) return;
-        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version),"error",null,true);
+        if (!undone || r.reason == "damaged") Toast(T("updateNotInstalledTitle"),T("updateNotInstalled",r.tag.Substring(1),UpdateReason(r.reason),Product.Version) + UpdateNext(r.reason),"error",null,true);
         else Toast(T("updateRolledBackTitle"),T("updateRolledBack",r.tag,UpdateReason(r.reason),Product.Version),"error",null,true);
         if (undone) r.state = "reported"; else r.reason = null;
         try { UpdateStore.Current.Save(r); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+    }
+    string UpdateNext(string reason) {
+        return reason.StartsWith("room:",StringComparison.Ordinal) ? " " + T("updateAfterRoom") : reason.StartsWith("locked:",StringComparison.Ordinal) ? " " + T("updateAfterLocked") : "";
     }
     string UpdateReason(string reason) {
         if (reason == "exited") return T("updateReasonExited");
