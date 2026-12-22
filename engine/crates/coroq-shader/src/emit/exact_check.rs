@@ -47,7 +47,7 @@ pub(super) fn keep(m: &Module, bitcode: &[u8]) {
     }
 }
 
-fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<(Vec<u8>, Module)>) {
+pub(super) fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<(Vec<u8>, Module)>) {
     let was = KEEP.replace(true);
     let outer = KEPT.take();
     let r = f();
@@ -55,7 +55,7 @@ fn capture<T>(f: impl FnOnce() -> T) -> (T, Vec<(Vec<u8>, Module)>) {
     (r, KEPT.replace(outer))
 }
 
-fn module_of(kept: Vec<(Vec<u8>, Module)>, dxil: &[u8]) -> Option<Module> {
+pub(super) fn module_of(kept: Vec<(Vec<u8>, Module)>, dxil: &[u8]) -> Option<Module> {
     kept.into_iter().rev().find(|(b, _)| !b.is_empty() && dxil.ends_with(b)).map(|(_, m)| m)
 }
 

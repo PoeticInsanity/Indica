@@ -2624,6 +2624,14 @@ mod tests {
     }
 
     #[test]
+    fn a_latch_going_back_to_two_loops_counts_both() {
+        let io = StageIo::Cs(ComputeIo { rsrc2: 0, threads: [1, 1, 1] });
+        let (host, kept) = exact_check::capture(|| bare(HwStage::Cs, io, false, &[0xBF82_0001, 0xBF89_FFFF, 0xBF82_FFFE]));
+        let [_, conditions, _] = exact_check::module_of(kept, &host.dxil).unwrap().shape();
+        assert_eq!(conditions, 2, "a limit for each loop");
+    }
+
+    #[test]
     fn an_exec_high_write_does_not_overflow_the_stack() {
         let words = [0xBEFF_0380u32, 0x7E02_0300, 0xBF81_0000];
         let native = NativeProgram {

@@ -79,8 +79,12 @@ impl Lower<'_> {
 
         let back_taken = self.counted_back(b, taken_ir);
         let back_not_taken = self.counted_back(b, not_taken_ir);
+        let mut counted = None;
         if back_taken {
             let more = self.count_iteration(taken_ir, pred::IULT);
+            if back_not_taken && taken_ir != not_taken_ir {
+                counted = Some(self.count_on_edge(b, not_taken_ir));
+            }
             let c = self.cur;
             cond = self.s.m.bin(c, Bin::And, cond, more);
         } else if back_not_taken {
@@ -101,7 +105,7 @@ impl Lower<'_> {
         }
 
         let to_taken = self.edge_target(b, taken_ir);
-        let to_not_taken = self.edge_target(b, not_taken_ir);
+        let to_not_taken = counted.unwrap_or_else(|| self.edge_target(b, not_taken_ir));
         for (side, target, back) in [
             (taken_ir, to_taken, back_taken),
             (not_taken_ir, to_not_taken, back_not_taken),
@@ -259,6 +263,18 @@ impl Lower<'_> {
         let c = self.cur;
         self.counter_entry(to, next, c);
         over
+    }
+
+    fn count_on_edge(&mut self, from: usize, to: usize) -> usize {
+        let start = self.s.m.new_block();
+        let latch = std::mem::replace(&mut self.cur, start);
+        let more = self.count_iteration(to, pred::IULT);
+        let abandon = self.abandon_block();
+        let header = self.block[to].expect("a branch target is reachable");
+        let end = std::mem::replace(&mut self.cur, latch);
+        self.s.m.terminate(end, Term::CondBr(more, header, abandon));
+        self.edges.insert((from, to), end);
+        start
     }
 
     fn abandon_block(&mut self) -> usize {

@@ -17360,8 +17360,12 @@ impl<'a> Lower<'a> {
                 };
                 let back =
                     |l: &Self, to: usize| l.counters.contains_key(&to) && l.rpo[to] <= l.rpo[b];
+                let mut counted = None;
                 let cond = if back(self, taken) {
                     let ok = self.count_iteration(taken, pred::IULT);
+                    if taken != not_taken && back(self, not_taken) {
+                        counted = Some(self.count_on_edge(b, not_taken));
+                    }
                     self.s.m.bin(self.cur, Bin::And, cond, ok)
                 } else if back(self, not_taken) {
                     let stop = self.count_iteration(not_taken, pred::IUGE);
@@ -17392,7 +17396,8 @@ impl<'a> Lower<'a> {
                     }
                     None => cond,
                 };
-                let (t, f) = (self.edge(b, taken), self.edge(b, not_taken));
+                let t = self.edge(b, taken);
+                let f = counted.unwrap_or_else(|| self.edge(b, not_taken));
                 for (to, via) in [(taken, t), (not_taken, f)] {
                     if !back(self, to) {
                         let from = if Some(via) == self.block[to] {
@@ -17438,6 +17443,21 @@ impl<'a> Lower<'a> {
             .1
             .push((next, self.cur));
         over
+    }
+
+    fn count_on_edge(&mut self, from: usize, to: usize) -> usize {
+        let start = self.s.m.new_block();
+        let latch = std::mem::replace(&mut self.cur, start);
+        let ok = self.count_iteration(to, pred::IULT);
+        if !super::loop_report() {
+            self.s.m.mark_loop_guard(ok);
+        }
+        let abort = self.abort_block();
+        let header = self.block[to].expect("reachable");
+        let end = std::mem::replace(&mut self.cur, latch);
+        self.s.m.terminate(end, Term::CondBr(ok, header, abort));
+        self.edges.insert((from, to), end);
+        start
     }
 
     fn loop_cap(&self, to: usize) -> u32 {
