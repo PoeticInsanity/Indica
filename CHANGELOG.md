@@ -48,6 +48,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   are not numbers. Those switch its triangles off, and the update that follows, with the numbers there, would switch them
   on again, which Direct3D 12 does not allow: Radeon RX 6000 cards have been lost there. The shape is invisible either
   way (`COROQ_RT_BROKEN_POINTS=0`: the numbers as they are; `1`: on any card).
+- **Intel:** Fewer shaders are compiled at once, in Shader Preparation and while playing: 3 on a PC with 16 GB of memory,
+  4 with 24 GB, 6 above, in a single process. Intel's driver can take 2 GB for one shader, and an Arc B580 has hung with
+  six at once on a PC of 16 GB. Before, that PC ran up to 8, and a large one up to 32. The preparation takes longer
+  (`COROQ_COMPILER_WORKERS_INTEL=0`: as on other cards; a number: that many at most).
 
 ## [1.3.1] - 2026-12-22
 

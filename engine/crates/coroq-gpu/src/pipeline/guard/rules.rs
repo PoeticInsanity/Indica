@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const AMD: u32 = 0x1002;
 
+pub(crate) const INTEL: u32 = 0x8086;
+
 pub(crate) const AMD_WORKERS: usize = 8;
 
 #[cfg(not(test))]
@@ -208,48 +210,90 @@ pub(crate) fn amd_cap(caps: &[ArchCap], arch: AmdArch, driver: Option<DriverVers
         .map_or(AMD_WORKERS, |c| c.cap)
 }
 
+pub(crate) fn intel_cap(total_mb: u64) -> usize {
+    match total_mb.div_ceil(1024) {
+        1..=16 => 3,
+        17..=24 => 4,
+        _ => 6,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AmdSwitch {
+pub(crate) enum CapSwitch {
     Table,
     Off,
     Set(usize),
 }
 
-pub(crate) fn amd_switch(value: Option<&str>) -> AmdSwitch {
+pub(crate) fn cap_switch(value: Option<&str>) -> CapSwitch {
     match value.map(str::trim).and_then(|v| v.parse::<usize>().ok()) {
-        Some(0) => AmdSwitch::Off,
-        Some(n) => AmdSwitch::Set(n.min(32)),
-        None => AmdSwitch::Table,
+        Some(0) => CapSwitch::Off,
+        Some(n) => CapSwitch::Set(n.min(32)),
+        None => CapSwitch::Table,
     }
 }
 
-pub(crate) const CAP_REASON: &str = "driver stability";
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct CapRule {
+    pub(crate) vendor: &'static str,
+    pub(crate) switch: &'static str,
+    pub(crate) reason: &'static str,
+    pub(crate) why: &'static str,
+    pub(crate) by_pc: bool,
+}
+
+pub(crate) const AMD_RULE: CapRule = CapRule {
+    vendor: "amd",
+    switch: "COROQ_COMPILER_WORKERS_AMD",
+    reason: "driver stability",
+    why: "its compiler faults under many compiles at once",
+    by_pc: false,
+};
+
+pub(crate) const INTEL_RULE: CapRule = CapRule {
+    vendor: "intel",
+    switch: "COROQ_COMPILER_WORKERS_INTEL",
+    reason: "driver memory",
+    why: "its compiler can take 2 GB of this PC's memory for one compile",
+    by_pc: true,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CardCap {
+    pub(crate) rule: &'static CapRule,
     pub(crate) cap: usize,
-    pub(crate) arch: AmdArch,
+    pub(crate) arch: &'static str,
     pub(crate) driver: Option<DriverVersion>,
     pub(crate) set: bool,
 }
 
 impl CardCap {
-    pub(crate) const VENDOR: &'static str = "amd";
     pub(crate) fn reason(self) -> &'static str {
-        if self.set { "COROQ_COMPILER_WORKERS_AMD" } else { CAP_REASON }
+        if self.set { self.rule.switch } else { self.rule.reason }
     }
 }
 
-pub(crate) fn card_cap(vendor: u32, device: u32, driver: Option<DriverVersion>, switch: AmdSwitch) -> Option<CardCap> {
-    if vendor != AMD {
-        return None;
-    }
-    let arch = amd_arch(device);
-    match switch {
-        AmdSwitch::Off => None,
-        AmdSwitch::Set(cap) => Some(CardCap { cap, arch, driver, set: true }),
-        AmdSwitch::Table => Some(CardCap { cap: amd_cap(AMD_CAPS, arch, driver), arch, driver, set: false }),
-    }
+pub(crate) fn card_cap(
+    vendor: u32,
+    device: u32,
+    driver: Option<DriverVersion>,
+    total_mb: u64,
+    switch: impl Fn(&'static CapRule) -> CapSwitch,
+) -> Option<CardCap> {
+    let (rule, arch, own) = match vendor {
+        AMD => {
+            let arch = amd_arch(device);
+            (&AMD_RULE, arch.name(), amd_cap(AMD_CAPS, arch, driver))
+        }
+        INTEL => (&INTEL_RULE, "arc", intel_cap(total_mb)),
+        _ => return None,
+    };
+    let (cap, set) = match switch(rule) {
+        CapSwitch::Off => return None,
+        CapSwitch::Set(cap) => (cap, true),
+        CapSwitch::Table => (own, false),
+    };
+    Some(CardCap { rule, cap, arch, driver, set })
 }
 
 #[cfg(feature = "diagnostics")]
@@ -321,6 +365,55 @@ pub(crate) fn in_flight(journal: &str) -> Vec<String> {
         }
     }
     open.into_iter().filter(|(_, count)| *count > 0).map(|(name, _)| name).collect()
+}
+
+#[cfg(test)]
+mod card_caps {
+    use super::*;
+
+    fn cap(vendor: u32, device: u32, total_mb: u64, switch: Option<&str>) -> Option<CardCap> {
+        card_cap(vendor, device, None, total_mb, |_| cap_switch(switch))
+    }
+
+    #[test]
+    fn an_intel_card_s_compiles_are_bound_by_the_pc_s_memory() {
+        let pcs = [(8_100, 3), (15_760, 3), (16_384, 3), (23_900, 4), (24_576, 4), (32_600, 6), (65_300, 6), (0, 6)];
+        for (total_mb, most) in pcs {
+            for device in [0xe20b, 0x56a0, 0x64a0] {
+                let card = cap(INTEL, device, total_mb, None).expect("a cap on Intel");
+                assert_eq!((card.cap, card.set, card.rule.by_pc), (most, false, true), "{total_mb} MB");
+                assert_eq!((card.rule.vendor, card.arch, card.reason()), ("intel", "arc", "driver memory"));
+            }
+        }
+    }
+
+    #[test]
+    fn the_switch_of_the_card_s_maker_sets_the_cap_or_lifts_it() {
+        for (vendor, device, rule) in [(INTEL, 0xe20b, &INTEL_RULE), (AMD, 0x7550, &AMD_RULE)] {
+            assert_eq!(cap(vendor, device, 16_000, Some("0")), None);
+            let set = cap(vendor, device, 16_000, Some(" 12 ")).expect("set");
+            assert_eq!((set.cap, set.set, set.reason()), (12, true, rule.switch));
+            assert_eq!(cap(vendor, device, 16_000, Some("99")).map(|c| c.cap), Some(32));
+            assert_eq!(cap(vendor, device, 16_000, Some("auto")), cap(vendor, device, 16_000, None));
+            card_cap(vendor, device, None, 16_000, |asked| {
+                assert_eq!(asked, rule, "each maker has its own switch");
+                CapSwitch::Table
+            });
+        }
+        assert_ne!(AMD_RULE.switch, INTEL_RULE.switch);
+    }
+
+    #[test]
+    fn amd_keeps_eight_a_process_and_the_others_have_no_cap() {
+        for device in [0x73bf, 0x744c, 0x7550, 0x7340] {
+            let card = cap(AMD, device, 16_000, None).expect("a cap on AMD");
+            assert_eq!((card.cap, card.rule.by_pc, card.reason()), (AMD_WORKERS, false, "driver stability"));
+            assert_eq!(card.arch, amd_arch(device).name());
+        }
+        for vendor in [0x10DE, 0x1414, 0] {
+            assert_eq!(cap(vendor, 0x2c02, 16_000, None), None);
+        }
+    }
 }
 
 #[cfg(test)]

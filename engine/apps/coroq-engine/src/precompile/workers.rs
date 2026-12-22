@@ -45,6 +45,10 @@ pub(super) fn default_split(logical: usize, ram_gib: Option<u64>) -> Split {
     Split { procs, threads }
 }
 
+fn within_the_pc(split: Split, most: Option<usize>) -> Split {
+    most.map_or(split, |threads| Split { procs: 1, threads })
+}
+
 fn procs_switch(value: Option<&str>) -> Option<usize> {
     value.map(str::trim).and_then(|v| v.parse::<usize>().ok()).map(|n| n.clamp(1, MOST_PROCS))
 }
@@ -69,7 +73,8 @@ pub(super) fn split(asked: usize) -> Option<Split> {
     let logical = coroq_hle::platform::processors::usable();
     let ram = total_ram_gib();
     let set = std::env::var(PROCS_VAR).ok();
-    let chosen = shaped(procs_switch(set.as_deref()), default_split(logical, ram), asked);
+    let most = offline::most_compiles_on_the_pc();
+    let chosen = shaped(procs_switch(set.as_deref()), within_the_pc(default_split(logical, ram), most), asked);
     match chosen {
         Some(s) => tracing::info!(
             target: PRECOMPILE,
@@ -85,7 +90,9 @@ pub(super) fn split(asked: usize) -> Option<Split> {
         ),
         None => tracing::info!(
             target: PRECOMPILE,
-            "precompile: one process makes the pipelines (COROQ_PRECOMPILE_PROCS=1, or the launcher's count of one thread)"
+            most_compiles_on_the_pc = most,
+            "precompile: one process makes the pipelines (COROQ_PRECOMPILE_PROCS=1, the launcher's count of one \
+             thread, or a card whose driver leaves this PC's memory room for a few compiles only)"
         ),
     }
     chosen
@@ -471,6 +478,21 @@ mod tests {
         assert_eq!(default_split(32, Some(63)), Split { procs: 8, threads: 4 });
         assert_eq!(default_split(64, None), Split { procs: 8, threads: 4 });
         assert_eq!(default_split(4, Some(64)), Split { procs: 2, threads: 2 });
+    }
+
+    #[test]
+    fn one_process_where_the_card_s_driver_bounds_the_compiles_of_the_whole_pc() {
+        for (logical, ram, most) in [(16, 15, 3), (32, 23, 4), (32, 63, 6)] {
+            let default = default_split(logical, Some(ram));
+            assert!(default.procs * default.threads > most, "{default:?}");
+            assert_eq!(within_the_pc(default, None), default);
+            let bound = within_the_pc(default, Some(most));
+            assert_eq!(bound, Split { procs: 1, threads: most });
+            for asked in [0, 1, 8, 24] {
+                assert_eq!(shaped(None, bound, asked), None);
+            }
+            assert_eq!(shaped(Some(2), bound, 0), Some(Split { procs: 2, threads: most }), "a test's count of processes");
+        }
     }
 
     #[test]

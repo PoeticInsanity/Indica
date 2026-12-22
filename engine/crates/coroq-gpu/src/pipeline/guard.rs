@@ -639,14 +639,15 @@ pub(crate) fn workers_for_card(wanted: usize) -> usize {
             tracing::info!(
                 wanted,
                 workers,
-                card_vendor = CardCap::VENDOR,
-                card_arch = cap.arch.name(),
+                card_vendor = cap.rule.vendor,
+                card_arch = cap.arch,
                 driver = %cap.driver.map_or_else(|| "not known".to_owned(), |d| d.dotted()),
                 reason = cap.reason(),
-                "pipeline workers: at most {} on this AMD card ({}), whose compiler faults under many compiles at \
-                 once (COROQ_COMPILER_WORKERS_AMD=<n>: n at most, for a test; =0: as many as on other cards)",
+                "pipeline workers: at most {} with this card's driver: {} ({}=<n>: n at most, for a test; =0: as many \
+                 as on other cards)",
                 cap.cap,
-                cap.arch.name()
+                cap.rule.why,
+                cap.rule.switch
             );
         });
     }
@@ -657,10 +658,16 @@ pub(crate) use rules::CardCap;
 pub(crate) use rules::{AmdArch, amd_arch};
 
 pub(crate) fn card_cap() -> Option<CardCap> {
-    static SWITCH: OnceLock<rules::AmdSwitch> = OnceLock::new();
-    let switch = *SWITCH.get_or_init(|| rules::amd_switch(std::env::var("COROQ_COMPILER_WORKERS_AMD").ok().as_deref()));
+    static SWITCHES: OnceLock<[rules::CapSwitch; 2]> = OnceLock::new();
+    static TOTAL_MB: OnceLock<u64> = OnceLock::new();
+    let [amd, intel] = *SWITCHES.get_or_init(|| {
+        [&rules::AMD_RULE, &rules::INTEL_RULE].map(|rule| rules::cap_switch(std::env::var(rule.switch).ok().as_deref()))
+    });
+    let total_mb = *TOTAL_MB.get_or_init(|| super::make::emulated_mb().unwrap_or_else(super::make::total_mb));
     let (vendor, device, driver) = card();
-    rules::card_cap(vendor, device, driver.map(rules::DriverVersion), switch)
+    rules::card_cap(vendor, device, driver.map(rules::DriverVersion), total_mb, |rule| {
+        if *rule == rules::INTEL_RULE { intel } else { amd }
+    })
 }
 
 fn card() -> (u32, u32, Option<u64>) {
@@ -693,7 +700,8 @@ fn posed_vendor(real_vendor: u32) -> Option<(u32, Option<u32>)> {
                 real_vendor = %format!("{real_vendor:#06x}"),
                 "host vendor: the layer's own rules by maker take this card for another maker's \
                  (COROQ_HOST_VENDOR, a test's switch, off by default): the pipeline workers' cap by card (the AMD \
-                 cards' rules::AMD_CAPS and AMD_WORKERS, the menu's workers and the preparation's threads) and the \
+                 cards' rules::AMD_CAPS and AMD_WORKERS, the Intel cards' rules::intel_cap, the menu's workers and the \
+                 preparation's threads and processes) and the \
                  compiler guard's lines; never what goes to the driver (the translation's forms by maker, the kill \
                  exits, the user data's row, the pipeline caches' family, frame generation's offer keep the real card)"
             ),

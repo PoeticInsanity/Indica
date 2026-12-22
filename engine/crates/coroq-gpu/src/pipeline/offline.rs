@@ -35,6 +35,10 @@ pub fn thread_cap() -> usize {
     THREAD_CAP.load(Ordering::Relaxed)
 }
 
+pub fn most_compiles_on_the_pc() -> Option<usize> {
+    super::guard::card_cap().filter(|c| c.rule.by_pc).map(|c| c.cap)
+}
+
 pub fn set_quiet(on: bool) {
     crate::host::background_threads::set_quiet(on);
 }
@@ -388,8 +392,8 @@ impl AtWork {
         AtWork {
             bound,
             card_cap: card.cap,
-            card_vendor: Some(super::guard::CardCap::VENDOR),
-            card_arch: Some(card.arch.name()),
+            card_vendor: Some(card.rule.vendor),
+            card_arch: Some(card.arch),
             card_cap_reason: Some(card.reason()),
             ..self
         }
@@ -1152,7 +1156,7 @@ fn thread_limit() -> usize {
         let bound = if n < by_card {
             "the physical memory size"
         } else if n < by_cores.min(by_memory) {
-            "the card (at most eight on an AMD card)"
+            "the card's driver"
         } else if by_memory < by_cores {
             "the memory free"
         } else {

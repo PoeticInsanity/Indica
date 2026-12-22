@@ -2316,8 +2316,8 @@ pub(super) fn worker_plan() -> Workers {
                 logical,
                 bound = if workers < card_workers { "memory" } else if workers < n { "card_cap" } else { "forced" },
                 card_cap = card.map_or(0, |c| c.cap),
-                card_vendor = card.map_or("none", |_| super::guard::CardCap::VENDOR),
-                card_arch = card.map_or("none", |c| c.arch.name()),
+                card_vendor = card.map_or("none", |c| c.rule.vendor),
+                card_arch = card.map_or("none", |c| c.arch),
                 card_cap_reason = card.map_or("none", |c| c.reason()),
                 "host pipeline workers: forced (COROQ_PIPELINE_WORKERS), whatever the free memory"
             );
@@ -2361,8 +2361,8 @@ pub(super) fn worker_plan() -> Workers {
                 caps.zip(budget).is_some_and(|(c, (_, mb))| mb < c.room.margin_mb),
             ),
             card_cap = card.map_or(0, |c| c.cap),
-            card_vendor = card.map_or("none", |_| super::guard::CardCap::VENDOR),
-            card_arch = card.map_or("none", |c| c.arch.name()),
+            card_vendor = card.map_or("none", |c| c.rule.vendor),
+            card_arch = card.map_or("none", |c| c.arch),
             card_cap_reason = card.map_or("none", |c| c.reason()),
             commit_margin_mb = caps.map_or(0, |c| c.room.margin_mb),
             commit_cap = budget.map_or(0, |b| b.0),
