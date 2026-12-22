@@ -391,11 +391,11 @@ internal static class App {
             Cli.Utf8Console();
             string usage;
             cliRun = Cli.Parse(args.Skip(1).ToArray(),out usage);
-            Cli.AsJson = cliRun != null && cliRun.Json;
+            Cli.AsJson = cliRun != null ? cliRun.Json : Cli.JsonSaid(args);
             Cli.Format = cliRun != null ? cliRun.Format : null;
             Cli.Quiet = cliRun != null && cliRun.Quiet;
             if (cliRun != null && cliRun.Command == "send") return Cli.Sending();
-            if (cliRun == null) { Cli.Fail(Cli.Usage,null,usage,usage.StartsWith("unknown command",StringComparison.Ordinal) ? "usage.unknown-command" : "usage.bad-argument"); Cli.Out(Cli.HelpLine()); return Cli.Usage; }
+            if (cliRun == null) { Cli.Fail(Cli.Usage,null,usage,usage.StartsWith("unknown command",StringComparison.Ordinal) ? "usage.unknown-command" : "usage.bad-argument"); if (!Cli.AsJson) Cli.Out(Cli.HelpLine()); return Cli.Usage; }
             if (cliRun.Command == "help" || cliRun.Help) { Cli.Out(Cli.Help(cliRun.Lang ?? CliLanguage(),cliRun.Command == "help" ? cliRun.Words.FirstOrDefault() : cliRun.Command)); return Cli.Ok; }
             string cliHome;
             KelvaroqImport.Run(Product.Roaming,Product.Local);

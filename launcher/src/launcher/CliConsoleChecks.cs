@@ -67,6 +67,11 @@ internal static class CliConsoleChecks {
             Need((string)doc["event"] == "result" && (string)doc["command"] == "version" && (string)doc["version"] == Product.Version,"version --json fields: " + line[0]);
             var usage = Redirected(cli,"config --nope",null);
             Need(usage.Exit == Cli.Usage && usage.Err.Contains("usage.bad-argument"),"config --nope redirected: " + usage);
+            foreach (string wrong in new[]{ "config --nope --json","config --format json --nope","nosuchcommand --json" }) {
+                var said = Redirected(cli,wrong,null);
+                var fault = Files.Json.Deserialize<Dictionary<string,object>>(said.Out);
+                Need(said.Exit == Cli.Usage && said.Err == "" && (string)fault["event"] == "error" && ((string)fault["error_code"]).StartsWith("usage.",StringComparison.Ordinal),wrong + ": JSON alone: " + said);
+            }
             var input = Redirected(cli,"profile save pipe-input --from -","x");
             Need(input.Exit == Cli.Refused && input.Err.IndexOf("not a JSON object",StringComparison.OrdinalIgnoreCase) >= 0,"--from - redirected: " + input);
             Console.WriteLine("cliConsole: forwarded commands print, exit and read the input in a console, piped and redirected; Ctrl+C ends both programs");

@@ -83,6 +83,9 @@ internal static partial class Cli {
     static bool Int(string value,int least,int most,out int n) {
         return Int32.TryParse(value ?? "",NumberStyles.None,CultureInfo.InvariantCulture,out n) && n >= least && n <= most;
     }
+    internal static bool JsonSaid(string[] args) {
+        return args.Contains("--json") || Enumerable.Range(1,Math.Max(0,args.Length - 1)).Any(i => args[i - 1] == "--format" && args[i] == "json");
+    }
     internal static Request Parse(string[] args,out string error) {
         error = null;
         var r = new Request();
