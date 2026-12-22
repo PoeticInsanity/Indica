@@ -201,6 +201,13 @@ internal sealed partial class Shell {
                 need(shell.stage.Children.Count == 2 && Math.Sign(from) == Math.Sign(shell.prefs.library.IndexOf(to) - 0.5),"a game comes from the side it has in the list (" + from + ")");
                 rest();
             }
+            since.Restart(); shell.OpenTab(game,"saves"); rest();
+            Func<Button> opener = () => Below<Button>(shell.stage.Child).First(b => NameOf(b) == shell.T("menuGame"));
+            opener().Focus(); var opened = shell.stage.Child;
+            var menu = shell.OpenMenu(opener(),true,new MenuEntry("refresh-cw","Again",delegate { shell.OpenTab(game,"overview"); })); Settle();
+            since.Restart(); Below<Button>(menu.Box).First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); rest();
+            need(shell.detailsTab == "overview" && shell.stage.Children.Count == 1 && shell.stage.Child != opened && opener().IsKeyboardFocused,"a menu whose choice opens another tab gives the keyboard back to the page that leaves");
+
             since.Restart(); shell.Go("settings"); rest();
             var tabs = (Panel)shell.settingsTabs;
             foreach (int at in new[]{ 2, 1, tabs.Children.Count - 1, 0 }) {

@@ -108,8 +108,9 @@ internal sealed partial class Shell {
         var now = Keyboard.FocusedElement as DependencyObject;
         if (top == null ? now != null && now != this && IsDescendant(now) : place.IsKeyboardFocusWithin) return;
         if (before != null) {
-            var to = before.IsVisible && before.IsEnabled && place.IsAncestorOf(before) ? before
-                : focusName.Length == 0 ? null : Below<ButtonBase>(place).FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable && NameOf(b) == focusName);
+            Func<UIElement,bool> takes = e => e.IsVisible && e.IsEnabled && e.IsHitTestVisible;
+            var to = takes(before) && place.IsAncestorOf(before) ? before
+                : focusName.Length == 0 ? null : Below<ButtonBase>(place).FirstOrDefault(b => takes(b) && b.Focusable && NameOf(b) == focusName);
             if (to != null && to.Focus()) return;
         }
         if (top != null) FocusIn(top);
