@@ -108,13 +108,15 @@ impl Watch {
 
     pub(super) fn settle(&self, recorded: &mut Recorded) {
         let mut g = self.lock();
-        let Watching { handed, before, ranges, words, scratch, .. } = &mut *g;
+        let Watching { filled, handed, before, ranges, words, scratch } = &mut *g;
         recorded.before = std::mem::take(before);
         recorded.late.clear();
         if handed.is_some() {
             recorded.late.extend(ranges.iter().map(|w| w.late(words, scratch)));
         }
         recorded.words = std::mem::take(words);
+        ranges.clear();
+        *filled = false;
     }
 }
 
@@ -154,5 +156,18 @@ mod tests {
         write(41, 2);
         watch.handed(Vec::new());
         assert_eq!(late(&watch), [Late::Words([1 << 9].into()), Late::Somewhere], "only the first time counts");
+    }
+
+    #[test]
+    fn a_list_handed_over_after_its_part_was_judged_is_left_alone() {
+        let memory = [5u32; 32];
+        let watch = Watch::default();
+        watch.fill(vec![Watched::new(memory.as_ptr() as u64, 128, Some(Span { at: 156, len: 32 }))], vec![0; 188]);
+        assert_eq!(watch.handed_within(Duration::ZERO), None);
+        let mut made = Recorded::default();
+        watch.settle(&mut made);
+        assert_eq!((made.words.len(), &made.words[156..], made.late.len()), (188, &memory[..], 0));
+        watch.handed(Vec::new());
+        assert_eq!(watch.handed_within(Duration::ZERO), None);
     }
 }
