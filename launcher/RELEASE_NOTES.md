@@ -15,7 +15,7 @@ Stable channel · 22 December 2026
 ### Performance and memory
 - DLSS 5 (experimental, RTX 50 cards) loads in the background, during the loading screen when there is room for it. Before, the picture stopped for 0.1 to 0.3 seconds each time. With DLSS upscaling or DLSS frame generation, that still happens when you change the DLSS 5 working size while playing.
 - DLSS 5 on Auto keeps its other sizes ready when there is room, so going from one to another is immediate.
-- Nearly full graphics card: an emptied block of textures is reused instead of being made again, which took 20 to 110 ms each time.
+- Nearly full graphics card: an emptied block of textures is reused, and objects that go to the PC's memory take small blocks. Making a large block held the game for 20 to 110 ms each time.
 - PCs with more than 24 GB of memory: when Windows runs short of it, the textures kept in reserve go first, so DLSS 5 pauses less often.
 - While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.
 
