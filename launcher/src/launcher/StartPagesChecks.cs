@@ -63,8 +63,8 @@ internal sealed partial class Shell {
     internal static void SizeChecks(string root) {
         UiContext();
         foreach (string code in Locale.Codes) {
-            string home = Directory.CreateDirectory(Path.Combine(root,"sizes " + code)).FullName;
-            var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = Path.Combine(home,"data"), cache = Path.Combine(home,"cache") },false);
+            string home = Path.Combine(root,"sizes " + code);
+            var shell = new Shell(Directory.CreateDirectory(home).FullName,new Preferences { onboarded = true, language = code, data = home + " data", cache = home + " cache" },false);
             var said = new[]{ 1L,1L << 10,1L << 20,1L << 30 }.Select(n => shell.Size(n)).ToList();
             if (said.Distinct().Count() != 4 || said.Any(s => !s.StartsWith("1 ") || String.IsNullOrWhiteSpace(s.Substring(2))))
                 throw new InvalidOperationException("language: the sizes in " + code + ": " + String.Join("|",said));
