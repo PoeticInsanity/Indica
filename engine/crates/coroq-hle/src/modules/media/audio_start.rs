@@ -240,7 +240,11 @@ fn started(chosen: &Output, headphones: u32, began: Instant) {
         if nothing { " on the silent output" } else { "" }
     );
     audio_return::plays(&chosen.id);
-    tell((nothing && !endpoint::silenced()).then_some(Told::NoOutput));
+    tell(if nothing { (!endpoint::silenced()).then_some(Told::NoOutput) } else { in_place_of_the_choice(chosen) });
+}
+
+fn in_place_of_the_choice(plays: &Output) -> Option<Told> {
+    endpoint::choice_missing().then(|| Told::Default { plays: plays.name.clone() })
 }
 
 fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, began: Instant) -> Option<u32> {
@@ -289,7 +293,7 @@ fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, 
     let instead = match plays {
         Plays::Chosen => {
             tracing::info!(output = %chosen.name, ms, "audio output: this output takes the game's sound in stereo");
-            tell(None);
+            tell(in_place_of_the_choice(&chosen));
             Instead::Stereo
         }
         Plays::Other(at) => {
@@ -313,16 +317,36 @@ fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Told {
     Another { refused: String, plays: String },
+    Default { plays: String },
     Refused { refused: String },
     NoOutput,
 }
 
+type Text<'a> = (&'static str, Vec<&'a str>);
+
 impl Told {
-    fn text(&self) -> (&'static str, Vec<&str>) {
+    fn notice(&self) -> Option<Text<'_>> {
         match self {
-            Told::Another { refused, plays } => ("audio.notice.another", vec![refused, plays]),
-            Told::Refused { refused } => ("audio.notice.refused", vec![refused]),
-            Told::NoOutput => ("audio.notice.none", Vec::new()),
+            Told::Another { refused, plays } => Some(("audio.notice.another", vec![refused, plays])),
+            Told::Default { .. } => None,
+            Told::Refused { refused } => Some(("audio.notice.refused", vec![refused])),
+            Told::NoOutput => Some(("audio.notice.none", Vec::new())),
+        }
+    }
+
+    fn line(&self) -> Text<'_> {
+        match self {
+            Told::Another { plays, .. } | Told::Default { plays } => ("audio.device.plays", vec![plays]),
+            Told::Refused { .. } | Told::NoOutput => ("audio.device.silent", Vec::new()),
+        }
+    }
+
+    fn why(&self) -> Option<Text<'_>> {
+        match self {
+            Told::Another { refused, .. } => Some(("audio.device.refuses", vec![refused])),
+            Told::Default { .. } => None,
+            Told::Refused { refused } => Some(("audio.device.all_refuse", vec![refused])),
+            Told::NoOutput => Some(("audio.device.none", Vec::new())),
         }
     }
 }
@@ -335,21 +359,48 @@ fn tell(now: Option<Told>) {
         return;
     }
     let id = |n: u32| format!("audio-output.{n}");
-    if told.1.is_some() {
+    if told.1.as_ref().and_then(Told::notice).is_some() {
         notice::withdraw(&id(told.0));
     }
-    if let Some(now) = &now {
+    if let Some((key, args)) = now.as_ref().and_then(Told::notice) {
         told.0 += 1;
-        let (key, args) = now.text();
         notice::offer(&id(told.0), key, &args);
     }
     told.1 = now;
 }
 
-pub(crate) fn standing() -> Option<(&'static str, Vec<String>)> {
-    let told = lock(&TOLD);
-    let (key, names) = told.1.as_ref()?.text();
-    Some((key, names.into_iter().map(str::to_owned).collect()))
+#[cfg(any(test, feature = "overlay-shot"))]
+thread_local! {
+    static SHOWN: std::cell::RefCell<Option<Told>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(any(test, feature = "overlay-shot"))]
+pub(crate) fn show(names: Option<(&str, &str)>) {
+    SHOWN.set(names.map(|(plays, refused)| match (plays.to_owned(), refused.to_owned()) {
+        (plays, refused) if plays.is_empty() && refused.is_empty() => Told::NoOutput,
+        (plays, refused) if plays.is_empty() => Told::Refused { refused },
+        (plays, refused) if refused.is_empty() => Told::Default { plays },
+        (plays, refused) => Told::Another { refused, plays },
+    }));
+}
+
+fn told() -> Option<Told> {
+    #[cfg(any(test, feature = "overlay-shot"))]
+    if let Some(shown) = SHOWN.with_borrow(Clone::clone) {
+        return Some(shown);
+    }
+    lock(&TOLD).1.clone()
+}
+
+pub(crate) fn line(say: impl FnOnce(&str, &[&str]) -> String) -> Option<String> {
+    told().map(|told| {
+        let (key, names) = told.line();
+        say(key, &names)
+    })
+}
+
+pub(crate) fn why(say: impl FnOnce(&str, &[&str]) -> String) -> Option<String> {
+    told()?.why().map(|(key, names)| say(key, &names))
 }
 
 #[cfg(test)]
@@ -457,20 +508,21 @@ mod tests {
 
     #[test]
     fn the_player_reads_which_output_plays_in_every_language() {
-        let told = [
+        let all = [
             Told::Another { refused: "HDMI".into(), plays: "Realtek".into() },
+            Told::Default { plays: "Realtek".into() },
             Told::Refused { refused: "HDMI".into() },
             Told::NoOutput,
         ];
-        for told in told {
-            let (key, args) = told.text();
+        assert!(all[1].notice().is_none() && all[1].why().is_none());
+        for (key, args) in all.iter().flat_map(|told| [told.notice(), Some(told.line()), told.why()]).flatten() {
             let texts = in_every_language(key, &args);
             assert_eq!(texts.len(), 9);
             for (code, text) in &texts {
                 assert!(!text.is_empty() && !text.contains('{'), "{key} {code}");
                 assert!(args.iter().all(|name| text.contains(name)), "{key} {code}");
                 assert!(code == "en" || *text != texts[0].1, "{key} {code}");
-                assert!(text.chars().count() < 100, "{key} {code}");
+                assert!(text.chars().count() < 120, "{key} {code}");
             }
         }
     }

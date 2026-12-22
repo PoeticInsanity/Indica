@@ -360,6 +360,33 @@ fn while_the_menu_steps_aside_only_the_value_moves() {
 }
 
 #[test]
+fn under_the_output_a_line_says_which_one_plays_when_it_is_not_the_chosen_one() {
+    use crate::modules::media::audio_start;
+    let mut s = menu();
+    let group = table().groups.iter().find(|group| group.rows.contains(&"audio.device")).expect("a group for the sound");
+    turned_to(&mut s, group.page);
+    let look = |s: &State| {
+        let row = view::sheet(s).rows.into_iter().find(|row| row.key == Item::SoundDevice.key()).expect("a row for the output");
+        let laid = nav::laid(s);
+        let after = laid.position(Item::SoundDevice).expect("a place for the output") + 1;
+        (row, model::facts(s, Item::SoundDevice).join(" "), laid.slots[after].y)
+    };
+    let (row, why, next) = look(&s);
+    assert_eq!((row.kind, row.under.as_str(), why.as_str()), (Kind::Row, "", ""));
+    for (plays, refused) in [("Headphones", "HDMI"), ("Headphones", ""), ("", "HDMI"), ("", "")] {
+        audio_start::show(Some((plays, refused)));
+        let (row, why, moved) = look(&s);
+        assert_eq!(row.kind, Kind::Noted);
+        assert!(!row.under.is_empty() && row.under.contains(plays) && !row.under.contains("HDMI"), "{}", row.under);
+        assert!(why.contains(refused) && !why.contains("Headphones"), "{why}");
+        assert_eq!(why.is_empty(), plays == "Headphones" && refused.is_empty());
+        assert_eq!(moved - next, Kind::Noted.height() - Kind::Row.height());
+    }
+    audio_start::show(None);
+    assert_eq!(look(&s).0.kind, Kind::Row);
+}
+
+#[test]
 fn off_comes_first_wherever_it_is_a_choice() {
     let s = menu();
     for item in all_items(&s) {

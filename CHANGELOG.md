@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ## [Unreleased]
 
+### Added
+
+- **In-game menu:** A line under Sound › Output device says which output plays when it is not the chosen one, or that
+  the game has no sound. The help beside it says why.
+
 ### Changed
 
 - **Game (audio):** An output that refuses the game's sound is asked again by itself after 5, 15 and 60 seconds, then

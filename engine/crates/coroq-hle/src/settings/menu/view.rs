@@ -161,7 +161,11 @@ fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -
         depth: slot.depth,
         y: slot.y,
         label: model::label(s, item),
-        path: if slot.kind == Kind::Found { placement::path(s, item) } else { String::new() },
+        under: match slot.kind {
+            Kind::Found => placement::path(s, item),
+            Kind::Noted => model::line(item).unwrap_or_default(),
+            _ => String::new(),
+        },
         flag: model::flag(s, item),
         waits: (waits != Timing::None).then_some((waits, word)),
         control: control(s, item, names, focused),

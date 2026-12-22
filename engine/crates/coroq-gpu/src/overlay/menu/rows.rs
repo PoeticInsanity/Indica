@@ -119,7 +119,7 @@ fn scroll_bar(p: &mut Paint, view: f32, length: f32, share: f32) {
 fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
     let pal = pal();
     let tall = row.kind.height();
-    let mid = y + tall / 2.;
+    let mid = y + row.kind.middle();
     if let Kind::Heading { .. } = row.kind {
         p.text(Style::Strong, &row.label, TEXT, y + tall - 16., RIGHT - TEXT, c(pal.muted, 1.));
         return;
@@ -159,15 +159,18 @@ fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
     } else {
         Style::Nav
     };
-    let line = if row.path.is_empty() { mid } else { mid - 9. };
+    let found = row.kind == Kind::Found && !row.under.is_empty();
+    let line = if found { mid - 9. } else { mid };
     let wide = p.measure(style, &row.label);
     let flags = row.flag.as_ref().map_or(0., |f| flag_width(p, f) + 10.);
     p.text(style, &row.label, TEXT, line, (room - flags).max(60.), c(pal.ink, share));
     if let Some(flag) = &row.flag {
         self::flag(p, flag, TEXT + wide.min((room - flags).max(60.)) + 10., line);
     }
-    if !row.path.is_empty() {
-        p.text(Style::Note, &row.path, TEXT, mid + 10., CONTROL - 16. - TEXT, c(pal.faint, 1.));
+    if found {
+        p.text(Style::Note, &row.under, TEXT, mid + 10., CONTROL - 16. - TEXT, c(pal.faint, 1.));
+    } else if row.kind == Kind::Noted {
+        p.text(Style::Note, &row.under, TEXT, y + tall - 16., CONTROL_END - TEXT, c(pal.muted, 1.));
     }
     if let Kind::Fold { open } = row.kind {
         let ink = if row.focused { c(pal.ink, 1.) } else { c(pal.muted, 1.) };

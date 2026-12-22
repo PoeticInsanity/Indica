@@ -81,11 +81,19 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             }
         }
         Item::DlssFgRoute => said.extend(fg_reason::route_fallback_text()),
-        Item::SoundDevice => said.extend(audio_start::standing().map(|(key, names)| tell(key, &names.iter().map(String::as_str).collect::<Vec<_>>()))),
+        Item::SoundDevice => {
+            let unplugged = choices::choices(s, item).filter(|outputs| outputs.now.is_none());
+            said.extend(unplugged.map(|outputs| outputs.value().to_owned()));
+            said.extend(audio_start::why(tell));
+        }
         Item::Switch(at) if SWITCHES[usize::from(at)].key == "dlss_nr" => neural(&mut said),
         _ => {}
     }
     said
+}
+
+pub(in crate::settings::menu) fn line(item: Item) -> Option<String> {
+    if item == Item::SoundDevice { audio_start::line(tell) } else { None }
 }
 
 fn ceiling(s: &State, i: usize) -> Option<String> {

@@ -8,11 +8,11 @@ use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, Vie
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] \
+[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--sound [<output that plays>][;<output that refuses>]] [--pad xbox|playstation|nintendo] [--card <family>] [--settings <graphics.json>] \
 [--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
-       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--language <code>]
+       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--sound [<output that plays>][;<output that refuses>]] [--language <code>]
        coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 const SPLASH_AT: f32 = 1.6;
@@ -28,6 +28,7 @@ struct Asked {
     row: Option<String>,
     keys: Vec<u32>,
     typed: String,
+    sound: Option<String>,
     pad: Option<String>,
     card: Option<String>,
     settings: Option<PathBuf>,
@@ -90,6 +91,7 @@ fn parse() -> Result<Asked, String> {
         row: None,
         keys: Vec::new(),
         typed: String::new(),
+        sound: None,
         pad: None,
         card: None,
         settings: None,
@@ -133,6 +135,7 @@ fn parse() -> Result<Asked, String> {
             "--settings" => asked.settings = Some(PathBuf::from(value()?)),
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
             "--type" => asked.typed = value()?,
+            "--sound" => asked.sound = Some(value()?),
             "--pad" => asked.pad = Some(value()?),
             "--panel" => {
                 asked.panel = match value()?.as_str() {
@@ -275,6 +278,10 @@ pub(crate) fn main() -> ExitCode {
     if let Some(pad) = asked.pad.as_deref().filter(|&pad| !settings::show_pad(pad)) {
         eprintln!("Error: no controller family `{pad}`");
         return ExitCode::from(1);
+    }
+    if let Some(sound) = asked.sound.as_deref() {
+        let (plays, refused) = sound.split_once(';').unwrap_or((sound, ""));
+        settings::show_sound(plays, refused);
     }
     overlay_shot::set_output(asked.title_size.unwrap_or(asked.size));
     if asked.cut {

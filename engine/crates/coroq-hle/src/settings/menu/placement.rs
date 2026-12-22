@@ -306,7 +306,7 @@ impl Laid {
         let gap = match (self.slots.last().map(|slot| slot.kind), kind) {
             (None, _) => 0.,
             (Some(Kind::Preset), _) => UNDER_PRESET,
-            (Some(Kind::Row), Kind::Fold { .. }) if depth == 0 => OVER_FOLD,
+            (Some(Kind::Row | Kind::Noted), Kind::Fold { .. }) if depth == 0 => OVER_FOLD,
             _ => GAP,
         };
         let y = self.slots.last().map_or(0., Slot::bottom) + gap;
@@ -357,7 +357,7 @@ fn place(s: &State, laid: &mut Laid, at: usize, group: &'static Group, depth: u8
         }
         let top = laid.slots.last().map_or(0., |slot| slot.y);
         for item in rows_of(s, group) {
-            laid.push(item, Kind::Row, depth + 1, Some(at));
+            laid.push(item, kind_of(item), depth + 1, Some(at));
         }
         for (inner, nested) in groups_of(group.page).filter(|(_, nested)| nested.within == Some(at)) {
             place(s, laid, inner, nested, depth + 1);
@@ -375,8 +375,15 @@ fn place(s: &State, laid: &mut Laid, at: usize, group: &'static Group, depth: u8
         laid.push(Item::Title(at as u8), Kind::Heading { first: false }, depth, group.within);
     }
     for item in rows {
-        let kind = if item == Item::Picker { Kind::Preset } else { Kind::Row };
-        laid.push(item, kind, depth, group.within);
+        laid.push(item, kind_of(item), depth, group.within);
+    }
+}
+
+fn kind_of(item: Item) -> Kind {
+    match item {
+        Item::Picker => Kind::Preset,
+        _ if model::line(item).is_some() => Kind::Noted,
+        _ => Kind::Row,
     }
 }
 

@@ -688,6 +688,11 @@ pub fn show_pad(family: &str) -> bool {
 }
 
 #[cfg(feature = "overlay-shot")]
+pub fn show_sound(plays: &str, refused: &str) {
+    crate::modules::media::audio_start::show(Some((plays, refused)));
+}
+
+#[cfg(feature = "overlay-shot")]
 pub fn type_text(text: &str) {
     for key in text.bytes().map(|letter| letter.to_ascii_uppercase()) {
         poll(0, true, &[key], None, 0, 0);

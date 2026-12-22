@@ -279,7 +279,7 @@ pub(super) fn popover(p: &mut Paint, m: &Sheet, list: &List, top: f32) {
         let wide = (most + 72.).clamp(CONTROL_END - CONTROL, 460.);
         (CONTROL_END - wide, wide)
     };
-    let mid = top + row.y + row.kind.height() / 2.;
+    let mid = top + row.y + row.kind.middle();
     let half = if preset { row.kind.height() / 2. } else { 18. };
     let below = mid + half + 6.;
     let y = if below + height <= LIST_END + 20. { below } else { (mid - half - 6. - height).max(HEAD + 24.) };

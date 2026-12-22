@@ -37,6 +37,7 @@ pub enum Kind {
     Preset,
     Heading { first: bool },
     Row,
+    Noted,
     Fold { open: bool },
     Found,
 }
@@ -50,7 +51,15 @@ impl Kind {
             Kind::Heading { first: true } => 24.,
             Kind::Heading { first: false } => 40.,
             Kind::Row | Kind::Fold { .. } => 44.,
+            Kind::Noted => 64.,
             Kind::Found => 52.,
+        }
+    }
+
+    pub(super) const fn middle(self) -> f32 {
+        match self {
+            Kind::Noted => Kind::Row.height() / 2.,
+            _ => self.height() / 2.,
         }
     }
 }
@@ -98,7 +107,7 @@ pub struct Row {
     pub depth: u8,
     pub y: f32,
     pub label: String,
-    pub path: String,
+    pub under: String,
     pub flag: Option<Flag>,
     pub waits: Option<(Timing, String)>,
     pub control: Control,

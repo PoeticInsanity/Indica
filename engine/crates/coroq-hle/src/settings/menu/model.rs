@@ -26,7 +26,7 @@ mod visible;
 mod words;
 
 pub(super) use choices::{Choices, Look, choices};
-pub(super) use facts::{beyond, entry_note, facts, parts};
+pub(super) use facts::{beyond, entry_note, facts, line, parts};
 pub(super) use locks::{choice_reason, reason};
 pub(super) use timing::{timing, waits};
 pub(super) use visible::{dlss_chosen, visible};

@@ -214,12 +214,14 @@ pub fn set_channels(channels: Channels) {
 struct Watch {
     clients: Vec<(usize, usize)>,
     current: Option<Vec<u16>>,
+    choice_missing: bool,
     restarts: u32,
 }
 
 static WATCH: Mutex<Watch> = Mutex::new(Watch {
     clients: Vec::new(),
     current: None,
+    choice_missing: false,
     restarts: 0,
 });
 
@@ -229,6 +231,10 @@ pub fn take_restarts() -> u32 {
 
 pub(super) fn current() -> Option<Vec<u16>> {
     lock(&WATCH).current.clone()
+}
+
+pub(super) fn choice_missing() -> bool {
+    lock(&WATCH).choice_missing
 }
 
 pub(super) fn plays_on(id: Option<Vec<u16>>) {
@@ -508,14 +514,16 @@ extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u3
         unsafe { out.write(silent_output().into_raw()) };
         return S_OK;
     }
-    let found = players_device(host).or_else(|| {
+    let players = players_device(host);
+    let missing = players.is_none() && lock(&CHOICE).device.is_some();
+    lock(&WATCH).choice_missing = missing;
+    if missing {
         static SAID: AtomicU32 = AtomicU32::new(0);
-        if lock(&CHOICE).device.is_some() && SAID.fetch_add(1, Ordering::Relaxed) < 4 {
+        if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
             tracing::info!("audio output: the player's device is not plugged in or off: Windows' default is used");
         }
-        windows_default(host, role)
-    });
-    let Some(output) = found else {
+    }
+    let Some(output) = players.or_else(|| windows_default(host, role)) else {
         static SAID: AtomicU32 = AtomicU32::new(0);
         if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
             tracing::warn!(
