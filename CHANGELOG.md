@@ -181,11 +181,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** With DLSS 5 in use, Restart in F10 brought the game back without it: the run
   before was taken for one that had ended badly.
 - **Upscaling and frame generation:** On a card with too little memory for it, DLSS 5 was loaded and taken off again
-  every few seconds, with a hitch each time. It now comes back only where 256 MB stay free beside it, which it must have
-  to stay, and each return that still does not last doubles the wait before the next one, from 300 frames to 4,800.
-  Another DLSS 5 working size, or DLSS 5 turned off and on again, starts from 300. Where Windows has moved its memory
-  off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused after 8 to 15 such
-  frames, one to two seconds.
+  every few seconds, with a hitch each time. A size already loaded once now comes back only where 256 MB stay free
+  beside it, which it must have to stay, and each return that still does not last doubles the wait before the next one,
+  from 300 frames to 4,800. Another DLSS 5 working size, or DLSS 5 turned off and on again, starts from 300. Where
+  Windows has moved its memory off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now
+  paused after 8 to 15 such frames, one to two seconds, unless they are the first it draws.
 - **Upscaling and frame generation:** With FSR or XeSS, the first picture after a stop of more than a second could still
   hold a trace of the one before it. The upscaler's history now starts again there, as that of DLSS already did.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
@@ -253,6 +253,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it, for 10 seconds
   at most.
+- **Memory and streaming:** An empty block of the PC's memory is kept twice as long, 160 seconds at most, when one is
+  needed again soon after it was given back. Several made together each doubled it, from 10 seconds to 160 at once. They
+  now count as one.
+- **Memory and streaming:** Past 8 empty blocks, the next were released on the game's own threads. Up to 32, of 256 MB
+  in all, now wait for the thread that releases them.
 
 ## [1.3.0] - 2026-12-22
 
