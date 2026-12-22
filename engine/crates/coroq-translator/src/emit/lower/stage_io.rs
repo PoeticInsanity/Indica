@@ -25,6 +25,10 @@ pub(super) struct StageState {
 
 const LAST_GENERAL_SGPR: u8 = 105;
 
+pub(super) fn perspective(mode: u8) -> bool {
+    matches!(mode, 2 | 3 | 6)
+}
+
 pub(super) fn interp_mode(kind: Barycentric) -> Option<u8> {
     use Barycentric as B;
     let mode = match kind {

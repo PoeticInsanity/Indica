@@ -2585,6 +2585,44 @@ mod tests {
         assert_ne!(features & 0x200, 0, "SFI0 {features:#x}: no StencilRef");
     }
 
+    fn bare(stage: HwStage, io: StageIo, wave64: bool, words: &[u32]) -> HostShader {
+        let native = NativeProgram {
+            stage,
+            wave64,
+            vgprs: 8,
+            layout: vec![],
+            used: vec![],
+            io,
+            code: words.iter().chain(&[0xBF81_0000]).flat_map(|w| w.to_le_bytes()).collect(),
+        };
+        let container = crate::dxbc::build(&[]);
+        let c = Container::parse(&container).unwrap();
+        let p = ir::build(&native.code, native.wave64, native.vgprs).unwrap();
+        let st = structure::structure(&p).unwrap();
+        let res = resource::track(&p, &native.layout, native.stage, Some(&st)).unwrap();
+        let io = io::raise(&p, &native).unwrap();
+        let out = emit(&c, &native, &p, &st, &io, &res).unwrap();
+        if let Ok(mut v) = super::validator::Validator::load(super::validator::Validator::default_path().as_deref()) {
+            v.validate(&mut out.dxil.clone()).unwrap();
+        }
+        out
+    }
+
+    #[test]
+    fn barycentrics_of_one_perspective_share_an_element() {
+        const PERSPECTIVE: [u32; 3] = [0, 1, 2];
+        const FLAT: [u32; 3] = [4, 5, 6];
+        for (a, b) in [0u32, 1, 2, 4, 5, 6].into_iter().flat_map(|a| [1u32, 2, 4, 5, 6].map(|b| (a, b))).filter(|(a, b)| a < b) {
+            let io = StageIo::Ps { inputs: vec![], input_addr: 1 << a | 1 << b, db_shader_control: 0, patches: vec![] };
+            let host = bare(HwStage::Ps, io, true, &[0x7C2C_0500]);
+            let parts = Container::parse(&host.dxil).unwrap();
+            let inputs = signature(parts.part(FourCC::ISG1).unwrap().data).unwrap();
+            let elements = inputs.iter().filter(|e| e.name == "SV_Barycentrics").count();
+            let alike = PERSPECTIVE.contains(&a) && PERSPECTIVE.contains(&b) || FLAT.contains(&a) && FLAT.contains(&b);
+            assert_eq!(elements, if alike { 1 } else { 2 }, "bits {a} and {b}");
+        }
+    }
+
     #[test]
     fn an_exec_high_write_does_not_overflow_the_stack() {
         let words = [0xBEFF_0380u32, 0x7E02_0300, 0xBF81_0000];

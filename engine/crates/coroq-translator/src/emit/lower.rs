@@ -66,7 +66,7 @@ mod writes;
 use half_ops::round16;
 pub(super) use integer_ops::CLASS_RUNS;
 pub(super) use masks::reads_mask_as_data;
-use stage_io::{PackedLayout, interp_mode};
+use stage_io::{PackedLayout, interp_mode, perspective};
 pub(crate) use state::{Lowered, Parts};
 use state::{Gone, Lower, Span, Stop};
 pub(super) use early_outputs::take_tally as take_early_tally;
@@ -2553,12 +2553,11 @@ impl<'a> Lower<'a> {
             return Val::Missing("pull-model barycentrics");
         }
         let bary = |e: &SigElement| e.kind == 28;
-        let id = match self
-            .s
-            .inputs
-            .iter()
-            .position(|e| bary(e) && (e.interp == mode || e.usage == 0))
-        {
+        let find = |wanted: &dyn Fn(&SigElement) -> bool| self.s.inputs.iter().position(|e| bary(e) && wanted(e));
+        let declared = find(&|e| e.interp == mode)
+            .or_else(|| find(&|e| e.usage != 0 && perspective(e.interp) == perspective(mode)))
+            .or_else(|| find(&|e| e.usage == 0));
+        let id = match declared {
             Some(id) => id,
             None => {
                 let index = self.s.inputs.iter().filter(|e| bary(e)).count() as u32;
@@ -2585,7 +2584,9 @@ impl<'a> Lower<'a> {
             return Val::Missing("a console barycentrics element without i and j");
         }
         e.row = None;
-        e.interp = mode;
+        if e.usage == 0 {
+            e.interp = mode;
+        }
         self.s.flags |= flags::BARYCENTRICS;
         self.load_any_input(id, index + 1)
     }

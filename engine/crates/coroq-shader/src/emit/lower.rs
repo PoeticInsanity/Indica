@@ -5906,12 +5906,11 @@ impl<'a> Lower<'a> {
             return Val::Missing("pull-model barycentrics");
         }
         let bary = |e: &SigElement| e.kind == 28;
-        let id = match self
-            .s
-            .inputs
-            .iter()
-            .position(|e| bary(e) && (e.interp == mode || e.usage == 0))
-        {
+        let find = |wanted: &dyn Fn(&SigElement) -> bool| self.s.inputs.iter().position(|e| bary(e) && wanted(e));
+        let declared = find(&|e| e.interp == mode)
+            .or_else(|| find(&|e| e.usage != 0 && perspective(e.interp) == perspective(mode)))
+            .or_else(|| find(&|e| e.usage == 0));
+        let id = match declared {
             Some(id) => id,
             None => {
                 let index = self.s.inputs.iter().filter(|e| bary(e)).count() as u32;
@@ -5938,7 +5937,9 @@ impl<'a> Lower<'a> {
             return Val::Missing("a console barycentrics element without i and j");
         }
         e.row = None;
-        e.interp = mode;
+        if e.usage == 0 {
+            e.interp = mode;
+        }
         self.s.flags |= flags::BARYCENTRICS;
         self.load_any_input(id, index + 1)
     }
@@ -18084,6 +18085,10 @@ fn is_int_only_consumer(u: &Inst, regs: &[Reg]) -> bool {
 fn int_image_loads() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("COROQ_INT_IMAGE_LOADS").is_none_or(|v| v.to_str().map(str::trim) != Some("0")))
+}
+
+fn perspective(mode: u8) -> bool {
+    matches!(mode, 2 | 3 | 6)
 }
 
 fn interp_mode(kind: Barycentric) -> Option<u8> {
