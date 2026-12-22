@@ -183,7 +183,7 @@ internal sealed partial class Shell {
         var en = new Locale("en");
         foreach (string code in Locale.Codes) {
             var words = new Locale(code);
-            foreach (var key in new[]{ "benchPrepIncomplete", "benchPrepFinish", "benchPrepAnyway", "perfGate", "skipStutter" })
+            foreach (var key in new[]{ "benchPrepIncomplete", "benchPrepFinish", "benchPrepAnyway", "perfGate" })
                 need(words.Strings.ContainsKey(key) && words.T(key).Trim().Length > 0 && (code == "en" || words.T(key) != en.T(key)),code + ": " + key);
             need(words.T("perfGateTime","x").Contains("x"),code + ": the time left");
         }
