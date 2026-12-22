@@ -74,6 +74,7 @@ internal sealed partial class Shell {
             Action<string,DateTime> picture = (name,at) => { string path = Path.Combine(shots,name + ".png"); File.WriteAllBytes(path,new byte[256]); File.SetLastWriteTimeUtc(path,at); };
             session(before,60);
             picture("during",before.AddMinutes(20)); picture("after",before.AddHours(5));
+            shell.ReadFactsAgain(g);
             shell.Go("details",g); shell.Lay();
             Func<ShotStrip> strip = () => Below<ShotStrip>(shell.stage).Single();
             Func<TextBlock> played = () => Below<TextBlock>(shell.stage).Single(t => t.Text == shell.T("factPlayed"));

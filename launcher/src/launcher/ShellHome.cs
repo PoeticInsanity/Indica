@@ -46,7 +46,7 @@ internal sealed partial class Shell {
         internal List<PastSession> Sessions = new List<PastSession>();
         internal List<Screenshot> Shots = new List<Screenshot>();
         internal DateTime Read;
-        internal bool Reading;
+        internal bool Reading, Again;
     }
     readonly Dictionary<string,HomeFacts> homeFacts = new Dictionary<string,HomeFacts>(Files.Names);
 
@@ -63,13 +63,14 @@ internal sealed partial class Shell {
             facts.Reading = false;
             if (t.IsFaulted) { facts.Read = DateTime.UtcNow; return; }
             homeFacts[path] = t.Result;
+            if (facts.Again) t.Result.Read = DateTime.MinValue;
             SayPlay();
         })));
         return facts;
     }
     void ReadFactsAgain(GameEntry g) {
         HomeFacts facts;
-        if (homeFacts.TryGetValue(g.path,out facts)) facts.Read = DateTime.MinValue;
+        if (homeFacts.TryGetValue(g.path,out facts)) { facts.Again = facts.Reading; facts.Read = DateTime.MinValue; }
         SayPlay();
     }
     static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only,DateTime since) {
