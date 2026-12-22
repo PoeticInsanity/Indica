@@ -83,11 +83,12 @@ fn shader(stage: &'static str, hash: String, host: HostShader) -> Arc<Shader> {
     })
 }
 
-fn derived(s: &Arc<Shader>, make: impl FnOnce() -> HostShader) {
-    let host = forms::with_forms(Form::Weights, make);
-    assert!(forms::takes(&host.dxil, Form::Weights), "{s:?} has no form without weights");
-    let made = shader("pixel", format!("{}.{}", s.hash, Form::Weights.name()), host);
-    lock(&MADE).get_or_insert_with(HashMap::new).insert((s.hash.clone(), None), Some(made));
+fn derived(s: &Arc<Shader>, form: Form, primitives: u32, make: impl FnOnce() -> HostShader) {
+    let host = forms::with_forms(form, make);
+    assert!(forms::takes(&host.dxil, form), "{s:?} has no {} form", form.name());
+    let shader = shader(stage(form), format!("{}.{}", s.hash, form.name()), host);
+    let made = Some(Derived { shader, primitives });
+    lock(&MADE).get_or_insert_with(HashMap::new).insert((s.hash.clone(), None, form), made);
 }
 
 fn told(made: Created) -> HostPipeline {
@@ -122,13 +123,17 @@ impl Programs {
     pub(crate) fn of(asked: Asked) -> Self {
         let Asked { geometry, pixel } = asked;
         let (first, of_primitives) = match geometry {
-            Geometry::Groups(mesh) => (shader("mesh", format!("{mesh:?}"), samples::mesh(mesh)), mesh.of_primitives),
+            Geometry::Groups(mesh) => {
+                let ms = shader("mesh", format!("{mesh:?}"), samples::mesh(mesh));
+                derived(&ms, Form::Corner, mesh.primitives.min(mesh.threads), || samples::mesh(mesh));
+                (ms, mesh.of_primitives)
+            }
             Geometry::Strip => (shader("vertex", "strip".to_owned(), samples::strip()), false),
         };
         let own = || samples::pixel(pixel, of_primitives);
         let ps = shader("pixel", format!("{pixel:?} {of_primitives}"), own());
         if pixel.weighed() {
-            derived(&ps, own);
+            derived(&ps, Form::Weights, 0, own);
         }
         Programs { asked, shaders: vec![first, ps] }
     }
@@ -137,30 +142,52 @@ impl Programs {
         titles(told(HostPipeline::of_stages(&self.shaders, Some(&self.asked.state()), false)))
     }
 
-    pub(crate) fn without_weights(&self) -> This {
-        titles(told(self.fallback().expect("a form of its own")))
+    pub(crate) fn emulated(&self) -> This {
+        self.without(Lacks { meshes: true, weights: true })
     }
 
-    fn fallback(&self) -> Option<Created> {
-        pipeline_without_weights(&self.shaders, &self.asked.state(), false)
+    pub(crate) fn without_weights(&self) -> This {
+        self.without(Lacks { meshes: false, weights: true })
+    }
+
+    fn without(&self, lacks: Lacks) -> This {
+        let made = pipeline_without(lacks, &self.shaders, &self.asked.state(), false).expect("a form of its own");
+        titles(self.checked(lacks, told(made)))
     }
 
     pub(crate) fn chosen(&self) -> This {
         titles(told(HostPipeline::with_replacements(&self.shaders, Some(&self.asked.state()), false)))
     }
+
+    fn checked(&self, lacks: Lacks, made: HostPipeline) -> HostPipeline {
+        let corners = made.emulated.map(|draws| draws.corners);
+        match self.asked.geometry {
+            Geometry::Groups(mesh) if lacks.meshes || self.asked.pixel.wants_corners() => {
+                assert!(made.mesh && corners == Some(3 * mesh.primitives.min(mesh.threads)));
+            }
+            Geometry::Groups(_) => assert!(made.mesh && corners.is_none()),
+            Geometry::Strip => assert!(!made.mesh && corners.is_none()),
+        }
+        made
+    }
 }
 
-pub(crate) fn this_cards_lines() -> [String; 1] {
+pub(crate) fn this_cards_lines() -> [String; 2] {
     let host = host().expect("a device");
-    [said(&crate::host::adapter_name().expect("a card"), host.barycentrics(), lacks_weights(host))]
+    said(&crate::host::adapter_name().expect("a card"), [host.mesh_shaders(), host.barycentrics()], lacks(host))
 }
 
 #[test]
 fn the_journal_says_the_card_and_what_stands_in_for_what_it_lacks() {
-    let [lacking, having, left] = [(false, true), (true, false), (false, false)].map(|(has, lacks)| said("Arc A750", has, lacks));
-    assert!(lacking.starts_with("barycentric weights: card Arc A750, weights in pixel programs no, fallback yes ("), "{lacking}");
-    assert!(having.contains("programs yes, fallback no") && !lacking.contains("NOTHING") && !having.contains("NOTHING"));
-    assert!(left.ends_with("NOTHING DRAWS THEM ON THIS CARD"));
+    let of = |has: [bool; 2], meshes, weights| said("GTX 1080 Ti", has, Lacks { meshes, weights });
+    let [meshes, weights] = of([false; 2], true, true);
+    assert!(meshes.starts_with("mesh programs: card GTX 1080 Ti, mesh shaders no, emulation yes ("), "{meshes}");
+    assert!(weights.starts_with("barycentric weights: card GTX 1080 Ti, weights in pixel programs no, fallback yes ("));
+    assert!(!meshes.contains("NOTHING") && !weights.contains("NOTHING"));
+    let [meshes, weights] = of([true, false], false, true);
+    assert!(meshes.contains("mesh shaders yes, emulation no") && weights.contains("programs no, fallback yes"));
+    assert!(!meshes.contains("NOTHING"));
+    assert!(of([false; 2], false, false).iter().all(|line| line.ends_with("NOTHING DRAWS THEM ON THIS CARD")));
 }
 
 #[test]
@@ -178,15 +205,17 @@ fn only_a_card_that_lacks_them_or_the_switch_asks_for_other_forms() {
 }
 
 #[test]
-fn a_program_says_by_its_name_that_it_is_a_fallback() {
-    for (name, fallback) in [
-        ("0123456789abcdef", false),
-        ("0123456789abcdef.rows", false),
-        ("0123456789abcdef.weights", true),
-        ("0123456789abcdef.weights.fp16-01", true),
-        ("weights", false),
+fn a_program_says_its_form_by_its_name() {
+    for (name, form) in [
+        ("0123456789abcdef", None),
+        ("0123456789abcdef.rows", None),
+        ("0123456789abcdef.corner", Some(Form::Corner)),
+        ("0123456789abcdef.weights", Some(Form::Weights)),
+        ("0123456789abcdef.weights.fp16-01", Some(Form::Weights)),
+        ("0123456789abcdef.prune01234567.corner", Some(Form::Corner)),
+        ("corner", None),
     ] {
-        assert_eq!(is_a_fallback(name), fallback, "{name}");
+        assert_eq!(form_of(name), form, "{name}");
     }
 }
 

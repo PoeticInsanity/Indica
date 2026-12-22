@@ -23,19 +23,22 @@ mod constants;
 #[cfg(feature = "diagnostics")]
 mod diffuse_views;
 pub(crate) mod drops;
+mod emulated;
 mod entries;
 mod fixed_states;
 mod heap;
 mod indirect;
 pub(crate) use indirect::{Execution, draw_stride, find_signature};
 mod interior;
-pub(crate) use interior::keeps_translation;
+pub(crate) use interior::{keeps_translation, takes_listed_words};
 mod left_out;
 mod listing;
 mod memo;
 mod mesh_inputs;
+pub(crate) mod off_256;
 #[cfg(feature = "diagnostics")]
 mod probes;
+mod program_memory;
 mod promoted;
 mod proved;
 mod quad;
@@ -65,7 +68,7 @@ pub(crate) use self::heap::{
     GateAt, HEAP_BUFFER_MICROS, HEAP_BUFFER_PASSES, HEAP_PASS_VIEWS, HEAP_PASS_WHY, HeapPassWait,
     heap_gate_line, heap_gone, heap_refresh_ahead, heap_watch_index, picks_census,
 };
-pub(crate) use self::tables::list_room;
+pub(crate) use self::tables::{LIST_MOST, ListReads, list_room, lists_as_read};
 #[cfg(feature = "diagnostics")]
 pub(crate) use self::heap::{HEAP_SWEEP_FOUND, HEAP_VIEWS_ELSEWHERE};
 #[cfg(feature = "diagnostics")]
@@ -323,6 +326,7 @@ struct Scratch {
     records: Vec<[u64; 4]>,
     table: Vec<[u32; 8]>,
     own: Vec<tables::OfItsOwn>,
+    wanted: Vec<u32>,
     starved: bool,
 }
 
@@ -343,6 +347,7 @@ impl Scratch {
             records,
             table,
             own,
+            wanted,
             starved,
         } = self;
         values.reuse();
@@ -358,6 +363,7 @@ impl Scratch {
         records.reuse();
         table.reuse();
         own.reuse();
+        wanted.reuse();
         *starved = false;
     }
 }

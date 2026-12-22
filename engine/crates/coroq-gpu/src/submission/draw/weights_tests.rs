@@ -51,14 +51,16 @@ fn a_fallback_gives_what_the_cards_weights_give() {
     };
     for (pixel, shades) in [(Pixels::Weights, &SHADE[..]), (Pixels::Sums, &COLUMNS[..])] {
         let [own, bits, sums] = [pixel, Pixels::Bits, Pixels::Sums].map(strip);
-        let [bits, sums, native, fallback] = [bits.native(), sums.native(), own.native(), own.without_weights()].map(strips);
+        let [bits, sums, native, fallback] = [bits.native(), sums.native(), own.native(), own.emulated()].map(strips);
         like(&format!("a strip, {pixel:?}"), [&bits, &sums, &native, &fallback], shades);
-    }
-    for (what, mesh, columns) in SHAPES {
-        let [own, bits] = [Pixels::Sums, Pixels::Bits].map(|pixel| programs(mesh, pixel));
-        let drawn = [bits.native(), own.native(), own.native(), own.without_weights()];
-        let drawn = drawn.map(|pipeline| [groups(pipeline, constants(7, 3, columns), 60)]);
-        like(what, drawn.each_ref().map(|draws| &draws[..]), &COLUMNS);
+        for (what, mesh, columns) in SHAPES {
+            let [own, bits, sums] = [pixel, Pixels::Bits, Pixels::Sums].map(|pixel| programs(mesh, pixel));
+            for fallback in [own.emulated(), own.without_weights()] {
+                let drawn = [bits.native(), sums.native(), own.native(), fallback];
+                let drawn = drawn.map(|pipeline| [groups(pipeline, constants(7, 3, columns), 60)]);
+                like(&format!("{what}, {pixel:?}"), drawn.each_ref().map(|draws| &draws[..]), shades);
+            }
+        }
     }
 }
 
@@ -71,14 +73,16 @@ fn a_pixel_program_that_needs_no_weight_keeps_its_pixels() {
     for pixel in [Pixels::Unread, Pixels::Thrown] {
         let mut canvas = Canvas::of(pixel);
         let own = strip(pixel);
-        let covered = same(&mut canvas, "a strip", &strips(own.native()), &strips(own.without_weights()));
+        let covered = same(&mut canvas, "a strip", &strips(own.native()), &strips(own.emulated()));
         println!("a strip, {pixel:?}: the same pixels, {covered} covered");
         for (what, mesh, columns) in SHAPES {
             let own = programs(mesh, pixel);
             let draw = |pipeline| [groups(pipeline, constants(7, 3, columns), 60)];
-            let covered = same(&mut canvas, what, &draw(own.native()), &draw(own.without_weights()));
-            println!("{what}, {pixel:?}: the same pixels, {covered} covered");
-            assert!(covered > 200);
+            for fallback in [own.emulated(), own.without_weights()] {
+                let covered = same(&mut canvas, what, &draw(own.native()), &draw(fallback));
+                println!("{what}, {pixel:?}: the same pixels, {covered} covered");
+                assert!(covered > 200);
+            }
         }
     }
 }
@@ -98,7 +102,7 @@ fn a_card_without_weights_draws_the_same_pictures() {
     for pixel in [Pixels::Bits, Pixels::Blended, Pixels::Weights, Pixels::Unread, Pixels::Thrown, Pixels::Sums] {
         let mut canvas = Canvas::of(pixel);
         canvas.told(&format!("a strip, {pixel:?}"), &strips(made(&strip(pixel), pixel)));
-        for (what, mesh, columns) in SHAPES.into_iter().filter(|_| !pixel.wants_corners()) {
+        for (what, mesh, columns) in SHAPES {
             let pipeline = made(&programs(mesh, pixel), pixel);
             let draws = [7, 90].map(|many| groups(pipeline, constants(many, 3, columns), many));
             canvas.told(&format!("{what}, {pixel:?}"), &draws);

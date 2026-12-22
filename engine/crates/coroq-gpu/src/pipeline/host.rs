@@ -577,6 +577,7 @@ pub(crate) struct HostPipeline {
     pub(crate) zero_word: Option<u32>,
     pub(crate) rr_strip: Option<rr_sibling::Sibling>,
     pub(crate) hair_resolve: bool,
+    pub(crate) emulated: Option<emulated::Draws>,
 }
 
 fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<HostPipeline> {
@@ -1037,6 +1038,7 @@ impl HostPipeline {
                 zero_word: None,
                 rr_strip,
                 hair_resolve,
+                emulated: None,
             });
         }
         let Some(g) = g else {
@@ -1100,6 +1102,7 @@ impl HostPipeline {
                 zero_word: zero.then_some(0),
                 rr_strip: None,
                 hair_resolve: false,
+                emulated: None,
             });
         }
 
@@ -1218,6 +1221,7 @@ impl HostPipeline {
             zero_word: zero.then_some(0),
             rr_strip: None,
             hair_resolve: false,
+            emulated: None,
             state: {
                 let (d, r, b) = (&g.depth, &g.rasterizer, &g.blend.RenderTarget[0]);
                 let face = |f: &D3D12_DEPTH_STENCILOP_DESC| {

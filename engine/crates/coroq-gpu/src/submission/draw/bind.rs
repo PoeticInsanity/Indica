@@ -132,7 +132,7 @@ impl State {
             if new_pipeline {
                 if compute {
                     l.compute_pipeline(pso);
-                } else if p.mesh {
+                } else if p.mesh && p.emulated.is_none() {
                     l.mesh_pipeline(pso);
                 } else {
                     l.graphics_pipeline(pso);

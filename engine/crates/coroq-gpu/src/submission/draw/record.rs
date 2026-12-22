@@ -15,6 +15,7 @@ use crate::device::object::This;
 use crate::diag::hair_trace::{Call, Dispatch};
 use crate::diag::refresh_asks::{Ask, Who};
 use crate::host::HostList;
+use crate::pipeline::host::emulated::NUMBERS_SLOT;
 use crate::pipeline::host::{HostPipeline, Named};
 
 #[cfg(feature = "diagnostics")]
@@ -114,6 +115,9 @@ impl State {
         if !self.bind(list, p, false) {
             return drops::because(drops::Why::Reads);
         }
+        if !mesh {
+            self.title_topology_back(list);
+        }
         if !self.bind_input_buffers(list, p.slots, indexed) {
             return false;
         }
@@ -192,6 +196,9 @@ impl State {
             }
             if count > 0 {
                 l.vertex_buffers(0, &views[..count]);
+            }
+            if count > NUMBERS_SLOT as usize {
+                self.posed.numbers_gone();
             }
             if whole {
                 self.input_vertex = Some(vertex_key);
@@ -442,9 +449,11 @@ impl State {
         }
         let mut inputs = None;
         let mut waits = false;
+        let mut emulated = None;
         let ready = self.prepare_raster_with(list, false, true, |state, p| {
             inputs = state.mesh_inputs(p, x, &list.markers);
             waits = crate::host::mesh_order::waits(p);
+            emulated = p.emulated;
         });
         let ran = ready
             && match mesh_list(list) {
@@ -465,7 +474,10 @@ impl State {
                     if waits {
                         crate::host::mesh_order::wait(list);
                     }
-                    mesh.dispatch(list, x);
+                    match emulated {
+                        Some(draws) => self.draw_groups(list, draws, x),
+                        None => mesh.dispatch(list, x),
+                    }
                     #[cfg(feature = "diagnostics")]
                     crate::diag::pass_recorder::record_execution_outputs(list, recorded);
                     #[cfg(feature = "diagnostics")]

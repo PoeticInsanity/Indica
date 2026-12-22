@@ -5,15 +5,31 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use coroq_shader::emit::emulated::{self as forms, Form};
+use coroq_shader::emit::emulated::{self as forms, Form, Forms};
 use windows::Win32::Graphics::Direct3D12::D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
 
+pub(crate) use self::groups::{Draws, MOST_GROUPS, NUMBERS_BYTES, NUMBERS_SLOT};
 use super::super::container_bytes::ContainerBytes;
 use super::super::translator::{self, Translator};
 use super::{GraphicsState, HostPipeline, Leases, Refusal, Shader};
 use crate::host::{Host, host};
 
+mod groups;
+
+const MESH_SWITCH: &str = "COROQ_MESH_EMULATION";
 const WEIGHTS_SWITCH: &str = "COROQ_BARYCENTRICS_FALLBACK";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Lacks {
+    pub(super) meshes: bool,
+    pub(super) weights: bool,
+}
+
+impl Lacks {
+    fn any(self) -> bool {
+        self.meshes || self.weights
+    }
+}
 
 fn wanted(value: Option<&str>, lacks: bool) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
@@ -23,46 +39,69 @@ fn wanted(value: Option<&str>, lacks: bool) -> bool {
     }
 }
 
-fn said(card: &str, has: bool, lacks: bool) -> String {
+fn said(card: &str, [meshes, weights]: [bool; 2], lacks: Lacks) -> [String; 2] {
     let yes = |on: bool| if on { "yes" } else { "no" };
-    let dropped = if has || lacks { "" } else { "; NOTHING DRAWS THEM ON THIS CARD" };
-    format!(
-        "barycentric weights: card {card}, weights in pixel programs {}, fallback {} ({WEIGHTS_SWITCH}: auto on cards without \
-         them, 0 off, force on any card){dropped}",
-        yes(has),
-        yes(lacks)
-    )
+    let dropped = |has: bool, made: bool| if has || made { "" } else { "; NOTHING DRAWS THEM ON THIS CARD" };
+    [
+        format!(
+            "mesh programs: card {card}, mesh shaders {}, emulation {} ({MESH_SWITCH}: auto on cards without mesh shaders, \
+             0 off, force on any card){}",
+            yes(meshes),
+            yes(lacks.meshes),
+            dropped(meshes, lacks.meshes)
+        ),
+        format!(
+            "barycentric weights: card {card}, weights in pixel programs {}, fallback {} ({WEIGHTS_SWITCH}: auto on cards \
+             without them, 0 off, force on any card){}",
+            yes(weights),
+            yes(lacks.weights),
+            dropped(weights, lacks.weights)
+        ),
+    ]
 }
 
-pub(crate) fn lacks_weights(host: &Host) -> bool {
-    static LACKS: OnceLock<bool> = OnceLock::new();
+pub(crate) fn lacks(host: &Host) -> Lacks {
+    static LACKS: OnceLock<Lacks> = OnceLock::new();
     *LACKS.get_or_init(|| {
-        let has = host.barycentrics();
-        let lacks = wanted(std::env::var(WEIGHTS_SWITCH).ok().as_deref(), !has);
+        let asked = |switch: &str, has: bool| wanted(std::env::var(switch).ok().as_deref(), !has);
+        let has = [host.mesh_shaders(), host.barycentrics()];
+        let lacks = Lacks { meshes: asked(MESH_SWITCH, has[0]), weights: asked(WEIGHTS_SWITCH, has[1]) };
         let card = host.card_name().unwrap_or_else(|| "unknown".to_owned());
-        tracing::info!("{}", said(&card, has, lacks));
+        for line in said(&card, has, lacks) {
+            tracing::info!("{line}");
+        }
         lacks
     })
 }
 
 pub(in crate::pipeline) fn feed_context(h: &mut blake3::Hasher) {
-    if host().is_some_and(lacks_weights) {
-        h.update(b"forms for cards without barycentric weights\0");
-        h.update(forms::sources());
-        h.update(&super::super::code_digest::EMULATED);
-    }
+    let Some(lacks) = host().map(lacks).filter(|lacks| lacks.any()) else { return };
+    h.update(b"forms for cards without mesh shaders or barycentrics\0");
+    h.update(&[u8::from(lacks.meshes), u8::from(lacks.weights)]);
+    h.update(forms::sources());
+    h.update(&super::super::code_digest::EMULATED);
+    h.update(&super::super::code_digest::EMULATED_GROUPS);
 }
 
 fn lock<T>(cell: &Mutex<T>) -> MutexGuard<'_, T> {
     cell.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn is_a_fallback(hash: &str) -> bool {
-    hash.split('.').skip(1).any(|part| part == Form::Weights.name())
+fn stage(form: Form) -> &'static str {
+    if form == Form::Weights { "pixel" } else { "vertex" }
+}
+
+const NAMED: [Form; 2] = [Form::Weights, Form::Corner];
+
+fn form_of(hash: &str) -> Option<Form> {
+    hash.split('.').skip(1).find_map(|part| NAMED.into_iter().find(|form| form.name() == part))
 }
 
 pub(in crate::pipeline) fn within<R>(s: &Shader, run: impl FnOnce() -> R) -> R {
-    if is_a_fallback(&s.hash) { forms::with_forms(Form::Weights, run) } else { run() }
+    match form_of(&s.hash) {
+        Some(form) => forms::with_forms(form, run),
+        None => run(),
+    }
 }
 
 static PROGRAMS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
@@ -73,23 +112,29 @@ fn count(took: bool) {
         tracing::info!(
             programs = n,
             refused = PROGRAMS[1].load(Relaxed),
-            "pixel programs made for a card without barycentric weights (said each time their number doubles)"
+            "programs made for a card without mesh shaders or barycentrics (said each time their number doubles)"
         );
     }
 }
 
-type Made = HashMap<(String, Option<u8>), Option<Arc<Shader>>>;
+#[derive(Clone)]
+struct Derived {
+    shader: Arc<Shader>,
+    primitives: u32,
+}
+
+type Made = HashMap<(String, Option<u8>, Form), Option<Derived>>;
 
 static MADE: Mutex<Option<Made>> = Mutex::new(None);
 
-fn without_weights(s: &Arc<Shader>) -> Option<Arc<Shader>> {
-    let key = (s.hash.clone(), s.effects);
+fn made_as(s: &Arc<Shader>, form: Form) -> Option<Derived> {
+    let key = (s.hash.clone(), s.effects, form);
     if let Some(made) = lock(&MADE).as_ref().and_then(|made| made.get(&key)) {
         return made.clone();
     }
     let shader = Arc::new(Shader {
-        stage: s.stage,
-        hash: format!("{}.{}", s.hash, Form::Weights.name()),
+        stage: stage(form),
+        hash: format!("{}.{}", s.hash, form.name()),
         container: ContainerBytes::of(s),
         prune: s.prune.clone(),
         fp16: s.fp16,
@@ -101,55 +146,89 @@ fn without_weights(s: &Arc<Shader>) -> Option<Arc<Shader>> {
         quad: OnceLock::new(),
         lean: Default::default(),
     });
-    let took = code_of(&shader, |code| forms::takes(code, Form::Weights));
+    let code = forms::with_forms(form, || shader.code(false, false));
+    let primitives = match form {
+        Form::Weights => Some(0),
+        _ => forms::groups(&s.container).ok().map(|groups| groups.primitives),
+    };
+    let took = primitives.filter(|_| code.is_some_and(|code| forms::takes(&code, form)));
     let mut made = lock(&MADE);
     let made = made.get_or_insert_with(HashMap::new).entry(key).or_insert_with(|| {
-        count(took);
-        if !took {
+        count(took.is_some());
+        if took.is_none() {
             tracing::warn!(
+                stage = s.stage,
                 hash = %s.hash,
-                "a pixel program for a card without barycentric weights: refused, its pipelines' draws are dropped"
+                form = form.name(),
+                "a program for a card without mesh shaders or barycentrics: refused, its pipelines' draws are dropped"
             );
         }
-        took.then_some(shader)
+        took.map(|primitives| Derived { shader, primitives })
     });
     made.clone()
-}
-
-fn code_of(s: &Shader, wanted: impl Fn(&[u8]) -> bool) -> bool {
-    s.code(false, false).is_some_and(|code| wanted(&code))
 }
 
 type Created = Result<HostPipeline, Option<Refusal>>;
 
 pub(in crate::pipeline) fn pipeline(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool) -> Option<Created> {
     let g = g?;
-    if lacks_weights(host()?) { pipeline_without_weights(shaders, g, quad) } else { None }
+    let lacks = lacks(host()?);
+    if lacks.any() { pipeline_without(lacks, shaders, g, quad) } else { None }
 }
 
-pub(super) fn pipeline_without_weights(shaders: &[Arc<Shader>], g: &GraphicsState, quad: bool) -> Option<Created> {
+fn code_of(s: &Shader, wanted: fn(&[u8]) -> bool) -> bool {
+    s.code(false, false).is_some_and(|code| wanted(&code))
+}
+
+pub(super) fn pipeline_without(
+    lacks: Lacks,
+    shaders: &[Arc<Shader>],
+    g: &GraphicsState,
+    quad: bool,
+) -> Option<Created> {
     let find = |stage| shaders.iter().find(|s| s.stage == stage);
-    let ps = find("pixel").filter(|ps| code_of(ps, forms::reads_barycentrics))?;
+    let mesh = find("mesh");
+    let weighed = find("pixel").filter(|ps| lacks.weights && code_of(ps, forms::reads_barycentrics));
+    if weighed.is_none() && !(lacks.meshes && mesh.is_some()) {
+        return None;
+    }
     let refuse = |why| {
         super::refuse(why, shaders);
         Some(Err(super::take_refusal()))
     };
     if translator::chosen() != Translator::Current {
-        return refuse("the other translator makes no program for a card without barycentric weights");
+        return refuse("the other translator makes no program for a card without mesh shaders or barycentrics");
     }
-    let Some(made) = without_weights(ps) else {
-        return refuse("its pixel program has no form without barycentric weights");
-    };
-    if code_of(&made, forms::wants_corners) {
-        if find("mesh").is_some() {
-            return refuse("its mesh program does not give the barycentric weights this card lacks");
-        }
-        if g.topology != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE {
-            return refuse("its pixel program reads barycentric weights, which this card gives in no other way than triangles");
-        }
+    let mut with = shaders.to_vec();
+    let mut replace = |s: &Arc<Shader>, by: Arc<Shader>| with.iter_mut().filter(|x| Arc::ptr_eq(x, s)).for_each(|x| *x = by.clone());
+    let mut corners = false;
+    if let Some(ps) = weighed {
+        let Some(made) = made_as(ps, Form::Weights) else {
+            return refuse("its pixel program has no form without barycentric weights");
+        };
+        corners = code_of(&made.shader, forms::wants_corners);
+        replace(ps, made.shader);
     }
-    let with: Vec<_> = shaders.iter().map(|s| if Arc::ptr_eq(s, ps) { made.clone() } else { s.clone() }).collect();
-    Some(forms::with_forms(Form::Weights, || HostPipeline::of_stages(&with, Some(g), quad)))
+    let mesh = mesh.filter(|_| lacks.meshes || corners);
+    if corners && mesh.is_none() && g.topology != D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE {
+        return refuse("its pixel program reads barycentric weights, which this card gives in no other way than triangles");
+    }
+    let mut draws = None;
+    if let Some(ms) = mesh {
+        let Some(made) = made_as(ms, Form::Corner) else {
+            return refuse("its mesh program does not run as a vertex program");
+        };
+        draws = Draws::of(made.primitives);
+        if draws.is_none() {
+            return refuse("no memory for the numbers of the mesh groups");
+        }
+        replace(ms, made.shader);
+    }
+    let asked = Forms { mesh: mesh.map(|_| Form::Corner), weights: weighed.is_some() };
+    let made = |g| forms::with_forms(asked, || HostPipeline::of_stages(&with, Some(g), quad));
+    let Some(draws) = draws else { return Some(made(g)) };
+    let made = made(&groups::without_mesh(g));
+    Some(made.map(|p| HostPipeline { mesh: true, slots: 0, inputs: Vec::new(), emulated: Some(draws), ..p }))
 }
 
 pub(super) fn corner_stage(codes: &Leases, stage: &mut Option<Vec<u8>>) {

@@ -15,6 +15,7 @@ pub(super) const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
 const SLICE: &str = "COROQ_TEST_SLICE";
 const CARD: &str = "COROQ_TEST_CARD";
 const SEEDS: &str = "COROQ_TEST_SEEDS";
+const THREADS_TRIED: u32 = 6;
 
 pub(super) fn as_the_card_asked_for() {
     let asked = std::env::var(CARD).unwrap_or_else(|_| "nvidia".to_owned());
@@ -135,6 +136,42 @@ impl Check<'_> {
             Err(why) => self.wrong("other pixels", &why),
         }
     }
+
+    fn mesh(&mut self, native: usize) {
+        let groups = forms::groups(self.container).expect("a mesh program's groups");
+        self.add(format!("groups of {} threads, {} primitives at most", groups.threads, groups.primitives));
+        let Some(corner) = self.form(Form::Corner) else { return };
+        self.told.add("bytes of the native programs", &self.name, native as u64);
+        self.told.add("bytes of the corner programs", &self.name, corner.len() as u64);
+        for form in [Form::Vertex, Form::Indices] {
+            self.form(form);
+        }
+        if self.seeds == 0 {
+            return;
+        }
+        match probe::votes_agree(self.container, self.seeds, THREADS_TRIED) {
+            Ok(None) => {}
+            Ok(Some(voted)) if voted.threads == 0 => self.add("a vote, never run to its end"),
+            Ok(Some(_)) => self.add("a vote, both ways alike"),
+            Err(why) => self.wrong("the two ways of a vote", &why),
+        }
+        match probe::same(self.container, self.seeds, THREADS_TRIED) {
+            Ok(same) => {
+                self.add(if same.threads == 0 { "never run to its end" } else { "run alike" });
+                for (what, more) in [
+                    ("threads", same.threads),
+                    ("outputs", same.outputs),
+                    ("primitives", same.primitives),
+                    ("corners", same.corners),
+                    ("corners of no primitive", same.left_out),
+                    ("runs without an end", same.unfinished),
+                ] {
+                    self.told.add(format!("compared: {what}"), &self.name, more.into());
+                }
+            }
+            Err(why) => self.wrong("other values", &why),
+        }
+    }
 }
 
 #[test]
@@ -156,8 +193,10 @@ fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
                 Err(why) => check.add(format!("not translated: {why}")),
                 Ok(native) => {
                     check.add(format!("{:?} programs", native.stage));
-                    if native.stage == HwStage::Ps && forms::reads_barycentrics(&native.dxil) {
-                        check.pixel();
+                    match native.stage {
+                        HwStage::Ms => check.mesh(native.dxil.len()),
+                        HwStage::Ps if forms::reads_barycentrics(&native.dxil) => check.pixel(),
+                        _ => {}
                     }
                 }
             }

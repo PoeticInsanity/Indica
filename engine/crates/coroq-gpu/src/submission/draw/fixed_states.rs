@@ -70,6 +70,7 @@ pub(crate) struct Posed {
     blend: Option<[u32; 4]>,
     stencil: u32,
     depth_bounds: [u32; 2],
+    topology_lent: bool,
 }
 
 const TOPOLOGY: u8 = 1;
@@ -78,6 +79,7 @@ const SCISSORS: u8 = 4;
 const BLEND: u8 = 8;
 const STENCIL: u8 = 16;
 const DEPTH_BOUNDS: u8 = 32;
+const NUMBERS: u8 = 64;
 
 fn viewport_bits(v: &D3D12_VIEWPORT) -> [u32; 6] {
     [
@@ -120,6 +122,22 @@ impl Posed {
             list.send_topology(host);
         }
         goes
+    }
+
+    pub(super) fn lend_topology(&mut self) {
+        self.topology_lent = true;
+    }
+
+    pub(super) fn topology_lent(&mut self) -> bool {
+        std::mem::take(&mut self.topology_lent)
+    }
+
+    pub(super) fn numbers_go(&mut self, list: &impl FixedTarget) -> bool {
+        self.must_go(list.fixed_key(), NUMBERS, |_| true)
+    }
+
+    pub(super) fn numbers_gone(&mut self) {
+        self.known &= !NUMBERS;
     }
 
     pub(super) fn viewports_to(

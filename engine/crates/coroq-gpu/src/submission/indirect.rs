@@ -8,6 +8,7 @@ use windows::core::s;
 
 use crate::host::{HostList, host};
 
+pub(crate) mod emulated;
 pub(crate) mod group;
 pub(crate) mod guard;
 pub(crate) mod unwritten;

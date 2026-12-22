@@ -1,0 +1,295 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use coroq_shader::emit::emulated::samples::{Meshes, Pixels};
+use windows::Win32::Graphics::Direct3D12::*;
+use windows::Win32::Graphics::Dxgi::Common::*;
+
+use super::super::canvas_for_test::*;
+use super::super::title_for_test::{in_a_process_of_its_own, is_the_child};
+use super::*;
+use crate::device::object::This;
+use crate::memory::host_pools::Pool;
+use crate::pipeline::host::emulated::tests::{Programs, this_cards_lines};
+
+const FEW: Meshes = Meshes { threads: 4, vertices: 4, primitives: 2, ..PLAIN };
+
+#[test]
+fn a_group_drawn_as_vertices_is_the_group_the_card_draws() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "a_group_drawn_as_vertices_is_the_group_the_card_draws", true);
+    }
+    crate::host::install_warp();
+    for pixel in [Pixels::Bits, Pixels::Blended] {
+        let mut canvas = Canvas::of(pixel);
+        for (what, mesh, columns) in SHAPES {
+            let programs = programs(mesh, pixel);
+            let (native, emulated) = (programs.native(), programs.emulated());
+            let mut covered = Vec::new();
+            for many in [0, 1, 2, 7, 100] {
+                for rejected in [0, 3] {
+                    let constants = constants(many + rejected + 1, rejected, columns);
+                    let draw = |pipeline| [groups(pipeline, constants, many)];
+                    let what = format!("{what}, {pixel:?}, {many} groups, one in {rejected} rejected");
+                    covered.push(same(&mut canvas, &what, &draw(native), &draw(emulated)));
+                }
+            }
+            println!("{what}, {pixel:?}: the same pixels, covered {covered:?} of {}", SIDE * SIDE);
+            assert!(covered[..2] == [0, 0] && covered[8] > 200, "{what}: {covered:?}");
+        }
+    }
+}
+
+#[test]
+fn as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "as_many_groups_as_a_draw_can_have_are_the_groups_the_card_draws", true);
+    }
+    crate::host::install_warp();
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let programs = programs(FEW, Pixels::Bits);
+    let (native, emulated) = (programs.native(), programs.emulated());
+    for many in [65_534, MOST_GROUPS] {
+        let draw = |pipeline| [groups(pipeline, constants(many, 0, 2), many)];
+        let covered = same(&mut canvas, &format!("{many} groups"), &draw(native), &draw(emulated));
+        println!("{many} groups: the same pixels, {covered} covered");
+        assert!(covered > 40_000);
+    }
+}
+
+#[test]
+fn the_titles_draws_keep_their_topology_between_groups() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "the_titles_draws_keep_their_topology_between_groups", true);
+    }
+    crate::host::install_warp();
+    for pixel in [Pixels::Bits, Pixels::Blended] {
+        let mut canvas = Canvas::of(pixel);
+        let strip = strip(pixel).native();
+        let programs = programs(PLAIN, pixel);
+        let turns = |pipeline| {
+            let of_strip = |salt| Draw { pipeline: strip, constants: constants(salt, 0, 0), what: What::Strip };
+            let of_groups = |salt| groups(pipeline, constants(salt, 0, 8), 3);
+            [of_strip(1), of_groups(2), of_strip(3), of_strip(4), of_groups(5), of_groups(6), of_strip(7)]
+        };
+        let covered = same(&mut canvas, &format!("in turns, {pixel:?}"), &turns(programs.native()), &turns(programs.emulated()));
+        println!("groups and strips in turns, {pixel:?}: the same pixels, {covered} covered");
+        assert!(covered > 5_000);
+    }
+}
+
+struct Listed {
+    what: &'static str,
+    stride: u32,
+    at: u32,
+    x: &'static [u32],
+    rest: u32,
+    count: Option<u32>,
+}
+
+const LISTED: [Listed; 13] = [
+    Listed { what: "one record", stride: 12, at: 0, x: &[7], rest: 1, count: None },
+    Listed { what: "one record further on", stride: 16, at: 256, x: &[30], rest: 1, count: None },
+    Listed { what: "one record of nothing", stride: 12, at: 4, x: &[0], rest: 1, count: None },
+    Listed { what: "one record of a line only", stride: 12, at: 8, x: &[9], rest: 0, count: None },
+    Listed { what: "one record and its count", stride: 12, at: 0, x: &[6], rest: 1, count: Some(1) },
+    Listed { what: "one record that counts for none", stride: 12, at: 0, x: &[6], rest: 1, count: Some(0) },
+    Listed { what: "several records", stride: 12, at: 0, x: &[3, 0, 8, 1, 20], rest: 1, count: None },
+    Listed { what: "several wide records", stride: 32, at: 128, x: &[3, 0, 8, 1, 20], rest: 1, count: None },
+    Listed { what: "several records of a line only", stride: 20, at: 64, x: &[3, 0, 8, 1, 20], rest: 0, count: None },
+    Listed { what: "fewer than the most", stride: 12, at: 0, x: &[3, 5, 8, 1, 20], rest: 1, count: Some(3) },
+    Listed { what: "more than the most", stride: 12, at: 0, x: &[3, 5], rest: 1, count: Some(9) },
+    Listed { what: "none of several", stride: 12, at: 0, x: &[3, 5], rest: 1, count: Some(0) },
+    Listed { what: "a hundred records", stride: 12, at: 0, x: &[1; 100], rest: 1, count: None },
+];
+
+fn upload(words: &[u32]) -> ID3D12Resource {
+    let host = crate::host::made().expect("a device");
+    let (buffer, data) = host.upload_buffer(Pool::Geometry, size_of_val(words) as u64).expect("a buffer");
+    unsafe { std::ptr::copy_nonoverlapping(words.as_ptr(), data.cast::<u32>(), words.len()) };
+    buffer
+}
+
+struct Records {
+    records: ID3D12Resource,
+    count: Option<ID3D12Resource>,
+}
+
+impl Listed {
+    fn upload(&self) -> Records {
+        let mut words = vec![0x1234_5678u32; (self.at / 4) as usize];
+        for &x in self.x {
+            words.extend([x, self.rest, self.rest]);
+            words.extend((3..self.stride / 4).map(|n| 0x00ff_0000 + n));
+        }
+        words.extend([1, 1, 1]);
+        Records { records: upload(&words), count: self.count.map(|count| upload(&[77, count, 77])) }
+    }
+
+    fn drawn<'a>(&self, pipeline: This, constants: [u32; 4], made: &'a Records) -> [Draw<'a>; 1] {
+        let count = made.count.as_ref().map(|count| (count, 4));
+        let (at, stride, most) = (self.at.into(), self.stride, self.x.len() as u32);
+        [Draw { pipeline, constants, what: What::Records { records: &made.records, at, stride, most, count } }]
+    }
+
+    fn one_by_one(&self, pipeline: This, constants: [u32; 4]) -> Vec<Draw<'static>> {
+        let drawn = self.count.unwrap_or(u32::MAX) as usize;
+        self.x.iter().take(drawn).map(|&x| groups(pipeline, constants, x.min(MOST_GROUPS))).collect()
+    }
+}
+
+#[test]
+fn indirect_records_draw_the_groups_of_their_first_word() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "indirect_records_draw_the_groups_of_their_first_word", true);
+    }
+    crate::host::install_warp();
+    for pixel in [Pixels::Bits, Pixels::Blended] {
+        let mut canvas = Canvas::of(pixel);
+        let programs = programs(Meshes { counted: true, ..PLAIN }, pixel);
+        let (native, emulated) = (programs.native(), programs.emulated());
+        for list in &LISTED {
+            let (constants, made) = (constants(list.stride + list.at, 4, 8), list.upload());
+            let what = format!("{}, {pixel:?}", list.what);
+            let ours = list.drawn(emulated, constants, &made);
+            let covered = same(&mut canvas, &what, &list.one_by_one(native, constants), &ours);
+            if list.rest == 1 {
+                same(&mut canvas, &what, &list.drawn(native, constants, &made), &ours);
+            }
+            println!("{what}: the same pixels, {covered} covered");
+            let none = list.count == Some(0) || list.x == [0];
+            assert_eq!(covered == 0, none, "{what}");
+        }
+    }
+    let mut canvas = Canvas::of(Pixels::Bits);
+    let programs = programs(FEW, Pixels::Bits);
+    for x in [&[70_000][..], &[70_000, 3]] {
+        let list = Listed { what: "past the most groups", stride: 12, at: 0, x, rest: 1, count: None };
+        let (constants, made) = (constants(9, 0, 2), list.upload());
+        let native = list.one_by_one(programs.native(), constants);
+        let covered = same(&mut canvas, list.what, &native, &list.drawn(programs.emulated(), constants, &made));
+        println!("{x:?} groups: the first {MOST_GROUPS} of each, {covered} covered");
+        assert!(covered > 40_000);
+    }
+}
+
+#[test]
+fn a_card_without_mesh_shaders_draws_the_same_pictures() {
+    if !is_the_child() {
+        let cards = ["gtx1060", "gtx1080ti", "rx5700xt"];
+        return the_same_pictures_on(&cards, module_path!(), "a_card_without_mesh_shaders_draws_the_same_pictures");
+    }
+    crate::host::install_warp();
+    let simulated = says_its_card();
+    let made = |programs: &Programs, pixel| match (simulated, pixel) {
+        (true, _) => programs.chosen(),
+        (false, Pixels::Weights | Pixels::Sums) => programs.emulated(),
+        (false, _) => programs.native(),
+    };
+    for pixel in [Pixels::Bits, Pixels::Blended, Pixels::Weights, Pixels::Unread, Pixels::Thrown, Pixels::Sums] {
+        let mut canvas = Canvas::of(pixel);
+        canvas.told(&format!("a strip, {pixel:?}"), &strips(made(&strip(pixel), pixel)));
+        for (what, mesh, columns) in SHAPES {
+            let pipeline = made(&programs(mesh, pixel), pixel);
+            let draws = [7, 90].map(|many| groups(pipeline, constants(many, 3, columns), many));
+            canvas.told(&format!("{what}, {pixel:?}"), &draws);
+        }
+        let pipeline = made(&programs(PLAIN, pixel), pixel);
+        for list in LISTED.iter().filter(|list| list.rest == 1) {
+            let records = list.upload();
+            canvas.told(&format!("{}, {pixel:?}", list.what), &list.drawn(pipeline, constants(list.stride, 3, 8), &records));
+        }
+    }
+}
+
+struct Clock {
+    stamps: ID3D12QueryHeap,
+    read: ID3D12Resource,
+}
+
+impl Clock {
+    fn new() -> Self {
+        let desc = D3D12_QUERY_HEAP_DESC { Type: D3D12_QUERY_HEAP_TYPE_TIMESTAMP, Count: 2, NodeMask: 0 };
+        let mut stamps: Option<ID3D12QueryHeap> = None;
+        unsafe { device().CreateQueryHeap(&desc, &mut stamps) }.expect("a clock");
+        let read = D3D12_RESOURCE_DESC {
+            Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
+            Width: 16,
+            Height: 1,
+            DepthOrArraySize: 1,
+            MipLevels: 1,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Layout: D3D12_TEXTURE_LAYOUT_ROW_MAJOR,
+            ..Default::default()
+        };
+        Clock { stamps: stamps.expect("a clock"), read: resource(&read, D3D12_HEAP_TYPE_READBACK, D3D12_RESOURCE_STATE_COPY_DEST) }
+    }
+
+    fn microseconds(&self, canvas: &mut Canvas, draws: &[Draw]) -> f64 {
+        let list = crate::host::made().expect("a device").new_list().expect("a list");
+        canvas.begun(&list);
+        let raw: &ID3D12GraphicsCommandList = &list.list;
+        unsafe { raw.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0) };
+        recorded(&list, draws);
+        unsafe {
+            raw.EndQuery(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 1);
+            raw.ResolveQueryData(&self.stamps, D3D12_QUERY_TYPE_TIMESTAMP, 0, 2, &self.read, 0);
+        }
+        canvas.sent_and_done(&list);
+        let words = words_of(&self.read, 0, 4);
+        let ticks = |n: usize| u64::from(words[n]) | u64::from(words[n + 1]) << 32;
+        ticks(2).saturating_sub(ticks(0)) as f64 * 1e6 / unsafe { canvas.queue.GetTimestampFrequency() }.expect("a clock") as f64
+    }
+}
+
+fn middle(mut times: Vec<f64>) -> f64 {
+    times.sort_unstable_by(f64::total_cmp);
+    times[times.len() / 2]
+}
+
+#[test]
+#[ignore = "a measure, on the card's own driver"]
+fn what_a_group_costs_each_way() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_a_group_costs_each_way", false);
+    }
+    crate::host::host().expect("a device");
+    for line in this_cards_lines() {
+        println!("{line}");
+    }
+    let full = Meshes { threads: 128, vertices: 128, primitives: 128, ..PLAIN };
+    let half = Meshes { counted: true, ..full };
+    let clock = Clock::new();
+    let record = upload(&[16, 1, 1]);
+    let records = upload(&[16, 1, 1].repeat(256));
+    for (what, mesh, pixel) in [
+        ("full groups", full, Pixels::Bits),
+        ("groups of any count", half, Pixels::Bits),
+        ("full groups, weights read", full, Pixels::Weights),
+    ] {
+        let mut canvas = Canvas::of(pixel);
+        let programs = programs(mesh, pixel);
+        let both = [programs.native(), programs.emulated()];
+        let own = |pipeline, what| Draw { pipeline, constants: constants(5, 0, 8), what };
+        let one = What::Records { records: &record, at: 0, stride: 12, most: 1, count: None };
+        let many = What::Records { records: &records, at: 0, stride: 12, most: 256, count: None };
+        for (how, draws, of) in [
+            ("1 draw of 4096 groups", 1, What::Groups(4096)),
+            ("256 draws of 16 groups", 256, What::Groups(16)),
+            ("4096 draws of 1 group", 4096, What::Groups(1)),
+            ("256 indirect draws of 16 groups", 256, one),
+            ("1 indirect draw, 256 records of 16 groups", 1, many),
+        ] {
+            let [native, emulated] = both.map(|pipeline| {
+                let draws = vec![own(pipeline, of); draws];
+                middle((0..15).map(|_| clock.microseconds(&mut canvas, &draws)).collect())
+            });
+            println!(
+                "{what}, {how}: {:.1} ns a group natively, {:.1} as vertices, {:.2} times as long",
+                native * 1000.0 / 4096.0,
+                emulated * 1000.0 / 4096.0,
+                emulated / native
+            );
+        }
+    }
+}

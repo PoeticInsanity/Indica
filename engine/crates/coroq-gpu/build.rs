@@ -57,6 +57,7 @@ fn code_digests() {
         ("SAMPLER_TABLE", "src/pipeline/sampler_table.rs"),
         ("SAMPLER_ORDER", "src/pipeline/sampler_order.rs"),
         ("EMULATED", "src/pipeline/host/emulated.rs"),
+        ("EMULATED_GROUPS", "src/pipeline/host/emulated/groups.rs"),
     ] {
         let path = root.join(file);
         println!("cargo:rerun-if-changed={}", path.display());

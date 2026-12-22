@@ -8,6 +8,7 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::Interface;
 
 use super::State;
+use super::indirect::{Execution, find_signature};
 use super::title_for_test::{CHILD, in_a_process_with};
 use crate::device::object::This;
 use crate::host::HostList;
@@ -15,6 +16,7 @@ use crate::pipeline::host::emulated::tests::{Asked, Geometry, Programs, this_car
 
 pub(super) const SIDE: u32 = 256;
 const PIXEL: u32 = 16;
+const MESH: u32 = 10;
 const STRIP: u32 = 5;
 
 pub(super) struct Canvas {
@@ -88,15 +90,16 @@ fn copied(texture: &ID3D12Resource, format: DXGI_FORMAT, pixel: u32, read: &ID3D
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Draw {
+pub(super) struct Draw<'a> {
     pub(super) pipeline: This,
     pub(super) constants: [u32; 4],
-    pub(super) what: What,
+    pub(super) what: What<'a>,
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum What {
+pub(super) enum What<'a> {
     Groups(u32),
+    Records { records: &'a ID3D12Resource, at: u64, stride: u32, most: u32, count: Option<(&'a ID3D12Resource, u64)> },
     Strip,
 }
 
@@ -267,6 +270,26 @@ pub(super) fn recorded(list: &HostList, draws: &[Draw]) {
         match draw.what {
             What::Groups(groups) => state.dispatch_mesh(list, groups),
             What::Strip => state.draw(list, 4, 1, 0, 0),
+            What::Records { records, at, stride, most, count } => {
+                let emulated = crate::pipeline::host_pipeline(draw.pipeline).expect("a pipeline").emulated;
+                let spec = (MESH, stride, most);
+                let drawn = emulated.map(|draws| {
+                    let single = most == 1 && count.is_none();
+                    state.groups_drawn(list, draws, spec, (records, at), single).expect("records turned into draws")
+                });
+                assert!(state.prepare_raster(list, false, true));
+                match (emulated, drawn) {
+                    (Some(draws), Some(drawn)) => {
+                        state.pose_groups(list, draws);
+                        drawn.execute(list, (records, at), count, most);
+                    }
+                    _ => {
+                        let signature = find_signature(MESH, stride).expect("a signature");
+                        let run = Execution::whole(at, count.map_or(0, |c| c.1), most);
+                        list.list.execute_indirect(true, signature, records, count.map(|c| c.0), run);
+                    }
+                }
+            }
         }
     }
 }
@@ -348,7 +371,7 @@ pub(super) fn strip(pixel: Pixels) -> Programs {
     Programs::of(Asked { geometry: Geometry::Strip, pixel })
 }
 
-pub(super) fn groups(pipeline: This, constants: [u32; 4], groups: u32) -> Draw {
+pub(super) fn groups(pipeline: This, constants: [u32; 4], groups: u32) -> Draw<'static> {
     Draw { pipeline, constants, what: What::Groups(groups) }
 }
 
@@ -356,7 +379,7 @@ pub(super) fn constants(salt: u32, rejected: u32, columns: u32) -> [u32; 4] {
     [salt.wrapping_mul(0x9e37_79b1), rejected, columns, 0]
 }
 
-pub(super) fn strips(pipeline: This) -> [Draw; 3] {
+pub(super) fn strips(pipeline: This) -> [Draw<'static>; 3] {
     [1, 2, 3].map(|salt| Draw { pipeline, constants: constants(salt, 0, 0), what: What::Strip })
 }
 

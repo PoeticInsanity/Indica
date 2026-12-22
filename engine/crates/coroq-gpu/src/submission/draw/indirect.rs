@@ -234,7 +234,8 @@ impl State {
             if let Some(barrier) = ordered {
                 list.list7.global_barrier(barrier);
             }
-            let one_d = crate::submission::indirect::guard::one_d(p, kind, max, counter.is_some());
+            let one_d =
+                p.emulated.is_none() && crate::submission::indirect::guard::one_d(p, kind, max, counter.is_some());
             let guarded = if crate::submission::indirect::guard::skipped(kind, one_d, watched) {
                 None
             } else {
@@ -293,6 +294,19 @@ impl State {
                 self.host_roots[1] = 0;
             }
             (bounded, at)
+        };
+        let emulated = p.emulated.filter(|_| kind == MESH);
+        let drawn = match emulated {
+            Some(draws) => {
+                let single = max == 1 && counter.is_none();
+                let drawn = self.groups_drawn(list, draws, (kind, stride, max), (&bounded, at), single);
+                if drawn.is_none() {
+                    why("its records were not turned into draws");
+                    return false;
+                }
+                drawn
+            }
+            None => None,
         };
         let ran = match kind {
             DRAW | INDEXED => self.prepare(list, kind == INDEXED),
@@ -388,9 +402,18 @@ impl State {
         if crate::submission::list::missing_tests::read_instead(list, &bounded, at) {
             return true;
         }
-        let run = Execution { at, count_at: count.map_or(0, |(_, at)| at), max, part_of };
-        let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);
-        execute(list, (kind == MESH, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
+        let count_at = count.map_or(0, |(_, at)| at);
+        match (emulated, &drawn) {
+            (Some(draws), Some(drawn)) => {
+                self.pose_groups(list, draws);
+                drawn.execute(list, (&bounded, at), count.map(|(b, _)| (b, count_at)), max);
+            }
+            _ => {
+                let run = Execution { at, count_at, max, part_of };
+                let held = matches!(bounded, std::borrow::Cow::Borrowed(_)).then_some(&args);
+                execute(list, (kind == MESH, signature, run), (held, &bounded), counter.as_ref().map(|(s, _)| s));
+            }
+        }
         if let Some(barrier) = order.after {
             list.list7.global_barrier(barrier);
         }
@@ -469,6 +492,10 @@ impl Execution {
 
     pub(crate) fn one_record(&self) -> Option<u64> {
         (self.max == 1 && self.part_of.is_none()).then_some(self.at)
+    }
+
+    pub(super) fn whole(at: u64, count_at: u64, max: u32) -> Self {
+        Self { at, count_at, max, part_of: None }
     }
 
     pub(crate) fn record(
