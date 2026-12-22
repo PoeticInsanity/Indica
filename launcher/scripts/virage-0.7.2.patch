@@ -1,3 +1,26 @@
+--- a/crates/virage/src/flight.rs
++++ b/crates/virage/src/flight.rs
+@@ -519,11 +519,15 @@
+             }
+         }
+     };
+-    let cam = match Camera::create(opening.position, opening.yaw, opening.pitch) {
+-        Ok(cam) => cam,
+-        Err(reason) => {
+-            events.emit("error", reason, opening.position);
+-            return false;
++    let asked = qpc();
++    let cam = loop {
++        match Camera::create(opening.position, opening.yaw, opening.pitch) {
++            Ok(cam) => break cam,
++            Err("script_camera_not_created") if events.since(asked) < 10.0 => next_tick(),
++            Err(reason) => {
++                events.emit("error", reason, opening.position);
++                return false;
++            }
+         }
+     };
+     parked.hide();
 --- a/crates/virage/src/script.rs
 +++ b/crates/virage/src/script.rs
 @@ -11,7 +11,6 @@

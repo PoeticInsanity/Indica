@@ -13,7 +13,7 @@
  "patch": "launcher/scripts/virage-0.7.2.patch",
  "licence": "GPL-3.0-or-later",
  "files": {
-  "virage.dll": "bb0ab2c3d277c1543b362a6d57ce0cbbd8489797a372d2715d7aa40c997c3ec7",
+  "virage.dll": "824ffbe36466f6ec666bc3c4ae9b6c4a9d74ee97f8b20637f91b2da64fdcd383",
   "tracks.json": "03793a9baf391e09c90510bd7d0eaa04deddf09a1e38cce13acb5c5b4ebc2a74"
  },
  "tracks": {

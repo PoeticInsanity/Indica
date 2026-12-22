@@ -198,6 +198,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   that they are never full screen.
 - **Launcher:** `coroq-cli` refused a profile with a name from its own code (`presetBadValue`), and said that a profile did
   not exist when its file was there but could not be used. It now says why, and lists the values a setting takes.
+- **Benchmark:** A run ended before its first flight when the game gave no camera at the first request, as happened once on
+  the first start of a new engine. The benchmark now asks again for 10 seconds. `virage.dll` is built from its source with
+  this second correction, in the same `launcher/scripts/virage-0.7.2.patch`.
 
 ## [1.3.0] - 2026-12-22
 

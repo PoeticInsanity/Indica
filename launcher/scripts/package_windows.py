@@ -147,7 +147,7 @@ def xess_files(folder):
 VIRAGE_VERSION = "0.7.2"
 VIRAGE_COMMIT = "18d6a998f0f63286424ff59c19e451301256f6d9"
 VIRAGE_PATCH = "launcher/scripts/virage-0.7.2.patch"
-VIRAGE_DLL = "bb0ab2c3d277c1543b362a6d57ce0cbbd8489797a372d2715d7aa40c997c3ec7"
+VIRAGE_DLL = "824ffbe36466f6ec666bc3c4ae9b6c4a9d74ee97f8b20637f91b2da64fdcd383"
 VIRAGE_NOTICES = {
     "licenses/VIrage.txt": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
     "licenses/windows-sys.txt": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b",
