@@ -130,8 +130,8 @@ fn row(p: &mut Paint, row: &Row, y: f32, open: bool) {
         p.round(body, RADIUS_ROW, shade(0.18));
     }
     p.hit(body, Hit::Row(row.at));
-    if let Control::Preset { name, note, line, buttons } = &row.control {
-        preset(p, row, y, [name, note, line], buttons, open);
+    if let Control::Preset { name, note, lines, buttons } = &row.control {
+        preset(p, row, y, [name, note], lines, buttons, open);
         return;
     }
     let share = if row.enabled { 1. } else { DIM };
@@ -196,7 +196,7 @@ fn flag(p: &mut Paint, flag: &Flag, x: f32, mid: f32) {
     p.text(Style::Caps, &flag.word, x + 6., mid, r.w, c(if flag.strong { pal.brass } else { pal.muted }, 1.));
 }
 
-fn preset(p: &mut Paint, row: &Row, y: f32, [name, note, line]: [&str; 3], buttons: &[Button], open: bool) {
+fn preset(p: &mut Paint, row: &Row, y: f32, [name, note]: [&str; 2], lines: &[String], buttons: &[Button], open: bool) {
     let pal = pal();
     let ink = if row.focused { c(pal.ink, 1.) } else { c(pal.muted, 1.) };
     chevron(p, row.key, open, CONTROL_END - 19., y + 40., 18., ink);
@@ -213,7 +213,7 @@ fn preset(p: &mut Paint, row: &Row, y: f32, [name, note, line]: [&str; 3], butto
     if !note.is_empty() {
         p.text(Style::Text, note, end + 10., y + 28.5, right - 16. - end - 10., c(pal.muted, 1.));
     }
-    p.text(Style::Text, line, TEXT, y + 54., room, c(pal.muted, 1.));
+    p.text(Style::Text, p.fitting(Style::Text, lines, room), TEXT, y + 54., room, c(pal.muted, 1.));
 }
 
 fn segments(names: &[String], measure: impl Fn(&str) -> f32) -> Option<Vec<f32>> {

@@ -66,7 +66,7 @@ pub enum Control {
     List { value: String, figures: bool },
     Keys { keys: Vec<String>, at: Option<usize>, waiting: bool },
     Action { word: String },
-    Preset { name: String, note: String, line: String, buttons: Vec<Button> },
+    Preset { name: String, note: String, lines: Vec<String>, buttons: Vec<Button> },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

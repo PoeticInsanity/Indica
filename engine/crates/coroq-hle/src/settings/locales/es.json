@@ -124,6 +124,8 @@
   "preset.custom": "Personalizado",
   "preset.changed": "A partir de {0}, {1} ajustes cambiados",
   "preset.changed.one": "A partir de {0}, 1 ajuste cambiado",
+  "preset.changed.short": "{0} ajustes cambiados",
+  "preset.changed.short.one": "1 ajuste cambiado",
   "preset.revert": "Restablecer",
   "preset.save": "Guardar",
   "preset.undo": "Deshacer",

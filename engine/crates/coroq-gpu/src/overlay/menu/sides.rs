@@ -257,10 +257,8 @@ pub(super) fn bar(p: &mut Paint, bar: &Bar, share: f32) {
         p.dot(TEXT, r.y + 21., tone);
     }
     p.text(Style::Head, &bar.title, x, r.y + 21., right - 12. - x, c(pal.ink, 1.));
-    let fits = |line: &&String| p.measure(Style::Note, line) <= room;
-    if let Some(line) = bar.lines.iter().find(fits).or(bar.lines.last()) {
-        p.text(Style::Note, line, TEXT, r.y + 41., room, c(pal.muted, 1.));
-    }
+    let line = p.fitting(Style::Note, &bar.lines, room);
+    p.text(Style::Note, line, TEXT, r.y + 41., room, c(pal.muted, 1.));
     p.out.fade = fade;
 }
 

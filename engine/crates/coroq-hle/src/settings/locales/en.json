@@ -124,6 +124,8 @@
   "preset.custom": "Custom",
   "preset.changed": "From {0}, {1} settings changed",
   "preset.changed.one": "From {0}, 1 setting changed",
+  "preset.changed.short": "{0} settings changed",
+  "preset.changed.short.one": "1 setting changed",
   "preset.revert": "Revert",
   "preset.save": "Save",
   "preset.undo": "Undo",

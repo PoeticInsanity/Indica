@@ -124,6 +124,8 @@
   "preset.custom": "Własny",
   "preset.changed": "{0}, zmienione ustawienia: {1}",
   "preset.changed.one": "{0}, zmienione 1 ustawienie",
+  "preset.changed.short": "Zmienione ustawienia: {0}",
+  "preset.changed.short.one": "Zmieniono 1 ustawienie",
   "preset.revert": "Przywróć",
   "preset.save": "Zapisz",
   "preset.undo": "Cofnij",

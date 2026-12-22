@@ -498,10 +498,12 @@ pub(super) struct Undo {
     held: Vec<(usize, Pick)>,
 }
 
+#[derive(Clone, Default)]
 pub(super) struct Shown {
     pub name: String,
     pub note: String,
     pub line: String,
+    pub short: Option<String>,
     pub help: String,
 }
 
@@ -526,13 +528,14 @@ pub(super) fn picker(s: &State) -> Picker {
             name: one.text("label").map(tr).unwrap_or_default(),
             note: one.text("note").map(tr).unwrap_or_default(),
             line: line(one, &now, &pc),
+            short: None,
             help: one.text("help").map(tr).unwrap_or_default(),
         })
         .collect();
     list.extend(s.menu.shelf.own.iter().map(|own| {
         let after = overlaid(&now, &written_own(own));
         let line = format!("{}, {}p", described(&after, &pc), lines_of(&after, &pc));
-        Shown { line: if line == own.name { String::new() } else { line }, name: own.name.clone(), note: String::new(), help: String::new() }
+        Shown { line: if line == own.name { String::new() } else { line }, name: own.name.clone(), ..Shown::default() }
     }));
     let at = match &in_use.from {
         Name::Built(id) => built.iter().position(|one| one.id() == *id),
@@ -542,13 +545,14 @@ pub(super) fn picker(s: &State) -> Picker {
     let from = in_use.from.words();
     let now = if custom {
         let count = in_use.changed.to_string();
-        let line = if in_use.changed == 1 { tell("preset.changed.one", &[&from]) } else { tell("preset.changed", &[&from, &count]) };
-        Shown { name: tr("preset.custom"), note: String::new(), line, help: tr("preset.custom.help") }
+        let (line, short) = if in_use.changed == 1 {
+            (tell("preset.changed.one", &[&from]), tr("preset.changed.short.one"))
+        } else {
+            (tell("preset.changed", &[&from, &count]), tell("preset.changed.short", &[&count]))
+        };
+        Shown { name: tr("preset.custom"), line, short: Some(short), help: tr("preset.custom.help"), ..Shown::default() }
     } else {
-        at.and_then(|at| list.get(at)).map_or_else(
-            || Shown { name: from, note: String::new(), line: String::new(), help: String::new() },
-            |one| Shown { name: one.name.clone(), note: one.note.clone(), line: one.line.clone(), help: one.help.clone() },
-        )
+        at.and_then(|at| list.get(at)).cloned().unwrap_or_else(|| Shown { name: from, ..Shown::default() })
     };
     Picker { now, custom, at: at.filter(|_| !custom), near: at.unwrap_or(0), steps, list }
 }

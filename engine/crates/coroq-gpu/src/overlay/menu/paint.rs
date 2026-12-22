@@ -120,6 +120,11 @@ impl Paint<'_> {
         self.font.measure(style, text, 0.) / self.s
     }
 
+    pub fn fitting<'a>(&self, style: Style, lines: &'a [String], width: f32) -> &'a str {
+        let fits = |line: &&String| self.measure(style, line) <= width;
+        lines.iter().find(fits).or(lines.last()).map_or("", String::as_str)
+    }
+
     pub fn fitted(&self, style: Style, text: &str, width: f32) -> String {
         let room = width * self.s;
         if self.font.measure(style, text, 0.) <= room + 0.5 {

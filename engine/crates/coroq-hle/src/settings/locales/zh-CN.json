@@ -124,6 +124,8 @@
   "preset.custom": "自定义",
   "preset.changed": "基于{0}，已更改 {1} 项设置",
   "preset.changed.one": "基于{0}，已更改 1 项设置",
+  "preset.changed.short": "已更改 {0} 项设置",
+  "preset.changed.short.one": "已更改 1 项设置",
   "preset.revert": "还原",
   "preset.save": "保存",
   "preset.undo": "撤销",

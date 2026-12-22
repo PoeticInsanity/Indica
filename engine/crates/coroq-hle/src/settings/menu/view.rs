@@ -72,7 +72,8 @@ fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
             } else {
                 Vec::new()
             };
-            Control::Preset { name: picker.now.name, note: picker.now.note, line: picker.now.line, buttons }
+            let lines = [Some(picker.now.line), picker.now.short].into_iter().flatten().collect();
+            Control::Preset { name: picker.now.name, note: picker.now.note, lines, buttons }
         }
         Item::Limiter => {
             let index = coroq_gpu::overlay::limiter::index();
