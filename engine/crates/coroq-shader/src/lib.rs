@@ -42,6 +42,7 @@ pub fn sources() -> &'static [u8; 32] {
 pub const SWITCHES: &[&str] = &[
     "COROQ_AMD_KEEP_FIRST_LANE",
     "COROQ_AMD_KEEP_HEAP_MARKS",
+    "COROQ_AMD_LOCAL_LANE_BITS",
     "COROQ_AMD_PLAIN_BRANCHES",
     "COROQ_AMD_WAVE32",
     "COROQ_AMD_WIDE_JOINS",

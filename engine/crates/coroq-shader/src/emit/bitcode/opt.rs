@@ -140,6 +140,7 @@ enum Key {
     Call(u32, Vec<V>),
     Gep(Ty, V, Vec<V>),
     Load(V),
+    Within(usize, Box<Key>),
 }
 
 struct Tree {
@@ -1170,6 +1171,7 @@ impl Module {
         }
         let mut known: HashMap<Key, V> = HashMap::new();
         let mut read: HashMap<Key, V> = HashMap::new();
+        let bits_stay = crate::emit::lane_bits_stay();
         let mut facts = Facts::default();
         let (yes, no) = (self.bool(true), self.bool(false));
         enum Step {
@@ -1276,6 +1278,7 @@ impl Module {
                     _ => false,
                 };
                 if unchanging && let Some(key) = self.key(i) {
+                    let key = if bits_stay && self.lane_bit(i) { Key::Within(b, Box::new(key)) } else { key };
                     match known.get(&key) {
                         Some(&first) if fuse(&mut kinds, i, first) => {
                             repl[i as usize] = Some(first);

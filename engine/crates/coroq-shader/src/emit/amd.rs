@@ -211,6 +211,35 @@ pub(super) fn kept_first_lane(pixel: bool) -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_AMD_KEEP_FIRST_LANE").map_or(true, |v| v.trim() != "0"))
 }
 
+fn rdna2_lever(value: Option<&str>, rdna2: bool) -> bool {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => false,
+        Some("1" | "on" | "true" | "yes") => true,
+        _ => rdna2,
+    }
+}
+
+pub fn lane_bits_stay() -> bool {
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_AMD_LOCAL_LANE_BITS").ok());
+    rdna2_lever(asked.as_deref(), amd_profile().rdna2())
+}
+
+#[cfg(test)]
+pub(super) fn an_rdna2_card() -> AmdProfile {
+    AmdProfile::select(0x1002, 0x73bf, true, true, true)
+}
+
+#[test]
+fn an_rdna2_lever_is_on_for_those_cards_alone_unless_switched() {
+    assert!(rdna2_lever(None, true) && !rdna2_lever(None, false));
+    assert!(!rdna2_lever(Some(" Off "), true) && rdna2_lever(Some("1"), false) && rdna2_lever(Some("x"), true));
+    assert!(on(an_rdna2_card(), lane_bits_stay));
+    for (vendor, device) in [(0x1002, 0x744c), (0x1002, 0x7550), (0x10de, 0x2c02), (0x8086, 0xe20b)] {
+        assert!(!on(AmdProfile::select(vendor, device, true, true, true), lane_bits_stay), "{vendor:x}:{device:x}");
+    }
+}
+
 pub(super) fn nonuniform_index(index: V, nonuniform: bool) -> bool {
     if nonuniform || shader_constant(index) {
         return nonuniform;

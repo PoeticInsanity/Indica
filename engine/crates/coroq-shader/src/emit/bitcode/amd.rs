@@ -13,6 +13,12 @@ impl Module {
         Some((self.int_value(*args.first()?)?, &args[1..]))
     }
 
+    pub(super) fn lane_bit(&self, i: u32) -> bool {
+        let inst = &self.insts[i as usize];
+        matches!(inst.op, Op::Bin(Bin::And | Bin::Or | Bin::Xor, ..))
+            && matches!(self.types[inst.ty.0 as usize], TypeDef::Int(1))
+    }
+
     pub(crate) fn vector_slot(&self, index: V) -> bool {
         if matches!(index, V::Const(_)) || matches!(self.intrinsic(index), Some((118, _))) {
             return false;
@@ -255,5 +261,49 @@ impl Module {
             let value = *value;
             matches!(self.intrinsic(value), Some((118, [slot])) if self.vector_slot(*slot))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::emit::amd::{an_rdna2_card, on};
+    use crate::emit::bitcode::{Term, opt, pred};
+
+    fn copies_left(rdna2: bool) -> [usize; 3] {
+        let mut m = Module::default();
+        let [entry, then, end] = [(); 3].map(|_| m.new_block());
+        let i32t = m.int(32);
+        let ptr = m.global("varying", i32t, 3);
+        let (zero, seven) = (m.i32(0), m.i32(7));
+        let (x, y) = (m.load(entry, ptr), m.load(entry, ptr));
+        let bits = [x, y].map(|v| m.cmp(entry, pred::NE, v, zero));
+        let made = |m: &mut Module, block: usize| {
+            let lane = m.bin(block, Bin::And, bits[0], bits[1]);
+            let word = m.bin(block, Bin::And, x, y);
+            (lane, word)
+        };
+        let (first, first_word) = made(&mut m, entry);
+        m.terminate(entry, Term::CondBr(first, then, end));
+        let copies = [(); 2].map(|_| made(&mut m, then));
+        for (lane, word) in copies.into_iter().chain([(first, first_word)]) {
+            let kept = m.select(then, lane, word, seven);
+            m.store(then, ptr, kept);
+        }
+        m.terminate(then, Term::Br(end));
+        m.terminate(end, Term::Ret);
+        let card = if rdna2 { an_rdna2_card() } else { Default::default() };
+        on(card, || m.optimise(opt::REUSE));
+        let ands = |m: &Module, block: usize, bit: bool| {
+            let holds = |&&i: &&u32| matches!(m.insts[i as usize].op, Op::Bin(Bin::And, ..)) && m.lane_bit(i) == bit;
+            m.blocks[block].body.iter().filter(holds).count()
+        };
+        [ands(&m, entry, true), ands(&m, then, true), ands(&m, then, false)]
+    }
+
+    #[test]
+    fn a_lane_bit_is_shared_within_its_block_alone_on_rdna2() {
+        assert_eq!(copies_left(false), [1, 0, 0]);
+        assert_eq!(copies_left(true), [1, 1, 0]);
     }
 }

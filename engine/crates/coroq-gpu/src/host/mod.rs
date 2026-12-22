@@ -739,6 +739,11 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             "host device: pixels that go on past their kills ask whether they are helpers once, at the entry, not in \
              each texture loop (COROQ_HELPER_AT_ENTRY: auto on RDNA 3 cards, off on others; 0 off, 1 on)"
         );
+        tracing::info!(
+            lane_bits_stay = translator.lane_bits_stay(),
+            "host device: yes/no values of a shader are worked out again in each block that reads them, not shared \
+             between blocks (COROQ_AMD_LOCAL_LANE_BITS: auto on RDNA 2 cards, off on others; 0 off, 1 on)"
+        );
         let parks = mesh_park::settle(std::env::var("COROQ_MESH_PARK").ok().as_deref(), translator.host_vendor());
         tracing::info!("host device: {parks} (COROQ_MESH_PARK: auto on Intel cards, off on others; 0 off, 1 on)");
         tracing::info!(

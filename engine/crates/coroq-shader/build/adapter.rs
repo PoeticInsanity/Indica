@@ -5,7 +5,7 @@ const HOOKS: &[(&str, &str)] = &[
     ("emit/mod.rs", "mod amd;"),
     (
         "emit/mod.rs",
-        "pub use amd::{AmdProfile, amd_profile, amd_sources, set_amd_profile};",
+        "pub use amd::{AmdProfile, amd_profile, amd_sources, lane_bits_stay, set_amd_profile};",
     ),
     (
         "emit/mod.rs",
@@ -14,6 +14,12 @@ const HOOKS: &[(&str, &str)] = &[
     (
         "emit/mod.rs",
         "let stays = amd::kills_stay(by_hash::hash(c));",
+    ),
+    ("emit/bitcode/opt.rs", "Within(usize, Box<Key>),"),
+    ("emit/bitcode/opt.rs", "let bits_stay = crate::emit::lane_bits_stay();"),
+    (
+        "emit/bitcode/opt.rs",
+        "let key = if bits_stay && self.lane_bit(i) { Key::Within(b, Box::new(key)) } else { key };",
     ),
     (
         "emit/shader.rs",

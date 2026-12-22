@@ -288,6 +288,13 @@ impl Translator {
         }
     }
 
+    pub(crate) fn lane_bits_stay(self) -> bool {
+        match self {
+            Translator::Current => current::emit::lane_bits_stay(),
+            Translator::Next => false,
+        }
+    }
+
     pub(crate) fn user_data_dynamic_row(self) -> bool {
         match self {
             Translator::Current => current::emit::user_data_dynamic_row(),
