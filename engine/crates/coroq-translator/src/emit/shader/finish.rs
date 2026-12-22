@@ -431,7 +431,7 @@ impl Shader {
             inputs: &self.inputs,
             outputs: &self.outputs,
             prims: &self.prims,
-            mesh: self.mesh.map(|ms| (ms, self.lds_dwords * 4)),
+            mesh: self.mesh.map(|ms| (ms, self.group_dwords() * 4)),
             geometry: self.geometry.map(|gs| gs.max_vertices),
             bindings,
             threads: self.host_threads().unwrap_or([0; 3]),

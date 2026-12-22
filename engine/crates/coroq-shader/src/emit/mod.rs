@@ -2624,6 +2624,24 @@ mod tests {
     }
 
     #[test]
+    fn a_mesh_program_declares_the_group_memory_it_uses() {
+        for (words, bytes) in [(&[][..], 0), (&[0xD834_0000, 0x0000_0100][..], 512)] {
+            let io = StageIo::Ms(crate::native::MeshIo {
+                outputs: vec![],
+                clip_cntl: 0,
+                threads: 64,
+                max_vertices: 64,
+                max_primitives: 64,
+                topology: 2,
+                lds_bytes: 512,
+            });
+            let host = bare(HwStage::Ms, io, true, words);
+            let parts = Container::parse(&host.dxil).unwrap();
+            assert_eq!(parts.part(FourCC::PSV0).unwrap().data[4..8], u32::to_le_bytes(bytes));
+        }
+    }
+
+    #[test]
     fn a_latch_going_back_to_two_loops_counts_both() {
         let io = StageIo::Cs(ComputeIo { rsrc2: 0, threads: [1, 1, 1] });
         let (host, kept) = exact_check::capture(|| bare(HwStage::Cs, io, false, &[0xBF82_0001, 0xBF89_FFFF, 0xBF82_FFFE]));
