@@ -350,8 +350,11 @@ public static class Kit {
     public static void SetCenterText(DependencyObject o,bool v) { o.SetValue(CenterTextProperty,v); }
     internal static bool Cut(TextBlock text) {
         if (text.TextTrimming == TextTrimming.None || text.ActualWidth <= 0 || String.IsNullOrEmpty(text.Text)) return false;
-        return new FormattedText(text.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch),text.FontSize,Brushes.Black,1.0)
-            .WidthIncludingTrailingWhitespace > text.ActualWidth + 0.5;
+        var shape = new FormattedText(text.Text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch),text.FontSize,Brushes.Black,1.0);
+        if (text.TextWrapping == TextWrapping.NoWrap) return shape.WidthIncludingTrailingWhitespace > text.ActualWidth + 0.5;
+        double line = shape.Height;
+        shape.MaxTextWidth = text.ActualWidth;
+        return Math.Round(shape.Height / line) * text.LineHeight > text.ActualHeight + 0.5;
     }
     internal static void TipWhenCut(TextBlock text,FrameworkElement over = null) {
         text.SizeChanged += delegate { (over ?? text).ToolTip = Cut(text) ? text.Text : null; };

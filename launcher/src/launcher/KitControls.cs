@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +10,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -50,9 +52,40 @@ internal sealed class SegmentRow : Panel {
     }
 }
 
+internal static class WordFit {
+    static readonly char[] Breaks = { ' ','\n','-','/','\u2011' }, Ends = { '.',',',';',':','!','?','(',')','\u00AB','\u00BB','\u201C','\u201D','\u201E','\u2026' };
+    static double Wide(DependencyObject font,string text) {
+        if (text.Length == 0) return 0;
+        var face = new Typeface((FontFamily)font.GetValue(TextElement.FontFamilyProperty),(FontStyle)font.GetValue(TextElement.FontStyleProperty),
+            (FontWeight)font.GetValue(TextElement.FontWeightProperty),(FontStretch)font.GetValue(TextElement.FontStretchProperty));
+        return new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,(double)font.GetValue(TextElement.FontSizeProperty),Brushes.Black,1.0).WidthIncludingTrailingWhitespace;
+    }
+    static bool Whole(string word) { word = word.Trim(Ends); return word.Length > 1 && word.All(c => Char.IsLetter(c) && c < 0x2E80); }
+    internal static IEnumerable<KeyValuePair<string,double>> Cut(TextBlock text,double width) {
+        if (text.TextWrapping != TextWrapping.Wrap) yield break;
+        var parts = LogicalTreeHelper.GetChildren(text).OfType<Run>().Select(r => new KeyValuePair<DependencyObject,string>(r,r.Text)).ToList();
+        if (parts.Count == 0) parts.Add(new KeyValuePair<DependencyObject,string>(text,text.Text ?? ""));
+        string word = ""; double wide = 0;
+        for (int p = 0; p < parts.Count; p++) {
+            string said = parts[p].Value;
+            for (int from = 0; from <= said.Length; ) {
+                int to = said.IndexOfAny(Breaks,from);
+                string piece = said.Substring(from,(to < 0 ? said.Length : to) - from);
+                word += piece; wide += Wide(parts[p].Key,piece);
+                if (to < 0 && p < parts.Count - 1) break;
+                if (wide > width + 1 && Whole(word)) yield return new KeyValuePair<string,double>(word,wide);
+                word = ""; wide = 0;
+                if (to < 0) break;
+                from = to + 1;
+            }
+        }
+    }
+}
+
 internal sealed class RowGrid : Grid {
     internal const double Gap = 14, Below = 8, Least = 140;
-    internal FrameworkElement Words, Place;
+    internal FrameworkElement Place, Mark;
+    internal Panel Words;
     internal RowGrid() {
         ColumnDefinitions.Add(new ColumnDefinition());
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -66,10 +99,13 @@ internal sealed class RowGrid : Grid {
         return base.MeasureOverride(available);
     }
     bool Tight(double width) {
-        Place.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
-        double room = width - Gap - Place.DesiredSize.Width + Place.Margin.Left;
-        return room < Least && Tall(Math.Max(0,room)) > Tall(width) + Below + Place.DesiredSize.Height - Place.Margin.Top;
+        var all = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
+        Place.Measure(all);
+        if (Mark != null) { Mark.Measure(all); width = Math.Max(0,width - Mark.DesiredSize.Width); }
+        double room = Math.Max(0,width - Gap - Place.DesiredSize.Width + Place.Margin.Left);
+        return room < Least && (Splits(room) && !Splits(width) || Tall(room) - Tall(width) > 0.7 * (Below + Place.DesiredSize.Height - Place.Margin.Top));
     }
+    bool Splits(double width) { return Words.Children.OfType<TextBlock>().Any(t => t.Visibility == Visibility.Visible && WordFit.Cut(t,width).Any()); }
     double Tall(double width) {
         Words.Measure(new Size(width,Double.PositiveInfinity));
         return Words.DesiredSize.Height;
@@ -133,7 +169,7 @@ internal sealed partial class Shell {
         words.Children.Add(row.Note);
         grid.Children.Add(words);
         var flag = mark as FrameworkElement;
-        if (flag != null) { flag.Margin = new Thickness(14,0,0,0); flag.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(flag,1); grid.Children.Add(flag); }
+        if (flag != null) { flag.Margin = new Thickness(14,0,0,0); flag.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(flag,1); grid.Children.Add(flag); grid.Mark = flag; }
         var held = control as FrameworkElement;
         if (held != null) {
             bool quiet = held is ToggleButton || held is Button || held is TextBlock || held.Tag as string == BesideTag;

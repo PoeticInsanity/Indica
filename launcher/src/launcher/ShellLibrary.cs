@@ -49,18 +49,17 @@ internal sealed partial class Shell {
     }
     GameEntry Featured { get { return playing && playGame != null ? playGame : Library.Recent(prefs.library) ?? prefs.library.OrderByDescending(g => g.added).First(); } }
     FrameworkElement LibraryTools() {
-        var tools = new StackPanel { Orientation = Orientation.Horizontal };
+        var tools = new Flow();
         if (demo || Precompile.Available) {
             var all = Small(Btn(T("queueAll"),delegate { PrepareAllShaders(); SayPlay(); },"Ghost",Icons.Of("zap")));
             Action say = delegate { all.Visibility = !playing && prefs.library.Any(g => g != warmGame && !warmQueue.Contains(g) && !ShadersOf(g).EssentialReady && ShadersOf(g).Offers(ShaderAct.Prepare)) ? Visibility.Visible : Visibility.Collapsed; };
             say(); pageSays.Add(say);
-            all.Margin = new Thickness(0,0,8,0);
             tools.Children.Add(all);
         }
         var sort = Dropdown(T("sortBy"),new[]{T("sortRecent"),T("sortTitle"),T("sortTime")},Math.Max(0,Array.IndexOf(Library.Sorts,prefs.sort)),
             i => { prefs.sort = Library.Sorts[i]; Persist(); RefillLibrary(); RefreshRail(); },180);
         tools.Children.Add(sort);
-        if (SearchShown) { search = SearchField(); search.Width = 220; search.Margin = new Thickness(8,0,0,0); tools.Children.Add(search); }
+        if (SearchShown) { search = SearchField(); search.Width = 220; tools.Children.Add(search); }
         return tools;
     }
     const int SearchFrom = 8;

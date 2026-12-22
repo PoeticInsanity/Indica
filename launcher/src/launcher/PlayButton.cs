@@ -265,9 +265,9 @@ internal sealed partial class Shell {
         return split;
     }
     FrameworkElement GameStatus(GameEntry g) {
-        var row = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, Height = 20 };
-        var dot = (Border)Dot(P("Ok")); dot.Margin = new Thickness(0,1,10,0); DockPanel.SetDock(dot,Dock.Left); row.Children.Add(dot);
-        var said = Words("",14,20,P(dark && !Materials.Contrast ? "OnArtSoft" : "Ink"));
+        var row = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, MinHeight = 20 };
+        var dot = (Border)Dot(P("Ok")); dot.VerticalAlignment = VerticalAlignment.Top; dot.Margin = new Thickness(0,(21 - dot.Height) / 2,10,0); DockPanel.SetDock(dot,Dock.Left); row.Children.Add(dot);
+        var said = Words("",14,20,P(dark && !Materials.Contrast ? "OnArtSoft" : "Ink"),400,true); said.TextTrimming = TextTrimming.CharacterEllipsis; said.MaxHeight = 40;
         AutomationProperties.SetLiveSetting(said,AutomationLiveSetting.Polite);
         row.Children.Add(said);
         string why = null;

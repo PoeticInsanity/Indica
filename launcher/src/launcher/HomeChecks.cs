@@ -12,7 +12,7 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    static readonly Size[] PageSizes = { new Size(1280,800), new Size(960,620), new Size(960,520), new Size(1920,1080), new Size(3440,1440) };
+    static readonly Size[] PageSizes = { new Size(1280,800), new Size(960,620), new Size(960,520), new Size(1920,1080), new Size(3440,1440), new Size(853,485) };
     static readonly string[] HomeStates = { "game","game-running","game-prepare","game-counting","game-preparing","game-preparing-then-play","game-paused","game-stalled","game-shaders-partial","game-repair" };
 
     static IEnumerable<TextBlock> ShownTexts(Shell shell) {
@@ -125,7 +125,7 @@ internal sealed partial class Shell {
                 }
             }
         if (problems.Count > 0) throw new InvalidOperationException("gamePage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
-        Console.WriteLine("gamePage: " + seen + " checks: shaders first, four facts that open their place, two panes, the last screenshots; nothing cut from 960 x 520 to 3440 x 1440");
+        Console.WriteLine("gamePage: " + seen + " checks: shaders first, four facts that open their place, two panes, the last screenshots; nothing cut from 853 x 485 to 3440 x 1440");
     }
 
     internal static void LibraryPageChecks(string home) {
@@ -176,7 +176,7 @@ internal sealed partial class Shell {
                     need(shell.tileSays.Count == found.Count,shell.tileSays.Count + " tiles kept up to date for " + found.Count + " shown");
                 }
         if (problems.Count > 0) throw new InvalidOperationException("libraryPage: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
-        Console.WriteLine("libraryPage: " + seen + " checks: the last game large, the others once each, sorting from two, search from " + SearchFrom + "; nothing cut from 960 x 520 to 3440 x 1440");
+        Console.WriteLine("libraryPage: " + seen + " checks: the last game large, the others once each, sorting from two, search from " + SearchFrom + "; nothing cut from 853 x 485 to 3440 x 1440");
     }
 }
 }

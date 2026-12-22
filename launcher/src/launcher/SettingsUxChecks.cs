@@ -14,15 +14,8 @@ namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] SettingsNames = { "general","pc","storage","updates","privacy","agents","about" };
     static List<string> BrokenWords(FrameworkElement view) {
-        var said = new List<string>();
-        foreach (var text in Below<TextBlock>(view).Where(t => t.IsVisible || VisibleInLayout(t)).Where(t => t.TextWrapping == TextWrapping.Wrap && t.ActualWidth > 0 && !String.IsNullOrEmpty(t.Text))) {
-            var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
-            foreach (string word in text.Text.Split(new[]{ ' ','\n','\u2011' },StringSplitOptions.RemoveEmptyEntries).Where(w => w.All(Char.IsLetter) && w.All(c => c < 0x2E80))) {
-                double whole = new FormattedText(word,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,text.FontSize,Brushes.Black,1.0).Width;
-                if (whole > text.ActualWidth + 1) said.Add("\u00AB" + word + "\u00BB cut in two (" + Math.Round(whole) + " px in " + Math.Round(text.ActualWidth) + ")");
-            }
-        }
-        return said;
+        return Below<TextBlock>(view).Where(t => t.ActualWidth > 0 && (t.IsVisible || VisibleInLayout(t)))
+            .SelectMany(t => WordFit.Cut(t,t.ActualWidth).Select(w => "\u00AB" + w.Key + "\u00BB cut in two (" + Math.Round(w.Value) + " px in " + Math.Round(t.ActualWidth) + ")")).ToList();
     }
     void LayPage(Size size) {
         view = size; Draw();
@@ -106,6 +99,9 @@ internal sealed partial class Shell {
                     NeedFit(shell.settingsTabs,code + ": the list of pages at 960 x 620",need);
                     need(!Below<RowGrid>(shell.sectionHost).Any(r => r.Under),code + ": " + name + ": a control under its words where there is room beside them");
                     NeedStops(shell.sectionHost,code + ": " + name,need);
+                    shell.LayPage(new Size(853,485));
+                    NeedFit(shell.sectionHost,code + ": " + name + " at 853 x 485",need);
+                    NeedFit(shell.settingsTabs,code + ": the list of pages at 853 x 485",need);
                     pages++;
                 }
                 shell.section = "updates";

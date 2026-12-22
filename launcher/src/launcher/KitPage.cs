@@ -139,6 +139,7 @@ internal sealed class SideRow : Panel {
         double beside = available.Width - Gap - end.DesiredSize.Width;
         main.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
         under = beside < Math.Min(Whole == null ? Least : Math.Max(Least,Whole.DesiredSize.Width),main.DesiredSize.Width);
+        var parts = end as Flow; if (parts != null) parts.Right = !under;
         main.Measure(new Size(under ? available.Width : beside,Double.PositiveInfinity));
         double wide = Double.IsInfinity(available.Width) ? main.DesiredSize.Width + Gap + end.DesiredSize.Width : available.Width;
         return new Size(wide,Low + (under ? main.DesiredSize.Height + Below + end.DesiredSize.Height : Math.Max(main.DesiredSize.Height,end.DesiredSize.Height)));

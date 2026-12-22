@@ -153,6 +153,7 @@ internal sealed partial class Shell {
                         var label = row.View.Label.TransformToAncestor(shell.root).TransformBounds(new Rect(row.View.Label.RenderSize));
                         if (label.Right > control.Left + 0.5 && label.Bottom > control.Top + 0.5 && label.Top < control.Bottom - 0.5) problems.Add(where + ": the name of " + row.Id + " under its control");
                     }
+                    problems.AddRange(BrokenWords(pane.List).Select(w => where + ": " + w));
                 }
                 shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
                 shell.RowChoose("ray_tracing_mode",0); shell.RowChoose("texture_detail",1);
@@ -170,7 +171,7 @@ internal sealed partial class Shell {
             }
         if (rows == 0) problems.Add("no row measured");
         if (problems.Count > 0) throw new InvalidOperationException("narrowRows: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(12)));
-        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, the first help and the bar of the changes whole, 5 window widths, 4 languages");
+        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, no word cut in two, the first help and the bar of the changes whole, 5 window widths, 4 languages");
     }
 
     internal static void SettingsLayoutChecks(string home) {

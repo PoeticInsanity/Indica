@@ -48,7 +48,7 @@ internal sealed partial class Shell {
         var prepare = RowButton(T("warmAll"),PrepareAllShaders);
         var pause = RowButton(T("pause"),PauseAllShaders);
         prepare.IsEnabled = !working; WhilePlaying(prepare);
-        var both = new Grid(); both.Children.Add(prepare); both.Children.Add(pause);
+        var both = new Grid { Tag = BesideTag }; both.Children.Add(prepare); both.Children.Add(pause);
         prepare.HorizontalAlignment = pause.HorizontalAlignment = HorizontalAlignment.Right;
         var row = SettingLine(list,T("shadersEveryGame"),both," ");
         Action paint = delegate {
