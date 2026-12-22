@@ -157,7 +157,7 @@ internal sealed partial class Shell {
         foreach (int n in zones) {
             var z = result.Zones[n - 1];
             var cell = new StackPanel();
-            names.Children.Add(Words(ZoneName(d.Route,n),13,17,P("Muted"),400,true));
+            var name = Words(ZoneName(d.Route,n),13,17,P("Muted"),400,true); name.VerticalAlignment = VerticalAlignment.Top; names.Children.Add(name);
             var rate = Words(z == null ? T("perfNotMeasured") : Rate(z.Fps),z == null ? 12.5 : 14,20,P(z == null ? "Faint" : "Ink"),400,z == null);
             if (z != null) rate.FontFamily = Mono;
             cell.Children.Add(rate);
