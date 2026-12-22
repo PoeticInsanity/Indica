@@ -1248,6 +1248,7 @@ pub(crate) struct HostTexture {
     history_on_card: bool,
     touch: crate::memory::alias_pool::rules::Touch,
     lowered: std::sync::atomic::AtomicBool,
+    shown: std::sync::atomic::AtomicU64,
     reads_through: std::sync::atomic::AtomicBool,
 }
 
@@ -1484,7 +1485,7 @@ pub(crate) fn give_back_pass(goal: u64) -> [u64; 5] {
             let Some((host, None)) = made.as_ref() else { continue };
             alike += 1;
             alike_bytes += host.bytes;
-            let used = r.host.used.load(Relaxed);
+            let used = last_used(r, host);
             if crate::host::long_ago(used, COLD_MS, COLD_FRAMES) {
                 cold.push((used, at, host.bytes));
             }
@@ -1541,12 +1542,15 @@ pub(crate) fn trim_offer(ms: u64, frames: u64, out: &mut Vec<crate::memory::card
         if !made_again_whole(r, &pool) {
             continue;
         }
-        let used = r.host.used.load(Relaxed);
-        if !crate::host::long_ago(used, ms, frames) {
+        if !crate::host::long_ago(r.host.used.load(Relaxed), ms, frames) {
             continue;
         }
         let Ok(made) = r.host.made.try_lock() else { continue };
         let Some((host, None)) = made.as_ref().filter(|(host, _)| host.own_priority) else { continue };
+        let used = last_used(r, host);
+        if !crate::host::long_ago(used, ms, frames) {
+            continue;
+        }
         out.push(crate::memory::card_budget::trim::Candidate {
             kind: crate::memory::card_budget::trim::Kind::Texture,
             key: [at as u64, 0],
@@ -1570,11 +1574,11 @@ pub(crate) fn trim_let_go(chosen: &[crate::memory::card_budget::trim::Candidate]
             continue;
         }
         let r = unsafe { &*(at as *const Resource) };
-        if !made_again_whole(r, &pool) || r.host.used.load(Relaxed) != c.used {
+        if !made_again_whole(r, &pool) {
             continue;
         }
         let Ok(mut made) = r.host.made.try_lock() else { continue };
-        if !matches!(made.as_ref(), Some((host, None)) if !copy_held(host)) {
+        if !matches!(made.as_ref(), Some((host, None)) if !copy_held(host) && last_used(r, host) == c.used) {
             continue;
         }
         if let Some(m) = made.take() {
@@ -1611,7 +1615,10 @@ pub(crate) fn cold_priority_pass(most: usize) -> [u64; 2] {
             }
             let Ok(made) = r.host.made.try_lock() else { continue };
             let Some((host, _)) = made.as_ref() else { continue };
-            if host.own_priority && !host.lowered.load(Relaxed) {
+            if host.own_priority
+                && !host.lowered.load(Relaxed)
+                && crate::host::long_ago(last_used(r, host), COLD_MS, COLD_FRAMES)
+            {
                 picked.push(host.clone());
             }
         }
@@ -2056,9 +2063,21 @@ fn raise_again(host: &HostTexture) {
     }
 }
 
-pub(crate) fn shown_again(this: This, host: &HostTexture) {
-    crate::host::note_used(&resource(this).host.used);
+pub(crate) fn shown_again(host: &HostTexture) {
+    crate::host::note_used(&host.shown);
     raise_again(host);
+}
+
+fn last_used(r: &Resource, host: &HostTexture) -> u64 {
+    use std::sync::atomic::Ordering::Relaxed;
+    r.host.used.load(Relaxed).max(host.shown.load(Relaxed))
+}
+
+#[cfg(test)]
+pub(crate) fn last_used_for_test(this: This) -> Option<u64> {
+    let r = resource(this);
+    let made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
+    made.as_ref().map(|(host, _)| last_used(r, host))
 }
 
 pub(crate) fn host_asked_again(resource: This) -> bool {
@@ -2314,6 +2333,7 @@ impl HostTexture {
             history_on_card: false,
             touch: crate::memory::alias_pool::rules::Touch::Unknown,
             lowered: std::sync::atomic::AtomicBool::new(false),
+            shown: std::sync::atomic::AtomicU64::new(0),
             reads_through: std::sync::atomic::AtomicBool::new(false),
         }
     }

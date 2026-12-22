@@ -315,6 +315,9 @@ fn readable_as(
                 None => &*asked.insert(crate::submission::descriptor::host::TextureSide::of(view, placed.is_some())),
             };
             list.hair_trace.view(view, side);
+            if let Some(copy) = &side.copy {
+                crate::textures::resource::shown_again(copy);
+            }
             #[cfg(feature = "diagnostics")]
             drawstat::add(drawstat::TEXTURE_RESOLVED, u64::from(side.copy.is_some()));
             let alias = side.alias.map(|source| source as This);
@@ -369,6 +372,9 @@ fn readable_as(
                 None => &*asked.insert(crate::submission::descriptor::host::TextureSide::of(view, placed.is_some())),
             };
             list.hair_trace.view(view, side);
+            if let Some(copy) = &side.copy {
+                crate::textures::resource::shown_again(copy);
+            }
             #[cfg(feature = "diagnostics")]
             if let Some(copy) = &side.copy {
                 drawstat::add(drawstat::TEXTURE_RESOLVED, 1);

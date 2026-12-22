@@ -510,6 +510,55 @@ fn a_bundle_from_staged_views_shows_what_its_list_would_have_made() {
     }
 }
 
+#[test]
+fn a_texture_that_only_shared_views_show_counts_as_used_in_every_list() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_texture_that_only_shared_views_show_counts_as_used_in_every_list",
+            true,
+        );
+    }
+    on_warp();
+    let (title, objects) = Title::new(0x1234_5678_9ABC_DEF1, 96, 24);
+    make_copies(&title);
+    let textures: Vec<(u32, This)> = (0..title.slots)
+        .filter_map(|slot| match title.view(slot) {
+            Some(View::Shader(resource, _)) => Some((slot, resource as This)),
+            _ => None,
+        })
+        .filter(|&(_, object)| {
+            objects.all.iter().any(|(at, desc)| *at == object as usize && desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER)
+        })
+        .collect();
+    assert!(textures.len() > 8);
+    let used = |object| crate::textures::resource::last_used_for_test(object).expect("a texture made");
+    for way in [OLD, STAGED, NEW] {
+        for shown_in in ["a table", "a bundle", "alone"] {
+            for list in 0..2 {
+                crate::submission::frame::begun_for_test(40);
+                let now = crate::host::moment() >> 32;
+                let mut side = Side::new(&title, way);
+                side.state.set_table(false, 0, title.at(0));
+                for &(slot, object) in &textures {
+                    let shape = view_shape(&title.view(slot).expect("a view"));
+                    match shown_in {
+                        "a table" => drop(side.table_entry(title.at(slot), ResourceType::Srv, true)),
+                        "a bundle" => drop(side.bundle(
+                            &BundlePlan::new(0, 1, vec![(0, 0xFF, 0, slot, shape)]),
+                            ResourceType::Srv,
+                            &[false],
+                        )),
+                        _ => drop(side.alone((0, slot, shape), ResourceType::Srv, false)),
+                    }
+                    assert_eq!(used(object) >> 32, now, "slot {slot} in {shown_in}, list {list}");
+                }
+                side.end();
+            }
+        }
+    }
+}
+
 fn bind_until(over: &AtomicBool, title: &Title, still: &RwLock<()>, seed: u64) -> [u64; 2] {
     let mut dice = Dice(seed);
     let mut bound = [0; 2];

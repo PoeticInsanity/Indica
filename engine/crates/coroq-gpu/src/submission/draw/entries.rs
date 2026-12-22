@@ -611,11 +611,6 @@ impl State {
             self.verify_repeat(list, record, !texture);
             return Some(steady);
         }
-        if let (View::Shader(resource, _) | View::Unordered(resource, ..), Some(copy)) =
-            (taken.view(), taken.texture().and_then(|t| t.side.copy.as_ref()))
-        {
-            crate::textures::resource::shown_again(*resource as crate::device::object::This, copy);
-        }
         crate::submission::tablefill::add(crate::submission::tablefill::N::StagedAsked, 1);
         let steady = readable(list, kind, taken.view(), Some(taken));
         if let Some(n) = n {
