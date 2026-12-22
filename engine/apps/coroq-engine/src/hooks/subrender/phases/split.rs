@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod order;
 mod parts;
 mod sites;
 mod sync;
@@ -39,6 +40,7 @@ pub(super) struct Switches {
     a2_first: bool,
     c_after_a1: bool,
     part_constants: bool,
+    fallback: bool,
     pub(super) profile: bool,
 }
 
@@ -67,6 +69,7 @@ pub(super) fn switches() -> &'static Switches {
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
             part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
+            fallback: kept_on(var("COROQ_SPLIT_FALLBACK").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
         }
     })
@@ -622,12 +625,14 @@ pub(super) fn before_phases(list: usize) {
         return;
     }
     let mut frame = 0;
-    if LIGHT_PLACED.load(Ordering::Acquire) {
+    if LIGHT_PLACED.load(Ordering::Acquire) && !order::LIGHTING_WHOLE.holds() {
         frame |= inject_lighting(list, base);
     }
     if P11_PLACED.load(Ordering::Acquire) {
         parts::release_sky_value();
-        frame |= inject_p11(list, base);
+        if !order::P11_WHOLE.holds() {
+            frame |= inject_p11(list, base);
+        }
     }
     FRAME.store(frame, Ordering::Release);
 }

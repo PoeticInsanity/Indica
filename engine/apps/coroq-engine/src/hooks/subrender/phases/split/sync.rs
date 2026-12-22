@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use super::{Wait, switches};
+use super::{Wait, order, switches};
 
 struct Light {
     epoch: u64,
@@ -48,15 +48,13 @@ static B_DONE: AtomicBool = AtomicBool::new(true);
 static A1_DONE: AtomicBool = AtomicBool::new(true);
 static A1_UNSTARTED_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
-const A1_UNSTARTED_MOST: Duration = Duration::from_millis(100);
+const UNSTARTED_MOST: Duration = Duration::from_millis(100);
 
 static P11: (Mutex<(u64, bool)>, Condvar) = (Mutex::new((0, true)), Condvar::new());
 static P11_EPOCH: AtomicU64 = AtomicU64::new(0);
 static P11_READY: AtomicBool = AtomicBool::new(true);
 pub(super) static P11_EARLIER: Earlier = Earlier::new();
 static P11_EARLIER_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
-
-const P11_EARLIER_MOST: Duration = Duration::from_millis(100);
 
 pub(super) static PROFILE_FRAMES: AtomicU64 = AtomicU64::new(0);
 pub(super) static PROFILE_A_US: AtomicU64 = AtomicU64::new(0);
@@ -199,8 +197,12 @@ pub(super) fn wait_past_46() {
     }
 }
 
+fn unstarted_most() -> Duration {
+    if switches().fallback { order::UNSTARTED_MOST } else { UNSTARTED_MOST }
+}
+
 pub(super) fn wait_for_c() {
-    wait_for_c_within(switches().sync, A1_UNSTARTED_MOST);
+    wait_for_c_within(switches().sync, unstarted_most());
 }
 
 fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
@@ -234,13 +236,12 @@ fn wait_for_c_within(mode: Wait, unstarted: Duration) -> bool {
     }
     drop(g);
     if timed_out {
-        let n = A1_UNSTARTED_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
-        if n == 1 || (n >= 64 && n.is_power_of_two()) {
-            tracing::warn!(
-                "render phases: lighting part C went on after {} ms, no recording thread had started part A1 ({n} so far)",
-                unstarted.as_millis()
-            );
-        }
+        order::went_on(
+            &order::LIGHTING_WHOLE,
+            &A1_UNSTARTED_TIMEOUTS,
+            "lighting part C went on, no recording thread had started part A1,",
+            unstarted,
+        );
     }
     blocked(start, &PROFILE_C_WAIT_US);
     !timed_out
@@ -375,14 +376,13 @@ impl Earlier {
 }
 
 pub(super) fn wait_for_earlier() {
-    if P11_EARLIER.wait_within(P11_EARLIER_MOST) {
-        return;
-    }
-    let n = P11_EARLIER_TIMEOUTS.fetch_add(1, Ordering::Relaxed) + 1;
-    if n == 1 || (n >= 64 && n.is_power_of_two()) {
-        tracing::warn!(
-            "render phases: phase 11 part B went on after {} ms, a phase queued before it had not ended ({n} so far)",
-            P11_EARLIER_MOST.as_millis()
+    let most = unstarted_most();
+    if !P11_EARLIER.wait_within(most) {
+        order::went_on(
+            &order::P11_WHOLE,
+            &P11_EARLIER_TIMEOUTS,
+            "phase 11 part B went on, a phase queued before it had not ended,",
+            most,
         );
     }
 }

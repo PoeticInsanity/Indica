@@ -57,6 +57,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
   the new one together. A first change still applies at once when the card has room for both
   (`COROQ_UPSCALER_SETTLE_MS`: another wait, 0 for none).
+- **Engine and performance:** With the lighting phase or phase 11 split over several threads (off by default), a part
+  waits up to 2 seconds, not 100 ms, for a part no thread has started. When a wait still meets that limit, the phase
+  stays whole for the next 600 frames, twice as long each time, then for the session (`COROQ_SPLIT_FALLBACK=0`: the old
+  limit, and no whole phase after it).
 - **Engine and performance:** `COROQ_QUEUE_WAIT_GPU=1`, off by default: a wait of one of the game's queues for another is
   given to the graphics card even behind the small marks of progress the game writes all along a frame, about fifty of
   them. Before, a single one was enough to keep the wait on the processor.
