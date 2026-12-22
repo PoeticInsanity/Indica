@@ -285,9 +285,9 @@ internal static class CliInfo {
         var families = new Dictionary<string,object>();
         for (int exit = 1; exit <= 8; exit++) families[exit.ToString(System.Globalization.CultureInfo.InvariantCulture)] = ErrorCodes.FamilyOfExit(exit);
         var settings = new Dictionary<string,object>();
-        foreach (var s in GameMenu.Settings)
-            settings[s.Key] = new Dictionary<string,object> { {"choices",s.Choices.ToList()}, {"scope",CliMatrix.ScopeOf(s)}, {"applies",s.When}, {"variable",s.Env},
-                {"no_reader",s.NoReader}, {"requires",CliMatrix.RulesOf(s.Key)} };
+        foreach (var s in CliSettings.All)
+            settings[s.Key] = new Dictionary<string,object> { {"choices",s.Choices == null ? null : s.Choices.ToList()}, {"scope",s.Scope}, {"applies",s.Applies}, {"variable",s.Env},
+                {"no_reader",s.NoReader}, {"requires",CliMatrix.RulesOf(s.Key)}, {"range",s.Range} };
         return new Dictionary<string,object> { {"format","coroq-cli-schema"}, {"version",1}, {"schema",Cli.Schema},
             {"commands",Cli.Commands.Where(c => c != "help").ToList()}, {"exit_codes",codes}, {"exit_families",families}, {"error_codes",ErrorCodes.Listed()}, {"engine_exit_codes",ErrorCodes.Tools.Get("coroq-engine")},
             {"reasons",Cli.Reasons.ToList()}, {"events",events},

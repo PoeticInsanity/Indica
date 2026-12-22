@@ -35,16 +35,18 @@ internal static class CliMatrix {
             {"not_in",r.NotIn == null ? null : r.NotIn.ToList()}, {"kind",r.Kind}, {"why",r.Why} };
     }
     internal static List<object> RulesJson() { return Rules.Select(r => (object)RuleJson(r)).ToList(); }
+    internal static string Against(Rule rule,IDictionary<string,string> values) {
+        string v, needed;
+        if (!values.TryGetValue(rule.Key,out v) || rule.Value != null && v != rule.Value) return null;
+        values.TryGetValue(rule.Needs,out needed);
+        return rule.Holds(needed) ? null : rule.Key + (rule.Value != null ? "=" + rule.Value : "") + ": " + rule.Why + " (" + rule.Needs + " is " + (needed ?? "default") + ")";
+    }
     internal static string Broken(IDictionary<string,string> values,ICollection<string> changed) {
         foreach (var rule in Rules) {
-            string v;
             if (!changed.Contains(rule.Key) && !(rule.Value != null && changed.Contains(rule.Needs))) continue;
-            if (!values.TryGetValue(rule.Key,out v)) continue;
-            if (rule.Value != null && v != rule.Value) continue;
-            string needed;
-            values.TryGetValue(rule.Needs,out needed);
-            if (!rule.Holds(needed)) return rule.Key + (rule.Value != null ? "=" + rule.Value : "") + ": " + rule.Why + " (" + rule.Needs + " is " + (needed ?? "default") + ")"
-                + (changed.Contains(rule.Key) ? "" : "; " + rule.Key + "=" + v + " is the base's own (the game's settings or the profile), not this combination's: set another " + rule.Key + " for every game (set, --set) to measure it");
+            string why = Against(rule,values);
+            if (why != null) return why
+                + (changed.Contains(rule.Key) ? "" : "; " + rule.Key + "=" + values[rule.Key] + " is the base's own (the game's settings or the profile), not this combination's: set another " + rule.Key + " for every game (set, --set) to measure it");
         }
         return null;
     }
@@ -118,10 +120,11 @@ internal static class CliMatrix {
     }
     static bool Known(string key,IEnumerable<string> values,out string error,out string reason) {
         error = null; reason = null;
-        if (key != null && (ProductNames.IsVariable(key) || key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase) || key.Contains("."))) {
+        if (key != null && (ProductNames.IsVariable(key) || key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase))) {
             error = key + ": the engine's variables are not offered to a matrix"; reason = "forbidden_variable"; return false;
         }
         var s = Setting(key);
+        if (s == null && CliSettings.Find(key) != null) { error = key + ": not a setting a benchmark varies (change it with \"settings set\", then measure)"; return false; }
         if (s == null) { error = (key ?? "?") + ": not a setting (see \"coroq-cli settings\")"; return false; }
         var wrong = values.FirstOrDefault(v => !s.Choices.Contains(v));
         if (wrong != null) { error = s.Key + ": " + wrong + " is not one of its values (" + String.Join(", ",s.Choices.Length > 12 ? s.Choices.Take(6).Concat(new[]{"…"}) : s.Choices) + ")"; return false; }

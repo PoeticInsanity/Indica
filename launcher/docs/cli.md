@@ -7,7 +7,7 @@ library, shaders, games and benchmark, with text or JSON output and an exit code
 
 Français : [cli.fr.md](cli.fr.md)
 
-**On this page:** [Usage](#usage) · [Commands and options](#commands-and-options) · [Output: text, JSON, table, CSV](#output-text-json-table-csv) · [While a game runs](#while-a-game-runs) · [This PC, crashes and logs](#this-pc-crashes-and-logs) · [Changes: settings, saves, mods, shaders, keys](#changes-settings-saves-mods-shaders-keys) · [Offline release notes](#offline-release-notes) · [Exit codes](#exit-codes) · [Errors and reasons](#errors-and-reasons) · [What it prints: JSON (`--json`)](#what-it-prints-json---json) · [Sweep: which settings change performance](#sweep-which-settings-change-performance) · [Matrix: several settings in one job](#matrix-several-settings-in-one-job) · [Results](#results) · [Captures](#captures) · [AI agents](#ai-agents) · [Files](#files) · [Examples](#examples) · [See also](#see-also)
+**On this page:** [Usage](#usage) · [Commands and options](#commands-and-options) · [Output: text, JSON, table, CSV](#output-text-json-table-csv) · [While a game runs](#while-a-game-runs) · [This PC, crashes and logs](#this-pc-crashes-and-logs) · [Changes: settings, saves, mods, shaders, keys](#changes-settings-saves-mods-shaders-keys) · [Offline release notes](#offline-release-notes) · [Exit codes](#exit-codes) · [Errors and reasons](#errors-and-reasons) · [What it prints: JSON (`--json`)](#what-it-prints-json---json) · [The settings the command line knows](#the-settings-the-command-line-knows) · [Sweep: which settings change performance](#sweep-which-settings-change-performance) · [Matrix: several settings in one job](#matrix-several-settings-in-one-job) · [Results](#results) · [Captures](#captures) · [AI agents](#ai-agents) · [Files](#files) · [Examples](#examples) · [See also](#see-also)
 
 ## Usage
 
@@ -53,7 +53,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli bench <game> [--zones 1,2\|all] [--warm] [--profile P] [--console C] [--json]` | The built-in benchmark: every zone, or those given; `--warm` flies them once first, unmeasured. |
 | `coroq-cli bench <game> --sweep <setting> [--values a,b] [--zones 1,2] [--reference-runs 1-5] [--profile P] [--console C] [--json]` | One short run for each value of a setting, against the reference (see [Sweep](#sweep-which-settings-change-performance)). |
 | `coroq-cli bench <game> [--set k=v]... [--matrix M \| --matrix-file -] [options] [--json]` | A matrix of settings (see [Matrix](#matrix-several-settings-in-one-job)); `--matrix-file -` reads it on the standard input. |
-| `coroq-cli settings [--scope graphics\|title\|all] [--json]` | The settings' catalogue: keys, values, default, when each applies, the variable that overrides it, its constraints. |
+| `coroq-cli settings [--scope graphics\|title\|engine\|all] [--json]` | The settings' catalogue: keys, values, default, when each applies, the variable that overrides it, its constraints (see [The settings the command line knows](#the-settings-the-command-line-knows)). |
 | `coroq-cli settings get <game> [--json]` | The game's values in effect, the values its file holds that the engine refuses, the settings a variable imposes. |
 | `coroq-cli settings validate - [--json]` | Settings on the standard input checked key by key: a preset, graphics.json's fields, or the catalogue's keys and values (and their constraints). |
 | `coroq-cli settings apply <game> --profile P [--json]` | Writes the profile into the game's own settings, after a backup in `agent\backups\`. The player allows it first in Coroq's dialog. |
@@ -72,7 +72,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli live [--watch [--count N] [--interval S]] [--json]` | While a game runs: displayed and rendered fps, frame time, 1% low, what limits it, VRAM used and budget, shader compilation, upscaler (see [While a game runs](#while-a-game-runs)). |
 | `coroq-cli stop-game [--json]` | Stops the game under way, as Esc then Quit does. The player allows it first. |
 | `coroq-cli recommend <game> [--apply] [--json]` | The settings advised for this PC, each change with its reason; `--apply` writes them after a backup, the player allowing it first. |
-| `coroq-cli settings set <game> key=value... [--json]` | Changes some of the game's settings by the catalogue's keys, after a backup in `agent\backups\`. The player allows it first. |
+| `coroq-cli settings set <game> key=value... [--json]` | Changes some of the game's settings by the catalogue's keys, after a backup in `agent\backups\`; `key=default` puts one back. The player allows it first. |
 | `coroq-cli settings reset <game> [--json]` | Puts the game's settings back to the advice for this PC (every other setting at its default), after a backup. The player allows it first. |
 | `coroq-cli vram <game> [--set k=v]... [--json]` | The video memory the game's settings ask for on this card (Coroq's fit model), with `--set` values tried on a copy. |
 | `coroq-cli doctor [--json]` | This PC's checks and how to fix each (see [This PC, crashes and logs](#this-pc-crashes-and-logs)). |
@@ -167,15 +167,19 @@ any question. The question goes to the standard error: the output holds only wha
 
 | Command | Refused before the question | Backup | Result |
 | --- | --- | --- | --- |
-| `settings set <game> k=v...` | an engine runs (`engine_running`); a key not in the catalogue; a value not offered or a constraint broken (`value_not_offered`); an engine variable (`forbidden_variable`) | the game's `graphics.json` in `agent\backups\<game>\<id>.json` (`settings restore <game> --backup <id>` puts it back) | `mode: "set"`, `game`, `changed`, `backup`, `imposed` (keys a variable overrides for now) |
-| `settings reset <game>` | an engine runs; Coroq has not read this PC yet | the same | `mode: "reset"`, `game`, `changed` (the advised values), `backup` |
-| `recommend <game> --apply` | an engine runs; nothing to change (code 0, `changes: 0`, no question) | the same | `mode: "apply"`, `changed`, `skipped` (the launcher's own choices, console and budgets, left while its window is open), `backup` |
+| `settings set <game> k=v...` | for an agent, an engine runs (`engine_running`); a key not in the catalogue; a value not offered or a constraint broken (`value_not_offered`); an engine variable (`forbidden_variable`) | the game's `graphics.json` in `agent\backups\<game>\<id>.json` (`settings restore <game> --backup <id>` puts it back) | `mode: "set"`, `game`, `changed`, `backup`, `imposed` (keys a variable overrides for now), `next_start` (keys the game under way takes at its next start), `not_offered` (values this card does not take) |
+| `settings reset <game>` | for an agent, an engine runs; Coroq has not read this PC yet | the same | `mode: "reset"`, `game`, `changed` (the advised values), `backup` |
+| `recommend <game> --apply` | for an agent, an engine runs; nothing to change (code 0, `changes: 0`, no question) | the same | `mode: "apply"`, `changed`, `skipped` (the launcher's own choices, console and budgets, left while its window is open), `backup` |
 | `saves snapshot <game>` | an engine runs; no saves yet | — | `mode: "snapshot"`, `id` |
 | `saves restore <game> <id>` | an engine runs; no such snapshot (code 3); a damaged one | the current saves, as a snapshot `beforeRestore` | `mode: "restore"`, `restored`, `backup` |
 | `mods enable\|disable <name>` | no such mod (code 3); the launcher's window is open (`window_busy`: it keeps the list); an engine runs; already so (code 0, no question) | — | `name`, `enabled` |
 | `shaders clear <game>` | the window is open; an engine runs | — | `mode: "clear"`, `console`, `cleared_mb` |
-| `controls import -` | not the keys' sections (`keys`, `keys.*`, `pad`, `mouse`, `sticks`, `on_foot`, `steering`, `dualsense`, `prompts`); an engine runs | every key file in `agent\backups\controls\<date>\` | `status`, `files`, `entries`, `backup` |
+| `controls import -` | not the keys' sections (`keys`, `keys.*`, `pad`, `mouse`, `sticks`, `on_foot`, `steering`, `dualsense`, `prompts`); for an agent, an engine runs | every key file in `agent\backups\controls\<date>\` | `status`, `files`, `entries`, `backup` |
 | `stop-game` | no game runs (`game_not_running`); for an agent, a program in full screen (`player_busy_fullscreen`: the player is playing) | — | `game`, `status` (`stopped`, or `asked` if it has not ended within 40 s) |
+
+The settings and the keys are the same files the launcher's pages and the game's F10 menu read and write: a game under
+way takes them within a second, as if they were changed there, and the open page shows them. A reset keeps the console,
+the monitor, the sound device and the language, as the button of the page does.
 
 `recommend` without `--apply` gives one `change` line a change: `key` (the catalogue's name), `from`, `to`, `reason`
 (`vram`, `ram`, `rebar`, `nvidia`, `family`, `laptop`, `measured`, `estimated`, `unmeasured`, `display`),
@@ -322,6 +326,23 @@ Figures: `fps` (frames the game renders a second; frame generation's pictures le
 `p50`, `p95`, `p99` (frame time, ms), `over100` (frames over 100 ms), `worst` (ms), `samples`, `displayed` (pictures
 shown a second with frame generation, else null). They are the benchmark's own statistics, the same as the window's results.
 
+## The settings the command line knows
+
+`settings` lists the settings of the launcher's game pages that are kept in the game's `graphics.json`, under the names
+the pages give them. A key is the catalogue's (`upscaler_mode`, `gamma`) or, for the settings that came since, their
+place in the file (`display.shape`, `audio.volume`, `rain_fix`). Each line gives `choices` (its values) or `range` (its
+smallest and largest number), `default`, `applies` (`now`, `reset` after a short pause, `start` at the next start),
+`scope` (`graphics`, `title` for the title's own settings, `engine` for those that came since) and `agent` (`bench`: a
+benchmark can vary it; `set`: changed, not varied; `no`: nothing in the game reads it).
+
+- `key=default` leaves a setting to Coroq, as its reset button does. `settings get` answers `default` for a setting
+  nobody chose, and lists apart the values of the file it cannot read (`refused`). `rr_model` has a value named
+  `default`: `rr_model=auto` is the one that puts it back.
+- `true` and `false` are taken for `on` and `off`, `fullscreen` for `display.mode=borderless`; `display.width` and
+  `display.height` go together.
+- The language, the monitor and the sound device are chosen in the launcher's window. The keys, the controllers and the
+  F9 panel are kept in `overlay.toml`; `controls export` and `controls import` read and write the keys' sections.
+
 ## Sweep: which settings change performance
 
 `bench <game> --sweep <setting>` measures each value of one setting (`settings` lists them; `--values` keeps some,
@@ -358,7 +379,8 @@ line has `step`, `steps`, `reference`, `value` and the run's fields of a bench r
 - **The base** is the game's settings (or the profile's), with each `--set key=value`. **The factors** are the
   settings whose values change: `--matrix "upscaler=dlss,fsr;upscaler_mode=quality,performance"`, or a JSON object
   (`{"upscaler":["dlss","fsr"]}`, or `{"factors":{...},"set":{...}}`). Keys are the catalogue's (graphics.json's own
-  names are taken too: `dlss_mode`, `sharpen`); no engine variable is ever taken (`forbidden_variable`).
+  names are taken too: `dlss_mode`, `sharpen`); no engine variable is ever taken (`forbidden_variable`). A setting whose
+  `agent` is `set` in the catalogue is not one a benchmark varies: change it with `settings set`, then measure.
 - **The constraints** are data (`settings --json`, `schema --json`, "requires"): `upscaler_mode` and
   `upscaler_sharpening` need DLSS, FSR or XeSS (the automatic choice counts); `render_scale` needs the custom upscaler mode; `frame_generator` needs frame
   generation; `reflex=off` is impossible with frame generation; `taa=0` is held at 1 under DLSS, FSR or XeSS. A combination

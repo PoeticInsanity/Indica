@@ -99,6 +99,7 @@ internal static class CliChanges {
 
     internal static Func<List<int>> RunningProbe;
     static bool EngineRuns() { return (RunningProbe != null ? RunningProbe() : CliExtras.Engines()).Count > 0; }
+    static bool Held(Cli.Request r) { return EngineRuns() && (r.Agent || !Product.Enabled("COROQ_CLI_WHILE_PLAYING")); }
     static GameEntry Game(Preferences prefs,string said,out int code) {
         code = Cli.Ok;
         var g = CliInfo.Game(prefs,said);
@@ -172,27 +173,18 @@ internal static class CliChanges {
     static Plan SetPlan(Cli.Request r,string home,Preferences prefs,out int code) {
         var g = Game(prefs,r.Game,out code);
         if (g == null) return null;
-        if (EngineRuns()) { code = Busy(); return null; }
+        if (Held(r)) { code = Busy(); return null; }
         string path = GraphicsSettings.PathIn(CliInfo.TitleHome(home,g));
         string text = FileText(home,path,out code);
         if (code != Cli.Ok) return null;
         var gs = text != null ? GraphicsSettings.FromText(text) : CliExtras.GraphicsOf(home,g);
         if (gs.ReadOnly) { code = Cli.Fail(Cli.Refused,null,"the game's settings were written by a newer Coroq: not changed"); return null; }
-        var values = CliPlanner.Values(gs);
-        var changed = new List<string>();
-        foreach (var pair in r.Sets) {
-            if (ProductNames.IsVariable(pair.Key) || pair.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) {
-                code = Cli.Fail(Cli.Refused,"forbidden_variable",pair.Key + " is an engine variable, never a setting"); return null;
-            }
-            var s = CliMatrix.Setting(pair.Key);
-            if (s == null) { code = Cli.Fail(Cli.Usage,null,pair.Key + ": not a setting (see \"coroq-cli settings\")"); return null; }
-            if (!s.Choices.Contains(pair.Value)) { code = Cli.Fail(Cli.Refused,"value_not_offered",s.Key + ": " + pair.Value + " is not one of its values (" + String.Join(", ",s.Choices) + ")"); return null; }
-            values[s.Key] = pair.Value;
-            changed.Add(s.Key);
-        }
-        string broken = CliMatrix.Broken(values,changed);
+        var changed = CliSettings.Read(r.Sets,"",out code);
+        if (changed == null) return null;
+        CliSettings.Apply(gs,changed);
+        string broken = CliSettings.Broken(gs,changed);
         if (broken != null) { code = Cli.Fail(Cli.Refused,"value_not_offered",broken); return null; }
-        var shown = r.Sets.Select(p => CliMatrix.Setting(p.Key).Key + "=" + p.Value).ToList();
+        var shown = changed.Select(p => p.Key + "=" + p.Value).ToList();
         return new Plan { Kind = "apply", Game = g.Title, Entry = g, Changes = shown, Seal = Hash("set\n" + g.Title + "\n" + (text ?? "none") + "\n" + String.Join("\n",shown)) };
     }
     static int Set(Cli.Request r,string home,Preferences prefs,Plan plan) {
@@ -202,7 +194,9 @@ internal static class CliChanges {
         string id = Backup(home,g,out code);
         if (id == null) return code;
         string titleHome = CliInfo.TitleHome(home,g);
-        var changed = new Dictionary<string,object>();
+        var changed = CliSettings.Read(r.Sets,"",out code);
+        if (changed == null) return code;
+        GraphicsSettings now;
         try {
             var gs = GraphicsSettings.LoadFile(GraphicsSettings.PathIn(titleHome));
             if (!gs.Exists) {
@@ -210,19 +204,21 @@ internal static class CliChanges {
                 if (shared.Exists) gs = shared;
                 if (!gs.HasLanguage && !gs.ReadOnly) gs.Language = Locale.Clean(prefs.language);
             }
-            foreach (var pair in r.Sets) {
-                var s = CliMatrix.Setting(pair.Key);
-                GameMenu.Choose(gs,s,pair.Value);
-                changed[s.Key] = pair.Value;
-            }
+            CliSettings.Apply(gs,changed);
             gs.Save(titleHome,r.Agent ? "agent" : "cli");
+            now = gs;
         } catch (Problem e) { return Cli.Fail(Cli.Refused,null,CliExtras.English.Error(e)); }
         catch (IOException e) { return Cli.Fail(Cli.Refused,"outside_root","the game's settings could not be written: " + e.Message); }
-        var imposed = changed.Keys.Select(k => GameMenu.Find(k)).Where(s => s != null && s.Env != null && !String.IsNullOrEmpty(Environment.GetEnvironmentVariable(s.Env))).Select(s => s.Key).ToList();
+        var imposed = changed.Keys.Where(k => CliSettings.Imposed(CliSettings.Find(k)) != null).ToList();
+        var waits = EngineRuns() ? changed.Keys.Where(k => CliSettings.Find(k).Waits).ToList() : new List<string>();
+        var lockOf = CliPlanner.StaticLock(CliExtras.HardwareOf(home),Shell.NextConsoleOf(now.ConsoleRequest,g.console,prefs.console));
+        var refused = changed.Where(p => !CliSettings.Find(p.Key).AtRest(p.Value) && lockOf(p.Key,p.Value) != null).ToDictionary(p => p.Key,p => (object)lockOf(p.Key,p.Value));
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Command line: settings set on " + g.Title + " (" + changed.Count + " setting(s), backup " + id + ")");
         Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","settings"}, {"mode","set"}, {"game",g.Title}, {"changed",changed}, {"backup",id},
-            {"imposed",imposed} },"Changed " + String.Join(", ",changed.Select(p => p.Key + "=" + p.Value)) + " for " + g.Title + "; backup " + id
-            + " (settings restore " + (prefs.library.IndexOf(g) + 1) + " --backup " + id + ")" + (imposed.Count > 0 ? Environment.NewLine + "imposed by a variable for now: " + String.Join(", ",imposed) : ""));
+            {"imposed",imposed}, {"next_start",waits}, {"not_offered",refused} },"Changed " + String.Join(", ",changed.Select(p => p.Key + "=" + p.Value)) + " for " + g.Title + "; backup " + id
+            + " (settings restore " + (prefs.library.IndexOf(g) + 1) + " --backup " + id + ")" + (imposed.Count > 0 ? Environment.NewLine + "imposed by a variable for now: " + String.Join(", ",imposed) : "")
+            + (waits.Count > 0 ? Environment.NewLine + "a game runs: at its next start for " + String.Join(", ",waits) : "")
+            + String.Concat(refused.Select(p => Environment.NewLine + p.Key + "=" + changed[p.Key] + ": " + p.Value)));
         return Cli.Ok;
     }
 
@@ -243,7 +239,7 @@ internal static class CliChanges {
     static Plan ApplyPlan(Cli.Request r,string home,Preferences prefs,out int code) {
         var g = Game(prefs,r.Game,out code);
         if (g == null) return null;
-        if (EngineRuns()) { code = Busy(); return null; }
+        if (Held(r)) { code = Busy(); return null; }
         CliExtras.Advice a;
         try { a = CliExtras.AdviceFor(home,prefs,g); }
         catch (InvalidDataException) { code = Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); return null; }
@@ -291,11 +287,14 @@ internal static class CliChanges {
     static string ResetText(string home,CliExtras.Advice a,GameEntry g,Preferences prefs,out Dictionary<string,object> picked) {
         var fresh = GraphicsSettings.Defaults();
         fresh.Language = Locale.Clean(a.Graphics.HasLanguage ? a.Graphics.Language : prefs.language);
+        fresh.ConsoleRequest = a.Graphics.ConsoleRequest;
+        foreach (string field in new[]{"device","device_name"}) if (a.Graphics.AudioValue(field) != null) fresh.SetAudio(field,a.Graphics.AudioValue(field));
         var changes = Optimizer.Diff(a.Tuning,fresh,g,prefs,a.Wide).Where(c => !CliExtras.LauncherKeys.Contains(c.Key)).ToList();
         picked = new Dictionary<string,object>();
         foreach (var c in changes) picked[CliExtras.SettingKey(c.Key)] = c.Picked;
         var copy = new Preferences();
         Optimizer.Apply(changes,a.Tuning,fresh,null,copy,a.Wide);
+        if (a.Graphics.DisplayValue("monitor") != null) fresh.SetDisplay("monitor",a.Graphics.DisplayValue("monitor"));
         using (var scratch = new Confined.Scratch(home)) {
             fresh.Save(scratch.Path,"launcher");
             return Confined.ReadText(home,GraphicsSettings.PathIn(scratch.Path),Confined.MostSettings);
@@ -304,7 +303,7 @@ internal static class CliChanges {
     static Plan ResetPlan(Cli.Request r,string home,Preferences prefs,out int code) {
         var g = Game(prefs,r.Game,out code);
         if (g == null) return null;
-        if (EngineRuns()) { code = Busy(); return null; }
+        if (Held(r)) { code = Busy(); return null; }
         CliExtras.Advice a;
         try { a = CliExtras.AdviceFor(home,prefs,g); }
         catch (InvalidDataException) { code = Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); return null; }
@@ -495,7 +494,7 @@ internal static class CliChanges {
     static Plan ControlsPlan(Cli.Request r,string home,Preferences prefs,out int code) {
         string file = KeysText(r,out code);
         if (file == null) return null;
-        if (EngineRuns()) { code = Busy(); return null; }
+        if (Held(r)) { code = Busy(); return null; }
         int entries = GameMenu.SharedEntries(file);
         return new Plan { Kind = "controls", Changes = new List<string>(), Detail = "agentConsentControlsHint", Args = new object[]{ entries,KeyHomes(home,prefs).Count },
             Seal = Hash("controls\n" + file) };

@@ -4706,7 +4706,7 @@ internal static class Checks {
             case "cliAgentsLocal46":
                 AgentsLocal46Checks.Run();
                 break;
-            case "agentsOnByDefault": case "cliFamilies": case "cliMoreReads": case "cliMoreChanges": case "cliFormat":
+            case "agentsOnByDefault": case "cliFamilies": case "cliMoreReads": case "cliMoreChanges": case "cliSettings": case "cliFormat":
                 AgentsMcpChecks.Run(suite,root,home);
                 break;
             case "agentSta": case "agentStaDialog": case "agentStaBanner": case "agentStaLegacy":

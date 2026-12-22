@@ -698,6 +698,7 @@ mod tests {
             ("set_mod_enabled", json!({"name": "Better Light (v2)", "enabled": true}), vec!["mods", "enable", "Better Light (v2)"]),
             ("set_mod_enabled", json!({"name": "Better Light (v2)", "enabled": false}), vec!["mods", "disable", "Better Light (v2)"]),
             ("set_game_settings", json!({"game": 2, "settings": {"upscaler_mode": "performance", "upscaler": "dlss"}}), vec!["settings", "set", "2", "upscaler=dlss", "upscaler_mode=performance"]),
+            ("set_game_settings", json!({"game": 2, "settings": {"display.shape": "21:9"}}), vec!["settings", "set", "2", "display.shape=21:9"]),
             ("reset_game_settings", json!({"game": 2}), vec!["settings", "reset", "2"]),
             ("apply_recommendations", json!({"game": 2}), vec!["recommend", "2", "--apply"]),
             ("get_recommendations", json!({"game": 2}), vec!["recommend", "2"]),

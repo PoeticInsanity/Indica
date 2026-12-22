@@ -79,7 +79,7 @@ internal static partial class Cli {
         if (r.Input == null) r.Input = Confined.ReadInput(Presets.MostBytes);
         return r.Input;
     }
-    static readonly Regex SetWord = new Regex(@"^([a-z][a-z0-9_]{0,63})=(.{1,64})$");
+    static readonly Regex SetWord = new Regex(@"^([a-z][a-z0-9_.]{0,63})=(.{1,64})$");
     static bool Int(string value,int least,int most,out int n) {
         return Int32.TryParse(value ?? "",NumberStyles.None,CultureInfo.InvariantCulture,out n) && n >= least && n <= most;
     }
@@ -156,7 +156,7 @@ internal static partial class Cli {
                     if (!Int(value,1,CliBench.MostReferenceRuns,out n)) { error = "--reference-runs: 1 to " + CliBench.MostReferenceRuns; return null; }
                     r.ReferenceRuns = n; runsSaid = true; i++; break;
                 case "--scope":
-                    if (!new[]{"graphics","title","overlay","all"}.Contains(value)) { error = "--scope: graphics, title, overlay or all"; return null; }
+                    if (!new[]{"graphics","title",CliSettings.Scope,"all"}.Contains(value)) { error = "--scope: graphics, title, " + CliSettings.Scope + " or all"; return null; }
                     r.Scope = value; scopeSaid = true; i++; break;
                 case "--detail":
                     if (value != "full" && value != "summary") { error = "--detail: full or summary"; return null; }
@@ -415,7 +415,7 @@ internal static partial class Cli {
             "        [--order interleaved|random --seed n] [--max-games N] [--throwaway auto|on|off] [--repeat N]",
             "        [--shots default|all|off] [--dry-run] [--resume sweep:<dossier>] [--json]",
             "      Une matrice de paramètres : contraintes respectées, références intercalées, bornes de 24 parties et 90 min.",
-            "  coroq-cli settings [--scope graphics|title|overlay|all] [--json]",
+            "  coroq-cli settings [--scope graphics|title|engine|all] [--json]",
             "      Le catalogue des paramètres : clés, valeurs, moment d'effet, variable qui s'impose.",
             "  coroq-cli settings get <jeu> | validate - | apply <jeu> --profile P | restore <jeu> [--backup id]",
             "      Les valeurs effectives d'un jeu ; un fichier vérifié clé par clé ; un profil écrit après sauvegarde.",
@@ -500,7 +500,7 @@ internal static partial class Cli {
             "        [--order interleaved|random --seed n] [--max-games N] [--throwaway auto|on|off] [--repeat N]",
             "        [--shots default|all|off] [--dry-run] [--resume sweep:<folder>] [--json]",
             "      A matrix of settings: its constraints kept, references interleaved, at most 24 games and 90 min.",
-            "  coroq-cli settings [--scope graphics|title|overlay|all] [--json]",
+            "  coroq-cli settings [--scope graphics|title|engine|all] [--json]",
             "      The settings' catalogue: keys, values, when they apply, the variable that overrides them.",
             "  coroq-cli settings get <game> | validate - | apply <game> --profile P | restore <game> [--backup id]",
             "      A game's values in effect; a file checked key by key; a profile written after a backup.",
@@ -568,23 +568,20 @@ internal static partial class Cli {
     }
     internal static int Settings(string scope = "all") {
         int n = 0;
-        foreach (var s in GameMenu.Settings) {
-            string kind = CliMatrix.ScopeOf(s);
-            if (scope != "all" && scope != kind) continue;
+        foreach (var s in CliSettings.All) {
+            if (scope != "all" && scope != s.Scope) continue;
             n++;
-            string label = GameMenu.Label(s,"en",false);
-            var d = SettingJson(s,label);
-            Say("setting",d,s.Key + "  [" + String.Join(", ",s.Choices.Length > 12 ? s.Choices.Take(3).Concat(new[]{"…"}).Concat(s.Choices.Skip(s.Choices.Length - 1)) : s.Choices) + "]  " + label
-                + (s.NoReader ? "  (no reader found in the game)" : ""));
+            Say("setting",SettingJson(s),s.Key + "  [" + (s.Choices != null && s.Choices.Length > 12 ? String.Join(", ",s.Choices.Take(3).Concat(new[]{"…"}).Concat(s.Choices.Skip(s.Choices.Length - 1))) : s.Offered)
+                + "]  " + s.Label + (s.NoReader ? "  (no reader found in the game)" : ""));
         }
         Say("result",new Dictionary<string,object> { {"schema",Schema}, {"command","settings"}, {"scope",scope}, {"settings",n} },n + " setting(s).");
         return Ok;
     }
-    internal static readonly string[] SettingKeys = {"event","key","label","applies","choices","no_reader","variable","scope","default","about","requires","agent"};
-    internal static Dictionary<string,object> SettingJson(MenuSetting s,string label) {
-        return new Dictionary<string,object> { {"event","setting"}, {"key",s.Key}, {"label",label}, {"applies",s.When}, {"choices",s.Choices.ToList()},
-            {"no_reader",s.NoReader}, {"variable",s.Env}, {"scope",CliMatrix.ScopeOf(s)}, {"default",CliMatrix.DefaultOf(s)}, {"about",s.About},
-            {"requires",CliMatrix.RulesOf(s.Key)}, {"agent",s.NoReader ? "no" : "bench"} };
+    internal static readonly string[] SettingKeys = {"event","key","label","applies","choices","no_reader","variable","scope","default","about","requires","agent","range"};
+    internal static Dictionary<string,object> SettingJson(CliSetting s) {
+        return new Dictionary<string,object> { {"event","setting"}, {"key",s.Key}, {"label",s.Label}, {"applies",s.Applies}, {"choices",s.Choices == null ? null : s.Choices.ToList()},
+            {"no_reader",s.NoReader}, {"variable",s.Env}, {"scope",s.Scope}, {"default",s.Default}, {"about",s.About},
+            {"requires",CliMatrix.RulesOf(s.Key)}, {"agent",s.NoReader ? "no" : s.Menu != null ? "bench" : "set"}, {"range",s.Range} };
     }
 
     internal static bool AsJson;

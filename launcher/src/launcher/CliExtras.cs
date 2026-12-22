@@ -238,14 +238,10 @@ internal static class CliExtras {
         if (gpu.uma == true) return Cli.Fail(Cli.Refused,null,"an integrated card shares the PC's memory: there is no separate video memory to fit");
         GraphicsSettings gs;
         try { gs = GraphicsOf(home,g); } catch (InvalidDataException) { return Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); }
-        var asked = new Dictionary<string,object>();
-        foreach (var pair in r.Sets) {
-            var s = CliMatrix.Setting(pair.Key);
-            if (s == null) return Cli.Fail(Cli.Usage,null,"--set " + pair.Key + ": not a setting (see \"coroq-cli settings\")");
-            if (!s.Choices.Contains(pair.Value)) return Cli.Fail(Cli.Refused,"value_not_offered","--set " + s.Key + ": " + pair.Value + " is not one of its values (" + String.Join(", ",s.Choices) + ")");
-            GameMenu.Choose(gs,s,pair.Value);
-            asked[s.Key] = pair.Value;
-        }
+        int code;
+        var asked = CliSettings.Read(r.Sets,"--set ",out code);
+        if (asked == null) return code;
+        CliSettings.Apply(gs,asked);
         var card = CardFor(gs,gpu,g,prefs);
         if (card == null) return Cli.Fail(Cli.Refused,null,"the card has less than 2 GB of video memory, or no output size is known");
         var fit = VramFit.Measure(card,VramFit.Choice.Of(gs,gpu));

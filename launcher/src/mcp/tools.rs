@@ -180,8 +180,8 @@ fn schema_of(kind: Kind, about: &str) -> Value {
         Kind::Int(a, b) => json!({"type": "integer", "minimum": a, "maximum": b}),
         Kind::Bool => json!({"type": "boolean"}),
         Kind::Enum(values) => json!({"type": "string", "enum": values}),
-        Kind::Settings => json!({"type": "object", "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"}}),
-        Kind::Pairs => json!({"type": "object", "minProperties": 1, "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"}}),
+        Kind::Settings => json!({"type": "object", "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_.]{0,63}$"}}),
+        Kind::Pairs => json!({"type": "object", "minProperties": 1, "maxProperties": 32, "additionalProperties": {"type": "string", "maxLength": 64}, "propertyNames": {"pattern": "^[a-z][a-z0-9_.]{0,63}$"}}),
         Kind::Bindings => json!({"type": "object"}),
         Kind::Factors => json!({"type": "object", "maxProperties": 8, "propertyNames": {"pattern": "^[a-z][a-z0-9_]{0,63}$"},
             "additionalProperties": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"type": "string", "maxLength": 64}}}),
@@ -228,7 +228,7 @@ pub fn describe(t: &Tool, version: &str) -> Value {
 }
 
 fn key_ok(k: &str) -> bool {
-    !k.is_empty() && k.len() <= 64 && k.as_bytes()[0].is_ascii_lowercase() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    !k.is_empty() && k.len() <= 64 && k.as_bytes()[0].is_ascii_lowercase() && k.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.')
 }
 fn word_ok(v: &str) -> bool {
     !v.is_empty() && v.len() <= 64 && !v.chars().any(|c| c.is_control() || c == ';' || c == '=' || c == ',')

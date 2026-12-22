@@ -8,7 +8,7 @@ using System.IO;
 using System.Linq;
 
 namespace Coroq {
-internal static class AgentsMcpChecks {
+internal static partial class AgentsMcpChecks {
     const string Owner = "fedcba9876543210fedcba9876543210";
     static string suite;
     static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException(suite + ": " + what); }
@@ -53,6 +53,7 @@ internal static class AgentsMcpChecks {
                 case "cliFamilies": Families(root,home); break;
                 case "cliMoreReads": Reads(root,home); break;
                 case "cliMoreChanges": Changes(root,home); break;
+                case "cliSettings": EverySetting(root,home); break;
                 default: Format(root,home); break;
             }
         } finally {
@@ -73,6 +74,7 @@ internal static class AgentsMcpChecks {
             case "cliFamilies": return "every new command classed once (read, change, job; its family), a family turned off refused with permission_off before any question, reads asked when the player wants it, the consent time the player's";
             case "cliMoreReads": return "live, recommend, vram, doctor, crash, logs, saves, mods, shaders, controls, version and open answer headlessly with closed events, paths masked, refusals named";
             case "cliMoreChanges": return "settings set and reset, recommend --apply, saves snapshot and restore, mods, shaders clear, controls import and stop-game ask first, do nothing when refused or changed after the question, and keep a backup";
+            case "cliSettings": return "every setting and every value written as the window writes it, read back and shown, whatever the game's menu wrote; the reset, a game that runs, the profiles";
             default: return "--format table and csv, --quiet, help per command, the new options refused where they do not belong, the schema and the error codes list the new reasons";
         }
     }

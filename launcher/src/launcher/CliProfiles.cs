@@ -41,7 +41,6 @@ internal static class CliProfiles {
         string said = new Locale("en","en").T(key,about).TrimEnd('.');
         return Char.ToLowerInvariant(said[0]) + said.Substring(1);
     }
-    static string Values(MenuSetting s) { return " is not one of its values (" + String.Join(", ",s.Choices) + ")"; }
     internal static string Unusable(string home,string name) {
         foreach (string file in Confined.Entries(home,Folder(home),"*.json",false)) {
             string why;
@@ -101,8 +100,10 @@ internal static class CliProfiles {
     static string Fail(out int code,int c,string reason,string message) { code = Cli.Fail(c,reason,message); return null; }
     static Dictionary<string,object> Wanted(Cli.Request r,string home,string text,Dictionary<string,object> changes) {
         var doc = new Dictionary<string,object>();
-        if (r.From == null) foreach (var s in r.Sets) doc[s.Key] = s.Value;
-        else {
+        if (r.From == null) {
+            foreach (var s in r.Sets) doc[s.Key] = s.Value;
+            return Keyed(home,doc,changes);
+        } else {
             try { doc = Files.Json.Deserialize<Dictionary<string,object>>(text); } catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; doc = null; }
             if (doc == null) throw new ArgumentException("not a JSON object");
             if (object.Equals(doc.Get("format"),Presets.Format)) return Presets.Import(text).Settings;
@@ -152,45 +153,45 @@ internal static class CliProfiles {
             {"origin","agent"}, {"changes",changes.Count > 0 ? changes : null}, {"status",same != null ? "replaced" : "saved"} },"Saved " + name + ": " + Files.Json.Serialize(settings));
         return Cli.Ok;
     }
+    static bool ByKeys(Dictionary<string,object> doc) {
+        return doc.Keys.Any(k => CliMatrix.Setting(k) != null || ProductNames.IsVariable(k)) || Presets.Refused(doc).HasValue && doc.Keys.Any(k => CliSettings.Find(k) != null);
+    }
     static readonly Dictionary<string,string[]> Writes = new Dictionary<string,string[]> {
-        {"upscaler",new[]{"upscaler"}}, {"upscaler_mode",new[]{"dlss_mode"}}, {"render_scale",new[]{"render_scale"}}, {"upscaler_sharpening",new[]{"sharpen"}},
+        {"frame_rate",new[]{"frame_rate_cap",MenuMap.TitlePrefix + "frame_rate"}}, {"upscaler",new[]{"upscaler"}}, {"upscaler_mode",new[]{"dlss_mode"}}, {"render_scale",new[]{"render_scale"}}, {"upscaler_sharpening",new[]{"sharpen"}},
         {"frame_generation",new[]{"frame_generation","frame_generation_multiplier"}}, {"frame_generator",new[]{"frame_generator"}}, {"reflex",new[]{"reflex"}},
         {"texture_detail",new[]{"texture_detail"}}, {"draw_distance",new[]{"draw_distance"}}, {"crowd_density",new[]{"crowd_density"}}, {"traffic_density",new[]{"traffic_density"}} };
     internal static Dictionary<string,object> FromKeys(string home,Dictionary<string,object> doc,Dictionary<string,object> changes) {
         if (doc.Count == 0) throw new ArgumentException("no setting given");
-        bool menu = doc.Keys.Any(k => CliMatrix.Setting(k) != null);
-        if (!menu) {
-            var refused = Presets.Refused(doc);
-            if (refused.HasValue) throw new ArgumentException(Words(refused.Value.Key,refused.Value.Value));
-            return doc;
+        if (ByKeys(doc)) return Keyed(home,GraphicsSettings.Flat(doc),changes);
+        var refused = Presets.Refused(doc);
+        if (refused.HasValue) throw new ArgumentException(Words(refused.Value.Key,refused.Value.Value));
+        return doc;
+    }
+    static Dictionary<string,object> Keyed(string home,Dictionary<string,object> doc,Dictionary<string,object> changes) {
+        var taken = new Dictionary<string,string>();
+        foreach (var p in doc) {
+            string reason, why = CliSettings.Take(taken,p.Key,CliSettings.Said(p.Value),out reason);
+            if (why != null) throw new ArgumentException((reason == "forbidden_variable" ? "forbidden: " : "") + why);
+        }
+        foreach (var p in taken) {
+            if (CliSettings.Find(p.Key).AtRest(p.Value)) throw new ArgumentException(p.Key + ": a profile holds values, leave the setting out for its default");
+            if (!Presets.Portable(CliSettings.Find(p.Key).Path)) throw new ArgumentException(p.Key + ": this PC's own, never in a profile");
+            changes[p.Key] = p.Value;
         }
         var g = GraphicsSettings.Defaults();
-        foreach (var p in doc) {
-            if (ProductNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase))
-                throw new ArgumentException("forbidden: " + p.Key + " is an engine variable, never in a profile");
-            var s = CliMatrix.Setting(p.Key);
-            string v = Convert.ToString(p.Value,CultureInfo.InvariantCulture);
-            if (s == null) throw new ArgumentException(p.Key + ": not a setting (see \"coroq-cli settings\")");
-            if (!s.Choices.Contains(v)) throw new ArgumentException(s.Key + ": " + v + Values(s));
-            GameMenu.Choose(g,s,v);
-            changes[s.Key] = v;
-        }
+        CliSettings.Apply(g,taken);
         using (var temp = new Confined.Scratch(home)) {
             g.Save(temp.Path,"cli");
-            var raw = Files.Json.Deserialize<Dictionary<string,object>>(Confined.ReadText(home,GraphicsSettings.PathIn(temp.Path),Confined.MostSettings));
+            var raw = GraphicsSettings.Flat(Files.Json.Deserialize<Dictionary<string,object>>(Confined.ReadText(home,GraphicsSettings.PathIn(temp.Path),Confined.MostSettings)));
             var kept = new Dictionary<string,object>();
-            foreach (var key in changes.Keys) {
-                var s = GameMenu.Find(key);
+            foreach (string key in taken.Keys) {
                 string[] fields;
-                if (Writes.TryGetValue(s.Key,out fields)) { foreach (var f in fields) if (raw.ContainsKey(f)) kept[f] = raw[f]; continue; }
-                var title = raw.Get("title_settings") as Dictionary<string,object>;
-                if (title != null && title.ContainsKey(s.Key)) {
-                    var t = kept.Get("title_settings") as Dictionary<string,object> ?? new Dictionary<string,object>();
-                    t[s.Key] = title[s.Key]; kept["title_settings"] = t;
-                }
+                if (!Writes.TryGetValue(key,out fields)) fields = new[]{CliSettings.Find(key).Path};
+                foreach (string f in fields) if (raw.ContainsKey(f)) kept[f] = raw[f];
             }
+            if (taken.ContainsKey("display.aspect") && !kept.ContainsKey("display.shape") && raw.Get("display.shape") != null) kept["display.shape"] = raw["display.shape"];
             if (kept.ContainsKey("frame_generation") && raw.ContainsKey("reflex") && !kept.ContainsKey("reflex") && (raw["frame_generation"] as string) != "off") kept["reflex"] = raw["reflex"];
-            return kept;
+            return GraphicsSettings.Nested(kept);
         }
     }
 
@@ -207,16 +208,14 @@ internal static class CliProfiles {
         if (!gs.Exists && !r.Agent) { var shared = GraphicsSettings.FromText(Confined.ReadRootFile(home,GraphicsSettings.FileName,Confined.MostSettings)); if (shared.Exists) gs = shared; }
         var values = new Dictionary<string,object>();
         var imposed = new List<object>();
-        foreach (var s in GameMenu.Settings) {
-            string v;
-            try { v = GameMenu.Chosen(gs,s); } catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; v = null; }
-            values[s.Key] = v ?? "default";
-            string env = s.Env != null ? Environment.GetEnvironmentVariable(s.Env) : null;
-            if (!String.IsNullOrEmpty(env)) imposed.Add(new Dictionary<string,object> { {"key",s.Key}, {"variable",s.Env}, {"value",GameMenu.Imposed(s,env)} });
+        foreach (var s in CliSettings.All) {
+            values[s.Key] = CliSettings.Chosen(gs,s) ?? CliSettings.Rest;
+            string env = CliSettings.Imposed(s);
+            if (env != null) imposed.Add(new Dictionary<string,object> { {"key",s.Key}, {"variable",s.Env}, {"value",env.Length == 0 ? null : env} });
         }
         var said = new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","settings"}, {"game",g.Title}, {"file",AgentStore.Masked(home,path)}, {"settings",values},
             {"refused",gs.Refused.Cast<object>().ToList()}, {"imposed",imposed}, {"exists",gs.Exists} };
-        Cli.Say("result",said,g.Title + ": " + String.Join(", ",values.Where(p => (string)p.Value != "default").Select(p => p.Key + "=" + p.Value))
+        Cli.Say("result",said,g.Title + ": " + String.Join(", ",CliSettings.All.Where(s => !s.AtRest((string)values[s.Key]) && (s.Menu != null || (string)values[s.Key] != s.Default)).Select(s => s.Key + "=" + values[s.Key]))
             + (gs.Refused.Count > 0 ? Environment.NewLine + "refused (read at their defaults): " + String.Join(", ",gs.Refused.ToArray()) : "")
             + (imposed.Count > 0 ? Environment.NewLine + "imposed by a variable: " + String.Join(", ",imposed.Cast<Dictionary<string,object>>().Select(i => i["key"] + " (" + i["variable"] + ")")) : ""));
         return Cli.Ok;
@@ -241,19 +240,16 @@ internal static class CliProfiles {
                 keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",!one.HasValue}, {"reason",one.HasValue ? one.Value.Key : null}, {"why",one.HasValue ? Words(one.Value.Key,one.Value.Value) : null} });
             }
             if (why != null && keys.Cast<Dictionary<string,object>>().All(k => (bool)k["ok"])) keys.Add(new Dictionary<string,object> { {"key","(file)"}, {"ok",false}, {"reason",why} });
-        } else if (doc.Keys.Any(k => CliMatrix.Setting(k) != null || ProductNames.IsVariable(k))) {
+        } else if (ByKeys(doc)) {
             kind = "settings";
             var values = new Dictionary<string,string>();
-            foreach (var p in doc) {
-                string v = Convert.ToString(p.Value,CultureInfo.InvariantCulture), reason = null, why = null;
-                var s = CliMatrix.Setting(p.Key);
-                if (ProductNames.IsVariable(p.Key) || p.Key.StartsWith("BENCHMARK_",StringComparison.OrdinalIgnoreCase)) { reason = "forbidden_variable"; why = "an engine variable"; }
-                else if (s == null) why = "not a setting";
-                else if (!s.Choices.Contains(v)) { reason = "value_not_offered"; why = v + Values(s); }
-                else values[s.Key] = v;
+            foreach (var p in GraphicsSettings.Flat(doc)) {
+                string reason, why = CliSettings.Take(values,p.Key,CliSettings.Said(p.Value),out reason);
                 keys.Add(new Dictionary<string,object> { {"key",p.Key}, {"ok",why == null}, {"reason",reason}, {"why",why} });
             }
-            string broken = CliMatrix.Broken(values,values.Keys.ToList());
+            var g = GraphicsSettings.Defaults();
+            CliSettings.Apply(g,values);
+            string broken = CliSettings.Broken(g,values);
             if (broken != null) constraints.Add(broken);
         } else {
             kind = "graphics";

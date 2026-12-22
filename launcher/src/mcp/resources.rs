@@ -103,7 +103,11 @@ pub fn read(s: &mut Server, params: &Value) -> Result<Value, (i64, String)> {
             let mut md = String::from("# Coroq settings\n\n| Key | Values | Applies | Variable | Requires |\n| --- | --- | --- | --- | --- |\n");
             for v in o.all("setting") {
                 let choices: Vec<String> = v["choices"].as_array().map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect()).unwrap_or_default();
-                let shown = if choices.len() > 12 { format!("{} … {}", choices[..3].join(", "), choices.last().cloned().unwrap_or_default()) } else { choices.join(", ") };
+                let shown = match v["range"].as_array().map(Vec::as_slice) {
+                    Some([least, most]) => format!("{least} to {most}"),
+                    _ if choices.len() > 12 => format!("{} … {}", choices[..3].join(", "), choices.last().cloned().unwrap_or_default()),
+                    _ => choices.join(", "),
+                };
                 let requires: Vec<String> = v["requires"].as_array().map(|a| a.iter().map(|r| format!("{} ({})", r["needs"].as_str().unwrap_or(""), r["why"].as_str().unwrap_or(""))).collect()).unwrap_or_default();
                 md.push_str(&format!("| `{}` | {} | {} | {} | {} |\n", v["key"].as_str().unwrap_or(""), shown, v["applies"].as_str().unwrap_or(""), v["variable"].as_str().unwrap_or("—"), requires.join("; ")));
             }
