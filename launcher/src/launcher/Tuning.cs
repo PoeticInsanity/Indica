@@ -55,7 +55,7 @@ internal sealed class Tuning {
     internal static Tuning For(Hardware h,bool fsr,bool xess = false) {
         var g = h == null ? null : h.Preferred;
         if (g == null || g.vram <= 0) return null;
-        long vram = g.VideoGiB, ram = h.ram.HasValue ? Hardware.GiB(h.ram.Value) : 0;
+        long vram = g.VideoGiB, ram = h.Memory.HasValue ? Hardware.GiB(h.Memory.Value) : 0;
         if (ram == 0) return null;
         var t = new Tuning();
         t.VideoGiB = vram; t.RamGiB = ram;
@@ -146,7 +146,7 @@ internal sealed class Tuning {
         var t = For(h,false);
         if (t == null) return 0;
         long memory = t.NoRebar ? Lower(t.VideoGiB) : t.VideoGiB;
-        return Stream(console == "series-x" || console == "series-s" ? console : t.Console,memory,Hardware.GiB(h.ram.Value));
+        return Stream(console == "series-x" || console == "series-s" ? console : t.Console,memory,t.RamGiB);
     }
     internal static int Floored(int budget,string console) {
         return console == "series-s" && budget > 0 && budget < SeriesSFloor ? SeriesSFloor : budget;

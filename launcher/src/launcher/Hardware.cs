@@ -78,11 +78,21 @@ internal sealed class Hardware {
     public int physical { get; set; }
     public int logical { get; set; }
     public long? ram { get; set; }
+    public long? installed_ram { get; set; }
     public long? available_ram { get; set; }
     public string Cpu { get; set; }
     public string Build { get; set; }
     public string Release { get; set; }
     internal static bool Enabled { get { return Product.Enabled("COROQ_LAUNCHER_HARDWARE") && !Product.TestHeadless; } }
+
+    internal const string InstalledMemory = "COROQ_INSTALLED_MEMORY";
+    internal const long ReservedMost = 3L << 30;
+    internal long? Memory {
+        get {
+            bool told = ram.HasValue && installed_ram.HasValue && Product.Enabled(InstalledMemory);
+            return told && installed_ram.Value >= ram.Value && installed_ram.Value - ram.Value <= ReservedMost ? installed_ram : ram;
+        }
+    }
 
     internal static Hardware Cached(string home) {
         try {

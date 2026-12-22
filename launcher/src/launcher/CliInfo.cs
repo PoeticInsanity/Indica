@@ -70,6 +70,7 @@ internal static class CliInfo {
         long ram, limit;
         bool known = Coroq.HardwareProbe.CommitLimit(out ram,out limit);
         var memory = new Dictionary<string,object> { {"total_mb",hw != null && hw.ram.HasValue ? (object)(hw.ram.Value >> 20) : known ? (object)(ram >> 20) : null},
+            {"installed_mb",hw != null && hw.installed_ram.HasValue ? (object)(hw.installed_ram.Value >> 20) : null},
             {"available_mb",AvailableMb()}, {"commit_limit_mb",known ? (object)(limit >> 20) : null}, {"pagefile_mb",known && limit > ram ? (object)((limit - ram) >> 20) : null} };
         string cpu = hw != null ? hw.Cpu : null;
         var power = AgentPolicy.PowerNow();
@@ -101,7 +102,7 @@ internal static class CliInfo {
         var text = new List<string>();
         foreach (Dictionary<string,object> c in cards) text.Add("card: " + c["name"] + " (" + c["vendor"] + ", " + c["vram_mb"] + " MB, driver " + (c["driver"] ?? "?") + ", ReBAR " + Word(c["rebar"]) + ")");
         text.Add("processor: " + (cpu ?? "?") + (hw != null ? " (" + hw.physical + " cores, " + hw.logical + " threads)" : ""));
-        text.Add("memory: " + (memory["total_mb"] ?? "?") + " MB, " + (memory["available_mb"] ?? "?") + " MB available");
+        text.Add("memory: " + (memory["total_mb"] ?? "?") + " MB" + (memory["installed_mb"] != null ? " of " + memory["installed_mb"] + " MB installed" : "") + ", " + (memory["available_mb"] ?? "?") + " MB available");
         text.Add("Windows: " + (hw != null ? hw.Build + " " + hw.Release : "?") + ", hardware scheduling " + Word(said["hags"]) + ", power plan " + (plan ?? "?") + ", power mode " + (mode ?? "?")
             + (power.OnBattery == true ? ", ON BATTERY" : ""));
         Cli.Say("config",said,String.Join(Environment.NewLine,text));

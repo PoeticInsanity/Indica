@@ -56,8 +56,8 @@ internal static class Requirements {
         var g = h == null ? null : h.Preferred;
         if (g == null || !g.Compatible) return null;
         if (g.uma == true) return "low";
-        if (g.uma == null || g.vram <= 0 || !h.ram.HasValue) return null;
-        long video = Hardware.GiB(g.vram), system = Hardware.GiB(h.ram.Value);
+        if (g.uma == null || g.vram <= 0 || !h.Memory.HasValue) return null;
+        long video = Hardware.GiB(g.vram), system = Hardware.GiB(h.Memory.Value);
         if (video >= 16 && system >= 32) return "high";
         if (video >= 12 && system >= 16) return "medium";
         return "low";
@@ -207,9 +207,10 @@ internal static class Requirements {
         }
         Mark(system,BrandMarks.OsBrand(product,BrandMarks.OnLinux),system.Value);
 
-        if (!h.ram.HasValue) Row(list,"ram","\uE964",l.T("checkRam"),unknown,CheckState.Unknown);
-        else Row(list,"ram","\uE964",l.T("checkRam"),size(h.ram.Value),Hardware.GiB(h.ram.Value) < RecommendedRamGiB ? CheckState.Warn : CheckState.Ok,
-            Hardware.GiB(h.ram.Value) < RecommendedRamGiB ? l.T("lowRam") : null);
+        long? memory = h.Memory;
+        if (!memory.HasValue) Row(list,"ram","\uE964",l.T("checkRam"),unknown,CheckState.Unknown);
+        else Row(list,"ram","\uE964",l.T("checkRam"),size(memory.Value),Hardware.GiB(memory.Value) < RecommendedRamGiB ? CheckState.Warn : CheckState.Ok,
+            Hardware.GiB(memory.Value) < RecommendedRamGiB ? l.T("lowRam") : null);
         string cpu = String.IsNullOrWhiteSpace(h.Cpu) ? unknown : h.Cpu.Trim();
         string cpuMaker = String.IsNullOrWhiteSpace(h.Cpu) ? null : BrandMarks.HardwareBrand(cpu), cpuShown = BrandMarks.Shown(cpu,cpuMaker);
         if (h.physical <= 0) Mark(Row(list,"cpu","\uE9F5",l.T("checkCpu"),cpu,CheckState.Unknown),cpuMaker,cpuShown);

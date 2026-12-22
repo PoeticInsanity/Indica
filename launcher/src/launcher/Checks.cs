@@ -611,6 +611,14 @@ internal static class Checks {
         machine.physical = 8; machine.logical = 16; machine.ram = (16L << 30) - (128L << 20);
         Check(Requirements.Verdict(checks()) == CheckState.Ok && Requirements.Tier(machine) == "medium");
         gpu.vram = 0; Check(Requirements.Tier(machine) == null); gpu.vram = 12L << 30;
+        machine.ram = (16L << 30) - (2355L << 20);
+        Check(state("ram") == CheckState.Warn && advice("ram") == locale.T("lowRam") && Requirements.Tier(machine) == "low");
+        machine.installed_ram = 16L << 30;
+        Check(state("ram") == CheckState.Ok && advice("ram") == null && Requirements.Tier(machine) == "medium"
+            && checks().Single(c => c.Key == "ram").Value == (16L << 30).ToString());
+        machine.installed_ram = null; machine.ram = (16L << 30) - (128L << 20);
+        var probed = new Hardware { physical = 1, logical = 1 }; HardwareProbe.Fill(probed);
+        Check(probed.ram > 0 && (!probed.installed_ram.HasValue || probed.installed_ram >= probed.ram) && probed.Memory >= probed.ram);
 
         gpu.driver_date = "2025-12-01"; Check(state("driver") == CheckState.Ok);
         gpu.driver_date = "2025-10-01"; Check(state("driver") == CheckState.Warn && advice("driver").Contains("2025"));

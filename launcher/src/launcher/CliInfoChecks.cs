@@ -105,13 +105,15 @@ internal static class CliInfoChecks {
         Func<string,IList> keysOf = e => (IList)events[e];
 
         try {
-            CliInfo.HardwareProbe = Hardware.Sample;
+            CliInfo.HardwareProbe = () => { var pc = Hardware.Sample(); pc.installed_ram = pc.ram; pc.ram -= 2652L << 20; return pc; };
             AgentPolicy.PowerProbe = () => new AgentPolicy.Power { Battery = false, OnBattery = false };
             PowerMode.Probe = () => PowerMode.BestEfficiency;
             int code;
             var docs = Said(() => CliInfo.Run(Parse("config","--json","--origin","agent"),home),out code);
             Need(code == Cli.Ok && docs[0]["event"] as string == "config" && docs[0].Keys.SequenceEqual(CliInfo.ConfigKeys),"config's keys (" + String.Join(",",docs[0].Keys) + ")");
             Need(((Dictionary<string,object>)docs[0]["power"])["mode"] as string == "best_power_efficiency","config's power mode");
+            var memory = (Dictionary<string,object>)docs[0]["memory"];
+            Need(Convert.ToInt64(memory["installed_mb"]) == 65536 && Convert.ToInt64(memory["total_mb"]) == 62884,"config's memory, installed and usable");
             var card = (Dictionary<string,object>)((ArrayList)docs[0]["cards"])[0];
             Need((string)card["name"] == "NVIDIA GeForce RTX 5080" && (bool)card["rebar"] && !card.ContainsKey("device"),"config's card, without its device id");
             var caps = (Dictionary<string,object>)((Dictionary<string,object>)((ArrayList)docs[0]["games"])[0])["capabilities"];

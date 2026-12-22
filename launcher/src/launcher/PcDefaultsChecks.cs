@@ -13,6 +13,10 @@ internal static class PcDefaultsChecks {
             root11 = true, upload_heap = rebar, dxr = 11, probed = true, cpu_visible = rebar ? vram * G : 256L << 20, driver = driver };
         return new Hardware { gpus = new[]{ gpu }, physical = 8, logical = 16, ram = ram * G, available_ram = ram * G / 2, Build = "26100" };
     }
+    static Hardware Reserving(Hardware h,long mib) {
+        h.installed_ram = h.ram; h.ram -= mib << 20;
+        return h;
+    }
     static Tuning At(Hardware h,int width,int height,bool xess = true) {
         var t = Tuning.For(h,true,xess);
         if (t != null) t.FitOutput(width,height);
@@ -126,6 +130,23 @@ internal static class PcDefaultsChecks {
         var storedX = new Preferences { onboarded = true, console = "series-x" }; storedX.TakeStream(5000);
         rule("R9",Tuning.Settle(storedX,ram16).Count == 0 && storedX.streamBudget == 5000 && Tuning.StreamFor(ram16,"series-x") == 5000
             && Tuning.StreamFor(ram16,"series-s") == 0,"a stored Series X on 12 GB and 16 GB of memory: 5000 MB kept");
+
+        Func<long,Hardware> shared = mib => Reserving(Pc("NVIDIA GeForce RTX 4060 Laptop GPU",0x10de,8,16),mib);
+        Func<long,Hardware> desktop = mib => Reserving(Pc("NVIDIA GeForce RTX 5080",0x10de,16,32),mib);
+        foreach (long mib in new long[]{ 330, 820, 2355, 3072 })
+            rule("R10",Said(At(shared(mib),1920,1080)) == Said(laptop4060) && laptop4060.StreamBudget == 0
+                && Said(At(desktop(mib),3840,2160)) == Said(rtx5080),"16 and 32 GB with " + mib + " MB kept by the graphics of the processor: "
+                + Said(At(shared(mib),1920,1080)) + " / " + Said(At(desktop(mib),3840,2160)));
+        var half = At(desktop(8192),3840,2160);
+        rule("R10",half.Console == "series-s" && half.ConsoleBy == "ram","32 GB with 8 GB kept is a PC of 24 GB: " + Said(half));
+        var untold = shared(2355); untold.installed_ram = null;
+        rule("R10",Tuning.For(untold,true).StreamBudget == Tuning.SeriesSFloor,"the memory installed not told: the usable one, as before");
+        var asBefore = shared(2355);
+        Environment.SetEnvironmentVariable(Hardware.InstalledMemory,"0");
+        try { rule("R10",Tuning.For(asBefore,true).StreamBudget == Tuning.SeriesSFloor,Hardware.InstalledMemory + "=0: the usable memory, as before"); }
+        finally { Environment.SetEnvironmentVariable(Hardware.InstalledMemory,null); }
+        var lowered = new Preferences { onboarded = true, console = "series-s" }; lowered.TakeStream(Tuning.SeriesSFloor);
+        rule("R10",Tuning.Settle(lowered,shared(2355)).Count == 1 && lowered.streamBudget == 0,"a budget the table lowered on such a laptop: the game's own again");
 
         if (failed.Count > 0) throw new InvalidOperationException("pcDefaults: " + failed.Count + " failed: " + String.Join(" | ",failed));
         Console.WriteLine("pcDefaults: Series S with 16 GB of memory and on RTX 20, laptops, Arc and RX 9000; "

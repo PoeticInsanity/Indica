@@ -183,7 +183,7 @@ internal static class CliExtras {
         var gpu = hw == null ? null : hw.Preferred;
         if (Optimizer.ReasonOf(c,hw) == "rebar") return l.T("optReasonRebar");
         if (c.Reason == "vram" && gpu != null && gpu.vram > 0) return l.T("optReasonVram",Hardware.GiB(gpu.vram));
-        if (c.Reason == "ram" && hw != null && hw.ram.HasValue && hw.ram.Value > 0) return l.T("optReasonRam",Hardware.GiB(hw.ram.Value));
+        if (c.Reason == "ram" && hw != null && hw.Memory.HasValue && hw.Memory.Value > 0) return l.T("optReasonRam",Hardware.GiB(hw.Memory.Value));
         if (c.Reason == "nvidia") return l.T("optReasonNvidia");
         if (c.Reason == "family" && c.Family != null) return l.T("optReasonFamily",c.Family);
         if (c.Reason == "laptop") return l.T("optReasonLaptop");

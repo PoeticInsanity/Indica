@@ -208,6 +208,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in the checks of this PC. The check was there, but it asked Windows for something else than that rate, so it never
   showed. The offer to fit a picture larger than the screen now goes by the screen's own size, even when Windows' desktop
   is set larger, and `coroq-cli config` gives that size.
+- **Launcher:** A PC counts by the memory installed in it. The graphics of a processor keeps 0.5 to 2 GB of it from
+  Windows, and the launcher took what was left for the size of the PC: a laptop of 16 GB was told to get 16 GB and its
+  streaming memory was cut to 3,500 MB, and a desktop of 32 GB with a card of 12 GB or more was given Series S for want
+  of memory. The streaming memory comes back by itself where the player never chose it. When more than 3 GB are kept, what
+  Windows can use still counts (`COROQ_INSTALLED_MEMORY=0`: always, as before).
 - **Picture:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by default), a part
   could draw with the draw mode, the light constants and the constants that follow the clock its thread had kept from
   another phase, the scene of the mirrors among them. Each part now starts with those of the whole phase

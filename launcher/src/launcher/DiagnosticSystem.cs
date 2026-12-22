@@ -65,7 +65,7 @@ internal static class DiagnosticSystem {
         var product = Int32.TryParse(h.Build,out build) && build >= 22000 ? "Windows 11" : Show(Hardware.ReadName(os,"ProductName"));
         s.AppendLine("Windows: " + product + " " + Show(Hardware.ReadName(os,"DisplayVersion")) + " | build: " + Show(h.Build) + "." + Show(Hardware.ReadName(os,"UBR")));
         s.AppendLine("CPU: " + Show(h.Cpu) + " | physical cores: " + h.physical + " | logical cores: " + h.logical);
-        s.AppendLine("RAM total bytes: " + Show(h.ram) + " | available bytes: " + Show(h.available_ram));
+        s.AppendLine("RAM total bytes: " + Show(h.ram) + " | installed bytes: " + Show(h.installed_ram) + " | available bytes: " + Show(h.available_ram));
         if (h.gpus == null || h.gpus.Length == 0) s.AppendLine("GPU: unknown");
         foreach (var g in h.gpus ?? new Gpu[0]) {
             s.AppendLine("GPU: " + g.VendorName + " | " + Show(g.name) + " | dedicated VRAM bytes: " + g.vram);
