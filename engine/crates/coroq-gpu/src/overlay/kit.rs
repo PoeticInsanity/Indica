@@ -108,52 +108,9 @@ pub(super) fn focus_ring(out: &mut DrawList, r: Rect, radius: f32, s: f32) {
     out.ring(r, radius, (WIDTH * s).max(1.5).round(), (OFFSET * s).round(), ink(pal().focus, 1.0));
 }
 
-pub(super) fn progress(out: &mut DrawList, r: Rect, from: f32, to: f32) {
-    let p = pal();
-    let radius = radius::bar(r.h);
-    out.round(r, radius, ink(p.edge_strong, 1.0));
-    let (from, to) = (from.clamp(0.0, 1.0), to.clamp(0.0, 1.0));
-    if to <= from {
-        return;
-    }
-    let [(a, _), (b, _)] = tokens::gradient::progress::STOPS;
-    let (a, b) = if super::design::light() { (p.copper, p.accent_line) } else { (a, b) };
-    let x0 = (r.x + r.w * from).round();
-    let x1 = (r.x + r.w * to).round().max(x0 + r.h);
-    let (left, right) = (mix(a, b, from), mix(a, b, to));
-    out.round_shade(Rect::new(x0, r.y, x1 - x0, r.h), radius, [left, right, left, right]);
-}
-
 pub(super) fn mix(a: Tone, b: Tone, t: f32) -> Rgba {
     let t = t.clamp(0.0, 1.0);
     let ch = |v: u32, k: u32| ((v >> k) & 0xff) as f32;
     let one = |k: u32| (ch(a.rgb, k) + (ch(b.rgb, k) - ch(a.rgb, k)) * t).round() as u32;
     Rgba::hex((one(16) << 16) | (one(8) << 8) | one(0), a.alpha + (b.alpha - a.alpha) * t)
-}
-
-pub(super) fn sentence_width(font: &Font, style: Style, template: &str, number: &str) -> f32 {
-    let (before, after) = template.split_once("{0}").unwrap_or((template, ""));
-    let gap = if template.contains("{0}") { font.measure(Style::Mono, number, 0.0) } else { 0.0 };
-    font.measure(style, before, 0.0) + gap + font.measure(style, after, 0.0)
-}
-
-pub(super) fn sentence(
-    out: &mut DrawList,
-    font: &Font,
-    style: Style,
-    x: f32,
-    base: f32,
-    template: &str,
-    number: &str,
-    color: Rgba,
-    number_color: Rgba,
-) -> f32 {
-    match template.split_once("{0}") {
-        Some((before, after)) => {
-            let e = out.text(font, style, x, base, before, color, 0.0);
-            let e = out.text(font, Style::Mono, e, base, number, number_color, 0.0);
-            out.text(font, style, e, base, after, color, 0.0)
-        }
-        None => out.text(font, style, x, base, template, color, 0.0),
-    }
 }

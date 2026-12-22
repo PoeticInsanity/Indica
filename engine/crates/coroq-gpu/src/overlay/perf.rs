@@ -18,10 +18,6 @@ pub fn unified_metrics() -> bool {
     *ON
 }
 
-pub fn panel_rates() -> Option<String> {
-    None
-}
-
 static ADVANCED: AtomicBool = AtomicBool::new(false);
 static HIDDEN: AtomicU8 = AtomicU8::new(0);
 

@@ -12,36 +12,30 @@ pub use chinese::{chinese_available, chinese_family};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
-    Small = 0,
-    Caps = 1,
-    Body = 2,
-    Strong = 3,
-    Big = 4,
-    Title = 5,
-    Mono = 6,
-    Pixel = 7,
-    Figure = 8,
-    Logo = 9,
-    Brand = 10,
-    Hero = 11,
-    HeroWide = 12,
-    HeroBand = 13,
-    HeroMenu = 14,
-    Second = 15,
-    SecondWide = 16,
-    Value = 17,
-    Row = 18,
-    Count = 19,
-    Detail = 20,
-    Label = 21,
-    Fine = 22,
-    Step = 23,
-    Page = 24,
-    Nav = 25,
-    Head = 26,
-    Text = 27,
-    Note = 28,
-    Word = 29,
+    Caps = 0,
+    Body = 1,
+    Strong = 2,
+    Title = 3,
+    Mono = 4,
+    Hero = 5,
+    HeroWide = 6,
+    HeroBand = 7,
+    HeroMenu = 8,
+    Second = 9,
+    SecondWide = 10,
+    Value = 11,
+    Row = 12,
+    Count = 13,
+    Detail = 14,
+    Label = 15,
+    Fine = 16,
+    Step = 17,
+    Page = 18,
+    Nav = 19,
+    Head = 20,
+    Text = 21,
+    Note = 22,
+    Word = 23,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,18 +77,12 @@ enum Family {
     Logo,
 }
 
-const STYLES: [(f32, i32, Family); 30] = [
-    (size::CAPTION, 500, Family::Text),
+const STYLES: [(f32, i32, Family); 24] = [
     (size::TAG, 500, Family::Mono),
     (size::DETAIL, 500, Family::Text),
     (size::DETAIL, 600, Family::Text),
-    (size::PAGE_TITLE, 500, Family::Mono),
     (size::CARD_TITLE, 700, Family::Title),
     (size::LABEL, 500, Family::Mono),
-    (size::LABEL, 600, Family::Mono),
-    (size::DIALOG_TITLE, 500, Family::Mono),
-    (size::CARD_TITLE, 800, Family::Logo),
-    (size::DETAIL, 800, Family::Logo),
     (62.0, 700, Family::Title),
     (84.0, 700, Family::Title),
     (36.0, 700, Family::Title),
@@ -122,7 +110,7 @@ const WORD_SPACE: f32 = 0.27;
 
 const COLOUR_WIDTH: u32 = 512;
 
-const MARKS: [f32; 4] = [14.0, 28.0, 56.0, 17.0];
+const MARKS: [f32; 3] = [14.0, 28.0, 17.0];
 
 const COPPER_FROM: f32 = 24.0;
 
@@ -130,8 +118,7 @@ const COPPER_FROM: f32 = 24.0;
 pub(crate) enum Mark {
     Small = 0,
     Rail = 1,
-    Large = 2,
-    Corner = 3,
+    Corner = 2,
 }
 
 const EXTRA: [char; 42] = [
@@ -355,8 +342,7 @@ fn wanted(style: usize, slot: usize) -> bool {
     if among(&[Style::Value, Style::Row, Style::Count, Style::Detail]) {
         return slot < SLOTS;
     }
-    let figures_only = among(&[Style::Pixel, Style::Big, Style::Figure, Style::Logo, Style::Brand, Style::Word]);
-    !figures_only || slot < 95 || (slot < SLOTS && matches!(char_of(slot), '\u{2013}' | '\u{2014}'))
+    !among(&[Style::Word]) || slot < 95
 }
 
 struct Loaded {
