@@ -468,7 +468,8 @@ mod tests {
     use windows::Win32::Graphics::Dxgi::*;
     use windows::core::Interface;
 
-    use super::super::{BLOCK, HOW_AHEAD, HOW_MADE, coroq_d3d12ma_create, coroq_d3d12ma_texture};
+    use super::super::refused::{Free, free_in};
+    use super::super::{BLOCK, HOW_AHEAD, HOW_MADE, coroq_d3d12ma_create, coroq_d3d12ma_on_create, coroq_d3d12ma_texture};
     use super::*;
 
     struct Rig {
@@ -546,6 +547,39 @@ mod tests {
 
     fn full(_: u64) -> Option<()> {
         None
+    }
+
+    #[test]
+    fn the_free_room_of_a_pool_is_what_its_pieces_and_its_spare_heap_leave() {
+        let rig = Rig::new();
+        assert_eq!([0, 3, 4, 9].map(|at| free_in(&rig.allocator, at)), [Free::Bytes(0), Free::NoPool, Free::NoPool, Free::NoPool]);
+        let (all, _) = rig.quarters(5);
+        assert_eq!(free_in(&rig.allocator, 0), Free::Bytes(3 * (BLOCK / 4)));
+        assert_eq!(make(&rig.allocator, 0), Some(true));
+        assert_eq!(free_in(&rig.allocator, 0), Free::Bytes(3 * (BLOCK / 4) + BLOCK), "a spare heap is room");
+        drop(all);
+    }
+
+    #[test]
+    fn a_pool_whose_heap_is_being_made_is_busy_and_never_waited_for() {
+        static HEAPS: std::sync::atomic::AtomicPtr<std::ffi::c_void> =
+            std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+        static BUSY: AtomicU64 = AtomicU64::new(0);
+        extern "C" fn made(_: u32, _: u64) {
+            let heaps = HEAPS.load(Relaxed);
+            if !heaps.is_null() && free_in(&Allocator(heaps), 0) == Free::Busy {
+                BUSY.fetch_add(1, Relaxed);
+            }
+        }
+        let rig = Rig::new();
+        HEAPS.store(rig.allocator.0, Relaxed);
+        unsafe { coroq_d3d12ma_on_create(Some(made)) };
+        let (all, _) = rig.quarters(1);
+        unsafe { coroq_d3d12ma_on_create(None) };
+        HEAPS.store(std::ptr::null_mut(), Relaxed);
+        assert!(BUSY.load(Relaxed) >= 1);
+        assert_eq!(free_in(&rig.allocator, 0), Free::Bytes(3 * (BLOCK / 4)));
+        drop(all);
     }
 
     #[test]

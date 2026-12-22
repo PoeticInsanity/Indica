@@ -449,6 +449,8 @@ public:
 
     void SetCoroqEmptyBlocksWait(bool wait);
 
+    bool TryGetCoroqStatistics(Statistics* pStats);
+
     void GetStatistics(Statistics* pStats);
 
     void CalculateStatistics(DetailedStatistics* pStats);

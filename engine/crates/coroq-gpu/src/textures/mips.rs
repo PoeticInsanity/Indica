@@ -14,6 +14,7 @@ use crate::textures::volume;
 
 mod kept_limit;
 mod late;
+mod live_first;
 mod publication;
 pub use late::{init_stream_diagnostics, stream_diagnostics_enabled};
 #[path = "mips/timing.rs"]
@@ -1849,6 +1850,7 @@ struct Store {
     emptied_at: Option<std::time::Instant>,
     spared: Option<(u64, u64)>,
     cold_frame: Option<u64>,
+    live: live_first::Room,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1914,6 +1916,7 @@ impl Store {
             self.kept_bytes = self.kept_bytes.saturating_sub(s.bytes);
             add(FROM_KEPT, 1);
             returns::found();
+            live_first::returned_after(s.kept_at.elapsed());
             s.returns = s.returns.saturating_add(1);
             s.chance = returns::enabled();
             if let Some(made) = s.hosted.made() {
@@ -2038,7 +2041,6 @@ impl Store {
             return;
         };
         self.say_sparse_heaps();
-        let going: u64 = self.going.iter().map(|g| g.2).sum();
         if crate::memory::card_budget::pressure::making_room() {
             while self.drop_oldest(frame).is_some() {}
             return;
@@ -2051,6 +2053,8 @@ impl Store {
             crate::memory::commit::margin::kept_given_way(dropped);
             return;
         }
+        self.live_first(frame, &f);
+        let going: u64 = self.going.iter().map(|g| g.2).sum();
         let k = if crate::textures::heap::tracked() { crate::memory::card_budget::drain(&f) } else { 0 };
         if k == 0 {
             crate::textures::heap::drain(&[]);
@@ -3519,6 +3523,7 @@ pub(crate) fn remade(n: u64) {
 pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
+    live_first::report();
     spare::report();
     #[cfg(feature = "diagnostics")]
     {

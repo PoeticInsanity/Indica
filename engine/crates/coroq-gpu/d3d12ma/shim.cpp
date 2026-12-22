@@ -252,6 +252,17 @@ extern "C" void coroq_d3d12ma_pool(Heaps* heaps, int at, UINT64* block, UINT64* 
     *ahead = mine != 0;
 }
 
+extern "C" int coroq_d3d12ma_room(Heaps* heaps, int at, UINT64* free) {
+    *free = 0;
+    if (at < 0 || at >= 5 || !heaps->pools[at]) return 0;
+    D3D12MA::Statistics s = {};
+    if (!heaps->pools[at]->TryGetCoroqStatistics(&s)) return -1;
+    const UINT64 mine = ahead_bytes(heaps, at);
+    const UINT64 taken = s.AllocationBytes > mine ? s.AllocationBytes - mine : 0;
+    *free = s.BlockBytes > taken ? s.BlockBytes - taken : 0;
+    return 1;
+}
+
 static HRESULT whole_block(Heaps* heaps, int at, D3D12MA::ALLOCATION_FLAGS flags, D3D12MA::Allocation** piece) {
     D3D12MA::ALLOCATION_DESC in = {};
     in.CustomPool = heaps->pools[at];

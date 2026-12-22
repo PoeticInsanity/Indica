@@ -64,6 +64,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** A block of streamed textures left empty is held for the next one, for 10 seconds at most,
   instead of being destroyed and made again on the game's own threads, 20 to 110 ms each time on a full card. It goes
   back at once when the card is short (`COROQ_TEXTURE_HEAP_KEPT=0`).
+- **Memory and streaming:** On a full card, the textures in use go ahead of those kept in case they come back: when one
+  finds no room, the kept ones of its size make way for the next, the oldest first. They stayed for 10 seconds while
+  textures in use went to the PC's memory, which the card reads more slowly. Nothing changes on a card with room
+  (`COROQ_MIP_LIVE_FIRST=0`).
 - **Memory and streaming:** A block of the PC's memory made while the game waits for it is small: 8 MB for the geometry
   that finds no room on a card of 8 GB (16 MB on a larger one), 32 MB for uploads when the PC is short of memory. They
   were of 128 MB, and each held the game for 57 to 94 ms on a simulated card of 8 GB: the two hitches of more than

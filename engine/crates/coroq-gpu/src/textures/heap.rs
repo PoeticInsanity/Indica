@@ -37,6 +37,7 @@ unsafe extern "C" {
     fn coroq_d3d12ma_blocks(heaps: *mut c_void, count: *mut u64, bytes: *mut u64);
     fn coroq_d3d12ma_on_create(callback: Option<extern "C" fn(u32, u64)>);
     fn coroq_d3d12ma_pool(heaps: *mut c_void, at: i32, block: *mut u64, held: *mut u64, taken: *mut u64, ahead: *mut i32);
+    fn coroq_d3d12ma_room(heaps: *mut c_void, at: i32, free: *mut u64) -> i32;
     fn coroq_d3d12ma_make_ahead(heaps: *mut c_void, at: i32, made: *mut i32) -> HRESULT;
     fn coroq_d3d12ma_drop_ahead(heaps: *mut c_void, at: i32) -> i32;
     fn coroq_d3d12ma_empty_wait(heaps: *mut c_void, at: i32, wait: i32);
@@ -46,6 +47,7 @@ unsafe extern "C" {
 }
 
 pub(crate) mod ahead;
+pub(crate) mod refused;
 pub(crate) use ahead::line as ahead_line;
 
 const HOW_MADE: u32 = 16;
@@ -212,7 +214,9 @@ fn make_allocator(host: &crate::host::Host) -> Option<Allocator> {
                 .EnumAdapterByLuid(host.device.GetAdapterLuid())?;
             let mut allocator = std::ptr::null_mut();
             coroq_d3d12ma_set_narrow_search(i32::from(fast_search()));
-            coroq_d3d12ma_set_tight(i32::from(tight_alignment(host)));
+            let tight = tight_alignment(host);
+            coroq_d3d12ma_set_tight(i32::from(tight));
+            refused::set_tight(tight);
             let levels = crate::memory::card_budget::levels_on() || crate::memory::host_pools::small_priorities();
             let low = i32::from(!levels && streamed_low())
                 | (i32::from(crate::memory::card_budget::pressure::on() || levels) << 1);
@@ -392,6 +396,9 @@ pub(crate) fn texture(
         made
     };
     if made.is_err() || texture.is_null() {
+        if !required {
+            refused::note(bytes);
+        }
         if let Some(texture) = in_pc_memory(host, desc, state, made) {
             if past_cap {
                 crate::memory::card_budget::add(crate::memory::card_budget::CAP_TEXTURES_PC, 1);

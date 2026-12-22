@@ -996,6 +996,7 @@ static void AddDetailedStatisticsUnusedRange(DetailedStatistics& inoutStats, UIN
     public:
         RWMutex() { InitializeSRWLock(&m_Lock); }
         void LockRead() { AcquireSRWLockShared(&m_Lock); }
+        bool TryLockRead() { return TryAcquireSRWLockShared(&m_Lock) != 0; }
         void UnlockRead() { ReleaseSRWLockShared(&m_Lock); }
         void LockWrite() { AcquireSRWLockExclusive(&m_Lock); }
         void UnlockWrite() { ReleaseSRWLockExclusive(&m_Lock); }
@@ -1009,6 +1010,7 @@ static void AddDetailedStatisticsUnusedRange(DetailedStatistics& inoutStats, UIN
     public:
         RWMutex() {}
         void LockRead() { m_Mutex.lock_shared(); }
+        bool TryLockRead() { return m_Mutex.try_lock_shared(); }
         void UnlockRead() { m_Mutex.unlock_shared(); }
         void LockWrite() { m_Mutex.lock(); }
         void UnlockWrite() { m_Mutex.unlock(); }
@@ -5435,6 +5437,7 @@ public:
         void** ppvResource);
 
     void AddStatistics(Statistics& inoutStats);
+    bool TryAddCoroqStatistics(Statistics& inoutStats);
     void AddDetailedStatistics(DetailedStatistics& inoutStats);
 
     void WriteBlockInfoToJson(JsonWriter& json);
@@ -8305,6 +8308,18 @@ void BlockVector::AddStatistics(Statistics& inoutStats)
     }
 }
 
+bool BlockVector::TryAddCoroqStatistics(Statistics& inoutStats)
+{
+    const bool useMutex = m_hAllocator->UseMutex();
+    if (useMutex && !m_Mutex.TryLockRead())
+        return false;
+    for (size_t i = 0; i < m_Blocks.size(); ++i)
+        m_Blocks[i]->m_pMetadata->AddStatistics(inoutStats);
+    if (useMutex)
+        m_Mutex.UnlockRead();
+    return true;
+}
+
 void BlockVector::AddDetailedStatistics(DetailedStatistics& inoutStats)
 {
     MutexLockRead lock(m_Mutex, m_hAllocator->UseMutex());
@@ -9612,6 +9627,13 @@ POOL_DESC Pool::GetDesc() const
 void Pool::SetCoroqEmptyBlocksWait(bool wait)
 {
     m_Pimpl->GetBlockVector()->m_CoroqEmptyBlocksWait.store(wait, std::memory_order_relaxed);
+}
+
+bool Pool::TryGetCoroqStatistics(Statistics* pStats)
+{
+    D3D12MA_ASSERT(pStats);
+    ClearStatistics(*pStats);
+    return m_Pimpl->GetBlockVector()->TryAddCoroqStatistics(*pStats);
 }
 
 void Pool::GetStatistics(Statistics* pStats)
