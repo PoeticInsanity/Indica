@@ -13,13 +13,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 TARGETS = [ROOT / "launcher/assets/launcher/coroq.ico", ROOT / "engine/apps/coroq-engine/assets/coroq.ico"]
 SIZES = [16, 20, 24, 32, 40, 48, 64, 256]
-DROP_SHIFT = {16: 0.5}
-PLATE = 64
+MARGINS = {256: 8}
 GRID = 48
 RING = "M36.5 3.51A24 24 0 1 0 22.4 47.95L26.26 35.78A12 12 0 1 1 32.64 15.67Z"
 DROP = "M39.93 12.53L45.65 30.56A6 6 0 1 1 34.21 30.56Z"
 COPPER = (0xD0, 0x7A, 0x3E)
-SOOT = (0x14, 0x10, 0x0D)
+FLAME = (0xFF, 0x8A, 0x3D)
 SAMPLES = 32
 TOLERANCE = 0.01
 TOKEN = re.compile(r"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
@@ -164,13 +163,13 @@ INK = bounds(flatten(RING + DROP))
 
 
 def icon(side):
-    margin = math.ceil(side * (PLATE - GRID) / (2 * PLATE) - 0.5)
+    margin = MARGINS.get(side, 0)
     scale = (side - 2 * margin) / GRID
     left = round((side - (INK[2] - INK[0]) * scale) / 2 - INK[0] * scale)
-    shapes = flatten(RING, scale, (left, margin)) + flatten(DROP, scale, (left + DROP_SHIFT.get(side, 0), margin))
-    cover = coverage(shapes, side, side)[..., None]
-    rgb = np.array(COPPER) * (1 - cover) + np.array(SOOT) * cover
-    rgba = np.concatenate([rgb, np.full((side, side, 1), 255.0)], axis=2)
+    ring, drop = (coverage(flatten(path, scale, (left, margin)), side, side)[..., None] for path in (RING, DROP))
+    ink = ring + drop
+    rgb = (ring * np.array(COPPER) + drop * np.array(FLAME)) / np.maximum(ink, 1e-6)
+    rgba = np.concatenate([rgb, np.clip(ink, 0, 1) * 255], axis=2)
     return Image.fromarray(np.round(rgba).astype(np.uint8), "RGBA")
 
 
