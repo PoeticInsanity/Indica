@@ -722,6 +722,7 @@ impl HostList {
         if cacheable && self.used_lately.holds(address, wanted) {
             return false;
         }
+        crate::diag::card_time::unread::used(self, copy, wanted);
         if copy.rest().is_some() {
             self.own_use(copy, wanted);
         }

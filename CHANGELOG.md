@@ -38,8 +38,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   temperature, which `COROQ_CARD_MHZ=1` gives alone. The programs the game makes for each material of what its rays hit
   count as one family. The ray tracing structures are told apart by level, with how many the card builds and updates per
   frame, their triangles and instances, and how often programs read each top level. The time a queue stands with work sent
-  and not begun is told by what it waits for: the copy queue, the other queue or a fetch. Nothing of it runs without these
-  switches.
+  and not begun is told by what it waits for: the copy queue, the other queue or a fetch. The textures that are written and
+  never read are listed. Nothing of it runs without these switches.
 - **Launcher:** The checks of this PC say when Windows' power mode holds the processor back. Best power efficiency and
   Energy saver slow a laptop down even when it is plugged in, and nothing said so. A button opens Windows' page; Coroq
   never changes the mode. `coroq-cli doctor` and the checks given to an AI agent have the same line, and

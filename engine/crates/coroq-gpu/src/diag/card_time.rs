@@ -21,6 +21,7 @@ mod families;
 mod frequencies;
 mod spans;
 mod stretches;
+pub(crate) mod unread;
 
 pub(crate) use frequencies::report as log_frequencies;
 
@@ -267,6 +268,10 @@ pub(crate) fn mark(list: &HostList, what: u64, name: impl FnOnce() -> Cow<'stati
     if list.zones.key.load(Ordering::Relaxed) != key {
         record_mark(&list.list, &list.zones, key, GUEST_PHASE.get(), name(), None);
     }
+}
+
+fn last_name(list: &HostList) -> Option<Cow<'static, str>> {
+    list.zones.marks().marks.last().map(|mark| mark.name.clone())
 }
 
 #[inline(always)]
@@ -936,6 +941,11 @@ pub(crate) fn profile_report() {
     tracing::info!(
         "the ray tracing structures the card builds (COROQ_GPU_PROFILE), per frame over {frames:.0} frames to qpc {qpc}: {}",
         crate::raytracing::structures::built::line(frames)
+    );
+    tracing::info!(
+        "the textures the card writes that nothing reads (COROQ_GPU_PROFILE), over {frames:.0} frames to qpc {qpc}, each with \
+         how often a frame a list turns to writing it, and in which pass: {}",
+        unread::line(frames)
     );
     if by_barriers() {
         tracing::info!(
