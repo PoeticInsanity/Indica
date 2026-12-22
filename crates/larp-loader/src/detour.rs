@@ -39,7 +39,9 @@ const JUMP_LEN: usize = JUMP.len() + 8;
 /// instruction of up to fifteen.
 const MAX_DISPLACED: usize = 19;
 /// One detour's room in a page: the relay, the copy and the jump back.
-const SLOT: usize = (JUMP_LEN + MAX_DISPLACED + JUMP_LEN).next_multiple_of(16);
+/// At least 64 bytes also gives `call_stub` room for the title-hook stubs
+/// (raw-reflection frame/cut/trace stubs are up to 48 bytes).
+const SLOT: usize = 64;
 const PAGE: usize = 0x1000;
 /// How far from a function a page of an earlier detour may lie to serve it
 /// too. A new page lies within 1 GiB (`crate::tls::near`), and a 32-bit

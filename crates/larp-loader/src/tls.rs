@@ -8,6 +8,7 @@
 //! code does read, and adds to the array pointer) is set to 0.
 
 use std::ffi::c_void;
+use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Result, bail};
 use larp_pe::ImageInfo;
@@ -26,6 +27,39 @@ const THUNK_SIZE: usize = 32;
 
 /// The TLS index the OS gave the title's image (`u32::MAX`: none yet).
 static TITLE_INDEX: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// One TLS load [`redirect`] changed: the bytes before and after the rewrite.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Rewrite {
+    at: usize,
+    original: Box<[u8]>,
+    written: Box<[u8]>,
+}
+
+/// Rewrites made while mapping the title, sorted by address.
+static REWRITES: Mutex<Vec<Rewrite>> = Mutex::new(Vec::new());
+
+/// `live` (mapped at `at`) with every recorded TLS rewrite whose written bytes
+/// still stand put back to its original bytes.
+fn before_rewrites(at: usize, live: &[u8], log: &[Rewrite]) -> Vec<u8> {
+    let end = at + live.len();
+    let mut view = live.to_vec();
+    let first = log.partition_point(|r| r.at + r.written.len() <= at);
+    for r in log[first..].iter().take_while(|r| r.at < end) {
+        let (lo, hi) = (r.at.max(at), (r.at + r.written.len()).min(end));
+        let (logged, here) = (lo - r.at..hi - r.at, lo - at..hi - at);
+        if live[here.clone()] == r.written[logged.clone()] {
+            view[here].copy_from_slice(&r.original[logged]);
+        }
+    }
+    view
+}
+
+/// The title's code at `at` as its image held it before [`redirect`] rewrote
+/// its static-TLS loads, read from the current `live` bytes there.
+pub fn title_code_before_tls(at: usize, live: &[u8]) -> Vec<u8> {
+    before_rewrites(at, live, &REWRITES.lock().unwrap_or_else(PoisonError::into_inner))
+}
 
 /// The slot of the thread's TLS array that holds the title's static TLS
 /// block (`gs:[0x58]` then `[index]`): what the title's `[gs:58h][0]`
@@ -56,6 +90,7 @@ pub(crate) unsafe fn redirect(base: usize, info: &ImageInfo) -> Result<usize> {
     }
     let thunks = thunks(near(base, info.size_of_image as usize)?, index)?;
     let mut patched = 0;
+    let mut log = Vec::new();
     for section in info
         .sections
         .iter()
@@ -73,7 +108,7 @@ pub(crate) unsafe fn redirect(base: usize, info: &ImageInfo) -> Result<usize> {
         }
         // SAFETY: writable now, and no title code runs yet.
         let code = unsafe { std::slice::from_raw_parts_mut(start as *mut u8, len) };
-        patched += patch(code, start, thunks);
+        patched += patch(code, start, thunks, &mut log);
         // SAFETY: restoring the protection we changed; flushing our own code.
         unsafe {
             VirtualProtect(start as _, len, old, &mut old);
@@ -82,13 +117,15 @@ pub(crate) unsafe fn redirect(base: usize, info: &ImageInfo) -> Result<usize> {
     }
     // SAFETY: see `index_at`; `.data` is writable.
     unsafe { index_at.write(0) };
+    log.sort_unstable_by_key(|r| r.at);
+    *REWRITES.lock().unwrap_or_else(PoisonError::into_inner) = log;
     tracing::debug!(index, patched, "static TLS: redirected");
     Ok(patched)
 }
 
 /// Rewrites each `mov r64, gs:[0x58]` in `code` (at address `at`) as
 /// `call thunks[r]; nop4`. `thunks` must be within 2 GiB of `code`.
-fn patch(code: &mut [u8], at: usize, thunks: usize) -> usize {
+fn patch(code: &mut [u8], at: usize, thunks: usize, log: &mut Vec<Rewrite>) -> usize {
     let mut count = 0;
     let mut i = 0;
     while i + LOAD_LEN <= code.len() {
@@ -105,10 +142,16 @@ fn patch(code: &mut [u8], at: usize, thunks: usize) -> usize {
             && c[4..] == [0x25, 0x58, 0, 0, 0]
             && reg != 4
         {
+            let original = c.to_vec().into_boxed_slice();
             let rel = (thunks + reg * THUNK_SIZE) as i64 - (at + i + 5) as i64;
             code[i] = 0xE8;
             code[i + 1..i + 5].copy_from_slice(&(rel as i32).to_le_bytes());
             code[i + 5..i + 9].copy_from_slice(&[0x0F, 0x1F, 0x40, 0x00]);
+            log.push(Rewrite {
+                at: at + i,
+                original,
+                written: code[i..i + LOAD_LEN].to_vec().into_boxed_slice(),
+            });
             count += 1;
             i += LOAD_LEN;
         } else {
@@ -188,4 +231,30 @@ pub(crate) fn near_block(base: usize, size: usize, len: usize) -> Result<*mut u8
         }
     }
     bail!("no free page near the image")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn before_rewrites_restores_only_intact_recorded_loads() {
+        let original = [0x65, 0x48, 0x8B, 0x14, 0x25, 0x58, 0, 0, 0, 0x90];
+        let mut live = original;
+        let mut log = Vec::new();
+        assert_eq!(patch(&mut live, 0x1000, 0x2000_0000, &mut log), 1);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].at, 0x1000);
+        assert_eq!(log[0].original.as_ref(), &original[..LOAD_LEN]);
+        assert_eq!(log[0].written.as_ref(), &live[..LOAD_LEN]);
+        assert_ne!(live, original);
+        assert_eq!(before_rewrites(0x1000, &live, &log), original);
+
+        // Bytes changed again by someone else are not mistaken for our rewrite.
+        let mut tampered = live;
+        tampered[2] ^= 0xFF;
+        assert_eq!(before_rewrites(0x1000, &tampered, &log), tampered);
+        // A window starting partway through the load restores the covered bytes.
+        assert_eq!(before_rewrites(0x1004, &live[4..], &log), original[4..]);
+    }
 }

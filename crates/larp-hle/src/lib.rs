@@ -19,6 +19,7 @@ pub mod native_actions;
 pub mod population;
 mod registry;
 pub mod rainrange;
+pub mod rrtitle;
 pub mod rtultra;
 pub mod runtime;
 pub mod settings;

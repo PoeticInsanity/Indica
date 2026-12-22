@@ -2072,6 +2072,10 @@ extern "system" fn upscaler_mode_picked() -> u32 {
         picked
     };
     larp_hle::dlss::mode_picked(picked, answered);
+    // Raw Reflections title routing: Hooks mode records the title's route pick
+    // and stands the raw chain down through the host report if it is not the
+    // FidelityFX path, without holding the title's session raw state.
+    let _ = larp_hle::rrtitle::route_picked(answered);
     answered
 }
 

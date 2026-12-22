@@ -353,13 +353,6 @@ pub fn run(
     let known_build = larp_game::hooks::hooks(&hash).is_some();
     if known_build {
         larp_hle::rtultra::install(image.base());
-        let started = std::thread::Builder::new().name("larp-rt-ultra".to_owned()).spawn(|| loop {
-            larp_hle::rtultra::frame();
-            std::thread::sleep(std::time::Duration::from_millis(250));
-        });
-        if let Err(error) = started {
-            tracing::warn!("RT Ultra: fallback thread did not start: {error}");
-        }
     } else {
         tracing::warn!("RT Ultra: skipped (not the retail build)");
     }
@@ -377,6 +370,22 @@ pub fn run(
     crate::hooks::descriptor_tables(&hash, image.base());
     crate::hooks::wcheap_final(&hash, image.base());
     let rr_at_start = dlss(&hash, &image)?;
+    if known_build {
+        if let Err(error) = larp_hle::rrtitle::arm_at_boot(image.base(), larp_hle::rtultra::reset_hooked()) {
+            return Err(anyhow::Error::msg(error));
+        }
+        // The RT Ultra tuning thread starts after the title hooks are armed,
+        // so an armed boot never races its first frame against the patch.
+        let started = std::thread::Builder::new().name("larp-rt-ultra".to_owned()).spawn(|| loop {
+            larp_hle::rtultra::frame();
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        });
+        if let Err(error) = started {
+            tracing::warn!("RT Ultra: fallback thread did not start: {error}");
+        }
+    } else {
+        larp_hle::rrtitle::refuse_at_boot("not_retail");
+    }
     // The upscaler is optional. The GPU is required for CPU-addressed
     // textures, including the first water readback. Stop before spawn_main
     // with the original initialization error instead of aborting there.
