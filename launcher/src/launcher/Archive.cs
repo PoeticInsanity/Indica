@@ -206,10 +206,11 @@ internal static class Archives {
             if (++index > recent && !keepDay) yield return s;
         }
     }
+    static bool Chosen(Snapshot s) { return s.Info.reason == "manual" || !String.IsNullOrEmpty(s.Info.label); }
     internal static void Prune(string history, Preferences prefs) {
         var pins = ReadPins(history);
         if (pins == null) return;
-        foreach (var item in Expired(History(history).Where(s => !s.Damaged && !pins.Contains(Path.GetFileName(s.Path))),DateTime.UtcNow,prefs.recent,prefs.days)) File.Delete(item.Path);
+        foreach (var item in Expired(History(history).Where(s => !s.Damaged && !Chosen(s) && !pins.Contains(Path.GetFileName(s.Path))),DateTime.UtcNow,prefs.recent,prefs.days)) File.Delete(item.Path);
     }
     internal sealed class Replacement {
         public string destination { get; set; }

@@ -279,6 +279,10 @@ internal static class LauncherBatchChecks {
         Archives.Pin(history,first,false);
         Archives.Prune(history,prefs);
         need(Archives.History(history).Count == 1,"unpinned, it goes");
+        string asked = Archives.Write(data,history,"build","manual",null), named = Archives.Write(data,history,"build","afterExit",null);
+        Archives.Relabel(named,"Before the bridge");
+        Archives.Prune(history,new Preferences { recent = 0, days = 0 });
+        need(Archives.History(history).Select(s => s.Path).OrderBy(x => x,StringComparer.Ordinal).SequenceEqual(new[]{ asked,named }.OrderBy(x => x,StringComparer.Ordinal)),"a copy the player made or named goes with the automatic ones");
         string copies = Path.Combine(root,"copies");
         string snap = Archives.History(history)[0].Path;
         for (int i = 0; i < SaveCopy.Kept + 3; i++) {
