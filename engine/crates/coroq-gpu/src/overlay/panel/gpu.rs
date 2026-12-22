@@ -23,6 +23,7 @@ cbuffer Constants : register(b0) {
     uint sheen; uint ridge; uint glow; uint dense;
     uint rimStart; uint rimMid; uint rimLow; uint rimEnd;
     uint opaque; uint scrim; uint thumb; float rimOpacity;
+    uint paneRim; uint paneTop; uint2 unused;
 }
 ByteAddressBuffer atlas : register(t0);
 struct Vertex { float2 pos; float2 uv; uint color; float4 shape; uint mode; };
@@ -141,12 +142,18 @@ float4 pixel(Out i) : SV_Target {
         float r = i.shape.z, s = i.shape.w;
         float d = box(i.uv, h, r);
         cover = inside(d);
-        bool small = ((i.mode >> 8) & 15u) == 1;
+        uint material = (i.mode >> 8) & 15u;
+        bool small = material == 1;
         float tint = ((i.mode >> 16) & 255u) / 255.0;
         float dim = (i.mode >> 24) / 255.0;
         bool live = (glass & 1u) != 0;
         float3 col;
-        if (live) {
+        if (material == 2) {
+            float w = max(1.0, round(s));
+            col = live ? lerp(behind(i.pos.xy), c.rgb, tint) : tone(opaque).rgb;
+            col = over(col, tone(paneRim), inside(d) - inside(d + w));
+            col = over(col, tone(paneTop), saturate(inside(d) - inside(box(i.uv - float2(0, w), h, r))));
+        } else if (live) {
             float2 q = abs(i.uv) - h + r;
             float2 n = (q.x > 0 && q.y > 0) ? normalize(q) * sign(i.uv) : (q.x > q.y ? float2(sign(i.uv.x), 0) : float2(0, sign(i.uv.y)));
             float reach = (small ? 14.0 : refraction) * s, bend = (small ? 16.0 : bevel) * s;
@@ -159,7 +166,9 @@ float4 pixel(Out i) : SV_Target {
         } else {
             col = tone(opaque).rgb;
         }
-        col = edges(col, i.uv, h, r, s, d, live);
+        if (material != 2) {
+            col = edges(col, i.uv, h, r, s, d, live);
+        }
         c = float4(col, c.a);
     } else if (kind == 10) {
         float d = box(i.uv, i.shape.xy, i.shape.z);
@@ -282,7 +291,7 @@ fn colour_offset(font: &Font) -> u32 {
     (font.pixels.len() as u32).next_multiple_of(16)
 }
 
-const CONSTANTS: u32 = 28;
+const CONSTANTS: u32 = 32;
 
 pub(crate) struct Painter {
     root: ID3D12RootSignature,
@@ -365,6 +374,7 @@ impl Painter {
     ) {
         let (mode, white) = crate::presentation::hdr::painting(format);
         let look = glass::look();
+        let pane = glass::pane();
         let (live, origin, step, stride, region, address) = match behind {
             Some(b) => (1u32, b.origin, b.step, b.stride, b.size, b.address()),
             None => (0, [0.0; 2], 1.0, 1, [1, 1], atlas.address()),
@@ -398,6 +408,10 @@ impl Painter {
             look.scrim,
             look.thumb,
             look.rim_opacity.to_bits(),
+            pane.rim,
+            pane.top,
+            0,
+            0,
         ];
         let target = host.rtv(0, Some(back), None);
         unsafe {

@@ -3,7 +3,7 @@
 
 #![allow(clippy::too_many_arguments)]
 
-
+use super::super::design::Tone;
 use super::super::glass::{self, Pane};
 use super::super::menu::font::{Font, Mark, Style};
 
@@ -121,9 +121,23 @@ impl DrawList {
         self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [color; 4], mode);
     }
 
+    pub fn pane(&mut self, r: Rect, radius: f32, s: f32, veil: f32) {
+        let look = glass::pane();
+        let radius = corner(radius, r.w, r.h);
+        let alpha = ((veil.clamp(0.0, 1.0) * 255.0).round() as u32).min(255);
+        self.panes.push(Pane { rect: r, blur: look.blur * s });
+        self.shadows(r, radius, s, [(look.far, look.far_tone), (look.near, look.near_tone)]);
+        let color = Rgba::hex(look.tint.rgb, 1.0);
+        self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [color; 4], GLASS | (glass::PLAIN << 8) | (alpha << 16));
+    }
+
     pub fn drop_shadow(&mut self, r: Rect, radius: f32, s: f32) {
         let look = glass::look();
-        for ([y, blur, spread], tone) in [(look.far, look.far_tone), (look.near, look.near_tone)] {
+        self.shadows(r, radius, s, [(look.far, look.far_tone), (look.near, look.near_tone)]);
+    }
+
+    fn shadows(&mut self, r: Rect, radius: f32, s: f32, shadows: [([f32; 3], Tone); 2]) {
+        for ([y, blur, spread], tone) in shadows {
             let sigma = (blur * s / 2.0).max(0.5);
             let spread = spread * s;
             let body = Rect::new(r.x - spread, r.y + y * s - spread, r.w + 2.0 * spread, r.h + 2.0 * spread);
@@ -161,7 +175,7 @@ impl DrawList {
         self.outline(r.grow(reach), (radius + reach).max(0.0), width, color);
     }
 
-    pub(super) fn outline_glyphs(&mut self, start: usize, scale: f32) {
+    pub(in crate::overlay) fn outline_glyphs(&mut self, start: usize, scale: f32) {
         let end = self.verts.len();
         let d = scale.round().max(1.0);
         for at in (start..end).step_by(4) {
@@ -271,6 +285,44 @@ impl DrawList {
             [half, len, 0.0, 0.0],
             STROKE,
         );
+    }
+
+    pub fn path(&mut self, points: &[[f32; 2]], width: f32, color: Rgba) {
+        let half = width / 2.0;
+        let reach = half + 1.0;
+        let ways: Vec<([f32; 2], f32)> = points
+            .windows(2)
+            .map(|p| {
+                let (dx, dy) = (p[1][0] - p[0][0], p[1][1] - p[0][1]);
+                let len = (dx * dx + dy * dy).sqrt().max(1e-3);
+                ([dx / len, dy / len], len)
+            })
+            .collect();
+        let sides = |k: usize| -> [[f32; 2]; 2] {
+            let p = points[k];
+            let before = k.checked_sub(1).and_then(|k| ways.get(k));
+            let (Some(&(a, la)), Some(&(b, lb))) = (before, ways.get(k)) else {
+                let ([ux, uy], end) = before.map_or((ways[k].0, -reach), |w| (w.0, reach));
+                return [1.0, -1.0].map(|side| [p[0] + ux * end - uy * reach * side, p[1] + uy * end + ux * reach * side]);
+            };
+            let bend = (1.0 + a[0] * b[0] + a[1] * b[1]).max(1e-3);
+            let miter = [-(a[1] + b[1]) * reach / bend, (a[0] + b[0]) * reach / bend];
+            let turn = a[0] * b[1] - a[1] * b[0];
+            let slide = reach * turn.abs() / bend;
+            let inner = (0.5 * la.min(lb) / slide.max(1e-3)).min(1.0);
+            let [left, right] = if turn > 0.0 { [inner, 1.0] } else { [1.0, inner] };
+            [[p[0] + miter[0] * left, p[1] + miter[1] * left], [p[0] - miter[0] * right, p[1] - miter[1] * right]]
+        };
+        for (k, &([ux, uy], len)) in ways.iter().enumerate() {
+            let a = points[k];
+            let ([al, ar], [bl, br]) = (sides(k), sides(k + 1));
+            let pos = [al, bl, ar, br];
+            let uv = pos.map(|p| {
+                let (dx, dy) = (p[0] - a[0], p[1] - a[1]);
+                [dx * ux + dy * uy, dy * ux - dx * uy]
+            });
+            self.quad(pos, uv, [color; 4], [half, len, 0.0, 0.0], STROKE);
+        }
     }
 
     fn atlas_box(&mut self, x0: f32, y0: f32, g: &super::super::menu::font::Glyph, color: Rgba) {

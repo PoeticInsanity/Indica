@@ -119,6 +119,7 @@ const IDLE: Duration = Duration::from_secs(2);
 
 pub(crate) const PANEL: u32 = 0;
 pub(crate) const SMALL: u32 = 1;
+pub(crate) const PLAIN: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pane {
@@ -187,6 +188,40 @@ const LIGHT: Look = look_of!(light, tokens::color::light::THUMB);
 
 pub(crate) fn look() -> &'static Look {
     if design::light() { &LIGHT } else { &DARK }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PlainLook {
+    pub blur: f32,
+    pub tint: Tone,
+    pub rim: u32,
+    pub top: u32,
+    pub near: [f32; 3],
+    pub near_tone: Tone,
+    pub far: [f32; 3],
+    pub far_tone: Tone,
+}
+
+const PLAIN_DARK: PlainLook = PlainLook {
+    blur: 9.0,
+    tint: Tone { rgb: 0x18120E, alpha: 0.74 },
+    rim: packed(Tone { rgb: 0xFFF6EB, alpha: 0.10 }),
+    top: packed(Tone { rgb: 0xFFF6EB, alpha: 0.26 }),
+    near: [1.0, 2.0, 0.0],
+    near_tone: Tone { rgb: 0x000000, alpha: 0.35 },
+    far: [16.0, 40.0, -12.0],
+    far_tone: Tone { rgb: 0x000000, alpha: 0.55 },
+};
+
+const PLAIN_LIGHT: PlainLook = PlainLook {
+    tint: Tone { rgb: 0xFBF8F3, alpha: 0.80 },
+    rim: packed(Tone { rgb: 0x1D1712, alpha: 0.08 }),
+    top: packed(Tone { rgb: 0xFFFFFF, alpha: 0.80 }),
+    ..PLAIN_DARK
+};
+
+pub(crate) fn pane() -> &'static PlainLook {
+    if design::light() { &PLAIN_LIGHT } else { &PLAIN_DARK }
 }
 
 struct Kit {

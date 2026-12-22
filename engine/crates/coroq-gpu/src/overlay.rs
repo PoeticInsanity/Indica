@@ -8,6 +8,8 @@ pub(crate) mod bench;
 pub(crate) mod curtain;
 pub use curtain::{prep_override, set_prep_fullscreen};
 pub(crate) mod design;
+#[allow(dead_code)]
+mod figures;
 pub mod gauge;
 pub(crate) mod glass;
 pub(crate) mod keep_sign;

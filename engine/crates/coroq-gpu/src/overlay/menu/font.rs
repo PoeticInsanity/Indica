@@ -23,6 +23,19 @@ pub(crate) enum Style {
     Figure = 8,
     Logo = 9,
     Brand = 10,
+    Hero = 11,
+    HeroWide = 12,
+    HeroBand = 13,
+    HeroMenu = 14,
+    Second = 15,
+    SecondWide = 16,
+    Value = 17,
+    Row = 18,
+    Count = 19,
+    Detail = 20,
+    Label = 21,
+    Fine = 22,
+    Step = 23,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,7 +46,7 @@ enum Family {
     Logo,
 }
 
-const STYLES: [(f32, i32, Family); 11] = [
+const STYLES: [(f32, i32, Family); 24] = [
     (size::CAPTION, 500, Family::Text),
     (size::TAG, 500, Family::Mono),
     (size::DETAIL, 500, Family::Text),
@@ -45,6 +58,19 @@ const STYLES: [(f32, i32, Family); 11] = [
     (size::DIALOG_TITLE, 500, Family::Mono),
     (size::CARD_TITLE, 800, Family::Logo),
     (size::DETAIL, 800, Family::Logo),
+    (62.0, 700, Family::Title),
+    (84.0, 700, Family::Title),
+    (36.0, 700, Family::Title),
+    (34.0, 700, Family::Title),
+    (26.0, 700, Family::Title),
+    (24.0, 700, Family::Title),
+    (15.0, 500, Family::Mono),
+    (size::BODY, 500, Family::Mono),
+    (size::DETAIL, 500, Family::Mono),
+    (size::SMALL, 500, Family::Mono),
+    (size::SMALL, 400, Family::Text),
+    (size::LABEL, 400, Family::Text),
+    (13.5, 500, Family::Text),
 ];
 
 use crate::overlay::design::tokens::size;
@@ -53,7 +79,7 @@ const WORD_SPACE: f32 = 0.27;
 
 const COLOUR_WIDTH: u32 = 512;
 
-const MARKS: [f32; 3] = [14.0, 20.0, 56.0];
+const MARKS: [f32; 4] = [14.0, 20.0, 56.0, 17.0];
 
 const COPPER_FROM: f32 = 24.0;
 
@@ -62,6 +88,7 @@ pub(crate) enum Mark {
     Small = 0,
     Header = 1,
     Large = 2,
+    Corner = 3,
 }
 
 const EXTRA: [char; 42] = [
@@ -278,7 +305,14 @@ fn rasterize(factory: &IDWriteFactory, face: &IDWriteFontFace, size: f32, index:
 }
 
 fn wanted(style: usize, slot: usize) -> bool {
-    let figures_only = [Style::Pixel, Style::Big, Style::Figure, Style::Logo, Style::Brand].iter().any(|&s| s as usize == style);
+    let among = |styles: &[Style]| styles.iter().any(|&s| s as usize == style);
+    if among(&[Style::Hero, Style::HeroWide, Style::HeroBand, Style::HeroMenu, Style::Second, Style::SecondWide]) {
+        return slot < 95 && matches!(char_of(slot), '0'..='9' | '.' | ',');
+    }
+    if among(&[Style::Value, Style::Row, Style::Count, Style::Detail]) {
+        return slot < SLOTS;
+    }
+    let figures_only = among(&[Style::Pixel, Style::Big, Style::Figure, Style::Logo, Style::Brand]);
     !figures_only || slot < 95 || (slot < SLOTS && matches!(char_of(slot), '\u{2013}' | '\u{2014}'))
 }
 

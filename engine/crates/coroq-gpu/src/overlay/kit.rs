@@ -42,7 +42,10 @@ impl Surface {
 }
 
 pub(super) fn veil(opacity: f32) -> f32 {
-    let tint = glass::look().tint.alpha;
+    veil_over(glass::look().tint.alpha, opacity)
+}
+
+fn veil_over(tint: f32, opacity: f32) -> f32 {
     const AT: f32 = 0.88;
     if opacity <= AT { tint * (opacity / AT).max(0.0) } else { tint + (1.0 - tint) * ((opacity - AT) / (1.0 - AT)).min(1.0) }
 }
@@ -51,6 +54,14 @@ pub(super) fn body(out: &mut DrawList, start: usize, r: Rect, s: f32, opacity: f
     let mut back = DrawList::new();
     back.fade = fade;
     back.glass(r, look.radius * s, s, look.dim, look.small, veil(opacity));
+    out.panes.extend(back.panes.iter().copied());
+    out.verts.splice(start..start, back.verts);
+}
+
+pub(super) fn pane(out: &mut DrawList, start: usize, r: Rect, radius: f32, s: f32, opacity: f32) {
+    let mut back = DrawList::new();
+    back.fade = out.fade;
+    back.pane(r, radius * s, s, veil_over(glass::pane().tint.alpha, opacity));
     out.panes.extend(back.panes.iter().copied());
     out.verts.splice(start..start, back.verts);
 }
@@ -69,32 +80,18 @@ fn eyebrow_tracking(font: &Font) -> f32 {
     TRACKING * SIZE * font.scale
 }
 
-pub(super) fn key_width(font: &Font, key: &str, s: f32) -> f32 {
-    let face = font.face(Style::Caps);
-    let size = (face.cap * 1.7).round();
-    let inner: f32 = key
-        .chars()
-        .map(|c| if Icon::symbol(c).is_some() { size } else { face.glyph(c).map_or(0.0, |g| g.advance) })
-        .sum();
-    (inner + 14.0 * s).round().max((20.0 * s).round())
+fn symbol_size(font: &Font) -> f32 {
+    (font.face(Style::Caps).cap * 1.7).round()
 }
 
-pub(super) fn key(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f32, s: f32, color: Rgba) -> Rect {
-    let p = pal();
-    let face = font.face(Style::Caps);
-    let h = (20.0 * s).round();
-    let w = key_width(font, key, s);
-    let r = Rect::new(x.round(), (mid - h / 2.0).round(), w, h);
-    out.piece(r, radius::TINY * s, s, [ink(p.ink, 0.10), ink(p.ink, 0.04)], 0.0, 0.0, 0);
-    out.outline(r, radius::TINY * s, s.max(1.0).round(), ink(p.edge_strong, 1.0));
-    let size = (face.cap * 1.7).round();
-    let base = mid + face.cap / 2.0;
-    let inner: f32 = key
-        .chars()
-        .map(|c| if Icon::symbol(c).is_some() { size } else { face.glyph(c).map_or(0.0, |g| g.advance) })
-        .sum();
-    let mut pen = (r.x + (w - inner) / 2.0).round();
-    let mut from = 0;
+pub(super) fn letters_width(font: &Font, key: &str) -> f32 {
+    let (face, size) = (font.face(Style::Caps), symbol_size(font));
+    key.chars().map(|c| if Icon::symbol(c).is_some() { size } else { face.glyph(c).map_or(0.0, |g| g.advance) }).sum()
+}
+
+pub(super) fn letters(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f32, color: Rgba) {
+    let (size, base) = (symbol_size(font), mid + font.face(Style::Caps).cap / 2.0);
+    let (mut pen, mut from) = (x.round(), 0);
     for (at, c) in key.char_indices() {
         let Some(icon) = Icon::symbol(c) else { continue };
         pen = out.text(font, Style::Caps, pen, base, &key[from..at], color, 0.0);
@@ -103,6 +100,20 @@ pub(super) fn key(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f32, 
         from = at + c.len_utf8();
     }
     out.text(font, Style::Caps, pen, base, &key[from..], color, 0.0);
+}
+
+pub(super) fn key_width(font: &Font, key: &str, s: f32) -> f32 {
+    (letters_width(font, key) + 14.0 * s).round().max((20.0 * s).round())
+}
+
+pub(super) fn key(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f32, s: f32, color: Rgba) -> Rect {
+    let p = pal();
+    let h = (20.0 * s).round();
+    let w = key_width(font, key, s);
+    let r = Rect::new(x.round(), (mid - h / 2.0).round(), w, h);
+    out.piece(r, radius::TINY * s, s, [ink(p.ink, 0.10), ink(p.ink, 0.04)], 0.0, 0.0, 0);
+    out.outline(r, radius::TINY * s, s.max(1.0).round(), ink(p.edge_strong, 1.0));
+    letters(out, font, key, r.x + (w - letters_width(font, key)) / 2.0, mid, color);
     r
 }
 
