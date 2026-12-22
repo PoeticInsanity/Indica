@@ -20,7 +20,7 @@ internal sealed partial class Shell {
         FitDialog(card,face,body);
         return card;
     }
-    const double DialogRoom = 2 * TopBarHeight + 8;
+    const double DialogRoom = 2 * TopBarHeight + 8, DialogRoomBeside = 32;
     void FitDialog(Grid card,Decorator face,Panel content,FrameworkElement actions = null) {
         if (face.Child == content) face.Child = null;
         var holder = actions != null ? actions.Parent as Panel : null;
@@ -34,8 +34,9 @@ internal sealed partial class Shell {
         face.Child = dock;
         var host = overlay;
         Action fit = delegate {
-            double room = host != null && host.ActualHeight > 0 ? host.ActualHeight : view.Height;
-            card.MaxHeight = Math.Max(160,room - card.Margin.Top - card.Margin.Bottom - DialogRoom);
+            bool drawn = host != null && host.ActualHeight > 0;
+            double room = drawn ? host.ActualHeight : view.Height, beside = (drawn ? host.ActualWidth : view.Width) - 6 * CaptionWidth;
+            card.MaxHeight = Math.Max(160,room - card.Margin.Top - card.Margin.Bottom - (card.Width <= beside ? DialogRoomBeside : DialogRoom));
         };
         fit();
         if (host != null) {
