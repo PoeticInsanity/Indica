@@ -213,11 +213,13 @@ internal sealed partial class Shell {
     SettingRow RateLine(RowsNow n) {
         var g = n.G; var s = Setting("frame_rate");
         bool displayed = CapFrames.Effective(g);
-        var rates = GraphicsSettings.MenuFrameRates.Where(r => r != null).OrderBy(r => Int32.Parse(r,CultureInfo.InvariantCulture)).ToArray();
+        var rates = GraphicsSettings.MenuFrameRates.Where(r => r != null).OrderBy(r => r == "0" ? Int32.MaxValue : Int32.Parse(r,CultureInfo.InvariantCulture)).ToArray();
         var row = Line(n,"frame_rate",GameMenu.RateLabel(locale.Code,false,displayed),GameMenu.RateLabel(locale.Code,true,displayed),EffectOf("frame_rate_cap")).Locked(MenuLock(s))
-            .Steps(rates.Select(r => r == "0" ? M("off") : r).ToArray(),Array.IndexOf(rates,g.MenuFrameRate),i => { g.MenuFrameRate = rates[i]; SaveGraphics(g); },0).Else(M("menu.hint.default"));
+            .Steps(rates.Select(r => r == "0" ? GameMenu.Choice("unlocked",locale.Code) : RateText(r)).ToArray(),Array.IndexOf(rates,g.MenuFrameRate),
+                i => { g.MenuFrameRate = rates[i]; SaveGraphics(g); },rates.Length - 1).Else(M("menu.rate.own"));
         return row.Note(CapFrames.Series(locale.Code,M("menu.cap_frames.series"),g.MenuFrameRate,g.FrameGeneration,displayed));
     }
+    string RateText(string rate) { return GameMenu.Format(M("menu.background_cap.fps"),rate); }
     SettingRow CapFramesLine(RowsNow n) {
         if (!CapFrames.Offered() || !n.Generates) return null;
         var g = n.G;
@@ -230,8 +232,8 @@ internal sealed partial class Shell {
     }
     SettingRow BackgroundLine(RowsNow n) {
         var g = n.G; var caps = GraphicsSettings.BackgroundCaps;
-        var labels = caps.Select(fps => fps == 0 ? M("off") : GameMenu.Format(M("menu.background_cap.fps"),fps.ToString(locale.Culture))).ToArray();
-        return KeyedLine(n,"background_frame_cap","menu.background_cap").Steps(labels,Math.Max(0,Array.IndexOf(caps,g.BackgroundCap)),i => { g.BackgroundCap = caps[i]; SaveGraphics(g); },0);
+        var labels = caps.Select(fps => fps == 0 ? M("off") : RateText(fps.ToString(locale.Culture))).ToArray();
+        return KeyedLine(n,"background_frame_cap","menu.background_cap").Segments(labels,Math.Max(0,Array.IndexOf(caps,g.BackgroundCap)),i => { g.BackgroundCap = caps[i]; SaveGraphics(g); },0);
     }
 
     bool Generators(RowsNow n) { return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"]; }

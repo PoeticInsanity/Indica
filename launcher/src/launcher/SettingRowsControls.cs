@@ -74,7 +74,7 @@ internal sealed partial class Shell {
         all["mouse.scope_sensitivity"] = n => {
             var row = MouseLine(n,"scope_sensitivity","menu.mouse.scope");
             string scope = OverlayField(n,"mouse","scope_sensitivity") ?? "same";
-            return row == null ? null : row.Turns(new[]{M("menu.mouse.scope.same")}.Concat(GameMenu.MouseSteps.Select(Times)).ToArray(),scope == "same" ? 0 : 1 + Nearest(GameMenu.MouseSteps,Number(scope,1)),
+            return row == null ? null : row.Slides(new[]{M("menu.mouse.scope.same")}.Concat(GameMenu.MouseSteps.Select(Times)).ToArray(),scope == "same" ? 0 : 1 + Nearest(GameMenu.MouseSteps,Number(scope,1)),
                 i => PickOverlay("mouse","scope_sensitivity",i == 0 ? Quoted("same") : Plain(GameMenu.MouseSteps[i - 1])),0);
         };
         all["mouse.steady_aim"] = n => {
@@ -86,7 +86,7 @@ internal sealed partial class Shell {
             string field = axis + "_sensitivity", key = "menu.mouse." + axis;
             all["mouse." + field] = n => {
                 var row = MouseLine(n,field,key);
-                return row == null ? null : row.Turns(MultiplierSteps.Select(Times).ToArray(),Nearest(MultiplierSteps,Number(GameMenu.SectionField(n.Text,"mouse",field),1)),
+                return row == null ? null : row.Slides(MultiplierSteps.Select(Times).ToArray(),Nearest(MultiplierSteps,Number(GameMenu.SectionField(n.Text,"mouse",field),1)),
                     i => PickOverlay("mouse",field,Plain(MultiplierSteps[i])),Nearest(MultiplierSteps,1));
             };
         }
@@ -153,7 +153,7 @@ internal sealed partial class Shell {
             Math.Max(0,Array.IndexOf(PromptStyles,OverlayField(n,"prompts","style") ?? "auto")),i => PickOverlay("prompts","style",Quoted(PromptStyles[i])),0);
         foreach (string side in new[]{"left","right"}) {
             string s = side, much = side + "_sensitivity", curve = side + "_curve";
-            all["sticks." + much] = n => PanelKeyed(n,"sticks." + much,"menu.sticks." + s).Steps(StickSteps.Select(Percent).ToArray(),Nearest(StickSteps,Number(GameMenu.SectionField(n.Text,"sticks",much),100)),
+            all["sticks." + much] = n => PanelKeyed(n,"sticks." + much,"menu.sticks." + s).Slides(StickSteps.Select(Percent).ToArray(),Nearest(StickSteps,Number(GameMenu.SectionField(n.Text,"sticks",much),100)),
                 i => PickOverlay("sticks",much,Plain(StickSteps[i])),Nearest(StickSteps,100));
             all["sticks." + curve] = n => PanelLine(n,"sticks." + curve,M("menu.sticks." + curve),M("menu.sticks.curve.help")).Segments(new[]{M("menu.sticks.linear"),M("menu.sticks.quadratic")},
                 OverlayField(n,"sticks",curve) == "quadratic" ? 1 : 0,i => PickOverlay("sticks",curve,Quoted(i == 1 ? "quadratic" : "linear")),0);
@@ -164,7 +164,7 @@ internal sealed partial class Shell {
         foreach (var said in new[]{new[]{"trigger_intensity","menu.dualsense.intensity"},new[]{VibrationField,"menu.dualsense.vibration"}}) {
             string field = said[0], key = said[1];
             all["dualsense." + field] = n => field == "trigger_intensity" && !GameMenu.Truthy(GameMenu.SectionField(n.Text,"dualsense","adaptive_triggers"),true) ? null
-                : PanelKeyed(n,"dualsense." + field,key).Steps(TriggerSteps.Select(v => Percent(v)).ToArray(),Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense",field))),
+                : PanelKeyed(n,"dualsense." + field,key).Segments(TriggerSteps.Select(v => Percent(v)).ToArray(),Array.IndexOf(TriggerSteps,TriggerStep(GameMenu.SectionField(n.Text,"dualsense",field))),
                     i => PickOverlay("dualsense",field,TriggerSteps[i].ToString(CultureInfo.InvariantCulture)),TriggerSteps.Length - 1);
         }
         all["dualsense.touchpad"] = n => PanelKeyed(n,"dualsense.touchpad","menu.dualsense.touchpad").Locked(LockOf("COROQ_DS_TOUCHPAD")).Turns(Touchpads.Select(t => M("menu.dualsense.touchpad." + t)).ToArray(),

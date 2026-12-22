@@ -40,7 +40,7 @@ internal sealed partial class Shell {
         all["overlay.simple_top_center"] = n => !GameMenu.BandEnabled ? null : PanelSwitch(PanelRow(n,"simple_top_center"),"overlay","simple_top_center",OnlyTrue(n,"simple_top_center"),false);
         all["overlay.simple_close"] = n => !OverlayKey.SimpleCloseEnabled ? null : PanelSwitch(PanelRow(n,"simple_close"),"overlay","simple_close",OnlyTrue(n,"simple_close"),false);
         all["overlay.prep_overlay"] = n => PanelRow(n,"prep_overlay").Locked(PrepOverlay.Forced.HasValue ? ForcedBy(PrepOverlay.Variable) : null)
-            .Turns(new[]{M("panel.prep_overlay.badge"),M("panel.prep_overlay.fullscreen")},PrepOverlay.Forced ?? (OverlayField(n,"overlay",PrepOverlay.Field) == "fullscreen" ? 1 : 0),i => PickPanel(PrepOverlay.Field,PrepOverlay.Value(i)),0);
+            .Segments(new[]{M("panel.prep_overlay.badge"),M("panel.prep_overlay.fullscreen")},PrepOverlay.Forced ?? (OverlayField(n,"overlay",PrepOverlay.Field) == "fullscreen" ? 1 : 0),i => PickPanel(PrepOverlay.Field,PrepOverlay.Value(i)),0);
         all["overlay.bench_size"] = n => PanelRow(n,"bench_size").Segments(new[]{M("panel.bench_sizes.0"),M("panel.bench_sizes.1")},OverlayField(n,"overlay","bench_size") == "full" ? 1 : 0,
             i => PickPanel("bench_size",Quoted(GameMenu.BenchSizes[i])),0);
         all["overlay.bench_position"] = n => PanelLine(n,"overlay.bench_position",M("panel.bench_position"),GameMenu.Text(locale.Code,"panel.help.bench_position"))
