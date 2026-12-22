@@ -5556,6 +5556,9 @@ internal static class Checks {
             case "savesMissed":
                 Shell.SavesMissedChecks(root);
                 break;
+            case "settingsRefused":
+                Shell.SettingsRefusedChecks(root);
+                break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
                 break;

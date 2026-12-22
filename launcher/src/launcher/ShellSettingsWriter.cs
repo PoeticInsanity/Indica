@@ -10,8 +10,22 @@ internal sealed partial class Shell {
     internal Action BeforeSettingsWrite;
     internal Task SettingsSaved { get { lock (settingsOrder) return settingsTail; } }
 
+    bool settingsRefused;
     void Persist() {
-        if (!demo) WriteSettings(prefs);
+        if (demo) return;
+        try { WriteSettings(prefs).ContinueWith(t => SettingsWritten(t.IsFaulted ? t.Exception.GetBaseException() : null),TaskScheduler.Default); }
+        catch (Exception e) { if (e is OutOfMemoryException) throw; SettingsWritten(e); }
+    }
+    void SettingsWritten(Exception failure) {
+        lock (settingsOrder) {
+            bool said = settingsRefused;
+            settingsRefused = failure != null;
+            if (failure == null || said) return;
+        }
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Settings not written: " + failure.GetType().Name + ": " + failure.Message);
+        Dispatcher.BeginInvoke(new Action(delegate {
+            if (toastHost != null) Toast(T("settingsNotSaved"),failure is Problem ? locale.Error(failure) : T("settingsNotSavedBody",Product.Shown(home),Files.Reason(failure)),"error");
+        }));
     }
     Task WriteSettings(Preferences selected) {
         string snapshot = selected.Snapshot();
@@ -39,7 +53,11 @@ internal sealed partial class Shell {
         }
     }
     internal void FinishSettings() {
-        SettingsSaved.GetAwaiter().GetResult();
+        try { SettingsSaved.GetAwaiter().GetResult(); }
+        catch (Exception e) {
+            if (e is OutOfMemoryException) throw;
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Settings not written when the launcher closed: " + e.GetType().Name + ": " + e.Message);
+        }
     }
 }
 }

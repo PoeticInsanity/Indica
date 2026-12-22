@@ -716,6 +716,8 @@
   "destinationUnwritable": "无法写入文件夹 {0}（{1}），请选择其他目录。",
   "graphicsUnwritable": "无法将图形设置保存到 {0}（{1}）。游戏将使用文件中的原有设置。",
   "graphicsNotSaved": "图形设置未保存",
+  "settingsNotSaved": "设置未保存",
+  "settingsNotSavedBody": "Coroq 无法写入 {0}（{1}）。下次更改时会重试。",
   "frameRate": "帧率",
   "dlssMode": "DLSS 模式",
   "reflex": "NVIDIA Reflex",

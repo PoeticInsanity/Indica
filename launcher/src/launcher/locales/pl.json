@@ -716,6 +716,8 @@
   "destinationUnwritable": "Nie można pisać w folderze {0} ({1}). Wybierz inny.",
   "graphicsUnwritable": "Nie można zapisać ustawień grafiki w {0} ({1}). Gra użyje dotychczasowych ustawień pliku.",
   "graphicsNotSaved": "Nie zapisano ustawień grafiki",
+  "settingsNotSaved": "Nie zapisano ustawień",
+  "settingsNotSavedBody": "Coroq nie może pisać w {0} ({1}). Spróbuje ponownie przy następnej zmianie.",
   "frameRate": "Liczba FPS",
   "dlssMode": "Tryb DLSS",
   "reflex": "NVIDIA Reflex",

@@ -716,6 +716,8 @@
   "destinationUnwritable": "Der Ordner {0} ist nicht beschreibbar ({1}). Wählen Sie einen anderen.",
   "graphicsUnwritable": "Die Grafikeinstellungen konnten nicht in {0} gespeichert werden ({1}). Das Spiel startet mit den Einstellungen, die bereits in der Datei stehen.",
   "graphicsNotSaved": "Grafikeinstellungen nicht gespeichert",
+  "settingsNotSaved": "Einstellungen nicht gespeichert",
+  "settingsNotSavedBody": "Coroq kann nicht in {0} schreiben ({1}). Bei Ihrer nächsten Änderung versucht es Coroq erneut.",
   "frameRate": "Bildrate",
   "dlssMode": "DLSS-Modus",
   "reflex": "NVIDIA Reflex",

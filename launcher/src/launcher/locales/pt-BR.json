@@ -716,6 +716,8 @@
   "destinationUnwritable": "Não é possível gravar na pasta {0} ({1}). Escolha outra.",
   "graphicsUnwritable": "Não foi possível salvar as configurações gráficas em {0} ({1}). O jogo começa com as configurações que já estão nesse arquivo.",
   "graphicsNotSaved": "Configurações gráficas não salvas",
+  "settingsNotSaved": "Configurações não salvas",
+  "settingsNotSavedBody": "O Coroq não consegue gravar em {0} ({1}). Ele tentará de novo na sua próxima alteração.",
   "frameRate": "Quadros por segundo",
   "dlssMode": "Modo do DLSS",
   "reflex": "NVIDIA Reflex",

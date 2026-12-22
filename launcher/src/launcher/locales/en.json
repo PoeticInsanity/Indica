@@ -716,6 +716,8 @@
   "destinationUnwritable": "The folder {0} cannot be written ({1}). Choose another one.",
   "graphicsUnwritable": "The graphics settings could not be saved to {0} ({1}). The game starts with the settings already in that file.",
   "graphicsNotSaved": "Graphics settings not saved",
+  "settingsNotSaved": "Settings not saved",
+  "settingsNotSavedBody": "Coroq cannot write to {0} ({1}). It tries again at your next change.",
   "frameRate": "Frame rate",
   "dlssMode": "DLSS mode",
   "reflex": "NVIDIA Reflex",
