@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   driver, then, if it happens again, Developer Mode in Windows, which lets the engine hold back the driver's background
   compilation during play. A button opens Windows' page; Coroq never turns the mode on. The crash report now gives the
   state of frame generation and of that work, and the guides say what the mode can cost.
+- **Game (controls):** Key files take `MB4`, `MB5` and `Bksp` for `Mouse4`, `Mouse5` and `Backspace`. The engine and the
+  launcher still write the full names.
 
 ### Changed
 

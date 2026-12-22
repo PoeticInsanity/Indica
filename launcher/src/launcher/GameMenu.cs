@@ -175,7 +175,7 @@ internal static partial class GameMenu {
         {0xBA,"Semicolon"},{0xBB,"Equals"},{0xBC,"Comma"},{0xBD,"Minus"},{0xBE,"Period"},{0xBF,"Slash"},{0xC0,"Backquote"},
         {0x01,"Mouse1"},{0x02,"Mouse2"},{0x04,"Mouse3"},{0x05,"Mouse4"},{0x06,"Mouse5"},{0x0E,"WheelUp"},{0x0F,"WheelDown"},{0xDB,"LeftBracket"},{0xDC,"Backslash"},{0xDD,"RightBracket"},{0xDE,"Quote"},{0xDF,"Oem8"},{0xE2,"Oem102"} };
     static readonly Dictionary<string,int> Aliases = new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase) {
-        {"Escape",0x1B},{"Return",0x0D},{"Back",0x08},{"Shift",0xA0},{"Ctrl",0xA2},{"Control",0xA2},{"Alt",0xA4},{"RightShift",0xA1},{"RightCtrl",0xA3},{"RightAlt",0xA5},{"AltGr",0xA5},{"Grave",0xC0} };
+        {"Escape",0x1B},{"Return",0x0D},{"Back",0x08},{"Bksp",0x08},{"MB4",0x05},{"MB5",0x06},{"Shift",0xA0},{"Ctrl",0xA2},{"Control",0xA2},{"Alt",0xA4},{"RightShift",0xA1},{"RightCtrl",0xA3},{"RightAlt",0xA5},{"AltGr",0xA5},{"Grave",0xC0} };
     internal static string KeyName(int vk) {
         if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return ((char)vk).ToString();
         string n; return Names.TryGetValue(vk,out n) ? n : null;

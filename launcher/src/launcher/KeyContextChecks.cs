@@ -36,6 +36,8 @@ internal static class KeyContextChecks {
         foreach (var word in read) Need(GameMenu.ParseKey(word.Key) == word.Value,"a key in hexadecimal: " + word.Key);
         foreach (string word in new[]{"0x","0x+41","0x+1","0x-1","0x 41","0x4 1","0x0x41","0x141","0x4G","0x7A","0xFF"})
             Need(GameMenu.ParseKey(word) == 0,"not a key, as the engine finds: " + word);
+        Need(GameMenu.ParseKey("MB4") == 0x05 && GameMenu.ParseKey("mb5") == 0x06 && GameMenu.ParseKey("Bksp") == 0x08 && GameMenu.ParseKey("MB6") == 0
+            && GameMenu.KeyName(0x05) == "Mouse4" && GameMenu.KeyName(0x06) == "Mouse5" && GameMenu.KeyName(0x08) == "Backspace","the short names of three keys, as the engine reads them");
         Need(Pair(GameMenu.ReadKeys("[keys]" + ((char)10) + "X = \"0x+47, 0x47\"")[At("X")],0,0x47),"a key's place kept when the first one is refused");
         Need(OverlayKey.Parse("Grave") == 0xC0 && OverlayKey.Parse(" 0x2d ") == OverlayKey.Insert && OverlayKey.Parse("0x+2D") == null && OverlayKey.Parse(null) == null,
             "the panel's key: the same words");

@@ -932,10 +932,13 @@ const MORE_NAMES: [(u8, &str); 13] = [
     (0xE2, "Oem102"),
 ];
 
-const ALIASES: [(&str, u8); 12] = [
+const ALIASES: [(&str, u8); 15] = [
     ("Escape", 0x1B),
     ("Return", 0x0D),
     ("Back", 0x08),
+    ("Bksp", 0x08),
+    ("MB4", 0x05),
+    ("MB5", 0x06),
     ("Shift", 0xA0),
     ("Ctrl", 0xA2),
     ("Control", 0xA2),
@@ -1201,5 +1204,14 @@ mod key_text_tests {
         let mut keys = Bindings::default();
         assert!(keys.read_line("X", "0x+47, 0x47"));
         assert_eq!(keys.keys(Action::X), [0, 0x47]);
+    }
+
+    #[test]
+    fn a_key_is_read_under_its_short_names_too_and_written_under_its_own() {
+        for (word, vk, own) in [("MB4", 0x05, "Mouse4"), ("mb5", 0x06, "Mouse5"), ("Bksp", 0x08, "Backspace")] {
+            assert_eq!(parse_key(word), Some(vk), "{word}");
+            assert_eq!(key_name(vk), own);
+        }
+        assert_eq!(parse_key("MB6"), None);
     }
 }
