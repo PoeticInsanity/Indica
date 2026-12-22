@@ -85,11 +85,7 @@ internal static class KeptVersion {
     internal static bool Within(string home,Action describe) {
         Action<string> say = line => { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Kept version: the files set aside " + line); };
         var work = new Thread(() => {
-            try { describe(); }
-            catch (Exception e) {
-                if (e is OutOfMemoryException) throw;
-                say("could not be listed (" + e.GetType().Name + ": " + Files.Reason(e) + ")");
-            }
+            try { describe(); } catch (Exception e) { say("could not be listed (" + e.GetType().Name + ": " + Files.Reason(e) + ")"); }
         }) { IsBackground = true, Name = "kept version" };
         work.Start();
         if (work.Join(Patience)) return true;
