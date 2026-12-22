@@ -30,6 +30,7 @@ struct Course {
     bulk_ms: f64,
     kept: bool,
     marked_late: bool,
+    varies: f64,
 }
 
 #[derive(Debug, Default)]
@@ -65,6 +66,12 @@ fn spin_until(at: Instant) {
 
 fn ms(value: f64) -> Duration {
     Duration::from_secs_f64(value.max(0.0) / 1e3)
+}
+
+fn varied(image: u64, by: f64) -> f64 {
+    let mixed = (image + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let at = ((mixed ^ (mixed >> 29)) & 0xffff) as f64 / 65_535.0;
+    1.0 + by * (2.0 * at - 1.0)
 }
 
 fn memory(device: &ID3D12Device) -> ID3D12Resource {
@@ -236,16 +243,17 @@ impl Stage {
                     self.wait(frame - IN_FLIGHT);
                 }
                 let began = Instant::now();
+                let pace = varied(i, c.varies);
                 let mut marked = false;
                 for (k, (at, list)) in rings[(i % RINGS) as usize].iter().enumerate() {
                     if !marked && (!c.marked_late || k == c.early.len()) {
                         mark(frame, Kind::SubmitStart);
                         marked = true;
                     }
-                    spin_until(began + ms(*at));
+                    spin_until(began + ms(*at * pace));
                     unsafe { self.queue.ExecuteCommandLists(list) };
                 }
-                spin_until(began + ms(c.wave_ms + 0.5));
+                spin_until(began + ms(c.wave_ms * pace + 0.5));
                 mark(frame, Kind::SubmitEnd);
                 mark(frame, Kind::PresentStart);
                 let _ = unsafe { self.swap_chain.Present(0, DXGI_PRESENT_ALLOW_TEARING) };
@@ -279,7 +287,7 @@ impl Drop for Stage {
 }
 
 #[test]
-#[ignore = "keeps this machine's NVIDIA card busy for half a minute"]
+#[ignore = "keeps this machine's NVIDIA card busy for a minute"]
 fn what_the_driver_s_sleep_looks_at() {
     let stage = Stage::new();
     println!("{:.1} copies of {} MB a millisecond", stage.copies_a_ms, BYTES >> 20);
@@ -292,8 +300,11 @@ fn what_the_driver_s_sleep_looks_at() {
         bulk_ms: 10.0,
         kept: false,
         marked_late: false,
+        varies: 0.0,
     };
     let heavy = Course { name: "21 ms of card, no sleep", bulk_ms: 16.0, ..light };
+    let late = Course { name: "15 ms, the last list after 22 ms, no sleep", wave_ms: 22.0, ..light };
+    let uneven = Course { name: "15 ms, uneven by a fifth, no sleep", varies: 0.2, ..light };
     let courses = [
         light,
         Course { name: "15 ms, the sleep as asked today", sleeps: Some(false), ..light },
@@ -304,6 +315,12 @@ fn what_the_driver_s_sleep_looks_at() {
         Course { name: "21 ms, the sleep as asked today", sleeps: Some(false), ..heavy },
         Course { name: "21 ms, the sleep that counts every list", sleeps: Some(true), ..heavy },
         Course { name: "21 ms, the first lists kept for the last", sleeps: Some(false), kept: true, ..heavy },
+        late,
+        Course { name: "15 ms, after 22 ms, the sleep as asked today", sleeps: Some(false), ..late },
+        Course { name: "15 ms, after 22 ms, that counts every list", sleeps: Some(true), ..late },
+        uneven,
+        Course { name: "15 ms, uneven, the sleep as asked today", sleeps: Some(false), ..uneven },
+        Course { name: "15 ms, uneven, that counts every list", sleeps: Some(true), ..uneven },
     ];
     let mut first = 1;
     for c in courses {
