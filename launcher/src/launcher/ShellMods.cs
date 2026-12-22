@@ -71,14 +71,14 @@ internal sealed partial class Shell {
         WatchMods();
         return TabView(TabKey(g,"mods"),body);
     }
-    void ModsChanged() {
-        Persist();
+    void ModsChanged() { Persist(); DrawAgain(null); }
+    void DrawAgain(Func<Button> otherwise) {
         var at = Keyboard.FocusedElement as FrameworkElement;
         string name = at != null && stage.IsAncestorOf(at) ? NameOf(at) : "";
         RenderPage(false);
         if (name.Length == 0) return;
         Dispatcher.BeginInvoke(new Action(delegate {
-            var to = Below<ButtonBase>(stage).FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable && NameOf(b) == name);
+            var to = Below<ButtonBase>(stage).FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable && NameOf(b) == name) ?? (otherwise == null ? null : otherwise());
             if (to != null && pageHeld == 0) to.Focus();
         }),DispatcherPriority.Input);
     }

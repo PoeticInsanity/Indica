@@ -400,50 +400,60 @@ internal sealed partial class Shell {
         Step(SetupIndex("shaders"));
     }
 
-    sealed class SetupBar { internal GameEntry Game; internal ShaderPhase Phase; internal TextBlock Word, Percent, Count; internal ScaleTransform Fill; }
+    sealed class SetupBar { internal GameEntry Game; internal string Key; internal TextBlock Word, Percent, Count; internal ScaleTransform Fill; }
     SetupBar setupBar;
     bool setupListens;
+    static string SetupKey(ShaderState s) { return String.Join("|",s.Phase,s.EssentialReady,s.Can,s.Percent.HasValue); }
     void SetupRunning(Panel body,DockPanel foot,ShaderState state) {
         var g = state.Game;
-        SetupHead(body,T("setupRunningTitle"),T("setupRunningText"));
-        var bar = new SetupBar { Game = g, Phase = state.Phase };
+        bool stopped = state.Phase == ShaderPhase.Stopped, halted = stopped || state.Phase == ShaderPhase.Paused;
+        SetupHead(body,T(halted ? "setupShadersTitle" : "setupRunningTitle"),stopped ? PaneMade(state) : T(halted ? "setupShadersIntro" : "setupRunningText"));
+        var bar = new SetupBar { Game = g, Key = SetupKey(state) };
         var line = new DockPanel { Margin = new Thickness(0,24,0,8) };
         bar.Percent = Words("",14,20,P("Ink"),600); bar.Percent.Margin = new Thickness(14,0,0,0);
         Typography.SetNumeralAlignment(bar.Percent,FontNumeralAlignment.Tabular);
         DockPanel.SetDock(bar.Percent,Dock.Right); line.Children.Add(bar.Percent);
         bar.Word = Words("",14,20,P("Ink"),500,true); line.Children.Add(bar.Word);
         body.Children.Add(line);
-        body.Children.Add(Progress(state.Percent ?? -1,out bar.Fill,6));
+        if (PaneBarShown(state)) {
+            var track = Progress(state.Percent ?? -1,out bar.Fill,6);
+            if (halted) track.Opacity = 0.55;
+            body.Children.Add(track);
+        }
         bar.Count = Words("",12.5,18,P("Faint")); bar.Count.FontFamily = Mono; bar.Count.Margin = new Thickness(0,8,0,0);
         body.Children.Add(bar.Count);
         SetupIntensity(body,delegate {});
-        bool halted = state.Offers(ShaderAct.Resume);
-        var act = halted ? ShaderAct.Resume : ShaderAct.Pause;
-        if (state.Offers(act)) {
-            var stop = Btn(ShaderActWord(act),delegate { DoShaders(g,act); },"Button",Icons.Of(halted ? "play" : "pause"));
-            stop.HorizontalAlignment = HorizontalAlignment.Left; stop.Margin = new Thickness(0,18,0,0); body.Children.Add(Small(stop));
+        var act = halted ? ShaderAct.Resume : state.Offers(ShaderAct.Retry) ? ShaderAct.Retry : ShaderAct.Pause;
+        Func<string,Button> move = style => Btn(ShaderActWord(act),delegate { DoShaders(g,act); },style,Icons.Of(ActIcon(act)));
+        bool leads = halted && !state.EssentialReady && state.Offers(act);
+        if (!leads && state.Offers(act)) {
+            var small = Small(move("Button")); small.HorizontalAlignment = HorizontalAlignment.Left; small.Margin = new Thickness(0,18,0,0); body.Children.Add(small);
         }
         setupBar = bar;
         SetupSay(state);
         if (state.EssentialReady) SetupFoot(foot,true,SetupLeaveButton("Ghost"),Btn(T("play"),delegate { SetupLeave(); Launch(g); },"Primary",Icons.Of("play")));
+        else if (leads) SetupFoot(foot,true,SetupLeaveButton("Ghost"),move("Primary"));
         else SetupFoot(foot,true,SetupLeaveButton("Primary"));
     }
+    string SetupWord(ShaderState s) {
+        string said = s.Phase == ShaderPhase.Stalled ? ShaderWord(s) : s.Phase == ShaderPhase.Preparing ? RunStep(s) : "";
+        return said.Length > 0 ? said : T(ShaderState.WordKey(s.Phase));
+    }
     void SetupSay(ShaderState s) {
-        string sub = ShaderSub(s);
-        setupBar.Word.Text = String.IsNullOrEmpty(sub) ? ShaderWord(s) : sub;
-        setupBar.Percent.Text = ShaderPercent(s);
+        setupBar.Word.Text = SetupWord(s);
+        setupBar.Percent.Text = PaneBarShown(s) ? ShaderPercent(s) : "";
         setupBar.Count.Text = s.Total > 0 ? T("updateAmount",Grouped(s.Done),Grouped(s.Total)) : "";
-        if (s.Percent.HasValue) Motion.To(setupBar.Fill,ScaleTransform.ScaleXProperty,s.Percent.Value,400);
+        if (setupBar.Fill != null && s.Percent.HasValue) Motion.To(setupBar.Fill,ScaleTransform.ScaleXProperty,s.Percent.Value,400);
     }
     void SetupChecked() {
         if (page != "setup" || Locked) return;
         if (setupStep >= SetupIndex("pc")) Guard(AdviseConsole);
-        if (SetupAt == "pc" || SetupAt == "game") RenderPage(false);
+        if (SetupAt == "pc" || SetupAt == "game") DrawAgain(() => setupMain);
     }
     void SetupMoved(ShaderState s) {
         if (!SetupShowsShaders || Locked) return;
-        if (setupBar == null || s.Game != setupBar.Game || s.Phase != setupBar.Phase || s.EssentialReady && setupMain != null && setupMain.Style != S("Primary")) { RenderPage(false); return; }
-        SetupSay(s);
+        if (setupBar == null || SetupShaderGame != setupBar.Game || s.Game == setupBar.Game && SetupKey(s) != setupBar.Key) DrawAgain(() => setupMain);
+        else if (s.Game == setupBar.Game) SetupSay(s);
     }
 
     internal const string CacheChoiceVariable = "COROQ_SETUP_CACHE_CHOICE";

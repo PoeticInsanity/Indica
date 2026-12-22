@@ -35,6 +35,30 @@ internal sealed partial class Shell {
         need(says(found.Title) && !says(why),"the reason of an earlier folder comes back with the step");
         shell.Close();
     }
+    static void SetupWorkChecks(string home,Action<bool,string> need) {
+        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = PageSizes[0] };
+        shell.RestateStart("setup-running");
+        var g = shell.setupGame;
+        Func<string,bool> says = text => Below<TextBlock>(shell.stage).Any(t => Seen(t,shell.root) && t.Text == text);
+        Action<string,string,string,string> view = (at,title,main,small) => {
+            shell.SetupMoved(shell.ShadersOf(g)); shell.Lay();
+            var buttons = Below<Button>(shell.stage).Where(b => Seen(b,shell.root)).Select(NameOf).ToList();
+            need(says(shell.T(title)) && NameOf(shell.setupMain) == shell.T(main) && (small == null || buttons.Contains(shell.T(small))),
+                "the shaders of the first start, " + at + ": " + shell.ShadersOf(g).Phase + ", " + String.Join(", ",buttons));
+        };
+        view("at work","setupRunningTitle","setupToGame","pause");
+        g.shaders = "ready"; shell.warmFull = true;
+        view("Essential ready, Complete at work","setupRunningTitle","play","pause");
+        g.shaders = "needed"; shell.warmFull = false; shell.warmStart = shell.warmStart.AddSeconds(-200);
+        view("no change for 200 s","setupRunningTitle","setupToGame","shadersRetry");
+        shell.warmGame = null; g.prepPaused = true;
+        view("paused","setupShadersTitle","resume",null);
+        need(says(shell.T("shadersPaused")),"the shaders of the first start do not say they are paused");
+        g.prepPaused = false; shell.prepFailures[g] = shell.T("warmupFailed");
+        view("stopped","setupShadersTitle","resume",null);
+        need(says(shell.T("shadersStopped")) && says(shell.T("warmupFailed")),"the shaders of the first start do not say they stopped, or why");
+        shell.Close();
+    }
     internal static void StartPagesChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -59,7 +83,8 @@ internal sealed partial class Shell {
                     need(odd.Count == 0,"written badly: " + String.Join(" | ",odd));
                 }
             }
-        SetupGameChecks(home,(ok,what) => { seen++; if (!ok) problems.Add(what); });
+        Action<bool,string> also = (ok,what) => { seen++; if (!ok) problems.Add(what); };
+        SetupGameChecks(home,also); SetupWorkChecks(home,also);
         if (problems.Count > 0) throw new InvalidOperationException("startPages: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
         Console.WriteLine("startPages: " + seen + " checks: the first start, Saves, Mods and their dialogs in nine languages, one main button at a time, every button named; nothing cut from 960 x 520 to 3440 x 1440");
     }

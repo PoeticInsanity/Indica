@@ -14,7 +14,7 @@ internal sealed partial class Shell {
         "details-profiles","details-profile-new","details-profile-switch","details-start-points","details-start-open","details-start-save"};
     static readonly string[] ForeignShots = {"details-saves-foreign","details-foreign-ask","details-foreign-strip"};
     static readonly string[] LibraryShots = {"library-add","empty-library","drop","ask-remove"};
-    static readonly string[] SetupShots = {"setup-welcome","setup-import","setup-game","setup-game-error","setup-game-added","setup-pc","setup-look","setup-shaders","setup-folders","setup-running","setup-ready"};
+    static readonly string[] SetupShots = {"setup-welcome","setup-import","setup-game","setup-game-error","setup-game-added","setup-pc","setup-look","setup-shaders","setup-folders","setup-running","setup-paused","setup-stopped","setup-ready"};
     bool demoSavesEmpty;
 
     partial void StartShots(List<string> names) {
@@ -89,6 +89,10 @@ internal sealed partial class Shell {
         setupStep = setupReached = SetupIndex(step);
         setupFolders = shot == "setup-folders";
         if (shot == "setup-shaders" || setupFolders) setupGame.shaders = "needed";
+        if (shot == "setup-paused" || shot == "setup-stopped") {
+            setupGame.shaders = "needed"; setupGame.prepared = setupGame.pipelines / 3;
+            if (shot == "setup-paused") setupGame.prepPaused = true; else prepFailures[setupGame] = T("warmupFailed");
+        }
         if (shot == "setup-running") {
             setupGame.shaders = "needed"; warmGame = setupGame; warmScoped = true; warmValue = new WarmupProgress { Done = 1950, Total = 5792 };
             warmStart = Demo.Clock.AddSeconds(-60); warmClock = new WarmClock(); warmClock.Add(20,650); warmClock.Add(60,1950);
