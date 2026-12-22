@@ -280,4 +280,33 @@ mod tests {
         assert!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
         assert!(unprobed_limit(Tier::Rtx30, false, false, 2).is_some_and(|said| said.contains("FSR")));
     }
+
+    #[test]
+    fn every_card_finds_in_the_menu_what_the_layer_decides_for_it() {
+        for card in crate::settings::menu::cards::that_start() {
+            let on = &card.word;
+            shown_as(Some(card.tier));
+            assert_eq!(card.upscaler == "dlss", card.rtx(), "{on}");
+            let locked = match card.tier {
+                Tier::Amd | Tier::Intel => Some("panel.nvidia_only"),
+                Tier::OtherNvidia => Some("panel.rtx_only"),
+                _ => None,
+            };
+            assert_eq!(dlss_lock(), locked.map(tr), "{on}");
+            assert_eq!(frame_warp_visible(), card.rtx(), "{on}");
+            let row = latency_row().map_or("reflex", |row| if row == Row::AntiLag { "anti_lag" } else { "xell" });
+            assert_eq!(row, card.latency, "{on}");
+            assert_eq!(reflex_visible(), card.latency == "reflex", "{on}");
+            assert_eq!(route_visible(), matches!(card.tier, Tier::Rtx20 | Tier::Rtx30), "{on}");
+            assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
+            let most = (1..8).find(|&made| unprobed_limit(card.tier, false, false, made).is_some());
+            let made = match card.tier {
+                Tier::Rtx50 => (Generator::Dlss, Some(4)),
+                Tier::Rtx40 => (Generator::Dlss, Some(2)),
+                _ => (Generator::Fsr, Some(2)),
+            };
+            assert_eq!((first_generator(card.tier, true, false), most), made, "{on}");
+        }
+        shown_as(None);
+    }
 }

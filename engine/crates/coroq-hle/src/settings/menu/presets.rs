@@ -846,6 +846,27 @@ mod tests {
     }
 
     #[test]
+    fn every_card_gets_from_a_preset_what_the_layer_decides_for_it() {
+        for card in super::super::cards::that_start() {
+            let gib = whole_gib(card.memory_mb);
+            let pc = Machine { name: card.name.clone(), traces: card.rays, ..pc(card.tier, gib, 1440) };
+            for id in ["balanced", "quality", "performance"] {
+                let on = format!("{}, {id}", card.word);
+                let after = picked(id, &Fields::new(), &pc);
+                assert_eq!(after.get("upscaler"), Some(&json!(card.upscaler)), "{on}");
+                assert_eq!(after.get("ray_tracing_mode"), (card.rays && id != "performance").then(|| json!("dxr")).as_ref(), "{on}");
+                let detail = if gib >= 12. || id == "quality" && gib >= 10. { 0 } else if gib >= 8. { 1 } else { 2 };
+                assert_eq!(after.get("texture_detail"), Some(&json!(detail)), "{on}");
+                assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built(built(id).id()), changed: 0 }, "{on}");
+                let said = if card.rays { "preset.quality.line" } else { "preset.quality.line.plain" };
+                if id == "quality" {
+                    assert_eq!(line(built(id), &Fields::new(), &pc), tell(said, &[&described(&after, &pc), "NVIDIA Reflex"]), "{on}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn performance_generates_images_only_where_the_card_offers_it() {
         let [rtx, _, _, amd, small] = machines();
         let generates = |pc: &Machine| picked("performance", &Fields::new(), pc).get("frame_generation").cloned();
