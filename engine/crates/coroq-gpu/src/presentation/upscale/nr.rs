@@ -1095,6 +1095,12 @@ struct Resolved {
     _memory: features::Held,
 }
 
+#[derive(Clone, Copy)]
+struct Gone {
+    scale: f32,
+    bytes: u64,
+}
+
 struct State {
     fence: ID3D12Fence,
     sent: u64,
@@ -1105,7 +1111,7 @@ struct State {
     next: Option<Set>,
     spare: Option<Set>,
     refused: Option<Made>,
-    gone: Option<u64>,
+    gone: Option<Gone>,
     budget: passes::Budget,
     automatic: Option<auto::Automatic>,
     retiring: Vec<(u64, Box<dyn Any + Send>)>,
@@ -1362,11 +1368,14 @@ impl State {
             return None;
         }
         let takes = passes::set_bytes(made.work, passes);
-        let floor_mb = passes::commit_floor_mb(takes, self.gone);
+        let floor_mb = passes::commit_floor_mb(takes, self.gone.map(|gone| gone.bytes));
         let room = room_to_make(floor_mb, self.gone.is_some());
-        let running = self.live.as_ref().map(|live| passes::set_bytes(live.made.work, live.passes()));
+        let running = self
+            .live
+            .as_ref()
+            .map(|live| Gone { scale: live.made.scale, bytes: passes::set_bytes(live.made.work, live.passes()) });
         let fits_beside = || passes::fits_beside(crate::memory::card_budget::figures_now(), made.work, passes);
-        if running.is_some_and(|running| passes::running_goes_first(takes, running, room.is_ok(), fits_beside)) {
+        if running.is_some_and(|run| passes::running_goes_first(takes, run.bytes, room.is_ok(), fits_beside)) {
             tracing::info!(
                 model = format_args!("{}x{}", made.work[0], made.work[1]),
                 may_commit = room.is_ok(),
@@ -1502,18 +1511,17 @@ impl State {
     fn refuse(&mut self, made: Made, why: String) {
         let next = self.next.take();
         self.let_go(next);
-        if why == runtime::UPDATE || self.live.is_none() && self.gone.take().is_none() {
+        let running = self.live.as_ref().map(|live| live.made.scale);
+        let Some(ran) = running.or(self.gone.take().map(|gone| gone.scale)).filter(|_| why != runtime::UPDATE) else {
             return give_up(why);
-        }
+        };
         tracing::warn!(
             model = format_args!("{}x{}", made.work[0], made.work[1]),
             "DLSS 5 neural rendering: the feature was not made {}: {why}",
-            if self.live.is_some() { "beside the running one" } else { "after the one that ran; it is tried once more" }
+            if running.is_some() { "beside the running one" } else { "after the one that ran; one more is tried" }
         );
-        if self.live.is_none() {
-            return;
-        }
-        if self.automatic.is_some() {
+        if let Some(automatic) = &mut self.automatic {
+            automatic.refused(ran);
             self.refused = Some(made);
         } else {
             let live = self.live.take();

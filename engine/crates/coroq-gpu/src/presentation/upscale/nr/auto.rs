@@ -71,6 +71,12 @@ impl Machine {
         SCALES.into_iter().rev().find(|&s| s > self.at && s <= self.chosen)
     }
 
+    fn refused(&mut self, running: f32) {
+        (self.at, self.since_up) = (running, None);
+        self.wait = (self.wait * 2.0).min(LONGEST_WAIT);
+        self.restart(self.wait);
+    }
+
     fn restart(&mut self, settling: f32) {
         (self.short_for, self.room_for, self.settling) = (0.0, 0.0, settling);
     }
@@ -99,6 +105,9 @@ impl Machine {
         if self.settling > 0.0 {
             self.settling -= seconds;
             return None;
+        }
+        if self.at > self.chosen {
+            return if fits(self.chosen) { self.go(self.chosen) } else { None };
         }
         if f.short() {
             self.room_for = 0.0;
@@ -174,6 +183,15 @@ impl Automatic {
 
     pub(super) fn scale(&mut self, chosen: f32) -> f32 {
         self.machine.scale(chosen)
+    }
+
+    pub(super) fn refused(&mut self, running: f32) {
+        self.machine.refused(running);
+        tracing::info!(
+            "DLSS 5 neural rendering (automatic): back to {:.0} %, no other size is tried for {:.0} s",
+            running * 100.0,
+            self.machine.wait,
+        );
     }
 
     pub(super) fn presented(&mut self, evaluated: bool, running: Option<f32>, fits: impl FnOnce(f32) -> bool) {
@@ -365,6 +383,31 @@ mod tests {
         run(&mut m, 4.0, heavy());
         assert_eq!(run_full(&mut m, 60.0, heavy(), Some(1.0)), [(4.5, 0.5)], "the size kept for later goes first");
         assert_eq!(run_full(&mut m, 60.0, light(), Some(0.75)), [(8.0, 0.75)], "a size still there needs no room");
+    }
+
+    #[test]
+    fn a_refused_size_leaves_the_running_one_and_is_tried_again_later_each_time() {
+        let mut m = Machine::new(1.0);
+        assert_eq!(run(&mut m, 4.0, heavy()), [(4.0, 0.75)]);
+        for wait in [16.0, 32.0, 64.0, LONGEST_WAIT, LONGEST_WAIT] {
+            m.refused(1.0);
+            assert_eq!((m.at, m.wait), (1.0, wait));
+            assert_eq!(run(&mut m, wait + DOWN_AFTER, heavy()), [(wait + DOWN_AFTER, 0.75)]);
+        }
+        assert_eq!(run(&mut m, 4.0, heavy()), [(4.0, 0.5)], "the size that was made is followed as before");
+
+        let mut m = Machine::new(1.0);
+        run(&mut m, 4.0, heavy());
+        assert_eq!(run(&mut m, 10.0, light()), [(10.0, 1.0)]);
+        m.refused(0.75);
+        assert_eq!((m.at, m.since_up), (0.75, None));
+        assert_eq!(run(&mut m, 40.0, light()), [(32.0, 1.0)], "a refused step up as well");
+        assert_eq!(m.scale(0.75), 0.75);
+        assert_eq!(m.wait, UP_AFTER, "another choice of the player waits no more than the first");
+
+        let mut m = Machine::new(0.5);
+        m.refused(1.0);
+        assert_eq!(run(&mut m, 60.0, light()), [(16.5, 0.5)], "the player's own size comes back by itself");
     }
 
     #[test]
