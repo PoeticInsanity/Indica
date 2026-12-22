@@ -1230,7 +1230,7 @@ internal sealed partial class Shell : Window {
                 RouteFallBack(crash,titleHome,routeOn,routeForced,journal,started);
                 lastCrash = crash; RenderPage(false); if (CliRun == null) ShowReport(crash);
             }
-            if (run == null) Guard(delegate { RecordSession(g,started,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });
+            if (run == null) Guard(delegate { RecordSession(g,shown,crash != null,ExitStatus,journal != null && journal.WorldAt > 0,launchConsole,graphics); });
             ReadFactsAgain(g);
             Guard(delegate { CountGame(g); });
             if (CliSessionEnded != null) { var ended = CliSessionEnded; CliSessionEnded = null; ended(g,crash,started); }

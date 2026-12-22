@@ -5449,6 +5449,9 @@ internal static class Checks {
             case "playFaces":
                 Shell.PlayFaceChecks(home);
                 break;
+            case "gameFacts":
+                Shell.GameFactChecks(root,home);
+                break;
             case "gamePage":
                 Shell.GamePageChecks(home);
                 break;

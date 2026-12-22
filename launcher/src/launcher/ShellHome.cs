@@ -35,6 +35,7 @@ internal sealed class ShotStrip : Panel {
 
 internal sealed partial class Shell {
     static readonly TimeSpan HomeFresh = TimeSpan.FromSeconds(30), ChecksFresh = TimeSpan.FromSeconds(5);
+    const int PictureAfter = 10;
     readonly Dictionary<string,List<HardwareCheck>> checksSeen = new Dictionary<string,List<HardwareCheck>>(Files.Names);
     DateTime checksRead;
     sealed class HomeFacts {
@@ -57,7 +58,8 @@ internal sealed partial class Shell {
         facts.Reading = true;
         string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, played = TitleFolder(g), shots = ScreenshotsFolder();
         bool only = prefs.library.Count == 1;
-        Task.Run(() => ReadFacts(path,data,runs,played,shots,only)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+        var since = playing && playGame == g ? playStarted : DateTime.MaxValue;
+        Task.Run(() => ReadFacts(path,data,runs,played,shots,only,since)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
             facts.Reading = false;
             if (t.IsFaulted) { facts.Read = DateTime.UtcNow; return; }
             homeFacts[path] = t.Result;
@@ -70,7 +72,7 @@ internal sealed partial class Shell {
         if (homeFacts.TryGetValue(g.path,out facts)) facts.Read = DateTime.MinValue;
         SayPlay();
     }
-    static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only) {
+    static HomeFacts ReadFacts(string path,string data,string runs,string played,string shots,bool only,DateTime since) {
         var facts = new HomeFacts { Read = DateTime.UtcNow };
         try {
             string title = null;
@@ -82,7 +84,7 @@ internal sealed partial class Shell {
         try { facts.Bench = runs == null ? null : BenchHistory.Load(runs,12).FirstOrDefault(r => r.Complete); }
         catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
         if (SessionHistory.Enabled) facts.Sessions = SessionHistory.Read(played);
-        facts.Shots = Screenshots(shots).Take(ShotStrip.Most).ToList();
+        facts.Shots = Screenshots(shots).Where(s => s.Time >= since || facts.Sessions.Any(p => s.Time >= p.Started.Value && s.Time <= p.Started.Value.AddSeconds(p.seconds + PictureAfter))).Take(ShotStrip.Most).ToList();
         return facts;
     }
     static bool StorySave(SaveSlot s) { return s.Progress.HasValue || (s.Name ?? "").StartsWith("SLOT",StringComparison.OrdinalIgnoreCase); }

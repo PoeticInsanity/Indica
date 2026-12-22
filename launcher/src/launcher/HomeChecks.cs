@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -51,6 +52,44 @@ internal sealed partial class Shell {
             }
         }
         return said;
+    }
+
+    internal static void GameFactChecks(string root,string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("gameFacts: " + what); };
+        string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, shots = Directory.CreateDirectory(Path.Combine(root,"shots")).FullName;
+        File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
+        string asked = Environment.GetEnvironmentVariable("COROQ_SCREENSHOTS");
+        bool quiet = NoWindowsNotice;
+        Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",shots);
+        EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
+        try {
+            var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
+            var g = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready", playSeconds = 7200, outputOffered = true };
+            p.library.Add(g);
+            var shell = new Shell(home,p,false) { view = new Size(1280,800) };
+            DateTime now = DateTime.UtcNow, before = now.AddDays(-2);
+            Action<DateTime,int> session = (at,minutes) => SessionHistory.Add(shell.TitleFolder(g),SessionHistory.Of(at,TimeSpan.FromMinutes(minutes),false,0,true,"series-x",null));
+            Action<string,DateTime> picture = (name,at) => { string path = Path.Combine(shots,name + ".png"); File.WriteAllBytes(path,new byte[256]); File.SetLastWriteTimeUtc(path,at); };
+            session(before,60);
+            picture("during",before.AddMinutes(20)); picture("after",before.AddHours(5));
+            shell.Go("details",g); shell.Lay();
+            Func<ShotStrip> strip = () => Below<ShotStrip>(shell.stage).Single();
+            Func<TextBlock> played = () => Below<TextBlock>(shell.stage).Single(t => t.Text == shell.T("factPlayed"));
+            Pump(() => strip().Children.Count > 0,8000); shell.Lay();
+            var facts = shell.homeFacts[g.path];
+            need(strip().Children.Count == 1,"the pictures of its own sessions only: " + strip().Children.Count + " of " + Screenshots(shots).Count + ", " + facts.Sessions.Count + " sessions" + (facts.Reading ? ", still reading" : ""));
+            need(LogicalTexts(shell.stage).Contains(shell.T("factSession")),"one session: " + String.Join(" | ",LogicalTexts(shell.stage)));
+            var words = played(); var shot = strip().Children[0];
+            DateTime read = shell.homeFacts[g.path].Read;
+            shell.ReadFactsAgain(g); Pump(() => shell.homeFacts[g.path].Read > read,8000); shell.Lay();
+            need(shell.homeFacts[g.path].Read > read && ReferenceEquals(played(),words) && ReferenceEquals(strip().Children[0],shot),"read again without anything new: nothing is drawn again");
+            session(now.AddMinutes(-30),25); picture("last",now.AddMinutes(-10));
+            shell.ReadFactsAgain(g); Pump(() => strip().Children.Count == 2,8000); shell.Lay();
+            need(strip().Children.Count == 2 && LogicalTexts(shell.stage).Contains(shell.T("factSessions",2)),"the session that has just ended, and its picture: " + strip().Children.Count);
+        } finally { Environment.SetEnvironmentVariable("COROQ_SCREENSHOTS",asked); EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
+        Console.WriteLine("gameFacts: the facts and the pictures of a game are its own, follow its sessions, and stay still when nothing is new");
     }
 
     internal static void GamePageChecks(string home) {
