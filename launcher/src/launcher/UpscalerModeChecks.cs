@@ -78,7 +78,7 @@ internal sealed partial class Shell {
                 need(now.Label == GameMenu.Label(Setting("upscaler_mode"),code,false) && now.Labels.Length == 7 && now.Value == shell.DlssName("quality") && now.Labels[now.At + 1] == name
                     && now.Labels.Last() == custom,"quality " + code + " (" + String.Join(" | ",now.Labels) + ")");
                 shell.RowPick("upscaler_mode",name);
-                need(modes().Value == name && shell.demoGraphics.DlssMode == "custom" && shell.demoGraphics.RenderScale == 77 && scale() == null,"Ultra Quality, no scale of its own " + code + " " + up);
+                need(modes().Value == name && shell.demoGraphics.DlssMode == "custom" && shell.demoGraphics.RenderScale == 77 && scale().Value == shell.Percent(77),"Ultra Quality, its scale under it " + code + " " + up);
                 need(modes().Facts.Any(f => f[0] == name && f[1] == "1968\u00A0×\u00A01104" && f[2] != null) && shell.RowSaid("upscaler_mode").Contains("1968\u00A0×\u00A01104"),
                     "size " + code + " " + up + " (" + String.Join(" | ",modes().Facts.Select(f => f[0] + " " + f[1])) + ")");
                 shell.RowPick("upscaler_mode",custom);
@@ -86,8 +86,8 @@ internal sealed partial class Shell {
                 shell.RowPick("render_scale",shell.Percent(76));
                 need(modes().Value == custom && scale().Value == shell.Percent(76) && shell.demoGraphics.RenderScale == 76,"custom below");
                 shell.RowPick("render_scale",shell.Percent(77));
-                need(modes().Value == name && shell.demoGraphics.RenderScale == 77,"slider 77");
-                shell.RowPick("upscaler_mode",custom); shell.RowPick("render_scale",shell.Percent(78));
+                need(modes().Value == name && scale().Value == shell.Percent(77) && shell.demoGraphics.RenderScale == 77,"slider 77");
+                shell.RowPick("render_scale",shell.Percent(78));
                 need(modes().Value == custom && scale().Value == shell.Percent(78) && shell.demoGraphics.RenderScale == 78,"custom above");
             }
         }

@@ -16,7 +16,7 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | --- | --- | --- | --- | --- |
 | **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale. Only what this card takes is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, else FSR | short pause |
 | **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | Quality | short pause |
-| **Internal resolution** | The share of the output resolution, for each side. Shown with **Custom**. | 33% to 100% | 75% | short pause |
+| **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
 | **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |

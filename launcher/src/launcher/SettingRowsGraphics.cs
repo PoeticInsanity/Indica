@@ -83,7 +83,7 @@ internal sealed partial class Shell {
     static float ModeShare(string mode) { return mode == UpscalerModes.Ultra ? UpscalerModes.Percent / 100f : OutputShapes.ModePart(mode,null); }
     SettingRow ScaleLine(RowsNow n) {
         var g = n.G;
-        if (!n.Upscaled || g.DlssMode != "custom" || UpscalerModes.Selected(g) == UpscalerModes.Ultra) return null;
+        if (!n.Upscaled || g.DlssMode != "custom") return null;
         var s = Setting("render_scale");
         int[] output = OutputOf(g);
         int least = GraphicsSettings.RenderScaleLeast, top = Math.Max(least,GraphicsSettings.RenderScaleMost(output[0],output[1]));

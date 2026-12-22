@@ -16,7 +16,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | --- | --- | --- | --- | --- |
 | **Mise à l'échelle** | Dessine une image plus petite et reconstruit l'image complète. Désactivé : le jeu fait sa propre mise à l'échelle, à partir de son échelle de rendu. Seul ce que cette carte accepte est proposé ; sur une carte RTX, l'aide dit pourquoi DLSS manque. | Désactivé, DLSS, FSR, XeSS | DLSS si la carte l'a, sinon FSR | courte pause |
 | **Mode de mise à l'échelle** | De combien elle est plus petite. Plus bas : plus rapide, image plus douce. Sans DLSS, DLAA s'appelle AA natif. Une taille qui casse l'image à cette résolution est grisée. | Ultra performance, Performance, Équilibré, Qualité, Ultra qualité, DLAA (natif), Personnalisé | Qualité | courte pause |
-| **Résolution interne** | La part de la résolution de sortie, sur chaque côté. Affichée avec **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
+| **Résolution interne** | La part de la résolution de sortie, sur chaque côté. Affichée avec **Ultra qualité** et **Personnalisé**. | 33 % à 100 % | 75 % | courte pause |
 | **Netteté** | Affine l'image mise à l'échelle. Avec DLSS : NIS ou CAS, plus doux sur les contours marqués, avec moins de halos. Avec FSR : RCAS ou NIS ; passer de l'un à l'autre attend le prochain lancement. | Désactivé, puis 1 à 10 pour chaque filtre | Désactivé | tout de suite |
 | **Échelle de rendu** | Celle du jeu lui-même. Affichée quand **Mise à l'échelle** est désactivée. | 1/2 à 1/1 | celle du jeu | courte pause |
 | **Anticrénelage temporel** | Le lissage du jeu lui-même. Affiché quand **Mise à l'échelle** est désactivée : DLSS, FSR et XeSS apportent le leur. | 0, 1, 2 | 1, comme sur console | courte pause |

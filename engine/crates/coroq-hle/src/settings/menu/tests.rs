@@ -526,6 +526,22 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
 }
 
 #[test]
+fn the_internal_resolution_stays_in_sight_where_it_is_that_of_ultra_quality() {
+    let _card = Shown::on(Tier::Rtx40);
+    let mut s = menu();
+    let (mode, scale) = (setting(&s, "upscaler_mode"), setting(&s, "render_scale"));
+    put(&mut s, "upscaler", Some("dlss"));
+    put(&mut s, "upscaler_mode", Some("custom"));
+    for (word, name) in [("76%", "choice.custom"), ("77%", "choice.ultra_quality"), ("78%", "choice.custom")] {
+        put(&mut s, "render_scale", Some(word));
+        assert!(model::visible(&s, scale), "{word}");
+        assert_eq!(model::choices(&s, mode).unwrap().value(), model::tr(name), "{word}");
+    }
+    put(&mut s, "upscaler_mode", Some("quality"));
+    assert!(!model::visible(&s, scale));
+}
+
+#[test]
 fn without_a_generator_the_row_of_frame_generation_says_why() {
     let mut s = menu();
     turned_to(&mut s, placement::GRAPHICS);
