@@ -363,11 +363,12 @@ static DESTROYED_BY_KIND: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 static CREATED_BY_USER: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
 static CREATE_FAILED: AtomicU64 = AtomicU64::new(0);
 static AHEAD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static CREATED_MISMATCHED: AtomicU64 = AtomicU64::new(0);
 
-pub(crate) fn ahead() -> [u64; 3] {
+#[cfg(feature = "diagnostics")]
+fn ahead() -> [u64; 3] {
     AHEAD.each_ref().map(|c| c.load(Relaxed))
 }
-static CREATED_MISMATCHED: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
 pub(crate) enum Maker {
