@@ -322,7 +322,7 @@ internal static class UpdateFeed {
     internal const string Switch = "COROQ_LAUNCHER_UPDATES", SmallSwitch = "COROQ_SMALL_UPDATES", SumsName = "SHA256SUMS.txt";
     internal const string Off = "off", Unreachable = "unreachable", Current = "current", Staged = "staged", Refused = "refused", Unwritable = "unwritable",
         Skipped = "skipped", Absent = "absent", Busy = "busy", Available = "available", Stopped = "stopped";
-    internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Server = "server", Answer = "answer", Undone = "undone", Left = "left";
+    internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Server = "server", Answer = "answer", Undone = "undone", Left = "left", Held = "updateHeld";
     internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Server,Answer };
     internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
@@ -355,6 +355,7 @@ internal static class UpdateFeed {
         internal Action<string,long,long> Progress;
         internal Func<bool> Stop;
         internal Func<string,bool,bool> Fetch;
+        internal Action<string> Downloaded;
     }
     sealed class Package {
         internal string Name, Sha, Zip;
@@ -401,7 +402,7 @@ internal static class UpdateFeed {
         }
         catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException || e is InvalidDataException)) throw;
-            return Done(result,Refused,result.Version,"could not be prepared (" + e.GetType().Name + ": " + Files.Reason(e) + ")",new Problem("updatePackage"));
+            return Done(result,Refused,result.Version,"could not be prepared (" + e.GetType().Name + ": " + Files.Reason(e) + ")",new Problem(e is InvalidDataException ? "updatePackage" : Held));
         }
         finally { Interlocked.Exchange(ref running,0); }
     }
@@ -453,7 +454,7 @@ internal static class UpdateFeed {
         if (full.Sha == null) return Done(result,Refused,version,SumsName + " of Coroq " + version + " gives no single SHA-256 for " + full.Name,new Problem("updateUntrusted"));
         if (!o.Manual && Known(o,state,tag,full.Sha))
             return Done(result,Refused,version,"the package of Coroq " + version + " was refused before (" + state.when + "); the same one is downloaded again only from Check now",
-                new Problem(state.problem == "updateUntrusted" ? "updateUntrusted" : "updatePackage"));
+                new Problem(state.problem == "updateUntrusted" || state.problem == Held ? state.problem : "updatePackage"));
 
         if (!UpdateStore.Enabled) throw new Problem("updatesUnavailable");
         if (!(o.Fetch == null ? o.Manual || aside == null : o.Fetch(version,aside != null))) {
@@ -532,12 +533,17 @@ internal static class UpdateFeed {
         try {
             string lacking = package.Small ? Lacking(o,package) : null;
             if (lacking != null) return Full(result,lacking + " is not the one of Coroq " + o.Current);
-            for (bool again = false; !File.Exists(zip); again = true) {
+            for (int turn = 0; !File.Exists(zip); turn++) {
+                if (turn == 2) {
+                    if (!package.Small) Refuse(o,tag,package.Sha,Held);
+                    throw new FileNotFoundException(package.Name + " was taken away twice once downloaded");
+                }
                 long left = 0;
                 try {
                     UpdateHttp.FirstOf(o.Source.Packages(tag,package.Name),url => UpdateHttp.Download(url,zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
                         o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); }));
-                    if (UpdateHttp.Resumed && !again && Updater.HashFile(zip) != package.Sha) File.Delete(zip);
+                    if (UpdateHttp.Resumed && turn == 0 && Updater.HashFile(zip) != package.Sha) File.Delete(zip);
+                    if (o.Downloaded != null) o.Downloaded(zip);
                 } catch (IOException e) {
                     if (!Files.DiskFull(e)) throw;
                     Drop(zip + ".part");

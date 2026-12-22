@@ -144,7 +144,7 @@ internal sealed partial class Shell {
             if (fresh || (manual && (feedToast == null || feedToast.Parent == null))) FeedPrompt();
         } else if (manual && r.Error != null && !FeedOnPage) {
             bool closed = r.Outcome == UpdateFeed.Unwritable;
-            Toast(T(closed || NoRoom(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? SiteButton() : null,closed);
+            Toast(T(closed || Stuck(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? SiteButton() : null,closed);
         }
         if ((r.Outcome == UpdateFeed.Available || r.Outcome == UpdateFeed.Stopped) && (asked || again)) FeedCheck(manual,asked);
         if (!feedRunning) FeedRefresh();
@@ -187,7 +187,7 @@ internal sealed partial class Shell {
         else if (choice == 0) feedAgain = true;
         else if (!feedAsked) FeedHold();
     }
-    static bool NoRoom(FeedResult r) { return r.Version != null && r.Error is Problem && r.Error.Message == "updateNoRoom"; }
+    static bool Stuck(FeedResult r) { return r.Version != null && r.Error is Problem && (r.Error.Message == "updateNoRoom" || r.Error.Message == UpdateFeed.Held); }
     string FeedReason(FeedResult r) {
         if (r == null || r.Error == null) return null;
         if (!(r.Error is Problem)) return T("updateHelperFailed") + " " + Files.Reason(r.Error);
@@ -222,7 +222,7 @@ internal sealed partial class Shell {
             case UpdateFeed.Absent:
                 return FeedAs(FeedPhase.Absent,r.Version,T("updateAnnounced",r.Version),T("updateAnnouncedHint"));
             case UpdateFeed.Refused:
-                return NoRoom(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
+                return Stuck(r) ? FeedAs(FeedPhase.Available,r.Version,T("updateAvailable",r.Version),FeedReason(r)) : FeedAs(FeedPhase.Refused,r.Version,T("updateRefused"),FeedReason(r));
             case UpdateFeed.Unreachable:
                 string why = T("updateWhy." + (r.Cause ?? UpdateFeed.Offline));
                 bool open = r.Cause == UpdateFeed.Login || r.Cause == UpdateFeed.Hidden;

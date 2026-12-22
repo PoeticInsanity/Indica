@@ -59,10 +59,10 @@ internal static class UpdateSmallChecks {
             p.Store = new UpdateStore(Path.Combine(Root,"updates-" + places),p.Install);
             return p;
         }
-        internal FeedResult Check(Place p,Func<bool> stop = null,bool manual = false,Func<string,bool,bool> fetch = null,long most = UpdateFeed.MostPackage) {
+        internal FeedResult Check(Place p,Func<bool> stop = null,bool manual = false,Func<string,bool,bool> fetch = null,long most = UpdateFeed.MostPackage,Action<string> downloaded = null) {
             Server.Forget(); p.Sizes.Clear();
             return UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(Server.Prefix + "InternalEXE/coroq",true), Store = p.Store, Current = Current, Channel = "stable", Manual = manual,
-                Stop = stop, Fetch = fetch, Most = most, Progress = (version,got,size) => { if (!p.Sizes.Contains(size)) p.Sizes.Add(size); } });
+                Stop = stop, Fetch = fetch, Most = most, Downloaded = downloaded, Progress = (version,got,size) => { if (!p.Sizes.Contains(size)) p.Sizes.Add(size); } });
         }
         internal List<string> Asked { get { return Server.Seen.Select(s => s.Path.Substring(s.Path.LastIndexOf('/') + 1)).ToList(); } }
         internal string Said(FeedResult r) { return r.Outcome + ": " + r.Line + " (asked " + String.Join(", ",Asked) + ")"; }
@@ -92,7 +92,7 @@ internal static class UpdateSmallChecks {
 
     internal static void Run(string root) {
         using (var b = new Bench(root)) {
-            Right(b); None(b); Lies(b); Twice(b); Home(b); Cuts(b); Crashes(b); Pages(b); Lists(b); Stops(b); Rooms(b);
+            Right(b); None(b); Lies(b); Twice(b); Home(b); Cuts(b); Crashes(b); Pages(b); Lists(b); Stops(b); Rooms(b); Helds(b);
         }
         Console.WriteLine("updateFeed: a small archive gives the staged files, the list and the journal of the full one, asked only when " + Sums + " names one for the installed version and every file it leaves out is at home; " +
             "one with another SHA-256, one that lies about its content, a list that is missing or wrong, a file missing or damaged at home and an archive that is nowhere each end with the full archive in the same check, without an error, and a refused one is not asked again; " +
@@ -238,6 +238,7 @@ internal static class UpdateSmallChecks {
 
         p = b.Lay();
         b.Own = cut(half); b.Check(p);
+        have = new FileInfo(b.Zip(p,b.Small) + ".part").Length;
         b.Own = cut(0);
         b.Missed(p,"a small archive that no longer moves",UpdateFeed.Offline);
         Need(new FileInfo(b.Zip(p,b.Small) + ".part").Length == have,"what was here of a small archive that no longer moves");
@@ -322,6 +323,40 @@ internal static class UpdateSmallChecks {
         r = b.Check(p);
         Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && b.Asked.SequenceEqual(new[]{ "latest",Sums,List }),"a small archive already here downloaded again: " + b.Said(r));
         b.AsWhole(p,"stopped three times");
+    }
+    static void Helds(Bench b) {
+        var p = b.Lay();
+        string zip = b.Zip(p,b.Small);
+        Directory.CreateDirectory(zip);
+        b.Fallen(p,b.Check(p),"a small archive whose name a folder has",true);
+
+        p = b.Lay();
+        zip = b.Zip(p,b.Small);
+        Directory.CreateDirectory(Path.GetDirectoryName(zip));
+        File.WriteAllBytes(zip,b.Changes);
+        FeedResult r;
+        using (new FileStream(zip,FileMode.Open,FileAccess.Read,FileShare.None)) r = b.Check(p);
+        Need(r.Outcome == UpdateFeed.Staged && r.Error == null && r.Whole != null && b.Asked.SequenceEqual(b.Lightly.Take(3).Concat(new[]{ b.Full })),"a small archive held by another program: " + b.Said(r));
+        Files.RemoveTree(Path.GetDirectoryName(zip));
+        b.AsWhole(p,"a small archive held by another program");
+
+        p = b.Lay();
+        r = b.Check(p,downloaded: file => { if (file.EndsWith(b.Small,StringComparison.Ordinal)) File.Delete(file); });
+        Need(b.Asked.Count(name => name == b.Small) == 2,"a small archive taken away once downloaded: " + b.Said(r));
+        b.Fallen(p,r,"a small archive taken away once downloaded",true);
+
+        p = b.Lay();
+        r = b.Check(p,downloaded: File.Delete);
+        Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && r.Version == b.Newer && p.Store.Load() == null && b.Asked.Count(name => name == b.Small) == 2 && b.Asked.Count(name => name == b.Full) == 2,
+            "both archives taken away once downloaded: " + b.Said(r));
+        r = b.Check(p);
+        Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.SequenceEqual(new[]{ "latest",Sums }),"an archive taken away twice downloaded again by itself: " + b.Said(r));
+        r = b.Check(p,manual: true);
+        Need(r.Outcome == UpdateFeed.Staged && r.Error == null,"an archive taken away twice, asked by the player once nothing takes it: " + b.Said(r));
+        foreach (string code in Locale.Codes) {
+            string text = new Locale(code).Error(new Problem(UpdateFeed.Held));
+            Need(text.Contains("Windows") && text.Contains("Coroq") && !text.Contains("{") && !text.Contains(UpdateFeed.Held),code + ": what a held update says: " + text);
+        }
     }
     static void Rooms(Bench b) {
         var free = Updater.FreeSpace;

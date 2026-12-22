@@ -739,6 +739,7 @@
   "updateReasonInterrupted": "更新中断",
   "updateHelperFailed": "无法完成更新。",
   "updatePackage": "此包不是适用于 Windows x64 的 Coroq 包。未安装任何内容。请稍后再检查。当前版本仍可使用。",
+  "updateHeld": "Windows 未允许 Coroq 读取或写入更新的一个文件，通常是杀毒软件所致。未安装任何内容。请稍后重新下载。当前版本可继续使用。",
   "openSite": "打开 coroq.app",
   "updateFolderUnwritable": "Coroq 无法写入自身目录 {0}（{1}），无法就地更新。",
   "updateClosed": "Windows 不允许 Coroq 写入其文件夹 {0}。",

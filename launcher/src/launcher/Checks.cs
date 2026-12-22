@@ -2974,7 +2974,7 @@ internal static class Checks {
         Check(GraphicsSettings.Load(home).Upscaler == "dlss" && (string)Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path))["panel_only"] == "kept");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","rayTracing"})
+            foreach (var key in new[]{"updatesUnavailable","reportNothingSent","updatePackage","updateHeld","updateFolderUnwritable","updateRolledBack","system","languageHint","homeUnwritable","homeFallback","cacheUnwritable","dataUnwritable","graphicsUnwritable","rayTracing"})
                 Check(l.Strings.ContainsKey(key) && l.T(key,"a","b","c").Length > 0);
         }
         var en = new Locale("en");

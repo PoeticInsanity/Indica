@@ -739,6 +739,7 @@
   "updateReasonInterrupted": "l’aggiornamento è stato interrotto",
   "updateHelperFailed": "Non è stato possibile completare l’aggiornamento.",
   "updatePackage": "Il pacchetto non è un pacchetto Coroq per Windows x64. Non è stato installato nulla. Controlla di nuovo più tardi. Questa versione continua a funzionare.",
+  "updateHeld": "Windows non ha permesso a Coroq di leggere o scrivere un file dell’aggiornamento, spesso a causa di un antivirus. Non è stato installato nulla. Scaricalo di nuovo un po’ più tardi. Questa versione continua a funzionare.",
   "openSite": "Apri coroq.app",
   "updateFolderUnwritable": "Coroq non può scrivere nella sua cartella {0} ({1}), quindi non può aggiornarsi lì.",
   "updateClosed": "Windows non consente a Coroq di scrivere nella sua cartella, {0}.",
