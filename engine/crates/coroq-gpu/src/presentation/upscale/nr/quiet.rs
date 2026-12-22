@@ -33,11 +33,12 @@ pub(super) struct Quiet {
     since: Option<Instant>,
     looked: Option<Instant>,
     not_before: Option<Instant>,
+    failed: bool,
 }
 
 impl Quiet {
     pub(super) fn ends(&mut self) {
-        *self = Quiet::default();
+        *self = Quiet { failed: self.failed, ..Quiet::default() };
     }
 
     pub(super) fn lasts(&self) -> bool {
@@ -58,8 +59,12 @@ impl Quiet {
         self.not_before = Some(now + AGAIN_AFTER);
     }
 
+    pub(super) fn failed(&mut self) {
+        self.failed = true;
+    }
+
     pub(super) fn may_load(&self, now: Instant) -> bool {
-        self.not_before.is_none_or(|at| now >= at)
+        !self.failed && self.not_before.is_none_or(|at| now >= at)
     }
 }
 
@@ -95,5 +100,8 @@ mod tests {
         assert!(quiet.may_load(start + AGAIN_AFTER));
         quiet.ends();
         assert!(quiet.may_load(start));
+        quiet.failed();
+        quiet.ends();
+        assert!(!quiet.may_load(start + 2 * AGAIN_AFTER), "a loading that failed ahead is the last one ahead");
     }
 }

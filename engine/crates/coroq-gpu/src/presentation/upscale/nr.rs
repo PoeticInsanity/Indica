@@ -1130,6 +1130,7 @@ struct Making {
     worker: maker::Making,
     wanted: bool,
     kept: bool,
+    ahead: bool,
 }
 
 struct State {
@@ -1604,12 +1605,13 @@ impl State {
 
     fn start(&mut self, made: Made, tuning: &Tuning, part: Part, kept: bool) {
         let order = Order { made, tuning: made.tuning(tuning), part, shader: self.pass.is_none() };
-        self.making = Some(Making { order, worker: maker::start(order), wanted: true, kept });
+        let ahead = self.quiet.lasts();
+        self.making = Some(Making { order, worker: maker::start(order), wanted: true, kept, ahead });
     }
 
     fn collect(&mut self) {
         let Some(ended) = self.making.take_if(|making| making.worker.ended()) else { return };
-        let Making { order, worker, wanted, kept } = ended;
+        let Making { order, worker, wanted, kept, ahead } = ended;
         let done = worker.take().unwrap_or_else(|| Err("its loading ended in an error".to_owned()));
         if !wanted {
             drop(done);
@@ -1627,7 +1629,7 @@ impl State {
                 );
                 self.quiet.gave_way(Instant::now());
             }
-            (Err(why), Part::Set) => self.refuse(order.made, why),
+            (Err(why), Part::Set) => self.refuse(order.made, why, ahead),
             (Err(why), Part::Pass { nth, asked, .. }) if why != runtime::UPDATE => {
                 tracing::warn!(passes = nth - 1, "DLSS 5 neural rendering: a further pass was not made: {why}");
                 self.budget.limit(asked, nth - 1);
@@ -1680,11 +1682,18 @@ impl State {
         );
     }
 
-    fn refuse(&mut self, made: Made, why: String) {
+    fn refuse(&mut self, made: Made, why: String, ahead: bool) {
         let next = self.next.take();
         self.let_go(next);
         let running = self.live.as_ref().map(|live| live.made.scale);
         let Some(ran) = running.or(self.gone.take().map(|gone| gone.scale)).filter(|_| why != runtime::UPDATE) else {
+            if ahead && why != runtime::UPDATE {
+                tracing::warn!(
+                    "DLSS 5 neural rendering: its model was not loaded ahead: {why}; the first picture of the world \
+                     tries again"
+                );
+                return self.quiet.failed();
+            }
             if why == runtime::UPDATE || !room::forget() {
                 return give_up(why);
             }
@@ -2664,7 +2673,7 @@ mod tests {
 
         fn ended(&mut self, made: Made, part: Part, done: Result<maker::Done, String>) {
             let order = Order { made, tuning: Tuning::DEFAULT, part, shader: false };
-            self.state().making = Some(Making { order, worker: maker::Worker::Here(done), wanted: true, kept: false });
+            self.state().making = Some(Making { order, worker: maker::Worker::Here(done), wanted: true, kept: false, ahead: false });
         }
 
         fn loading(&mut self, made: Made, id: usize) {
@@ -2676,7 +2685,7 @@ mod tests {
             });
             let order = Order { made, tuning: Tuning::DEFAULT, part: Part::Set, shader: false };
             self.gate = Some(open);
-            self.state().making = Some(Making { order, worker: maker::Worker::Apart(thread), wanted: true, kept: false });
+            self.state().making = Some(Making { order, worker: maker::Worker::Apart(thread), wanted: true, kept: false, ahead: false });
         }
 
         fn loaded(&mut self) {
@@ -2905,6 +2914,24 @@ mod tests {
         rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
         rig.state().collect();
         assert_eq!(rig.running(), None);
+    }
+
+    #[test]
+    fn a_model_that_failed_ahead_of_the_world_is_left_to_its_first_picture() {
+        let mut rig = Rig::new();
+        rig.ended(made(1.0), Part::Set, Err("no".to_owned()));
+        rig.state().making.as_mut().unwrap().ahead = true;
+        rig.state().collect();
+        assert!(GIVEN_UP.get().is_none(), "the world has a try of its own");
+        assert!(!rig.state().quiet.may_load(Instant::now()));
+        let known = [None, rig.state().refused];
+        assert_eq!(next_step(made(1.0), 1, known, false, None, rig.state().making.is_some()), Step::Begin);
+
+        rig.runs(made(1.0), 1);
+        rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
+        rig.state().making.as_mut().unwrap().ahead = true;
+        rig.state().collect();
+        assert_eq!(rig.running(), None, "beside a running one, its room is what the next try needs");
     }
 
     #[test]
