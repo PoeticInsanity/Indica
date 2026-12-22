@@ -292,13 +292,21 @@ impl<H: Clone> Pool<H> {
         if !pressed {
             return Vec::new();
         }
+        self.idle_spares_past(now, idle_ms, 0)
+    }
+
+    pub(super) fn idle_spares_past(&mut self, now: u64, idle_ms: u64, keep: usize) -> Vec<Heap<H>> {
         let mut out = Vec::new();
+        let mut empties = 0;
         for slot in &mut self.heaps {
-            if slot.as_ref().is_some_and(|h| {
-                h.empty()
-                    && h.empty_ms
-                        .is_some_and(|since| now.saturating_sub(since) >= idle_ms)
-            }) {
+            let Some(h) = slot.as_ref().filter(|h| h.empty()) else {
+                continue;
+            };
+            empties += 1;
+            if empties > keep
+                && h.empty_ms
+                    .is_some_and(|since| now.saturating_sub(since) >= idle_ms)
+            {
                 out.extend(slot.take());
             }
         }

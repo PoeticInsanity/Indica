@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::{GUID, HRESULT, IUnknown, Interface};
 
 use crate::host::vendor_profile::{self, Lever};
+use crate::memory::commit::{Judge, judge};
 
 const HEAP: u64 = 128 << 20;
 const MOST: u64 = 32 << 20;
@@ -451,20 +452,15 @@ fn pc_spare_let_go() -> bool {
     *ON.get_or_init(|| std::env::var("COROQ_PC_SPARE_LET_GO").ok().is_none_or(|v| v.trim() != "0"))
 }
 
-#[cfg(test)]
-fn pc_sweep<H: Clone>(pools: &mut [Pool<H>; KINDS], now: u64, tight: bool) -> Vec<(Kind, Heap<H>)> {
-    pc_sweep_after(pools, now, tight, PC_SPARE_IDLE_MS)
-}
-
-fn pc_sweep_after<H: Clone>(
+fn pc_sweep<H: Clone>(
     pools: &mut [Pool<H>; KINDS],
     now: u64,
-    tight: bool,
     idle_ms: u64,
+    keep: [usize; PC_KINDS.len()],
 ) -> Vec<(Kind, Heap<H>)> {
     let mut out = Vec::new();
-    for kind in PC_KINDS {
-        let idle = pools[kind as usize].idle_spares_after(now, tight, idle_ms);
+    for (kind, keep) in PC_KINDS.into_iter().zip(keep) {
+        let idle = pools[kind as usize].idle_spares_past(now, idle_ms, keep);
         out.extend(idle.into_iter().map(|h| (kind, h)));
     }
     out
@@ -483,6 +479,10 @@ static PC_SPARE_IDLE_NOW: AtomicU64 = AtomicU64::new(PC_SPARE_IDLE_MS);
 fn pc_tight(small: bool, pressed: bool, available_mb: u64, margin_mb: u64, hold: bool) -> bool {
     let short = available_mb < PC_SHORT_AVAILABLE_MB || margin_mb < PC_SHORT_MARGIN_MB;
     small || if hold { short } else { pressed }
+}
+
+fn pc_roomy(judge: Judge, pressed: bool, margin_mb: u64) -> bool {
+    judge == Judge::Commit && !pressed && margin_mb >= PC_SHORT_MARGIN_MB
 }
 
 fn pc_idle_after_made_again(idle_ms: u64) -> u64 {
@@ -518,8 +518,13 @@ fn pc_spares() {
         room.margin_mb,
         pc_spare_hold(),
     );
+    if !tight {
+        return;
+    }
+    let roomy = pc_roomy(judge(), room.pressed(), room.margin_mb);
+    let keep = PC_KINDS.map(|kind| if roomy { ahead::wanted(kind) } else { 0 });
     let now = crate::host::now_ms();
-    let gone = pc_sweep_after(&mut pools(), now, tight, pc_spare_idle_ms());
+    let gone = pc_sweep(&mut pools(), now, pc_spare_idle_ms(), keep);
     for (kind, h) in gone {
         PC_SPARE[SPARE_GONE].fetch_add(1, Ordering::Relaxed);
         let ever = PC_SPARE[SPARE_GONE_EVER].fetch_add(1, Ordering::Relaxed) + 1;
@@ -530,7 +535,8 @@ fn pc_spares() {
             margin_mb = room.margin_mb,
             available_mb = room.available_mb,
             since_the_start = ever,
-            "PC heaps: the spare heap of placed buffers ({} MB) goes back, empty that long on a small machine or with              the PC's memory pressed (COROQ_PC_SPARE_LET_GO=0 keeps it)",
+            kept = keep[PC_KINDS.iter().position(|&k| k == kind).unwrap_or(0)],
+            "PC heaps: a spare heap of placed buffers ({} MB) goes back, empty that long (COROQ_PC_SPARE_LET_GO=0 keeps it)",
             h.size >> 20
         );
         release(kind as usize, h);
@@ -539,7 +545,8 @@ fn pc_spares() {
 
 fn pc_spare_line() {
     let s: [u64; 3] = std::array::from_fn(|i| PC_SPARE[i].swap(0, Ordering::Relaxed));
-    if s.iter().all(|&n| n == 0) {
+    let made = ahead::pc_made();
+    if s.iter().all(|&n| n == 0) && made.refused == 0 {
         return;
     }
     let (held, empty) = {
@@ -548,9 +555,15 @@ fn pc_spare_line() {
         (heaps.clone().count(), heaps.filter(|h| h.empty()).map(|h| h.size).sum::<u64>())
     };
     tracing::info!(
-        "PC heaps of placed buffers since the last line (COROQ_PC_SPARE_LET_GO {}): {held} held now ({} MB of empty          spares), made {} (of them within {} s of a spare let go {}), spares let go {} ({} since the start)",
-        if pc_spare_let_go() { "on" } else { "off" },
+        "PC heaps of placed buffers since the last line: {held} held now ({} MB empty), made ahead {}, made with the \
+         game waiting {} ({:.1} ms, longest {:.1} ms), not made ahead for lack of memory {}; made {} in all (within \
+         {} s of a spare let go {}), spares let go {} ({} since the start)",
         empty >> 20,
+        made.ahead,
+        made.waited,
+        made.waited_ms,
+        made.longest_ms,
+        made.refused,
         s[SPARE_MADE],
         MADE_AGAIN_MS / 1000,
         s[SPARE_MADE_AGAIN],
@@ -908,6 +921,37 @@ fn slab_kind(size: u64, own: bool, on: bool) -> Option<Kind> {
         Some(fixed_kind(Kind::Card, crate::memory::host_pools::Pool::RayTracing, size))
     } else {
         Some(Kind::Card)
+    }
+}
+
+#[cfg(test)]
+mod pc_spare_tests {
+    use super::*;
+    use crate::memory::commit::pcs::{CASES, Case};
+
+    #[test]
+    fn a_pc_that_is_not_pressed_keeps_the_heaps_made_ahead() {
+        for Case { name, room, pressed, .. } in CASES {
+            let roomy = |judge| pc_roomy(judge, room.pressed_by(judge), room.margin_mb);
+            assert_eq!(roomy(Judge::Commit), !pressed, "{name}");
+            assert!(!roomy(Judge::Physical), "{name}, on free RAM");
+        }
+    }
+
+    #[test]
+    fn the_sweep_keeps_the_heaps_wanted_and_lets_the_others_go_once_idle() {
+        let mut pools: [Pool<u8>; KINDS] = std::array::from_fn(|_| Pool::EMPTY);
+        let upload = Kind::Upload as usize;
+        for heap in 0..3 {
+            pools[upload].install_empty(0, heap, 64, 0);
+        }
+        let keep = |n: usize| [n, 0, 0, 0];
+        assert!(pc_sweep(&mut pools, PC_SPARE_IDLE_MS - 1, PC_SPARE_IDLE_MS, keep(1)).is_empty());
+        let gone = pc_sweep(&mut pools, PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(1));
+        assert_eq!(gone.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), [Kind::Upload; 2]);
+        assert!(pools[upload].heaps[0].is_some());
+        assert!(pc_sweep(&mut pools, 10 * PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(1)).is_empty());
+        assert_eq!(pc_sweep(&mut pools, 10 * PC_SPARE_IDLE_MS, PC_SPARE_IDLE_MS, keep(0)).len(), 1);
     }
 }
 

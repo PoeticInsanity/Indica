@@ -5,6 +5,7 @@ pub(crate) const SMALL_PC_MB: u64 = 16 * 1024 + 512;
 pub(crate) const SMALL_MARGIN_MB: u64 = 4096;
 pub(crate) const SMALL_JOB_MB: u64 = 24 * 1024;
 pub(crate) const PRESSED_AVAILABLE_MB: u64 = 2048;
+pub(crate) const PRESSED_FLOOR_MB: u64 = 512;
 pub(crate) const PRESSED_PERCENT: u64 = 90;
 pub(crate) const THRESHOLD_LEAST_MB: u64 = 1536;
 pub(crate) const THRESHOLD_HYSTERESIS_MB: u64 = 512;
@@ -25,6 +26,42 @@ impl Job {
             (p, j) => p.min(j),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Judge {
+    Commit,
+    Physical,
+}
+
+impl Judge {
+    pub(crate) fn of(value: Option<&str>) -> Judge {
+        if value.is_some_and(|v| v.trim() == "physical") {
+            Judge::Physical
+        } else {
+            Judge::Commit
+        }
+    }
+
+    pub(crate) fn least_available_mb(self) -> u64 {
+        match self {
+            Judge::Commit => PRESSED_FLOOR_MB,
+            Judge::Physical => PRESSED_AVAILABLE_MB,
+        }
+    }
+}
+
+pub(crate) fn judge() -> Judge {
+    static JUDGE: std::sync::OnceLock<Judge> = std::sync::OnceLock::new();
+    *JUDGE.get_or_init(|| {
+        let judge = Judge::of(std::env::var("COROQ_RAM_PRESSURE").ok().as_deref());
+        tracing::info!(
+            "memory pressure: called under a tenth of Windows' commit limit left, or under {} MB of free RAM \
+             (COROQ_RAM_PRESSURE=physical: under {PRESSED_AVAILABLE_MB} MB)",
+            judge.least_available_mb(),
+        );
+        judge
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,7 +106,11 @@ impl Room {
     }
 
     pub(crate) fn pressed(&self) -> bool {
-        self.available_mb < PRESSED_AVAILABLE_MB
+        self.pressed_by(judge())
+    }
+
+    pub(crate) fn pressed_by(&self, judge: Judge) -> bool {
+        self.available_mb < judge.least_available_mb()
             || (self.limit_mb > 0
                 && self.committed_mb.saturating_mul(100)
                     >= self.limit_mb.saturating_mul(PRESSED_PERCENT))

@@ -1,0 +1,67 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::room::Room;
+
+pub(crate) struct Case {
+    pub(crate) name: &'static str,
+    pub(crate) room: Room,
+    pub(crate) pressed: bool,
+    pub(crate) pressed_on_free_ram: bool,
+    pub(crate) short: bool,
+}
+
+const fn case(
+    name: &'static str,
+    [total_mb, available_mb, limit_mb, margin_mb]: [u64; 4],
+    [pressed, pressed_on_free_ram, short]: [bool; 3],
+) -> Case {
+    Case {
+        name,
+        room: Room {
+            margin_mb,
+            available_mb,
+            total_mb,
+            committed_mb: limit_mb - margin_mb,
+            limit_mb,
+            job_limit_mb: 0,
+        },
+        pressed,
+        pressed_on_free_ram,
+        short,
+    }
+}
+
+pub(crate) const CASES: [Case; 13] = [
+    case("16 GB healthy, in the world", [16_068, 984, 35_500, 16_571], [false, true, false]),
+    case("16 GB healthy, shaders being made", [16_068, 1_019, 36_400, 17_436], [false, true, false]),
+    case("16 GB healthy, least commit seen", [16_068, 2_044, 30_400, 11_497], [false, true, false]),
+    case("16 GB healthy, other programs closed", [16_068, 3_883, 40_100, 21_192], [false, false, false]),
+    case("16 GB, small page file nearly full", [16_068, 1_500, 18_400, 1_400], [true, true, true]),
+    case("16 GB, page file growing", [16_068, 1_100, 24_000, 1_051], [true, true, true]),
+    case("16 GB, RAM used up with commit left", [16_068, 400, 35_500, 12_000], [true, true, true]),
+    case("32 GB healthy", [32_600, 9_000, 37_400, 12_000], [false, false, false]),
+    case("32 GB, RAM full of files", [32_600, 1_500, 48_000, 15_000], [false, true, false]),
+    case("32 GB, commit nearly full", [32_600, 6_000, 34_650, 1_900], [true, true, true]),
+    case("64 GB healthy", [62_884, 19_680, 90_532, 18_482], [false, false, false]),
+    case("64 GB, commit nearly full", [62_884, 12_535, 90_532, 3_000], [true, true, false]),
+    case("64 GB, page file growing", [62_884, 12_500, 90_532, 555], [true, true, true]),
+];
+
+#[test]
+fn memory_pressure_follows_the_commit_left_with_a_floor_of_free_ram() {
+    use super::room::Judge;
+    for Case { name, room, pressed, pressed_on_free_ram, .. } in CASES {
+        assert_eq!(room.pressed_by(Judge::Commit), pressed, "{name}");
+        assert_eq!(room.pressed_by(Judge::Physical), pressed_on_free_ram, "{name}, on free RAM");
+    }
+}
+
+#[test]
+fn only_the_word_physical_brings_the_free_ram_rule_back() {
+    use super::room::Judge;
+    assert_eq!(Judge::of(Some(" physical ")), Judge::Physical);
+    for value in [None, Some(""), Some("commit"), Some("0"), Some("1")] {
+        assert_eq!(Judge::of(value), Judge::Commit);
+    }
+}

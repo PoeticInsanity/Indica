@@ -107,10 +107,12 @@ pub(crate) mod host_part;
 pub mod low_ram;
 mod reserve;
 pub(crate) mod margin;
+#[cfg(test)]
+pub(crate) mod pcs;
 mod room;
 
 pub(crate) use caps::{caps, compile_room, margin_caps_on, room, room_now, say_cap};
-pub(crate) use room::{MB_PER_WORKER, SMALL_PC_MB, threshold_mb as margin_threshold_mb};
+pub(crate) use room::{Judge, MB_PER_WORKER, SMALL_PC_MB, judge, threshold_mb as margin_threshold_mb};
 #[cfg(test)]
 pub(crate) use room::{Caps, PoolWatch, STARVED_REFUSALS, Watched, card_cap_given, room_of};
 

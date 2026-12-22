@@ -180,6 +180,10 @@ fn keep_now(kind: Kind) -> usize {
     keep_spares(old, near(), grew_within(kind, GRACE_MS))
 }
 
+pub(super) fn wanted(kind: Kind) -> usize {
+    if turns(kind) { keep_now(kind) } else { 0 }
+}
+
 fn short_of_room(pool: &Pool, kind: Kind) -> bool {
     let (_, _, empty, free) = pool.held();
     free < line(kind) && empty < keep_now(kind)
@@ -254,12 +258,42 @@ pub(super) fn demand_begins(kind: Kind) -> Option<Instant> {
     turns(kind).then(Instant::now)
 }
 
+static PC_AHEAD: AtomicU64 = AtomicU64::new(0);
+static PC_WAITED: AtomicU64 = AtomicU64::new(0);
+static PC_WAITED_NS: AtomicU64 = AtomicU64::new(0);
+static PC_LONGEST_NS: AtomicU64 = AtomicU64::new(0);
+static PC_REFUSED: AtomicU64 = AtomicU64::new(0);
+
+pub(super) struct PcMade {
+    pub(super) ahead: u64,
+    pub(super) waited: u64,
+    pub(super) waited_ms: f64,
+    pub(super) longest_ms: f64,
+    pub(super) refused: u64,
+}
+
+pub(super) fn pc_made() -> PcMade {
+    let ms = |ns: &AtomicU64| ns.swap(0, Relaxed) as f64 / 1e6;
+    PcMade {
+        ahead: PC_AHEAD.swap(0, Relaxed),
+        waited: PC_WAITED.swap(0, Relaxed),
+        waited_ms: ms(&PC_WAITED_NS),
+        longest_ms: ms(&PC_LONGEST_NS),
+        refused: PC_REFUSED.swap(0, Relaxed),
+    }
+}
+
 pub(super) fn demand_ends(kind: Kind, began: Option<Instant>, made: bool) {
     if let Some(began) = began {
         let ns = began.elapsed().as_nanos() as u64;
         add(DEMAND, 1);
         add(DEMAND_NS, ns);
         LONGEST.fetch_max(ns, Relaxed);
+        if !in_card(kind) {
+            PC_WAITED.fetch_add(1, Relaxed);
+            PC_WAITED_NS.fetch_add(ns, Relaxed);
+            PC_LONGEST_NS.fetch_max(ns, Relaxed);
+        }
     }
     if made && give_back() && in_card(kind) && near() {
         made_past_budget(kind);
@@ -416,6 +450,7 @@ fn room_for(kind: Kind, size: u64) -> Option<Option<Hold>> {
     if !in_card(kind) {
         if crate::memory::commit::room().pressed() {
             add(REFUSED_PC, 1);
+            PC_REFUSED.fetch_add(1, Relaxed);
             return None;
         }
         return Some(None);
@@ -469,6 +504,9 @@ fn make_ahead(kind: Kind) -> bool {
     };
     add(AHEAD, 1);
     add(AHEAD_NS, began.elapsed().as_nanos() as u64);
+    if !in_card(kind) {
+        PC_AHEAD.fetch_add(1, Relaxed);
+    }
     install(kind, key, heap, size);
     true
 }
@@ -498,6 +536,9 @@ fn stock_uploads() {
             break;
         };
         add(STOCKED, 1);
+        if !in_card(Kind::Upload) {
+            PC_AHEAD.fetch_add(1, Relaxed);
+        }
         install(Kind::Upload, key, heap, size);
     }
 }

@@ -220,8 +220,7 @@ pub(super) fn reclaim_on() -> bool {
             on,
             "dstorage: the decoded zlib working set {} (COROQ_INFLATE_RECLAIM: on unless 0)",
             if on {
-                "stands aside and is given back by a storage worker while free RAM or commit is under 2 GB, \
-                 until both are past 3 GB"
+                "stands aside and is given back by a storage worker while memory is short"
             } else {
                 "is given back only when an allocation fails"
             }
