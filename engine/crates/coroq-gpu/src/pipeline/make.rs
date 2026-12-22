@@ -71,6 +71,7 @@ pub(crate) struct Pending {
     culls: OnceLock<bool>,
     shadow: OnceLock<bool>,
     casts: OnceLock<bool>,
+    bakes: OnceLock<bool>,
     expired: AtomicBool,
     slow: AtomicBool,
     live: bool,
@@ -110,6 +111,7 @@ impl Pending {
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
             casts: OnceLock::new(),
+            bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: false,
@@ -144,6 +146,7 @@ impl Pending {
             culls: OnceLock::new(),
             shadow: OnceLock::new(),
             casts: OnceLock::new(),
+            bakes: OnceLock::new(),
             expired: AtomicBool::new(false),
             slow: AtomicBool::new(false),
             live: base.live,
@@ -322,9 +325,7 @@ impl Pending {
     }
 
     fn lasting(&self) -> bool {
-        self.computes()
-            || self.shaders.iter().any(|s| crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
-            || (self.base.is_none() && shadow_wait() && self.draws_shadows())
+        self.computes() || self.bakes() || (self.base.is_none() && shadow_wait() && self.draws_shadows())
     }
 
     fn draws_shadows(&self) -> bool {
@@ -340,7 +341,12 @@ impl Pending {
     }
 
     fn bakes(&self) -> bool {
-        self.shaders.iter().any(|s| crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str()))
+        *self.bakes.get_or_init(|| {
+            self.shaders.iter().any(|s| {
+                crate::submission::draw::BAKE_PIXEL_SHADERS.contains(&s.hash.as_str())
+                    || (s.stage == "pixel" && decoration_wait() && decoration_named(&s.container))
+            })
+        })
     }
 
     fn made_for(&self) -> pressure::For {
@@ -409,6 +415,23 @@ fn shadow_wait() -> bool {
             on,
             "pipelines: a shadow draw waits for its pipeline instead of being skipped while it is made \
              (COROQ_SHADOW_WAIT=0: skipped, as before)"
+        );
+        on
+    })
+}
+
+fn decoration_named(container: &[u8]) -> bool {
+    entry_name(container).is_some_and(|n| n.contains("PS_BakeDecorations") || n.contains("PS_DecorationBlend"))
+}
+
+fn decoration_wait() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = std::env::var("COROQ_DECORATION_WAIT").ok().is_none_or(|v| v.trim() != "0");
+        tracing::info!(
+            on,
+            "pipelines: every program that draws a character's decorations once is waited for, known by its name \
+             (COROQ_DECORATION_WAIT=0: only the six forms seen in Series X, as before)"
         );
         on
     })
@@ -3783,6 +3806,40 @@ mod recovery_tests {
                 }
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod decoration_tests {
+    use super::*;
+
+    fn drawn_by(stage: &'static str, name: &str) -> Pending {
+        let container = format!("\0{name}_Wrapped\0rest").into_bytes();
+        Pending::new(vec![super::super::containers::shader(stage, &container)], None)
+    }
+
+    #[test]
+    fn every_form_of_a_characters_decorations_is_waited_for() {
+        let mut forms = vec!["PS_BakeDecorations_0656b4af".to_owned(), "PS_DecorationBlend_709f1f6f".to_owned()];
+        for form in 0..16 {
+            forms.push(format!("PS_BakeDecorations_{form:04b}_b1e4d949"));
+            forms.push(format!("PS_BakeDecorations_{form:04b}_583f45fe"));
+            forms.push(format!("PS_DecorationBlend_{form:04b}_ff00f5de"));
+        }
+        for form in &forms {
+            let p = drawn_by("pixel", form);
+            assert!(p.bakes() && p.lasting(), "{form}");
+            assert_eq!(p.made_for(), pressure::For::Bake, "{form}");
+            assert!(Pending::quad_of(&Arc::new(p)).bakes(), "{form}");
+        }
+    }
+
+    #[test]
+    fn a_program_that_draws_every_frame_is_not_a_bake() {
+        for name in ["PS_DeferredTextured_c5fd36bb", "PS_Decal_Dynamic_Forward_0123abcd", "PS_Composite_97148495"] {
+            assert!(!drawn_by("pixel", name).bakes(), "{name}");
+        }
+        assert!(!drawn_by("mesh", "MSNC_VS_BakeDecorations_b1e4d949").bakes());
     }
 }
 

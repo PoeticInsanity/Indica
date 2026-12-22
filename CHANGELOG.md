@@ -98,6 +98,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With ray tracing off, the light the game measures at a few places is no longer close to zero indoors. The
   brightness of the phone's screen is one of the things it sets. That light is now at least three times the even light
   that stands in for the rays, which follows the hour (`COROQ_RT_ABSENT_LIGHT_RECORDS=0`: as before).
+- **Characters:** Tattoos, badges and other marks on a character's skin and clothes are drawn once and kept. On a PC short
+  of memory, one whose shader was not made yet could be skipped, and the mark stayed missing or the skin black. The
+  engine waited for only six of the 339 programs that draw them; it now knows all of them by their name, on both consoles
+  (`COROQ_DECORATION_WAIT=0`: the six, as before).
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
   grayed out there, though Series S draws them like Series X.
 - **F10 menu (Series S):** With no resolution chosen, the sizes and the upscaling mode suggested before the world is
