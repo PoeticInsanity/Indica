@@ -173,6 +173,13 @@ impl Version {
         self.dir.join(i.to_string())
     }
 
+    fn holds(&self, blobs: &[(String, Vec<u8>)]) -> bool {
+        blobs.iter().all(|(name, data)| {
+            let at = self.blobs.iter().position(|held| held == name);
+            at.is_some_and(|i| std::fs::read(self.blob(i)).is_ok_and(|held| held == *data))
+        })
+    }
+
     fn sizes(&self) -> Vec<(String, u64)> {
         let size = |i| std::fs::metadata(self.blob(i)).map_or(0, |m| m.len());
         let blobs = self.blobs.iter().enumerate();
@@ -327,46 +334,73 @@ fn leave_in_place(folder: &Path) -> bool {
     first
 }
 
+fn beside(old: &Path) -> PathBuf {
+    let folder = old.file_name().unwrap_or_default().to_string_lossy();
+    let mut aside = old.with_file_name(format!("{folder}~old"));
+    let mut n = 1;
+    while aside.exists() {
+        aside = old.with_file_name(format!("{folder}~old-{n}"));
+        n += 1;
+    }
+    aside
+}
+
 fn migrate(root: &Path, name: &str, old: &Path) -> Option<PathBuf> {
     let started = failure::start();
     let dir = locate_container(root, name);
-    let done = load_named_version(&dir, name).ok()?.is_some();
-    if !done {
-        let not_yet = |file: &Path, e: std::io::Error| -> Option<PathBuf> {
-            if started.is_some() {
-                Failure::io(Phase::Migration, &e).report(started);
-            } else {
-                tracing::warn!(container = name, file = %file.display(), "game save: not moved to the versioned layout yet: {e}");
-            }
-            None
-        };
-        let display = match std::fs::read_to_string(old.join(OLD_DISPLAY)) {
-            Ok(display) => display,
-            Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
-        };
-        let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
-        for entry in std::fs::read_dir(old).ok()? {
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(e) => return not_yet(old, e),
-            };
-            let Some(blob) = entry.file_name().to_str().and_then(decode) else {
-                continue;
-            };
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                continue;
-            }
-            match std::fs::read(entry.path()) {
-                Ok(data) => blobs.push((blob, data)),
-                Err(e) => return not_yet(&entry.path(), e),
-            }
+    let held = load_named_version(&dir, name).ok()?;
+    let not_yet = |file: &Path, e: std::io::Error| -> Option<PathBuf> {
+        if started.is_some() {
+            Failure::io(Phase::Migration, &e).report(started);
+        } else {
+            tracing::warn!(container = name, file = %file.display(), "game save: not moved to the versioned layout yet: {e}");
         }
-        blobs.sort();
-        let sources: Vec<_> = blobs
-            .iter()
-            .map(|(n, d)| (n.as_str(), Source::Data(d)))
-            .collect();
-        commit(&dir, 1, name, &display, &sources).ok()?;
+        None
+    };
+    let display = match std::fs::read_to_string(old.join(OLD_DISPLAY)) {
+        Ok(display) => display,
+        Err(e) => return not_yet(&old.join(OLD_DISPLAY), e),
+    };
+    let mut blobs: Vec<(String, Vec<u8>)> = Vec::new();
+    for entry in std::fs::read_dir(old).ok()? {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => return not_yet(old, e),
+        };
+        let Some(blob) = entry.file_name().to_str().and_then(decode) else {
+            continue;
+        };
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        match std::fs::read(entry.path()) {
+            Ok(data) => blobs.push((blob, data)),
+            Err(e) => return not_yet(&entry.path(), e),
+        }
+    }
+    blobs.sort();
+    match held {
+        Some(version) if !version.holds(&blobs) => {
+            let aside = beside(old);
+            if let Err(e) = std::fs::rename(old, &aside) {
+                return not_yet(old, e);
+            }
+            tracing::warn!(
+                container = name,
+                kept_as = %aside.display(),
+                "game save: a folder of the old layout holds another save of this name; the game keeps the one it has been \
+                 using, and the folder is kept aside"
+            );
+            return Some(dir);
+        }
+        Some(_) => {}
+        None => {
+            let sources: Vec<_> = blobs
+                .iter()
+                .map(|(n, d)| (n.as_str(), Source::Data(d)))
+                .collect();
+            commit(&dir, 1, name, &display, &sources).ok()?;
+        }
     }
     std::fs::remove_dir_all(old).ok()?;
     if started.is_none() {
@@ -1070,6 +1104,43 @@ mod container_tests {
         let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
         assert_eq!((version.display.as_str(), &version.blobs[..]), ("Chapter 2", &["slot 1".to_owned()][..]));
         assert_eq!(fs::read(version.blob(0)).unwrap(), b"old save");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn an_old_container_put_back_beside_the_save_in_use_is_kept_aside_whole() {
+        let root = fresh_root("old-beside");
+        let old = [("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save")];
+        put_files(&root, &old);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        let dir = locate_container(&root, "SARC 0001");
+        commit(&dir, 2, "SARC 0001", "Chapter 5", &[("slot 1", Source::Data(b"new save"))]).unwrap();
+        for kept in ["SARC%200001~old", "SARC%200001~old-1"] {
+            put_files(&root, &old);
+            for _ in 0..2 {
+                assert_eq!(names(&root), ["SARC 0001"]);
+            }
+            assert!(!root.join("SARC%200001").exists());
+            assert_eq!(fs::read(root.join(kept).join("slot%201")).unwrap(), b"old save");
+            assert_eq!(fs::read(root.join(kept).join(".display")).unwrap(), b"Chapter 2");
+        }
+        let version = current(&dir).unwrap().unwrap();
+        assert_eq!((version.number, version.display.as_str()), (2, "Chapter 5"));
+        assert_eq!(fs::read(version.blob(0)).unwrap(), b"new save");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn what_is_left_of_an_old_container_already_converted_goes() {
+        let root = fresh_root("old-left");
+        let old = [("SARC%200001/.display", "Chapter 2"), ("SARC%200001/slot%201", "old save"), ("SARC%200001/slot%202", "second")];
+        put_files(&root, &old);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        put_files(&root, &old[..2]);
+        assert_eq!(names(&root), ["SARC 0001"]);
+        assert!(!root.join("SARC%200001").exists() && !root.join("SARC%200001~old").exists());
+        let version = current(&locate_container(&root, "SARC 0001")).unwrap().unwrap();
+        assert_eq!((version.number, &version.blobs[..]), (1, &["slot 1".to_owned(), "slot 2".to_owned()][..]));
         fs::remove_dir_all(root).unwrap();
     }
 
