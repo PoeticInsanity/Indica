@@ -821,7 +821,7 @@ fn exception_summary(cause: Cause, record: &EXCEPTION_RECORD, out: &mut String) 
     let code = record.ExceptionCode as u32;
     let at = record.ExceptionAddress as usize;
     if cause == Cause::Hang {
-        out.push_str("The game stopped responding and its own watchdog ended it after 30 seconds without progress.");
+        out.push_str("The game stopped responding and its own watchdog ended it.");
         return;
     }
     if cause == Cause::Crash
