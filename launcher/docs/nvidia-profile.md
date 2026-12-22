@@ -62,7 +62,7 @@ The engine is never moved without your yes. Crash reports never carry the other 
 Settings › This PC › **Repair the NVIDIA settings**. **Repair** runs these steps, then sums up what it did:
 
 1. **The profile** is applied again, while **Keep the NVIDIA profile up to date** is on. Off, it is left as it is.
-2. **The driver's caches** of the engine that are too large for this PC, or outdated (made for an earlier engine), are set aside: renamed `.old`, not deleted. The driver makes new ones.
+2. **The driver's caches** of the engine that are too large for this PC are deleted. The driver makes new ones.
 3. **Old installations**: the launcher looks in `%LOCALAPPDATA%`, `%APPDATA%` and `%LOCALAPPDATA%\Programs` for what earlier installations left: an engine's folder, its cache, its data folder. They are recognized by what they hold, never by a name. When it finds some, it asks **Remove old installations?**: *Folders: 2 (3.1 GB). Saves stay where they are.* **Remove** or **Keep**.
 4. **The engine in another profile**: **Put the engine back in Coroq's profile?**, as above.
 
@@ -75,7 +75,7 @@ Never taken for an old installation: Coroq's current folders, the Kelvaroq folde
 
 ## The driver's shader cache file
 
-The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPDATA%\NVIDIA\DXCache` and maps it whole at every start. The profile's 10 GB size does not shrink a file already there. After each game, or once shaders are prepared, while no engine runs, the launcher sets the engine's file aside when it is over this PC's threshold, or when the engine's shader cache changed with a new version.
+The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPDATA%\NVIDIA\DXCache` and maps it whole at every start. The profile's 10 GB size does not shrink a file already there. After each game, or once shaders are prepared, while no engine runs, the launcher deletes the engine's file when it is over this PC's threshold.
 
 | PC memory | Threshold |
 | --- | --- |
@@ -83,10 +83,12 @@ The NVIDIA driver keeps the engine's compiled shaders in one file of `%LOCALAPPD
 | up to 32 GB | 16 GB |
 | more than 32 GB | 32 GB |
 
-A file set aside is deleted 7 days later, at a start of the launcher. Only the engine's own files are touched, by their exact names.
+When a new version of Coroq prepares the shaders again, the launcher deletes the file once, at its first start: the preparation fills a new one.
 
-Settings › Shaders and storage › **Driver cache for this game** › **Clear…** sets it aside at once: the driver makes it again at the next start, and the old file is kept (`.old`).
+A file Windows still holds is renamed `.old`, then deleted at the next start of the launcher. Only the engine's own files are touched, by their exact names.
+
+Settings › Shaders and storage › **NVIDIA driver cache** › **Clear…** deletes it at once: the driver makes it again at the next start of the game.
 
 ## Without an NVIDIA card
 
-On an AMD or Intel card there is no profile: neither the **NVIDIA driver** rows nor **Driver cache for this game** are shown. The driver's own settings apply.
+On an AMD or Intel card there is no profile: neither the **NVIDIA driver** rows nor **NVIDIA driver cache** are shown. The driver's own settings apply.

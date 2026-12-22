@@ -62,7 +62,7 @@ Le moteur n'est jamais déplacé sans votre accord. Les rapports de plantage ne 
 Paramètres › Ce PC › **Réparer les réglages NVIDIA**. **Réparer** suit ces étapes, puis résume ce qu'il a fait :
 
 1. **Le profil** est réappliqué, tant que **Tenir le profil NVIDIA à jour** est activé. Désactivé, il est laissé tel quel.
-2. **Les caches du pilote** du moteur trop gros pour ce PC, ou périmés (faits pour un moteur précédent), sont mis de côté : renommés `.old`, pas supprimés. Le pilote en refait de nouveaux.
+2. **Les caches du pilote** du moteur trop gros pour ce PC sont supprimés. Le pilote en refait de nouveaux.
 3. **Les anciennes installations** : le lanceur cherche dans `%LOCALAPPDATA%`, `%APPDATA%` et `%LOCALAPPDATA%\Programs` ce qu'ont laissé des installations précédentes : le dossier d'un moteur, son cache, son dossier de données. Elles sont reconnues à leur contenu, jamais à un nom. S'il en trouve, il demande **Retirer les anciennes installations ?** : *Dossiers : 2 (3,1 Go). Les sauvegardes restent en place.* **Retirer** ou **Garder**.
 4. **Le moteur dans un autre profil** : **Remettre le moteur dans le profil de Coroq ?**, comme plus haut.
 
@@ -75,7 +75,7 @@ Jamais pris pour une ancienne installation : les dossiers actuels de Coroq, les 
 
 ## Le fichier du cache de shaders du pilote
 
-Le pilote NVIDIA garde les shaders compilés du moteur dans un fichier de `%LOCALAPPDATA%\NVIDIA\DXCache` et le projette en entier en mémoire à chaque démarrage. Les 10 Go du profil ne réduisent pas un fichier déjà là. Après chaque partie ou préparation des shaders, quand aucun moteur ne tourne, le lanceur met le fichier du moteur de côté quand il dépasse le seuil de ce PC, ou quand le cache de shaders du moteur a changé avec une nouvelle version.
+Le pilote NVIDIA garde les shaders compilés du moteur dans un fichier de `%LOCALAPPDATA%\NVIDIA\DXCache` et le projette en entier en mémoire à chaque démarrage. Les 10 Go du profil ne réduisent pas un fichier déjà là. Après chaque partie ou préparation des shaders, quand aucun moteur ne tourne, le lanceur supprime le fichier du moteur s'il dépasse le seuil de ce PC.
 
 | Mémoire du PC | Seuil |
 | --- | --- |
@@ -83,10 +83,12 @@ Le pilote NVIDIA garde les shaders compilés du moteur dans un fichier de `%LOCA
 | jusqu'à 32 Go | 16 Go |
 | plus de 32 Go | 32 Go |
 
-Un fichier mis de côté est supprimé 7 jours plus tard, à un démarrage du lanceur. Seuls les fichiers du moteur sont touchés, à leur nom exact.
+Quand une nouvelle version de Coroq prépare de nouveau les shaders, le lanceur supprime le fichier une fois, à son premier démarrage : la préparation en remplit un nouveau.
 
-Paramètres › Shaders et stockage › **Cache du pilote pour ce jeu** › **Vider…** le met de côté tout de suite : le pilote le refait au prochain lancement, et l'ancien fichier est gardé (`.old`).
+Un fichier que Windows tient encore est renommé `.old`, puis supprimé au prochain démarrage du lanceur. Seuls les fichiers du moteur sont touchés, à leur nom exact.
+
+Paramètres › Shaders et stockage › **Cache du pilote NVIDIA** › **Vider…** le supprime tout de suite : le pilote le refait au prochain lancement du jeu.
 
 ## Sans carte NVIDIA
 
-Avec une carte AMD ou Intel, il n'y a pas de profil : ni les lignes **Pilote NVIDIA**, ni **Cache du pilote pour ce jeu** ne s'affichent. Les propres réglages du pilote s'appliquent.
+Avec une carte AMD ou Intel, il n'y a pas de profil : ni les lignes **Pilote NVIDIA**, ni **Cache du pilote NVIDIA** ne s'affichent. Les propres réglages du pilote s'appliquent.

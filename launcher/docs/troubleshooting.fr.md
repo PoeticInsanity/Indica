@@ -72,7 +72,7 @@ Avant **Jouer**, la même vérification affiche « Pas assez de mémoire pour ce
 - Après une mise à jour du pilote, le lanceur affiche **Pilote graphique mis à jour** : « Les shaders préparés pour le pilote précédent ne servent plus. » Préparez-les de nouveau depuis la page du jeu.
 - Sur une carte NVIDIA, le profil de Coroq est vérifié avant chaque partie et réappliqué s'il manque ou a changé. Si le moteur est rangé dans un autre profil NVIDIA, le lanceur demande **Remettre le moteur dans le profil de Coroq ?**
 - **Réparer** (Paramètres › Ce PC › **Réparer les réglages NVIDIA**) réapplique le profil, met de côté les caches du pilote trop gros ou périmés, et propose de retirer les restes d'anciennes installations. Les sauvegardes ne sont jamais touchées.
-- **Cache du pilote pour ce jeu** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) met de côté le cache du pilote du jeu ; le pilote en refait un au prochain lancement, et l'ancien fichier est gardé (`.old`).
+- **Cache du pilote NVIDIA** › **Vider…** (Paramètres › Shaders et stockage, cartes NVIDIA) supprime le cache du pilote pour le moteur ; le pilote en refait un au prochain lancement du jeu, qui prend plus longtemps.
 
 Le profil en détail : [Profil NVIDIA](nvidia-profile.fr.md).
 
