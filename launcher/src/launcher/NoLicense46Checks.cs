@@ -28,7 +28,7 @@ internal sealed partial class Shell {
                 var p = new Preferences { onboarded = true, language = "en" };
                 var shell = new Shell(home,p,false);
                 var g = shell.AddGame(Path.Combine(title,"title.exe")); g.preload = false; g.shaders = "ready";
-                g.outputOffered = true; shell.commitAccepted = true;
+                shell.commitAccepted = true;
                 got = null;
                 CliRun = cli;
                 try { shell.Launch(g,cli != null); } finally { CliRun = null; }

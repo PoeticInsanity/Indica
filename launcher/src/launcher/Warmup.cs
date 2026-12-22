@@ -56,7 +56,6 @@ internal sealed class PrepLast {
 internal static class FirstPrep {
     internal const int TypicalPipelines = 100000;
     internal const double CoreLow = 3.0, CoreHigh = 5.5;
-    internal const int LongDone = 5000, LongSeconds = 120;
     internal static double[] Seconds(int pipelines,double measured,int physical) {
         if (pipelines <= 0) pipelines = TypicalPipelines;
         if (measured > 0 && !Double.IsInfinity(measured)) { double s = Math.Max(60,pipelines / measured); return new[]{ s, s }; }

@@ -42,7 +42,6 @@ internal sealed partial class Shell {
             var first = new Shell(home,p,false);
             first.commitAccepted = true;
             var entry = first.AddGame(path);
-            entry.outputOffered = true;
             first.Launch(entry);
             need(play == null && made == 0 && first.warmGame == null && first.overlay.Children.Count == 1,"Play asks first when Essential is not ready");
             first.overlay.Children.Clear();

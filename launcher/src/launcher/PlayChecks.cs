@@ -140,7 +140,7 @@ internal sealed partial class Shell {
                 play = null;
                 var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache"), updatePlay = asked };
                 var made = new Shell(home,p,false); made.commitAccepted = true;
-                var g = made.AddGame(path); g.outputOffered = true; g.shaders = "ready"; g.preload = false;
+                var g = made.AddGame(path); g.shaders = "ready"; g.preload = false;
                 made.PlayAfterUpdate(); Pump(() => play != null,800);
                 need(p.updatePlay == null,"the wish is spent");
                 return made;
@@ -166,7 +166,7 @@ internal sealed partial class Shell {
                 play = null; prepared = 0; atPlay = -1;
                 var p = new Preferences { onboarded = true, language = "en", console = "series-s", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache"),
                     updatePlay = asked, lastVersion = Product.Version, whatsNewSeen = DemoPrevious(Product.Version) };
-                p.library.Add(new GameEntry { path = path, title = "Title", console = "series-s", shaders = "ready", shaderCache = "cache-a", essentialTotal = essential, preload = true, outputOffered = true });
+                p.library.Add(new GameEntry { path = path, title = "Title", console = "series-s", shaders = "ready", shaderCache = "cache-a", essentialTotal = essential, preload = true });
                 var made = new Shell(home,p,false) { changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } } };
                 made.commitAccepted = true;
                 need(p.library[0].shaders == "needed","the update left the shaders to prepare again");
@@ -202,7 +202,7 @@ internal sealed partial class Shell {
         EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
         try {
             var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
-            p.library.Add(new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready", outputOffered = true });
+            p.library.Add(new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready" });
             var shell = new Shell(home,p,false) { view = new Size(1280,800), engineProblem = null, engineChecked = DateTime.UtcNow.AddHours(1) };
             shell.Go("details",p.library[0]); shell.Lay();
             Func<PlayFace> face = () => Below<PlaySplit>(shell.stage).Single().Face;
@@ -222,7 +222,7 @@ internal sealed partial class Shell {
             shell.SayPlay();
             need(one != null && ReferenceEquals(one,two),"a pass works a game's shaders out once");
             need(!ReferenceEquals(shell.ShadersOf(p.library[0]),shell.ShadersOf(p.library[0])),"between two passes they are read anew");
-            for (int i = 2; i < 7; i++) p.library.Add(new GameEntry { path = Path.Combine(title,"title" + i + ".exe"), title = "Title " + i, shaders = "needed", outputOffered = true });
+            for (int i = 2; i < 7; i++) p.library.Add(new GameEntry { path = Path.Combine(title,"title" + i + ".exe"), title = "Title " + i, shaders = "needed" });
             foreach (string where in new[]{ "details", "library" }) {
                 shell.page = where; shell.current = p.library[0]; shell.RenderPage(false); shell.RefreshRail(); shell.Lay();
                 Pump(() => false,400);
@@ -268,25 +268,21 @@ internal sealed partial class Shell {
         int starts = 0;
         LaunchProbe = start => starts++; EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
         try {
-            foreach (string about in new[]{"the NVIDIA profile","the screen's size"}) {
-                starts = 0;
-                var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
-                var shell = new Shell(home,p,false) { commitAccepted = true, view = PageSizes[0] };
-                var g = shell.AddGame(path); g.shaders = "ready"; g.preload = false;
-                shell.Go("details",g);
-                Action ask = delegate {
-                    if (about == "the NVIDIA profile") shell.AskTake(g,false,null,"Another profile");
-                    else shell.AskOutput(g,false,null,GraphicsSettings.Load(shell.TitleHome(g)),"series-x",new Display { Width = 2560, Height = 1440 },new[]{2560,1440});
-                    need(shell.overlay.Children.Count == 1,about + ": asked");
-                    shell.Lay();
-                };
-                ask(); shell.CloseTop(); Pump(() => starts > 0,1500);
-                need(starts == 0 && shell.overlay.Children.Count == 0 && !g.outputOffered,about + ": Escape starts nothing and records no answer");
-                ask(); Below<Button>(shell.TopLayer.Face).First(b => b != shell.TopLayer.Enter()).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => starts > 0,8000);
-                need(starts == 1 && shell.overlay.Children.Count == 0,about + ": the second button starts the game, once");
-            }
+            var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
+            var shell = new Shell(home,p,false) { commitAccepted = true, view = PageSizes[0] };
+            var g = shell.AddGame(path); g.shaders = "ready"; g.preload = false;
+            shell.Go("details",g);
+            Action ask = delegate {
+                shell.AskTake(g,false,null,"Another profile");
+                need(shell.overlay.Children.Count == 1,"asked");
+                shell.Lay();
+            };
+            ask(); shell.CloseTop(); Pump(() => starts > 0,1500);
+            need(starts == 0 && shell.overlay.Children.Count == 0,"Escape starts nothing");
+            ask(); Below<Button>(shell.TopLayer.Face).First(b => b != shell.TopLayer.Enter()).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => starts > 0,8000);
+            need(starts == 1 && shell.overlay.Children.Count == 0,"the second button starts the game, once");
         } finally { LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; Motion.Still = still; }
-        Console.WriteLine("playUpdate: Escape on the two questions asked at Play starts nothing");
+        Console.WriteLine("playUpdate: Escape on the question asked at Play starts nothing");
     }
 }
 }

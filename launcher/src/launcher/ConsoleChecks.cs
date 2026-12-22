@@ -12,11 +12,8 @@ internal sealed partial class Shell {
     internal static void ConsoleMomentsChecks(string root,string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("consoleMoments: " + what); };
         UiContext();
-        var en = new Locale("en","en");
         need(NextConsoleOf(null,"series-s","series-x") == "series-s" && NextConsoleOf("series-x","series-s","series-x") == "series-x"
             && NextConsoleOf(null,null,"series-s") == "series-s","the next start: the request, else the game's, else the launcher's");
-        need(ConsoleWords(en,null,"series-s") == "Series S" && ConsoleWords(en,"series-s","series-s") == "Series S"
-            && ConsoleWords(en,"series-s","series-x") == "Series S  ·  " + en.T("consoleNextLaunch","Series X"),"the words: one console, or both");
         string title = Path.Combine(root,"title-console"); Directory.CreateDirectory(title);
         File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
         File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");

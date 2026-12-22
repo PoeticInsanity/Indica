@@ -68,14 +68,6 @@ internal sealed class Palette {
         }
     }
     internal Color Glass(string path) { return Tokens.Color(Tokens.Text("glass." + (Dark ? "dark" : "light") + "." + path)); }
-    internal Brush AmberGlass {
-        get {
-            var b = new LinearGradientBrush { StartPoint = new Point(0,0.4), EndPoint = new Point(1,0.6) };
-            b.GradientStops.Add(new GradientStop(Glass("amber.from"),0)); b.GradientStops.Add(new GradientStop(Glass("amber.to"),1));
-            b.Freeze();
-            return b;
-        }
-    }
     internal Effect Shadow(double blur,double depth,double opacity) {
         return new DropShadowEffect { Color = colors["Shadow"], BlurRadius = blur, ShadowDepth = depth, Direction = 270,
             Opacity = opacity * Tokens.Number(Dark ? "shadow.darkFactor" : "shadow.lightFactor"), RenderingBias = RenderingBias.Quality };
@@ -102,7 +94,6 @@ internal static class Motion {
         loops.Add(new Loop { Target = new WeakReference(target), Owner = owner == null ? null : new WeakReference(owner), Property = property, Timeline = timeline });
         if (!Held) target.BeginAnimation(property,timeline);
     }
-    internal static int Loops { get { loops.RemoveAll(l => !l.Target.IsAlive); return loops.Count; } }
     internal static void Hold() {
         if (Held) return;
         Held = true;

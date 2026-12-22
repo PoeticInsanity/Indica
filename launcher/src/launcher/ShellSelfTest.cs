@@ -322,7 +322,6 @@ internal sealed partial class Shell {
                 p.scriptHooks.AddRange(hooks); p.mods.Add("loose.dll");
                 var shell = new Shell(home,p,false);
                 var g = shell.AddGame(Path.Combine(title,"title.exe")); g.preload = false; g.shaders = "ready";
-                g.outputOffered = true;
                 CommitRowProbe = null; EngineRunningProbe = () => false; shell.commitAccepted = true;
                 got = null;
                 setup(shell,g);

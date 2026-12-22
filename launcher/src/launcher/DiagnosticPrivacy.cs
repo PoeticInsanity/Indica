@@ -31,15 +31,6 @@ internal sealed class DiagnosticPrivacy {
     internal static string WordPattern(string name) {
         return @"(?<![A-Za-z0-9\u0080-\uFFFF])" + Regex.Escape(name) + @"(?![A-Za-z0-9\u0080-\uFFFF])";
     }
-    internal static bool IsPath(string value) {
-        if (String.IsNullOrEmpty(value)) return false;
-        foreach (string part in value.Split(';')) {
-            string p = part.Trim();
-            if (p.Length >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/') && ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z'))) return true;
-            if (p.StartsWith("\\",StringComparison.Ordinal) || p.StartsWith("/",StringComparison.Ordinal)) return true;
-        }
-        return false;
-    }
     internal string Identities(string s) {
         return identities.Replace(s,m => m.Groups["host"].Success ? "[private]" : "%USERPROFILE%");
     }
@@ -84,11 +75,6 @@ internal sealed class DiagnosticPrivacy {
         return line.Substring(0,keep) + Truncated;
     }
     const string PrivateLine = "[private line]";
-    internal static string MaskAddresses(string text) {
-        if (String.IsNullOrEmpty(text)) return text;
-        text = Ipv4.Replace(text,m => m.Value.Split('.').All(part => part.Length <= 3 && Int32.Parse(part,System.Globalization.CultureInfo.InvariantCulture) <= 255) ? "[ip]" : m.Value);
-        return Ipv6.Replace(text,"[ip]");
-    }
     string Masked(string line) {
         line = Identities(Ansi.Replace(line,""));
         if (Armored.IsMatch(line)) return PrivateLine;
@@ -120,11 +106,6 @@ internal sealed class DiagnosticPrivacy {
         string last = parts.LastOrDefault() ?? "";
         if (parts.Length == 3 && ProfileRoots.Contains(parts[1],StringComparer.OrdinalIgnoreCase)) last = "[user]";
         return "[folder]" + (last.Length > 0 && !last.EndsWith(":") ? "\\" + last : "") + m.Value.Substring(path.Length);
-    }
-    static readonly Regex Share = new Regex(@"\\\\(?![.?]\\)[^\\\s""'<>]+\\[^\s""'<>]*",RegexOptions.Compiled);
-    internal static string Folders(string s) {
-        if (String.IsNullOrEmpty(s)) return s;
-        return Drive.Replace(Share.Replace(s,"[network path]"),LastName);
     }
     internal byte[] Log(byte[] input,int limit,bool rotatedSession) {
         int skip = 0;

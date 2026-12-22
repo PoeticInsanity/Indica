@@ -107,7 +107,7 @@ internal static class SettingsChangedChecks {
         need(held.SequenceEqual(new[]{MfgUnlocker.Field}) && SettingsChanged.HeldFor(new GameEntry(),cut).Length == 0 && SettingsChanged.HeldFor(null,cut).Length == 0,
             "held: the launcher's cut alone");
         need(SettingsChanged.HeldFor(marked,GraphicsSettings.Defaults()).Length == 0,"a mark with the option on again: nothing held");
-        need(SettingsChanged.Count(cut,held) == 1 && SettingsChanged.Count(cut) == 2,"the launcher's cut not counted on the game's pages, still in the reports' list");
+        need(SettingsChanged.Count(cut,held) == 1 && SettingsChanged.Count(cut) == 2,"the launcher's cut not counted on the game's pages");
         SettingsChanged.Reset(cut,held);
         need(Equals(cut.Field(MfgUnlocker.Field),false) && !MfgUnlocker.On(cut) && cut.Field("alias_share") == null,"the reset keeps the launcher's cut off, the rest put back");
         var own = GraphicsSettings.Defaults(); MfgUnlocker.Set(own,false);
@@ -117,27 +117,6 @@ internal static class SettingsChangedChecks {
         need(SettingsChanged.Of(fast).Select(c => c.Name).SequenceEqual(new[]{"frame_rate_cap"}),"120 frames a second: one setting");
         fast.MenuFrameRate = null;
         need(SettingsChanged.Of(fast).Select(c => c.Name).SequenceEqual(new[]{"frame_rate_cap"}),"the game's own clock differs from unlocked");
-
-        raw["skip_intro"] = users + Environment.UserName + sep + "v"; title["taa"] = games + sep + "x";
-        raw["capture_folder"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Coroq","shots");
-        Write(home,raw);
-        var block = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), GraphicsFile = GraphicsSettings.PathIn(home) });
-        var group = ((List<object>)block["groups"]).Cast<Dictionary<string,object>>().FirstOrDefault(g => (string)g["id"] == SettingsChanged.GroupId);
-        need(group != null,"the report's group");
-        var items = ((List<object>)group["items"]).Cast<Dictionary<string,object>>().ToList();
-        need(items.Count == 7 && items.All(i => names.Contains((string)i["key"]) && i.ContainsKey("default")),"names of the list only, each with its default (" + String.Join(",",items.Select(i => i["key"])) + ")");
-        need(items.All(i => Bounded(SettingsChanged.Find((string)i["key"]),i["value"]) && Bounded(SettingsChanged.Find((string)i["key"]),i["default"])),"values bounded or among their words");
-        need(items.First(i => (string)i["key"] == "skip_intro")["value"] as string == SettingsChanged.Other
-            && items.First(i => (string)i["key"] == "title_settings.taa")["value"] as string == SettingsChanged.Other,"a path said \"other\"");
-        string said = Files.Json.Serialize(group);
-        foreach (string left in new[]{@"\", ":/", "Users", "DISPLAY2", "Studio Desk", "Card A", "5d1b", "capture_folder", "shots", "a_newer", "language", "console_request", "adapter",
-                PlayerSettings.Masked})
-            need(said.IndexOf(left,StringComparison.Ordinal) < 0,"left in the report's group: " + left);
-        var freshBlock = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), GraphicsFile = GraphicsSettings.PathIn(bare) });
-        var freshGroup = ((List<object>)freshBlock["groups"]).Cast<Dictionary<string,object>>().First(g => (string)g["id"] == SettingsChanged.GroupId);
-        need(((List<object>)freshGroup["items"]).Count == 0 && ((List<object>)freshBlock["groups"]).Count == 7,"a new game: the group there, empty");
-        raw.Remove("skip_intro"); raw.Remove("capture_folder"); title.Remove("taa");
-        Write(home,raw);
 
         var beside = new Dictionary<string,string> { {"settings","{\"library\":[]}"}, {OverlayKey.FileName,"[overlay]\nkey = \"Insert\"\n"}, {Path.Combine("presets","mine.json"),"{\"format\":\"coroq-preset\"}"},
             {Path.Combine("mods","hook.asi"),"MZ"}, {Path.Combine("data","saves","slot"),"save"} };
@@ -149,8 +128,8 @@ internal static class SettingsChangedChecks {
         string graphicsFile = GraphicsSettings.PathIn(home);
         string kept = File.ReadAllText(graphicsFile); var keptAt = File.GetLastWriteTimeUtc(graphicsFile);
         var g0 = GraphicsSettings.Load(home);
-        SettingsChanged.Of(g0); SettingsChanged.Group(g0); SettingsChanged.VramLimitOver(g0,Hardware.Sample().Preferred);
-        need(File.ReadAllText(graphicsFile) == kept && File.GetLastWriteTimeUtc(graphicsFile) == keptAt,"read, counted, listed: nothing written");
+        SettingsChanged.Of(g0); SettingsChanged.VramLimitOver(g0,Hardware.Sample().Preferred);
+        need(File.ReadAllText(graphicsFile) == kept && File.GetLastWriteTimeUtc(graphicsFile) == keptAt,"read, counted: nothing written");
         var before = Read(home);
         SettingsChanged.Reset(g0);
         g0.Save(home,"launcher");
@@ -208,19 +187,9 @@ internal static class SettingsChangedChecks {
             need(l.T("settingsDefaultsBody").IndexOf(l.T("settingsDefaults"),StringComparison.OrdinalIgnoreCase) < 0 && l.T("settingsDefaultsBody") != l.T("settingsDefaults"),
                 code + ": the question's line does not say its title again");
         }
-        Console.WriteLine("settingsChanged: " + names.Length + " settings in the reports' closed list (the language, the console asked, the file's own fields and this PC's devices left out); 0 for a new game"
-            + " (an AMD card's too), tester's five said; every key of the contract counted once changed and put back by the reset, which changes nothing else in graphics.json and nothing beside it; the report's group names and bounded values only,"
-            + " the session's carried by default, left out when cut; the two warnings in their cases only; the words in " + Locale.Codes.Length + " languages");
-    }
-    static bool Bounded(SettingsChanged.Setting s,object v) {
-        if (s == null) return false;
-        if (v == null || v as string == SettingsChanged.Other) return true;
-        if (v is string) return s.Words != null && s.Words.Contains((string)v);
-        if (v is bool) return s.Kind == "bool";
-        double d;
-        try { d = Convert.ToDouble(v,CultureInfo.InvariantCulture); } catch (InvalidCastException) { return false; }
-        if (s.Kind == "int") return d == Math.Floor(d) && (s.Ints != null ? s.Ints.Contains((int)d) : d >= s.Least && d <= s.Most);
-        return (s.Kind == "number" || s.Kind == "lod") && d >= s.Least && d <= s.Most;
+        Console.WriteLine("settingsChanged: " + names.Length + " settings in the closed list (the language, the console asked, the file's own fields and this PC's devices left out); 0 for a new game"
+            + " (an AMD card's too), tester's five said; every key of the contract counted once changed and put back by the reset, which changes nothing else in graphics.json and nothing beside it;"
+            + " the two warnings in their cases only; the words in " + Locale.Codes.Length + " languages");
     }
     static Dictionary<string,object> Read(string home) { return Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(home))); }
     static void Write(string home,Dictionary<string,object> raw) { Files.WriteAtomic(GraphicsSettings.PathIn(home),Files.Json.Serialize(raw)); }

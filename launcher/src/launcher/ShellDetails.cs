@@ -185,11 +185,9 @@ internal sealed partial class Shell {
         need(fit != null && fit[0] == 2560 && fit[1] == 1440,"the player's 4K on a 1440p screen: 2560x1440");
         var at1080 = FitOffer(mine,"series-x",1920,1080);
         need(at1080 != null && at1080[0] == 1920 && at1080[1] == 1080,"the player's 4K on a 1080p screen: 1920x1080");
-        need(ScreenOffer(mine,"series-x",2560,1440) == null,"a size chosen: no question at Play");
         need(FitOffer(mine,"series-x",3840,2160) == null,"an output within the screen: nothing");
         var own = GraphicsSettings.Defaults();
-        need(own.Resolution == null && FitOffer(own,"series-x",2560,1440) == null && ScreenOffer(own,"series-x",2560,1440) == null,
-            "none chosen on a 1440p screen: no strip, no question at Play (the engine fits the output to the screen)");
+        need(own.Resolution == null && FitOffer(own,"series-x",2560,1440) == null,"none chosen on a 1440p screen: no strip (the engine fits the output to the screen)");
         need(FitOffer(own,"series-x",1920,1080) == null && FitOffer(own,"series-s",2560,1440) == null && FitOffer(own,"series-x",3840,2160) == null,
             "none chosen: nothing on any screen");
         var small = GraphicsSettings.Defaults(); small.Resolution = "1920x1080";

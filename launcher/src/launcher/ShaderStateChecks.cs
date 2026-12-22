@@ -280,7 +280,6 @@ internal sealed partial class Shell {
             shell = new Shell(home,p,false) { commitAccepted = true };
             shell.Go("library");
             var a = shell.AddGame(title("a")); var b = shell.AddGame(title("b")); var c = shell.AddGame(title("c"));
-            foreach (var g in new[]{a,b,c}) g.outputOffered = true;
             Action<string> settle = what => {
                 var until = DateTime.UtcNow.AddSeconds(30);
                 Pump(() => shell.warmGame == null && shell.warmQueue.Count == 0,30000);

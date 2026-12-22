@@ -33,7 +33,6 @@ internal sealed class GameEntry {
     public PrepLast prepLast { get; set; }
     public int waiting { get; set; }
     public int manifestTotal { get; set; }
-    internal int manifestShared;
     public bool manifestRefused { get; set; }
     public int manifestBuildable { get; set; }
     public int manifestWaiting { get; set; }
@@ -52,7 +51,6 @@ internal sealed class GameEntry {
     public bool prepPaused { get; set; }
     public string staleBy { get; set; }
     public Dictionary<string,WarmRetry> prepRetries { get; set; }
-    public bool outputOffered { get; set; }
     public bool prepPartial { get; set; }
     internal bool PartlyPrepared { get { return shaders == "ready" && (prepPartial || prepFailed > 0 || (!WarmRetry.Enabled && prepMissing > 0)); } }
     public int prepMissing { get; set; }

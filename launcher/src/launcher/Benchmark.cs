@@ -605,7 +605,6 @@ internal static class Benchmark {
             d[name + "_p50_ms"] = P50; d[name + "_p95_ms"] = P95; d[name + "_p99_ms"] = P99;
         }
     }
-    internal const string HookFailureText = "failed: the benchmark's hook could not start";
     internal sealed class Result {
         internal string Status;
         internal bool Whole;

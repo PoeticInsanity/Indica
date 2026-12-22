@@ -50,7 +50,6 @@ internal static class XefgMfgChecks {
         XefgMfg.Set(changed,false); changed.SetField("alias_share","off");
         var off = SettingsChanged.Of(changed).FirstOrDefault(c => c.Name == XefgMfg.Field);
         Need(off != null && Equals(off.Value,false) && SettingsChanged.Names.Contains(XefgMfg.Field),"off: counted");
-        Need(Files.Json.Serialize(SettingsChanged.Group(changed)).Contains("\"" + XefgMfg.Field + "\""),"off: in the crash reports' group");
         SettingsChanged.Reset(changed);
         Need(changed.Field(XefgMfg.Field) == null && XefgMfg.On(changed),"put back: on, the key gone");
 

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 
 namespace Coroq {
 internal static partial class Icons {
-    internal const string LucideVersion = "1.94.0";
     static readonly Dictionary<string,string> paths = new Dictionary<string,string> {
         {"activity","M 22,12 h -2.48 a 2,2 0 0 0 -1.93,1.46 l -2.35,8.36 a 0.25,0.25 0 0 1 -0.48,0 L 9.24,2.18 a 0.25,0.25 0 0 0 -0.48,0 l -2.35,8.36 A 2,2 0 0 1 4.49,12 H 2"},
         {"app-window","M4,4 H20 A2,2 0 0 1 22,6 V18 A2,2 0 0 1 20,20 H4 A2,2 0 0 1 2,18 V6 A2,2 0 0 1 4,4 Z M 14,4 v 4 M 18,4 v 4 M 2,8 h 20"},

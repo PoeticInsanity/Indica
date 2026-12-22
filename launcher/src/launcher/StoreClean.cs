@@ -347,7 +347,6 @@ internal static class StoreClean {
         }
         return kinds;
     }
-    internal static long ShadersIn(string cache) { return ShadersIn(cache,CacheKeeper.OldSize(cache)); }
     static long ShadersIn(string cache,long old) { return Math.Max(0,SizeOf(cache) - old); }
     static long SizeOf(string folder) { return !String.IsNullOrEmpty(folder) && Directory.Exists(folder) ? Files.Size(folder) : 0; }
     static long Sum(IEnumerable<string> entries) {

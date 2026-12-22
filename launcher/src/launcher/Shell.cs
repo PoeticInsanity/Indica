@@ -857,11 +857,6 @@ internal sealed partial class Shell : Window {
         UpdateStatus();
         if (page == "details") GameTourWhenReady();
     }
-    internal static string ShortVersion(string version) {
-        if (String.IsNullOrEmpty(version)) return version ?? "";
-        int at = version.LastIndexOf('-');
-        return at >= 0 && at < version.Length - 1 ? version.Substring(at + 1) : version;
-    }
     TextBox SearchField() {
         var box = new TextBox { Style = S("Search"), Tag = T("searchShort"), Text = query, Width = 280 };
         AutomationProperties.SetName(box,T("searchHint"));
@@ -1080,7 +1075,6 @@ internal sealed partial class Shell : Window {
         if (WindowsRefused(true) || EngineBusy(() => Launch(g,playNow,run))) return;
         Guard(delegate { CheckUnfinished(false); });
         if (CommitGate(g,playNow,run)) return;
-        if (OutputGate(g,playNow,run)) return;
         if (NvGate(g,playNow,run)) return;
         if (!playNow && PlayGate(g)) return;
         if (detecting != null && !detecting.IsCompleted && !hardwareWaited) { WaitForHardware(() => Launch(g,playNow,run)); return; }

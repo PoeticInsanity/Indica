@@ -14,11 +14,6 @@ internal sealed partial class Shell {
     }
     string SessionConsoleOf(GameEntry g) { return playing && playGame == g ? sessionConsole : null; }
     internal static bool ConsolesDiffer(string session,string next) { return session != null && (session == "series-s") != (next == "series-s"); }
-    internal static string ConsoleWords(Locale l,string session,string next) {
-        Func<string,string> name = c => l.T(c == "series-s" ? "seriesS" : "seriesX");
-        if (session == null) return name(next);
-        return ConsolesDiffer(session,next) ? name(session) + "  ·  " + l.T("consoleNextLaunch",name(next)) : name(session);
-    }
     void ChooseConsole(GameEntry g,string console) {
         if (g.console != console) { g.shaders = "never"; g.prepared = 0; }
         g.console = console;

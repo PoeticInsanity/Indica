@@ -289,47 +289,6 @@ internal static class Checks {
         need(comparable.Contains(fsr) && comparable.Contains(unknown) && !comparable.Contains(dlss),"comparable runs");
         Console.WriteLine("fgName: pass");
     }
-    static void PlayerSettingsChecks(string root) {
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playerSettings: " + what); };
-        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string user = Environment.UserName, machine = Environment.MachineName;
-        string title = Path.Combine(root,"ps-title"); Directory.CreateDirectory(title);
-        string gameRoot = Path.Combine(root,"Some Game Folder");
-        var graphics = new Dictionary<string,object> { {"format","coroq-graphics"}, {"version",1}, {"upscaler","dlss"}, {"dlss_mode","performance"},
-            {"display",new Dictionary<string,object> { {"mode","borderless"}, {"monitor",@"\\.\DISPLAY1"} }}, {"api_token","abc123secret"},
-            {"capture_folder",Path.Combine(local,"Coroq","shots")}, {"owner",user + " on " + machine} };
-        File.WriteAllText(Path.Combine(title,"graphics.json"),Files.Json.Serialize(graphics));
-        File.WriteAllText(Path.Combine(title,OverlayKey.FileName),"[mouse]\nenabled = true\nsensitivity = 1.5\n[panel]\nkey = \"Insert\"\nlink = \"https://example.invalid/t/zzz-token\"\n");
-        var prefs = new Preferences { warmMode = "fast", streamBudget = 4000, console = "series-s" };
-        var env = new Dictionary<string,string> { {"COROQ_GAME_DIR",gameRoot}, {"COROQ_CACHE_DIR",Path.Combine(local,"Coroq","cache","series-x")},
-            {"COROQ_UPDATE_TOKEN","zzz-token-777"}, {"PATH","not ours"}, {"COROQ_PRECOMPILE_THREADS","6"} };
-        var block = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = prefs, Game = new GameEntry { console = "series-x" },
-            GraphicsFile = Path.Combine(title,"graphics.json"), OverlayFile = Path.Combine(title,OverlayKey.FileName), Environment = env, GameRoot = gameRoot,
-            Channel = "testers", NvState = "applied", Ram = 16L << 30, EngineRevision = "abc1234", EngineTree = "engine-tree-a", CacheKey = new string('a',64) });
-        Func<string,string,object> value = (group,key) => {
-            foreach (Dictionary<string,object> g in (List<object>)block["groups"]) {
-                if ((string)g["id"] != group) continue;
-                foreach (Dictionary<string,object> item in (List<object>)g["items"]) if ((string)item["key"] == key) return item["value"];
-            }
-            return null;
-        };
-        need(value("game","dlss_mode") as string == "performance" && value("game","display.mode") as string == "borderless","the game's settings");
-        need(Equals(value("overlay","mouse.enabled"),true) && value("overlay","panel.key") as string == "Insert","the overlay's");
-        need(value("launcher","preparation_mode") as string == "fast" && value("launcher","console") as string == "series-x" && value("launcher","channel") as string == "testers","the launcher's");
-        need(value("nvidia","shader-cache") as string == "0x00002800" && value("nvidia","state") as string == "applied" && Convert.ToInt64(value("launcher","driver_cache_cap_mb")) == DriverCache.Cap(16L << 30) >> 20,
-            "the profile at 10 GB, the cache set aside past the 16 GB PC's cap (" + (DriverCache.Cap(16L << 30) >> 30) + " GB since dxcap27)");
-        need(value("env","COROQ_PRECOMPILE_THREADS") as string == "6" && value("env","COROQ_GAME_DIR") as string == PlayerSettings.Folder
-            && value("env","COROQ_CACHE_DIR") as string == PlayerSettings.Folder && value("env","PATH") == null,"the engine's variables: " + value("env","COROQ_GAME_DIR"));
-        need(value("versions","launcher") as string == Product.Version && value("versions","engine") as string == "abc1234","the versions");
-        need(value("game","api_token") as string == PlayerSettings.Masked && value("overlay","panel.link") as string == PlayerSettings.Masked
-            && value("env","COROQ_UPDATE_TOKEN") as string == PlayerSettings.Masked,"secrets masked");
-        string text = Files.Json.Serialize(block);
-        Func<string,bool> has = s => text.IndexOf(s,StringComparison.OrdinalIgnoreCase) >= 0 || text.IndexOf(Files.Json.Serialize(s).Trim('"'),StringComparison.OrdinalIgnoreCase) >= 0;
-        need(!has("abc123secret") && !has("zzz-token") && !has(gameRoot) && !has(local),"no secret, no game folder, no user folder");
-        if (user.Length >= 3) need(!has(user),"no user name");
-        if (machine.Length >= 3) need(!has(machine),"no computer name");
-        Console.WriteLine("playerSettings: the game's, the overlay's, the launcher's, the profile, the variables and the versions, nothing personal");
-    }
     static void DriverCacheChecks(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("driverCache: " + what); };
         need(NvProfileTable.CacheMiB(16L << 30) == 0x1000 && NvProfileTable.CacheMiB(15900L << 20) == 0x1000 && NvProfileTable.CacheMiB(32L << 30) == 0x2800
@@ -1616,17 +1575,10 @@ internal static class Checks {
     }
     static void ScreenOfferChecks() {
         var g = GraphicsSettings.Defaults(); g.Resolution = null; OutputShapes.SetShape(g,"16:9");
-        Check(Shell.ScreenOffer(g,"series-x",2560,1440) == null && Shell.FitOffer(g,"series-x",2560,1440) == null);
-        Check(Shell.ScreenOffer(g,"series-x",3840,2160) == null && Shell.ScreenOffer(g,"series-s",1920,1080) == null);
-        Check(Shell.ScreenOffer(g,"series-s",1600,900) == null && Shell.ScreenOffer(g,"series-x",1920,1080) == null);
-        g.Resolution = "3840x2160"; Check(Shell.ScreenOffer(g,"series-x",2560,1440) == null);
-        g.Resolution = null; OutputShapes.SetShape(g,"21:9"); Check(Shell.ScreenOffer(g,"series-x",2560,1080) == null);
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code);
-            Check(l.T("outputOfferBody","Game","3840 × 2160","2560 × 1440","2560 × 1440","1920 × 1080","1280 × 720").Contains("1280 × 720")
-                && l.T("outputOfferYes","2560 × 1440").Contains("2560") && l.T("outputOfferKeep","3840 × 2160").Contains("3840") && l.T("outputOfferTitle").Length > 0);
-        }
-        Console.WriteLine("screenOffer: nothing offered at Play for an output left unchosen (the engine fits it to the screen), a size or a shape chosen");
+        Check(Shell.FitOffer(g,"series-x",2560,1440) == null && Shell.FitOffer(g,"series-x",3840,2160) == null && Shell.FitOffer(g,"series-x",1920,1080) == null);
+        Check(Shell.FitOffer(g,"series-s",1920,1080) == null && Shell.FitOffer(g,"series-s",1600,900) == null);
+        OutputShapes.SetShape(g,"21:9"); Check(Shell.FitOffer(g,"series-x",2560,1080) == null);
+        Console.WriteLine("screenOffer: nothing offered for an output left unchosen (the engine fits it to the screen), a shape chosen included");
     }
     static void ScreenFitChecks() {
         Func<int[],int,int,bool> eq = (s,w,h) => s != null && s[0] == w && s[1] == h;
@@ -1646,7 +1598,7 @@ internal static class Checks {
         var g = GraphicsSettings.Defaults(); OutputShapes.SetShape(g,"16:9");
         Check(g.Resolution == null && eq(OutputShapes.OutputOf(g,"series-x",2560,1440),2560,1440) && eq(OutputShapes.OutputOf(g,"series-s",2560,1440),1920,1080)
             && eq(OutputShapes.OutputOf(g,"series-x",3840,2160),most1440 ? 2560 : 3840,most1440 ? 1440 : 2160) && eq(OutputShapes.OutputOf(g,"series-x",0,0),3840,2160));
-        Check(Shell.ScreenOffer(g,"series-x",2560,1440) == null && Shell.FitOffer(g,"series-x",2560,1440) == null);
+        Check(Shell.FitOffer(g,"series-x",2560,1440) == null);
         g.Resolution = "3840x2160"; Check(eq(OutputShapes.OutputOf(g,"series-x",2560,1440),3840,2160));
         var recommended = new Tuning { Console = "series-s" }; recommended.FitOutput(2560,1440);
         Check(recommended.Resolution == "2560x1440");
@@ -2280,33 +2232,7 @@ internal static class Checks {
     }
     static void PrivacyReportsChecks(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("privacyReports: " + what); };
-        char sep = Path.DirectorySeparatorChar;
-        string users = "C:" + sep + "Users" + sep, profile = users + "SampleAccount", shortProfile = users + "SAMPLE~1";
-        string oneDrive = profile + sep + "OneDrive - Sample Corp";
-        string games = "D:" + sep + "Games" + sep + "Sample Studio";
-        string title = Path.Combine(root,"privacy-title"); Directory.CreateDirectory(title);
-        File.WriteAllText(Path.Combine(title,"graphics.json"),Files.Json.Serialize(new Dictionary<string,object> { {"format","coroq-graphics"}, {"version",1},
-            {"capture_folder",games + sep + "Shots"}, {"clips","\\\\nas" + sep + "share" + sep + "clips"}, {"monitor","\\\\.\\DISPLAY1"}, {"upscaler","dlss"} }));
-        var env = new Dictionary<string,string> { {"COROQ_LOAD_DLLS","D:" + sep + "Mods" + sep + "hook.dll; E:/Tools/other.asi ;"}, {"COROQ_CACHE_DIR","D:" + sep + "Coroq" + sep + "cache"},
-            {"COROQ_LOG_DIR",profile + sep + "logs"}, {"COROQ_SHARE","\\\\nas" + sep + "share"}, {"COROQ_PRECOMPILE_THREADS","6"}, {"COROQ_MODS","a.dll;b.dll"} };
-        var block = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), GraphicsFile = Path.Combine(title,"graphics.json"),
-            OverlayFile = Path.Combine(title,OverlayKey.FileName), Environment = env });
-        Func<string,string,object> value = (group,name) => {
-            foreach (Dictionary<string,object> g in (List<object>)block["groups"]) {
-                if ((string)g["id"] != group) continue;
-                foreach (Dictionary<string,object> item in (List<object>)g["items"]) if ((string)item["key"] == name) return item["value"];
-            }
-            return null;
-        };
-        need(value("env","COROQ_LOAD_DLLS") as string == "hook.dll;other.asi","the script hooks by name: " + value("env","COROQ_LOAD_DLLS"));
-        need(new[]{ "COROQ_CACHE_DIR", "COROQ_LOG_DIR", "COROQ_SHARE" }.All(k => value("env",k) as string == PlayerSettings.Folder)
-            && value("env","COROQ_PRECOMPILE_THREADS") as string == "6" && value("env","COROQ_MODS") as string == "a.dll;b.dll","the engine's paths as [folder]");
-        need(value("game","capture_folder") as string == "[folder]" + sep + "Shots" && value("game","clips") as string == "[network path]"
-            && value("game","monitor") as string == "\\\\.\\DISPLAY1" && value("game","upscaler") as string == "dlss","the game's folders reduced, a display's name kept");
-        string settings = Files.Json.Serialize(block);
-        foreach (string secret in new[]{ "Sample Studio", sep + "Mods" + sep, "Tools/", "nas" + sep + "share", "SampleAccount", "Coroq" + sep + "cache" })
-            need(settings.IndexOf(secret,StringComparison.Ordinal) < 0 && settings.IndexOf(Files.Json.Serialize(secret).Trim('"'),StringComparison.Ordinal) < 0,"left in the settings: " + secret);
-
+        string profile = String.Join(Path.DirectorySeparatorChar.ToString(),"C:","Users","SampleAccount");
         string run = Path.Combine(root,"privacy-run"); Directory.CreateDirectory(run);
         BenchEnvironment.Save(run,0,0,new Guid("0f6c2a1e-3b4d-4e5f-8a9b-1c2d3e4f5a6b"),"other",120);
         string kept = File.ReadAllText(Path.Combine(run,BenchEnvironment.FileName));
@@ -2325,12 +2251,7 @@ internal static class Checks {
         need(new DiagnosticPrivacy(null,"Zo\u00e9","host").Line("\u00e9 Zo\u00e9 \u00e9, Zo\u00e9a") == "\u00e9 %USERPROFILE% \u00e9, Zo\u00e9a","a name that is not ASCII");
         need(new DiagnosticPrivacy(null,"user","PC").Line("user settings for the PC user") == "user settings for the PC user","an everyday or short name stays");
         need(DiagnosticPrivacy.IsName("SampleAccount") && !DiagnosticPrivacy.IsName("Al") && !DiagnosticPrivacy.IsName("Admin") && !DiagnosticPrivacy.IsName(null),"what is a name");
-        string me = Environment.UserName;
-        if (me.Length >= 3) {
-            string scrubbed = PlayerSettings.Scrub("x" + me + "x (" + me + ")",null);
-            need(scrubbed == "x" + me + "x (<name>)" || me.Equals(Environment.MachineName,StringComparison.OrdinalIgnoreCase),"the settings' names as whole words: " + scrubbed);
-        }
-        Console.WriteLine("privacyReports: the settings' folders reduced, the hooks by name; the power plan by its kind; the names as whole words");
+        Console.WriteLine("privacyReports: the power plan by its kind; the names as whole words");
     }
     sealed class FakeClocks : GpuClocks {
         readonly Queue<int[]> values;
@@ -2806,25 +2727,6 @@ internal static class Checks {
         mine.Apps.RemoveAll(a => a == "coroq-engine.exe");
         var nvidia = new FakeDrs.Profile { Name = "NVIDIA title", Predefined = true }; nvidia.Apps.Add("coroq-engine.exe"); drs.Profiles.Add(nvidia);
         need(NvProfile.Apply(drs,exes,NvProfile.Recommended,true).Code == NvProfile.ElsewhereCode && nvidia.Apps.Contains("coroq-engine.exe"),"NVIDIA's profile never taken from");
-
-        lost.At = new DateTime(2026,12,9,13,0,0,DateTimeKind.Utc);
-        Func<Dictionary<string,object>,string,string,object> field = (block,key,name) => {
-            foreach (Dictionary<string,object> g in (List<object>)block["groups"]) {
-                if ((string)g["id"] != "nvidia") continue;
-                foreach (Dictionary<string,object> item in (List<object>)g["items"]) if ((string)item["key"] == key) return item.ContainsKey(name) ? item[name] : null;
-            }
-            return null;
-        };
-        var report = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), NvState = "applied", NvRead = lost, NvAction = "applied" });
-        need(field(report,"state","value") as string == "applied" && field(report,"driver.present","value") as string == "no" && field(report,"driver.engine_exe","value") as string == "missing"
-            && field(report,"driver.verdict","value") as string == "missing" && field(report,"driver.shader-heap","value") as string == "unset" && field(report,"driver.shader-heap","default") as string == "0x40000000"
-            && field(report,"driver.shader-cache","default") as string == "0x00002800" && field(report,"driver.read_at","value") as string == "2026-12-09T13:00:00Z"
-            && field(report,"driver.check","value") as string == "applied" && field(report,"shader-heap","value") as string == "0x40000000","the report: the profile as read, the values to hold beside");
-        report = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), NvState = "pending", NvRead = elsewhere, NvAction = "left-elsewhere" });
-        need(field(report,"driver.engine_exe","value") as string == "elsewhere" && field(report,"driver.present","value") as string == "yes"
-            && Files.Json.Serialize(report).IndexOf("Someone",StringComparison.Ordinal) < 0,"elsewhere in the report, the other profile never named");
-        report = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), NvState = "off" });
-        need(field(report,"driver.present","value") as string == "unknown" && field(report,"driver.verdict","value") as string == "unread","not read: said so");
 
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
@@ -5376,9 +5278,6 @@ internal static class Checks {
                 break;
             case "journalHead":
                 JournalHeadChecks();
-                break;
-            case "playerSettings":
-                PlayerSettingsChecks(root);
                 break;
             case "updateSignals":
                 UpdateStoreChecks.Notices(root);

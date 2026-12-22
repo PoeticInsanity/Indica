@@ -66,7 +66,7 @@ internal sealed partial class Shell {
         EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
         try {
             var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
-            var g = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready", playSeconds = 7200, outputOffered = true };
+            var g = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready", playSeconds = 7200 };
             p.library.Add(g);
             var shell = new Shell(home,p,false) { view = new Size(1280,800) };
             DateTime now = DateTime.UtcNow, before = now.AddDays(-2);

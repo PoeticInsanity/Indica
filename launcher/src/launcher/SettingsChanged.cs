@@ -8,7 +8,6 @@ using System.Linq;
 namespace Coroq {
 internal static class SettingsChanged {
     internal const string Other = "other";
-    internal const string GroupId = "settings_changed";
     const string Title = "title_settings.";
 
     internal sealed class Setting {
@@ -227,12 +226,6 @@ internal static class SettingsChanged {
             return;
         }
         g.SetField(name,d.Field(name));
-    }
-
-    internal static Dictionary<string,object> Group(GraphicsSettings g) {
-        var values = new Dictionary<string,object>(); var defaults = new Dictionary<string,object>();
-        foreach (var c in Of(g)) { values[c.Name] = c.Value; defaults[c.Name] = c.Default; }
-        return PlayerSettings.Group(GroupId,values,defaults,null);
     }
 
     internal static long CardBudgetMb(Gpu gpu) {

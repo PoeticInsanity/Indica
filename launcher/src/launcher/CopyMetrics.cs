@@ -39,11 +39,6 @@ internal static class CopyCount {
         shapes.Append(",\"shot\":").Append(Json.Serialize(shot)).Append(",\"capsules\":").Append(Json.Serialize(round)).Append("}\n");
         File.AppendAllText(Path.Combine(root,"shape-metrics.jsonl"),shapes.ToString(),new UTF8Encoding(false));
     }
-    internal static List<string> Capsules(FrameworkElement top,Size size) {
-        var round = new List<string>();
-        Shapes(top,top,new Rect(size),round);
-        return round;
-    }
     static void Shapes(DependencyObject node,FrameworkElement top,Rect view,List<string> found) {
         var ui = node as UIElement;
         if (ui != null && (ui.Visibility != Visibility.Visible || ui.Opacity < 0.05)) return;

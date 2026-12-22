@@ -39,9 +39,6 @@ internal static class ProductNames {
         string path = Path.Combine(folder,stem + Manifest);
         return File.Exists(path) ? path : null;
     }
-    internal static IEnumerable<string> ManifestFiles(string folder) {
-        return Directory.GetFiles(folder,"*" + Manifest).Where(f => String.Equals(Path.GetExtension(f),Manifest,StringComparison.OrdinalIgnoreCase));
-    }
     internal static bool IsVariable(string key) { return key != null && key.StartsWith(Variables,StringComparison.OrdinalIgnoreCase); }
     internal static string Variable(string key) { return IsVariable(key) ? Variables + key.Substring(Variables.Length) : key; }
 }

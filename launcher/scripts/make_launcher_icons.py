@@ -107,8 +107,7 @@ def main(package):
     nodes = json.loads((package / "icon-nodes.json").read_text(encoding="utf-8"))
     names = sorted(set(re.findall(r'\{"([a-z0-9-]+)","', TARGET.read_text(encoding="utf-8"))) | set(EXTRA))
     lines = ["// SPDX-License-Identifier: ISC", "using System.Collections.Generic;", "", "namespace Coroq {",
-             "internal static partial class Icons {", f'    internal const string LucideVersion = "{version}";',
-             "    static readonly Dictionary<string,string> paths = new Dictionary<string,string> {"]
+             "internal static partial class Icons {", "    static readonly Dictionary<string,string> paths = new Dictionary<string,string> {"]
     for name in names:
         if name not in nodes:
             raise SystemExit(f"{name}: not in Lucide {version}")

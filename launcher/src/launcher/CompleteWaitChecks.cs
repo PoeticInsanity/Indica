@@ -58,7 +58,6 @@ internal sealed partial class Shell {
             shell.commitAccepted = true;
             need(p.prepLevel == null && shell.CompleteChosen,"Complete by default");
             var g = shell.AddGame(path);
-            g.outputOffered = true;
             need(g.fullWanted && g.preload,"a game added asks its rest");
 
             shell.Launch(g);
@@ -104,7 +103,6 @@ internal sealed partial class Shell {
             shell = new Shell(Directory.CreateDirectory(Path.Combine(home,"essential")).FullName,q,false);
             shell.commitAccepted = true;
             var h = shell.AddGame(path);
-            h.outputOffered = true;
             need(!shell.CompleteChosen && !h.fullWanted,"Essential chosen: no rest asked");
             shell.DoShaders(h,ShaderAct.PrepareThenPlay);
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);

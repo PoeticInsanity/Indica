@@ -85,18 +85,5 @@ internal sealed partial class Shell {
             default: return "";
         }
     }
-
-    internal long? ShaderCacheBytes { get; private set; }
-    internal event Action ShaderCacheMeasured;
-    Task<long> cacheWeighing;
-    internal async void MeasureShaderCache() {
-        if (demo || cacheWeighing != null) return;
-        string cache = prefs.ActiveCache;
-        cacheWeighing = Task.Run(() => StoreClean.ShadersIn(cache));
-        try { ShaderCacheBytes = await cacheWeighing; }
-        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        finally { cacheWeighing = null; }
-        if (ShaderCacheMeasured != null) ShaderCacheMeasured();
-    }
 }
 }

@@ -38,7 +38,6 @@ internal sealed partial class GraphicsSettings {
     internal static bool DlssChosen(string upscaler) { return upscaler == "dlss" || upscaler == "auto"; }
     internal static string FullSizeKey(string upscaler) { return DlssChosen(upscaler) ? "choice.dlaa" : "choice.native_aa"; }
     internal static long MostTiles { get { return TilesIn(PartsFor(SwitchValue(Split8Switch),SwitchValue(PartsSwitch))[1]); } }
-    internal const long MostTilesWide = 8L * 65535 / 8, MostTilesFour = 4L * 65535 / 8;
     internal const string Split8Switch = "COROQ_SPLIT8", PartsSwitch = "COROQ_INDIRECT_PARTS";
     internal static bool Split8 { get { return SwitchValue(Split8Switch) != "0"; } }
     internal static long TilesIn(int parts) { return parts * 65535L / 8; }
