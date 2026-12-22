@@ -49,8 +49,8 @@ internal sealed partial class Shell {
         Ask(T("rollbackAsk",kept.Version),T("rollbackAskBody"),T("rollbackConfirm"),delegate { SwitchTo(kept); });
     }
     void SwitchTo(Kept kept) {
-        if (demo || working) return;
-        if (UpdateWork.Busy) { Toast(T("rollbackLater"),T("rollbackBusy"),"info"); return; }
+        if (demo) return;
+        if (UpdateWork.Busy || working) { Toast(T("rollbackLater"),T("rollbackBusy"),"info"); return; }
         SwitchRecord plan = null;
         var store = UpdateStore.Current;
         Work(() => Task.Run(delegate { plan = VersionSwitch.Plan(store,kept,Product.Version); }),

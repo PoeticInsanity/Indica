@@ -407,6 +407,10 @@ internal sealed partial class Shell {
         shell.AskRollback(shell.keptVersion);
         var asked = LogicalTexts(shell.overlay).ToList();
         need(asked.Contains(shell.T("rollbackAsk",previous)) && asked.Contains(shell.T("rollbackAskBody")) && LogicalAll<Button>(shell.overlay).Any(b => NameOf(b) == shell.T("rollbackConfirm")),"the question: " + String.Join(" | ",asked));
+        shell.working = true;
+        shell.SwitchTo(shell.keptVersion);
+        need(LogicalTexts(shell.toastHost).Contains(shell.T("rollbackBusy")),"going back while a game holds the launcher: nothing says why it waits");
+        shell.working = false;
         shell.prefs.library = new List<GameEntry> { new GameEntry { path = @"C:\none\game.exe", title = "Game" } };
         shell.changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } };
         foreach (string seen in new[]{ previous, Product.Version, left }) {
