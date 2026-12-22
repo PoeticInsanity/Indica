@@ -60,22 +60,19 @@ fn title_texture(desc: &D3D12_RESOURCE_DESC, swizzle: Swizzle) -> Texture {
 
 #[test]
 fn small_cards_but_amds_map_the_pool_unless_the_switch_says_otherwise() {
-    const GB: u64 = 1 << 30;
-    for (setting, card, vendor, tier, on) in [
-        (None, 6 * GB, NVIDIA, 3, true),
-        (None, 6 * GB, INTEL, 2, true),
-        (None, 6 * GB, AMD, 3, false),
-        (None, 7 * GB, NVIDIA, 3, false),
-        (None, 8 * GB, NVIDIA, 3, false),
-        (None, 0, NVIDIA, 3, false),
-        (None, 6 * GB, NVIDIA, 1, false),
-        (Some("1"), 16 * GB, NVIDIA, 3, true),
-        (Some(" 1 "), 6 * GB, AMD, 2, true),
-        (Some("1"), 6 * GB, NVIDIA, 1, false),
-        (Some("0"), 6 * GB, NVIDIA, 3, false),
-        (Some("words"), 6 * GB, NVIDIA, 3, true),
+    for (setting, six_gb, vendor, tier, on) in [
+        (None, true, NVIDIA, 3, true),
+        (None, true, INTEL, 2, true),
+        (None, true, AMD, 3, false),
+        (None, false, NVIDIA, 3, false),
+        (None, true, NVIDIA, 1, false),
+        (Some("1"), false, NVIDIA, 3, true),
+        (Some(" 1 "), true, AMD, 2, true),
+        (Some("1"), true, NVIDIA, 1, false),
+        (Some("0"), true, NVIDIA, 3, false),
+        (Some("words"), true, NVIDIA, 3, true),
     ] {
-        assert_eq!(on_from(setting, card, vendor, tier), on, "{setting:?} {card} {vendor:#x} {tier}");
+        assert_eq!(on_from(setting, six_gb, vendor, tier), on, "{setting:?} {six_gb} {vendor:#x} {tier}");
     }
 }
 
