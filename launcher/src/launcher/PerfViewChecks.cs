@@ -41,6 +41,17 @@ internal sealed partial class Shell {
         need(level.Count(t => t.EndsWith("%",StringComparison.Ordinal)) == 3,"the same zones: every change: " + String.Join(" | ",level));
         need(shell.RunWarnings(one,new RunDetail { Result = result }).SequenceEqual(new[]{ en.T("perfNoneGenerated") }),"generation on, nothing generated: said");
     }
+    static void PerfSessionChecks(string home) {
+        var shell = PerfShell(home,"en");
+        Func<string,bool> said = key => LogicalTexts(shell.perfHost).Contains(shell.T(key));
+        Action<GameEntry> ends = g => shell.RecordSession(g,DateTime.UtcNow.AddMinutes(-42),false,0,true,null,null);
+        shell.perfAt = new PerfPlace("sessions"); shell.PerfDraw();
+        bool none = said("perfNoSessions");
+        ends(new GameEntry { title = "Other" });
+        bool still = said("perfNoSessions");
+        ends(shell.perfGame);
+        if (!none || !still || said("perfNoSessions") || !said("pastEnded")) throw new InvalidOperationException("perfViews (sessions): the session that ends joins the list on screen");
+    }
     static void PerfStopChecks(string home) {
         var shell = PerfShell(home,"en");
         Func<string,string,double?,bool> offered = (kind,cause,seconds) => {
@@ -60,7 +71,7 @@ internal sealed partial class Shell {
         int views = 0, texts = 0;
         var wrong = new List<string>();
         try {
-            PerfZoneChecks(home); PerfStopChecks(home);
+            PerfZoneChecks(home); PerfStopChecks(home); PerfSessionChecks(home);
             foreach (string code in Locale.Codes) {
                 var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
                 var keys = new HashSet<string>(shell.locale.Strings.Keys.Concat(GameMenu.Texts(code).Keys).Where(k => k.Length > 5));

@@ -12,6 +12,7 @@ internal sealed partial class Shell {
     void RecordSession(GameEntry g,DateTime started,bool crashed,int code,bool world,string console,GraphicsSettings graphics) {
         if (demo || !SessionHistory.Enabled || g == null) return;
         SessionHistory.Add(TitleFolder(g),SessionHistory.Of(started,DateTime.UtcNow - started,crashed,code,world,console,graphics));
+        if (perfHost != null && perfGame == g && perfAt.View == "sessions") PerfDraw();
     }
     List<PastSession> SessionsOf(GameEntry g) {
         return demo ? DemoSessions() : SessionHistory.Enabled ? SessionHistory.Read(TitleFolder(g)) : new List<PastSession>();
