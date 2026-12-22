@@ -43,7 +43,10 @@ use windows_sys::Win32::System::Threading::{
     THREAD_QUERY_LIMITED_INFORMATION, WaitForSingleObject,
 };
 
-use crate::crash::{MSVC_THROW_CODE, MSVC_THROW_MAGIC, describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, locate, walk_stack_into};
+use crate::crash::{
+    MSVC_THROW_CODE, MSVC_THROW_MAGIC, Stack, describe_memory, describe_throw, dump_instruction_bytes, format_module_offset,
+    jumped_to_data, locate,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cause {
@@ -154,8 +157,10 @@ static REPORT_WRITTEN: AtomicUsize = AtomicUsize::new(0);
 static RESUME: AtomicUsize = AtomicUsize::new(0);
 static STOP_WORD: AtomicU64 = AtomicU64::new(0);
 static WILD_SAID: AtomicBool = AtomicBool::new(false);
-static WILD_THREAD: AtomicU32 = AtomicU32::new(0);
-static WILD_AT: AtomicUsize = AtomicUsize::new(0);
+static DAMAGE_SAID: AtomicBool = AtomicBool::new(false);
+static INTERRUPTED_SAID: AtomicBool = AtomicBool::new(false);
+static EARLY_THREAD: AtomicU32 = AtomicU32::new(0);
+static EARLY_AT: AtomicUsize = AtomicUsize::new(0);
 
 struct Request<'a> {
     cause: Cause,
@@ -392,9 +397,8 @@ fn stop_with(cause: Cause, code: u32, summary: &str, detail: &str, bytes: u64, c
 pub(crate) unsafe fn unhandled(info: *const EXCEPTION_POINTERS) {
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
     let me = current_thread_id();
-    let said = record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION
-        && WILD_AT.load(Ordering::Acquire) == record.ExceptionAddress as usize
-        && WILD_THREAD.compare_exchange(me, 0, Ordering::AcqRel, Ordering::Acquire).is_ok();
+    let said = EARLY_AT.load(Ordering::Acquire) == record.ExceptionAddress as usize
+        && EARLY_THREAD.compare_exchange(me, 0, Ordering::AcqRel, Ordering::Acquire).is_ok();
     let request = Request {
         cause: infer_cause(record, context),
         code: record.ExceptionCode as u32,
@@ -416,18 +420,33 @@ pub(crate) unsafe fn unhandled(info: *const EXCEPTION_POINTERS) {
 }
 
 pub(crate) unsafe fn wild_jump(info: *const EXCEPTION_POINTERS) {
-    if WILD_SAID.swap(true, Ordering::AcqRel) {
+    let why = "Written as the fault happened: a jump to where no code is, which Windows may end without a report.";
+    unsafe { early(info, &WILD_SAID, why) };
+}
+
+pub(crate) unsafe fn damaged_stack(info: *const EXCEPTION_POINTERS) {
+    let why = "Written as the fault happened: the stack of its thread is damaged, which Windows may end without a report.";
+    unsafe { early(info, &DAMAGE_SAID, why) };
+}
+
+pub(crate) unsafe fn interrupted(info: *const EXCEPTION_POINTERS) {
+    let why = "Written as the fault happened: a second one came while its backtrace was being made.";
+    unsafe { early(info, &INTERRUPTED_SAID, why) };
+}
+
+unsafe fn early(info: *const EXCEPTION_POINTERS, said: &AtomicBool, why: &str) {
+    let me = current_thread_id();
+    if EARLY_THREAD.load(Ordering::Acquire) == me || said.swap(true, Ordering::AcqRel) {
         return;
     }
     let (record, context) = unsafe { (&*(*info).ExceptionRecord, &*(*info).ContextRecord) };
-    let me = current_thread_id();
-    WILD_AT.store(record.ExceptionAddress as usize, Ordering::Release);
-    WILD_THREAD.store(me, Ordering::Release);
+    EARLY_AT.store(record.ExceptionAddress as usize, Ordering::Release);
+    EARLY_THREAD.store(me, Ordering::Release);
     let request = Request {
         cause: infer_cause(record, context),
         code: record.ExceptionCode as u32,
         summary: "",
-        detail: "Written as the fault happened: a jump to where no code is, which Windows may end without a report.",
+        detail: why,
         exception: info,
         context: null(),
         thread: me,
@@ -624,7 +643,7 @@ struct Buffers {
     wide: Vec<u16>,
     line: String,
     stem: String,
-    frames: Vec<u64>,
+    stack: Stack,
     around: Vec<(usize, usize)>,
     handles: Vec<HMODULE>,
     foreign: Vec<(String, Foreign)>,
@@ -639,7 +658,7 @@ impl Buffers {
             wide: Vec::with_capacity(1024),
             line: String::with_capacity(1024),
             stem: String::with_capacity(64),
-            frames: Vec::with_capacity(crate::crash::MAX_FRAMES),
+            stack: Stack::new(),
             around: Vec::with_capacity(AROUND_RANGES),
             handles: vec![null_mut(); MODULES_MOST],
             foreign: Vec::with_capacity(FOREIGN_MOST),
@@ -830,7 +849,7 @@ fn exception_summary(cause: Cause, record: &EXCEPTION_RECORD, out: &mut String) 
         out.push_str(check.summary());
         return;
     }
-    let what = exception_name(code);
+    let what = if jumped_to_data(record) { "a jump to data" } else { exception_name(code) };
     let place = match format_module_offset(at).as_deref().and_then(|m| m.split('+').next()) {
         Some(m) if m.starts_with("coroq-image-") => "in the game's code".to_owned(),
         Some(m) if exe().is_some_and(|e| e.name.eq_ignore_ascii_case(m)) => "in the engine".to_owned(),
@@ -872,7 +891,7 @@ fn infer_cause(record: &EXCEPTION_RECORD, context: &CONTEXT) -> Cause {
         return Cause::OutOfMemory;
     }
     if code == MSVC_THROW_CODE as u32 && record.NumberParameters >= 4 && p[0] == MSVC_THROW_MAGIC {
-        let what = unsafe { describe_throw(&p) };
+        let what = describe_throw(&p);
         if what.contains("bad_alloc@std") || what.contains("bad_array_new_length@std") {
             return Cause::OutOfMemory;
         }
@@ -928,19 +947,18 @@ fn detail(request: &Request, b: &mut Buffers, file: &mut File) {
     exec_line(regions(), EXEC_BLOCK_MOST, &mut b.text);
     crate::crash::registry_release::report_line(&mut b.text);
     flush(file, b);
-    b.frames.clear();
     let mut first_is_return = true;
     if !request.exception.is_null() {
         let (record, context) = unsafe { (&*(*request.exception).ExceptionRecord, &*(*request.exception).ContextRecord) };
         exception_detail(record, context, &mut b.text);
         flush(file, b);
-        walk_stack_into(*context, request.stack.0, request.stack.1, &mut b.frames);
+        b.stack.walk(*context, request.stack.0, request.stack.1);
         first_is_return = false;
     } else {
-        b.frames.extend_from_slice(request.frames);
+        b.stack.hold(request.frames);
     }
     if request.cause != Cause::Unsupported {
-        backtrace(&b.frames, first_is_return, request.cause != Cause::OutOfMemory, &mut b.text);
+        backtrace(&b.stack, first_is_return, request.cause != Cause::OutOfMemory, &mut b.text);
         flush(file, b);
     }
     if !request.detail.is_empty() {
@@ -1443,9 +1461,10 @@ fn exception_detail_with_instructions(
             8 => "execute",
             _ => "access",
         };
-        let _ = writeln!(out, "  {kind} at {:#x}: {}", p[1], describe_memory(p[1]));
+        let data = if jumped_to_data(record) { " (jumped to data)" } else { "" };
+        let _ = writeln!(out, "  {kind} at {:#x}: {}{data}", p[1], describe_memory(p[1]));
     } else if code == MSVC_THROW_CODE as u32 && count >= 4 && p[0] == MSVC_THROW_MAGIC {
-        let _ = writeln!(out, "  thrown: {}", unsafe { describe_throw(&p) });
+        let _ = writeln!(out, "  thrown: {}", describe_throw(&p));
     }
     let read_or_write_fault =
         record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && count >= 2 && p[0] != 8;
@@ -1453,9 +1472,7 @@ fn exception_detail_with_instructions(
         || record.ExceptionCode == EXCEPTION_PRIV_INSTRUCTION
         || (crash_instruction && read_or_write_fault)
     {
-        let _ = writeln!(out, "  instruction: {}", unsafe {
-            dump_instruction_bytes(at)
-        });
+        let _ = writeln!(out, "  instruction: {}", dump_instruction_bytes(at));
     }
     if count > 0 {
         out.push_str("  parameters:");
@@ -1477,16 +1494,16 @@ fn exception_detail_with_instructions(
     );
 }
 
-fn backtrace(frames: &[u64], first_is_return: bool, named: bool, out: &mut String) {
-    if frames.is_empty() {
+fn backtrace(stack: &Stack, first_is_return: bool, named: bool, out: &mut String) {
+    if stack.frames.is_empty() {
         return;
     }
     let symbols = named.then(Symbols::open).flatten();
-    let mut lines: Vec<(String, String)> = Vec::with_capacity(frames.len());
-    for (i, &pc) in frames.iter().take(BACKTRACE).enumerate() {
+    let name = |at: u64| symbols.as_ref().map(|s| s.name(at)).unwrap_or_default();
+    let mut lines: Vec<(String, String)> = Vec::with_capacity(stack.frames.len());
+    for (i, &pc) in stack.frames.iter().take(BACKTRACE).enumerate() {
         let at = if i > 0 || first_is_return { pc.saturating_sub(1) } else { pc };
-        let name = symbols.as_ref().map(|s| s.name(at)).unwrap_or_default();
-        lines.push((locate(pc as usize), name));
+        lines.push((locate(pc as usize), name(at)));
     }
     let machinery = |name: &str| {
         name.contains("panicking") || name.contains("rust_begin_unwind") || name.starts_with("coroq_loader::report::")
@@ -1495,6 +1512,9 @@ fn backtrace(frames: &[u64], first_is_return: bool, named: bool, out: &mut Strin
     out.push_str("backtrace:\n");
     for (i, (place, name)) in lines.iter().enumerate().skip(skip) {
         let _ = writeln!(out, "  #{:<2} {place}{}{name}", i - skip, if name.is_empty() { "" } else { "  " });
+    }
+    if stack.frames.len() <= BACKTRACE {
+        stack.write_rest(out, "  ", |pc| name(pc.saturating_sub(1)));
     }
 }
 

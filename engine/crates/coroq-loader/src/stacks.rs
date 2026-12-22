@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Threading::{
     SuspendThread, THREAD_GET_CONTEXT, THREAD_QUERY_INFORMATION, THREAD_SUSPEND_RESUME,
 };
 
-use crate::crash::{MAX_FRAMES, diagnostic_bytes, locate, walk_stack_into};
+use crate::crash::{MAX_FRAMES, Stack, diagnostic_bytes, locate};
 
 pub fn dump_stacks_on_schedule() {
     let Ok(list) = std::env::var("COROQ_STACKS") else {
@@ -36,6 +36,9 @@ pub fn dump_stacks_on_schedule() {
         }
     });
 }
+
+const STACK_BASE: usize = 1;
+const STACK_RESERVED: usize = 0x1478 / size_of::<usize>();
 
 #[repr(C)]
 struct ThreadBasics {
@@ -264,14 +267,14 @@ fn each_stack(id: u32, title: Option<(usize, usize)>, mut line: impl FnMut(Strin
         return;
     }
     let mut context = Context16(unsafe { std::mem::zeroed() });
-    let (frames, (priority, base)) = unwind_thread(thread, &mut context);
+    let (stack, (priority, base)) = unwind_thread(thread, &mut context);
     line(format!(
         "  thread {id} \"{}\" start {} priority {priority} (base {base})",
         read_thread_name(thread),
         locate(query_start_address(thread))
     ));
     if let Some((image, size)) = title
-        && let Some(&pc) = frames.first()
+        && let Some(&pc) = stack.frames.first()
         && let Some(rva) = title_frame(pc as usize, image, size)
     {
         let mut text = String::new();
@@ -280,8 +283,15 @@ fn each_stack(id: u32, title: Option<(usize, usize)>, mut line: impl FnMut(Strin
             line(part.to_owned());
         }
     }
-    for (i, pc) in frames.into_iter().take(most).enumerate() {
+    for (i, &pc) in stack.frames.iter().take(most).enumerate() {
         line(format!("    #{i:<2} {}", locate(pc as usize)));
+    }
+    if stack.frames.len() <= most {
+        let mut text = String::new();
+        stack.write_rest(&mut text, "    ", |_| String::new());
+        for part in text.lines() {
+            line(part.to_owned());
+        }
     }
     unsafe { CloseHandle(thread) };
 }
@@ -293,8 +303,8 @@ fn other_threads() -> Vec<u32> {
     ids
 }
 
-fn unwind_thread(thread: HANDLE, context: &mut Context16) -> (Vec<u64>, (i32, i32)) {
-    let mut frames = Vec::with_capacity(MAX_FRAMES);
+fn unwind_thread(thread: HANDLE, context: &mut Context16) -> (Stack, (i32, i32)) {
+    let mut stack = Stack::new();
     let mut info: ThreadBasics = ThreadBasics {
         exit_status: 0,
         teb: std::ptr::null(),
@@ -313,20 +323,20 @@ fn unwind_thread(thread: HANDLE, context: &mut Context16) -> (Vec<u64>, (i32, i3
         )
     };
     if status != 0 || info.teb.is_null() {
-        return (frames, (0, 0));
+        return (stack, (0, 0));
     }
-    let (high, low) = unsafe { (info.teb.add(1).read(), info.teb.add(2).read()) };
     context.0.ContextFlags = CONTEXT_FULL_AMD64;
     unsafe {
         if SuspendThread(thread) == u32::MAX {
-            return (frames, (info.priority, info.base_priority));
+            return (stack, (info.priority, info.base_priority));
         }
         if GetThreadContext(thread, &mut context.0) != 0 {
-            walk_stack_into(context.0, low, high, &mut frames);
+            let (low, high) = (info.teb.add(STACK_RESERVED).read(), info.teb.add(STACK_BASE).read());
+            stack.walk(context.0, low, high);
         }
         ResumeThread(thread);
     }
-    (frames, (info.priority, info.base_priority))
+    (stack, (info.priority, info.base_priority))
 }
 
 fn query_start_address(thread: HANDLE) -> usize {
@@ -454,6 +464,51 @@ fn report_table(out: &mut String, data: usize, index: u32, mask: u32) -> std::fm
         sampled += 1;
     }
     writeln!(out, " sampled={sampled}/{groups} 0x80={} 0xfe={} 0x00={}", counts.empty, counts.deleted, counts.zero)
+}
+
+#[cfg(test)]
+mod healthy_stack_tests {
+    use super::*;
+    use std::os::windows::io::AsRawHandle;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::time::{Duration, Instant};
+
+    const LOOKS: usize = 20_000;
+    const LONGEST: Duration = Duration::from_secs(2);
+
+    fn told(stack: &Stack) -> String {
+        let mut text = String::new();
+        for &pc in &stack.frames {
+            let _ = writeln!(text, "  {}", locate(pc as usize));
+        }
+        stack.write_rest(&mut text, "  ", |_| String::new());
+        text
+    }
+
+    #[test]
+    fn a_healthy_thread_stopped_anywhere_has_no_damaged_stack() {
+        static STOP: AtomicBool = AtomicBool::new(false);
+        static TURNS: AtomicU32 = AtomicU32::new(0);
+        let busy = std::thread::spawn(|| {
+            while !STOP.load(Ordering::Relaxed) {
+                let text = format!("{:?} {:.3}", Instant::now(), std::hint::black_box(0.1f64));
+                let _ = std::hint::black_box(std::fs::metadata(text));
+                TURNS.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        while TURNS.load(Ordering::Relaxed) < 2 {
+            std::thread::yield_now();
+        }
+        let mut context = Context16(unsafe { std::mem::zeroed() });
+        let started = Instant::now();
+        let looks = (0..LOOKS)
+            .take_while(|_| started.elapsed() < LONGEST)
+            .map(|_| unwind_thread(busy.as_raw_handle(), &mut context).0);
+        let damaged: Vec<String> = looks.filter(Stack::damaged).map(|stack| told(&stack)).take(4).collect();
+        STOP.store(true, Ordering::Relaxed);
+        busy.join().unwrap();
+        assert!(damaged.is_empty(), "{}", damaged.join("\n"));
+    }
 }
 
 #[cfg(test)]

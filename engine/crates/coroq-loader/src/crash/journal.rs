@@ -50,13 +50,16 @@ pub(super) fn has_file() -> bool {
 }
 
 pub(super) fn append(text: &str) {
-    let Some(path) = FILE.get() else { return };
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    let record = format!("unix time {seconds}, process {}\n{text}\n", std::process::id());
+    go_on(&format!("unix time {seconds}, process {}\n{text}", std::process::id()));
+}
+
+pub(super) fn go_on(text: &str) {
+    let Some(path) = FILE.get() else { return };
     if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = file.write_all(record.as_bytes());
+        let _ = file.write_all(format!("{text}\n").as_bytes());
     }
 }
 

@@ -7,7 +7,7 @@ use windows_sys::Win32::Foundation;
 use windows_sys::Win32::System::Diagnostics::Debug;
 use windows_sys::Win32::System::Threading;
 
-use crate::crash::{AlignedContext, locate, this_thread_stack};
+use crate::crash::{AlignedContext, Stack, locate};
 
 const WORDS: [usize; 3] = [0x188, 0x198, 0x1A8];
 const SMALL: std::ops::Range<u64> = 1..0x10000;
@@ -267,7 +267,8 @@ fn take_hits(context: &Debug::CONTEXT, block: usize, mut mark: Mark) -> (Mark, u
 fn warn_small(context: &Debug::CONTEXT, value: u64, offset: usize) {
     let thread = unsafe { Threading::GetCurrentThreadId() };
     let at = locate(context.Rip as usize);
-    let callers = this_thread_stack(context).iter().skip(1).map(|&pc| locate(pc as usize)).collect::<Vec<_>>().join(" ");
+    let stack = Stack::of_this_thread(context);
+    let callers = stack.frames.iter().skip(1).map(|&pc| locate(pc as usize)).collect::<Vec<_>>().join(" ");
     tracing::warn!(
         "TLS write watch: thread {thread} wrote {value:#x} to its title block +{offset:#x}; the writing instruction is \
          the one before {at} (a data breakpoint traps after the write); return addresses: {callers}"

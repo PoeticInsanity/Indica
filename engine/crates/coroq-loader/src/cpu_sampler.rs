@@ -26,6 +26,8 @@ use windows_sys::Win32::System::Threading::{
     TIMER_ALL_ACCESS, WaitForSingleObject,
 };
 
+use crate::crash::frame_fits;
+
 const DEPTH: usize = 32;
 const IDLE_CYCLES: u64 = 10_000;
 const SHORT_SHARE: u64 = 50;
@@ -518,102 +520,6 @@ unsafe fn walk(c: &mut CONTEXT, low: u64, high: u64, modules: &[Module], frames:
         depth += 1;
     }
     depth
-}
-
-unsafe fn frame_fits(base: u64, entry: *const IMAGE_RUNTIME_FUNCTION_ENTRY, c: &CONTEXT, low: u64, high: u64) -> bool {
-    let mut extent = 8u64;
-    let mut reach = 0u64;
-    let mut register: Option<(u8, u64)> = None;
-    let mut entry = entry;
-    for _ in 0..8 {
-        let info = (base + u64::from(unsafe { (*entry).Anonymous.UnwindInfoAddress })) as *const u8;
-        let (flags, count, frame) = unsafe { (*info >> 3, usize::from(*info.add(2)), *info.add(3)) };
-        if frame & 0xF != 0 && register.is_none() {
-            register = Some((frame & 0xF, u64::from(frame >> 4) * 16));
-        }
-        let codes = unsafe { info.add(4) }.cast::<u16>();
-        let slot = |i: usize| u64::from(unsafe { codes.add(i).read_unaligned() });
-        let mut i = 0;
-        while i < count {
-            let code = slot(i);
-            let (op, op_info) = ((code >> 8) & 0xF, code >> 12);
-            i += match op {
-                0 => {
-                    extent += 8;
-                    1
-                }
-                1 if op_info == 0 => {
-                    extent += slot(i + 1) * 8;
-                    2
-                }
-                1 => {
-                    extent += slot(i + 1) | slot(i + 2) << 16;
-                    3
-                }
-                2 => {
-                    extent += op_info * 8 + 8;
-                    1
-                }
-                3 => 1,
-                4 => {
-                    reach = reach.max(slot(i + 1) * 8 + 8);
-                    2
-                }
-                5 => {
-                    reach = reach.max((slot(i + 1) | slot(i + 2) << 16) + 8);
-                    3
-                }
-                6 => 2,
-                7 => 3,
-                8 => {
-                    reach = reach.max(slot(i + 1) * 16 + 16);
-                    2
-                }
-                9 => {
-                    reach = reach.max((slot(i + 1) | slot(i + 2) << 16) + 16);
-                    3
-                }
-                10 => {
-                    extent += 48;
-                    1
-                }
-                _ => return false,
-            };
-        }
-        if flags & 0x4 == 0 {
-            break;
-        }
-        entry = unsafe { info.add(4 + ((count + 1) & !1) * 2) }.cast::<IMAGE_RUNTIME_FUNCTION_ENTRY>();
-    }
-    let extent = extent.max(reach + 8) + 8;
-    let fits = |from: u64| from >= low && from.checked_add(extent).is_some_and(|end| end <= high);
-    if !fits(c.Rsp) {
-        return false;
-    }
-    match register {
-        None => true,
-        Some((r, offset)) => {
-            let value = match r {
-                0 => c.Rax,
-                1 => c.Rcx,
-                2 => c.Rdx,
-                3 => c.Rbx,
-                4 => c.Rsp,
-                5 => c.Rbp,
-                6 => c.Rsi,
-                7 => c.Rdi,
-                8 => c.R8,
-                9 => c.R9,
-                10 => c.R10,
-                11 => c.R11,
-                12 => c.R12,
-                13 => c.R13,
-                14 => c.R14,
-                _ => c.R15,
-            };
-            value.checked_sub(offset).is_some_and(fits)
-        }
-    }
 }
 
 fn after_syscall(modules: &[Module], pc: u64) -> bool {

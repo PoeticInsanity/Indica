@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod batch_take;
+#[cfg(test)]
+mod child;
 mod describe;
 mod fallback;
 mod first_chance;
@@ -24,10 +26,10 @@ use windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS;
 
 pub use describe::locate;
 pub use registry_release::refused_releases;
-pub(crate) use describe::{describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, module_of};
-pub(crate) use unwind::{AlignedContext, MAX_FRAMES, diagnostic_bytes, walk_stack_into};
-#[cfg(feature = "diagnostics")]
-pub(crate) use unwind::this_thread_stack;
+pub(crate) use describe::{
+    describe_memory, describe_throw, dump_instruction_bytes, format_module_offset, jumped_to_data, module_of,
+};
+pub(crate) use unwind::{AlignedContext, MAX_FRAMES, Stack, diagnostic_bytes, frame_fits};
 
 const HEAP_CORRUPTION: i32 = 0xC000_0374_u32 as i32;
 pub(crate) const MSVC_THROW_CODE: i32 = 0xE06D_7363_u32 as i32;
@@ -67,10 +69,7 @@ pub unsafe fn report_unhandled(info: *const EXCEPTION_POINTERS) -> bool {
     if heap_report::started() {
         return false;
     }
-    if code != EXCEPTION_STACK_OVERFLOW {
-        unsafe { handler::print(info, "unhandled exception", true) };
-    }
-    unsafe { crate::report::unhandled(info) };
+    unsafe { handler::unhandled(info, code != EXCEPTION_STACK_OVERFLOW) };
     true
 }
 

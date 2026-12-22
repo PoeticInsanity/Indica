@@ -10,7 +10,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 use super::{
     MAX_FRAMES,
     journal::SEH_LOG,
-    unwind::{diagnostic_bytes, diagnostic_read, frames},
+    unwind::{Walk, diagnostic_bytes, diagnostic_read},
 };
 
 #[link(name = "kernel32")]
@@ -191,10 +191,22 @@ fn write_core(handle: HANDLE, record: &EXCEPTION_RECORD, context: &CONTEXT, low:
     }
 }
 
-fn write_frames(handle: HANDLE, frames: &[u64]) {
+fn write_frames(handle: HANDLE, frames: &[u64], walk: &Walk) {
     for (index, &pc) in frames.iter().enumerate() {
         let mut line = Line::new();
         let _ = write!(line, "  #{index:<2} ");
+        locate(&mut line, pc as usize);
+        write_all(handle, line.finish());
+    }
+    if walk.end().whole() {
+        return;
+    }
+    let mut line = Line::new();
+    let _ = write!(line, "  {}", walk.end());
+    write_all(handle, line.finish());
+    for (at, pc) in walk.guesses() {
+        let mut line = Line::new();
+        let _ = write!(line, "  a guess, on the stack at {at:#x}: ");
         locate(&mut line, pc as usize);
         write_all(handle, line.finish());
     }
@@ -224,24 +236,25 @@ pub(super) unsafe fn report(info: *const EXCEPTION_POINTERS) {
 
     let mut pcs = [0u64; MAX_FRAMES];
     let mut count = 0;
-    for pc in frames(*context, low, high) {
+    let mut walk = Walk::new(*context, low, high);
+    for pc in &mut walk {
         pcs[count] = pc;
         count += 1;
     }
-    write_frames(log, &pcs[..count]);
+    write_frames(log, &pcs[..count], &walk);
 
     if has_log {
         write_core(stderr, record, context, low, high);
     }
-    write_frames(stderr, &pcs[..count]);
+    write_frames(stderr, &pcs[..count], &walk);
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::child::{end, end_without_a_window, run_this_test};
     use super::super::{AlignedContext, HEAP_CORRUPTION, handler::first_pass, log_crashes_to, report_unhandled};
     use super::*;
     use std::sync::atomic::AtomicU8;
-    use std::time::{Duration, Instant};
     use windows_sys::Win32::Foundation::EXCEPTION_ACCESS_VIOLATION;
     use windows_sys::Win32::System::Diagnostics::Debug::{AddVectoredExceptionHandler, EXCEPTION_CONTINUE_SEARCH};
 
@@ -275,13 +288,10 @@ mod tests {
     static HELD: AtomicU8 = AtomicU8::new(0);
 
     fn child_with_heap_locked(log: std::path::PathBuf) {
-        use windows_sys::Win32::System::Diagnostics::Debug::{
-            SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode,
-        };
         use windows_sys::Win32::System::Memory::{GetProcessHeap, HeapLock};
         use windows_sys::Win32::System::Threading::Sleep;
 
-        unsafe { SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX) };
+        end_without_a_window();
         log_crashes_to(log);
         std::thread::spawn(|| {
             let held = unsafe { HeapLock(GetProcessHeap()) } != 0;
@@ -299,26 +309,20 @@ mod tests {
         }
     }
 
-    fn end_process(code: u32) -> ! {
-        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-        unsafe { TerminateProcess(GetCurrentProcess(), code) };
-        unreachable!("the process was ended");
-    }
-
     fn raise_heap_corruption(log: std::path::PathBuf) -> ! {
         use windows_sys::Win32::System::Diagnostics::Debug::RaiseException;
 
-        unsafe extern "system" fn end(info: *mut EXCEPTION_POINTERS) -> i32 {
+        unsafe extern "system" fn last(info: *mut EXCEPTION_POINTERS) -> i32 {
             let code = unsafe { (*(*info).ExceptionRecord).ExceptionCode };
             if code == HEAP_CORRUPTION {
-                end_process(code as u32);
+                end(code as u32);
             }
             EXCEPTION_CONTINUE_SEARCH
         }
 
         unsafe {
             AddVectoredExceptionHandler(1, Some(first_pass));
-            AddVectoredExceptionHandler(0, Some(end));
+            AddVectoredExceptionHandler(0, Some(last));
         }
         child_with_heap_locked(log);
         unsafe { RaiseException(HEAP_CORRUPTION as u32, 1, 0, std::ptr::null()) };
@@ -350,58 +354,22 @@ mod tests {
             record.ExceptionInformation[1] = 0x10;
         }
         if unsafe { first_pass(&mut info) } != EXCEPTION_CONTINUE_SEARCH {
-            end_process(98);
+            end(98);
         }
         if unsafe { report_unhandled(&info) } {
-            end_process(99);
+            end(99);
         }
-        end_process(PASSED_ON);
+        end(PASSED_ON);
     }
 
     fn run_child(var: &str) -> (bool, Option<i32>, String, String) {
-        use std::io::Read as _;
-
         let exe = std::env::current_exe().unwrap();
         let log = exe.with_file_name(format!("{}-{}.log", var.to_ascii_lowercase(), std::process::id()));
         let _ = std::fs::remove_file(&log);
-        let mut child = std::process::Command::new(&exe)
-            .args([
-                "--exact",
-                std::thread::current().name().unwrap(),
-                "--nocapture",
-                "--test-threads=1",
-            ])
-            .env(var, &log)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .unwrap();
-        let drain = |mut pipe: Box<dyn std::io::Read + Send>| {
-            std::thread::spawn(move || {
-                let mut bytes = Vec::new();
-                let _ = pipe.read_to_end(&mut bytes);
-                bytes
-            })
-        };
-        let stdout = drain(Box::new(child.stdout.take().unwrap()));
-        let stderr = drain(Box::new(child.stderr.take().unwrap()));
-        let started = Instant::now();
-        let ended = loop {
-            if child.try_wait().unwrap().is_some() {
-                break true;
-            }
-            if started.elapsed() > Duration::from_secs(60) {
-                let _ = child.kill();
-                break false;
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        };
-        let status = child.wait().unwrap();
-        let _ = stdout.join();
-        let stderr = String::from_utf8_lossy(&stderr.join().unwrap()).into_owned();
+        let child = run_this_test(&[(var, log.as_os_str())]);
         let file = std::fs::read_to_string(&log).unwrap_or_default();
         let _ = std::fs::remove_file(&log);
-        (ended, status.code(), stderr, file)
+        (child.in_time, child.code, child.stderr, file)
     }
 
     #[test]
