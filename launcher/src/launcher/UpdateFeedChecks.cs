@@ -746,6 +746,9 @@ internal sealed partial class Shell {
                 shell.playing = true;
                 need(!shell.FeedRestart() && asked == null && LogicalTexts(shell.toastHost).Contains(shell.T("updateBusy")),"during a game the update waits: nothing applied");
                 shell.playing = false;
+                shell.beside = true;
+                need(!shell.FeedRestart() && asked == null,"a copy that outlasts the game: the update waits, the window would not close");
+                shell.beside = false;
                 need(shell.FeedRestart() && asked == release.Tag,"the game closed: the existing helper applies the staged update (" + (asked ?? "none") + ")");
 
                 shell.feedReady = null;
