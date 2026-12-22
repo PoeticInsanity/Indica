@@ -76,7 +76,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** A crash that had damaged the stack of its thread left no report: the backtrace faulted in
   its turn, until Windows ended the game. The report is written as the fault happens. Its backtrace stops where the
   stack can no longer be trusted and says why, the return addresses still found there follow as a guess, and a jump to
-  data is called one.
+  data is called one. The stop watcher adds the code Windows gave to that report, where it wrote a second one.
 - **Engine and performance:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by
   default), the glass of buildings could flicker at night. The part that lights the reflections now always waits for the
   part that sets the views they share, as in the game's own order.
