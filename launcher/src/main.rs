@@ -256,7 +256,7 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Removed in test.46: results stay on this PC.")]
+    #[command(about = "No longer available: results stay on this PC.")]
     #[command(disable_help_flag = true)]
     Send {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]

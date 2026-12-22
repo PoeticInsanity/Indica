@@ -12,7 +12,7 @@ namespace Coroq {
 internal static partial class Cli {
     internal const int Ok = 0, Failed = 1, Usage = 2, NoGame = 3, Busy = 4, Interrupted = 5, Refused = 6, Consent = 7, Quota = 8;
     internal const int Schema = 1;
-    internal const string SendRemoved = "Sending results was removed in test.46: results stay on this PC.";
+    internal const string SendRemoved = "Results are no longer sent: they stay on this PC.";
     static readonly string[] AllCommands = {"list","prepare","warmup","launch","bench","settings","config","status","schema","profile","results","sessions","shots","stop","changelog",
         "live","stop-game","recommend","vram","doctor","crash","logs","saves","mods","shaders","controls","version","open","help"};
     internal static IEnumerable<string> Commands {
@@ -459,7 +459,7 @@ internal static partial class Cli {
             "  coroq-cli help [<commande>]",
             "      L'aide d'une commande.",
             "  coroq-cli send",
-            "      Retiré en test.46 : les résultats restent sur ce PC.",
+            "      N'est plus disponible : les résultats restent sur ce PC.",
             "",
             "  <jeu> : son numéro dans « list », son titre ou le chemin de son exécutable.",
             "  <id> : run:<dossier>, sweep:<dossier>, sweep:<dossier>/step-<n> (results list les donne).",
@@ -544,7 +544,7 @@ internal static partial class Cli {
             "  coroq-cli help [<command>]",
             "      One command's help.",
             "  coroq-cli send",
-            "      Removed in test.46: results stay on this PC.",
+            "      No longer available: results stay on this PC.",
             "",
             "  <game>: its number in \"list\", its title or the path of its executable.",
             "  <id>: run:<folder>, sweep:<folder>, sweep:<folder>/step-<n> (results list gives them).",

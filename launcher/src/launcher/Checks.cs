@@ -4710,8 +4710,8 @@ internal static class Checks {
             case "cliSessionsLimit46":
                 CliSessionsLimit46Checks.Run(home);
                 break;
-            case "cliSendRemoved46":
-                CliSendRemoved46Checks.Run(home);
+            case "cliSendRemoved":
+                CliSendRemovedChecks.Run(home);
                 break;
             case "cliConsent": case "cliConfine":
                 CliPromiseChecks.Run(suite,root,home);

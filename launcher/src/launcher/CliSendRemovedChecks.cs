@@ -6,10 +6,10 @@ using System.Reflection;
 using System.Reflection.Emit;
 
 namespace Coroq {
-internal static class CliSendRemoved46Checks {
-    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("cliSendRemoved46: " + what); }
+internal static class CliSendRemovedChecks {
+    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("cliSendRemoved: " + what); }
     internal static void Run(string home) {
-        Need(Cli.SendRemoved == "Sending results was removed in test.46: results stay on this PC.","the message: " + Cli.SendRemoved);
+        Need(Cli.SendRemoved == "Results are no longer sent: they stay on this PC.","the message: " + Cli.SendRemoved);
         var forms = new[]{
             new[]{"send"},
             new[]{"send","run:20261209-120000"},
@@ -50,9 +50,9 @@ internal static class CliSendRemoved46Checks {
         Named(typeof(Cli).GetMethod("Sending",BindingFlags.Static | BindingFlags.NonPublic),new HashSet<MethodBase>(),named,0);
         Need(named.Count == 0,"System.Net named on send's way: " + String.Join(", ",named.Distinct()));
         Need(!Cli.Commands.Contains("send"),"send among the commands");
-        Need(Cli.Help("en").Contains("Removed in test.46: results stay on this PC.") && Cli.Help("fr").Contains("Retiré en test.46 : les résultats restent sur ce PC."),"the help");
+        Need(Cli.Help("en").Contains("No longer available: results stay on this PC.") && Cli.Help("fr").Contains("N'est plus disponible : les résultats restent sur ce PC."),"the help");
         Need(new[]{"en","fr"}.All(lang => !Cli.Help(lang).Contains("--preview") && !Cli.Help(lang).Contains("--with-shots")),"send's old options in the help");
-        Console.WriteLine("cliSendRemoved46: send answered with its removal (code 2, no reason_id) in text and JSON, whatever follows it; no network touched");
+        Console.WriteLine("cliSendRemoved: send answered with its removal (code 2, no reason_id) in text and JSON, whatever follows it; no network touched");
     }
 
     static readonly Dictionary<short,OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
