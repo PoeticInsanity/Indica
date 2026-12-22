@@ -28,7 +28,7 @@ What shows over the game while you play: the performance panel (F9), the alerts 
 | **limit** | A frame rate limit holds the game. |
 | The curve | The time between two frames of the game, the latest at the right. A spike is a hitch. The dotted line is 30 FPS. |
 | **1% low** | The frame rate of the slowest frames, one in a hundred, over the last ten seconds. The closer to the large figure, the smoother the game. |
-| **CPU**, **GPU** | The time the processor and the graphics card work on one frame. The orange one holds the frame rate back. Neither is orange when a limit holds it. |
+| **CPU**, **GPU** | The time the processor and the graphics card work on one frame. The orange one holds the frame rate back. Neither is orange when a limit holds it, or when it is not clear which one does. |
 | **VRAM** | The video memory in use. Yellow when it is almost full, red when it is full. |
 | The line below | What needs your attention: memory almost full and what to change, shaders being made, frame generation suspended and why. |
 

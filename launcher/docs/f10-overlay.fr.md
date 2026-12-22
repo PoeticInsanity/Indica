@@ -28,7 +28,7 @@ Ce qui s'affiche par-dessus le jeu pendant que vous jouez : le panneau de perfor
 | **limite** | Une limite d'images retient le jeu. |
 | La courbe | Le temps entre deux images du jeu, la dernière à droite. Un pic est un à-coup. La ligne pointillée marque 30 FPS. |
 | **1 % bas** | La cadence des images les plus lentes, une sur cent, sur les dix dernières secondes. Plus elle est proche du grand chiffre, plus le jeu est fluide. |
-| **CPU**, **GPU** | Le temps que le processeur et la carte graphique passent sur une image. Celui qui freine est en orange. Aucun ne l'est quand une limite retient le jeu. |
+| **CPU**, **GPU** | Le temps que le processeur et la carte graphique passent sur une image. Celui qui freine est en orange. Aucun ne l'est quand une limite retient le jeu, ni quand on ne peut pas dire lequel freine. |
 | **VRAM** | La mémoire vidéo occupée. En jaune quand elle est presque pleine, en rouge quand elle l'est. |
 | La ligne du bas | Ce qui demande votre attention : mémoire presque pleine et quoi changer, shaders en préparation, génération d'images suspendue et pourquoi. |
 

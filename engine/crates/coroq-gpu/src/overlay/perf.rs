@@ -108,8 +108,23 @@ pub(crate) fn tick_held(us: u64) {
     TICK_HELD_US.fetch_add(us, Ordering::Relaxed);
 }
 
-fn processor_ms(elapsed_ms: f32, frames: u32, held_us: [u64; 2]) -> f32 {
-    let held_ms = held_us[0].max(held_us[1]) as f32 / 1000.0;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Held([u64; 2]);
+
+impl Held {
+    pub(super) const NONE: Held = Held([0; 2]);
+
+    pub(super) fn now() -> Held {
+        Held([TICK_HELD_US.load(Ordering::Relaxed), HELD_US.with(Cell::get)])
+    }
+
+    pub(super) fn longest_ms(self, since: Held) -> f32 {
+        let [tick, presenting] = [0, 1].map(|k| self.0[k].saturating_sub(since.0[k]));
+        tick.max(presenting) as f32 / 1000.0
+    }
+}
+
+fn processor_ms(elapsed_ms: f32, frames: u32, held_ms: f32) -> f32 {
     ((elapsed_ms - held_ms) / frames.max(1) as f32).max(0.0)
 }
 
@@ -147,7 +162,7 @@ struct Count {
     since: Instant,
     frames: u32,
     shown: u64,
-    held_us: [u64; 2],
+    held: Held,
 }
 
 impl Count {
@@ -156,7 +171,7 @@ impl Count {
             since: now,
             frames: 0,
             shown: super::presents::shown(),
-            held_us: [TICK_HELD_US.load(Ordering::Relaxed), HELD_US.with(Cell::get)],
+            held: Held::now(),
         }
     }
 }
@@ -225,11 +240,10 @@ impl Frames {
         }
         let next = Count::from(now);
         let (seconds, ms) = (elapsed.as_secs_f32(), elapsed.as_secs_f32() * 1000.0);
-        let held_us = [0, 1].map(|k| next.held_us[k].saturating_sub(was.held_us[k]));
         self.fps = was.frames as f32 / seconds;
         self.frame_ms = ms / was.frames as f32;
         self.displayed = next.shown.saturating_sub(was.shown) as f32 / seconds;
-        self.cpu_ms = Some(processor_ms(ms, was.frames, held_us));
+        self.cpu_ms = Some(processor_ms(ms, was.frames, next.held.longest_ms(was.held)));
         self.count = next;
         true
     }
@@ -313,10 +327,15 @@ mod tests {
 
     #[test]
     fn the_processor_time_is_the_frame_without_the_longest_wait() {
-        assert_eq!(processor_ms(500.0, 20, [0, 0]), 25.0);
-        assert_eq!(processor_ms(500.0, 20, [300_000, 100_000]), 10.0);
-        assert_eq!(processor_ms(500.0, 20, [0, 200_000]), 15.0);
-        assert_eq!(processor_ms(500.0, 20, [900_000, 0]), 0.0);
+        let since = Held([40_000, 7_000]);
+        let after = |tick: u64, presenting: u64| {
+            processor_ms(500.0, 20, Held([40_000 + tick, 7_000 + presenting]).longest_ms(since))
+        };
+        assert_eq!(after(0, 0), 25.0);
+        assert_eq!(after(300_000, 100_000), 10.0);
+        assert_eq!(after(0, 200_000), 15.0);
+        assert_eq!(after(900_000, 0), 0.0);
+        assert_eq!(Held::NONE.longest_ms(since), 0.0);
     }
 
     #[test]

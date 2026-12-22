@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
+use super::perf::Held;
 use crate::memory::card_budget::pressure;
 use crate::memory::commit;
 
@@ -57,8 +58,8 @@ impl Limit {
     }
 }
 
-pub const BUSY_ENTER: f32 = 0.80;
-pub const BUSY_LEAVE: f32 = 0.75;
+pub const BUSY_ENTER: f32 = 0.93;
+pub const BUSY_LEAVE: f32 = 0.90;
 pub const CAP_HELD: f32 = 0.97;
 pub const WINDOW: usize = 4;
 pub const MAJORITY: usize = 3;
@@ -73,6 +74,7 @@ pub struct Round {
     pub fps: f32,
     pub frame_ms: f32,
     pub busy: Option<f32>,
+    pub waits: f32,
     pub world: bool,
     pub cap: Option<f32>,
     pub vram_short: bool,
@@ -128,7 +130,7 @@ fn classify_with(r: &Round, shown: Limit, gpu_first: bool) -> Limit {
     if r.ram_short {
         return Limit::Ram;
     }
-    if busy.is_some() {
+    if busy.is_some_and(|b| r.waits < 1.0 - b) {
         Limit::Cpu
     } else {
         Limit::Unknown
@@ -181,7 +183,8 @@ impl Judge {
                 self.shown = l;
             }
         }
-        if gpu_first && limit == Limit::Unknown && self.shown == Limit::Cpu {
+        let unread = round.busy.is_none() || !round.world;
+        if gpu_first && unread && limit == Limit::Unknown && self.shown == Limit::Cpu {
             *self = Self::new();
         }
         self.shown
@@ -262,13 +265,21 @@ struct Live {
     judge: Judge,
     since: Option<Instant>,
     frames: u32,
+    held: Held,
 }
 
 static LIVE: Mutex<Live> = Mutex::new(Live {
     judge: Judge::new(),
     since: None,
     frames: 0,
+    held: Held::NONE,
 });
+
+impl Live {
+    fn begin(&mut self, now: Instant) {
+        (self.since, self.frames, self.held) = (Some(now), 0, Held::now());
+    }
+}
 
 pub fn index() -> Option<usize> {
     current().map(Limit::index)
@@ -311,8 +322,7 @@ pub(super) fn tick() {
     let now = Instant::now();
     let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(since) = live.since else {
-        live.since = Some(now);
-        live.frames = 0;
+        live.begin(now);
         return;
     };
     live.frames += 1;
@@ -322,8 +332,7 @@ pub(super) fn tick() {
     }
     if elapsed > 3 * ROUND {
         live.judge = Judge::new();
-        live.since = Some(now);
-        live.frames = 0;
+        live.begin(now);
         SHOWN.store(0, Relaxed);
         BUSY.store(f32::NAN.to_bits(), Relaxed);
         return;
@@ -333,8 +342,9 @@ pub(super) fn tick() {
         live.frames as f32 / seconds,
         seconds * 1000.0 / live.frames as f32,
     );
-    live.since = Some(now);
-    live.frames = 0;
+    let held = live.held;
+    live.begin(now);
+    let waits = live.held.longest_ms(held) / (seconds * 1000.0);
     let busy = if gpu_first() {
         load::share(now, frame_ms)
     } else {
@@ -347,6 +357,7 @@ pub(super) fn tick() {
         fps,
         frame_ms,
         busy,
+        waits,
         world: WORLD.load(Relaxed),
         cap: cap().map(|c| c.rendered),
         vram_short: pressure::vram_short(),
@@ -360,10 +371,12 @@ pub(super) fn tick() {
     let _ = ASK.fetch_update(Relaxed, Relaxed, |a| a.checked_sub(1));
     if after != before {
         tracing::info!(
-            "limiter: {} (was {}); last round {fps:.1} fps, card busy {}, cap {:?}, vram short {}, ram short {}, pipelines waited for {}",
+            "limiter: {} (was {}); last round {fps:.1} fps, card busy {}, processor waiting {:.0}%, cap {:?}, vram short {}, ram short {}, \
+             pipelines waited for {}",
             after.word(),
             before.word(),
             busy.map_or_else(|| "n/a".to_owned(), |b| format!("{:.0}%", b * 100.0)),
+            waits * 100.0,
             round.cap,
             round.vram_short,
             round.ram_short,
@@ -381,6 +394,7 @@ mod tests {
             fps,
             frame_ms: 1000.0 / fps,
             busy: Some(0.5),
+            waits: 0.0,
             world: true,
             cap,
             vram_short: false,
@@ -396,6 +410,36 @@ mod tests {
         assert_eq!(classify_with(&round(60.0, None, SHADERS_SOME), Limit::Unknown, true), Limit::Cpu);
         assert_eq!(classify_with(&round(30.0, Some(30.0), SHADERS_HEAVY), Limit::Unknown, true), Limit::FrameCap);
         assert_eq!(classify_with(&round(25.0, Some(30.0), SHADERS_SOME), Limit::Unknown, true), Limit::Shaders);
+    }
+
+    #[test]
+    fn the_card_holds_the_rate_only_while_it_hardly_waits_for_work() {
+        let held = |busy: f32, waits: f32, shown| {
+            classify_with(&Round { busy: Some(busy), waits, ..round(50.0, None, 0) }, shown, true)
+        };
+        for (busy, waits) in [(0.99, 0.9), (0.95, 0.7), (0.94, 0.0)] {
+            assert_eq!(held(busy, waits, Limit::Unknown), Limit::Gpu, "{busy}");
+        }
+        for (busy, waits) in [(0.92, 0.02), (0.88, 0.02), (0.74, 0.02), (0.72, 0.08)] {
+            assert_eq!(held(busy, waits, Limit::Unknown), Limit::Cpu, "{busy}");
+        }
+        assert_eq!(held(0.91, 0.02, Limit::Gpu), Limit::Gpu);
+        assert_eq!(held(0.89, 0.02, Limit::Gpu), Limit::Cpu);
+    }
+
+    #[test]
+    fn nothing_is_blamed_while_the_processor_waits_as_long_as_the_card() {
+        let between = Round { busy: Some(0.6), waits: 0.5, ..round(60.0, None, 0) };
+        let processor = Round { busy: Some(0.7), waits: 0.02, ..between };
+        assert_eq!(classify_with(&between, Limit::Unknown, true), Limit::Unknown);
+        let mut judge = Judge::new();
+        (0..WINDOW).for_each(|_| _ = judge.push_with(&processor, true));
+        assert_eq!(judge.shown(), Limit::Cpu);
+        assert_eq!(judge.push_with(&between, true), Limit::Cpu);
+        assert_eq!(judge.push_with(&between, true), Limit::Cpu);
+        assert_eq!(judge.push_with(&between, true), Limit::Unknown);
+        (0..WINDOW).for_each(|_| _ = judge.push_with(&processor, true));
+        assert_eq!(judge.push_with(&Round { busy: None, ..processor }, true), Limit::Unknown);
     }
 
     #[test]
