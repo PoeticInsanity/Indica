@@ -428,7 +428,7 @@
   "panel.insert": "Inser",
   "panel.help.page": "",
   "panel.help.console": "Series S : ses réglages, en 1080p.",
-  "panel.help.frame_cap": "La console tourne à 30 images/s.",
+  "panel.help.frame_cap": "La console tourne à 30 FPS.",
   "panel.help.rt_mode": "Logiciel : comme la console. Matériel : DXR.",
   "panel.help.reflex": "Boost garde la carte à fréquence maximale.",
   "panel.help.shadows": "Réduites : sans ombres des cheveux.",

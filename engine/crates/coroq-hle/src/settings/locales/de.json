@@ -862,6 +862,7 @@
   "bench.night": "{0}, bei Nacht",
   "bench.phase.done": "Fertig",
   "bench.left": "noch {0}",
+  "bench.rendered": "gerendert",
   "bench.incomplete": "Unvollständige Messung",
   "bench.saved": "Unter Leistung gespeichert",
   "menu.mouse": "Maus",

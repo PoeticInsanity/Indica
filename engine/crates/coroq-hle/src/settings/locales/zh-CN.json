@@ -862,6 +862,7 @@
   "bench.night": "{0}，夜间",
   "bench.phase.done": "已完成",
   "bench.left": "剩余 {0}",
+  "bench.rendered": "渲染",
   "bench.incomplete": "未完成的测试",
   "bench.saved": "已保存到“性能”",
   "menu.mouse": "鼠标",

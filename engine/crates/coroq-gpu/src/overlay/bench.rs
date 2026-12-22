@@ -170,7 +170,7 @@ pub(in crate::overlay) fn said_with(t: impl Fn(&str) -> String) -> Said {
         done: t("bench.phase.done"),
         left: t("bench.left"),
         fps: t("panel.fps_unit"),
-        rendered: t("panel.rendered"),
+        rendered: t("bench.rendered"),
         low: t("panel.adv.pacing.1"),
         saved: t("bench.saved"),
         incomplete: t("bench.incomplete"),
