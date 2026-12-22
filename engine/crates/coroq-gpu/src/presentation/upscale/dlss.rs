@@ -705,10 +705,15 @@ pub fn ask_custom(scale: f64) {
 }
 
 pub fn output_size() -> [u32; 2] {
-    last_sizes()
-        .map(|(s, _)| [s[2], s[3]])
-        .or_else(crate::presentation::display::title_output)
-        .unwrap_or([3840, 2160])
+    output_on(
+        crate::device::console::current(),
+        last_sizes().map(|(s, _)| [s[2], s[3]]),
+        crate::presentation::display::title_output(),
+    )
+}
+
+fn output_on(console: Console, drawn: Option<[u32; 2]>, given: Option<[u32; 2]>) -> [u32; 2] {
+    drawn.or(given).unwrap_or(console.output())
 }
 
 pub fn reset_hooked(request: usize) {
@@ -3378,6 +3383,16 @@ mod size_and_preset_tests {
             assert_eq!(sized(width, height, 1.0, GRID), (width, height));
         }
         assert_eq!(sized(1920, 1080, 0.58, 1), (1113, 626));
+    }
+
+    #[test]
+    fn each_console_counts_from_its_own_output_until_a_size_is_known() {
+        for (console, own) in [(Console::SeriesX, [3840, 2160]), (Console::SeriesS, [1920, 1080])] {
+            assert_eq!(output_on(console, None, None), own);
+            assert_eq!(coroq_game::output::console_output(console == Console::SeriesS), own);
+            assert_eq!(output_on(console, None, Some([2560, 1440])), [2560, 1440]);
+            assert_eq!(output_on(console, Some([1280, 720]), Some([2560, 1440])), [1280, 720]);
+        }
     }
 
     #[test]
