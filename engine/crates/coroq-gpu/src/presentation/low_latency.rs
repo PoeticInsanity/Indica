@@ -112,10 +112,15 @@ fn armed_now(row: Row, vendor: u32) -> Result<(), Unarmed> {
     armed_by(
         row,
         own.as_deref(),
-        REQUESTED.load(Relaxed) || (row == Row::Xell && super::framegen::xefg::chosen()),
+        REQUESTED.load(Relaxed) || (row == Row::Xell && xess_generates()),
         profile.as_deref(),
         vendor,
     )
+}
+
+fn xess_generates() -> bool {
+    use super::framegen::xefg;
+    xefg::chosen() || xefg::asked()
 }
 
 pub fn anti_lag_armed() -> Result<(), Unarmed> {

@@ -11,7 +11,7 @@ use coroq_gpu::{
         framegen::{
             dlssfg::{self, Generator},
             offer::{self, Tier},
-            unlocker,
+            swap_maker, unlocker, xefg, xefg_mfg,
         },
         low_latency::{self, Row, Unarmed},
         reflex,
@@ -176,13 +176,21 @@ pub(super) fn generator_lock(s: &super::State) -> Option<String> {
 
 pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
     if !preview() && !dlss::native_at_start() {
-        return dlssfg::engine_choice().map(Generator::word);
+        return xefg::first().or_else(dlssfg::engine_choice).map(Generator::word);
     }
     let scheduled = preview() || platform::hags().is_none_or(|hags| hags.enabled);
-    Some(first_generator(tier().unwrap_or_else(offer::tier), scheduled, super::launch(s).fg_route).word())
+    let card = tier().unwrap_or_else(offer::tier);
+    Some(first_generator(card, scheduled, super::launch(s).fg_route, xess_first(card)).word())
 }
 
-fn first_generator(card: Tier, scheduled: bool, route: bool) -> Generator {
+fn xess_first(card: Tier) -> bool {
+    if preview() { card == Tier::Intel } else { swap_maker::auto_prefers_xess() }
+}
+
+fn first_generator(card: Tier, scheduled: bool, route: bool, xess: bool) -> Generator {
+    if xess {
+        return Generator::Xess;
+    }
     let made = match card {
         Tier::Rtx50 | Tier::Rtx40 => true,
         Tier::Rtx30 | Tier::Rtx20 => route,
@@ -193,12 +201,11 @@ fn first_generator(card: Tier, scheduled: bool, route: bool) -> Generator {
 
 pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<String> {
     let card = tier()?;
-    use coroq_gpu::presentation::framegen::xefg;
     let generator = super::word(s, "frame_generator");
     if generator == Some("fsr") {
         return multiplier_limit("FSR", 2, generated);
     }
-    let xess = generator.map_or_else(xefg::asked, |word| word == "xess");
+    let xess = generator.map_or_else(|| xefg::asked() || xess_first(card), |word| word == "xess");
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
@@ -207,7 +214,7 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
 
 fn unprobed_limit(card: Tier, xess: bool, route: bool, generated: u32) -> Option<String> {
     let (name, most) = if xess {
-        ("XeSS", 2)
+        ("XeSS", if card == Tier::Intel { xefg_mfg::MOST_GENERATED + 1 } else { 2 })
     } else {
         match card {
             Tier::Rtx50 => ("DLSS", 4),
@@ -270,7 +277,16 @@ mod tests {
             (Tier::Intel, true, true, Fsr),
             (Tier::Unknown, true, true, Fsr),
         ] {
-            assert_eq!(first_generator(card, scheduled, route), first, "{card:?}, {scheduled}, {route}");
+            assert_eq!(first_generator(card, scheduled, route, false), first, "{card:?}, {scheduled}, {route}");
+        }
+        assert_eq!(first_generator(Tier::Intel, true, true, true), Generator::Xess);
+    }
+
+    #[test]
+    fn xess_makes_up_to_three_pictures_on_intel_and_one_on_other_cards() {
+        for (card, most) in [(Tier::Intel, 4), (Tier::Amd, 2), (Tier::Rtx50, 2)] {
+            assert_eq!(unprobed_limit(card, true, false, most - 1), None, "{card:?}");
+            assert!(unprobed_limit(card, true, false, most).is_some_and(|said| said.contains("XeSS")), "{card:?}");
         }
     }
 
@@ -299,13 +315,15 @@ mod tests {
             assert_eq!(reflex_visible(), card.latency == "reflex", "{on}");
             assert_eq!(route_visible(), matches!(card.tier, Tier::Rtx20 | Tier::Rtx30), "{on}");
             assert_eq!(mfg_unlocker_visible(), card.tier == Tier::Rtx40, "{on}");
-            let most = (1..8).find(|&made| unprobed_limit(card.tier, false, false, made).is_some());
+            let xess = xess_first(card.tier);
+            let most = (1..8).find(|&made| unprobed_limit(card.tier, xess, false, made).is_some());
             let made = match card.tier {
                 Tier::Rtx50 => (Generator::Dlss, Some(4)),
                 Tier::Rtx40 => (Generator::Dlss, Some(2)),
+                Tier::Intel => (Generator::Xess, Some(4)),
                 _ => (Generator::Fsr, Some(2)),
             };
-            assert_eq!((first_generator(card.tier, true, false), most), made, "{on}");
+            assert_eq!((first_generator(card.tier, true, false, xess), most), made, "{on}");
         }
         shown_as(None);
     }

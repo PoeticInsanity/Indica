@@ -190,6 +190,16 @@ pub(crate) fn device_card() -> (u32, u32) {
     device_description().map_or((0, 0), |d| (d.VendorId, d.DeviceId))
 }
 
+pub(crate) fn device_is_arc() -> bool {
+    if let Some(sheet) = super::card_as::sheet() {
+        return super::arc::is_arc(sheet.vendor, sheet.device, sheet.name);
+    }
+    device_description().is_some_and(|d| {
+        let end = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+        super::arc::is_arc(d.VendorId, d.DeviceId, &String::from_utf16_lossy(&d.Description[..end]))
+    })
+}
+
 pub(super) fn device_description() -> Option<DXGI_ADAPTER_DESC1> {
     let luid = device_luid()?;
     unsafe {

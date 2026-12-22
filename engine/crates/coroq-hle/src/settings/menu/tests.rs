@@ -544,7 +544,7 @@ fn setting(s: &State, key: &str) -> Item {
 
 #[test]
 fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
-    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "FSR")] {
+    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "XeSS")] {
         let _card = Shown::on(card);
         let mut s = menu();
         let generator = setting(&s, "frame_generator");

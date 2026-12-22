@@ -40,6 +40,7 @@ pub struct Start {
     pub warp: bool,
     pub streamline: bool,
     pub fsr4: bool,
+    pub arc: bool,
     pub xess_switch: Option<bool>,
     pub fsr_switch: Option<bool>,
 }
@@ -52,6 +53,7 @@ impl Start {
             warp,
             streamline: false,
             fsr4: false,
+            arc: false,
             xess_switch: switch(&XESS_SWITCH, "COROQ_XESS_SWAPCHAIN"),
             fsr_switch: switch(&FSR_SWITCH, "COROQ_FSR_SWAPCHAIN"),
         }
@@ -69,11 +71,15 @@ impl Start {
         if self.streamline {
             return (Maker::Streamline, "DLSS frame generation on an RTX 20 or 30 holds it from the start");
         }
-        if self.picked == Picked::Xess {
+        let first_on_arc = self.arc && self.picked == Picked::Auto;
+        if self.picked == Picked::Xess || first_on_arc {
             match self.xess_switch {
                 _ if self.warp => return (Maker::Engine, "Frame Warp is on, and warps only what the engine presents"),
                 Some(true) => return (Maker::Xess, "XeSS is the frame generator, with COROQ_XESS_SWAPCHAIN=1"),
                 Some(false) => return (Maker::Engine, "COROQ_XESS_SWAPCHAIN=0"),
+                None if self.generating && first_on_arc => {
+                    return (Maker::Xess, "on Intel Arc, Auto generates with XeSS (COROQ_ARC_XESS_GENERATION: on unless 0)");
+                }
                 None if self.generating => return (Maker::Xess, "XeSS frame generation is on at this start"),
                 None => {}
             }
@@ -114,8 +120,13 @@ pub fn decide() {
     let picked = if xefg::chosen() { Picked::Xess } else { dlssfg::picked() };
     let _ = START.set(Start {
         streamline: unlocker::route_taken(),
+        arc: arc_asks_xess(std::env::var("COROQ_ARC_XESS_GENERATION").ok().as_deref()) && crate::host::adapter::device_is_arc(),
         ..Start::now(picked)
     });
+}
+
+fn arc_asks_xess(value: Option<&str>) -> bool {
+    switch_of(value) != Some(false)
 }
 
 fn start() -> Start {
@@ -140,6 +151,14 @@ pub(crate) fn takes_amd() -> bool {
 
 pub fn waits_for_xess() -> bool {
     !takes_xess() && Start::now(Picked::Xess).maker() == Maker::Xess
+}
+
+pub fn auto_prefers_xess() -> bool {
+    start().arc
+}
+
+pub fn auto_takes_xess() -> bool {
+    Start { arc: auto_prefers_xess(), ..Start::now(Picked::Auto) }.maker() == Maker::Xess
 }
 
 pub(crate) fn made_by(maker: Maker) {
@@ -194,11 +213,30 @@ mod tests {
     }
 
     #[test]
+    fn on_intel_arc_auto_generates_with_xess_where_generation_starts_on() {
+        use Maker::{Amd as A, Engine as E, Xess as X};
+        for (picked, generating, made) in [
+            (Picked::Auto, false, [E, E, X, E, A]),
+            (Picked::Auto, true, [X, E, X, X, X]),
+            (Picked::Dlss, true, [E, E, E, E, A]),
+            (Picked::Fsr, true, [E, E, E, E, A]),
+            (Picked::Xess, true, [X, E, X, X, X]),
+        ] {
+            let start = Start { picked, generating, arc: true, ..Start::default() };
+            let makers = SWITCHES.map(|(xess_switch, fsr_switch)| Start { xess_switch, fsr_switch, ..start }.maker());
+            assert_eq!(makers, made, "{picked:?} {generating}");
+        }
+        assert!(arc_asks_xess(None) && arc_asks_xess(Some("1")) && !arc_asks_xess(Some("0")));
+    }
+
+    #[test]
     fn frame_warp_leaves_xess_no_swap_chain() {
-        for generating in [false, true] {
-            for xess_switch in [None, Some(false), Some(true)] {
-                let start = Start { picked: Picked::Xess, generating, warp: true, xess_switch, ..Start::default() };
-                assert_eq!(start.maker(), Maker::Engine);
+        for (picked, arc) in [(Picked::Xess, false), (Picked::Auto, true)] {
+            for generating in [false, true] {
+                for xess_switch in [None, Some(false), Some(true)] {
+                    let start = Start { picked, arc, generating, warp: true, xess_switch, ..Start::default() };
+                    assert_eq!(start.maker(), Maker::Engine);
+                }
             }
         }
     }

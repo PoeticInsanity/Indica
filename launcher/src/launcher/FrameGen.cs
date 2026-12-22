@@ -37,8 +37,13 @@ internal sealed class FrameGen {
     internal XefgReport XefgReport;
     internal string Xefg;
     internal bool? Intel;
+    internal bool XessFirst;
     internal bool Dlss { get { return Available["dlss"]; } }
     internal bool Fsr { get { return Available["fsr"]; } }
+
+    internal const string ArcXess = "COROQ_ARC_XESS_GENERATION";
+    internal const int MostOnIntel = 4;
+    internal static bool ArcTakesXess(Gpu g) { return g != null && g.Arc && Product.Enabled(ArcXess); }
 
     internal static readonly string[] ByRuntime = {"5x","6x"};
     internal int? RuntimeMost;
@@ -55,7 +60,7 @@ internal sealed class FrameGen {
         var f = new FrameGen();
         if (fsrPackaged) { f.Available["fsr"] = true; f.Accepts["fsr"].Add("2x"); }
         if (g == null) return f;
-        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = g.VideoGiB; f.Intel = g.vendor == 0x8086;
+        f.RtxSeries = g.RtxSeries; f.VideoMemoryGiB = g.VideoGiB; f.Intel = g.vendor == 0x8086; f.XessFirst = ArcTakesXess(g);
         if (g.Rtx && g.RtxSeries >= 50) {
             f.Available["dlss"] = true;
             foreach (var c in new[]{"2x","3x","4x"}) f.Accepts["dlss"].Add(c);
@@ -186,7 +191,7 @@ internal sealed class FrameGen {
         Available["xess"] = packaged && XessOffer.Available != false;
         if (packaged && XessOffer.Available == false && XessOffer.Reason != null) EngineReason["xess"] = XessOffer.Reason;
         if (!Available["xess"]) return;
-        int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : 2;
+        int most = Choices.Contains(XessOffer.Most) ? Math.Max(2,Multiplier(XessOffer.Most)) : Intel == true ? MostOnIntel : 2;
         foreach (var c in Choices) { int m = Multiplier(c); if (m >= 2 && m <= most) Accepts["xess"].Add(c); }
     }
     internal void XefgNext(string variable) {
@@ -214,18 +219,16 @@ internal sealed class FrameGen {
             throw;
         }
     }
-    IEnumerable<string> AutoOrder { get { return new[]{"dlss","fsr"}; } }
+    IEnumerable<string> AutoOrder { get { return XessFirst && Available["xess"] ? new[]{"xess","dlss","fsr"} : new[]{"dlss","fsr"}; } }
     internal string Generator(string choice,string asked) {
         if (asked != null && Asked.Contains(asked)) return asked;
         foreach (var g in AutoOrder) if (Usable(g) && Accepts[g].Contains(choice)) return g;
-        return Dlss ? "dlss" : "fsr";
+        return Dlss ? "dlss" : XessFirst && Available["xess"] ? "xess" : "fsr";
     }
     internal string Locked(string choice,string asked) {
         if (choice == "off") return null;
         if (asked != null && Asked.Contains(asked)) return Reason(asked,choice);
-        var reasons = AutoOrder.Select(g => Reason(g,choice)).ToList();
-        if (reasons.Any(r => r == null)) return null;
-        return Dlss ? reasons[0] : reasons[1];
+        return AutoOrder.Any(g => Reason(g,choice) == null) ? null : Reason(Generator(choice,null),choice);
     }
     internal static string NativeUpscaler(string choice,string upscaler,bool dlss,bool fsr) {
         if (choice == null || choice == "off" || upscaler == "dlss" || upscaler == "fsr" || upscaler == "xess" || upscaler == "auto") return null;

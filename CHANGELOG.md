@@ -126,6 +126,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the usual way, Intel's driver runs them one after the other, even where nothing makes one wait for another, and a street
   has thousands of them (`COROQ_ARC_DISPATCH_OVERLAP=0`: one after the other; `all`: every compute pass of the game, which
   some Arc cards may not bear).
+- **Intel:** On Arc cards, Auto generates frames with XeSS when frame generation is on at the start of the game: up to
+  three for each frame drawn, where FSR makes one, and Intel's low latency comes with it. Turned on while playing, FSR
+  makes them until the next start, and the menu says so (`COROQ_ARC_XESS_GENERATION=0`: FSR, as before).
 - **Picture:** Going through the upscaler's modes has the game make its picture's memory again once, 1.2 seconds after
   the last step, instead of once for each step. On a card with little memory, two in a row held the old, the middle and
   the new one together. A first change still applies at once when the card has room for both
@@ -189,6 +192,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   does (`COROQ_CARD_SHARED_MEMORY=0`: the chip's own part alone).
 - **Launcher:** On an Intel Arc, the upscaler on Auto was shown as FSR, with FSR's own rows under it, while the game took
   XeSS. The launcher now names XeSS, as F10 does.
+- **In-game menu and launcher:** On an Intel Arc, XeSS frame generation can be set to ×3 and ×4 before the first game that
+  uses it. Until then only ×2 was offered, though Intel's runtime makes up to three frames for each one drawn.
 - **Launcher:** An integrated chip with less than 512 MB of its own was taken for a card whose memory is not known. The
   Quality preset asked for full textures, and the notes for small cards did not show. It now counts as a small card, as
   in F10.

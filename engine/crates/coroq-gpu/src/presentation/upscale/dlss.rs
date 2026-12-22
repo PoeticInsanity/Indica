@@ -171,10 +171,6 @@ fn upscaler_of(taken: u64) -> u32 {
     }
 }
 
-fn arc_of(vendor: u32, name: &str) -> bool {
-    vendor == 0x8086 && name.to_ascii_lowercase().contains("arc")
-}
-
 fn xess_first() -> bool {
     static ARC: OnceLock<bool> = OnceLock::new();
     if let Some(&arc) = ARC.get() {
@@ -183,7 +179,7 @@ fn xess_first() -> bool {
     let Some((vendor, device, name)) = crate::host::made_adapter() else { return false };
     *ARC.get_or_init(|| {
         let on = std::env::var("COROQ_ARC_XESS_FIRST").ok().is_none_or(|v| v.trim() != "0");
-        let arc = arc_of(vendor, &name) || crate::host::arc::on_discrete_arc();
+        let arc = crate::host::arc::is_arc(vendor, device, &name);
         if arc {
             tracing::info!(
                 on,
@@ -3452,13 +3448,16 @@ mod exact_dlaa_tests {
 
 #[cfg(test)]
 mod arc_chain_tests {
-    use super::{DEFAULT, DLSS, FSR, OWN, Ready, XESS, answer, arc_of};
+    use super::{DEFAULT, DLSS, FSR, OWN, Ready, XESS, answer};
+    use crate::host::arc::is_arc;
 
     #[test]
     fn arc_takes_xess_before_fsr_in_auto() {
-        assert!(arc_of(0x8086, "Intel(R) Arc(TM) B580 Graphics"));
-        assert!(!arc_of(0x8086, "Intel(R) UHD Graphics 770"));
-        assert!(!arc_of(0x1002, "AMD Radeon RX 7800 XT"));
+        assert!(is_arc(0x8086, 0xE20B, "Intel(R) Arc(TM) B580 Graphics"));
+        assert!(is_arc(0x8086, 0x64A0, "Intel(R) Arc(TM) 140V GPU (16GB)"));
+        assert!(is_arc(0x8086, 0xE20B, "Intel(R) Graphics"));
+        assert!(!is_arc(0x8086, 0xA780, "Intel(R) UHD Graphics 770"));
+        assert!(!is_arc(0x1002, 0x747E, "AMD Radeon RX 7800 XT"));
         let both = Ready { dlss: false, fsr: true, xess: true };
         assert_eq!(answer(DEFAULT, both, false, true, false), (XESS, false));
         assert_eq!(answer(DEFAULT, both, false, false, false), (FSR, false));

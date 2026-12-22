@@ -79,7 +79,10 @@ internal static class CardMatrixChecks {
         Same(f.Dlss,series >= 40,card.Word + ": DLSS frame generation");
         Same(String.Join(",",f.Accepts["dlss"].OrderBy(c => c).ToArray()),most,card.Word + ": what DLSS frame generation takes");
         Same(String.Join(",",f.Accepts["fsr"].ToArray()),"2x",card.Word + ": what FSR frame generation takes");
-        Same(f.Generator("2x",null),series >= 40 ? "dlss" : "fsr",card.Word + ": the generator picked");
+        Same(f.Generator("2x",null),series >= 40 ? "dlss" : "fsr",card.Word + ": the generator picked without XeSS");
+        f.XessNext(true); f.XefgNext(null);
+        Same(f.Generator("2x",null),series >= 40 ? "dlss" : g.Arc ? "xess" : "fsr",card.Word + ": the generator picked");
+        Same(f.Locked("4x",null) == null,series >= 50 || g.Arc,card.Word + ": four pictures shown for each drawn");
         Same(Shell.AutoUpscaler(g,g.Rtx,true,true),card.Said("upscaler"),card.Word + ": the upscaler Auto takes");
         Need(f.Takes2x && t.TwoX && t.FrameGenerationOffered,card.Word + ": one picture made for each drawn");
         Same(FrameGen.For(g,false,t.Tier).Takes2x,series >= 40,card.Word + ": frame generation without FSR");

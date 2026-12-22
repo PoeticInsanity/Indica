@@ -28,7 +28,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser, images générées comprises. Le jeu fixe 30 FPS, comme sur console. | Comme le jeu, 30, 40, 60, 120 FPS, Illimité | Illimité | tout de suite |
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
-| **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
+| **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, XeSS sur Intel Arc, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
 | **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Raccourcit le délai entre vos commandes et l'image. La ligne est celle de votre carte ; tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes. Boost, avec Reflex, garde la carte à haute fréquence. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
 
@@ -39,7 +39,8 @@ Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Géné
 | RTX 50 | DLSS de ×2 au maximum que permet son pilote, et Dynamique |
 | RTX 40 | DLSS ×2, puis ×3 et ×4 avec **Débloquer la génération multiple** |
 | RTX 20 et 30 | DLSS jusqu'à ×4 avec **Génération d'images DLSS** |
-| Toutes les cartes | FSR ×2, et XeSS ×2 ou plus quand sa version le propose |
+| Intel Arc | XeSS de ×2 à ×4, selon ce que permet son pilote |
+| Toutes les cartes | FSR ×2, et XeSS ×2 |
 
 - Attendez-vous à plus de latence et de défauts d'image quand le jeu dessine de lui-même moins de 40 FPS, à ×6 ou plus sur une RTX 20, 30 ou 40, et sur une carte de 8 Go. Le menu prévient quand c'est le cas.
 - Quand **Mise à l'échelle** est désactivée, la génération d'images DLSS fait dessiner le jeu à la taille de DLSS Qualité.
@@ -103,7 +104,6 @@ Tant que **DLSS 5** est sur Auto ou Activé, ses propres lignes suivent :
 | **Bords** | Affichés avec **Frame Warp**. Ce qui remplit la bande que la rotation découvre sur les côtés de l'écran. | Miroir, Étirés | Miroir | tout de suite |
 | **Débloquer la génération multiple** | Non officiel, RTX 40. DLSS en ×3 et ×4, sans Dynamique. | Désactivé, Activé | Activé | prochain lancement |
 | **Génération d'images DLSS** | Non officiel, RTX 20 et 30. DLSS jusqu'à ×4 ; les fichiers viennent avec Coroq. Tant qu'elle est activée, FSR ne génère pas d'images. Se coupe d'elle-même si une partie ne démarre pas avec elle. | Désactivé, Activé | Activé | prochain lancement |
-| **XeSS FG ×3 et ×4** | Non officiel, cartes NVIDIA et AMD avec XeSS comme générateur. Reste à ×2 si la version de XeSS n'est pas reconnue. | Désactivé, Activé | Activé | prochain lancement |
 
 > [!NOTE]
 > Une ligne non officielle peut cesser de fonctionner après une mise à jour du pilote graphique.

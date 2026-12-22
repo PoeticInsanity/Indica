@@ -312,7 +312,7 @@ internal sealed partial class Shell {
         var missing = ConfigReasons.FsrMissing(f,chosen,asked,demo || Engine.HasFsr(Engine.Folder));
         if (asked != null) row.Warns(missing == null ? why[asked] : missing.Text(locale));
         else if (missing != null) row.Note(missing.Text(locale));
-        foreach (var said in new[]{ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.XessNext(chosen,asked,n.Caps)}) if (said != null) row.Note(said.Text(locale));
+        foreach (var said in new[]{ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.XessNext(chosen,f.Generator(chosen,asked),n.Caps)}) if (said != null) row.Note(said.Text(locale));
         foreach (string w in FrameGen.Asked.Where(w => !words.Contains(w) && (w == "dlss" ? f.RtxSeries > 0 : w != "fsr" || missing == null))) row.Note(T("pair",GameMenu.Choice(w,locale.Code),why[w]));
         return row;
     }

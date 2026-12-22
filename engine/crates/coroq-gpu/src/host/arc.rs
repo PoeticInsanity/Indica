@@ -80,6 +80,10 @@ pub fn on_discrete_arc() -> bool {
     POLICY.get().is_some()
 }
 
+pub(crate) fn is_arc(vendor: u32, device: u32, name: &str) -> bool {
+    vendor == super::vendor_profile::INTEL && (name.to_ascii_lowercase().contains("arc") || model(device, true))
+}
+
 pub(super) fn inline_batches() -> bool {
     POLICY
         .get()

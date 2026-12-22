@@ -162,7 +162,9 @@ impl Opt {
                 TakesEffect::Start("the upscaler was off at the start: frame generation then runs with DLSS Quality, set up at the start")
             }
             _ if self.def.target == Target::FrameGenerator
-                && self.wanted.is_some_and(|k| self.def.choices[k].text == "xess")
+                && self
+                    .wanted
+                    .map_or_else(coroq_gpu::presentation::framegen::swap_maker::auto_takes_xess, |k| self.def.choices[k].text == "xess")
                     != coroq_gpu::presentation::framegen::xefg::asked() =>
             {
                 TakesEffect::Start("XeSS frame generation owns the swap chain from the start")
@@ -178,13 +180,14 @@ impl Opt {
     }
 
     fn waits_for_launch(&self, live: bool) -> bool {
-        use coroq_gpu::presentation::framegen::{dlssfg, swap_maker, unlocker};
+        use coroq_gpu::presentation::framegen::{dlssfg, swap_maker, unlocker, xefg};
         waits_for_launch_of(self.when(live), self.wanted != self.running, || {
             self.def.target == Target::FrameGenerator
                 && dlssfg::requested()
                 && match self.wanted.map(|k| self.def.choices[k].text) {
                     Some("xess") => swap_maker::waits_for_xess(),
                     Some("dlss") => unlocker::route_on_demand(),
+                    None => swap_maker::auto_takes_xess() && !xefg::asked(),
                     _ => false,
                 }
         })

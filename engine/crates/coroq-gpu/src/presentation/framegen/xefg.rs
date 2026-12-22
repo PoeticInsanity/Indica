@@ -194,6 +194,10 @@ pub fn asked() -> bool {
     super::swap_maker::takes_xess()
 }
 
+pub fn first() -> Option<dlssfg::Generator> {
+    (asked() && unavailable().is_none()).then_some(dlssfg::Generator::Xess)
+}
+
 fn chosen_by(value: Option<&str>, chosen: bool) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("3" | "xess") => true,

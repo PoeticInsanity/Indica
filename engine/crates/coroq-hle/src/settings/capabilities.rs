@@ -9,6 +9,7 @@ use coroq_gpu::presentation::framegen::{
     absence::Why,
     dlssfg::{self, Generator},
     offer::{self, Multiplier},
+    xefg,
 };
 use serde_json::{Map, Value, json};
 
@@ -173,7 +174,7 @@ fn document_for(card: bool) -> Value {
         "card": { "tier": tier, "video_memory_mb": video_memory_mb },
         "base_fps": base,
         "frame_generation": {
-            "engine_choice": dlssfg::engine_choice().map(Generator::word),
+            "engine_choice": xefg::first().or_else(dlssfg::engine_choice).map(Generator::word),
             "running": running,
             "reflex_forced": !*adapter::ENABLED || reflex_offered,
             "generators": generators,
