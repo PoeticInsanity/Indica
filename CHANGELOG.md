@@ -69,9 +69,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   textures in use went to the PC's memory, which the card reads more slowly. Nothing changes on a card with room
   (`COROQ_MIP_LIVE_FIRST=0`).
 - **Memory and streaming:** A block of the PC's memory made while the game waits for it is small: 8 MB for the geometry
-  that finds no room on a card of 8 GB (16 MB on a larger one), 32 MB for uploads when the PC is short of memory. They
-  were of 128 MB, and each held the game for 57 to 94 ms on a simulated card of 8 GB: the two hitches of more than
-  100 ms of the fast road came from there (`COROQ_PC_DEMAND_HEAPS_SMALL=0`).
+  that finds no room on a card of 10 GB or less (16 MB on a larger one), 32 MB for uploads when the PC is short of
+  memory. They were of 128 MB, and each held the game for 57 to 94 ms on a simulated card of 8 GB: the two hitches of
+  more than 100 ms of the fast road came from there (`COROQ_PC_DEMAND_HEAPS_SMALL=0`).
 - **Memory and streaming:** PCs with more than 24 GB of memory: when Windows is nearly out of memory, the textures kept
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
@@ -139,8 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before was taken for one that had ended badly.
 - **Upscaling and frame generation:** On a card with too little memory for it, DLSS 5 was loaded and taken off again every
   few seconds, with a hitch each time. Each return that does not last now doubles the wait before the next one, from 300
-  frames to 4,800. Another render size, or DLSS 5 turned off and on again, starts from 300. Where Windows has moved its
-  memory off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused within a second.
+  frames to 4,800. Another DLSS 5 working size, or DLSS 5 turned off and on again, starts from 300. Where Windows has
+  moved its memory off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused after
+  8 to 15 such frames, one to two seconds.
 - **Upscaling and frame generation:** With FSR or XeSS, the first picture after a stop of more than a second could still
   hold a trace of the one before it. The upscaler's history now starts again there, as that of DLSS already did.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
