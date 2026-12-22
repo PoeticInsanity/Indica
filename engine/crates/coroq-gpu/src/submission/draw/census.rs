@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use crate::host::FastSet;
 use crate::submission::tablefill::{self, Described};
 
+pub(super) mod again;
+
 #[derive(Clone, Copy)]
 #[repr(usize)]
 pub(super) enum C {
@@ -226,6 +228,7 @@ fn content(list: u64, key: u64) {
 pub(super) struct Build {
     on: bool,
     content: u64,
+    fixed: again::Fixed,
     looked: u64,
     bytes: u64,
     others: u64,
@@ -238,6 +241,7 @@ impl Build {
         Build {
             on,
             content,
+            fixed: again::Fixed::start(content),
             looked: 0,
             bytes: 0,
             others: 0,
@@ -248,6 +252,7 @@ impl Build {
         if self.on {
             self.looked += 1;
             self.content = content_word(self.content, shape, record);
+            self.fixed.entry(shape, record);
         }
     }
 
@@ -292,7 +297,9 @@ impl Build {
         add(C::Bytes, self.bytes);
         add(C::Redone, self.others);
         if !persistent {
-            content(list, content_key(self.content));
+            let key = content_key(self.content);
+            content(list, key);
+            self.fixed.built(list, key);
         }
     }
 
@@ -337,6 +344,9 @@ pub(crate) fn line() {
         return;
     }
     if let Some(text) = format_line(&counts, frame - was[0], moved.wrapping_sub(was[1])) {
+        tracing::info!("{text}");
+    }
+    if let Some(text) = again::line(frame - was[0]) {
         tracing::info!("{text}");
     }
 }

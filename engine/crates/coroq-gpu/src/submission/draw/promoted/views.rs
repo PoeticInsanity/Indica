@@ -17,7 +17,7 @@ use crate::submission::tablefill::{self, N};
 #[cfg(feature = "diagnostics")]
 use super::super::memo::{Asker, resolved_check};
 use super::super::readable::{Readiness, readable, readable_again, still_ready};
-use super::super::{Root, State};
+use super::super::{Root, State, census};
 use super::roots::ConstantSource;
 use super::sources::{PromotedNull, hold_fed};
 use super::{Promoted, ViewCtx, shift_bits, switch_on};
@@ -418,6 +418,21 @@ pub(super) struct BundleRecordCache {
     scope: Option<BundleScope>,
     generation: u32,
     sets: Option<Box<[BundleRecordSet]>>,
+}
+
+#[derive(Clone, Copy)]
+struct MadeBundle<'a> {
+    scope: BundleScope,
+    idx: usize,
+    proofs: BundleProofs,
+    records: &'a [[u32; 8]],
+}
+
+impl MadeBundle<'_> {
+    fn since(&self) -> [u64; census::again::PROOFS] {
+        let (BundleScope { stage_seq, published, .. }, proofs) = (self.scope, self.proofs);
+        [stage_seq, published, proofs.refresh_epoch, proofs.texture_writes, proofs.objects_emptied]
+    }
 }
 
 enum BundleHit {
@@ -1272,7 +1287,7 @@ impl State {
                     *shifts_out |= shifts;
                     return Some(first);
                 }
-                None => pending = Some((scope, idx, proofs, records)),
+                None => pending = Some(MadeBundle { scope, idx, proofs, records }),
             }
         }
         self.promoted.bundle_reads.clear();
@@ -1317,6 +1332,10 @@ impl State {
         for (n, by) in [N::BundleStaged, N::BundleRaw, N::BundleMade].into_iter().zip(counts) {
             tablefill::add(n, by);
         }
+        if let Some(records) = records {
+            let since = pending.as_ref().map_or([0; census::again::PROOFS], MadeBundle::since);
+            census::again::bundle(bundle, records, list.id(), since);
+        }
         if staged.is_some() {
             ctx.host.copy_run(first, &mut self.promoted.run);
         } else {
@@ -1334,7 +1353,7 @@ impl State {
         if !steady || uav {
             *steady_out = false;
         }
-        if let Some((scope, idx, proofs, records)) = pending
+        if let Some(MadeBundle { scope, idx, proofs, records }) = pending
             && !made.missed
             && let (scope_now, proofs_now) = self.bundle_scope(list, ctx.heap_key)
             && (scope_now, BundleProofs { texture_writes: proofs.texture_writes, ..proofs_now }) == (scope, proofs)

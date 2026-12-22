@@ -965,11 +965,17 @@ fn constant_words(address: u64, size: u32) -> Option<[u32; 2]> {
     Some(kind_words(CONSTANT, code << CONSTANT_ADDRESS_BITS | address))
 }
 
-fn constant_of(i: u32, generation: u32) -> View {
+#[inline]
+fn constants_of(i: u32, generation: u32) -> (u64, u32) {
     let payload = payload(i, generation);
     let code = (payload >> CONSTANT_ADDRESS_BITS) as u32;
     let size = if code >> 14 == 0 { code } else { (code & 0x3fff) << 8 };
-    View::Constant(payload & ((1 << CONSTANT_ADDRESS_BITS) - 1), size)
+    (payload & ((1 << CONSTANT_ADDRESS_BITS) - 1), size)
+}
+
+fn constant_of(i: u32, generation: u32) -> View {
+    let (address, size) = constants_of(i, generation);
+    View::Constant(address, size)
 }
 
 fn shape_of(unordered: bool, resource: &[u32; 14], desc: &[u32; 16]) -> (Shape, u64) {
@@ -1835,12 +1841,34 @@ pub(crate) struct Record {
     pub(crate) carried: [u32; 5],
 }
 
+impl Record {
+    #[inline]
+    pub(crate) fn of(&[_, i, generation, a, b, c, d, e]: &[u32; 8]) -> Self {
+        Record { i, generation, carried: [a, b, c, d, e] }
+    }
+}
+
 pub(crate) fn staged_record(handle: u64) -> Option<Record> {
     staged_words(read_record::<8>(handle))
 }
 
-pub(super) fn staged_words([tag, i, generation, a, b, c, d, e]: [u32; 8]) -> Option<Record> {
-    (tag == VIEW_TAG && generation >> KIND_SHIFT != CONSTANT).then_some(Record { i, generation, carried: [a, b, c, d, e] })
+#[inline]
+pub(super) fn is_view(&[tag, ..]: &[u32; 8]) -> bool {
+    tag == VIEW_TAG
+}
+
+#[inline]
+pub(super) fn constants_in(&[_, i, generation, ..]: &[u32; 8]) -> Option<(u64, u32)> {
+    (generation >> KIND_SHIFT == CONSTANT).then(|| constants_of(i, generation))
+}
+
+#[inline]
+pub(super) fn words_of(record: &[u64; 4]) -> [u32; 8] {
+    unsafe { std::mem::transmute::<[u64; 4], [u32; 8]>(*record) }
+}
+
+pub(super) fn staged_words(words: [u32; 8]) -> Option<Record> {
+    (is_view(&words) && words[2] >> KIND_SHIFT != CONSTANT).then(|| Record::of(&words))
 }
 
 fn words<const N: usize>(desc: *const [u32; N]) -> Option<[u32; N]> {
