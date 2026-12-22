@@ -1021,7 +1021,6 @@
   "menu.shape.help": "Plus large montre davantage sur les côtés. Écran suit le moniteur.",
   "menu.shape.status": "Rendu en {0}, interface {1} Mo",
   "menu.taa.required": "Requis par DLSS ou FSR.",
-  "menu.shape.locked_s": "Series S reste en 16:9 : son interface serait étirée.",
   "menu.wide_ui": "Interface ultra-large",
   "menu.wide_ui.edges": "Bords de l’écran",
   "menu.wide_ui.centered": "Centrée 16:9",

@@ -48,6 +48,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   numbers no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
 - **In-game menu:** The background of the F9 panel shows its default, 88%, and can be put back to it.
 - **Launcher:** A setting put back in F10 no longer counts as a change of the preset in the launcher.
+- **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were
+  grayed out there, though Series S draws them like Series X.
 
 ## [1.3.1] - 2026-12-22
 

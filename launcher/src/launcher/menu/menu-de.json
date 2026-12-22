@@ -356,7 +356,6 @@
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Breiter zeigt mehr an den Seiten. Bildschirm folgt dem Monitor.",
   "menu.shape.status": "Gerendert in {0}, Oberfläche {1} MB",
-  "menu.shape.locked_s": "Die Series S bleibt bei 16:9, sonst würde ihre Oberfläche gestreckt.",
   "menu.wide_ui": "Ultrabreite Oberfläche",
   "menu.wide_ui.edges": "Bildschirmränder",
   "menu.wide_ui.centered": "Zentriert 16:9",

@@ -12,7 +12,7 @@ What reaches your screen: the window, the resolution, brightness and HDR, the ca
 | --- | --- | --- | --- | --- |
 | **Display mode** | Alt+Enter and F11 switch it too. | Windowed, Fullscreen | Fullscreen | at once |
 | **Resolution** | The size of the picture sent to the screen. A size the game cannot start with on this console is grayed. | 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | the screen's size; 1920 × 1080 on Series S | next launch |
-| **Aspect ratio** | The shape of the game's picture. Wider shows more at the sides, Screen takes your monitor's shape. Series S keeps 16:9. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
+| **Aspect ratio** | The shape of the game's picture. Wider shows more at the sides, Screen takes your monitor's shape. | 16:9, Screen (auto), 21:9, 32:9 | Screen (auto); 16:9 in a window | next launch |
 | **Picture fit** | When the screen and the picture have different shapes. Stretched distorts the picture. | Black bars, Stretched | Black bars | at once |
 | **Wide interface** | Where the HUD and the menus sit. Shown with an aspect ratio other than 16:9. | Screen edges, Centered 16:9 | Screen edges | next launch |
 | **Allow tearing** | On: variable refresh rate (VRR) can work. Off: frames wait for the screen, generated ones included. | Off, On | On | next launch |

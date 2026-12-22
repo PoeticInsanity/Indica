@@ -1021,7 +1021,6 @@
   "menu.shape.help": "Mais largo mostra mais nas laterais. Tela segue o monitor.",
   "menu.shape.status": "Renderiza em {0}, interface {1} MB",
   "menu.taa.required": "Necessário para DLSS ou FSR.",
-  "menu.shape.locked_s": "O Series S fica em 16:9: a interface seria esticada.",
   "menu.wide_ui": "Interface ultrawide",
   "menu.wide_ui.edges": "Bordas da tela",
   "menu.wide_ui.centered": "Centralizada 16:9",

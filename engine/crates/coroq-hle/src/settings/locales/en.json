@@ -1021,7 +1021,6 @@
   "menu.shape.help": "Wider shows more at the sides. Screen follows the monitor.",
   "menu.shape.status": "Rendered at {0}, interface {1} MB",
   "menu.taa.required": "Required by DLSS or FSR.",
-  "menu.shape.locked_s": "Series S keeps 16:9: its interface would be stretched.",
   "menu.wide_ui": "Wide interface",
   "menu.wide_ui.edges": "Screen edges",
   "menu.wide_ui.centered": "Centered 16:9",
