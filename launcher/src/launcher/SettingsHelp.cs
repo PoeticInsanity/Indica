@@ -134,7 +134,7 @@ internal sealed partial class Shell {
     }
     void HelpRates(Panel body) {
         double? rendered = null, displayed = null;
-        if (demo) { rendered = 52.9; displayed = pane.Now.Generates ? 103.6 : (double?)null; }
+        if (demo) { rendered = 59.6; displayed = pane.Now.Generates ? 118.3 : (double?)null; }
         else {
             var run = measuredRuns == null ? null : LastWith(measuredRuns,pane.Now.G,pane.Now.Console);
             if (run == null) return;

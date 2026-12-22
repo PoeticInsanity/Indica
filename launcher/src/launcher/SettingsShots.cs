@@ -41,7 +41,7 @@ internal sealed partial class Shell {
         DemoPreset(which == "custom" ? GraphicsPresets.Quality : GraphicsPresets.Balanced);
         if (which == "nodxr") demoGraphics.RayTracingMode = "off";
         if (which == "custom") { demoGraphics.CrowdDensity = 60; demoGraphics.Sharpen = GraphicsSettings.Sharpens[4]; }
-        if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"version\":99}");
+        if (which == "newer") demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":99}");
         if (which == "warned") { hardware.gpus[0].budget = 11293L << 20; demoGraphics.VramLimit = 14336; }
         var open = which == "open" ? "advanced_upscaling" : which == "shadows" ? "shadows" : which == "memory" ? "memory" : which == "keys" || which == "binding" ? "keys" : which == "steering" ? "steering" : null;
         if (open != null) OpenDemoFold(open);
