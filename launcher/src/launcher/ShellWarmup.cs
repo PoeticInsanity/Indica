@@ -467,7 +467,6 @@ internal sealed partial class Shell {
         if (WarmSnapshot.Live && prepGuard != null) prepGuard.Stop();
         if (CliWarmEnded != null) { var ended = CliWarmEnded; CliWarmEnded = null; ended(g,failure); }
         Guard(delegate { DriverCacheAfterRun(g); });
-        if (StoreClean.Enabled && g.shaders == "ready") Guard(OldCacheTidy);
         if (g.shaders == "ready" && (g.autoPrepare || g.staleBy != null)) { g.autoPrepare = false; g.staleBy = null; Guard(Persist); }
         bool background = bgWarm == g;
         bool forPlay = launchAfterWarm != null || closeAfterWarmup || warmYield;
@@ -563,62 +562,21 @@ internal sealed partial class Shell {
         g.shaderCache = CacheKey;
         var gpu = hw == null ? null : hw.Preferred;
         g.shaderDriver = gpu == null ? null : gpu.driver;
+        Guard(delegate { CacheKeeper.Note(prefs.ActiveCache,CacheKey); });
     }
     string CacheKey { get { return build == null || String.IsNullOrEmpty(build.cache_digest) ? null : build.cache_digest; } }
     void CacheTidy() {
-        if (demo || CacheKey == null) return;
+        if (demo) return;
         string cache = prefs.ActiveCache;
         try {
-            if ((EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any()) return;
-            string recorded = CacheKeeper.Recorded(cache);
-            string aside = CacheKeeper.Retire(cache,CacheKey,prefs.library.Any(g => g.shaderCache == CacheKey),DateTime.Now);
-            if (aside != null && Diagnostics.Enabled)
-                Diagnostics.LauncherLog(home,"Shader cache: made under " + (recorded ?? "an unrecorded key") + ", set aside for the key " + CacheKey + " (old" + "\\" + Path.GetFileName(aside) + ")");
-            if (CacheKeeper.Restored != null && Diagnostics.Enabled)
-                Diagnostics.LauncherLog(home,"Shader cache: the generation made under the key " + CacheKey + " taken back (old" + "\\" + Path.GetFileName(CacheKeeper.Restored) + ")");
+            string before = CacheKeeper.Recorded(cache);
+            if (Directory.Exists(cache) && CacheKeeper.Note(cache,CacheKey) && Diagnostics.Enabled)
+                Diagnostics.LauncherLog(home,"Shader cache: made with the key " + (before ?? "of no record") + ", the engine's is " + CacheKey + "; the cache stays, the engine makes again in it what changed");
         } catch (Exception e) {
             if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw;
-            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader cache: not set aside yet: " + e.Message);
+            if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader cache: its key not recorded: " + e.Message);
         }
-        if (StoreClean.Enabled) OldCacheTidy(); else DeleteOldCache(null);
-    }
-    bool oldCacheHeld;
-    void OldCacheTidy() {
-        if (demo) return;
-        string cache = prefs.ActiveCache, updates = Updater.Root, install = Product.Base.TrimEnd('\\');
-        if (oldCacheDeleting || !Directory.Exists(Path.Combine(cache,CacheKeeper.OldFolder))) return;
-        bool prepared = CacheKey != null && prefs.library.Any(g => g.shaders == "ready" && g.shaderCache == CacheKey);
-        oldCacheDeleting = true;
-        var weighed = oldCacheWeighed = new TaskCompletionSource<long>();
-        var worker = new System.Threading.Thread(() => {
-            var said = new List<string>();
-            try {
-                var generations = CacheKeeper.Removable(cache,KeptVersion.CacheKeys(install));
-                foreach (string earlier in generations.Skip(1)) {
-                    long size = Files.Size(earlier);
-                    Files.RemoveTree(earlier);
-                    said.Add("Shader cache: an earlier generation deleted (old\\" + Path.GetFileName(earlier) + ", " + (size >> 20) + " MB)");
-                }
-                string last = generations.FirstOrDefault();
-                long bytes = last == null ? 0 : Files.Size(last);
-                long free = Requirements.FreeBytes(cache) ?? -1;
-                bool due = last != null && CacheKeeper.Due(StoreClean.Updating(updates),prepared,CacheKeeper.SetAsideAt(last),DateTime.Now,free,bytes);
-                oldCacheHeld = last != null && !due;
-                weighed.TrySetResult(bytes);
-                if (due) {
-                    Files.RemoveTree(last);
-                    said.Add("Shader cache: the previous generation deleted (old\\" + Path.GetFileName(last) + ", " + (bytes >> 20) + " MB)");
-                } else if (last != null)
-                    said.Add("Shader cache: the previous generation kept until this engine has prepared a game (old\\" + Path.GetFileName(last) + ", " + (bytes >> 20) + " MB)");
-                string old = Path.Combine(cache,CacheKeeper.OldFolder);
-                if (Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
-            } catch (Exception e) { weighed.TrySetResult(0); said.Add("Shader cache: old shaders not deleted yet (" + e.GetType().Name + "): " + e.Message); }
-            Dispatcher.BeginInvoke(new Action(() => {
-                oldCacheDeleting = false;
-                if (Diagnostics.Enabled) foreach (string line in said) Diagnostics.LauncherLog(home,line);
-            }));
-        }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
-        worker.Start();
+        if (!(EnginePidsProbe != null ? EnginePidsProbe() : Product.EnginePids()).Any()) DeleteOldCache(null);
     }
     void StoreTidy() {
         if (demo || CliRun != null || !StoreClean.Enabled || !StoreClean.Automatic) return;
@@ -634,7 +592,7 @@ internal sealed partial class Shell {
     TaskCompletionSource<long> oldCacheWeighed;
     void DeleteOldCache(Action done) {
         string cache = prefs.ActiveCache;
-        if (oldCacheDeleting || !Directory.Exists(Path.Combine(cache,CacheKeeper.OldFolder))) { if (done != null) done(); return; }
+        if (oldCacheDeleting || CacheKeeper.Old(cache).Count == 0) { if (done != null) done(); return; }
         oldCacheDeleting = true;
         var weighed = oldCacheWeighed = new TaskCompletionSource<long>();
         var worker = new System.Threading.Thread(() => {
@@ -702,7 +660,7 @@ internal sealed partial class Shell {
         var weighed = engine ? oldCacheWeighed : null;
         Func<string> measure = () => demo ? StaleSpace.Line(locale,Size,"D:",412L << 30,"C:",38L << 30,0)
             : StaleSpace.Line(locale,Size,StaleSpace.Root(cache),Requirements.FreeBytes(cache),StaleSpace.Root(local),Requirements.FreeBytes(local),
-                weighed == null ? 0 : weighed.Task.Result,weighed != null && oldCacheHeld);
+                weighed == null ? 0 : weighed.Task.Result,false);
         string said;
         try { said = demo || Motion.Still ? measure() : await Task.Run(measure); }
         catch (Exception e) { if (e is OutOfMemoryException) throw; if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Disk space for the notice not measured: " + e.Message); return; }

@@ -226,45 +226,6 @@ internal static class StoreCleanChecks {
         Need(!StoreClean.Over(cap,now).Any(o => o.EndsWith("20200101-000000")) && File.Exists(third),"a link among a cap's entries");
         Directory.Delete(Path.Combine(runs,"20200101-000000")); Directory.Delete(linked);
     }
-
-    internal static void Old(string root) {
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("storeOld: " + what); };
-        string cache = Path.Combine(root,"cache");
-        Action<string[],string> put = (parts,text) => Text(Path.Combine(new[]{ cache }.Concat(parts).ToArray()),text);
-        Func<string[],bool> has = parts => File.Exists(Path.Combine(new[]{ cache }.Concat(parts).ToArray()));
-        var t0 = new DateTime(2026,12,8,20,0,0);
-        need(CacheKeeper.Retire(cache,"k1",false,t0) == null,"a fresh cache");
-        put(new[]{"shared","shaders","ab","t1"},"translation"); put(new[]{"shared","blobs","cd","b1"},"blob");
-        put(new[]{"series-x","pipelines","series-x","created-pipelines.bin"},"records");
-        string a1 = CacheKeeper.Retire(cache,"k2",true,t0.AddMinutes(1));
-        need(a1 != null && CacheKeeper.Recorded(a1) == "k1" && CacheKeeper.Restored == null && !has(new[]{"shared","blobs","cd","b1"}),"set aside with its key");
-        put(new[]{"shared","blobs","ef","b2"},"blob2");
-        string a2 = CacheKeeper.Retire(cache,"k1",true,t0.AddMinutes(2));
-        need(a2 != null && CacheKeeper.Recorded(a2) == "k2" && CacheKeeper.Recorded(cache) == "k1","the newer generation set aside in turn");
-        need(CacheKeeper.Restored != null && Files.Names.Equals(CacheKeeper.Restored,a1) && !Directory.Exists(a1) && has(new[]{"shared","blobs","cd","b1"})
-            && has(new[]{"shared","shaders","ab","t1"}) && !has(new[]{"shared","blobs","ef","b2"}) && File.Exists(Path.Combine(a2,"shared-blobs","ef","b2")),"a return to k1 takes its generation back");
-        need(has(new[]{"series-x","pipelines","series-x","created-pipelines.bin"}),"the lists kept");
-        var gens = CacheKeeper.Generations(cache);
-        need(gens.Count == 1 && Files.Names.Equals(gens[0],a2),"one generation left");
-        need(CacheKeeper.SetAsideAt(a2) == t0.AddMinutes(2) && CacheKeeper.SetAsideAt(Path.Combine(cache,"x")) == null,"when it was set aside");
-        const long G = 1L << 30;
-        var now = t0.AddHours(1);
-        need(!CacheKeeper.Due(true,true,t0,now.AddDays(30),1,4 * G),"never while an update is under way");
-        need(CacheKeeper.Due(false,true,t0,now,500 * G,4 * G),"a game prepared under this key");
-        need(!CacheKeeper.Due(false,false,t0,now,500 * G,4 * G),"kept for now");
-        need(CacheKeeper.Due(false,false,t0,t0.AddDays(CacheKeeper.KeepOldDays),500 * G,4 * G),"after KeepOldDays");
-        need(CacheKeeper.Due(false,false,t0,now,11 * G,4 * G) && !CacheKeeper.Due(false,false,t0,now,12 * G,4 * G),"the disk short: under twice its size and the margin");
-        need(!CacheKeeper.Due(false,false,t0,now,-1,4 * G) && CacheKeeper.Due(false,false,null,now,500 * G,4 * G),"a free space not given; a name of another launcher");
-        Environment.SetEnvironmentVariable("COROQ_STORE_CLEAN","0");
-        try {
-            need(!StoreClean.Enabled,"the switch off");
-            put(new[]{"shared","blobs","gh","b3"},"blob3");
-            string a3 = CacheKeeper.Retire(cache,"k2",true,t0.AddMinutes(3));
-            need(a3 != null && CacheKeeper.Recorded(a3) == null && CacheKeeper.Restored == null && Directory.Exists(a2),"no key, nothing taken back");
-        } finally { Environment.SetEnvironmentVariable("COROQ_STORE_CLEAN",null); }
-        Console.WriteLine("storeOld: each generation keeps its key, a return to it takes it back, one generation left; kept while an update is under way,"
-            + " deleted once a game is prepared, after " + CacheKeeper.KeepOldDays + " days or when the disk runs short");
-    }
 }
 
 internal sealed partial class Shell {
@@ -292,11 +253,10 @@ internal sealed partial class Shell {
             string slot = put(Path.Combine(data,"7952987A","saves","SARC0000~0","slot"),64), identity = put(Path.Combine(home,"kvsig1-identity"),32);
             EnginePidsProbe = () => new int[0];
             var first = ShellIn(home,new Preferences { onboarded = true, language = "en", cache = cache, data = data });
-            Pump(() => !File.Exists(stale) && said().Contains("Shader cache: the previous generation kept"),30000);
-            need(!File.Exists(stale) && File.Exists(oldBlob) && File.Exists(slot) && File.Exists(identity),"the start: the download removed, the previous generation, the saves and the identity kept");
-            need(said().Contains("Storage: update download ") && said().Contains("Shader cache: the previous generation kept until this engine has prepared a game"),
-                "the start says what it removed and what it kept:\n" + said());
-            put(stale,3 << 20);
+            Pump(() => !File.Exists(stale) && said().Contains("Shader cache: old shaders deleted"),30000);
+            need(!File.Exists(stale) && !File.Exists(oldBlob) && File.Exists(slot) && File.Exists(identity),"the start: the download and the shaders set aside before removed, the saves and the identity kept");
+            need(said().Contains("Storage: update download ") && said().Contains("Shader cache: old shaders deleted (2 MB)"),"the start says what it removed:\n" + said());
+            put(stale,3 << 20); put(oldBlob,2 << 20);
             EnginePidsProbe = () => new[]{ 4242 };
             Shell shell = first;
             foreach (string code in Locale.Codes) {

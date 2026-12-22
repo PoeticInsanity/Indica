@@ -182,12 +182,12 @@ internal sealed partial class Shell {
     internal static void UpdateShadersChecks(string root,string home) {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("updateShaders: " + what); };
-        string cache = Path.Combine(root,"cache"), newer = UpdateFeedChecks.Newer(Product.Version), tag = "v" + newer;
+        string newer = UpdateFeedChecks.Newer(Product.Version), tag = "v" + newer;
         using (new UpdateFeedChecks.Saved()) {
             Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
             Updater.RootForTests = Path.Combine(root,"updates");
             var store = UpdateStore.Current;
-            Func<string,bool> rebuilds = now => UpdateShaders.Rebuild(newer,now,cache);
+            Func<string,bool> rebuilds = now => UpdateShaders.Rebuild(newer,now);
             need(!rebuilds("now"),"nothing downloaded");
             store.Begin(tag);
             string staged = Directory.CreateDirectory(Path.Combine(store.Folder(tag),"staged")).FullName, receipt = Path.Combine(staged,"native","build.json");
@@ -197,9 +197,6 @@ internal sealed partial class Shell {
             File.WriteAllText(receipt,"{\"cache_digest\":\"now\"}"); need(!rebuilds("now"),"the same key");
             File.WriteAllText(receipt,"{\"cache_digest\":\"next\"}"); need(rebuilds("now"),"another key");
             need(!rebuilds(null),"no key to compare with");
-            string kept = Directory.CreateDirectory(Path.Combine(cache,CacheKeeper.OldFolder,"20261220-101010")).FullName;
-            File.WriteAllText(Path.Combine(kept,CacheKeeper.KeyFile),"next\n"); need(!rebuilds("now"),"its shaders are still on this PC");
-            File.WriteAllText(Path.Combine(kept,CacheKeeper.KeyFile),"other\n"); need(rebuilds("now"),"those of another version do not count");
             File.WriteAllText(receipt,"{"); need(!rebuilds("now"),"an unreadable receipt");
         }
         Func<GameEntry> game = () => new GameEntry { title = "Stand-in", path = @"D:\Games\Stand-in\title.exe", preload = true, shaders = "ready", prepared = 6000, pipelines = 6000, essentialTotal = 6000 };

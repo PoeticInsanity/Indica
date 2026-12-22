@@ -5,11 +5,11 @@ using System.Linq;
 
 namespace Coroq {
 internal static class UpdateShaders {
-    internal static bool Rebuild(string version,string keyNow,string cache) {
+    internal static bool Rebuild(string version,string keyNow) {
         try {
             var update = UpdateStore.Current.Ready("v" + version);
             string next = update == null || update.installer != null ? null : Product.CacheKeyIn(update.staged);
-            return next != null && keyNow != null && next != keyNow && !CacheKeeper.Generations(cache).Any(kept => CacheKeeper.Recorded(kept) == next);
+            return next != null && keyNow != null && next != keyNow;
         } catch (Exception e) {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is InvalidOperationException)) throw;
             return false;
@@ -24,7 +24,7 @@ internal sealed partial class Shell {
     ShaderState ShadersAfterUpdate(GameEntry g) {
         if (feedReady == null || !g.preload || !Product.PreloadAllowed) return null;
         if (!demo && updateShadersOf != feedReady) {
-            updateRebuilds = UpdateShaders.Rebuild(feedReady,CacheKey,prefs.ActiveCache); updateShadersOf = feedReady;
+            updateRebuilds = UpdateShaders.Rebuild(feedReady,CacheKey); updateShadersOf = feedReady;
             if (updateRebuilds) ShadersLog("Update: Coroq " + feedReady + " has another shader cache key, the shaders are prepared again after it");
         }
         if (!updateRebuilds) return null;

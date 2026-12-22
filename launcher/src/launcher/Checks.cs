@@ -1687,31 +1687,30 @@ internal static class Checks {
         Func<string[],bool> has = parts => File.Exists(Path.Combine(new[]{ cache }.Concat(parts).ToArray()));
         Directory.CreateDirectory(root);
         try {
-            var now = new DateTime(2026,12,8,20,0,0);
-            need(CacheKeeper.Retire(cache,"k1",false,now) == null && CacheKeeper.Recorded(cache) == "k1","a fresh cache records its key");
+            need(!CacheKeeper.Note(cache,null) && !CacheKeeper.Note(null,"k1") && !Directory.Exists(cache),"no key, nothing written");
             put(new[]{"shared","shaders","ab","t1"},"translation");
             put(new[]{"shared","blobs","cd","b1"},"blob");
-            put(new[]{"shared","created-shaders.bin"},"containers");
             put(new[]{"series-x","pipelines","series-x","created-pipelines.bin"},"records");
-            put(new[]{"shaders","old-layout"},"earlier");
-            need(CacheKeeper.Retire(cache,"k1",false,now) == null && has(new[]{"shared","blobs","cd","b1"}),"the same key keeps everything");
-            string aside = CacheKeeper.Retire(cache,"k2",true,now);
-            need(aside != null && Path.GetFileName(aside) == "20261208-200000" && CacheKeeper.Recorded(cache) == "k2","a new key sets aside");
-            need(!Directory.Exists(Path.Combine(cache,"shared","shaders")) && !Directory.Exists(Path.Combine(cache,"shared","blobs")) && !Directory.Exists(Path.Combine(cache,"shaders"))
-                && File.Exists(Path.Combine(aside,"shared-blobs","cd","b1")) && File.Exists(Path.Combine(aside,"shared-shaders","ab","t1")) && File.Exists(Path.Combine(aside,"shaders","old-layout")),
-                "the keyed folders in old");
-            need(has(new[]{"shared","created-shaders.bin"}) && has(new[]{"series-x","pipelines","series-x","created-pipelines.bin"}),"the lists and the containers kept");
-            need(CacheKeeper.OldSize(cache) == "translation".Length + "blob".Length + "earlier".Length + (StoreClean.Enabled ? 3 : 0),"the old size");
+            Func<bool> whole = () => has(new[]{"shared","shaders","ab","t1"}) && has(new[]{"shared","blobs","cd","b1"}) && has(new[]{"series-x","pipelines","series-x","created-pipelines.bin"});
+            need(CacheKeeper.Recorded(cache) == null && CacheKeeper.Note(cache,"k1") && CacheKeeper.Recorded(cache) == "k1" && !CacheKeeper.Note(cache,"k1"),"the key recorded once");
+            need(CacheKeeper.Note(cache,"k2") && CacheKeeper.Recorded(cache) == "k2" && whole() && !Directory.Exists(Path.Combine(cache,CacheKeeper.OldFolder)),"another key: the cache stays in place");
+            need(!CacheKeeper.Note(cache,null) && CacheKeeper.Recorded(cache) == "k2","a version without a key leaves the record");
+            need(CacheKeeper.Old(cache).Count == 0 && CacheKeeper.OldSize(cache) == 0,"nothing set aside");
+            put(new[]{"old","20261208-200000","shared-shaders","ab","t0"},"translation");
+            put(new[]{"old","20261208-200000",CacheKeeper.KeyFile},"k0\n");
+            put(new[]{"old","20261207-200000","shaders","earlier-layout"},"earlier");
+            put(new[]{"old","mine","notes"},"the player's");
+            put(new[]{"old","20261209-200000","notes"},"the player's");
+            need(CacheKeeper.Old(cache).Count == 2 && CacheKeeper.OldSize(cache) == "translation".Length + "k0\n".Length + "earlier".Length,"what an earlier version set aside");
             CacheKeeper.DeleteOld(cache);
-            need(!Directory.Exists(Path.Combine(cache,CacheKeeper.OldFolder)) && CacheKeeper.OldSize(cache) == 0,"the old deleted");
-            File.Delete(Path.Combine(cache,CacheKeeper.KeyFile));
-            put(new[]{"shared","blobs","ef","b2"},"blob");
-            need(CacheKeeper.Retire(cache,"k2",true,now) == null && has(new[]{"shared","blobs","ef","b2"}) && CacheKeeper.Recorded(cache) == "k2","unrecorded, prepared under this key: kept");
-            File.Delete(Path.Combine(cache,CacheKeeper.KeyFile));
-            need(CacheKeeper.Retire(cache,"k2",false,now.AddMinutes(1)) != null && !has(new[]{"shared","blobs","ef","b2"}),"unrecorded, never prepared under this key: set aside");
-            need(CacheKeeper.Retire(cache,null,false,now) == null && CacheKeeper.Recorded(cache) == "k2","no key, nothing");
+            need(CacheKeeper.Old(cache).Count == 0 && CacheKeeper.OldSize(cache) == 0 && has(new[]{"old","mine","notes"}) && has(new[]{"old","20261209-200000","notes"}) && whole(),
+                "only what was set aside deleted");
+            Directory.Delete(Path.Combine(cache,"old","mine"),true); Directory.Delete(Path.Combine(cache,"old","20261209-200000"),true);
+            put(new[]{"old","20261208-200000","shared-blobs","cd","b0"},"blob");
+            CacheKeeper.DeleteOld(cache);
+            need(!Directory.Exists(Path.Combine(cache,CacheKeeper.OldFolder)) && whole(),"the empty folder goes too");
         } finally { try { Directory.Delete(root,true); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
-        Console.WriteLine("cacheOld: the shaders of another engine key set aside and deleted, the lists and the game's containers kept");
+        Console.WriteLine("cacheOld: the shaders stay in place under a new key, its name recorded; what an earlier version set aside deleted, nothing else");
     }
     static void BudgetSteps() {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("budget steps: " + what); };
@@ -5532,9 +5531,6 @@ internal static class Checks {
                 break;
             case "storeClean":
                 StoreCleanChecks.Run(root);
-                break;
-            case "storeOld":
-                StoreCleanChecks.Old(root);
                 break;
             case "storeScreen":
                 OutdatedNotice(root,"storeScreenInside");

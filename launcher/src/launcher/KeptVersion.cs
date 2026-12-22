@@ -195,19 +195,6 @@ internal static class KeptVersion {
         return false;
     }
 
-    internal static HashSet<string> CacheKeys(string install) {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        if (!Enabled) return keys;
-        try {
-            foreach (string folder in Folders(install)) {
-                if (!File.Exists(Path.Combine(folder,RecordName))) continue;
-                string key = Product.CacheKeyIn(Path.Combine(folder,FilesFolder));
-                if (key != null) keys.Add(key);
-            }
-        } catch (Exception e) { if (!(Expected(e) || e is InvalidOperationException)) throw; }
-        return keys;
-    }
-
     static string LeftPath(UpdateStore store) { return Path.Combine(store.Root,LeftName); }
     internal static void Leave(UpdateStore store,string left,string now) {
         string path = LeftPath(store);

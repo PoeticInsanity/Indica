@@ -32,7 +32,7 @@ internal static class KeptVersionChecks {
         p.Files["Coroq.exe"] = side + " main " + version;
         p.Files["coroq-desktop.exe"] = side + " desktop " + version;
         p.Files["native/coroq-engine.exe"] = side + " engine " + version;
-        p.Files["native/build.json"] = "{\"cache_digest\":\"key-" + side + "\"}";
+        if (newer) p.Files["native/build.json"] = "{\"cache_digest\":\"key-" + side + "\"}";
         p.Files["shared.dll"] = "the same in both releases";
         p.Files[newer ? "added.txt" : "old.txt"] = newer ? "only in the newer release" : "only in the older release";
         var listed = p.Files.Keys.Concat(new[]{UpdateManifest.FileList}).OrderBy(k => k,StringComparer.Ordinal).ToList();
@@ -157,21 +157,13 @@ internal static class KeptVersionChecks {
             KeptVersion.DropOthers(f.Install,f.Current);
             Need(suite,KeptVersion.Folders(f.Install).Count == 1,"one kept version only");
 
-            string cache = Path.Combine(root,"cache"), keptGeneration = Path.Combine(cache,CacheKeeper.OldFolder,"20261201-000000"),
-                otherGeneration = Path.Combine(cache,CacheKeeper.OldFolder,"20261202-000000");
-            Directory.CreateDirectory(keptGeneration); File.WriteAllText(Path.Combine(keptGeneration,CacheKeeper.KeyFile),"key-old\n");
-            Directory.CreateDirectory(otherGeneration); File.WriteAllText(Path.Combine(otherGeneration,CacheKeeper.KeyFile),"key-other\n");
-            var held = KeptVersion.CacheKeys(f.Install);
-            var removable = CacheKeeper.Removable(cache,held);
-            Need(suite,held.SetEquals(new[]{"key-old"}) && removable.Count == 1 && Files.Names.Equals(removable[0],otherGeneration),"the kept version's shaders not kept");
-
             Environment.SetEnvironmentVariable(KeptVersion.Switch,"0");
             var off = Prepare(Path.Combine(root,"off"),suite,false);
             string offBackup = Update(off,suite);
             Need(suite,off.Holds(off.New) && !Directory.Exists(offBackup) && KeptVersion.Folders(off.Install).Count == 0 &&
                 !File.Exists(KeptVersion.InstalledPath(off.Store)),"the switch off: something kept");
             Need(suite,off.Store.Load().state == "done" && off.Holds(off.New),"the switch off: the update changed");
-            Console.WriteLine("keptVersion: one version only, the clean and the shader cache leave it, COROQ_KEEP_PREVIOUS=0 keeps nothing");
+            Console.WriteLine("keptVersion: one version only, the clean leaves it, COROQ_KEEP_PREVIOUS=0 keeps nothing");
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
             First(Path.Combine(root,"first"),suite);
             Waiting(Path.Combine(root,"waiting"),suite);

@@ -490,10 +490,6 @@ internal sealed class Preferences {
 
 internal static class CacheKeeper {
     internal const string KeyFile = "cache-key.txt", OldFolder = "old";
-    static readonly string[][] Keyed = {
-        new[]{"shared","shaders"}, new[]{"shared","blobs"}, new[]{"shaders"},
-        new[]{"series-x","shaders"}, new[]{"series-s","shaders"},
-        new[]{"series-x","pipelines","series-x","blobs"}, new[]{"series-s","pipelines","series-s","blobs"} };
     internal static string Recorded(string cache) {
         try {
             string file = Path.Combine(cache,KeyFile);
@@ -502,70 +498,28 @@ internal static class CacheKeeper {
             return key.Length == 0 ? null : key;
         } catch (Exception e) { if (e is IOException || e is UnauthorizedAccessException) return null; throw; }
     }
-    internal static string Retire(string cache,string key,bool preparedUnderKey,DateTime now) {
-        if (String.IsNullOrEmpty(key) || String.IsNullOrEmpty(cache)) return null;
-        string recorded = Recorded(cache);
-        if (recorded == key) return null;
-        var present = Keyed.Select(parts => Path.Combine(new[]{ cache }.Concat(parts).ToArray())).Where(Directory.Exists).ToList();
-        string aside = null;
-        if (present.Count > 0 && (recorded != null || !preparedUnderKey)) {
-            Files.SafeRoot(cache);
-            aside = Path.Combine(cache,OldFolder,now.ToString("yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(aside);
-            string head = cache.TrimEnd('\\');
-            foreach (string folder in present) Directory.Move(folder,Path.Combine(aside,folder.Substring(head.Length + 1).Replace('\\','-')));
-            if (recorded != null && StoreClean.Enabled) Files.WriteAtomic(Path.Combine(aside,KeyFile),recorded + "\n");
-        }
+    internal static bool Note(string cache,string key) {
+        if (String.IsNullOrEmpty(key) || String.IsNullOrEmpty(cache) || Recorded(cache) == key) return false;
         Directory.CreateDirectory(cache);
-        Restored = StoreClean.Enabled ? Restore(cache,key,aside) : null;
         Files.WriteAtomic(Path.Combine(cache,KeyFile),key + "\n");
-        return aside;
+        return true;
     }
-    [ThreadStatic] internal static string Restored;
-    internal static List<string> Generations(string cache) {
+    static readonly string[] SetAside = {"shared-shaders","shared-blobs","shaders","series-x-shaders","series-s-shaders",
+        "series-x-pipelines-series-x-blobs","series-s-pipelines-series-s-blobs",KeyFile};
+    internal static List<string> Old(string cache) {
         string old = Path.Combine(cache,OldFolder);
         if (!Directory.Exists(old)) return new List<string>();
-        return Directory.GetDirectories(old).Where(d => (File.GetAttributes(d) & FileAttributes.ReparsePoint) == 0)
-            .OrderByDescending(d => Path.GetFileName(d),StringComparer.Ordinal).ToList();
-    }
-    internal static List<string> Removable(string cache,ICollection<string> held) {
-        return Generations(cache).Where(g => held == null || !held.Contains(Recorded(g) ?? "")).ToList();
-    }
-    internal static DateTime? SetAsideAt(string generation) {
         DateTime at;
-        return DateTime.TryParseExact(Path.GetFileName(generation),"yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None,out at) ? at : (DateTime?)null;
+        return Directory.GetDirectories(old).Where(f => (File.GetAttributes(f) & FileAttributes.ReparsePoint) == 0
+            && DateTime.TryParseExact(Path.GetFileName(f),"yyyyMMdd-HHmmss",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out at)
+            && Directory.EnumerateFileSystemEntries(f).All(e => SetAside.Contains(Path.GetFileName(e),Files.Names))).ToList();
     }
-    internal static string Restore(string cache,string key,string except) {
-        foreach (string generation in Generations(cache)) {
-            if ((except != null && Files.Names.Equals(generation,except)) || Recorded(generation) != key) continue;
-            Files.NoLinks(generation);
-            int moved = 0;
-            foreach (var parts in Keyed) {
-                string source = Path.Combine(generation,String.Join("-",parts)), target = Path.Combine(new[]{ cache }.Concat(parts).ToArray());
-                if (!Directory.Exists(source) || Directory.Exists(target) || File.Exists(target)) continue;
-                if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(target));
-                Directory.Move(source,target);
-                moved++;
-            }
-            if (Directory.EnumerateFileSystemEntries(generation).All(e => Files.Names.Equals(Path.GetFileName(e),KeyFile))) Files.RemoveTree(generation);
-            return moved > 0 ? generation : null;
-        }
-        return null;
-    }
-    internal static bool Due(bool updating,bool preparedUnderKey,DateTime? asideAt,DateTime now,long free,long bytes) {
-        if (updating) return false;
-        if (preparedUnderKey || !asideAt.HasValue || now - asideAt.Value >= TimeSpan.FromDays(KeepOldDays)) return true;
-        return free >= 0 && free < 2 * bytes + LowDiskMargin;
-    }
-    internal const int KeepOldDays = 3;
-    internal const long LowDiskMargin = 4L << 30;
-    internal static long OldSize(string cache) {
+    internal static long OldSize(string cache) { return Old(cache).Sum(f => Files.Size(f)); }
+    internal static void DeleteOld(string cache) {
+        foreach (string folder in Old(cache)) Files.RemoveTree(folder);
         string old = Path.Combine(cache,OldFolder);
-        return Directory.Exists(old) ? Files.Size(old) : 0;
+        if (Directory.Exists(old) && !Directory.EnumerateFileSystemEntries(old).Any()) Directory.Delete(old);
     }
-    internal static void DeleteOld(string cache) { Files.RemoveTree(Path.Combine(cache,OldFolder)); }
 }
 
 internal static class Relocation {
