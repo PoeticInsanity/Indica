@@ -10,7 +10,7 @@ fn on_by(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
-fn on() -> bool {
+pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
         let on = on_by(std::env::var("COROQ_REFLEX_MIN_QUEUE").ok().as_deref());

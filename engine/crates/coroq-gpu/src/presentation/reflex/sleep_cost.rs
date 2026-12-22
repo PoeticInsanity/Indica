@@ -17,18 +17,23 @@ const SPARE_US: u64 = 500;
 const BLOCKED_US: u64 = 1_000;
 const SMOOTHED: u64 = 16;
 
-pub(super) fn on_by(value: Option<&str>) -> bool {
-    value.is_none_or(|v| v.trim() != "0")
+fn on_by(value: Option<&str>, every_list: bool) -> bool {
+    match value.map(str::trim) {
+        Some("0") => false,
+        Some("1") => true,
+        _ => every_list,
+    }
 }
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        let on = on_by(std::env::var("COROQ_REFLEX_SLEEP_COST").ok().as_deref());
+        let on = on_by(std::env::var("COROQ_REFLEX_SLEEP_COST").ok().as_deref(), super::min_queue::on());
         tracing::info!(
             on,
             "Reflex: whether the low latency mode also pauses for a while where the driver's sleep leaves the card \
-             without work for a tenth of the time (COROQ_REFLEX_SLEEP_COST, =0 off)"
+             without work for a tenth of the time (COROQ_REFLEX_SLEEP_COST: 1 on, 0 off; unset, on with \
+             COROQ_REFLEX_MIN_QUEUE=1 alone)"
         );
         on
     })
@@ -179,9 +184,16 @@ mod tests {
     }
 
     #[test]
-    fn only_0_goes_back() {
-        for (value, on) in [(None, true), (Some(""), true), (Some("1"), true), (Some(" 0 "), false)] {
-            assert_eq!(on_by(value), on, "{value:?}");
+    fn it_rests_only_beside_a_sleep_that_counts_every_list_unless_told() {
+        for (value, every_list, on) in [
+            (None, false, false),
+            (None, true, true),
+            (Some(""), false, false),
+            (Some(""), true, true),
+            (Some(" 1 "), false, true),
+            (Some(" 0 "), true, false),
+        ] {
+            assert_eq!(on_by(value, every_list), on, "{value:?}, every list {every_list}");
         }
     }
 

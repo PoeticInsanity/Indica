@@ -64,6 +64,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_REFLEX_MIN_QUEUE=1`, off by default, asks NVIDIA's driver to time its sleep on every
   part of a picture sent to the card, not on the first alone. The card then keeps working in the middle of a picture. For
   tests: it may become the default once it is measured in the game.
+- **Engine and performance:** With `COROQ_REFLEX_MIN_QUEUE=1` or `COROQ_REFLEX_SLEEP_COST=1`, the low latency mode pauses
+  for a while where the driver's sleep leaves the graphics card without work for a tenth of the time or more. It is there
+  for a driver that does not follow the first setting: the frame rate goes up, and a picture can take 6 to 30 ms more to
+  reach the screen. The mode stays while frames are generated, under a frame rate limit that holds, and where its sleep
+  is too short to be the cause (`COROQ_REFLEX_SLEEP_COST=0`: never).
 
 ### Changed
 
@@ -96,12 +101,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** `COROQ_QUEUE_WAIT_GPU=1`, off by default: a wait of one of the game's queues for another is
   given to the graphics card even behind the small marks of progress the game writes all along a frame, about fifty of
   them. Before, a single one was enough to keep the wait on the processor.
-- **Upscaling and frame generation:** With Reflex, the low latency mode pauses for a while where the driver's sleep
-  leaves the graphics card without work for a tenth of the time or more. The driver starts each update so that the first
-  work of a picture reaches the card just in time; in the city, the rest comes later and the card ran dry in every
-  picture. The frame rate goes up, and a picture can take 6 to 30 ms more to reach the screen. The mode stays while
-  frames are generated, under a frame rate limit that holds, and where its sleep is too short to be the cause
-  (`COROQ_REFLEX_SLEEP_COST=0`: the pauses of 1.3.0 only).
 - **Engine and performance:** With 256 command lists before the graphics card, a call of the game waits once, after all its
   lists and without keeping the other threads from sending theirs (`COROQ_SEND_WAIT_LAST=0`: after each part of the call,
   the others kept out). This matters only when the game uses its second queue, for work done beside the drawing; by
