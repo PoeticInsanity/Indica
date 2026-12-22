@@ -294,7 +294,7 @@ internal sealed partial class Shell {
         words.Children.Add(head);
         if (!String.IsNullOrEmpty(body)) {
             var more = Words(body,13,18,null,400,true); more.SetResourceReference(TextBlock.ForegroundProperty,"Muted"); more.Margin = new Thickness(0,2,0,0); more.TextTrimming = TextTrimming.WordEllipsis;
-            more.MaxHeight = kind == "error" || kind == "update" ? 126 : 54;
+            more.MaxHeight = kind == "error" || kind == "update" ? 126 : 90;
             words.Children.Add(more);
         }
         if (content != null) { content.Margin = new Thickness(0,4,0,0); words.Children.Add(content); }

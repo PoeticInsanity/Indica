@@ -233,9 +233,7 @@ internal sealed partial class Shell {
     }
     string CrashText(Crash crash) {
         var text = new StringBuilder();
-        text.Append("Coroq ").Append(Product.Version);
-        if (crash.Engine != null) text.Append(" · ").Append(crash.Engine); else text.Append(" · ").Append(T("engineShort",EngineVersion));
-        if (crash.Game != null) text.Append(" · ").Append(ConsoleName(crash.Game.console));
+        text.Append(locale.Listed("Coroq " + Product.Version,crash.Engine ?? T("engineShort",EngineVersion),crash.Game != null ? ConsoleName(crash.Game.console) : null));
         text.Append('\n').Append(T("crashCopyLine",Duration(crash.Duration.TotalSeconds),Lowered(T(crash.ReasonKey,crash.Status))));
         text.Append('\n').Append(T("crashCopyCode",crash.Status));
         if (crash.NoteKey != null) text.Append('\n').Append(T(crash.NoteKey));

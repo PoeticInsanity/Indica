@@ -526,11 +526,11 @@ internal sealed partial class Shell : Window {
                     var words = File.ReadAllText(note).Split(new[]{' ','\t','\r','\n'},StringSplitOptions.RemoveEmptyEntries);
                     if (words.Length > 0 && System.Text.RegularExpressions.Regex.IsMatch(words[0],"^[0-9a-f]{7,40}$")) {
                         string commit = words[0].Substring(0,Math.Min(8,words[0].Length));
-                        return words.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(words[1],"^kv[0-9]+[a-z]?$") ? words[1] + " · " + commit : commit;
+                        return words.Length > 1 && System.Text.RegularExpressions.Regex.IsMatch(words[1],"^kv[0-9]+[a-z]?$") ? words[1] + ", " + commit : commit;
                     }
                 }
             } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
-            if (!String.IsNullOrEmpty(build.revision)) return (String.IsNullOrEmpty(build.name) ? "" : build.name + " · ") + build.revision.Substring(0,Math.Min(8,build.revision.Length));
+            if (!String.IsNullOrEmpty(build.revision)) return (String.IsNullOrEmpty(build.name) ? "" : build.name + ", ") + build.revision.Substring(0,Math.Min(8,build.revision.Length));
             string version = BuildId == "unknown" ? ProgramVersion(EnginePath) : null;
             return String.IsNullOrEmpty(version) ? BuildText(BuildId) : version;
         }
@@ -652,7 +652,7 @@ internal sealed partial class Shell : Window {
         var parts = new List<string>();
         if (g.shaders == "ready" && g.prepMissing > 0) parts.Add(T("prepWaitingWorld",Grouped(g.prepMissing)));
         if (g.shaders == "ready" && g.prepFailed > 0) parts.Add(T("prepFailedLine",Grouped(g.prepFailed)));
-        return parts.Count == 0 ? null : String.Join("  ·  ",parts);
+        return parts.Count == 0 ? null : String.Join("\n",parts);
     }
     string ShaderLabel(string state) {
         return T(state == "ready" ? "shadersReady" : state == "needed" ? "warmupNeeded" : "neverWarmed");
