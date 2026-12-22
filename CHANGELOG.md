@@ -44,6 +44,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** With ray tracing off, the log gave errors in the first second of the city, about memory of the game
   read where only the graphics card holds it. The picture never depended on it: some came from the check that a page can
   be read, the others from the copies made for programs that read memory by address. Neither is an error any more.
+- **AMD:** With ray tracing, a shape whose numbers are still loading is built as a single point instead of as corners that
+  are not numbers. Those switch its triangles off, and the update that follows, with the numbers there, would switch them
+  on again, which Direct3D 12 does not allow: Radeon RX 6000 cards have been lost there. The shape is invisible either
+  way (`COROQ_RT_BROKEN_POINTS=0`: the numbers as they are; `1`: on any card).
 
 ## [1.3.1] - 2026-12-22
 

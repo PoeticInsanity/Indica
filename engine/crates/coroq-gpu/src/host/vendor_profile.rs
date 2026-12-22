@@ -90,6 +90,7 @@ pub(crate) enum Lever {
     RtOrderPositionCopies,
     RtStagePostBuild,
     RtFullTlas,
+    RtBrokenPoints,
     MeshConservative,
 }
 
@@ -153,7 +154,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 41] = [
+pub(crate) const TABLE: [Row; 42] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -194,6 +195,7 @@ pub(crate) const TABLE: [Row; 41] = [
     by_chip(Lever::RtOrderPositionCopies, "COROQ_RT_ORDER_POSITION_COPIES", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     by_chip(Lever::RtStagePostBuild, "COROQ_RT_STAGE_POST_BUILD", [Off, Off, Off, Off], &[(Chip::Rdna2, On)]),
     row(Lever::RtFullTlas, "COROQ_RT_FULL_TLAS", [On, Off, Off, Off]),
+    row(Lever::RtBrokenPoints, "COROQ_RT_BROKEN_POINTS", [On, Off, Off, Off]),
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
 ];
 

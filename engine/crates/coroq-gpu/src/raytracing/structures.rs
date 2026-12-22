@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+mod broken_shapes;
 mod build_overlap;
 mod compaction;
 pub(super) mod fast_read;
@@ -3501,9 +3502,10 @@ fn record_builds(
             ready.positions.bind(l);
         }
         let mut positions = LastDecode::default();
+        let broken = broken_shapes::Written::now(safe) as u32;
         for job in &mut jobs {
             for &(g, (source, bias), vertices, stride) in &job.positions {
-                let constants = [vertices, stride, bias as u32, u32::from(safe)];
+                let constants = [vertices, stride, bias as u32, broken];
                 let gpu = positions.output(source, constants, base + at, || {
                     unsafe {
                         l.list.SetComputeRoot32BitConstants(0, 4, constants.as_ptr().cast(), 0);
@@ -4525,7 +4527,7 @@ fn dequantise_vertex(header: &[u32; 8], d0: u32, d1: u32) -> [f64; 3] {
 }
 
 const POSITIONS: &str = r"
-cbuffer C : register(b0) { uint vertices; uint stride; uint bias; uint check; };
+cbuffer C : register(b0) { uint vertices; uint stride; uint bias; uint broken; };
 ByteAddressBuffer vb : register(t0);
 RWByteAddressBuffer outb : register(u0);
 [numthreads(64, 1, 1)]
@@ -4541,8 +4543,9 @@ void main(uint3 id : SV_DispatchThreadID) {
     float3 o = head.w == 0u ? p.zyx : (head.w == 1u ? p.yzx : p);
     uint3 bits = asuint(o);
     uint3 size = bits & 0x7FFFFFFFu;
-    if (check != 0u && (size.x > 0x501502F9u || size.y > 0x501502F9u || size.z > 0x501502F9u)) {
-        bits = uint3(0x7FC00000u, 0x7FC00000u, 0x7FC00000u);
+    if (broken != 0u && (size.x > 0x501502F9u || size.y > 0x501502F9u || size.z > 0x501502F9u)) {
+        uint written = broken == 2u ? 0u : 0x7FC00000u;
+        bits = uint3(written, written, written);
     }
     outb.Store3(12u * v, bits);
 }
