@@ -25,6 +25,7 @@ internal sealed partial class Shell {
         need(whole.Asked == null && one.Asked.SequenceEqual(new[]{ 2 }) && two.Asked.SequenceEqual(new[]{ 1, 2 }) && FlownRun("odd","x",50).Asked == null,"the zones asked for");
         need(shell.SetupWords(whole) == "TAA ×2" && shell.SetupWords(one) == names[1] + ", TAA ×2" && shell.SetupWords(two) == en.T("perfZones",2) + ", TAA ×2","named in the row: " + shell.SetupWords(one));
         need(shell.SettingWords(whole,"zones") == en.T("perfZones",shell.RouteFor(whole).Zones.Length) && shell.SettingWords(one,"zones") == names[1],"named in Compare");
+        need(shell.SettingWords(one,"gpu_driver") == "621.14","the driver's own number: " + shell.SettingWords(one,"gpu_driver"));
 
         var result = new Benchmark.Result { Overall = new Benchmark.Stats { Samples = 900, Fps = 44, P50 = 22, P99 = 40, Low1 = 30 } };
         for (int n = 1; n <= 5; n++) { result.Zones.Add(n == 2 ? result.Overall : null); result.Series.Add(n == 2 ? new double[]{ 21, 24, 22 } : null); }

@@ -143,6 +143,8 @@ internal static class BenchHistory {
         if (doc == null || !object.Equals(doc.ContainsKey("format") ? doc["format"] : null,"coroq-virage-results")) return null;
         var r = new BenchRecord { Folder = folder, Status = doc.ContainsKey("status") ? doc["status"] as string : null, Launcher = doc.ContainsKey("launcher") ? doc["launcher"] as string : null };
         r.Settings = doc.ContainsKey("settings") ? doc["settings"] as Dictionary<string,object> : null;
+        int factor;
+        if (Int32.TryParse((r.Setting("frame_generation") ?? "").TrimEnd('x'),NumberStyles.None,CultureInfo.InvariantCulture,out factor)) r.Settings["frame_multiplier"] = factor;
         r.Warm = doc.ContainsKey("warmup_pass") && doc["warmup_pass"] is bool && (bool)doc["warmup_pass"];
         r.Quiet = doc.ContainsKey("quiet") && doc["quiet"] is bool ? (bool?)(bool)doc["quiet"] : null;
         var failure = doc.ContainsKey("failure") ? doc["failure"] as Dictionary<string,object> : null;

@@ -209,7 +209,7 @@ internal sealed partial class Shell {
         if (r.Setting("save") != null && r.Setting("save") != "bundled") pair(T("benchSet_save"),SettingWords(r,"save"));
         if (r.Duration.HasValue && r.Complete) pair(T("benchDurationHead"),Length(r.Duration.Value));
         pair(T("benchVersion"),r.Version == null ? null : r.Version + (r.Setting("engine") == null ? "" : Comma + SettingWords(r,"engine")));
-        pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (r.Setting("gpu_driver") == null ? "" : Comma + r.Setting("gpu_driver")));
+        pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (DriverOf(r) == null ? "" : Comma + DriverOf(r)));
         var e = result != null && result.Environment != null ? result.Environment : r.Environment;
         if (e != null && e.CoreMedian.HasValue) pair(T("perfClock"),(e.CoreMedian.Value / 1000.0).ToString("0.00",locale.Culture) + " GHz");
         var m = result == null ? null : result.Metrics;
@@ -226,7 +226,7 @@ internal sealed partial class Shell {
         return RouteLabel(route,Math.Max(0,at)) + (route.Builtin && r.Asked == null ? "" : Comma + ZonesWords(r));
     }
     string SummaryHead(BenchRecord r) {
-        string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = r.Setting("gpu_driver");
+        string setup = SetupWords(r,SetupVaries), engine = r.Setting("engine"), driver = DriverOf(r);
         return "Coroq" + (r.Version == null ? "" : " " + r.Version) + (engine == null || engine == r.Version ? "" : " (" + SettingWords(r,"engine") + ")") + (setup.Length > 0 ? Comma + setup : "")
             + (driver == null ? "" : Comma + T("benchSet_gpu_driver") + " " + driver) + (r.Warm ? Comma + T("benchWarm") : "");
     }

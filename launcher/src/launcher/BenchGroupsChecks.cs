@@ -50,6 +50,11 @@ internal static class BenchGroupsChecks {
         var swept = tried.Single(g => g.First.Sweep == "reflex");
         need(tried.Count == 2 && tried.All(g => g.Kind == BenchGroup.Sort.Sweep) && swept.Runs.Select(r => r.Round).SequenceEqual(new[]{ 1, 2, 10, 12 }) && swept.Runs.All(r => r.Rounds == 4),
             "the command line's sweep and matrix: their runs listed, in order");
+        string factors = Path.Combine(root,"factors");
+        foreach (int k in new[]{ 2, 3 }) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(factors,"20261221-14000" + k)).FullName,"results.json"),
+            result(50 + k).Replace("\"reflex\":\"on\"","\"frame_generation\":\"3x\",\"frame_multiplier\":" + k));
+        var made = BenchGroups.Of(BenchHistory.Load(factors));
+        need(made.Count == 1 && made[0].Kind == BenchGroup.Sort.Same && made[0].Runs.All(r => r.Setting("frame_multiplier") == "3"),"×3 is ×3, whatever the panel's own multiplier says");
         need(tried.Single(g => g.First.Sweep == "").Runs.Count == 1 && BlindVotes.Id(swept.First.Folder) == "20261221-140000-sweep/step-1","a matrix names no setting; a step has a name of its own");
         Console.WriteLine("benchGroups: identical settings of one day and version together, mean and spread, steady or not; series, compared settings and sweeps apart");
     }

@@ -266,7 +266,7 @@ internal static class Checks {
         need(Shell.BenchFgWords("2x","2","fsr") == "FSR ×2","FSR ×2: " + Shell.BenchFgWords("2x","2","fsr"));
         need(Shell.BenchFgWords("2x","2","dlss") == "DLSS ×2","DLSS ×2");
         need(Shell.BenchFgWords("3x",null,"dlss") == "DLSS ×3","DLSS ×3 without a multiplier");
-        need(Shell.BenchFgWords("2x","2",null) == "×2","a run that names no generator");
+        need(Shell.BenchFgWords("2x","2",null) == "×2" && Shell.BenchFgWords("dynamic","2",null) == "dyn","a run that names no generator");
         Func<string,string,Dictionary<string,object>> caps = (running,choice) => new Dictionary<string,object> { {"format","coroq-capabilities"},
             {"frame_generation",new Dictionary<string,object> { {"engine_choice",choice},
                 {"running",running == null ? null : new Dictionary<string,object> { {"generator",running}, {"multiplier","2x"}, {"dynamic",false} }} }} };

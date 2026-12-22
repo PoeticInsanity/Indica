@@ -42,7 +42,7 @@ internal sealed partial class Shell {
         return name.Length > 0 ? name : gpu;
     }
     internal static string BenchFgWords(string fg,string multiplier,string generator) {
-        string amount = multiplier != null ? "×" + multiplier : fg == "dynamic" ? "dyn" : "×" + fg.TrimEnd('x');
+        string amount = fg == "dynamic" ? "dyn" : "×" + (multiplier ?? fg.TrimEnd('x'));
         return (generator == "dlss" || generator == "fsr" || generator == "xess" ? GameMenu.Choice(generator,"en") + " " : "") + amount;
     }
     string UpscalerWords(BenchRecord r) {
@@ -64,6 +64,10 @@ internal sealed partial class Shell {
         var route = RouteFor(r);
         var asked = r.Asked ?? Enumerable.Range(1,route.Zones.Length).ToArray();
         return asked.Length == 1 ? ZoneName(route,asked[0]) : T("perfZones",asked.Length);
+    }
+    static string DriverOf(BenchRecord r) {
+        string gpu = r.Setting("gpu");
+        return Requirements.DriverVersion(new Gpu { driver = r.Setting("gpu_driver"), vendor = gpu != null && gpu.StartsWith("NVIDIA ",StringComparison.Ordinal) ? 0x10de : 0 });
     }
     static string SizeOf(string resolution) { return resolution == null ? null : resolution.Replace("x"," × "); }
 
@@ -105,6 +109,7 @@ internal sealed partial class Shell {
             case "reflex": return value == "off" || value == "on" ? T(value) : GameMenu.Choice(value,locale.Code);
             case "pure": case "warmup_pass": return T(value == "True" || value == "true" ? "benchYes" : "benchNo");
             case "engine": return value.Length > 8 ? value.Substring(0,8) : value;
+            case "gpu_driver": return DriverOf(r);
             case "save_sha256": return value.Length > 12 ? value.Substring(0,12) : value;
             case "save": return T("benchSaveChoice_" + (value == "own" || value == "imported" ? value : "bundled"));
             case "frame_rate_cap": return value == "0" ? T("perfUnlimited") : value == "30" ? T("benchCapTitle") : T("perfFps",value);
