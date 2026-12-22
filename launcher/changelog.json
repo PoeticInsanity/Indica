@@ -15,10 +15,10 @@
      "items": [
       "DLSS 5 (experimental, RTX 50 cards) loads during the loading screen when there is room, instead of stopping the picture once you are playing.",
       "Textures refused when memory runs short come back by themselves, sharp.",
-      "Sound goes back by itself to the output you chose, as soon as that output accepts it.",
+      "Sound goes back by itself to the output you chose, once that output accepts it.",
       "Two new choices for the picture: texture sharpness, which you can change while you play, and full-resolution reflections.",
       "Several causes of crashes are corrected, mostly when the game changes content.",
-      "From the next version on, an update downloads only the files that changed."
+      "From the next version on, an update usually downloads only the files that changed."
      ]
     },
     "fr": {
@@ -26,10 +26,10 @@
      "items": [
       "DLSS 5 (expérimental, cartes RTX 50) se charge pendant l’écran de chargement quand il y a de la place, au lieu d’arrêter l’image une fois en jeu.",
       "Les textures refusées faute de mémoire reviennent d’elles-mêmes, nettes.",
-      "Le son revient de lui-même à la sortie choisie, dès qu’elle l’accepte.",
+      "Le son revient de lui-même à la sortie choisie, une fois qu’elle l’accepte.",
       "Deux nouveaux choix pour l’image : la netteté des textures, modifiable en jeu, et les reflets en pleine résolution.",
       "Plusieurs causes de plantage sont corrigées, surtout quand le jeu change de contenu.",
-      "À partir de la prochaine version, une mise à jour ne télécharge que les fichiers qui changent."
+      "À partir de la prochaine version, une mise à jour ne télécharge en général que les fichiers qui changent."
      ]
     },
     "es": {
@@ -37,10 +37,10 @@
      "items": [
       "DLSS 5 (experimental, tarjetas RTX 50) se carga durante la pantalla de carga cuando hay sitio, en vez de detener la imagen ya en la partida.",
       "Las texturas rechazadas por falta de memoria vuelven solas, nítidas.",
-      "El sonido vuelve solo a la salida elegida en cuanto esta lo acepta.",
+      "El sonido vuelve solo a la salida elegida cuando esta lo acepta.",
       "Dos opciones nuevas para la imagen: la nitidez de las texturas, que se cambia mientras juegas, y los reflejos a resolución completa.",
       "Se corrigen varias causas de cierres, sobre todo cuando el juego cambia de contenido.",
-      "A partir de la próxima versión, una actualización solo descarga los archivos que cambian."
+      "A partir de la próxima versión, una actualización suele descargar solo los archivos que cambian."
      ]
     },
     "de": {
@@ -48,10 +48,10 @@
      "items": [
       "DLSS 5 (experimentell, RTX-50-Karten) lädt bei genug Platz schon während des Ladebildschirms, statt das Bild mitten im Spiel anzuhalten.",
       "Texturen, für die der Speicher nicht reichte, kommen von selbst scharf zurück.",
-      "Der Ton kehrt von selbst zur gewählten Ausgabe zurück, sobald sie ihn annimmt.",
+      "Der Ton kehrt von selbst zur gewählten Ausgabe zurück, wenn sie ihn annimmt.",
       "Zwei neue Bildoptionen: die Texturschärfe, im laufenden Spiel änderbar, und Spiegelungen in voller Auflösung.",
       "Mehrere Absturzursachen sind behoben, vor allem beim Wechsel von Spielinhalten.",
-      "Ab der nächsten Version lädt ein Update nur noch die geänderten Dateien herunter."
+      "Ab der nächsten Version lädt ein Update in der Regel nur noch die geänderten Dateien herunter."
      ]
     },
     "it": {
@@ -59,10 +59,10 @@
      "items": [
       "DLSS 5 (sperimentale, schede RTX 50) si carica durante la schermata di caricamento quando c’è spazio, invece di fermare l’immagine mentre giochi.",
       "Le texture rifiutate per mancanza di memoria tornano da sole, nitide.",
-      "L’audio torna da solo all’uscita scelta, appena questa lo accetta.",
+      "L’audio torna da solo all’uscita scelta, quando questa lo accetta.",
       "Due nuove scelte per l’immagine: la nitidezza delle texture, che si cambia mentre giochi, e i riflessi a piena risoluzione.",
       "Corrette varie cause di chiusura, soprattutto quando il gioco cambia contenuti.",
-      "Dalla prossima versione, un aggiornamento scarica solo i file che cambiano."
+      "Dalla prossima versione, un aggiornamento scarica di solito solo i file che cambiano."
      ]
     },
     "pt-BR": {
@@ -70,10 +70,10 @@
      "items": [
       "O DLSS 5 (experimental, placas RTX 50) carrega durante a tela de carregamento quando há espaço, em vez de parar a imagem já no jogo.",
       "As texturas recusadas por falta de memória voltam sozinhas, nítidas.",
-      "O som volta sozinho para a saída escolhida, assim que ela o aceita.",
+      "O som volta sozinho para a saída escolhida quando ela o aceita.",
       "Duas novas opções de imagem: a nitidez das texturas, ajustável durante o jogo, e os reflexos em resolução total.",
       "Várias causas de fechamento foram corrigidas, principalmente quando o jogo troca de conteúdo.",
-      "A partir da próxima versão, uma atualização baixa apenas os arquivos que mudam."
+      "A partir da próxima versão, uma atualização geralmente baixa apenas os arquivos que mudam."
      ]
     },
     "ru": {
@@ -81,10 +81,10 @@
      "items": [
       "DLSS 5 (экспериментально, карты RTX 50) загружается на экране загрузки, когда есть место, а не останавливает изображение уже в игре.",
       "Текстуры, которым не хватило памяти, возвращаются сами и в полной чёткости.",
-      "Звук сам возвращается на выбранное устройство вывода, как только оно его принимает.",
+      "Звук сам возвращается на выбранное устройство вывода, когда оно его принимает.",
       "Две новые настройки изображения: чёткость текстур, которую можно менять прямо во время игры, и отражения в полном разрешении.",
       "Исправлено несколько причин вылетов, в основном при смене содержимого игры.",
-      "Начиная со следующей версии обновление скачивает только изменившиеся файлы."
+      "Начиная со следующей версии обновление обычно скачивает только изменившиеся файлы."
      ]
     },
     "pl": {
@@ -92,10 +92,10 @@
      "items": [
       "DLSS 5 (eksperymentalne, karty RTX 50) ładuje się na ekranie wczytywania, gdy jest miejsce, zamiast zatrzymywać obraz już w trakcie gry.",
       "Tekstury odrzucone z braku pamięci wracają same i są ostre.",
-      "Dźwięk sam wraca na wybrane wyjście, gdy tylko ono go przyjmie.",
+      "Dźwięk sam wraca na wybrane wyjście, gdy ono go przyjmie.",
       "Dwie nowe opcje obrazu: ostrość tekstur, zmieniana w trakcie gry, i odbicia w pełnej rozdzielczości.",
       "Usunięto kilka przyczyn awarii, głównie przy zmianie zawartości gry.",
-      "Od następnej wersji aktualizacja pobiera tylko zmienione pliki."
+      "Od następnej wersji aktualizacja zwykle pobiera tylko zmienione pliki."
      ]
     },
     "zh-CN": {
@@ -103,10 +103,10 @@
      "items": [
       "DLSS 5（实验性，RTX 50 显卡）在空间足够时于加载画面中加载，而不是在游戏过程中让画面停顿。",
       "因内存不足而未能加载的纹理会自动恢复清晰。",
-      "只要所选的输出设备重新接受声音，声音就会自动回到该设备。",
+      "所选的输出设备重新接受声音后，声音会自动回到该设备。",
       "两项新的画面选项：可在游戏中调整的纹理清晰度，以及全分辨率反射。",
       "修复了多种导致游戏崩溃的问题，主要出现在游戏切换内容时。",
-      "从下一个版本起，更新只下载发生变化的文件。"
+      "从下一个版本起，更新通常只下载发生变化的文件。"
      ]
     }
    },
@@ -115,14 +115,14 @@
      "new": [
       "Texture sharpness, a new setting in F10 and in the launcher, applies while you play: Sharp, Soft for less shimmering on fine patterns, or Off.",
       "Full-resolution reflections, with ray tracing and Series X as the console: sharper, at a lower frame rate. They are off by default, and apply the next time the game starts.",
-      "From the next version on, an update downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.",
+      "From the next version on, an update usually downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.",
       "F10 says which sound output plays when it is not the one you chose, and why.",
       "After a crash in the NVIDIA driver with frame generation off, the launcher says what helps: updating the driver and, if it happens again, turning on Developer Mode in Windows. A button opens the right page."
      ],
      "improved": [
       "DLSS 5 (experimental, RTX 50 cards) loads in the background, during the loading screen when there is room for it. Before, the picture stopped for 0.1 to 0.3 seconds each time. With DLSS upscaling or DLSS frame generation, that still happens when you change the DLSS 5 working size while playing.",
       "DLSS 5 on Auto keeps its other sizes ready when there is room, so going from one to another is immediate.",
-      "When the output you chose refuses the game's sound, the game asks again by itself and goes back to it as soon as it accepts.",
+      "When the output you chose refuses the game's sound, the game asks again by itself and goes back to it once it accepts.",
       "Nearly full graphics card: an emptied block of textures is reused, and objects that go to the PC's memory take small blocks. Making a large block held the game for 20 to 110 ms each time.",
       "PCs with more than 24 GB of memory: when Windows runs short of it, the textures kept in reserve go first, so DLSS 5 pauses less often.",
       "While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.",
@@ -130,24 +130,25 @@
       "In a small window or at a large display scale, the launcher shows whole words, and the list of settings has more room.",
       "In the launcher, pages, tabs and settings glide into one another. On a game's page, its picture, its cover and the Play button follow.",
       "When DLSS, FSR, XeSS or frame generation is not available, F10 and the launcher say why in your language.",
-      "Keys files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace."
+      "What the frame rate limit counts, displayed or rendered frames, is chosen right under the limit again, in the quick settings too. It only showed in Graphics, with frame generation on.",
+      "Key files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace."
      ],
      "fixed": [
-      "A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again as soon as there is room.",
+      "A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again once there is room.",
       "The game could close when it looked for the ground under a character, for example during a teleport.",
       "The game could close when it changed content while part of its navigation data was still in use.",
       "After a change of game mode, content loaded again could lack some of its files.",
-      "Some crashes closed the game without leaving a report. They now leave one.",
+      "Some crashes left a report of a few lines only, which said little about their cause. They now leave a full one.",
       "The camera could stop following the mouse, until the game was restarted, after an overlay opened and closed in less than a second.",
-      "The mouse movement made during a hitch was lost, and the view did not turn. It now turns as soon as the picture resumes.",
+      "The mouse movement made during a short hitch was lost, and the view did not turn. For hitches of up to a quarter of a second, it now turns as soon as the picture resumes.",
       "Screens wider than 16:9: the choices that open beside an object, such as a fridge or a shop counter, could be out of place or cut off.",
       "Held all the way down, L2 and R2 of a DualSense or a DualShock 4 could stop just short of the full value.",
-      "A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it before it ends.",
+      "A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it longer before it ends.",
       "An old save folder put back beside the save in use was deleted at the next start. It is now kept aside, whole.",
       "With DLSS Ray Reconstruction, reflections on water could shimmer at night.",
-      "With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. All of them now have it.",
+      "With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. They now have it too.",
       "With DLSS 5 on, Restart the game in F10 brought it back without DLSS 5.",
-      "On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now waits longer each time before it comes back.",
+      "On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now comes back only once there is room for it to stay.",
       "Windows can report a video memory budget of zero for a moment. The game then took the card for full.",
       "Going through the sound outputs in F10 with the arrows left the sound on the first of them.",
       "In Chinese, the name of a sound output could show a question mark in place of a character.",
@@ -165,14 +166,14 @@
      "new": [
       "La netteté des textures se change en jouant, dans F10 et dans le lanceur : Nette, Douce pour moins de scintillement sur les motifs fins, ou Désactivé.",
       "Des reflets en pleine résolution, avec le lancer de rayons et la console Series X : plus nets, mais avec moins d’images par seconde. Désactivés par défaut, ils s’appliquent au prochain lancement du jeu.",
-      "À partir de la prochaine version, une mise à jour ne télécharge que les fichiers qui changent. De la 1.2.9 à la 1.3.0, cela aurait fait 26 Mo au lieu de 445.",
+      "À partir de la prochaine version, une mise à jour ne télécharge en général que les fichiers qui changent. De la 1.2.9 à la 1.3.0, cela aurait fait 26 Mo au lieu de 445.",
       "F10 dit quelle sortie audio joue quand ce n’est pas celle que vous avez choisie, et pourquoi.",
       "Après un plantage dans le pilote NVIDIA sans génération d’images, le lanceur dit quoi faire : mettre le pilote à jour puis, si cela se reproduit, activer le Mode développeur de Windows. Un bouton ouvre la bonne page."
      ],
      "improved": [
       "DLSS 5 (expérimental, cartes RTX 50) se charge en arrière-plan, pendant l’écran de chargement quand il y a de la place. Avant, l’image s’arrêtait 0,1 à 0,3 seconde à chaque fois. Avec la mise à l’échelle DLSS ou la génération d’images DLSS, cela arrive encore quand vous changez la taille de travail de DLSS 5 en jeu.",
       "DLSS 5 sur Auto garde ses autres tailles prêtes quand il y a de la place : passer de l’une à l’autre est immédiat.",
-      "Quand la sortie choisie refuse le son du jeu, le jeu réessaie de lui-même et y revient dès qu’elle l’accepte.",
+      "Quand la sortie choisie refuse le son du jeu, le jeu réessaie de lui-même et y revient une fois qu’elle l’accepte.",
       "Carte graphique presque pleine : un bloc de textures vidé ressert, et les objets envoyés dans la mémoire du PC prennent de petits blocs. Faire un grand bloc retenait le jeu 20 à 110 ms à chaque fois.",
       "PC avec plus de 24 Go de mémoire : quand Windows en manque, les textures gardées en réserve partent en premier, et DLSS 5 se met moins souvent en pause.",
       "Tant qu’aucune manette autre que celles de Xbox et de PlayStation n’est branchée, le moteur en cherche une 62 fois par seconde au lieu de 1 000.",
@@ -180,24 +181,25 @@
       "Dans une petite fenêtre ou avec une grande échelle d’affichage, le lanceur garde les mots entiers et la liste des paramètres a plus de place.",
       "Dans le lanceur, les pages, les onglets et les paramètres s’enchaînent en douceur. Sur la page d’un jeu, l’image, la jaquette et le bouton Jouer suivent le mouvement.",
       "Quand DLSS, FSR, XeSS ou la génération d’images n’est pas disponible, F10 et le lanceur disent pourquoi dans votre langue.",
+      "Ce que compte la limite d’images par seconde, images affichées ou images rendues, se choisit de nouveau juste sous la limite, dans les paramètres rapides aussi. Ce choix n’apparaissait que dans Graphismes, avec la génération d’images.",
       "Les fichiers de touches acceptent MB4, MB5 et Bksp pour Mouse4, Mouse5 et Backspace."
      ],
      "fixed": [
-      "Une texture refusée faute de mémoire restait noire ou floue jusqu’à ce que le jeu la recharge. Le moteur la redemande maintenant dès qu’il y a de la place.",
+      "Une texture refusée faute de mémoire restait noire ou floue jusqu’à ce que le jeu la recharge. Le moteur la redemande maintenant quand il y a de la place.",
       "Le jeu pouvait se fermer quand il cherchait le sol sous un personnage, par exemple pendant une téléportation.",
       "Le jeu pouvait se fermer quand il changeait de contenu alors qu’une partie de ses données de navigation servait encore.",
       "Après un changement de mode de jeu, il pouvait manquer des fichiers à un contenu chargé de nouveau.",
-      "Certains plantages fermaient le jeu sans laisser de rapport. Ils en laissent un maintenant.",
+      "Certains plantages ne laissaient qu’un rapport de quelques lignes, qui disait peu de leur cause. Ils en laissent maintenant un complet.",
       "Après un overlay ouvert et refermé en moins d’une seconde, la caméra pouvait ne plus suivre la souris tant que le jeu n’était pas relancé.",
-      "Le mouvement de souris fait pendant une saccade était perdu, et la vue ne tournait pas. Elle tourne désormais dès que l’image reprend.",
+      "Le mouvement de souris fait pendant une courte saccade était perdu, et la vue ne tournait pas. Pour une saccade d’un quart de seconde au plus, elle tourne désormais dès que l’image reprend.",
       "Sur un écran ultra-large, les choix qui s’ouvrent à côté d’un objet, comme un réfrigérateur ou un comptoir, pouvaient être décalés ou coupés.",
       "Enfoncées à fond, L2 et R2 d’une DualSense ou d’une DualShock 4 pouvaient s’arrêter juste avant le maximum.",
-      "Une sauvegarde faite pendant la fermeture du jeu, ou retenue longtemps par un antivirus, pouvait rester inachevée. Le jeu l’attend maintenant avant de se fermer.",
+      "Une sauvegarde faite pendant la fermeture du jeu, ou retenue longtemps par un antivirus, pouvait rester inachevée. Le jeu l’attend maintenant plus longtemps avant de se fermer.",
       "Un ancien dossier de sauvegarde remis à côté de la sauvegarde en cours était supprimé au lancement suivant. Il est maintenant gardé à part, entier.",
       "Avec DLSS Ray Reconstruction, les reflets sur l’eau pouvaient scintiller la nuit.",
-      "Avec DLSS Ray Reconstruction, beaucoup d’images n’avaient pas la distance de ce que montrent les reflets. Toutes l’ont maintenant.",
+      "Avec DLSS Ray Reconstruction, beaucoup d’images n’avaient pas la distance de ce que montrent les reflets. Elles l’ont maintenant, elles aussi.",
       "Avec DLSS 5 activé, « Relancer le jeu » dans F10 relançait le jeu sans DLSS 5.",
-      "Sur une carte qui n’a pas assez de mémoire pour lui, DLSS 5 était sans cesse chargé puis retiré, avec une saccade à chaque fois. Il attend maintenant de plus en plus longtemps avant de revenir.",
+      "Sur une carte qui n’a pas assez de mémoire pour lui, DLSS 5 était sans cesse chargé puis retiré, avec une saccade à chaque fois. Il ne revient maintenant que lorsqu’il a la place de rester.",
       "Windows peut annoncer pendant un instant un budget de mémoire vidéo nul. Le jeu croyait alors la carte pleine.",
       "Parcourir les sorties audio de F10 avec les flèches laissait le son sur la première.",
       "En chinois, le nom d’une sortie audio pouvait montrer un point d’interrogation à la place d’un caractère.",
@@ -215,14 +217,14 @@
      "new": [
       "La nitidez de las texturas se cambia mientras juegas, en F10 y en el lanzador: Nítida, Suave para que los motivos finos parpadeen menos, o Desactivado.",
       "Reflejos a resolución completa, con trazado de rayos y la consola Series X: más nítidos, a cambio de menos fotogramas por segundo. Vienen desactivados y se aplican en el próximo inicio del juego.",
-      "A partir de la próxima versión, una actualización solo descarga los archivos que cambian. De la 1.2.9 a la 1.3.0 habrían sido 26 MB en lugar de 445.",
+      "A partir de la próxima versión, una actualización suele descargar solo los archivos que cambian. De la 1.2.9 a la 1.3.0 habrían sido 26 MB en lugar de 445.",
       "F10 dice qué salida de audio suena cuando no es la que elegiste, y por qué.",
       "Si el juego falla en el controlador de NVIDIA con la generación de fotogramas desactivada, el lanzador dice qué hacer: actualizar el controlador y, si vuelve a ocurrir, activar el Modo de desarrollador de Windows. Un botón abre la página correspondiente."
      ],
      "improved": [
       "DLSS 5 (experimental, tarjetas RTX 50) se carga en segundo plano, durante la pantalla de carga cuando hay sitio. Antes, la imagen se detenía cada vez entre 0,1 y 0,3 segundos. Con el escalado DLSS o la generación de fotogramas DLSS, sigue ocurriendo si cambias el tamaño de trabajo de DLSS 5 mientras juegas.",
       "DLSS 5 en Auto tiene listos sus otros tamaños cuando hay sitio: pasar de uno a otro es inmediato.",
-      "Cuando la salida elegida rechaza el sonido del juego, el juego vuelve a intentarlo solo y regresa a ella en cuanto lo acepta.",
+      "Cuando la salida elegida rechaza el sonido del juego, el juego vuelve a intentarlo solo y regresa a ella cuando lo acepta.",
       "Tarjeta gráfica casi llena: un bloque de texturas vaciado se reutiliza, y los objetos que pasan a la memoria del PC ocupan bloques pequeños. Crear un bloque grande detenía el juego entre 20 y 110 ms cada vez.",
       "PC con más de 24 GB de memoria: cuando a Windows le falta, las texturas guardadas en reserva salen primero, y DLSS 5 se pausa menos a menudo.",
       "Mientras no hay conectado ningún mando que no sea de Xbox o PlayStation, el motor busca uno 62 veces por segundo en lugar de 1000.",
@@ -230,24 +232,25 @@
       "En una ventana pequeña o con una escala de pantalla elevada, el lanzador muestra las palabras enteras y la lista de ajustes tiene más sitio.",
       "En el lanzador, las páginas, las pestañas y los ajustes se suceden con fluidez. En la página de un juego, la imagen, la carátula y el botón Jugar acompañan el movimiento.",
       "Cuando DLSS, FSR, XeSS o la generación de fotogramas no está disponible, F10 y el lanzador dicen por qué en tu idioma.",
+      "Lo que cuenta el límite de fotogramas por segundo, los fotogramas mostrados o los renderizados, se elige de nuevo justo debajo del límite, también en los ajustes rápidos. Solo aparecía en Gráficos, con la generación de fotogramas.",
       "Los archivos de teclas aceptan MB4, MB5 y Bksp por Mouse4, Mouse5 y Backspace."
      ],
      "fixed": [
-      "Una textura rechazada por falta de memoria se quedaba negra o borrosa hasta que el juego volvía a cargarla. Ahora el motor la pide de nuevo en cuanto hay sitio.",
+      "Una textura rechazada por falta de memoria se quedaba negra o borrosa hasta que el juego volvía a cargarla. Ahora el motor la pide de nuevo cuando hay sitio.",
       "El juego podía cerrarse al buscar el suelo bajo un personaje, por ejemplo durante un teletransporte.",
       "El juego podía cerrarse al cambiar de contenido mientras una parte de sus datos de navegación seguía en uso.",
       "Después de cambiar de modo de juego, al contenido cargado de nuevo podían faltarle archivos.",
-      "Algunos fallos cerraban el juego sin dejar un informe. Ahora lo dejan.",
+      "Algunos fallos solo dejaban un informe de unas líneas, que decía poco de su causa. Ahora dejan uno completo.",
       "La cámara podía dejar de seguir al ratón, hasta reiniciar el juego, después de abrir y cerrar una superposición en menos de un segundo.",
-      "El movimiento del ratón hecho durante un tirón se perdía y la vista no giraba. Ahora gira en cuanto la imagen se reanuda.",
+      "El movimiento del ratón hecho durante un tirón corto se perdía y la vista no giraba. En los tirones de hasta un cuarto de segundo, ahora gira en cuanto la imagen se reanuda.",
       "Pantallas más anchas que 16:9: las opciones que se abren junto a un objeto, como una nevera o un mostrador, podían aparecer desplazadas o cortadas.",
       "Apretados a fondo, L2 y R2 de un DualSense o un DualShock 4 podían quedarse justo por debajo del máximo.",
-      "Una partida guardada mientras el juego se cerraba, o retenida mucho tiempo por un antivirus, podía quedar incompleta. Ahora el juego la espera antes de cerrarse.",
+      "Una partida guardada mientras el juego se cerraba, o retenida mucho tiempo por un antivirus, podía quedar incompleta. Ahora el juego la espera más tiempo antes de cerrarse.",
       "Una carpeta de guardado antigua, puesta de nuevo junto a la partida en uso, se eliminaba en el siguiente inicio. Ahora se conserva aparte, completa.",
       "Con DLSS Ray Reconstruction, los reflejos en el agua podían parpadear de noche.",
-      "Con DLSS Ray Reconstruction, a muchas imágenes les faltaba la distancia de lo que muestran los reflejos. Ahora la tienen todas.",
+      "Con DLSS Ray Reconstruction, a muchas imágenes les faltaba la distancia de lo que muestran los reflejos. Ahora también la tienen.",
       "Con DLSS 5 activado, «Reiniciar el juego» en F10 volvía a abrir el juego sin DLSS 5.",
-      "En una tarjeta sin memoria suficiente para él, DLSS 5 se cargaba y se quitaba una y otra vez, con un tirón cada vez. Ahora espera cada vez más antes de volver.",
+      "En una tarjeta sin memoria suficiente para él, DLSS 5 se cargaba y se quitaba una y otra vez, con un tirón cada vez. Ahora solo vuelve cuando hay sitio para que se quede.",
       "Windows puede indicar por un momento un presupuesto de memoria de vídeo de cero. El juego creía entonces que la tarjeta estaba llena.",
       "Recorrer las salidas de audio de F10 con las flechas dejaba el sonido en la primera.",
       "En chino, el nombre de una salida de audio podía mostrar un signo de interrogación en lugar de un carácter.",
@@ -265,14 +268,14 @@
      "new": [
       "Die Texturschärfe lässt sich in F10 und im Launcher im laufenden Spiel ändern: „Scharf“, „Weich“ für weniger Flimmern bei feinen Mustern oder „Aus“.",
       "Spiegelungen in voller Auflösung, mit Raytracing und der Konsole Series X: schärfer, aber mit weniger Bildern pro Sekunde. Sie sind standardmäßig aus und wirken ab dem nächsten Spielstart.",
-      "Ab der nächsten Version lädt ein Update nur noch die geänderten Dateien herunter. Von 1.2.9 auf 1.3.0 wären das 26 MB statt 445 gewesen.",
+      "Ab der nächsten Version lädt ein Update in der Regel nur noch die geänderten Dateien herunter. Von 1.2.9 auf 1.3.0 wären das 26 MB statt 445 gewesen.",
       "F10 zeigt, aus welcher Audioausgabe der Ton kommt, wenn es nicht die gewählte ist, und warum.",
       "Stürzt das Spiel bei ausgeschalteter Bildgenerierung im NVIDIA-Treiber ab, sagt der Launcher, was hilft: den Treiber aktualisieren und, wenn es wieder vorkommt, in Windows den Entwicklermodus einschalten. Eine Schaltfläche öffnet die passende Seite."
      ],
      "improved": [
       "DLSS 5 (experimentell, RTX-50-Karten) lädt im Hintergrund, bei genug Platz schon während des Ladebildschirms. Bisher blieb das Bild jedes Mal 0,1 bis 0,3 Sekunden stehen. Mit DLSS-Hochskalierung oder DLSS-Bildgenerierung passiert das weiterhin, wenn Sie die Arbeitsgröße von DLSS 5 im Spiel ändern.",
       "DLSS 5 auf „Auto“ hält bei genug Platz seine anderen Größen bereit: Der Wechsel geht sofort.",
-      "Lehnt die gewählte Ausgabe den Ton des Spiels ab, fragt das Spiel von selbst erneut an und kehrt zu ihr zurück, sobald sie ihn annimmt.",
+      "Lehnt die gewählte Ausgabe den Ton des Spiels ab, fragt das Spiel von selbst erneut an und kehrt zu ihr zurück, wenn sie ihn annimmt.",
       "Fast volle Grafikkarte: Ein geleerter Texturblock wird wiederverwendet, und Objekte, die in den PC-Speicher ausweichen, belegen kleine Blöcke. Einen großen Block anzulegen hielt das Spiel jedes Mal 20 bis 110 ms auf.",
       "PCs mit mehr als 24 GB Arbeitsspeicher: Wird er in Windows knapp, gehen zuerst die auf Vorrat gehaltenen Texturen, und DLSS 5 pausiert seltener.",
       "Solange kein anderer Controller als einer von Xbox oder PlayStation angeschlossen ist, sucht die Engine 62-mal statt 1.000-mal pro Sekunde danach.",
@@ -280,24 +283,25 @@
       "In einem kleinen Fenster oder bei großer Anzeigeskalierung zeigt der Launcher ganze Wörter, und die Liste der Einstellungen hat mehr Platz.",
       "Im Launcher gehen Seiten, Tabs und Einstellungen fließend ineinander über. Auf der Seite eines Spiels bewegen sich Bild, Cover und die Schaltfläche „Spielen“ mit.",
       "Wenn DLSS, FSR, XeSS oder die Bildgenerierung nicht verfügbar ist, nennen F10 und der Launcher den Grund in Ihrer Sprache.",
+      "Was das Bildratenlimit zählt, angezeigte oder gerenderte Bilder, wird wieder direkt unter dem Limit gewählt, auch in den Schnelleinstellungen. Bisher stand es nur unter Grafik, bei eingeschalteter Bildgenerierung.",
       "Tastendateien akzeptieren MB4, MB5 und Bksp für Mouse4, Mouse5 und Backspace."
      ],
      "fixed": [
-      "Eine Textur, für die der Speicher nicht reichte, blieb schwarz oder unscharf, bis das Spiel sie neu lud. Die Engine fordert sie jetzt wieder an, sobald Platz ist.",
+      "Eine Textur, für die der Speicher nicht reichte, blieb schwarz oder unscharf, bis das Spiel sie neu lud. Die Engine fordert sie jetzt wieder an, wenn Platz ist.",
       "Das Spiel konnte sich schließen, wenn es den Boden unter einer Figur suchte, etwa während einer Teleportation.",
       "Das Spiel konnte sich beim Wechsel von Inhalten schließen, während ein Teil seiner Navigationsdaten noch benutzt wurde.",
       "Nach einem Wechsel des Spielmodus konnten neu geladenen Inhalten Dateien fehlen.",
-      "Manche Abstürze schlossen das Spiel, ohne einen Bericht zu hinterlassen. Jetzt hinterlassen sie einen.",
+      "Manche Abstürze hinterließen nur einen Bericht von wenigen Zeilen, der wenig über ihre Ursache sagte. Jetzt hinterlassen sie einen vollständigen.",
       "Die Kamera konnte der Maus bis zum Neustart des Spiels nicht mehr folgen, wenn ein Overlay in weniger als einer Sekunde geöffnet und geschlossen wurde.",
-      "Die Mausbewegung während eines Rucklers ging verloren, und die Ansicht drehte sich nicht. Jetzt dreht sie sich, sobald das Bild weiterläuft.",
+      "Die Mausbewegung während eines kurzen Rucklers ging verloren, und die Ansicht drehte sich nicht. Bei Rucklern bis zu einer Viertelsekunde dreht sie sich jetzt, sobald das Bild weiterläuft.",
       "Bildschirme breiter als 16:9: Die Auswahl neben einem Gegenstand, etwa einem Kühlschrank oder einer Ladentheke, konnte verschoben oder abgeschnitten sein.",
       "Ganz durchgedrückt konnten L2 und R2 eines DualSense oder DualShock 4 knapp unter dem vollen Wert bleiben.",
-      "Ein Spielstand, der beim Schließen des Spiels geschrieben wurde oder den ein Virenscanner lange festhielt, konnte unvollständig bleiben. Das Spiel wartet jetzt darauf, bevor es endet.",
+      "Ein Spielstand, der beim Schließen des Spiels geschrieben wurde oder den ein Virenscanner lange festhielt, konnte unvollständig bleiben. Das Spiel wartet jetzt länger darauf, bevor es endet.",
       "Ein alter Spielstandordner, den man neben den aktuellen Spielstand zurücklegte, wurde beim nächsten Start gelöscht. Er wird jetzt vollständig und getrennt aufbewahrt.",
       "Mit DLSS Ray Reconstruction konnten Spiegelungen auf dem Wasser nachts flimmern.",
-      "Mit DLSS Ray Reconstruction fehlte vielen Bildern die Entfernung dessen, was die Spiegelungen zeigen. Jetzt ist sie in jedem Bild vorhanden.",
+      "Mit DLSS Ray Reconstruction fehlte vielen Bildern die Entfernung dessen, was die Spiegelungen zeigen. Jetzt ist sie auch dort vorhanden.",
       "Mit eingeschaltetem DLSS 5 startete „Spiel neu starten“ in F10 das Spiel ohne DLSS 5.",
-      "Auf einer Karte mit zu wenig Speicher dafür wurde DLSS 5 immer wieder geladen und entfernt, jedes Mal mit einem Ruckler. Jetzt wartet es von Mal zu Mal länger, bevor es zurückkommt.",
+      "Auf einer Karte mit zu wenig Speicher dafür wurde DLSS 5 immer wieder geladen und entfernt, jedes Mal mit einem Ruckler. Jetzt kommt es erst zurück, wenn genug Platz da ist, dass es bleiben kann.",
       "Windows kann kurzzeitig ein Videospeicher-Budget von null melden. Das Spiel hielt die Karte dann für voll.",
       "Wer die Audioausgaben in F10 mit den Pfeiltasten durchging, behielt den Ton auf der ersten.",
       "Auf Chinesisch konnte im Namen einer Audioausgabe ein Fragezeichen statt eines Schriftzeichens stehen.",
@@ -315,14 +319,14 @@
      "new": [
       "La nitidezza delle texture si cambia mentre giochi, in F10 e nel launcher: Nitida, Morbida per meno sfarfallio sui motivi fini, o Disattivo.",
       "Riflessi a piena risoluzione, con il ray tracing e la console Series X: più nitidi, ma con meno fotogrammi al secondo. Sono disattivati per impostazione predefinita e si applicano al prossimo avvio del gioco.",
-      "Dalla prossima versione, un aggiornamento scarica solo i file che cambiano. Dalla 1.2.9 alla 1.3.0 sarebbero stati 26 MB invece di 445.",
+      "Dalla prossima versione, un aggiornamento scarica di solito solo i file che cambiano. Dalla 1.2.9 alla 1.3.0 sarebbero stati 26 MB invece di 445.",
       "F10 dice quale uscita audio è in uso quando non è quella scelta, e perché.",
       "Se il gioco si arresta nel driver NVIDIA con la generazione di fotogrammi disattivata, il launcher dice cosa fare: aggiornare il driver e, se succede di nuovo, attivare la Modalità sviluppatore di Windows. Un pulsante apre la pagina giusta."
      ],
      "improved": [
       "DLSS 5 (sperimentale, schede RTX 50) si carica in background, durante la schermata di caricamento quando c’è spazio. Prima, ogni volta l’immagine restava ferma per 0,1-0,3 secondi. Con l’upscaling DLSS o la generazione di fotogrammi DLSS succede ancora, se cambi la dimensione di lavoro di DLSS 5 mentre giochi.",
       "DLSS 5 su Auto tiene pronte le altre dimensioni quando c’è spazio: passare dall’una all’altra è immediato.",
-      "Quando l’uscita scelta rifiuta l’audio del gioco, il gioco riprova da solo e vi torna appena lo accetta.",
+      "Quando l’uscita scelta rifiuta l’audio del gioco, il gioco riprova da solo e vi torna quando lo accetta.",
       "Scheda grafica quasi piena: un blocco di texture svuotato viene riusato, e gli oggetti che passano nella memoria del PC occupano blocchi piccoli. Creare un blocco grande fermava ogni volta il gioco da 20 a 110 ms.",
       "PC con più di 24 GB di memoria: quando Windows ne è a corto, le texture tenute di riserva vengono liberate per prime, e DLSS 5 va in pausa meno spesso.",
       "Finché non è collegato alcun controller diverso da quelli di Xbox e PlayStation, il motore ne cerca uno 62 volte al secondo invece di 1.000.",
@@ -330,24 +334,25 @@
       "In una finestra piccola o con un ingrandimento elevato dello schermo, il launcher mostra le parole intere e l’elenco delle impostazioni ha più spazio.",
       "Nel launcher, pagine, schede e impostazioni passano dall’una all’altra con fluidità. Nella pagina di un gioco, l’immagine, la copertina e il pulsante Gioca seguono il movimento.",
       "Quando DLSS, FSR, XeSS o la generazione di fotogrammi non è disponibile, F10 e il launcher spiegano il motivo nella tua lingua.",
+      "Ciò che conta il limite di fotogrammi al secondo, fotogrammi visualizzati o renderizzati, si sceglie di nuovo subito sotto il limite, anche nelle impostazioni rapide. Compariva solo in Grafica, con la generazione di fotogrammi.",
       "I file dei tasti accettano MB4, MB5 e Bksp per Mouse4, Mouse5 e Backspace."
      ],
      "fixed": [
-      "Una texture rifiutata per mancanza di memoria restava nera o sfocata finché il gioco non la ricaricava. Ora il motore la richiede appena c’è spazio.",
+      "Una texture rifiutata per mancanza di memoria restava nera o sfocata finché il gioco non la ricaricava. Ora il motore la richiede quando c’è spazio.",
       "Il gioco poteva chiudersi mentre cercava il terreno sotto un personaggio, per esempio durante un teletrasporto.",
       "Il gioco poteva chiudersi quando cambiava contenuti mentre una parte dei suoi dati di navigazione era ancora in uso.",
       "Dopo un cambio di modalità di gioco, ai contenuti caricati di nuovo potevano mancare dei file.",
-      "Alcuni arresti anomali chiudevano il gioco senza lasciare un rapporto. Ora lo lasciano.",
+      "Alcuni arresti anomali lasciavano solo un rapporto di poche righe, che diceva poco sulla causa. Ora ne lasciano uno completo.",
       "La telecamera poteva smettere di seguire il mouse, fino al riavvio del gioco, dopo un overlay aperto e chiuso in meno di un secondo.",
-      "Il movimento del mouse fatto durante uno scatto andava perso e la visuale non girava. Ora gira appena l’immagine riprende.",
+      "Il movimento del mouse fatto durante un breve scatto andava perso e la visuale non girava. Negli scatti fino a un quarto di secondo, ora gira appena l’immagine riprende.",
       "Schermi più larghi di 16:9: le scelte che si aprono accanto a un oggetto, come un frigorifero o un bancone, potevano risultare spostate o tagliate.",
       "Premuti a fondo, L2 e R2 di un DualSense o di un DualShock 4 potevano fermarsi poco sotto il massimo.",
-      "Un salvataggio fatto mentre il gioco si chiudeva, o trattenuto a lungo da un antivirus, poteva restare incompleto. Ora il gioco lo attende prima di chiudersi.",
+      "Un salvataggio fatto mentre il gioco si chiudeva, o trattenuto a lungo da un antivirus, poteva restare incompleto. Ora il gioco lo attende più a lungo prima di chiudersi.",
       "Una vecchia cartella di salvataggio, rimessa accanto al salvataggio in uso, veniva eliminata all’avvio successivo. Ora viene conservata a parte, intera.",
       "Con DLSS Ray Reconstruction, i riflessi sull’acqua potevano sfarfallare di notte.",
-      "Con DLSS Ray Reconstruction, a molte immagini mancava la distanza di ciò che i riflessi mostrano. Ora ce l’hanno tutte.",
+      "Con DLSS Ray Reconstruction, a molte immagini mancava la distanza di ciò che i riflessi mostrano. Ora l’hanno anche loro.",
       "Con DLSS 5 attivo, «Riavvia il gioco» in F10 riavviava il gioco senza DLSS 5.",
-      "Su una scheda senza memoria sufficiente, DLSS 5 veniva caricato e tolto di continuo, ogni volta con uno scatto. Ora aspetta sempre di più prima di tornare.",
+      "Su una scheda senza memoria sufficiente, DLSS 5 veniva caricato e tolto di continuo, ogni volta con uno scatto. Ora torna solo quando c’è spazio perché resti.",
       "Windows può indicare per un momento un budget di memoria video pari a zero. Il gioco credeva allora che la scheda fosse piena.",
       "Scorrere le uscite audio di F10 con le frecce lasciava l’audio sulla prima.",
       "In cinese, il nome di un’uscita audio poteva mostrare un punto interrogativo al posto di un carattere.",
@@ -365,14 +370,14 @@
      "new": [
       "A nitidez das texturas pode ser alterada durante o jogo, no F10 e no inicializador: Nítida, Suave para menos cintilação em padrões finos, ou Desativado.",
       "Reflexos em resolução total, com ray tracing e o console Series X: mais nítidos, mas com menos quadros por segundo. Vêm desativados e passam a valer na próxima inicialização do jogo.",
-      "A partir da próxima versão, uma atualização baixa apenas os arquivos que mudam. Da 1.2.9 para a 1.3.0, seriam 26 MB em vez de 445.",
+      "A partir da próxima versão, uma atualização geralmente baixa apenas os arquivos que mudam. Da 1.2.9 para a 1.3.0, seriam 26 MB em vez de 445.",
       "O F10 diz qual saída de áudio está tocando quando não é a que você escolheu, e por quê.",
       "Se o jogo falhar no driver da NVIDIA com a geração de quadros desativada, o inicializador diz o que fazer: atualizar o driver e, se acontecer de novo, ativar o Modo de desenvolvedor do Windows. Um botão abre a página certa."
      ],
      "improved": [
       "O DLSS 5 (experimental, placas RTX 50) carrega em segundo plano, durante a tela de carregamento quando há espaço. Antes, a imagem parava por 0,1 a 0,3 segundo a cada vez. Com o upscaling DLSS ou a geração de quadros DLSS, isso ainda acontece se você mudar o tamanho de trabalho do DLSS 5 durante o jogo.",
       "O DLSS 5 em Auto deixa os outros tamanhos prontos quando há espaço: passar de um para outro é imediato.",
-      "Quando a saída escolhida recusa o som do jogo, o jogo tenta de novo sozinho e volta para ela assim que ela o aceita.",
+      "Quando a saída escolhida recusa o som do jogo, o jogo tenta de novo sozinho e volta para ela quando ela o aceita.",
       "Placa de vídeo quase cheia: um bloco de texturas esvaziado é reaproveitado, e os objetos que vão para a memória do PC ocupam blocos pequenos. Criar um bloco grande parava o jogo de 20 a 110 ms a cada vez.",
       "PCs com mais de 24 GB de memória: quando ela falta ao Windows, as texturas guardadas de reserva saem primeiro, e o DLSS 5 entra em pausa com menos frequência.",
       "Enquanto nenhum controle além dos de Xbox e PlayStation está conectado, o motor procura um 62 vezes por segundo em vez de 1.000.",
@@ -380,24 +385,25 @@
       "Em uma janela pequena ou com uma escala de tela alta, o inicializador mostra as palavras inteiras, e a lista de configurações tem mais espaço.",
       "No inicializador, as páginas, as abas e as configurações se sucedem com suavidade. Na página de um jogo, a imagem, a capa e o botão Jogar acompanham o movimento.",
       "Quando o DLSS, o FSR, o XeSS ou a geração de quadros não está disponível, o F10 e o inicializador dizem o motivo no seu idioma.",
+      "O que o limite de quadros por segundo conta, quadros exibidos ou renderizados, volta a ser escolhido logo abaixo do limite, também nos ajustes rápidos. A opção só aparecia em Gráficos, com a geração de quadros.",
       "Os arquivos de teclas aceitam MB4, MB5 e Bksp para Mouse4, Mouse5 e Backspace."
      ],
      "fixed": [
-      "Uma textura recusada por falta de memória ficava preta ou borrada até o jogo carregá-la de novo. Agora o motor a pede outra vez assim que há espaço.",
+      "Uma textura recusada por falta de memória ficava preta ou borrada até o jogo carregá-la de novo. Agora o motor a pede outra vez quando há espaço.",
       "O jogo podia fechar ao procurar o chão sob um personagem, por exemplo durante um teletransporte.",
       "O jogo podia fechar ao trocar de conteúdo enquanto parte dos seus dados de navegação ainda estava em uso.",
       "Depois de uma mudança de modo de jogo, podiam faltar arquivos ao conteúdo carregado de novo.",
-      "Algumas falhas fechavam o jogo sem deixar um relatório. Agora elas deixam um.",
+      "Algumas falhas deixavam só um relatório de poucas linhas, que dizia pouco sobre a causa. Agora elas deixam um completo.",
       "A câmera podia parar de seguir o mouse, até o jogo ser reiniciado, depois de uma sobreposição aberta e fechada em menos de um segundo.",
-      "O movimento do mouse feito durante uma travada se perdia, e a visão não girava. Agora ela gira assim que a imagem volta.",
+      "O movimento do mouse feito durante uma travada curta se perdia, e a visão não girava. Em travadas de até um quarto de segundo, agora ela gira assim que a imagem volta.",
       "Telas mais largas que 16:9: as opções que se abrem ao lado de um objeto, como uma geladeira ou um balcão, podiam aparecer deslocadas ou cortadas.",
       "Pressionados até o fim, L2 e R2 de um DualSense ou DualShock 4 podiam parar logo abaixo do máximo.",
-      "Um jogo salvo durante o fechamento, ou retido por muito tempo por um antivírus, podia ficar incompleto. Agora o jogo espera por ele antes de fechar.",
+      "Um jogo salvo durante o fechamento, ou retido por muito tempo por um antivírus, podia ficar incompleto. Agora o jogo espera por ele por mais tempo antes de fechar.",
       "Uma pasta antiga de jogo salvo, colocada de volta ao lado do jogo salvo em uso, era excluída na inicialização seguinte. Agora ela é guardada à parte, inteira.",
       "Com o DLSS Ray Reconstruction, os reflexos na água podiam cintilar à noite.",
-      "Com o DLSS Ray Reconstruction, muitas imagens ficavam sem a distância do que os reflexos mostram. Agora todas têm essa distância.",
+      "Com o DLSS Ray Reconstruction, muitas imagens ficavam sem a distância do que os reflexos mostram. Agora elas também têm essa distância.",
       "Com o DLSS 5 ativado, “Reiniciar o jogo” no F10 abria o jogo de novo sem o DLSS 5.",
-      "Em uma placa sem memória suficiente para ele, o DLSS 5 era carregado e retirado sem parar, com uma travada a cada vez. Agora ele espera cada vez mais antes de voltar.",
+      "Em uma placa sem memória suficiente para ele, o DLSS 5 era carregado e retirado sem parar, com uma travada a cada vez. Agora ele só volta quando há espaço para continuar ativo.",
       "O Windows pode informar por um instante um orçamento de memória de vídeo igual a zero. O jogo achava então que a placa estava cheia.",
       "Percorrer as saídas de áudio do F10 com as setas deixava o som na primeira.",
       "Em chinês, o nome de uma saída de áudio podia mostrar um ponto de interrogação no lugar de um caractere.",
@@ -415,14 +421,14 @@
      "new": [
       "Чёткость текстур меняется прямо во время игры, в F10 и в лаунчере: «Чёткая», «Мягкая», чтобы мелкие узоры меньше мерцали, или «Выкл.».",
       "Отражения в полном разрешении, с трассировкой лучей и консолью Series X: чётче, но с меньшим числом кадров в секунду. По умолчанию они выключены; настройка применяется при следующем запуске игры.",
-      "Начиная со следующей версии обновление скачивает только изменившиеся файлы. При переходе с 1.2.9 на 1.3.0 это было бы 26 МБ вместо 445.",
+      "Начиная со следующей версии обновление обычно скачивает только изменившиеся файлы. При переходе с 1.2.9 на 1.3.0 это было бы 26 МБ вместо 445.",
       "F10 показывает, через какое устройство вывода идёт звук, если это не то, которое вы выбрали, и объясняет почему.",
       "Если в драйвере NVIDIA произошёл сбой при выключенной генерации кадров, лаунчер подсказывает, что делать: обновить драйвер, а если это повторится, включить в Windows Режим разработчика. Нужную страницу открывает кнопка."
      ],
      "improved": [
       "DLSS 5 (экспериментально, карты RTX 50) загружается в фоне, а когда есть место, ещё на экране загрузки. Раньше изображение каждый раз замирало на время от 0,1 до 0,3 секунды. С масштабированием DLSS или генерацией кадров DLSS это по-прежнему происходит, если менять рабочий размер DLSS 5 во время игры.",
       "DLSS 5 в режиме «Авто» держит другие размеры наготове, когда есть место: переход между ними мгновенный.",
-      "Если выбранное устройство вывода не принимает звук игры, игра сама повторяет попытку и возвращается на него, как только оно примет звук.",
+      "Если выбранное устройство вывода не принимает звук игры, игра сама повторяет попытку и возвращается на него, когда оно примет звук.",
       "Почти заполненная видеокарта: освободившийся блок текстур используется снова, а объекты, которые уходят в память ПК, занимают небольшие блоки. Создание большого блока каждый раз задерживало игру на время от 20 до 110 мс.",
       "ПК с памятью больше 24 ГБ: когда её не хватает Windows, первыми уходят текстуры, хранимые про запас, и DLSS 5 реже приостанавливается.",
       "Пока не подключён геймпад, отличный от Xbox и PlayStation, движок ищет такие геймпады 62 раза в секунду вместо 1000.",
@@ -430,24 +436,25 @@
       "В маленьком окне или при крупном масштабе экрана лаунчер показывает слова целиком, а списку настроек отведено больше места.",
       "В лаунчере страницы, вкладки и настройки плавно сменяют друг друга. На странице игры изображение, обложка и кнопка «Играть» движутся вместе с ними.",
       "Если DLSS, FSR, XeSS или генерация кадров недоступны, F10 и лаунчер объясняют причину на вашем языке.",
+      "Что учитывает ограничение частоты кадров, показанные или отрисованные кадры, снова выбирается сразу под ограничением, в том числе в быстрых настройках. Раньше этот выбор был только в разделе «Графика» и при включённой генерации кадров.",
       "Файлы клавиш принимают MB4, MB5 и Bksp вместо Mouse4, Mouse5 и Backspace."
      ],
      "fixed": [
-      "Текстура, которой не хватило памяти, оставалась чёрной или размытой, пока игра не загружала её снова. Теперь движок запрашивает её опять, как только появляется место.",
+      "Текстура, которой не хватило памяти, оставалась чёрной или размытой, пока игра не загружала её снова. Теперь движок запрашивает её опять, когда появляется место.",
       "Игра могла закрыться, когда искала землю под персонажем, например во время телепортации.",
       "Игра могла закрыться при смене содержимого, пока часть её навигационных данных ещё использовалась.",
       "После смены режима игры заново загруженному содержимому могло не хватать файлов.",
-      "Некоторые сбои закрывали игру, не оставляя отчёта. Теперь отчёт остаётся.",
+      "Некоторые сбои оставляли отчёт всего в несколько строк, который мало говорил о причине. Теперь остаётся полный отчёт.",
       "Камера могла перестать следовать за мышью до перезапуска игры, если оверлей открыли и закрыли меньше чем за секунду.",
-      "Движение мыши во время рывка терялось, и обзор не поворачивался. Теперь он поворачивается, как только изображение возобновляется.",
+      "Движение мыши во время короткого рывка терялось, и обзор не поворачивался. При рывках до четверти секунды он теперь поворачивается, как только изображение возобновляется.",
       "Экраны шире 16:9: варианты, которые открываются рядом с предметом, например холодильником или прилавком, могли быть сдвинуты или обрезаны.",
       "При полном нажатии L2 и R2 на DualSense или DualShock 4 могли немного не доходить до максимума.",
-      "Сохранение, записанное во время закрытия игры или надолго задержанное антивирусом, могло остаться незавершённым. Теперь игра дожидается его перед выходом.",
+      "Сохранение, записанное во время закрытия игры или надолго задержанное антивирусом, могло остаться незавершённым. Теперь игра дольше дожидается его перед выходом.",
       "Старая папка сохранения, которую снова положили рядом с текущим сохранением, удалялась при следующем запуске. Теперь она целиком хранится отдельно.",
       "С DLSS Ray Reconstruction отражения на воде могли мерцать ночью.",
-      "С DLSS Ray Reconstruction у многих кадров не было расстояния до того, что видно в отражениях. Теперь оно есть у каждого кадра.",
+      "С DLSS Ray Reconstruction у многих кадров не было расстояния до того, что видно в отражениях. Теперь оно есть и у них.",
       "При включённом DLSS 5 команда «Перезапустить игру» в F10 запускала игру без DLSS 5.",
-      "На видеокарте, которой не хватает для него памяти, DLSS 5 снова и снова загружался и выгружался, каждый раз с рывком. Теперь он с каждым разом ждёт дольше, прежде чем вернуться.",
+      "На видеокарте, которой не хватает для него памяти, DLSS 5 снова и снова загружался и выгружался, каждый раз с рывком. Теперь он возвращается, только когда места хватает, чтобы остаться.",
       "Windows может на мгновение сообщить о нулевом бюджете видеопамяти. Игра тогда считала карту заполненной.",
       "При переборе устройств вывода в F10 стрелками звук оставался на первом из них.",
       "На китайском языке в названии устройства вывода вместо иероглифа мог стоять вопросительный знак.",
@@ -465,14 +472,14 @@
      "new": [
       "Ostrość tekstur zmienisz w trakcie gry, w F10 i w programie uruchamiającym: Ostra, Miękka, by drobne wzory mniej migotały, albo Wył.",
       "Odbicia w pełnej rozdzielczości, ze śledzeniem promieni i konsolą Series X: ostrzejsze, ale z mniejszą liczbą klatek na sekundę. Domyślnie są wyłączone i działają od następnego uruchomienia gry.",
-      "Od następnej wersji aktualizacja pobiera tylko zmienione pliki. Z 1.2.9 do 1.3.0 byłoby to 26 MB zamiast 445.",
+      "Od następnej wersji aktualizacja zwykle pobiera tylko zmienione pliki. Z 1.2.9 do 1.3.0 byłoby to 26 MB zamiast 445.",
       "F10 pokazuje, przez które wyjście audio płynie dźwięk, gdy nie jest to wybrane przez ciebie, i dlaczego.",
       "Gdy gra ulegnie awarii w sterowniku NVIDIA przy wyłączonym generowaniu klatek, program uruchamiający mówi, co zrobić: zaktualizować sterownik, a jeśli to się powtórzy, włączyć w systemie Windows Tryb dewelopera. Przycisk otwiera odpowiednią stronę."
      ],
      "improved": [
       "DLSS 5 (eksperymentalne, karty RTX 50) wczytuje się w tle, a gdy jest miejsce, już na ekranie wczytywania. Wcześniej obraz za każdym razem zatrzymywał się na 0,1 do 0,3 sekundy. Przy skalowaniu DLSS lub generowaniu klatek DLSS nadal się to zdarza, gdy zmieniasz rozmiar roboczy DLSS 5 w trakcie gry.",
       "DLSS 5 w trybie Auto trzyma inne rozmiary w gotowości, gdy jest miejsce: przejście między nimi jest natychmiastowe.",
-      "Gdy wybrane wyjście odrzuca dźwięk gry, gra sama ponawia próbę i wraca na nie, gdy tylko go przyjmie.",
+      "Gdy wybrane wyjście odrzuca dźwięk gry, gra sama ponawia próbę i wraca na nie, gdy je przyjmie.",
       "Prawie pełna karta graficzna: opróżniony blok tekstur jest używany ponownie, a obiekty trafiające do pamięci komputera zajmują małe bloki. Utworzenie dużego bloku za każdym razem zatrzymywało grę na 20 do 110 ms.",
       "Komputery z ponad 24 GB pamięci: gdy systemowi Windows jej brakuje, najpierw znikają tekstury trzymane w zapasie, więc DLSS 5 rzadziej się wstrzymuje.",
       "Dopóki nie podłączysz pada innego niż Xbox i PlayStation, silnik szuka go 62 razy na sekundę zamiast 1000.",
@@ -480,24 +487,25 @@
       "W małym oknie lub przy dużym skalowaniu ekranu program uruchamiający pokazuje całe słowa, a lista ustawień ma więcej miejsca.",
       "W programie uruchamiającym strony, karty i ustawienia płynnie przechodzą jedne w drugie. Na stronie gry obraz, okładka i przycisk Graj podążają za tym ruchem.",
       "Gdy DLSS, FSR, XeSS lub generowanie klatek jest niedostępne, F10 i program uruchamiający podają powód w twoim języku.",
+      "To, co liczy limit klatek na sekundę, wyświetlane czy renderowane klatki, znowu wybiera się tuż pod limitem, także w szybkich ustawieniach. Wybór pojawiał się tylko w sekcji Grafika, przy generowaniu klatek.",
       "Pliki klawiszy przyjmują MB4, MB5 i Bksp zamiast Mouse4, Mouse5 i Backspace."
      ],
      "fixed": [
-      "Tekstura odrzucona z braku pamięci pozostawała czarna lub rozmyta, dopóki gra nie wczytała jej ponownie. Teraz silnik prosi o nią znowu, gdy tylko jest miejsce.",
+      "Tekstura odrzucona z braku pamięci pozostawała czarna lub rozmyta, dopóki gra nie wczytała jej ponownie. Teraz silnik prosi o nią znowu, gdy jest miejsce.",
       "Gra mogła się zamknąć, gdy szukała podłoża pod postacią, na przykład podczas teleportacji.",
       "Gra mogła się zamknąć przy zmianie zawartości, gdy część jej danych nawigacji była jeszcze w użyciu.",
       "Po zmianie trybu gry ponownie wczytanej zawartości mogło brakować plików.",
-      "Niektóre awarie zamykały grę, nie zostawiając raportu. Teraz raport zostaje.",
+      "Niektóre awarie zostawiały raport na zaledwie kilka linijek, który mało mówił o przyczynie. Teraz zostaje pełny raport.",
       "Kamera mogła przestać podążać za myszą, aż do ponownego uruchomienia gry, gdy nakładkę otwarto i zamknięto w mniej niż sekundę.",
-      "Ruch myszy wykonany podczas przycięcia przepadał, a widok się nie obracał. Teraz obraca się, gdy tylko obraz rusza dalej.",
+      "Ruch myszy wykonany podczas krótkiego przycięcia przepadał, a widok się nie obracał. Przy przycięciach do ćwierć sekundy obraca się teraz, gdy tylko obraz rusza dalej.",
       "Ekrany szersze niż 16:9: opcje otwierane obok przedmiotu, takiego jak lodówka lub lada, mogły być przesunięte lub przycięte.",
       "Wciśnięte do końca L2 i R2 w DualSense lub DualShock 4 mogły zatrzymywać się tuż poniżej maksimum.",
-      "Zapis wykonany podczas zamykania gry albo długo przytrzymany przez antywirus mógł pozostać niedokończony. Teraz gra czeka na niego, zanim się zamknie.",
+      "Zapis wykonany podczas zamykania gry albo długo przytrzymany przez antywirus mógł pozostać niedokończony. Teraz gra czeka na niego dłużej, zanim się zamknie.",
       "Stary folder zapisu, przywrócony obok używanego zapisu, był usuwany przy następnym uruchomieniu. Teraz jest zachowywany osobno, w całości.",
       "Z DLSS Ray Reconstruction odbicia na wodzie mogły migotać w nocy.",
-      "Z DLSS Ray Reconstruction wielu klatkom brakowało odległości tego, co widać w odbiciach. Teraz ma ją każda klatka.",
+      "Z DLSS Ray Reconstruction wielu klatkom brakowało odległości tego, co widać w odbiciach. Teraz mają ją i one.",
       "Przy włączonym DLSS 5 polecenie „Uruchom grę ponownie” w F10 uruchamiało grę bez DLSS 5.",
-      "Na karcie, której brakuje na niego pamięci, DLSS 5 był ciągle wczytywany i usuwany, za każdym razem z przycięciem. Teraz za każdym razem czeka dłużej, zanim wróci.",
+      "Na karcie, której brakuje na niego pamięci, DLSS 5 był ciągle wczytywany i usuwany, za każdym razem z przycięciem. Teraz wraca dopiero wtedy, gdy ma dość miejsca, by zostać.",
       "Windows może przez chwilę podawać zerowy budżet pamięci wideo. Gra uznawała wtedy kartę za pełną.",
       "Przechodzenie strzałkami po wyjściach audio w F10 zostawiało dźwięk na pierwszym z nich.",
       "Po chińsku w nazwie wyjścia audio zamiast znaku mógł pojawić się znak zapytania.",
@@ -515,14 +523,14 @@
      "new": [
       "纹理清晰度可在 F10 和启动器中调整，游戏中即时生效：“清晰”、“柔和”（细密图案闪烁更少）或“关”。",
       "全分辨率反射，配合光线追踪和 Series X 主机：更清晰，但帧率会降低。默认关闭，下次启动游戏时生效。",
-      "从下一个版本起，更新只下载发生变化的文件。从 1.2.9 到 1.3.0，本来只需 26 MB，而不是 445 MB。",
+      "从下一个版本起，更新通常只下载发生变化的文件。从 1.2.9 到 1.3.0，本来只需 26 MB，而不是 445 MB。",
       "如果正在播放的输出设备不是你选择的那个，F10 会说明是哪个设备以及原因。",
       "关闭帧生成时，如果游戏在 NVIDIA 驱动中崩溃，启动器会说明怎么办：先更新驱动；如果再次发生，再打开 Windows 的开发人员模式。点击按钮即可打开对应页面。"
      ],
      "improved": [
       "DLSS 5（实验性，RTX 50 显卡）在后台加载，空间足够时在加载画面中完成。以前每次加载，画面都会停顿 0.1 到 0.3 秒。使用 DLSS 超分辨率或 DLSS 帧生成时，如果在游戏中更改 DLSS 5 工作尺寸，画面仍会停顿。",
       "DLSS 5 设为“自动”时，只要空间足够，其他尺寸也会预先准备好，切换立即完成。",
-      "当所选的输出设备拒绝游戏声音时，游戏会自动重试，并在设备接受后立即切换回去。",
+      "当所选的输出设备拒绝游戏声音时，游戏会自动重试，并在设备接受后切换回去。",
       "显存几乎占满时，清空的纹理块会被重复使用，转到电脑内存的物体则使用较小的内存块。以前每次创建大内存块都会让游戏停顿 20 到 110 毫秒。",
       "内存超过 24 GB 的电脑：当 Windows 内存不足时，首先释放备用的纹理，因此 DLSS 5 暂停的次数更少。",
       "没有连接 Xbox 和 PlayStation 以外的手柄时，引擎每秒查找这类手柄 62 次，而不是 1000 次。",
@@ -530,6 +538,7 @@
       "在小窗口或较大的显示缩放下，启动器会完整显示文字，设置列表也有更多空间。",
       "在启动器中，页面、标签页和设置之间的切换更加流畅。在游戏页面上，图片、封面和“开始游戏”按钮也会随之移动。",
       "当 DLSS、FSR、XeSS 或帧生成不可用时，F10 和启动器会用你的语言说明原因。",
+      "帧率上限计算显示帧还是渲染帧，现在又可以直接在上限下方选择，快速设置中也可以。此前只有开启帧生成时，才会在“图形”中显示。",
       "按键文件可以用 MB4、MB5 和 Bksp 代替 Mouse4、Mouse5 和 Backspace。"
      ],
      "fixed": [
@@ -537,17 +546,17 @@
       "游戏在查找角色脚下的地面时可能会关闭，例如角色被传送时。",
       "游戏切换内容时，如果部分导航数据仍在使用，游戏可能会关闭。",
       "切换游戏模式后，重新加载的内容可能缺少文件。",
-      "某些崩溃会关闭游戏而不留下报告。现在会留下报告。",
+      "某些崩溃只留下几行报告，几乎没有说明原因。现在会留下完整的报告。",
       "叠加层在不到一秒内打开并关闭后，镜头可能不再跟随鼠标，直到重启游戏。",
-      "卡顿期间的鼠标移动会丢失，视角不会转动。现在画面一恢复，视角就会转动。",
+      "短暂卡顿期间的鼠标移动会丢失，视角不会转动。现在，如果卡顿不超过四分之一秒，画面一恢复，视角就会转动。",
       "宽于 16:9 的屏幕：在冰箱、柜台等物体旁打开的选项可能会错位或被截断。",
       "DualSense 或 DualShock 4 的 L2 和 R2 按到底时，数值可能略低于最大值。",
-      "在游戏关闭时写入的存档，或被杀毒软件长时间占用的存档，可能没有写完。现在游戏会等它写完再关闭。",
+      "在游戏关闭时写入的存档，或被杀毒软件长时间占用的存档，可能没有写完。现在游戏在关闭前会等待更长时间，让它写完。",
       "把旧的存档文件夹放回正在使用的存档旁边时，它会在下次启动时被删除。现在它会完整地另行保留。",
       "使用 DLSS Ray Reconstruction 时，水面反射在夜间可能会闪烁。",
-      "使用 DLSS Ray Reconstruction 时，许多画面缺少反射内容的距离信息。现在每一帧都有。",
+      "使用 DLSS Ray Reconstruction 时，许多画面缺少反射内容的距离信息。现在这些画面也有了。",
       "启用 DLSS 5 时，通过 F10 中的“重启游戏”重启后，DLSS 5 会处于关闭状态。",
-      "在显存不足的显卡上，DLSS 5 会反复加载和卸载，每次都会造成卡顿。现在它每次重新启用前的等待时间会越来越长。",
+      "在显存不足的显卡上，DLSS 5 会反复加载和卸载，每次都会造成卡顿。现在只有在显存足够让它一直运行时，它才会重新启用。",
       "Windows 有时会短暂报告显存预算为零，游戏因此误认为显存已满。",
       "在 F10 中用方向键浏览输出设备时，声音会停留在第一个设备上。",
       "中文界面中，输出设备名称里的某个字可能显示为问号。",

@@ -6,7 +6,7 @@ Stable channel · 22 December 2026
 
 - Texture sharpness, a new setting in F10 and in the launcher, applies while you play: Sharp, Soft for less shimmering on fine patterns, or Off.
 - Full-resolution reflections, with ray tracing and Series X as the console: sharper, at a lower frame rate. They are off by default, and apply the next time the game starts.
-- From the next version on, an update downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.
+- From the next version on, an update usually downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.
 - F10 says which sound output plays when it is not the one you chose, and why.
 - After a crash in the NVIDIA driver with frame generation off, the launcher says what helps: updating the driver and, if it happens again, turning on Developer Mode in Windows. A button opens the right page.
 
@@ -20,14 +20,15 @@ Stable channel · 22 December 2026
 - While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.
 
 ### Sound
-- When the output you chose refuses the game's sound, the game asks again by itself and goes back to it as soon as it accepts.
+- When the output you chose refuses the game's sound, the game asks again by itself and goes back to it once it accepts.
 
 ### Launcher, F10 and controls
 - When DLSS, FSR, XeSS or frame generation is not available, F10 and the launcher say why in your language.
+- What the frame rate limit counts, displayed or rendered frames, is chosen right under the limit again, in the quick settings too. It only showed in Graphics, with frame generation on.
 - In French, one word for one thing in the launcher, F10 and the guides. In every language, units, dates and keys are written the usual way.
 - In a small window or at a large display scale, the launcher shows whole words, and the list of settings has more room.
 - In the launcher, pages, tabs and settings glide into one another. On a game's page, its picture, its cover and the Play button follow.
-- Keys files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace.
+- Key files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace.
 
 ## Fixed
 
@@ -35,16 +36,16 @@ Stable channel · 22 December 2026
 - The game could close when it looked for the ground under a character, for example during a teleport.
 - The game could close when it changed content while part of its navigation data was still in use.
 - After a change of game mode, content loaded again could lack some of its files.
-- Some crashes closed the game without leaving a report. They now leave one.
-- A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it before it ends.
+- Some crashes left a report of a few lines only, which said little about their cause. They now leave a full one.
+- A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it longer before it ends.
 - An old save folder put back beside the save in use was deleted at the next start. It is now kept aside, whole.
 
 ### Picture and video memory
-- A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again as soon as there is room.
+- A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again once there is room.
 - With DLSS Ray Reconstruction, reflections on water could shimmer at night.
-- With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. All of them now have it.
+- With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. They now have it too.
 - With DLSS 5 on, Restart the game in F10 brought it back without DLSS 5.
-- On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now waits longer each time before it comes back.
+- On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now comes back only once there is room for it to stay.
 - Windows can report a video memory budget of zero for a moment. The game then took the card for full.
 - Screens wider than 16:9: the choices that open beside an object, such as a fridge or a shop counter, could be out of place or cut off.
 - The Texture level bias setting is gone: it changed nothing in the game.
@@ -55,7 +56,7 @@ Stable channel · 22 December 2026
 
 ### Controls
 - The camera could stop following the mouse, until the game was restarted, after an overlay opened and closed in less than a second.
-- The mouse movement made during a hitch was lost, and the view did not turn. It now turns as soon as the picture resumes.
+- The mouse movement made during a short hitch was lost, and the view did not turn. For hitches of up to a quarter of a second, it now turns as soon as the picture resumes.
 - Held all the way down, L2 and R2 of a DualSense or a DualShock 4 could stop just short of the full value.
 
 ### Launcher, reports and F9
