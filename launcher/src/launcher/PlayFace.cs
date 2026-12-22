@@ -116,7 +116,7 @@ internal sealed partial class Shell {
         bool starting = s != null && !s.Ended && !s.InGame;
         var span = Now - playStarted;
         string runs = SessionConsoleOf(g), next = Kept("console|" + g.path,() => NextConsoleOf(g));
-        return new PlayFace { Look = PlayLook.Live, Icon = "live", Tone = "Teal", Status = runs != null && runs != next ? T("consoleNextLaunch",ConsoleName(next)) : T("playKeys",TourPanelKey()), Act = delegate { if (!demo) ShowJournal(true); },
+        return new PlayFace { Look = PlayLook.Live, Icon = "live", Tone = "Teal", Status = runs != null && runs != next ? T("consoleNextLaunch",ConsoleName(next)) : T("playKeys",Kept("panel|" + g.path,() => CycleKeyName(demo ? demoCycle : OverlayKey.LoadCycle(TitleFolder(g))))), Act = delegate { if (!demo) ShowJournal(true); },
             Label = T(!starting ? "playLive" : s.Startup == "loading" ? "phaseLoading" : "phaseStarting"),
             Sub = !starting ? T("playTime",MinutesText(Math.Max(1,(int)span.TotalMinutes)))
                 : s.Startup == "shaders" && s.StartTotal > 0 ? T("playStartShaders",Grouped(s.StartDone),Grouped(s.StartTotal)) : ConsoleName(runs ?? next) };
