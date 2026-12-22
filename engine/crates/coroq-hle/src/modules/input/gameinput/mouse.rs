@@ -362,7 +362,11 @@ pub enum CameraGate {
     Gesture,
 }
 
-const CAMERA_STALE_US: u64 = 100_000;
+const CAMERA_WAITS_US: u64 = 250_000;
+
+fn turn_waits(since_taken_us: u64) -> bool {
+    since_taken_us <= CAMERA_WAITS_US
+}
 
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
@@ -465,10 +469,7 @@ pub fn camera_motion(block: usize, gate: CameraGate, engine_ms: u32) -> (i32, i3
     let live = !kbm_ignore::blocked() && captured() && gate == CameraGate::Live;
     WARP_LIVE.store(live, Ordering::Relaxed);
     WARP_SEEN_US.store(now_us().max(1), Ordering::Relaxed);
-    if !live {
-        return (0, 0);
-    }
-    if super::steering::steering() || wheel::busy() {
+    if !live || super::steering::steering() || wheel::busy() {
         take(&CAMERA_MOTION);
         return (0, 0);
     }
@@ -1251,8 +1252,7 @@ pub(super) fn sample() -> Sample {
     let captured = set_capture(should_capture(true, focused, our_menu, moving, mode) && !USER_FREE.load(Ordering::Relaxed));
     keep_clipped(ClipCue::Poll, captured, focused);
     let now = Instant::now();
-    let now_us = now_us();
-    if now_us.saturating_sub(CAMERA_TOOK_US.load(Ordering::Relaxed)) > CAMERA_STALE_US {
+    if !turn_waits(now_us().saturating_sub(CAMERA_TOOK_US.load(Ordering::Relaxed))) {
         take(&CAMERA_MOTION);
     }
     let (dx, dy) = take(&STICK_MOTION);
@@ -1380,6 +1380,12 @@ mod tests {
             held = now;
         }
         keys
+    }
+
+    #[test]
+    fn a_turn_made_during_a_hitch_waits_for_the_next_picture() {
+        assert!([8_000, 150_000, 250_000].into_iter().all(turn_waits));
+        assert!(!turn_waits(250_001), "a camera that asks for nothing any more, as in a cutscene");
     }
 
     #[test]

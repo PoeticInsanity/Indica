@@ -95,6 +95,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in less than a second, or after one that took the mouse several times in a row. The mouse is now looked after for the
   whole session: it is taken back as soon as nobody holds it, and asked for less and less often from a program that keeps
   it (`COROQ_MOUSE_RAW_RECLAIM=0` turns this off).
+- **Game (controls):** The movement of the mouse was lost when a picture took more than 100 ms: after a hitch, the view
+  had not turned by what the hand had done. It now turns at the next picture, for hitches of up to 250 ms, and what the
+  mouse does in a weapon wheel no longer waits for the camera.
 - **In-game menu:** The simple and band views of F9 went on showing a memory alert that the player had closed with F11.
   They now leave it out for the rest of the session; the advanced view still says it.
 - **Engine and performance:** `XTaskQueueGetPort` took a null queue for the process's own queue. It now refuses a null
