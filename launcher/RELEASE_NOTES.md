@@ -99,8 +99,7 @@ Stable channel · 22 December 2026
 - DLSS 5 could come back from a pause before its video memory was free and pause again, or stay off for the rest of the session when the paging file was nearly full.
 
 ### Controls
-- The camera could stop following the mouse, until the game was restarted, after an overlay had been opened and closed twice.
-- The mouse wheel could bring up the wrong weapon when you turned it back.
+- The camera could stop following the mouse, until the game was restarted, after an overlay had been opened and closed twice. The mouse wheel could bring up the wrong weapon when you turned it back.
 - At pool, the keyboard could not move the cue ball straight.
 - On the Controls page, keys had English names in every language. Their names are now translated.
 
@@ -110,8 +109,7 @@ Stable channel · 22 December 2026
 
 ### Launcher and shaders
 - A notice of possible stutter came at every start, even with all the shaders ready.
-- The button that prepares the shaders of every game only opened a page.
-- The launcher could close when the engine gave no count of the shaders to prepare.
+- The button that prepares the shaders of every game only opened a page. The launcher could close when the engine gave no count of the shaders to prepare.
 - Reset to defaults left many settings unchanged. It now resets them all; language, console, keys, buttons, saves and mods stay as they are.
 - Coroq took a folder made by hand among the saves, such as Backup, for a save of an old version, and deleted it with all it held the next time the game read its saves. Such folders are now left alone.
 - The launcher listed folders copied by hand among the saves as more saves, and deleting one of them could delete every save (the copy made just before kept them). It now lists and deletes only the game's own.
