@@ -949,7 +949,6 @@
   "repairAllow": "Download Coroq Setup from coroq.app, run it again and answer Yes if Windows asks for permission. Your games, saves and settings stay.",
   "repairElsewhere": "Download Coroq from coroq.app and extract it into another folder, outside Program Files. Your games, saves and settings stay.",
   "section_audio": "Sound",
-  "audioWindowsDefault": "default",
   "percent": "{0}%",
   "pair": "{0}: {1}",
   "fgDynamic": "Dynamic",

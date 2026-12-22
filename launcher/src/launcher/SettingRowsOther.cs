@@ -134,7 +134,7 @@ internal sealed partial class Shell {
             SaveAudio(g); RefreshSection();
         },0);
         var windows = outputs.FirstOrDefault(o => o.Default);
-        return windows == null ? row : row.Fact(T("audioWindowsDefault"),windows.Name);
+        return windows == null ? row : row.Fact(M("audio.default"),windows.Name);
     }
     SettingRow ConsoleLine(RowsNow n) {
         if (n.Game == null) return null;

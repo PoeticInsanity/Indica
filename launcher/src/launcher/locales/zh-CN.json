@@ -949,7 +949,6 @@
   "repairAllow": "请从 coroq.app 下载 Coroq Setup 并重新运行，如果 Windows 请求许可，请选择“是”。你的游戏、存档和设置会保留。",
   "repairElsewhere": "请从 coroq.app 下载 Coroq，并解压到 Program Files 以外的其他文件夹。你的游戏、存档和设置会保留。",
   "section_audio": "声音",
-  "audioWindowsDefault": "默认",
   "percent": "{0}%",
   "pair": "{0}：{1}",
   "fgDynamic": "动态",

@@ -949,7 +949,6 @@
   "repairAllow": "Scarica Coroq Setup da coroq.app, eseguilo di nuovo e rispondi Sì se Windows chiede l’autorizzazione. Giochi, salvataggi e impostazioni restano.",
   "repairElsewhere": "Scarica Coroq da coroq.app ed estrailo in un’altra cartella, fuori da Programmi. Giochi, salvataggi e impostazioni restano.",
   "section_audio": "Audio",
-  "audioWindowsDefault": "predefinita",
   "percent": "{0}%",
   "pair": "{0}: {1}",
   "fgDynamic": "Dinamica",
