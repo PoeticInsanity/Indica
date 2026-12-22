@@ -116,5 +116,40 @@ internal sealed partial class Shell {
             need(room == null || (room.Need == CommitAdvice.SessionBytes && room.Free >= 0 && (!room.Short || room.PageFileFixed)),"the memory of a session");
         } finally { CliInfo.HardwareProbe = before; DefenderStateProbe = defender; }
     }
+    internal static void SummaryChecks(string root) {
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("supportSummary: " + what); };
+        UiContext();
+        var probe = CopyProbe;
+        string copied = null;
+        try {
+            CopyProbe = text => copied = text;
+            string home = Directory.CreateDirectory(Path.Combine(root,"home")).FullName;
+            var shell = ShellIn(home,new Preferences { onboarded = true, language = "fr", updateChecks = false });
+            shell.hardware = Hardware.Sample(); shell.defenderState = DefenderState.Unknown; shell.defenderReadAt = DateTime.UtcNow;
+            need(shell.SummaryText().StartsWith("Coroq " + Product.Version + ", engine ",StringComparison.Ordinal) && !shell.SummaryText().Contains("Last session"),"without a game: " + shell.SummaryText());
+            var g = new GameEntry { path = Path.Combine(root,"title","default.exe") };
+            shell.prefs.library.Add(g);
+            var at = new DateTime(2026,12,20,21,5,0,DateTimeKind.Utc);
+            SessionHistory.Add(shell.TitleFolder(g),SessionHistory.Of(at.AddDays(-1),TimeSpan.FromMinutes(90),false,0,true,"series-s",null));
+            var crash = SessionHistory.Of(at,TimeSpan.FromSeconds(754),true,unchecked((int)0xC0000005),true,"series-x",null);
+            crash.upscaler = "dlss"; crash.fg = "dlssg"; crash.version = "1.2.8";
+            SessionHistory.Add(shell.TitleFolder(g),crash);
+            string said = shell.SummaryText();
+            var lines = said.Split(new[]{"\r\n"},StringSplitOptions.None);
+            need(lines.Length == shell.ChecksOf(g).Count() + 2 && !said.Contains("{"),"a line for the version, each check and the last session: " + lines.Length);
+            need(lines.Last() == "Last session: 2026-12-20 21:05 UTC, 12 min, stopped with 0xC0000005, series-x, dlss, dlssg, Coroq 1.2.8","the last session: " + lines.Last());
+            var english = new Locale("en"); var french = new Locale("fr");
+            need(said.Contains(english.T("checkEngineFiles")) && !said.Contains(french.T("checkEngineFiles")) && shell.locale.Code == "fr","in English whatever the language of the window: " + said);
+            string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            need(said.IndexOf(profile,StringComparison.OrdinalIgnoreCase) < 0 && !new[]{ Environment.UserName,Environment.MachineName }.Any(n => n.Length > 3 && said.IndexOf(n,StringComparison.OrdinalIgnoreCase) >= 0),"the name of the player or of the PC");
+            shell.CopySummary();
+            need(copied == said && LogicalTexts(shell.toastHost).Contains(shell.T("summaryCopied")),"copied");
+            need(SessionLine(new PastSession { seconds = 40, end = "ended" }) == "Last session: 0 min, ended before the world","a session cut short");
+            need(ProgramVersion(Path.Combine(Environment.SystemDirectory,"ping.exe")).StartsWith("1",StringComparison.Ordinal) && ProgramVersion(Path.Combine(home,"none.exe")) == null,"the version of a program");
+            need(!String.IsNullOrEmpty(shell.EngineVersion),"the engine's version");
+            shell.Close();
+        } finally { CopyProbe = probe; }
+        Console.WriteLine("supportSummary: the version, the engine, each check and the last session in English, without the name of the player or of the PC; copied with one click");
+    }
 }
 }

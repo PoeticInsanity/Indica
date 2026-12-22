@@ -554,7 +554,8 @@ internal sealed partial class Shell : Window {
                 }
             } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; }
             if (!String.IsNullOrEmpty(build.revision)) return (String.IsNullOrEmpty(build.name) ? "" : build.name + " · ") + build.revision.Substring(0,Math.Min(8,build.revision.Length));
-            return BuildText(BuildId);
+            string version = BuildId == "unknown" ? ProgramVersion(EnginePath) : null;
+            return String.IsNullOrEmpty(version) ? BuildText(BuildId) : version;
         }
     }
     Tuning Tuned {

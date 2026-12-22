@@ -5150,6 +5150,9 @@ internal static class Checks {
             case "readySource":
                 Shell.OneSourceChecks(root,home);
                 break;
+            case "supportSummary":
+                Shell.SummaryChecks(root);
+                break;
             case "shaderState":
                 ShaderStateChecks.Table();
                 break;
