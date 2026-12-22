@@ -234,11 +234,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         line.Children.Add(words);
         return line;
     }
-    FrameworkElement Badge(string icon,string tint,string ink) {
-        var g = Glyph(icon,20,P(ink)); g.HorizontalAlignment = HorizontalAlignment.Center;
-        return new Border { Width = 40, Height = 40, CornerRadius = Theme.Round("control"), Background = P(tint), BorderBrush = Look.Solid(look[ink],0.45),
-            BorderThickness = new Thickness(1), Margin = new Thickness(0,0,16,0), VerticalAlignment = VerticalAlignment.Center, Child = g };
-    }
     FrameworkElement StepMark(int state,int number) {
         var mark = new Border { Width = 24, Height = 24, CornerRadius = Theme.Round("icon"), VerticalAlignment = VerticalAlignment.Center,
             Background = state < 0 ? (Brush)Resources["AccentFill"] : state == 0 ? P("FlameSoft") : P("Field"),
@@ -473,9 +468,10 @@ internal sealed partial class SetupWindow : GlassWindow {
         content.Children.Add(Heading(T(uninstalling ? "uninstalling" : installed != null ? "updatingTitle" : "progressTitle")));
         var box = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         var top = new DockPanel();
-        percentText = new TextBlock { FontFamily = SetupType.Mono, FontWeight = FontWeights.Medium, FontSize = Pt("heroTitle"), Foreground = P("AccentText"),
+        percentText = new TextBlock { FontFamily = SetupType.Text, FontWeight = FontWeights.SemiBold, FontSize = Pt("heroTitle"), Foreground = P("AccentText"),
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12,0,0,-6) };
         TextOptions.SetTextFormattingMode(percentText,TextFormattingMode.Ideal);
+        Typography.SetNumeralAlignment(percentText,FontNumeralAlignment.Tabular);
         DockPanel.SetDock(percentText,Dock.Right); top.Children.Add(percentText);
         detailText = Text("",Pt("body"),P("Muted")); detailText.VerticalAlignment = VerticalAlignment.Bottom;
         top.Children.Add(detailText);
@@ -598,14 +594,8 @@ internal sealed partial class SetupWindow : GlassWindow {
         AddButton(buttons,launch);
         if (!Capturing) Dispatcher.BeginInvoke(new Action(delegate { launch.Focus(); }),DispatcherPriority.Input);
     }
-    void Headline(StackPanel content,FrameworkElement badge,string title) {
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
-        head.Children.Add(badge);
-        head.Children.Add(Heading(title));
-        content.Children.Add(head);
-    }
     void Failed(StackPanel content,StackPanel buttons) {
-        Headline(content,Badge("triangle-exclamation-point","DangerSoft","Danger"),T(uninstall ? "uninstallFailedTitle" : "failedTitle"));
+        content.Children.Add(Heading(T(uninstall ? "uninstallFailedTitle" : "failedTitle")));
         var why = Text(failure ?? "",Pt("body"),P("Ink")); why.Margin = new Thickness(0,16,0,0); content.Children.Add(why);
         var tail = run != null ? run.LogTail(8).ToList() : (Capturing ? new List<string>{ "2026-12-06 14:02:11.410   RestartManager found an application using one of our files: Coroq", "2026-12-06 14:02:11.412   Can use RestartManager to avoid reboot? No (0: Not shut down)", "2026-12-06 14:02:11.420   Setup cannot continue." } : new List<string>());
         if (tail.Count > 0) {
@@ -627,7 +617,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (!uninstall) AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
     }
     void Cancelled(StackPanel content,StackPanel buttons) {
-        Headline(content,Badge("circle-x","Hollow","Faint"),T(installed != null ? "cancelledUpdate" : "cancelledTitle"));
+        content.Children.Add(Heading(T(installed != null ? "cancelledUpdate" : "cancelledTitle")));
         var l = Text(T(installed != null ? "keptVersion" : "cancelledLine"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
         AddButton(buttons,Btn(T("close"),delegate { Close(); }));
         AddButton(buttons,Main(T("retry"),"Coroq " + Version,"refresh-cw",delegate { ResetAttempt(); Show("welcome"); }));
@@ -646,7 +636,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         AddButton(buttons,Btn(T("uninstall"),StartUninstall,"DangerStyle","trash"));
     }
     void StillRunning(StackPanel content,StackPanel buttons) {
-        Headline(content,Badge("triangle-exclamation-point","AmberSoft","Amber"),T("runningTitle"));
+        content.Children.Add(Heading(T("runningTitle")));
         var l = Text(T("runningLine"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
         AddButton(buttons,Btn(T("cancel"),delegate { Close(); }));
         AddButton(buttons,Btn(T("closeAndUninstall"),delegate {
@@ -679,7 +669,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         StartPolling(true);
     }
     void Uninstalled(StackPanel content,StackPanel buttons) {
-        Headline(content,Badge("circle-check","TealSoft","Teal"),T("uninstalledTitle"));
+        content.Children.Add(Heading(T("uninstalledTitle")));
         var l = Text(T(removeData ? "uninstalledRemoved" : "uninstalledKept"),Pt("body"),P("Muted")); l.Margin = new Thickness(0,16,0,0); content.Children.Add(l);
         var locked = Capturing ? SampleLocked : run == null ? new List<string>() : run.Locked();
         if (locked.Count > 0) {
@@ -692,7 +682,7 @@ internal sealed partial class SetupWindow : GlassWindow {
     }
     List<string> SampleLocked = new List<string>();
     void NotInstalled(StackPanel content,StackPanel buttons) {
-        Headline(content,Badge("info","InfoSoft","Info"),T("notInstalled"));
+        content.Children.Add(Heading(T("notInstalled")));
         AddButton(buttons,Main(T("close"),null,"check",delegate { Close(); }));
     }
 
