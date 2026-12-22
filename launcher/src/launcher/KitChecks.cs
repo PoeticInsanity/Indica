@@ -71,6 +71,14 @@ internal sealed partial class Shell {
                 held(kind + ", the page drawn again under it");
                 PressKey(shell,Key.Escape); ground(kind + ", the page drawn again");
             }
+            yes = no = 0;
+            Action choice = delegate { shell.Ask("Title","Body","Go",delegate { yes++; },false,delegate { no++; },"Stay"); Settle(); };
+            choice(); PressKey(shell,Key.Escape);
+            need(yes == 0 && no == 0,"two answers: Escape gives neither"); ground("two answers, Escape");
+            choice(); shell.Back(Keyboard.FocusedElement as UIElement); Settle();
+            need(yes == 0 && no == 0,"two answers: the controller's B gives neither"); ground("two answers, controller");
+            choice(); Below<Button>(shell.TopLayer.Face).First(b => NameOf(b) == "Stay").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle();
+            need(yes == 0 && no == 1,"two answers: the second button gives its own"); ground("two answers, the second");
 
             var sheet = shell.OpenSheet("Sheet","Message");
             var field = new TextBox(); var pick = shell.Btn("Pick",delegate {},"Button");

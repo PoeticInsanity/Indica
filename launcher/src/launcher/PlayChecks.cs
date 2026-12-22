@@ -175,5 +175,36 @@ internal sealed partial class Shell {
         } finally { shell.Close(); Motion.Still = still; }
         Console.WriteLine("playGate: three ways out, Escape cancels, the focus goes back to Play");
     }
+
+    internal static void PlayQuestionChecks(string root,string home) {
+        UiContext();
+        bool still = Motion.Still, quiet = NoWindowsNotice;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playUpdate: " + what); };
+        string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, path = Path.Combine(title,"title.exe");
+        File.WriteAllText(Path.Combine(title,"MicrosoftGame.config"),"<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
+        File.WriteAllText(path,"stand-in");
+        int starts = 0;
+        LaunchProbe = start => starts++; EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
+        try {
+            foreach (string about in new[]{"the NVIDIA profile","the screen's size"}) {
+                starts = 0;
+                var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
+                var shell = new Shell(home,p,false) { commitAccepted = true };
+                var g = shell.AddGame(path); g.shaders = "ready"; g.preload = false;
+                shell.Go("details",g);
+                Action ask = delegate {
+                    if (about == "the NVIDIA profile") shell.AskTake(g,false,null,"Another profile");
+                    else shell.AskOutput(g,false,null,GraphicsSettings.Load(shell.TitleHome(g)),"series-x",new Display { Width = 2560, Height = 1440 },new[]{2560,1440});
+                    need(shell.overlay.Children.Count == 1,about + ": asked");
+                };
+                ask(); shell.CloseTop(); Pump(() => starts > 0,1500);
+                need(starts == 0 && shell.overlay.Children.Count == 0 && !g.outputOffered,about + ": Escape starts nothing and records no answer");
+                ask(); Below<Button>(shell.TopLayer.Face).First(b => b != shell.TopLayer.Enter()).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Pump(() => starts > 0,8000);
+                need(starts == 1 && shell.overlay.Children.Count == 0,about + ": the second button starts the game, once");
+            }
+        } finally { LaunchProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; Motion.Still = still; }
+        Console.WriteLine("playUpdate: Escape on the two questions asked at Play starts nothing");
+    }
 }
 }

@@ -5472,6 +5472,7 @@ internal static class Checks {
                 break;
             case "playUpdateInside":
                 Shell.PlayUpdateChecks(root,home);
+                Shell.PlayQuestionChecks(root,home);
                 break;
             case "playGate":
                 Shell.PlayGateChecks(home);

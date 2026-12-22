@@ -142,15 +142,18 @@ internal sealed partial class Shell {
     bool NvGate(GameEntry g,bool playNow,BenchRun run) {
         var read = nvRead;
         if (demo || nvTakeAsked || CliRun != null || !NvWatch || read == null || read.Verdict(NvProfile.Recommended) != "elsewhere") return false;
+        AskTake(g,playNow,run,read.Holder);
+        return true;
+    }
+    void AskTake(GameEntry g,bool playNow,BenchRun run,string holder) {
         nvTakeAsked = true;
-        Ask(T("nvTakeTitle"),T("nvTakeBody",read.Holder),T("nvTake"),delegate {
+        Ask(T("nvTakeTitle"),T("nvTakeBody",holder),T("nvTake"),delegate {
             nvTake = true; NvLog("NVIDIA profile: the player agreed to take the engine back from another profile");
             Launch(g,playNow,run);
         },false,delegate {
             NvLog("NVIDIA profile: the player left the engine in another profile");
             Launch(g,playNow,run);
         },T("nvLeave"));
-        return true;
     }
 
     volatile string nvGlobal;

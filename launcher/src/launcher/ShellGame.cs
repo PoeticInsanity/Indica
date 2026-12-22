@@ -90,12 +90,16 @@ internal sealed partial class Shell {
     bool OutputGate(GameEntry g,bool playNow,BenchRun run) {
         if (demo || run != null || g.outputOffered || CliRun != null) return false;
         GraphicsSettings graphics;
-        string titleHome = TitleHome(g);
-        try { graphics = GraphicsSettings.Load(titleHome); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return false; }
+        try { graphics = GraphicsSettings.Load(TitleHome(g)); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return false; }
         var screen = GameMonitor(graphics);
         string console = graphics.ConsoleRequest ?? g.console ?? prefs.console;
         var offer = screen == null ? null : ScreenOffer(graphics,console,screen.Width,screen.Height);
         if (offer == null) return false;
+        AskOutput(g,playNow,run,graphics,console,screen,offer);
+        return true;
+    }
+    void AskOutput(GameEntry g,bool playNow,BenchRun run,GraphicsSettings graphics,string console,Display screen,int[] offer) {
+        string titleHome = TitleHome(g);
         var output = OutputShapes.OutputOf(graphics,console,screen.Width,screen.Height);
         string body = T("outputOfferBody",g.Title,SizeText(output),SizeText(new[]{screen.Width,screen.Height}),SizeText(offer),
             SizeText(OutputShapes.RenderOf(output,graphics)),SizeText(OutputShapes.RenderOf(offer,graphics)));
@@ -114,7 +118,6 @@ internal sealed partial class Shell {
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game settings: the screen's size offered at Play, the title's own kept");
             Launch(g,playNow,run);
         },T("outputOfferKeep",SizeText(output)));
-        return true;
     }
     OutputShapes.OutputPlan OutputPlanNow(GraphicsSettings g) {
         var screen = GameMonitor(g);

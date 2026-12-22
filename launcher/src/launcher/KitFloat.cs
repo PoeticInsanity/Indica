@@ -185,8 +185,8 @@ internal sealed partial class Shell {
     void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null) {
         if (overlay == null) return;
         var sheet = OpenSheet(title,message);
-        sheet.Closed = no;
-        var cancel = Btn(keep ?? T("cancel"),sheet.Close,"Ghost");
+        if (keep == null) sheet.Closed = no;
+        var cancel = Btn(keep ?? T("cancel"),delegate { sheet.Close(); if (keep != null && no != null) no(); },"Ghost");
         var ok = Btn(confirm,delegate { sheet.Closed = null; sheet.Close(); yes(); },danger ? "DangerFill" : "Primary",glyph);
         sheet.Foot(cancel,ok);
         if (danger) sheet.Enter = cancel;
