@@ -86,7 +86,7 @@ internal sealed partial class Shell {
 
     string Moment(DateTime utc,bool exact = false) {
         DateTime local = utc.ToLocalTime(), now = Now.ToLocalTime();
-        string time = local.ToString("t",locale.Culture);
+        string time = Locale.Clock(local);
         int days = (now.Date - local.Date).Days;
         if (days == 0) return T("momentToday",time);
         if (days == 1) return T("momentYesterday",time);

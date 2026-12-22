@@ -42,6 +42,7 @@ internal sealed class Locale {
         return Codes.FirstOrDefault(c => String.Equals(c,preference,StringComparison.OrdinalIgnoreCase)) ?? "system";
     }
     internal string T(string key, params object[] args) { return String.Format(Culture,Strings[key],args); }
+    internal static string Clock(DateTime local) { return local.ToString("t",CultureInfo.CurrentCulture); }
     internal string BenchDate(DateTime utc) {
         DateTime local = utc.ToLocalTime();
         if (!Product.Enabled("COROQ_BENCH_WINDOWS_TIME")) return local.ToString("g",Culture);
