@@ -433,7 +433,7 @@ internal sealed partial class Shell {
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(Words(T("reportSaved"),14,20,P("Ink"),600,true));
         var where = Words(Product.Shown(path),12,17,P("Muted"),400,true); where.FontFamily = Mono; words.Children.Add(where);
-        var box = new Border { CornerRadius = Theme.Round("notice"), Background = P("OkSoft"), Padding = new Thickness(16,10,10,10), Child = new SideRow(words,show) };
+        var box = Band("OkSoft",new Thickness(16,10,10,10),new SideRow(words,show));
         AutomationProperties.SetName(box,T("reportSaved") + ", " + path);
         result.Children.Add(box);
         if (result.IsLoaded) box.BringIntoView();

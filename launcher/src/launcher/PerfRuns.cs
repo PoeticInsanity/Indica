@@ -227,7 +227,7 @@ internal sealed partial class Shell {
             var two = perfTicked.Select(RunAt).Where(r => r != null).OrderBy(r => r.At).ToList();
             perfTicked.Clear();
             if (two.Count == 2) PerfGo("compare",two[0].Folder,two[1].Folder);
-        },"Button",Icons.Of("git-compare-arrows")));
+        },Materials.Contrast ? "Ghost" : "Button",Icons.Of("git-compare-arrows")));
         var bar = Floating("toast",new Border { Padding = new Thickness(7), Child = go },32);
         perfBar.Children.Add(bar);
         Motion.Come(bar,8,240);

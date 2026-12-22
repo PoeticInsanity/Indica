@@ -84,7 +84,7 @@ internal sealed class TrendChart : Chart {
         var last = dots.LastOrDefault(d => d.Joined);
         var names = new[]{ Say(rendered,12.5,Inks.Ink), Say(low,12.5,Inks.Muted) };
         right = Math.Ceiling(names.Max(n => n.Width)) + 14;
-        var edge = Stroke(Inks.Edge,1);
+        var edge = Materials.Contrast ? Stroke(Inks.Edge,1,1,4) : Stroke(Inks.Edge,1);
         foreach (double v in ticks) {
             double y = Whole(Y(v));
             dc.DrawLine(edge,new Point(Left,y),new Point(ActualWidth - right,y));

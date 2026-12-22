@@ -350,10 +350,12 @@ internal sealed partial class Shell {
         var said = Words(Tied(text),14,20,P("Ink"),500,true);
         row.Children.Add(go == null ? (UIElement)said : new SideRow(said,go));
         string soft = tone == "Ok" ? "OkSoft" : tone == "Teal" ? "TealSoft" : tone == "Info" ? "InfoSoft" : tone == "Danger" ? "DangerSoft" : "AmberSoft";
-        var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P(soft), Padding = new Thickness(16,5,close != null ? 7 : 16,5), Margin = new Thickness(0,0,0,16), Child = row };
-        if (label != null && close == null) strip.Padding = new Thickness(16,5,6,5);
+        var strip = Band(soft,new Thickness(16,5,close != null ? 7 : label != null ? 6 : 16,5),row); strip.Margin = new Thickness(0,0,0,16);
         AutomationProperties.SetName(strip,text);
         return strip;
+    }
+    Border Band(string soft,Thickness inside,UIElement child) {
+        return new Border { CornerRadius = Theme.Round("notice"), Background = P(soft), BorderBrush = P("Edge"), BorderThickness = new Thickness(Materials.Contrast ? 1 : 0), Padding = inside, Child = child };
     }
     FrameworkElement Nothing(string title,string line = null,params Button[] actions) {
         var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,72,0,72), MaxWidth = 560 };
