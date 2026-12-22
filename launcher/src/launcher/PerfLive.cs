@@ -186,11 +186,11 @@ internal sealed partial class Shell {
     LiveFeed liveFeed, demoLive;
     LiveReader liveReader;
     DispatcherTimer liveTimer;
-    DateTime liveWatched;
+    DateTime liveWatched, liveOf;
     bool liveReading, liveLong;
 
     void LiveView(StackPanel body) {
-        if (liveFeed == null && !demo) liveFeed = new LiveFeed();
+        if (!demo && (liveFeed == null || liveOf != playStarted)) { liveFeed = new LiveFeed(); liveReader = new LiveReader(home); liveOf = playStarted; }
         var page = new LivePage();
         livePage = page;
         body.Children.Add(LiveTop(page));
@@ -203,7 +203,6 @@ internal sealed partial class Shell {
         body.Children.Add(page.Waits);
         LiveShow();
         if (demo) return;
-        if (liveReader == null) liveReader = new LiveReader(home);
         liveWatched = DateTime.MinValue;
         liveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(LivePoll) };
         liveTimer.Tick += delegate { Guard(LiveTick); };
@@ -214,7 +213,7 @@ internal sealed partial class Shell {
         if (liveTimer != null) { liveTimer.Stop(); liveTimer = null; }
         if (livePage == null) return;
         livePage.Graph.Rest(); livePage = null;
-        if (liveReader != null) { var reader = liveReader; Task.Run(() => reader.Leave()); }
+        if (liveReader != null) { var reader = liveReader; Task.Run(() => { if (livePage == null) reader.Leave(); }); }
     }
     void LiveTick() {
         var page = livePage;
