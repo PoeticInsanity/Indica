@@ -1235,10 +1235,9 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     }
     {
         use coroq_gpu::memory::pager::texture_budget::{self, Mode};
-        let explicit = fields.contains_key("texture_budget");
-        let mode = word(&mut fields, "texture_budget", &texture_budget::WORDS, Mode::Game.word());
-        if launch && explicit {
-            texture_budget::set_startup(Mode::parse(mode));
+        let mode = Mode::parse(word(&mut fields, "texture_budget", &texture_budget::WORDS, Mode::Game.word()));
+        if launch && mode != Mode::Game {
+            texture_budget::set_startup(mode);
         }
     }
     if let Some(value) = fields.remove("vram_limit_mb") {
