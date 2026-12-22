@@ -147,6 +147,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With the lighting phase split in three or four (off by default), two shared tables that only this phase
   fills could be filled by another part than in the whole phase, from that part's own views. The parts now fill them in
   the game's order (`COROQ_LIGHTING_BLOCKS_IN_ORDER=0`).
+- **Picture:** With the lighting phase or phase 11 split over several threads (off by default), each part started with
+  nothing bound, so a pass that counts on a view or on constants an earlier part had left could draw without them. A
+  part now reads what the one before it left, and waits for it only when it changes what is read. The phase stays whole
+  for a while when that cannot be had in time, and as long as the game's asynchronous compute runs
+  (`COROQ_SPLIT_LEFT_BOUND=0`).
 - **Engine and performance:** Four counts per frame that the log gives every five seconds were about five times too high:
   command allocators, objects made, copies of small buffers and buffer views looked at. What five seconds had counted was
   divided by the frames of the last second.

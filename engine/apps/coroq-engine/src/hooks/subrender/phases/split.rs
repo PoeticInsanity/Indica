@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+pub(super) mod left;
 pub(super) mod order;
 mod parts;
 mod proof;
@@ -43,6 +44,7 @@ pub(super) struct Switches {
     a1_after_writes: bool,
     blocks_in_order: bool,
     part_constants: bool,
+    left_bound: bool,
     fallback: bool,
     proof: proof::Proof,
     pub(super) profile: bool,
@@ -77,6 +79,7 @@ pub(super) fn switches() -> &'static Switches {
             a1_after_writes: kept_on(var("COROQ_LIGHTING_A1_AFTER_WRITES").as_deref()),
             blocks_in_order: kept_on(var("COROQ_LIGHTING_BLOCKS_IN_ORDER").as_deref()),
             part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
+            left_bound: kept_on(var("COROQ_SPLIT_LEFT_BOUND").as_deref()),
             fallback: kept_on(var("COROQ_SPLIT_FALLBACK").as_deref()),
             proof,
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
@@ -377,6 +380,7 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
             order::began(part.light_role());
         }
     }
+    left::began(part, tier);
     proof::part_begins(part, tier);
     sync::BLOCKED_US.with(|b| b.set(0));
     let started = if switches().profile { sync::now_us() } else { 0 };
@@ -385,6 +389,7 @@ pub(super) fn begin(phase: usize) -> Option<Running> {
 
 pub(super) fn end(running: Running) -> u64 {
     proof::leave();
+    left::ended();
     let Running { part, tier, started } = running;
     let blocked = sync::BLOCKED_US.with(Cell::get);
     match part {
@@ -574,6 +579,7 @@ fn inject_lighting(list: usize, base: usize) -> u8 {
         let (_, _, this, argument, _) = phase_fields(source);
         LIGHT_TIER.store(if four { 4 } else if three { 3 } else { 2 }, Ordering::Relaxed);
         order::start(sync::light_reset(four && s.c_after_a1));
+        left::start(left::LIGHTING);
         LIGHT_SOURCE.store(source, Ordering::Release);
         if let Some(flag) = a2_flag {
             parts::A2_FLAG.store(flag, Ordering::Release);
@@ -626,6 +632,7 @@ fn inject_p11(list: usize, base: usize) -> u8 {
             return 0;
         }
         sync::p11_reset(ready);
+        left::start(left::P11);
         P11_LIST.shared_by(2);
         P11_SOURCE.store(source, Ordering::Release);
         P11_B.write(parts::p11_b as *const () as usize, this, argument, 0x0B);
@@ -640,7 +647,7 @@ pub(super) fn before_phases(list: usize) {
         return;
     }
     let mut frame = 0;
-    let parts = proof::frame();
+    let parts = proof::frame() && !left::second_context(base);
     if LIGHT_PLACED.load(Ordering::Acquire) && !order::LIGHTING_WHOLE.holds() && parts {
         frame |= inject_lighting(list, base);
     }
@@ -864,6 +871,7 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
         return;
     }
     PLACED.store(true, Ordering::Release);
+    unsafe { left::place(base) };
     if s.lighting {
         install_lighting(base, s);
     }

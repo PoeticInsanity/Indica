@@ -35,6 +35,10 @@ pub(super) const FREE_PHASE_CHECKS: [ByteCheck; 2] = [
 ];
 pub(super) const THREAD_PHASE_SLOT: usize = 0x10E8;
 
+pub(super) const SHARED_FILL: usize = 0x04FD_29E0;
+pub(super) const SHARED_FILL_ENTRY: [u8; 6] = [0x41, 0x57, 0x41, 0x56, 0x41, 0x54];
+pub(super) const ASYNC_COMPUTE: usize = 0x0A94_3959;
+
 pub(super) const LIGHTING_BODY: usize = 0x015B_4AB0;
 pub(super) const LIGHTING_EPILOG: usize = 0x015B_6D84;
 pub(super) const LIGHTING_BODY_END: usize = 0x015B_6E83;

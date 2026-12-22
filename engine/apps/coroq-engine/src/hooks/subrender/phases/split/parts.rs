@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
-    ROLE_C, base, order, proof, sites, switches, sync, thread_block,
+    ROLE_C, base, left, order, proof, sites, switches, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -54,32 +54,35 @@ fn light_role() -> u8 {
     LIGHT_ROLE.with(Cell::get)
 }
 
-fn body(at: usize) -> extern "system" fn(usize, u32) -> u64 {
-    unsafe { std::mem::transmute(base() + at) }
+fn run_body(at: usize, this: usize, argument: u32) -> u64 {
+    let body: extern "system" fn(usize, u32) -> u64 = unsafe { std::mem::transmute(base() + at) };
+    let result = body(this, argument);
+    left::body_ended();
+    result
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_a2(this: usize, argument: u32) -> u64 {
     A2_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_b(this: usize, argument: u32) -> u64 {
     B_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn lighting_c(this: usize, argument: u32) -> u64 {
     C_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::LIGHTING_BODY)(this, argument)
+    run_body(sites::LIGHTING_BODY, this, argument)
 }
 
 #[inline(never)]
 pub(super) extern "system" fn p11_b(this: usize, argument: u32) -> u64 {
     P11_B_CALLS.fetch_add(1, Ordering::Relaxed);
-    body(sites::P11_BODY)(this, argument)
+    run_body(sites::P11_BODY, this, argument)
 }
 
 pub(super) extern "system" fn release_phase(manager: usize, phase: usize) -> u64 {
@@ -224,6 +227,7 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize, body: usize) -> usize
         }
         rdi.write(if role == ROLE_A2 { usize::from(A2_FLAG.load(Ordering::Acquire)) } else { this });
     }
+    left::own_code_starts(body);
     base + match role {
         ROLE_A2 => sites::LIGHTING_A2_START,
         ROLE_C => sites::LIGHTING_C_START,
@@ -233,6 +237,7 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize, body: usize) -> usize
 
 extern "C" fn on_light_at_5120() -> usize {
     if LIGHT_PART_TIER.with(Cell::get) == 4 && light_role() == ROLE_A {
+        left::own_code_ends();
         order::a1_leaves();
         base() + sites::LIGHTING_EPILOG
     } else {
@@ -245,6 +250,7 @@ extern "C" fn on_light_at_49() -> usize {
     if role != ROLE_A && role != ROLE_A2 {
         return 0;
     }
+    left::own_code_ends();
     sync::a_done();
     base() + sites::LIGHTING_EPILOG
 }
@@ -256,6 +262,7 @@ extern "C" fn on_light_at_63b4() -> usize {
     }
     match light_role() {
         ROLE_B => {
+            left::own_code_ends();
             sync::b_done();
             base() + sites::LIGHTING_EPILOG
         }
@@ -370,6 +377,7 @@ extern "C" fn on_p11_at_58(this: usize, body: usize) -> usize {
             p11_track_scene(context, scene(), limit, track);
         }
     }
+    left::own_code_starts(body);
     base + sites::P11_B_START
 }
 
@@ -377,6 +385,7 @@ extern "C" fn on_p11_at_6d() -> usize {
     if P11_ROLE.with(Cell::get) != 1 {
         return 0;
     }
+    left::own_code_ends();
     unsafe {
         let context = ((thread_block() + THREAD_CONTEXT) as *const usize).read();
         if context != 0 {

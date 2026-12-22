@@ -26,6 +26,7 @@ use windows_sys::Win32::System::Threading::{
     GetCurrentThread, GetThreadPriority, SetThreadPriority,
 };
 
+pub(in crate::hooks) use split::left::before_fill;
 pub(in crate::hooks) use split::order::first_bind;
 
 struct Bound {

@@ -820,6 +820,9 @@ static TABLE_FILLS: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 fn table_filled<const N: usize>(block: u64, layout: u64, table: u64) -> u64 {
     let original: extern "system" fn(u64, u64, u64) -> u64 =
         unsafe { std::mem::transmute(TABLE_FILLS[N].load(Ordering::Acquire)) };
+    if N == 0 {
+        subrender::before_fill(block, layout);
+    }
     let result = original(block, layout, table);
     coroq_hle::tablefill::filled(table, layout);
     result

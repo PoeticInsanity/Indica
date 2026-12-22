@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::{LIGHT_PART_TIER, LIGHT_ROLE, ROLE_A, ROLE_A2, ROLE_B, Switches, switches, sync};
+use super::{LIGHT_PART_TIER, LIGHT_ROLE, ROLE_A, ROLE_A2, ROLE_B, Switches, left, switches, sync};
 
 const A1_BEGAN: u8 = 1 << 0;
 const A2_BEGAN: u8 = 1 << 1;
@@ -19,14 +19,14 @@ pub(super) const SECOND_BLOCK: usize = 0x04;
 
 pub(super) const UNSTARTED_MOST: Duration = Duration::from_secs(2);
 
-struct Marks {
+pub(super) struct Marks {
     state: Mutex<(u64, u8)>,
     seen: AtomicU8,
     moved: Condvar,
 }
 
 impl Marks {
-    const fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self { state: Mutex::new((0, u8::MAX)), seen: AtomicU8::new(u8::MAX), moved: Condvar::new() }
     }
 
@@ -34,7 +34,7 @@ impl Marks {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn start(&self, epoch: u64) {
+    pub(super) fn start(&self, epoch: u64) {
         let mut g = self.lock();
         *g = (epoch, 0);
         self.seen.store(0, Ordering::Release);
@@ -42,7 +42,7 @@ impl Marks {
         self.moved.notify_all();
     }
 
-    fn mark(&self, marks: u8) {
+    pub(super) fn mark(&self, marks: u8) {
         if self.seen.load(Ordering::Acquire) & marks == marks {
             return;
         }
@@ -53,11 +53,11 @@ impl Marks {
         self.moved.notify_all();
     }
 
-    fn has(&self, any_of: u8) -> bool {
+    pub(super) fn has(&self, any_of: u8) -> bool {
         self.seen.load(Ordering::Acquire) & any_of != 0
     }
 
-    fn wait(&self, epoch: u64, any_of: u8, maker: u8, unstarted: Duration) -> bool {
+    pub(super) fn wait(&self, epoch: u64, any_of: u8, maker: u8, unstarted: Duration) -> bool {
         let mut until = None;
         let mut g = self.lock();
         while g.0 == epoch && g.1 & any_of == 0 {
@@ -91,6 +91,10 @@ impl Whole {
     }
 
     fn ask(&self) -> u32 {
+        let asked = self.left.load(Ordering::Acquire);
+        if asked != 0 {
+            return asked;
+        }
         let times = self.times.fetch_add(1, Ordering::Relaxed);
         let frames = if times < 8 { Self::FIRST << times } else { u32::MAX };
         self.left.store(frames, Ordering::Release);
@@ -110,8 +114,12 @@ pub(super) static LIGHTING_WHOLE: Whole = Whole::new();
 pub(super) static P11_WHOLE: Whole = Whole::new();
 
 pub(super) fn went_on(whole: &Whole, late: &AtomicU64, what: &str, most: Duration) {
-    let n = late.fetch_add(1, Ordering::Relaxed) + 1;
-    coroq_hle::split_proof::fact(|| what.trim_end_matches(',').to_owned());
+    unsure(whole, late, &format!("{} after {} ms", what.trim_end_matches(','), most.as_millis()));
+}
+
+pub(super) fn unsure(whole: &Whole, times: &AtomicU64, what: &str) {
+    let n = times.fetch_add(1, Ordering::Relaxed) + 1;
+    coroq_hle::split_proof::fact(|| what.to_owned());
     let frames = if switches().fallback { whole.ask() } else { 0 };
     if n == 1 || n.is_power_of_two() {
         let next = match frames {
@@ -119,7 +127,16 @@ pub(super) fn went_on(whole: &Whole, late: &AtomicU64, what: &str, most: Duratio
             u32::MAX => "the phase stays whole for this session".to_owned(),
             n => format!("the phase stays whole for {n} frames"),
         };
-        tracing::warn!("render phases: {what} after {} ms ({n} so far); {next}", most.as_millis());
+        tracing::warn!("render phases: {what} ({n} so far); {next}");
+    }
+}
+
+pub(super) fn told(what: &str) {
+    const LINES_MOST: u64 = 40;
+    static LINES: AtomicU64 = AtomicU64::new(0);
+    coroq_hle::split_proof::fact(|| what.to_owned());
+    if LINES.fetch_add(1, Ordering::Relaxed) < LINES_MOST {
+        tracing::warn!("render phases: {what}");
     }
 }
 
@@ -220,7 +237,7 @@ pub(in crate::hooks) fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) ->
     if switches().blocks_in_order && !coroq_hle::table_binds::binding() {
         before_first_bind(role, block);
     }
-    let bound = bind();
+    let bound = if (role, block) == (ROLE_A2, SECOND_BLOCK) { left::table_in_order(bind) } else { bind() };
     let mark = bound_mark(role, block);
     if mark != 0 {
         MARKS.mark(mark);
@@ -232,9 +249,10 @@ pub(super) fn says(s: &Switches) -> String {
     format!(
         "A1 leaves once A2 has written the buffers they share: {} (COROQ_LIGHTING_A1_AFTER_WRITES), the two tables only \
          the lighting fills are filled by the part that does it in the whole phase: {} (COROQ_LIGHTING_BLOCKS_IN_ORDER), \
-         each part starts with the constants of the whole phase: {} (COROQ_LIGHTING_PART_CONSTANTS), whole phases after a \
-         wait that met its limit: {} (COROQ_SPLIT_FALLBACK)",
-        s.a1_after_writes, s.blocks_in_order, s.part_constants, s.fallback
+         each part starts with the constants of the whole phase: {} (COROQ_LIGHTING_PART_CONSTANTS), a view an earlier \
+         part left bound is read as it left it: {} (COROQ_SPLIT_LEFT_BOUND), whole phases after a wait that met its \
+         limit: {} (COROQ_SPLIT_FALLBACK)",
+        s.a1_after_writes, s.blocks_in_order, s.part_constants, s.left_bound, s.fallback
     )
 }
 
@@ -351,11 +369,13 @@ mod tests {
         let whole = Whole::new();
         assert!(!whole.holds());
         assert_eq!(whole.ask(), 600);
+        assert_eq!(whole.ask(), 600, "asked again in the same frame, it counts once");
         assert_eq!((0..700).filter(|_| whole.holds()).count(), 600);
         assert_eq!(whole.ask(), 1200);
         assert_eq!((0..1300).filter(|_| whole.holds()).count(), 1200);
         for _ in 0..6 {
             whole.ask();
+            while whole.holds() {}
         }
         assert_eq!(whole.ask(), u32::MAX);
         assert!((0..10_000).all(|_| whole.holds()));
