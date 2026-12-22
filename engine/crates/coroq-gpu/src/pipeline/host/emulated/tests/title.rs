@@ -6,10 +6,14 @@ use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::sync::Mutex;
 
+use coroq_shader::dxbc::{Container, FourCC};
 use coroq_shader::emit::emulated::{self as forms, Form, probe};
 use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
 use coroq_shader::HwStage;
+
+use crate::host::card_as::tests::{missing, that_are};
+use crate::host::vendor_profile::{AMD, INTEL, NVIDIA};
 
 pub(super) const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
 const SLICE: &str = "COROQ_TEST_SLICE";
@@ -17,12 +21,12 @@ const CARD: &str = "COROQ_TEST_CARD";
 const SEEDS: &str = "COROQ_TEST_SEEDS";
 const THREADS_TRIED: u32 = 6;
 
-pub(super) fn as_the_card_asked_for() {
+pub(super) fn as_the_card_asked_for() -> u32 {
     let asked = std::env::var(CARD).unwrap_or_else(|_| "nvidia".to_owned());
-    let (vendor, lanes, doubles, halves) = match asked.as_str() {
-        "nvidia" => (Vendor::Nvidia, 32, true, false),
-        "amd" => (Vendor::Amd, 64, true, true),
-        "intel" => (Vendor::Intel, 32, false, false),
+    let (id, vendor, lanes, doubles, halves) = match asked.as_str() {
+        "nvidia" => (NVIDIA, Vendor::Nvidia, 32, true, false),
+        "amd" => (AMD, Vendor::Amd, 64, true, true),
+        "intel" => (INTEL, Vendor::Intel, 32, false, false),
         other => panic!("{CARD}={other} is none of nvidia, amd, intel"),
     };
     emit::set_host_vendor(vendor);
@@ -30,6 +34,31 @@ pub(super) fn as_the_card_asked_for() {
     emit::set_host_doubles(doubles);
     emit::set_host_native_half(halves);
     println!("as on a card of {asked}");
+    id
+}
+
+fn cards_without(form: Form) -> &'static [&'static str] {
+    match form {
+        Form::Weights => &["gtx1060", "gtx1080ti", "rx5700xt", "a380", "a750"],
+        _ => &["gtx1060", "gtx1080ti", "rx5700xt"],
+    }
+}
+
+fn asked_in_vain(vendor: u32, form: Form, code: &[u8]) -> Vec<(&'static str, String)> {
+    that_are(|sheet| sheet.vendor == vendor && cards_without(form).contains(&sheet.word))
+        .into_iter()
+        .filter_map(|sheet| Some((sheet.word, missing(sheet, code)?)))
+        .collect()
+}
+
+fn weights_not_asked_for(code: &[u8]) -> Vec<u8> {
+    let mut code = code.to_vec();
+    let start = code.as_ptr() as usize;
+    let flags = Container::parse(&code).ok().and_then(|c| c.part(FourCC::SFI0).map(|part| part.data.as_ptr() as usize - start));
+    if let Some(at) = flags {
+        code[at + 2] &= !2;
+    }
+    code
 }
 
 pub(super) fn seeds_asked_for() -> u32 {
@@ -86,7 +115,9 @@ struct Check<'a> {
     seeds: u32,
     told: &'a Told,
     validator: &'a mut Validator,
+    vendor: u32,
     container: &'a [u8],
+    native: &'a [u8],
     name: String,
 }
 
@@ -111,6 +142,15 @@ impl Check<'_> {
         match self.validator.validate(&mut made.dxil.clone()) {
             Ok(()) => self.add(format!("{} form, valid", form.name())),
             Err(why) => self.wrong(&format!("{} form", form.name()), &why),
+        }
+        let own = asked_in_vain(self.vendor, form, &weights_not_asked_for(self.native));
+        for asked in asked_in_vain(self.vendor, form, &made.dxil) {
+            let (card, why) = &asked;
+            if own.contains(&asked) {
+                self.add(format!("{} form, asks a {card} for what its program asks for too: {why}", form.name()));
+            } else {
+                self.wrong(&format!("{} form on a {card}", form.name()), why);
+            }
         }
         Some(made.dxil)
     }
@@ -137,11 +177,11 @@ impl Check<'_> {
         }
     }
 
-    fn mesh(&mut self, native: usize) {
+    fn mesh(&mut self) {
         let groups = forms::groups(self.container).expect("a mesh program's groups");
         self.add(format!("groups of {} threads, {} primitives at most", groups.threads, groups.primitives));
         let Some(corner) = self.form(Form::Corner) else { return };
-        self.told.add("bytes of the native programs", &self.name, native as u64);
+        self.told.add("bytes of the native programs", &self.name, self.native.len() as u64);
         self.told.add("bytes of the corner programs", &self.name, corner.len() as u64);
         for form in [Form::Vertex, Form::Indices] {
             self.form(form);
@@ -178,7 +218,7 @@ impl Check<'_> {
 #[ignore = "runs the console programs of the file named by COROQ_TEST_PROGRAMS, one container after the other, in an interpreter"]
 fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
     let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
-    as_the_card_asked_for();
+    let vendor = as_the_card_asked_for();
     let slice = slice_asked_for();
     let seeds = seeds_asked_for();
     let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice });
@@ -188,13 +228,14 @@ fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
         loop {
             let Some(container) = programs.lock().expect("the programs").next() else { return };
             let name = crate::pipeline::containers::short_hash(blake3::hash(&container)).to_string();
-            let mut check = Check { seeds, told: &told, validator: &mut validator, container: &container, name };
             match emit::translate(&container) {
-                Err(why) => check.add(format!("not translated: {why}")),
+                Err(why) => told.add(format!("not translated: {why}"), &name, 1),
                 Ok(native) => {
+                    let (validator, container, dxil) = (&mut validator, &container[..], &native.dxil[..]);
+                    let mut check = Check { seeds, told: &told, validator, vendor, container, native: dxil, name };
                     check.add(format!("{:?} programs", native.stage));
                     match native.stage {
-                        HwStage::Ms => check.mesh(native.dxil.len()),
+                        HwStage::Ms => check.mesh(),
                         HwStage::Ps if forms::reads_barycentrics(&native.dxil) => check.pixel(),
                         _ => {}
                     }
