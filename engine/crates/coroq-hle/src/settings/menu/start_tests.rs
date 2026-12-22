@@ -17,6 +17,7 @@ const HOME: &str = "COROQ_TEST_START_HOME";
 const WAITS: &str = "COROQ_TEST_START_WAITS";
 const PICKS: &str = "COROQ_TEST_START_PICKS";
 const LEAVES: &str = "COROQ_TEST_START_LEAVES";
+const LOCKED: &str = "COROQ_TEST_START_LOCKED";
 const GAME: &str = "0123456789abcdef";
 const LAUNCHER: &str = r#"{"format":"coroq-graphics","version":1,"language":"fr","upscaler":"fsr","dlss_mode":"performance","frame_rate_cap":40,"display":{"mode":"windowed"},"title_settings":{"motion_blur":"off"}}"#;
 const PANEL: &str = "[overlay]\nopacity = 55\nkey = \"Insert\"\n";
@@ -119,6 +120,7 @@ fn in_force(s: &State) -> Vec<String> {
 #[ignore = "alone in its process: started by the tests of a start"]
 fn a_start() {
     let Some(home) = std::env::var_os(HOME).map(PathBuf::from) else { return };
+    graphics::configure_display();
     load(home.join("settings.ini"));
     fs::write(home.join("loaded"), "").unwrap();
     if let Ok(line) = std::env::var(WAITS) {
@@ -163,6 +165,13 @@ fn a_start() {
         drop(guard);
         keep_choices_for_next_start();
     }
+    if let Ok(key) = std::env::var(LOCKED) {
+        let mut guard = state();
+        let s = guard.as_mut().unwrap();
+        (s.manager, s.live) = (Some(&MANAGER), true);
+        let i = s.opts.iter().position(|o| o.def.key == key).unwrap();
+        left.push(format!("{key}: {:?}", model::reason(s, Item::Setting(i))));
+    }
     let mut guard = state();
     let said = in_force(guard.as_mut().unwrap());
     fs::write(home.join("said"), said.into_iter().chain(left).collect::<Vec<_>>().join("\n")).unwrap();
@@ -173,6 +182,20 @@ fn a_file_that_can_be_written_is_the_one_in_use() {
     let pc = Pc::new();
     has(&pc.played(&[]), &TAKEN);
     assert!(!pc.0.join("data").exists());
+}
+
+#[test]
+fn a_size_chosen_in_the_launcher_can_be_changed_in_the_game() {
+    let pc = Pc::new();
+    let sizes = [
+        r#""display":{"width":2560,"height":1440},"title_settings":{"resolution":"2560x1440"}"#,
+        r#""display":{"shape":"16:9","width":1920,"height":1080},"title_settings":{"resolution":"1920x1080"}"#,
+        r#""display":{"shape":"screen","lines":1080}"#,
+    ];
+    for size in sizes {
+        fs::write(pc.graphics(), format!(r#"{{"format":"coroq-graphics","version":1,{size}}}"#)).unwrap();
+        has(&pc.played(&[(LOCKED, "resolution")]), &["resolution: None"]);
+    }
 }
 
 #[test]
