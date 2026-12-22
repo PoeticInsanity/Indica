@@ -71,6 +71,7 @@ pub(crate) enum Lever {
     ArcExposureWait,
     ArcDispatchOverlap,
     ArcTableAtomics,
+    ArcRtUpdates,
     RtDropUnbuilt,
     BarrierMerge,
     BarrierSkipReads,
@@ -154,7 +155,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 42] = [
+pub(crate) const TABLE: [Row; 43] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -176,6 +177,7 @@ pub(crate) const TABLE: [Row; 42] = [
     row(Lever::ArcExposureWait, "COROQ_ARC_EXPOSURE_WAIT", [Off, On, Off, Off]),
     row(Lever::ArcDispatchOverlap, "COROQ_ARC_DISPATCH_OVERLAP", [Off, On, Off, Off]),
     row(Lever::ArcTableAtomics, "COROQ_ARC_TABLE_ATOMICS", [Off, On, Off, Off]),
+    row(Lever::ArcRtUpdates, "COROQ_ARC_RT_UPDATES", [Off, On, Off, Off]),
     row(Lever::RtDropUnbuilt, "COROQ_RT_DROP_UNBUILT", [On, On, Off, Off]),
     row(Lever::BarrierMerge, "COROQ_BARRIER_MERGE", [On, On, On, On]),
     row(Lever::BarrierSkipReads, "COROQ_BARRIER_SKIP_READS", [On, On, On, On]),

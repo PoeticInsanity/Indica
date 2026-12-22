@@ -52,6 +52,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   4 with 24 GB, 6 above, in a single process. Intel's driver can take 2 GB for one shader, and an Arc B580 has hung with
   six at once on a PC of 16 GB. Before, that PC ran up to 8, and a large one up to 32. The preparation takes longer
   (`COROQ_COMPILER_WORKERS_INTEL=0`: as on other cards; a number: that many at most).
+- **Intel:** With ray tracing, a shape the game updates as it moves is built for build speed, no longer for tracing speed,
+  and an update starts only from a structure of its own command list or of one already sent to the card; otherwise the
+  shape is built again. An Arc B580 has hung in such an update (`COROQ_ARC_RT_UPDATES=0`: as before; `fast` or `sent`:
+  one of the two rules).
 
 ## [1.3.1] - 2026-12-22
 

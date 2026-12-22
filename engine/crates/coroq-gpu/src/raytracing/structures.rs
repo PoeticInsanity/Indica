@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
+mod arc_updates;
 mod broken_shapes;
 mod build_overlap;
 mod compaction;
@@ -2090,6 +2091,9 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     let records = fast_read::Records::read(descs as u64, count);
     let scratches: smallvec::SmallVec<[u64; 16]> = (0..count).map(|i| records.u64(i, 0x28).unwrap_or(0)).collect();
     let mut jobs = Vec::new();
+    let reader = arc_updates::sent_sources()
+        .then(|| crate::submission::list::with_recording(list as crate::device::object::This, |l, _| l.id()))
+        .flatten();
     for i in 0..count {
         let d = descs as u64 + i * 80;
         let Some(dest) = records.u64(i, 0).filter(|&a| a != 0) else { continue };
@@ -2102,7 +2106,7 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
                 .then(|| {
                     let m = lock_records();
                     let s = m.as_ref().and_then(|m| m.get(&dest));
-                    update_of(s, &job).ok().and(s).map(|s| {
+                    update_of(s, &job, reader).ok().and(s).map(|s| {
                         (
                             s.size,
                             s.lease.is_some() && update_inputs::Check::current().checks_source(),
@@ -2138,14 +2142,23 @@ pub(crate) fn build_structures(list: usize, count: u32, descs: *const u8) {
     record_call(list, jobs, false);
 }
 
-fn update_of(standing: Option<&StructureRecord>, job: &BuildPlan) -> Result<u32, update_inputs::NoUpdate> {
-    update_inputs::update_flags(
+fn update_of(
+    standing: Option<&StructureRecord>,
+    job: &BuildPlan,
+    reader: Option<u64>,
+) -> Result<u32, update_inputs::NoUpdate> {
+    let flags = update_inputs::update_flags(
         standing.map(|s| (s.top, s.updatable, s.inputs)),
         job.top,
         job.flags,
         job.layout,
         update_inputs::Check::current(),
-    )
+    )?;
+    if arc_updates::starts_from(standing.and_then(|s| s.pending.as_ref()), reader) {
+        Ok(flags)
+    } else {
+        Err(update_inputs::NoUpdate::NotSent)
+    }
 }
 
 fn slice_guest_scratch(job: &BuildPlan, at: u64, all: &[u64]) -> Option<((Scratch, u64), ID3D12Resource)> {
@@ -2462,7 +2475,11 @@ pub(crate) fn copy_structure(list: usize, dest: u64, source: u64, mode: u32) {
         l.keep(&resource);
         attach_span(l, &from_span);
         attach_span(l, &span);
-        let pending = if top { top_visibility::Pending::recorded_on(l) } else { None };
+        let pending = if top {
+            top_visibility::Pending::recorded_on(l)
+        } else {
+            (updatable && arc_updates::sent_sources()).then(|| top_visibility::Pending::on_list(l.id()))
+        };
         if let Some(p) = &pending {
             p.submit_with(l);
         }
@@ -3037,6 +3054,7 @@ fn assemble_host_inputs(
     instances: u64,
 ) -> D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
     let preferred = trace_preference::host_flags(top, flags, trace_preference::Preference::get());
+    let preferred = arc_updates::host_flags(top, preferred);
     let host = trace_preference::with_memory(top, preferred, trace_preference::minimize());
     trace_preference::note(top, flags, host);
     D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
@@ -3579,6 +3597,11 @@ fn record_builds(
     }
     let mut descs = std::mem::take(&mut kept.descs);
     let mut scratch_len = 0u64;
+    let sent = arc_updates::sent_sources().then(|| top_visibility::Pending::on_list(l.id()));
+    if let Some(sent) = &sent {
+        sent.submit_with(l);
+    }
+    let reader = sent.as_ref().map(|_| l.id());
     let mut writes = std::mem::take(&mut kept.writes);
     let post = {
         let compactable = jobs.iter().filter(|j| j.flags & ALLOW_COMPACTION != 0).count() as u64;
@@ -3614,7 +3637,7 @@ fn record_builds(
                 let s = m.as_ref().and_then(|m| m.get(&job.dest));
                 (
                     s.map(|s| (s.top, s.size, s.resource.clone(), s.gpu, s.lease.clone())),
-                    (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job)),
+                    (!full_top && job.flags & update_inputs::PERFORM_UPDATE != 0).then(|| update_of(s, job, reader)),
                 )
             };
             let mut flags = job.flags;
@@ -3626,9 +3649,14 @@ fn record_builds(
                 Some(Ok(update)) => flags = update,
                 Some(Err(why)) => {
                     match why {
-                        update_inputs::NoUpdate::Without => EVENTS[EV_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed),
-                        update_inputs::NoUpdate::OtherInputs => update_inputs::OTHER_INPUTS.fetch_add(1, Ordering::Relaxed),
-                    };
+                        update_inputs::NoUpdate::Without => {
+                            EVENTS[EV_UPDATE_WITHOUT].fetch_add(1, Ordering::Relaxed);
+                        }
+                        update_inputs::NoUpdate::OtherInputs => {
+                            update_inputs::OTHER_INPUTS.fetch_add(1, Ordering::Relaxed);
+                        }
+                        update_inputs::NoUpdate::NotSent => arc_updates::rebuilt(),
+                    }
                     flags &= !update_inputs::PERFORM_UPDATE;
                 }
                 None => {}
@@ -3784,8 +3812,10 @@ fn record_builds(
                 updating,
                 m.get(&job.dest).is_some_and(|source| source.gpu == gpu && source.compactable),
             );
-            let pending = if job.top { top_visibility::Pending::recorded_on(l) } else { None };
-            if let Some(p) = &pending {
+            let pending = if job.top { top_visibility::Pending::recorded_on(l) } else { sent.clone() };
+            if job.top
+                && let Some(p) = &pending
+            {
                 p.submit_with(l);
             }
             insert_record_on(

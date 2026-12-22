@@ -28,6 +28,7 @@ fn wanted(value: Option<&str>) -> bool {
     !value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
+#[derive(Clone)]
 pub(super) struct Pending {
     list: u64,
     submitted: Arc<AtomicBool>,
@@ -35,12 +36,24 @@ pub(super) struct Pending {
 
 impl Pending {
     pub(super) fn recorded_on(l: &HostList) -> Option<Pending> {
-        on().then(|| Pending { list: l.id(), submitted: Arc::new(AtomicBool::new(false)) })
+        on().then(|| Pending::on_list(l.id()))
+    }
+
+    pub(super) fn on_list(list: u64) -> Pending {
+        Pending { list, submitted: Arc::new(AtomicBool::new(false)) }
     }
 
     pub(super) fn submit_with(&self, l: &HostList) {
-        let submitted = self.submitted.clone();
-        l.defer_host(move || submitted.store(true, Ordering::Release));
+        let own = self.clone();
+        l.defer_host(move || own.sent());
+    }
+
+    pub(super) fn sent(&self) {
+        self.submitted.store(true, Ordering::Release);
+    }
+
+    pub(super) fn seen_by(&self, list: u64) -> bool {
+        self.list == list || self.done()
     }
 
     fn done(&self) -> bool {
