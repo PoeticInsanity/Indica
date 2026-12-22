@@ -64,7 +64,7 @@ fn workstation_card(model: &[&str]) -> Option<Card> {
         | ["A2000", "8GB" | "12GB"]
         | ["A3000", "12GB"] => Some(Card::Legacy),
         [
-            "2000" | "3000" | "3500" | "4000" | "5000" | "6000",
+            "500" | "1000" | "2000" | "3000" | "3500" | "4000" | "4500" | "5000" | "5880" | "6000",
             "ADA",
             tail @ ..,
         ]
@@ -747,12 +747,16 @@ mod tests {
             "RTX A5000",
             "RTX A5500 Mobile GPU",
             "RTX A6000",
+            "RTX 500 Ada Generation Laptop GPU",
+            "RTX 1000 Ada Generation Laptop GPU",
             "RTX 2000 Ada Generation",
             "RTX 3000 Ada Generation Laptop GPU",
             "RTX 3500 Ada Laptop GPU",
             "NVIDIA RTX 4000 Ada Generation",
             "RTX 4000 SFF Ada Generation",
+            "RTX 4500 Ada Generation",
             "RTX 5000 Ada",
+            "RTX 5880 Ada Generation",
             "RTX 6000 ADA GENERATION",
         ];
         let blackwell = [
