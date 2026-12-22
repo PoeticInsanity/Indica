@@ -22,6 +22,7 @@ internal static class UpdateResumeChecks {
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
             Shared(Path.Combine(root,"shared"));
             Cuts(Path.Combine(root,"cuts"));
+            Cuts(Path.Combine(root,"cuts-small"),true);
             Undone(Path.Combine(root,"undone"));
             Former(Path.Combine(root,"former"));
             Dropped(Path.Combine(root,"dropped"));
@@ -106,23 +107,23 @@ internal static class UpdateResumeChecks {
         Need(!Updater.RecoverIfInterrupted(f.Store,opening),at + ": recovered twice");
         return opening;
     }
-    static KeptVersionChecks.Fixture Staged(string root) {
+    static KeptVersionChecks.Fixture Staged(string root,bool small = false) {
         var f = KeptVersionChecks.Prepare(root,Suite,false);
-        KeptVersionChecks.Stage(f,Tag);
+        if (small) KeptVersionChecks.StageSmall(f,Suite); else KeptVersionChecks.Stage(f,Tag);
         return f;
     }
 
-    static void Cuts(string root) {
+    static void Cuts(string root,bool small = false) {
         int back = 0, forth = 0;
         for (int step = 0; ; step++) {
-            var f = Staged(Path.Combine(root,step.ToString()));
+            var f = Staged(Path.Combine(root,step.ToString()),small);
             try {
                 if (!CutAt(step,() => Updater.Apply(f.Store.Ready(Tag),f.Store))) { Need(f.Holds(f.New) && f.Store.Load().state == "applied","an update not cut"); break; }
                 if (Restarted(f,"cut before step " + step) == Newer) forth++; else back++;
             } finally { f.Restore(); }
         }
         Need(back > 5,"only " + back + " cuts tried");
-        Console.WriteLine(Suite + ": an update cut before each of its " + (back + forth) + " steps, a launcher always there, " + back + " undone and " + forth + " completed at the next start");
+        Console.WriteLine(Suite + ": an update " + (small ? "from a small archive " : "") + "cut before each of its " + (back + forth) + " steps, a launcher always there, " + back + " undone and " + forth + " completed at the next start");
     }
     static void Undone(string root) {
         int back = 0, forth = 0;

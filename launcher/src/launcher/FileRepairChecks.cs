@@ -76,7 +76,7 @@ internal static class FileRepairChecks {
             finally { Updater.LockedRetries = retries; }
         }
         Console.WriteLine("repairFiles: missing, changed and empty files replaced from the archive of the same version, checked by SHA-256, with or without hashes in the list; nothing else touched; "
-            + "the archive taken from the downloads branch or, when it is not there, from the release's page; a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
+            + "the archive taken from the downloads branch or, when it is not there, from the release's page, never a small one; an update takes the small one again once the files are repaired; a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
     }
     static void All(string root) {
         Lists();
@@ -168,6 +168,7 @@ internal static class FileRepairChecks {
             Refusals(root,server,source,hashed,x => served = x,x => own = x,harm);
             Swaps(root,source,hashed,harm);
         }
+        Smalls(root,hashed);
         var gone = Lay(root,null,true,hashed); Lose(gone);
         var end = gone.Work.Run();
         Need(end.Phase == RepairPhase.Failed && end.Source == RepairSource.Unreachable && end.Reason.Message == "repairUnreachable" && !File.Exists(gone.At(Shader)),"no source: " + end.Phase);
@@ -178,6 +179,27 @@ internal static class FileRepairChecks {
         Need(end.Phase == RepairPhase.Failed && end.Reason.Message == "repairUnreachable","a silent source: " + end.Phase); closed.Clean("a silent source");
     }
     static void Lose(Place p) { File.Delete(p.At(Shader)); }
+    static void Smalls(string root,Published right) {
+        string version = Product.Version, newer = UpdateFeedChecks.Newer(version);
+        var mine = UpdateFeedChecks.Small(UpdateFeedChecks.Make(new Published { Version = version, Files = right.Files }),"0.0.1",UpdateFeedChecks.Listed(Package("0.0.1"),true));
+        var next = UpdateFeedChecks.Small(UpdateFeedChecks.Make(new Published { Version = newer, Files = UpdateFeedChecks.Listed(Package(newer),true) }),version,UpdateFeedChecks.Listed(Package(version),true));
+        UpdateFeedChecks.Server server = null;
+        using (server = new UpdateFeedChecks.Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? Answer.Json(UpdateFeedChecks.ReleaseJson(server,next)) : UpdateFeedChecks.Serve(asked,new[]{ mine,next }))) {
+            var source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true);
+            var p = Lay(root,source,true,mine); Lose(p);
+            Func<string> asks = () => String.Join(" ",server.Seen.Select(s => s.Path.Substring(s.Path.LastIndexOf('/') + 1)));
+            Func<FeedResult> update = () => { server.Forget(); return UpdateFeed.Check(new UpdateFeed.Options { Source = source, Store = p.Store, Current = version, Channel = "stable", Manual = true }); };
+            var r = update();
+            Need(r.Outcome == UpdateFeed.Staged && r.Whole != null && asks() == "latest " + UpdateFeed.SumsName + " " + UpdateManifest.FileList + " " + next.PackageName,"an update over a broken file that the small archive leaves out: " + asks() + "; " + r.Line);
+            server.Forget();
+            var end = p.Work.Run();
+            Need(end.Phase == RepairPhase.Done && Same(end.Replaced,Shader) && asks() == UpdateFeed.SumsName + " " + mine.PackageName,"a release with small archives: " + end.Phase + ", " + asks() + "; " + p.Line);
+            p.AsShipped(null,"a release with small archives"); p.Clean("a release with small archives");
+            Files.RemoveTree(p.Store.Root);
+            r = update();
+            Need(r.Outcome == UpdateFeed.Staged && r.Whole == null && asks() == "latest " + UpdateFeed.SumsName + " " + UpdateManifest.FileList + " " + UpdateFeed.SmallName(newer,version),"an update once the file is repaired: " + asks() + "; " + r.Line);
+        }
+    }
 
     static void Lists() {
         Func<string,PackageList> parse = PackageList.Parse;

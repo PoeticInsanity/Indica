@@ -35,10 +35,10 @@ internal static class KeptVersionChecks {
         if (newer) p.Files["native/build.json"] = "{\"cache_digest\":\"key-" + side + "\"}";
         p.Files["shared.dll"] = "the same in both releases";
         p.Files[newer ? "added.txt" : "old.txt"] = newer ? "only in the newer release" : "only in the older release";
-        var listed = p.Files.Keys.Concat(new[]{UpdateManifest.FileList}).OrderBy(k => k,StringComparer.Ordinal).ToList();
-        p.Files[UpdateManifest.FileList] = "{\"format\":1,\"files\":[" + String.Join(",",listed.Select(k => "\"" + k + "\"")) + "]}";
+        p.Files[UpdateManifest.FileList] = Encoding.UTF8.GetString(UpdateFeedChecks.Listed(Bytes(p),true)[UpdateManifest.FileList]);
         return p;
     }
+    static Dictionary<string,byte[]> Bytes(Package p) { return p.Files.ToDictionary(f => f.Key,f => Encoding.UTF8.GetBytes(f.Value),StringComparer.Ordinal); }
 
     internal sealed class Fixture {
         internal string Root, Install, Updates, Current;
@@ -101,10 +101,23 @@ internal static class KeptVersionChecks {
         f.Store.Publish(record);
         return record;
     }
+    internal static UpdateRecord StageSmall(Fixture f,string suite) {
+        var release = UpdateFeedChecks.Small(UpdateFeedChecks.Make(new UpdateFeedChecks.Published { Version = Newer, Files = Bytes(f.New) }),f.Current,Bytes(f.Old));
+        UpdateFeedChecks.Server server = null;
+        using (new UpdateFeedChecks.Saved())
+        using (server = new UpdateFeedChecks.Server(asked => asked.Path.EndsWith("/releases/latest",StringComparison.Ordinal) ? UpdateFeedChecks.Answer.Json(UpdateFeedChecks.ReleaseJson(server,release)) : UpdateFeedChecks.Serve(asked,new[]{ release }))) {
+            Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,null);
+            var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = f.Store, Current = f.Current, Channel = "stable", Manual = true });
+            Need(suite,r.Outcome == UpdateFeed.Staged && r.Whole == null && server.Seen.Last().Path == release.Folder + UpdateFeed.SmallName(Newer,f.Current) && !server.Seen.Any(s => s.Path.EndsWith(release.PackageName,StringComparison.Ordinal)),
+                "an update from a small archive: " + r.Outcome + ", " + r.Line);
+        }
+        return f.Store.Ready("v" + Newer);
+    }
     static bool described;
-    internal static string Update(Fixture f,string suite) {
+    internal static string Update(Fixture f,string suite,bool small = false) {
         string tag = "v" + Newer;
-        var record = Stage(f,tag);
+        var record = small ? StageSmall(f,suite) : Stage(f,tag);
         Need(suite,record.state == "staged" && record.from == f.Current,"the update prepared");
         Need(suite,!KeptVersion.Enabled || KeptVersion.Channel(Path.Combine(f.Store.Folder(tag),KeptVersion.StagedName),Newer) != null,
             "the release's channel file beside its download");
@@ -115,7 +128,7 @@ internal static class KeptVersionChecks {
 
     internal static void Run(string root,string home,string suite) {
         if (suite == "keptVersion") Keeping(root);
-        else if (suite == "versionSwitch") Switching(root);
+        else if (suite == "versionSwitch") { Switching(root); Again(Path.Combine(root,"again")); }
         else Declining(root,home);
     }
 
@@ -166,6 +179,7 @@ internal static class KeptVersionChecks {
             Console.WriteLine("keptVersion: one version only, the clean leaves it, COROQ_KEEP_PREVIOUS=0 keeps nothing");
             Environment.SetEnvironmentVariable(KeptVersion.Switch,null);
             First(Path.Combine(root,"first"),suite);
+            Small(Path.Combine(root,"small"),suite);
             Waiting(Path.Combine(root,"waiting"),suite);
             Slow(Path.Combine(root,"slow"),suite);
         } finally { Environment.SetEnvironmentVariable(KeptVersion.Switch,saved); f.Restore(); }
@@ -197,6 +211,17 @@ internal static class KeptVersionChecks {
             Need(suite,back == "done" && after.Count == before.Count && before.All(x => after.ContainsKey(x.Key) && after[x.Key] == x.Value),at + ": back to it: " + back);
         }
         Console.WriteLine(suite + ": a first installation, never updated online, kept too and put back whole; one that is not whole, or not what it says, is not");
+    }
+    static void Small(string root,string suite) {
+        var kept = new List<string>();
+        foreach (bool small in new[]{ false,true }) {
+            var f = Prepare(Path.Combine(root,small ? "small" : "full"),suite,false);
+            string backup = Update(f,suite,small), folder = f.KeptFolder(f.Current);
+            Need(suite,f.Holds(f.New) && f.Store.Load().state == "done" && !Directory.Exists(backup) && KeptVersion.Verify(KeptVersion.Find(f.Install,Newer),f.Install,Newer).Version == f.Current,"the version before an update, small archive " + small);
+            kept.Add(String.Join("\n",KeptVersion.Relative(folder).OrderBy(x => x,StringComparer.Ordinal).Select(x => x + " " + Updater.HashFile(Path.Combine(folder,x)))));
+        }
+        Need(suite,kept[0] == kept[1] && kept[0].Contains(UpdateManifest.FileList),"what a small archive keeps of the version before:\n" + kept[1] + "\n\nthe full one:\n" + kept[0]);
+        Console.WriteLine(suite + ": the version before kept the same after a small archive as after the full one");
     }
     static void Waiting(string root,string suite) {
         var f = Prepare(root,suite,false);
@@ -353,6 +378,22 @@ internal static class KeptVersionChecks {
             Need(suite,VersionSwitch.Recover(f.Store,Newer) && VersionSwitch.Load(f.Store).state == "restored" && f.Holds(f.New),"a switch whose version never opened not undone");
             Console.WriteLine("versionSwitch: back again in one click; a helper gone handled at the next start");
         } finally { Updater.LockedRetries = lockedBefore; f.Restore(); }
+    }
+
+    static void Again(string root) {
+        const string suite = "versionSwitch";
+        var f = Prepare(root,suite,false);
+        try {
+            Update(f,suite,true);
+            for (int turn = 0; turn < 2; turn++) {
+                var plan = VersionSwitch.Plan(f.Store,KeptVersion.Find(f.Install,Newer),Newer);
+                string back = VersionSwitch.Run(f.Store,plan.target,0,folder => { VersionSwitch.Confirm(f.Store,f.Current); return f.Run("/c ping -n 2 127.0.0.1 >nul"); },TimeSpan.FromSeconds(30));
+                Need(suite,back == "done" && f.Holds(f.Old) && KeptVersion.Left(f.Store,f.Current) == Newer,"back from a version a small archive brought: " + back);
+                Update(f,suite,true);
+                Need(suite,f.Holds(f.New) && KeptVersion.Verify(KeptVersion.Find(f.Install,Newer),f.Install,Newer).Version == f.Current,"a small archive over the version put back");
+            }
+            Console.WriteLine("versionSwitch: back from an update a small archive brought, then that update again from the small archive, twice");
+        } finally { f.Restore(); }
     }
 
     static void Declining(string root,string home) {
