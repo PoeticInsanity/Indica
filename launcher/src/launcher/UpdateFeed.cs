@@ -372,6 +372,8 @@ internal static class UpdateFeed {
         if (known != null && known.tag == tag && !o.Manual && known.reason != "damaged" && (known.state == "rolledback" || known.state == "reported"))
             return Done(result,Skipped,version,"Coroq " + version + " was undone after it started; it is downloaded again only from Check now");
         if (VersionSwitch.Underway(o.Store)) return Done(result,Skipped,version,"a switch to a kept version is under way");
+        if (!o.Manual && KeptVersion.Left(o.Store,o.Current) == version)
+            return Done(result,Skipped,version,"the player went back from Coroq " + version + "; it is downloaded again only from Check now");
         try { Files.Probe(o.Store.Install,"updateFolderUnwritable"); }
         catch (Problem e) { return Done(result,Unwritable,version,"Coroq " + version + " is out, but the installation folder is not writable",e); }
 

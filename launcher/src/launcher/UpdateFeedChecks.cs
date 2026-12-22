@@ -339,6 +339,9 @@ internal static class UpdateFeedChecks {
                 own = null;
                 Tight(Prepare(root,"feed-room",server),server,good);
                 Spoiled(Prepare(root,"feed-part",server),server,good);
+                var next = Make(new Published { Version = Newer(current,2), Files = Tree(Newer(current,2),true) });
+                Left(Prepare(root,"feed-left",server),server,good,() => { releases.Add(next); latest = Answer.Json(ReleaseJson(server,next)); });
+                releases.Remove(next); latest = Answer.Json(ReleaseJson(server,good));
                 Updater.RootForTests = f.Updates;
                 string part = Path.Combine(f.Store.Folder(good.Tag),"download",good.PackageName + ".part");
                 r = Check(f,most: good.Zip.Length - 1);
@@ -429,7 +432,7 @@ internal static class UpdateFeedChecks {
             }
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
-            "half-download started over in the same check");
+            "half-download started over in the same check, the version the player went back from left alone until Check now or a later release");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
             "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
@@ -478,6 +481,17 @@ internal static class UpdateFeedChecks {
         var r = Check(f);
         var asked = server.Seen.Where(s => s.Path.EndsWith(".zip",StringComparison.Ordinal)).Select(s => s.Range).ToList();
         Need(r.Outcome == UpdateFeed.Staged && asked.Count == 2 && asked[0] != null && asked[1] == null,"a spoiled half-download not started over in the same check: " + Said(r));
+    }
+    static void Left(Fixture f,Server server,Published release,Action publish) {
+        KeptVersion.Leave(f.Store,release.Version,f.Current);
+        server.Forget();
+        var r = Check(f);
+        Need(r.Outcome == UpdateFeed.Skipped && r.Error == null && r.Version == release.Version && server.Seen.Count == 1 && f.Store.Load() == null,"the version the player went back from, from an automatic check: " + Said(r));
+        r = Check(f,manual: true);
+        Need(r.Outcome == UpdateFeed.Staged && r.Version == release.Version,"the version the player went back from, from Check now: " + Said(r));
+        publish();
+        r = Check(f);
+        Need(r.Outcome == UpdateFeed.Staged && r.Version != release.Version,"a release after the one the player went back from: " + Said(r));
     }
     static Server serverOf;
     static Process Wait() {
