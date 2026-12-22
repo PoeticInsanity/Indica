@@ -1431,15 +1431,19 @@ fn count_line() {
     let [fresh, stale, sr, camera, gbuffer, layout, rebound, early, ahead, ahead_missed] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
     let [sky_by_depth, passes] = guides::made_counts();
     let [water_kept, water_given, calm_water] = water::counts();
+    let [distances, distances_ahead, no_distance] = hit::counts();
     tracing::info!(
         passes,
         sky_by_depth,
         water_kept,
         water_given,
         calm_water,
+        distances,
+        distances_ahead,
+        no_distance,
         "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth; the water surfaces \
          kept where the title traces its reflections, the dispatches given one, and those with the calm water's rule \
-         alone)"
+         alone; the dispatches given the reflections' hit distance recorded before them, after them, and none)"
     );
     tracing::info!(
         fresh,

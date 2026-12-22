@@ -99,6 +99,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With DLSS Ray Reconstruction, off by default, the reflections on water could shimmer at night: the
   denoiser was given what lies under the water. It is now given the water's own surface, the one the game traces its
   reflections from.
+- **Picture:** With DLSS Ray Reconstruction, some frames went without the distance of what the reflections show: the
+  title records its lists in parallel, and the upscaler's is sometimes recorded before the one of the reflections. The
+  distance is written by the card before it is read, so it is now given in those frames too (`COROQ_RR_HIT_AHEAD=0`).
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
   coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).

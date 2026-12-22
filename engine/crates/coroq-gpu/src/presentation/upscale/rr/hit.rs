@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use windows::Win32::Graphics::Direct3D12::*;
@@ -28,6 +28,8 @@ const WATER_KEPT: u32 = 32;
 const SETS: u32 = 64;
 const GROUP: u32 = 8;
 const RING: usize = 4;
+const ALONE: usize = 0;
+const LATELY: u64 = 3;
 const HIT_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16_FLOAT;
 const SNAPSHOT_SOURCE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
@@ -292,6 +294,7 @@ struct Ring {
     slots: Vec<Slot>,
     next: usize,
     newest: Option<(usize, u64)>,
+    in_order: bool,
 }
 
 unsafe impl Send for Ring {}
@@ -304,15 +307,42 @@ struct Snapshot {
     lease: Arc<()>,
 }
 
-fn newest() -> Option<Snapshot> {
+fn ahead() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = wanted_by(std::env::var("COROQ_RR_HIT_AHEAD").ok().as_deref());
+        tracing::info!(
+            on,
+            "DLSS Ray Reconstruction: a dispatch recorded before the reflections of its frame reads their hit distance \
+             too, which the card writes first (COROQ_RR_HIT_AHEAD=0: no distance in that frame)"
+        );
+        on
+    })
+}
+
+fn comes(at: u64, frame: u64, kept: [u32; 2], render: [u32; 2]) -> bool {
+    frame.saturating_sub(at) <= LATELY && [render, render.map(|side| side.div_ceil(2))].contains(&kept)
+}
+
+static READ: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+pub(super) fn counts() -> [u64; 3] {
+    READ.each_ref().map(|count| count.swap(0, Relaxed))
+}
+
+fn newest(render: [u32; 2]) -> Option<Snapshot> {
     let frame = crate::submission::frame::current();
     let rings = RINGS.lock().unwrap_or_else(|e| e.into_inner());
-    let ring = rings.as_ref()?;
-    let (index, at) = ring.newest?;
-    (at == frame).then(|| {
-        let slot = &ring.slots[index];
-        Snapshot { texture: slot.texture.clone(), size: ring.size, lease: Arc::clone(&slot.lease) }
-    })
+    let found = rings.as_ref().and_then(|ring| ring.newest.map(|(index, at)| (ring, index, at)));
+    let read = match found {
+        Some((_, _, at)) if at == frame => 0,
+        Some((ring, _, at)) if ring.in_order && ahead() && comes(at, frame, ring.size, render) => 1,
+        _ => 2,
+    };
+    READ[read].fetch_add(1, Relaxed);
+    let (ring, index, _) = found.filter(|_| read != 2)?;
+    let slot = &ring.slots[index];
+    Some(Snapshot { texture: slot.texture.clone(), size: ring.size, lease: Arc::clone(&slot.lease) })
 }
 
 pub(crate) fn read_size(at: u64, len: u32) -> Option<[f32; 2]> {
@@ -389,6 +419,7 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
     };
     let Some(host) = crate::host::host() else { return false };
     let frame = crate::submission::frame::current();
+    let in_order = !crate::host::compute_queue::enabled();
     let (slot, retired) = {
         let mut rings = RINGS.lock().unwrap_or_else(|e| e.into_inner());
         let mut retired = Vec::new();
@@ -397,18 +428,20 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
                 (0..RING).map(|_| texture(&host.device, active).map(|texture| Slot { texture, lease: Arc::new(()) })).collect();
             let Some(slots) = made else { return false };
             RINGS_LIVE.store(true, Relaxed);
-            if let Some(old) = rings.replace(Ring { size: active, slots, next: 0, newest: None }) {
+            if let Some(old) = rings.replace(Ring { size: active, slots, next: 0, newest: None, in_order }) {
                 retired.extend(old.slots.into_iter().map(|s| s.texture));
             }
         }
         let Some(ring) = rings.as_mut() else { return false };
+        ring.in_order = in_order;
         let len = ring.slots.len();
-        let free = (0..len).map(|k| (ring.next + k) % len).find(|&i| Arc::strong_count(&ring.slots[i].lease) == 1);
+        let unread = |&i: &usize| Arc::strong_count(&ring.slots[i].lease) == 1;
+        let free = if in_order { Some(ALONE) } else { (0..len).map(|k| (ring.next + k) % len).find(unread) };
         let Some(i) = free else {
             ring.newest = None;
             return false;
         };
-        if ring.newest.is_some_and(|(n, _)| n == i) {
+        if !in_order && ring.newest.is_some_and(|(n, _)| n == i) {
             ring.newest = None;
         }
         ring.next = (i + 1) % len;
@@ -513,7 +546,7 @@ pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame, water: Op
         return None;
     }
     let pass = pass()?;
-    let hit = newest()?;
+    let hit = newest(f.render)?;
     let host = crate::host::host()?;
     let normals = unsafe { ID3D12Resource::from_raw_borrowed(&normals) }?;
     let out = output(&host.device, f.render)?;
@@ -571,6 +604,17 @@ mod tests {
         assert_eq!(active_size([1920, 1080], None, true), Some([1920, 1080]));
         assert_eq!(active_size([1921, 1081], None, false), Some([961, 541]));
         assert_eq!(active_size([0, 1080], None, false), None);
+    }
+
+    #[test]
+    fn a_distance_that_the_card_writes_first_is_read_while_the_reflections_go_on() {
+        let render = [1713, 961];
+        for kept in [render, [857, 481]] {
+            assert!((0..=LATELY).all(|since| comes(100, 100 + since, kept, render)), "{kept:?}");
+            assert!(!comes(100, 101 + LATELY, kept, render));
+        }
+        assert!(!comes(100, 101, [856, 480], render) && !comes(100, 101, [1280, 720], render));
+        assert!(ALONE < RING);
     }
 
     #[test]
