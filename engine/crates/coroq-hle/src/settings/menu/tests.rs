@@ -1,0 +1,323 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
+use coroq_game::settings::PLAYER_OPTIONS;
+use coroq_gpu::overlay::menu::Kind;
+
+use super::super::Opt;
+use super::model::{Look, choices::stored};
+use super::placement::{items_of, table};
+use super::*;
+
+const NOWHERE: GuestFunction = GuestFunction { rva: 0, entry: &[], rip_relative: &[] };
+
+static MANAGER: GuestSettingsManager = GuestSettingsManager {
+    apply: NOWHERE,
+    update: NOWHERE,
+    needs_update: NOWHERE,
+    current_at: 0,
+    pending_flag_at: 0,
+    restart_flag_at: 0,
+    set_slot: 0,
+    world_lod_scale: 0,
+};
+
+fn menu() -> State {
+    let opt = |def| Opt { def, wanted: None, running: None, queued: None, title: Some(1.), env: None };
+    let mut s = State {
+        opts: PLAYER_OPTIONS.iter().map(opt).collect(),
+        menu: Menu::closed(),
+        manager: Some(&MANAGER),
+        live: true,
+        applied: false,
+        lod_put: None,
+    };
+    open(&mut s, None);
+    s
+}
+
+fn press(s: &mut State, act: u32) {
+    nav::act(s, act);
+}
+
+fn turned_to(s: &mut State, page: usize) {
+    while s.menu.page != page {
+        press(s, NEXT_PAGE);
+    }
+}
+
+fn rows(s: &State) -> Vec<Item> {
+    nav::laid(s).slots.iter().filter(|slot| slot.takes_focus()).map(|slot| slot.item).collect()
+}
+
+fn focused(s: &State) -> Item {
+    s.menu.focus.expect("a row in focus")
+}
+
+fn all_items(s: &State) -> Vec<Item> {
+    let mut items = Vec::new();
+    for id in table().groups.iter().flat_map(|group| &group.rows) {
+        items_of(s, id, &mut items);
+    }
+    items
+}
+
+fn that_waits(s: &State) -> Item {
+    let waits = |item: &Item| matches!(*item, Item::Setting(i) if model::timing::heavy(s, i));
+    let free = |item: &Item| model::visible(s, *item) && model::reason(s, *item).is_none();
+    let steps = |item: &Item| model::choices(s, *item).is_some_and(|c| c.look == Look::Levels && c.names.len() > 3);
+    all_items(s).into_iter().find(|item| waits(item) && free(item) && steps(item)).expect("a row that waits for a pause")
+}
+
+#[test]
+fn down_goes_through_every_row_then_to_quit_and_back_to_the_first() {
+    for page in 0..table().pages.len() {
+        let mut s = menu();
+        nav::expand_all(&mut s);
+        turned_to(&mut s, page);
+        let all = rows(&s);
+        let mut seen = vec![focused(&s)];
+        while s.menu.zone == Zone::Page {
+            press(&mut s, DOWN);
+            if s.menu.zone == Zone::Page {
+                seen.push(focused(&s));
+            }
+            assert!(seen.len() <= all.len(), "page {page}");
+        }
+        assert_eq!(seen, all, "page {page}");
+        assert_eq!((s.menu.zone, s.menu.rail), (Zone::Rail, Spot::Quit), "page {page}");
+        press(&mut s, DOWN);
+        assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, all[0]), "page {page}");
+        press(&mut s, UP);
+        assert_eq!((s.menu.zone, s.menu.rail), (Zone::Rail, Spot::Quit), "page {page}");
+        press(&mut s, UP);
+        assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, all[all.len() - 1]), "page {page}");
+    }
+}
+
+#[test]
+fn a_held_key_stops_at_the_ends_of_the_page() {
+    let mut s = menu();
+    turned_to(&mut s, placement::DISPLAY);
+    let all = rows(&s);
+    s.menu.again = true;
+    for _ in 0..all.len() + 5 {
+        press(&mut s, DOWN);
+    }
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, all[all.len() - 1]));
+    for _ in 0..all.len() + 5 {
+        press(&mut s, UP);
+    }
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, all[0]));
+}
+
+#[test]
+fn the_row_in_focus_is_always_in_view() {
+    let mut s = menu();
+    nav::expand_all(&mut s);
+    turned_to(&mut s, placement::GRAPHICS);
+    for act in [DOWN, UP] {
+        s.menu.again = true;
+        for _ in 0..rows(&s).len() {
+            press(&mut s, act);
+            let laid = nav::laid(&s);
+            let slot = laid.slots[laid.position(focused(&s)).unwrap()];
+            let bottom = s.menu.scroll + overlay::menu::view_height(false);
+            assert!(slot.y >= s.menu.scroll - 0.1 && slot.bottom() <= bottom + 0.1, "{:?}", slot.item);
+        }
+    }
+}
+
+#[test]
+fn back_leaves_a_fold_closes_it_then_closes_the_menu() {
+    let mut s = menu();
+    turned_to(&mut s, placement::GRAPHICS);
+    let fold = rows(&s).into_iter().find(|item| matches!(item, Item::Fold(_))).unwrap();
+    while focused(&s) != fold {
+        press(&mut s, DOWN);
+    }
+    press(&mut s, CONFIRM);
+    press(&mut s, DOWN);
+    let laid = nav::laid(&s);
+    let inner = laid.slots[laid.position(focused(&s)).unwrap()];
+    assert!(inner.fold.is_some() && nav::deeper(&s, Some(&inner)));
+    press(&mut s, BACK);
+    assert_eq!(focused(&s), fold);
+    press(&mut s, BACK);
+    let laid = nav::laid(&s);
+    assert_eq!(laid.slots[laid.position(fold).unwrap()].kind, Kind::Fold { open: false });
+    assert!(s.menu.open);
+    press(&mut s, BACK);
+    assert!(!s.menu.open);
+}
+
+#[test]
+fn the_shoulder_buttons_turn_the_pages_in_a_ring() {
+    let mut s = menu();
+    let pages = table().pages.len();
+    for page in (1..pages).chain([0]) {
+        press(&mut s, NEXT_PAGE);
+        assert_eq!((s.menu.page, s.menu.zone), (page, Zone::Page));
+        assert_eq!(focused(&s), rows(&s)[0]);
+    }
+    press(&mut s, PREV_PAGE);
+    assert_eq!(s.menu.page, pages - 1);
+}
+
+#[test]
+fn a_change_that_pauses_the_picture_waits_in_the_bar_until_it_is_given_up() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    assert_eq!(focused(&s), item);
+    assert!(!changes::shown(&s));
+    press(&mut s, RIGHT);
+    assert!(changes::shown(&s) && s.menu.staged.waiting());
+    press(&mut s, CHANGES);
+    assert_eq!(s.menu.zone, Zone::Bar);
+    let acts = changes::acts(&s);
+    assert_eq!(acts.len(), 2);
+    assert_eq!(s.menu.button, 1);
+    press(&mut s, LEFT);
+    press(&mut s, CONFIRM);
+    assert!(!s.menu.staged.waiting() && !changes::shown(&s));
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, item));
+}
+
+#[test]
+fn the_bar_comes_after_the_last_row_and_before_quit() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    press(&mut s, RIGHT);
+    press(&mut s, LAST);
+    let last = focused(&s);
+    press(&mut s, DOWN);
+    assert_eq!(s.menu.zone, Zone::Bar);
+    press(&mut s, DOWN);
+    assert_eq!((s.menu.zone, s.menu.rail), (Zone::Rail, Spot::Quit));
+    press(&mut s, UP);
+    assert_eq!(s.menu.zone, Zone::Bar);
+    press(&mut s, UP);
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, last));
+    pick::discard(&mut s);
+}
+
+#[test]
+fn a_list_opens_on_the_value_and_back_leaves_it_alone() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    press(&mut s, RIGHT);
+    let now = model::choices(&s, item).unwrap().now.unwrap();
+    press(&mut s, CONFIRM);
+    assert_eq!(s.menu.list.as_ref().map(|open| (open.item, open.focus)), Some((item, now)));
+    press(&mut s, DOWN);
+    press(&mut s, BACK);
+    assert!(s.menu.list.is_none() && s.menu.open);
+    assert_eq!(model::choices(&s, item).unwrap().now, Some(now));
+    press(&mut s, CONFIRM);
+    press(&mut s, LAST);
+    press(&mut s, CONFIRM);
+    assert!(s.menu.list.is_none());
+    assert_eq!(model::choices(&s, item).unwrap().now, Some(model::choices(&s, item).unwrap().names.len() - 1));
+    pick::discard(&mut s);
+}
+
+#[test]
+fn quitting_and_restarting_ask_first_and_no_is_the_answer_in_focus() {
+    let mut s = menu();
+    press(&mut s, UP);
+    press(&mut s, CONFIRM);
+    assert_eq!((s.menu.question, s.menu.button), (Some(Question::Quit), 1));
+    press(&mut s, BACK);
+    assert_eq!((s.menu.question, s.menu.zone, s.menu.rail), (None, Zone::Rail, Spot::Quit));
+    nav::go_to(&mut s, Item::Restart);
+    press(&mut s, CONFIRM);
+    assert_eq!((s.menu.question, s.menu.button, s.menu.zone), (Some(Question::Restart), 0, Zone::Bar));
+    press(&mut s, CONFIRM);
+    assert_eq!((s.menu.question, s.menu.zone, focused(&s)), (None, Zone::Page, Item::Restart));
+}
+
+#[test]
+fn a_restart_button_joins_quit_only_when_it_is_asked_for() {
+    let mut s = menu();
+    s.menu.by_quit = true;
+    press(&mut s, LAST);
+    press(&mut s, DOWN);
+    assert_eq!((s.menu.zone, s.menu.rail), (Zone::Rail, Spot::Restart));
+    press(&mut s, DOWN);
+    assert_eq!(s.menu.rail, Spot::Quit);
+    press(&mut s, UP);
+    assert_eq!(s.menu.rail, Spot::Restart);
+}
+
+#[test]
+fn a_search_finds_rows_in_closed_folds_and_goes_to_them() {
+    let mut s = menu();
+    press(&mut s, FIND);
+    for &key in b"GRASS" {
+        search::type_keys(&mut s, &[key], false);
+    }
+    nav::settle(&mut s);
+    let found = focused(&s);
+    assert!(rows(&s).len() < 10 && model::label(&s, found).to_lowercase().contains("grass"));
+    press(&mut s, CONFIRM);
+    assert!(s.menu.search.is_none());
+    assert_eq!((s.menu.page, focused(&s)), (placement::home(&s, found).unwrap().page, found));
+    press(&mut s, FIND);
+    press(&mut s, BACK);
+    assert!(s.menu.search.is_none() && s.menu.open && s.menu.zone == Zone::Page);
+}
+
+#[test]
+fn the_mouse_points_opens_and_picks() {
+    let mut s = menu();
+    nav::click(&mut s, Hit::Tab(placement::GRAPHICS));
+    assert_eq!((s.menu.page, s.menu.zone), (placement::GRAPHICS, Zone::Rail));
+    let laid = nav::laid(&s);
+    let fold = laid.slots.iter().position(|slot| matches!(slot.kind, Kind::Fold { .. })).unwrap();
+    assert!(nav::hover(&mut s, Hit::Row(fold)) && !nav::hover(&mut s, Hit::Row(fold)));
+    assert_eq!((s.menu.zone, focused(&s)), (Zone::Page, laid.slots[fold].item));
+    nav::click(&mut s, Hit::Row(fold));
+    assert_eq!(nav::laid(&s).slots[fold].kind, Kind::Fold { open: true });
+    let item = that_waits(&s);
+    nav::go_to(&mut s, item);
+    let at = nav::laid(&s).position(item).unwrap();
+    nav::click(&mut s, Hit::More(at));
+    assert!(s.menu.staged.waiting());
+    nav::click(&mut s, Hit::BarButton(0));
+    assert!(!s.menu.staged.waiting());
+    nav::click(&mut s, Hit::Value(at));
+    assert!(s.menu.list.is_some());
+    nav::click(&mut s, Hit::Row(at));
+    assert!(s.menu.list.is_none() && s.menu.open);
+    nav::click(&mut s, Hit::Outside);
+    assert!(!s.menu.open);
+}
+
+#[test]
+fn off_comes_first_wherever_it_is_a_choice() {
+    let s = menu();
+    for item in all_items(&s) {
+        let Some(choices) = model::choices(&s, item) else { continue };
+        let off = choices.names.iter().position(|name| *name == tr("off"));
+        assert!(off.is_none_or(|at| at == 0), "{} {:?}", model::label(&s, item), choices.names);
+        let mut places: Vec<usize> = (0..choices.names.len()).map(|k| stored(item, k)).collect();
+        places.sort_unstable();
+        assert!(places.iter().copied().eq(0..choices.names.len()), "{}", model::label(&s, item));
+    }
+}
+
+#[test]
+fn a_gauge_lights_nothing_at_the_first_value_that_means_none() {
+    let s = menu();
+    for item in all_items(&s) {
+        let Some((choices, (lit, all))) = model::choices(&s, item).and_then(|c| c.gauge.map(|gauge| (c, gauge))) else { continue };
+        assert!(lit <= all && all > 1, "{}", model::label(&s, item));
+        if choices.now == Some(0) && choices.names[0] == tr("off") {
+            assert_eq!(lit, 0, "{}", model::label(&s, item));
+        }
+    }
+}

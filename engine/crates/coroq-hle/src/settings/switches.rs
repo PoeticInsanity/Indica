@@ -13,29 +13,12 @@ pub(super) enum Card {
     Rtx50,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Place {
-    Picture,
-    Upscaling,
-    Fsr,
-    Reconstruction,
-    Generation,
-    RayTracing,
-    Game,
-    Performance,
-    Controls,
-    Pad,
-    Sound,
-    Hidden,
-}
-
 pub(super) struct Switch {
     pub key: &'static str,
     pub env: &'static str,
     pub words: &'static [&'static str],
     pub values: &'static [Option<&'static str>],
     pub card: Card,
-    pub place: Place,
 }
 
 const ON_OFF: [&str; 2] = ["off", "on"];
@@ -47,12 +30,12 @@ const NR_STRENGTHS: [&str; 9] = ["default", "0", "10", "25", "50", "75", "100", 
 const NR_VALUES: [Option<&str>; 9] =
     [None, Some("0"), Some("0.1"), Some("0.25"), Some("0.5"), Some("0.75"), Some("1"), Some("1.5"), Some("2")];
 
-const fn opt_in(key: &'static str, env: &'static str, card: Card, place: Place) -> Switch {
-    Switch { key, env, words: &ON_OFF, values: &[None, Some("1")], card, place }
+const fn opt_in(key: &'static str, env: &'static str, card: Card) -> Switch {
+    Switch { key, env, words: &ON_OFF, values: &[None, Some("1")], card }
 }
 
-const fn kept_on(key: &'static str, env: &'static str, card: Card, place: Place) -> Switch {
-    Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card, place }
+const fn kept_on(key: &'static str, env: &'static str, card: Card) -> Switch {
+    Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card }
 }
 
 pub(super) const SWITCHES: [Switch; 74] = [
@@ -62,17 +45,15 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["off", "auto", "on"],
         values: &[None, Some("auto"), Some("1")],
         card: Card::Rtx50,
-        place: Place::Upscaling,
     },
-    kept_on("render_grid", "COROQ_RENDER_GRID", Card::Any, Place::Upscaling),
-    kept_on("menu_fg_pause", "COROQ_MENU_FG_PAUSE", Card::Any, Place::Generation),
+    kept_on("render_grid", "COROQ_RENDER_GRID", Card::Any),
+    kept_on("menu_fg_pause", "COROQ_MENU_FG_PAUSE", Card::Any),
     Switch {
         key: "rt_hold_frames",
         env: "COROQ_RT_HOLD_FRAMES",
         words: &AUTO_OFF,
         values: &[None, Some("0")],
         card: Card::Any,
-        place: Place::RayTracing,
     },
     Switch {
         key: "rt_compact_prebuilt",
@@ -80,26 +61,23 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &AUTO_ON_OFF,
         values: &[None, Some("1"), Some("0")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    opt_in("indirect_guard", "COROQ_INDIRECT_GUARD", Card::Any, Place::Performance),
+    opt_in("indirect_guard", "COROQ_INDIRECT_GUARD", Card::Any),
     Switch {
         key: "amd_glass_prepass",
         env: "COROQ_AMD_GLASS_PREPASS",
         words: &AUTO_ON_OFF,
         values: &[None, Some("1"), Some("0")],
         card: Card::Amd,
-        place: Place::Performance,
     },
-    kept_on("amd_wave32", "COROQ_AMD_WAVE32", Card::Amd, Place::Hidden),
-    kept_on("window_lights_fix", "COROQ_WINDOW_EMISSIVE_BARRIER", Card::Any, Place::Hidden),
+    kept_on("amd_wave32", "COROQ_AMD_WAVE32", Card::Amd),
+    kept_on("window_lights_fix", "COROQ_WINDOW_EMISSIVE_BARRIER", Card::Any),
     Switch {
         key: "zlib_decoder",
         env: "COROQ_INFLATE",
         words: &["libdeflate", "zlib-rs"],
         values: &[None, Some("zlib-rs")],
         card: Card::Any,
-        place: Place::Hidden,
     },
     Switch {
         key: "zlib_cache_mb",
@@ -107,7 +85,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["auto", "off", "256", "512", "1024"],
         values: &[None, Some("0"), Some("256"), Some("512"), Some("1024")],
         card: Card::Any,
-        place: Place::Hidden,
     },
     Switch {
         key: "driver_cache_trim",
@@ -115,53 +92,48 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &AUTO_OFF,
         values: &[None, Some("0")],
         card: Card::Nvidia,
-        place: Place::Hidden,
     },
-    kept_on("shared_pressure", "COROQ_SHARED_PRESSURE", Card::Any, Place::Hidden),
-    kept_on("world_targets_room", "COROQ_WORLD_TARGETS_ROOM", Card::Any, Place::Hidden),
+    kept_on("shared_pressure", "COROQ_SHARED_PRESSURE", Card::Any),
+    kept_on("world_targets_room", "COROQ_WORLD_TARGETS_ROOM", Card::Any),
     Switch {
         key: "copy_heap_mib",
         env: "COROQ_COPY_HEAP_MIB",
         words: &["auto", "4", "8", "16"],
         values: &[None, Some("4"), Some("8"), Some("16")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    kept_on("barrier_merge", "COROQ_BARRIER_MERGE", Card::Any, Place::Hidden),
-    kept_on("barrier_skip_reads", "COROQ_BARRIER_SKIP_READS", Card::Any, Place::Hidden),
-    kept_on("transition_runs", "COROQ_TRANSITION_RUNS", Card::Any, Place::Hidden),
-    kept_on("coalesce_list_barriers", "COROQ_COALESCE_LIST_BARRIERS", Card::Any, Place::Hidden),
-    kept_on("queue_layer_barriers", "COROQ_QUEUE_LAYER_BARRIERS", Card::Any, Place::Hidden),
-    kept_on("coalesce_mixed_barriers", "COROQ_COALESCE_MIXED_BARRIERS", Card::Any, Place::Hidden),
-    kept_on("skip_intro", "COROQ_SKIP_INTRO", Card::Any, Place::Game),
-    kept_on("weather_fix", "COROQ_WEATHER_RELEASE", Card::Any, Place::Hidden),
+    kept_on("barrier_merge", "COROQ_BARRIER_MERGE", Card::Any),
+    kept_on("barrier_skip_reads", "COROQ_BARRIER_SKIP_READS", Card::Any),
+    kept_on("transition_runs", "COROQ_TRANSITION_RUNS", Card::Any),
+    kept_on("coalesce_list_barriers", "COROQ_COALESCE_LIST_BARRIERS", Card::Any),
+    kept_on("queue_layer_barriers", "COROQ_QUEUE_LAYER_BARRIERS", Card::Any),
+    kept_on("coalesce_mixed_barriers", "COROQ_COALESCE_MIXED_BARRIERS", Card::Any),
+    kept_on("skip_intro", "COROQ_SKIP_INTRO", Card::Any),
+    kept_on("weather_fix", "COROQ_WEATHER_RELEASE", Card::Any),
     Switch {
         key: "recording_threads",
         env: "COROQ_SUBRENDER_WORKERS",
         words: &["auto", "5", "6", "7", "8"],
         values: &[None, Some("5"), Some("6"), Some("7"), Some("8")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    opt_in("async_compute_queue", "COROQ_ASYNC_COMPUTE", Card::Any, Place::Hidden),
-    kept_on("file_cache", "COROQ_FILE_BUFFERED", Card::Any, Place::Hidden),
+    opt_in("async_compute_queue", "COROQ_ASYNC_COMPUTE", Card::Any),
+    kept_on("file_cache", "COROQ_FILE_BUFFERED", Card::Any),
     Switch {
         key: "frame_latency",
         env: "COROQ_FRAME_LATENCY",
         words: &["off", "1", "2"],
         values: &[None, Some("1"), Some("2")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    kept_on("stream_pool_12g", "COROQ_STREAM_POOL_12G", Card::Any, Place::Hidden),
-    kept_on("hdr_refresh", "COROQ_HDR_REFRESH", Card::Any, Place::Hidden),
+    kept_on("stream_pool_12g", "COROQ_STREAM_POOL_12G", Card::Any),
+    kept_on("hdr_refresh", "COROQ_HDR_REFRESH", Card::Any),
     Switch {
         key: "dlss_keep_sr",
         env: "COROQ_DLSS_KEEP_SR",
         words: &AUTO_ON_OFF,
         values: &[None, Some("1"), Some("0")],
         card: Card::Nvidia,
-        place: Place::Hidden,
     },
     Switch {
         key: "rr_reflections",
@@ -169,7 +141,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["title", "strip", "raw"],
         values: &[None, Some("strip"), Some("raw")],
         card: Card::Nvidia,
-        place: Place::Hidden,
     },
     Switch {
         key: "rr_model",
@@ -177,35 +148,31 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["auto", "d", "e", "f", "default"],
         values: &[None, Some("d"), Some("e"), Some("f"), Some("default")],
         card: Card::Nvidia,
-        place: Place::Hidden,
     },
-    kept_on("fg_motion_repair", "COROQ_FG_MOTION_REPAIR", Card::Any, Place::Hidden),
+    kept_on("fg_motion_repair", "COROQ_FG_MOTION_REPAIR", Card::Any),
     Switch {
         key: "rt_tuning",
         env: "COROQ_RT_ULTRA",
         words: &["off", "auto", "crisp", "max", "raw"],
         values: &[None, Some("auto"), Some("crisp"), Some("max"), Some("raw")],
         card: Card::Any,
-        place: Place::RayTracing,
     },
-    opt_in("gi_ultra", "COROQ_RT_GI_ULTRA", Card::Any, Place::RayTracing),
-    opt_in("rt_experimental", "COROQ_RT_EXPERIMENTAL", Card::Any, Place::Hidden),
+    opt_in("gi_ultra", "COROQ_RT_GI_ULTRA", Card::Any),
+    opt_in("rt_experimental", "COROQ_RT_EXPERIMENTAL", Card::Any),
     Switch {
         key: "rt_probes",
         env: "COROQ_RT_Q3_PROBES",
         words: &["32", "16", "8"],
         values: &[None, Some("16"), Some("8")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    kept_on("hair_shadows", "COROQ_HAIR_TILE_SHADOWS", Card::Any, Place::Hidden),
+    kept_on("hair_shadows", "COROQ_HAIR_TILE_SHADOWS", Card::Any),
     Switch {
         key: "camera_turn",
         env: "COROQ_MOUSE_TURN_UNCLAMPED",
         words: &["all", "mouse", "title"],
         values: &[None, Some("mouse"), Some("0")],
         card: Card::Any,
-        place: Place::Controls,
     },
     Switch {
         key: "audio_cores",
@@ -213,16 +180,14 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["fast", "primary", "all"],
         values: &[None, Some("primary"), Some("all")],
         card: Card::Any,
-        place: Place::Hidden,
     },
-    opt_in("audio_realtime", "COROQ_AUDIO_MMCSS", Card::Any, Place::Hidden),
+    opt_in("audio_realtime", "COROQ_AUDIO_MMCSS", Card::Any),
     Switch {
         key: "dlss_nr_strength",
         env: "COROQ_DLSS_NR_STRENGTH",
         words: &["100", "80", "60", "40", "20"],
         values: &[None, Some("80"), Some("60"), Some("40"), Some("20")],
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_passes",
@@ -230,7 +195,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["1", "2", "3"],
         values: &[None, Some("2"), Some("3")],
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_intensity",
@@ -238,7 +202,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &NR_STRENGTHS,
         values: &NR_VALUES,
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_detail",
@@ -246,7 +209,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &NR_STRENGTHS,
         values: &NR_VALUES,
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_tone",
@@ -254,7 +216,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &NR_STRENGTHS,
         values: &NR_VALUES,
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_faces",
@@ -262,7 +223,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &NR_STRENGTHS,
         values: &NR_VALUES,
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "tree_distance",
@@ -270,26 +230,23 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["100%", "150%", "200%", "300%", "400%"],
         values: &[None, Some("150"), Some("200"), Some("300"), Some("400")],
         card: Card::Any,
-        place: Place::Picture,
     },
-    kept_on("trees_after_world", "COROQ_TREES_AFTER_WORLD", Card::Any, Place::Hidden),
+    kept_on("trees_after_world", "COROQ_TREES_AFTER_WORLD", Card::Any),
     Switch {
         key: "dolby_vision",
         env: "COROQ_DOLBY_VISION",
         words: &AUTO_ON_OFF,
         values: &[None, Some("on"), Some("off")],
         card: Card::Any,
-        place: Place::Picture,
     },
-    opt_in("dolby_vision_hold", "COROQ_DOLBY_VISION_HOLD", Card::Any, Place::Picture),
-    kept_on("resizable_bar", "COROQ_REBAR", Card::Any, Place::Hidden),
+    opt_in("dolby_vision_hold", "COROQ_DOLBY_VISION_HOLD", Card::Any),
+    kept_on("resizable_bar", "COROQ_REBAR", Card::Any),
     Switch {
         key: "dlss_nr_scale",
         env: "COROQ_DLSS_NR_SCALE",
         words: &["100", "75", "50", "25"],
         values: &[None, Some("75"), Some("50"), Some("25")],
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_preset",
@@ -297,7 +254,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["auto", "a", "b"],
         values: &[None, Some("a"), Some("b")],
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
     Switch {
         key: "dlss_nr_style",
@@ -305,16 +261,14 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["1", "0", "2"],
         values: &[None, Some("0"), Some("2")],
         card: Card::Rtx50,
-        place: Place::Hidden,
     },
-    kept_on("dlss_nr_auto_mask", "COROQ_DLSS_NR_AUTOMASK", Card::Rtx50, Place::Hidden),
+    kept_on("dlss_nr_auto_mask", "COROQ_DLSS_NR_AUTOMASK", Card::Rtx50),
     Switch {
         key: "fsr_version",
         env: "COROQ_FSR_VERSION",
         words: &["auto", "4", "3.1"],
         values: &[None, Some("4"), Some("3.1")],
         card: Card::Any,
-        place: Place::Fsr,
     },
     Switch {
         key: "fsr_sharpener",
@@ -322,7 +276,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["rcas", "nis"],
         values: &[None, Some("nis")],
         card: Card::Any,
-        place: Place::Fsr,
     },
     Switch {
         key: "rr_raw_shadows",
@@ -330,7 +283,6 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["off", "sun", "both"],
         values: &[None, Some("sun"), Some("both")],
         card: Card::Nvidia,
-        place: Place::Reconstruction,
     },
     Switch {
         key: "xbox_light",
@@ -338,17 +290,15 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &KEPT_ON,
         values: &LEFT_ON,
         card: Card::Any,
-        place: Place::Pad,
     },
-    kept_on("rumble_glow", "COROQ_LED_ACCENT", Card::Any, Place::Pad),
-    kept_on("player_light", "COROQ_DS_PLAYER_LED", Card::Any, Place::Pad),
+    kept_on("rumble_glow", "COROQ_LED_ACCENT", Card::Any),
+    kept_on("player_light", "COROQ_DS_PLAYER_LED", Card::Any),
     Switch {
         key: "ps5_feel",
         env: "COROQ_DS_PS5_FEEL",
         words: &["off", "auto", "on"],
         values: &[None, Some("auto"), Some("1")],
         card: Card::Any,
-        place: Place::Pad,
     },
     Switch {
         key: "ccd_placement",
@@ -356,18 +306,17 @@ pub(super) const SWITCHES: [Switch; 74] = [
         words: &["ccd", "split", "off"],
         values: &[None, Some("split"), Some("off")],
         card: Card::Any,
-        place: Place::Performance,
     },
-    kept_on("storm_rain", "COROQ_STORM_RAIN", Card::Any, Place::Hidden),
-    kept_on("lod_yield", "COROQ_LOD_YIELD", Card::Any, Place::Hidden),
-    kept_on("pool_loan", "COROQ_POOL_LOAN", Card::Any, Place::Hidden),
-    kept_on("water_order", "COROQ_WATER_DISTURBER_ORDER", Card::Any, Place::Hidden),
-    kept_on("fg_motion_blur", "COROQ_FG_MOTION_BLUR", Card::Any, Place::Hidden),
-    kept_on("save_background", "COROQ_SAVE_BACKGROUND", Card::Any, Place::Hidden),
-    kept_on("xma_lead_wait", "COROQ_XMA_LEAD_WAIT", Card::Any, Place::Hidden),
-    kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any, Place::Hidden),
-    kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any, Place::Hidden),
-    kept_on("cutscene_bars", "COROQ_CUTSCENE_BARS", Card::Any, Place::Hidden),
+    kept_on("storm_rain", "COROQ_STORM_RAIN", Card::Any),
+    kept_on("lod_yield", "COROQ_LOD_YIELD", Card::Any),
+    kept_on("pool_loan", "COROQ_POOL_LOAN", Card::Any),
+    kept_on("water_order", "COROQ_WATER_DISTURBER_ORDER", Card::Any),
+    kept_on("fg_motion_blur", "COROQ_FG_MOTION_BLUR", Card::Any),
+    kept_on("save_background", "COROQ_SAVE_BACKGROUND", Card::Any),
+    kept_on("xma_lead_wait", "COROQ_XMA_LEAD_WAIT", Card::Any),
+    kept_on("mouse_raw_reclaim", "COROQ_MOUSE_RAW_RECLAIM", Card::Any),
+    kept_on("vehicle_right_click", "COROQ_VEHICLE_RIGHT_CLICK_FREE", Card::Any),
+    kept_on("cutscene_bars", "COROQ_CUTSCENE_BARS", Card::Any),
 ];
 
 pub(super) const COUNT: usize = SWITCHES.len();
@@ -376,9 +325,6 @@ pub(super) const COUNT: usize = SWITCHES.len();
 pub(super) struct Picks([u8; COUNT]);
 
 impl Picks {
-    pub(super) fn get_mut(&mut self, at: usize) -> Option<&mut u8> {
-        self.0.get_mut(at)
-    }
 }
 
 impl Default for Picks {

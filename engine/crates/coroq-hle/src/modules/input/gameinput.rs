@@ -468,13 +468,14 @@ const MENU_BUTTONS: &[(u32, u32)] = &[
     (LEFT, crate::settings::LEFT),
     (RIGHT, crate::settings::RIGHT),
     (A, crate::settings::CONFIRM),
-    (B, crate::settings::BACK | crate::settings::PAD_BACK),
+    (B, crate::settings::BACK),
     (LEFT_SHOULDER, crate::settings::PREV_PAGE),
     (RIGHT_SHOULDER, crate::settings::NEXT_PAGE),
     (X, crate::settings::CLEAR),
     (Y, crate::settings::DEFAULT),
     (MENU, crate::settings::CLOSE),
     (VIEW, crate::settings::FIND),
+    (RIGHT_STICK, crate::settings::CHANGES),
 ];
 
 fn menu_actions(
@@ -496,6 +497,9 @@ fn menu_actions(
     }
     if virtual_keys.contains(&0x09) && virtual_keys.iter().any(|k| matches!(k, 0xa0 | 0xa1)) {
         held = (held & !menu::NEXT_PAGE) | menu::PREV_PAGE;
+    }
+    if virtual_keys.contains(&0x0D) && virtual_keys.iter().any(|k| matches!(k, 0x11 | 0xa2 | 0xa3)) {
+        held = (held & !menu::CONFIRM) | menu::CHANGES;
     }
     held
 }
@@ -2343,4 +2347,42 @@ mod host {
         }
     }
 
+}
+
+#[cfg(test)]
+mod menu_keys {
+    use super::*;
+    use crate::settings as menu;
+
+    fn held(keys: &[u8], typing: bool) -> u32 {
+        menu_actions(keys, typing, &menu::profile::Profile::default())
+    }
+
+    #[test]
+    fn the_keyboard_does_all_a_controller_does_in_the_menu() {
+        let keys = MENU_KEYS.iter().fold(menu::CHANGES, |all, (_, action)| all | action);
+        for (button, action) in MENU_BUTTONS {
+            let by_name = matches!(*action, menu::FIND | menu::DEFAULT | menu::CLOSE);
+            assert!(by_name || keys & action != 0, "{button:#x}");
+        }
+        for (at, (vk, _)) in MENU_KEYS.iter().enumerate() {
+            assert!(MENU_KEYS[..at].iter().all(|(other, _)| other != vk), "{vk:#x}");
+        }
+    }
+
+    #[test]
+    fn two_keys_together_say_something_else_than_each() {
+        assert_eq!(held(&[0x0D], false), menu::CONFIRM);
+        assert_eq!(held(&[0x0D, 0xa2], false), menu::CHANGES);
+        assert_eq!(held(&[0x09], false), menu::NEXT_PAGE);
+        assert_eq!(held(&[0x09, 0xa0], false), menu::PREV_PAGE);
+    }
+
+    #[test]
+    fn letters_go_to_the_search_while_it_is_typed_in() {
+        for (key, action) in [(b'Q', menu::PREV_PAGE), (b'E', menu::NEXT_PAGE)] {
+            assert_eq!((held(&[key], false), held(&[key], true)), (action, 0));
+        }
+        assert_eq!(held(&[0x1B], true), menu::BACK);
+    }
 }

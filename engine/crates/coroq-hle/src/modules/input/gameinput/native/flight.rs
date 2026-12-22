@@ -27,6 +27,14 @@ fn wanted() -> bool {
     })
 }
 
+pub(crate) fn switched_off() -> Option<&'static str> {
+    if !super::wanted() {
+        Some("COROQ_NATIVE_KBM")
+    } else {
+        (!wanted()).then_some("COROQ_FLIGHT_YAW")
+    }
+}
+
 pub(super) fn values_of(named: &Named, actions: u32) -> Vec<(u16, f32)> {
     let [left, right] = &named.yaw;
     [(YAW_LEFT, left), (YAW_RIGHT, right), (A, &named.fire)]

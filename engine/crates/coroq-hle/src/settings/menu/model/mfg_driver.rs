@@ -1,8 +1,7 @@
-use super::{
-    Opt, State, choice_reason, dlssfg, locale, multiplier_text, offer::Tier, tr, unlocker,
-};
-use crate::settings::MFG_DRIVER;
+use super::tr;
+use crate::settings::{MFG_DRIVER, locale};
 use coroq_gpu::overlay::adapter;
+use coroq_gpu::presentation::framegen::{dlssfg, offer::Tier, unlocker};
 
 pub(super) struct Limit {
     tier: Tier,
@@ -60,35 +59,4 @@ impl Limit {
             &[&version, &format!("×{}", most + 1), blocked],
         ))
     }
-}
-
-pub(super) fn locked(
-    s: &State,
-    o: &Opt,
-    indices: impl Iterator<Item = usize>,
-    label: impl Fn(&str, &str) -> String,
-) -> Vec<String> {
-    let advice = if *MFG_DRIVER
-        && matches!(dlssfg::ngx_most(), 1 | 2)
-        && adapter::current() == Some(Tier::Rtx50)
-    {
-        let limit = Limit::current();
-        limit.reason(3, limit.ngx)
-    } else {
-        None
-    };
-    let mut shown = false;
-    indices
-        .filter_map(|k| {
-            let why = choice_reason(s, o, k)?;
-            if Some(&why) == advice.as_ref() {
-                if shown {
-                    return None;
-                }
-                shown = true;
-                return Some(why);
-            }
-            Some(label(&multiplier_text(o.def.choices[k].text), &why))
-        })
-        .collect()
 }

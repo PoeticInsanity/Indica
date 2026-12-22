@@ -1,54 +1,41 @@
-use super::tr;
+use super::{tell, tr};
 use crate::modules::input::gameinput::driving;
 use crate::settings::bindings::{self, Action};
-use crate::settings::{locale, profile::Profile};
-use std::ffi::OsStr;
+use crate::settings::profile::Profile;
 use std::sync::LazyLock;
 
-fn enabled(value: Option<&OsStr>) -> bool {
-    value.is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("on"))
-}
-
 pub(super) fn for_action(action: Action, profile: &Profile) -> String {
-    static ON: LazyLock<bool> =
-        LazyLock::new(|| enabled(std::env::var_os("COROQ_DRIVING_LS_HINT").as_deref()));
-    help(
-        action,
-        profile,
-        *ON && driving::installed(),
-        bindings::at,
-        tr,
-    )
+    static HINT: LazyLock<bool> = LazyLock::new(|| {
+        std::env::var_os("COROQ_DRIVING_LS_HINT").is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("on"))
+    });
+    if !action.pad() {
+        return tr(&format!("bind.{}.help", action.name()));
+    }
+    let shown = action == Action::LeftStickClick && *HINT && driving::installed();
+    let horn = if shown { horn(profile, bindings::at(driving::HORN_PLACE)) } else { None };
+    horn.map_or_else(String::new, |vk| tell("menu.keys.driving_ls", &[&bindings::key_label(vk)]))
 }
 
-fn help(
-    action: Action,
-    profile: &Profile,
-    driving_keys: bool,
-    at: fn(u16) -> u8,
-    text: impl Fn(&str) -> String,
-) -> String {
-    let edit = text("menu.keys.help");
-    if !action.pad() {
-        return format!("{} · {edit}", text(&format!("bind.{}.help", action.name())));
-    }
-    let group = format!("{:?}", action.group()).to_ascii_lowercase();
-    let group = text(&format!("menu.group.{group}"));
-    let generic = format!("{group} · {edit}");
-    if action != Action::LeftStickClick || !driving_keys {
-        return generic;
-    }
+fn horn(profile: &Profile, vk: u8) -> Option<u8> {
+    let panel = [profile.hotkey, profile.cycle_key].contains(&vk);
+    let other = Action::ALL.into_iter().any(|a| a != Action::LeftStickClick && profile.keys.keys(a).contains(&vk));
+    (vk != 0 && !panel && !other).then_some(vk)
+}
 
-    let vk = at(driving::HORN_PLACE);
-    if vk == 0
-        || [profile.hotkey, profile.cycle_key].contains(&vk)
-        || Action::ALL
-            .into_iter()
-            .any(|a| a != action && profile.keys.keys(a).contains(&vk))
-    {
-        return generic;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_horn_is_named_only_when_no_other_key_takes_it() {
+        let mut profile = Profile::default();
+        assert_eq!(horn(&profile, 0), None);
+        let free = (b'A'..=b'Z').find(|&vk| horn(&profile, vk).is_some());
+        let taken = profile.keys.keys(Action::A)[0];
+        assert!(taken == 0 || horn(&profile, taken).is_none());
+        if let Some(free) = free {
+            profile.hotkey = free;
+            assert_eq!(horn(&profile, free), None);
+        }
     }
-    let label = bindings::key_label(vk);
-    let hint = locale::format(&text("menu.keys.driving_ls"), &[&label]);
-    format!("{hint} {generic}")
 }

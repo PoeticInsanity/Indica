@@ -79,13 +79,14 @@ pub(super) type Glyphs = (Arc<Font>, Arc<Buffer>);
 
 #[derive(Default)]
 pub(super) struct Fonts {
+    set: font::Set,
     have: Vec<Glyphs>,
     building: Option<((f32, Script), Receiver<Result<Glyphs, String>>)>,
     refused: Option<(f32, Script)>,
 }
 
-fn glyphs(scale: f32, script: Script) -> Result<Glyphs, String> {
-    let font = font::build(scale, script).map_err(|e| e.to_string())?;
+fn glyphs(scale: f32, script: Script, set: font::Set) -> Result<Glyphs, String> {
+    let font = font::build(scale, script, set).map_err(|e| e.to_string())?;
     tracing::info!(
         scale,
         ?script,
@@ -98,6 +99,10 @@ fn glyphs(scale: f32, script: Script) -> Result<Glyphs, String> {
 }
 
 impl Fonts {
+    pub(super) fn of(set: font::Set) -> Fonts {
+        Fonts { set, ..Fonts::default() }
+    }
+
     #[cfg(feature = "overlay-shot")]
     pub(super) fn idle(&self) -> bool {
         self.building.is_none() && !self.have.is_empty()
@@ -133,10 +138,11 @@ impl Fonts {
         }
         if self.building.is_none() && self.refused != Some((scale, script)) {
             let (send, receive) = std::sync::mpsc::channel();
+            let set = self.set;
             let started = std::thread::Builder::new()
                 .name("coroq-glyphs".into())
                 .spawn(move || {
-                    let _ = send.send(glyphs(scale, script));
+                    let _ = send.send(glyphs(scale, script, set));
                 });
             if started.is_ok() {
                 self.building = Some(((scale, script), receive));

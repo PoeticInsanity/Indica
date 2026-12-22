@@ -52,17 +52,6 @@ pub(super) const SCREEN_EFFECTS: [(&str, Effect); 8] = [
     Effect::Timecycle(Fx::LensFlares).row(),
 ];
 
-impl editor::Launch {
-    pub(super) fn set_effect(&mut self, row: usize, kept: bool) -> Option<&'static str> {
-        let off = !kept;
-        if self.effects_off[row] == off {
-            return None;
-        }
-        self.effects_off[row] = off;
-        Some(SCREEN_EFFECTS[row].0)
-    }
-}
-
 pub fn effects_live() -> bool {
     static LIVE: OnceLock<bool> = OnceLock::new();
     *LIVE.get_or_init(|| live_of(std::env::var("COROQ_EFFECTS_LIVE").ok().as_deref()))

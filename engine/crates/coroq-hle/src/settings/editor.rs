@@ -5,11 +5,9 @@ pub(super) use super::effects::SCREEN_EFFECTS;
 use super::{
     Opt, Pick,
     graphics_live::{Flat, OBJECTS, Shared},
-    lang,
 };
 use coroq_game::settings::PlayerOption;
 use coroq_gpu::presentation::upscale::sharpen::Sharpener;
-use coroq_gpu::textures::anisotropy::Level as Anisotropy;
 use serde_json::{Map, Value, json};
 use std::{
     fs, io,
@@ -340,59 +338,13 @@ pub(super) fn hdr_black_field(units: u32) -> (&'static str, Value) {
     ("hdr_black", json!(units))
 }
 
-pub(super) fn audio_fields(opts: &[Opt], changes: &[(&str, Value)]) -> io::Result<()> {
-    edit(opts, |f| {
-        let audio = f
-            .entry("audio")
-            .or_insert_with(|| json!({}))
-            .as_object_mut()
-            .ok_or_else(|| io::Error::other("Invalid audio object"))?;
-        for (key, value) in changes {
-            if value.is_null() {
-                audio.remove(*key);
-            } else {
-                audio.insert((*key).into(), value.clone());
-            }
-        }
-        Ok(())
-    })
-}
-
-pub fn setting(opts: &[Opt], def: &PlayerOption, to: Pick) -> io::Result<()> {
-    edit(opts, |f| put(f, def, to))
-}
-
 pub(super) const ANTI_LAG: &str = "anti_lag";
 
 pub(super) const VENDOR_LATENCY: &str = "vendor_latency";
 
-pub(super) fn vendor_latency(opts: &[Opt], on: bool, lift_anti_lag: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(VENDOR_LATENCY.into(), json!(on));
-        if lift_anti_lag {
-            f.insert(ANTI_LAG.into(), json!(true));
-        }
-        Ok(())
-    })
-}
-
-pub(super) fn anti_lag(opts: &[Opt], on: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(ANTI_LAG.into(), json!(on));
-        Ok(())
-    })
-}
-
 pub(super) const CAP_FRAMES: &str = "frame_rate_cap_frames";
 
 pub(super) const CAP_FRAMES_WORDS: [&str; 2] = ["displayed", "rendered"];
-
-pub(super) fn cap_frames(opts: &[Opt], displayed: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(CAP_FRAMES.into(), json!(CAP_FRAMES_WORDS[usize::from(!displayed)]));
-        Ok(())
-    })
-}
 
 pub(super) const BACKGROUND_CAP: &str = "background_frame_cap";
 
@@ -403,10 +355,6 @@ pub(super) fn background_cap_of(v: &Value) -> Option<u32> {
         Value::Null => Some(0),
         v => v.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| BACKGROUND_CAPS.contains(n)),
     }
-}
-
-pub(super) fn background_cap(opts: &[Opt], fps: u32) -> io::Result<()> {
-    switch(opts, BACKGROUND_CAP, if fps == 0 { Value::Null } else { json!(fps) })
 }
 
 pub(super) const FIRST_PERSON: &str = "first_person";
@@ -420,14 +368,6 @@ pub(super) const RAIN_FIX: &str = "rain_fix";
 
 pub(super) const FRAME_PACING: &str = "frame_pacing";
 
-pub(super) fn rain_fix(opts: &[Opt], on: bool) -> io::Result<()> {
-    switch(opts, RAIN_FIX, if on { Value::Null } else { json!(false) })
-}
-
-pub(super) fn first_person_fov(opts: &[Opt], degrees: u32) -> io::Result<()> {
-    switch(opts, FIRST_PERSON_FOV, if degrees == 0 { Value::Null } else { json!(degrees) })
-}
-
 pub(super) fn first_person_fov_of(v: &Value) -> Option<u32> {
     match v {
         Value::Null => Some(0),
@@ -438,10 +378,6 @@ pub(super) fn first_person_fov_of(v: &Value) -> Option<u32> {
 pub(super) const FOV_ON_FOOT: &str = "fov_on_foot";
 pub(super) const FOV_VEHICLE: &str = "fov_vehicle";
 
-pub(super) fn camera_fov(opts: &[Opt], key: &'static str, degrees: u32) -> io::Result<()> {
-    switch(opts, key, if degrees == 0 { Value::Null } else { json!(degrees) })
-}
-
 pub(super) fn camera_fov_of(v: &Value) -> Option<u32> {
     match v {
         Value::Null => Some(0),
@@ -451,36 +387,11 @@ pub(super) fn camera_fov_of(v: &Value) -> Option<u32> {
 
 pub(super) const FRAME_RATE_VRR: &str = "frame_rate_vrr";
 
-pub(super) fn frame_rate_vrr(opts: &[Opt], on: bool) -> io::Result<()> {
-    switch(opts, FRAME_RATE_VRR, if on { json!(true) } else { Value::Null })
-}
-
 pub(super) const FG_AUTO: &str = "frame_generation_auto";
-
-pub(super) fn fg_auto(opts: &[Opt], on: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(FG_AUTO.into(), json!(on));
-        Ok(())
-    })
-}
 
 pub(super) const DLSS_RR: &str = "dlss_rr";
 
-pub(super) fn dlss_rr(opts: &[Opt], on: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(DLSS_RR.into(), json!(on));
-        Ok(())
-    })
-}
-
 pub(super) const FSR_RR: &str = "fsr_rr";
-
-pub(super) fn fsr_rr(opts: &[Opt], on: bool) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(FSR_RR.into(), json!(on));
-        Ok(())
-    })
-}
 
 pub(super) const FRAME_WARP: &str = "frame_warp";
 pub(super) const FRAME_WARP_REACH: &str = "frame_warp_reach";
@@ -498,46 +409,12 @@ pub(super) fn frame_warp_edges_field(edges: crate::framewarp::Edges) -> (&'stati
     (FRAME_WARP_EDGES, json!(edges.word()))
 }
 
-pub(super) fn frame_warp(opts: &[Opt], (key, value): (&str, Value)) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(key.into(), value);
-        Ok(())
-    })
-}
-
 pub(super) const ANISOTROPY: &str = "anisotropic_filtering";
-
-pub(super) fn anisotropy_field(level: Anisotropy) -> (&'static str, Value) {
-    (ANISOTROPY, json!(level.word()))
-}
-
-pub(super) fn anisotropy(opts: &[Opt], level: Anisotropy) -> io::Result<()> {
-    let (key, value) = anisotropy_field(level);
-    edit(opts, |f| {
-        f.insert(key.into(), value);
-        Ok(())
-    })
-}
 
 pub(super) const DLSS_SHARPENER: &str = "dlss_sharpener";
 
 pub(super) fn dlss_sharpener_field(sharpener: Sharpener) -> (&'static str, Value) {
     (DLSS_SHARPENER, json!(sharpener.word()))
-}
-
-pub(super) fn dlss_sharpener(opts: &[Opt], sharpener: Sharpener) -> io::Result<()> {
-    let (key, value) = dlss_sharpener_field(sharpener);
-    edit(opts, |f| {
-        f.insert(key.into(), value);
-        Ok(())
-    })
-}
-
-pub fn language(opts: &[Opt], choice: lang::Choice) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert("language".into(), json!(choice.name()));
-        Ok(())
-    })
 }
 
 pub fn now_utc() -> String {
@@ -674,13 +551,6 @@ pub(super) fn launch_of(fields: &Map<String, Value>) -> Launch {
         vendor_latency: fields.get(VENDOR_LATENCY).and_then(Value::as_bool) == Some(true),
         switches: super::switches::picks_of(fields),
     }
-}
-
-pub(super) fn launch(opts: &[Opt], key: &str, value: Value) -> io::Result<()> {
-    edit(opts, |f| {
-        f.insert(key.into(), value);
-        Ok(())
-    })
 }
 
 pub(super) fn switch(opts: &[Opt], key: &str, value: Value) -> io::Result<()> {

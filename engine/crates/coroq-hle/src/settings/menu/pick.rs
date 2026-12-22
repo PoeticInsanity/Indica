@@ -1,0 +1,558 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::io;
+use std::time::Instant;
+
+use serde_json::{Map, Value, json};
+
+use super::super::bindings::{Bindings, Context};
+use super::super::profile_text::{MenuOpen, MouseSettings, PadEffectSettings, Profile, PromptStyle, VehicleCamera};
+use super::super::quality_change::{self, Stage};
+use super::super::{Opt, Pick, State, editor, graphics, graphics_live, lang, profile, switches};
+use super::model::choices::{self, CHANNELS, Entry, LATENCIES, OPACITY_STEP, PANEL_SCALES, ULTRA_QUALITY, VOLUME_STEP};
+use super::model::input_rows::{self, InputRow};
+use super::model::sharpening::{self, Filter};
+use super::model::{self, Item, card, timing};
+use super::placement;
+use super::refused;
+use coroq_gpu::overlay::{self, menu::Timing};
+use coroq_gpu::presentation::{
+    display::{self, Aspect, Mode, Shape, WideUi},
+    hdr,
+};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Change {
+    pub picks: Vec<(usize, Pick)>,
+    pub fields: Vec<(String, Option<Value>)>,
+}
+
+impl Change {
+    fn field(key: &str, value: Value) -> Change {
+        Change { picks: Vec::new(), fields: vec![(key.to_owned(), Some(value))] }
+    }
+
+    fn display((key, value): (&str, Value)) -> Change {
+        Change::field(&format!("display.{key}"), value)
+    }
+
+    pub(super) fn join(&mut self, other: Change) {
+        self.picks.extend(other.picks);
+        self.fields.extend(other.fields);
+    }
+
+    fn is_empty(&self) -> bool {
+        self.picks.is_empty() && self.fields.is_empty()
+    }
+}
+
+pub(super) fn put_field(fields: &mut Map<String, Value>, path: &str, value: Option<Value>) -> io::Result<()> {
+    let (block, key) = match path.split_once('.') {
+        Some((name, key)) => {
+            let block = fields.entry(name).or_insert_with(|| json!({}));
+            if block.is_null() {
+                *block = json!({});
+            }
+            let block = block.as_object_mut().ok_or_else(|| io::Error::other(format!("Invalid {name} object")))?;
+            (block, key)
+        }
+        None => (fields, path),
+    };
+    match value {
+        Some(value) => block.insert(key.to_owned(), value),
+        None => block.remove(key),
+    };
+    Ok(())
+}
+
+fn place(s: &State, key: &str, text: &str) -> Option<(usize, Pick)> {
+    let i = model::option(s, key)?;
+    let k = s.opts[i].def.choices.iter().position(|c| c.text == text)?;
+    Some((i, Some(k)))
+}
+
+fn one(s: &State, i: usize, to: Pick) -> Change {
+    let mut change = Change { picks: vec![(i, to)], fields: Vec::new() };
+    if let Some((level, lift)) = card::latency_pick(s, i, to) {
+        change.fields.push((editor::VENDOR_LATENCY.into(), Some(json!(level))));
+        if lift {
+            change.fields.push((editor::ANTI_LAG.into(), Some(json!(true))));
+        }
+    }
+    let custom = s.opts[i].def.key == "upscaler_mode" && to.is_some_and(|k| s.opts[i].def.choices[k].text == "custom");
+    if custom && choices::ultra_quality(s) {
+        change.picks.extend(model::option(s, "render_scale").map(|scale| (scale, None)));
+    }
+    change
+}
+
+fn of_setting(s: &State, i: usize, entry: Entry) -> Change {
+    match entry {
+        Entry::Choice(k) => one(s, i, Some(k)),
+        Entry::UltraQuality => {
+            let picks = [place(s, "render_scale", ULTRA_QUALITY), place(s, "upscaler_mode", "custom")];
+            Change { picks: picks.into_iter().flatten().collect(), fields: Vec::new() }
+        }
+    }
+}
+
+fn of_sharpening(s: &State, k: usize) -> Option<Change> {
+    let (i, to, filter) = sharpening::picked(s, k)?;
+    let mut change = one(s, i, to);
+    match filter {
+        Some(Filter::Dlss(sharpener)) => {
+            let (key, value) = editor::dlss_sharpener_field(sharpener);
+            change.fields.push((key.into(), Some(value)));
+        }
+        Some(Filter::Fsr(word)) => {
+            let (key, value) = switches::field(sharpening::fsr_switch()?, word)?;
+            change.fields.push((key.into(), Some(value).filter(|v| !v.is_null())));
+        }
+        Some(Filter::Only) | None => {}
+    }
+    Some(change)
+}
+
+const SHAPE: &str = "display.shape";
+const ASPECT: &str = "display.aspect";
+
+fn shape_kept(said: bool, shape: Shape) -> Option<(String, Option<Value>)> {
+    (!said && shape == Shape::Screen).then(|| (SHAPE.to_owned(), Some(json!(shape.word()))))
+}
+
+fn own_shape(aspect: Option<&str>, windowed: bool) -> Vec<(String, Option<Value>)> {
+    let shape = |word: Option<Value>| (SHAPE.to_owned(), word);
+    match aspect.and_then(Aspect::of_word) {
+        None => vec![shape(None)],
+        Some(Aspect::Stretch) => vec![shape((!windowed).then(|| json!(Shape::Screen.word())))],
+        Some(_) => vec![shape(None), (ASPECT.to_owned(), None)],
+    }
+}
+
+pub(super) fn of(s: &State, item: Item, k: usize) -> Option<Change> {
+    use coroq_gpu::memory::pager::texture_budget::WORDS;
+    use coroq_gpu::textures::anisotropy::Level;
+    let on = k == 1;
+    let file = |key: &str, value: Value| Some(Change::field(key, value));
+    match item {
+        Item::Setting(i) => Some(of_setting(s, i, *choices::offered(s, i).get(k)?)),
+        Item::Together(at) => {
+            let level = placement::table().together[usize::from(at)].levels.get(k)?;
+            Some(Change { picks: level.values.iter().map(|&(i, k)| (i, Some(k))).collect(), fields: Vec::new() })
+        }
+        Item::Sharpening => of_sharpening(s, k),
+        Item::Tearing => file("display.tearing", json!(on)),
+        Item::Shape => file(SHAPE, json!(Shape::ALL.get(k)?.word())),
+        Item::WideUi => file("display.wide_ui", json!(WideUi::ALL.get(k)?.word())),
+        Item::Aspect => {
+            let mut change = Change::field(ASPECT, json!([Aspect::Pillarbox, Aspect::Stretch].get(k)?.word()));
+            let said = editor::shared().known().is_some_and(|fields| fields.contains_key(SHAPE));
+            change.fields.extend(shape_kept(said, display::next_shape()));
+            Some(change)
+        }
+        Item::Hdr => Some(Change::display(editor::hdr_field(*hdr::Mode::ALL.get(k)?))),
+        Item::HdrPeak => Some(Change::display(editor::hdr_peak_field(*hdr::PEAKS.get(k)?))),
+        Item::HdrPaper => Some(Change::display(editor::hdr_paper_white_field(*hdr::PAPER_WHITES.get(k)?))),
+        Item::HdrBlack => Some(Change::display(editor::hdr_black_field(*hdr::BLACKS.get(k)?))),
+        Item::Console => file("console_request", json!(editor::CONSOLES.get(k)?)),
+        Item::DlssModel => file("dlss_preset", json!(editor::PRESETS.get(k)?)),
+        Item::Vram => file("vram_limit_mb", json!(choices::vram_limits(model::launch(s).limit).get(k)?)),
+        Item::AliasShare => file("alias_share", json!(editor::ALIAS_SHARES.get(k)?)),
+        Item::TextureBudget => file("texture_budget", json!(WORDS.get(k)?)),
+        Item::Anisotropy => file(editor::ANISOTROPY, json!(Level::ALL.get(k)?.word())),
+        Item::RayTracing => file("ray_tracing_mode", json!(if on { "dxr" } else { "off" })),
+        Item::RtOffLight => file("rt_off_light", json!(editor::RT_OFF_LIGHTS[usize::from(!on)])),
+        Item::ScreenEffect(at) => file(editor::SCREEN_EFFECTS.get(usize::from(at))?.0, json!(on)),
+        Item::DlssFgRoute => file("dlss_fg_rtx2030", json!(on)),
+        Item::XefgMfg => file("xefg_mfg", json!(on)),
+        Item::MfgUnlocker => file("mfg_unlocker", json!(on)),
+        Item::FgAuto => file(editor::FG_AUTO, json!(on)),
+        Item::CapFrames => file(editor::CAP_FRAMES, json!(editor::CAP_FRAMES_WORDS.get(k)?)),
+        Item::AntiLag => file(editor::ANTI_LAG, json!(on)),
+        Item::DlssRr => {
+            let amd = coroq_gpu::presentation::upscale::regeneration::provider().is_some();
+            file(if amd { editor::FSR_RR } else { editor::DLSS_RR }, json!(on))
+        }
+        Item::FrameWarp => file(editor::FRAME_WARP, editor::frame_warp_field(on).1),
+        Item::FrameWarpReach => {
+            file(editor::FRAME_WARP_REACH, editor::frame_warp_reach_field(*crate::framewarp::REACHES.get(k)?).1)
+        }
+        Item::FrameWarpEdges => {
+            file(editor::FRAME_WARP_EDGES, editor::frame_warp_edges_field(*crate::framewarp::Edges::ALL.get(k)?).1)
+        }
+        Item::BackgroundCap => file(editor::BACKGROUND_CAP, json!(editor::BACKGROUND_CAPS.get(k)?)),
+        Item::Vrr => file(editor::FRAME_RATE_VRR, json!(on)),
+        Item::FirstPerson => file(editor::FIRST_PERSON, json!(on)),
+        Item::FirstPersonFov => {
+            file(editor::FIRST_PERSON_FOV, json!(crate::first_person::FIELDS_OF_VIEW.get(k).filter(|&&degrees| degrees > 0)))
+        }
+        Item::FovOnFoot | Item::FovVehicle => {
+            let key = if item == Item::FovOnFoot { editor::FOV_ON_FOOT } else { editor::FOV_VEHICLE };
+            file(key, json!(crate::camera_fov::FIELDS_OF_VIEW.get(k).filter(|&&degrees| degrees > 0)))
+        }
+        Item::RainFix => file(editor::RAIN_FIX, json!(on)),
+        Item::Priority => file("process_priority", json!(editor::PRIORITIES.get(k)?)),
+        Item::Cores => file("cpu_placement", json!(editor::PLACEMENTS.get(k)?)),
+        Item::Ecores => file("efficient_cores", json!(editor::ECORES.get(k)?)),
+        Item::PipelineWorkers => file("pipeline_workers", json!(editor::WORKERS.get(k)?)),
+        Item::KeepAwake => file("keep_awake", json!(on)),
+        Item::Switch(at) => {
+            let at = usize::from(at);
+            let word = choices::on_word(at).map_or(k, |yes| if on { yes } else { 1 - yes });
+            let (key, value) = switches::field(at, word)?;
+            Some(Change { picks: Vec::new(), fields: vec![(key.into(), Some(value).filter(|v| !v.is_null()))] })
+        }
+        Item::SoundVolume => file("audio.volume", json!(k.min(100 / usize::from(VOLUME_STEP)) * usize::from(VOLUME_STEP))),
+        Item::SoundMute => file("audio.mute_unfocused", json!(on)),
+        Item::SoundChannels => file("audio.channels", json!(CHANNELS.get(k)?.word())),
+        Item::SoundLatency => file("audio.latency", json!(LATENCIES.get(k)?.word())),
+        Item::SoundDevice => {
+            let outputs = crate::modules::media::session::outputs();
+            let (id, name) = match k.checked_sub(1) {
+                Some(at) => outputs.get(at).map(|(id, name)| (json!(id), json!(name)))?,
+                None => (json!("default"), Value::Null),
+            };
+            Some(Change {
+                picks: Vec::new(),
+                fields: vec![("audio.device".into(), Some(id)), ("audio.device_name".into(), Some(name))],
+            })
+        }
+        Item::Language => file("language", json!(lang::Choice::offered().nth(k)?.name())),
+        _ => None,
+    }
+}
+
+fn layout(p: &mut Profile, k: usize) {
+    let before = p.keys;
+    if k == 1 {
+        p.keys = Bindings::action().with_extras_of(&before);
+        p.mouse.enabled = true;
+    } else {
+        p.keys = Bindings::classic().with_extras_of(&before);
+    }
+}
+
+pub(super) fn in_profile(p: &mut Profile, item: Item, k: usize) -> bool {
+    fn at<T: Copy>(all: &[T], k: usize) -> T {
+        all[k.min(all.len() - 1)]
+    }
+    let on = k == 1;
+    match item {
+        Item::View => p.advanced = on,
+        Item::Corner => p.corner = k.min(3),
+        Item::LargeFigure => p.large_rendered = on,
+        Item::SimpleClose => p.simple_close = on,
+        Item::SimpleBackground => p.simple_background = on,
+        Item::SimpleTopCenter => p.simple_top_center = on,
+        Item::Opacity => {
+            let steps = (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v);
+            p.opacity = at(&steps.collect::<Vec<u8>>(), k);
+        }
+        Item::PanelScale => p.scale = at(&PANEL_SCALES, k),
+        Item::Section(n) => p.hidden = if on { p.hidden & !(1 << n) } else { p.hidden | 1 << n },
+        Item::ShaderBadge => p.shader_badge = on,
+        Item::Alerts => p.alerts = k.min(overlay::advisor::Mode::ALL.len() - 1),
+        Item::PrepOverlay => p.prep_fullscreen = on,
+        Item::BenchSize => p.bench_full = on,
+        Item::BenchPlace => p.bench_place = k.min(super::super::profile_text::BENCH_PLACES.len() - 1),
+        Item::KeyLayout => layout(p, k),
+        Item::NativeKbm => p.native.enabled = on,
+        Item::IgnoreKbm => p.ignore_kbm = on,
+        Item::MouseEnabled => p.mouse.enabled = on,
+        Item::MouseSensitivity => p.mouse.sensitivity = at(&MouseSettings::STEPS, k),
+        Item::MouseInvert => p.mouse.invert_y = on,
+        Item::WheelInvert => p.mouse.wheel_invert = on,
+        Item::WheelZoom => p.mouse.wheel_zoom = on,
+        Item::VehicleCamera => p.mouse.vehicle_camera = at(&VehicleCamera::ALL, k),
+        Item::PadMenu => p.menu_open = at(&MenuOpen::ALL, k),
+        Item::Prompts => p.prompts = at(&PromptStyle::ALL, k),
+        Item::PadTriggers => p.dualsense.adaptive_triggers = on,
+        Item::PadIntensity => p.dualsense.trigger_intensity = at(&PadEffectSettings::STEPS, k),
+        Item::PadLight => p.dualsense.light_bar = on,
+        Item::PadHaptics => p.dualsense.haptics = on,
+        Item::PadVibration => p.dualsense.vibration_intensity = at(&PadEffectSettings::STEPS, k),
+        Item::Input(row) => input_rows::pick(p, row, k),
+        Item::Dlc => p.dlc.enabled = on,
+        Item::DlcAddon(i) => p.dlc.set(usize::from(i), on),
+        _ => return false,
+    }
+    true
+}
+
+pub(super) fn edit_profile(s: &mut State, change: impl FnOnce(&mut Profile)) -> bool {
+    match profile::edit(change) {
+        Ok(()) => true,
+        Err(e) => {
+            s.menu.note = Some(refused(profile::path(), &e));
+            false
+        }
+    }
+}
+
+pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
+    if let Some(why) = model::reason(s, item).or_else(|| model::choice_reason(s, item, k)) {
+        s.menu.note = Some(why);
+        return false;
+    }
+    s.menu.undo = None;
+    put(s, item, choices::stored(item, k))
+}
+
+fn put(s: &mut State, item: Item, k: usize) -> bool {
+    match item {
+        Item::Perf => {
+            if overlay::perf::visible() != (k == 1) {
+                overlay::perf::toggle();
+            }
+        }
+        Item::Measure => coroq_gpu::diag::session::set_from_menu(k == 1),
+        Item::KeyContext => {
+            s.menu.key_context = Context::ALL[k.min(Context::ALL.len() - 1)];
+            s.menu.slot = 0;
+        }
+        Item::Display => {
+            if overlay::fullscreen() != (k == 1) {
+                tracing::info!(fullscreen = k == 1, "display: the mode switched by the settings menu (its Display mode row)");
+                if let Err(e) = overlay::toggle_fullscreen() {
+                    tracing::warn!("settings: display mode not changed: {e}");
+                    return false;
+                }
+            }
+        }
+        _ => {
+            if let Some(change) = of(s, item, k) {
+                return give(s, change);
+            }
+            return edit_profile(s, |p| {
+                in_profile(p, item, k);
+            });
+        }
+    }
+    true
+}
+
+pub(super) fn give(s: &mut State, change: Change) -> bool {
+    let (held, picks) = change.picks.into_iter().partition(|&(i, _)| timing::heavy(s, i));
+    hold(s, held);
+    let change = Change { picks, fields: change.fields };
+    write(s, change, "")
+}
+
+pub(super) fn hold(s: &mut State, picks: Vec<(usize, Pick)>) {
+    for (i, to) in picks {
+        if model::wanted(s, i) == to {
+            continue;
+        }
+        let in_force = s.opts[i].wanted;
+        s.menu.staged.put(i, to, in_force, Instant::now());
+        quality_change::choice(&s.opts[i], to, if to == in_force { Stage::Cancelled } else { Stage::Held });
+        let until = if s.menu.explicit { "until Apply, or until the menu closes" } else { "given 1.5 s after the last change" };
+        tracing::info!("settings menu: {}={} held ({until})", s.opts[i].def.key, s.opts[i].text(to));
+    }
+}
+
+pub(super) fn write(s: &mut State, change: Change, why: &str) -> bool {
+    if change.is_empty() {
+        return true;
+    }
+    let mut said: Vec<String> =
+        change.picks.iter().map(|&(i, to)| format!("{}={}", s.opts[i].def.key, s.opts[i].text(to))).collect();
+    said.extend(change.fields.iter().map(|(key, value)| format!("{key}={}", value.as_ref().unwrap_or(&Value::Null))));
+    let written = edit(s, |opts, fields| {
+        for &(i, to) in &change.picks {
+            editor::put(fields, opts[i].def, to)?;
+        }
+        keep_sharpness(opts, fields, &change.picks)?;
+        change.fields.into_iter().try_for_each(|(path, value)| put_field(fields, &path, value))
+    });
+    if written {
+        let why = if why.is_empty() { String::new() } else { format!(" ({why})") };
+        tracing::info!("settings menu: {}{why}", said.join(", "));
+    }
+    written
+}
+
+fn keep_sharpness(opts: &[Opt], fields: &mut Map<String, Value>, picks: &[(usize, Pick)]) -> io::Result<()> {
+    let picked = |key: &str| picks.iter().copied().find(|&(i, _)| opts[i].def.key == key);
+    let Some((i, Some(k))) = picked("upscaler") else { return Ok(()) };
+    if picked("upscaler_sharpening").is_some() {
+        return Ok(());
+    }
+    let Some(sharpening) = opts.iter().find(|o| o.def.key == "upscaler_sharpening") else { return Ok(()) };
+    if let Some(kept) = editor::remembered_sharpen(fields, opts[i].def.choices[k].text) {
+        let to = kept.and_then(|v| sharpening.def.choices.iter().position(|c| (c.value - v).abs() < 1e-6));
+        editor::put(fields, sharpening.def, to)?;
+    }
+    Ok(())
+}
+
+pub(super) fn edit(s: &mut State, change: impl FnOnce(&[Opt], &mut Map<String, Value>) -> io::Result<()>) -> bool {
+    let (mut before, mut after) = (Map::new(), Map::new());
+    let written = editor::edit(&s.opts, |fields| {
+        before.clone_from(fields);
+        change(&s.opts, fields)?;
+        after.clone_from(fields);
+        Ok(())
+    });
+    if let Err(e) = written {
+        s.menu.note = Some(refused(editor::path(), &e));
+        return false;
+    }
+    let changed = graphics_live::changed(&editor::flat(&before), &editor::flat(&after));
+    graphics::adopt(s, &after, &changed);
+    true
+}
+
+pub(super) fn write_quietly(s: &mut State, fields: Vec<(String, Option<Value>)>) -> bool {
+    edit(s, |_, file| fields.into_iter().try_for_each(|(path, value)| put_field(file, &path, value)))
+}
+
+pub(super) fn commit(s: &mut State, why: &str) -> bool {
+    if !s.menu.staged.waiting() {
+        return true;
+    }
+    let held = s.menu.staged.take();
+    let picks = held
+        .iter()
+        .copied()
+        .filter(|&(i, to)| {
+            s.opts[i].wanted != to
+                && model::reason(s, Item::Setting(i)).is_none()
+                && to.is_none_or(|k| model::locks::setting_choice(s, i, k).is_none())
+        })
+        .collect();
+    let given = write(s, Change { picks, fields: Vec::new() }, why);
+    if !given {
+        s.menu.staged.restore(held);
+    }
+    given
+}
+
+pub(super) fn discard(s: &mut State) {
+    for (i, _) in s.menu.staged.take() {
+        quality_change::choice(&s.opts[i], s.opts[i].wanted, Stage::Cancelled);
+    }
+}
+
+pub(super) fn own_rate(s: &State, item: Item) -> Option<usize> {
+    if let Item::Setting(i) = item { (s.opts[i].def.key == "frame_rate").then_some(i) } else { None }
+}
+
+pub(super) fn own(s: &mut State, i: usize) -> bool {
+    if let Some(why) = model::reason(s, Item::Setting(i)) {
+        s.menu.note = Some(why);
+        return false;
+    }
+    s.menu.undo = None;
+    let change = one(s, i, None);
+    give(s, change)
+}
+
+fn default_pick(s: &State, i: usize) -> Pick {
+    let def = s.opts[i].def;
+    if def.key == "frame_rate" { def.choices.iter().position(|c| c.text == "unlocked") } else { None }
+}
+
+fn default_of(s: &State, item: Item) -> Option<Change> {
+    match item {
+        Item::Setting(i) => Some(one(s, i, default_pick(s, i))),
+        Item::Language => Some(Change::field("language", json!(lang::Choice::System.name()))),
+        Item::Console => Some(Change::field("console_request", Value::Null)),
+        Item::Aspect => of(s, item, 0),
+        Item::Shape => {
+            let editing = editor::shared();
+            let word = |key: &str| editing.known()?.get(key)?.as_str();
+            Some(Change { picks: Vec::new(), fields: own_shape(word(ASPECT), word("display.mode") == Some(Mode::Windowed.word())) })
+        }
+        _ => {
+            let mut change = of(s, item, 0)?;
+            change.picks.iter_mut().for_each(|(_, to)| *to = None);
+            change.fields.iter_mut().for_each(|(_, value)| *value = None);
+            if item == Item::Sharpening {
+                let filter = match model::word(s, "upscaler") {
+                    Some("dlss") => editor::DLSS_SHARPENER,
+                    _ => "fsr_sharpener",
+                };
+                change.fields.push((filter.into(), None));
+            }
+            Some(change)
+        }
+    }
+}
+
+fn default_in(s: &State, item: Item, p: &mut Profile) -> bool {
+    match item {
+        Item::Bind(action) => {
+            let context = placement::steering_context(s.menu.key_context, action);
+            p.layout_mut(context).reset_action_in(action, context);
+        }
+        Item::PadButton(button) => p.pad.reset_one(button),
+        Item::CycleKey => p.cycle_key = Profile::default().cycle_key,
+        Item::Hotkey => p.hotkey = Profile::default().hotkey,
+        Item::Input(InputRow::Camera(kind)) => p.mouse.cameras[kind.index()] = None,
+        _ => {
+            let Some(k) = choices::choices_in(s, &Profile::default(), item).and_then(|c| c.now) else { return false };
+            return in_profile(p, item, choices::stored(item, k));
+        }
+    }
+    true
+}
+
+pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
+    let free: Vec<Item> = items.iter().copied().filter(|&item| model::reason(s, item).is_none()).collect();
+    if let ([item], []) = (items, free.as_slice()) {
+        s.menu.note = model::reason(s, *item);
+        return false;
+    }
+    s.menu.undo = None;
+    let mut change = Change::default();
+    let mut others = Vec::new();
+    for item in free {
+        match (item, default_of(s, item)) {
+            (_, Some(one)) => change.join(one),
+            (Item::Display, _) => return choose(s, item, 1),
+            (Item::Measure | Item::KeyContext, _) => return choose(s, item, 0),
+            _ => others.push(item),
+        }
+    }
+    let mut done = change.is_empty() || give(s, change);
+    let mut p = profile::current();
+    if others.into_iter().filter(|&item| default_in(s, item, &mut p)).count() > 0 {
+        done &= edit_profile(s, |now| *now = p);
+    }
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_shape_the_picture_fit_stood_for_is_written_down() {
+        let kept = shape_kept(false, Shape::Screen);
+        assert_eq!(kept, Some(("display.shape".to_owned(), Some(json!("screen")))));
+        assert_eq!(shape_kept(true, Shape::Screen), None);
+        assert_eq!(shape_kept(false, Shape::Own), None);
+    }
+
+    #[test]
+    fn a_shape_reset_is_the_one_of_a_first_start() {
+        for windowed in [false, true] {
+            let mode = if windowed { "windowed" } else { "borderless" };
+            let first = Shape::of_config(&graphics::display(json!({ "mode": mode }).as_object().unwrap().clone()));
+            for aspect in [None, Some("wide"), Some("pillarbox"), Some("screen"), Some("stretch")] {
+                let mut kept = serde_json::Map::from_iter([("mode".to_owned(), json!(mode)), ("shape".to_owned(), json!("21:9"))]);
+                kept.extend(aspect.map(|word| ("aspect".to_owned(), json!(word))));
+                for (key, value) in own_shape(aspect, windowed) {
+                    let key = key.trim_start_matches("display.");
+                    match value {
+                        Some(value) => kept.insert(key.to_owned(), value),
+                        None => kept.remove(key),
+                    };
+                }
+                assert_eq!(Shape::of_config(&graphics::display(kept)), first, "{mode} {aspect:?}");
+            }
+        }
+    }
+}

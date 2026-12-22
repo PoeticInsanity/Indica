@@ -19,10 +19,6 @@ pub(crate) const SHADOW: u32 = 10;
 pub(crate) const PIECE: u32 = 11;
 pub(crate) const IMAGE: u32 = 12;
 
-pub(crate) const THUMB: u32 = 1;
-pub(crate) const SPECULAR: u32 = 2;
-pub(crate) const SUNK: u32 = 4;
-
 pub(in crate::overlay) const EDGE: u32 = 0x140F0B;
 
 #[repr(C)]
@@ -164,10 +160,10 @@ impl DrawList {
         self.rounded(r, radius, 0.5, colors, BOX, 0.0);
     }
 
-    pub fn piece(&mut self, r: Rect, radius: f32, s: f32, fill: [Rgba; 2], lift: f32, shade: f32, flags: u32) {
+    pub fn piece(&mut self, r: Rect, radius: f32, s: f32, fill: [Rgba; 2], lift: f32, shade: f32) {
         let radius = corner(radius, r.w, r.h);
         let byte = |v: f32| ((v.clamp(0.0, 1.0) * 255.0).round() as u32).min(255);
-        let mode = PIECE | (byte(lift) << 8) | (byte(shade) << 16) | (flags << 24);
+        let mode = PIECE | (byte(lift) << 8) | (byte(shade) << 16);
         let [top, bottom] = fill;
         self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [top, top, bottom, bottom], mode);
     }

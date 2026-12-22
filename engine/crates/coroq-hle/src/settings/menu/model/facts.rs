@@ -1,0 +1,505 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::choices::{self, Entry};
+use super::{Item, Look, card, fg_reason, number, option, placement, render_size, size_words, tell, tr, visible, wanted, words};
+use crate::framewarp;
+use crate::modules::input::gameinput::{Charge, Link, PadStatus, pad_status};
+use crate::modules::media::audio_start;
+use crate::settings::switches::SWITCHES;
+use crate::settings::{Opt, State, retail_caps};
+use coroq_game::settings::Target;
+use coroq_gpu::device::console::{self, Console};
+use coroq_gpu::memory::card_budget::{self, small_profile};
+use coroq_gpu::overlay::adapter;
+use coroq_gpu::presentation::{
+    antilag,
+    display::{self, Output, Shape, WideUi},
+    framegen::{
+        automatic, dlssfg,
+        offer::{self, Multiplier, Tier},
+        unlocker,
+    },
+    hdr,
+    low_latency::Row,
+    reflex,
+    upscale::{
+        dlss,
+        ffx::{FSR4_NOT_OFFERED, Fsr4},
+        fsr, nr,
+        regeneration::{self, KeptOut},
+        rr::{self, Reason as RrReason},
+    },
+};
+use coroq_gpu::raytracing::structures::{Standing, standing};
+use coroq_gpu::submission::frame;
+
+pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
+    let mut said = Vec::new();
+    match item {
+        Item::Fold(at) if matches!(placement::table().groups[usize::from(at)].name, "sticks" | "dualsense" | "pad_buttons") => {
+            said.push(pad_status().map_or_else(|| tr("menu.pad.none"), pad_words));
+        }
+        Item::Setting(i) => match s.opts[i].def.target {
+            Target::Upscaler => upscaler(&mut said),
+            Target::UpscalerScale | Target::RenderScale => said.extend(held()),
+            Target::TextureDetail => said.extend(small_card(small_profile::step())),
+            Target::Reflex if reflex::xell_takes_over_with_xess() => said.push(tr("menu.xell.with_xess")),
+            Target::Reflex if card::latency_row() == Some(Row::AntiLag) => said.extend(anti_lag()),
+            Target::FrameGeneration => generation(s, i, &mut said),
+            _ if s.opts[i].def.key == "frame_rate" => said.extend(rates(s, i)),
+            _ if s.opts[i].def.key == "hdr_peak_brightness" => said.extend(over_the_screen(s, i)),
+            _ => said.extend(ceiling(s, i)),
+        },
+        Item::DlssModel => {
+            let table = matches!(super::editor::PRESETS[super::launch(s).preset], "default" | "recommended");
+            let expected = dlss::expected_default_preset().filter(|_| table);
+            said.extend(expected.map(|expected| tell("panel.help.dlss_preset_expected", &[&expected.to_string()])));
+        }
+        Item::Vram => said.extend(budget()),
+        Item::Shape => said.push(shape(s, display::next_shape())),
+        Item::Hdr => screen(display::output_space(), hdr::screen_hdr(), hdr::output_refused(), &mut said),
+        Item::RayTracing => {
+            let running = standing();
+            if running == Standing::SetupFailed {
+                said.push(tr("menu.rt.failed"));
+            }
+            if rt_off_note(!super::launch(s).rt_off, running, std::env::var("COROQ_RT_OFF_NOTE").ok().as_deref()) {
+                said.push(tr("menu.rt.off_note"));
+            }
+        }
+        Item::DlssRr => said.extend(reconstruction(s)),
+        Item::AntiLag => said.extend(anti_lag()),
+        Item::FrameWarp => {
+            let now = framewarp::standing();
+            said.extend((now != framewarp::Standing::Off).then(|| tr(&format!("menu.frame_warp.state.{}", now.word()))));
+        }
+        Item::FgAuto => {
+            let now = automatic::report();
+            if now.state == automatic::State::Suspended {
+                said.push(suspended(now.reason, now.base_fps));
+            }
+        }
+        Item::DlssFgRoute => said.extend(fg_reason::route_fallback_text()),
+        Item::SoundDevice => said.extend(audio_start::standing().map(|(key, names)| tell(key, &names.iter().map(String::as_str).collect::<Vec<_>>()))),
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == "dlss_nr" => neural(&mut said),
+        _ => {}
+    }
+    said
+}
+
+fn ceiling(s: &State, i: usize) -> Option<String> {
+    let o = &s.opts[i];
+    let asked = wanted(s, i).and_then(|k| o.def.choices.get(k)).map(|c| c.value);
+    let held = retail_caps::cap(o.def.key, asked, o.title)?;
+    let k = o.def.choices.iter().position(|c| (c.value - held).abs() < 1e-6)?;
+    Some(tell("menu.held_at", &[&choices::name(s, i, Entry::Choice(k))]))
+}
+
+fn over_the_screen(s: &State, i: usize) -> Option<String> {
+    let o = &s.opts[i];
+    let asked = wanted(s, i).and_then(|k| o.def.choices.get(k)).map(|c| c.value).or(o.title)?;
+    over(asked, hdr::known_peak()?).map(|peak| tell("menu.hdr_title.over", &[&choices::nits(peak)]))
+}
+
+fn over(asked: f64, peak: u32) -> Option<f64> {
+    (asked > f64::from(peak)).then(|| f64::from(peak))
+}
+
+fn upscaler(said: &mut Vec<String>) {
+    if let Some(replaced) = dlss::title_aa_in_place_of() {
+        said.push(title_aa(replaced));
+        return;
+    }
+    let Some(now) = dlss::standing() else { return };
+    if now.waits == Some(true) {
+        said.push(tr("upscaler.status.waits"));
+    }
+    let Some((upscaler, version)) = &now.answers else { return };
+    let base = match *upscaler {
+        dlss::DLSS => "DLSS",
+        dlss::XESS => "XeSS",
+        _ => "FSR",
+    };
+    let mut name = version.as_ref().map_or_else(|| base.to_owned(), |v| format!("{base} {v}"));
+    if *upscaler == dlss::FSR
+        && let Some(served) = fsr::served()
+    {
+        let from = tr(if served.from_driver { "upscaler.status.driver" } else { "upscaler.status.package" });
+        name = format!("{name} ({from})");
+    }
+    said.push(tell(if now.for_frame_generation { "upscaler.status.for_fg" } else { "upscaler.status.answers" }, &[&name]));
+    if *upscaler == dlss::FSR {
+        said.extend(fsr4(&fsr::fsr4(), offer::tier() == Tier::Amd));
+    }
+}
+
+fn fsr4(fsr4: &Fsr4, amd: bool) -> Option<String> {
+    if !amd || fsr4.reason_id != Some(FSR4_NOT_OFFERED) {
+        return None;
+    }
+    let served = fsr4.served.as_ref()?;
+    Some(tell("upscaler.status.fsr4_not_offered", &[&format!("FSR {served}")]))
+}
+
+pub(super) fn title_aa(replaced: u32) -> String {
+    title_aa_for(replaced, console::current())
+}
+
+fn title_aa_for(replaced: u32, console: Console) -> String {
+    if console == Console::SeriesS && replaced == dlss::DLSS {
+        return format!("DLAA \u{2192} {} (Series S)", tr("panel.title_labels.3"));
+    }
+    if replaced == dlss::DLSS { tell("upscaler.status.title_aa", &["DLAA"]) } else { tr("upscaler.status.title_aa_native") }
+}
+
+fn held() -> Option<String> {
+    let ([w, h], most) = dlss::standing()?.held?;
+    Some(tell("upscaler.status.held", &[&size_words([w as u32, h as u32]), &format!("{:.0}", most * 100.)]))
+}
+
+fn small_card(levels: u8) -> Option<String> {
+    let step = format!("{levels}/{}", small_profile::most());
+    (levels != 0).then(|| tell("texture.status.small_profile", &[&step, &tr("choice.full")]))
+}
+
+fn anti_lag() -> Option<String> {
+    if card::preview() || !antilag::reporting() {
+        return None;
+    }
+    antilag::state().filter(|state| !state.locked()).map(|now| tr(now.label()))
+}
+
+fn neural(said: &mut Vec<String>) {
+    let now = nr::standing();
+    let report = nr::report();
+    if now == nr::Standing::Off {
+        return;
+    }
+    if now != nr::Standing::Active {
+        said.push(match report.missing_mb {
+            Some(mb) => tell("menu.sw.dlss_nr.state.no_room_by", &[&card::size(mb)]),
+            None => tr(&format!("menu.sw.dlss_nr.state.{}", now.word())),
+        });
+        return;
+    }
+    let part = |scale: f32| format!("{:.0}", scale * 100.);
+    let chosen = nr::choices().scale;
+    said.push(if report.automatic && report.scale < chosen {
+        tell("menu.sw.dlss_nr.state.lowered", &[&part(report.scale), &part(chosen)])
+    } else {
+        tell("menu.sw.dlss_nr.state.active", &[&part(report.scale)])
+    });
+    said.extend(report.gpu_ms.map(|ms| tell("menu.sw.dlss_nr.state.cost", &[&number(&format!("{ms:.1}"))])));
+}
+
+fn budget() -> Option<String> {
+    let mib = if *card_budget::limits::WIDE {
+        card_budget::limits::applied_mib().map(|(budget, _)| budget)
+    } else {
+        adapter::budget_details().map(|(budget, _)| budget)
+    }?;
+    Some(format!("{}: {}.", tr("panel.budget_now"), card::size(mib)))
+}
+
+fn rate(fps: f64) -> String {
+    let tenths = (fps * 10.).round() / 10.;
+    number(&if tenths.fract().abs() < 1e-6 { format!("{tenths:.0}") } else { format!("{tenths:.1}") })
+}
+
+fn rates(s: &State, i: usize) -> Option<String> {
+    let o = &s.opts[i];
+    let limit = o.written().filter(|v| (1.0..1000.).contains(v))?;
+    series(limit, frame::pictures_now(), frame::displayed_cap_enabled() && o.env.is_none())
+}
+
+fn series(limit: f64, pictures: u32, displayed: bool) -> Option<String> {
+    if pictures < 2 {
+        return None;
+    }
+    let n = f64::from(pictures);
+    let (shown, rendered) = if displayed { (limit, limit / n) } else { (limit * n, limit) };
+    Some(tell("menu.cap_frames.series", &[&rate(shown), &rate(rendered), &pictures.to_string()]))
+}
+
+fn suspended(reason: Option<automatic::Reason>, base: Option<f64>) -> String {
+    let why = match reason {
+        Some(automatic::Reason::VramShort) => tr("panel.fg_suspended.vram"),
+        _ => tell("panel.fg_suspended.low_base", &[&format!("{:.0}", automatic::SUSPEND_UNDER_FPS)]),
+    };
+    let now = base.map_or_else(String::new, |fps| format!(" ({})", choices::fps(&rate(fps))));
+    format!("{}: {why}{now}", tr("panel.fg_suspended"))
+}
+
+fn generation(s: &State, i: usize, said: &mut Vec<String>) {
+    let o = &s.opts[i];
+    let now = automatic::report();
+    if now.state == automatic::State::Suspended {
+        said.push(suspended(now.reason, now.base_fps));
+    }
+    said.extend(dlssfg::applied().map(|applied| applied_words(&applied)));
+    if let Some(reasons) = warnings(o, wanted(s, i)) {
+        said.push(tell("fg.warning.because", &[&reasons.join(", ")]));
+    }
+    if unlocker::lifts(dlssfg::ngx_most().max(1)) {
+        said.push(format!("{}. {}", tr("fg.unlocker"), tr("fg.unlocker_hint")));
+    }
+    said.extend(fg_reason::route_run_text());
+    let picked = wanted(s, i).and_then(|k| o.def.choices.get(k)).is_some_and(|c| c.value > 0.);
+    if picked && dlss::own_asked() && (dlss::for_frame_generation() || dlss::asks_for_frame_generation() || dlss::native_at_start()) {
+        said.push(tr("fg.native_quality"));
+    }
+}
+
+fn applied_words(a: &dlssfg::Applied) -> String {
+    let name = a.generator.name();
+    let mut said = vec![tell("fg.truth.applied", &[&format!("\u{d7}{}", a.set + 1)])];
+    said.extend(a.confirmed.map(|seen| tell("fg.truth.confirmed", &[&number(&format!("{seen:.1}"))])));
+    match shortfall(a) {
+        Some(Shortfall::Refused) => {
+            said.push(tell("fg.truth.refused", &[name, &format!("\u{d7}{}", a.asked.min(a.most) + 1)]));
+        }
+        Some(Shortfall::Fewer) => said.push(tell("fg.truth.fewer", &[name])),
+        None => {}
+    }
+    said.join(" ")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shortfall {
+    Refused,
+    Fewer,
+}
+
+fn shortfall(a: &dlssfg::Applied) -> Option<Shortfall> {
+    if a.set < a.asked.min(a.most) {
+        return Some(Shortfall::Refused);
+    }
+    a.confirmed.filter(|&c| c + 0.5 < a.set as f32).map(|_| Shortfall::Fewer)
+}
+
+fn warnings(o: &Opt, wanted: Option<usize>) -> Option<Vec<String>> {
+    let m = Multiplier::of_generated(o.def.choices.get(wanted?)?.value as u32)?;
+    let (generator, _) = dlssfg::offered().ok()?;
+    let found = offer::warnings(generator, m);
+    let base = offer::base_rate().and_then(|b| b.judged()).map_or_else(String::new, |fps| format!("{fps:.0}"));
+    let words = |w: offer::Warning| match w {
+        offer::Warning::LowBaseRate => tell("fg.warning.low_base", &[&base]),
+        offer::Warning::CardTier => tr("fg.warning.tier"),
+        offer::Warning::VideoMemory => tr("fg.warning.vram"),
+    };
+    (!found.is_empty()).then(|| found.into_iter().map(words).collect())
+}
+
+fn screen(space: Option<display::OutputSpace>, screen: hdr::ScreenHdr, refused: bool, said: &mut Vec<String>) {
+    said.extend(space.map(|space| tell("menu.hdr.output", &[space.word()])));
+    if refused {
+        said.push(tr("menu.hdr.refused"));
+    }
+    said.extend(match screen {
+        hdr::ScreenHdr::On(peak) => Some(tell("menu.hdr.windows_on", &[&format!("{:.0}", peak.max(0.))])),
+        hdr::ScreenHdr::Off => Some(tr("menu.hdr.windows_off")),
+        hdr::ScreenHdr::Unable => Some(tr("menu.hdr.unable")),
+        hdr::ScreenHdr::Unknown => None,
+    });
+}
+
+fn rt_off_note(on: bool, running: Standing, note: Option<&str>) -> bool {
+    note.map(str::trim) != Some("0")
+        && (!on || matches!(running, Standing::OffBySettings | Standing::BelowTier11(_) | Standing::SetupFailed))
+}
+
+pub(super) fn reconstruction_key(reason: RrReason) -> Option<&'static str> {
+    Some(match reason {
+        RrReason::On | RrReason::Waiting | RrReason::OffByPlayer | RrReason::OffByEnv => return None,
+        RrReason::NoDlss => "menu.dlss_rr.why.no_dlss",
+        RrReason::DriverOld => "menu.dlss_rr.why.driver_old",
+        RrReason::ModelMissing => "menu.dlss_rr.why.model_missing",
+        RrReason::NotAvailable => "menu.dlss_rr.why.not_available",
+        RrReason::UpscalerNotDlss => "menu.dlss_rr.why.upscaler_not_dlss",
+        RrReason::RtOff => "menu.dlss_rr.why.rt_off",
+        RrReason::NotHdr => "menu.dlss_rr.why.not_hdr",
+        RrReason::CardMemory => "menu.dlss_rr.why.card_memory",
+        RrReason::NoCamera => "menu.dlss_rr.why.no_camera",
+        RrReason::GuidesMissing => "menu.dlss_rr.why.guides_missing",
+        RrReason::GuidesFailed | RrReason::CreateFailed | RrReason::EvaluateFailed => "menu.dlss_rr.why.failed",
+    })
+}
+
+fn reconstruction(s: &State) -> Option<String> {
+    if regeneration::provider().is_some() {
+        let key = match regeneration::kept_out() {
+            Some(KeptOut::UntilNextStart) => "menu.fsr_rr.next_start",
+            Some(KeptOut::SharedMemory) => "menu.fsr_rr.shared",
+            None if regeneration::running() => "menu.fsr_rr.running",
+            None => "menu.fsr_rr.inactive",
+        };
+        return regeneration::asked().then(|| tr(key));
+    }
+    if !visible(s, Item::DlssRr) {
+        return None;
+    }
+    let now = rr::report();
+    if now.running {
+        return Some(tr("menu.dlss_rr.running"));
+    }
+    matches!(now.reason, RrReason::NoCamera | RrReason::GuidesMissing)
+        .then(|| reconstruction_key(now.reason).map(tr))
+        .flatten()
+}
+
+fn pad_words(status: PadStatus) -> String {
+    let mut words = vec![status.name];
+    words.extend(status.link.map(|link| {
+        tr(match link {
+            Link::Usb => "menu.pad.usb",
+            Link::Bluetooth => "menu.pad.bluetooth",
+            Link::Wireless => "menu.pad.wireless",
+        })
+    }));
+    words.extend(status.charge.map(|charge| match charge {
+        Charge::Wired => tr("menu.pad.wired"),
+        Charge::Percent(p, charging) => tell(if charging { "menu.pad.charging" } else { "menu.pad.battery" }, &[&p.to_string()]),
+        Charge::Level(level) => tr(&format!("menu.pad.battery_level.{level}")),
+    }));
+    words.join(", ")
+}
+
+fn shape(s: &State, shape: Shape) -> String {
+    let series_s = console::current() == Console::SeriesS;
+    let (size, pool) = match display::output_for(shape) {
+        Output::Wide { stage, scene } => {
+            let layout = match display::next_wide_ui() {
+                WideUi::Centred => coroq_game::output::plan_centred_pool(stage, scene),
+                WideUi::Edges => coroq_game::output::plan_wide_pool(stage, scene),
+            };
+            (layout.output, layout.pool)
+        }
+        Output::Listed(bounds) => {
+            let size = coroq_game::output::listed_inside(bounds);
+            (size, coroq_game::output::size_pool(coroq_game::output::legacy_ui(series_s, size), size))
+        }
+        Output::Default => {
+            let size = chosen_output(s).unwrap_or_else(|| coroq_game::output::console_output(series_s));
+            let stock = || coroq_game::output::stock(series_s).pool;
+            (size, coroq_game::output::plan_ui_pool(series_s, size).map_or_else(stock, |l| l.pool))
+        }
+    };
+    let (w, h) = dlss::render_size_asked(size[0] as i32, size[1] as i32);
+    tell("menu.shape.status", &[&size_words([w as u32, h as u32]), &(pool >> 20).to_string()])
+}
+
+fn chosen_output(s: &State) -> Option<[u32; 2]> {
+    let i = option(s, "resolution")?;
+    let (w, h) = coroq_game::settings::unpack_size(s.opts[i].def.choices.get(wanted(s, i)?)?.value);
+    Some([w, h])
+}
+
+pub(in crate::settings::menu) struct Part {
+    pub name: String,
+    pub value: String,
+    pub picked: bool,
+}
+
+pub(in crate::settings::menu) fn parts(s: &State, item: Item) -> Vec<Part> {
+    match item {
+        Item::Together(at) => words::members(s, at).into_iter().map(|(name, value)| Part { name, value, picked: false }).collect(),
+        Item::Setting(i) if s.opts[i].def.target == Target::UpscalerScale => {
+            let now = choices::choices(s, item).and_then(|c| c.now);
+            let all = choices::offered(s, i);
+            let part = |(k, &entry): (usize, &Entry)| {
+                let value = entry_size(s, i, entry)?;
+                Some(Part { name: choices::name(s, i, entry), value, picked: Some(k) == now })
+            };
+            all.iter().enumerate().filter_map(part).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn entry_size(s: &State, i: usize, entry: Entry) -> Option<String> {
+    let o = &s.opts[i];
+    let share = match (entry, o.def.target) {
+        (Entry::UltraQuality, _) => 0.77,
+        (Entry::Choice(k), Target::UpscalerScale | Target::RenderScale) => o.def.choices[k].value,
+        (Entry::Choice(k), _) if o.def.key == "scaling_mode" => {
+            let (a, b) = o.def.choices[k].text.split_once('/')?;
+            a.parse::<f64>().ok()? / b.parse::<f64>().ok()?
+        }
+        _ => return None,
+    };
+    if !(0.01..=1.).contains(&share) {
+        return None;
+    }
+    let size = render_size(share as f32);
+    (size[0] != 0).then(|| size_words(size))
+}
+
+pub(in crate::settings::menu) fn entry_note(s: &State, item: Item, k: usize) -> Option<String> {
+    let Item::Setting(i) = item else { return None };
+    entry_size(s, i, *choices::offered(s, i).get(k)?)
+}
+
+pub(in crate::settings::menu) fn beyond(s: &State, item: Item) -> Option<String> {
+    let all = choices::choices(s, item)?;
+    if !matches!(all.look, Look::Levels | Look::Steps) {
+        return None;
+    }
+    let from = all.now? + 1;
+    let why: Vec<Option<String>> = (from..all.names.len()).map(|k| super::choice_reason(s, item, k)).collect();
+    why.iter().all(Option::is_some).then(|| why.into_iter().flatten().next()).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn applied(asked: u32, set: u32, most: u32, confirmed: Option<f32>) -> dlssfg::Applied {
+        dlssfg::Applied { generator: dlssfg::Generator::Dlss, asked, set, most, confirmed }
+    }
+
+    #[test]
+    fn a_shortfall_is_told_apart_from_a_card_that_takes_no_more() {
+        assert_eq!(shortfall(&applied(3, 3, 3, Some(3.))), None);
+        assert_eq!(shortfall(&applied(3, 1, 3, None)), Some(Shortfall::Refused));
+        assert_eq!(shortfall(&applied(5, 3, 3, None)), None);
+        assert_eq!(shortfall(&applied(3, 3, 3, Some(1.2))), Some(Shortfall::Fewer));
+    }
+
+    #[test]
+    fn a_limit_says_what_is_rendered_and_what_is_displayed() {
+        assert_eq!(series(60., 1, true), None);
+        let displayed = series(60., 2, true).unwrap();
+        assert!(displayed.contains("60") && displayed.contains("30"), "{displayed}");
+        let rendered = series(60., 2, false).unwrap();
+        assert!(rendered.contains("120") && rendered.contains("60"), "{rendered}");
+    }
+
+    #[test]
+    fn highlights_say_what_the_screen_shows_only_above_it() {
+        assert_eq!(over(1000., 600), Some(600.));
+        assert_eq!(over(600., 600), None);
+        assert_eq!(over(400., 1000), None);
+    }
+
+    #[test]
+    fn a_small_card_says_its_step_and_only_then() {
+        assert_eq!(small_card(0), None);
+        assert!(small_card(1).is_some_and(|said| said.contains("1/")));
+    }
+
+    #[test]
+    fn interiors_lose_their_light_only_when_rays_are_off() {
+        assert!(rt_off_note(false, Standing::On, None));
+        assert!(!rt_off_note(true, Standing::On, None));
+        assert!(rt_off_note(true, Standing::SetupFailed, None));
+        assert!(!rt_off_note(false, Standing::On, Some("0")));
+    }
+
+    #[test]
+    fn fsr_4_is_named_only_where_amd_does_not_offer_it() {
+        let refused = Fsr4 { offered: false, served: Some("3.1.5".into()), reason_id: Some(FSR4_NOT_OFFERED) };
+        assert!(fsr4(&refused, true).is_some_and(|said| said.contains("FSR 3.1.5")));
+        assert_eq!(fsr4(&refused, false), None);
+    }
+}

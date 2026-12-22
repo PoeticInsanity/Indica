@@ -23,7 +23,7 @@ pub(in crate::overlay) fn draw(
     let (state, factor) = if banded { (State::Generation, 1.25) } else { (State::Limit, 2.0) };
     let view = if banded && scale::holds(size, factor, FIRST_UNITS[View::Band as usize][0]) { View::Band } else { View::Simple };
     let sample = given::sample(state, Words::load());
-    let font = font::build(factor, crate::presentation::window::script()).unwrap();
+    let font = font::build(factor, crate::presentation::window::script(), font::Set::Panel).unwrap();
     let input = Inputs {
         font: &font,
         sample: &sample,

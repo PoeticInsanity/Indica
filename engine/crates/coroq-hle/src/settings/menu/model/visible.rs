@@ -1,0 +1,204 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, word};
+use crate::framewarp;
+use crate::settings::bindings::{self, Context};
+use crate::settings::switches::{self, Card, SWITCHES};
+use crate::settings::{State, profile, profile_text};
+use coroq_gpu::overlay::adapter;
+use coroq_gpu::presentation::{
+    antilag,
+    display::{Shape, next_shape, tearing},
+    framegen::{
+        dlssfg,
+        offer::{self, Tier},
+        unlocker, xefg, xefg_mfg,
+    },
+    hdr, low_latency,
+    upscale::{
+        dlss, regeneration,
+        rr::{self, Reason as RrReason},
+    },
+};
+
+const HDR_TONE: [&str; 3] = ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness"];
+
+pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
+    match item {
+        Item::Setting(i) => setting(s, i),
+        Item::Together(at) => {
+            let name = super::placement::table().together[usize::from(at)].name;
+            name != "ray_tracing_quality" || !launch(s).rt_off
+        }
+        Item::Sharpening => upscaler(s) != Some("off"),
+        Item::Tearing => tearing::offered(),
+        Item::WideUi => next_shape() != Shape::Own,
+        Item::HdrPeak | Item::HdrPaper | Item::HdrBlack => hdr_shown() != hdr::Mode::Off,
+        Item::DlssModel => dlss_chosen(s),
+        Item::RtOffLight => {
+            rt_off_light_visible(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier())
+        }
+        Item::FgAuto => generates(s),
+        Item::CapFrames => generates(s) && coroq_gpu::submission::frame::cap_frames_offered(),
+        Item::DlssRr => reconstruction(s),
+        Item::AntiLag => {
+            !low_latency::one_row()
+                && card::amd()
+                && (card::preview()
+                    || antilag::unavailable().is_none()
+                    || (antilag::reporting() && antilag::state().is_some()))
+        }
+        Item::FrameWarp => card::frame_warp_visible(),
+        Item::FrameWarpReach | Item::FrameWarpEdges => card::frame_warp_visible() && framewarp::setting(),
+        Item::DlssFgRoute => card::route_visible(),
+        Item::XefgMfg => xefg_mfg_shown() && xefg_mfg_applies(word(s, "frame_generator") == Some("xess")),
+        Item::MfgUnlocker => card::mfg_unlocker_visible(),
+        Item::FirstPersonFov => crate::first_person::on(),
+        Item::Switch(at) => switch(s, usize::from(at)),
+        Item::SimpleClose => profile_text::simple_close_enabled(),
+        Item::SimpleTopCenter => profile_text::band_enabled(),
+        Item::SimpleBackground => *profile::SIMPLE_BACKGROUND,
+        Item::Measure => coroq_gpu::diag::session::available(),
+        Item::Limiter => coroq_gpu::overlay::limiter::enabled(),
+        Item::NativeKbm => crate::modules::input::gameinput::native::wanted(),
+        Item::KeyContext => bindings::contexts_on(),
+        Item::Input(InputRow::SprintMode | InputRow::WalkScale | InputRow::AimMode) => {
+            s.menu.key_context == Context::OnFoot || !bindings::contexts_on()
+        }
+        _ => true,
+    }
+}
+
+fn setting(s: &State, i: usize) -> bool {
+    let key = s.opts[i].def.key;
+    match key {
+        "upscaler_sharpening" => false,
+        "upscaler_mode" => upscaler(s) != Some("off"),
+        "render_scale" => {
+            upscaler(s) != Some("off")
+                && word(s, "upscaler_mode") == Some("custom")
+                && !choices::ultra_quality(s)
+        }
+        "scaling_mode" | "taa" => upscaler(s) == Some("off"),
+        "frame_generation" => frame_generation_offered(),
+        "frame_generator" => generates(s) && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1),
+        "reflex" => card::latency_visible(),
+        "motion_blur_limit" | "motion_blur_scale" => word(s, "motion_blur") != Some("off"),
+        _ if HDR_TONE.contains(&key) => hdr_shown() != hdr::Mode::Off,
+        _ => !locks::unread(&s.opts[i]),
+    }
+}
+
+fn upscaler(s: &State) -> Option<&'static str> {
+    word(s, "upscaler")
+}
+
+fn generates(s: &State) -> bool {
+    frame_generation_offered() && word(s, "frame_generation") != Some("off")
+}
+
+pub(super) fn frame_generation_offered() -> bool {
+    dlss::native_at_start()
+        || card::preview()
+        || (*adapter::ENABLED && xefg::offered().is_some())
+        || dlssfg::offered_by(dlssfg::Generator::Dlss).is_ok()
+        || dlssfg::offered_by(dlssfg::Generator::Fsr).is_ok()
+}
+
+pub(in crate::settings::menu) fn dlss_chosen(s: &State) -> bool {
+    option(s, "upscaler").is_some() && upscaler(s).is_none_or(|word| word == "dlss") && card::dlss_lock().is_none()
+}
+
+fn reconstruction(s: &State) -> bool {
+    if launch(s).rt_off {
+        return false;
+    }
+    if regeneration::provider().is_some() {
+        return dlss::applied().0 == "fsr";
+    }
+    dlss_chosen(s) && (card::preview() || !matches!(rr::locked(), Some(RrReason::NoDlss | RrReason::ModelMissing)))
+}
+
+pub(super) fn hdr_shown() -> hdr::Mode {
+    hdr::forced().unwrap_or_else(hdr::next_mode)
+}
+
+fn rt_off_light_visible(rt_off: bool, tier: Option<i32>) -> bool {
+    rt_off || tier.is_some_and(|tier| tier < 11)
+}
+
+fn switch(s: &State, at: usize) -> bool {
+    let sw = &SWITCHES[at];
+    let applies = match sw.key {
+        "fsr_version" => upscaler(s) == Some("fsr"),
+        "rr_raw_shadows" => reconstruction(s) && regeneration::provider().is_none(),
+        "dolby_vision" | "dolby_vision_hold" => hdr_shown() != hdr::Mode::Off,
+        key if key.starts_with("dlss_nr_") => switches::of("dlss_nr").is_some_and(|main| launch(s).switches[main] != 0),
+        _ => true,
+    };
+    applies && offered(sw.card)
+}
+
+fn offered(card: Card) -> bool {
+    if card::preview() {
+        return true;
+    }
+    let tier = card::tier().unwrap_or_else(offer::tier);
+    match card {
+        Card::Any => true,
+        Card::Amd => tier == Tier::Amd,
+        Card::Nvidia => matches!(tier, Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx30 | Tier::Rtx20 | Tier::OtherNvidia),
+        Card::Rtx50 => tier == Tier::Rtx50,
+    }
+}
+
+fn xefg_mfg_shown() -> bool {
+    if !xefg_mfg::offered_to_players() && !fg_reason::xefg_mfg_env() {
+        return false;
+    }
+    if let Some(tier) = card::tier() {
+        return xefg_mfg_row_shown(tier.word()) && xefg::unavailable().is_none();
+    }
+    xefg_mfg_row_shown(unlocker::family())
+}
+
+fn xefg_mfg_row_shown(family: &str) -> bool {
+    family != "intel"
+}
+
+fn xefg_mfg_applies(picked: bool) -> bool {
+    xefg_mfg_applies_of(picked, xefg::asked(), xefg_row_any())
+}
+
+fn xefg_mfg_applies_of(picked: bool, in_force: bool, any: bool) -> bool {
+    any || picked || in_force
+}
+
+fn xefg_row_any() -> bool {
+    static ANY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ANY.get_or_init(|| std::env::var("COROQ_XEFG_ROW_ANY").is_ok_and(|v| v.trim() == "1"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_fallback_light_is_offered_only_without_ray_tracing() {
+        assert!(rt_off_light_visible(true, Some(11)));
+        assert!(rt_off_light_visible(false, Some(10)));
+        assert!(!rt_off_light_visible(false, Some(11)));
+        assert!(!rt_off_light_visible(false, None));
+    }
+
+    #[test]
+    fn the_xess_unlock_is_offered_with_its_generator_and_not_on_intel() {
+        assert!(!xefg_mfg_row_shown("intel"));
+        assert!(xefg_mfg_row_shown("rtx40"));
+        assert!(xefg_mfg_applies_of(true, false, false));
+        assert!(xefg_mfg_applies_of(false, true, false));
+        assert!(xefg_mfg_applies_of(false, false, true));
+        assert!(!xefg_mfg_applies_of(false, false, false));
+    }
+}

@@ -1,0 +1,210 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use coroq_gpu::overlay::menu::{Bar, Button, Timing, Weight};
+use coroq_gpu::presentation::{
+    display::{self, tearing},
+    hdr,
+};
+use serde_json::{Value, json};
+
+use super::super::{State, editor};
+use super::model::{self, Item, card, choices, sharpening, tell, tr};
+use super::pick::{self, Change};
+use super::{Question, placement};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Act {
+    Discard,
+    Restart,
+    Apply,
+    Cancel,
+    RestartNow,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Waiting {
+    held: Vec<Item>,
+    launch: Vec<Item>,
+}
+
+pub(super) fn waiting(s: &State) -> Waiting {
+    let held = if s.menu.explicit { s.menu.staged.pending().map(|(i, _)| Item::Setting(i)).collect() } else { Vec::new() };
+    let launch = placement::everywhere(s)
+        .filter(|&item| !matches!(item, Item::Together(_)) && model::waits(s, item) == Timing::Launch)
+        .collect();
+    Waiting { held, launch }
+}
+
+fn named(s: &State, items: &[Item]) -> Vec<String> {
+    let group = |item: Item| {
+        let Item::Setting(i) = item else { return None };
+        placement::table().together.iter().position(|t| t.levels.iter().any(|level| level.values.iter().any(|&(o, _)| o == i)))
+    };
+    let mut names: Vec<String> = Vec::new();
+    for &item in items {
+        let shared = group(item).filter(|&at| items.iter().filter(|&&other| group(other) == Some(at)).count() > 1);
+        let name = model::label(s, shared.map_or(item, |at| Item::Together(at as u8)));
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+impl Waiting {
+    pub(super) fn any(&self) -> bool {
+        !self.held.is_empty() || !self.launch.is_empty()
+    }
+
+    fn acts(&self) -> Vec<Act> {
+        let restart = (!self.launch.is_empty()).then_some(Act::Restart);
+        let apply = (!self.held.is_empty()).then_some(Act::Apply);
+        [Some(Act::Discard), restart, apply].into_iter().flatten().collect()
+    }
+}
+
+pub(super) fn shown(s: &State) -> bool {
+    matches!(s.menu.question, Some(Question::Restart)) || waiting(s).any()
+}
+
+pub(super) fn acts(s: &State) -> Vec<Act> {
+    if s.menu.question == Some(Question::Restart) { vec![Act::Cancel, Act::RestartNow] } else { waiting(s).acts() }
+}
+
+pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
+    let focus = |acts: &[Act]| (s.menu.zone == super::Zone::Bar).then(|| s.menu.button.min(acts.len().saturating_sub(1)));
+    if s.menu.question == Some(Question::Restart) {
+        let word = |key: &str, weight| Button { word: tr(key), key: String::new(), weight };
+        return Some(Bar {
+            waits: Timing::Launch,
+            title: tr("menu.restart.question"),
+            line: super::save_line(),
+            key: String::new(),
+            buttons: vec![word("menu.hint.cancel", Weight::Quiet), word("menu.changes.restart", Weight::Main)],
+            focus: Some(s.menu.button.min(1)),
+        });
+    }
+    let waiting = waiting(s);
+    if !waiting.any() {
+        return None;
+    }
+    let (held, launch) = (named(s, &waiting.held), named(s, &waiting.launch));
+    let both = !held.is_empty() && !launch.is_empty();
+    let count = held.len() + launch.len();
+    let title = match (held.is_empty(), count) {
+        (false, 1) => tr("menu.changes.one"),
+        (false, n) => tell("menu.changes.many", &[&n.to_string()]),
+        (true, 1) => tr("menu.changes.next.one"),
+        (true, n) => tell("menu.changes.next.many", &[&n.to_string()]),
+    };
+    let mut names: Vec<String> = Vec::new();
+    names.extend(held.into_iter().map(|name| if both { tell("menu.changes.pause", &[&name]) } else { name }));
+    names.extend(launch.into_iter().map(|name| if both { tell("menu.changes.next", &[&name]) } else { name }));
+    let acts = waiting.acts();
+    let buttons = acts
+        .iter()
+        .map(|act| {
+            let (word, main) = match act {
+                Act::Discard | Act::Cancel => ("menu.changes.discard", false),
+                Act::Restart | Act::RestartNow => ("menu.changes.restart", !acts.contains(&Act::Apply)),
+                Act::Apply => ("menu.apply", true),
+            };
+            Button { word: tr(word), key: String::new(), weight: if main { Weight::Main } else { Weight::Quiet } }
+        })
+        .collect();
+    let focus = focus(&acts);
+    Some(Bar {
+        waits: if waiting.launch.is_empty() { Timing::Pause } else { Timing::Launch },
+        title,
+        line: names.join(", "),
+        key: if focus.is_some() { String::new() } else { key },
+        buttons,
+        focus,
+    })
+}
+
+fn running(s: &State, item: Item) -> Option<Change> {
+    use coroq_gpu::memory::pager::texture_budget::WORDS;
+    let start = editor::startup();
+    let field = |key: &str, value: Value| Some(Change { picks: Vec::new(), fields: vec![(key.to_owned(), Some(value))] });
+    let k = match item {
+        Item::Setting(i) if card::latency_waiting(s, i) => return field(editor::VENDOR_LATENCY, json!(start.vendor_latency)),
+        Item::Setting(i) => return Some(Change { picks: vec![(i, s.opts[i].running)], fields: Vec::new() }),
+        Item::Sharpening => {
+            let at = sharpening::fsr_switch()?;
+            let (key, value) = super::super::switches::field(at, usize::from(start.switches[at]))?;
+            return Some(Change { picks: Vec::new(), fields: vec![(key.into(), Some(value).filter(|v| !v.is_null()))] });
+        }
+        Item::Vram => return field("vram_limit_mb", json!(start.limit)),
+        Item::DlssModel => start.preset,
+        Item::TextureBudget => WORDS.iter().position(|&word| word == start.texture_budget.word())?,
+        Item::AliasShare => start.alias_share,
+        Item::DlssFgRoute => usize::from(start.fg_route),
+        Item::XefgMfg => usize::from(!start.xefg_mfg_off),
+        Item::RayTracing => usize::from(!start.rt_off),
+        Item::RtOffLight => usize::from(!start.light_off),
+        Item::ScreenEffect(at) => usize::from(!start.effects_off[usize::from(at)]),
+        Item::MfgUnlocker => usize::from(!start.mfg_unlocker_off),
+        Item::Cores => start.placement,
+        Item::Ecores => start.ecores,
+        Item::PipelineWorkers => start.workers,
+        Item::KeepAwake => usize::from(!start.keep_awake_off),
+        Item::Switch(at) => {
+            let word = usize::from(start.switches[usize::from(at)]);
+            choices::on_word(usize::from(at)).map_or(word, |on| usize::from(word == on))
+        }
+        Item::Console => start.console,
+        Item::Tearing => usize::from(tearing::current()),
+        Item::Shape => display::shape().index(),
+        Item::WideUi => display::wide_ui().index(),
+        Item::Hdr => hdr::chosen().0.index(),
+        Item::HdrPeak => hdr::PEAKS.iter().position(|&nits| nits == hdr::chosen().1)?,
+        Item::HdrBlack => hdr::BLACKS.iter().position(|&units| units == hdr::chosen_tone().1)?,
+        _ => return None,
+    };
+    pick::of(s, item, k)
+}
+
+fn discard(s: &mut State) {
+    let waiting = waiting(s);
+    pick::discard(s);
+    let mut back = Change::default();
+    for &item in &waiting.launch {
+        if let Some(change) = running(s, item) {
+            back.join(change);
+        }
+    }
+    let done = pick::write(s, back, "the changes discarded");
+    if done && waiting.launch.iter().any(|item| matches!(item, Item::Dlc | Item::DlcAddon(_))) {
+        let start = crate::modules::online::xstore::dlc_at_start();
+        pick::edit_profile(s, |p| p.dlc = start);
+    }
+    s.menu.undo = None;
+}
+
+pub(super) fn run(s: &mut State, act: Act) {
+    match act {
+        Act::Discard => discard(s),
+        Act::Apply => {
+            pick::commit(s, "the Changes bar");
+        }
+        Act::Restart => {
+            super::ask(s, Question::Restart);
+            return;
+        }
+        Act::Cancel => {
+            super::answered(s);
+            return;
+        }
+        Act::RestartNow => {
+            super::relaunch(s);
+            return;
+        }
+    }
+    let left = acts(s).len();
+    if left == 0 {
+        s.menu.zone = super::Zone::Page;
+    }
+    s.menu.button = left.saturating_sub(1);
+}

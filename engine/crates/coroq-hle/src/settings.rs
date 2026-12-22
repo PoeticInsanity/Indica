@@ -51,8 +51,14 @@ pub use graphics::{
     DlssFgAtStart, configure_display, dlss_fg_at_start, frame_warp_at_start, read_route_setting, read_start_settings,
     select_console, xess_at_start,
 };
-pub(crate) use menu::{CLEAR,CLOSE,CYCLE,DEFAULT,FIND,FIRST,LAST,PAD_BACK,PANEL,poll,search_typing};
-pub use menu::{BACK, CONFIRM, DOWN, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input};
+pub(crate) use menu::{CYCLE, PANEL, poll, search_typing};
+pub use menu::{
+    BACK, CHANGES, CLEAR, CLOSE, CONFIRM, DEFAULT, DOWN, FIND, FIRST, LAST, LEFT, NEXT_PAGE, PREV_PAGE, RIGHT, TOGGLE, UP, input,
+};
+#[cfg(feature = "overlay-shot")]
+pub use coroq_gpu::overlay::menu::cut_texts as cut_now;
+#[cfg(feature = "overlay-shot")]
+pub use menu::{cut_texts, show_card, show_row, type_text};
 pub use quality_change::quality_reset;
 pub use switches::{export as export_switches, report as report_switches};
 
@@ -365,22 +371,6 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set(crate::population::Group::Crowd, value),
         Target::TrafficDensity => crate::population::set(crate::population::Group::Traffic, value),
         Target::DrawDistance | Target::Field { .. } | Target::OutputSize { .. } => {}
-    }
-}
-
-fn ours_status(target: Target) -> String {
-    match target {
-        Target::Reflex => coroq_gpu::presentation::reflex::status(),
-        Target::FrameGeneration => coroq_gpu::presentation::framegen::dlssfg::status(),
-        Target::Upscaler | Target::UpscalerScale | Target::RenderScale => coroq_gpu::presentation::upscale::dlss::status(),
-        Target::Sharpening => coroq_gpu::presentation::upscale::sharpen::status(),
-        Target::FrameGenerator => coroq_gpu::presentation::framegen::dlssfg::status(),
-        Target::TextureDetail => coroq_gpu::memory::card_budget::texture_drop_status(),
-        Target::DrawDistance
-        | Target::CrowdDensity
-        | Target::TrafficDensity
-        | Target::Field { .. }
-        | Target::OutputSize { .. } => String::new(),
     }
 }
 

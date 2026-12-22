@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn every_glyph_stays_inside_its_sign() {
         for scale in [1.0, 1.25, 2.0] {
-            let font = font::build(scale, Script::Latin).unwrap();
+            let font = font::build(scale, Script::Latin, font::Set::Panel).unwrap();
             for body in bodies() {
                 let mut out = DrawList::new();
                 let [w, h] = body.draw(&mut out, &font);
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_state_is_28_high_and_keeps_its_width_while_the_count_falls() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let size = |number| {
             Body::State { mood: Mood::Work, text: "Preparing shaders".to_owned(), after: After::Count { number, digits: 4 } }
                 .draw(&mut DrawList::new(), &font)
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn a_notice_has_two_lines_at_most() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let height = |text: &str| Body::Notice { mood: Mood::Care, text: text.to_owned() }.draw(&mut DrawList::new(), &font)[1];
         let one = height("Short");
         let two = height("What happens\nWhat to do");

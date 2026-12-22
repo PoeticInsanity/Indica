@@ -1,4 +1,6 @@
-use super::{Opt, Target, dlss, fg_route_shown, reflex, tr};
+use super::fg_reason::fg_route_shown;
+use super::tr;
+use coroq_game::settings::Target;
 use coroq_gpu::{
     memory::card_budget,
     overlay::adapter,
@@ -6,10 +8,12 @@ use coroq_gpu::{
         antilag,
         framegen::{offer::Tier, unlocker},
         low_latency::{self, Row, Unarmed},
+        reflex,
+        upscale::dlss,
     },
 };
 
-#[cfg(test)]
+#[cfg(any(test, feature = "overlay-shot"))]
 thread_local! {
     static SIMULATED: std::cell::Cell<Option<Tier>> = const { std::cell::Cell::new(None) };
 }
@@ -26,11 +30,11 @@ pub(in crate::settings::menu) fn simulate<T>(card: Tier, run: impl FnOnce() -> T
     run()
 }
 
-pub(super) fn tier() -> Option<Tier> {
+pub(in crate::settings::menu) fn tier() -> Option<Tier> {
     if !*adapter::ENABLED {
         return None;
     }
-    #[cfg(test)]
+    #[cfg(any(test, feature = "overlay-shot"))]
     if let Some(card) = SIMULATED.get() {
         return Some(card);
     }
@@ -108,13 +112,25 @@ fn switched_note(why: Unarmed) -> String {
     super::locale::format(&tr("menu.status.forced"), &[&low_latency::assignment(why)])
 }
 
-pub(super) fn anti_lag_status() -> String {
-    if preview() || !antilag::reporting() {
-        return String::new();
+pub(super) fn latency_off(s: &super::State, i: usize) -> bool {
+    if s.opts[i].def.target != Target::Reflex {
+        return false;
     }
-    antilag::state()
-        .filter(|state| !state.locked())
-        .map_or_else(String::new, |now| format!("SDK \u{b7} {}", tr(now.label())))
+    latency_row().is_some_and(|row| latency_shows_off(row, latency_waits(row), super::launch(s).vendor_latency, antilag::allowed()))
+}
+
+pub(in crate::settings::menu) fn latency_waiting(s: &super::State, i: usize) -> bool {
+    s.opts[i].def.target == Target::Reflex && latency_row().is_some_and(latency_waits)
+}
+
+pub(in crate::settings::menu) fn latency_pick(s: &super::State, i: usize, to: super::Pick) -> Option<(bool, bool)> {
+    let def = s.opts[i].def;
+    if def.target != Target::Reflex {
+        return None;
+    }
+    let row = latency_row()?;
+    let level = to.is_none_or(|k| def.choices[k].value != 0.0);
+    Some((level, level && row == Row::AntiLag && !antilag::allowed()))
 }
 
 pub(super) fn frame_warp_visible() -> bool {
@@ -122,11 +138,16 @@ pub(super) fn frame_warp_visible() -> bool {
 }
 
 pub(super) fn preview() -> bool {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "overlay-shot"))]
     if SIMULATED.get().is_some() {
         return true;
     }
     false
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(in crate::settings) fn shown_as(card: Option<Tier>) {
+    SIMULATED.set(card);
 }
 
 pub(super) fn amd() -> bool {
@@ -166,18 +187,13 @@ pub(super) fn generator_lock() -> Option<String> {
 pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<String> {
     let card = tier()?;
     use coroq_gpu::presentation::framegen::xefg;
-    let generator = s.opts.iter().position(|o| o.def.target == Target::FrameGenerator)
-        .and_then(|i| {
-            let opt = super::view(s, i);
-            opt.env.as_ref().map(|(_, v)| *v as u32)
-                .or_else(|| opt.wanted.map(|k| opt.def.choices[k].value as u32))
-        });
-    if generator == Some(2) {
+    let generator = super::word(s, "frame_generator");
+    if generator == Some("fsr") {
         return multiplier_limit("FSR", 2, generated);
     }
-    let xess = generator.map_or_else(xefg::asked, |v| v == 3);
+    let xess = generator.map_or_else(xefg::asked, |word| word == "xess");
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
-        return super::multiplier_reason(generated);
+        return super::fg_reason::multiplier_reason(generated);
     }
     unprobed_limit(card, xess, generated)
 }
@@ -200,63 +216,6 @@ fn multiplier_limit(name: &str, most: u32, generated: u32) -> Option<String> {
         .then(|| super::locale::format(&tr("fg.limit_most"), &[name, &format!("×{most}")]))
 }
 
-pub(super) fn choice_note(o: &Opt) -> Option<String> {
-    match o.def.target {
-        Target::Upscaler => dlss_lock(),
-        Target::FrameGenerator => generator_lock(),
-        _ => None,
-    }
-}
-
-pub(super) fn applied_memory_row(saved: u64, pending: bool) -> (String, String, String) {
-    let sample = card_budget::limits::applied_mib();
-    let fixed = card_budget::budget_fixed();
-    let (value, help) = memory_text(saved, adapter::limit_mib(), fixed, pending, sample);
-    (tr("panel.limit"), value, help)
-}
-
-fn memory_text(
-    saved: u64,
-    active: Option<u64>,
-    fixed: bool,
-    pending: bool,
-    sample: Option<(u64, u64)>,
-) -> (String, String) {
-    let Some((budget, target)) = sample else {
-        return (
-            limit_name(if fixed {
-                active.unwrap_or_default()
-            } else {
-                saved
-            }),
-            tr("panel.limit_help"),
-        );
-    };
-    let (current, detail) = if let Some(cap) = active {
-        (size(budget), format!("{} {}", tr("panel.limit"), size(cap)))
-    } else {
-        let amount = if target.is_multiple_of(1024) {
-            size(target)
-        } else {
-            format!("{} {}", super::gigabytes(target), tr("panel.binary_unit"))
-        };
-        let auto = super::locale::format(&tr("panel.vram_auto"), &[&amount]);
-        let reserve = super::locale::format(&tr("panel.vram_reserve"), &[&size(budget - target)]);
-        (auto, reserve)
-    };
-    if pending && !fixed {
-        (
-            limit_name(saved),
-            format!("{} {current} · {detail}", tr("panel.budget_now")),
-        )
-    } else {
-        (
-            current,
-            format!("{} {} · {detail}", tr("panel.budget_now"), size(budget)),
-        )
-    }
-}
-
 pub(super) fn limit_name(mib: u64) -> String {
     if mib == 0 {
         tr("menu.prompts.auto")
@@ -265,7 +224,7 @@ pub(super) fn limit_name(mib: u64) -> String {
     }
 }
 
-fn size(mib: u64) -> String {
+pub(super) fn size(mib: u64) -> String {
     if mib.is_multiple_of(1024) {
         format!("{} {}", mib / 1024, tr("panel.binary_unit"))
     } else {
@@ -281,39 +240,4 @@ pub(super) fn forced_budget() -> String {
     } else {
         super::locale::format(&tr("menu.status.forced"), &["--card-budget"])
     }
-}
-
-fn budget_help(details: Option<(u64, Option<&str>)>) -> String {
-    let Some((budget, source)) = details else {
-        return tr("panel.limit_help");
-    };
-    let reason = match source {
-        Some(key) => format!("{}.", tr(key)),
-        None => tr("panel.limit_help"),
-    };
-    format!("{} {}. {reason}", tr("panel.budget_now"), size(budget))
-}
-
-pub(super) fn memory_row(saved: u64) -> (String, String, String) {
-    let mut help = budget_help(adapter::budget_details());
-    if let Some(cap) = adapter::limit_mib()
-        && cap != saved
-        && !card_budget::budget_fixed()
-    {
-        help = format!("{} {} · {help}", tr("panel.limit"), size(cap));
-    }
-    let limit = if card_budget::budget_fixed() {
-        adapter::limit_mib().unwrap_or_default()
-    } else {
-        saved
-    };
-    (
-        tr("panel.limit"),
-        if limit == 0 {
-            tr("menu.hint.default")
-        } else {
-            size(limit)
-        },
-        help,
-    )
 }

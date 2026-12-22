@@ -119,6 +119,10 @@ pub fn hide_menu() {
     super::hide();
 }
 
+pub fn set_output(size: [u32; 2]) {
+    crate::presentation::display::set_title_output(size);
+}
+
 pub fn use_warp() {
     crate::host::install_menu_warp();
 }

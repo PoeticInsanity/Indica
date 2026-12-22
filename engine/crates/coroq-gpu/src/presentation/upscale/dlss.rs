@@ -701,6 +701,12 @@ pub fn not_used(why: &str) {
     let _ = NOT_USED.set(why.to_owned());
 }
 
+#[cfg(feature = "overlay-shot")]
+pub fn show_live() {
+    RESET_REQUEST.store(1, Relaxed);
+    RENDER_THREAD.store(true, Relaxed);
+}
+
 pub fn live() -> bool {
     NOT_USED.get().is_none() && RESET_REQUEST.load(Relaxed) != 0 && RENDER_THREAD.load(Relaxed)
 }

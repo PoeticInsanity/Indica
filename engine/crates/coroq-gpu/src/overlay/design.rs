@@ -38,7 +38,7 @@ palette! {
     danger_soft = DANGER_SOFT, danger_edge = DANGER_EDGE, ok = OK, ok_soft = OK_SOFT, info = INFO,
     info_soft = INFO_SOFT, never = NEVER, hover = HOVER, selection = SELECTION, focus = FOCUS, shade = SHADE,
     shadow = SHADOW, scrim = SCRIM, hollow = HOLLOW, nav_on = NAV_ON, nav_edge = NAV_EDGE, thumb = THUMB,
-    thumb_edge = THUMB_EDGE,
+    thumb_edge = THUMB_EDGE, knob = KNOB,
 }
 
 const FOLLOW: u8 = 0;

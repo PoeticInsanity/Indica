@@ -21,8 +21,8 @@ cbuffer Constants : register(b0) {
     uint2 regionSize; float refraction; float bevel;
     uint sheen; uint ridge; uint glow; uint dense;
     uint rimStart; uint rimMid; uint rimLow; uint rimEnd;
-    uint opaque; uint scrim; uint thumb; float rimOpacity;
-    uint paneRim; uint paneTop; uint2 unused;
+    uint opaque; uint scrim; float rimOpacity; uint paneRim;
+    uint paneTop; uint3 unused;
 }
 ByteAddressBuffer atlas : register(t0);
 struct Vertex { float2 pos; float2 uv; uint color; float4 shape; uint mode; };
@@ -201,29 +201,13 @@ float4 pixel(Out i) : SV_Target {
         float d = box(i.uv, h, r);
         cover = inside(d);
         float w = max(1.0, round(s));
-        uint flags = i.mode >> 24;
-        float4 base = (flags & 1u) != 0 ? float4(tone(thumb).rgb, tone(thumb).a * c.a) : c;
-        float4 p = float4(base.rgb * base.a, base.a);
-        if ((flags & 4u) != 0) {
-            float k = 0.18 * saturate(1 - (i.uv.y + h.y - 2.0 * s) / (6.0 * s));
-            p = p * (1 - k) + float4(0, 0, 0, k);
-        }
+        float4 p = float4(c.rgb * c.a, c.a);
         float top = saturate(inside(d) - inside(box(i.uv - float2(0, w), h, r)));
         float low = saturate(inside(d) - inside(box(i.uv + float2(0, w), h, r)));
         float lift = ((i.mode >> 8) & 255u) / 255.0 * top;
         p = p * (1 - lift) + float4(lift, lift, lift, lift);
         float shade = ((i.mode >> 16) & 255u) / 255.0 * low;
         p = p * (1 - shade) + float4(float3(0.47, 0.2, 0) * shade, shade);
-        if ((flags & 2u) != 0) {
-            float band = inside(d) - inside(d + w);
-            float t = saturate(((i.uv.x + h.x) / (2 * h.x) + (i.uv.y + h.y) / (2 * h.y)) * 0.5);
-            float4 sp = rim(t);
-            float k = saturate(sp.a * band * rimOpacity);
-            p = p * (1 - k) + float4(sp.rgb * k, k);
-            float4 rg = tone(ridge);
-            float q = saturate(rg.a * top);
-            p = p * (1 - q) + float4(rg.rgb * q, q);
-        }
         c = p.a > 0 ? float4(p.rgb / p.a, p.a) : float4(0, 0, 0, 0);
     } else if (kind == 12) {
         uint2 t = (uint2)i.uv;
@@ -432,10 +416,10 @@ impl Painter {
             look.rim[3],
             look.opaque,
             look.scrim,
-            look.thumb,
             look.rim_opacity.to_bits(),
             pane.rim,
             pane.top,
+            0,
             0,
             0,
         ];

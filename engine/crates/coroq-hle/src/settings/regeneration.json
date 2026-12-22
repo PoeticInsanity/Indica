@@ -4,6 +4,8 @@
     "menu.fsr_rr.help": "Experimental. Estimates diffuse and specular lighting before FSR. Check shadows and reflections for blur or trails.",
     "menu.fsr_rr.running": "Filtering estimated lighting",
     "menu.fsr_rr.inactive": "Original image retained",
+    "menu.fsr_rr.next_start": "Starts at the next launch.",
+    "menu.fsr_rr.shared": "Not possible while surfaces share memory.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "fr": {
@@ -11,6 +13,8 @@
     "menu.fsr_rr.help": "Expérimental. Estime la lumière diffuse et spéculaire avant FSR. Vérifiez le flou et les traînées dans les ombres et les reflets.",
     "menu.fsr_rr.running": "Filtrage de la lumière estimée",
     "menu.fsr_rr.inactive": "Image d’origine conservée",
+    "menu.fsr_rr.next_start": "Démarre au prochain lancement.",
+    "menu.fsr_rr.shared": "Impossible tant que les surfaces partagent leur mémoire.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "es": {
@@ -18,6 +22,8 @@
     "menu.fsr_rr.help": "Experimental. Estima la luz difusa y especular antes de FSR. Comprueba si hay desenfoque o estelas en sombras y reflejos.",
     "menu.fsr_rr.running": "Filtrado de luz estimada",
     "menu.fsr_rr.inactive": "Se conserva la imagen original",
+    "menu.fsr_rr.next_start": "Empieza en el próximo inicio.",
+    "menu.fsr_rr.shared": "No es posible mientras las superficies comparten memoria.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "de": {
@@ -25,6 +31,8 @@
     "menu.fsr_rr.help": "Experimentell. Schätzt diffuses und spiegelndes Licht vor FSR. Schatten und Reflexionen auf Unschärfe und Schlieren prüfen.",
     "menu.fsr_rr.running": "Geschätztes Licht wird gefiltert",
     "menu.fsr_rr.inactive": "Originalbild beibehalten",
+    "menu.fsr_rr.next_start": "Beginnt beim nächsten Start.",
+    "menu.fsr_rr.shared": "Nicht möglich, solange sich Oberflächen Speicher teilen.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "it": {
@@ -32,6 +40,8 @@
     "menu.fsr_rr.help": "Sperimentale. Stima la luce diffusa e speculare prima di FSR. Controlla se ombre e riflessi mostrano sfocature o scie.",
     "menu.fsr_rr.running": "Filtro sulla luce stimata",
     "menu.fsr_rr.inactive": "Immagine originale mantenuta",
+    "menu.fsr_rr.next_start": "Parte al prossimo avvio.",
+    "menu.fsr_rr.shared": "Non è possibile finché le superfici condividono la memoria.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "pt-BR": {
@@ -39,6 +49,8 @@
     "menu.fsr_rr.help": "Experimental. Estima a luz difusa e especular antes do FSR. Verifique se há desfoque ou rastros nas sombras e nos reflexos.",
     "menu.fsr_rr.running": "Filtrando a luz estimada",
     "menu.fsr_rr.inactive": "Imagem original mantida",
+    "menu.fsr_rr.next_start": "Começa no próximo início.",
+    "menu.fsr_rr.shared": "Não é possível enquanto as superfícies compartilham memória.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "ru": {
@@ -46,6 +58,8 @@
     "menu.fsr_rr.help": "Экспериментально. Оценка рассеянного и зеркального света перед FSR. Проверьте тени и отражения на размытие и шлейфы.",
     "menu.fsr_rr.running": "Фильтрация оценённого света",
     "menu.fsr_rr.inactive": "Сохранено исходное изображение",
+    "menu.fsr_rr.next_start": "Заработает при следующем запуске.",
+    "menu.fsr_rr.shared": "Невозможно, пока поверхности делят память.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "pl": {
@@ -53,6 +67,8 @@
     "menu.fsr_rr.help": "Funkcja eksperymentalna. Szacuje światło rozproszone i odbite przed FSR. Sprawdź cienie i odbicia pod kątem rozmycia i smug.",
     "menu.fsr_rr.running": "Filtrowanie szacowanego oświetlenia",
     "menu.fsr_rr.inactive": "Zachowano oryginalny obraz",
+    "menu.fsr_rr.next_start": "Zadziała od następnego uruchomienia.",
+    "menu.fsr_rr.shared": "Niemożliwe, gdy powierzchnie współdzielą pamięć.",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   },
   "zh-CN": {
@@ -60,6 +76,8 @@
     "menu.fsr_rr.help": "实验功能。在 FSR 处理前估算漫反射和镜面光照。请检查阴影和反射是否模糊或拖影。",
     "menu.fsr_rr.running": "正在过滤估算的光照",
     "menu.fsr_rr.inactive": "保留原始画面",
+    "menu.fsr_rr.next_start": "下次启动时生效。",
+    "menu.fsr_rr.shared": "表面共享内存时无法使用。",
     "search.menu.fsr_rr": "amd fsr ray regeneration rdna 4 rt"
   }
 }

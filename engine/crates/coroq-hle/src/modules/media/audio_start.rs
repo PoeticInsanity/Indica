@@ -377,6 +377,12 @@ fn tell(now: Option<Told>) {
     told.1 = now;
 }
 
+pub(crate) fn standing() -> Option<(&'static str, Vec<String>)> {
+    let told = lock(&TOLD);
+    let (key, names) = told.1.as_ref()?.text();
+    Some((key, names.into_iter().map(str::to_owned).collect()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

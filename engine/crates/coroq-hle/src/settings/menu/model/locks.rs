@@ -1,0 +1,281 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::choices::{self, Entry};
+use super::{Item, card, facts, fg_reason, input_rows, option, placement, size_words, tell, tr, visible};
+use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects};
+use crate::modules::media::{audio, audio_endpoint};
+use crate::modules::online::xstore;
+use crate::modules::system::{lifecycle::awake, placement as cores, priority};
+use crate::population;
+use crate::settings::{
+    Opt, State, draw_distance_live, editor, output_starts, pool_can_be_sized, profile, quality_held, screen_given,
+};
+use coroq_game::settings::{Target, unpack_size};
+use coroq_gpu::device::console::{self, Console};
+use coroq_gpu::memory::{card_budget, pager::texture_budget};
+use coroq_gpu::overlay::{self, adapter};
+use coroq_gpu::presentation::{
+    antilag,
+    display::{Shape, WideUi, tearing},
+    framegen::{automatic, dlssfg, xefg},
+    hdr, reflex,
+    upscale::{
+        dlss, regeneration,
+        rr::{self, Reason as RrReason},
+    },
+};
+use coroq_gpu::raytracing::structures::{self, Standing};
+use coroq_gpu::submission::frame;
+use coroq_gpu::textures::anisotropy;
+
+fn set_by(what: &str) -> String {
+    tell("menu.status.forced", &[what])
+}
+
+fn given(var: &str) -> bool {
+    std::env::var_os(var).is_some()
+}
+
+pub(super) fn unread(o: &Opt) -> bool {
+    o.def.about.contains("no reader")
+}
+
+pub(in crate::settings::menu) fn reason(s: &State, item: Item) -> Option<String> {
+    let hooked = |there: bool| (!there && !card::preview()).then(|| tr("menu.world.unavailable"));
+    match item {
+        Item::Setting(i) => setting(s, i),
+        Item::Together(at) => {
+            let levels = &placement::table().together[usize::from(at)].levels;
+            levels.first()?.values.iter().find_map(|&(i, _)| setting(s, i))
+        }
+        Item::Sharpening => option(s, "upscaler_sharpening").and_then(|i| setting(s, i)),
+        Item::Tearing => tearing::forced().map(|_| set_by("COROQ_PRESENT_TEARING")),
+        Item::Shape if console::current() == Console::SeriesS => Some(tr("menu.shape.locked_s")),
+        Item::Shape | Item::WideUi if !pool_can_be_sized() => Some(not_available()),
+        Item::WideUi => {
+            let forced = std::env::var("COROQ_WIDE_UI").is_ok_and(|v| WideUi::of_word(&v).is_some());
+            forced.then(|| set_by("COROQ_WIDE_UI"))
+        }
+        Item::Hdr => hdr::forced().map(|_| set_by(hdr::SWITCH)),
+        Item::HdrPeak => hdr::peak_forced().map(|_| set_by(hdr::PEAK_SWITCH)),
+        Item::HdrPaper => hdr::paper_forced().map(|_| set_by(hdr::UI_SWITCH)),
+        Item::Console => {
+            editor::CONSOLE_FIXED.load(std::sync::atomic::Ordering::Relaxed).then(|| set_by("--console"))
+        }
+        Item::DlssModel if given("COROQ_DLSS_PRESET") => Some(set_by("COROQ_DLSS_PRESET")),
+        Item::DlssModel if card::preview() => None,
+        Item::DlssModel => dlss::unavailable(1).map(str::to_owned),
+        Item::Vram => card_budget::budget_fixed().then(card::forced_budget),
+        Item::AliasShare => given("COROQ_ALIAS_SHARE").then(|| set_by("COROQ_ALIAS_SHARE")),
+        Item::TextureBudget => texture_budget::forced().map(|_| set_by(texture_budget::ENV)),
+        Item::Anisotropy => anisotropy::forced().map(|_| set_by(anisotropy::SWITCH)),
+        Item::RayTracing => matches!(structures::standing(), Standing::BelowTier11(_)).then(|| tr("menu.rt.no_dxr")),
+        Item::ScreenEffect(at) => screen_effect(at),
+        Item::FgAuto => automatic::forced().map(|_| set_by("COROQ_FG_AUTO")),
+        Item::CapFrames => frame::cap_frames_forced().map(|_| set_by("COROQ_FPS_CAP_DISPLAYED")),
+        Item::DlssRr => reconstruction(),
+        Item::AntiLag => antilag::state().filter(|state| state.locked()).map(|state| match state {
+            antilag::State::Bypassed => set_by("COROQ_ANTILAG2=0"),
+            state => tr(state.label()),
+        }),
+        Item::DlssFgRoute => fg_reason::fg_route_env().map(|_| set_by(fg_reason::FG_ROUTE_ENV)),
+        Item::XefgMfg => fg_reason::xefg_mfg_env().then(|| set_by(fg_reason::XEFG_MFG_ENV)),
+        Item::MfgUnlocker => fg_reason::mfg_unlocker_env().map(|_| set_by(fg_reason::MFG_UNLOCKER_ENV)),
+        Item::FirstPerson | Item::FirstPersonFov => hooked(crate::first_person::hooked()),
+        Item::FovOnFoot | Item::FovVehicle => hooked(crate::camera_fov::hooked()),
+        Item::RainFix => {
+            hooked(crate::rain_fix::hooked()).or_else(|| crate::rain_fix::forced().map(|_| set_by(crate::rain_fix::ENV)))
+        }
+        Item::Priority => priority::forced().map(|_| set_by(priority::SWITCH)),
+        Item::Cores => cores::forced().map(|_| set_by("COROQ_CORES")),
+        Item::Ecores => {
+            coroq_gpu::platform::processors::background_forced().map(|_| set_by("COROQ_ECORE_BACKGROUND"))
+        }
+        Item::PipelineWorkers => coroq_gpu::pipeline::workers_forced().map(|_| set_by("COROQ_PIPELINE_WORKERS")),
+        Item::KeepAwake => awake::forced().map(|_| set_by("COROQ_KEEP_AWAKE")),
+        Item::Switch(at) => choices::switch_forced(usize::from(at)).map(set_by),
+        Item::SimpleBackground | Item::Opacity => (!overlay::blends()).then(|| tr("ui.blend_missing")),
+        Item::PrepOverlay => overlay::prep_override().map(|_| set_by("COROQ_PREP_OVERLAY")),
+        Item::Bind(_) | Item::ResetKeys | Item::KeyLayout | Item::KeyContext => {
+            profile::KEYS_FIXED.then(|| set_by("COROQ_KEY_BINDINGS"))
+        }
+        Item::PadButton(_) | Item::ResetPad => profile::PAD_FIXED.then(|| set_by("COROQ_PAD_MAP")),
+        Item::IgnoreKbm => kbm_ignore::forced().map(|_| set_by("COROQ_KBM_IGNORE")),
+        Item::MouseEnabled => mouse::forced_by_switch().then(|| set_by("COROQ_MOUSE")),
+        Item::WheelZoom => mouse::zoom::forced_by_switch().then(|| set_by("COROQ_WHEEL_ZOOM")),
+        Item::Prompts => {
+            std::env::var("COROQ_PS_PROMPTS").is_ok_and(|v| v.trim() == "0").then(|| set_by("COROQ_PS_PROMPTS"))
+        }
+        Item::PadTriggers | Item::PadIntensity | Item::PadLight => pad_effects::off().then(|| set_by("COROQ_PAD_EFFECTS")),
+        Item::PadHaptics | Item::PadVibration => haptics_switched_off().then(|| set_by("COROQ_DUALSENSE_HAPTICS")),
+        Item::Input(row) => input_rows::lock(row).map(set_by),
+        Item::SoundDevice | Item::SoundVolume | Item::SoundMute | Item::SoundChannels => {
+            (!audio_endpoint::on() && !card::preview()).then(|| tell("audio.needs_switch", &["COROQ_AUDIO_PROXY=1"]))
+        }
+        Item::SoundLatency => (!audio::v2_on() && !card::preview()).then(|| tell("audio.needs_switch", &["COROQ_XMA_V2=1"])),
+        Item::Dlc | Item::DlcAddon(_) if xstore::dlc_forced().is_some() => Some(set_by("COROQ_DLC")),
+        Item::DlcAddon(_) => (!profile::current().dlc.enabled).then(|| tr("menu.dlc.all_off")),
+        _ => None,
+    }
+}
+
+fn screen_effect(at: u8) -> Option<String> {
+    let effect = editor::SCREEN_EFFECTS[usize::from(at)].1;
+    if matches!(effect, crate::settings::effects::Effect::Timecycle(_)) && !crate::screen_fx::hooked() && !card::preview() {
+        return Some(tr("menu.world.unavailable"));
+    }
+    let name = effect.switch_name();
+    given_as(std::env::var(name).ok().as_deref()).then(|| set_by(name))
+}
+
+fn given_as(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim(), "0" | "1"))
+}
+
+fn reconstruction() -> Option<String> {
+    if regeneration::provider().is_some() {
+        if regeneration::forced().is_some() {
+            return Some(set_by("COROQ_FSR_RR"));
+        }
+        if regeneration::asked() {
+            return None;
+        }
+        if regeneration::failed() || dlss::applied().0 != "fsr" {
+            return Some(tr("menu.fsr_rr.inactive"));
+        }
+        return (!matches!(structures::standing(), Standing::On)).then(|| tr("menu.dlss_rr.why.rt_off"));
+    }
+    reconstruction_lock(rr::forced(), rr::locked())
+}
+
+fn reconstruction_lock(forced: Option<bool>, locked: Option<RrReason>) -> Option<String> {
+    if forced.is_some() {
+        return Some(set_by("COROQ_DLSS_RR"));
+    }
+    locked.map(|reason| facts::reconstruction_key(reason).map_or_else(|| reason.english().to_owned(), tr))
+}
+
+fn setting(s: &State, i: usize) -> Option<String> {
+    let o = &s.opts[i];
+    let maker = (o.def.target == Target::Reflex).then(card::latency_row).flatten();
+    if let Some(row) = maker
+        && let Some(lock) = card::latency_lock(row)
+    {
+        return Some(lock);
+    }
+    if o.def.key == "taa" && dlss::answers() {
+        return Some(dlss::title_aa_in_place_of().map_or_else(|| tr("menu.taa.required"), facts::title_aa));
+    }
+    if let Some(var) = o.def.env.filter(|_| o.env.is_some()) {
+        return Some(set_by(var));
+    }
+    if o.def.target.writes_guest_block() && s.manager.is_none() && !quality_held(o.def.key) && !card::preview() {
+        return Some(tr("panel.title_missing"));
+    }
+    let world = |there: bool| (!there && !card::preview()).then(|| tr("menu.world.unavailable"));
+    match o.def.target {
+        Target::FrameGeneration | Target::FrameGenerator if !visible::frame_generation_offered() => {
+            fg_reason::none_offered().or_else(|| dlssfg::offered().err())
+        }
+        Target::Upscaler | Target::UpscalerScale | Target::RenderScale | Target::Sharpening
+            if !card::preview()
+                && dlss::not_offered(1).is_some()
+                && dlss::not_offered(2).is_some()
+                && (!*adapter::ENABLED || dlss::not_offered(3).is_some()) =>
+        {
+            dlss::not_offered(1).map(str::to_owned)
+        }
+        Target::Reflex if maker.is_none() && !card::preview() => reflex::unavailable().map(str::to_owned),
+        Target::CrowdDensity => world(population::available(population::Group::Crowd)),
+        Target::TrafficDensity => world(population::available(population::Group::Traffic)),
+        Target::DrawDistance => world(draw_distance_live(s)),
+        Target::OutputSize { .. } if screen_given() => Some(tell("resolution.screen", &[&tr("menu.shape.screen")])),
+        _ => None,
+    }
+}
+
+fn not_available() -> String {
+    tell("resolution.unavailable", &[console::current().name()])
+}
+
+fn untested() -> String {
+    tell("resolution.untested", &[console::current().name()])
+}
+
+pub(in crate::settings::menu) fn choice_reason(s: &State, item: Item, k: usize) -> Option<String> {
+    match item {
+        Item::Setting(i) => entry_reason(s, i, *choices::offered(s, i).get(k)?),
+        Item::Together(at) => {
+            let level = placement::table().together[usize::from(at)].levels.get(k)?;
+            level.values.iter().find_map(|&(i, k)| setting_choice(s, i, k))
+        }
+        Item::Shape => Shape::ALL.get(k).is_some_and(|shape| !shape.verified()).then(untested),
+        _ => None,
+    }
+}
+
+pub(in crate::settings::menu) fn entry_reason(s: &State, i: usize, entry: Entry) -> Option<String> {
+    match entry {
+        Entry::Choice(k) => setting_choice(s, i, k),
+        Entry::UltraQuality => {
+            let scale = option(s, "render_scale")?;
+            let k = s.opts[scale].def.choices.iter().position(|c| c.text == choices::ULTRA_QUALITY)?;
+            setting(s, scale).or_else(|| setting_choice(s, scale, k))
+        }
+    }
+}
+
+pub(in crate::settings::menu) fn setting_choice(s: &State, i: usize, index: usize) -> Option<String> {
+    let o = &s.opts[i];
+    let value = o.def.choices.get(index)?.value;
+    let v = value as u32;
+    match o.def.target {
+        Target::Reflex if v == 2 && card::latency_row().is_some_and(|row| !row.boost()) => Some(tr("menu.latency.no_boost")),
+        Target::OutputSize { .. } if !output_starts(value) => Some(not_available()),
+        Target::OutputSize { .. } => {
+            let (w, h) = unpack_size(value);
+            (!coroq_game::output::verified(console::current() == Console::SeriesS, [w, h])).then(untested)
+        }
+        Target::Upscaler if card::preview() => (v == 1).then(card::dlss_lock).flatten(),
+        Target::Upscaler if v == 1 => card::dlss_lock().or_else(|| dlss::not_offered(v).map(str::to_owned)),
+        Target::Upscaler if v != 0 => dlss::not_offered(v).map(str::to_owned),
+        Target::UpscalerScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
+            Some(tell("upscaler.dlaa_held", &[&size_words(super::render_size(1.0))]))
+        }
+        Target::RenderScale if value > f64::from(dlss::most_scale()) + 1e-6 => {
+            Some(tell("upscaler.scale_held", &[&choices::percent((f64::from(dlss::most_scale()) * 100.0).round())]))
+        }
+        Target::FrameGenerator if card::preview() => (v == 1).then(card::generator_lock).flatten(),
+        Target::FrameGenerator if v == 1 && card::tier().is_some() => card::generator_lock().or_else(|| {
+            if dlss::native_at_start() { None } else { fg_reason::dlss_locked() }
+        }),
+        Target::FrameGeneration if card::preview() || dlss::native_at_start() => card::unprobed_multiplier(s, v),
+        Target::FrameGenerator if dlss::native_at_start() => None,
+        Target::FrameGenerator if v == 1 => fg_reason::dlss_locked(),
+        Target::FrameGenerator if v == 3 => xefg::unavailable().map(str::to_owned),
+        Target::FrameGenerator => dlssfg::offered_by(dlssfg::Generator::Fsr)
+            .err()
+            .map(|own| fg_reason::generator_reason(dlssfg::Generator::Fsr).unwrap_or(own)),
+        Target::FrameGeneration if v > 0 => fg_reason::multiplier_reason(v),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_plain_switch_locks_an_effect() {
+        assert!(given_as(Some("0")) && given_as(Some(" 1 ")));
+        assert!(!given_as(Some("auto")) && !given_as(None));
+    }
+
+    #[test]
+    fn ray_reconstruction_says_why_it_is_locked() {
+        assert!(reconstruction_lock(Some(true), None).is_some_and(|said| said.contains("COROQ_DLSS_RR")));
+        assert_eq!(reconstruction_lock(None, None), None);
+        assert!(reconstruction_lock(None, Some(RrReason::RtOff)).is_some());
+    }
+}

@@ -269,6 +269,10 @@ static LIVE: Mutex<Live> = Mutex::new(Live {
     frames: 0,
 });
 
+pub fn index() -> Option<usize> {
+    current().map(Limit::index)
+}
+
 pub(super) fn current() -> Option<Limit> {
     if !enabled() {
         return None;

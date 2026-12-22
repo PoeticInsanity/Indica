@@ -280,7 +280,7 @@ pub(super) mod tests {
                     _ => Script::Latin,
                 };
                 let codes = LOCALES.into_iter().map(|(code, _)| code).filter(|code| of(code) == script).collect();
-                (font::build(scale, script).unwrap(), codes)
+                (font::build(scale, script, font::Set::Panel).unwrap(), codes)
             })
             .collect()
     }
@@ -373,7 +373,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_panel_keeps_its_size_while_the_figures_move() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let mut sizes = Vec::new();
         let widest = band::Widest::default();
         for (displayed, low) in [(188.0f32, 31.0f32), (111.0, 11.1), (166.0, 40.0)] {
@@ -392,7 +392,7 @@ pub(super) mod tests {
 
     #[test]
     fn an_unknown_figure_keeps_its_place_until_the_panel_settles() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let heights = |view, key| drawn(&font, "en", State::Unknown, view, |i| i.key = key).1.h;
         assert_eq!(heights(View::Simple, true), heights(View::Simple, false));
         let widths = |key| drawn(&font, "en", State::Unknown, View::Band, |i| i.key = key).1.w;
@@ -401,7 +401,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_hidden_section_closes_up() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let size = |hidden: u8| {
             let (_, r) = drawn(&font, "en", State::Generation, View::Advanced, |i| i.hidden = hidden);
             [r.w, r.h]

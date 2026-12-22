@@ -15,6 +15,10 @@ pub fn device_id() -> Option<u32> {
         .filter(|id| *id != 0)
 }
 
+pub fn card() -> Option<(String, u64)> {
+    crate::host::made_adapter().map(|(_, _, name)| (name, crate::host::dedicated_memory() >> 20))
+}
+
 pub fn nvidia_driver() -> Option<&'static str> {
     static DRIVER: OnceLock<Option<String>> = OnceLock::new();
     crate::host::made()?;

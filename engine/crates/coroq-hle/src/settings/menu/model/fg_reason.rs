@@ -1,11 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::tr;
+use super::{mfg_driver, tell, tr};
 use crate::settings::locale;
 use coroq_gpu::presentation::framegen::{
     dlssfg,
+    offer::{self, Multiplier},
     unlocker::{self, RouteState},
+    xefg, xefg_mfg,
 };
 
 fn no_streamline() -> bool {
@@ -50,7 +52,7 @@ pub(super) fn none_offered() -> Option<String> {
             Some(locale::format(&tr("fg.why.generator"), &[g.name(), &why]))
         })
         .collect();
-    (!each.is_empty()).then(|| each.join(" \u{b7} "))
+    (!each.is_empty()).then(|| each.join(" "))
 }
 
 fn why_key(id: &str) -> Option<&'static str> {
@@ -121,6 +123,89 @@ pub(super) fn fg_route_env() -> Option<String> {
         "0" | "off" | "false" | "no" | "1" | "on" | "true" | "yes" | "force"
     )
     .then_some(word)
+}
+
+pub(super) const XEFG_MFG_ENV: &str = "COROQ_XEFG_MFG";
+
+pub(super) fn xefg_mfg_env() -> bool {
+    std::env::var(XEFG_MFG_ENV).is_ok_and(|word| {
+        matches!(word.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no" | "1" | "on" | "true" | "yes")
+    })
+}
+
+pub(super) const MFG_UNLOCKER_ENV: &str = "COROQ_MFG_UNLOCKER";
+
+pub(super) fn mfg_unlocker_env() -> Option<bool> {
+    mfg_unlocker_env_of(std::env::var(MFG_UNLOCKER_ENV).ok().as_deref())
+}
+
+fn mfg_unlocker_env_of(value: Option<&str>) -> Option<bool> {
+    match value?.trim().to_ascii_lowercase().as_str() {
+        "0" | "off" | "false" | "no" => Some(false),
+        "force" => Some(true),
+        _ => None,
+    }
+}
+
+pub(super) fn multiplier_reason(v: u32) -> Option<String> {
+    if xefg::asked() {
+        let most = xefg::offered().unwrap_or(1);
+        if v <= most {
+            return None;
+        }
+        let limit = tell("fg.limit_most", &["XeSS", &format!("\u{d7}{}", most + 1)]);
+        let why = match xefg_mfg::outcome() {
+            Some(o) if o.reason_id == "not_offered" => Some(no_xess_mfg_words(unlocker::family())),
+            Some(o) if o.reason_id == "off_by_player" => Some(tell("fg.route.turn_on", &[&tr("menu.xefg_mfg")])),
+            Some(o) if o.state() == "refused" => Some(tr("fg.xefg.refused")),
+            Some(o) if o.unlocked && most < xefg_mfg::MOST_GENERATED => Some(tr("fg.xefg.fewer")),
+            _ => None,
+        };
+        return Some(match why {
+            Some(why) => format!("{limit} {why}"),
+            None => limit,
+        });
+    }
+    let (generator, _) = match dlssfg::offered() {
+        Ok(found) => found,
+        Err(_) if unlocker::route_taken() && dlssfg::offered_by(dlssfg::Generator::Dlss).is_ok() => {
+            return Some(tr("fg.route.fsr_off"));
+        }
+        Err(_) if unlocker::route_state() == RouteState::Failed && dlssfg::offered_by(dlssfg::Generator::Fsr).is_ok() => {
+            return Some(tr("fg.route.failed"));
+        }
+        Err(reason) => return Some(none_offered().unwrap_or(reason)),
+    };
+    let m = Multiplier::of_generated(v)?;
+    match offer::accepts(generator, m) {
+        Ok(()) => None,
+        Err(offer::Refusal::Missing(reason)) if generator == dlssfg::Generator::Dlss => Some(dlss_missing(reason)),
+        Err(offer::Refusal::Missing(reason)) => Some(reason),
+        Err(offer::Refusal::Beyond { most }) => {
+            if generator == dlssfg::Generator::Dlss
+                && let Some(hint) = mfg_driver::Limit::current().reason(v, most)
+            {
+                return Some(hint);
+            }
+            Some(tell("fg.limit_most", &[generator.name(), &format!("\u{d7}{}", most + 1)]))
+        }
+        Err(offer::Refusal::DynamicNeedsMore) => Some(tr("fg.dynamic_needs")),
+        Err(offer::Refusal::DynamicNotUnlocked) => Some(tr("fg.dynamic_unlocker")),
+    }
+}
+
+fn no_xess_mfg_words(family: &str) -> String {
+    let mut said = tr("fg.xefg.no_mfg_model");
+    let hint = match family {
+        "rtx20" | "rtx30" => Some("fg.xefg.try_dlss_route"),
+        "rtx40" | "rtx50" => Some("fg.xefg.try_dlss"),
+        _ => None,
+    };
+    if let Some(key) = hint {
+        said.push(' ');
+        said.push_str(&tr(key));
+    }
+    said
 }
 
 pub(super) fn fg_route_shown() -> bool {

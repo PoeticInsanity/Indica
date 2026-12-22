@@ -200,16 +200,6 @@ impl PadEffectSettings {
         *Self::STEPS.iter().min_by_key(|&&s| s.abs_diff(percent)).unwrap_or(&100)
     }
 
-    pub fn step(intensity: u8, d: i32) -> u8 {
-        let steps = &Self::STEPS;
-        let at = if d > 0 {
-            steps.iter().position(|&s| s > intensity).unwrap_or(steps.len() - 1)
-        } else {
-            steps.iter().rposition(|&s| s < intensity).unwrap_or(0)
-        };
-        steps[at]
-    }
-
     pub fn read_line(&mut self, key: &str, value: &str) {
         match key.trim() {
             "adaptive_triggers" => {
@@ -338,7 +328,7 @@ pub struct MouseSettings {
     pub vertical: u16,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum VehicleKind {
     Car,
     Boat,
@@ -658,7 +648,7 @@ impl Default for StickSettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Steer {
     Vehicle,
     Boat,

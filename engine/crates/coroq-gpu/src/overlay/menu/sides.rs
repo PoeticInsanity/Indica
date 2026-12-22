@@ -1,0 +1,331 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use super::font::{Mark, Style};
+use super::icon::Icon;
+use super::motion::{self, Part};
+use super::paint::{Paint, RADIUS_CONTROL, RADIUS_ROW, RADIUS_TINY, c, shade};
+use super::rows::{self, CONTROL, CONTROL_END, LEFT, RIGHT, TEXT};
+use super::sheet::{
+    Bar, Button, ENTRIES, GAP, Hit, KEY_COLUMNS, KEY_DONE, KEY_ERASE, KEY_SPACE, Kind, LIST_END, List, Passage, Sheet, Spot, Weight,
+};
+use crate::overlay::design::{pal, tokens};
+use crate::overlay::kit;
+use crate::overlay::panel::draw::Rect;
+
+const HEAD: f32 = 44.;
+const RAIL: Rect = Rect::new(12., 12., 240., 776.);
+const NAV_X: f32 = 24.;
+const NAV_WIDE: f32 = 216.;
+const NAV_TOP: f32 = 84.;
+const NAV: f32 = 44.;
+const NAV_TEXT: f32 = 72.;
+const QUIT_TOP: f32 = 732.;
+const SIDE: f32 = 1018.;
+const SIDE_WIDE: f32 = 272.;
+const HINTS: f32 = 772.;
+const KEY: f32 = 34.;
+const KEY_STEP: f32 = 39.;
+const KEYBOARD_TOP: f32 = 80.;
+
+pub(super) fn rail(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    p.round(RAIL, kit::radius::INNER, shade(0.16));
+    let mark = *p.font.mark(Mark::Rail);
+    let top = (p.origin[1] + HEAD * p.s - mark.height as f32 / 2.).round();
+    let left = p.x(NAV_X + 12.);
+    let end = p.out.mark(p.font, Mark::Rail, left, top, c(pal.copper, 1.));
+    let word = (end - p.origin[0]) / p.s + 9.;
+    p.text(Style::Word, "COROQ", word, HEAD, NAV_X + NAV_WIDE - word, c(pal.ink, 1.));
+    for (i, tab) in m.tabs.iter().enumerate() {
+        let y = NAV_TOP + i as f32 * (NAV + GAP);
+        let r = Rect::new(NAV_X, y, NAV_WIDE, NAV);
+        let on = i == m.page;
+        nav(p, r, Icon::page(i), &tab.label, on, on && m.rail == Some(Spot::Tab));
+        if let Some(tone) = rows::timing(tab.waits) {
+            p.dot(r.right() - 14., y + NAV / 2., tone);
+        }
+        p.hit(r, Hit::Tab(i));
+    }
+    foot(p, m);
+}
+
+fn nav(p: &mut Paint, r: Rect, icon: Option<Icon>, word: &str, on: bool, focused: bool) {
+    let pal = pal();
+    let ink = if on || focused { c(pal.ink, 1.) } else { c(pal.muted, 1.) };
+    let mid = r.y + r.h / 2.;
+    if focused {
+        p.chosen(r, RADIUS_CONTROL, 19., 1.);
+    } else if on {
+        p.flame(r.x, mid, 19., 1.);
+    }
+    if let Some(icon) = icon {
+        p.icon(icon, r.x + 14., mid, tokens::size::ICON + 2., ink);
+    }
+    p.text(Style::Nav, word, NAV_TEXT, mid, r.right() - NAV_TEXT - 18., ink);
+}
+
+fn foot(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let r = Rect::new(NAV_X, QUIT_TOP, NAV_WIDE, NAV);
+    let Some([text, yes, no]) = &m.foot.question else {
+        nav(p, r, Some(Icon::Quit), &m.foot.quit, false, m.rail == Some(Spot::Quit));
+        p.hit(r, Hit::Quit);
+        if let Some(word) = &m.foot.restart {
+            let r = Rect::new(NAV_X, QUIT_TOP - above_quit(m), NAV_WIDE, NAV);
+            nav(p, r, Some(Icon::Restart), word, false, m.rail == Some(Spot::Restart));
+            p.hit(r, Hit::Restart);
+        }
+        return;
+    };
+    let lines = p.wrapped(Style::Note, text, NAV_WIDE - 24.);
+    let mut y = QUIT_TOP - 10. - lines.len() as f32 * 19.;
+    for line in &lines {
+        p.text(Style::Note, line, NAV_X + 12., y + 9.5, NAV_WIDE - 20., c(pal.ink, 1.));
+        y += 19.;
+    }
+    let wide = (NAV_WIDE - 16. - 8.) / 2.;
+    for (i, (word, answer, weight)) in [(yes, true, Weight::Danger), (no, false, Weight::Quiet)].into_iter().enumerate() {
+        let r = Rect::new(NAV_X + 8. + i as f32 * (wide + 8.), QUIT_TOP + 2., wide, 36.);
+        let b = Button { word: word.clone(), weight, ..Button::default() };
+        p.button(&b, r, m.rail == Some(Spot::Answer(answer)));
+        p.hit(r, Hit::Answer(answer));
+    }
+}
+
+fn above_quit(m: &Sheet) -> f32 {
+    if m.foot.restart.is_some() { NAV + GAP } else { 0. }
+}
+
+pub(super) fn head(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let end = p.text(Style::Page, &m.title, TEXT, HEAD, CONTROL_END - TEXT, c(pal.ink, 1.));
+    if !m.readout.is_empty() {
+        p.right(Style::Row, &m.readout, CONTROL_END, HEAD + 1., CONTROL_END - end - 24., c(pal.muted, 1.));
+    }
+}
+
+pub(super) fn search(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let s = &m.search;
+    let r = Rect::new(SIDE, HEAD - 19., SIDE_WIDE - 48., 38.);
+    p.well(r);
+    if s.open {
+        p.edge(r, RADIUS_CONTROL, c(pal.accent_line, 0.6));
+    }
+    p.icon(Icon::Search, r.x + 13., HEAD, 16., c(if s.open { pal.ink } else { pal.muted }, 1.));
+    let x = r.x + 38.;
+    let mut room = r.right() - x - 10.;
+    if !s.open && !s.key.is_empty() {
+        let wide = p.cap_width(Style::Detail, &s.key, 22.);
+        p.cap(Style::Detail, &s.key, r.right() - 8. - wide, HEAD, 22., c(pal.muted, 1.), c(pal.edge_strong, 1.));
+        room -= wide + 6.;
+    }
+    let end = if s.query.is_empty() {
+        p.text(Style::Text, &s.label, x + if s.typing { 4. } else { 0. }, HEAD, room, c(pal.faint, 1.));
+        x
+    } else {
+        p.text(Style::Text, &s.query, x, HEAD, room, c(pal.ink, 1.))
+    };
+    if s.typing {
+        p.round(Rect::new(end + 1., HEAD - 9., 1.5, 18.), 0., c(pal.accent_line, 1.));
+    }
+    p.hit(r, Hit::Field);
+    let close = Rect::new(SIDE + SIDE_WIDE - 38., HEAD - 19., 38., 38.);
+    p.well(close);
+    p.icon(Icon::Close, close.x + 10., HEAD, 18., c(pal.ink, 1.));
+    p.hit(close, Hit::Close);
+    if let Some((keys, focus)) = &s.keyboard {
+        keyboard(p, keys, *focus);
+    }
+}
+
+fn keyboard(p: &mut Paint, keys: &[String], focus: usize) {
+    let pal = pal();
+    for (k, key) in keys.iter().enumerate() {
+        let (row, column) = (k / KEY_COLUMNS, k % KEY_COLUMNS);
+        let r = Rect::new(SIDE + column as f32 * KEY_STEP, KEYBOARD_TOP + row as f32 * KEY_STEP, KEY, KEY);
+        p.round(r, RADIUS_CONTROL, if k == focus { c(pal.nav_on, 1.) } else { shade(0.16) });
+        if k == focus {
+            p.ring(r, RADIUS_CONTROL);
+        }
+        let mid = r.y + KEY / 2.;
+        let ink = c(pal.ink, 1.);
+        let icon = match key.as_str() {
+            KEY_SPACE => Some(Icon::Space),
+            KEY_ERASE => Some(Icon::Erase),
+            KEY_DONE => Some(Icon::Check),
+            _ => None,
+        };
+        match icon {
+            Some(icon) => p.icon(icon, r.x + KEY / 2. - 8., mid, 16., ink),
+            None => p.centred(Style::Head, &key.to_uppercase(), r.x + KEY / 2., mid, KEY, ink),
+        }
+        p.hit(r, Hit::Key(k));
+    }
+}
+
+pub(super) fn help(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let end = LIST_END;
+    let mut y = match &m.search.keyboard {
+        Some((keys, _)) => KEYBOARD_TOP + keys.len().div_ceil(KEY_COLUMNS) as f32 * KEY_STEP + 18.,
+        None => NAV_TOP + 11.,
+    };
+    if !m.help.title.is_empty() {
+        y = p.paragraph(Style::Title, &m.help.title, SIDE, y, SIDE_WIDE, 22., end, c(pal.ink, 1.)) + 10.;
+    }
+    let mut pairs = false;
+    for passage in &m.help.passages {
+        let pair = matches!(passage, Passage::Pair { .. });
+        if std::mem::replace(&mut pairs, pair) && !pair {
+            y += 12.;
+        }
+        y = match passage {
+            Passage::Text(text) => p.paragraph(Style::Text, text, SIDE, y, SIDE_WIDE, 22., end, c(pal.muted, 1.)) + 12.,
+            Passage::When(timing, text) => {
+                let x = match rows::timing(*timing) {
+                    Some(tone) => {
+                        p.dot(SIDE, y + 11., tone);
+                        SIDE + 17.
+                    }
+                    None => SIDE,
+                };
+                p.paragraph(Style::Text, text, x, y, SIDE + SIDE_WIDE - x, 22., end, c(pal.ink, 1.)) + 12.
+            }
+            Passage::Locked(text) => p.paragraph(Style::Text, text, SIDE, y, SIDE_WIDE, 22., end, c(pal.ink, 1.)) + 12.,
+            Passage::Note(text) => p.paragraph(Style::Note, text, SIDE, y, SIDE_WIDE, 20., end, c(pal.faint, 1.)) + 12.,
+            Passage::Heading(text) => p.paragraph(Style::Strong, text, SIDE, y + 8., SIDE_WIDE, 20., end, c(pal.muted, 1.)) + 2.,
+            Passage::Pair { .. } if y + 24. > end => y,
+            Passage::Pair { name, value, picked } => {
+                let ink = c(if *picked { pal.ink } else { pal.muted }, 1.);
+                let from = p.right(Style::Count, value, SIDE + SIDE_WIDE, y + 12., SIDE_WIDE * 0.6, ink);
+                p.paragraph(Style::Note, name, SIDE, y + 3., from - SIDE - 12., 18., end, ink) + 3.
+            }
+        };
+    }
+}
+
+pub(super) fn hints(p: &mut Paint, m: &Sheet) {
+    let pal = pal();
+    let mut x = TEXT;
+    for hint in &m.hints {
+        let caps: f32 = hint.keys.iter().map(|k| p.cap_width(Style::Detail, k, 22.) + GAP).sum();
+        if x + caps + 4. + p.measure(Style::Note, &hint.word) > SIDE + SIDE_WIDE {
+            #[cfg(feature = "overlay-shot")]
+            super::cut::note(&hint.word);
+            break;
+        }
+        for key in &hint.keys {
+            x = p.cap(Style::Detail, key, x, HINTS, 22., c(pal.ink, 0.92), c(pal.edge_strong, 1.)) + GAP;
+        }
+        x = p.text(Style::Note, &hint.word, x + 4., HINTS, SIDE_WIDE, c(pal.muted, 1.)) + 22.;
+    }
+}
+
+pub(super) fn bar(p: &mut Paint, bar: &Bar, share: f32) {
+    let pal = pal();
+    let fade = p.out.fade;
+    p.out.fade = fade * share;
+    let r = Rect::new(LEFT, 676. + 14. * (1. - share), RIGHT - LEFT, 60.);
+    p.round(r, RADIUS_ROW, c(pal.raised, 0.96));
+    p.edge(r, RADIUS_ROW, if bar.focus.is_some() { c(pal.accent_line, 0.45) } else { c(pal.edge_strong, 1.) });
+    p.hit(r, Hit::Bar);
+    let mut right = CONTROL_END + 4.;
+    for (i, b) in bar.buttons.iter().enumerate().rev() {
+        let wide = p.button_width(b);
+        let b_box = Rect::new(right - wide, r.y + 12., wide, 36.);
+        p.button(b, b_box, bar.focus == Some(i));
+        p.hit(b_box, Hit::BarButton(i));
+        right -= wide + 8.;
+    }
+    if !bar.key.is_empty() {
+        let wide = p.cap_width(Style::Detail, &bar.key, 22.);
+        p.cap(Style::Detail, &bar.key, right - wide - 4., r.y + 30., 22., c(pal.muted, 1.), c(pal.edge_strong, 1.));
+        right -= wide + 12.;
+    }
+    let room = right - 12. - TEXT;
+    let x = match rows::timing(bar.waits) {
+        Some(tone) => {
+            p.dot(TEXT, r.y + 21., tone);
+            TEXT + 17.
+        }
+        None => TEXT,
+    };
+    p.text(Style::Head, &bar.title, x, r.y + 21., room - (x - TEXT), c(pal.ink, 1.));
+    p.text(Style::Note, &bar.line, TEXT, r.y + 41., room, c(pal.muted, 1.));
+    p.out.fade = fade;
+}
+
+pub(super) fn popover(p: &mut Paint, m: &Sheet, list: &List, top: f32) {
+    let pal = pal();
+    let Some(row) = m.rows.iter().find(|r| r.at == list.row) else { return };
+    let preset = row.kind == Kind::Preset;
+    let [share] = p.motion.glide_from(Part::List, [0.], [1.], motion::LIST);
+    let fade = p.out.fade;
+    p.out.fade = fade * share;
+    let tall = if preset { 44. } else { 36. };
+    let shown = list.entries.len().min(ENTRIES);
+    let height = shown as f32 * tall + 12.;
+    let (x, wide) = if preset {
+        (LEFT, RIGHT - LEFT)
+    } else {
+        let most = list.entries.iter().map(|e| p.measure(Style::Nav, &e.name) + p.measure(Style::Note, &e.note)).fold(0., f32::max);
+        let wide = (most + 72.).clamp(CONTROL_END - CONTROL, 460.);
+        (CONTROL_END - wide, wide)
+    };
+    let mid = top + row.y + row.kind.height() / 2.;
+    let half = if preset { row.kind.height() / 2. } else { 18. };
+    let below = mid + half + 6.;
+    let y = if below + height <= LIST_END + 20. { below } else { (mid - half - 6. - height).max(HEAD + 24.) };
+    let r = Rect::new(x, y - 4. * (1. - share), wide, height);
+    let body = p.at(r);
+    p.out.drop_shadow(body, RADIUS_ROW * p.s, p.s);
+    p.round(r, RADIUS_ROW, c(pal.raised, 0.98));
+    p.edge(r, RADIUS_ROW, c(pal.edge_strong, 1.));
+    p.hit(r, Hit::Card);
+    for (j, (i, entry)) in list.entries.iter().enumerate().skip(list.first).take(shown).enumerate() {
+        let line = Rect::new(r.x + 6., r.y + 6. + j as f32 * tall, wide - 12., tall);
+        let mid = line.y + tall / 2.;
+        if i == list.focus {
+            p.round(line, RADIUS_CONTROL, c(pal.nav_on, 1.));
+            p.edge(line, RADIUS_CONTROL, c(pal.nav_edge, 1.));
+        }
+        let ink = if !entry.enabled {
+            c(pal.faint, 0.7)
+        } else if i == list.focus || Some(i) == list.picked {
+            c(pal.ink, 1.)
+        } else {
+            c(pal.muted, 1.)
+        };
+        let left = r.x + 18.;
+        if preset {
+            let end = p.text(Style::Nav, &entry.name, left, mid, 340., ink);
+            let end = if entry.note.is_empty() {
+                end
+            } else {
+                p.text(Style::Note, &entry.note, end + 8., mid + 0.5, 160., c(pal.muted, 1.))
+            };
+            let from = (end + 20.).max(left + 228.);
+            p.text(Style::Note, &entry.line, from, mid + 0.5, line.right() - 34. - from, c(pal.muted, if entry.enabled { 1. } else { 0.7 }));
+        } else {
+            let note = p.measure(Style::Note, &entry.note);
+            p.text(Style::Nav, &entry.name, left, mid, wide - 60. - note, ink);
+            if !entry.note.is_empty() {
+                p.right(Style::Note, &entry.note, line.right() - 30., mid, wide, c(pal.faint, 1.));
+            }
+        }
+        if Some(i) == list.picked {
+            p.icon(Icon::Check, line.right() - 26., mid, 16., c(pal.accent_line, 1.));
+        }
+        p.hit(line, Hit::Entry(i));
+    }
+    if list.entries.len() > shown {
+        let room = height - 16.;
+        let tall = (room * shown as f32 / list.entries.len() as f32).max(24.);
+        let most = (list.entries.len() - shown) as f32;
+        let at = r.y + 8. + (room - tall) * (list.first as f32 / most).min(1.);
+        p.round(Rect::new(r.right() - 5., at, 3., tall), RADIUS_TINY / 4., c(pal.ink, 0.25));
+    }
+    p.out.fade = fade;
+}

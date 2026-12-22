@@ -1,0 +1,444 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use coroq_gpu::overlay::menu::{
+    Button, Control, Entry, Foot, Help, Hint, Kind, List, Passage, Row, Search, Sheet, Spot, Tab, Timing, Weight, view_height,
+};
+use coroq_gpu::presentation::upscale::dlss;
+
+use super::super::{State, bindings, profile};
+use super::model::{self, Item, Look, choices, size_words, tell, tr};
+use super::placement::{self, GRAPHICS, Laid, QUICK, Slot};
+use super::{Question, Zone, changes, nav, pick, presets, save_line, search};
+use crate::modules::input::gameinput::{Family, last_family};
+
+const AROUND: f32 = 96.;
+
+struct Names {
+    confirm: String,
+    back: String,
+    x: String,
+    y: String,
+    pages: Vec<String>,
+    find: String,
+    changes: String,
+}
+
+fn names(pad: bool) -> Names {
+    let own = |keys: [&str; 8]| {
+        let [confirm, back, x, y, left, right, find, changes] = keys.map(str::to_owned);
+        Names { confirm, back, x, y, pages: vec![left, right], find, changes }
+    };
+    if !pad {
+        return Names {
+            confirm: tr("key.enter"),
+            back: tr("key.esc"),
+            x: tr("key.delete"),
+            y: "S".into(),
+            pages: vec![tr("key.tab")],
+            find: "Ctrl+F".into(),
+            changes: format!("Ctrl+{}", tr("key.enter")),
+        };
+    }
+    match last_family() {
+        Family::PlayStation => own(["\u{d7}", "\u{25cb}", "\u{25a1}", "\u{25b3}", "L1", "R1", "Create", "R3"]),
+        Family::Nintendo => own(["B", "A", "Y", "X", "L", "R", "\u{2212}", "R"]),
+        Family::Xbox => own(["A", "B", "X", "Y", "LB", "RB", "View", "RS"]),
+    }
+}
+
+fn figures(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_ascii_digit() || matches!(c, '\u{d7}' | '\u{2212}' | '-'))
+        && text.chars().filter(|c| c.is_alphabetic()).count() <= 4
+}
+
+fn button(word: &str, key: &str, weight: Weight) -> Button {
+    Button { word: tr(word), key: key.to_owned(), weight }
+}
+
+fn control(s: &State, item: Item, names: &Names, focused: bool) -> Control {
+    let p = profile::current();
+    match item {
+        Item::Title(_) | Item::Fold(_) => Control::None,
+        Item::Picker => {
+            let picker = presets::picker(s);
+            let buttons = if picker.custom {
+                vec![button("preset.revert", &names.x, Weight::Quiet), button("preset.save", &names.y, Weight::Quiet)]
+            } else if s.menu.undo.is_some() {
+                vec![button("preset.undo", &names.x, Weight::Quiet)]
+            } else {
+                Vec::new()
+            };
+            Control::Preset { name: picker.now.name, note: picker.now.note, line: picker.now.line, buttons }
+        }
+        Item::Limiter => {
+            let index = coroq_gpu::overlay::limiter::index();
+            Control::Info { text: index.map_or_else(|| tr("off"), |k| tr(&format!("panel.limit.{k}"))), figures: false }
+        }
+        Item::About(at) => Control::Info { text: model::about(usize::from(at)), figures: false },
+        Item::CycleKey | Item::Hotkey => {
+            let (which, vk) = match item {
+                Item::CycleKey => (super::PanelKey::Cycle, p.cycle_key),
+                _ => (super::PanelKey::Advanced, p.hotkey),
+            };
+            let waiting = s.menu.hotkey == Some(which);
+            let name = if waiting { tr("menu.capture.press") } else { bindings::key_label(vk) };
+            Control::Keys { keys: vec![name], at: waiting.then_some(0), waiting }
+        }
+        Item::Bind(action) => {
+            let own = model::key_names(s, &p, action);
+            let waiting = s.menu.capture.as_ref().is_some_and(|capture| capture.action == action);
+            let slot = s.menu.slot.min(1);
+            let mut keys: Vec<String> = own.to_vec();
+            if waiting {
+                keys[slot] = tr("menu.capture.press");
+            }
+            if !focused && keys[1] == model::NO_KEY {
+                keys.pop();
+            }
+            Control::Keys { keys, at: focused.then_some(slot), waiting }
+        }
+        Item::PadButton(button) => {
+            let waiting = s.menu.pad_capture.as_ref().is_some_and(|capture| capture.console == button);
+            let sources: Vec<String> = model::pad_map(&p).sources(button).map(model::pad_label).collect();
+            let name = if waiting {
+                tr("menu.capture.button")
+            } else if sources.is_empty() {
+                model::NO_KEY.into()
+            } else {
+                sources.join(", ")
+            };
+            Control::Keys { keys: vec![name], at: waiting.then_some(0), waiting }
+        }
+        Item::ResetKeys | Item::ResetPad => Control::Action { word: tr("menu.action.reset") },
+        Item::Restart => Control::Action { word: tr("menu.changes.restart") },
+        _ => model::choices(s, item).map_or(Control::None, of_choices),
+    }
+}
+
+fn of_choices(choices: choices::Choices) -> Control {
+    let (count, at) = (choices.names.len(), choices.now);
+    let value = choices.value().to_owned();
+    let figures = figures(&value);
+    match choices.look {
+        Look::Switch => Control::Switch { on: at == Some(1), word: value },
+        Look::Segments if at.is_some() => Control::Segments { names: choices.names, picked: at },
+        Look::Segments | Look::Steps | Look::Levels => Control::Stepper { value, figures, at, count, gauge: choices.gauge },
+        Look::Slider => match at {
+            Some(at) => Control::Slider { value, figures, at, last: count.saturating_sub(1) },
+            None => Control::Stepper { value, figures, at, count, gauge: None },
+        },
+        Look::List => Control::List { value, figures },
+    }
+}
+
+fn waits_in(s: &State, group: usize) -> Timing {
+    model::timing::latest(placement::inside(s, group).into_iter().map(|item| model::waits(s, item)))
+}
+
+fn row(s: &State, laid: &Laid, at: usize, focus: Option<usize>, names: &Names) -> Row {
+    let slot = laid.slots[at];
+    let item = slot.item;
+    let waits = match item {
+        Item::Title(_) | Item::Picker => Timing::None,
+        Item::Fold(fold) => waits_in(s, usize::from(fold)),
+        _ => model::waits(s, item),
+    };
+    let word = match (item, waits) {
+        (Item::Fold(_), _) => String::new(),
+        (_, Timing::Pause) => tr("menu.badge.held"),
+        _ => tr("menu.badge.next"),
+    };
+    let focused = focus == Some(at);
+    Row {
+        at,
+        key: item.key(),
+        kind: slot.kind,
+        depth: slot.depth,
+        y: slot.y,
+        label: model::label(s, item),
+        path: if slot.kind == Kind::Found { placement::path(s, item) } else { String::new() },
+        flag: model::flag(s, item),
+        waits: (waits != Timing::None).then_some((waits, word)),
+        control: control(s, item, names, focused),
+        enabled: model::reason(s, item).is_none(),
+        focused,
+    }
+}
+
+fn when(timing: Timing) -> Option<Passage> {
+    let key = match timing {
+        Timing::None => return None,
+        Timing::Live => "menu.when.live",
+        Timing::Pause => "menu.when.pause",
+        Timing::Launch => "menu.when.launch",
+    };
+    Some(Passage::When(timing, tr(key)))
+}
+
+fn text(said: String) -> Option<Passage> {
+    (!said.is_empty()).then_some(Passage::Text(said))
+}
+
+fn help(s: &State, slot: Option<&Slot>) -> Help {
+    let m = &s.menu;
+    if m.zone == Zone::Rail && m.rail != Spot::Tab {
+        let (title, said) = match m.rail {
+            Spot::Restart => ("menu.restart", tr("menu.restart.help")),
+            _ => ("menu.quit", save_line()),
+        };
+        return Help { title: tr(title), passages: vec![Passage::Text(said)] };
+    }
+    let Some(slot) = slot else { return Help::default() };
+    let item = slot.item;
+    let mut passages: Vec<Passage> = m.note.clone().map(Passage::Locked).into_iter().collect();
+    let listed = m.list.as_ref().filter(|open| open.item == item);
+    if item == Item::Picker {
+        let picker = presets::picker(s);
+        let focused = listed.and_then(|open| picker.list.get(open.focus));
+        passages.extend(text(focused.unwrap_or(&picker.now).help.clone()));
+        passages.extend(measured(s).filter(|_| listed.is_none()));
+        return Help { title: focused.map_or_else(|| model::label(s, item), |one| one.name.clone()), passages };
+    }
+    let capturing = m.capture.is_some() || m.hotkey.is_some();
+    if capturing || m.pad_capture.is_some() {
+        if m.note.is_none() {
+            passages.extend(text(tr(if capturing { "menu.capture.help" } else { "menu.pad.help" })));
+        }
+        return Help { title: model::label(s, item), passages };
+    }
+    passages.extend(text(model::help(s, item)));
+    passages.extend(model::facts(s, item).into_iter().filter_map(text));
+    if let Some(open) = listed {
+        let own = usize::from(pick::own_rate(s, item).is_some());
+        let k = open.focus.checked_sub(own);
+        passages.extend(k.and_then(|k| model::choice_reason(s, item, k)).map(Passage::Locked));
+    }
+    let parts = model::parts(s, item);
+    passages.extend(parts.into_iter().map(|part| Passage::Pair { name: part.name, value: part.value, picked: part.picked }));
+    match model::reason(s, item) {
+        Some(why) => passages.push(Passage::Locked(why)),
+        None => {
+            passages.extend(when(match item {
+                Item::Fold(_) => Timing::None,
+                _ => model::timing(s, item),
+            }));
+            passages.extend(model::beyond(s, item).filter(|_| listed.is_none()).map(Passage::Note));
+        }
+    }
+    Help { title: model::label(s, item), passages }
+}
+
+fn list(s: &State, laid: &Laid) -> Option<List> {
+    let open = s.menu.list.as_ref()?;
+    let row = laid.position(open.item)?;
+    let (entries, picked) = if open.item == Item::Picker {
+        let picker = presets::picker(s);
+        let entries = picker.list.into_iter().map(|one| Entry { name: one.name, note: one.note, line: one.line, enabled: true });
+        (entries.collect(), picker.at)
+    } else {
+        let choices = model::choices(s, open.item)?;
+        let mut entries: Vec<Entry> = choices
+            .names
+            .into_iter()
+            .enumerate()
+            .map(|(k, name)| Entry {
+                name,
+                note: model::entry_note(s, open.item, k).unwrap_or_default(),
+                line: String::new(),
+                enabled: model::choice_reason(s, open.item, k).is_none(),
+            })
+            .collect();
+        let mut picked = choices.now;
+        if let Some(i) = pick::own_rate(s, open.item) {
+            let own = s.opts[i].title.map_or_else(String::new, |rate| choices::fps(&rate.to_string()));
+            entries.insert(0, Entry { name: tr("menu.rate.own"), note: own, line: String::new(), enabled: true });
+            picked = if model::wanted(s, i).is_none() { Some(0) } else { picked.map(|k| k + 1) };
+        }
+        (entries, picked)
+    };
+    Some(List { row, entries, picked, focus: open.focus, first: open.first })
+}
+
+fn hints(s: &State, slot: Option<&Slot>, names: &Names) -> Vec<Hint> {
+    let m = &s.menu;
+    let hint = |keys: &[&str], word: &str| Hint { keys: keys.iter().map(|&key| key.to_owned()).collect(), word: tr(word) };
+    let (up, down, left, right) = ("\u{2191}", "\u{2193}", "\u{2190}", "\u{2192}");
+    let pages: Vec<&str> = names.pages.iter().map(String::as_str).collect();
+    let (confirm, back) = (names.confirm.as_str(), names.back.as_str());
+    if m.capture.is_some() || m.hotkey.is_some() || m.pad_capture.is_some() {
+        let mut said = vec![hint(&[&tr("key.esc")], "menu.hint.cancel")];
+        if m.capture.as_ref().is_some_and(bindings::Capture::awaiting_swap) {
+            said.insert(0, hint(&[&tr("key.tab")], "menu.capture.swap"));
+        } else if m.capture.is_some() {
+            said.push(hint(&[&tr("key.delete")], "menu.hint.clear"));
+        }
+        return said;
+    }
+    if m.question.is_some() {
+        return vec![hint(&[left, right], "menu.hint.move"), hint(&[confirm], "menu.hint.choose"), hint(&[back], "menu.hint.cancel")];
+    }
+    if m.list.is_some() {
+        return vec![hint(&[up, down], "menu.hint.move"), hint(&[confirm], "menu.hint.choose"), hint(&[back], "back")];
+    }
+    let mut said = Vec::new();
+    match m.zone {
+        Zone::Rail if m.rail == Spot::Tab => {
+            said.push(hint(&[up, down], "menu.hint.pages"));
+            said.push(hint(&[confirm], "menu.hint.open"));
+            said.push(hint(&[back], "menu.hint.close"));
+        }
+        Zone::Rail => {
+            said.push(hint(&[confirm], "menu.hint.choose"));
+            said.push(hint(&[back], "menu.hint.close"));
+        }
+        Zone::Bar => {
+            said.push(hint(&[left, right], "menu.hint.move"));
+            said.push(hint(&[confirm], "menu.hint.choose"));
+            said.push(hint(&[back], "back"));
+        }
+        Zone::Page => {
+            let typing = m.search.as_ref().is_some_and(|search| search.keyboard.is_some());
+            if typing {
+                said.push(hint(&[confirm], "menu.hint.type"));
+                said.push(hint(&[&names.x], "menu.hint.erase"));
+                said.push(hint(&[back], "back"));
+                return said;
+            }
+            let item = slot.map(|slot| slot.item);
+            let kind = slot.map(|slot| slot.kind);
+            let bind = matches!(item, Some(Item::Bind(_)));
+            let waits = bind || matches!(item, Some(Item::PadButton(_) | Item::CycleKey | Item::Hotkey));
+            let valued = waits || item.is_some_and(|item| item == Item::Picker || model::choices(s, item).is_some());
+            if valued && !(waits && !bind) {
+                said.push(hint(&[left, right], if bind { "menu.hint.slot" } else { "menu.hint.change" }));
+            }
+            if kind.is_some() {
+                said.push(hint(&[confirm], match kind {
+                    Some(Kind::Fold { open: true }) => "menu.hint.close",
+                    Some(Kind::Fold { .. } | Kind::Found) => "menu.hint.open",
+                    _ if waits => "menu.hint.change",
+                    _ => "menu.hint.choose",
+                }));
+            }
+            said.push(hint(&[back], if nav::deeper(s, slot) { "back" } else { "menu.hint.close" }));
+            if valued && !matches!(kind, Some(Kind::Found)) && item != Some(Item::Picker) {
+                if m.pad || !bind {
+                    said.push(hint(&[if m.pad { &names.y } else { &names.x }], "menu.hint.default"));
+                }
+                if bind {
+                    said.push(hint(&[&names.x], "menu.hint.clear"));
+                }
+            }
+        }
+    }
+    if m.zone != Zone::Rail || m.rail != Spot::Tab {
+        said.push(hint(&pages, "menu.hint.pages"));
+    }
+    if m.pad && m.search.is_none() {
+        said.push(hint(&[&names.find], "search.title"));
+    }
+    said
+}
+
+fn readout() -> String {
+    let (output, render) = dlss::render_now();
+    match (render, output) {
+        ([0, _] | [_, 0], [0, _] | [_, 0]) => String::new(),
+        ([0, _] | [_, 0], output) => size_words(output),
+        (render, output) if render == output => size_words(output),
+        (render, output) => format!("{} \u{2192} {}", size_words(render), size_words(output)),
+    }
+}
+
+pub(super) fn sheet(s: &State) -> Sheet {
+    let m = &s.menu;
+    let names = names(m.pad);
+    let laid = nav::laid(s);
+    let at = nav::position(s, &laid);
+    let focus = at.filter(|_| m.zone == Zone::Page);
+    let slot = at.map(|at| &laid.slots[at]);
+    let bar = changes::bar(s, names.changes.clone());
+    let table = placement::table();
+    let waits: Vec<Timing> = (0..table.groups.len()).map(|group| waits_in(s, group)).collect();
+    let tabs = table
+        .pages
+        .iter()
+        .enumerate()
+        .map(|(page, label)| Tab {
+            label: tr(label),
+            waits: model::timing::latest(table.groups.iter().zip(&waits).filter(|(group, _)| group.page == page).map(|(_, &w)| w)),
+        })
+        .collect();
+    let view = view_height(bar.is_some());
+    let listed = m.list.as_ref().and_then(|open| laid.position(open.item));
+    let near = |slot: &Slot| slot.bottom() > m.scroll - AROUND && slot.y < m.scroll + view + AROUND;
+    let rows = (0..laid.slots.len())
+        .filter(|&row_at| near(&laid.slots[row_at]) || Some(row_at) == focus || Some(row_at) == listed)
+        .map(|row_at| row(s, &laid, row_at, focus, &names))
+        .collect();
+    let quitting = m.question == Some(Question::Quit);
+    let searching = m.search.as_ref();
+    Sheet {
+        opening: m.opening,
+        view: m.view,
+        tabs,
+        page: if searching.is_some() { usize::MAX } else { m.page },
+        rail: match m.zone {
+            _ if quitting => Some(Spot::Answer(m.button == 0)),
+            Zone::Rail => Some(m.rail),
+            _ => None,
+        },
+        foot: Foot {
+            quit: tr("menu.quit"),
+            restart: m.by_quit.then(|| tr("menu.restart")),
+            question: quitting.then(|| ["menu.quit.question", "menu.quit.now", "menu.quit.stay"].map(tr)),
+        },
+        title: if searching.is_some() { tr("search.title") } else { tr(table.pages[m.page]) },
+        readout: if searching.is_none() && m.page == GRAPHICS { readout() } else { String::new() },
+        rows,
+        wells: laid.wells.clone(),
+        length: laid.length,
+        scroll: m.scroll,
+        help: if quitting { Help { title: tr("menu.quit"), passages: vec![Passage::Text(save_line())] } } else { help(s, slot) },
+        search: Search {
+            open: searching.is_some(),
+            typing: searching.is_some_and(|search| !search.pad || search.keyboard.is_some()),
+            query: searching.map_or_else(String::new, |search| search.query.clone()),
+            label: tr("search.title"),
+            key: if m.pad { String::new() } else { names.find.clone() },
+            nothing: if searching.is_some_and(|search| !search.query.trim().is_empty()) { tr("search.none") } else { String::new() },
+            keyboard: searching
+                .and_then(|search| search.keyboard)
+                .map(|k| (search::KEYS.iter().map(|&key| key.to_owned()).collect(), k)),
+        },
+        hints: hints(s, slot, &names),
+        bar,
+        list: list(s, &laid),
+    }
+}
+
+pub(super) fn on_quick(s: &State) -> bool {
+    s.menu.page == QUICK && s.menu.search.is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_with_its_unit_is_a_figure_and_a_name_is_not() {
+        for figure in ["60 fps", "77%", "\u{d7}2", "2560 \u{d7} 1440", "1.5\u{d7}", "8 GiB", "\u{2212}0.5"] {
+            assert!(figures(figure), "{figure}");
+        }
+        for name in ["High", "DLSS 4", "1 level down", "Quality", "NIS 4"] {
+            assert!(!figures(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_hints_name_the_keys_of_the_device_in_use() {
+        assert_eq!(names(false).find, "Ctrl+F");
+        assert_ne!(names(true).confirm, names(false).confirm);
+    }
+}

@@ -65,20 +65,6 @@ pub(super) fn pane(out: &mut DrawList, start: usize, r: Rect, radius: f32, s: f3
     out.verts.splice(start..start, back.verts);
 }
 
-pub(super) fn eyebrow_width(font: &Font, text: &str) -> f32 {
-    font.measure(Style::Mono, &text.to_uppercase(), eyebrow_tracking(font))
-}
-
-pub(super) fn eyebrow(out: &mut DrawList, font: &Font, x: f32, mid: f32, text: &str, color: Rgba) -> f32 {
-    let face = font.face(Style::Mono);
-    out.text(font, Style::Mono, x, mid + face.cap / 2.0, &text.to_uppercase(), color, eyebrow_tracking(font))
-}
-
-fn eyebrow_tracking(font: &Font) -> f32 {
-    use tokens::r#type::eyebrow::{SIZE, TRACKING};
-    TRACKING * SIZE * font.scale
-}
-
 fn symbol_size(font: &Font) -> f32 {
     (font.face(Style::Caps).cap * 1.7).round()
 }
@@ -101,57 +87,10 @@ pub(super) fn letters(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f
     out.text(font, Style::Caps, pen, base, &key[from..], color, 0.0);
 }
 
-pub(super) fn key_width(font: &Font, key: &str, s: f32) -> f32 {
-    (letters_width(font, key) + 14.0 * s).round().max((20.0 * s).round())
-}
-
-pub(super) fn key(out: &mut DrawList, font: &Font, key: &str, x: f32, mid: f32, s: f32, color: Rgba) -> Rect {
-    let p = pal();
-    let h = (20.0 * s).round();
-    let w = key_width(font, key, s);
-    let r = Rect::new(x.round(), (mid - h / 2.0).round(), w, h);
-    out.piece(r, radius::TINY * s, s, [ink(p.ink, 0.10), ink(p.ink, 0.04)], 0.0, 0.0, 0);
-    out.outline(r, radius::TINY * s, s.max(1.0).round(), ink(p.edge_strong, 1.0));
-    letters(out, font, key, r.x + (w - letters_width(font, key)) / 2.0, mid, color);
-    r
-}
-
-fn dot_size(s: f32) -> (f32, f32) {
-    use tokens::badge::{DOT, tag};
-    ((DOT * s).round(), (tag::GAP * s).round())
-}
-
-pub(super) fn tag(out: &mut DrawList, font: &Font, word: &str, x: f32, mid: f32, s: f32, dot: Option<Tone>, text: Tone) -> Rect {
-    let (d, gap) = dot_size(s);
-    let face = font.face(Style::Small);
-    let mut at = x.round();
-    if let Some(tone) = dot {
-        out.round(Rect::new(at, (mid - d / 2.0).round(), d, d), radius::BAR * s, ink(tone, 1.0));
-        at += d + gap;
-    }
-    let end = out.text(font, Style::Small, at, (mid + face.cap / 2.0).round(), word, ink(text, 1.0), 0.0);
-    let h = face.ascent + face.descent;
-    Rect::new(x.round(), (mid - h / 2.0).round(), (end - x.round()).ceil(), h.ceil())
-}
-
-pub(super) fn select(out: &mut DrawList, r: Rect, radius: f32, s: f32, active: bool) {
-    let p = pal();
-    out.round(r, radius, ink(p.nav_on, 1.0));
-    out.outline(r, radius, s.max(1.0).round(), ink(p.nav_edge, 1.0));
-    if active {
-        let (w, h) = ((3.0 * s).round().max(2.0), (r.h * 0.43).round());
-        let bar = Rect::new(r.x.round(), (r.y + (r.h - h) / 2.0).round(), w, h);
-        if !super::design::light() {
-            out.glow([bar.x + w / 2.0, bar.y + h / 2.0], [5.0 * w, 0.5 * h + 6.0 * s], ink(p.accent, 0.22));
-        }
-        out.round(bar, radius::bar(w), ink(p.accent_line, 1.0));
-    }
-}
-
 pub(super) fn primary(out: &mut DrawList, r: Rect, s: f32) {
     let p = pal();
     let radius = radius::CONTROL * s;
-    out.piece(r, radius, s, [ink(p.accent_hover, 1.0), ink(p.accent, 1.0)], 0.5, 0.25, 0);
+    out.piece(r, radius, s, [ink(p.accent_hover, 1.0), ink(p.accent, 1.0)], 0.5, 0.25);
     if super::design::light() {
         out.outline(r, radius, s.max(1.0).round(), ink(p.accent_line, 0.34));
     }

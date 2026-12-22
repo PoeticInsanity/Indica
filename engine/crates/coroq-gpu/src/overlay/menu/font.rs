@@ -36,6 +36,41 @@ pub(crate) enum Style {
     Label = 21,
     Fine = 22,
     Step = 23,
+    Page = 24,
+    Nav = 25,
+    Head = 26,
+    Text = 27,
+    Note = 28,
+    Word = 29,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Set {
+    #[default]
+    Panel,
+    Menu,
+}
+
+const MENU: [Style; 9] = [
+    Style::Caps,
+    Style::Strong,
+    Style::Title,
+    Style::Value,
+    Style::Row,
+    Style::Count,
+    Style::Detail,
+    Style::Label,
+    Style::Step,
+];
+
+impl Set {
+    fn holds(self, style: usize) -> bool {
+        let own = (Style::Page as usize..=Style::Word as usize).contains(&style);
+        match self {
+            Set::Panel => !own,
+            Set::Menu => own || MENU.iter().any(|&s| s as usize == style),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +81,7 @@ enum Family {
     Logo,
 }
 
-const STYLES: [(f32, i32, Family); 24] = [
+const STYLES: [(f32, i32, Family); 30] = [
     (size::CAPTION, 500, Family::Text),
     (size::TAG, 500, Family::Mono),
     (size::DETAIL, 500, Family::Text),
@@ -71,6 +106,12 @@ const STYLES: [(f32, i32, Family); 24] = [
     (size::SMALL, 400, Family::Text),
     (size::LABEL, 400, Family::Text),
     (13.5, 500, Family::Text),
+    (size::PAGE_TITLE, 700, Family::Title),
+    (15.0, 500, Family::Text),
+    (15.0, 600, Family::Text),
+    (14.5, 400, Family::Text),
+    (size::DETAIL, 400, Family::Text),
+    (22.0, 800, Family::Logo),
 ];
 
 use crate::overlay::design::tokens::size;
@@ -79,14 +120,14 @@ const WORD_SPACE: f32 = 0.27;
 
 const COLOUR_WIDTH: u32 = 512;
 
-const MARKS: [f32; 4] = [14.0, 20.0, 56.0, 17.0];
+const MARKS: [f32; 4] = [14.0, 28.0, 56.0, 17.0];
 
 const COPPER_FROM: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mark {
     Small = 0,
-    Header = 1,
+    Rail = 1,
     Large = 2,
     Corner = 3,
 }
@@ -312,7 +353,7 @@ fn wanted(style: usize, slot: usize) -> bool {
     if among(&[Style::Value, Style::Row, Style::Count, Style::Detail]) {
         return slot < SLOTS;
     }
-    let figures_only = among(&[Style::Pixel, Style::Big, Style::Figure, Style::Logo, Style::Brand]);
+    let figures_only = among(&[Style::Pixel, Style::Big, Style::Figure, Style::Logo, Style::Brand, Style::Word]);
     !figures_only || slot < 95 || (slot < SLOTS && matches!(char_of(slot), '\u{2013}' | '\u{2014}'))
 }
 
@@ -352,7 +393,7 @@ fn system_fonts() -> windows::core::Result<(IDWriteFactory, IDWriteFontCollectio
     }
 }
 
-pub(crate) fn build(scale: f32, script: Script) -> windows::core::Result<Font> {
+pub(crate) fn build(scale: f32, script: Script, set: Set) -> windows::core::Result<Font> {
     let scale = scale.clamp(0.5, 4.0);
     let (factory, collection) = system_fonts()?;
     let (extra, chinese) = if script == Script::Chinese {
@@ -381,6 +422,10 @@ pub(crate) fn build(scale: f32, script: Script) -> windows::core::Result<Font> {
     let mut bitmaps = Vec::new();
     let mut faces = Vec::new();
     for (style, &(size, weight, kind)) in STYLES.iter().enumerate() {
+        if !set.holds(style) {
+            faces.push(Face { ascent: 0.0, descent: 0.0, cap: 0.0, glyphs: vec![None; SLOTS + extra.len()], extra });
+            continue;
+        }
         let px = (size * scale * 2.0).round() / 2.0;
         let file = match kind {
             Family::Text => File::text(weight),

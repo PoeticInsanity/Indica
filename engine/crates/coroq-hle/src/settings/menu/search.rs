@@ -1,47 +1,147 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use coroq_gpu::overlay::menu::{KEY_COLUMNS, KEY_DONE, KEY_ERASE, KEY_SPACE};
+
 use super::super::{State, lang, locale};
-use super::model::{self, Item, TABS};
+use super::model::{self, Item};
+use super::{CLEAR, CONFIRM, DOWN, LEFT, RIGHT, UP, Zone, placement};
 
 pub(super) const KEYS: [&str; 35] = [
     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S",
-    "T", "U", "V", "W", "X", "Y", "Z", "\u{c9}", "\u{c8}", "\u{c0}", "\u{c7}", "'", "-", SPACE,
-    ERASE, DONE,
+    "T", "U", "V", "W", "X", "Y", "Z", "\u{c9}", "\u{c8}", "\u{c0}", "\u{c7}", "'", "-", KEY_SPACE,
+    KEY_ERASE, KEY_DONE,
 ];
-pub(super) const COLUMNS: usize = 7;
-pub(super) const SPACE: &str = coroq_gpu::overlay::menu::KEY_SPACE;
-pub(super) const ERASE: &str = coroq_gpu::overlay::menu::KEY_ERASE;
-pub(super) const DONE: &str = coroq_gpu::overlay::menu::KEY_DONE;
-pub(super) const LONGEST: usize = 40;
+const LONGEST: usize = 40;
 
+#[derive(Default)]
 pub(in crate::settings) struct Search {
     pub query: String,
     pub rows: Vec<Item>,
-    pub from: usize,
     pub keyboard: Option<usize>,
     pub pad: bool,
 }
 
-impl Search {
-    pub(super) fn new(from: usize, pad: bool) -> Self {
-        Search { query: String::new(), rows: Vec::new(), from, keyboard: pad.then_some(0), pad }
+pub(super) fn open(s: &mut State, pad: bool) {
+    match s.menu.search.as_mut() {
+        Some(search) => {
+            search.keyboard = (pad && search.keyboard.is_none()).then_some(0);
+            search.pad = pad;
+        }
+        None => {
+            s.menu.search = Some(Search { keyboard: pad.then_some(0), pad, ..Search::default() });
+            super::turn(s);
+        }
     }
+    s.menu.list = None;
+    s.menu.question = None;
+    s.menu.zone = Zone::Page;
+}
 
-    pub(super) fn pages(&self) -> Vec<usize> {
-        self.rows.iter().filter_map(|item| if let Item::Heading(page) = item { Some(*page) } else { None }).collect()
+pub(super) fn leave(s: &mut State) {
+    if s.menu.search.take().is_some() {
+        super::turn(s);
+        s.menu.zone = Zone::Page;
     }
+}
 
-    pub(super) fn page_of(&self, at: usize) -> Option<usize> {
-        self.rows.get(..=at.min(self.rows.len().saturating_sub(1)))?.iter().rev().find_map(|item| match item {
-            Item::Heading(page) => Some(*page),
-            _ => None,
-        })
+fn changed(s: &mut State, change: impl FnOnce(&mut String)) {
+    let Some(search) = s.menu.search.as_mut() else { return };
+    let before = search.query.clone();
+    change(&mut search.query);
+    if search.query == before {
+        return;
     }
+    let rows = find(s, &s.menu.search.as_ref().map_or_else(String::new, |search| search.query.clone()));
+    if let Some(search) = s.menu.search.as_mut() {
+        search.rows = rows;
+    }
+    s.menu.focus = None;
+    s.menu.scroll = 0.;
+}
 
-    pub(super) fn found(&self) -> usize {
-        self.rows.iter().filter(|item| !matches!(item, Item::Heading(_))).count()
+fn put(query: &mut String, c: char) {
+    if query.chars().count() < LONGEST && !(c == ' ' && query.is_empty()) {
+        query.push(c);
     }
+}
+
+pub(super) fn type_keys(s: &mut State, fresh: &[u8], shift: bool) -> bool {
+    if s.menu.search.is_none() {
+        return false;
+    }
+    let mut taken = false;
+    for &vk in fresh {
+        if vk == 0x08 {
+            changed(s, |query| {
+                query.pop();
+            });
+            taken = true;
+        } else if let Some(c) = typed(vk, shift) {
+            changed(s, |query| put(query, c));
+            taken = true;
+        }
+    }
+    if let Some(search) = s.menu.search.as_mut().filter(|_| taken) {
+        search.pad = false;
+        search.keyboard = None;
+    }
+    taken
+}
+
+pub(super) fn press(s: &mut State, k: usize) {
+    let Some(&key) = KEYS.get(k) else { return };
+    if let Some(search) = s.menu.search.as_mut() {
+        search.keyboard = Some(k);
+    }
+    match key {
+        KEY_DONE => {
+            if let Some(search) = s.menu.search.as_mut() {
+                search.keyboard = None;
+            }
+        }
+        KEY_ERASE => changed(s, |query| {
+            query.pop();
+        }),
+        key => changed(s, |query| key.chars().flat_map(char::to_lowercase).for_each(|c| put(query, c))),
+    }
+}
+
+pub(super) fn keyboard(s: &mut State, act: u32) -> bool {
+    let Some(at) = s.menu.search.as_ref().and_then(|search| search.keyboard) else { return false };
+    if act & CONFIRM != 0 {
+        press(s, at);
+        return true;
+    }
+    if act & CLEAR != 0 {
+        changed(s, |query| {
+            query.pop();
+        });
+        return true;
+    }
+    if act & (UP | DOWN | LEFT | RIGHT) == 0 {
+        return false;
+    }
+    let to = moved(at, act);
+    if let Some(search) = s.menu.search.as_mut() {
+        search.keyboard = Some(to);
+    }
+    true
+}
+
+fn moved(at: usize, act: u32) -> usize {
+    let (row, column) = (at / KEY_COLUMNS, at % KEY_COLUMNS);
+    let rows = KEYS.len().div_ceil(KEY_COLUMNS);
+    let (row, column) = if act & UP != 0 {
+        (row.checked_sub(1).unwrap_or(rows - 1), column)
+    } else if act & DOWN != 0 {
+        ((row + 1) % rows, column)
+    } else if act & LEFT != 0 {
+        (row, column.checked_sub(1).unwrap_or(KEY_COLUMNS - 1))
+    } else {
+        (row, (column + 1) % KEY_COLUMNS)
+    };
+    (row * KEY_COLUMNS + column).min(KEYS.len() - 1)
 }
 
 pub(super) fn fold(text: &str) -> String {
@@ -77,49 +177,44 @@ pub(super) fn matches(query: &str, texts: &[String]) -> bool {
     words.all(|word| texts.iter().any(|text| text.split_whitespace().any(|w| w.starts_with(word))))
 }
 
-fn texts(s: &State, item: Item) -> Vec<String> {
-    let mut out = Vec::new();
+fn texts(s: &State, item: Item) -> (Vec<String>, Vec<String>) {
+    let (mut labels, mut others) = (Vec::new(), Vec::new());
     let player = lang::current();
-    for spoken in [player, lang::Lang::En] {
-        if spoken == lang::Lang::En && player == lang::Lang::En && !out.is_empty() {
-            break;
-        }
+    let spoken: &[lang::Lang] = if player == lang::Lang::En { &[player] } else { &[player, lang::Lang::En] };
+    for &spoken in spoken {
         lang::speaking(spoken, || {
-            let (detail, keys) = model::asked(|| super::detail(s, item));
-            out.push(detail.line.label);
-            out.push(detail.help);
+            let (label, keys) = model::asked(|| {
+                let label = model::label(s, item);
+                others.push(model::help(s, item));
+                label
+            });
+            labels.push(label);
+            others.push(placement::path(s, item));
             let own = if let Item::Setting(i) = item { Some(s.opts[i].def.key.to_owned()) } else { None };
             for key in own.into_iter().chain(keys) {
-                if let Some(words) = locale::get(spoken, &format!("search.{key}")).filter(|w| !w.is_empty()) {
-                    out.push(words.to_owned());
-                }
+                let words = locale::get(spoken, &format!("search.{key}")).filter(|words| !words.is_empty());
+                others.extend(words.map(str::to_owned));
             }
         });
     }
-    out
+    (labels, others)
 }
 
 pub(super) fn find(s: &State, query: &str) -> Vec<Item> {
-    let mut rows = Vec::new();
     if fold(query).split_whitespace().next().is_none() {
-        return rows;
+        return Vec::new();
     }
-    for page in 0..TABS.len() {
-        let mut rows_of_page = super::items(s, page);
-        if page == 3 && s.menu.by_quit && !rows_of_page.contains(&Item::Restart) {
-            rows_of_page.push(Item::Restart);
-        }
-        let found: Vec<Item> = rows_of_page
-            .into_iter()
-            .filter(|item| !matches!(item, Item::Missing(_) | Item::Unavailable(_) | Item::Kicker(_) | Item::Apply))
-            .filter(|&item| matches(query, &texts(s, item)))
-            .collect();
-        if !found.is_empty() {
-            rows.push(Item::Heading(page));
-            rows.extend(found);
+    let (mut first, mut then) = (Vec::new(), Vec::new());
+    for item in placement::everywhere(s) {
+        let (labels, others) = texts(s, item);
+        if matches(query, &labels) {
+            first.push(item);
+        } else if matches(query, &[labels, others].concat()) {
+            then.push(item);
         }
     }
-    rows
+    first.extend(then);
+    first
 }
 
 pub(super) fn typed(vk: u8, shift: bool) -> Option<char> {
@@ -157,4 +252,35 @@ pub(super) fn typed(vk: u8, shift: bool) -> Option<char> {
         _ => return None,
     };
     Some(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_word_asked_starts_a_word_of_the_row() {
+        let texts = ["Ombres douces".to_owned(), "\u{c9}clairage".to_owned()];
+        assert!(matches("omb", &texts));
+        assert!(matches("ombre eclair", &texts));
+        assert!(!matches("mbres", &texts));
+        assert!(!matches("  ", &texts));
+    }
+
+    #[test]
+    fn the_keyboard_on_screen_wraps_at_its_edges() {
+        assert_eq!(moved(0, LEFT), KEY_COLUMNS - 1);
+        assert_eq!(moved(KEY_COLUMNS - 1, RIGHT), 0);
+        assert_eq!(moved(3, UP), KEYS.len() - KEY_COLUMNS + 3);
+        assert_eq!(moved(KEYS.len() - 1, DOWN), KEY_COLUMNS - 1);
+    }
+
+    #[test]
+    fn a_query_does_not_start_with_a_space_nor_run_on() {
+        let mut query = String::new();
+        put(&mut query, ' ');
+        assert!(query.is_empty());
+        (0..60).for_each(|_| put(&mut query, 'a'));
+        assert_eq!(query.len(), LONGEST);
+    }
 }

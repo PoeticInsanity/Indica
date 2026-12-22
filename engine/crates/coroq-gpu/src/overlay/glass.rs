@@ -144,10 +144,8 @@ pub(crate) struct Look {
     pub near_tone: Tone,
     pub far: [f32; 3],
     pub far_tone: Tone,
-    pub hollow: Tone,
     pub opaque: u32,
     pub scrim: u32,
-    pub thumb: u32,
 }
 
 const fn packed(t: Tone) -> u32 {
@@ -157,7 +155,7 @@ const fn packed(t: Tone) -> u32 {
 const RIM_OPACITY: f32 = 0.85;
 
 macro_rules! look_of {
-    ($m:ident, $thumb:expr) => {{
+    ($m:ident) => {{
         use tokens::glass::$m as g;
         Look {
             saturate: g::SATURATE,
@@ -175,16 +173,14 @@ macro_rules! look_of {
             near_tone: g::shadow::near::COLOR,
             far: [g::shadow::far::Y, g::shadow::far::BLUR, g::shadow::far::SPREAD],
             far_tone: g::shadow::far::COLOR,
-            hollow: tokens::color::$m::HOLLOW,
             opaque: packed(g::OPAQUE),
             scrim: packed(tokens::color::$m::SCRIM),
-            thumb: packed($thumb),
         }
     }};
 }
 
-const DARK: Look = look_of!(dark, tokens::color::dark::THUMB);
-const LIGHT: Look = look_of!(light, tokens::color::light::THUMB);
+const DARK: Look = look_of!(dark);
+const LIGHT: Look = look_of!(light);
 
 pub(crate) fn look() -> &'static Look {
     if design::light() { &LIGHT } else { &DARK }

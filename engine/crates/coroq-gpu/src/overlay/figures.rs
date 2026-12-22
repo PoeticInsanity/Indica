@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn a_hero_keeps_its_width_while_its_digit_count_is_the_same() {
         for scale in [1.0, 1.25, 1.5, 2.0] {
-            let font = font::build(scale, Script::Latin).unwrap();
+            let font = font::build(scale, Script::Latin, font::Set::Panel).unwrap();
             for style in HEROES {
                 for (one, other) in [("111", "888"), ("47", "70"), ("9", "1"), ("1000", "1717")] {
                     assert_eq!(hero_width(&font, style, one), hero_width(&font, style, other), "{style:?} at {scale}");
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_digit_stands_at_the_same_place_whatever_its_neighbours() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let last = |number: &str| {
             let mut out = DrawList::new();
             hero(&mut out, &font, Style::Hero, 0.0, 62.0, number, Rgba::hex(0xffffff, 1.0));
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_sentence_is_cut_only_when_its_lines_are_used_up() {
-        let font = font::build(1.0, Script::Latin).unwrap();
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
         let text = "Video memory is almost full. Lower Texture detail.";
         let two = note_lines(&font, text, 216.0, 3);
         assert_eq!(two.len(), 2);

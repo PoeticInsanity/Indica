@@ -132,6 +132,10 @@ impl<V> Default for Shared<V> {
 }
 
 impl<V: Clone + PartialEq> Shared<V> {
+    pub fn known(&self) -> Option<&Flat<V>> {
+        self.known.as_ref()
+    }
+
     pub fn started(&mut self, now: Instant, stamp: Option<SystemTime>, read: Option<Flat<V>>) {
         self.watch.noted(now, stamp);
         self.known = read;

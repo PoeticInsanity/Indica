@@ -1,0 +1,869 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use coroq_game::settings::PLAYER_OPTIONS;
+use coroq_gpu::overlay::adapter;
+use coroq_gpu::presentation::framegen::offer::Tier;
+use coroq_gpu::presentation::upscale::dlss;
+use serde_json::{Map, Value, json};
+
+use super::super::{Pick, State, editor, graphics, graphics_live};
+use super::model::{self, Item, card, choices, tell, tr};
+use super::pick::{self, put_field};
+use super::placement::{self, contract, words};
+
+type Fields = graphics_live::Flat<Value>;
+
+const LEFT: [&str; 8] =
+    ["format", "version", "updated_by", "updated_at", "language", "console_request", "recommended", "preset"];
+const ELSEWHERE: [&str; 13] = [
+    "vram_limit_mb",
+    "display.monitor",
+    "display.hdr",
+    "display.hdr_peak",
+    "display.hdr_paper_white",
+    "display.hdr_black",
+    "display.refresh",
+    "audio.device",
+    "audio.device_name",
+    "title_settings.gamma",
+    "title_settings.hdr_peak_brightness",
+    "title_settings.hdr_black_level",
+    "title_settings.hdr_brightness",
+];
+const RECORD: &str = "preset";
+const FORMAT: &str = "coroq-preset";
+const MOST_NAME: usize = 40;
+const MOST_FILES: usize = 50;
+const MOST_BYTES: u64 = 64 * 1024;
+const LOOK_AGAIN: Duration = Duration::from_secs(2);
+
+fn rules() -> &'static Value {
+    &contract()["presets"]
+}
+
+pub(super) struct Machine {
+    pub card: Option<Tier>,
+    pub name: String,
+    pub gib: f64,
+    pub lines: u32,
+    pub generates: bool,
+    pub traces: bool,
+    pub xess: bool,
+    pub console: &'static str,
+    pub latency: Option<String>,
+    pub recommended: Map<String, Value>,
+}
+
+fn machine(s: &State, now: &Fields) -> Machine {
+    use coroq_gpu::device::console::{self, Console};
+    use coroq_gpu::raytracing::structures::{Standing, standing};
+    let (name, mib) = adapter::card().unwrap_or_default();
+    let latency = model::option(s, "reflex").map(|i| Item::Setting(i)).filter(|&item| model::visible(s, item));
+    Machine {
+        card: card::tier(),
+        name,
+        gib: mib as f64 / 1024.,
+        lines: dlss::output_size()[1],
+        generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
+        traces: !matches!(standing(), Standing::BelowTier11(_)),
+        xess: dlss::not_offered(3).is_none(),
+        console: if console::current() == Console::SeriesS { "series-s" } else { "series-x" },
+        latency: latency.map(|item| model::label(s, item)),
+        recommended: now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default(),
+    }
+}
+
+impl Machine {
+    fn rtx(&self) -> bool {
+        matches!(self.card, Some(Tier::Rtx20 | Tier::Rtx30 | Tier::Rtx40 | Tier::Rtx50))
+    }
+
+    fn upscaler(&self) -> &'static str {
+        match self.card {
+            _ if self.rtx() => "dlss",
+            Some(Tier::Intel) if self.xess => "xess",
+            _ => "fsr",
+        }
+    }
+
+    fn value(&self, path: &str, now: &Fields) -> Option<Value> {
+        let recommended = self.recommended.get(path).filter(|v| !v.is_null()).cloned();
+        Some(match path {
+            "upscaler" => json!(self.upscaler()),
+            "dlss_mode" => recommended.unwrap_or_else(|| json!(if self.lines <= 1440 { "quality" } else { "performance" })),
+            "frame_generation" => recommended.unwrap_or_else(|| json!("off")),
+            "frame_generator" => {
+                let turned_off = now.get("dlss_fg_rtx2030") == Some(&Value::Bool(false));
+                let older = matches!(self.card, Some(Tier::Rtx20 | Tier::Rtx30));
+                if older && turned_off { json!("fsr") } else { Value::Null }
+            }
+            "reflex" => recommended.unwrap_or_else(|| json!("on")),
+            "ray_tracing_mode" if !self.traces => return None,
+            "ray_tracing_mode" => recommended.unwrap_or_else(|| json!("dxr")),
+            "texture_detail" => {
+                let by_memory = if self.gib >= 12. { 0 } else if self.gib >= 8. { 1 } else { 2 };
+                recommended.unwrap_or_else(|| json!(by_memory))
+            }
+            _ => Value::Null,
+        })
+    }
+
+    fn meets(&self, when: &Value) -> bool {
+        when.as_object().into_iter().flatten().all(|(rule, v)| match rule.as_str() {
+            "output_lines_up_to" => v.as_u64().is_some_and(|most| u64::from(self.lines) <= most),
+            "card_gib_under" => v.as_f64().is_some_and(|least| self.gib < least),
+            "card_gib_over" => v.as_f64().is_some_and(|most| self.gib > most),
+            "generates" => v.as_bool() == Some(self.generates),
+            _ => false,
+        })
+    }
+
+    fn has(&self, needs: &Value) -> bool {
+        let named = |key: &str| needs[key].as_str().is_some_and(|word| self.name.contains(word));
+        (needs["card"].is_null() || named("card")) && !named("not") && needs["gib_from"].as_f64().is_none_or(|least| self.gib >= least)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Built(&'static Value);
+
+impl Built {
+    fn all() -> impl Iterator<Item = Built> {
+        rules()["list"].as_array().into_iter().flatten().map(Built)
+    }
+
+    fn id(self) -> &'static str {
+        self.0["preset"].as_str().unwrap_or_default()
+    }
+
+    fn text(self, key: &str) -> Option<&'static str> {
+        self.0[key].as_str()
+    }
+
+    fn offered(self, pc: &Machine) -> bool {
+        let shown = self.text("switch").is_none_or(|name| std::env::var(name).as_deref().map(str::trim) != Ok("0"));
+        shown && self.text("console").is_none_or(|console| console == pc.console) && pc.has(&self.0["needs"])
+    }
+
+    fn settings(self, pc: &Machine) -> Fields {
+        let mut fields = self
+            .text("from")
+            .and_then(|id| Built::all().find(|built| built.id() == id))
+            .map_or_else(Fields::new, |base| base.settings(pc));
+        fields.extend(flat(&self.0["settings"]));
+        for case in self.0["cases"].as_array().into_iter().flatten().filter(|case| pc.meets(&case["when"])) {
+            fields.extend(flat(&case["settings"]));
+        }
+        fields
+    }
+}
+
+fn flat(settings: &Value) -> Fields {
+    settings.as_object().map(editor::flat).unwrap_or_default()
+}
+
+fn nested<'a>(fields: impl Iterator<Item = (&'a String, &'a Value)>) -> Map<String, Value> {
+    let mut out = Map::new();
+    for (path, value) in fields {
+        let _ = put_field(&mut out, path, Some(value.clone()));
+    }
+    out
+}
+
+fn paths(row: &str) -> Vec<String> {
+    let mut paths: Vec<String> = contract()["menu"]["beside"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, beside)| beside.as_str() == Some(row))
+        .map(|(key, _)| key.clone())
+        .collect();
+    if PLAYER_OPTIONS.iter().any(|o| o.key == row && o.target.writes_guest_block()) {
+        paths.push(format!("title_settings.{row}"));
+    } else if contract()["keys"].get(row).is_some() {
+        paths.push(row.to_owned());
+    }
+    paths
+}
+
+fn row_of(path: &str) -> String {
+    let key = path.strip_prefix("title_settings.").unwrap_or(path);
+    contract()["menu"]["beside"][key].as_str().unwrap_or(key).to_owned()
+}
+
+fn scope<'a>(named: impl Iterator<Item = &'a String>, own: bool) -> Vec<Vec<String>> {
+    let rules = rules();
+    let groups: Vec<&str> = words(&rules["groups"]).collect();
+    let outside: Vec<&str> = words(&rules["outside"]).collect();
+    let mut rows: Vec<String> = placement::table()
+        .groups
+        .iter()
+        .filter(|group| groups.contains(&group.name))
+        .flat_map(|group| group.rows.iter().copied())
+        .filter(|row| !outside.contains(row))
+        .map(str::to_owned)
+        .collect();
+    if own {
+        rows.extend(words(&rules["own"]).map(str::to_owned));
+    }
+    for row in named.map(|path| row_of(path)) {
+        if !rows.contains(&row) {
+            rows.push(row);
+        }
+    }
+    rows.iter().map(|row| paths(row)).filter(|paths| !paths.is_empty()).collect()
+}
+
+fn effective(fields: &Fields, path: &str, pc: &Machine) -> Value {
+    let key = &contract()["keys"][path];
+    let usual = || if path.starts_with("title_settings.") { json!("default") } else { key["default"].clone() };
+    let value = match fields.get(path) {
+        None => key.get("absent").cloned().unwrap_or_else(usual),
+        Some(Value::Null) => usual(),
+        Some(value) => value.clone(),
+    };
+    match (path, value) {
+        ("upscaler", Value::String(word)) if word == "auto" => json!(pc.upscaler()),
+        ("render_scale", _) if fields.get("dlss_mode").and_then(Value::as_str) != Some("custom") => Value::Null,
+        (_, value) => value.as_f64().map_or(value, |n| json!(n)),
+    }
+}
+
+fn counted(path: &str) -> bool {
+    let key = &contract()["keys"][path];
+    key["effect"].as_str() != Some("kept") && key.get("companion").is_none()
+}
+
+fn differences(rows: &[Vec<String>], one: &Fields, other: &Fields, pc: &Machine) -> usize {
+    let differs = |path: &String| counted(path) && effective(one, path, pc) != effective(other, path, pc);
+    rows.iter().filter(|paths| paths.iter().any(differs)).count()
+}
+
+fn rank(path: &str, fields: &Fields, pc: &Machine) -> Option<f64> {
+    let value = effective(fields, path, pc);
+    match path {
+        "dlss_mode" => Some(match value.as_str()? {
+            "ultra_performance" => 33.,
+            "performance" => 50.,
+            "balanced" => 58.,
+            "quality" => 67.,
+            "dlaa" => 100.,
+            _ => effective(fields, "render_scale", pc).as_f64()?,
+        }),
+        "texture_detail" => value.as_f64().map(|levels| -levels),
+        _ if value.is_number() => value.as_f64(),
+        _ => {
+            let option = PLAYER_OPTIONS.iter().find(|o| path.strip_prefix("title_settings.") == Some(o.key))?;
+            option.choices.iter().position(|c| Some(c.text) == value.as_str()).map(|at| at as f64)
+        }
+    }
+}
+
+fn overlaid(now: &Fields, written: &Fields) -> Fields {
+    let mut after = now.clone();
+    for (path, value) in written {
+        if value.is_null() {
+            after.remove(path);
+        } else {
+            after.insert(path.clone(), value.clone());
+        }
+    }
+    after
+}
+
+fn block(built: Built, now: &Fields, pc: &Machine) -> Fields {
+    let mut fields = built.settings(pc);
+    let asked: Vec<String> = fields.iter().filter(|(_, v)| v.as_str() == Some("card")).map(|(path, _)| path.clone()).collect();
+    for path in asked {
+        match pc.value(&path, now) {
+            Some(value) => fields.insert(path, value),
+            None => fields.remove(&path),
+        };
+    }
+    fields
+}
+
+fn same(one: &Value, other: &Value) -> bool {
+    one == other || one.as_f64().is_some_and(|n| other.as_f64() == Some(n))
+}
+
+fn taken_back(built: Built, now: &Fields, pc: &Machine) -> Fields {
+    let left = match recorded(now) {
+        Some((Name::Built(id), _)) if id != built.id() => Built::all().find(|one| one.id() == id),
+        _ => None,
+    };
+    let wrote = left.map(|left| block(left, now, pc)).unwrap_or_default();
+    let still = |(path, value): &(String, Value)| now.get(path).is_some_and(|theirs| same(theirs, value));
+    wrote.into_iter().filter(still).map(|(path, _)| (path, Value::Null)).collect()
+}
+
+fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
+    let back = taken_back(built, now, pc);
+    let now = &overlaid(now, &back);
+    let mut fields = block(built, now, pc);
+    for key in words(&built.0["raises"]) {
+        let path = [key.to_owned(), format!("title_settings.{key}")].into_iter().find(|path| fields.contains_key(path));
+        if let Some(path) = path
+            && let (Some(theirs), Some(ours)) = (rank(&path, now, pc), rank(&path, &fields, pc))
+            && theirs > ours
+        {
+            fields.remove(&path);
+        }
+    }
+    if built.text("rest") == Some("default") {
+        for path in scope(fields.keys(), false).into_iter().flatten() {
+            fields.entry(path).or_insert(Value::Null);
+        }
+    }
+    for (path, value) in back {
+        fields.entry(path).or_insert(value);
+    }
+    fields
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Own {
+    pub name: String,
+    settings: Fields,
+}
+
+fn written_own(own: &Own) -> Fields {
+    let mut fields: Fields = own
+        .settings
+        .iter()
+        .filter(|(path, _)| !LEFT.contains(&path.as_str()) && !ELSEWHERE.contains(&path.as_str()))
+        .map(|(path, value)| (path.clone(), value.clone()))
+        .collect();
+    for path in scope(fields.keys(), true).into_iter().flatten() {
+        if !ELSEWHERE.contains(&path.as_str()) {
+            fields.entry(path).or_insert(Value::Null);
+        }
+    }
+    fields
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Name {
+    Built(&'static str),
+    Own(String),
+}
+
+impl Name {
+    fn words(&self) -> String {
+        match self {
+            Name::Built(id) => Built::all().find(|b| b.id() == *id).and_then(|b| b.text("label")).map(tr).unwrap_or_default(),
+            Name::Own(name) => name.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct InUse {
+    pub from: Name,
+    pub changed: usize,
+}
+
+fn recorded(now: &Fields) -> Option<(Name, Fields)> {
+    let record = now.get(RECORD)?;
+    let name = match (record["id"].as_str(), record["name"].as_str()) {
+        (Some(id), _) => Name::Built(Built::all().map(Built::id).find(|own| *own == id)?),
+        (None, Some(name)) => Name::Own(name.to_owned()),
+        _ => return None,
+    };
+    Some((name, flat(&record["settings"])))
+}
+
+fn scope_of(name: &Name, settings: &Fields, pc: &Machine) -> Vec<Vec<String>> {
+    match name {
+        Name::Built(id) => {
+            let block = Built::all().find(|built| built.id() == *id).map(|built| built.settings(pc)).unwrap_or_default();
+            scope(block.keys(), false)
+        }
+        Name::Own(_) => scope(settings.keys(), true),
+    }
+}
+
+fn in_use_of(now: &Fields, pc: &Machine) -> InUse {
+    if let Some((from, settings)) = recorded(now) {
+        let changed = differences(&scope_of(&from, &settings, pc), &settings, now, pc);
+        return InUse { from, changed };
+    }
+    let changed = |built: Built| {
+        let written = written(built, now, pc);
+        let rows = scope(written.keys(), false);
+        differences(&rows, &overlaid(now, &written), now, pc)
+    };
+    let all: Vec<Built> = Built::all().filter(|built| built.offered(pc)).collect();
+    let exact = all.iter().find(|&&built| changed(built) == 0);
+    let from = exact.or_else(|| all.iter().find(|built| built.id() == "balanced")).copied();
+    from.map_or(InUse { from: Name::Built("balanced"), changed: 0 }, |built| InUse {
+        from: Name::Built(built.id()),
+        changed: if exact.is_some() { 0 } else { changed(built) },
+    })
+}
+
+fn known() -> Fields {
+    editor::shared().known().cloned().unwrap_or_default()
+}
+
+fn fields_now(s: &State) -> Fields {
+    let file = known();
+    if !s.menu.staged.waiting() {
+        return file;
+    }
+    let mut fields = nested(file.iter());
+    for (i, to) in s.menu.staged.pending() {
+        let _ = editor::put(&mut fields, s.opts[i].def, to);
+    }
+    editor::flat(&fields)
+}
+
+fn described(fields: &Fields, pc: &Machine) -> String {
+    let upscaler = effective(fields, "upscaler", pc);
+    let Some(upscaler) = upscaler.as_str().filter(|&word| word != "off") else { return tr("preset.none") };
+    let maker = choices::word_of(upscaler);
+    let mode = effective(fields, "dlss_mode", pc);
+    match mode.as_str().unwrap_or("quality") {
+        "dlaa" if upscaler == "dlss" => "DLAA".into(),
+        "dlaa" => format!("{maker} {}", tr("choice.native_aa")),
+        "custom" => format!("{maker} {}", choices::percent(effective(fields, "render_scale", pc).as_f64().unwrap_or(75.))),
+        mode => format!("{maker} {}", tr(&format!("choice.{mode}"))),
+    }
+}
+
+fn lines_of(fields: &Fields, pc: &Machine) -> u32 {
+    let chosen = fields.get("title_settings.resolution").and_then(Value::as_str);
+    chosen.and_then(|size| size.split_once('x')?.1.parse().ok()).unwrap_or(pc.lines)
+}
+
+fn line(built: Built, now: &Fields, pc: &Machine) -> String {
+    let Some(key) = built.text("line") else { return String::new() };
+    let after = overlaid(now, &written(built, now, pc));
+    let scaling = described(&after, pc);
+    let there = match built.id() {
+        "quality" => pc.traces,
+        "performance" => after.get("frame_generation").and_then(Value::as_str).is_some_and(|word| word != "off"),
+        "balanced" => pc.latency.is_some(),
+        _ => true,
+    };
+    match built.text("plain") {
+        Some(plain) if !there => tell(plain, &[&scaling]),
+        None if !there => scaling,
+        _ => tell(key, &[&scaling, pc.latency.as_deref().unwrap_or_default()]),
+    }
+}
+
+pub(super) fn folder_of(graphics: &Path) -> Option<PathBuf> {
+    let beside = graphics.parent()?;
+    let games = beside.parent().filter(|games| games.file_name().is_some_and(|name| name == "games"));
+    Some(games.and_then(Path::parent).unwrap_or(beside).join("presets"))
+}
+
+fn read_own(folder: &Path) -> Vec<Own> {
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+    let mut found: Vec<Own> = files
+        .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("json")))
+        .filter(|path| path.metadata().is_ok_and(|data| data.is_file() && data.len() <= MOST_BYTES))
+        .filter_map(|path| {
+            let file: Value = serde_json::from_str(std::fs::read_to_string(path).ok()?.trim_start_matches('\u{feff}')).ok()?;
+            let name = file["name"].as_str().map(str::trim).filter(|name| !name.is_empty())?;
+            (file["format"].as_str() == Some(FORMAT) && file["settings"].is_object())
+                .then(|| Own { name: name.to_owned(), settings: flat(&file["settings"]) })
+        })
+        .collect();
+    found.sort_by_key(|own| own.name.to_lowercase());
+    found.truncate(MOST_FILES);
+    found
+}
+
+#[derive(Default)]
+pub(in crate::settings) struct Shelf {
+    own: Vec<Own>,
+    looked: Option<Instant>,
+}
+
+pub(super) fn look(s: &mut State, now: Instant) {
+    if s.menu.shelf.looked.is_some_and(|at| now.saturating_duration_since(at) < LOOK_AGAIN) {
+        return;
+    }
+    s.menu.shelf = Shelf { own: folder_of(editor::path()).map(|folder| read_own(&folder)).unwrap_or_default(), looked: Some(now) };
+}
+
+pub(super) struct Undo {
+    fields: Vec<(String, Option<Value>)>,
+    held: Vec<(usize, Pick)>,
+}
+
+pub(super) struct Shown {
+    pub name: String,
+    pub note: String,
+    pub line: String,
+    pub help: String,
+}
+
+pub(super) struct Picker {
+    pub now: Shown,
+    pub custom: bool,
+    pub at: Option<usize>,
+    pub near: usize,
+    pub steps: usize,
+    pub list: Vec<Shown>,
+}
+
+pub(super) fn picker(s: &State) -> Picker {
+    let now = fields_now(s);
+    let pc = machine(s, &now);
+    let in_use = in_use_of(&now, &pc);
+    let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
+    let steps = built.len();
+    let mut list: Vec<Shown> = built
+        .iter()
+        .map(|&one| Shown {
+            name: one.text("label").map(tr).unwrap_or_default(),
+            note: one.text("note").map(tr).unwrap_or_default(),
+            line: line(one, &now, &pc),
+            help: one.text("help").map(tr).unwrap_or_default(),
+        })
+        .collect();
+    list.extend(s.menu.shelf.own.iter().map(|own| {
+        let after = overlaid(&now, &written_own(own));
+        let line = format!("{}, {}p", described(&after, &pc), lines_of(&after, &pc));
+        Shown { line: if line == own.name { String::new() } else { line }, name: own.name.clone(), note: String::new(), help: String::new() }
+    }));
+    let at = match &in_use.from {
+        Name::Built(id) => built.iter().position(|one| one.id() == *id),
+        Name::Own(name) => s.menu.shelf.own.iter().position(|own| own.name == *name).map(|at| steps + at),
+    };
+    let custom = in_use.changed > 0;
+    let from = in_use.from.words();
+    let now = if custom {
+        let count = in_use.changed.to_string();
+        let line = if in_use.changed == 1 { tell("preset.changed.one", &[&from]) } else { tell("preset.changed", &[&from, &count]) };
+        Shown { name: tr("preset.custom"), note: String::new(), line, help: tr("preset.custom.help") }
+    } else {
+        at.and_then(|at| list.get(at)).map_or_else(
+            || Shown { name: from, note: String::new(), line: String::new(), help: String::new() },
+            |one| Shown { name: one.name.clone(), note: one.note.clone(), line: one.line.clone(), help: one.help.clone() },
+        )
+    };
+    Picker { now, custom, at: at.filter(|_| !custom), near: at.unwrap_or(0), steps, list }
+}
+
+fn record_of(name: &Name, written: &Fields, after: &Fields) -> Value {
+    let rows = scope(written.keys(), matches!(name, Name::Own(_)));
+    let holds: Fields =
+        rows.into_iter().flatten().filter_map(|path| after.get(&path).map(|value| (path, value.clone()))).collect();
+    let settings = nested(holds.iter());
+    match name {
+        Name::Built(id) => json!({ "id": id, "settings": settings }),
+        Name::Own(name) => json!({ "name": name, "settings": settings }),
+    }
+}
+
+fn give(s: &mut State, written: Fields, name: Option<Name>, why: &str) -> bool {
+    let before = fields_now(s);
+    let after = overlaid(&before, &written);
+    let wanted = graphics::picks_of(&s.opts, &nested(after.iter()));
+    let heavy: Vec<(usize, Pick)> = wanted
+        .into_iter()
+        .enumerate()
+        .filter(|&(i, to)| model::timing::heavy(s, i) && model::wanted(s, i) != to)
+        .collect();
+    let file = known();
+    let waits = |path: &str| {
+        let key = match graphics_live::key(path) {
+            graphics_live::Key::Layer(key) | graphics_live::Key::Title(key) => key,
+            _ => return false,
+        };
+        model::option(s, key).is_some_and(|i| model::timing::heavy(s, i))
+    };
+    let mut fields: Vec<(String, Option<Value>)> = written
+        .iter()
+        .filter(|(path, _)| !waits(path))
+        .map(|(path, value)| (path.clone(), Some(value.clone()).filter(|v| !v.is_null())))
+        .collect();
+    if let Some(name) = name {
+        fields.push((RECORD.into(), Some(record_of(&name, &written, &after))));
+    }
+    let undo = Undo {
+        fields: fields.iter().map(|(path, _)| (path.clone(), file.get(path).cloned())).collect(),
+        held: s.menu.staged.pending().collect(),
+    };
+    if !pick::write_quietly(s, fields) {
+        return false;
+    }
+    tracing::info!("settings menu: {why}");
+    pick::hold(s, heavy);
+    s.menu.undo = Some(undo);
+    true
+}
+
+pub(super) fn choose(s: &mut State, at: usize) -> bool {
+    let now = fields_now(s);
+    let pc = machine(s, &now);
+    let built: Vec<Built> = Built::all().filter(|built| built.offered(&pc)).collect();
+    if let Some(&one) = built.get(at) {
+        return give(s, written(one, &now, &pc), Some(Name::Built(one.id())), &format!("the {} preset", one.id()));
+    }
+    let Some(own) = s.menu.shelf.own.get(at - built.len()).cloned() else { return false };
+    give(s, written_own(&own), Some(Name::Own(own.name)), "a preset of the player")
+}
+
+pub(super) fn revert(s: &mut State) -> bool {
+    let now = fields_now(s);
+    let pc = machine(s, &now);
+    let Some((name, settings)) = recorded(&now) else {
+        let from = in_use_of(&now, &pc).from;
+        let at = Built::all().filter(|built| built.offered(&pc)).position(|built| Name::Built(built.id()) == from);
+        return at.is_some_and(|at| choose(s, at));
+    };
+    let mut back = Fields::new();
+    for path in scope_of(&name, &settings, &pc).into_iter().flatten() {
+        let value = settings.get(&path).cloned().unwrap_or_default();
+        back.insert(path, value);
+    }
+    give(s, back, None, "back to the preset")
+}
+
+pub(super) fn undo(s: &mut State) -> bool {
+    let Some(undo) = s.menu.undo.take() else { return false };
+    if !pick::write_quietly(s, undo.fields) {
+        return false;
+    }
+    pick::discard(s);
+    pick::hold(s, undo.held);
+    tracing::info!("settings menu: the preset undone");
+    true
+}
+
+fn stem_of(name: &str) -> String {
+    let stem: String = name.chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_') { c } else { '_' }).collect();
+    stem.trim().to_owned()
+}
+
+fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    let short: String = name.chars().take(MOST_NAME - 3).collect();
+    let short = short.trim_end();
+    std::iter::once(short.to_owned()).chain((2..100).map(|n| format!("{short} {n}"))).find(|name| !taken(name)).unwrap_or_else(|| short.to_owned())
+}
+
+pub(super) fn save(s: &mut State) -> bool {
+    let now = fields_now(s);
+    let pc = machine(s, &now);
+    let Some(folder) = folder_of(editor::path()) else { return false };
+    let taken = |name: &str| {
+        let theirs = s.menu.shelf.own.iter().any(|own| own.name.to_lowercase() == name.to_lowercase());
+        theirs || folder.join(format!("{}.json", stem_of(name))).exists()
+    };
+    let name = free_name(&format!("{}, {}p", described(&now, &pc), lines_of(&now, &pc)), taken);
+    let kept: Fields = scope(std::iter::empty(), true)
+        .into_iter()
+        .flatten()
+        .filter_map(|path| now.get(&path).filter(|v| !v.is_null()).map(|value| (path, value.clone())))
+        .collect();
+    let file = json!({
+        "format": FORMAT,
+        "version": 1,
+        "name": name,
+        "graphics_version": 1,
+        "saved_at": editor::now_utc(),
+        "settings": nested(kept.iter()),
+    });
+    let path = folder.join(format!("{}.json", stem_of(&name)));
+    let text = format!("{file:#}\n");
+    if let Err(e) = std::fs::create_dir_all(&folder).and_then(|()| editor::replace(&path, &text)) {
+        s.menu.note = Some(super::refused(&path, &e));
+        return false;
+    }
+    let record = json!({ "name": name, "settings": nested(kept.iter()) });
+    let done = pick::write_quietly(s, vec![(RECORD.into(), Some(record))]);
+    s.menu.shelf.looked = None;
+    s.menu.undo = None;
+    look(s, Instant::now());
+    s.menu.note = Some(tell("preset.saved", &[&name]));
+    tracing::info!("settings menu: the settings saved as a preset of the player");
+    done
+}
+
+pub(super) fn help(s: &State) -> String {
+    picker(s).now.help
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pc(card: Tier, gib: f64, lines: u32) -> Machine {
+        Machine {
+            card: Some(card),
+            name: "Card".into(),
+            gib,
+            lines,
+            generates: true,
+            traces: true,
+            xess: true,
+            console: "series-x",
+            latency: Some("NVIDIA Reflex".into()),
+            recommended: Map::new(),
+        }
+    }
+
+    fn machines() -> [Machine; 5] {
+        [
+            pc(Tier::Rtx40, 16., 1440),
+            pc(Tier::Rtx20, 8., 1080),
+            pc(Tier::Rtx50, 32., 2160),
+            pc(Tier::Amd, 8., 1440),
+            Machine { generates: false, traces: false, xess: false, ..pc(Tier::Intel, 6., 1080) },
+        ]
+    }
+
+    fn built(id: &str) -> Built {
+        Built::all().find(|built| built.id() == id).unwrap()
+    }
+
+    fn fields(settings: Value) -> Fields {
+        flat(&settings)
+    }
+
+    fn picked(id: &str, now: &Fields, pc: &Machine) -> Fields {
+        let written = written(built(id), now, pc);
+        let mut after = overlaid(now, &written);
+        after.insert(RECORD.into(), record_of(&Name::Built(built(id).id()), &written, &after));
+        after
+    }
+
+    #[test]
+    fn a_preset_just_picked_is_the_one_in_use() {
+        for pc in machines() {
+            for one in Built::all().filter(|one| one.offered(&pc)) {
+                let after = picked(one.id(), &fields(json!({ "upscaler": "off", "texture_detail": 2 })), &pc);
+                assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Built(one.id()), changed: 0 });
+            }
+        }
+    }
+
+    #[test]
+    fn a_new_player_is_on_balanced_when_the_launcher_has_written_what_the_card_gets() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let mut now = overlaid(&Fields::new(), &written(built("balanced"), &Fields::new(), &pc));
+        assert_eq!(in_use_of(&now, &pc), InUse { from: Name::Built("balanced"), changed: 0 });
+        now.insert("dlss_mode".into(), json!("ultra_performance"));
+        assert_eq!(in_use_of(&now, &pc), InUse { from: Name::Built("balanced"), changed: 1 });
+    }
+
+    #[test]
+    fn each_row_changed_counts_once_and_a_value_put_back_no_more() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let start = picked("quality", &Fields::new(), &pc);
+        let changed = |change: Value| in_use_of(&overlaid(&start, &fields(change)), &pc).changed;
+        assert_eq!(changed(json!({ "upscaler": "fsr" })), 1);
+        assert_eq!(changed(json!({ "upscaler": "fsr", "title_settings": { "water_quality": "ultra" } })), 2);
+        assert_eq!(changed(json!({ "frame_generation": "4x", "frame_generation_multiplier": 4 })), 1);
+        assert_eq!(changed(json!({ "dlss_mode": "quality" })), 0);
+        assert_eq!(changed(json!({ "frame_rate_cap": 60, "vram_limit_mb": 8192, "audio": { "volume": 50 } })), 0);
+    }
+
+    #[test]
+    fn only_console_and_ps5_pro_touch_the_frame_rate_limit() {
+        for pc in machines() {
+            for one in Built::all().filter(|one| !matches!(one.id(), "console" | "ps5pro")) {
+                let written = written(one, &fields(json!({ "frame_rate_cap": 60 })), &pc);
+                assert!(!written.contains_key("frame_rate_cap") && !written.contains_key("title_settings.frame_rate"), "{}", one.id());
+            }
+        }
+        let console = written(built("console"), &fields(json!({ "frame_rate_cap": 0 })), &machines()[0]);
+        assert_eq!(console.get("frame_rate_cap"), Some(&json!(30)));
+        assert_eq!(console.get("title_settings.frame_rate"), Some(&Value::Null));
+    }
+
+    #[test]
+    fn no_preset_writes_the_memory_limit() {
+        for pc in machines() {
+            for one in Built::all() {
+                assert!(!written(one, &Fields::new(), &pc).contains_key("vram_limit_mb"), "{}", one.id());
+            }
+        }
+    }
+
+    #[test]
+    fn quality_never_lowers_what_the_player_had_higher() {
+        let pc = pc(Tier::Rtx40, 8., 1440);
+        let now = fields(json!({
+            "dlss_mode": "dlaa",
+            "texture_detail": 0,
+            "draw_distance": 200,
+            "title_settings": { "directional_shadow_quality": "ultra", "reflection_quality": "low" },
+        }));
+        let after = picked("quality", &now, &pc);
+        assert_eq!(after.get("dlss_mode"), Some(&json!("dlaa")));
+        assert_eq!(after.get("texture_detail"), Some(&json!(0)));
+        assert_eq!(after.get("draw_distance"), Some(&json!(200)));
+        assert_eq!(after.get("title_settings.directional_shadow_quality"), Some(&json!("ultra")));
+        assert_eq!(after.get("title_settings.reflection_quality"), Some(&json!("high")));
+    }
+
+    #[test]
+    fn performance_generates_images_only_where_the_card_offers_it() {
+        let [rtx, _, _, amd, small] = machines();
+        let generates = |pc: &Machine| picked("performance", &Fields::new(), pc).get("frame_generation").cloned();
+        assert_eq!(generates(&rtx), Some(json!("2x")));
+        assert_eq!(generates(&amd), Some(json!("off")));
+        assert_eq!(generates(&small), Some(json!("off")));
+        assert_eq!(picked("performance", &Fields::new(), &rtx).get("frame_generation_auto"), Some(&json!(true)));
+    }
+
+    #[test]
+    fn a_preset_left_takes_back_what_is_still_its_own() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let mut now = picked("performance", &Fields::new(), &pc);
+        assert_eq!(now.get("title_settings.reflection_quality"), Some(&json!("low")));
+        now.insert("title_settings.water_quality".into(), json!("ultra"));
+        let balanced = picked("balanced", &now, &pc);
+        assert_eq!(balanced.get("title_settings.reflection_quality"), None);
+        assert_eq!(balanced.get("title_settings.water_quality"), Some(&json!("ultra")));
+        assert_eq!(balanced.get("frame_generation"), Some(&json!("off")));
+        assert_eq!(balanced.get("draw_distance"), Some(&json!(100)));
+        let own = Own { name: "Mine".into(), settings: fields(json!({ "upscaler": "off" })) };
+        let left = overlaid(&now, &written_own(&own));
+        assert_eq!((left.get("title_settings.water_quality"), left.get("draw_distance")), (None, None));
+        assert_eq!(left.get("upscaler"), Some(&json!("off")));
+    }
+
+    #[test]
+    fn a_preset_of_the_player_is_in_use_until_one_of_its_settings_moves() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let own = Own { name: "Mine".into(), settings: fields(json!({ "upscaler": "fsr", "dlss_mode": "balanced", "language": "fr" })) };
+        let written = written_own(&own);
+        assert!(!written.contains_key("language"));
+        let mut after = overlaid(&fields(json!({ "vram_limit_mb": 8192, "draw_distance": 200 })), &written);
+        after.insert(RECORD.into(), record_of(&Name::Own(own.name.clone()), &written, &after));
+        assert_eq!(in_use_of(&after, &pc), InUse { from: Name::Own("Mine".into()), changed: 0 });
+        assert_eq!((after.get("vram_limit_mb"), after.get("draw_distance")), (Some(&json!(8192)), None));
+        after.insert("frame_rate_cap".into(), json!(120));
+        assert_eq!(in_use_of(&after, &pc).changed, 1);
+    }
+
+    #[test]
+    fn the_name_of_a_saved_preset_comes_from_what_it_holds() {
+        let pc = pc(Tier::Rtx40, 16., 1440);
+        let name = |settings: Value| described(&fields(settings), &pc);
+        assert_eq!(name(json!({ "upscaler": "dlss", "dlss_mode": "dlaa" })), "DLAA");
+        assert_eq!(name(json!({ "upscaler": "xess", "dlss_mode": "performance" })), format!("XeSS {}", tr("choice.performance")));
+        assert_eq!(name(json!({ "upscaler": "off" })), tr("preset.none"));
+        assert_eq!(lines_of(&fields(json!({ "title_settings": { "resolution": "3840x2160" } })), &pc), 2160);
+        assert_eq!(free_name("DLSS Quality, 1440p", |name| name == "DLSS Quality, 1440p"), "DLSS Quality, 1440p 2");
+        assert_eq!(stem_of("DLSS 67%, 1440p"), "DLSS 67__ 1440p");
+    }
+
+    #[test]
+    fn the_presets_of_every_game_stand_in_one_folder() {
+        let folder = |path: &str| folder_of(Path::new(path));
+        assert_eq!(folder("C:/data/games/one/graphics.json"), Some(PathBuf::from("C:/data").join("presets")));
+        assert_eq!(folder("C:/data/graphics.json"), Some(PathBuf::from("C:/data").join("presets")));
+    }
+}

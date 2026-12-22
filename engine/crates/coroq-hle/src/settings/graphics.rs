@@ -363,12 +363,27 @@ pub(super) fn reread(s: &mut State, at_once: bool) {
     if changed.is_empty() {
         return;
     }
-    SAYING.set(Some(changed.clone()));
-    let tally = changes(s, &fields, &changed);
-    SAYING.set(None);
-    if let Some(line) = tally.line() {
+    if let Some(line) = adopt(s, &fields, &changed).line() {
         tracing::info!("{line}");
     }
+}
+
+pub(super) fn adopt(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Tally {
+    SAYING.set(Some(changed.to_vec()));
+    let tally = changes(s, fields, changed);
+    SAYING.set(None);
+    tally
+}
+
+pub(super) fn picks_of(opts: &[Opt], fields: &Map<String, Value>) -> Vec<Pick> {
+    let mut read = opts.to_vec();
+    if let Some(base) = BASE.get() {
+        for (o, &b) in read.iter_mut().zip(base) {
+            o.wanted = b;
+        }
+    }
+    read_into(&mut read, fields.clone(), false);
+    read.into_iter().map(|o| o.wanted).collect()
 }
 
 fn read_again() -> Result<Map<String, Value>, String> {
@@ -386,14 +401,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
     let has = |key: &str| changed.iter().any(|k| k == key);
     let mut later: Vec<&str> = Vec::new();
 
-    let mut picks = s.opts.clone();
-    if let Some(base) = BASE.get() {
-        for (o, &b) in picks.iter_mut().zip(base) {
-            o.wanted = b;
-        }
-    }
-    read_into(&mut picks, fields.clone(), false);
-    for (i, pick) in picks.into_iter().map(|o| o.wanted).enumerate() {
+    for (i, pick) in picks_of(&s.opts, fields).into_iter().enumerate() {
         if pick != s.opts[i].wanted {
             super::menu::apply(s, i, pick);
         }
@@ -634,33 +642,6 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
     tally
 }
 
-pub(super) fn recommended(opts: &[Opt]) -> Option<(Map<String, Value>, Vec<super::Pick>)> {
-    let mut fields = read_fields()?;
-    let Some(Value::Object(mut block)) = fields.remove("recommended") else {
-        return None;
-    };
-    block.remove("tier");
-    over(&mut fields, &block);
-    let mut copy = opts.to_vec();
-    read_into(&mut copy, fields, false);
-    Some((block, copy.into_iter().map(|o| o.wanted).collect()))
-}
-
-pub(super) fn over(fields: &mut Map<String, Value>, block: &Map<String, Value>) {
-    for (key, value) in block {
-        match (fields.get_mut(key), value) {
-            (Some(Value::Object(mine)), Value::Object(theirs)) if key == "title_settings" => {
-                for (k, v) in theirs {
-                    mine.insert(k.clone(), v.clone());
-                }
-            }
-            _ => {
-                fields.insert(key.clone(), value.clone());
-            }
-        }
-    }
-}
-
 pub(super) fn read_into(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     let mut defaults = Vec::new();
     for (field, key) in [
@@ -851,7 +832,7 @@ fn frame_cap_values(offered: bool) -> &'static [u64] {
 }
 
 fn anti_lag(v: Option<&Value>) {
-    if let Some(on) = anti_lag_of(v) {
+    if let Some(on) = v.map_or(Some(true), |v| anti_lag_of(Some(v))) {
         coroq_gpu::presentation::antilag::set(on);
     }
 }
