@@ -24,9 +24,7 @@ internal static class NvidiaFilesChecks {
 
     static string Sha(string path) { return Updater.HashFile(path); }
 
-    internal static void Run(string root) {
-        string repo = Repository();
-        Need(repo != null,"the repository (scripts\\package_windows.py) above " + AppDomain.CurrentDomain.BaseDirectory);
+    static void Table(string repo) {
         string script = File.ReadAllText(Path.Combine(repo,"scripts","package_windows.py"));
         var block = Regex.Match(script,@"^STREAMLINE = \{(.*?)^\}",RegexOptions.Multiline | RegexOptions.Singleline);
         Need(block.Success,"STREAMLINE in package_windows.py");
@@ -44,7 +42,13 @@ internal static class NvidiaFilesChecks {
             "Frame Warp's runtime as the release chain admits it");
         foreach (string file in new[]{"NvidiaFiles.cs","ShellNvidiaFiles.cs"})
             Need(File.ReadAllText(Path.Combine(repo,"src","launcher",file)).IndexOf("http",StringComparison.OrdinalIgnoreCase) < 0,file + " names no address");
-        Console.WriteLine("nvidiaFiles: the table is STREAMLINE's nine libraries (" + Path.Combine(repo,"scripts","package_windows.py") + "), sizes, thumbprints, no address");
+        Console.WriteLine("nvidiaFiles: the table is STREAMLINE's ten libraries (" + Path.Combine(repo,"scripts","package_windows.py") + "), sizes, thumbprints, no address");
+    }
+
+    internal static void Run(string root) {
+        string repo = Repository();
+        if (repo != null) Table(repo);
+        else Console.WriteLine("nvidiaFiles: not in a repository, nothing to check in the package's table");
 
         string dir = Directory.CreateDirectory(Path.Combine(root,"nvidia-files")).FullName;
         string path = Path.Combine(dir,NvidiaFiles.FrameWarp);
