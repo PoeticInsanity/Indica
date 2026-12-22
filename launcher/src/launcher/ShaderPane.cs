@@ -205,8 +205,9 @@ internal sealed partial class Shell {
     }
     void GateChoice(GameEntry g,string choice) { PlayLog(g,"the gate: " + choice); }
     void ShowGate(GameEntry g) {
-        var wait = ShadersOf(g).Wait;
-        var sheet = OpenSheet(T("gateTitle"),wait.Known ? T("gateBodyTime",ShaderTimeText(wait)) : T("gateBody"));
+        var s = ShadersOf(g);
+        string all = s.Wait.Known ? ShaderTimeText(s.Wait) : null, first = s.UntilPlay.Known ? ShaderTimeText(s.UntilPlay) : all;
+        var sheet = OpenSheet(T("gateTitle"),all == null ? T("gateBody") : first == all ? T("gateBodyTime",all) : T("gateBodyTwo",all,first));
         string choice = "cancelled";
         Action then = null;
         Func<string,string,Action,string,Button> way = (label,said,act,style) => Btn(label,delegate { choice = said; then = act; sheet.Close(); },style);
