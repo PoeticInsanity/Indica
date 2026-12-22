@@ -551,6 +551,7 @@ pub(crate) enum Bound {
 }
 
 impl Bound {
+    #[cfg(any(test, feature = "diagnostics"))]
     pub(crate) const KINDS: usize = 5;
 
     pub(crate) fn holds(self) -> bool {

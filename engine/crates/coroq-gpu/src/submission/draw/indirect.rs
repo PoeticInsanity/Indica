@@ -277,6 +277,12 @@ impl State {
             why("prepare failed");
             return false;
         }
+        if kind == DISPATCH
+            && p.dispatch.named.is(Named::WATCHED)
+            && let Some(stage) = p.stages.first()
+        {
+            crate::diag::pass_watch::note_dispatch(&stage.shader.hash);
+        }
         let order = p
             .stages
             .first()
