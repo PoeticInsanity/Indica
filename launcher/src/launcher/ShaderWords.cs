@@ -19,7 +19,7 @@ internal sealed partial class Shell {
         return t.High < 60 || Minutes(t.Low) != Minutes(t.High) ? ShaderTimeShort(t) : T("aboutTime",ShaderTimeShort(t));
     }
     internal string ShaderPercent(ShaderState s) {
-        return s.Percent.HasValue ? ((s.Percent.Value >= 1 ? 100 : Math.Floor(Math.Min(0.99,s.Percent.Value) * 100 + 1e-9)) / 100).ToString("P0",locale.Culture) : "";
+        return s.Percent.HasValue ? Percent(s.Percent.Value >= 1 ? 100 : Math.Floor(Math.Min(0.99,s.Percent.Value) * 100 + 1e-9)) : "";
     }
     string At(ShaderState s,string plain,string at) { return s.Percent.HasValue && s.Percent.Value >= 0.01 ? T(at,ShaderPercent(s)) : T(plain); }
     string ShaderTimeBrief(ShaderTime t) { return t.High >= 3600 ? MinutesText(Minutes(t.High)) : ShaderTimeText(t); }

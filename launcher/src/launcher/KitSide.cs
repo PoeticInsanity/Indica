@@ -108,7 +108,7 @@ internal sealed partial class Shell {
     }
 
     static readonly Regex ModelNumber = new Regex(@"(?<=\b\p{Lu}[\p{L}\p{Nd}]*) (?=\p{Nd})|(?<=\bSeries) (?=[XS]\b)"),
-        NumberUnit = new Regex(@"(?<=\p{Nd}) (?=(?:[KMGT][Bo]|[\u041A\u041C\u0413\u0422]\u0411|Hz|\u0413\u0446|fps|FPS|ips|ms|\u043C\u0441|s|\u0441|min|h|%|[Cc]ores?|c\u0153urs|Kerne|n\u00FAcleos|\u6838|[Tt]hreads?|hilos|\u7EBF\u7A0B)(?![\p{L}\p{Nd}]))");
+        NumberUnit = new Regex(@"(?<=\p{Nd}) (?=(?:[KMGT][Bo]|[\u041A\u041C\u0413\u0422]\u0411|Hz|\u0413\u0446|fps|FPS|ips|ms|\u043C\u0441|s|\u0441|min|\u043C\u0438\u043D|h|\u0447|%|[Cc]ores?|c\u0153urs|Kerne|n\u00FAcleos|\u6838|[Tt]hreads?|hilos|\u7EBF\u7A0B)(?![\p{L}\p{Nd}]))");
     internal static string Tied(string text) { return String.IsNullOrEmpty(text) ? text : NumberUnit.Replace(ModelNumber.Replace(text,"\u00A0"),"\u00A0"); }
     static readonly Regex Several = new Regex(@"(?<!^\p{Nd}{1,2})[.?!\u2026][\u00BB\u201D"")]?\s+(?!(?:Jan|Feb|M\u00E4rz|Apr|Mai|Jun|Jul|Aug|Sept?|Okt|Nov|Dez)\b|\p{Nd}{4}\b)(?=[\p{Lu}\p{Nd}\u00BF\u00A1\u00AB\u201E\u201C])"
         + @"|[\u3002\uFF1F\uFF01](?=.)|\n",RegexOptions.Multiline);

@@ -274,7 +274,7 @@ internal sealed partial class Shell {
         beside.Children.Add(page.Beside); beside.Children.Add(page.BesideWord); hero.Children.Add(beside);
         page.BesideBox = beside;
         var more = new StackPanel(); hero.Children.Add(more);
-        page.Limit = LiveSaid(more,M("panel.capped"),null); page.Frame = LiveSaid(more,M("panel.frame"),"ms");
+        page.Limit = LiveSaid(more,M("panel.capped"),null); page.Frame = LiveSaid(more,M("panel.frame"),MsUnit);
         top.Children.Add(hero);
 
         var right = new StackPanel();
@@ -293,7 +293,7 @@ internal sealed partial class Shell {
         var plot = new Grid(); plot.Children.Add(page.Graph); plot.Children.Add(layer); right.Children.Add(plot);
         var pace = new WrapPanel { Margin = new Thickness(0,10,0,0) };
         page.Low1 = LiveSaid(pace,M("panel.adv.pacing.1"),null); page.Low01 = LiveSaid(pace,M("panel.adv.pacing.2"),null);
-        page.Longest = LiveSaid(pace,M("panel.longest"),"ms"); page.Hitches = LiveSaid(pace,M("panel.hitches"),null);
+        page.Longest = LiveSaid(pace,M("panel.longest"),MsUnit); page.Hitches = LiveSaid(pace,M("panel.hitches"),null);
         right.Children.Add(pace);
         Grid.SetColumn(right,1); top.Children.Add(right);
         return top;
@@ -384,9 +384,9 @@ internal sealed partial class Shell {
         Func<double?,string> share = v => v.HasValue ? T("percent",Percent(v)) : null;
         Func<double?,double> size = mb => mb.Value / 1024;
         Func<double?,string> total = mb => mb.HasValue ? "/ " + (size(mb) >= 32 || Math.Abs(size(mb) - Math.Round(size(mb))) <= 0.15 ? Round(size(mb)) : Tenth(size(mb))) + " " + gb : gb;
-        LivePartShow(page.Cpu,f.CpuMs,f.FullMs,Tenth(f.CpuMs),"ms",f.Holds == "cpu" ? flame : ink,f.Holds == "cpu" ? flame : copper,f.TargetMs,load,share(f.CpuLoad),M("panel.busiest"),share(f.CpuBusiest));
-        LivePartShow(page.Gpu,f.GpuMs,f.FullMs,Tenth(f.GpuMs),"ms",f.Holds == "gpu" ? flame : ink,f.Holds == "gpu" ? flame : copper,f.TargetMs,load,share(f.GpuLoad),
-            null,f.GpuTemp.HasValue ? Round(f.GpuTemp) + " °C" : null,null,f.GpuClock.HasValue ? (f.GpuClock.Value / 1000).ToString("0.00",locale.Culture) + " GHz" : null,null,f.GpuPower.HasValue ? Round(f.GpuPower) + " W" : null);
+        LivePartShow(page.Cpu,f.CpuMs,f.FullMs,Tenth(f.CpuMs),MsUnit,f.Holds == "cpu" ? flame : ink,f.Holds == "cpu" ? flame : copper,f.TargetMs,load,share(f.CpuLoad),M("panel.busiest"),share(f.CpuBusiest));
+        LivePartShow(page.Gpu,f.GpuMs,f.FullMs,Tenth(f.GpuMs),MsUnit,f.Holds == "gpu" ? flame : ink,f.Holds == "gpu" ? flame : copper,f.TargetMs,load,share(f.GpuLoad),
+            null,f.GpuTemp.HasValue ? Round(f.GpuTemp) + " °C" : null,null,f.GpuClock.HasValue ? T("gigahertz",(f.GpuClock.Value / 1000).ToString("0.00",locale.Culture)) : null,null,f.GpuPower.HasValue ? T("watts",Round(f.GpuPower)) : null);
         var warm = f.VramLevel == "full" ? P("Danger") : f.VramLevel == "high" ? P("Amber") : null;
         LivePartShow(page.Vram,f.VramUsed,f.VramTotal,f.VramUsed.HasValue ? Tenth(size(f.VramUsed)) : null,total(f.VramTotal),warm ?? ink,warm ?? copper,null,
             f.Uses.SelectMany(u => new[]{ u.Name, Tenth(size(u.Mb)) }).ToArray());
@@ -415,6 +415,7 @@ internal sealed partial class Shell {
         AutomationProperties.SetLiveSetting(row,AutomationLiveSetting.Polite);
         page.Note.Child = row;
     }
+    string InUnits(string said) { return said.Replace(" ms"," " + MsUnit).Replace(" Hz"," " + T("displayHz","").Trim()); }
     void LivePath(LivePage page,LiveFigures f) {
         string key = String.Join("\n",f.Path.Select(s => s.Value + "\t" + s.Name + "\t" + s.Cost));
         if (key == page.Walked) return;
@@ -422,8 +423,8 @@ internal sealed partial class Shell {
         var path = new WrapPanel();
         for (int i = 0; i < f.Path.Count; i++) {
             var name = Words(f.Path[i].Name,12.5,17,P("Faint"));
-            if (f.Path[i].Cost != null) name.Inlines.Add(new Run("  " + f.Path[i].Cost) { Foreground = P("Muted") });
-            var step = new StackPanel(); step.Children.Add(Words(f.Path[i].Value,14,20,P("Ink"),500)); step.Children.Add(name);
+            if (f.Path[i].Cost != null) name.Inlines.Add(new Run("  " + InUnits(f.Path[i].Cost)) { Foreground = P("Muted") });
+            var step = new StackPanel(); step.Children.Add(Words(InUnits(f.Path[i].Value),14,20,P("Ink"),500)); step.Children.Add(name);
             var part = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,0,14,6) }; part.Children.Add(step);
             if (i + 1 < f.Path.Count) { var arrow = Icons.Draw("arrow-right",16,P("Faint")); arrow.Margin = new Thickness(14,2,0,0); arrow.VerticalAlignment = VerticalAlignment.Top; part.Children.Add(arrow); }
             path.Children.Add(part);

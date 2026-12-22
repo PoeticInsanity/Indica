@@ -212,7 +212,7 @@ internal sealed partial class Shell {
         pair(T("benchVersion"),r.Version == null ? null : r.Version + (r.Setting("engine") == null ? "" : Comma + SettingWords(r,"engine")));
         pair(T("benchSet_gpu"),r.Setting("gpu") == null ? null : CardName(r.Setting("gpu")) + (DriverOf(r) == null ? "" : Comma + DriverOf(r)));
         var e = result != null && result.Environment != null ? result.Environment : r.Environment;
-        if (e != null && e.CoreMedian.HasValue) pair(T("perfClock"),(e.CoreMedian.Value / 1000.0).ToString("0.00",locale.Culture) + " GHz");
+        if (e != null && e.CoreMedian.HasValue) pair(T("perfClock"),T("gigahertz",(e.CoreMedian.Value / 1000.0).ToString("0.00",locale.Culture)));
         var m = result == null ? null : result.Metrics;
         if (m != null && m.Value("used_peak_mb").HasValue) pair(T("perfPeak"),m.Value("card_total_mb") > 0 ? T("perfOf",Gb(m.Value("used_peak_mb").Value),Gb(m.Value("card_total_mb").Value)) : Gb(m.Value("used_peak_mb").Value));
         if (r.Background.HasValue) pair(T("perfOthers"),T("perfOthersValue",T("percent",r.Background.Value.ToString("0",locale.Culture))));

@@ -1090,7 +1090,7 @@
   "panel.centers.0": "In alto al centro",
   "panel.centers.1": "In basso al centro",
   "title.draw_distance.label": "Distanza visiva",
-  "title.draw_distance.about": "Più bassa: meno dettagli in lontananza, meno carico del processore. Oltre il 100 %: più di entrambi.",
+  "title.draw_distance.about": "Più bassa: meno dettagli in lontananza, meno carico del processore. Oltre il 100%: più di entrambi.",
   "title.crowd_density.label": "Densità dei pedoni",
   "title.crowd_density.about": "Pedoni. Più bassa: meno carico del processore in città.",
   "title.traffic_density.label": "Densità del traffico",

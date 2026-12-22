@@ -621,7 +621,7 @@
   "title.lod_scale.label": "Zasięg detali obiektów",
   "title.lod_scale.about": "",
   "title.draw_distance.label": "Zasięg rysowania",
-  "title.draw_distance.about": "Mniej detali w oddali odciąża procesor. Powyżej 100 %: więcej jednego i drugiego.",
+  "title.draw_distance.about": "Mniej detali w oddali odciąża procesor. Powyżej 100%: więcej jednego i drugiego.",
   "title.crowd_density.label": "Gęstość tłumu",
   "title.crowd_density.about": "Mniej pieszych odciąża procesor w mieście.",
   "title.traffic_density.label": "Gęstość ruchu",

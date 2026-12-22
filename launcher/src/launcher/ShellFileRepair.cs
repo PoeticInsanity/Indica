@@ -120,7 +120,7 @@ internal sealed partial class Shell {
     internal string RepairWord(RepairState s) {
         switch (s.Phase) {
             case RepairPhase.Checking: return T("repairChecking");
-            case RepairPhase.Fetching: return T("repairFetching",s.Percent.HasValue ? s.Percent.Value.ToString("P0",locale.Culture) : "").Trim();
+            case RepairPhase.Fetching: return T("repairFetching",s.Percent.HasValue ? Percent(s.Percent.Value * 100) : "").Trim();
             case RepairPhase.Waiting: return T("repairWaiting");
             case RepairPhase.Replacing: return T("repairReplacing");
             case RepairPhase.Sound: return T("filesComplete");

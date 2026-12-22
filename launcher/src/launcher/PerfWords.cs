@@ -17,7 +17,8 @@ internal sealed partial class Shell {
     string When(DateTime utc) { return locale.RunDate(utc,Now.ToLocalTime()); }
     string Rate(double? fps) { return fps.HasValue ? fps.Value.ToString("0.0",locale.Culture) : ""; }
     string FpsUnit { get { return T("perfFps","").Trim(); } }
-    string Ms(double ms) { return ms.ToString(ms >= 100 ? "0" : "0.0",locale.Culture) + " ms"; }
+    string MsUnit { get { return T("milliseconds","").Trim(); } }
+    string Ms(double ms) { return T("milliseconds",ms.ToString(ms >= 100 ? "0" : "0.0",locale.Culture)); }
     string Whole(double n) { return n.ToString("N0",locale.Culture); }
     string Signed(double percent) { return T("percent",percent.ToString("+0.0;-0.0;0.0",locale.Culture)); }
     string Comma { get { return locale.Code == "zh-CN" ? "\uFF0C" : ", "; } }

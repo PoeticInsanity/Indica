@@ -1188,7 +1188,7 @@
   "upscaler.status.answers": "{0} ativo",
   "upscaler.status.for_fg": "{0} no tamanho de renderização do jogo, para a geração de quadros",
   "upscaler.status.waits": "Aguardando o reinício do renderizador",
-  "upscaler.status.held": "Renderização limitada a {0} ({1} % da saída)",
+  "upscaler.status.held": "Renderização limitada a {0} ({1}% da saída)",
   "upscaler.status.title_aa": "{0} usa o antisserrilhamento do console: mais limpo e mais rápido",
   "upscaler.status.title_aa_native": "O AA nativo usa o antisserrilhamento do console: mais limpo e mais rápido",
   "upscaler.status.fsr4_not_offered": "O FSR 4 não é oferecido nesta configuração. O jogo usa {0}.",

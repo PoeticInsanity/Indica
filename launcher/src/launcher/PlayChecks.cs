@@ -58,7 +58,7 @@ internal sealed partial class Shell {
         FrameShot(shot,false); Draw(); Lay();
     }
     void Lay() { for (int pass = 0; pass < 2; pass++) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); } }
-    static bool Tidy(string words) { return !String.IsNullOrWhiteSpace(words) && words.IndexOf('·') < 0 && (!words.EndsWith(".",StringComparison.Ordinal) || words.EndsWith(" Min.",StringComparison.Ordinal)) && !words.Contains("{"); }
+    static bool Tidy(string words) { return !String.IsNullOrWhiteSpace(words) && words.IndexOf('·') < 0 && !words.EndsWith(".",StringComparison.Ordinal) && !words.Contains("{"); }
     static bool Again(Shell shell,string label,string words) { return words != null && shell.locale.Culture.CompareInfo.IndexOf(words,label,System.Globalization.CompareOptions.IgnoreCase) >= 0; }
 
     internal static void PlayFaceChecks(string home) {

@@ -251,7 +251,7 @@ internal sealed partial class Shell {
         var next = StorageChoice.Select(original,home,chosen,cache);
         string dest = cache ? next.cache : next.data, moving = T("move").TrimEnd('\u2026');
         var reporter = new System.Progress<int>(v => {
-            if (busyText != null) busyText.Text = moving + " " + (v / 100.0).ToString("P0",locale.Culture);
+            if (busyText != null) busyText.Text = moving + " " + Percent(v);
             if (busyFill != null) Motion.To(busyFill,ScaleTransform.ScaleXProperty,v / 100.0,200);
         });
         Work(async delegate {
