@@ -1075,15 +1075,9 @@ fn fit_under_own(series_s: bool, screen: [u32; 2]) -> Option<[u32; 2]> {
     (u64::from(w) * u64::from(h) < u64::from(own[0]) * u64::from(own[1])).then_some([w, h])
 }
 
-fn screen_given() -> bool {
-    if coroq_gpu::presentation::display::chosen_size().is_some() {
-        return true;
-    }
-    !PLAYER_OPTIONS
-        .iter()
-        .filter(|s| matches!(s.target, Target::OutputSize { .. }))
-        .flat_map(|s| s.choices)
-        .any(|c| output_held(c.value))
+pub(crate) fn output_unchosen(series_s: bool, screen: Option<[u32; 2]>) -> [u32; 2] {
+    let fit = screen.filter(|_| output_fit_on()).and_then(|screen| fit_under_own(series_s, screen));
+    fit.unwrap_or_else(|| coroq_game::output::console_output(series_s))
 }
 
 fn pool_held(o: &Opt, v: f64) -> f64 {

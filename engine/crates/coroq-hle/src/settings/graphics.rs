@@ -49,9 +49,11 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
             Some("borderless") => config.mode = Mode::Borderless,
             Some("fullscreen") => {
                 config.mode = Mode::Borderless;
-                tracing::info!(
-                    "graphics: display.mode=fullscreen uses a borderless window and keeps the desktop mode"
-                );
+                if said("display.mode") {
+                    tracing::info!(
+                        "graphics: display.mode=fullscreen uses a borderless window and keeps the desktop mode"
+                    );
+                }
             }
             Some("windowed") => config.mode = Mode::Windowed,
             _ => skipped("display.mode", &v),
@@ -74,6 +76,7 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
     match (side("width"), side("height")) {
         (Some(w), Some(h)) => config.size = Some([w, h]),
         (None, None) => {}
+        _ if !said("display.width") && !said("display.height") => {}
         _ => tracing::warn!("graphics: display.width and display.height go together; the window's own size is used"),
     }
     if let Some(v) = d.remove("tearing") {
@@ -150,9 +153,15 @@ pub(super) fn display(mut d: Map<String, Value>) -> coroq_gpu::presentation::dis
     config
 }
 
-fn next_shape(d: Map<String, Value>) {
-    use coroq_gpu::presentation::display::{Shape, set_next_shape};
-    set_next_shape(Shape::of_config(&display(d)));
+fn next_display(d: Map<String, Value>) {
+    coroq_gpu::presentation::display::set_next(display(d));
+}
+
+pub(super) fn display_quietly(d: Map<String, Value>) -> coroq_gpu::presentation::display::Config {
+    let was = SAYING.replace(Some(Vec::new()));
+    let config = display(d);
+    SAYING.set(was);
+    config
 }
 
 fn hdr_mode(word: &str) -> Option<coroq_gpu::presentation::hdr::Mode> {
@@ -167,7 +176,7 @@ fn display_switched(mode: coroq_gpu::presentation::display::Mode) {
             tracing::warn!("settings: {} not written: {e}", super::editor::path().display());
         }
         if let Some(Value::Object(d)) = read_fields().and_then(|mut fields| fields.remove("display")) {
-            next_shape(d);
+            next_display(d);
         }
     });
     if let Err(e) = spawned {
@@ -567,25 +576,14 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
 
-    if has("display.shape") || has("display.aspect") || has("display.mode") {
-        next_shape(fields.get("display").and_then(Value::as_object).cloned().unwrap_or_default());
+    if changed.iter().any(|key| key.starts_with("display.")) {
+        next_display(fields.get("display").and_then(Value::as_object).cloned().unwrap_or_default());
     }
     if has("display.tearing") {
-        let config = display(
-            fields
-                .get("display")
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default(),
-        );
-        screen::tearing::set_next(config.tearing.unwrap_or(true));
+        screen::tearing::set_next(screen::next().tearing.unwrap_or(true));
     }
     if has("display.wide_ui") {
-        let config = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
-        coroq_gpu::presentation::display::set_next_wide_ui(config.wide_ui.unwrap_or_default());
+        screen::set_next_wide_ui(screen::next().wide_ui.unwrap_or_default());
     }
     if has("display.hdr")
         || has("display.hdr_peak")
@@ -593,10 +591,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         || has("display.hdr_black")
     {
         use coroq_gpu::presentation::hdr;
-        let config = match fields.get("display") {
-            Some(Value::Object(d)) => display(d.clone()),
-            _ => display(Map::new()),
-        };
+        let config = screen::next();
         hdr::set_next_mode(config.hdr.unwrap_or(hdr::DEFAULT_MODE));
         hdr::set_next_peak(config.hdr_peak.unwrap_or(0));
         hdr::set_next_paper(config.hdr_paper_white.unwrap_or(hdr::DEFAULT_PAPER));
@@ -606,11 +601,7 @@ fn changes(s: &mut State, fields: &Map<String, Value>, changed: &[String]) -> Ta
         }
     }
     if has("display.mode") || has("display.aspect") {
-        let d = match fields.get("display") {
-            Some(Value::Object(d)) => d.clone(),
-            _ => Map::new(),
-        };
-        let config = display(d);
+        let config = screen::next();
         if has("display.aspect") && config.aspect != screen::aspect() {
             screen::set_aspect(config.aspect);
         }

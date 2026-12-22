@@ -58,6 +58,16 @@ internal static partial class OutputShapes {
         g.SetDisplay("height",size == null ? null : (object)size[1]);
     }
 
+    internal static bool Chosen(GraphicsSettings g) {
+        return g.Resolution != null || LinesOf(g).HasValue || g.DisplayNumber("width").HasValue && g.DisplayNumber("height").HasValue;
+    }
+
+    internal static void ChooseNone(GraphicsSettings g) {
+        g.Resolution = null;
+        SetSize(g,null);
+        g.SetDisplay("lines",null);
+    }
+
     internal static void ChooseDisplay(GraphicsSettings g,int[] size,bool native) {
         SetSize(g,native && !ChosenSize ? null : size);
         if (ChosenSize) g.SetDisplay("lines",null);

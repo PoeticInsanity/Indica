@@ -46,6 +46,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** The shaders a game leaves to prepare are now prepared once it is closed. The launcher took them for
   those that wait for the game's world, so the small preparation window opened at the next launch for them. Its
   numbers no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
+- **Launcher and in-game menu:** Resolution offers the same sizes in both, your screen's own sizes and wide shapes
+  included. F10 no longer locks the row after a size was chosen in the launcher, and a size put back in one is put
+  back in the other.
 - **In-game menu:** The background of the F9 panel shows its default, 88%, and can be put back to it.
 - **Launcher:** A setting put back in F10 no longer counts as a change of the preset in the launcher.
 - **F10 menu (Series S):** The aspect ratio can be changed in the game, as in the launcher: Screen, 21:9 and 32:9 were

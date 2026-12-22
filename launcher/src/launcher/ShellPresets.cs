@@ -83,8 +83,8 @@ internal sealed partial class Shell {
         string made = g.FrameGeneration;
         return made == null || made == "off" || made == "dynamic" ? null : "×" + FrameGen.Multiplier(made).ToString(CultureInfo.InvariantCulture);
     }
-    static string OutputWords(GraphicsSettings g) {
-        var size = OutputShapes.Parse(g.Resolution);
+    string OutputWords(GraphicsSettings g) {
+        var size = OutputShapes.Chosen(g) ? OutputOf(g) : null;
         return size == null ? null : size[1] >= 2160 && size[0] == 3840 ? "4K" : size[1].ToString(CultureInfo.InvariantCulture) + "p";
     }
     string PresetSuggestion(GraphicsSettings g,List<Presets.Preset> files) {

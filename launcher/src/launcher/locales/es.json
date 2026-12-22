@@ -795,7 +795,6 @@
   "primaryMonitor": "principal",
   "displayTearing": "Permitir el tearing",
   "displayTearingHint": "Desactiva la opción para sincronizar también los fotogramas generados con la pantalla. Actívala para permitir la frecuencia de actualización variable (VRR).",
-  "nativeSize": "Nativa ({0})",
   "displayDetails": "{0} Hz, escala {1} %, {2}",
   "aliasShareWarn": "Con 16 GB o más, «{0}» puede dejar puntos naranjas de noche: basta con {1}.",
   "journalShort": "Registro",

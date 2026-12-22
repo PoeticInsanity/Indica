@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::sizes::{self, Size};
 use super::{Item, card, input_rows, key_layout, launch, number, option, pad_menu_name, sharpening, size_words, tell, tr, wanted};
 use crate::framewarp;
 use crate::modules::input::gameinput::{kbm_ignore, mouse};
@@ -131,11 +132,12 @@ pub(in crate::settings::menu) fn fps(rate: &str) -> String {
 pub(in crate::settings::menu) enum Entry {
     Choice(usize),
     UltraQuality,
+    Size(Size),
 }
 
 pub(in crate::settings::menu) const ULTRA_QUALITY: &str = "77%";
 
-fn ultra_quality_offered() -> bool {
+pub(in crate::settings::menu) fn ultra_quality_offered() -> bool {
     std::env::var("COROQ_SCALE_ULTRAQ").as_deref() != Ok("0")
 }
 
@@ -211,6 +213,8 @@ pub(in crate::settings::menu) fn ultra_quality(s: &State) -> bool {
 pub(in crate::settings::menu) fn name(s: &State, i: usize, entry: Entry) -> String {
     match entry {
         Entry::UltraQuality => tr("choice.ultra_quality"),
+        Entry::Size(size) if display::next_monitor() == Some(size.pixels) => tell("menu.size.native", &[&size_words(size.pixels)]),
+        Entry::Size(size) => size_words(size.pixels),
         Entry::Choice(k) => choice_name(s, s.opts[i].def.key, s.opts[i].def.choices[k].text),
     }
 }
@@ -278,7 +282,14 @@ fn look(o: &Opt) -> Look {
     }
 }
 
+fn sized(o: &Opt) -> bool {
+    matches!(o.def.target, Target::OutputSize { .. }) && o.env.is_none()
+}
+
 pub(in crate::settings::menu) fn offered(s: &State, i: usize) -> Vec<Entry> {
+    if sized(&s.opts[i]) {
+        return sizes::sizes(s, i).all.into_iter().map(Entry::Size).collect();
+    }
     let mut all = entries(&s.opts[i]);
     if look(&s.opts[i]) == Look::Segments {
         let now = shown(s, i).map(Entry::Choice);
@@ -291,6 +302,7 @@ fn parts_of(s: &State, i: usize, all: &[Entry], now: Option<usize>) -> (usize, u
     let share = |entry: &Entry| match *entry {
         Entry::UltraQuality => 0.77,
         Entry::Choice(k) => s.opts[i].def.choices[k].value,
+        Entry::Size(_) => 0.,
     };
     let modes: Vec<f64> = all.iter().map(share).filter(|&share| share > 0.).collect();
     let lit = now.map_or(0, |at| match share(&all[at]) {
@@ -307,7 +319,11 @@ fn setting(s: &State, i: usize) -> Choices {
     let o = &s.opts[i];
     let all = offered(s, i);
     let ultra = o.def.target == Target::UpscalerScale && ultra_quality(s);
-    let entry = if ultra { Some(Entry::UltraQuality) } else { shown(s, i).map(Entry::Choice) };
+    let entry = match shown(s, i) {
+        _ if ultra => Some(Entry::UltraQuality),
+        _ if sized(o) => Some(Entry::Size(sizes::sizes(s, i).now)),
+        now => now.map(Entry::Choice),
+    };
     let now = entry.and_then(|entry| all.iter().position(|&e| e == entry));
     let mut choices = Choices::new(all.iter().map(|&entry| name(s, i, entry)).collect(), now, look(o));
     if o.def.target == Target::UpscalerScale {
@@ -317,7 +333,6 @@ fn setting(s: &State, i: usize) -> Choices {
         (Some((text, _)), _) => text.clone(),
         (None, Some(entry)) => name(s, i, entry),
         (None, None) => match (o.def.target, o.title) {
-            (Target::OutputSize { .. }, _) if let Some(size) = display::title_output() => size_words(size),
             _ if o.def.key == "frame_rate" => tr("menu.rate.own"),
             (_, Some(own)) => choice_name(s, o.def.key, &o.number(own)),
             _ => tr("menu.hint.default"),

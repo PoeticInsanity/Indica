@@ -1020,6 +1020,7 @@
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Wider shows more at the sides. Screen follows the monitor.",
   "menu.shape.status": "Rendered at {0}, interface {1} MB",
+  "menu.size.native": "Native ({0})",
   "menu.taa.required": "Required by DLSS or FSR.",
   "menu.wide_ui": "Wide interface",
   "menu.wide_ui.edges": "Screen edges",

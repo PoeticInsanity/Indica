@@ -12,6 +12,8 @@ mod search;
 mod since;
 mod staged;
 #[cfg(test)]
+mod sizes_tests;
+#[cfg(test)]
 mod start_tests;
 #[cfg(test)]
 mod tests;

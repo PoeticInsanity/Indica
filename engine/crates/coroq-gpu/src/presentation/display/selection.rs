@@ -14,7 +14,7 @@ pub(super) fn enabled() -> bool {
     })
 }
 
-fn supported([w, h]: [u32; 2]) -> bool {
+pub fn supported([w, h]: [u32; 2]) -> bool {
     (720..=SCREEN_LINES).contains(&h)
         && (1280..=SCREEN_WIDTH_MAX).contains(&w)
         && w.is_multiple_of(8)
@@ -56,6 +56,38 @@ fn resolve(
     (supported(size) && (lines_on || stage(shape, Some(size), snap).is_none())).then_some(size)
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Planned {
+    pub stage: Option<[u32; 2]>,
+    pub size: Option<[u32; 2]>,
+}
+
+pub fn planned(config: &Config, monitor: Option<[u32; 2]>) -> Planned {
+    let (shape, snap, lines_on) = (Shape::of_config(config), super::snap_wanted(), super::wide_lines_on());
+    let unchosen = super::unchosen_lines(monitor.map(|m| m[1]));
+    let size = resolve(config, shape, monitor, enabled(), snap, lines_on, unchosen);
+    let stage = stage(shape, size.or(monitor), snap);
+    let by_lines = |full| super::lines_output(full, config.lines.or(unchosen), lines_on);
+    Planned { stage, size: size.or(stage.map(by_lines)) }
+}
+
+pub fn size_chosen() -> bool {
+    enabled()
+}
+
+pub fn wide_lines() -> bool {
+    super::wide_lines_on()
+}
+
+pub fn stage_sizes(stage: [u32; 2], monitor: Option<[u32; 2]>) -> Vec<(u32, [u32; 2])> {
+    let own = monitor.map(|m| m[1]).filter(|lines| (720..SCREEN_LINES).contains(lines));
+    let whole = (enabled() || super::default_lines_on()).then_some(SCREEN_LINES);
+    let mut lines: Vec<u32> = [720, 1080, 1440].into_iter().chain(own).chain(whole).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    lines.into_iter().map(|n| (n, super::lines_output(stage, Some(n), true))).collect()
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
     Default,
@@ -84,13 +116,16 @@ fn plan(
 }
 
 pub fn output_for(shape: Shape) -> Output {
-    let config = super::config();
-    let monitor = (shape != Shape::Own).then(super::shape_monitor).flatten();
-    if let Some(scene) = super::native_x::scene(&config, shape, monitor) {
+    output_of(&super::config(), shape)
+}
+
+pub fn output_of(config: &Config, shape: Shape) -> Output {
+    let monitor = (shape != Shape::Own).then(|| super::monitor_of(config)).flatten();
+    if let Some(scene) = super::native_x::scene(config, shape, monitor) {
         return super::native_x::centred(scene);
     }
     plan(
-        &config,
+        config,
         shape,
         monitor,
         enabled(),
