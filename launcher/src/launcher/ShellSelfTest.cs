@@ -922,10 +922,11 @@ internal sealed partial class Shell {
                 shell.demoCapabilities = tier == null ? null : Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities(tier,state,state == "failed" ? "sr_failed" : null));
                 var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; DlssFgRtx2030.Set(g,true);
                 shell.demoGraphics = g;
-                shell.RowDrawn(generation);
+                shell.RowDrawn(id);
             };
             Func<string,bool> shown = row => shell.pane.Rows.ContainsKey(row);
             Func<string,List<string>> said = row => shell.pane.Rows[row].Now.Notes;
+            Func<bool> experimental = () => shell.pane.Rows[generation].Now.Flag == shell.T("fgExperimental");
             Func<bool> noDlssLine = () => said(generation).Any(t => t.StartsWith(shell.T("fgNoDlssStreamline"),StringComparison.Ordinal));
             foreach (var gpu in new[]{"NVIDIA GeForce RTX 3070","NVIDIA GeForce RTX 2070 SUPER","NVIDIA RTX A4000"}) {
                 build(gpu,0x10de,null,null);
@@ -952,19 +953,19 @@ internal sealed partial class Shell {
             need(shell.RowSaid(id).Contains(shell.M(DlssFgRtx2030.MenuKey + ".help")),code + ": F10's line");
             string failedLine = shell.T("dlssFg2030Failed",shell.T("dlssFg2030WhySr"));
             need(!said(id).Contains(failedLine) && now.At == 1 && now.Free == unlocked,code + ": no failure said, its switch on");
-            need(shell.pane.Rows[generation].Now.Value == "\u00D72" && said(generation).Contains(shell.T("fgExperimental")),code + ": x2 chosen, said experimental");
+            need(shell.pane.Rows[generation].Now.Value == "\u00D72" && experimental(),code + ": x2 chosen, said experimental");
             need(!shown(generator) || shell.pane.Rows[generator].Now.Value == GameMenu.Choice("dlss",code),code + ": DLSS takes it");
             need(!noDlssLine(),code + ": no line of DLSS frame generation missing");
             if (unlocked) {
                 shell.RowChoose(id,0);
                 need(!DlssFgRtx2030.On(shell.demoGraphics) && shell.demoGraphics.Field(DlssFgRtx2030.Field) is bool,code + ": off written as false");
-                need(!said(generation).Contains(shell.T("fgExperimental")) && shell.pane.Rows[generation].Now.Value == "\u00D72" && noDlssLine() && shell.pane.Rows[id].Now.At == 0,
+                need(!experimental() && shell.pane.Rows[generation].Now.Value == "\u00D72" && noDlssLine() && shell.pane.Rows[id].Now.At == 0,
                     code + ": off, x2 as on these cards, with their line");
             }
 
             build("NVIDIA GeForce RTX 3070",0x10de,"rtx30","failed");
             need(shown(id) && said(id).Contains(failedLine),code + ": the line after a game that let it go (" + String.Join(" | ",said(id)) + ")");
-            need(shell.pane.Rows[id].Now.At == 1 && DlssFgRtx2030.On(shell.demoGraphics) && noDlssLine() && !shown(mfg) && !said(generation).Contains(shell.T("fgExperimental")),
+            need(shell.pane.Rows[id].Now.At == 1 && DlssFgRtx2030.On(shell.demoGraphics) && noDlssLine() && !shown(mfg) && !experimental(),
                 code + ": the switch still on, DLSS frame generation not there, the RTX 40's row not either");
 
             build("NVIDIA GeForce RTX 3070",0x10de,null,null);
