@@ -294,6 +294,7 @@ internal sealed partial class Shell {
         var copy = PaneLink(T("snapshot"),CopyNow,null);
         var body = Pane(parent,T("saves"),copy);
         historyList = SaveList(T("saves"),SelectionMode.Single,CopiesShown);
+        historyList.KeyDown += (s,e) => { if (e.Key == Key.Delete) { e.Handled = true; Guard(delegate { DeleteCopy(SelectedCopy()); }); } };
         historyEmpty = Quiet(T("historyHint"));
         body.Children.Add(historyList); body.Children.Add(historyEmpty);
         FillHistory();
@@ -301,8 +302,8 @@ internal sealed partial class Shell {
     static readonly string[] SnapshotReasons = {"beforeLaunch","afterExit","beforeRestore","beforeDelete","beforeImport","badArchive","beforeSwitch","beforeStart"};
     void FillHistory() {
         if (historyList == null) return;
-        var selected = historyList.SelectedItem as ListBoxItem;
-        string kept = selected == null ? null : ((Snapshot)selected.Tag).Path;
+        var selected = SelectedCopy();
+        string kept = selected == null ? null : selected.Path;
         List<Snapshot> entries;
         try { entries = demo ? demoSavesEmpty ? new List<Snapshot>() : Samples() : Archives.History(history); }
         catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; entries = new List<Snapshot>(); }
@@ -322,6 +323,7 @@ internal sealed partial class Shell {
         historyList.Visibility = entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         historyEmpty.Visibility = entries.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+    Snapshot SelectedCopy() { var row = historyList.SelectedItem as ListBoxItem; return row == null ? null : (Snapshot)row.Tag; }
     bool Pinned(Snapshot snap) { return snap.Path != null && historyPins.Contains(Path.GetFileName(snap.Path)); }
     string SnapshotSave(Manifest m) {
         if (m == null || String.IsNullOrEmpty(m.save_label)) return null;
@@ -329,13 +331,16 @@ internal sealed partial class Shell {
         return m.save_progress.HasValue ? label + " " + T("saveProgress",(m.save_progress.Value * 100).ToString("0.0",locale.Culture)) : label;
     }
     MenuEntry[] CopyMenu(Snapshot snap) {
-        if (snap.Damaged) return new[]{ new MenuEntry("shield-check",T("verify"),delegate { CheckCopy(snap); }) };
+        var check = new MenuEntry("shield-check",T("verify"),delegate { CheckCopy(snap); });
+        var delete = new MenuEntry("trash",T("snapshotDelete"),delegate { DeleteCopy(snap); }) { Danger = true, Off = BusyNow ?? (SavesHeld() ? T("savesHeld") : null) };
+        if (snap.Damaged) return new[]{ check,delete };
         return new[]{
             new MenuEntry("rotate-ccw",T("restore"),delegate { RestoreCopy(snap); }) { Off = BusyNow },
             new MenuEntry("lock",T("snapshotPin"),delegate { PinSnapshot(snap); }) { On = Pinned(snap) },
             new MenuEntry("file-text",T("snapshotName"),delegate { NameCopy(snap); }),
-            new MenuEntry("shield-check",T("verify"),delegate { CheckCopy(snap); }),
-            new MenuEntry("download",T("export"),delegate { ExportCopy(snap); }) };
+            check,
+            new MenuEntry("download",T("export"),delegate { ExportCopy(snap); }),
+            delete };
     }
     void CopyNow() {
         if (demo) return;
@@ -357,6 +362,18 @@ internal sealed partial class Shell {
             sheet.Close();
             if (!demo && label != (snap.Info.label ?? "")) Work(() => Task.Run(() => Archives.Relabel(snap.Path,label)),null);
         },"Primary"));
+    }
+    void DeleteCopy(Snapshot snap) {
+        if (snap == null) return;
+        if (SavesHeld()) throw new Problem("savesHeld");
+        bool named = !String.IsNullOrEmpty(snap.Info.label);
+        string kept = history, when = Dated(snap.Time);
+        string about = locale.Listed(named ? when : null,SnapshotSave(snap.Info),Pinned(snap) ? T("snapshotPinned") : null);
+        Ask(T("saveDeleteOne",named ? snap.Info.label : when),(about.Length > 0 ? about + "\n" : "") + T("modsDeleteBody"),T("delete"),delegate {
+            if (demo) return;
+            if (SavesHeld()) throw new Problem("savesHeld");
+            Work(() => Task.Run(() => Archives.Delete(kept,snap.Path)),null,null,null,T("snapshotDeleted"));
+        },true);
     }
     void CheckCopy(Snapshot snap) {
         if (!demo) Work(() => Task.Run(() => Archives.Inspect(snap.Path,null)),T("busy"),null,null,T("verified"));

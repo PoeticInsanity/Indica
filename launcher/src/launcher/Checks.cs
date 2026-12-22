@@ -5509,6 +5509,7 @@ internal static class Checks {
                 break;
             case "saveDetails":
                 LauncherBatchChecks.Saves(root);
+                Shell.CopyDeleteChecks(root,home);
                 break;
             case "vramFit":
                 LauncherBatchChecks.Vram();

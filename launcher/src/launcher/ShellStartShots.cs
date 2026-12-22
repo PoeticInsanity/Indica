@@ -10,7 +10,7 @@ namespace Coroq {
 internal sealed partial class Shell {
     static readonly string[] ModShots = {"mods","mods-game","mods-empty","mods-drop","details-mods-menu","details-mods-removed","details-mods-refused"};
     const string ScreenshotsShot = "details-saves-shots";
-    static readonly string[] SavesShots = {"details-saves","details-saves-menu","details-saves-restore","details-saves-delete","details-saves-replace","details-saves-refused","details-saves-empty",
+    static readonly string[] SavesShots = {"details-saves","details-saves-menu","details-saves-restore","details-saves-delete","details-saves-copy-menu","details-saves-copy-delete","details-saves-replace","details-saves-refused","details-saves-empty",
         "details-profiles","details-profile-new","details-profile-switch","details-start-points","details-start-open","details-start-save"};
     static readonly string[] ForeignShots = {"details-saves-foreign","details-foreign-ask","details-foreign-strip"};
     static readonly string[] LibraryShots = {"library-add","empty-library","drop","ask-remove"};
@@ -59,6 +59,8 @@ internal sealed partial class Shell {
         var files = saveFilesList == null ? new List<ActItem>() : saveFilesList.Items.Cast<ActItem>().ToList();
         if (shot == "details-saves-menu") RowMenu(files[2],Below<Button>(files[2]).Last());
         if (shot == "details-saves-restore") { var copy = (ActItem)historyList.Items[1]; copy.IsSelected = true; copy.Act(); }
+        if (shot == "details-saves-copy-menu") { var copy = (ActItem)historyList.Items[2]; RowMenu(copy,Below<Button>(copy).Last()); }
+        if (shot == "details-saves-copy-delete") DeleteCopy((Snapshot)((ListBoxItem)historyList.Items[2]).Tag);
         if (shot == "details-saves-delete") { files[2].IsSelected = true; DeleteSaves(); }
         if (shot == "details-saves-replace") Ask(T("saveReplaceMany",2),T("saveReplaceBody"),T("saveReplace"),delegate {});
         if (shot == "details-saves-refused") Toast(T("saveRefused"),locale.Error(new Problem("saveSignature","SLOT0003")),"error");

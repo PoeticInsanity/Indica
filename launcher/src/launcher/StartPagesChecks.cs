@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace Coroq {
@@ -58,6 +59,50 @@ internal sealed partial class Shell {
         view("stopped","setupShadersTitle","resume",null);
         need(says(shell.T("shadersStopped")) && says(shell.T("warmupFailed")),"the shaders of the first start do not say they stopped, or why");
         shell.Close();
+    }
+    internal static void CopyDeleteChecks(string root,string home) {
+        UiContext();
+        bool still = Motion.Still, runs = false;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("saveDetails: " + what); };
+        EngineRunningProbe = () => runs;
+        try {
+            var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"own"), cache = Path.Combine(root,"own cache") };
+            var shell = new Shell(home,p,false) { view = PageSizes[0] };
+            shell.Go("library"); shell.Lay();
+            Directory.CreateDirectory(p.ActiveData); File.WriteAllText(Path.Combine(p.ActiveData,"slot"),"1");
+            string copies = shell.history, named = Archives.Write(p.ActiveData,copies,"build","manual","Before the bridge"), other = Archives.Write(p.ActiveData,copies,"build","afterExit",null);
+            Archives.Pin(copies,named,true); Archives.Pin(copies,other,true);
+            Func<string,Snapshot> copy = path => Archives.History(copies).Single(s => s.Path == path);
+            Func<string,bool> whole = path => File.Exists(path) && Archives.Pinned(copies).Contains(Path.GetFileName(path));
+            Func<string,bool> told = text => LogicalTexts(shell.toastHost).Any(t => t.Contains(text));
+            Action<string,string> delete = (path,name) => {
+                bool busy = shell.working;
+                shell.DeleteCopy(copy(path)); shell.Lay();
+                var question = shell.TopLayer.Face;
+                need(Below<TextBlock>(question).Any(t => t.Text == shell.T("saveDeleteOne",name)) && Below<TextBlock>(question).Any(t => t.Text.Contains(shell.T("modsDeleteBody"))),"the question names the copy and says it is for good");
+                Below<Button>(question).First(b => NameOf(b) == shell.T("delete")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                if (!busy) Pump(() => !shell.working,8000);
+            };
+            var last = shell.CopyMenu(copy(named)).Last();
+            need(last.Label == shell.T("snapshotDelete") && last.Danger && last.Off == null,"the last entry of a copy's menu deletes it");
+            runs = true;
+            string said = null;
+            try { shell.DeleteCopy(copy(named)); } catch (Problem e) { said = e.Message; }
+            need(said == "savesHeld" && shell.TopLayer == null && shell.CopyMenu(copy(named)).Last().Off == shell.T("savesHeld") && whole(named),"a copy offered for deletion while a game holds the saves");
+            runs = false;
+            shell.working = true; delete(named,"Before the bridge"); shell.working = false;
+            need(whole(named),"a copy deleted while another action, such as a restore, is at work");
+            using (File.Open(named,FileMode.Open,FileAccess.Read,FileShare.Read)) delete(named,"Before the bridge");
+            need(whole(named) && told(shell.T("failed")),"a copy Windows holds: the copy, its pin or the reason is missing");
+            delete(named,"Before the bridge");
+            need(!File.Exists(named) && Archives.Pinned(copies).SetEquals(new[]{ Path.GetFileName(other) }) && whole(other) && told(shell.T("snapshotDeleted")),"deleted: the copy, its pin, and nothing else");
+            string pinned = Path.Combine(copies,Archives.PinsFile);
+            File.WriteAllText(pinned,"{");
+            delete(other,shell.Dated(copy(other).Time));
+            need(File.Exists(other) && File.ReadAllText(pinned) == "{" && told(shell.T("pinsUnreadable")),"a copy deleted while the pinned ones are unknown");
+        } finally { EngineRunningProbe = null; Motion.Still = still; }
+        Console.WriteLine("saveDetails: one copy deleted with its pin; refused during a game, during another action, and when Windows holds the file");
     }
     internal static void StartPagesChecks(string home) {
         UiContext();

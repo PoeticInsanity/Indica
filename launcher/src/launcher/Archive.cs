@@ -109,6 +109,12 @@ internal static class Archives {
         pins.RemoveWhere(n => !File.Exists(Path.Combine(history,n)));
         Files.WriteAtomic(Path.Combine(history,PinsFile),Files.Json.Serialize(pins.OrderBy(n => n,StringComparer.Ordinal).ToList()));
     }
+    internal static void Delete(string history,string snapshot) {
+        var pins = ReadPins(history);
+        if (pins == null) throw new Problem("pinsUnreadable");
+        File.Delete(snapshot);
+        if (pins.Contains(Path.GetFileName(snapshot))) Pin(history,snapshot,false);
+    }
     internal static void ValidateName(string rel) {
         try {
             if (String.IsNullOrEmpty(rel) || rel.Contains('\\')) throw new Problem("unsafePath");
