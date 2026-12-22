@@ -17,6 +17,7 @@ pub(crate) mod instance_list;
 pub(crate) mod job_pool;
 pub(crate) mod job_queue;
 pub(crate) mod job_waits;
+pub(crate) mod loading_draw;
 pub(crate) mod map_stage;
 pub(crate) mod mips;
 pub(crate) mod missing_parts;
