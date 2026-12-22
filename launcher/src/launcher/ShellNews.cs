@@ -2,97 +2,110 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
     ChangelogFile changelog;
-    string newsQuery = "";
     readonly HashSet<string> newsOpen = new HashSet<string>();
     bool Preview { get { return Preferences.PreviewChannel(prefs.channel); } }
 
     ChangelogFile News {
         get {
-            if (demo) return DemoChangelog();
-            if (changelog == null) try { changelog = Changelog.Cached(home,Preview); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
+            if (changelog == null) try { changelog = demo ? Changelog.Packaged(false) : Changelog.Cached(home,Preview); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
             return changelog;
         }
     }
-    string GroupName(string group) { return T("newsGroup_" + group); }
-
     FrameworkElement NewsPage() {
-        var body = Page();
-        PageTitle(body,T("news"),null);
-        var search = new TextBox { Style = S("FieldStyle"), Tag = T("newsSearch"), Text = newsQuery, Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,0,0,24) };
-        AutomationProperties.SetName(search,T("newsSearch"));
+        var body = new StackPanel();
+        var waiting = new StackPanel();
+        var face = Pane(body,null,null,"flame"); face.Children.Add(waiting);
+        var frame = (FrameworkElement)body.Children[0];
         var list = new StackPanel();
-        Action fill = delegate { NewsList(list); };
-        search.TextChanged += delegate { newsQuery = search.Text ?? ""; fill(); };
-        body.Children.Add(search);
         body.Children.Add(list);
-        fill();
-        return KeptScroll(body,"news");
+        var paint = FeedPainter(waiting,false);
+        ChangelogFile shown = null;
+        bool filled = false;
+        feedPaint = delegate {
+            bool waits = FeedNow().Waits;
+            frame.Visibility = waits ? Visibility.Visible : Visibility.Collapsed;
+            if (waits) paint();
+            var file = News;
+            if (filled && file == shown) return;
+            filled = true; shown = file;
+            NewsList(list,file);
+        };
+        feedPaint();
+        return PageView("news",T("news"),body);
     }
-    void NewsList(StackPanel list) {
+    void NewsList(StackPanel list,ChangelogFile file) {
         list.Children.Clear();
-        var file = News;
-        if (file == null || file.releases == null || file.releases.Count == 0) {
-            Card(list,T("newsNone"),T("newsNoneHint"));
-            return;
+        if (file == null || file.releases == null || file.releases.Count == 0) { list.Children.Add(Nothing(T("newsNone"),null)); return; }
+        var mine = ReleaseNumber.Parse(Product.Version);
+        Func<ChangelogRelease,bool> coming = r => { var n = ReleaseNumber.Parse(r.version); return n != null && mine != null && n > mine; };
+        var known = file.releases.Where(r => !coming(r)).ToList();
+        var installed = known.FirstOrDefault(r => r.version == Product.Version) ?? known.FirstOrDefault();
+        foreach (var r in file.releases.Where(coming)) NewsFold(list,r);
+        if (installed != null) {
+            var head = new Flow(new UIElement[]{ Headline("Coroq " + installed.version,SectionTitleSize,26,P("Ink")), NewsDate(installed) }) { Gap = 12, Margin = new Thickness(0,list.Children.Count == 0 ? 4 : 20,0,14) };
+            list.Children.Add(head);
+            NewsNotes(list,installed);
         }
-        string q = newsQuery.Trim();
-        bool first = true;
-        foreach (var r in file.releases) {
-            var notes = Changelog.In(r.notes,locale.Code);
-            var high = Changelog.In(r.highlights,locale.Code);
-            var groups = Changelog.Groups.Select(g => new { g, items = (notes == null ? null : notes.Group(g)) ?? new List<string>() })
-                .Select(x => new { x.g, items = q.Length == 0 ? x.items : x.items.Where(i => i.IndexOf(q,StringComparison.CurrentCultureIgnoreCase) >= 0).ToList() })
-                .Where(x => x.items.Count > 0).ToList();
-            bool titleMatch = q.Length > 0 && ((high != null && high.title != null && high.title.IndexOf(q,StringComparison.CurrentCultureIgnoreCase) >= 0) || r.version.IndexOf(q,StringComparison.OrdinalIgnoreCase) >= 0);
-            if (q.Length > 0 && groups.Count == 0 && !titleMatch) continue;
-            bool open = q.Length > 0 || newsOpen.Contains(r.version) || (first && !newsOpen.Contains("-" + r.version));
-            first = false;
-            var card = Card(list,null,null);
-            var head = new DockPanel();
-            string version = r.version;
-            var toggle = Btn("",delegate {
-                if (open) { newsOpen.Remove(version); newsOpen.Add("-" + version); } else { newsOpen.Add(version); newsOpen.Remove("-" + version); }
-                NewsList(list);
-            },"Ghost",open ? "" : "");
-            toggle.MinHeight = 30; toggle.Width = 34; toggle.Padding = new Thickness(0);
-            AutomationProperties.SetName(toggle,T(open ? "newsCollapse" : "newsExpand") + " " + version);
-            DockPanel.SetDock(toggle,Dock.Right); head.Children.Add(toggle);
-            var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            line.Children.Add(Heading("v" + r.version,17,P("Ink")));
-            if (r.version == Product.Version) { var cur = Badge(T("newsInstalled"),P("AccentSoft"),P("AccentLine")); cur.Margin = new Thickness(10,0,0,0); line.Children.Add(cur); }
-            DateTime date;
-            if (DateTime.TryParse(r.date,System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.AssumeUniversal,out date)) {
-                var d = Text(date.ToString("D",locale.Culture),13,P("Faint")); d.Margin = new Thickness(12,2,0,0); line.Children.Add(d);
-            }
-            head.Children.Add(line);
-            card.Children.Add(head);
-            if (high != null && !String.IsNullOrEmpty(high.title)) { var t = Text(high.title,14,P("Muted")); t.Margin = new Thickness(0,4,0,0); card.Children.Add(t); }
-            if (!open) continue;
-            foreach (var grp in groups) {
-                var name = new TextBlock { Text = GroupName(grp.g).ToUpper(locale.Culture), FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.eyebrow.size"),
-                    Foreground = P(grp.g == "known" ? "Amber" : "Muted"), Margin = new Thickness(0,16,0,4) };
-                card.Children.Add(name);
-                foreach (string item in grp.items) card.Children.Add(Bullet(item));
-            }
-        }
-        if (list.Children.Count == 0) Card(list,T("newsNoMatch"),null);
+        var earlier = known.Where(r => r != installed).ToList();
+        if (earlier.Count == 0) return;
+        GroupTitle(list,T("newsEarlier"));
+        foreach (var r in earlier) NewsFold(list,r);
     }
-    FrameworkElement Bullet(string text) {
-        var row = new DockPanel { Margin = new Thickness(2,3,0,3) };
-        var dot = new TextBlock { Text = "•", Foreground = P("Faint"), Margin = new Thickness(0,0,10,0), FontSize = 14 };
-        DockPanel.SetDock(dot,Dock.Left); row.Children.Add(dot);
-        row.Children.Add(Text(text,14,P("Ink")));
-        return row;
+    void NewsFold(Panel list,ChangelogRelease r) {
+        StackPanel body = null;
+        bool open = newsOpen.Contains(r.version);
+        body = Fold(list,"Coroq " + r.version,open,on => {
+            if (on) newsOpen.Add(r.version); else newsOpen.Remove(r.version);
+            if (on && body.Children.Count == 0) NewsNotes(body,r);
+        },NewsDay(r));
+        body.Margin = new Thickness(42,4,16,4);
+        if (open) NewsNotes(body,r);
+    }
+    void NewsNotes(Panel list,ChangelogRelease r) {
+        var notes = Changelog.In(r.notes,locale.Code);
+        if (notes == null) return;
+        var groups = new StackPanel();
+        Grid.SetIsSharedSizeScope(groups,true);
+        foreach (string group in Changelog.Groups) {
+            var lines = notes.Group(group);
+            if (lines == null || lines.Count == 0) continue;
+            var row = new Grid { Margin = new Thickness(0,0,0,14) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "newsGroup" });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            var name = Words(T("newsGroup_" + group),14.5,22,P("Ink"),600,true);
+            name.MinWidth = 96; name.MaxWidth = 150; name.Margin = new Thickness(0,0,24,0); name.VerticalAlignment = VerticalAlignment.Top;
+            row.Children.Add(name);
+            var said = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            foreach (string text in lines) {
+                var line = Words(Tied(text),14.5,22,P("Ink"),400,true); line.Margin = new Thickness(0,0,0,8);
+                said.Children.Add(line);
+            }
+            Grid.SetColumn(said,1); row.Children.Add(said);
+            groups.Children.Add(row);
+        }
+        list.Children.Add(groups);
+    }
+    UIElement NewsDate(ChangelogRelease r) {
+        string day = NewsDay(r);
+        if (day == null) return null;
+        var said = Words(day,14,26,P("Muted")); said.Margin = new Thickness(0,1,0,0);
+        return said;
+    }
+    string NewsDay(ChangelogRelease r) {
+        DateTime date;
+        return DateTime.TryParse(r.date,CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,out date) ? Day(date) : null;
+    }
+    string Day(DateTime at) {
+        return at.ToString(Regex.Replace(locale.Culture.DateTimeFormat.LongDatePattern,@"dddd,?\s*","").Trim(),locale.Culture);
     }
 
     void ShowWhatsNew(bool atStart) {
@@ -106,45 +119,17 @@ internal sealed partial class Shell {
     }
     void WhatsNewCard(ChangelogRelease r) {
         var high = Changelog.In(r.highlights,locale.Code);
-        var shade = new Grid { Background = P("Shade") };
-        var card = new Grid { Width = 560, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var face = DialogFace(card,new Thickness(0),true);
-        var stack = new StackPanel();
-        var text = new StackPanel { Margin = new Thickness(28,24,28,22) };
-        var eyebrow = Theme.Eyebrow(T("whatsNewEyebrow","v" + r.version),P("AccentLine"),locale.Culture); eyebrow.HorizontalAlignment = HorizontalAlignment.Left; text.Children.Add(eyebrow);
-        var title = Heading(high != null && !String.IsNullOrEmpty(high.title) ? high.title : T("whatsNewTitle","v" + r.version),SectionTitleSize,P("Ink"));
-        title.Margin = new Thickness(0,8,0,12); text.Children.Add(title);
-        foreach (string item in (high == null || high.items == null ? new List<string>() : high.items).Take(6)) text.Children.Add(Bullet(item));
-        var off = new DockPanel { Margin = new Thickness(0,16,0,0) };
-        var sw = Switch(T("whatsNewOff"),prefs.whatsNewOff,true,on => { prefs.whatsNewOff = on; if (!demo) Guard(Persist); });
-        DockPanel.SetDock(sw,Dock.Right); off.Children.Add(sw);
-        var label = Text(T("whatsNewOff"),13,P("Muted")); label.VerticalAlignment = VerticalAlignment.Center; off.Children.Add(label);
-        text.Children.Add(off);
-        var actions = new WrapPanel { Margin = new Thickness(28,0,28,24) };
-        Action close = delegate { overlay.Children.Remove(shade); };
-        var ok = Btn(T("ok"),delegate { close(); },"Primary"); ok.Margin = new Thickness(0,0,10,0); ok.MinWidth = 90;
-        actions.Children.Add(ok);
-        actions.Children.Add(Btn(T("whatsNewAll"),delegate { close(); Go("news"); },"Ghost",GlyphOf(0xE8F1)));
-        text.Children.Add(actions);
-        stack.Children.Add(text);
-        card.Children.Add(face); FitDialog(card,face,stack,actions);
-        shade.Children.Add(card);
-        shade.MouseDown += (s,e) => { if (e.OriginalSource == shade) close(); };
-        shade.KeyDown += (s,e) => { if (e.Key == Key.Escape) { close(); e.Handled = true; } };
-        overlay.Children.Add(shade);
-        Motion.Enter(card,14);
-        ok.Focus();
-    }
-
-    ChangelogFile DemoChangelog() {
-        Func<string,string,string,string[],string[],string[],string[],ChangelogRelease> make = (v,date,title,nw,imp,fix,known) => new ChangelogRelease {
-            version = v, date = date, channel = "testers",
-            highlights = new Dictionary<string,ChangelogHighlights> { { locale.Code, new ChangelogHighlights { title = title, items = nw.Concat(imp).Take(5).ToList() } } },
-            notes = new Dictionary<string,ChangelogNotes> { { locale.Code, new ChangelogNotes { @new = nw.ToList(), improved = imp.ToList(), @fixed = fix.ToList(), known = known.ToList() } } } };
-        return new ChangelogFile { format = "coroq-changelog", version = 1, product = "coroq", channel = "testers", releases = new List<ChangelogRelease> {
-            make(Product.Version,"2026-12-07",T("demoNewsTitle1"),T("demoNewsNew1").Split('|'),T("demoNewsImproved1").Split('|'),T("demoNewsFixed1").Split('|'),T("demoNewsKnown1").Split('|')),
-            make("0.3.1-test.8","2026-12-06",T("demoNewsTitle2"),T("demoNewsNew2").Split('|'),T("demoNewsImproved2").Split('|'),T("demoNewsFixed2").Split('|'),new string[0]),
-            make("0.3.1-test.7","2026-12-06",T("demoNewsTitle3"),T("demoNewsNew3").Split('|'),new string[0],T("demoNewsFixed3").Split('|'),new string[0]) } };
+        var sheet = OpenSheet(T("whatsNewTitle",r.version),high == null ? null : Tied(high.title),560);
+        foreach (string item in (high == null || high.items == null ? new List<string>() : high.items).Take(6)) {
+            var line = Words(Tied(item),14.5,22,P("Ink"),400,true); line.Margin = new Thickness(0,12,0,0);
+            sheet.Body.Children.Add(line);
+        }
+        var off = new DockPanel { Margin = new Thickness(0,22,0,0) };
+        var choice = Switch(T("whatsNewOff"),prefs.whatsNewOff,true,on => { prefs.whatsNewOff = on; if (!demo) Guard(Persist); });
+        DockPanel.SetDock(choice,Dock.Right); off.Children.Add(choice);
+        var label = Words(T("whatsNewOff"),13.5,20,P("Muted"),400,true); label.VerticalAlignment = VerticalAlignment.Center; off.Children.Add(label);
+        sheet.Body.Children.Add(off);
+        sheet.Foot(Btn(T("whatsNewAll"),delegate { sheet.Close(); Go("news"); },"Ghost"),Btn(T("ok"),delegate { sheet.Close(); },"Primary"));
     }
 }
 }

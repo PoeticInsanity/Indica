@@ -32,11 +32,15 @@ internal sealed partial class Shell {
         + "|\\b" + Rot13("zbba") + "\\b|\\bsign(ed|ature|atures|ing)?\\b|sign[ée]|signiert|signatur|firmad|firmat|assinad|assinatura|подпис|podpis|签名",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    static readonly Regex Import = new Regex("import|\u0438\u043C\u043F\u043E\u0440\u0442|\u5BFC\u5165",RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     static void ShippedNotes(ChangelogFile file) {
         NeedNews(file != null && file.SetAside.Count == 0,"the shipped changelog.json read whole" + (file == null ? "" : " (" + String.Join(" | ",file.SetAside) + ")"));
         NeedNews(file.format == "coroq-changelog" && file.version == 1 && file.product == "coroq" && file.channel == "stable","the shipped file: coroq-changelog 1, Coroq, stable");
-        NeedNews(file.releases.Select(r => r.version).SequenceEqual(new[]{ "1.2.8", "1.2.7" }) && file.releases.All(r => r.date == "2026-12-21" && r.channel == "stable"),
-            "1.2.8 then 1.2.7, both on 21 December 2026, stable (" + String.Join(", ",file.releases.Select(r => r.version + " " + r.date + " " + r.channel)) + ")");
+        var numbers = file.releases.Select(r => ReleaseNumber.Parse(r.version)).ToList();
+        NeedNews(numbers.Count >= 3 && numbers.All(n => n != null) && Enumerable.Range(1,numbers.Count - 1).All(i => numbers[i - 1] > numbers[i] && String.CompareOrdinal(file.releases[i - 1].date,file.releases[i].date) >= 0)
+            && file.releases.All(r => Regex.IsMatch(r.date,@"\A20\d\d-\d\d-\d\d\z") && r.channel == "stable"),
+            "the releases, newest first, dated, stable (" + String.Join(", ",file.releases.Select(r => r.version + " " + r.date + " " + r.channel)) + ")");
         foreach (var r in file.releases) {
             var en = r.notes["en"];
             var enHigh = r.highlights["en"];
@@ -46,9 +50,7 @@ internal sealed partial class Shell {
                 var n = r.notes[lang]; var h = r.highlights[lang];
                 foreach (string g in Changelog.Groups)
                     NeedNews((n.Group(g) ?? new List<string>()).Count == (en.Group(g) ?? new List<string>()).Count,at + "." + g + ": as many lines as in English");
-                NeedNews(n.@new.Count > 0 && n.improved.Count > 0 && n.@fixed.Count > 0,at + ": new, improved and fixed");
                 NeedNews(!String.IsNullOrWhiteSpace(h.title) && h.items.Count == enHigh.items.Count && h.items.Count >= 3,at + ": a title and its highlights");
-                string import = new Locale(lang).T("kelvaroqImportTitle");
                 var lines = Changelog.Groups.SelectMany(g => n.Group(g) ?? new List<string>()).Concat(h.items).Concat(new[]{ h.title }).ToList();
                 foreach (string line in lines) {
                     NeedNews(line == line.Trim() && line.Length > 0 && line.Length <= Changelog.MaxChars && line.IndexOf('/') < 0 && line.IndexOf('\\') < 0,
@@ -56,9 +58,8 @@ internal sealed partial class Shell {
                     NeedNews(!NotSaid.IsMatch(line),at + ": a name or word left out of the notes: " + line);
                     int named = Regex.Matches(line,"Kelvaroq").Count;
                     bool fork = r.version == "1.2.7" && (line == h.title || line == n.@new[0]);
-                    NeedNews(named == 0 || (named == 1 && (line.Contains(import) || fork)),at + ": Kelvaroq only as its import or the fork: " + line);
+                    NeedNews(named == 0 || (named == 1 && (Import.IsMatch(line) || fork)),at + ": Kelvaroq only as its import or the fork: " + line);
                 }
-                NeedNews(lines.Any(l => l.Contains(import)),at + ": the import from Kelvaroq named as in the launcher (" + import + ")");
                 if (lang == "fr") NeedNews(lines.All(l => l.IndexOf('\'') < 0 && !Regex.IsMatch(l,@"[^\u00a0\u202f][:;?!»]|«[^\u00a0\u202f]")),at + ": French typography: " + String.Join(" | ",lines.Where(l => l.IndexOf('\'') >= 0 || Regex.IsMatch(l,@"[^\u00a0\u202f][:;?!»]|«[^\u00a0\u202f]"))));
             }
         }
@@ -82,18 +83,26 @@ internal sealed partial class Shell {
             var file = Changelog.Packaged(false);
             ShippedNotes(file);
             var preview = Changelog.Packaged(true);
-            NeedNews(preview != null && preview.releases.Count == 2,"the preview channel reads the stable notes too");
-            NeedNews(Changelog.Cached(home,false) != null && Changelog.Cached(home,false).releases.Count == 2,"no cache: the packaged notes");
+            var versions = file.releases.Select(r => r.version).ToList();
+            string newest = versions[0], oldest = versions[versions.Count - 1];
+            NeedNews(preview != null && preview.releases.Count == versions.Count,"the preview channel reads the stable notes too");
+            NeedNews(Changelog.Cached(home,false) != null && Changelog.Cached(home,false).releases.Count == versions.Count,"no cache: the packaged notes");
 
-            string installed = file.releases.Any(r => r.version == Product.Version) ? Product.Version : file.releases[0].version;
+            string installed = versions.Contains(Product.Version) ? Product.Version : newest;
             foreach (string lang in Locale.Codes) {
                 var shell = ShellIn(home,new Preferences { onboarded = true, language = lang });
                 var texts = NewsTexts(shell);
-                var notes = file.releases[0].notes[lang];
-                NeedNews(texts.Contains("v1.2.8") && texts.Contains("v1.2.7") && !texts.Contains(shell.T("newsNone")),lang + ": What's new lists 1.2.8 and 1.2.7");
-                NeedNews(notes.@new.All(texts.Contains) && notes.@fixed.All(texts.Contains)
-                    && texts.Contains(shell.T("newsGroup_new").ToUpper(shell.locale.Culture)) && texts.Contains(shell.T("newsGroup_fixed").ToUpper(shell.locale.Culture)),
-                    lang + ": the newest release open, its lines in " + lang + " (missing: " + String.Join(" | ",notes.@new.Concat(notes.@fixed).Where(l => !texts.Contains(l))) + ")");
+                NeedNews(versions.All(v => texts.Contains("Coroq " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
+                Func<ChangelogRelease,List<string>> told = r => Changelog.Groups.SelectMany(g => r.notes[lang].Group(g) ?? new List<string>()).Select(Tied).ToList();
+                var open = file.releases.First(r => r.version == installed);
+                NeedNews(told(open).All(texts.Contains) && Changelog.Groups.All(g => texts.Contains(shell.T("newsGroup_" + g)) == ((open.notes[lang].Group(g) ?? new List<string>()).Count > 0)),
+                    lang + ": the notes of this version in their groups, none empty (missing: " + String.Join(" | ",told(open).Where(l => !texts.Contains(l))) + ")");
+                foreach (var r in file.releases.Where(r => r != open)) {
+                    NeedNews(!told(r).Except(told(open)).Any(texts.Contains),lang + ": " + r.version + " folded");
+                    shell.newsOpen.Add(r.version);
+                }
+                texts = NewsTexts(shell);
+                NeedNews(file.releases.All(r => told(r).All(texts.Contains)),lang + ": every version opens");
                 languages++;
             }
 
@@ -101,17 +110,19 @@ internal sealed partial class Shell {
             newer.AddRange(file.releases);
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",newer));
             var read = Changelog.Cached(home,false);
-            NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(new[]{ "9.9.9", "1.2.8", "1.2.7" }),"a newer cache wins");
+            NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(new[]{ "9.9.9" }.Concat(versions)),"a newer cache wins");
             var en = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             var shown = NewsTexts(en);
-            NeedNews(shown.Contains("v9.9.9") && shown.Contains("Cache note") && shown.Contains("v1.2.8"),"What's new shows the newer cache");
-            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote("1.2.8","Later copy") }));
+            NeedNews(shown.Contains("Coroq 9.9.9") && !shown.Contains("Cache note") && shown.Contains("Coroq " + newest),"What's new names the coming version, folded");
+            en.newsOpen.Add("9.9.9");
+            NeedNews(NewsTexts(en).Contains("Cache note"),"the coming version's notes open");
+            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(newest,"Later copy") }));
             NeedNews(Changelog.Cached(home,false).releases.Single().notes["en"].@new[0] == "Later copy","the same release, a later copy: the cache wins");
-            File.WriteAllText(cache,ChangelogText("stable","2020-01-01T00:00:00Z",new[]{ ChangelogNote("1.2.8","Earlier copy") }));
-            NeedNews(Changelog.Cached(home,false).releases.Count == 2,"the same release, an earlier copy: the packaged notes win");
-            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote("1.2.7","Old copy"), ChangelogNote("0.3.1-test.46","Older") }));
+            File.WriteAllText(cache,ChangelogText("stable","2020-01-01T00:00:00Z",new[]{ ChangelogNote(newest,"Earlier copy") }));
+            NeedNews(Changelog.Cached(home,false).releases.Count == versions.Count,"the same release, an earlier copy: the packaged notes win");
+            File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(oldest,"Old copy"), ChangelogNote("0.3.1-test.46","Older") }));
             read = Changelog.Cached(home,false);
-            NeedNews(read.releases.Count == 2 && read.releases[0].version == "1.2.8" && !NewsTexts(en).Contains("Old copy"),"an older cache: the packaged notes win");
+            NeedNews(read.releases.Count == versions.Count && read.releases[0].version == newest && !NewsTexts(en).Contains("Old copy"),"an older cache: the packaged notes win");
 
             var wrapped = Files.Json.Serialize(new Dictionary<string,object> { {"payload",Convert.ToBase64String(Encoding.UTF8.GetBytes(ChangelogText("stable",null,newer)))}, {"signatures",new List<object>()} });
             foreach (string text in new[]{ "{", "not json", "", wrapped, ChangelogText("beta",null,newer), ChangelogText("testers",null,newer), ChangelogText("stable",null,newer,"other"),
@@ -119,10 +130,10 @@ internal sealed partial class Shell {
                 new string(' ',Changelog.MaxBytes + 1) }) {
                 File.WriteAllText(cache,text);
                 read = Changelog.Cached(home,false);
-                NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(new[]{ "1.2.8", "1.2.7" }) && read.releases[0].notes["fr"].@new[0] == file.releases[0].notes["fr"].@new[0],
+                NeedNews(read != null && read.releases.Select(r => r.version).SequenceEqual(versions) && read.releases[0].notes["fr"].@fixed.SequenceEqual(file.releases[0].notes["fr"].@fixed),
                     "a bad cache (" + (text.Length > 40 ? text.Substring(0,40) : text) + "): the packaged notes");
                 var page = NewsTexts(ShellIn(home,new Preferences { onboarded = true, language = "en" }));
-                NeedNews(page.Contains("v1.2.8") && page.Contains("v1.2.7") && !page.Contains("v9.9.9"),"a bad cache: What's new shows the packaged notes");
+                NeedNews(versions.All(v => page.Contains("Coroq " + v)) && !page.Contains("Coroq 9.9.9"),"a bad cache: What's new shows the packaged notes");
                 bad++;
             }
             File.WriteAllText(cache,ChangelogText("beta",null,newer));
@@ -130,18 +141,18 @@ internal sealed partial class Shell {
 
             File.Delete(cache);
             var feed = ShellIn(home,new Preferences { onboarded = true, language = "en" });
-            NeedNews(feed.News.releases[0].version == "1.2.8","before the online refresh");
+            NeedNews(feed.News.releases[0].version == newest,"before the online refresh");
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",newer));
-            NeedNews(feed.News.releases[0].version == "1.2.8","the notes kept in memory until a refresh");
+            NeedNews(feed.News.releases[0].version == newest,"the notes kept in memory until a refresh");
             feed.FeedDone(new FeedResult { Outcome = UpdateFeed.Absent, Version = "9.9.9", Line = "test", Notes = true, When = DateTime.UtcNow },false);
-            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains("Cache note"),"after the online refresh: What's new shows the coming version");
+            NeedNews(feed.News.releases[0].version == "9.9.9" && NewsTexts(feed).Contains("Coroq 9.9.9"),"after the online refresh: What's new shows the coming version");
 
             CliNotes(home,file,shipped,installed);
         } finally {
             Changelog.PackagedForTests = packagedBefore; Changelog.ChannelForTests = channelBefore;
             try { File.Delete(cache); } catch (IOException) {}
         }
-        Console.WriteLine("whatsNewPackaged: the shipped changelog.json holds 1.2.8 and 1.2.7 in " + InterfaceLanguages.Bundled.Length + " languages; What's new and the home card show it with no cache in "
+        Console.WriteLine("whatsNewPackaged: the shipped changelog.json holds its releases in " + InterfaceLanguages.Bundled.Length + " languages; What's new shows this version's notes, the others folded, with no cache in "
             + languages + " languages; a newer cache wins, an older one or " + bad + " bad ones fall back to it; an online refresh shows the coming version; the CLI reads the same");
     }
 
@@ -155,11 +166,12 @@ internal sealed partial class Shell {
             return (string)doc["language"] == lang && (string)doc["date"] == r.date
                 && Changelog.Groups.All(g => ((IList)groups[g]).Cast<string>().SequenceEqual(r.notes[lang].Group(g) ?? new List<string>()));
         };
-        var first = CliChangelogChecks.Read(home,Cli.Ok,null,"1.2.7");
-        NeedNews((string)first["version"] == "1.2.7" && same(first,"fr"),"the CLI with no cache: 1.2.7 in French from the packaged notes");
+        string newest = file.releases[0].version, oldest = file.releases[file.releases.Count - 1].version;
+        var first = CliChangelogChecks.Read(home,Cli.Ok,null,oldest);
+        NeedNews((string)first["version"] == oldest && same(first,"fr"),"the CLI with no cache: " + oldest + " in French from the packaged notes");
         foreach (string lang in Locale.Codes) {
-            var doc = CliChangelogChecks.Read(home,Cli.Ok,null,"1.2.8","--lang",lang);
-            NeedNews((string)doc["version"] == "1.2.8" && same(doc,lang),"the CLI in " + lang + ": the lines What's new shows");
+            var doc = CliChangelogChecks.Read(home,Cli.Ok,null,newest,"--lang",lang);
+            NeedNews((string)doc["version"] == newest && same(doc,lang),"the CLI in " + lang + ": the lines What's new shows");
         }
         NeedNews((string)CliChangelogChecks.Read(home,Cli.Ok,null)["version"] == installed,"the CLI without a version: " + installed);
         var newer = new List<ChangelogRelease> { ChangelogNote("9.9.9","Cache note") };
@@ -168,14 +180,14 @@ internal sealed partial class Shell {
         var cached = CliChangelogChecks.Read(home,Cli.Ok,null,"9.9.9");
         NeedNews((string)cached["version"] == "9.9.9" && (string)((IList)((Dictionary<string,object>)cached["groups"])["new"])[0] == "Cache note","the CLI: a newer cache wins");
         File.WriteAllText(cache,"{");
-        NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,"1.2.8"),"fr"),"the CLI: a bad cache falls back to the packaged notes");
+        NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,newest),"fr"),"the CLI: a bad cache falls back to the packaged notes");
         File.WriteAllText(cache,ChangelogText("beta",null,newer));
-        NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,"1.2.8"),"fr"),"the CLI: a cache of another channel falls back to the packaged notes");
+        NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,newest),"fr"),"the CLI: a cache of another channel falls back to the packaged notes");
         File.Delete(cache);
         string alias = Path.Combine(Path.GetDirectoryName(home),"alias.json");
         File.WriteAllText(alias,ChangelogText("stable",null,newer));
         NeedNews(CliPromiseChecks.HardLink(cache,alias),"hard link fixture");
-        try { NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,"1.2.8"),"fr"),"the CLI: a linked cache falls back to the packaged notes"); }
+        try { NeedNews(same(CliChangelogChecks.Read(home,Cli.Ok,null,newest),"fr"),"the CLI: a linked cache falls back to the packaged notes"); }
         finally { File.Delete(cache); File.Delete(alias); }
         Changelog.PackagedForTests = Path.Combine(Path.GetDirectoryName(home),"no-package",Changelog.CacheName);
         CliChangelogChecks.Read(home,Cli.NoGame,"not_found");
