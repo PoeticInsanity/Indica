@@ -566,6 +566,25 @@ function scheduleBindingsSave(label = t('Saved'), delay = 180): void {
 function commitCapturedKey(token: string): void {
   if (!state.capturingBind || !state.bindingsState) return
   const { action, index } = state.capturingBind
+  // Mirror menu/input.rs::capture: refuse the active overlay key and leave the
+  // existing binding unchanged. Missing/default panel_key falls back to F9, the
+  // pre-panel_key rc.2 behaviour. Keep this token list in sync with panelKeyCode
+  // in settings/bindings.ts and PANEL_KEYS in crates/larp-game/src/settings.rs.
+  const rawPanel = String(state.pendingSettingWrites?.panel_key ?? state.values?.panel_key ?? 'default').trim().toLowerCase()
+  const activePanel = rawPanel === '' || rawPanel === 'default' ? 'f9' : rawPanel
+  const overlayTokens: Record<string, string | null> = {
+    f1: 'F1', f2: 'F2', f3: 'F3', f4: 'F4', f5: 'F5', f6: 'F6', f7: 'F7', f8: 'F8', f9: 'F9',
+    f11: 'F11', f12: 'F12', insert: '0x2D', home: '0x24', end: '0x23', pageup: '0x21', pagedown: '0x22',
+    pause: '0x13', scrolllock: '0x91', printscreen: '0x2C', off: null,
+  }
+  const overlayKey = Object.hasOwn(overlayTokens, activePanel) ? overlayTokens[activePanel] : 'F9'
+  if (overlayKey && token.trim().toUpperCase() === overlayKey.toUpperCase()) {
+    state.capturingBind = null
+    setNotice(t('{0} is used by the performance overlay.', formatKeyLabel(token)), true)
+    views.drawSettingsTabContent()
+    el(`bind-${action}-${index ?? 'add'}`)?.focus({ preventScroll: true })
+    return
+  }
   state.capturingBind = null
   const current = [...(state.bindingsState.keys[action] ?? [])]
   const existingIdx = current.findIndex(k => k.toLowerCase() === token.toLowerCase())

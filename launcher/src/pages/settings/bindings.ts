@@ -213,6 +213,9 @@ const flightKey = (keys: Bindings['keys'], action: string): string[] => list(key
 const tokenCodes = (token: string): number[] => codes(token).filter((code): code is number => typeof code === 'number')
 const isFixedFlightShortcut = (code: number): boolean =>
   (code >= 0x74 && code <= 0x77) || code === 0x79 || code === 0xdb || code === 0xdd
+// Fixed host shortcuts still reach the title alongside their host action; F11
+// also dismisses performance alerts. The active overlay key always wins.
+const isFixedHostShortcut = (code: number): boolean => isFixedFlightShortcut(code) || code === 0x7a
 
 // Mirrors FlightControls::resolve in gameinput/mnk.rs: F5–F8, F10, [ and ] and
 // the active overlay key cannot supply a reliable flight control. F9 is
@@ -225,19 +228,13 @@ const rejectedFlightKey = (token: string, panelKey?: string): boolean => {
 
 export type ReservedShortcut = 'overlay' | 'shortcut'
 
-// Why a flight slot's key is refused by the runtime hotkey reservation, if it is.
-const reservedFlightReason = (token: string, panelKey: string): ReservedShortcut | null => {
+/** Why a bound key collides with the runtime host shortcuts, if it does. */
+export function reservedShortcut(token: string, panelKey?: string): ReservedShortcut | null {
   const overlay = panelKeyCode(panelKey)
-  const codes = tokenCodes(token)
-  if (overlay !== 0 && codes.includes(overlay)) return 'overlay'
-  return codes.some(isFixedFlightShortcut) ? 'shortcut' : null
+  const list = tokenCodes(token)
+  if (overlay !== 0 && list.includes(overlay)) return 'overlay'
+  return list.some(isFixedHostShortcut) ? 'shortcut' : null
 }
-
-// Aircraft actions FlightControls::resolve filters through its hotkey check
-// (pitch, roll, fire override and landing gear; yaw keeps the remaining-keys path).
-const flightReservedActions = new Set([
-  'AircraftPitchForward', 'AircraftPitchBack', 'AircraftRollLeft', 'AircraftRollRight', 'AircraftFire', 'AircraftGear',
-])
 
 // Mirrors FlightControls::resolve in gameinput/mnk.rs: the separate keyboard
 // roll pair is active only when both directions have a usable key.
@@ -283,8 +280,9 @@ export function aircraftFireActive(keys: Bindings['keys'], panelKey?: string): b
 
 export type BindingConflict = { index: number; others: string[]; reserved?: ReservedShortcut }
 
-// Pass the active panel_key to include reserved flight-key conflicts as well as
-// the action-vs-action conflicts. Calling without it keeps the previous output.
+// Pass the active panel_key to include collisions with fixed host shortcuts
+// (F5–F8, F10, F11, [ and ]) and the active overlay key. Those entries carry
+// `reserved` instead of `others`; calling without panel_key keeps the previous output.
 export function bindingConflicts(keys: Bindings['keys'], single: string[], panelKey?: string): Map<string, BindingConflict[]> {
   const result = new Map<string, BindingConflict[]>()
   const rollActive = aircraftRollActive(keys, panelKey)
@@ -317,8 +315,7 @@ export function bindingConflicts(keys: Bindings['keys'], single: string[], panel
   }
   if (panelKey !== undefined) {
     for (const slot of slots) {
-      if (!flightReservedActions.has(slot.action)) continue
-      const reserved = reservedFlightReason(slot.token, panelKey)
+      const reserved = reservedShortcut(slot.token, panelKey)
       if (!reserved) continue
       const conflicts = result.get(slot.action) ?? []
       conflicts.push({ index: slot.index, others: [], reserved })
