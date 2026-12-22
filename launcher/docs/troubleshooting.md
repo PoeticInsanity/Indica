@@ -46,7 +46,7 @@ Bright orange dots appear around lights at night. One known cause is **Shared su
 
 Late textures, stutter and frames over 100 ms, with the VRAM row of F9 close to the card's size. Most often on 8 GB cards.
 
-- Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See Series X and S.
+- Under 12 GB of video memory, the launcher recommends the Series S profile. On an 8 GB card it holds full texture detail: 5.6 to 6.2 GB measured, 6.5 GB at its peak. See [Console and streaming memory](recommendations.md#console-and-streaming-memory).
 - **Texture detail** (F10 › Quick settings, or Graphics): one or two levels down free video memory at once.
 - **Streaming memory** (Game settings › Graphics › Memory): lower it if the card fills up; it applies at the next launch. In Series S it never goes under 3,500 MB.
 - **Card memory**, beside it: lower it for a card shared with other programs.

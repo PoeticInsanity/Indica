@@ -46,7 +46,7 @@ Des points orange vifs apparaissent autour des lumières la nuit. Une cause conn
 
 Textures en retard, saccades et images de plus de 100 ms, avec la ligne VRAM de F9 proche de la taille de la carte. Le plus souvent sur les cartes de 8 Go.
 
-- Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir Series X et S.
+- Sous 12 Go de mémoire vidéo, le lanceur conseille le profil Series S. Sur une carte de 8 Go, il tient le détail des textures entier : 5,6 à 6,2 Go mesurés, 6,5 Go au pic. Voir [Console et mémoire de streaming](recommendations.fr.md#console-et-mémoire-de-streaming).
 - **Détail des textures** (F10 › Réglages rapides, ou Graphismes) : un ou deux niveaux en moins libèrent de la mémoire vidéo tout de suite.
 - **Mémoire de streaming** (Paramètres du jeu › Graphismes › Mémoire) : à baisser si la carte se remplit ; elle s'applique au prochain lancement. En Series S, elle ne descend jamais sous 3 500 Mo.
 - **Mémoire de la carte**, à côté : à baisser pour une carte partagée avec d'autres programmes.
