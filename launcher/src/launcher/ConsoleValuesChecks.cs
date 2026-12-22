@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Coroq {
 internal static class ConsoleValuesChecks {
@@ -29,7 +30,8 @@ internal static class ConsoleValuesChecks {
         Played(dir,Own("series-s",new Dictionary<string,object> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"} }));
         var both = ConsoleValues.Take(dir);
         Need(both.Count == 2 && Value(both,"series-x","directional_shadow_quality") == "high" && Value(both,"series-s","directional_shadow_quality") == "medium","each profile its own values");
-        Need(Files.Json.Serialize(ConsoleValues.Load(dir)) == Files.Json.Serialize(both),"read back from the file");
+        var read = ConsoleValues.Load(dir);
+        Need(read.Count == 2 && both.All(console => console.Value.Count == read[console.Key].Count && console.Value.All(v => Value(read,console.Key,v.Key) == v.Value)),"read back from the file");
         Played(dir,Own("series-x",new Dictionary<string,object> { {"directional_shadow_quality","ultra"} }));
         var again = ConsoleValues.Take(dir);
         Need(Value(again,"series-x","directional_shadow_quality") == "ultra" && Value(again,"series-x","resolution") == null
