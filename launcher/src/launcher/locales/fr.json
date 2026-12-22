@@ -1632,7 +1632,7 @@
   "fgGeneratorDynamic": "{0} dynamique",
   "checkedNextGame": "Vérifié à la prochaine partie.",
   "componentMissing": "Le composant {0} manque.",
-  "xessCheckedNext": "Vérifié au prochain démarrage.",
+  "xessCheckedNext": "Vérifié au prochain lancement.",
   "fgActiveGenerator": "Générateur actif : {0}.",
   "fgActiveNone": "aucun",
   "rebarLowered": "ReBAR est désactivé. Le jeu réserve moins de mémoire aux textures.",
