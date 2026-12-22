@@ -229,13 +229,17 @@ fn current_store() -> Option<&'static Store> {
     STORE.get()
 }
 
+fn zlib_on(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
 fn store_zlib_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     #[cfg(test)]
     if tests::LOCAL_STORE.get().is_some() {
         return true;
     }
-    *ENABLED.get_or_init(|| std::env::var("COROQ_DSTORAGE_STORE_ZLIB").as_deref() != Ok("0"))
+    *ENABLED.get_or_init(|| zlib_on(std::env::var("COROQ_DSTORAGE_STORE_ZLIB").ok().as_deref()))
 }
 
 fn parse_cap_bytes(raw: Option<&str>) -> u64 {
@@ -360,7 +364,11 @@ pub(crate) fn open(dir: PathBuf) {
     let asked = std::env::var("COROQ_DSTORAGE_CACHE_GB").ok();
     let mut store = Store::new(&dir, parse_cap_bytes(asked.as_deref()));
     store.disk_kept_free = asked.is_none() && coroq_base::bounded::on();
-    store.zlib_cap = parse_zlib_cap_bytes(std::env::var("COROQ_DSTORAGE_ZLIB_CAP_MB").ok().as_deref());
+    store.zlib_cap = if store_zlib_enabled() {
+        parse_zlib_cap_bytes(std::env::var("COROQ_DSTORAGE_ZLIB_CAP_MB").ok().as_deref())
+    } else {
+        0
+    };
     tracing::info!(
         zlib = store_zlib_enabled(),
         cap_mb = store.zlib_cap >> 20,
@@ -503,28 +511,27 @@ fn load_with(
             Err(e) => Err(e),
         }
     };
-    let valid_data = ours(&data)?;
-    let valid_index = ours(&index)?;
-    if !valid_data || !valid_index {
+    let start_over = |data: std::fs::File, index: std::fs::File, why: &str| -> std::io::Result<Files> {
         let had = data.metadata()?.len();
         data.set_len(0)?;
         index.set_len(0)?;
         write_all_at(&data, &header, 0)?;
         write_all_at(&index, &header, 0)?;
-        tracing::info!(
-            dir = %dir.display(),
-            emptied_mb = had >> 20,
-            "dstorage store: new (another decoder, format or none before)"
-        );
+        tracing::info!(dir = %dir.display(), emptied_mb = had >> 20, why, "dstorage store: new");
         store.publish_usage(HEADER, 0);
-        return Ok(Files {
+        Ok(Files {
             data,
             index,
             data_end: HEADER,
             index_end: HEADER,
             hole: 0,
             let_go: false,
-        });
+        })
+    };
+    let valid_data = ours(&data)?;
+    let valid_index = ours(&index)?;
+    if !valid_data || !valid_index {
+        return start_over(data, index, "another decoder, format or none before");
     }
     let data_len = data.metadata()?.len();
     let index_len = index.metadata()?.len();
@@ -565,6 +572,9 @@ fn load_with(
         }
         remaining -= take;
         at += bytes as u64;
+    }
+    if zlib_bytes > 0 && store.zlib_cap == 0 {
+        return start_over(data, index, "plain zlib results are no longer stored (COROQ_DSTORAGE_STORE_ZLIB)");
     }
     let index_end = HEADER + (whole * INDEX_RECORD) as u64;
     if index_len > index_end {
@@ -1871,6 +1881,44 @@ mod tests {
         for key in [batch[0].key, batch[2].key, two_stage] {
             assert_eq!(wanted(key).get_from(store).unwrap().bytes(), payload);
         }
+    }
+
+    #[test]
+    fn a_store_whose_zlib_part_is_off_starts_over_once_then_keeps_its_records() {
+        for (value, on) in [(None, false), (Some("0"), false), (Some("1"), true), (Some(" 1 "), true)] {
+            assert_eq!(zlib_on(value), on, "{value:?}");
+        }
+        let dir = TempDir::new("zlib-off");
+        let file = fake_file("update:\\off.rpf");
+        let write = |store: &Store, batch: &[Entry]| {
+            let mut files = load(store, &dir.0).unwrap();
+            append_batch(store, &mut files, batch, &mut Vec::new(), &mut Vec::new()).unwrap();
+        };
+        let bcpack = [make_entry(&file, 0, &[1; 4096]), make_entry(&file, 1, &[2; 4096])];
+        let mixed = Store::new(&dir.0, 1 << 30);
+        write(&mixed, &bcpack);
+        write(&mixed, &[zlib_entry(&file, 2, &[3; 1 << 20])]);
+        assert!(on_disk(&dir.0.join("data.bin")) > 1 << 20);
+        drop(mixed);
+
+        let off = || {
+            let mut store = Store::new(&dir.0, 1 << 30);
+            store.zlib_cap = 0;
+            store
+        };
+        let store = off();
+        write(&store, &[]);
+        assert_eq!(served(&store, &file, &bcpack), [false; 2]);
+        assert_eq!(store.entries.load(Relaxed), 0);
+        assert_eq!(std::fs::metadata(dir.0.join("data.bin")).unwrap().len(), HEADER);
+        write(&store, &bcpack);
+        drop(store);
+
+        let store = off();
+        write(&store, &[]);
+        store.state.store(READY, Release);
+        assert_eq!(served(&store, &file, &bcpack), [true; 2]);
+        assert_eq!(store.entries.load(Relaxed), 2);
     }
 
     #[test]
