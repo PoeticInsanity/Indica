@@ -250,15 +250,6 @@ pub(in crate::overlay) fn capture_frames(times: VecDeque<f32>, timing: Timing) {
     *lock() = Some(frames);
 }
 
-#[cfg(test)]
-pub(crate) fn frames_for_tests(times: &[f32]) {
-    let now = Instant::now();
-    let mut frames = Frames::new(now);
-    frames.times = times.iter().copied().collect();
-    frames.last = Some(now);
-    *lock() = Some(frames);
-}
-
 pub(crate) fn with_frames<R>(f: impl FnOnce(&Frames) -> R) -> Option<R> {
     lock().as_ref().map(f)
 }

@@ -362,8 +362,3 @@ impl Drop for Watch<'_> {
         }
     }
 }
-
-#[cfg(test)]
-pub(crate) fn cost_stage() -> Option<impl Drop> {
-    Watch::start(&Run::new(Vec::new(), None))
-}
