@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 mod blocks;
 mod spans;
@@ -22,6 +23,7 @@ struct Journal {
     kept: bool,
 }
 
+static KEPT: AtomicBool = AtomicBool::new(false);
 static JOURNAL: Mutex<Journal> = Mutex::new(Journal {
     asked: 0,
     written: BTreeMap::new(),
@@ -36,6 +38,9 @@ const AHEAD_MAX: usize = (1 << 30) / PAGE;
 
 pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
     let _zone = coroq_telemetry::zone!("write watch: ask ahead");
+    if KEPT.load(Relaxed) {
+        return;
+    }
     let pieces = pieces_to_ask(ranges);
     if pieces.len() < 2 {
         return;
@@ -51,19 +56,17 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
 }
 
 fn pieces_to_ask(ranges: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    let mut pieces: Vec<(usize, usize)> = ranges
-        .iter()
-        .filter(|r| r.0 < r.1)
-        .map(|&(start, end)| (start / PAGE, end.div_ceil(PAGE)))
-        .collect();
-    {
-        let g = guards();
-        let before = pieces.len();
-        pieces.retain(|p| !known_view(&g, p.0));
-        for _ in pieces.len()..before {
+    let mut pieces = Vec::with_capacity(ranges.len());
+    let g = guards();
+    for &(start, end) in ranges.iter().filter(|r| r.0 < r.1) {
+        let first = start / PAGE;
+        if known_view(&g, first) {
             crate::diag::vm_calls::spared();
+        } else {
+            pieces.push((first, end.div_ceil(PAGE)));
         }
     }
+    drop(g);
     pieces.sort_unstable();
     pieces
 }
@@ -108,6 +111,9 @@ pub(crate) fn slow_asks() -> [u64; 3] {
 }
 
 pub(crate) fn ask_ahead_done() {
+    if KEPT.load(Relaxed) {
+        return;
+    }
     let mut j = journal();
     if !j.kept {
         j.ahead.clear();
@@ -120,30 +126,25 @@ pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
     let mut j = journal();
     let j = &mut *j;
     ask_pieces(j, &pieces);
-    for &(start, end) in ranges {
-        if start >= end {
-            continue;
-        }
-        let (first, last) = (start / PAGE, end.div_ceil(PAGE));
-        if known_view(&guards(), first) {
-            crate::diag::vm_calls::spared();
-            continue;
-        }
+    for &(first, last) in &pieces {
         if !j.ahead.iter().any(|&(a, b)| a <= first && last <= b) && ask_kernel(j, first, last) {
             j.ahead.push((first, last));
         }
     }
     j.kept = !j.ahead.is_empty();
+    KEPT.store(j.kept, Relaxed);
     #[cfg(feature = "diagnostics")]
     calls::covering(&j.ahead, ranges);
 }
 
 pub(crate) fn ask_once_end() {
-    let mut j = journal();
-    if j.kept {
-        j.kept = false;
-        j.ahead.clear();
+    if !KEPT.load(Relaxed) {
+        return;
     }
+    let mut j = journal();
+    j.kept = false;
+    j.ahead.clear();
+    KEPT.store(false, Relaxed);
 }
 
 pub(crate) fn wrote(at: usize, len: usize) {
@@ -1350,6 +1351,17 @@ pub(crate) mod tests {
             missed
         });
         assert_eq!(missed, None, "a write made after an asking, dated before it (round, asking, pages)");
+    }
+
+    #[test]
+    fn known_views_and_empty_ranges_are_never_asked_about() {
+        let memory = Watched::new(8 * PAGE);
+        let first = memory.at / PAGE;
+        let of = |page: usize| (memory.at + page * PAGE, memory.at + (page + 1) * PAGE);
+        guards().views.insert_span(first + 2, first + 3);
+        let pieces = pieces_to_ask(&[of(5), of(2), (memory.at + PAGE, memory.at + PAGE), of(0)]);
+        guards().views.remove(first + 2);
+        assert_eq!(pieces, [(first, first + 1), (first + 5, first + 6)]);
     }
 
     #[test]
