@@ -34,7 +34,7 @@ internal static class OverlayKey {
         return vk.HasValue && CycleAllowed(vk.Value) ? vk.Value : F9;
     }
     internal static void SaveCycle(string home,int vk) {
-        if (!CycleAllowed(vk)) throw new Problem("overlayKeyRefused");
+        if (!CycleAllowed(vk)) throw new Problem("overlayKeyRefusedCurrent");
         SetField(home,"cycle_key","\"" + CycleName(vk) + "\"");
     }
     internal static bool Allowed(int vk) { return Named.Any(k => k.Value == vk); }
@@ -148,7 +148,7 @@ internal static class OverlayKey {
         return true;
     }
     internal static void Save(string home,int vk) {
-        if (!Allowed(vk)) throw new Problem("overlayKeyRefused");
+        if (!Allowed(vk)) throw new Problem("overlayKeyRefusedCurrent");
         Change(home,before => MergeField(before,"key","\"" + Name(vk) + "\""));
     }
 }

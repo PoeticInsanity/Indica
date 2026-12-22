@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Tam Coroq trzyma własne pliki: wybierz inną nazwę lub folder.",
   "overlayKeyHint": "Kolejne naciśnięcia pokazują, rozwijają i ukrywają panel. Klawisze gry są zastrzeżone.",
   "pressKey": "Naciśnij klawisz…",
-  "overlayKeyRefused": "Klawisz zajęty przez grę lub okno. Wybierz Insert, Home, End, Page Up, Page Down, Pause, Scroll Lock, Delete, F1–F10, F12 lub klawisz pod Esc.",
   "keyInsert": "Insert",
   "crashTitle": "Gra się zatrzymała",
   "crashHint_nvidia-capture": "Moduł nagrywania NVIDIA był wczytany; aplikacja NVIDIA wczytuje go nawet przy wyłączonej nakładce",

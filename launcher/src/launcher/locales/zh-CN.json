@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Coroq 在此存放自身文件，请换一个名称或文件夹。",
   "overlayKeyHint": "依次按下可显示、展开、隐藏面板。不能使用游戏已占用的按键。",
   "pressKey": "请按键…",
-  "overlayKeyRefused": "此键已被游戏或窗口占用。请选择 Insert、Home、End、Page Up、Page Down、Pause、Scroll Lock、Delete、F1 至 F10、F12 或 Esc 下方的按键。",
   "keyInsert": "插入",
   "crashTitle": "游戏已停止",
   "crashHint_nvidia-capture": "NVIDIA 捕获模块已加载；即使关闭叠加层，NVIDIA 应用也会加载它",

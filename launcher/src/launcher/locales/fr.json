@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Coroq y range ses propres fichiers : choisissez un autre nom ou un autre dossier.",
   "overlayKeyHint": "Un appui l’affiche, le suivant l’agrandit, le suivant le masque. Les touches du jeu sont refusées.",
   "pressKey": "Appuyez sur une touche…",
-  "overlayKeyRefused": "Touche réservée au jeu ou à la fenêtre. Choisissez Inser, Début, Fin, Page préc., Page suiv., Pause, Arrêt défil., Suppr, F1 à F10, F12 ou la touche sous Échap.",
   "keyInsert": "Inser",
   "crashTitle": "Le jeu s’est arrêté",
   "crashHint_nvidia-capture": "Le module de capture NVIDIA était chargé ; l’application NVIDIA le charge même avec sa superposition coupée",

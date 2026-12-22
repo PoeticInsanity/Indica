@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Там Coroq хранит свои файлы: выберите другое имя или папку.",
   "overlayKeyHint": "Первое нажатие показывает её, второе — разворачивает, третье — скрывает. Клавиши, занятые игрой, не принимаются.",
   "pressKey": "Нажмите клавишу…",
-  "overlayKeyRefused": "Эта клавиша занята игрой или окном. Выберите Insert, Home, End, Page Up, Page Down, Pause, Scroll Lock, Delete, F1–F10, F12 или клавишу под Esc.",
   "keyInsert": "Insert",
   "crashTitle": "Игра завершила работу",
   "crashHint_nvidia-capture": "Был загружен модуль захвата NVIDIA; приложение NVIDIA загружает его даже при выключенном оверлее",

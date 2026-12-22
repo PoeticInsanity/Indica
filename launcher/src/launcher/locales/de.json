@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Dort liegen Coroqs eigene Dateien: Wählen Sie einen anderen Namen oder Ordner.",
   "overlayKeyHint": "Einmal drücken zeigt es, nochmal vergrößert es, nochmal blendet es aus. Vom Spiel belegte Tasten werden abgelehnt.",
   "pressKey": "Taste drücken…",
-  "overlayKeyRefused": "Diese Taste gehört dem Spiel oder dem Fenster. Wählen Sie Einfg, Pos1, Ende, Bild auf, Bild ab, Pause, Rollen, Entf, F1 bis F10, F12 oder die Taste unter Esc.",
   "keyInsert": "Einfg",
   "crashTitle": "Das Spiel wurde beendet",
   "crashHint_nvidia-capture": "Das NVIDIA-Aufnahmemodul war geladen; die NVIDIA-App lädt es auch bei ausgeschaltetem Overlay",

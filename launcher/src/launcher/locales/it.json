@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Lì Coroq tiene i propri file: scegli un altro nome o un’altra cartella.",
   "overlayKeyHint": "Una pressione lo mostra, la successiva lo espande, la successiva lo nasconde. I tasti usati dal gioco vengono rifiutati.",
   "pressKey": "Premi un tasto…",
-  "overlayKeyRefused": "Questo tasto è del gioco o della finestra. Scegli Ins, Home, Fine, Pag su, Pag giù, Pausa, Bloc scorr, Canc, da F1 a F10, F12 o il tasto sotto Esc.",
   "keyInsert": "Ins",
   "crashTitle": "Il gioco si è arrestato",
   "crashHint_nvidia-capture": "Il modulo di cattura NVIDIA era caricato; l’app NVIDIA lo carica anche con l’overlay disattivato",

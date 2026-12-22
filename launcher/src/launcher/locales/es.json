@@ -606,7 +606,6 @@
   "presetExportOwnFile": "Ahí guarda Coroq sus propios archivos: elige otro nombre u otra carpeta.",
   "overlayKeyHint": "Una pulsación lo muestra, la siguiente lo amplía y la siguiente lo oculta. Se rechazan las teclas que usa el juego.",
   "pressKey": "Pulsa una tecla…",
-  "overlayKeyRefused": "Esa tecla la usa el juego o la ventana. Elige Insert, Inicio, Fin, Re Pág, Av Pág, Pausa, Bloq Despl, Supr, F1 a F10, F12 o la tecla bajo Esc.",
   "keyInsert": "Insert",
   "crashTitle": "El juego se detuvo",
   "crashHint_nvidia-capture": "El módulo de captura de NVIDIA estaba cargado; la aplicación de NVIDIA lo carga incluso con su superposición desactivada",
