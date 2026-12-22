@@ -79,6 +79,16 @@ impl Named {
         some
     }
 
+    fn every(entries: &[(u32, ResourceType)]) -> Self {
+        let reach = entries.iter().map(|&(k, _)| k + 1).max().unwrap_or(0) as usize;
+        let mut every = Named { named: vec![None; reach], bits: vec![0; reach.div_ceil(64)], picks: Vec::new() };
+        for &(k, kind) in entries {
+            every.named[k as usize] = Some(kind);
+            every.bits[k as usize / 64] |= 1 << (k % 64);
+        }
+        every
+    }
+
     fn reads(&self) -> Reads<'_> {
         Reads { named: &self.named, bits: &self.bits, picks: &self.picks }
     }
@@ -179,6 +189,12 @@ impl Side {
         self.state.tables_done();
         self.state.clear();
         self.given.clear();
+    }
+
+    fn opened_again(&mut self, title: &Title) {
+        self.end();
+        self.list = crate::host::made().expect("a device").new_list().expect("a list");
+        self.state.set_heaps(&[title.heap as This]);
     }
 }
 
@@ -369,6 +385,71 @@ fn a_table_list_that_asks_for_a_streamed_texture_once_shows_it_as_it_is_now() {
     assert!(streamed > 0 && exchanged > 0 && ledger::ended() > 0);
     assert!(worked[1] < worked[0] && in_place[1] > in_place[0]);
     pairs.iter_mut().for_each(|pair| pair.sides.iter_mut().for_each(Side::end));
+}
+
+#[test]
+fn a_texture_that_only_a_standing_list_shows_counts_as_used_in_every_list() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "a_texture_that_only_a_standing_list_shows_counts_as_used_in_every_list",
+            true,
+        );
+    }
+    on_warp();
+    let (title, objects) = Title::new(0x2468_ACE1_3579_BDF1, 96, 24);
+    let mut dice = Dice(0x1B87_3593_CC9E_2D51);
+    let kept = keep_some_tables(&title, &mut dice);
+    let layouts = (0..2).map(|k| Layout::of(&title, &mut dice, 2 * k)).collect();
+    let tables = Tables { title, layouts, kept };
+    tables.settle();
+    let title = &tables.title;
+    let is_texture = |object: usize| {
+        objects.all.iter().any(|(at, desc)| *at == object && desc.Dimension != D3D12_RESOURCE_DIMENSION_BUFFER)
+    };
+    let used = |object| crate::textures::resource::last_used_for_test(object).expect("a texture made");
+    let (mut checked, mut in_place) = ([0; 2], 0);
+    for bound in [Bound { first: 0, layout: Some(0) }, Bound { first: tables.kept[0].0, layout: None }] {
+        let entries = tables.entries(bound);
+        let every = Named::every(entries);
+        let ones: Vec<Named> = entries.iter().map(|&one| Named::every(&[one])).collect();
+        let shown: Vec<(u32, This)> = entries
+            .iter()
+            .filter_map(|&(k, _)| match title.view(bound.first + k) {
+                Some(View::Shader(object, _) | View::Unordered(object, ..)) => Some((k, object as This)),
+                _ => None,
+            })
+            .filter(|&(_, object)| is_texture(object as usize))
+            .collect();
+        for one_state in [false, true] {
+            let mut side = Side::new(title, false);
+            for list in 0..4 {
+                crate::submission::frame::begun_for_test(40);
+                let now = crate::host::moment() >> 32;
+                side.set_table(title, 0, title.at(bound.first), bound.layout.map(|k| tables.layouts[k].at));
+                if list % 2 == 0 {
+                    side.bind(title, 0, every.reads());
+                }
+                for named in ones.iter().chain(&ones) {
+                    side.bind(title, 0, named.reads());
+                }
+                for &(k, object) in &shown {
+                    let kept = usize::from(bound.layout.is_none());
+                    assert_eq!(used(object) >> 32, now, "entry {k}, list {list}, one state {one_state}, kept {kept}");
+                    checked[kept] += 1;
+                }
+                in_place += std::mem::take(&mut side.in_place);
+                if one_state {
+                    side.opened_again(title);
+                } else {
+                    side.end();
+                    side = Side::new(title, false);
+                }
+            }
+            side.end();
+        }
+    }
+    assert!(checked.iter().all(|&n| n > 16) && in_place > 0, "{checked:?}, {in_place} in place");
 }
 
 #[test]
