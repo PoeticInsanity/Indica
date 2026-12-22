@@ -3,6 +3,7 @@
 
 #![allow(clippy::not_unsafe_ptr_arg_deref)]
 
+pub(crate) mod ages;
 mod target_heap;
 
 use std::alloc::{Layout, dealloc};
@@ -406,6 +407,7 @@ pub(crate) struct Twin {
     plane: std::sync::OnceLock<Option<std::sync::Arc<HostTexture>>>,
     plane_desc: Option<ResourceDesc>,
     views: TwinViews,
+    used: std::sync::atomic::AtomicU64,
 }
 
 #[derive(Default)]
@@ -499,6 +501,10 @@ impl Twin {
 
     pub(crate) fn has_plane(&self) -> bool {
         self.plane_desc.is_some()
+    }
+
+    pub(crate) fn note_used(&self) {
+        crate::host::note_used(&self.used);
     }
 
     pub(crate) fn plane_if_made(&self) -> Option<&std::sync::Arc<HostTexture>> {
@@ -673,6 +679,7 @@ fn twin_texture(
         plane: std::sync::OnceLock::new(),
         plane_desc: plane_format.map(|format| ResourceDesc { format, ..d }),
         views: TwinViews::default(),
+        used: std::sync::atomic::AtomicU64::new(0),
     }))
 }
 

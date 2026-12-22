@@ -774,6 +774,7 @@ impl DecodedCall {
         let twin_held = twin.is_some();
         if let Some((twin, actions)) = twin.zip(actions) {
             if actions.global {
+                twin.note_used();
                 self.take(GlobalBarrier {
                     sync: r.sync,
                     access: r.access,

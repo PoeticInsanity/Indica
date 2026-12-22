@@ -105,6 +105,7 @@ fn pool_counters() {
         crate::memory::pager::committed() >> 20,
         returned >> 20,
     );
+    tracing::info!("memory pools: {}", crate::textures::resource::ages::text());
 }
 
 fn pools() {
