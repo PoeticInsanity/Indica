@@ -9686,7 +9686,7 @@ impl<'a> Lower<'a> {
             && self.s.lds_dwords > 0
             && matches!(inst.fields, Fields::Ds { .. })
             && !(name.starts_with("ds_swizzle") || name.contains("permute"))
-            && lds_wave_fence_on();
+            && (super::by_hash::current_lowering().lds_fence || lds_wave_fence_on());
         if live.is_none() || lds_barrier || lds_wave_fence {
             self.close_span();
         }

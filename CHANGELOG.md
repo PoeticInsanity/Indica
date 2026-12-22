@@ -479,6 +479,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **AMD:** Radeon RX 5000 cards get the shader forms and the pipeline guards of the RX 6000, written for AMD's driver.
   Both generations go through the same part of its compiler, and the RX 5000 had none of them. Each keeps its own switch.
   They also keep their prepared shaders across updates, as the RX 6000 do.
+- **Picture:** With Local shadow quality on Low, three programs write a value in the memory their group shares and read
+  it back with nothing between the two. On NVIDIA and AMD cards the driver may move the read before the write, and the
+  shadow of a lamp could then come out as hard squares that flicker. The write now comes first on every card, as it
+  already did on Intel ones (`COROQ_LAMP_SHADOW_FENCE=0`).
 
 ## [1.4.2] - 2026-12-23
 

@@ -556,6 +556,17 @@ fn cull_floor_of(h: u64) -> bool {
     CULL_FLOORED.contains(&h) && cull_floor_on()
 }
 
+const LAMP_SHADOWS: [u64; 3] = [0x5cf0_0dc3_9042_edaf, 0x208e_39fa_fbdf_639d, 0x4760_8b6c_1315_2cd1];
+
+fn lamp_shadow_fence_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_LAMP_SHADOW_FENCE").ok().as_deref()))
+}
+
+fn lds_fence_of(h: u64) -> bool {
+    LAMP_SHADOWS.contains(&h) && lamp_shadow_fence_on()
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct Lowering {
     pub alike: bool,
@@ -574,6 +585,7 @@ pub(super) struct Lowering {
     pub local_wave_body: Option<(usize, usize)>,
     pub submerged_volume_columns: bool,
     pub cull_floor: bool,
+    pub lds_fence: bool,
 }
 
 pub(super) fn classifier_uint() -> bool {
@@ -621,6 +633,7 @@ fn lowering_of(h: u64) -> Lowering {
         local_wave_body: local_wave_body_of(h),
         submerged_volume_columns: submerged_volume_columns_of(h),
         cull_floor: cull_floor_of(h),
+        lds_fence: lds_fence_of(h),
     }
 }
 
@@ -643,6 +656,7 @@ thread_local! {
             local_wave_body: None,
             submerged_volume_columns: false,
             cull_floor: false,
+            lds_fence: false,
         }) };
 }
 
@@ -818,6 +832,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         local_wave_body: None,
         submerged_volume_columns: false,
         cull_floor: false,
+        lds_fence: false,
         ..l
     }) != Lowering::default()
     {
@@ -838,6 +853,7 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
             local_wave_body: _,
             submerged_volume_columns: _,
             cull_floor: _,
+            lds_fence: _,
         } = l;
         f.u64(4);
         for on in [alike, halves, batch, counted, chosen_samplers] {
@@ -895,6 +911,10 @@ pub fn rules_for(container: &[u8]) -> [u8; 32] {
         f.u64(19);
         f.u32(CULL_VIEW_DWORD);
         f.u32(CULL_FLOOR);
+        any = true;
+    }
+    if l.lds_fence {
+        f.u64(20);
         any = true;
     }
     if idle_lds_reads_of(h) {
@@ -995,6 +1015,14 @@ mod tests {
         }
         assert_eq!(super::CULL_FLOOR, 0x0100_0000);
         assert_eq!(super::CULL_VIEW_DWORD * 4, 5920);
+    }
+
+    #[test]
+    fn the_lamp_shadow_programs_alone_fence_the_group_memory_on_every_card() {
+        for h in super::LAMP_SHADOWS {
+            assert_eq!(lowering_of(h), Lowering { lds_fence: super::lamp_shadow_fence_on(), ..Lowering::default() }, "{h:016x}");
+            assert!(!lowering_of(h ^ 1).lds_fence, "{:016x}", h ^ 1);
+        }
     }
 
     #[test]
@@ -1219,6 +1247,7 @@ mod tests {
         for name in [
             "COROQ_CUBE_ARRAYS",
             "COROQ_GI_LOW_HISTORY",
+            "COROQ_LAMP_SHADOW_FENCE",
             "COROQ_LOCAL_WAVE_BODY",
             "COROQ_SUBMERGED_VOLUME_COLUMNS",
             "COROQ_SUN_TILE_PACK",
