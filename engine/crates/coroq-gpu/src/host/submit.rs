@@ -1158,7 +1158,8 @@ impl Host {
         if super::ahead::enabled() {
             super::ahead::prepared((prepared - started).saturating_sub(settled));
         }
-        let touch = late.then(|| Box::new(Touch::of(runs, card.as_ref(), &noted, submitted[queue])));
+        let whole = super::compute_queue::in_use();
+        let touch = late.then(|| Box::new(Touch::of(runs, card.as_ref(), &noted, submitted[queue], whole)));
         if let Some(t) = &touch {
             if queue == crate::submission::queue::host_queues::GRAPHICS {
                 self.order_graphics_submission(t, floor);

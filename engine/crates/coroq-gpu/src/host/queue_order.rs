@@ -32,12 +32,24 @@ pub(super) struct Touch {
     pub(super) copied_into: Vec<usize>,
     structures: StructureBytes,
     from: u64,
+    whole: bool,
 }
 
 impl Touch {
-    pub(super) fn of(runs: &[&HostList], card: Option<&CardPlan>, noted: &PreludeNotes, from: u64) -> Touch {
+    pub(super) fn of(runs: &[&HostList], card: Option<&CardPlan>, noted: &PreludeNotes, from: u64, whole: bool) -> Touch {
         use std::sync::Arc;
-        let mut t = Touch { from, ..Touch::default() };
+        let mut t = Touch { from, whole, ..Touch::default() };
+        for list in runs {
+            if list.may_hold(touched::COPIED_INTO) {
+                let into = touched::lock(&list.copied_into);
+                t.copied_into.extend(into.iter().copied());
+            }
+        }
+        t.copied_into.sort_unstable();
+        t.copied_into.dedup();
+        if !whole {
+            return t;
+        }
         let add = |to: &mut FastMap<usize, Vec<(usize, usize)>>, shadow: usize, from: usize, end: usize| {
             to.entry(shadow).or_default().push((from, end));
         };
@@ -76,13 +88,7 @@ impl Touch {
                     add(&mut t.steps, shadow, from, end);
                 }
             }
-            if list.may_hold(touched::COPIED_INTO) {
-                let into = touched::lock(&list.copied_into);
-                t.copied_into.extend(into.iter().copied());
-            }
         }
-        t.copied_into.sort_unstable();
-        t.copied_into.dedup();
         t.structures = StructureBytes::of(runs.iter().map(|list| list.structures()));
         for &key in &noted.moves {
             t.textures.entry(key).or_insert(TextureAccess { write: false, bracket: false }).bracket = true;
@@ -174,7 +180,7 @@ fn across(
     let mut pairs = [0u64; 3];
     let (mut latest, mut found) = (0, [0u32; 2]);
     for &(fence, other) in flights {
-        let Some(other) = other else {
+        let Some(other) = other.filter(|o| t.whole && o.whole) else {
             shared = fence;
             continue;
         };
@@ -403,5 +409,35 @@ impl Host {
         );
         crate::submission::queue::host_queues::waited(crate::submission::queue::host_queues::COMPUTE, crate::submission::queue::host_queues::WHY_FETCH);
         crate::diag::card_time::behind(crate::submission::queue::host_queues::COMPUTE, crate::diag::card_time::WAIT_ON_RELAY_FETCH);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::submission::queue::host_queues::{COMPUTE, GRAPHICS, WHY_SHARED};
+
+    fn naming(texture: usize, write: bool) -> Touch {
+        let mut t = Touch { whole: true, ..Touch::default() };
+        t.textures.insert(texture, TextureAccess { write, bracket: false });
+        t
+    }
+
+    #[test]
+    fn a_submission_waits_for_the_flights_that_touch_what_it_does() {
+        let (compute, reader, apart) = (naming(0x10, true), naming(0x10, false), naming(0x20, false));
+        let seen = across(COMPUTE, &compute, &[(3, Some(&reader)), (4, Some(&apart))], 0, 0);
+        assert_eq!(seen.conflict(), (3, WHY_SHARED));
+        assert_eq!(across(COMPUTE, &compute, &[(3, Some(&apart))], 0, 0).conflict().0, 0);
+    }
+
+    #[test]
+    fn a_submission_waits_for_every_flight_when_one_of_them_did_not_note_what_it_touches() {
+        let (compute, apart, short) = (naming(0x10, true), naming(0x20, false), Touch::default());
+        let seen = across(COMPUTE, &compute, &[(3, Some(&apart)), (4, Some(&short)), (5, Some(&apart))], 0, 0);
+        assert_eq!(seen.conflict(), (4, WHY_SHARED));
+        assert_eq!(across(COMPUTE, &compute, &[(3, None)], 0, 0).conflict(), (3, WHY_SHARED));
+        let seen = across(GRAPHICS, &short, &[(3, Some(&apart)), (5, Some(&compute))], 0, 0);
+        assert_eq!(seen.conflict(), (5, WHY_SHARED));
     }
 }
