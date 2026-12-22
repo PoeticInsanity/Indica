@@ -68,7 +68,7 @@ internal sealed class SetupProblem : Exception {
     internal SetupProblem(string key,params object[] args) : base(key) { Args = args; }
 }
 
-internal sealed partial class Installed {
+internal sealed class Installed {
     internal string Location, Version, Entry = WindowsEntry.Own;
     internal bool AllUsers;
     internal string Uninstaller { get { return WindowsEntry.Uninstaller(Location,Entry); } }
@@ -99,7 +99,21 @@ internal sealed partial class Installed {
             return QueryFullProcessImageNameW(handle,0,name,ref size) ? name.ToString(0,size) : null;
         } finally { CloseHandle(handle); }
     }
-    static partial void CloseUnlistedWindow(Process process);
+    delegate bool EachWindow(IntPtr window,IntPtr state);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each,IntPtr state);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window,out int process);
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window,StringBuilder text,int size);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessageW(IntPtr window,int message,IntPtr w,IntPtr l);
+    static void CloseHiddenWindow(Process process) {
+        const int Close = 0x0010;
+        EnumWindows((window,state) => {
+            int owner;
+            GetWindowThreadProcessId(window,out owner);
+            var title = new StringBuilder(64);
+            if (owner == process.Id && GetWindowTextW(window,title,title.Capacity) > 0 && title.ToString() == ProductNames.Product) PostMessageW(window,Close,IntPtr.Zero,IntPtr.Zero);
+            return true;
+        },IntPtr.Zero);
+    }
     static bool IsCommand(Process process) { return String.Equals(process.ProcessName,"coroq-cli",StringComparison.OrdinalIgnoreCase); }
     static bool End(Process process) {
         try { if (!process.HasExited) process.Kill(); }
@@ -113,7 +127,7 @@ internal sealed partial class Installed {
                 return running.Count == 0;
             foreach (var p in running)
                 if (!p.HasExited && ProductNames.IsDesktop(p.ProcessName + ".exe")) {
-                    if (!p.CloseMainWindow()) CloseUnlistedWindow(p);
+                    if (!p.CloseMainWindow()) CloseHiddenWindow(p);
                 }
             var until = DateTime.UtcNow.AddSeconds(20);
             foreach (var p in running.Where(p => !IsCommand(p)))
