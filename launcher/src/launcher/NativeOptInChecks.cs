@@ -136,7 +136,7 @@ internal sealed partial class Shell {
                 build();
                 var rows = rowNames();
                 int at = rows.IndexOf(label);
-                need(at > 0 && rows[at - 1] == reset && rows.LastIndexOf(label) == at,code + ": the switch after Restore all keys (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 1)).Take(3)) + ")");
+                need(at > 0 && rows[at - 1] == GameMenu.Tr(code,"menu.keys.import") && rows.LastIndexOf(label) == at,code + ": the switch after Import keys (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 1)).Take(3)) + ")");
                 need(texts().Contains(kicker) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.help")),code + ": the intertitle and its help");
                 need(toggle() != null && toggle().IsEnabled && toggle().IsChecked == byDefault,code + ": the switch at the default");
                 need(rows.Contains(gauge) == byDefault && rows.Contains(mapName) == byDefault,code + ": the gauge and the map as the default says");

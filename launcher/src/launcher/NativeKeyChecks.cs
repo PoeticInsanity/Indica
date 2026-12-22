@@ -176,9 +176,9 @@ internal sealed partial class Shell {
                 build();
                 var rows = rowNames();
                 int at = rows.IndexOf(gauge);
-                need(at > 1 && at + 1 < rows.Count && rows[at - 2] == GameMenu.Tr(code,"menu.keys.reset") && rows[at - 1] == GameMenu.Tr(code,"menu.keys.native.enabled")
+                need(at > 1 && at + 1 < rows.Count && rows[at - 2] == GameMenu.Tr(code,"menu.keys.import") && rows[at - 1] == GameMenu.Tr(code,"menu.keys.native.enabled")
                     && rows[at + 1] == mapName && rows.LastIndexOf(gauge) == at,
-                    code + ": the switch after Restore all keys, the gauge after it, the map after the gauge (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 2)).Take(4)) + ")");
+                    code + ": the switch after Import keys, the gauge after it, the map after the gauge (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 2)).Take(4)) + ")");
                 need(texts().Contains(kicker) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.pressure.help")) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.help")),
                     code + ": the intertitle and the helps");
                 var shown = gaugeKey(GameMenu.PressureDefault);
