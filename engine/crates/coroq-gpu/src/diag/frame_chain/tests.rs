@@ -322,8 +322,7 @@ fn windows_follow_one_another_without_a_hole_and_start_anew_after_a_pause() {
     assert!(window(&record, Some(all[19].0), i64::MAX, HZ).is_none());
 }
 
-#[test]
-fn a_mean_image_is_told_from_the_start_of_its_update() {
+fn overlapping_with_sends() -> Film {
     let mut film = Film::default();
     let (main, render, submits) = (film.thread(Role::Update), film.thread(Role::Render), film.thread(Role::Submitting));
     for k in 0..4 {
@@ -338,7 +337,12 @@ fn a_mean_image_is_told_from_the_start_of_its_update() {
         film.sent(submits, t + 22_900, [t + 23_100, t + 28_000]);
         film.ran(submits, of(Kind::Present), [t + 23_100, t + 23_500]);
     }
-    let record = film.record();
+    film
+}
+
+#[test]
+fn a_mean_image_is_told_from_the_start_of_its_update() {
+    let record = overlapping_with_sends().record();
     let (_, edges) = window(&record, None, i64::MAX, HZ).unwrap();
     let shape = record.shape(edges[0], edges[3]);
     assert_eq!(shape.images, 3);
@@ -346,6 +350,97 @@ fn a_mean_image_is_told_from_the_start_of_its_update() {
     let line = shape_line(&shape, &edges, HZ).unwrap();
     assert!(line.contains("one every 20.00, 1.40 at once"), "{line}");
     assert!(shape_line(&Shape::default(), &edges, HZ).is_none());
+}
+
+fn film_of_a_full_line(idle: i64) -> Film {
+    let mut film = Film::default();
+    let (main, render) = (film.thread(Role::Update), film.thread(Role::Render));
+    let (submits, relay, other) = (film.thread(Role::Submitting), film.thread(Role::Relay), film.thread(Role::Other));
+    for k in 0..4 {
+        let t = k * 20_000;
+        film.ran(main, of(Kind::Update), [t, t + 1000]);
+        film.ran(render, of(Kind::BeforeWave), [t + 1000, t + 2000]);
+        film.ran(render, of(Kind::Wave), [t + 2000, t + 8000]);
+        film.ran(render, of(Kind::AfterWave), [t + 8000, t + 8500]);
+        film.ran(submits, of(Kind::Submission), [t + 9000, t + 15_100]);
+        film.sent(submits, t + 9100, [t + 9100, t + 14_900 - idle]);
+        film.put(submits, What::Waited, of(Kind::Full), [t + 9200, t + 15_050], key::LANDED);
+        film.waited(relay, [t + 5000, t + 14_920 - idle], key::CARD);
+        film.ran(relay, of(Kind::Landing), [t + 14_920 - idle, t + 15_040]);
+        film.woke(relay, t + 15_030, key::LANDED);
+        film.put(other, What::Waited, of(Kind::Turn), [t + 12_000, t + 15_120], key::TURN);
+        film.woke(submits, t + 15_110, key::TURN);
+        film.ran(submits, of(Kind::Present), [t + 15_200, t + 15_300]);
+    }
+    film
+}
+
+#[test]
+fn a_send_with_too_many_lists_in_the_air_leads_to_the_card() {
+    let film = film_of_a_full_line(0);
+    assert_eq!(
+        told(&film.chain(2, 9100, 15_300)),
+        [
+            (of(Kind::Present), 100),
+            (by(Kind::Rest, Role::Submitting), 100),
+            (of(Kind::Submission), 50),
+            (by(Kind::WakeUp, Role::Submitting), 20),
+            (of(Kind::Landing), 110),
+            (by(Kind::WakeUp, Role::Relay), 20),
+            (Name::card(Origin::Title, 0), 5800),
+        ]
+    );
+}
+
+#[test]
+fn a_send_behind_another_leads_to_what_held_the_other() {
+    let film = film_of_a_full_line(0);
+    let chain = told(&film.chain(4, 9100, 15_120));
+    assert_eq!(
+        chain[..4],
+        [
+            (by(Kind::WakeUp, Role::Other), 10),
+            (by(Kind::Rest, Role::Submitting), 10),
+            (of(Kind::Submission), 50),
+            (by(Kind::WakeUp, Role::Submitting), 20),
+        ]
+    );
+    assert_eq!(chain.last(), Some(&(Name::card(Origin::Title, 0), 5800)));
+}
+
+#[test]
+fn a_mean_image_tells_the_sends_that_stood_and_what_stood_behind_them() {
+    let of_film = |film: Film| {
+        let record = film.record();
+        let (_, edges) = window(&record, None, i64::MAX, HZ).unwrap();
+        let shape = record.shape(edges[0], edges[3]);
+        let line = shape_line(&shape, &edges, HZ).unwrap();
+        (shape, line)
+    };
+    let (shape, line) = of_film(film_of_a_full_line(0));
+    assert_eq!(shape.images, 3);
+    assert_eq!(shape.full, Full { times: 3, ticks: 3 * 5850, from: 3 * 9200, idle: 3 * 150, behind: 3 * 3050 });
+    assert!(
+        line.ends_with(
+            "at once; sends stood 1.00 times an image with too many lists in the air, 5.85 ms from 9.20 on: 0.15 of them \
+             with the card idle, 3.05 with another thread's send behind"
+        ),
+        "{line}"
+    );
+    let (idle, _) = of_film(film_of_a_full_line(2000));
+    assert_eq!(idle.full.idle, 3 * 2150);
+    let (none, line) = of_film(overlapping_with_sends());
+    assert_eq!(none.full, Full::default());
+    assert!(line.ends_with(" at once"), "{line}");
+}
+
+#[test]
+fn time_covered_by_spans_that_overlap_counts_once() {
+    let covered = |spans: &[[i64; 2]]| solve::covered(spans.iter().copied(), 100, 200);
+    assert_eq!(covered(&[]), 0);
+    assert_eq!(covered(&[[0, 50], [250, 300]]), 0);
+    assert_eq!(covered(&[[150, 170], [0, 120], [110, 160]]), 70);
+    assert_eq!(covered(&[[0, 300], [120, 130]]), 100);
 }
 
 #[test]

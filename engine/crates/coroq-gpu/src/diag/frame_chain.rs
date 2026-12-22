@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Performance::{QueryPerformanceCounter, QueryPerf
 use crate::host::frame_time::Origin;
 pub use names::{Kind, Name, Role};
 use rows::Rows;
-use solve::{Link, Reach, Record, Shape};
+use solve::{Full, Link, Reach, Record, Shape};
 use track::{Event, Track, What};
 
 pub mod key {
@@ -28,6 +28,7 @@ pub mod key {
     pub const RELAYED: u64 = 11;
     pub const LIGHTING: u64 = 13;
     pub const PHASE_11: u64 = 15;
+    pub const TURN: u64 = 17;
 }
 
 const READ_EVERY: Duration = Duration::from_millis(50);
@@ -131,8 +132,13 @@ fn wait_over(role: Role, from: i64, key: u64, name: Name) {
 
 #[inline]
 pub fn waited(from: i64, key: u64) {
+    waited_by(from, key, Kind::Rest);
+}
+
+#[inline]
+pub fn waited_by(from: i64, key: u64, kind: Kind) {
     if from != 0 {
-        wait_over(Role::Other, from, key, Name::default());
+        wait_over(Role::Other, from, key, Name::of(kind));
     }
 }
 
@@ -396,10 +402,27 @@ fn shape_line(shape: &Shape, edges: &[i64], hz: i64) -> Option<String> {
     Some(format!(
         "frame chain: a mean image in ms from the start of its update, over {}: update to {updated:.2}, phases {begins:.2} \
          to {ends:.2} with their wave {opens:.2} to {closes:.2}, submissions {sends:.2} to {sent:.2}, the title's lists on \
-         the card {lit:.2} to {done:.2}, present {presents:.2} to {shown:.2}; one every {every:.2}, {:.2} at once",
+         the card {lit:.2} to {done:.2}, present {presents:.2} to {shown:.2}; one every {every:.2}, {:.2} at once{}",
         shape.images,
-        done.max(shown) / every
+        done.max(shown) / every,
+        full_words(&shape.full, shape.images, ms)
     ))
+}
+
+fn full_words(full: &Full, images: usize, ms: impl Fn(i64) -> f64) -> String {
+    if full.times == 0 {
+        return String::new();
+    }
+    let each = |ticks: i64| ms(ticks) / images as f64;
+    format!(
+        "; sends stood {:.2} times an image with too many lists in the air, {:.2} ms from {:.2} on: {:.2} of them with the \
+         card idle, {:.2} with another thread's send behind",
+        full.times as f64 / images as f64,
+        each(full.ticks),
+        ms(full.from) / full.times as f64,
+        each(full.idle),
+        each(full.behind)
+    )
 }
 
 fn say(links: &[Link], shape: &Shape, edges: &[i64], hz: i64, lost: u64) {

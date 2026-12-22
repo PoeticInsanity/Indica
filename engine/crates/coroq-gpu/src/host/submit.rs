@@ -11,8 +11,8 @@ use super::clock::{stood, working};
 use super::deferred::{Batch, Step};
 use super::flights::{
     Flight, LATE_MOST, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
-    WHY_MOST, WHY_READ, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, line,
-    relay_wait,
+    WHY_MOST, WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed,
+    line, relay_wait,
 };
 use super::landing::{declarations, hand_back, late_threads, read_backs};
 use super::objects::bury;
@@ -56,7 +56,9 @@ impl Host {
 
 mod fold;
 mod preparation;
+pub(super) mod turn;
 use preparation::Preparation;
+use turn::Turn;
 
 struct HeapCut<S: FnMut(u64)> {
     send: S,
@@ -253,7 +255,7 @@ fn open_uses(runs: &[&HostList], check: bool) {
 }
 
 struct GroupPlan<'a> {
-    submitted: std::sync::MutexGuard<'a, [u64; 2]>,
+    submitted: Turn<'a>,
     bounds: Vec<usize>,
     scratch: Box<early::Scratch>,
     limited: bool,
@@ -339,9 +341,9 @@ impl Host {
         order: Vec<usize>,
         queue: usize,
         after: [u64; 2],
-        held: Option<std::sync::MutexGuard<'a, [u64; 2]>>,
+        held: Option<Turn<'a>>,
         seen: Option<&mut early::Seen>,
-    ) -> Option<std::sync::MutexGuard<'a, [u64; 2]>> {
+    ) -> Option<Turn<'a>> {
         if order.is_empty() {
             crate::submission::list::recycle(lists, &order);
             return held;
@@ -396,6 +398,7 @@ impl Host {
             );
             in_air_changed(written, by_copy);
             *flying += order.len();
+            turn::in_the_air(*flying);
             super::submit_check::sent(sent.number, sent.queue, sent.fence, order.len());
             items.push(Late::Run(Flight {
                 bench: drain::batch(),
@@ -421,7 +424,7 @@ impl Host {
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Most);
         if most {
             early::waited();
-            relay_wait(WHY_MOST, |line| line.lists < LATE_MOST);
+            turn::stood(relay_wait(WHY_MOST, |line| line.lists < LATE_MOST));
         } else {
             LINE_MOVED.notify_one();
         }
@@ -479,7 +482,7 @@ impl Host {
         }
         let all: Vec<&HostList> = hosts.iter().flatten().copied().collect();
         Preparation::start(&all);
-        let submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
+        let submitted = turn::take(&self.submitted);
         let started = std::time::Instant::now();
         let mut scratch = early::Scratch::take();
         {
@@ -558,10 +561,8 @@ impl Host {
         self.run_for_present(list, fence, value)
     }
 
-    fn picture_finished(&self) -> std::sync::MutexGuard<'_, [u64; 2]> {
-        let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
-        let submitted = self.submitted.lock().unwrap_or_else(|e| e.into_inner());
-        drop(locking);
+    fn picture_finished(&self) -> Turn<'_> {
+        let submitted = turn::take(&self.submitted);
         self.graphics_send(crate::submission::queue::host_queues::SEND_LAYER_PASSES, |_| false);
         submitted
     }
@@ -749,8 +750,8 @@ impl Host {
         own: bool,
         queue: usize,
         after: [u64; 2],
-        held: Option<std::sync::MutexGuard<'a, [u64; 2]>>,
-    ) -> Option<(std::sync::MutexGuard<'a, [u64; 2]>, Sent)> {
+        held: Option<Turn<'a>>,
+    ) -> Option<(Turn<'a>, Sent)> {
         let queue = if late { queue } else { crate::submission::queue::host_queues::GRAPHICS };
         let mut preparation = Preparation::start(runs);
         empty_list(&self.device);
@@ -762,7 +763,7 @@ impl Host {
         let _phase = crate::diag::vm_calls::enter_phase(crate::diag::vm_calls::SubmissionPhase::Begin);
         let mut submitted = match held {
             Some(held) => held,
-            None => self.submitted.lock().unwrap_or_else(|e| e.into_inner()),
+            None => turn::take(&self.submitted),
         };
         crate::submission::draw::heap_refresh_ahead(runs);
         let _calls = super::issue::Section::enter(
@@ -1076,7 +1077,7 @@ impl Host {
         if flown && self.card_results_low() {
             early::waited();
             let settling = std::time::Instant::now();
-            self.settle(&mut submitted, WHY_MOST);
+            self.settle(&mut submitted, WHY_ROOM);
             settled += settling.elapsed();
         }
         let gate_from = std::time::Instant::now();

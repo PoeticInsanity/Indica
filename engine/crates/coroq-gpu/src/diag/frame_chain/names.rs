@@ -72,6 +72,8 @@ pub enum Kind {
     CardGap,
     WakeUp,
     NoCause,
+    Full,
+    Turn,
 }
 
 impl Kind {
@@ -143,6 +145,8 @@ impl Name {
             Kind::CardGap => "the card between two sends".to_owned(),
             Kind::WakeUp => format!("waking {role}"),
             Kind::NoCause => format!("{role} waiting, cause not seen"),
+            Kind::Full => "a send with too many lists in the air".to_owned(),
+            Kind::Turn => "a send behind another thread's".to_owned(),
         }
     }
 }

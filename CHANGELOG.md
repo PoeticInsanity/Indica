@@ -58,6 +58,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   the share of the pictures it held. With a path instead of 1, every event goes to that file too.
 - **Engine and performance:** With Reflex on Auto, the log says every 5 seconds how long a picture takes from the start of
   its update to the end of its work on the graphics card, with the driver's sleep and without it.
+- **Engine and performance:** The log says every 5 seconds how long the game's submissions stood because the card already
+  had 256 command lists before it, how many lists it had at most, and how long a submission waited for another thread's to
+  end. `COROQ_FRAME_CHAIN=1` gives the same waits image by image, and how long the card had no work meanwhile.
 
 ### Changed
 

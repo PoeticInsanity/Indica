@@ -329,6 +329,7 @@ pub(crate) fn submission_line(frames: f64, preparing: f64) {
     batch::line(f, s.executes[1] as f64 / 1e3 / f);
     crate::submission::record_workers::log(f);
     super::issue::line(f);
+    super::submit::turn::line(f);
     crate::diag::submit_zones::log_stage_times(f);
     *s = Summed {
         since: Some(now),

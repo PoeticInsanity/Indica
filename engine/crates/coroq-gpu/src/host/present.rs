@@ -631,7 +631,7 @@ impl Host {
                 let mut finished = FINISHED.load(Ordering::Acquire);
                 let limit = present_max_inflight(p.buffers);
                 while let Some(oldest) = oldest_excess_flight(&p.ahead, finished, limit) {
-                    super::flights::relay_wait(super::flights::WHY_MOST, |_| FINISHED.load(Ordering::Acquire) >= oldest);
+                    super::flights::relay_wait(super::flights::WHY_PRESENT, |_| FINISHED.load(Ordering::Acquire) >= oldest);
                     finished = FINISHED.load(Ordering::Acquire);
                 }
                 let mut reusable = None;

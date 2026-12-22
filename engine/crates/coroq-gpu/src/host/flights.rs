@@ -7,7 +7,7 @@ use super::card_copies::{CardPlan, INFLIGHT_STATS, inflight_fetch};
 use super::clock::{stood, working};
 use super::landing::{LAND_STATS, RELAY_STATS};
 use super::queue_order::Touch;
-use super::submit::SUBMISSION_US;
+use super::submit::{SUBMISSION_US, turn};
 #[cfg(feature = "diagnostics")]
 use super::behind_flights::{
     CARD_ORDER, DROPPED_STEPS, FILL_LATE, FIRST_BLOCKED, blocked_by_steps, copy_late,
@@ -185,11 +185,13 @@ pub(super) fn line() -> std::sync::MutexGuard<'static, Line> {
 }
 
 pub(super) const WHY_SYNC: usize = 2;
+pub(super) const WHY_ROOM: usize = 3;
 const WHY_VALUE: usize = 4;
 pub(super) const WHY_STALE: usize = 5;
 pub(super) const WHY_READ: usize = 6;
 pub(super) const WHY_RUN: usize = 7;
 pub(super) const WHY_MOST: usize = 8;
+pub(super) const WHY_PRESENT: usize = 9;
 const WHY_FENCE: usize = 10;
 
 pub(super) static LATE_STATS: [std::sync::atomic::AtomicU64; 18] = [const { std::sync::atomic::AtomicU64::new(0) }; 18];
@@ -415,9 +417,7 @@ pub(crate) fn settle_now(why: usize) {
     let Some(host) = host() else {
         return;
     };
-    let locking = crate::diag::submit_zones::enter_inner_zone(crate::diag::submit_zones::Kind::Lock);
-    let mut submitted = host.submitted.lock().unwrap_or_else(|e| e.into_inner());
-    drop(locking);
+    let mut submitted = turn::take(&host.submitted);
     host.settle(&mut submitted, why);
 }
 
@@ -429,10 +429,10 @@ pub(crate) fn settle_for_sync() {
     settle_now(WHY_SYNC);
 }
 
-pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
+pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) -> u64 {
     let mut line = line();
     if done(&line) {
-        return;
+        return 0;
     }
     LATE_STATS[1].fetch_add(1, Ordering::Relaxed);
     LATE_STATS[why].fetch_add(1, Ordering::Relaxed);
@@ -453,7 +453,8 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     }
     drop(noted);
     drop(line);
-    crate::diag::frame_chain::waited(chained, crate::diag::frame_chain::key::LANDED);
+    let named = if why == WHY_MOST { crate::diag::frame_chain::Kind::Full } else { crate::diag::frame_chain::Kind::Rest };
+    crate::diag::frame_chain::waited_by(chained, crate::diag::frame_chain::key::LANDED, named);
     drop(zone);
     stood(waiting);
     working(was_working);
@@ -462,6 +463,7 @@ pub(super) fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
     DRAIN_WAIT_US[why.min(10)].fetch_add(us, Ordering::Relaxed);
     SUBMISSION_US[1].fetch_add(us, Ordering::Relaxed);
     crate::presentation::reflex::note_gpu_wait(us);
+    us
 }
 
 pub(super) fn late_line(frames: f64) {
@@ -475,8 +477,8 @@ pub(super) fn late_line(frames: f64) {
         "submissions sent ahead per frame: {:.1} in {:.1} settles, {:.1} ms waiting for the card in them; \
          settled for: a synchronous submission or present {:.1}, a wait for a memory value {:.1}, \
          title memory changed under shader writes {:.1}, title memory read {:.1} (by a buffer copy {:.1}, a fill of upload memory {:.1}, \
-         another copy {:.1}), a step of ours {:.1}, lists in the air {:.1}, \
-         a blocking fence wait {:.1}; \
+         another copy {:.1}), a step of ours {:.1}, lists in the air {:.1}, presents in the air {:.1}, \
+         room for what the card writes {:.1}, a blocking fence wait {:.1}; \
          {:.1} waits for memory values met by a flight's bottom-of-pipe write, {:.1} fence signals set behind flights",
         s[0],
         s[1],
@@ -490,6 +492,8 @@ pub(super) fn late_line(frames: f64) {
         s[17],
         s[WHY_RUN],
         s[WHY_MOST],
+        s[WHY_PRESENT],
+        s[WHY_ROOM],
         s[WHY_FENCE],
         s[13],
         s[14],
@@ -516,13 +520,16 @@ pub(super) fn late_line(frames: f64) {
             target: "coroq_gpu::host",
             "of the waiting for the card in settles, per frame, by what settled: a synchronous submission or present {:.1} ms, \
              a wait for a memory value {:.1}, title memory changed under shader writes {:.1}, \
-             title memory read {:.1}, a step of ours {:.1}, lists in the air {:.1}, a blocking fence wait {:.1}",
+             title memory read {:.1}, a step of ours {:.1}, lists in the air {:.1}, presents in the air {:.1}, \
+             room for what the card writes {:.1}, a blocking fence wait {:.1}",
             w[WHY_SYNC],
             w[WHY_VALUE],
             w[WHY_STALE],
             w[WHY_READ],
             w[WHY_RUN],
             w[WHY_MOST],
+            w[WHY_PRESENT],
+            w[WHY_ROOM],
             w[WHY_FENCE],
         );
     }

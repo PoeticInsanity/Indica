@@ -51,6 +51,8 @@ pub(super) struct Record {
     senders: HashMap<i64, usize>,
     card: [Vec<Batch>; 2],
     presents: Vec<(i64, usize)>,
+    full: Vec<[i64; 2]>,
+    turns: Vec<[i64; 2]>,
 }
 
 fn innermost(mut spans: Vec<Piece>) -> Vec<Piece> {
@@ -93,6 +95,8 @@ impl Record {
             senders: HashMap::new(),
             card: Default::default(),
             presents: Vec::new(),
+            full: Vec::new(),
+            turns: Vec::new(),
         };
         for (n, (role, events)) in threads.enumerate() {
             let mut spans = Vec::new();
@@ -111,7 +115,14 @@ impl Record {
                             _ => {}
                         }
                     }
-                    What::Waited => waits.push(*e),
+                    What::Waited => {
+                        match e.name.kind {
+                            Kind::Full => record.full.push([e.from, e.to]),
+                            Kind::Turn => record.turns.push([e.from, e.to]),
+                            _ => {}
+                        }
+                        waits.push(*e);
+                    }
                     What::Woke => record.wakes.entry(e.key).or_default().push((e.from, n)),
                     What::Queued => {}
                     What::Sent => {
@@ -190,15 +201,47 @@ impl Record {
             let times = [update.to, before.from, before.to, wave.to, after, first, last, lit, done, present.from, present.to];
             shape.sums.iter_mut().zip(times).for_each(|(sum, at)| *sum += at - base);
             shape.images += 1;
+            for &[began, ended] in self.full.iter().filter(|&&[began, _]| began >= first && began < present.from) {
+                shape.full.times += 1;
+                shape.full.ticks += ended - began;
+                shape.full.from += began - base;
+                shape.full.idle += ended - began - covered(self.card.iter().flatten().map(|b| [b.from, b.to]), began, ended);
+                shape.full.behind += covered(self.turns.iter().copied(), began, ended);
+            }
         }
         shape
     }
+}
+
+pub(super) fn covered(spans: impl Iterator<Item = [i64; 2]>, from: i64, to: i64) -> i64 {
+    let mut met: Vec<[i64; 2]> = spans.filter(|&[began, ended]| began < to && ended > from).collect();
+    met.sort_unstable();
+    let mut at = from;
+    let mut sum = 0;
+    for [began, ended] in met {
+        let (began, ended) = (began.max(at), ended.min(to));
+        if ended > began {
+            sum += ended - began;
+            at = ended;
+        }
+    }
+    sum
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Shape {
     pub sums: [i64; 11],
     pub images: usize,
+    pub full: Full,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Full {
+    pub times: usize,
+    pub ticks: i64,
+    pub from: i64,
+    pub idle: i64,
+    pub behind: i64,
 }
 
 #[derive(Clone, Copy)]
