@@ -93,7 +93,7 @@
   "shaderPanePart": "{0} von {1} des wesentlichen Teils",
   "shaderPaneStill": "Seit {0} keine Änderung, der Compiler hängt vielleicht an einem Shader",
   "shaderPaneWorld": "Sie waren in der Spielwelt, daher lassen sich {0} weitere vorbereiten",
-  "shaderPaneFailed": "{0} fehlen, die Engine konnte sie nicht erstellen",
+  "shaderPaneFailed": "Shader, die die Engine nicht erstellen konnte: {0}",
   "shaderPaneRest": "Das Wesentliche ist bereit, {0} fehlen noch",
   "shaderPaneTimes": "Wesentliches {0}, alles {1}",
   "shaderPaneAgain": "Erneut versuchen",
