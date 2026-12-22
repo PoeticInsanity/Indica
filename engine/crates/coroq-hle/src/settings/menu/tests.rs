@@ -186,6 +186,24 @@ fn a_change_that_pauses_the_picture_waits_in_the_bar_until_it_is_given_up() {
 }
 
 #[test]
+fn a_value_no_row_shows_is_not_counted_beside_one_that_has_a_row() {
+    let mut s = menu();
+    let item = that_waits(&s);
+    let hidden = all_items(&s).into_iter().find_map(|other| match other {
+        Item::Setting(i) if model::timing::heavy(&s, i) && !model::visible(&s, other) => Some(i),
+        _ => None,
+    });
+    pick::hold(&mut s, vec![(hidden.expect("a setting without a row"), Some(1))]);
+    let bar = |s: &State| changes::bar(s, String::new()).unwrap();
+    assert_eq!(bar(&s).title, model::tr("menu.changes.one"));
+    nav::go_to(&mut s, item);
+    press(&mut s, RIGHT);
+    assert_eq!(s.menu.staged.pending().count(), 2);
+    assert_eq!((bar(&s).title, bar(&s).lines), (model::tr("menu.changes.one"), vec![model::label(&s, item)]));
+    pick::discard(&mut s);
+}
+
+#[test]
 fn the_bar_comes_after_the_last_row_and_before_quit() {
     let mut s = menu();
     let item = that_waits(&s);

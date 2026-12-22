@@ -30,8 +30,14 @@ pub(super) struct Waiting {
     launch: Vec<Item>,
 }
 
+fn held(s: &State) -> Vec<Item> {
+    let all: Vec<Item> = s.menu.staged.pending().map(|(i, _)| Item::Setting(i)).collect();
+    let rows: Vec<Item> = all.iter().copied().filter(|&item| model::visible(s, item)).collect();
+    if rows.is_empty() { all } else { rows }
+}
+
 pub(super) fn waiting(s: &State) -> Waiting {
-    let held = if s.menu.explicit { s.menu.staged.pending().map(|(i, _)| Item::Setting(i)).collect() } else { Vec::new() };
+    let held = if s.menu.explicit { held(s) } else { Vec::new() };
     let launch = placement::everywhere(s)
         .filter(|&item| !matches!(item, Item::Together(_)) && model::waits(s, item) == Timing::Launch)
         .collect();
