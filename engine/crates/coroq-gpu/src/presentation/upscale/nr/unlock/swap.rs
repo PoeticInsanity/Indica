@@ -7,6 +7,8 @@ use std::sync::{Mutex, OnceLock};
 use super::super::held;
 
 const CREATE_CU_MODULE: u32 = 0xAD1A_677D;
+#[cfg(test)]
+const CREATE_CU_FUNCTION: u32 = 0xE243_6E22;
 const NVAPI_ERROR: i32 = -1;
 
 pub(super) type MakeModule = unsafe extern "C" fn(*mut c_void, *const c_void, u32, *mut *mut c_void) -> i32;
@@ -68,12 +70,16 @@ static DRIVER: OnceLock<MakeModule> = OnceLock::new();
 static REBUILT: OnceLock<Vec<Rebuilt>> = OnceLock::new();
 static COUNTS: Mutex<Counts> = Mutex::new(Counts::NONE);
 
-pub(super) fn drivers() -> Option<MakeModule> {
+fn from_the_driver(function: u32) -> Option<*mut c_void> {
     type Query = unsafe extern "C" fn(u32) -> *mut c_void;
     let query = unsafe { crate::platform::proc_address("nvapi64.dll", c"nvapi_QueryInterface") }?;
     let query: Query = unsafe { std::mem::transmute::<*const c_void, Query>(query) };
-    let found = unsafe { query(CREATE_CU_MODULE) };
-    (!found.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, MakeModule>(found) })
+    let found = unsafe { query(function) };
+    (!found.is_null()).then_some(found)
+}
+
+pub(super) fn drivers() -> Option<MakeModule> {
+    from_the_driver(CREATE_CU_MODULE).map(|found| unsafe { std::mem::transmute::<*mut c_void, MakeModule>(found) })
 }
 
 pub(super) fn before(driver: MakeModule) -> usize {
@@ -105,6 +111,20 @@ pub(super) fn counts() -> Counts {
 #[cfg(test)]
 pub(super) fn served() -> &'static [Rebuilt] {
     REBUILT.get().map_or(&[], Vec::as_slice)
+}
+
+#[cfg(test)]
+pub(super) fn programs_of(device: *mut c_void, address: usize, size: u32, names: &[std::ffi::CString]) -> usize {
+    type MakeFunction = unsafe extern "C" fn(*mut c_void, *mut c_void, *const std::ffi::c_char, *mut *mut c_void) -> i32;
+    let found = from_the_driver(CREATE_CU_FUNCTION).expect("a driver that runs the model");
+    let function: MakeFunction = unsafe { std::mem::transmute::<*mut c_void, MakeFunction>(found) };
+    let mut module = std::ptr::null_mut();
+    assert_eq!(unsafe { make(device, address as _, size, &mut module) }, 0);
+    let there = |name: &&std::ffi::CString| {
+        let mut program = std::ptr::null_mut();
+        unsafe { function(device, module, name.as_ptr(), &mut program) == 0 && !program.is_null() }
+    };
+    names.iter().filter(there).count()
 }
 
 fn known(rebuilt: &[Rebuilt], address: usize, size: u32) -> Option<(usize, &Rebuilt)> {

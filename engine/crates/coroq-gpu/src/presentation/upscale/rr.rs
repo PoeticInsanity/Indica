@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #[cfg(test)]
-mod bench;
+pub(super) mod bench;
 mod camera;
 pub(crate) mod denoise;
 mod guides;

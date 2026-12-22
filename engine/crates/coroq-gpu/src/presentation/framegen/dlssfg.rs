@@ -1435,6 +1435,29 @@ pub(crate) fn take_for_nr(epoch: u64) -> Option<NrInputs> {
     })
 }
 
+#[cfg(test)]
+pub(crate) fn submit_for_nr([depth, vectors]: [ID3D12Resource; 2], size: [u32; 2], serial: u64) {
+    let made_for = [&depth, &vectors].map(|texture| describe(texture).1);
+    let inputs = Inputs {
+        copies: Arc::new(InputCopies { id: 0, depth, vectors, made_for, repair: OnceLock::new() }),
+        render: size,
+        vectors_size: size,
+        vectors_scale: [1.0; 2],
+        jitter: [0.0; 2],
+        reset: false,
+        planes: [0.1, 1000.0],
+        fov: 1.0,
+        depth_inverted: true,
+        vectors_jittered: false,
+        vectors_at_output: false,
+        camera: None,
+        warp_input: None,
+        serial,
+        nr_epoch: crate::presentation::upscale::nr::epoch(),
+    };
+    *held(&SUBMITTED_FOR_NR) = Some(Some(inputs));
+}
+
 pub(crate) fn release_nr_inputs() {
     *held(&SUBMITTED_FOR_NR) = None;
     if !takes_inputs() && !crate::presentation::framewarp::input::wanted() && wanted().1 == 0 {

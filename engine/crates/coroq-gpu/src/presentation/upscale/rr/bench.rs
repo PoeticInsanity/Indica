@@ -9,9 +9,9 @@ use windows::core::Interface;
 
 const SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
 
-pub(super) struct Bench {
+pub(crate) struct Bench {
     pub(super) device: ID3D12Device,
-    pub(super) list: ID3D12GraphicsCommandList,
+    pub(crate) list: ID3D12GraphicsCommandList,
     _allocator: ID3D12CommandAllocator,
     held: Vec<ID3D12Resource>,
     _alone: std::sync::MutexGuard<'static, ()>,
@@ -20,19 +20,30 @@ pub(super) struct Bench {
 impl Bench {
     pub(super) fn new() -> Bench {
         let alone = crate::host::software_device_alone();
-        unsafe {
+        let device = unsafe {
             let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
             let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
             let mut device: Option<ID3D12Device> = None;
             D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
-            let device = device.expect("WARP device");
-            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT).expect("allocator");
-            let list = device.CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, &allocator, None).expect("list");
+            device.expect("WARP device")
+        };
+        Bench::with(device, alone)
+    }
+
+    pub(crate) fn on(device: ID3D12Device) -> Bench {
+        Bench::with(device, crate::host::software_device_alone())
+    }
+
+    fn with(device: ID3D12Device, alone: std::sync::MutexGuard<'static, ()>) -> Bench {
+        let kind = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        unsafe {
+            let allocator: ID3D12CommandAllocator = device.CreateCommandAllocator(kind).expect("allocator");
+            let list = device.CreateCommandList(0, kind, &allocator, None).expect("list");
             Bench { device, list, _allocator: allocator, held: Vec::new(), _alone: alone }
         }
     }
 
-    pub(super) fn picture<T: Copy>(&mut self, format: DXGI_FORMAT, size: [u32; 2], texel: impl Fn(u32, u32) -> T) -> ID3D12Resource {
+    pub(crate) fn picture<T: Copy>(&mut self, format: DXGI_FORMAT, size: [u32; 2], texel: impl Fn(u32, u32) -> T) -> ID3D12Resource {
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
             Width: u64::from(size[0]),
@@ -58,7 +69,7 @@ impl Bench {
         picture
     }
 
-    pub(super) fn read<T: Copy>(self, pictures: &[&ID3D12Resource]) -> Vec<Vec<T>> {
+    pub(crate) fn read<T: Copy>(self, pictures: &[&ID3D12Resource]) -> Vec<Vec<T>> {
         let copies: Vec<_> = pictures
             .iter()
             .map(|picture| {
@@ -69,6 +80,7 @@ impl Bench {
                 unsafe {
                     self.list.ResourceBarrier(&[crate::host::transition(picture, SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
                     self.list.CopyTextureRegion(&placed(&copy, rows), 0, 0, 0, &whole(picture), None);
+                    self.list.ResourceBarrier(&[crate::host::transition(picture, D3D12_RESOURCE_STATE_COPY_SOURCE, SHADER_RESOURCE)]);
                 }
                 (copy, rows)
             })

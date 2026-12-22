@@ -525,6 +525,21 @@ pub(super) fn report_line() -> String {
 }
 
 #[cfg(test)]
+pub(super) fn every_program_is_found(device: *mut std::ffi::c_void) -> [usize; 3] {
+    let lifted = running().expect("an unlocked model");
+    let (mut found, mut named) = (0, 0);
+    for &(rva, size) in &lifted.build.modules {
+        let shipped = Loaded::new(lifted.base).read(rva, size as usize).expect("the module");
+        let text = fatbin::text_of(&shipped).expect("its text");
+        let entries = text.split(".entry ").skip(1).filter_map(|rest| rest.split(['(', '\n', ' ']).next());
+        let names: Vec<CString> = entries.map(|name| CString::new(name).expect("a name")).collect();
+        named += names.len();
+        found += swap::programs_of(device, lifted.base + rva as usize, size, &names);
+    }
+    [swap::counts().taken() as usize, found, named]
+}
+
+#[cfg(test)]
 pub(super) const REASONS: [&str; 10] =
     [NOT_KNOWN, CHANGED, NO_COMPILER, NOT_REBUILT, NOT_TAKEN, STILL_REFUSED, NEXT_START, ONLY_RTX50, NO_FP8, OTHER_CARD];
 

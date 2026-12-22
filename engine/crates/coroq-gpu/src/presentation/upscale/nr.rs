@@ -5,6 +5,8 @@ mod auto;
 mod chain;
 mod choices;
 mod maker;
+#[cfg(test)]
+mod on_card;
 mod pace;
 mod passes;
 mod pressure;
