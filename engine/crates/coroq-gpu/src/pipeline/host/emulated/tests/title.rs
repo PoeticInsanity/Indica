@@ -11,12 +11,12 @@ use coroq_shader::emit::validator::Validator;
 use coroq_shader::emit::{self, Vendor};
 use coroq_shader::HwStage;
 
-const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
+pub(super) const PROGRAMS: &str = "COROQ_TEST_PROGRAMS";
 const SLICE: &str = "COROQ_TEST_SLICE";
 const CARD: &str = "COROQ_TEST_CARD";
 const SEEDS: &str = "COROQ_TEST_SEEDS";
 
-fn as_the_card_asked_for() {
+pub(super) fn as_the_card_asked_for() {
     let asked = std::env::var(CARD).unwrap_or_else(|_| "nvidia".to_owned());
     let (vendor, lanes, doubles, halves) = match asked.as_str() {
         "nvidia" => (Vendor::Nvidia, 32, true, false),
@@ -31,16 +31,20 @@ fn as_the_card_asked_for() {
     println!("as on a card of {asked}");
 }
 
-fn slice_asked_for() -> (usize, usize) {
+pub(super) fn seeds_asked_for() -> u32 {
+    std::env::var(SEEDS).map_or(3, |n| n.parse().expect("a number of seeds"))
+}
+
+pub(super) fn slice_asked_for() -> (usize, usize) {
     let asked = std::env::var(SLICE).unwrap_or_else(|_| "0/1".to_owned());
     let (which, of) = asked.split_once('/').expect("a slice such as 0/12");
     (which.parse().expect("a slice's number"), of.parse().expect("a number of slices"))
 }
 
-struct Programs {
-    file: BufReader<File>,
-    next: usize,
-    slice: (usize, usize),
+pub(super) struct Programs {
+    pub(super) file: BufReader<File>,
+    pub(super) next: usize,
+    pub(super) slice: (usize, usize),
 }
 
 impl Iterator for Programs {
@@ -139,7 +143,7 @@ fn every_program_of_a_file_takes_its_form_and_keeps_its_values() {
     let file = File::open(std::env::var_os(PROGRAMS).expect(PROGRAMS)).expect("the programs");
     as_the_card_asked_for();
     let slice = slice_asked_for();
-    let seeds = std::env::var(SEEDS).map_or(3, |n| n.parse().expect("a number of seeds"));
+    let seeds = seeds_asked_for();
     let programs = Mutex::new(Programs { file: BufReader::new(file), next: 0, slice });
     let told = Told::default();
     let one = || {

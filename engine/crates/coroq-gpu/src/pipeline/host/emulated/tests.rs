@@ -11,6 +11,7 @@ use crate::device::object::{Object, This};
 use crate::pipeline::make::Pending;
 use crate::pipeline::{FUNCTIONS, Pipeline, Slot, Translated};
 
+mod drawn;
 mod title;
 
 #[derive(Clone, Copy, Debug)]

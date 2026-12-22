@@ -17,6 +17,8 @@ use crate::native::StageIo;
 use crate::{HwStage, ShaderError};
 
 #[cfg(feature = "test-kernels")]
+pub mod drawable;
+#[cfg(feature = "test-kernels")]
 pub mod probe;
 #[cfg(feature = "test-kernels")]
 pub mod samples;
@@ -262,6 +264,12 @@ impl Layout {
 }
 
 pub(super) fn rewrite(s: &mut Shader) {
+    as_asked(s);
+    #[cfg(feature = "test-kernels")]
+    drawable::settle(s);
+}
+
+fn as_asked(s: &mut Shader) {
     let stage = match (s.pixel, s.mesh) {
         (true, _) => HwStage::Ps,
         (_, Some(_)) => HwStage::Ms,

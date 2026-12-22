@@ -672,3 +672,82 @@ pub fn strip() -> HostShader {
     k.own_output(FLAT, 1, of_draw);
     k.done(HwStage::Vs, CONSTANTS)
 }
+
+const CELLS: u32 = 8;
+pub const TRIANGLES: u32 = 2 * CELLS * CELLS;
+
+fn given_by_vertices(kind: u8) -> bool {
+    matches!(kind, 0 | 3..=7)
+}
+
+pub(super) fn ahead_of(pixel: &[SigElement], seed: u32, sloped: bool) -> HostShader {
+    let mut k = Make::new(false);
+    k.s.outputs = pixel
+        .iter()
+        .filter(|e| e.row.is_some() && given_by_vertices(e.kind))
+        .map(|e| SigElement { usage: 0, interp: e.interp.max(1), ..e.clone() })
+        .collect();
+    if !k.s.outputs.iter().any(|e| e.kind == 3) {
+        let taken: Vec<u32> = k.s.outputs.iter().filter_map(|e| e.row).collect();
+        let row = (0..32).rev().find(|row| !taken.contains(row));
+        k.s.outputs.push(element("SV_Position", 3, 9, 4, row, 4));
+    }
+    k.s.inputs = vec![element("SV_VertexID", 1, 5, 0, Some(0), 1)];
+    let number = k.input(0, 0);
+    let three = k.int(3);
+    let (triangle, corner) = (k.bin(Bin::UDiv, number, three), k.bin(Bin::URem, number, three));
+    let (one, two, zero) = (k.int(1), k.int(2), k.int(0));
+    let (cell, half) = (k.by(Bin::LShr, triangle, 1), k.by(Bin::And, triangle, 1));
+    let second = k.cmp(pred::EQ, half, one);
+    let [at_first, at_second, at_third] = [zero, one, two].map(|n| k.cmp(pred::EQ, corner, n));
+    let past = k.s.m.bin(k.at, Bin::Or, at_first, at_second);
+    let right = k.select(second, past, at_second);
+    let past = k.s.m.bin(k.at, Bin::Or, at_second, at_third);
+    let low = k.select(second, past, at_third);
+    let (column, line) = (k.by(Bin::URem, cell, CELLS), k.by(Bin::UDiv, cell, CELLS));
+    let owner = if sloped { number } else { triangle };
+    let own = k.by(Bin::Add, owner, seed.wrapping_mul(7919).wrapping_add(1));
+    let own = k.mix(own);
+    let float = |n: f32| n.to_bits();
+    let w = if sloped {
+        let w = k.part(own, 3, 2);
+        k.scaled(w, 0.5, 1.0)
+    } else {
+        k.s.m.f32(float(1.0))
+    };
+    let step = 2.0 / CELLS as f32;
+    let place = [(column, right, step), (line, low, -step)].map(|(at, far, step)| {
+        let next = k.by(Bin::Add, at, 1);
+        let at = k.select(far, next, at);
+        let at = k.scaled(at, step, -step.signum());
+        k.bin(Bin::Mul, at, w)
+    });
+    let half = k.s.m.f32(float(0.5));
+    let depth = k.bin(Bin::Mul, w, half);
+    for id in 0..k.s.outputs.len() {
+        let e = k.s.outputs[id].clone();
+        for col in 0..e.cols {
+            let v = match (e.kind, col) {
+                (3, 0 | 1) => place[usize::from(col)],
+                (3, 2) => depth,
+                (3, _) => w,
+                (4 | 5, _) => zero,
+                (6 | 7, _) => half,
+                _ => {
+                    let place = e.row.unwrap_or(0) * 4 + u32::from(e.col + col);
+                    let noise = k.by(Bin::Add, own, place.wrapping_mul(977));
+                    let noise = k.mix(noise);
+                    if e.comp != 9 {
+                        k.part(noise, 5, 3)
+                    } else {
+                        let noise = k.part(noise, 5, 10);
+                        let (scale, more) = if place % 3 == 0 { (4.0 / 1023.0, -2.0) } else { (1.0 / 1023.0, 0.0) };
+                        k.scaled(noise, scale, more)
+                    }
+                }
+            };
+            k.own_output(id, col, v);
+        }
+    }
+    k.done(HwStage::Vs, 0)
+}

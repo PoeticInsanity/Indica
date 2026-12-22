@@ -167,8 +167,13 @@ const EMULATION: &[&str] = &[
     "emit/bitcode/emulated/votes.rs",
     "emit/bitcode/emulated/weights.rs",
 ];
-const EMULATION_TESTS: [&str; 3] =
-    ["emit/emulated/probe.rs", "emit/emulated/samples.rs", "emit/bitcode/emulated/alone.rs"];
+const EMULATION_TESTS: [&str; 5] = [
+    "emit/emulated/drawable.rs",
+    "emit/emulated/probe.rs",
+    "emit/emulated/samples.rs",
+    "emit/bitcode/emulated/alone.rs",
+    "emit/bitcode/emulated/bare.rs",
+];
 
 fn strip(files: &mut BTreeMap<String, String>, hooks: &[(&str, &str)], modules: &[&str]) -> bool {
     for &(path, hook) in hooks {

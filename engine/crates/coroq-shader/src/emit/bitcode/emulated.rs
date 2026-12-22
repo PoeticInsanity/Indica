@@ -8,6 +8,8 @@ use super::{Bin, Module, Op, Term, V, for_each_operand, map_operands, successors
 
 #[cfg(feature = "test-kernels")]
 mod alone;
+#[cfg(feature = "test-kernels")]
+mod bare;
 mod exchanges;
 mod lanes;
 mod votes;
