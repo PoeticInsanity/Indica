@@ -792,6 +792,12 @@ internal sealed partial class Shell {
                 shell.toastHost.Children.Clear();
                 shell.UpdateOnStart();
                 need(LogicalTexts(shell.toastHost).Any(t => t.StartsWith("Coroq " + newer + " ",StringComparison.Ordinal)) && UpdateStore.Current.Load().state == "reported","a version that was undone is named once: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                undone.state = "rolledback"; undone.reason = "apply: Access is denied"; UpdateStore.Current.Save(undone);
+                shell.toastHost.Children.Clear();
+                shell.UpdateOnStart();
+                need(LogicalTexts(shell.toastHost).Contains(shell.T("updateRolledBack",newer,"Access is denied",Product.Version)),"an update put back, said with its number and a plain reason: " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+                need(shell.UpdateReason("switch: Access is denied") == "Access is denied" && shell.UpdateReason("apply: updatePackage") == shell.T("updateReasonDamaged") && shell.UpdateReason("switch: unsafePath") == shell.T("updateReasonInterrupted")
+                    && shell.UpdateReason(null) == shell.T("updateReasonInterrupted"),"a reason in the launcher's own words");
                 undone.state = "staged"; undone.reason = null; UpdateStore.Current.Save(undone);
                 FeedStates(shell,newer,need);
                 shell.Close();

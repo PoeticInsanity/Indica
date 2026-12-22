@@ -1407,7 +1407,8 @@ internal sealed partial class Shell : Window {
             var room = reason.Substring(5).Split('|');
             if (room.Length == 3) return T("updateReasonRoom",room[0],room[1],room[2]);
         }
-        return reason ?? T("unknown");
+        string plain = System.Text.RegularExpressions.Regex.Replace(reason ?? "","^(apply|switch): ","");
+        return plain == "updatePackage" ? T("updateReasonDamaged") : plain.Length == 0 || locale.Strings.ContainsKey(plain) ? T("updateReasonInterrupted") : plain;
     }
 }
 }
