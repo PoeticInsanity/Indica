@@ -98,7 +98,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   part that sets the views they share, as in the game's own order.
 - **Picture:** With DLSS Ray Reconstruction, off by default, the reflections on water could shimmer at night: the
   denoiser was given what lies under the water. It is now given the water's own surface, the one the game traces its
-  reflections from.
+  reflections from (`COROQ_RR_WATER=0`).
 - **Picture:** With DLSS Ray Reconstruction, some frames went without the distance of what the reflections show: the
   title records its lists in parallel, and the upscaler's is sometimes recorded before the one of the reflections. The
   distance is written by the card before it is read, so it is now given in those frames too (`COROQ_RR_HIT_AHEAD=0`).
