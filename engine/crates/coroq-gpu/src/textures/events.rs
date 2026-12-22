@@ -572,6 +572,18 @@ fn a_refusal_for_now_leaves_the_texture_to_be_made_later() {
     assert_eq!(made.get(), Some(&Some(7)));
 }
 
+#[cfg(test)]
+#[test]
+fn a_refused_texture_is_made_again_by_whoever_is_given_the_turn() {
+    for by in [Maker::Thread, Maker::Slot, Maker::Drain] {
+        let hosted = Hosted::unallocated_handle();
+        hosted.refused.refused(true);
+        assert!(hosted.waits(by) && hosted.lacking());
+        assert!(hosted.texture_within(by, std::time::Duration::from_secs(20)).is_none());
+        assert!(hosted.unmade(), "a second attempt took place, and without a device it is the last");
+    }
+}
+
 impl Hosted {
     fn from_shape(shape: &Shape, kind: usize) -> Option<Hosted> {
         crate::host::host()?;
@@ -632,15 +644,24 @@ impl Hosted {
     }
 
     pub(crate) fn texture(&self, by: Maker) -> Option<&ID3D12Resource> {
-        if self.made.get().is_none() && self.refused.asks() {
-            if matches!(by, Maker::Drain) && drain_takeover_on() {
-                self.allocate(by, Attempt::Takeover);
-            }
-            if self.made.get().is_none() && !self.refused.waits() {
-                self.allocate(by, Attempt::Demand);
+        if self.made.get().is_none() {
+            let again = self.refused.waits();
+            if self.refused.asks() {
+                self.attempt(by, again);
             }
         }
         self.made()
+    }
+
+    fn attempt(&self, by: Maker, again: bool) {
+        let takeover = matches!(by, Maker::Drain) && drain_takeover_on();
+        if takeover {
+            self.allocate(by, Attempt::Takeover);
+        }
+        let demand = if again { !takeover } else { !self.refused.waits() };
+        if demand && self.made.get().is_none() {
+            self.allocate(by, Attempt::Demand);
+        }
     }
 
     fn allocate(&self, by: Maker, attempt: Attempt) -> (bool, bool) {
