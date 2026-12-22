@@ -49,6 +49,12 @@ pub(super) fn note(bytes: u64) {
     EVER[class][1].fetch_add(bytes, Relaxed);
 }
 
+pub(crate) fn ask(by_size: [u64; SIZES]) {
+    for (waiting, bytes) in WAITING.iter().zip(by_size) {
+        waiting.fetch_add(bytes, Relaxed);
+    }
+}
+
 pub(crate) fn waiting() -> bool {
     WAITING.iter().any(|w| w.load(Relaxed) != 0)
 }

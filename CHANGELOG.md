@@ -109,6 +109,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   out the copies no longer used first, then the streamed textures, then the geometry and the copies, and only last the
   render targets and the ray tracing structures. These last two were not above the rest there
   (`COROQ_SIX_GB_CARD=0`: the rules of an 8 GB card).
+- **Memory and streaming:** On cards under 7 GB, a texture that went to the PC's memory because the card was full comes
+  back once there is room for it. It used to stay there, read over the bus, until the game changed its detail
+  (`COROQ_PC_TEXTURES_BACK`: 1 on every card, 0 on none).
 - **Launcher and in-game menu:** On a card with 6 GB, a new game starts with the Performance preset, an output of 1080
   lines at most and textures two levels down, and frame generation is not proposed: such a card has no memory left for
   it. The launcher says so at the first start, and F10 marks the same preset for this PC. A game already set up keeps its

@@ -29,6 +29,7 @@ pub(crate) mod grace;
 mod kept_scan;
 mod returns;
 mod spare;
+pub(crate) mod to_card;
 pub(crate) use spare::{drop_kept as drop_read_buffers, drop_some as drop_some_read_buffers};
 
 pub const HANDLE: u64 = 1 << 62;
@@ -2509,7 +2510,7 @@ pub(crate) fn submission() {
     if apart::submission() {
         return;
     }
-    if look_once() && store_look_skips() && !evacuate_due() {
+    if look_once() && store_look_skips() && !pass_due() {
         made_ahead();
         return;
     }
@@ -2534,6 +2535,11 @@ fn look_now(lean: bool, look: fn(&mut Mips)) -> bool {
 fn look(m: &mut Mips) {
     m.store.trim();
     evacuate(m);
+    to_card::run(m);
+}
+
+fn pass_due() -> bool {
+    evacuate_due() || to_card::due()
 }
 
 #[cfg(feature = "diagnostics")]
@@ -3529,6 +3535,7 @@ pub(crate) fn line(frames: f64) {
     late::report();
     returns::report();
     live_first::report();
+    to_card::report();
     spare::report();
     #[cfg(feature = "diagnostics")]
     {

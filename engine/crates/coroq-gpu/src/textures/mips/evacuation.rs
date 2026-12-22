@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use windows::core::Interface;
 
-use super::{EVACUATED, Hosted, Mips, Op, exchange, handle_of, say_evacuated, subresource};
+use super::{EVACUATED, Hosted, Mips, Op, Slot, Store, exchange, handle_of, say_evacuated, subresource};
 use crate::memory::card_budget;
 use crate::textures::{events::Maker, heap};
 
@@ -231,18 +231,10 @@ pub(super) fn run(m: &mut Mips) {
             cut = true;
             break;
         }
-        let slot = &mut slots[index];
-        let generation = slot.generation;
-        let Some(r) = slot.record.as_mut() else {
+        let Some(old) = settled(&slots[index]) else {
             continue;
         };
-        let Some((first, shape, old)) = r.shown.clone() else {
-            continue;
-        };
-        if r.loaded.is_some() || !r.changes.is_empty() || !old.ready() || !old.sent() {
-            continue;
-        }
-        if shown.get(&Arc::as_ptr(&old)) != Some(&1) {
+        if shown.get(&Arc::as_ptr(old)) != Some(&1) {
             continue;
         }
         let (Some(texture), Some(bytes)) = (old.made(), old.bytes()) else {
@@ -254,60 +246,84 @@ pub(super) fn run(m: &mut Mips) {
         if !pass.admit(index, bytes) {
             break;
         }
-        let Some(new) = Hosted::for_handle(&shape) else {
-            continue;
-        };
-        heap::drain(&[target]);
-        let placed = heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of));
-        heap::drain(&[]);
-        if placed.is_none_or(|p| p.0 == target) {
-            EVACUATED[4].fetch_add(1, Relaxed);
-            continue;
+        let moved = replace(store, &mut slots[index], index, |new| {
+            heap::drain(&[target]);
+            let placed = heap::moving(|| new.texture(Maker::Thread).and_then(heap::piece_of));
+            heap::drain(&[]);
+            let elsewhere = placed.is_some_and(|p| p.0 != target);
+            if !elsewhere {
+                EVACUATED[4].fetch_add(1, Relaxed);
+            }
+            elsewhere
+        });
+        if moved {
+            pass.moved(bytes);
         }
-        let layout = shape.layout();
-        let slices = if layout.desc.dimension == coroq_formats::texture::Dimension::Tex3d {
-            1
-        } else {
-            layout.slices
-        };
-        let subresources: Vec<(u32, u32)> = (first..layout.desc.mips)
-            .flat_map(|level| (0..slices).map(move |slice| (level, slice)))
-            .filter_map(|(level, slice)| {
-                Some((
-                    subresource(&shape, &old, level, slice)?,
-                    subresource(&shape, &new, level, slice)?,
-                ))
-            })
-            .collect();
-        if subresources.is_empty() {
-            continue;
-        }
-        let handle = handle_of(index as u32, generation);
-        exchange(
-            handle,
-            r,
-            first,
-            shape.clone(),
-            new.clone(),
-            vec![Op::Copy {
-                from: old.clone(),
-                into: new.clone(),
-                subresources,
-            }],
-            None,
-        );
-        if let Some(name) = r.shown_name {
-            store.release(name, &old);
-            r.shown_name = store.enter(name, r.key, &new).then_some(name);
-        }
-        r.shown = Some((first, shape, new));
-        pass.moved(bytes);
     }
     if cut {
         CUT_AT.store(frame + 1, Relaxed);
     }
     set_aside_if_left(compact, target, live, pass.moves, dropped);
     pass.finish(m, start, false, lean);
+}
+
+pub(super) fn settled(slot: &Slot) -> Option<&Arc<Hosted>> {
+    let r = slot.record.as_ref()?;
+    let (_, _, shown) = r.shown.as_ref()?;
+    (r.loaded.is_none() && r.changes.is_empty() && shown.ready() && shown.sent()).then_some(shown)
+}
+
+pub(super) fn replace(store: &mut Store, slot: &mut Slot, index: usize, place: impl FnOnce(&Hosted) -> bool) -> bool {
+    let handle = handle_of(index as u32, slot.generation);
+    let Some(r) = slot.record.as_mut() else {
+        return false;
+    };
+    let Some((first, shape, old)) = r.shown.clone() else {
+        return false;
+    };
+    let Some(new) = Hosted::for_handle(&shape) else {
+        return false;
+    };
+    if !place(&new) {
+        return false;
+    }
+    let layout = shape.layout();
+    let slices = if layout.desc.dimension == coroq_formats::texture::Dimension::Tex3d {
+        1
+    } else {
+        layout.slices
+    };
+    let subresources: Vec<(u32, u32)> = (first..layout.desc.mips)
+        .flat_map(|level| (0..slices).map(move |slice| (level, slice)))
+        .filter_map(|(level, slice)| {
+            Some((
+                subresource(&shape, &old, level, slice)?,
+                subresource(&shape, &new, level, slice)?,
+            ))
+        })
+        .collect();
+    if subresources.is_empty() {
+        return false;
+    }
+    exchange(
+        handle,
+        r,
+        first,
+        shape.clone(),
+        new.clone(),
+        vec![Op::Copy {
+            from: old.clone(),
+            into: new.clone(),
+            subresources,
+        }],
+        None,
+    );
+    if let Some(name) = r.shown_name {
+        store.release(name, &old);
+        r.shown_name = store.enter(name, r.key, &new).then_some(name);
+    }
+    r.shown = Some((first, shape, new));
+    true
 }
 
 fn compact_on() -> bool {
