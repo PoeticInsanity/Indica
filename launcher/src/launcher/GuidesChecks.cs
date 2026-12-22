@@ -150,7 +150,7 @@ internal sealed partial class Shell {
                 });
                 place(stop,shell.T("docsTroubleshooting"),"troubleshooting","the stop's report");
                 need(named(stop,guideName).Count == 0,code + ": the stop's report, troubleshooting only");
-                place(dialog(delegate { shell.ShowReport(null,true); }),guideName,"crash-reports","Report an issue");
+                place(dialog(delegate { shell.ShowReport(null,true); }),guideName,"crash-reports","Report a problem");
                 place(dialog(delegate { shell.AskBenchmark(game); }),guideName,"benchmark","the benchmark's start");
             }
         } finally { OpenProbe = probe; }

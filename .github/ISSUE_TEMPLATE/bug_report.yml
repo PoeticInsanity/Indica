@@ -88,7 +88,7 @@ body:
       label: Logs and diagnostics report
       description: |
         After a stop, use **Copy a summary** on the crash card and paste it here. For more detail, save a report
-        (**Report an issue › Save report…**) and attach the ZIP: read it first, it is yours to share.
+        (**Report a problem › Save report…**) and attach the ZIP: read it first, it is yours to share.
         See the Logs and crash reports page (`launcher/docs/crash-reports.md`).
   - type: checkboxes
     id: confirm
