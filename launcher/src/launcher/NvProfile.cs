@@ -23,6 +23,7 @@ internal sealed class NvSetting {
 internal static class NvProfileTable {
     internal const string ProfileName = "Coroq";
     internal static readonly string[] EngineExes = {"coroq-engine.exe","coroq-engine-znver5.exe","coroq-engine-znver4.exe"};
+    internal static bool IsEngine(string name) { return String.Equals(name.Trim(),EngineExes[0],StringComparison.OrdinalIgnoreCase); }
     internal static readonly NvSetting[] Settings = {
         new NvSetting("shader-heap",0x001ABC0F,0x40000000,false,true,"Shader heap address space (1 GiB)",
             "Address space the driver reserves for the shader heap: 1 GiB instead of the DX12 default of 512 MiB."),
@@ -142,7 +143,7 @@ internal sealed class NvReport {
         t.Append("changed: ").Append(Changed ? "yes" : "no").Append('\n');
         return t.ToString();
     }
-    internal bool EngineElsewhere { get { return Elsewhere.Any(p => NvProfileTable.EngineExes.Contains(p.Key,StringComparer.OrdinalIgnoreCase)); } }
+    internal bool EngineElsewhere { get { return Elsewhere.Any(p => NvProfileTable.IsEngine(p.Key)); } }
     internal int Code { get { return EngineElsewhere ? NvProfile.ElsewhereCode : 0; } }
 }
 
@@ -155,17 +156,16 @@ internal sealed class NvRead {
     internal static NvRead Parse(string output) {
         NvRead r = null;
         var settings = new Dictionary<uint,ulong>();
-        var engines = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string holder = null;
-        bool present = false, changed = false;
+        bool present = false, held = false, changed = false;
         foreach (string raw in (output ?? "").Split('\n')) {
             string line = raw.Trim();
             if (line.StartsWith("profile: ",StringComparison.Ordinal)) { r = new NvRead(); present = line.Substring(9).Trim() != "none"; }
-            else if (line.StartsWith("app: ",StringComparison.Ordinal)) { if (IsEngine(line.Substring(5))) engines.Add(line.Substring(5).Trim()); }
+            else if (line.StartsWith("app: ",StringComparison.Ordinal)) held |= NvProfileTable.IsEngine(line.Substring(5));
             else if (line.StartsWith("app-elsewhere: ",StringComparison.Ordinal)) {
                 string rest = line.Substring(15);
                 int cut = rest.IndexOf(" in \"",StringComparison.Ordinal);
-                if (cut > 0 && IsEngine(rest.Substring(0,cut)) && holder == null) holder = rest.Substring(cut + 5).TrimEnd('"');
+                if (cut > 0 && NvProfileTable.IsEngine(rest.Substring(0,cut)) && holder == null) holder = rest.Substring(cut + 5).TrimEnd('"');
             }
             else if (line.StartsWith("setting: ",StringComparison.Ordinal)) {
                 var parts = line.Substring(9).Split(' ');
@@ -175,12 +175,11 @@ internal sealed class NvRead {
             else if (line == "changed: yes") changed = true;
         }
         if (r == null) return null;
-        string engine = NvProfileTable.EngineExes.All(engines.Contains) ? "in" : holder != null ? "elsewhere" : "missing";
+        string engine = held ? "in" : holder != null ? "elsewhere" : "missing";
         r.Present = present; r.Engine = present || engine == "elsewhere" ? engine : "missing"; r.Holder = r.Engine == "elsewhere" ? holder : null; r.Changed = changed;
         foreach (var pair in settings) r.Settings[pair.Key] = pair.Value;
         return r;
     }
-    static bool IsEngine(string name) { return NvProfileTable.EngineExes.Contains(name.Trim(),StringComparer.OrdinalIgnoreCase); }
     static bool Hex(string s,out ulong value) {
         s = (s ?? "").Trim();
         if (s.StartsWith("0x",StringComparison.OrdinalIgnoreCase)) s = s.Substring(2);

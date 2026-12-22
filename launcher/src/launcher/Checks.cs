@@ -2710,6 +2710,13 @@ internal static class Checks {
         need(NvProfile.Apply(drs,exes,NvProfile.Recommended,false).Code == 0 && mine.Apps.Contains("coroq-engine.exe"),"the engine back in");
         need(Shell.NvPlan("missing","declined:" + fp,fp,false) == "warn" && Shell.NvPlan("stale","declined:other",fp,false) == "apply" && Shell.NvPlan("ok","declined:" + fp,fp,false) == "none",
             "rights refused before: said, not asked again");
+        mine.Apps.RemoveAll(a => a != "coroq-engine.exe");
+        var another = new FakeDrs.Profile { Name = "Another" }; another.Apps.Add("coroq-engine-znver4.exe"); drs.Profiles.Add(another);
+        read = NvRead.Parse(NvProfile.Show(drs,exes).Text());
+        need(read.Engine == "in" && read.Holder == null && read.Verdict(NvProfile.Recommended) == "ok" && !NvProfile.Show(drs,exes).EngineElsewhere,
+            "the names of earlier engines, out of the profile or in another one: nothing to do");
+        drs.Profiles.Remove(another);
+        need(NvProfile.Apply(drs,exes,NvProfile.Recommended,false).Code == 0,"the profile whole again");
 
         mine.Apps.RemoveAll(a => a == "coroq-engine.exe");
         var someone = new FakeDrs.Profile { Name = "Someone's games" }; someone.Apps.Add("coroq-engine.exe"); drs.Profiles.Add(someone);
