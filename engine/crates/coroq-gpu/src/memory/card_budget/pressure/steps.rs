@@ -4,6 +4,8 @@
 #[path = "steps/spill.rs"]
 pub(crate) mod spill;
 
+use crate::memory::commit::Judge;
+
 pub(crate) const CALM: u8 = 0;
 pub(crate) const LOWER: u8 = 1;
 pub(crate) const GIVE: u8 = 2;
@@ -100,15 +102,19 @@ pub(crate) struct Memory {
 
 pub(crate) const RAM_PCT: u64 = 95;
 pub(crate) const AVAIL_LOW_PCT: u64 = 15;
-pub(crate) const AVAIL_LEAST: u64 = 2 << 30;
 
-pub(crate) fn commit_full(m: &Memory, pct: u64, least: u64) -> bool {
+pub(crate) fn commit_full(m: &Memory, pct: u64, least: u64, judge: Judge) -> bool {
     let near_limit =
         m.limit > 0 && (m.total.saturating_mul(100) >= m.limit.saturating_mul(pct) || m.limit.saturating_sub(m.total) < least);
-    let near_ram = m.ram > 0
-        && m.total.saturating_mul(100) >= m.ram.saturating_mul(RAM_PCT)
-        && (m.avail.saturating_mul(100) < m.ram.saturating_mul(AVAIL_LOW_PCT) || m.avail < AVAIL_LEAST);
-    near_limit || near_ram
+    let floor = judge.least_available_mb() << 20;
+    let low_ram = match judge {
+        Judge::Commit => m.avail < floor,
+        Judge::Physical => {
+            m.total.saturating_mul(100) >= m.ram.saturating_mul(RAM_PCT)
+                && (m.avail < floor || m.avail.saturating_mul(100) < m.ram.saturating_mul(AVAIL_LOW_PCT))
+        }
+    };
+    near_limit || (m.ram > 0 && low_ram)
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -185,8 +191,8 @@ impl Commit {
         Commit { on: false, full_s: 0, not_full_s: 0 }
     }
 
-    pub(crate) fn second(&mut self, m: &Memory, pct: u64, least: u64) -> bool {
-        if commit_full(m, pct, least) {
+    pub(crate) fn second(&mut self, m: &Memory, pct: u64, least: u64, judge: Judge) -> bool {
+        if commit_full(m, pct, least, judge) {
             self.full_s = self.full_s.saturating_add(1);
             self.not_full_s = 0;
         } else {
@@ -199,5 +205,34 @@ impl Commit {
 
     pub(crate) fn warn(&self) -> bool {
         self.full_s >= WARN_S
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::memory::commit::pcs::CASES;
+
+    #[test]
+    fn the_card_s_steps_and_the_memory_pressure_judge_every_pc_of_the_table_alike() {
+        for case in CASES {
+            let r = case.room;
+            let m = Memory {
+                total: r.committed_mb << 20,
+                limit: r.limit_mb << 20,
+                ram: r.total_mb << 20,
+                avail: r.available_mb << 20,
+            };
+            let least = least_free(m.ram, None);
+            for judge in [Judge::Commit, Judge::Physical] {
+                assert_eq!(commit_full(&m, 90, least, judge), r.pressed_by(judge), "{}, {judge:?}", case.name);
+            }
+            let mut commit = Commit::new();
+            let warned = (0..3600).any(|_| {
+                commit.second(&m, 90, least, Judge::Commit);
+                commit.warn()
+            });
+            assert_eq!((warned, commit.on), (case.pressed, case.pressed), "{}, an hour of it", case.name);
+        }
     }
 }

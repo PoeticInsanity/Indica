@@ -386,11 +386,12 @@ pub(crate) fn second() {
     };
     let commit_on = memory.is_some_and(|m| {
         let least = commit_reserve(m.ram);
-        let full = w.commit.second(&m, commit_pct(), least);
+        let judge = crate::memory::commit::judge();
+        let full = w.commit.second(&m, commit_pct(), least, judge);
         if !*super::hysteresis::ENABLED {
             return full;
         }
-        let low = steps::commit_full(&m, commit_pct(), least);
+        let low = steps::commit_full(&m, commit_pct(), least, judge);
         let urgent = crate::memory::commit::margin::arena_emergency_for(0);
         w.low_margin.sustained(std::time::Instant::now(), low, urgent) && (full || urgent)
     });
