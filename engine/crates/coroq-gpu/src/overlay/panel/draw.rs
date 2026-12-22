@@ -13,6 +13,7 @@ pub(crate) const BOX: u32 = 2;
 pub(crate) const OUTLINE: u32 = 3;
 pub(crate) const LINE: u32 = 4;
 pub(crate) const STROKE: u32 = 5;
+pub(crate) const HALO: u32 = 6;
 pub(crate) const GLOW: u32 = 8;
 pub(crate) const GLASS: u32 = 9;
 pub(crate) const SHADOW: u32 = 10;
@@ -22,6 +23,8 @@ pub(crate) const IMAGE: u32 = 12;
 pub(crate) const THUMB: u32 = 1;
 pub(crate) const SPECULAR: u32 = 2;
 pub(crate) const SUNK: u32 = 4;
+
+pub(in crate::overlay) const EDGE: u32 = 0x140F0B;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -177,19 +180,23 @@ impl DrawList {
 
     pub(in crate::overlay) fn outline_glyphs(&mut self, start: usize, scale: f32) {
         let end = self.verts.len();
-        let d = scale.round().max(1.0);
+        let spread = scale.max(1.0);
+        let margin = (2.0 * spread).ceil();
+        let mode = HALO | (((spread * 16.0).round() as u32) << 8);
         for at in (start..end).step_by(4) {
-            if self.verts[at].mode != GLYPH {
+            let glyph = [0, 1, 2, 3].map(|k| self.verts[at + k]);
+            if glyph[0].mode != GLYPH {
                 continue;
             }
-            for (dx, dy) in [(-d, 0.0), (d, 0.0), (0.0, -d), (0.0, d)] {
-                for j in at..at + 4 {
-                    let mut v = self.verts[j];
-                    v.pos[0] += dx;
-                    v.pos[1] += dy;
-                    v.color &= 0xff00_0000;
-                    self.verts.push(v);
-                }
+            let ([left, top], [right, bottom]) = (glyph[0].uv, glyph[3].uv);
+            for (v, [dx, dy]) in glyph.into_iter().zip([[-1.0, -1.0], [1.0, -1.0], [-1.0, 1.0], [1.0, 1.0f32]]) {
+                self.verts.push(Vertex {
+                    pos: [v.pos[0] + dx * margin, v.pos[1] + dy * margin],
+                    uv: [v.uv[0] + dx * margin, v.uv[1] + dy * margin],
+                    color: Rgba::hex(EDGE, 0.0).0 | (v.color & 0xff00_0000),
+                    shape: [left, top, right, bottom],
+                    mode,
+                });
             }
         }
         self.verts[start..].rotate_left(end - start);

@@ -115,14 +115,34 @@ float3 pq_encode(float3 y) {
     float3 p = pow(saturate(y), PQ_M1);
     return pow((PQ_C1 + PQ_C2 * p) / (1.0 + PQ_C3 * p), PQ_M2);
 }
+float glyph(uint2 t) {
+    uint at = t.y * atlasWidth + t.x;
+    return ((atlas.Load(at & ~3u) >> ((at & 3u) * 8)) & 255) / 255.0;
+}
+static const float3 AROUND[21] = {
+    float3(0, 0, 1),
+    float3(-1, 0, 0.8), float3(1, 0, 0.8), float3(0, -1, 0.8), float3(0, 1, 0.8),
+    float3(-1, -1, 0.5), float3(1, -1, 0.5), float3(-1, 1, 0.5), float3(1, 1, 0.5),
+    float3(-2, 0, 0.2), float3(2, 0, 0.2), float3(0, -2, 0.2), float3(0, 2, 0.2),
+    float3(-2, -1, 0.12), float3(-2, 1, 0.12), float3(2, -1, 0.12), float3(2, 1, 0.12),
+    float3(-1, -2, 0.12), float3(1, -2, 0.12), float3(-1, 2, 0.12), float3(1, 2, 0.12)
+};
+float halo(float2 uv, float4 within, float spread) {
+    float clear = 1;
+    for (uint k = 0; k < 21; k++) {
+        float2 t = uv + AROUND[k].xy * spread;
+        if (all(t >= within.xy) && all(t < within.zw)) {
+            clear *= 1 - glyph((uint2)t) * AROUND[k].z;
+        }
+    }
+    return 1 - clear;
+}
 float4 pixel(Out i) : SV_Target {
     float cover = 1;
     uint kind = i.mode & 255u;
     float4 c = i.color;
     if (kind == 1) {
-        uint2 t = (uint2)i.uv;
-        uint at = t.y * atlasWidth + t.x;
-        cover = ((atlas.Load(at & ~3u) >> ((at & 3u) * 8)) & 255) / 255.0;
+        cover = glyph((uint2)i.uv);
     } else if (kind == 2) {
         float d = box(i.uv, i.shape.xy, i.shape.z);
         cover = 1 - smoothstep(-i.shape.w, i.shape.w, d);
@@ -134,6 +154,8 @@ float4 pixel(Out i) : SV_Target {
     } else if (kind == 5) {
         float2 q = float2(i.uv.x - clamp(i.uv.x, 0, i.shape.y), i.uv.y);
         cover = saturate(i.shape.x + 0.5 - length(q));
+    } else if (kind == 6) {
+        cover = halo(i.uv, i.shape, (i.mode >> 8) / 16.0);
     } else if (kind == 8) {
         float r = saturate(length(i.uv / max(i.shape.xy, 1)));
         cover = 1 - r * r * (3 - 2 * r);

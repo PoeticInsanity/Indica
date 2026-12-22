@@ -481,7 +481,7 @@ pub(crate) fn build(scale: f32, script: Script) -> windows::core::Result<Font> {
     let mut colour_maps = Vec::new();
     for &h in &MARKS {
         let height = (h * scale).round();
-        let copper = (height >= COPPER_FROM).then(|| super::mark::copper(height)).flatten();
+        let copper = (h >= COPPER_FROM).then(|| super::mark::copper(height)).flatten();
         let glyph = match copper {
             Some((w, mh, pixels)) => {
                 let (x, y) = colour_shelf.place(w, mh);

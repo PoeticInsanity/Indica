@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use super::design::{self, Tone};
 use super::kit::{self, ink};
 use super::menu::font::{Font, Style};
-use super::panel::draw::{DrawList, Rect, Rgba};
+use super::panel::draw::{self, DrawList, Rect, Rgba};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Inks {
@@ -51,11 +51,18 @@ const LIGHT: Inks = Inks {
     dash: tone(0x1D1712, 0.22),
 };
 
+const BARE: Inks = Inks { muted: DARK.ink, faint: DARK.ink, dash: tone(0xF1E9DF, 0.6), ..DARK };
+
 pub(super) fn inks() -> &'static Inks {
     if design::light() { &LIGHT } else { &DARK }
 }
 
+pub(super) fn inks_on(bare: bool) -> &'static Inks {
+    if bare { &BARE } else { inks() }
+}
+
 const SHADE: Rgba = Rgba::hex(0x000000, 0.55);
+const HALO: [(f32, Rgba); 2] = [(4.0, Rgba::hex(draw::EDGE, 0.38)), (2.0, Rgba::hex(draw::EDGE, 0.85))];
 
 const CELL: f32 = 0.952;
 
@@ -87,15 +94,12 @@ pub(super) fn base_in(font: &Font, style: Style, top: f32, line: f32) -> f32 {
     (top + (line + face.ascent - face.descent) / 2.0).round()
 }
 
-const CAPS_TRACKING: f32 = 0.1;
+pub(super) const UNIT: Style = Style::Mono;
+const UNIT_TRACKING: f32 = 0.1;
 
 pub(super) fn caps(out: &mut DrawList, font: &Font, x: f32, base: f32, text: &str, color: Rgba) -> f32 {
-    out.text(font, Style::Caps, x, base, &text.to_uppercase(), color, caps_tracking(font))
-}
-
-fn caps_tracking(font: &Font) -> f32 {
-    use design::tokens::size;
-    CAPS_TRACKING * size::TAG * font.scale
+    let tracking = UNIT_TRACKING * design::tokens::size::LABEL * font.scale;
+    out.text(font, UNIT, x, base, &text.to_uppercase(), color, tracking)
 }
 
 const KEY_HEIGHT: f32 = 20.0;
@@ -103,7 +107,7 @@ const KEY_LEAST: f32 = 26.0;
 const KEY_PAD: f32 = 6.0;
 
 pub(super) fn key(out: &mut DrawList, font: &Font, right: f32, top: f32, name: &str, bare: bool) -> Rect {
-    let (s, inks) = (font.scale, inks());
+    let (s, inks) = (font.scale, inks_on(bare));
     let letters = kit::letters_width(font, name);
     let width = (letters + 2.0 * KEY_PAD * s).max(KEY_LEAST * s).round();
     let r = Rect::new((right - width).round(), top.round(), width, (KEY_HEIGHT * s).round());
@@ -147,7 +151,7 @@ pub(super) fn graph(
     top: &mut f32,
     bare: bool,
 ) {
-    let (s, inks) = (font.scale, inks());
+    let (s, inks) = (font.scale, inks_on(bare));
     let start = out.verts.len();
     let n = times.len().min(samples(r.w, s));
     let shown = times.iter().skip(times.len() - n).copied();
@@ -163,7 +167,11 @@ pub(super) fn graph(
             let x = (r.x + k * 6.0 * s).round();
             let w = (2.0 * s).round().max(1.0).min(r.right() - x);
             if w > 0.0 {
-                out.rect(Rect::new(x, y, w, thick), ink(inks.dash, 1.0));
+                let dash = Rect::new(x, y, w, thick);
+                if bare {
+                    out.round(dash.grow(thick), thick, SHADE);
+                }
+                out.rect(dash, ink(inks.dash, 1.0));
             }
             k += 1.0;
         }
@@ -185,8 +193,8 @@ pub(super) fn graph(
             let ([ax, ay], [bx, by]) = (p[0], p[1]);
             out.quad_colours([[ax, ay], [bx, by], [ax, bottom], [bx, bottom]], [fill(ay), fill(by), fill(bottom), fill(bottom)]);
         }
-        if bare {
-            out.path(&points, (LINE + 2.0) * s, SHADE);
+        for (wider, tone) in HALO.into_iter().filter(|_| bare) {
+            out.path(&points, (LINE + wider) * s, tone);
         }
         out.path(&points, LINE * s, ink(inks.flame, 1.0));
     }
@@ -246,6 +254,16 @@ pub(super) fn lines(font: &Font, style: Style, text: &str, width: f32, most: usi
     lines.iter().map(|line| fit(font, style, line, width)).collect()
 }
 
+pub(super) fn dot(out: &mut DrawList, x: f32, top: f32, s: f32, tone: Rgba, bare: bool) {
+    let size = (NOTE_DOT * s).round();
+    let square = Rect::new(x.round(), (top + ((NOTE_STEP * s).round() - size) / 2.0).round(), size, size);
+    if bare {
+        let edge = s.round().max(1.0);
+        out.round(square.grow(edge), 3.0 * s + edge, SHADE);
+    }
+    out.round(square, 3.0 * s, tone);
+}
+
 pub(super) fn note_indent(s: f32) -> f32 {
     ((NOTE_DOT + NOTE_GAP) * s).round()
 }
@@ -264,14 +282,8 @@ pub(super) fn note(
     text: Rgba,
     bare: bool,
 ) -> f32 {
-    let s = font.scale;
-    let (size, step) = ((NOTE_DOT * s).round(), (NOTE_STEP * s).round());
-    let square = Rect::new(x.round(), (top + (step - size) / 2.0).round(), size, size);
-    if bare {
-        let edge = s.round().max(1.0);
-        out.round(square.grow(edge), 3.0 * s + edge, SHADE);
-    }
-    out.round(square, 3.0 * s, dot);
+    let (s, step) = (font.scale, (NOTE_STEP * font.scale).round());
+    self::dot(out, x, top, s, dot, bare);
     let mut y = top;
     for line in lines {
         out.text(font, Style::Label, x.round() + note_indent(s), base_in(font, Style::Label, y, step), line, text, 0.0);
