@@ -4,7 +4,9 @@ import {
   removeDesktopShortcut,
   removeSteamShortcut,
   steamShortcutStatus,
+  type ArtworkStatus,
   type CreateShortcutResult,
+  type CreateSteamShortcutResult,
   type RemoveShortcutResult,
   type SteamShortcutStatus,
 } from '../api/launcherShell'
@@ -121,11 +123,26 @@ export async function setSteamClosePreference(input: HTMLInputElement, value = i
   }
 }
 
-function shortcutMessage(result: CreateShortcutResult | RemoveShortcutResult, steam: boolean): string {
+function artworkMessage(status: ArtworkStatus): string {
+  switch (status) {
+    case 'installed': return t('Artwork installed.')
+    case 'kept': return t('Existing artwork kept.')
+    case 'skipped': return t('Artwork skipped (offline or timed out).')
+  }
+}
+
+function shortcutMessage(
+  result: CreateShortcutResult | RemoveShortcutResult | CreateSteamShortcutResult,
+  steam: boolean,
+): string {
+  if (typeof result === 'object') {
+    const outcome = result.outcome === 'created'
+      ? t('Steam shortcut added')
+      : t('Steam shortcut updated')
+    return `${outcome} · ${artworkMessage(result.artwork)}`
+  }
   if (steam) {
     switch (result) {
-      case 'created': return t('Steam shortcut added')
-      case 'updated': return t('Steam shortcut updated')
       case 'removed': return t('Steam shortcut removed')
       case 'absent': return t('No Steam shortcut found')
     }

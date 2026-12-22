@@ -28,6 +28,12 @@ export interface WindowPreference {
 
 export type CreateShortcutResult = 'created' | 'updated'
 export type RemoveShortcutResult = 'removed' | 'absent'
+export type ArtworkStatus = 'installed' | 'kept' | 'skipped'
+
+export interface CreateSteamShortcutResult {
+  outcome: CreateShortcutResult
+  artwork: ArtworkStatus
+}
 
 export interface SteamShortcutStatus {
   steamFound: boolean
@@ -52,8 +58,8 @@ export function steamShortcutStatus(): Promise<SteamShortcutStatus> {
   return invoke<SteamShortcutStatus>('steam_shortcut_status')
 }
 
-export function createSteamShortcut(): Promise<CreateShortcutResult> {
-  return invoke<CreateShortcutResult>('create_steam_shortcut')
+export function createSteamShortcut(): Promise<CreateSteamShortcutResult> {
+  return invoke<CreateSteamShortcutResult>('create_steam_shortcut')
 }
 
 export function removeSteamShortcut(): Promise<RemoveShortcutResult> {

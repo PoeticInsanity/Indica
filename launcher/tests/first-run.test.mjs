@@ -354,7 +354,7 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
   const prompts = []
   const calls = []
   s.confirmAction = async (heading, body, action) => { prompts.push({ heading, body, action }); return true }
-  s.createSteamShortcut = async () => { calls.push('create'); return 'updated' }
+  s.createSteamShortcut = async () => { calls.push('create'); return { outcome: 'updated', artwork: 'installed' } }
   s.removeSteamShortcut = async () => { calls.push('remove'); return 'removed' }
   await s.editShortcut('steam-create', async () => { calls.push('flush') })
   assert.deepEqual(calls, ['flush', 'create'])
@@ -367,7 +367,7 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
   assert.match(prompts[0].body, /including custom art/)
   assert.match(prompts[0].body, /Missing official artwork is downloaded on first use/)
   assert.match(prompts[0].body, /close it and reopen it automatically/)
-  assert.equal(s.toast.textContent, 'Steam shortcut updated')
+  assert.equal(s.toast.textContent, 'Steam shortcut updated · Artwork installed.')
   await s.editShortcut('steam-remove', async () => { calls.push('flush') })
   assert.deepEqual(calls, ['flush', 'create', 'remove'])
   assert.equal(prompts[1].heading, 'Remove Steam shortcut?')
@@ -383,7 +383,11 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
 
   s.confirmAction = async (heading, body, action) => { prompts.push({ heading, body, action }); return true }
   s.config.steamCloseRunning = false
-  for (const [result, expected] of [['created', 'Steam shortcut added'], ['absent', 'No Steam shortcut found']]) {
+  for (const [result, expected] of [
+    [{ outcome: 'created', artwork: 'installed' }, 'Steam shortcut added · Artwork installed.'],
+    [{ outcome: 'updated', artwork: 'kept' }, 'Steam shortcut updated · Existing artwork kept.'],
+    [{ outcome: 'updated', artwork: 'skipped' }, 'Steam shortcut updated · Artwork skipped (offline or timed out).'],
+  ]) {
     s.createSteamShortcut = async () => result
     await s.editShortcut('steam-create', async () => {})
     assert.equal(s.toast.textContent, expected)
@@ -397,6 +401,11 @@ test('Steam shortcut actions confirm, mention Steam state and report every nativ
   assert.equal(prompts.at(-1).action, 'Add shortcut')
   assert.match(prompts.at(-1).body, /It will launch:/)
   assert.doesNotMatch(prompts.at(-1).body, /Existing shortcut/)
+  for (const [result, expected] of [['removed', 'Steam shortcut removed'], ['absent', 'No Steam shortcut found']]) {
+    s.removeSteamShortcut = async () => result
+    await s.editShortcut('steam-remove', async () => {})
+    assert.equal(s.toast.textContent, expected)
+  }
 
   status.steamFound = false
   await s.editShortcut('steam-create', async () => {})
@@ -435,9 +444,9 @@ test('Steam shortcut creation reports on-demand artwork work until it returns an
   const pendingHtml = s.renderLauncherRows()
   assert.match(pendingHtml, /id="steam-shortcut-row"[^>]*aria-busy="true"/)
   assert.match(pendingHtml, /id="steam-shortcut-progress" role="status">Adding to Steam…<\/p>/)
-  releaseCreate('created')
+  releaseCreate({ outcome: 'created', artwork: 'installed' })
   await creating
-  assert.equal(s.toast.textContent, 'Steam shortcut added')
+  assert.equal(s.toast.textContent, 'Steam shortcut added · Artwork installed.')
   assert.equal(progress.hidden, true)
   assert.equal(progress.textContent, '')
   assert.equal(row.attrs['aria-busy'], 'false')
@@ -460,7 +469,7 @@ test('Steam shortcut creation reports on-demand artwork work until it returns an
   // Cancelling before the native call never claims to be adding anything.
   s.confirmAction = async () => false
   let native = 0
-  s.createSteamShortcut = async () => { native++; return 'created' }
+  s.createSteamShortcut = async () => { native++; return { outcome: 'created', artwork: 'installed' } }
   await s.editShortcut('steam-create', async () => {})
   assert.equal(native, 0)
   assert.equal(progress.hidden, true)

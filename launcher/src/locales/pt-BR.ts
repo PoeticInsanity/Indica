@@ -2091,4 +2091,7 @@ export default {
   "The VIrage installation is incomplete. Remove {0} and try again.": "A instalação do VIrage está incompleta. Remova {0} e tente novamente.",
   "VIrage track is missing: {0}": "A pista do VIrage está ausente: {0}",
   "VIrage run failed": "A execução do VIrage falhou",
+  "Artwork installed.": "Arte instalada.",
+  "Existing artwork kept.": "Arte existente mantida.",
+  "Artwork skipped (offline or timed out).": "Arte ignorada (offline ou tempo esgotado).",
 } satisfies Record<string, string>

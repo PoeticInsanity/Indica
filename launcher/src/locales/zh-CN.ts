@@ -2280,4 +2280,7 @@ export default {
   "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage 安装不完整。请删除 {0} 后重试。",
   "VIrage track is missing: {0}": "缺少 VIrage 赛道：{0}",
   "VIrage run failed": "VIrage 运行失败",
+  "Artwork installed.": "??????",
+  "Existing artwork kept.": "????????",
+  "Artwork skipped (offline or timed out).": "?????????????",
 } satisfies Record<string, string>

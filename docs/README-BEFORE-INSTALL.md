@@ -16,7 +16,7 @@ This is a lightweight Indica package. It ships the launcher, runtime, approved 2
 ## What is downloaded on demand
 
 - **Direct3D 12 Agility SDK**, **SDL3**, **NVIDIA DLSS / Ray Reconstruction / Frame Generation / Reflex / Neural Rendering**, **AMD FSR**, **Intel XeSS** and the optional **MFG-Unlocker** are installed by the launcher's runtime downloader only when the detected GPU and selected settings need them. A connection is required the first time they are needed.
-- **Steam grid artwork** (icon, logo, box art, hero banner) is downloaded on demand with pinned SHA-256 verification when you create the Steam shortcut, then cached locally. Existing custom Steam artwork is never overwritten. If you are offline and the cache is empty, the shortcut is still created without artwork.
+- **Steam grid artwork** (icon, logo, box art, hero banner) is downloaded on demand from the immutable `v0.2.0-exp.4` release tag with pinned SHA-256 verification when you create the Steam shortcut, then cached locally. Existing custom Steam artwork is never overwritten. The optional download shares a bounded 20-second budget and stops after a network failure; if you are offline with an empty cache, the shortcut is still created without artwork and the launcher reports that artwork was skipped.
 
 ## Install and play
 

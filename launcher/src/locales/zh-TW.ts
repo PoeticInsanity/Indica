@@ -2319,4 +2319,7 @@ export default {
   "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage 安裝不完整。請刪除 {0} 後重試。",
   "VIrage track is missing: {0}": "缺少 VIrage 賽道：{0}",
   "VIrage run failed": "VIrage 執行失敗",
+  "Artwork installed.": "??????",
+  "Existing artwork kept.": "????????",
+  "Artwork skipped (offline or timed out).": "?????????????",
 } satisfies Record<string, string>

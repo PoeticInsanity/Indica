@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -25,6 +25,11 @@ pub(crate) const APP_ID: u32 = 3_566_208_421;
 pub(crate) const APP_NAME: &str = "Grand Theft Auto VI";
 pub(crate) const LAUNCH_OPTIONS: &str = "--play";
 
+/// Total time one shortcut operation may wait for optional artwork downloads.
+const ART_DOWNLOAD_BUDGET: Duration = Duration::from_secs(20);
+/// Cap each connection attempt; also limited by the remaining total budget.
+const ART_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// One official Steam grid artwork asset. The bytes are downloaded on demand
 /// and checked against the exact pinned size and SHA-256 before use; the
 /// artwork is no longer embedded in the launcher executable.
@@ -37,11 +42,12 @@ pub(crate) struct GridFile {
 
 /// Original artwork quality and animation are preserved: these are the exact
 /// files tracked in the Indica repository under `launcher/src-tauri/resources/steam-grid`.
-/// Once the exp.4 source is pushed, `raw.githubusercontent.com` serves them from
-/// `main`; verification uses the pinned hash, so altered or partial downloads
-/// are never written to the cache or Steam's grid folder.
+/// The release tag is immutable; this URL becomes available once the final
+/// source commit is published to its source branch and tagged `v0.2.0-exp.4`.
+/// Verification uses the pinned hash, so altered or partial downloads are
+/// never written to the cache or Steam's grid folder.
 pub(crate) const GRID_BASE_URL: &str =
-    "https://raw.githubusercontent.com/PoeticInsanity/Indica/main/launcher/src-tauri/resources/steam-grid";
+    "https://raw.githubusercontent.com/PoeticInsanity/Indica/v0.2.0-exp.4/launcher/src-tauri/resources/steam-grid";
 
 pub(crate) const GRID_FILES: &[GridFile] = &[
     GridFile {
@@ -71,11 +77,32 @@ pub(crate) const GRID_FILES: &[GridFile] = &[
     },
 ];
 
+/// What happened when optional Steam artwork was prepared for the shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ArtworkStatus {
+    /// At least one missing artwork file was installed and none were skipped.
+    Installed,
+    /// Every target grid file already existed (custom or previous art kept).
+    Kept,
+    /// Some missing artwork was not installed (offline, slow or failed).
+    Skipped,
+}
+
+/// Result of creating/updating a Steam shortcut, including optional artwork.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CreateSteamShortcutResult {
+    outcome: Outcome,
+    artwork: ArtworkStatus,
+}
+
 /// Where official Steam artwork comes from and where verified downloads are cached.
 pub(crate) struct SteamArt<'a> {
     pub files: &'a [GridFile],
     pub base_url: &'a str,
     pub cache_dir: &'a Path,
+    pub download_budget: Duration,
 }
 
 impl<'a> SteamArt<'a> {
@@ -84,7 +111,33 @@ impl<'a> SteamArt<'a> {
             files: GRID_FILES,
             base_url: GRID_BASE_URL,
             cache_dir,
+            download_budget: ART_DOWNLOAD_BUDGET,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ArtTally {
+    installed: usize,
+    skipped: usize,
+    network_failed: bool,
+}
+
+impl ArtTally {
+    fn status(self) -> ArtworkStatus {
+        if self.skipped > 0 {
+            ArtworkStatus::Skipped
+        } else if self.installed > 0 {
+            ArtworkStatus::Installed
+        } else {
+            ArtworkStatus::Kept
+        }
+    }
+
+    fn add(&mut self, other: ArtTally) {
+        self.installed += other.installed;
+        self.skipped += other.skipped;
+        self.network_failed |= other.network_failed;
     }
 }
 
@@ -103,9 +156,15 @@ fn read_cached_art(cache_dir: &Path, file: &GridFile) -> Option<Vec<u8>> {
     art_bytes_valid(&bytes, file).then_some(bytes)
 }
 
-fn download_art(client: &reqwest::blocking::Client, url: &str, file: &GridFile) -> Result<Vec<u8>> {
+fn download_art(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    file: &GridFile,
+    timeout: Duration,
+) -> Result<Vec<u8>> {
     let mut response = client
         .get(url)
+        .timeout(timeout)
         .send()
         .with_context(|| format!("downloading Steam artwork {}", file.name))?;
     ensure!(
@@ -143,26 +202,24 @@ fn download_art(client: &reqwest::blocking::Client, url: &str, file: &GridFile) 
     Ok(bytes)
 }
 
-fn load_art(
-    art: &SteamArt<'_>,
-    file: &GridFile,
-    client: Option<&reqwest::blocking::Client>,
-) -> Option<Vec<u8>> {
-    if let Some(bytes) = read_cached_art(art.cache_dir, file) {
-        return Some(bytes);
+fn cache_art(art: &SteamArt<'_>, file: &GridFile, bytes: &[u8]) {
+    if let Err(error) = crate::settings::atomic_write(&art.cache_dir.join(file.name), bytes) {
+        eprintln!("Steam artwork cache write failed for {}: {error}", file.name);
     }
-    let client = client?;
-    let url = format!("{}/{}", art.base_url.trim_end_matches('/'), file.name);
-    match download_art(client, &url, file) {
-        Ok(bytes) => {
-            if let Err(error) = crate::settings::atomic_write(&art.cache_dir.join(file.name), &bytes) {
-                eprintln!("Steam artwork cache write failed for {}: {error}", file.name);
-            }
-            Some(bytes)
-        }
+}
+
+fn install_art_file(
+    target: &Path,
+    file: &GridFile,
+    bytes: &[u8],
+    tally: &mut ArtTally,
+) {
+    match write_new_art(target, bytes) {
+        Ok(true) => tally.installed += 1,
+        Ok(false) => {} // appeared concurrently; never overwrite it
         Err(error) => {
-            eprintln!("Steam artwork unavailable for {}: {error}", file.name);
-            None
+            eprintln!("Could not write Steam artwork {}: {error}", file.name);
+            tally.skipped += 1;
         }
     }
 }
@@ -624,33 +681,91 @@ fn steam_accounts(steam: &SteamInstall) -> Vec<String> {
     accounts.into_iter().map(|(_, name)| name).collect()
 }
 
-fn write_grid(steam: &SteamInstall, account: &str, art: &SteamArt<'_>) -> Result<()> {
+fn write_grid_until(
+    steam: &SteamInstall,
+    account: &str,
+    art: &SteamArt<'_>,
+    deadline: Instant,
+    allow_network: bool,
+) -> Result<ArtTally> {
     let dir = steam.grid_dir(account);
     fs::create_dir_all(&dir).with_context(|| format!("Creating {}", dir.display()))?;
     // Any existing grid file belongs to the player (custom art) or was already
     // installed; never replace it. Only missing official files are filled in.
-    if art.files.iter().all(|file| dir.join(file.name).symlink_metadata().is_ok()) {
-        return Ok(());
-    }
-    let client = reqwest::blocking::Client::builder()
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(120))
-        .user_agent(format!("Indica-Launcher/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .ok();
+    let mut tally = ArtTally::default();
+    let mut missing = Vec::new();
     for file in art.files {
         let target = dir.join(file.name);
         if target.symlink_metadata().is_ok() {
             continue;
         }
-        let Some(bytes) = load_art(art, file, client.as_ref()) else {
-            continue;
-        };
-        if let Err(error) = write_new_art(&target, &bytes) {
-            eprintln!("Could not write Steam artwork {}: {error}", file.name);
+        if let Some(bytes) = read_cached_art(art.cache_dir, file) {
+            install_art_file(&target, file, &bytes, &mut tally);
+        } else {
+            missing.push(file);
         }
     }
-    Ok(())
+    let mut allow_network = allow_network;
+    let mut client = None;
+    for (index, file) in missing.iter().enumerate() {
+        let remaining_count = missing.len() - index;
+        if !allow_network {
+            tally.skipped += remaining_count;
+            break;
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            tally.skipped += remaining_count;
+            break;
+        }
+        if client.is_none() {
+            match reqwest::blocking::Client::builder()
+                .connect_timeout(ART_CONNECT_TIMEOUT.min(remaining))
+                .user_agent(format!("Indica-Launcher/{}", env!("CARGO_PKG_VERSION")))
+                .build()
+            {
+                Ok(built) => client = Some(built),
+                Err(error) => {
+                    eprintln!("Steam artwork client unavailable: {error}");
+                    tally.network_failed = true;
+                    tally.skipped += remaining_count;
+                    break;
+                }
+            }
+        }
+        let Some(client) = client.as_ref() else {
+            tally.skipped += remaining_count;
+            break;
+        };
+        let url = format!("{}/{}", art.base_url.trim_end_matches('/'), file.name);
+        match download_art(client, &url, file, remaining) {
+            Ok(bytes) => {
+                cache_art(art, file, &bytes);
+                let target = dir.join(file.name);
+                install_art_file(&target, file, &bytes, &mut tally);
+            }
+            Err(error) => {
+                eprintln!("Steam artwork unavailable for {}: {error}", file.name);
+                tally.network_failed = true;
+                tally.skipped += 1;
+                // Do not repeat slow connect/transfer waits for the rest of
+                // this optional artwork set; remaining files stay skipped.
+                allow_network = false;
+            }
+        }
+    }
+    Ok(tally)
+}
+
+#[cfg(test)]
+fn write_grid(steam: &SteamInstall, account: &str, art: &SteamArt<'_>) -> Result<ArtTally> {
+    write_grid_until(
+        steam,
+        account,
+        art,
+        Instant::now() + art.download_budget,
+        true,
+    )
 }
 
 fn backup_and_write(path: &Path, original: Option<&[u8]>, data: &[u8]) -> Result<()> {
@@ -670,7 +785,7 @@ fn add_to_accounts(
     accounts: &[String],
     exe: &Path,
     art: &SteamArt<'_>,
-) -> Result<Outcome> {
+) -> Result<(Outcome, ArtworkStatus)> {
     let mut plans = Vec::new();
     for account in accounts {
         let path = steam.shortcut_path(account);
@@ -682,19 +797,27 @@ fn add_to_accounts(
         let (data, existed) = add_shortcut(original.as_deref(), exe, &steam.icon_path(account))?;
         plans.push((account, path, original, data, existed));
     }
+    let deadline = Instant::now() + art.download_budget;
+    let mut allow_network = true;
+    let mut tally = ArtTally::default();
     for (account, _, _, _, _) in &plans {
-        write_grid(steam, account, art)?;
+        let account_tally = write_grid_until(steam, account, art, deadline, allow_network)?;
+        allow_network &= !account_tally.network_failed;
+        tally.add(account_tally);
     }
     let mut updated = false;
     for (_, path, original, data, existed) in &plans {
         backup_and_write(path, original.as_deref(), data)?;
         updated |= *existed;
     }
-    Ok(if updated {
-        Outcome::Updated
-    } else {
-        Outcome::Created
-    })
+    Ok((
+        if updated {
+            Outcome::Updated
+        } else {
+            Outcome::Created
+        },
+        tally.status(),
+    ))
 }
 
 fn remove_from_accounts(steam: &SteamInstall, accounts: &[String]) -> Result<Outcome> {
@@ -938,7 +1061,11 @@ mod host {
 
 use host::{close_steam, relaunch_steam, steam_install, steam_running};
 
-fn change_shortcut(exe: &Path, remove: bool, allow_close: bool, art_cache: &Path) -> Result<Outcome> {
+fn with_steam_accounts<T>(
+    exe: &Path,
+    allow_close: bool,
+    action: impl FnOnce(&SteamInstall, &[String]) -> Result<T>,
+) -> Result<T> {
     ensure!(exe.is_absolute(), "Could not locate the launcher.");
     let steam =
         steam_install().context("Steam is not installed, or its folder could not be found.")?;
@@ -955,11 +1082,7 @@ fn change_shortcut(exe: &Path, remove: bool, allow_close: bool, art_cache: &Path
         );
         close_steam(&steam)?;
     }
-    let result = if remove {
-        remove_from_accounts(&steam, &accounts)
-    } else {
-        add_to_accounts(&steam, &accounts, exe, &SteamArt::production(art_cache))
-    };
+    let result = action(&steam, &accounts);
     let reopened = if was_running {
         relaunch_steam(&steam)
     } else {
@@ -970,8 +1093,26 @@ fn change_shortcut(exe: &Path, remove: bool, allow_close: bool, art_cache: &Path
         (Ok(_), Err(error)) => {
             Err(error.context("The shortcut was saved, but Steam could not be reopened"))
         }
-        (Ok(outcome), Ok(())) => Ok(outcome),
+        (Ok(result), Ok(())) => Ok(result),
     }
+}
+
+fn create_shortcut(
+    exe: &Path,
+    allow_close: bool,
+    art_cache: &Path,
+) -> Result<CreateSteamShortcutResult> {
+    with_steam_accounts(exe, allow_close, |steam, accounts| {
+        let (outcome, artwork) =
+            add_to_accounts(steam, accounts, exe, &SteamArt::production(art_cache))?;
+        Ok(CreateSteamShortcutResult { outcome, artwork })
+    })
+}
+
+fn remove_shortcut_action(exe: &Path, allow_close: bool) -> Result<Outcome> {
+    with_steam_accounts(exe, allow_close, |steam, accounts| {
+        remove_from_accounts(steam, accounts)
+    })
 }
 
 #[tauri::command]
@@ -986,7 +1127,10 @@ pub async fn steam_shortcut_status(app: AppHandle) -> Reply<SteamShortcutStatus>
     .map_err(|error| error.to_string())?
 }
 
-async fn change(app: AppHandle, remove: bool) -> Reply<Outcome> {
+async fn change<T: Send + 'static>(
+    app: AppHandle,
+    run: impl FnOnce(&Path, bool, &Path) -> Result<T> + Send + 'static,
+) -> Reply<T> {
     async_runtime::spawn_blocking(move || {
         let state = app.state::<Launcher>();
         let (_operation, settings) =
@@ -1002,20 +1146,20 @@ async fn change(app: AppHandle, remove: bool) -> Reply<Outcome> {
             .app_cache_dir()
             .unwrap_or_else(|_| state.base.join("cache"))
             .join("steam-grid");
-        reply(change_shortcut(&exe, remove, allow_close, &art_cache))
+        reply(run(&exe, allow_close, &art_cache))
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-pub async fn create_steam_shortcut(app: AppHandle) -> Reply<Outcome> {
-    change(app, false).await
+pub async fn create_steam_shortcut(app: AppHandle) -> Reply<CreateSteamShortcutResult> {
+    change(app, create_shortcut).await
 }
 
 #[tauri::command]
 pub async fn remove_steam_shortcut(app: AppHandle) -> Reply<Outcome> {
-    change(app, true).await
+    change(app, |exe, allow_close, _| remove_shortcut_action(exe, allow_close)).await
 }
 
 /// The shortcut fields written for a new entry, in the same shape Steam creates.
@@ -1279,10 +1423,19 @@ mod tests {
         sha256: "db9b6d999c18edc7f38b2436ecea9ad233f35d5529a2cadf662e50a99bca74f3",
     }];
 
+    fn test_art<'a>(base_url: &'a str, cache_dir: &'a Path) -> SteamArt<'a> {
+        SteamArt {
+            files: TEST_GRID_FILES,
+            base_url,
+            cache_dir,
+            download_budget: ART_DOWNLOAD_BUDGET,
+        }
+    }
+
     fn cached_test_art(cache: &Path) -> SteamArt<'_> {
         fs::create_dir_all(cache).unwrap();
         fs::write(cache.join("3566208421_icon.png"), TEST_ART_BYTES).unwrap();
-        SteamArt { files: TEST_GRID_FILES, base_url: "http://127.0.0.1:9", cache_dir: cache }
+        test_art("http://127.0.0.1:9", cache)
     }
 
     fn shortcut_fixture_accounts(root: &Path) -> SteamInstall {
@@ -1308,7 +1461,7 @@ mod tests {
         let accounts = steam_accounts(&steam);
         assert_eq!(
             add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
-            Outcome::Updated
+            (Outcome::Updated, ArtworkStatus::Installed)
         );
         let updated = fs::read(steam.shortcut_path("167537869")).unwrap();
         let parsed = parse_existing(&updated).unwrap();
@@ -1350,10 +1503,10 @@ mod tests {
                 TEST_ART_BYTES
             );
         }
-        // Adding again is an update, not a duplicate.
+        // Adding again is an update, not a duplicate, and existing art is kept.
         assert_eq!(
             add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
-            Outcome::Updated
+            (Outcome::Updated, ArtworkStatus::Kept)
         );
         let again = parse_existing(&fs::read(steam.shortcut_path("167537869")).unwrap()).unwrap();
         assert_eq!(again.entries.len(), 2);
@@ -1371,9 +1524,38 @@ mod tests {
         let exe = root.path().join("Indica Launcher.exe");
         fs::write(&exe, b"fixture").unwrap();
         let accounts = steam_accounts(&steam);
-        add_to_accounts(&steam, &accounts, &exe, &art).unwrap();
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
+            (Outcome::Updated, ArtworkStatus::Installed)
+        );
         assert_eq!(fs::read(&custom).unwrap(), b"my custom steam art");
         assert_eq!(fs::read(steam.grid_dir("222").join("3566208421_icon.png")).unwrap(), TEST_ART_BYTES);
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
+            (Outcome::Updated, ArtworkStatus::Kept)
+        );
+        assert_eq!(fs::read(&custom).unwrap(), b"my custom steam art");
+    }
+
+    #[test]
+    fn grid_base_url_is_pinned_to_exp4_release_tag() {
+        assert_eq!(
+            GRID_BASE_URL,
+            "https://raw.githubusercontent.com/PoeticInsanity/Indica/v0.2.0-exp.4/launcher/src-tauri/resources/steam-grid"
+        );
+        assert!(!GRID_BASE_URL.contains("/main/"));
+    }
+
+    #[test]
+    fn steam_shortcut_result_serializes_outcome_and_artwork() {
+        let result = CreateSteamShortcutResult {
+            outcome: Outcome::Created,
+            artwork: ArtworkStatus::Skipped,
+        };
+        assert_eq!(
+            serde_json::to_value(result).unwrap(),
+            serde_json::json!({"outcome": "created", "artwork": "skipped"})
+        );
     }
 
     #[test]
@@ -1397,18 +1579,24 @@ mod tests {
             stream.write_all(TEST_ART_BYTES).unwrap();
         });
         let base = format!("http://127.0.0.1:{}", addr.port());
-        let art = SteamArt { files: TEST_GRID_FILES, base_url: &base, cache_dir: cache.path() };
+        let art = test_art(&base, cache.path());
         let accounts = steam_accounts(&steam);
         let exe = root.path().join("Indica Launcher.exe");
         fs::write(&exe, b"fixture").unwrap();
-        add_to_accounts(&steam, &accounts, &exe, &art).unwrap();
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
+            (Outcome::Updated, ArtworkStatus::Installed)
+        );
         server.join().unwrap();
         let grid = steam.grid_dir("167537869").join("3566208421_icon.png");
         let cached = cache.path().join("3566208421_icon.png");
         assert_eq!(fs::read(&grid).unwrap(), TEST_ART_BYTES);
         assert_eq!(fs::read(&cached).unwrap(), TEST_ART_BYTES);
         // Cached art is reused with no server available.
-        write_grid(&steam, "222", &art).unwrap();
+        assert_eq!(
+            write_grid(&steam, "222", &art).unwrap().status(),
+            ArtworkStatus::Kept
+        );
         assert_eq!(fs::read(steam.grid_dir("222").join("3566208421_icon.png")).unwrap(), TEST_ART_BYTES);
 
         // Offline with no cache: the shortcut is still created, just without art.
@@ -1416,14 +1604,71 @@ mod tests {
         let offline_steam = shortcut_fixture_accounts(offline_root.path());
         let empty_cache = tempfile::tempdir().unwrap();
         let unavailable = format!("http://127.0.0.1:{}", addr.port());
-        let offline_art = SteamArt { files: TEST_GRID_FILES, base_url: &unavailable, cache_dir: empty_cache.path() };
+        let offline_art = test_art(&unavailable, empty_cache.path());
         let exe2 = offline_root.path().join("Indica Launcher.exe");
         fs::write(&exe2, b"fixture").unwrap();
         let offline_accounts = steam_accounts(&offline_steam);
-        assert_eq!(add_to_accounts(&offline_steam, &offline_accounts, &exe2, &offline_art).unwrap(), Outcome::Updated);
+        assert_eq!(
+            add_to_accounts(&offline_steam, &offline_accounts, &exe2, &offline_art).unwrap(),
+            (Outcome::Updated, ArtworkStatus::Skipped)
+        );
         assert!(offline_steam.shortcut_path("167537869").is_file());
         assert!(!offline_steam.grid_dir("167537869").join("3566208421_icon.png").exists());
         assert!(!empty_cache.path().join("3566208421_icon.png").exists());
+    }
+
+    #[test]
+    fn steam_art_download_wait_is_bounded_and_reports_skipped() {
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+        for partial in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let steam = shortcut_fixture_accounts(root.path());
+            let cache = tempfile::tempdir().unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let (release, wait) = mpsc::channel();
+            let server = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = [0u8; 512];
+                let _ = stream.read(&mut request);
+                if partial {
+                    write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        TEST_ART_BYTES.len()
+                    )
+                    .unwrap();
+                    stream.write_all(&TEST_ART_BYTES[..1]).unwrap();
+                    stream.flush().unwrap();
+                }
+                let _ = wait.recv_timeout(Duration::from_secs(3));
+            });
+            let base = format!("http://127.0.0.1:{}", addr.port());
+            let art = SteamArt {
+                files: TEST_GRID_FILES,
+                base_url: &base,
+                cache_dir: cache.path(),
+                download_budget: Duration::from_millis(150),
+            };
+            let exe = root.path().join("Indica Launcher.exe");
+            fs::write(&exe, b"fixture").unwrap();
+            let accounts = steam_accounts(&steam);
+            let started = Instant::now();
+            let result = add_to_accounts(&steam, &accounts, &exe, &art).unwrap();
+            let elapsed = started.elapsed();
+            let _ = release.send(());
+            server.join().unwrap();
+            assert_eq!(result, (Outcome::Updated, ArtworkStatus::Skipped), "partial={partial}");
+            assert!(
+                elapsed < Duration::from_secs(1),
+                "artwork wait took {elapsed:?} (partial={partial})"
+            );
+            assert!(steam.shortcut_path("167537869").is_file());
+            assert!(steam.shortcut_path("222").is_file());
+            assert!(!cache.path().join("3566208421_icon.png").exists());
+            assert!(!steam.grid_dir("167537869").join("3566208421_icon.png").exists());
+        }
     }
 
     #[test]
@@ -1448,11 +1693,14 @@ mod tests {
             stream.write_all(bad).unwrap();
         });
         let base = format!("http://127.0.0.1:{}", addr.port());
-        let art = SteamArt { files: TEST_GRID_FILES, base_url: &base, cache_dir: cache.path() };
+        let art = test_art(&base, cache.path());
         let exe = root.path().join("Indica Launcher.exe");
         fs::write(&exe, b"fixture").unwrap();
         let accounts = steam_accounts(&steam);
-        assert_eq!(add_to_accounts(&steam, &accounts, &exe, &art).unwrap(), Outcome::Updated);
+        assert_eq!(
+            add_to_accounts(&steam, &accounts, &exe, &art).unwrap(),
+            (Outcome::Updated, ArtworkStatus::Skipped)
+        );
         server.join().unwrap();
         assert!(!cache.path().join("3566208421_icon.png").exists());
         assert!(!steam.grid_dir("167537869").join("3566208421_icon.png").exists());

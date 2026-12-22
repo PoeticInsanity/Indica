@@ -2091,4 +2091,7 @@ export default {
   "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage kurulumu eksik. {0} klasörünü kaldırıp yeniden deneyin.",
   "VIrage track is missing: {0}": "VIrage parkuru eksik: {0}",
   "VIrage run failed": "VIrage çalıştırması başarısız oldu",
+  "Artwork installed.": "G?rsel y?klendi.",
+  "Existing artwork kept.": "Mevcut g?rsel korundu.",
+  "Artwork skipped (offline or timed out).": "G?rsel atland? (?evrimd??? veya zaman a??m?).",
 } satisfies Record<string, string>

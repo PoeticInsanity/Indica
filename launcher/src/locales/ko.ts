@@ -2295,4 +2295,7 @@ export default {
   "The VIrage installation is incomplete. Remove {0} and try again.": "VIrage 설치가 불완전합니다. {0}을(를) 삭제한 후 다시 시도하세요.",
   "VIrage track is missing: {0}": "VIrage 트랙이 없습니다: {0}",
   "VIrage run failed": "VIrage 실행 실패",
+  "Artwork installed.": "????? ??????.",
+  "Existing artwork kept.": "?? ????? ??????.",
+  "Artwork skipped (offline or timed out).": "????? ???????(???? ?? ?? ??).",
 } satisfies Record<string, string>
