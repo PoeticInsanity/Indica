@@ -12,26 +12,18 @@ internal sealed partial class Shell {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("tray38: " + what); };
         string home = Path.Combine(root,"tray38"); Directory.CreateDirectory(home);
-        need(TrayGlyph != "\uE70D" && TrayGlyph != "\uE70E" && Icons.NameOf(TrayGlyph) != null,"an icon of its own, not the chevron of Details");
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,true);
         Demo.Fill(p);
-        shell.WarmWideDemo();
-        shell.page = "warmup"; shell.RenderPage(false);
-        var away = LogicalAll<Button>(shell.stage).FirstOrDefault(b => AutomationProperties.GetName(b) == shell.T("warmToTray"));
-        need(away != null,"the button");
-        var row = away.Content as StackPanel;
-        bool labelled = row != null && row.Children.OfType<TextBlock>().Any(t => t.Text == shell.T("warmTrayAction"));
-        need(labelled == TrayLabel,"visible tray action");
-        need((away.ToolTip as string) == shell.T("warmToTrayTip") && AutomationProperties.GetHelpText(away) == shell.T("warmToTrayTip"),"its tip: " + away.ToolTip);
-        string tip = shell.T("warmToTrayTip");
-        need(tip.Contains("notification area") && tip.Contains("clock"),"the tip says where it goes");
+        shell.warmGame = p.library[1]; shell.warmQueue.Add(p.library[3]);
+        shell.page = "library"; shell.RenderPage(false);
+        need(LogicalAll<Button>(shell.stage).Any(b => AutomationProperties.GetName(b) == shell.T("warmToTray")),"the queue's button");
+        need(shell.PlayMenu(shell.warmGame).Any(e => e.Label == shell.T("warmToTray") && e.Line == shell.T("playTrayNote")),"Play's menu while it prepares");
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            need(l.T("warmTrayAction") != "warmTrayAction" && l.T("warmTrayAction").Length > 0,code + ": tray label");
-            need(l.T("warmToTrayTip") != "warmToTrayTip" && l.T("warmToTrayTip").Length > l.T("warmToTray").Length && (code == "en" || l.T("warmToTrayTip") != tip),code + ": the tip's words");
+            need(l.T("warmToTray") != "warmToTray" && l.T("playTrayNote").Length > l.T("warmToTray").Length && (code == "en" || l.T("playTrayNote") != shell.T("playTrayNote")),code + ": the words");
         }
-        Console.WriteLine("tray38: the tray button has its own icon and a tip that says where it goes, " + Locale.Codes.Length + " languages");
+        Console.WriteLine("tray38: a preparation can go on in the tray, from the queue and from Play's menu, " + Locale.Codes.Length + " languages");
     }
 }
 }

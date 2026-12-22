@@ -1,158 +1,181 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
-using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 
 namespace Coroq {
+internal enum PlayLook { Flame, Work, Held, Again, Live, Repair, Off }
+
+internal sealed class PlayFace {
+    internal string Label, Sub, Status, Why, Icon = "play", Tone = "Ok";
+    internal PlayLook Look;
+    internal double Fill = -1;
+    internal bool Stops;
+    internal Action Act;
+}
+
+internal sealed class SplitPart : Button {
+    internal Action<bool> Pressing;
+    protected override void OnIsPressedChanged(DependencyPropertyChangedEventArgs e) {
+        base.OnIsPressedChanged(e);
+        if (Pressing != null) Pressing(IsPressed);
+    }
+}
+
+internal sealed class PlaySplit : Grid {
+    const double SubInk = 0.82, GaugeEdge = 2, Glow = 0.55, GlowHover = 0.95;
+    static readonly Color Pale = Color.FromRgb(255,246,235);
+    internal readonly SplitPart Main = new SplitPart(), More = new SplitPart();
+    internal PlayFace Face { get; private set; }
+    readonly Palette pal;
+    readonly string title, more, stop;
+    readonly double least;
+    readonly Plate halo = new Plate { Role = "play", IsHitTestVisible = false };
+    readonly Border ground = new Border(), sheen = new Border(), mainWash = Wash(), side = new Border(), moreWash = Wash(), floor = new Border(), rim = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
+    readonly Border seam = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left }, gauge = new Border { HorizontalAlignment = HorizontalAlignment.Left, BorderThickness = new Thickness(0,0,GaugeEdge,0) };
+    readonly Grid lead = new Grid { Width = 24, Height = 24, Margin = new Thickness(0,0,14,0), VerticalAlignment = VerticalAlignment.Center }, end = new Grid();
+    readonly StackPanel words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+    readonly TextBlock label, sub;
+    readonly TranslateTransform shift = new TranslateTransform();
+
+    internal PlaySplit(Palette palette,Style part,string game,string moreWord,string stopWord,bool large) {
+        pal = palette; title = game; more = moreWord; stop = stopWord; least = large ? 176 : 150;
+        Height = Tokens.Number(large ? "control.split" : "control.splitCompact");
+        HorizontalAlignment = HorizontalAlignment.Left; SnapsToDevicePixels = true; RenderTransform = shift;
+        halo.Effect = new BlurEffect { Radius = Tokens.Number("motion.haloBlur"), RenderingBias = RenderingBias.Performance };
+        halo.Margin = new Thickness(6,10,6,-6); halo.Opacity = Glow;
+        label = Line(17,20,FontWeights.SemiBold); sub = Line(12.5,14,FontWeights.Medium); sub.Margin = new Thickness(0,3,0,0);
+        words.Children.Add(label); words.Children.Add(sub);
+        words.SizeChanged += delegate { if (words.ActualWidth > words.MinWidth) words.MinWidth = Math.Ceiling(words.ActualWidth); };
+        var row = new DockPanel(); DockPanel.SetDock(lead,Dock.Left); row.Children.Add(lead); row.Children.Add(words);
+        Main.Style = More.Style = part;
+        Main.Padding = new Thickness(22,0,30,0); Main.Content = row; More.Content = end; More.HorizontalContentAlignment = HorizontalAlignment.Center;
+
+        var paint = Halves(); paint.IsHitTestVisible = false;
+        foreach (var under in new[]{ ground, sheen, gauge, mainWash, side, moreWash, seam, floor }) paint.Children.Add(under);
+        foreach (var right in new[]{ side, moreWash, seam }) SetColumn(right,1);
+        SetColumnSpan(floor,2);
+        var parts = Halves(); parts.Children.Add(Main); parts.Children.Add(More); SetColumn(More,1);
+        rim.CornerRadius = Theme.Round("play");
+        Children.Add(halo); Children.Add(Theme.ClipRound(paint,"play")); Children.Add(rim); Children.Add(parts);
+        Follow(Main,mainWash); Follow(More,moreWash);
+        Main.SizeChanged += delegate { Level(false); };
+    }
+    static Border Wash() { return new Border { Background = Palette.Solid(Colors.White,0.14), Opacity = 0 }; }
+    static TextBlock Line(double size,double line,FontWeight weight) {
+        return new TextBlock { FontFamily = Theme.Text, FontWeight = weight, FontSize = size, LineHeight = line, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis };
+    }
+    static Grid Halves() {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Tokens.Number("control.splitMore")) });
+        return grid;
+    }
+    void Follow(SplitPart half,Border wash) {
+        half.Pressing = down => Motion.To(shift,TranslateTransform.YProperty,down ? 1 : 0,(int)Tokens.Number(down ? "motion.press" : "motion.playRelease"));
+        half.MouseEnter += delegate { Motion.To(wash,OpacityProperty,1,120); Motion.To(halo,OpacityProperty,GlowHover,(int)Tokens.Number("motion.hoverOut")); };
+        half.MouseLeave += delegate { Motion.To(wash,OpacityProperty,0,(int)Tokens.Number("motion.playHoverOut")); if (!IsMouseOver) Motion.To(halo,OpacityProperty,Glow,(int)Tokens.Number("motion.haloOut")); };
+    }
+
+    internal void Show(PlayFace face) {
+        var was = Face;
+        Face = face;
+        bool turned = was == null || was.Look != face.Look;
+        if (turned) { words.MinWidth = 0; Paint(); }
+        if (turned || was.Icon != face.Icon) { lead.Children.Clear(); lead.Children.Add(Lead(face.Icon)); }
+        if (turned || was.Stops != face.Stops) { end.Children.Clear(); end.Children.Add(face.Stops ? Square() : Icons.Draw("chevron-down",18,Ink)); }
+        label.Text = face.Label; sub.Text = face.Sub;
+        Main.IsEnabled = face.Act != null; mainWash.Visibility = face.Act == null ? Visibility.Collapsed : Visibility.Visible;
+        Main.ToolTip = face.Why; More.ToolTip = face.Stops ? stop : more;
+        Say(Main,face.Label + " " + title,face.Why == null ? face.Sub : face.Sub + ", " + face.Why);
+        Say(More,face.Stops ? stop : more,title);
+        Level(was != null && was.Fill >= 0);
+    }
+    static void Say(DependencyObject part,string name,string help) {
+        if (AutomationProperties.GetName(part) != name) AutomationProperties.SetName(part,name);
+        if (AutomationProperties.GetHelpText(part) != help) AutomationProperties.SetHelpText(part,help);
+    }
+    void Level(bool slide) {
+        bool on = Face != null && Face.Fill >= 0;
+        gauge.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!on || Main.ActualWidth <= 0) return;
+        double to = Math.Max(GaugeEdge,Math.Round(Main.ActualWidth * Math.Min(1,Face.Fill)));
+        if (slide && !Double.IsNaN(gauge.Width)) Motion.To(gauge,WidthProperty,to,600);
+        else { gauge.BeginAnimation(WidthProperty,null); gauge.Width = to; }
+    }
+
+    bool Bright { get { return Face.Look == PlayLook.Flame || Face.Look == PlayLook.Repair; } }
+    SolidColorBrush Ink { get { return pal.Brush(Bright ? "AccentInk" : Materials.Contrast ? "Ink" : "OnArt"); } }
+    void Paint() {
+        var look = Face.Look;
+        bool plain = Materials.Contrast, bright = Bright;
+        string left = look == PlayLook.Flame ? "split" : look == PlayLook.Repair ? "repair" : look == PlayLook.Live ? "playing" : look == PlayLook.Again ? "splitAgain" : "preparing";
+        string right = look == PlayLook.Flame ? "splitMore" : bright || look == PlayLook.Live ? left : "splitQuiet";
+        ground.Background = plain ? pal.Brush(bright ? "Accent" : "Window") : pal.Gradient(left);
+        side.Background = plain ? ground.Background : pal.Gradient(right);
+        sheen.Background = plain || !bright ? null : pal.Gradient("shine");
+        floor.Background = plain ? null : pal.Gradient("splitFloor");
+        seam.Background = plain ? Ink : bright ? Palette.Solid(Color.FromRgb(120,50,0),0.35) : Palette.Solid(Pale,0.14);
+        gauge.Background = plain ? pal.Brush("Hover") : pal.Gradient(look == PlayLook.Held ? "gaugeHeld" : "gauge");
+        gauge.BorderBrush = plain ? Ink : Palette.Solid(Color.FromRgb(255,236,210),0.9);
+        rim.BorderBrush = plain ? Ink : Rim(look,bright);
+        halo.Visibility = plain || look == PlayLook.Off ? Visibility.Collapsed : Visibility.Visible;
+        halo.Fill = bright ? pal.Gradient(left) : Palette.Solid(Colors.Black,0.7);
+        label.Foreground = Ink; sub.Foreground = plain ? Ink : Palette.Solid(Ink.Color,SubInk);
+        words.Opacity = lead.Opacity = look == PlayLook.Off ? 0.72 : 1;
+        Main.MinWidth = look == PlayLook.Work ? least + 20 : least;
+    }
+    static Brush Rim(PlayLook look,bool bright) {
+        var light = bright ? Colors.White : Pale;
+        var ring = look == PlayLook.Held ? Color.FromArgb(89,242,201,76) : look == PlayLook.Again ? Color.FromArgb(115,255,138,61) : look == PlayLook.Live ? Color.FromArgb(89,111,194,174)
+            : Color.FromArgb((byte)(bright ? 0 : 31),light.R,light.G,light.B);
+        var brush = new LinearGradientBrush { StartPoint = new Point(0,0), EndPoint = new Point(0,1) };
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(bright ? 115 : 64),light.R,light.G,light.B),0));
+        brush.GradientStops.Add(new GradientStop(ring,0.12)); brush.GradientStops.Add(new GradientStop(ring,1));
+        brush.Freeze();
+        return brush;
+    }
+    FrameworkElement Lead(string icon) {
+        if (icon != "live") return Icons.Draw(icon,24,Ink,icon == "play" ? Ink : null);
+        var teal = Materials.Contrast ? Ink : Palette.Solid(Tokens.Color(Tokens.Text("color.dark.teal.value")));
+        var box = new Grid();
+        var ring = (FrameworkElement)Theme.Dot(Palette.Solid(teal.Color,0.25),18); ring.HorizontalAlignment = HorizontalAlignment.Center;
+        var dot = (FrameworkElement)Theme.Dot(teal,10); dot.HorizontalAlignment = HorizontalAlignment.Center;
+        Motion.Pulse(ring);
+        box.Children.Add(ring); box.Children.Add(dot);
+        return box;
+    }
+    FrameworkElement Square() { return new Border { Width = 12, Height = 12, CornerRadius = Theme.Round("check"), BorderBrush = Ink, BorderThickness = new Thickness(1.75) }; }
+}
+
 internal sealed partial class Shell {
-    internal enum PlayState { Ready, Preparing, Playing, Repair, Unavailable }
-    PlayState? demoPlay;
-    string demoPlayReason;
-    DateTime engineChecked; string engineProblem;
-    string EngineProblemNow() {
-        if (demo) return null;
-        if (DateTime.UtcNow - engineChecked > TimeSpan.FromSeconds(10)) { engineProblem = EngineProblem(); engineChecked = DateTime.UtcNow; }
-        return engineProblem;
+    PlaySplit PlayButton(GameEntry g,bool large) {
+        var split = new PlaySplit(pal,S("SplitStyle"),g.Title,T("playMore"),T("stopGame"),large);
+        split.Show(FaceOf(g));
+        split.Main.Click += delegate { var act = split.Face.Act; if (act != null) Guard(act); };
+        split.More.Click += delegate { Guard(delegate { if (split.Face.Stops) AskStop(g,bench); else OpenMenu(split,true,PlayMenu(g)); }); };
+        split.MouseRightButtonUp += (s,e) => { e.Handled = true; Guard(delegate { OpenMenu(split,true,PlayMenu(g)); }); };
+        pageSays.Add(delegate { split.Show(FaceOf(g)); });
+        tourTargets["play"] = split;
+        return split;
     }
-    PlayState PlayStateOf(GameEntry g,out string reason) {
-        reason = null;
-        if (demoPlay.HasValue) { reason = demoPlayReason; return demoPlay.Value; }
-        if (playing && playGame == g) return PlayState.Playing;
-        if (playing) { reason = T("whilePlaying"); return PlayState.Unavailable; }
-        if (warmGame == g && g != null && ShadersOf(g).Main == ShaderAct.None) return PlayState.Preparing;
-        string problem = EngineProblemNow();
-        if (problem != null) { reason = repairs.Busy ? RepairWord(repairs) : problem; return PlayState.Repair; }
-        if (!demo && Requirements.WindowsTooOld(Requirements.WindowsBuildNow())) { reason = T("windowsRequired"); return PlayState.Unavailable; }
-        if (!demo && !File.Exists(g.path)) { reason = T("playGameMissing"); return PlayState.Unavailable; }
-        if (working) { reason = T("playBusy"); return PlayState.Unavailable; }
-        return PlayState.Ready;
-    }
-    Button PlayButton(GameEntry g,bool large) {
-        string reason;
-        var state = PlayStateOf(g,out reason);
-        var b = new Button { Style = S("PlayStyle"), MinHeight = Tokens.Number(large ? (WideView ? "control.playWide" : "control.play") : "control.playCompact"),
-            MinWidth = Tokens.Number("control.playMinWidth") - (large ? 0 : 16), Padding = new Thickness(0) };
-        string label, sub, icon = "play";
-        Brush ink = P("AccentInk"), subInk = Palette.Solid(pal["AccentInk"],Tokens.Number("tint.subInk"));
-        bool filled = true;
-        Action click = delegate { Launch(g); };
-        switch (state) {
-            case PlayState.Preparing:
-                label = T("playPreparing",WarmPercent());
-                sub = warmReading ? T("readingShaders") : warmValue.Total > 0 ? T("preparedOf",Grouped(warmValue.Done),Grouped(warmValue.Total)) : T("checkingShaders");
-                b.Background = DeepFill(); ink = P("OnArt"); subInk = P("OnArtMuted"); icon = null;
-                b.BorderBrush = P("AccentEdge");
-                click = delegate { OpenShaders(g); };
-                break;
-            case PlayState.Playing:
-                string session = SessionConsoleOf(g), next = NextConsoleOf(g);
-                label = T("playLive"); sub = ConsoleWords(locale,session,next) + (ConsolesDiffer(session,next) ? "" : "  ·  " + T("playLiveHint"));
-                var js = journalSession;
-                if (js != null && !js.Ended && !js.InGame) {
-                    label = T(js.Startup == "loading" ? "phaseLoading" : "phaseStarting");
-                    if (js.Startup == "shaders" && js.StartTotal > 0) sub = T("startupShadersCount",Grouped(js.StartDone),Grouped(js.StartTotal));
-                }
-                b.Background = TealFill(); ink = P("OnArt"); subInk = P("OnArtMuted"); icon = null;
-                b.BorderBrush = Palette.Solid(pal["Teal"],0.7);
-                click = delegate { if (!demo) ShowJournal(true); };
-                break;
-            case PlayState.Repair:
-                label = T("repair"); sub = FirstLine(reason);
-                b.Background = AmberFill(); icon = "triangle-exclamation-point"; filled = false;
-                click = RepairEngine;
-                break;
-            case PlayState.Unavailable:
-                label = T("playUnavailable"); sub = FirstLine(reason);
-                b.Background = P("GlassButton"); b.BorderBrush = P("GlassEdge"); ink = P("OnArt"); subInk = P("OnArtMuted"); icon = "lock"; filled = false;
-                click = null;
-                break;
-            default:
-                label = T("play");
-                sub = ConsoleName(NextConsoleOf(g));
-                b.Background = Materials.Opaque ? pal.AccentFill : pal.AmberGlass;
-                break;
-        }
-        FrameworkElement lead;
-        double mark = large ? 34 : 30;
-        if (icon != null) lead = Theme.ActionIcon(icon,ink,filled,large);
-        else if (state == PlayState.Playing) {
-            var dot = new Grid { Width = mark, Height = mark };
-            var live = Dot(Palette.Solid(Tokens.Color(Tokens.Text("color.dark.teal.value"))),true); live.HorizontalAlignment = HorizontalAlignment.Center; Motion.Pulse(live);
-            dot.Children.Add(live); lead = dot;
-        } else {
-            var ring = Theme.Spinner(large ? 20 : 18,P("Accent"));
-            lead = new Border { Width = mark, Height = mark, Child = ring };
-        }
-        var content = Theme.ActionContent(lead,label,sub,ink,subInk,large,WideView,locale.Culture);
-        if (state == PlayState.Preparing && (warmValue.Total > 0 || warmReading || warmHadRead)) {
-            double done = Math.Max(0,Math.Min(1,WarmFraction()));
-            var level = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
-            Color flame = Tokens.Color(Tokens.Text("color.dark.accent.value")), bright = Tokens.Color(Tokens.Text("color.dark.accentHover.value"));
-            level.GradientStops.Add(new GradientStop(Color.FromArgb(128,flame.R,flame.G,flame.B),0));
-            level.GradientStops.Add(new GradientStop(Color.FromArgb(148,bright.R,bright.G,bright.B),Math.Max(0,done - 0.004)));
-            level.GradientStops.Add(new GradientStop(Color.FromArgb(230,0xFF,0xEC,0xD2),Math.Max(0,done - 0.004)));
-            level.GradientStops.Add(new GradientStop(Color.FromArgb(230,0xFF,0xEC,0xD2),done));
-            level.GradientStops.Add(new GradientStop(Color.FromArgb(0,0xFF,0xEC,0xD2),done));
-            level.Freeze();
-            var jauge = new Plate { Fill = level, Role = "play", IsHitTestVisible = false, Margin = new Thickness(0) };
-            content.Children.Insert(0,jauge);
-        }
-        b.Content = content;
-        b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        if (state == PlayState.Unavailable) { Unavailable(b,reason ?? sub); b.Opacity = 1; }
-        else b.ToolTip = state == PlayState.Ready ? T("playTip") : reason ?? sub;
-        if (state == PlayState.Repair) b.ToolTip = reason;
-        AutomationProperties.SetName(b,label + " " + g.Title);
-        if (!String.IsNullOrEmpty(sub)) AutomationProperties.SetHelpText(b,reason ?? sub);
-        if (click != null) b.Click += delegate { Guard(click); };
-        tourTargets["play"] = b;
-        return b;
-    }
-    static string FirstLine(string s) {
-        if (String.IsNullOrEmpty(s)) return s;
-        int at = s.IndexOfAny(new[]{'\n','\r'});
-        return at < 0 ? s : s.Substring(0,at);
-    }
-    Brush DeepFill() { return pal.Gradient("preparing"); }
-    Brush TealFill() { return pal.Gradient("playing"); }
-    Brush AmberFill() { return pal.Gradient("repair"); }
-    FrameworkElement PlayStatesSheet() {
-        var g = prefs.library[0];
-        var shade = new Grid { Background = P("Shade") };
-        StackPanel body;
-        var card = FloatingCard(Math.Min(940,view.Width - 80),"Accent",out body);
-        body.Children.Add(Theme.Kicker(T("playStatesTitle"),P("Accent"),P("Muted"),locale.Culture));
-        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(-6,14,-6,0) };
-        var saved = warmValue;
-        warmValue = new WarmupProgress { Done = 1794, Total = 3900 };
-        var states = new[]{ Tuple.Create(PlayState.Ready,(string)null), Tuple.Create(PlayState.Preparing,(string)null), Tuple.Create(PlayState.Playing,(string)null),
-            Tuple.Create(PlayState.Repair,locale.Error(new Problem("engineAgilityMissing",@"native\D3D12"))),
-            Tuple.Create(PlayState.Unavailable,T("playBusy")) };
-        foreach (var s in states) {
-            demoPlay = s.Item1; demoPlayReason = s.Item2;
-            var cell = new Grid { Height = 112, Margin = new Thickness(6) };
-            cell.Children.Add(CoverHost(g,"hero"));
-            var s0 = pal["Scrim"];
-            var scrim = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
-            scrim.GradientStops.Add(new GradientStop(Color.FromArgb(235,s0.R,s0.G,s0.B),0)); scrim.GradientStops.Add(new GradientStop(Color.FromArgb(120,s0.R,s0.G,s0.B),1));
-            cell.Children.Add(new Border { Background = scrim });
-            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18,0,18,0) };
-            var name = new TextBlock { Text = s.Item1.ToString().ToUpperInvariant(), FontFamily = Mono, FontSize = 10.5, Foreground = P("OnArtMuted"), Margin = new Thickness(0,0,0,8) };
-            stack.Children.Add(name);
-            var b = PlayButton(g,true); b.HorizontalAlignment = HorizontalAlignment.Left;
-            stack.Children.Add(b);
-            cell.Children.Add(stack);
-            Theme.ClipRound(cell,"panel");
-            grid.Children.Add(cell);
-        }
-        demoPlay = null; demoPlayReason = null; warmValue = saved;
-        body.Children.Add(grid);
-        shade.Children.Add(card);
-        return shade;
+    FrameworkElement GameStatus(GameEntry g) {
+        var row = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left };
+        var dot = (Border)Dot(P("Ok")); dot.Margin = new Thickness(0,6,10,0); dot.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(dot,Dock.Left); row.Children.Add(dot);
+        var said = Words("",14,20,P(dark && !Materials.Contrast ? "OnArtSoft" : "Ink"),400,true); said.MaxHeight = 40; said.TextTrimming = TextTrimming.WordEllipsis;
+        AutomationProperties.SetLiveSetting(said,AutomationLiveSetting.Polite);
+        row.Children.Add(said);
+        Action say = delegate {
+            var face = FaceOf(g);
+            dot.Background = P(face.Tone);
+            if (said.Text == face.Status) return;
+            said.Text = face.Status; said.ToolTip = face.Why ?? face.Status; AutomationProperties.SetName(row,face.Status);
+        };
+        say(); pageSays.Add(say);
+        return row;
     }
 }
 }

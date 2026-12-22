@@ -36,7 +36,6 @@ internal sealed partial class Shell : Window {
     bool playing, stoppedByPlayer;
     DateTime playStarted;
     GameEntry playGame;
-    TextBlock sessionClock;
     bool Locked { get { return working && !playing; } }
     void WhilePlaying(FrameworkElement e) {
         if (!playing || e == null) return;
@@ -99,6 +98,7 @@ internal sealed partial class Shell : Window {
             SwitchOnStart();
             LookForKept();
             Guard(FeedStart);
+            Guard(PlayAfterUpdate);
             ClearNoticeIfApplied();
             DetectHardware();
         };
@@ -154,6 +154,7 @@ internal sealed partial class Shell : Window {
                 SettingsSaved.ContinueWith(t => Dispatcher.BeginInvoke(new Action(Close)),TaskScheduler.Default);
             }
         };
+        ShadersChanged += delegate { SayPlay(); };
         UseOwnFrame();
         SourceInitialized += delegate { Chrome(); HookFrame(); FitFrame(); };
         Loaded += delegate { FitToWorkArea(); };
@@ -717,13 +718,8 @@ internal sealed partial class Shell : Window {
         var surface = new Grid { Background = P("Page"), ClipToBounds = true }; Grid.SetColumn(surface,1);
         surface.Children.Add(Ambient());
         surface.Children.Add(new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = P("PaneEdge"), IsHitTestVisible = false });
-        var main = new Grid();
-        main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        main.RowDefinitions.Add(new RowDefinition());
-        if (playing && playGame != null) main.Children.Add(SessionBar());
         search = SearchField();
-        stage = new Grid(); Grid.SetRow(stage,1); main.Children.Add(stage);
-        surface.Children.Add(main);
+        stage = new Grid(); surface.Children.Add(stage);
         layout.Children.Add(surface);
         root.Children.Add(layout);
         overlay = new Layers { Raised = LayerUp, Dropped = LayerDown }; root.Children.Add(overlay);
@@ -857,14 +853,17 @@ internal sealed partial class Shell : Window {
     }
     string RailNote(GameEntry g,out string tone) {
         tone = "Teal";
-        if (playing && playGame == g) return T("playLive");
-        tone = "Accent";
-        if (g == warmGame) return T("railPreparing",WarmPercent());
-        tone = "Faint";
-        if (warmQueue.Contains(g)) return T("queued");
+        if (playing && playGame == g) return T(bench != null ? "playBench" : "playLive");
+        var s = ShadersOf(g);
         tone = "Amber";
-        if (CopyIssue(g) != null || EngineProblemNow() != null) return T("railRepair");
-        return g.shaders == "ready" && !g.PartlyPrepared ? null : T("railToPrepare");
+        if (CopyIssue(g) != null || !s.Running && EngineProblemNow() != null) return T("railRepair");
+        switch (s.Phase) {
+            case ShaderPhase.Ready: case ShaderPhase.World: case ShaderPhase.Rest: case ShaderPhase.Unavailable: return null;
+            case ShaderPhase.Preparing: tone = "Accent"; break;
+            case ShaderPhase.Queued: tone = "Faint"; break;
+            case ShaderPhase.Stalled: case ShaderPhase.Stopped: tone = "Danger"; break;
+        }
+        return ShaderWord(s);
     }
     void RailSay(RailLine line) {
         string tone, note = RailNote(line.Game,out tone);
@@ -925,15 +924,14 @@ internal sealed partial class Shell : Window {
     }
     Action pageFit;
     void RenderPage(bool animate) {
-        pageBleeds = captionArt = false; pageFit = null;
-        coverHosts.Clear(); tintSlots.Clear(); warmRow = null; warmPercents.Clear();
+        pageBleeds = captionArt = false; pageFit = null; pageSays.Clear();
+        coverHosts.Clear(); tintSlots.Clear();
         pageScroll = null; gameColumnHost = null; gameSplit = null; gameScroll = null;
         FrameworkElement content;
         if (page == "details" && (current == null || !prefs.library.Contains(current))) page = "library";
         try {
             switch (page) {
                 case "details": content = DetailsPage(current); break;
-                case "warmup": content = WarmupPage(); break;
                 case "settings": content = SettingsPage(); break;
                 case "setup": content = SetupPage(); break;
                 case "news": content = NewsPage(); break;
@@ -943,9 +941,8 @@ internal sealed partial class Shell : Window {
             if (FailProbe != null && FailProbe("page:" + page)) throw new InvalidOperationException("self-test: the page " + page + " fails");
         } catch (Exception ex) { content = PageFailed("page " + page,ex); }
         stage.Children.Clear(); stage.Children.Add(content);
-        bool barred = playing && playGame != null;
-        stage.Margin = new Thickness(0,pageBleeds || barred ? 0 : TopBarHeight,0,0);
-        CaptionTone(captionArt && !barred);
+        stage.Margin = new Thickness(0,pageBleeds ? 0 : TopBarHeight,0,0);
+        CaptionTone(captionArt);
         if (railSetup != (page == "setup")) RefreshRail();
         if (animate) Motion.Come(content,6,280);
     }
@@ -969,7 +966,7 @@ internal sealed partial class Shell : Window {
         else if (shortcut == "add" && !working) { Guard(AddGamesDialog); e.Handled = true; }
         else if (shortcut == "play" && !working && !(Keyboard.FocusedElement is Button && page == "library")) {
             var g = page == "details" ? current : page == "library" ? Library.Recent(prefs.library) : null;
-            if (g != null) { Guard(delegate { Launch(g); }); e.Handled = true; }
+            if (g != null) { Guard(delegate { PlayPressed(g); }); e.Handled = true; }
         }
         else if (shortcut == "section" && page == "settings") { NextSection((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); e.Handled = true; }
         else if (ctrl && shortcut.StartsWith("page:",StringComparison.Ordinal) && !working) { Go(shortcut.Substring(5)); e.Handled = true; }
@@ -1198,7 +1195,7 @@ internal sealed partial class Shell : Window {
             if (bench.Clocks != null) { bench.Clocks.Dispose(); bench.Clocks = null; }
             StaleBench("its run " + Product.Shown(bench.Folder ?? "?"),run);
         }
-        bench = null; benchNote = null;
+        bench = null; benchSaid = null;
         launchBegan = false;
         if (launchAfterWarmRun != null && launchAfterWarmRun != run) { StaleBench("a run waiting for the preparation to give way",run); launchAfterWarmRun = null; launchAfterWarm = null; }
         if (warmGame != null) {
@@ -1410,8 +1407,7 @@ internal sealed partial class Shell : Window {
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,set > 0 ? "Session: the start's shaders skipped by the player; the rest is made in the background"
             : "Session: Skip asked, but the engine has no skip event (an engine before test.26, or past its start)");
         if (set == 0) Toast(T("skipStartShadersNone"),null,"info");
-        if (sessionSkip != null) sessionSkip.Visibility = Visibility.Collapsed;
-        if (sessionWhat != null && playGame != null) sessionWhat.Text = SessionLine(locale,journalSession,playGame.Title,ConsoleName(sessionConsole ?? playGame.console ?? prefs.console),startSkipped);
+        SayPlay();
     }
     void StaleBench(string what,BenchRun run) {
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark: stale benchmark state cleared before " + (run == null ? "a normal Play" : "a benchmark run") + " (" + what + ")");
@@ -1451,61 +1447,16 @@ internal sealed partial class Shell : Window {
     DispatcherTimer sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     void ShowSession(GameEntry g,DateTime started) {
         playing = true; playGame = g; playStarted = started; startSkipped = false;
-        Draw();
+        RenderPage(false); RefreshRail();
         sessionTimer.Stop();
         sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        sessionTimer.Tick += delegate { if (sessionClock != null) sessionClock.Text = Elapsed(); };
+        sessionTimer.Tick += delegate { SayPlay(); };
         if (!Motion.Still) sessionTimer.Start();
         if (bench != null) WatchBench();
     }
-    string Elapsed() { var span = DateTime.UtcNow - playStarted; return ((int)span.TotalHours).ToString("00") + span.ToString(@"\:mm\:ss"); }
-    TextBlock sessionWhat;
-    Button sessionSkip;
     bool startSkipped;
     internal static bool SkipOffered(JournalSession s,bool skipped) {
         return s != null && !s.Ended && !s.InGame && s.Startup == "shaders" && s.StartTotal > 0 && !skipped;
-    }
-    internal static string SessionLine(Locale l,JournalSession s,string title,string console,bool skipped = false) {
-        if (s == null || s.Ended || s.InGame) return l.T("playingBar",title,console);
-        if (skipped && s.Startup == "shaders" && s.StartTotal > 0)
-            return l.T("phaseStartupShadersBehind",s.StartDone.ToString("N0",l.Culture),s.StartTotal.ToString("N0",l.Culture)) + "  ·  " + title + "  ·  " + console;
-        string phase;
-        if (s.Phase == "preparing" && s.Total > 0)
-            phase = l.T("journalPreparing",s.Done.ToString("N0",l.Culture),s.Total.ToString("N0",l.Culture),(100L * s.Done / s.Total).ToString(l.Culture));
-        else if (s.Startup == "loading") phase = l.T("phaseLoading");
-        else if (s.Startup == "shaders" && s.StartTotal > 0) phase = l.T("phaseStartupShaders",s.StartDone.ToString("N0",l.Culture),s.StartTotal.ToString("N0",l.Culture));
-        else phase = l.T("phaseStarting");
-        return phase + "  ·  " + title + "  ·  " + console;
-    }
-    FrameworkElement SessionBar() {
-        var g = playGame;
-        var bar = new Border { Background = P("Surface"), BorderBrush = P("Edge"), BorderThickness = new Thickness(0,0,0,1), Padding = new Thickness(40,10,3 * CaptionWidth + 12,10) };
-        var dock = new DockPanel();
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var skip = Btn(T("skip"),delegate { SkipStartShaders(); },"Button","\uE768");
-        skip.MinHeight = 34; skip.Margin = new Thickness(0,0,8,0); skip.ToolTip = T("skipStartShadersHint");
-        AutomationProperties.SetHelpText(skip,T("skipStartShadersHint"));
-        skip.Visibility = SkipOffered(journalSession,startSkipped) ? Visibility.Visible : Visibility.Collapsed;
-        sessionSkip = skip; actions.Children.Add(skip);
-        var journalNow = Btn(T("journalButton"),delegate { if (!demo) ShowJournal(true); },"Ghost",GlyphOf(0xE7C3));
-        journalNow.MinHeight = 34; actions.Children.Add(journalNow);
-        var stop = Btn(T("stopGame"),delegate {
-            Ask(T("stopGame"),bench != null && bench.Configs != null ? T("benchCfgStop") : bench != null && bench.Rounds > 1 ? T("benchStopSeries") : T("stopGameBody",g.Title),T("stopGame"),
-                delegate { stoppedByPlayer = true; StopSession(); },true);
-        },"DangerStyle",GlyphOf(0xE71A));
-        stop.MinHeight = 34; stop.Margin = new Thickness(8,0,0,0); actions.Children.Add(stop);
-        DockPanel.SetDock(actions,Dock.Right); dock.Children.Add(actions);
-        var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var live = Dot(P("Teal")); Motion.Pulse(live); line.Children.Add(live);
-        var what = Text(SessionLine(locale,journalSession,g.Title,ConsoleName(sessionConsole ?? g.console ?? prefs.console),startSkipped),14,P("Ink"),600); what.Margin = new Thickness(10,0,0,0); line.Children.Add(what);
-        sessionWhat = what;
-        sessionClock = Text(Elapsed(),14,P("Muted"),500); sessionClock.FontFamily = Mono; sessionClock.Margin = new Thickness(10,0,0,0); line.Children.Add(sessionClock);
-        if (bench != null) {
-            benchNote = Text(T("benchLoading"),13,P("AccentLine"),600); benchNote.Margin = new Thickness(16,0,0,0); line.Children.Add(benchNote);
-        }
-        dock.Children.Add(line);
-        bar.Child = dock;
-        return bar;
     }
     Task<Hardware> detecting;
     async void DetectHardware() {

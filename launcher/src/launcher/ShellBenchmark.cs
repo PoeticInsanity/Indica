@@ -44,7 +44,6 @@ internal sealed partial class Shell {
     BenchRun bench;
     Process sessionChild;
     Process quitAsked;
-    TextBlock benchNote;
     string runNoteDraft;
     bool BenchWarm { get { return prefs.benchWarm == "on"; } }
     int BenchRunCount { get { return Benchmark.RunChoices.Where(n => n <= Math.Max(1,prefs.benchRuns)).Max(); } }
@@ -384,19 +383,19 @@ internal sealed partial class Shell {
                 return;
             }
             if (events.Any(e => e.Kind == "finish" && e.Name == "session")) {
-                if (run.FinishedAt == null) { run.FinishedAt = now; if (benchNote != null) benchNote.Text = T("benchFinishing"); }
+                if (run.FinishedAt == null) { run.FinishedAt = now; SayBench(T("benchFinishing")); }
                 else if ((now - run.FinishedAt.Value).TotalSeconds >= Benchmark.ExitGraceSeconds) { run.Watch.Stop(); run.Stopped = true; StopSession(); }
                 return;
             }
-            if (benchNote != null && run.Configs != null) {
+            if (run.Configs != null) {
                 string text = BenchConfigsProgress(run) + (run.Zone == 0 ? " · " + T("benchCfgLoading") : " · " + T("benchCfgZone",Math.Max(1,run.Pass),run.Plan.Count));
                 var left = Benchmark.SecondsLeft(events,Benchmark.NowNs(),run.Plan,run.Timing ?? new Benchmark.Timing(),run.StartNs,run.Route);
                 if (left.HasValue && left.Value >= 1) {
                     int s = (int)Math.Round(left.Value);
                     text += " · " + T("benchLeft",(s / 60).ToString(CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00",CultureInfo.InvariantCulture));
                 }
-                benchNote.Text = text;
-            } else if (benchNote != null) {
+                SayBench(text);
+            } else {
                 var p = Benchmark.PassOf(run.Plan,run.Pass);
                 bool series = run.Rounds > 1 && p != null && !p.Warmup && p.Round > 0;
                 int zones = run.Route.Zones.Length;
@@ -407,9 +406,9 @@ internal sealed partial class Shell {
                     int s = (int)Math.Round(left.Value);
                     text += " · " + T("benchLeft",(s / 60).ToString(CultureInfo.InvariantCulture) + ":" + (s % 60).ToString("00",CultureInfo.InvariantCulture));
                 }
-                benchNote.Text = text;
+                SayBench(text);
             }
-            if (run.WaitingFor != null) { if (benchNote != null) benchNote.Text = T("benchWaitBar"); return; }
+            if (run.WaitingFor != null) { SayBench(T("benchWaitBar")); return; }
             string save = run.Probe != null ? run.Probe.SaveFailed : null;
             if (save != null) { EndBench(run,new Benchmark.Ending { Kind = "save", Detail = save }); return; }
             string stall = BenchStall(run,events,now,flight,flown);
@@ -427,7 +426,7 @@ internal sealed partial class Shell {
         if (cause == null) return false;
         run.HookFailure = cause; run.HookDetail = detail;
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark run stopped: the benchmark's hook could not start (" + cause + "): " + detail);
-        if (benchNote != null) benchNote.Text = T("benchHookStopping");
+        SayBench(T("benchHookStopping"));
         run.Watch.Stop(); run.Stopped = true;
         StopSession();
         return true;
@@ -487,7 +486,7 @@ internal sealed partial class Shell {
     void EndBench(BenchRun run,Benchmark.Ending ending) {
         run.Ending = ending;
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark run stopped by its watch (" + ending.Kind + "): " + ending.Detail + ", pass " + run.Pass + ", zone " + run.Zone + ", " + (run.Phase ?? "no phase"));
-        if (benchNote != null) benchNote.Text = T("benchStopping");
+        SayBench(T("benchStopping"));
         run.Watch.Stop(); run.Stopped = true;
         StopSession();
     }
@@ -511,7 +510,7 @@ internal sealed partial class Shell {
         return stoppedByPlayer ? "journalEnd_player" : null;
     }
     bool FinishBench(GameEntry g) {
-        var run = bench; bench = null; benchNote = null;
+        var run = bench; bench = null; benchSaid = null;
         if (run == null) return false;
         if (run.Watch != null) run.Watch.Stop();
         if (run.Probe != null) { run.Probe.Dispose(); run.Probe = null; }

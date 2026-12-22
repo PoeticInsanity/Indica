@@ -30,7 +30,7 @@ internal sealed partial class Shell {
         int made = 0;
         Shell shell = null;
         bool skipComplete = false, waitedRow = false;
-        string rowStep = null, rowTime = null;
+        ShaderState waited = null;
         Precompile.ReadProbe = (console,progress) => 0;
         Precompile.ScopeProbe = console => essential;
         Precompile.CheckProbe = (console,level) => level == "essential" ? Math.Max(0,essential - made) : Math.Max(0,essential + rest - made);
@@ -40,7 +40,7 @@ internal sealed partial class Shell {
                 complete = shell.warmFull;
                 if (!complete) return;
                 waitedRow = shell.warmThenPlay == shell.warmGame;
-                rowStep = shell.WarmActivity(shell.warmGame); rowTime = shell.WarmEta();
+                waited = shell.ShadersOf(shell.warmGame);
                 if (skipComplete) shell.DoShaders(shell.warmGame,ShaderAct.Play);
             }));
             bool paused = complete && skipComplete;
@@ -65,27 +65,24 @@ internal sealed partial class Shell {
             need(shell.overlay.Children.Count == 1 && shell.warmGame == null && play == null,"a first Play: the question first, nothing started");
             shell.overlay.Children.Clear();
             shell.DoShaders(g,ShaderAct.PrepareThenPlay);
-            need(shell.warmThenPlay == g && shell.page == "warmup" && play == null,"a first Prepare, then play: no game before its preparation");
+            need(shell.warmThenPlay == g && shell.page == "details" && shell.current == g && play == null,"a first Prepare, then play: no game before its preparation");
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
             need(play != null && made == essential + rest,"a first Prepare, then play: the game started with " + made + " of " + (essential + rest) + " pipelines made");
             need(g.shaders == "ready" && g.fullChecked && g.fullLeft == 0 && !CompleteDue(g) && play.EnvironmentVariables[skip] == "1",
                 "a first Prepare, then play: Complete not settled before the game");
 
-            made = essential; g.fullLeft = rest; g.fullChecked = true; play = null; waitedRow = false; rowStep = rowTime = null;
+            made = essential; g.fullLeft = rest; g.fullChecked = true; play = null; waitedRow = false; waited = null;
             shell.page = "library";
             shell.Launch(g);
             need(play != null && play.EnvironmentVariables[skip] == null && shell.warmGame == null && made == essential,"Play on a ready game: at once, its rest not waited for");
             play = null;
             shell.DoShaders(g,ShaderAct.PrepareThenPlay);
-            string reason;
-            need(shell.warmThenPlay == g && shell.warmGame == g && shell.warmFull && shell.page == "warmup" && play == null,"Prepare, then play on a ready game: its rest first");
-            need(shell.PlayStateOf(g,out reason) == PlayState.Ready,"Play stays open while the rest is made");
+            need(shell.warmThenPlay == g && shell.warmGame == g && shell.warmFull && shell.page == "details" && shell.current == g && play == null,"Prepare, then play on a ready game: its rest first");
+            need(shell.ShadersOf(g).Main == ShaderAct.Play && shell.FaceOf(g).Act != null,"Play stays open while the rest is made");
             Pump(() => play != null || (shell.warmGame == null && shell.warmThenPlay == null),30000);
             need(play != null && made == essential + rest && g.fullChecked && g.fullLeft == 0,"Prepare, then play on a ready game: the game started with " + made + " pipelines made");
-            need(waitedRow && rowStep != null && rowStep.StartsWith(shell.T("levelComplete"),StringComparison.Ordinal)
-                && (!WarmSnapshot.Enabled || rowStep.Contains(shell.T("warmRemaining",shell.Grouped(rest)))),"the row of the Complete waited for: " + rowStep);
-            need(!WarmSnapshot.Live || rowTime.StartsWith(shell.T("timeLeft",shell.Duration(shell.PrepSeconds(rest,false)[0])),StringComparison.Ordinal),
-                "the time left of the Complete waited for: " + rowTime);
+            need(waitedRow && waited != null && waited.Complete && waited.ThenPlay && waited.Total - waited.Done == rest && shell.PaneMade(waited).Contains(shell.Grouped(waited.Total)),"the Complete waited for, said on its pane");
+            need(waited.UntilPlay.Known,"the time left of the Complete waited for");
             need(RunWorkers("quiet",true,true,24) == RunWorkers("quiet",false,true,24)
                 && RunWorkers("quiet",true,false,24) == (Precompile.CompleteCores ? Precompile.Workers("quiet",24) : Precompile.Workers("gentle",24)),
                 "waited for, Complete takes an Essential's workers; in the background, the intensity's (test.43)");

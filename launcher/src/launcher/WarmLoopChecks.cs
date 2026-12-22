@@ -60,11 +60,11 @@ internal sealed partial class Shell {
             shell.RunWarmup(g);
             wait();
             need(g.prepared == 9488 && g.pipelines == 9532 && g.prepMissing == 44 && !g.PartlyPrepared,"deferred Essential counts");
-            need(shell.CountedState(g) == "ready" && !g.autoPrepare && starts.SequenceEqual(new[]{g}) && shell.warmFull,"one Complete after Essential");
+            need(shell.ShadersOf(g).EssentialReady && !g.autoPrepare && starts.SequenceEqual(new[]{g}) && shell.warmFull,"one Complete after Essential");
             starts.Clear();
             shell.RunWarmup(g,true);
             wait();
-            need(shell.CountedState(g) == "ready" && !CompleteDue(g) && starts.Count == 0 && !shell.ResumeBackground(),"Complete is terminal");
+            need(shell.ShadersOf(g).EssentialReady && !CompleteDue(g) && starts.Count == 0 && !shell.ResumeBackground(),"Complete is terminal");
             if (WarmSnapshot.Enabled) {
                 var messages = Below<System.Windows.Controls.TextBlock>(shell.toastHost).Select(b => b.Text).ToList();
                 need(messages.Any(t => t.Contains(shell.T("prepWaitingWorld",shell.Grouped(49)))),"Complete reports its own deferred count");
@@ -106,11 +106,11 @@ internal sealed partial class Shell {
             Precompile.CheckProbe = (console,scope) => {
                 shell.Dispatcher.Invoke(new Action(delegate {
                     counts++;
-                    need(shell.warmChecking && shell.WarmStep().Contains(shell.T("checkingShaders")),"counting before the pause");
+                    need(shell.ShadersOf(shell.warmGame).Step == ShaderStep.Counting,"counting before the pause");
                     EnginePidsProbe = () => new[]{750001};
                     shell.PrepGuardTick();
                     EnginePidsProbe = () => new int[0];
-                    need(shell.warmSkip && shell.WarmEta().Contains(shell.T("skipping")),"saving on guard pause");
+                    need(shell.warmSkip && shell.ShadersOf(shell.warmGame).Stopping,"saving on guard pause");
                 }));
                 return 0;
             };

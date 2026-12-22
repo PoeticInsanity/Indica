@@ -12,7 +12,12 @@ internal sealed partial class Shell {
     bool WarmBarren { get { return warmEngine && warmValue.Done == 0; } }
     DispatcherTimer warmLater;
 
-    void OpenShaders(GameEntry g) { Go("warmup"); }
+    void OpenShaders(GameEntry g) {
+        if (g == null) { if (page != "library") Go("library"); return; }
+        scrollKept.Remove(TabKey(g,"overview"));
+        if (page != "details" || current != g || detailsTab != "overview") OpenTab(g,"overview");
+        else if (pageScroll != null) pageScroll.ScrollToTop();
+    }
 
     internal void DoShaders(GameEntry g,ShaderAct act) {
         if (demo || g == null || !ShadersOf(g).Offers(act)) return;

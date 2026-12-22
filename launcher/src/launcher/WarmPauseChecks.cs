@@ -67,34 +67,21 @@ internal sealed partial class Shell {
             };
             Func<string> engineAt = () => { lock (steps) return at; };
             Func<List<string>> seen = () => { lock (steps) return new List<string>(steps); };
-            Func<FrameworkElement> page = () => { shell.page = "warmup"; return shell.WarmupPage(); };
-            Func<FrameworkElement,string,Button> button = (top,name) => {
-                var look = new Stack<object>(); look.Push(top);
-                while (look.Count > 0) {
-                    object o = look.Pop();
-                    var b = o as Button;
-                    if (b != null && AutomationProperties.GetName(b) == name) return b;
-                    var d = o as DependencyObject;
-                    if (d != null) foreach (object c in LogicalTreeHelper.GetChildren(d)) look.Push(c);
-                }
-                return null;
-            };
-            Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Action<string,Action,bool,Action> run = (name,begin,pause,look) => {
                 lock (steps) { steps.Clear(); waitAt = name; }
                 pausedByButton = false;
                 begin();
                 pump(() => engineAt() == name,"the run never came to its " + name);
                 need(started.Count == 0,name + ": a background preparation started during the player's run");
-                page();
-                need(shell.warmRow != null && shell.warmRow.Skip != null,name + ": no Pause on the row at work");
-                need(shell.warmRow.Skip.IsEnabled,name + ": Pause not enabled while the row says " + shell.WarmEta());
+                need(shell.ShadersOf(g).Offers(ShaderAct.Pause) && LogicalAll<Button>(shell.ShaderPane(g)).Any(b => NameOf(b) == shell.T("pause") && b.IsEnabled),name + ": no Pause while it works");
                 if (look != null) look();
                 if (pause) {
                     pausedByButton = true;
-                    click(shell.warmRow.Skip);
-                    need(shell.warmSkip && !shell.warmRow.Skip.IsEnabled,name + ": Pause did nothing");
-                    need(shell.WarmEta().StartsWith(shell.T("skipping"),StringComparison.Ordinal),name + ": the row does not say it pauses: " + shell.WarmEta());
+                    var button = LogicalAll<Button>(shell.ShaderPane(g)).First(b => NameOf(b) == shell.T("pause"));
+                    button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    var now = shell.ShadersOf(g);
+                    need(shell.warmSkip && now.Stopping && !now.Offers(ShaderAct.Pause),name + ": Pause did nothing");
+                    need(shell.PaneMade(now) == shell.T("shaderPaneSaving"),name + ": the pane does not say it stops: " + shell.PaneMade(now));
                 }
                 lock (steps) waitAt = null;
                 go.Set();
@@ -110,28 +97,27 @@ internal sealed partial class Shell {
 
             g.console = "series-s";
             need(shell.ReadsFirst(g,false),"Series S on a blank cache does not read first");
-            run("read",() => shell.RunWarmup(g),true,() => need(shell.warmReading && shell.WarmStep().Contains(shell.T("readingShaders")),"read: wrong phase"));
+            run("read",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Reading,"read: wrong phase"));
             pausedAt("read",new[]{ "read" });
             need(made == 0,"read: something compiled");
 
             g.console = "series-x"; shell.bgHeld.Clear();
             need(!shell.ReadsFirst(g,false),"Series X reads first");
-            run("check",() => shell.RunWarmup(g),true,() => need(shell.warmChecking && shell.WarmStep().Contains(shell.T("checkingShaders")),"check: wrong phase"));
+            run("check",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Counting,"check: wrong phase"));
             pausedAt("check",new[]{ "check" });
             need(made == 0,"check: the compiling ran after the pause");
 
             shell.bgHeld.Clear();
-            run("run",() => shell.RunWarmup(g),true,() => need(shell.WarmStep().Contains(shell.T("warmCompiling")),"run: wrong phase"));
+            run("run",() => shell.RunWarmup(g),true,() => need(shell.ShadersOf(g).Step == ShaderStep.Compiling,"run: wrong phase"));
             pausedAt("run",new[]{ "check", "run" });
             need(made == madeBeforePause && g.prepared == madeBeforePause && g.shaders == "needed","run: what was made not kept (" + g.prepared + ")");
 
-            need(button(page(),shell.T("resume") + " " + g.Title) != null && button(page(),shell.T("warmUp") + " " + g.Title) == null,"the paused game's row does not say Resume");
+            need(shell.ShadersOf(g).Phase == ShaderPhase.Paused && shell.ShadersOf(g).Main == ShaderAct.Resume && shell.FaceOf(g).Label == shell.T("resume"),"the paused game's Play does not say Resume");
             double from = (double)madeBeforePause / essential;
             run("run",() => shell.RunWarmup(g),false,() => {
-                need(Math.Abs(shell.WarmFraction() - from) < 1e-9,"resumed: the bar at " + shell.WarmFraction() + ", not at what was made (" + from + ")");
-                need(shell.WarmPercent() == from.ToString("P0",shell.locale.Culture),"resumed: the percent back to " + shell.WarmPercent());
-                shell.warmDetails = true;
-                need(shell.WarmCount() == shell.T("pipelines",shell.Grouped(madeBeforePause),shell.Grouped(essential)),"resumed: the count " + shell.WarmCount());
+                var now = shell.ShadersOf(g);
+                need(now.Percent.HasValue && Math.Abs(now.Percent.Value - from) < 1e-9,"resumed: the bar at " + now.Percent + ", not at what was made (" + from + ")");
+                need(shell.PaneMade(now) == shell.T("shaderPanePart",shell.Grouped(madeBeforePause),shell.Grouped(essential)),"resumed: the count " + shell.PaneMade(now));
             });
             var last = seen();
             need(last.SequenceEqual(new[]{ "check", "run", "check" }),"resumed: the engine's steps " + String.Join(", ",last));

@@ -61,7 +61,7 @@ internal sealed partial class Shell {
     }
     void EndSessionView(bool again) {
         sessionTimer.Stop();
-        playing = false; playGame = null; sessionClock = null; sessionConsole = null;
+        playing = false; playGame = null; sessionConsole = null; benchSaid = null;
         QuietEnd(again);
     }
 
@@ -119,7 +119,7 @@ internal sealed partial class Shell {
         }
         if (journalTimer != null) journalTimer.Interval = JournalEvery;
         if (playing) {
-            if (sessionClock != null) sessionClock.Text = Elapsed();
+            SayPlay();
             if (!Motion.Still) sessionTimer.Start();
         }
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Launcher live again" + (playing ? " during the game" : " after the game"));

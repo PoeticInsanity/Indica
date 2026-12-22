@@ -124,7 +124,7 @@ internal static class Library {
 }
 
 internal sealed class GamePackage {
-    internal string Root, Title, Publisher, Splash, Square, Store;
+    internal string Root, Id, Title, Publisher, Splash, Square, Store;
     internal Color? Backdrop;
     internal static XmlReaderSettings Safe {
         get { return new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4 * 1024 * 1024 }; }
@@ -146,6 +146,7 @@ internal sealed class GamePackage {
         Func<string,string> attr = name => Visual(doc,name);
         var package = new GamePackage { Root = root };
         package.Title = DisplayName(doc) ?? FolderTitle(root) ?? IdentityTitle(identity) ?? (GameFolder.Enabled ? GameFolder.RootTitle(root) : "");
+        package.Id = doc.Root.Elements().Where(e => e.Name.LocalName == "TitleId").Select(e => Readable(e.Value)).FirstOrDefault();
         package.Publisher = Readable(attr("PublisherDisplayName"));
         package.Splash = Asset(root,attr("SplashScreenImage"));
         package.Square = Asset(root,attr("Square480x480Logo")) ?? Asset(root,attr("Square150x150Logo"));

@@ -3,8 +3,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
-using System.Windows.Automation;
+using System.Windows;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -15,21 +14,13 @@ internal sealed partial class Shell {
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,true);
         Demo.Fill(p);
-        shell.page = "warmup"; shell.RenderPage(false);
-        var texts = LogicalTexts(shell.stage).ToList();
-        need(texts.Contains(shell.T("warmMode")),"the intensity on the Warm-up page");
-        var link = LogicalAll<Button>(shell.stage).FirstOrDefault(b => LogicalTexts(b).Contains(shell.T("warmModeLink")));
-        need(link != null,"the link to the Preparation's settings");
-        link.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        need(shell.page == "settings" && shell.section == "storage","the link opens Settings, its group");
+        shell.current = p.library[1];
+        need(shell.ShadersOf(shell.current).Phase == ShaderPhase.ToPrepare && LogicalAll<FrameworkElement>(shell.OverviewTab(shell.current)).Any(e => NameOf(e) == shell.T("warmMode")),"the intensity on the game's shaders");
+        shell.page = "settings"; shell.section = "storage"; shell.RenderPage(false);
         var settings = LogicalTexts(shell.stage).ToList();
         int group = settings.IndexOf(shell.T("warmup")), threads = settings.IndexOf(shell.T("warmMode")), caches = settings.IndexOf(shell.T("shadersCache"));
         need(group >= 0 && threads > group && caches > threads,"the group Preparation holds the intensity, above the caches (" + group + "," + threads + "," + caches + ")");
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code);
-            need(l.T("warmModeLink") != "warmModeLink" && (code == "en" || l.T("warmModeLink") != new Locale("en").T("warmModeLink")),code + ": the link's words");
-        }
-        Console.WriteLine("prep38: the Preparation's intensity on its page with a link, its own group in Settings above the caches, 7 languages");
+        Console.WriteLine("prep38: the preparation's intensity on the game's shaders and in its own group in Settings, above the caches");
     }
 }
 }

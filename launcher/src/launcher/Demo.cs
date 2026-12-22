@@ -76,7 +76,7 @@ internal static partial class Demo {
     }
     internal static void Fill(Preferences p) {
         p.library = new List<GameEntry> {
-            Game("Neon Harbor",2,12 * 60 + 40,"ready",4210,"series-x"),
+            Game(Shown == null ? "Neon Harbor" : Shown.Title,2,12 * 60 + 40,"ready",4210,"series-x"),
             Game("Aster Drift",75,5 * 60 + 5,"needed",3900,"series-s"),
             Game("Signal Fields",196,38 * 60 + 15,"ready",2875,"series-x"),
             Game("Paper Comets",27,72,"needed",1260,"series-x"),
@@ -129,8 +129,8 @@ internal static partial class Demo {
         else if (title == "Aster Drift") paint = Drift;
         else if (title == "Signal Fields") paint = Fields;
         else if (title == "Paper Comets") paint = Comets;
-        art = paint == null ? Art.None : new Art { Ready = true, Wide = Render(paint) };
-        if (paint != null) art.Tint = Covers.TintOf(art);
+        art = Shown != null && title == Shown.Title ? Covers.For(Shown) : paint == null ? Art.None : new Art { Ready = true, Wide = Render(paint) };
+        if (art.Tint == null && paint != null) art.Tint = Covers.TintOf(art);
         painted[title] = art;
         return art;
     }
@@ -362,16 +362,7 @@ internal sealed partial class Shell {
         scroller.ScrollToVerticalOffset(Math.Floor(scroller.ScrollableHeight / 2));
         root.UpdateLayout();
     }
-    static readonly string[] WideShots = {"warmup-wide"};
     internal static readonly Size WideSize = new Size(1920,1032);
-    void WarmWideDemo() {
-        if (hardware == null) hardware = Hardware.Sample();
-        hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F";
-        warmGame = prefs.library[0]; warmGame.shaders = "needed"; warmFull = true; warmScoped = false;
-        warmGame.manifestTotal = 22345; warmGame.manifestBuildable = 15841; warmGame.manifestWaiting = 6504;
-        warmValue = new WarmupProgress { Done = 9321, Total = 22345 }; warmStart = Demo.Clock.AddSeconds(-780);
-        warmClock.Add(720,8650); warmClock.Add(780,9321);
-    }
     partial void FrameShots(List<string> names);
     partial void FrameShot(string shot,bool drawn);
     partial void AppShots(List<string> names);
@@ -432,12 +423,12 @@ internal sealed partial class Shell {
     void CapturePages(string directory,bool suggestions,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
-        var shots = new[]{"details-settings-mouse","library","library-hover","library-prepare","search","details","details-custom","warmup","warmup-wide","warmup-partial","warmup-recovery","warmup-tail","warmup-finalizing","settings-general","warmup-reading","warmup-compiling","warmup-one","details-settings-0","details-settings-1","details-settings-2","details-settings-3","details-settings-4","details-settings-5","details-settings-6","details-settings-7","details-settings-8","details-settings-keys-custom","details-settings-render","details-settings-lod","details-settings-goal","details-settings-goal-custom","details-settings-goal-ps5pro","details-settings-fg8g","settings-hardware",
+        var shots = new[]{"details-settings-mouse","library","library-hover","search","details","details-custom","settings-general","details-settings-0","details-settings-1","details-settings-2","details-settings-3","details-settings-4","details-settings-5","details-settings-6","details-settings-7","details-settings-8","details-settings-keys-custom","details-settings-render","details-settings-lod","details-settings-goal","details-settings-goal-custom","details-settings-goal-ps5pro","details-settings-fg8g","settings-hardware",
             "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","details-settings-rtx30","details-settings-rtx40","details-settings-nodxr","details-settings-rtx30-dlssfg","details-settings-rtx30-dlssfg-failed","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
-            "bench-start","bench-results","bench-stop","bench-history","bench-compare","bench-compare-cards","bench-detail","news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","play-gate","bench-prep-gate","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
-        shots = shots.Concat(UxShots).Concat(new[]{"details-then-play",LibraryOneShot,ScrolledShot}).Concat(BenchShots).Concat(SeriesShots).Concat(ConfigsShots).Concat(HeavyShots)
+            "bench-start","bench-results","bench-stop","bench-history","bench-compare","bench-compare-cards","bench-detail","news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","bench-prep-gate","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
+        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(BenchShots).Concat(SeriesShots).Concat(ConfigsShots).Concat(HeavyShots)
             .Concat(GameSettingsShots).Concat(SavesShots).Concat(PcDefaultsShots).Concat(SmallCardShots).Concat(ForeignShots).Concat(new[]{SessionsShot,ScreenshotsShot,ComponentsShot}).ToArray();
-        shots = shots.Concat(CaptureShots).Concat(BlindShots).Concat(new[]{"crash-antilag","warmup-stalled","warmup-complete","agent-consent","agent-banner"}).ToArray();
+        shots = shots.Concat(CaptureShots).Concat(BlindShots).Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
         shots = shots.Concat(new[]{"details-settings-rr","details-settings-rr-off"}).ToArray();
         if (GraphicsSettings.TearingOffered) shots = shots.Concat(new[]{"details-settings-tearing-on","details-settings-tearing-off"}).ToArray();
         if (PanelBackground.Enabled)
@@ -524,13 +515,8 @@ internal sealed partial class Shell {
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
                     continue;
                 }
-                Environment.SetEnvironmentVariable(WarmRetry.Switch,shot == "warmup-recovery" ? "1" : recoverySetting);
+                Environment.SetEnvironmentVariable(WarmRetry.Switch,shot == "game-recovery" ? "1" : recoverySetting);
                 var at = size; string into = dest;
-                if (WideShots.Contains(shot)) {
-                    if (size != sizes[0]) continue;
-                    at = WideSize; into = Path.Combine(directory,lang,night ? "dark" : "light",at.Width + "x" + at.Height);
-                    Directory.CreateDirectory(into);
-                }
                 Demo.Fill(prefs);
                 demoPageFile = DemoPageFileNotice(shot);
                 if (shot == "agent-consent" || shot == "agent-banner") {
@@ -578,74 +564,9 @@ internal sealed partial class Shell {
                 demoKept = shot == KeptShot || shot == KeptAskShot ? new Kept { Version = DemoPrevious(Product.Version), Folder = "" } : null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
                 warmClock = new WarmClock(); warmThenPlay = null; bgWarm = null; warmFull = false; warmScoped = false;
-                warmReading = false; warmHadRead = false; warmRead = 0; warmDetails = false; warmBegan = default(DateTime);
+                warmReading = false; warmHadRead = false; warmRead = 0;
                 foreach (var g in prefs.library) g.staleBy = null;
-                if (shot == "library-prepare") {
-                    warmGame = bgWarm = prefs.library[0]; warmGame.autoPrepare = true; warmGame.shaders = "needed";
-                    warmValue = new WarmupProgress { Done = 42870, Total = 102000 }; warmStart = Demo.Clock.AddSeconds(-1260);
-                    warmClock.Add(1200,40800); warmClock.Add(1260,42870);
-                }
-                if (shot == "warmup") {
-                    hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F";
-                    warmGame = prefs.library[1]; warmGame.essentialTotal = 5792; warmScoped = true; warmFull = false; warmGame.staleBy = "engine";
-                    warmValue = new WarmupProgress { Done = 1950, Total = 5792 }; warmStart = Demo.Clock.AddSeconds(-480);
-                    warmClock.Add(360,1500); warmClock.Add(480,1950); warmThenPlay = warmGame;
-                    prefs.prepLevel = null;
-                    warmGame.fullWanted = CompleteChosen;
-                    prefs.library[0].essentialTotal = 5792; prefs.library[0].fullLeft = 96602;
-                    prefs.library[2].essentialTotal = 5792; prefs.library[2].fullLeft = 41230; prefs.library[2].fullWanted = true;
-                    prefs.library[3].essentialTotal = 5792;
-                    warmQueue.Add(prefs.library[4]);
-                }
-                if (shot == "warmup-wide") WarmWideDemo();
-                if (shot == "warmup-reading" || shot == "warmup-compiling") {
-                    warmGame = prefs.library[0]; warmGame.shaders = "never"; warmHadRead = true; warmChecking = false;
-                    if (shot == "warmup-reading") { warmReading = true; warmRead = 26431; warmStart = warmBegan = Demo.Clock.AddSeconds(-12); }
-                    else {
-                        warmBegan = Demo.Clock.AddSeconds(-75); warmStart = Demo.Clock.AddSeconds(-58); warmScoped = true; warmDetails = true;
-                        warmGame.manifestTotal = 89089; warmGame.manifestShared = 21480; warmGame.manifestWaiting = 24972; warmGame.essentialTotal = 6977;
-                        warmValue = new WarmupProgress { Done = 2236, Total = 6977, ThreadsAllowed = 15, ThreadsStarted = 15 };
-                        warmClock.Add(40,1500); warmClock.Add(58,2236);
-                    }
-                }
-                if (shot == "warmup-tail" || shot == "warmup-finalizing" || shot == "warmup-stalled") {
-                    prefs.library.RemoveRange(1,prefs.library.Count - 1);
-                    prefs.prepLevel = "complete";
-                    warmGame = bgWarm = prefs.library[0]; warmGame.shaders = "ready";
-                    warmGame.prepPartial = true; warmGame.fullWanted = true;
-                    warmFull = true; warmStart = warmBegan = Demo.Clock.AddMinutes(-7);
-                    warmValue = new WarmupProgress { Done = 104996, Total = 105053, EtaMs = 1000 };
-                    if (shot == "warmup-stalled") warmValue.Done = 34000;
-                    warmClock.Add(330,warmValue.Done);
-                    if (shot == "warmup-finalizing") { warmValue.Done = warmValue.Total; warmValue.Finishing = true; }
-                }
-                if (shot == "warmup-complete") {
-                    prefs.library.RemoveRange(1,prefs.library.Count - 1);
-                    prefs.prepLevel = null;
-                    warmGame = prefs.library[0]; warmGame.shaders = "ready"; warmGame.essentialTotal = 5792;
-                    warmGame.fullWanted = true; warmGame.fullLeft = 96602; warmGame.fullChecked = true; warmGame.staleBy = "driver";
-                    warmFull = true; warmThenPlay = warmGame; warmStart = warmBegan = Demo.Clock.AddMinutes(-9);
-                    warmValue = new WarmupProgress { Done = 31240, Total = 96602, EtaMs = 1260000, ThreadsAllowed = 15, ThreadsStarted = 15 };
-                    warmClock.Add(480,27900); warmClock.Add(540,31240);
-                }
-                if (shot == "warmup-recovery") {
-                    prefs.library.RemoveRange(2,prefs.library.Count - 2);
-                    var ready = prefs.library[0];
-                    ready.shaders = "ready"; ready.pipelines = 9532; ready.prepared = 9488;
-                    ready.prepMissing = ready.waiting = 44; ready.fullChecked = true;
-                    var held = prefs.library[1];
-                    held.shaders = "needed"; held.autoPrepare = true;
-                    held.prepRetries = new Dictionary<string,WarmRetry> { {Product.Version,new WarmRetry { essentialPending = true, retried = true }} };
-                }
-                if (shot == "warmup-one" || shot == LibraryOneShot) prefs.library.RemoveRange(1,prefs.library.Count - 1);
-                if (shot == "warmup-partial") {
-                    var waiting = prefs.library[0];
-                    waiting.shaders = "ready"; waiting.pipelines = 6978; waiting.prepared = 3734; waiting.prepMissing = 3244; waiting.prepFailed = 0;
-                    waiting.prepAt = 1765224000; waiting.worldAt = 1765227600;
-                    var refused = prefs.library[2];
-                    refused.shaders = "ready"; refused.pipelines = 5792; refused.prepared = 5742; refused.prepMissing = 0; refused.prepFailed = 50;
-                    refused.prepAt = 1765224000; refused.worldAt = 0;
-                }
+                if (shot == LibraryOneShot) prefs.library.RemoveRange(1,prefs.library.Count - 1);
                 if (shot == "setup-shaders") { hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F"; }
                 prefs.goal = null;
                 if (shot == "setup-goal-perf") {
@@ -654,7 +575,6 @@ internal sealed partial class Shell {
                     prefs.goal = GraphicsGoal.Performance;
                 }
                 if (shot == "details-settings-fg8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; }
-                if (shot == "warmup" || shot == "play-gate") prefs.library[3].prepared = 420;
                 if (shot == "bench-prep-gate") { prefs.library[0].shaders = "ready"; prefs.library[0].essentialTotal = 5792; prefs.library[0].fullLeft = 96602; prefs.library[0].fullChecked = true; prefs.library[0].fullWanted = true; }
                 if (shot == "empty-library" || shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
@@ -702,9 +622,9 @@ internal sealed partial class Shell {
                     setupStep = shot == "setup-pc" ? 1 : shot == "setup-shaders" ? SetupIndex("shaders") : shot.StartsWith("setup-goal") ? Math.Max(0,SetupIndex("goal")) : 0;
                 }
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
-                current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : shot == "play-gate" ? 3 : 0] : null;
+                current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }
-                page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") || shot == "play-gate" || shot == "bench-prep-gate" ? "details" : shot.StartsWith("warmup") ? "warmup" :
+                page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") || shot == "bench-prep-gate" ? "details" :
                     shot.StartsWith("settings") || shot == "about" ? "settings" : shot == "news" ? "news" : "library";
                 section = shot == "about" ? "about" : shot.StartsWith("settings-") ? shot.Substring(9).Split('-')[0] : "general";
                 demoForeign = ForeignShots.Contains(shot);
@@ -821,7 +741,6 @@ internal sealed partial class Shell {
                 view = scale == 1 ? at : new Size(Math.Floor(at.Width / scale),Math.Floor(at.Height / scale));
                 lastCrash = shot == "details" && current != null ? new Crash { Game = current, Code = 1, EngineCode = 4, Cause = "device-removed",
                     Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Duration = TimeSpan.FromMinutes(42) } : null;
-                if (shot == "details-then-play") { warmGame = current; warmThenPlay = current; warmValue = new WarmupProgress { Done = 1794, Total = 3900 }; }
                 Action<string,bool> pageShot;
                 if (pageShots.TryGetValue(shot,out pageShot)) pageShot(shot,false);
                 if (shot == "settings-search-hdr") DrawHdrToneShot();
@@ -1007,7 +926,6 @@ internal sealed partial class Shell {
                     ShowBenchDetail(current,record);
                 }
                 if (shot == "drop") DropOverlay(true);
-                if (shot == "play-gate") ShowGate(prefs.library[3]);
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
                 if (shot == "bench-prep-gate") ShowBenchPrepGate(prefs.library[0]);

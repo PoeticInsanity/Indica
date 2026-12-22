@@ -76,15 +76,8 @@ internal sealed partial class Shell {
             if (journalWindow == null && !quietJournal) ShowJournal(false,s.Phase == "running");
         }
         if (journalWindow != null) JournalHeader();
-        if (playing && !RestingInGame && sessionSkip != null) sessionSkip.Visibility = SkipOffered(s,startSkipped) ? Visibility.Visible : Visibility.Collapsed;
-        if (playing && !RestingInGame && sessionWhat != null && playGame != null) {
-            string words = SessionLine(locale,s,playGame.Title,ConsoleName(sessionConsole ?? playGame.console ?? prefs.console),startSkipped);
-            if (sessionWhat.Text != words) {
-                string stage = s.InGame ? "world" : s.Startup ?? s.Phase;
-                sessionWhat.Text = words;
-                if (stage != sessionStage) { sessionStage = stage; RenderPage(false); }
-            }
-        }
+        string stage = s.InGame ? "world" : s.Startup ?? s.Phase;
+        if (playing && !RestingInGame && stage != sessionStage) { sessionStage = stage; SayPlay(); }
         if (s.Ended && !s.Waiting) journalTimer.Stop();
     }
     void JournalStopped(JournalSession s,int code,string error,string endedBy = null) {

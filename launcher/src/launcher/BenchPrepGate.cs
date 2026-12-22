@@ -207,15 +207,15 @@ internal sealed partial class Shell {
             };
             var needed = demoGame(2); needed.shaders = "needed"; needed.prepared = 0;
             finishFor(needed);
-            need(started.Count == 1 && started[0] == needed && shell.page == "warmup" && shell.warmThenPlay == null && shell.bench == null && shell.benchGate == null,
+            need(started.Count == 1 && started[0] == needed && shell.page == "details" && shell.warmThenPlay == null && shell.bench == null && shell.benchGate == null,
                 "Finish first, to prepare: started, its page, nothing after it");
             started.Clear();
             shell.bgHeld.Add(g);
             finishFor(g);
-            need(!shell.bgHeld.Contains(g) && started.Count == 0 && shell.page == "warmup" && shell.warmThenPlay == null,"Finish first, Complete: taken up again in the background");
-            shell.warmGame = g; shell.warmBegan = shell.warmStart = Demo.Clock.AddSeconds(-30);
+            need(!shell.bgHeld.Contains(g) && started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null,"Finish first, Complete: taken up again in the background");
+            shell.warmGame = g; shell.warmStart = Demo.Clock.AddSeconds(-30);
             finishFor(g);
-            need(started.Count == 0 && shell.page == "warmup" && shell.warmThenPlay == null && shell.warmGame == g,"Finish first, under way: joined");
+            need(started.Count == 0 && shell.page == "details" && shell.warmThenPlay == null && shell.warmGame == g,"Finish first, under way: joined");
             shell.warmGame = null;
         } finally { WarmProbe = null; }
         var en = new Locale("en");

@@ -17,81 +17,17 @@ internal sealed partial class Shell {
     WarmupProgress warmValue = new WarmupProgress();
     WarmClock warmClock = new WarmClock();
     DateTime warmStart;
-    DateTime warmBegan;
-    DateTime WarmBegan { get { return warmBegan == default(DateTime) || warmBegan > warmStart ? warmStart : warmBegan; } }
     bool warmHadRead;
     int warmBefore;
-    bool warmDetails;
-    internal const double ReadShare = 0.1;
     bool warmSkip, warmChecking, closeAfterWarmup;
     bool warmReading;
     int warmRead;
-    const double FirstBatch = 60000;
     readonly List<GameEntry> warmQueue = new List<GameEntry>();
-    sealed class WarmRow { internal ScaleTransform Fill; internal Run Step, Percent, Count, Threads; internal TextBlock Eta; internal Button Skip, Play; }
-    WarmRow warmRow;
     string WarmLog { get { return demo ? null : Path.Combine(home,"precompile-engine.log"); } }
 
-    string WarmThreads() {
-        var v = warmValue;
-        if (warmReading || v == null || !v.ThreadsAllowed.HasValue || !v.ThreadsStarted.HasValue || v.ThreadsStarted.Value <= 0) return "";
-        var gpu = demo ? null : CurrentHardware() != null ? CurrentHardware().Preferred : null;
-        string why = ThreadsWhy(v,gpu != null && gpu.vendor == 0x1002);
-        int cardCap = v.ThreadsCardCap.HasValue && v.ThreadsCardCap.Value > 0 ? v.ThreadsCardCap.Value : AmdThreadCap;
-        string card = v.CardCapReason == "COROQ_COMPILER_WORKERS_AMD" ? T("warmThreadsTrial",cardCap) : T("warmThreadsCard",cardCap);
-        return "  ·  " + T("warmThreads",v.ThreadsAllowed.Value,v.ThreadsStarted.Value)
-            + (why == "card" ? " (" + card + ")" : why == "memory" ? " (" + T("warmThreadsMemory") + ")" : "");
-    }
-    internal const double EtaFrom = 0.30;
-    internal static bool EtaShown(int done,int total) { return total > 0 && done >= EtaFrom * total; }
-    internal const int AmdThreadCap = 8;
-    internal static string ThreadsWhy(WarmupProgress v,bool amd) {
-        if (v == null || !v.ThreadsStarted.HasValue) return null;
-        if (v.ThreadsBound != null) return v.ThreadsBound == "card_cap" ? "card" : v.ThreadsBound == "memory" ? "memory" : null;
-        if (amd && v.ThreadsStarted.Value == AmdThreadCap && (!v.ThreadsAllowed.HasValue || v.ThreadsAllowed.Value <= AmdThreadCap)) return "card";
-        return v.MemoryBound ? "memory" : null;
-    }
-    string WarmPercent() {
-        if (WarmSnapshot.Live && (warmReading || warmChecking || warmValue.Total == 0)) return "…";
-        if (!warmReading && !warmHadRead && (warmChecking || warmValue.Total == 0)) return "…";
-        return WarmFraction().ToString("P0",locale.Culture);
-    }
     string Duration(double seconds) {
         if (seconds < 60) return T("etaSeconds",(int)Math.Max(1,Math.Ceiling(seconds)));
         return Played((long)Math.Ceiling(seconds / 60) * 60);
-    }
-    string WarmEta() {
-        double seconds = Math.Max(0,(Now - WarmBegan).TotalSeconds);
-        string spent = T("elapsed",WarmSnapshot.Live && seconds >= 60 ? WarmDuration(seconds) : Duration(seconds));
-        if (warmSkip) return T("skipping") + "  ·  " + spent;
-        if (WarmSnapshot.Live) {
-            if (warmReading || warmChecking || WarmFinishing) return spent;
-            if (warmValue.Total > 0 && warmValue.Done >= 0.99 * warmValue.Total) return T("warmUnknownTime") + "  ·  " + spent;
-            string waited = WaitedLeft();
-            return waited != null ? waited + "  ·  " + spent : spent;
-        }
-        if (warmReading || warmChecking) return T("estimating") + "  ·  " + spent;
-        double elapsed = Math.Max(0,(Now - warmStart).TotalSeconds);
-        if (WarmSnapshot.Enabled) {
-            if (WarmFinishing) return spent;
-            if (warmValue.Total > 0 && (warmValue.Done >= 0.99 * warmValue.Total || elapsed - warmClock.LastAdvance >= 15))
-                return T("warmUnknownTime") + "  ·  " + spent;
-        }
-        bool essential = !warmFull && warmScoped;
-        var seen = warmClock.Remaining(warmValue.Done,warmValue.Total,essential ? prefs.essentialRate : prefs.prepRate);
-        bool capped;
-        double? left = FirstPrep.LeftToShow(warmValue.Done,warmValue.Total,elapsed,seen,
-            PaceMeasured(essential) ? PrepSeconds(Math.Max(0,warmValue.Total - warmValue.Done),essential) : null,out capped);
-        if (warmValue.EtaMs.HasValue) { left = warmValue.EtaMs.Value / 1000.0; capped = false; }
-        else if (!EtaShown(warmValue.Done,warmValue.Total)) left = null;
-        return (left.HasValue ? T(capped ? "timeLeftOver" : "timeLeft",Duration(left.Value)) : T("estimating")) + "  ·  " + spent;
-    }
-    string WaitedLeft() {
-        int left = warmValue.Total - warmValue.Done;
-        if (!warmFull || warmGame == null || warmThenPlay != warmGame || left <= 0) return null;
-        if (prefs.prepRate > 0) return T("timeLeft",Duration(PrepSeconds(left,false)[0]));
-        if (warmValue.EtaMs.HasValue && warmValue.EtaMs.Value > 0 && EtaShown(warmValue.Done,warmValue.Total)) return T("timeLeft",Duration(warmValue.EtaMs.Value / 1000.0));
-        return null;
     }
     string FirstPrepTime() {
         if (!PaceMeasured(false)) return null;
@@ -107,13 +43,6 @@ internal sealed partial class Shell {
         return PrepTime(count > 0 ? count : FirstPrep.TypicalEssential,true);
     }
     bool warmScoped;
-    string Discovered(GameEntry g) {
-        if (g.manifestTotal <= 0) return null;
-        string text = T("manifestFound",Grouped(g.manifestTotal));
-        int? shared = demo ? (g.manifestShared > 0 ? (int?)g.manifestShared : null) : Precompile.SharedCount(Engine.Folder,g.console ?? prefs.console);
-        if (shared.HasValue) text += "\n" + T("manifestShared",Grouped(shared.Value));
-        return g.manifestWaiting > 0 ? text + "  ·  " + T("manifestWaiting",Grouped(g.manifestWaiting)) : text;
-    }
     string Outstanding(GameEntry g) {
         int left = Math.Max(0,g.pipelines - g.prepared);
         if (g.shaders != "needed" || g.pipelines <= 0) return null;
@@ -162,6 +91,7 @@ internal sealed partial class Shell {
     bool warmEngine;
     DateTime? warmEngineAt;
     const int EngineGuardSeconds = 10;
+    internal const int AmdThreadCap = 8;
     internal static Func<IEnumerable<int>> EnginePidsProbe;
     void StartPrepGuard() {
         warmEngine = false; warmEngineAt = null;
@@ -174,10 +104,6 @@ internal sealed partial class Shell {
     }
     internal void PrepGuardTick() {
         if (warmGame == null) { if (prepGuard != null) prepGuard.Stop(); return; }
-        if (WarmSnapshot.Enabled && warmRow != null) {
-            warmRow.Eta.Text = WarmEta();
-            if (WarmSnapshot.Live) warmRow.Count.Text = WarmCount();
-        }
         SayShaders(warmGame);
         EndStuck();
         if (!Precompile.ForeignNow(EnginePidsProbe ?? Product.EnginePids)) return;
@@ -203,22 +129,10 @@ internal sealed partial class Shell {
         return new[]{ RunWorkers(mode,full,false,processors), RunWorkers(mode,full,waited,processors) };
     }
     int WorkersFor(bool full,bool waited) { return RunWorkers(Precompile.Intensity(prefs.warmMode),full,waited,Environment.ProcessorCount); }
-    internal static bool TrayLabel { get { return Product.Enabled("COROQ_TRAY_LABEL"); } }
-    internal const string TrayGlyph = "\uE73F";
     UIElement WarmModeChoice() {
         return Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
             i => { prefs.warmMode = Precompile.Intensities[i]; Persist(); Guard(IntensityChanged); },Precompile.QuietForced != "1");
-    }
-    internal FrameworkElement WarmModeLine() {
-        var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0,10,0,0) };
-        var caption = Text(T("warmMode"),13,P("Muted")); caption.HorizontalAlignment = HorizontalAlignment.Right; caption.Margin = new Thickness(0,0,0,4); box.Children.Add(caption);
-        var choice = (FrameworkElement)WarmModeChoice(); choice.HorizontalAlignment = HorizontalAlignment.Right; box.Children.Add(choice);
-        if (Sections().Contains("storage")) {
-            var link = LinkBtn(T("warmModeLink"),delegate { section = "storage"; Go("settings"); });
-            link.HorizontalAlignment = HorizontalAlignment.Right; link.Margin = new Thickness(0,4,0,0); box.Children.Add(link);
-        }
-        return box;
     }
     void IntensityChanged() {
         if (warmGame == null) return;
@@ -306,9 +220,6 @@ internal sealed partial class Shell {
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Complete asked for every game (" + prefs.library.Count(CompleteDue) + " with a rest to make or to count)");
         if (!ResumeBackground()) RefreshWarm();
     }
-    internal string LevelWord(GameEntry g) {
-        return T(warmFull ? "levelComplete" : g != null && g.fullWanted ? "levelEssentialThen" : "levelEssential");
-    }
     void RequestComplete(GameEntry g) {
         g.fullWanted = true;
         bgHeld.Remove(g);
@@ -365,49 +276,8 @@ internal sealed partial class Shell {
         RunWarmup(g,full);
         return true;
     }
-    double WarmFraction() {
-        if (WarmSnapshot.Live) {
-            if (warmReading || warmChecking || warmValue.Total <= 0) return 0;
-            double part = (warmBefore + (double)warmValue.Done) / (warmBefore + (double)warmValue.Total);
-            return Math.Min(warmGame == null ? 1 : 0.99,part);
-        }
-        double fraction = WarmFraction(warmReading,warmHadRead,warmRead,warmChecking,warmValue.Total > 0 ? warmBefore + warmValue.Done : 0,warmValue.Total > 0 ? warmBefore + warmValue.Total : 0);
-        return WarmSnapshot.Enabled && warmGame != null ? Math.Min(0.99,fraction) : fraction;
-    }
-    internal static double WarmFraction(bool reading,bool hadRead,int read,bool checking,int done,int total) {
-        if (reading) return ReadShare * Math.Min(0.95,read / FirstBatch);
-        double head = hadRead ? ReadShare : 0;
-        if (checking || total <= 0) return head;
-        return head + (1 - head) * Math.Min(1,(double)done / total);
-    }
     bool WarmFinishing {
         get { return !warmChecking && !warmReading && (warmValue.Finishing || (warmValue.Total > 0 && warmValue.Done == warmValue.Total)); }
-    }
-    string WarmStep() {
-        if (WarmSnapshot.Enabled && WarmFinishing) return T("warmFinalizing");
-        string name = warmReading ? T("readingShaders") : warmChecking ? T("checkingShaders") : T("warmCompiling");
-        return warmReading || warmHadRead ? T("warmStep",warmReading ? 1 : 2,2,name) : name;
-    }
-    string WarmActivity(GameEntry g) {
-        string step = LevelWord(g) + "  ·  " + WarmStep();
-        if (!WarmSnapshot.Enabled || warmReading || warmChecking || warmValue.Total <= 0 || WarmFinishing) return step;
-        int left = warmValue.Total - warmValue.Done;
-        return step + "  ·  " + T(left == 1 ? "warmRemainingOne" : "warmRemaining",Grouped(left));
-    }
-    static string WarmDuration(double seconds) {
-        var time = TimeSpan.FromSeconds(Math.Floor(seconds));
-        return String.Format(System.Globalization.CultureInfo.InvariantCulture,"{0:00}:{1:00}:{2:00}",(int)time.TotalHours,time.Minutes,time.Seconds);
-    }
-    string WarmCount() {
-        if (warmReading) return T("shadersRead",Grouped(warmRead));
-        if (warmChecking) return "";
-        int before = warmValue.Total > 0 ? warmBefore : 0;
-        string count = T("pipelines",Grouped(before + warmValue.Done),Grouped(before + warmValue.Total));
-        if (WarmSnapshot.Live && !warmSkip && !WarmFinishing && warmValue.Total > 0) {
-            double idle = (Now - warmStart).TotalSeconds - warmClock.LastAdvance;
-            if (idle >= 15) count += "  ·  " + T("warmIdle",WarmDuration(idle));
-        }
-        return count;
     }
     internal static Action<GameEntry> WarmProbe;
     internal static bool NoWindowsNotice;
@@ -449,7 +319,7 @@ internal sealed partial class Shell {
     internal static bool LowDisk(long freeBytes) { return Hardware.GiB(freeBytes) < Requirements.FreeWarnGiB; }
     async void RunWarmup(GameEntry g,bool full = false) {
         warmGame = g; warmFull = full; warmScoped = false; warmValue = new WarmupProgress(); warmClock = new WarmClock(); warmStart = Now; warmSkip = false; warmChecking = true;
-        warmBegan = warmStart; warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter();
+        warmHadRead = false; warmBefore = 0; warmYield = false; warmAborted = false; warmStopAt = null; warmPace = new PaceMeter();
         prepFailures.Remove(g);
         bool resumed = warmResumed == g;
         if (resumed) warmResumed = null;
@@ -601,7 +471,7 @@ internal sealed partial class Shell {
         if (CliWarmEnded != null) { var ended = CliWarmEnded; CliWarmEnded = null; ended(g,failure); }
         Guard(delegate { DriverCacheAfterRun(g); });
         if (StoreClean.Enabled && g.shaders == "ready") Guard(OldCacheTidy);
-        if (g.shaders == "ready" && g.autoPrepare) { g.autoPrepare = false; Guard(Persist); }
+        if (g.shaders == "ready" && (g.autoPrepare || g.staleBy != null)) { g.autoPrepare = false; g.staleBy = null; Guard(Persist); }
         bool background = bgWarm == g;
         bool forPlay = launchAfterWarm != null || closeAfterWarmup || warmYield;
         warmAgain = null;
@@ -687,20 +557,6 @@ internal sealed partial class Shell {
         if (!GoOnPreparing()) RefreshWarm();
     }
     internal static bool PlayAfterWarm(bool asked,bool ready,bool failed) { return asked && !failed && ready; }
-    StackPanel ThenPlayButtons(GameEntry g,double height,string skipStyle,string cancelStyle,out Button skip) {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        skip = Btn(T("skipThenPlay"),delegate { Launch(g,g.shaders != "ready"); },skipStyle,"\uE768");
-        skip.IsEnabled = g == warmGame && !warmSkip;
-        AutomationProperties.SetHelpText(skip,T("skipStutter")); skip.ToolTip = T("skipStutter");
-        var cancel = Btn(T("cancel"),delegate { CancelShaders(g); },cancelStyle,"\uE711");
-        cancel.IsEnabled = !(g == warmGame && warmSkip);
-        foreach (var b in new[]{ skip, cancel }) { if (height > 0) b.MinHeight = height; b.Margin = new Thickness(row.Children.Count == 0 ? 0 : 10,0,0,0); row.Children.Add(b); }
-        return row;
-    }
-    TextBlock SkipCost(bool onArt) {
-        var cost = Text(T("skipStutter"),13,onArt ? P("OnArtMuted") : P("Muted")); cost.Margin = new Thickness(0,8,0,0);
-        return cost;
-    }
     void NextWarm() {
         if (working || RepairHolds || warmGame != null || warmQueue.Count == 0 || EngineBusy(NextWarm,true)) { RefreshWarm(); return; }
         var next = warmQueue[0]; warmQueue.RemoveAt(0); RunWarmup(next);
@@ -841,26 +697,6 @@ internal sealed partial class Shell {
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,outdatedTitle + ": " + line);
         SayStaleSpace(space,!driver);
     }
-    const string PrepNoticeSwitch = "COROQ_PREP_UPDATE_NOTICE";
-    internal static bool PrepUpdateNotice {
-        get { return Environment.GetEnvironmentVariable(PrepNoticeSwitch) != "0" && !EngineSwitches.OffForLauncher(PrepNoticeSwitch,Engine.Folder); }
-    }
-    bool StalePending(GameEntry g) {
-        return g.staleBy != null && (g.shaders != "ready" || g == warmGame || (CompleteChosen && (!g.fullChecked || g.fullLeft > 0)));
-    }
-    internal List<string> PrepUpdateLines() {
-        var lines = new List<string>();
-        bool settled = false;
-        foreach (var g in prefs.library) {
-            if (g.staleBy == null) continue;
-            if (!StalePending(g)) { g.staleBy = null; settled = true; continue; }
-            if (!PrepUpdateNotice) continue;
-            string words = T(g.staleBy == "driver" ? "shadersStaleDriver" : "shadersStaleEngine");
-            if (!lines.Contains(words)) lines.Add(words);
-        }
-        if (settled && !demo) Guard(Persist);
-        return lines;
-    }
     internal Button outdatedPrepare, outdatedFollow;
     internal string outdatedTitle, outdatedLine, outdatedSpace;
     async void SayStaleSpace(TextBlock into,bool engine) {
@@ -884,337 +720,17 @@ internal sealed partial class Shell {
     void RefreshWarm() {
         SayShaders();
         if (working || stage == null) return;
-        if (page == "warmup" || page == "details" || page == "library" || SetupShowsShaders) RenderPage(false);
+        if (SetupShowsShaders) RenderPage(false); else SayPlay();
         RefreshRail();
     }
     void UpdateWarm() {
         SayShaders(warmGame);
         UpdateStatus();
-        foreach (var said in warmPercents) said.Text = T("prepPill") + " " + WarmPercent();
-        if (warmRow == null) return;
-        double fraction = WarmFraction();
-        Motion.To(warmRow.Fill,ScaleTransform.ScaleXProperty,fraction,400);
-        warmRow.Step.Text = WarmActivity(warmGame);
-        warmRow.Percent.Text = WarmPercent();
-        warmRow.Count.Text = WarmCount();
-        warmRow.Eta.Text = WarmEta();
-        if (warmRow.Threads != null) warmRow.Threads.Text = WarmThreads();
-        if (warmSkip) {
-            warmRow.Skip.IsEnabled = false;
-            if (warmRow.Play != null) warmRow.Play.IsEnabled = false;
-        }
-    }
-
-    FrameworkElement WarmupPage() {
-        var body = Page();
-        var head = new DockPanel { LastChildFill = true };
-        var all = Btn(T("warmAll"),delegate { WarmAll(false); },"Primary","\uE945");
-        all.IsEnabled = (demo || Precompile.Available) && !working && (prefs.library.Any(x => x.shaders != "ready" && x != warmGame && !warmQueue.Contains(x))
-            || (CompleteChosen && prefs.library.Any(x => x != warmGame && (CompleteDue(x) || (x.shaders == "ready" && !x.fullWanted)))));
-        WhilePlaying(all);
-        all.VerticalAlignment = VerticalAlignment.Top; all.Margin = new Thickness(24,0,0,0);
-        DockPanel.SetDock(all,Dock.Right); head.Children.Add(all);
-        var titles = new StackPanel(); head.Children.Add(titles);
-        string essentialTime = EssentialTime(), completeTime = FirstPrepTime();
-        PageTitle(titles,T("warmup"),essentialTime != null ? T("warmupIntro",essentialTime) : T("warmupIntroPlain"));
-        titles.Children.RemoveAt(titles.Children.Count - 1);
-        body.Children.Add(head);
-        var level = (FrameworkElement)LevelChoice();
-        level.ToolTip = completeTime != null ? T("warmupScope",completeTime) : T("warmupScopePlain");
-        var controls = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,24,0,0) };
-        Func<string,FrameworkElement,FrameworkElement> labelled = (caption,control) => {
-            var pair = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,0,32,8), VerticalAlignment = VerticalAlignment.Center };
-            var words = Text(caption,13,P("Muted"),500); words.TextWrapping = TextWrapping.NoWrap; words.Margin = new Thickness(0,0,12,0); words.VerticalAlignment = VerticalAlignment.Center;
-            pair.Children.Add(words); control.VerticalAlignment = VerticalAlignment.Center; pair.Children.Add(control);
-            return pair;
-        };
-        controls.Children.Add(labelled(T("prepLevel"),level));
-        controls.Children.Add(labelled(T("warmMode"),(FrameworkElement)WarmModeChoice()));
-        if (Sections().Contains("storage")) {
-            var link = Btn(T("warmModeLink"),delegate { section = "storage"; Go("settings"); },"Ghost");
-            var linkWords = new TextBlock { Text = T("warmModeLink"), VerticalAlignment = VerticalAlignment.Center }; Kit.SetCenterText(linkWords,true);
-            link.Content = linkWords; AutomationProperties.SetName(link,T("warmModeLink"));
-            link.MinHeight = Tokens.Number("control.buttonSmall"); link.Margin = new Thickness(-12,0,0,8); link.VerticalAlignment = VerticalAlignment.Center;
-            controls.Children.Add(link);
-        }
-        body.Children.Add(controls);
-        var notices = new StackPanel { Margin = new Thickness(0,16,0,0) };
-        foreach (string words in PrepUpdateLines()) notices.Children.Add(Callout(words));
-        body.Children.Add(notices);
-        body.Children.Add(new Border { Height = 8 });
-
-        if (!demo && !Precompile.Available) {
-            var note = Card(body,T("warmupUnavailableTitle"),T("warmupUnavailable"));
-            note.Children.Clear();
-        }
-        if (prefs.library.Count == 0) {
-            var empty = Card(body,T("emptyTitle"),T("emptyHint"));
-            Add(Actions(empty,4),Btn(T("chooseFolder"),AddGamesDialog,"Primary","\uE8B7"));
-            return KeptScroll(body,"warmup");
-        }
-        var card = Card(body,T("games"),null);
-        var rows = new Columns { MinColumn = 780, Gap = 36 };
-        card.Children.Add(rows);
-        var order = prefs.library.OrderBy(g => g == warmGame ? 0 : warmQueue.Contains(g) ? 1 + warmQueue.IndexOf(g) : 1000)
-            .ThenBy(g => g.shaders == "ready" ? 1 : 0).ThenByDescending(g => g.lastPlayed).ThenBy(g => g.Title,StringComparer.Create(locale.Culture,true));
-        foreach (var g in order) WarmLine(rows,g);
-        return KeptScroll(body,"warmup");
-    }
-    string CountedState(GameEntry g) { return g == warmGame && !warmFull && g.shaders == "ready" ? "needed" : g.PartlyPrepared ? "partial" : g.shaders; }
-    void WarmLine(Panel rows,GameEntry g) {
-        bool active = g == warmGame, queued = warmQueue.Contains(g);
-        var line = new Border { BorderBrush = P("Edge"), BorderThickness = new Thickness(0,0,0,1), Tag = active || prefs.library.Count == 1 ? null : Columns.Card };
-        var grid = new Grid { Margin = new Thickness(0,14,0,14) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var thumb = new Grid { Width = 120, Height = 68, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        var cover = CoverHost(g,"thumb"); thumb.Children.Add(cover); thumb.ClipToBounds = true;
-        thumb.Children.Add(new Border { CornerRadius = Theme.Round("thumb"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1) });
-        grid.Children.Add(thumb);
-        var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(info,1);
-        { var named = Heading(g.Title,CardTitleSize,P("Ink")); named.TextWrapping = TextWrapping.NoWrap; named.TextTrimming = TextTrimming.CharacterEllipsis; info.Children.Add(named); }
-        var state = new DockPanel { Margin = new Thickness(0,6,0,0) };
-        var words = Text("",13,P("Muted"),500); words.Margin = new Thickness(7,0,0,0); words.VerticalAlignment = VerticalAlignment.Top;
-        FrameworkElement mark;
-        Run step = null;
-        if (active) {
-            mark = Dot(P("AccentLine")); Motion.Pulse(mark);
-            step = new Run(WarmActivity(g)) { Foreground = P("AccentLine"), FontWeight = FontWeight.FromOpenTypeWeight(600) };
-            words.Inlines.Add(step);
-            if (g == warmThenPlay) words.Inlines.Add(new Run("  ·  " + T("thenPlay")));
-        } else if (queued) {
-            double size = Tokens.Number("shape.dot.size");
-            mark = new Border { CornerRadius = Theme.RoundFit("dot",size,size), Width = size, Height = size, BorderBrush = P("Faint"), BorderThickness = new Thickness(Tokens.Number("shape.edgeWidth")), VerticalAlignment = VerticalAlignment.Center };
-            words.Text = T("queued");
-        } else {
-            mark = Dot(ShaderBrush(g));
-            string detail = Outstanding(g);
-            detail = ShaderLabel(g) + (detail != null ? "  ·  " + detail : g.pipelines > 0 ? "  ·  " + T("pipelineCount",Grouped(g.pipelines)) : "");
-            string left = LeftByPrep(g);
-            if (left != null) detail += "  ·  " + left;
-            string complete = CompleteLine(g);
-            if (complete != null) detail += "  ·  " + complete;
-            else { string found = Discovered(g); if (found != null) detail += "  ·  " + found; }
-            words.Text = detail;
-            bool fullDue = CompleteDue(g);
-            if ((g.shaders != "ready" || fullDue) && WarmRetry.Blocked(g,fullDue,Product.Version)) {
-                words.Text += Environment.NewLine + T("warmRetryHeld");
-                words.TextWrapping = TextWrapping.Wrap;
-            }
-        }
-        var markLine = new Grid { Height = Math.Ceiling(TextFace.LineSpacing * 12.5), VerticalAlignment = VerticalAlignment.Top };
-        markLine.Children.Add(mark);
-        DockPanel.SetDock(markLine,Dock.Left); state.Children.Add(markLine); state.Children.Add(words);
-        info.Children.Add(state);
-        Exception copy = active || queued ? null : CopyIssue(g);
-        if (copy != null) {
-            var why = Text(locale.Error(copy),13,P("Amber"));
-            why.Margin = new Thickness(0,6,0,0); why.TextWrapping = TextWrapping.Wrap; info.Children.Add(why);
-        }
-        string first = active || queued || g.shaders == "ready" || copy != null ? null : FirstStateOf(g);
-        if (first == "beforeGame" || first == "launchOnce") {
-            var why = Text(T(first == "beforeGame" ? "prepBeforeFirst" : "prepLaunchOnce"),13,first == "launchOnce" ? P("Amber") : P("Faint"));
-            why.Margin = new Thickness(0,6,0,0); why.TextWrapping = TextWrapping.Wrap; info.Children.Add(why);
-        }
-        if (active) {
-            ScaleTransform fill;
-            info.Children.Add(Progress(WarmFraction(),out fill,4,new Thickness(0,12,0,8)));
-            var numbers = new DockPanel();
-            var eta = Text(WarmEta(),13,P("Muted")); eta.TextAlignment = TextAlignment.Right; eta.VerticalAlignment = VerticalAlignment.Top;
-            eta.Margin = new Thickness(16,0,0,0); DockPanel.SetDock(eta,Dock.Right); numbers.Children.Add(eta);
-            var percent = new Run(WarmPercent()) { FontSize = 13, Foreground = P("AccentLine"), FontWeight = FontWeight.FromOpenTypeWeight(700) };
-            var said = Text("",13,P("Muted")); said.VerticalAlignment = VerticalAlignment.Center;
-            said.Inlines.Add(percent);
-            var left = new StackPanel { Orientation = Orientation.Horizontal };
-            left.Children.Add(said);
-            var toggle = Btn(T("details"),delegate { warmDetails = !warmDetails; RefreshWarm(); },"Ghost",warmDetails ? "\uE70E" : "\uE70D");
-            toggle.MinHeight = 26; toggle.Padding = new Thickness(8,0,8,0); toggle.FontSize = 13; toggle.Margin = new Thickness(10,-4,0,-4);
-            AutomationProperties.SetHelpText(toggle,T("warmDetailsHint"));
-            left.Children.Add(toggle);
-            numbers.Children.Add(left);
-            info.Children.Add(numbers);
-            var count = new Run(WarmCount());
-            var threads = new Run(WarmThreads());
-            var more = Text("",13,P("Faint")); more.Margin = new Thickness(0,6,0,0); more.TextWrapping = TextWrapping.Wrap;
-            if (WarmSnapshot.Live && !warmChecking) {
-                var totals = Text("",13,P("Muted"));
-                totals.TextWrapping = TextWrapping.Wrap;
-                totals.Inlines.Add(count);
-                info.Children.Add(totals);
-            } else more.Inlines.Add(count);
-            more.Inlines.Add(threads);
-            string found = warmChecking || warmReading ? null : Discovered(g);
-            if (found != null) more.Inlines.Add(new Run("  ·  " + found));
-            more.Visibility = warmDetails ? Visibility.Visible : Visibility.Collapsed;
-            info.Children.Add(more);
-            warmRow = new WarmRow { Step = step, Fill = fill, Percent = percent, Count = count, Threads = threads, Eta = eta };
-        }
-        grid.Children.Add(info);
-        var action = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(24,0,0,0) };
-        Grid.SetColumn(action,2);
-        if (active && g == warmThenPlay) {
-            Button skip;
-            var ways = new StackPanel();
-            ways.Children.Add(ThenPlayButtons(g,0,"Button","Ghost",out skip));
-            ways.Children.Add(SkipCost(false));
-            action.Children.Add(ways);
-            warmRow.Skip = skip;
-        } else if (active) {
-            var skip = Btn(T("pause"),delegate { PauseShaders(g); },"Button","\uE769");
-            skip.IsEnabled = !warmSkip;
-            AutomationProperties.SetHelpText(skip,T("pauseHint"));
-            skip.ToolTip = T("pauseHint");
-            if (warmFull) {
-                var play = Btn(T("play"),delegate { Launch(g); },"Primary","\uE768");
-                play.IsEnabled = !warmSkip;
-                play.Margin = new Thickness(0,0,8,0);
-                action.Children.Add(play);
-                warmRow.Play = play;
-            }
-            action.Children.Add(skip);
-            warmRow.Skip = skip;
-            bool labelled = TrayLabel;
-            var away = Btn(labelled ? T("warmTrayAction") : "",delegate { TrayStart(); Hide(); },"Button",TrayGlyph);
-            away.Padding = new Thickness(12,0,12,0);
-            away.ToolTip = T("warmToTrayTip");
-            AutomationProperties.SetName(away,T("warmToTray"));
-            AutomationProperties.SetHelpText(away,T("warmToTrayTip"));
-            if (labelled) {
-                var buttons = action;
-                action = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = buttons.Margin };
-                Grid.SetColumn(action,2);
-                buttons.Margin = new Thickness(0);
-                action.Children.Add(buttons);
-                away.Margin = new Thickness(0,6,0,0);
-            } else away.Margin = new Thickness(8,0,0,0);
-            action.Children.Add(away);
-        } else if (queued) {
-            var cancel = Btn(T("cancel"),delegate { CancelShaders(g); },"Ghost","\uE711");
-            cancel.Padding = new Thickness(16,0,16,0);
-            action.Children.Add(cancel);
-        } else {
-            bool paused = g.prepPaused && (g.shaders != "ready" || CompleteDue(g));
-            string label = paused ? "resume" : g.shaders == "ready" ? "warmAgain" : g.shaders == "needed" && g.prepared > 0 ? "resume" : "warmUp";
-            var warm = Btn(T(label),delegate { if (paused) ResumeShaders(g); else StartWarmup(g); },"Button",label == "resume" ? "\uE768" : "\uE945");
-            warm.Padding = new Thickness(16,0,16,0);
-            warm.IsEnabled = (demo || Precompile.Available) && !working && FirstStateOf(g) != "launchOnce";
-            if (CompleteDue(g) && WarmRetry.Blocked(g,true,Product.Version)) {
-                label = "resume";
-                warm = Btn(T(label),delegate { ResumeShaders(g); },"Button",GlyphOf(0xE768));
-                warm.IsEnabled = (demo || Precompile.Available) && !working;
-            } else if (g.WorldSincePrep) {
-                warm = Btn(T("warmAgain"),delegate { StartWarmup(g); },"Primary","\uE945");
-                warm.Padding = new Thickness(16,0,16,0); warm.ToolTip = T("prepWorldReached",Grouped(g.prepMissing));
-                AutomationProperties.SetHelpText(warm,T("prepWorldReached",Grouped(g.prepMissing)));
-                warm.IsEnabled = (demo || Precompile.Available) && !working;
-            }
-            else if (g.shaders == "ready" && g.fullLeft > 0 && !g.fullWanted) {
-                warm = Btn(T("prepareComplete"),delegate { StartComplete(g); },"Button",GlyphOf(0xE945));
-                warm.Padding = new Thickness(16,0,16,0); warm.ToolTip = T("prepareCompleteHint");
-                AutomationProperties.SetHelpText(warm,T("prepareCompleteHint"));
-                warm.IsEnabled = (demo || Precompile.Available) && !working;
-            }
-            WhilePlaying(warm);
-            AutomationProperties.SetName(warm,T(label) + " " + g.Title);
-            if (copy != null) warm = CopyChoice(g);
-            action.Children.Add(warm);
-        }
-        grid.Children.Add(action);
-        line.Child = grid; rows.Children.Add(line);
     }
 
     string FirstStateOf(GameEntry g) {
         if (demo) return g.shaders == "never" ? "beforeGame" : "recorded";
         return Precompile.FirstState(Precompile.HasRecipes(prefs.ActiveCache,g.console),Precompile.ManifestIn(Engine.Folder,g.console) != null,g.manifestRefused);
-    }
-    internal static void WarmStepsChecks(string home) {
-        UiContext();
-        bool still = Motion.Still; Motion.Still = true;
-        try {
-            Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("warmSteps: " + what); };
-            double last = 0;
-            Action<double,string> step = (f,what) => { need(f >= last - 1e-9 && f >= 0 && f <= 1,what + ": " + f + " after " + last); last = f; };
-            foreach (int read in new[]{0,10000,30000,59000,60000,90000}) step(WarmFraction(true,true,read,false,0,0),"reading " + read);
-            need(last < ReadShare,"the reading's part full before it ends");
-            step(WarmFraction(false,true,0,true,0,0),"counting");
-            foreach (int done in new[]{0,1,500,3000,6977}) step(WarmFraction(false,true,0,false,done,6977),"compiling " + done);
-            need(Math.Abs(last - 1) < 1e-9,"the end not full: " + last);
-            need(WarmFraction(false,false,0,false,0,6977) == 0 && WarmFraction(false,false,0,false,6977,6977) == 1,"a run without reading: the compiling alone");
-            var p = new Preferences { onboarded = true, language = "en" };
-            var shell = new Shell(home,p,true);
-            Demo.Fill(p);
-            var g = p.library[0];
-            shell.warmGame = g; shell.warmHadRead = true; shell.warmReading = true; shell.warmRead = 26000; shell.warmChecking = false;
-            shell.warmBegan = shell.warmStart = Demo.Clock.AddSeconds(-12);
-            need(shell.WarmStep() == shell.T("warmStep",1,2,shell.T("readingShaders")),"reading: " + shell.WarmStep());
-            need(shell.WarmEta().Contains(shell.T("elapsed",shell.Duration(12))),"reading: " + shell.WarmEta());
-            double reading = shell.WarmFraction();
-            shell.warmReading = false; shell.warmBegan = Demo.Clock.AddSeconds(-16); shell.warmStart = Demo.Clock.AddSeconds(-4);
-            shell.warmValue = new WarmupProgress { Done = 10, Total = 6977 };
-            need(shell.WarmStep() == shell.T("warmStep",2,2,shell.T("warmCompiling")),"compiling: " + shell.WarmStep());
-            need(shell.WarmEta().Contains(shell.T("elapsed",shell.Duration(16))),"compiling: the time from the run's start, not the step's: " + shell.WarmEta());
-            need(shell.WarmFraction() >= reading,"the bar went back when the compiling began");
-            need(shell.WarmPercent() == shell.WarmFraction().ToString("P0",shell.locale.Culture),"the percent is not the bar's: " + shell.WarmPercent());
-            Func<List<Border>> lines = () => {
-                var size = new Size(1440,900);
-                shell.page = "warmup"; shell.view = size; shell.Draw();
-                for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
-                var columns = Below<Columns>(shell.root).FirstOrDefault();
-                return columns == null ? new List<Border>() : columns.Children.OfType<Border>().ToList();
-            };
-            var all = lines();
-            need(all.Count == p.library.Count && all[0].Tag == null && all.Skip(1).All(x => (x.Tag as string) == Columns.Card),"the line at work not across the card, or the others not in the columns");
-            shell.warmGame = null; p.library.RemoveRange(1,p.library.Count - 1);
-            all = lines();
-            need(all.Count == 1 && all[0].Tag == null,"a library of one: its line not across the card");
-        } finally { Motion.Still = still; }
-        Console.WriteLine("warmSteps: one bar for reading and compiling, never back; the steps named; the time from the run's start; the line at work and a lone line across the card");
-    }
-
-    bool PlayGate(GameEntry g) {
-        if (!g.preload || !Product.PreloadAllowed || !(demo || Precompile.Available)) {
-            PlayLog(g,"starts without the preparation's gate: " + (!g.preload ? "its shader preload is off"
-                : !Product.PreloadAllowed ? "the preparation is off (COROQ_PIPELINE_PRECOMPILE=0)" : "the engine's precompile unavailable"));
-            return false;
-        }
-        if (g.shaders == "ready") { PlayLog(g,"Essential ready, starts"); return false; }
-        if (FirstStateOf(g) == "launchOnce") { PlayLog(g,"nothing to prepare before a first launch, starts"); return false; }
-        if (warmThenPlay == g && warmGame == g) { OpenShaders(g); return true; }
-        PlayLog(g,"Essential not ready, the gate shown");
-        ShowGate(g);
-        return true;
-    }
-    void GateChoice(GameEntry g,string choice) { PlayLog(g,"the gate: " + choice); }
-    void ShowGate(GameEntry g) {
-        var shade = new Grid { Background = P("Shade") };
-        var card = new Grid { Width = 500, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var face = DialogFace(card,new Thickness(28,26,28,24));
-        var stack = new StackPanel();
-        var badge = new Border { CornerRadius = Theme.Round("icon"), Width = 44, Height = 44, Background = P("AmberSoft"), HorizontalAlignment = HorizontalAlignment.Left,
-            Child = Glyph("\uE945",18,P("Amber")) };
-        ((TextBlock)badge.Child).HorizontalAlignment = HorizontalAlignment.Center;
-        stack.Children.Add(badge);
-        var title = Heading(T("gateTitle",g.Title),SectionTitleSize,P("Ink")); title.Margin = new Thickness(0,16,0,8); stack.Children.Add(title);
-        string work = Outstanding(g) ?? T("warmupNeeded");
-        var what = Text(work,14,P("AccentLine"),600); what.Margin = new Thickness(0,0,0,8); stack.Children.Add(what);
-        stack.Children.Add(Text(T("gateBody"),14,P("Muted")));
-        var actions = new WrapPanel { Margin = new Thickness(0,22,0,0) };
-        Action close = delegate { overlay.Children.Remove(shade); };
-        var prepare = Btn(T("prepareThenPlay"),delegate {
-            GateChoice(g,"prepare, then play");
-            close(); PrepareThenPlay(g);
-        },"Primary","\uE945");
-        var now = Btn(T("playNow"),delegate { GateChoice(g,"play now"); close(); Launch(g,true); },"Button","\uE768");
-        var cancel = Btn(T("cancel"),delegate { GateChoice(g,"cancelled"); close(); },"Ghost");
-        foreach (var b in new[]{prepare,now,cancel}) { b.Margin = new Thickness(0,0,10,0); b.MinHeight = 40; actions.Children.Add(b); }
-        stack.Children.Add(actions);
-        card.Children.Add(face); FitDialog(card,face,stack,actions);
-        shade.Children.Add(card);
-        shade.MouseDown += (s,e) => { if (e.OriginalSource == shade) close(); };
-        overlay.Children.Add(shade);
-        Motion.Enter(card,14);
-        prepare.Focus();
     }
 }
 

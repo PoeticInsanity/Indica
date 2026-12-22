@@ -59,31 +59,6 @@ internal sealed partial class Shell {
         if (shell.locale.Code != p.language) throw new InvalidOperationException("the window check runs in " + shell.locale.Code + ", not " + p.language);
         return shell;
     }
-    internal static void WarmWideChecks(string home) {
-        UiContext();
-        Motion.Still = true;
-        var problems = new List<string>();
-        var sizes = new[]{ new Size(1280,800), new Size(1440,900), new Size(1600,1000), WideSize, new Size(2560,1392) };
-        int lines = 0;
-        foreach (string lang in Locale.Codes)
-            foreach (var size in sizes) {
-                var p = new Preferences { onboarded = true, language = lang };
-                var shell = new Shell(home,p,true);
-                Demo.Fill(p);
-                shell.current = p.library[0];
-                shell.WarmWideDemo();
-                shell.page = "warmup"; shell.view = size; shell.Draw();
-                for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
-                string where = lang + " " + size.Width + "x" + size.Height;
-                int found = 0;
-                foreach (var columns in Below<Columns>(shell.root))
-                    foreach (var line in columns.Children.OfType<Border>()) { found++; problems.AddRange(Overflows(line).Select(x => where + ": " + x)); }
-                if (found == 0) problems.Add(where + ": no game line laid out");
-                lines += found;
-            }
-        if (problems.Count > 0) throw new InvalidOperationException("warmWide: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(12)));
-        Console.WriteLine("warmWide: " + lines + " game lines whole at " + sizes.Length + " window sizes (1920 x 1032 maximized among them) in " + Locale.Codes.Length + " languages");
-    }
     internal static void DialogFitChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -465,12 +440,11 @@ internal sealed partial class Shell {
             need(started.Count == 1 && started[0] == g && shell.bgWarm == g && shell.warmGame == g,"its preparation started in the background");
             need(shell.outdatedPrepare != null,"the game with preload off: the notice and its button, as before");
             string tone;
-            need(shell.RailNote(g,out tone) == shell.T("railPreparing",shell.WarmPercent()) && tone == "Accent","the rail shows it");
+            need(shell.RailNote(g,out tone) != null && tone == "Accent","the rail shows it");
             shell.PrepareThenPlay(g);
-            need(shell.warmThenPlay == g && shell.page == "warmup" && !shell.warmSkip,"Prepare, then play on its game joins it");
-            string reason;
-            need(shell.PlayStateOf(g,out reason) == PlayState.Preparing,"joined: its Play says it prepares");
-            need(shell.PlayStateOf(h,out reason) != PlayState.Preparing,"another game is not held by it: " + reason);
+            need(shell.warmThenPlay == g && shell.page == "details" && shell.current == g && !shell.warmSkip,"Prepare, then play on its game joins it");
+            need(shell.FaceOf(g).Look == PlayLook.Work,"joined: its Play says it prepares");
+            need(shell.FaceOf(h).Look != PlayLook.Work,"another game is not held by it");
             shell.Launch(h);
             need(shell.launchAfterWarm == h && shell.warmSkip,"Play on another game: the preparation pauses for it");
             shell.warmGame = null; shell.bgWarm = null; shell.launchAfterWarm = null; shell.warmSkip = false;
@@ -526,7 +500,7 @@ internal sealed partial class Shell {
             need(shell.outdatedLine == line,"one line: the driver, what runs, what waits (" + shell.outdatedLine + ")");
             need(shell.outdatedPrepare != null && shell.outdatedFollow != null,"its two buttons");
             shell.outdatedFollow.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            need(shell.page == "warmup","See progress opens the Warm-up page (" + shell.page + ")");
+            need(shell.page == "details" && shell.current == g && shell.detailsTab == "overview","See progress opens the game's shaders (" + shell.page + ")");
             foreach (var x in new[]{ g, h }) { x.shaders = "ready"; x.autoPrepare = false; x.preload = true; }
             shell.ReportOutdated(new List<GameEntry>(),false,new List<GameEntry>{ g, h });
             need(shell.outdatedTitle == shell.T("engineUpdatedTitle") && shell.outdatedLine == shell.T("shadersStaleEngine") + " " + shell.T("shadersAgainAuto",2),"a new engine: said too");
@@ -550,47 +524,18 @@ internal sealed partial class Shell {
         var shell = new Shell(home,p,false);
         var g = shell.AddGame(Path.Combine(title,"title.exe"));
         g.shaders = "ready"; g.pipelines = 1000; g.prepared = 1000;
-        System.Windows.FrameworkElement page = null;
-        Func<string,bool,int> said = (words,onPlay) => {
-            int n = 0;
-            var todo = new Stack<Tuple<object,bool>>(); todo.Push(Tuple.Create((object)page,false));
-            while (todo.Count > 0) {
-                var at = todo.Pop(); object o = at.Item1; bool play = at.Item2;
-                var b = o as System.Windows.Controls.Button;
-                if (b != null && b.Style == shell.S("PlayStyle")) play = true;
-                var t = o as System.Windows.Controls.TextBlock;
-                if (t != null && t.Text.Contains(words) && (!onPlay || play)) n++;
-                var d = o as System.Windows.DependencyObject;
-                if (d != null) foreach (object c in System.Windows.LogicalTreeHelper.GetChildren(d)) todo.Push(Tuple.Create(c,play));
-            }
-            return n;
-        };
         string console = shell.ConsoleName(g.console ?? p.console);
-        Action<string,string,int> state = (shaders,words,where) => {
-            g.shaders = shaders; page = shell.LibraryPage();
-            need(said(words,false) == where,(shaders ?? "never") + ": «" + words + "» said " + said(words,false) + " times on the page, not " + where);
-            need(said(words,true) == 0,(shaders ?? "never") + ": «" + words + "» on Play's line");
-            string reason;
-            if (shell.PlayStateOf(g,out reason) == PlayState.Ready) need(said(console,true) >= 1,(shaders ?? "never") + ": Play's line does not say the console");
+        Action<string,int,string> state = (shaders,prepared,words) => {
+            g.shaders = shaders; g.prepared = prepared;
+            var texts = LogicalTexts(shell.OverviewTab(g)).Where(t => t != null).ToList();
+            var face = shell.FaceOf(g);
+            need(texts.Contains(shell.T("shaderPane")) == (shaders != "ready"),(shaders ?? "never") + ": the shaders' pane only while something is left to do");
+            need(face.Sub.Contains(words) && texts.Count(t => t == face.Sub) == 0,(shaders ?? "never") + ": Play says «" + face.Sub + "», not «" + words + "», or the page says it twice");
         };
-        state("ready",shell.T("shadersReady"),0);
-        g.prepared = 0;
-        state("needed",shell.T("warmupNeeded"),1);
-        state(null,shell.T("neverWarmed"),1);
-        System.Windows.Controls.Button label = null;
-        var look = new Stack<object>(); look.Push(page);
-        while (look.Count > 0 && label == null) {
-            object o = look.Pop();
-            var b = o as System.Windows.Controls.Button;
-            if (b != null && (System.Windows.Automation.AutomationProperties.GetName(b) ?? "").StartsWith(shell.T("neverWarmed") + ",",StringComparison.Ordinal)) { label = b; break; }
-            var d = o as System.Windows.DependencyObject;
-            if (d != null) foreach (object c in System.Windows.LogicalTreeHelper.GetChildren(d)) look.Push(c);
-        }
-        need(label != null,"the shaders card's state is not a button");
-        shell.page = "library";
-        label.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-        need(shell.page == "warmup","the shaders card's state does not open Warm-up (" + shell.page + ")");
-        Console.WriteLine("readyOnce: the shaders' state said once on the library (its card), and only when something is left to do (Play's line: the console); the state opens Warm-up");
+        state("ready",1000,console);
+        state("needed",0,shell.T("warmupNeeded"));
+        state(null,0,shell.T("neverWarmed"));
+        Console.WriteLine("readyOnce: the shaders' state said on Play, their pane only when something is left to do, Play's line says the console once they are ready");
     }
     internal static void NewsChannelChecks(string home) {
         UiContext();
@@ -651,18 +596,16 @@ internal sealed partial class Shell {
             string line = shell.CompleteLine(g);
             need(line != null && line.Contains(shell.Grouped(96602)),"Complete's line: " + line);
             need(shell.CompleteLine(h) == null,"nothing left: no Complete line");
-            need(!shell.T("warmupIntro","x").Contains("15 to 25") && shell.T("warmupIntro","x").Contains("x") && shell.T("warmupScope","y").Contains("y"),"the page's lines take the estimates");
             h.autoPrepare = true; h.shaders = "needed";
             need(shell.ResumeBackground() && started.Count == 1 && started[0] == h && !shell.warmFull,"Essential still to do goes first (" + started.Count + ")");
             shell.PrepareThenPlay(h);
-            need(shell.warmThenPlay == h && shell.page == "warmup" && !shell.warmSkip,"Prepare, then play joins a background Essential");
+            need(shell.warmThenPlay == h && shell.page == "details" && shell.current == h && !shell.warmSkip,"Prepare, then play joins a background Essential");
             shell.CancelShaders(h);
             need(shell.warmThenPlay == null && shell.warmSkip && !h.prepPaused,"Cancel: the run stops, the game does not start, nothing is paused");
             shell.warmGame = null; shell.bgWarm = null; shell.warmSkip = false; h.autoPrepare = false; h.shaders = "ready"; started.Clear();
             need(shell.ResumeBackground() && started.Count == 1 && started[0] == g && shell.warmFull,"Complete goes in the background");
             shell.page = "details";
-            string reason;
-            need(shell.PlayStateOf(g,out reason) != PlayState.Preparing,"a background Complete leaves Play open");
+            need(shell.FaceOf(g).Look != PlayLook.Work,"a background Complete leaves Play open");
             shell.Launch(g);
             need(shell.launchAfterWarm == g && !shell.launchAfterWarmNow && shell.warmSkip && shell.warmThenPlay == null,"Play does not wait for a background Complete, which gives way");
             shell.launchAfterWarm = null; shell.warmSkip = false;
@@ -728,12 +671,10 @@ internal sealed partial class Shell {
             need(!shell.ResumeBackground() && started.Count == 0,"preload off: no Essential by itself");
             p.preload = true;
             need(shell.ResumeBackground() && started.Count == 1 && started[0] == h && !shell.warmFull,"preload on: the Essential first");
-            need(shell.LevelWord(h) == shell.T("levelEssentialThen") && shell.LevelWord(null) == shell.T("levelEssential"),"the row: Essential, then Complete");
             reset();
             h.shaders = "ready"; h.autoPrepare = false; h.fullWanted = false; h.fullChecked = false; h.fullLeft = 0;
             shell.WarmAll(false);
             need(h.fullWanted && started.Count == 1 && started[0] == h && shell.warmFull,"Warm up all: the rest of every game (" + started.Count + ")");
-            foreach (string code in Locale.Codes) need(new Locale(code).T("levelEssentialThen").Length > 0,"the words in " + code);
         } finally { BackgroundProbe = null; EngineRunningProbe = null; }
         Console.WriteLine("completeRuns: Complete starts the complete preparation, a game prepared earlier counted first, the preload off or a pause no obstacle, Warm up all asks every game's rest");
     }
@@ -1098,7 +1039,7 @@ internal sealed partial class Shell {
             }
         };
         Func<string> why = () => shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.GetType().Name + ": " + shell.lastPageFailure.Message;
-        foreach (string page in new[]{ "library", "warmup", "news", "settings", "details:overview", "details:settings", "details:mods" }) {
+        foreach (string page in new[]{ "library", "news", "settings", "details:overview", "details:settings", "details:mods" }) {
             shell.lastPageFailure = null;
             shell.page = page.Split(':')[0]; shell.current = g;
             if (page.StartsWith("details:")) shell.detailsTab = page.Substring(8);
@@ -1129,12 +1070,12 @@ internal sealed partial class Shell {
                     "the section's cards kept, its error said");
                 need(File.ReadAllText(log).Contains("Page failed (settings section general): InvalidOperationException"),"the section's failure in launcher.log");
             } finally { FailProbe = null; }
-            FailProbe = name => name == "page:warmup";
+            FailProbe = name => name == "page:news";
             try {
-                shell.lastPageFailure = null; shell.page = "warmup";
+                shell.lastPageFailure = null; shell.page = "news";
                 shell.RenderPage(false);
                 layOut(shell.stage);
-                need(shell.lastPageFailure != null && words(shell.stage).Contains(shell.T("pageFailed")) && File.ReadAllText(log).Contains("Page failed (page warmup)"),"the page's error in its place");
+                need(shell.lastPageFailure != null && words(shell.stage).Contains(shell.T("pageFailed")) && File.ReadAllText(log).Contains("Page failed (page news)"),"the page's error in its place");
             } finally { FailProbe = null; }
             System.Windows.Controls.Button retry = null;
             var walk = new Stack<object>(); walk.Push(shell.stage);
@@ -1300,7 +1241,7 @@ internal sealed partial class Shell {
             say(shell.outdatedPrepare != null,"the notice has its button");
             shell.outdatedPrepare.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             say(asked.Count == 1 && asked[0] == g,"the button starts that game's preparation (" + asked.Count + ")");
-            say(shell.page == "warmup","the button opens the Warm-up page (" + shell.page + ")");
+            say(shell.page == "details" && shell.current == g,"the button opens the game's shaders (" + shell.page + ")");
         } finally { WarmProbe = null; }
         Console.WriteLine("outdatedNotice: same key no notice, adopted key no notice, new key notice and preparation");
     }

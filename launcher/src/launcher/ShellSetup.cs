@@ -240,7 +240,7 @@ internal sealed partial class Shell {
         }
         var later = Btn(T("later"),delegate { Go("library"); });
         var now = Btn(T("prepareNow"),delegate {
-            Go("warmup");
+            OpenShaders(prefs.library.FirstOrDefault());
             foreach (var g in prefs.library.Where(x => x.shaders != "ready").ToList()) StartWarmup(g);
         },"Primary","\uE945");
         now.IsEnabled = prefs.library.Count > 0 && (demo || Precompile.Available);

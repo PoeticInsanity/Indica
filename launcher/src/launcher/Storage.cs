@@ -334,6 +334,7 @@ internal sealed class Preferences {
     public int cardBudget { get; set; }
     public int? streamTuned { get; set; }
     public bool streamPicked { get; set; }
+    public UpdatePlay updatePlay { get; set; }
     internal void TakeStream(int budget) { streamBudget = budget; streamTuned = budget; streamPicked = false; }
     internal void PickStream(int budget) { streamBudget = budget; streamPicked = true; }
     public List<string> scriptHooks { get; set; }

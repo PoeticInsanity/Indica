@@ -16,25 +16,20 @@ internal sealed partial class Shell {
         var p = new Preferences { onboarded = true, language = "en" };
         var shell = new Shell(home,p,true);
         Demo.Fill(p);
-        p.essentialRate = 3; p.prepRate = 50;
-        shell.warmGame = p.library[0];
-        shell.warmStart = shell.warmBegan = Demo.Clock.AddMinutes(-7);
-        shell.warmValue = new WarmupProgress { Done = 1, Total = 10000, EtaMs = 1000 };
+        var g = p.library[0];
+        g.shaders = "needed"; g.pipelines = 10000; g.prepared = 0;
+        shell.warmGame = g;
+        shell.warmStart = Demo.Clock.AddMinutes(-7);
+        shell.warmValue = new WarmupProgress { Done = 1, Total = 10000 };
         shell.warmClock.Add(120,1);
-        shell.Go("warmup");
-        need(shell.WarmEta() == shell.T("elapsed","00:07:00"),"unreliable estimate");
-        need(shell.LevelNotes().All(x => x == null),"prior rates displayed during compilation");
-        need(shell.WarmCount().Contains(shell.T("warmIdle","00:05:00")),"silent interval");
-        var label = shell.warmRow.Count.Parent as FrameworkElement;
-        need(label != null && label.Visibility == Visibility.Visible && !shell.warmDetails,"counter hidden");
+        var silent = shell.ShadersOf(g);
+        need(silent.Phase == ShaderPhase.Stalled && silent.Still == 300 && silent.Main == ShaderAct.Retry,"silent interval: " + silent.Phase + ", " + silent.Still);
+        need(shell.PaneMade(silent) == shell.T("shaderPaneStill",shell.Lasted(300)) && shell.PaneTime(silent).Length == 0,"no time left while nothing moves");
         shell.warmHadRead = true;
-        shell.ShowWarmProgress(new WarmupProgress { Done = 5000, Total = 10000, EtaMs = 2000 });
-        need(shell.WarmFraction() == 0.5 && shell.WarmCount() == shell.T("pipelines",shell.Grouped(5000),shell.Grouped(10000)),
-            "counter did not resume");
-        need(shell.WarmEta() == shell.T("elapsed","00:07:00"),"unstable rate shown");
-        Environment.SetEnvironmentVariable("COROQ_WARMUP_PROGRESS","0");
-        try { need(shell.WarmEta().Contains(shell.T("timeLeft",shell.Duration(2))),"legacy estimate"); }
-        finally { Environment.SetEnvironmentVariable("COROQ_WARMUP_PROGRESS",null); }
+        shell.ShowWarmProgress(new WarmupProgress { Done = 5000, Total = 10000 });
+        var moves = shell.ShadersOf(g);
+        need(moves.Phase == ShaderPhase.Preparing && moves.Percent == 0.5 && moves.Pass == 2 && moves.Passes == 2
+            && shell.PaneMade(moves) == shell.T("shaderPanePart",shell.Grouped(5000),shell.Grouped(10000)),"counter did not resume");
 
         int calls = 0, latest = 0;
         var feed = new WarmFeed<int>(n => { calls++; latest = n; });

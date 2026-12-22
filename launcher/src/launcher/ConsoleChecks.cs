@@ -37,7 +37,7 @@ internal sealed partial class Shell {
                 }
                 return found;
             };
-            Func<List<string>> play = () => texts(shell.PlayButton(g,true));
+            Func<List<string>> play = () => { var face = shell.FaceOf(g); return new List<string> { face.Label, face.Sub, face.Status }; };
             Func<List<string>> options = () => { var column = new StackPanel(); shell.GameOptions(column,g); return texts(column); };
             string s = shell.T("seriesS"), x = shell.T("seriesX"), nextX = shell.T("consoleNextLaunch",x), nextS = shell.T("consoleNextLaunch",s);
             shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-s";

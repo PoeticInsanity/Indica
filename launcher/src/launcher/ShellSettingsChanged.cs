@@ -52,26 +52,7 @@ internal sealed partial class Shell {
         string key = TitleKey(g) + "|" + String.Join("|",warnings);
         if (warningsClosed.Contains(key)) return null;
         int n = SettingsChanged.Count(s,SettingsChanged.HeldFor(g,s));
-        var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P("AmberSoft"), Padding = new Thickness(16,10,8,10), Margin = new Thickness(0,16,0,0) };
-        var dock = new DockPanel();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var reset = Btn(T("settingsDefaults"),delegate { AskDefaults(g); },"Button",Icons.Of("rotate-ccw"));
-        reset.IsEnabled = DefaultsOffered(g,s,n); reset.Margin = new Thickness(10,0,0,0);
-        buttons.Children.Add(reset);
-        var hide = Btn("",delegate { warningsClosed.Add(key); RenderPage(false); },"IconStyle",GlyphOf(0xE711));
-        hide.ToolTip = T("close"); AutomationProperties.SetName(hide,T("close")); hide.Margin = new Thickness(4,0,0,0);
-        buttons.Children.Add(hide);
-        DockPanel.SetDock(buttons,Dock.Right); dock.Children.Add(buttons);
-        var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        var mark = Glyph(GlyphOf(0xE7BA),15,P("Amber")); mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,2,0,0);
-        DockPanel.SetDock(mark,Dock.Left); line.Children.Add(mark);
-        var words = new StackPanel { Margin = new Thickness(10,0,0,0) };
-        foreach (string warning in warnings) { var t = Text(warning,14,P("Ink"),600); t.TextWrapping = TextWrapping.Wrap; words.Children.Add(t); }
-        line.Children.Add(words);
-        dock.Children.Add(line);
-        strip.Child = dock;
-        AutomationProperties.SetName(strip,String.Join(" ",warnings));
-        return strip;
+        return Warning(String.Join(" ",warnings),DefaultsOffered(g,s,n) ? T("settingsDefaults") : null,delegate { AskDefaults(g); },delegate { warningsClosed.Add(key); RenderPage(false); });
     }
     List<string> SettingsWarnings(GraphicsSettings s) {
         var list = new List<string>();

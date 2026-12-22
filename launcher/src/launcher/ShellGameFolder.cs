@@ -29,14 +29,14 @@ internal sealed partial class Shell {
         if (!GameFolder.Enabled || demo) return;
         bool had = copyIssues.ContainsKey(path);
         if (issue == null) copyIssues.Remove(path); else copyIssues[path] = issue;
-        if (had != (issue != null) && !working && stage != null && (page == "library" || page == "warmup" || page == "details")) RenderPage(false);
+        if (had != (issue != null) && !working && stage != null && (page == "library" || page == "details")) RenderPage(false);
     }
     bool CopyRefused(GameEntry g) {
         var issue = CheckCopy(g);
         if (issue == null) return false;
         warmQueue.Remove(g);
         Toast(T("copyUnrecognized"),g.Title + "\n" + locale.Error(issue),"error",Btn(T("chooseFolder"),AddGamesDialog,"Button",""));
-        if (stage != null && (page == "warmup" || page == "library" || page == "details")) RenderPage(false);
+        if (stage != null && (page == "library" || page == "details")) RenderPage(false);
         return true;
     }
     Button CopyChoice(GameEntry g) {

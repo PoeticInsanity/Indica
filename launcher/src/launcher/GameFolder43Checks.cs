@@ -140,13 +140,11 @@ internal sealed partial class Shell {
                 var shell = ShellIn(home,p);
                 need(shell.CheckCopy(g) == null && shell.CheckCopy(moved) is Problem && ((Problem)shell.CheckCopy(moved)).Message == "copyMoved",code + ": the copies looked at");
                 need(shell.ShaderLabel(moved) == shell.T("copyUnrecognized") && shell.ShaderLabel(g) == shell.T("neverWarmed"),code + ": the states' words");
-                shell.page = "warmup"; shell.RenderPage(false);
-                var texts = LogicalTexts(shell.stage).Where(t => t != null).ToList();
-                need(texts.Any(t => t.StartsWith(shell.T("copyUnrecognized"),StringComparison.Ordinal)) && texts.Contains(shell.T("copyMoved")),
-                    code + ": the moved copy's row says so and why: " + String.Join(" | ",texts.Take(30)));
-                var buttons = LogicalAll<Button>(shell.stage).Select(b => AutomationProperties.GetName(b)).ToList();
-                need(buttons.Contains(shell.T("chooseFolder") + " " + moved.Title) && !buttons.Contains(shell.T("warmUp") + " " + moved.Title)
-                    && buttons.Contains(shell.T("warmUp") + " " + g.Title),code + ": the folder's choice in place of Warm up: " + String.Join(" | ",buttons));
+                shell.current = moved; shell.page = "details"; shell.detailsTab = "overview"; shell.RenderPage(false);
+                var face = shell.FaceOf(moved);
+                need(face.Look == PlayLook.Off && face.Status.Length > 0 && !LogicalTexts(shell.stage).Contains(shell.T("shaderPane")),
+                    code + ": the moved copy's Play is closed and says why, nothing to prepare: " + face.Sub + " | " + face.Status);
+                need(shell.ShadersOf(moved).Phase == ShaderPhase.Unavailable && !shell.ShadersOf(moved).Offers(ShaderAct.Prepare),code + ": no preparation of a moved copy");
                 shell.StartWarmup(moved);
                 var said = LogicalTexts(shell.toastHost).Where(t => t != null).ToList();
                 need(shell.warmGame == null && !shell.warmQueue.Contains(moved) && said.Contains(shell.T("copyUnrecognized"))
@@ -174,9 +172,8 @@ internal sealed partial class Shell {
                 p.library.Add(moved);
                 var shell = ShellIn(home,p);
                 need(shell.CheckCopy(moved) == null && shell.ShaderLabel(moved) == shell.T("neverWarmed"),"off: no state of the copy");
-                shell.page = "warmup"; shell.RenderPage(false);
-                var buttons = LogicalAll<Button>(shell.stage).Select(b => AutomationProperties.GetName(b)).ToList();
-                need(buttons.Contains(shell.T("warmUp") + " " + moved.Title) && !buttons.Contains(shell.T("chooseFolder") + " " + moved.Title),"off: Warm up as in test.42");
+                shell.current = moved; shell.page = "details"; shell.detailsTab = "overview"; shell.RenderPage(false);
+                need(shell.CopyIssue(moved) == null,"off: the copy is not looked at");
             }
         } finally {
             Environment.SetEnvironmentVariable(GameFolder.Switch,was);

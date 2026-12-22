@@ -149,7 +149,7 @@ internal sealed partial class Shell {
                     "<Game><ExecutableList><Executable Name='title.exe' TargetDeviceFamily='Scarlett'/></ExecutableList></Game>");
                 File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");
                 var g = shell.AddGame(Path.Combine(title,"title.exe"));
-                foreach (string page in new[]{ "library","warmup","news","settings","details:overview","details:settings","details:mods" }) {
+                foreach (string page in new[]{ "library","news","settings","details:overview","details:settings","details:mods" }) {
                     shell.page = page.Split(':')[0]; shell.current = g;
                     if (page.StartsWith("details:",StringComparison.Ordinal)) shell.detailsTab = page.Substring(8);
                     shell.RenderPage(false); Pump(() => false,200); pages++;

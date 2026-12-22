@@ -93,32 +93,28 @@ exit 0
             shell.ResumeShaders(g);
         } else shell.ResumeBackground();
         FinishNeed(starts == 1 && shell.warmFull && shell.bgWarm == g,"Complete selected");
-        shell.Go("warmup");
+        shell.Go("details",g);
         shell.RunWarmup(g,true);
         Func<string,bool> logged = stage => FinishLog(profile).Any(s => s.Contains("Complete pass " + stage + " "));
         Action<string> signal = step => File.WriteAllText(Path.Combine(folder,step),"ok");
         if (late) {
             FinishWait(() => shell.warmValue.Done == 999 && logged("tail"),"tail");
-            Environment.SetEnvironmentVariable(WarmSnapshot.Switch,"0");
             shell.UpdateWarm();
-            FinishNeed(shell.warmRow.Percent.Text == 1.0.ToString("P0",shell.locale.Culture)
-                && CompleteDue(g) && releases == 0,"rounded 100% still has work");
-            Environment.SetEnvironmentVariable(WarmSnapshot.Switch,"1");
-            shell.UpdateWarm();
-            FinishNeed(shell.WarmFraction() == 0.99 && shell.warmRow.Step.Text.Contains(shell.T("warmRemainingOne","1")),"last pipeline");
+            var tail = shell.ShadersOf(g);
+            FinishNeed(tail.Percent == ShaderState.MostWhileRunning && tail.Total - tail.Done == 1 && CompleteDue(g) && releases == 0,"last pipeline");
             signal("save");
             FinishWait(() => shell.warmValue.Finishing && logged("finalizing"),"done before last counter");
-            FinishNeed(shell.warmValue.Done == 999 && shell.warmRow.Step.Text.Contains(shell.T("warmFinalizing"))
+            FinishNeed(shell.warmValue.Done == 999 && shell.ShadersOf(g).Step == ShaderStep.Finishing
                 && CompleteDue(g) && releases == 0,"done snapshot cannot settle Complete");
             signal("counter");
         }
         if (late || pause) {
             FinishWait(() => shell.warmValue.Done == 1000 && logged("await-exit"),"process still live");
-            FinishNeed(shell.warmRow.Play != null && shell.warmRow.Play.IsEnabled && CompleteDue(g)
+            FinishNeed(shell.ShadersOf(g).Offers(ShaderAct.Play) && CompleteDue(g)
                 && releases == 0 && !logged("exit") && !logged("release"),"counter cannot settle Complete");
             if (pause) {
-                shell.warmRow.Skip.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                FinishNeed(!shell.warmRow.Play.IsEnabled && shell.warmSkip,"pause must wait for process exit");
+                shell.DoShaders(g,ShaderAct.Pause);
+                FinishNeed(shell.ShadersOf(g).Can == ShaderAct.None && shell.warmSkip,"pause must wait for process exit");
                 FinishWait(() => logged("stopping"),"pause received");
             }
             signal("exit");
@@ -126,7 +122,7 @@ exit 0
         FinishWait(() => releases != 0 || starts > 1,"handoff");
         shell.SettingsSaved.GetAwaiter().GetResult();
         FinishNeed(starts == 1 && counts == 1 && processes == (resume ? 0 : 1) && releases == 1
-            && shell.warmGame == null && shell.bgWarm == null && !shell.warmFull && shell.warmRow == null,"single handoff");
+            && shell.warmGame == null && shell.bgWarm == null && !shell.warmFull,"single handoff");
         FinishNeed((failure != null) == error && CompleteDue(g) == (pause || error)
             && shell.bgHeld.Contains(g) == (pause || error) && !shell.ResumeBackground(),"outcome " + mode);
         FinishNeed(g.shaders == "ready" && (error ? g.fullLeft == 1000 && g.prepLast == null

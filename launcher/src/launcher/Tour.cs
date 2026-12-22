@@ -331,11 +331,10 @@ internal sealed partial class Shell {
         var pad = Text(T("keyPad"),13,P("Muted")); pad.Margin = new Thickness(0,8,0,4); card.Children.Add(pad);
     }
 
-    static readonly string[] UxShots = {"play-states","tour-1","tour-2","tour-3","tour-4","tour-5","tour-6",
+    static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5","tour-6",
         "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi",
         "optimize","optimize-done","reco-image","reco-upscaling","reco-rt"};
     void UxShot(string shot) {
-        if (shot == "play-states") { overlay.Children.Add(PlayStatesSheet()); return; }
         if (shot.StartsWith("game-settings-")) { GameSettingsShot(shot); return; }
         if (shot.StartsWith("mods")) {
             var game = prefs.library[shot == "mods-game" ? 1 : 0];

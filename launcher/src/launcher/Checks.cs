@@ -104,7 +104,7 @@ internal static class Checks {
                 && offered == 3 && lines.Last().Contains("could not be shown"));
             Check(!App.WindowFailure(failed,fresh,new List<DateTime>(),offer,lines.Add,now.AddSeconds(63),null,null,e => true) && offered == 4);
             Check(Shell.ReopenTarget("settings","general") == "settings:general" && Shell.ReopenTarget("settings",null) == "settings:general"
-                && Shell.ReopenTarget("warmup",null) == "warmup" && Shell.ReopenTarget("details","general") == "library" && Shell.ReopenTarget("setup",null) == "library"
+                && Shell.ReopenTarget("warmup",null) == "library" && Shell.ReopenTarget("details","general") == "library" && Shell.ReopenTarget("setup",null) == "library"
                 && Shell.ReopenTarget("mods",null) == "library" && Shell.ReopenTarget("details",null,"mods",2) == "mods:2" && Shell.ReopenTarget("details",null,"tools",2) == "library");
         } finally { System.Windows.Media.RenderOptions.ProcessRenderMode = before; }
         Console.WriteLine("renderLost: UCEERR_RENDERTHREADFAILURE and the partition lost to video memory told apart, processor drawing, the window reopened, no crash box, a page's failure in its place: PASS");
@@ -201,7 +201,6 @@ internal static class Checks {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
             need(l.T("skipStartShadersHint").Length > 0 && l.T("skipStartShadersNone").Length > 0,"the words in " + code);
-            need(Shell.SessionLine(l,new JournalSession { Startup = "shaders", StartDone = 414, StartTotal = 2913 },"Game","Series X",true).Contains(414.ToString("N0",l.Culture)),"the line after Skip in " + code);
         }
         Console.WriteLine("skipStart: the engine's skip event set under the play command, the engine going on; Skip during the start's shaders only");
     }
@@ -1086,24 +1085,23 @@ internal static class Checks {
         var s = new JournalSession { Title = "Stand-in" };
         s.Push("coroq-state starting");
         var added = s.Take();
-        Check(added.Count == 0 && Shell.SessionLine(en,s,"Stand-in","Series X") == "Starting  ·  Stand-in  ·  Series X");
+        Check(added.Count == 0 && s.Startup == null && !s.InGame);
         s.Push("coroq-state startup shaders 414 2913");
         added = s.Take();
         Check(s.Startup == "shaders" && s.StartDone == 414 && s.StartTotal == 2913 && !s.InGame);
         Check(added.Count == 1 && added[0].Shown && added[0].Level == "info" && added[0].Text.Contains("414"));
-        Check(Shell.SessionLine(en,s,"Stand-in","Series X") == "Starting · startup shaders 414 / 2,913  ·  Stand-in  ·  Series X");
         s.Push("coroq-state startup shaders 500 2913");
         Check(s.Take().Count == 0);
         s.Push("coroq-state startup shaders 800 2913");
         Check(s.Take().Count == 1);
         s.Push("coroq-state startup loading");
         added = s.Take();
-        Check(s.Startup == "loading" && added.Count == 1 && Shell.SessionLine(en,s,"Stand-in","Series X").StartsWith("Loading the world"));
+        Check(s.Startup == "loading" && added.Count == 1);
         s.Push("coroq-state startup shaders 2913 2913");
         Check(s.Take().Count == 0 && s.Startup == "loading");
         s.Push("2026-12-07T21:00:00.000Z  INFO coroq_gpu::presentation::curtain: world curtain: down");
         added = s.Take();
-        Check(s.InGame && added.Count == 2 && added[1].Text == "In game" && Shell.SessionLine(en,s,"Stand-in","Series X") == en.T("playingBar","Stand-in","Series X"));
+        Check(s.InGame && added.Count == 2 && added[1].Text == "In game");
         var old = new JournalSession();
         old.Push("coroq-state starting");
         old.Push("2026-12-07T21:00:00.000Z  INFO coroq_gpu::present: 60.0 fps, 16.6 ms");
@@ -4754,14 +4752,11 @@ internal static class Checks {
             case "prepThreadsWhy": {
                 var amd = new WarmupProgress { ThreadsAllowed = 8, ThreadsStarted = 8, ThreadsMemory = 8, ThreadsCap = 0 };
                 var held = new WarmupProgress { ThreadsAllowed = 6, ThreadsStarted = 12, ThreadsMemory = 6, ThreadsCap = 12 };
-                bool ok = Shell.ThreadsWhy(amd,true) == "card" && Shell.ThreadsWhy(amd,false) == "memory" && Shell.ThreadsWhy(held,false) == "memory"
-                    && Shell.ThreadsWhy(new WarmupProgress { ThreadsAllowed = 12, ThreadsStarted = 12 },true) == null && Shell.ThreadsWhy(new WarmupProgress(),true) == null;
-                foreach (string code in Locale.Codes) ok &= new Locale(code).T("warmThreadsCard",8).Contains("8") && new Locale(code).T("warmThreadsCard",8).Contains("AMD");
-                ok &= Shell.EtaFrom == 0.30 && !Shell.EtaShown(0,5792) && !Shell.EtaShown(1500,5792) && Shell.EtaShown(1738,5792) && Shell.EtaShown(5792,5792) && !Shell.EtaShown(0,0);
+                bool ok = amd.MemoryBound && held.MemoryBound && !new WarmupProgress { ThreadsAllowed = 12, ThreadsStarted = 12 }.MemoryBound;
                 var report = new PrecompileReport();
                 report.Add("precompile: threads at work: 8 busy, 8 allowed (memory 31, floor 4, launcher cap none, started 8), free memory 20480 MB, card cap 8 (amd rdna4: driver stability), bound card_cap");
                 var said = new WarmupProgress(); report.Threads(said);
-                ok &= said.ThreadsBound == "card_cap" && said.ThreadsCardCap == 8 && said.CardCapReason == "driver stability" && Shell.ThreadsWhy(said,false) == "card";
+                ok &= said.ThreadsBound == "card_cap" && said.ThreadsCardCap == 8 && said.CardCapReason == "driver stability";
                 var trial = new PrecompileReport();
                 trial.Add("precompile: threads at work: 4 busy, 6 allowed (memory 31, floor 4, launcher cap none, started 6), free memory 20480 MB, card cap 6 (amd rdna3: COROQ_COMPILER_WORKERS_AMD), bound card_cap");
                 var trialSaid = new WarmupProgress(); trial.Threads(trialSaid);
@@ -4769,12 +4764,9 @@ internal static class Checks {
                 var mem = new PrecompileReport();
                 mem.Add("precompile: threads at work: 6 busy, 6 allowed (memory 6, floor 4, launcher cap none, started 12), free memory 3000 MB, bound memory");
                 var memSaid = new WarmupProgress(); mem.Threads(memSaid);
-                ok &= memSaid.ThreadsBound == "memory" && memSaid.ThreadsCardCap == 0 && memSaid.CardCapReason == null && Shell.ThreadsWhy(memSaid,true) == "memory";
-                var cores = new WarmupProgress { ThreadsAllowed = 8, ThreadsStarted = 8, ThreadsBound = "cores" };
-                ok &= Shell.ThreadsWhy(cores,true) == null;
+                ok &= memSaid.ThreadsBound == "memory" && memSaid.ThreadsCardCap == 0 && memSaid.CardCapReason == null;
                 ok &= WarmSnapshot.Parse("{\"schema\":1,\"phase\":\"building\",\"eta_ms\":765000}").EtaMs == 765000 && WarmSnapshot.Parse("{\"phase\":\"building\",\"eta_ms\":null}").EtaMs == null
                     && WarmSnapshot.Parse("{\"phase\":\"done\",\"eta_ms\":0}").EtaMs == null && WarmSnapshot.Parse("not json").EtaMs == null;
-                foreach (string code in Locale.Codes) ok &= new Locale(code).T("warmThreadsTrial",6).Contains("6");
                 if (!ok) throw new InvalidOperationException("prepThreadsWhy: the AMD cap said as such, the free memory only when it holds");
                 Console.WriteLine("prepThreadsWhy: 8 threads on an AMD card said as the driver's cap, never as free memory");
                 break;
@@ -5171,9 +5163,6 @@ internal static class Checks {
             case "staleBenchInside":
                 Shell.StaleBenchChecks(root,home);
                 break;
-            case "warmWide":
-                Shell.WarmWideChecks(home);
-                break;
             case "dialogFit":
                 Shell.DialogFitChecks(home);
                 break;
@@ -5197,9 +5186,6 @@ internal static class Checks {
                 break;
             case "prepLevel":
                 Shell.PrepLevelChecks(home);
-                break;
-            case "warmSteps":
-                Shell.WarmStepsChecks(home);
                 break;
             case "benchPrepGate":
                 Shell.BenchPrepGateChecks(root,home);

@@ -37,21 +37,8 @@ internal sealed partial class Shell {
                 need(Precompile.SharedCount(engine,"series-x") == null,"switched off");
             } finally { Environment.SetEnvironmentVariable(Precompile.SharedVariable,was); }
         });
-        part("S1 page",() => {
-            var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
-            var g = new GameEntry { title = "Stand-in", manifestTotal = 89089, manifestShared = 21480 };
-            string text = shell.Discovered(g);
-            need(text != null && text.StartsWith(shell.T("manifestFound","89,089")) && text.Contains("\n" + shell.T("manifestShared","21,480")),"the line under the total: " + text);
-            g.manifestShared = 0;
-            need(shell.Discovered(g) == shell.T("manifestFound","89,089"),"S = 0: no line");
-            foreach (string code in Locale.Codes) {
-                string said = new Locale(code).T("manifestShared","AAA");
-                need(said.Contains("AAA") && said != "manifestShared" && (code == "en" || said != new Locale("en").T("manifestShared","AAA")),code + ": the words");
-            }
-        });
-
         if (failed.Count > 0) throw new InvalidOperationException("suggest38: " + String.Join(" | ",failed));
-        Console.WriteLine("suggest38: S1 the shared pipelines' count (file, bounds, page, 7 languages)");
+        Console.WriteLine("suggest38: S1 the shared pipelines' count (file, bounds)");
     }
 }
 }

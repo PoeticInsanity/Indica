@@ -107,19 +107,17 @@ internal sealed partial class Shell {
                 need(shell.ReadPageFileNotice() == PageFileNotice.None,"preparation in progress");
                 shell.warmGame = null;
                 shell.RenderPage(false);
-                var buttons = Logical(shell.stage).OfType<Button>().ToList();
-                var action = buttons.SingleOrDefault(b => NameOf(b) == shell.T("pageFileRestore"));
-                var play = buttons.FirstOrDefault(b => b.Style == shell.S("PlayStyle"));
-                need(action != null && play != null && buttons.IndexOf(action) < buttons.IndexOf(play),code + " above play on " + viewName);
-                var red = Logical(shell.stage).OfType<Border>().FirstOrDefault(b => b.Background == shell.P("Danger")
-                    && LogicalTexts(b).Contains(shell.T("commitGateTitle")));
-                need(red != null && LogicalTexts(red).Contains(shell.T("commitCloseApps") + " " + shell.T("pageFileConsent"))
-                    && Logical(red).Contains(action),code + " red warning with consent");
-                action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                need(!shell.working && shell.shownPageFile == PageFileNotice.Fixed,"inert demo");
+                var action = Logical(shell.stage).OfType<Button>().SingleOrDefault(b => NameOf(b) == shell.T("pageFileRestore"));
+                need(shell.shownPageFile == PageFileNotice.Fixed && (action != null) == (viewName == "library"),code + " one button, in the library's line; the game page keeps it among its checks");
+                if (action != null) {
+                    var red = Logical(shell.stage).OfType<Border>().FirstOrDefault(b => b.Background == shell.P("DangerSoft") && LogicalTexts(b).Contains(shell.T("commitGateTitle")));
+                    need(red != null && (red.ToolTip as string) == shell.T("pageFileConsent") && Logical(red).Contains(action),code + " red line with consent");
+                    action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    need(!shell.working && shell.shownPageFile == PageFileNotice.Fixed,"inert demo");
+                }
                 shell.demoPageFile = DemoPageFileNotice("library-pagefile-restart");
                 shell.RenderPage(false);
-                need(Logical(shell.stage).OfType<Border>().Any(b => b.Background == shell.P("Amber")
+                need(Logical(shell.stage).OfType<Border>().Any(b => b.Background == shell.P("AmberSoft")
                     && LogicalTexts(b).Contains(shell.T("pageFileRestart"))) && !LogicalTexts(shell.stage).Contains(shell.T("pageFileRestore")),
                     code + " restart without action");
                 shell.demoPageFile = PageFileNotice.None;

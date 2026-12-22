@@ -3,6 +3,7 @@
 using System;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -43,36 +44,14 @@ internal sealed partial class Shell {
             RenderPage(false);
     }
 
-    void AddPageFileNotice(Panel body) {
+    void AddPageFileNotice(Panel body,bool restartOnly = false) {
         shownPageFile = ReadPageFileNotice();
-        if (shownPageFile == PageFileNotice.None) return;
-        bool restart = shownPageFile == PageFileNotice.Restart;
-        if (!restart) pageFilePending = false;
-        var dock = new DockPanel();
-        var mark = Glyph(restart ? "\uE72C" : "\uE783",24,P("Base"));
-        mark.Margin = new Thickness(0,0,14,0);
-        dock.Children.Add(mark);
-        var words = new StackPanel();
-        string title = CommitAdvice.HeadroomOnly ? "commitGateTitle" : "pageFileFixed";
-        words.Children.Add(Heading(T(restart ? "pageFileRestart" : title),SectionTitleSize,P("Base")));
-        if (!restart) {
-            string advice = CommitAdvice.HeadroomOnly ? T("commitCloseApps") + " " : "";
-            var hint = Text(advice + T("pageFileConsent"),15,P("Base"),500);
-            hint.Margin = new Thickness(0,4,0,12);
-            words.Children.Add(hint);
-            var button = Btn(T("pageFileRestore"),delegate { RestorePageFile(); },"DangerStyle");
-            button.IsEnabled = !working;
-            button.Content = new TextBlock { Text = T("pageFileRestore"), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-            button.HorizontalAlignment = HorizontalAlignment.Left;
-            button.Background = P("Surface");
-            button.Padding = new Thickness(18,8,18,8);
-            button.MinHeight = 44;
-            button.FontSize = 16;
-            words.Children.Add(button);
-        }
-        dock.Children.Add(words);
-        body.Children.Add(new Border { CornerRadius = Theme.Round("notice"), Background = P(restart ? "Amber" : "Danger"), Child = dock,
-            Padding = new Thickness(16,14,16,14), Margin = new Thickness(0,0,0,16) });
+        if (shownPageFile == PageFileNotice.Fixed) pageFilePending = false;
+        if (shownPageFile == PageFileNotice.Restart) body.Children.Add(Warning(T("pageFileRestart")));
+        if (restartOnly || shownPageFile != PageFileNotice.Fixed) return;
+        var strip = Warning(T(CommitAdvice.HeadroomOnly ? "commitGateTitle" : "pageFileFixed"),working ? null : T("pageFileRestore"),delegate { RestorePageFile(); },null,"Danger");
+        strip.ToolTip = T("pageFileConsent"); AutomationProperties.SetHelpText(strip,T("pageFileConsent"));
+        body.Children.Add(strip);
     }
 
     void RestorePageFile(Action after = null) {

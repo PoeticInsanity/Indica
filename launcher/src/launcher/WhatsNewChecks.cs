@@ -94,9 +94,6 @@ internal sealed partial class Shell {
                 NeedNews(notes.@new.All(texts.Contains) && notes.@fixed.All(texts.Contains)
                     && texts.Contains(shell.T("newsGroup_new").ToUpper(shell.locale.Culture)) && texts.Contains(shell.T("newsGroup_fixed").ToUpper(shell.locale.Culture)),
                     lang + ": the newest release open, its lines in " + lang + " (missing: " + String.Join(" | ",notes.@new.Concat(notes.@fixed).Where(l => !texts.Contains(l))) + ")");
-                var home1 = LogicalTexts(shell.NotesHomeCard()).ToList();
-                var high = file.releases.First(r => r.version == installed).highlights[lang];
-                NeedNews(home1.Contains(high.title) && high.items.Take(3).All(home1.Contains),lang + ": the home card shows the highlights of " + installed);
                 languages++;
             }
 

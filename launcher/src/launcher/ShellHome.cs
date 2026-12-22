@@ -4,315 +4,222 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
 namespace Coroq {
+internal sealed class ShotStrip : Panel {
+    internal const int Most = 8;
+    const double Gap = 12, Least = 175, Height = 92;
+    static int Count(double width) { return Math.Max(1,Math.Min(Most,(int)((width + Gap) / (Least + Gap)))); }
+    protected override Size MeasureOverride(Size available) {
+        double width = Double.IsInfinity(available.Width) ? ContentColumn.Widest : available.Width;
+        int n = Count(width);
+        for (int i = 0; i < InternalChildren.Count; i++) {
+            InternalChildren[i].Visibility = i < n ? Visibility.Visible : Visibility.Collapsed;
+            InternalChildren[i].Measure(new Size(Math.Max(0,(width - Gap * (n - 1)) / n),Height));
+        }
+        return new Size(width,InternalChildren.Count == 0 ? 0 : Height);
+    }
+    protected override Size ArrangeOverride(Size final) {
+        int n = Count(final.Width);
+        double wide = Math.Max(0,(final.Width - Gap * (n - 1)) / n);
+        for (int i = 0; i < InternalChildren.Count && i < n; i++) InternalChildren[i].Arrange(new Rect(i * (wide + Gap),0,wide,Height));
+        return final;
+    }
+}
+
 internal sealed partial class Shell {
-    internal const double HomeGap = 24;
-    FrameworkElement homeCards;
-
-    FrameworkElement HomeCards(GameEntry g,bool addCard) {
-        var stack = new StackPanel { Margin = new Thickness(0,HomeGap,0,0) };
-        stack.Children.Add(HomePanel(SessionCard(g),ShadersHomeCard(g),SavesHomeCard(g)));
-        var pair = new Grid { Margin = new Thickness(0,HomeGap,0,0) };
-        pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1,GridUnitType.Star) });
-        pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(HomeGap) });
-        pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1,GridUnitType.Star) });
-        var settings = HomePanel(SettingsHomeCard(g));
-        pair.Children.Add(settings);
-        var notes = NotesHomeCard();
-        if (notes != null) { var n = HomePanel(notes); Grid.SetColumn(n,2); pair.Children.Add(n); }
-        else Grid.SetColumnSpan(settings,3);
-        stack.Children.Add(pair);
-        var shots = CapturesHomeCard(g);
-        if (shots != null) { var strip = HomePanel(shots); strip.Margin = new Thickness(0,HomeGap,0,0); stack.Children.Add(strip); }
-        if (addCard) { var add = AddGamesCard(); add.Margin = new Thickness(0,HomeGap,0,0); stack.Children.Add(add); }
-        homeCards = stack;
-        return stack;
-    }
-    void HomeCardsAgain(GameEntry g) {
-        var host = homeCards == null ? null : homeCards.Parent as Panel;
-        if (host == null || page != "library" || !prefs.library.Contains(g)) return;
-        int at = host.Children.IndexOf(homeCards);
-        var fresh = HomeCards(g,prefs.library.Count < 2);
-        fresh.Visibility = host.Children[at].Visibility;
-        host.Children.RemoveAt(at); host.Children.Insert(at,fresh);
-    }
-
-    FrameworkElement HomePanel(params FrameworkElement[] cells) {
-        var shell = new Grid();
-        shell.Children.Add(new Glass { Role = "card" });
-        var face = new Plate { Role = "card", Padding = new Thickness(24) };
-        var row = new Grid();
-        for (int i = 0; i < cells.Length; i++) {
-            if (i > 0) {
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(49) });
-                var rule = new Border { Width = 1, Background = P("Edge"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,-4,0,-4) };
-                Grid.SetColumn(rule,row.ColumnDefinitions.Count - 1); row.Children.Add(rule);
-            }
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1,GridUnitType.Star) });
-            Grid.SetColumn(cells[i],row.ColumnDefinitions.Count - 1); row.Children.Add(cells[i]);
-        }
-        face.Child = row;
-        shell.Children.Add(face);
-        if (cells.Length == 1) AutomationProperties.SetName(shell,AutomationProperties.GetName(cells[0]));
-        return shell;
-    }
-    FrameworkElement HomeCard(string label,Panel content,FrameworkElement action) {
-        var dock = new DockPanel { LastChildFill = true };
-        var kicker = Theme.Eyebrow(label,P("Muted"),locale.Culture); kicker.Margin = new Thickness(0,0,0,12);
-        DockPanel.SetDock(kicker,Dock.Top); dock.Children.Add(kicker);
-        if (action != null) { action.Margin = new Thickness(0,16,0,0); action.VerticalAlignment = VerticalAlignment.Bottom; DockPanel.SetDock(action,Dock.Bottom); dock.Children.Add(action); }
-        content.VerticalAlignment = VerticalAlignment.Top;
-        dock.Children.Add(content);
-        AutomationProperties.SetName(dock,label);
-        return dock;
-    }
-    Button CardAction(string caption,Action act) {
-        var b = Btn(caption,act,"Button");
-        b.MinHeight = Tokens.Number("control.buttonSmall"); b.Padding = new Thickness(16,0,16,0); b.HorizontalAlignment = HorizontalAlignment.Left;
-        return b;
-    }
-    TextBlock HomeValue(string text,Brush tone = null) {
-        var value = Heading(text,CardTitleSize,tone ?? P("Ink"));
-        value.TextTrimming = TextTrimming.WordEllipsis; value.MaxHeight = 46; value.VerticalAlignment = VerticalAlignment.Top;
-        return value;
-    }
-    TextBlock HomeDetail(string text) {
-        var detail = Text(text,13,P("Muted"));
-        detail.Margin = new Thickness(0,4,0,0); detail.VerticalAlignment = VerticalAlignment.Top;
-        detail.TextTrimming = TextTrimming.WordEllipsis; detail.MaxHeight = 40;
-        return detail;
-    }
-
-    FrameworkElement SessionCard(GameEntry g) {
-        var body = new StackPanel();
-        var last = demo ? DemoSessions().FirstOrDefault() : SessionHistory.Enabled ? SessionHistory.Read(TitleFolder(g)).FirstOrDefault() : null;
-        DateTime? when = last != null ? last.Started : g.lastPlayed > 0 ? (DateTime?)g.LastPlayed : null;
-        body.Children.Add(HomeValue(when.HasValue ? Cap(Ago(when)) : T("notPlayed")));
-        if (last != null) {
-            var line = HomeDetail(Played(Math.Max(60,last.seconds)) + "  \u00B7  " + PastEnd(last));
-            if (last.Crashed) line.Foreground = P("Danger");
-            body.Children.Add(line);
-        }
-        if (g.playSeconds > 0) body.Children.Add(HomeDetail(T("playedFor",Played(g.playSeconds))));
-        var more = last != null ? CardAction(T("pastSessions"),delegate { OpenPerformance(g,"sessions",null); }) : null;
-        return HomeCard(T("homeLastSession"),body,more);
-    }
-
-    FrameworkElement ShadersHomeCard(GameEntry g) {
-        var body = new StackPanel();
-        bool busy = g == warmGame || warmQueue.Contains(g);
-        string value = g == warmGame ? T("prepPill") + " " + WarmPercent() : warmQueue.Contains(g) ? T("queued")
-            : g.shaders == "ready" && CopyIssue(g) == null && !g.PartlyPrepared ? T("homeReady") : ShaderLabel(g);
-        bool asks = !busy && (g.shaders != "ready" || CopyIssue(g) != null || g.PartlyPrepared);
-        var said = HomeValue(value,asks ? P("Amber") : null);
-        if (g == warmGame) warmPercents.Add(said);
-        if (asks || busy) {
-            var open = new Button { Style = S("Tile"), FocusVisualStyle = S("RingSquare"), Content = said, HorizontalAlignment = HorizontalAlignment.Left, ToolTip = T("warmup") };
-            AutomationProperties.SetName(open,value + ", " + T("warmup"));
-            open.Click += delegate { Guard(delegate { Go("warmup"); }); };
-            body.Children.Add(open);
-        } else body.Children.Add(said);
-        string detail = busy ? null : LeftByPrep(g) ?? (g.pipelines > 0 ? T("pipelineCount",Grouped(g.pipelines)) : null);
-        if (detail != null) body.Children.Add(HomeDetail(detail));
-        Button action = null;
-        if (asks && !busy && (demo || Precompile.Available)) {
-            action = CardAction(T(g.shaders == "needed" && g.prepared > 0 ? "resume" : "warmUp"),delegate { StartWarmup(g); Go("warmup"); });
-            action.IsEnabled = !working; WhilePlaying(action);
-        } else action = CardAction(T("warmup"),delegate { Go("warmup"); });
-        return HomeCard(T("shaders"),body,action);
-    }
-
-    sealed class SaveFacts {
-        internal string Latest;
-        internal DateTime? At;
+    static readonly TimeSpan HomeFresh = TimeSpan.FromSeconds(30);
+    sealed class HomeFacts {
+        internal string Save;
+        internal DateTime? SaveAt;
         internal double? Progress;
-        internal int Snapshots;
-        internal DateTime? SnapshotAt;
+        internal BenchRecord Bench;
+        internal List<Screenshot> Shots = new List<Screenshot>();
+        internal DateTime Read;
+        internal bool Reading;
     }
-    SaveFacts saveFacts;
-    DateTime saveFactsRead;
-    bool saveFactsReading;
-    FrameworkElement SavesHomeCard(GameEntry g) {
-        var body = new StackPanel();
-        var value = HomeValue("");
-        var detail = HomeDetail(""); var kept = HomeDetail("");
-        body.Children.Add(value); body.Children.Add(detail); body.Children.Add(kept);
-        Action<SaveFacts> show = facts => {
-            value.Text = facts == null ? "…" : facts.Latest ?? T("homeNoSaves");
-            var parts = new List<string>();
-            if (facts != null && facts.Progress.HasValue) parts.Add(T("saveProgress",(facts.Progress.Value * 100).ToString("0.0",locale.Culture)));
-            if (facts != null && facts.At.HasValue) parts.Add(Ago(facts.At));
-            detail.Text = String.Join("  ·  ",parts); detail.Visibility = parts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            kept.Text = facts != null && facts.Snapshots > 0 ? T("homeSnapshots",Grouped(facts.Snapshots),Ago(facts.SnapshotAt)) : "";
-            kept.Visibility = kept.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        };
-        show(demo ? DemoSaveFacts() : saveFacts);
-        saveShow = show;
-        if (!demo && (saveFacts == null || DateTime.UtcNow - saveFactsRead > TimeSpan.FromSeconds(30))) ReadSaveFacts();
-        var open = CardAction(T("homeManageSaves"),delegate { detailsTab = "saves"; Go("details",g); });
-        return HomeCard(T("gameTabSaves"),body,open);
-    }
-    Action<SaveFacts> saveShow;
-    void ReadSaveFacts() {
-        if (saveFactsReading) return;
-        saveFactsReading = true;
-        string data = prefs.ActiveData, kept = history;
-        Task.Run(() => {
-            var facts = new SaveFacts();
-            try {
-                var slots = SaveFiles.List(data);
-                var newest = slots.FirstOrDefault(StorySave) ?? slots.FirstOrDefault();
-                if (newest != null) { facts.Latest = newest.Label; facts.At = newest.Saved ?? newest.Time; facts.Progress = newest.Progress; }
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is Problem)) throw; }
-            try {
-                if (!String.IsNullOrEmpty(kept) && Directory.Exists(kept)) {
-                    var zips = new DirectoryInfo(kept).GetFiles("*.zip");
-                    facts.Snapshots = zips.Length;
-                    if (zips.Length > 0) facts.SnapshotAt = zips.Max(z => z.LastWriteTimeUtc);
-                }
-            } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException)) throw; }
-            return facts;
-        }).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
-            saveFactsReading = false;
-            if (t.IsFaulted) return;
-            saveFacts = t.Result; saveFactsRead = DateTime.UtcNow;
-            if (page == "library" && saveShow != null) saveShow(saveFacts);
+    readonly Dictionary<string,HomeFacts> homeFacts = new Dictionary<string,HomeFacts>(Files.Names);
+
+    HomeFacts FactsOf(GameEntry g) {
+        HomeFacts facts;
+        if (homeFacts.TryGetValue(g.path,out facts) && (demo || facts.Reading || DateTime.UtcNow - facts.Read < HomeFresh)) return facts;
+        if (demo) return homeFacts[g.path] = DemoFacts(g);
+        if (facts == null) homeFacts[g.path] = facts = new HomeFacts();
+        facts.Reading = true;
+        string path = g.path, data = prefs.ActiveData, runs = Benchmark.Supports(g) ? Benchmark.Runs(home) : null, shots = ScreenshotsFolder();
+        bool only = prefs.library.Count == 1;
+        Task.Run(() => ReadFacts(path,data,runs,shots,only)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+            facts.Reading = false;
+            if (t.IsFaulted) { facts.Read = DateTime.UtcNow; return; }
+            homeFacts[path] = t.Result;
+            SayPlay();
         })));
+        return facts;
+    }
+    static HomeFacts ReadFacts(string path,string data,string runs,string shots,bool only) {
+        var facts = new HomeFacts { Read = DateTime.UtcNow };
+        try {
+            string title = null;
+            try { title = GamePackage.Read(Path.GetDirectoryName(path)).Id; } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
+            var slots = SaveFiles.List(data).Where(s => title != null ? String.Equals(s.Title,title,StringComparison.OrdinalIgnoreCase) : only).ToList();
+            var newest = slots.FirstOrDefault(StorySave) ?? slots.FirstOrDefault();
+            if (newest != null) { facts.Save = newest.Label; facts.SaveAt = newest.Saved ?? newest.Time; facts.Progress = newest.Progress; }
+        } catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
+        try { facts.Bench = runs == null ? null : BenchHistory.Load(runs,12).FirstOrDefault(r => r.Complete); }
+        catch (Exception e) { if (!(e is Problem || Diagnostics.Unavailable(e))) throw; }
+        facts.Shots = Screenshots(shots).Take(ShotStrip.Most).ToList();
+        return facts;
     }
     static bool StorySave(SaveSlot s) { return s.Progress.HasValue || (s.Name ?? "").StartsWith("SLOT",StringComparison.OrdinalIgnoreCase); }
-    SaveFacts DemoSaveFacts() {
+    HomeFacts DemoFacts(GameEntry g) {
+        if (g.lastPlayed <= 0) return new HomeFacts();
         var newest = SaveSamples().First(StorySave);
-        var snaps = Samples();
-        return new SaveFacts { Latest = newest.Label, At = newest.Time, Progress = 0.642, Snapshots = snaps.Count, SnapshotAt = snaps.Max(s => s.Time) };
+        return new HomeFacts { Save = newest.Label, SaveAt = newest.Time, Progress = 0.642, Bench = DemoBenchHistory().First(r => r.Complete), Shots = DemoScreenshots() };
     }
 
-    List<Screenshot> shotFacts;
-    DateTime shotFactsRead;
-    bool shotFactsReading;
-    FrameworkElement CapturesHomeCard(GameEntry g) {
-        var shots = demo ? DemoScreenshots() : shotFacts;
-        if (!demo && !shotFactsReading && (shotFacts == null || DateTime.UtcNow - shotFactsRead > TimeSpan.FromSeconds(30))) {
-            shotFactsReading = true;
-            string folder = ScreenshotsFolder();
-            int before = shotFacts == null ? 0 : shotFacts.Count;
-            Task.Run(() => Screenshots(folder)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
-                shotFactsReading = false;
-                if (t.IsFaulted) return;
-                shotFacts = t.Result; shotFactsRead = DateTime.UtcNow;
-                if ((before == 0) != (shotFacts.Count == 0) || (shotFacts.Count > 0 && before != shotFacts.Count)) HomeCardsAgain(g);
-            })));
+    string Moment(DateTime utc) {
+        DateTime local = utc.ToLocalTime(), now = Now.ToLocalTime();
+        string time = local.ToString("t",locale.Culture);
+        int days = (now.Date - local.Date).Days;
+        if (days == 0) return T("momentToday",time);
+        if (days == 1) return T("momentYesterday",time);
+        return T("momentDay",local.ToString(T(local.Year == now.Year ? "momentDayMonth" : "momentDayYear"),locale.Culture),time);
+    }
+    static string[] Figures(string said) {
+        var parts = new List<string>();
+        foreach (Match m in Regex.Matches(said ?? "",@"(\d[\d.,\u00A0\u202F]*)\s*([^\d]*)")) { parts.Add(m.Groups[1].Value.Trim('\u00A0','\u202F')); parts.Add(m.Groups[2].Value.Trim()); }
+        return parts.ToArray();
+    }
+    string SaveLine(HomeFacts facts) {
+        if (facts.Save == null) return null;
+        string percent = facts.Progress.HasValue ? T("percent",(facts.Progress.Value * 100).ToString("0.0",locale.Culture)) : null;
+        if (!facts.SaveAt.HasValue) return percent == null ? facts.Save : facts.Save + ", " + percent;
+        return percent == null ? T("saveLine",facts.Save,Moment(facts.SaveAt.Value)) : T("saveLineAt",facts.Save,percent,Moment(facts.SaveAt.Value));
+    }
+
+    FrameworkElement GameFacts(GameEntry g) {
+        var host = new Border();
+        HomeFacts shown = null;
+        Action say = delegate {
+            var facts = FactsOf(g);
+            if (facts == shown) return;
+            shown = facts;
+            var row = FactRow(g,facts);
+            host.Child = row; host.Margin = new Thickness(0,0,0,row == null ? 0 : 24);
+        };
+        say(); pageSays.Add(say);
+        return host;
+    }
+    FrameworkElement FactRow(GameEntry g,HomeFacts facts) {
+        var list = new List<Fact>();
+        var sessions = demo ? g.lastPlayed > 0 ? DemoSessions() : new List<PastSession>() : SessionHistory.Enabled ? SessionHistory.Read(TitleFolder(g)) : new List<PastSession>();
+        Action times = delegate { OpenTab(g,"performance"); };
+        if (g.playSeconds > 0) {
+            int recent = sessions.Count(s => s.Started.HasValue && Now - s.Started.Value < TimeSpan.FromDays(14));
+            list.Add(new Fact { Label = T("factPlayed"), Parts = Figures(Played(g.playSeconds)), Note = recent == 0 ? null : recent == 1 ? T("factSession") : T("factSessions",recent), Act = times });
         }
-        if (shots == null || shots.Count == 0) return null;
-        var strip = new UniformGrid { Columns = 4, Margin = new Thickness(-6,0,-6,0) };
-        foreach (var shot in shots.Take(4)) {
-            var frame = Theme.ClipRound(new Border { CornerRadius = Theme.Round("cover"), Background = P("Field"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1), Margin = new Thickness(6,0,6,0) },"cover");
-            var fit = new Aspect();
-            frame.Child = fit;
-            if (shot.Path == null) { var a = ArtFor(g); if (a.Ready) fit.Child = CoverContent(g,"thumb",a); }
-            else {
-                var image = new Image { Stretch = Stretch.UniformToFill };
-                fit.Child = image;
-                string path = shot.Path;
-                Task.Run(() => Thumbnail(path,192)).ContinueWith(t => { if (!t.IsFaulted) image.Source = t.Result; },TaskScheduler.FromCurrentSynchronizationContext());
+        var last = sessions.FirstOrDefault(s => s.Started.HasValue);
+        if (last != null) list.Add(new Fact { Label = T("homeLastSession"), Parts = Figures(Played(Math.Max(60,last.seconds))), Note = last.Crashed ? T("factCrashed",Moment(last.Started.Value)) : Cap(Moment(last.Started.Value)), Act = times });
+        else if (g.lastPlayed > 0) list.Add(new Fact { Label = T("homeLastSession"), Parts = new[]{ "", Cap(Moment(g.LastPlayed.Value)) }, Act = times });
+        if (facts.Save != null) {
+            string at = facts.SaveAt.HasValue ? T("saveLine",facts.Save,Moment(facts.SaveAt.Value)) : facts.Save;
+            list.Add(new Fact { Label = T("factSave"), Parts = facts.Progress.HasValue ? new[]{ (facts.Progress.Value * 100).ToString("0.0",locale.Culture), "%" } : new[]{ "", facts.Save },
+                Note = facts.Progress.HasValue || !facts.SaveAt.HasValue ? at : Cap(Moment(facts.SaveAt.Value)), Act = delegate { OpenTab(g,"saves"); } });
+        }
+        if (facts.Bench != null) list.Add(new Fact { Label = T("factBench"), Parts = new[]{ facts.Bench.Fps.Value.ToString("0.0",locale.Culture), T("factFps") },
+            Note = facts.Bench.Low1.HasValue ? T("factLow",facts.Bench.Low1.Value.ToString("0.0",locale.Culture),Moment(facts.Bench.At)) : Cap(Moment(facts.Bench.At)), Act = times });
+        if (list.Count == 0) return null;
+        var row = (Panel)Facts(list.ToArray());
+        while (row.Children.Count < 4) row.Children.Add(new Border());
+        return row;
+    }
+
+    void PicturePane(Panel panes,GameEntry g) {
+        var body = Pane(panes,T("pictureTitle"),PaneLink(T("homeAllSettings"),delegate { OpenTab(g,"settings"); }));
+        Button pick = null;
+        pick = Picker(PresetName(g),PresetLine(g),delegate { OpenPresets(pick,g); });
+        tourTargets["preset"] = pick;
+        body.Children.Add(pick);
+        var settings = GraphicsFor(g);
+        var output = OutputNow(settings);
+        var drawn = output == null ? null : OutputShapes.RenderOf(output,settings,NextConsole(settings));
+        if (drawn == null) return;
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,12,0,0) };
+        Action<int[]> size = s => { var t = Words(s[0] + " × " + s[1],13,18,P("Muted"),500); t.FontFamily = Mono; line.Children.Add(t); };
+        size(drawn);
+        if (drawn[0] != output[0] || drawn[1] != output[1]) {
+            var arrow = Icons.Draw("arrow-right",14,P("Faint")); arrow.Margin = new Thickness(8,0,8,0); arrow.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(arrow); size(output);
+        }
+        line.ToolTip = T("pictureSizes",drawn[0] + " × " + drawn[1],output[0] + " × " + output[1]);
+        AutomationProperties.SetName(line,(string)line.ToolTip);
+        body.Children.Add(line);
+    }
+    void PcPane(Panel panes,GameEntry g) {
+        var body = Pane(panes,T("pcTitle"),PaneLink(T("pcChecked"),delegate { section = Sections().Contains("pc") ? "pc" : "hardware"; Go("settings"); },null));
+        var list = new StackPanel();
+        Grid.SetIsSharedSizeScope(list,true);
+        body.Children.Add(list);
+        string shown = null;
+        Action say = delegate {
+            var rows = MainChecks(g);
+            var s = ShadersOf(g);
+            if (s.Phase == ShaderPhase.Ready) rows.Add(ChecksOf(g).FirstOrDefault(c => c.Key == "shaders"));
+            rows.RemoveAll(c => c == null);
+            string key = String.Join("|",rows.Select(c => c.Key + c.Value + c.State));
+            if (key == shown) return;
+            shown = key;
+            list.Children.Clear();
+            foreach (var row in rows) {
+                var c = row;
+                string fix = c.State == CheckState.Ok ? null : FixWord(c);
+                var line = CheckLine(CheckTone(c.State),c.Label,c.Shown ?? c.Value,fix,delegate { FixCheck(c,g); });
+                if (c.State != CheckState.Ok && !String.IsNullOrEmpty(c.Advice)) line.ToolTip = c.Advice;
+                list.Children.Add(line);
             }
-            strip.Children.Add(frame);
-        }
-        var body = new StackPanel();
-        body.Children.Add(strip);
-        var open = CardAction(T("shotShow"),delegate { Reveal(ScreenshotsFolder()); });
-        var card = HomeCard(T("screenshots"),body,null);
-        var head = new DockPanel { LastChildFill = true };
-        var dock = (DockPanel)card;
-        var kicker = dock.Children[0] as FrameworkElement;
-        dock.Children.Remove(kicker);
-        var age = Text(Cap(Ago(shots[0].Time)),13,P("Muted")); age.Margin = new Thickness(12,0,0,0); age.TextWrapping = TextWrapping.NoWrap;
-        open.Margin = new Thickness(16,0,0,0); open.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(open,Dock.Right); head.Children.Add(open);
-        kicker.Margin = new Thickness(0); kicker.VerticalAlignment = VerticalAlignment.Center;
-        var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        left.Children.Add(kicker); left.Children.Add(age);
-        head.Children.Add(left);
-        head.Margin = new Thickness(0,0,0,16);
-        DockPanel.SetDock(head,Dock.Top);
-        dock.Children.Insert(0,head);
-        return card;
+            if (list.Children.Count > 0) ((FrameworkElement)list.Children[list.Children.Count - 1]).Margin = new Thickness();
+        };
+        say(); pageSays.Add(say);
     }
+    static string CheckTone(CheckState state) { return state == CheckState.Ok ? "Ok" : state == CheckState.Warn ? "Amber" : state == CheckState.Fail ? "Danger" : "Faint"; }
 
-    FrameworkElement NotesHomeCard() {
-        var file = News;
-        var release = file == null || file.releases == null ? null : file.releases.FirstOrDefault(r => r.version == Product.Version) ?? file.releases.FirstOrDefault();
-        if (release == null) return null;
-        var high = Changelog.In(release.highlights,locale.Code);
-        string title = high != null && !String.IsNullOrEmpty(high.title) ? high.title : T("whatsNewTitle","v" + release.version);
-        var body = new StackPanel();
-        body.Children.Add(HomeValue(title));
-        var items = high == null || high.items == null ? new List<string>() : high.items.Where(i => !String.IsNullOrWhiteSpace(i)).Take(3).ToList();
-        var list = new StackPanel { Margin = new Thickness(0,8,0,0) };
-        foreach (string item in items) {
-            var line = new DockPanel { Margin = new Thickness(0,4,0,0) };
-            var mark = Theme.Dot(P("Copper"),6); mark.Margin = new Thickness(0,6,10,0); mark.VerticalAlignment = VerticalAlignment.Top;
-            DockPanel.SetDock(mark,Dock.Left); line.Children.Add(mark);
-            var words = Text(item,13,P("Muted")); words.TextTrimming = TextTrimming.WordEllipsis; words.MaxHeight = 40;
-            line.Children.Add(words);
-            list.Children.Add(line);
+    FrameworkElement ShotRow(GameEntry g) {
+        var strip = new ShotStrip();
+        HomeFacts shown = null;
+        Action say = delegate {
+            var facts = FactsOf(g);
+            if (facts == shown) return;
+            shown = facts;
+            strip.Children.Clear();
+            strip.Margin = new Thickness(0,facts.Shots.Count > 0 ? 6 : 0,0,0);
+            foreach (var shot in facts.Shots) strip.Children.Add(ShotThumb(g,shot));
+        };
+        say(); pageSays.Add(say);
+        return strip;
+    }
+    FrameworkElement ShotThumb(GameEntry g,Screenshot shot) {
+        var frame = new Grid();
+        var picture = Theme.ClipRound(new Grid { Background = P("Field") },"shot");
+        frame.Children.Add(picture);
+        frame.Children.Add(new Border { CornerRadius = Theme.Round("shot"), BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
+        if (shot.Path == null) picture.Children.Add(CoverHost(g,"tile"));
+        else {
+            var image = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            picture.Children.Add(image);
+            string path = shot.Path;
+            Task.Run(() => Thumbnail(path,480)).ContinueWith(t => { if (!t.IsFaulted) image.Source = t.Result; },TaskScheduler.FromCurrentSynchronizationContext());
         }
-        if (items.Count > 0) body.Children.Add(list);
-        return HomeCard(T("whatsNewEyebrow","v" + release.version),body,CardAction(T("whatsNewAll"),delegate { Go("news"); }));
-    }
-
-    FrameworkElement SettingsHomeCard(GameEntry g) {
-        var s = GraphicsFor(g);
-        var rows = new StackPanel();
-        if (GraphicsGoal.Offered) {
-            string goal = GoalOf(g);
-            var tuned = Tuned;
-            bool ps5 = tuned != null && BuiltInPresets.Offered && BuiltInPresets.Ps5ProShown(s,tuned,NextConsoleOf(s.ConsoleRequest,g.console,prefs.console));
-            bool custom = tuned != null && !ps5 && GraphicsGoal.Shown(tuned,goal,s,g,prefs) == GraphicsGoal.Custom;
-            SettingLink(rows,g,T("goalName"),ps5 ? BuiltInPresets.Ps5ProName : custom ? T("custom") : GoalName(goal),0);
-        }
-        SettingLink(rows,g,M("panel.upscaler"),s.Upscaler == "off" ? T("gameDefault") : s.Upscaler.ToUpperInvariant() + "  ·  " + ModeName(s.Upscaler,s.DlssMode),1);
-        string fg = s.FrameGeneration ?? "off";
-        SettingLink(rows,g,M("panel.frame_generation"),fg == "off" ? T("off") : fg == "dynamic" ? T("fgDynamic") : "×" + FrameGen.Multiplier(fg),1);
-        SettingLink(rows,g,M(GameMenu.Tabs[2]),s.RayTracingMode == "off" ? T("off") : T("on"),2);
-        var all = CardAction(T("homeAllSettings"),delegate { detailsTab = "settings"; Go("details",g); });
-        return HomeCard(T("gameSettings"),rows,all);
-    }
-    void SettingLink(Panel rows,GameEntry g,string label,string value,int category) {
-        if (rows.Children.Count > 0) rows.Children.Add(new Border { Height = 1, Background = P("Edge") });
-        var line = new DockPanel { LastChildFill = true };
-        var shown = new TextBlock { Text = value, FontSize = 14, FontWeight = FontWeights.Medium, Foreground = P("Ink"), VerticalAlignment = VerticalAlignment.Center,
-            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(16,0,0,0) };
-        DockPanel.SetDock(shown,Dock.Right); line.Children.Add(shown);
-        line.Children.Add(new TextBlock { Text = label, FontSize = 14, Foreground = P("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
-        var go = new Button { Style = S("Ghost"), Content = line, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(0), MinHeight = 40, FontWeight = FontWeights.Normal };
-        Kit.SetRole(go,"row");
-        go.ToolTip = M(GameMenu.Tabs[category]);
-        AutomationProperties.SetName(go,label + ", " + value);
-        go.Click += delegate { Guard(delegate { detailsTab = "settings"; gamePage = category; Go("details",g); }); };
-        rows.Children.Add(go);
-    }
-
-    FrameworkElement AddGamesCard() {
-        var line = new DockPanel { LastChildFill = true };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var folder = Btn(T("chooseFolder"),AddGamesDialog,"Button"); folder.Margin = new Thickness(16,0,0,0);
-        var find = Btn(T("findGames"),FindGames,"Ghost"); find.Margin = new Thickness(8,0,0,0);
-        actions.Children.Add(folder); actions.Children.Add(find);
-        DockPanel.SetDock(actions,Dock.Right); line.Children.Add(actions);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(Heading(T("addGames"),CardTitleSize,P("Ink")));
-        var hint = Text(T("emptyHint"),13,P("Muted")); hint.Margin = new Thickness(0,4,0,0); words.Children.Add(hint);
-        line.Children.Add(words);
-        AutomationProperties.SetName(line,T("addGames"));
-        return HomePanel(line);
+        var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingButton"), Content = frame, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+            ToolTip = Cap(Moment(shot.Time)) };
+        AutomationProperties.SetName(open,T("shotNamed",Moment(shot.Time)));
+        open.Click += delegate { Guard(delegate { if (shot.Path != null) Open(shot.Path); }); };
+        return open;
     }
 }
 }

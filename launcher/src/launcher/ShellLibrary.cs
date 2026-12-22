@@ -16,176 +16,152 @@ namespace Coroq {
 internal sealed partial class Shell {
     internal string forceHover;
 
-    FrameworkElement libraryHero;
-    DockPanel libraryHead;
-    TextBlock libraryTitle;
+    FrameworkElement libraryFeature;
     Border libraryGrid;
-    readonly List<TextBlock> warmPercents = new List<TextBlock>();
 
     FrameworkElement LibraryPage() {
-        libraryHero = null; libraryHead = null; libraryTitle = null; libraryGrid = null; homeCards = null;
+        libraryFeature = null; libraryGrid = null;
         if (prefs.library.Count == 0) return KeptScroll(EmptyLibrary(),"library");
-        var body = Page();
+        var body = new StackPanel();
+        bool alone = prefs.library.Count == 1;
         AddPageFileNotice(body);
-        var recent = Library.Recent(prefs.library);
-        var featured = recent ?? prefs.library.OrderByDescending(g => g.added).First();
-        libraryHero = Hero(featured);
-        body.Children.Add(libraryHero);
+        body.Children.Add(QueuePane());
         var foreign = ForeignStrip();
-        if (foreign != null) { foreign.Margin = new Thickness(0,HomeGap,0,0); body.Children.Add(foreign); }
-        body.Children.Add(HomeCards(featured,prefs.library.Count < 2));
-        if (prefs.library.Count < 2 && query.Trim().Length == 0) return KeptScroll(body,"library");
-        var head = new DockPanel { LastChildFill = false };
-        libraryTitle = Heading(T("allGames"),SectionTitleSize,P("Ink")); libraryTitle.VerticalAlignment = VerticalAlignment.Center;
-        head.Children.Add(libraryTitle);
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(tools,Dock.Right);
-        search = SearchField(); search.Margin = new Thickness(0,0,12,0);
-        tools.Children.Add(search);
-        var sort = new ComboBox { MinWidth = 170, ItemsSource = new[]{T("sortRecent"),T("sortTitle"),T("sortTime")},
-            SelectedIndex = Array.IndexOf(Library.Sorts,prefs.sort) };
-        AutomationProperties.SetName(sort,T("sortBy"));
-        sort.ToolTip = T("sortBy");
-        sort.SelectionChanged += delegate { Guard(delegate { prefs.sort = Library.Sorts[sort.SelectedIndex]; Persist(); RefillLibrary(); RefreshRail(); }); };
-        tools.Children.Add(sort);
-        head.Children.Add(tools);
-        libraryHead = head;
-        body.Children.Add(head);
-        libraryGrid = new Border();
+        if (foreign != null) { foreign.Margin = new Thickness(0,0,0,16); body.Children.Add(foreign); }
+        libraryFeature = Feature(Featured,alone);
+        body.Children.Add(libraryFeature);
+        libraryGrid = new Border { Margin = new Thickness(0,alone ? 16 : 22,0,0) };
         body.Children.Add(libraryGrid);
         RefillLibrary(true);
-        return KeptScroll(body,"library");
+        return PageView("library",T("library"),body,alone ? null : LibraryTools());
     }
+    GameEntry Featured { get { return playing && playGame != null ? playGame : Library.Recent(prefs.library) ?? prefs.library.OrderByDescending(g => g.added).First(); } }
+    FrameworkElement LibraryTools() {
+        var tools = new StackPanel { Orientation = Orientation.Horizontal };
+        if (demo || Precompile.Available) {
+            var all = Small(Btn(T("queueAll"),delegate { PrepareAllShaders(); SayPlay(); },"Ghost",Icons.Of("zap")));
+            Action say = delegate { all.Visibility = !playing && prefs.library.Any(g => g != warmGame && !warmQueue.Contains(g) && !ShadersOf(g).EssentialReady && ShadersOf(g).Offers(ShaderAct.Prepare)) ? Visibility.Visible : Visibility.Collapsed; };
+            say(); pageSays.Add(say);
+            all.Margin = new Thickness(0,0,8,0);
+            tools.Children.Add(all);
+        }
+        var sort = Dropdown(T("sortBy"),new[]{T("sortRecent"),T("sortTitle"),T("sortTime")},Math.Max(0,Array.IndexOf(Library.Sorts,prefs.sort)),
+            i => { prefs.sort = Library.Sorts[i]; Persist(); RefillLibrary(); RefreshRail(); },180);
+        tools.Children.Add(sort);
+        if (prefs.library.Count >= SearchFrom) { search = SearchField(); search.Width = 220; search.Margin = new Thickness(8,0,0,0); tools.Children.Add(search); }
+        return tools;
+    }
+    const int SearchFrom = 8;
     void RefillLibrary(bool animate = false) {
-        if (libraryGrid == null || libraryHead == null) { RenderPage(false); return; }
+        if (libraryGrid == null || libraryFeature == null) { RenderPage(false); return; }
         bool searching = query.Trim().Length > 0;
-        libraryHero.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
-        if (homeCards != null) homeCards.Visibility = libraryHero.Visibility;
-        libraryHead.Margin = new Thickness(0,searching ? 0 : 48,0,16);
-        libraryTitle.Text = searching ? T("results") : T("allGames");
-        var games = Library.View(prefs.library,prefs.sort,query,locale.Culture);
+        libraryFeature.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        if (prefs.library.Count == 1 && !searching) { libraryGrid.Child = AddRow(); return; }
+        var featured = searching ? null : Featured;
+        var games = Library.View(prefs.library,prefs.sort,query,locale.Culture).Where(g => g != featured).ToList();
         if (searching && games.Count == 0) { libraryGrid.Child = NoMatches(); return; }
-        var grid = new TileGrid { MinTile = view.Width >= 1500 ? 232 : 214, Gap = HomeGap };
+        var grid = new TileGrid { MinTile = 170, Gap = 18 };
         KeyboardNavigation.SetDirectionalNavigation(grid,KeyboardNavigationMode.Contained);
         int i = 0;
-        foreach (var g in games) { var tile = Tile(g); grid.Children.Add(tile); if (animate) Motion.Enter(tile,10,40 + 35 * i++,300); }
+        foreach (var g in games) grid.Children.Add(Tile(g));
+        if (!searching) grid.Children.Add(AddTile());
+        if (animate) foreach (FrameworkElement tile in grid.Children) Motion.Enter(tile,8,30 * Math.Min(12,i++),240);
         libraryGrid.Child = grid;
     }
 
-    FrameworkElement Hero(GameEntry g) {
-        bool hover = forceHover == "hero";
-        double height = Math.Max(300,Math.Min(440,(view.Height - TopBarHeight) * 0.46));
-        var host = new Grid { Height = height };
-        var clip = new Grid();
+    double FeatureHeight(bool alone) {
+        double wide = Math.Min(ContentColumn.Widest,Math.Max(0,view.Width - RailWidth - 2 * ContentColumn.Side));
+        return Math.Round(Math.Max(236,Math.Min(wide * (alone ? 0.414 : 0.338),view.Height * (alone ? 0.56 : 0.46))));
+    }
+    FrameworkElement Feature(GameEntry g,bool alone) {
+        var host = new Grid { Height = FeatureHeight(alone) };
+        pageFit = delegate { host.Height = FeatureHeight(alone); };
+        host.Children.Add(new Border { CornerRadius = Theme.Round("hero"), Background = P("Surface"), Effect = pal.Shadow(60,24,0.5), IsHitTestVisible = false });
         var scene = new Grid();
-        clip.Children.Add(scene);
-        Glass.SetBackdrop(clip,scene);
-        var artScale = new ScaleTransform(hover ? 1.035 : 1,hover ? 1.035 : 1);
-        var art = CoverHost(g,"hero"); art.RenderTransform = artScale; art.RenderTransformOrigin = new Point(0.7,0.5);
-        scene.Children.Add(art);
-        var s = pal["Scrim"];
-        var scrim = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
-        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(235,s.R,s.G,s.B),0));
-        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(150,s.R,s.G,s.B),0.4));
-        scrim.GradientStops.Add(new GradientStop(Color.FromArgb(0,s.R,s.G,s.B),0.75));
-        scene.Children.Add(new Border { Background = scrim });
+        var zoom = new ScaleTransform(1,1);
+        var picture = CoverHost(g,"banner"); picture.RenderTransform = zoom; picture.RenderTransformOrigin = new Point(0.5,0.58);
+        scene.Children.Add(picture);
+        var c = pal["Scrim"];
+        Func<double,Color> at = alpha => Color.FromArgb((byte)Math.Round(255 * alpha),c.R,c.G,c.B);
+        var side = new LinearGradientBrush { StartPoint = new Point(0,0.5), EndPoint = new Point(1,0.5) };
+        side.GradientStops.Add(new GradientStop(at(0.55),0)); side.GradientStops.Add(new GradientStop(at(0),0.6)); side.Freeze();
         var floor = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
-        floor.GradientStops.Add(new GradientStop(Color.FromArgb(0,s.R,s.G,s.B),0.45));
-        floor.GradientStops.Add(new GradientStop(Color.FromArgb(200,s.R,s.G,s.B),1));
-        scene.Children.Add(new Border { Background = floor });
-
-        var content = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(44,0,40,40), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
-        var title = Heading(g.Title,Tokens.Number("type.heroTitle.size"),P("OnArt")); title.Margin = new Thickness(0,0,0,8);
-        title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 116; title.TextTrimming = TextTrimming.WordEllipsis;
-        content.Children.Add(title);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,24,0,0) };
+        floor.GradientStops.Add(new GradientStop(at(0),0.4)); floor.GradientStops.Add(new GradientStop(at(0.82),1)); floor.Freeze();
+        foreach (var shade in new Brush[]{ side, floor }) scene.Children.Add(new Border { Background = shade, IsHitTestVisible = false });
+        var open = new Button { Style = S("Plain"), FocusVisualStyle = S("RingHero"), Content = Theme.ClipRound(scene,"hero"), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        AutomationProperties.SetName(open,T("openGame",g.Title));
+        open.Click += delegate { Guard(delegate { Go("details",g); }); };
+        open.MouseEnter += delegate { Motion.To(zoom,ScaleTransform.ScaleXProperty,1.02,700); Motion.To(zoom,ScaleTransform.ScaleYProperty,1.02,700); };
+        open.MouseLeave += delegate { Motion.To(zoom,ScaleTransform.ScaleXProperty,1,500); Motion.To(zoom,ScaleTransform.ScaleYProperty,1,500); };
+        host.Children.Add(open);
+        host.Children.Add(new Border { CornerRadius = Theme.Round("hero"), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
+        var line = Words("",14,20,P("OnArtSoft")); line.IsHitTestVisible = false;
+        Action say = delegate {
+            var s = ShadersOf(g);
+            string tone, note = RailNote(g,out tone);
+            line.Text = note != null && !s.EssentialReady || note != null && playing && playGame == g ? note : SaveLine(FactsOf(g)) ?? (g.lastPlayed > 0 ? T("featurePlayed",Moment(g.LastPlayed.Value)) : T("notPlayed"));
+        };
+        say(); pageSays.Add(say);
+        var title = Headline(g.Title,36,40,P("OnArt")); title.IsHitTestVisible = false;
         var play = PlayButton(g,true);
-        actions.Children.Add(play);
-        var details = Btn(T("details"),delegate { Go("details",g); },"GlassStyle");
-        details.MinHeight = play.MinHeight; details.Padding = new Thickness(24,0,24,0); details.Margin = new Thickness(12,0,0,0); details.FontSize = 15;
-        actions.Children.Add(details);
-        tourTargets["details"] = details;
-        content.Children.Add(actions);
-        clip.Children.Add(content);
-        Plate shadow, glow;
-        host.Children.Add(CutBox("banner",clip,P("Surface"),pal.Shadow(40,14,0.55),P("GlassEdge"),out shadow,out glow));
-        var ring = Theme.Plate("banner"); ring.Stroke = Palette.Solid(pal["Accent"],0.65); ring.StrokeThickness = 1.5; ring.IsHitTestVisible = false; ring.Opacity = hover ? 1 : 0;
-        host.Children.Add(ring);
-        Tinted(g,t => ring.Stroke = Palette.Solid(t.Fill,Tokens.Number("tint.ringAlpha")));
-        if (hover) { shadow.Effect = new DropShadowEffect { Color = pal["Accent"], BlurRadius = 46, ShadowDepth = 0, Opacity = dark ? 0.22 : 0.35 }; }
-        host.Cursor = Cursors.Hand;
-        host.MouseLeftButtonUp += (sender,args) => { if (!args.Handled) { args.Handled = true; Guard(delegate { Go("details",g); }); } };
-        host.MouseEnter += delegate {
-            Motion.To(artScale,ScaleTransform.ScaleXProperty,1.035,700); Motion.To(artScale,ScaleTransform.ScaleYProperty,1.035,700);
-            Motion.To(ring,OpacityProperty,1,220);
-        };
-        host.MouseLeave += delegate {
-            if (forceHover == "hero") return;
-            Motion.To(artScale,ScaleTransform.ScaleXProperty,1,600); Motion.To(artScale,ScaleTransform.ScaleYProperty,1,600);
-            Motion.To(ring,OpacityProperty,0,260);
-        };
+        host.Children.Add(new HeadRow(title,line,play) { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(32,0,32,28) });
         return host;
     }
-    Button Tile(GameEntry g) {
-        var button = new Button { Style = S("Tile"), Tag = g };
-        AutomationProperties.SetName(button,g.Title + ", " + ShaderLabel(g));
-        var card = new Grid();
-        var lift = new TranslateTransform(); card.RenderTransform = lift;
-        var effect = (DropShadowEffect)pal.Shadow(22,6,0.32);
+    FrameworkElement AddRow() {
+        var row = new Grid { MinHeight = 76 };
+        row.Children.Add(new Border { CornerRadius = Theme.Round("pane"), BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(1) });
+        var words = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
+        var plus = Icons.Draw("plus",18,P("AccentLine")); plus.Margin = new Thickness(0,0,18,0); plus.VerticalAlignment = VerticalAlignment.Center;
+        DockPanel.SetDock(plus,Dock.Left); words.Children.Add(plus);
+        var text = new StackPanel(); words.Children.Add(text);
+        text.Children.Add(Words(T("addGames"),14.5,20,P("Ink"),500));
+        text.Children.Add(Words(T("addGamesHint"),13,18,P("Faint"),400,true));
+        var pick = Btn(T("chooseFolder"),AddGamesDialog,"Button"); pick.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(new SideRow(words,Small(pick)) { Margin = new Thickness(20,14,20,14), VerticalAlignment = VerticalAlignment.Center });
+        tourTargets["add"] = row;
+        return row;
+    }
+    Button TileButton(string name,FrameworkElement face,string title,TextBlock line,Action act,out Border edge) {
         var stack = new StackPanel();
-        var cover = new Grid();
-        var art = new Aspect { Child = CoverHost(g,"tile") };
-        cover.Children.Add(art);
-        var veil = new Border { Background = Palette.Solid(pal["Scrim"],0.38), Opacity = 0, IsHitTestVisible = false };
-        cover.Children.Add(veil);
-        var play = new Button { Style = S("Disc"), Width = 50, Height = 50, MinHeight = 50, Padding = new Thickness(0), Opacity = 0,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Content = Glyph("\uE768",16,P("AccentInk")),
-            IsEnabled = !working, Focusable = false };
-        ((TextBlock)play.Content).Margin = new Thickness(3,0,0,0);
-        WhilePlaying(play);
-        AutomationProperties.SetName(play,T("play") + " " + g.Title);
-        play.Click += delegate { Guard(delegate { Launch(g); }); };
-        cover.Children.Add(play);
+        var cover = new Aspect { Ratio = 4.0 / 3 };
+        var box = new Grid(); cover.Child = box;
+        box.Children.Add(Theme.ClipRound(new Grid { Children = { face } },"cover"));
+        edge = new Border { CornerRadius = Theme.Round("cover"), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        box.Children.Add(edge);
         stack.Children.Add(cover);
-        var info = new StackPanel { Margin = new Thickness(16,13,16,15) };
-        { var named = Heading(g.Title,CardTitleSize,P("Ink")); named.TextWrapping = TextWrapping.NoWrap; named.TextTrimming = TextTrimming.CharacterEllipsis; info.Children.Add(named); }
-        var meta = Line(g.lastPlayed > 0 ? Played(g.playSeconds) + "  ·  " + Ago(g.LastPlayed) : T("notPlayed"),13,P("Muted"));
-        meta.Margin = new Thickness(0,4,0,0); info.Children.Add(meta);
-        if (ShaderPillSays(g)) {
-            var state = Status(g == warmGame ? T("warming") : warmQueue.Contains(g) ? T("queued") : ShaderLabel(g),
-                g == warmGame ? P("Accent") : g.shaders == "ready" ? P("Teal") : P("Amber"),P("Muted"),13);
-            state.Margin = new Thickness(0,6,0,0);
-            info.Children.Add(state);
-        }
-        stack.Children.Add(info);
-        Plate shadow, face;
-        card.Children.Add(CutBox("tile",stack,P("Glass"),effect,P("Edge"),out shadow,out face));
-        button.Content = card;
-        Brush hoverEdge = P("EdgeStrong"); double edgeWidth = Tokens.Number("shape.edgeWidth"), hoverWidth = edgeWidth;
-        bool raised = false;
-        Action edge = delegate { face.Stroke = raised ? hoverEdge : P("Edge"); face.StrokeThickness = raised ? hoverWidth : edgeWidth; };
-        Tinted(g,t => { hoverEdge = Palette.Solid(t.Line(dark)); hoverWidth = Tokens.Number("tint.ringWidth"); edge(); });
-        Action raise = delegate {
-            Motion.To(lift,TranslateTransform.YProperty,-5,180);
-            Motion.To(effect,DropShadowEffect.OpacityProperty,dark ? 0.6 : 0.3,180);
-            Motion.To(effect,DropShadowEffect.BlurRadiusProperty,34,180);
-            Motion.To(veil,OpacityProperty,1,180); Motion.To(play,OpacityProperty,play.IsEnabled ? 1 : 0,180);
-            raised = true; edge();
+        var named = Words(title,14,18,P("Ink"),500); named.Margin = new Thickness(0,9,0,0); stack.Children.Add(named);
+        line.Margin = new Thickness(0,1,0,0); stack.Children.Add(line);
+        var lift = new TranslateTransform(); cover.RenderTransform = lift;
+        var button = new Button { Style = S("Plain"), FocusVisualStyle = S("RingCard"), Content = stack, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
+        AutomationProperties.SetName(button,name);
+        var rim = edge;
+        button.MouseEnter += delegate { rim.BorderBrush = P("AccentLine"); Motion.To(lift,TranslateTransform.YProperty,-3,160); };
+        button.MouseLeave += delegate { rim.BorderBrush = P("GlassEdge"); Motion.To(lift,TranslateTransform.YProperty,0,220); };
+        button.Click += delegate { Guard(act); };
+        return button;
+    }
+    Button Tile(GameEntry g) {
+        var line = Words("",12.5,16,P("Faint"));
+        Border edge;
+        var button = TileButton(g.Title,CoverHost(g,"tile"),g.Title,line,delegate { Go("details",g); },out edge);
+        button.Tag = g;
+        Action say = delegate {
+            string tone, note = RailNote(g,out tone);
+            line.Text = note ?? (g.playSeconds > 0 ? Played(g.playSeconds) : T("notPlayed"));
+            AutomationProperties.SetName(button,g.Title + ", " + line.Text);
         };
-        Action settle = delegate {
-            if (button.IsMouseOver || button.IsKeyboardFocused) return;
-            Motion.To(lift,TranslateTransform.YProperty,0,240);
-            Motion.To(effect,DropShadowEffect.OpacityProperty,dark ? 0.32 : 0.144,240);
-            Motion.To(effect,DropShadowEffect.BlurRadiusProperty,22,240);
-            Motion.To(veil,OpacityProperty,0,200); Motion.To(play,OpacityProperty,0,200);
-            raised = false; edge();
-        };
-        button.MouseEnter += delegate { raise(); };
-        button.MouseLeave += delegate { settle(); };
-        button.GotKeyboardFocus += delegate { raise(); };
-        button.LostKeyboardFocus += delegate { settle(); };
-        button.Click += delegate { Guard(delegate { Go("details",g); }); };
-        button.KeyDown += (s,e) => { if (ShortcutOf(e.Key,Keyboard.Modifiers,false) == "play") { Guard(delegate { Launch(g); }); e.Handled = true; } };
-        if (forceHover == "tile:" + g.Title) raise();
+        say(); pageSays.Add(say);
+        button.KeyDown += (s,e) => { if (ShortcutOf(e.Key,Keyboard.Modifiers,false) == "play") { Guard(delegate { PlayPressed(g); }); e.Handled = true; } };
+        button.ContextMenuOpening += (s,e) => { e.Handled = true; Guard(delegate { OpenGameMenu(g,button); }); };
+        return button;
+    }
+    Button AddTile() {
+        var face = new Grid { Background = P("Pane") };
+        var plus = Icons.Draw("plus",28,P("AccentLine")); plus.HorizontalAlignment = HorizontalAlignment.Center; plus.VerticalAlignment = VerticalAlignment.Center;
+        face.Children.Add(plus);
+        Border edge;
+        var button = TileButton(T("addGames"),face,T("addGames"),Words(T("addGamesHint"),12.5,16,P("Faint")),AddGamesDialog,out edge);
+        tourTargets["add"] = button;
         return button;
     }
 

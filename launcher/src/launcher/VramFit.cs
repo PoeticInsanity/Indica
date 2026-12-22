@@ -537,60 +537,38 @@ internal sealed partial class Shell {
         if (vramClosed.Contains(game + "|" + signature) || (trimmed == null && fit.Verdict != "over")) return null;
         string title = trimmed != null ? T("vramFitReduced") : T("vramFitOver",FitRange(fit),FitGb(fit.Budget / 1024.0));
         string detail = trimmed != null ? TrimWords(trimmed.Before.Trims) : fit.BelowMinimum ? T("vramFitMinimum") : LastRunWords(fit);
-        var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P("AmberSoft"), Padding = new Thickness(16,10,8,10), Margin = new Thickness(0,16,0,0) };
-        var dock = new DockPanel();
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        bool free = !working && !(playing && playGame == g) && !settings.ReadOnly;
-        if (trimmed != null) {
-            var undo = Btn(T("vramFitUndo"),delegate {
+        bool free = !Held(g) && !settings.ReadOnly;
+        Action close = delegate { vramClosed.Add(game + "|" + signature); vramTrim = null; RenderPage(false); };
+        FrameworkElement strip;
+        if (trimmed != null) strip = Warning(title,free ? T("vramFitUndo") : null,delegate {
+            Guard(delegate {
+                var now = GraphicsFor(g);
+                if (now.ReadOnly) return;
+                trimmed.Before.Restore(now);
+                SaveFor(g,now);
+                if (trimmed.Before.Trims.Contains("frame_generation")) MfgConfigWrittenIn(TitleHome(g),now);
+                LogImage("reduce to fit undone",now);
+            });
+            vramTrim = null; RenderPage(false);
+        },close,"Ok");
+        else {
+            var trims = VramFit.Reduce(card,choice.Copy());
+            strip = Warning(title,free && trims.Count > 0 ? T("vramFitReduce") : null,delegate {
                 Guard(delegate {
                     var now = GraphicsFor(g);
                     if (now.ReadOnly) return;
-                    trimmed.Before.Restore(now);
+                    var before = new VramFit.Before(now,trims);
+                    foreach (string trim in trims) VramFit.Apply(now,trim);
                     SaveFor(g,now);
-                    if (trimmed.Before.Trims.Contains("frame_generation")) MfgConfigWrittenIn(TitleHome(g),now);
-                    LogImage("reduce to fit undone",now);
+                    if (trims.Contains("frame_generation")) MfgConfigWrittenIn(TitleHome(g),now);
+                    LogImage("reduced to fit in video memory (" + String.Join(", ",trims) + ")",now);
+                    var after = FitCard(now,g);
+                    vramTrim = after == null ? null : new VramTrim { Game = game, Signature = FitSignature(after,VramFit.Choice.Of(now,SettingsGpu)), Before = before };
                 });
-                vramTrim = null; RenderPage(false);
-            },"Button",GlyphOf(0xE7A7));
-            undo.IsEnabled = free; undo.Margin = new Thickness(10,0,0,0);
-            buttons.Children.Add(undo);
-        } else {
-            var trims = VramFit.Reduce(card,choice.Copy());
-            if (trims.Count > 0) {
-                var reduce = Btn(T("vramFitReduce"),delegate {
-                    Guard(delegate {
-                        var now = GraphicsFor(g);
-                        if (now.ReadOnly) return;
-                        var before = new VramFit.Before(now,trims);
-                        foreach (string trim in trims) VramFit.Apply(now,trim);
-                        SaveFor(g,now);
-                        if (trims.Contains("frame_generation")) MfgConfigWrittenIn(TitleHome(g),now);
-                        LogImage("reduced to fit in video memory (" + String.Join(", ",trims) + ")",now);
-                        var after = FitCard(now,g);
-                        vramTrim = after == null ? null : new VramTrim { Game = game, Signature = FitSignature(after,VramFit.Choice.Of(now,SettingsGpu)), Before = before };
-                    });
-                    RenderPage(false);
-                },"Button",GlyphOf(0xE74A));
-                reduce.IsEnabled = free; reduce.Margin = new Thickness(10,0,0,0);
-                buttons.Children.Add(reduce);
-            }
+                RenderPage(false);
+            },close);
         }
-        string closedKey = game + "|" + signature;
-        var hide = Btn("",delegate { vramClosed.Add(closedKey); vramTrim = null; RenderPage(false); },"IconStyle",GlyphOf(0xE711));
-        hide.ToolTip = T("close"); AutomationProperties.SetName(hide,T("close")); hide.Margin = new Thickness(4,0,0,0);
-        buttons.Children.Add(hide);
-        DockPanel.SetDock(buttons,Dock.Right); dock.Children.Add(buttons);
-        var line = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
-        var mark = Glyph(GlyphOf(0xE7BA),15,P("Amber")); mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(0,2,0,0);
-        DockPanel.SetDock(mark,Dock.Left); line.Children.Add(mark);
-        var words = new StackPanel { Margin = new Thickness(10,0,0,0) };
-        var head = Text(title,14,P("Ink"),600); head.TextWrapping = TextWrapping.Wrap; words.Children.Add(head);
-        if (detail != null) { var why = Text(detail,13,P("Muted")); why.TextWrapping = TextWrapping.Wrap; why.Margin = new Thickness(0,2,0,0); words.Children.Add(why); }
-        line.Children.Add(words);
-        dock.Children.Add(line);
-        strip.Child = dock;
-        AutomationProperties.SetName(strip,title + (detail == null ? "" : ". " + detail));
+        if (detail != null) { strip.ToolTip = detail; AutomationProperties.SetHelpText(strip,detail); }
         return strip;
     }
     void MfgConfigWrittenIn(string settingsHome,GraphicsSettings g) {
