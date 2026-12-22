@@ -10,6 +10,7 @@ use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::core::PCSTR;
 
+use super::shader_code::{Leases, ListedAfter};
 use super::{Shader, Translated};
 use crate::host::host;
 
@@ -541,7 +542,7 @@ impl Stage {
     }
 }
 
-fn translation(s: &Shader, quad: bool, lean: bool) -> Option<&Translated> {
+pub(super) fn translation(s: &Shader, quad: bool, lean: bool) -> Option<&Translated> {
     if lean {
         s.lean_translated(quad)
     } else if quad {
@@ -624,6 +625,7 @@ impl HostPipeline {
 
     fn build(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool, lean: LeanStages) -> Option<HostPipeline> {
         let _zone = coroq_telemetry::zone!("host pipeline", "{shaders:?}");
+        let _listed = ListedAfter(shaders);
         REFUSAL.take();
         super::blobs::label(format!("{shaders:?}"));
         let find = |stage| shaders.iter().find(|s| s.stage == stage);
@@ -947,14 +949,15 @@ impl HostPipeline {
             host.log_messages();
             true
         };
+        let codes = match Leases::of(stages.iter().enumerate().map(|(i, &(s, _, quad))| (s, quad, lean.of(i)))) {
+            Ok(codes) => codes,
+            Err(s) => return untranslated(s, super::shader_code::READ_BACK),
+        };
         let code = |i: usize| {
-            stages.get(i).and_then(|&(s, _, quad)| translation(s, quad, lean.of(i))).map_or(
-                D3D12_SHADER_BYTECODE::default(),
-                |t| D3D12_SHADER_BYTECODE {
-                    pShaderBytecode: t.host.dxil.as_ptr().cast(),
-                    BytecodeLength: t.host.dxil.len(),
-                },
-            )
+            codes.get(i).map_or(D3D12_SHADER_BYTECODE::default(), |code| D3D12_SHADER_BYTECODE {
+                pShaderBytecode: code.as_ptr().cast(),
+                BytecodeLength: code.len(),
+            })
         };
         if compute.is_some() {
             let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
@@ -972,7 +975,7 @@ impl HostPipeline {
             );
             let plain = made.is_ok();
             let made = match made {
-                Err(e) => match wave_pin::again(&bound[0], &host.device, &e) {
+                Err(e) => match wave_pin::again(&bound[0], codes.get(0)?, &host.device, &e) {
                     Some(other) => {
                         host.log_messages();
                         let desc = D3D12_COMPUTE_PIPELINE_STATE_DESC {
@@ -1007,7 +1010,11 @@ impl HostPipeline {
             };
             tracing::trace!(?shaders, "host pipeline: made");
             crate::host::name(&pso, || format!("{shaders:?}"));
-            let rr_strip = if plain { rr_sibling::sibling(&bound[0], &host.device, &root, &root_blob) } else { None };
+            let rr_strip = if plain {
+                rr_sibling::sibling(&bound[0], codes.get(0)?, &host.device, &root, &root_blob)
+            } else {
+                None
+            };
             let hair_resolve = crate::textures::hair_tables::resolves(&bound[0].shader.hash);
             return Some(HostPipeline {
                 compute: true,
@@ -1096,9 +1103,7 @@ impl HostPipeline {
 
         let mut rect_gs = None;
         if g.topology.0 == RECTANGLES {
-            let ps = stages.get(1).and_then(|&(s, _, quad)| translation(s, quad, lean.of(1)));
-            let vs = &translation(stages[0].0, stages[0].2, lean.of(0))?.host.dxil;
-            match super::translator::chosen().rect_list_gs(vs, ps.map(|t| &t.host.dxil[..])) {
+            match super::translator::chosen().rect_list_gs(codes.get(0)?, codes.get(1)) {
                 Ok(gs) => rect_gs = Some(gs),
                 Err(e) => tracing::warn!(error = %e, ?shaders, "rectangle geometry stage: not made, the draws fall back"),
             }

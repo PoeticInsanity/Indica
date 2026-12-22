@@ -1,5 +1,5 @@
 use super::host::{GraphicsState, HostPipeline, Refusal};
-use super::{Shader, Translated};
+use super::{Shader, Slot, Translated};
 use coroq_shader::emit::HostShader;
 use std::sync::{Arc, LazyLock, OnceLock};
 use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG};
@@ -22,6 +22,7 @@ impl Shader {
             stores_images: source.stores_images,
             threads: source.threads,
             replaced: false,
+            code: Slot::InPlace(None),
         };
         let _ = self.original.set(Arc::new(Self {
             stage: self.stage,
@@ -59,8 +60,13 @@ fn unlinked(shaders: &[Arc<Shader>]) -> bool {
     let (Some(made), Some(read)) = (producer.translated(), consumer.translated()) else {
         return false;
     };
-    (made.replaced || read.replaced)
-        && !super::shader_replace::stages_link(&made.host.dxil, &read.host.dxil, producer.stage == "mesh")
+    if !made.replaced && !read.replaced {
+        return false;
+    }
+    let (Some(made), Some(read)) = (producer.code(false, false), consumer.code(false, false)) else {
+        return false;
+    };
+    !super::shader_replace::stages_link(&made, &read, producer.stage == "mesh")
 }
 
 fn retry<T>(

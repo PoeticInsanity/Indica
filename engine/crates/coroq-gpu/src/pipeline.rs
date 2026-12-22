@@ -11,6 +11,7 @@ use crate::device::object::{self, E_INVALIDARG, HRESULT, Iid, Object, PIPELINE, 
 use crate::textures::resource::PAGEABLE_IIDS;
 use container_bytes::ContainerBytes;
 use containers::shader;
+use shader_code::{Recipe, Slot};
 
 const PIPELINE_INTERFACES: [Iid; 4] = [
     guid(
@@ -95,6 +96,7 @@ pub(crate) struct Translated {
     pub(crate) stores_images: bool,
     pub(crate) threads: Option<[u32; 3]>,
     pub(crate) replaced: bool,
+    code: Slot,
 }
 
 impl Shader {
@@ -107,6 +109,7 @@ impl Shader {
                 let edited = self.edited_copy();
                 let mut from_copy = edited.is_some();
                 let source = edited.as_deref().unwrap_or(&self.container);
+                let mut recipe = Recipe { edited: from_copy, quad: false, lean: false, fixed_rows: self.fixed_rows };
                 let mut done = translate(source, false, self.prune.as_ref(), self.fp16, self.fixed_rows);
                 if done.is_err() && from_copy {
                     tracing::warn!(
@@ -115,6 +118,7 @@ impl Shader {
                         "screen effects: the edited copy does not translate, the title's program is used"
                     );
                     from_copy = false;
+                    recipe.edited = false;
                     done = translate(&self.container, false, self.prune.as_ref(), self.fp16, self.fixed_rows);
                 }
                 let source: &[u8] = if from_copy { source } else { &self.container };
@@ -124,6 +128,7 @@ impl Shader {
                     })
                 {
                     done = Ok(lean);
+                    recipe.lean = true;
                 }
                 drop(zone);
                 let mut without = false;
@@ -150,6 +155,7 @@ impl Shader {
                                 "shader: translated in the lists' form for its replacement"
                             );
                             done = Ok(lists);
+                            recipe = Recipe { lean: false, fixed_rows: true, ..recipe };
                         }
                         Err(e) => tracing::warn!(
                             stage = self.stage,
@@ -177,6 +183,7 @@ impl Shader {
                             shader_replace::apply_with_original(&self.hash, self.stage, &mut t.host)
                         };
                         t.replaced = applied.is_some();
+                        t.code = Slot::InPlace(Some(recipe));
                         if let Some((_, original)) = applied {
                             if !without && replacement_retry::enabled() {
                                 self.keep_original(t, original);
@@ -206,7 +213,6 @@ impl Shader {
                         );
                     }
                     KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    KEPT[3].fetch_add(t.host.dxil.len() as u64, std::sync::atomic::Ordering::Relaxed);
                 }
                 match &done {
                     Ok(t) => tracing::trace!(
@@ -277,6 +283,8 @@ impl Shader {
                 let zone = coroq_telemetry::zone!("shader translation (quad mask variant)", "{}", self.hash);
                 let edited = self.edited_copy();
                 let source = edited.as_deref().unwrap_or(&self.container);
+                let mut recipe =
+                    Recipe { edited: edited.is_some(), quad: true, lean: false, fixed_rows: self.fixed_rows };
                 let mut done = translate(source, true, self.prune.as_ref(), self.fp16, self.fixed_rows);
                 if done.as_ref().is_ok_and(|t| unbounded_cbv(self.stage, &self.hash, "quad mask variant", &t.host))
                     && let Ok(lean) = shader_cache::with_nothing_promoted(|| {
@@ -284,10 +292,12 @@ impl Shader {
                     })
                 {
                     done = Ok(lean);
+                    recipe.lean = true;
                 }
                 drop(zone);
                 match done {
-                    Ok(t) => {
+                    Ok(mut t) => {
+                        t.code = Slot::InPlace(Some(recipe));
                         let first = is_depth_before_shader(&self.container);
                         let stores = t.stores || t.stores_images;
                         tracing::trace!(
@@ -330,15 +340,17 @@ impl Shader {
                 })
             };
             let edited = self.edited_copy();
+            let mut recipe = Recipe { edited: edited.is_some(), quad, lean: true, fixed_rows: self.fixed_rows };
             let mut done = made(edited.as_deref().unwrap_or(&self.container));
             if done.is_err() && edited.is_some() {
+                recipe.edited = false;
                 done = made(&self.container);
             }
             drop(zone);
             match done {
-                Ok(t) => {
+                Ok(mut t) => {
+                    t.code = Slot::InPlace(Some(recipe));
                     KEPT[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    KEPT[3].fetch_add(t.host.dxil.len() as u64, std::sync::atomic::Ordering::Relaxed);
                     tracing::trace!(stage = self.stage, hash = %self.hash, quad, "shader: translated with nothing promoted");
                     Some(t)
                 }
@@ -406,7 +418,7 @@ fn timed(cell: &OnceLock<Option<Translated>>, init: impl FnOnce() -> Option<Tran
     let mut made_here = false;
     let t = cell.get_or_init(|| {
         made_here = true;
-        init()
+        init().map(Translated::sealed)
     });
     let ns = u64::try_from(began.elapsed().as_nanos()).unwrap_or(u64::MAX);
     TRANSLATION_NS[usize::from(!made_here)].fetch_add(ns, std::sync::atomic::Ordering::Relaxed);
@@ -451,12 +463,12 @@ fn is_depth_before_shader(container: &[u8]) -> bool {
 }
 
 pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
-    let dxil = &first.translated()?.host.dxil;
+    let code = first.code(false, false)?;
     let translator = translator::chosen();
     let made = if first.fixed_rows {
-        translator.with_fixed_rows(|| translator.quad_mask_ps(dxil))
+        translator.with_fixed_rows(|| translator.quad_mask_ps(&code))
     } else {
-        translator.quad_mask_ps(dxil)
+        translator.quad_mask_ps(&code)
     };
     let host = match made {
         Ok(host) => host,
@@ -475,6 +487,7 @@ pub(crate) fn quad_mask_stage(first: &Shader) -> Option<Arc<Shader>> {
         stores_images: false,
         threads: None,
         replaced: false,
+        code: Slot::InPlace(None),
     }));
     Some(Arc::new(Shader {
         stage: "pixel",
@@ -537,13 +550,22 @@ fn translate_inner(
         Some(part) => coroq_shader::native_programs(part.data).map_err(|e| e.to_string())?,
         None => Vec::new(),
     };
-    let host = content_cache::retained::lookup(|| match (prune, fp16) {
+    let host = host_shader(container, quad_masked, prune, fp16)?;
+    Ok(native_half(host, programs))
+}
+
+fn host_shader(
+    container: &[u8],
+    quad_masked: bool,
+    prune: Option<&translator::Prune>,
+    fp16: u8,
+) -> Result<coroq_shader::emit::HostShader, String> {
+    content_cache::retained::lookup(|| match (prune, fp16) {
         (Some(prune), 0) => shader_cache::host_shader_pruned(container, quad_masked, prune),
         (None, 0) if quad_masked => shader_cache::host_shader_quad_masked(container),
         (None, 0) => shader_cache::host_shader(container),
         (prune, fp16) => shader_cache::host_shader_fp16(container, quad_masked, prune, fp16),
-    })?;
-    Ok(native_half(host, programs))
+    })
 }
 
 fn native_half(host: coroq_shader::emit::HostShader, programs: Vec<coroq_shader::NativeProgram>) -> Translated {
@@ -563,7 +585,16 @@ fn native_half(host: coroq_shader::emit::HostShader, programs: Vec<coroq_shader:
         })
         .map(|p| p.used)
         .unwrap_or_default();
-    Translated { host, used, stores, stores_by_address, stores_images, threads, replaced: false }
+    Translated {
+        host,
+        used,
+        stores,
+        stores_by_address,
+        stores_images,
+        threads,
+        replaced: false,
+        code: Slot::InPlace(None),
+    }
 }
 
 fn of_builder(shaders: &[Arc<Shader>]) -> bool {
@@ -1004,6 +1035,7 @@ pub(crate) mod translator;
 pub(crate) mod amd;
 pub mod content_cache;
 pub mod shader_cache;
+mod shader_code;
 pub mod shader_replace;
 mod replacement_retry;
 pub(crate) mod rr_strip;

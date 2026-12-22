@@ -63,6 +63,11 @@ unsafe extern "system" {
 thread_local! {
     static FAULT: Cell<Option<(Fault, bool)>> = const { Cell::new(None) };
     static STOPPED: Cell<bool> = const { Cell::new(false) };
+    static FAULTS: Cell<u64> = const { Cell::new(0) };
+}
+
+pub(super) fn faults_on_this_thread() -> u64 {
+    FAULTS.get()
 }
 
 static SET_ASIDE: AtomicU64 = AtomicU64::new(0);
@@ -125,6 +130,7 @@ unsafe fn call(
     };
     if fault.code != 0 {
         FAULT.set(Some((fault, injected)));
+        FAULTS.set(FAULTS.get() + 1);
         return Err(windows::core::Error::new(
             E_FAIL,
             format!("the driver's compiler faulted: {}", described(&fault)),

@@ -922,9 +922,13 @@ pub(super) fn for_preparation() {
     PREPARING.store(true, Ordering::Relaxed);
 }
 
+pub(super) fn preparing() -> bool {
+    PREPARING.load(Ordering::Relaxed)
+}
+
 fn small_pc() -> bool {
     static SMALL: OnceLock<bool> = OnceLock::new();
-    !PREPARING.load(Ordering::Relaxed)
+    !preparing()
         && *SMALL.get_or_init(|| (1..=SMALL_PC_MB).contains(&workers_total_mb()) && workers::small_pc_on())
 }
 
@@ -2699,6 +2703,7 @@ fn workers() -> bool {
         let mut running = false;
         let workers = worker_plan().most;
         super::driver_cache::start();
+        super::shader_code::start();
         tracing::info!(workers, at_work = worker_count(), "host pipeline workers: started");
         let slots = PIPELINE_WORKER_SLOTS.get_or_init(|| (0..workers).map(|_| WorkerSlot::new()).collect());
         let stack = worker_stack(std::env::var("COROQ_WORKER_STACK_MB").ok().as_deref());

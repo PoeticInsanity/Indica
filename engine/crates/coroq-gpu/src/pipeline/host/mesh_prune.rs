@@ -20,7 +20,7 @@ pub(super) fn pair(ms: &Arc<Shader>, ps: &Arc<Shader>) -> Option<[Arc<Shader>; 2
     }
     ps.translated()?;
     let translator = translator::chosen();
-    let before = translator.mesh_output_size(&ms.translated()?.host.dxil)?;
+    let before = translator.mesh_output_size(&ms.code(false, false)?)?;
     if before <= translator.mesh_output_limit() {
         return None;
     }
@@ -40,13 +40,13 @@ pub(super) fn pair(ms: &Arc<Shader>, ps: &Arc<Shader>) -> Option<[Arc<Shader>; 2
 
 fn prune(ms: &Arc<Shader>, ps: &Arc<Shader>, before: u64) -> Option<[Arc<Shader>; 2]> {
     let translator = translator::chosen();
-    let (mt, pt) = (ms.translated()?, ps.translated()?);
+    let (was_ms, was_ps) = (ms.code(false, false)?, ps.code(false, false)?);
     let kept = |why: &str| {
         MESH_PRUNED[2].fetch_add(1, Relaxed);
         tracing::warn!(mesh = %ms.hash, pixel = %ps.hash, bytes = before, "mesh outputs past D3D12's 32 KiB, the pair left as it was: {why}");
         None
     };
-    let Some(prune) = translator.unread_outputs(&ms.container, &mt.host.dxil, &pt.host.dxil) else {
+    let Some(prune) = translator.unread_outputs(&ms.container, &was_ms, &was_ps) else {
         return kept("its pixel program reads every output that may be left out");
     };
     let tag = blake3::hash(format!("{} {}", ps.hash, prune.describe()).as_bytes());
@@ -67,13 +67,13 @@ fn prune(ms: &Arc<Shader>, ps: &Arc<Shader>, before: u64) -> Option<[Arc<Shader>
         })
     };
     let (new_ms, new_ps) = (derived(ms), derived(ps));
-    let (Some(nmt), Some(npt)) = (new_ms.translated(), new_ps.translated()) else {
+    let (Some(ms_code), Some(ps_code)) = (new_ms.code(false, false), new_ps.code(false, false)) else {
         return kept("a translation without the outputs failed");
     };
-    if worse(&mt.host.dxil, &pt.host.dxil, &nmt.host.dxil, &npt.host.dxil) {
+    if worse(&was_ms, &was_ps, &ms_code, &ps_code) {
         return kept("the pair without the outputs links worse");
     }
-    let after = translator.mesh_output_size(&nmt.host.dxil).unwrap_or(u64::MAX);
+    let after = translator.mesh_output_size(&ms_code).unwrap_or(u64::MAX);
     if after >= before {
         return kept("the outputs it may leave out are not in the mesh program's");
     }

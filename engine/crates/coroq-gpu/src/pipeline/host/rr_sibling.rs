@@ -52,7 +52,13 @@ fn binds_alike(a: &HostShader, b: &HostShader) -> bool {
         && a.packed_shifts == b.packed_shifts
 }
 
-pub(super) fn sibling(stage: &Stage, device: &ID3D12Device, root: &ID3D12RootSignature, root_blob: &[u8]) -> Option<Sibling> {
+pub(super) fn sibling(
+    stage: &Stage,
+    stock_code: &[u8],
+    device: &ID3D12Device,
+    root: &ID3D12RootSignature,
+    root_blob: &[u8],
+) -> Option<Sibling> {
     let strip = crate::pipeline::rr_strip::strip_of(&stage.shader)?;
     let hash = &stage.shader.hash;
     let stock = stage.translated();
@@ -69,7 +75,7 @@ pub(super) fn sibling(stage: &Stage, device: &ID3D12Device, root: &ID3D12RootSig
         tracing::warn!(%hash, "stripped reflection denoiser: binds other than the program, the program's own stays bound");
         return None;
     }
-    if variant.host.dxil == stock.host.dxil {
+    if variant.host.dxil == stock_code {
         tracing::info!(%hash, ?strip, "stripped reflection denoiser: the same code as the program's, none made");
         return None;
     }

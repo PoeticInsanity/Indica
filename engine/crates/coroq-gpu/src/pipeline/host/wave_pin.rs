@@ -51,7 +51,12 @@ fn binds_alike(a: &HostShader, b: &HostShader) -> bool {
         && a.packed_shifts == b.packed_shifts
 }
 
-pub(super) fn again(stage: &Stage, device: &ID3D12Device, first: &windows::core::Error) -> Option<HostShader> {
+pub(super) fn again(
+    stage: &Stage,
+    code: &[u8],
+    device: &ID3D12Device,
+    first: &windows::core::Error,
+) -> Option<HostShader> {
     if !on() || super::super::guard::stopped() {
         return None;
     }
@@ -59,7 +64,7 @@ pub(super) fn again(stage: &Stage, device: &ID3D12Device, first: &windows::core:
     let t = stage.translated();
     let lean = stage.lean && cs.translated().is_some_and(|own| own.host.has_promotions());
     let translator = crate::pipeline::translator::chosen();
-    let pinned = translator.pinned_wave(&t.host.dxil)?;
+    let pinned = translator.pinned_wave(code)?;
     let tried = TRIED.fetch_add(1, Relaxed) + 1;
     let waves = host_waves(device);
     let lost = |why: &str| {
@@ -94,7 +99,7 @@ pub(super) fn again(stage: &Stage, device: &ID3D12Device, first: &windows::core:
         Ok(other) => other,
         Err(e) => return lost(&format!("its translation {form} failed: {e}")),
     };
-    if other.dxil == t.host.dxil {
+    if other.dxil == code {
         return lost(&format!("its translation {form} is the same code"));
     }
     if !binds_alike(&t.host, &other) {
