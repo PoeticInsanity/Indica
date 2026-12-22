@@ -17,6 +17,13 @@ pub(crate) const CODE: &[Code] = include!("by_hash/code.rs");
 
 const SHADOW_ATLAS: &[Code] = include!("../../../coroq-shader/src/emit/by_hash/shadow_atlas.rs");
 
+const GI_LOW_HISTORY: &[Code] = include!("../../../coroq-shader/src/emit/by_hash/gi_low_history.rs");
+
+fn gi_low_history() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_GI_LOW_HISTORY").map_or(true, |v| v.trim() != "0"))
+}
+
 const DEFRAG_SCAN: &[u32] = include!("by_hash/defrag_scan.rs");
 
 const S_NOP: u32 = 0xBF80_0000;
@@ -27,6 +34,7 @@ fn code_rules(code: &[u8]) -> impl Iterator<Item = &'static Code> {
         .filter(|r| r.every_host || super::host_uses_wave32())
         .filter(move |r| r.len == len && r.fnv == fnv)
         .chain(SHADOW_ATLAS.iter().filter(move |r| r.len == len && r.fnv == fnv && crate::shadow_atlas::enabled()))
+        .chain(GI_LOW_HISTORY.iter().filter(move |r| r.len == len && r.fnv == fnv && gi_low_history()))
 }
 
 pub(crate) fn replace_code(code: &mut [u8]) {

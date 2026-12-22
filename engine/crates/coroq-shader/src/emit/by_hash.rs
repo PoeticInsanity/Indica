@@ -19,6 +19,8 @@ const SHADOW_ATLAS: &[Code] = include!("by_hash/shadow_atlas.rs");
 
 const GI_ULTRA_PROBES: &[Code] = include!("by_hash/gi_ultra_probes.rs");
 
+const GI_LOW_HISTORY: &[Code] = include!("by_hash/gi_low_history.rs");
+
 const REFLECTION_CACHE: &[Code] = include!("by_hash/reflection_cache.rs");
 
 const REFLECTION_CACHE_LDS: [(usize, u64, u32); 2] =
@@ -72,6 +74,11 @@ fn gi_ultra_probe_fix() -> bool {
     })
 }
 
+fn gi_low_history() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| switch_from(std::env::var("COROQ_GI_LOW_HISTORY").ok().as_deref()))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TileRole {
     Writer,
@@ -123,6 +130,7 @@ fn code_rules_for(len: usize, fnv: u64) -> impl Iterator<Item = &'static Code> {
         .filter(matches)
         .chain(SUN_TILE_PACK.iter().filter(move |r| matches(r) && sun_tile_pack()))
         .chain(GI_ULTRA_PROBES.iter().filter(move |r| matches(r) && gi_ultra_probe_fix()))
+        .chain(GI_LOW_HISTORY.iter().filter(move |r| matches(r) && gi_low_history()))
         .chain(REFLECTION_CACHE.iter().filter(move |r| matches(r) && reflection_cache_fix()))
         .chain(REFLECTION_CACHE_SIBLINGS.iter().filter(move |r| matches(r) && reflection_cache_siblings()))
         .chain(REFLECTION_RECORDS.iter().filter(move |r| matches(r) && reflection_records()))
@@ -1208,9 +1216,33 @@ mod tests {
         assert!(!super::switch_from(Some(" 0 ")));
         assert_eq!(super::code_rules_for(7424, 0x7c6d_ae8c_1b0c_607b).count(), if super::sun_tile_pack() { 2 } else { 0 });
         assert_eq!(super::code_rules_for(7424, 0x7c6d_ae8c_1b0c_607a).count(), 0);
-        for name in ["COROQ_CUBE_ARRAYS", "COROQ_LOCAL_WAVE_BODY", "COROQ_SUBMERGED_VOLUME_COLUMNS", "COROQ_SUN_TILE_PACK"] {
+        for name in [
+            "COROQ_CUBE_ARRAYS",
+            "COROQ_GI_LOW_HISTORY",
+            "COROQ_LOCAL_WAVE_BODY",
+            "COROQ_SUBMERGED_VOLUME_COLUMNS",
+            "COROQ_SUN_TILE_PACK",
+        ] {
             assert!(super::super::key::LATER_SWITCHES.contains(&name), "{name} out of the later switches");
             assert!(!crate::SWITCHES.contains(&name), "{name} keys every translation");
         }
+    }
+
+    #[test]
+    fn the_low_illumination_detour_goes_out_and_comes_back() {
+        let [there, detour] = super::GI_LOW_HISTORY else { panic!("one branch and its detour") };
+        assert_eq!((there.len, there.fnv), (detour.len, detour.fnv));
+        assert!(detour.to <= there.len && there.to - there.from == 4 && detour.to - detour.from == 16);
+        let lands = |at: usize, word: u32| at.wrapping_add_signed(4 + 4 * isize::from(word as u16 as i16));
+        assert_eq!(there.words[0] >> 16, 0xBF82);
+        assert_eq!(lands(there.from, there.words[0]), detour.from);
+        let &[test, skip, scale, back] = detour.words else { panic!("four words") };
+        assert_eq!(test, 0xBF05_802A);
+        assert_eq!((skip >> 16, back >> 16), (0xBF85, 0xBF82));
+        assert_eq!(lands(detour.from + 4, skip), detour.from + 12);
+        assert_eq!(scale >> 25, 0x07);
+        assert_eq!(lands(detour.from + 12, back), there.to);
+        assert_eq!(super::code_rules_for(there.len, there.fnv).count(), if super::gi_low_history() { 2 } else { 0 });
+        assert_eq!(super::code_rules_for(there.len, there.fnv ^ 1).count(), 0);
     }
 }
