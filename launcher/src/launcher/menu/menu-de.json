@@ -1199,7 +1199,7 @@
   "menu.sw.fg_motion_blur": "Bewegungsunschärfe mit Bildgenerierung",
   "menu.sw.fg_motion_blur.help": "Teilt die Bewegungsunschärfe durch den Faktor der Bildgenerierung, damit schnelle Fahrzeuge keine doppelten oder dreifachen Kopien hinterlassen.",
   "menu.sw.save_background": "Speichern im Hintergrund",
-  "menu.sw.save_background.help": "Schreibt Spielstände außerhalb des Spiel-Threads; jedes Beenden wartet bis zu 5 s darauf.",
+  "menu.sw.save_background.help": "Schreibt Spielstände außerhalb des Spiel-Threads; jedes Beenden wartet darauf, höchstens einige Sekunden.",
   "menu.sw.xma_lead_wait": "Ruhe der Audio-Decoder",
   "menu.sw.xma_lead_wait.help": "Decoder warten je nach gepuffertem Ton und ruhen im Leerlauf. Ausschalten, wenn der Ton knistert.",
   "menu.sw.mouse_raw_reclaim": "Maus zurück nach Overlays",

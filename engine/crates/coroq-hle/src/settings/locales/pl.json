@@ -1380,7 +1380,7 @@
   "menu.sw.fg_motion_blur": "Rozmycie ruchu z generowaniem klatek",
   "menu.sw.fg_motion_blur.help": "Dzieli rozmycie ruchu przez mnożnik generowania klatek, więc szybkie pojazdy nie zostawiają podwójnych ani potrójnych kopii.",
   "menu.sw.save_background": "Zapis w tle",
-  "menu.sw.save_background.help": "Zapisuje stan gry poza wątkiem gry; każde wyjście czeka na zapis do 5 s.",
+  "menu.sw.save_background.help": "Zapisuje stan gry poza wątkiem gry; każde wyjście czeka na zapis, najwyżej kilka sekund.",
   "menu.sw.xma_lead_wait": "Odpoczynek dekoderów dźwięku",
   "menu.sw.xma_lead_wait.help": "Dekodery czekają zależnie od zbuforowanego dźwięku i odpoczywają bezczynnie. Wyłącz, jeśli dźwięk trzeszczy.",
   "menu.sw.mouse_raw_reclaim": "Mysz z powrotem po nakładkach",

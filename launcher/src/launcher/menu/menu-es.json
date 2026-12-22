@@ -1199,7 +1199,7 @@
   "menu.sw.fg_motion_blur": "Desenfoque de movimiento con generación de fotogramas",
   "menu.sw.fg_motion_blur.help": "Divide el desenfoque de movimiento por el multiplicador de generación de fotogramas, para que los vehículos rápidos no dejen copias dobles ni triples.",
   "menu.sw.save_background": "Guardado en segundo plano",
-  "menu.sw.save_background.help": "Escribe las partidas guardadas fuera del hilo del juego; cada salida las espera hasta 5 s.",
+  "menu.sw.save_background.help": "Escribe las partidas guardadas fuera del hilo del juego; cada salida las espera, unos segundos como máximo.",
   "menu.sw.xma_lead_wait": "Reposo de los decodificadores de audio",
   "menu.sw.xma_lead_wait.help": "Los decodificadores esperan según el sonido ya almacenado y reposan cuando no hay nada. Desactívalo si el sonido chasquea.",
   "menu.sw.mouse_raw_reclaim": "Ratón de vuelta tras las superposiciones",

@@ -1380,7 +1380,7 @@
   "menu.sw.fg_motion_blur": "Motion blur with frame generation",
   "menu.sw.fg_motion_blur.help": "Divides motion blur by the frame generation multiplier, so fast vehicles leave no double or triple copies.",
   "menu.sw.save_background": "Background saving",
-  "menu.sw.save_background.help": "Writes saves off the game’s thread; every exit waits up to 5 s for them.",
+  "menu.sw.save_background.help": "Writes saves off the game’s thread; every exit waits for them, a few seconds at most.",
   "menu.sw.xma_lead_wait": "Audio decoder rest",
   "menu.sw.xma_lead_wait.help": "Decoders wait by the sound already buffered and rest when idle. Turn off if sound crackles.",
   "menu.sw.mouse_raw_reclaim": "Mouse back after overlays",

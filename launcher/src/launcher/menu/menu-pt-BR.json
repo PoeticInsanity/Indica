@@ -1199,7 +1199,7 @@
   "menu.sw.fg_motion_blur": "Desfoque de movimento com geração de quadros",
   "menu.sw.fg_motion_blur.help": "Divide o desfoque de movimento pelo multiplicador da geração de quadros, para que veículos rápidos não deixem cópias duplas ou triplas.",
   "menu.sw.save_background": "Salvamento em segundo plano",
-  "menu.sw.save_background.help": "Grava os salvamentos fora da thread do jogo; cada saída espera por eles até 5 s.",
+  "menu.sw.save_background.help": "Grava os salvamentos fora da thread do jogo; cada saída espera por eles, alguns segundos no máximo.",
   "menu.sw.xma_lead_wait": "Descanso dos decodificadores de áudio",
   "menu.sw.xma_lead_wait.help": "Os decodificadores esperam conforme o som já armazenado e descansam quando ociosos. Desative se o som estalar.",
   "menu.sw.mouse_raw_reclaim": "Mouse de volta após sobreposições",

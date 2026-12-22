@@ -1380,7 +1380,7 @@
   "menu.sw.fg_motion_blur": "Flou de mouvement avec la génération d’images",
   "menu.sw.fg_motion_blur.help": "Divise le flou de mouvement par le multiplicateur de génération d’images : les véhicules rapides ne laissent plus de copies doubles ou triples.",
   "menu.sw.save_background": "Sauvegarde en arrière-plan",
-  "menu.sw.save_background.help": "Écrit les sauvegardes hors du thread du jeu ; chaque sortie les attend jusqu’à 5 s.",
+  "menu.sw.save_background.help": "Écrit les sauvegardes hors du thread du jeu ; chaque sortie les attend, quelques secondes au plus.",
   "menu.sw.xma_lead_wait": "Repos des décodeurs audio",
   "menu.sw.xma_lead_wait.help": "Les décodeurs attendent selon le son déjà en mémoire et se reposent à l’arrêt. À désactiver si le son craque.",
   "menu.sw.mouse_raw_reclaim": "Souris rendue après les overlays",

@@ -1199,7 +1199,7 @@
   "menu.sw.fg_motion_blur": "Sfocatura di movimento con la generazione di fotogrammi",
   "menu.sw.fg_motion_blur.help": "Divide la sfocatura di movimento per il moltiplicatore della generazione di fotogrammi, così i veicoli veloci non lasciano copie doppie o triple.",
   "menu.sw.save_background": "Salvataggio in background",
-  "menu.sw.save_background.help": "Scrive i salvataggi fuori dal thread del gioco; ogni uscita li attende fino a 5 s.",
+  "menu.sw.save_background.help": "Scrive i salvataggi fuori dal thread del gioco; ogni uscita li attende, al massimo qualche secondo.",
   "menu.sw.xma_lead_wait": "Riposo dei decoder audio",
   "menu.sw.xma_lead_wait.help": "I decoder attendono in base al suono già in memoria e riposano quando sono inattivi. Disattivalo se l’audio gracchia.",
   "menu.sw.mouse_raw_reclaim": "Mouse restituito dopo gli overlay",
