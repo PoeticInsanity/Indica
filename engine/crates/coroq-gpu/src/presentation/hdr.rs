@@ -169,6 +169,14 @@ pub fn decide(mode: Mode, own: Option<&Screen>, all: &[Screen], peak: u32, black
     }
 }
 
+impl Decision {
+    fn known_peak(&self) -> Option<u32> {
+        let given = self.given?;
+        let reported = self.screen.as_ref().is_some_and(|s| s.luminance.max == given.max);
+        (reported || given.max == self.peak as f32).then(|| given.max.round() as u32)
+    }
+}
+
 static CHOICE: Mutex<Option<(Mode, u32)>> = Mutex::new(None);
 
 pub fn configure(mode: Mode, peak: u32) {
@@ -318,6 +326,10 @@ pub fn decision() -> Option<&'static Decision> {
 
 pub fn on() -> bool {
     given().is_some()
+}
+
+pub fn known_peak() -> Option<u32> {
+    DECIDED.get().and_then(Decision::known_peak)
 }
 
 pub fn screens() -> Vec<Screen> {
@@ -764,5 +776,31 @@ impl PhotoTone {
             1.0
         };
         rgb.map(|v| srgb8(v * scale))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn screen(hdr: bool, max: f32) -> Screen {
+        Screen { name: "\\\\.\\DISPLAY1".to_owned(), monitor: 1, hdr, luminance: Luminance { min: 0.05, max, full_frame: max } }
+    }
+
+    fn known(hdr: bool, reported: f32, asked: u32) -> Option<u32> {
+        let screen = screen(hdr, reported);
+        decide(Mode::Auto, Some(&screen), std::slice::from_ref(&screen), asked, 0).known_peak()
+    }
+
+    #[test]
+    fn a_screens_peak_is_known_when_it_says_it_or_the_player_does() {
+        assert_eq!(known(true, 603.2, 0), Some(603));
+        assert_eq!(known(true, 1000.0, 0), Some(1000));
+        assert_eq!(known(true, 603.2, 800), Some(800));
+        assert_eq!(known(true, 0.0, 800), Some(800));
+        for silent in [0.0, 50.0, 20_000.0, f32::NAN] {
+            assert_eq!(known(true, silent, 0), None, "{silent}");
+        }
+        assert_eq!(known(false, 603.2, 800), None);
     }
 }

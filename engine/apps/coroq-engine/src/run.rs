@@ -255,6 +255,7 @@ pub fn run(
     crate::hooks::water_glass::install(&hash, image.base());
     crate::hooks::near_detail::install(&hash, image.base());
     crate::hooks::phone_exposure::install(&hash, image.base());
+    crate::hooks::hdr_highlights::install(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
     crate::hooks::instance_list::install(&hash, image.base(), image.info().size_of_image as usize);
     crate::hooks::weather::install(&hash, image.base());

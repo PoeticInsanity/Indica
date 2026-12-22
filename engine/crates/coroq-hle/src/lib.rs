@@ -54,7 +54,7 @@ pub use coroq_gpu::presentation::antilag;
 pub use coroq_gpu::submission::record_lean;
 pub use coroq_gpu::presentation::reflex;
 pub use coroq_gpu::presentation::lead as frame_lead;
-pub use coroq_gpu::presentation::display;
+pub use coroq_gpu::presentation::{display, hdr};
 #[cfg(feature = "overlay-shot")]
 pub use coroq_gpu::overlay::shot as overlay_shot;
 pub use modules::system::xmem::alias_pool_pages;

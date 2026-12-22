@@ -10,6 +10,7 @@ pub(crate) mod exposure;
 pub(crate) mod fence_wait;
 pub(crate) mod first_person;
 mod frame_sizes;
+pub(crate) mod hdr_highlights;
 pub(crate) mod heap_events;
 pub(crate) mod instance_list;
 pub(crate) mod job_pool;
