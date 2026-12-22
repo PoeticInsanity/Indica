@@ -9,7 +9,8 @@ using System.Threading.Tasks;
 namespace Coroq {
 internal sealed partial class Shell {
     sealed class RepairRun {
-        internal string Fingerprint, Failure;
+        internal string Fingerprint;
+        internal Exception Trouble;
         internal NvRun Applied, Global;
         internal NvRead Read;
         internal int Caches;
@@ -26,8 +27,8 @@ internal sealed partial class Shell {
         var places = Leftovers.Places().ToList();
         NvLog("Repair: asked by the player" + (profile ? "" : ", the NVIDIA profile not kept up to date (left as it is)"));
         Work(() => Task.Run(delegate {
-            if (profile) r.Applied = NvTry(NvArguments("apply",prefs.library,false,raise),out r.Failure);
-            else if (raise != null) r.Global = NvTry(NvArguments("global",null,false,raise),out r.Failure);
+            if (profile) r.Applied = NvTry(NvArguments("apply",prefs.library,false,raise),out r.Trouble);
+            else if (raise != null) r.Global = NvTry(NvArguments("global",null,false,raise),out r.Trouble);
             r.Found = Leftovers.Find(places,protect,NvLog);
         }),null,delegate {
             if (r.Applied != null) {
@@ -37,7 +38,7 @@ internal sealed partial class Shell {
             } else if (r.Global != null) {
                 NvLog("Repair: driver shader cache global exit " + r.Global.Code + NvExitWords(r.Global.Code));
                 NvGlobalNoted(r.Global);
-            } else if (r.Failure != null) NvLog("Repair: NVIDIA profile apply not run: " + r.Failure);
+            } else if (r.Trouble != null) NvLog("Repair: NVIDIA profile apply not run: " + NvTrouble(r.Trouble));
             nvStatus = null;
             r.Caches = DriverCacheTidy(false).Count;
             Persist();
@@ -55,9 +56,9 @@ internal sealed partial class Shell {
             r.TakeAsked = true; nvTakeAsked = true;
             Ask(T("nvTakeTitle"),T("nvTakeBody",r.Read.Holder ?? "?"),T("nvTake"),delegate {
                 NvLog("Repair: the player agreed to take the engine back from another profile");
-                NvRun run = null; string failure = null;
-                Work(() => Task.Run(delegate { run = NvTry(NvArguments("apply",prefs.library,true,NvTool != null ? NvGlobalRaise : null),out failure); }),null,delegate {
-                    if (run == null) { NvLog("Repair: NVIDIA profile apply not run: " + failure); return; }
+                NvRun run = null;
+                Work(() => Task.Run(delegate { run = NvTry(NvArguments("apply",prefs.library,true,NvTool != null ? NvGlobalRaise : null),out r.Trouble); }),null,delegate {
+                    if (run == null) { NvLog("Repair: NVIDIA profile apply not run: " + NvTrouble(r.Trouble)); return; }
                     NvLog("Repair: NVIDIA profile apply with the engine taken back, exit " + run.Code + NvExitWords(run.Code));
                     NvRecord(run,r.Fingerprint); Persist();
                     r.Applied = run; r.Read = NvRead.Parse(run.Output);
@@ -82,12 +83,13 @@ internal sealed partial class Shell {
             return;
         }
         RenderPage(false);
-        Toast(T("done"),RepairSummary(r),r.Applied != null && r.Applied.Code != 0 && r.Applied.Code != 2 ? "info" : "success");
+        Toast(T(r.Trouble != null ? "failedTitle" : "done"),RepairSummary(r),r.Trouble != null ? "error" : r.Applied != null && r.Applied.Code != 0 && r.Applied.Code != 2 ? "info" : "success");
     }
     string RepairSummary(RepairRun r) {
         string first;
-        if (!prefs.nvProfile) first = T("nvOff");
-        else if (r.Applied == null) first = r.Failure != null ? T("nvFailed",r.Failure) : null;
+        if (r.Trouble != null) first = locale.Error(r.Trouble);
+        else if (!prefs.nvProfile) first = T("nvOff");
+        else if (r.Applied == null) first = null;
         else if (r.Applied.Code == 0) first = T(r.Read != null && r.Read.Changed ? "repairApplied" : "repairInPlace");
         else if (r.Applied.Code == 3) first = T("nvDeclined");
         else if (r.Applied.Code == 2) first = T("nvUnavailable");

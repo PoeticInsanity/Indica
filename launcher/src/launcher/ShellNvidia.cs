@@ -116,14 +116,21 @@ internal sealed partial class Shell {
     }
     string NvRepairPath { get { return T("settings") + " › " + T("section_pc") + " › " + T("nvRepairRow"); } }
     static NvRun NvTry(string arguments,out string failure) {
-        failure = null;
+        Exception trouble;
+        var run = NvTry(arguments,out trouble);
+        failure = NvTrouble(trouble);
+        return run;
+    }
+    static NvRun NvTry(string arguments,out Exception trouble) {
+        trouble = null;
         try { return RunNvTool(arguments); }
         catch (Exception e) {
             if (!(e is Problem || e is IOException || e is InvalidOperationException || e is System.ComponentModel.Win32Exception)) throw;
-            failure = e.GetType().Name + ": " + e.Message;
+            trouble = e;
             return null;
         }
     }
+    static string NvTrouble(Exception e) { return e == null ? null : e.GetType().Name + ": " + e.Message; }
     void NvLog(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,line); }
     void NvWarn(string line) {
         if (nvWarned) return;

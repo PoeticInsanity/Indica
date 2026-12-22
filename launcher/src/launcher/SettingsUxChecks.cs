@@ -176,5 +176,21 @@ internal sealed partial class Shell {
         } finally { NvToolProbe = null; DefenderStateProbe = null; shell.Close(); }
         Console.WriteLine("nvCheck: a switch of the driver goes back when its tool is refused, fails or does not answer");
     }
+    internal static void NvRepairWordsChecks(string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("nvRepair: " + what); };
+        foreach (string code in Locale.Codes) {
+            var shell = new Shell(home,new Preferences { onboarded = true, language = code },true) { hardware = Hardware.Sample() };
+            try {
+                shell.RepairNext(new RepairRun { Trouble = new Problem("nvToolTimeout"), Caches = 2 });
+                var said = LogicalTexts(shell.toastHost).ToList();
+                need(said.Contains(shell.T("failedTitle")) && !said.Contains(shell.T("done")) && said.Any(t => t.StartsWith(shell.T("nvToolTimeout"),StringComparison.Ordinal) && t.Contains(shell.T("repairCaches",2)))
+                    && !said.Any(t => t.Contains("nvToolTimeout")),code + ": a repair whose NVIDIA tool did not answer: " + String.Join(" | ",said));
+                shell.toastHost.Children.Clear();
+                shell.RepairNext(new RepairRun { Caches = 2 });
+                need(LogicalTexts(shell.toastHost).Contains(shell.T("done")),code + ": a repair that went well");
+            } finally { shell.Close(); }
+        }
+    }
 }
 }

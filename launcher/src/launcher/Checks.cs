@@ -5233,6 +5233,7 @@ internal static class Checks {
                 break;
             case "nvRepair":
                 NvRepairChecks(root);
+                Shell.NvRepairWordsChecks(home);
                 break;
             case "nvGlobalCache":
                 NvGlobalCacheChecks(root);
