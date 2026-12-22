@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -72,8 +72,57 @@ pub(super) struct Done {
 
 pub(super) type Making = Worker<Result<Done, String>>;
 
+static GATE: Gate = Gate::new();
+
 pub(super) fn start(order: Order) -> Making {
-    Worker::start(apart(), move |apart| order.fill(apart))
+    Worker::start(apart(), move |apart| {
+        let _inside = GATE.enter().ok_or("the game is closing")?;
+        order.fill(apart)
+    })
+}
+
+pub(super) fn stop(limit: Duration) -> (u64, u64) {
+    GATE.close(limit)
+}
+
+struct Gate {
+    inside: Mutex<(u64, bool)>,
+    left: Condvar,
+}
+
+struct Inside<'a>(&'a Gate);
+
+impl Gate {
+    const fn new() -> Gate {
+        Gate { inside: Mutex::new((0, false)), left: Condvar::new() }
+    }
+
+    fn enter(&self) -> Option<Inside<'_>> {
+        let mut inside = held(&self.inside);
+        if inside.1 {
+            return None;
+        }
+        inside.0 += 1;
+        Some(Inside(self))
+    }
+
+    fn close(&self, limit: Duration) -> (u64, u64) {
+        let began = Instant::now();
+        let mut inside = held(&self.inside);
+        inside.1 = true;
+        let (inside, _) = self
+            .left
+            .wait_timeout_while(inside, limit, |inside| inside.0 > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        (inside.0, began.elapsed().as_millis() as u64)
+    }
+}
+
+impl Drop for Inside<'_> {
+    fn drop(&mut self) {
+        held(&self.0.inside).0 -= 1;
+        self.0.left.notify_all();
+    }
 }
 
 impl Order {
@@ -218,7 +267,6 @@ impl<T: Send + 'static> Worker<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
     use std::sync::mpsc::{Receiver, channel};
 
     fn wait_for<T: Send + 'static>(worker: &Worker<T>) {
@@ -251,6 +299,28 @@ mod tests {
         let worker = Worker::start(false, move |apart| (apart, std::thread::current().id() == here));
         assert!(worker.ended());
         assert_eq!(worker.take(), Some((false, true)));
+    }
+
+    #[test]
+    fn the_end_of_the_game_waits_for_the_model_being_loaded_and_lets_no_other_begin() {
+        let gate = Gate::new();
+        std::thread::scope(|threads| {
+            let inside = gate.enter().expect("the gate is open");
+            assert_eq!(gate.close(Duration::from_millis(1)).0, 1, "it waits no longer than told");
+            assert!(gate.enter().is_none());
+            threads.spawn(move || {
+                std::thread::sleep(Duration::from_millis(20));
+                drop(inside);
+            });
+            assert_eq!(gate.close(Duration::from_secs(60)).0, 0);
+        });
+        let gate = Gate::new();
+        let gone = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _inside = gate.enter();
+            std::panic::resume_unwind(Box::new("the maker"));
+        }));
+        assert!(gone.is_err());
+        assert_eq!(gate.close(Duration::ZERO).0, 0, "one that ended in an error of ours is not waited for");
     }
 
     #[test]

@@ -480,6 +480,10 @@ fn finish() -> ! {
     coroq_gpu::presentation::window::shutdown_trace(&format!(
         "pipeline creation stopped: {left} left after {waited_ms} ms"
     ));
+    let (left, waited_ms) = coroq_gpu::presentation::upscale::nr::stop_making(Duration::from_secs(3));
+    if left + waited_ms > 0 {
+        tracing::info!(left, waited_ms, "quit: no new DLSS 5 model; the one being loaded was waited for");
+    }
     coroq_gpu::presentation::window::exit_with_gpu_idle(|| {
         let (began, code, save) = *EXIT.get().unwrap_or(&(Instant::now(), 0, true));
         STEP.store(4, Ordering::Relaxed);

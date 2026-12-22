@@ -412,6 +412,10 @@ pub fn begin_run(marker: PathBuf, build: &'static str) {
     }
 }
 
+pub fn stop_making(limit: std::time::Duration) -> (u64, u64) {
+    maker::stop(limit)
+}
+
 pub fn clean_exit(code: u32) {
     if code == 0 {
         CLOSED.store(true, Relaxed);
