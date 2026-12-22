@@ -12,6 +12,10 @@ use crate::submission::frame::begun_for_test;
 
 const PART: usize = 64 << 10;
 const PARTS: usize = 8;
+#[cfg(feature = "diagnostics")]
+const SETTLING: usize = 2 + SWEEP_PASSES;
+#[cfg(not(feature = "diagnostics"))]
+const SETTLING: usize = 2;
 
 struct Heaped {
     title: Title,
@@ -96,7 +100,7 @@ fn copies_held_as_one_are_asked_for_what_they_are_one_by_one() {
     let mut most = [0; 4];
     for step in 0..600 {
         heaped.change();
-        for _ in 0..2 {
+        for _ in 0..SETTLING {
             heaped.pass(step % 2 == 0);
         }
         let first = heaped.objects.dice.one_in(2);
