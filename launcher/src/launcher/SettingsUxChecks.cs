@@ -56,6 +56,7 @@ internal sealed partial class Shell {
                 var sections = shell.Sections();
                 need(sections.SequenceEqual(SettingsNames.Where(s => s != "agents" || shell.AgentsOffered)),code + ": the pages " + String.Join(",",sections));
                 need(sections.Select(s => shell.T("section_" + s)).Distinct().Count() == sections.Count,code + ": two pages with one name");
+                need(!Regex.IsMatch(Tied(shell.T("cpuValue","Ryzen 9 7950X",16,32)),@"\p{Nd} \p{L}"),code + ": the cores and the threads on the line of their number");
                 if (code != "en") need(sections.Count(s => shell.T("section_" + s) == en.T("section_" + s)) <= 3,code + ": the pages named in English");
                 var owner = new Dictionary<string,string>();
                 foreach (string name in sections) {
