@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,6 +22,19 @@ internal sealed partial class Shell {
         return true;
     }
 
+    static void SetupGameChecks(string home,Action<bool,string> need) {
+        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true) { view = PageSizes[0] };
+        shell.RestateStart("setup-game-added");
+        var found = shell.setupGame;
+        string wrong = Path.Combine(home,"no game here"), why = shell.locale.Error(new Problem("noManifest"));
+        Directory.CreateDirectory(wrong);
+        shell.SetupTake(new[]{ wrong }); shell.Lay();
+        Func<string,bool> says = text => Below<TextBlock>(shell.stage).Any(t => Seen(t,shell.root) && t.Text == text);
+        need(shell.setupGame == found && says(found.Title) && says(why) && NameOf(shell.setupMain) == shell.T("continueStep"),"a wrong folder after a game was found: the game or the reason is missing");
+        shell.Step(SetupIndex("pc")); shell.Step(SetupIndex("game")); shell.Lay();
+        need(says(found.Title) && !says(why),"the reason of an earlier folder comes back with the step");
+        shell.Close();
+    }
     internal static void StartPagesChecks(string home) {
         UiContext();
         Motion.Still = true;
@@ -45,6 +59,7 @@ internal sealed partial class Shell {
                     need(odd.Count == 0,"written badly: " + String.Join(" | ",odd));
                 }
             }
+        SetupGameChecks(home,(ok,what) => { seen++; if (!ok) problems.Add(what); });
         if (problems.Count > 0) throw new InvalidOperationException("startPages: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
         Console.WriteLine("startPages: " + seen + " checks: the first start, Saves, Mods and their dialogs in nine languages, one main button at a time, every button named; nothing cut from 960 x 520 to 3440 x 1440");
     }

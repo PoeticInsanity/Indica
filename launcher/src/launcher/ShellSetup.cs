@@ -56,6 +56,7 @@ internal sealed partial class Shell {
     }
     void Step(int next) {
         setupStep = Math.Max(0,Math.Min(SetupOrder.Length - 1,next)); setupReached = Math.Max(setupReached,setupStep);
+        if (setupStep != SetupIndex("game")) setupError = null;
         if (setupStep >= SetupIndex("pc")) Guard(AdviseConsole);
         RenderPage(false); RefreshRail();
         Motion.Come(setupColumn,8,280);
@@ -181,7 +182,12 @@ internal sealed partial class Shell {
     }
 
     void SetupYourGame(Panel body,DockPanel foot) {
-        if (setupGame != null) { SetupFound(body,setupGame); SetupFoot(foot,true,SetupNext()); return; }
+        if (setupGame != null) {
+            SetupFound(body,setupGame);
+            if (setupError != null) body.Children.Add(AddNote(setupError,setupPicked,"Danger"));
+            SetupFoot(foot,true,SetupNext());
+            return;
+        }
         SetupHead(body,T("setupGameTitle"),T("setupGameText"));
         var folder = Btn(T("chooseFolder"),SetupPickFolder,"Primary");
         var zone = DropZone(168,folder,Btn(T("findGames"),FindGames,"Ghost")); zone.Margin = new Thickness(0,20,0,0);
@@ -236,8 +242,9 @@ internal sealed partial class Shell {
     void SetupTake(IEnumerable<string> paths) {
         int added;
         var refused = new List<KeyValuePair<string,string>>();
-        setupGame = TakeGames(paths,out added,refused);
-        setupError = setupGame == null && refused.Count > 0 ? refused[0].Value : null;
+        var taken = TakeGames(paths,out added,refused);
+        if (taken != null) setupGame = taken;
+        setupError = taken == null && refused.Count > 0 ? refused[0].Value : null;
         setupPicked = refused.Count > 0 ? refused[0].Key : null;
         Step(SetupIndex("game"));
     }
