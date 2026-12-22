@@ -23,6 +23,11 @@ pub(super) fn srv_key(heap: usize, address: u64, biased: bool) -> (usize, u64, u
     (heap, address, 1 + u64::from(biased))
 }
 
+enum SrvBytes {
+    Upload(ID3D12Resource),
+    Copy(std::sync::Arc<crate::memory::shadow::Shadow>),
+}
+
 impl State {
     pub(crate) fn upload_block(&mut self, at: u64, len: u64) {
         if len > 0 {
@@ -153,9 +158,13 @@ impl State {
                 self.dynamic.push(DynamicRun::new(key.0, host, index, 1));
                 let bytes = address.and_then(|a| self.root_srv_bytes(list, a, biased));
                 let shadow = match bytes {
-                    Some((buffer, first, len, shadow)) => {
-                        let lease = shadow.as_ref().and_then(|s| s.direct_lease().cloned());
-                        self.raw_at_list(host, index, &buffer, lease.as_ref(), first, len).and(shadow)
+                    Some((SrvBytes::Copy(shadow), first, len)) => {
+                        let shown = self.raw_at_list(host, index, &shadow.buffer, shadow.direct_lease(), first, len);
+                        shown.map(|()| shadow)
+                    }
+                    Some((SrvBytes::Upload(buffer), first, len)) => {
+                        self.raw_at_list(host, index, &buffer, None, first, len);
+                        None
                     }
                     None => {
                         host.null_raw_at(index);
@@ -185,7 +194,7 @@ impl State {
         list: &HostList,
         address: u64,
         biased: bool,
-    ) -> Option<(ID3D12Resource, u64, u64, Option<std::sync::Arc<crate::memory::shadow::Shadow>>)> {
+    ) -> Option<(SrvBytes, u64, u64)> {
         #[cfg(feature = "diagnostics")]
         let null = |why: u8| {
             crate::diag::null_views::path(crate::diag::null_views::BUILT_AS_ROOT);
@@ -196,20 +205,21 @@ impl State {
         if crate::memory::shadow::in_null_page(address) {
             return None;
         }
-        let (buffer, offset, len, shadow) = if self.upload_blocks_contain(address) {
+        let (bytes, offset, len) = if self.upload_blocks_contain(address) {
             let Some((buffer, offset, _, len)) = self.upload_view(list, address) else {
                 #[cfg(feature = "diagnostics")]
                 null(buffer_null::NO_COPY);
                 return None;
             };
-            (buffer, offset, len, None)
+            (SrvBytes::Upload(buffer), offset, len)
         } else {
             let Some(s) = self.memo.find(address, 1, Asker::RootSrv) else {
                 #[cfg(feature = "diagnostics")]
                 null(buffer_null::NO_COPY);
                 return None;
             };
-            (s.buffer.clone(), s.offset(address), s.left(address), Some(s.into_arc()))
+            let (offset, len) = (s.offset(address), s.left(address));
+            (SrvBytes::Copy(s.into_arc()), offset, len)
         };
         let Some((first, len)) = raw_window(offset, len, biased) else {
             once!(address = format_args!("{address:#x}"), "root SRV: not on 16 bytes, it reads zeros");
@@ -217,7 +227,7 @@ impl State {
             null(buffer_null::ROOT_OFF_16);
             return None;
         };
-        Some((buffer, first, len, shadow))
+        Some((bytes, first, len))
     }
 
     pub(super) fn root_srv(&mut self, list: &HostList, address: u64, size: u64, biased: bool) -> Option<u64> {
