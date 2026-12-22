@@ -42,7 +42,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Upscaling and frame generation:** DLSS 5 loads its model on a thread of its own: the pictures go on meanwhile, and
   it takes over once it is whole (`COROQ_DLSS_NR_THREAD=0`). Where memory is calm, that is done in the loading or the
   menu before the world (`COROQ_DLSS_NR_AHEAD=0`). Before, the picture stood still for 0.1 to 0.3 s each time. With
-  DLSS as the upscaler, a size chosen while playing still holds it: NVIDIA's runtime takes one call at a time.
+  DLSS as the upscaler, or with DLSS frame generation, a size chosen while playing still holds it: NVIDIA's runtime
+  takes one call at a time.
 - **Upscaling and frame generation:** In Auto, DLSS 5 has its other sizes ready, loaded in a loading or a menu when
   there is room for them, so that going from one to another is a swap. They are the first to go when memory gets short.
   Another format of picture, or HDR turned on or off, no longer loads the model again.
