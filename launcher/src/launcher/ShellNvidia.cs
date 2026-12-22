@@ -13,7 +13,7 @@ using System.Windows.Controls;
 namespace Coroq {
 internal sealed partial class Shell {
     static string NvTool { get { string p = Path.Combine(Product.Base,"coroq-nvprofile.exe"); return File.Exists(p) ? p : null; } }
-    bool NvidiaPc { get { var g = hardware == null ? null : hardware.Preferred; return demo || g != null && g.vendor == 0x10de; } }
+    bool NvidiaPc { get { var g = hardware == null ? null : hardware.Preferred; return g != null && g.vendor == 0x10de; } }
     internal sealed class NvRun { internal int Code; internal string Output; }
     internal static string NvFingerprint(IEnumerable<GameEntry> games) {
         var names = games.Select(g => NvProfileTable.AppName(g.path)).Where(n => n != null).Select(n => n.ToLowerInvariant()).Distinct().OrderBy(n => n,StringComparer.Ordinal);
@@ -113,7 +113,7 @@ internal sealed partial class Shell {
         nvAction = run.Code == 2 ? "unavailable" : "failed";
         return null;
     }
-    string NvRepairPath { get { return T("settings") + " › " + T("section_hardware") + " › " + T("nvRepair"); } }
+    string NvRepairPath { get { return T("settings") + " › " + T("section_pc") + " › " + T("nvRepairRow"); } }
     static NvRun NvTry(string arguments,out string failure) {
         failure = null;
         try { return RunNvTool(arguments); }
@@ -203,7 +203,7 @@ internal sealed partial class Shell {
         if (!NvGlobalCache.TryValue(text,out value)) return T("unknown");
         return !value.HasValue ? T("nvGlobalDefault") : value.Value == NvGlobalCache.Unlimited ? T("nvGlobalUnlimited") : Size((long)value.Value << 20);
     }
-    string NvGlobalSwitchPath { get { return T("settings") + " › " + T("section_hardware") + " › " + T("nvGlobalCache"); } }
+    string NvGlobalSwitchPath { get { return T("settings") + " › " + T("section_pc") + " › " + T("nvGlobalCache"); } }
     string nvGlobalStatus;
     void NvGlobalSwitch(bool on) {
         prefs.nvGlobalCache = on; Persist();
@@ -245,53 +245,24 @@ internal sealed partial class Shell {
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         NvProfile.Rebar = NvRebarFor(hardware == null ? null : hardware.Preferred,word,Environment.GetEnvironmentVariable(RebarSwitch));
     }
-    void NvCard(Panel panel) {
-        if (!NvidiaPc || (NvTool == null && !demo)) return;
-        NvRebarSettle();
-        var names = String.Join(", ",NvProfile.Recommended.Select(s => T("nvset_" + s.Key.Replace('-','_'),(s.Key == "shader-heap" ? s.Value >> 30 : s.Value / 1024).ToString())));
-        var card = Card(panel,T("nvProfile"),T("nvProfileHint",names));
-        string fingerprint = NvFingerprint(prefs.library);
-        var read = demo ? null : nvRead;
-        string verdict = read == null || !prefs.nvProfile ? null : read.Verdict(NvProfile.Recommended);
-        string state = nvStatus ?? (verdict == "elsewhere" ? T("nvElsewhere",read.Holder) : verdict != null && verdict != "ok" ? T("nvMissing")
-            : T(prefs.nvProfileApplied == fingerprint ? "nvApplied" : prefs.nvProfileApplied == "declined:" + fingerprint ? "nvDeclined" : prefs.nvProfile ? "nvPending" : "nvOff"));
-        Row(card,T("nvHeap"),T("nvHeapHint"),Segmented(T("nvHeap"),new[]{T("automatic"),T("nvHeapGiB","1"),T("nvHeapGiB","2")},Array.IndexOf(NvHeap.Choices,NvHeap.Valid(prefs.nvHeap)),i => {
-            prefs.nvHeap = NvHeap.Choices[i]; NvHeapSettle(); Persist();
-        }));
-        Row(card,T("nvProfileKeep"),state,Switch(T("nvProfileKeep"),prefs.nvProfile,!working,on => {
-            prefs.nvProfile = on; Persist();
-            NvChange(on ? "apply" : "remove");
-        }));
-        string global = demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal;
-        Row(card,T("nvGlobalCache"),global == null ? null : T("nvGlobalNow",NvGlobalShown(global)),Switch(T("nvGlobalCache"),prefs.nvGlobalCache,!working,NvGlobalSwitch));
-        var actions = Actions(card,6);
-        Add(actions,Btn(T("nvApplyNow"),delegate { NvChange("apply"); },"Button","")).IsEnabled = !demo;
-        Add(actions,Btn(T("nvRemove"),delegate { NvChange("remove"); },"Ghost","")).IsEnabled = !demo;
-        var repair = Add(actions,Btn(T("nvRepair"),delegate { Repair(); },"Button",GlyphOf(0xE90F)));
-        repair.ToolTip = T("nvRepairHint");
-        WhilePlaying(repair);
-        nvRepairButton = repair;
-        var guide = DocsButton("nvidia-profile");
-        if (guide != null) Add(actions,guide);
-    }
     FrameworkElement nvRepairButton;
     void NvChange(string command) {
         if (demo || NvTool == null) return;
         NvRebarSettle();
         string fingerprint = NvFingerprint(prefs.library);
         NvRun run = null;
-        string arguments = NvArguments(command,prefs.library,false,command == "apply" ? NvGlobalRaise : null);
+        string said = null, arguments = NvArguments(command,prefs.library,false,command == "apply" ? NvGlobalRaise : null);
         Work(() => Task.Run(delegate { run = RunNvTool(arguments); }),null,delegate {
             if (run == null) return;
             if (command == "apply") NvRecord(run,fingerprint);
             else if (run.Code == 0) { prefs.nvProfileApplied = null; nvRead = null; }
             Persist();
             var read = NvRead.Parse(run.Output);
-            nvStatus = run.Code == 0 ? T(command == "apply" ? "nvApplied" : "nvRemoved") : run.Code == 3 ? T("nvDeclined") : run.Code == 2 ? T("nvUnavailable")
+            said = run.Code == 0 ? T(command == "apply" ? "nvApplied" : "nvRemoved") : run.Code == 3 ? T(command == "apply" ? "nvDeclined" : "nvKept") : run.Code == 2 ? T("nvUnavailable")
                 : run.Code == NvProfile.ElsewhereCode && command == "apply" ? T("nvElsewhere",read != null && read.Holder != null ? read.Holder : "?") : T("nvFailed",run.Output);
+            nvStatus = run.Code == 0 ? null : said;
         },delegate {
-            if (run != null && run.Code != 0) Toast(T("nvProfile"),nvStatus,"error");
-            else if (run != null) Toast(T("done"),nvStatus,"success");
+            if (run != null) Toast(T(run.Code == 0 ? "done" : "nvGroup"),said,run.Code == 0 ? "success" : "error");
         });
     }
 }

@@ -708,7 +708,8 @@ internal sealed partial class Shell {
                 shell.page = "settings"; shell.section = "updates"; shell.current = null;
                 shell.RenderPage(false); Pump(() => false,200);
                 Func<string,System.Windows.Controls.RadioButton> choice = key => Logical(shell.stage).OfType<System.Windows.Controls.RadioButton>().FirstOrDefault(c => (c.Content as string) == shell.T(key));
-                need(choice("updateChoice.none") != null && choice("updateChoice.none").IsChecked == true && choice("updateChannel.stable") != null && choice("updateChannel.stable").IsChecked == true,
+                Func<System.Windows.Controls.ComboBox> versions = () => Logical(shell.stage).OfType<System.Windows.Controls.ComboBox>().FirstOrDefault(c => NameOf(c) == shell.T("updateChoice"));
+                need(versions() != null && versions().SelectedIndex == 2 && choice("updateChannel.stable") != null && choice("updateChannel.stable").IsChecked == true,
                     "New versions on Do not check and the Stable channel, as saved");
                 var restart = Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T("updateRestart"));
                 need(restart != null,"Restart now on the Updates page");
@@ -716,11 +717,9 @@ internal sealed partial class Shell {
                 string asked = null;
                 UpdateFeed.HelperProbe = (s,tag) => { asked = tag; return true; };
                 shell.playing = true;
-                shell.FeedRestart();
-                need(asked == null && LogicalTexts(shell.toastHost).Contains(shell.T("updateBusy")),"during a game the update waits: nothing applied");
+                need(!shell.FeedRestart() && asked == null && LogicalTexts(shell.toastHost).Contains(shell.T("updateBusy")),"during a game the update waits: nothing applied");
                 shell.playing = false;
-                shell.FeedRestart();
-                need(asked == release.Tag,"the game closed: the existing helper applies the staged update (" + (asked ?? "none") + ")");
+                need(shell.FeedRestart() && asked == release.Tag,"the game closed: the existing helper applies the staged update (" + (asked ?? "none") + ")");
 
                 shell.feedReady = null;
                 var shown = shell.feedToast;
@@ -736,14 +735,14 @@ internal sealed partial class Shell {
                 need(shell.feedToast != shown && shell.feedToast != null && shell.feedToast.Parent != null,"a release staged during a game: the restart offered once it closes");
 
                 shell.page = "settings"; shell.section = "updates"; shell.RenderPage(false); Pump(() => false,200);
-                choice("updateChoice.download").IsChecked = true;
+                versions().SelectedIndex = 0;
                 Pump(() => shell.feedChecks == 1 && !shell.feedRunning,15000);
                 Func<int> releasesAsked = () => server.Seen.Count(s => s.Path.EndsWith("/releases/latest",StringComparison.Ordinal));
                 Func<int> notesAsked = () => server.Seen.Count(s => s.Path == release.Folder + Changelog.CacheName);
                 need(server.Seen.Count == releasesAsked() + notesAsked(),"only the release and its notes asked (" + String.Join(" | ",server.Seen.Select(s => s.Path)) + ")");
                 need(shell.prefs.updateChecks && shell.feedChecks == 1 && releasesAsked() == 1 && notesAsked() == 1 && shell.feedResult.Outcome == UpdateFeed.Staged,
                     "turned on: one check at once (" + (shell.feedResult == null ? "none" : shell.feedResult.Line) + ")");
-                need(shell.prefs.updateDownload && shell.UpdateWaiting == newer,"the version that waits, for the rail");
+                need(shell.prefs.updateDownload && shell.UpdateWaiting == newer && NameOf(shell.navigation["news"]) == shell.T("news") + ", " + newer,"the version that waits, beside What's new (" + NameOf(shell.navigation["news"]) + ")");
                 shell.OnActivated(EventArgs.Empty);
                 Pump(() => false,300);
                 need(shell.feedChecks == 1,"back to the window within a minute: no second check");
@@ -763,13 +762,14 @@ internal sealed partial class Shell {
         }
         Console.WriteLine("updateFeedShell: checks off by the switch (none at start or on return), a staged update offered at start, applied by the helper only once the game closed, " +
             "a release staged during a game offered after it, one check when turned on, the window's return checked at most once a minute, a 10-minute timer, " +
-            "each state said once with its button, the pace of a download, a download cancelled and left alone");
+            "each state said once with its button, the pace of a download, a download cancelled and left alone, an update whose files are gone downloaded again");
     }
 
     static void FeedStates(Shell shell,string newer,Action<bool,string> need) {
         shell.feedReady = null;
         Func<FeedResult,FeedView> after = r => { r.Line = "test"; r.When = DateTime.UtcNow; shell.feedReady = null; shell.FeedDone(r,false); return shell.FeedNow(); };
         Func<string,System.Windows.Controls.Button> button = key => Logical(shell.stage).OfType<System.Windows.Controls.Button>().FirstOrDefault(b => NameOf(b) == shell.T(key));
+        Func<List<string>> buttons = () => Logical(shell.stage).OfType<System.Windows.Controls.Button>().Select(NameOf).Where(n => new[]{ "openSite","updateOpenPage","updateCheckNow","updateDownload" }.Any(k => n == shell.T(k))).ToList();
         var now = after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
         need(now.Phase == FeedPhase.Available && now.Line == null && shell.UpdateWaiting == newer && button("updateDownload") != null && button("updateCheckNow") == null,"available: Download and nothing else");
         now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 12L << 20 });
@@ -781,13 +781,44 @@ internal sealed partial class Shell {
         now = after(new FeedResult { Outcome = UpdateFeed.Refused, Version = newer, Error = new Problem("updateUntrusted") });
         need(now.Phase == FeedPhase.Refused && now.Line == shell.T("updateUntrusted") && shell.UpdateWaiting == null,"refused: the reason");
         now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateFolderUnwritable","C:\\Coroq","denied") });
-        need(now.Phase == FeedPhase.Unwritable && now.Line.Contains("C:\\Coroq") && shell.UpdateWaiting == newer,"a folder it cannot write to: the version and the folder");
+        need(now.Phase == FeedPhase.Unwritable && now.Line.Contains(Unbroken("C:\\Coroq")) && shell.UpdateWaiting == newer &&
+            !now.Line.Contains("denied") && buttons().SequenceEqual(new[]{ shell.T("openSite"),shell.T("updateCheckNow") }),"a folder it cannot write to: the version, the folder and where to get Coroq again, first (" + now.Line + ")");
         foreach (string cause in UpdateFeed.Causes) {
             now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
             need(now.Phase == FeedPhase.Unreachable && now.Line.StartsWith(shell.T("updateWhy." + cause),StringComparison.Ordinal) && now.Line.Contains(Product.Version) &&
-                now.Page == (cause == UpdateFeed.Login || cause == UpdateFeed.Hidden) && LogicalTexts(shell.stage).Contains(now.Title),"unreachable (" + cause + "): " + now.Line);
+                now.Page == (cause == UpdateFeed.Login || cause == UpdateFeed.Hidden) && LogicalTexts(shell.stage).Contains(now.Title) && buttons().Last() == shell.T("updateCheckNow") && buttons().Count == (now.Page ? 2 : 1),
+                "unreachable (" + cause + "): " + now.Line + " (" + String.Join(", ",buttons()) + ")");
         }
         need(after(new FeedResult { Outcome = UpdateFeed.Current }).Phase == FeedPhase.Current && LogicalTexts(shell.stage).Contains(shell.T("updateUpToDate",Product.Version)),"up to date");
+        need(NameOf(shell.navigation["news"]) == shell.T("news"),"nothing waits any more: no version beside What's new");
+
+        after(new FeedResult { Outcome = UpdateFeed.Available, Version = newer });
+        shell.feedRunning = true;
+        need(shell.FeedNow().Phase == FeedPhase.Available,"a check of the timer keeps what is known on the page");
+        shell.FeedCheck(true);
+        need(shell.FeedNow().Phase == FeedPhase.Checking && button("updateCheckNow") != null && !button("updateCheckNow").IsEnabled,"Check now during a check of the timer: said at once");
+        shell.FeedEnded();
+        bool checks = shell.prefs.updateChecks, download = shell.prefs.updateDownload;
+        foreach (int choice in new[]{ 1,2 }) {
+            shell.prefs.updateChecks = shell.prefs.updateDownload = true; shell.feedHeld = null; shell.feedRunning = true;
+            shell.FeedProgress(newer,10L << 20,50L << 20,DateTime.UtcNow);
+            need(shell.FeedNow().Phase == FeedPhase.Downloading,"a download by itself");
+            shell.TakeFeedChoice(choice);
+            need(!shell.FeedAlone && shell.FeedNow().Phase == FeedPhase.Available && shell.FeedNow().Ending,"it ends when the player chooses " + FeedChoices[choice]);
+            int before = shell.feedChecks;
+            shell.TakeFeedChoice(0);
+            need(shell.FeedNow().Phase == FeedPhase.Downloading,"Download chosen again before it ended: still a download");
+            shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Line = "test", When = DateTime.UtcNow },false);
+            need(shell.feedChecks == before + 1 && shell.feedRunning,"and it starts again by itself");
+            Pump(() => !shell.feedRunning,15000);
+            need(shell.feedReady == newer,"the version is there");
+            shell.feedReady = null;
+        }
+        shell.feedRunning = true; shell.feedAsked = true; shell.feedHeld = null;
+        shell.FeedProgress(newer,10L << 20,50L << 20,DateTime.UtcNow);
+        need(shell.FeedNow().Phase == FeedPhase.Downloading,"a download the player asked for goes on, whatever the setting");
+        shell.FeedEnded();
+        shell.prefs.updateChecks = checks; shell.prefs.updateDownload = download; shell.feedHeld = null;
 
         var began = DateTime.UtcNow.AddSeconds(-10);
         shell.feedResult = null; shell.feedRunning = true;
@@ -808,7 +839,18 @@ internal sealed partial class Shell {
         shell.feedRunning = true;
         shell.FeedProgress(newer,50L << 20,50L << 20,DateTime.UtcNow);
         need(shell.FeedNow().Phase == FeedPhase.Preparing,"everything arrived: its files are checked");
-        shell.feedRunning = false; shell.feedResult = null; shell.feedHeld = null;
+        shell.page = "library"; shell.RenderPage(false);
+        int said = 0;
+        shell.pageSays.Add(delegate { said++; });
+        shell.FeedDone(new FeedResult { Outcome = UpdateFeed.Staged, Version = newer, Line = "test", When = DateTime.UtcNow },false);
+        need(said == 1 && shell.UpdateWaiting == newer,"the download ended: Play says it, though the version that waits is the same");
+        Directory.Delete(UpdateStore.Current.Load().staged,true);
+        shell.toastHost.Children.Clear();
+        int asked = shell.feedChecks;
+        need(!shell.FeedRestart() && shell.feedReady == null && shell.feedChecks == asked + 1 && said == 2 && LogicalTexts(shell.toastHost).SequenceEqual(new[]{ shell.T("updateLost",newer) }),
+            "its files are gone: said, and downloaded again (" + String.Join(" | ",LogicalTexts(shell.toastHost)) + ")");
+        Pump(() => !shell.feedRunning,15000);
+        shell.feedRunning = false; shell.feedResult = null; shell.feedHeld = null; shell.feedReady = null;
         need(shell.FeedNow().Phase == FeedPhase.Idle && shell.UpdateWaiting == null,"nothing known yet");
     }
 }

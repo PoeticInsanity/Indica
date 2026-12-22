@@ -166,9 +166,9 @@ internal static class StoreCleanChecks {
         Links(root,p,now);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
-            foreach (string k in new[]{"diskUse","diskClean","diskCleanTitle","diskNothing","diskMove"}.Concat(StoreClean.Kinds.Select(x => "diskUse." + x)))
+            foreach (string k in new[]{"diskClean","diskCleanTitle","diskNothing","diskUnneeded","move"}.Concat(StoreClean.Kinds.Select(x => "diskUse." + x)))
                 Need(l.T(k).Trim().Length > 0,"the words in " + code + ": " + k);
-            Need(l.T("diskFreeable","3 GiB").Contains("3 GiB") && l.T("diskFreed","3 GiB").Contains("3 GiB") && l.T("diskCleanConfirm","3 GiB").Contains("3 GiB")
+            Need(l.T("diskPart","x","3 GiB").Contains("3 GiB") && l.T("diskFreed","3 GiB").Contains("3 GiB") && l.T("diskCleanConfirm","3 GiB").Contains("3 GiB")
                 && l.T("staleOldCacheHeld","3 GiB").Contains("3 GiB") && l.T("moveNoRoom","D:","9","2").Contains("D:"),"the sizes in " + code);
         }
         Console.WriteLine("storeClean: stale downloads, backups and installer folders, the earliest cache layout and what passes the caps removed; staged, recent, unreadable,"
@@ -307,12 +307,10 @@ internal sealed partial class Shell {
                 need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
                 need(shell.diskUse != null && shell.diskUse.Count == StoreClean.Kinds.Length && shell.diskUse.All(k => k.Measured),code + ": every kind measured");
                 var texts = LogicalTexts(shell.stage).ToList();
-                need(texts.Contains(shell.T("diskUse")) && StoreClean.Kinds.All(k => texts.Contains(shell.T("diskUse." + k))),code + ": the card and its kinds");
-                need(texts.Contains(shell.T("diskFreeable",shell.Size(3L << 20))) && texts.Contains(shell.T("diskFreeable",shell.Size(2L << 20))),code + ": what can be freed");
-                need(shell.diskClean != null && shell.diskClean.IsEnabled,code + ": Clean offered");
-                need(Logical(shell.stage).OfType<Button>().Any(b => System.Windows.Automation.AutomationProperties.GetName(b) == shell.T("diskMove")),code + ": Move to another disk offered");
-                if (code == "fr")
-                    need(shell.T("diskUse") == "Espace disque" && shell.T("diskClean") == "Nettoyer\u2026" && shell.T("diskUse.updates") == "Fichiers de mise \u00e0 jour","the French words");
+                need(new[]{"shaders","saves","benches","logs","install"}.All(k => texts.Contains(shell.T("diskUse." + k))) && texts.Contains(shell.T("screenshots")),code + ": the folders");
+                need(texts.Contains(shell.T("diskPart",shell.T("diskUse.oldShaders"),shell.Size(2L << 20)) + "\n" + shell.T("diskPart",shell.T("diskUse.updates"),shell.Size(3L << 20))),code + ": what can be freed");
+                need(shell.diskClean != null && shell.diskClean.IsEnabled && shell.diskClean.Visibility == Visibility.Visible,code + ": Clean offered");
+                need(Logical(shell.stage).OfType<Button>().Count(b => NameOf(b).StartsWith(shell.T("move").TrimEnd('\u2026') + ", ",StringComparison.Ordinal)) == 2,code + ": the shaders and the saves can be moved");
             }
             need(File.Exists(stale) && File.Exists(oldBlob),"nothing removed while an engine runs");
             shell.diskClean.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -327,9 +325,9 @@ internal sealed partial class Shell {
             need(said().Contains("Storage: old shaders deleted on the player's request (2 MB)"),"launcher.log says the player's clean");
             var demo = new Shell(home,new Preferences { onboarded = true, language = "fr" },true);
             demo.page = "settings"; demo.section = "storage"; demo.RenderPage(false);
-            need(demo.diskUse != null && demo.diskUse.Sum(k => k.Freeable) > 0 && LogicalTexts(demo.stage).Contains(demo.T("diskUse")),"the demo's card");
+            need(demo.diskUse != null && demo.diskUse.Sum(k => k.Freeable) > 0 && LogicalTexts(demo.stage).Contains(demo.T("diskUnneeded")),"the demo's folders");
         } finally { Motion.Still = still; StoreClean.TempForTests = null; EnginePidsProbe = null; StoreClean.Automatic = false; }
-        Console.WriteLine("storeScreen: Disk space in every language, each kind and what can be freed, Clean asked first, the download and the old shaders removed,"
+        Console.WriteLine("storeScreen: the folders in every language, each one's size and what can be freed, Clean asked first, the download and the old shaders removed,"
             + " the saves and the identity kept, the start's clean, nothing while an engine runs, each removal in launcher.log");
     }
 }

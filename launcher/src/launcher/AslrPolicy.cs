@@ -24,9 +24,10 @@ internal static class AslrPolicy {
           catch (IOException) { return false; }
     }
 
-    internal static HardwareCheck Warning(Locale locale,bool force) {
-        return new HardwareCheck { Key = "bottomUpAslr", State = CheckState.Warn, Glyph = "\uE964",
-            Label = locale.T("checkAslr"), Value = locale.T("aslrSystemOff"),
+    internal const string Key = "bottomUpAslr";
+    internal static HardwareCheck Row(Locale locale,bool force) {
+        return new HardwareCheck { Key = Key, State = force ? CheckState.Ok : CheckState.Warn, Glyph = "\uE964",
+            Label = locale.T("checkAslr"), Value = locale.T(force ? "aslrForced" : "aslrSystemOff"),
             Advice = locale.T(force ? "aslrEngineOn" : "aslrEngineOff") };
     }
 }

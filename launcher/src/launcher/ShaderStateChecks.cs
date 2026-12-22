@@ -215,8 +215,15 @@ internal sealed partial class Shell {
             need(time.Length > 0 && line != null && line.EndsWith(time) && !line.Contains("{") && !line.Contains("!"),code + ": " + line);
             need(shell.ShaderSub(shell.ShadersOf(after)).EndsWith(time),code + ": Play gives another time once it is updated: " + shell.ShaderSub(shell.ShadersOf(after)));
             need(code != "en" || line == "Then shaders, " + time,line);
+            shell.prefs.library = new List<GameEntry>();
+            need(shell.UpdateReadyText() == shell.T("updateReadyBody"),code + ": the update's line without a game to prepare");
+            shell.prefs.library = new List<GameEntry> { g };
+            need(shell.UpdateReadyText() == shell.T("updateReadyBody") + " " + shell.T("updateReadyShaders",shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay)),code + ": the update's line: " + shell.UpdateReadyText());
+            shell.demoFeed = FeedAs(FeedPhase.Ready,newer,shell.T("updateReadyTitle",newer),shell.UpdateReadyText());
+            var news = LogicalTexts(shell.NewsPage()).ToList();
+            need(news.Contains(shell.T("updateReadyTitle",newer)) && news.Contains(shell.UpdateAgainText()) && !news.Any(t => t != null && t.Contains(shell.T("updateReadyBody"))),code + ": What's new keeps the update short");
             need(g.shaders == "ready" && g.prepared == 6000 && g.staleBy == null,"the game itself is changed");
-            g.preload = false; need(shell.UpdateShaderLine(g) == null,code + ": a game whose shaders are not prepared ahead");
+            g.preload = false; need(shell.UpdateShaderLine(g) == null && shell.UpdateReadyText() == shell.T("updateReadyBody"),code + ": a game whose shaders are not prepared ahead");
         }
         Console.WriteLine("updateShaders: an update that changes the shaders' key says so before it is installed, with the time Play gives after it, in " + Locale.Codes.Length + " languages");
     }

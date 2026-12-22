@@ -25,12 +25,6 @@ internal sealed partial class Shell {
         return last != null && (last.Tag as string) == KickerTag;
     }
 
-    void ConsoleCard(Panel panel) {
-        var card = Card(panel,T("consoleMemory"),null);
-        Row(card,T("consoleNewGames"),null,Segmented(T("consoleNewGames"),new[]{T("seriesX"),T("seriesS")},prefs.console == "series-s" ? 1 : 0,
-            i => { prefs.console = GameEntry.Consoles[i]; StreamLog(Tuning.RaiseToFloor(prefs)); Persist(); UpdateStatus(); RefreshSection(); }));
-    }
-
     List<AudioOutput> audioOutputs;
     List<AudioOutput> Outputs() { return audioOutputs ?? (audioOutputs = demo ? AudioOutputs.Sample() : AudioOutputs.Read()); }
 
@@ -233,64 +227,7 @@ internal sealed partial class Shell {
         return Segmented(name,labels,selected,changed,enabled,off:reasons);
     }
 
-    void ClearLogsRow(Panel card) {
-        long size = demo ? 18874368L : LogFiles.Size(home);
-        var clear = Btn(T("clearLogs"),delegate {
-            if (demo || working) return;
-            Ask(T("clearLogs"),T("confirmClearLogs"),T("clearLogs"),delegate {
-                int removed = 0;
-                Work(() => Task.Run(delegate { removed = LogFiles.Clear(home); }),null,null,delegate { Toast(T("logsCleared",removed),null,"success"); });
-            },true);
-        },"DangerStyle",GlyphOf(0xE74D));
-        WhilePlaying(clear);
-        Row(card,T("clearLogs"),T("clearLogsHint",Size(size)),clear);
-    }
     internal static string HdrBlackNits(int units) { return (units / 10000.0).ToString("0.####",CultureInfo.InvariantCulture); }
-
-    void ShadersCard(Panel panel) {
-        var prep = Card(panel,T("warmup"),null);
-        Row(prep,T("preload"),T("preloadHint"),Switch(T("preload"),prefs.preload && Product.PreloadAllowed,Product.PreloadAllowed,
-            on => { prefs.preload = on; Persist(); }));
-        int processors = Environment.ProcessorCount;
-        Row(prep,T("warmMode"),WarmModeHint(processors),WarmModeChoice());
-        Row(prep,T("prepLevel"),T("prepLevelHint"),LevelChoice());
-        if (demo || Precompile.Available) {
-            var now = Btn(T("prepareNow"),delegate { PrepareAllShaders(); OpenShaders(null); },"Button",GlyphOf(0xE945));
-            now.IsEnabled = prefs.library.Count > 0 && !working;
-            WhilePlaying(now);
-            Add(Actions(prep,6),now);
-        }
-        var card = Card(panel,T("shadersCache"),T("shadersCacheHint"));
-        foreach (string console in GameEntry.Consoles) ConsoleCacheRow(card,console);
-        if (NvidiaPc) DriverCacheRow(card);
-        DefenderRow(card);
-    }
-    internal string WarmModeHint(int processors) {
-        string hint = T(Precompile.CompleteCores ? "warmModeHintCores" : "warmModeHint",Precompile.Workers("gentle",processors),
-            Precompile.Workers("quiet",processors));
-        if (Precompile.QuietForced == "0") return hint;
-        return hint + (hint.EndsWith("\u3002",StringComparison.Ordinal) ? "" : " ") + T("warmModeQuietHint");
-    }
-    async void ConsoleCacheRow(Panel card,string console) {
-        string path = Engine.CacheFor(prefs.ActiveCache,console);
-        var size = new Border { CornerRadius = Theme.Round("bar"), Width = 70, Height = 14, Background = Motion.Shimmer(pal), HorizontalAlignment = HorizontalAlignment.Left };
-        var sizeHost = new Border { Child = size, Margin = new Thickness(0,6,0,0), MinHeight = 18 };
-        var clear = Btn(T("clearConsoleCache"),delegate {
-            if (demo || working) return;
-            string what = T(console == "series-s" ? "cacheSeriesS" : "cacheSeriesX");
-            Ask(what,T("confirmClearConsole",ConsoleName(console)),T("clearConsoleCache").TrimEnd('\u2026'),delegate {
-                Work(() => Task.Run(delegate { Files.ClearConsoleCache(prefs.ActiveCache,console); }),T("busy"),delegate {
-                    foreach (var g in prefs.library.Where(x => x.console == console)) { g.shaders = "never"; g.pipelines = 0; g.prepared = 0; }
-                    Persist(); RefreshSection();
-                });
-            },true);
-        },"DangerStyle",GlyphOf(0xE74D));
-        WhilePlaying(clear);
-        Row(card,T(console == "series-s" ? "cacheSeriesS" : "cacheSeriesX"),null,clear,sizeHost);
-        Func<string> measure = () => Size(demo ? (console == "series-s" ? 1288490188L : 5905580032L) : Directory.Exists(path) ? Files.Size(path) : 0);
-        try { sizeHost.Child = Text(demo || Motion.Still ? measure() : await Task.Run(measure),14,P("Ink"),600); }
-        catch (Exception ex) { sizeHost.Child = Text(locale.Error(ex),13,P("Danger")); }
-    }
 
     [StructLayout(LayoutKind.Sequential)] struct PadState { public uint Packet; public ushort Buttons; public byte LeftTrigger, RightTrigger; public short LX, LY, RX, RY; }
     [DllImport("xinput1_4.dll")] static extern int XInputGetState(int user,out PadState state);
@@ -319,7 +256,6 @@ internal sealed partial class Shell {
         else if ((pressed & 0x000F) != 0) padRepeat = DateTime.UtcNow.AddMilliseconds(400);
         padHeld = buttons;
         if (pressed == 0) return;
-        padLast = true; UpdateSearchHint();
         var focused = Keyboard.FocusedElement as UIElement;
         bool free = pageHeld == 0;
         if (!free && !TopLayer.Face.IsKeyboardFocusWithin && !DropdownOpen(focused)) { FocusIn(TopLayer); focused = Keyboard.FocusedElement as UIElement; }
@@ -366,8 +302,7 @@ internal sealed partial class Shell {
         var source = PresentationSource.FromVisual(this);
         if (source == null) return;
         var e = new KeyEventArgs(Keyboard.PrimaryDevice,source,0,Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-        padSending = true;
-        try { RaiseEvent(e); } finally { padSending = false; }
+        RaiseEvent(e);
         if (!e.Handled && page != "library") Go("library");
     }
     void NextSection(int by) {

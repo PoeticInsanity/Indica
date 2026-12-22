@@ -189,7 +189,6 @@
   "modsOwnOnly": "Este jogo carrega só a própria lista; a lista comum não vale para ele.",
   "modsGuide": "Guia de mods",
   "minimizeWhilePlaying": "Minimizar o inicializador durante uma partida",
-  "minimizeWhilePlayingHint": "É restaurado ao fim da partida.",
   "optOpen": "Otimizar…",
   "optTitle": "Otimizar para este PC",
   "optApplyAll": "Aplicar tudo",
@@ -232,10 +231,8 @@
   "listShowAll": "Mostrar tudo ({0})",
   "listShowFewer": "Mostrar menos",
   "reduceTransparency": "Reduzir a transparência",
-  "reduceTransparencyHint": "Painéis sólidos em vez de vidro, aqui e no jogo (F9, F10). Também ativo quando o Windows desliga a transparência ou usa alto contraste.",
-  "channelStable": "estável",
-  "channelBeta": "beta",
-  "channelTesters": "versões de teste",
-  "channelName": "Canal: {0} ({1})",
+  "reduceTransparencyHint": "Também nos painéis do jogo (F9, F10)",
+  "setByWindows": "Ativado pelo Windows",
+  "reduceMotion": "Reduzir as animações",
   "navHelp": "Ajuda"
 }

@@ -67,16 +67,17 @@ internal sealed partial class Shell {
         Diagnostics.LauncherLog(home,"Driver cache: " + count + " file(s) set aside before deleted, " + freed + " bytes (" + (freed >> 20) + " MB) given back");
         Guard(Persist);
     }
-    void DriverCacheRow(Panel card) {
-        var clear = Btn(T("driverCacheClear"),delegate {
+    void DriverCacheRow(Panel list) {
+        string word = T("driverCacheClear");
+        var clear = RowButton(word,delegate {
             if (demo || working) return;
-            Ask(T("driverCache"),T("confirmDriverCache"),T("driverCacheClear").TrimEnd('\u2026'),delegate {
+            Ask(word.TrimEnd('\u2026'),T("confirmDriverCache"),T("delete"),delegate {
                 var set = DriverCacheTidy(true);
-                Toast(T(set.Count > 0 ? "driverCacheCleared" : "driverCacheNone"),set.Count > 0 ? String.Join(", ",set) : "","info");
+                Toast(T(set.Count > 0 ? "driverCacheCleared" : "driverCacheNone"),null,"info");
             },true);
-        },"Button",GlyphOf(0xE74D));
+        });
         WhilePlaying(clear);
-        Row(card,T("driverCache"),null,clear);
+        SettingLine(list,T("driverCache"),clear,T("driverCacheHint"));
     }
 }
 }

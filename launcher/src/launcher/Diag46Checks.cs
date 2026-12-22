@@ -10,8 +10,6 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    Border CardDiagnosticsCost() { return Badge(T("cardDiagnosticsCost"),P("Field"),P("Muted")); }
-
     internal static void CardDiag46Checks(string home) {
         UiContext();
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("cardDiag46: " + what); };
@@ -19,30 +17,21 @@ internal sealed partial class Shell {
         foreach (string code in Locale.Codes) {
             var own = new Locale(code);
             need(own.Code == code,code + ": its own file (" + own.Code + ")");
-            foreach (string key in new[]{ "cardDiagnosticsCost", "cardDiagnosticsHint" }) {
-                string text = own.Strings.ContainsKey(key) ? own.Strings[key] : null;
-                need(!String.IsNullOrWhiteSpace(text) && text == text.Trim() && text.IndexOf('{') < 0,code + ": " + key + " in its own file");
-                need(code == "en" || text != english.Strings[key],code + ": " + key + " translated");
-            }
-            need(own.Strings["cardDiagnosticsCost"].Length <= 40,code + ": the cost tag short");
+            string text = own.Strings.ContainsKey("cardDiagnosticsHint") ? own.Strings["cardDiagnosticsHint"] : null;
+            need(!String.IsNullOrWhiteSpace(text) && text == text.Trim() && text.IndexOf('{') < 0,code + ": cardDiagnosticsHint in its own file");
+            need(code == "en" || text != english.Strings["cardDiagnosticsHint"],code + ": cardDiagnosticsHint translated");
         }
 
         foreach (string code in Locale.Codes) {
             var p = new Preferences { onboarded = true, language = code };
             var shell = new Shell(home,p,true);
-            shell.settingsOpen.Add(TracesFold);
             shell.lastPageFailure = null;
             var panel = new StackPanel();
-            shell.BuildSection("diagnostics",panel);
-            need(shell.lastPageFailure == null,code + ": Diagnostics built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
+            shell.BuildSection("privacy",panel);
+            need(shell.lastPageFailure == null,code + ": Privacy built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
             var texts = LogicalTexts(panel).ToList();
-            string label = shell.T("cardDiagnostics"), tag = shell.T("cardDiagnosticsCost");
-            int at = texts.IndexOf(label);
-            need(at >= 0 && texts.Contains(shell.T("cardDiagnosticsHint")),code + ": the row, its label and its line");
-            var labelBlock = Logical(panel).OfType<TextBlock>().FirstOrDefault(t => t.Text == label);
-            var tagBlock = Logical(panel).OfType<TextBlock>().FirstOrDefault(t => t.Text == tag);
-            need(labelBlock != null && tagBlock != null && labelBlock.Parent is WrapPanel && tagBlock.Parent is Border
-                && ((Border)tagBlock.Parent).Parent == labelBlock.Parent,code + ": the cost tag beside the label");
+            int at = texts.IndexOf(shell.T("cardDiagnostics"));
+            need(at >= 0 && at + 1 < texts.Count && texts[at + 1] == shell.T("cardDiagnosticsHint"),code + ": the row, its label and its line");
         }
 
         var prefs = new Preferences { cardDiagnostics = true };
@@ -61,7 +50,7 @@ internal sealed partial class Shell {
             Product.ApplyCardDiagnostics(next,prefs,false);
             need(Product.CardDiagnosticVariables.All(n => !next.EnvironmentVariables.ContainsKey(n)) && !Product.SpendCardDiagnostics(prefs),"the next start: nothing");
         } finally { Product.CleanEngineEnvironment = clean; }
-        Console.WriteLine("cardDiag46: the cost tag and the next-game line in " + Locale.Codes.Length + " languages, the tag beside the label in Diagnostics,"
+        Console.WriteLine("cardDiag46: the row of Privacy and its line, the cost and the next game, in " + Locale.Codes.Length + " languages,"
             + " one game given the variables then the switch off, an agent's start untouched");
     }
 

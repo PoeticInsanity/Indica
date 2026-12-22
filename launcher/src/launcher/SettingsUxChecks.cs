@@ -2,96 +2,114 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    static readonly string[] SettingsNames = { "general","pc","storage","updates","privacy","agents","about" };
+    static List<string> BrokenWords(FrameworkElement view) {
+        var said = new List<string>();
+        foreach (var text in Below<TextBlock>(view).Where(t => t.IsVisible || VisibleInLayout(t)).Where(t => t.TextWrapping == TextWrapping.Wrap && t.ActualWidth > 0 && !String.IsNullOrEmpty(t.Text))) {
+            var face = new Typeface(text.FontFamily,text.FontStyle,text.FontWeight,text.FontStretch);
+            foreach (string word in text.Text.Split(new[]{ ' ','\n','\u2011' },StringSplitOptions.RemoveEmptyEntries).Where(w => w.All(Char.IsLetter) && w.All(c => c < 0x2E80))) {
+                double whole = new FormattedText(word,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,face,text.FontSize,Brushes.Black,1.0).Width;
+                if (whole > text.ActualWidth + 1) said.Add("\u00AB" + word + "\u00BB cut in two (" + Math.Round(whole) + " px in " + Math.Round(text.ActualWidth) + ")");
+            }
+        }
+        return said;
+    }
+    void LayPage(Size size) {
+        view = size; Draw();
+        for (int pass = 0; pass < 2; pass++) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); }
+    }
+    static void NeedFit(FrameworkElement part,string where,Action<bool,string> need) {
+        var bad = Overflows(part).Concat(BrokenWords(part)).Distinct().ToList();
+        need(bad.Count == 0,where + ": " + String.Join(" | ",bad.Take(5)));
+    }
+
     internal static void SettingsUxChecks(string home) {
         UiContext();
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsUx: " + what); };
-        Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        int rows = 0;
-        foreach (string code in new[]{ "fr", "en" }) {
+        var en = new Locale("en","en");
+        int rows = 0, pages = 0;
+        foreach (string code in Locale.Codes) {
             var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
+            var shell = new Shell(home,p,true) { hardware = Hardware.Sample() };
             try {
-                need(shell.locale.Code == code,code + ": the window runs in " + shell.locale.Code);
-                Func<string,StackPanel> built = name => {
-                    shell.lastPageFailure = null;
-                    var panel = new StackPanel();
-                    shell.BuildSection(name,panel);
-                    need(shell.lastPageFailure == null && panel.Children.Count > 0,code + ": " + name + " built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
-                    return panel;
-                };
                 var sections = shell.Sections();
-                need(!sections.Contains("mods") && !sections.Contains("privacy") && sections[0] == "general" && sections[sections.Count - 1] == "about",
-                    code + ": the tabs " + String.Join(",",sections));
-
-                shell.page = "settings"; shell.section = "general"; shell.current = null; shell.settingsOpen.Clear();
-                shell.RenderPage(false);
-                var words = LogicalTexts(shell.sectionHost).ToList();
-                need(words.Contains(shell.T("consoleNewGames")) && !words.Contains(shell.T("streamBudget")) && !words.Contains(shell.T("cardBudget")),
-                    code + ": General without the memory's settings, which belong to a game");
-
-                if (sections.Contains("diagnostics")) {
-                    var diagnostics = built("diagnostics");
-                    var lines = LogicalTexts(diagnostics).ToList();
-                    need(!lines.Contains(shell.T("reportIssue")) && lines.Contains(shell.T("reportUnavailable"))
-                        && Logical(diagnostics).OfType<Button>().Count(b => NameOf(b) == shell.T("exportDiagnostics")) == 1
-                        && lines.Count(t => t == shell.T("exportDiagnostics")) <= 2,code + ": one row for the report, kept on this PC");
-                    var traces = Logical(diagnostics).OfType<ToggleButton>().Single(b => NameOf(b) == shell.M("menu.advanced"));
-                    var hidden = Logical(diagnostics).OfType<StackPanel>().Single(s => s.Tag as string == FoldTag);
-                    need(traces.IsChecked == false && hidden.Visibility == Visibility.Collapsed && new[]{"cardDiagnostics","mipTiming"}.All(key => LogicalTexts(hidden).Contains(shell.T(key))),
-                        code + ": the traces behind Advanced");
+                need(sections.SequenceEqual(SettingsNames.Where(s => s != "agents" || shell.AgentsOffered)),code + ": the pages " + String.Join(",",sections));
+                need(sections.Select(s => shell.T("section_" + s)).Distinct().Count() == sections.Count,code + ": two pages with one name");
+                if (code != "en") need(sections.Count(s => shell.T("section_" + s) == en.T("section_" + s)) <= 3,code + ": the pages named in English");
+                var owner = new Dictionary<string,string>();
+                foreach (string name in sections) {
+                    var panel = new StackPanel();
+                    shell.lastPageFailure = null; shell.searchRows = new List<SearchRow>();
+                    shell.BuildSection(name,panel);
+                    var found = shell.searchRows; shell.searchRows = null;
+                    need(shell.lastPageFailure == null && found.Count > 0,code + ": " + name + " built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
+                    foreach (var row in found) {
+                        rows++;
+                        need(row.Row.Parent == row.Card && row.Card != panel,code + ": " + name + ": \u00AB" + row.Caption + "\u00BB found by the search in no group");
+                        need(!owner.ContainsKey(row.Caption),code + ": \u00AB" + row.Caption + "\u00BB twice, on " + (owner.ContainsKey(row.Caption) ? owner[row.Caption] : "") + " and " + name);
+                        owner[row.Caption] = name;
+                        need(row.Name == null || row.Caption != shell.T("section_" + name),code + ": a row of " + name + " named as its page");
+                        need(!row.Caption.EndsWith(".",StringComparison.Ordinal),code + ": \u00AB" + row.Caption + "\u00BB ends with a period");
+                    }
                 }
+                Action<string,string> at = (key,name) => need(owner.ContainsKey(shell.T(key)) && owner[shell.T(key)] == name,code + ": " + key + " on " + name);
+                foreach (string key in new[]{ "language","theme","reduceTransparency","reduceMotion","onStart","minimizeWhilePlaying","consoleNewGames" }) at(key,"general");
+                foreach (string key in new[]{ "nvProfileKeep","nvHeap","nvGlobalCache","nvRepairRow","defenderExcl" }) at(key,"pc");
+                foreach (string key in new[]{ "prepLevel","warmMode","preload","shadersEveryGame","diskUse.shaders","diskUse.saves","screenshots","diskUse.logs","diskUnneeded","recent","days","saveCopy" }) at(key,"storage");
+                foreach (string key in new[]{ "updateChoice","updateChannel" }) at(key,"updates");
+                foreach (string key in new[]{ "sessionLog","journalWindow","cardDiagnostics","mipTiming" }) at(key,"privacy");
+                foreach (string key in new[]{ "aboutLauncher","aboutEngine","firstStart" }) at(key,"about");
+                foreach (string key in new[]{ "streamBudget","cardBudget" }) need(!owner.ContainsKey(shell.T(key)),code + ": " + key + " belongs to a game");
 
-                shell.SettingsPage();
-                foreach (string key in new[]{ "consoleNewGames", "mipTiming" }) {
-                    if (key == "mipTiming" && !sections.Contains("diagnostics")) continue;
+                foreach (var asked in new[]{ new[]{"bench","","agentsFamilyBench"}, new[]{"bench --dry-run","","agentsFamilyRead"}, new[]{"results frames","run:20261210-184200 --zone 2","agentsFamilyRead"},
+                    new[]{"settings set","","agentsFamilySettings"}, new[]{"recommend","--apply","agentsFamilySettings"}, new[]{"shots get","","agentsShots"}, new[]{"saves snapshot","","agentsFamilySaves"},
+                    new[]{"mods enable","","agentsFamilyMods"}, new[]{"warmup","","agentsFamilyPrep"}, new[]{"stop-game","","agentsFamilyGame"} })
+                    need(shell.AuditFamily(asked[0],asked[1]) == shell.T(asked[2]),code + ": an agent's «" + asked[0] + "» said as " + shell.AuditFamily(asked[0],asked[1]));
+                need(shell.AuditFamily("recommend",AgentStore.ArgsOf(new Cli.Request { Command = "recommend", Game = "1", Apply = true })) == shell.T("agentsFamilySettings"),code + ": settings an agent applied, said as a change");
+                need(shell.AuditFamily("stop",null) == null && shell.AuditFamily("",null) == null,code + ": a request without a permission keeps its own words");
+
+                shell.page = "settings"; shell.current = null;
+                foreach (string name in sections) {
+                    shell.section = name; shell.lastPageFailure = null;
+                    shell.LayPage(new Size(960,620));
+                    need(shell.lastPageFailure == null,code + ": " + name + " laid out");
+                    NeedFit(shell.sectionHost,code + ": " + name + " at 960 x 620",need);
+                    NeedFit(shell.settingsTabs,code + ": the list of pages at 960 x 620",need);
+                    pages++;
+                }
+                shell.section = "general"; shell.LayPage(new Size(1280,800));
+                foreach (string key in new[]{ "reduceMotion","nvHeap","saveCopy","updateChannel","mipTiming","agentsShots","aboutEngine" }) {
+                    if (key == "agentsShots" && !shell.AgentsOffered) continue;
                     shell.settingsSearch.Text = shell.T(key);
                     need(shell.SearchFound().Contains(shell.T(key)),code + ": the search finds " + key + " (" + String.Join(" | ",shell.SearchFound()) + ")");
                 }
+                need(Below<RadioButton>(shell.settingsTabs).All(t => t.IsChecked != true),code + ": no page chosen while searching");
                 shell.settingsSearch.Text = "";
+                need(Below<RadioButton>(shell.settingsTabs).First().IsChecked == true && LogicalTexts(shell.sectionHost).Contains(shell.T("theme")),code + ": the page back after the search");
 
-                var storage = built("storage");
-                var titles = LogicalTexts(storage).ToList();
-                int warm = titles.IndexOf(shell.T("warmup")), caches = titles.IndexOf(shell.T("shadersCache")), disk = titles.IndexOf(shell.T("diskUse")),
-                    folders = titles.IndexOf(shell.T("storageFolders"));
-                need(warm >= 0 && caches > warm && disk > caches && folders > disk && !titles.Contains(shell.T("storage")),
-                    code + ": Storage's cards in their order (" + warm + "," + caches + "," + disk + "," + folders + ")");
-                need(Logical(storage).OfType<Button>().Count(b => NameOf(b) == shell.T("diskMove")) == 1 && Logical(storage).OfType<Button>().Count(b => NameOf(b) == shell.T("move")) <= 1
-                    && Logical(storage).OfType<Button>().Count(b => NameOf(b) == shell.T("prepareNow")) == 1,code + ": the cache's move once, Prepare now at the card's foot");
+                var calm = Logical(shell.sectionHost).OfType<CheckBox>().Single(c => NameOf(c) == shell.T("reduceMotion"));
+                calm.IsChecked = true; calm.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(p.reduceMotion && Motion.Asked,code + ": Reduce motion taken at once");
 
-                foreach (string name in sections.Where(s => s != "about" && s != "agents")) {
-                    foreach (var card in Logical(built(name)).OfType<FrameworkElement>().Where(e => (e.Tag as string) == Columns.Card)) {
-                        var texts = Logical(card).OfType<TextBlock>().ToList();
-                        var title = texts.FirstOrDefault(t => t.FontSize == 17 && t.FontFamily == shell.Display);
-                        if (title == null) continue;
-                        foreach (var caption in texts.Where(t => t.FontSize == 14 && t.FontWeight == FontWeights.SemiBold)) {
-                            rows++;
-                            need(caption.Text != title.Text,code + ": " + name + "'s card « " + title.Text + " » has a row of the same name");
-                        }
-                    }
-                }
-            } finally { shell.Close(); }
+                shell.section = "storage"; shell.RenderPage(false);
+                var names = Logical(shell.sectionHost).OfType<Button>().Select(NameOf).ToList();
+                need(names.Count(n => n.StartsWith(shell.T("open") + ", ",StringComparison.Ordinal)) == 6 && names.Count(n => n.StartsWith(shell.T("move").TrimEnd('\u2026') + ", ",StringComparison.Ordinal)) == 2,
+                    code + ": six folders to open, two to move (" + String.Join(" | ",names) + ")");
+                need(!names.Contains(shell.T("clearData")) && !names.Contains(shell.T("clearLogs")),code + ": what deletes stays in a folder's menu");
+            } finally { shell.Close(); Motion.Asked = false; }
         }
-
-        var en = new Locale("en","en");
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code,code);
-            need(l.Strings.ContainsKey("storageFolders") && l.T("storageFolders").Trim().Length > 0,code + ": storageFolders");
-            if (code != "en") need(l.T("storageFolders") != en.T("storageFolders"),code + ": storageFolders in English");
-            need(l.T("warmMode") != l.T("warmup"),code + ": a row named as its card");
-            foreach (string gone in new[]{ "noticesTitle", "newsOpen", "prepareNowHint", "sessionAutoSendHint", "modsMovedTitle", "section_mods",
-                    "section_privacy", "testerCard", "myData", "sentData", "sentDataHint", "sessionAutoSend", "updateNotices", "updateNoticesHint" })
-                need(!l.Strings.ContainsKey(gone),code + ": " + gone + " left");
-        }
-        Console.WriteLine("settingsUx: no Privacy tab nor send's switch; "
-            + "Advanced closed, opened, found; one report row; Storage in order; " + rows + " rows, none named as its card; 9 languages");
+        Console.WriteLine("settingsUx: seven pages, " + rows + " rows in " + Locale.Codes.Length + " languages, each in one place; " + pages
+            + " pages laid out at 960 x 620, no text cut, trimmed or over another; the search finds a row of every page; what deletes is in a menu");
     }
 }
 }

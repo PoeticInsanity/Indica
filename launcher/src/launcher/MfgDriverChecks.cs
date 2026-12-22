@@ -7,8 +7,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string MfgDriverShot = "settings-hardware-mfg";
-    bool mfgDriverPreview;
+    const string MfgDriverShot = "settings-pc-mfg";
 
     static void SetMfgLaptop(Gpu gpu) {
         gpu.name = "NVIDIA GeForce RTX 5070 Ti Laptop GPU";
@@ -17,16 +16,13 @@ internal sealed partial class Shell {
     }
 
     void CheckMfgCapture() {
-        var message = LogicalAll<TextBlock>(root).Single(t => t.Text == T("adviceMfgDriver","572.16"));
-        var version = LogicalAll<TextBlock>(root).Single(t => t.Text == "572.15");
+        var message = LogicalAll<TextBlock>(root).Single(t => t.Text == "572.15\n" + T("adviceMfgDriver","572.16"));
         ScrollToShow(message);
         var row = (FrameworkElement)message.Parent;
         if (LogicalAll<Button>(row).Any() || Overflows(row).Any()) throw new InvalidOperationException("Driver row overflow");
-        foreach (var item in new FrameworkElement[]{version,message}) {
-            var box = item.TransformToAncestor(root).TransformBounds(new Rect(item.RenderSize));
-            if (!VisibleInLayout(item) || box.Width <= 0 || box.Height <= 0 || !new Rect(view).Contains(box))
-                throw new InvalidOperationException("Driver advice outside capture");
-        }
+        var box = message.TransformToAncestor(root).TransformBounds(new Rect(message.RenderSize));
+        if (!VisibleInLayout(message) || box.Width <= 0 || box.Height <= 0 || !new Rect(view).Contains(box))
+            throw new InvalidOperationException("Driver advice outside capture");
     }
 
     internal static void MfgDriverChecks(string home) {
@@ -48,8 +44,8 @@ internal sealed partial class Shell {
         UiContext();
         var shell = new Shell(home,new Preferences { language = "en" },true);
         var rows = new StackPanel();
-        shell.CheckRows(rows,new[]{check(en)});
-        need(LogicalTexts(rows).Contains(shell.T("adviceMfgDriver","572.16")),"the advice shown");
+        shell.CheckEntry(rows,check(en),null);
+        need(LogicalTexts(rows).Any(t => t.EndsWith("\n" + Tied(shell.T("adviceMfgDriver","572.16")),StringComparison.Ordinal)),"the advice shown");
         need(!LogicalAll<Button>(rows).Any(),"no link to a website");
 
         foreach (var version in new[]{"32.0.15.7216","572.16","32.0.16.105","0.0.0.0","unknown","572.1"}) {

@@ -189,7 +189,6 @@
   "modsOwnOnly": "Dieses Spiel lädt nur seine eigene Liste; die gemeinsame Liste gilt hier nicht.",
   "modsGuide": "Mod-Anleitung",
   "minimizeWhilePlaying": "Launcher während eines Spiels minimieren",
-  "minimizeWhilePlayingHint": "Wird nach dem Spiel wiederhergestellt.",
   "optOpen": "Optimieren…",
   "optTitle": "Für diesen PC optimieren",
   "optApplyAll": "Alle übernehmen",
@@ -232,10 +231,8 @@
   "listShowAll": "Alle anzeigen ({0})",
   "listShowFewer": "Weniger anzeigen",
   "reduceTransparency": "Transparenz reduzieren",
-  "reduceTransparencyHint": "Volle Flächen statt Glas, hier und im Spiel (F9, F10). Auch aktiv, wenn Windows die Transparenz ausschaltet oder hohen Kontrast nutzt.",
-  "channelStable": "stabil",
-  "channelBeta": "Beta",
-  "channelTesters": "Testversionen",
-  "channelName": "Kanal: {0} ({1})",
+  "reduceTransparencyHint": "Auch in den Anzeigen im Spiel (F9, F10)",
+  "setByWindows": "Von Windows eingeschaltet",
+  "reduceMotion": "Animationen reduzieren",
   "navHelp": "Hilfe"
 }

@@ -16,6 +16,7 @@ internal sealed partial class Shell {
     GameEntry setupGame;
 
     bool FirstRun { get { return !prefs.onboarded && prefs.library.Count == 0; } }
+    void OpenSetup() { setupStep = 0; setupError = setupPicked = null; setupGame = null; Go("setup"); }
 
     FrameworkElement SetupPage() {
         var body = Page();
@@ -177,7 +178,7 @@ internal sealed partial class Shell {
 
     void SetupPc(Panel body) {
         if (hardware == null) Card(body,T("detected"),null).Children.Add(Detecting());
-        else HardwareSummary(body,true);
+        else HardwareSummary(body);
         string advised = AdvisedConsole();
         var console = Card(body,T("setupConsoleTitle"),T("setupConsoleHint"));
         Row(console,T("consoleProfile"),T(advised == "series-s" ? "consoleAdvisedS" : "consoleAdvisedX"),

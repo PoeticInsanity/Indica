@@ -31,14 +31,13 @@ internal sealed partial class Shell {
                     bool changed = defenderState != read;
                     defenderState = read; defenderReadAt = DateTime.UtcNow; defenderReading = false;
                     if (changed) SayChecks();
-                    if (changed && page == "settings" && section == "storage") RefreshSection();
                 }); }));
             });
         }
         return defenderState;
     }
 
-    void DefenderRow(Panel card) {
+    void DefenderRow(Panel list) {
         var state = DefenderNow();
         string detail = null;
         Button button = null;
@@ -47,12 +46,11 @@ internal sealed partial class Shell {
         else if (state == DefenderState.Active) {
             bool excluded = DefenderExcluded;
             detail = T(excluded ? "defenderOn" : "defenderHint");
-            button = Btn(T(excluded ? "defenderRemove" : "defenderApply"),delegate { DefenderChange(!excluded); },"Button");
+            button = RowButton(T(excluded ? "defenderRemove" : "defenderApply"),delegate { DefenderChange(!excluded); });
             button.IsEnabled = !working;
             WhilePlaying(button);
         }
-        Row(card,T("defenderExcl"),detail,button);
-        defenderRowShown = card.Children[card.Children.Count - 1] as FrameworkElement;
+        defenderRowShown = SettingLine(list,T("defenderExcl"),button,detail).Host;
     }
 
     internal DefenderOutcome DefenderRun(bool add,string root,List<string> recorded,out List<string> done) {

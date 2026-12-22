@@ -189,7 +189,6 @@
   "modsOwnOnly": "Ce jeu ne charge que sa propre liste ; la liste commune ne s’applique pas à lui.",
   "modsGuide": "Guide des mods",
   "minimizeWhilePlaying": "Réduire le lanceur pendant la partie",
-  "minimizeWhilePlayingHint": "Il revient à la fin de la partie.",
   "optOpen": "Optimiser…",
   "optTitle": "Optimiser pour ce PC",
   "optApplyAll": "Tout appliquer",
@@ -232,10 +231,8 @@
   "listShowAll": "Tout afficher ({0})",
   "listShowFewer": "Afficher moins",
   "reduceTransparency": "Réduire la transparence",
-  "reduceTransparencyHint": "Des panneaux pleins au lieu du verre, ici et en jeu (F9, F10). Aussi actif quand Windows coupe la transparence ou passe en contraste élevé.",
-  "channelStable": "stable",
-  "channelBeta": "bêta",
-  "channelTesters": "builds d’essai",
-  "channelName": "Canal : {0} ({1})",
+  "reduceTransparencyHint": "Aussi dans les panneaux du jeu (F9, F10)",
+  "setByWindows": "Activé par Windows",
+  "reduceMotion": "Réduire les animations",
   "navHelp": "Aide"
 }

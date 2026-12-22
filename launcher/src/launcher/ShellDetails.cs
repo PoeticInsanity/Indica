@@ -258,8 +258,5 @@ internal sealed partial class Shell {
         string detail = why == "slow" ? T("heavySlow",lastFps.Value.ToString("0",locale.Culture)) : T("heavyNative",output[0] + " × " + output[1]);
         return Warning(detail,T("gameSettings"),delegate { if (current == g) OpenTab(g,"settings"); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
     }
-    Button ExportButton() {
-        return Btn(T("exportDiagnostics"),delegate { ShowReport(null); },"Button","\uE9D9");
-    }
 }
 }

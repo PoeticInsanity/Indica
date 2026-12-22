@@ -189,7 +189,6 @@
   "modsOwnOnly": "Gra wczytuje tylko własną listę. Wspólna jej nie dotyczy.",
   "modsGuide": "Poradnik modów",
   "minimizeWhilePlaying": "Minimalizuj program podczas gry",
-  "minimizeWhilePlayingHint": "Okno wróci po zakończeniu gry.",
   "optOpen": "Optymalizuj…",
   "optTitle": "Optymalizuj dla tego komputera",
   "optApplyAll": "Zastosuj wszystko",
@@ -232,10 +231,8 @@
   "listShowAll": "Pokaż wszystko ({0})",
   "listShowFewer": "Pokaż mniej",
   "reduceTransparency": "Ogranicz przezroczystość",
-  "reduceTransparencyHint": "Pełne panele zamiast szkła, tutaj i w grze (F9, F10). Włączone także, gdy Windows wyłącza przezroczystość lub używa wysokiego kontrastu.",
-  "channelStable": "stabilny",
-  "channelBeta": "beta",
-  "channelTesters": "wersje testowe",
-  "channelName": "Kanał: {0} ({1})",
+  "reduceTransparencyHint": "Także w panelach gry (F9, F10)",
+  "setByWindows": "Włączone przez Windows",
+  "reduceMotion": "Ogranicz animacje",
   "navHelp": "Pomoc"
 }

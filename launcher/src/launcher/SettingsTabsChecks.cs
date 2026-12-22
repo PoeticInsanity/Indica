@@ -37,14 +37,14 @@ internal sealed partial class Shell {
                     CheckTabs(tabs.Count == shell.Sections().Count && tabs.All(t => t.Focusable && t.IsTabStop && VisibleInLayout(t)
                         && bounds(t).Height > 0 && new Rect(shell.view).Contains(bounds(t)) && bounds(t).Right <= bounds(scroll).Left),
                         where + "a section is outside the visible side list");
-                    CheckTabs((string)tabs.Single(t => t.IsChecked == true).Content == shell.T("section_storage"),where + "selected tab");
+                    CheckTabs(NameOf(tabs.Single(t => t.IsChecked == true)) == shell.T("section_storage"),where + "selected tab");
                     tabs[0].IsChecked = true; shell.root.UpdateLayout();
                     CheckTabs(shell.section == "general" && scroll.VerticalOffset == 0,where + "switching from the bottom");
                 } finally { shell.Close(); }
             }
         }
         SettingsTabsInputChecks(home);
-        Console.WriteLine("settingsTabs: FR/EN at 100%, 125%, 150%; a stationary side list, selection, Tab, arrows and shoulder navigation");
+        Console.WriteLine("settingsTabs: FR/EN at 100%, 125%, 150%; a stationary side list, selection, one Tab stop, arrows and shoulder navigation");
     }
 
     static void SettingsTabsInputChecks(string home) {
@@ -53,9 +53,15 @@ internal sealed partial class Shell {
             shell.page = "settings"; shell.section = "general"; shell.Draw();
             shell.Show(); shell.UpdateLayout();
             var tabs = Below<RadioButton>(shell.settingsTabs).ToList();
-            tabs[tabs.Count - 1].Focus();
-            tabs[tabs.Count - 1].MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
-            CheckTabs(shell.settingsSearch.IsKeyboardFocused,"Tab from the side list to the search field");
+            shell.settingsSearch.Focus();
+            shell.settingsSearch.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            CheckTabs(tabs.Any(t => t.IsKeyboardFocused),"Tab from the search field to the side list");
+            tabs[2].Focus();
+            tabs[2].MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            CheckTabs(shell.sectionHost.IsKeyboardFocusWithin,"Tab from the side list to the page");
+            tabs[2].Focus();
+            tabs[2].MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+            CheckTabs(shell.settingsSearch.IsKeyboardFocused,"Shift and Tab from the side list to the search field");
             tabs[0].Focus();
             shell.Move(tabs[0],FocusNavigationDirection.Down);
             CheckTabs(tabs[1].IsKeyboardFocused,"down arrow to the next section");

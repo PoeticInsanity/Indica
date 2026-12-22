@@ -119,13 +119,6 @@ internal sealed partial class Shell {
                     need(found.Count == 1,code + ": " + what + ": one guide button (" + found.Count + ")");
                     opens(found[0],Guides.Name(topic,code),what);
                 };
-                Func<string,StackPanel> built = name => {
-                    shell.lastPageFailure = null;
-                    var panel = new StackPanel();
-                    shell.BuildSection(name,panel);
-                    need(shell.lastPageFailure == null && panel.Children.Count > 0,code + ": " + name + " built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
-                    return panel;
-                };
                 var bar = shell.ModsScopeBar(shell.prefs.library[0]);
                 var guides = named(bar,shell.T("modsGuide"));
                 need(guides.Count == 1 && Logical(bar).OfType<Button>().Count() == 1,code + ": the mods guide, one button (" + guides.Count + ")");
@@ -134,10 +127,6 @@ internal sealed partial class Shell {
                 var hooks = new StackPanel();
                 shell.HooksCard(hooks,new List<string>(),new Dictionary<string,LoadNote>());
                 place(hooks,guideName,"script-hooks","the script hooks' card");
-                place(built("diagnostics"),guideName,"crash-reports","Diagnostics");
-                var nv = new StackPanel();
-                shell.NvCard(nv);
-                place(nv,guideName,"nvidia-profile","the NVIDIA profile's card");
                 shell.demoGraphics = GraphicsSettings.Defaults();
                 for (int n = 0; n < MenuMap.Pages.Count; n++) {
                     shell.RowsShown(MenuMap.Pages[n].Id);

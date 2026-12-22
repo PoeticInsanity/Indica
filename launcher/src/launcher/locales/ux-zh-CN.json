@@ -189,7 +189,6 @@
   "modsOwnOnly": "此游戏仅加载独立列表，不使用共用列表。",
   "modsGuide": "模组指南",
   "minimizeWhilePlaying": "游戏期间最小化启动器",
-  "minimizeWhilePlayingHint": "游戏结束后恢复窗口。",
   "optOpen": "优化…",
   "optTitle": "为此电脑优化",
   "optApplyAll": "全部应用",
@@ -232,10 +231,8 @@
   "listShowAll": "全部显示（{0}）",
   "listShowFewer": "收起",
   "reduceTransparency": "降低透明度",
-  "reduceTransparencyHint": "用实色面板代替玻璃，在此处和游戏内（F9、F10）均生效。Windows 关闭透明效果或使用高对比度时也会开启。",
-  "channelStable": "稳定版",
-  "channelBeta": "公测版",
-  "channelTesters": "测试版",
-  "channelName": "渠道：{0}（{1}）",
+  "reduceTransparencyHint": "游戏内面板（F9、F10）同样生效",
+  "setByWindows": "已由 Windows 开启",
+  "reduceMotion": "减少动画",
   "navHelp": "帮助"
 }

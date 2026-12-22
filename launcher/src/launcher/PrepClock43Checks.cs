@@ -26,9 +26,8 @@ internal static class PrepClock43Checks {
             need(Shell.RunWorkers("quiet",true,true,24) == 0 && Shell.RunWorkers("gentle",true,true,24) == 12,"a Complete waited for");
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code);
-                string said = l.T("warmModeHintCores",6,22), text = l.Strings.ContainsKey("warmModeHintCores") ? l.Strings["warmModeHintCores"] : "";
-                need(text.Contains("{0}") && text.Contains("{1}") && said.Contains("6") && said.Contains("22") && text != l.Strings["warmModeHint"],
-                    "the hint in " + code);
+                string said = l.T("paceSome",22,24);
+                need(said.Contains("22") && said.Contains("24") && l.T("paceAll",24).Contains("24"),"the hint in " + code);
             }
             child = Process.Start(new ProcessStartInfo("ping.exe","-n 30 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true });
             uint control, state;

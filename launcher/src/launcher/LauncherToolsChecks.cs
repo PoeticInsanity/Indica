@@ -174,11 +174,11 @@ internal sealed partial class Shell {
             shell.demoForeign = false; shell.RenderPage(false); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
             need(!texts.Contains(shell.T("foreignFound","Portable 0.6.2")) && shell.ForeignStrip() == null,"nothing to offer: no notice");
-            shell.page = "settings"; shell.section = "diagnostics"; shell.Draw(); shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
+            shell.page = "settings"; shell.section = "about"; shell.Draw(); shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout();
             texts = Below<TextBlock>(shell.stage).Select(t => t.Text).ToList();
-            need(texts.Contains(shell.T("components")) && texts.Contains("DLSS Super Resolution"),"Settings > Diagnostics' components");
+            need(texts.Contains(shell.T("components")) && texts.Contains("DLSS Super Resolution"),"Settings > About's components");
         } finally { shell.Close(); }
-        Console.WriteLine("launcherToolsUi: Saves tab (other emulators, screenshots), Performance tab (sessions), Overview import notice, Diagnostics components");
+        Console.WriteLine("launcherToolsUi: Saves tab (other emulators, screenshots), Performance tab (sessions), Overview import notice, About's components");
     }
 }
 }

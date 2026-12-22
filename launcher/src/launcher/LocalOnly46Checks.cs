@@ -17,7 +17,7 @@ internal sealed partial class Shell {
 
     static readonly Regex GoneKeys = new Regex(@"\A(activ(ation|ate)|pcLimit|pcConfirm|pcRemov|ticket|enrol|kvsig|sent[A-Z]|send[A-Z]|" +
         @"autoSend|benchSend|consent|selfData|myData|privacy|handle|pseudo|tester|pipelinesShare|tourShare|tour_share|legalNotice|cookies|" +
-        @"docsHome|updateNotice|checkUpdates|updateCheck)",RegexOptions.CultureInvariant);
+        @"docsHome|updateNotice)",RegexOptions.CultureInvariant);
 
     static readonly Dictionary<string,Regex> GoneWords = new Dictionary<string,Regex> {
         {"en", LocalWords(@"privacy|consent|your data|activation code|activate this pc|nickname|\bhandle\b|\btesters?\b|data sent|legal notice|cookies|" +
@@ -34,7 +34,7 @@ internal sealed partial class Shell {
             @"envie|envia à equipe|identificador da instalação|identificador enviado|do servidor|enviar agora|selad")},
         {"ru", LocalWords(@"конфиденциальн|согласи[ея]|ваши данные|код активации|псевдоним|тестировщик|отправленные данные|правов[ао]я информац|cookie|" +
             @"отправьте|отправляет команде|идентификатор\w* установки|идентификатор отправки|сервер не ответил|отправить сейчас|запечат|отправятся")},
-        {"pl", LocalWords(@"prywatno[śs]|zgod[aęy]|twoje dane|kod aktywacyjn|pseudonim|\btester|testerzy|wysy[łl]ane dane|nota prawna|cookies|" +
+        {"pl", LocalWords(@"prywatno[śs]|zgod[aęy] na|twoje dane|kod aktywacyjn|pseudonim|\btester|testerzy|wysy[łl]ane dane|nota prawna|cookies|" +
             @"wyślij|wysyła zespołowi|zaszyfrowan|identyfikator\w* instalacji|wysłanego raportu|serwer nie odpowiedział|zapiecz")},
         {"zh-CN", LocalWords(@"隐私|同意书|同意共享|同意发送|你的数据|您的数据|激活码|昵称|测试者|测试人员|发送的数据|法律声明|cookie|" +
             @"发送报告|发送弹出|向团队发送|安装标识符|发送崩溃报告|服务器.*未响应|立即发送|加密发送|加密后发送")} };
@@ -71,7 +71,7 @@ internal sealed partial class Shell {
                 var agents = new HashSet<string>(locale.Strings.Where(pair => pair.Key.StartsWith("agent",StringComparison.Ordinal)).Select(pair => pair.Value));
                 var gone = locale.Strings.Keys.Where(k => GoneKeys.IsMatch(k)).Take(8).ToList();
                 NeedLocal(gone.Count == 0,lang + ": keys of what left: " + String.Join(", ",gone));
-                NoWords(lang,"locale",locale.Strings.Where(pair => !pair.Key.StartsWith("agent",StringComparison.Ordinal)).Select(pair => pair.Value));
+                NoWords(lang,"locale",locale.Strings.Where(pair => pair.Key != "section_privacy" && !pair.Key.StartsWith("agent",StringComparison.Ordinal)).Select(pair => pair.Value));
                 keys += locale.Strings.Count;
 
                 var p = new Preferences { onboarded = true, language = lang };
@@ -81,25 +81,27 @@ internal sealed partial class Shell {
                 Action lay = delegate { for (int pass = 0; pass < 2; pass++) { shell.root.Measure(shell.view); shell.root.Arrange(new Rect(shell.view)); shell.root.UpdateLayout(); } };
 
                 var sections = shell.Sections();
-                NeedLocal(!sections.Contains("privacy") && sections[0] == "general" && sections[sections.Count - 1] == "about",
-                    lang + ": sections " + String.Join(",",sections));
+                NeedLocal(String.Join(",",sections) == "general,pc,storage,updates,privacy,agents,about",lang + ": sections " + String.Join(",",sections));
+                agents.Add(shell.T("section_privacy"));
                 foreach (string which in sections) {
                     shell.page = "settings"; shell.section = which; shell.current = null;
                     shell.RenderPage(false); lay();
                     NoWords(lang,"Settings › " + which,ScreenTexts(shell.root).Where(t => !agents.Contains(t)));
                     screens++;
+                    if (which != "about") continue;
                     var opened = new List<string>();
                     OpenProbe = url => opened.Add(url);
-                    var buttons = Logical(shell.stage).OfType<Button>().Where(b => b.IsEnabled).ToList();
-                    foreach (var b in buttons.Where(b => (b.ToolTip as string ?? "").EndsWith(".md",StringComparison.Ordinal))) LocalClick(b);
-                    guides.UnionWith(opened);
-                    if (which != "about") continue;
-                    opened.Clear();
-                    foreach (var b in buttons.Where(b => NameOf(b) != shell.T("tourReplay") && !LogicalTexts(b).Contains(shell.T("tourReplay")))) LocalClick(b);
+                    foreach (var b in Logical(shell.stage).OfType<Button>().Where(b => b.IsEnabled && NameOf(b) != shell.T("firstStartAgain")).ToList()) LocalClick(b);
                     NeedLocal(opened.Count == 2 && opened.Contains(Brand.Site) && opened.Contains(Brand.Fluxer),
                         lang + ": About opens " + String.Join(", ",opened) + " (coroq.app and Fluxer only)");
                     NeedLocal(!Logical(shell.stage).OfType<Hyperlink>().Any(),lang + ": a hyperlink in About (the credits are plain text)");
                 }
+                shell.page = "help"; shell.RenderPage(false); lay();
+                NoWords(lang,"Help",ScreenTexts(shell.root).Where(t => !agents.Contains(t)));
+                screens++;
+                OpenProbe = file => guides.Add(file);
+                foreach (var b in Logical(shell.stage).OfType<Button>().Where(b => (b.ToolTip as string ?? "").EndsWith(".md",StringComparison.Ordinal)).ToList()) LocalClick(b);
+                NeedLocal(guides.Count > 0,lang + ": no guide on Help");
                 foreach (string kind in new[]{ "full","empty","mini" }) {
                     var q = new Preferences { onboarded = true, language = lang };
                     var tour = new Shell(home,q,true);
@@ -153,7 +155,7 @@ internal sealed partial class Shell {
             NeedLocal(wrong.Count == 0,"guides to pages of what left: " + String.Join(", ",wrong));
         } finally { OpenProbe = oldOpen; }
         Console.WriteLine("localOnly46: 9 languages: no consent, privacy, code, handle, tester's nor send's word in " + keys + " texts, " + screens +
-            " screens (Settings, the report, the window) and " + steps + " tour steps; About's two links coroq.app and Fluxer, no other; " +
+            " screens (Settings, Help, the report, the window) and " + steps + " tour steps; About's two links coroq.app and Fluxer, no other; " +
             guides.Count + " guides, each a file of the package; the report saved on this PC, nothing to send");
     }
 }

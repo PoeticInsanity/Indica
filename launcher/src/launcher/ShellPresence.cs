@@ -80,19 +80,17 @@ internal sealed partial class Shell {
         if (state.Length > 64) state = name;
         discord.Show(LegacyActivity(T("discordPlaying"),state,console == "series-s" ? "series-s" : "series-x",started));
     }
-    void PresenceCard(Panel panel) {
-        var card = Card(panel,T("discordTitle"),null);
-        bool ready = PresenceConfig.Configured;
-        bool share = ready && PresenceConfig.GameEnabled;
+    void PresenceRows(Panel list) {
+        if (!PresenceConfig.Configured) return;
+        bool share = PresenceConfig.GameEnabled;
         CheckBox title = null;
-        string hint = !ready ? "discordSoon" : share ? "discordGameHint" : "discordPresenceHint";
-        Row(card,T("discordPresence"),T(hint),Switch(T("discordPresence"),ready && !prefs.discordHidden,ready,on => {
+        SettingLine(list,T("discordPresence"),Switch(T("discordPresence"),!prefs.discordHidden,true,on => {
             prefs.discordHidden = !on;
             if (title != null) title.IsEnabled = on;
             if (!on) PresenceStop();
             Persist();
             if (on) PresenceStart();
-        }),null,ready ? null : Badge(T("soon"),P("Field"),P("Muted")));
+        }),T(share ? "discordGameHint" : "discordPresenceHint"));
         if (!share) return;
         title = Switch(T("discordGameTitle"),prefs.discordGameTitle,!prefs.discordHidden,on => {
             if (prefs.discordHidden) return;
@@ -100,7 +98,7 @@ internal sealed partial class Shell {
             UpdateDiscordActivity();
             Persist();
         });
-        Row(card,T("discordGameTitle"),null,title);
+        SettingLine(list,T("discordGameTitle"),title);
     }
 }
 }

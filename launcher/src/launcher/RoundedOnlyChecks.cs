@@ -8,7 +8,7 @@ using System.Linq;
 namespace Coroq {
 internal sealed partial class Shell {
     internal static readonly string[] RoundedShots = {"library","details","game-settings-quick","game-settings-open","game-settings-presets","game-settings-changed","settings-general",
-        "settings-hardware","settings-storage","settings-updates","settings-search","game-prepare","game-preparing","library-queue","about","bench-start","bench-history","news",
+        "settings-pc","settings-storage","settings-updates","settings-privacy","settings-agents","settings-search","game-prepare","game-preparing","library-queue","settings-about","perf-live","perf-runs","perf-run","perf-start","news","help",
         "whats-new","session","journal","journal-error","journal-window","empty-library","setup-game","setup-pc","setup-shaders","ask-remove",
         "error-toast","report-problem","dialog-question","dialog-error","tour-1","drop","mods-empty"};
 

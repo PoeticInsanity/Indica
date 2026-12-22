@@ -399,21 +399,22 @@ internal sealed partial class Shell {
         var page = new StackPanel();
         shell.UpdatesSection(page);
         var texts = LogicalTexts(page).ToList();
-        need(texts.Contains(shell.T("keptLeft")) && texts.Contains(shell.T("keptHint")) && texts.Contains(shell.T("rollbackTo",left)),"the kept version's row: " + String.Join(" | ",texts));
+        Func<string,bool> offered = version => LogicalAll<Button>(page).Any(b => NameOf(b) == shell.T("rollbackTo",version));
+        need(texts.Contains(shell.T("keptLeft")) && texts.Contains(shell.T("keptHint")) && offered(left),"the kept version's row: " + String.Join(" | ",texts));
         shell.keptVersion = null;
         page = new StackPanel();
         shell.UpdatesSection(page);
-        need(!LogicalTexts(page).Contains(shell.T("rollbackTo",left)),"a row without its kept files");
+        need(!offered(left),"a row without its kept files");
         string previous = DemoPrevious(Product.Version);
         shell.keptVersion = new Kept { Version = previous, Folder = "" };
         page = new StackPanel();
         shell.UpdatesSection(page);
         texts = LogicalTexts(page).ToList();
-        need(texts.Contains(shell.T("keptPrevious")) && texts.Contains(shell.T("rollbackTo",previous)),"the previous version's row");
+        need(texts.Contains(shell.T("keptPrevious")) && offered(previous),"the previous version's row");
         need(shell.overlay != null,"no overlay for the question");
         shell.AskRollback(shell.keptVersion);
         var asked = LogicalTexts(shell.overlay).ToList();
-        need(asked.Contains(shell.T("rollbackAsk",previous)) && asked.Contains(shell.T("rollbackAskBody")) && asked.Contains(shell.T("rollbackConfirm")),"the question: " + String.Join(" | ",asked));
+        need(asked.Contains(shell.T("rollbackAsk",previous)) && asked.Contains(shell.T("rollbackAskBody")) && LogicalAll<Button>(shell.overlay).Any(b => NameOf(b) == shell.T("rollbackConfirm")),"the question: " + String.Join(" | ",asked));
         shell.prefs.library = new List<GameEntry> { new GameEntry { path = @"C:\none\game.exe", title = "Game" } };
         shell.changelog = new ChangelogFile { releases = new List<ChangelogRelease> { ChangelogNote(Product.Version,"A note") } };
         foreach (string seen in new[]{ previous, Product.Version, left }) {

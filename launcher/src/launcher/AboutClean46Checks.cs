@@ -93,7 +93,7 @@ internal sealed partial class Shell {
                 shell.BuildSection("about",about);
                 need(shell.lastPageFailure == null && about.Children.Count > 0,code + ": About built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
                 var words = LogicalTexts(about).Where(t => t != null).ToList();
-                need(words.Contains(shell.T("trademarkNotice")),code + ": the trademark notice shown");
+                need(words.Contains(Tied(shell.T("trademarkNotice"))),code + ": the trademark notice shown");
                 need(code != "en" || words.Contains(TrademarkNoticeEn),"en: the notice shown word for word");
                 foreach (string said in words) need(FormerNameIn(said) == null,code + ": About says " + said);
                 var buttons = LogicalAll<Button>(about).ToList();
@@ -101,7 +101,7 @@ internal sealed partial class Shell {
                     string name = NameOf(b);
                     need(FormerNameIn(name) == null && FormerNameIn(b.ToolTip as string) == null,code + ": a button " + name);
                     need(name != "Git" && name != shell.T("reportIssue"),code + ": no forge's button (" + name + ")");
-                    if (name == shell.T("tourReplay")) continue;
+                    if (name == shell.T("firstStartAgain")) continue;
                     opened.Clear();
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     clicked++;

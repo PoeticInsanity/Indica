@@ -165,7 +165,7 @@ internal sealed partial class Shell {
         RequireDiscord(game.Title == "Essai & Éclat" && declared == game.Title,"library title");
         current = new GameEntry { title = "Other selection" };
         var card = new StackPanel();
-        PresenceCard(card);
+        PresenceRows(card);
         var switches = LogicalAll<CheckBox>(card).ToList();
         var master = switches.Single(c => NameOf(c) == T("discordPresence"));
         var title = switches.Single(c => NameOf(c) == T("discordGameTitle"));
@@ -229,7 +229,7 @@ internal sealed partial class Shell {
             }
             Environment.SetEnvironmentVariable("COROQ_DISCORD_GAME","0");
             var legacy = new StackPanel();
-            PresenceCard(legacy);
+            PresenceRows(legacy);
             RequireDiscord(LogicalAll<CheckBox>(legacy).Count() == 1 &&
                 LogicalAll<TextBlock>(legacy).Any(t => t.Text == T("discordPresenceHint")),"legacy setting");
             game.title = declared;

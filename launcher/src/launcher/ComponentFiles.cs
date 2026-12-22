@@ -59,6 +59,7 @@ internal static class ComponentFiles {
         }
         return list;
     }
+    internal static bool Broken(Found f) { return f.State == "changed" || (f.State == "missing" && !Parts.First(p => p.Label == f.Label).Optional); }
     internal static List<Found> Samples() {
         Func<string,string,string,Found> one = (label,version,state) => new Found { Label = label, Version = version, State = state };
         return new List<Found> { one("DLSS Super Resolution","310.4.0.0","verified"), one("DLSS Ray Reconstruction","310.4.0.0","verified"),

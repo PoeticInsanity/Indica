@@ -21,7 +21,7 @@ internal sealed partial class Shell {
     string updateShadersOf;
     bool updateRebuilds;
 
-    internal string UpdateShaderLine(GameEntry g) {
+    ShaderState ShadersAfterUpdate(GameEntry g) {
         if (feedReady == null || !g.preload || !Product.PreloadAllowed) return null;
         if (!demo && updateShadersOf != feedReady) {
             updateRebuilds = UpdateShaders.Rebuild(feedReady,CacheKey,prefs.ActiveCache); updateShadersOf = feedReady;
@@ -31,7 +31,19 @@ internal sealed partial class Shell {
         var after = Files.Json.Deserialize<GameEntry>(Files.Json.Serialize(g));
         Outdate(after,"engine");
         var s = ShadersOf(after);
-        return s.Phase == ShaderPhase.Unavailable || !s.UntilPlay.Known ? null : T("shadersAfterUpdate",ShaderTimeBare(s.UntilPlay));
+        return s.Phase == ShaderPhase.Unavailable ? null : s;
+    }
+    internal string UpdateShaderLine(GameEntry g) {
+        var s = ShadersAfterUpdate(g);
+        return s == null || !s.UntilPlay.Known ? null : T("shadersAfterUpdate",ShaderTimeBare(s.UntilPlay));
+    }
+    internal string UpdateAgainText() {
+        var s = prefs.library.Select(ShadersAfterUpdate).FirstOrDefault(x => x != null && x.UntilPlay.Known);
+        return s == null ? null : T("updateReadyShaders",ShaderTimeText(s.UntilPlay));
+    }
+    internal string UpdateReadyText() {
+        string again = UpdateAgainText();
+        return T("updateReadyBody") + (again == null ? "" : " " + again);
     }
 }
 }

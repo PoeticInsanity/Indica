@@ -131,10 +131,10 @@ internal sealed partial class Shell {
             foreach (string code in new[]{ "fr","en","ru" }) {
                 var p = new Preferences { onboarded = true, language = code, cache = cache, data = data };
                 var shell = ShellIn(home,p);
-                shell.defenderReading = true;
+                shell.defenderReading = true; shell.hardware = Hardware.Sample();
                 Action<DefenderState?> render = state => {
                     shell.defenderState = state; shell.defenderReadAt = DateTime.UtcNow;
-                    shell.page = "settings"; shell.section = "storage"; shell.current = null; shell.lastPageFailure = null;
+                    shell.page = "settings"; shell.section = "pc"; shell.current = null; shell.lastPageFailure = null;
                     shell.RenderPage(false);
                     need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
                 };
@@ -146,7 +146,7 @@ internal sealed partial class Shell {
                 render(DefenderState.Active);
                 need(texts().Contains(caption) && texts().Contains(shell.T("defenderHint")) && buttons().Trim() == "apply",code + ": the row with Apply (" + buttons() + ")");
                 if (code == "fr")
-                    need(caption == "Exclure le cache de l\u2019antivirus" && shell.T("defenderApply") == "Appliquer" && shell.T("defenderRemove") == "Retirer" && shell.T("defenderOn") == "Exclusion active"
+                    need(caption == "Exclure le cache des shaders de l\u2019antivirus" && shell.T("defenderApply") == "Exclure" && shell.T("defenderRemove") == "Retirer" && shell.T("defenderOn") == "Exclusion active"
                         && shell.T("defenderHint") == "Compilation plus rapide. Windows demandera l\u2019autorisation administrateur." && shell.T("defenderOff") == "Windows Defender n\u2019est pas l\u2019antivirus actif","the French words");
                 need(!shell.T("defenderHint").Contains(caption) && !shell.T("defenderOn").Contains(caption),code + ": the line does not say the title again");
                 render(DefenderState.Inactive);
@@ -212,7 +212,7 @@ internal sealed partial class Shell {
             }
             var demoPrefs = new Preferences { onboarded = true, language = "fr" };
             var demo = new Shell(home,demoPrefs,true);
-            demo.page = "settings"; demo.section = "storage"; demo.RenderPage(false);
+            demo.hardware = Hardware.Sample(); demo.page = "settings"; demo.section = "pc"; demo.RenderPage(false);
             need(Logical(demo.stage).OfType<Button>().Any(b => (b.Content as string) == demo.T("defenderApply")),"the demo's row has Apply");
         } finally { DefenderElevateProbe = null; DefenderStateProbe = null; }
     }

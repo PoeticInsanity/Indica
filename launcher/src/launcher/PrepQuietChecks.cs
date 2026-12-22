@@ -35,17 +35,10 @@ internal sealed partial class Shell {
             need(Precompile.Intensity("fast") == "fast" && Precompile.Intensity(null) == "quiet","the intensity chosen");
             need(RunWorkers("gentle",false,false,24) == 12 && RunWorkers("gentle",true,true,24) == 12 && RunWorkers("gentle",false,true,7) == 3,
                 "Discreet's workers: half, a player waiting too");
-            need(InterfaceLanguages.Bundled.Length == 9,"nine languages");
-            foreach (string code in InterfaceLanguages.Bundled) {
-                var l = new Locale(code);
-                string text = l.Strings.ContainsKey("warmModeQuietHint") ? l.Strings["warmModeQuietHint"] : "";
-                need(text.Trim().Length > 0 && text.StartsWith(l.Strings["warmModeGentle"],StringComparison.Ordinal) && !text.Contains("{")
-                    && text != l.Strings["warmModeHintCores"],"the hint in " + code + ": " + text);
-            }
             var p = new Preferences { onboarded = true, language = "en", warmMode = "gentle" };
             var shell = new Shell(home,p,true);
             Demo.Fill(p);
-            need(shell.WarmModeHint(processors).EndsWith(" " + shell.T("warmModeQuietHint"),StringComparison.Ordinal),"the hint: " + shell.WarmModeHint(processors));
+            need(shell.PaceNote() == (half < processors ? shell.T("paceSome",half,processors) : shell.T("paceAll",processors)),"the threads said: " + shell.PaceNote());
             need(shell.WorkersFor(false,false) == half && shell.WorkersFor(true,true) == half,"the workers for Discreet");
             Precompile.SetQuietProbe = d => { tells++; told = d; };
             Precompile.SetClockProbe = f => { clock = f; };
@@ -87,7 +80,6 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable(Precompile.QuietSwitch,way == "environment" ? "0" : null);
                 if (way == "file") File.WriteAllText(switches,Precompile.QuietSwitch + "=0\r\n");
                 need(Precompile.QuietForced == "0" && !Precompile.Discreet("gentle") && Precompile.Intensity("fast") == "fast","COROQ_PREP_QUIET=0 (" + way + ")");
-                need(!shell.WarmModeHint(processors).Contains(shell.T("warmModeQuietHint")),"COROQ_PREP_QUIET=0 (" + way + "): the hint as before");
                 p.warmMode = "gentle"; shell.warmGame = p.library[0]; tells = 0; shell.IntensityChanged(); shell.warmGame = null;
                 need(tells == 1 && !told,"COROQ_PREP_QUIET=0 (" + way + "): nothing told");
             }

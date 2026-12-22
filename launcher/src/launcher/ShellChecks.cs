@@ -37,7 +37,7 @@ internal sealed partial class Shell {
         catch (Exception e) { if (e is OutOfMemoryException) throw; return; }
         finally { pcReading = null; }
         SayChecks();
-        if (!Locked && (page == "settings" || page == "setup")) RenderPage(false);
+        if (!Locked && page == "setup") RenderPage(false);
     }
     HardwareCheck CommitRow() {
         if (SessionUsesCommit) return null;
@@ -116,7 +116,7 @@ internal sealed partial class Shell {
         line.Children.Add(new Border { Background = P("Field"), CornerRadius = Theme.Round("field"), Padding = new Thickness(12,8,12,8), VerticalAlignment = VerticalAlignment.Center, Child = shown });
         return line;
     }
-    void HardwareSummary(Panel parent,bool compact) {
+    void HardwareSummary(Panel parent) {
         var gpu = hardware == null ? null : hardware.Preferred;
         var checks = HardwareChecks();
         var verdict = Requirements.Verdict(checks);
@@ -133,16 +133,6 @@ internal sealed partial class Shell {
         var rows = new StackPanel();
         CheckRows(rows,checks);
         card.Children.Add(rows);
-        if (!compact && gpu != null) {
-            var caps = Text(T("capabilities",Capability(gpu.barriers),Capability(gpu.upload_heap),
-                gpu.wave_min == 0 ? T("unknown") : gpu.wave_min == gpu.wave_max ? gpu.wave_max.ToString() : gpu.wave_min + "–" + gpu.wave_max),12,P("Faint"));
-            caps.Margin = new Thickness(40,4,0,4); card.Children.Add(caps);
-            var extra = new List<string>();
-            if (gpu.budget.HasValue) extra.Add(T("videoBudget",Size(gpu.budget.Value)));
-            if (hardware.logical > 0) extra.Add(T("cpuThreads",hardware.physical,hardware.logical));
-            if (gpu.probed == false) extra.Add(T("probeListed"));
-            if (extra.Count > 0) { var more = Text(String.Join("  ·  ",extra),12,P("Faint")); more.Margin = new Thickness(40,0,0,8); card.Children.Add(more); }
-        }
     }
     FrameworkElement Detecting() {
         var wait = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,6,0,12) };

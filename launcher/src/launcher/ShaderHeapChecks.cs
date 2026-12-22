@@ -74,7 +74,7 @@ internal sealed partial class Shell {
             need(back.Changed && back.Settings[0x001ABC0F] == One && drs.Saves == 2,"1 GiB written back, saved once");
             var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },true);
             shell.hardware = Hardware.Sample();
-            Func<Shell,StackPanel> card = sh => { var panel = new StackPanel(); sh.NvCard(panel); return panel; };
+            Func<Shell,StackPanel> card = sh => { var panel = new StackPanel(); sh.NvidiaGroup(panel); return panel; };
             Func<Shell,string,RadioButton> choice = (sh,label) => Logical(card(sh)).OfType<RadioButton>().First(b => (b.Content as string) == label);
             need(shell.prefs.nvHeap == "auto" && Logical(card(shell)).OfType<RadioButton>().Count() == 3,"three choices, Automatic first");
             need(choice(shell,shell.T("automatic")).IsChecked == true,"Automatic by default");

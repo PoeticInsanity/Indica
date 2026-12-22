@@ -243,9 +243,10 @@ internal sealed partial class Shell {
         var rects = items.Select(x => x.TransformToAncestor(line).TransformBounds(new Rect(x.RenderSize))).ToList();
         for (int i = 0; i < items.Count; i++) {
             var at = rects[i];
+            double left = Math.Min(0,items[i].Margin.Left) - 0.5, right = 0.5 - Math.Min(0,items[i].Margin.Right);
             for (var up = items[i] == line ? null : VisualTreeHelper.GetParent(items[i]) as FrameworkElement; up != null; up = VisualTreeHelper.GetParent(up) as FrameworkElement) {
                 var box = up.TransformToAncestor(line).TransformBounds(new Rect(up.RenderSize));
-                if (at.Left < box.Left - 0.5 || at.Right > box.Right + 0.5) {
+                if (at.Left < box.Left + left || at.Right > box.Right + right) {
                     said.Add(Named(items[i]) + " past its " + up.GetType().Name + " by " + Math.Round(Math.Max(box.Left - at.Left,at.Right - box.Right)) + " px");
                     break;
                 }
@@ -763,20 +764,18 @@ internal sealed partial class Shell {
             "never a letter, nor / in a text field, nor another shortcut");
         var p = new Preferences { onboarded = true, language = "fr" };
         var shell = new Shell(home,p,false);
-        need(shell.SearchHintFor(false,true) == shell.T("search.escHint") && shell.SearchHintFor(true,true) == "Ⓑ" && shell.SearchHintFor(true,false) == "",
-            "Esc on the keyboard, B on a pad, never both, nothing before typing");
         shell.page = "settings";
         shell.SettingsPage();
-        need(shell.settingsSearch != null && shell.settingsTabs != null && shell.settingsTabs.Visibility == System.Windows.Visibility.Visible,"the field and the tabs");
+        need(shell.settingsSearch != null && shell.settingsTabs != null && LogicalAll<System.Windows.Controls.RadioButton>(shell.settingsTabs).Count() == shell.Sections().Count,"the field and the list of pages");
         shell.settingsSearch.Text = "preload";
         string preload = shell.T("preload");
-        need(shell.SearchFound().Contains(preload) && shell.settingsTabs.Visibility == System.Windows.Visibility.Collapsed,"English words, tabs hidden");
-        need(shell.searchCount.Text == shell.SearchFound().Count.ToString(System.Globalization.CultureInfo.InvariantCulture),"the number alone");
+        Func<int> chosen = () => LogicalAll<System.Windows.Controls.RadioButton>(shell.settingsTabs).Count(t => t.IsChecked == true);
+        need(shell.SearchFound().Contains(preload) && chosen() == 0,"English words, no page chosen");
         shell.settingsSearch.Text = "précompilation";
         need(shell.SearchFound().Contains(preload),"its keywords");
         shell.settingsSearch.Text = "zzzzqq";
-        need(shell.SearchFound().Count == 0 && shell.searchNone.Visibility == System.Windows.Visibility.Visible && shell.searchCount.Text == "","nothing found: said");
-        need(shell.SearchEscape() == "cleared" && shell.settingsSearch.Text == "" && shell.settingsTabs.Visibility == System.Windows.Visibility.Visible,"Esc clears");
+        need(shell.SearchFound().Count == 0 && shell.searchNone.Visibility == System.Windows.Visibility.Visible,"nothing found: said");
+        need(shell.SearchEscape() == "cleared" && shell.settingsSearch.Text == "" && chosen() == 1,"Esc clears");
         need(shell.SearchEscape() == "closed","a second Esc closes");
         var sync = GameMenu.Settings.First(x => x.Key == "sync_interval");
         need(SearchMatches("vsync",shell.SearchTexts(GameMenu.Label(sync,"fr",false),null,"sync_interval"))
@@ -834,7 +833,7 @@ internal sealed partial class Shell {
             }
         };
         Func<string> why = () => shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.GetType().Name + ": " + shell.lastPageFailure.Message;
-        foreach (string page in new[]{ "library", "news", "settings", "details:overview", "details:settings", "details:mods" }) {
+        foreach (string page in new[]{ "library", "news", "help", "settings", "details:overview", "details:settings", "details:mods" }) {
             shell.lastPageFailure = null;
             shell.page = page.Split(':')[0]; shell.current = g;
             if (page.StartsWith("details:")) shell.detailsTab = page.Substring(8);
@@ -842,7 +841,7 @@ internal sealed partial class Shell {
             layOut(shell.stage);
             need(shell.lastPageFailure == null,"the page " + page + " built and laid out" + why());
         }
-        foreach (string which in new[]{ "general", "hardware", "storage", "updates", "diagnostics", "about" }) {
+        foreach (string which in new[]{ "general", "pc", "storage", "updates", "privacy", "agents", "about" }) {
             shell.lastPageFailure = null;
             var panel = new Columns();
             shell.BuildSection(which,panel);
@@ -851,7 +850,7 @@ internal sealed partial class Shell {
         }
         shell.page = "settings"; shell.section = "general"; shell.current = null;
         shell.RenderPage(false);
-        need(words(shell.stage).Contains(shell.T("appearance")),"General's « Appearance » shown");
+        need(words(shell.stage).Contains(shell.T("theme")),"General's « Theme » shown");
         string log = Path.Combine(home,"launcher.log");
         LogFiles.CrashFolder = home;
         try {
@@ -861,7 +860,7 @@ internal sealed partial class Shell {
                 shell.RenderPage(false);
                 layOut(shell.stage);
                 var said = words(shell.stage);
-                need(shell.lastPageFailure != null && said.Contains(shell.T("appearance")) && said.Contains(shell.T("cardFailed")) && said.Contains(shell.T("failedLogged")),
+                need(shell.lastPageFailure != null && said.Contains(shell.T("theme")) && said.Contains(shell.T("cardFailed")) && said.Contains(shell.T("failedLogged")),
                     "the section's cards kept, its error said");
                 need(File.ReadAllText(log).Contains("Page failed (settings section general): InvalidOperationException"),"the section's failure in launcher.log");
             } finally { FailProbe = null; }

@@ -23,8 +23,8 @@ internal sealed partial class Shell {
             need(english == "Minimize the launcher during a game","the English label");
             foreach (string code in Locale.Codes) {
                 var l = new Locale(code);
-                string label = l.T("minimizeWhilePlaying"), hint = l.T("minimizeWhilePlayingHint");
-                need(label.Length > 0 && label != "minimizeWhilePlaying" && hint.Length > 0 && hint != "minimizeWhilePlayingHint",code + ": its label and its hint");
+                string label = l.T("minimizeWhilePlaying");
+                need(label.Length > 0 && label != "minimizeWhilePlaying",code + ": its label");
                 need(code == "en" || label != english,code + ": its label translated");
             }
             need(new Locale("fr").T("minimizeWhilePlaying") == "Réduire le lanceur pendant la partie","the French label");

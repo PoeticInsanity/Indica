@@ -189,7 +189,6 @@
   "modsOwnOnly": "Эта игра загружает только свой список; общий список к ней не применяется.",
   "modsGuide": "Руководство по модам",
   "minimizeWhilePlaying": "Сворачивать лаунчер во время игры",
-  "minimizeWhilePlayingHint": "Восстанавливается после игры.",
   "optOpen": "Оптимизировать…",
   "optTitle": "Оптимизировать для этого ПК",
   "optApplyAll": "Применить всё",
@@ -232,10 +231,8 @@
   "listShowAll": "Показать все ({0})",
   "listShowFewer": "Показать меньше",
   "reduceTransparency": "Уменьшить прозрачность",
-  "reduceTransparencyHint": "Сплошные панели вместо стекла, здесь и в игре (F9, F10). Включается и тогда, когда Windows отключает прозрачность или использует высокую контрастность.",
-  "channelStable": "стабильный",
-  "channelBeta": "бета",
-  "channelTesters": "тестовые сборки",
-  "channelName": "Канал: {0} ({1})",
+  "reduceTransparencyHint": "И в панелях внутри игры (F9, F10)",
+  "setByWindows": "Включено в Windows",
+  "reduceMotion": "Уменьшить анимацию",
   "navHelp": "Справка"
 }

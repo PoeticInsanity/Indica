@@ -87,7 +87,7 @@ internal static class ReadyChecks {
     static List<HardwareCheck> Pc(ReadyFacts f) {
         var l = f.Words;
         var rows = Requirements.Checks(f.Pc,l,f.Today,f.CacheFree,f.Cache,f.Size,f.EngineExe,f.Os != null && f.Os.Checks.Count > 0 ? f.Os.Checks : null,f.Choice);
-        if (AslrPolicy.Check && f.AslrOff) rows.Insert(0,AslrPolicy.Warning(l,AslrPolicy.Force));
+        if (AslrPolicy.Check && f.AslrOff) rows.Insert(0,AslrPolicy.Row(l,AslrPolicy.Force));
         var system = Requirements.SystemDiskCheck(f.SystemFree,f.SystemDrive,l,f.Size);
         string cacheDrive = (Path.GetPathRoot(f.Cache ?? "") ?? "").TrimEnd('\\');
         bool said = String.Equals(cacheDrive,f.SystemDrive,StringComparison.OrdinalIgnoreCase) && rows.Any(c => c.Key == "disk" && c.State != CheckState.Ok);

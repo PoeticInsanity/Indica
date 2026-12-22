@@ -34,13 +34,12 @@ internal sealed partial class Shell {
         worker.Start();
     }
 
-    void KeptRow(Panel card) {
+    void KeptRow(Panel list) {
         var kept = demo ? demoKept : keptVersion;
         if (kept == null) return;
         var number = Release.Number(kept.Tag);
         bool older = number != null && number < ReleaseNumber.Parse(Product.Version);
-        Row(card,T(older ? "keptPrevious" : "keptLeft"),T("keptHint"),
-            Btn(T("rollbackTo",kept.Version),delegate { AskRollback(kept); },"Button",""));
+        SettingLine(list,T(older ? "keptPrevious" : "keptLeft"),RowButton(T("rollbackTo",kept.Version),delegate { AskRollback(kept); }),T("keptHint"));
     }
     void AskRollback(Kept kept) {
         if (kept == null) return;

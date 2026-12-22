@@ -338,7 +338,6 @@ internal sealed partial class Shell {
         };
         return values;
     }
-    internal const string PrepQuietShot = "settings-storage-quiet";
     internal const string LibraryOneShot = "library-one", ScrolledShot = "details-scrolled";
     void ScrollHalfway(FrameworkElement inside) {
         if (inside == null) return;
@@ -379,12 +378,12 @@ internal sealed partial class Shell {
         finally { Environment.SetEnvironmentVariable(WarmRetry.Switch,previous); }
     }
 
-    internal const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask";
     internal static string DemoPrevious(string version) {
         var number = ReleaseNumber.Parse(version);
         if (number != null && number.Pre != null && number.PreNumber > 0)
             return number.Core.ToString(3) + "-" + number.Pre + "." + (number.PreNumber - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return "0.3.0";
+        if (number == null) return "1.2.8";
+        return number.Core.Build > 0 ? new Version(number.Core.Major,number.Core.Minor,number.Core.Build - 1).ToString(3) : new Version(number.Core.Major,Math.Max(0,number.Core.Minor - 1),9).ToString(3);
     }
     static readonly Dictionary<string,Color[]> ContrastLooks = new Dictionary<string,Color[]> {
         { "contrast-dark", new[]{ "#202020","#FFFFFF","#8EE3F0","#263B50","#75E9FC","#A6A6A6" }.Select(Tokens.Color).ToArray() },
@@ -392,25 +391,18 @@ internal sealed partial class Shell {
     void CapturePages(string directory,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
-        var shots = new[]{"library","library-hover","search","details","details-custom","settings-general","settings-hardware",
-            "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
-            "news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
+        var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none","settings-search-hdr",
+            "session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","setup-game","setup-game-error","setup-game-added","setup-pc","setup-shaders","ask-remove","error-toast","driver-toast"};
         shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots)
-            .Concat(SavesShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot,ComponentsShot}).ToArray();
+            .Concat(SavesShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot}).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
-        shots = shots.Concat(new[]{"settings-hardware-nvheap"}).ToArray();
-        shots = shots.Concat(new[]{"settings-hardware-repair","settings-storage-defender","settings-storage-scrolled","settings-storage-disk"}).ToArray();
-        shots = shots.Concat(new[]{PrepQuietShot}).ToArray();
-        if (Product.Enabled(Requirements.MfgDriverSwitch)) shots = shots.Concat(new[]{MfgDriverShot}).ToArray();
         shots = shots.Concat(new[]{"crash-start-diagnosis"}).ToArray();
-        shots = shots.Where(name => name != "settings-mods").ToArray();
         if (Product.Enabled(CommitAdvice.Switch)) {
             shots = shots.Concat(new[]{"ask-commit"}).ToArray();
             if (!CommitAdvice.HeadroomOnly) shots = shots.Concat(new[]{"ask-commit-large"}).ToArray();
         }
         if (PageFileRestore.Enabled) shots = shots.Concat(new[]{"library-pagefile","library-pagefile-restart","details-pagefile",
             "library-pagefile-room","details-pagefile-room"}).ToArray();
-        if (KeptVersion.Enabled) shots = shots.Concat(new[]{KeptShot,KeptAskShot}).ToArray();
         var pageShots = PageShots();
         shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
@@ -468,34 +460,18 @@ internal sealed partial class Shell {
                     continue;
                 }
                 prefs.prepLevel = selectedLevel;
-                prefs.warmMode = shot == PrepQuietShot ? "gentle" : selectedMode;
-                demoAslrOff = shot == "settings-hardware-aslr";
+                prefs.warmMode = selectedMode;
                 prefs.sort = "recent";
                 hardware = Hardware.Sample();
-                if (shot == "settings-hardware-norebar") { hardware.gpus[0].upload_heap = false; hardware.gpus[0].cpu_visible = 256L << 20; }
-                mfgDriverPreview = shot == MfgDriverShot;
-                if (mfgDriverPreview) SetMfgLaptop(hardware.Preferred);
-                if (shot == "settings-hardware-hybrid") {
-                    hardware.gpus[0].name = "NVIDIA GeForce RTX 4070 Laptop GPU"; hardware.gpus[0].vram = 8L << 30;
-                    hardware.gpus = new[]{ new Gpu { name = "Intel Iris Xe Graphics", vendor = 0x8086, vram = 128L << 20, fl12 = true, uma = true,
-                        sm66 = true, mesh = true, bindless = true, root11 = true }, hardware.gpus[0] };
-                }
                 if (HeavyShots.Contains(shot)) { hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; hardware.gpus[0].vram = 12L << 30; }
                 if (shot == "details-optimize-8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 3060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; hardware.ram = 16L << 30; }
                 if (shot == "details-optimize-rx9000") {
                     hardware.gpus[0].name = "AMD Radeon RX 9070 XT"; hardware.gpus[0].vendor = 0x1002; hardware.gpus[0].driver = "32.0.32029.2010";
                     hardware.ram = 32L << 30;
                 }
-                if (shot == "settings-hardware-unsupported") {
-                    hardware.gpus[0].name = "Intel UHD Graphics"; hardware.gpus[0].vendor = 0x8086;
-                    hardware.gpus[0].vram = 128L << 20; hardware.gpus[0].mesh = false;
-                    hardware.gpus[0].uma = true; hardware.gpus[0].driver = null; hardware.gpus[0].dxr = 0;
-                    hardware.Cpu = "Intel Core i5"; hardware.physical = 4; hardware.logical = 8; hardware.ram = 8L << 30;
-                }
                 query = shot == "search" ? "er" : ""; forceHover = shot == "library-hover" ? "hero" : null;
                 settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null;
                 demoLive = null; demoBench = null;
-                demoKept = shot == KeptShot || shot == KeptAskShot ? new Kept { Version = DemoPrevious(Product.Version), Folder = "" } : null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
                 warmClock = new WarmClock(); warmThenPlay = null; bgWarm = null; warmFull = false; warmScoped = false;
                 warmReading = false; warmHadRead = false; warmRead = 0;
@@ -517,12 +493,11 @@ internal sealed partial class Shell {
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }
                 page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") ? "details" :
-                    shot.StartsWith("settings") || shot == "about" ? "settings" : shot == "news" ? "news" : "library";
-                section = shot == "about" ? "about" : shot.StartsWith("settings-") ? shot.Substring(9).Split('-')[0] : "general";
+                    shot.StartsWith("settings") ? "settings" : "library";
+                section = "general";
                 demoForeign = ForeignShots.Contains(shot);
                 detailsTab = shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : "overview";
                 if (shot == ScrolledShot) { detailsTab = "settings"; settingPage = "graphics"; }
-                settingsOpen.Clear();
                 if (shot == "session-settings") settingPage = "graphics";
                 NvidiaFiles.Imposed.Clear();
                 demoCycle = OverlayKey.F9;
@@ -537,16 +512,8 @@ internal sealed partial class Shell {
                 if (pageShots.TryGetValue(shot,out pageShot)) pageShot(shot,false);
                 Draw();
                 if (pageShot != null) pageShot(shot,true);
-                if (shot == "settings-hardware-repair") ScrollToShow(nvRepairButton);
-                if (shot == "settings-hardware-nvheap") ScrollToShow(nvRepairButton);
-                if (shot == MfgDriverShot) CheckMfgCapture();
-                if (shot == "settings-storage-defender") ScrollToShow(defenderRowShown);
-                if (shot == "settings-storage-scrolled") ScrollToShow(sectionHost);
                 if (shot == ScrolledShot) ScrollHalfway(pane.List);
-                if (shot == "settings-storage-disk" && diskClean != null) ScrollToShow(diskClean);
                 if (shot.StartsWith("session")) ShowSession(current,DateTime.UtcNow.AddMinutes(-42).AddSeconds(-17));
-                if (shot == KeptAskShot) AskRollback(demoKept);
-                if (shot == "whats-new") WhatsNewCard(News.releases[0]);
                 if (shot == "drop") DropOverlay(true);
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
@@ -574,8 +541,6 @@ internal sealed partial class Shell {
                         ReportPath = @"%APPDATA%\Coroq\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
                     if (reportDiagnose != null) reportDiagnose.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 }
-                if (shot == "report-saved") { ShowReport(null); ReportSaved(reportResult,@"D:\Reports\coroq-diagnostics-20261128-101500.zip"); }
-                if (shot == "report-problem") ShowReport(null,true);
                 if (shot == "ask-remove") Ask(T("removeGame"),T("confirmRemove",prefs.library[0].Title),T("removeGame"),delegate {},true);
                 if (shot == "driver-toast" && prefs.library.Count > 1)
                     ReportOutdated(new List<GameEntry>{ prefs.library[1] },true,new List<GameEntry>{ prefs.library[0] });
@@ -592,7 +557,6 @@ internal sealed partial class Shell {
                 SavesShot(shot);
                 ForeignShot(shot);
                 ScreenshotsShotTaken(shot);
-                ComponentsShotTaken(shot);
                 Render(Path.Combine(into,shot + ".png"),view,scale);
                 NoteFaults(shot,into);
                 sessionTimer.Stop(); dropLayer = null;
@@ -643,7 +607,7 @@ internal sealed partial class Shell {
                 words.SafeDefault = true;
             } else if (shot == "dialog-info") {
                 tone = GlassDialog.Tone.Info;
-                words = GlassDialog.Words.Of(T("diagnosticReady",@"D:\Reports\coroq-diagnostics-20261220-101500.zip") + "\n" + T("reportUnavailable"),T("ok"));
+                words = GlassDialog.Words.Of(T("diagnosticReady",@"D:\Reports\coroq-diagnostics-20261220-101500.zip") + "\n" + T("reportNothingSent"),T("ok"));
             } else {
                 tone = GlassDialog.Tone.Warning;
                 words = GlassDialog.Words.Of(T("drawingLostBusy"),T("ok"));

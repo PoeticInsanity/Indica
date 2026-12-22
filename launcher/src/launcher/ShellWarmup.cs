@@ -155,9 +155,6 @@ internal sealed partial class Shell {
             + (g.fullChecked ? g.fullLeft + " pipelines left" : "its rest to count first") + ")");
         RunWarmup(g,true);
     }
-    UIElement LevelChoice() {
-        return Segmented(T("prepLevel"),new[]{T("levelEssential"),T("levelComplete")},CompleteChosen ? 1 : 0,i => SetPrepLevel(i == 1),true,null,LevelNotes());
-    }
     internal string[] LevelNotes() {
         string essential = EssentialTime(), rest = FirstPrepTime();
         return new[]{essential,rest == null ? null : "+ " + rest};
@@ -208,7 +205,7 @@ internal sealed partial class Shell {
         need(notes[0] != null && notes[1] != null && notes[1].StartsWith("+ "),"both lengths once measured, Complete's after Essential's");
         foreach (string code in Locale.Codes) {
             var words = new Locale(code);
-            need(words.T("prepLevel").Length > 0 && words.T("prepLevelHint").Length > 0 && (code == "en" || words.T("prepLevel") != new Locale("en").T("prepLevel")),"the words in " + code);
+            need(words.T("prepLevel").Length > 0 && (code == "en" || words.T("prepLevel") != new Locale("en").T("prepLevel")),"the words in " + code);
         }
         Console.WriteLine("prepLevel: Complete by default, a library from before asks every game's rest, Essential kept when chosen, lengths from this PC's pace only, the words in every language");
     }

@@ -16,17 +16,16 @@ using System.Windows.Input;
 namespace Coroq {
 internal sealed partial class Shell {
     sealed class SearchRow {
-        internal FrameworkElement Row; internal Panel Card; internal string Caption; internal List<string> Texts;
+        internal FrameworkElement Row; internal Panel Card; internal string Caption; internal List<string> Texts; internal TextBlock Name;
     }
     sealed class SearchGroup { internal FrameworkElement Head; internal Panel Panel; internal List<SearchRow> Rows; }
     string settingsQuery = "";
     TextBox settingsSearch;
-    TextBlock searchCount, searchHint, searchNone;
+    TextBlock searchNone;
     FrameworkElement settingsTabs;
     List<SearchGroup> searchGroups;
     List<SearchRow> searchRows;
     string searchKeyNext;
-    bool padLast, padSending;
 
     internal static string Fold(string text) {
         if (String.IsNullOrEmpty(text)) return "";
@@ -46,7 +45,6 @@ internal sealed partial class Shell {
     internal static bool OpensSearch(bool ctrl,Key key,string typed,bool inTextField) {
         return (ctrl && key == Key.F) || (typed == "/" && !inTextField);
     }
-    internal string SearchHintFor(bool pad,bool typing) { return !typing ? "" : pad ? "Ⓑ" : T("search.escHint"); }
 
     static Locale englishLocale;
     static Locale English { get { return englishLocale ?? (englishLocale = new Locale("en","en")); } }
@@ -87,41 +85,12 @@ internal sealed partial class Shell {
     }
     void RegisterSearchRow(Panel card,FrameworkElement row,string caption,string detail,TextBlock name = null) {
         string setting = searchKeyNext; searchKeyNext = null;
-        if (searchRows != null) searchRows.Add(new SearchRow { Row = row, Card = card, Caption = caption, Texts = SearchTexts(caption,detail,setting) });
+        if (searchRows != null) searchRows.Add(new SearchRow { Row = row, Card = card, Caption = caption, Texts = SearchTexts(caption,detail,setting), Name = name });
     }
 
     bool SearchablePage { get { return page == "settings" || (page == "details" && detailsTab == "settings"); } }
-    UIElement SettingsSearchBar() {
-        var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(0,16,0,0) };
-        settingsSearch = new TextBox { Style = BareField(), Tag = T("search.title"), Text = settingsQuery, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(settingsSearch,T("search.title"));
-        settingsSearch.TextChanged += delegate { Guard(delegate { SearchChanged(settingsSearch.Text); }); };
-        settingsSearch.GotKeyboardFocus += delegate { UpdateSearchHint(); };
-        settingsSearch.LostKeyboardFocus += delegate { UpdateSearchHint(); };
-        var frame = new Border { CornerRadius = Theme.Round("field"), Width = 340, MinHeight = Tokens.Number("control.field"), Background = P("Field"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1) };
-        var dock = new DockPanel { Margin = new Thickness(12,0,12,0) };
-        var icon = Glyph(Icons.Of("search"),16,P("Muted")); icon.Margin = new Thickness(0,0,10,0); icon.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(icon,Dock.Left); dock.Children.Add(icon);
-        dock.Children.Add(settingsSearch);
-        frame.Child = dock;
-        var box = settingsSearch;
-        box.GotKeyboardFocus += delegate { frame.BorderBrush = P("Focus"); };
-        box.LostKeyboardFocus += delegate { frame.BorderBrush = P("Edge"); };
-        bar.Children.Add(frame);
-        searchCount = Text("",13,P("Muted"),600); searchCount.Margin = new Thickness(12,0,0,0); searchCount.VerticalAlignment = VerticalAlignment.Center;
-        bar.Children.Add(searchCount);
-        searchHint = Text("",13,P("Faint")); searchHint.Margin = new Thickness(12,0,0,0); searchHint.VerticalAlignment = VerticalAlignment.Center;
-        bar.Children.Add(searchHint);
-        UpdateSearchHint();
-        return bar;
-    }
-    void UpdateSearchHint() {
-        if (searchHint == null || settingsSearch == null) return;
-        searchHint.Text = SearchHintFor(padLast,settingsSearch.IsKeyboardFocused && settingsSearch.Text.Length > 0);
-    }
     void OpenSettingsSearch(bool fromPad) {
         if (!SearchablePage || settingsSearch == null) return;
-        padLast = fromPad;
         settingsSearch.Focus(); settingsSearch.SelectAll();
         if (fromPad && !demo) {
             try {
@@ -129,31 +98,16 @@ internal sealed partial class Shell {
                 if (File.Exists(tip)) Process.Start(new ProcessStartInfo(tip) { UseShellExecute = true });
             } catch (Exception e) { if (!(e is System.ComponentModel.Win32Exception || e is InvalidOperationException)) throw; }
         }
-        UpdateSearchHint();
     }
     internal string SearchEscape() {
-        if (settingsSearch != null && settingsSearch.Text.Length > 0) { settingsSearch.Text = ""; UpdateSearchHint(); return "cleared"; }
+        if (settingsSearch != null && settingsSearch.Text.Length > 0) { settingsSearch.Text = ""; return "cleared"; }
         if (stage != null) Keyboard.Focus(stage);
-        UpdateSearchHint();
         return "closed";
-    }
-    void SearchChanged(string text) {
-        string before = settingsQuery;
-        settingsQuery = (text ?? "").Trim();
-        if (settingsTabs != null) settingsTabs.Visibility = settingsQuery.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (settingsQuery.Length == 0) {
-            searchGroups = null;
-            if (before.Length > 0 && sectionHost != null) sectionHost.Child = Section();
-            if (searchCount != null) searchCount.Text = "";
-        } else if (searchGroups == null || before.Length == 0) { if (sectionHost != null) sectionHost.Child = Section(); }
-        else ApplySettingsSearch();
-        UpdateSearchHint();
     }
 
     List<KeyValuePair<string,Action<Panel>>> SearchSources() {
         var list = new List<KeyValuePair<string,Action<Panel>>>();
         foreach (var s in Sections()) {
-            if (s == "about") continue;
             string one = s;
             list.Add(new KeyValuePair<string,Action<Panel>>(T("section_" + one),p => BuildSection(one,p)));
         }
@@ -161,17 +115,18 @@ internal sealed partial class Shell {
     }
     FrameworkElement SearchView() {
         var view = new StackPanel();
-        searchNone = Text(T("search.none"),14,P("Muted")); searchNone.Margin = new Thickness(2,4,0,12);
+        searchNone = Words(T("search.none"),14,20,P("Muted"),400,true); searchNone.Margin = new Thickness(16,8,10,12);
         view.Children.Add(searchNone);
         searchGroups = new List<SearchGroup>();
         string kept = section;
         try {
             foreach (var source in SearchSources()) {
-                var panel = new Columns();
+                var panel = new StackPanel();
                 searchRows = new List<SearchRow>();
                 source.Value(panel);
-                var head = Heading(source.Key,SectionTitleSize,P("Ink")); head.Margin = new Thickness(2,8,0,12);
-                view.Children.Add(head); view.Children.Add(panel);
+                var head = GroupTitle(view,source.Key); head.Margin = new Thickness(16,0,10,6);
+                panel.Margin = new Thickness(0,0,0,22);
+                view.Children.Add(panel);
                 searchGroups.Add(new SearchGroup { Head = head, Panel = panel, Rows = searchRows });
             }
         } finally { searchRows = null; searchKeyNext = null; section = kept; }
@@ -200,6 +155,7 @@ internal sealed partial class Shell {
                 bool hit = SearchMatches(settingsQuery,row.Texts);
                 row.Row.Visibility = hit ? Visibility.Visible : Visibility.Collapsed;
                 if (!hit) continue;
+                if (row.Name != null) ShowFound(row.Name,row.Caption,settingsQuery);
                 hits++;
                 var top = TopOf(row.Card,group.Panel);
                 if (top != null) shown.Add(top);
@@ -208,7 +164,6 @@ internal sealed partial class Shell {
             group.Head.Visibility = group.Panel.Visibility = hits > 0 ? Visibility.Visible : Visibility.Collapsed;
             found += hits;
         }
-        if (searchCount != null) searchCount.Text = found > 0 ? found.ToString(locale.Culture) : "";
         if (searchNone != null) searchNone.Visibility = found == 0 ? Visibility.Visible : Visibility.Collapsed;
         return found;
     }

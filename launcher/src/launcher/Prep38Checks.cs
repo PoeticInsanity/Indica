@@ -18,9 +18,9 @@ internal sealed partial class Shell {
         need(shell.ShadersOf(shell.current).Phase == ShaderPhase.ToPrepare && LogicalAll<FrameworkElement>(shell.OverviewTab(shell.current)).Any(e => NameOf(e) == shell.T("warmMode")),"the intensity on the game's shaders");
         shell.page = "settings"; shell.section = "storage"; shell.RenderPage(false);
         var settings = LogicalTexts(shell.stage).ToList();
-        int group = settings.IndexOf(shell.T("warmup")), threads = settings.IndexOf(shell.T("warmMode")), caches = settings.IndexOf(shell.T("shadersCache"));
-        need(group >= 0 && threads > group && caches > threads,"the group Preparation holds the intensity, above the caches (" + group + "," + threads + "," + caches + ")");
-        Console.WriteLine("prep38: the preparation's intensity on the game's shaders and in its own group in Settings, above the caches");
+        int group = settings.IndexOf(shell.T("shaders")), threads = settings.IndexOf(shell.T("warmMode")), folders = settings.IndexOf(shell.T("storageFolders"));
+        need(group >= 0 && threads > group && folders > threads,"the group of the shaders holds the intensity, above the folders (" + group + "," + threads + "," + folders + ")");
+        Console.WriteLine("prep38: the preparation's intensity on the game's shaders and in its own group in Settings, above the folders");
     }
 }
 }

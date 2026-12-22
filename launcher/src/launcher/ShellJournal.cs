@@ -45,13 +45,6 @@ internal sealed partial class Shell {
     DispatcherTimer journalTimer;
 
     bool JournalWanted { get { return prefs.journal || Environment.GetEnvironmentVariable("COROQ_SHOW_JOURNAL") == "1"; } }
-    UIElement JournalSwitch() {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var open = Btn(T("journalOpen"),delegate { if (!demo) ShowJournal(true); },"Ghost",GlyphOf(0xE7C3));
-        open.Margin = new Thickness(0,0,14,0); row.Children.Add(open);
-        row.Children.Add(Switch(T("journalWindow"),JournalWanted,Environment.GetEnvironmentVariable("COROQ_SHOW_JOURNAL") != "1",on => { prefs.journal = on; Persist(); }));
-        return row;
-    }
 
     JournalSession StartJournal(GameEntry g) {
         var s = new JournalSession { Title = g.Title, Say = (key,args) => T(key,args), Culture = locale.Culture };

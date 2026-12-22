@@ -1061,9 +1061,7 @@ internal static class Checks {
         Check(Precompile.Intensities.SequenceEqual(new[]{"gentle","quiet","fast"}));
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            Check(l.T("warmModeHint",6,10).Contains("6") && l.T("warmModeHint",6,10).Contains("10") && l.Strings["warmModeGentle"].Length > 0);
-            Check(l.T("warmModeHintCores",6,10).Contains("6") && l.T("warmModeHintCores",6,10).Contains("10")
-                && l.Strings["warmModeHintCores"].Length < l.Strings["warmModeHint"].Length);
+            Check(l.T("paceSome",6,12).Contains("6") && l.T("paceSome",6,12).Contains("12") && l.T("paceAll",12).Contains("12") && l.Strings["warmModeGentle"].Length > 0);
             Check(l.T("warmupReadStopped","3").Contains("3") && !l.T("warmupReadStopped","3").Contains("coroq-engine.exe") && l.T("warmupReadStopped","3") != l.T("warmupReadFailed","3"));
         }
         Console.WriteLine("prepIntensity: Discreet 6, Normal 10, Maximum all on 12 threads; Complete in the background as Essential (COROQ_PREP_COMPLETE_CORES=0: discreet unless Maximum), a change under way reaches a Complete too; waiting takes all unless Discreet, for Complete too");
@@ -1701,10 +1699,6 @@ internal static class Checks {
             File.Delete(Path.Combine(cache,CacheKeeper.KeyFile));
             need(CacheKeeper.Retire(cache,"k2",false,now.AddMinutes(1)) != null && !has(new[]{"shared","blobs","ef","b2"}),"unrecorded, never prepared under this key: set aside");
             need(CacheKeeper.Retire(cache,null,false,now) == null && CacheKeeper.Recorded(cache) == "k2","no key, nothing");
-            foreach (string code in Locale.Codes) {
-                var l = new Locale(code);
-                need(l.T("cacheOld","1 GB").Contains("1 GB") && l.T("cacheOldDelete").Length > 0,"texts in " + code);
-            }
         } finally { try { Directory.Delete(root,true); } catch (IOException) {} catch (UnauthorizedAccessException) {} }
         Console.WriteLine("cacheOld: the shaders of another engine key set aside and deleted, the lists and the game's containers kept");
     }
@@ -2487,7 +2481,7 @@ internal static class Checks {
         Check(test24.ThreadsAllowed == 4 && test24.ThreadsMemory == 4 && test24.ThreadsCap == 6 && test24.MemoryBound);
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            Check(l.T("warmThreads",4,31).Contains("4") && l.T("warmThreads",4,31).Contains("31") && l.T("warmThreadsMemory").Length > 0 && !l.T("warmModeHint",6,10).Contains("{"));
+            Check(l.T("warmThreads",4,31).Contains("4") && l.T("warmThreads",4,31).Contains("31") && l.T("warmThreadsMemory").Length > 0);
         }
         var quiet = new WarmupProgress(); new PrecompileReport().Into(quiet);
         Check(quiet.ThreadsBusyMost == null && quiet.ThreadsAllowed == null && quiet.FreeMbLeast == null);
@@ -2922,7 +2916,7 @@ internal static class Checks {
         var unlimited = Requirements.DriverShaderCacheCheck(true,"0xFFFFFFFF",false,en,size,"S","R");
         need(unlimited.State == CheckState.Ok && unlimited.Value == en.T("nvGlobalUnlimited") && Requirements.DriverShaderCacheCheck(true,"0x00004000",false,en,size,"S","R").State == CheckState.Ok,
             "unlimited or 16 GB: OK, the switch off or not");
-        string switchPath = "Settings › Hardware › " + en.T("nvGlobalCache"), repairPath = "Settings › Hardware › " + en.T("nvRepair");
+        string switchPath = "Settings › This PC › " + en.T("nvGlobalCache"), repairPath = "Settings › This PC › " + en.T("nvRepairRow");
         var off = Requirements.DriverShaderCacheCheck(true,"none",false,en,size,switchPath,repairPath);
         need(off.State == CheckState.Warn && off.Value == en.T("nvGlobalDefault") && off.Advice == en.T("adviceNvGlobalOff",switchPath) && off.Advice.Contains(switchPath),
             "the switch off, under 10 GB: a soft warning to the switch");

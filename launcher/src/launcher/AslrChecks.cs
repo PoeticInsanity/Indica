@@ -76,12 +76,13 @@ internal static class AslrChecks {
         var texts = new HashSet<string>();
         foreach (var code in Locale.Codes) {
             var locale = new Locale(code);
-            var row = AslrPolicy.Warning(locale,true);
-            Need(row.State == CheckState.Warn && row.Label.Contains("ASLR") && row.Value.Length > 0,"row " + code);
-            Need(row.Advice.Contains("Coroq") && texts.Add(row.Advice),"translation " + code);
-            Need(AslrPolicy.Warning(locale,false).Advice != row.Advice,"opt-out " + code);
+            var row = AslrPolicy.Row(locale,true);
+            Need(row.State == CheckState.Ok && row.Label.Contains("ASLR") && row.Value.Length > 0,"Coroq turns it on by itself, nothing to do: " + code);
+            Need(row.Advice.Contains("Coroq") && texts.Add(row.Advice) && texts.Add(row.Value),"translation " + code);
+            var without = AslrPolicy.Row(locale,false);
+            Need(without.State == CheckState.Warn && without.Advice != row.Advice && without.Value != row.Value,"opt-out " + code);
         }
-        Console.WriteLine("aslrPolicy: system off, seven languages and opt-out OK");
+        Console.WriteLine("aslrPolicy: system off, a passed check once Coroq turns it on, a warning without it, in " + Locale.Codes.Length + " languages");
     }
 
     internal static void Run(string root) {

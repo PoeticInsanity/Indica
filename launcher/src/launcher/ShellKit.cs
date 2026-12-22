@@ -51,16 +51,6 @@ internal sealed partial class Shell {
         var face = Theme.Plate("dialog"); face.Padding = padding; face.ClipContent = clip;
         return face;
     }
-    Grid CutBox(string kind,UIElement content,Brush fill,System.Windows.Media.Effects.Effect lift,Brush edge,out Plate under,out Plate line,double edgeWidth = 1) {
-        var host = new Grid();
-        under = Theme.Plate(kind); under.Fill = fill; under.Effect = lift;
-        host.Children.Add(under);
-        var clip = Theme.Plate(kind); clip.ClipContent = true; clip.Child = content;
-        host.Children.Add(clip);
-        line = Theme.Plate(kind); line.Stroke = edge; line.StrokeThickness = edgeWidth; line.IsHitTestVisible = false;
-        host.Children.Add(line);
-        return host;
-    }
     internal static FrameworkElement Affiche() {
         Func<string,Color> art = path => Tokens.Color(Tokens.Text(path));
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);

@@ -128,7 +128,6 @@ internal sealed partial class Shell : Window {
         }); };
         PreviewKeyDown += Keys;
         PreviewTextInput += (s,e) => {
-            if (!padSending) padLast = false;
             if (pageHeld == 0 && OpensSearch(false,Key.None,e.Text,Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase) && SearchablePage) { OpenSettingsSearch(false); e.Handled = true; }
         };
         PreviewMouseWheel += (s,e) => {
@@ -537,7 +536,6 @@ internal sealed partial class Shell : Window {
     }
     StackPanel Page() { return new StackPanel { Margin = new Thickness(40,32,40,40) }; }
     internal const double PageTitleSize = 28, SectionTitleSize = 20, CardTitleSize = 17;
-    internal const double SideItemHeight = 40;
     void PageTitle(Panel body,string title,string subtitle) {
         var head = Heading(title,PageTitleSize,P("Ink")); body.Children.Add(head);
         if (!String.IsNullOrEmpty(subtitle)) { var s = Hints.Mark(Text(subtitle,14,P("Muted"))); s.Margin = new Thickness(0,6,0,0); s.MaxWidth = 720; s.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(s); }
@@ -882,11 +880,6 @@ internal sealed partial class Shell : Window {
     internal static string ChannelOf(string version) {
         return version != null && version.Contains("-test.") ? "testers" : version != null && version.Contains("-beta.") ? "beta" : "stable";
     }
-    internal string ChannelLine() {
-        string channel = ChannelOf(Product.Version);
-        string literal = T(channel == "testers" ? "channelTesters" : channel == "beta" ? "channelBeta" : "channelStable");
-        return "Coroq " + Product.Version + " \u00B7 " + literal;
-    }
     void Go(string next,GameEntry game = null) {
         if (page == "setup" && next != "setup") LeaveSetup();
         if (next != page) { settingsQuery = ""; searchGroups = null; }
@@ -962,7 +955,6 @@ internal sealed partial class Shell : Window {
         if (PageKeys(e)) { e.Handled = true; return; }
         string shortcut = ShortcutOf(e.Key,Keyboard.Modifiers,TypingIn(Keyboard.FocusedElement));
         bool ctrl = shortcut != null;
-        if (!padSending) padLast = false;
         if (e.Key == Key.Escape && page == "details" && PerfEscape()) { e.Handled = true; return; }
         if (SearchablePage && OpensSearch(shortcut == "search-settings",e.Key,null,false)) { OpenSettingsSearch(false); e.Handled = true; return; }
         if (SearchablePage && e.Key == Key.Escape && settingsSearch != null && (settingsSearch.IsKeyboardFocused || settingsSearch.Text.Length > 0)) {
@@ -1344,7 +1336,7 @@ internal sealed partial class Shell : Window {
             if (playTimer != null) playTimer.Stop();
             g.playSeconds += played.Take();
             if (effective.preload && Product.PreloadAllowed) Preloaded(g,started);
-            if (nvResult != null) prefs.nvProfileApplied = nvResult;
+            if (nvResult != null) { prefs.nvProfileApplied = nvResult; nvStatus = null; }
             Persist();
         },delegate {
             var outdated = Outdated(hardware);
@@ -1465,13 +1457,13 @@ internal sealed partial class Shell : Window {
         return s != null && !s.Ended && !s.InGame && s.Startup == "shaders" && s.StartTotal > 0 && !skipped;
     }
     Task<Hardware> detecting;
-    async void DetectHardware() {
-        if (!Hardware.Enabled || detecting != null) return;
+    async void DetectHardware(bool again = false) {
+        if (!Hardware.Enabled || (detecting != null && !(again && detecting.IsCompleted))) return;
         detecting = Task.Run(() => Hardware.Detect());
         Hardware fresh;
         try { fresh = await detecting; }
         catch (Exception) {
-            if (hardware == null) { hardware = new Hardware(); if (!Locked && (page == "settings" || page == "setup")) RenderPage(false); }
+            if (hardware == null) { hardware = new Hardware(); if (!Locked && (page == "settings" || page == "setup")) RenderPage(false); SayChecks(); }
             return;
         }
         bool changed = hardware == null || Files.Json.Serialize(hardware) != Files.Json.Serialize(fresh);
@@ -1490,7 +1482,7 @@ internal sealed partial class Shell : Window {
         Guard(CheckWindows);
         Guard(delegate { ReadPcFacts(fresh); });
         SayChecks();
-        if (changed && !Locked) { RenderPage(false); RefreshRail(); }
+        if (changed && !Locked) KeepFocus(delegate { RenderPage(false); RefreshRail(); });
     }
     void RefreshRail() { if (layout != null) { layout.Children.RemoveAt(0); layout.Children.Insert(0,Rail()); } }
     Hardware CurrentHardware() {

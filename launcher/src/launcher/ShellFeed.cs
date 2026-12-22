@@ -27,20 +27,29 @@ internal sealed partial class Shell {
     internal DateTime feedLast = DateTime.MinValue;
     internal bool feedRunning;
     internal FeedResult feedResult;
-    internal string feedReady, feedLogged, feedNotesLogged, feedHeld;
+    internal string feedReady, feedLogged, feedNotesLogged;
+    internal volatile string feedHeld;
     internal Border feedToast;
     internal int feedChecks;
     internal Action feedPaint;
     internal FeedView demoFeed;
-    string feedVersion, feedShown;
+    string feedVersion, feedShown, feedPlayed;
     long feedGot, feedSize, feedFrom;
     DateTime feedBegan;
     int feedTurn;
-    volatile bool feedClosed, feedStop;
+    bool feedManual, feedAgain;
+    volatile bool feedClosed, feedStop, feedAsked;
 
     bool FeedOn { get { return UpdateFeed.Enabled && UpdateSource.Current != null; } }
-    bool FeedOnPage { get { return page == "news" || (page == "settings" && section == "updates"); } }
-    internal string UpdateWaiting { get { var now = FeedNow(); return now.Waits ? now.Version : null; } }
+    bool FeedAlone { get { return prefs.updateChecks && prefs.updateDownload; } }
+    bool FeedOnPage { get { return page == "news" || (page == "settings" && section == "updates" && settingsQuery.Length == 0); } }
+    internal string UpdateWaiting {
+        get {
+            if (!demo && feedReady != null) return feedReady;
+            var now = FeedNow();
+            return now.Waits ? now.Version : null;
+        }
+    }
 
     void FeedStart() {
         if (demo || CliRun != null || !FeedOn) return;
@@ -68,19 +77,21 @@ internal sealed partial class Shell {
         if (prefs.updateChecks && DateTime.UtcNow - feedLast >= UpdateFeed.Refocus) FeedCheck(false);
     }
     void FeedCheck(bool manual,bool download = false) {
-        if (demo || CliRun != null || feedRunning || !UpdateFeed.Enabled) return;
+        if (demo || CliRun != null || !UpdateFeed.Enabled) return;
         var source = UpdateSource.Current;
         if (source == null) return;
         UpdateStore store;
         try { store = UpdateStore.Current; } catch (ArgumentException) { return; }
-        if (download) feedHeld = null;
-        bool alone = prefs.updateDownload;
-        string held = feedHeld;
+        if (download) { feedHeld = null; feedAsked = true; }
+        if (feedRunning) {
+            if (manual) { feedManual = true; FeedRefresh(); }
+            return;
+        }
         int turn = feedTurn, told = 0;
-        feedRunning = true; feedStop = false; feedLast = DateTime.UtcNow; feedChecks++; feedVersion = null;
+        feedRunning = true; feedStop = false; feedManual = manual; feedAgain = false; feedLast = DateTime.UtcNow; feedChecks++; feedVersion = null;
         var options = new UpdateFeed.Options { Source = source, Store = store, Current = Product.Version, Manual = manual || download, Home = home, Preview = Preview,
             Channel = UpdateFeed.ChannelFor(Product.Version,prefs), Stop = () => feedClosed || feedStop,
-            Fetch = (version,aside) => download || (alone && !aside && version != held),
+            Fetch = (version,aside) => feedAsked || (FeedAlone && !aside && version != feedHeld),
             Progress = (version,got,size) => {
                 int now = Environment.TickCount;
                 if (told != 0 && got < size && unchecked(now - told) < 200) return;
@@ -96,7 +107,7 @@ internal sealed partial class Shell {
             }
             Dispatcher.BeginInvoke(new Action(delegate { Guard(delegate {
                 if (turn == feedTurn) { FeedDone(r,manual); return; }
-                feedRunning = false; feedStop = false; feedVersion = null;
+                FeedEnded();
                 if (prefs.updateChecks) FeedCheck(false); else FeedRefresh();
             }); }));
         }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "update check" };
@@ -107,15 +118,18 @@ internal sealed partial class Shell {
         if (!feedRunning || feedStop) return;
         if (feedVersion != version) { feedVersion = version; feedFrom = got; feedBegan = now; }
         feedGot = got; feedSize = size;
-        FeedRefresh();
+        if (!feedAsked && !FeedAlone) FeedHold(); else FeedRefresh();
     }
     internal void FeedHold() {
         if (!feedRunning || feedVersion == null || feedStop) return;
-        feedHeld = feedVersion; feedStop = true;
+        feedHeld = feedVersion; feedStop = true; feedAgain = false;
         FeedRefresh();
     }
+    void FeedEnded() { feedRunning = feedStop = feedAsked = feedManual = feedAgain = false; feedVersion = null; }
     void FeedDone(FeedResult r,bool manual) {
-        feedRunning = false; feedStop = false; feedVersion = null;
+        bool asked = feedAsked && !feedStop, again = feedAgain && FeedAlone && r.Cause == null;
+        manual |= feedManual;
+        FeedEnded();
         if (r.Outcome == UpdateFeed.Busy) { FeedRefresh(); return; }
         feedResult = r;
         if (!demo && Diagnostics.Enabled && (manual || r.Outcome + r.Version != feedLogged)) Diagnostics.LauncherLog(home,"Update check: " + r.Line);
@@ -127,23 +141,34 @@ internal sealed partial class Shell {
             bool fresh = feedReady != r.Version;
             feedReady = r.Version;
             if (fresh || (manual && (feedToast == null || feedToast.Parent == null))) FeedPrompt();
-        } else if (manual && r.Error != null && !FeedOnPage) Toast(T(NoRoom(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error");
-        FeedRefresh();
+        } else if (manual && r.Error != null && !FeedOnPage) {
+            bool closed = r.Outcome == UpdateFeed.Unwritable;
+            Toast(T(closed || NoRoom(r) ? "updateNotInstalledTitle" : "updateRefused"),FeedReason(r),"error",closed ? SiteButton() : null,closed);
+        }
+        if ((r.Outcome == UpdateFeed.Available || r.Outcome == UpdateFeed.Stopped) && (asked || again)) FeedCheck(manual,asked); else FeedRefresh();
     }
     void FeedRefresh() {
-        if (feedPaint != null && FeedOnPage) feedPaint();
+        if (feedPaint != null && (FeedOnPage || (page == "settings" && settingsQuery.Length > 0))) feedPaint();
         string waiting = UpdateWaiting;
-        if (waiting == feedShown) return;
-        feedShown = waiting;
-        UpdateStatus();
+        bool said = waiting == feedShown, played = feedReady == feedPlayed;
+        feedShown = waiting; feedPlayed = feedReady;
+        if (!said && !railSetup) {
+            bool held = navigation.ContainsKey("news") && navigation["news"].IsKeyboardFocused;
+            KeepFocus(RefreshRail);
+            if (held) FocusLater(navigation["news"]);
+        }
+        if (!said || !played) SayPlay();
     }
+    void FeedUnprompt() { if (feedToast != null && feedToast.Parent != null) Dismiss(feedToast); }
     void FeedChannel(string channel) {
         if (channel == UpdateFeed.ChannelFor(Product.Version,prefs)) return;
         prefs.TakeChannel(channel);
-        changelog = null; feedResult = null; feedHeld = null; feedVersion = null; feedLast = DateTime.MinValue; feedTurn++;
+        changelog = null; feedResult = null; feedHeld = null; feedVersion = null; feedAsked = false; feedLast = DateTime.MinValue; feedTurn++;
         if (demo) return;
         Persist();
-        feedReady = FeedStaged();
+        string ready = FeedStaged();
+        if (ready != feedReady) FeedUnprompt();
+        feedReady = ready;
         if (feedRunning) feedStop = true;
         else if (prefs.updateChecks) FeedCheck(false);
         FeedRefresh();
@@ -156,29 +181,34 @@ internal sealed partial class Shell {
         if (choice == 0) feedHeld = null;
         if (demo) return;
         Persist();
-        if (more) FeedCheck(false);
+        if (!feedRunning) { if (more) FeedCheck(false); }
+        else if (choice == 0) feedAgain = true;
+        else if (!feedAsked) FeedHold();
     }
     static bool NoRoom(FeedResult r) { return r.Version != null && r.Error is Problem && r.Error.Message == "updateNoRoom"; }
     string FeedReason(FeedResult r) {
         if (r == null || r.Error == null) return null;
         if (!(r.Error is Problem)) return T("updateHelperFailed") + " " + Files.Reason(r.Error);
-        return locale.Error(r.Error) + (r.Error.Message == "updateFolderUnwritable" ? " " + ClosedFolderHelp() : "");
+        if (r.Error.Message == "updateFolderUnwritable") return T("updateClosed",Unbroken((string)((Problem)r.Error).Args[0])) + " " + T(BySetup ? "updateClosedSetup" : "updateClosedMove");
+        return locale.Error(r.Error);
     }
 
     internal FeedView FeedNow() {
-        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),T("updateLastCheck",Demo.Clock.ToLocalTime().ToString("t",locale.Culture)));
-        if (feedReady != null) return FeedAs(FeedPhase.Ready,feedReady,T("updateReadyTitle",feedReady),T("updateReadyBody"));
+        if (demo) return demoFeed ?? FeedAs(FeedPhase.Current,null,T("updateUpToDate",Product.Version),T("updateLastCheck",Locale.Clock(Demo.Clock.ToLocalTime())));
+        if (feedReady != null) return FeedAs(FeedPhase.Ready,feedReady,T("updateReadyTitle",feedReady),UpdateReadyText());
         if (!FeedOn) return FeedAs(FeedPhase.Off,null,T("updateOff"),T("updateOffHint"));
         if (feedRunning) {
             if (feedStop && feedHeld != null) {
                 var ending = FeedAs(FeedPhase.Available,feedHeld,T("updateAvailable",feedHeld),FeedHave(feedGot)); ending.Ending = true;
                 return ending;
             }
-            if (feedVersion == null) return FeedAs(FeedPhase.Checking,null,T("updateChecking"),null);
-            if (feedSize > 0 && feedGot >= feedSize) return FeedAs(FeedPhase.Preparing,feedVersion,T("updatePreparing",feedVersion),null);
-            var loading = FeedAs(FeedPhase.Downloading,feedVersion,T("updateDownloading",feedVersion),FeedAmount(DateTime.UtcNow));
-            loading.Fraction = feedSize > 0 ? Math.Min(1,(double)feedGot / feedSize) : 0;
-            return loading;
+            if (feedVersion != null) {
+                if (feedSize > 0 && feedGot >= feedSize) return FeedAs(FeedPhase.Preparing,feedVersion,T("updatePreparing",feedVersion),null);
+                var loading = FeedAs(FeedPhase.Downloading,feedVersion,T("updateDownloading",feedVersion),FeedAmount(DateTime.UtcNow));
+                loading.Fraction = feedSize > 0 ? Math.Min(1,(double)feedGot / feedSize) : 0;
+                return loading;
+            }
+            if (feedManual || feedAsked || feedResult == null) return FeedAs(FeedPhase.Checking,null,T("updateChecking"),null);
         }
         var r = feedResult;
         if (r == null) return FeedAs(FeedPhase.Idle,null,"Coroq " + Product.Version,T("updateNotChecked"));
@@ -209,9 +239,9 @@ internal sealed partial class Shell {
     static FeedView FeedAs(FeedPhase phase,string version,string title,string line) { return new FeedView { Phase = phase, Version = version, Title = title, Line = line }; }
     string FeedHave(long bytes) { return bytes > 0 ? T("updatePartly",Size(bytes)) : null; }
     string FeedWhen() {
-        if (feedLast == DateTime.MinValue) return null;
-        var at = feedLast.ToLocalTime();
-        return T("updateLastCheck",at.ToString(at.Date == DateTime.Now.Date ? "t" : "g",locale.Culture));
+        if (feedResult == null || feedResult.When == default(DateTime)) return null;
+        var at = feedResult.When.ToLocalTime();
+        return T("updateLastCheck",at.Date == DateTime.Now.Date ? Locale.Clock(at) : locale.RunDate(feedResult.When,DateTime.Now));
     }
     internal string FeedAmount(DateTime now) {
         if (feedSize <= 0) return Size(feedGot);
@@ -230,28 +260,35 @@ internal sealed partial class Shell {
             if (!feedWait.IsEnabled) feedWait.Start();
             return;
         }
-        if (feedToast != null && feedToast.Parent != null) Dismiss(feedToast);
-        feedToast = Toast(T("updateReadyTitle",feedReady),T("updateReadyBody"),"update",Btn(T("updateRestart"),FeedRestart,"Primary",GlyphOf(0xE72C)),true);
+        FeedUnprompt();
+        feedToast = Toast(T("updateReadyTitle",feedReady),UpdateReadyText(),"update",Btn(T("updateRestart"),delegate { FeedRestart(); },"Primary",GlyphOf(0xE72C)),true);
         if (tray != null && !IsVisible) {
-            try { tray.ShowBalloonTip(8000,T("updateReadyTitle",feedReady),T("updateReadyBody"),System.Windows.Forms.ToolTipIcon.Info); }
+            try { tray.ShowBalloonTip(8000,T("updateReadyTitle",feedReady),UpdateReadyText(),System.Windows.Forms.ToolTipIcon.Info); }
             catch (Exception e) { if (!(e is ArgumentException || e is InvalidOperationException)) throw; }
         }
     }
-    internal void FeedRestart() {
-        if (demo || feedReady == null) return;
-        if (UpdateWork.Busy || working) { Toast(T("updateLater"),T("updateBusy"),"info"); FeedPrompt(); return; }
+    internal bool FeedRestart() {
+        if (demo || feedReady == null) return false;
+        if (UpdateWork.Busy || working) { Toast(T("updateLater"),T("updateBusy"),"info"); FeedPrompt(); return false; }
         var store = UpdateStore.Current;
         string tag = "v" + feedReady;
-        if (store.Ready(tag) == null) { feedReady = null; FeedRefresh(); return; }
+        if (store.Ready(tag) == null) {
+            FeedUnprompt();
+            Toast(T("updateLost",feedReady),null,"info");
+            feedReady = null;
+            FeedCheck(true,true);
+            return false;
+        }
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Update: Coroq " + feedReady + " is applied by the helper; the launcher closes and starts again");
         try { UpdateFeed.StartHelper(store,tag); }
         catch (Exception e) {
             if (!(Diagnostics.Unavailable(e) || e is ArgumentException || e is System.ComponentModel.Win32Exception)) throw;
             Toast(T("failedTitle"),T("updateHelperFailed") + "\n" + (e is Problem ? locale.Error(e) : e.Message),"error");
-            return;
+            return false;
         }
-        if (UpdateFeed.HelperProbe != null) return;
+        if (UpdateFeed.HelperProbe != null) return true;
         ExitStatus = 0; Close();
+        return true;
     }
 }
 }

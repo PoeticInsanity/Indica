@@ -189,7 +189,6 @@
   "modsOwnOnly": "This game loads only its own list; the common list does not apply to it.",
   "modsGuide": "Mods guide",
   "minimizeWhilePlaying": "Minimize the launcher during a game",
-  "minimizeWhilePlayingHint": "Restored when the game ends.",
   "optOpen": "Optimize…",
   "optTitle": "Optimize for this PC",
   "optApplyAll": "Apply all",
@@ -232,10 +231,8 @@
   "listShowAll": "Show all ({0})",
   "listShowFewer": "Show fewer",
   "reduceTransparency": "Reduce transparency",
-  "reduceTransparencyHint": "Solid panels instead of glass, here and in the game (F9, F10). Also on when Windows turns transparency off or uses high contrast.",
-  "channelStable": "stable",
-  "channelBeta": "beta",
-  "channelTesters": "test builds",
-  "channelName": "Channel: {0} ({1})",
+  "reduceTransparencyHint": "In the game’s panels too (F9, F10)",
+  "setByWindows": "Turned on by Windows",
+  "reduceMotion": "Reduce motion",
   "navHelp": "Help"
 }
