@@ -36,8 +36,9 @@ internal sealed partial class Shell {
         var game = pane.Game;
         var g = pane.Now.G;
         barSeen = LeavesOf(g);
-        var state = g.ReadOnly || pane.Rows.ContainsKey(MenuMap.Preset) ? null : PresetStateOf(g);
-        bool changed = state != null && state.Custom && GraphicsPresets.Differing(state.Preset,barBefore,g).Count > 0;
+        var state = g.ReadOnly ? null : PresetStateOf(g);
+        if (state != null && !state.Custom) barBefore = barSeen;
+        bool changed = state != null && state.Custom && !pane.Rows.ContainsKey(MenuMap.Preset) && GraphicsPresets.Differing(state.Preset,barBefore,g).Count > 0;
         string waits = String.Join(", ",waitingRows.Select(ModelOfRow).Where(r => r != null).Select(r => r.Label).Distinct());
         pane.Bar.Child = null;
         pane.Bar.Visibility = changed || waits.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
