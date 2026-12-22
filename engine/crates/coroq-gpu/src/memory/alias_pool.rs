@@ -3,6 +3,7 @@
 
 mod blocks;
 mod buffer_pages;
+pub(crate) mod contents;
 mod formats;
 mod half_targets;
 pub(crate) mod left;
@@ -469,6 +470,9 @@ fn lay_out(
 ) -> Result<Layout, Why> {
     let policy = formats::Policy::current();
     let there = gather(members, range)?;
+    if contents::watched() {
+        contents::laid_out(&there);
+    }
     if tiles::on()
         && let Some(layout) = tiles::lay_out(&there, range, placement, aside, released, policy)
     {

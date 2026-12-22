@@ -557,6 +557,7 @@ pub(crate) struct DecodedCall {
     twins: Vec<(bool, usize, std::sync::Arc<crate::textures::resource::Twin>, [u32; 6])>,
     discards: bool,
     refused: u32,
+    pool_touched: Vec<crate::memory::alias_pool::contents::Touched>,
     #[cfg(feature = "diagnostics")]
     told: Vec<(usize, u32)>,
     #[cfg(feature = "diagnostics")]
@@ -628,6 +629,7 @@ pub(crate) fn decode_call(count: u32, groups: *const u8, read: &mut DecodedCall)
     read.twins.clear();
     read.discards = false;
     read.refused = 0;
+    read.pool_touched.clear();
     #[cfg(feature = "diagnostics")]
     {
         read.told.clear();
@@ -758,6 +760,18 @@ impl DecodedCall {
         };
         if copy.rest().is_some() {
             return;
+        }
+        if crate::memory::alias_pool::contents::watched() {
+            let writes = is_write_layout(r.layout[1])
+                || (r.layout[1] == LAYOUT_COMMON && r.access[1] & ACCESS_UNORDERED_ACCESS != 0);
+            let address = crate::textures::resource::address_of(resource);
+            self.pool_touched.extend(crate::memory::alias_pool::contents::Touched::at(
+                address,
+                !copy.shared(),
+                r.layout,
+                r.flags,
+                writes,
+            ));
         }
         discard::note_written(&copy, r.layout[1]);
         let depth_unordered = crate::textures::resource::depth_and_unordered(resource);
@@ -1098,6 +1112,7 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
         #[cfg(feature = "diagnostics")]
         note_declared(list, read);
         publish_layouts(read, |at, sub, layout, written| list.stated(&read.copies[at], sub, layout, written));
+        crate::memory::alias_pool::contents::note(list.id(), &mut read.pool_touched);
         if read.zeros.is_empty() && crate::submission::keep_contents::title_scope() {
             crate::submission::keep_contents::drop_idle(&mut read.textures);
         }

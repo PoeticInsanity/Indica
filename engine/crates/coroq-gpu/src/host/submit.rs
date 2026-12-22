@@ -1024,6 +1024,9 @@ impl Host {
                     lists.push(Some(ahead));
                 }
                 list.layouts_submitted(this_submission);
+                if crate::memory::alias_pool::contents::watched() {
+                    crate::memory::alias_pool::contents::submitted(list.id());
+                }
                 crate::diag::gpu_markers::submitted(list.markers.list.load(Ordering::Relaxed), queue, this_submission);
                 if let Some(items) = items {
                     list.join_recording();
