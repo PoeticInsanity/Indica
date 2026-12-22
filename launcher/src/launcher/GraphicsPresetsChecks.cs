@@ -144,7 +144,7 @@ internal static class GraphicsPresetsChecks {
         };
         custom("the crowd at 100",1,delegate { g.CrowdDensity = 100; },delegate { g.CrowdDensity = 70; });
         custom("the reflections the game's own",1,delegate { g.SetTitleChoice("reflection_quality",null); },delegate { g.SetTitleChoice("reflection_quality","low"); });
-        custom("a mode of the player's, its size with it",1,delegate { g.DlssMode = "custom"; g.RenderScale = 60; },delegate { g.DlssMode = "performance"; g.RenderScale = null; });
+        custom("a mode of the player's and its size, a row each",2,delegate { g.DlssMode = "custom"; g.RenderScale = 60; },delegate { g.DlssMode = "performance"; g.RenderScale = null; });
         custom("three rows",3,delegate { g.CrowdDensity = 100; g.TextureDetail = 2; g.SetTitleChoice("directional_shadow_quality","ultra"); },
             delegate { g.CrowdDensity = 70; g.TextureDetail = pc.Tuned.TextureDetail; g.SetTitleChoice("directional_shadow_quality","medium"); });
         custom("what no preset holds: the frame rate, the latency, the brightness, the sound",0,delegate { g.MenuFrameRate = "40"; g.Reflex = "boost"; g.SetTitleChoice("gamma","20"); g.SetAudio("volume",50); },
