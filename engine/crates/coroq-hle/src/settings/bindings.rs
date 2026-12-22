@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::{lang, locale};
+
 pub const SLOTS: usize = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -974,51 +976,52 @@ pub fn parse_key(word: &str) -> Option<u8> {
 }
 
 pub fn key_label(vk: u8) -> String {
-    let words = match vk {
-        0x01 => "Left Click",
-        0x02 => "Right Click",
-        0x04 => "Middle Click",
-        0x05 => "Mouse 4",
-        0x06 => "Mouse 5",
-        WHEEL_UP => "Wheel Up",
-        WHEEL_DOWN => "Wheel Down",
-        0x08 => "Backspace",
-        0x09 => "Tab",
-        0x0D => "Enter",
-        0x13 => "Pause",
-        0x14 => "Caps Lock",
-        0x1B => "Esc",
-        0x20 => "Space",
-        0x21 => "Page Up",
-        0x22 => "Page Down",
-        0x23 => "End",
-        0x24 => "Home",
-        0x25 => "Left",
-        0x26 => "Up",
-        0x27 => "Right",
-        0x28 => "Down",
-        0x2D => "Insert",
-        0x2E => "Delete",
-        0x6A => "Num *",
-        0x6B => "Num +",
-        0x6D => "Num -",
-        0x6E => "Num .",
-        0x6F => "Num /",
-        0x90 => "Num Lock",
-        0x91 => "Scroll Lock",
-        0xA0 => "Left Shift",
-        0xA1 => "Right Shift",
-        0xA2 => "Left Ctrl",
-        0xA3 => "Right Ctrl",
-        0xA4 => "Left Alt",
-        0xA5 => "Right Alt",
-        0x60..=0x69 => return format!("Num {}", vk - 0x60),
+    let numpad = |key: &str| locale::format(locale::text(lang::current(), "key.numpad"), &[key]);
+    let word = match vk {
+        0x01 => "key.mouse1",
+        0x02 => "key.mouse2",
+        0x04 => "key.mouse3",
+        0x05 => "key.mouse4",
+        0x06 => "key.mouse5",
+        WHEEL_UP => "key.wheelup",
+        WHEEL_DOWN => "key.wheeldown",
+        0x08 => "key.backspace",
+        0x09 => "key.tab",
+        0x0D => "key.enter",
+        0x13 => "key.pause",
+        0x14 => "key.capslock",
+        0x1B => "key.esc",
+        0x20 => "key.space",
+        0x21 => "key.pageup",
+        0x22 => "key.pagedown",
+        0x23 => "key.end",
+        0x24 => "key.home",
+        0x25 => return "\u{2190}".to_owned(),
+        0x26 => return "\u{2191}".to_owned(),
+        0x27 => return "\u{2192}".to_owned(),
+        0x28 => return "\u{2193}".to_owned(),
+        0x2D => "key.insert",
+        0x2E => "key.delete",
+        0x90 => "key.numlock",
+        0x91 => "key.scrolllock",
+        0xA0 => "key.lshift",
+        0xA1 => "key.rshift",
+        0xA2 => "key.lctrl",
+        0xA3 => "key.rctrl",
+        0xA4 => "key.lalt",
+        0xA5 => "key.ralt",
+        0x6A => return numpad("*"),
+        0x6B => return numpad("+"),
+        0x6D => return numpad("-"),
+        0x6E => return numpad("."),
+        0x6F => return numpad("/"),
+        0x60..=0x69 => return numpad(&(vk - 0x60).to_string()),
         0x70..=0x87 => return format!("F{}", vk - 0x6F),
         b'0'..=b'9' | b'A'..=b'Z' => return char::from(vk).to_string(),
         0 => return String::new(),
         _ => return printed(vk).unwrap_or_else(|| key_name(vk)),
     };
-    words.to_owned()
+    locale::text(lang::current(), word).to_owned()
 }
 
 pub(crate) fn printed(vk: u8) -> Option<String> {
@@ -1172,6 +1175,20 @@ mod flight_tests {
 #[cfg(test)]
 mod key_text_tests {
     use super::*;
+
+    #[test]
+    fn every_key_has_a_name_of_its_own_in_every_language() {
+        for spoken in lang::Lang::ALL {
+            lang::speaking(spoken, || {
+                let mut names: Vec<String> = (1..=u8::MAX).filter(|&vk| name(vk).is_some()).map(key_label).collect();
+                assert!(names.iter().all(|name| !name.is_empty() && !name.contains(['{', '\u{fffd}'])), "{}: {names:?}", spoken.code());
+                let all = names.len();
+                names.sort();
+                names.dedup();
+                assert_eq!(names.len(), all, "{}", spoken.code());
+            });
+        }
+    }
 
     #[test]
     fn a_key_in_hexadecimal_is_its_digits_alone() {

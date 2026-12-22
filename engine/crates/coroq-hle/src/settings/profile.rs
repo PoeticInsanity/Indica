@@ -51,10 +51,7 @@ fn load() -> Profile {
         let spoken = lang::current();
         match key {
             "comma" => (if spoken.comma() { "," } else { "." }).to_owned(),
-            "cycle_key" => match current().cycle_key {
-                0x2d => locale::text(spoken, "panel.insert").to_owned(),
-                vk => bindings::key_label(vk),
-            },
+            "cycle_key" => bindings::key_label(current().cycle_key),
             _ => locale::get(spoken, key).or_else(|| locale::get(lang::Lang::En, key)).unwrap_or(key).to_owned(),
         }
     });

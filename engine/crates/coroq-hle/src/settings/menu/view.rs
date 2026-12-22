@@ -38,8 +38,8 @@ fn names(pad: bool) -> Names {
             x: tr("key.delete"),
             y: "S".into(),
             pages: vec![tr("key.tab")],
-            find: "Ctrl+F".into(),
-            changes: format!("Ctrl+{}", tr("key.enter")),
+            find: format!("{}+F", tr("key.ctrl")),
+            changes: format!("{}+{}", tr("key.ctrl"), tr("key.enter")),
             see: "C".into(),
         };
     }
@@ -462,6 +462,21 @@ pub(super) fn on_quick(s: &State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::lang::{self, Lang};
+
+    #[test]
+    fn the_foot_and_the_rows_give_a_key_the_same_name() {
+        for spoken in Lang::ALL {
+            lang::speaking(spoken, || {
+                let foot = names(false);
+                let page = foot.pages[0].clone();
+                assert_eq!([foot.confirm, foot.back, foot.x, page], [0x0D, 0x1B, 0x2E, 0x09].map(bindings::key_label), "{}", spoken.code());
+                for side in [0xA2, 0xA3] {
+                    assert!(bindings::key_label(side).contains(foot.find.trim_end_matches("+F")), "{}: {}", spoken.code(), foot.find);
+                }
+            });
+        }
+    }
 
     #[test]
     fn a_number_with_its_unit_is_a_figure_and_a_name_is_not() {
