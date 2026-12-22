@@ -146,7 +146,7 @@ internal static class AgentStore {
         if (r.Cursor > 0) w.Add("--cursor " + r.Cursor);
         if (r.Wait > 0) w.Add("--wait " + r.Wait);
         if (r.Crop != null) w.Add("--crop " + String.Join(",",r.Crop));
-        foreach (var flag in new[]{ r.DryRun ? "--dry-run" : null, r.Inline ? "--inline" : null, r.Warm ? "--warm" : null, r.PrepEssential ? "--prep-essential" : null })
+        foreach (var flag in new[]{ r.DryRun ? "--dry-run" : null, r.Inline ? "--inline" : null, r.Warm ? "--warm" : null, r.PrepEssential ? "--prep-essential" : null, r.Apply ? "--apply" : null })
             if (flag != null) w.Add(flag);
         return String.Join(" ",w.Where(x => x != null));
     }

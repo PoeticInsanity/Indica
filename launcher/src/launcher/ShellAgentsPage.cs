@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
 
@@ -17,78 +18,102 @@ internal sealed partial class Shell {
     void AgentsSection(Panel panel) {
         var s = AgentPolicy.Of(prefs);
         bool on = prefs.agentOn;
-        var card = Card(panel,T("section_agents"),null);
-        Row(card,T("agentsAllow"),T("agentsAllowHint"),Switch(T("agentsAllow"),on,true,v => { AgentPolicy.Choose(prefs,v); Persist(); RefreshSection(); }));
-        Row(card,T("agentsReadsFree"),T("agentsReadsFreeHint"),Switch(T("agentsReadsFree"),!prefs.agentAskReads,on,v => { prefs.agentAskReads = !v; Persist(); }));
-        int seconds = Array.IndexOf(AgentSeconds,s.Consent);
-        Row(card,T("agentsConsentTime"),null,Segmented(T("agentsConsentTime"),AgentSeconds.Select(n => T("agentsSeconds",n.ToString(CultureInfo.CurrentCulture))).ToArray(),
-            seconds < 0 ? 1 : seconds,i => { prefs.agentConsent = AgentSeconds[i]; Persist(); },on));
-        int games = Array.IndexOf(AgentGames,s.Games), minutes = Array.IndexOf(AgentMinutes,s.Minutes);
-        Row(card,T("agentsGames"),null,Segmented(T("agentsGames"),AgentGames.Select(n => n.ToString(CultureInfo.CurrentCulture)).ToArray(),games < 0 ? AgentGames.Length - 1 : games,
-            i => { prefs.agentGames = AgentGames[i]; Persist(); },on));
-        Row(card,T("agentsMinutes"),null,Segmented(T("agentsMinutes"),AgentMinutes.Select(n => n.ToString(CultureInfo.CurrentCulture)).ToArray(),minutes < 0 ? AgentMinutes.Length - 1 : minutes,
-            i => { prefs.agentMinutes = AgentMinutes[i]; Persist(); },on));
+        var allow = RowGroup(panel);
+        SettingLine(allow,T("agentsAllow"),Switch(T("agentsAllow"),on,true,v => { AgentPolicy.Choose(prefs,v); Persist(); KeepFocus(RefreshSection); }),T("agentsAllowHint"));
 
-        var allowed = Card(panel,T("agentsFamilies"),T("agentsFamiliesHint"));
+        var may = RowGroup(panel,T("agentsFamilies"));
         foreach (string family in AgentFamilyKeys) {
             string f = family;
             string key = "agentsFamily" + Char.ToUpperInvariant(f[0]) + f.Substring(1);
-            Row(allowed,T(key),null,Switch(T(key),prefs.agentOff == null || !prefs.agentOff.Contains(f),on,v => {
+            SettingLine(may,T(key),Switch(T(key),prefs.agentOff == null || !prefs.agentOff.Contains(f),on,v => {
                 var off = new List<string>(prefs.agentOff ?? new List<string>());
                 off.Remove(f);
                 if (!v) off.Add(f);
                 prefs.agentOff = AgentPolicy.CleanFamilies(off); Persist();
             }));
         }
-        Row(allowed,T("agentsShots"),T("agentsShotsHint"),Switch(T("agentsShots"),prefs.agentShots,on,v => { prefs.agentShots = v; Persist(); }));
+        SettingLine(may,T("agentsReadsFree"),Switch(T("agentsReadsFree"),!prefs.agentAskReads,on,v => { prefs.agentAskReads = !v; Persist(); }),T("agentsReadsFreeHint"));
+        SettingLine(may,T("agentsShots"),Switch(T("agentsShots"),prefs.agentShots,on,v => { prefs.agentShots = v; Persist(); }),T("agentsShotsHint"));
 
-        var connect = Card(panel,T("agentsConnect"),T("agentsConnectHint"));
-        connect.Children.Add(Value("coroq-cli.exe mcp"));
+        var limits = RowGroup(panel,T("agentsLimits"));
+        int seconds = Array.IndexOf(AgentSeconds,s.Consent), games = Array.IndexOf(AgentGames,s.Games), minutes = Array.IndexOf(AgentMinutes,s.Minutes);
+        SettingLine(limits,T("agentsConsentTime"),Dropdown(T("agentsConsentTime"),AgentSeconds.Select(n => T("agentsSeconds",n.ToString(locale.Culture))).ToArray(),
+            seconds < 0 ? 1 : seconds,i => { prefs.agentConsent = AgentSeconds[i]; Persist(); },ControlColumn,on));
+        SettingLine(limits,T("agentsGames"),Dropdown(T("agentsGames"),AgentGames.Select(n => n.ToString(locale.Culture)).ToArray(),
+            games < 0 ? AgentGames.Length - 1 : games,i => { prefs.agentGames = AgentGames[i]; Persist(); },ControlColumn,on));
+        SettingLine(limits,T("agentsMinutes"),Dropdown(T("agentsMinutes"),AgentMinutes.Select(n => n.ToString(locale.Culture)).ToArray(),
+            minutes < 0 ? AgentMinutes.Length - 1 : minutes,i => { prefs.agentMinutes = AgentMinutes[i]; Persist(); },ControlColumn,on));
+
+        var tools = RowGroup(panel,T("agentsConnect"));
         var clients = demo ? McpClients.Sample() : McpClients.Known;
         if (clients == null) {
-            var waiting = Text(T("agentsClientsLoading"),13,P("Muted")); waiting.Margin = new Thickness(0,10,0,4);
-            connect.Children.Add(waiting);
+            PlainLine(tools,T("agentsClientsLoading"));
             McpClients.Refresh(delegate { Dispatcher.BeginInvoke(new Action(delegate { if (page == "settings" && section == "agents") Guard(RefreshSection); })); });
-        } else foreach (var client in clients) ClientRow(connect,client);
-        string guide = Path.Combine(Product.Base,"docs",locale.Code == "fr" ? "mcp.fr.md" : "mcp.md");
-        if (demo || File.Exists(guide)) Add(Actions(connect,10),Btn(T("agentsDocs"),delegate { if (!demo) Open(guide); },"Ghost",GlyphOf(0xE8A5)));
+        } else foreach (var client in clients) ClientRow(tools,client);
+        var guide = GuidePath("mcp") == null ? null : RowButton(T("agentsDocs"),delegate { OpenGuide(GuidePath("mcp")); });
+        SettingLine(tools,T("agentsServer"),guide,T("agentsConnectHint"));
 
-        var log = Card(panel,T("agentsLog"),null);
-        var lines = demo ? DemoAudit() : AgentStore.AuditTail(home,8);
-        if (lines.Count == 0) log.Children.Add(Text(T("agentsLogEmpty"),13,P("Muted")));
+        var said = RowGroup(panel,T("agentsLog"));
+        var lines = (demo ? DemoAudit() : AgentStore.AuditTail(home,40)).Where(l => !Own(l.Get("command") as string)).Take(8).ToList();
+        if (lines.Count == 0) PlainLine(said,T("agentsLogEmpty"));
+        else said.Children.Add(AuditTable(lines));
+        said.Children.Add(new Flow(new[]{ RowButton(T("agentsLogFolder"),delegate { if (!demo) { Directory.CreateDirectory(AgentStore.Agent(home)); Reveal(AgentStore.Agent(home)); } },"Button","folder-open") })
+            { Margin = new Thickness(16,10,10,0) });
+    }
+    UIElement AuditTable(List<Dictionary<string,object>> lines) {
+        var told = new List<string[]>();
         foreach (var line in lines) {
             DateTime at;
             string when = DateTime.TryParse(line.Get("at") as string,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,out at)
-                ? at.ToLocalTime().ToString("g",locale.Culture) : "";
-            string consent = line.Get("consent") as string;
-            string said = T("agentsLogLine",when,line.Get("command") as string ?? "",Convert.ToString(line.Get("code"),CultureInfo.InvariantCulture))
-                + (consent != null ? " · " + T(consent == "granted" ? "agentsConsentGranted" : consent == "timeout" ? "agentsConsentTimeout" : "agentsConsentRefused") : "");
-            var t = Text(said,13,P("Muted")); t.FontFamily = Mono; t.Margin = new Thickness(0,2,0,2);
-            log.Children.Add(t);
+                ? locale.RunDate(at,Now.ToLocalTime()) : "";
+            string command = line.Get("command") as string ?? "", asked = AuditFamily(command,line.Get("args") as string);
+            string consent = line.Get("consent") as string, code = Convert.ToString(line.Get("code"),CultureInfo.InvariantCulture);
+            string answer = consent != null ? T(consent == "granted" ? "agentsConsentGranted" : consent == "timeout" ? "agentsConsentTimeout" : "agentsConsentRefused")
+                : code == "0" ? T("agentsDone") : T("agentsCode",code);
+            told.Add(new[]{ when,asked,command,answer });
         }
-        Add(Actions(log,8),Btn(T("agentsLogFolder"),delegate { if (!demo) { Directory.CreateDirectory(AgentStore.Agent(home)); Reveal(AgentStore.Agent(home)); } },"Ghost",""));
+        Func<int,string,double,double> fit = (at,title,most) => Math.Min(most,14 + told.Select(t => t[at]).Concat(new[]{ title }).Max(s => {
+            var words = Words(s,13.5,18,P("Ink")); words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            return Math.Ceiling(words.DesiredSize.Width);
+        }));
+        var table = Table(new KitColumn(T("agentsWhen"),fit(0,T("agentsWhen"),160)),new KitColumn(T("agentsAsked")),new KitColumn(T("agentsAnswer"),fit(3,T("agentsAnswer"),150)));
+        foreach (var t in told) {
+            var row = table.Add(t[0],t[1] == null ? (object)t[2] : TwoLines(t[1],t[2]),t[3]);
+            AutomationProperties.SetName(row.Host,t[0] + ", " + (t[1] ?? t[2]) + ", " + t[3]);
+        }
+        table.View.Margin = new Thickness(4,0,10,0);
+        return table.View;
     }
-    void ClientRow(Panel card,McpClients.Client c) {
-        string name = c.Name ?? T("agentsCopyGeneric");
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        string status;
-        if (c.Mode == "install") {
-            status = c.Installed ? T("agentsClientInstalled") : c.Found ? T("agentsClientReady") : T("agentsClientMissing");
-            if (c.Installed) actions.Children.Add(Btn(T("agentsRemove"),delegate { ClientChange(c,false); },"Button",GlyphOf(0xE74D)));
-            else {
-                var install = Btn(T("agentsInstall"),delegate { ClientChange(c,true); },"Button",GlyphOf(0xE896));
-                install.IsEnabled = c.Found;
-                actions.Children.Add(install);
-            }
-        } else {
+    static bool Own(string command) { return command == "yield" || command == "job end"; }
+    string AuditFamily(string command,string args) {
+        var words = (command + " " + args).Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return null;
+        string family = CliGate.FamilyOf(new Cli.Request { Command = words[0], Sub = command.Contains(" ") && words[1][0] != '-' ? words[1] : null,
+            DryRun = words.Contains("--dry-run"), Apply = words.Contains("--apply") });
+        return family == null ? null : T(family == "captures" ? "agentsShots" : "agentsFamily" + Char.ToUpperInvariant(family[0]) + family.Substring(1));
+    }
+    StackPanel TwoLines(string said,string raw) {
+        var both = new StackPanel();
+        var over = Words(said,13.5,18,P("Ink"),400,true); over.Margin = new Thickness(0,5,0,0);
+        both.Children.Add(over);
+        var under = Words(raw,12,16,P("Muted")); under.FontFamily = Mono; under.Margin = new Thickness(0,0,0,5);
+        both.Children.Add(under);
+        return both;
+    }
+    void ClientRow(Panel list,McpClients.Client c) {
+        string name = c.Name ?? T("agentsCopyGeneric"), status = null;
+        Button act = null;
+        if (c.Mode != "install") {
             status = T("agentsClientPrint");
-            actions.Children.Add(Btn(T("agentsCopyConfig"),delegate {
+            act = RowButton(T("agentsCopyConfig"),delegate {
                 if (demo) return;
                 string text = McpClients.PrintConfig(c.Id) ?? McpConfig(c.Id,Path.Combine(Product.Base,"coroq-cli.exe"));
-                try { Clipboard.SetText(text); Toast(T("agentsCopied"),null,"success"); } catch (System.Runtime.InteropServices.COMException) {}
-            },"Button",GlyphOf(0xE8C8)));
-        }
-        Row(card,name,status,actions);
+                try { Clipboard.SetText(text); Say(T("agentsCopied")); } catch (System.Runtime.InteropServices.COMException) {}
+            },"Button","copy");
+        } else if (c.Installed) { status = T("agentsClientInstalled"); act = RowButton(T("agentsRemove"),delegate { ClientChange(c,false); }); }
+        else if (c.Found) act = RowButton(T("agentsInstall"),delegate { ClientChange(c,true); });
+        else status = T("agentsClientMissing");
+        SettingLine(list,name,act,status);
     }
     void ClientChange(McpClients.Client c,bool install) {
         if (demo) return;
