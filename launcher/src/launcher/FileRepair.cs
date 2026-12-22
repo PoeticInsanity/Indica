@@ -126,7 +126,7 @@ internal sealed class FileRepair {
         return state;
     }
     void Weigh() {
-        try { state.Bytes = Math.Max(0,UpdateHttp.Size(Source.Download(Tag,Package),Source.SameOrigin,Source.Redirect)); }
+        try { UpdateHttp.FirstOf(Source.Packages(Tag,Package),url => state.Bytes = Math.Max(0,UpdateHttp.Size(url,Source.SameOrigin,Source.Redirect))); }
         catch (UpdateHttp.Failure e) {
             state.Source = Answered(e); state.Reason = new Problem(SourceKey(state.Source));
             Log(Package + ": " + state.Source.ToString().ToLowerInvariant());
@@ -263,11 +263,11 @@ internal sealed class FileRepair {
             long left = 0;
             Say(RepairPhase.Fetching,0);
             try {
-                UpdateHttp.Download(Source.Download(Tag,Package),zip,Most,Source.SameOrigin,Source.Redirect,(got,size) => {
+                UpdateHttp.FirstOf(Source.Packages(Tag,Package),url => UpdateHttp.Download(url,zip,Most,Source.SameOrigin,Source.Redirect,(got,size) => {
                     double? percent = size > 0 ? Math.Floor(100.0 * got / size) / 100 : (double?)null;
                     state.Bytes = Math.Max(0,size);
                     if (percent != state.Percent) Say(RepairPhase.Fetching,percent);
-                },Stop,bytes => Room(Downloads,left = bytes));
+                },Stop,bytes => Room(Downloads,left = bytes)));
             } catch (IOException e) {
                 if (!Files.DiskFull(e)) throw;
                 File.Delete(zip + ".part");

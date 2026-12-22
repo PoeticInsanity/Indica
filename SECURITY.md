@@ -46,11 +46,12 @@ In scope: the code in this repository and the packages built from it.
 
 - **Coroq's programs:** the launcher (`Coroq.exe`, `coroq-desktop.exe`), `coroq-cli`, the engine (`coroq-engine.exe`,
   `coroq-watch.exe`), Coroq Setup and the installer, and their native library (`coroq_simd.dll`).
-- **Updates.** The launcher installs an update only from the protected `downloads` branch of the Coroq repository,
-  at the path built from the release's tag, once the package matches the SHA-256 listed beside it in `SHA256SUMS.txt`
-  and its entries match its own file list. Only the owner's account can push that branch or create `v*` tags. Any way
-  to make the launcher install files that are not the ones on that branch for that version, to follow a release's
-  asset links or text, or to go back to an older version from the forge is in scope.
+- **Updates.** The launcher installs an update only when its package matches the SHA-256 that `SHA256SUMS.txt` gives for
+  that version on the protected `downloads` branch of the Coroq repository, and its entries match its own file list.
+  The package comes from that branch or, when it is not there, from the release of the same tag, at addresses built
+  from the tag alone. Only the owner's account can push that branch or create `v*` tags. Any way to make the launcher
+  install files that do not match that SHA-256, to follow a release's asset links or text, or to go back to an older
+  version from the forge is in scope.
 - **The local MCP server** (`coroq-cli mcp`). It talks over standard input and output only and opens no network
   listener or socket. In scope: any way to make it listen on the network, to change settings, saves, mods or files
   without the player's consent dialog, or to read outside the Coroq folder (`%APPDATA%\Coroq`).

@@ -340,7 +340,7 @@ internal static class UpdateFeedChecks {
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && !Zips(server),"a redirect of " + UpdateFeed.SumsName + " to another host refused: " + Said(r));
 
-                own = null;
+                Attached(Prepare(root,"feed-page",server),server,good,x => own = x);
                 Tight(Prepare(root,"feed-room",server),server,good);
                 Spoiled(Prepare(root,"feed-part",server),server,good);
                 var next = Make(new Published { Version = Newer(current,2), Files = Tree(Newer(current,2),true) });
@@ -450,7 +450,7 @@ internal static class UpdateFeedChecks {
             "a check stopped by a game picked up again after it");
         Console.WriteLine("updateFeed: a 404 quiet, an older release and the installed one ignored, odd tags ignored, the ETag sent back, " + UpdateFeed.SumsName +
             " absent, without the package, malformed or redirected away refused, a SHA-256 mismatch refused, unlisted, missing and unsafe paths refused, a redirect away " +
-            "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, checked, " +
+            "refused, an oversize package (announced or chunked) and oversize answers refused, a newer release resumed from the fixed downloads paths only, or from its page when the branch does not hold it, checked, " +
             "staged and applied by the existing path, COROQ_LAUNCHER_UPDATES=0, the channels and COROQ_UPDATE_SOURCE, a reason for each unreachable source, " +
             "a download that waits for the player, stopped and resumed, an undone version and one the player left never downloaded by themselves");
     }
@@ -599,6 +599,26 @@ internal static class UpdateFeedChecks {
                 "the check after the game goes on from where " + at + " stopped: " + Said(r));
         }
     }
+    static void Attached(Fixture f,Server server,Published good,Action<Func<Published,string,Answer>> route) {
+        Updater.RootForTests = f.Updates;
+        string branch = good.Folder + good.PackageName, page = "/InternalEXE/coroq/releases/download/" + good.Tag + "/" + good.PackageName, kept = "/attachments/0f1e2d3c";
+        route((rel,path) => path == branch ? Answer.Missing() : null);
+        server.Forget();
+        var r = Check(f,manual: true);
+        Need(r.Outcome == UpdateFeed.Absent && f.Store.Ready(good.Tag) == null && server.Seen.Count(s => s.Path == page) == 1,"an archive neither on the downloads branch nor on the release's page: " + Said(r));
+        byte[] served = good.Zip.Concat(new byte[]{0}).ToArray();
+        route((rel,path) => path == branch ? Answer.Missing() : path == page ? Answer.Moved(kept) : path == kept ? Answer.Bytes(served) : null);
+        r = Check(f,manual: true);
+        Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updateUntrusted" && f.Store.Ready(good.Tag) == null,"an archive of the release's page with another SHA-256 than the branch gives: refused: " + Said(r));
+        served = good.Zip;
+        server.Forget();
+        r = Check(f,manual: true);
+        Need(r.Outcome == UpdateFeed.Staged && f.Store.Ready(good.Tag) != null,"an archive kept on the release's page, checked against " + UpdateFeed.SumsName + " of the branch: " + Said(r));
+        var paths = server.Seen.Select(s => s.Path).Distinct().OrderBy(x => x,StringComparer.Ordinal).ToList();
+        Need(paths.SequenceEqual(new[]{ "/api/v1/repos/InternalEXE/coroq/releases/latest", good.Folder + UpdateFeed.SumsName, branch, page, kept }.OrderBy(x => x,StringComparer.Ordinal)),
+            "the branch first, then the release's page, at paths made from the tag alone (" + String.Join(", ",paths) + ")");
+        route(null);
+    }
     static Server serverOf;
     static Process Wait() {
         return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/c ping -n 2 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true });
@@ -612,6 +632,8 @@ internal static class UpdateFeedChecks {
         Need(d.Download("v9.9.9",UpdateFeed.PackageName("9.9.9")).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip" &&
             d.Download("v9.9.9-test.2",UpdateFeed.SumsName).AbsoluteUri == "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9-test.2/SHA256SUMS.txt",
             "the downloads: built from the tag on the downloads branch");
+        Need(d.Packages("v9.9.9",UpdateFeed.PackageName("9.9.9")).Select(x => x.AbsoluteUri).SequenceEqual(new[]{ "https://git.gtahub.st/InternalEXE/coroq/raw/branch/downloads/v9.9.9/Coroq-9.9.9-update.zip",
+            "https://git.gtahub.st/InternalEXE/coroq/releases/download/v9.9.9/Coroq-9.9.9-update.zip" }),"the archive: the downloads branch, then the release of the same tag");
         foreach (var odd in new[]{ new[]{"9.9.9","SHA256SUMS.txt"}, new[]{"v9.9.9/../x","SHA256SUMS.txt"}, new[]{"v9.9.9","../SHA256SUMS.txt"}, new[]{"v9.9.9","a/b.zip"} }) {
             bool refused;
             try { d.Download(odd[0],odd[1]); refused = false; } catch (ArgumentException) { refused = true; }

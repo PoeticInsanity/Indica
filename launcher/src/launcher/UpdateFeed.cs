@@ -68,6 +68,9 @@ internal sealed class UpdateSource {
         if (Release.Number(tag) == null || !Part.IsMatch(file)) throw new ArgumentException("Unexpected download name");
         return new Uri(Root,Owner + "/" + Repo + "/raw/branch/" + Branch + "/" + tag + "/" + file);
     }
+    internal Uri[] Packages(string tag,string file) {
+        return new[]{ Download(tag,file), new Uri(Root,Owner + "/" + Repo + "/releases/download/" + tag + "/" + file) };
+    }
     internal bool Redirect(Uri url) { return SameOrigin(url); }
 }
 
@@ -171,6 +174,13 @@ internal static class UpdateHttp {
         if (m == null || !m.Success || !Int64.TryParse(m.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out start)) return false;
         if (m.Groups[3].Value != "*" && !Int64.TryParse(m.Groups[3].Value,NumberStyles.None,CultureInfo.InvariantCulture,out total)) return false;
         return true;
+    }
+
+    internal static void FirstOf(Uri[] places,Action<Uri> ask) {
+        for (int k = 0; ; k++) {
+            try { ask(places[k]); return; }
+            catch (Failure e) { if (e.Kind != "status" || e.Status != 404 || k + 1 == places.Length) throw; }
+        }
     }
 
     internal static long Size(Uri url,Func<Uri,bool> allowed,Func<Uri,bool> redirect) {
@@ -449,8 +459,8 @@ internal static class UpdateFeed {
         for (bool again = false; !File.Exists(zip); again = true) {
             long left = 0;
             try {
-                UpdateHttp.Download(o.Source.Download(tag,name),zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
-                    o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); });
+                UpdateHttp.FirstOf(o.Source.Packages(tag,name),url => UpdateHttp.Download(url,zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
+                    o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); }));
                 if (UpdateHttp.Resumed && !again && Updater.HashFile(zip) != sha) File.Delete(zip);
             } catch (IOException e) {
                 if (!Files.DiskFull(e)) throw;
@@ -464,7 +474,7 @@ internal static class UpdateFeed {
                     return Done(result,Refused,version,"the package of Coroq " + version + " was refused (" + Why(e) + ")",new Problem("updatePackage"));
                 }
                 if (e.Kind == "status" && e.Status == 404)
-                    return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + name + " on the " + UpdateSource.Branch + " branch");
+                    return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + name + " on the " + UpdateSource.Branch + " branch or on its page");
                 return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
             }
         }

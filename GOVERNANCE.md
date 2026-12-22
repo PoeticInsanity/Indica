@@ -40,8 +40,8 @@ who has been inactive for six months returns to contributor and may come back at
 - Every release is an annotated `vX.Y.Z` tag on `main` (or on its `release/X.Y` branch), created by the owner's
   account, the only one allowed to create `v*` tags. Tags are never moved or deleted.
 - Channels: stable, beta (`-beta.N`) and testers (`-test.N`).
-- Only the owner's account can push the `downloads` branch, where the launcher finds each release's update files; a
-  release goes online once its files are there.
+- Only the owner's account can push the `downloads` branch, where the launcher reads the SHA-256 of each release's update;
+  a release goes online once its files are there.
 - The steps of a release are in [CONTRIBUTING.md](CONTRIBUTING.md#release-process); its changes go into
   [CHANGELOG.md](CHANGELOG.md).
 

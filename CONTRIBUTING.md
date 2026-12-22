@@ -257,7 +257,8 @@ as the file next to it, so it takes no extra room.
 
 Updates are trusted through the forge's own permissions: only the owner's account can push the `downloads` branch and
 create `v*` tags. Collaborators with write access can create and edit releases and their assets, so the launcher takes
-nothing from a release but its tag: it never follows asset links or release text.
+nothing from a release on trust but its tag: it never follows asset links or release text, and the SHA-256 of an
+update comes from the branch alone.
 
 The launcher reads the releases of `InternalEXE/coroq` on `git.gtahub.st` at start, every 10 minutes and when its
 window comes back (at most once a minute). Each channel reads these releases:
@@ -269,14 +270,19 @@ window comes back (at most once a minute). Each channel reads these releases:
 | Testers | `releases?limit=20` | the above, and pre-releases tagged `vX.Y.Z-test.N` |
 
 The highest release above the running version wins; a tag that is not exactly `vX.Y.Z` or `vX.Y.Z-word.N` is
-ignored. From its version alone the launcher builds the two addresses it reads, over HTTPS and with redirects kept on
-the forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for
-`Coroq-X.Y.Z-update.zip`, then the zip itself, resumed if it was cut and refused over 4 GiB. The zip must match that
-SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed
-programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the
-file list it built from the zip beside the staged files; the version kept for **Go back** is checked against it.
+ignored. From its version alone the launcher builds the addresses it reads, over HTTPS and with redirects kept on the
+forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly one SHA-256 for `Coroq-X.Y.Z-update.zip`,
+then the zip itself, beside it or, when the branch does not hold it, at
+`releases/download/vX.Y.Z/Coroq-X.Y.Z-update.zip`. The zip is resumed if it was cut and refused over 4 GiB. It must
+match that SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and
+installed programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher
+keeps the file list it built from the zip beside the staged files; the version kept for **Go back** is checked against
+it.
 
-**Repair** reads the same branch, for the version that runs. It compares the installed files with the SHA-256 in their
+The second address lets the zip be an attachment of the release instead of a file in git. `SHA256SUMS.txt` and
+`changelog.json` stay on the branch. Launchers up to 1.2.9 read the branch only.
+
+**Repair** reads the same addresses, for the version that runs. It compares the installed files with the SHA-256 in their
 `coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise it
 takes the update zip under the checks above and replaces only the files that differ, among those the installed list
 names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to compare the rest.

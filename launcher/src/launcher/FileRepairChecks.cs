@@ -76,7 +76,7 @@ internal static class FileRepairChecks {
             finally { Updater.LockedRetries = retries; }
         }
         Console.WriteLine("repairFiles: missing, changed and empty files replaced from the archive of the same version, checked by SHA-256, with or without hashes in the list; nothing else touched; "
-            + "a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
+            + "the archive taken from the downloads branch or, when it is not there, from the release's page; a source that is absent, silent or wrong, a full drive, a folder that refuses, a file held open and a cut each end with the installed files as they were or put back");
     }
     static void All(string root) {
         Lists();
@@ -122,6 +122,15 @@ internal static class FileRepairChecks {
             Need(new[]{ "Coroq.exe","coroq-desktop.exe",Engine,"runtime/pkg/__init__.py",UpdateManifest.FileList }.All(n => Untouched(p,n)),"a sound file rewritten");
             Need(File.ReadAllText(p.At("settings.json")) == "the player's" && File.ReadAllText(p.At("saves/slot.bin")) == "progress" && !File.Exists(p.At(Setup)),"the player's files, or a file this copy never had");
             Need(server.Seen.All(s => !s.Private),"credentials sent");
+
+            File.Delete(p.At(Shader));
+            string page = "/InternalEXE/coroq/releases/download/" + served.Tag + "/" + served.PackageName;
+            own = (x,path) => path == x.Folder + x.PackageName ? Answer.Missing() : path == page ? Answer.Bytes(x.Zip) : null;
+            r = Again(p,source).Check();
+            Need(r.CanRepair && r.Bytes == served.Zip.Length,"the size of an archive kept on the release's page: " + r.Source + " " + r.Bytes);
+            r = Again(p,source).Run();
+            Need(r.Phase == RepairPhase.Done && Same(r.Replaced,Shader),"an archive kept on the release's page: " + r.Phase + "; " + p.Line); p.AsShipped(null,"the release's page"); p.Clean("the release's page");
+            own = null;
 
             File.Delete(p.At(Engine));
             r = Again(p,source).Run();
