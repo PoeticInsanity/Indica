@@ -912,13 +912,34 @@ pub(super) fn recovering_preloads() -> bool {
 }
 
 pub(super) fn under_memory_floor() -> bool {
-    memory_floor(recovering().then(memory_now))
+    let seen = recovering().then(memory_now);
+    memory_floor(seen) || (small_pc() && seen.is_some_and(|s| s.available_mb < workers::FLOOR_LOW_MB))
+}
+
+static PREPARING: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn for_preparation() {
+    PREPARING.store(true, Ordering::Relaxed);
+}
+
+fn small_pc() -> bool {
+    static SMALL: OnceLock<bool> = OnceLock::new();
+    !PREPARING.load(Ordering::Relaxed)
+        && *SMALL.get_or_init(|| (1..=SMALL_PC_MB).contains(&workers_total_mb()) && workers::small_pc_on())
+}
+
+pub(super) fn ram_weight() -> u64 {
+    workers::ram_weight(small_pc())
+}
+
+fn worker_budget(caps: &crate::memory::commit::Caps, kept_mb: u64, available_mb: u64) -> (usize, u64) {
+    caps.worker_bound_over(kept_mb, workers::least_budget_mb(small_pc(), recovering_preloads(), available_mb))
 }
 
 static HEADROOM: headroom::Headroom = headroom::Headroom::new();
 
 fn memory_now() -> headroom::Sample {
-    HEADROOM.sample(Instant::now(), || {
+    HEADROOM.sample(Instant::now(), ram_weight(), || {
         let margin_mb = crate::memory::commit::room_now().margin_mb;
         (workers_available_mb().unwrap_or(u64::MAX >> 20), margin_mb)
     })
@@ -2247,7 +2268,10 @@ fn memory_floor(seen: Option<headroom::Sample>) -> bool {
     }
     let available = seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
     let margin = seen.map_or_else(|| crate::memory::commit::room().margin_mb, |s| s.margin_mb);
-    let held = workers::floor_holds(floor.0, available, margin);
+    let held = workers::floor_holds(floor.0, available.saturating_mul(ram_weight()), margin);
+    if held && !floor.0 && small_pc() && seen.is_some_and(|s| s.ram_is_tighter()) {
+        super::driver_cache::pressure_now();
+    }
     if held != floor.0 && SAID.fetch_add(1, Ordering::Relaxed) < 32 {
         if held {
             tracing::warn!(
@@ -2302,7 +2326,7 @@ pub(super) fn worker_plan() -> Workers {
         let kept = workers_kept_mb();
         let by_memory = workers_within(logical, available, kept);
         let caps = crate::memory::commit::caps();
-        let budget = caps.map(|c| c.worker_bound(kept));
+        let budget = caps.map(|c| worker_budget(&c, kept, available.unwrap_or(u64::MAX >> 20)));
         let most = pressure::workers(workers_of(logical, None));
         let automatic = Workers {
             most,
@@ -2485,23 +2509,25 @@ fn measure_allowed_workers() -> usize {
     }
     let world = world_most(plan);
     let before = admission.allowed();
+    let free = || seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
     let held = |allowed| {
-        let mut held = workers::under_floor(allowed, plan.most);
+        let mut held = workers::held_at_work(small_pc(), allowed, plan.most);
         if held > 1
             && crate::memory::commit::physical_budgets_on()
             && let Some(c) = crate::memory::commit::caps()
         {
-            held = held.min(c.worker_bound(workers_kept_mb()).0);
+            held = held.min(worker_budget(&c, workers_kept_mb(), free()).0);
         }
         held
     };
     let mut measured = None;
     let change = admission.measure(Instant::now(), seen, floor, held, || {
-        let free_mb = seen.map_or_else(|| workers_available_mb().unwrap_or(u64::MAX >> 20), |s| s.available_mb);
+        let free_mb = free();
         let kept_mb = workers_kept_mb();
         let caps = crate::memory::commit::caps();
-        let budget = caps.map(|c| c.worker_bound(kept_mb));
-        let rule = Rule { free_mb, kept_mb, most: plan.most, bound: commit_bound(IN_GAME, budget) };
+        let budget = caps.map(|c| worker_budget(&c, kept_mb, free_mb));
+        let least = workers::least_at_work(small_pc(), recovering_preloads());
+        let rule = Rule { free_mb, kept_mb, least, most: plan.most, bound: commit_bound(IN_GAME, budget) };
         measured = Some((rule, caps, budget));
         rule
     });
@@ -2556,7 +2582,9 @@ fn memory_critical(seen: headroom::Sample) {
             available_mb = seen.available_mb,
             commit_margin_mb = seen.margin_mb,
             trim_asked,
-            "host pipeline workers: memory critical, one works until {} MB are free again (COROQ_PIPELINE_RECOVERY)",
+            "host pipeline workers: memory critical, one works until {} MB of RAM and {} MB of commit are free again \
+             (COROQ_PIPELINE_RECOVERY)",
+            workers::FLOOR_LOW_MB / seen.ram_weight,
             workers::FLOOR_LOW_MB
         );
     }
@@ -2573,8 +2601,8 @@ fn wait_at_gate(generation: u64) {
 const MEMORY_EVERY: Duration = Duration::from_secs(2);
 const GATE_POLL: Duration = Duration::from_millis(200);
 
-fn next_workers(allowed: usize, free_mb: u64, kept_mb: u64, per_mb: u64, most: usize) -> usize {
-    let least = 2.min(most.max(1));
+fn next_workers(allowed: usize, free_mb: u64, kept_mb: u64, per_mb: u64, least: usize, most: usize) -> usize {
+    let least = least.min(most.max(1));
     let most = most.max(least);
     if free_mb < kept_mb {
         allowed.saturating_sub(1).clamp(least, most)

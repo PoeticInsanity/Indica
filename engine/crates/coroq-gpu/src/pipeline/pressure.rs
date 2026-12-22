@@ -102,6 +102,7 @@ pub(super) fn workers(count: usize) -> usize {
 struct Sample {
     total: u64,
     ram: u64,
+    ram_weight: u64,
     address: u64,
     margin: u64,
     growth: u64,
@@ -110,11 +111,12 @@ struct Sample {
 impl Sample {
     fn read() -> Self {
         let (room, address, ceiling) = commit::compile_room();
-        Self::from_room(room, address, ceiling, paging::growth_mb)
+        Self::from_room(room, super::make::ram_weight(), address, ceiling, paging::growth_mb)
     }
 
     fn from_room(
         room: commit::Room,
+        ram_weight: u64,
         address: u64,
         ceiling: u64,
         growth: impl FnOnce() -> u64,
@@ -128,6 +130,7 @@ impl Sample {
         Self {
             total: room.total_mb,
             ram: room.available_mb,
+            ram_weight,
             address,
             margin,
             growth,
@@ -160,18 +163,19 @@ impl State {
         if let (Some((before, _, _)), Some(at)) = (self.last, self.paused_draws) {
             self.let_go += now.saturating_duration_since(before.max(at + MAX_PAUSE));
         }
-        let free = s.address.min(s.ram).min(s.margin);
+        let ram = s.ram.saturating_mul(s.ram_weight);
+        let free = s.address.min(ram).min(s.margin);
         self.held = if self.held { free <= 3072 } else { free < 2048 };
         let (mode, slots) = if s.total == 0
             || s.margin < IMMEDIATE_MB
             || s.margin.saturating_add(s.growth) < RESERVE_MB
         {
             (Mode::Deferred, 0)
-        } else if s.ram < 1024 || s.address < 1024 || s.margin < RESERVE_MB {
+        } else if ram < 1024 || s.address < 1024 || s.margin < RESERVE_MB {
             (Mode::Serial, 1)
         } else {
             let spare = s.margin.saturating_sub(RESERVE_MB);
-            let slots = (spare.min(s.ram).min(s.address) / MB_PER_WORKER).max(1) as usize;
+            let slots = (spare.min(ram).min(s.address) / MB_PER_WORKER).max(1) as usize;
             let cap = maximum(s.total);
             if self.held || slots < cap {
                 (Mode::Limited, slots.min(if self.held { 2 } else { cap }))
@@ -179,7 +183,7 @@ impl State {
                 (Mode::Normal, cap)
             }
         };
-        let room = s.total != 0 && s.ram >= 1024 && s.address >= 1024 && for_draws_on();
+        let room = s.total != 0 && ram >= 1024 && s.address >= 1024 && for_draws_on();
         let for_draws = if slots == 0 && room && s.margin >= draws_floor_mb().min(IMMEDIATE_MB) {
             draws_kept(s.margin)
         } else {
@@ -437,7 +441,7 @@ mod kept_for_draws {
     use super::*;
 
     fn sample(margin: u64, ram: u64) -> Sample {
-        Sample { total: 48 * 1024, ram, address: 1 << 30, margin, growth: 0 }
+        Sample { total: 48 * 1024, ram, ram_weight: 1, address: 1 << 30, margin, growth: 0 }
     }
 
     #[test]

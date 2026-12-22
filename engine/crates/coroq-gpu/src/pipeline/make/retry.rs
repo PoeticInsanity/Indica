@@ -187,6 +187,10 @@ fn compile_slots(free_mb: u64) -> u64 {
     (free_mb.saturating_sub(EMERGENCY_MB) / COMPILE_MB).max(1)
 }
 
+fn free_ram_mb(room: &crate::memory::commit::Room) -> Option<u64> {
+    crate::memory::commit::physical_budgets_on().then(|| room.available_mb.saturating_mul(super::ram_weight()))
+}
+
 fn must_wait(in_flight: u64, margin_mb: u64, limit_mb: u64, ram_mb: Option<u64>) -> bool {
     let slots = slots_for(margin_mb, limit_mb);
     in_flight >= ram_mb.map_or(slots, |free| slots.min(compile_slots(free)))
@@ -225,8 +229,7 @@ fn slot(name: &str) -> Slot {
     let mut n = IN_FLIGHT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     while *n > 0 && {
         let r = crate::memory::commit::room();
-        let ram = crate::memory::commit::physical_budgets_on().then_some(r.available_mb);
-        must_wait(*n, r.margin_mb, r.limit_mb, ram)
+        must_wait(*n, r.margin_mb, r.limit_mb, free_ram_mb(&r))
     } {
         waited = true;
         n = SLOT_FREED
@@ -256,7 +259,7 @@ pub(in crate::pipeline) fn driver_slot(name: &str) -> windows::core::Result<Slot
         return Ok(Slot(false));
     }
     let r = crate::memory::commit::room();
-    let ram = crate::memory::commit::physical_budgets_on().then_some(r.available_mb);
+    let ram = free_ram_mb(&r);
     let mut n = IN_FLIGHT
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

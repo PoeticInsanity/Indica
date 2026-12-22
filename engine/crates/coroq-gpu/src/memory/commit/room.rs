@@ -484,7 +484,14 @@ impl Caps {
     }
 
     pub(crate) fn worker_bound(&self, keep_mb: u64) -> (usize, u64) {
-        let mb = self.room.budget_mb(self.physical, keep_mb);
+        self.worker_bound_over(keep_mb, 0)
+    }
+
+    pub(crate) fn worker_bound_over(&self, keep_mb: u64, least_mb: u64) -> (usize, u64) {
+        let mb = self
+            .room
+            .budget_mb(self.physical, keep_mb)
+            .max(least_mb.min(self.room.margin_mb));
         ((mb / MB_PER_WORKER).clamp(1, 64) as usize, mb)
     }
 }

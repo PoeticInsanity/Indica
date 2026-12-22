@@ -149,6 +149,7 @@ pub fn tidy_caches() -> Option<String> {
 }
 
 pub fn for_preparation() {
+    super::make::for_preparation();
     let switch = |name: &str| floor_switch(std::env::var(name).ok().as_deref());
     let all_cores = switch("COROQ_PRECOMPILE_ALL_CORES");
     let driver_free = switch("COROQ_PRECOMPILE_DRIVER_BG_FREE");
