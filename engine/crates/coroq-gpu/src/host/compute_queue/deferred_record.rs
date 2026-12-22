@@ -15,6 +15,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Condvar, MutexGuard};
 use windows::core::Interface;
 
+pub(super) mod draw_runs;
 pub(super) mod first_bind;
 mod spares;
 
@@ -144,6 +145,9 @@ impl Chunk {
     }
 
     fn issue(&self, list: &ID3D12GraphicsCommandList7) {
+        if draw_runs::on() {
+            draw_runs::count(self);
+        }
         for command in &self.commands {
             self.issue_one(command, list);
         }

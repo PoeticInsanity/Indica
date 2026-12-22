@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   two passes, and how long the work between two barriers is. With it, or with `COROQ_CARD_TIMES=1`, the log says how long
   the graphics and the compute queues ran at once, and gives the card's frequencies, power and temperature, which
   `COROQ_CARD_MHZ=1` gives alone. Nothing of it runs without these switches.
+- **Engine and performance:** With one of these measures, or with `COROQ_DRAW_RUNS=1`, the log counts the draws by what is
+  set between one and the next: nothing, views, tables, states or another pipeline. It tells how many could go to the card
+  together (`COROQ_DRAW_RUNS=0`: not counted).
 
 ### Changed
 

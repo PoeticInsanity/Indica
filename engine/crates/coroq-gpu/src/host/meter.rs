@@ -611,6 +611,7 @@ impl Meter {
             crate::diag::card_time::log_kind_sums();
             crate::diag::card_time::profile_report();
             crate::diag::card_time::log_frequencies();
+            super::compute_queue::report_draw_runs(frames);
             crate::diag::translated_loops::caps();
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();

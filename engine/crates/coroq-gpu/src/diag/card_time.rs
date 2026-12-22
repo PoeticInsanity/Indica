@@ -94,6 +94,10 @@ fn sums() -> bool {
     times() || read_profile_mode().is_some()
 }
 
+pub(crate) fn measured() -> bool {
+    sums()
+}
+
 #[inline(always)]
 fn by_barriers() -> bool {
     read_profile_mode() == Some(Profile::Barriers)

@@ -399,6 +399,10 @@ impl Execution {
         Execution { at, count_at: 0, max: 1, part_of: None }
     }
 
+    pub(crate) fn one_record(&self) -> Option<u64> {
+        (self.max == 1 && self.part_of.is_none()).then_some(self.at)
+    }
+
     pub(crate) fn record(
         &self,
         l: &windows::Win32::Graphics::Direct3D12::ID3D12GraphicsCommandList7,
@@ -487,9 +491,19 @@ pub(crate) fn find_signature(kind: u32, stride: u32) -> Option<&'static ID3D12Co
     Some(signature)
 }
 
+static SHARED_SIGNATURES: std::sync::Mutex<Vec<((u32, u32), &'static ID3D12CommandSignature)>> =
+    std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn draw_stride(signature: usize) -> Option<u32> {
+    use windows::core::Interface;
+    const DRAWS: [u32; 2] = [0, 1];
+    let made = SHARED_SIGNATURES.lock().unwrap_or_else(|e| e.into_inner());
+    made.iter()
+        .find(|((kind, _), s)| DRAWS.contains(kind) && s.as_raw() as usize == signature)
+        .map(|&((_, stride), _)| stride)
+}
+
 fn make_signature(kind: u32, stride: u32) -> Option<&'static ID3D12CommandSignature> {
-    static SHARED_SIGNATURES: std::sync::Mutex<Vec<((u32, u32), &'static ID3D12CommandSignature)>> =
-        std::sync::Mutex::new(Vec::new());
     let mut made = SHARED_SIGNATURES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(&(_, s)) = made.iter().find(|(k, _)| *k == (kind, stride)) {
         return Some(s);
