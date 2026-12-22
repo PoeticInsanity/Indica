@@ -773,7 +773,7 @@
   "panel.global_budget": "Das globale Budget im Launcher hat Vorrang.",
   "panel.limit": "VRAM-Limit",
   "panel.limit_help": "Das Budget kann unter dem Limit liegen.",
-  "panel.budget_now": "Aktuelles Budget",
+  "panel.budget_now": "Aktuelles Budget: {0}.",
   "panel.budget_last": "Letztes Budget",
   "panel.budget_forced": "In den Hardwareeinstellungen festgelegt.",
   "panel.nvidia_only": "Nur NVIDIA",

@@ -773,7 +773,7 @@
   "panel.global_budget": "Le budget global du lanceur est prioritaire.",
   "panel.limit": "Plafond VRAM",
   "panel.limit_help": "Le budget peut être inférieur au plafond.",
-  "panel.budget_now": "Budget actuel",
+  "panel.budget_now": "Budget actuel : {0}.",
   "panel.budget_last": "Dernier budget",
   "panel.budget_forced": "Fixé dans les réglages matériels.",
   "panel.nvidia_only": "NVIDIA uniquement",

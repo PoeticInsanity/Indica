@@ -773,7 +773,7 @@
   "panel.global_budget": "Globalny budżet z programu uruchamiającego ma pierwszeństwo.",
   "panel.limit": "Limit VRAM",
   "panel.limit_help": "Budżet może spaść poniżej limitu.",
-  "panel.budget_now": "Bieżący budżet",
+  "panel.budget_now": "Bieżący budżet: {0}.",
   "panel.budget_last": "Ostatni budżet",
   "panel.budget_forced": "Ustawiono w opcjach sprzętu.",
   "panel.nvidia_only": "Tylko NVIDIA",

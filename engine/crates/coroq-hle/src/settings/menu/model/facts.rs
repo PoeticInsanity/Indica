@@ -199,7 +199,7 @@ fn budget() -> Option<String> {
     } else {
         adapter::budget_details().map(|(budget, _)| budget)
     }?;
-    Some(format!("{}: {}.", tr("panel.budget_now"), card::size(mib)))
+    Some(tell("panel.budget_now", &[&card::size(mib)]))
 }
 
 fn rate(fps: f64) -> String {

@@ -773,7 +773,7 @@
   "panel.global_budget": "O orçamento global do inicializador tem prioridade.",
   "panel.limit": "Limite de VRAM",
   "panel.limit_help": "O orçamento pode ficar abaixo do limite.",
-  "panel.budget_now": "Orçamento atual",
+  "panel.budget_now": "Orçamento atual: {0}.",
   "panel.budget_last": "Último orçamento",
   "panel.budget_forced": "Definido nas configurações de hardware.",
   "panel.nvidia_only": "Apenas NVIDIA",

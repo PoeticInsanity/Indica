@@ -773,7 +773,7 @@
   "panel.global_budget": "Общий лимит в лаунчере имеет приоритет.",
   "panel.limit": "Лимит видеопамяти",
   "panel.limit_help": "Бюджет может быть ниже лимита.",
-  "panel.budget_now": "Текущий бюджет",
+  "panel.budget_now": "Текущий бюджет: {0}.",
   "panel.budget_last": "Последний бюджет",
   "panel.budget_forced": "Задано в настройках оборудования.",
   "panel.nvidia_only": "Только NVIDIA",

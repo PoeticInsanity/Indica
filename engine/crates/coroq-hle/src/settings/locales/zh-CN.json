@@ -773,7 +773,7 @@
   "panel.global_budget": "启动器的全局预算优先。",
   "panel.limit": "显存上限",
   "panel.limit_help": "预算可能低于上限。",
-  "panel.budget_now": "当前预算",
+  "panel.budget_now": "当前预算：{0}。",
   "panel.budget_last": "上次预算",
   "panel.budget_forced": "已在硬件设置中指定。",
   "panel.nvidia_only": "仅限 NVIDIA",
