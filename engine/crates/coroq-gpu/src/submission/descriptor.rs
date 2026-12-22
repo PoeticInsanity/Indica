@@ -1476,16 +1476,44 @@ fn yields_at(tries: u32, again: impl FnOnce() -> bool) -> bool {
         || (READ_YIELD_AT..READ_SLEEP_AT).contains(&tries) && tries.is_multiple_of(READ_YIELD_EVERY) && again()
 }
 
-fn stripe_index(handle: u64, park: bool) -> usize {
-    let slot = handle >> 5;
+const TOGETHER: u32 = 3;
+
+fn together() -> u32 {
+    static SHIFT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *SHIFT.get_or_init(|| {
+        let on = std::env::var("COROQ_DESCRIPTOR_COARSE_STRIPES").as_deref().map(str::trim) != Ok("0");
+        tracing::info!(
+            on,
+            "view records: writes are counted {} (COROQ_DESCRIPTOR_COARSE_STRIPES)",
+            if on { "for eight slots in a row together, once for those a copy writes" } else { "for each slot apart" }
+        );
+        if on { TOGETHER } else { 0 }
+    })
+}
+
+fn stripe_index(handle: u64, park: bool, together: u32) -> usize {
+    let slots = handle >> (5 + together);
     if !park {
-        return slot as usize % SPIN_STRIPES;
+        return slots as usize % SPIN_STRIPES;
     }
-    (slot ^ (slot >> 12) ^ (slot >> 24)) as usize % STRIPES
+    (slots ^ (slots >> 12) ^ (slots >> 24)) as usize % STRIPES
 }
 
 fn stripe(handle: u64) -> &'static std::sync::atomic::AtomicU64 {
-    &STRIPE[stripe_index(handle, record_park())].0
+    &STRIPE[stripe_index(handle, record_park(), together())].0
+}
+
+fn written_together(dst: u64, step: u64, count: u64, back: bool, together: u32, mut write: impl FnMut(u64, u64)) {
+    let span = 32 << together;
+    let mut left = count;
+    while left != 0 {
+        let next = if back { left - 1 } else { count - left };
+        let within = (dst + next * step) % span;
+        let more = if back { within } else { span - 1 - within } / step;
+        let n = left.min(more + 1);
+        write(if back { next + 1 - n } else { next }, n);
+        left -= n;
+    }
 }
 
 pub(crate) struct Writing(&'static std::sync::atomic::AtomicU64);
@@ -1515,7 +1543,7 @@ fn write_in(stripe: &'static std::sync::atomic::AtomicU64) -> Writing {
 
 pub(crate) fn read_record<const N: usize>(handle: u64) -> [u32; N] {
     let park = record_park();
-    read_in(&STRIPE[stripe_index(handle, park)].0, park, || {
+    read_in(&STRIPE[stripe_index(handle, park, together())].0, park, || {
         read_words::<N>(handle)
     })
 }
@@ -1524,14 +1552,14 @@ pub(crate) fn read_records_batch<T>(entries: &[T], out: &mut [[u64; 4]], handle_
     use std::sync::atomic::{Ordering, fence};
     const CHUNK: usize = 32;
     debug_assert_eq!(entries.len(), out.len());
-    let park = record_park();
+    let (park, together) = (record_park(), together());
     let readable = |handle: u64| handle != 0 && handle <= u64::MAX - 31;
     let mut pending = [(0u64, &STRIPE[0].0, 0u64); CHUNK];
     for (entries, out) in entries.chunks(CHUNK).zip(out.chunks_mut(CHUNK)) {
         let batch = &mut pending[..entries.len()];
         for (slot, entry) in batch.iter_mut().zip(entries) {
             let handle = handle_of(entry);
-            let counter = &STRIPE[stripe_index(handle, park)].0;
+            let counter = &STRIPE[stripe_index(handle, park, together)].0;
             *slot = (handle, counter, counter.load(Ordering::Acquire));
         }
         for (&(handle, _, before), words) in batch.iter().zip(out.iter_mut()) {
@@ -1930,13 +1958,13 @@ pub(crate) extern "system" fn copy_simple(_: This, count: u32, dst: u64, src: u6
     let _zone = coroq_telemetry::zone_fine!("views: the title copies views");
     let step = u64::from(increment(kind).unwrap_or(0));
     let len = u64::from(count) * step;
-    if dst != 0 && src != 0 {
+    if dst != 0 && src != 0 && step != 0 {
         let back = dst > src && dst < src + len;
-        for k in 0..u64::from(count) {
-            let at = (if back { u64::from(count) - 1 - k } else { k }) * step;
+        written_together(dst, step, u64::from(count), back, together(), |first, n| {
+            let at = first * step;
             let _writing = writing(dst + at);
-            unsafe { std::ptr::copy((src + at) as *const u8, (dst + at) as *mut u8, step as usize) };
-        }
+            unsafe { std::ptr::copy((src + at) as *const u8, (dst + at) as *mut u8, (n * step) as usize) };
+        });
         for i in 0..u64::from(count) {
             mirror(dst + i * step, host::By::Write);
         }
@@ -2082,6 +2110,95 @@ fn a_reader_that_waits_yields_once_or_four_times_before_it_sleeps() {
     let yields = |again: bool| (1..READ_SLEEP_AT).filter(|&tries| yields_at(tries, || again)).collect::<Vec<_>>();
     assert_eq!(yields(false), [READ_YIELD_AT]);
     assert_eq!(yields(true), [64, 80, 96, 112]);
+}
+
+#[cfg(test)]
+mod stripe_tests {
+    use super::*;
+
+    #[test]
+    fn eight_slots_in_a_row_share_a_counter_and_no_more() {
+        const BASE: u64 = 0x1234_0000;
+        let same = |a: u64, b: u64, together: u32| stripe_index(a, true, together) == stripe_index(b, true, together);
+        for i in 1..8 {
+            assert!(same(BASE, BASE + i * 32, TOGETHER));
+            assert!(!same(BASE, BASE + i * 32, 0));
+        }
+        for step in [256, 2048, 4096, 1 << 17, 1 << 20] {
+            assert!(!same(BASE, BASE + step, TOGETHER) && !same(BASE, BASE + step, 0));
+        }
+    }
+
+    #[test]
+    fn a_copy_is_cut_where_the_counter_changes_and_keeps_its_direction() {
+        for (step, together) in [(32, TOGETHER), (16, TOGETHER), (128, TOGETHER), (32, 0), (128, 0)] {
+            for back in [false, true] {
+                for offset in 0..16 {
+                    let dst = 0x1234_0007 + offset * step;
+                    let counter = |slot: u64| stripe_index(dst + slot * step, true, together);
+                    for count in 0..=33 {
+                        let mut slots = Vec::new();
+                        let mut runs = Vec::new();
+                        written_together(dst, step, count, back, together, |first, n| {
+                            assert!((first..first + n).all(|slot| counter(slot) == counter(first)));
+                            runs.push(counter(first));
+                            let run = first..first + n;
+                            if back { slots.extend(run.rev()) } else { slots.extend(run) }
+                        });
+                        let every: Vec<_> = if back { (0..count).rev().collect() } else { (0..count).collect() };
+                        assert_eq!(slots, every);
+                        assert!(runs.windows(2).all(|two| two[0] != two[1]), "two runs under one counter");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_copy_over_its_own_source_ends_as_one_move_of_the_whole() {
+        #[repr(align(256))]
+        struct Slots([u8; 48 * 32]);
+        for (kind, step) in [(VIEWS_KIND, 32), (SAMPLERS, 16)] {
+            for (from, to) in [(13, 14), (14, 13), (3, 14), (15, 15)] {
+                let mut data = Slots(std::array::from_fn(|i| (i ^ (i >> 8)) as u8));
+                let (src, dst, bytes) = (from * step + 7, to * step + 7, 21 * step);
+                let mut whole = data.0;
+                whole.copy_within(src..src + bytes, dst);
+                let base = data.0.as_mut_ptr() as u64;
+                copy_simple(std::ptr::null(), 21, base + dst as u64, base + src as u64, kind);
+                assert!(data.0 == whole, "{step}-byte slots from {from} to {to}");
+            }
+        }
+    }
+
+    #[test]
+    fn readers_never_see_half_a_copied_record() {
+        #[repr(align(256))]
+        struct Slots([[std::sync::atomic::AtomicU32; 8]; 24]);
+        let slots = Slots([const { [const { std::sync::atomic::AtomicU32::new(0) }; 8] }; 24]);
+        let sources: [[[u32; 8]; 12]; 2] = [[[0; 8]; 12], [[u32::MAX; 8]; 12]];
+        let base = slots.0.as_ptr() as u64;
+        let handles: [u64; 12] = std::array::from_fn(|i| base + (6 + i as u64) * 32);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    let whole = |words: &[u64; 4]| *words == [0; 4] || *words == [u64::MAX; 4];
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        let mut out = [[1; 4]; 12];
+                        read_records_batch(&handles, &mut out, |&handle| handle);
+                        assert!(out.iter().all(whole));
+                        let [low, high] = [0, 11].map(|i| read_record::<8>(handles[i]));
+                        assert!([low, high].iter().all(|words| words.iter().all(|&w| w == words[0])));
+                    }
+                });
+            }
+            for turn in 0..20_000 {
+                copy_simple(std::ptr::null(), 12, handles[0], sources[turn % 2].as_ptr() as u64, VIEWS_KIND);
+            }
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
 }
 
 #[cfg(test)]
