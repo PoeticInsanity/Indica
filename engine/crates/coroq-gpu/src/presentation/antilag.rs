@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#[cfg(test)]
+mod driver_tests;
 mod rules;
 
 use std::ffi::c_void;
