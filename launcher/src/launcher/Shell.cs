@@ -733,7 +733,7 @@ internal sealed partial class Shell : Window {
         var host = new Grid { IsHitTestVisible = false, ClipToBounds = true };
         if (Materials.Contrast) return host;
         Func<object,double> number = o => Convert.ToDouble(o,CultureInfo.InvariantCulture);
-        foreach (Dictionary<string,object> glow in (System.Collections.ArrayList)Tokens.Get(dark ? "gradient.sky.glows" : "gradient.skyLight.glows")) {
+        foreach (Dictionary<string,object> glow in (System.Collections.ArrayList)Tokens.Get(name + ".glows")) {
             var c = Tokens.Color((string)glow["color"]);
             var center = (System.Collections.ArrayList)glow["center"]; var radius = (System.Collections.ArrayList)glow["radius"];
             var at = new Point(number(center[0]),number(center[1]));
@@ -851,23 +851,24 @@ internal sealed partial class Shell : Window {
         RailSay(line);
         return item;
     }
-    string RailNote(GameEntry g,out string tone) {
+    string GameNote(GameEntry g,out string tone,bool under = false) {
         tone = "Teal";
         if (playing && playGame == g) return T(bench != null ? "playBench" : "playLive");
         var s = ShadersOf(g);
         tone = "Amber";
-        if (CopyIssue(g) != null || !s.Running && EngineProblemNow() != null) return T("railRepair");
+        if (CopyIssue(g) != null || !under && !s.Running && EngineProblemNow() != null) return T("railRepair");
         switch (s.Phase) {
             case ShaderPhase.Ready: case ShaderPhase.World: case ShaderPhase.Rest: case ShaderPhase.Unavailable: return null;
             case ShaderPhase.Preparing: tone = "Accent"; break;
             case ShaderPhase.Queued: tone = "Faint"; break;
             case ShaderPhase.Stalled: case ShaderPhase.Stopped: tone = "Danger"; break;
+            default: if (under) return null; break;
         }
         return ShaderWord(s);
     }
     void RailSay(RailLine line) {
-        string tone, note = RailNote(line.Game,out tone);
-        line.Row.Visibility = note == null ? Visibility.Collapsed : Visibility.Visible;
+        string tone, note = GameNote(line.Game,out tone,true);
+        line.Row.Visibility = note == null || page == "details" && current == line.Game ? Visibility.Collapsed : Visibility.Visible;
         line.Dot.Background = P(tone); line.Words.Text = note ?? "";
         AutomationProperties.SetName(line.Item,note == null ? line.Game.Title : line.Game.Title + ", " + note);
     }
@@ -965,7 +966,7 @@ internal sealed partial class Shell : Window {
         if (shortcut == "search") { if (page != "library") Go("library"); search.Focus(); search.SelectAll(); e.Handled = true; }
         else if (shortcut == "add" && !working) { Guard(AddGamesDialog); e.Handled = true; }
         else if (shortcut == "play" && !working && !(Keyboard.FocusedElement is Button && page == "library")) {
-            var g = page == "details" ? current : page == "library" ? Library.Recent(prefs.library) : null;
+            var g = page == "details" ? current : page == "library" && prefs.library.Count > 0 ? Featured : null;
             if (g != null) { Guard(delegate { PlayPressed(g); }); e.Handled = true; }
         }
         else if (shortcut == "section" && page == "settings") { NextSection((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); e.Handled = true; }

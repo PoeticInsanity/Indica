@@ -146,12 +146,13 @@
     <Setter Property="k:Kit.Role" Value="button"/>
     <Setter Property="k:Kit.IconBrush" Value="{DynamicResource Accent}"/>
     <Setter Property="k:Kit.Wash" Value="#14FFF6EB"/>
+    <Setter Property="k:Glass.Dark" Value="True"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Button}">
           <Grid x:Name="Root" SnapsToDevicePixels="True">
             <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
-            <k:Glass x:Name="Face" Kind="Clear" k:Glass.Dark="True" Veil="{TemplateBinding Background}" Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
+            <k:Glass x:Name="Face" Kind="Clear" k:Glass.Dark="{Binding Path=(k:Glass.Dark), RelativeSource={RelativeSource TemplatedParent}}" Veil="{TemplateBinding Background}" Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
             <k:Plate x:Name="Wash" Fill="{Binding Path=(k:Kit.Wash), RelativeSource={RelativeSource TemplatedParent}}" Opacity="0"
                      Role="{Binding Path=(k:Kit.Role), RelativeSource={RelativeSource TemplatedParent}}"/>
             <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
@@ -181,9 +182,10 @@
       </Setter.Value>
     </Setter>
   </Style>
-  <Style x:Key="BenchStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource GlassStyle}">
-    <Setter Property="k:Kit.IconBrush" Value="{{color.dark.teal}}"/>
-    <Setter Property="k:Kit.Wash" Value="{{color.dark.tealSoft}}"/>
+  <Style x:Key="GlassPaper" TargetType="{x:Type Button}" BasedOn="{StaticResource GlassStyle}">
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="k:Glass.Dark" Value="False"/>
+    <Setter Property="k:Kit.Wash" Value="#1F1B1511"/>
   </Style>
   <Style x:Key="DangerStyle" TargetType="{x:Type Button}" BasedOn="{StaticResource Button}">
     <Setter Property="Foreground" Value="{DynamicResource Danger}"/>

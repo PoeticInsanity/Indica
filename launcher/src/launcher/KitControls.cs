@@ -417,10 +417,10 @@ internal sealed partial class Shell {
         internal void Clear() { Rows.Clear(); rows.Children.Clear(); }
     }
 
-    Button MoreButton(double size,string style = "IconStyle",string ink = "Muted") {
+    Button MoreButton(double size) {
         var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        for (int i = 0; i < 3; i++) { var dot = Theme.Dot(P(ink),3); dot.Margin = new Thickness(i == 0 ? 0 : 3,0,0,0); dots.Children.Add(dot); }
-        var more = new Button { Style = S(style), Content = dots, MinHeight = size, MinWidth = size, Padding = new Thickness(0), ToolTip = T("more") };
+        for (int i = 0; i < 3; i++) { var dot = Theme.Dot(P("Muted"),3); dot.Margin = new Thickness(i == 0 ? 0 : 3,0,0,0); dots.Children.Add(dot); }
+        var more = new Button { Style = S("IconStyle"), Content = dots, MinHeight = size, MinWidth = size, Padding = new Thickness(0), ToolTip = T("more") };
         AutomationProperties.SetName(more,T("more"));
         return more;
     }

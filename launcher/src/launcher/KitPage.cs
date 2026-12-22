@@ -64,24 +64,28 @@ internal sealed class PaneRow : Panel {
 
 internal sealed class EndRow : Panel {
     internal double Gap = 24;
-    internal EndRow(UIElement main,UIElement end) { ClipToBounds = true; Children.Add(main); if (end != null) Children.Add(end); }
+    readonly UIElement main, end, keep;
+    internal EndRow(UIElement first,UIElement last,UIElement always = null) {
+        main = first; end = last; keep = always;
+        foreach (var part in new[]{ main, end, keep }) if (part != null) Children.Add(part);
+    }
+    double Kept { get { return keep == null ? 0 : keep.DesiredSize.Width; } }
     protected override Size MeasureOverride(Size available) {
-        double high = 0, wide = 0;
-        for (int i = InternalChildren.Count - 1; i >= 0; i--) {
-            var child = InternalChildren[i];
-            child.Measure(new Size(i == 1 ? Double.PositiveInfinity : available.Width,available.Height));
-            high = Math.Max(high,child.DesiredSize.Height); wide += child.DesiredSize.Width + (i == 1 ? Gap : 0);
-        }
-        return new Size(Double.IsInfinity(available.Width) ? wide : available.Width,high);
+        var free = new Size(Double.PositiveInfinity,available.Height);
+        if (keep != null) keep.Measure(free);
+        if (end != null) end.Measure(free);
+        main.Measure(new Size(Math.Max(0,available.Width - Kept),available.Height));
+        double wide = main.DesiredSize.Width + Kept + (end == null ? 0 : Gap + end.DesiredSize.Width);
+        return new Size(Double.IsInfinity(available.Width) ? wide : available.Width,InternalChildren.Cast<UIElement>().Max(e => e.DesiredSize.Height));
     }
     protected override Size ArrangeOverride(Size final) {
-        var main = InternalChildren[0];
-        main.Arrange(new Rect(0,0,Math.Min(final.Width,main.DesiredSize.Width),final.Height));
-        if (InternalChildren.Count > 1) {
-            var end = InternalChildren[1];
-            bool fits = main.DesiredSize.Width + Gap + end.DesiredSize.Width <= final.Width + 0.5;
-            end.Arrange(new Rect(fits ? final.Width - end.DesiredSize.Width : final.Width + 8,0,end.DesiredSize.Width,final.Height));
-        }
+        double right = Math.Max(0,final.Width - Kept), near = keep == null ? 0 : Gap / 2;
+        main.Arrange(new Rect(0,0,Math.Min(right,main.DesiredSize.Width),final.Height));
+        if (keep != null) keep.Arrange(new Rect(right,0,Kept,final.Height));
+        if (end == null) return final;
+        bool fits = main.DesiredSize.Width + Gap + end.DesiredSize.Width + near <= right + 0.5;
+        if (end.Visibility != Visibility.Collapsed) end.Visibility = fits ? Visibility.Visible : Visibility.Hidden;
+        end.Arrange(new Rect(Math.Max(0,right - near - end.DesiredSize.Width),0,end.DesiredSize.Width,final.Height));
         return final;
     }
 }
@@ -139,41 +143,6 @@ internal sealed class SideRow : Panel {
         var foot = end.DesiredSize;
         if (under) { main.Arrange(new Rect(0,0,final.Width,main.DesiredSize.Height)); end.Arrange(new Rect(0,main.DesiredSize.Height + Below,Math.Min(final.Width,foot.Width),foot.Height)); }
         else { main.Arrange(new Rect(0,0,Math.Max(0,final.Width - Gap - foot.Width),final.Height)); end.Arrange(new Rect(Math.Max(0,final.Width - foot.Width),0,foot.Width,final.Height)); }
-        return final;
-    }
-}
-
-internal sealed class HeadRow : Panel {
-    const double Close = 0.8, Least = 0.55, Gap = 24, Under = 14, Above = 7;
-    readonly FrameworkElement name;
-    readonly UIElement line, end;
-    double scale = 1;
-    bool stacked;
-    internal HeadRow(FrameworkElement title,UIElement status,UIElement actions) {
-        name = title; line = status; end = actions;
-        foreach (var part in new[]{ title, status, actions }) if (part != null) Children.Add(part);
-    }
-    protected override Size MeasureOverride(Size available) {
-        var free = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
-        name.Measure(free); end.Measure(free);
-        double wide = name.DesiredSize.Width, room = Math.Max(0,available.Width - Gap - end.DesiredSize.Width);
-        stacked = line != null && wide * Close > room;
-        double own = stacked ? available.Width : room;
-        scale = line == null || wide <= own || wide <= 0 ? 1 : Math.Max(Least,own / wide);
-        name.Measure(new Size(own / scale,Double.PositiveInfinity));
-        double names = name.DesiredSize.Height * scale, foot = 0;
-        if (line != null) { line.Measure(new Size(room,Double.PositiveInfinity)); foot = line.DesiredSize.Height; }
-        double high = stacked ? names + Under + Math.Max(foot,end.DesiredSize.Height) : Math.Max(names + (foot > 0 ? Above + foot : 0),end.DesiredSize.Height);
-        return new Size(Double.IsInfinity(available.Width) ? wide + Gap + end.DesiredSize.Width : available.Width,high);
-    }
-    protected override Size ArrangeOverride(Size final) {
-        double names = name.DesiredSize.Height * scale, foot = line == null ? 0 : line.DesiredSize.Height, high = end.DesiredSize.Height;
-        double room = Math.Max(0,final.Width - Gap - end.DesiredSize.Width), top = 0;
-        if (!stacked) top = line == null ? (final.Height - names) / 2 : final.Height - names - Above - foot;
-        name.RenderTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale,scale);
-        name.Arrange(new Rect(0,top,(stacked ? final.Width : room) / scale,name.DesiredSize.Height));
-        if (line != null) line.Arrange(new Rect(0,stacked ? final.Height - (high + foot) / 2 : final.Height - foot,room,foot));
-        end.Arrange(new Rect(final.Width - end.DesiredSize.Width,line == null ? (final.Height - high) / 2 : final.Height - high,end.DesiredSize.Width,high));
         return final;
     }
 }
@@ -243,7 +212,7 @@ internal sealed partial class Shell {
         return page;
     }
 
-    FrameworkElement Tabs(string name,string[] labels,int selected,Action<int> changed,UIElement end = null) {
+    FrameworkElement Tabs(string name,string[] labels,int selected,Action<int> changed,UIElement end = null,UIElement keep = null) {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         string group = "tab" + Guid.NewGuid().ToString("N");
         for (int i = 0; i < labels.Length; i++) {
@@ -254,7 +223,7 @@ internal sealed partial class Shell {
             row.Children.Add(tab);
         }
         KeyboardNavigation.SetDirectionalNavigation(row,KeyboardNavigationMode.Cycle);
-        var strip = new Border { BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(0,0,0,1), Child = new ContentColumn { Child = new EndRow(row,end) } };
+        var strip = new Border { BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(0,0,0,1), Child = new ContentColumn { Child = new EndRow(row,end,keep) } };
         AutomationProperties.SetName(strip,name);
         return strip;
     }

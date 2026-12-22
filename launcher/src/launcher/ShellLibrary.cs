@@ -95,16 +95,13 @@ internal sealed partial class Shell {
         open.MouseLeave += delegate { Motion.To(zoom,ScaleTransform.ScaleXProperty,1,500); Motion.To(zoom,ScaleTransform.ScaleYProperty,1,500); };
         host.Children.Add(open);
         host.Children.Add(new Border { CornerRadius = Theme.Round("hero"), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
-        var line = Words("",14,20,P("OnArtSoft")); line.IsHitTestVisible = false;
-        Action say = delegate {
-            var s = ShadersOf(g);
-            string tone, note = RailNote(g,out tone);
-            line.Text = note != null && !s.EssentialReady || note != null && playing && playGame == g ? note : SaveLine(FactsOf(g)) ?? (g.lastPlayed > 0 ? T("featurePlayed",Moment(g.LastPlayed.Value)) : T("notPlayed"));
-        };
+        var line = Words("",14,20,P("OnArtSoft"),400,true); line.IsHitTestVisible = false;
+        Action say = delegate { line.Text = SaveLine(FactsOf(g)) ?? (g.lastPlayed > 0 ? T("featurePlayed",Moment(g.LastPlayed.Value)) : T("notPlayed")); };
         say(); pageSays.Add(say);
         var title = Headline(g.Title,36,40,P("OnArt")); title.IsHitTestVisible = false;
-        var play = PlayButton(g,true);
-        host.Children.Add(new HeadRow(title,line,play) { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(32,0,32,28) });
+        var head = PlayHead(g,title,line,true);
+        head.VerticalAlignment = VerticalAlignment.Bottom; head.Margin = new Thickness(32,0,32,28);
+        host.Children.Add(head);
         return host;
     }
     FrameworkElement AddRow() {
@@ -146,7 +143,7 @@ internal sealed partial class Shell {
         var button = TileButton(g.Title,CoverHost(g,"tile"),g.Title,line,delegate { Go("details",g); },out edge);
         button.Tag = g;
         Action say = delegate {
-            string tone, note = RailNote(g,out tone);
+            string tone, note = GameNote(g,out tone);
             line.Text = note ?? (g.playSeconds > 0 ? Played(g.playSeconds) : T("notPlayed"));
             AutomationProperties.SetName(button,g.Title + ", " + line.Text);
         };

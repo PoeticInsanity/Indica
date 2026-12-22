@@ -22,7 +22,7 @@ internal sealed partial class Shell {
         var head = GameHead(g,detailsTab != "overview");
         DockPanel.SetDock(head,Dock.Top); page.Children.Add(head);
         detailsSwitch = Tabs(T("gameView"),new[]{T("gameOverview"),T("gameSettings"),T("gameTabPerformance"),T("gameTabSaves"),T("gameTabMods")},
-            Array.IndexOf(GameTabs,detailsTab),i => OpenTab(g,GameTabs[i]),detailsTab == "settings" ? SameInGame() : null);
+            Array.IndexOf(GameTabs,detailsTab),i => OpenTab(g,GameTabs[i]),detailsTab == "settings" ? SameInGame() : null,GameMenuButton(g));
         DockPanel.SetDock(detailsSwitch,Dock.Top); page.Children.Add(detailsSwitch);
         switch (detailsTab) {
             case "settings": tabBody = SettingsTab(g); break;
@@ -47,7 +47,9 @@ internal sealed partial class Shell {
         AutomationProperties.SetName(row,line);
         return row;
     }
+    const double CoverFrom = 750, HeroSmall = 300;
     double HeroHeight { get { return Math.Round(Math.Max(264,Math.Min(620,view.Height * 0.49))); } }
+    double ColumnWidth { get { return Math.Min(ContentColumn.Widest,Math.Max(0,view.Width - RailWidth - 2 * ContentColumn.Side)); } }
     FrameworkElement CoverBox(GameEntry g,double width,double height,string role,bool lifted) {
         var box = new Grid { Width = width, Height = height, VerticalAlignment = VerticalAlignment.Bottom };
         if (lifted) box.Children.Add(new Border { CornerRadius = Theme.Round(role), Background = P("Surface"), Effect = pal.Shadow(34,14,0.7), IsHitTestVisible = false });
@@ -60,25 +62,26 @@ internal sealed partial class Shell {
         var host = new Grid { Height = height };
         var picture = PagePicture(g,height);
         host.Children.Add(picture);
-        if (!compact) pageFit = delegate { host.Height = picture.Height = HeroHeight; };
         var row = new DockPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0,0,0,compact ? 12 : 22) };
-        bool small = !compact && height < 300;
+        bool small = !compact && height < HeroSmall;
         var cover = CoverBox(g,compact ? 45 : small ? 90 : 120,compact ? 60 : small ? 120 : 160,compact ? "thumb" : "control",!compact);
         cover.Margin = new Thickness(0,0,compact ? 16 : 24,0);
         DockPanel.SetDock(cover,Dock.Left); row.Children.Add(cover);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var play = PlayButton(g,!compact);
-        if (!compact) { var menu = GameMenuButton(g,play.Height); menu.Margin = new Thickness(0,0,10,0); actions.Children.Add(menu); }
-        actions.Children.Add(play);
+        if (!compact) {
+            pageFit = delegate { host.Height = picture.Height = HeroHeight; cover.Visibility = ColumnWidth < CoverFrom ? Visibility.Collapsed : Visibility.Visible; };
+            pageFit();
+        }
         var title = Headline(g.Title,compact ? 22 : small ? 34 : 42,compact ? 26 : small ? 38 : 46,P("Ink"));
         title.ToolTip = demo ? Demo.Folder(g.Title) : Path.GetDirectoryName(g.path);
-        row.Children.Add(new HeadRow(title,compact ? null : GameStatus(g),actions) { VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom });
+        var head = PlayHead(g,title,compact ? null : GameStatus(g),!compact);
+        head.VerticalAlignment = compact ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        row.Children.Add(head);
         host.Children.Add(new ContentColumn { Child = row });
         return host;
     }
-    Button GameMenuButton(GameEntry g,double size) {
-        var b = MoreButton(size,"GlassStyle","OnArt");
-        b.ToolTip = T("menuGame"); AutomationProperties.SetName(b,T("menuGame"));
+    Button GameMenuButton(GameEntry g) {
+        var b = MoreButton(Tokens.Number("control.small"));
+        b.Margin = new Thickness(0,0,-9,0); b.VerticalAlignment = VerticalAlignment.Center; b.ToolTip = T("menuGame"); AutomationProperties.SetName(b,T("menuGame"));
         b.Click += delegate { Guard(delegate { OpenGameMenu(g,b); }); };
         tourTargets["menu"] = b;
         return b;
