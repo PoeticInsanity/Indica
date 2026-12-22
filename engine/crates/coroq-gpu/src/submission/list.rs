@@ -96,7 +96,7 @@ struct List {
     newer: [u32; 256],
     uploads: std::sync::Mutex<Vec<Vec<u8>>>,
     host: Option<Box<crate::host::HostList>>,
-    state: std::sync::Mutex<crate::submission::draw::State>,
+    state: std::sync::Mutex<Box<crate::submission::draw::State>>,
     earlier: Vec<Part>,
     gate: Vec<ValueWait>,
     taken: std::sync::atomic::AtomicBool,
@@ -208,7 +208,7 @@ pub(crate) fn with_recording<R>(
 pub(crate) struct Detached {
     host: Box<crate::host::HostList>,
     _uploads: Vec<Vec<u8>>,
-    _state: Option<crate::submission::draw::State>,
+    _state: Option<Box<crate::submission::draw::State>>,
 }
 
 impl Detached {
@@ -266,6 +266,16 @@ pub(crate) fn idle_indirect_bytes() -> u64 {
 }
 
 #[cfg(test)]
+mod detached_tests {
+    use super::*;
+
+    #[test]
+    fn a_submission_takes_a_list_and_its_draw_state_by_their_pointers() {
+        assert!(size_of::<Detached>() <= 64);
+    }
+}
+
+#[cfg(test)]
 mod idle_indirect_tests {
     use super::*;
 
@@ -318,9 +328,9 @@ fn idle_for_return(
     (idle.lock().unwrap_or_else(|e| e.into_inner()), 0)
 }
 
-static SPARE_STATES: std::sync::Mutex<Vec<crate::submission::draw::State>> = std::sync::Mutex::new(Vec::new());
+static SPARE_STATES: std::sync::Mutex<Vec<Box<crate::submission::draw::State>>> = std::sync::Mutex::new(Vec::new());
 
-fn spare_state() -> crate::submission::draw::State {
+fn spare_state() -> Box<crate::submission::draw::State> {
     SPARE_STATES.lock().unwrap_or_else(|e| e.into_inner()).pop().unwrap_or_default()
 }
 
@@ -865,7 +875,7 @@ fn new_list(
             let mut state = crate::submission::draw::State::default();
             state.begin_effects();
             state.set_pipeline(pipeline);
-            std::sync::Mutex::new(state)
+            std::sync::Mutex::new(Box::new(state))
         },
         earlier: Vec::new(),
         gate: Vec::new(),
