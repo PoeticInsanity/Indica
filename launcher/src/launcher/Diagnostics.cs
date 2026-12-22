@@ -84,12 +84,13 @@ internal static class Diagnostics {
     internal const int TailMost = 4 * 1024 * 1024;
     internal static readonly Encoding Utf8 = new UTF8Encoding(false,true);
 
-    internal static void RecordLaunch(string home,Preferences prefs,ProcessStartInfo command) {
-        var text = new StringBuilder("Session started | profile=" + (prefs.customProfile ? "Custom" : "Automatic"));
-        foreach (var rule in ProfileRule.Rules) {
-            var raw = command.EnvironmentVariables[rule.Key];
+    static readonly string[] Development = {"COROQ_CARD_BUFFERS_MB","COROQ_WIDE_THREADS","COROQ_WAVE64_PAIRED"};
+    internal static void RecordLaunch(string home,ProcessStartInfo command) {
+        var text = new StringBuilder("Session started");
+        foreach (string key in Development) {
+            var raw = command.EnvironmentVariables[key];
             int value;
-            if (raw != null) text.Append("\n" + rule.Key + "=" + (Int32.TryParse(raw,out value) ?
+            if (raw != null) text.Append("\n" + key + "=" + (Int32.TryParse(raw,out value) ?
                 value.ToString(CultureInfo.InvariantCulture) : "[private]"));
         }
         LauncherLog(home,text.ToString());

@@ -644,19 +644,18 @@ internal static class Checks {
         var gpu = machine.Preferred;
         var today = new DateTime(2026,11,28);
         long? free = 200L << 30;
-        Func<int?[]> values = () => ProfileRule.Rules.Select(r => r.Value(machine,prefs)).ToArray();
         const string enginePath = @"C:\Program Files\Coroq\native\coroq-engine.exe";
         Func<List<HardwareCheck>> checks = () => Requirements.Checks(machine,locale,today,free,@"D:\cache",n => n.ToString(),enginePath);
         Func<string,CheckState> state = key => checks().Single(c => c.Key == key).State;
         Func<string,string> advice = key => checks().Single(c => c.Key == key).Advice;
-        Check(!prefs.customProfile && gpu.VendorName == "NVIDIA" && Requirements.Verdict(checks()) == CheckState.Ok);
+        Check(gpu.VendorName == "NVIDIA" && Requirements.Verdict(checks()) == CheckState.Ok);
         Check(checks().Select(c => c.Key).SequenceEqual(new[]{"gpu","driver","vram","rebar","dxr","windows","ram","cpu","disk"}));
         Check(Requirements.DriverVersion(gpu) == "621.14" && checks().Single(c => c.Key == "driver").Value.StartsWith("621.14"));
-        Check(values().SequenceEqual(new int?[]{1024,8,0}) && Requirements.Tier(machine) == "high");
+        Check(Requirements.Tier(machine) == "high");
 
         gpu.name = "GeForce RTX 3060"; gpu.vram = 12L << 30;
         machine.physical = 8; machine.logical = 16; machine.ram = (16L << 30) - (128L << 20);
-        Check(Requirements.Verdict(checks()) == CheckState.Ok && values().SequenceEqual(new int?[]{512,4,0}) && Requirements.Tier(machine) == "medium");
+        Check(Requirements.Verdict(checks()) == CheckState.Ok && Requirements.Tier(machine) == "medium");
         gpu.vram = 0; Check(Requirements.Tier(machine) == null); gpu.vram = 12L << 30;
 
         gpu.driver_date = "2025-12-01"; Check(state("driver") == CheckState.Ok);
@@ -679,36 +678,27 @@ internal static class Checks {
 
         gpu.name = "Radeon RX 7900 XTX"; gpu.vendor = 0x1002; gpu.vram = 24L << 30;
         gpu.wave_min = 32; gpu.wave_max = 64; machine.ram = 32L << 30;
-        prefs.customProfile = true; prefs.profileValues["COROQ_WAVE64_PAIRED"] = 1;
-        Check(gpu.VendorName == "AMD" && values().SequenceEqual(new int?[]{1024,4,null}));
+        Check(gpu.VendorName == "AMD");
 
         gpu.name = "Arc A770"; gpu.vendor = 0x8086; gpu.vram = 16L << 30;
         gpu.wave_min = 8; gpu.wave_max = 32;
-        Check(gpu.VendorName == "Intel" && values().SequenceEqual(new int?[]{1024,4,1}));
-        prefs.profileValues["COROQ_WIDE_THREADS"] = 2;
-        prefs.profileValues["COROQ_CARD_BUFFERS_MB"] = -4;
-        prefs.profileValues["COROQ_UNRECOGNIZED_TEST_KEY"] = 1;
-        prefs.Write(home); prefs = Preferences.Load(home);
+        Check(gpu.VendorName == "Intel");
         var child = new System.Diagnostics.ProcessStartInfo();
         child.EnvironmentVariables.Clear();
         child.EnvironmentVariables["COROQ_CARD_BUFFERS_MB"] = "700";
         Product.Configure(child,new Installation { Root = home },prefs,locale,false,machine);
-        Check(prefs.customProfile && prefs.profileValues["COROQ_WIDE_THREADS"] == 2 && !ProfileRule.Enabled);
         Check(child.EnvironmentVariables["COROQ_CARD_BUFFERS_MB"] == "700");
         Check(!child.EnvironmentVariables.ContainsKey("COROQ_WIDE_THREADS") && !child.EnvironmentVariables.ContainsKey("COROQ_WAVE64_PAIRED"));
         machine.Cpu = "Sample CPU"; machine.Build = "26100"; machine.Save(home);
         var cached = Hardware.Cached(home);
         Check(cached.Cpu == "Sample CPU" && cached.Build == "26100" && cached.Preferred.name == gpu.name && cached.gpus.Length == machine.gpus.Length);
         File.WriteAllText(Path.Combine(home,"hardware.json"),"{ damaged"); Check(Hardware.Cached(home) == null);
-        Check(!child.EnvironmentVariables.ContainsKey("COROQ_UNRECOGNIZED_TEST_KEY"));
-        prefs.customProfile = false;
-        Check(values()[1] == 4 && values()[2] == 0);
         var integrated = new Gpu { name = "Integrated GPU", fl12 = true, uma = true,
             sm66 = true, mesh = false, bindless = true, root11 = true };
         machine.gpus = new[]{integrated}; machine.ram = 8L << 30;
         Check(state("gpu") == CheckState.Fail && advice("gpu").StartsWith(locale.T("missingHardware",locale.T("meshShaders"))));
         Check(advice("ram") == locale.T("lowRam") && state("vram") == CheckState.Warn && !checks().Any(c => c.Key == "rebar"));
-        Check(values().All(v => v == null) && Requirements.Tier(machine) == null);
+        Check(Requirements.Tier(machine) == null);
         machine.gpus = new[]{integrated,gpu};
         Check(state("gpu") == CheckState.Warn && advice("gpu") == locale.T("gpuFallback"));
         var laptop = Hardware.Sample();
@@ -757,22 +747,13 @@ internal static class Checks {
         Check(GpuPreference.Parse("SpecificAdapter=;") == null && GpuPreference.Parse("") == null && GpuPreference.Parse(null) == null);
         Check(GpuPreference.Parse(" gpupreference = 1 ; SPECIFICADAPTER = abc ;").Adapter == "abc" && !GpuPreference.Parse("GpuPreference=1;").Chosen);
         Check(GpuPreference.Normal("\"C:/Program Files/Coroq/native/Coroq-Engine.exe\" ") == enginePath.ToLowerInvariant());
-        Check(values().SequenceEqual(new int?[]{256,4,0}));
         machine.gpus = new[]{gpu}; gpu.vram = 6L << 30;
-        Check(values().SequenceEqual(new int?[]{256,4,0}) && checks().All(c => c.Copy == null));
+        Check(checks().All(c => c.Copy == null));
         gpu.sm66 = null;
         Check(state("gpu") == CheckState.Unknown && advice("gpu") == locale.T("unverifiedHardware","Shader Model 6.6"));
         machine.gpus = new Gpu[0]; Check(state("gpu") == CheckState.Fail && checks().Count == 5);
         Check(Requirements.Checks(null,locale,today,free,"",n => "",null).Count == 0);
         machine.gpus = new[]{gpu};
-        gpu.sm66 = true;
-        foreach (bool custom in new[]{false,true}) {
-            prefs.customProfile = custom;
-            Check(values().All(v => v.HasValue));
-            child.EnvironmentVariables.Clear(); ProfileRule.Apply(child,machine,prefs);
-            Check(child.EnvironmentVariables.Count == 0);
-        }
-        prefs.customProfile = false;
     }
     static void Png(string path,int size) {
         var pixels = new byte[size * size * 4];
@@ -816,13 +797,9 @@ internal static class Checks {
         Check(Coroq.Library.View(p.library,"recent","elan",culture).Single() == first && Coroq.Library.View(p.library,"recent","vital ÉL",culture).Count == 1);
         Check(Coroq.Library.View(p.library,"recent","zzz",culture).Count == 0 && Coroq.Library.Recent(p.library) == first);
 
-        first.console = "series-s"; first.monitor = true; first.preload = false; first.profile = "custom";
-        first.profileValues["COROQ_WIDE_THREADS"] = 3; p.profileValues["COROQ_CARD_BUFFERS_MB"] = 64;
+        first.console = "series-s"; first.preload = false;
         var effective = p.For(first);
-        Check(effective.customProfile && effective.monitor && !effective.preload && effective.library.Count == 0);
-        Check(effective.profileValues["COROQ_WIDE_THREADS"] == 3 && effective.profileValues["COROQ_CARD_BUFFERS_MB"] == 64 && !p.profileValues.ContainsKey("COROQ_WIDE_THREADS"));
-        first.profile = "automatic"; p.customProfile = true; Check(!p.For(first).customProfile);
-        first.profile = "default"; Check(p.For(first).customProfile);
+        Check(!effective.preload && p.preload && effective.library.Count == 0 && p.library.Count == 2);
         var install2 = new Installation { Image = exe, Root = install };
         Check(Product.Arguments(install2,"series-s") == "play --console series-s -- \"" + exe + "\"");
         Check(Product.Arguments(install2,null) == "play --console series-x -- \"" + exe + "\"");
@@ -836,8 +813,8 @@ internal static class Checks {
         Check(loaded.library.Count == 2 && loaded.library[0].console == "series-s" && loaded.library[0].title == "Élan Vital" && loaded.theme == "light" && !loaded.sessionLog);
         string file = Path.Combine(home,"settings");
         string saved = File.ReadAllText(file);
-        loaded.library[0].prepared = 120; loaded.library[0].shaderBuild = "abc"; loaded.warmRate = 3.5; loaded.Write(home);
-        Check(Preferences.Load(home).library[0].prepared == 120 && Preferences.Load(home).library[0].shaderBuild == "abc" && Preferences.Load(home).warmRate == 3.5);
+        loaded.library[0].prepared = 120; loaded.library[0].shaderBuild = "abc"; loaded.prepRate = 3.5; loaded.Write(home);
+        Check(Preferences.Load(home).library[0].prepared == 120 && Preferences.Load(home).library[0].shaderBuild == "abc" && Preferences.Load(home).prepRate == 3.5);
         File.WriteAllText(file,saved.Replace("\"series-s\"","\"other\"")); Reject(() => Preferences.Load(home));
         File.WriteAllText(file,saved.Replace("\"light\"","\"neon\"")); Reject(() => Preferences.Load(home));
         File.WriteAllText(file,saved);
@@ -3197,7 +3174,6 @@ internal static class Checks {
         File.WriteAllText(Path.Combine(folder,"title.exe"),"a stand-in, not a title");
         var game = Installation.Select(folder);
         var p = new Preferences { cache = Path.Combine(root,"cache"), data = Path.Combine(root,"data") };
-        p.monitor = false;
         var locale = new Locale("en");
         var graphics = GraphicsSettings.Ensure(home,"en");
         var start = Product.Command(game,p,locale,true,null,"series-s");
@@ -4311,7 +4287,7 @@ internal static class Checks {
                 var info = new System.Diagnostics.ProcessStartInfo { UseShellExecute = false };
                 foreach (var gone in new[]{"COROQ_LAUNCHER_MONITOR","COROQ_STATS_SHM"}) info.EnvironmentVariables.Remove(gone);
                 var game = new Installation { Image = Path.Combine(root,"bin","sample.exe"), Root = root };
-                p.monitor = true; p.preload = false;
+                p.preload = false;
                 Product.Configure(info,game,p,new Locale("en"),true);
                 Check(info.EnvironmentVariables["COROQ_GAME_DIR"] == root && info.EnvironmentVariables["COROQ_CACHE_DIR"] == Path.Combine(p.cache,"series-x") &&
                     info.EnvironmentVariables["COROQ_DATA_DIR"] == p.data && info.EnvironmentVariables["COROQ_PIPELINE_PRECOMPILE"] == "0");
@@ -5149,6 +5125,9 @@ internal static class Checks {
                 break;
             case "readySource":
                 Shell.OneSourceChecks(root,home);
+                break;
+            case "oldSettings":
+                OldSettingsChecks.Run(root);
                 break;
             case "supportSummary":
                 Shell.SummaryChecks(root);

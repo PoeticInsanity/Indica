@@ -52,7 +52,7 @@ internal static class DiagnosticChecks {
         File.WriteAllText(Path.Combine(home,"session.log"),"frame 24");
         var launch = new System.Diagnostics.ProcessStartInfo();
         launch.EnvironmentVariables["COROQ_WIDE_THREADS"] = "7";
-        Diagnostics.RecordLaunch(home,p,launch);
+        Diagnostics.RecordLaunch(home,launch);
         string stopped = Shell.SessionFailure(new InvalidOperationException("worker\r\n  stopped"));
         Require(stopped == "Session: the launch stopped on an error: InvalidOperationException: worker stopped","a work stop in one line (" + stopped + ")");
         string refused = Shell.SessionFailure(new Problem("engineStartFailed","engine.exe","access denied"));

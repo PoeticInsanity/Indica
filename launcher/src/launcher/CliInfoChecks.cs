@@ -63,7 +63,7 @@ internal static class CliInfoChecks {
         File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");
         var prefs = new Preferences { onboarded = true, language = "en", agentOn = true };
         AgentPolicy.AvailableProbe = () => true;
-        var game = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Stand-in", console = "series-x", profile = "default", shaders = "ready", pipelines = 100, prepared = 100 };
+        var game = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Stand-in", console = "series-x", shaders = "ready", pipelines = 100, prepared = 100 };
         prefs.library.Add(game);
         prefs.Write(home);
         string titleHome = CliInfo.TitleHome(home,game); Directory.CreateDirectory(titleHome);

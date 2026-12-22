@@ -72,7 +72,6 @@ internal sealed partial class Shell : Window {
         if (!demo) Guard(FgAutoResetOnce);
         Guard(delegate { SettleStream(hardware); });
         string previous = prefs.lastVersion;
-        if (!demo) Guard(ResetDevelopmentProfiles);
         if (!demo && CliRun == null && previous != Product.Version) {
             prefs.lastVersion = Product.Version; Guard(Persist);
             if (previous != null && !KelvaroqImport.Imported) Loaded += delegate {
@@ -1098,7 +1097,7 @@ internal sealed partial class Shell : Window {
         if (GameFolder.Enabled) existing = TakeStale(game,existing);
         if (existing != null) return existing;
         if (prefs.library.Count >= Library.Limit) throw new Problem("libraryFull");
-        var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, monitor = prefs.monitor, preload = prefs.preload, console = prefs.console,
+        var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, preload = prefs.preload, console = prefs.console,
             fullWanted = CompleteChosen, goal = prefs.goal };
         try { entry.title = GamePackage.Read(game.Root).Title; } catch (Problem) {}
         prefs.library.Add(entry);
@@ -1268,7 +1267,7 @@ internal sealed partial class Shell : Window {
         sessionFolder = null;
         cliUnmarked = false;
         if (run == null && !ApplySession(command)) { cliUnmarked = true; return; }
-        if (Diagnostics.Enabled) Diagnostics.RecordLaunch(home,effective,command);
+        if (Diagnostics.Enabled) Diagnostics.RecordLaunch(home,command);
         if (Product.SpendCardDiagnostics(prefs)) {
             Persist();
             if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Detailed card diagnostics given to this game; back to off for the next one");
@@ -1279,7 +1278,7 @@ internal sealed partial class Shell : Window {
         DateTime started = DateTime.UtcNow;
         DateTime shown = relaunchGame == g && relaunchFrom.HasValue && relaunchAt.HasValue && started - relaunchAt.Value < SessionEnd.RelaunchWithin ? relaunchFrom.Value : started;
         relaunchFrom = null; relaunchAt = null; relaunchGame = null;
-        g.lastProfile = effective.customProfile ? "custom" : "automatic"; g.lastPlayed = started.Ticks;
+        g.lastPlayed = started.Ticks;
         prefs.executable = g.path; Persist();
         current = g;
         sessionConsole = launchConsole == "series-s" ? "series-s" : "series-x";
@@ -1450,19 +1449,6 @@ internal sealed partial class Shell : Window {
         if (g.shaders == "ready" && (state == "ready" || left <= g.waiting)) return;
         if (g.pipelines < result.Total) g.pipelines = result.Total;
         g.shaders = state; g.prepared = state == "ready" ? g.pipelines : Math.Max(0,g.pipelines - left);
-    }
-    void ResetDevelopmentProfiles() {
-        bool changed = prefs.customProfile || (prefs.profileValues != null && prefs.profileValues.Count > 0);
-        prefs.customProfile = false;
-        if (prefs.profileValues != null) prefs.profileValues.Clear();
-        foreach (var g in prefs.library) {
-            if (g.profile == "custom" || (g.profileValues != null && g.profileValues.Count > 0)) changed = true;
-            if (g.profile == "custom") g.profile = "default";
-            if (g.profileValues != null) g.profileValues.Clear();
-        }
-        if (!changed) return;
-        Persist();
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Engine profile Custom set back to Recommended: development variables (COROQ_CARD_BUFFERS_MB, COROQ_WIDE_THREADS, COROQ_WAVE64_PAIRED) are no longer passed to the engine");
     }
     DispatcherTimer sessionTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
     void ShowSession(GameEntry g,DateTime started) {

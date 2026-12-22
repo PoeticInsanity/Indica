@@ -264,38 +264,8 @@ internal sealed partial class Shell {
     string Capability(bool? value) { return T(!value.HasValue ? "unknown" : value.Value ? "featureYes" : "featureNo"); }
     void HardwareSection(Panel panel) {
         if (hardware == null) { Card(panel,T("detected"),null).Children.Add(Detecting()); return; }
-        var gpu = hardware.Preferred;
         HardwareSummary(panel,false);
         NvCard(panel);
-        if (!ProfileRule.Enabled) return;
-        var profile = Card(panel,T("hardwareProfile"),T("profileHint"));
-        Row(profile,T("profileMode"),prefs.customProfile ? T("customHint") : T("automaticHint"),
-            Segmented(T("hardwareProfile"),new[]{T("automatic"),T("custom")},prefs.customProfile ? 1 : 0,i => {
-                prefs.customProfile = i == 1; Persist(); var content = Section(); sectionHost.Child = content;
-            }));
-        if (gpu == null || !gpu.Compatible) { var d = Text(T("defaultsUsed"),14,P("Muted")); d.Margin = new Thickness(0,4,0,10); profile.Children.Add(d); }
-        var list = new StackPanel();
-        foreach (var rule in ProfileRule.Rules) {
-            var value = rule.Value(hardware,prefs);
-            string inherited = Environment.GetEnvironmentVariable(rule.Key);
-            if (!value.HasValue && inherited == null) continue;
-            UIElement control;
-            if (inherited != null) control = Text(T("environmentValue",inherited),14,P("Ink"));
-            else if (prefs.customProfile) {
-                var combo = new ComboBox { Width = 96, ItemsSource = rule.Choices, SelectedItem = value.Value };
-                AutomationProperties.SetName(combo,T(rule.Label));
-                combo.SelectionChanged += delegate { Guard(delegate {
-                    if (prefs.profileValues == null) prefs.profileValues = new Dictionary<string,int>();
-                    prefs.profileValues[rule.Key] = (int)combo.SelectedItem; Persist();
-                }); };
-                control = combo;
-            } else {
-                var v = Text(value.Value.ToString(locale.Culture),14,P("Ink")); v.FontFamily = Mono; control = v;
-            }
-            list.Children.Add(RuleLine(T(rule.Label),rule.Key,control));
-        }
-        if (list.Children.Count > 0)
-            profile.Children.Add(new Border { CornerRadius = Theme.Round("list"), Background = P("Field"), Padding = new Thickness(16,4,14,4), Child = list, Margin = new Thickness(0,2,0,10) });
     }
     FrameworkElement Chip(string glyph,string text) {
         var row = new StackPanel { Orientation = Orientation.Horizontal };

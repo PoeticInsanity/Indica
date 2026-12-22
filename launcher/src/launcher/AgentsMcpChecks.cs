@@ -80,7 +80,7 @@ internal static class AgentsMcpChecks {
     static GameEntry Library(string root,string home,Preferences prefs) {
         string title = Path.Combine(root,"title-mcp"); Directory.CreateDirectory(title);
         File.WriteAllText(Path.Combine(title,"title.exe"),"a stand-in, not a title");
-        var game = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Stand-in", console = "series-x", profile = "default", shaders = "ready", pipelines = 100, prepared = 100, fullChecked = true };
+        var game = new GameEntry { path = Path.Combine(title,"title.exe"), title = "Stand-in", console = "series-x", shaders = "ready", pipelines = 100, prepared = 100, fullChecked = true };
         prefs.library.Add(game);
         prefs.data = Path.Combine(root,"data"); prefs.cache = Path.Combine(root,"cache");
         Directory.CreateDirectory(prefs.data); Directory.CreateDirectory(prefs.cache);

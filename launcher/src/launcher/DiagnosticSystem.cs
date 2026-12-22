@@ -43,8 +43,7 @@ internal static class DiagnosticSystem {
         Product.ApplyCardDiagnostics(start,p,Product.CleanEngineEnvironment);
         var assembly = Assembly.GetExecutingAssembly();
         using (var reader = new StreamReader(assembly.GetManifestResourceStream("diagnostic-switches.txt"))) {
-            var keys = reader.ReadToEnd().Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)
-                .Concat(ProfileRule.Rules.Select(r => r.Key)).Distinct().OrderBy(k => k,StringComparer.Ordinal).ToArray();
+            var keys = reader.ReadToEnd().Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).OrderBy(k => k,StringComparer.Ordinal).ToArray();
             s.AppendLine("User environment:");
             foreach (var k in keys) if (inherited.Contains(k))
                 s.AppendLine(k + "=" + PublicValue(k,(string)inherited[k],privacy));
@@ -81,7 +80,6 @@ internal static class DiagnosticSystem {
         }
         foreach (var monitor in Screen.AllScreens)
             s.AppendLine("Monitor: " + monitor.Bounds.Width + "x" + monitor.Bounds.Height + (monitor.Primary ? " (primary)" : ""));
-        s.AppendLine("Hardware profile: " + (p.customProfile ? "Custom" : "Automatic") + " | enabled: " + ProfileRule.Enabled);
         EnvironmentReport(s,p,h,locale,dark,privacy);
         Space(s,"Cache",p.ActiveCache); Space(s,"Data",p.ActiveData);
         return s.ToString();

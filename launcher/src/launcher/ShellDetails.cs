@@ -182,35 +182,6 @@ internal sealed partial class Shell {
         }
         ChangedRow(card,g);
     }
-    void RuleRows(Panel card,GameEntry g) {
-        var effective = prefs.For(g);
-        var list = new StackPanel { Margin = new Thickness(0,0,0,8) };
-        foreach (var rule in ProfileRule.Rules) {
-            var value = rule.Value(hardware,effective);
-            string inherited = Environment.GetEnvironmentVariable(rule.Key);
-            if (!value.HasValue && inherited == null) continue;
-            UIElement control;
-            if (inherited != null) control = Text(T("environmentValue",inherited),14,P("Ink"));
-            else {
-                var combo = new ComboBox { Width = 96, ItemsSource = rule.Choices, SelectedItem = value.Value };
-                AutomationProperties.SetName(combo,T(rule.Label));
-                combo.SelectionChanged += delegate { Guard(delegate { g.profileValues[rule.Key] = (int)combo.SelectedItem; Persist(); }); };
-                control = combo;
-            }
-            list.Children.Add(RuleLine(T(rule.Label),rule.Key,control));
-        }
-        card.Children.Add(new Border { CornerRadius = Theme.Round("list"), Background = P("Field"), Padding = new Thickness(16,4,12,4), Child = list, Margin = new Thickness(0,0,0,10) });
-    }
-    FrameworkElement RuleLine(string label,string key,UIElement control) {
-        var dock = new DockPanel { Margin = new Thickness(0,7,0,7) };
-        var host = new Border { Child = control, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16,0,0,0) };
-        DockPanel.SetDock(host,Dock.Right); dock.Children.Add(host);
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Text(label,14,P("Ink"),500));
-        var k = Text(key,11.5,P("Faint")); k.FontFamily = Mono; k.Margin = new Thickness(0,2,0,0); text.Children.Add(k);
-        dock.Children.Add(text);
-        return dock;
-    }
     Crash lastCrash;
     StackPanel CrashStrip(Crash crash) {
         var strip = new Border { CornerRadius = Theme.Round("notice"), Background = P("DangerSoft"), Padding = new Thickness(16,10,10,10), Margin = new Thickness(0,16,0,0) };

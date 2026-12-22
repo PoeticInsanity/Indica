@@ -153,7 +153,7 @@ internal static class PlayerSettings {
         Func<Preferences,Dictionary<string,object>> launcher = x => new Dictionary<string,object> {
             {"preparation_mode",x.warmMode}, {"preload",x.preload}, {"console_default",x.console}, {"stream_budget_mb",x.streamBudget},
             {"stream_budget_from",x.streamPicked ? "player" : x.streamTuned.HasValue ? "table" : "unknown"},
-            {"card_budget_mb",x.cardBudget}, {"custom_profile",x.customProfile}, {"session_log",x.sessionLog},
+            {"card_budget_mb",x.cardBudget}, {"session_log",x.sessionLog},
             {"language",x.language}, {"nvidia_profile",x.nvProfile}, {"nvidia_global_cache",x.nvGlobalCache},
             {"driver_cache_cap_applied_mb",x.driverCacheCap >> 20} };
         var mine = launcher(p);
@@ -168,7 +168,6 @@ internal static class PlayerSettings {
             if (n >= 8) break;
             mine["driver_cache_file[" + n + "]"] = name + " " + (DriverCache.SizeIn(DriverCache.Folder,name) >> 20) + " MB"; n++;
         }
-        if (p.customProfile && p.profileValues != null) foreach (var v in p.profileValues) mine["profile." + v.Key] = v.Value;
         groups.Add(Group("launcher",mine,launcher(fresh),root));
         var nvidia = new Dictionary<string,object> { {"state",i.NvState} };
         foreach (var s in NvProfile.Recommended) nvidia[s.Key] = "0x" + s.Value.ToString(s.Qword ? "X16" : "X8",CultureInfo.InvariantCulture);

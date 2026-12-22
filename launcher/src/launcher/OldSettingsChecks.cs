@@ -1,0 +1,54 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace Coroq {
+internal static class OldSettingsChecks {
+    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("oldSettings: " + what); }
+    static readonly string[] Gone = {"whilePlaying","benchSave","warmRate","monitor","customProfile","profileValues"}, GoneFromGames = {"profile","profileValues","monitor","lastProfile"};
+
+    static Preferences Sample(string root) {
+        var p = new Preferences { language = "fr", recent = 12, days = 30, theme = "dark", console = "series-s", channel = "preview", sort = "time", prepRate = 4.5, warmMode = "gentle",
+            prepLevel = "essential", updateChecks = false, onboarded = true, agentGames = 3, stayOpenWhilePlaying = true, streamBudget = 4500, streamPicked = true,
+            cache = Path.Combine(root,"store","cache"), data = Path.Combine(root,"store","data"), executable = Path.Combine(root,"one","title.exe") };
+        p.library.Add(new GameEntry { path = p.executable, title = "One", added = 5, lastPlayed = 7, playSeconds = 600, shaders = "ready", pipelines = 4210, prepared = 4210, console = "series-s", fullLeft = 12, fullChecked = true });
+        p.library.Add(new GameEntry { path = Path.Combine(root,"two","title.exe"), title = "Two", shaders = "needed", prepPaused = true, preload = false });
+        return p;
+    }
+    static Dictionary<string,object> Doc(string text) { return Files.Json.Deserialize<Dictionary<string,object>>(text); }
+    static IEnumerable<Dictionary<string,object>> Games(Dictionary<string,object> doc) { return ((System.Collections.ArrayList)doc["library"]).Cast<Dictionary<string,object>>(); }
+
+    internal static void Run(string root) {
+        string clean = Files.Json.Serialize(Sample(root));
+        Need(!Gone.Any(Doc(clean).ContainsKey) && !Games(Doc(clean)).Any(g => GoneFromGames.Any(g.ContainsKey)),"a removed setting is still written");
+        var usual = new object[]{ "minimize","own",3.5,true,true,new Dictionary<string,object> { {"COROQ_WIDE_THREADS",6} } };
+        var odd = new object[]{ "later",17,"fast","yes",new object[]{ 1 },"none" };
+        var games = new object[]{ "custom",new Dictionary<string,object> { {"COROQ_CARD_BUFFERS_MB",512} },true,"automatic" };
+        var oddGames = new object[]{ "neon",new object[]{ 1,2 },"maybe",42 };
+        int n = 0;
+        foreach (int schema in new[]{ 2,1 }) foreach (bool strange in new[]{ false,true }) {
+            string at = "schema " + schema + (strange ? ", odd values" : ""), home = Directory.CreateDirectory(Path.Combine(root,"home-" + ++n)).FullName, file = Path.Combine(home,"settings");
+            var old = Doc(clean);
+            old["schema_version"] = schema;
+            for (int i = 0; i < Gone.Length; i++) old[Gone[i]] = strange ? odd[i] : usual[i];
+            foreach (var g in Games(old)) for (int i = 0; i < GoneFromGames.Length; i++) g[GoneFromGames[i]] = strange ? oddGames[i] : games[i];
+            File.WriteAllText(file,Files.Json.Serialize(old));
+            string aside;
+            var read = Preferences.LoadOrRecover(home,out aside);
+            Need(aside == null,at + ": set aside as unreadable");
+            var want = Sample(root);
+            if (schema == 1) { want.recent = 8; want.days = 14; }
+            want.Validate(home); read.agentChosen = want.agentChosen;
+            Need(Files.Json.Serialize(read) == Files.Json.Serialize(want),at + ": something else was lost: " + Files.Json.Serialize(read));
+            read.Write(home);
+            var now = Doc(File.ReadAllText(file));
+            Need(!Gone.Any(now.ContainsKey) && !Games(now).Any(g => GoneFromGames.Any(g.ContainsKey)),at + ": still in the file");
+            Need(Files.Json.Serialize(Preferences.Load(home)) == Files.Json.Serialize(read),at + ": read again");
+        }
+        Console.WriteLine("oldSettings: a settings file of an earlier version keeps its games and every setting that is read, loses the " + (Gone.Length + GoneFromGames.Length) + " that were not, whatever they held");
+    }
+}
+}

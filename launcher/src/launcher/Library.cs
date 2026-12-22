@@ -22,11 +22,7 @@ internal sealed class GameEntry {
     public int pipelines { get; set; }
     public string console { get; set; }
     public string goal { get; set; }
-    public string profile { get; set; }
-    public Dictionary<string,int> profileValues { get; set; }
-    public bool monitor { get; set; }
     public bool preload { get; set; }
-    public string lastProfile { get; set; }
     public bool ownMods { get; set; }
     public List<string> mods { get; set; }
     public List<string> scriptHooks { get; set; }
@@ -69,11 +65,9 @@ internal sealed class GameEntry {
     public MfgFallback mfgFallback { get; set; }
     public MfgFallback routeFallback { get; set; }
     public GameEntry() {
-        shaders = "never"; console = "series-x"; profile = "default"; preload = true;
-        profileValues = new Dictionary<string,int>();
+        shaders = "never"; console = "series-x"; preload = true;
     }
     internal static readonly string[] Consoles = {"series-x","series-s"};
-    internal static readonly string[] Profiles = {"default","automatic","custom"};
     internal static readonly string[] ShaderStates = {"never","needed","ready"};
     internal DateTime? LastPlayed { get { return lastPlayed > 0 ? (DateTime?)new DateTime(lastPlayed,DateTimeKind.Utc) : null; } }
     internal string Title { get {
@@ -83,10 +77,8 @@ internal sealed class GameEntry {
     internal void Validate() {
         if (String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || playSeconds < 0 || lastPlayed < 0 || added < 0 || pipelines < 0 || prepared < 0 ||
             (shaderBuild != null && shaderBuild.Length > 128) || (shaderDriver != null && shaderDriver.Length > 128) || (shaderCache != null && shaderCache.Length > 128) ||
-            (title != null && title.Length > 256) || !Consoles.Contains(console) || !Profiles.Contains(profile) ||
-            !ShaderStates.Contains(shaders) || (lastProfile != null && lastProfile != "automatic" && lastProfile != "custom"))
+            (title != null && title.Length > 256) || !Consoles.Contains(console) || !ShaderStates.Contains(shaders))
             throw new Problem("badSettings");
-        if (profileValues == null) profileValues = new Dictionary<string,int>();
         goal = GraphicsGoal.Clean(goal);
         if (staleBy != "engine" && staleBy != "driver") staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
@@ -104,7 +96,7 @@ internal static class Library {
         if (p.library == null) p.library = new List<GameEntry>();
         if (GameFolder.Enabled) return GameFolder.Migrate(p) | GameFolder.Tidy(p);
         if (String.IsNullOrEmpty(p.executable) || Find(p,p.executable) != null) return false;
-        p.library.Add(new GameEntry { path = p.executable, added = DateTime.UtcNow.Ticks, monitor = p.monitor, preload = p.preload, console = p.console });
+        p.library.Add(new GameEntry { path = p.executable, added = DateTime.UtcNow.Ticks, preload = p.preload, console = p.console });
         return true;
     }
     internal static List<GameEntry> View(IEnumerable<GameEntry> games,string sort,string query,CultureInfo culture) {

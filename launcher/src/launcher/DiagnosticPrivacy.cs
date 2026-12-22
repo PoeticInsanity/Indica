@@ -49,20 +49,13 @@ internal sealed class DiagnosticPrivacy {
     }
     static readonly string[] PrepLevels = {"essential","complete"};
     internal string Settings(Preferences p) {
-        var values = new Dictionary<string,int>();
-        foreach (var rule in ProfileRule.Rules) {
-            int v;
-            if (p.profileValues != null && p.profileValues.TryGetValue(rule.Key,out v) && rule.Choices.Contains(v))
-                values[rule.Key] = v;
-        }
         Func<string[],string,string> known = (set,value) => set.Contains(value) ? value : "[other]";
         var games = (p.library ?? new List<GameEntry>()).Where(g => g != null).Take(Library.Limit).Select(g => new {
-            console = known(GameEntry.Consoles,g.console), profile = known(GameEntry.Profiles,g.profile),
-            shaders = known(GameEntry.ShaderStates,g.shaders), g.monitor, g.preload,
+            console = known(GameEntry.Consoles,g.console), shaders = known(GameEntry.ShaderStates,g.shaders), g.preload,
             g.prepared, g.pipelines, g.fullChecked, g.fullLeft }).ToList();
         return Files.Json.Serialize(new { p.schema_version, language = Locale.Codes.Contains(p.language) ? p.language : "system",
-            executable = Folder(p.executable), cache = Folder(p.cache), data = Folder(p.data), p.monitor,
-            p.preload, prepLevel = p.prepLevel == null ? null : known(PrepLevels,p.prepLevel), p.customProfile, profileValues = values, p.recent, p.days,
+            executable = Folder(p.executable), cache = Folder(p.cache), data = Folder(p.data),
+            p.preload, prepLevel = p.prepLevel == null ? null : known(PrepLevels,p.prepLevel), p.recent, p.days,
             theme = known(Preferences.Themes,p.theme), console = known(GameEntry.Consoles,p.console),
             channel = known(Preferences.Channels,p.channel), p.sessionLog, games });
     }

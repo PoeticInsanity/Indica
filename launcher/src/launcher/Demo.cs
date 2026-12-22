@@ -69,21 +69,19 @@ internal static partial class Demo {
         "ERROR engine · start-up: unsupported: Windows 10 build 19042.746 is below 19042.789, the first update the engine runs on",
         "INFO  engine · run: crash report: %APPDATA%\\Coroq\\crash-20261206-160500.txt"
     };
-    static GameEntry Game(string title,double hoursAgo,long minutes,string shaders,int pipelines,string console,string profile,string used) {
+    static GameEntry Game(string title,double hoursAgo,long minutes,string shaders,int pipelines,string console) {
         return new GameEntry { title = title, path = Folder(title) + @"\" + title.Replace(" ","") + ".exe",
             added = Clock.AddDays(-30).Ticks, lastPlayed = hoursAgo < 0 ? 0 : Clock.AddHours(-hoursAgo).Ticks, playSeconds = minutes * 60,
-            shaders = shaders, pipelines = pipelines, console = console, profile = profile, lastProfile = used, preload = true, monitor = title == "Neon Harbor" };
+            shaders = shaders, pipelines = pipelines, console = console, preload = true };
     }
     internal static void Fill(Preferences p) {
         p.library = new List<GameEntry> {
-            Game("Neon Harbor",2,12 * 60 + 40,"ready",4210,"series-x","default","automatic"),
-            Game("Aster Drift",75,5 * 60 + 5,"needed",3900,"series-s","custom","custom"),
-            Game("Signal Fields",196,38 * 60 + 15,"ready",2875,"series-x","default","automatic"),
-            Game("Paper Comets",27,72,"needed",1260,"series-x","automatic","automatic"),
-            Game("Glass Meridian",-1,0,"never",0,"series-x","default",null),
+            Game("Neon Harbor",2,12 * 60 + 40,"ready",4210,"series-x"),
+            Game("Aster Drift",75,5 * 60 + 5,"needed",3900,"series-s"),
+            Game("Signal Fields",196,38 * 60 + 15,"ready",2875,"series-x"),
+            Game("Paper Comets",27,72,"needed",1260,"series-x"),
+            Game("Glass Meridian",-1,0,"never",0,"series-x"),
         };
-        p.library[1].profileValues["COROQ_WIDE_THREADS"] = 6;
-        p.library[1].profileValues["COROQ_CARD_BUFFERS_MB"] = 512;
         p.executable = p.library[0].path;
         p.mods = new List<string> { "loose-files.dll", "free-camera.dll" };
         p.scriptHooks = new List<string> { @"C:\Tools\scripthook\scripthook.dll", @"D:\Coroq\hooks\frame-counter.dll" };
@@ -373,7 +371,7 @@ internal sealed partial class Shell {
         warmGame = prefs.library[0]; warmGame.shaders = "needed"; warmFull = true; warmScoped = false;
         warmGame.manifestTotal = 22345; warmGame.manifestBuildable = 15841; warmGame.manifestWaiting = 6504;
         warmValue = new WarmupProgress { Done = 9321, Total = 22345 }; warmStart = Demo.Clock.AddSeconds(-780);
-        warmClock.Add(720,8650); warmClock.Add(780,9321); prefs.warmRate = 4.6;
+        warmClock.Add(720,8650); warmClock.Add(780,9321);
     }
     partial void FrameShots(List<string> names);
     partial void FrameShot(string shot,bool drawn);
@@ -436,7 +434,7 @@ internal sealed partial class Shell {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
         var shots = new[]{"details-settings-mouse","library","library-hover","library-prepare","search","details","details-custom","warmup","warmup-wide","warmup-partial","warmup-recovery","warmup-tail","warmup-finalizing","settings-general","warmup-reading","warmup-compiling","warmup-one","details-settings-0","details-settings-1","details-settings-2","details-settings-3","details-settings-4","details-settings-5","details-settings-6","details-settings-7","details-settings-8","details-settings-keys-custom","details-settings-render","details-settings-lod","details-settings-goal","details-settings-goal-custom","details-settings-goal-ps5pro","details-settings-fg8g","settings-hardware",
-            "settings-hardware-custom","settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","details-settings-rtx30","details-settings-rtx40","details-settings-nodxr","details-settings-rtx30-dlssfg","details-settings-rtx30-dlssfg-failed","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
+            "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","details-settings-rtx30","details-settings-rtx40","details-settings-nodxr","details-settings-rtx30-dlssfg","details-settings-rtx30-dlssfg-failed","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
             "bench-start","bench-results","bench-stop","bench-history","bench-compare","bench-compare-cards","bench-detail","news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","play-gate","bench-prep-gate","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
         shots = shots.Concat(UxShots).Concat(new[]{"details-then-play",LibraryOneShot,ScrolledShot}).Concat(BenchShots).Concat(SeriesShots).Concat(ConfigsShots).Concat(HeavyShots)
             .Concat(GameSettingsShots).Concat(SavesShots).Concat(PcDefaultsShots).Concat(SmallCardShots).Concat(ForeignShots).Concat(new[]{SessionsShot,ScreenshotsShot,ComponentsShot}).ToArray();
@@ -548,8 +546,7 @@ internal sealed partial class Shell {
                 prefs.warmMode = shot == PrepQuietShot ? "gentle" : selectedMode;
                 if (suggestions && shot == "mods-empty") prefs.modsGuideSeen = false;
                 demoAslrOff = shot == "settings-hardware-aslr";
-                prefs.customProfile = shot == "settings-hardware-custom"; prefs.sort = "recent";
-                if (shot == "settings-hardware-custom") { prefs.profileValues["COROQ_WIDE_THREADS"] = 6; prefs.profileValues["COROQ_CARD_BUFFERS_MB"] = 512; }
+                prefs.sort = "recent";
                 hardware = Hardware.Sample();
                 if (shot == TextureBudgetShot) hardware.gpus[0].vram = 8L << 30;
                 if (shot == "settings-hardware-norebar") { hardware.gpus[0].upload_heap = false; hardware.gpus[0].cpu_visible = 256L << 20; }
@@ -581,7 +578,7 @@ internal sealed partial class Shell {
                 settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null; gameRows = null;
                 demoKept = shot == KeptShot || shot == KeptAskShot ? new Kept { Version = DemoPrevious(Product.Version), Folder = "" } : null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
-                warmClock = new WarmClock(); warmThenPlay = null; prefs.warmRate = 0; bgWarm = null; warmFull = false; warmScoped = false;
+                warmClock = new WarmClock(); warmThenPlay = null; bgWarm = null; warmFull = false; warmScoped = false;
                 warmReading = false; warmHadRead = false; warmRead = 0; warmDetails = false; warmBegan = default(DateTime);
                 foreach (var g in prefs.library) g.staleBy = null;
                 if (shot == "library-prepare") {
@@ -609,7 +606,7 @@ internal sealed partial class Shell {
                         warmBegan = Demo.Clock.AddSeconds(-75); warmStart = Demo.Clock.AddSeconds(-58); warmScoped = true; warmDetails = true;
                         warmGame.manifestTotal = 89089; warmGame.manifestShared = 21480; warmGame.manifestWaiting = 24972; warmGame.essentialTotal = 6977;
                         warmValue = new WarmupProgress { Done = 2236, Total = 6977, ThreadsAllowed = 15, ThreadsStarted = 15 };
-                        warmClock.Add(40,1500); warmClock.Add(58,2236); prefs.warmRate = 38;
+                        warmClock.Add(40,1500); warmClock.Add(58,2236);
                     }
                 }
                 if (shot == "warmup-tail" || shot == "warmup-finalizing" || shot == "warmup-stalled") {
@@ -658,7 +655,7 @@ internal sealed partial class Shell {
                     prefs.goal = GraphicsGoal.Performance;
                 }
                 if (shot == "details-settings-fg8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; }
-                if (shot == "warmup" || shot == "play-gate") { prefs.warmRate = 4.6; prefs.library[3].prepared = 420; }
+                if (shot == "warmup" || shot == "play-gate") prefs.library[3].prepared = 420;
                 if (shot == "bench-prep-gate") { prefs.library[0].shaders = "ready"; prefs.library[0].essentialTotal = 5792; prefs.library[0].fullLeft = 96602; prefs.library[0].fullChecked = true; prefs.library[0].fullWanted = true; }
                 if (shot == "empty-library" || shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;

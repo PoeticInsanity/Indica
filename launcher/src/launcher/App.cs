@@ -263,7 +263,6 @@ internal static class Product {
         if (EngineSwitchesForGames) EngineSwitches.ForGame(start,engineFolder);
     }
     internal static void Configure(ProcessStartInfo start,Installation game,Preferences p,Locale locale,bool dark,Hardware hardware = null,string console = null) {
-        ProfileRule.Apply(start,hardware,p);
         if (!AslrPolicy.Force) start.EnvironmentVariables[AslrPolicy.Switch] = "0";
         GpuPreference.Configure(start,hardware);
         Isolate(start);

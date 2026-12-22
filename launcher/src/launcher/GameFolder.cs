@@ -172,7 +172,7 @@ internal static class GameFolder {
             return true;
         }
         if (Library.Find(p,game.Image) == null && p.library.Count < Library.Limit) {
-            var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, monitor = p.monitor, preload = p.preload, console = p.console };
+            var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, preload = p.preload, console = p.console };
             try { entry.title = GamePackage.Read(game.Root).Title; } catch (Exception e) { if (!Expected(e)) throw; }
             p.library.Add(entry);
         }

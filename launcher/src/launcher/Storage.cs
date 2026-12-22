@@ -267,15 +267,11 @@ internal sealed class Preferences {
     public string executable { get; set; }
     public string cache { get; set; }
     public string data { get; set; }
-    public bool monitor { get; set; }
     public bool preload { get; set; }
-    public bool customProfile { get; set; }
-    public Dictionary<string,int> profileValues { get; set; }
     public int recent { get; set; }
     public int days { get; set; }
     public string theme { get; set; }
     public string startPage { get; set; }
-    public string whilePlaying { get; set; }
     public bool stayOpenWhilePlaying { get; set; }
     public bool solidPanels { get; set; }
     public bool reduceMotion { get; set; }
@@ -287,7 +283,6 @@ internal sealed class Preferences {
     public bool sessionLog { get; set; }
     public bool journal { get; set; }
     public bool benchPure { get; set; }
-    public string benchSave { get; set; }
     public string benchStandard { get; set; }
     public string benchWarm { get; set; }
     public int benchRuns { get; set; }
@@ -314,7 +309,6 @@ internal sealed class Preferences {
     public int tour { get; set; }
     public int tourGame { get; set; }
     public bool modsGuideSeen { get; set; }
-    public double warmRate { get; set; }
     public double prepRate { get; set; }
     public double essentialRate { get; set; }
     public string lastVersion { get; set; }
@@ -348,14 +342,13 @@ internal sealed class Preferences {
             !path.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)) return false;
         try { return Path.IsPathRooted(path) && Path.GetFullPath(path) == path; } catch (Exception e) { if (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) return false; throw; }
     }
-    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"},
-        Playing = {"keep","minimize"}, Channels = {"stable","preview"};
+    internal static readonly string[] Themes = {"system","dark","light"}, StartPages = {"library","recent"}, Channels = {"stable","preview"};
     internal static bool PreviewChannel(string channel) { return channel == "preview"; }
     public Preferences() {
         schema_version = 2; language = "en"; recent = 8; days = 14; preload = true;
-        theme = "system"; startPage = "library"; whilePlaying = "keep"; console = "series-x"; channel = "stable"; updateChecks = true; sort = "recent";
+        theme = "system"; startPage = "library"; console = "series-x"; channel = "stable"; updateChecks = true; sort = "recent";
         sessionLog = true; agentOn = true; library = new List<GameEntry>(); mods = new List<string>(); nvProfile = true; nvGlobalCache = true; nvHeap = "auto"; scriptHooks = new List<string>();
-        profileValues = new Dictionary<string,int>(); profiles = new List<PlayerProfile>();
+        profiles = new List<PlayerProfile>();
         var root = Path.Combine(Product.Local,"Coroq");
         cache = Environment.GetEnvironmentVariable("COROQ_CACHE_DIR") ?? Path.Combine(root,"cache");
         data = Environment.GetEnvironmentVariable("COROQ_DATA_DIR") ?? Path.Combine(root,"data");
@@ -385,7 +378,6 @@ internal sealed class Preferences {
             (language != "system" && !Locale.Codes.Contains(language))) throw new Problem("badSettings");
         if (theme == null) theme = "system";
         if (startPage == null) startPage = "library";
-        if (whilePlaying == null) whilePlaying = "keep";
         if (console == null) console = "series-x";
         goal = GraphicsGoal.Clean(goal);
         channel = channel == "preview" || channel == "beta" ? "preview" : "stable";
@@ -396,7 +388,6 @@ internal sealed class Preferences {
         if (streamTuned.HasValue && !StreamBudgets.Contains(streamTuned.Value)) streamTuned = null;
         if (!VideoBudget.Accepts(cardBudget)) cardBudget = 0;
         scriptHooks = (scriptHooks ?? new List<string>()).Where(HookPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
-        if (Double.IsNaN(warmRate) || Double.IsInfinity(warmRate) || warmRate < 0 || warmRate > 1e6) warmRate = 0;
         if (agentGames < 0 || agentGames > AgentPolicy.MostGames) agentGames = 0;
         if (agentMinutes < 0 || agentMinutes > AgentPolicy.MostMinutes) agentMinutes = 0;
         if (agentConsent != 0 && (agentConsent < AgentPolicy.LeastConsent || agentConsent > AgentPolicy.MostConsent)) agentConsent = 0;
@@ -409,8 +400,7 @@ internal sealed class Preferences {
         if (nvGlobalCachePrevious != null && !NvGlobalCache.Valid(nvGlobalCachePrevious)) nvGlobalCachePrevious = null;
         defenderFolders = DefenderExclusion.Recorded(defenderRoot,defenderFolders);
         if (defenderFolders == null) defenderRoot = null;
-        if (!Themes.Contains(theme) || !StartPages.Contains(startPage) || !Playing.Contains(whilePlaying) ||
-            !GameEntry.Consoles.Contains(console) || !Channels.Contains(channel) || !Library.Sorts.Contains(sort) ||
+        if (!Themes.Contains(theme) || !StartPages.Contains(startPage) || !GameEntry.Consoles.Contains(console) || !Channels.Contains(channel) || !Library.Sorts.Contains(sort) ||
             library.Count > Library.Limit || library.Any(g => g == null)) throw new Problem("badSettings");
         foreach (var game in library) game.Validate();
         if (FolderPath.Enabled) {
@@ -425,13 +415,7 @@ internal sealed class Preferences {
     internal Preferences For(GameEntry game) {
         var effective = Files.Json.Deserialize<Preferences>(Files.Json.Serialize(this));
         effective.library = new List<GameEntry>();
-        effective.monitor = game.monitor; effective.preload = game.preload;
-        if (game.profile == "automatic") effective.customProfile = false;
-        else if (game.profile == "custom") {
-            effective.customProfile = true;
-            effective.profileValues = new Dictionary<string,int>(profileValues ?? new Dictionary<string,int>());
-            foreach (var pair in game.profileValues ?? new Dictionary<string,int>()) effective.profileValues[pair.Key] = pair.Value;
-        }
+        effective.preload = game.preload;
         if (game.ownMods) {
             effective.mods = Mods.Clean(game.mods);
             effective.scriptHooks = (game.scriptHooks ?? new List<string>()).Where(HookPath).Distinct(StringComparer.OrdinalIgnoreCase).Take(16).ToList();
