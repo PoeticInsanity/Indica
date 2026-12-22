@@ -1230,6 +1230,7 @@ internal sealed partial class Shell {
             need(!o.Contains(sharpen) && !o.Contains(mode) && !o.Contains(model) && !o.Contains(rr) && o.Contains(own),code + " off: the title's scale, no sharpening or DLSS controls (" + String.Join(" | ",o) + ")");
 
             var mine = GraphicsSettings.Defaults(); mine.Upscaler = "dlss"; mine.DlssMode = "custom"; mine.RenderScale = 75; mine.Resolution = "2560x1440";
+            OutputShapes.SetShape(mine,"16:9");
             o = build("custom",mine);
             inOrder("custom",o,new[]{upscaler,mode,part,sharpen,model});
             var scale = shell.RowNow(part);

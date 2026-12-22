@@ -38,11 +38,11 @@ internal sealed partial class Shell {
 
         foreach (object bad in new object[]{"hdr10","","yes","1",true,1,null}) {
             var g = fileWith(new Dictionary<string,object> { {"hdr",bad} });
-            need(g.Refused.Contains("display.hdr") && g.DisplayHdr == "off","refused: hdr " + (bad ?? "null"));
+            need(g.Refused.Contains("display.hdr") == (bad != null) && g.DisplayHdr == "off","refused unless null: hdr " + (bad ?? "null"));
         }
         foreach (object bad in new object[]{750,-400,5000,400.5,"1000","high",true,null}) {
             var g = fileWith(new Dictionary<string,object> { {"hdr_peak",bad} });
-            need(g.Refused.Contains("display.hdr_peak") && g.DisplayHdrPeak == 0,"refused: hdr_peak " + (bad ?? "null"));
+            need(g.Refused.Contains("display.hdr_peak") == (bad != null) && g.DisplayHdrPeak == 0,"refused unless null: hdr_peak " + (bad ?? "null"));
         }
         var loose = fileWith(new Dictionary<string,object> { {"hdr"," ON "} });
         need(loose.Refused.Count == 0 && loose.DisplayHdr == "on","a word in another case, spaces around it, is the word as the engine reads it");

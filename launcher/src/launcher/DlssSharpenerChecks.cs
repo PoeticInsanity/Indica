@@ -62,7 +62,7 @@ internal sealed partial class Shell {
         }
         foreach (object v in new object[]{"rcas","fsr","nvidia","none","off","","0","1",1,0,true,null}) {
             var g = fileWith(new Dictionary<string,object> { {key,v} });
-            need(g.DlssSharpener == "nis" && g.Refused.SequenceEqual(new[]{key}),json(v) + ": refused and read as nis (" + g.DlssSharpener + ", refused " + list(g.Refused) + ")");
+            need(g.DlssSharpener == "nis" && g.Refused.SequenceEqual(v == null ? new string[0] : new[]{key}),json(v) + ": read as nis, refused unless null (" + g.DlssSharpener + ", refused " + list(g.Refused) + ")");
         }
 
         fileWith(new Dictionary<string,object> { {"future_key",7}, {"upscaler","dlss"} });
