@@ -30,8 +30,8 @@ internal sealed partial class Shell {
 
         var more = RowGroup(panel);
         SettingLine(more,T("firstStart"),RowButton(T("firstStartAgain"),OpenSetup));
-        var fluxer = Small(IconBtn(T("fluxerCommunity"),delegate { Open(Brand.Fluxer); },"Button",Brand.FluxerMark));
-        SettingLine(more,T("aboutCommunity"),Beside(fluxer,RowButton("coroq.app",delegate { Open(Brand.Site); },"Button","globe")));
+        var fluxer = Small(IconBtn("Fluxer",delegate { Open(Brand.Fluxer); },"Button",Brand.FluxerMark));
+        SettingLine(more,T("aboutLinks"),Beside(fluxer,RowButton("coroq.app",delegate { Open(Brand.Site); },"Button","globe")));
 
         var rights = RowGroup(panel,T("openSourceLicences"));
         PlainLine(rights,T("licencesStatement"));

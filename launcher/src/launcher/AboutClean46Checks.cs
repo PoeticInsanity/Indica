@@ -116,7 +116,7 @@ internal sealed partial class Shell {
                     b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                     need(opened.Count == 1 && opened[0] == Path.Combine(Product.Base,file),code + ": " + label + " opens " + String.Join(",",opened));
                 }
-                foreach (string community in new[]{ shell.T("fluxerCommunity"), "coroq.app" }) {
+                foreach (string community in new[]{ "Fluxer", "coroq.app" }) {
                     var b = buttons.FirstOrDefault(x => NameOf(x) == community);
                     need(b != null,code + ": the " + community + " button");
                     opened.Clear();
