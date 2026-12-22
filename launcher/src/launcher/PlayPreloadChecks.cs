@@ -102,6 +102,7 @@ internal sealed partial class Shell {
             graphics.Save(shell.TitleHome(game),"engine");
             env = launch().EnvironmentVariables;
             need(env[scope] == null && env["COROQ_CACHE_DIR"] == Path.Combine(p.cache,"series-x"),"scope reused across consoles");
+            need(shell.MoveTo(game,"series-s") && game.shaders == "ready" && game.essentialTotal == essential,"what was made for Series S is forgotten after a game on Series X");
             game.shaderCache = "cache-a";
             need(shell.Outdated(null).Contains(game) && game.shaders == "needed","new key ignored");
             Console.WriteLine("playPreload: second Play checks Essential, 36770 optional pipelines stay in the background");
