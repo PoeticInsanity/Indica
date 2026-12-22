@@ -195,7 +195,8 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
             Spot::Restart => ("menu.restart", tr("menu.restart.help")),
             _ => ("menu.quit", save_line()),
         };
-        return Help { title: tr(title), passages: vec![Passage::Text(said)] };
+        let note = m.note.clone().map(Passage::Locked);
+        return Help { title: tr(title), passages: note.into_iter().chain([Passage::Text(said)]).collect() };
     }
     if m.zone == Zone::Bar {
         return match m.question {

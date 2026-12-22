@@ -322,6 +322,15 @@ fn every_list_of_search_words_belongs_to_a_row() {
 }
 
 #[test]
+fn a_restart_that_is_refused_says_why_in_the_left_column_too() {
+    let mut s = menu();
+    (s.menu.zone, s.menu.rail) = (Zone::Rail, Spot::Restart);
+    s.menu.note = Some("not written".to_owned());
+    let why = Passage::Locked("not written".to_owned());
+    assert_eq!(view::sheet(&s).help.passages, [why, Passage::Text(model::tr("menu.restart.help"))]);
+}
+
+#[test]
 fn a_line_that_only_informs_offers_nothing_to_select() {
     let mut s = menu();
     turned_to(&mut s, table().pages.len() - 1);
