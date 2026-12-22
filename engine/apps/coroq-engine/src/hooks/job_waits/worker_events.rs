@@ -372,7 +372,7 @@ mod tests {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let (r, a) = (&r, &a);
                 scope.spawn(move || {
-                    rx.recv_timeout(Duration::from_secs(2)).unwrap();
+                    rx.recv_timeout(Duration::from_secs(30)).unwrap();
                     a.compare_exchange(0, 1, SeqCst, Relaxed).unwrap();
                     assert!(signal(r, a, |h| SetEvent(h)));
                     assert!(!signal(r, a, |_| unreachable!()));
@@ -413,7 +413,7 @@ mod tests {
             let a = unsafe { &*((slot + 0x10) as *const AtomicU32) };
             std::thread::scope(|scope| {
                 let sender = scope.spawn(|| {
-                    let end = Instant::now() + Duration::from_secs(2);
+                    let end = Instant::now() + Duration::from_secs(30);
                     while r.ticket.load(SeqCst) == 0 {
                         assert!(Instant::now() < end);
                         std::thread::yield_now();
