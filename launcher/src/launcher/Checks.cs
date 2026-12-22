@@ -1454,7 +1454,7 @@ internal static class Checks {
             Check(keys.All(k => GameMenu.Texts(code).ContainsKey(k) && GameMenu.Texts(code)[k].Length > 0));
             Check(GameMenu.Text(code,"menu.pad.open.help").Contains(GameMenu.Text(code,"menu.pad.open.view_menu")));
         }
-        Check(GameMenu.Text("fr","menu.pad.open") == "Ouvrir ce menu à la manette" && GameMenu.Text("en","menu.pad.open.view_menu") == "View + Menu");
+        Check(GameMenu.Text("fr","menu.pad.open") == "Ouvrir F10 à la manette" && GameMenu.Text("en","menu.pad.open.view_menu") == "View + Menu");
         Check(GameMenu.Text("en","menu.pad.open.help").Contains("0.5\u00A0s") && GameMenu.Text("de","menu.pad.open.help").Contains("0,5\u00A0s"));
         Func<string,bool> cyrillic = s => s.Any(ch => ch >= '\u0400' && ch <= '\u04FF');
         foreach (string key in keys) {

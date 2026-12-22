@@ -31,7 +31,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | Manette | maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s |
 
 - La liste des pages est à gauche. Le menu se rouvre sur la dernière page affichée.
-- **Ouvrir ce menu à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
+- **Ouvrir F10 à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
 - Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : Affichage ou Menu pressé seul lui arrive 80 ms plus tard.
 - **F9** affiche le panneau de performances. F11 et Alt+Entrée basculent la fenêtre.
 

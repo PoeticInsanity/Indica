@@ -14,7 +14,7 @@ Le clavier, la souris, la manette, et la conduite de chaque véhicule.
 | **Sensibilité de la souris** | De combien la caméra tourne pour un même mouvement. | 0,25× à 6× | 1× | tout de suite |
 | **Inverser l'axe vertical de la souris** | La souris vers le haut regarde vers le bas. | Désactivé, Activé | Désactivé | tout de suite |
 | **Caméra du véhicule** | Avec la souris. Auto garde votre vue tant que la souris bouge, puis la ramène derrière le véhicule après 3 s d'immobilité. Libre la garde. Comme sur console la ramène aussitôt. Une manette la ramène toujours. | Auto, Libre, Comme sur console | Auto | tout de suite |
-| **Ouvrir ce menu à la manette** | Auto : la touche PS sur DualSense et DualShock 4, Affichage + Menu sur les autres. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, Affichage + Menu | Auto | tout de suite |
+| **Ouvrir F10 à la manette** | Auto : la touche PS sur DualSense et DualShock 4, Affichage + Menu sur les autres. PS / Home sur une manette Xbox peut aussi ouvrir la Game Bar. | Désactivé, Auto, Touche PS / Home, Affichage + Menu | Auto | tout de suite |
 | **Pictogrammes des boutons** | Les boutons que dessine le jeu. Auto suit la manette ou le clavier avec lequel vous jouez. | Auto, Xbox, PlayStation, Clavier | Auto | tout de suite |
 | **Intensité des vibrations** | 100 % : la force que le jeu demande. | 25 %, 50 %, 75 %, 100 % | 100 % | tout de suite |
 
