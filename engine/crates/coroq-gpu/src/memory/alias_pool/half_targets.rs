@@ -10,8 +10,7 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R11G11B10_FLOAT;
 
 use super::One;
-
-type Span = (u64, u64, usize);
+use super::blocks::{self, Block, Span};
 
 pub(super) fn enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -51,40 +50,38 @@ fn half_target(one: &One, ones: &[One]) -> bool {
         })
 }
 
-fn apart(ones: &[One], alone: &[usize], offsets: &mut [u64], placed: &mut [Vec<Span>]) -> usize {
+fn apart(ones: &[One], alone: &[usize], most: u64, offsets: &mut [u64], placed: &mut Vec<Block>) -> usize {
     let mut moved = 0;
     for &i in alone {
         let one = &ones[i];
-        let Some(there) = placed.get_mut(one.heap) else { continue };
         let free = |there: &[Span], at: u64| there.iter().all(|&(from, to, j)| j == i || to <= at || from >= at + one.size);
-        let view: &[Span] = there;
-        if free(view, offsets[i]) {
+        let Some(own) = placed.iter_mut().find(|b| b.there.iter().any(|p| p.2 == i)) else { continue };
+        if free(&own.there, offsets[i]) {
             continue;
         }
-        let Some(at) = std::iter::once(0)
-            .chain(view.iter().filter(|p| p.2 != i).map(|p| p.1.next_multiple_of(one.alignment)))
-            .filter(|&at| free(view, at))
-            .min()
-        else {
-            continue;
-        };
-        for p in there.iter_mut().filter(|p| p.2 == i) {
-            *p = (at, at + one.size, i);
-        }
+        own.there.retain(|p| p.2 != i);
+        let found = blocks::find(placed, one.heap, one.size, most, |_, there| {
+            std::iter::once(0)
+                .chain(there.iter().map(|p| p.1.next_multiple_of(one.alignment)))
+                .filter(|&at| free(there, at))
+                .min()
+        });
+        let (block, at) = found.unwrap_or((placed.len(), 0));
+        blocks::put(placed, (block, at), one.heap, one.size, i);
         offsets[i] = at;
         moved += 1;
     }
     moved
 }
 
-pub(super) fn keep_apart(ones: &[One], offsets: &mut [u64], placed: &mut [Vec<Span>]) {
+pub(super) fn keep_apart(ones: &[One], most: u64, offsets: &mut [u64], placed: &mut Vec<Block>) {
     let alone: Vec<usize> = (0..ones.len()).filter(|&i| half_target(&ones[i], ones)).collect();
     if alone.is_empty() {
         return;
     }
-    let total = |placed: &[Vec<Span>]| placed.iter().map(|there| super::heap_bytes(ones, there).0).sum::<u64>();
+    let total = |placed: &[Block]| placed.iter().map(|b| super::heap_bytes(ones, &b.there).0).sum::<u64>();
     let before = total(placed);
-    let moved = apart(ones, &alone, offsets, placed);
+    let moved = apart(ones, &alone, most, offsets, placed);
     tracing::info!(
         alone = alone.len(),
         moved,
@@ -137,21 +134,28 @@ mod tests {
         assert!(!half_target(&ones[1], &ones[1..]));
 
         let mut offsets = vec![0u64; ones.len()];
-        let mut placed: Vec<Vec<Span>> = vec![ones.iter().enumerate().map(|(i, o)| (0, o.size, i)).collect()];
-        assert_eq!(apart(&ones, &[1, 5], &mut offsets, &mut placed), 2);
+        let one_block = |there: Vec<Span>| vec![Block { class: 0, there }];
+        let mut placed = one_block(ones.iter().enumerate().map(|(i, o)| (0, o.size, i)).collect());
+        assert_eq!(apart(&ones, &[1, 5], u64::MAX, &mut offsets, &mut placed), 2);
         assert_eq!(offsets, [0, 4 * p, 0, 0, 0, 5 * p]);
-        assert_eq!(apart(&ones, &[1, 5], &mut offsets, &mut placed), 0);
+        assert_eq!(apart(&ones, &[1, 5], u64::MAX, &mut offsets, &mut placed), 0);
 
         let mut offsets = vec![0, 2 * p, 6 * p, 2 * p, 2 * p, 8 * p];
-        let mut placed: Vec<Vec<Span>> = vec![vec![
+        let mut placed = one_block(vec![
             (0, 4 * p, 0),
             (2 * p, 3 * p, 1),
             (6 * p, 7 * p, 2),
             (2 * p, 3 * p, 3),
             (2 * p, 3 * p, 4),
             (8 * p, 9 * p, 5),
-        ]];
-        assert_eq!(apart(&ones, &[1, 5], &mut offsets, &mut placed), 1);
+        ]);
+        assert_eq!(apart(&ones, &[1, 5], u64::MAX, &mut offsets, &mut placed), 1);
         assert_eq!(offsets, [0, 4 * p, 6 * p, 2 * p, 2 * p, 8 * p]);
+
+        let mut offsets = vec![0u64; ones.len()];
+        let mut placed = one_block(ones.iter().enumerate().map(|(i, o)| (0, o.size, i)).collect());
+        assert_eq!(apart(&ones, &[1, 5], 5 * p, &mut offsets, &mut placed), 2);
+        assert_eq!(offsets, [0, 4 * p, 0, 0, 0, 0]);
+        assert_eq!(blocks::block_of(&placed, ones.len()), [0, 0, 0, 0, 0, 1]);
     }
 }

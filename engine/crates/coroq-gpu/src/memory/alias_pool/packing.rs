@@ -4,8 +4,7 @@
 use std::sync::OnceLock;
 
 use super::PAGE;
-
-pub(super) type Heaps = Vec<Vec<(u64, u64, usize)>>;
+use super::blocks::{self, Block, Span};
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Packed {
@@ -53,60 +52,72 @@ fn heap_dimensions(members: impl Iterator<Item = (u64, u64)>) -> (u64, u64) {
     (top.next_multiple_of(page).next_multiple_of(alignment), alignment)
 }
 
-fn heaps_bytes(ones: &[Packed], placed: &Heaps) -> u64 {
+fn heaps_bytes(ones: &[Packed], placed: &[Block]) -> u64 {
     placed
         .iter()
-        .map(|there| heap_dimensions(there.iter().map(|&(_, end, i)| (end, ones[i].alignment))).0)
+        .map(|b| heap_dimensions(b.there.iter().map(|&(_, end, i)| (end, ones[i].alignment))).0)
         .sum()
 }
 
-fn layout_respects(
+pub(super) fn layout_respects(
     ones: &[Packed],
     offsets: &[u64],
-    placed: &Heaps,
+    placed: &[Block],
     shares: &[Vec<bool>],
     allow: impl Fn(usize, usize) -> u64,
+    most: u64,
 ) -> bool {
-    placed.iter().all(|there| {
-        there.iter().enumerate().all(|(k, &(a0, a1, i))| {
-            offsets[i] == a0
-                && a0 % ones[i].alignment.max(1) == 0
-                && there[k + 1..].iter().all(|&(b0, b1, j)| {
-                    let overlap = a1.min(b1).saturating_sub(a0.max(b0));
-                    overlap == 0 || (shares[i][j] && shares[j][i] && overlap <= allow(i, j).min(allow(j, i)))
+    let mut times = vec![0u8; ones.len()];
+    for &(_, _, i) in placed.iter().flat_map(|b| &b.there) {
+        times[i] = times[i].saturating_add(1);
+    }
+    times.iter().all(|&n| n == 1)
+        && placed.iter().all(|b| {
+            b.within(most)
+                && b.there.iter().enumerate().all(|(k, &(a0, a1, i))| {
+                    offsets[i] == a0
+                        && a1 == a0 + ones[i].size
+                        && ones[i].heap == b.class
+                        && a0 % ones[i].alignment.max(1) == 0
+                        && b.there[k + 1..].iter().all(|&(b0, b1, j)| {
+                            let overlap = a1.min(b1).saturating_sub(a0.max(b0));
+                            overlap == 0 || (shares[i][j] && shares[j][i] && overlap <= allow(i, j).min(allow(j, i)))
+                        })
                 })
         })
-    })
 }
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn multi_order_pack(
     ones: &[Packed],
-    heaps_n: usize,
+    most: u64,
     by_size: &[usize],
     phys_hint: &[u64],
     expanded: &[bool],
     shares: &[Vec<bool>],
     allow: impl Fn(usize, usize) -> u64,
     large: bool,
-    fallback: (Vec<u64>, Heaps),
-) -> (Vec<u64>, Heaps) {
+    fallback: (Vec<u64>, Vec<Block>),
+) -> (Vec<u64>, Vec<Block>) {
     let n = ones.len();
     let mut candidates = Vec::new();
-    let mut run = |order: &[usize], hinted: bool| -> (Vec<u64>, Heaps) {
-        let mut placed: Heaps = vec![Vec::new(); heaps_n];
+    let mut run = |order: &[usize], hinted: bool| -> (Vec<u64>, Vec<Block>) {
+        let mut placed: Vec<Block> = Vec::new();
         let mut offsets = vec![0u64; n];
         for &i in order {
             let one = &ones[i];
-            let there = &mut placed[one.heap];
-            let hint = hinted.then(|| phys_hint[i]);
-            let at = pack_offset(one.size, one.alignment, hint, there, &mut candidates, |j| shares[i][j], |j| allow(i, j));
+            let up = phys_hint[i].next_multiple_of(one.alignment.max(1));
+            let hint = (hinted && up.saturating_add(one.size) <= most).then(|| phys_hint[i]);
+            let found = blocks::find(&placed, one.heap, one.size, most, |_, there| {
+                Some(pack_offset(one.size, one.alignment, hint, there, &mut candidates, |j| shares[i][j], |j| allow(i, j)))
+            });
+            let (block, at) = found.unwrap_or((placed.len(), hint.map_or(0, |_| up)));
+            blocks::put(&mut placed, (block, at), one.heap, one.size, i);
             offsets[i] = at;
-            there.push((at, at + one.size, i));
         }
         (offsets, placed)
     };
-    let mut trials: Vec<((Vec<u64>, Heaps), &'static str)> = Vec::new();
+    let mut trials: Vec<((Vec<u64>, Vec<Block>), &'static str)> = Vec::new();
     trials.push((run(by_size, false), "size"));
     let mut by_phys: Vec<usize> = (0..n).collect();
     by_phys.sort_by_key(|&i| (expanded[i], phys_hint[i], std::cmp::Reverse(ones[i].size), ones[i].address));
@@ -138,7 +149,7 @@ pub(super) fn multi_order_pack(
     for (trial, name) in trials {
         let bytes = heaps_bytes(ones, &trial.1);
         if bytes < best_total {
-            if layout_respects(ones, &trial.0, &trial.1, shares, &allow) {
+            if layout_respects(ones, &trial.0, &trial.1, shares, &allow, most) {
                 best = trial;
                 best_total = bytes;
                 kind = name;
@@ -155,7 +166,7 @@ fn pack_offset(
     size: u64,
     alignment: u64,
     phys_hint: Option<u64>,
-    there: &[(u64, u64, usize)],
+    there: &[Span],
     candidates: &mut Vec<(u64, u64)>,
     shares: impl Fn(usize) -> bool,
     allow: impl Fn(usize) -> u64,

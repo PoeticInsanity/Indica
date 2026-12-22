@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use super::blocks::{self, Block};
 use super::{Console, D3D12_RESOURCE_DIMENSION_BUFFER, One, PAGE};
 
 pub(super) fn enabled() -> bool {
@@ -15,19 +16,21 @@ fn on_from(value: Option<&str>) -> bool {
     value.is_none_or(|v| v.trim() != "0")
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn guard(
     on: bool,
     ones: &[One],
     pages: &[Console],
     shares: &[Vec<bool>],
     room: Option<&[Vec<u64>]>,
+    most: u64,
     offsets: Vec<u64>,
-    heaps: Vec<Vec<Span>>,
-) -> (Vec<u64>, Vec<Vec<Span>>) {
+    placed: Vec<Block>,
+) -> (Vec<u64>, Vec<Block>) {
     if on {
-        protect(ones, pages, shares, room, offsets, heaps)
+        protect(ones, pages, shares, room, most, offsets, placed)
     } else {
-        (offsets, heaps)
+        (offsets, placed)
     }
 }
 
@@ -72,24 +75,22 @@ fn matches(ones: &[One], pages: &[Console], (i, a): (usize, u64), (j, b): (usize
         .all(|(l, r)| l.0 == r.0)
 }
 
-type Span = (u64, u64, usize);
-
 pub(super) fn protect(
     ones: &[One],
     pages: &[Console],
     shares: &[Vec<bool>],
     room: Option<&[Vec<u64>]>,
+    most: u64,
     mut offsets: Vec<u64>,
-    mut heaps: Vec<Vec<Span>>,
-) -> (Vec<u64>, Vec<Vec<Span>>) {
+    mut placed: Vec<Block>,
+) -> (Vec<u64>, Vec<Block>) {
     let mut move_buffer = vec![false; ones.len()];
-    let mut moved = 0;
-    let mut before = 0;
-    let mut after = 0;
-    for placed in &mut heaps {
-        before += super::heap_bytes(ones, placed).0;
-        for (n, &(a, end, i)) in placed.iter().enumerate() {
-            for &(b, stop, j) in &placed[..n] {
+    let bytes = |placed: &[Block]| placed.iter().map(|b| super::heap_bytes(ones, &b.there).0).sum::<u64>();
+    let before = bytes(&placed);
+    let mut pending = Vec::new();
+    for block in &mut placed {
+        for (n, &(a, end, i)) in block.there.iter().enumerate() {
+            for &(b, stop, j) in &block.there[..n] {
                 if end <= b || stop <= a || move_buffer[j] || matches(ones, pages, (i, a), (j, b)) {
                     continue;
                 }
@@ -100,17 +101,18 @@ pub(super) fn protect(
                 move_buffer[j] = true;
             }
         }
-        let mut pending = Vec::new();
-        placed.retain(|&(_, _, i)| {
+        block.there.retain(|&(_, _, i)| {
             if move_buffer[i] {
                 pending.push(i);
             }
             !move_buffer[i]
         });
-        moved += pending.len();
-        for i in pending {
+    }
+    let moved = pending.len();
+    for i in pending {
+        let found = blocks::find(&placed, ones[i].heap, ones[i].size, most, |_, there| {
             let mut candidates = vec![0];
-            for &(from, to, j) in placed.iter() {
+            for &(from, to, j) in there {
                 candidates.push(to);
                 if shares[i][j] && linear(&ones[j]) {
                     for (k, &(page, _, _)) in pages[j].on_pages.iter().enumerate() {
@@ -122,11 +124,11 @@ pub(super) fn protect(
             }
             candidates.sort_unstable();
             candidates.dedup();
-            let at = candidates
+            candidates
                 .into_iter()
                 .map(|at| at.next_multiple_of(ones[i].alignment))
                 .find(|&at| {
-                    placed.iter().all(|&(from, to, j)| {
+                    there.iter().all(|&(from, to, j)| {
                         let low = at.max(from);
                         let high = (at + ones[i].size).min(to);
                         high <= low
@@ -135,12 +137,12 @@ pub(super) fn protect(
                                 && matches(ones, pages, (i, at), (j, from)))
                     })
                 })
-                .expect("the heap end is always available");
-            offsets[i] = at;
-            placed.push((at, at + ones[i].size, i));
-        }
-        after += super::heap_bytes(ones, placed).0;
+        });
+        let (block, at) = found.unwrap_or((placed.len(), 0));
+        blocks::put(&mut placed, (block, at), ones[i].heap, ones[i].size, i);
+        offsets[i] = at;
     }
-    tracing::info!(moved, before, after, "alias pool buffer placements (bytes)");
-    (offsets, heaps)
+    placed.retain(|b| !b.there.is_empty());
+    tracing::info!(moved, before, after = bytes(&placed), "alias pool buffer placements (bytes)");
+    (offsets, placed)
 }
