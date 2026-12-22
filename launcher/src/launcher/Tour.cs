@@ -139,7 +139,7 @@ internal sealed partial class Shell {
         if (target != null && IsDescendant(target)) { target.BringIntoView(); LayRoot(); }
         tourPending = false;
         TourPut(TourBounds(step),!Motion.Still && !first);
-        Motion.Enter(tourBubble,10,first ? Motion.Ms("bubbleWait") : 0,Motion.Ms("bubble"));
+        Motion.Enter(tourBubble,10,first ? 60 : 0,240);
     }
     internal Rect? TourBounds(TourStep step) {
         if (tourTarget == null || !IsDescendant(tourTarget)) tourTarget = step.Target();

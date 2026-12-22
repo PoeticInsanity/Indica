@@ -469,7 +469,6 @@ internal static class App {
             }
             if (session == null) { if (BringBack() || Shell.AskShow(home)) return 0; throw new Problem("alreadyOpen"); }
             using (session) {
-                if (!demo && cliRun == null) EarlyCode.Start(home);
                 bool primaryLauncher = Shell.PrimaryLauncher;
                 string setAside = null;
                 Preferences prefs;
@@ -497,7 +496,13 @@ internal static class App {
                     if (prefs == null) return 1;
                     if (interactive && Diagnostics.Enabled) Diagnostics.LauncherLog(home,start);
                 }
-                if (!demo && FolderPath.Enabled) PlayerProfiles.Recover(prefs,home);
+                if (!demo) {
+                    if (FolderPath.Enabled) PlayerProfiles.Recover(prefs,home);
+                    if (GraphicsSettings.ImportFallback(home,prefs.ActiveData) && Diagnostics.Enabled)
+                        Diagnostics.LauncherLog(home,"Took in the engine's settings from " + Path.Combine(prefs.ActiveData,GraphicsSettings.FileName) + " (newer than the shared file)");
+                    if (OverlayKey.ImportFallback(home,prefs.ActiveData) && Diagnostics.Enabled)
+                        Diagnostics.LauncherLog(home,"Took in the engine's panel settings from " + Path.Combine(prefs.ActiveData,OverlayKey.FileName) + " (newer than the shared file)");
+                }
                 if (setAside != null && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Unreadable settings set aside as " + Path.GetFileName(setAside));
                 locale = new Locale(prefs.language);
                 if (!demo && !FolderPath.Enabled) Archives.Recover(prefs.ActiveData,PlayerProfiles.HistoryOf(prefs,home));
@@ -511,15 +516,14 @@ internal static class App {
                     return 0;
                 }
                 if (!demo && cliRun == null) KeptVersion.DescribeOnStart(home);
-                var graphicsAside = demo ? new string[0] : ProfileGraphics.SetAsideIfCorrupt(home,prefs.language);
-                var apart = demo ? null : SettingsApart.TakeBack(home,prefs.ActiveData);
+                string graphicsAside = null;
+                if (!demo) try { graphicsAside = GraphicsSettings.SetAsideIfCorrupt(home,prefs.language); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
                 if (!demo) LogFiles.Prune(home);
                 Shell.CliRun = cliRun;
                 var window = new Shell(home,prefs,demo);
                 if (cliRun != null) window.Loaded += delegate { window.RunCli(); };
                 if (setAside != null) window.Loaded += delegate { window.SettingsSetAside(setAside); };
-                foreach (string aside in graphicsAside) { string kept = aside; window.Loaded += delegate { window.GraphicsSetAside(kept); }; }
-                if (apart != null && apart.Count > 0) window.Loaded += delegate { window.SaySettingsApart(apart); };
+                if (graphicsAside != null) window.Loaded += delegate { window.GraphicsSetAside(graphicsAside); };
                 if (refused != null) window.Loaded += delegate { window.HomeFallback(wanted,refused); };
                 if (FolderPath.Enabled && !demo && cliRun == null && prefs.ProfileIssue != null)
                     window.Loaded += delegate { window.FolderWarnings(); };

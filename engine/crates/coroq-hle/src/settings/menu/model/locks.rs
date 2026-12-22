@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::choices::{self, Entry};
-use super::sizes::{self, Size, Way};
 use super::{Item, card, facts, fg_reason, input_rows, launch, option, placement, size_words, tell, tr, visible};
 use crate::modules::input::gameinput::{haptics_switched_off, kbm_ignore, mouse, pad_effects};
 use crate::modules::media::{audio, audio_endpoint};
@@ -10,7 +9,7 @@ use crate::modules::online::xstore;
 use crate::modules::system::{lifecycle::awake, placement as cores, priority};
 use crate::population;
 use crate::settings::{
-    Opt, State, draw_distance_live, editor, output_starts, pool_can_be_sized, profile, quality_held,
+    Opt, State, draw_distance_live, editor, output_starts, pool_can_be_sized, profile, quality_held, screen_given,
 };
 use coroq_game::settings::{Target, unpack_size};
 use coroq_gpu::device::console::{self, Console};
@@ -204,9 +203,7 @@ fn setting(s: &State, i: usize) -> Option<String> {
         Target::CrowdDensity => world(population::available(population::Group::Crowd)),
         Target::TrafficDensity => world(population::available(population::Group::Traffic)),
         Target::DrawDistance => world(draw_distance_live(s)),
-        Target::OutputSize { .. } if !display::wide_lines() && sizes::planned().stage.is_some() => {
-            Some(tell("resolution.screen", &[&tr(super::words::shape_key(display::next_shape()))]))
-        }
+        Target::OutputSize { .. } if screen_given() => Some(tell("resolution.screen", &[&tr("menu.shape.screen")])),
         _ => None,
     }
 }
@@ -233,8 +230,7 @@ pub(in crate::settings::menu) fn choice_reason(s: &State, item: Item, k: usize) 
 
 pub(in crate::settings::menu) fn entry_reason(s: &State, i: usize, entry: Entry) -> Option<String> {
     match entry {
-        Entry::Choice(k) | Entry::Size(Size { way: Way::Listed(k), .. }) => setting_choice(s, i, k),
-        Entry::Size(_) => None,
+        Entry::Choice(k) => setting_choice(s, i, k),
         Entry::UltraQuality => {
             let scale = option(s, "render_scale")?;
             let k = s.opts[scale].def.choices.iter().position(|c| c.text == choices::ULTRA_QUALITY)?;

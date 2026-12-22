@@ -533,6 +533,8 @@ pub const RECORDING_THREAD_PATCH: Record = Record {
             "context_slots",
             Shape::Keyed(&PATCHED_INSTRUCTION),
         ),
+        field("context_slot_take", Shape::Keyed(&PATCHED_INSTRUCTION)),
+        field("context_slot_return", Shape::Keyed(&PATCHED_INSTRUCTION)),
         field(
             "track_slots",
             Shape::Sections(&PATCHED_INSTRUCTION, Some(6)),

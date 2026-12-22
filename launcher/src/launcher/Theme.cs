@@ -209,14 +209,7 @@ internal static class Tokens {
                 using (var reader = new StreamReader(stream))
                     root = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,object>>(reader.ReadToEnd());
             }
-            if (Environment.GetEnvironmentVariable("COROQ_LAUNCHER_PACE") == "0") Take(Map("motion"),Map("motion.former"));
             return root;
-        }
-    }
-    static void Take(Dictionary<string,object> to,Dictionary<string,object> from) {
-        foreach (var pair in from) {
-            var inner = pair.Value as Dictionary<string,object>;
-            if (inner == null) to[pair.Key] = pair.Value; else Take((Dictionary<string,object>)to[pair.Key],inner);
         }
     }
     internal static object Get(string path) {
@@ -246,26 +239,6 @@ internal static class Tokens {
         }
         brush.Freeze();
         return brush;
-    }
-}
-
-internal sealed class Seam : FrameworkElement {
-    readonly Brush line;
-    internal Seam(Brush line) { this.line = line; IsHitTestVisible = false; }
-    internal static T Cut<T>(T page) where T : FrameworkElement {
-        page.SizeChanged += delegate { page.Clip = Shape(page.RenderSize,0); };
-        return page;
-    }
-    static Geometry Shape(Size size,double inset) {
-        double round = Math.Min(Tokens.Number("shape.seam.radius"),Math.Min(size.Width,size.Height) / 2);
-        var g = new RectangleGeometry(new Rect(inset,inset,size.Width + round,size.Height + round),Math.Max(0,round - inset),Math.Max(0,round - inset));
-        g.Freeze();
-        return g;
-    }
-    protected override void OnDpiChanged(DpiScale before,DpiScale now) { base.OnDpiChanged(before,now); InvalidateVisual(); }
-    protected override void OnRender(DrawingContext dc) {
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX, thick = Math.Max(1,Math.Round(scale)) / scale;
-        dc.DrawGeometry(null,new Pen(line,thick),Shape(RenderSize,thick / 2));
     }
 }
 
@@ -351,12 +324,6 @@ public static class Kit {
     public static readonly DependencyProperty KeysProperty = DependencyProperty.RegisterAttached("Keys",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
     public static string GetKeys(DependencyObject o) { return (string)o.GetValue(KeysProperty); }
     public static void SetKeys(DependencyObject o,string v) { o.SetValue(KeysProperty,v); }
-    public static readonly DependencyProperty BesideProperty = DependencyProperty.RegisterAttached("Beside",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
-    public static string GetBeside(DependencyObject o) { return (string)o.GetValue(BesideProperty); }
-    public static void SetBeside(DependencyObject o,string v) { o.SetValue(BesideProperty,v); }
-    public static readonly DependencyProperty ReasonProperty = DependencyProperty.RegisterAttached("Reason",typeof(string),typeof(Kit),new FrameworkPropertyMetadata(""));
-    public static string GetReason(DependencyObject o) { return (string)o.GetValue(ReasonProperty); }
-    public static void SetReason(DependencyObject o,string v) { o.SetValue(ReasonProperty,v); }
     public static readonly DependencyProperty KeyedProperty = DependencyProperty.RegisterAttached("Keyed",typeof(bool),typeof(Kit),new FrameworkPropertyMetadata(false));
     public static bool GetKeyed(DependencyObject o) { return (bool)o.GetValue(KeyedProperty); }
     public static void SetKeyed(DependencyObject o,bool v) { o.SetValue(KeyedProperty,v); }

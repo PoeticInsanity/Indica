@@ -71,7 +71,7 @@ internal sealed partial class GraphicsSettings {
         if (fields == null || !fields.TryGetValue(key,out v)) return Absent(name);
         object taken = Value(name,v);
         if (taken != Bad) return taken;
-        if (v != null && refused != null && !refused.Contains(name)) refused.Add(name);
+        if (refused != null && !refused.Contains(name)) refused.Add(name);
         return Absent(name);
     }
     static void ReadObject(Dictionary<string,object> fields,string name,string[] keys,List<string> refused) {
@@ -91,7 +91,7 @@ internal sealed partial class GraphicsSettings {
             if (!fields.TryGetValue("frame_generation_multiplier",out m)) return "2x";
             long? n = Whole(m);
             if (n.HasValue && Multipliers.Any(x => x == n.Value)) return n.Value.ToString(CultureInfo.InvariantCulture) + "x";
-            if (m != null && refused != null) refused.Add("frame_generation_multiplier");
+            if (refused != null) refused.Add("frame_generation_multiplier");
             return "2x";
         }
         object taken = WordOf(v,FrameGenerations);
@@ -127,7 +127,7 @@ internal sealed partial class GraphicsSettings {
             case "alias_share": case "audio.channels": case "audio.latency": return "auto";
             case "display.mode": return "borderless";
             case "display.aspect": return "screen";
-            case "display.shape": return "screen";
+            case "display.shape": return "16:9";
             case "display.hdr": return "off";
             case "display.hdr_peak": return 0;
             case "display.hdr_paper_white": return 200;
@@ -233,7 +233,6 @@ internal sealed partial class GraphicsSettings {
         double? d = Parsed(w);
         return d == 0 || d == 1 || d == 2 ? (object)(int)d.Value : Bad;
     }
-    internal static string Known(object v,string[] words) { return WordOf(v,words) as string; }
     static object WordOf(object v,string[] words) {
         var s = v as string;
         if (s == null) return Bad;

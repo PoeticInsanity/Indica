@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal sealed class ManifestCount { internal int Total, Buildable, Waiting; }
-internal sealed class ScopeCount { internal int Left, Total; internal int? Waiting; }
+internal sealed class ScopeCount { internal int Left, Total; }
 
 internal sealed class WarmupProgress {
     internal int Done, Total, Failed;
@@ -287,24 +287,6 @@ internal static class Precompile {
         }
         return null;
     }
-    internal static int? ParseWaiting(string output) {
-        foreach (string line in (output ?? "").Split((char)10)) {
-            var m = Regex.Match(line,@"\A\s*precompile-waiting ([0-9]{1,9})\s*\z");
-            if (m.Success) return Int(m.Groups[1].Value);
-        }
-        return null;
-    }
-    static int? Counted(string output,Action<ManifestCount> manifest,Action<ScopeCount> scoped) {
-        var count = ParseCheck(output);
-        if (!count.HasValue) return null;
-        var found = ParseManifest(output);
-        if (found != null && manifest != null) manifest(found);
-        var level = ParseScope(output);
-        if (level == null || scoped == null) return count;
-        level.Waiting = ParseWaiting(output);
-        scoped(level);
-        return count;
-    }
     internal static WarmupProgress ParseLog(string text) {
         var m = Regex.Match(text ?? "",@"\Aprecompile done=([0-9]{1,9}) total=([0-9]{1,9}) failed=([0-9]{1,9})");
         if (!m.Success) return null;
@@ -374,14 +356,6 @@ internal static class Precompile {
     }
 
     internal static void RecordAlreadyPrepared(GameEntry g,ScopeCount scoped,int left) {
-        if (scoped != null && scoped.Waiting.HasValue) {
-            int failed = Math.Min(g.prepFailed,left);
-            if (left == 0) g.prepPartial = false;
-            g.prepFailed = failed; g.prepMissing = scoped.Waiting.Value; g.waiting = g.prepMissing + left;
-            g.pipelines = scoped.Total; g.prepared = Math.Max(0,scoped.Total - g.prepMissing - failed);
-            g.shaders = "ready";
-            return;
-        }
         if (WarmRetry.Enabled && g.shaders == "ready" && (g.prepMissing > 0 || (left > 0 && g.prepFailed > 0))) return;
         g.prepMissing = 0;
         if (WarmRetry.Enabled && scoped != null && left == 0) g.pipelines = scoped.Total;
@@ -389,10 +363,8 @@ internal static class Precompile {
         g.shaders = "ready"; g.prepPartial = false; g.prepFailed = 0;
     }
 
-    internal const string WaitingApart = "COROQ_PRECOMPILE_WAITING_APART";
-    static int KeptFailing(GameEntry g) { return Product.Enabled(WaitingApart) ? Math.Max(0,g.waiting - g.prepMissing) : g.waiting; }
     internal static bool AlreadyPrepared(GameEntry g,int total) {
-        return total == 0 || (g.shaders == "ready" && total <= KeptFailing(g)
+        return total == 0 || (g.shaders == "ready" && g.waiting > 0 && total <= g.waiting
             && (!WarmRetry.Enabled || !g.WorldSincePrep));
     }
 
@@ -491,7 +463,6 @@ internal static class Precompile {
             if (left.HasValue && scope != null && scoped != null && ScopeProbe != null) scoped(new ScopeCount { Left = left.Value, Total = ScopeProbe(console) });
             return left;
         }
-        if (CountProbe != null) return Counted(CountProbe(console,scope),manifest,scoped);
         var log = new EngineLog(logPath,"precompile --check" + (scope != null ? " (" + scope + ")" : ""));
         var start = Start(game,p,locale,dark,hardware,"precompile --check",console,graphicsFile);
         if (scope != null) start.EnvironmentVariables[ScopeVariable] = scope;
@@ -505,8 +476,12 @@ internal static class Precompile {
                 return null;
             }
             child.WaitForExit();
-            var count = child.ExitCode == 0 ? Counted(output.Result,manifest,scoped) : null;
+            var count = child.ExitCode == 0 ? ParseCheck(output.Result) : null;
             if (!count.HasValue) log.Save("exit code " + child.ExitCode + ", output: " + output.Result.Trim());
+            var found = count.HasValue ? ParseManifest(output.Result) : null;
+            if (found != null && manifest != null) manifest(found);
+            var level = count.HasValue ? ParseScope(output.Result) : null;
+            if (level != null && scoped != null) scoped(level);
             return count;
         }
     }
@@ -532,7 +507,6 @@ internal static class Precompile {
     }
     internal static Func<string,IProgress<int>,int> ReadProbe;
     internal static Func<string,string,int?> CheckProbe;
-    internal static Func<string,string,string> CountProbe;
     internal static Func<string,int> ScopeProbe;
     internal static Func<string,int,WarmupProgress> RunProbe;
     internal static Func<ProcessStartInfo> RunStartProbe;

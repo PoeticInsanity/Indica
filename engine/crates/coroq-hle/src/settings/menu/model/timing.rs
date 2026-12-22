@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Item, card, launch, sharpening, sizes, word};
+use super::{Item, card, launch, sharpening, word};
 use crate::settings::{State, editor, effects, profile, switches};
 use coroq_game::settings::{TakesEffect, Target};
 use coroq_gpu::overlay::menu::Timing;
@@ -99,7 +99,7 @@ fn for_launch(s: &State, item: Item) -> bool {
             if o.def.target == Target::Reflex && card::latency_row().is_some_and(card::latency_waits) {
                 return l.vendor_latency != start.vendor_latency;
             }
-            o.waits_for_launch(s.live) || matches!(o.def.target, Target::OutputSize { .. }) && sizes::waits()
+            o.waits_for_launch(s.live)
         }
         Item::Sharpening => {
             word(s, "upscaler") == Some("fsr") && sharpening::fsr_switch().is_some_and(|at| l.switches[at] != start.switches[at])

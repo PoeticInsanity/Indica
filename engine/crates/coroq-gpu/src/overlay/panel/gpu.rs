@@ -11,7 +11,6 @@ use windows::core::s;
 
 use super::super::glass::{self, Backdrop};
 use super::super::menu::font::Font;
-use super::draw::Rect;
 use crate::host::{Host, compile, root_signature_from_params, transition};
 
 const SHADER: &str = r#"
@@ -383,24 +382,6 @@ impl Painter {
         quads: &[(&Buffer, usize)],
         behind: Option<&Backdrop>,
     ) {
-        self.draw_within(host, list, back, format, size, None, pipeline, atlas, font, quads, behind);
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn draw_within(
-        &self,
-        host: &Host,
-        list: &ID3D12GraphicsCommandList,
-        back: &ID3D12Resource,
-        format: DXGI_FORMAT,
-        size: [u32; 2],
-        area: Option<Rect>,
-        pipeline: &ID3D12PipelineState,
-        atlas: &Buffer,
-        font: &Font,
-        quads: &[(&Buffer, usize)],
-        behind: Option<&Backdrop>,
-    ) {
         let (mode, white) = crate::presentation::hdr::painting(format);
         let look = glass::look();
         let pane = glass::pane();
@@ -457,10 +438,7 @@ impl Painter {
                 MaxDepth: 1.0,
                 ..Default::default()
             }]);
-            list.RSSetScissorRects(&[area.map_or(
-                RECT { left: 0, top: 0, right: size[0] as i32, bottom: size[1] as i32 },
-                |r| RECT { left: r.x as i32, top: r.y as i32, right: r.right() as i32, bottom: r.bottom() as i32 },
-            )]);
+            list.RSSetScissorRects(&[RECT { left: 0, top: 0, right: size[0] as i32, bottom: size[1] as i32 }]);
             list.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             for &(buffer, n) in quads {
                 if n == 0 {

@@ -50,7 +50,6 @@ internal static class GraphicsPresetsChecks {
         Left();
         Memory(dir);
         Mine(dir);
-        DefaultWords(dir);
         TopCard(dir);
         CardMemory();
         Integrated();
@@ -79,7 +78,8 @@ internal static class GraphicsPresetsChecks {
                 foreach (var pair in plain) {
                     string row = MenuMap.RowOf(pair.Key);
                     var s = pair.Key.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal) ? GameMenu.Find(row) : null;
-                    bool ok = s != null ? s.Choices.Contains(pair.Value as string) : MenuMap.Keys.Contains(pair.Key) && Presets.Refused(Alone(pair.Key,pair.Value)) == null;
+                    bool ok = s != null ? s.Choices.Contains(pair.Value as string) : MenuMap.Keys.Contains(pair.Key)
+                        && (Presets.Refused(Alone(pair.Key,pair.Value)) == null || pair.Key == "dlss_rr" && pair.Value is bool);
                     Need(ok,p.Id + ": " + pair.Key + " = " + Files.Json.Serialize(pair.Value) + " is a value of the settings");
                 }
                 Need(!block.ContainsKey(Presets.OfThisPc),p.Id + ": no memory limit");
@@ -204,17 +204,6 @@ internal static class GraphicsPresetsChecks {
         Need(Is(g,pc,"balanced") && g.MenuFrameRate != "60" && g.Held("title_settings.motion_blur_scale") == null && g.Held("title_settings.global_illumination_quality") == null && g.Resolution != "2560x1440",
             "left for Balanced: what PS5 Pro alone had set goes back (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
         Need(g.Held("title_settings.texture_streaming_quality") as string == "ultra" && g.TitleChoice("gamma",new[]{"20"}) == "20","what the player had changed stays");
-        foreach (string id in new[]{"quality","performance"}) {
-            var then = GraphicsSettings.Defaults(); then.Reflex = "off";
-            GraphicsPresets.Write(Of("balanced"),then,pc);
-            GraphicsPresets.Write(Of(id),then,pc);
-            Need(then.Reflex == "on" && Is(then,pc,id),"Balanced left for " + id + ": the latency setting back to its default, on (" + then.Reflex + ")");
-            then.Reflex = "boost"; GraphicsPresets.Write(Of("balanced"),then,pc); then.Reflex = "boost"; GraphicsPresets.Write(Of(id),then,pc);
-            Need(then.Reflex == "boost",id + ": the latency setting chosen since stays");
-        }
-        var few = GraphicsPresets.OwnOf(Presets.Import("{\"format\":\"coroq-preset\",\"version\":1,\"name\":\"Few\",\"settings\":{\"dlss_mode\":\"performance\"}}"));
-        GraphicsPresets.Write(few,g,pc);
-        Need(g.Upscaler == GraphicsSettings.Auto && g.Reflex == "on","a preset that names neither: the upscaler automatic, the latency setting on (" + g.Upscaler + ", " + g.Reflex + ")");
     }
 
     static void Memory(string dir) {
@@ -258,24 +247,6 @@ internal static class GraphicsPresetsChecks {
         Need(state.Custom && state.Rows.SequenceEqual(new[]{"frame_rate"}),"the frame rate is part of a player's preset (" + Rows(state) + ")");
         var gone = GraphicsPresets.State(other,Everything,pc);
         Need(!gone.Recorded && gone.Preset.Id == "balanced","its file gone: counted from Balanced");
-    }
-
-    static void DefaultWords(string dir) {
-        var pc = At(Pcs[0].Item2,2560,1440);
-        Again(With("performance",pc),dir);
-        string file = GraphicsSettings.PathIn(dir), text = File.ReadAllText(file);
-        var settings = Files.Json.Deserialize<Dictionary<string,object>>(text);
-        var words = (Dictionary<string,object>)settings["title_settings"];
-        words["gamma"] = "default"; words["water_quality"] = null; words["texture_streaming_quality"] = " Default ";
-        File.WriteAllText(file,Files.Json.Serialize(settings));
-        var g = GraphicsSettings.Load(dir);
-        Need(!g.TitleSettings.ContainsKey("gamma") && !g.TitleSettings.ContainsKey("water_quality") && !g.TitleSettings.ContainsKey("texture_streaming_quality") && g.Refused.Count == 0,
-            "\"default\" or nothing written by the game's menu: the setting is not set (" + String.Join(",",g.TitleSettings.Select(x => x.Key + "=" + x.Value)) + ")");
-        Need(Is(g,pc,"performance"),"and it is no change of the preset (" + Rows(State(g,pc)) + ")");
-        g.SetTitleChoice("gamma","20"); g.Save(dir,"launcher");
-        Need(GraphicsSettings.Load(dir).Held("title_settings.gamma") as string == "20","chosen after that: written");
-        g = GraphicsSettings.Load(dir); g.SetTitleChoice("gamma",null); g.Save(dir,"launcher");
-        Need(GraphicsSettings.Load(dir).Held("title_settings.gamma") == null,"and put back: gone");
     }
 
     static void TopCard(string dir) {

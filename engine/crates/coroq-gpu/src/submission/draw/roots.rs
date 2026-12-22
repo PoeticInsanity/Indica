@@ -364,10 +364,13 @@ pub(super) fn heap_table_zeros() -> Option<u64> {
     if let Some(made) = ZEROS.get() {
         return Some(made.1);
     }
-    let made = crate::host::host().and_then(|host| {
-        let named = "zeros for the tables of a view heap that is not set";
-        host.shared_zeros(crate::memory::host_pools::Pool::Bind, HEAP_TABLE_BYTES, named)
-    });
+    let made = crate::host::host()
+        .and_then(|host| host.shared_buffer(crate::memory::host_pools::Pool::Bind, HEAP_TABLE_BYTES))
+        .map(|(buffer, _)| {
+            crate::host::name(&buffer, || "zeros for the tables of a view heap that is not set".into());
+            let gpu = unsafe { buffer.GetGPUVirtualAddress() };
+            (buffer, gpu)
+        });
     let Some(made) = made else {
         FAILED_IN.store(frame, Relaxed);
         return None;

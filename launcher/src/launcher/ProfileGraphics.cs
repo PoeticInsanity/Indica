@@ -17,19 +17,7 @@ internal sealed class ProfileGraphics {
         return Directory.GetDirectories(games).Where(d => Key(Path.GetFileName(d)) && File.Exists(GraphicsSettings.PathIn(d)))
             .OrderBy(d => Path.GetFileName(d),StringComparer.Ordinal).ToList();
     }
-    internal static string[] SetAsideIfCorrupt(string home,string language) {
-        var kept = new List<string>();
-        var folders = new List<string>{home};
-        try { folders.AddRange(Games(home)); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        foreach (string folder in folders) {
-            try {
-                string aside = GraphicsSettings.SetAsideIfCorrupt(folder,folder == home ? language : null);
-                if (aside != null) kept.Add(aside);
-            } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        }
-        return kept.ToArray();
-    }
-    internal static bool Key(string name) { return name != null && name.Length == 16 && name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
+    static bool Key(string name) { return name != null && name.Length == 16 && name.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')); }
 
     internal static Presets.Preset Kept(string home,string id,string game) {
         string file = Path.Combine(Folder(home,id),Path.GetFileName(game) + ".json");

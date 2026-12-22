@@ -68,10 +68,10 @@ internal sealed partial class Shell {
         int[] now = plan.Selected || shaped && !wideLines ? plan.Size : wideLines ? OutputShapes.WideAt(stage,OutputShapes.LinesOf(g) ?? OutputShapes.UnchosenLines(mh) ?? stage[1]) : OutputShapes.Parse(g.Resolution) ?? own;
         if (!sizes.Any(z => z.SequenceEqual(now))) add(now,SizeText(now),null,null);
         var order = Enumerable.Range(0,sizes.Count).OrderBy(i => (long)sizes[i][0] * sizes[i][1]).ToArray();
-        row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? GameMenu.Format(M("menu.size.native"),names[i]) : names[i]).ToArray(),
+        row.Drops(order.Select(i => sizes[i][0] == mw && sizes[i][1] == mh ? T("nativeSize",names[i]) : names[i]).ToArray(),
             Array.FindIndex(order,i => sizes[i].SequenceEqual(now)),i => { var pick = picks[order[i]]; if (pick == null) return; pick(); SaveGraphics(g); }).Without(order.Select(i => off[i]).ToArray());
-        row.Set = OutputShapes.Chosen(g);
-        row.Clear = delegate { OutputShapes.ChooseNone(g); SaveGraphics(g); };
+        row.Set = plan.Selected || g.Resolution != null || wideLines && OutputShapes.LinesOf(g).HasValue;
+        row.Clear = delegate { OutputShapes.ChooseResolution(g,null,stage,null); SaveGraphics(g); };
         row.Fact(M("panel.large_figure.rendered"),SizeText(OutputShapes.RenderOf(plan.Scene,g,console)),true).Fact(M("panel.large_figure.displayed"),SizeText(now));
         if (n.Screen != null) row.Note(T("displayDetails",n.Screen.Refresh,n.Screen.Dpi * 100 / 96,n.Screen.Aspect));
         if (OutputShapes.ScreenHelp(console,n.Shape,mw,mh,plan)) row.Note(T("screenShapeHelp",mw + " × " + mh));
@@ -79,17 +79,18 @@ internal sealed partial class Shell {
     }
     SettingRow ShapeLine(RowsNow n) {
         var g = n.G; string shape = n.Shape;
-        var shapes = OutputShapes.Shapes.Where(x => x == shape || OutputShapes.Untested(n.Console,x) == null).ToArray();
+        bool screenShaped = OutputShapes.ScreenOutput(n.Width,n.Height) != null || n.Plan.Selected && OutputShapes.ScreenOutput(n.Plan.Size[0],n.Plan.Size[1]) != null;
+        var known = OutputShapes.Shapes.Where(x => x == shape || x != "screen" || screenShaped).ToArray();
+        var shapes = known.Where(x => x == shape || OutputShapes.Untested(n.Console,x) == null).ToArray();
         if (shapes.Length < 2) return null;
         Func<string,string> name = x => M("menu.shape." + x.Replace(":","_"));
         var row = KeyedLine(n,"display.shape","menu.shape").Segments(shapes.Select(name).ToArray(),Array.IndexOf(shapes,shape),
-            i => { OutputShapes.SetShape(g,shapes[i]); SaveGraphics(g); },Array.IndexOf(shapes,OutputShapes.ShapeDefault(g)))
-            .Locked(n.Console == "series-s" && !Product.Enabled("COROQ_SHAPES_SERIES_S") ? ForcedBy("COROQ_SHAPES_SERIES_S") : null);
-        row.Clear = delegate { OutputShapes.ShapeAgain(g); SaveGraphics(g); };
-        foreach (string x in OutputShapes.Shapes.Except(shapes)) row.Note(T("pair",name(x),GameMenu.Format(M("resolution.untested"),ConsoleName(OutputShapes.Untested(n.Console,x)))));
+            i => { OutputShapes.SetShape(g,shapes[i]); SaveGraphics(g); },Array.IndexOf(shapes,"16:9"));
+        foreach (string x in known.Except(shapes)) row.Note(T("pair",name(x),GameMenu.Format(M("resolution.untested"),ConsoleName(OutputShapes.Untested(n.Console,x)))));
         return row;
     }
     SettingRow AspectLine(RowsNow n) {
+        if (OutputShapes.FillsScreen(n.Shape,n.Width,n.Height)) return null;
         var row = Line(n,"display.aspect",M("panel.aspect"),M("panel.help.aspect"),EffectOf("display.aspect"))
             .Segments(new[]{M("panel.aspects.1"),M("panel.aspects.2")},OutputShapes.Stretched(n.G) ? 1 : 0,i => { OutputShapes.SetFit(n.G,i == 1); SaveGraphics(n.G); },0);
         return n.Shape == "16:9" && n.Screen != null && n.Screen.Wide ? row.Note(T("aspectUseShape",M("menu.shape.screen"),M("menu.shape"))) : row;
@@ -101,7 +102,7 @@ internal sealed partial class Shell {
         row.Drops(monitors.Select((m,i) => (i + 1).ToString(locale.Culture) + ". " + m.Name + (m.Primary ? " (" + T("primaryMonitor") + ")" : "")).ToArray(),monitors.IndexOf(n.Screen),i => {
             g.SetDisplay("monitor",monitors[i].Primary ? null : monitors[i].Device);
             g.SetDisplay("width",null); g.SetDisplay("height",null); g.SetDisplay("refresh",null);
-            if (monitors[i].Wide && g.DisplayValue("aspect") == null && g.DisplayValue("shape") == null) OutputShapes.SetShape(g,"16:9");
+            if (monitors[i].Wide && g.DisplayValue("aspect") == null) OutputShapes.SetFit(g,false);
             SaveGraphics(g);
         },monitors.FindIndex(m => m.Primary));
         foreach (var m in monitors) row.Fact(m.Name,m.Width + " × " + m.Height,m == n.Screen);

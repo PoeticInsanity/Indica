@@ -222,7 +222,7 @@ internal sealed partial class Shell {
             need(shell.UpdateReadyText() == shell.T("updateReadyBody") + " " + shell.T("updateReadyShaders",shell.ShaderTimeText(shell.ShadersOf(after).UntilPlay)),code + ": the update's line: " + shell.UpdateReadyText());
             shell.demoFeed = FeedAs(FeedPhase.Ready,newer,shell.T("updateReadyTitle",newer),shell.UpdateReadyText());
             var news = LogicalTexts(shell.NewsPage()).ToList();
-            need(news.Contains("Coroq " + newer) && news.Contains(shell.T("updateLabel.ready")) && news.Contains(shell.UpdateReadyText()),code + ": What's new names the update that is ready, and says what follows");
+            need(news.Contains(shell.T("updateReadyTitle",newer)) && news.Contains(shell.UpdateAgainText()) && !news.Any(t => t != null && t.Contains(shell.T("updateReadyBody"))),code + ": What's new keeps the update short");
             need(g.shaders == "ready" && g.prepared == 6000 && g.staleBy == null,"the game itself is changed");
             g.preload = false; need(shell.UpdateShaderLine(g) == null && shell.UpdateReadyText() == shell.T("updateReadyBody"),code + ": a game whose shaders are not prepared ahead");
         }

@@ -70,18 +70,14 @@ internal static class Set42Checks {
         var off = FileWith(path,new Dictionary<string,object> { {"keep_awake",false} });
         Need(!off.KeepAwake && off.Refused.Count == 0,S,"keep_awake false");
         foreach (var bad in new Dictionary<string,object[]> {
-                {"process_priority",new object[]{"high","realtime","",1,true}}, {"cpu_placement",new object[]{"pcores","fast cores",0}},
-                {"efficient_cores",new object[]{"some","none",false}}, {"pipeline_workers",new object[]{3,8,-1,1.5,"2",true}},
-                {"keep_awake",new object[]{"no","false",0,1}} })
+                {"process_priority",new object[]{"high","realtime","",1,true,null}}, {"cpu_placement",new object[]{"pcores","fast cores",0,null}},
+                {"efficient_cores",new object[]{"some","none",false,null}}, {"pipeline_workers",new object[]{3,8,-1,1.5,"2",true,null}},
+                {"keep_awake",new object[]{"no","false",0,1,null}} })
             foreach (object v in bad.Value) {
                 var g = FileWith(path,new Dictionary<string,object> { {bad.Key,v} });
                 Need(g.Refused.SequenceEqual(new[]{bad.Key}) && Words(new[]{g.InForce(bad.Key)}) == Words(new[]{defaults[bad.Key]}),
-                    S,bad.Key + " = " + Files.Json.Serialize(v) + ": refused, read at the default (" + String.Join(",",g.Refused) + ")");
+                    S,bad.Key + " = " + (v == null ? "null" : Files.Json.Serialize(v)) + ": refused, read at the default (" + String.Join(",",g.Refused) + ")");
             }
-        foreach (string key in defaults.Keys) {
-            var g = FileWith(path,new Dictionary<string,object> { {key,null} });
-            Need(g.Refused.Count == 0 && Words(new[]{g.InForce(key)}) == Words(new[]{defaults[key]}),S,key + " = null: left alone, the default (" + String.Join(",",g.Refused) + ")");
-        }
 
         FileWith(path,new Dictionary<string,object> { {"future_key",7}, {"upscaler","fsr"} });
         var mine = GraphicsSettings.LoadFile(path);

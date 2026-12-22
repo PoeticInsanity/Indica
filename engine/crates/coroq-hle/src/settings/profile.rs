@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use super::{
-    apart::Place,
     bindings::{self, Action, Bindings},
     editor, padmap,
     profile_text::{self, Watch},
@@ -17,26 +16,19 @@ use std::time::{Instant, SystemTime};
 #[cfg(all(test, feature = "menu-captures"))]
 pub(super) static CAPTURE_PROFILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
-fn place() -> &'static Place {
-    static PLACE: std::sync::OnceLock<Place> = std::sync::OnceLock::new();
-    PLACE.get_or_init(|| {
-        let asked = std::env::var_os("COROQ_SETTINGS")
-            .filter(|p| !p.is_empty())
-            .map_or_else(|| editor::asked().with_file_name("overlay.toml"), PathBuf::from);
-        Place::of(asked, "overlay.toml")
-    })
-}
-
 pub fn path() -> &'static std::path::Path {
     #[cfg(all(test, feature = "menu-captures"))]
     if let Some(file) = CAPTURE_PROFILE.get() {
         return file;
     }
-    &place().used
-}
-
-pub(super) fn refused_file() -> Option<&'static std::path::Path> {
-    place().refused()
+    static FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    static FELL_BACK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    FILE.get_or_init(|| {
+        let asked = std::env::var_os("COROQ_SETTINGS")
+            .filter(|p| !p.is_empty())
+            .map_or_else(|| editor::path().with_file_name("overlay.toml"), PathBuf::from);
+        editor::usable_or_fallback(asked, "overlay.toml", &FELL_BACK)
+    })
 }
 
 fn read() -> io::Result<String> {
@@ -47,10 +39,9 @@ fn read() -> io::Result<String> {
 }
 
 fn load() -> Profile {
-    let mut time = stamp();
-    let text = editor::patiently(editor::EDIT_RETRIES, read).unwrap_or_else(|e| {
-        tracing::warn!("settings: {} not read ({e}): the panel's and the keys' defaults until it can be", path().display());
-        time = None;
+    let time = stamp();
+    let text = read().unwrap_or_else(|e| {
+        tracing::warn!("settings: {} not read ({e}): the panel's and the keys' defaults", path().display());
         String::new()
     });
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).noted(Instant::now(), time);
@@ -86,11 +77,6 @@ fn parsed(text: &str) -> Profile {
 fn apply(p: &Profile) {
     let opens = p.opens_wide(coroq_gpu::overlay::bench_runs());
     coroq_gpu::overlay::perf::configure(opens, p.hidden);
-    apply_options(p);
-}
-
-fn apply_options(p: &Profile) {
-    coroq_gpu::overlay::perf::set_hidden(p.hidden);
     coroq_gpu::overlay::set_large_figure(p.large_rendered);
     coroq_gpu::overlay::set_corner(p.corner);
     coroq_gpu::overlay::set_simple_top_center(
@@ -105,9 +91,20 @@ fn apply_options(p: &Profile) {
 }
 
 fn apply_edit(before: &Profile, after: &Profile) {
-    let bench = coroq_gpu::overlay::bench_runs();
-    if before.opens_wide(bench) == after.opens_wide(bench) {
-        apply_options(after);
+    if before.prep_fullscreen != after.prep_fullscreen
+        && *after == (Profile { prep_fullscreen: after.prep_fullscreen, ..*before })
+    {
+        coroq_gpu::overlay::set_prep_fullscreen(after.prep_fullscreen);
+    } else if before.simple_top_center != after.simple_top_center
+        && *after
+            == (Profile {
+                simple_top_center: after.simple_top_center,
+                ..*before
+            })
+    {
+        coroq_gpu::overlay::set_simple_top_center(
+            profile_text::band_enabled() && after.simple_top_center,
+        );
     } else {
         apply(after);
     }
@@ -168,7 +165,7 @@ pub fn edit(change: impl FnOnce(&mut Profile)) -> io::Result<()> {
     let mut active = PROFILE.lock().unwrap_or_else(|e| e.into_inner());
     let path = path();
     let _lock = super::write_lock::hold(path);
-    let old = match editor::patiently(editor::EDIT_RETRIES, || std::fs::read_to_string(path)) {
+    let old = match std::fs::read_to_string(path) {
         Ok(s) => Some(s),
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
@@ -179,34 +176,4 @@ pub fn edit(change: impl FnOnce(&mut Profile)) -> io::Result<()> {
     *active = p;
     SEEN.lock().unwrap_or_else(|e| e.into_inner()).noted(Instant::now(), stamp());
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use coroq_gpu::overlay::perf;
-
-    #[test]
-    fn an_option_changed_in_the_menu_leaves_the_view_of_the_panel_on_screen() {
-        drop(PROFILE.lock());
-        let own = Profile::default();
-        perf::configure(true, own.hidden);
-        for (option, after) in [
-            ("opacity", Profile { opacity: 70, ..own }),
-            ("corner", Profile { corner: 2, ..own }),
-            ("scale", Profile { scale: 125, ..own }),
-            ("hidden", Profile { hidden: 4, ..own }),
-            ("simple_top_center", Profile { simple_top_center: true, ..own }),
-            ("prep_fullscreen", Profile { prep_fullscreen: true, ..own }),
-            ("ignore_kbm", Profile { ignore_kbm: true, ..own }),
-        ] {
-            apply_edit(&own, &after);
-            assert!(perf::advanced(), "back to the simple view after {option}");
-        }
-        let wide = Profile { advanced: true, ..own };
-        apply_edit(&wide, &own);
-        assert!(!perf::advanced());
-        apply_edit(&own, &wide);
-        assert!(perf::advanced());
-    }
 }

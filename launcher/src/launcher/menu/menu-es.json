@@ -356,7 +356,6 @@
   "menu.shape.32_9": "32:9",
   "menu.shape.help": "Más ancho muestra más a los lados. Pantalla sigue al monitor.",
   "menu.shape.status": "Render a {0}, interfaz {1} MB",
-  "menu.size.native": "Nativa ({0})",
   "menu.wide_ui": "Interfaz ultrapanorámica",
   "menu.wide_ui.edges": "Bordes de la pantalla",
   "menu.wide_ui.centered": "Centrada 16:9",

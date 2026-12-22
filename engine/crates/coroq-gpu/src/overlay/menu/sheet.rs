@@ -197,8 +197,6 @@ pub struct Sheet {
     pub view: u32,
     pub tabs: Vec<Tab>,
     pub page: usize,
-    pub over: Option<Hit>,
-    pub pressed: bool,
     pub rail: Option<Spot>,
     pub foot: Foot,
     pub title: String,
@@ -213,7 +211,6 @@ pub struct Sheet {
     pub hints: Vec<Hint>,
     pub list: Option<List>,
     pub see_game: bool,
-    pub sets_panel: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -14,13 +14,12 @@ internal static class Spring {
     internal static Func<double,double> Of(string name) {
         double pull = Math.Sqrt(Tokens.Number("motion.spring." + name + ".stiffness")), end = Length(name);
         double rub = Math.Min(0.999,Tokens.Number("motion.spring." + name + ".damping") / (2 * pull)), turn = pull * Math.Sqrt(1 - rub * rub);
-        double slope = (rub - Tokens.Number("motion.spring." + name + ".start")) * pull / turn;
-        Func<double,double> at = ms => 1 - Math.Exp(-rub * pull * ms / 1000) * (Math.Cos(turn * ms / 1000) + slope * Math.Sin(turn * ms / 1000));
+        Func<double,double> at = ms => 1 - Math.Exp(-rub * pull * ms / 1000) * (Math.Cos(turn * ms / 1000) + rub * pull / turn * Math.Sin(turn * ms / 1000));
         double whole = at(end);
         return ms => ms <= 0 ? 0 : ms >= end ? 1 : at(ms) / whole;
     }
     internal static DoubleAnimationUsingKeyFrames Along(double length,Func<double,double> value) {
-        var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(length), BeginTime = Motion.From() };
+        var a = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(length) };
         int frames = Math.Max(1,(int)Math.Ceiling(length * 0.06));
         for (int i = 0; i <= frames; i++) {
             double ms = length * i / frames;
@@ -37,7 +36,7 @@ internal static class Spring {
     internal static void Reach(FrameworkElement e,double below) {
         var rest = e.Margin; var soft = Of("soft");
         double length = Length("soft");
-        var a = new ThicknessAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(length), FillBehavior = FillBehavior.Stop, BeginTime = Motion.From() };
+        var a = new ThicknessAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(length), FillBehavior = FillBehavior.Stop };
         for (double ms = 0; ms < length + 16; ms += 16)
             a.KeyFrames.Add(new LinearThicknessKeyFrame(new Thickness(rest.Left,rest.Top,rest.Right,rest.Bottom - Math.Ceiling(below * (1 - soft(ms)))),KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(Math.Min(ms,length)))));
         e.BeginAnimation(FrameworkElement.MarginProperty,a);
@@ -75,7 +74,6 @@ internal static class Marks {
         Motion.After(Spring.Length("soft"),delegate { to.ClearValue(Panel.ZIndexProperty); });
     }
     static readonly DependencyProperty OwnProperty = DependencyProperty.RegisterAttached("Own",typeof(Transform),typeof(Marks));
-    internal static bool Slides(FrameworkElement part) { return part.GetValue(OwnProperty) != null; }
     internal static void Slide(FrameworkElement part,Func<FrameworkElement,Rect> place,bool whole = false) {
         if (part == null || part.ActualWidth <= 0 || part.ActualHeight <= 0) return;
         var own = (Transform)part.GetValue(OwnProperty) ?? part.RenderTransform;

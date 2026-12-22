@@ -19,14 +19,14 @@ internal static class CliMatrix {
             return true;
         }
     }
-    static readonly string[] Off = {"off"};
+    static readonly string[] Upscaling = {"dlss","fsr"};
     internal static readonly Rule[] Rules = {
-        new Rule { Key = "upscaler_mode", Needs = "upscaler", NotIn = Off, Kind = "requires", Why = "applies only while DLSS, FSR or XeSS upscales" },
-        new Rule { Key = "upscaler_sharpening", Needs = "upscaler", NotIn = Off, Kind = "requires", Why = "applies only while DLSS, FSR or XeSS upscales" },
+        new Rule { Key = "upscaler_mode", Needs = "upscaler", In = Upscaling, Kind = "requires", Why = "applies only while DLSS or FSR upscales" },
+        new Rule { Key = "upscaler_sharpening", Needs = "upscaler", In = Upscaling, Kind = "requires", Why = "applies only while DLSS or FSR upscales" },
         new Rule { Key = "render_scale", Needs = "upscaler_mode", In = new[]{"custom"}, Kind = "requires", Why = "applies only in the custom upscaler mode" },
-        new Rule { Key = "frame_generator", Needs = "frame_generation", NotIn = Off, Kind = "requires", Why = "applies only with frame generation on" },
-        new Rule { Key = "reflex", Value = "off", Needs = "frame_generation", In = Off, Kind = "impossible", Why = "frame generation turns Reflex on" },
-        new Rule { Key = "taa", Value = "0", Needs = "upscaler", In = Off, Kind = "held", Why = "the engine gives the title 1 for 0 while DLSS, FSR or XeSS upscales" } };
+        new Rule { Key = "frame_generator", Needs = "frame_generation", NotIn = new[]{"off"}, Kind = "requires", Why = "applies only with frame generation on" },
+        new Rule { Key = "reflex", Value = "off", Needs = "frame_generation", In = new[]{"off"}, Kind = "impossible", Why = "frame generation turns Reflex on" },
+        new Rule { Key = "taa", Value = "0", Needs = "upscaler", NotIn = Upscaling, Kind = "held", Why = "the engine gives the title 1 for 0 while DLSS or FSR upscales" } };
     internal static List<object> RulesOf(string key) {
         return Rules.Where(r => r.Key == key).Select(r => (object)RuleJson(r)).ToList();
     }

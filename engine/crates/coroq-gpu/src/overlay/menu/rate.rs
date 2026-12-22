@@ -44,7 +44,7 @@ impl Rate {
     }
 
     pub fn draw(&mut self, painter: &mut Painter, host: &Host, font: &Font) -> Option<(Arc<Buffer>, usize)> {
-        let place = self.place.as_ref().filter(|_| shown(crate::overlay::panel_beside_menu(), crate::overlay::corner_shown()))?;
+        let place = self.place.as_ref().filter(|_| !crate::overlay::corner_shown())?;
         let generated = dlssfg::running().map(|_| dlssfg::generated_each()).filter(|&n| n > 0);
         let by_rendered = crate::overlay::LARGE_RENDERED.load(Relaxed);
         self.out.clear();
@@ -57,10 +57,6 @@ impl Rate {
         let buffer = painter.upload(host, &self.out.verts)?;
         Some((buffer, self.out.quads()))
     }
-}
-
-fn shown(beside: bool, panel: bool) -> bool {
-    beside || !panel
 }
 
 fn lay_out(out: &mut DrawList, font: &Font, place: &Place, rate: Option<f32>, times: &VecDeque<f32>, top: &mut f32) {
@@ -81,11 +77,6 @@ mod tests {
     use super::*;
     use crate::overlay::menu::font;
     use crate::presentation::window::Script;
-
-    #[test]
-    fn the_block_stays_with_the_panel_on_screen() {
-        assert_eq!([shown(true, true), shown(true, false), shown(false, false), shown(false, true)], [true, true, true, false]);
-    }
 
     #[test]
     fn the_block_stays_between_the_pages_and_the_quit_row() {

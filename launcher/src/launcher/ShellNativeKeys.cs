@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
@@ -26,11 +27,17 @@ internal sealed partial class Shell {
     }
     void SavePressure(int vk) {
         if (demo) { demoPressure = vk; return; }
-        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithNativeKeys(before,vk)); } finally { KeyWritten(); }
+        string path = OverlayKey.PathIn(SettingsHome), before = null;
+        try { before = File.ReadAllText(path); }
+        catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException)) throw; }
+        try { Files.WriteAtomic(path,GameMenu.WithNativeKeys(before,vk)); } finally { KeyWritten(); }
     }
     void SaveNativeEnabled(bool on) {
         if (demo) { demoNativeEnabled = on; return; }
-        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithNativeEnabled(before,on)); } finally { KeyWritten(); }
+        string path = OverlayKey.PathIn(SettingsHome), before = null;
+        try { before = File.ReadAllText(path); }
+        catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException)) throw; }
+        try { Files.WriteAtomic(path,GameMenu.WithNativeEnabled(before,on)); } finally { KeyWritten(); }
     }
     string PressureRefusal(int vk) {
         string why = GameMenu.Reserved(vk,OverlayKeyNow());

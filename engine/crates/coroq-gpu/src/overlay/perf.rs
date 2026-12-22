@@ -23,10 +23,6 @@ static HIDDEN: AtomicU8 = AtomicU8::new(0);
 
 pub fn configure(advanced: bool, hidden: u8) {
     ADVANCED.store(advanced, Ordering::Relaxed);
-    set_hidden(hidden);
-}
-
-pub fn set_hidden(hidden: u8) {
     HIDDEN.store(hidden, Ordering::Relaxed);
 }
 

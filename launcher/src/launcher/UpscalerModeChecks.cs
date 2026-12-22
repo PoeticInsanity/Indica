@@ -74,7 +74,6 @@ internal sealed partial class Shell {
             need(!String.IsNullOrWhiteSpace(name) && (code != "fr" || name == "Ultra qualité") && (code != "en" || name == "Ultra Quality"),code);
             foreach (string up in new[]{"dlss","xess","fsr"}) {
                 shell.demoGraphics = new GraphicsSettings { Upscaler = up, DlssMode = "quality", Resolution = "2560x1440" };
-                OutputShapes.SetShape(shell.demoGraphics,"16:9");
                 var now = modes();
                 need(now.Label == GameMenu.Label(Setting("upscaler_mode"),code,false) && now.Labels.Length == 7 && now.Value == shell.DlssName("quality") && now.Labels[now.At + 1] == name
                     && now.Labels.Last() == custom,"quality " + code + " (" + String.Join(" | ",now.Labels) + ")");

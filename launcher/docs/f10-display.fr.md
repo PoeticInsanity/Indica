@@ -11,7 +11,7 @@ Ce qui arrive à votre écran : la fenêtre, la résolution, la luminosité et l
 | Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Mode d'affichage** | Alt+Entrée et F11 le basculent aussi. | Fenêtré, Plein écran | Plein écran | tout de suite |
-| **Résolution** | La taille de l'image envoyée à l'écran. Les choix suivent le **Format d'image** et ajoutent les tailles de votre écran. Une taille avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | en 16:9 : 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | la taille de l'écran, 1440 lignes au plus ; 1920 × 1080 en Series S et en 16:9 | prochain lancement |
+| **Résolution** | La taille de l'image envoyée à l'écran. Une taille avec laquelle le jeu ne démarrerait pas sur cette console est grisée. | 3840 × 2160, 2560 × 1440, 1920 × 1080, 1664 × 936, 1280 × 720 | la taille de l'écran ; 1920 × 1080 en Series S | prochain lancement |
 | **Format d'image** | La forme de l'image du jeu. Plus large montre plus sur les côtés, Écran prend celle de votre moniteur. | 16:9, Écran (auto), 21:9, 32:9 | Écran (auto) ; 16:9 en fenêtre | prochain lancement |
 | **Ajustement de l'image** | Quand l'écran et l'image n'ont pas le même format. Étiré déforme l'image. | Bandes noires, Étiré | Bandes noires | tout de suite |
 | **Interface ultra-large** | Où se placent le HUD et les menus. Affichée avec un autre format d'image que 16:9. | Bords de l'écran, Centrée 16:9 | Bords de l'écran | prochain lancement |

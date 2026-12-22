@@ -44,7 +44,7 @@ internal sealed partial class Shell {
         }
         foreach (object v in new object[]{"on","0","1","auto","",0,1,true,null}) {
             var g = fileWith(v);
-            need(g.TextureSharpness == "sharp" && g.Refused.SequenceEqual(v == null ? new string[0] : new[]{key}),json(v) + ": read as sharp, refused unless null (" + g.TextureSharpness + ", refused " + list(g.Refused) + ")");
+            need(g.TextureSharpness == "sharp" && g.Refused.SequenceEqual(new[]{key}),json(v) + ": refused and read as sharp (" + g.TextureSharpness + ", refused " + list(g.Refused) + ")");
             need(Presets.Refused(new Dictionary<string,object> { {key,v} }) != null,"a preset refuses " + json(v));
         }
         var kept = fileWith("soft");

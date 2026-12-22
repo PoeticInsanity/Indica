@@ -88,6 +88,7 @@ internal sealed partial class Shell {
     }
 
     FrameworkElement SideView(Panel side,FrameworkElement rows,out ScrollViewer scroll) {
+        pageBleeds = true;
         side.MinWidth = SideLeast; side.MaxWidth = SideMost; side.VerticalAlignment = VerticalAlignment.Top;
         side.Margin = new Thickness(ContentColumn.Side - 12,PageTop,24,0);
         var view = PageScroller(new ScrollViewer { Style = S("PageScroll"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -102,7 +103,7 @@ internal sealed partial class Shell {
         page.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         page.ColumnDefinitions.Add(new ColumnDefinition());
         page.Children.Add(side);
-        Grid.SetColumn(view,1); page.Children.Add(view);
+        var right = UnderCaption(view,0); Grid.SetColumn(right,1); page.Children.Add(right);
         scroll = view;
         return page;
     }

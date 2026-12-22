@@ -201,7 +201,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         DockPanel.SetDock(buttons,Dock.Right); foot.Children.Add(buttons);
         if (footNote != null) { footNote.VerticalAlignment = VerticalAlignment.Center; foot.Children.Add(footNote); footNote = null; }
         footerHost.Child = foot;
-        if (animate) Motion.Enter(content,10,0,Motion.Ms("setup"));
+        if (animate) Motion.Enter(content,10,0,240);
     }
     FrameworkElement footNote;
     void SayVersion(string version) { footNote = Text(T("version",version),Pt("detail"),P("Muted")); }

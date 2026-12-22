@@ -3,8 +3,7 @@
 
 use coroq_game::hooks::{GuestFunction, GuestSettingsManager};
 use coroq_game::settings::PLAYER_OPTIONS;
-use coroq_gpu::overlay::menu::{Control, Kind, Passage, Timing};
-use coroq_gpu::presentation::display::set_title_output;
+use coroq_gpu::overlay::menu::{Kind, Passage, Timing};
 use coroq_gpu::presentation::framegen::offer::Tier;
 
 use super::super::{Opt, editor, switches::SWITCHES};
@@ -14,7 +13,7 @@ use super::*;
 
 const NOWHERE: GuestFunction = GuestFunction { rva: 0, entry: &[], rip_relative: &[] };
 
-pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
+static MANAGER: GuestSettingsManager = GuestSettingsManager {
     apply: NOWHERE,
     update: NOWHERE,
     needs_update: NOWHERE,
@@ -23,8 +22,6 @@ pub(super) static MANAGER: GuestSettingsManager = GuestSettingsManager {
     restart_flag_at: 0,
     set_slot: 0,
     world_lod_scale: 0,
-    open_page: 0,
-    saved_in: "",
 };
 
 fn menu() -> State {
@@ -67,24 +64,11 @@ fn all_items(s: &State) -> Vec<Item> {
     items
 }
 
-pub(super) fn that_waits(s: &State) -> Item {
+fn that_waits(s: &State) -> Item {
     let waits = |item: &Item| matches!(*item, Item::Setting(i) if model::timing::heavy(s, i));
     let free = |item: &Item| model::visible(s, *item) && model::reason(s, *item).is_none();
     let steps = |item: &Item| model::choices(s, *item).is_some_and(|c| c.look == Look::Levels && c.names.len() > 3);
     all_items(s).into_iter().find(|item| waits(item) && free(item) && steps(item)).expect("a row that waits for a pause")
-}
-
-#[test]
-fn only_the_page_of_the_panel_leaves_room_for_a_sample_of_it() {
-    let mut s = menu();
-    for (page, &label) in table().pages.iter().enumerate() {
-        turned_to(&mut s, page);
-        assert_eq!(view::sheet(&s).sets_panel, label == "menu.tab.overlay", "{label}");
-    }
-    let page = table().pages.iter().position(|&label| label == "menu.tab.overlay").unwrap();
-    turned_to(&mut s, page);
-    press(&mut s, FIND);
-    assert!(s.menu.search.is_some() && !view::sheet(&s).sets_panel);
 }
 
 #[test]
@@ -338,15 +322,6 @@ fn every_list_of_search_words_belongs_to_a_row() {
 }
 
 #[test]
-fn a_restart_that_is_refused_says_why_in_the_left_column_too() {
-    let mut s = menu();
-    (s.menu.zone, s.menu.rail) = (Zone::Rail, Spot::Restart);
-    s.menu.note = Some("not written".to_owned());
-    let why = Passage::Locked("not written".to_owned());
-    assert_eq!(view::sheet(&s).help.passages, [why, Passage::Text(model::tr("menu.restart.help"))]);
-}
-
-#[test]
 fn a_line_that_only_informs_offers_nothing_to_select() {
     let mut s = menu();
     turned_to(&mut s, table().pages.len() - 1);
@@ -480,19 +455,6 @@ fn the_texture_sharpness_is_written_by_its_word_and_waits_for_nothing() {
 }
 
 #[test]
-fn the_panel_background_has_its_own_default_among_its_steps() {
-    use crate::settings::profile::{Profile, opacity_percent};
-    let own = Profile::default().opacity;
-    let steps = model::choices::opacity_steps(own);
-    assert!(steps.contains(&own) && steps.windows(2).all(|pair| pair[0] < pair[1]), "{steps:?}");
-    assert!(steps.iter().all(|&v| v % 5 == 0 || v == own), "{steps:?}");
-    for now in [opacity_percent(0), 73, 100] {
-        let steps = model::choices::opacity_steps(now);
-        assert!(steps.contains(&now) && steps.contains(&own), "{now}: {steps:?}");
-    }
-}
-
-#[test]
 fn what_the_limit_counts_is_chosen_right_under_it_on_both_pages() {
     let mut s = menu();
     let limit = model::option(&s, "frame_rate").expect("the frame rate limit");
@@ -564,25 +526,6 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
 }
 
 #[test]
-fn the_choices_that_wait_are_judged_together() {
-    let _card = Shown::on(Tier::Rtx50);
-    let mut s = menu();
-    put(&mut s, "frame_generator", Some("fsr"));
-    let pick = |s: &State, key: &str, word: &str| {
-        let i = model::option(s, key).expect("a setting of that name");
-        (i, s.opts[i].def.choices.iter().position(|c| c.text == word))
-    };
-    let (dlss, fsr, four) =
-        (pick(&s, "frame_generator", "dlss"), pick(&s, "frame_generator", "fsr"), pick(&s, "frame_generation", "4x"));
-    pick::hold(&mut s, vec![dlss, four]);
-    assert_eq!(pick::offered(&s), (vec![dlss, four], Vec::new()));
-    pick::hold(&mut s, vec![fsr]);
-    let (given, locked) = pick::offered(&s);
-    assert!(given.is_empty() && matches!(&locked[..], [(i, why)] if *i == four.0 && why.contains("FSR")), "{given:?} {locked:?}");
-    pick::discard(&mut s);
-}
-
-#[test]
 fn the_internal_resolution_stays_in_sight_where_it_is_that_of_ultra_quality() {
     let _card = Shown::on(Tier::Rtx40);
     let mut s = menu();
@@ -596,120 +539,6 @@ fn the_internal_resolution_stays_in_sight_where_it_is_that_of_ultra_quality() {
     }
     put(&mut s, "upscaler_mode", Some("quality"));
     assert!(!model::visible(&s, scale));
-}
-
-#[test]
-fn the_upscaling_mode_opens_as_a_list_with_the_size_each_mode_renders() {
-    let _card = Shown::on(Tier::Rtx40);
-    let mut s = menu();
-    put(&mut s, "upscaler", Some("dlss"));
-    put(&mut s, "upscaler_mode", Some("quality"));
-    let mode = setting(&s, "upscaler_mode");
-    let index = model::option(&s, "upscaler_mode").unwrap();
-    let list = |s: &State| view::sheet(s).list.expect("an open list");
-    let told = |s: &State, pair: bool| {
-        let one = |passage: &&Passage| if pair { matches!(passage, Passage::Pair { .. }) } else { matches!(passage, Passage::Locked(_)) };
-        view::sheet(s).help.passages.iter().filter(one).count()
-    };
-    set_title_output([2560, 1440]);
-    nav::go_to(&mut s, mode);
-    let row = view::sheet(&s).rows.into_iter().find(|row| row.focused).expect("the mode in focus");
-    assert_eq!(row.control, Control::List { value: tr("choice.quality"), figures: false });
-    assert_eq!(told(&s, true), 6);
-    press(&mut s, CONFIRM);
-    let shown = list(&s);
-    let names = ["ultra_performance", "performance", "balanced", "quality", "ultra_quality", "dlaa", "custom"];
-    assert_eq!(shown.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>(), names.map(|name| tr(&format!("choice.{name}"))));
-    assert_eq!((shown.picked, shown.focus, told(&s, true)), (Some(3), 3, 0));
-    let widths: Vec<u32> = shown.entries.iter().filter_map(|entry| entry.note.split(' ').next()?.parse().ok()).collect();
-    assert!(widths.len() == 6 && widths.windows(2).all(|pair| pair[0] < pair[1]) && widths[5] == 2560, "{widths:?}");
-    assert!(shown.entries.iter().all(|entry| entry.enabled) && shown.entries[6].note.is_empty());
-    let given = pick::of(&s, mode, 2).unwrap();
-    let word = |&(i, to): &(usize, Pick)| (i == index).then(|| to.map(|k| s.opts[i].def.choices[k].text))?;
-    assert_eq!((given.picks.iter().filter_map(word).collect::<Vec<_>>(), given.fields), (vec!["balanced"], Vec::new()));
-    press(&mut s, UP);
-    press(&mut s, BACK);
-    assert!(s.menu.list.is_none() && s.menu.open && !s.menu.staged.waiting());
-    set_title_output([7680, 4320]);
-    press(&mut s, CONFIRM);
-    let held = list(&s);
-    assert!(!held.entries[5].enabled && held.entries[5].note.is_empty() && held.entries[1].enabled && !held.entries[1].note.is_empty());
-    let at = nav::laid(&s).position(mode).unwrap();
-    assert!(nav::hover(&mut s, Hit::Entry(5)));
-    assert_eq!(told(&s, false), 1);
-    press(&mut s, CONFIRM);
-    assert_eq!((told(&s, false), list(&s).focus), (1, 5));
-    nav::click(&mut s, Hit::Entry(5));
-    assert_eq!((told(&s, false), list(&s).focus), (1, 5));
-    assert_eq!(s.opts[index].text(model::wanted(&s, index)), "quality");
-    nav::click(&mut s, Hit::Value(at));
-    assert!(s.menu.list.is_none() && s.menu.open);
-    set_title_output([0, 0]);
-}
-
-#[test]
-fn more_than_four_names_open_as_a_list_and_no_figures_do() {
-    let _card = Shown::on(Tier::Rtx40);
-    let mut s = menu();
-    let mut items = all_items(&s);
-    items.sort_by_key(|item| item.key());
-    items.dedup();
-    let keys = ["resolution", "upscaler_mode"].map(|key| setting(&s, key));
-    let switches = ["rr_model", "rt_tuning"].map(|key| Item::Switch(SWITCHES.iter().position(|sw| sw.key == key).unwrap() as u8));
-    let others = [Item::DlssModel, Item::Cores, Item::BenchPlace, Item::KeyContext, Item::SoundDevice, Item::Language];
-    let wanted: Vec<Item> = keys.into_iter().chain(switches).chain(others).collect();
-    for item in items {
-        let Some(all) = model::choices(&s, item) else { continue };
-        assert_eq!(all.look == Look::List, wanted.contains(&item), "{}: {:?}", model::label(&s, item), all.names);
-    }
-    for item in [Item::Cores, Item::BenchPlace] {
-        nav::go_to(&mut s, item);
-        let before = model::choices(&s, item).unwrap();
-        press(&mut s, CONFIRM);
-        let list = view::sheet(&s).list.expect("an open list");
-        assert_eq!(list.entries.iter().map(|entry| entry.name.clone()).collect::<Vec<_>>(), before.names);
-        assert_eq!((list.picked, Some(list.focus)), (before.now, before.now));
-        press(&mut s, DOWN);
-        press(&mut s, BACK);
-        assert!(s.menu.list.is_none() && s.menu.open);
-        assert_eq!(model::choices(&s, item).unwrap().now, before.now);
-    }
-}
-
-#[test]
-fn the_left_column_shows_what_the_pointer_is_over_and_what_it_presses() {
-    let mut s = menu();
-    let shown = |s: &State| {
-        let sheet = view::sheet(s);
-        (sheet.over, sheet.pressed)
-    };
-    let (first, second) = (Hit::Tab(1), Hit::Tab(2));
-    assert_eq!(shown(&s), (None, false));
-    assert!(over_column(&mut s, Some(first), false, false));
-    assert_eq!(shown(&s), (Some(first), false));
-    assert!(!over_column(&mut s, None, false, false));
-    assert!(!over_column(&mut s, Some(first), false, false));
-    assert!(over_column(&mut s, Some(first), true, true));
-    nav::click(&mut s, first);
-    assert_eq!((shown(&s), view::sheet(&s).page), ((Some(first), true), 1));
-    assert!(over_column(&mut s, Some(second), false, true));
-    assert_eq!(shown(&s), (None, false));
-    over_column(&mut s, Some(first), false, true);
-    assert_eq!(shown(&s), (Some(first), true));
-    assert!(over_column(&mut s, None, false, false));
-    assert_eq!(shown(&s), (Some(first), false));
-    over_column(&mut s, Some(Hit::Row(0)), true, true);
-    assert_eq!(shown(&s), (None, false));
-    over_column(&mut s, Some(second), false, true);
-    assert_eq!(shown(&s), (None, false));
-    over_column(&mut s, Some(second), false, false);
-    assert_eq!(shown(&s), (Some(second), false));
-    nav::go_to(&mut s, Item::Language);
-    press(&mut s, CONFIRM);
-    assert!(s.menu.list.is_some());
-    assert_eq!(shown(&s), (None, false));
-    close(&mut s);
-    assert_eq!((s.menu.over, s.menu.press), (None, None));
 }
 
 #[test]

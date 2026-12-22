@@ -8,10 +8,15 @@ use coroq_game::subrender::{Act, By, ElementFill, RecordingThreadPatch, ThreadTa
 
 mod phases;
 mod side_tables;
+mod slots;
 
 pub(super) use phases::{before_fill, first_bind};
 
 const BUILT: usize = 5;
+const UNASKED: usize = 8;
+const MOST: usize = BUILT + side_tables::ADDED;
+const CONTEXTS: usize = 12;
+const _: () = assert!(1 + MOST <= CONTEXTS);
 
 struct ThreadLayout {
     table: &'static RecordingThreadPatch,
@@ -57,8 +62,8 @@ impl ThreadLayout {
 }
 
 extern "C" fn find_slot_cell(entry: usize, slot: usize, kind: usize) -> *const AtomicU64 {
-    let at = ((slot - BUILT) * 2 + kind).min(5);
-    &side_tables::slot_cells(entry)[at]
+    let cells = side_tables::slot_cells(entry);
+    &cells[((slot - BUILT) * 2 + kind).min(cells.len() - 1)]
 }
 
 fn clear_slot_cells(entry: usize, _: usize) {
@@ -536,35 +541,40 @@ fn by_topology(most: usize) -> Option<usize> {
     Some(n)
 }
 
+fn unasked_thread_count(most: usize) -> Option<usize> {
+    if let Some(n) = by_topology(most) {
+        return (n > BUILT).then_some(n);
+    }
+    let switch = std::env::var("COROQ_RECORDERS_BY_PROCESSORS").ok();
+    let on = by_processors_on(switch.as_deref());
+    let mut seen = 0;
+    let n = unset_count(most, on, || {
+        seen = coroq_hle::platform::processors::usable();
+        seen
+    });
+    if on {
+        tracing::info!(
+            "recording threads: {n} for {seen} logical processors (half of them, {} to {most}; \
+             COROQ_RECORDERS_BY_PROCESSORS=0: {most})",
+            BUILT + 1
+        );
+    }
+    (n > BUILT).then_some(n)
+}
+
+fn asked_thread_count(text: &str, most: usize) -> Option<usize> {
+    text.trim().parse().ok().filter(|n| (BUILT..=most).contains(n))
+}
+
 fn read_thread_count(most: usize) -> Option<usize> {
     let Ok(text) = std::env::var("COROQ_SUBRENDER_WORKERS") else {
-        if let Some(n) = by_topology(most) {
-            return (n > BUILT).then_some(n);
-        }
-        let switch = std::env::var("COROQ_RECORDERS_BY_PROCESSORS").ok();
-        let on = by_processors_on(switch.as_deref());
-        let mut seen = 0;
-        let n = unset_count(most, on, || {
-            seen = coroq_hle::platform::processors::usable();
-            seen
-        });
-        if on {
-            tracing::info!(
-                "recording threads: {n} for {seen} logical processors (half of them, {} to {most}; \
-                 COROQ_RECORDERS_BY_PROCESSORS=0: {most})",
-                BUILT + 1
-            );
-        }
-        return (n > BUILT).then_some(n);
+        return unasked_thread_count(most.min(UNASKED));
     };
-    match text.trim().parse::<usize>() {
-        Ok(n) if n == BUILT => None,
-        Ok(n) if (BUILT + 1..=most).contains(&n) => Some(n),
-        _ => {
-            tracing::warn!("recording threads: COROQ_SUBRENDER_WORKERS={text} is not {BUILT} to {most}; the title keeps its {BUILT}");
-            None
-        }
+    let asked = asked_thread_count(&text, most);
+    if asked.is_none() {
+        tracing::warn!("recording threads: COROQ_SUBRENDER_WORKERS={text} is not {BUILT} to {most}; the title keeps its {BUILT}");
     }
+    asked.filter(|&n| n > BUILT)
 }
 
 fn switched_off(old: &[u8]) -> Vec<u8> {
@@ -599,7 +609,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
         tracing::warn!("hook: none for this build (recording threads); the title keeps its {BUILT}");
         return;
     };
-    let most = (BUILT + s.added.len().min(coroq_loader::MAX_ADDED)).min(8);
+    let most = (BUILT + s.added.len().min(coroq_loader::MAX_ADDED)).min(MOST);
     let Some(threads) = read_thread_count(most) else {
         follow_the_async_setting(s, base);
         phases::install(&s.phases, base, BUILT, (blake3_hex, s.run_phases), || detour_phases_start(s, base));
@@ -740,7 +750,15 @@ fn apply_extra_threads(s: &'static RecordingThreadPatch, base: usize, tls: u32, 
     }
     unsafe { coroq_loader::call_after(base + s.track_made.rva, &s.track_made.bytes, clear_slot_cells, 0) }
         .map_err(|e| format!("the state record's clearing at title+{:#x} not replaced: {e}", s.track_made.rva))?;
-    patch("the contexts' slot mask", s.context_slots.rva, s.context_slots.old, &with_last(&s.context_slots, &[((1u32 << threads) - 1) as u8]))?;
+    if threads <= slots::IN_A_BYTE {
+        patch("the contexts' slot mask", s.context_slots.rva, s.context_slots.old, &with_last(&s.context_slots, &[((1u32 << threads) - 1) as u8]))?;
+    } else {
+        let wide = slots::in_a_word(s, base, threads).ok_or(format!("no mask of {threads} context slots fits the title's code"))?;
+        patch("the take of a context's slot", s.context_slot_take.rva, s.context_slot_take.old, &wide.take)?;
+        patch("the return of a context's slot", s.context_slot_return.rva, s.context_slot_return.old, &wide.give_back)?;
+        unsafe { coroq_loader::call_stub(base + s.context_slots.rva, s.context_slots.old, &wide.start) }
+            .map_err(|e| format!("the contexts' slot mask at title+{:#x} not patched: {e}", s.context_slots.rva))?;
+    }
     detour("frame_run_render_phases", s.run_phases, ready_extra_threads as *const () as usize, &RENDER_PHASES_ENTRY)?;
     turn_async_compute_off(s, base)?;
     patch("the count", s.count.rva, s.count.old, &with_last(&s.count, &(threads as u32).to_le_bytes()))?;
@@ -783,5 +801,120 @@ mod tests {
         assert_eq!(held(), switched_off(s.async_compute.old));
         assert!(turn_async_compute_off(s, base).is_err());
         assert_eq!(held(), switched_off(s.async_compute.old));
+    }
+
+    #[test]
+    fn more_than_eight_threads_are_only_for_who_asks() {
+        let most = MOST.min(UNASKED);
+        for processors in 1..=256 {
+            assert_eq!(unset_count(most, true, || processors), (processors / 2).clamp(6, 8), "{processors}");
+        }
+        assert_eq!(unset_count(most, false, || unreachable!()), 8);
+        assert_eq!([" 5", "8", "9 ", "10"].map(|text| asked_thread_count(text, MOST)), [5, 8, 9, 10].map(Some));
+        for refused in ["4", "11", "12", "auto", ""] {
+            assert_eq!(asked_thread_count(refused, MOST), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_texture_record_has_two_cells_of_its_own_for_every_added_thread() {
+        let entry = 0x7EC0_4D00;
+        let cells: std::collections::HashSet<usize> =
+            (BUILT..MOST).flat_map(|slot| [0, 1].map(|kind| find_slot_cell(entry, slot, kind) as usize)).collect();
+        assert_eq!(cells.len(), 2 * (MOST - BUILT));
+        assert!(!cells.contains(&(find_slot_cell(entry + 0x100, BUILT, 0) as usize)));
+        let held = |cell: &usize| unsafe { &*(*cell as *const AtomicU64) };
+        cells.iter().for_each(|cell| held(cell).store(7, Ordering::Relaxed));
+        clear_slot_cells(entry, 0);
+        assert!(cells.iter().all(|cell| held(cell).load(Ordering::Relaxed) == 0));
+    }
+
+    #[test]
+    fn every_added_thread_has_its_own_place_in_every_table() {
+        let s = table();
+        let highest = *s.added.iter().max().unwrap();
+        assert_eq!(s.added.len(), side_tables::ADDED);
+        for (i, t) in s.tables.iter().enumerate() {
+            let size = relocated_size(t, highest);
+            let mut places: Vec<(usize, u8, usize)> = Vec::new();
+            for (r, &row) in t.rows.iter().enumerate() {
+                for (k, &index) in s.added.iter().enumerate() {
+                    places.push((row + entry_index(t.by, k, index) * t.stride, index, r));
+                }
+            }
+            places.sort_unstable();
+            for pair in places.windows(2) {
+                assert!(pair[0].0 + t.stride <= pair[1].0, "table {i}: {pair:?}");
+            }
+            let last = places.last().unwrap();
+            assert!(last.0 + t.stride <= size, "table {i}: {last:?} past {size:#x}");
+            assert!(places[0].0 >= t.len, "table {i}: {:?} inside the title's {:#x}", places[0], t.len);
+        }
+    }
+
+    #[test]
+    fn particles_and_the_async_queue_hold_the_highest_index() {
+        let s = table();
+        let highest = *s.added.iter().max().unwrap() as usize;
+        let (arrays, size) = layout_particle_arrays(s);
+        for ((at, bytes, _), (_, stride, _)) in arrays.iter().zip(&s.particles.arrays) {
+            assert!(*at >= s.particles.size && at + bytes <= size && *bytes >= (highest + 1) * stride);
+        }
+        assert!(s.async_queue.events_at + (highest + 2) * 8 <= measure_async_queue(s));
+    }
+
+    fn run_with(wrap: &[u8], stub: &[u8], after: &[u8]) -> usize {
+        let mut code = wrap.to_vec();
+        code.push(0xE8);
+        code.extend((after.len() as i32).to_le_bytes());
+        code.extend(after);
+        code.extend(stub);
+        title_image::runnable(&code)
+    }
+
+    #[test]
+    fn ten_ranks_get_ten_index_bytes() {
+        let s = table();
+        title_image::assert_holds(s.index_store.rva, s.index_store.old);
+        let at = run_with(&[0x56, 0x48, 0x89, 0xC8, 0x89, 0xD6], &build_index_store_stub(s), &[0x5E, 0xC3]);
+        let store: extern "C" fn(*mut u8, u32) = unsafe { std::mem::transmute(at) };
+        let got: Vec<u8> = (0..MOST as u32)
+            .map(|rank| {
+                let mut block = vec![0u8; s.index_at + 8];
+                store(block.as_mut_ptr(), rank);
+                assert_eq!(block[s.flag_at], 1);
+                block[s.index_at]
+            })
+            .collect();
+        let expected: Vec<u8> = (0..BUILT as u8).chain(s.added.iter().copied()).collect();
+        assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn a_waiter_of_every_thread_has_a_tag_of_four_bits() {
+        let s = table();
+        title_image::assert_holds(s.tag_index.rva, s.tag_index.old);
+        let at = run_with(&[0x48, 0x89, 0xC8], &build_tag_stub(s), &[0x44, 0x89, 0xD0, 0xC3]);
+        let index_for_tag: extern "C" fn(*const u8) -> u32 = unsafe { std::mem::transmute(at) };
+        let tags: Vec<u32> = (0..BUILT as u8)
+            .chain(s.added.iter().copied())
+            .map(|index| {
+                let mut block = vec![0u8; s.index_at + 8];
+                block[s.index_at] = index;
+                index_for_tag(block.as_ptr()) + 1
+            })
+            .collect();
+        assert_eq!(tags, (1..=MOST as u32).collect::<Vec<_>>());
+        assert!(tags.iter().all(|&tag| tag < 16));
+    }
+
+    #[test]
+    fn the_bounds_on_a_rank_let_the_tenth_thread_through() {
+        let s = table();
+        for bound in &s.rank_bounds {
+            title_image::assert_holds(bound.rva, bound.old);
+            assert_eq!(bound.old.last().copied(), Some(BUILT as u8 - 1));
+        }
+        assert!(BUILT + s.added.len() >= MOST);
     }
 }

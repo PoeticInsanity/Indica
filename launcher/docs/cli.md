@@ -342,7 +342,7 @@ shown a second with frame generation, else null). They are the benchmark's own s
    otherwise. Only performance is measured: compare pictures before calling a setting a placebo.
 
 A sweep is refused (code 6) when the setting cannot apply under the reference (for instance `upscaler_mode` without
-DLSS, FSR or XeSS: give a `--profile` with one), or is imposed by an environment variable. Each game loads in about a minute
+DLSS or FSR: give a `--profile` with one), or is imposed by an environment variable. Each game loads in about a minute
 and a half: a sweep of three values (five games) takes about twenty minutes.
 
 Result: `schema`, `command`, `mode` (`"sweep"`), `game`, `console`, `profile`, `setting`, `folder`, `zones`, `status`
@@ -360,8 +360,8 @@ line has `step`, `steps`, `reference`, `value` and the run's fields of a bench r
   (`{"upscaler":["dlss","fsr"]}`, or `{"factors":{...},"set":{...}}`). Keys are the catalogue's (graphics.json's own
   names are taken too: `dlss_mode`, `sharpen`); no engine variable is ever taken (`forbidden_variable`).
 - **The constraints** are data (`settings --json`, `schema --json`, "requires"): `upscaler_mode` and
-  `upscaler_sharpening` need DLSS, FSR or XeSS (the automatic choice counts); `render_scale` needs the custom upscaler mode; `frame_generator` needs frame
-  generation; `reflex=off` is impossible with frame generation; `taa=0` is held at 1 under DLSS, FSR or XeSS. A combination
+  `upscaler_sharpening` need DLSS or FSR; `render_scale` needs the custom upscaler mode; `frame_generator` needs frame
+  generation; `reflex=off` is impossible with frame generation; `taa=0` is held at 1 under DLSS or FSR. A combination
   that breaks one, or that this PC does not offer, is skipped with its reason.
 - `--strategy oat` (the default) changes one setting at a time from the base; `grid` plays every combination
   (bounded).

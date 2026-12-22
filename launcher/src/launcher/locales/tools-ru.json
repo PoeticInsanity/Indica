@@ -12,8 +12,6 @@
   "pastStopped": "Прерван ({0})",
   "components": "Компоненты",
   "componentsVerified": "Все на месте",
-  "componentsLine": "DLSS {0} и ещё {1}, все на месте",
-  "componentsList": "Список",
   "componentsChanged": "Изменён после установки",
   "componentsMissing": "Отсутствует",
   "componentsBroken": "Файлы отсутствуют или изменены",

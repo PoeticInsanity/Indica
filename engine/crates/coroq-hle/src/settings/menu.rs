@@ -14,10 +14,6 @@ mod search;
 mod since;
 mod staged;
 #[cfg(test)]
-mod sizes_tests;
-#[cfg(test)]
-mod start_tests;
-#[cfg(test)]
 mod tests;
 mod view;
 
@@ -156,8 +152,6 @@ pub(super) struct Menu {
     note: Option<String>,
     refresh: Option<Instant>,
     mouse: Option<(f32, f32)>,
-    over: Option<Hit>,
-    press: Option<Hit>,
     drag: Option<Hit>,
     last: Option<Sheet>,
     see: bool,
@@ -221,8 +215,6 @@ impl Menu {
             note: None,
             refresh: None,
             mouse: None,
-            over: None,
-            press: None,
             drag: None,
             last: None,
             see: false,
@@ -247,7 +239,6 @@ fn open(s: &mut State, pointer: Option<(f32, f32)>) {
         nav::expand_all(s);
     }
     nav::settle(s);
-    pick::kept_apart(s, editor::refused_file().or_else(profile::refused_file));
     tracing::info!("settings menu: opened");
 }
 
@@ -266,8 +257,6 @@ fn close(s: &mut State) {
     m.swallow_at = Some(Instant::now());
     m.repeat = None;
     m.last = None;
-    m.over = None;
-    m.press = None;
     m.drag = None;
     m.list = None;
     m.see = false;
@@ -281,10 +270,6 @@ fn close(s: &mut State) {
     }
     TYPING.store(false, std::sync::atomic::Ordering::Relaxed);
     overlay::hide();
-}
-
-pub(super) fn keep_for_next_start(s: &mut State) {
-    pick::keep_for_next_start(s);
 }
 
 fn turn(s: &mut State) {
@@ -568,16 +553,6 @@ fn repeated(s: &mut State, pressed: u32, held: u32, now: Instant) -> u32 {
     0
 }
 
-fn over_column(s: &mut State, hit: Option<Hit>, click: bool, held: bool) -> bool {
-    let before = (s.menu.over, s.menu.press);
-    if let Some(hit) = hit {
-        let free = click || !held || s.menu.press == Some(hit);
-        s.menu.over = (free && matches!(hit, Hit::Tab(_) | Hit::Quit | Hit::Restart)).then_some(hit);
-    }
-    s.menu.press = if click { s.menu.over } else { s.menu.press.filter(|_| held) };
-    (s.menu.over, s.menu.press) != before
-}
-
 fn pointed(s: &mut State, new_key: Option<u8>, keys: &[u8], pointer: Option<(f32, f32)>) -> bool {
     let hit = pointer.map(|(x, y)| overlay::menu::hit(x, y));
     let moved = pointer != s.menu.mouse;
@@ -667,13 +642,9 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
     let see = held & SEE != 0 && view::see_offered(s);
     dirty |= std::mem::replace(&mut s.menu.see, see) != see;
     if !see {
-        let click = new_key == Some(1);
-        let hit = (click || pointer != s.menu.mouse).then(|| pointer.map_or(Hit::Outside, |(x, y)| overlay::menu::hit(x, y)));
-        dirty |= over_column(s, hit, click, keys.contains(&1));
         dirty |= pointed(s, new_key, keys, pointer);
     }
     if act & !(SEE | TOGGLE | PANEL | CYCLE) != 0 && s.menu.open {
-        s.menu.over = None;
         nav::act(s, act);
         dirty = true;
     }

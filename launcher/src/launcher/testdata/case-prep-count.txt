@@ -1,4 +1,0 @@
-precompile-check 10
-precompile scope essential 10 9509
-precompile-waiting 54
-precompile-manifest 104400 104345 55

@@ -14,7 +14,7 @@ using System.Windows.Media;
 
 namespace Coroq {
 internal sealed class SetupFrame : Panel {
-    internal const double Top = 48, Bottom = 36, Tallest = 760;
+    internal const double Top = 88, Bottom = 36, Tallest = 760;
     static double Wide(double width) { return Math.Min(Math.Max(0,width - 88),Math.Max(340,Math.Min(460,Math.Round(width * 0.34)))); }
     static double Edge(double width) { return Math.Max(44,Math.Round(width * 0.042)); }
     static double Tall(double height) { return Math.Max(0,Math.Min(Tallest,height - Top - Bottom)); }
@@ -94,7 +94,7 @@ internal sealed partial class Shell {
     }
 
     FrameworkElement SetupPage() {
-        setupMain = null; setupBar = null;
+        pageBleeds = true; setupMain = null; setupBar = null;
         if (!setupListens) { setupListens = true; ShadersChanged += SetupMoved; ChecksChanged += SetupChecked; }
         if (setupGame != null && !prefs.library.Contains(setupGame)) setupGame = null;
         var body = new StackPanel { Margin = new Thickness(14,2,28,2) };

@@ -129,13 +129,6 @@ impl DrawList {
         self.shaped(r, [r.w / 2.0, r.h / 2.0, radius, s], [color; 4], GLASS | (glass::PLAIN << 8) | (alpha << 16));
     }
 
-    pub fn inlay(&mut self, r: Rect, radius: f32, s: f32, veil: f32) {
-        let look = glass::pane();
-        let lift = (look.top >> 24) as f32 / 255.0 * self.fade;
-        self.piece(r, radius, s, [Rgba::hex(look.tint.rgb, veil.clamp(0.0, 1.0)); 2], lift, 0.0);
-        self.outline(r, radius, s.round().max(1.0), Rgba(look.rim));
-    }
-
     pub fn drop_shadow(&mut self, r: Rect, radius: f32, s: f32) {
         let look = glass::look();
         self.shadows(r, radius, s, [(look.far, look.far_tone), (look.near, look.near_tone)]);

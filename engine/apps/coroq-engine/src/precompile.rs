@@ -411,24 +411,28 @@ fn precompile(
             w.keys.len()
         );
     }
-    let apart = (worker.is_none() && offline::waiting_apart()).then(|| plan.set_waiting_apart());
     let total = plan.outstanding();
     let Some(ref mut progress) = progress else {
         let total = if total == 0 { 0 } else { plan.buildable() };
         if total == 0 {
             plan.finish()?;
         }
-        let manifest = named.is_some().then(|| counts.filter(|_| chosen.refused.is_none()).unwrap_or_default());
-        println!("{}", shipped::count_lines(total, plan.essential().map(|e| e.total), apart, manifest));
+        println!("{}", shipped::check_line(total));
+        if let Some(e) = plan.essential() {
+            println!("precompile scope essential {total} {}", e.total);
+        }
+        if named.is_some() {
+            let c = counts.filter(|_| chosen.refused.is_none()).unwrap_or_default();
+            println!("{}", shipped::manifest_line(c.total, c.buildable, c.waiting));
+        }
         return Ok(());
     };
-    let apart = apart.unwrap_or_default();
 
     if worker.is_none()
         && let Some(e) = plan.essential()
     {
         let mut out = io::stdout().lock();
-        writeln!(out, "{}", shipped::scope_line(total, e.total))?;
+        writeln!(out, "precompile scope essential {total} {}", e.total)?;
     }
     let mut report = |done, failed| -> io::Result<()> {
         let mut out = io::stdout().lock();
@@ -539,7 +543,6 @@ fn precompile(
     let (done, failed) = copy.as_ref().map_or((built.done, built.failed), |c| (c.done, c.failed));
     let waiting = if copy.is_none() { built.waiting_for_containers().min(failed) } else { 0 };
     let failed = failed - waiting;
-    let waiting = waiting + apart;
     progress.counts(done, total, failed);
     progress.phase(Phase::Saving)?;
     let cancelled = done < total && STOP.load(Ordering::Acquire);
@@ -572,7 +575,6 @@ fn precompile(
             Err(e) => tracing::warn!(target: PRECOMPILE, "precompile: translation canaries: {e}"),
         }
     }
-    built.wait(apart);
     let (logged, not_logged) = coroq_base::logging::precompile_lines();
     let copied = copy.as_ref().map_or(String::new(), |c| {
         format!("; the copy on a new device ended with exit code {}: {done} of {total} done, {failed} failed", c.code)

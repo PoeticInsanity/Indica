@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -186,11 +185,7 @@ internal sealed partial class Shell {
         shell.TakeLaunched(gameHome);
         shell.RowsShown(MenuMap.HomeOf(cores).Page.Id);
         need(new[]{cores,priority,ecores,workers,dlc}.All(id => shell.pane.Rows.ContainsKey(id)),"the rows of the system's page (" + String.Join(",",shell.pane.Rows.Keys) + ")");
-        Func<string,List<string>> seen = id => {
-            var host = shell.pane.Rows[id].View.Host;
-            host.Measure(new Size(900,Double.PositiveInfinity)); host.Arrange(new Rect(host.DesiredSize)); host.UpdateLayout();
-            return LogicalTexts(host).Concat(Below<ComboBox>(host).SelectMany(list => Below<TextBlock>(list)).Where(VisibleInLayout).Select(text => text.Text)).ToList();
-        };
+        Func<string,List<string>> seen = id => LogicalTexts(shell.pane.Rows[id].View.Host).ToList();
         Func<string,bool> marked = id => seen(id).Contains(shell.M("menu.status.next"));
         need(!marked(cores) && !marked(priority) && !marked(dlc),"the game started: no mark");
         f10(fields => { fields["cpu_placement"] = "free"; fields["process_priority"] = "above_normal"; });

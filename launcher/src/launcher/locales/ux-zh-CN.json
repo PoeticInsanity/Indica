@@ -202,7 +202,6 @@
   "homeAllSettings": "全部设置",
   "listShowAll": "全部显示（{0}）",
   "listShowFewer": "收起",
-  "listHide": "隐藏",
   "reduceTransparency": "降低透明度",
   "reduceTransparencyHint": "游戏内面板（F9、F10）同样生效",
   "setByWindows": "已由 Windows 开启",

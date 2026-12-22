@@ -873,9 +873,8 @@
                     Data="M6,9 l6,6 l6,-6"/>
             </Viewbox>
             <k:Plate x:Name="Focus" Visibility="Collapsed" Stroke="{DynamicResource Focus}" StrokeThickness="{{shape.focusRing.width}}" Margin="-{{shape.focusRing.offset}}" Role="field" Spread="{{shape.focusRing.offset}}" IsHitTestVisible="False"/>
-            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="None">
-              <Grid x:Name="Drop" MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="400" Margin="0,0,12,16">
-                <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+            <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" VerticalOffset="4" PopupAnimation="Fade">
+              <Grid MinWidth="{Binding ActualWidth, ElementName=Toggle}" MaxHeight="334" Margin="0,0,12,16">
                 <k:Plate Fill="{DynamicResource Sheet}" Stroke="{DynamicResource EdgeStrong}" Role="menu">
                   <k:Plate.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.4" Color="#000000"/></k:Plate.Effect>
                 </k:Plate>
@@ -886,16 +885,6 @@
           <ControlTemplate.Triggers>
             <Trigger Property="k:Kit.Keyed" Value="True"><Setter TargetName="Focus" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
-            <Trigger Property="IsDropDownOpen" Value="True">
-              <Trigger.EnterActions><BeginStoryboard><Storyboard>
-                <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="Opacity" From="0" To="1" BeginTime="-{{ms:motion.ahead}}" Duration="{{ms:motion.list}}">
-                  <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                </DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetName="Drop" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="-4" To="0" BeginTime="-{{ms:motion.ahead}}" Duration="{{ms:motion.list}}">
-                  <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut"/></DoubleAnimation.EasingFunction>
-                </DoubleAnimation>
-              </Storyboard></BeginStoryboard></Trigger.EnterActions>
-            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -910,30 +899,15 @@
         <ControlTemplate TargetType="ComboBoxItem">
           <Grid Background="Transparent">
             <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}" CornerRadius="{{r:control}}">
-              <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                <ContentPresenter x:Name="Said" k:Kit.CenterText="True" TextBlock.LineStackingStrategy="BlockLineHeight" TextBlock.LineHeight="{{control.listLine}}"/>
-                <TextBlock x:Name="Beside" Grid.Column="1" Margin="24,0,0,0" FontSize="13" LineStackingStrategy="BlockLineHeight" LineHeight="{{control.listLine}}" Foreground="{DynamicResource Muted}"
-                           k:Kit.CenterText="True" Typography.NumeralAlignment="Tabular" Text="{Binding Path=(k:Kit.Beside), RelativeSource={RelativeSource TemplatedParent}}"/>
-                <TextBlock x:Name="Reason" Grid.Row="1" Grid.ColumnSpan="2" MaxWidth="{{control.listReason}}" HorizontalAlignment="Left" FontSize="12.5" LineStackingStrategy="BlockLineHeight" LineHeight="17"
-                           TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Text="{Binding Path=(k:Kit.Reason), RelativeSource={RelativeSource TemplatedParent}}"/>
-              </Grid>
+              <ContentPresenter k:Kit.CenterText="True" TextBlock.LineStackingStrategy="BlockLineHeight" TextBlock.LineHeight="{{control.listLine}}"/>
             </Border>
             <Viewbox x:Name="Mark" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False" Visibility="Hidden">
               <Path Width="24" Height="24" Stroke="{DynamicResource AccentLine}" StrokeThickness="1.95" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M20,6 L9,17 l-5,-5"/>
             </Viewbox>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="k:Kit.Beside" Value=""><Setter TargetName="Beside" Property="Visibility" Value="Collapsed"/></Trigger>
-            <Trigger Property="k:Kit.Reason" Value=""><Setter TargetName="Reason" Property="Visibility" Value="Collapsed"/></Trigger>
             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Mark" Property="Visibility" Value="Visible"/></Trigger>
             <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Said" Property="Opacity" Value="{DynamicResource Dim}"/>
-              <Setter TargetName="Beside" Property="Opacity" Value="{DynamicResource Dim}"/>
-              <Setter Property="Cursor" Value="Arrow"/>
-            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

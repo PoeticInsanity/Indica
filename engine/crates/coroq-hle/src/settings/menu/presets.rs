@@ -6,13 +6,11 @@ use std::time::{Duration, Instant};
 
 use coroq_game::settings::PLAYER_OPTIONS;
 use coroq_gpu::overlay::adapter;
-use coroq_gpu::presentation::display;
 use coroq_gpu::presentation::framegen::offer::Tier;
 use coroq_gpu::presentation::upscale::dlss;
 use serde_json::{Map, Value, json};
 
 use super::super::{Pick, State, editor, graphics, graphics_live};
-use super::model::sizes::output_of;
 use super::model::{self, Item, card, choices, tell, tr};
 use super::pick::{self, put_field};
 use super::placement::{self, contract, words};
@@ -61,19 +59,19 @@ pub(super) struct Machine {
 }
 
 fn machine(s: &State, now: &Fields) -> Machine {
+    use coroq_gpu::device::console::{self, Console};
     use coroq_gpu::raytracing::structures::{Standing, standing};
     let (name, mib) = adapter::card().unwrap_or_default();
     let latency = model::option(s, "reflex").map(|i| Item::Setting(i)).filter(|&item| model::visible(s, item));
-    let series_s = model::sizes::series_s(s);
     Machine {
         card: card::tier(),
         name,
         gib: whole_gib(mib),
-        lines: output_of(now, display::next_monitor(), series_s).pixels[1],
+        lines: dlss::output_size()[1],
         generates: model::option(s, "frame_generation").is_some_and(|i| model::reason(s, Item::Setting(i)).is_none()),
         traces: !matches!(standing(), Standing::BelowTier11(_)),
         xess: dlss::not_offered(3).is_none(),
-        console: if series_s { "series-s" } else { "series-x" },
+        console: if console::current() == Console::SeriesS { "series-s" } else { "series-x" },
         latency: latency.map(|item| model::label(s, item)),
         recommended: now.get("recommended").and_then(Value::as_object).cloned().unwrap_or_default(),
     }
@@ -250,14 +248,6 @@ fn effective(fields: &Fields, path: &str, pc: &Machine) -> Value {
     }
 }
 
-fn at_rest(path: &str) -> Value {
-    let key = &contract()["keys"][path];
-    match key.get("absent") {
-        Some(absent) if *absent != key["default"] => key["default"].clone(),
-        _ => Value::Null,
-    }
-}
-
 fn counted(path: &str) -> bool {
     let key = &contract()["keys"][path];
     key["effect"].as_str() != Some("kept") && key.get("companion").is_none()
@@ -323,7 +313,7 @@ fn taken_back(built: Built, now: &Fields, pc: &Machine) -> Fields {
     };
     let wrote = left.map(|left| block(left, now, pc)).unwrap_or_default();
     let still = |(path, value): &(String, Value)| now.get(path).is_some_and(|theirs| same(theirs, value));
-    wrote.into_iter().filter(still).map(|(path, _)| (path.clone(), at_rest(&path))).collect()
+    wrote.into_iter().filter(still).map(|(path, _)| (path, Value::Null)).collect()
 }
 
 fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
@@ -342,8 +332,7 @@ fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
     }
     if built.text("rest") == Some("default") {
         for path in scope(fields.keys(), false).into_iter().flatten() {
-            let rest = at_rest(&path);
-            fields.entry(path).or_insert(rest);
+            fields.entry(path).or_insert(Value::Null);
         }
     }
     for (path, value) in back {
@@ -363,12 +352,11 @@ fn written_own(own: &Own) -> Fields {
         .settings
         .iter()
         .filter(|(path, _)| !LEFT.contains(&path.as_str()) && !ELSEWHERE.contains(&path.as_str()))
-        .map(|(path, value)| (path.clone(), if value.is_null() { at_rest(path) } else { value.clone() }))
+        .map(|(path, value)| (path.clone(), value.clone()))
         .collect();
     for path in scope(fields.keys(), true).into_iter().flatten() {
         if !ELSEWHERE.contains(&path.as_str()) {
-            let rest = at_rest(&path);
-            fields.entry(path).or_insert(rest);
+            fields.entry(path).or_insert(Value::Null);
         }
     }
     fields
@@ -519,7 +507,7 @@ pub(super) fn look(s: &mut State, now: Instant) {
     if s.menu.shelf.looked.is_some_and(|at| now.saturating_duration_since(at) < LOOK_AGAIN) {
         return;
     }
-    s.menu.shelf = Shelf { own: folder_of(editor::asked()).map(|folder| read_own(&folder)).unwrap_or_default(), looked: Some(now) };
+    s.menu.shelf = Shelf { own: folder_of(editor::path()).map(|folder| read_own(&folder)).unwrap_or_default(), looked: Some(now) };
 }
 
 pub(super) struct Undo {
@@ -697,7 +685,7 @@ fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 pub(super) fn save(s: &mut State) -> bool {
     let now = fields_now(s);
     let pc = machine(s, &now);
-    let Some(folder) = folder_of(editor::asked()) else { return false };
+    let Some(folder) = folder_of(editor::path()) else { return false };
     let taken = |name: &str| {
         let theirs = s.menu.shelf.own.iter().any(|own| own.name.to_lowercase() == name.to_lowercase());
         theirs || folder.join(format!("{}.json", stem_of(name))).exists()
@@ -947,24 +935,6 @@ mod tests {
         let left = overlaid(&now, &written_own(&own));
         assert_eq!((left.get("title_settings.water_quality"), left.get("draw_distance")), (None, None));
         assert_eq!(left.get("upscaler"), Some(&json!("off")));
-    }
-
-    #[test]
-    fn a_preset_left_puts_the_latency_and_the_upscaler_back_to_their_defaults_and_not_to_off() {
-        let pc = pc(Tier::Rtx40, 16., 1440);
-        let balanced = picked("balanced", &fields(json!({ "reflex": "off" })), &pc);
-        assert_eq!(balanced.get("reflex"), Some(&json!("on")));
-        for id in ["quality", "performance"] {
-            let after = picked(id, &balanced, &pc);
-            assert_eq!(after.get("reflex"), Some(&json!("on")), "{id}");
-            assert_eq!(in_use_of(&after, &pc).changed, 0, "{id}");
-            let boosted = picked(id, &overlaid(&balanced, &fields(json!({ "reflex": "boost" }))), &pc);
-            assert_eq!(boosted.get("reflex"), Some(&json!("boost")), "{id}");
-        }
-        for settings in [json!({ "dlss_mode": "balanced" }), json!({ "dlss_mode": "balanced", "upscaler": null, "reflex": null })] {
-            let after = overlaid(&balanced, &written_own(&Own { name: "Mine".into(), settings: fields(settings) }));
-            assert_eq!((after.get("upscaler"), after.get("reflex")), (Some(&json!("auto")), Some(&json!("on"))));
-        }
     }
 
     #[test]

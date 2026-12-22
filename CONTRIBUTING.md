@@ -232,7 +232,7 @@ releases without a suffix go to the stable channel.
    of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and
    nothing else (exactly the list of its `coroq-files.json`), the same file again as `Coroq-X.Y.Z-windows-x64.zip` and
    `Coroq-windows-x64.zip`, and `SHA256SUMS.txt`, one `<sha256>  <file>` line for each of the others, among them
-   `CoroqSetup.exe`, the installer, when given. `--dry-run` shows what it would write.
+   `CoroqSetup-X.Y.Z.exe` when given. `--dry-run` shows what it would write.
 
    `--from <tree or zip of A.B.C>`, given once for each of the last versions players come from, adds a small zip,
    `Coroq-X.Y.Z-from-A.B.C.zip`: the files of the tree that A.B.C does not have, or has otherwise, and always
@@ -254,7 +254,7 @@ downloads branch
   vX.Y.Z/
     SHA256SUMS.txt
     Coroq-X.Y.Z-update.zip
-    CoroqSetup.exe
+    CoroqSetup-X.Y.Z.exe
     Coroq-X.Y.Z-windows-x64.zip
     Coroq-windows-x64.zip
     Coroq-X.Y.Z-from-A.B.C.zip    one for each of the last versions

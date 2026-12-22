@@ -93,22 +93,16 @@ internal sealed partial class Shell {
                 var shell = ShellIn(home,new Preferences { onboarded = true, language = lang });
                 var texts = NewsTexts(shell);
                 NeedNews(versions.All(v => texts.Contains("Coroq " + v)) && !texts.Contains(shell.T("newsNone")) && texts.Contains(shell.T("newsEarlier")),lang + ": What's new lists " + String.Join(", ",versions));
-                Func<ChangelogRelease,List<string>> told = r => Changelog.Groups.SelectMany(g => r.notes[lang].Group(g) ?? new List<string>()).Select(Tied).ToList(), brought = r => r.highlights[lang].items.Select(Tied).ToList();
+                Func<ChangelogRelease,List<string>> told = r => Changelog.Groups.SelectMany(g => r.notes[lang].Group(g) ?? new List<string>()).Select(Tied).ToList();
                 var open = file.releases.First(r => r.version == installed);
-                var known = (open.notes[lang].known ?? new List<string>()).Select(Tied).ToList();
-                NeedNews(brought(open).All(texts.Contains) && known.All(texts.Contains) && texts.Contains(shell.T("newsGroup_known")) == known.Count > 0,
-                    lang + ": what this version brings and what does not work yet (missing: " + String.Join(" | ",brought(open).Concat(known).Where(l => !texts.Contains(l))) + ")");
-                NeedNews(file.releases.Where(r => r != open).All(r => texts.Contains(Tied(r.highlights[lang].title))),lang + ": each other version with its title");
-                shell.newsOpen.Add(installed);
-                texts = NewsTexts(shell);
                 NeedNews(told(open).All(texts.Contains) && Changelog.Groups.All(g => texts.Contains(shell.T("newsGroup_" + g)) == ((open.notes[lang].Group(g) ?? new List<string>()).Count > 0)),
-                    lang + ": all the notes of this version in their groups, none empty (missing: " + String.Join(" | ",told(open).Where(l => !texts.Contains(l))) + ")");
+                    lang + ": the notes of this version in their groups, none empty (missing: " + String.Join(" | ",told(open).Where(l => !texts.Contains(l))) + ")");
                 foreach (var r in file.releases.Where(r => r != open)) {
                     NeedNews(!told(r).Except(told(open)).Any(texts.Contains),lang + ": " + r.version + " folded");
-                    shell.newsOpen.Add(r.version); shell.newsShown = r.version;
-                    NeedNews(told(r).Concat(brought(r)).All(NewsTexts(shell).Contains),lang + ": " + r.version + " opens");
-                    shell.newsShown = null;
+                    shell.newsOpen.Add(r.version);
                 }
+                texts = NewsTexts(shell);
+                NeedNews(file.releases.All(r => told(r).All(texts.Contains)),lang + ": every version opens");
                 languages++;
             }
 
@@ -120,7 +114,7 @@ internal sealed partial class Shell {
             var en = ShellIn(home,new Preferences { onboarded = true, language = "en" });
             var shown = NewsTexts(en);
             NeedNews(shown.Contains("Coroq 9.9.9") && !shown.Contains("Cache note") && shown.Contains("Coroq " + newest),"What's new names the coming version, folded");
-            en.newsShown = "9.9.9";
+            en.newsOpen.Add("9.9.9");
             NeedNews(NewsTexts(en).Contains("Cache note"),"the coming version's notes open");
             File.WriteAllText(cache,ChangelogText("stable","2027-01-02T00:00:00Z",new[]{ ChangelogNote(newest,"Later copy") }));
             NeedNews(Changelog.Cached(home,false).releases.Single().notes["en"].@new[0] == "Later copy","the same release, a later copy: the cache wins");
@@ -158,7 +152,7 @@ internal sealed partial class Shell {
             Changelog.PackagedForTests = packagedBefore; Changelog.ChannelForTests = channelBefore;
             try { File.Delete(cache); } catch (IOException) {}
         }
-        Console.WriteLine("whatsNewPackaged: the shipped changelog.json holds its releases in " + InterfaceLanguages.Bundled.Length + " languages; What's new shows this version's notes, the others one click away, with no cache in "
+        Console.WriteLine("whatsNewPackaged: the shipped changelog.json holds its releases in " + InterfaceLanguages.Bundled.Length + " languages; What's new shows this version's notes, the others folded, with no cache in "
             + languages + " languages; a newer cache wins, an older one or " + bad + " bad ones fall back to it; an online refresh shows the coming version; the CLI reads the same");
     }
 

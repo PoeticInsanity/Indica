@@ -12,8 +12,6 @@
   "pastStopped": "Interrotta ({0})",
   "components": "Componenti",
   "componentsVerified": "Completi",
-  "componentsLine": "DLSS {0} e altri {1}, completi",
-  "componentsList": "Elenco",
   "componentsChanged": "Modificato dopo l’installazione",
   "componentsMissing": "Mancante",
   "componentsBroken": "File mancanti o modificati",

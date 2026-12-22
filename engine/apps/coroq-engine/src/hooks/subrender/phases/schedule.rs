@@ -11,7 +11,7 @@ pub const PICK_US: u32 = 3_000;
 pub const SHIFT_US: u32 = 100;
 pub const MOST_AHEAD: usize = 6;
 pub const IN_ORDER: u32 = 2;
-pub const MOST_THREADS: u32 = 8;
+pub const MOST_THREADS: u32 = 16;
 pub const MOST_SLOTS: usize = 128;
 pub const MOST_QUEUED: usize = 120;
 pub const DURATION_SLOTS: usize = 499;
@@ -614,5 +614,16 @@ mod tests {
         assert!(!picks_over(Queued::new(true, 6000), 5000));
         assert!(!picks_over(Queued::new(true, 100), 2999));
         assert!(picks_over(Queued::new(false, 100), 1));
+    }
+
+    #[test]
+    fn a_wave_counts_each_of_ten_threads() {
+        let ahead = Ahead::new();
+        assert_eq!(ahead.hand_out(20, 10), (MOST_AHEAD, 0));
+        ahead.put_ahead(MOST_AHEAD);
+        let takes: Vec<Take> = (0..11).map(|_| ahead.take(20)).collect();
+        assert!(takes[..MOST_AHEAD].iter().all(|&take| take == Take::Ahead));
+        assert!(takes[MOST_AHEAD..10].iter().all(|&take| take == Take::InOrder));
+        assert_eq!(takes[10], Take::MayPick);
     }
 }

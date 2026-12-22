@@ -21,7 +21,6 @@ pub(super) mod input_rows;
 pub(super) mod locks;
 mod mfg_driver;
 pub(super) mod sharpening;
-pub(super) mod sizes;
 pub(super) mod timing;
 mod visible;
 mod words;

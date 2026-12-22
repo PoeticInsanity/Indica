@@ -28,7 +28,6 @@ mod harness;
 mod hook_stop;
 mod hotplug;
 pub(crate) mod kbm_ignore;
-pub mod leave_menu;
 pub mod pad_effects;
 pub mod pad_feel;
 mod script;
@@ -812,7 +811,6 @@ struct State {
     any_pad: bool,
     flight: native::flight::Flight,
     taps: taps::Taps,
-    press: Option<u32>,
 }
 
 static MENU_HELD: AtomicBool = AtomicBool::new(false);
@@ -875,7 +873,6 @@ impl Hub {
                 any_pad: false,
                 flight: native::flight::Flight::default(),
                 taps: taps::Taps::default(),
-                press: None,
             }),
             returned: Condvar::new(),
         }));
@@ -1023,13 +1020,6 @@ impl State {
             .any(|(slot, pad)| pad.as_ref().is_some_and(|pad| pad.pressed() || remap::eased(slot)));
         let flown = self.flight.step(&mut pads, &mut typed);
         let typed = native::take(&typed, &clicked, &keys, keys_press, pad_pressed, flown).unwrap_or(typed);
-        let (typed, keys_press) = match self.press {
-            Some(buttons) => {
-                pads = pads.map(|pad| pad.map(|_| PadState::default()));
-                (PadState { buttons, ..PadState::default() }, true)
-            }
-            None => (typed, keys_press),
-        };
         let typed = self.taps.poll(typed, taps_on() && !MENU_HELD.load(Ordering::Relaxed), now);
         let had_pad = std::mem::replace(&mut self.any_pad, any_pad);
         let was_there = self.slots[FALLBACK].connected;

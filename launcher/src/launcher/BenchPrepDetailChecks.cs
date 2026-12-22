@@ -19,14 +19,14 @@ internal sealed partial class Shell {
             Precompile.Record(g,small);
             need(g.shaders == "ready" && g.pipelines == 63 && g.prepared == 7 && g.waiting == 56
                 && g.prepMissing == 56 && g.prepFailed == 0 && !g.PartlyPrepared && !PrepIncomplete(g),"deferred Essential");
-            need(Precompile.AlreadyPrepared(g,0) && !Precompile.AlreadyPrepared(g,1),"no retry for the 56 that wait");
-            Precompile.RecordAlreadyPrepared(g,new ScopeCount { Total = 63 },0);
+            need(Precompile.AlreadyPrepared(g,56),"no retry");
+            Precompile.RecordAlreadyPrepared(g,new ScopeCount { Total = 63 },56);
             need(g.prepared == 7 && g.prepMissing == 56 && g.waiting == 56,"unchanged Essential receipt");
             int started = 0;
             WhenPrepared(g,delegate { started++; });
             need(started == 1 && TopLayer == null,"what waits for the world holds no run");
             g.worldAt = g.prepAt + 1;
-            need(g.WorldSincePrep && Precompile.AlreadyPrepared(g,0) && !Precompile.AlreadyPrepared(g,1),"world reached");
+            need(!Precompile.AlreadyPrepared(g,56),"world reached");
             g.worldAt = 0;
             Environment.SetEnvironmentVariable(WarmRetry.Switch,"0");
             need(g.PartlyPrepared && PrepIncomplete(g) && !PrepHoldsBench(g),"legacy recovery");

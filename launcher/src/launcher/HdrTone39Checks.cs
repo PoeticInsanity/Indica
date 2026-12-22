@@ -40,11 +40,11 @@ internal sealed partial class Shell {
         }
         foreach (object bad in new object[]{0,79,130,501,-200,200.5,"200",true,null}) {
             var g = fileWith(new Dictionary<string,object> { {"hdr_paper_white",bad} });
-            need(g.Refused.Contains("display.hdr_paper_white") == (bad != null) && g.DisplayHdrPaperWhite == 200,"refused unless null: hdr_paper_white " + (bad ?? "null"));
+            need(g.Refused.Contains("display.hdr_paper_white") && g.DisplayHdrPaperWhite == 200,"refused: hdr_paper_white " + (bad ?? "null"));
         }
         foreach (object bad in new object[]{2,20000,-1,0.5,"10",true,null}) {
             var g = fileWith(new Dictionary<string,object> { {"hdr_black",bad} });
-            need(g.Refused.Contains("display.hdr_black") == (bad != null) && g.DisplayHdrBlack == 0,"refused unless null: hdr_black " + (bad ?? "null"));
+            need(g.Refused.Contains("display.hdr_black") && g.DisplayHdrBlack == 0,"refused: hdr_black " + (bad ?? "null"));
         }
 
         var mine = fileWith(new Dictionary<string,object> { {"mode","windowed"}, {"future_key",7} });

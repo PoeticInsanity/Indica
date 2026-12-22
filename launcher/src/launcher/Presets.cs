@@ -53,7 +53,7 @@ internal static class Presets {
         {"texture_budget",Word(GraphicsSettings.TextureBudgets)}, {"rt_off_light",Word(GraphicsSettings.RtOffLights)},
         {"anisotropic_filtering",Word(GraphicsSettings.Anisotropies)}, {"texture_sharpness",Word(GraphicsSettings.TextureSharpnesses)},
         {"alias_share",Word(GraphicsSettings.AliasShares)}, {"vram_limit_mb",IntIn(Longs(GameMenu.Limits))}, {"mfg_unlocker",BoolOrNull},
-        {"dlss_fg_rtx2030",BoolOrNull}, {"xefg_mfg",BoolOrNull}, {"frame_generation_auto",BoolOrNull}, {"dlss_rr",BoolOrNull}, {"fsr_rr",BoolOrNull},
+        {"dlss_fg_rtx2030",BoolOrNull}, {"xefg_mfg",BoolOrNull}, {"frame_generation_auto",BoolOrNull},
         {"frame_rate_cap_frames",WordOrNull(GraphicsSettings.CapFramesWords)},
         {"frame_rate_vrr",BoolOrNull}, {"background_frame_cap",IntInOrNull(GraphicsSettings.BackgroundCaps)},
         {"first_person",BoolOrNull}, {"first_person_fov",IntInOrNull(GraphicsSettings.FirstPersonFovs)}, {"rain_fix",BoolOrNull},
@@ -305,11 +305,7 @@ internal static class Presets {
     }
     internal static void Load(string home,Preset p,DateTime now) {
         string path = GraphicsSettings.PathIn(home);
-        using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) {
-            var applied = Applied(Current(path,p),p,now);
-            GraphicsSettings.LoadFile(path).KeepAside(path);
-            Write(path,applied);
-        }
+        using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Write(path,Applied(Current(path,p),p,now));
     }
     internal static string WriteCopy(string gameFile,string folder,Preset p,DateTime now) {
         var applied = Applied(Current(gameFile,p),p,now);
@@ -323,7 +319,7 @@ internal static class Presets {
     static Dictionary<string,object> Current(string path,Preset p) {
         if (p.Of > GraphicsSettings.Version) throw new Problem("presetNewer");
         var current = GraphicsSettings.LoadFile(path);
-        current.NeedWritable(path);
+        if (current.ReadOnly) throw new Problem("graphicsNewer");
         return current.Exists ? Files.Json.Deserialize<Dictionary<string,object>>(System.IO.File.ReadAllText(path)) : null;
     }
     static void Write(string path,Dictionary<string,object> settings) {

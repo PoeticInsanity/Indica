@@ -243,12 +243,8 @@ internal sealed partial class Shell {
     }
     void Move(UIElement focused,FocusNavigationDirection direction) {
         if (SettingByPad(focused,direction)) return;
-        if (DropdownOpen(focused)) {
-            var over = PresentationSource.FromVisual(focused);
-            var key = direction == FocusNavigationDirection.Up ? Key.Up : direction == FocusNavigationDirection.Down ? Key.Down : Key.None;
-            if (over != null && key != Key.None) focused.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,over,0,key) { RoutedEvent = Keyboard.KeyDownEvent });
-            return;
-        }
+        var combo = focused as ComboBox;
+        if (combo != null && combo.IsDropDownOpen) return;
         if (focused == null) { MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); return; }
         if (focused.MoveFocus(new TraversalRequest(direction))) return;
         bool forward = direction == FocusNavigationDirection.Down || direction == FocusNavigationDirection.Right;
@@ -277,8 +273,8 @@ internal sealed partial class Shell {
         }
     }
     void Back(UIElement focused) {
-        var list = OpenDropdown(focused);
-        if (list != null) { list.IsDropDownOpen = false; return; }
+        var combo = focused as ComboBox;
+        if (combo != null && combo.IsDropDownOpen) { combo.IsDropDownOpen = false; return; }
         if (tour == null && CloseTop()) return;
         var source = PresentationSource.FromVisual(this);
         if (source == null) return;

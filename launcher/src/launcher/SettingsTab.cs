@@ -301,8 +301,7 @@ internal sealed partial class Shell {
         string name = now.Label;
         bool blank = now.At < 0 && now.Kind != RowKind.Switch && now.Labels.Length > 0;
         var labels = blank ? new[]{now.Other ?? ""}.Concat(now.Labels).ToArray() : now.Labels;
-        Func<string[],string[]> under = list => blank && list != null ? new string[]{null}.Concat(list).ToArray() : list;
-        string[] off = under(now.Off), beside = under(now.Beside);
+        var off = blank && now.Off != null ? new string[]{null}.Concat(now.Off).ToArray() : now.Off;
         int at = blank ? 0 : now.At;
         Action<int> pick = i => ChooseSetting(row,blank ? i - 1 : i,!blank);
         switch (now.Kind) {
@@ -315,7 +314,7 @@ internal sealed partial class Shell {
                 double pad = blank ? 0 : SegmentPad(labels);
                 return pad > 0 ? SettingSegments(name,labels,at,pick,now.Free,off,pad) : Stepper(name,labels,at,pick,false,now.Free,false,off);
             }
-            case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off,beside);
+            case RowKind.Drop: return Dropdown(name,labels,at,pick,ControlColumn,now.Free,off);
             case RowKind.Slide: return blank ? Stepper(name,labels,at,pick,false,now.Free,true,off) : Slider(name,labels,at,i => Slid(row,i),now.Free,off);
             case RowKind.Act: { var button = RowButton(now.Other,now.Act); button.IsEnabled = now.Free; return button; }
             case RowKind.Say: { var said = Words(now.Other,14,20,P("Muted"),400,true); said.TextAlignment = TextAlignment.Right; said.MaxWidth = 300; return said; }
@@ -325,16 +324,13 @@ internal sealed partial class Shell {
     }
     bool LowestIsNothing(SettingRow now) { return new[]{M("off"),M("menu.hint.default"),"0"}.Contains(now.Labels[0]); }
     static readonly double[] SegmentPads = {8,7};
-    static readonly Dictionary<string,double> choiceWidths = new Dictionary<string,double>();
-    double ChoiceWidth(string label) {
-        double wide;
-        if (choiceWidths.TryGetValue(label,out wide)) return wide;
-        var words = Words(label,13.5,18,P("Ink"),500); words.FontFamily = FontFamily;
-        words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
-        return choiceWidths[label] = Math.Ceiling(words.DesiredSize.Width);
-    }
     double SegmentPad(string[] labels) {
-        double wide = labels.Sum(l => ChoiceWidth(l));
+        double wide = 0;
+        foreach (string label in labels) {
+            var words = Words(label,13.5,18,P("Ink"),500); words.FontFamily = FontFamily;
+            words.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            wide += Math.Ceiling(words.DesiredSize.Width);
+        }
         return SegmentPads.FirstOrDefault(pad => wide + 2 * pad * labels.Length <= ControlColumn - 6);
     }
     FrameworkElement SettingSegments(string name,string[] labels,int at,Action<int> pick,bool free,string[] off,double pad) {
@@ -387,8 +383,7 @@ internal sealed partial class Shell {
     void ShowNotice() {
         var g = pane.Now.G;
         FrameworkElement said = null;
-        if (g.Unread != null) said = Warning(T("graphicsUnread",g.Unread),T("pageRetry"),RefreshSection);
-        else if (g.ReadOnly) said = Warning(T("graphicsNewer"));
+        if (g.ReadOnly) said = Warning(T("graphicsNewer"));
         else {
             var warnings = SettingsWarnings(g);
             if (warnings.Count > 0) said = Warning(String.Join(" ",warnings),T("settingsShow"),delegate { ShowSetting(pane.Game,SettingsChanged.VramLimitOver(g,SettingsGpu) > 0 ? "vram_limit_mb" : "alias_share"); });

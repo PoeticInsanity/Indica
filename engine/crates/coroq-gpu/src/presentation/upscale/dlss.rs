@@ -88,8 +88,7 @@ pub fn answer_with_spatial() {
 }
 
 static ASKED_UPSCALER: AtomicU32 = AtomicU32::new(DEFAULT);
-pub const DEFAULT_SCALE: f64 = 2.0 / 3.0;
-static ASKED_SCALE: AtomicU32 = AtomicU32::new((DEFAULT_SCALE as f32).to_bits());
+static ASKED_SCALE: AtomicU32 = AtomicU32::new(((2.0_f64 / 3.0) as f32).to_bits());
 
 static CUSTOM: AtomicBool = AtomicBool::new(false);
 static CUSTOM_SCALE: AtomicU32 = AtomicU32::new(0x3F40_0000);
@@ -419,7 +418,7 @@ fn asked_upscaler() -> u32 {
     answered().0
 }
 
-pub fn request() -> (&'static str, f32) {
+pub(in crate::presentation) fn request() -> (&'static str, f32) {
     let provider = match ASKED_UPSCALER.load(Relaxed) {
         OWN => "off",
         DLSS => "dlss",

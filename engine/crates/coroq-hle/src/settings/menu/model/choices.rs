@@ -1,10 +1,6 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::sync::LazyLock;
-
-use super::super::switched;
-use super::sizes::{self, Size};
 use super::{Item, card, input_rows, key_layout, launch, number, option, pad_menu_name, sharpening, size_words, tell, tr, wanted};
 use crate::framewarp;
 use crate::modules::input::gameinput::{kbm_ignore, mouse};
@@ -41,7 +37,7 @@ use coroq_gpu::textures::{
 pub(in crate::settings::menu) const CHANNELS: [Channels; 4] =
     [Channels::Auto, Channels::Stereo, Channels::Surround51, Channels::Surround71];
 pub(in crate::settings::menu) const LATENCIES: [Latency; 3] = [Latency::Auto, Latency::Low, Latency::Safe];
-const OPACITY_STEP: u8 = 5;
+pub(in crate::settings::menu) const OPACITY_STEP: u8 = 5;
 pub(in crate::settings::menu) const VOLUME_STEP: u8 = 5;
 pub(in crate::settings::menu) const PANEL_SCALES: [u8; 7] = [50, 75, 100, 125, 150, 175, 200];
 
@@ -135,12 +131,11 @@ pub(in crate::settings::menu) fn fps(rate: &str) -> String {
 pub(in crate::settings::menu) enum Entry {
     Choice(usize),
     UltraQuality,
-    Size(Size),
 }
 
 pub(in crate::settings::menu) const ULTRA_QUALITY: &str = "77%";
 
-pub(in crate::settings::menu) fn ultra_quality_offered() -> bool {
+fn ultra_quality_offered() -> bool {
     std::env::var("COROQ_SCALE_ULTRAQ").as_deref() != Ok("0")
 }
 
@@ -216,8 +211,6 @@ pub(in crate::settings::menu) fn ultra_quality(s: &State) -> bool {
 pub(in crate::settings::menu) fn name(s: &State, i: usize, entry: Entry) -> String {
     match entry {
         Entry::UltraQuality => tr("choice.ultra_quality"),
-        Entry::Size(size) if display::next_monitor() == Some(size.pixels) => tell("menu.size.native", &[&size_words(size.pixels)]),
-        Entry::Size(size) => size_words(size.pixels),
         Entry::Choice(k) => choice_name(s, s.opts[i].def.key, s.opts[i].def.choices[k].text),
     }
 }
@@ -270,16 +263,6 @@ const SEGMENTS: [&str; 11] = [
 pub(in crate::settings) const SLIDERS: [&str; 5] =
     ["render_scale", "gamma", "hdr_peak_brightness", "hdr_black_level", "hdr_brightness"];
 
-static LISTS: LazyLock<bool> = LazyLock::new(|| {
-    let on = switched("COROQ_F10_LISTS") != Some(false);
-    tracing::info!(on, "settings menu: more than four named choices open as a list (COROQ_F10_LISTS, =0 arrows only)");
-    on
-});
-
-fn list_or(arrows: Look) -> Look {
-    if *LISTS { Look::List } else { arrows }
-}
-
 fn look(o: &Opt) -> Look {
     let key = o.def.key;
     if o.def.choices.len() == 2 && o.def.choices.iter().all(|c| matches!(c.text, "off" | "on")) {
@@ -290,21 +273,12 @@ fn look(o: &Opt) -> Look {
         Look::Slider
     } else if key == "resolution" {
         Look::List
-    } else if o.def.target == Target::UpscalerScale {
-        list_or(Look::Levels)
     } else {
         Look::Levels
     }
 }
 
-fn sized(o: &Opt) -> bool {
-    matches!(o.def.target, Target::OutputSize { .. }) && o.env.is_none()
-}
-
 pub(in crate::settings::menu) fn offered(s: &State, i: usize) -> Vec<Entry> {
-    if sized(&s.opts[i]) {
-        return sizes::sizes(s, i).all.into_iter().map(Entry::Size).collect();
-    }
     let mut all = entries(&s.opts[i]);
     if look(&s.opts[i]) == Look::Segments {
         let now = shown(s, i).map(Entry::Choice);
@@ -317,7 +291,6 @@ fn parts_of(s: &State, i: usize, all: &[Entry], now: Option<usize>) -> (usize, u
     let share = |entry: &Entry| match *entry {
         Entry::UltraQuality => 0.77,
         Entry::Choice(k) => s.opts[i].def.choices[k].value,
-        Entry::Size(_) => 0.,
     };
     let modes: Vec<f64> = all.iter().map(share).filter(|&share| share > 0.).collect();
     let lit = now.map_or(0, |at| match share(&all[at]) {
@@ -334,11 +307,7 @@ fn setting(s: &State, i: usize) -> Choices {
     let o = &s.opts[i];
     let all = offered(s, i);
     let ultra = o.def.target == Target::UpscalerScale && ultra_quality(s);
-    let entry = match shown(s, i) {
-        _ if ultra => Some(Entry::UltraQuality),
-        _ if sized(o) => Some(Entry::Size(sizes::sizes(s, i).now)),
-        now => now.map(Entry::Choice),
-    };
+    let entry = if ultra { Some(Entry::UltraQuality) } else { shown(s, i).map(Entry::Choice) };
     let now = entry.and_then(|entry| all.iter().position(|&e| e == entry));
     let mut choices = Choices::new(all.iter().map(|&entry| name(s, i, entry)).collect(), now, look(o));
     if o.def.target == Target::UpscalerScale {
@@ -348,6 +317,7 @@ fn setting(s: &State, i: usize) -> Choices {
         (Some((text, _)), _) => text.clone(),
         (None, Some(entry)) => name(s, i, entry),
         (None, None) => match (o.def.target, o.title) {
+            (Target::OutputSize { .. }, _) if let Some(size) = display::title_output() => size_words(size),
             _ if o.def.key == "frame_rate" => tr("menu.rate.own"),
             (_, Some(own)) => choice_name(s, o.def.key, &o.number(own)),
             _ => tr("menu.hint.default"),
@@ -394,7 +364,6 @@ fn switch_row(s: &State, at: usize) -> Choices {
     let sw = &SWITCHES[at];
     let look = match sw.key {
         "tree_distance" => Look::Levels,
-        "rr_model" | "rt_tuning" => list_or(Look::Steps),
         _ if sw.words.len() <= 3 => Look::Segments,
         _ => Look::Steps,
     };
@@ -428,15 +397,6 @@ fn hdr_black() -> Choices {
     let now = hdr::next_black();
     Choices::new(hdr::BLACKS.iter().map(|&n| name(n)).collect(), hdr::BLACKS.iter().position(|&n| n == now), Look::Steps)
         .or(|| name(now))
-}
-
-pub(in crate::settings::menu) fn opacity_steps(now: u8) -> Vec<u8> {
-    let mut steps: Vec<u8> =
-        (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v).collect();
-    steps.extend([profile::Profile::default().opacity, now]);
-    steps.sort_unstable();
-    steps.dedup();
-    steps
 }
 
 pub(in crate::settings::menu) fn vram_limits(saved: u64) -> Vec<u64> {
@@ -542,7 +502,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
                     letter => letter.to_uppercase(),
                 })
                 .collect();
-            Choices::new(names, Some(l.preset), list_or(Look::Steps))
+            Choices::new(names, Some(l.preset), Look::Steps)
         }
         Item::Vram => {
             let steps = vram_limits(l.limit);
@@ -611,7 +571,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         }
         Item::Cores => {
             let names = editor::PLACEMENTS.iter().map(|word| tr(&format!("menu.cores.{word}"))).collect();
-            Choices::new(names, Some(cores::forced().map_or(l.placement, PlacementMode::index)), list_or(Look::Steps))
+            Choices::new(names, Some(cores::forced().map_or(l.placement, PlacementMode::index)), Look::Steps)
         }
         Item::Ecores => {
             let now = background_forced().map_or(l.ecores, Background::index);
@@ -637,7 +597,10 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::SimpleClose => switch(p.simple_close),
         Item::SimpleBackground => switch(p.simple_background),
         Item::SimpleTopCenter => switch(p.simple_top_center),
-        Item::Opacity => percents(&opacity_steps(p.opacity), p.opacity, Look::Slider),
+        Item::Opacity => {
+            let steps: Vec<u8> = (0..=100 / OPACITY_STEP).map(|k| k * OPACITY_STEP).filter(|&v| profile::opacity_percent(i32::from(v)) == v).collect();
+            percents(&steps, p.opacity, Look::Slider)
+        }
         Item::PanelScale => {
             let steps: Vec<u16> = PANEL_SCALES.iter().map(|&v| u16::from(v)).collect();
             factors(&steps, u16::from(p.scale), Look::Levels)
@@ -659,7 +622,7 @@ fn as_stored(s: &State, p: &profile::Profile, item: Item) -> Option<Choices> {
         Item::BenchSize => keyed(["panel.bench_sizes.0", "panel.bench_sizes.1"], usize::from(p.bench_full), Look::Segments),
         Item::BenchPlace => {
             let name = |k: usize| if k < 4 { tr(&format!("panel.corners.{k}")) } else { tr(&format!("panel.centers.{}", k - 4)) };
-            Choices::new((0..BENCH_PLACES.len()).map(name).collect(), Some(p.bench_place), list_or(Look::Steps))
+            Choices::new((0..BENCH_PLACES.len()).map(name).collect(), Some(p.bench_place), Look::Steps)
         }
         Item::Measure => switch(coroq_gpu::diag::session::measuring()),
         Item::KeyLayout => {

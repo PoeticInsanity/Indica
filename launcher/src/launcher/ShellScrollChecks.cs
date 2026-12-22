@@ -26,16 +26,16 @@ internal sealed partial class Shell {
                 shell.page = "library"; shell.Draw(); lay();
                 var caption = new[]{shell.minimizeButton,shell.maximizeButton,shell.closeButton};
                 need(caption.All(b => b != null && b.ActualWidth > 0 && NameOf(b).Length > 0 && !b.Focusable && System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(b)),lang + ": the window's three buttons");
-                need(at(shell.closeButton).Right == shell.view.Width && caption.All(b => at(b).Top == 0),lang + ": the buttons in the window's corner");
+                need(at(shell.closeButton).Right == shell.view.Width && caption.All(b => at(b).Top == 0),lang + ": the buttons float at the window's corner");
                 var surface = (FrameworkElement)shell.layout.Children[1];
-                need(at(surface).Top == TopBarHeight && at(surface).Left == RailWidth && at(surface).Bottom == shell.view.Height,lang + ": the page under the title band");
+                need(at(surface).Top == 0 && at(surface).Left == RailWidth && at(surface).Bottom == shell.view.Height,lang + ": the page reaches the top of the window");
                 foreach (string tab in GameTabs) {
                     shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = tab; shell.settingPage = "graphics"; shell.RenderPage(false); lay();
                     var pages = Below<ScrollViewer>(shell.stage).Where(s => s.Style == shell.S("PageScroll")).ToList();
                     need(pages.All(s => depth(s) == 0),lang + " " + tab + ": a page scroll area inside another");
                     need(depth(shell.detailsSwitch) == 0,lang + " " + tab + ": the tabs scroll with the page");
                     var scroll = shell.pageScroll;
-                    need(at(shell.stage).Top == TopBarHeight && at(shell.detailsSwitch).Top > at(shell.stage).Top,lang + " " + tab + ": the picture under the title band, the tabs below it");
+                    need(at(shell.stage).Top == 0 && at(shell.detailsSwitch).Top > TopBarHeight,lang + " " + tab + ": the picture under the caption buttons, the tabs below it");
                     need(scroll != null && (tab != "settings" || scroll.ScrollableHeight > 0),lang + " " + tab + ": the page's scroll area (" + (scroll == null ? "none" : scroll.ScrollableHeight.ToString()) + ")");
                     var tabsAt = at(shell.detailsSwitch);
                     scroll.ScrollToBottom(); lay();
@@ -71,7 +71,7 @@ internal sealed partial class Shell {
             } finally { shell.Close(); }
             PagePlaceChecks(home,lang,need);
         }
-        Console.WriteLine("pageScroll: the page under the title band and its buttons; the game page's tabs and pages of settings pinned, no page scroll area inside another, a page's place kept; its ends fade over what they cut; long lists with Show all, EN/FR");
+        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and pages of settings pinned, no page scroll area inside another, a page's place kept; its ends fade over what they cut; long lists with Show all, EN/FR");
     }
     static void PagePlaceChecks(string home,string lang,Action<bool,string> need) {
         var shell = SettingsWindow(home,lang);

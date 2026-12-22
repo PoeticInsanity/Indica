@@ -120,14 +120,13 @@ internal sealed partial class Shell {
         if (to == null || !to.IsVisible || !to.IsEnabled || !to.Focus()) layer.Face.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
     void FocusLater(UIElement e) { Dispatcher.BeginInvoke(new Action(delegate { if (IsActive && e.IsVisible) e.Focus(); }),DispatcherPriority.Input); }
-    static bool DropdownOpen(DependencyObject at) { return OpenDropdown(at) != null; }
-    static ComboBox OpenDropdown(DependencyObject at) {
+    static bool DropdownOpen(DependencyObject at) {
         while (at != null) {
             var box = at as ComboBox ?? ItemsControl.ItemsControlFromItemContainer(at) as ComboBox;
-            if (box != null) return box.IsDropDownOpen ? box : null;
+            if (box != null) return box.IsDropDownOpen;
             at = LogicalTreeHelper.GetParent(at) ?? (at is Visual ? VisualTreeHelper.GetParent(at) : null);
         }
-        return null;
+        return false;
     }
     bool CloseTop() {
         var top = TopLayer;
@@ -182,8 +181,8 @@ internal sealed partial class Shell {
         host.Children.Add(shade);
         TopLayer.Close = sheet.Close; TopLayer.Enter = () => sheet.Enter;
         TopLayer.First = () => Below<Control>(sheet.Body).FirstOrDefault(c => c.Focusable && c.IsTabStop && c.IsVisible && c.IsEnabled) ?? sheet.Enter;
-        if (!Motion.Calm) { shade.Opacity = 0; Motion.To(shade,OpacityProperty,1,Motion.Ms("shade")); }
-        Motion.Come(card,10,Motion.Ms("sheet"),0,0.985);
+        if (!Motion.Calm) { shade.Opacity = 0; Motion.To(shade,OpacityProperty,1,200); }
+        Motion.Come(card,10,260,0,0.985);
         return sheet;
     }
     void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null,bool closing = false) {
@@ -225,7 +224,7 @@ internal sealed partial class Shell {
         TopLayer.Close = pop.Close; TopLayer.First = () => typed ? null : box;
         Place(host,anchor,box,right);
         host.SizeChanged += resized;
-        Motion.Come(box,-6,Motion.Ms("menu"));
+        Motion.Come(box,-6,260);
         return pop;
     }
     void Place(FrameworkElement host,FrameworkElement anchor,Grid box,bool right) {
@@ -332,7 +331,7 @@ internal sealed partial class Shell {
         AutomationProperties.SetName(holder,name);
         AutomationProperties.SetLiveSetting(holder,AutomationLiveSetting.Polite);
         toastHost.Children.Add(holder);
-        Motion.Come(holder,-10,Motion.Ms("toast"),0.2);
+        Motion.Come(holder,-10,320,0.2);
         return holder;
     }
     void Say(string text,string tone = "Ok",string label = null,Action act = null) {
@@ -341,8 +340,8 @@ internal sealed partial class Shell {
         holder = Toast(text,null,tone == "Danger" ? "error" : tone == "Accent" ? "update" : tone == "Teal" ? "info" : "success",button);
     }
     void Dismiss(FrameworkElement toast) {
-        Motion.To(toast,OpacityProperty,0,Motion.Ms("toastOut"));
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Motion.Calm ? 0 : Motion.Ms("toastOut") + 10) };
+        Motion.To(toast,OpacityProperty,0,160);
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(Motion.Calm ? 0 : 170) };
         timer.Tick += delegate { timer.Stop(); var parent = toast.Parent as Panel; if (parent != null) parent.Children.Remove(toast); };
         timer.Start();
     }

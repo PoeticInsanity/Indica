@@ -28,42 +28,33 @@ internal sealed partial class Shell {
             Func<string,string> shape = key => shell.M("menu.shape." + key);
             Func<int,int,string> text = (w,h) => SizeText(new[]{w,h});
             Func<SettingRow> size = () => shell.RowNow("resolution");
-            Action<string> layout = where => {
+            Action<string,bool> layout = (where,filled) => {
                 var ids = shell.RowsShown("display");
                 int at = ids.IndexOf("display.shape"), fill = ids.IndexOf("display.aspect");
                 need(at >= 0 && at == ids.IndexOf("resolution") + 1,where + ": the aspect ratio after the resolution (" + String.Join(" | ",ids) + ")");
-                need(fill == at + 1,where + ": the picture's fit right under it (" + String.Join(" | ",ids) + ")");
+                need(filled ? fill == at + 1 : fill < 0,where + ": the picture's fit right under it, only when the shapes differ (" + String.Join(" | ",ids) + ")");
                 var choices = shell.RowNow("display.shape").Labels;
                 need(choices.Contains(shape("21_9")) && !choices.Contains(shape("32_9")),where + ": 21:9 available, untested 32:9 left out (" + String.Join(" | ",choices) + ")");
             };
 
             need(shell.GameMonitor(g).Width == 3440 && shell.GameMonitor(g).Height == 1440,"wide sample monitor");
-            Action<string,bool> rests = (at,back) => { var row = shell.RowNow("display.shape"); need(row.Value == shape(at) && row.Resets == back,"the shape is " + at + (back ? ", with a way back" : ", the default") + " (" + row.Value + ", " + row.Resets + ")"); };
-            rests("screen",false);
-            shell.RowPick("display.shape",shape("16_9"));
-            layout("3440x1440");
-            rests("16_9",true);
-            shell.RowNow("display.shape").Clear();
-            layout("screen");
-            rests("screen",false);
-            g.SetDisplay("mode","windowed");
-            rests("16_9",false);
-            g.SetDisplay("mode",null);
+            layout("3440x1440",true);
             shell.RowPick("display.shape",shape("screen"));
+            layout("screen",false);
             need(!size().Free && size().Value == text(5160,2160),"screen output (" + size().Value + ")");
             shell.RowPick("display.shape",shape("21_9"));
             shell.RowChoose("display.monitor",1);
             need(shell.GameMonitor(g).Aspect == "16:9" && OutputShapes.ShapeOf(g) == "21:9","21:9 retained on the second monitor");
-            layout("16:9 with 21:9");
+            layout("16:9 with 21:9",true);
             need(!size().Free && size().Value == text(5040,2160) && g.Resolution == stored,"21:9 output preserves the stored resolution (" + size().Value + ", " + g.Resolution + ")");
             Environment.SetEnvironmentVariable(lines,"1");
-            layout("21:9 with line choices");
+            layout("21:9 with line choices",true);
             need(size().Free && size().Labels.Length > 1,"wide output offers line choices");
             shell.RowPick("resolution",text(5040,2160));
             need(OutputShapes.LinesOf(g).HasValue && g.Resolution == stored,"line choice keeps the 16:9 resolution");
             need(shell.RowNow("display.wide_ui") != null && shell.RowNow("display.hdr") != null,"wide interface and HDR rows");
             shell.RowPick("display.shape",shape("16_9"));
-            layout("16:9 restored");
+            layout("16:9 restored",false);
             if (OutputShapes.ChosenSize) {
                 need(g.DisplayNumber("width") == 5040 && g.DisplayNumber("height") == 2160 && size().Value == text(5040,2160),"selected output retained (" + size().Value + ")");
                 shell.RowSaid("resolution");
@@ -76,12 +67,12 @@ internal sealed partial class Shell {
             }
             need(g.Resolution == stored && size().Value == text(1280,720),"stored 16:9 resolution shown again (" + size().Value + ")");
             g.SetDisplay("shape",null);
-            layout("16:9 without a shape");
+            layout("16:9 without a shape",false);
             shell.RowPick("display.shape",shape("21_9"));
-            layout("21:9 again");
+            layout("21:9 again",true);
             shell.RowChoose("display.monitor",0);
             shell.RowPick("display.shape",shape("16_9"));
-            layout("back on the wide monitor");
+            layout("back on the wide monitor",true);
             string why = GameMenu.Format(shell.M("resolution.untested"),shell.ConsoleName("series-s"));
             need(shell.RowSaid("display.shape").Any(t => t.Contains(why)),"untested 32:9 names the console in the shape's help (" + String.Join(" | ",shell.RowSaid("display.shape")) + ")");
         } finally {

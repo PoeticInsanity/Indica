@@ -47,7 +47,7 @@ internal static class CliBenchChecks {
         Need(refused != null && refused.Contains("COROQ_REFLEX"),"a setting imposed by its variable: refused");
         var native = GraphicsSettings.Defaults(); native.Upscaler = "off";
         CliBench.Values(GameMenu.Find("upscaler_mode"),native,null,none,noVariable,out refused);
-        Need(refused != null && refused.Contains("DLSS, FSR or XeSS"),"the upscaler's mode without an upscaler: refused");
+        Need(refused != null && refused.Contains("DLSS or FSR"),"the upscaler's mode without an upscaler: refused");
         CliBench.Values(GameMenu.Find("upscaler_sharpening"),native,null,none,noVariable,out refused);
         Need(refused != null,"the sharpening without an upscaler: refused");
         CliBench.Values(GameMenu.Find("render_scale"),reference,null,none,noVariable,out refused);

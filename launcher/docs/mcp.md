@@ -200,7 +200,7 @@ Consent: the player is asked in Coroq.
 | `profile_apply_to_game` | Writes a profile into the game's own settings after a backup. | job | yes |
 | `profile_restore_game` | Puts back the settings as they were before the profile (latest backup). | job | yes |
 | `prep_start` | Prepares a game's shaders (`essential` or `complete`). | job | yes |
-| `bench_plan` | The plan of a benchmark job without playing it: games, skipped combinations with their reason, minutes. A combination the base's own settings make impossible (`taa` 0 with DLSS, FSR or XeSS) is skipped with a reason naming the base's value and the `set` that measures it. | read | no |
+| `bench_plan` | The plan of a benchmark job without playing it: games, skipped combinations with their reason, minutes. A combination the base's own settings make impossible (`taa` 0 with DLSS or FSR) is skipped with a reason naming the base's value and the `set` that measures it. | read | no |
 | `bench_start` | Starts a benchmark job. | job | yes |
 | `job_status` | A job's state, step, code and reason, with its last events. | read | no |
 | `job_wait` | Waits for a job's next events, up to 50 s. | read | no |

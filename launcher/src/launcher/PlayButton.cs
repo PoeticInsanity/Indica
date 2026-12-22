@@ -80,14 +80,7 @@ internal sealed class PlaySplit : Grid {
     static TextBlock Line(double size,double line,FontWeight weight) {
         return new TextBlock { FontFamily = Theme.Text, FontWeight = weight, FontSize = size, LineHeight = line, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextTrimming = TextTrimming.CharacterEllipsis };
     }
-    static readonly Dictionary<string,double> lengths = new Dictionary<string,double>();
     static double Length(TextBlock like,string text) {
-        string key = like.FontSize.ToString(CultureInfo.InvariantCulture) + "|" + like.FontWeight + "|" + text;
-        double length;
-        lock (lengths) if (!lengths.TryGetValue(key,out length)) lengths[key] = length = Measured(like,text);
-        return length;
-    }
-    static double Measured(TextBlock like,string text) {
         return new FormattedText(text,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,new Typeface(like.FontFamily,like.FontStyle,like.FontWeight,like.FontStretch),like.FontSize,Brushes.Black,1.0).WidthIncludingTrailingWhitespace;
     }
     static Grid Halves() {
@@ -97,7 +90,7 @@ internal sealed class PlaySplit : Grid {
     }
     void Follow(SplitPart half,Border wash) {
         half.Pressing = down => Motion.To(shift,TranslateTransform.YProperty,down ? 1 : 0,(int)Tokens.Number(down ? "motion.press" : "motion.playRelease"));
-        half.MouseEnter += delegate { Motion.To(wash,OpacityProperty,1,Motion.Ms("playHoverIn")); Motion.To(halo,OpacityProperty,GlowHover,Motion.Ms("haloIn")); };
+        half.MouseEnter += delegate { Motion.To(wash,OpacityProperty,1,120); Motion.To(halo,OpacityProperty,GlowHover,(int)Tokens.Number("motion.hoverOut")); };
         half.MouseLeave += delegate { Motion.To(wash,OpacityProperty,0,(int)Tokens.Number("motion.playHoverOut")); if (!IsMouseOver) Motion.To(halo,OpacityProperty,Glow,(int)Tokens.Number("motion.haloOut")); };
     }
 

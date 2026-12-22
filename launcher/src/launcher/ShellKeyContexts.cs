@@ -1,6 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -21,7 +22,10 @@ internal sealed partial class Shell {
             demoContextKeys[context] = keys;
             return;
         }
-        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithContextKeys(before,keys,context,yaw)); } finally { KeyWritten(); }
+        string path = OverlayKey.PathIn(SettingsHome), before = null;
+        try { before = File.ReadAllText(path); }
+        catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException)) throw; }
+        try { Files.WriteAtomic(path,GameMenu.WithContextKeys(before,keys,context,yaw)); } finally { KeyWritten(); }
     }
     void ResetContextKeys() { SaveContextKeys(GameMenu.ContextDefaults(KeyContextNow),GameMenu.YawDefaults()); }
     void PadKeyPressed(int vk) {

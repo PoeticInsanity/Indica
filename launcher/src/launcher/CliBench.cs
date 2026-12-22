@@ -39,13 +39,13 @@ internal static class CliBench {
         refused = null;
         var values = new List<Value>();
         if (s.Env != null && variable != null && !String.IsNullOrEmpty(variable(s.Env))) { refused = s.Key + " is imposed by " + s.Env + ": its values would not apply"; return values; }
-        bool upscaled = GraphicsSettings.Upscales(reference.Upscaler);
+        bool upscaled = reference.Upscaler == "dlss" || reference.Upscaler == "fsr";
         if ((s.Key == "upscaler_mode" || s.Key == "upscaler_sharpening") && !upscaled) {
-            refused = s.Key + " applies only while DLSS, FSR or XeSS upscales; the reference's upscaler is " + reference.Upscaler + ": give a --profile with one";
+            refused = s.Key + " applies only while DLSS or FSR upscales; the reference's upscaler is " + reference.Upscaler + ": give a --profile with one";
             return values;
         }
         if (s.Key == "render_scale" && (!upscaled || reference.DlssMode != "custom")) {
-            refused = "render_scale applies only in the custom upscaler mode with DLSS, FSR or XeSS: give a --profile with upscaler_mode custom";
+            refused = "render_scale applies only in the custom upscaler mode with DLSS or FSR: give a --profile with upscaler_mode custom";
             return values;
         }
         if (s.Key == "frame_generator" && reference.FrameGeneration == "off") {
@@ -57,7 +57,7 @@ internal static class CliBench {
         foreach (var name in names) {
             if (name == own) continue;
             string why = null;
-            if (s.Key == "taa" && name == "0" && reference.TaaHeld) why = "the engine gives the title 1 for 0 while DLSS, FSR or XeSS upscales";
+            if (s.Key == "taa" && name == "0" && reference.TaaHeld) why = "the engine gives the title 1 for 0 while DLSS or FSR upscales";
             else if (s.Key == "reflex" && name == "off" && reference.FrameGeneration != "off") why = "frame generation turns Reflex on";
             else if (lockOf != null && name != null) why = lockOf(name);
             values.Add(new Value { Name = name, Skipped = why });

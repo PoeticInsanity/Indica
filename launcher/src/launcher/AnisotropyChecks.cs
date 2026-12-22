@@ -61,7 +61,7 @@ internal sealed partial class Shell {
         }
         foreach (object v in new object[]{"32","1","0","8x","x16","16.0","",8,16,0,true,null}) {
             var g = fileWith(new Dictionary<string,object> { {key,v} });
-            need(g.Anisotropy == "auto" && g.Refused.SequenceEqual(v == null ? new string[0] : new[]{key}),json(v) + ": read as auto, refused unless null (" + g.Anisotropy + ", refused " + list(g.Refused) + ")");
+            need(g.Anisotropy == "auto" && g.Refused.SequenceEqual(new[]{key}),json(v) + ": refused and read as auto (" + g.Anisotropy + ", refused " + list(g.Refused) + ")");
         }
 
         fileWith(new Dictionary<string,object> { {"future_key",7}, {"upscaler","fsr"} });

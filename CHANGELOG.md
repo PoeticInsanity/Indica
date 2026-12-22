@@ -60,6 +60,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   sends to its asynchronous queue run on the card's own compute queue, beside the graphics queue. Before, nearly all of
   them went back to a graphics queue, one at a time. A step that needs the graphics queue goes there and comes back, in
   the game's order, and the log counts those steps. A card without such a queue keeps the graphics one.
+- **Engine and performance:** `COROQ_SUBRENDER_WORKERS` also takes 9 and 10: nine or ten threads record the frame, for a
+  measure on processors with many cores. Unset, nothing changes: eight at most.
 - **Engine and performance:** `COROQ_DRIVER_TRAINING=1`, off by default and still being measured: a graphics driver can
   watch the game's shaders while they run and make faster versions of them on the processor. NVIDIA's stops by itself
   where it fears for the frame rate. With this switch, Direct3D asks the driver to keep going until it has done, except
@@ -242,107 +244,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   place twice. Once full, it held 112 to 128 MB for 8 to 18 MB in use, and Windows made 30 to 100 buffers a second in its
   stead, on the game's own threads. A place is now used again as soon as the card is done with it, and the pool holds
   little more than what is in use (`COROQ_PC_COPY_REUSE=0`).
-
-## [1.3.2] - 2026-12-23
-
-Your settings, kept and applied: the cases found where a choice made in the launcher or in F10 was lost, ignored or
-shown differently in the other one.
-
-### Changed
-
-- **Upscaling and frame generation:** DLSS, FSR and XeSS render at Quality when no mode was picked, or after Default in
-  F10, as both menus show. They rendered at Performance: without a choice of yours, the picture is now sharper and the
-  frame rate lower than in 1.3.1, and Performance brings it back (`COROQ_UPSCALER_DEFAULT=0`).
-- **In-game menu:** With Series S as the console, the aspect ratio can be changed in the game, as in the launcher:
-  Screen, 21:9 and 32:9 were grayed out there, though Series S draws them like Series X.
-- **In-game menu:** Upscaling mode opens as a list, with the mouse, the keyboard or a controller. The size each mode
-  renders stands beside its name, and a mode the screen is too large for is grayed out, with the reason
-  (`COROQ_F10_LISTS=0`: arrows, as before).
-- **In-game menu:** The other rows of more than four names open as a list too: the DLSS model, the RT denoiser tuning,
-  the processor cores and the place of the benchmark panel.
-- **In-game menu:** In the left column, the mark slides from page to page as in the launcher, and the page fades in
-  quickly. What the pointer is over lights up, and gives a little when pressed. Nothing moves when Windows' animation
-  effects are off (`COROQ_F10_SLIDE=0`: the mark jumps, as before).
-- **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
-- **Launcher:** The icons of Coroq's programs, of its shortcuts and of its installer show the logo alone, on a
-  transparent ground. The copper square behind it is gone. At the first start after an update, Windows is asked to draw
-  them again instead of keeping the former ones.
-- **Launcher:** The rounded corner where a page meets the side bar and the title bar is back, sharp at every display
-  scale, in a window and maximized.
-- **Launcher:** The About page opens with a banner, then gives the version, the licenses and the community one row
-  each. The list of components opens in its row, and each license text has its button.
-- **Launcher:** What's new opens with the state of the update. Below it, what this version brings stands beside its
-  known issues and the other versions, and all the notes of a version open in place.
-- **Launcher:** The movements are shorter. A page, a tab, a list, a menu or a window moves as soon as it is drawn,
-  without letting the page before leave first, and the movement is over within a fifth of a second instead of up to six
-  tenths. A click during a movement goes on from where it is, and nothing moves when Windows' animations are off
-  (`COROQ_LAUNCHER_PACE=0`: the former pace).
-- **Launcher:** The window and the pages opened for the first time come up sooner. The code they need is noted in the
-  `early` folder, beside the settings, and made ready at the next start while the window opens
-  (`COROQ_LAUNCHER_EARLY=0`).
-- **Launcher:** Changing page takes less work: what did not change is neither read nor measured again.
-- **Launcher:** Upscaling mode is a list, in Quick settings, in Graphics and in the search: every mode at once, in the
-  order of F10, with the size it renders beside its name, and the reason under one that your resolution does not allow.
-  DLSS model, Ray Reconstruction model, ray tracing denoiser, processor cores and the place of the benchmark panel open
-  as lists too (`COROQ_LAUNCHER_LISTS=0`: the arrows).
-- **Setup:** The installer is called `CoroqSetup.exe` in every release, without the version.
-- **Engine and performance:** The log says that film grain and lens flares changed in the launcher apply at once, as
-  they do. It said "at the next start".
-- **Engine and performance:** The log names a language, a console or a sound device it cannot read in the settings file,
-  as it does for every other setting, and no longer counts a value left `null` as a mistake.
-
-### Fixed
-
-- **Launcher and in-game menu:** A settings file that Windows refuses to the game no longer costs all the settings. One
-  refusal at the start, by an antivirus for instance, was enough for the game to play with the defaults and to put the
-  choices made in F10 where no game read them again. The game now waits for a file held a moment, and reads one it may
-  not write. What is chosen in F10 is kept apart, and the launcher puts it back in the file of that game after the play.
-  F10 and the launcher both say which file is refused (`COROQ_SETTINGS_CARRIED=0`).
-- **Launcher:** A settings file held by another program, or damaged, no longer passes for a new one: your settings were
-  replaced by the defaults at the next change. The page says what is wrong and waits; a damaged file is kept beside the
-  new one.
-- **In-game menu:** Closing the game with F10 open keeps the choices that waited for Apply, for the next start. They
-  were lost with Alt+F4, the window's cross or a stop from the launcher (`COROQ_F10_KEEP_AT_END=0`).
-- **Game (saves):** Closing the game with its own Settings page still open keeps what was changed on it, the brightness
-  included. The game writes these choices only once the page is left, so Alt+F4, the window's cross, Quit in F10 or a
-  stop from the launcher lost them. The page is now left first, as you would with B, and the exit waits for the save:
-  a quarter of a second as a rule, under a second at most. With that page closed, nothing waits
-  (`COROQ_EXIT_LEAVES_MENU=0`).
-- **In-game menu:** F10 looks the same whether the F9 panel is on the screen or not. The panel was drawn under the menu:
-  its figures showed through it and moved twice a second, and the menu cut it in two. It now stays beside F10 where it
-  fits whole, gives way until F10 is closed where it does not, and is shown in small on the Overlay page while you set
-  it (`COROQ_PANEL_BESIDE_MENU=0`: as before).
-- **In-game menu:** The frame rate at the bottom left of F10 stays there while the F9 panel is on the screen.
-- **In-game menu:** An option of the F9 panel, of the keys or of the controller changed in F10 no longer sends the panel
-  from its advanced view back to the simple one.
-- **Launcher and in-game menu:** Resolution offers the same sizes in both, your screen's own sizes and wide shapes
-  included. F10 no longer locks the row after a size was chosen in the launcher, and a size put back in one is put back
-  in the other.
-- **Launcher and in-game menu:** Going from the Balanced preset to Quality or Performance no longer turns NVIDIA Reflex
-  off, nor does a preset of your own that does not mention it. The reset button of Upscaling brings the automatic choice
-  back instead of turning the upscaler off.
-- **In-game menu:** Choices that wait for Apply are judged together. With FSR in force, DLSS and ×4 chosen in one go
-  gave DLSS alone, and nothing said so. A choice that cannot be taken is now named, with the reason.
-- **Launcher and in-game menu:** Aspect ratio shows the same choice in both when none was made: Screen, or 16:9 in a
-  window. The launcher said 16:9 while the game filled a wide screen, and its reset button wrote it. Picture fit is
-  always shown under it, as in F10.
-- **Launcher:** A setting put back in F10 no longer counts as a change of the preset in the launcher.
-- **In-game menu:** The background of the F9 panel shows its default, 88%, and can be put back to it.
-- **Launcher:** The shaders a game leaves to prepare are now prepared once it is closed. The launcher took them for
-  those that wait for the game's world, so the small preparation window opened at the next launch for them. Its numbers
-  no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
-- **Launcher:** A shared preset that sets Ray Reconstruction opens again.
-- **In-game menu:** A settings file where the display or the sound is written `null` takes the choices of these pages
-  again.
-- **Launcher:** A key, the native keyboard or a vehicle's keys changed in the launcher at the very moment the game saves
-  one of its own settings no longer undoes the game's change. These three were the only ones not to wait their turn.
-- **In-game menu:** A restart asked from the left column that cannot happen, because the settings are not written, says
-  why.
-- **In-game menu:** Wide interface no longer shows on a 16:9 screen, where it does nothing.
-- **Engine and performance:** What a shader reads through a null address is zeros on every PC. Coroq relied on Windows
-  for it, which gives clean memory almost always, not always.
-- **Launcher:** With a controller, the stick and the directional pad move in an open list, and B closes it. The list
-  stayed on its choice, and B went back to the library.
 
 ## [1.3.1] - 2026-12-22
 

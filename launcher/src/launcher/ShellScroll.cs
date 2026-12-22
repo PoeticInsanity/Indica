@@ -49,15 +49,6 @@ internal sealed partial class Shell {
         glide.Running = true; glide.Set = -1; glide.Clock.Restart();
         CompositionTarget.Rendering += glide.Step;
     }
-    void PageTo(FrameworkElement part) {
-        var scroll = pageScroll;
-        var glide = scroll == null ? null : scroll.GetValue(GliderProperty) as Glider;
-        if (glide == null) return;
-        scroll.UpdateLayout();
-        if (!part.IsDescendantOf(scroll)) return;
-        double at = part.TranslatePoint(new Point(),scroll).Y;
-        if (at < 0 || at > scroll.ViewportHeight * 0.6) GlideTo(glide,scroll.VerticalOffset + at - 16);
-    }
     static void StopGlide(Glider glide) {
         if (!glide.Running) return;
         glide.Running = false;

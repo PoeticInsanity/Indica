@@ -230,7 +230,7 @@ internal sealed partial class Shell {
         },Materials.Contrast ? "Ghost" : "Button",Icons.Of("git-compare-arrows")));
         var bar = Floating("toast",new Border { Padding = new Thickness(7), Child = go },32);
         perfBar.Children.Add(bar);
-        Motion.Come(bar,8,Motion.Ms("bar"));
+        Motion.Come(bar,8,240);
     }
 }
 }

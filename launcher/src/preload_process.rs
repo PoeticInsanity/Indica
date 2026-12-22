@@ -11,9 +11,6 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 use crate::preload::visual::tf;
 use crate::preload::{Progress, Window};
 
-#[cfg(test)]
-mod count_tests;
-
 fn needed(bytes: &[u8]) -> Option<u32> {
     std::str::from_utf8(bytes).ok()?.lines().find_map(|line| {
         line.trim()
