@@ -93,6 +93,7 @@ pub(crate) enum Lever {
     RtFullTlas,
     RtBrokenPoints,
     MeshConservative,
+    MeshOrder,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -155,7 +156,7 @@ const fn by_chip(lever: Lever, switch: &'static str, columns: [Setting; 4], chip
 }
 
 #[rustfmt::skip]
-pub(crate) const TABLE: [Row; 43] = [
+pub(crate) const TABLE: [Row; 44] = [
     row(Lever::AmdHeapFirst, "COROQ_AMD_HEAP_FIRST", [On, On, On, On]),
     row(Lever::AmdKillExit, "COROQ_AMD_KILL_EXIT", [On, On, On, On]),
     row(Lever::AmdUavCoherence, "COROQ_AMD_UAV_COHERENCE", [Off, Off, Off, Off]),
@@ -199,6 +200,7 @@ pub(crate) const TABLE: [Row; 43] = [
     row(Lever::RtFullTlas, "COROQ_RT_FULL_TLAS", [On, Off, Off, Off]),
     row(Lever::RtBrokenPoints, "COROQ_RT_BROKEN_POINTS", [On, Off, Off, Off]),
     by_chip(Lever::MeshConservative, "COROQ_MESH_CONSERVATIVE", [On, On, On, On], &[(Chip::Rdna3, Off)]),
+    by_chip(Lever::MeshOrder, "COROQ_MESH_ORDER", [Off, Off, Off, Off], &[(Chip::Rdna3, On)]),
 ];
 
 impl Lever {

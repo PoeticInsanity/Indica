@@ -160,6 +160,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   are not numbers. Those switch its triangles off, and the update that follows, with the numbers there, would switch them
   on again, which Direct3D 12 does not allow: Radeon RX 6000 cards have been lost there. The shape is invisible either
   way (`COROQ_RT_BROKEN_POINTS=0`: the numbers as they are; `1`: on any card).
+- **AMD:** On Radeon RX 7000 cards, the pieces of plants that a car throws up in the crop fields are drawn one draw after
+  the other. Drawn side by side, they have hung an RX 7900 XT. They stay in the picture, and no other draw waits
+  (`COROQ_MESH_ORDER=0`: side by side; `1`: one after the other on any card).
 - **Intel:** Fewer shaders are compiled at once, in Shader Preparation and while playing: 3 on a PC with 16 GB of memory,
   4 with 24 GB, 6 above, in a single process. Intel's driver can take 2 GB for one shader, and an Arc B580 has hung with
   six at once on a PC of 16 GB. Before, that PC ran up to 8, and a large one up to 32. The preparation takes longer

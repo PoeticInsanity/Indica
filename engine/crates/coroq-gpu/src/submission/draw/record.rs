@@ -431,8 +431,10 @@ impl State {
             trace.begin();
         }
         let mut inputs = None;
+        let mut waits = false;
         let ready = self.prepare_raster_with(list, false, true, |state, p| {
             inputs = state.mesh_inputs(p, x, &list.markers);
+            waits = crate::host::mesh_order::waits(p);
         });
         let ran = ready
             && match mesh_list(list) {
@@ -450,6 +452,9 @@ impl State {
                     let cells = self.cells_before(list);
                     #[cfg(feature = "diagnostics")]
                     let recorded = self.record_pass_inputs(list, false, || format!("mesh {x}"));
+                    if waits {
+                        crate::host::mesh_order::wait(list);
+                    }
                     mesh.dispatch(list, x);
                     #[cfg(feature = "diagnostics")]
                     crate::diag::pass_recorder::record_execution_outputs(list, recorded);
