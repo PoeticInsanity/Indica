@@ -129,6 +129,7 @@ internal sealed partial class Shell {
                 var panel = new StackPanel();
                 searchRows = new List<SearchRow>();
                 source.Value(panel);
+                foreach (var part in panel.Children.OfType<FrameworkElement>()) part.Margin = new Thickness(part.Margin.Left,0,part.Margin.Right,part.Margin.Bottom);
                 var head = GroupTitle(view,source.Key); head.Margin = new Thickness(16,0,10,6);
                 panel.Margin = new Thickness(0,0,0,22);
                 view.Children.Add(panel);
