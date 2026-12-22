@@ -269,13 +269,16 @@ fn text(counts: &Counts, frames: f64) -> String {
     )
 }
 
-pub(crate) fn report(frames: f64) {
+pub(crate) fn report() {
+    static SINCE: AtomicU64 = AtomicU64::new(0);
     if !on() {
         return;
     }
+    let now = crate::submission::frame::current();
+    let frames = now.saturating_sub(SINCE.swap(now, Relaxed)).max(1);
     let counts = SUMS.take();
     if counts.steps.iter().sum::<u64>() > 0 {
-        tracing::info!("the draws' runs (COROQ_DRAW_RUNS), per frame over {frames:.0} frames: {}", text(&counts, frames.max(1.0)));
+        tracing::info!("the draws' runs (COROQ_DRAW_RUNS), per frame over {frames} frames: {}", text(&counts, frames as f64));
     }
 }
 
