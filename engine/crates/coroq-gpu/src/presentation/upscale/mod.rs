@@ -6,6 +6,7 @@ pub mod dlss;
 mod counts;
 pub mod ffx;
 pub mod fsr;
+pub(crate) mod ngx_lock;
 pub(crate) mod ngx_memory;
 pub mod nr;
 pub(crate) mod raw_shadows;

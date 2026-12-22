@@ -1453,11 +1453,7 @@ pub(crate) fn ngx() -> Option<&'static Ngx> {
     NGX.get()
 }
 
-static LOCK: Mutex<()> = Mutex::new(());
-
-pub(crate) fn lock() -> std::sync::MutexGuard<'static, ()> {
-    LOCK.lock().unwrap_or_else(|e| e.into_inner())
-}
+pub(crate) use super::ngx_lock::lock;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()

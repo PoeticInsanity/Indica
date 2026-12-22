@@ -1,8 +1,9 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Host, Map, Once, OnceLock, succeeded};
+use super::{Duration, Host, Instant, Map, Once, OnceLock, succeeded};
 use crate::presentation::upscale::dlss::{CreateFeature, DestroyParams, EvaluateFeature, Ngx, ReleaseFeature, lock, ngx};
+use crate::presentation::upscale::ngx_lock::lock_to_make;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::os::windows::ffi::OsStringExt;
@@ -545,8 +546,9 @@ impl Feature {
         })
     }
 
-    pub(super) fn create(&mut self, list: &ID3D12GraphicsCommandList) -> u32 {
-        let _held = lock();
+    pub(super) fn create(&mut self, list: &ID3D12GraphicsCommandList, settle: impl FnOnce()) -> (u32, Duration) {
+        let _making = lock_to_make(settle);
+        let began = Instant::now();
         let mut handle = std::ptr::null_mut();
         let result = unsafe {
             (self.calls.create)(
@@ -557,7 +559,7 @@ impl Feature {
             )
         };
         self.handle = handle as usize;
-        result
+        (result, began.elapsed())
     }
 
     pub(super) fn created(&self) -> bool {
@@ -596,82 +598,68 @@ impl Drop for Feature {
 }
 
 #[cfg(test)]
+pub(super) mod stand_in {
+    use super::*;
+    use crate::presentation::upscale::dlss::{LAYOUTS, Params};
+    use std::cell::RefCell;
+
+    thread_local! {
+        static EVENTS: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn event(name: &'static str, id: usize) -> u32 {
+        EVENTS.with_borrow_mut(|events| events.push((name, id)));
+        1
+    }
+
+    unsafe extern "C" fn create(_: *mut c_void, _: i32, _: *mut Params, _: *mut *mut c_void) -> u32 {
+        1
+    }
+
+    unsafe extern "C" fn evaluate(_: *mut c_void, _: *const c_void, _: *const Params, _: *const c_void) -> u32 {
+        1
+    }
+
+    unsafe extern "C" fn release(handle: *mut c_void) -> u32 {
+        event("release", handle as usize)
+    }
+
+    unsafe extern "C" fn destroy(map: *mut Params) -> u32 {
+        event("destroy", map as usize - 100)
+    }
+
+    pub(in super::super) fn feature(id: usize) -> Feature {
+        let map = Map { params: (100 + id) as _, layout: LAYOUTS[0] };
+        Feature { params: Parameters { map, destroy }, calls: Calls { create, evaluate, release }, handle: id }
+    }
+
+    pub(super) fn events() -> Vec<(&'static str, usize)> {
+        EVENTS.take()
+    }
+
+    pub(in super::super) fn released() -> Vec<usize> {
+        events().into_iter().filter(|(name, _)| *name == "release").map(|(_, id)| id).collect()
+    }
+}
+
+#[cfg(test)]
 mod tests {
+    use super::stand_in::{events, feature};
     use super::*;
 
     #[test]
     fn retired_features_release_their_handle_and_then_their_map() {
-        use crate::presentation::upscale::dlss::{LAYOUTS, Params};
-        use std::cell::RefCell;
-        thread_local! { static EVENTS: RefCell<Vec<(&'static str, usize)>> = const { RefCell::new(Vec::new()) }; }
-        fn event(name: &'static str, id: usize) {
-            EVENTS.with_borrow_mut(|v| v.push((name, id)));
-        }
-        unsafe extern "C" fn create(
-            _: *mut c_void,
-            _: i32,
-            _: *mut Params,
-            _: *mut *mut c_void,
-        ) -> u32 {
-            1
-        }
-        unsafe extern "C" fn eval(
-            _: *mut c_void,
-            _: *const c_void,
-            _: *const Params,
-            _: *const c_void,
-        ) -> u32 {
-            1
-        }
-        unsafe extern "C" fn release(handle: *mut c_void) -> u32 {
-            event("release", handle as usize);
-            1
-        }
-        unsafe extern "C" fn destroy(map: *mut Params) -> u32 {
-            event("destroy", map as usize);
-            1
-        }
-        let feature = |id: usize| Feature {
-            calls: Calls {
-                create,
-                evaluate: eval,
-                release,
-            },
-            handle: id,
-            params: Parameters {
-                map: Map {
-                    params: (100 + id) as _,
-                    layout: LAYOUTS[0],
-                },
-                destroy,
-            },
-        };
         let mut retiring = vec![
             (1, feature(1)),
             (2, feature(2)),
             (3, feature(0)),
             (4, feature(4)),
         ];
-        EVENTS.with_borrow(|v| assert!(v.is_empty()));
+        assert_eq!(events(), []);
         retiring.retain(|(fence, _)| *fence > 2);
-        EVENTS.with_borrow(|v| {
-            assert_eq!(
-                v,
-                &[
-                    ("release", 1),
-                    ("destroy", 101),
-                    ("release", 2),
-                    ("destroy", 102)
-                ]
-            )
-        });
+        assert_eq!(events(), [("release", 1), ("destroy", 1), ("release", 2), ("destroy", 2)]);
         drop(retiring);
-        EVENTS.with_borrow(|v| {
-            assert_eq!(
-                &v[4..],
-                &[("destroy", 100), ("release", 4), ("destroy", 104)]
-            )
-        });
+        assert_eq!(events(), [("destroy", 0), ("release", 4), ("destroy", 4)]);
     }
 
     #[test]

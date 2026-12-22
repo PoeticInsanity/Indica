@@ -46,14 +46,14 @@ const AT_ONCE: Rules = Rules {
     thrash: 0,
 };
 
-fn ride_out_by(value: Option<&str>) -> bool {
+pub(super) fn on_unless_off(value: Option<&str>) -> bool {
     value.is_none_or(|v| !matches!(v.trim().to_ascii_lowercase().as_str(), "0" | "off" | "false" | "no"))
 }
 
 pub(super) fn rules() -> &'static Rules {
     static RULES: OnceLock<Rules> = OnceLock::new();
     RULES.get_or_init(|| {
-        let on = ride_out_by(std::env::var("COROQ_DLSS_NR_RIDE_OUT").ok().as_deref());
+        let on = on_unless_off(std::env::var("COROQ_DLSS_NR_RIDE_OUT").ok().as_deref());
         let rules = if on { RIDE_OUT } else { AT_ONCE };
         tracing::info!(
             on,
@@ -229,9 +229,9 @@ mod tests {
 
     #[test]
     fn riding_out_is_on_unless_turned_off() {
-        assert!(ride_out_by(None) && ride_out_by(Some("1")) && ride_out_by(Some("")));
+        assert!(on_unless_off(None) && on_unless_off(Some("1")) && on_unless_off(Some("")));
         for value in ["0", " off ", "FALSE", "no"] {
-            assert!(!ride_out_by(Some(value)), "{value}");
+            assert!(!on_unless_off(Some(value)), "{value}");
         }
     }
 

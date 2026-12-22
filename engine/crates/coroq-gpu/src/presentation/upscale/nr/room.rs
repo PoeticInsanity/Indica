@@ -42,9 +42,10 @@ impl Loaded {
     }
 }
 
-pub(super) fn grown([held, peak]: [u64; 2], [held_after, peak_after]: [u64; 2]) -> u64 {
+pub(super) fn grown([held, peak]: [u64; 2], [held_after, peak_after]: [u64; 2], [own, own_after]: [u64; 2]) -> u64 {
     let most = if peak_after > peak { peak_after } else { held_after };
-    most.saturating_sub(held)
+    let grew = |from: u64, to: u64| i128::from(to) - i128::from(from);
+    u64::try_from(grew(held, most) - grew(own, own_after)).unwrap_or(0)
 }
 
 pub(super) fn loaded(wanted: Wanted, committed: u64) {
@@ -205,9 +206,12 @@ mod tests {
 
     #[test]
     fn a_load_is_counted_by_the_most_it_held_and_the_least_of_two_alike() {
-        assert_eq!(grown([1000, 1000], [1700, 1900]), 900, "with what it gave back meanwhile");
-        assert_eq!(grown([1000, 5000], [1700, 5000]), 700);
-        assert_eq!(grown([1000, 5000], [800, 5000]), 0);
+        assert_eq!(grown([1000, 1000], [1700, 1900], [0; 2]), 900, "with what it gave back meanwhile");
+        assert_eq!(grown([1000, 5000], [1700, 5000], [0; 2]), 700);
+        assert_eq!(grown([1000, 5000], [800, 5000], [0; 2]), 0);
+        assert_eq!(grown([1000, 5000], [1700, 5000], [400, 600]), 500, "without what the layer took meanwhile");
+        assert_eq!(grown([1000, 5000], [1700, 5000], [600, 400]), 900, "nor what it gave back");
+        assert_eq!(grown([1000, 5000], [1700, 5000], [0, 900]), 0);
         assert_eq!(at(FULL, 900).after(None), at(FULL, 900));
         assert_eq!(at(FULL, 700).after(Some(at(FULL, 900))), at(FULL, 700));
         assert_eq!(at(FULL, 900).after(Some(at(FULL, 700))), at(FULL, 700));

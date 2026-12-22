@@ -4,6 +4,7 @@
 mod auto;
 mod chain;
 mod choices;
+mod maker;
 mod passes;
 mod pressure;
 mod room;
@@ -32,8 +33,10 @@ use crate::host::{Host, transition};
 use crate::memory::card_budget::features::{self, Feature as CardFeature};
 use crate::presentation::framegen::dlssfg::NrInputs;
 use crate::presentation::framegen::offer::{self, Tier};
-use crate::presentation::upscale::dlss::{Map, succeeded};
+use crate::presentation::upscale::dlss::{self, Map, succeeded};
+use crate::presentation::upscale::ngx_lock;
 use crate::textures::resource::HostTexture;
+use maker::{Order, Part, Piece};
 use room::{Lack, Short};
 
 const NGX_FEATURE_NEURAL_RENDERING: i32 = 18;
@@ -52,7 +55,7 @@ fn feature_id() -> i32 {
 }
 
 fn upscaling() -> bool {
-    crate::presentation::upscale::dlss::on()
+    dlss::on()
 }
 
 const PROXY_REST: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
@@ -773,7 +776,6 @@ fn guide_region(used: [u32; 2], texture: [u32; 2]) -> [u32; 2] {
 
 struct Feature {
     inner: Arc<runtime::Feature>,
-    made_at: u64,
     fresh: bool,
     _memory: features::Held,
 }
@@ -823,9 +825,19 @@ impl Made {
         self.size == other.size && self.picture == other.picture
     }
 
+    fn tuning(&self, chosen: &Tuning) -> Tuning {
+        Tuning { preset: self.preset, local_structure: self.structure, ..*chosen }
+    }
+
     fn differs_in_size_only(&self, other: &Made) -> bool {
         Made { work: other.work, scale: other.scale, ..*self } == *other
     }
+}
+
+struct Lacking {
+    made: Made,
+    have: u32,
+    ping: bool,
 }
 
 struct Set {
@@ -851,12 +863,9 @@ impl Set {
         self.features.len() as u32
     }
 
-    fn sent_whole(&self) -> u64 {
-        self.features.last().map_or(0, |feature| feature.made_at)
-    }
-
-    fn tuning(&self, chosen: &Tuning) -> Tuning {
-        Tuning { preset: self.made.preset, local_structure: self.made.structure, ..*chosen }
+    fn lacks(&self, passes: u32) -> Option<Lacking> {
+        let (made, have) = (self.made, self.passes());
+        (have < passes).then(|| Lacking { made, have, ping: self.textures.ping.is_none() })
     }
 }
 
@@ -1102,6 +1111,12 @@ struct Gone {
     bytes: u64,
 }
 
+struct Making {
+    order: Order,
+    worker: maker::Making,
+    wanted: bool,
+}
+
 struct State {
     fence: ID3D12Fence,
     sent: u64,
@@ -1113,6 +1128,7 @@ struct State {
     spare: Option<Set>,
     refused: Option<Made>,
     gone: Option<Gone>,
+    making: Option<Making>,
     wait: Option<room::Wait>,
     budget: passes::Budget,
     automatic: Option<auto::Automatic>,
@@ -1147,17 +1163,12 @@ enum Step {
     Show,
 }
 
-struct Making {
-    made: Made,
-    passes: u32,
-    finished: bool,
-}
-
 fn next_step(
     asked: Made,
     passes: u32,
     [live, spare, refused]: [Option<Made>; 3],
-    next: Option<Making>,
+    next: Option<(Made, u32)>,
+    making: bool,
 ) -> Step {
     if live == Some(asked) || (live.is_some() && refused == Some(asked)) {
         return Step::Stay;
@@ -1165,11 +1176,11 @@ fn next_step(
     if spare == Some(asked) {
         return Step::Return;
     }
-    match next.filter(|next| next.made == asked) {
+    match next.filter(|(made, _)| *made == asked) {
+        Some((_, have)) if have >= passes => Step::Show,
+        _ if making => Step::Wait,
+        Some(_) => Step::Grow,
         None => Step::Begin,
-        Some(next) if !next.finished => Step::Wait,
-        Some(next) if next.passes < passes => Step::Grow,
-        Some(_) => Step::Show,
     }
 }
 
@@ -1180,7 +1191,11 @@ impl State {
                 .CreateFence::<ID3D12Fence>(0, D3D12_FENCE_FLAG_NONE)
         }
         .ok()?;
-        Some(State {
+        Some(State::with(fence, timing::Timer::new(host)))
+    }
+
+    fn with(fence: ID3D12Fence, timer: Option<timing::Timer>) -> State {
+        State {
             fence,
             sent: 0,
             lists: Vec::new(),
@@ -1191,6 +1206,7 @@ impl State {
             spare: None,
             refused: None,
             gone: None,
+            making: None,
             wait: None,
             budget: passes::Budget::default(),
             automatic: None,
@@ -1198,10 +1214,10 @@ impl State {
             last_serial: 0,
             epoch: epoch(),
             settled: Settled::new(Ask::of(&choices())),
-            timer: timing::Timer::new(host),
+            timer,
             gap: true,
             failures: 0,
-        })
+        }
     }
 
     fn reap(&mut self) -> u64 {
@@ -1236,7 +1252,24 @@ impl State {
         }
         (self.refused, self.gone) = (None, None);
         self.gap = true;
-        disarm_session();
+        self.abandon();
+        if !self.holds_a_model() {
+            disarm_session();
+        }
+    }
+
+    fn holds_a_model(&self) -> bool {
+        self.live.is_some() || self.next.is_some() || self.spare.is_some() || self.making.is_some()
+    }
+
+    fn abandon(&mut self) {
+        if let Some(making) = &mut self.making {
+            making.wanted = false;
+        }
+    }
+
+    fn is_wanted(&self) -> bool {
+        self.making.as_ref().is_some_and(|making| making.wanted)
     }
 
     fn scale(&mut self, mode: Mode, chosen: f32) -> f32 {
@@ -1281,7 +1314,7 @@ impl State {
             self.let_go(spare);
         }
         let level = if self.budget.settling(frame, finished) { card::CALM } else { level };
-        let running = self.live.is_some() || self.next.is_some() || self.gone.is_some();
+        let running = self.live.is_some() || self.next.is_some() || self.gone.is_some() || self.is_wanted();
         let rules = pressure::rules();
         let mut watch = held(&pressure::PRESSURE);
         if !watch.blocked(rules, running, frame, level, memory, sizes) {
@@ -1289,7 +1322,8 @@ impl State {
             return false;
         }
         let held_for_windows = held_for_windows();
-        if self.live.as_ref().is_some_and(|live| live.passes() > 1 || self.next.is_some()) {
+        let beside = self.next.is_some() || self.is_wanted();
+        if self.live.as_ref().is_some_and(|live| live.passes() > 1 || beside) {
             watch.relent();
             drop(watch);
             tracing::warn!(
@@ -1298,6 +1332,7 @@ impl State {
             );
             let next = self.next.take();
             self.let_go(next);
+            self.abandon();
             self.keep_passes(1);
             self.budget.shed(asked, self.sent);
             return false;
@@ -1319,7 +1354,7 @@ impl State {
             self.stand(short, None);
             return true;
         }
-        let given_back = self.retiring.is_empty();
+        let given_back = self.retiring.is_empty() && self.making.is_none();
         let wanted = made.wanted(self.budget.allowed(asked));
         let lack = given_back.then(|| room::to_make(wanted, None).err()).flatten();
         let before = self.wait.as_ref().map(|wait| wait.short);
@@ -1357,7 +1392,7 @@ impl State {
         self.gap = true;
     }
 
-    fn make(&mut self, host: &Host, made: Made, passes: u32, asked: u32, tuning: &Tuning) {
+    fn make(&mut self, made: Made, passes: u32, asked: u32, tuning: &Tuning) {
         if self.live.as_ref().is_some_and(|live| !live.made.same_picture(&made)) {
             self.retire_all();
         }
@@ -1366,26 +1401,21 @@ impl State {
             self.let_go(spare);
         }
         self.refused = self.refused.filter(|refused| *refused == made);
-        let finished = self.reap();
+        if self.making.as_ref().is_some_and(|making| making.order.part == Part::Set && making.order.made != made) {
+            self.abandon();
+        }
         let made_of = |set: &Option<Set>| set.as_ref().map(|set| set.made);
         let known = [made_of(&self.live), made_of(&self.spare), self.refused];
-        let next = self.next.as_ref().map(|next| Making {
-            made: next.made,
-            passes: next.passes(),
-            finished: next.sent_whole() <= finished,
-        });
-        match next_step(made, passes, known, next) {
+        let next = self.next.as_ref().map(|next| (next.made, next.passes()));
+        match next_step(made, passes, known, next, self.making.is_some()) {
             Step::Stay => {
                 self.wait = None;
                 let next = self.next.take();
                 self.let_go(next);
                 self.keep_passes(passes);
-                if let Some(mut live) = self.live.take_if(|live| live.passes() < passes && live.sent_whole() <= finished) {
-                    let grown = self.grow(host, &mut live, passes, asked, tuning);
-                    self.live = Some(live);
-                    if let Err(why) = grown {
-                        give_up(why);
-                    }
+                let lacking = self.live.as_ref().and_then(|live| live.lacks(passes));
+                if let Some(lacking) = lacking.filter(|_| self.making.is_none()) {
+                    self.grow(lacking, passes, asked, tuning);
                 }
             }
             Step::Return => {
@@ -1402,26 +1432,23 @@ impl State {
             Step::Begin => {
                 let next = self.next.take();
                 self.let_go(next);
-                if let Some(next) = self.begin(host, made, passes) {
-                    self.grow_next(host, next, passes, asked, tuning);
-                }
+                self.begin(made, passes, tuning);
             }
             Step::Grow => {
-                if let Some(next) = self.next.take() {
-                    self.grow_next(host, next, passes, asked, tuning);
+                if let Some(lacking) = self.next.as_ref().and_then(|next| next.lacks(passes)) {
+                    self.grow(lacking, passes, asked, tuning);
                 }
             }
         }
     }
 
-    fn begin(&mut self, host: &Host, made: Made, passes: u32) -> Option<Set> {
+    fn begin(&mut self, made: Made, passes: u32, tuning: &Tuning) {
         if self.gone.is_some() && !self.retiring.is_empty() {
-            return None;
+            return;
         }
         let wanted = made.wanted(passes);
         if self.live.is_none() && self.gone.is_none() && crate::memory::card_budget::held_for_windows() {
-            self.wait_for(Short::Windows, room::to_make(wanted, None).err());
-            return None;
+            return self.wait_for(Short::Windows, room::to_make(wanted, None).err());
         }
         let takes = passes::set_bytes(made.work, passes);
         let room = room::to_make(wanted, self.gone.map(|gone| gone.bytes));
@@ -1441,14 +1468,11 @@ impl State {
             self.let_go(live);
             self.let_go(spare);
             (self.gone, self.gap) = (running, true);
-            return None;
+            return;
         }
         let margin_mb = match room {
             Ok(margin_mb) => margin_mb,
-            Err(lack) => {
-                self.wait_for(Short::Windows, Some(lack));
-                return None;
-            }
+            Err(lack) => return self.wait_for(Short::Windows, Some(lack)),
         };
         if let Some(wait) = self.wait.take() {
             tracing::info!(
@@ -1457,114 +1481,84 @@ impl State {
                 wait.since.elapsed().as_secs_f32()
             );
         }
-        match Set::new(host, made) {
-            Ok(set) => Some(set),
-            Err(why) => {
-                self.refuse(made, why);
-                None
-            }
+        self.start(made, tuning, Part::Set);
+    }
+
+    fn grow(&mut self, Lacking { made, have, ping }: Lacking, passes: u32, asked: u32, tuning: &Tuning) {
+        let memory = crate::memory::card_budget::figures_now();
+        let affordable = passes::affordable(memory, made.work, have, passes, ping);
+        if affordable < passes {
+            tracing::warn!(asked, passes = affordable, "DLSS 5 neural rendering: fewer passes for want of card memory");
+            self.budget.limit(asked, affordable);
+        }
+        if affordable > have {
+            self.start(made, tuning, Part::Pass { nth: have + 1, asked, ping });
         }
     }
 
-    fn grow_next(&mut self, host: &Host, mut next: Set, passes: u32, asked: u32, tuning: &Tuning) {
-        let grown = self.grow(host, &mut next, passes, asked, tuning);
-        let made = next.made;
-        self.next = Some(next);
-        if let Err(why) = grown {
-            self.refuse(made, why);
+    fn start(&mut self, made: Made, tuning: &Tuning, part: Part) {
+        let order = Order { made, tuning: made.tuning(tuning), part, shader: self.pass.is_none() };
+        self.making = Some(Making { order, worker: maker::start(order), wanted: true });
+    }
+
+    fn collect(&mut self) {
+        let Some(Making { order, worker, wanted }) = self.making.take_if(|making| making.worker.ended()) else { return };
+        let done = worker.take().unwrap_or_else(|| Err("its loading ended in an error".to_owned()));
+        if !wanted {
+            drop(done);
+            if !self.holds_a_model() {
+                disarm_session();
+            }
+            return;
+        }
+        match (done, order.part) {
+            (Ok(done), _) => self.receive(order, done),
+            (Err(why), Part::Set) => self.refuse(order.made, why),
+            (Err(why), Part::Pass { nth, asked, .. }) if why != runtime::UPDATE => {
+                tracing::warn!(passes = nth - 1, "DLSS 5 neural rendering: a further pass was not made: {why}");
+                self.budget.limit(asked, nth - 1);
+            }
+            (Err(why), Part::Pass { .. }) => give_up(why),
         }
     }
 
-    fn grow(&mut self, host: &Host, set: &mut Set, passes: u32, asked: u32, tuning: &Tuning) -> Result<(), String> {
-        let have = set.passes();
-        let mut ping = None;
-        if have > 0 {
-            let needs_ping = set.textures.ping.is_none();
-            let memory = crate::memory::card_budget::figures_now();
-            let affordable = passes::affordable(memory, set.made.work, have, passes, needs_ping);
-            if affordable < passes {
-                tracing::warn!(asked, passes = affordable, "DLSS 5 neural rendering: fewer passes for want of card memory");
-                self.budget.limit(asked, affordable);
+    fn receive(&mut self, order: Order, done: maker::Done) {
+        let maker::Done { shader, piece, took } = done;
+        self.pass = shader.or(self.pass.take());
+        FEATURES.fetch_add(1, Relaxed);
+        let pass = match order.part {
+            Part::Set => 1,
+            Part::Pass { nth, .. } => nth,
+        };
+        match piece {
+            Piece::Set(set) => {
+                held(&pressure::PRESSURE).measured(order.made.work, took.model);
+                room::loaded(order.made.wanted(1), took.committed);
+                let before = self.next.replace(set);
+                self.let_go(before);
             }
-            if affordable == have {
-                return Ok(());
-            }
-            if needs_ping {
-                let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-                match texture(host, set.made.work, PROXY_FORMAT, uav, OUTPUT_REST) {
-                    Ok(made) => ping = Some(made),
-                    Err(why) => {
-                        tracing::warn!("DLSS 5 neural rendering: it stays at one pass: {why}");
-                        self.budget.limit(asked, have);
-                        return Ok(());
+            Piece::Pass(feature, ping) => {
+                let of = |set: &Option<Set>| set.as_ref().is_some_and(|set| set.made == order.made);
+                let set = if of(&self.live) { &mut self.live } else { &mut self.next };
+                match set.as_mut().filter(|set| set.made == order.made && set.passes() + 1 == pass) {
+                    Some(set) => {
+                        set.textures.ping = ping.or(set.textures.ping.take());
+                        set.features.push(feature);
                     }
+                    None => return self.retire(Box::new((feature, ping))),
                 }
             }
         }
-        match self.add_pass(host, set, ping, tuning) {
-            Err(why) if have > 0 && why != runtime::UPDATE => {
-                tracing::warn!(passes = have, "DLSS 5 neural rendering: a further pass was not made: {why}");
-                self.budget.limit(asked, have);
-                Ok(())
-            }
-            done => done,
-        }
-    }
-
-    fn add_pass(
-        &mut self,
-        host: &Host,
-        set: &mut Set,
-        ping: Option<ID3D12Resource>,
-        tuning: &Tuning,
-    ) -> Result<(), String> {
-        arm_session()?;
-        let tuning = set.tuning(tuning);
-        let mut inner = runtime::Feature::prepare(|map| configure_creation(map, set.made.work, &tuning))?;
-        host.log_video_memory("right before the DLSS 5 neural rendering feature is made");
-        let mut result = 0;
-        let before = crate::memory::commit::private_and_peak();
-        let began = Instant::now();
-        let (ran, model) = features::grown_by(host, || self.run(host, |list| result = inner.create(list)));
-        let model = model.min(MODEL_MOST);
-        let made_ms = began.elapsed().as_millis() as u64;
-        let committed = room::grown(before, crate::memory::commit::private_and_peak()).max(model);
-        host.log_video_memory("right after the DLSS 5 neural rendering feature is made");
-        let surface = ping.as_ref().map_or(0, |_| passes::surface_bytes(set.made.work));
-        let feature = Feature {
-            inner: Arc::new(inner),
-            made_at: self.sent,
-            fresh: true,
-            _memory: features::Held::new(CardFeature::Neural, model.saturating_add(surface)),
-        };
-        if ran && succeeded(result) && feature.inner.created() {
-            FEATURES.fetch_add(1, Relaxed);
-            if ping.is_some() {
-                set.textures.ping = ping;
-            }
-            set.features.push(feature);
-            if set.passes() == 1 {
-                held(&pressure::PRESSURE).measured(set.made.work, model);
-                room::loaded(set.made.wanted(1), committed);
-            }
-            tracing::info!(
-                model = format_args!("{}x{}", set.made.work[0], set.made.work[1]),
-                pass = set.passes(),
-                model_mb = model >> 20,
-                commit_mb = committed >> 20,
-                made_ms,
-                "DLSS 5 neural rendering: a pass is made"
-            );
-            return Ok(());
-        }
-        self.retire(Box::new(feature));
-        Err(if result == runtime::OUT_OF_DATE {
-            runtime::UPDATE.into()
-        } else if ran {
-            feature_creation_error(result)
-        } else {
-            "the list that makes the feature did not run".to_owned()
-        })
+        tracing::info!(
+            model = format_args!("{}x{}", order.made.work[0], order.made.work[1]),
+            pass,
+            model_mb = took.model >> 20,
+            commit_mb = took.committed >> 20,
+            made_ms = took.made.as_millis() as u64,
+            card_ms = took.card.as_millis() as u64,
+            others_waited_ms = ngx_lock::longest_wait().as_millis() as u64,
+            "DLSS 5 neural rendering: a pass is made"
+        );
     }
 
     fn refuse(&mut self, made: Made, why: String) {
@@ -1846,7 +1840,8 @@ fn set_evaluation(map: &Map, frame: &Frame, tuning: &Tuning) {
 fn release(state: &mut Option<State>) {
     let Some(s) = state.as_mut() else { return };
     s.retire_all();
-    if s.reap() >= s.sent {
+    s.collect();
+    if s.reap() >= s.sent && s.making.is_none() {
         *state = None;
         tracing::info!("DLSS 5 neural rendering: off; its feature and textures are released");
     }
@@ -1942,6 +1937,10 @@ fn evaluate(
         return;
     };
     s.reap();
+    s.collect();
+    if GIVEN_UP.get().is_some() {
+        return;
+    }
     if s.epoch != current {
         s.epoch = current;
         s.gap = true;
@@ -1982,12 +1981,6 @@ fn evaluate(
         UNREAD.store(true, Relaxed);
         return aside(s, &NOT_THIS_PICTURE);
     };
-    if s.pass.is_none() {
-        match Pass::new(&host.device) {
-            Ok(pass) => s.pass = Some(pass),
-            Err(why) => return give_up(why),
-        }
-    }
     let scale = s.scale(chosen.mode, ask.scale);
     let made = Made {
         size,
@@ -2002,14 +1995,15 @@ fn evaluate(
         return aside(s, &SHORT);
     }
     let passes = s.budget.allowed(asked);
-    s.make(host, made, passes, asked, &chosen.tuning);
+    s.make(made, passes, asked, &chosen.tuning);
     let finished = s.reap();
     let next = s.sent + 1;
     if GIVEN_UP.get().is_some() || s.live.is_none() {
         s.gap = true;
         return;
     }
-    if !slot_available(next, finished) {
+    let held_up = ngx_lock::making() && dlss::upscaler() != dlss::DLSS;
+    if held_up || !slot_available(next, finished) {
         return aside(s, &BUSY);
     }
     let resolved = match s.resolved(host, size, kind.store) {
@@ -2024,10 +2018,9 @@ fn evaluate(
         .features
         .iter()
         .take(most)
-        .take_while(|feature| feature.made_at <= finished)
         .map(|feature| (feature.inner.clone(), inputs.reset || feature.fresh || s.gap))
         .collect();
-    let (textures, tuning, work) = (live.textures.clone(), live.tuning(&chosen.tuning), live.made.work);
+    let (textures, tuning, work) = (live.textures.clone(), live.made.tuning(&chosen.tuning), live.made.work);
     let constants = Constants {
         mode: 0,
         hdr: u32::from(kind.hdr),
@@ -2478,19 +2471,224 @@ mod tests {
     #[test]
     fn the_running_feature_stays_until_the_next_one_is_whole() {
         let (full, half) = (Some(made(1.0)), Some(made(0.5)));
-        let next = |passes, finished| Some(Making { made: made(0.5), passes, finished });
-        let step = |next| next_step(made(0.5), 2, [full, None, None], next);
-        assert_eq!(step(None), Step::Begin);
-        assert_eq!(step(next(1, false)), Step::Wait);
-        assert_eq!(step(next(1, true)), Step::Grow);
-        assert_eq!(step(next(2, false)), Step::Wait);
-        assert_eq!(step(next(2, true)), Step::Show);
-        assert_eq!(next_step(made(0.75), 2, [full, None, None], next(2, true)), Step::Begin, "another size was asked since");
-        assert_eq!(next_step(made(1.0), 2, [full, None, None], next(2, true)), Step::Stay);
-        assert_eq!(next_step(made(0.5), 1, [None, None, None], next(1, true)), Step::Show);
-        assert_eq!(next_step(made(0.5), 1, [full, half, None], None), Step::Return);
-        assert_eq!(next_step(made(0.5), 1, [full, None, half], None), Step::Stay, "it was refused beside this one");
-        assert_eq!(next_step(made(0.5), 1, [None, None, half], None), Step::Begin);
+        let next = |passes| Some((made(0.5), passes));
+        let step = |next, making| next_step(made(0.5), 2, [full, None, None], next, making);
+        assert_eq!(step(None, false), Step::Begin);
+        assert_eq!(step(None, true), Step::Wait);
+        assert_eq!(step(next(1), false), Step::Grow);
+        assert_eq!(step(next(1), true), Step::Wait);
+        assert_eq!(step(next(2), false), Step::Show);
+        assert_eq!(step(next(2), true), Step::Show, "whatever is still being loaded");
+        let other = |making| next_step(made(0.75), 2, [full, None, None], next(2), making);
+        assert_eq!(other(false), Step::Begin, "another size was asked since");
+        assert_eq!(other(true), Step::Wait, "one is loaded at a time");
+        assert_eq!(next_step(made(1.0), 2, [full, None, None], next(2), true), Step::Stay);
+        assert_eq!(next_step(made(0.5), 1, [None, None, None], next(1), false), Step::Show);
+        assert_eq!(next_step(made(0.5), 1, [full, half, None], None, true), Step::Return);
+        assert_eq!(next_step(made(0.5), 1, [full, None, half], None, false), Step::Stay, "it was refused beside this one");
+        assert_eq!(next_step(made(0.5), 1, [None, None, half], None, false), Step::Begin);
+    }
+
+    struct Rig {
+        device: ID3D12Device,
+        state: Option<State>,
+        gate: Option<std::sync::mpsc::Sender<()>>,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            use windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_11_0;
+            use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
+            let device = unsafe {
+                let factory: IDXGIFactory4 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0)).expect("factory");
+                let adapter: IDXGIAdapter = factory.EnumWarpAdapter().expect("WARP");
+                let mut device: Option<ID3D12Device> = None;
+                D3D12CreateDevice(&adapter, D3D_FEATURE_LEVEL_11_0, &mut device).expect("WARP device");
+                device.expect("WARP device")
+            };
+            let fence = unsafe { device.CreateFence(0, D3D12_FENCE_FLAG_NONE) }.expect("fence");
+            let state = Some(State::with(fence, None));
+            Rig { device, state, gate: None }
+        }
+
+        fn state(&mut self) -> &mut State {
+            self.state.as_mut().expect("the state is still there")
+        }
+
+        fn surface(&self) -> ID3D12Resource {
+            let heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_DEFAULT, ..Default::default() };
+            let desc = D3D12_RESOURCE_DESC {
+                Dimension: D3D12_RESOURCE_DIMENSION_TEXTURE2D,
+                Width: 64,
+                Height: 64,
+                DepthOrArraySize: 1,
+                MipLevels: 1,
+                Format: PROXY_FORMAT,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                ..Default::default()
+            };
+            let (flags, state) = (D3D12_HEAP_FLAG_NONE, D3D12_RESOURCE_STATE_COMMON);
+            let mut made = None;
+            unsafe { self.device.CreateCommittedResource(&heap, flags, &desc, state, None, &mut made) }.expect("texture");
+            made.expect("texture")
+        }
+
+        fn set(&self, made: Made, id: usize) -> Set {
+            let textures = Textures { proxy: self.surface(), model: self.surface(), ping: None };
+            let _memory = features::Held::new(CardFeature::Neural, 0);
+            Set { made, textures, features: vec![feature(id)], _memory }
+        }
+
+        fn runs(&mut self, made: Made, id: usize) {
+            let set = self.set(made, id);
+            self.state().live = Some(set);
+        }
+
+        fn done(piece: Piece) -> Result<maker::Done, String> {
+            Ok(maker::Done { shader: None, piece, took: maker::Took::default() })
+        }
+
+        fn ended(&mut self, made: Made, part: Part, done: Result<maker::Done, String>) {
+            let order = Order { made, tuning: Tuning::DEFAULT, part, shader: false };
+            self.state().making = Some(Making { order, worker: maker::Worker::Here(done), wanted: true });
+        }
+
+        fn loading(&mut self, made: Made, id: usize) {
+            let (open, gate) = std::sync::mpsc::channel();
+            let done = Self::done(Piece::Set(self.set(made, id)));
+            let thread = std::thread::spawn(move || {
+                gate.recv().unwrap();
+                done
+            });
+            let order = Order { made, tuning: Tuning::DEFAULT, part: Part::Set, shader: false };
+            self.gate = Some(open);
+            self.state().making = Some(Making { order, worker: maker::Worker::Apart(thread), wanted: true });
+        }
+
+        fn loaded(&mut self) {
+            self.gate.take().expect("a loading").send(()).unwrap();
+            while !self.state().making.as_ref().is_some_and(|making| making.worker.ended()) {
+                std::thread::yield_now();
+            }
+        }
+
+        fn card_reaches(&mut self, value: u64) {
+            unsafe { self.state().fence.Signal(value) }.expect("signal");
+            self.state().reap();
+        }
+
+        fn ask(&mut self, made: Made, passes: u32) {
+            self.state().collect();
+            self.state().make(made, passes, passes, &Tuning::DEFAULT);
+        }
+
+        fn running(&self) -> Option<(f32, u32)> {
+            self.state.as_ref()?.live.as_ref().map(|live| (live.made.scale, live.passes()))
+        }
+    }
+
+    fn feature(id: usize) -> Feature {
+        let _memory = features::Held::new(CardFeature::Neural, 0);
+        Feature { inner: Arc::new(runtime::stand_in::feature(id)), fresh: true, _memory }
+    }
+
+    #[test]
+    fn a_model_loaded_apart_takes_over_once_whole_and_the_one_before_waits_for_the_card() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().sent = 7;
+        rig.loading(made(0.5), 2);
+        for _ in 0..3 {
+            rig.ask(made(0.5), 1);
+            assert_eq!(rig.running(), Some((1.0, 1)), "the pictures go on with the running one");
+        }
+        rig.loaded();
+        rig.ask(made(0.5), 1);
+        assert_eq!(rig.running(), Some((0.5, 1)));
+        rig.card_reaches(6);
+        assert_eq!(released(), [], "the card may still run a list that names it");
+        rig.card_reaches(7);
+        assert_eq!(released(), [1]);
+    }
+
+    #[test]
+    fn a_model_no_longer_wanted_is_let_go_when_its_loading_ends_and_keeps_the_rest_till_then() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().sent = 3;
+        rig.loading(made(0.5), 2);
+        assert!(rig.state().is_wanted());
+        release(&mut rig.state);
+        assert!(!rig.state().is_wanted() && rig.state().holds_a_model(), "the session's marker stays for it");
+        rig.card_reaches(3);
+        assert_eq!(released(), [1]);
+        release(&mut rig.state);
+        assert!(rig.state.is_some(), "the fence and the lists outlive the loading");
+        rig.loaded();
+        release(&mut rig.state);
+        assert_eq!(released(), [2]);
+        assert!(rig.state.is_none());
+    }
+
+    #[test]
+    fn a_size_taken_back_while_it_loads_never_reaches_the_picture() {
+        use runtime::stand_in::released;
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.loading(made(0.5), 2);
+        rig.ask(made(0.5), 1);
+        rig.ask(made(1.0), 1);
+        rig.loaded();
+        rig.ask(made(1.0), 1);
+        assert_eq!((rig.running(), released()), (Some((1.0, 1)), vec![2]));
+
+        rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
+        rig.state().abandon();
+        rig.ask(made(1.0), 1);
+        assert_eq!(rig.running(), Some((1.0, 1)), "nor does its failure touch the running one");
+    }
+
+    #[test]
+    fn a_further_pass_joins_the_set_it_was_made_for_or_none() {
+        use runtime::stand_in::released;
+        let pass = |nth| Part::Pass { nth, asked: 3, ping: nth == 2 };
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        let ping = Some(rig.surface());
+        rig.ended(made(1.0), pass(2), Rig::done(Piece::Pass(feature(2), ping)));
+        rig.state().collect();
+        assert_eq!(rig.running(), Some((1.0, 2)));
+        assert!(rig.state().live.as_ref().is_some_and(|live| live.textures.ping.is_some()));
+
+        for (made, nth, id) in [(made(0.5), 3, 3), (made(1.0), 4, 4)] {
+            rig.ended(made, pass(nth), Rig::done(Piece::Pass(feature(id), None)));
+            rig.state().collect();
+            assert_eq!(rig.running(), Some((1.0, 2)));
+        }
+        rig.card_reaches(1);
+        assert_eq!(released(), [3, 4]);
+
+        rig.ended(made(1.0), pass(3), Err("no".to_owned()));
+        rig.state().collect();
+        assert_eq!((rig.running(), rig.state().budget.allowed(3)), (Some((1.0, 2)), 2), "it goes on with those it has");
+    }
+
+    #[test]
+    fn a_size_that_could_not_be_loaded_leaves_the_running_one_in_auto_and_is_tried_alone_otherwise() {
+        let mut rig = Rig::new();
+        rig.runs(made(1.0), 1);
+        rig.state().automatic = Some(auto::Automatic::new(1.0));
+        rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
+        rig.ask(made(0.5), 1);
+        assert_eq!((rig.running(), rig.state().refused), (Some((1.0, 1)), Some(made(0.5))));
+        assert!(rig.state().making.is_none(), "nor is it tried again by itself");
+
+        rig.state().automatic = None;
+        rig.ended(made(0.5), Part::Set, Err("no".to_owned()));
+        rig.state().collect();
+        assert_eq!(rig.running(), None);
     }
 
     #[test]
