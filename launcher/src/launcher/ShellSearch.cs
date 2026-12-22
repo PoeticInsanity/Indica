@@ -50,14 +50,20 @@ internal sealed partial class Shell {
     Dictionary<string,string> textKeys, menuTextKeys;
     string textKeysOf;
     static string Get(Dictionary<string,string> table,string key) { string v; return key != null && table != null && table.TryGetValue(key,out v) ? v : null; }
+    static Dictionary<string,string> KeysByText(Dictionary<string,string> table) {
+        var keys = new Dictionary<string,string>();
+        foreach (var pair in table) {
+            string first;
+            if (!keys.TryGetValue(pair.Value,out first) || (!table.ContainsKey("search." + first) && table.ContainsKey("search." + pair.Key))) keys[pair.Value] = pair.Key;
+        }
+        return keys;
+    }
     string KeyOf(string text,bool menu) {
         if (String.IsNullOrEmpty(text)) return null;
         if (textKeys == null || textKeysOf != locale.Code) {
             textKeysOf = locale.Code;
-            textKeys = new Dictionary<string,string>();
-            foreach (var pair in locale.Strings) if (!textKeys.ContainsKey(pair.Value)) textKeys[pair.Value] = pair.Key;
-            menuTextKeys = new Dictionary<string,string>();
-            foreach (var pair in GameMenu.Texts(locale.Code)) if (!menuTextKeys.ContainsKey(pair.Value)) menuTextKeys[pair.Value] = pair.Key;
+            textKeys = KeysByText(locale.Strings);
+            menuTextKeys = KeysByText(GameMenu.Texts(locale.Code));
         }
         string key; return (menu ? menuTextKeys : textKeys).TryGetValue(text,out key) ? key : null;
     }
