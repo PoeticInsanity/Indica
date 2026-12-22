@@ -151,7 +151,7 @@ pub struct Search {
 pub struct Bar {
     pub waits: Timing,
     pub title: String,
-    pub line: String,
+    pub lines: Vec<String>,
     pub key: String,
     pub buttons: Vec<Button>,
     pub focus: Option<usize>,

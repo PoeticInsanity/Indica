@@ -13,6 +13,8 @@ use super::model::{self, Item, card, choices, sharpening, tell, tr};
 use super::pick::{self, Change};
 use super::{Question, placement};
 
+const NAMED: usize = 6;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Act {
     Discard,
@@ -72,6 +74,19 @@ pub(super) fn acts(s: &State) -> Vec<Act> {
     if s.menu.question == Some(Question::Restart) { vec![Act::Cancel, Act::RestartNow] } else { waiting(s).acts() }
 }
 
+fn lines(held: Vec<String>, launch: Vec<String>) -> Vec<String> {
+    let mut lines = Vec::new();
+    if !held.is_empty() && !launch.is_empty() {
+        let pause = held.iter().map(|name| tell("menu.changes.pause", &[name]));
+        let next = launch.iter().map(|name| tell("menu.changes.next", &[name]));
+        lines.push(pause.chain(next).collect::<Vec<_>>().join(", "));
+    }
+    let names = [held, launch].concat();
+    lines.push(names.join(", "));
+    lines.extend((1..names.len().min(NAMED)).rev().map(|k| format!("{}, +{}", names[..k].join(", "), names.len() - k)));
+    lines
+}
+
 pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
     let focus = |acts: &[Act]| (s.menu.zone == super::Zone::Bar).then(|| s.menu.button.min(acts.len().saturating_sub(1)));
     if s.menu.question == Some(Question::Restart) {
@@ -79,7 +94,7 @@ pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
         return Some(Bar {
             waits: Timing::Launch,
             title: tr("menu.restart.question"),
-            line: super::save_line(),
+            lines: vec![super::save_line()],
             key: String::new(),
             buttons: vec![word("menu.hint.cancel", Weight::Quiet), word("menu.changes.restart", Weight::Main)],
             focus: Some(s.menu.button.min(1)),
@@ -90,7 +105,6 @@ pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
         return None;
     }
     let (held, launch) = (named(s, &waiting.held), named(s, &waiting.launch));
-    let both = !held.is_empty() && !launch.is_empty();
     let count = held.len() + launch.len();
     let title = match (held.is_empty(), count) {
         (false, 1) => tr("menu.changes.one"),
@@ -98,9 +112,6 @@ pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
         (true, 1) => tr("menu.changes.next.one"),
         (true, n) => tell("menu.changes.next.many", &[&n.to_string()]),
     };
-    let mut names: Vec<String> = Vec::new();
-    names.extend(held.into_iter().map(|name| if both { tell("menu.changes.pause", &[&name]) } else { name }));
-    names.extend(launch.into_iter().map(|name| if both { tell("menu.changes.next", &[&name]) } else { name }));
     let acts = waiting.acts();
     let buttons = acts
         .iter()
@@ -117,7 +128,7 @@ pub(super) fn bar(s: &State, key: String) -> Option<Bar> {
     Some(Bar {
         waits: if waiting.launch.is_empty() { Timing::Pause } else { Timing::Launch },
         title,
-        line: names.join(", "),
+        lines: lines(held, launch),
         key: if focus.is_some() { String::new() } else { key },
         buttons,
         focus,
@@ -207,4 +218,18 @@ pub(super) fn run(s: &mut State, act: Act) {
         s.menu.zone = super::Zone::Page;
     }
     s.menu.button = left.saturating_sub(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lines;
+
+    #[test]
+    fn the_bar_has_a_shorter_line_for_every_width() {
+        let names = |list: &[&str]| list.iter().map(|&name| name.to_owned()).collect::<Vec<_>>();
+        assert_eq!(lines(names(&["A", "B"]), Vec::new()), ["A, B", "A, +1"]);
+        let both = lines(names(&["A"]), names(&["B", "C"]));
+        assert_eq!(both[1..], ["A, B, C", "A, B, +1", "A, +2"]);
+        assert!(both[0].len() > both[1].len());
+    }
 }

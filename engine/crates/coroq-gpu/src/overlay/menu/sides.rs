@@ -244,21 +244,23 @@ pub(super) fn bar(p: &mut Paint, bar: &Bar, share: f32) {
         p.hit(b_box, Hit::BarButton(i));
         right -= wide + 8.;
     }
-    if !bar.key.is_empty() {
-        let wide = p.cap_width(Style::Detail, &bar.key, 22.);
+    let tone = rows::timing(bar.waits);
+    let x = if tone.is_some() { TEXT + 17. } else { TEXT };
+    let titled = x + p.measure(Style::Head, &bar.title) + 12.;
+    let wide = p.cap_width(Style::Detail, &bar.key, 22.);
+    if !bar.key.is_empty() && titled <= right - wide - 12. {
         p.cap(Style::Detail, &bar.key, right - wide - 4., r.y + 30., 22., c(pal.muted, 1.), c(pal.edge_strong, 1.));
         right -= wide + 12.;
     }
     let room = right - 12. - TEXT;
-    let x = match rows::timing(bar.waits) {
-        Some(tone) => {
-            p.dot(TEXT, r.y + 21., tone);
-            TEXT + 17.
-        }
-        None => TEXT,
-    };
-    p.text(Style::Head, &bar.title, x, r.y + 21., room - (x - TEXT), c(pal.ink, 1.));
-    p.text(Style::Note, &bar.line, TEXT, r.y + 41., room, c(pal.muted, 1.));
+    if let Some(tone) = tone {
+        p.dot(TEXT, r.y + 21., tone);
+    }
+    p.text(Style::Head, &bar.title, x, r.y + 21., right - 12. - x, c(pal.ink, 1.));
+    let fits = |line: &&String| p.measure(Style::Note, line) <= room;
+    if let Some(line) = bar.lines.iter().find(fits).or(bar.lines.last()) {
+        p.text(Style::Note, line, TEXT, r.y + 41., room, c(pal.muted, 1.));
+    }
     p.out.fade = fade;
 }
 
