@@ -11,7 +11,6 @@ use windows::core::s;
 
 use super::super::glass::{self, Backdrop};
 use super::super::menu::font::Font;
-use super::draw::Vertex;
 use crate::host::{Host, compile, root_signature_from_params, transition};
 
 const SHADER: &str = r#"
@@ -362,8 +361,8 @@ impl Painter {
         made
     }
 
-    pub(crate) fn upload(&mut self, host: &Host, verts: &[Vertex]) -> Option<Arc<Buffer>> {
-        let bytes = size_of_val(verts) as u64;
+    pub(crate) fn upload<T: Copy>(&mut self, host: &Host, items: &[T]) -> Option<Arc<Buffer>> {
+        let bytes = size_of_val(items) as u64;
         let free = self.pool.iter().position(|b| Arc::strong_count(b) == 1 && b.bytes >= bytes);
         let buffer = match free {
             Some(i) => self.pool[i].clone(),
@@ -374,7 +373,7 @@ impl Painter {
                 buffer
             }
         };
-        unsafe { std::ptr::copy_nonoverlapping(verts.as_ptr().cast::<u8>(), buffer.mapped, bytes as usize) };
+        unsafe { std::ptr::copy_nonoverlapping(items.as_ptr().cast::<u8>(), buffer.mapped, bytes as usize) };
         Some(buffer)
     }
 

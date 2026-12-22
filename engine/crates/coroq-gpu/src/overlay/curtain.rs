@@ -3,6 +3,7 @@
 
 mod drawing;
 mod preparation;
+mod stand;
 pub(super) use drawing::record_curtain;
 pub use preparation::{prep_override, set_prep_fullscreen};
 use preparation::Progress;
@@ -281,6 +282,17 @@ fn advance(s: &mut State, now: Instant, draws: u64, pending: u64, rehydrated: u6
 fn show(on: bool) {
     DRAWN.store(on, Ordering::Release);
     super::set_shown(super::Place::Curtain, on);
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn capture(shaders: bool) {
+    preparation::publish(preparation::View::given(shaders));
+    show(true);
+}
+
+#[cfg(feature = "overlay-shot")]
+pub(super) fn whole() -> bool {
+    !drawn() || drawing::whole()
 }
 
 pub(crate) fn drawn() -> bool {

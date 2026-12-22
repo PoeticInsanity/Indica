@@ -1333,35 +1333,48 @@ pub(crate) fn shown_window() -> Option<HWND> {
     (!hwnd.0.is_null()).then_some(hwnd)
 }
 
-pub(crate) fn shown_dpi() -> Option<(u32, u32)> {
-    use windows::Win32::Foundation::RECT;
-    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
-    use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
+fn in_pixels<T>(ask: impl FnOnce(HWND) -> Option<T>) -> Option<T> {
     #[link(name = "user32")]
     unsafe extern "system" {
         fn SetThreadDpiAwarenessContext(context: isize) -> isize;
     }
+    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
+    let hwnd = shown_window()?;
+    let was = unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let said = ask(hwnd);
+    if was != 0 {
+        unsafe { SetThreadDpiAwarenessContext(was) };
+    }
+    said
+}
+
+fn client_size(hwnd: HWND) -> Option<[u32; 2]> {
+    let mut client = windows::Win32::Foundation::RECT::default();
+    unsafe { windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut client) }.ok()?;
+    let size = [client.right - client.left, client.bottom - client.top];
+    size.iter().all(|&side| side > 0).then(|| size.map(|side| side as u32))
+}
+
+pub(crate) fn shown_dpi() -> Option<(u32, u32)> {
+    use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
     #[link(name = "shcore")]
     unsafe extern "system" {
         fn GetDpiForMonitor(monitor: *mut std::ffi::c_void, kind: u32, x: *mut u32, y: *mut u32) -> i32;
     }
-    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
     const MDT_EFFECTIVE_DPI: u32 = 0;
-    let hwnd = HWND(PRESENT_HWND.load(Ordering::Acquire) as *mut _);
-    if hwnd.0.is_null() {
-        return None;
-    }
-    unsafe {
-        let was = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    in_pixels(|hwnd| {
         let (mut x, mut y) = (0u32, 0u32);
-        let asked = GetDpiForMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-        let mut client = RECT::default();
-        let sized = GetClientRect(hwnd, &mut client);
-        if was != 0 {
-            SetThreadDpiAwarenessContext(was);
-        }
-        (asked >= 0 && y > 0 && sized.is_ok() && client.bottom > client.top).then(|| (y, (client.bottom - client.top) as u32))
-    }
+        let asked = unsafe { GetDpiForMonitor(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST).0, MDT_EFFECTIVE_DPI, &mut x, &mut y) };
+        (asked >= 0 && y > 0).then_some(y).zip(client_size(hwnd).map(|[_, height]| height))
+    })
+}
+
+pub(crate) fn shown_client() -> Option<([i32; 2], [u32; 2])> {
+    in_pixels(|hwnd| {
+        let mut corner = windows::Win32::Foundation::POINT::default();
+        let placed = unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut corner) };
+        placed.as_bool().then_some([corner.x, corner.y]).zip(client_size(hwnd))
+    })
 }
 
 pub(crate) fn shown_how(swap_chain: &windows::Win32::Graphics::Dxgi::IDXGISwapChain3) {

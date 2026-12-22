@@ -358,7 +358,8 @@ impl Runner<'_> {
             let menu = !super::menu_visible() || super::menu::settled();
             let panel = !super::corner_shown() || super::panel::settled();
             let bench = !super::SHOWN[super::Place::Bench as usize].load(std::sync::atomic::Ordering::Acquire) || super::bench::settled();
-            steady = if menu && panel && bench && super::signs::settled() { steady + 1 } else { 0 };
+            let signs = super::signs::settled() && super::curtain::whole();
+            steady = if menu && panel && bench && signs { steady + 1 } else { 0 };
             if steady >= 6 {
                 return Ok(());
             }

@@ -137,6 +137,11 @@ pub(in crate::overlay) struct View {
 impl View {
     const NOTHING: View = View { cover: 0, percent: None, bar: None, shaders: false };
 
+    #[cfg(feature = "overlay-shot")]
+    pub(super) fn given(shaders: bool) -> View {
+        View { cover: u8::MAX, percent: None, bar: Some(46), shaders }
+    }
+
     pub(super) fn opaque(self) -> bool {
         self.cover == u8::MAX
     }

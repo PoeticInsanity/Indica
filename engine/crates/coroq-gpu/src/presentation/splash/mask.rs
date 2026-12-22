@@ -1,0 +1,113 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+pub(crate) struct Mask {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+struct Cells {
+    width: usize,
+    height: usize,
+    rise: Vec<f32>,
+    part: Vec<f32>,
+}
+
+impl Cells {
+    fn new(width: usize, height: usize) -> Cells {
+        Cells { width, height, rise: vec![0.0; width * height], part: vec![0.0; width * height] }
+    }
+
+    fn edge(&mut self, from: [f32; 2], to: [f32; 2]) {
+        let (way, low, high) = if from[1] <= to[1] { (1.0, from, to) } else { (-1.0, to, from) };
+        let tall = high[1] - low[1];
+        if tall <= 0.0 {
+            return;
+        }
+        let across = |y: f32| low[0] + (high[0] - low[0]) * ((y - low[1]) / tall);
+        for row in low[1] as usize..self.height.min(high[1].ceil() as usize) {
+            let (top, bottom) = (low[1].max(row as f32), high[1].min(row as f32 + 1.0));
+            let (a, b) = (across(top), across(bottom));
+            let (left, right) = (a.min(b), a.max(b));
+            for column in left as usize..=(right as usize).min(self.width - 1) {
+                let (l, r) = (left.max(column as f32), right.min(column as f32 + 1.0));
+                let share = if right > left { (r - l).max(0.0) / (right - left) } else { 1.0 };
+                let rise = way * (bottom - top).max(0.0) * share;
+                let at = row * self.width + column;
+                self.rise[at] += rise;
+                self.part[at] += rise * (1.0 - ((l + r) / 2.0 - column as f32));
+            }
+        }
+    }
+
+    fn pixels(&self) -> Vec<u8> {
+        let rows = self.rise.chunks_exact(self.width).zip(self.part.chunks_exact(self.width));
+        rows.flat_map(|(rise, part)| {
+            let mut before = 0.0;
+            rise.iter().zip(part).map(move |(rise, part)| {
+                let cover = (before + part).abs().min(1.0);
+                before += rise;
+                (cover * 255.0).round() as u8
+            })
+        })
+        .collect()
+    }
+}
+
+pub(crate) fn fill(points: &[[f32; 2]]) -> Mask {
+    let edge = |axis: usize, pick: fn(f32, f32) -> f32| points.iter().map(|p| p[axis]).reduce(pick).unwrap_or(0.0);
+    let [left, top] = [edge(0, f32::min).floor(), edge(1, f32::min).floor()];
+    let [width, height] = [edge(0, f32::max) - left, edge(1, f32::max) - top].map(|side| side.ceil() as usize + 1);
+    let mut cells = Cells::new(width, height);
+    let inside: Vec<[f32; 2]> = points.iter().map(|p| [p[0] - left, p[1] - top]).collect();
+    for (n, &from) in inside.iter().enumerate() {
+        cells.edge(from, inside[(n + 1) % inside.len()]);
+    }
+    Mask { left: left as i32, top: top as i32, width: width as u32, height: height as u32, pixels: cells.pixels() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(mask: &Mask, x: i32, y: i32) -> u8 {
+        mask.pixels[(y - mask.top) as usize * mask.width as usize + (x - mask.left) as usize]
+    }
+
+    #[test]
+    fn a_box_covers_its_pixels_and_parts_of_them() {
+        for points in [
+            [[2.0, 3.0], [5.5, 3.0], [5.5, 6.25], [2.0, 6.25]],
+            [[2.0, 6.25], [5.5, 6.25], [5.5, 3.0], [2.0, 3.0]],
+        ] {
+            let mask = fill(&points);
+            assert_eq!((mask.left, mask.top), (2, 3));
+            assert_eq!([at(&mask, 2, 3), at(&mask, 4, 5), at(&mask, 5, 4), at(&mask, 3, 6), at(&mask, 5, 6), at(&mask, 6, 4)], [255, 255, 128, 64, 32, 0]);
+        }
+    }
+
+    #[test]
+    fn the_area_of_a_shape_is_kept_wherever_it_stands() {
+        let circle = |x: f32, y: f32| -> Vec<[f32; 2]> {
+            (0..720)
+                .map(|n| {
+                    let (sin, cos) = (n as f32 * std::f32::consts::PI / 360.0).sin_cos();
+                    [x + 9.0 * cos, y + 9.0 * sin]
+                })
+                .collect()
+        };
+        for (x, y) in [(20.0, 20.0), (-3.3, 40.7), (100.9, -12.1)] {
+            let area: f32 = fill(&circle(x, y)).pixels.iter().map(|&p| f32::from(p) / 255.0).sum();
+            assert!((area - std::f32::consts::PI * 81.0).abs() < 0.5, "{area}");
+        }
+    }
+
+    #[test]
+    fn a_hole_open_on_one_side_stays_empty() {
+        let mask = fill(&[[0.0, 0.0], [9.0, 0.0], [9.0, 3.0], [3.0, 3.0], [3.0, 6.0], [9.0, 6.0], [9.0, 9.0], [0.0, 9.0]]);
+        assert_eq!([at(&mask, 1, 4), at(&mask, 5, 4), at(&mask, 8, 1), at(&mask, 8, 8)], [255, 0, 255, 255]);
+    }
+}

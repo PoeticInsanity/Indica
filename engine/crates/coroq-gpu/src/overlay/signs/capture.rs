@@ -4,6 +4,7 @@
 use std::sync::Mutex;
 
 use super::super::advisor::{self, Advice};
+use super::super::curtain;
 use super::super::limiter::Limit;
 use super::Asked;
 
@@ -16,10 +17,12 @@ pub enum Sign {
     ShadersDone,
     Stall,
     Limit(Limit),
+    Curtain,
+    CurtainShaders,
 }
 
 impl Sign {
-    const ALL: [(&'static str, Sign); 11] = [
+    const ALL: [(&'static str, Sign); 13] = [
         ("gauge", Sign::Gauge),
         ("vram", Sign::Advice(Advice::LowerTextures)),
         ("vram-shared", Sign::Advice(Advice::ClosePrograms)),
@@ -31,6 +34,8 @@ impl Sign {
         ("shaders-done", Sign::ShadersDone),
         ("stall", Sign::Stall),
         ("limit", Sign::Limit(Limit::Shaders)),
+        ("curtain", Sign::Curtain),
+        ("curtain-shaders", Sign::CurtainShaders),
     ];
 
     pub fn of_word(word: &str) -> Option<Sign> {
@@ -64,6 +69,8 @@ pub(in crate::overlay) fn show(signs: &[Sign], notice: Option<String>, dpi: (u32
             Sign::ShadersDone => asked.shaders = Some(0),
             Sign::Stall => asked.stall = true,
             Sign::Limit(limit) => asked.limit = Some(advisor::limit_text(*limit)),
+            Sign::Curtain => curtain::capture(false),
+            Sign::CurtainShaders => curtain::capture(true),
         }
     }
     *DPI.lock().unwrap_or_else(|e| e.into_inner()) = Some(dpi);

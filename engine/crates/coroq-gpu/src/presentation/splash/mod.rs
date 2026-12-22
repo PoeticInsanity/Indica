@@ -7,6 +7,7 @@ pub(crate) mod lockup;
 pub(crate) mod logotype;
 pub(crate) mod look;
 pub(crate) mod mark;
+pub(crate) mod mask;
 mod text;
 
 pub use hold::{end_hold, is_holding};
@@ -14,8 +15,8 @@ pub(crate) use hold::{adopt, destroyed, is_own_window};
 pub(crate) use hold::cloak_for_good as cloak;
 
 use std::cell::Cell;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -63,7 +64,7 @@ pub(crate) fn launcher_state(topic: &str, words: &str) {
 pub(crate) fn showing() -> bool { WINDOW_UP.load(Ordering::Acquire) }
 
 #[cfg(feature = "overlay-shot")]
-static CLOCK: std::sync::Mutex<Option<f32>> = std::sync::Mutex::new(None);
+static CLOCK: Mutex<Option<f32>> = Mutex::new(None);
 
 #[cfg(feature = "overlay-shot")]
 pub(crate) fn set_clock(at: Option<f32>) {
@@ -77,6 +78,18 @@ pub(crate) fn clock() -> f32 {
     }
     static BEGAN: OnceLock<Instant> = OnceLock::new();
     BEGAN.get_or_init(Instant::now).elapsed().as_secs_f32()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Stand {
+    pub at: [i32; 2],
+    pub scale: f32,
+}
+
+static STAND: Mutex<Option<Stand>> = Mutex::new(None);
+
+pub(crate) fn stand() -> Option<Stand> {
+    *STAND.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 const FADE_IN: f32 = 0.25;
@@ -245,6 +258,13 @@ fn create_launch_window(x: i32, y: i32, width: i32, height: i32) -> Result<Windo
     }
 }
 
+fn stands(hwnd: HWND) {
+    let mut r = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut r) }.is_ok() {
+        *STAND.lock().unwrap_or_else(|e| e.into_inner()) = Some(Stand { at: [r.left, r.top], scale: DIP_SCALE.get() });
+    }
+}
+
 fn sync_interval() -> u32 {
     let mut info = DWM_TIMING_INFO { cbSize: size_of::<DWM_TIMING_INFO>() as u32, ..Default::default() };
     let hz = unsafe {
@@ -376,6 +396,7 @@ fn run() -> Result<()> {
         if let Some((dpi, w, h)) = RESCALED.take() {
             renderer.resize(w.max(1) as u32, h.max(1) as u32, dpi as f32)?;
         }
+        stands(hwnd);
         let now = Instant::now();
         let t = began.get_or_insert(now).elapsed().as_secs_f32();
         let preparing = stage == Stage::Shaders && done < total;

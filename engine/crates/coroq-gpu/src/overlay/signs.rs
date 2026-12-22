@@ -177,10 +177,18 @@ fn glyphs(scale: f32) -> Option<Glyphs> {
     FONTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Fonts::default).at(scale)
 }
 
-fn scale_for(height: u32, dpi: Option<(u32, u32)>) -> f32 {
+fn scale_of(height: u32, dpi: Option<(u32, u32)>) -> f32 {
     let (dpi, client) = dpi.unwrap_or((96, height));
     let stretch = if client > 0 { height as f32 / client as f32 } else { 1.0 };
-    let wanted = (dpi as f32 / 96.0 * stretch).max(LEAST_OF_HEIGHT * height as f32 / TALL);
+    dpi as f32 / 96.0 * stretch
+}
+
+pub(super) fn system_scale(height: u32) -> f32 {
+    scale_of(height, dpi())
+}
+
+fn scale_for(height: u32, dpi: Option<(u32, u32)>) -> f32 {
+    let wanted = scale_of(height, dpi).max(LEAST_OF_HEIGHT * height as f32 / TALL);
     ((wanted * 4.0).round() / 4.0).clamp(0.5, 4.0)
 }
 

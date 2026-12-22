@@ -313,7 +313,7 @@ impl DrawList {
         }
     }
 
-    fn atlas_box(&mut self, x0: f32, y0: f32, g: &super::super::menu::font::Glyph, color: Rgba) {
+    pub(in crate::overlay) fn atlas_box(&mut self, x0: f32, y0: f32, g: &super::super::menu::font::Glyph, color: Rgba) {
         let (w, h) = (g.width as f32, g.height as f32);
         let (u0, v0) = (g.x as f32, g.y as f32);
         self.quad(

@@ -15,6 +15,7 @@ pub(crate) const GRID: f32 = 48.0;
 pub(crate) const REACH: f32 = 45.93;
 const TIP: (f32, f32) = (39.93, 12.53);
 const SHOWN: f32 = 0.002;
+const FLATNESS: f32 = 0.05;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pose {
@@ -61,6 +62,10 @@ pub(crate) struct Place {
 }
 
 impl Place {
+    pub(crate) fn scaled(&self, by: f32, origin: [f32; 2]) -> Place {
+        Place { x: origin[0] + self.x * by, y: origin[1] + self.y * by, k: self.k * by }
+    }
+
     fn at(&self, (u, v): (f32, f32)) -> (f32, f32) {
         (self.x + u * self.k, self.y + v * self.k)
     }
@@ -72,6 +77,35 @@ struct Arc {
     radii: (f32, f32),
     large: bool,
     clockwise: bool,
+}
+
+impl Arc {
+    fn points(&self, from: (f32, f32)) -> Vec<[f32; 2]> {
+        let (rx, ry) = self.radii;
+        let middle = ((from.0 + self.to.0) / 2.0, (from.1 + self.to.1) / 2.0);
+        let half = ((from.0 - self.to.0) / 2.0 / rx, (from.1 - self.to.1) / 2.0 / ry);
+        let reach = half.0 * half.0 + half.1 * half.1;
+        let grown = reach.sqrt().max(1.0);
+        let half = (half.0 / grown, half.1 / grown);
+        let side = if self.large == self.clockwise { -1.0 } else { 1.0 };
+        let away = side * (grown * grown / reach - 1.0).max(0.0).sqrt();
+        let centre = (away * half.1, -away * half.0);
+        let start = (half.1 - centre.1).atan2(half.0 - centre.0);
+        let mut turn = (-half.1 - centre.1).atan2(-half.0 - centre.0) - start;
+        if self.clockwise && turn < 0.0 {
+            turn += std::f32::consts::TAU;
+        } else if !self.clockwise && turn > 0.0 {
+            turn -= std::f32::consts::TAU;
+        }
+        let (rx, ry) = (rx * grown, ry * grown);
+        let count = (turn.abs() * (rx.max(ry) / (8.0 * FLATNESS)).sqrt()).ceil().max(2.0) as usize;
+        (1..=count)
+            .map(|n| {
+                let (sin, cos) = (start + turn * n as f32 / count as f32).sin_cos();
+                [middle.0 + rx * (centre.0 + cos), middle.1 + ry * (centre.1 + sin)]
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -109,6 +143,24 @@ impl Outline {
             sink.Close()?;
             Ok(path)
         }
+    }
+
+    pub(crate) fn points(&self) -> Vec<[f32; 2]> {
+        let mut points = vec![[self.start.0, self.start.1]];
+        let mut at = self.start;
+        for step in &self.steps {
+            match step {
+                Step::Line(to) => {
+                    points.push([to.0, to.1]);
+                    at = *to;
+                }
+                Step::Arc(arc) => {
+                    points.extend(arc.points(at));
+                    at = arc.to;
+                }
+            }
+        }
+        points
     }
 }
 
@@ -167,6 +219,33 @@ mod tests {
         assert!((end.sx - 1.0).abs() < 1e-4 && (end.sy - 1.0).abs() < 1e-4);
         assert_eq!(end.opacity, 0.0);
         assert_eq!(pose(drip::LOOP / 1000.0 + 0.25), pose(0.25));
+    }
+
+    const HERE: Place = Place { x: 10.0, y: 20.0, k: 2.0 };
+
+    fn grid(points: &[[f32; 2]]) -> Vec<(f32, f32)> {
+        points.iter().map(|p| ((p[0] - HERE.x) / HERE.k, (p[1] - HERE.y) / HERE.k)).collect()
+    }
+
+    #[test]
+    fn the_ring_runs_between_two_circles_about_the_same_centre() {
+        let points = grid(&ring(&HERE).points());
+        assert!(points.len() > 40);
+        for (x, y) in points {
+            let away = ((x - 24.0).powi(2) + (y - 24.0).powi(2)).sqrt();
+            assert!((11.95..=24.05).contains(&away), "{x} {y} is {away} away");
+        }
+    }
+
+    #[test]
+    fn the_drop_at_rest_hangs_from_its_tip() {
+        let points = grid(&drop(&HERE, &rest()).points());
+        let across = |pick: fn(&(f32, f32)) -> f32| {
+            points.iter().map(pick).fold((f32::MAX, f32::MIN), |(low, high), v| (low.min(v), high.max(v)))
+        };
+        let ((left, right), (top, bottom)) = (across(|p| p.0), across(|p| p.1));
+        assert!((left - 33.93).abs() < 0.05 && (right - 45.93).abs() < 0.05, "{left} {right}");
+        assert!((top - TIP.1).abs() < 1e-3 && (bottom - 38.37).abs() < 0.05, "{top} {bottom}");
     }
 
     #[test]

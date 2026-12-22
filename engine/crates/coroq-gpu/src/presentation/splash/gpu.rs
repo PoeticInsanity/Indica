@@ -455,8 +455,10 @@ impl Painter {
             b.SetColor(&color(drop_tone, 1.0));
             dc.FillGeometry(&drop, b, None::<&ID2D1Brush>);
             b.SetColor(&color(p.ink, 1.0));
-            let [word_x, word_y] = look.lockup.word;
-            dc.DrawTextLayout(point(word_x, word_y), &self.fonts.logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            let logotype = &self.fonts.logotype;
+            let scale = dpi / 96.0;
+            let word_y = look.lockup.baseline(&logotype.metrics, scale) / scale - logotype.metrics.baseline;
+            dc.DrawTextLayout(point(look.lockup.word[0], word_y), &logotype.layout, b, D2D1_DRAW_TEXT_OPTIONS_NONE);
             let ([bar_y, bar_h], bar_w) = (BAR, w - 2.0 * MARGIN);
             b.SetColor(&color(p.ink, TRACK));
             dc.FillRoundedRectangle(&rounded(rect(MARGIN, bar_y, bar_w, bar_h), BAR_RADIUS), b);

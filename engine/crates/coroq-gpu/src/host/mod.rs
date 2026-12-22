@@ -103,7 +103,7 @@ pub(crate) use objects::may_go;
 pub(crate) use objects::test_submissions;
 pub(crate) use present::{
     SwapChain, exclusive_window_event, match_display_format as display_format, presented,
-    screen_interval, shown_dpi, shown_how, shown_window,
+    screen_interval, shown_client, shown_dpi, shown_how, shown_window,
 };
 pub(crate) use present_queue::{PresentQueue, swap_chain_queue, wrote_buffer};
 pub(crate) use removal::{

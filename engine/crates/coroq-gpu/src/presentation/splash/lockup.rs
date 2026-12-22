@@ -40,6 +40,10 @@ impl Lockup {
             glow: [left + size / 2.0, MIDDLE],
         }
     }
+
+    pub(super) fn baseline(&self, word: &Metrics, scale: f32) -> f32 {
+        ((self.word[1] + word.baseline) * scale).round()
+    }
 }
 
 pub(crate) fn glow_strength(t: f32, still: bool) -> f32 {
