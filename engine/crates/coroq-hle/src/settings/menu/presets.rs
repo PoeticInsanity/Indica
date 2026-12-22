@@ -308,6 +308,7 @@ fn written(built: Built, now: &Fields, pc: &Machine) -> Fields {
     for key in words(&built.0["raises"]) {
         let path = [key.to_owned(), format!("title_settings.{key}")].into_iter().find(|path| fields.contains_key(path));
         if let Some(path) = path
+            && now.contains_key(&path)
             && let (Some(theirs), Some(ours)) = (rank(&path, now, pc), rank(&path, &fields, pc))
             && theirs > ours
         {
@@ -818,6 +819,15 @@ mod tests {
         assert_eq!(after.get("draw_distance"), Some(&json!(200)));
         assert_eq!(after.get("title_settings.directional_shadow_quality"), Some(&json!("ultra")));
         assert_eq!(after.get("title_settings.reflection_quality"), Some(&json!("high")));
+    }
+
+    #[test]
+    fn quality_gives_a_small_card_the_textures_it_holds_when_none_were_chosen() {
+        let textures = |gib: f64, now: Value| picked("quality", &fields(now), &pc(Tier::Rtx40, gib, 1080)).get("texture_detail").cloned();
+        assert_eq!(textures(8., json!({})), Some(json!(1)));
+        assert_eq!(textures(8., json!({ "texture_detail": 2 })), Some(json!(1)));
+        assert_eq!(textures(6., json!({ "upscaler": "dlss" })), Some(json!(2)));
+        assert_eq!(textures(16., json!({})), Some(json!(0)));
     }
 
     #[test]
