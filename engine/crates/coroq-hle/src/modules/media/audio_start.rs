@@ -8,6 +8,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::audio_endpoint::{self as endpoint, Host, STEREO};
+use super::audio_return::{self, Instead, Refusal};
 use super::outputs::{self, Owned};
 use crate::modules::input::gameinput::named_dualsense;
 use crate::settings::notice;
@@ -19,7 +20,6 @@ pub static TITLE: AtomicUsize = AtomicUsize::new(0);
 const STREAMS: usize = 0x4FC;
 const RINGS: usize = 0x52C;
 const BETWEEN_PASSES: Duration = Duration::from_secs(2);
-const ASKED_AGAIN_AFTER: [u64; 5] = [5, 10, 20, 40, 60];
 const UNNAMED: &str = "Audio";
 const SPEAKERS: u32 = 1;
 const HEADPHONES: u32 = 3;
@@ -197,6 +197,7 @@ pub extern "system" fn start(
     let chosen = Output::read(device.cast());
     let told = chosen.told(headphones, all_speakers());
     say_told(&chosen, headphones, told);
+    endpoint::take_objects_asked();
     let answer = call.open(device, told);
     if answer & 0xFF != 0 {
         lock(&PASSES).failed = None;
@@ -238,13 +239,12 @@ fn started(chosen: &Output, headphones: u32, began: Instant) {
         "audio output: the title's sound started{}",
         if nothing { " on the silent output" } else { "" }
     );
-    if !nothing {
-        lock(&LATER).asked = 0;
-    }
+    audio_return::plays(&chosen.id);
     tell((nothing && !endpoint::silenced()).then_some(Told::NoOutput));
 }
 
 fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, began: Instant) -> Option<u32> {
+    let objects = endpoint::take_objects_asked();
     let host = endpoint::behind(device);
     let probe = outputs::spatial_formats(host);
     chosen.formats = probe.unwrap_or(0);
@@ -285,60 +285,29 @@ fn recover(call: &Call, device: *mut Host, mut chosen: Output, headphones: u32, 
         }
     })?;
     let ms = began.elapsed().as_millis() as u64;
-    match plays {
+    let (id, channels) = (chosen.id.clone(), chosen.channels);
+    let instead = match plays {
         Plays::Chosen => {
             tracing::info!(output = %chosen.name, ms, "audio output: this output takes the game's sound in stereo");
             tell(None);
+            Instead::Stereo
         }
         Plays::Other(at) => {
             let other = &others[at];
             endpoint::plays_on(other.id.clone());
             tracing::warn!(refused = %chosen.name, output = %other.name, stereo, ms, "audio output: the game plays on another output");
             tell(Some(Told::Another { refused: chosen.name, plays: other.name.clone() }));
+            Instead::Another
         }
         Plays::Nothing => {
             endpoint::plays_nowhere();
             tracing::warn!(refused = %chosen.name, ms, "audio output: no output takes the game's sound: it plays into the silent one");
             tell(Some(Told::Refused { refused: chosen.name }));
-            ask_again_later();
-            return Some(answer);
+            Instead::Silence
         }
-    }
-    lock(&LATER).asked = 0;
+    };
+    audio_return::fell_back(Refusal { id, channels, objects, instead });
     Some(answer)
-}
-
-struct Later {
-    asked: usize,
-    waiting: bool,
-}
-
-static LATER: Mutex<Later> = Mutex::new(Later { asked: 0, waiting: false });
-
-impl Later {
-    fn next(&mut self) -> Option<Duration> {
-        if std::mem::replace(&mut self.waiting, true) {
-            return None;
-        }
-        let wait = ASKED_AGAIN_AFTER[self.asked.min(ASKED_AGAIN_AFTER.len() - 1)];
-        self.asked += 1;
-        Some(Duration::from_secs(wait))
-    }
-}
-
-fn ask_again_later() {
-    let Some(wait) = lock(&LATER).next() else { return };
-    let spawned = std::thread::Builder::new().name("coroq audio retry".into()).spawn(move || {
-        std::thread::sleep(wait);
-        lock(&LATER).waiting = false;
-        if endpoint::current().as_deref().is_some_and(endpoint::is_silent) {
-            endpoint::restart("the outputs that refused the sound are asked again");
-        }
-    });
-    if let Err(e) = spawned {
-        lock(&LATER).waiting = false;
-        tracing::warn!("audio output: the outputs that refused are not asked again by themselves ({e})");
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -479,19 +448,11 @@ mod tests {
     }
 
     #[test]
-    fn the_outputs_are_not_asked_again_and_again() {
+    fn the_title_asks_every_100_ms_and_the_outputs_every_2_s() {
         let now = Instant::now();
         assert!(!Passes { failed: None }.resting(now));
         assert!(Passes { failed: Some(now) }.resting(now + Duration::from_millis(1900)));
         assert!(!Passes { failed: Some(now) }.resting(now + BETWEEN_PASSES));
-        let mut later = Later { asked: 0, waiting: false };
-        let mut waits = Vec::new();
-        for _ in 0..7 {
-            waits.push(later.next().map_or(0, |d| d.as_secs()));
-            assert_eq!(later.next(), None);
-            later.waiting = false;
-        }
-        assert_eq!(waits, [5, 10, 20, 40, 60, 60, 60]);
     }
 
     #[test]

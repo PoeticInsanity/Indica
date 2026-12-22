@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
 use super::outputs::{self, Out, Owned};
-use super::{output_watch, realtime, realtime_host};
+use super::{audio_return, output_watch, realtime, realtime_host};
 use crate::modules::system::xgameruntime::{HRESULT, S_OK};
 use crate::{HleModule, hle_export};
 
@@ -37,7 +37,7 @@ pub(super) const IID_AUDIO_CLIENT: Guid =
     guid(0x1CB9_AD4C, 0xDBFA, 0x4C32, [0xB1, 0x78, 0xC2, 0xF5, 0x68, 0xA7, 0x03, 0xB2]);
 pub(super) const IID_SPATIAL_CLIENT: Guid =
     guid(0xBBF8_E066, 0xAAAA, 0x49BE, [0x9A, 0x4D, 0xFD, 0x2A, 0x85, 0x8E, 0xA2, 0x7F]);
-const IID_RENDER_STREAM: Guid =
+pub(super) const IID_RENDER_STREAM: Guid =
     guid(0xBAB5_F473, 0xB423, 0x477B, [0x85, 0xF5, 0xB5, 0xA3, 0x32, 0xA0, 0x41, 0x53]);
 const IID_RENDER_STREAM_BASE: Guid =
     guid(0xFEAA_F403, 0xC1D8, 0x450D, [0xAA, 0x05, 0xE0, 0xCC, 0xEE, 0x75, 0x02, 0xA8]);
@@ -425,13 +425,33 @@ extern "system" fn enumerator_device(this: *mut Enumerator, id: *const u16, out:
     f(host, id, out)
 }
 
+fn windows_default(enumerator: *mut Host, role: u32) -> Option<Owned> {
+    let mut device: *mut c_void = std::ptr::null_mut();
+    let f: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(enumerator, 4) };
+    let hr = f(enumerator, RENDER, role, &mut device);
+    Owned::of(device).filter(|_| hr >= 0)
+}
+
+fn players_device(enumerator: *mut Host) -> Option<Owned> {
+    let id: Vec<u16> = lock(&CHOICE).device.as_ref()?.iter().copied().chain([0]).collect();
+    let mut device: *mut c_void = std::ptr::null_mut();
+    let f: extern "system" fn(*mut Host, *const u16, Out) -> HRESULT = unsafe { Host::method(enumerator, 5) };
+    let hr = f(enumerator, id.as_ptr(), &mut device);
+    Owned::of(device).filter(|device| hr >= 0 && device_state(device.pointer()) == ACTIVE)
+}
+
+pub(super) fn chosen_output() -> Option<Owned> {
+    let enumerator = outputs::enumerator()?;
+    players_device(enumerator.pointer()).or_else(|| windows_default(enumerator.pointer(), CONSOLE))
+}
+
 extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u32, out: Out) -> HRESULT {
     if out.is_null() {
         return E_POINTER;
     }
     let host = enumerator_host(this);
-    let windows: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(host, 4) };
     if flow != RENDER {
+        let windows: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(host, 4) };
         return windows(host, flow, role, out);
     }
     if silenced() {
@@ -439,44 +459,27 @@ extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u3
         unsafe { out.write(silent_output().into_raw()) };
         return S_OK;
     }
-    let mut device: *mut c_void = std::ptr::null_mut();
-    let wanted = lock(&CHOICE).device.clone();
-    if let Some(id) = &wanted {
-        let id: Vec<u16> = id.iter().copied().chain([0]).collect();
-        if enumerator_device(this, id.as_ptr(), &mut device) >= 0 && !device.is_null() {
-            if device_state(device.cast()) != ACTIVE {
-                Host::release(device.cast());
-                device = std::ptr::null_mut();
-            }
-        } else {
-            device = std::ptr::null_mut();
+    let found = players_device(host).or_else(|| {
+        static SAID: AtomicU32 = AtomicU32::new(0);
+        if lock(&CHOICE).device.is_some() && SAID.fetch_add(1, Ordering::Relaxed) < 4 {
+            tracing::info!("audio output: the player's device is not plugged in or off: Windows' default is used");
         }
-        if device.is_null() {
-            static SAID: AtomicU32 = AtomicU32::new(0);
-            if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
-                tracing::info!("audio output: the player's device is not plugged in or off: Windows' default is used");
-            }
+        windows_default(host, role)
+    });
+    let Some(output) = found else {
+        static SAID: AtomicU32 = AtomicU32::new(0);
+        if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
+            tracing::warn!(
+                "audio output: Windows has no playback device: the game plays into a silent one until one is plugged in"
+            );
         }
-    }
-    if device.is_null() {
-        let hr = windows(host, flow, role, &mut device);
-        if hr < 0 || device.is_null() {
-            static SAID: AtomicU32 = AtomicU32::new(0);
-            if SAID.fetch_add(1, Ordering::Relaxed) < 4 {
-                tracing::warn!(
-                    "audio output: Windows has no playback device: the game plays into a silent one until one is plugged in"
-                );
-            }
-            plays_nowhere();
-            unsafe { out.write(silent_output().into_raw()) };
-            return S_OK;
-        }
-    }
-    let host: *mut Host = device.cast();
-    plays_on(device_id(host));
+        plays_nowhere();
+        unsafe { out.write(silent_output().into_raw()) };
+        return S_OK;
+    };
+    plays_on(device_id(output.pointer()));
     super::session::start();
-    unsafe { out.write(self::device(host, None).into_raw()) };
-    Host::release(host);
+    unsafe { out.write(device(output.pointer(), None).into_raw()) };
     S_OK
 }
 
@@ -831,7 +834,7 @@ const OBJECT_BACK_LEFT: u32 = 0x80;
 const OBJECT_BACK_RIGHT: u32 = 0x100;
 const OBJECT_SIDES: u32 = OBJECT_SIDE_LEFT | OBJECT_SIDE_RIGHT;
 const OBJECT_BACKS: u32 = OBJECT_BACK_LEFT | OBJECT_BACK_RIGHT;
-const VT_BLOB: u16 = 65;
+pub(super) const VT_BLOB: u16 = 65;
 const ACTIVATION_PARAMS_BYTES: usize = 40;
 const ACTIVATION_BLOB_MOST: usize = 64 << 10;
 const ACTIVATION_MASK_AT: usize = 8;
@@ -1005,6 +1008,12 @@ extern "system" fn spatial_available(this: *mut Spatial, iid: *const Guid, param
     f(host, iid, params)
 }
 
+static OBJECTS_ASKED: AtomicU32 = AtomicU32::new(0);
+
+pub(super) fn take_objects_asked() -> Option<u32> {
+    Some(OBJECTS_ASKED.swap(0, Ordering::Relaxed)).filter(|&objects| objects != 0)
+}
+
 extern "system" fn spatial_activate(this: *mut Spatial, params: *const u8, iid: *const Guid, out: Out) -> HRESULT {
     let host = spatial_host(this);
     let f: extern "system" fn(*mut Host, *const u8, *const Guid, Out) -> HRESULT = unsafe { Host::method(host, 10) };
@@ -1051,6 +1060,9 @@ extern "system" fn spatial_activate(this: *mut Spatial, params: *const u8, iid: 
                 }
             }
         }
+    }
+    if render {
+        OBJECTS_ASKED.store(mask, Ordering::Relaxed);
     }
     if hr >= 0 && !iid.is_null() && !out.is_null() && !unsafe { *out }.is_null() {
         let (asked, object) = unsafe { (*iid, *out) };
@@ -1598,10 +1610,13 @@ extern "system" fn notify_state(this: *mut Notify, id: *const u16, state: u32) -
         let wide: Vec<u16> = id.unwrap_or_default().into_iter().chain([0]).collect();
         return f(notify_title(this), wide.as_ptr(), state);
     }
-    if state == ACTIVE && id.is_some() && id == wanted && current != wanted {
+    if audio_return::changed() || state != ACTIVE {
+        return S_OK;
+    }
+    if id.is_some() && id == wanted && current != wanted {
         tracing::info!("audio output: the player's device is back");
         restart("the player's device is back");
-    } else if state == ACTIVE && !silenced() && current.as_deref() == Some(&wide_lower(super::silent::ID)[..]) {
+    } else if !silenced() && current.as_deref() == Some(&wide_lower(super::silent::ID)[..]) {
         tracing::info!("audio output: a playback device is there again");
         restart("a playback device is there again");
     }
@@ -1609,6 +1624,7 @@ extern "system" fn notify_state(this: *mut Notify, id: *const u16, state: u32) -
 }
 
 extern "system" fn notify_added(this: *mut Notify, id: *const u16) -> HRESULT {
+    audio_return::changed();
     let f: extern "system" fn(*mut Host, *const u16) -> HRESULT = unsafe { title_slot(this, 4) };
     f(notify_title(this), id)
 }
@@ -1624,7 +1640,7 @@ extern "system" fn notify_default(this: *mut Notify, flow: u32, role: u32, id: *
     }
     let wanted = lock(&CHOICE).device.clone();
     let current = lock(&WATCH).current.clone();
-    if wanted.is_some() && wanted == current {
+    if wanted.is_some() && (wanted == current || audio_return::changed()) {
         return S_OK;
     }
     lock(&WATCH).restarts += 1;
@@ -1633,6 +1649,9 @@ extern "system" fn notify_default(this: *mut Notify, flow: u32, role: u32, id: *
 }
 
 extern "system" fn notify_property(this: *mut Notify, id: *const u16, key: *const c_void) -> HRESULT {
+    if id_of(id).is_some_and(|id| current().as_ref() != Some(&id) && audio_return::changed_on(&id)) {
+        return S_OK;
+    }
     let f: extern "system" fn(*mut Host, *const u16, *const c_void) -> HRESULT = unsafe { title_slot(this, 7) };
     f(notify_title(this), id, key)
 }

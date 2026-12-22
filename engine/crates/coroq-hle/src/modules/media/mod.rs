@@ -4,6 +4,7 @@
 pub mod apu;
 pub mod audio;
 pub mod audio_endpoint;
+mod audio_return;
 pub mod audio_start;
 mod decode_lead;
 pub mod dsp;

@@ -5,7 +5,10 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use super::audio_endpoint::{ACTIVE, CLSID_ENUMERATOR, Guid, Host, IID_AUDIO_CLIENT, IID_ENUMERATOR, IID_SPATIAL_CLIENT, IID_UNKNOWN, RENDER, guid};
+use super::audio_endpoint::{
+    ACTIVE, CLSID_ENUMERATOR, Guid, Host, IID_AUDIO_CLIENT, IID_ENUMERATOR, IID_RENDER_STREAM, IID_SPATIAL_CLIENT, IID_UNKNOWN, RENDER, VT_BLOB,
+    guid,
+};
 use crate::modules::system::xgameruntime::{HRESULT, S_OK};
 
 const IID_COLLECTION: Guid =
@@ -101,16 +104,81 @@ fn listed(list: *mut Host) -> Result<u32, HRESULT> {
     if hr < 0 { Err(hr) } else { Ok(count) }
 }
 
-pub(super) fn spatial_formats(device: *mut Host) -> Result<u32, (&'static str, HRESULT)> {
-    let client = activate(device, &IID_SPATIAL_CLIENT).map_err(|hr| ("it has no spatial sound", hr))?;
-    let mut formats: *mut c_void = std::ptr::null_mut();
-    let f: extern "system" fn(*mut Host, Out) -> HRESULT = unsafe { Host::method(client.0, 6) };
-    let hr = f(client.0, &mut formats);
-    if hr < 0 {
-        return Err(("it does not list its formats", hr));
+pub(super) type Refused = (&'static str, HRESULT);
+
+struct Spatial {
+    client: Owned,
+    formats: Owned,
+    count: u32,
+}
+
+impl Spatial {
+    fn of(device: *mut Host) -> Result<Spatial, Refused> {
+        let client = activate(device, &IID_SPATIAL_CLIENT).map_err(|hr| ("it has no spatial sound", hr))?;
+        let mut formats: *mut c_void = std::ptr::null_mut();
+        let f: extern "system" fn(*mut Host, Out) -> HRESULT = unsafe { Host::method(client.0, 6) };
+        let hr = f(client.0, &mut formats);
+        if hr < 0 {
+            return Err(("it does not list its formats", hr));
+        }
+        let formats = Owned::of(formats).ok_or(("it does not list its formats", E_POINTER))?;
+        let count = listed(formats.0).map_err(|hr| ("it does not count its formats", hr))?;
+        Ok(Spatial { client, formats, count })
     }
-    let formats = Owned::of(formats).ok_or(("it does not list its formats", E_POINTER))?;
-    listed(formats.0).map_err(|hr| ("it does not count its formats", hr))
+}
+
+pub(super) fn spatial_formats(device: *mut Host) -> Result<u32, Refused> {
+    Spatial::of(device).map(|spatial| spatial.count)
+}
+
+const GAME_EFFECTS: u32 = 6;
+
+#[repr(C)]
+struct StreamParams {
+    format: *const u8,
+    objects: u32,
+    dynamic_least: u32,
+    dynamic_most: u32,
+    category: u32,
+    event: *mut c_void,
+    notify: *mut c_void,
+}
+
+const _: () = assert!(size_of::<StreamParams>() == 40);
+
+pub(super) fn opens_stream(device: *mut Host, objects: u32) -> Result<(), Refused> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::CreateEventW;
+    let spatial = Spatial::of(device)?;
+    if spatial.count == 0 {
+        return Err(("it offers no format", 0));
+    }
+    let mut format: *const u8 = std::ptr::null();
+    let first: extern "system" fn(*mut Host, u32, *mut *const u8) -> HRESULT = unsafe { Host::method(spatial.formats.0, 4) };
+    let hr = first(spatial.formats.0, 0, &mut format);
+    if hr < 0 || format.is_null() {
+        return Err(("it does not hand out its format", hr));
+    }
+    let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+    if event.is_null() {
+        return Err(("no event to give it", 0));
+    }
+    let params = StreamParams {
+        format,
+        objects,
+        dynamic_least: 0,
+        dynamic_most: 0,
+        category: GAME_EFFECTS,
+        event,
+        notify: std::ptr::null_mut(),
+    };
+    let blob = [u64::from(VT_BLOB), size_of::<StreamParams>() as u64, (&raw const params) as u64];
+    let mut stream: *mut c_void = std::ptr::null_mut();
+    let open: extern "system" fn(*mut Host, *const u64, *const Guid, Out) -> HRESULT = unsafe { Host::method(spatial.client.0, 10) };
+    let hr = open(spatial.client.0, blob.as_ptr(), &IID_RENDER_STREAM, &mut stream);
+    drop(Owned::of(stream));
+    unsafe { CloseHandle(event) };
+    if hr == S_OK { Ok(()) } else { Err(("its stream does not open", hr)) }
 }
 
 pub(super) struct Mix {
@@ -148,10 +216,31 @@ pub(super) fn windows_create() -> Option<Create> {
     Some(unsafe { std::mem::transmute::<usize, Create>(create) })
 }
 
-fn list_active() -> Option<Owned> {
+pub(super) struct Com(extern "system" fn());
+
+impl Com {
+    pub(super) fn enter() -> Option<Com> {
+        let enter = crate::host::function("combase.dll", "CoInitializeEx")?;
+        let leave = crate::host::function("combase.dll", "CoUninitialize")?;
+        let enter: extern "system" fn(*const c_void, u32) -> HRESULT = unsafe { std::mem::transmute(enter) };
+        (enter(std::ptr::null(), 0) >= 0).then(|| Com(unsafe { std::mem::transmute::<usize, extern "system" fn()>(leave) }))
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
+pub(super) fn enumerator() -> Option<Owned> {
     let mut enumerator: *mut c_void = std::ptr::null_mut();
     let made = windows_create()?(&CLSID_ENUMERATOR, std::ptr::null_mut(), 0x17, &IID_ENUMERATOR, &mut enumerator);
-    let enumerator = Owned::of(enumerator).filter(|_| made >= 0)?;
+    Owned::of(enumerator).filter(|_| made >= 0)
+}
+
+fn list_active() -> Option<Owned> {
+    let enumerator = enumerator()?;
     let mut outputs: *mut c_void = std::ptr::null_mut();
     let f: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(enumerator.0, 3) };
     let hr = f(enumerator.0, RENDER, ACTIVE, &mut outputs);
@@ -255,6 +344,7 @@ mod tests {
     use super::super::audio_endpoint::{STEREO, behind, device, device_id, is_silent};
     use super::super::silent;
     use super::*;
+    use crate::modules::system::xgameruntime::Methods;
 
     fn silent_output() -> Owned {
         Owned::of(silent::device(6)).unwrap()
@@ -285,6 +375,72 @@ mod tests {
         let said = mix(stereo.pointer()).unwrap();
         assert_eq!((said.channels, said.mask), STEREO);
         assert_eq!(spatial_formats(stereo.pointer()), Ok(1));
+    }
+
+    const IN_USE: HRESULT = 0x8889_000A_u32 as i32;
+
+    #[repr(C)]
+    struct Fake(*const *const ());
+
+    unsafe impl Sync for Fake {}
+
+    extern "system" fn uncounted(_: *mut Host) -> u32 {
+        1
+    }
+
+    extern "system" fn no_client(_: *mut Host, _: *const Guid, _: u32, _: *mut c_void, _: Out) -> HRESULT {
+        IN_USE
+    }
+
+    extern "system" fn a_client(_: *mut Host, iid: *const Guid, _: u32, _: *mut c_void, out: Out) -> HRESULT {
+        assert_eq!(unsafe { *iid }, IID_SPATIAL_CLIENT);
+        unsafe { out.write((&raw const CLIENT).cast_mut().cast()) };
+        S_OK
+    }
+
+    extern "system" fn formats(_: *mut Host, out: Out) -> HRESULT {
+        let output = silent_output();
+        let client = activate(output.pointer(), &IID_SPATIAL_CLIENT).unwrap();
+        let formats: extern "system" fn(*mut Host, Out) -> HRESULT = unsafe { Host::method(client.pointer(), 6) };
+        formats(client.pointer(), out)
+    }
+
+    extern "system" fn in_use(_: *mut Host, blob: *const u64, iid: *const Guid, _: Out) -> HRESULT {
+        let (kind, bytes, params) = unsafe { (*blob, *blob.add(1), &*(*blob.add(2) as *const StreamParams)) };
+        assert_eq!((kind, bytes), (65, 40));
+        assert_eq!(unsafe { *iid }, IID_RENDER_STREAM);
+        assert!(!params.format.is_null() && !params.event.is_null() && params.notify.is_null());
+        assert_eq!((params.dynamic_least, params.dynamic_most, params.category), (0, 0, 6));
+        if params.objects == 0x6 { S_OK } else { IN_USE }
+    }
+
+    static CLIENT_METHODS: Methods<11> = Methods([
+        uncounted as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        formats as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        uncounted as *const (),
+        in_use as *const (),
+    ]);
+    static CLIENT: Fake = Fake((&raw const CLIENT_METHODS.0).cast());
+    static WITHOUT_CLIENT: Methods<4> =
+        Methods([uncounted as *const (), uncounted as *const (), uncounted as *const (), no_client as *const ()]);
+    static WITH_CLIENT: Methods<4> =
+        Methods([uncounted as *const (), uncounted as *const (), uncounted as *const (), a_client as *const ()]);
+
+    #[test]
+    fn an_output_is_asked_for_the_stream_that_the_title_asks_for() {
+        let device = |methods: &'static Methods<4>| Fake(methods.0.as_ptr());
+        let opens = |fake: &Fake, objects| opens_stream((&raw const *fake).cast_mut().cast(), objects);
+        assert_eq!(opens_stream(silent_output().pointer(), 0x7E), Ok(()));
+        assert_eq!(opens(&device(&WITHOUT_CLIENT), 0x7E), Err(("it has no spatial sound", IN_USE)));
+        assert_eq!(opens(&device(&WITH_CLIENT), 0x7E), Err(("its stream does not open", IN_USE)));
+        assert_eq!(opens(&device(&WITH_CLIENT), 0x6), Ok(()));
     }
 
     #[test]
