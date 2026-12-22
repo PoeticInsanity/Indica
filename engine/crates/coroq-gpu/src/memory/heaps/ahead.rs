@@ -255,7 +255,11 @@ pub(super) fn demand_begins(kind: Kind) -> Option<Instant> {
         return None;
     }
     note_grown(kind);
-    turns(kind).then(Instant::now)
+    timed(kind, on()).then(Instant::now)
+}
+
+fn timed(kind: Kind, ahead: bool) -> bool {
+    kind == Kind::PcTiles || (ahead && is_ahead(kind))
 }
 
 static PC_AHEAD: AtomicU64 = AtomicU64::new(0);
@@ -647,6 +651,17 @@ mod tests {
         assert!(used < budget / 100 * 90);
         assert!(near(budget, used));
         assert!(!near_of(5, 0, 0), "no figures");
+    }
+
+    #[test]
+    fn the_heaps_of_the_pc_s_tiles_count_among_those_the_game_waited_for() {
+        for ahead in [true, false] {
+            assert!(timed(Kind::PcTiles, ahead));
+            for kind in [Kind::Card, Kind::Upload, Kind::ReadBack, Kind::Shared] {
+                assert_eq!(timed(kind, ahead), ahead);
+            }
+            assert!(!timed(Kind::CardTilesFixed, ahead) && !timed(Kind::CardGeometryTiles, ahead));
+        }
     }
 
     #[test]

@@ -161,6 +161,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   simulated card held up to 1.2 GB more than a true one. They now follow the simulated size.
 - **Diagnostics:** The log gave millions of megabytes waiting for a command list the game left open: a buffer held in many
   places was counted whole each time. It is now counted once, when nothing else holds it.
+- **Diagnostics:** The blocks of the PC's memory made for the geometry that finds no room on the card held the game while
+  the log counted none. They now count among those made with the game waiting, and their number and size are given.
 - **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
   The launcher now says that Windows did not let it read or write a file, and no longer downloads by itself an archive
   that was held or taken away twice; the button still does.

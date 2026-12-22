@@ -562,15 +562,17 @@ fn pc_spare_line() {
     if s.iter().all(|&n| n == 0) && made.refused == 0 {
         return;
     }
-    let (held, empty) = {
+    let (held, empty, (tiles, tiles_bytes, _, tiles_free)) = {
         let pools = pools();
         let heaps = PC_KINDS.iter().flat_map(|&k| pools[k as usize].heaps.iter().flatten());
-        (heaps.clone().count(), heaps.filter(|h| h.empty()).map(|h| h.size).sum::<u64>())
+        let empty = heaps.clone().filter(|h| h.empty()).map(|h| h.size).sum::<u64>();
+        (heaps.count(), empty, pools[Kind::PcTiles as usize].held())
     };
     tracing::info!(
         "PC heaps of placed buffers since the last line: {held} held now ({} MB empty), made ahead {}, made with the \
          game waiting {} ({:.1} ms, longest {:.1} ms), not made ahead for lack of memory {}; made {} in all (within \
-         {} s of a spare let go {}), spares let go {} ({} since the start)",
+         {} s of a spare let go {}), spares let go {} ({} since the start); {tiles} of those held ({} MB, {} MB free) \
+         have the geometry's tiles that found no room on the card",
         empty >> 20,
         made.ahead,
         made.waited,
@@ -582,6 +584,8 @@ fn pc_spare_line() {
         s[SPARE_MADE_AGAIN],
         s[SPARE_GONE],
         PC_SPARE[SPARE_GONE_EVER].load(Ordering::Relaxed),
+        tiles_bytes >> 20,
+        tiles_free >> 20,
     );
 }
 
