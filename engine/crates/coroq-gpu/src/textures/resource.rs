@@ -438,12 +438,18 @@ impl TwinViews {
             _ => TwinCopy::Wanted,
         }
     }
+
+    fn note_view(&self, plane: bool) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let first = !self.colour.load(Relaxed) && !self.plane.load(Relaxed);
+        if plane { &self.plane } else { &self.colour }.store(true, Relaxed);
+        first && self.copies_before.load(Relaxed) >= Self::COPIES_FOR_NO_VIEW
+    }
 }
 
 #[cfg(test)]
 mod twin_view_tests {
     use super::{TwinCopy, TwinViews};
-    use std::sync::atomic::Ordering::Relaxed;
 
     #[test]
     fn a_twin_is_copied_until_enough_copies_went_by_without_a_view() {
@@ -465,10 +471,18 @@ mod twin_view_tests {
                 views.next_copy();
             }
             assert_eq!(views.next_copy(), TwinCopy::ForNoView);
-            if plane { &views.plane } else { &views.colour }.store(true, Relaxed);
+            assert!(views.note_view(plane), "copies were left out before this view");
+            for again in [plane, !plane] {
+                assert!(!views.note_view(again));
+            }
             for _ in 0..2 * TwinViews::COPIES_FOR_NO_VIEW {
                 assert_eq!(views.next_copy(), TwinCopy::Wanted);
             }
+            let views = TwinViews::default();
+            for _ in 1..TwinViews::COPIES_FOR_NO_VIEW {
+                views.next_copy();
+            }
+            assert!(!views.note_view(plane), "every copy was made before this view");
         }
     }
 }
@@ -549,19 +563,21 @@ pub(crate) fn twin_view<'a, V>(
     }
     let (_, twin) = hosted(this, true)?;
     let twin = twin?;
-    let of = |texture: &HostTexture, viewed: &std::sync::atomic::AtomicBool| {
+    let of = |texture: &HostTexture, plane: bool| {
         let view = view(&texture.texture)?;
-        viewed.store(true, std::sync::atomic::Ordering::Relaxed);
+        if twin.views.note_view(plane) {
+            crate::submission::barriers::twin_scope::viewed_late();
+        }
         Some((unsafe { &*std::ptr::from_ref(&texture.texture) }, view))
     };
-    of(&twin.colour, &twin.views.colour).or_else(|| of(twin.plane_or_make()?, &twin.views.plane))
+    of(&twin.colour, false).or_else(|| of(twin.plane_or_make()?, true))
 }
 
 pub(crate) fn make_twin_plane(this: This) {
     if let Some((_, Some(twin))) = (!this.is_null()).then(|| hosted(this, true)).flatten()
         && twin.plane_or_make().is_some()
     {
-        twin.views.plane.store(true, std::sync::atomic::Ordering::Relaxed);
+        twin.views.note_view(true);
     }
 }
 

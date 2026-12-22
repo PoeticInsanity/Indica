@@ -738,7 +738,7 @@ impl DecodedCall {
                     access: r.access,
                 });
             }
-            match actions.copy.filter(|_| twin_scope::copy_is_read(&twin)) {
+            match actions.copy.filter(|_| twin_scope::copy_is_read(&twin, r.resource)) {
                 Some(true) => {
                     self.twins.push((true, at, twin, r.sub));
                     after = twin_read_after(after);

@@ -47,7 +47,7 @@ fn viewed_only() -> bool {
     })
 }
 
-pub(crate) fn copy_is_read(twin: &crate::textures::resource::Twin) -> bool {
+pub(crate) fn copy_is_read(twin: &crate::textures::resource::Twin, resource: usize) -> bool {
     use crate::textures::resource::TwinCopy;
     if !viewed_only() {
         return true;
@@ -57,6 +57,8 @@ pub(crate) fn copy_is_read(twin: &crate::textures::resource::Twin) -> bool {
         TwinCopy::LastForNoView => {
             UNVIEWED[0].fetch_add(1, Relaxed);
             UNVIEWED[1].fetch_add(twin.bytes(), Relaxed);
+            let described = crate::submission::descriptor::registered_uav(resource, |_| true);
+            UNVIEWED[2].fetch_add(u64::from(described), Relaxed);
             true
         }
         TwinCopy::ForNoView => {
@@ -64,6 +66,10 @@ pub(crate) fn copy_is_read(twin: &crate::textures::resource::Twin) -> bool {
             false
         }
     }
+}
+
+pub(crate) fn viewed_late() {
+    UNVIEWED[3].fetch_add(1, Relaxed);
 }
 
 pub(crate) fn touches_twin(layout: u32) -> bool {
@@ -304,7 +310,7 @@ pub(crate) enum Seen {
 }
 
 static COUNT: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
-static UNVIEWED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+static UNVIEWED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 
 pub(crate) fn seen(what: Seen) {
     COUNT[what as usize].fetch_add(1, Relaxed);
@@ -316,13 +322,14 @@ pub(crate) fn second() {
         return;
     }
     let c: [u64; 7] = std::array::from_fn(|i| COUNT[i].load(Relaxed));
-    let [unviewed, unviewed_bytes] = [0, 1].map(|i| UNVIEWED[i].load(Relaxed));
+    let [unviewed, unviewed_bytes, described, late] = UNVIEWED.each_ref().map(|n| n.load(Relaxed));
     tracing::info!(
         "depth twins (COROQ_TWIN_SCOPED={}), since the start: global barriers for title \
          entries on depth textures with a twin {} recorded, {} left out (no layout with unordered \
          access); copies between a depth texture and its twin {} made, {} left out for a \
          discard, {} left out as the list made the pair equal already, {} trimmed to a strip, {} left out as no \
-         shader has a view of the twin ({unviewed} such twins, {} MB)",
+         shader has a view of the twin ({unviewed} such twins, {} MB; the title describes {described} of them, {late} got \
+         a view later)",
         u8::from(on()),
         c[Seen::Global as usize],
         c[Seen::GlobalLeft as usize],
