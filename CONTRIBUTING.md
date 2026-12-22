@@ -130,6 +130,9 @@ cargo test --locked --release -p coroq-base -p coroq-loader -p coroq-engine -p c
 Add `-p <crate>` for every other crate you changed (for example `-p coroq-gpu`). Tests that need game files read their
 paths from environment variables and skip when they are unset.
 
+`coroq-shader` is the exception for now: some of its test files are not in the repository, so its tests do not build. For a
+change to the translator, build the engine and say in the pull request what you compared in the game.
+
 ### Launcher
 
 ```powershell
