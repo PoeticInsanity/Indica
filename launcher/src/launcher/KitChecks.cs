@@ -61,11 +61,11 @@ internal sealed partial class Shell {
                 for (int i = 0; i < 5; i++) { PressKey(shell,Key.Tab); need(shell.TopLayer.Face.IsKeyboardFocusWithin,kind + ": Tab stays inside, not on " + at()); }
                 yes = no = 0;
                 PressKey(shell,Key.Escape);
-                need(yes == 0,kind + ": Escape does nothing else"); ground(kind + ", Escape");
+                need(yes == 0 && no == 1,kind + ": Escape answers as Cancel does"); ground(kind + ", Escape");
                 ask(); shell.Back(Keyboard.FocusedElement as UIElement); Settle();
-                need(yes == 0,kind + ": the controller's B closes it"); ground(kind + ", controller");
+                need(yes == 0 && no == 2,kind + ": the controller's B answers as Cancel does"); ground(kind + ", controller");
                 ask(); PressKey(shell,Key.Enter);
-                need(yes == (danger ? 0 : 1),kind + ": Enter " + (danger ? "keeps" : "accepts")); ground(kind + ", Enter");
+                need(yes == (danger ? 0 : 1) && no == (danger ? 3 : 2),kind + ": Enter " + (danger ? "keeps" : "accepts")); ground(kind + ", Enter");
                 ask();
                 shell.RenderPage(false); Settle();
                 held(kind + ", the page drawn again under it");
