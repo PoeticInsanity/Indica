@@ -144,15 +144,15 @@ internal static class FileRepairChecks {
             Need(Again(p,source).Run().Reason.Message == "repairUnlisted" && server.Seen.Count == 2,"no list: something compared or asked");
             File.WriteAllText(p.At(UpdateManifest.FileList),"{broken");
             Need(Again(p,source).Check().Reason.Message == "repairUnlisted","an unreadable list");
-            var manifest = new UpdateManifest { format = 1, product = ProductNames.Id, channel = "stable", version = version,
-                files = served.Files.Select(f => new UpdateFile { path = f.Key, size = f.Value.Length, sha256 = UpdateFeedChecks.Sha(f.Value) }).ToList() };
-            Files.WriteAtomic(KeptVersion.InstalledPath(p.Store),Files.Json.Serialize(manifest));
+            Action<Place,Dictionary<string,byte[]>> record = (x,files) => Files.WriteAtomic(KeptVersion.InstalledPath(x.Store),Files.Json.Serialize(new UpdateManifest { format = 1, product = ProductNames.Id,
+                channel = "stable", version = version, files = files.Select(f => new UpdateFile { path = f.Key, size = f.Value.Length, sha256 = UpdateFeedChecks.Sha(f.Value) }).ToList() }));
+            record(p,hashed.Files);
             r = Again(p,source).Run();
             Need(r.Phase == RepairPhase.Done && Same(r.Replaced,UpdateManifest.FileList,Setup) && PackageList.In(p.Install) != null,"the list restored from what the update recorded: " + r.Phase + " " + String.Join(",",r.Replaced) + "; " + p.Line);
             Need(Again(p,source).Check().Phase == RepairPhase.Sound,"sound after the list came back");
 
             p = Lay(root,source,false,served);
-            Files.WriteAtomic(KeptVersion.InstalledPath(p.Store),Files.Json.Serialize(manifest)); harm(p); File.WriteAllBytes(p.At(Setup),Text("setup"));
+            record(p,p.Whole); harm(p);
             r = p.Work.Check();
             Need(Same(r.Missing,Shader) && Same(r.Changed,Guide,Library),"the hashes an update recorded: " + String.Join(",",r.Missing.Concat(r.Changed)));
 

@@ -290,6 +290,7 @@ internal sealed class FileRepair {
     List<Fresh> Bring(string zip) {
         Files.NoLinks(Incoming);
         Files.RemoveTree(Incoming);
+        Say(RepairPhase.Checking,0);
         using (var stream = File.OpenRead(zip))
         using (var archive = new ZipArchive(stream,ZipArchiveMode.Read)) {
             var entries = new Dictionary<string,ZipArchiveEntry>(Files.Names);
