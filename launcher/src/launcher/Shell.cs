@@ -1059,6 +1059,7 @@ internal sealed partial class Shell : Window {
     void Launch(GameEntry g,bool playNow = false,BenchRun run = null) {
         Guard(WarnLowDisk);
         if (demo || working) return;
+        LeaveConfigs(run);
         if (bench != null) {
             if (bench.Watch != null) bench.Watch.Stop();
             if (bench.Clocks != null) { bench.Clocks.Dispose(); bench.Clocks = null; }

@@ -149,12 +149,17 @@ internal sealed partial class Shell {
         };
         timer.Start();
     }
-    void EndConfigs(string why) {
+    void EndConfigs(string why,bool show = true) {
         var run = configsRun; configsRun = null;
         if (run == null) return;
         run.Session.Ended = why;
         try { BenchConfigs.Save(run.Session); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
-        ShowRun(run.Game,"settings",run.Session.Folder);
+        if (show) ShowRun(run.Game,"settings",run.Session.Folder);
+    }
+    void LeaveConfigs(BenchRun next) {
+        if (configsRun == null || next != null && next.Configs == configsRun) return;
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Benchmark comparison: ended after configuration " + configsRun.At + ", another game starts");
+        EndConfigs("cancelled",false);
     }
 
     void ApplyConfig(GameEntry g,BenchConfig c,Button button,string label) {

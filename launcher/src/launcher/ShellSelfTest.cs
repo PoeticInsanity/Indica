@@ -411,7 +411,23 @@ internal sealed partial class Shell {
             need(shell.UpscalerOptions(false,false,new[]{2560,1440}).Single(o => o.Label == "DLSS DLAA").Lock == shell.T("upscalerMenuNoDlss"),
                 code + ": without DLSS, DLAA greyed with DLSS's own reason");
         }
-        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only");
+        ConfigsEndChecks(home,need);
+        Console.WriteLine("benchConfigs: the start card in " + Locale.Codes.Length + " languages with DLSS, DLAA greyed above the engine's most only; a game of the player's ends a comparison");
+    }
+    static void ConfigsEndChecks(string home,Action<bool,string> need) {
+        var shell = PerfShell(home,"en");
+        GameEntry played = new GameEntry { title = "Stand-in", shaders = "ready" }, prepared = new GameEntry { title = "Other" };
+        var s = new BenchConfigs.Session { Folder = Directory.CreateDirectory(Path.Combine(Benchmark.Runs(home),"20261221-100000")).FullName, Zones = new[]{ 1 }, Started = DateTime.UtcNow, Begun = 1 };
+        s.Configs.Add(new BenchConfig { Current = true }); s.Configs.Add(new BenchConfig { Mode = "performance" });
+        var under = shell.configsRun = new ConfigsRun { Session = s, Game = played, At = 1 };
+        Action<BenchRun> launch = run => { shell.warmGame = prepared; shell.launchAfterWarm = null; shell.launchAfterWarmRun = null; shell.Launch(played,false,run); };
+        LaunchProbe = c => {};
+        try {
+            launch(new BenchRun { Configs = under });
+            need(shell.configsRun == under && s.Ended == null,"a comparison's own next game leaves it under way");
+            launch(null);
+            need(shell.configsRun == null && BenchConfigs.Read(s.Folder).Ended == "cancelled" && shell.perfAt.View == "runs","a game of the player's between two of them ends it, the page left as it is");
+        } finally { LaunchProbe = null; }
     }
     internal static void AutoPrepareChecks(string root,string home) {
         UiContext();
