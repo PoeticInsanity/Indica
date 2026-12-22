@@ -4,11 +4,7 @@
 use super::*;
 
 pub(crate) fn available_physical_ram() -> Option<u64> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-    let ok = unsafe { GlobalMemoryStatusEx(&mut m) } != 0;
-    ok.then_some(m.ullAvailPhys)
+    crate::platform::ram::free_bytes()
 }
 
 pub(crate) fn ram_idle_ms(avail_phys: Option<u64>) -> u64 {
@@ -23,7 +19,7 @@ fn memory_saver() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         let asked = std::env::var("COROQ_MEMORY_SAVER").ok();
-        let total = total_physical_ram();
+        let total = crate::platform::ram::total_bytes().unwrap_or(0);
         let on = saver_for(asked.as_deref(), total);
         tracing::info!(
             on,
@@ -42,13 +38,6 @@ fn saver_for(asked: Option<&str>, total: u64) -> bool {
         Some("0" | "off" | "false" | "no") => false,
         _ => total != 0 && total <= SAVER_RAM_MOST,
     }
-}
-
-fn total_physical_ram() -> u64 {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-    if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 { m.ullTotalPhys } else { 0 }
 }
 
 fn ram_idle_ms_for(avail_phys: Option<u64>, saver: bool) -> u64 {

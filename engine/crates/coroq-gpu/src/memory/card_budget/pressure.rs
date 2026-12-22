@@ -275,8 +275,8 @@ fn memory() -> Option<steps::Memory> {
     Some(steps::Memory {
         total: m.ullTotalPageFile.saturating_sub(m.ullAvailPageFile),
         limit: m.ullTotalPageFile,
-        ram: m.ullTotalPhys,
-        avail: m.ullAvailPhys,
+        ram: crate::platform::ram::seen_total(m.ullTotalPhys),
+        avail: crate::platform::ram::seen_free(m.ullAvailPhys),
     })
 }
 

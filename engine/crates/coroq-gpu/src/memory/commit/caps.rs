@@ -109,7 +109,7 @@ fn measure() -> (Room, u64, u64) {
             m.ullTotalPageFile >> 20,
             m.ullAvailPageFile >> 20,
         ],
-        emulated_mb(),
+        crate::platform::ram::emulated(),
         job,
         private,
     );
@@ -147,18 +147,6 @@ fn job() -> room::Job {
             info.JobMemoryLimit,
         ),
     }
-}
-
-fn emulated_mb() -> Option<u64> {
-    static N: OnceLock<Option<u64>> = OnceLock::new();
-    *N.get_or_init(|| {
-        std::env::var("COROQ_RAM_EMULATE_MB")
-            .ok()?
-            .trim()
-            .parse::<u64>()
-            .ok()
-            .filter(|&n| n > 0)
-    })
 }
 
 fn job_words(r: &Room) -> String {

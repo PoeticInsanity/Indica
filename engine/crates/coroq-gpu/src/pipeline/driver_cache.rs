@@ -1234,10 +1234,7 @@ fn on_wine() -> bool {
 }
 
 fn avail_memory_headroom() -> Option<(u64, u64)> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPageFile, m.ullAvailPhys))
+    crate::platform::ram::headroom()
 }
 
 fn drawn_preload_floor() -> Option<u64> {

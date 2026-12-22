@@ -207,13 +207,7 @@ extern "system" fn set_staging_buffer_size(_: FactoryPtr, size: u32) -> HRESULT 
 
 fn physical_gib() -> Option<u64> {
     static GIB: OnceLock<Option<u64>> = OnceLock::new();
-    *GIB.get_or_init(|| {
-        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-        status.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-        let known = unsafe { GlobalMemoryStatusEx(&mut status) } != 0;
-        known.then_some(status.ullTotalPhys >> 30)
-    })
+    *GIB.get_or_init(|| crate::platform::ram::total_bytes().map(|bytes| bytes >> 30))
 }
 
 fn staging_floor(ram_gib: Option<u64>) -> u64 {

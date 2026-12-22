@@ -67,6 +67,20 @@ fn commit_nearly_full_does_not_use_up_the_ram() {
 }
 
 #[test]
+fn an_emulated_pc_of_16_gb_is_a_healthy_one_in_the_world() {
+    use super::room::{Job, Judge, room_of};
+    use crate::platform::ram::Emulated;
+    let seen = |least_free_mb| {
+        let pc = Emulated { total_mb: 16_384, others_mb: 3_584, least_free_mb };
+        room_of([62_884, 20_000, 90_532, 26_000], Some(pc), Job::default(), 15_000)
+    };
+    let room = seen(984);
+    assert_eq!((room.total_mb, room.available_mb, room.margin_mb), (16_384, 984, 26_000));
+    assert!(room.small(true) && !room.pressed_by(Judge::Commit) && !room.ram_used_up(Judge::Commit));
+    assert!(seen(0).pressed_by(Judge::Commit) && seen(0).ram_used_up(Judge::Commit));
+}
+
+#[test]
 fn only_the_word_physical_brings_the_free_ram_rule_back() {
     use super::room::Judge;
     assert_eq!(Judge::of(Some(" physical ")), Judge::Physical);

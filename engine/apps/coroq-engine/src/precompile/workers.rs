@@ -63,10 +63,7 @@ fn shaped(procs: Option<usize>, default: Split, asked: usize) -> Option<Split> {
 }
 
 fn total_ram_gib() -> Option<u64> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut mem: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    (unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 && mem.ullTotalPhys > 0).then_some(mem.ullTotalPhys >> 30)
+    coroq_hle::platform::ram::total_bytes().filter(|&bytes| bytes > 0).map(|bytes| bytes >> 30)
 }
 
 pub(super) fn split(asked: usize) -> Option<Split> {

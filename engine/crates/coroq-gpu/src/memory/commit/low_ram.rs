@@ -112,16 +112,9 @@ fn say_pressed(room: &Room) {
     );
 }
 
-fn headroom() -> Option<(u64, u64)> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some((m.ullAvailPageFile, m.ullAvailPhys))
-}
-
 pub(crate) fn second() {
     say_pressed(&super::room());
-    if step(judge(), &LOW_RAM, headroom()) {
+    if step(judge(), &LOW_RAM, crate::platform::ram::headroom()) {
         crate::textures::mips::drop_some_read_buffers();
         notify(&ON_LOW_RAM);
     }

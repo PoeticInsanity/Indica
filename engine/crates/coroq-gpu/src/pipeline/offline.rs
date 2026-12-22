@@ -525,12 +525,7 @@ fn private_mb() -> u64 {
 }
 
 fn emulated_others_mb() -> u64 {
-    static N: OnceLock<u64> = OnceLock::new();
-    *N.get_or_init(|| others_of(std::env::var("COROQ_RAM_EMULATE_OTHERS_MB").ok().as_deref()))
-}
-
-fn others_of(value: Option<&str>) -> u64 {
-    value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(super::make::EMULATED_OTHERS_MB)
+    crate::platform::ram::emulated().map_or(0, |pc| pc.others_mb)
 }
 
 fn seen_free(real: u64, emulated: Option<u64>, others: u64, private_mb: u64) -> u64 {

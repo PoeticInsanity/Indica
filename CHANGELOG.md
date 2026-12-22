@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_CARD_AS=<card>`, for tests only: the graphics card, or Windows' software one, answers
   Direct3D 12 as one of 24 others would, from `gtx1060` to `140v`, and refuses what that card would refuse. The log says
   at the start that the card is simulated. The speed, the driver and the makers' libraries stay those of the real card.
+- **Diagnostics:** `COROQ_RAM_EMULATE_MB=<MB>`, for tests only, counts everywhere: the readers of the game's files,
+  the decompression cache, the spare memory and the preparation of the shaders follow it too, where only the memory
+  limits and the compilers did. The memory seen free no longer falls to nothing once in the city: a PC of 16 GB that
+  runs well keeps about 1 GB there (`COROQ_RAM_EMULATE_FREE_MB`). The log says at the start that the memory is simulated.
 - **Diagnostics:** `COROQ_CPU_AS=<processor>`, for tests only: the engine counts its threads as on a smaller processor,
   told by its cores and its threads (`4c8t`, `8c8t`, or `6p8e2l22t` for fast, efficient and low-power cores), and runs on
   that many of this PC's processors alone. The log says at the start that the processor is simulated. The clock, the

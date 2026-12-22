@@ -1,6 +1,8 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::platform::ram::Emulated;
+
 pub(crate) const SMALL_PC_MB: u64 = 16 * 1024 + 512;
 pub(crate) const SMALL_MARGIN_MB: u64 = 4096;
 pub(crate) const SMALL_JOB_MB: u64 = 24 * 1024;
@@ -10,7 +12,6 @@ pub(crate) const PRESSED_PERCENT: u64 = 90;
 pub(crate) const THRESHOLD_LEAST_MB: u64 = 1536;
 pub(crate) const THRESHOLD_HYSTERESIS_MB: u64 = 512;
 pub(crate) const MB_PER_WORKER: u64 = 512;
-pub(crate) const EMULATED_OTHERS_MB: u64 = 3584;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Job {
@@ -156,18 +157,12 @@ impl Room {
 
 pub(crate) fn room_of(
     [total, available, limit, margin]: [u64; 4],
-    emulated: Option<u64>,
+    emulated: Option<Emulated>,
     job: Job,
     private_mb: u64,
 ) -> Room {
     let (total, available) = match emulated {
-        Some(e) => (
-            e,
-            available.min(
-                e.saturating_sub(EMULATED_OTHERS_MB)
-                    .saturating_sub(private_mb),
-            ),
-        ),
+        Some(pc) => (pc.total_mb, pc.free_mb(available, private_mb)),
         None => (total, available),
     };
     let mut tightest = (margin, limit.saturating_sub(margin), limit);

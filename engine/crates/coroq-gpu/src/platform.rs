@@ -11,6 +11,7 @@ use windows::core::Interface;
 pub(crate) mod compat;
 pub(crate) mod priority_slot;
 pub mod processors;
+pub mod ram;
 pub mod thread_policy;
 
 pub(crate) fn sha256(bytes: &[u8]) -> Option<String> {

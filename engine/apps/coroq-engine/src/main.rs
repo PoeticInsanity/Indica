@@ -522,6 +522,7 @@ fn main() -> ExitCode {
         return ExitCode::from(1);
     }
     cpu_as::report();
+    coroq_hle::platform::ram::report();
     coroq_telemetry::thread_name("coroq-main");
     coroq_telemetry::wait_for_profiler();
     let (code, fix) = cli.command.text_code();

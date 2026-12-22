@@ -2649,26 +2649,14 @@ fn kept_free(total_mb: u64) -> u64 {
     if total_mb > 0 && total_mb <= SMALL_PC_MB { MB_KEPT_FREE_SMALL } else { MB_KEPT_FREE }
 }
 
-pub(super) fn emulated_mb() -> Option<u64> {
-    static N: OnceLock<Option<u64>> = OnceLock::new();
-    *N.get_or_init(|| {
-        let n = std::env::var("COROQ_RAM_EMULATE_MB").ok()?.trim().parse::<u64>().ok()?;
-        (n > 0).then_some(n)
-    })
-}
-
-pub(super) const EMULATED_OTHERS_MB: u64 = 3584;
-
-fn seen_available(real: Option<u64>, emulated: Option<u64>, working_set_mb: u64) -> Option<u64> {
-    let Some(total) = emulated else { return real };
-    let seen = total.saturating_sub(EMULATED_OTHERS_MB).saturating_sub(working_set_mb);
-    Some(real.map_or(seen, |real| real.min(seen)))
-}
+pub(super) use crate::platform::ram::emulated_mb;
 
 fn workers_available_mb() -> Option<u64> {
-    let emulated = emulated_mb();
-    let working_set = if emulated.is_some() { working_set_mb() } else { 0 };
-    seen_available(available_mb(), emulated, working_set)
+    let real = available_mb();
+    match crate::platform::ram::emulated() {
+        Some(pc) => Some(pc.free_mb(real.unwrap_or(u64::MAX >> 20), working_set_mb())),
+        None => real,
+    }
 }
 
 fn workers_kept_mb() -> u64 {
