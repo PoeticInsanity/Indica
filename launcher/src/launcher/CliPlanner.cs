@@ -137,7 +137,7 @@ internal static class AgentGate {
         if (holder != null && (string)holder.Get("kind") == "window" && (state == "playing" || state == "benchmark"))
             return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"window_busy","the launcher's window is busy with a game: it does not step aside"));
         if (holder != null && state == "preparing")
-            return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"prep_running","a preparation is under way: wait for it with \"status <game> --wait-prep\""));
+            return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"prep_running","shaders are being prepared: wait for them with \"status <game> --wait-prep\""));
         if (holder != null && (string)holder.Get("kind") == "cli") return Audit(r,home,args,null,Cli.Fail(Cli.Busy,"engine_running","another command holds the launcher"));
         var g = CliInfo.Game(prefs,r.Game);
         if (g == null && r.Resume == null) return Audit(r,home,args,null,Cli.Fail(Cli.NoGame,"not_found","no such game in the library: " + r.Game + " (see \"list\")","missing.game"));
@@ -151,7 +151,7 @@ internal static class AgentGate {
         } else if (r.Command == "bench") {
             if (r.Resume != null) { var resumed = Resumed(r,home,prefs); if (resumed == null) return Audit(r,home,args,null,Cli.Fail(Cli.NoGame,"not_found","no matrix to resume: " + r.Resume,"missing.run")); g = resumed; }
             if (Shell.PrepIncomplete(g,null,r.PrepEssential || Shell.AllowEssential))
-                return Audit(r,home,args,null,Cli.Fail(Cli.Refused,"prep_incomplete","the game's preparation is not complete: prepare it first (warmup, or status --wait-prep), or --prep-essential to measure it on its Essential"));
+                return Audit(r,home,args,null,Cli.Fail(Cli.Refused,"prep_incomplete","the game's shaders are not all prepared: prepare them first (warmup, or status --wait-prep), or --prep-essential to measure it on its Essential"));
             int code; string reason, error;
             var plan = Preplan(r,home,prefs,g,true,out code,out reason,out error);
             if (code != Cli.Ok) return Audit(r,home,args,null,Cli.Fail(code,reason,error));
@@ -269,7 +269,7 @@ internal static class AgentGate {
             string said = null;
             try { said = (Confined.ReadText(home,answer,256) ?? "").Trim(); } catch (Exception e) { if (!(e is InvalidDataException || Diagnostics.Unavailable(e))) throw; }
             if (session == null && (said == "window_busy" || said == "prep_running")) {
-                code = Cli.Fail(Cli.Busy,said,said == "window_busy" ? "the launcher's window is busy with a game: it does not step aside" : "a preparation is under way: wait for it with \"status <game> --wait-prep\"");
+                code = Cli.Fail(Cli.Busy,said,said == "window_busy" ? "the launcher's window is busy with a game: it does not step aside" : "shaders are being prepared: wait for them with \"status <game> --wait-prep\"");
                 break;
             }
         }

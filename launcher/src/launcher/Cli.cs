@@ -347,7 +347,7 @@ internal static partial class Cli {
         if (r.From != null && r.Command != "profile") return "--from: profile save only";
         if ((r.Command == "list" || r.Command == "config" || r.Command == "schema" || r.Command == "stop") && r.Console != null) return r.Command + " takes no console";
         if (r.Command == "settings" && r.Console != null) return "settings takes no console";
-        if (levelSaid && r.Command != "prepare") return r.Command + " takes no level (warmup is the complete preparation)";
+        if (levelSaid && r.Command != "prepare") return r.Command + " takes no level (warmup prepares every shader)";
         if (r.Profile != null && r.Command != "launch" && r.Command != "bench" && !(r.Command == "settings" && r.Sub == "apply")) return "--profile: launch, bench and settings apply only";
         if (r.Agent && r.Profile != null && (r.Profile.IndexOfAny(new[]{'\\','/',':'}) >= 0 || r.Profile.EndsWith(".json",StringComparison.OrdinalIgnoreCase))) return "--profile: an agent gives a profile's name, never a file";
         if (r.Zones != null && r.Command != "bench") return "--zones: bench only";
@@ -400,7 +400,7 @@ internal static partial class Cli {
             "  coroq-cli prepare <jeu> [--level essential|complete] [--console series-x|series-s] [--json]",
             "      Prépare les shaders du jeu. essential : ce qu'il faut pour jouer sans saccades ; complete : tous.",
             "  coroq-cli warmup <jeu> [--console …] [--json]",
-            "      La Préparation complète, comme le lanceur : la passe cachée d'abord sur une installation neuve.",
+            "      Prépare tous les shaders du jeu, comme le lanceur : la passe cachée d'abord sur une installation neuve.",
             "  coroq-cli launch <jeu> [--profile <préréglage>] [--console …] [--json]",
             "      Lance le jeu et attend sa fin.",
             "  coroq-cli bench <jeu> [--zones 1,2|all] [--warm] [--prep-essential] [--profile <préréglage>] [--console …] [--json]",
@@ -419,7 +419,7 @@ internal static partial class Cli {
             "  coroq-cli config [--json]",
             "      Ce PC : cartes, processeur, mémoire, Windows, écrans, alimentation ; ce que le moteur a vu de chaque jeu.",
             "  coroq-cli status [<jeu>] [--wait-prep [--timeout s]] [--json]",
-            "      Ce qui tourne (moteur, fenêtre, tâche d'agent) et l'état des shaders ; --wait-prep attend la Préparation.",
+            "      Ce qui tourne (moteur, fenêtre, tâche d'agent) et l'état des shaders ; --wait-prep attend la fin de leur préparation.",
             CliChangelog.Help("fr") + "  coroq-cli schema [--json]",
             "      Les clés de chaque ligne JSON, les codes de retour et d'erreur et les reason_id.",
             "  coroq-cli profile list | show <nom> | save <nom> (--from - | --set k=v…) | delete <nom>",
@@ -466,7 +466,7 @@ internal static partial class Cli {
             "  --profile : un préréglage enregistré dans le lanceur (son nom), un profil d'agent, ou un fichier de préréglage ;",
             "      appliqué à une copie des réglages du jeu, jamais aux siens (sauf settings apply).",
             "  --prep-essential : un jeu dont l'Essentiel est prêt est mesuré avant la fin de son Complet (de même avec",
-            "      COROQ_BENCH_ALLOW_ESSENTIAL=1) ; le passage est marqué préparation incomplète.",
+            "      COROQ_BENCH_ALLOW_ESSENTIAL=1) ; le passage est marqué shaders incomplets.",
             "  --json : un objet JSON par ligne (la progression, puis le résultat) ; sinon du texte.",
             "  --format json|table|csv : json comme --json ; table et csv pour les listes. --quiet : sans la progression.",
             "  --lang en|fr : la langue de cette aide.",
@@ -485,7 +485,7 @@ internal static partial class Cli {
             "  coroq-cli prepare <game> [--level essential|complete] [--console series-x|series-s] [--json]",
             "      Prepares the game's shaders. essential: what it needs to run smoothly; complete: all of them.",
             "  coroq-cli warmup <game> [--console ...] [--json]",
-            "      The complete preparation, as the launcher does it: the hidden pass first on a new installation.",
+            "      Prepares every shader of the game, as the launcher does: the hidden pass first on a new installation.",
             "  coroq-cli launch <game> [--profile <preset>] [--console ...] [--json]",
             "      Starts the game and waits for its end.",
             "  coroq-cli bench <game> [--zones 1,2|all] [--warm] [--prep-essential] [--profile <preset>] [--console ...] [--json]",
@@ -504,7 +504,7 @@ internal static partial class Cli {
             "  coroq-cli config [--json]",
             "      This PC: cards, processor, memory, Windows, displays, power; what the engine saw of each game.",
             "  coroq-cli status [<game>] [--wait-prep [--timeout s]] [--json]",
-            "      What runs (an engine, the window, an agent's job) and the shaders' state; --wait-prep waits for the preparation.",
+            "      What runs (an engine, the window, an agent's job) and the shaders' state; --wait-prep waits while they are being prepared.",
             CliChangelog.Help(lang) + "  coroq-cli schema [--json]",
             "      The keys of each JSON line, the exit and error codes and the reason_id values.",
             "  coroq-cli profile list | show <name> | save <name> (--from - | --set k=v...) | delete <name>",
@@ -551,7 +551,7 @@ internal static partial class Cli {
             "  --profile: a preset saved in the launcher (its name), an agent's profile, or an exported preset file;",
             "      applied to a copy of the game's settings, never to its own (but by settings apply).",
             "  --prep-essential: a game whose Essential is ready is measured before its Complete ends (likewise with",
-            "      COROQ_BENCH_ALLOW_ESSENTIAL=1); the run is marked as an incomplete preparation.",
+            "      COROQ_BENCH_ALLOW_ESSENTIAL=1); the run is marked as having incomplete shaders.",
             "  --json: one JSON object a line (progress, then the result); otherwise text.",
             "  --format json|table|csv: json as --json; table and csv for lists. --quiet: no progress lines.",
             "  --lang en|fr: the language of this help.",

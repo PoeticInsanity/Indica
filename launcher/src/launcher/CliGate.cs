@@ -127,7 +127,7 @@ internal static class CliGate {
         switch (family) {
             case "read": return "reading Coroq's data";
             case "settings": return "changing settings";
-            case "prep": return "shader preparation";
+            case "prep": return "preparing shaders";
             case "bench": return "benchmarks";
             case "game": return "starting and stopping the game";
             case "saves": return "saves";

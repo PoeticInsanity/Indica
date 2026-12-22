@@ -183,7 +183,7 @@ internal static class CliInfo {
         var job = s["job"] as Dictionary<string,object>;
         if (job != null) text.Add("agent job: " + job["job_id"] + " " + job["state"] + (job["step"] != null ? " step " + job["step"] + "/" + job["steps"] : ""));
         foreach (Dictionary<string,object> g in (List<object>)s["games"])
-            text.Add(g["number"] + "  " + g["title"] + "  shaders " + g["shaders"] + " (" + g["prepared"] + "/" + g["pipelines"] + ")" + ((bool)g["prep_incomplete"] ? ", preparation incomplete" : "")
+            text.Add(g["number"] + "  " + g["title"] + "  shaders " + g["shaders"] + " (" + g["prepared"] + "/" + g["pipelines"] + ")" + ((bool)g["prep_incomplete"] ? ", Complete not finished" : "")
                 + (g["first_screens"] as bool? == false ? ", welcome screens not passed" : ""));
         Cli.Say("status",s,String.Join(Environment.NewLine,text));
         if (result) Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","status"} },null);
@@ -203,9 +203,9 @@ internal static class CliInfo {
             var mine = ((List<object>)s["games"]).Cast<Dictionary<string,object>>().FirstOrDefault();
             string shaders = mine != null ? mine["shaders"] as string : null;
             if (shaders != "building") { Status(r,home,prefs,false); Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","status"}, {"waited_s",waited / 1000}, {"shaders",shaders} },
-                "Preparation not under way: shaders " + shaders + " (waited " + waited / 1000 + " s)"); return Cli.Ok; }
-            if (shaders != last) { last = shaders; Cli.Say("progress",new Dictionary<string,object> { {"stage","wait_prep"}, {"game",g.Title}, {"waited_s",waited / 1000} },"waiting for the preparation of " + g.Title); }
-            if (waited >= r.Timeout * 1000L) return Cli.Fail(Cli.Interrupted,null,"the preparation of " + g.Title + " is still under way after " + r.Timeout + " s (timeout)");
+                "Shaders: " + shaders + " (waited " + waited / 1000 + " s)"); return Cli.Ok; }
+            if (shaders != last) { last = shaders; Cli.Say("progress",new Dictionary<string,object> { {"stage","wait_prep"}, {"game",g.Title}, {"waited_s",waited / 1000} },"waiting for the shaders of " + g.Title); }
+            if (waited >= r.Timeout * 1000L) return Cli.Fail(Cli.Interrupted,null,"the shaders of " + g.Title + " are still being prepared after " + r.Timeout + " s (timeout)");
             waited += WaitStep();
         }
     }

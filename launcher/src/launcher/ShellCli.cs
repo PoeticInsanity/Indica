@@ -104,7 +104,7 @@ internal sealed partial class Shell {
     }
     int CliRefuse(GameEntry g,string said) {
         if (g == null) return Cli.Fail(Cli.NoGame,null,"no such game in the library: " + said + " (see \"list\")","missing.game");
-        return Cli.Fail(Cli.Busy,null,"busy: an engine runs (a game, a preparation, a benchmark or another tool): never two on the card","busy.engine-running");
+        return Cli.Fail(Cli.Busy,null,"busy: an engine runs (a game, its shaders, a benchmark or another tool): never two on the card","busy.engine-running");
     }
     void CliCommitWarning() {
         var commit = CommitRow();

@@ -107,8 +107,7 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Run the complete Shader Preparation of a game, as the launcher does (coroq-cli warmup \
-        --help).")]
+    #[command(about = "Prepare every shader of a game, as the launcher does (coroq-cli warmup --help).")]
     #[command(disable_help_flag = true)]
     Warmup {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -134,8 +133,8 @@ enum Action {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    #[command(about = "Say what runs now and the shaders' state; --wait-prep waits for a preparation \
-        (coroq-cli status --help).")]
+    #[command(about = "Say what runs now and the shaders' state; --wait-prep waits while they are being \
+        prepared (coroq-cli status --help).")]
     #[command(disable_help_flag = true)]
     Status {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
