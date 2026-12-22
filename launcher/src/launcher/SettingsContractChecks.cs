@@ -394,10 +394,17 @@ internal static class SettingsContractChecks {
         var others = Words(c.Get("meta")).Concat(Words(c.Get("unused"))).Concat(Words(c.Get("retired"))).ToList();
         Need(others.Count >= 10 && !others.Any(contractKeys.Contains),S,"meta, unused and retired keys apart");
         var rest = new Dictionary<string,object> { {"format",GraphicsSettings.Format}, {"version",1} };
-        foreach (string key in others) if (!rest.ContainsKey(key)) rest[key] = key == "recommended" ? (object)new Dictionary<string,object>() : "kept";
+        var gone = new Dictionary<string,object>();
+        foreach (string key in others) {
+            if (key.StartsWith(MenuMap.TitlePrefix,StringComparison.Ordinal)) gone[key.Substring(MenuMap.TitlePrefix.Length)] = "kept";
+            else if (!rest.ContainsKey(key)) rest[key] = key == "recommended" ? (object)new Dictionary<string,object>() : "kept";
+        }
+        rest["title_settings"] = gone;
         File.WriteAllText(path,Files.Json.Serialize(rest));
         var kept = GraphicsSettings.LoadFile(path);
         Need(kept.Exists && kept.Refused.Count == 0,S,"meta, unused and retired keys refused: " + String.Join(",",kept.Refused));
+        Need(gone.Count > 0 && !gone.Keys.Any(k => GameMenu.Settings.Any(s => s.Key == k)),S,"a retired setting of the game has no row left");
+        Need(Presets.Refused(new Dictionary<string,object> { {"title_settings",new Dictionary<string,object>(gone) { {"taa","1"} }} }) == null,S,"a preset that holds a retired key is taken");
 
         Need(Locale.Codes.Length == Locale.Names.Length,S,"language names");
         int labels = 0;

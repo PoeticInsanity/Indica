@@ -703,8 +703,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "时段效果质量",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "纹理层级偏移",
-  "title.manual_mip_bias.about": "默认使用游戏自身的偏移。可试 -0,5 或 -1 让超分辨率后的纹理更清晰；更低可能闪烁。大于 0 更模糊。",
   "choice.low": "低",
   "choice.medium": "中",
   "choice.high": "高",

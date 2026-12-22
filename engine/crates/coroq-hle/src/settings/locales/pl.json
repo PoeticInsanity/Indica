@@ -732,8 +732,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "Jakość pór dnia",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "Przesunięcie poziomu tekstur",
-  "title.manual_mip_bias.about": "Domyślne: wartość gry. -0,5 lub -1 wyostrza skalowane tekstury; mocniejsze wartości mogą migotać. Powyżej 0 rozmywa.",
   "choice.low": "Niska",
   "choice.medium": "Średnia",
   "choice.high": "Wysoka",

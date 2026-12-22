@@ -732,8 +732,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "Qualità del ciclo giorno-notte",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "Bias di livello delle texture",
-  "title.manual_mip_bias.about": "Predefinito: quello del gioco. Prova -0,5 o -1 per rendere più nitide le texture scalate; valori più forti possono sfarfallare. Sopra 0: più sfocato.",
   "choice.low": "Bassa",
   "choice.medium": "Media",
   "choice.high": "Alta",

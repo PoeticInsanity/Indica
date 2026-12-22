@@ -238,7 +238,6 @@ Ce volet porte la mention **Pour l'assistance** : n'y touchez que si l'assistanc
 | **Plafond VRAM** | Le jeu voit une carte de cette taille. Son budget peut être encore plus bas. | Auto, ou de 4 Go à la taille de votre carte | Auto | prochain lancement |
 | **Mémoire partagée des surfaces** | Économise de la mémoire vidéo en la faisant partager entre surfaces de rendu ; peut laisser des [points orange la nuit](troubleshooting.fr.md#des-points-orange-la-nuit). Inutile avec 16 Go ou plus. | Désactivé, Activé, Auto | Auto | prochain lancement |
 | **Budget de textures** | Adaptatif : réduit seulement quand une carte de moins de 10 Go manque de mémoire. Auto : réduit dès le départ sur ces cartes. Réduit : un tiers de la mémoire vidéo sur toutes les cartes, textures moins détaillées. | Adaptatif, Réduit, Auto | Adaptatif | prochain lancement |
-| **Biais de niveau des textures** | Sous 0 : plus net. Essayez -0,5 ou -1 avec la mise à l'échelle ; plus bas, les textures peuvent scintiller. Au-dessus de 0 : plus flou. | -2 ; -1 ; -0,5 ; 0 ; 0,5 ; 1 | celui du jeu | tout de suite |
 
 Si la carte se remplit, commencez par **Détail des textures** : voir [La carte graphique se remplit](troubleshooting.fr.md#la-carte-graphique-se-remplit).
 

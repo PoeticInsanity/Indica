@@ -238,7 +238,6 @@ This fold is tagged **For support**: leave it alone unless support asks.
 | **VRAM limit** | The game sees a card of this size. Its budget can be lower still. | Auto, or 4 GB up to the size of your card | Auto | next launch |
 | **Shared surface memory** | Saves video memory by letting render surfaces share it; can leave [orange dots at night](troubleshooting.md#orange-dots-at-night). Not needed with 16 GB or more. | Off, On, Auto | Auto | next launch |
 | **Texture budget** | Adaptive: lowered only while a card under 10 GB runs short of memory. Auto: lowered from the start on those cards. Reduced: a third of video memory on every card, with less detailed textures. | Adaptive, Reduced, Auto | Adaptive | next launch |
-| **Texture level bias** | Below 0: sharper. Try -0.5 or -1 with upscaling; lower may shimmer. Above 0: blurrier. | -2, -1, -0.5, 0, 0.5, 1 | the game's | at once |
 
 If the card fills up, start with **Texture detail**: see [The graphics card fills up](troubleshooting.md#the-graphics-card-fills-up).
 

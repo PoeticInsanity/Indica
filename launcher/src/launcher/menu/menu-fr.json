@@ -703,8 +703,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "Qualité du cycle jour-nuit",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "Biais de niveau des textures",
-  "title.manual_mip_bias.about": "Par défaut, le biais du jeu. Essayez -0,5 ou -1 pour affiner les textures mises à l’échelle ; au-delà, elles peuvent scintiller. Au-dessus de 0 : plus flou.",
   "choice.low": "Faible",
   "choice.medium": "Moyenne",
   "choice.high": "Élevée",

@@ -732,8 +732,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "Time-of-day quality",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "Texture level bias",
-  "title.manual_mip_bias.about": "Default keeps the game’s bias. Try -0.5 or -1 to sharpen upscaled textures; stronger values may shimmer. Above 0: blurrier.",
   "choice.low": "Low",
   "choice.medium": "Medium",
   "choice.high": "High",

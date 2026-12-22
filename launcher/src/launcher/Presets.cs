@@ -86,10 +86,12 @@ internal static class Presets {
         if (settings == null || settings.Count == 0) return new KeyValuePair<string,string>("presetBadEmpty","");
         foreach (var pair in settings) {
             Func<object,bool> ok;
+            if (MenuMap.Retired.Contains(pair.Key)) continue;
             if (pair.Key == "title_settings") {
                 var picks = pair.Value as Dictionary<string,object>;
                 if (picks == null || picks.Count > 128) return new KeyValuePair<string,string>("presetBadValue",pair.Key);
                 foreach (var pick in picks) {
+                    if (MenuMap.Retired.Contains(MenuMap.TitlePrefix + pick.Key)) continue;
                     var s = GameMenu.Settings.FirstOrDefault(x => x.Key == pick.Key);
                     if (s == null) return new KeyValuePair<string,string>("presetBadKey","title_settings." + pick.Key);
                     string said = Choice(pick.Value);

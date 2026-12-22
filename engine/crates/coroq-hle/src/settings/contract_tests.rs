@@ -303,3 +303,14 @@ fn the_texture_sharpness_reads_the_cases_of_the_contract() {
     }
     assert!(read >= 4, "{read} cases");
 }
+
+#[test]
+fn the_settings_that_are_gone_are_those_of_the_contract() {
+    use super::graphics_live::{Key, RETIRED, key};
+    let contract = contract();
+    assert_eq!(words(&contract["retired"]), RETIRED);
+    for path in RETIRED {
+        assert_eq!(key(path), Key::Meta, "{path}");
+        assert!(game(path.trim_start_matches("title_settings.")).is_none(), "{path} still has a row");
+    }
+}

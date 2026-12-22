@@ -46,6 +46,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
 
+### Removed
+
+- **Picture:** The row Texture level bias, which changed nothing in the game. A settings file or a preset that still holds
+  it is read without a warning.
+
 ### Fixed
 
 - **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops

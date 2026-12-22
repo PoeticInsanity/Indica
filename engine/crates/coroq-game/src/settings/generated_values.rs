@@ -1391,20 +1391,6 @@ pub const PLAYER_OPTIONS: &[PlayerOption] = &[
         env: None,
     },
     PlayerOption {
-        key: "manual_mip_bias",
-        page: OptionPage::Untested,
-        label: "Texture level bias",
-        about: "Texture level bias added by hand (below 0 sharper, above 0 blurrier).",
-        target: Target::Field { at: 0x620, kind: Kind::F32 },
-        choices: &[
-            OptionValue { text: "-2", value: -2.0 }, OptionValue { text: "-1", value: -1.0 },
-            OptionValue { text: "-0.5", value: -0.5 }, OptionValue { text: "0", value: 0.0 },
-            OptionValue { text: "0.5", value: 0.5 }, OptionValue { text: "1", value: 1.0 },
-        ],
-        when: TakesEffect::Now,
-        env: None,
-    },
-    PlayerOption {
         key: "hdr_peak_brightness",
         page: OptionPage::Picture,
         label: "HDR peak brightness",

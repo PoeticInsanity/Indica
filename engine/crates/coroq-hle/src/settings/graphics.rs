@@ -8,7 +8,7 @@ use std::time::Instant;
 use coroq_game::settings::TakesEffect;
 use serde_json::{Map, Value};
 
-use super::graphics_live::{Key, Tally};
+use super::graphics_live::{Key, RETIRED, Tally};
 use super::{Opt, Pick, State, editor, lang, parse};
 
 pub fn select_console(command_line: Option<coroq_gpu::device::console::Console>) {
@@ -1080,7 +1080,9 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
     }
     choice("frame_generation", "frame_generation", &frame_generation(&mut fields));
     fields.remove("frame_generation_unlock");
-    fields.remove("frame_generation_pause");
+    for key in RETIRED {
+        fields.remove(key);
+    }
     if let Some(displayed) = cap_frames_of(fields.remove(editor::CAP_FRAMES).as_ref())
         && launch
     {
@@ -1343,6 +1345,9 @@ fn apply(opts: &mut [Opt], mut fields: Map<String, Value>, launch: bool) {
             ("title_settings", Value::Object(picks)) => {
                 for (field, pick) in picks {
                     let source = format!("title_settings.{field}");
+                    if RETIRED.contains(&source.as_str()) {
+                        continue;
+                    }
                     if field == "frame_rate" && cap_forces {
                         if text_of(&pick).as_deref() != Some(cap.as_str()) {
                             skipped(&source, &pick);
@@ -1400,5 +1405,58 @@ mod start_tests {
         assert_eq!(dlss_fg_of(None, Some("off"), None), Some(Off));
         assert_eq!(dlss_fg_of(None, Some("7"), None), None);
         assert_eq!(dlss_fg_of(Some(&file(Some("3x"), None)), Some("bad"), Some("auto")), Some(Asked));
+    }
+}
+
+#[cfg(test)]
+mod older_files {
+    use super::{Opt, apply};
+    use coroq_game::settings::PLAYER_OPTIONS;
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    use tracing::{Event, Level, Metadata, field::Field, field::Visit, span};
+
+    #[derive(Clone, Default)]
+    struct Warnings(Arc<Mutex<Vec<String>>>);
+
+    impl Visit for Warnings {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            if field.name() == "message" {
+                self.0.lock().unwrap().push(format!("{value:?}"));
+            }
+        }
+    }
+
+    impl tracing::Subscriber for Warnings {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            *metadata.level() <= Level::WARN
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, event: &Event<'_>) {
+            event.record(&mut self.clone());
+        }
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+
+    fn read(title: Value) -> (Vec<&'static str>, Vec<String>) {
+        let opt = |def| Opt { def, wanted: None, running: None, queued: None, title: None, env: None };
+        let mut opts: Vec<Opt> = PLAYER_OPTIONS.iter().map(opt).collect();
+        let file = json!({ "format": "coroq-graphics", "version": 1, "frame_generation_pause": true, "title_settings": title });
+        let warnings = Warnings::default();
+        tracing::subscriber::with_default(warnings.clone(), || apply(&mut opts, file.as_object().unwrap().clone(), false));
+        let asked = opts.iter().filter(|o| o.wanted.is_some() && o.def.target.writes_guest_block()).map(|o| o.def.key).collect();
+        (asked, std::mem::take(&mut *warnings.0.lock().unwrap()))
+    }
+
+    #[test]
+    fn settings_that_are_gone_are_left_out_without_a_warning() {
+        assert_eq!(read(json!({ "manual_mip_bias": "-1", "grass_lod": "2" })), (vec!["grass_lod"], Vec::new()));
+        let (asked, said) = read(json!({ "no_such_setting": "1" }));
+        assert!(asked.is_empty() && said.len() == 1 && said[0].contains("title_settings.no_such_setting"), "{asked:?} {said:?}");
     }
 }

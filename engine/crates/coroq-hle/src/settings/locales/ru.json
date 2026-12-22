@@ -732,8 +732,6 @@
   "title.vrs_enabled.about": "",
   "title.timecycle_quality.label": "Качество смены дня и ночи",
   "title.timecycle_quality.about": "",
-  "title.manual_mip_bias.label": "Смещение уровня текстур",
-  "title.manual_mip_bias.about": "По умолчанию — значение игры. -0,5 или -1 делают масштабированные текстуры резче; сильнее — возможно мерцание. Выше 0: размытее.",
   "choice.low": "Низкое",
   "choice.medium": "Среднее",
   "choice.high": "Высокое",

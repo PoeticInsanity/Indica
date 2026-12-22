@@ -4,7 +4,7 @@
   "about": "The contract of graphics.json between the launcher and the engine's menu (F10). The engine's copy is the source; the launcher keeps a byte-identical copy (src/launcher/contract/graphics-contract.json). Both test suites read it: their value lists must be these, their readers must give these cases.",
   "file": {"format": "coroq-graphics", "version": 1},
   "meta": ["format", "version", "updated_at", "updated_by", "recommended", "frame_generation_unlock", "preset"],
-  "retired": ["frame_generation_pause"],
+  "retired": ["frame_generation_pause", "title_settings.manual_mip_bias"],
   "unused": ["quality", "lod_bias", "shadows", "ray_tracing", "reflections", "volumetrics", "ambient_occlusion"],
   "menu": {
     "about": "Where every setting stands, in the F10 menu and in the launcher's Game settings: pages, groups and rows in the order shown. A group with a label has a heading, one without only a gap above it. A group with \"fold\" stays closed until the player opens it; \"within\" names the fold it stands in, and without \"fold\" the group is then a heading inside that fold; \"tag\": \"support\" is for groups to change only when support asks. A row is a key of this file, a setting of the game's catalogue, a field of overlay.toml (section.field), a preference of the launcher (prefs.field) or the name of an action; \"keys.*\" and \"pad.*\" are the lists of keys and buttons, \"*\" the game settings no other row names. \"launcher\" lists rows the launcher alone shows, after the others. \"shortcuts\" shows rows of other pages again. \"names\" gives the label of a row that differs from its key's. \"beside\" gives the row a key goes with: the same control, or a line of it. \"together\" are rows that set several others at once; a mix that is none of the levels reads menu.mixed. \"flags\" are the words shown after a name. \"pause\" are the rows of ours that the running game takes with a short pause; the game's own settings say it in the catalogue, every other row goes by its key's \"effect\". \"unread\" keys are read by nobody in the game: they have no row.",
@@ -29,7 +29,7 @@
         {"group": "vegetation", "label": "menu.part.vegetation", "fold": true, "rows": ["tree_quality", "tree_distance", "tree_tessellation_enabled", "fur_display_quality", "hair_gpu_memory_budget", "hair_simulation_quality"]},
         {"group": "engine_features", "label": "menu.part.engine_features", "fold": true, "rows": ["async_compute_enabled", "transfer_queues_enabled", "vrs_enabled", "map_msaa"], "launcher": ["async_compute_queue"]},
         {"group": "frame_pacing", "label": "menu.part.frame_pacing", "fold": true, "rows": ["sync_interval", "background_frame_cap", "frame_rate_vrr"], "launcher": ["frame_latency"]},
-        {"group": "memory", "label": "menu.part.memory", "fold": true, "tag": "support", "rows": ["vram_limit_mb", "alias_share", "texture_budget", "manual_mip_bias"], "launcher": ["prefs.streamBudget", "prefs.cardBudget", "zlib_cache_mb", "driver_cache_trim", "shared_pressure", "world_targets_room", "copy_heap_mib", "stream_pool_12g", "resizable_bar", "dlss_keep_sr"]},
+        {"group": "memory", "label": "menu.part.memory", "fold": true, "tag": "support", "rows": ["vram_limit_mb", "alias_share", "texture_budget"], "launcher": ["prefs.streamBudget", "prefs.cardBudget", "zlib_cache_mb", "driver_cache_trim", "shared_pressure", "world_targets_room", "copy_heap_mib", "stream_pool_12g", "resizable_bar", "dlss_keep_sr"]},
         {"group": "other", "label": "menu.part.other", "fold": true, "rows": ["*"]}
       ]},
       {"page": "display", "label": "menu.tab.display", "icon": "monitor", "groups": [
@@ -403,7 +403,6 @@
     "small_cull_threshold": {"stops": ["0", "0.5", "1", "2", "4"], "default": null},
     "sharpen_intensity": {"stops": ["0", "0.25", "0.5", "0.75", "1", "1.25", "1.5", "2"], "default": null},
     "vehicle_lod_bias": {"stops": ["-1", "-0.5", "0", "0.5", "1"], "default": null},
-    "manual_mip_bias": {"stops": ["-2", "-1", "-0.5", "0", "0.5", "1"], "default": null},
     "hdr_peak_brightness": {"stops": ["400", "500", "600", "700", "800", "900", "1000", "1100", "1200", "1300", "1400", "1500", "1600", "1700", "1800", "1900", "2000", "2500", "3000", "4000"], "default": null},
     "hdr_black_level": {"stops": ["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"], "default": null},
     "hdr_brightness": {"stops": ["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"], "default": null}
