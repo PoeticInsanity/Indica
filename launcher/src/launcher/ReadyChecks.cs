@@ -205,7 +205,7 @@ internal sealed partial class Shell {
         f.PageFileFixed = ReadPageFileNotice() == PageFileNotice.Fixed;
         f.DriverCache = Requirements.DriverShaderCacheCheck(NvidiaPc,demo ? NvGlobalCache.Text(NvGlobalCache.Wanted) : nvGlobal,prefs.nvGlobalCache,locale,Size,NvGlobalSwitchPath,NvRepairPath);
         f.Antivirus = DefenderNow();
-        f.Excluded = DefenderExcluded && (demo || Files.Names.Equals(prefs.defenderRoot,prefs.ActiveCache));
+        f.Excluded = DefenderExcluded;
         f.EngineProblem = EngineProblemNow();
         f.Repairing = repairs.Busy;
         f.RepairWord = repairs.Busy || repairs.Broken ? RepairWord(repairs) : null;

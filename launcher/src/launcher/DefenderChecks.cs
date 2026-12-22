@@ -184,6 +184,22 @@ internal sealed partial class Shell {
                 render(DefenderState.Inactive);
                 need(buttons() == "" && texts().Contains(shell.T("defenderOff")),code + ": Defender no longer active: no button");
 
+                string moved = Path.Combine(root,"defender-moved-cache"), x2 = Path.Combine(moved,"series-x"), s2 = Path.Combine(moved,"series-s");
+                Directory.CreateDirectory(moved);
+                p.cache = moved;
+                render(DefenderState.Active);
+                need(texts().Contains(shell.T("defenderHint")) && !texts().Contains(shell.T("defenderOn")) && buttons().Trim() == "apply",code + ": the shader folder moved, the exclusion still said active");
+                calls.Clear();
+                outcome = shell.DefenderRun(true,p.ActiveCache,p.defenderFolders,out done);
+                shell.DefenderRemember(true,p.ActiveCache,outcome,done);
+                need(outcome == DefenderOutcome.Done && calls.Count == 1 && calls[0] == DefenderExclusion.Script(true,new[]{ x2, s2 },new[]{ x, s }) && calls[0].Contains("Remove-MpPreference -ExclusionPath '" + x + "'")
+                    && p.defenderRoot == moved && p.defenderFolders.SequenceEqual(new[]{ x2, s2 }),code + ": the new folders excluded, the old ones given back: " + String.Join(" | ",calls));
+                calls.Clear();
+                p.cache = cache;
+                outcome = shell.DefenderRun(true,root0,p.defenderFolders,out done);
+                shell.DefenderRemember(true,root0,outcome,done);
+                need(outcome == DefenderOutcome.Done && p.defenderRoot == cache && p.defenderFolders.SequenceEqual(new[]{ x, s }),code + ": back to the first folder");
+
                 calls.Clear();
                 DefenderElevateProbe = throwing(1223);
                 outcome = shell.DefenderRun(false,p.defenderRoot,p.defenderFolders,out done);

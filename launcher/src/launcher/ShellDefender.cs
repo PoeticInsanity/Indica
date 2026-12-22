@@ -15,7 +15,7 @@ internal sealed partial class Shell {
     bool defenderReading;
     FrameworkElement defenderRowShown;
 
-    bool DefenderExcluded { get { return prefs.defenderFolders != null && prefs.defenderFolders.Count > 0; } }
+    bool DefenderExcluded { get { return prefs.defenderFolders != null && prefs.defenderFolders.Count > 0 && (demo || Files.Names.Equals(prefs.defenderRoot,prefs.ActiveCache)); } }
     void DefenderLog(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Defender exclusion: " + line); }
 
     DefenderState? DefenderNow() {
@@ -55,7 +55,8 @@ internal sealed partial class Shell {
     internal DefenderOutcome DefenderRun(bool add,string root,List<string> recorded,out List<string> done) {
         done = null;
         var wanted = add ? DefenderExclusion.Folders(root,true) : recorded;
-        try { return DefenderExclusion.Change(add,root,wanted,DefenderElevateProbe ?? (Func<string,string,int>)WindowsPowerShell.Elevated,out done); }
+        var former = add && !DefenderExcluded ? DefenderExclusion.Recorded(prefs.defenderRoot,recorded) : null;
+        try { return DefenderExclusion.Change(add,root,wanted,DefenderElevateProbe ?? (Func<string,string,int>)WindowsPowerShell.Elevated,out done,former); }
         catch (InvalidOperationException) { return DefenderOutcome.Failed; }
     }
     internal void DefenderRemember(bool add,string root,DefenderOutcome outcome,List<string> done) {

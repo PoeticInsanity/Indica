@@ -81,7 +81,7 @@ internal static class DefenderExclusion {
         return kept.Count == 0 ? null : kept;
     }
 
-    internal static string Script(bool add,IEnumerable<string> folders) {
+    internal static string Script(bool add,IEnumerable<string> folders,IEnumerable<string> former = null) {
         var list = folders.ToList();
         if (list.Count == 0) throw new ArgumentException("no folder");
         var text = new StringBuilder("$ErrorActionPreference='Stop';try{");
@@ -89,9 +89,18 @@ internal static class DefenderExclusion {
             if (Dangerous(folder)) throw new ArgumentException("dangerous path");
             text.Append(add ? "Add-MpPreference" : "Remove-MpPreference").Append(" -ExclusionPath '").Append(folder).Append("';");
         }
-        return text.Append("}catch{exit 1};exit 0").ToString();
+        text.Append("}catch{exit 1};");
+        if (former != null) {
+            text.Append("try{");
+            foreach (string folder in former) {
+                if (Dangerous(folder)) throw new ArgumentException("dangerous path");
+                text.Append("Remove-MpPreference -ExclusionPath '").Append(folder).Append("';");
+            }
+            text.Append("}catch{};");
+        }
+        return text.Append("exit 0").ToString();
     }
-    internal static DefenderOutcome Change(bool add,string root,IEnumerable<string> wanted,Func<string,string,int> elevate,out List<string> done) {
+    internal static DefenderOutcome Change(bool add,string root,IEnumerable<string> wanted,Func<string,string,int> elevate,out List<string> done,List<string> former = null) {
         done = null;
         var list = (wanted ?? new string[0]).ToList();
         if (list.Count == 0) return DefenderOutcome.Invalid;
@@ -99,7 +108,7 @@ internal static class DefenderExclusion {
             if ((add ? Refusal(root,folder) : Shape(root,folder)) != null) return DefenderOutcome.Invalid;
         list = list.Select(Canonical).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         int code;
-        try { code = elevate(WindowsPowerShell.Executable,WindowsPowerShell.Arguments(Script(add,list))); }
+        try { code = elevate(WindowsPowerShell.Executable,WindowsPowerShell.Arguments(Script(add,list,former))); }
         catch (Win32Exception e) { return e.NativeErrorCode == Declined ? DefenderOutcome.Refused : DefenderOutcome.Failed; }
         if (code != 0) return DefenderOutcome.Failed;
         done = list;
