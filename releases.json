@@ -1,0 +1,27 @@
+{
+  "generated": "2026-12-22T06:54:40Z",
+  "releases": [
+    {
+      "build_id": "510ac3ec8e78-20261222004359",
+      "channel": "experimental",
+      "notes": "# Indica 0.2.0-exp.4\n\nExperimental 0.2.0 build.\n\n- Ultra preset and signed All releases chooser (stable, RC, experimental).\n- Lightweight packaging with SHA-256-verified on-demand runtime downloads.\n- Steam grid artwork downloaded on demand from the immutable v0.2.0-exp.4 tag, cached locally, bounded to 20 seconds and reported as installed/kept/skipped; existing custom artwork is never overwritten.\n- Localized benchmark errors, clean report-export errors and Steam shortcut busy/status feedback.\n- VIrage benchmark downloads pinned to the VODKA v0.9.0-rc.4 asset.\n- Raw Reflections, Light, Raw Sun and unverified scheduling overrides remain inactive in this build (effective Stock/Off/Auto); saved preferences are preserved.\n- Saves, settings, mods and caches are kept.\n",
+      "payload_sha256": "b4a0f5967c2eae4b45b1a1c2938c80b064f3b2a105a4e00e1be9444c5c189ada",
+      "payload_size": 25601333,
+      "payload_url": "https://github.com/PoeticInsanity/Indica/releases/download/v0.2.0-exp.4/indica-payload.zip",
+      "published": "2026-12-22T06:54:14Z",
+      "version": "0.2.0-exp.4"
+    },
+    {
+      "build_id": "d4d8f6dae6a9-20261221202313",
+      "channel": "stable",
+      "notes": "# Indica 0.1.2\n\nIndica 0.1.2 is the new stable release, rebased onto VODKA v0.9.0-rc.4. It updates the runtime, launcher, and shader pack through the signed stable feed; saves, settings, mods, and caches are kept.\n\n## What's new\n\n- Built on the VODKA v0.9.0-rc.4 runtime and refreshed rc.4 shader pack.\n- Classic, Modern, and Custom keyboard/mouse schemes with GTA V-style Classic defaults and keyboard flight controls.\n- Steam shortcut integration with GTA VI grid art, quick-play desktop shortcut, and optional close-Steam-before-play.\n- NVIDIA 2048 MiB shader-heap profile with one-click Apply in System -> Health.\n- Indica RR auto E/F presets, GI High RR hit-distance and camera view guides, and opt-in slow-submit timing.\n- Signed stable Notify updates with backup and rollback, plus optional offline installer.\n- All diagnostic and experimental toggles remain off or stock by default.\n\n## 0.2.0 in development\n\nIndica is working on **0.2.0**. The 0.2.0 line explores **Raw RR**: direct raw reflection evaluation, feeding raw trace inputs into DLSS Ray Reconstruction, and supporting diagnostics. Raw RR and Raw Sun Shadow Reconstruction are not active in 0.1.2; their launcher controls are forward-compatible placeholders that currently do nothing.\n\n## Notes\n\n- Coming from 0.1.1 or an older install? That launcher does not use Indica's signed feed yet; install 0.1.2 once with the Setup (or extract the Private zip). Automatic Notify updates start with 0.1.2.\n- The update helper replaces only `indica.exe`, `Indica Launcher.exe`, `indica-version.txt`, and `shader-replace\\**`, backs up replaced files under `backups\\updates\\`, and rolls back on failure. User files are never overwritten.\n- Diagnostic logging is off by default and adds no overhead while off.\n- A full offline installer is provided on the release page for clean installs or manual recovery.\n",
+      "payload_sha256": "008ade4627fda872d6d6ecc35ded31c6bb49de666cb5519f080e462674cd9700",
+      "payload_size": 65108290,
+      "payload_url": "https://github.com/PoeticInsanity/Indica/releases/download/v0.1.2/indica-payload.zip",
+      "published": "2026-12-21T20:37:24Z",
+      "version": "0.1.2"
+    }
+  ],
+  "schema": 1,
+  "signature": "cfa24fca528a53a8c5fbfca0c8550715b0c5b98792f596eb7650e10fd68470dee27f161d3da23287bc22802e540ddbe3f90870003921dbefcf01af9768a6c609"
+}
