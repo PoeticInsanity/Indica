@@ -91,7 +91,8 @@ mod own_bits;
 mod amd;
 mod half_native;
 pub use amd::{
-    AmdProfile, amd_profile, amd_sources, lane_bits_stay, places_values, set_amd_profile, with_drops_masked,
+    AmdProfile, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values, set_amd_profile,
+    with_drops_masked,
 };
 pub use lower::intel::{
     IntelProfile, VIEW_INT32, VIEW_INTEGER, VIEW_SIGNED, intel_profile, intel_sources, set_intel_profile,
@@ -1322,7 +1323,12 @@ fn translate_built(c: &Container, native: &NativeProgram, p: &ir::Program) -> Re
         fired("MV-KILL-EXITS");
         return structure::without_live_quads(|| translate_structured(c, native, p));
     }
-    let stays = amd::kills_stay(by_hash::hash(c));
+    let apart = amd::kills_apart(by_hash::hash(c));
+    let stays = apart.is_some();
+    if apart == Some(amd::Kills::Leave) && !structure::live_quad_sources(p).is_empty() {
+        fired("AMD-KILLS-LEAVE");
+        return structure::without_live_quads(|| translate_structured(c, native, p));
+    }
     if kills_go_on() && host_vendor() == Vendor::Intel && intel_kill_leave() {
         let sources = structure::live_quad_sources(p);
         if !sources.is_empty() && !ps_needs_live_quads(p, &sources) {

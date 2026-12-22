@@ -820,7 +820,8 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             "host device: translation profile (kill_exits: killed pixels leave at the kill; kills_go_on: every pixel goes on past the kill, the killed ones discarded at the export; COROQ_KILL_EXITS)"
         );
         tracing::info!(
-            "host device: {} (COROQ_KILL_EXITS: auto by adapter; 0 off, 1 on, go-on)",
+            "host device: {} (COROQ_KILL_EXITS: auto by adapter; 0 off, 1 on, go-on; rdna-exclusions: five programs \
+             leave at the kill; quad-exclusions: six programs of RX 7000 and 9000 cards read their quad at the kill)",
             kill_exits::line(
                 std::env::var("COROQ_KILL_EXITS").ok().as_deref(),
                 translator.kill_exits(),

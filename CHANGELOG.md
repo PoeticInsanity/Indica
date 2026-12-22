@@ -451,6 +451,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   pixels. A pixel to leave out gets the farthest depth and covers nothing, so it leaves no more in the picture than
   before. A draw of these 13 shaders sent through an indirect command could stop the card (`COROQ_AMD_FADE_MASK=0`:
   discarded as before; `1`: on any Radeon card).
+- **AMD:** On Radeon RX 7000 and RX 9000 cards, six shaders, the ground cover and the glass among them, no longer ask
+  at each pixel they leave out which others of its group of four remain. Radeon cards have been lost seconds after the
+  city appeared with shaders in that form. Such a pixel now stops at once; in five of them, on RX 7000 cards, it goes on
+  to the end like in the other shaders (`COROQ_KILL_EXITS=quad-exclusions`: as before).
 
 ## [1.4.2] - 2026-12-23
 

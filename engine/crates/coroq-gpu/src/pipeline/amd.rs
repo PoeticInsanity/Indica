@@ -196,3 +196,25 @@ fn fading_objects_are_masked_on_rdna3_unless_a_switch_says_otherwise() {
     assert_eq!(key(vendor_profile::NVIDIA, 0x2684, Some("1")), 0);
     assert_eq!(key(vendor_profile::INTEL, 0xe20b, Some("1")), 0);
 }
+
+#[test]
+fn six_pixel_programs_never_read_their_quads_at_a_kill_unless_asked() {
+    use coroq_shader::emit::{Kills, listed_kills};
+    const GLASS: u64 = 0xc5d4_ff74_b695_d1f2;
+    const GROUND: u64 = 0x43fc_2af1_f709_20f1;
+    let forms = |id, asked, at_entry| {
+        let profile = select(vendor_profile::AMD, id, |_| None).0;
+        [GLASS, GROUND, 1].map(|hash| listed_kills(hash, profile, asked, at_entry))
+    };
+    let (leave, quads) = (Some(Kills::Leave), Some(Kills::Quads));
+    for id in [0x744c, 0x7480, 0x73f0] {
+        assert_eq!(forms(id, None, true), [leave, None, None], "{id:#06x}: with the helpers asked at the entry");
+        assert_eq!(forms(id, None, false), [leave, leave, None], "{id:#06x}");
+    }
+    assert_eq!(forms(0x7550, None, false), [leave, leave, None]);
+    assert_eq!(forms(0x73df, None, false), [None; 3], "every program leaves at its kills there already");
+    for (id, former) in [(0x744c, quads), (0x7550, quads), (0x73df, None)] {
+        assert_eq!(forms(id, Some(" Quad-Exclusions "), true), [former, former, None], "{id:#06x}: as before");
+        assert_eq!(forms(id, Some("rdna-exclusions"), true), [None, leave, None], "{id:#06x}");
+    }
+}

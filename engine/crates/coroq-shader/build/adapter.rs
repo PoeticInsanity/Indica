@@ -6,7 +6,8 @@ const HOOKS: &[(&str, &str)] = &[
     (
         "emit/mod.rs",
         "pub use amd::{
-    AmdProfile, amd_profile, amd_sources, lane_bits_stay, places_values, set_amd_profile, with_drops_masked,
+    AmdProfile, Kills, amd_profile, amd_sources, lane_bits_stay, listed_kills, places_values, set_amd_profile,
+    with_drops_masked,
 };",
     ),
     (
@@ -15,7 +16,12 @@ const HOOKS: &[(&str, &str)] = &[
     ),
     (
         "emit/mod.rs",
-        "let stays = amd::kills_stay(by_hash::hash(c));",
+        "let apart = amd::kills_apart(by_hash::hash(c));
+    let stays = apart.is_some();
+    if apart == Some(amd::Kills::Leave) && !structure::live_quad_sources(p).is_empty() {
+        fired(\"AMD-KILLS-LEAVE\");
+        return structure::without_live_quads(|| translate_structured(c, native, p));
+    }",
     ),
     ("emit/bitcode/opt.rs", "mod place;"),
     ("emit/bitcode/opt.rs", "Within(usize, Box<Key>),"),

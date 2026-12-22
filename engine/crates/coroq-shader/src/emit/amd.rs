@@ -130,17 +130,30 @@ const RDNA_DISCARD_PROGRAMS: [u64; 5] = [
     0xc10e_7d95_d826_6d2a,
 ];
 
-pub(super) fn kills_stay(hash: u64) -> bool {
-    if super::host_vendor() != super::Vendor::Amd {
-        return false;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kills {
+    Leave,
+    Quads,
+}
+
+pub fn listed_kills(hash: u64, profile: AmdProfile, asked: Option<&str>, helper_at_entry: bool) -> Option<Kills> {
+    let discards = RDNA_DISCARD_PROGRAMS.contains(&hash);
+    let listed = !profile.rdna2() && (discards || hash == NATIVE_GLASS);
+    match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("rdna-exclusions") => discards.then_some(Kills::Leave),
+        Some("quad-exclusions") => listed.then_some(Kills::Quads),
+        _ if discards && profile.rdna3() && helper_at_entry => None,
+        _ => listed.then_some(Kills::Leave),
     }
-    static EXCLUSIONS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let exclusions = *EXCLUSIONS.get_or_init(|| {
-        std::env::var("COROQ_KILL_EXITS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("rdna-exclusions"))
-    });
-    let by_default = !exclusions && super::kill_exits_mode() == super::KillExits::Auto;
-    let listed = hash == NATIVE_GLASS || RDNA_DISCARD_PROGRAMS.contains(&hash);
-    (by_default && !amd_profile().rdna2() && listed) || (exclusions && RDNA_DISCARD_PROGRAMS.contains(&hash))
+}
+
+pub(super) fn kills_apart(hash: u64) -> Option<Kills> {
+    if super::host_vendor() != super::Vendor::Amd || super::kill_exits_mode() != super::KillExits::Auto {
+        return None;
+    }
+    static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    let asked = ASKED.get_or_init(|| std::env::var("COROQ_KILL_EXITS").ok());
+    listed_kills(hash, amd_profile(), asked.as_deref(), super::helper_at_entry())
 }
 
 const FADES: [u64; 13] = [
