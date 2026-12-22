@@ -547,14 +547,17 @@ internal sealed partial class GraphicsSettings {
             var level = fields.TryGetValue(field,out value) ? value as string : null;
             Passes[field] = level == "off" || level == "reduced" && field == "shadows" ? level : "console";
         }
-        TitleSettings = fields.TryGetValue("title_settings",out value) && value is Dictionary<string,object>
-            ? new Dictionary<string,object>((Dictionary<string,object>)value) : new Dictionary<string,object>();
+        TitleSettings = (legacyTitle ?? new Dictionary<string,object>()).Where(x => !AtDefault(x.Value)).ToDictionary(x => x.Key,x => x.Value);
         HasLanguage = fields.TryGetValue("language",out value) && value is string;
         if (HasLanguage) Language = Locale.Clean((string)value);
         UpdatedBy = fields.TryGetValue("updated_by",out value) ? value as string : null;
         seen = Typed();
         passesSeen = new Dictionary<string,string>(Passes);
         titleSeen = new Dictionary<string,object>(TitleSettings);
+    }
+    static bool AtDefault(object v) {
+        var word = v as string;
+        return v == null || word != null && word.Trim().Equals("default",StringComparison.OrdinalIgnoreCase);
     }
     Dictionary<string,object> Typed() {
         return new Dictionary<string,object> {
