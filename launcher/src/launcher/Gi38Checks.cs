@@ -1,15 +1,14 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
     internal static void Gi38Checks(string root) {
         UiContext();
+        Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("gi38: " + what); };
         string was = Environment.GetEnvironmentVariable(OutputShapes.TitleAaVariable);
         const string respect = "COROQ_RESPECT_DLAA";
@@ -69,40 +68,34 @@ internal sealed partial class Shell {
             need(text(OutputShapes.RenderOf(big,off,"series-x")) == "3200x1800","a scale the file names wins");
 
             foreach (string code in Locale.Codes) {
-                var p = new Preferences { onboarded = true, language = code, console = "series-x" };
-                var shell = new Shell(Path.Combine(root,"gi38-" + code),p,true);
-                Demo.Fill(p);
+                var shell = SettingsWindow(Path.Combine(root,"gi38-" + code),code);
+                shell.prefs.console = shell.current.console = "series-x";
                 string said = GameMenu.Format(GameMenu.Text(code,"upscaler.status.title_aa"),GameMenu.Text(code,GraphicsSettings.FullSizeKey("dlss")));
                 need(said.Length > 0 && !said.Contains("{0}") && (code == "en" || said != GameMenu.Format(GameMenu.Text("en","upscaler.status.title_aa"),GameMenu.Text("en",GraphicsSettings.FullSizeKey("dlss")))),code + ": the sentence translated");
-                shell.hardware = Hardware.Sample();
-                var g = make("dlss","dlaa","off",null); shell.demoGraphics = g;
-                shell.current = p.library[0]; shell.current.console = "series-x"; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                shell.advancedOpen.Clear(); shell.lastPageFailure = null;
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,code + ": the page built");
-                need(shell.TitleAaWords(g) == said && shell.TaaReason(g) == said,code + ": the words and the TAA reason");
-                need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == said),code + ": the sentence under the mode");
                 string native = GameMenu.Text(code,"upscaler.status.title_aa_native");
                 need(native.Length > 0 && native != "upscaler.status.title_aa_native" && !native.Contains("{0}") && (code == "en" || native != GameMenu.Text("en","upscaler.status.title_aa_native")),code + ": the native sentence translated");
+                Func<GraphicsSettings,string,bool> says = (g,sentence) => {
+                    shell.demoGraphics = g;
+                    var help = shell.RowSaid("upscaler_mode");
+                    return shell.TitleAaWords(g) == sentence && help.Count > 0 && shell.RowNow("taa") == null
+                        && (sentence == null ? !PageSays(shell,said) && !PageSays(shell,native) : help.Count(t => t == said || t == native) == 1 && help.Contains(sentence));
+                };
+                var dlaa = make("dlss","dlaa","off",null);
+                need(says(dlaa,said),code + ": the sentence in the mode's help, no title AA to set under DLSS");
                 foreach (string up in new[]{"fsr","xess"}) {
-                    var n = make(up,"dlaa","off",null); shell.demoGraphics = n;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null && shell.TitleAaWords(n) == null && shell.TaaReason(n) == shell.M("menu.taa.required")
-                        && !Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == native || t.Text == said),code + ": " + up + " keeps native AA in auto");
+                    var full = make(up,"dlaa","off",null);
+                    need(says(full,null),code + ": " + up + " keeps native AA in auto");
                     Environment.SetEnvironmentVariable(OutputShapes.TitleAaVariable,"1");
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null && shell.TitleAaWords(n) == native && shell.TaaReason(n) == native
-                        && Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == native),code + ": " + up + " forced substitution");
-                    n.DlssMode = "quality";
-                    need(shell.TitleAaWords(n) == null && shell.TaaReason(n) == shell.M("menu.taa.required"),code + ": " + up + " upscaling: the usual reason");
+                    need(says(full,native),code + ": " + up + " forced substitution");
+                    full.DlssMode = "quality";
+                    need(says(full,null),code + ": " + up + " upscaling: no sentence");
                     Environment.SetEnvironmentVariable(OutputShapes.TitleAaVariable,"auto");
                 }
-                shell.demoGraphics = g;
-                g.FrameGeneration = "2x";
-                shell.RenderPage(false);
-                need(shell.TitleAaWords(g) == null && shell.TaaReason(g) == shell.M("menu.taa.required") && !Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == said),code + ": generation: no sentence, the usual reason");
-                var fast = make("off","dlaa","off",null);
-                need(shell.TaaReason(fast) == null,code + ": no upscaler, no hold");
+                dlaa.FrameGeneration = "2x";
+                need(says(dlaa,null),code + ": generation: no sentence");
+                shell.demoGraphics = make("off","dlaa","off",null);
+                var own = shell.RowNow("taa");
+                need(own != null && own.Free && shell.RowNow("upscaler_mode") == null,code + ": no upscaler, no hold");
             }
 
             var a = SessionFacts.AppliedFromOutput("applied: output=3840x2160 render=3840x2160 upscaler=off mode=- rt=dxr frame_cap=30 fg=off console=series-x aa=title");
@@ -114,7 +107,7 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable(OutputShapes.TitleAaVariable,was);
             Environment.SetEnvironmentVariable(respect,previous);
         }
-        Console.WriteLine("gi38: auto replaces DLAA only, forced native FSR and XeSS, mode and TAA reason in 7 languages");
+        Console.WriteLine("gi38: auto replaces DLAA only, forced native FSR and XeSS, the reason in the mode's help, the title's AA to set only without an upscaler, in " + Locale.Codes.Length + " languages");
     }
 }
 }

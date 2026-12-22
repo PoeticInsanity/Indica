@@ -8,7 +8,6 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string PerformanceShot = "details-settings-performance";
     internal static readonly string[] PerformanceKeys = {"process_priority","cpu_placement","efficient_cores","pipeline_workers","keep_awake"};
     internal static readonly Dictionary<string,string> PerformanceLabels = new Dictionary<string,string> {
         {"process_priority","menu.priority"}, {"cpu_placement","menu.cores"}, {"efficient_cores","menu.ecores"},
@@ -49,18 +48,6 @@ internal sealed partial class Shell {
     internal string PerformanceLock(string key) {
         string variable = PerformanceVariables[key];
         return String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)) ? null : GameMenu.Format(M("menu.status.forced"),variable);
-    }
-    void PerformanceRows(Panel card,GraphicsSettings g,bool edit) {
-        Kicker(card,T("performanceGroup"));
-        foreach (string key in PerformanceKeys) {
-            string row = key, name = M(PerformanceLabels[key]), forced = PerformanceLock(key);
-            bool enabled = edit && forced == null;
-            UIElement control = row == "keep_awake"
-                ? (UIElement)Switch(name,g.KeepAwake,enabled,v => { SetPerformance(g,row,v ? 1 : 0); SaveGraphics(g); })
-                : Segmented(name,PerformanceChoices(row),PerformanceIndex(g,row),i => { SetPerformance(g,row,i); SaveGraphics(g); },enabled);
-            Opt(card,name,When(row),M(PerformanceLabels[key] + ".help"),control,LockNote(forced));
-        }
-        SwitchRows(card,g,edit,3,false,SwitchKeys.Performance);
     }
 }
 }

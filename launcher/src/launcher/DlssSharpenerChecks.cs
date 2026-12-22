@@ -98,97 +98,90 @@ internal sealed partial class Shell {
         string savedVariable = Environment.GetEnvironmentVariable(SharpenModeVariable);
         try {
             Environment.SetEnvironmentVariable(SharpenModeVariable,null);
+            const string sharpening = "upscaler_sharpening";
             var words = new Dictionary<string,string[]> {
                 {"en",new[]{"Sharpening with DLSS","CAS: gentler on edges that are already sharp, fewer halos.","Sharpening is off."}},
                 {"fr",new[]{"Nettet\u00E9 avec DLSS","CAS\u00A0: plus doux sur les contours d\u00E9j\u00E0 nets, moins de halos.","La nettet\u00E9 est d\u00E9sactiv\u00E9e."}} };
             foreach (string code in new[]{"en","fr"}) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(Path.Combine(root,"dlss-sharpener-" + code),p,true);
+                var shell = SettingsWindow(Path.Combine(root,"dlss-sharpener-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");
-                string name = shell.M("menu.dlss_sharpener"), help = shell.M("menu.dlss_sharpener.help"), off = shell.M("menu.dlss_sharpener.off");
-                need(name == words[code][0] && help == words[code][1] && off == words[code][2],code + ": F10's words (" + name + " | " + help + " | " + off + ")");
-                string sharpen = GameMenu.Label(Setting("upscaler_sharpening"),code,false), model = shell.M("panel.dlss_preset");
-                Action<GraphicsSettings,int,bool> build = (g,page,nvidia) => {
+                string name = shell.M("menu.dlss_sharpener"), help = shell.M("menu.dlss_sharpener.help"), off = shell.M("off");
+                need(name == words[code][0] && help == words[code][1] && shell.M("menu.dlss_sharpener.off") == words[code][2],code + ": F10's words (" + name + " | " + help + ")");
+                Action<GraphicsSettings,bool> build = (g,nvidia) => {
                     shell.hardware = Hardware.Sample(); shell.demoCapabilities = null;
                     if (!nvidia) { shell.hardware.gpus[0].name = "AMD Radeon RX 7900 XTX"; shell.hardware.gpus[0].vendor = 0x1002; }
                     shell.demoGraphics = g;
-                    shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = page;
-                    shell.advancedOpen.Add(page); shell.unavailableOpen.Add(page);
-                    shell.lastPageFailure = null;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + " " + page + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
                 };
                 Func<string,double,GraphicsSettings> settings = (upscaler,strength) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = upscaler; g.Sharpen = strength; return g;
                 };
-                Func<List<OptRow>> rows = () => Logical(shell.stage).OfType<OptRow>().ToList();
-                Func<OptRow> row = () => RowNamed(shell,name);
-                Func<string,bool> shown = caption => rows().Any(r => NameOf(r) == caption);
-                for (int page = 0; page < GameMenu.Tabs.Length; page++) {
-                    if (page == 1) continue;
-                    build(settings("dlss",0.5),page,true);
-                    need(!shown(name),code + ": the row on page " + page + " too");
+                Func<SettingRow> row = () => shell.RowNow(sharpening);
+                Func<string,bool> offered = filter => row() != null && row().Labels.Any(l => l.StartsWith(filter + " ",StringComparison.Ordinal));
+                Func<string,string[]> steps = filter => Enumerable.Range(1,GraphicsSettings.Sharpens.Length - 1).Select(i => filter + " " + i.ToString(shell.locale.Culture)).ToArray();
+                build(settings("dlss",0.5),true);
+                foreach (var page in MenuMap.Pages) {
+                    int times = shell.RowsShown(page.Id).Count(id => id == sharpening);
+                    need(times == (page.Id == "graphics" ? 1 : 0),code + ": the sharpening on the page " + page.Id + " " + times + " times");
                 }
-                build(settings("dlss",0.5),1,true);
-                var all = rows();
-                int slider = all.FindIndex(r => NameOf(r) == sharpen), at = all.FindIndex(r => NameOf(r) == name);
-                need(all.Count(r => NameOf(r) == name) == 1 && slider >= 0 && at == slider + 1 && all[at].Parent == all[slider].Parent,
-                    code + ": once on the Upscaling page, right under the sharpening on its card (" + at + " after " + slider + ")");
-                need(RowSays(row(),help) && !RowSays(row(),off) && !shell.RowClock(row()) && !shell.RowTagged(row()),code + ": F10's line, live (no clock, no tag)");
-                need(ChoicesOf(row()).Select(ChoiceWords).SequenceEqual(new[]{"NIS","FidelityFX CAS"}),
-                    code + ": NIS and FidelityFX CAS (" + String.Join(" | ",ChoicesOf(row()).Select(ChoiceWords)) + ")");
-                need(RowOpen(row(),name) && ChoicesOf(row())[0].IsChecked == true && shell.demoGraphics.Field(key) == null,code + ": NIS picked and free, nothing written");
-                ChoicesOf(row())[1].IsChecked = true;
-                need(shell.demoGraphics.Field(key) as string == "cas" && ChoicesOf(row())[1].IsChecked == true,code + ": FidelityFX CAS written \"cas\", picked once drawn again");
-                ChoicesOf(row())[0].IsChecked = true;
-                need(shell.demoGraphics.Field(key) as string == "nis" && ChoicesOf(row())[0].IsChecked == true,code + ": NIS written \"nis\", picked once drawn again");
-                build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.4,\"dlss_sharpener\":\"cas\"}"),1,true);
-                need(ChoicesOf(row())[1].IsChecked == true && RowOpen(row(),name),code + ": the file's cas picked");
+                need(MenuMap.RowOf(key) == sharpening && row().Label == GameMenu.Label(Setting(sharpening),code,false),code + ": the filter on the sharpening's row (" + MenuMap.RowOf(key) + ")");
+                var said = shell.RowSaid(sharpening);
+                need(said.Contains(help) && said.Contains(shell.M("menu.when.live")) && row().When == SettingRow.Live && !shell.RowWaits(sharpening),code + ": F10's line in its help, live (" + String.Join(" | ",said) + ")");
+                need(row().Labels.SequenceEqual(new[]{off}.Concat(steps("NIS")).Concat(steps("CAS"))) && steps("CAS").Length == 10,code + ": Off, NIS 1 to 10, CAS 1 to 10 (" + String.Join(" | ",row().Labels) + ")");
+                need(row().Free && row().Value == "NIS 5" && shell.demoGraphics.Field(key) == null,code + ": NIS picked and free, nothing written (" + row().Value + ")");
+                shell.RowPick(sharpening,"CAS 5");
+                need(shell.demoGraphics.Field(key) as string == "cas" && shell.demoGraphics.Sharpen == 0.5 && shell.RowDrawn(sharpening).Now.Value == "CAS 5",code + ": CAS written \"cas\", picked once drawn again");
+                shell.RowPick(sharpening,"NIS 8");
+                need(shell.demoGraphics.Field(key) as string == "nis" && shell.demoGraphics.Sharpen == 0.8 && shell.RowDrawn(sharpening).Now.Value == "NIS 8",code + ": NIS written \"nis\" with its strength, picked once drawn again");
+                build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.4,\"dlss_sharpener\":\"cas\"}"),true);
+                need(row().Value == "CAS 4" && row().Free,code + ": the file's cas picked (" + row().Value + ")");
                 foreach (string upscaler in new[]{"dlss","auto","fsr","xess","off"}) {
                     foreach (bool nvidia in new[]{true,false}) {
-                        build(settings(upscaler,0.5),1,nvidia);
-                        bool dlss = upscaler == "dlss" || upscaler == "auto";
-                        need(shown(name) == shown(model) && (shown(name) || !(upscaler == "dlss" && nvidia)) && (!shown(name) || dlss),
-                            code + " " + upscaler + (nvidia ? " RTX" : " AMD") + ": the row " + (shown(name) ? "shown" : "hidden") + ", the DLSS model " + (shown(model) ? "shown" : "hidden"));
+                        build(settings(upscaler,0.5),nvidia);
+                        bool dlss = upscaler == "dlss" || upscaler == "auto", shown = offered("CAS"), model = shell.RowNow("dlss_preset") != null;
+                        need(shown == model && (shown || !(upscaler == "dlss" && nvidia)) && (!shown || dlss),
+                            code + " " + upscaler + (nvidia ? " RTX" : " AMD") + ": the filters " + (shown ? "offered" : "left out") + ", the DLSS model " + (model ? "shown" : "hidden"));
                     }
                 }
-                build(settings("dlss",0),1,true);
-                need(!RowOpen(row(),name) && RowSays(row(),off) && ChoicesOf(row())[0].IsChecked == true,code + ": greyed at off, with its reason");
-                build(settings("dlss",0.1),1,true);
-                need(RowOpen(row(),name) && !RowSays(row(),off),code + ": free from 1");
+                build(settings("dlss",0),true);
+                need(row().Free && row().At == 0 && row().Value == off,code + ": Off first, picked without a strength (" + row().Value + ")");
+                shell.RowPick(sharpening,"CAS 1");
+                need(shell.demoGraphics.Sharpen == 0.1 && shell.demoGraphics.Field(key) as string == "cas",code + ": a filter picked at Off comes with its strength");
+                shell.RowPick(sharpening,off);
+                need(shell.demoGraphics.Sharpen == 0 && shell.demoGraphics.Field(key) as string == "cas" && row().Value == off,code + ": Off keeps the filter");
                 string keyword = code == "fr" ? "accentuation" : "fidelityfx";
                 need(shell.M("search.menu.dlss_sharpener").Split(',').Select(w => w.Trim()).Contains(keyword)
                     && !SearchMatches(keyword,new[]{name,help,GameMenu.Tr("en","menu.dlss_sharpener"),GameMenu.Tr("en","menu.dlss_sharpener.help")}),code + ": " + keyword + " among F10's keywords only");
-                build(settings("dlss",0.5),1,true);
-                shell.settingsSearch.Text = keyword;
-                var found = shell.SearchFound();
+                build(settings("dlss",0.5),true);
+                var found = shell.SearchFor(keyword);
                 shell.settingsSearch.Text = "";
-                need(found.Contains(name),code + ": found by " + keyword + " (" + String.Join(" | ",found) + ")");
+                need(found.Contains(sharpening),code + ": found by " + keyword + " (" + String.Join(" | ",found) + ")");
 
                 string forcedWords = GameMenu.Format(shell.M("menu.status.forced"),SharpenModeVariable);
-                foreach (var forced in new Dictionary<string,int> { {"cas",1}, {" NIS ",0}, {"0",0}, {"CAS",1} }) {
+                foreach (var forced in new Dictionary<string,string> { {"cas","CAS"}, {" NIS ","NIS"}, {"0","NIS"}, {"CAS","CAS"} }) {
                     Environment.SetEnvironmentVariable(SharpenModeVariable,forced.Key);
-                    var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"" + (forced.Value == 1 ? "nis" : "cas") + "\"}");
-                    build(file,1,true);
-                    need(ChoicesOf(row())[forced.Value].IsChecked == true && !RowOpen(row(),name) && RowSays(row(),forcedWords) && !RowSays(row(),off),
-                        code + ": " + SharpenModeVariable + "=" + json(forced.Key) + " locks the row at its filter, named");
-                    need(file.Field(key) as string == (forced.Value == 1 ? "nis" : "cas"),code + ": " + SharpenModeVariable + "=" + json(forced.Key) + ": the file untouched");
+                    string written = forced.Value == "CAS" ? "nis" : "cas";
+                    var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"" + written + "\"}");
+                    build(file,true);
+                    need(row().Value == forced.Value + " 5" && row().Labels.SequenceEqual(new[]{off}.Concat(steps(forced.Value))) && shell.RowSaid(sharpening).Contains(forcedWords),
+                        code + ": " + SharpenModeVariable + "=" + json(forced.Key) + " leaves its filter alone, named (" + String.Join(" | ",row().Labels) + ")");
+                    shell.RowPick(sharpening,forced.Value + " 7");
+                    need(file.Field(key) as string == written && file.Sharpen == 0.7,code + ": " + SharpenModeVariable + "=" + json(forced.Key) + ": the strength written, the file's filter untouched");
                 }
                 Environment.SetEnvironmentVariable(SharpenModeVariable,"cas");
-                build(settings("dlss",0),1,true);
-                need(ChoicesOf(row())[1].IsChecked == true && !RowOpen(row(),name) && RowSays(row(),forcedWords) && RowSays(row(),off),code + ": the variable and the sharpening off, both said");
+                build(settings("dlss",0),true);
+                need(row().Value == off && row().Labels.SequenceEqual(new[]{off}.Concat(steps("CAS"))) && shell.RowSaid(sharpening).Contains(forcedWords),code + ": the variable and the sharpening off, both said");
                 foreach (string ignored in new[]{"rcas","1",""}) {
                     Environment.SetEnvironmentVariable(SharpenModeVariable,ignored);
-                    build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"cas\"}"),1,true);
-                    need(RowOpen(row(),name) && ChoicesOf(row())[1].IsChecked == true && !RowSays(row(),forcedWords),code + ": " + SharpenModeVariable + "=" + json(ignored) + " leaves the file's choice, free");
+                    build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"upscaler\":\"dlss\",\"sharpen\":0.5,\"dlss_sharpener\":\"cas\"}"),true);
+                    need(row().Free && row().Value == "CAS 5" && offered("NIS") && !shell.RowSaid(sharpening).Contains(forcedWords),code + ": " + SharpenModeVariable + "=" + json(ignored) + " leaves the file's choice, both filters");
                 }
                 Environment.SetEnvironmentVariable(SharpenModeVariable,null);
             }
         } finally { Environment.SetEnvironmentVariable(SharpenModeVariable,savedVariable); }
         Console.WriteLine("dlssSharpener: dlss_sharpener as the contract has it (nis, cas; nis by default; live; NVIDIA RTX; F10's texts in " + Locale.Codes.Length + " languages),"
             + " its four cases and every other value read as the engine reads them, written as its word, presets;"
-            + " the row right under the sharpening where the DLSS model shows, live, NIS and FidelityFX CAS written, greyed at off, found by F10's keywords;"
-            + " locked by " + SharpenModeVariable + "; English and French");
+            + " on the sharpening's row where the DLSS model shows, live, Off first, NIS and CAS from 1 to 10 written with their strength, found by F10's keywords;"
+            + " " + SharpenModeVariable + " leaves its filter alone; English and French");
     }
 }
 }

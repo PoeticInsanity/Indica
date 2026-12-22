@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -35,7 +33,6 @@ internal sealed partial class Shell {
             }
         }
         foreach (string code in Locale.Codes) {
-            need(GameMenu.Tr(code,"menu.pad.lights") != "menu.pad.lights",code + ": menu.pad.lights");
             var l = new Locale(code,code);
             need(l.T("mfgNative2x") != "mfgNative2x" && l.T("mfgNative2x").Contains("×2"),code + ": mfgNative2x");
         }
@@ -61,72 +58,55 @@ internal sealed partial class Shell {
         string forcedBefore = Environment.GetEnvironmentVariable("COROQ_FSR_VERSION");
         try {
             foreach (string code in new[]{"en","fr","zh-CN"}) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
-                string version = shell.M("menu.sw.fsr_version"), sharpener = shell.M("menu.sw.fsr_sharpener"), shadows = shell.M("menu.sw.rr_raw_shadows");
-                string sharpen = GameMenu.Label(Setting("upscaler_sharpening"),code,false), kicker = "#" + shell.M("panel.frame_generation").ToUpper(shell.locale.Culture);
-                Func<string,OptRow> row = name => Logical(shell.stage).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == name);
-                Func<List<string>> card = () => {
-                    var rows = Logical(shell.stage).OfType<StackPanel>().FirstOrDefault(sp => sp.Children.OfType<FrameworkElement>().Any(e => (e.Tag as string) == RowTag && NameOf(e) == sharpen));
-                    need(rows != null,code + ": the upscaling card");
-                    return rows.Children.OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag || (e.Tag as string) == KickerTag)
-                        .Select(e => (e.Tag as string) == KickerTag ? "#" + ((TextBlock)e).Text : NameOf(e)).ToList();
+                var shell = SettingsWindow(home,code);
+                Action<string,int,string> build = (gpu,vendor,upscaler) => {
+                    shell.demoGraphics.Upscaler = upscaler;
+                    BuildUpscaling(shell,"playerSwitches",gpu,vendor,16,null,shell.demoGraphics);
                 };
-                Action<string,int,string,bool,int> build = (gpu,vendor,upscaler,advanced,page) => {
-                    var settings = shell.demoGraphics ?? GraphicsSettings.Defaults();
-                    settings.Upscaler = upscaler;
-                    shell.hardware = Hardware.Sample();
-                    shell.hardware.gpus[0].name = gpu; shell.hardware.gpus[0].vendor = vendor;
-                    shell.demoCapabilities = null; shell.demoGraphics = settings;
-                    shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = page;
-                    shell.advancedOpen.Clear(); shell.unavailableOpen.Clear();
-                    if (advanced) shell.advancedOpen.Add(page);
-                    shell.lastPageFailure = null;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + " " + gpu + " " + upscaler + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
-                };
+                Func<string,bool> hidden = id => shell.RowNow(id) == null && !shell.pane.Rows.ContainsKey(id);
+                Func<string,string> labels = id => String.Join(" | ",shell.RowNow(id).Labels);
                 const string radeon = "AMD Radeon RX 7900 XTX", geforce = "NVIDIA GeForce RTX 4080";
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",null);
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                build(radeon,0x1002,"fsr",false,1);
-                var o = card();
-                int at = o.IndexOf(version);
-                need(at > o.IndexOf(sharpen) && at < o.IndexOf(kicker) && o.Count(n => n == version) == 1,code + " FSR: its version after the sharpening, before frame generation (" + String.Join(" | ",o) + ")");
-                need(!o.Contains(sharpener) && row(sharpener) == null,code + " FSR: the sharpener left to Advanced");
-                var choices = Logical(row(version)).OfType<RadioButton>().ToList();
-                need(choices.Select(c => c.Content as string).SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4","FSR 3.1"}) && choices[0].IsChecked == true,
-                    code + " FSR: Auto, FSR 4, FSR 3.1, Auto chosen (" + String.Join(" | ",choices.Select(c => c.Content as string)) + ")");
-                need(Logical(row(version)).OfType<TextBlock>().Any(t => t.Text == shell.M("menu.sw.fsr_version.help")),code + " FSR: its help line");
-                choices[2].IsChecked = true;
+                build(radeon,0x1002,"fsr");
+                var ids = shell.RowsShown("graphics");
+                need(ids.Count(i => i == "fsr_version") == 1 && ids.IndexOf("fsr_version") > ids.IndexOf("upscaler_sharpening") && MenuMap.HomeOf("fsr_version").Id == "advanced_upscaling",
+                    code + " FSR: its version once, under Advanced upscaling (" + String.Join(" | ",ids) + ")");
+                var version = shell.RowNow("fsr_version");
+                need(version.Label == shell.M("menu.sw.fsr_version") && version.Labels.SequenceEqual(new[]{shell.M("menu.sw.auto"),"FSR 4","FSR 3.1"}) && version.Value == shell.M("menu.sw.auto"),
+                    code + " FSR: Auto, FSR 4, FSR 3.1, Auto chosen (" + labels("fsr_version") + ")");
+                need(shell.RowSaid("fsr_version").Contains(shell.M("menu.sw.fsr_version.help")),code + " FSR: its help line");
+                shell.RowPick("fsr_version","FSR 3.1");
                 need(shell.demoGraphics.SwitchWord("fsr_version") == "3.1",code + " FSR: FSR 3.1 picked (" + shell.demoGraphics.SwitchWord("fsr_version") + ")");
-                build(radeon,0x1002,"fsr",true,1);
-                need(row(sharpener) != null,code + " FSR on a Radeon: Advanced holds the sharpener");
-                var two = Logical(row(sharpener)).OfType<RadioButton>().Select(c => c.Content as string).ToList();
-                need(two.SequenceEqual(new[]{"RCAS","NIS"}),code + " FSR: RCAS and NIS (" + String.Join(" | ",two) + ")");
+                var sharpening = shell.RowNow("upscaler_sharpening");
+                need(!ids.Contains("fsr_sharpener") && sharpening.Labels[0] == shell.M("off") && sharpening.Labels.Skip(1).Select(l => l.Split(' ')[0]).Distinct().SequenceEqual(new[]{"RCAS","NIS"}),
+                    code + " FSR on a Radeon: RCAS and NIS inside the sharpening (" + labels("upscaler_sharpening") + ")");
+                shell.RowPick("upscaler_sharpening",sharpening.Labels.Last());
+                need(shell.demoGraphics.SwitchWord("fsr_sharpener") == "nis" && shell.demoGraphics.Sharpen == GraphicsSettings.Sharpens.Last(),code + " FSR: NIS picked with its strength");
+                shell.RowPick("upscaler_sharpening",sharpening.Labels[1]);
+                need(shell.demoGraphics.SwitchWord("fsr_sharpener") == "rcas" && shell.demoGraphics.Sharpen == GraphicsSettings.Sharpens[1],code + " FSR: RCAS picked with its strength");
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION","4");
-                build(radeon,0x1002,"fsr",false,1);
-                need(PageSays(shell,GameMenu.Format(shell.M("menu.status.forced"),"COROQ_FSR_VERSION")),code + " FSR: set by COROQ_FSR_VERSION, said on the row");
+                need(!shell.RowNow("fsr_version").Free && shell.RowSaid("fsr_version").Contains(GameMenu.Format(shell.M("menu.status.forced"),"COROQ_FSR_VERSION")),code + " FSR: set by COROQ_FSR_VERSION, said for the row");
                 Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",null);
-                build(geforce,0x10de,"dlss",true,1);
-                need(row(version) == null && row(sharpener) == null && row(shadows) != null,code + " DLSS on a GeForce: no FSR rows, the Ray Reconstruction shadows in Advanced");
-                var three = Logical(row(shadows)).OfType<RadioButton>().Select(c => c.Content as string).ToList();
-                need(three.SequenceEqual(new[]{shell.M("menu.sw.rr_raw_shadows.off"),shell.M("menu.sw.rr_raw_shadows.sun"),shell.M("menu.sw.rr_raw_shadows.both")}),
-                    code + " DLSS: the shadows' three choices (" + String.Join(" | ",three) + ")");
-                build(geforce,0x10de,"auto",false,1);
-                need(row(version) == null,code + " the default on a GeForce: DLSS, no FSR version");
-                build(radeon,0x1002,"off",false,1);
-                need(row(version) == null,code + " the title's own: no FSR version");
-                build(geforce,0x10de,"dlss",true,5);
-                var lights = new[]{"menu.sw.xbox_light","menu.sw.rumble_glow","menu.sw.player_light"}.Select(shell.M).ToList();
-                need(lights.All(n => row(n) != null),code + " controls: the three light rows in Advanced");
-                need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == shell.M("menu.pad.lights").ToUpper(shell.locale.Culture)),code + " controls: their kicker");
-                string feel = shell.M("menu.sw.ps5_feel");
-                need(row(feel) != null && Logical(row(feel)).OfType<RadioButton>().Select(c => c.Content as string).SequenceEqual(new[]{shell.M("off"),shell.M("menu.sw.auto"),shell.M("on")}),
-                    code + " controls: the PS5 haptics, Off, Auto or On, in Advanced");
-                build(geforce,0x10de,"dlss",false,5);
-                need(lights.All(n => row(n) == null) && row(feel) == null,code + " controls: the light and haptics rows closed with Advanced");
+                build(geforce,0x10de,"dlss");
+                need(hidden("fsr_version") && !shell.RowNow("upscaler_sharpening").Labels.Any(l => l.StartsWith("RCAS",StringComparison.Ordinal)) && MenuMap.HomeOf("rr_raw_shadows").Id == "advanced_ray_tracing",
+                    code + " DLSS on a GeForce: no FSR rows (" + labels("upscaler_sharpening") + ")");
+                need(shell.RowNow("rr_raw_shadows") != null && shell.RowNow("rr_raw_shadows").Labels.SequenceEqual(new[]{"off","sun","both"}.Select(w => shell.M("menu.sw.rr_raw_shadows." + w))),
+                    code + " DLSS: the Ray Reconstruction shadows and their three choices");
+                build(geforce,0x10de,"auto");
+                need(hidden("fsr_version"),code + " the default on a GeForce: DLSS, no FSR version");
+                build(radeon,0x1002,"off");
+                need(hidden("fsr_version"),code + " the title's own: no FSR version");
+                build(geforce,0x10de,"dlss");
+                var lights = new[]{"xbox_light","rumble_glow","player_light"};
+                shell.settingFolds.Clear(); shell.settingPage = "controls"; shell.RenderPage(false);
+                need(lights.All(id => shell.RowNow(id) != null && MenuMap.HomeOf(id).Id == "dualsense" && !shell.pane.Rows.ContainsKey(id)),code + " controls: the light rows closed with the controller's group");
+                ids = shell.RowsShown("controls");
+                need(lights.All(id => ids.Contains(id) && shell.pane.Rows[id].Now.Label == shell.M("menu.sw." + id)),code + " controls: the three light rows once it opens (" + String.Join(" | ",ids) + ")");
+                need(ids.Contains("ps5_feel") && shell.RowNow("ps5_feel").Labels.SequenceEqual(new[]{shell.M("off"),shell.M("menu.sw.auto"),shell.M("on")}) && shell.RowNow("ps5_feel").At == 0,
+                    code + " controls: the PS5 haptics, Off, Auto or On, Off by default (" + labels("ps5_feel") + ")");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_FSR_VERSION",forcedBefore); }
-        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) on the FSR card, sharpening with FSR and Ray Reconstruction shadows in Advanced, the controller lights,"
+        Console.WriteLine("playerSwitches: FSR version (Auto, FSR 4, FSR 3.1) with FSR alone, its sharpener with its strength, Ray Reconstruction shadows with DLSS, the controller lights,"
             + " written to graphics.json and set aside by COROQ_FSR_VERSION, the RTX 40 started at x2, in " + Locale.Codes.Length + " languages");
     }
 }

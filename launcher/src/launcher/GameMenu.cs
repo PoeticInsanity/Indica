@@ -19,24 +19,8 @@ internal sealed class MenuSetting {
 }
 
 internal static partial class GameMenu {
-    internal static readonly string[] Tabs = {"menu.page.image","menu.page.upscaling","menu.page.raytracing","menu.page.game",
-        "menu.page.panel","menu.page.controls","menu.page.language","menu.page.sound","about"};
+    internal static string[] Tabs { get { return MenuMap.Pages.Select(p => p.Label).ToArray(); } }
     static readonly string[] Picture = {"resolution","frame_rate","scaling_mode","taa","motion_blur","motion_blur_limit","motion_blur_scale","gamma","sync_interval"};
-    internal static readonly string[][] Missing = {
-        new[]{"panel.lod_bias","panel.adapter","panel.toggles.4","panel.toggles.0","panel.toggles.3"},
-        new string[0],
-        new[]{"panel.toggles.1","panel.toggles.2"},
-        new[]{"panel.skip_intro"},
-    };
-    internal static string MissingReason(string key) {
-        switch (key) {
-            case "panel.adapter": return "ui.adapter_missing";
-            case "menu.prompts": return "ui.prompts_missing";
-            case "panel.lod_bias": return "ui.lod_missing";
-            case "panel.skip_intro": return "ui.intro_missing";
-            default: return key.StartsWith("panel.toggles.",StringComparison.Ordinal) ? "ui.pass_missing" : "ui.unsupported";
-        }
-    }
     internal static readonly string[] Sections = {"pacing","graph","cpu","gpu","memory","config","pools"};
     internal const string BandSwitch = "COROQ_F9_BAND";
     internal static bool BandEnabled { get { return Product.Enabled(BandSwitch); } }
@@ -152,7 +136,6 @@ internal static partial class GameMenu {
     internal static readonly string[] Actions = {"A","B","X","Y","LB","RB","LT","RT","LS","RS","View","Menu","DpadUp","DpadDown","DpadLeft","DpadRight",
         "MoveUp","MoveDown","MoveLeft","MoveRight","LookUp","LookDown","LookLeft","LookRight"};
     internal static readonly string[] Groups = {"face","shoulders","buttons","dpad","move","look"};
-    internal static string GroupOf(int action) { return Groups[action / 4]; }
     static readonly int[][] Defaults = {
         new[]{0x0D,0x20}, new[]{0x08,0xA2}, new[]{0x113,0}, new[]{0x121,0}, new[]{0x09,0x05}, new[]{0x110,0x06}, new[]{0x02,0}, new[]{0x01,0},
         new[]{0xA0,0}, new[]{0x12E,0x04}, new[]{0x12F,0}, new[]{0x1B,0x119},
@@ -289,13 +272,13 @@ internal static partial class GameMenu {
         return !Actions.Any(a => String.Equals(a,name,StringComparison.OrdinalIgnoreCase));
     }
     internal static readonly double[] MouseSteps = {0.25,0.4,0.5,0.65,0.8,1,1.25,1.5,2,2.5,3,4,6};
-    internal static string SectionField(string text,string section,string name) {
+    internal static string SectionField(string text,string section,string name,bool quoted = false) {
         string at = "", found = null;
         foreach (string raw in (text ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {
             string line = raw.Split('#')[0].Trim();
             if (line.StartsWith("[") && line.EndsWith("]")) { at = line.Substring(1,line.Length - 2).Trim(); continue; }
             int eq = line.IndexOf('=');
-            if (at == section && eq > 0 && String.Equals(line.Substring(0,eq).Trim(),name,StringComparison.OrdinalIgnoreCase)) found = line.Substring(eq + 1).Trim().Trim('"');
+            if (at == section && eq > 0 && String.Equals(line.Substring(0,eq).Trim(),name,StringComparison.OrdinalIgnoreCase)) found = quoted ? line.Substring(eq + 1).Trim() : line.Substring(eq + 1).Trim().Trim('"');
         }
         return found;
     }

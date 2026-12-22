@@ -152,55 +152,43 @@ internal sealed partial class Shell {
         try {
             Motion.Still = true;
             foreach (string variable in variables) Environment.SetEnvironmentVariable(variable,null);
+            const string option = "pad.bumper_yaw";
+            Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             foreach (string code in Locale.Codes) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.gamePage = 5; shell.advancedOpen.Add(5);
+                var shell = SettingsWindow(home,code);
+                need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
                 shell.demoNativeEnabled = true;
                 shell.keyContext = GameMenu.Aircraft;
-                Action build = () => {
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null && shell.locale.Code == code,code + ": the controls page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
-                };
-                Func<string,int,int,Button> key = (action,slot,vk) => Logical(shell.sectionHost).OfType<Button>()
+                Func<string,int,int,Button> key = (action,slot,vk) => LogicalAll<Button>(shell.RowDrawn("keys." + action).Control)
                     .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(vk));
-                string label = GameMenu.Tr(code,"menu.pad.bumper_yaw");
-                Func<CheckBox> option = () => Logical(shell.sectionHost).OfType<CheckBox>().Single(c => NameOf(c) == label);
-                build();
                 need(key("YawLeft",0,a) != null && key("YawRight",0,GameMenu.KeyAtPlace(0x20)) != null && key("X",0,GameMenu.KeyAtPlace(0x13)) != null && key("B",0,0x08) != null,
                     code + ": the yaw's keys and the buttons'");
                 need(new[]{"RollLeft","RollRight","AircraftFire"}.All(e => key(e,0,0) != null && key(e,1,0) != null),code + ": the roll and fire keys without a key");
-                need(Logical(shell.sectionHost).OfType<StackPanel>().Any(s => NameOf(s) == GameMenu.Tr(code,"bind.YawLeft") + ", " + GameMenu.KeyLabel(a)),code + ": the yaw in the control map");
-                need(option().IsChecked == false && option().IsEnabled,code + ": the bumpers' yaw off at first");
-                need(SearchMatches("lb rb",shell.SearchTexts(label,null,null)),code + ": found by its keywords");
+                need(new[]{"YawLeft","AircraftFire"}.All(e => shell.RowSaid("keys." + e).Contains(GameMenu.Tr(code,"bind." + e + ".help"))),code + ": their helps");
+                need(shell.RowNow("keys.native.pressure").Facts.Any(f => f[0] == GameMenu.Tr(code,"bind.YawLeft") && f[1] == GameMenu.KeyLabel(a)),code + ": the yaw in the control map");
+                var row = shell.RowNow(option);
+                need(row.Label == GameMenu.Tr(code,"menu.pad.bumper_yaw") && row.At == 0 && row.Free,code + ": the bumpers' yaw off at first");
+                var rows = shell.RowsShown("controls");
+                need(rows.IndexOf(option) >= 0 && rows[rows.IndexOf(option) + 1] == MenuMap.PadRows + GameMenu.PadButtons[0],code + ": right before the controller's buttons");
+                need(shell.SearchFor("lb rb").Contains(option),code + ": found by its keywords");
                 if (code != "fr") continue;
-                need(SearchMatches("helicoptere lacet",shell.SearchTexts(label,null,null)),"fr: found by its French keywords");
-                var bumpers = option(); bumpers.IsChecked = true; bumpers.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                need(GameMenu.ReadBumperYaw(shell.demoMouse),"fr: the bumpers' yaw asked");
-                build();
-                need(option().IsChecked == true,"fr: its choice shown");
+                need(shell.SearchFor("helicoptere lacet").Contains(option),"fr: found by its French keywords");
+                shell.RowChoose(option,1);
+                need(GameMenu.ReadBumperYaw(shell.demoMouse) && shell.RowNow(option).At == 1,"fr: the bumpers' yaw asked, its choice shown");
                 Environment.SetEnvironmentVariable("COROQ_FLIGHT_YAW","0");
-                build();
-                need(option().IsChecked == false && !option().IsEnabled && Logical(shell.sectionHost).OfType<TextBlock>().Any(t => t.Text == GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_FLIGHT_YAW")),
-                    "fr: locked by COROQ_FLIGHT_YAW=0");
+                string forced = GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_FLIGHT_YAW");
+                row = shell.RowNow(option);
+                need(row.At == 0 && !row.Free && row.Lock == forced && shell.RowSaid(option).Contains(forced),"fr: locked by COROQ_FLIGHT_YAW=0");
                 Environment.SetEnvironmentVariable("COROQ_FLIGHT_YAW",null);
-                build();
-                key("YawLeft",0,a).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                click(key("YawLeft",0,a));
                 need(shell.ExtraBinding && shell.bindSlot == 0,"fr: a key waited for");
-                shell.BindMousePressed(0x05);
-                build();
-                need(key("YawLeft",0,0x05) != null && key("YawRight",0,GameMenu.KeyAtPlace(0x20)) != null,"fr: the yaw's new key shown");
-                need(shell.PressureRefusal(0x05) == shell.T("nativeKeyHeld",GameMenu.Tr(code,"bind.YawLeft"),GameMenu.Tr(code,"menu.keys.context.aircraft")),"fr: the yaw's key, refused for the gauge");
+                shell.BindMousePressed('T');
+                need(key("YawLeft",0,'T') != null && key("YawRight",0,GameMenu.KeyAtPlace(0x20)) != null,"fr: the yaw's new key shown");
+                need(shell.PressureRefusal('T') == shell.T("nativeKeyHeld",GameMenu.Tr(code,"bind.YawLeft"),GameMenu.Tr(code,"menu.keys.context.aircraft")),"fr: the yaw's key, refused for the gauge (" + shell.PressureRefusal('T') + ")");
                 shell.bindAction = rb; shell.bindSlot = 1;
-                shell.BindMousePressed(0x05);
-                build();
-                need(key("RB",1,0x05) != null && key("YawLeft",0,0x20) != null,"fr: the yaw's key given to a button: swapped");
-                var reset = Logical(shell.sectionHost).OfType<Button>().Single(b => NameOf(b) == GameMenu.Tr(code,"menu.keys.reset"));
-                reset.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                build();
+                shell.BindMousePressed('T');
+                need(key("RB",1,'T') != null && key("YawLeft",0,0x20) != null,"fr: the yaw's key given to a button: swapped");
+                click((Button)shell.RowDrawn("keys.reset").Control);
                 need(key("YawLeft",0,a) != null && key("RB",1,0x20) != null && GameMenu.ReadBumperYaw(shell.demoMouse),"fr: every key at its default, the controller's option kept");
             }
             string path = OverlayKey.PathIn(home), old = "[keys.aircraft]\nX = \"T\"\nB = \"G\"\n[mouse]\nenabled = false\n";

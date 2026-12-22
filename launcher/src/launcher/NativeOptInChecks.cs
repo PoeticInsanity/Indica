@@ -108,6 +108,7 @@ internal sealed partial class Shell {
         bool still = Motion.Still, byDefault = GameMenu.NativeKbmDefault;
         string nativeWas = Environment.GetEnvironmentVariable("COROQ_NATIVE_KBM"), contextsWas = Environment.GetEnvironmentVariable("COROQ_KEY_CONTEXTS"),
             bindingsWas = Environment.GetEnvironmentVariable("COROQ_KEY_BINDINGS");
+        const string toggle = "keys.native.enabled", gauge = "keys.native.pressure";
         int x = Array.IndexOf(GameMenu.Actions,"X");
         try {
             Motion.Still = true;
@@ -115,59 +116,42 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable("COROQ_KEY_CONTEXTS",null);
             Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",null);
             foreach (string code in new[]{"fr","en"}) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
+                var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.gamePage = 5; shell.advancedOpen.Add(5);
-                string label = GameMenu.Tr(code,"menu.keys.native.enabled"), gauge = GameMenu.Tr(code,"menu.keys.native.pressure"),
-                    mapName = GameMenu.Tr(code,"menu.keys.map"), reset = GameMenu.Tr(code,"menu.keys.reset");
-                Action build = () => {
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + ": the controls page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
-                };
-                Func<List<string>> rowNames = () => Logical(shell.sectionHost).OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag).Select(NameOf).ToList();
-                Func<List<string>> texts = () => Logical(shell.sectionHost).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Func<CheckBox> toggle = () => Logical(shell.sectionHost).OfType<CheckBox>().FirstOrDefault(c => NameOf(c) == label);
-                string kicker = GameMenu.Tr(code,"menu.keys.native").ToUpper(shell.locale.Culture);
+                string whole = GameMenu.Tr(code,"menu.keys.native.enabled"), label = WithoutAside(whole), flag = GameMenu.Tr(code,"menu.flag.experimental");
+                Func<List<string>> rows = () => shell.RowsShown("controls");
+                Func<CheckBox> turn = () => (CheckBox)shell.RowDrawn(toggle).Control;
                 need(shell.demoNativeEnabled == byDefault,code + ": the demo at the default");
-                build();
-                var rows = rowNames();
-                int at = rows.IndexOf(label);
-                need(at > 0 && rows[at - 1] == GameMenu.Tr(code,"menu.keys.import") && rows.LastIndexOf(label) == at,code + ": the switch after Import keys (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 1)).Take(3)) + ")");
-                need(texts().Contains(kicker) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.help")),code + ": the intertitle and its help");
-                need(toggle() != null && toggle().IsEnabled && toggle().IsChecked == byDefault,code + ": the switch at the default");
-                need(rows.Contains(gauge) == byDefault && rows.Contains(mapName) == byDefault,code + ": the gauge and the map as the default says");
-                need(SearchMatches(code == "fr" ? "natif" : "native",shell.SearchTexts(label,null,"menu.keys.native"))
-                    && SearchMatches("experimental",shell.SearchTexts(label,null,"menu.keys.native")),code + ": found by its words");
+                var shown = rows();
+                need(shown.Count(r => r == toggle) == 1 && shown.Contains("keys.reset"),code + ": the switch once on the controls page");
+                need(shown.Contains(gauge) == byDefault,code + ": the gauge as the default says");
+                var now = shell.RowNow(toggle);
+                need(label != whole && now.Label == label && now.Flag == flag,code + ": its name, experimental beside it (" + now.Label + ", " + now.Flag + ")");
+                var sw = turn();
+                need(sw.IsEnabled && sw.IsChecked == byDefault && NameOf(sw) == label,code + ": the switch at the default");
+                var said = shell.RowSaid(toggle);
+                need(said.Contains(GameMenu.Tr(code,"menu.keys.native.help")) && said.Contains(flag),code + ": its help (" + String.Join(" | ",said) + ")");
+                need(shell.SearchFor(code == "fr" ? "natif" : "native").Contains(toggle) && shell.SearchFor("experimental").Contains(toggle),code + ": found by its words");
                 foreach (bool on in new[]{!byDefault,byDefault,true,false}) {
-                    var sw = toggle();
-                    sw.IsChecked = on; sw.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    shell.RowChoose(toggle,on ? 1 : 0);
                     need(shell.demoNativeEnabled == on,code + ": a click puts " + NativeOptInChecks.Word(on));
-                    build();
-                    rows = rowNames();
-                    need(toggle() != null && toggle().IsChecked == on && rows.Contains(gauge) == on && rows.Contains(mapName) == on,
-                        code + ": the gauge and the map " + (on ? "shown" : "gone") + " (" + String.Join(" | ",rows.Skip(Math.Max(0,rows.IndexOf(label))).Take(3)) + ")");
-                    if (on) need(rows.IndexOf(gauge) == rows.IndexOf(label) + 1 && rows.IndexOf(mapName) == rows.IndexOf(gauge) + 1,code + ": the gauge after the switch, the map after it");
+                    shown = rows();
+                    need(turn().IsChecked == on && shown.Contains(gauge) == on,
+                        code + ": the gauge and the map " + (on ? "shown" : "gone") + " (" + String.Join(" | ",shown.Skip(Math.Max(0,shown.IndexOf(toggle))).Take(3)) + ")");
+                    if (on) need(shown.IndexOf(gauge) == shown.IndexOf(toggle) + 1 && shell.RowNow(gauge).Facts.Count == GameMenu.Actions.Length + 1,code + ": the gauge after the switch, the map in its help");
                 }
                 shell.demoNativeEnabled = true;
-                build();
-                var key = Logical(shell.sectionHost).OfType<Button>().FirstOrDefault(b => NameOf(b) == gauge + ", " + GameMenu.KeyLabel(GameMenu.PressureDefault));
-                need(key != null,code + ": the gauge's key");
+                var key = LogicalAll<Button>(shell.RowDrawn(gauge).Control).Single();
+                need(NameOf(key) == GameMenu.Tr(code,"menu.keys.native.pressure") + ", " + GameMenu.KeyLabel(GameMenu.PressureDefault),code + ": the gauge's key (" + NameOf(key) + ")");
                 key.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(shell.bindAction == PressureBind,code + ": the gauge's key waited for");
-                var off = toggle();
-                off.IsChecked = false; off.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                shell.RowChoose(toggle,0);
                 need(shell.bindAction == -1 && shell.bindNote == null && !shell.demoNativeEnabled,code + ": the switch off gives the wait up");
                 foreach (bool on in new[]{true,false}) {
                     shell.demoNativeEnabled = on;
                     Environment.SetEnvironmentVariable("COROQ_NATIVE_KBM","0");
-                    build();
-                    rows = rowNames();
-                    need(!rows.Contains(label) && toggle() == null && !rows.Contains(gauge) && !rows.Contains(mapName) && !texts().Contains(kicker) && rows.Contains(reset),
-                        code + ": COROQ_NATIVE_KBM=0, no switch with the switch " + NativeOptInChecks.Word(on));
+                    shown = rows();
+                    need(!shown.Contains(toggle) && !shown.Contains(gauge) && shown.Contains("keys.reset"),code + ": COROQ_NATIVE_KBM=0, no switch with the switch " + NativeOptInChecks.Word(on));
                     Environment.SetEnvironmentVariable("COROQ_NATIVE_KBM",null);
                 }
             }

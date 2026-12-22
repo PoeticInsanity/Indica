@@ -6,7 +6,6 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string AnisotropyShot = "details-settings-anisotropy";
     internal const string AnisotropyVariable = "COROQ_ANISOTROPY";
 
     internal static string AnisotropyForced(string value) {
@@ -17,16 +16,6 @@ internal sealed partial class Shell {
     }
     internal string[] AnisotropyChoices() {
         return GraphicsSettings.Anisotropies.Select((w,i) => i == 0 ? M("menu.anisotropy.auto") : w + "\u00D7").ToArray();
-    }
-    void AnisotropyRow(Panel card,GraphicsSettings g,bool edit) {
-        var words = GraphicsSettings.Anisotropies;
-        string forced = AnisotropyForced(Environment.GetEnvironmentVariable(AnisotropyVariable));
-        int at = Math.Max(0,Array.IndexOf(words,forced ?? g.Anisotropy));
-        string label = M("menu.anisotropy");
-        var locked = forced == null ? null : LockNote(GameMenu.Format(M("menu.status.forced"),AnisotropyVariable));
-        searchKeyNext = "anisotropic_filtering";
-        Opt(card,label,When("anisotropic_filtering"),M("menu.anisotropy.help"),Segmented(label,AnisotropyChoices(),at,
-            i => { g.Anisotropy = words[i]; SaveGraphics(g); },edit && forced == null),locked);
     }
 }
 }

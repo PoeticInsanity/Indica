@@ -16,9 +16,11 @@ internal sealed partial class Shell {
 
             var defaults = GraphicsSettings.Defaults();
             need(defaults.Field(FgAuto.Field) == null && !FgAuto.On(defaults),"D1 off without the key");
-            var ps5 = BuiltInPresets.Ps5ProPreset();
-            need(Equals(ps5.Settings.Get(FgAuto.Field),false) && ps5.Settings.Get("frame_generation") as string == "2x"
-                && ps5.Settings.Get("frame_generator") as string == "dlss","D2 PS5 Pro: DLSS x2 without its automatic mode");
+            var card = new Hardware { gpus = new[]{ new Gpu { name = "NVIDIA GeForce RTX 5080", vendor = 0x10de, vram = 16L << 30, dxr = 11 } }, physical = 8, logical = 16, ram = 32L << 30 };
+            var ps5 = GraphicsSettings.Defaults();
+            GraphicsPresets.Write(GraphicsPresets.Find("ps5pro"),ps5,new PresetPc { Tuned = Tuning.For(card,true), Hardware = card, Lines = 2160 });
+            need(Equals(ps5.Field(FgAuto.Field),false) && ps5.FrameGeneration == "2x" && FrameGen.For(card.Preferred,true,null).Generator(ps5.FrameGeneration,ps5.FrameGenerator) == "dlss",
+                "D2 PS5 Pro: DLSS x2 without its automatic mode");
 
             string home = Path.Combine(root,"fgauto46");
             if (Directory.Exists(home)) Directory.Delete(home,true);

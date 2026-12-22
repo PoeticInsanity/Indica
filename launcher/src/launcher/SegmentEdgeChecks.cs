@@ -58,37 +58,25 @@ internal sealed partial class Shell {
         TextElement.SetFontFamily(card,TextFace);
         TextOptions.SetTextFormattingMode(card,TextFormattingMode.Ideal);
         pal.Publish(card.Resources);
-        var setting = Setting(SegmentSetting);
+        const string name = "Shadows";
         var labels = new[]{M("menu.hint.default"),M("off"),M("on")};
-        string name = GameMenu.Label(setting,locale.Code,false);
-        int locked = selected == 1 ? 2 : 1;
-        if (kind == "locked") {
-            var reasons = new string[3]; reasons[locked] = T("whilePlaying");
-            Opt(card,name,"live",null,LockedSegments(name,labels,selected,reasons,delegate {},true));
-        } else if (kind == "tabs") {
-            var marks = new string[3]; marks[selected] = "S·X";
-            Opt(card,name,"live",null,Segmented(name,labels,selected,delegate {},marks:marks,wrap:false));
-        } else {
-            consoleValues = DemoConsoleValues();
-            if (kind == "marked") foreach (var profile in consoleValues.Values) profile[setting.Key] = "on";
-            var graphics = GraphicsSettings.Defaults();
-            graphics.SetTitleChoice(setting.Key,selected == 0 ? null : setting.Choices[selected - 1]);
-            TitleRow(card,setting,graphics,true);
-        }
-        var frame = LogicalAll<Border>(card).Single(b => b.Child is Panel && NameOf(b) == name);
+        int locked = selected == 1 ? 2 : 1, marked = kind == "tabs" ? selected : 2;
+        string[] marks = null, reasons = null;
+        if (kind == "locked") { reasons = new string[3]; reasons[locked] = T("whilePlaying"); }
+        if (kind == "marked" || kind == "tabs") { marks = new string[3]; marks[marked] = "S·X"; }
+        var frame = (Border)Segmented(name,labels,selected,delegate {},marks:marks,wrap:kind != "tabs",off:reasons);
+        card.Children.Add(frame);
         var row = (Panel)frame.Child;
         var buttons = row.Children.Cast<RadioButton>().ToArray();
-        CheckSegment(enabled ? frame is SegmentTrack : frame.GetType() == typeof(Border),"switch");
+        CheckSegment(NameOf(frame) == name && (enabled ? frame is SegmentTrack : frame.GetType() == typeof(Border)),"switch");
         CheckSegment(row is SegmentRow && ((SegmentRow)row).Wraps == (kind != "tabs") && buttons.Length == 3
             && buttons.Single(b => b.IsChecked == true) == buttons[selected],"selection");
         if (kind == "locked")
             CheckSegment(!buttons[locked].IsEnabled && ToolTipService.GetShowOnDisabled(buttons[locked])
                 && AutomationProperties.GetHelpText(buttons[locked]) == T("whilePlaying"),"locked choice");
-        if (kind == "marked" || kind == "tabs") {
-            int marked = kind == "tabs" ? selected : 2;
+        if (marks != null)
             CheckSegment((string)buttons[marked].Content == labels[marked] && (buttons[marked].ToolTip as string ?? "").StartsWith(MarkName("S·X"),StringComparison.Ordinal)
                 && NameOf(buttons[marked]) == labels[marked] + ", " + MarkName("S·X"),"console mark");
-        }
         else CheckSegment((string)buttons[2].Content == labels[2],"plain label");
 
         var sizes = new Size[8];

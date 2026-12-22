@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -17,7 +16,7 @@ internal sealed partial class Shell {
         need(keys.SequenceEqual(new[]{"vignette","depth_of_field","heat_haze","dark_edges","aim_vignette","speed_vignette","film_grain","lens_flares"}),"screen effects in menu order");
 
         var blur = GameMenu.Find("motion_blur");
-        need(blur != null && blur.When == "reset" && blur.Env == "COROQ_MOTION_BLUR" && QualityEssentials.Contains(blur.Key),"motion blur on the title's quality page");
+        need(blur != null && blur.When == "reset" && blur.Env == "COROQ_MOTION_BLUR" && MenuMap.HomeOf(blur.Key) == MenuMap.HomeOf(keys[0]),"motion blur beside the screen effects");
         need(GameMenu.Imposed(blur," 0 ") == "off" && GameMenu.Imposed(blur,"1") == "on" && GameMenu.Imposed(blur,"2") == null,"motion blur override");
         var settings = GraphicsSettings.Defaults();
         need(GameMenu.Chosen(settings,blur) == null,"the title controls motion blur by default");
@@ -104,69 +103,42 @@ internal sealed partial class Shell {
         foreach (string code in Locale.Codes) {
             var menu = GameMenu.Texts(code);
             var en = GameMenu.Texts("en");
-            var l = new Locale(code,code);
-            string console;
-            need(l.Strings.TryGetValue("asOnConsole",out console) && console.Length > 0 && (code == "en" || console != new Locale("en","en").Strings["asOnConsole"]),code + ": asOnConsole");
             foreach (string key in keys)
                 foreach (string text in new[]{ScreenEffects.MenuKey(key),ScreenEffects.MenuKey(key) + ".help"}) {
                     string said;
                     need(menu.TryGetValue(text,out said) && !String.IsNullOrWhiteSpace(said) && (code == "en" || said != en[text]),code + ": " + text + " in menu-" + code + ".json");
                 }
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(Path.Combine(root,"effects39-" + code),p,true);
-            shell.hardware = Hardware.Sample();
-            shell.demoGraphics = code == "en" ? GraphicsSettings.Load(game) : GraphicsSettings.Defaults();
-            if (code == "en") foreach (string key in keys) ScreenEffects.Set(shell.demoGraphics,key,true);
-            shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 0;
-            shell.advancedOpen.Clear(); shell.lastPageFailure = null;
-            Action build = () => {
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
-            };
-            Func<string,FrameworkElement> row = key => { FrameworkElement r; return shell.effectRows.TryGetValue(key,out r) && Logical(shell.stage).Contains(r) ? r : null; };
-            Func<string,List<RadioButton>> options = key => row(key) == null ? new List<RadioButton>() : Logical(row(key)).OfType<RadioButton>().ToList();
-            build();
-            var rows = keys.Select(row).ToList();
-            need(rows.All(r => r != null),code + ": all effects on Image");
-            var holder = rows[0].Parent as Panel;
-            var fold = holder == null ? null : holder.Parent as Border;
-            need(holder != null && rows.All(r => r.Parent == holder) && !(fold != null && fold.Margin.Left < 0),code + ": on the card, not in Advanced");
-            var tagged = holder.Children.OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag || (e.Tag as string) == KickerTag).ToList();
-            string intertitle = shell.M("menu.group.effects").ToUpper(shell.locale.Culture);
-            int at = tagged.FindIndex(e => (e.Tag as string) == KickerTag && (e as TextBlock) != null && ((TextBlock)e).Text == intertitle);
-            need(at >= 0 && tagged.Skip(at + 1).Take(keys.Length).SequenceEqual(rows),code + ": together under their intertitle, in order");
-            for (int i = 0; i < keys.Length; i++) {
-                string key = keys[i];
-                var texts = Logical(rows[i]).OfType<TextBlock>().ToList();
-                need(texts.Any(t => t.Text == menu[ScreenEffects.MenuKey(key)]) && texts.Any(t => t.Text == menu[ScreenEffects.MenuKey(key) + ".help"]),code + " " + key + ": F10's name and line");
-                need(!texts.Any(t => (t.ToolTip as string) == shell.T("whenNext")),code + " " + key + ": live, no clock");
-                var choices = options(key);
-                need(choices.Count == 2 && choices[0].Content as string == console && choices[1].Content as string == shell.T("off"),code + " " + key + ": As on the console, Off");
-                need(choices[0].IsChecked == true && choices[1].IsChecked != true,code + " " + key + ": kept by default");
+            var shell = SettingsWindow(Path.Combine(root,"effects39-" + code),code);
+            if (code == "en") {
+                shell.demoGraphics = GraphicsSettings.Load(game);
+                foreach (string key in keys) ScreenEffects.Set(shell.demoGraphics,key,true);
+            }
+            var part = MenuMap.HomeOf(keys[0]);
+            shell.RowsShown(part.Page.Id);
+            var shown = shell.pane.Parts.Single(x => x.Part == part);
+            var ids = shown.Models.Select(m => m.Id).ToList();
+            need(part.Page.Id == "display" && NameOf(shown.Head).StartsWith(menu["menu.part.effects"],StringComparison.Ordinal) && ids.Skip(ids.IndexOf(keys[0])).Take(keys.Length).SequenceEqual(keys),
+                code + ": together under Effects, in order (" + String.Join(" | ",ids) + ")");
+            foreach (string key in keys) {
+                var row = shell.RowNow(key); var said = shell.RowSaid(key);
+                need(row.Label == menu[ScreenEffects.MenuKey(key)] && said.Contains(row.Label) && said.Contains(menu[ScreenEffects.MenuKey(key) + ".help"]),code + " " + key + ": F10's name and line");
+                need(row.When == SettingRow.Live && said.Contains(shell.M("menu.when.live")),code + " " + key + ": live");
+                need(row.Free && row.Labels.SequenceEqual(new[]{shell.M("off"),shell.M("on")}) && row.Value == shell.M("on") && !row.Changed,code + " " + key + ": Off, On, kept by default");
             }
             foreach (string key in keys) {
-                options(key)[1].IsChecked = true;
+                shell.RowChoose(key,0);
                 need(Equals(shell.demoGraphics.Field(key),false) && keys.Where(x => x != key).All(x => shell.demoGraphics.Field(x) == null),code + " " + key + ": off writes false, its key alone");
-                build();
-                need(options(key)[1].IsChecked == true && options(key)[0].IsChecked != true,code + " " + key + ": drawn again, off");
-                if (code == "en") {
-                    string k = key;
-                    writesOnly(k,false,g => shell.demoGraphics);
-                    shell.demoGraphics = GraphicsSettings.Load(game); build();
-                }
-                options(key)[0].IsChecked = true;
+                need(LogicalAll<CheckBox>(shell.RowDrawn(key).Control).Single().IsChecked == false,code + " " + key + ": drawn again, off");
+                if (code == "en") { writesOnly(key,false,g => shell.demoGraphics); shell.demoGraphics = GraphicsSettings.Load(game); }
+                shell.RowChoose(key,1);
                 need(shell.demoGraphics.Field(key) == null && ScreenEffects.Kept(shell.demoGraphics,key) && keys.All(x => shell.demoGraphics.Field(x) == null),code + " " + key + ": kept again, the key removed");
-                if (code == "en") {
-                    string k = key;
-                    writesOnly(k,true,g => shell.demoGraphics);
-                    shell.demoGraphics = GraphicsSettings.Load(game); build();
-                }
+                if (code == "en") { writesOnly(key,true,g => shell.demoGraphics); shell.demoGraphics = GraphicsSettings.Load(game); }
             }
             shell.demoGraphics = GraphicsSettings.Defaults(); ScreenEffects.Set(shell.demoGraphics,"aim_vignette",false);
-            build();
-            need(keys.All(k => options(k)[k == "aim_vignette" ? 1 : 0].IsChecked == true),code + ": the file's values shown");
+            shell.RowsShown(part.Page.Id);
+            need(keys.All(k => LogicalAll<CheckBox>(shell.pane.Rows[k].Control).Single().IsChecked == (k != "aim_vignette")),code + ": the file's values shown");
         }
-        Console.WriteLine("screenEffects39: six independent effects, all live, title motion blur, shared settings and controls in " + Locale.Codes.Length + " languages");
+        Console.WriteLine("screenEffects39: " + keys.Length + " independent effects, all live, title motion blur, shared settings and controls in " + Locale.Codes.Length + " languages");
     }
 }
 }

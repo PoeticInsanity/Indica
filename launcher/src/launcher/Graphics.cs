@@ -226,7 +226,6 @@ internal sealed partial class GraphicsSettings {
         return mode != null && mode.Trim().Equals("windowed",StringComparison.OrdinalIgnoreCase) ? "windowed" : "borderless";
     }
     internal static readonly string[] Aspects = {"wide","pillarbox","stretch","screen"};
-    internal static readonly string[] Fills = {"wide","pillarbox","stretch","screen"};
     internal static readonly string[] HdrModes = {"auto","on","off"};
     internal static readonly int[] HdrPeaks = {0,400,600,800,1000,1500,2000,4000};
     internal string DisplayHdr { get { string v = (DisplayValue("hdr") as string ?? "").Trim(); return HdrModes.FirstOrDefault(x => x.Equals(v,StringComparison.OrdinalIgnoreCase)) ?? "off"; } }

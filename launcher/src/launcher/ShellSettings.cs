@@ -25,6 +25,8 @@ internal sealed partial class Shell {
         list.Add("about");
         return list;
     }
+    double SideWidth { get { return view.Width < 1200 ? 200 : 236; } }
+    double SideGap { get { return view.Width < 1200 ? 24 : 32; } }
     FrameworkElement SettingsPage() {
         var sections = Sections();
         if (!sections.Contains(section)) section = "general";
@@ -77,10 +79,9 @@ internal sealed partial class Shell {
     }
     Border sectionHost;
     FrameworkElement Section() {
-        if (settingsQuery.Length > 0 && SearchablePage) return page == "details" ? GameSearchView() : SearchView();
+        if (settingsQuery.Length > 0 && page == "settings") return SearchView();
         var panel = new Columns();
         var frame = panel;
-        keyCapture = false;
         BuildSection(section,panel);
         UpdateStatus();
         return frame;
@@ -97,8 +98,6 @@ internal sealed partial class Shell {
     void BuildSectionCards(Panel panel) {
         switch (section) {
             case "hardware": HardwareSection(panel); break;
-            case "game": GameSection(panel); break;
-
             case "storage": StorageSection(panel); break;
             case "updates": UpdatesSection(panel); break;
             case "diagnostics": DiagnosticsSection(panel); break;
@@ -137,19 +136,10 @@ internal sealed partial class Shell {
     }
 
     readonly HashSet<string> settingsOpen = new HashSet<string>();
-    internal const string MemoryFold = "memory", TracesFold = "traces";
+    internal const string TracesFold = "traces";
     void SettingsFold(Panel card,string key,Action<Panel> rows) {
         if (searchRows != null) { rows(card); return; }
-        var adv = new StackPanel();
-        rows(adv);
-        int count = AdvancedRows(adv);
-        if (count == 0) return;
-        bool open = settingsOpen.Contains(key);
-        if (card.Children.Count > 0) card.Children.Add(Separator());
-        card.Children.Add(FoldButton(M("menu.advanced"),count,open,false,delegate { if (!settingsOpen.Remove(key)) settingsOpen.Add(key); RefreshSection(); }));
-        if (!open) return;
-        card.Children.Add(new Border { Height = 1, Background = P("Edge"), Margin = new Thickness(-24,0,-24,0) });
-        card.Children.Add(new Border { Background = Faded("Field",0.38), CornerRadius = Theme.RoundBottom("card"), Margin = new Thickness(-24,0,-24,-14), Padding = new Thickness(24,0,24,8), Child = adv });
+        rows(Fold(card,M("menu.advanced"),settingsOpen.Contains(key),open => { if (open) settingsOpen.Add(key); else settingsOpen.Remove(key); }));
     }
 
     GraphicsSettings demoGraphics;
@@ -201,63 +191,15 @@ internal sealed partial class Shell {
     }
     static string WithMark(string label,string mark) { return mark == null ? label : label + "  ·  " + mark; }
 
-    bool keyCapture;
-    Button keyButton;
-    TextBlock keyNote;
-    string keyField = "key";
     int demoCycle = OverlayKey.F9;
     int CycleKeyNow() { return demo ? demoCycle : OverlayKey.LoadCycle(SettingsHome); }
     int demoKey = OverlayKey.Insert;
     int OverlayKeyNow() { return demo ? demoKey : OverlayKey.Load(SettingsHome); }
     string KeyName(int vk) { return vk == OverlayKey.Insert ? T("keyInsert") : OverlayKey.Name(vk); }
     string CycleKeyName(int vk) { return vk == OverlayKey.F9 ? OverlayKey.CycleName(vk) : KeyName(vk); }
-    void OverlayKeyRow(Panel card,string caption = null,string hint = null,string when = "next",string field = "key") {
-        bool cycle = field == "cycle_key";
-        int vk = cycle ? CycleKeyNow() : OverlayKeyNow(), restore = cycle ? OverlayKey.F9 : OverlayKey.Insert;
-        string shown = cycle ? CycleKeyName(vk) : KeyName(vk);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var name = Text(shown,14,P("Ink"),600); name.FontFamily = Mono;
-        actions.Children.Add(new Border { CornerRadius = Theme.Round("key"), BorderBrush = P("Edge"), BorderThickness = new Thickness(1,1,1,2),
-            Padding = new Thickness(10,3,10,4), Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Center, Child = name });
-        AutomationProperties.SetName(actions,(caption ?? T("overlayKey")) + " " + shown);
-        var note = Text("",13,P("Muted")); note.Margin = new Thickness(0,6,0,0); note.Visibility = Visibility.Collapsed;
-        Button change = null;
-        change = Btn(T("changeKey"),delegate { keyButton = change; keyNote = note; keyField = field; BeginKeyCapture(); },"Button","");
-        actions.Children.Add(change);
-        if (!cycle) { keyButton = change; keyNote = note; }
-        if (vk != restore) {
-            var back = Btn(cycle ? T("restoreKeyTo","F9") : T("restoreInsert"),delegate { keyField = field; SetOverlayKey(restore); },"Ghost");
-            back.Margin = new Thickness(8,0,0,0); actions.Children.Add(back);
-        }
-        Opt(card,caption ?? T("overlayKey"),when,hint ?? T("overlayKeyHint"),actions,note);
-    }
     internal static bool KeyFits(string field,int vk,int other,bool held) {
         bool taken = field == "cycle_key" ? OverlayKey.CycleAllowed(vk) : OverlayKey.Offered(vk);
         return taken && !held && vk != other;
-    }
-    void BeginKeyCapture() {
-        keyCapture = true;
-        keyButton.Content = T("pressKey");
-        keyNote.Text = T("pressKeyHint"); keyNote.Foreground = P("Muted"); keyNote.Visibility = Visibility.Visible;
-    }
-    void OverlayKeyPressed(KeyEventArgs e) {
-        e.Handled = true;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (key == Key.Escape) { keyCapture = false; var content = Section(); sectionHost.Child = content; return; }
-        int vk = KeyInterop.VirtualKeyFromKey(key);
-        bool cycle = keyField == "cycle_key";
-        if (!KeyFits(keyField,vk,cycle ? OverlayKeyNow() : CycleKeyNow(),!demo && OverlayKey.Held(SettingsHome,vk))) {
-            keyNote.Text = T("overlayKeyRefusedCurrent"); keyNote.Foreground = P("Danger"); keyNote.Visibility = Visibility.Visible;
-            return;
-        }
-        SetOverlayKey(vk);
-    }
-    void SetOverlayKey(int vk) {
-        keyCapture = false;
-        bool cycle = keyField == "cycle_key"; keyField = "key";
-        if (demo) { if (cycle) demoCycle = vk; else demoKey = vk; }
-        else try { if (cycle) OverlayKey.SaveCycle(SettingsHome,vk); else OverlayKey.Save(SettingsHome,vk); } finally { KeyWritten(); }
-        var content = Section(); sectionHost.Child = content;
     }
 
     string Known(string value) { return String.IsNullOrWhiteSpace(value) ? T("unknown") : value; }
@@ -494,6 +436,7 @@ internal sealed partial class Shell {
 
     List<ModFile> ModFiles() { return demo ? Demo.ModFiles() : Mods.Scan(Mods.Folders()); }
     void RefreshSection() {
+        if (RefreshSettings()) return;
         if (sectionHost == null || (page == "details" && detailsTab != "settings")) { RenderPage(false); return; }
         var content = Section(); sectionHost.Child = content;
     }

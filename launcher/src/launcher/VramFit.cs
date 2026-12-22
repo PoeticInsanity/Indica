@@ -446,57 +446,6 @@ internal sealed partial class Shell {
         if (fit.Last == null) return null;
         return T(fit.Last.Calm ? "vramFitLast_calm" : "vramFitLast_pressure",FitGb(fit.Last.PeakUsedMb / 1024.0),FitGb(fit.Budget / 1024.0));
     }
-    void FitBadges(FrameworkElement row,string key,GraphicsSettings g) {
-        var opt = row as OptRow;
-        var head = opt == null ? null : opt.Head as Panel;
-        if (head == null) return;
-        var card = FitCard(g);
-        if (card == null) {
-            var output = OutputOf(g);
-            card = new VramFit.Card { Console = NextConsole(g), Width = output == null ? 0 : output[0], Height = output == null ? 0 : output[1] };
-        }
-        var badges = VramFit.Badges(key,VramFit.Choice.Of(g,SettingsGpu),card);
-        if (badges.Length == 0) return;
-        var fit = FitOf(g);
-        bool flagged = fit != null && fit.Flagged.Contains(key);
-        foreach (string badge in badges) {
-            var tag = Badge(T(badge == VramFit.Experimental ? "fgExperimental" : "vramHeavy"),P(flagged ? "AmberSoft" : "Field"),P(flagged ? "Amber" : "Muted"));
-            tag.Margin = new Thickness(8,0,0,0);
-            if (flagged) tag.ToolTip = String.Join(" ",FitWords(fit));
-            head.Children.Add(tag);
-        }
-    }
-    void VramFitRow(Panel panel,GraphicsSettings g,bool edit) {
-        var card = FitCard(g);
-        if (card == null) return;
-        var fit = VramFit.Measure(card,VramFit.Choice.Of(g,SettingsGpu));
-        if (fit.Budget <= 0) return;
-        Func<long,string> gb = n => FitGb(n / 1024.0);
-        var said = FitWords(fit);
-        var value = Text(T("vramFitValue",FitRange(fit),gb(fit.Budget)),14,P("Ink"),600);
-        value.VerticalAlignment = VerticalAlignment.Center;
-        var below = new StackPanel { Margin = new Thickness(0,8,0,0) };
-        Brush tone = P(fit.Verdict == "over" ? "Danger" : fit.Verdict == "tight" ? "Amber" : "AccentLine");
-        var bar = Theme.ClipRound(new Grid { Height = 4, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left, Width = 360 },"bar");
-        bar.Children.Add(new Border { Background = P("Field") });
-        double share = Math.Max(0.02,Math.Min(1,(double)fit.Estimate / fit.Budget));
-        bar.Children.Add(new Border { Background = tone, RenderTransform = new ScaleTransform(share,1), RenderTransformOrigin = new Point(0,0.5) });
-        bar.ToolTip = String.Join("  ·  ",fit.Parts.Select((part,i) => FitPart(part,card) + " " + gb(fit.Costs[i])));
-        below.Children.Add(bar);
-        foreach (string words in said) { var line = Text(words,13,tone); line.Margin = new Thickness(0,6,0,0); below.Children.Add(line); }
-        string last = LastRunWords(fit);
-        if (last != null) { var seen = Text(last,13,P("Muted")); seen.Margin = new Thickness(0,6,0,0); seen.TextWrapping = TextWrapping.Wrap; below.Children.Add(seen); }
-        if (fit.Verdict == "over" && edit) {
-            var trims = VramFit.Reduce(card,VramFit.Choice.Of(g,SettingsGpu));
-            if (trims.Count > 0) {
-                var reduce = Btn(T("vramFitReduce"),delegate { ReduceToFit(g,trims); },"Button",GlyphOf(0xE74A));
-                reduce.HorizontalAlignment = HorizontalAlignment.Left; reduce.Margin = new Thickness(0,10,0,0); reduce.MinHeight = 34;
-                below.Children.Add(reduce);
-            }
-        }
-        AutomationProperties.SetName(below,T("vramFit") + ": " + value.Text + ". " + String.Join(" ",said) + (last == null ? "" : " " + last));
-        Opt(panel,T("vramFit"),When("vram_limit_mb"),T("vramFitHint"),value,below);
-    }
     void ReduceToFit(GraphicsSettings g,List<string> trims) {
         if (g.ReadOnly) return;
         var before = new VramFit.Before(g,trims);

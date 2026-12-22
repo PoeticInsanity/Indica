@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -30,29 +28,7 @@ internal sealed partial class Shell {
         File.WriteAllText(Path.Combine(inside,"settings.fr.md"),"# Fichiers de réglages de Coroq\n");
         need(Mods.Guide(package,"fr","settings") == Path.Combine(inside,"settings.fr.md") && Mods.Guide(package,"de","settings") == Path.Combine(inside,"settings.md"),"French in French");
         need(Mods.Guide(package,"en") == null,"the mods guide is another file");
-        UiContext();
-        var probe = OpenProbe;
-        try {
-            string en = new Locale("en").T("settingsGuide");
-            foreach (string code in Locale.Codes) {
-                var l = new Locale(code);
-                need(l.T("settingsGuide").Length > 0 && (code == "en" || l.T("settingsGuide") != en),code + ": the link's words");
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                var menu = shell.PresetsMenu(GraphicsSettings.Defaults(),true,new List<Presets.Preset>(),null);
-                var lines = Logical(menu).OfType<Button>().ToList();
-                var names = lines.Select(NameOf).ToList();
-                int import = names.IndexOf(shell.T("presetImport")), guide = names.IndexOf(shell.T("settingsGuide"));
-                need(import >= 0 && guide == import + 1 && names.Count(x => x == shell.T("settingsGuide")) == 1,code + ": the link right after Import… (" + String.Join(" | ",names) + ")");
-                string opened = null;
-                OpenProbe = target => opened = target;
-                lines[guide].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                need(opened == @"docs\settings.md",code + ": a click opens the guide (" + opened + ")");
-            }
-        } finally { OpenProbe = probe; }
-        Console.WriteLine("settingsDoc: every key of the contract in both pages of the guide, the guide found like the mods guide, its link after Import… in nine languages, a click opens it");
+        Console.WriteLine("settingsDoc: every key of the contract in both pages of the guide, the guide found like the mods guide, English when a language has none");
     }
     internal static string GuideFolder() {
         var starts = new List<string> { Product.Base, Environment.CurrentDirectory };

@@ -162,7 +162,7 @@ internal static class CliExtras {
         if (engine != null && gpu != null && (engine.VideoMemoryGiB == 0 || Math.Abs(engine.VideoMemoryGiB - Hardware.GiB(gpu.vram)) <= 1)) t.AfterGame(engine);
         var screen = Primary();
         if (screen != null) { t.FitOutput(screen.Width,screen.Height); wide = screen.Wide; }
-        return GraphicsGoal.For(t,GraphicsGoal.Offered ? GraphicsGoal.Of(g.goal) : GraphicsGoal.Quality);
+        return t;
     }
     internal static Advice AdviceFor(string home,Preferences prefs,GameEntry g) {
         var hw = HardwareOf(home);
@@ -181,7 +181,6 @@ internal static class CliExtras {
     internal static string Why(TuneChange c,Hardware hw) {
         var l = English;
         var gpu = hw == null ? null : hw.Preferred;
-        if (c.Reason == "goal") return l.T("optReasonGoal");
         if (Optimizer.ReasonOf(c,hw) == "rebar") return l.T("optReasonRebar");
         if (c.Reason == "vram" && gpu != null && gpu.vram > 0) return l.T("optReasonVram",Hardware.GiB(gpu.vram));
         if (c.Reason == "ram" && hw != null && hw.ram.HasValue && hw.ram.Value > 0) return l.T("optReasonRam",Hardware.GiB(hw.ram.Value));

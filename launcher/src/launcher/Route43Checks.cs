@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal static class Route43Checks {
@@ -161,48 +160,44 @@ internal sealed partial class Shell {
         string switchBefore = Environment.GetEnvironmentVariable(DlssFgRtx2030.OfferEarlySwitch);
         try {
             foreach (string code in new[]{"fr","en","ru"}) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                var shell = SettingsWindow(home,code);
                 Func<string,bool,GraphicsSettings> settings = (choice,on) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = choice; g.FrameGenerator = "dlss"; DlssFgRtx2030.Set(g,on); return g;
                 };
-                string experimental = " (" + shell.T("fgExperimental") + ")";
-                Func<string,string> tip = label => { var r = FgChoice(shell,label); return r == null ? "none" : r.IsEnabled ? "enabled" : (r.ToolTip as string ?? "no tooltip"); };
-                Func<string,bool> offered = label => { var r = FgChoice(shell,label); return r != null && r.IsEnabled && (r.Content as string) == label + experimental; };
+                Action<Dictionary<string,object>,GraphicsSettings> rtx3090 = (caps,g) => shell.CardIs("NVIDIA GeForce RTX 3090",0x10de,24,caps,g);
+                Func<string,bool> offered = label => shell.RowNow("frame_generation").Labels.Contains(label);
+                Func<string,string> why = label => shell.RowRefuses("frame_generation",label) ?? "offered";
+                Func<string,bool> says = key => shell.RowSaid("frame_generation").Contains(shell.T(key));
                 Environment.SetEnvironmentVariable(DlssFgRtx2030.OfferEarlySwitch,null);
                 foreach (var caps in new[]{Route43Checks.RanAt2x(),null}) {
                     string at = code + (caps == null ? ", before any game: " : ", after a game at x2: ");
-                    BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,caps,settings("2x",true));
-                    need(offered("×2") && offered("×3") && offered("×4"),at + "×2 to ×4 offered, experimental (×3: " + tip("×3") + ")");
-                    need(tip("×6") == shell.T("fgRouteBound") && tip("×8") == shell.T("fgRouteBound"),at + "×6 and ×8: the route's bound (" + tip("×6") + ")");
-                    need(Logical(shell.stage).OfType<RadioButton>().Any(r => (r.Content as string ?? "") == shell.T("fgDynamic") + experimental && !r.IsEnabled
-                        && (r.ToolTip as string) == shell.T("fgRouteNoDynamic")),at + "dynamic: the route's reason");
-                    need(new[]{"×2","×3","×4","×5","×6","×8"}.All(label => tip(label) != shell.T("fgNotOffered") && tip(label) != shell.T("fgNeedsRtx50")),
+                    rtx3090(caps,settings("2x",true));
+                    need(offered("×2") && offered("×3") && offered("×4") && says("fgExperimental"),at + "×2 to ×4 offered, experimental (×3: " + why("×3") + ")");
+                    need(why("×6") == shell.T("fgRouteBound") && why("×8") == shell.T("fgRouteBound"),at + "×6 and ×8: the route's bound (" + why("×6") + ")");
+                    need(why(shell.T("fgDynamic")) == shell.T("fgRouteNoDynamic"),at + "dynamic: the route's reason (" + why(shell.T("fgDynamic")) + ")");
+                    need(new[]{"×2","×3","×4","×5","×6","×8"}.All(label => why(label) != shell.T("fgNotOffered") && why(label) != shell.T("fgNeedsRtx50")),
                         at + "no \"not offered by this card\" on the route");
-                    need(!PageSays(shell,shell.T("fgRouteStepDown")),at + "×2 chosen: no step down said");
-                    BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,caps,settings("4x",true));
-                    var four = FgChoice(shell,"×4");
-                    need(four != null && four.IsChecked == true && PageSays(shell,shell.T("fgRouteStepDown")),at + "×4 chosen, the step down said");
-                    BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,caps,settings("2x",false));
-                    string turn = shell.T("fgRouteOff");
-                    need(tip("×3") == turn && tip("×4") == turn,at + "the option off: ×3 says to turn it on (" + tip("×3") + ")");
-                    need(Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == turn) && !PageSays(shell,shell.T("fgNoDlssStreamline")),at + "the option off: its line");
+                    need(!says("fgRouteStepDown"),at + "×2 chosen: no step down said");
+                    rtx3090(caps,settings("4x",true));
+                    need(shell.RowNow("frame_generation").Value == "×4" && says("fgRouteStepDown"),at + "×4 chosen, the step down said");
+                    rtx3090(caps,settings("2x",false));
+                    need(!offered("×3") && !offered("×4") && says("fgRouteOff") && !says("fgNoDlssStreamline"),at + "the option off: no ×3 nor ×4, the line that says to turn it on (" + why("×3") + ")");
                 }
-                foreach (string why in new[]{"fg_off_at_start","fsr_chosen"}) {
-                    BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,Route43Checks.LetGo(why),settings("2x",true));
-                    need(offered("×2") && offered("×3") && offered("×4") && !PageSays(shell,shell.T("fgNoDlssStreamline")),
-                        code + ", " + why + ": ×2 to ×4 offered for the next start (×3: " + tip("×3") + ")");
-                    var fsr = Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(r => (r.Content as string) == "FSR");
-                    need(fsr != null && fsr.IsEnabled,code + ", " + why + ": FSR still to choose");
+                foreach (string kept in new[]{"fg_off_at_start","fsr_chosen"}) {
+                    rtx3090(Route43Checks.LetGo(kept),settings("2x",true));
+                    need(offered("×2") && offered("×3") && offered("×4") && !says("fgNoDlssStreamline"),
+                        code + ", " + kept + ": ×2 to ×4 offered for the next start (×3: " + why("×3") + ")");
+                    need(shell.RowNow("frame_generator").Labels.Contains("FSR") && shell.RowNow("frame_generator").Free,code + ", " + kept + ": FSR still to choose");
                 }
                 Environment.SetEnvironmentVariable(DlssFgRtx2030.OfferEarlySwitch,"0");
-                BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,Route43Checks.RanAt2x(),settings("2x",true));
-                need(tip("×3") == shell.T("fgNotOffered") && tip("×4") == shell.T("fgNotOffered"),code + ", the switch at 0: test.42's lock (" + tip("×3") + ")");
-                BuildUpscaling(shell,"routeOffer43","NVIDIA GeForce RTX 3090",0x10de,24,null,settings("2x",true));
-                need(PageSays(shell,shell.T("fgNoDlssStreamline")) && tip("×3") != "enabled",code + ", the switch at 0: no DLSS before any game");
+                rtx3090(Route43Checks.RanAt2x(),settings("2x",true));
+                need(why("×3") == shell.T("fgNotOffered") && why("×4") == shell.T("fgNotOffered"),code + ", the switch at 0: not offered (" + why("×3") + ")");
+                rtx3090(null,settings("2x",true));
+                need(says("fgNoDlssStreamline") && !offered("×3"),code + ", the switch at 0: no DLSS before any game");
             }
         } finally { Environment.SetEnvironmentVariable(DlssFgRtx2030.OfferEarlySwitch,switchBefore); }
         Console.WriteLine("routeOffer43 (window): on an RTX 3090 after a game at x2 and before any game, ×2 to ×4 offered and experimental, ×6, ×8 and dynamic for the route's"
-            + " reasons, the step down said at ×4; the option off, the reason to turn it on; COROQ_ROUTE_OFFER_EARLY=0, test.42's lock");
+            + " reasons, the step down said at ×4; the option off, the line that says to turn it on; COROQ_ROUTE_OFFER_EARLY=0, not offered");
     }
 }
 }

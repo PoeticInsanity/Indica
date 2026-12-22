@@ -16,22 +16,5 @@ internal sealed partial class Shell {
     string LatencyLock(string maker) {
         return LowLatency.Lock(maker,LatencyCapabilities(),AntiLagReporting,Environment.GetEnvironmentVariable,M);
     }
-    void MakerLatencyRow(Panel card,GraphicsSettings g,bool edit,string maker) {
-        var reflex = Setting("reflex");
-        var caps = LatencyCapabilities();
-        string name = M(LowLatency.NameKey(maker)), locked = LatencyLock(maker) ?? MenuLock(reflex);
-        TextBlock below = LockNote(locked);
-        if (locked == null) {
-            string waits = playing ? LowLatency.WaitNote(maker,caps,g.VendorLatency,M) : null;
-            string said = waits ?? LowLatency.Sample(maker,caps,AntiLagReporting,M);
-            if (said != null) { below = Text(said,13,P("Muted")); below.Margin = new Thickness(0,6,0,0); }
-        }
-        var xess = locked == null && maker != LowLatency.Xell ? XellNote(g) : null;
-        Opt(card,name,When("reflex"),M(LowLatency.HelpKey(maker)),LockedSegments(name,
-            new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)},
-            LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency,Environment.GetEnvironmentVariable),
-            new[]{null,null,LowLatency.HasBoost(maker) ? null : M("menu.latency.no_boost")},
-            i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },edit && locked == null),Below(below,xess),null,"reflex");
-    }
 }
 }

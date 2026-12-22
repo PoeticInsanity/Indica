@@ -49,13 +49,7 @@ internal static class Optimizer {
                 Target = t.Target, Bases = bases });
         return list;
     }
-    static readonly string[] GoalKeys = {"console","resolution","upscalerMode","textureDetail","frameGeneration","streamBudget"};
     internal static TuneChange Change(string key,Tuning t,GraphicsSettings g,GameEntry game,Preferences p,bool wide) {
-        var c = PickedFor(key,t,g,game,p,wide);
-        if (c != null && t.Goal == GraphicsGoal.Performance && GoalKeys.Contains(key)) { c.Reason = "goal"; c.Family = null; c.BaseFps = 0; }
-        return c;
-    }
-    static TuneChange PickedFor(string key,Tuning t,GraphicsSettings g,GameEntry game,Preferences p,bool wide) {
         switch (key) {
             case "console": return game == null ? null : new TuneChange { Key = key, Now = game.console ?? p.console, Picked = t.Console, Reason = t.ConsoleBy ?? "vram",
                 Family = t.ConsoleFamily };

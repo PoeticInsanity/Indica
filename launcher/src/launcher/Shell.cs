@@ -68,6 +68,7 @@ internal sealed partial class Shell : Window {
         else if (Library.Migrate(prefs)) Guard(Persist);
         if (!demo && CliRun == null) Guard(CompleteByDefault);
         if (!demo) Guard(FgAutoResetOnce);
+        Guard(AdoptPresets);
         Guard(delegate { SettleStream(hardware); });
         string previous = prefs.lastVersion;
         if (!demo && CliRun == null && previous != Product.Version) {
@@ -175,7 +176,7 @@ internal sealed partial class Shell : Window {
         try {
             var shared = GraphicsSettings.LanguageIn(home);
             if (shared != null && shared != prefs.language) { prefs.language = shared; locale = new Locale(prefs.language); Persist(); }
-            else if (shared == null) GraphicsSettings.Ensure(home,prefs.language,TunedFor(null));
+            else if (shared == null) GraphicsSettings.Ensure(home,prefs.language,Tuned);
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
         sharedSeen = Snapshot(GraphicsSettings.PathIn(SettingsHome)); keySeen = Snapshot(OverlayKey.PathIn(SettingsHome));
     }
@@ -216,12 +217,12 @@ internal sealed partial class Shell : Window {
         if (demo || layout == null) return;
         string graphics = Snapshot(GraphicsSettings.PathIn(SettingsHome)), key = Snapshot(OverlayKey.PathIn(SettingsHome));
         if (graphics == sharedSeen && key == keySeen) {
-            if (AntiLagReporting && page == "details" && detailsTab == "settings" && gamePage == 1
-                && !Locked && !keyCapture && bindAction < 0 && AntiLagSample(EngineCapabilities()) != antiLagSeen)
+            if (AntiLagReporting && SettingsShown && !Locked && bindAction < 0 && AntiLagSample(EngineCapabilities()) != antiLagSeen)
                 RefreshSection();
             return;
         }
         bool image = graphics != sharedSeen;
+        SettingsChangedOutside();
         sharedSeen = graphics; keySeen = key;
         string language = null;
         if (image) try { language = GraphicsSettings.LanguageIn(SettingsHome); } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
@@ -230,7 +231,7 @@ internal sealed partial class Shell : Window {
             if (!Locked) Draw();
             return;
         }
-        if (!Locked && !keyCapture && bindAction < 0 && ((page == "settings" && section == "general") || (page == "details" && detailsTab == "settings"))) RefreshSection();
+        if (!Locked && bindAction < 0 && (SettingsShown || page == "settings" && section == "general")) RefreshSection();
     }
     void AdoptLanguage(string language) {
         prefs.language = Locale.Clean(language); Guard(Persist);
@@ -605,9 +606,8 @@ internal sealed partial class Shell : Window {
         foreach (string where in AllSettingsHomes().ToList()) {
             if (!File.Exists(GraphicsSettings.PathIn(where))) continue;
             var g = GraphicsSettings.Load(where);
-            var t = GraphicsGoal.For(tuned,GoalOf(GameOfHome(where)));
-            if (g.ReadOnly || g.HasRecommended(t)) continue;
-            g.SetRecommended(t);
+            if (g.ReadOnly || g.HasRecommended(tuned)) continue;
+            g.SetRecommended(tuned);
             try { g.Save(where,"launcher"); } finally { SharedWritten(); }
         }
     }
@@ -889,7 +889,7 @@ internal sealed partial class Shell : Window {
     }
     void Go(string next,GameEntry game = null) {
         if (page == "setup" && next != "setup") LeaveSetup();
-        if (next != page) { settingsQuery = ""; searchGroups = null; gameRows = null; }
+        if (next != page) { settingsQuery = ""; searchGroups = null; }
         if (game != null) current = game;
         if (next == page && game == null) return;
         page = next;
@@ -933,7 +933,7 @@ internal sealed partial class Shell : Window {
     void RenderPage(bool animate) {
         pageBleeds = captionArt = false; pageFit = null; pageSays.Clear();
         coverHosts.Clear(); tintSlots.Clear();
-        pageScroll = null; gameColumnHost = null; gameSplit = null; gameScroll = null;
+        pageScroll = null; LeaveSettings();
         FrameworkElement content;
         if (page == "details" && (current == null || !prefs.library.Contains(current))) page = "library";
         try {
@@ -956,7 +956,6 @@ internal sealed partial class Shell : Window {
     void Keys(object sender,KeyEventArgs e) {
         if (escaping) return;
         if (TourKeys(e)) { e.Handled = true; return; }
-        if (keyCapture && (page == "settings" || page == "details")) { Guard(delegate { OverlayKeyPressed(e); }); e.Handled = true; return; }
         if (bindAction >= 0 && (page == "settings" || page == "details")) { Guard(delegate { BindKeyPressed(e); }); e.Handled = true; return; }
         if (e.Key == Key.Escape && DropdownOpen(Keyboard.FocusedElement as DependencyObject)) return;
         if (pageHeld > 0) { LayerKeys(e); return; }
@@ -964,7 +963,7 @@ internal sealed partial class Shell : Window {
         string shortcut = ShortcutOf(e.Key,Keyboard.Modifiers,TypingIn(Keyboard.FocusedElement));
         bool ctrl = shortcut != null;
         if (!padSending) padLast = false;
-        if (e.Key == Key.Escape && page == "details" && (ClosePresets() || PerfEscape())) { e.Handled = true; return; }
+        if (e.Key == Key.Escape && page == "details" && PerfEscape()) { e.Handled = true; return; }
         if (SearchablePage && OpensSearch(shortcut == "search-settings",e.Key,null,false)) { OpenSettingsSearch(false); e.Handled = true; return; }
         if (SearchablePage && e.Key == Key.Escape && settingsSearch != null && (settingsSearch.IsKeyboardFocused || settingsSearch.Text.Length > 0)) {
             SearchEscape(); e.Handled = true; return;
@@ -975,7 +974,7 @@ internal sealed partial class Shell : Window {
             var g = page == "details" ? current : page == "library" && prefs.library.Count > 0 ? Featured : null;
             if (g != null) { Guard(delegate { PlayPressed(g); }); e.Handled = true; }
         }
-        else if (shortcut == "section" && page == "settings") { NextSection((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); e.Handled = true; }
+        else if (shortcut == "section" && SearchablePage) { NextSection((Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? -1 : 1); e.Handled = true; }
         else if (ctrl && shortcut.StartsWith("page:",StringComparison.Ordinal) && !working) { Go(shortcut.Substring(5)); e.Handled = true; }
         else if (e.Key == Key.Escape) {
             if (search.IsKeyboardFocused && search.Text.Length > 0) { search.Text = ""; e.Handled = true; }
@@ -1099,7 +1098,7 @@ internal sealed partial class Shell : Window {
         if (existing != null) return existing;
         if (prefs.library.Count >= Library.Limit) throw new Problem("libraryFull");
         var entry = new GameEntry { path = game.Image, added = DateTime.UtcNow.Ticks, preload = prefs.preload, console = prefs.console,
-            fullWanted = CompleteChosen, goal = prefs.goal };
+            fullWanted = CompleteChosen };
         try { entry.title = GamePackage.Read(game.Root).Title; } catch (Problem) {}
         prefs.library.Add(entry);
         gamesTaken++;
@@ -1331,13 +1330,15 @@ internal sealed partial class Shell : Window {
             var lasted = DateTime.UtcNow - started;
             quickRestarts = ExitStatus == SessionEnd.RestartCode && lasted < SessionEnd.Quick ? quickRestarts + 1 : 0;
             end = SessionEnd.Of(ExitStatus,stoppedByPlayer,bench != null,quickRestarts);
+            if (restartAsked && end == SessionEnd.Kind.Ended) end = SessionEnd.Kind.Restart;
+            restartAsked = false;
             if (end == SessionEnd.Kind.BenchStopped) stoppedByPlayer = true;
             if (end == SessionEnd.Kind.Crashed) { crash = new Crash { Game = g, Code = ExitStatus, Detail = error.Trim(), Duration = lasted, Pid = enginePid, Started = started }; crash.NoteMods(modsLoaded); }
             if (crash != null) crash.LookForFault();
         }),null,delegate {
             bool again = end == SessionEnd.Kind.Restart;
             EndSessionView(again);
-            ClearPendingNext();
+            launchedNext = null;
             Guard(delegate { DriverCacheAfterRun(g); });
             if (!again) PresenceIdle();
             if (playTimer != null) playTimer.Stop();

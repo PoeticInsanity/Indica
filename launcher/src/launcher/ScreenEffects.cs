@@ -16,17 +16,5 @@ internal static class ScreenEffects {
 
 internal sealed partial class Shell {
     const string ScreenEffectsShot = "details-settings-effects";
-    readonly Dictionary<string,FrameworkElement> effectRows = new Dictionary<string,FrameworkElement>();
-
-    void ScreenEffectRows(Panel card,GraphicsSettings g,bool edit) {
-        effectRows.Clear();
-        Kicker(card,M("menu.group.effects"));
-        var choices = new[]{T("asOnConsole"),T("off")};
-        foreach (string field in ScreenEffects.Fields) {
-            string key = field, name = M(ScreenEffects.MenuKey(key));
-            effectRows[key] = Opt(card,name,When(key),M(ScreenEffects.MenuKey(key) + ".help"),Segmented(name,choices,ScreenEffects.Kept(g,key) ? 0 : 1,
-                i => { ScreenEffects.Set(g,key,i == 0); SaveGraphics(g); },edit));
-        }
-    }
 }
 }

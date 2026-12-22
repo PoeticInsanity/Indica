@@ -4,12 +4,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
     internal static void Hdr38Checks(string root) {
         UiContext();
+        Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("hdr38: " + what); };
         string dir = Path.Combine(root,"hdr38"); Directory.CreateDirectory(dir);
         string path = GraphicsSettings.PathIn(dir);
@@ -62,23 +62,26 @@ internal sealed partial class Shell {
         need(cleared.DisplayHdr == "off" && cleared.DisplayHdrPeak == 0 && cleared.DisplayValue("hdr") == null && cleared.DisplayValue("hdr_peak") == null,"back to the defaults: no key written");
         need(File.ReadAllText(path).Contains("future_key"),"the unknown key stays after the choices go back to the defaults");
 
-        need(!HdrPeakShown(fresh) && !HdrPeakShown(mine = fileWith(new Dictionary<string,object> { {"hdr","off"}, {"hdr_peak",1000} })),"the peak's row is hidden in Off, a peak kept or not");
-        need(HdrPeakShown(fileWith(new Dictionary<string,object> { {"hdr","auto"} })) && HdrPeakShown(fileWith(new Dictionary<string,object> { {"hdr","on"} })),"the peak's row is shown in Automatic and On");
         foreach (string code in Locale.Codes) {
-            var shell = new Shell(dir,new Preferences { onboarded = true, language = code },true);
-            Func<string,IList<string>> rows = hdr => {
-                var card = new StackPanel();
-                shell.HdrRows(card,fileWith(new Dictionary<string,object> { {"hdr",hdr} }),true);
-                return LogicalTexts(card).ToList();
+            var shell = SettingsWindow(dir,code);
+            Func<string,int,List<string>> rows = (hdr,nits) => {
+                shell.demoGraphics = fileWith(new Dictionary<string,object> { {"hdr",hdr}, {"hdr_peak",nits} });
+                shell.RowsShown("display");
+                return shell.pane.Rows.Values.SelectMany(r => LogicalTexts(r.View.Host)).ToList();
             };
             string name = GameMenu.Tr(code,"menu.hdr"), peak = GameMenu.Tr(code,"menu.hdr_peak");
             foreach (string key in new[]{"menu.hdr","menu.hdr.auto","menu.hdr.on","menu.hdr.off","menu.hdr.help","menu.hdr_peak","menu.hdr_peak.screen","menu.hdr_peak.nits"})
                 need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)) && GameMenu.Text(code,key) != key,code + ": the text " + key);
             need(GameMenu.Text(code,"menu.hdr_peak.nits").Contains("{0}"),code + ": the peak's unit takes its number");
-            var off = rows("off"); var auto = rows("auto");
+            var off = rows("off",0); var kept = rows("off",1000); var auto = rows("auto",0);
             need(off.Contains(name) && !off.Contains(peak),code + ": Off shows the HDR row alone: " + String.Join(" | ",off));
+            need(kept.Contains(name) && !kept.Contains(peak),code + ": Off hides the peak's row, a peak kept: " + String.Join(" | ",kept));
             need(auto.Contains(name) && auto.Contains(peak),code + ": Automatic shows the HDR row and the peak's: " + String.Join(" | ",auto));
-            need(rows("on").Contains(peak),code + ": On shows the peak's row");
+            need(rows("on",0).Contains(peak),code + ": On shows the peak's row");
+        }
+        foreach (string code in Locale.Codes) {
+            var choices = SettingsWindow(dir,code).RowNow("display.hdr").Labels;
+            need(choices.Length == 3 && choices[0] == GameMenu.Tr(code,"menu.hdr.off"),code + ": Off comes first (" + String.Join(" | ",choices) + ")");
         }
         Console.WriteLine("hdr38: display.hdr and display.hdr_peak read, written and refused as the engine does, the contract the engine's bytes, the peak's row hidden in Off, in " + Locale.Codes.Length + " languages");
     }

@@ -105,6 +105,11 @@ internal static class SwitchKeys {
         Make("cutscene_bars","COROQ_CUTSCENE_BARS",OnOff,null,0,true,Display),
     };
     internal static IEnumerable<string> Keys { get { return All.Select(s => s.Key); } }
+    internal static string Forced(SwitchKey s) {
+        string v = (Environment.GetEnvironmentVariable(s.Env) ?? "").Trim().ToLowerInvariant();
+        if (!s.Words.Contains(v)) v = v == "1" || v == "true" || v == "yes" ? "on" : v == "0" || v == "false" || v == "no" ? "off" : null;
+        return s.Words.Contains(v) ? v : null;
+    }
     internal static SwitchKey Find(string key) { return All.FirstOrDefault(s => s.Key == key); }
     internal static Dictionary<string,string> WithEffects(Dictionary<string,string> effects) {
         foreach (var s in All) effects[s.Key] = s.Live ? "live" : "next_start";
@@ -146,21 +151,6 @@ internal sealed partial class Shell {
     }
     internal static string SwitchLock(SwitchKey s,Func<string,string> m) {
         return String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(s.Env)) ? null : GameMenu.Format(m("menu.status.forced"),s.Env);
-    }
-    void SwitchRows(Panel card,GraphicsSettings g,bool edit,int page,bool advanced,string group) {
-        foreach (var s in SwitchKeys.All.Where(x => x.Page == page && x.Advanced == advanced && x.Group == group && SwitchShown(x))) SwitchRow(card,g,edit,s);
-    }
-    void SwitchRow(Panel card,GraphicsSettings g,bool edit,SwitchKey s) {
-        var sw = s;
-        string name = M(sw.Label), forced = SwitchLock(sw,M);
-        bool enabled = edit && forced == null;
-        int at = Math.Max(0,Array.IndexOf(sw.Words,g.SwitchWord(sw.Key)));
-        UIElement control = sw.Toggle
-            ? (UIElement)Switch(name,sw.Words[at] == "on",enabled,v => { g.SetSwitch(sw.Key,v ? "on" : "off"); SaveGraphics(g); })
-            : Segmented(name,sw.Words.Select(w => SwitchChoice(sw,w)).ToArray(),at,i => { g.SetSwitch(sw.Key,sw.Words[i]); SaveGraphics(g); },enabled);
-        searchKeyNext = sw.Key;
-        var row = Opt(card,name,When(sw.Key),M(sw.Label + ".help"),control,LockNote(forced));
-        if (sw.Key == "dlss_nr") FitBadges(row,"neural_rendering",g);
     }
 }
 }

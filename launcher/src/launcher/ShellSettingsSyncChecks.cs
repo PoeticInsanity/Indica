@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -29,31 +28,28 @@ internal sealed partial class Shell {
         var game = shell.AddGame(Path.Combine(title,"title.exe"));
         string path = GraphicsSettings.PathIn(shell.TitleHome(game));
         need(File.Exists(path),"the game's own graphics.json");
-        Func<Shell,string,OptRow> row = (s,name) => Logical(s.stage).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == name || NameOf(r).StartsWith(name + ", ",StringComparison.Ordinal));
-        Func<RadioButton,string> words = b => b.Content as string ?? NameOf(b).Split(',')[0];
-        Func<Shell,string,string,bool> chosen = (s,name,label) => { var r = row(s,name); return r != null && Logical(r).OfType<RadioButton>().Any(b => words(b) == label && b.IsChecked == true); };
-        Action<Shell,string> built = (s,what) => need(s.lastPageFailure == null,what + ": the page built" + (s.lastPageFailure == null ? "" : " (" + s.lastPageFailure.Message + ")"));
-        string upscaler = GameMenu.Label(Setting("upscaler"),"en",false), frameRate = GameMenu.Label(Setting("frame_rate"),"en",false);
+        Func<Shell,string,string,bool> shows = (s,id,label) => {
+            ShownRow row;
+            if (!s.pane.Rows.TryGetValue(id,out row) || row.Now.Value != label) return false;
+            var step = row.Control as StepControl;
+            if (step != null) return step.Labels[step.At] == label;
+            var picked = LogicalAll<RadioButton>(row.Control).SingleOrDefault(o => o.IsChecked == true);
+            return picked != null && picked.Content as string == label;
+        };
 
-        shell.current = game; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
+        shell.current = game;
         string original = File.ReadAllText(path);
         need(GraphicsSettings.LoadFile(path).Upscaler == "dlss","initial DLSS preference");
-        shell.lastPageFailure = null;
-        shell.RenderPage(false);
-        built(shell,"Upscaling");
-        var options = Logical(row(shell,upscaler)).OfType<RadioButton>().ToList();
-        var dlss = options.Single(b => words(b) == "DLSS");
-        if (AdapterSettings.Enabled)
-            need(!dlss.IsEnabled && (dlss.ToolTip as string) == shell.M("panel.nvidia_only") &&
-                options.All(b => b.IsChecked != true),"unavailable DLSS stays disabled without selecting a substitute");
-        else need(dlss.IsChecked == true,"stored DLSS without adapter filtering");
+        shell.RowsShown("graphics");
+        var stored = shell.pane.Rows["upscaler"].Now;
+        need(shows(shell,"upscaler","DLSS") && stored.Set,"the stored DLSS stays, without selecting a substitute");
+        if (AdapterSettings.Enabled) need(stored.Warn == shell.M("panel.nvidia_only") && shell.RowSaid("upscaler").Contains(stored.Warn),"unavailable DLSS says why");
         need(File.ReadAllText(path) == original,"opening the page preserves DLSS");
-        var off = options.Single(b => words(b) == "Off");
-        need(off.IsEnabled,"Off available");
-        off.IsChecked = true;
-        built(shell,"Upscaling off");
+        need(stored.Free && stored.Labels.Contains("Off"),"Off available");
+        shell.RowPick("upscaler","Off");
         var mine = shell.CurrentGraphics();
-        need(mine.Upscaler == "off" && chosen(shell,upscaler,"Off"),"Off selected and saved");
+        need(mine.Upscaler == "off" && shows(shell,"upscaler","Off"),"Off selected and saved");
+        if (AdapterSettings.Enabled) need(!shell.pane.Rows["upscaler"].Now.Labels.Contains("DLSS"),"unavailable DLSS cannot be chosen");
 
         var fields = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         fields["upscaler"] = "xess"; fields["frame_rate_cap"] = 40; fields["updated_by"] = "overlay";
@@ -62,12 +58,11 @@ internal sealed partial class Shell {
         string text = File.ReadAllText(path);
         DateTime at = File.GetLastWriteTimeUtc(path);
         shell.SharedChanged();
-        built(shell,"Upscaling read again");
-        need(chosen(shell,upscaler,"XeSS"),"F10's XeSS on the page, without a launch");
+        need(shows(shell,"upscaler","XeSS"),"F10's XeSS on the page, without a launch");
+        need(shows(shell,"frame_rate","40"),"F10's cap of 40 on the frame rate's row");
         need(File.ReadAllText(path) == text && File.GetLastWriteTimeUtc(path) == at,"read again, nothing written");
-        shell.gamePage = 0; shell.RefreshSection();
-        built(shell,"Image");
-        need(chosen(shell,frameRate,"40"),"F10's cap of 40 on the frame rate's row");
+        shell.RowsShown(MenuMap.Quick);
+        need(shows(shell,"upscaler","XeSS") && shows(shell,"frame_rate","40"),"F10's choices on the quick settings too");
         shell.SharedChanged(); shell.SharedChanged();
         need(File.ReadAllText(path) == text && File.GetLastWriteTimeUtc(path) == at,"no loop: still nothing written");
 
@@ -79,45 +74,32 @@ internal sealed partial class Shell {
 
         shell.SharedRegenerationChecks(path,need);
 
-        var dp = new Preferences { onboarded = true, language = "en" };
-        var view = new Shell(home,dp,true);
-        view.hardware = Hardware.Sample(); view.demoCapabilities = null;
-        var g = GraphicsSettings.Defaults(); g.FrameGeneration = "2x"; view.demoGraphics = g;
-        view.current = dp.library[0]; view.page = "details"; view.detailsTab = "settings"; view.gamePage = 1;
-        view.playing = true;
-        view.lastPageFailure = null;
-        view.RenderPage(false);
-        built(view,"Upscaling during a game");
-        string next = view.T("whenNext").ToUpper(view.locale.Culture);
-        Func<string,bool> tagged = name => {
-            var r = row(view,name);
-            return r != null && ((Panel)r.Head).Children.OfType<Border>().Any(b => b.Visibility == Visibility.Visible
-                && Logical(b).OfType<TextBlock>().Any(t => t.Text == next || t.Text == view.T("whenNext")));
-        };
-        Func<string,string,RadioButton> choice = (name,label) => { var r = row(view,name); return r == null ? null : Logical(r).OfType<RadioButton>().FirstOrDefault(b => words(b) == label); };
-        Func<string,string,bool> says = (name,sentence) => { var r = row(view,name); return r != null && Logical(r).OfType<TextBlock>().Any(t => (t.Text ?? "").Contains(sentence)); };
-        string model = view.M("panel.dlss_preset"), reflex = GameMenu.Label(Setting("reflex"),"en",false), generator = GameMenu.Label(Setting("frame_generator"),"en",false);
-        need(!tagged(model) && !tagged(reflex) && !tagged(generator),"nothing changed yet: no tag");
-        choice(model,"K").IsChecked = true;
-        need(view.demoGraphics.DlssPreset == "k" && tagged(model),"the DLSS model changed during a game: its tag on the page drawn again");
-        choice(reflex,GameMenu.Choice("boost","en")).IsChecked = true;
-        need(view.demoGraphics.Reflex == "boost" && !tagged(reflex) && tagged(model),"Reflex changed: live, no tag; the model's stays");
-        var xess = choice(generator,"XeSS");
-        need(xess != null && xess.IsEnabled,"XeSS offered as the generator");
-        xess.IsChecked = true;
-        need(view.demoGraphics.FrameGenerator == "xess" && tagged(generator),"the generator moved to XeSS: its tag, at the next start");
-        view.playing = false; view.ClearPendingNext(); view.RefreshSection();
-        need(!tagged(model) && !tagged(generator),"the game over: no tag");
-        need(Logical(row(view,generator)).OfType<TextBlock>().Any(t => (t.ToolTip as string) == view.T("whenNext")),"XeSS chosen: the generator's clock");
+        var view = SettingsWindow(home,"en");
+        view.demoGraphics.FrameGeneration = "2x";
+        view.playing = true; view.playGame = view.current; view.launchedNext = NextLaunch.Of(view.CurrentGraphics(),view.OverlayText());
+        view.RowsShown("graphics");
+        Func<string,bool> marked = id => LogicalTexts(view.pane.Rows[id].View.Host).Contains(view.M("menu.status.next"));
+        need(!marked("dlss_preset") && !marked("reflex") && !marked("frame_generator"),"nothing changed yet: no mark");
+        view.RowPick("dlss_preset","K");
+        need(view.demoGraphics.DlssPreset == "k" && marked("dlss_preset"),"the DLSS model changed during a game: its mark on the page at once");
+        view.RowPick("reflex",GameMenu.Choice("boost","en"));
+        need(view.demoGraphics.Reflex == "boost" && !marked("reflex") && marked("dlss_preset"),"Reflex changed: live, no mark; the model's stays");
+        need(view.pane.Rows["frame_generator"].Now.Labels.Contains("XeSS"),"XeSS offered as the generator");
+        view.RowPick("frame_generator","XeSS");
+        need(view.demoGraphics.FrameGenerator == "xess" && marked("frame_generator"),"the generator moved to XeSS: its mark, at the next start");
+        view.playing = false; view.playGame = null; view.launchedNext = null; view.RefreshSection();
+        need(!marked("dlss_preset") && !marked("frame_generator"),"the game over: no mark");
+        need(view.pane.Rows["frame_generator"].Now.When == SettingRow.Next && view.RowSaid("frame_generator").Contains(view.M("menu.when.launch")),"XeSS chosen: the generator waits for the next launch");
 
         try {
             Environment.SetEnvironmentVariable("COROQ_UPSCALER","xess");
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR","XeSS");
-            view.lastPageFailure = null; view.RefreshSection();
-            built(view,"Upscaling with the variables");
-            need(says(upscaler,"COROQ_UPSCALER = XeSS") && says(generator,"COROQ_FRAME_GENERATOR = XeSS"),"the variables' XeSS named on their rows");
-            need(Logical(row(view,upscaler)).OfType<Border>().Any(b => NameOf(b) == upscaler && !b.IsEnabled)
-                && Logical(row(view,generator)).OfType<Border>().Any(b => NameOf(b) == generator && !b.IsEnabled),"both rows locked");
+            foreach (var pair in new Dictionary<string,string> { {"upscaler","COROQ_UPSCALER"}, {"frame_generator","COROQ_FRAME_GENERATOR"} }) {
+                var held = view.RowDrawn(pair.Key);
+                string why = held.Now.Lock ?? "";
+                need(why.Contains(pair.Value + " = XeSS") && view.RowSaid(pair.Key).Contains(why),"the variable's XeSS named on the row of " + pair.Key);
+                need(!held.Now.Free && !held.Control.IsEnabled,pair.Key + " locked");
+            }
         } finally {
             Environment.SetEnvironmentVariable("COROQ_UPSCALER",null);
             Environment.SetEnvironmentVariable("COROQ_FRAME_GENERATOR",null);
@@ -129,31 +111,29 @@ internal sealed partial class Shell {
             + "\"xess\":{\"available\":true,\"reason\":null,\"reason_id\":null,\"version\":\"3.0.2\"}},"
             + "\"anti_lag\":{\"available\":true,\"reason\":null,\"reason_id\":null,\"version\":null}}");
         var after = GraphicsSettings.Defaults(); after.ChooseUpscaler("xess"); view.demoGraphics = after;
-        view.lastPageFailure = null; view.RefreshSection();
-        built(view,"Upscaling after a game");
-        need(Logical(row(view,upscaler)).OfType<TextBlock>().Any(t => t.Text == "XeSS 3.0.2 · " + view.T("loadedLastSession")),"XeSS's version, loaded at the last game, under the row");
-        var dlssChoice = choice(upscaler,"DLSS"); var fsrChoice = choice(upscaler,"FSR");
-        need(dlssChoice != null && !dlssChoice.IsEnabled && (dlssChoice.ToolTip as string ?? "").Contains("no RTX card") && fsrChoice != null && fsrChoice.IsEnabled,
+        var offered = view.RowDrawn("upscaler").Now;
+        need(offered.Facts.Any(f => f[0] == view.T("loadedLastSession") && f[1] == "XeSS 3.0.2") && view.RowSaid("upscaler").Contains("XeSS 3.0.2"),"XeSS's version, loaded at the last game, in the row's help");
+        need(!offered.Labels.Contains("DLSS") && view.RowSaid("upscaler").Any(t => t.Contains("no RTX card")) && offered.Labels.Contains("FSR"),
             "DLSS refused with the engine's reason, FSR never asked: offered");
         view.demoGraphics.Upscaler = GraphicsSettings.Auto;
         view.RefreshSection();
-        need(chosen(view,upscaler,view.M("menu.hint.default") + " · FSR"),"Auto respects a DLSS refusal even on RTX");
+        need(shows(view,"upscaler","FSR") && !view.pane.Rows["upscaler"].Now.Set,"Auto respects a DLSS refusal even on RTX");
         string oneRowBefore = Environment.GetEnvironmentVariable(LowLatency.OneRowSwitch);
         Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,"0");
-        string antiLag = view.M("menu.antilag");
+        view.RefreshSection();
         if (AdapterSettings.Enabled)
-            need(row(view,antiLag) == null,"stale AMD report on NVIDIA");
+            need(!view.pane.Rows.ContainsKey(AntiLagRow),"stale AMD report on NVIDIA");
         view.hardware.Preferred.vendor = 0x1002;
         view.hardware.Preferred.name = "AMD Radeon RX 7800 XT";
         view.RefreshSection();
-        built(view,"Anti-Lag on AMD");
-        var lag = row(view,antiLag) == null ? null : Logical(row(view,antiLag)).OfType<CheckBox>().FirstOrDefault();
-        need(lag != null && lag.IsChecked == true,"Anti-Lag 2 where the engine says the card takes it, on by default");
-        var advice = Logical(row(view,antiLag)).OfType<TextBlock>().Single(t => t.Text == view.T("antiLagAdvice"));
-        need(advice.Visibility == Visibility.Visible,"enabled Anti-Lag 2 shows the recovery step");
-        lag.IsChecked = false; lag.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        ShownRow lag;
+        need(view.pane.Rows.TryGetValue(AntiLagRow,out lag) && lag.Now.Label == view.M("menu.antilag") && LogicalAll<CheckBox>(lag.Control).Single().IsChecked == true,
+            "Anti-Lag 2 where the engine says the card takes it, on by default");
+        string advice = view.T("antiLagAdvice");
+        need(view.RowSaid(AntiLagRow).Contains(advice),"enabled Anti-Lag 2 shows the recovery step");
+        view.RowChoose(AntiLagRow,0);
         need(!view.demoGraphics.AntiLag && Equals(view.demoGraphics.Field("anti_lag"),false),"Anti-Lag 2 turned off: false in the file");
-        need(advice.Visibility == Visibility.Collapsed,"disabled Anti-Lag 2 clears the notice");
+        need(LogicalTexts(view.pane.Help).First() == view.M("menu.antilag") && !LogicalTexts(view.pane.Help).Contains(advice),"disabled Anti-Lag 2 clears the notice");
         var sample = (Dictionary<string,object>)view.demoCapabilities["anti_lag"];
         need(EngineOffer.AntiLagState(view.demoCapabilities,false) == null,"no SDK state in an older file");
         sample["state"] = "on";
@@ -166,26 +146,23 @@ internal sealed partial class Shell {
         string previous = Environment.GetEnvironmentVariable("COROQ_ANTILAG2_STATUS");
         try {
             Environment.SetEnvironmentVariable("COROQ_ANTILAG2_STATUS",null);
-            string prefix = view.M("menu.antilag.sample") + " · ";
+            Func<string> sampled = () => { var said = view.RowSaid(AntiLagRow); int i = said.IndexOf(view.M("menu.antilag.sample")); return i < 0 ? null : said[i + 1]; };
             sample["state"] = "on";
-            view.RefreshSection();
-            need(says(antiLag,prefix + view.M("on")) && !view.demoGraphics.AntiLag,"last SDK sample separate from preference");
+            need(sampled() == view.M("on") && !view.demoGraphics.AntiLag,"last SDK sample separate from preference");
             view.demoGraphics.AntiLag = true;
             foreach (string state in new[]{"off","paused","pending","failed","unavailable","bypassed"}) {
                 sample["state"] = state;
                 sample["available"] = state != "unavailable";
                 if (state == "bypassed") { sample["available"] = null; sample["reason_id"] = "not_asked"; }
-                view.RefreshSection();
-                string key = state == "off" ? "off" : state == "unavailable" ? "unknown" : "menu.antilag." + state;
-                need(says(antiLag,prefix + view.M(key)),"SDK sample " + state);
-                var toggle = Logical(row(view,antiLag)).OfType<CheckBox>().First();
+                string key = state == "off" ? "off" : state == "unavailable" ? "unknown" : "menu.antilag." + state, now = sampled();
+                need(now == view.M(key) + (state == "bypassed" ? " (COROQ_ANTILAG2=0)" : ""),"SDK sample " + state + " (" + now + ")");
+                var toggle = LogicalAll<CheckBox>(view.pane.Rows[AntiLagRow].Control).Single();
                 bool locked = state == "failed" || state == "unavailable" || state == "bypassed";
                 need(toggle.IsEnabled == !locked && toggle.IsChecked == !locked && view.demoGraphics.AntiLag,"SDK control " + state);
             }
             Environment.SetEnvironmentVariable("COROQ_ANTILAG2_STATUS","0");
             sample["available"] = true; sample["state"] = "on"; sample["reason_id"] = null;
-            view.RefreshSection();
-            need(row(view,antiLag) != null && !says(antiLag,prefix),"SDK status hidden");
+            need(view.RowDrawn(AntiLagRow) != null && sampled() == null,"SDK status hidden");
             Console.WriteLine("Anti-Lag 2 SDK samples checked");
         } finally {
             Environment.SetEnvironmentVariable("COROQ_ANTILAG2_STATUS",previous);
@@ -194,16 +171,16 @@ internal sealed partial class Shell {
         view.hardware = Hardware.Sample();
         view.RefreshSection();
         if (AdapterSettings.Enabled)
-            need(row(view,antiLag) == null,"return to NVIDIA clears the AMD row");
+            need(!view.pane.Rows.ContainsKey(AntiLagRow),"return to NVIDIA clears the AMD row");
         view.demoGraphics.Upscaler = GraphicsSettings.Auto;
         view.demoCapabilities["anti_lag"] = new Dictionary<string,object> { {"available",false}, {"reason","the card is not AMD's"}, {"reason_id",null} };
         view.RefreshSection();
-        need(chosen(view,upscaler,view.M("menu.hint.default") + " · FSR"),"Auto: the engine's choice first, FSR where DLSS is refused");
-        need(row(view,antiLag) == null,"Anti-Lag 2 hidden where the engine says the card has none");
+        need(shows(view,"upscaler","FSR") && !view.pane.Rows["upscaler"].Now.Set,"Auto: the engine's choice, FSR where DLSS is refused");
+        need(!view.pane.Rows.ContainsKey(AntiLagRow),"Anti-Lag 2 hidden where the engine says the card has none");
         Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,oneRowBefore);
         shell.SharedPromptChecks(need);
         Console.WriteLine("sharedSync (window): F10's XeSS and cap of 40 drawn at once by the window's reading again, nothing written, no loop; during a game the DLSS model's"
-            + " and XeSS generator's tags at once, none on Reflex, none once the game is over; a variable's XeSS named on the upscaler's and the generator's rows;"
+            + " and XeSS generator's marks at once, none on Reflex, none once the game is over; a variable's XeSS named on the upscaler's and the generator's rows;"
             + " the last game's XeSS version, DLSS refused with its reason, Auto's choice, Anti-Lag 2 shown and hidden by the engine's word");
     }
 }

@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -14,7 +13,7 @@ internal sealed partial class Shell {
         string game = Directory.CreateDirectory(Path.Combine(root,"scale")).FullName;
         string path = GraphicsSettings.PathIn(game);
         var defaults = GraphicsSettings.Defaults();
-        need(defaults.DlssMode == "performance" && !defaults.RenderScale.HasValue,"profile");
+        need(defaults.DlssMode == "quality" && !defaults.RenderScale.HasValue,"profile");
         need(!UpscalerModes.Fits(new[]{7680,4320}) && UpscalerModes.Fits(new[]{3840,2160}),"tile limit");
         need(!GraphicsSettings.DlssModes.Contains(UpscalerModes.Ultra),"wire vocabulary");
         foreach (string up in new[]{"dlss","xess","fsr"}) {
@@ -69,34 +68,27 @@ internal sealed partial class Shell {
         } finally { Environment.SetEnvironmentVariable("COROQ_SCALE_ULTRAQ",previous); }
 
         foreach (string code in Locale.Codes) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
-            shell.hardware = Hardware.Sample();
-            shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-            Func<string,OptRow> row = key => Logical(shell.stage).OfType<OptRow>().Single(r => NameOf(r) == GameMenu.Label(Setting(key),code,false));
-            Func<List<RadioButton>> choices = () => Logical(row("upscaler_mode")).OfType<RadioButton>().ToList();
-            string name = GameMenu.Texts(code)["choice.ultra_quality"];
+            var shell = SettingsWindow(home,code);
+            Func<SettingRow> modes = () => shell.RowNow("upscaler_mode"), scale = () => shell.RowNow("render_scale");
+            string name = GameMenu.Texts(code)["choice.ultra_quality"], custom = GameMenu.Choice("custom",code);
             need(!String.IsNullOrWhiteSpace(name) && (code != "fr" || name == "Ultra qualité") && (code != "en" || name == "Ultra Quality"),code);
             foreach (string up in new[]{"dlss","xess","fsr"}) {
                 shell.demoGraphics = new GraphicsSettings { Upscaler = up, DlssMode = "quality", Resolution = "2560x1440" };
-                shell.RenderPage(false);
-                var modes = choices();
-                need(modes.Count == 7 && (string)modes[1].Content == name && modes[2].IsChecked == true,"quality " + code);
-                modes[1].IsChecked = true;
-                var scale = row("render_scale");
-                var slider = Logical(scale).OfType<Slider>().Single();
-                modes = choices();
-                need(modes[1].IsChecked == true && slider.Value == 77 && Logical(scale).OfType<TextBlock>()
-                    .Any(t => t.Text == "77% · 1971×1108 → 2560×1440"),"size " + code + " " + up);
-                slider.Value = 76;
-                need(modes.Last().IsChecked == true,"custom below");
-                slider.Value = 77;
-                need(modes[1].IsChecked == true,"slider 77");
-                slider.Value = 78;
-                need(modes.Last().IsChecked == true,"custom above");
-                slider.Value = 77;
-                modes.Last().IsChecked = true;
-                need(choices().Last().IsChecked == true && Logical(row("render_scale")).OfType<Slider>().Single().Value == 75,"custom default");
+                var now = modes();
+                need(now.Label == GameMenu.Label(Setting("upscaler_mode"),code,false) && now.Labels.Length == 7 && now.Value == shell.DlssName("quality") && now.Labels[now.At + 1] == name
+                    && now.Labels.Last() == custom,"quality " + code + " (" + String.Join(" | ",now.Labels) + ")");
+                shell.RowPick("upscaler_mode",name);
+                need(modes().Value == name && shell.demoGraphics.DlssMode == "custom" && shell.demoGraphics.RenderScale == 77 && scale() == null,"Ultra Quality, no scale of its own " + code + " " + up);
+                need(modes().Facts.Any(f => f[0] == name && f[1] == "1968\u00A0×\u00A01104" && f[2] != null) && shell.RowSaid("upscaler_mode").Contains("1968\u00A0×\u00A01104"),
+                    "size " + code + " " + up + " (" + String.Join(" | ",modes().Facts.Select(f => f[0] + " " + f[1])) + ")");
+                shell.RowPick("upscaler_mode",custom);
+                need(modes().Value == custom && scale().Label == GameMenu.Label(Setting("render_scale"),code,false) && scale().Value == shell.Percent(75) && shell.demoGraphics.RenderScale == 75,"custom default");
+                shell.RowPick("render_scale",shell.Percent(76));
+                need(modes().Value == custom && scale().Value == shell.Percent(76) && shell.demoGraphics.RenderScale == 76,"custom below");
+                shell.RowPick("render_scale",shell.Percent(77));
+                need(modes().Value == name && shell.demoGraphics.RenderScale == 77,"slider 77");
+                shell.RowPick("upscaler_mode",custom); shell.RowPick("render_scale",shell.Percent(78));
+                need(modes().Value == custom && scale().Value == shell.Percent(78) && shell.demoGraphics.RenderScale == 78,"custom above");
             }
         }
         Console.WriteLine("scaleUltra OK");

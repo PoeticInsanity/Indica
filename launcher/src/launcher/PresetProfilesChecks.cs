@@ -36,13 +36,12 @@ internal static class PresetProfilesChecks {
         Strict(root);
         Local();
         InUse(root);
-        Previous(root);
+        Names(root);
         Words();
         Console.WriteLine("presetProfiles: shared files plain JSON only (a setting given twice, lenient quotes, comments, depth refused), the size limit before reading, the byte-order mark;"
             + " language, console, screen and speakers never taken from a preset nor shared; HDR, refresh and gamma never shared, this PC's kept at import;"
-            + " the settings before a preset is loaded kept once per player profile and restored with the preset in use before it;"
-            + " the preset in use per game and per player profile keeps the changes made while in use,"
-            + " a switch keeps the add-ons file untouched, rename follows in every game, delete and tampered files leave none in use, a newer settings file never kept; the words in every language");
+            + " an older preset in use taken over once with the changes made while it was, its files gone, a tampered one read as none, a newer settings file untouched;"
+            + " renamed in its own file, a name taken refused; the words in every language");
     }
 
     static void Strict(string root) {
@@ -126,121 +125,79 @@ internal static class PresetProfilesChecks {
             "nothing of this PC's to keep: the friend's HDR and gamma left out");
     }
 
-    static void Previous(string root) {
-        string home = Path.Combine(root,"previous"), game = Path.Combine(home,"games","3333333333333333");
-        WriteGraphics(game,Graphics("dlss"));
-        string mine = File.ReadAllText(GraphicsSettings.PathIn(game));
-        Presets.Save(home,"Theirs",new Dictionary<string,object> { {"upscaler","xess"} },Now);
-        Need(!PresetInUse.HasPrevious(game,Me) && !PresetInUse.RestorePrevious(home,game,Me,Now),"nothing to restore before a preset is loaded");
-        PresetInUse.Switch(home,game,Me,Named(home,"Theirs"),Now);
-        Need(PresetInUse.Of(game,Me) == "Theirs" && Read(GraphicsSettings.PathIn(game)).Get("upscaler") as string == "xess","the preset loaded");
-        Need(PresetInUse.HasPrevious(game,Me) && !PresetInUse.HasPrevious(game,Second),"the settings before it kept for this player profile only");
-        var edited = Read(GraphicsSettings.PathIn(game)); edited["dlss_mode"] = "performance"; WriteGraphics(game,edited);
-        Need(PresetInUse.RestorePrevious(home,game,Me,Now.AddMinutes(1)),"the previous settings restored");
-        Need(File.ReadAllText(GraphicsSettings.PathIn(game)) == mine && PresetInUse.Of(game,Me) == null,"the file as it was, no preset in use as before");
-        Need(Named(home,"Theirs").Settings.Get("dlss_mode") as string == "performance","the change made while it was in use kept in the preset left");
-        Need(!PresetInUse.HasPrevious(game,Me) && !File.Exists(PresetInUse.PreviousIn(game)),"restored once: the copy gone");
-
-        Presets.Save(home,"Mine",Read(GraphicsSettings.PathIn(game)),Now);
-        PresetInUse.Set(game,Me,"Mine");
-        PresetInUse.Switch(home,game,Me,Named(home,"Theirs"),Now.AddMinutes(2));
-        Need(PresetInUse.RestorePrevious(home,game,Me,Now.AddMinutes(3)) && PresetInUse.Of(game,Me) == "Mine"
-            && Read(GraphicsSettings.PathIn(game)).Get("upscaler") as string == "dlss","the preset in use before it in use again");
-
-        Func<string,object,string> doc = (player,graphics) => Files.Json.Serialize(new Dictionary<string,object> { {"format",PresetInUse.PreviousFormat},
-            {"version",PresetInUse.Version}, {"player",player}, {"preset",null}, {"graphics",graphics} });
-        foreach (string bad in new[]{ doc(Me,"{\"format\":\"coroq-graphics\",\"version\":99}"), doc(Second,mine), doc(Me,"not json"), doc(Me,null),
-                doc(Me,mine).Replace(PresetInUse.PreviousFormat,"other"), "not json" }) {
-            File.WriteAllText(PresetInUse.PreviousIn(game),bad);
-            Need(!PresetInUse.HasPrevious(game,Me),"a copy refused: " + bad);
-        }
-        File.WriteAllText(PresetInUse.PreviousIn(game),doc(Me,mine));
-        Need(PresetInUse.HasPrevious(game,Me),"a sound copy offered");
-        File.Delete(GraphicsSettings.PathIn(game));
-        PresetInUse.KeepPrevious(game,Me);
-        Need(!File.Exists(PresetInUse.PreviousIn(game)),"no settings file: an older copy never offered");
+    internal static void Mark(string settings,string player,string name) {
+        File.WriteAllText(PresetInUse.PathIn(settings),Files.Json.Serialize(new Dictionary<string,object> { {"format",PresetInUse.Format}, {"version",PresetInUse.Version},
+            {"players",new Dictionary<string,object> { {player,name} }} }));
     }
-
+    static PresetState StateIn(string home,string settings) {
+        var pc = new PresetPc();
+        return GraphicsPresets.State(GraphicsSettings.Load(settings),GraphicsPresets.List(Presets.List(home),pc),pc);
+    }
     static void InUse(string root) {
         string home = Path.Combine(root,"in-use");
         string game = Path.Combine(home,"games","1111111111111111"), other = Path.Combine(home,"games","2222222222222222");
-        var homes = new[]{ home, game, other };
         WriteGraphics(game,Graphics("dlss")); WriteGraphics(other,Graphics("xess"));
-        string overlay = Path.Combine(game,OverlayKey.FileName);
+        string overlay = Path.Combine(game,OverlayKey.FileName), previous = Path.Combine(game,PresetInUse.PreviousName);
         const string Addons = "[dlc]\nenabled = true\ndisabled = [\"preorderpack\"]\n";
         File.WriteAllText(overlay,Addons);
-        Need(PresetInUse.Of(game,Me) == null && PresetInUse.Find(game,Me,Presets.List(home)) == null,"none in use at first");
+        Need(PresetInUse.Of(game,Me) == null && !PresetInUse.Adopt(home,game,Me,Now),"nothing to take over at first");
 
-        var quality = Presets.Save(home,"Quality",Read(GraphicsSettings.PathIn(game)),Now);
-        PresetInUse.Set(game,Me,quality.Name);
+        Presets.Save(home,"Quality",Read(GraphicsSettings.PathIn(game)),Now);
+        Mark(game,Me,"Quality"); File.WriteAllText(previous,"{}");
         Need(PresetInUse.Of(game,Me) == "Quality" && PresetInUse.Of(game,Second) == null && PresetInUse.Of(other,Me) == null,"one game and one player profile");
         var edited = Graphics("fsr"); edited["dlss_mode"] = "performance"; WriteGraphics(game,edited);
-        Presets.Save(home,"Speed",new Dictionary<string,object> { {"upscaler","xess"}, {"dlss_mode","balanced"},
-            {"display",new Dictionary<string,object> { {"mode","windowed"}, {"monitor",@"\\.\DISPLAY7"} }} },Now);
-        PresetInUse.Switch(home,game,Me,Named(home,"Speed"),Now);
+        Need(PresetInUse.Adopt(home,game,Me,Now),"the preset in use taken over");
         var kept = Named(home,"Quality").Settings;
         Need(kept.Get("upscaler") as string == "fsr" && kept.Get("dlss_mode") as string == "performance","the changes made while Quality was in use kept in it");
+        var state = StateIn(home,game);
+        Need(state.Recorded && state.Preset.Own && state.Preset.Name == "Quality" && !state.Custom,"in use as it is (" + String.Join(",",state.Rows) + ")");
         var now = Read(GraphicsSettings.PathIn(game));
-        Need(now.Get("upscaler") as string == "xess" && now.Get("dlss_mode") as string == "balanced" && PresetInUse.Of(game,Me) == "Speed","Speed loaded and in use");
-        Need(now.Get("language") as string == "fr" && now.Get("console_request") as string == "series-s" && Inner(now,"display").Get("monitor") as string == @"\\.\DISPLAY2"
-            && Inner(now,"display").Get("mode") as string == "windowed" && Inner(now,"audio").Get("device") as string == "{0.0.0.00000000}.{mine}",
-            "the language, console, screen and speakers of this PC kept");
-        Need(File.ReadAllText(overlay) == Addons,"the add-ons chosen untouched");
-        string before = File.ReadAllText(GraphicsSettings.PathIn(game));
-        PresetInUse.Switch(home,game,Me,Named(home,"speed"),Now.AddMinutes(1));
-        Need(File.ReadAllText(GraphicsSettings.PathIn(game)) == before && PresetInUse.Of(game,Me) == "Speed","the preset in use asked again: nothing written");
-        Need(PresetInUse.Keep(home,game,Me,Now) && Inner(Named(home,"Speed").Settings,"display").Get("monitor") as string == @"\\.\DISPLAY2","the state kept in the preset in use");
-        string speedText = File.ReadAllText(Named(home,"Speed").File);
-        Need(!PresetInUse.Keep(home,game,Me,Now.AddMinutes(3)) && File.ReadAllText(Named(home,"Speed").File) == speedText,"nothing changed: nothing written");
+        Need(now.Get("language") as string == "fr" && now.Get("console_request") as string == "series-s" && now.Get("upscaler") as string == "fsr"
+            && Inner(now,"display").Get("monitor") as string == @"\\.\DISPLAY2" && Inner(now,"audio").Get("device") as string == "{0.0.0.00000000}.{mine}","the game's settings as they were");
+        Need(!File.Exists(PresetInUse.PathIn(game)) && !File.Exists(previous) && File.ReadAllText(overlay) == Addons,"the older files gone, the add-ons chosen untouched");
+        Need(!PresetInUse.Adopt(home,game,Me,Now),"taken over once");
 
-        PresetInUse.Leave(home,game,Me,Now);
-        Need(PresetInUse.Of(game,Me) == null && !File.Exists(PresetInUse.PathIn(game)),"left: none in use, the marker file gone");
+        string plain = File.ReadAllText(GraphicsSettings.PathIn(other));
+        Mark(other,Me,"Gone");
+        Need(!PresetInUse.Adopt(home,other,Me,Now) && File.ReadAllText(GraphicsSettings.PathIn(other)) == plain && !File.Exists(PresetInUse.PathIn(other)),"a preset that no longer exists: nothing written");
+        Mark(other,Second,"Quality");
+        Need(!PresetInUse.Adopt(home,other,Me,Now) && File.ReadAllText(GraphicsSettings.PathIn(other)) == plain,"another player profile's preset not taken");
 
-        PresetInUse.Set(game,Me,"Speed"); PresetInUse.Set(game,Second,"Quality"); PresetInUse.Set(other,Me,"Quality");
-        Need(PresetInUse.Of(game,Second) == "Quality" && PresetInUse.Of(game,Me) == "Speed" && PresetInUse.Of(other,Me) == "Quality","each player profile and game its own");
+        var newer = Graphics("dlss"); newer["version"] = GraphicsSettings.Version + 1; WriteGraphics(other,newer); Mark(other,Me,"Quality");
+        string quality = File.ReadAllText(Named(home,"Quality").File), ahead = File.ReadAllText(GraphicsSettings.PathIn(other));
+        Need(!PresetInUse.Adopt(home,other,Me,Now) && File.ReadAllText(Named(home,"Quality").File) == quality && File.ReadAllText(GraphicsSettings.PathIn(other)) == ahead
+            && File.Exists(PresetInUse.PathIn(other)),"a newer version's settings never kept, left for that version");
+
+        foreach (string bad in new[]{
+                "{\"format\":\"coroq-preset-in-use\",\"version\":1,\"players\":{\"default\":\"a\",\"default\":\"b\"}}",
+                "{\"format\":\"coroq-preset-in-use\",\"version\":2,\"players\":{\"default\":\"Quality\"}}",
+                "{\"format\":\"coroq-preset-in-use\",\"version\":1,\"players\":{\"default\":\"  Quality\"}}",
+                "{\"format\":\"other\"}", "not json" }) {
+            File.WriteAllText(PresetInUse.PathIn(other),bad);
+            Need(PresetInUse.Of(other,Me) == null,"a tampered marker file read as none: " + bad);
+        }
+    }
+
+    static void Names(string root) {
+        string home = Path.Combine(root,"names");
+        Presets.Save(home,"Quality",Graphics("fsr"),Now); Presets.Save(home,"Speed",Graphics("xess"),Now);
         Need(Why(() => Presets.Rename(home,Named(home,"Speed"),"  quality ")) == "presetNameTaken","a name taken, whatever its case");
         Need(Why(() => Presets.Rename(home,Named(home,"Speed")," \t ")) == "presetBadName","an empty name refused");
         Need(Why(() => Presets.Rename(home,new Presets.Preset { Name = "Gone", File = Path.Combine(Presets.Folder(home),"gone.json") },"Other")) == "presetMissing","a preset gone");
         var renamed = Presets.Rename(home,Named(home,"Quality"),"  Night\u0007 drive ");
-        PresetInUse.Renamed(homes,"Quality",renamed.Name);
         var list = Presets.List(home);
         Need(renamed.Name == "Night drive" && Presets.Find(list,"Quality") == null && Presets.Find(list,"Night drive") != null && list.Count == 2,"renamed in its own file");
         Need(Read(Presets.Find(list,"Night drive").File).Get("format") as string == Presets.Format
             && Presets.Find(list,"Night drive").Settings.Get("upscaler") as string == "fsr","the renamed file still the same preset");
-        Need(PresetInUse.Of(game,Second) == "Night drive" && PresetInUse.Of(other,Me) == "Night drive" && PresetInUse.Of(game,Me) == "Speed","every game's preset in use follows the name");
         Need(Presets.Rename(home,Named(home,"Speed"),"SPEED").Name == "SPEED","its own name in another case");
-        PresetInUse.Renamed(homes,"Speed","SPEED");
-        Need(PresetInUse.Of(game,Me) == "SPEED","the new case followed");
-
         Presets.Delete(Named(home,"SPEED"));
-        Need(PresetInUse.Find(game,Me,Presets.List(home)) == null && !PresetInUse.Keep(home,game,Me,Now),"a deleted preset never kept again");
-        Need(Presets.List(home).Count == 1,"the deleted preset not written back");
-        PresetInUse.Forget(homes,"speed");
-        Need(PresetInUse.Of(game,Me) == null && PresetInUse.Of(game,Second) == "Night drive","forgotten in every game, the others kept");
-
-        PresetInUse.Set(game,Me,"Night drive");
-        var newer = Graphics("dlss"); newer["version"] = GraphicsSettings.Version + 1; WriteGraphics(game,newer);
-        string night = File.ReadAllText(Named(home,"Night drive").File);
-        Need(!PresetInUse.Keep(home,game,Me,Now) && File.ReadAllText(Named(home,"Night drive").File) == night,"a newer version's settings never kept");
-        bool refusedPlayer = false;
-        try { PresetInUse.Set(game,"../x","Night drive"); } catch (ArgumentException) { refusedPlayer = true; }
-        Need(refusedPlayer,"a player profile id checked");
-
-        foreach (string bad in new[]{
-                "{\"format\":\"coroq-preset-in-use\",\"version\":1,\"players\":{\"../x\":\"Night drive\"}}",
-                "{\"format\":\"coroq-preset-in-use\",\"version\":1,\"players\":{\"default\":\"a\",\"default\":\"b\"}}",
-                "{\"format\":\"coroq-preset-in-use\",\"version\":2,\"players\":{\"default\":\"Night drive\"}}",
-                "{\"format\":\"coroq-preset-in-use\",\"version\":1,\"players\":{\"default\":\"  Night drive\"}}",
-                "{\"format\":\"other\"}", "not json" }) {
-            File.WriteAllText(PresetInUse.PathIn(other),bad);
-            Need(PresetInUse.Of(other,Me) == null && PresetInUse.Read(other).Count == 0,"a tampered marker file read as none: " + bad);
-        }
+        Need(Presets.List(home).Count == 1,"deleted");
     }
 
     static void Words() {
         foreach (string code in Locale.Codes) {
             var l = new Locale(code);
-            foreach (string key in new[]{"presetInUseHint","presetRename","presetRenameDo","presetRenamed","presetMissing","presetExportOwnFile","presetRestore"})
+            foreach (string key in new[]{"presetInUse","presetKeeps","presetSaveAs","presetRename","presetRenameDo","presetMissing","presetExportOwnFile"})
                 Need(l.T(key).Trim().Length > 0,code + ": " + key);
             Need(l.T("presetNameTaken","Night drive").Contains("Night drive"),code + ": presetNameTaken names the preset");
             Need(l.T("presetRename").EndsWith("…",StringComparison.Ordinal) && !l.T("presetRenameDo").EndsWith("…",StringComparison.Ordinal),code + ": Rename… opens the field, Rename does it");
@@ -263,63 +220,71 @@ internal sealed partial class Shell {
         string settings = shell.TitleHome(game), me = PlayerProfiles.DefaultId;
         shell.hardware = Hardware.Sample();
         var start = GraphicsSettings.Defaults(); start.Upscaler = "dlss"; start.DlssMode = "quality"; start.Save(settings,"self-test");
-        Presets.Save(home,"Quality",Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(settings))),DateTime.UtcNow);
+        Presets.Save(home,"Evening",Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(settings))),DateTime.UtcNow);
         Presets.Save(home,"Speed",new Dictionary<string,object> { {"upscaler","fsr"}, {"dlss_mode","performance"} },DateTime.UtcNow);
-        PresetInUse.Set(settings,me,"Quality");
+        PresetProfilesChecks.Mark(settings,me,"Evening");
         var edit = GraphicsSettings.Load(settings); edit.DlssMode = "balanced"; edit.Save(settings,"self-test");
+        shell.AdoptPresets();
+        need(Presets.Find(Presets.List(home),"Evening").Settings.Get("dlss_mode") as string == "balanced" && !File.Exists(PresetInUse.PathIn(settings)),"an older preset in use taken over with its changes");
 
-        shell.current = game; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 0;
-        shell.lastPageFailure = null;
-        shell.RenderPage(false);
-        need(shell.lastPageFailure == null,"the game's settings drawn" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
-        Func<Button> opener = () => shell.gameHeadHost == null ? null
-            : Logical(shell.gameHeadHost).OfType<Button>().FirstOrDefault(b => NameOf(b).StartsWith(GameMenu.Tr("en","menu.presets"),StringComparison.Ordinal));
-        Func<List<Button>> buttons = () => shell.presetsMenu == null ? new List<Button>() : Logical(shell.presetsMenu).OfType<Button>().ToList();
-        Func<string,Button> line = name => buttons().FirstOrDefault(b => NameOf(b).StartsWith(shell.T("presetLoad") + ": " + name,StringComparison.Ordinal));
-        Func<string,Button> named = name => buttons().FirstOrDefault(b => NameOf(b) == name);
-        Func<bool> ruleShown = () => shell.presetsMenu != null && Logical(shell.presetsMenu).OfType<TextBlock>().Any(t => t.Text == shell.T("presetInUseHint"));
+        shell.current = game; shell.page = "details"; shell.detailsTab = "settings";
+        Action<string> draw = what => {
+            shell.lastPageFailure = null; shell.RenderPage(false);
+            need(shell.lastPageFailure == null,what + ": the page drawn" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
+        };
+        Func<GraphicsSettings> now = () => GraphicsSettings.Load(settings);
+        Func<PresetState> state = () => shell.PresetStateOf(now());
+        Func<List<Button>> offered = () => shell.pageHeld == 0 ? new List<Button>() : Logical(shell.TopLayer.Face).OfType<Button>().ToList();
+        Func<string,Button> named = name => offered().FirstOrDefault(b => NameOf(b) == name || NameOf(b).StartsWith(name + ", ",StringComparison.Ordinal));
+        Func<Button> picker = () => Logical(shell.pane.Rows[MenuMap.Preset].View.Host).OfType<Button>().First(b => NameOf(b).StartsWith(shell.M("preset.name"),StringComparison.Ordinal));
+        Func<string,Button> beside = key => Logical(shell.pane.Rows[MenuMap.Preset].View.Host).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.M(key));
+        Func<string,Button> inSheet = name => Logical(shell.TopLayer.Face).OfType<Button>().First(b => NameOf(b) == name);
+        Action<string> open = what => { click(picker()); need(shell.pageHeld == 1 && offered().Count > 4,what + ": the list opens"); };
 
-        need(opener() != null,"the Presets button");
-        click(opener());
-        need(shell.presetsOpen && shell.presetsMenu != null,"the menu opens");
-        var quality = line("Quality");
-        need(quality != null && NameOf(quality) == shell.T("presetLoad") + ": Quality, " + shell.T("selected") && !quality.IsEnabled,"Quality ticked as in use, not offered again");
-        need(line("Speed") != null && line("Speed").IsEnabled && NameOf(line("Speed")) == shell.T("presetLoad") + ": Speed","Speed offered");
-        need(named(shell.T("presetRename")) != null && ruleShown(),"Rename… and the rule of the preset in use");
-        click(line("Speed"));
-        need(PresetInUse.Of(settings,me) == "Speed" && GraphicsSettings.Load(settings).Upscaler == "fsr","Speed loaded and in use");
-        need(Presets.Find(Presets.List(home),"Quality").Settings.Get("dlss_mode") as string == "balanced","Quality kept the change made while it was in use");
+        draw("at first");
+        need(!state().Custom && state().Preset.Name == "Evening" && NameOf(picker()).Contains("Evening"),"Evening in use, said on the picker (" + NameOf(picker()) + ")");
+        need(beside("preset.undo") == null && beside("preset.revert") == null && beside("preset.save") == null,"nothing to undo, to go back to or to save");
+        open("at first");
+        need(System.Windows.Automation.AutomationProperties.GetItemStatus(named("Evening")) == shell.T("presetInUse")
+            && System.Windows.Automation.AutomationProperties.GetItemStatus(named("Speed")).Length == 0,"Evening ticked, Speed not");
+        click(named("Speed"));
+        need(shell.pageHeld == 0 && state().Preset.Name == "Speed" && !state().Custom && now().Upscaler == "fsr" && now().DlssMode == "performance","Speed picked");
+        need(Presets.Find(Presets.List(home),"Evening").Settings.Get("dlss_mode") as string == "balanced","Evening left as it was");
+        need(beside("preset.undo") != null,"the pick can be undone");
+        click(beside("preset.undo"));
+        need(state().Preset.Name == "Evening" && now().Upscaler == "dlss" && now().DlssMode == "balanced" && beside("preset.undo") == null,"undone: the settings before it, Evening in use again");
 
-        click(opener());
-        need(named(shell.T("presetRename")) != null,"Rename… for Speed");
-        click(named(shell.T("presetRename")));
-        var field = shell.presetsMenu == null ? null : Logical(shell.presetsMenu).OfType<TextBox>().FirstOrDefault();
-        need(field != null && field.Text == "Speed","the name to change given");
+        open("again"); click(named("Speed"));
+        var g = now(); g.CrowdDensity = 50; g.TextureDetail = 2; shell.SaveGraphics(g); draw("two changes");
+        need(state().Custom && state().Preset.Name == "Speed" && state().Rows.Count == 2 && beside("preset.undo") == null && beside("preset.revert") != null && beside("preset.save") != null,
+            "two changes: Custom, from Speed (" + String.Join(",",state().Rows) + ")");
+        click(beside("preset.revert"));
+        need(!state().Custom && state().Preset.Name == "Speed" && now().CrowdDensity != 50 && now().TextureDetail != 2,"Revert: Speed as picked");
+
+        open("to rename"); click(named(shell.T("presetRename") + ", Speed"));
+        var field = Logical(shell.TopLayer.Face).OfType<TextBox>().Single();
+        need(field.Text == "Speed" && inSheet(shell.T("presetRenameDo")).IsEnabled,"the name to change given");
+        field.Text = " ";
+        need(!inSheet(shell.T("presetRenameDo")).IsEnabled,"no empty name");
         field.Text = "Fast";
-        need(named(shell.T("presetRenameDo")) != null,"the Rename button");
-        click(named(shell.T("presetRenameDo")));
-        var list = Presets.List(home);
-        need(Presets.Find(list,"Fast") != null && Presets.Find(list,"Speed") == null && PresetInUse.Of(settings,me) == "Fast","renamed and still in use");
+        click(inSheet(shell.T("presetRenameDo")));
+        need(Presets.Find(Presets.List(home),"Fast") != null && Presets.Find(Presets.List(home),"Speed") == null && state().Preset.Name == "Fast" && !state().Custom,"renamed and still in use");
 
-        click(opener());
-        var console = named(shell.T("consoleImage"));
-        need(console != null && console.IsEnabled,"the console's picture offered");
-        click(console);
-        need(PresetInUse.Of(settings,me) == null,"the console's picture: no preset in use");
-        click(opener());
-        need(named(shell.T("presetRename")) == null && !ruleShown() && line("Fast") != null && line("Fast").IsEnabled,"nothing in use: no Rename…, no rule, Fast offered");
-        need(shell.ClosePresets(),"the menu closes");
-        click(opener());
-        var restore = named(shell.T("presetRestore"));
-        need(restore != null && restore.IsEnabled,"the settings before the last preset loaded offered back");
-        click(restore);
-        var back = GraphicsSettings.Load(settings);
-        need(PresetInUse.Of(settings,me) == "Quality" && back.Upscaler != "fsr" && back.DlssMode == "balanced","the settings before Speed back, Quality in use again");
-        click(opener());
-        need(named(shell.T("presetRestore")) == null,"restored once: no longer offered");
-        need(shell.ClosePresets(),"the menu closes after the restore");
-        Console.WriteLine("presetProfiles (window): the preset in use ticked in the Presets menu and not offered again, Rename… and its rule; another preset loaded keeps the changes"
-            + " in the one left; Rename… gives the name and renames it in use; the console's picture leaves it; the settings before the last preset loaded restored once");
+        g = now(); g.TrafficDensity = 50; shell.SaveGraphics(g); draw("one change");
+        click(beside("preset.save"));
+        field = Logical(shell.TopLayer.Face).OfType<TextBox>().Single();
+        need(field.Text == "Fast","its name proposed");
+        click(inSheet(shell.M("preset.save")));
+        need(shell.pageHeld == 1 && state().Custom,"a preset of that name exists: asked first");
+        click(inSheet(shell.T("presetReplaceYes")));
+        need(!state().Custom && Presets.Find(Presets.List(home),"Fast").Settings.Get("traffic_density").Equals(50),"saved in Fast, no longer Custom");
+
+        open("to delete"); click(named(shell.T("presetDelete") + ", Fast"));
+        need(shell.pageHeld == 1 && Presets.Find(Presets.List(home),"Fast") != null,"asked before it goes");
+        click(inSheet(shell.T("presetDelete")));
+        need(Presets.Find(Presets.List(home),"Fast") == null && now().Upscaler == "fsr" && now().Field(GraphicsPresets.Record) == null,"deleted, the settings stay");
+        Console.WriteLine("presetProfiles (window): an older preset in use taken over with its changes; the list, the one in use ticked, a pick and its Undo, Custom counted and Revert,"
+            + " Rename and Save with the name given, asked before a preset is replaced or deleted");
     }
 }
 }

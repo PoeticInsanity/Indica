@@ -28,21 +28,6 @@ internal sealed partial class Shell {
         button.IsEnabled = DefaultsOffered(g,s,n);
         Row(card,T("settingsChanged",n.ToString(locale.Culture)),null,button,below);
     }
-    FrameworkElement ChangedBlock(GameEntry g) {
-        var s = ChangesOf(g);
-        int n = SettingsChanged.Count(s,SettingsChanged.HeldFor(g,s));
-        var block = new StackPanel { Margin = new Thickness(0,18,0,0) };
-        block.Children.Add(Text(T("settingsChanged",n.ToString(locale.Culture)),13,P("Muted"),500));
-        var words = new TextBlock { Text = T("settingsDefaults"), TextWrapping = TextWrapping.Wrap };
-        var button = new Button { Style = S("Ghost"), Content = words, Foreground = P("AccentLine"), FontSize = 13, Padding = new Thickness(0), MinHeight = 24,
-            HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left, Margin = new Thickness(0,6,0,0) };
-        AutomationProperties.SetName(button,T("settingsDefaults"));
-        button.Click += delegate { Guard(delegate { AskDefaults(g); }); };
-        button.IsEnabled = DefaultsOffered(g,s,n);
-        block.Children.Add(button);
-        if (n == 0) block.Visibility = Visibility.Collapsed;
-        return block;
-    }
     bool DefaultsOffered(GameEntry g,GraphicsSettings s,int n) { return n > 0 && !s.ReadOnly && !working && !(playing && playGame == g); }
     readonly HashSet<string> warningsClosed = new HashSet<string>();
     FrameworkElement SettingsWarningStrip(GameEntry g) {
@@ -151,21 +136,20 @@ internal sealed partial class Shell {
             button().RaiseEvent(click); inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click); pages++;
             need(shell.demoGraphics.Field(MfgUnlocker.Field) == null && MfgUnlocker.On(shell.demoGraphics) && shown(shell.T("settingsChanged","0")) == 1,
                 code + ": the player's cut put back on");
-            shell.demoGraphics = tester(); shell.detailsTab = "settings"; shell.gamePage = 0;
+            shell.demoGraphics = tester(); shell.detailsTab = "settings";
             draw();
-            var grid = shell.gameSplit;
-            need(grid != null && grid.Children.Count == 2 && Logical(grid.Children[0]).OfType<RadioButton>().Count() == GameMenu.Tabs.Length,code + ": the nine categories beside the page");
-            need(Logical(grid.Children[0]).OfType<TextBlock>().Count(t => t.Text == shell.T("settingsChanged","4")) == 1,code + ": the line under the categories");
-            need(button() != null && button().IsEnabled && Logical(grid.Children[0]).Contains(button()),code + ": its button there");
-            button().RaiseEvent(click);
+            var defaults = shell.pane.Defaults;
+            need(NameOf(defaults) == shell.T("settingsDefaults") && defaults.IsEnabled,code + ": Game defaults at the foot of the settings' pages");
+            need(LogicalTexts(shell.pane.Notice).Any(t => t.Contains(vramWarn)),code + ": the settings say the warning too");
+            defaults.RaiseEvent(click);
             need(SettingsChanged.Count(shell.demoGraphics) == 4,code + ": asked there too, nothing changed");
             inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click);
             pages++;
-            need(SettingsChanged.Count(shell.demoGraphics) == 0 && shown(shell.T("settingsChanged","0")) == 1 && !button().IsEnabled,code + ": reset there, the line at 0");
+            need(SettingsChanged.Count(shell.demoGraphics) == 0 && !shell.pane.Defaults.IsEnabled && shell.pane.Notice.Visibility != Visibility.Visible,code + ": reset there, nothing left to put back");
         }
         Console.WriteLine("settingsChanged (window): tester's case on the overview, 4 settings said with both warnings, asked before anything changes (Cancel changes nothing), then all at"
             + " their defaults, the language and the console asked kept, the line at 0 and the button greyed; MFG Unlocker kept off by the launcher after a crash left off, the player's own cut"
-            + " put back on; the same under the settings' categories; en, fr, ru; " + pages + " pages drawn");
+            + " put back on; the same from Game defaults under the settings' pages; en, fr, ru; " + pages + " pages drawn");
     }
 }
 }

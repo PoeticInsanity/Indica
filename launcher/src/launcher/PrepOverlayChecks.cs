@@ -2,7 +2,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -40,28 +39,20 @@ internal sealed partial class Shell {
                 var menu = GameMenu.Texts(code);
                 foreach (string key in new[]{"panel.prep_overlay","panel.prep_overlay.badge","panel.prep_overlay.fullscreen","panel.help.prep_overlay"})
                     CheckPrepOverlay(menu.ContainsKey(key) && !String.IsNullOrWhiteSpace(menu[key]),key + " in " + code);
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0];
-                shell.page = "details";
-                shell.detailsTab = "settings";
-                shell.gamePage = 4;
-                Func<string,int,bool,RadioButton[]> controls = (mode,choice,locked) => {
+                var shell = SettingsWindow(home,code);
+                Action<string,int,bool> stands = (mode,choice,locked) => {
                     Environment.SetEnvironmentVariable(PrepOverlay.Variable,mode);
-                    shell.RenderPage(false);
-                    CheckPrepOverlay(shell.lastPageFailure == null,"panel " + code);
-                    var row = Logical(shell.stage).OfType<OptRow>().Single(r => NameOf(r) == menu["panel.prep_overlay"]);
-                    var buttons = Logical(row).OfType<RadioButton>().ToArray();
-                    CheckPrepOverlay(buttons.Length == 2 && buttons[choice].IsChecked == true,"choice " + code);
-                    CheckPrepOverlay(buttons.All(b => b.IsEnabled != locked),"lock " + code);
-                    return buttons;
+                    var row = shell.RowDrawn("overlay.prep_overlay").Now;
+                    CheckPrepOverlay(row.Label == menu["panel.prep_overlay"] && row.Labels.SequenceEqual(new[]{menu["panel.prep_overlay.badge"],menu["panel.prep_overlay.fullscreen"]}) && row.At == choice,"choice " + code);
+                    CheckPrepOverlay(row.Free != locked && (row.Lock ?? "").Contains(PrepOverlay.Variable) == locked,"lock " + code);
                 };
-                controls(null,0,false)[1].IsChecked = true;
-                controls("badge",0,true);
-                controls("pause",1,false)[0].IsChecked = true;
-                controls(" fullscreen ",1,true);
-                controls(null,0,false);
+                stands(null,0,false);
+                shell.RowChoose("overlay.prep_overlay",1);
+                stands("badge",0,true);
+                stands("pause",1,false);
+                shell.RowChoose("overlay.prep_overlay",0);
+                stands(" fullscreen ",1,true);
+                stands(null,0,false);
             }
             Console.WriteLine("prepOverlay OK");
         } finally { Environment.SetEnvironmentVariable(PrepOverlay.Variable,saved); }

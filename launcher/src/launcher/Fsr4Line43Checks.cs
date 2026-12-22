@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal static class Fsr4Line43Checks {
@@ -77,27 +76,31 @@ internal sealed partial class Shell {
         string before = Environment.GetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch);
         try {
             foreach (string code in Locale.Codes) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window runs in " + shell.locale.Code);
-                string rule = shell.T("fsr4Rule"), loaded = GameMenu.Choice("fsr",code) + " 4.1.2 · " + shell.T("loadedLastSession");
-                Func<string,int> lines = text => Logical(shell.stage).OfType<TextBlock>().Count(t => t.Text == text);
-                Func<string> reasons = () => String.Join(" | ",Logical(shell.stage).OfType<TextBlock>().Where(t => t.Tag is Reason)
-                    .Select(t => String.Join(",",((Reason)t.Tag).Keys)).Where(k => k.StartsWith("fsr4",StringComparison.Ordinal)).ToArray());
+                string rule = shell.T("fsr4Rule"), loaded = GameMenu.Choice("fsr",code) + " 4.1.2";
+                Func<int> ruled = () => shell.RowSaid("upscaler").Count(t => t == rule);
+                Func<bool> versioned = () => shell.RowNow("upscaler").Facts.Any(f => f[0] == shell.T("loadedLastSession") && f[1] == loaded) && shell.RowSaid("upscaler").Contains(loaded);
+                Func<string> reasons = () => {
+                    var why = ConfigReasons.Fsr4(shell.SettingsGpu,shell.EngineCapabilities(),"fsr");
+                    need(why == null || shell.RowSaid("upscaler").Contains(why.Text(shell.locale)),code + ": the reason said");
+                    return why == null ? "" : String.Join(",",why.Keys);
+                };
                 Func<GraphicsSettings> fsr = () => { var g = GraphicsSettings.Defaults(); g.Upscaler = "fsr"; g.FrameGeneration = "off"; return g; };
                 foreach (string mode in new[]{"1","0"}) {
                     bool on = mode == "1";
                     string at = " (COROQ_FSR4_LINE=" + mode + ")";
                     Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,on ? null : "0");
-                    BuildUpscaling(shell,"fsr4Line43","AMD Radeon RX 7900 XTX",0x1002,24,Fsr4Line43Checks.AmdCaps("4.1.2",true,null,24),fsr());
-                    need(lines(loaded) >= 1,code + ": RX 7900 XTX, the version line (" + loaded + ")" + at);
-                    need(lines(rule) == (on ? 0 : 1),code + ": RX 7900 XTX under FSR 4.1.2, the fixed line " + (on ? "left" : "said") + at);
+                    shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,Fsr4Line43Checks.AmdCaps("4.1.2",true,null,24),fsr());
+                    need(versioned(),code + ": RX 7900 XTX, the version line (" + loaded + ")" + at);
+                    need(ruled() == (on ? 0 : 1),code + ": RX 7900 XTX under FSR 4.1.2, the fixed line " + (on ? "left" : "said") + at);
                     need(reasons().Length == 0,code + ": RX 7900 XTX offered FSR 4, no reason (" + reasons() + ")" + at);
-                    BuildUpscaling(shell,"fsr4Line43","AMD Radeon RX 7900 XTX",0x1002,24,null,fsr());
-                    need(lines(rule) == 1,code + ": RX 7900 XTX before any game, the fixed line" + at);
-                    BuildUpscaling(shell,"fsr4Line43","AMD Radeon RX 6600",0x1002,8,Fsr4Line43Checks.AmdCaps("3.1.6",false,"not_offered",8),fsr());
-                    need(reasons() == (on ? "fsr4Here" : "fsr4Card") && lines(rule) == 0,code + ": RX 6600 not offered FSR 4, " + reasons() + at);
-                    BuildUpscaling(shell,"fsr4Line43","NVIDIA GeForce RTX 4070",0x10de,12,null,fsr());
-                    need(lines(rule) == 0,code + ": RTX 4070, no line" + at);
+                    shell.CardIs("AMD Radeon RX 7900 XTX",0x1002,24,null,fsr());
+                    need(ruled() == 1,code + ": RX 7900 XTX before any game, the fixed line" + at);
+                    shell.CardIs("AMD Radeon RX 6600",0x1002,8,Fsr4Line43Checks.AmdCaps("3.1.6",false,"not_offered",8),fsr());
+                    need(reasons() == (on ? "fsr4Here" : "fsr4Card") && ruled() == 0,code + ": RX 6600 not offered FSR 4, " + reasons() + at);
+                    shell.CardIs("NVIDIA GeForce RTX 4070",0x10de,12,null,fsr());
+                    need(ruled() == 0,code + ": RTX 4070, no line" + at);
                 }
             }
         } finally { Environment.SetEnvironmentVariable(ConfigReasons.Fsr4LineSwitch,before); }

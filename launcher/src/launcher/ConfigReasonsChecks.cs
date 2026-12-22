@@ -3,8 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
+using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class ConfigReasonsChecks {
@@ -42,7 +41,7 @@ internal static class ConfigReasonsChecks {
         Console.WriteLine("configReasons: " + Demo.ReasonCases().Count + " typical PCs and their variants: FSR 4 by series and the driver, Streamline's cause by group,"
             + " FSR ×2 only with the engine's word, no refusal from a laptop's name, the scheduler and what generates meanwhile, not_asked checked at the next game,"
             + " the component missing, XeSS at the next start, ReBAR only where it lowered a value (rows and Optimize), DXR 1.1 by the engine's word, the automatic"
-            + " mode's suspension, the locks by the engine's words and without them; " + Seen.Count + " reasons in " + Locale.Codes.Length + " languages, under their rows");
+            + " mode's suspension, the locks by the engine's words and without them; " + Seen.Count + " reasons in " + Locale.Codes.Length + " languages, each once in the help of its row");
     }
 
     internal static readonly Dictionary<string,string[][]> Expected = new Dictionary<string,string[][]> {
@@ -65,7 +64,7 @@ internal static class ConfigReasonsChecks {
         {"rtx4070-driver",new string[0][]},
         {"rtx4070-noword",new string[0][]},
         {"rx7600-ffx-missing",new[]{new[]{"componentMissing","fgWithoutGeneration"},new[]{"fsr4Here"}}},
-        {"rx5700xt-nodxr",new string[0][]},
+        {"rx5700xt-nodxr",new[]{new[]{"fsr4Card"}}},
         {"rtx4070-dxrrefused",new[]{new[]{"rtNeedsDxr11","rtStartsWithout"}}},
     };
     internal static readonly Dictionary<string,string> RuleOf = new Dictionary<string,string> {
@@ -85,6 +84,21 @@ internal static class ConfigReasonsChecks {
         f.RouteNext(DlssFgRtx2030.On(c.Graphics),true);
         f.XessNext(true);
         return f;
+    }
+    internal static List<Reason> Reasons(ReasonCase c) {
+        var gpu = GpuOf(c); var f = Offer(c); string chosen = c.Graphics.FrameGeneration, asked = c.Graphics.FrameGenerator;
+        return new[]{ConfigReasons.Fsr4(gpu,c.Caps,c.Graphics.Upscaler),ConfigReasons.RouteRefused(DlssFgRtx2030Report.From(c.Caps),gpu,ConfigReasons.EngineTakesFsr2(c.Caps)),
+            ConfigReasons.AutoSuspended(c.Caps,gpu),ConfigReasons.Hags(f,chosen,asked),ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.FsrMissing(f,chosen,asked,true),
+            ConfigReasons.XessNext(chosen,asked,c.Caps),ConfigReasons.Dxr(gpu,c.Caps),ConfigReasons.Rebar(c.Hardware,"textureDetail")}.Where(r => r != null).ToList();
+    }
+    internal static string[] RowsOf(string key) {
+        return key.StartsWith("fsr4",StringComparison.Ordinal) ? new[]{"upscaler"} : key.StartsWith("dlssFg",StringComparison.Ordinal) ? new[]{DlssFgRtx2030.Field}
+            : key == "checkedNextGame" || key == "componentMissing" || key == "xessCheckedNext" ? new[]{"frame_generator"}
+            : key.StartsWith("fgHags",StringComparison.Ordinal) || key.StartsWith("fgAuto",StringComparison.Ordinal) ? new[]{"frame_generation"}
+            : key.StartsWith("rt",StringComparison.Ordinal) ? new[]{"ray_tracing_mode"} : key == "rebarLowered" ? new[]{"texture_detail","prefs.streamBudget"} : new string[0];
+    }
+    internal static Regex Beginnings(Locale l) {
+        return new Regex("^(?:" + String.Join("|",Seen.Select(r => r.Keys[0]).Distinct().Select(key => Regex.Replace(Regex.Escape(l.Strings[key]),@"\\\{\d+}",".+?"))) + ")",RegexOptions.CultureInvariant);
     }
 
     static void Fsr4() {
@@ -254,6 +268,10 @@ internal static class ConfigReasonsChecks {
         var six6 = Optimizer.Diff(Tuning.For(six,true),GraphicsSettings.Defaults(),null,p,false).FirstOrDefault(x => x.Key == "textureDetail");
         Need(six6 != null && Optimizer.ReasonOf(six6,six) == "vram","rebar","Optimize on 6 GB: the card's memory");
         Need(Optimizer.ReasonOf(new TuneChange { Key = "console", Reason = "ram" },eight) == "ram","rebar","another change keeps its own reason");
+        foreach (var pc in new[]{eight,six}) {
+            string said = CliExtras.Why(new TuneChange { Key = "streamBudget", Reason = "vram" },pc), want = pc == eight ? CliExtras.English.T("optReasonRebar") : CliExtras.English.T("optReasonVram",Hardware.GiB(pc.Preferred.vram));
+            Need(said == want,"rebar",pc.Preferred.name + ": Optimize says \"" + said + "\"");
+        }
     }
     static void Dxr() {
         var c = Case("rx5700xt-nodxr");
@@ -328,10 +346,10 @@ internal static class ConfigReasonsChecks {
         Need(reads("FSR 4 n\u2019est pas proposé sur cette configuration. Le jeu utilise FSR 3.1.4.",ConfigReasons.Fsr4(GpuOf(rx),rx.Caps,"fsr")),"texts","FSR 4, RX 6600");
         Need(reads("Cette carte ne prend pas en charge FSR 4. Le jeu utilise FSR 3.1.4.",ConfigReasons.Fsr4(GpuOf(Case("rx5700xt-nodxr")),rx.Caps,"fsr")),"texts","FSR 4, RX 5700 XT");
         var sl = Case("rtx3060-sl4");
-        Need(reads("La génération DLSS a été refusée sur cet adaptateur. La reconstruction DLSS reste active. Cause : planification GPU à accélération matérielle désactivée dans Windows. FSR ×2 est disponible.",
+        Need(reads("La génération DLSS a été refusée sur cet adaptateur. La mise à l\u2019échelle DLSS reste active. Cause : planification GPU à accélération matérielle désactivée dans Windows. FSR ×2 est disponible.",
             ConfigReasons.RouteRefused(DlssFgRtx2030Report.From(sl.Caps),GpuOf(sl),ConfigReasons.EngineTakesFsr2(sl.Caps))),"texts","the RTX 3060's refusal, code 4");
         var lap = Case("rtx4060-laptop-lowbase");
-        Need(reads("Sur ce portable, le jeu mesure 22 i/s avant génération. La génération est suspendue pour garder les commandes réactives.",ConfigReasons.AutoSuspended(lap.Caps,GpuOf(lap))),
+        Need(reads("Sur ce portable, le jeu mesure 22 FPS avant génération. La génération est suspendue pour garder les commandes réactives.",ConfigReasons.AutoSuspended(lap.Caps,GpuOf(lap))),
             "texts","the laptop's suspension");
         Need(reads("ReBAR est désactivé. Le jeu réserve moins de mémoire aux textures.",ConfigReasons.Rebar(Case(Demo.RebarCase).Hardware,"textureDetail")),"texts","ReBAR");
         Need(reads("Vérifié au prochain démarrage. Générateur actif : FSR ×2.",ConfigReasons.XessNext("2x","xess",Case("arc-b580-xess").Caps)),"texts","XeSS at the next start");
@@ -344,95 +362,57 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string,string> need = (ok,rule,what) => ConfigReasonsChecks.Need(ok,rule,what);
         foreach (string code in Locale.Codes) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
+            var shell = SettingsWindow(home,code);
             if (shell.locale.Code != code) { need(false,"place",code + ": the window runs in " + shell.locale.Code); continue; }
-            string upscaler = GameMenu.Label(Setting("upscaler"),code,false), generatorName = GameMenu.Label(Setting("frame_generator"),code,false),
-                frameGeneration = GameMenu.Label(Setting("frame_generation"),code,false), textures = GameMenu.Label(Setting("texture_detail"),code,false),
-                route = shell.M(DlssFgRtx2030.MenuKey), rayTracing = shell.T("rayTracing"), stream = shell.T("streamBudget");
-            Func<string,string> rowOf = key => key.StartsWith("fsr4",StringComparison.Ordinal) ? upscaler
-                : key.StartsWith("dlssFg",StringComparison.Ordinal) ? route
-                : key == "checkedNextGame" || key == "componentMissing" || key == "xessCheckedNext" ? generatorName
-                : key.StartsWith("fgHags",StringComparison.Ordinal) || key.StartsWith("fgAuto",StringComparison.Ordinal) ? frameGeneration
-                : key.StartsWith("rt",StringComparison.Ordinal) ? rayTracing : key == "rebarLowered" ? (shell.page == "settings" ? stream : textures) : null;
-            Action<ReasonCase,string> build = (c,where) => {
+            var beginnings = ConfigReasonsChecks.Beginnings(shell.locale);
+            var said = new Dictionary<string,List<string>>();
+            Action<ReasonCase> build = c => {
                 shell.hardware = c.Hardware; shell.demoCapabilities = c.Caps; shell.demoGraphics = c.Graphics;
-                shell.advancedOpen.Clear(); shell.unavailableOpen.Clear(); shell.lastPageFailure = null;
-                if (where == "settings") { shell.page = "settings"; shell.section = "general"; shell.current = null; shell.settingsOpen.Add(MemoryFold); }
-                else { shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = c.Page; }
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,"place",code + " " + c.Name + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
+                said.Clear();
+                try { shell.RowsShown("graphics"); } catch (InvalidOperationException e) { need(false,"place",code + " " + c.Name + ": " + e.Message); return; }
+                foreach (string id in shell.pane.Rows.Keys) { shell.settingPicked = id; shell.ShowHelp(); said[id] = LogicalTexts(shell.pane.Help).ToList(); }
             };
-            Func<List<TextBlock>> notes = () => Logical(shell.stage).OfType<TextBlock>().Where(t => t.Tag is Reason).ToList();
+            Func<string,List<string>> help = id => said.ContainsKey(id) ? said[id] : new List<string>();
+            Func<IEnumerable<string>,string> list = lines => lines.Any() ? String.Join(" | ",lines) : "nothing";
             Action<ReasonCase,string,string[][]> expect = (c,rule,want) => {
-                var lines = notes();
-                var got = lines.Select(t => String.Join(",",((Reason)t.Tag).Keys)).OrderBy(x => x,StringComparer.Ordinal).ToList();
+                var reasons = ConfigReasonsChecks.Reasons(c);
+                var keys = reasons.Select(r => String.Join(",",r.Keys)).OrderBy(x => x,StringComparer.Ordinal).ToList();
                 var wanted = want.Select(k => String.Join(",",k)).OrderBy(x => x,StringComparer.Ordinal).ToList();
-                need(got.SequenceEqual(wanted),rule,code + " " + c.Name + ": " + (got.Count == 0 ? "nothing" : String.Join(" | ",got)) + ", not " + (wanted.Count == 0 ? "nothing" : String.Join(" | ",wanted)));
-                foreach (var line in lines) {
-                    var r = (Reason)line.Tag;
-                    need(line.Text == r.Text(shell.locale) && line.Text.IndexOf('{') < 0,"texts",code + " " + c.Name + ": \"" + line.Text + "\"");
-                    string row = rowOf(r.Keys[0]), under = RowAbove(line);
-                    need(row != null && (under == row || under.StartsWith(row + ",",StringComparison.Ordinal)),"place",code + " " + c.Name + ": " + r.Keys[0] + " under \"" + under + "\", not \"" + row + "\"");
-                }
+                need(keys.SequenceEqual(wanted),rule,code + " " + c.Name + ": " + list(keys) + ", not " + list(wanted));
+                var got = said.SelectMany(row => row.Value.Where(t => beginnings.IsMatch(t)).Select(t => row.Key + ": " + t)).OrderBy(x => x,StringComparer.Ordinal).ToList();
+                var due = reasons.SelectMany(r => ConfigReasonsChecks.RowsOf(r.Keys[0]).Select(row => row + ": " + r.Text(shell.locale))).OrderBy(x => x,StringComparer.Ordinal).ToList();
+                need(got.SequenceEqual(due),"place",code + " " + c.Name + ", the help says " + list(got) + ", not once " + list(due));
+                need(!got.Any(t => t.IndexOf('{') >= 0),"texts",code + " " + c.Name + ": " + list(got));
             };
             foreach (var c in Demo.ReasonCases()) {
-                build(c,"details");
+                build(c);
                 expect(c,ConfigReasonsChecks.RuleOf[c.Name],ConfigReasonsChecks.Expected[c.Name]);
             }
             string rowNote = shell.T("rtNoDxrWarning"), refusal = shell.T("rtNeedsDxr11");
-            Func<int> dxrNotes = () => Logical(shell.stage).OfType<TextBlock>().Count(t => t.Text == rowNote || (t.Text ?? "").StartsWith(refusal,StringComparison.Ordinal));
-            build(ConfigReasonsChecks.Case("rx5700xt-nodxr"),"details");
-            need(dxrNotes() == 1 && Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == rowNote),"dxr",code + ": RX 5700 XT, the row's note alone (" + dxrNotes() + ")");
-            build(ConfigReasonsChecks.Case("rtx4070-dxrrefused"),"details");
-            need(dxrNotes() == 1 && !Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == rowNote),"dxr",code + ": the engine's refusal alone (" + dxrNotes() + ")");
-            Func<string,RadioButton> generatorChoice = label => {
-                var row = Logical(shell.stage).OfType<FrameworkElement>().FirstOrDefault(e => (e.Tag as string) == RowTag && NameOf(e).StartsWith(generatorName,StringComparison.Ordinal));
-                return row == null ? null : Logical(row).OfType<RadioButton>().FirstOrDefault(r => (r.Content as string) == label);
-            };
-            Func<string,string,bool> lockedFor = (label,text) => { var r = generatorChoice(label); return r != null && !r.IsEnabled && (r.ToolTip as string) == text; };
-            build(ConfigReasonsChecks.Case("rtx4070-driver"),"details");
-            need(lockedFor("DLSS",shell.T("fgWhyDriverTooOld")),"lock",code + ": DLSS locked for the driver");
-            build(ConfigReasonsChecks.Case("rtx4070-noword"),"details");
-            need(lockedFor("DLSS",shell.T("fgNotOffered")),"lock",code + ": DLSS refused without a word: not offered");
+            Func<List<string>> dxrNotes = () => said.Values.SelectMany(t => t).Where(t => t == rowNote || t.StartsWith(refusal,StringComparison.Ordinal)).ToList();
+            build(ConfigReasonsChecks.Case("rx5700xt-nodxr"));
+            need(dxrNotes().Count == 1 && help("ray_tracing_mode").Contains(rowNote),"dxr",code + ": RX 5700 XT, the row's note alone (" + list(dxrNotes()) + ")");
+            build(ConfigReasonsChecks.Case("rtx4070-dxrrefused"));
+            need(dxrNotes().Count == 1 && !help("ray_tracing_mode").Contains(rowNote),"dxr",code + ": the engine's refusal alone (" + list(dxrNotes()) + ")");
+            Func<string,bool> offered = label => { var row = shell.RowNow("frame_generator"); return row != null && row.Labels.Contains(label); };
+            build(ConfigReasonsChecks.Case("rtx4070-driver"));
+            need(!offered("DLSS") && help("frame_generator").Any(t => t.Contains(shell.T("fgWhyDriverTooOld"))),"lock",code + ": DLSS left out, the driver said in the generator's help (" + list(help("frame_generator")) + ")");
+            build(ConfigReasonsChecks.Case("rtx4070-noword"));
+            need(!offered("DLSS") && help("frame_generator").Any(t => t.Contains(shell.T("fgNotOffered"))),"lock",code + ": DLSS refused without a word, not offered said in the generator's help (" + list(help("frame_generator")) + ")");
             var automatic = ConfigReasonsChecks.Case("rx7600-ffx-missing"); automatic.Graphics.FrameGenerator = null;
-            build(automatic,"details");
-            need(lockedFor("FSR",shell.T("fgFsrSoon")),"component",code + ": FSR locked for its component");
+            build(automatic);
+            need(help("frame_generation").Any(t => t.StartsWith("\u00D72",StringComparison.Ordinal) && t.EndsWith(shell.T("fgFsrSoon"),StringComparison.Ordinal)),"component",
+                code + ": ×2 refused for FSR's component (" + list(help("frame_generation")) + ")");
             expect(automatic,"component",new[]{new[]{"componentMissing","fgWithoutGeneration"},new[]{"fsr4Here"}});
             var notAsked = ConfigReasonsChecks.Case("rtx4070-notasked");
-            build(notAsked,"details");
-            var dlssChoice = generatorChoice("DLSS");
-            need(dlssChoice != null && dlssChoice.IsEnabled && shell.Offered(true,notAsked.Graphics).Locked("2x","dlss") == null,"notAsked",code + ": not asked at the last game, DLSS ×2 offered");
+            build(notAsked);
+            need(offered("DLSS") && shell.RowNow("frame_generator").Free && shell.Offered(true,notAsked.Graphics).Locked("2x","dlss") == null,"notAsked",code + ": not asked at the last game, DLSS ×2 offered");
             var srFailed = ConfigReasonsChecks.Case("rtx3060-sl4"); Demo.SetRoute(srFailed.Caps,"failed","sr_failed",null);
-            build(srFailed,"details");
+            build(srFailed);
             string ownLine = shell.T("dlssFg2030Failed",shell.T("dlssFg2030WhySr"));
-            need(notes().Count == 0 && Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text == ownLine),"route",code + ": sr_failed keeps the row's own line");
-            foreach (var pc in new[]{ConfigReasonsChecks.Case(Demo.RebarCase),ConfigReasonsChecks.Case("rtx2060-6gb-norebar")}) {
-                bool lowered = pc.Name == Demo.RebarCase;
-                build(pc,"settings");
-                expect(pc,"rebar",lowered ? new[]{new[]{"rebarLowered"}} : new string[0][]);
-                string said = shell.OptReason(new TuneChange { Key = "streamBudget", Reason = "vram" });
-                need(said == (lowered ? shell.T("optReasonRebar") : shell.T("optReasonVram",Hardware.GiB(pc.Hardware.Preferred.vram))),"rebar",code + " " + pc.Name + ": Optimize says \"" + said + "\"");
-            }
+            expect(srFailed,"route",new string[0][]);
+            need(help(DlssFgRtx2030.Field).Count(t => t == ownLine) == 1,"route",code + ": sr_failed keeps the row's own line (" + list(help(DlssFgRtx2030.Field)) + ")");
         }
-    }
-    static string RowAbove(FrameworkElement line) {
-        DependencyObject at = line;
-        while (at != null) {
-            var e = at as FrameworkElement;
-            if (e != null && (e.Tag as string) == RowTag) return NameOf(e);
-            var parent = LogicalTreeHelper.GetParent(at);
-            var panel = parent as Panel;
-            if (panel != null && at is UIElement) {
-                int i = panel.Children.IndexOf((UIElement)at);
-                for (int j = i - 1; j >= 0; j--) {
-                    var before = panel.Children[j] as FrameworkElement;
-                    if (before != null && (before.Tag as string) == RowTag) return NameOf(before);
-                }
-            }
-            at = parent;
-        }
-        return "";
     }
 }
 }

@@ -30,7 +30,7 @@ internal sealed partial class Shell {
                 var surface = (FrameworkElement)shell.layout.Children[1];
                 need(at(surface).Top == 0 && at(surface).Left == RailWidth && at(surface).Bottom == shell.view.Height,lang + ": the page reaches the top of the window");
                 foreach (string tab in GameTabs) {
-                    shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = tab; shell.gamePage = 0; shell.RenderPage(false); lay();
+                    shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = tab; shell.settingPage = "graphics"; shell.RenderPage(false); lay();
                     var pages = Below<ScrollViewer>(shell.stage).Where(s => s.Style == shell.S("PageScroll")).ToList();
                     need(pages.All(s => depth(s) == 0),lang + " " + tab + ": a page scroll area inside another");
                     need(depth(shell.detailsSwitch) == 0,lang + " " + tab + ": the tabs scroll with the page");
@@ -41,16 +41,12 @@ internal sealed partial class Shell {
                     scroll.ScrollToBottom(); lay();
                     need(at(shell.detailsSwitch) == tabsAt,lang + " " + tab + ": the tabs moved");
                     if (tab != "settings") continue;
-                    var column = (FrameworkElement)shell.gameSplit.Children[0];
-                    need(depth(column) == 0 && !shell.sectionHost.IsDescendantOf(column) && shell.sectionHost.IsDescendantOf(scroll),lang + ": the categories beside the page's scroll area");
-                    var firstAt = at(LogicalOf<RadioButton>(column).First());
+                    var pane = shell.pane;
+                    need(pane.List.IsDescendantOf(scroll) && !pane.Pages.IsDescendantOf(scroll) && !pane.Help.IsDescendantOf(scroll),lang + ": the pages and the help beside the page's scroll area");
+                    var first = LogicalAll<RadioButton>(pane.Pages).First();
+                    var firstAt = at(first);
                     scroll.ScrollToVerticalOffset(scroll.ScrollableHeight / 2); lay();
-                    double kept = scroll.VerticalOffset;
-                    need(at(LogicalOf<RadioButton>(column).First()) == firstAt,lang + ": the categories moved with the page");
-                    shell.OpenCategory(1); lay();
-                    need(scroll.VerticalOffset == 0,lang + ": a category never opened starts at its top");
-                    shell.OpenCategory(0); lay();
-                    need(Math.Abs(scroll.VerticalOffset - kept) < 1,lang + ": a category comes back where it was (" + scroll.VerticalOffset + " for " + kept + ")");
+                    need(scroll.VerticalOffset > 0 && at(first) == firstAt,lang + ": the pages moved with the settings");
                 }
                 shell.page = "settings"; shell.section = "general"; shell.RenderPage(false); lay();
                 need(Below<ScrollViewer>(shell.stage).Where(s => s.Style == shell.S("PageScroll")).All(s => depth(s) == 0),lang + ": settings, a page scroll area inside another");
@@ -64,9 +60,27 @@ internal sealed partial class Shell {
                 need(list.Items.Cast<UIElement>().All(e => e.Visibility == Visibility.Visible) && NameOf(more) == shell.T("listShowFewer"),lang + ": Show all shows every row");
                 need(list.MaxHeight == Double.PositiveInfinity,lang + ": the list does not scroll inside the page");
             } finally { shell.Close(); }
+            PagePlaceChecks(home,lang,need);
         }
-        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and categories pinned, one page scroll area each, a category's place kept; long lists with Show all, EN/FR");
+        Console.WriteLine("pageScroll: the page up to the top of the window under its floating buttons; the game page's tabs and pages of settings pinned, no page scroll area inside another, a page's place kept; long lists with Show all, EN/FR");
     }
-    static System.Collections.Generic.IEnumerable<T> LogicalOf<T>(DependencyObject node) where T : DependencyObject { return Logical(node).OfType<T>(); }
+    static void PagePlaceChecks(string home,string lang,Action<bool,string> need) {
+        var shell = SettingsWindow(home,lang);
+        shell.settingFolds.Add("keys"); shell.RowsShown("graphics");
+        shell.ShowActivated = false; shell.ShowInTaskbar = false; shell.WindowStartupLocation = WindowStartupLocation.Manual;
+        shell.Left = 40; shell.Top = 40; shell.Width = 1280; shell.Height = 800;
+        shell.Show();
+        try {
+            Func<ScrollViewer> scroll = () => shell.pane.Scroll;
+            PumpUntil(() => scroll().IsLoaded && scroll().IsVisible && scroll().ScrollableHeight > 0,10000,"pageScroll: " + lang + ": the game settings on the screen");
+            scroll().ScrollToVerticalOffset(scroll().ScrollableHeight / 2); Settle();
+            double kept = scroll().VerticalOffset;
+            need(kept > 0,lang + ": the settings scroll");
+            shell.OpenSettingPage("controls"); Settle();
+            need(scroll().ScrollableHeight > 0 && scroll().VerticalOffset == 0,lang + ": a page never opened starts at its top (" + scroll().VerticalOffset + " of " + scroll().ScrollableHeight + ")");
+            shell.OpenSettingPage("graphics"); Settle();
+            need(Math.Abs(scroll().VerticalOffset - kept) < 1,lang + ": a page comes back where it was (" + scroll().VerticalOffset + " for " + kept + ")");
+        } finally { shell.Close(); }
+    }
 }
 }

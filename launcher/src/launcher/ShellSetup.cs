@@ -31,15 +31,14 @@ internal sealed partial class Shell {
         string step = SetupSteps()[Math.Max(0,Math.Min(setupStep,SetupSteps().Length - 1))];
         if (step == "game") SetupGame(body);
         else if (step == "pc") SetupPc(body);
-        else if (step == "goal") SetupGoal(body);
         else SetupShaders(body);
         return Scroll(body);
     }
-    internal static string[] SetupSteps() { return GraphicsGoal.Offered ? new[]{"game","pc","goal","shaders"} : new[]{"game","pc","shaders"}; }
+    internal static string[] SetupSteps() { return new[]{"game","pc","shaders"}; }
     internal static int SetupIndex(string step) { return Array.IndexOf(SetupSteps(),step); }
     FrameworkElement Stepper() {
         var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var names = SetupSteps().Select(s => T(s == "game" ? "stepGame" : s == "pc" ? "stepPc" : s == "goal" ? "stepGoal" : "stepShaders")).ToArray();
+        var names = SetupSteps().Select(s => T(s == "game" ? "stepGame" : s == "pc" ? "stepPc" : "stepShaders")).ToArray();
         for (int i = 0; i < names.Length; i++) {
             bool done = i < setupStep, active = i == setupStep;
             var step = new Border { Width = 28, Height = 28, CornerRadius = Theme.Round("icon"),
@@ -185,7 +184,7 @@ internal sealed partial class Shell {
             Segmented(T("consoleProfile"),new[]{T("seriesX"),T("seriesS")},prefs.console == "series-s" ? 1 : 0,i => {
                 setupConsoleChosen = true; SetSetupConsole(GameEntry.Consoles[i]);
             }));
-        var tuned = TunedFor(null);
+        var tuned = Tuned;
         var image = Card(body,T("setupImageTitle"),T(tuned != null ? "setupImageTunedHint" : "setupImageHint"));
         if (tuned != null) {
             Need(image,T("setupImageTuned",TuningSummary(tuned,false)));
@@ -200,9 +199,9 @@ internal sealed partial class Shell {
     }
     bool setupConsoleChosen;
     string AdvisedConsole() {
-        var t = TunedFor(null);
+        var t = Tuned;
         if (t != null) return t.Console;
-        return GoalOf(null) == GraphicsGoal.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
+        return FirstPreset == GraphicsPresets.Performance || Requirements.Tier(hardware) == "low" ? "series-s" : "series-x";
     }
     bool setupTuned;
     void SetSetupConsole(string console) {
@@ -211,7 +210,7 @@ internal sealed partial class Shell {
         Persist(); UpdateStatus();
     }
     void AdviseConsole() {
-        var t = TunedFor(null);
+        var t = Tuned;
         if (t != null && !setupTuned) {
             setupTuned = true;
             string chosen = setupConsoleChosen ? prefs.console : null;

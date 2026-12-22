@@ -34,9 +34,8 @@ internal sealed partial class Shell {
     internal FrameworkElement tourBubble;
     GameEntry tourGame;
     bool tourMini;
-    string tourWasTab, tourWasSection, tourWasPlace;
+    string tourWasTab, tourWasSection, tourWasPlace, tourWasPage;
     GameEntry tourWasGame;
-    int tourWasPage;
     Rect tourArea = Rect.Empty;
     Grid tourRoot;
     bool tourPending, tourFollowing;
@@ -103,7 +102,7 @@ internal sealed partial class Shell {
         var steps = TourSteps(mini);
         if (steps.Count == 0) return;
         tourMini = mini; tourSteps = steps;
-        if (!again) { tourWasTab = detailsTab; tourWasPage = gamePage; tourWasSection = section; tourWasPlace = page; tourWasGame = page == "details" ? current : null; }
+        if (!again) { tourWasTab = detailsTab; tourWasPage = settingPage; tourWasSection = section; tourWasPlace = page; tourWasGame = page == "details" ? current : null; }
         tourAt = Math.Max(0,Math.Min(at,tourSteps.Count - 1));
         tour = new Grid { Background = Brushes.Transparent };
         var full = new RectangleGeometry(new Rect(0,0,10000,10000));
@@ -256,7 +255,7 @@ internal sealed partial class Shell {
         if (!seen || !open) return;
         TourSeen(prefs,tourMini,finished || tourAt >= tourSteps.Count - 1,tourSteps.Any(s => s.OnGame));
         Guard(Persist);
-        detailsTab = tourWasTab ?? "overview"; gamePage = tourWasPage; section = tourWasSection ?? "general";
+        detailsTab = tourWasTab ?? "overview"; settingPage = tourWasPage; section = tourWasSection ?? "general";
         if (page == tourWasPlace && (page != "details" || current == tourWasGame)) RenderPage(false);
         else Go(tourWasPlace,tourWasGame);
         Keyboard.Focus(stage);
@@ -269,7 +268,7 @@ internal sealed partial class Shell {
     internal static bool GameTourDue(Preferences p) { return p.tour >= TourVersion && p.tourGame < TourGameVersion; }
     bool TourKeys(KeyEventArgs e) {
         if (tour == null) {
-            if (e.Key == Key.F1 && !keyCapture && bindAction < 0 && !Locked && pageHeld == 0) { StartTour(0); return true; }
+            if (e.Key == Key.F1 && bindAction < 0 && !Locked && pageHeld == 0) { StartTour(0); return true; }
             return false;
         }
         var focused = Keyboard.FocusedElement as DependencyObject;
@@ -331,10 +330,8 @@ internal sealed partial class Shell {
     }
 
     static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5",
-        "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi",
-        "optimize","optimize-done","reco-image","reco-upscaling","reco-rt"};
+        "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi"};
     void UxShot(string shot) {
-        if (shot.StartsWith("game-settings-")) { GameSettingsShot(shot); return; }
         if (shot.StartsWith("mods")) {
             var game = prefs.library[shot == "mods-game" ? 1 : 0];
             demoModsEmpty = shot == "mods-empty";
@@ -347,24 +344,6 @@ internal sealed partial class Shell {
             Draw(); RenderPage(false);
             if (shot == "mods-drop") DropOverlay(true);
             if (shot == "mods-asi") Toast(T("failedTitle"),locale.Error(new Problem("modsAsi")),"error");
-            return;
-        }
-        if (shot.StartsWith("reco-")) {
-            current = prefs.library[0]; page = "details"; detailsTab = "settings";
-            gamePage = shot == "reco-image" ? 0 : shot == "reco-upscaling" ? 1 : 2;
-            demoGraphics = GraphicsSettings.Defaults(); demoGraphics.FrameGeneration = "4x"; demoGraphics.DlssMode = "quality";
-            demoGraphics.RayTracingMode = "console"; prefs.streamBudget = 6000;
-            Draw();
-            return;
-        }
-        if (shot == "optimize" || shot == "optimize-done") {
-            current = prefs.library[0]; page = "details"; detailsTab = "settings"; gamePage = 0;
-            demoGraphics = GraphicsSettings.Defaults(); demoGraphics.FrameGeneration = "4x"; prefs.streamBudget = 6000;
-            Draw();
-            var t = Tuned;
-            if (t == null) return;
-            if (shot == "optimize") ShowOptimize(t);
-            else ApplyOptimize(current,t,Optimizer.Diff(t,demoGraphics,current,prefs,WideDisplay).Where(c => c.Key != "console").ToList(),WideDisplay);
             return;
         }
         if (shot.StartsWith("tour-")) {

@@ -2,8 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -43,21 +41,13 @@ internal sealed partial class Shell {
         try {
             Environment.SetEnvironmentVariable(TextureBudgetVariable,null);
             foreach (string code in new[]{"fr","en"}) {
-                var prefs = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,prefs,true);
-                shell.hardware = Hardware.Sample();
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.current = prefs.library[0];
-                shell.page = "details";
-                shell.detailsTab = "settings";
-                shell.gamePage = 0;
-                shell.RenderPage(false);
-                Func<RadioButton[]> choices = () => Logical(Logical(shell.stage).OfType<OptRow>().Single(r => NameOf(r) == shell.M("panel.texture_budget"))).OfType<RadioButton>().ToArray();
-                need(choices().Length == 3 && choices()[0].Content as string == UnsetTextureBudget[code] && choices()[0].IsChecked == true,
-                    code + ": the row's first choice « " + choices()[0].Content + " », selected without a key");
-                choices()[1].IsChecked = true;
+                var shell = SettingsWindow(home,code);
+                var row = shell.RowDrawn("texture_budget").Now;
+                need(row.Labels.Length == 3 && row.Labels[0] == UnsetTextureBudget[code] && row.Value == row.Labels[0] && row.Free && shell.demoGraphics.Field("texture_budget") == null,
+                    code + ": the row's first choice « " + row.Labels[0] + " », selected without a key");
+                shell.RowChoose("texture_budget",1);
                 need(shell.demoGraphics.Field("texture_budget") as string == "reduced",code + ": Reduced written");
-                choices()[0].IsChecked = true;
+                shell.RowChoose("texture_budget",0);
                 need(shell.demoGraphics.Field("texture_budget") == null,code + ": the first choice leaves no key");
             }
         } finally { Environment.SetEnvironmentVariable(TextureBudgetVariable,saved); }

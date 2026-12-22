@@ -49,10 +49,15 @@ internal static partial class OutputShapes {
             && g.DisplayNumber("width").HasValue && g.DisplayNumber("height").HasValue) return "screen";
         return (g.DisplayValue("aspect") as string) == "screen" ? "screen" : "16:9";
     }
-    internal static void SetShape(GraphicsSettings g,string shape) {
-        g.SetDisplay("shape",shape);
-        if (shape == "screen") g.SetDisplay("aspect","screen");
-        else if ((g.DisplayValue("aspect") as string) == "screen") g.SetDisplay("aspect","wide");
+    internal static void SetShape(GraphicsSettings g,string shape) { g.SetDisplay("shape",shape); }
+    internal static bool Stretched(GraphicsSettings g) { return (g.DisplayValue("aspect") as string) == "stretch"; }
+    internal static void SetFit(GraphicsSettings g,bool stretched) {
+        if (g.DisplayValue("shape") == null && ShapeOf(g) == "screen") SetShape(g,"screen");
+        g.SetDisplay("aspect",stretched ? "stretch" : "pillarbox");
+    }
+    internal static bool FillsScreen(string shape,int monitorWidth,int monitorHeight) {
+        var picture = ShapeOutput(shape,monitorWidth,monitorHeight) ?? new[]{16,9};
+        return monitorWidth <= 0 || monitorHeight <= 0 || SameShape(monitorWidth,monitorHeight,picture[0],picture[1]);
     }
     const int Lines = 2160, WidthMost = 7680;
     static bool SameShape(int w,int h,int a,int b) { return Within(w,h,a,b,0.01); }

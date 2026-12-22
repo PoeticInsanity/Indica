@@ -43,33 +43,6 @@ internal sealed partial class Shell {
         return text;
     }
 
-    void ExtraKeyRows(Panel adv,string fixedReason) {
-        var names = ExtrasOf(KeyContextNow,GameMenu.ContextsOn);
-        if (names.Length == 0) return;
-        string text = OverlayText();
-        Kicker(adv,M("menu.group.extra_keys"));
-        for (int e = 0; e < names.Length; e++) {
-            int index = e;
-            string name = names[e];
-            var keys = GameMenu.ReadExtraKeys(text,KeyContextNow,name);
-            var slots = new StackPanel { Orientation = Orientation.Horizontal };
-            for (int s = 0; s < 2; s++) {
-                int slot = s;
-                bool waiting = bindAction == ExtraBind + index && bindSlot == s;
-                var b = Btn(waiting ? T("pressKey") : GameMenu.KeyLabel(keys[s]),delegate { bindAction = ExtraBind + index; bindSlot = slot; RefreshSection(); },waiting ? "Primary" : "Button");
-                b.MinWidth = 112; b.Margin = new Thickness(8,0,0,0); b.IsEnabled = fixedReason == null;
-                AutomationProperties.SetName(b,M("bind." + name) + ", " + (s + 1) + ", " + GameMenu.KeyLabel(keys[s]));
-                slots.Children.Add(b);
-            }
-            TextBlock note = null;
-            if (bindAction == ExtraBind + index) { note = Text(bindNote ?? T("bindKeyHint"),13,bindNote != null ? P("Danger") : P("Muted")); note.Margin = new Thickness(0,6,0,0); }
-            Opt(adv,M("bind." + name),"live",M("bind." + name + ".help"),slots,note);
-            if (name == "Sprint") SprintModeRow(adv,text);
-            if (name == "Walk") WalkScaleRow(adv,text);
-        }
-        if (KeyContextNow == 0 || !GameMenu.ContextsOn) AimModeRow(adv,text);
-        if (GameMenu.ContextsOn && KeyContextNow >= 1 && KeyContextNow <= 3) SteeringRows(adv,text,KeyContextNow);
-    }
     bool ExtraBinding { get { return bindAction >= ExtraBind && bindAction < ExtraBind + 16; } }
     void ExtraKeyPressed(int vk) {
         var names = ExtrasOf(KeyContextNow,GameMenu.ContextsOn);
@@ -96,57 +69,6 @@ internal sealed partial class Shell {
         bindAction = -1; bindNote = null;
         RefreshSection();
     }
-    void SprintModeRow(Panel adv,string text) {
-        string mode = (GameMenu.SectionField(text,"on_foot","sprint_mode") ?? "tap").Trim().Trim('"').ToLowerInvariant();
-        if (mode == "tapa") mode = "tap";
-        if (mode == "holdls") mode = "hold";
-        Opt(adv,M("menu.sprint"),"live",M("menu.sprint.help"),Segmented(M("menu.sprint"),SprintModes.Select(m => M("menu.sprint." + m)).ToArray(),
-            Math.Max(0,Array.IndexOf(SprintModes,mode)),i => SetOverlayField("on_foot","sprint_mode","\"" + SprintModes[i] + "\"")));
-    }
-    void WalkScaleRow(Panel adv,string text) {
-        string env = Environment.GetEnvironmentVariable("COROQ_WALK_SCALE");
-        string forced = String.IsNullOrWhiteSpace(env) ? null : GameMenu.Format(M("menu.status.forced"),"COROQ_WALK_SCALE");
-        int at = Nearest(WalkScales,Number(GameMenu.SectionField(text,"on_foot","walk_scale"),0.4));
-        Opt(adv,M("menu.walk_speed"),"live",M("menu.walk_speed.help"),Choices(M("menu.walk_speed"),
-            WalkScales.Select(v => (v * 100).ToString("0",CultureInfo.InvariantCulture) + " %").ToArray(),at,
-            i => SetOverlayField("on_foot","walk_scale",WalkScales[i].ToString("0.##",CultureInfo.InvariantCulture)),forced == null),LockNote(forced));
-    }
-    void AimModeRow(Panel adv,string text) {
-        bool toggle = String.Equals((GameMenu.SectionField(text,"on_foot","aim") ?? "hold").Trim().Trim('"'),"toggle",StringComparison.OrdinalIgnoreCase);
-        Opt(adv,M("menu.aim"),"live",M("menu.aim.help"),Segmented(M("menu.aim"),new[]{M("menu.aim.hold"),M("menu.aim.toggle")},toggle ? 1 : 0,
-            i => SetOverlayField("on_foot","aim",i == 1 ? "\"toggle\"" : "\"hold\"")));
-    }
-    void SteeringRows(Panel adv,string text,int context) {
-        string kind = context == 1 ? "vehicle" : context == 2 ? "boat" : "aircraft";
-        string label = M(context == 3 ? "menu.steer.fly" : "menu.steer");
-        bool always = String.Equals((GameMenu.SectionField(text,"steering",kind) ?? "key").Trim().Trim('"'),"always",StringComparison.OrdinalIgnoreCase);
-        Opt(adv,label,"live",M("menu.steer.help"),Segmented(label,new[]{M("menu.steer.key"),M("menu.steer.always")},always ? 1 : 0,
-            i => SetOverlayField("steering",kind,i == 1 ? "\"always\"" : "\"key\"")));
-        double speed = Number(GameMenu.SectionField(text,"steering",kind + "_speed"),0.5) * 100;
-        Opt(adv,M("menu.steer.speed"),"live",M("menu.steer.speed.help"),Choices(M("menu.steer.speed"),
-            SteerSpeeds.Select(v => v.ToString("0",CultureInfo.InvariantCulture) + " %").ToArray(),Nearest(SteerSpeeds,speed),
-            i => SetOverlayField("steering",kind + "_speed",(SteerSpeeds[i] / 100).ToString("0.##",CultureInfo.InvariantCulture)),true));
-        if (context == 1) {
-            bool lean = GameMenu.Truthy(GameMenu.SectionField(text,"steering","bike_lean"),true);
-            Opt(adv,M("menu.steer.lean"),"live",M("menu.steer.lean.help"),Switch(M("menu.steer.lean"),lean,true,
-                v => SetOverlayField("steering","bike_lean",v ? "true" : "false")));
-        }
-        if (context == 1 || context == 2) KeySteerRow(adv,text);
-        if (context == 3) {
-            bool yaw = GameMenu.Truthy(GameMenu.SectionField(text,"steering","aircraft_yaw"),false);
-            Opt(adv,M("menu.steer.axis"),"live",M("menu.steer.axis.help"),Segmented(M("menu.steer.axis"),new[]{M("menu.steer.roll"),M("menu.steer.yaw")},yaw ? 1 : 0,
-                i => SetOverlayField("steering","aircraft_yaw",i == 1 ? "true" : "false")));
-            bool invert = GameMenu.Truthy(GameMenu.SectionField(text,"steering","aircraft_invert"),false);
-            Opt(adv,M("menu.steer.invert"),"live",M("menu.steer.invert.help"),Switch(M("menu.steer.invert"),invert,true,
-                v => SetOverlayField("steering","aircraft_invert",v ? "true" : "false")));
-        }
-        foreach (string vehicle in CameraKinds[context - 1]) CameraRow(adv,text,vehicle);
-    }
-    void BumperYawRow(Panel adv) {
-        string label = M("menu.pad.bumper_yaw"), off = GameMenu.FlightYawOff;
-        Opt(adv,label,"live",M("menu.pad.bumper_yaw.help"),Switch(label,off == null && GameMenu.ReadBumperYaw(OverlayText()),off == null,
-            v => SetOverlayField("pad","bumper_yaw",v ? "true" : "false")),LockNote(off == null ? null : GameMenu.Format(M("menu.status.forced"),off)));
-    }
     internal static readonly string[] CameraModes = {"auto","free","console"};
     internal static readonly string[][] CameraKinds = { new[]{"car","bike"}, new[]{"boat"}, new[]{"plane","helicopter"} };
     internal const int KeyRamp = 120;
@@ -158,15 +80,6 @@ internal sealed partial class Shell {
     internal static bool KeysGradual(string text) {
         string word = (GameMenu.SectionField(text,"steering","key_ramp") ?? "").Trim().Trim('"').ToLowerInvariant();
         return !(word == "0" || word == "false" || word == "off" || word == "no");
-    }
-    void CameraRow(Panel adv,string text,string vehicle) {
-        string label = M("menu.steer.camera." + vehicle);
-        Opt(adv,label,"live",M("menu.steer.camera.help"),Choices(label,CameraModes.Select(m => M("menu.mouse.vehicle_camera." + m)).ToArray(),CameraAt(text,vehicle),
-            i => SetMouseField(vehicle + "_camera","\"" + CameraModes[i] + "\""),true));
-    }
-    void KeySteerRow(Panel adv,string text) {
-        Opt(adv,M("menu.steer.keys"),"live",M("menu.steer.keys.help"),Segmented(M("menu.steer.keys"),new[]{M("menu.steer.keys.instant"),M("menu.steer.keys.gradual")},KeysGradual(text) ? 1 : 0,
-            i => SetOverlayField("steering","key_ramp",i == 1 ? KeyRamp.ToString(CultureInfo.InvariantCulture) : "0")));
     }
 }
 }

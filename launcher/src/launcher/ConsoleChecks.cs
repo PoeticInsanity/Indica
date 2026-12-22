@@ -27,18 +27,8 @@ internal sealed partial class Shell {
             var g = shell.AddGame(Path.Combine(title,"title.exe"));
             g.console = "series-s"; g.shaders = "ready"; g.pipelines = 4000; g.prepared = 4000;
             string titleHome = shell.TitleHome(g);
-            Func<FrameworkElement,List<string>> texts = root2 => {
-                var found = new List<string>(); var todo = new Stack<object>(); todo.Push(root2);
-                while (todo.Count > 0) {
-                    object o = todo.Pop();
-                    var t = o as TextBlock; if (t != null && !String.IsNullOrEmpty(t.Text)) found.Add(t.Text);
-                    var d = o as DependencyObject;
-                    if (d != null) foreach (object c in LogicalTreeHelper.GetChildren(d)) todo.Push(c);
-                }
-                return found;
-            };
             Func<List<string>> play = () => { var face = shell.FaceOf(g); return new List<string> { face.Label, face.Sub, face.Status }; };
-            Func<List<string>> options = () => { var column = new StackPanel(); shell.GameOptions(column,g); return texts(column); };
+            Func<List<string>> options = () => { shell.current = g; return shell.RowSaid("console_request"); };
             string s = shell.T("seriesS"), x = shell.T("seriesX"), nextX = shell.T("consoleNextLaunch",x), nextS = shell.T("consoleNextLaunch",s);
             shell.playing = true; shell.playGame = g; shell.sessionConsole = "series-s";
             need(!play().Any(t => t.Contains(nextX) || t.Contains(nextS)),"started in S: Play names no other console (" + String.Join(" | ",play()) + ")");

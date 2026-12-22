@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
-using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -13,7 +11,7 @@ internal sealed partial class Shell {
     }
 
     internal static void SimpleBandChecks(string home) {
-        const string flag = "COROQ_F9_BAND";
+        const string flag = "COROQ_F9_BAND", id = "overlay.simple_top_center";
         string saved = Environment.GetEnvironmentVariable(flag);
         try {
             Environment.SetEnvironmentVariable(flag,null);
@@ -26,28 +24,26 @@ internal sealed partial class Shell {
                 var menu = GameMenu.Texts(code);
                 foreach (string key in new[]{"panel.simple_top_center","panel.help.simple_top_center"})
                     RequireBand(menu.ContainsKey(key) && !String.IsNullOrWhiteSpace(menu[key]),key + " in " + code);
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0];
-                shell.page = "details";
-                shell.detailsTab = "settings";
-                shell.gamePage = 4;
+                var shell = SettingsWindow(home,code);
                 Func<CheckBox> control = () => {
-                    shell.RenderPage(false);
-                    RequireBand(shell.lastPageFailure == null,"panel page in " + code);
-                    return Logical(shell.stage).OfType<CheckBox>().SingleOrDefault(c => NameOf(c) == menu["panel.simple_top_center"]);
+                    var row = shell.RowDrawn(id);
+                    return row == null ? null : (CheckBox)row.Control;
                 };
                 Environment.SetEnvironmentVariable(flag,null);
                 var check = control();
-                RequireBand(check != null && check.IsChecked == false,"default in " + code);
-                check.IsChecked = true;
-                check.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                RequireBand(control().IsChecked == true && shell.demoCorner == "top-left","preview in " + code);
+                RequireBand(check != null && NameOf(check) == menu["panel.simple_top_center"] && check.IsChecked == false,"default in " + code);
+                RequireBand(shell.RowSaid(id).Contains(menu["panel.help.simple_top_center"]),"help in " + code);
+                shell.RowChoose(id,1);
+                RequireBand(control().IsChecked == true && GameMenu.Corners[shell.RowNow("overlay.corner").At] == "top-left","preview in " + code);
                 Environment.SetEnvironmentVariable(flag,"0");
                 RequireBand(control() == null,"hidden in " + code);
                 Environment.SetEnvironmentVariable(flag,"1");
                 RequireBand(control().IsChecked == true,"preview restored in " + code);
+            }
+            var page = SettingsWindow(home,"en");
+            foreach (string value in new[]{"false","invalid","1","\"true\""}) {
+                page.demoMouse = "[overlay]\nsimple_top_center = " + value + "\n";
+                RequireBand(page.RowDrawn(id).Now.At == 0,"the page reads " + value + " as off, like the game");
             }
             Console.WriteLine("simpleBand: profile, switch and " + Locale.Codes.Length + " languages OK");
         } finally { Environment.SetEnvironmentVariable(flag,saved); }

@@ -1,0 +1,273 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    static void HoverOver(FrameworkElement on) { on.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice,Environment.TickCount) { RoutedEvent = Mouse.MouseEnterEvent }); }
+    static Button ButtonIn(DependencyObject node,string name) { return node == null ? null : Logical(node).OfType<Button>().FirstOrDefault(b => NameOf(b) == name); }
+    static void ClickOn(Button button) { button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
+
+    internal static void SettingsHelpChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, help: " + what); };
+        int texts = 0;
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            shell.demoGraphics.Upscaler = "dlss"; shell.demoGraphics.DlssMode = "quality";
+            shell.RowsShown("graphics");
+            Func<List<string>> said = () => LogicalTexts(shell.pane.Help).ToList();
+            Func<string,FrameworkElement> host = id => shell.pane.Rows[id].View.Host;
+            need(said()[0] == shell.pane.Parts[0].Models[0].Label && shell.pane.Rows[shell.pane.Parts[0].Models[0].Id].View.Selected,code + ": it starts on the first row (" + said()[0] + ")");
+            HoverOver(host("upscaler_mode"));
+            var mode = shell.pane.Rows["upscaler_mode"].Now;
+            need(said()[0] == mode.Label && shell.pane.Rows["upscaler_mode"].View.Selected && !shell.pane.Rows["upscaler"].View.Selected,code + ": it follows the pointer (" + said()[0] + ")");
+            need(mode.Facts.Count >= 5 && mode.Facts.All(f => said().Contains(f[0]) && said().Contains(f[1])) && mode.Facts.Count(f => f[2] != null) == 1,
+                code + ": the size of each mode, the one in force marked (" + String.Join(" | ",mode.Facts.Select(f => f[0] + " " + f[1])) + ")");
+            need(said().Contains(shell.M("menu.when.pause")),code + ": when the mode applies");
+            need(said().Contains(shell.T("settingsMeasured")),code + ": the rates measured with these settings");
+            HoverOver(host("anisotropic_filtering"));
+            need(said().Contains(shell.M("menu.when.launch")) || said().Contains(shell.M("menu.when.live")),code + ": when the filtering applies");
+            need(!said().Contains(shell.T("settingsMeasured")),code + ": no rate beside a setting the benchmark does not record");
+            HoverOver(host("shadow_quality"));
+            var members = MenuMap.Together["shadow_quality"][0].Value.Keys.Select(k => GameMenu.Label(GameMenu.Find(k),code,false)).ToList();
+            need(members.All(said().Contains),code + ": the settings a level sets (" + String.Join(" | ",said()) + ")");
+            var fold = shell.pane.Parts.First(p => p.Part.Id == "memory");
+            HoverOver(fold.Head);
+            need(said()[0] == shell.M(fold.Part.Label) && said().Contains(shell.M("menu.flag.support")) && said().Last().Contains(fold.Models[0].Label),code + ": a fold says what it holds (" + String.Join(" | ",said()) + ")");
+
+            foreach (var page in MenuMap.Pages) {
+                shell.RowsShown(page.Id);
+                foreach (var row in shell.pane.Rows.Values.ToList()) {
+                    shell.PickSetting(row.Id);
+                    var now = said();
+                    need(now.Count > 0 && now[0] == row.Now.Label,code + ": " + row.Id + ": its name first (" + now.FirstOrDefault() + ")");
+                    need(now.All(t => t.IndexOf('{') < 0 && !t.StartsWith("menu.",StringComparison.Ordinal) && !t.StartsWith("panel.",StringComparison.Ordinal)),code + ": " + row.Id + ": whole texts (" + String.Join(" | ",now) + ")");
+                    need(row.Now.Lock == null || now.Contains(row.Now.Lock),code + ": " + row.Id + ": why it cannot be changed");
+                    need(now.Skip(1).All(t => t != row.Now.Label),code + ": " + row.Id + ": its name once");
+                    texts++;
+                }
+            }
+        }
+        string was = Environment.GetEnvironmentVariable(AnisotropyVariable);
+        try {
+            Environment.SetEnvironmentVariable(AnisotropyVariable,"8");
+            var shell = SettingsWindow(home,"en");
+            var said = shell.RowSaid("anisotropic_filtering");
+            var row = shell.pane.Rows["anisotropic_filtering"];
+            need(!row.Now.Free && said.Contains(shell.ForcedBy(AnisotropyVariable)) && NameOf(row.View.Host).Contains(shell.ForcedBy(AnisotropyVariable)),"a variable that decides: shown, held, named (" + String.Join(" | ",said) + ")");
+        } finally { Environment.SetEnvironmentVariable(AnisotropyVariable,was); }
+        Console.WriteLine("settingsPage: the help starts on the first row, follows the pointer, gives each mode's size, what a level sets, what a fold holds, the rates measured; " + texts
+            + " rows read in " + Locale.Codes.Length + " languages, a held one says why");
+    }
+
+    internal static void SettingsFindChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, search: " + what); };
+        int found = 0;
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            var labels = new List<string[]>();
+            foreach (var page in MenuMap.Pages) {
+                shell.RowsShown(page.Id);
+                foreach (var part in shell.pane.Parts.Where(p => p.Part.Shortcuts.Length == 0 || p.Models.Count > 0))
+                    foreach (var row in part.Models.Where(m => MenuMap.HomeOf(m.Id == AntiLagRow ? "reflex" : m.Id) == part.Part)) labels.Add(new[]{row.Id,row.Label,shell.PlaceWords(part.Part)});
+            }
+            shell.RowsShown(MenuMap.Quick);
+            foreach (var row in labels) {
+                var hits = shell.SearchFor(row[1]);
+                need(hits.Contains(row[0]),code + ": \"" + row[1] + "\" finds " + row[0] + " (" + String.Join(", ",hits.Take(6)) + ")");
+                var shown = shell.pane.Rows[row[0]];
+                need(shown.View.Note != null && shown.View.Note.Text == row[2],code + ": " + row[0] + " says where it stands: " + row[2]);
+                found++;
+            }
+            foreach (string id in new[]{"prefs.streamBudget","prefs.cardBudget"}) {
+                need(shell.SearchFor(shell.T(id.Substring(6))).First() == id,code + ": " + shell.T(id.Substring(6)) + " comes first");
+                need(shell.pane.Rows[id].Control.IsEnabled,code + ": and is set from there");
+            }
+            need(shell.SearchFor("vram_limit_mb").Contains("vram_limit_mb") && shell.SearchFor("COROQ_TREE_DISTANCE").Contains("tree_distance"),code + ": by the name in the file and by the variable");
+            need(shell.SearchFor("qzxqzx").Count == 0 && LogicalTexts(shell.pane.List).Contains(shell.T("search.none")),code + ": nothing found is said");
+            need(shell.pane.Pages.Children.OfType<RadioButton>().All(p => p.IsChecked != true),code + ": no page marked while results show");
+            shell.settingsSearch.Text = "";
+            need(shell.pane.Found.Count == 0 && shell.pane.Parts.Count == MenuMap.PageOf(MenuMap.Quick).Parts.Count && shell.pane.Pages.Children.OfType<RadioButton>().First().IsChecked == true,code + ": the page again once the search is empty");
+        }
+
+        var en = SettingsWindow(home,"en");
+        var first = en.SearchFor("shadow");
+        int inName = first.TakeWhile(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label})).Count(), named = first.Count(id => SearchMatches("shadow",new[]{en.pane.Rows[id].Now.Label}));
+        need(named > 4 && inName == named && first.Count > named,"those whose name matches first, then the others (" + named + " of " + first.Count + ")");
+        var label = en.pane.Rows[first[0]].View.Label;
+        var marked = label.Inlines.OfType<Run>().Where(r => r.Text.Equals("shadow",StringComparison.OrdinalIgnoreCase)).ToList();
+        need(marked.Count == 1 && label.Inlines.Count > 1,"the letters typed are marked");
+        en.settingFolds.Clear();
+        en.SearchFor("grass shadows");
+        en.ShowSetting(en.current,"shadow_grass_shadows");
+        need(en.settingsQuery.Length == 0 && en.settingPage == "graphics" && en.settingFolds.Contains("shadows") && en.pane.Rows.ContainsKey("shadow_grass_shadows") && en.settingPicked == "shadow_grass_shadows",
+            "a result opened: its page, its fold open, its row picked, the search empty");
+        en.settingFolds.Clear();
+        en.ShowSetting(en.current,"tex_lod_scale_lod");
+        need(en.settingFolds.Contains("textures") && en.settingFolds.Contains("texture_distance") && en.pane.Rows.ContainsKey("tex_lod_scale_lod"),"a fold inside a fold: both open");
+        var fr = SettingsWindow(home,"fr");
+        need(fr.SearchFor("ECHELLE").Count > 0 && fr.SearchFor("echelle").SequenceEqual(fr.SearchFor("\u00e9chelle")),"accents and capitals do not count");
+        en.SearchFor("sharpening");
+        en.ChooseDrawn(en.pane.Rows["upscaler_sharpening"],3);
+        need(en.demoGraphics.Sharpen == GraphicsSettings.Sharpens[3] && en.settingsQuery == "sharpening" && en.pane.Rows.ContainsKey("upscaler_sharpening"),"changed among the results, which stay");
+        Console.WriteLine("settingsPage: search: " + found + " rows found by their name with their place, in " + Locale.Codes.Length + " languages; names first, letters marked; by key, by variable, without accents; a result opens its page and folds");
+    }
+
+    internal static void SettingsBarChecks(string root,string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, changes: " + what); };
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            Func<List<string>> bar = () => shell.pane.Bar.Visibility == Visibility.Visible ? LogicalTexts(shell.pane.Bar).ToList() : new List<string>();
+            Func<string> says = () => String.Join(" | ",bar());
+            Func<string,bool> offers = label => ButtonIn(shell.pane.Bar,label) != null;
+            string revert = shell.M("preset.revert"), again = shell.M("menu.restart"), launch = shell.M("menu.when.launch");
+            shell.RowsShown(MenuMap.Quick);
+            need(bar().Count == 0,code + ": nothing changed, no bar");
+            shell.ChooseDrawn(shell.pane.Rows["texture_detail"],0);
+            need(bar().Count == 0 && shell.PresetCustom(shell.current),code + ": the preset's card is in sight and says it, no bar (" + says() + ")");
+            shell.RowsShown("sound");
+            need(bar().Contains(shell.PresetLine(shell.current)) && offers(revert) && !offers(again) && !says().Contains(launch),code + ": elsewhere the bar says what the card says, with the same word back (" + says() + ")");
+            shell.RowChoose("ray_tracing_mode",0);
+            need(bar().Contains(shell.PresetLine(shell.current)),code + ": two (" + says() + ")");
+            ClickOn(ButtonIn(shell.pane.Bar,revert));
+            need(bar().Count == 0 && !shell.PresetCustom(shell.current),code + ": Revert, the bar goes (" + says() + ")");
+            shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+            shell.RowsShown(MenuMap.Quick);
+            shell.ChooseDrawn(shell.pane.Rows["upscaler_mode"],0);
+            need(bar().Count == 0,code + ": the game runs, applied after a pause: nothing to say (" + says() + ")");
+            shell.ChooseDrawn(shell.pane.Rows["ray_tracing_mode"],0);
+            string waits = shell.RowNow("ray_tracing_mode").Label;
+            need(bar().Contains(launch) && bar().Contains(waits) && offers(again) && !offers(revert),code + ": one waits for the next start, named, with Restart, the card keeps Revert (" + says() + ")");
+            shell.RowsShown("graphics");
+            need(bar().Contains(shell.PresetLine(shell.current)) && bar().Contains(shell.T("pair",launch,waits)) && offers(again) && offers(revert),code + ": elsewhere both (" + says() + ")");
+            ClickOn(ButtonIn(shell.pane.Bar,revert));
+            need(bar().Count == 0 && shell.RowNow("ray_tracing_mode").At == 1,code + ": Revert, nothing waits any more (" + says() + ")");
+            shell.playing = false; shell.playGame = null; shell.launchedNext = null;
+        }
+
+        string own = Path.Combine(root,"settings-bar"), kept = Path.Combine(own,"home"); Directory.CreateDirectory(kept);
+        var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(own,"data"), cache = Path.Combine(own,"cache") };
+        var game = new GameEntry { path = Path.Combine(own,"title","title.exe"), console = "series-x" };
+        p.library.Add(game); p.Write(kept);
+        var real = new Shell(kept,p,false);
+        real.hardware = Hardware.Sample(); real.current = game; real.page = "details"; real.detailsTab = "settings";
+        string place = real.SettingsHome;
+        Directory.CreateDirectory(place);
+        var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.DlssMode = "balanced"; g.SetTitleChoice("gamma","20"); g.Save(place,"launcher");
+        File.WriteAllText(Path.Combine(place,OverlayKey.FileName),"[dlc]\nenabled = true\n\n[overlay]\nopacity = 0.8\n");
+        real.RenderPage(false);
+        need(real.lastPageFailure == null,"the page of a real game" + (real.lastPageFailure == null ? "" : ": " + real.lastPageFailure.Message));
+        Func<string> settings = () => { var d = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(GraphicsSettings.PathIn(place))); d.Remove("updated_at"); d.Remove("updated_by"); return String.Join("\n",GraphicsSettings.Flat(d).OrderBy(x => x.Key,StringComparer.Ordinal).Select(x => x.Key + "=" + Files.Json.Serialize(x.Value))); };
+        Func<bool> shown = () => real.pane.Bar.Visibility == Visibility.Visible;
+        real.RowsShown("graphics");
+        real.PickPreset(game,GraphicsPresets.Find(GraphicsPresets.Quality));
+        string before = settings(), panel = File.ReadAllText(Path.Combine(place,OverlayKey.FileName));
+        need(!shown(),"nothing changed at first");
+        real.RowChoose("upscaler_mode",0); real.RowChoose("shadow_quality",0);
+        need(settings() != before && shown() && LogicalTexts(real.pane.Bar).Contains(real.PresetLine(game)),"written at once, said (" + String.Join(" | ",LogicalTexts(real.pane.Bar)) + ")");
+        real.RowChoose("mouse.invert_y",1); real.RowChoose("overlay.opacity",0); real.RowPick("prefs.streamBudget",real.RowNow("prefs.streamBudget").Labels[1]);
+        string moved = File.ReadAllText(Path.Combine(place,OverlayKey.FileName));
+        need(moved != panel && p.streamBudget != 0 && LogicalTexts(real.pane.Bar).Contains(real.PresetLine(game)),"keys, panel and this PC's memory are no part of a preset: written, not counted");
+        ClickOn(ButtonIn(real.pane.Bar,real.M("preset.revert")));
+        need(settings() == before,"Revert: the settings file as it was (" + settings().Replace("\n"," ") + ")");
+        need(File.ReadAllText(Path.Combine(place,OverlayKey.FileName)) == moved && p.streamBudget != 0 && !shown(),"what is no part of the preset stays, and the bar goes");
+
+        var outside = GraphicsSettings.Load(place); outside.CrowdDensity = 50; outside.Save(place,"engine");
+        real.SettingsChangedOutside(); real.SharedWritten(); real.RenderPage(false);
+        need(real.PresetCustom(game) && !shown(),"what the game wrote raises no bar here");
+        real.RowChoose("shadow_quality",0);
+        need(shown(),"a change made here does");
+        real.page = "library"; real.RenderPage(false);
+        real.page = "details"; real.RenderPage(false);
+        need(!shown() && real.PresetCustom(game),"back on the page: quiet until the next change, the preset still Custom");
+        Console.WriteLine("settingsPage: changes: said by the preset's card where it stands, by the bar elsewhere, with the same words and the same Revert; the next start named only while the game runs and a row waits, with Restart, in "
+            + Locale.Codes.Length + " languages; Revert puts the file back exactly and leaves keys, panel and memory alone; what the game writes raises no bar");
+    }
+
+    internal static void SettingsKeyChecks(string home) {
+        UiContext();
+        bool still = Motion.Still;
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, keyboard: " + what); };
+        Func<string> at = () => { var e = Keyboard.FocusedElement as DependencyObject; return e == null ? "nothing" : e.GetType().Name + " " + NameOf(e); };
+        var shell = KitWindow(home,"en");
+        try {
+            shell.hardware = Hardware.Sample(); shell.demoGraphics = GraphicsSettings.Defaults(); shell.demoGraphics.Upscaler = "dlss"; shell.demoGraphics.DlssMode = "quality";
+            shell.current = shell.prefs.library[0]; shell.detailsTab = "settings"; shell.settingPage = "graphics"; shell.settingFolds.Clear();
+            shell.page = "details"; shell.RenderPage(false); Settle();
+            Func<string> row = () => { var held = shell.pane.Rows.Values.FirstOrDefault(r => r.View.Host.IsKeyboardFocusWithin); return held == null ? null : held.Id; };
+            FocusStop(shell.pane.Rows["upscaler"].View.Host); Settle();
+            need(row() == "upscaler","the first row takes the focus, not " + at());
+            PressKey(shell,Key.Down);
+            need(row() == "upscaler_mode" && LogicalTexts(shell.pane.Help).First() == shell.pane.Rows["upscaler_mode"].Now.Label,"Down: the next row, its help beside it (" + row() + ", " + at() + ")");
+            string mode = shell.demoGraphics.DlssMode;
+            PressKey(shell,Key.Left);
+            need(shell.demoGraphics.DlssMode == "balanced" && row() == "upscaler_mode","Left: one step lower, the focus stays (" + mode + " to " + shell.demoGraphics.DlssMode + ", " + at() + ")");
+            PressKey(shell,Key.Right);
+            need(shell.demoGraphics.DlssMode == "quality" && row() == "upscaler_mode","Right: back (" + shell.demoGraphics.DlssMode + ")");
+            PressKey(shell,Key.Up); PressKey(shell,Key.Right);
+            need(row() == "upscaler" && shell.demoGraphics.Upscaler != "dlss","Right among the segments (" + shell.demoGraphics.Upscaler + ", " + at() + ")");
+            PressKey(shell,Key.Left);
+            need(shell.demoGraphics.Upscaler == "dlss" && row() == "upscaler","and back (" + shell.demoGraphics.Upscaler + ")");
+            for (int i = 0; i < 40 && row() != "ray_tracing_mode"; i++) PressKey(shell,Key.Down);
+            need(row() == "ray_tracing_mode","down to a switch, not " + at());
+            bool traced = shell.demoGraphics.RayTracingMode != "off";
+            PressKey(shell,Key.Enter);
+            need(shell.demoGraphics.RayTracingMode != "off" != traced && row() == "ray_tracing_mode","Enter turns it");
+            PressKey(shell,Key.Delete);
+            need(shell.demoGraphics.RayTracingMode != "off","Delete: its default");
+            PressKey(shell,Key.Left);
+            need(shell.demoGraphics.RayTracingMode == "off","Left turns it off");
+            PressKey(shell,Key.Right);
+            need(shell.demoGraphics.RayTracingMode != "off","Right on");
+            var fold = shell.pane.Parts.First(p => p.Head != null);
+            for (int i = 0; i < 60 && !fold.Head.IsKeyboardFocused; i++) PressKey(shell,Key.Down);
+            need(fold.Head.IsKeyboardFocused && LogicalTexts(shell.pane.Help).First() == shell.M(fold.Part.Label),"down to the first fold, its members beside it, not " + at());
+            PressKey(shell,Key.Right);
+            need(fold.Open && fold.Rows.Children.Count > 0 && fold.Head.IsKeyboardFocused,"Right opens it");
+            PressKey(shell,Key.Down);
+            need(row() == fold.Models[0].Id,"Down: its first row, not " + at());
+            PressKey(shell,Key.Up); PressKey(shell,Key.Left);
+            need(!fold.Open && fold.Head.IsKeyboardFocused,"Left closes it");
+
+            var pages = shell.pane.Pages.Children.OfType<RadioButton>().ToList();
+            pages[1].Focus(); PressKey(shell,Key.Down);
+            need(shell.settingPage == "display" && ((UIElement)Keyboard.FocusedElement).IsDescendantOf(shell.pane.Pages),"Down in the pages: the next one, the focus stays there (" + shell.settingPage + ", " + at() + ")");
+            shell.NextSettingPage(1); Settle();
+            need(shell.settingPage == "controls" && row() != null,"the controller's shoulder: the next page, on its first row (" + shell.settingPage + ", " + at() + ")");
+
+            shell.OpenSettingsSearch(false); Settle();
+            need(shell.settingsSearch.IsKeyboardFocused,"Ctrl+F: the search, not " + at());
+            shell.settingsSearch.Text = "crowd"; Settle();
+            need(shell.settingsSearch.IsKeyboardFocused && shell.pane.Rows.ContainsKey("crowd_density"),"typed: the results, the focus stays in the field");
+            PressKey(shell,Key.Enter);
+            need(row() == shell.pane.Found.Keys.First(),"Enter: the first result, not " + at());
+            PressKey(shell,Key.Escape); Settle();
+            need(shell.settingsQuery.Length == 0 && shell.page == "details" && shell.pane.Parts.Count > 0,"Esc: the page again (" + shell.settingsQuery + ", " + shell.page + ")");
+
+            shell.settingPage = MenuMap.Quick; shell.RenderPage(false); Settle();
+            var picker = Below<Button>(shell.pane.Rows[MenuMap.Preset].View.Host).First();
+            picker.Focus(); Settle();
+            ClickOn(picker); Settle();
+            need(shell.pageHeld == 1 && shell.TopLayer.Face.IsKeyboardFocusWithin,"the list of presets takes the focus, not " + at());
+            PressKey(shell,Key.Escape);
+            need(shell.pageHeld == 0 && row() == MenuMap.Preset,"Esc closes it, the focus back on the picker, not " + at());
+        } finally { Motion.Still = still; shell.Close(); }
+        Console.WriteLine("settingsPage: keyboard: rows with Up and Down, values with Left and Right, Enter, Delete, folds opened and closed, pages, Ctrl+F, Enter to the first result, Esc back");
+    }
+}
+}

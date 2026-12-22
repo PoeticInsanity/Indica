@@ -4,30 +4,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    void DrawHdrToneShot() {
-        page = "details"; detailsTab = "settings"; gamePage = 0;
-        advancedOpen.Add(gamePage);
-        demoGraphics = GraphicsSettings.Defaults();
-        demoGraphics.SetHdr("auto");
-        Draw();
-        var rows = LogicalAll<OptRow>(root).ToList();
-        var paper = rows.Single(r => NameOf(r) == M("menu.hdr_paper_white"));
-        var black = rows.Single(r => NameOf(r) == M("menu.hdr_black"));
-        ScrollToShow(black);
-        foreach (var row in new[]{paper,black}) {
-            var bounds = row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));
-            if (bounds.Width <= 0 || bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                throw new InvalidOperationException("HDR row outside the capture: " + NameOf(row));
-        }
-    }
-
     internal static void HdrTone39Checks(string root) {
         UiContext();
+        Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("hdrTone39: " + what); };
         string dir = Path.Combine(root,"hdrTone39"); Directory.CreateDirectory(dir);
         string path = GraphicsSettings.PathIn(dir);
@@ -78,22 +60,19 @@ internal sealed partial class Shell {
         need(cleared.DisplayHdrPaperWhite == 200 && cleared.DisplayHdrBlack == 0 && cleared.DisplayValue("hdr_paper_white") == null && cleared.DisplayValue("hdr_black") == null,"back to the console's values: no key written");
         need(File.ReadAllText(path).Contains("future_key"),"the unknown key stays after the choices go back to the defaults");
 
-        need(HdrBlackNits(1) == "0.0001" && HdrBlackNits(10) == "0.001" && HdrBlackNits(50) == "0.005" && HdrBlackNits(100) == "0.01" && HdrBlackNits(1000) == "0.1","the black levels in nits");
-
         foreach (string code in Locale.Codes) {
-            var shell = new Shell(dir,new Preferences { onboarded = true, language = code },true);
-            string paper = GameMenu.Tr(code,"menu.hdr_paper_white"), black = GameMenu.Tr(code,"menu.hdr_black");
-            Func<string,IList<string>> rows = hdr => {
-                var card = new StackPanel();
-                shell.HdrRows(card,fileWith(new Dictionary<string,object> { {"hdr",hdr} }),true);
+            var shell = SettingsWindow(dir,code);
+            string paper = GameMenu.Tr(code,"menu.hdr_paper_white"), black = GameMenu.Tr(code,"menu.hdr_black"), screen = GameMenu.Tr(code,"menu.hdr_peak.screen");
+            Func<string,string> nits = v => GameMenu.Format(GameMenu.Tr(code,"menu.hdr_peak.nits"),v.Replace(".",shell.locale.Culture.NumberFormat.NumberDecimalSeparator));
+            Func<string,List<string>> rows = hdr => {
+                shell.demoGraphics = fileWith(new Dictionary<string,object> { {"hdr",hdr} });
+                shell.RowsShown("display");
                 if (hdr != "off") {
-                    Func<string,string> selected = label => (string)LogicalAll<ComboBox>(card).Single(c => NameOf(c) == label).SelectedItem;
-                    string screen = GameMenu.Tr(code,"menu.hdr_peak.screen");
-                    string white = GameMenu.Format(GameMenu.Tr(code,"menu.hdr_peak.nits"),"200");
-                    need(selected(paper) == white && selected(black) == screen,
-                        code + ": " + hdr + " shows the console white and the screen black");
+                    SettingRow white = shell.pane.Rows["display.hdr_paper_white"].Now, dark = shell.pane.Rows["display.hdr_black"].Now;
+                    need(white.Value == nits("200") && dark.Value == screen,code + ": " + hdr + " shows the console white and the screen black (" + white.Value + ", " + dark.Value + ")");
+                    need(dark.Labels.SequenceEqual(new[]{screen}.Concat(new[]{"0.0001","0.001","0.005","0.01","0.05","0.1"}.Select(nits))),code + ": the black levels in nits (" + String.Join(" | ",dark.Labels) + ")");
                 }
-                return LogicalTexts(card).ToList();
+                return shell.pane.Rows.Values.SelectMany(r => LogicalTexts(r.View.Host)).ToList();
             };
             foreach (string key in new[]{"menu.hdr_paper_white","menu.hdr_paper_white.help","menu.hdr_black","menu.hdr_black.help"})
                 need(!String.IsNullOrWhiteSpace(GameMenu.Text(code,key)) && GameMenu.Text(code,key) != key,code + ": the text " + key);
@@ -104,7 +83,7 @@ internal sealed partial class Shell {
             need(auto.Contains(paper) && auto.Contains(black),code + ": Automatic shows both rows: " + String.Join(" | ",auto));
             need(rows("on").Contains(paper) && rows("on").Contains(black),code + ": On shows both rows");
         }
-        Console.WriteLine("hdrTone39: display.hdr_paper_white and display.hdr_black read, written and refused as the engine does, the console's defaults writing nothing, the rows hidden in Off, in 7 languages");
+        Console.WriteLine("hdrTone39: display.hdr_paper_white and display.hdr_black read, written and refused as the engine does, the console's defaults writing nothing, the rows hidden in Off, in " + Locale.Codes.Length + " languages");
     }
 }
 }

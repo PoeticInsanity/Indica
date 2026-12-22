@@ -145,6 +145,8 @@ internal sealed partial class Shell {
         bool still = Motion.Still;
         string nativeWas = Environment.GetEnvironmentVariable("COROQ_NATIVE_KBM"), contextsWas = Environment.GetEnvironmentVariable("COROQ_KEY_CONTEXTS"),
             bindingsWas = Environment.GetEnvironmentVariable("COROQ_KEY_BINDINGS");
+        const string id = "keys.native.pressure";
+        Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         int rb = Array.IndexOf(GameMenu.Actions,"RB"), x = Array.IndexOf(GameMenu.Actions,"X");
         try {
             Motion.Still = true;
@@ -152,69 +154,44 @@ internal sealed partial class Shell {
             Environment.SetEnvironmentVariable("COROQ_KEY_CONTEXTS",null);
             Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",null);
             foreach (string code in Locale.Codes) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
+                var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.gamePage = 5; shell.advancedOpen.Add(5);
                 shell.demoNativeEnabled = true;
-                string gauge = GameMenu.Tr(code,"menu.keys.native.pressure"), mapName = GameMenu.Tr(code,"menu.keys.map");
-                Action build = () => {
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + ": the controls page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
+                string gauge = GameMenu.Tr(code,"menu.keys.native.pressure");
+                Func<int,string> named = vk => gauge + ", " + GameMenu.KeyLabel(vk);
+                Func<Button> key = () => LogicalAll<Button>(shell.RowDrawn(id).Control).Single();
+                Func<List<string>> map = () => {
+                    var help = shell.RowSaid(id); var facts = shell.pane.Rows[id].Now.Facts;
+                    need(facts.Count > 0 && help.Skip(help.IndexOf(facts[0][0])).Take(facts.Count * 2).SequenceEqual(facts.SelectMany(f => f.Take(2))),code + ": the map in the gauge's help (" + String.Join(" | ",help.Take(6)) + ")");
+                    return facts.Select(f => f[0] + ", " + f[1]).ToList();
                 };
-                Func<int,Button> gaugeKey = vk => Logical(shell.sectionHost).OfType<Button>().FirstOrDefault(b => NameOf(b) == gauge + ", " + GameMenu.KeyLabel(vk));
-                Func<string,List<string>> mapOf = context => {
-                    var block = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == mapName + ", " + GameMenu.Tr(code,"menu.keys.context." + context));
-                    return block == null ? null : Logical(block).OfType<StackPanel>().Select(NameOf).Where(n => n.Length > 0).ToList();
-                };
-                Func<List<string>> rowNames = () => Logical(shell.sectionHost).OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag).Select(NameOf).ToList();
-                Func<List<string>> texts = () => Logical(shell.sectionHost).OfType<TextBlock>().Select(t => t.Text).ToList();
-                string kicker = GameMenu.Tr(code,"menu.keys.native").ToUpper(shell.locale.Culture);
-                build();
-                var rows = rowNames();
-                int at = rows.IndexOf(gauge);
-                need(at > 1 && at + 1 < rows.Count && rows[at - 2] == GameMenu.Tr(code,"menu.keys.import") && rows[at - 1] == GameMenu.Tr(code,"menu.keys.native.enabled")
-                    && rows[at + 1] == mapName && rows.LastIndexOf(gauge) == at,
-                    code + ": the switch after Import keys, the gauge after it, the map after the gauge (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 2)).Take(4)) + ")");
-                need(texts().Contains(kicker) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.pressure.help")) && texts().Contains(GameMenu.Tr(code,"menu.keys.native.help")),
-                    code + ": the intertitle and the helps");
-                var shown = gaugeKey(GameMenu.PressureDefault);
-                need(shown != null && (shown.Content as string) == "Left Alt" && shown.IsEnabled,code + ": Left Alt shown");
-                var foot = mapOf("on_foot");
+                var rows = shell.RowsShown("controls");
+                int at = rows.IndexOf(id);
+                need(at > 0 && rows[at - 1] == "keys.native.enabled" && rows.LastIndexOf(id) == at,code + ": the gauge after the switch (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 1)).Take(3)) + ")");
+                need(shell.RowSaid("keys.native.enabled").Contains(GameMenu.Tr(code,"menu.keys.native.help")) && shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.keys.native.pressure.help")),code + ": the helps");
+                var shown = key();
+                need(NameOf(shown) == named(GameMenu.PressureDefault) && LogicalTexts(shown).Single() == "Left Alt" && shown.IsEnabled,code + ": Left Alt shown (" + NameOf(shown) + ")");
                 var footDefaults = GameMenu.ControlMap(code,GameMenu.DefaultKeys(),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
-                need(foot != null && foot.SequenceEqual(footDefaults),code + ": on foot's map (" + (foot == null ? "none" : String.Join(" | ",foot.Take(3))) + ")");
-                need(SearchMatches("gauge",shell.SearchTexts(gauge,null,"menu.keys.native")) && SearchMatches("alt",shell.SearchTexts(gauge,null,"menu.keys.native")),
-                    code + ": found by its keywords");
+                need(map().SequenceEqual(footDefaults),code + ": on foot's map (" + String.Join(" | ",map().Take(3)) + ")");
+                need(shell.SearchFor("gauge").Contains(id) && shell.SearchFor("alt").Contains(id),code + ": found by its keywords");
                 if (code != "fr") continue;
-                need(SearchMatches("jauge",shell.SearchTexts(gauge,null,"menu.keys.native")) && SearchMatches("gachette",shell.SearchTexts(gauge,null,"menu.keys.native")),
-                    "fr: found by its French keywords");
-                Func<List<RadioButton>> contexts = () => {
-                    var track = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"menu.keys.context"));
-                    return track == null ? new List<RadioButton>() : Logical(track).OfType<RadioButton>().ToList();
-                };
-                contexts()[1].IsChecked = true;
-                build();
+                need(shell.SearchFor("jauge").Contains(id) && shell.SearchFor("gachette").Contains(id),"fr: found by its French keywords");
+                shell.RowChoose("keys.context",1);
                 var vehicleDefaults = GameMenu.ControlMap(code,GameMenu.ContextDefaults(1),GameMenu.PressureDefault).Select(l => l.Key + ", " + l.Value).ToList();
-                need(shell.keyContext == 1 && mapOf("on_foot") == null && mapOf("vehicle") != null && mapOf("vehicle").SequenceEqual(vehicleDefaults),"fr: the vehicle's map");
-                var second = Logical(shell.sectionHost).OfType<Button>().FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(0x06));
+                need(shell.keyContext == 1 && map().SequenceEqual(vehicleDefaults),"fr: the vehicle's map");
+                var second = LogicalAll<Button>(shell.RowDrawn("keys.RB").Control).FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind.RB") + ", 2, " + GameMenu.KeyLabel(0x06));
                 need(second != null,"fr: the vehicle's RB, second place");
-                second.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                click(second);
                 shell.BindMousePressed(0x05);
-                build();
                 string given = GameMenu.Tr(code,"bind.RB") + ", " + GameMenu.KeyLabel(0x01) + ", " + GameMenu.KeyLabel(0x05);
-                need(mapOf("vehicle") != null && mapOf("vehicle")[rb] == given,"fr: the key given in the vehicle's map (" + (mapOf("vehicle") == null ? "none" : mapOf("vehicle")[rb]) + ")");
-                contexts()[0].IsChecked = true;
-                build();
-                need(shell.keyContext == 0 && mapOf("on_foot") != null && mapOf("on_foot")[rb] == footDefaults[rb] && !mapOf("on_foot").Contains(given),
-                    "fr: not in on foot's map (" + (mapOf("on_foot") == null ? "none" : mapOf("on_foot")[rb]) + ")");
-                gaugeKey(GameMenu.PressureDefault).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                need(shell.bindAction == PressureBind && texts().Contains(shell.T("bindKeyHint")),"fr: the gauge's key waited for");
+                need(map()[rb] == given,"fr: the key given in the vehicle's map (" + map()[rb] + ")");
+                shell.RowChoose("keys.context",0);
+                need(shell.keyContext == 0 && map()[rb] == footDefaults[rb] && !map().Contains(given),"fr: not in on foot's map (" + map()[rb] + ")");
+                click(key());
+                need(shell.bindAction == PressureBind && shell.RowSaid(id).Contains(shell.T("bindKeyHint")) && LogicalTexts(key()).Single() == shell.T("pressKey"),"fr: the gauge's key waited for");
                 shell.PressurePressed(0x20);
                 string onFoot = shell.T("nativeKeyHeld",GameMenu.Tr(code,"bind.A"),GameMenu.Tr(code,"menu.keys.context.on_foot"));
-                need(shell.bindNote == onFoot && shell.bindAction == PressureBind && shell.demoPressure == GameMenu.PressureDefault && texts().Contains(onFoot),
+                need(shell.bindNote == onFoot && shell.bindAction == PressureBind && shell.demoPressure == GameMenu.PressureDefault && shell.RowSaid(id).Contains(onFoot),
                     "fr: Space refused, on foot's A (" + shell.bindNote + ")");
                 int lights = GameMenu.KeyAtPlace(0x23);
                 shell.PressurePressed(lights);
@@ -226,39 +203,29 @@ internal sealed partial class Shell {
                 need(shell.bindAction == PressureBind && shell.demoPressure == GameMenu.PressureDefault,"fr: the right button refused, on foot's aim");
                 shell.PressurePressed(0x14);
                 need(shell.bindAction == -1 && shell.bindNote == null && shell.demoPressure == 0x14,"fr: Caps Lock taken");
-                build();
-                var back = Logical(shell.sectionHost).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.T("restoreKeyTo",GameMenu.KeyLabel(GameMenu.PressureDefault)));
-                need(gaugeKey(0x14) != null && back != null && mapOf("on_foot").Last() == gauge + ", " + GameMenu.KeyLabel(0x14),"fr: Caps Lock shown, in the map, Left Alt one click away");
-                back.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                Func<Button> back = () => { shell.RowSaid(id); return LogicalAll<Button>(shell.pane.Help).FirstOrDefault(b => NameOf(b) == shell.T("settingsBack")); };
+                need(NameOf(key()) == named(0x14) && back() != null && map().Last() == named(0x14),"fr: Caps Lock shown, in the map, the default one click away");
+                click(back());
                 need(shell.demoPressure == GameMenu.PressureDefault,"fr: back to Left Alt");
-                build();
-                need(gaugeKey(GameMenu.PressureDefault) != null && !Logical(shell.sectionHost).OfType<Button>().Any(b => NameOf(b) == shell.T("restoreKeyTo",GameMenu.KeyLabel(GameMenu.PressureDefault))),
-                    "fr: at the default, no way back");
-                gaugeKey(GameMenu.PressureDefault).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(NameOf(key()) == named(GameMenu.PressureDefault) && back() == null,"fr: at the default, no way back");
+                click(key());
                 shell.PressureKey(Key.Delete);
                 need(shell.bindAction == -1 && shell.demoPressure == 0,"fr: Delete, no key");
-                build();
-                need(gaugeKey(0) != null && mapOf("on_foot").Last() == gauge + ", " + GameMenu.KeyLabel(0),"fr: no key shown");
-                gaugeKey(0).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(NameOf(key()) == named(0) && LogicalTexts(key()).Single() == GameMenu.KeyLabel(0) && map().Last() == named(0),"fr: no key shown (" + NameOf(key()) + ")");
+                click(key());
                 shell.PressureKey(Key.Escape);
                 need(shell.bindAction == -1 && shell.demoPressure == 0,"fr: Escape gives up");
-                build();
-                gaugeKey(0).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                contexts()[2].IsChecked = true;
+                click(key());
+                shell.RowChoose("keys.context",2);
                 need(shell.bindAction == -1 && shell.keyContext == 2 && shell.demoPressure == 0,"fr: another context gives up the gauge's wait");
                 shell.demoPressure = GameMenu.PressureDefault; shell.keyContext = 0;
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS","0");
-                build();
                 string forced = GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_KEY_BINDINGS");
-                var locked = Logical(shell.sectionHost).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == gauge);
-                need(gaugeKey(GameMenu.PressureDefault) != null && !gaugeKey(GameMenu.PressureDefault).IsEnabled && locked != null
-                    && Logical(locked).OfType<TextBlock>().Any(t => t.Text == forced),"fr: locked by COROQ_KEY_BINDINGS=0");
+                need(NameOf(key()) == named(GameMenu.PressureDefault) && !key().IsEnabled && shell.RowNow(id).Lock == forced && shell.RowSaid(id).Contains(forced),"fr: locked by COROQ_KEY_BINDINGS=0");
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",null);
                 Environment.SetEnvironmentVariable("COROQ_NATIVE_KBM","0");
-                build();
-                rows = rowNames();
-                need(!rows.Contains(gauge) && !rows.Contains(mapName) && !texts().Contains(kicker) && rows.Contains(GameMenu.Tr(code,"menu.keys.reset"))
-                    && rows.Contains(GameMenu.Tr(code,"menu.keys.context")),"fr: COROQ_NATIVE_KBM=0, no gauge and no map");
+                rows = shell.RowsShown("controls");
+                need(!rows.Contains(id) && !rows.Contains("keys.native.enabled") && rows.Contains("keys.reset") && rows.Contains("keys.context"),"fr: COROQ_NATIVE_KBM=0, no gauge and no map");
                 Environment.SetEnvironmentVariable("COROQ_NATIVE_KBM",null);
             }
             string nl = ((char)10).ToString(), path = OverlayKey.PathIn(home);

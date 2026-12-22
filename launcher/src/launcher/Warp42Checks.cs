@@ -6,9 +6,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -112,62 +109,56 @@ internal sealed partial class Shell {
         UiContext();
         Motion.Still = true;
         foreach (string code in new[]{"en","fr"}) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
+            var shell = SettingsWindow(home,code);
             need(shell.locale.Code == code,code + ": the window in its language");
             Action<GraphicsSettings,string,int> build = (g,card,vendor) => {
                 shell.hardware = Hardware.Sample(); shell.demoCapabilities = null;
                 shell.hardware.gpus[0].name = card; shell.hardware.gpus[0].vendor = vendor; shell.hardware.gpus[0].device = null;
                 shell.demoGraphics = g;
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                shell.lastPageFailure = null;
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,code + " " + card + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
             };
-            string switchName = shell.M("menu.frame_warp"), reachName = shell.M("menu.frame_warp_reach"), edgesName = shell.M("menu.frame_warp_edges");
-            Func<OptRow> switchRow = () => RowNamed(shell,switchName);
-            Func<CheckBox> toggle = () => Logical(switchRow()).OfType<CheckBox>().Single();
-            Func<string,string[]> choiceWords = name => ChoicesOf(RowNamed(shell,name)).Select(ChoiceWords).ToArray();
+            Func<List<string>> shown = () => shell.RowsShown("graphics").Where(warp.Contains).ToList();
+            Func<string,SettingRow> row = shell.RowNow;
             string nvidia = "NVIDIA GeForce RTX 4070";
             build(GraphicsSettings.Defaults(),nvidia,0x10de);
-            need(switchRow() != null && RowNamed(shell,reachName) != null && RowNamed(shell,edgesName) != null,code + ": the three rows");
-            need(RowSays(switchRow(),shell.M("menu.frame_warp.help")) && !shell.RowClock(switchRow()) && !shell.RowTagged(switchRow()),code + ": F10's line, live (no clock)");
-            need(RowSays(RowNamed(shell,reachName),shell.M("menu.frame_warp_reach.help")) && RowSays(RowNamed(shell,edgesName),shell.M("menu.frame_warp_edges.help")),code + ": the lines of the reach and the edges");
-            need(toggle().IsEnabled && toggle().IsChecked == false,code + ": the switch free and off by default");
-            need(!RowOpen(RowNamed(shell,reachName),reachName) && !RowOpen(RowNamed(shell,edgesName),edgesName),code + ": the reach and the edges greyed while it is off");
-            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.0",shell.locale.Culture) + "\u00B0").ToArray();
-            need(choiceWords(reachName).SequenceEqual(degrees) && degrees[0] == (code == "fr" ? "1,0\u00B0" : "1.0\u00B0") && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
-                code + ": the reach's choices in degrees (" + String.Join(" | ",choiceWords(reachName)) + ")");
-            need(choiceWords(edgesName).SequenceEqual(new[]{shell.M("menu.frame_warp_edges.mirror"),shell.M("menu.frame_warp_edges.stretch")}),code + ": the edges' two choices");
-            need(ChoicesOf(RowNamed(shell,reachName))[2].IsChecked == true && ChoicesOf(RowNamed(shell,edgesName))[0].IsChecked == true,code + ": 1.9 and mirror picked by default");
-            need(shell.demoGraphics.Field("frame_warp") == null && shell.demoGraphics.Field("frame_warp_reach") == null,code + ": nothing written by showing the page");
-            toggle().IsChecked = true; toggle().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            need(shown().SequenceEqual(warp.Take(1)),code + ": the switch alone while it is off, the reach and the edges hidden (" + String.Join(",",shown()) + ")");
+            var said = shell.RowSaid("frame_warp");
+            need(row("frame_warp").Label == WithoutAside(shell.M("menu.frame_warp")) && said.Contains(shell.M("menu.frame_warp.help")) && said.Contains(shell.M("menu.when.live"))
+                && row("frame_warp").When == SettingRow.Live && !shell.RowWaits("frame_warp"),code + ": F10's name and line, live (" + String.Join(" | ",said) + ")");
+            need(row("frame_warp").Kind == RowKind.Switch && row("frame_warp").Free && row("frame_warp").At == 0,code + ": the switch free and off by default");
+            need(warp.All(k => shell.demoGraphics.Field(k) == null),code + ": nothing written by showing the page");
+            shell.RowChoose("frame_warp",1);
             need(Equals(shell.demoGraphics.Field("frame_warp"),true),code + ": the switch written true");
-            need(toggle().IsChecked == true && RowOpen(RowNamed(shell,reachName),reachName) && RowOpen(RowNamed(shell,edgesName),edgesName),code + ": the reach and the edges open once it is on");
-            ChoicesOf(RowNamed(shell,reachName))[4].IsChecked = true;
-            need(shell.demoGraphics.Field("frame_warp_reach") is int && (int)shell.demoGraphics.Field("frame_warp_reach") == 30 && ChoicesOf(RowNamed(shell,reachName))[4].IsChecked == true,code + ": 3.0 written 30");
-            ChoicesOf(RowNamed(shell,edgesName))[1].IsChecked = true;
-            need(shell.demoGraphics.Field("frame_warp_edges") as string == "stretch" && ChoicesOf(RowNamed(shell,edgesName))[1].IsChecked == true,code + ": stretched written");
-            ChoicesOf(RowNamed(shell,reachName))[2].IsChecked = true; ChoicesOf(RowNamed(shell,edgesName))[0].IsChecked = true;
+            need(row("frame_warp").At == 1 && shown().SequenceEqual(warp) && row("frame_warp_reach").Free && row("frame_warp_edges").Free,
+                code + ": the three rows in F10's order once it is on, the reach and the edges open (" + String.Join(",",shown()) + ")");
+            foreach (string key in warp.Skip(1)) need(row(key).Label == shell.M("menu." + key) && shell.RowSaid(key).Contains(shell.M("menu." + key + ".help")),code + " " + key + ": F10's name and line");
+            string[] degrees = GraphicsSettings.FrameWarpReaches.Select(t => (t / 10.0).ToString("0.0",shell.locale.Culture) + "\u00B0").ToArray();
+            need(row("frame_warp_reach").Labels.SequenceEqual(degrees) && degrees[0] == (code == "fr" ? "1,0\u00B0" : "1.0\u00B0") && degrees[2] == (code == "fr" ? "1,9\u00B0" : "1.9\u00B0"),
+                code + ": the reach's choices in degrees (" + String.Join(" | ",row("frame_warp_reach").Labels) + ")");
+            string mirror = shell.M("menu.frame_warp_edges.mirror"), stretch = shell.M("menu.frame_warp_edges.stretch");
+            need(row("frame_warp_edges").Labels.SequenceEqual(new[]{mirror,stretch}),code + ": the edges' two choices");
+            need(row("frame_warp_reach").Value == degrees[2] && row("frame_warp_edges").Value == mirror,code + ": 1.9 and mirror picked by default");
+            need(shell.demoGraphics.Field("frame_warp_reach") == null && shell.demoGraphics.Field("frame_warp_edges") == null,code + ": neither written by turning it on");
+            shell.RowPick("frame_warp_reach",degrees[4]);
+            need(shell.demoGraphics.Field("frame_warp_reach") is int && (int)shell.demoGraphics.Field("frame_warp_reach") == 30 && row("frame_warp_reach").Value == degrees[4],code + ": 3.0 written 30");
+            shell.RowPick("frame_warp_edges",stretch);
+            need(shell.demoGraphics.Field("frame_warp_edges") as string == "stretch" && row("frame_warp_edges").Value == stretch,code + ": stretched written");
+            shell.RowPick("frame_warp_reach",degrees[2]); shell.RowPick("frame_warp_edges",mirror);
             need(shell.demoGraphics.Field("frame_warp_reach") == null && shell.demoGraphics.Field("frame_warp_edges") == null,code + ": 1.9 and mirror back to no key");
-            toggle().IsChecked = false; toggle().RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            need(shell.demoGraphics.Field("frame_warp") == null && !RowOpen(RowNamed(shell,reachName),reachName),code + ": off again: no key, the two greyed");
+            shell.RowChoose("frame_warp",0);
+            need(shell.demoGraphics.Field("frame_warp") == null && shown().SequenceEqual(warp.Take(1)),code + ": off again: no key, the two hidden");
             build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":15,\"frame_warp_edges\":\"stretch\"}"),nvidia,0x10de);
-            need(toggle().IsChecked == true && ChoicesOf(RowNamed(shell,reachName))[1].IsChecked == true && ChoicesOf(RowNamed(shell,edgesName))[1].IsChecked == true
-                && RowOpen(RowNamed(shell,reachName),reachName),code + ": the file's values picked");
+            need(row("frame_warp").At == 1 && row("frame_warp_reach").Value == degrees[1] && row("frame_warp_edges").Value == stretch && row("frame_warp_reach").Free,code + ": the file's values picked");
 
             foreach (var card in new Dictionary<string,int> { {"AMD Radeon RX 9070 XT",0x1002}, {"Intel Arc B580",0x8086} }) {
                 var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"frame_warp\":true,\"frame_warp_reach\":30}");
                 build(file,card.Key,card.Value);
-                need(switchRow() != null && !toggle().IsEnabled && toggle().IsChecked == false,code + " " + card.Key + ": the switch locked at Off, whatever the file says");
-                need(RowSays(switchRow(),shell.Capital(shell.M("panel.not_nvidia"))),code + " " + card.Key + ": its reason under it");
-                need(!RowOpen(RowNamed(shell,reachName),reachName) && !RowOpen(RowNamed(shell,edgesName),edgesName),code + " " + card.Key + ": the reach and the edges greyed");
+                need(shown().Count == 0 && warp.All(k => shell.RowNow(k) == null),code + " " + card.Key + ": none of the three rows, whatever the file says (" + String.Join(",",shown()) + ")");
                 need(Equals(file.Field("frame_warp"),true) && Equals(file.Field("frame_warp_reach"),30),code + " " + card.Key + ": the file left as it is");
             }
         }
-        Console.WriteLine("warp42Keys: frame_warp, frame_warp_reach and frame_warp_edges as the contract has them (lists, defaults, live, F10's texts in 7 languages, its three cases), read and refused as the engine reads them,"
-            + " written in their forms with each default as no key and nothing written in passing, presets; the three rows (off by default, the reach and the edges greyed until it is on, degrees and words,"
-            + " each choice written); locked at Off with its reason off an NVIDIA card; English and French");
+        Console.WriteLine("warp42Keys: frame_warp, frame_warp_reach and frame_warp_edges as the contract has them (lists, defaults, live, F10's texts in " + Locale.Codes.Length + " languages, its three cases), read and refused as the engine reads them,"
+            + " written in their forms with each default as no key and nothing written in passing, presets; the three rows (off by default, the reach and the edges hidden until it is on, degrees and words,"
+            + " each choice written); no row off an NVIDIA card, the file kept; English and French");
     }
 }
 }

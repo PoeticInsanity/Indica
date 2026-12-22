@@ -27,24 +27,5 @@ internal sealed partial class Shell {
         if (word.Length == 0 || String.Equals(word,"auto",StringComparison.OrdinalIgnoreCase)) return null;
         return word == "1";
     }
-
-    void RayRegenerationRow(Panel card,GraphicsSettings g,bool edit) {
-        if (g.Upscaler != "fsr" && g.Upscaler != GraphicsSettings.Auto) return;
-        var gpu = SettingsGpu;
-        if (gpu == null || !gpu.Amd) return;
-        var caps = EngineCapabilities();
-        bool packaged = demo || File.Exists(Path.Combine(Engine.Folder,"fsr",DenoiserFile));
-        if (!RegenerationOffered(gpu,caps,CapabilitiesStale(),packaged)) return;
-        string name = M("menu.fsr_rr");
-        bool? forced = ForcedRegeneration(Environment.GetEnvironmentVariable(RegenerationVariable));
-        string note = forced.HasValue ? GameMenu.Format(M("menu.status.forced"),RegenerationVariable)
-            : g.RayTracingMode == "off" ? M("menu.dlss_rr.why.rt_off") : TitleAaWords(g);
-        bool unlocked = edit && !forced.HasValue && (note == null || g.RayRegeneration);
-        Opt(card,name,When("fsr_rr"),M("menu.fsr_rr.help"),Switch(name,forced ?? g.RayRegeneration,unlocked,on => {
-            g.RayRegeneration = on;
-            SaveGraphics(g);
-            RefreshSection();
-        }),LockNote(note));
-    }
 }
 }

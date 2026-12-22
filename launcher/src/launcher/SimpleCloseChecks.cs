@@ -2,14 +2,13 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
     internal static void SimpleCloseChecks(string home) {
         UiContext();
-        const string flag = "COROQ_F9_SIMPLE_CLOSE";
+        const string flag = "COROQ_F9_SIMPLE_CLOSE", id = "overlay.simple_close", binding = "overlay.cycle_key";
         string before = Environment.GetEnvironmentVariable(flag);
         bool motion = Motion.Still;
         try {
@@ -18,40 +17,34 @@ internal sealed partial class Shell {
             RequireSimpleClose(OverlayKey.SimpleCloseEnabled,"choice visible by default");
             SimpleCloseFile(home);
             foreach (string code in Locale.Codes) {
-                var prefs = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,prefs,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = prefs.library[0];
-                shell.page = "details";
-                shell.detailsTab = "settings";
-                shell.gamePage = 4;
+                var shell = SettingsWindow(home,code);
                 shell.demoCycle = 0x71;
-                string label = shell.M("panel.simple_close");
                 foreach (string key in new[]{"panel.simple_close","panel.help.simple_close","panel.help.direct_cycle"})
                     RequireSimpleClose(!String.IsNullOrWhiteSpace(shell.M(key)) && shell.M(key) != key,code + " " + key);
-                Func<CheckBox> choice = () => Logical(shell.stage).OfType<CheckBox>().SingleOrDefault(c => NameOf(c) == label);
-                Action draw = () => {
-                    shell.RenderPage(false);
-                    RequireSimpleClose(shell.lastPageFailure == null,code + " panel page");
+                Func<CheckBox> choice = () => {
+                    var row = shell.RowDrawn(id);
+                    return row == null ? null : (CheckBox)row.Control;
                 };
+                Func<string,bool> hint = key => shell.RowSaid(binding).Contains(shell.M(key));
                 Environment.SetEnvironmentVariable(flag,null);
-                draw();
                 var toggle = choice();
-                RequireSimpleClose(toggle != null && toggle.IsChecked == false,code + " unchecked");
-                toggle.IsChecked = true;
-                toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
-                RequireSimpleClose(shell.demoSimpleClose && choice().IsChecked == true,code + " click");
-                RequireSimpleClose(LogicalTexts(shell.stage).Contains(shell.M("panel.help.direct_cycle"))
-                    && LogicalTexts(shell.stage).Contains("F2"),code + " direct hint and binding");
-                shell.demoView = "advanced";
-                draw();
-                RequireSimpleClose(choice().IsChecked == true && LogicalTexts(shell.stage).Contains(shell.M("panel.help.cycle_key")),
-                    code + " advanced first");
-                shell.demoView = "simple";
+                RequireSimpleClose(toggle != null && NameOf(toggle) == shell.M("panel.simple_close") && toggle.IsChecked == false,code + " unchecked");
+                RequireSimpleClose(shell.RowSaid(id).Contains(shell.M("panel.help.simple_close")),code + " help");
+                shell.RowChoose(id,1);
+                RequireSimpleClose(GameMenu.SectionField(shell.demoMouse,"overlay","simple_close") == "true" && choice().IsChecked == true,code + " click");
+                RequireSimpleClose(hint("panel.help.direct_cycle") && LogicalTexts(shell.RowDrawn(binding).Control).Contains("F2"),code + " direct hint and binding");
+                shell.RowPick("overlay.view",shell.M("panel.adv.views.1"));
+                RequireSimpleClose(choice().IsChecked == true && hint("panel.help.cycle_key"),code + " advanced first");
+                shell.RowPick("overlay.view",shell.M("panel.adv.views.0"));
+                RequireSimpleClose(hint("panel.help.direct_cycle"),code + " simple again");
                 Environment.SetEnvironmentVariable(flag,"0");
-                draw();
-                RequireSimpleClose(choice() == null && LogicalTexts(shell.stage).Contains(shell.M("panel.help.cycle_key")),
-                    code + " rollback");
+                RequireSimpleClose(choice() == null && hint("panel.help.cycle_key"),code + " rollback");
+            }
+            Environment.SetEnvironmentVariable(flag,null);
+            var page = SettingsWindow(home,"en");
+            foreach (string value in new[]{"false","invalid","1","\"true\""}) {
+                page.demoMouse = "[overlay]\nsimple_close = " + value + "\n";
+                RequireSimpleClose(page.RowDrawn(id).Now.At == 0,"the page reads " + value + " as off, like the game");
             }
         } finally {
             Motion.Still = motion;

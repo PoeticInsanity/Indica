@@ -36,14 +36,12 @@ internal sealed partial class Shell {
     void RecommendFresh(string dir,GameEntry game) {
         var tuned = Tuned;
         if (tuned == null) return;
-        string goal = GoalOf(game);
-        var t = GraphicsGoal.For(tuned,goal);
-        var g = GraphicsSettings.Ensure(dir,prefs.language,t);
+        var g = GraphicsSettings.Ensure(dir,prefs.language,tuned);
         if (g.ReadOnly) return;
-        g.RecommendPicture(t); g.SetRecommended(t);
-        if (goal == GraphicsGoal.Performance) GraphicsGoal.ApplyFile(goal,g);
+        g.RecommendPicture(tuned);
+        GraphicsPresets.Write(GraphicsPresets.Find(FirstPreset),g,PcFor(g));
         try { g.Save(dir,"launcher"); } finally { SharedWritten(); }
-        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"New game settings in " + Path.GetFileName(dir) + ": this PC's recommended image (" + t.Upscaler + " " + t.DlssMode + ", ray tracing " + GraphicsSettings.RayTracingFor(t) + ")");
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"New game settings in " + Path.GetFileName(dir) + ": the preset " + FirstPreset + ", made for this PC");
     }
     string SettingsHome { get { return current != null && !demo ? TitleHome(current) : home; } }
     string LatestHome {

@@ -1,0 +1,245 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace Coroq {
+internal sealed class RowsNow {
+    internal GameEntry Game;
+    internal GraphicsSettings G;
+    internal Dictionary<string,object> Caps;
+    internal FrameGen Made;
+    internal bool Edit, Nvidia, Dlss, Fsr, Upscaled, DlssPicked, FsrPicked, Generates, Traced;
+    internal string Console, Text, Shape;
+    internal Display Screen;
+    internal int Width, Height, Context;
+    internal OutputShapes.OutputPlan Plan;
+    internal VramFit.Result Fit;
+    internal bool Hdr { get { return G.DisplayHdr != "off"; } }
+}
+
+internal sealed partial class Shell {
+    Dictionary<string,Func<RowsNow,SettingRow>> rowMakers;
+    static readonly Regex Aside = new Regex(@"\s*[(（][^()（）]*[)）]\s*$",RegexOptions.Compiled);
+
+    Dictionary<string,Func<RowsNow,SettingRow>> RowMakers() {
+        if (rowMakers != null) return rowMakers;
+        var all = new Dictionary<string,Func<RowsNow,SettingRow>>();
+        PictureRows(all); GenerationRows(all); DetailRows(all); MemoryRows(all); ScreenRows(all);
+        KeyRowMakers(all); PadRowMakers(all); PanelRows(all); SystemRows(all);
+        all[MenuMap.Preset] = PresetRow; all[AntiLagRow] = AntiLagLine;
+        return rowMakers = all;
+    }
+
+    RowsNow RowsFor(GameEntry game) {
+        var g = CurrentGraphics();
+        string folder = Engine.Folder;
+        var n = new RowsNow { Game = game, G = g, Edit = !g.ReadOnly, Caps = EngineCapabilities(), Nvidia = NvidiaCard(), Console = NextConsole(g), Text = OverlayText(),
+            Shape = OutputShapes.ShapeOf(g), Screen = GameMonitor(g), Plan = OutputPlanNow(g), Context = KeyContextNow, Fit = FitOf(g) };
+        n.Width = n.Screen == null ? 0 : n.Screen.Width; n.Height = n.Screen == null ? 0 : n.Screen.Height;
+        n.Dlss = (AdapterSettings.Enabled ? AdapterSettings.Rtx(SettingsGpu,n.Caps) : n.Nvidia) && (demo || Engine.HasDlss(folder));
+        n.Fsr = demo || Engine.HasFsr(folder);
+        n.Upscaled = GraphicsSettings.Upscales(g.Upscaler);
+        bool offered = n.Dlss && (!AdapterSettings.Enabled || EngineOffer.Upscaler(n.Caps,"dlss").Available != false);
+        n.DlssPicked = GraphicsSettings.DlssChosen(g.Upscaler) && (!AdapterSettings.Enabled || offered);
+        n.FsrPicked = FsrSelected(g.Upscaler,n.Dlss,n.Fsr);
+        n.Made = Offered(n.Fsr,g);
+        n.Generates = g.FrameGeneration != "off";
+        n.Traced = g.RayTracingMode != "off" && Traces;
+        consoleValues = demo ? DemoConsoleValues() : game != null ? ConsoleValues.Take(TitleHome(game)) : null;
+        return n;
+    }
+    const string AntiLagRow = "anti_lag";
+    bool Traces { get { var gpu = hardware == null ? null : hardware.Preferred; return gpu == null || gpu.Dxr11; } }
+
+    SettingRow MakeRow(string id,RowsNow n) {
+        var row = RowOfId(id,n);
+        return row == null || Array.IndexOf(row.Labels,M("off")) < 1 ? row : row.First(M("off"),M("on"));
+    }
+    SettingRow RowOfId(string id,RowsNow n) {
+        Func<RowsNow,SettingRow> maker;
+        if (RowMakers().TryGetValue(id,out maker)) return maker(n);
+        if (SwitchKeys.Find(id) != null) return SwitchLine(n,SwitchKeys.Find(id));
+        if (MenuMap.Together.ContainsKey(id)) return TogetherLine(n,id);
+        if (ScreenEffects.Fields.Contains(id)) return EffectLine(n,id);
+        if (PerformanceKeys.Contains(id)) return PerformanceLine(n,id);
+        if (id.StartsWith(MenuMap.KeyRows,StringComparison.Ordinal)) return KeyLine(n,id.Substring(MenuMap.KeyRows.Length));
+        if (id.StartsWith(MenuMap.PadRows,StringComparison.Ordinal)) return ButtonLine(n,id.Substring(MenuMap.PadRows.Length));
+        var s = GameMenu.Find(id);
+        if (s != null) return CatalogueLine(n,s);
+        throw new ArgumentException("no row for " + id);
+    }
+
+    static bool Given(string variable) { return !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(variable)); }
+    string ForcedBy(string variable) { return GameMenu.Format(M("menu.status.forced"),variable); }
+    string LockOf(string variable) { return Given(variable) ? ForcedBy(variable) : null; }
+    internal static string WithoutAside(string label) { return Aside.Replace(label,""); }
+
+    static string EffectOf(string key) { return MenuMap.Pauses.Contains(key) ? SettingRow.Pause : When(key) == "next" ? SettingRow.Next : SettingRow.Live; }
+    SettingRow Line(RowsNow n,string id,string label,string help,string when) {
+        string flag, named;
+        if (MenuMap.Names.TryGetValue(id,out named)) label = M(named);
+        string name = label;
+        if (MenuMap.Flags.TryGetValue(id,out flag)) label = WithoutAside(label);
+        return new SettingRow(id,label,help,when) { Name = name, Flag = flag == null ? null : M("menu.flag." + flag), Held = !n.Edit };
+    }
+    SettingRow KeyedLine(RowsNow n,string id,string key) { return Line(n,id,M(key),M(key + ".help"),EffectOf(id)); }
+
+    static string CatalogueWhen(MenuSetting s) {
+        return WhenOf(s) == "next" ? SettingRow.Next : s.When == "reset" ? SettingRow.Pause : SettingRow.Live;
+    }
+    string CatalogueHelp(MenuSetting s) {
+        string line = GameMenu.Label(s,locale.Code,true);
+        return GameMenu.RtHeld(s.Key) ? (line + " " + T("rtHeldNote")).Trim() : line;
+    }
+    string OwnValue(RowsNow n,string key) {
+        Dictionary<string,string> run; string known;
+        return consoleValues != null && consoleValues.TryGetValue(n.Console,out run) && run.TryGetValue(key,out known) ? known : null;
+    }
+    static double? Figure(string word) {
+        double v;
+        return word != null && Double.TryParse(word.TrimEnd('%'),NumberStyles.Float,CultureInfo.InvariantCulture,out v) ? v : (double?)null;
+    }
+    static int Closest(string[] choices,string word) {
+        int at = Array.IndexOf(choices,word);
+        double? target = Figure(word);
+        if (at >= 0 || target == null) return at;
+        for (int i = 0; i < choices.Length; i++) {
+            double? v = Figure(choices[i]);
+            if (v != null && (at < 0 || Math.Abs(v.Value - target.Value) < Math.Abs(Figure(choices[at]).Value - target.Value))) at = i;
+        }
+        return at;
+    }
+    static readonly string[] SegmentKeys = {"taa","directional_screen_space_shadow_quality","world_height_shadow_quality","ssro_sample_count","decoration_resolution_shift",
+        "water_reflection_res_x","water_reflection_res_y","sync_interval"};
+    static readonly string[] SlideKeys = {"gamma","hdr_peak_brightness","hdr_black_level","hdr_brightness"};
+    internal string ChoiceWords(string choice) {
+        if (choice != null && choice.EndsWith("%",StringComparison.Ordinal) && Figure(choice) != null) return Percent(Figure(choice).Value);
+        string said = GameMenu.Choice(choice,locale.Code);
+        return Figure(said) != null && said.IndexOf('.') > 0 ? said.Replace(".",locale.Culture.NumberFormat.NumberDecimalSeparator) : said;
+    }
+    SettingRow CatalogueLine(RowsNow n,MenuSetting s) {
+        if (s.NoReader) return null;
+        var g = n.G;
+        string chosen = GameMenu.InTitle(s.Key) ? g.TitleChoice(s.Key,s.Choices) : GameMenu.Chosen(g,s), held = null;
+        if (s.Key == "taa") {
+            if (n.Upscaled) return null;
+            if (g.TaaHeld) { held = TaaReason(g); chosen = GraphicsSettings.TaaGiven(chosen,true); }
+        }
+        string own = SliderDefault(s.Key) ?? OwnValue(n,s.Key), word = chosen ?? own;
+        var choices = s.Choices;
+        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Locked(MenuLock(s)).Locked(held);
+        Action<int> pick = i => { GameMenu.Choose(g,s,choices[i]); SaveGraphics(g); };
+        int rest = SliderDefault(s.Key) == null ? -1 : Array.IndexOf(choices,SliderDefault(s.Key));
+        if (choices.Length == 2 && choices.Contains("on") && choices.Contains("off")) {
+            row.Turn(M("off"),M("on"),word == null ? (bool?)null : word == "on",on => { GameMenu.Choose(g,s,on ? "on" : "off"); SaveGraphics(g); });
+        } else {
+            var labels = choices.Select(ChoiceWords).ToArray();
+            int at = word == null ? -1 : Closest(choices,word);
+            if (SlideKeys.Contains(s.Key)) row.Slides(labels,at,pick,rest);
+            else if (SegmentKeys.Contains(s.Key) && choices.Length <= 4) row.Segments(labels,at,pick,rest);
+            else row.Steps(labels,at,pick,rest);
+        }
+        if (word == null) row.Else(M("menu.hint.default"));
+        if (rest < 0) {
+            row.Set = GameMenu.InTitle(s.Key) ? g.TitleSettings.ContainsKey(s.Key) : chosen != null;
+            row.Clear = delegate { GameMenu.Choose(g,s,null); SaveGraphics(g); };
+        }
+        return row;
+    }
+
+    SettingRow SwitchLine(RowsNow n,SwitchKey s) {
+        if (!SwitchShown(s) || !SwitchFits(n,s.Key)) return null;
+        var g = n.G;
+        var row = KeyedLine(n,s.Key,s.Label).Locked(SwitchLock(s,M));
+        int at = Math.Max(0,Array.IndexOf(s.Words,SwitchKeys.Forced(s) ?? g.SwitchWord(s.Key)));
+        if (s.Toggle) return row.Turn(M("off"),M("on"),s.Words[at] == "on",on => { g.SetSwitch(s.Key,on ? "on" : "off"); SaveGraphics(g); },s.Words[0] == "on");
+        var order = Rising(s);
+        var labels = order.Select(w => SwitchChoice(s,w)).ToArray();
+        Action<int> pick = i => { g.SetSwitch(s.Key,order[i]); SaveGraphics(g); };
+        int now = Array.IndexOf(order,s.Words[at]), rest = Array.IndexOf(order,s.Words[0]);
+        if (s.Key == "tree_distance") return row.Steps(labels,now,pick,rest);
+        return labels.Length <= 3 ? row.Segments(labels,now,pick,rest) : row.Turns(labels,now,pick,rest);
+    }
+    static string[] Rising(SwitchKey s) {
+        if (s.Words.All(w => Figure(w) != null)) return s.Words.OrderBy(w => Figure(w).Value).ToArray();
+        if (s.Words[0] == "off") return s.Words;
+        bool plain = s.Words.Length == 3 && new[]{"off","on","auto"}.All(s.Words.Contains);
+        return s.Words.OrderBy(w => w == "off" ? 0 : plain && w == "auto" ? 2 : 1).ToArray();
+    }
+    bool SwitchFits(RowsNow n,string key) {
+        var g = n.G;
+        if (key.StartsWith("dlss_nr_",StringComparison.Ordinal)) return g.SwitchWord("dlss_nr") != "off";
+        switch (key) {
+            case "fsr_version": return n.FsrPicked;
+            case "rr_raw_shadows": case "rr_reflections": case "rr_model": return n.DlssPicked && n.Traced;
+            case "dolby_vision": case "dolby_vision_hold": case "hdr_refresh": return n.Hdr;
+            case "rt_hold_frames": case "rt_tuning": case "gi_ultra": case "rt_compact_prebuilt": case "rt_experimental": case "rt_probes": case "hair_shadows": return n.Traced;
+            case "fg_motion_repair": case "menu_fg_pause": return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"];
+            default: return true;
+        }
+    }
+
+    SettingRow TogetherLine(RowsNow n,string id) {
+        if (id == "ray_tracing_quality" && !n.Traced) return null;
+        var g = n.G;
+        var levels = MenuMap.Together[id];
+        var members = levels.SelectMany(l => l.Value.Keys).Distinct().Select(GameMenu.Find).Where(s => s != null && !s.NoReader).ToList();
+        Func<MenuSetting,string> now = s => g.TitleChoice(s.Key,s.Choices) ?? OwnValue(n,s.Key);
+        int at = levels.FindIndex(l => members.All(s => !l.Value.ContainsKey(s.Key) || now(s) == l.Value[s.Key]));
+        bool known = members.All(s => now(s) != null), set = members.Any(s => g.TitleSettings.ContainsKey(s.Key));
+        string when = members.Any(s => CatalogueWhen(s) == SettingRow.Next) ? SettingRow.Next : members.Any(s => CatalogueWhen(s) == SettingRow.Pause) ? SettingRow.Pause : SettingRow.Live;
+        var row = Line(n,id,M("menu.row." + id),GameMenu.Text(locale.Code,"menu.row." + id + ".help"),when);
+        row.Steps(levels.Select(l => GameMenu.Choice(l.Key,locale.Code)).ToArray(),at,i => {
+            foreach (var pair in levels[i].Value) g.SetTitleChoice(pair.Key,pair.Value);
+            SaveGraphics(g);
+        }).Else(M(known || set ? "menu.mixed" : "menu.hint.default"));
+        row.Set = set;
+        row.Clear = delegate { foreach (var s in members) g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
+        foreach (var s in members) {
+            row.Locked(MenuLock(s));
+            string value = now(s);
+            row.Fact(GameMenu.Label(s,locale.Code,false),value == null ? M("menu.hint.default") : ChoiceWords(value));
+        }
+        return row;
+    }
+
+    SettingRow EffectLine(RowsNow n,string field) {
+        var g = n.G;
+        return KeyedLine(n,field,ScreenEffects.MenuKey(field)).Turn(M("off"),M("on"),ScreenEffects.Kept(g,field),on => { ScreenEffects.Set(g,field,on); SaveGraphics(g); },true);
+    }
+    SettingRow PerformanceLine(RowsNow n,string key) {
+        var g = n.G;
+        var row = KeyedLine(n,key,PerformanceLabels[key]).Locked(PerformanceLock(key));
+        int at = PerformanceIndex(g,key), rest = PerformanceIndex(GraphicsSettings.Defaults(),key);
+        if (key == "keep_awake") return row.Turn(M("off"),M("on"),at == 1,on => { SetPerformance(g,key,on ? 1 : 0); SaveGraphics(g); },rest == 1);
+        var labels = PerformanceChoices(key);
+        Action<int> pick = i => { SetPerformance(g,key,i); SaveGraphics(g); };
+        return key == "process_priority" || key == "pipeline_workers" && labels.Length <= 4 ? row.Segments(labels,at,pick,rest) : row.Turns(labels,at,pick,rest);
+    }
+
+    string OverlayField(RowsNow n,string section,string name) {
+        string said = GameMenu.SectionField(n.Text,section,name);
+        return said == null ? null : said.Trim().Trim('"').ToLowerInvariant();
+    }
+    SettingRow PanelLine(RowsNow n,string id,string label,string help) {
+        var row = Line(n,id,label,help,SettingRow.Live); row.Held = false;
+        return row;
+    }
+    SettingRow PanelKeyed(RowsNow n,string id,string key) { return PanelLine(n,id,M(key),M(key + ".help")); }
+    SettingRow PanelSwitch(RowsNow n,SettingRow row,string section,string name,bool rest) {
+        return PanelSwitch(row,section,name,GameMenu.Truthy(GameMenu.SectionField(n.Text,section,name),rest),rest);
+    }
+    SettingRow PanelSwitch(SettingRow row,string section,string name,bool now,bool rest) {
+        return row.Turn(M("off"),M("on"),now,on => PickOverlay(section,name,on ? "true" : "false"),rest);
+    }
+    void PickOverlay(string section,string name,string value) { SetOverlayField(section,name,value); RefreshSection(); }
+    static string Quoted(string word) { return "\"" + word + "\""; }
+    static string Plain(double v) { return v.ToString("0.##",CultureInfo.InvariantCulture); }
+    string Times(double v) { return v.ToString("0.##",locale.Culture) + "\u00D7"; }
+    string Degrees(int d) { return d == 0 ? M("menu.hint.default") : d.ToString(locale.Culture) + "\u00B0"; }
+}
+}

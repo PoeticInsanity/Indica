@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.IO;
-using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -33,26 +31,21 @@ internal sealed partial class Shell {
         }
         UiContext();
         Motion.Still = true;
-        var p = new Preferences { onboarded = true, language = "fr" };
-        var shell = new Shell(home,p,true);
-        shell.hardware = Hardware.Sample();
+        var shell = SettingsWindow(home,"fr");
         shell.hardware.gpus[0].vendor = 0x10de;
         shell.hardware.gpus[0].name = "NVIDIA GeForce RTX 4070";
-        shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
         shell.demoGraphics = g;
         g.DlssMode = "quality";
-        Func<string,string,CheckBox> row = (up,rt) => {
+        Func<string,string,SettingRow> row = (up,rt) => {
             g.Upscaler = up; g.RayTracingMode = rt;
-            shell.RenderPage(false);
-            need(shell.lastPageFailure == null,"page");
-            return Logical(shell.stage).OfType<CheckBox>().SingleOrDefault(x => NameOf(x) == shell.M("menu.dlss_rr"));
+            var shown = shell.RowDrawn("dlss_rr");
+            return shown == null ? null : shown.Now;
         };
         var available = row("dlss","dxr");
-        need(available != null && available.IsEnabled && available.IsChecked == false,"DLSS");
-        var blocked = row("dlss","off");
-        need(blocked != null && !blocked.IsEnabled,"RT lock");
+        need(available != null && available.Label == shell.M("menu.dlss_rr") && available.Free && available.Kind == RowKind.Switch && available.At == 0,"DLSS");
+        need(row("dlss","off") == null,"no row without ray tracing");
         need(row("fsr","dxr") == null,"FSR");
-        Console.WriteLine("rayReconstruction: shared choice, locks and cost in seven languages");
+        Console.WriteLine("rayReconstruction: shared choice, reasons and cost in " + Locale.Codes.Length + " languages, the row with DLSS and ray tracing alone");
     }
 }
 }

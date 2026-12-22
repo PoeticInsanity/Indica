@@ -5,7 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Media;
+using System.Windows.Shapes;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -17,39 +17,27 @@ internal sealed partial class Shell {
         try {
             Environment.SetEnvironmentVariable("COROQ_DLSS_RR_UI",null);
             foreach (string code in new[]{"en","fr"}) {
-                var prefs = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,prefs,true);
-                shell.hardware = Hardware.Sample();
+                var shell = SettingsWindow(home,code);
                 shell.hardware.gpus[0].name = "NVIDIA GeForce RTX 3070"; shell.hardware.gpus[0].vram = 8L << 30;
                 var g = GraphicsSettings.Defaults();
                 g.Upscaler = "dlss"; g.DlssMode = "quality"; g.FrameGeneration = "4x"; g.FrameWarp = true; g.Resolution = "3840x2160"; g.ConsoleRequest = "series-x";
                 g.DlssPreset = "m"; g.RayReconstruction = true;
                 shell.demoGraphics = g;
-                shell.current = prefs.library[0];
-                string heavy = shell.T("vramHeavy"), experimental = shell.T("fgExperimental");
-                Func<TextBlock,Brush,bool> dotted = (t,tone) => {
-                    var line = t.Parent as StackPanel;
-                    var dot = line == null ? null : line.Children.OfType<Border>().FirstOrDefault();
-                    return tone == null ? dot == null : dot != null && dot.Background == tone;
+                var fit = shell.FitOf(g);
+                string over = shell.T("vramFit_over"), memory = shell.M("menu.part.memory");
+                Func<string,string,bool> heavy = (id,part) => {
+                    var said = shell.RowSaid(id);
+                    int at = said.IndexOf(memory), cost = fit.Parts.IndexOf(part);
+                    return at >= 0 && cost >= 0 && said[at + 1] == shell.T("gigabytes",shell.FitGb(fit.Costs[cost] / 1024.0)) && said.Contains(over)
+                        && LogicalAll<Path>(shell.pane.Rows[id].View.Host).Any(mark => mark.Stroke == shell.P("Amber"));
                 };
-                Func<string,OptRow> row = name => Logical(shell.stage).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == name);
-                Func<OptRow,string,TextBlock> badge = (r,text) => r == null ? null : Logical(r.Head).OfType<TextBlock>().FirstOrDefault(t => t.Text == text);
-                shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                shell.RenderPage(false);
-                var rr = row(shell.M("menu.dlss_rr"));
-                need(rr != null,code + ": the ray reconstruction row");
-                var rrBadge = badge(rr,heavy);
-                need(rrBadge != null && dotted(rrBadge,shell.P("Amber")),code + ": ray reconstruction heavy, amber while over");
-                need(badge(rr,experimental) == null,code + ": ray reconstruction (turned on) not said experimental");
-                var preset = row(shell.M("panel.dlss_preset"));
-                var presetBadge = badge(preset,experimental);
-                need(presetBadge != null && dotted(presetBadge,null),code + ": model M experimental, muted (not adding to the memory)");
-                var fg = row(GameMenu.Label(Setting("frame_generation"),code,false));
-                need(badge(fg,heavy) != null,code + ": frame generation heavy");
-                shell.gamePage = 0;
-                shell.RenderPage(false);
-                need(badge(row(shell.M("panel.console")),heavy) != null,code + ": Series X heavy");
-                need(Logical(shell.stage).OfType<OptRow>().Count(r => badge(r,heavy) != null) >= 2,code + ": the 4K output heavy too");
+                need(shell.RowNow("dlss_rr") != null,code + ": the ray reconstruction row");
+                need(heavy("dlss_rr","ray_reconstruction"),code + ": ray reconstruction, its cost, amber while over");
+                need(shell.RowNow("dlss_rr").Flag == null && !shell.RowSaid("dlss_rr").Contains(shell.T("fgExperimental")),code + ": ray reconstruction (turned on) not said experimental");
+                need(shell.RowNow("dlss_preset").Value == "M" && !shell.RowNow("dlss_preset").Asks,code + ": model M, not blamed (not adding to the memory)");
+                need(heavy("frame_generation","frame_generation"),code + ": frame generation, its cost");
+                need(heavy("console_request","console"),code + ": Series X, its cost");
+                need(heavy("resolution","resolution"),code + ": the 4K output, its cost");
 
                 bool rrBefore = g.RayReconstruction;
                 object rrField = g.Field("dlss_rr"), warpField = g.Field("frame_warp"), presetField = g.Field("dlss_preset");
@@ -82,7 +70,7 @@ internal sealed partial class Shell {
                 need(strip(overStart) == null && strip(shell.T("vramFitReduced")) == null,code + ": nothing on 16 GB");
             }
         } finally { Environment.SetEnvironmentVariable("COROQ_DLSS_RR_UI",savedRr); }
-        Console.WriteLine("vramFitUi: badges on the rows (amber when they add to an estimate over the card), the game page's strip, Reduce to fit and an exact Undo");
+        Console.WriteLine("vramFitUi: the cost in the help of the rows (amber when they add to an estimate over the card), the game page's strip, Reduce to fit and an exact Undo");
     }
 }
 }

@@ -86,13 +86,13 @@ internal sealed partial class Shell {
         bool share = ready && PresenceConfig.GameEnabled;
         CheckBox title = null;
         string hint = !ready ? "discordSoon" : share ? "discordGameHint" : "discordPresenceHint";
-        Opt(card,T("discordPresence"),null,T(hint),Switch(T("discordPresence"),ready && !prefs.discordHidden,ready,on => {
+        Row(card,T("discordPresence"),T(hint),Switch(T("discordPresence"),ready && !prefs.discordHidden,ready,on => {
             prefs.discordHidden = !on;
             if (title != null) title.IsEnabled = on;
             if (!on) PresenceStop();
             Persist();
             if (on) PresenceStart();
-        }),null,ready ? null : T("soon"));
+        }),null,ready ? null : Badge(T("soon"),P("Field"),P("Muted")));
         if (!share) return;
         title = Switch(T("discordGameTitle"),prefs.discordGameTitle,!prefs.discordHidden,on => {
             if (prefs.discordHidden) return;
@@ -100,7 +100,7 @@ internal sealed partial class Shell {
             UpdateDiscordActivity();
             Persist();
         });
-        Opt(card,T("discordGameTitle"),null,null,title);
+        Row(card,T("discordGameTitle"),null,title);
     }
 }
 }

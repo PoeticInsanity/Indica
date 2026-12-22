@@ -5,8 +5,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Windows;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -65,38 +63,30 @@ internal sealed partial class Shell {
             UiContext();
             Motion.Still = true;
             foreach (string code in Locale.Codes) {
-                string home = Directory.CreateDirectory(Path.Combine(dir,code)).FullName;
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                var shell = SettingsWindow(Directory.CreateDirectory(Path.Combine(dir,code)).FullName,code);
                 need(shell.locale.Code == code,"display language");
-                var settings = GraphicsSettings.Defaults();
-                Func<CheckBox> toggle = () => {
-                    var panel = new StackPanel();
-                    shell.DisplayRows(panel,settings,true,null);
-                    return Logical(panel).OfType<CheckBox>().SingleOrDefault(c => NameOf(c) == shell.T("displayTearing"));
-                };
+                const string id = "display.tearing";
+                Func<SettingRow> row = () => { var drawn = shell.RowDrawn(id); return drawn == null ? null : drawn.Now; };
                 Environment.SetEnvironmentVariable(offer,null);
                 Environment.SetEnvironmentVariable(force,null);
                 foreach (bool allowed in new[]{false,true}) {
-                    var box = toggle();
-                    need(box != null && box.IsEnabled && box.IsChecked == !allowed,"display switch before click");
-                    box.IsChecked = allowed;
-                    box.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                    need(settings.TearingAllowed == allowed && toggle().IsChecked == allowed,"display switch after click");
+                    need(row() != null && row().Label == shell.T("displayTearing") && row().Free && row().At == (allowed ? 0 : 1),"display switch before click");
+                    shell.RowChoose(id,allowed ? 1 : 0);
+                    need(shell.demoGraphics.TearingAllowed == allowed && row().At == (allowed ? 1 : 0),"display switch after click");
                 }
                 foreach (string forced in new[]{"0","1"}) {
                     Environment.SetEnvironmentVariable(force,forced);
-                    var box = toggle();
-                    need(!box.IsEnabled && box.IsChecked == (forced == "1") && settings.TearingAllowed,"locked override");
+                    need(!row().Free && row().At == (forced == "1" ? 1 : 0) && shell.demoGraphics.TearingAllowed,"locked override");
                 }
                 Environment.SetEnvironmentVariable(offer," 0 ");
-                need(toggle() == null,"hidden switch");
+                need(row() == null,"hidden switch");
             }
         } finally {
             Environment.SetEnvironmentVariable(force,oldForce);
             Environment.SetEnvironmentVariable(offer,oldOffer);
             Environment.SetEnvironmentVariable(sync,oldSync);
         }
-        Console.WriteLine("tearing: display defaults, 24 launch configurations and seven languages checked");
+        Console.WriteLine("tearing: display defaults, 24 launch configurations and nine languages checked");
     }
 }
 }

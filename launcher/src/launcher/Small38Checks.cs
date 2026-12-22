@@ -5,8 +5,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -15,7 +13,6 @@ internal sealed partial class Shell {
         var failed = new List<string>();
         Action<string,Action> part = (name,run) => { try { run(); } catch (Exception e) { failed.Add(name + ": " + e.Message); } };
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException(what); };
-        Action<ButtonBase> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         string home = Path.Combine(root,"small38"); Directory.CreateDirectory(home);
         const long G = 1L << 30;
         Func<string,long,long,Hardware> pc = (name,vram,ram) => new Hardware { gpus = new[]{ new Gpu { name = name, vendor = 0x10de, vram = vram * G, fl12 = true, uma = false,
@@ -92,11 +89,6 @@ internal sealed partial class Shell {
                 Environment.SetEnvironmentVariable(Optimizer.ProposalsSwitch,"0");
                 try {
                     need(Optimizer.Proposals(t,g).Count == 0,"switched off: " + keys(Optimizer.Proposals(t,g)));
-                    var shell = SmallShell(home,"en",rtx4060(),false);
-                    int under = shell.overlay.Children.Count;
-                    shell.ShowOptimize(shell.Tuned);
-                    need(shell.overlay.Children.Count == under,"switched off: no window where nothing differs");
-                    need(AimButton(shell) == null,"switched off: no way from the pill");
                 } finally { Environment.SetEnvironmentVariable(Optimizer.ProposalsSwitch,null); }
                 need(Optimizer.Proposals(t,g).Count == 2,"on again");
             });
@@ -110,13 +102,12 @@ internal sealed partial class Shell {
                         var t = tuned(rtx4060());
                         tables.Add(said(t));
                         need(t.DlssMode == "quality" && t.FrameGeneration == "off" && t.TextureDetail == 1 && t.Resolution == "1920x1080","Tuning.For (" + value + "): " + said(t));
-                        var performance = GraphicsGoal.For(t,GraphicsGoal.Performance);
-                        need(performance.DlssMode == "performance" && performance.FrameGeneration == "off","Performance on 8 GB (" + value + "): " + said(performance));
-                        var quality = GraphicsSettings.Defaults();
-                        var changes = GraphicsGoal.Apply(t,GraphicsGoal.Quality,quality,new GameEntry { console = "series-x" },new Preferences());
-                        need(!changes.Any(c => c.Proposal) && quality.DlssMode == "quality" && quality.FrameGeneration == "off" && quality.TextureDetail == 1,
-                            "the Quality profile (" + value + "): " + keys(changes));
-                        var shell = SmallShell(home,"en",rtx4060(),false);
+                        var shell = SmallShell(home,"en",rtx4060());
+                        Func<string,GraphicsSettings> with = id => { var g = GraphicsSettings.Defaults(); GraphicsPresets.Write(GraphicsPresets.Find(id),g,shell.PcFor(g)); return g; };
+                        var performance = with(GraphicsPresets.Performance); var balanced = with(GraphicsPresets.Balanced);
+                        need(performance.DlssMode == "performance" && performance.FrameGeneration == "off","the preset Performance on 8 GB (" + value + "): " + performance.DlssMode + " " + performance.FrameGeneration);
+                        need(balanced.DlssMode == "quality" && balanced.FrameGeneration == "off" && balanced.TextureDetail == 1,
+                            "the preset Balanced (" + value + "): " + balanced.DlssMode + " " + balanced.FrameGeneration + " " + balanced.TextureDetail);
                         shell.demoGraphics = null;
                         shell.ApplyTuning(shell.Tuned,true);
                         var first = shell.demoGraphics;
@@ -137,83 +128,12 @@ internal sealed partial class Shell {
                 need(tables[0] == tables[1],"Tuning.For the same either way: " + tables[0] + " / " + tables[1]);
                 need(files[0] == files[1],"the first start's file the same either way");
             });
-
-            part("window",() => {
-                foreach (string code in new[]{ "en", "fr" }) {
-                    var shell = SmallShell(home,code,rtx4060(),true);
-                    var t = shell.Tuned;
-                    need(t != null && t.VideoGiB == 8 && t.DlssMode == "quality" && t.Resolution == "1920x1080",code + ": the window's PC: " + said(t));
-                    int under = shell.overlay.Children.Count;
-                    shell.ShowOptimize(t);
-                    need(shell.overlay.Children.Count == under + 1,code + ": the window shown");
-                    var view = OptimizeView.Of(shell,under);
-                    need(view.Picked.Count == 1 && view.Picked[0].Value.Key == "upscalerMode" && view.Picked[0].Key.IsChecked == true,code + ": the picked mode's line, ticked: " + keys(view.Picked.Select(x => x.Value)));
-                    need(view.Offered.Count == 2 && view.Offered.All(x => x.Key.IsChecked == false),code + ": two proposals, unticked: " + keys(view.Offered.Select(x => x.Value)));
-                    need((string)view.Offered[0].Value.Picked == "performance" && (string)view.Offered[1].Value.Picked == "2x",code + ": Performance and x2");
-                    need(view.Label() == shell.T("optApplyAll") && view.Apply.IsEnabled,code + ": Apply all, as before");
-                    var mode = view.Offered[0].Value; var fg = view.Offered[1].Value;
-                    string modeLine = shell.T("optProposeEstimated",mode.BaseFps.ToString("0",shell.locale.Culture),"30");
-                    Func<double,string> display = b => shell.T("optProposeFg",(2 * b).ToString("0",shell.locale.Culture),b.ToString("0",shell.locale.Culture));
-                    need(view.Says(shell.T("optProposeHeading","30")) && view.Says(modeLine) && view.Says(display(fg.Bases["quality"])),
-                        code + ": the heading and the lines: " + String.Join(" | ",view.Texts()));
-                    click(view.Apply);
-                    var g = shell.demoGraphics;
-                    need(shell.overlay.Children.Count == under && g.DlssMode == "quality" && g.FrameGeneration == "off",code + ": Apply all: the picked mode, no generation: " + g.DlssMode + " " + g.FrameGeneration);
-
-                    g.DlssMode = "dlaa";
-                    shell.ShowOptimize(t);
-                    view = OptimizeView.Of(shell,under);
-                    view.Offered[0].Key.IsChecked = true; click(view.Offered[0].Key);
-                    need(view.Picked[0].Key.IsChecked == false,code + ": the mode's proposal unticks the picked mode");
-                    need(view.Label() == shell.T("optApplySome"),code + ": a selection");
-                    need(view.Says(display(fg.Bases["performance"])),code + ": x2 says the lighter base: " + String.Join(" | ",view.Texts()));
-                    view.Picked[0].Key.IsChecked = true; click(view.Picked[0].Key);
-                    need(view.Offered[0].Key.IsChecked == false && view.Says(display(fg.Bases["quality"])),code + ": the picked mode back, the proposal unticked");
-                    view.Offered[0].Key.IsChecked = true; click(view.Offered[0].Key);
-                    view.Offered[1].Key.IsChecked = true; click(view.Offered[1].Key);
-                    var earlier = LogicalAll<Button>(shell.toastHost).Where(b => NameOf(b) == shell.T("optUndo")).ToList();
-                    click(view.Apply);
-                    g = shell.demoGraphics;
-                    need(g.DlssMode == "performance" && g.FrameGeneration == "2x" && g.TextureDetail == 1,code + ": the ticked proposals applied: " + g.DlssMode + " " + g.FrameGeneration);
-                    var undo = LogicalAll<Button>(shell.toastHost).LastOrDefault(b => NameOf(b) == shell.T("optUndo") && !earlier.Contains(b));
-                    need(undo != null,code + ": the notice's Undo");
-                    click(undo);
-                    g = shell.demoGraphics;
-                    need(g.DlssMode == "dlaa" && g.FrameGeneration == "off",code + ": undone: " + g.DlssMode + " " + g.FrameGeneration);
-                }
-            });
-
-            part("pill",() => {
-                var shell = SmallShell(home,"en",rtx4060(),false);
-                var aim = AimButton(shell);
-                need(aim != null && aim.IsEnabled,"the pill's way to the proposals");
-                int under = shell.overlay.Children.Count;
-                click(aim);
-                need(shell.overlay.Children.Count == under + 1,"the window opened from the pill");
-                var view = OptimizeView.Of(shell,under);
-                need(view.Picked.Count == 0 && view.Offered.Count == 2 && !view.Apply.IsEnabled && view.Label() == shell.T("optApplySome"),
-                    "the proposals alone: " + view.Picked.Count + " " + view.Offered.Count + " " + view.Apply.IsEnabled + " " + view.Label());
-                var big = SmallShell(home,"en",pc("NVIDIA GeForce RTX 3060",12,16),false);
-                need(AimButton(big) == null,"12 GB: no way from the pill");
-            });
-
-            part("locales",() => {
-                foreach (string key in new[]{"optProposeHeading","optProposeEstimated","optProposeMeasured","optProposeFg","optProposeOpen"}) {
-                    string english = new Locale("en").T(key,"AAA","BBB");
-                    foreach (string code in Locale.Codes) {
-                        string text = new Locale(code).T(key,"AAA","BBB");
-                        need(text.Length > 0 && text != key,code + ": " + key + " missing");
-                        need(code == "en" || text != english,code + ": " + key + " not translated");
-                        foreach (string hole in new[]{"AAA","BBB"}) need(english.Contains(hole) == text.Contains(hole),code + ": " + key + " " + hole);
-                    }
-                }
-            });
         } finally { Environment.SetEnvironmentVariable(Optimizer.ProposalsSwitch,was); }
         if (failed.Count > 0) throw new InvalidOperationException("small38: " + String.Join(" | ",failed));
-        Console.WriteLine("small38: Performance and x2 offered unticked on an 8 GB card under its target, out of Apply all, applied when ticked and undone; none on 12 GB, "
-            + "on a measured base that holds, or switched off; the first start and the Quality profile unchanged; the words in the seven languages");
+        Console.WriteLine("small38: Performance and x2 proposed on an 8 GB card under its target, out of what is applied by itself, applied when taken and undone; none on 12 GB, "
+            + "on a measured base that holds, or switched off; the first start and the presets Balanced and Performance the same either way");
     }
-    static Shell SmallShell(string home,string code,Hardware h,bool dlaa) {
+    static Shell SmallShell(string home,string code,Hardware h) {
         var p = new Preferences { onboarded = true, language = code };
         var shell = new Shell(home,p,true);
         Demo.Fill(p);
@@ -224,43 +144,19 @@ internal sealed partial class Shell {
             screen.Sizes.Add(new KeyValuePair<int,int>(1920,1080));
             shell.displays = new List<Display>{ screen };
         }
-        var game = p.library[0]; game.goal = null;
+        var game = p.library[0];
         var t = shell.Tuned;
         var g = GraphicsSettings.Defaults();
         if (t != null) {
             game.console = t.Console;
             Optimizer.Apply(Optimizer.Diff(t,g,game,p,shell.WideDisplay),t,g,game,p,shell.WideDisplay);
         }
-        if (dlaa) g.DlssMode = "dlaa";
         shell.demoGraphics = g;
-        shell.current = game; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 0;
+        shell.current = game; shell.page = "details"; shell.detailsTab = "settings";
         shell.lastPageFailure = null;
         shell.Draw();
         if (shell.lastPageFailure != null) throw new InvalidOperationException("the game's settings page: " + shell.lastPageFailure.Message);
         return shell;
-    }
-    static Button AimButton(Shell shell) {
-        var t = shell.TunedFor(shell.current);
-        if (t == null) return null;
-        string name = shell.T("optProposeOpen",t.Target.ToString("0",shell.locale.Culture));
-        return LogicalAll<Button>((object)shell.gameHeadHost ?? shell.stage).FirstOrDefault(b => NameOf(b) == name);
-    }
-    sealed class OptimizeView {
-        internal UIElement Window;
-        internal List<KeyValuePair<CheckBox,TuneChange>> Picked, Offered;
-        internal Button Apply;
-        internal static OptimizeView Of(Shell shell,int index) {
-            var v = new OptimizeView { Window = shell.overlay.Children[index] };
-            var lines = LogicalAll<CheckBox>(v.Window).Where(b => b.Tag is TuneChange).Select(b => new KeyValuePair<CheckBox,TuneChange>(b,(TuneChange)b.Tag)).ToList();
-            v.Picked = lines.Where(x => !x.Value.Proposal).ToList();
-            v.Offered = lines.Where(x => x.Value.Proposal).ToList();
-            v.Apply = LogicalAll<Button>(v.Window).FirstOrDefault(b => NameOf(b) == shell.T("optApplyAll") || NameOf(b) == shell.T("optApplySome"));
-            if (v.Apply == null) throw new InvalidOperationException("no Apply in the window");
-            return v;
-        }
-        internal string Label() { return ((TextBlock)((StackPanel)Apply.Content).Children[1]).Text; }
-        internal List<string> Texts() { return LogicalAll<TextBlock>(Window).Select(x => x.Text).Where(x => !String.IsNullOrEmpty(x)).ToList(); }
-        internal bool Says(string text) { return Texts().Contains(text); }
     }
 }
 }

@@ -328,8 +328,6 @@ internal static partial class Demo {
 }
 
 internal sealed partial class Shell {
-    const string SegmentShot = "segment-edge", SegmentSetting = "motion_blur";
-    bool segmentShot;
 
     Dictionary<string,Dictionary<string,string>> DemoConsoleValues() {
         var values = new Dictionary<string,Dictionary<string,string>> {
@@ -338,18 +336,7 @@ internal sealed partial class Shell {
             {"series-s",new Dictionary<string,string> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"},
                 {"local_shadow_quality","low"}, {"volumetrics_quality","medium"}, {"manual_mip_bias","0"}, {"reflection_quality","medium"}, {"taa","1"} }},
         };
-        if (segmentShot) foreach (var profile in values.Values) profile[SegmentSetting] = "on";
         return values;
-    }
-    void ShowSegmentShot() {
-        string label = GameMenu.Label(Setting(SegmentSetting),locale.Code,false);
-        var track = LogicalAll<SegmentTrack>(root).Single(t => AutomationProperties.GetName(t) == label);
-        ScrollToShow(track);
-        var last = LogicalAll<RadioButton>(track).Last();
-        Rect bounds = track.TransformToAncestor(root).TransformBounds(new Rect(track.RenderSize));
-        if (!new Rect(view).Contains(bounds) || bounds.Height <= 0 || last.IsChecked != true || !last.IsEnabled
-            || !LogicalTexts(last).SequenceEqual(new[]{GameMenu.Choice("on",locale.Code),"S·X"}))
-            throw new InvalidOperationException("The selected and marked segment is outside the capture or missing.");
     }
     internal const string PrepQuietShot = "settings-storage-quiet";
     internal const string LibraryOneShot = "library-one", ScrolledShot = "details-scrolled";
@@ -388,9 +375,8 @@ internal sealed partial class Shell {
     }
     internal void Capture(string directory) {
         string previous = Environment.GetEnvironmentVariable(WarmRetry.Switch);
-        segmentShot = Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") == SegmentShot;
         try { CapturePages(directory,previous); }
-        finally { segmentShot = false; Environment.SetEnvironmentVariable(WarmRetry.Switch,previous); }
+        finally { Environment.SetEnvironmentVariable(WarmRetry.Switch,previous); }
     }
 
     internal const string KeptShot = "settings-updates-kept", KeptAskShot = "settings-updates-kept-ask";
@@ -406,60 +392,32 @@ internal sealed partial class Shell {
     void CapturePages(string directory,string recoverySetting) {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
-        var shots = new[]{"details-settings-mouse","library","library-hover","search","details","details-custom","settings-general","details-settings-0","details-settings-1","details-settings-2","details-settings-3","details-settings-4","details-settings-5","details-settings-6","details-settings-7","details-settings-8","details-settings-keys-custom","details-settings-render","details-settings-lod","details-settings-goal","details-settings-goal-custom","details-settings-goal-ps5pro","details-settings-fg8g","settings-hardware",
-            "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","details-settings-rtx30","details-settings-rtx40","details-settings-nodxr","details-settings-rtx30-dlssfg","details-settings-rtx30-dlssfg-failed","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
-            "news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-goal","setup-goal-perf","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
+        var shots = new[]{"library","library-hover","search","details","details-custom","settings-general","settings-hardware",
+            "settings-hardware-unsupported","settings-search","settings-search-none","settings-search-hdr","settings-hardware-norebar","settings-hardware-aslr","settings-hardware-hybrid","settings-storage","settings-mods","settings-updates","settings-diagnostics","settings-agents","about",
+            "news","whats-new","session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","report-saved","setup-game","setup-game-error","setup-game-added","setup-pc","setup-shaders","ask-remove","error-toast","driver-toast","report-problem"};
         shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots)
-            .Concat(GameSettingsShots).Concat(SavesShots).Concat(PcDefaultsShots).Concat(SmallCardShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot,ComponentsShot}).ToArray();
+            .Concat(SavesShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot,ComponentsShot}).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
-        shots = shots.Concat(new[]{"details-settings-rr","details-settings-rr-off"}).ToArray();
-        if (GraphicsSettings.TearingOffered) shots = shots.Concat(new[]{"details-settings-tearing-on","details-settings-tearing-off"}).ToArray();
-        if (PanelBackground.Enabled)
-            shots = shots.Concat(new[]{"details-settings-panel-zero","details-settings-panel-hidden"}).ToArray();
-        if (AdapterSettings.Enabled)
-            shots = shots.Concat(new[]{"details-settings-amd","details-settings-intel","details-settings-budget"}).ToArray();
         shots = shots.Concat(new[]{"settings-hardware-nvheap"}).ToArray();
         shots = shots.Concat(new[]{"settings-hardware-repair","settings-storage-defender","settings-storage-scrolled","settings-storage-disk"}).ToArray();
         shots = shots.Concat(new[]{PrepQuietShot}).ToArray();
         if (Product.Enabled(Requirements.MfgDriverSwitch)) shots = shots.Concat(new[]{MfgDriverShot}).ToArray();
         shots = shots.Concat(new[]{"crash-start-diagnosis"}).ToArray();
         shots = shots.Where(name => name != "settings-mods").ToArray();
-        if (VideoBudget.Wide)
-            shots = shots.Concat(new[]{"settings-general-vram","details-settings-vram","details-settings-vram-error"}).ToArray();
         if (Product.Enabled(CommitAdvice.Switch)) {
             shots = shots.Concat(new[]{"ask-commit"}).ToArray();
             if (!CommitAdvice.HeadroomOnly) shots = shots.Concat(new[]{"ask-commit-large"}).ToArray();
         }
         if (PageFileRestore.Enabled) shots = shots.Concat(new[]{"library-pagefile","library-pagefile-restart","details-pagefile",
             "library-pagefile-room","details-pagefile-room"}).ToArray();
-        shots = shots.Concat(ReasonShots).Concat(new[]{TextureBudgetShot,ScreenEffectsShot}).ToArray();
         if (KeptVersion.Enabled) shots = shots.Concat(new[]{KeptShot,KeptAskShot}).ToArray();
-        shots = shots.Concat(new[]{DualSenseShot}).ToArray();
-        shots = shots.Concat(new[]{PerformanceShot}).ToArray();
-        shots = shots.Concat(new[]{FrameWarpShot}).ToArray();
-        shots = shots.Concat(new[]{AnisotropyShot}).ToArray();
-        shots = shots.Concat(new[]{DlssSharpenerShot}).ToArray();
-        const string directShot = "details-settings-panel-direct";
-        if (OverlayKey.SimpleCloseEnabled) shots = shots.Concat(new[]{directShot}).ToArray();
-        if (NvidiaFiles.Enabled) shots = shots.Concat(new[]{FrameWarpRepairShot}).ToArray();
         var pageShots = PageShots();
         shots = shots.Concat(pageShots.Keys).Distinct().ToArray();
         var only = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_SHOTS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
-        if (only.Length > 0 && OutputShapes.ChosenSize)
-            shots = shots.Concat(new[]{"game-settings-08-native","game-settings-09-wide"}).ToArray();
         if (FolderPath.Enabled && only.Contains("folder-refusal")) shots = shots.Concat(new[]{"folder-refusal"}).ToArray();
         if (FolderConflict.Enabled && only.Contains("folder-conflict")) shots = shots.Concat(new[]{"folder-conflict"}).ToArray();
         shots = shots.Concat(WindowShots.Where(name => only.Contains(name))).ToArray();
-        var lagShots = new[]{"details-lag-on","details-lag-paused","details-lag-failed","details-lag-bypassed"};
-        shots = shots.Concat(lagShots).ToArray();
-        if (GameMenu.ContextsOn) shots = shots.Concat(new[]{KeyContextShot}).ToArray();
-        if (GameMenu.NativeOn) shots = shots.Concat(new[]{NativeKeysShot,NativeOffShot}).ToArray();
-        const string prepBadge = "details-settings-prep-badge", prepFull = "details-settings-prep-full";
-        shots = shots.Concat(new[]{prepBadge,prepFull}.Where(name => only.Contains(name))).ToArray();
-        const string bandShot = "details-settings-panel-band";
-        if (GameMenu.BandEnabled && only.Contains(bandShot)) shots = shots.Concat(new[]{bandShot}).ToArray();
         if (only.Length > 0) shots = shots.Where(s => only.Contains(s)).ToArray();
-        if (segmentShot) shots = new[]{SegmentShot};
         bool quick = Environment.GetEnvironmentVariable("COROQ_CAPTURE_QUICK") == "1";
         var langs = (Environment.GetEnvironmentVariable("COROQ_CAPTURE_LANGS") ?? "").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries).Where(l => Locale.Codes.Contains(l)).ToArray();
         if (langs.Length == 0) langs = new[]{"en","fr"};
@@ -514,7 +472,6 @@ internal sealed partial class Shell {
                 demoAslrOff = shot == "settings-hardware-aslr";
                 prefs.sort = "recent";
                 hardware = Hardware.Sample();
-                if (shot == TextureBudgetShot) hardware.gpus[0].vram = 8L << 30;
                 if (shot == "settings-hardware-norebar") { hardware.gpus[0].upload_heap = false; hardware.gpus[0].cpu_visible = 256L << 20; }
                 mfgDriverPreview = shot == MfgDriverShot;
                 if (mfgDriverPreview) SetMfgLaptop(hardware.Preferred);
@@ -523,16 +480,11 @@ internal sealed partial class Shell {
                     hardware.gpus = new[]{ new Gpu { name = "Intel Iris Xe Graphics", vendor = 0x8086, vram = 128L << 20, fl12 = true, uma = true,
                         sm66 = true, mesh = true, bindless = true, root11 = true }, hardware.gpus[0] };
                 }
-                if (shot.StartsWith("details-settings-rtx30")) { hardware.gpus[0].name = "NVIDIA GeForce RTX 3070"; hardware.gpus[0].vram = 8L << 30; }
-                if (HeavyShots.Contains(shot) || shot == "details-settings-rtx40") { hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; hardware.gpus[0].vram = 12L << 30; }
+                if (HeavyShots.Contains(shot)) { hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; hardware.gpus[0].vram = 12L << 30; }
                 if (shot == "details-optimize-8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 3060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; hardware.ram = 16L << 30; }
-                if (SmallCardShots.Contains(shot)) { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; hardware.ram = 16L << 30; }
                 if (shot == "details-optimize-rx9000") {
                     hardware.gpus[0].name = "AMD Radeon RX 9070 XT"; hardware.gpus[0].vendor = 0x1002; hardware.gpus[0].driver = "32.0.32029.2010";
                     hardware.ram = 32L << 30;
-                }
-                if (shot == "details-settings-nodxr") {
-                    hardware.gpus[0].name = "AMD Radeon RX 5700 XT"; hardware.gpus[0].vendor = 0x1002; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].dxr = 0;
                 }
                 if (shot == "settings-hardware-unsupported") {
                     hardware.gpus[0].name = "Intel UHD Graphics"; hardware.gpus[0].vendor = 0x8086;
@@ -541,7 +493,7 @@ internal sealed partial class Shell {
                     hardware.Cpu = "Intel Core i5"; hardware.physical = 4; hardware.logical = 8; hardware.ram = 8L << 30;
                 }
                 query = shot == "search" ? "er" : ""; forceHover = shot == "library-hover" ? "hero" : null;
-                settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null; gameRows = null;
+                settingsQuery = shot == "settings-search" ? "shader" : shot == "settings-search-none" ? "zzzz" : ""; searchGroups = null;
                 demoLive = null; demoBench = null;
                 demoKept = shot == KeptShot || shot == KeptAskShot ? new Kept { Version = DemoPrevious(Product.Version), Folder = "" } : null;
                 warmGame = null; warmQueue.Clear(); warmSkip = false; warmChecking = false; warmValue = new WarmupProgress();
@@ -550,57 +502,16 @@ internal sealed partial class Shell {
                 foreach (var g in prefs.library) g.staleBy = null;
                 if (shot == LibraryOneShot) prefs.library.RemoveRange(1,prefs.library.Count - 1);
                 if (shot == "setup-shaders") { hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F"; }
-                prefs.goal = null;
-                if (shot == "setup-goal-perf") {
-                    hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30;
-                    hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F"; hardware.ram = 16L << 30;
-                    prefs.goal = GraphicsGoal.Performance;
-                }
-                if (shot == "details-settings-fg8g") { hardware.gpus[0].name = "NVIDIA GeForce RTX 4060"; hardware.gpus[0].vram = 8L << 30; hardware.gpus[0].cpu_visible = 8L << 30; }
                 if (shot == "empty-library" || shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
-                bool rrShot = shot == "details-settings-rr" || shot == "details-settings-rr-off";
-                if (rrShot) {
-                    hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; hardware.gpus[0].vendor = 0x10de;
-                    demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss"; demoGraphics.DlssMode = "quality";
-                    demoGraphics.RayTracingMode = shot == "details-settings-rr" ? "dxr" : "off";
-                    demoGraphics.RayReconstruction = shot == "details-settings-rr";
-                }
-                if (shot == "details-settings-rtx30") { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss"; demoGraphics.FrameGeneration = "6x"; }
-                bool dlssFgShot = shot.StartsWith("details-settings-rtx30-dlssfg");
-                advancedOpen.Clear();
-                if (dlssFgShot) {
-                    demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss"; demoGraphics.FrameGeneration = "2x"; DlssFgRtx2030.Set(demoGraphics,true);
-                    bool failed = shot.EndsWith("-failed");
-                    demoCapabilities = Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30",failed ? "failed" : "on",failed ? "sr_failed" : null));
-                }
                 if (HeavyShots.Contains(shot)) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "off"; demoGraphics.Resolution = "3840x2160"; demoGraphics.RayTracingMode = "dxr"; }
-                if (PcDefaultsShots.Contains(shot)) {
-                    demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = shot == "details-optimize-8g" ? "dlss" : "fsr"; demoGraphics.DlssMode = "dlaa";
-                    demoGraphics.Resolution = "3840x2160"; demoGraphics.FrameGeneration = "2x"; demoGraphics.TextureDetail = 0; demoGraphics.RayTracingMode = "dxr";
-                    prefs.library[0].console = "series-x";
-                }
-                if (SmallCardShots.Contains(shot)) {
-                    demoGraphics = GraphicsSettings.Defaults();
-                    var small = Tuned;
-                    if (small != null) {
-                        prefs.library[0].console = small.Console;
-                        Optimizer.Apply(Optimizer.Diff(small,demoGraphics,prefs.library[0],prefs,WideDisplay).Where(c => c.Key != "streamBudget" && c.Key != "cardBudget"),
-                            small,demoGraphics,prefs.library[0],prefs,WideDisplay);
-                    }
-                    if (shot == "details-optimize-small") demoGraphics.DlssMode = "dlaa";
-                }
-                if (shot == "details-settings-rtx40") { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss"; demoGraphics.FrameGeneration = "4x"; }
-                if (shot == "details-settings-nodxr") { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "fsr"; demoGraphics.RayTracingMode = "off"; }
-                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; entry.goal = null; }
-                if (shot == "details-settings-fg8g") { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss"; demoGraphics.FrameGeneration = "2x"; }
-                if (shot == ScreenEffectsShot) { demoGraphics = GraphicsSettings.Defaults(); ScreenEffects.Set(demoGraphics,"aim_vignette",false); }
+                foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; }
                 if (shot.StartsWith("setup")) {
                     prefs.library.RemoveRange(1,prefs.library.Count - 1);
                     if (shot == "setup-game" || shot == "setup-game-error") prefs.library.Clear();
                     if (shot == "setup-game-error") { setupError = T("pcVersion"); setupPicked = @"D:\Games\Glass Meridian PC"; }
                     if (shot == "setup-game-added") setupGame = prefs.library[0];
-                    setupStep = shot == "setup-pc" ? 1 : shot == "setup-shaders" ? SetupIndex("shaders") : shot.StartsWith("setup-goal") ? Math.Max(0,SetupIndex("goal")) : 0;
+                    setupStep = shot == "setup-pc" ? 1 : shot == "setup-shaders" ? SetupIndex("shaders") : 0;
                 }
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
@@ -609,272 +520,33 @@ internal sealed partial class Shell {
                     shot.StartsWith("settings") || shot == "about" ? "settings" : shot == "news" ? "news" : "library";
                 section = shot == "about" ? "about" : shot.StartsWith("settings-") ? shot.Substring(9).Split('-')[0] : "general";
                 demoForeign = ForeignShots.Contains(shot);
-                detailsTab = shot.StartsWith("details-settings") || shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : "overview";
-                if (shot == ScrolledShot) { detailsTab = "settings"; gamePage = 0; }
-                bool adapterShot = shot == "details-settings-amd" || shot == "details-settings-intel";
-                bool budgetShot = shot == "details-settings-budget";
-                if (adapterShot || budgetShot) {
-                    bool intel = shot == "details-settings-intel";
-                    var sample = hardware.gpus[0];
-                    sample.vendor = intel ? 0x8086 : 0x1002;
-                    sample.name = intel ? "Intel Arc B580" : "AMD Radeon RX 9070 XT";
-                    sample.device = null;
-                    sample.vram = (intel ? 12L : 16L) << 30;
-                    demoGraphics = GraphicsSettings.Defaults();
-                    demoGraphics.Upscaler = intel ? "xess" : "fsr";
-                    demoGraphics.FrameGenerator = "xess";
-                    demoGraphics.FrameGeneration = "2x";
-                    demoGraphics.Reflex = "on";
-                    demoGraphics.VramLimit = 12288;
-                    if (budgetShot) {
-                        prefs.cardBudget = 8192;
-                        advancedOpen.Add(0);
-                        demoCapabilities = new Dictionary<string,object> {
-                            {"card",new Dictionary<string,object> { {"tier","amd"}, {"limit_mib",8192}, {"budget_mib",7300} }}
-                        };
-                    }
-                }
-                bool globalVideo = shot == "settings-general-vram";
+                detailsTab = shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : "overview";
+                if (shot == ScrolledShot) { detailsTab = "settings"; settingPage = "graphics"; }
                 settingsOpen.Clear();
-                if (globalVideo) settingsOpen.Add(MemoryFold);
-                bool titleVideo = shot == "details-settings-vram" || shot == "details-settings-vram-error";
-                if (globalVideo || titleVideo) {
-                    hardware.gpus[0].vram = 24L << 30;
-                    hardware.gpus[0].budget = 23L << 30;
-                    hardware.gpus[0].name = "AMD Radeon RX 7900 XTX";
-                    hardware.gpus[0].vendor = 0x1002;
-                    prefs.cardBudget = globalVideo ? 20480 : 0;
-                    demoGraphics = GraphicsSettings.Defaults();
-                    demoGraphics.VramLimit = 21017;
-                    if (titleVideo) advancedOpen.Add(0);
-                }
-                if (shot == "session-settings") gamePage = 0;
+                if (shot == "session-settings") settingPage = "graphics";
                 NvidiaFiles.Imposed.Clear();
-                if (shot == FrameWarpRepairShot) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.FrameWarp = true; NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Modified; }
-                demoPrepOverlay = shot == prepFull ? 1 : 0;
-                bool prepShot = shot == prepBadge || shot == prepFull;
-                demoSimpleClose = shot == directShot;
-                demoCycle = demoSimpleClose ? 0x71 : OverlayKey.F9;
-                if (segmentShot) {
-                    page = "details"; detailsTab = "settings"; gamePage = Setting(SegmentSetting).Page;
-                    demoGraphics = GraphicsSettings.Defaults(); demoGraphics.SetTitleChoice(SegmentSetting,"on");
-                }
-                bool tearingShot = shot == "details-settings-tearing-on" || shot == "details-settings-tearing-off";
-                bool panelShot = shot == "details-settings-panel-zero" || shot == "details-settings-panel-hidden";
-                demoSimpleBackground = shot != "details-settings-panel-hidden";
-                demoOpacity = shot == "details-settings-panel-zero" ? 0 : 88;
-                if (prepShot) gamePage = 4;
-                else if (panelShot) {
-                    gamePage = 4;
-                    advancedOpen.Add(gamePage);
-                }
-                else if (titleVideo) gamePage = 0;
-                else if (shot == FrameWarpRepairShot) gamePage = 1;
-                else if (tearingShot) {
-                    gamePage = 0;
-                    advancedOpen.Add(gamePage);
-                    demoGraphics = GraphicsSettings.Defaults();
-                    demoGraphics.AllowTearing(shot == "details-settings-tearing-on");
-                }
-                else if (shot.StartsWith("details-settings-") && !ReasonShots.Contains(shot)) gamePage = budgetShot ? 0 : adapterShot || rrShot || shot.StartsWith("details-settings-rtx30") || shot == "details-settings-rtx40" || shot == "details-settings-render" || shot == "details-settings-fg8g" || shot == FrameWarpShot || shot == DlssSharpenerShot ? 1 : shot == "details-settings-lod" ? 3 : shot == "details-settings-keys-custom" || shot == "details-settings-mouse" || shot == DualSenseShot || shot == KeyContextShot || shot == NativeKeysShot || shot == NativeOffShot ? 5
-                    : shot == TextureBudgetShot || shot == AnisotropyShot || shot == ScreenEffectsShot || shot.StartsWith("details-settings-goal") || SmallCardShots.Contains(shot) ? 0
-                    : shot == PerformanceShot ? 3
-                    : shot == directShot || shot == bandShot ? 4 : shot == "details-settings-nodxr" ? 2 : Int32.Parse(shot.Substring(17));
-                demoSimpleTopCenter = shot == bandShot;
-                if (shot == "details-settings-lod") advancedOpen.Add(3);
-                if (shot == "details-settings-mouse" || shot == DualSenseShot) advancedOpen.Add(5);
-                if (shot == KeyContextShot || shot == NativeKeysShot || shot == NativeOffShot) advancedOpen.Add(5);
-                if (shot == "details-settings-render") { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "off"; demoGraphics.Resolution = "2560x1440"; demoGraphics.SetTitleChoice("scaling_mode","5/6"); }
-                if (shot == FrameWarpShot) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.FrameWarp = true; demoGraphics.FrameWarpReach = 25; }
-                if (shot == AnisotropyShot) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Anisotropy = "16"; }
-                if (shot == DlssSharpenerShot) {
-                    demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "dlss";
-                    demoGraphics.Sharpen = GraphicsSettings.Sharpens[5]; demoGraphics.DlssSharpener = "cas";
-                }
-                if (lagShots.Contains(shot)) {
-                    detailsTab = "settings"; gamePage = 1;
-                    hardware.gpus[0].name = "AMD Radeon RX 6800 XT";
-                    hardware.gpus[0].vendor = 0x1002;
-                    demoGraphics = GraphicsSettings.Defaults();
-                    demoGraphics.Upscaler = "fsr";
-                    string sample = shot.Substring("details-lag-".Length);
-                    var block = new Dictionary<string,object> { {"state",sample}, {"available",true} };
-                    if (sample == "bypassed") { block["available"] = null; block["reason_id"] = "not_asked"; }
-                    demoCapabilities = new Dictionary<string,object> { {"anti_lag",block} };
-                    bool bypassed = sample == "bypassed";
-                    demoCapabilities["low_latency"] = new Dictionary<string,object> { {"one_row",true}, {"row","anti_lag"}, {"armed",!bypassed},
-                        {"unarmed",bypassed ? "COROQ_ANTILAG2=1" : null}, {"on_request",bypassed ? (object)true : null}, {"reason",null} };
-                }
+                demoCycle = OverlayKey.F9;
                 demoKeys = null;
-                if (shot == "details-settings-keys-custom") { demoKeys = GameMenu.DefaultKeys(); demoKeys[2] = new[]{0x47,0}; }
-                keyContext = shot == KeyContextShot || shot == NativeKeysShot ? 1 : 0; demoContextKeys = null;
+                keyContext = 0; demoContextKeys = null;
                 demoPressure = GameMenu.PressureDefault;
-                demoNativeEnabled = shot == NativeKeysShot || (shot != NativeOffShot && GameMenu.NativeKbmDefault);
-                if (shot.StartsWith("details-settings-goal") && current != null) {
-                    bool custom = shot.EndsWith("-custom");
-                    var applied = GraphicsSettings.Defaults();
-                    current.goal = custom ? GraphicsGoal.Performance : null;
-                    GraphicsGoal.Apply(Tuned,GoalOf(current),applied,current,prefs);
-                    if (custom) { applied.CrowdDensity = 100; applied.TextureDetail = Math.Max(0,applied.TextureDetail - 1); }
-                    if (shot.EndsWith("-ps5pro")) BuiltInPresets.ApplyPs5Pro(applied,Tuned,current,prefs);
-                    demoGraphics = applied;
-                }
+                demoNativeEnabled = GameMenu.NativeKbmDefault;
                 view = scale == 1 ? at : new Size(Math.Floor(at.Width / scale),Math.Floor(at.Height / scale));
                 lastCrash = shot == "details" && current != null ? new Crash { Game = current, Code = 1, EngineCode = 4, Cause = "device-removed",
                     Summary = "device removed: the graphics card stopped answering (DXGI_ERROR_DEVICE_HUNG)", Duration = TimeSpan.FromMinutes(42) } : null;
                 Action<string,bool> pageShot;
                 if (pageShots.TryGetValue(shot,out pageShot)) pageShot(shot,false);
-                if (shot == "settings-search-hdr") DrawHdrToneShot();
-                else Draw();
+                Draw();
                 if (pageShot != null) pageShot(shot,true);
-                if (panelShot) {
-                    var rows = LogicalAll<OptRow>(root).ToList();
-                    var toggle = rows.Single(r => NameOf(r) == M("panel.simple_background"));
-                    var opacity = rows.Single(r => NameOf(r) == M("panel.opacity"));
-                    ScrollToShow(opacity);
-                    foreach (var row in new[]{toggle,opacity}) {
-                        var bounds = row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));
-                        if (bounds.Width <= 0 || bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                            throw new InvalidOperationException("Panel background control outside capture");
-                    }
-                    var slider = Logical(opacity).OfType<Slider>().Single();
-                    if (slider.Minimum != 0 || slider.Maximum != 100 || slider.Value != demoOpacity
-                        || Logical(toggle).OfType<CheckBox>().Single().IsChecked != demoSimpleBackground)
-                        throw new InvalidOperationException("Unexpected panel background");
-                }
-                if (prepShot) {
-                    var row = LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("panel.prep_overlay"));
-                    ScrollToShow(row);
-                    var choices = LogicalAll<RadioButton>(row).ToArray();
-                    if (choices.Length != 2 || choices[demoPrepOverlay].IsChecked != true)
-                        throw new InvalidOperationException("Unexpected startup preparation choice");
-                    foreach (var choice in choices) {
-                        var bounds = choice.TransformToAncestor(root).TransformBounds(new Rect(choice.RenderSize));
-                        if (bounds.Width <= 0 || bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                            throw new InvalidOperationException("Startup preparation choice outside capture");
-                    }
-                }
-                if (tearingShot) {
-                    var row = LogicalAll<OptRow>(root).Single(r => NameOf(r) == T("displayTearing"));
-                    ScrollToShow(row);
-                    var bounds = row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));
-                    if (bounds.Width <= 0 || bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                        throw new InvalidOperationException("Tearing row outside the capture");
-                    if (Logical(row).OfType<CheckBox>().Single().IsChecked != (shot == "details-settings-tearing-on"))
-                        throw new InvalidOperationException("Unexpected tearing choice");
-                }
-                if (budgetShot) {
-                    ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r).StartsWith(M("panel.limit"),StringComparison.Ordinal)));
-                    prefs.cardBudget = 0;
-                }
-                if (adapterShot) {
-                    var options = LogicalAll<OptRow>(root).ToList();
-                    var blocked = new[]{T("mfgOption"),M("menu.dlss_rr"),M("panel.dlss_preset")};
-                    if (options.Any(r => blocked.Any(label => NameOf(r).StartsWith(label,StringComparison.Ordinal))))
-                        throw new InvalidOperationException("NVIDIA option on " + shot);
-                    if (LowLatency.OneRow) {
-                        string maker = M(LowLatency.NameKey(shot == "details-settings-intel" ? LowLatency.Xell : LowLatency.AntiLag));
-                        ScrollToShow(options.Single(r => NameOf(r) == maker));
-                    } else {
-                        string reflexName = GameMenu.Label(Setting("reflex"),locale.Code,false);
-                        if (options.Where(r => NameOf(r).StartsWith(reflexName,StringComparison.Ordinal))
-                                .Any(r => LogicalAll<Border>(r).Any(b => NameOf(b) == reflexName && b.IsEnabled)))
-                            throw new InvalidOperationException("Reflex offered on " + shot);
-                        ScrollToShow(options.Single(r => NameOf(r).StartsWith(GameMenu.Label(Setting("frame_generator"),locale.Code,false),StringComparison.Ordinal)));
-                    }
-                }
-                if (rrShot) ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.dlss_rr")));
-                if (segmentShot) ShowSegmentShot();
-                if (GameMenu.BandEnabled && (shot == bandShot || shot == "details-settings-4")) {
-                    string caption = M("panel.simple_top_center");
-                    var bandRow = LogicalAll<OptRow>(root).Single(r => NameOf(r) == caption);
-                    ScrollToShow(bandRow);
-                    var bounds = bandRow.TransformToAncestor(root).TransformBounds(new Rect(bandRow.RenderSize));
-                    var toggle = LogicalAll<CheckBox>(bandRow).Single(c => NameOf(c) == caption);
-                    if (bounds.Height <= 0 || !new Rect(view).Contains(bounds) || toggle.IsChecked != demoSimpleTopCenter)
-                        throw new InvalidOperationException("The top bar choice is outside the capture or has the wrong state.");
-                }
-                if (dlssFgShot) ScrollToShow(dlssFgRow);
-                if (lagShots.Contains(shot)) ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.antilag")));
-                if (shot == directShot || (shot == "details-settings-4" && OverlayKey.SimpleCloseEnabled)) ScrollToGameSettings();
-                if (shot == TextureBudgetShot) ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("panel.texture_budget")));
-                if (shot == ScreenEffectsShot) ScrollToShow(effectRows["speed_vignette"]);
-                if (shot.StartsWith("details-settings-goal")) ScrollToGameSettings();
-                if (shot == "details-settings-mouse") ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.mouse.wheel_zoom")));
-                if (shot == "details-settings-fg8g") ScrollToShow(fgWarnNote);
-                if (shot == DualSenseShot) ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.dualsense.vibration")));
-                if (shot == FrameWarpRepairShot) {
-                    var repairRow = LogicalAll<OptRow>(root).Single(r => NameOf(r) == M(FrameWarpLabels["frame_warp"]));
-                    ScrollToShow(repairRow);
-                    if (Logical(repairRow).OfType<CheckBox>().Single().IsEnabled || !Logical(repairRow).OfType<Button>().Any(b => NameOf(b) == T("repair")))
-                        throw new InvalidOperationException("Frame Warp is not locked with Repair.");
-                }
-                if (shot == FrameWarpShot) {
-                    ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M(FrameWarpLabels["frame_warp_edges"])));
-                    var warp = LogicalAll<OptRow>(root).Single(r => NameOf(r) == M(FrameWarpLabels["frame_warp"]));
-                    var warpBounds = warp.TransformToAncestor(root).TransformBounds(new Rect(warp.RenderSize));
-                    if (warpBounds.Height <= 0 || !new Rect(view).Contains(warpBounds) || Logical(warp).OfType<CheckBox>().Single().IsChecked != true)
-                        throw new InvalidOperationException("The Frame Warp switch is outside the capture or off.");
-                }
-                if (shot == PerformanceShot) ScrollToShow(LogicalAll<OptRow>(root).Single(r => NameOf(r) == M(PerformanceLabels["keep_awake"])));
-                if (shot == AnisotropyShot) {
-                    var aniso = LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.anisotropy"));
-                    ScrollToShow(aniso);
-                    var anisoBounds = aniso.TransformToAncestor(root).TransformBounds(new Rect(aniso.RenderSize));
-                    if (anisoBounds.Height <= 0 || !new Rect(view).Contains(anisoBounds) || LogicalAll<RadioButton>(aniso).Last().IsChecked != true)
-                        throw new InvalidOperationException("The anisotropic filtering row is outside the capture or not at 16x.");
-                }
-                if (shot == DlssSharpenerShot) {
-                    var filter = LogicalAll<OptRow>(root).Single(r => NameOf(r) == M("menu.dlss_sharpener"));
-                    ScrollToShow(filter);
-                    var filterBounds = filter.TransformToAncestor(root).TransformBounds(new Rect(filter.RenderSize));
-                    var picks = LogicalAll<RadioButton>(filter).ToList();
-                    if (filterBounds.Height <= 0 || !new Rect(view).Contains(filterBounds) || picks.Count != 2 || picks[1].IsChecked != true || !picks[1].IsEnabled)
-                        throw new InvalidOperationException("The DLSS sharpening row is outside the capture or not at FidelityFX CAS.");
-                }
-                if (globalVideo || titleVideo) {
-                    string caption = globalVideo ? T("cardBudget") : M("panel.limit");
-                    var row = LogicalAll<OptRow>(root).Single(r => NameOf(r).StartsWith(caption,StringComparison.Ordinal));
-                    var field = LogicalAll<TextBox>(row).Single();
-                    var picker = LogicalAll<ComboBox>(row).Single();
-                    if (field.Text != (globalVideo ? "20480" : "21017") || !picker.Items.Contains(BudgetText(24576)))
-                        throw new InvalidOperationException("Unexpected video budget");
-                    if (shot == "details-settings-vram-error") {
-                        field.Text = "24577";
-                        LogicalAll<Button>(row).Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                        if (demoGraphics.VramLimit != 21017 || !LogicalAll<TextBlock>(row).Any(t => t.Text == T("cardBudgetRange","24576") && t.Visibility == Visibility.Visible))
-                            throw new InvalidOperationException("Video budget refusal missing");
-                    }
-                    ScrollToShow(row);
-                    var bounds = row.TransformToAncestor(root).TransformBounds(new Rect(row.RenderSize));
-                    if (bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                        throw new InvalidOperationException("Video budget outside capture");
-                    prefs.cardBudget = 0;
-                }
-                if (shot == "details-settings-lod") {
-                    var setting = GameMenu.Find("tex_lod_scale_objects");
-                    string label = GameMenu.Label(setting,locale.Code,false);
-                    var slider = LogicalAll<Slider>(root).Single(s => AutomationProperties.GetName(s) == label);
-                    ScrollToShow(slider);
-                    var bounds = slider.TransformToAncestor(root).TransformBounds(new Rect(slider.RenderSize));
-                    if (bounds.Height <= 0 || !new Rect(view).Contains(bounds))
-                        throw new InvalidOperationException("The object LOD slider is outside the capture.");
-                }
-                ReasonShot(shot);
-                if (shot == KeyContextShot) ShowKeyContextShot();
-                if (shot == NativeKeysShot) ShowNativeKeysShot();
-                if (shot == NativeOffShot) ShowNativeOffShot();
                 if (shot == "settings-hardware-repair") ScrollToShow(nvRepairButton);
                 if (shot == "settings-hardware-nvheap") ScrollToShow(nvRepairButton);
                 if (shot == MfgDriverShot) CheckMfgCapture();
                 if (shot == "settings-storage-defender") ScrollToShow(defenderRowShown);
                 if (shot == "settings-storage-scrolled") ScrollToShow(sectionHost);
-                if (shot == ScrolledShot) ScrollHalfway(sectionHost);
+                if (shot == ScrolledShot) ScrollHalfway(pane.List);
                 if (shot == "settings-storage-disk" && diskClean != null) ScrollToShow(diskClean);
                 if (shot.StartsWith("session")) ShowSession(current,DateTime.UtcNow.AddMinutes(-42).AddSeconds(-17));
                 if (shot == KeptAskShot) AskRollback(demoKept);
                 if (shot == "whats-new") WhatsNewCard(News.releases[0]);
-                if (shot == "details-heavy-optimize" || PcDefaultsShots.Contains(shot) || shot == "details-optimize-small") { var tuned = Tuned; if (tuned != null) ShowOptimize(tuned); }
                 if (shot == "drop") DropOverlay(true);
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
@@ -923,7 +595,6 @@ internal sealed partial class Shell {
                 ComponentsShotTaken(shot);
                 Render(Path.Combine(into,shot + ".png"),view,scale);
                 NoteFaults(shot,into);
-                ShotLanguageBack();
                 sessionTimer.Stop(); dropLayer = null;
             }
         }

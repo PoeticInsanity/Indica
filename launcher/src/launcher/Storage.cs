@@ -278,6 +278,7 @@ internal sealed class Preferences {
     public bool reduceMotion { get; set; }
     public string console { get; set; }
     public string goal { get; set; }
+    public string firstPreset { get; set; }
     public string channel { get; set; }
     public string updateChannel { get; set; }
     public bool updateChecks { get; set; }
@@ -384,7 +385,6 @@ internal sealed class Preferences {
         if (theme == null) theme = "system";
         if (startPage == null) startPage = "library";
         if (console == null) console = "series-x";
-        goal = GraphicsGoal.Clean(goal);
         channel = channel == "preview" || channel == "beta" ? "preview" : "stable";
         if (!UpdateChannels.Contains(updateChannel)) updateChannel = null;
         if (sort == null) sort = "recent";

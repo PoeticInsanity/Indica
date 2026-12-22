@@ -31,17 +31,5 @@ internal static class PrepOverlay {
 }
 
 internal sealed partial class Shell {
-    int demoPrepOverlay;
-
-    void PrepOverlayRow(Panel card) {
-        string label = M("panel.prep_overlay");
-        int? forced = PrepOverlay.Forced;
-        int choice = forced ?? (demo ? demoPrepOverlay : PrepOverlay.Read(SettingsHome));
-        string why = forced.HasValue ? GameMenu.Format(M("menu.status.forced"),PrepOverlay.Variable) : null;
-        Opt(card,label,"live",M("panel.help.prep_overlay"),
-            Segmented(label,new[]{M("panel.prep_overlay.badge"),M("panel.prep_overlay.fullscreen")},choice,i => {
-                if (!forced.HasValue) SetPanelField(PrepOverlay.Field,PrepOverlay.Value(i),() => demoPrepOverlay = i);
-            },!forced.HasValue),LockNote(why));
-    }
 }
 }

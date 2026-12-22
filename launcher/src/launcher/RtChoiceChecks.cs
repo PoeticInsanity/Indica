@@ -4,8 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Automation;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -45,29 +43,26 @@ internal sealed partial class Shell {
             var shell = ShellIn(home,p);
             shell.hardware = rtx;
             var game = shell.AddGame(standIn("title.exe"));
-            Func<Shell,GameEntry,List<RadioButton>> choices = (s,entry) => {
-                s.lastPageFailure = null;
-                s.current = entry; s.page = "details"; s.detailsTab = "settings"; s.gamePage = 2;
-                s.RenderPage(false);
-                need(s.lastPageFailure == null,code + ": the ray tracing page built" + (s.lastPageFailure == null ? "" : ": " + s.lastPageFailure.Message));
-                var tracks = Logical(s.stage).OfType<Border>().Where(b => NameOf(b) == s.T("rayTracing") && b.Child is WrapPanel).ToList();
-                need(tracks.Count == 1 && tracks[0].IsEnabled,code + ": one ray tracing row, editable (" + tracks.Count + ")");
-                var list = ((WrapPanel)tracks[0].Child).Children.OfType<RadioButton>().ToList();
-                need(list.Count == 2 && (string)list[0].Content == s.T("on") && (string)list[1].Content == s.T("off"),code + ": On and Off");
-                return list;
+            const string id = "ray_tracing_mode";
+            Func<Shell,GameEntry,SettingRow> row = (s,entry) => {
+                s.current = entry;
+                var shown = s.RowDrawn(id);
+                need(shown != null && s.pane.Rows.Values.Count(r => r.Now.Label == s.M("menu.rt")) == 1,code + ": one ray tracing row");
+                need(shown.Now.Kind == RowKind.Switch && shown.Now.Labels.SequenceEqual(new[]{ s.M("off"), s.M("on") }),code + ": Off and On (" + String.Join(" | ",shown.Now.Labels) + ")");
+                return shown.Now;
             };
-            Func<Shell,int> notes = s => Logical(s.stage).OfType<TextBlock>().Count(b => b.Text == s.T("rtNoDxrWarning"));
+            Func<Shell,int> notes = s => s.RowSaid(id).Count(line => line == s.T("rtNoDxrWarning"));
 
-            var rows = choices(shell,game);
+            var rt = row(shell,game);
             string own = shell.TitleHome(game);
             need(GraphicsSettings.Load(own).RayTracingMode == "dxr",code + ": a new game's settings on a DXR 1.1 card are on (" + GraphicsSettings.Load(own).RayTracingMode + ")");
-            need(rows.All(r => r.IsEnabled) && rows[0].IsChecked == true,code + ": On chosen, both choices free");
+            need(rt.Free && rt.At == 1,code + ": On chosen, the switch free");
             need(notes(shell) == 0,code + ": no note on a DXR 1.1 card");
 
-            rows[1].IsChecked = true;
+            shell.RowChoose(id,0);
             need(GraphicsSettings.Load(own).RayTracingMode == "off",code + ": Off written to the game's graphics.json (" + GraphicsSettings.Load(own).RayTracingMode + ")");
-            rows = choices(shell,game);
-            need(rows[1].IsChecked == true && rows.All(r => r.IsEnabled),code + ": Off shown, On still free");
+            rt = row(shell,game);
+            need(rt.At == 0 && rt.Free,code + ": Off shown, On still free");
             var shared = GraphicsSettings.Load(home);
             shared.RayTracingMode = "off"; shared.Language = code;
             shared.Save(home,"launcher");
@@ -83,29 +78,28 @@ internal sealed partial class Shell {
                 need(tuned != null && g.HasRecommended(tuned),code + ": the next start settled " + which + " recommended settings");
                 need(g.RayTracingMode == "off",code + ": " + which + " Off kept by the next start (" + g.RayTracingMode + ")");
             }
-            rows = choices(next,game);
-            need(rows[1].IsChecked == true && rows.All(r => r.IsEnabled),code + ": after the next start, Off shown and On free");
+            rt = row(next,game);
+            need(rt.At == 0 && rt.Free,code + ": after the next start, Off shown and On free");
             var bench = next.RayTracingOptions(new BenchConfig { RayTracing = "dxr" });
             need(bench.Count == 2 && bench[1].Label == next.T("off") && bench[0].Lock == null && bench[1].Lock == null,code + ": the benchmark's On and Off free on a DXR 1.1 card");
 
             next.hardware = noDxr;
             var other = next.AddGame(standIn("other.exe"));
-            rows = choices(next,other);
+            rt = row(next,other);
             string otherOwn = next.TitleHome(other);
             need(GraphicsSettings.Load(otherOwn).RayTracingMode == "off",code + ": a new game's settings without DXR 1.1 are off (" + GraphicsSettings.Load(otherOwn).RayTracingMode + ")");
-            need(rows[1].IsChecked == true && rows[1].IsEnabled && !rows[0].IsEnabled,code + ": without DXR 1.1, Off chosen and On locked");
-            need((rows[0].ToolTip as string) == next.T("rtNoDxr") && AutomationProperties.GetHelpText(rows[0]) == next.T("rtNoDxr"),code + ": On's reason without DXR 1.1");
-            need(notes(next) == 1,code + ": the note under the row without DXR 1.1 (" + notes(next) + ")");
+            need(rt.At == 0 && !rt.Free,code + ": without DXR 1.1, Off shown and the row locked");
+            need(rt.Lock == next.T("rtNoDxr") && next.RowSaid(id).Contains(next.T("rtNoDxr")),code + ": its reason without DXR 1.1 (" + rt.Lock + ")");
+            need(notes(next) == 1,code + ": the note in its help without DXR 1.1 (" + notes(next) + ")");
             bench = next.RayTracingOptions(new BenchConfig { RayTracing = "dxr" });
             need(bench[0].Lock == next.T("rtNoDxr") && bench[1].Lock == null,code + ": the benchmark's On locked, Off free without DXR 1.1");
             var carried = GraphicsSettings.Load(own);
             carried.RayTracingMode = "dxr";
             carried.Save(own,"launcher");
-            rows = choices(next,game);
-            need(rows[0].IsChecked == true && rows[1].IsEnabled && notes(next) == 1,code + ": a file that says on without DXR 1.1: shown, Off free, the note");
-            rows[1].IsChecked = true;
-            rows = choices(next,game);
-            need(GraphicsSettings.Load(own).RayTracingMode == "off" && rows[1].IsChecked == true && !rows[0].IsEnabled,code + ": set right to Off, On locked again");
+            rt = row(next,game);
+            need(rt.At == 0 && rt.Lock == next.T("rtNoDxr") && notes(next) == 1,code + ": a file that says on without DXR 1.1: Off, what the game runs with, locked with its reason and the note");
+            next.RowChoose(id,1);
+            need(GraphicsSettings.Load(own).RayTracingMode == "dxr",code + ": the file left as it is, for a DXR 1.1 card (" + GraphicsSettings.Load(own).RayTracingMode + ")");
         }
 
         foreach (string code in Locale.Codes) {
@@ -113,7 +107,7 @@ internal sealed partial class Shell {
             need(!l.Strings.ContainsKey("rtOffLocked") && !l.Strings.ContainsKey("rtOffLockedRow"),code + ": the texts of the lock on Off gone");
             need(l.T("rtNoDxr").Length > 0 && l.T("rtNoDxrWarning").Contains("DXR 1.1"),code + ": the reason and the note");
         }
-        Console.WriteLine("rtChoice: on by default on every DXR 1.1 card, Off free and kept by the next start, the benchmark's Off free; without DXR 1.1 off by default, On locked with its reason and the note");
+        Console.WriteLine("rtChoice: on by default on every DXR 1.1 card, Off free and kept by the next start, the benchmark's Off free; without DXR 1.1 off by default, locked at Off with its reason and the note, whatever the file says");
     }
 }
 }

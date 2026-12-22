@@ -18,104 +18,17 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    readonly HashSet<string> pendingNext = new HashSet<string>();
-    readonly HashSet<string> fileNext = new HashSet<string>();
-    bool NextPending(string caption) { return pendingNext.Contains(caption) || fileNext.Contains(caption); }
-    readonly Dictionary<string,Border> nextTags = new Dictionary<string,Border>();
-    void ClearPendingNext() { pendingNext.Clear(); fileNext.Clear(); launchedNext = null; }
     internal const string RowTag = "row", KickerTag = "kicker";
     Border Separator() { return new Border { Height = 1, Background = P("Edge"), Margin = new Thickness(0,2,0,2) }; }
     static bool AfterKicker(Panel card) {
         var last = card.Children.Count == 0 ? null : card.Children[card.Children.Count - 1] as FrameworkElement;
         return last != null && (last.Tag as string) == KickerTag;
     }
-    TextBlock Kicker(Panel card,string text,bool accent = false) {
-        if (card.Children.Count > 0) card.Children.Add(Separator());
-        var kicker = new TextBlock { Text = (text ?? "").ToUpper(locale.Culture), FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.eyebrow.size"),
-            Foreground = P(accent ? "AccentLine" : "Muted"), Margin = new Thickness(0,20,0,4), Tag = KickerTag, TextWrapping = TextWrapping.Wrap };
-        card.Children.Add(kicker);
-        return kicker;
-    }
-    FrameworkElement Opt(Panel card,string caption,string when,string detail,UIElement action = null,UIElement below = null,string flag = null,string reco = null) {
-        bool differs = RecoDiffers(reco);
-        var head = new StackPanel { Orientation = Orientation.Horizontal };
-        if (differs) {
-            var mark = Dot(P("Accent")); mark.Margin = new Thickness(0,0,8,0); mark.VerticalAlignment = VerticalAlignment.Center;
-            head.Children.Add(mark);
-        }
-        var name = Text(caption,14,P("Ink"),600); name.TextWrapping = TextWrapping.NoWrap;
-        head.Children.Add(name);
-        Border nextBadge = null;
-        if (when == "next") {
-            name.ToolTip = T("whenNext"); name.Background = System.Windows.Media.Brushes.Transparent;
-            nextBadge = Badge(T("whenNext"),P("AmberSoft"),P("Amber"));
-            nextBadge.Margin = new Thickness(8,0,0,0);
-            if (!(playing && NextPending(caption))) nextBadge.Visibility = Visibility.Collapsed;
-            head.Children.Add(nextBadge);
-            nextTags[caption] = nextBadge;
-        }
-        if (!String.IsNullOrEmpty(flag)) { var tag = Badge(flag,P("Field"),P("Muted")); tag.Margin = new Thickness(8,0,0,0); head.Children.Add(tag); }
-        if (card.Children.Count > 0 && !AfterKicker(card)) card.Children.Add(Separator());
-        var row = new OptRow { Margin = new Thickness(0,12,0,12), Tag = RowTag, Head = head };
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(head);
-        if (!String.IsNullOrEmpty(detail)) { var d = Hints.Mark(Text(detail,13,P("Muted"))); d.Margin = new Thickness(0,3,0,0); text.Children.Add(d); }
-        if (below != null) text.Children.Add(below);
-        var line = differs ? RecoLine(reco) : null;
-        if (line != null) text.Children.Add(line);
-        row.Children.Add(text);
-        if (action != null) {
-            var host = new Border { Child = action, VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(host);
-            if (nextBadge != null) {
-                var shown = nextBadge;
-                RoutedEventHandler changed = delegate {
-                    if (!playing) return;
-                    pendingNext.Add(caption);
-                    shown.Visibility = Visibility.Visible;
-                    Border drawn;
-                    if (nextTags.TryGetValue(caption,out drawn)) drawn.Visibility = Visibility.Visible;
-                    AutomationProperties.SetName(row,caption + ", " + T("whenNext"));
-                };
-                host.AddHandler(ToggleButton.CheckedEvent,changed);
-                host.AddHandler(ToggleButton.UncheckedEvent,changed);
-                host.AddHandler(ButtonBase.ClickEvent,changed);
-                host.AddHandler(Selector.SelectionChangedEvent,new SelectionChangedEventHandler((s,e) => changed(s,e)));
-                host.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,new TextChangedEventHandler((s,e) => changed(s,e)));
-            }
-        }
-        RegisterSearchRow(card,row,caption,detail,name,head);
-        bool waits = nextBadge != null && nextBadge.Visibility == Visibility.Visible;
-        AutomationProperties.SetName(row,caption + (waits ? ", " + T("whenNext") : "") + (String.IsNullOrEmpty(flag) ? "" : ", " + flag));
-        card.Children.Add(row);
-        return row;
-    }
-    Button ResetBtn(Action act) {
-        var b = Btn(T("resetGroup"),act,"Ghost",GlyphOf(0xE777));
-        b.ToolTip = T("resetGroupHint");
-        return b;
-    }
 
     void ConsoleCard(Panel panel) {
-        var card = Card(panel,T("consoleMemory"),null,ResetBtn(delegate {
-            prefs.console = "series-x"; prefs.PickStream(0); prefs.cardBudget = 0; Persist(); UpdateStatus(); RefreshSection();
-        }));
-        Opt(card,T("consoleNewGames"),"next",null,Segmented(T("consoleNewGames"),new[]{T("seriesX"),T("seriesS")},prefs.console == "series-s" ? 1 : 0,
+        var card = Card(panel,T("consoleMemory"),null);
+        Row(card,T("consoleNewGames"),null,Segmented(T("consoleNewGames"),new[]{T("seriesX"),T("seriesS")},prefs.console == "series-s" ? 1 : 0,
             i => { prefs.console = GameEntry.Consoles[i]; StreamLog(Tuning.RaiseToFloor(prefs)); Persist(); UpdateStatus(); RefreshSection(); }));
-        SettingsFold(card,MemoryFold,adv => {
-            int[] streams = Tuning.StreamBudgetsFor(prefs.console);
-            Opt(adv,T("streamBudget"),"next",T("streamBudgetHint"),Choices(T("streamBudget"),
-                streams.Select(v => v == 0 ? T("budgetGame") : AdapterSettings.Enabled ? BudgetText(v) : T("megabytes",v.ToString("N0",locale.Culture))).ToArray(),
-                Array.IndexOf(streams,prefs.streamBudget),i => { prefs.PickStream(streams[i]); Persist(); },true),ReasonNote(ConfigReasons.Rebar(hardware,"streamBudget")));
-            if (VideoBudget.Wide) {
-                VideoBudgetRow(adv,T("cardBudget"),"next",T("cardBudgetHint"),prefs.cardBudget,true,
-                    mib => { prefs.cardBudget = mib; Persist(); RefreshSection(); });
-                return;
-            }
-            Opt(adv,T("cardBudget"),"next",T("cardBudgetHint"),Choices(T("cardBudget"),
-                Preferences.CardBudgets.Select(v => v == 0 ? T("budgetSystem") : AdapterSettings.Enabled ? BudgetText(v) : T("megabytes",v.ToString("N0",locale.Culture))).ToArray(),
-                Array.IndexOf(Preferences.CardBudgets,prefs.cardBudget),i => { prefs.cardBudget = Preferences.CardBudgets[i]; Persist(); },true));
-        });
     }
 
     List<AudioOutput> audioOutputs;
@@ -218,23 +131,6 @@ internal sealed partial class Shell {
         return true;
     }
 
-    void RayTracingRow(Panel card,GraphicsSettings g,bool edit) {
-        var gpu = hardware == null ? null : hardware.Preferred;
-        bool dxr = gpu == null || gpu.Dxr11;
-        int at = g.RayTracingMode == "off" ? 1 : 0;
-        var reasons = new[]{ dxr ? null : T("rtNoDxr"), null };
-        Opt(card,T("rayTracing"),When("ray_tracing_mode"),null,LockedSegments(T("rayTracing"),new[]{T("on"),T("off")},at,reasons,
-            i => { g.RayTracingMode = i == 0 ? "dxr" : "off"; SaveGraphics(g); RefreshSection(); },edit),null,null,"rayTracing");
-        var noDxr = ReasonNote(ConfigReasons.Dxr(gpu,EngineCapabilities()),"Amber");
-        if (noDxr != null) card.Children.Add(noDxr);
-        if (!dxr) { var w = Text(T("rtNoDxrWarning"),13,P("Amber")); w.Margin = new Thickness(0,6,0,0); card.Children.Add(w); }
-        if (dxr && ArcRt.OffByDefault(gpu)) { var arc = Text(T("arcRtOff"),13,P("Muted")); arc.Margin = new Thickness(0,6,0,0); card.Children.Add(arc); }
-        var lights = GraphicsSettings.RtOffLights;
-        string light = M("menu.rt_off_light");
-        Opt(card,light,When("rt_off_light"),M("menu.rt_off_light.help"),Segmented(light,new[]{M("rt_off_light.uniform"),M("off")},
-            Math.Max(0,Array.IndexOf(lights,g.RtOffLight)),i => { g.RtOffLight = lights[i]; SaveGraphics(g); },edit));
-    }
-
     Dictionary<string,object> demoCapabilities;
     FrameGen Offered(bool fsr,GraphicsSettings g) {
         var caps = EngineCapabilities();
@@ -293,85 +189,6 @@ internal sealed partial class Shell {
         return GameMenu.Choice(word ?? f.Generator(c,null),"en");
     }
     static readonly string[] BaseWarnings = {"fgLowBase","fgLowBaseVram","fgWarnBase30","fgWarnBase40","fgWarnMemory"};
-    FrameGen FrameGenRows(Panel card,GraphicsSettings g,bool edit,bool dlss,bool fsr,string[] names) {
-        var f = Offered(fsr,g);
-        string generator = g.FrameGenerator;
-        var labels = FrameGen.Choices.Select(c => (c == "off" ? T("off") : c == "dynamic" ? T("fgDynamic") : "×" + FrameGen.Multiplier(c))
-            + (f.ExperimentalOn(c,generator) ? " (" + T("fgExperimental") + ")" : "")).ToArray();
-        string engineSays; f.EngineReason.TryGetValue("dlss",out engineSays);
-        var keys = FrameGen.Choices.Select(c => f.Locked(c,generator)).ToArray();
-        bool route = keys.Contains("xefgNoMfgModel") && RouteOffered(f);
-        var reasons = keys.Select(key => key == null ? null : (key == "fgNoDlss" || (key == "fgNotOffered" && !f.Dlss && generator == "dlss")) && engineSays != null ? T(key) + " (" + engineSays + ")"
-            : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
-        string chosen = g.FrameGeneration;
-        var caps = EngineCapabilities();
-        var suspended = ConfigReasons.AutoSuspended(caps,SettingsGpu);
-        var warnings = f.Warnings(chosen,generator);
-        if (suspended != null) warnings = warnings.Where(w => !BaseWarnings.Contains(w[0])).ToList();
-        TextBlock note = null;
-        fgWarnNote = null;
-        if (warnings.Count > 0) {
-            string text = String.Join("\n",warnings.Select(w => w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? T("fgDynamic") : w[1],w[2]) : T(w[0])));
-            note = Text(text,13,P("Amber")); note.Margin = new Thickness(0,6,0,0);
-            fgWarnNote = note;
-        }
-        var fgRow = Opt(card,names[0],When("frame_generation"),names[1],LockedSegments(names[0],labels,Math.Max(0,Array.IndexOf(FrameGen.Choices,chosen)),reasons,i => {
-            g.FrameGeneration = FrameGen.Choices[i]; SaveGraphics(g); MfgConfigWritten(g); RefreshSection();
-        },edit,true),null,null,"frameGeneration");
-        FitBadges(fgRow,"frame_generation",g);
-        if (note != null) card.Children.Add(note);
-        if (suspended != null) card.Children.Add(ReasonNote(suspended));
-        string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,dlss,fsr);
-        if (native != null) { var n = Text(T(native),13,P("Muted")); n.Margin = new Thickness(0,6,0,0); card.Children.Add(n); }
-        if (f.RouteOn && f.RouteBound != null && FrameGen.Multiplier(chosen) >= 3 && f.Generator(chosen,generator) == "dlss" && f.Locked(chosen,generator) == null) {
-            var down = Text(T("fgRouteStepDown"),13,P("Muted")); down.Margin = new Thickness(0,6,0,0); card.Children.Add(down);
-        }
-        var why = FrameGen.Choices.Select((c,i) => new { label = labels[i], reason = reasons[i], key = keys[i] })
-            .Where(x => x.reason != null && !(f.NoDlssOnRtx && x.key == f.NoDlssKey))
-            .GroupBy(x => x.reason).Select(grp => String.Join(", ",grp.Select(x => x.label)) + " : " + grp.Key).ToList();
-        if (why.Count > 0) {
-            var unavailable = Text(T("fgUnavailable",String.Join("  ·  ",why)),13,P("Muted")); unavailable.Margin = new Thickness(0,6,0,0);
-            card.Children.Add(unavailable);
-        }
-        if (f.NoDlssOnRtx) FsrInsteadRow(card,g,edit,f,chosen,generator);
-        var hags = ReasonNote(ConfigReasons.Hags(f,chosen,generator),"Amber");
-        if (hags != null) card.Children.Add(hags);
-        if (EngineMultiFgPending && (FrameGen.Multiplier(chosen) > 2 || chosen == "dynamic")) {
-            var pending = Text(T("fgPending"),13,P("Amber")); pending.Margin = new Thickness(0,6,0,0); card.Children.Add(pending);
-        }
-        return f;
-    }
-    TextBlock fgWarnNote;
-    FrameworkElement dlssFgRow;
-    void DlssFgRtx2030Row(Panel card,GraphicsSettings g,bool edit,FrameGen f) {
-        dlssFgRow = null;
-        if (!RouteOffered(f)) return;
-        string forced = DlssFgRtx2030.Lock(Environment.GetEnvironmentVariable(DlssFgRtx2030.Env),M("menu.status.forced"));
-        var below = new StackPanel();
-        string why = DlssFgRtx2030.FailedWhy(f.Route);
-        var refused = ReasonNote(ConfigReasons.RouteRefused(f.Route,SettingsGpu,ConfigReasons.EngineTakesFsr2(EngineCapabilities())));
-        if (refused != null) below.Children.Add(refused);
-        else if (why != null) { var failed = Text(T("dlssFg2030Failed",T(why)),13,P("Muted")); failed.Margin = new Thickness(0,6,0,0); below.Children.Add(failed); }
-        if (DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder)) {
-            var foreign = Text(T("dlssFg2030ThirdParty"),13,P("Amber")); foreign.Margin = new Thickness(0,6,0,0); below.Children.Add(foreign);
-        }
-        Action<bool> turn = v => {
-            DlssFgRtx2030.Set(g,v);
-            if (v && current != null && current.routeFallback != null) { current.routeFallback = null; Persist(); }
-            SaveGraphics(g);
-            if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 (unofficial) turned " + (v ? "on" : "off") + " by the player for the next session");
-        };
-        var mark = DlssFgRtx2030.Shown(current,g);
-        if (mark != null) {
-            var note = Text(T(RouteFallbackKey(mark.cause)),13,P("Amber")); note.Margin = new Thickness(0,6,0,0); below.Children.Add(note);
-            var again = Btn(T("mfgReactivate"),delegate { turn(true); },"Button",GlyphOf(0xE72C));
-            again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(0,8,0,0); again.IsEnabled = edit && forced == null;
-            below.Children.Add(again);
-        }
-        if (forced != null) below.Children.Add(LockNote(forced));
-        string name = M(DlssFgRtx2030.MenuKey);
-        dlssFgRow = Opt(card,name,When("dlss_fg_rtx2030"),M(DlssFgRtx2030.MenuKey + ".help"),Switch(name,DlssFgRtx2030.On(g),edit && forced == null,turn),below);
-    }
     static string RouteFallbackKey(string cause) { return cause == "entering_world" ? "dlssFg2030FallbackEntering" : "dlssFg2030FallbackBefore"; }
     void RouteReactivate(GameEntry game) {
         if (demo) { if (demoGraphics != null) DlssFgRtx2030.Set(demoGraphics,true); if (game != null) game.routeFallback = null; return; }
@@ -384,59 +201,7 @@ internal sealed partial class Shell {
         if (AdapterSettings.Enabled && (!NvidiaCard() || (!demo && !Engine.HasDlss(Engine.Folder)))) return false;
         return DlssFgRtx2030.Card(f.Tier,f.RtxSeries);
     }
-    FrameworkElement xefgRow;
-    void XefgMfgRow(Panel card,GraphicsSettings g,bool edit,FrameGen f) {
-        xefgRow = null;
-        string variable = Environment.GetEnvironmentVariable(XefgMfg.Env);
-        string forced = XefgMfg.Lock(variable,M("menu.status.forced"));
-        if (forced == null || f.Intel == true || (AdapterSettings.Enabled && !f.Available["xess"])) return;
-        var below = new StackPanel();
-        var said = XefgMfg.Status(f.XefgReport);
-        if (said != null) {
-            var status = Text(T(said[0],said[1] != null ? T(said[1]) : said[2] ?? ""),13,P("Muted")); status.Margin = new Thickness(0,6,0,0);
-            below.Children.Add(status);
-        }
-        below.Children.Add(LockNote(forced));
-        string name = M(XefgMfg.MenuKey);
-        xefgRow = Opt(card,name,When(XefgMfg.Field),M(XefgMfg.MenuKey + ".help"),Switch(name,XefgMfg.Effective(variable),false,v => { }),below);
-    }
-    void MfgRow(Panel card,GraphicsSettings g,bool edit,FrameGen f) {
-        if (AdapterSettings.Enabled && (!NvidiaCard() || f.RtxSeries != 40 || !f.Dlss || (!demo && !MfgUnlocker.Packaged(Engine.Folder)))) return;
-        string variable = Environment.GetEnvironmentVariable(MfgUnlocker.Env);
-        string forced = MfgUnlocker.Lock(variable,M("menu.status.forced"));
-        bool on = MfgUnlocker.Effective(g,variable);
-        var below = new StackPanel();
-        var said = MfgUnlocker.Status(f.MfgReport,SettingsGpu,on,demo || MfgUnlocker.Packaged(Engine.Folder));
-        if (forced == null && ((said != null && said[0] == "mfgRtx2030Route") || DlssFgRtx2030.Card(f.Tier,f.RtxSeries))) return;
-        string line = MfgStatusText(said);
-        if (line != null) { var status = Text(line,13,P("Muted")); status.Margin = new Thickness(0,6,0,0); below.Children.Add(status); }
-        var mark = MfgUnlocker.Shown(current,g);
-        if (mark != null) {
-            var note = Text(T(MfgFallbackKey(mark.cause)),13,P("Amber")); note.Margin = new Thickness(0,6,0,0); below.Children.Add(note);
-            var again = Btn(T("mfgReactivate"),delegate { MfgReactivate(current); RefreshSection(); },"Button",GlyphOf(0xE72C));
-            again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(0,8,0,0); again.IsEnabled = edit && forced == null;
-            below.Children.Add(again);
-        }
-        if (forced != null) below.Children.Add(LockNote(forced));
-        Opt(card,T("mfgOption"),When("mfg_unlocker"),T("mfgHint"),Switch(T("mfgOption"),on,edit && forced == null,v => {
-            if (v) { MfgReactivate(current); RefreshSection(); return; }
-            MfgUnlocker.Set(g,false); SaveGraphics(g);
-            if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker turned off by the player for the next session");
-        }),below);
-    }
     static string MfgFallbackKey(string cause) { return cause == "entering_world" ? "mfgFallbackEntering" : "mfgFallbackBefore"; }
-    void FsrInsteadRow(Panel card,GraphicsSettings g,bool edit,FrameGen f,string chosen,string generator) {
-        var line = Text(T(f.RouteOff ? "fgRouteOff" : "fgNoDlssStreamline"),13,P("Muted")); line.Margin = new Thickness(0,6,0,0);
-        card.Children.Add(line);
-        if (!f.Fsr || f.RunsFsr2(chosen,generator)) return;
-        var use = Btn(T("fgUseFsr"),delegate {
-            g.FrameGeneration = "2x";
-            if (g.FrameGenerator == "dlss") g.FrameGenerator = null;
-            SaveGraphics(g); MfgConfigWritten(g); RefreshSection();
-        },"Button",GlyphOf(0xE768));
-        use.HorizontalAlignment = HorizontalAlignment.Left; use.Margin = new Thickness(0,8,0,0); use.IsEnabled = edit;
-        card.Children.Add(use);
-    }
     string MfgStatusText(string[] s) {
         if (s == null) return null;
         if (s[0] == "mfgLoaded" || s[0] == "mfgLoadedForced") {
@@ -480,43 +245,15 @@ internal sealed partial class Shell {
         WhilePlaying(clear);
         Row(card,T("clearLogs"),T("clearLogsHint",Size(size)),clear);
     }
-
-    internal void HdrRows(Panel card,GraphicsSettings g,bool edit) {
-        string code = locale.Code, hdr = g.DisplayHdr;
-        Opt(card,GameMenu.Tr(code,"menu.hdr"),When("display.hdr"),GameMenu.Tr(code,"menu.hdr.help"),Segmented(GameMenu.Tr(code,"menu.hdr"),
-            GraphicsSettings.HdrModes.Select(x => GameMenu.Tr(code,"menu.hdr." + x)).ToArray(),Array.IndexOf(GraphicsSettings.HdrModes,hdr),
-            i => { g.SetHdr(GraphicsSettings.HdrModes[i]); SaveGraphics(g); },edit));
-        if (!HdrPeakShown(g)) return;
-        Opt(card,GameMenu.Tr(code,"menu.hdr_peak"),When("display.hdr_peak"),null,Choices(GameMenu.Tr(code,"menu.hdr_peak"),
-            GraphicsSettings.HdrPeaks.Select(x => x == 0 ? GameMenu.Tr(code,"menu.hdr_peak.screen") : GameMenu.Format(GameMenu.Tr(code,"menu.hdr_peak.nits"),x.ToString(CultureInfo.InvariantCulture))).ToArray(),
-            Array.IndexOf(GraphicsSettings.HdrPeaks,g.DisplayHdrPeak),i => { g.SetHdrPeak(GraphicsSettings.HdrPeaks[i]); SaveGraphics(g); },edit));
-        string unit = GameMenu.Tr(code,"menu.hdr_peak.nits");
-        Opt(card,GameMenu.Tr(code,"menu.hdr_paper_white"),When("display.hdr_paper_white"),GameMenu.Tr(code,"menu.hdr_paper_white.help"),Choices(GameMenu.Tr(code,"menu.hdr_paper_white"),
-            GraphicsSettings.HdrPaperWhites.Select(x => GameMenu.Format(unit,x.ToString(CultureInfo.InvariantCulture))).ToArray(),
-            Array.IndexOf(GraphicsSettings.HdrPaperWhites,g.DisplayHdrPaperWhite),i => { g.SetHdrPaperWhite(GraphicsSettings.HdrPaperWhites[i]); SaveGraphics(g); },edit));
-        Opt(card,GameMenu.Tr(code,"menu.hdr_black"),When("display.hdr_black"),GameMenu.Tr(code,"menu.hdr_black.help"),Choices(GameMenu.Tr(code,"menu.hdr_black"),
-            GraphicsSettings.HdrBlacks.Select(x => x == 0 ? GameMenu.Tr(code,"menu.hdr_peak.screen") : GameMenu.Format(unit,HdrBlackNits(x))).ToArray(),
-            Array.IndexOf(GraphicsSettings.HdrBlacks,g.DisplayHdrBlack),i => { g.SetHdrBlack(GraphicsSettings.HdrBlacks[i]); SaveGraphics(g); },edit));
-        foreach (var s in GameMenu.Settings.Where(x => HdrTitleKeys.Contains(x.Key))) TitleRow(card,s,g,edit);
-    }
     internal static string HdrBlackNits(int units) { return (units / 10000.0).ToString("0.####",CultureInfo.InvariantCulture); }
-    internal static bool HdrPeakShown(GraphicsSettings g) { return g.DisplayHdr != "off"; }
-    static readonly bool EngineMultiFgPending = false;
-
-    string demoCorner = "top-left", demoView = "simple"; int demoOpacity = 88;
-    int demoScale = 100; string demoBenchSize = "compact", demoBenchAt = "top-left", demoAlerts = "auto";
-    void SetPanelField(string name,string value,Action demoSet) {
-        if (demo) demoSet();
-        else try { OverlayKey.SetField(SettingsHome,name,value); } finally { KeyWritten(); }
-    }
 
     void ShadersCard(Panel panel) {
-        var prep = Card(panel,T("warmup"),null,ResetBtn(delegate { prefs.preload = true; Persist(); RefreshSection(); }));
-        Opt(prep,T("preload"),"next",T("preloadHint"),Switch(T("preload"),prefs.preload && Product.PreloadAllowed,Product.PreloadAllowed,
+        var prep = Card(panel,T("warmup"),null);
+        Row(prep,T("preload"),T("preloadHint"),Switch(T("preload"),prefs.preload && Product.PreloadAllowed,Product.PreloadAllowed,
             on => { prefs.preload = on; Persist(); }));
         int processors = Environment.ProcessorCount;
-        Opt(prep,T("warmMode"),"live",WarmModeHint(processors),WarmModeChoice());
-        Opt(prep,T("prepLevel"),"live",T("prepLevelHint"),LevelChoice());
+        Row(prep,T("warmMode"),WarmModeHint(processors),WarmModeChoice());
+        Row(prep,T("prepLevel"),T("prepLevelHint"),LevelChoice());
         if (demo || Precompile.Available) {
             var now = Btn(T("prepareNow"),delegate { PrepareAllShaders(); OpenShaders(null); },"Button",GlyphOf(0xE945));
             now.IsEnabled = prefs.library.Count > 0 && !working;
@@ -597,6 +334,7 @@ internal sealed partial class Shell {
         if ((pressed & 0x0200) != 0 && free) NextSection(1);
     }
     void Move(UIElement focused,FocusNavigationDirection direction) {
+        if (SettingByPad(focused,direction)) return;
         var combo = focused as ComboBox;
         if (combo != null && combo.IsDropDownOpen) return;
         if (focused == null) { MoveFocus(new TraversalRequest(FocusNavigationDirection.First)); return; }
@@ -633,6 +371,7 @@ internal sealed partial class Shell {
         if (!e.Handled && page != "library") Go("library");
     }
     void NextSection(int by) {
+        if (SettingsShown) { NextSettingPage(by); return; }
         if (page != "settings") return;
         var sections = Sections();
         int at = Math.Max(0,sections.IndexOf(section));
@@ -641,42 +380,4 @@ internal sealed partial class Shell {
     }
 }
 
-internal sealed class OptRow : Panel {
-    internal FrameworkElement Head;
-    const double Gap = 20, Below = 12, NameMost = 300;
-    bool stacked;
-    protected override Size MeasureOverride(Size available) {
-        if (Children.Count == 0) return new Size();
-        UIElement text = Children[0], control = Children.Count > 1 ? Children[1] : null;
-        double w = available.Width;
-        var free = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
-        if (control == null) { text.Measure(new Size(w,Double.PositiveInfinity)); stacked = false; return text.DesiredSize; }
-        control.Measure(free);
-        double cw = control.DesiredSize.Width, name = NameMost, whole = 0;
-        if (Head != null) { Head.Measure(free); whole = Head.DesiredSize.Width; name = Math.Min(whole + 40,NameMost); }
-        stacked = !Double.IsInfinity(w) && (cw + Gap + name > w || cw + Gap + whole > w);
-        if (stacked) {
-            text.Measure(new Size(w,Double.PositiveInfinity)); control.Measure(new Size(w,Double.PositiveInfinity));
-            return new Size(w,text.DesiredSize.Height + Below + control.DesiredSize.Height);
-        }
-        text.Measure(new Size(Double.IsInfinity(w) ? Double.PositiveInfinity : Math.Max(0,w - cw - Gap),Double.PositiveInfinity));
-        return new Size(Double.IsInfinity(w) ? text.DesiredSize.Width + Gap + cw : w,Math.Max(text.DesiredSize.Height,control.DesiredSize.Height));
-    }
-    protected override Size ArrangeOverride(Size final) {
-        if (Children.Count == 0) return final;
-        UIElement text = Children[0], control = Children.Count > 1 ? Children[1] : null;
-        double w = final.Width, h = final.Height;
-        Size dt = text.DesiredSize;
-        if (control == null) { text.Arrange(new Rect(0,0,w,dt.Height)); return final; }
-        Size dc = control.DesiredSize;
-        if (stacked) {
-            text.Arrange(new Rect(0,0,w,dt.Height));
-            control.Arrange(new Rect(0,dt.Height + Below,Math.Min(w,dc.Width),dc.Height));
-        } else {
-            text.Arrange(new Rect(0,(h - dt.Height) / 2,Math.Max(0,w - dc.Width - Gap),dt.Height));
-            control.Arrange(new Rect(Math.Max(0,w - dc.Width),(h - dc.Height) / 2,dc.Width,dc.Height));
-        }
-        return final;
-    }
-}
 }

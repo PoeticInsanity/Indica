@@ -17,7 +17,6 @@ namespace Coroq {
 internal sealed partial class Shell {
     sealed class SearchRow {
         internal FrameworkElement Row; internal Panel Card; internal string Caption; internal List<string> Texts;
-        internal int Category; internal bool Advanced; internal TextBlock Name;
     }
     sealed class SearchGroup { internal FrameworkElement Head; internal Panel Panel; internal List<SearchRow> Rows; }
     string settingsQuery = "";
@@ -28,13 +27,6 @@ internal sealed partial class Shell {
     List<SearchRow> searchRows;
     string searchKeyNext;
     bool padLast, padSending;
-    List<SearchRow> gameRows;
-    StackPanel gameResults;
-    FrameworkElement gameResultsCard;
-    TextBlock gameResultsTitle;
-    FrameworkElement gameSearchBody;
-    int searchCategory;
-    Panel searchAdvancedPanel;
 
     internal static string Fold(string text) {
         if (String.IsNullOrEmpty(text)) return "";
@@ -93,16 +85,9 @@ internal sealed partial class Shell {
         }
         return texts.Where(t => !String.IsNullOrEmpty(t)).ToList();
     }
-    void RegisterSearchRow(Panel card,FrameworkElement row,string caption,string detail,TextBlock name = null,Panel head = null) {
+    void RegisterSearchRow(Panel card,FrameworkElement row,string caption,string detail,TextBlock name = null) {
         string setting = searchKeyNext; searchKeyNext = null;
-        if (searchRows == null) return;
-        bool advanced = searchAdvancedPanel != null && card == searchAdvancedPanel;
-        if (advanced && head != null) {
-            var tag = Badge(M("menu.advanced"),P("Hover"),P("Faint")); tag.Margin = new Thickness(8,0,0,0);
-            head.Children.Add(tag);
-        }
-        searchRows.Add(new SearchRow { Row = row, Card = card, Caption = caption, Texts = SearchTexts(caption,detail,setting), Category = searchCategory,
-            Advanced = advanced, Name = name });
+        if (searchRows != null) searchRows.Add(new SearchRow { Row = row, Card = card, Caption = caption, Texts = SearchTexts(caption,detail,setting) });
     }
 
     bool SearchablePage { get { return page == "settings" || (page == "details" && detailsTab == "settings"); } }
@@ -156,18 +141,13 @@ internal sealed partial class Shell {
         string before = settingsQuery;
         settingsQuery = (text ?? "").Trim();
         if (settingsTabs != null) settingsTabs.Visibility = settingsQuery.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-        bool built = page == "details" ? gameRows != null : searchGroups != null;
         if (settingsQuery.Length == 0) {
-            searchGroups = null; gameRows = null;
+            searchGroups = null;
             if (before.Length > 0 && sectionHost != null) sectionHost.Child = Section();
             if (searchCount != null) searchCount.Text = "";
-        } else if (!built || before.Length == 0) { if (sectionHost != null) sectionHost.Child = Section(); }
+        } else if (searchGroups == null || before.Length == 0) { if (sectionHost != null) sectionHost.Child = Section(); }
         else ApplySettingsSearch();
         UpdateSearchHint();
-        if (page == "details" && gameScroll != null && settingsQuery != before) {
-            double at;
-            gameScroll.ScrollToVerticalOffset(settingsQuery.Length == 0 && scrollKept.TryGetValue(GameScrollKey(gamePage),out at) ? at : 0);
-        }
     }
 
     List<KeyValuePair<string,Action<Panel>>> SearchSources() {
@@ -184,7 +164,7 @@ internal sealed partial class Shell {
         searchNone = Text(T("search.none"),14,P("Muted")); searchNone.Margin = new Thickness(2,4,0,12);
         view.Children.Add(searchNone);
         searchGroups = new List<SearchGroup>();
-        string kept = section; int keptPage = gamePage;
+        string kept = section;
         try {
             foreach (var source in SearchSources()) {
                 var panel = new Columns();
@@ -194,7 +174,7 @@ internal sealed partial class Shell {
                 view.Children.Add(head); view.Children.Add(panel);
                 searchGroups.Add(new SearchGroup { Head = head, Panel = panel, Rows = searchRows });
             }
-        } finally { searchRows = null; searchKeyNext = null; section = kept; gamePage = keptPage; recoDiff = null; }
+        } finally { searchRows = null; searchKeyNext = null; section = kept; }
         ApplySettingsSearch();
         return view;
     }
@@ -207,7 +187,7 @@ internal sealed partial class Shell {
         return null;
     }
     internal int ApplySettingsSearch() {
-        if (page == "details" && gameRows != null) return ApplyGameSearch();
+        if (page == "details") return SearchSettings();
         int found = 0;
         if (searchGroups == null) return 0;
         foreach (var group in searchGroups) {
@@ -233,40 +213,10 @@ internal sealed partial class Shell {
         return found;
     }
     internal List<string> SearchFound() {
-        if (page == "details" && gameRows != null) return gameRows.Where(r => r.Row.Parent != null).Select(r => r.Caption).ToList();
+        if (page == "details") return pane.Found.Keys.Select(id => pane.Rows[id].Now.Label).ToList();
         return searchGroups == null ? new List<string>() : searchGroups.SelectMany(g => g.Rows).Where(r => r.Row.Visibility == Visibility.Visible).Select(r => r.Caption).ToList();
     }
 
-    FrameworkElement GameSearchField() {
-        var frame = new Border { CornerRadius = Theme.Round("field"), Width = 360, MinHeight = 40, Background = P("Field"), BorderThickness = new Thickness(1) };
-        var dock = new DockPanel { Margin = new Thickness(12,0,6,0) };
-        var icon = Glyph(Icons.Of("search"),16,P("Muted")); icon.Margin = new Thickness(0,0,10,0); icon.VerticalAlignment = VerticalAlignment.Center;
-        DockPanel.SetDock(icon,Dock.Left); dock.Children.Add(icon);
-        var keys = KeyCap("Ctrl F"); keys.Margin = new Thickness(8,0,6,0); keys.VerticalAlignment = VerticalAlignment.Center;
-        var clear = Btn("",null,"IconStyle",Icons.Of("x"));
-        clear.MinWidth = 28; clear.MinHeight = 28; clear.ToolTip = M("menu.hint.clear"); AutomationProperties.SetName(clear,M("menu.hint.clear"));
-        var right = new Grid { VerticalAlignment = VerticalAlignment.Center };
-        right.Children.Add(keys); right.Children.Add(clear);
-        DockPanel.SetDock(right,Dock.Right); dock.Children.Add(right);
-        settingsSearch = new TextBox { Style = BareField(), Tag = T("search.title"), Text = settingsQuery, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(settingsSearch,T("search.title"));
-        dock.Children.Add(settingsSearch);
-        frame.Child = dock;
-        var box = settingsSearch;
-        Action look = delegate {
-            bool typed = box.Text.Length > 0;
-            keys.Visibility = typed || box.IsKeyboardFocused ? Visibility.Collapsed : Visibility.Visible;
-            clear.Visibility = typed ? Visibility.Visible : Visibility.Collapsed;
-            frame.BorderBrush = P(box.IsKeyboardFocused ? "Focus" : typed ? "EdgeStrong" : "Edge");
-        };
-        clear.Click += delegate { Guard(delegate { box.Text = ""; box.Focus(); }); };
-        box.TextChanged += delegate { Guard(delegate { SearchChanged(box.Text); }); look(); };
-        box.GotKeyboardFocus += delegate { look(); };
-        box.LostKeyboardFocus += delegate { look(); };
-        searchCount = null; searchHint = null;
-        look();
-        return frame;
-    }
     static Style bareField;
     static Style BareField() {
         return bareField ?? (bareField = (Style)System.Windows.Markup.XamlReader.Parse(
@@ -279,59 +229,6 @@ internal sealed partial class Shell {
             "<ScrollViewer x:Name='PART_ContentHost' VerticalAlignment='Center' Focusable='False' HorizontalScrollBarVisibility='Hidden' VerticalScrollBarVisibility='Hidden'/>" +
             "</Grid><ControlTemplate.Triggers><Trigger Property='Text' Value=''><Setter TargetName='Hint' Property='Visibility' Value='Visible'/></Trigger>" +
             "</ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>"));
-    }
-    FrameworkElement GameSearchView() {
-        var g = CurrentGraphics(); bool edit = !g.ReadOnly;
-        consoleValues = demo ? DemoConsoleValues() : current != null ? ConsoleValues.Take(TitleHome(current)) : null;
-        RecoBegin(g);
-        GameHead(g,edit);
-        gameRows = new List<SearchRow>();
-        int kept = gamePage;
-        try {
-            searchRows = gameRows; NextChangedRows();
-            for (int n = 0; n < GameMenu.Tabs.Length - 1; n++) {
-                var card = new StackPanel(); var adv = new StackPanel();
-                searchCategory = n; searchAdvancedPanel = adv;
-                PageRows(n,card,adv,g,edit);
-            }
-        } finally { searchRows = null; searchKeyNext = null; searchAdvancedPanel = null; recoDiff = null; gamePage = kept; }
-        var view = new StackPanel();
-        gameResultsTitle = Heading("",20,P("Ink")); gameResultsTitle.Margin = new Thickness(0,4,0,0);
-        view.Children.Add(gameResultsTitle);
-        var holder = new StackPanel { Margin = new Thickness(0,14,0,0) };
-        view.Children.Add(holder);
-        gameResults = Card(holder,null);
-        gameResultsCard = (FrameworkElement)holder.Children[0];
-        gameSearchBody = GameBody(new StackPanel(),view);
-        ApplyGameSearch();
-        return gameSearchBody;
-    }
-    int ApplyGameSearch() {
-        var counts = new int[GameMenu.Tabs.Length];
-        foreach (var r in gameRows) { var parent = r.Row.Parent as Panel; if (parent != null) parent.Children.Remove(r.Row); }
-        gameResults.Children.Clear();
-        int found = 0;
-        for (int n = 0; n < GameMenu.Tabs.Length; n++) {
-            var hits = gameRows.Where(r => r.Category == n && SearchMatches(settingsQuery,r.Texts)).ToList();
-            counts[n] = hits.Count;
-            if (hits.Count == 0) continue;
-            Kicker(gameResults,M(GameMenu.Tabs[n]),true);
-            foreach (var r in hits) {
-                if (!AfterKicker(gameResults)) gameResults.Children.Add(Separator());
-                if (r.Name != null) ShowFound(r.Name,r.Caption,settingsQuery);
-                gameResults.Children.Add(r.Row);
-            }
-            found += hits.Count;
-        }
-        foreach (var r in gameRows) r.Row.Visibility = r.Row.Parent != null ? Visibility.Visible : Visibility.Collapsed;
-        gameResultsTitle.Text = found == 0 ? T("search.none") : found == 1 ? M("search.results_one") : GameMenu.Format(M("search.results"),found.ToString(locale.Culture));
-        gameResultsCard.Visibility = found > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var column = CategoryColumn(counts);
-        column.VerticalAlignment = VerticalAlignment.Top;
-        var beside = gameSearchBody as Grid;
-        if (beside == null) ShowGameColumn(column);
-        else { beside.Children.RemoveAt(0); beside.Children.Insert(0,column); }
-        return found;
     }
     void ShowFound(TextBlock name,string caption,string query) {
         var marks = FoundLetters(caption,query);

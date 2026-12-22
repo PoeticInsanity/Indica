@@ -715,36 +715,6 @@ internal sealed partial class Shell {
         } finally { BackgroundProbe = null; EngineRunningProbe = null; EnginePidsProbe = null; }
         Console.WriteLine("prepEngineGuard: no start beside another engine, paused at once when one starts, taken up again after");
     }
-    internal static void NextBadgeChecks(string root,string home) {
-        UiContext();
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("nextBadge: " + what); };
-        var p = new Preferences { onboarded = true, language = "en" };
-        var shell = new Shell(home,p,false);
-        string next = shell.T("whenNext");
-        Func<FrameworkElement,Panel> headOf = line => (Panel)((OptRow)line).Head;
-        Func<FrameworkElement,System.Windows.Controls.Border> badgeOf = line => headOf(line).Children.OfType<System.Windows.Controls.Border>()
-            .FirstOrDefault(b => Logical(b).OfType<System.Windows.Controls.TextBlock>().Any(t => t.Text == next));
-        Func<FrameworkElement,bool> clockOf = line => headOf(line).Children.OfType<System.Windows.Controls.TextBlock>().Any(x => (x.ToolTip as string) == next);
-        var card = new System.Windows.Controls.StackPanel();
-        var toggle = new System.Windows.Controls.Primitives.ToggleButton();
-        var row = shell.Opt(card,"Shader preload","next",null,toggle);
-        var badge = badgeOf(row);
-        need(badge != null && badge.Visibility == System.Windows.Visibility.Collapsed && clockOf(row),"no game: the clock, no Next launch tag");
-        toggle.IsChecked = true;
-        need(badge.Visibility == System.Windows.Visibility.Collapsed && shell.pendingNext.Count == 0,"changed with no game: still none");
-        var live = shell.Opt(card,"Frame rate","live",null,new System.Windows.Controls.Primitives.ToggleButton());
-        need(badgeOf(live) == null && !clockOf(live) && headOf(live).Children.OfType<System.Windows.Controls.Border>().Count() == 0,"Live: nothing said");
-        shell.playing = true;
-        toggle.IsChecked = false;
-        need(badge.Visibility == System.Windows.Visibility.Visible && shell.pendingNext.Contains("Shader preload"),"changed during a game: Next launch");
-        var again = shell.Opt(new System.Windows.Controls.StackPanel(),"Shader preload","next",null,new System.Windows.Controls.Primitives.ToggleButton());
-        var other = shell.Opt(new System.Windows.Controls.StackPanel(),"Preparation","next",null,new System.Windows.Controls.Primitives.ToggleButton());
-        need(badgeOf(again).Visibility == System.Windows.Visibility.Visible && badgeOf(other).Visibility == System.Windows.Visibility.Collapsed,"only the changed row");
-        shell.playing = false; shell.ClearPendingNext();
-        var after = shell.Opt(new System.Windows.Controls.StackPanel(),"Shader preload","next",null,new System.Windows.Controls.Primitives.ToggleButton());
-        need(badgeOf(after).Visibility == System.Windows.Visibility.Collapsed,"the game ended: no tag");
-        Console.WriteLine("nextBadge: a clock on what applies at the next start, its tag only for a change made during a game, until it ends; nothing on what is live");
-    }
     static IEnumerable<DependencyObject> Logical(DependencyObject node) {
         foreach (object child in LogicalTreeHelper.GetChildren(node)) {
             var d = child as DependencyObject;
@@ -754,209 +724,32 @@ internal sealed partial class Shell {
         }
     }
     static string NameOf(DependencyObject d) { return System.Windows.Automation.AutomationProperties.GetName(d) ?? ""; }
-    internal static void NarrowRowsChecks(string home) {
-        UiContext();
-        Motion.Still = true;
-        var problems = new List<string>();
-        int choices = 0;
-        foreach (string code in new[]{"en","fr","de","ru"})
-            foreach (var size in new[]{ new Size(853,900), new Size(960,900), new Size(1100,900), new Size(1280,900), WideSize }) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.view = size; shell.Draw();
-                for (int tab = 0; tab < GameMenu.Tabs.Length; tab++) {
-                    shell.gamePage = tab; shell.advancedOpen.Add(tab);
-                    shell.RenderPage(false);
-                    for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
-                    string where = code + " " + size.Width + "x" + size.Height + " category " + tab;
-                    if (shell.lastPageFailure != null) { problems.Add(where + ": " + shell.lastPageFailure.Message); continue; }
-                    foreach (var choice in Below<RadioButton>(shell.sectionHost).Where(r => VisibleInLayout(r) && r.ActualWidth > 0)) {
-                        DependencyObject up = choice;
-                        while (up != null && !(up is OptRow)) up = VisualTreeHelper.GetParent(up);
-                        var row = up as OptRow;
-                        if (row == null) continue;
-                        var at = choice.TransformToAncestor(shell.root).TransformBounds(new Rect(choice.RenderSize));
-                        var rowAt = row.TransformToAncestor(shell.root).TransformBounds(new Rect(row.RenderSize));
-                        choices++;
-                        if (at.Left < rowAt.Left - 0.5 || at.Right > rowAt.Right + 0.5)
-                            problems.Add(where + ": " + NameOf(row) + " › " + (choice.Content as string ?? NameOf(choice)) + " at " + Math.Round(at.Left) + ".." + Math.Round(at.Right)
-                                + " out of its row " + Math.Round(rowAt.Left) + ".." + Math.Round(rowAt.Right));
-                    }
-                }
-            }
-        if (choices == 0) problems.Add("no choice measured");
-        if (problems.Count > 0) throw new InvalidOperationException("narrowRows: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(10)));
-        Console.WriteLine("narrowRows: " + choices + " choices whole inside their rows, every category, 5 window widths, 4 languages");
-    }
-    internal static void SettingsLayoutChecks(string home) {
-        UiContext();
-        Motion.Still = true;
-        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsLayout: " + what); };
-        var quality = GameMenu.Settings.Where(s => s.Page == 3 && s.Key != "scaling_mode").Select(s => s.Key).ToList();
-        var placed = QualityEssentials.Concat(QualityGroups.SelectMany(gr => gr.Skip(1)).Where(k => k != "dlc")).ToList();
-        need(placed.Count == placed.Distinct().Count() && quality.All(placed.Contains) && placed.All(quality.Contains),
-            "Game quality: every setting once (" + String.Join(",",quality.Except(placed).Concat(placed.Except(quality))) + ")");
-        need(QualityGroups.Select(gr => gr.Length - 1).SequenceEqual(new[]{3,1,14,8,21,10,12,6}),"Game quality's intertitles: 3, DLC, 14, 8, 21, 10, 12, 6");
-        need(TabIcons.Length == GameMenu.Tabs.Length && TabIcons.All(i => Icons.NameOf(Icons.Of(i)) == i),"an icon for each category");
-        var gone = new[]{"gameSettingsHint","presets","recoAllSet","recoSummary","recoSummaryOne","recoFirst","whenLive","outputKicker","renderKicker","launcherExtras","recoNow",
-            "aspectWide","aspectPillarbox","aspectStretch","displayAspectHint","overlayImage","imageFaithful","imageChanged","imageConsole","imageDifferent"};
-        var menuGone = new[]{"panel.reset","panel.help.reset","panel.help.recommended"};
-        var shared = new[]{"menu.advanced","search.results","search.results_one","menu.reco.differ","menu.reco.differ_one","menu.reco.restore","menu.presets","menu.presets.save",
-            "menu.group.display","menu.group.quality","menu.group.memory","menu.group.blur","menu.group.lighting","menu.group.water","menu.group.textures","menu.group.detail",
-            "menu.group.effects","menu.group.engine","menu.group.sections","menu.mouse.vehicle_camera","menu.mouse.vehicle_camera.help"};
-        need(typeof(Preferences).GetProperty("recoMenuOrder") == null,"prefs.recoMenuOrder gone");
-        foreach (string code in Locale.Codes) {
-            var l = new Locale(code,code);
-            var gave = gone.Where(k => l.Strings.ContainsKey(k)).ToList();
-            need(gave.Count == 0 && l.T("recoRestoreHint").Length > 0 && l.T("presetsHint").Length > 0,code + ": the launcher's texts (" + String.Join(",",gave) + ")");
-            var menu = GameMenu.Texts(code);
-            var lacks = shared.Where(k => !menu.ContainsKey(k) || menu[k].Length == 0).Concat(menuGone.Where(menu.ContainsKey)).ToList();
-            need(lacks.Count == 0,code + ": the menu's texts (" + String.Join(",",lacks) + ")");
-            need(menu.ContainsKey("panel.help.title.0") && menu["panel.help.title.0"].Length == 0,code + ": the picture size's help, empty");
-            need(GameMenu.Format(menu["search.results"],"13").Contains("13") && GameMenu.Format(menu["menu.reco.differ"],"3").Contains("3"),code + ": the counts");
-            need(VehicleCameras.All(c => menu.ContainsKey("menu.mouse.vehicle_camera." + c)),code + ": the vehicle camera's choices");
-        }
-        foreach (string code in new[]{"en","fr","ru"}) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
-            shell.hardware = Hardware.Sample();
-            var game = p.library[0];
-            shell.current = game; shell.page = "details"; shell.detailsTab = "settings";
-            var tuned = shell.Tuned;
-            need(tuned != null,code + ": the sample PC's recommendation");
-            var settings = GraphicsSettings.Defaults();
-            Optimizer.Apply(Optimizer.Diff(tuned,settings,game,p,shell.WideDisplay),tuned,settings,game,p,shell.WideDisplay);
-            shell.demoGraphics = settings;
-            Func<Grid> body = () => {
-                need(shell.lastPageFailure == null,code + ": the page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
-                return shell.gameSplit;
-            };
-            Func<string,Button> button = name => Logical(shell.stage).OfType<Button>().FirstOrDefault(b => NameOf(b).StartsWith(name,StringComparison.Ordinal));
-            Func<string,Border> pill = name => shell.gameHeadHost == null ? null : Logical(shell.gameHeadHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == name);
-            for (int n = 0; n < GameMenu.Tabs.Length; n++) {
-                shell.gamePage = n; shell.advancedOpen.Clear(); shell.unavailableOpen.Clear();
-                shell.RenderPage(false);
-                var grid = body();
-                need(grid != null && grid.Children.Count == 2,code + " " + n + ": the categories beside the page");
-                var cats = Logical(grid.Children[0]).OfType<RadioButton>().ToList();
-                var names = cats.Select(r => ((Panel)r.Content).Children.OfType<TextBlock>().Last().Text).ToList();
-                need(names.SequenceEqual(GameMenu.Tabs.Select(k => GameMenu.Tr(code,k))),code + ": the nine categories in F10's order");
-                need(cats.Count(r => r.IsChecked == true) == 1 && cats[n].IsChecked == true,code + " " + n + ": its category chosen");
-                int cards = Logical(grid.Children[1]).OfType<FrameworkElement>().Count(e => (e.Tag as string) == Columns.Card);
-                need(cards == 1,code + " " + n + ": one card (" + cards + ")");
-                var fold = button(GameMenu.Tr(code,"menu.advanced") + ", ");
-                int page = n;
-                int switches = SwitchKeys.All.Count(k => k.Page == page && k.Advanced && shell.SwitchShown(k));
-                need((fold == null) == ((n == 1 && switches == 0) || n == 6 || n == 8),code + " " + n + ": Advanced " + (fold == null ? "missing" : "where none is"));
-                if (fold == null) continue;
-                need(NameOf(fold).EndsWith(", " + shell.T("collapsed"),StringComparison.Ordinal),code + " " + n + ": Advanced closed at first");
-                int said = Int32.Parse(NameOf(fold).Split(',')[1].Trim(),CultureInfo.InvariantCulture);
-                fold.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                grid = body();
-                need(shell.advancedOpen.Contains(n),code + " " + n + ": Advanced opens");
-                var adv = Logical(grid.Children[1]).OfType<StackPanel>().FirstOrDefault(s => s.Parent is Border && ((Border)s.Parent).Margin.Left < 0);
-                need(adv != null && AdvancedRows(adv) == said,code + " " + n + ": Advanced says " + said + ", holds " + (adv == null ? 0 : AdvancedRows(adv)));
-                if (n == 2) need(said == 3 + switches,code + ": Ray tracing's Advanced: " + (3 + switches) + " (" + said + ")");
-                if (n == 3) need(said == 76 + switches,code + ": Game quality's Advanced: " + (76 + switches) + " (" + said + ")");
-                if (n == 7) need(said == 2 + switches,code + ": Sound's Advanced: " + (2 + switches) + " (" + said + ")");
-                var missing = MissingOf(n);
-                if (missing.Length > 0) need(button(GameMenu.Tr(code,"menu.unavailable_group") + ", " + missing.Length) != null,code + " " + n + ": the rows not available at the end");
-            }
-            shell.gamePage = 0; shell.advancedOpen.Clear(); shell.RenderPage(false); body();
-            need(pill(shell.T("recoMatches")) != null && button(GameMenu.Tr(code,"menu.reco.restore")) == null,code + ": the pill matches");
-            settings.DlssMode = tuned.DlssMode == "dlaa" ? "quality" : "dlaa";
-            settings.FrameGeneration = (tuned.FrameGeneration ?? "off") == "off" ? "2x" : "off";
-            settings.TitleFrameRate = tuned.FrameRate == "40" ? "60" : "40";
-            var off = Optimizer.Diff(tuned,settings,game,p,shell.WideDisplay);
-            need(off.Count == 3,code + ": three settings off (" + String.Join(",",off.Select(c => c.Key)) + ")");
-            shell.gamePage = 1; shell.RenderPage(false);
-            var grid1 = body();
-            need(pill(shell.RecoDifferWords(3)) != null && button(GameMenu.Tr(code,"menu.reco.restore")) != null,code + ": the pill says 3, with Restore");
-            var cats1 = Logical(grid1.Children[0]).OfType<RadioButton>().ToList();
-            need(NameOf(cats1[0]).Contains(shell.RecoDifferWords(1)) && NameOf(cats1[1]).Contains(shell.RecoDifferWords(2)) && !NameOf(cats1[3]).Contains(","),
-                code + ": each category counts its own (" + NameOf(cats1[0]) + " | " + NameOf(cats1[1]) + ")");
-            need(Logical(grid1.Children[1]).OfType<Button>().Count(b => NameOf(b).StartsWith(shell.T("recoApply") + ": ",StringComparison.Ordinal)) == 2,code + ": Apply on the two rows that differ");
-            string query = code == "fr" ? "ombre" : "shadow";
-            shell.settingsSearch.Text = query;
-            var gridS = body();
-            var sun = GameMenu.Label(GameMenu.Settings.First(s => s.Key == "directional_shadow_quality"),code,false);
-            var found = shell.SearchFound();
-            need(found.Contains(sun),code + ": an Advanced row of Image found (" + String.Join(" | ",found) + ")");
-            var row = shell.gameRows.First(r => r.Caption == sun);
-            need(row.Advanced && row.Category == 0 && Logical(row.Row).OfType<TextBlock>().Any(x => x.Text == GameMenu.Tr(code,"menu.advanced")),code + ": its Advanced tag");
-            need(shell.gameRows.Any(r => r.Category == 2 && r.Row.Parent != null && !r.Advanced),code + ": an essential row of Ray tracing found");
-            need(shell.gameResultsTitle.Text == GameMenu.Format(GameMenu.Tr(code,"search.results"),found.Count.ToString(shell.locale.Culture)),code + ": the title counts them");
-            var kickers = shell.gameResults.Children.OfType<TextBlock>().Where(x => (x.Tag as string) == KickerTag).Select(x => x.Text).ToList();
-            need(kickers.Count >= 3 && kickers[0] == GameMenu.Tr(code,GameMenu.Tabs[0]).ToUpper(shell.locale.Culture),code + ": grouped by category (" + String.Join(",",kickers) + ")");
-            var catsS = Logical(gridS.Children[0]).OfType<RadioButton>().ToList();
-            need(catsS.All(r => r.IsChecked != true) && catsS[8].Opacity < 1 && catsS[0].Opacity == 1,code + ": the categories counted, those without a row dimmed");
-            if (code != "ru") need(row.Name.Inlines.OfType<System.Windows.Documents.Run>().Any(r => Fold(r.Text) == query && r.Foreground != null),code + ": the word found marked");
-            need(FoundLetters("Sun shadow quality","shadow") != null && FoundLetters("Shadows","adow") == null,"the letters found from a word's start");
-            shell.settingsSearch.Text = "";
-            shell.gamePage = 0; shell.RenderPage(false); body();
-            var open = Logical(shell.gameHeadHost).OfType<Button>().First(b => NameOf(b).StartsWith(GameMenu.Tr(code,"menu.presets"),StringComparison.Ordinal));
-            open.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            need(shell.presetsOpen && shell.presetsMenu != null,code + ": Presets opens");
-            var lines = Logical(shell.presetsMenu).OfType<Button>().Select(NameOf).Where(x => x.Length > 0).ToList();
-            var wanted = new[]{GameMenu.Tr(code,"panel.recommended"),shell.T("consoleImage"),shell.T("presetLoad") + ": 4K RT",shell.T("presetLoad") + ": 1440p FG",
-                GameMenu.Tr(code,"menu.presets.save"),shell.T("presetImport")};
-            int at = 0;
-            foreach (string x in lines) if (at < wanted.Length && x.StartsWith(wanted[at],StringComparison.Ordinal)) at++;
-            need(at == wanted.Length && lines.Any(x => x == shell.T("presetExport") + ": 4K RT") && lines.Any(x => x == shell.T("presetDelete") + ": 1440p FG"),
-                code + ": the menu's lines (" + String.Join(" | ",lines) + ")");
-            need(Logical(shell.presetsMenu).OfType<TextBlock>().Any(x => x.Text == shell.T("presetsHint")),code + ": what a preset holds");
-            need(shell.ClosePresets() && !shell.presetsOpen && shell.presetsMenu == null,code + ": Escape closes it");
-        }
-        Console.WriteLine("settingsLayout: nine categories in F10's order, one card each, Advanced closed with its count, the pill and Restore, the search through Advanced, the Presets menu, the texts in 7 languages");
-    }
     internal static void PadMenuOpenWindowChecks(string home) {
         UiContext();
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("padMenuOpen: " + what); };
+        const string id = "pad.menu_open";
         string nl = ((char)10).ToString();
         string file = "[pad]" + nl + "A = \"B\"" + nl + "B = \"A\"" + nl + String.Join(nl,GameMenu.MenuOpenComment) + nl + "menu_open = \"view_menu\"" + nl;
         foreach (string code in Locale.Codes) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
-            need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
-            shell.hardware = Hardware.Sample();
-            shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-            shell.demoGraphics = GraphicsSettings.Defaults();
+            var shell = SettingsWindow(home,code);
             shell.demoMouse = file;
-            shell.gamePage = 5; shell.advancedOpen.Clear();
             string name = GameMenu.Tr(code,"menu.pad.open");
-            Func<List<RadioButton>> build = () => {
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,code + ": the controls page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
-                var track = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == name);
-                need(track != null,code + ": the row");
-                return Logical(track).OfType<RadioButton>().ToList();
-            };
-            var options = build();
-            var wanted = new[]{"menu.pad.open.auto","menu.pad.open.guide","menu.pad.open.view_menu","off"}.Select(k => GameMenu.Tr(code,k)).ToList();
-            need(wanted.All(w => w.Length > 0 && !w.StartsWith("menu.",StringComparison.Ordinal)) && options.Select(o => o.Content as string).SequenceEqual(wanted),
-                code + ": the four choices in F10's order (" + String.Join(" | ",options.Select(o => o.Content as string)) + ")");
-            need(options.Count(o => o.IsChecked == true) == 1 && options[2].IsChecked == true,code + ": the file's way picked");
-            var rows = Logical(shell.sectionHost).OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag).Select(NameOf).ToList();
-            int at = rows.IndexOf(name);
-            need(at > 0 && at + 1 < rows.Count && rows[at - 1] == GameMenu.Tr(code,"menu.mouse.invert") && rows[at + 1] == GameMenu.Tr(code,"menu.prompts"),
-                code + ": after the mouse, before the buttons' prompts (" + String.Join(" | ",rows.Take(8)) + ")");
-            need(Logical(shell.sectionHost).OfType<TextBlock>().Any(t => t.Text == GameMenu.Tr(code,"menu.pad.open.help")),code + ": its help");
-            options[1].IsChecked = true;
+            var wanted = new[]{"off","menu.pad.open.auto","menu.pad.open.guide","menu.pad.open.view_menu"}.Select(k => GameMenu.Tr(code,k)).ToList();
+            var row = shell.RowDrawn(id);
+            need(row != null && row.Now.Label == name && NameOf(row.Control).StartsWith(name,StringComparison.Ordinal),code + ": the row");
+            need(wanted.All(w => w.Length > 0 && !w.StartsWith("menu.",StringComparison.Ordinal)) && row.Now.Labels.SequenceEqual(wanted),code + ": the four choices, Off first (" + String.Join(" | ",row.Now.Labels) + ")");
+            need(row.Now.Value == wanted[3],code + ": the file's way picked (" + row.Now.Value + ")");
+            need(shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.pad.open.help")),code + ": its help");
+            shell.RowChoose(id,2);
             need(GameMenu.ReadPadMenuOpen(shell.demoMouse) == 1 && GameMenu.ReadPad(shell.demoMouse).SequenceEqual(GameMenu.ReadPad(file))
                 && shell.demoMouse.Contains("B = \"A\"" + nl + String.Join(nl,GameMenu.MenuOpenComment) + nl + "menu_open = \"guide\""),code + ": the choice written, the buttons kept");
             shell.demoMouse = GameMenu.WithPadMenuOpen(file,3);
-            options = build();
-            need(options.Count == 4 && options[3].IsChecked == true && options.Count(o => o.IsChecked == true) == 1,code + ": F10's choice shown");
-            need(SearchMatches("shortcut",shell.SearchTexts(name,null,null)),code + ": found by its keywords");
-            if (code == "fr") need(SearchMatches("raccourci",shell.SearchTexts(name,null,null)),"fr: found by its French keywords");
-            if (code == "ru") need(SearchMatches("сочетание",shell.SearchTexts(name,null,null)) && SearchMatches("геймпад",shell.SearchTexts(name,null,null)),
-                "ru: found by its Russian keywords");
+            need(shell.RowDrawn(id).Now.At == 0,code + ": F10's choice shown");
+            need(shell.SearchFor("shortcut").Contains(id) && (code != "fr" || shell.SearchFor("raccourci").Contains(id))
+                && (code != "ru" || shell.SearchFor("сочетание").Contains(id) && shell.SearchFor("геймпад").Contains(id)),code + ": found by its keywords");
         }
-        Console.WriteLine("padMenuOpen: the row on the controls page in " + Locale.Codes.Length + " languages, before the buttons' prompts, its four choices, the file's way, a choice written with the buttons kept, F10's shown, its keywords");
+        Console.WriteLine("padMenuOpen: the row in " + Locale.Codes.Length + " languages, its four choices, the file's way, a choice written with the buttons kept, F10's shown, its keywords");
     }
     internal static void SettingsSearchChecks(string root,string home) {
         UiContext();
@@ -1102,97 +895,66 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("dlssFgRtx2030: " + what); };
         bool unlocked = MfgUnlocker.Forced(Environment.GetEnvironmentVariable(DlssFgRtx2030.Env)) == null;
+        const string id = "dlss_fg_rtx2030", mfg = "mfg_unlocker", generation = "frame_generation", generator = "frame_generator";
         foreach (string code in new[]{"fr","en","ru"}) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
-            string caption = shell.M(DlssFgRtx2030.MenuKey), mfg = shell.T("mfgOption");
-            string generatorName = GameMenu.Label(Setting("frame_generator"),code,false);
+            var shell = SettingsWindow(home,code);
+            string caption = shell.M(DlssFgRtx2030.MenuKey);
             Action<string,int,string,string> build = (gpu,vendor,tier,state) => {
                 shell.hardware = Hardware.Sample();
                 shell.hardware.gpus[0].name = gpu; shell.hardware.gpus[0].vendor = vendor; shell.hardware.gpus[0].vram = 8L << 30;
                 shell.demoCapabilities = tier == null ? null : Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities(tier,state,state == "failed" ? "sr_failed" : null));
                 var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; DlssFgRtx2030.Set(g,true);
                 shell.demoGraphics = g;
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                shell.advancedOpen.Clear(); shell.advancedOpen.Add(1); shell.unavailableOpen.Clear();
-                shell.lastPageFailure = null;
-                shell.RenderPage(false);
-                need(shell.lastPageFailure == null,code + " " + gpu + " " + (tier ?? "") + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
+                shell.RowDrawn(generation);
             };
-            Func<bool> shown = () => shell.dlssFgRow != null && Logical(shell.stage).Contains(shell.dlssFgRow);
-            Func<string,bool> switchNamed = name => Logical(shell.stage).OfType<CheckBox>().Any(c => NameOf(c) == name);
-            Func<List<RadioButton>> choices = () => Logical(shell.stage).OfType<RadioButton>().ToList();
-            Func<bool> noDlssLine = () => Logical(shell.stage).OfType<TextBlock>().Any(t => t.Text.StartsWith(shell.T("fgNoDlssStreamline"),StringComparison.Ordinal));
+            Func<string,bool> shown = row => shell.pane.Rows.ContainsKey(row);
+            Func<string,List<string>> said = row => shell.pane.Rows[row].Now.Notes;
+            Func<bool> noDlssLine = () => said(generation).Any(t => t.StartsWith(shell.T("fgNoDlssStreamline"),StringComparison.Ordinal));
             foreach (var gpu in new[]{"NVIDIA GeForce RTX 3070","NVIDIA GeForce RTX 2070 SUPER","NVIDIA RTX A4000"}) {
                 build(gpu,0x10de,null,null);
-                need(shown() && !switchNamed(mfg),code + ": the row on an " + gpu + ", the RTX 40's not");
+                need(shown(id) && !shown(mfg),code + ": the row on an " + gpu + ", the RTX 40's not");
             }
             foreach (var other in new Dictionary<string,int> { {"NVIDIA GeForce RTX 4070",0x10de}, {"NVIDIA GeForce RTX 5080",0x10de}, {"AMD Radeon RX 7900 XTX",0x1002},
                     {"Intel Arc A770",0x8086}, {"NVIDIA GeForce GTX 1660",0x10de} }) {
                 build(other.Key,other.Value,null,null);
-                need(!shown() && !switchNamed(caption),code + ": no row on an " + other.Key);
+                need(!shown(id),code + ": no row on an " + other.Key);
             }
             build("NVIDIA GeForce RTX 4070",0x10de,null,null);
-            need(switchNamed(mfg),code + ": the RTX 40's own row on an RTX 4070");
+            need(shown(mfg),code + ": the RTX 40's own row on an RTX 4070");
             build("NVIDIA GeForce RTX 4070",0x10de,"rtx30","off");
-            need(shown() == !AdapterSettings.Enabled,code + ": RTX 4070 with an older RTX 30 report");
+            need(shown(id) == !AdapterSettings.Enabled,code + ": RTX 4070 with an older RTX 30 report");
             foreach (var tier in new[]{"rtx40","rtx50","amd"}) {
                 build("NVIDIA GeForce RTX 3070",0x10de,tier,"off");
-                need(shown() == AdapterSettings.Enabled,code + ": RTX 3070 with an older " + tier + " report");
+                need(shown(id) == AdapterSettings.Enabled,code + ": RTX 3070 with an older " + tier + " report");
             }
 
             build("NVIDIA GeForce RTX 3070",0x10de,"rtx30","on");
-            need(shown() && !switchNamed(mfg),code + ": the row after a game that took it, the RTX 40's not");
-            var row = shell.dlssFgRow;
-            var holder = row.Parent as Panel;
-            var fold = holder == null ? null : holder.Parent as Border;
-            need(holder != null && !(fold != null && fold.Margin.Left < 0),code + ": in the card, not in Advanced");
-            var rows = holder.Children.OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag).ToList();
-            int at = rows.IndexOf(row);
-            need(at > 0 && NameOf(rows[at - 1]).StartsWith(generatorName,StringComparison.Ordinal),code + ": under the frame generator (" + (at > 0 ? NameOf(rows[at - 1]) : "first") + ")");
-            var texts = Logical(row).OfType<TextBlock>().ToList();
-            need(texts.Any(t => t.Text == caption) && texts.Any(t => t.Text == shell.M(DlssFgRtx2030.MenuKey + ".help")),code + ": F10's name and line");
-            need(!texts.Any(t => t.Text == shell.T("fgExperimental").ToUpper(shell.locale.Culture)),code + ": no experimental badge beside F10's line");
-            need(texts.Any(t => (t.ToolTip as string) == shell.T("whenNext")),code + ": the next launch's clock");
+            need(shown(id) && !shown(mfg),code + ": the row after a game that took it, the RTX 40's not");
+            var now = shell.pane.Rows[id].Now;
+            need(now.Label == WithoutAside(caption) && now.When == SettingRow.Next && now.Flag != null,code + ": F10's name, its flag, the next start (" + now.Label + ")");
+            need(shell.RowSaid(id).Contains(shell.M(DlssFgRtx2030.MenuKey + ".help")),code + ": F10's line");
             string failedLine = shell.T("dlssFg2030Failed",shell.T("dlssFg2030WhySr"));
-            need(!texts.Any(t => t.Text == failedLine),code + ": no failure said");
-            var toggle = Logical(row).OfType<CheckBox>().FirstOrDefault(c => NameOf(c) == caption);
-            need(toggle != null && toggle.IsChecked == true && toggle.IsEnabled == unlocked,code + ": its switch, on");
-            string x2 = "×2 (" + shell.T("fgExperimental") + ")";
-            need(choices().Any(r => (r.Content as string) == x2 && r.IsChecked == true),code + ": ×2 said experimental, chosen");
-            need(choices().Any(r => (r.Content as string ?? "").EndsWith(" · DLSS",StringComparison.Ordinal)),code + ": Automatique takes DLSS");
-            need(choices().Any(r => (r.Content as string) == "FSR" && !r.IsEnabled && (r.ToolTip as string) == shell.T("fgFsrRoute")),code + ": FSR refused for its reason");
+            need(!said(id).Contains(failedLine) && now.At == 1 && now.Free == unlocked,code + ": no failure said, its switch on");
+            need(shell.pane.Rows[generation].Now.Value == "\u00D72" && said(generation).Contains(shell.T("fgExperimental")),code + ": x2 chosen, said experimental");
+            need(!shown(generator) || shell.pane.Rows[generator].Now.Value == GameMenu.Choice("dlss",code),code + ": DLSS takes it");
             need(!noDlssLine(),code + ": no line of DLSS frame generation missing");
             if (unlocked) {
-                toggle.IsChecked = false;
-                toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                shell.RowChoose(id,0);
                 need(!DlssFgRtx2030.On(shell.demoGraphics) && shell.demoGraphics.Field(DlssFgRtx2030.Field) is bool,code + ": off written as false");
-                need(!choices().Any(r => (r.Content as string) == x2) && choices().Any(r => (r.Content as string) == "×2" && r.IsChecked == true),code + ": off, ×2 as on these cards");
-                need(noDlssLine(),code + ": off, these cards' line again");
-                need(shell.dlssFgRow != null && Logical(shell.dlssFgRow).OfType<CheckBox>().Any(c => NameOf(c) == caption && c.IsChecked == false),code + ": the switch off");
+                need(!said(generation).Contains(shell.T("fgExperimental")) && shell.pane.Rows[generation].Now.Value == "\u00D72" && noDlssLine() && shell.pane.Rows[id].Now.At == 0,
+                    code + ": off, x2 as on these cards, with their line");
             }
 
             build("NVIDIA GeForce RTX 3070",0x10de,"rtx30","failed");
-            need(shown() && Logical(shell.dlssFgRow).OfType<TextBlock>().Any(t => t.Text == failedLine),code + ": the line after a game that let it go");
-            need(Logical(shell.dlssFgRow).OfType<CheckBox>().Any(c => NameOf(c) == caption && c.IsChecked == true) && DlssFgRtx2030.On(shell.demoGraphics),code + ": the switch still on");
-            need(noDlssLine() && !switchNamed(mfg),code + ": DLSS frame generation not there, the RTX 40's row not either");
-            need(choices().Any(r => (r.Content as string) == "×2" && r.IsChecked == true) && !choices().Any(r => (r.Content as string) == x2),code + ": ×2 without the badge");
-            need(choices().Any(r => (r.Content as string ?? "").EndsWith(" · FSR",StringComparison.Ordinal)) && !choices().Any(r => (r.ToolTip as string) == shell.T("fgFsrRoute")),
-                code + ": Automatique takes FSR, offered");
+            need(shown(id) && said(id).Contains(failedLine),code + ": the line after a game that let it go (" + String.Join(" | ",said(id)) + ")");
+            need(shell.pane.Rows[id].Now.At == 1 && DlssFgRtx2030.On(shell.demoGraphics) && noDlssLine() && !shown(mfg) && !said(generation).Contains(shell.T("fgExperimental")),
+                code + ": the switch still on, DLSS frame generation not there, the RTX 40's row not either");
 
             build("NVIDIA GeForce RTX 3070",0x10de,null,null);
-            foreach (string query in new[]{"streamline","rtx 30","unofficial dlss",code == "fr" ? "officielle" : code == "ru" ? "неофициально" : "frame generation"}) {
-                shell.settingsSearch.Text = query;
-                var found = shell.SearchFound();
-                need(found.Contains(caption),code + ": found by \"" + query + "\" (" + String.Join(" | ",found) + ")");
-                var hit = shell.gameRows.First(r => r.Caption == caption);
-                need(!hit.Advanced && hit.Category == 1,code + ": found in Upscaling's card");
-                shell.settingsSearch.Text = "";
-            }
+            foreach (string query in new[]{"streamline","rtx 30","unofficial dlss",code == "fr" ? "officielle" : code == "ru" ? "неофициально" : "frame generation"})
+                need(shell.SearchFor(query).Contains(id),code + ": found by \"" + query + "\" (" + String.Join(" | ",shell.pane.Found.Keys) + ")");
             build("NVIDIA GeForce RTX 4070",0x10de,null,null);
-            shell.settingsSearch.Text = "streamline";
-            need(!shell.SearchFound().Contains(caption),code + ": not found on an RTX 40");
-            shell.settingsSearch.Text = "";
+            need(!shell.SearchFor("streamline").Contains(id),code + ": not found on an RTX 40");
         }
 
         var prefs = new Preferences { onboarded = true, language = "en" };
@@ -1269,42 +1031,27 @@ internal sealed partial class Shell {
         }
         int pages = 0;
         foreach (string code in Locale.Codes) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
-            need(shell.locale.Code == code,code + ": the page runs in " + shell.locale.Code);
-            string caption = shell.M("panel.alias_share");
+            var shell = SettingsWindow(home,code);
             string line = shell.T("aliasShareWarn",shell.M("panel.alias_shares.1"),shell.M("panel.alias_shares.0"));
             need(line.Contains(shell.M("panel.alias_shares.1")) && line.Contains(shell.M("panel.alias_shares.0")) && !line.Contains("{"),code + ": the line names On and Auto");
+            var names = new[]{2,1,0}.Select(i => shell.M("panel.alias_shares." + i)).ToArray();
             Action<long,string> build = (bytes,chosen) => {
                 shell.hardware = Hardware.Sample(); shell.hardware.gpus[0].vram = bytes;
-                var g = GraphicsSettings.Defaults(); g.SetField("alias_share",chosen);
-                shell.demoGraphics = g;
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 0;
-                shell.advancedOpen.Clear(); shell.advancedOpen.Add(0); shell.unavailableOpen.Clear();
-                shell.lastPageFailure = null;
-                shell.RenderPage(false);
+                shell.demoGraphics = GraphicsSettings.Defaults(); shell.demoGraphics.SetField("alias_share",chosen);
                 pages++;
             };
-            Func<string,OptRow> row = where => {
-                need(shell.lastPageFailure == null,code + " " + where + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
-                var found = Logical(shell.stage).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == caption);
-                need(found != null,code + " " + where + ": the row " + caption);
-                return found;
-            };
             Action<string,bool> lineSaid = (where,wanted) => {
-                var r = row(where);
-                int shown = Logical(shell.stage).OfType<TextBlock>().Count(t => t.Text == line);
-                bool under = Logical(r).OfType<TextBlock>().Any(t => t.Text == line);
-                need(wanted ? shown == 1 && under : shown == 0,code + " " + where + ": " + (wanted ? "the line under the row" : "no line") + " (" + shown + " shown)");
+                bool said = shell.RowSaid("alias_share").Contains(line);
+                need(said == wanted && (shell.RowNow("alias_share").Warn == line) == wanted,code + " " + where + ": " + (wanted ? "the line in the row's help" : "no line"));
             };
             Action<int> pick = i => {
-                var options = Logical(row("pick " + i)).OfType<RadioButton>().ToList();
-                need(options.Count == 3 && options[i].Content as string == shell.M("panel.alias_shares." + i),code + ": the row's three choices");
-                options[i].IsChecked = true;
+                var row = shell.RowDrawn("alias_share");
+                need(row.Now.Labels.OrderBy(x => x,StringComparer.Ordinal).SequenceEqual(names.OrderBy(x => x,StringComparer.Ordinal)),code + ": the row's three choices (" + String.Join(" | ",row.Now.Labels) + ")");
+                shell.ChooseDrawn(row,Array.IndexOf(row.Now.Labels,shell.M("panel.alias_shares." + i)));
                 pages++;
             };
             build(16L << 30,"on");
-            need(Logical(row("16 GB on")).OfType<RadioButton>().ElementAt(1).IsChecked == true,code + ": On chosen");
+            need(shell.RowNow("alias_share").Value == shell.M("panel.alias_shares.1"),code + ": On chosen");
             lineSaid("16 GB on",true);
             pick(0);
             need(shell.demoGraphics.Field("alias_share") == null,code + ": Auto written");
@@ -1415,106 +1162,67 @@ internal sealed partial class Shell {
 
         int pages = 0;
         foreach (string code in Locale.Codes) {
-            var p = new Preferences { onboarded = true, language = code };
-            var shell = new Shell(home,p,true);
+            var shell = SettingsWindow(home,code);
             need(shell.locale.Code == code,code + ": the page runs in " + shell.locale.Code);
-            Func<string,string> label = key => GameMenu.Label(Setting(key),code,false);
-            string upscaler = label("upscaler"), mode = label("upscaler_mode"), part = label("render_scale"), sharpen = label("upscaler_sharpening"),
-                own = label("scaling_mode"), model = shell.M("panel.dlss_preset"), generation = label("frame_generation"), generator = label("frame_generator"),
-                reflex = label("reflex"), kicker = "#" + shell.M("panel.frame_generation").ToUpper(shell.locale.Culture);
+            const string upscaler = "upscaler", mode = "upscaler_mode", part = "render_scale", sharpen = "upscaler_sharpening", own = "scaling_mode", model = "dlss_preset", generation = "frame_generation",
+                generator = "frame_generator", reflex = "reflex", rr = "dlss_rr";
             string dlaaName = GameMenu.Choice("dlaa",code), nativeName = GameMenu.Tr(code,"choice.native_aa");
-            Action<string,GraphicsSettings> build = (what,settings) => {
+            Func<string,GraphicsSettings,List<string>> build = (what,settings) => {
                 shell.hardware = Hardware.Sample(); shell.demoCapabilities = null;
                 shell.demoGraphics = settings;
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                shell.advancedOpen.Clear(); shell.unavailableOpen.Clear();
-                shell.lastPageFailure = null;
-                shell.RenderPage(false);
                 pages++;
-                need(shell.lastPageFailure == null,code + " " + what + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
-            };
-            Func<string,List<string>> order = what => {
-                var rows = Logical(shell.stage).OfType<StackPanel>().FirstOrDefault(sp => sp.Children.OfType<FrameworkElement>().Any(e => (e.Tag as string) == RowTag && NameOf(e) == upscaler));
-                need(rows != null,code + " " + what + ": the upscaler's row in the card");
-                return rows.Children.OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag || (e.Tag as string) == KickerTag)
-                    .Select(e => (e.Tag as string) == KickerTag ? "#" + ((TextBlock)e).Text : NameOf(e)).ToList();
-            };
-            Func<string,OptRow> row = name => Logical(shell.stage).OfType<OptRow>().FirstOrDefault(r => NameOf(r) == name);
-            Func<string,List<RadioButton>> choices = name => { var r = row(name); return r == null ? new List<RadioButton>() : Logical(r).OfType<RadioButton>().ToList(); };
-            Func<int> sharpenShown = () => {
-                var r = row(sharpen);
-                if (r == null) return -1;
-                var slider = Logical(r).OfType<Slider>().Single();
-                need(slider.Minimum == 0 && slider.Maximum == 10,code + ": the sharpening from 0 to 10");
-                int step = (int)Math.Round(slider.Value);
-                need(Logical(r).OfType<TextBlock>().Any(t => t.Text == step.ToString(CultureInfo.InvariantCulture)),code + ": the sharpening's value, " + step);
-                return step;
+                return shell.RowsShown("graphics");
             };
             Action<string,List<string>,string[]> inOrder = (what,list,names) => {
                 var at = names.Select(n => list.IndexOf(n)).ToList();
                 bool ok = at.All(i => i >= 0) && Enumerable.Range(1,at.Count - 1).All(i => at[i] > at[i - 1]);
                 need(ok,code + " " + what + ": " + String.Join(" < ",names) + " (" + String.Join(" | ",list) + ")");
             };
+            Func<string,string[]> choices = id => shell.RowNow(id).Labels;
+            Func<int> strength = () => { var row = shell.RowNow(sharpen); return row == null ? -1 : row.At == 0 ? 0 : (row.At - 1) % 10 + 1; };
 
-            string rr = shell.M("menu.dlss_rr");
             bool reconstruction = Environment.GetEnvironmentVariable("COROQ_DLSS_RR_UI") != "0";
-            Action<string,List<string>> checkModel = (what,rows) => {
-                int at = rows.IndexOf(model);
-                need(at >= 0 && rows.Count(name => name == model) == 1 && rows.Count(name => name == rr) == (reconstruction ? 1 : 0)
-                    && (!reconstruction || rows.IndexOf(rr) == at + 1) && rows.IndexOf(kicker) == at + (reconstruction ? 2 : 1),
-                    code + " " + what + ": reconstruction position (" + String.Join(" | ",rows) + ")");
-            };
             var dlss = GraphicsSettings.Defaults(); dlss.Upscaler = "dlss"; dlss.DlssMode = "quality"; dlss.FrameGeneration = "2x";
             dlss.Sharpen = GraphicsSettings.Sharpens[3];
-            build("DLSS",dlss);
-            var o = order("DLSS");
-            inOrder("DLSS",o,new[]{upscaler,mode,sharpen,model,kicker,generation,generator,reflex});
-            checkModel("DLSS",o);
-            need(o.IndexOf(upscaler) == 0 && o.IndexOf(generation) == o.IndexOf(kicker) + 1 && o.IndexOf(reflex) == o.Count - 4 && o.Skip(o.Count - 3).SequenceEqual(FrameWarpKeys.Select(k => shell.M(FrameWarpLabels[k]))),
-                code + " DLSS: nothing between the blocks, Reflex then Frame Warp last (" + String.Join(" | ",o) + ")");
-            need(o.IndexOf(part) < 0 && o.IndexOf(own) < 0,code + " DLSS: neither the custom part nor the title's scale");
-            need(choices(mode).Any(c => c.Content as string == dlaaName) && !choices(mode).Any(c => c.Content as string == nativeName),code + " DLSS: the full size named " + dlaaName);
-            need(sharpenShown() == 3,code + " DLSS: 0.3 shown 3");
+            var o = build("DLSS",dlss);
+            inOrder("DLSS",o,new[]{upscaler,mode,sharpen,model});
+            need(o.IndexOf(upscaler) + 1 == o.IndexOf(mode) && o.Contains(generation) && o.Contains(reflex) && o.Contains(rr) == reconstruction,code + " DLSS: its rows (" + String.Join(" | ",o) + ")");
+            need(!o.Contains(part) && !o.Contains(own),code + " DLSS: neither the custom part nor the title's scale");
+            need(choices(mode).Contains(dlaaName) && !choices(mode).Contains(nativeName),code + " DLSS: the full size named " + dlaaName);
+            need(strength() == 3 && shell.RowNow(sharpen).Value.EndsWith("3",StringComparison.Ordinal),code + " DLSS: 0.3 shown 3 (" + shell.RowNow(sharpen).Value + ")");
 
             var ups = choices(upscaler);
-            need(ups.Count == 4 && (string)ups[3].Content == "XeSS",code + ": the upscaler's four choices, XeSS last");
-            ups[2].IsChecked = true; pages++;
+            need(ups.Length == 4 && ups[0] == shell.M("off") && ups[3] == "XeSS",code + ": the upscaler's four choices, XeSS last");
+            shell.RowChoose(upscaler,2); pages++;
             need(shell.demoGraphics.Upscaler == "fsr" && Math.Abs(shell.demoGraphics.Sharpen - 0.3) < 1e-9,code + ": FSR picked, the strength kept");
-            o = order("FSR");
-            inOrder("FSR",o,new[]{upscaler,mode,sharpen,kicker,generation,generator,reflex});
+            o = shell.RowsShown("graphics");
+            inOrder("FSR",o,new[]{upscaler,mode,sharpen});
             need(!o.Contains(model) && !o.Contains(rr),code + " FSR: no DLSS model or reconstruction");
-            need(choices(mode).Any(c => c.Content as string == nativeName) && !choices(mode).Any(c => c.Content as string == dlaaName),code + " FSR: the full size named " + nativeName);
+            need(choices(mode).Contains(nativeName) && !choices(mode).Contains(dlaaName),code + " FSR: the full size named " + nativeName);
             shell.demoGraphics.Sharpen = GraphicsSettings.Sharpens[7];
-            build("FSR at 7",shell.demoGraphics);
-            need(sharpenShown() == 7,code + " FSR: 0.7 shown 7");
-            choices(upscaler)[1].IsChecked = true; pages++;
-            need(shell.demoGraphics.Upscaler == "dlss" && Math.Abs(shell.demoGraphics.Sharpen - 0.3) < 1e-9 && sharpenShown() == 3,code + ": DLSS picked again, its 3 again");
-            checkModel("DLSS again",order("DLSS again"));
-            choices(upscaler)[2].IsChecked = true; pages++;
-            need(shell.demoGraphics.Upscaler == "fsr" && Math.Abs(shell.demoGraphics.Sharpen - 0.7) < 1e-9 && sharpenShown() == 7,code + ": FSR picked again, its 7 again");
+            need(strength() == 7,code + " FSR: 0.7 shown 7");
+            shell.RowChoose(upscaler,1); pages++;
+            need(shell.demoGraphics.Upscaler == "dlss" && Math.Abs(shell.demoGraphics.Sharpen - 0.3) < 1e-9 && strength() == 3,code + ": DLSS picked again, its 3 again");
+            shell.RowChoose(upscaler,2); pages++;
+            need(shell.demoGraphics.Upscaler == "fsr" && Math.Abs(shell.demoGraphics.Sharpen - 0.7) < 1e-9 && strength() == 7,code + ": FSR picked again, its 7 again");
 
-            choices(upscaler)[0].IsChecked = true; pages++;
-            need(shell.demoGraphics.Upscaler == "off" && sharpenShown() == -1,code + " off: the sharpening hidden");
-            o = order("off");
-            inOrder("off",o,new[]{upscaler,mode,own,kicker,generation,generator,reflex});
-            need(!o.Contains(sharpen) && !o.Contains(model) && !o.Contains(rr),code + " off: no sharpening or DLSS controls (" + String.Join(" | ",o) + ")");
+            shell.RowChoose(upscaler,0); pages++;
+            need(shell.demoGraphics.Upscaler == "off" && strength() == -1,code + " off: the sharpening hidden");
+            o = shell.RowsShown("graphics");
+            need(!o.Contains(sharpen) && !o.Contains(mode) && !o.Contains(model) && !o.Contains(rr) && o.Contains(own),code + " off: the title's scale, no sharpening or DLSS controls (" + String.Join(" | ",o) + ")");
 
             var mine = GraphicsSettings.Defaults(); mine.Upscaler = "dlss"; mine.DlssMode = "custom"; mine.RenderScale = 75; mine.Resolution = "2560x1440";
-            build("custom",mine);
-            o = order("custom");
-            inOrder("custom",o,new[]{upscaler,mode,part,sharpen,model,kicker,generation,reflex});
-            checkModel("custom",o);
-            need(o.IndexOf(part) == o.IndexOf(mode) + 1,code + " custom: the part right under the mode");
-            var partRow = row(part);
-            string words = "75% · 1920×1080 → 2560×1440";
-            need(partRow != null && Logical(partRow).OfType<TextBlock>().Any(t => t.Text == words),code + " custom: \"" + words + "\"");
-            var partSlider = Logical(partRow).OfType<Slider>().Single();
-            need(partSlider.Minimum == 33 && partSlider.Maximum == 100 && partSlider.Value == 75,code + " custom: the slider from 33 to 100, at 75");
-            need(choices(mode).Any(c => c.Content as string == GameMenu.Choice("custom",code) && c.IsChecked == true),code + " custom: Custom chosen");
+            o = build("custom",mine);
+            inOrder("custom",o,new[]{upscaler,mode,part,sharpen,model});
+            var scale = shell.RowNow(part);
+            need(scale.Kind == RowKind.Slide && scale.Labels.Length == 68 && scale.Value == shell.Percent(75) && scale.Labels[0] == shell.Percent(33) && scale.Labels[67] == shell.Percent(100),
+                code + " custom: a slider from 33 to 100, at 75");
+            need(scale.Facts.Any(f => f[0] == shell.Percent(75) && f[1].Contains("1920")),code + " custom: the size drawn (" + String.Join(" | ",scale.Facts.Select(f => f[0] + " " + f[1])) + ")");
+            need(shell.RowNow(mode).Value == GameMenu.Choice("custom",code),code + " custom: Custom chosen");
         }
         Console.WriteLine("upscalerPage: render_scale from 33 (32 set aside, 40 taken, in graphics.json and shared presets), sharpen_dlss/fsr/xess within sharpen's bounds;"
-            + " the sharpening 0 to 10 on the row, 0 to 1 in the file, kept by upscaler and given back on the row; the custom part \"75% · 1920×1080 → 2560×1440\";"
-            + " DLAA under DLSS, native AA under FSR; the upscaler's rows then frame generation under its intertitle, in " + Locale.Codes.Length + " languages; " + pages + " pages drawn");
+            + " the sharpening 0 to 10 on the row, 0 to 1 in the file, kept by upscaler and given back on the row; the custom part from 33 to 100 with its size;"
+            + " DLAA under DLSS, native AA under FSR; the rows of each upscaler, in " + Locale.Codes.Length + " languages; " + pages + " pages drawn");
     }
 }
 }

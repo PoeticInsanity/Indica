@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal static class LowLatency44Checks {
@@ -203,8 +202,8 @@ internal static class LowLatency44Checks {
         Need(tuned(amd) == "off" && tuned(intel) == "off" && tuned(nvidia) == "on","the lever at 0: both off, Reflex on (" + cards() + ")");
         Environment.SetEnvironmentVariable(LowLatency.ProfileSwitch,null);
         var arc = tuning(intel); var rx = tuning(amd);
-        Need(BuiltInPresets.Ps5ProFor(arc,null)["reflex"] as string == "off" && BuiltInPresets.Ps5ProFor(rx,null)["reflex"] as string == "off"
-            && BuiltInPresets.Ps5ProFor(armedArc,null)["reflex"] as string == "on","PS5 Pro: off on request, XeLL on once set up");
+        Func<Tuning,string> ps5pro = t => GraphicsPresets.Block(GraphicsPresets.Find("ps5pro"),GraphicsSettings.Defaults(),new PresetPc { Tuned = t, Lines = 1440 })["reflex"] as string;
+        Need(ps5pro(arc) == "off" && ps5pro(rx) == "off" && ps5pro(armedArc) == "on","PS5 Pro: off on request, XeLL on once set up");
         var game = new GameEntry { console = arc.Console }; var prefs = new Preferences { console = arc.Console };
         var file = GraphicsSettings.Defaults(); file.Reflex = "off";
         Need(!Optimizer.Diff(arc,file,game,prefs,false).Any(c => c.Key == "reflex")
@@ -243,116 +242,110 @@ internal sealed partial class Shell {
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("lowLatency44 (window): " + what); };
         LowLatency44Checks.Clean(() => {
+            const string id = "reflex";
             foreach (string code in new[]{"en","fr","pl","zh-CN"}) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
-                string reflexName = GameMenu.Label(Setting("reflex"),code,false), amdName = shell.M("menu.antilag"), intelName = shell.M("menu.xell");
+                var shell = SettingsWindow(home,code);
+                string reflexName = GameMenu.Label(Setting(id),code,false), amdName = shell.M("menu.antilag"), intelName = shell.M("menu.xell");
                 string xellNote = shell.M("menu.xell.with_xess"), noBoost = shell.M("menu.latency.no_boost"), next = shell.M("menu.status.next"), changed = shell.M("menu.status.pending");
+                string off = shell.M("off"), on = shell.M("on");
                 Func<string,bool,GraphicsSettings> settings = (reflex,antiLag) => {
                     var g = GraphicsSettings.Defaults(); g.Upscaler = "fsr"; g.FrameGeneration = "off"; g.Reflex = reflex;
                     if (!antiLag) g.AntiLag = false;
                     return g;
                 };
-                Func<string,int> named = name => Logical(shell.sectionHost).OfType<OptRow>().Count(r => NameOf(r) == name);
-                Func<string> rows = () => String.Join(" | ",Logical(shell.sectionHost).OfType<OptRow>().Select(NameOf));
-                Func<OptRow,int> picked = r => ChoicesOf(r).FindIndex(b => b.IsChecked == true);
-                Func<OptRow,string,bool> helped = (r,key) => r != null && Logical(r).OfType<TextBlock>().Any(t => (t.Text ?? "").Contains(shell.M(key)));
-                const string amd = "AMD Radeon RX 9070 XT", intel = "Intel Arc B580", nvidia = "NVIDIA GeForce RTX 4070";
+                Action<string,int,long,Dictionary<string,object>,GraphicsSettings> build = (name,vendor,gib,caps,g) => {
+                    shell.hardware = Hardware.Sample();
+                    var gpu = shell.hardware.gpus[0]; gpu.name = name; gpu.vendor = vendor; gpu.vram = gib << 30;
+                    shell.demoCapabilities = caps; shell.demoGraphics = g;
+                };
+                Action<Dictionary<string,object>,GraphicsSettings> amd = (caps,g) => build("AMD Radeon RX 9070 XT",0x1002,16,caps,g), intel = (caps,g) => build("Intel Arc B580",0x8086,12,caps,g);
+                Func<SettingRow> row = () => shell.RowNow(id);
+                Func<string,int> named = name => shell.RowsShown(PlaceOf(id).Page.Id).Count(r => shell.pane.Rows[r].Now.Label == name);
+                Func<string> rows = () => String.Join(" | ",shell.pane.Rows.Values.Select(r => r.Now.Label));
+                Func<string,bool> says = words => shell.RowSaid(id).Contains(words);
 
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,settings("on",false));
-                var row = RowNamed(shell,amdName);
-                need(row != null && named(amdName) == 1 && RowNamed(shell,reflexName) == null && !Logical(row).OfType<CheckBox>().Any(),
+                amd(null,settings("on",false));
+                need(named(amdName) == 1 && named(reflexName) == 0 && row().Label == amdName && shell.RowNow(AntiLagRow) == null,
                     code + ": AMD: one row, AMD Anti-Lag 2's, no NVIDIA Reflex nor test.43's switch (" + rows() + ")");
-                need(helped(row,"menu.antilag.help") && ChoicesOf(row).Count == 3 && picked(row) == 0 && RowOpen(row,amdName),
-                    code + ": AMD before any game: its help, free, Off until asked (" + picked(row) + ")");
-                need(!ChoicesOf(row)[2].IsEnabled && (ChoicesOf(row)[2].ToolTip as string) == noBoost,code + ": AMD: Boost greyed with its reason");
-                ChoicesOf(row)[1].IsChecked = true;
+                need(says(shell.M("menu.antilag.help")) && row().Labels.SequenceEqual(new[]{off,on}) && row().At == 0 && row().Free,
+                    code + ": AMD before any game: its help, free, Off until asked (" + row().Value + ")");
+                need(says(noBoost),code + ": AMD: Boost left out, its reason in the help (" + String.Join(" | ",shell.RowSaid(id)) + ")");
+                shell.RowPick(id,on);
                 need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && Equals(shell.demoGraphics.Field("vendor_latency"),true)
                     && shell.demoGraphics.AntiLag && Equals(shell.demoGraphics.Field("anti_lag"),true),code + ": AMD: On picked writes reflex, vendor_latency and anti_lag");
-                row = RowNamed(shell,amdName);
-                need(row != null && picked(row) == 1 && RowOpen(row,amdName),code + ": AMD: On shown once asked");
-                ChoicesOf(row)[0].IsChecked = true;
+                need(row().At == 1 && row().Free,code + ": AMD: On shown once asked");
+                shell.RowPick(id,off);
                 need(shell.demoGraphics.Reflex == "off" && !shell.demoGraphics.VendorLatency && shell.demoGraphics.Field("vendor_latency") == null,
                     code + ": AMD: Off picked writes reflex off and vendor_latency off");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"1");
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,settings("on",true));
-                row = RowNamed(shell,amdName);
-                need(row != null && RowOpen(row,amdName) && picked(row) == 1,code + ": AMD, COROQ_ANTILAG2=1: the file's On");
+                amd(null,settings("on",true));
+                need(row().Free && row().At == 1,code + ": AMD, COROQ_ANTILAG2=1: the file's On");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,"0");
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,settings("on",true));
-                row = RowNamed(shell,amdName);
-                need(row != null && !RowOpen(row,amdName) && RowSays(row,GameMenu.Format(shell.M("menu.status.forced"),"COROQ_ANTILAG2=0")),code + ": AMD, COROQ_ANTILAG2=0: locked");
+                amd(null,settings("on",true));
+                string forced = GameMenu.Format(shell.M("menu.status.forced"),"COROQ_ANTILAG2=0");
+                need(!row().Free && row().Lock == forced && says(forced),code + ": AMD, COROQ_ANTILAG2=0: locked");
                 Environment.SetEnvironmentVariable(LowLatency.AntiLagSwitch,null);
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"failed"),settings("on",true));
-                row = RowNamed(shell,amdName);
+                amd(LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"failed"),settings("on",true));
                 string failed = shell.M("menu.antilag.sample") + " · " + shell.M("menu.antilag.failed");
-                need(row != null && !RowOpen(row,amdName) && RowSays(row,failed),code + ": AMD after a game whose SDK failed: locked, " + failed);
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"on"),settings("on",true));
-                row = RowNamed(shell,amdName);
-                need(row != null && RowOpen(row,amdName) && RowSays(row,shell.M("menu.antilag.sample") + " · " + shell.M("on")),code + ": AMD after a game that ran it: free, its sample");
-                shell.playing = true;
+                need(!row().Free && row().Lock == failed && says(failed),code + ": AMD after a game whose SDK failed: locked, " + failed);
+                amd(LowLatency44Checks.Caps(LowLatency.AntiLag,true,null,null,null,"on"),settings("on",true));
+                need(row().Free && says(shell.M("menu.antilag.sample") + " · " + on),code + ": AMD after a game that ran it: free, its sample");
+                shell.playing = true; shell.playGame = shell.current;
                 try {
-                    BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,LowLatency44Checks.NotAsked(LowLatency.AntiLag),settings("on",true));
-                    row = RowNamed(shell,amdName);
-                    need(row != null && RowOpen(row,amdName) && picked(row) == 0 && RowSays(row,next) && !RowSays(row,changed),code + ": AMD during a game without it: free, " + next);
-                    ChoicesOf(row)[1].IsChecked = true;
-                    row = RowNamed(shell,amdName);
-                    need(shell.demoGraphics.VendorLatency && row != null && picked(row) == 1 && RowSays(row,changed),code + ": AMD during a game, On picked: " + changed);
-                } finally { shell.playing = false; }
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,LowLatency44Checks.NotAsked(LowLatency.AntiLag),settings("on",true));
-                need(!RowSays(RowNamed(shell,amdName),next),code + ": AMD after that game: no note");
-                var sweep = shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x");
+                    amd(LowLatency44Checks.NotAsked(LowLatency.AntiLag),settings("on",true));
+                    shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+                    need(row().Free && row().At == 0 && says(next) && !says(changed) && !shell.RowWaits(id),code + ": AMD during a game without it: free, " + next);
+                    shell.RowPick(id,on);
+                    need(shell.demoGraphics.VendorLatency && row().At == 1 && says(changed) && shell.RowWaits(id),code + ": AMD during a game, On picked: " + changed);
+                } finally { shell.playing = false; shell.playGame = null; shell.launchedNext = null; }
+                amd(LowLatency44Checks.NotAsked(LowLatency.AntiLag),settings("on",true));
+                need(!says(next) && !shell.RowWaits(id),code + ": AMD after that game: no note");
+                var sweep = shell.CliSweepLock(GameMenu.Find(id),GraphicsSettings.Defaults(),"series-x");
                 need(sweep("on") == null && sweep("off") == null && sweep("boost") == LowLatency.NoBoostRefusal,code + ": AMD: the CLI's sweep takes Off and On, not Boost");
                 var xess = settings("on",true); xess.FrameGenerator = "xess"; xess.FrameGeneration = "2x";
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,xess);
-                need(RowSays(RowNamed(shell,amdName),xellNote),code + ": AMD while XeSS generates: XeLL named under Anti-Lag 2");
+                amd(null,xess);
+                need(says(xellNote),code + ": AMD while XeSS generates: XeLL named under Anti-Lag 2");
 
-                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,settings("on",true));
-                row = RowNamed(shell,intelName);
-                need(row != null && named(intelName) == 1 && RowNamed(shell,reflexName) == null && RowNamed(shell,amdName) == null,code + ": Intel: one row, Intel XeLL's (" + rows() + ")");
-                need(helped(row,"menu.xell.help") && ChoicesOf(row).Count == 3 && RowOpen(row,intelName) && picked(row) == 0 && !ChoicesOf(row)[2].IsEnabled,
+                intel(null,settings("on",true));
+                need(named(intelName) == 1 && named(reflexName) == 0 && named(amdName) == 0 && row().Label == intelName,code + ": Intel: one row, Intel XeLL's (" + rows() + ")");
+                need(says(shell.M("menu.xell.help")) && row().Labels.SequenceEqual(new[]{off,on}) && row().Free && row().At == 0,
                     code + ": Intel before any game: its help, free, Off until asked, no Boost");
-                ChoicesOf(row)[1].IsChecked = true;
-                row = RowNamed(shell,intelName);
-                need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && row != null && picked(row) == 1,code + ": Intel: On written and shown");
-                need(shell.OptLabel("reflex") == intelName && shell.OptReason(new TuneChange { Key = "reflex", Reason = "nvidia" }) == null,
-                    code + ": Intel: the recommendation names XeLL, not an NVIDIA card");
-                sweep = shell.CliSweepLock(GameMenu.Find("reflex"),GraphicsSettings.Defaults(),"series-x");
+                shell.RowPick(id,on);
+                need(shell.demoGraphics.Reflex == "on" && shell.demoGraphics.VendorLatency && row().At == 1,code + ": Intel: On written and shown");
+                need(shell.LatencyWords(shell.demoGraphics) == intelName,code + ": Intel: the presets name XeLL (" + shell.LatencyWords(shell.demoGraphics) + ")");
+                sweep = shell.CliSweepLock(GameMenu.Find(id),GraphicsSettings.Defaults(),"series-x");
                 need(sweep("on") == null && sweep("boost") == LowLatency.XellNoBoostRefusal,code + ": Intel: the CLI's sweep takes Off and On, not Boost");
-                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,xess);
-                need(RowNamed(shell,intelName) != null && !RowSays(RowNamed(shell,intelName),xellNote),code + ": Intel while XeSS generates: its own row, no note");
-                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
-                row = RowNamed(shell,intelName);
-                need(row != null && !RowOpen(row,intelName) && RowSays(row,"no runtime"),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
+                intel(null,xess);
+                need(row().Label == intelName && !says(xellNote),code + ": Intel while XeSS generates: its own row, no note");
+                intel(LowLatency44Checks.Caps(LowLatency.Xell,true,null,null,"no runtime",null),settings("on",true));
+                need(!row().Free && row().Lock == "no runtime" && says("no runtime"),code + ": Intel after a game that refused XeLL: locked with the engine's reason");
                 Environment.SetEnvironmentVariable(LowLatency.XellSwitch,"0");
-                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,settings("on",true));
-                row = RowNamed(shell,intelName);
-                need(row != null && !RowOpen(row,intelName) && RowSays(row,GameMenu.Format(shell.M("menu.status.forced"),"COROQ_XELL=0")),code + ": Intel, COROQ_XELL=0: locked");
+                intel(null,settings("on",true));
+                forced = GameMenu.Format(shell.M("menu.status.forced"),"COROQ_XELL=0");
+                need(!row().Free && row().Lock == forced && says(forced),code + ": Intel, COROQ_XELL=0: locked");
                 Environment.SetEnvironmentVariable(LowLatency.XellSwitch,null);
 
                 var dlss = settings("on",true); dlss.Upscaler = "dlss";
-                BuildUpscaling(shell,"lowLatency44",nvidia,0x10de,12,null,dlss);
-                row = RowNamed(shell,reflexName);
-                need(row != null && RowOpen(row,reflexName) && picked(row) == 1 && RowNamed(shell,amdName) == null && RowNamed(shell,intelName) == null,
+                build("NVIDIA GeForce RTX 4070",0x10de,12,null,dlss);
+                need(named(reflexName) == 1 && named(amdName) == 0 && named(intelName) == 0 && row().Free && row().Value == on,
                     code + ": NVIDIA: Reflex's row, free, the file's On (" + rows() + ")");
-                need(shell.OptLabel("reflex") == shell.T("reflex"),code + ": NVIDIA: the recommendation names Reflex");
+                need(shell.LatencyWords(dlss) == reflexName,code + ": NVIDIA: the presets name Reflex (" + shell.LatencyWords(dlss) + ")");
 
                 Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,"0");
-                BuildUpscaling(shell,"lowLatency44",amd,0x1002,16,null,settings("on",true));
-                row = RowNamed(shell,reflexName);
-                var lag = RowNamed(shell,amdName);
-                need(row != null && !RowOpen(row,reflexName) && picked(row) == 0 && RowSays(row,shell.Capital(shell.M("panel.not_nvidia")))
-                    && lag != null && Logical(lag).OfType<CheckBox>().Any(),code + ": " + LowLatency.OneRowSwitch + "=0: test.43's rows on AMD (" + rows() + ")");
-                BuildUpscaling(shell,"lowLatency44",intel,0x8086,12,null,settings("on",true));
-                row = RowNamed(shell,reflexName);
-                need(row != null && !RowOpen(row,reflexName) && RowNamed(shell,intelName) == null && shell.OptLabel("reflex") == shell.T("reflex"),
-                    code + ": " + LowLatency.OneRowSwitch + "=0: Reflex locked on Intel (" + rows() + ")");
+                amd(null,settings("on",true));
+                var lag = shell.RowNow(AntiLagRow);
+                need(row() == null && named(reflexName) == 0 && named(amdName) == 1 && lag != null && lag.Label == amdName && lag.Kind == RowKind.Switch,
+                    code + ": " + LowLatency.OneRowSwitch + "=0: test.43's switch on AMD, Reflex hidden (" + rows() + ")");
+                intel(null,settings("on",true));
+                need(row() == null && named(reflexName) == 0 && named(intelName) == 0 && shell.LatencyWords(shell.demoGraphics) == null,
+                    code + ": " + LowLatency.OneRowSwitch + "=0: no latency row on Intel (" + rows() + ")");
                 Environment.SetEnvironmentVariable(LowLatency.OneRowSwitch,null);
             }
         });
         Console.WriteLine("lowLatency44 (window): AMD Anti-Lag 2's row on an AMD card (free, Off until asked, On writing reflex, vendor_latency and anti_lag, Off both off,"
-            + " Boost greyed, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
-            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates; the recommendation and the CLI; " + LowLatency.OneRowSwitch + "=0 test.43's rows;"
-            + " English, French, Polish and Chinese");
+            + " no Boost with its reason, COROQ_ANTILAG2 at 1 and 0, the SDK's failure and sample, the next launch during a game without it), Intel XeLL's on an Intel card (free,"
+            + " On written, no Boost, a game's refusal and COROQ_XELL=0), Reflex's on NVIDIA; XeLL named on AMD while XeSS generates; the presets' line and the CLI; " + LowLatency.OneRowSwitch + "=0"
+            + " test.43's switch on AMD and no row on Intel; English, French, Polish and Chinese");
     }
 }
 }

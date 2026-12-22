@@ -28,23 +28,14 @@ internal sealed partial class Shell {
         return caps;
     }
 
-    void RegenerationDemo(bool rt) {
-        hardware = RegenerationHardware();
-        current = prefs.library[0]; page = "details"; detailsTab = "settings"; gamePage = 1;
-        demoGraphics = GraphicsSettings.Defaults();
-        demoGraphics.Upscaler = "fsr"; demoGraphics.DlssMode = "quality";
-        demoGraphics.RayTracingMode = rt ? "dxr" : "off";
-        demoGraphics.RayRegeneration = rt;
-        demoCapabilities = RegenerationCapabilities();
-    }
-
     void SharedRegenerationChecks(string path,Action<bool,string> need) {
         hardware = RegenerationHardware();
         Files.WriteAtomic(Path.Combine(SettingsHome,"capabilities.json"),Files.Json.Serialize(RegenerationCapabilities()));
-        gamePage = 1;
-        RefreshSection();
-        Func<CheckBox> toggle = () => Logical(stage).OfType<CheckBox>().SingleOrDefault(x => NameOf(x) == M("menu.fsr_rr"));
-        need(toggle() == null,"Ray Regeneration hidden under XeSS");
+        need(RowDrawn("fsr_rr") == null,"Ray Regeneration hidden under XeSS");
+        Func<CheckBox> toggle = () => {
+            ShownRow row;
+            return pane.Rows.TryGetValue("fsr_rr",out row) ? LogicalAll<CheckBox>(row.Control).Single() : null;
+        };
 
         var fields = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         fields["upscaler"] = "fsr"; fields["dlss_mode"] = "quality"; fields["ray_tracing_mode"] = "dxr";
@@ -76,16 +67,6 @@ internal sealed partial class Shell {
         Console.WriteLine("sharedSync: fsr_rr from F10 and back through the launcher");
     }
 
-    void RegenerationShot(bool rt) {
-        RegenerationDemo(rt);
-        Draw();
-        var row = LogicalAll<OptRow>(stage).Single(r => NameOf(r) == M("menu.fsr_rr"));
-        ScrollToShow(row);
-        var control = Logical(row).OfType<CheckBox>().Single();
-        if (control.IsEnabled != rt || control.IsChecked != rt)
-            throw new InvalidOperationException("rayRegeneration: captured state");
-    }
-
     internal static void RayRegenerationChecks(string root,string home) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("rayRegeneration: " + what); };
         need(When("fsr_rr") == "live","effect");
@@ -103,24 +84,20 @@ internal sealed partial class Shell {
             need(GameMenu.Texts(code)["menu.fsr_rr.help"].Contains("FSR"),code);
         UiContext();
         Motion.Still = true;
-        var shell = new Shell(home,new Preferences { onboarded = true, language = "fr" },true);
-        shell.RegenerationDemo(true);
+        var shell = SettingsWindow(home,"fr");
+        shell.hardware = RegenerationHardware(); shell.demoCapabilities = RegenerationCapabilities();
+        shell.demoGraphics.Upscaler = "fsr"; shell.demoGraphics.DlssMode = "quality"; shell.demoGraphics.RayTracingMode = "dxr"; shell.demoGraphics.RayRegeneration = true;
         var gpu = shell.hardware.gpus[0];
         var caps = shell.demoCapabilities;
         need(RegenerationOffered(gpu,caps,false,true),"provider");
         need(!RegenerationOffered(gpu,caps,true,true) && !RegenerationOffered(gpu,caps,false,false),"stale or absent");
         need(!RegenerationOffered(gpu,Demo.GameCaps("amd",16384,"4.1.2"),false,true),"FSR alone");
-        Func<CheckBox> row = () => {
-            shell.RenderPage(false);
-            need(shell.lastPageFailure == null,"page");
-            return Logical(shell.stage).OfType<CheckBox>().SingleOrDefault(x => NameOf(x) == shell.M("menu.fsr_rr"));
-        };
+        Func<SettingRow> row = () => { var shown = shell.RowDrawn("fsr_rr"); return shown == null ? null : shown.Now; };
         var enabled = row();
-        need(enabled != null && enabled.IsChecked == true && enabled.IsEnabled,"supported");
-        shell.demoGraphics.RayRegeneration = false; shell.demoGraphics.RayTracingMode = "off";
-        var locked = row();
-        need(locked != null && !locked.IsEnabled,"RT disabled");
-        shell.demoGraphics.Upscaler = "xess";
+        need(enabled != null && enabled.Label == shell.M("menu.fsr_rr") && enabled.Kind == RowKind.Switch && enabled.At == 1 && enabled.Free && enabled.Warn == null,"supported");
+        shell.demoGraphics.RayTracingMode = "off";
+        need(row() == null,"hidden without ray tracing, as in the game");
+        shell.demoGraphics.RayTracingMode = "dxr"; shell.demoGraphics.Upscaler = "xess";
         need(row() == null,"another upscaler");
         gpu.device = 0x7590;
         need(!RegenerationOffered(gpu,caps,false,true),"different adapter");

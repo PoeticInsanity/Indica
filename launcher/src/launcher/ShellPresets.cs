@@ -1,0 +1,310 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace Coroq {
+internal sealed class PresetChoice {
+    internal string Id, Name, Line, Note;
+    internal bool ForThisPc;
+}
+
+internal sealed partial class Shell {
+    sealed class PresetBack {
+        internal string Game, Before, After, Console, Shaders;
+        internal int Prepared;
+    }
+    PresetBack presetBack;
+
+    GraphicsSettings GraphicsFor(GameEntry game) {
+        if (demo) return demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults());
+        string path = GraphicsSettings.PathIn(TitleHome(game));
+        var g = GraphicsSettings.LoadFile(path);
+        SayRefused(path,g);
+        return g;
+    }
+    void SaveFor(GameEntry game,GraphicsSettings g) {
+        if (demo) { demoGraphics = g; return; }
+        try { g.Save(TitleHome(game),"launcher"); } finally { SharedWritten(); }
+    }
+
+    PresetPc PcFor(GraphicsSettings g) {
+        var output = OutputOf(g);
+        var gpu = SettingsGpu;
+        return new PresetPc { Tuned = Tuned, Hardware = hardware, Lines = output == null ? 0 : output[1], Dxr = gpu == null || gpu.Dxr11 };
+    }
+    List<Presets.Preset> PresetFiles() {
+        if (demo) return DemoPresets();
+        try { return Presets.List(home).Take(Presets.Most).ToList(); }
+        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return new List<Presets.Preset>(); }
+    }
+    static List<Presets.Preset> DemoPresets() {
+        return new List<Presets.Preset> {
+            new Presets.Preset { Name = "1440p, evening", File = "1440p, evening.json", Saved = Demo.Clock.AddDays(-1), Settings = new Dictionary<string,object> {
+                {"upscaler","dlss"}, {"dlss_mode","quality"}, {"frame_generation","2x"}, {"reflex","on"}, {"title_settings",new Dictionary<string,object> { {"resolution","2560x1440"} }} } },
+            new Presets.Preset { Name = "4K RT", File = "4K RT.json", Saved = Demo.Clock.AddDays(-2), Settings = new Dictionary<string,object> {
+                {"upscaler","dlss"}, {"dlss_mode","balanced"}, {"reflex","on"}, {"ray_tracing_mode","dxr"}, {"title_settings",new Dictionary<string,object> { {"resolution","3840x2160"} }} } } };
+    }
+    List<GraphicsPreset> PresetsFor(PresetPc pc) { return GraphicsPresets.List(PresetFiles(),pc); }
+    PresetState PresetStateOf(GraphicsSettings g) {
+        var pc = PcFor(g);
+        return GraphicsPresets.State(g,PresetsFor(pc),pc);
+    }
+
+    string PresetTitle(GraphicsPreset p) { return p.Own ? p.Name : M(p.Label); }
+    string PresetNote(GraphicsPreset p) { return p.Note == null ? null : M(p.Note); }
+    string PresetLineOf(GraphicsPreset p,GraphicsSettings g,PresetPc pc) {
+        var then = GraphicsSettings.Of(g.Written());
+        foreach (var pair in GraphicsPresets.Block(p,then,pc)) then.Put(pair.Key,pair.Value);
+        string upscaling = UpscalingWords(then), latency = LatencyWords(then), generation = GenerationWords(then);
+        if (p.Own) return String.Join(", ",new[]{upscaling,OutputWords(then),generation}.Where(x => x != null));
+        string line = M(p.Line);
+        if (latency == null && line.Contains("{1}")) return upscaling;
+        if (p.Plain != null && (p.Id == GraphicsPresets.Performance ? generation == null : then.RayTracingMode == "off")) line = M(p.Plain);
+        return GameMenu.Format(line,upscaling,latency);
+    }
+    string UpscalingWords(GraphicsSettings g) {
+        if (!GraphicsSettings.Upscales(g.Upscaler)) return M("preset.none");
+        bool dlss = GraphicsSettings.DlssChosen(g.Upscaler);
+        string maker = dlss ? "DLSS" : GameMenu.Choice(g.Upscaler,locale.Code), mode = UpscalerModes.Selected(g);
+        if (mode == "dlaa") return dlss ? M("choice.dlaa") : maker + " " + M("choice.native_aa");
+        if (mode == UpscalerModes.Ultra) return maker + " " + M("choice.ultra_quality");
+        return maker + " " + (mode == "custom" ? Percent(g.RenderScale ?? GraphicsSettings.RenderScaleDefault) : DlssName(mode));
+    }
+    string LatencyWords(GraphicsSettings g) {
+        string maker = LatencyMaker();
+        if (g.Reflex == "off" || maker == null && !NvidiaCard()) return null;
+        return maker == null ? GameMenu.Label(Setting("reflex"),locale.Code,false) : M(LowLatency.NameKey(maker));
+    }
+    string Percent(double value) { return T("percent",Math.Round(value).ToString("0",locale.Culture)); }
+    static string GenerationWords(GraphicsSettings g) {
+        string made = g.FrameGeneration;
+        return made == null || made == "off" || made == "dynamic" ? null : "×" + FrameGen.Multiplier(made).ToString(CultureInfo.InvariantCulture);
+    }
+    static string OutputWords(GraphicsSettings g) {
+        var size = OutputShapes.Parse(g.Resolution);
+        return size == null ? null : size[1] >= 2160 && size[0] == 3840 ? "4K" : size[1].ToString(CultureInfo.InvariantCulture) + "p";
+    }
+    string PresetSuggestion(GraphicsSettings g,List<Presets.Preset> files) {
+        string name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null)));
+        for (int n = 2; Presets.Find(files,name) != null; n++)
+            name = Presets.Clean(String.Join(", ",new[]{UpscalingWords(g),OutputWords(g)}.Where(x => x != null))) + " " + n.ToString(CultureInfo.InvariantCulture);
+        return name;
+    }
+    string ChangedWords(PresetState state) {
+        string from = PresetTitle(state.Preset);
+        return state.Rows.Count == 1 ? GameMenu.Format(M("preset.changed.one"),from) : GameMenu.Format(M("preset.changed"),from,state.Rows.Count.ToString(locale.Culture));
+    }
+
+    string PresetName(GameEntry game) { var state = PresetStateOf(GraphicsFor(game)); return state.Custom ? M("preset.custom") : PresetTitle(state.Preset); }
+    string PresetLine(GameEntry game) {
+        var g = GraphicsFor(game);
+        var state = PresetStateOf(g);
+        return state.Custom ? ChangedWords(state) : PresetLineOf(state.Preset,g,PcFor(g));
+    }
+    bool PresetCustom(GameEntry game) { return PresetStateOf(GraphicsFor(game)).Custom; }
+
+    string GraphicsText(GameEntry game) {
+        return demo ? Files.Json.Serialize((demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults())).Written()) : Snapshot(GraphicsSettings.PathIn(TitleHome(game)));
+    }
+    void ChangePreset(GameEntry game,string said,Action<GraphicsSettings> change) {
+        var now = GraphicsFor(game);
+        if (now.ReadOnly) return;
+        var back = new PresetBack { Game = TitleKey(game), Before = GraphicsText(game), Console = game.console, Shaders = game.shaders, Prepared = game.prepared };
+        change(now);
+        SaveFor(game,now);
+        MfgConfigWrittenIn(TitleHome(game),now);
+        back.After = GraphicsText(game);
+        presetBack = back.Before == null || back.Before == back.After ? null : back;
+        if (!demo) Persist();
+        LogImage(said,demo ? now : GraphicsFor(game));
+        UpdateStatus(); RenderPage(false);
+    }
+    bool PresetUndoOffered(GameEntry game) {
+        return presetBack != null && presetBack.Game == TitleKey(game) && presetBack.After == GraphicsText(game);
+    }
+    void UndoPreset(GameEntry game) {
+        if (!PresetUndoOffered(game)) return;
+        var back = presetBack;
+        presetBack = null;
+        if (demo) demoGraphics = GraphicsSettings.FromText(back.Before);
+        else {
+            try { using (SettingsWriteLock.Hold(GraphicsSettings.FileName)) Files.WriteAtomic(GraphicsSettings.PathIn(TitleHome(game)),back.Before); }
+            finally { SharedWritten(); }
+        }
+        game.console = back.Console; game.shaders = back.Shaders; game.prepared = back.Prepared;
+        var now = GraphicsFor(game);
+        MfgConfigWrittenIn(TitleHome(game),now);
+        if (!demo) Persist();
+        LogImage("preset undone",now);
+        UpdateStatus(); RenderPage(false);
+    }
+    void PickPreset(GameEntry game,GraphicsPreset p) {
+        Action write = delegate {
+            ChangePreset(game,"preset \"" + (p.Own ? p.Name : p.Id) + "\" picked",g => {
+                GraphicsPresets.Write(p,g,PcFor(g));
+                if (p.Console == null || game.console == p.Console) return;
+                game.console = p.Console; game.shaders = "never"; game.prepared = 0;
+            });
+        };
+        if (p.Console != null && game.console != p.Console && game.shaders != "never" && !demo)
+            Ask(T("goalConsoleAsk",PresetTitle(p)),T("goalConsoleBody",ConsoleName(p.Console)),T("goalApply"),write);
+        else write();
+    }
+    void RevertPreset(GameEntry game) {
+        ChangePreset(game,"back to the preset",g => { var pc = PcFor(g); GraphicsPresets.Revert(g,PresetsFor(pc),pc); });
+    }
+
+    void PresetFailed(Exception e) {
+        if (!(e is Problem || e is ArgumentException || e is InvalidOperationException || Diagnostics.Unavailable(e))) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
+        Toast(T("failedTitle"),locale.Error(e),"error");
+        RenderPage(false);
+    }
+    void PresetSaid(string line) { if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game settings: preset " + line); }
+    void SavePreset(GameEntry game,string typed) {
+        string name = Presets.Clean(typed);
+        if (name == null || demo) return;
+        Action save = delegate {
+            try {
+                var g = GraphicsFor(game);
+                var made = Presets.Save(home,name,GraphicsPresets.Kept(g),DateTime.UtcNow);
+                GraphicsPresets.Keep(GraphicsPresets.OwnOf(made),g);
+                SaveFor(game,g);
+                PresetSaid("\"" + made.Name + "\" saved and in use");
+                Toast(T("presetSaved"),made.Name,"success");
+            } catch (Exception e) { PresetFailed(e); return; }
+            RenderPage(false);
+        };
+        if (Presets.Find(PresetFiles(),name) != null) Ask(T("presetSave"),T("presetReplace",name),T("presetReplaceYes"),save);
+        else save();
+    }
+    void EachPresetRecord(string name,Action<Dictionary<string,object>,GraphicsSettings> change) {
+        try {
+            foreach (string where in AllSettingsHomes().ToList()) {
+                var g = GraphicsSettings.Load(where);
+                var record = g.Field(GraphicsPresets.Record) as Dictionary<string,object>;
+                if (g.ReadOnly || !Presets.SameName(record.Get("name") as string,name)) continue;
+                change(record,g);
+                g.Save(where,"launcher");
+            }
+        } finally { SharedWritten(); }
+    }
+    void RenamePreset(GraphicsPreset p,string typed) {
+        if (!p.Own || demo) return;
+        try {
+            string from = p.Name;
+            var named = Presets.Rename(home,p.File,typed);
+            EachPresetRecord(from,(record,g) => {
+                var renamed = new Dictionary<string,object>(record);
+                renamed["name"] = named.Name;
+                g.SetField(GraphicsPresets.Record,renamed);
+            });
+            bool seeds = false;
+            foreach (var x in prefs.profiles ?? new List<PlayerProfile>())
+                if (x != null && Presets.SameName(x.preset,from)) { x.preset = named.Name; seeds = true; }
+            if (seeds) Persist();
+            PresetSaid("\"" + from + "\" renamed \"" + named.Name + "\"");
+        } catch (Exception e) { PresetFailed(e); return; }
+        RenderPage(false);
+    }
+    void DeletePreset(GraphicsPreset p) {
+        if (!p.Own) return;
+        Ask(T("presetDelete"),T("presetDeleteAsk",p.Name),T("presetDelete"),delegate {
+            if (!demo) try {
+                Presets.Delete(p.File);
+                EachPresetRecord(p.Name,(record,g) => g.SetField(GraphicsPresets.Record,null));
+                PresetSaid("\"" + p.Name + "\" deleted");
+            } catch (Exception e) { PresetFailed(e); return; }
+            RenderPage(false);
+        },true);
+    }
+    void ExportPreset(GraphicsPreset p) {
+        if (!p.Own || demo) return;
+        var save = new Microsoft.Win32.SaveFileDialog { Filter = T("presetFilter") + " (*.json)|*.json", DefaultExt = ".json", Title = T("presetExport"),
+            FileName = new string(p.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray()) + ".json" };
+        if (save.ShowDialog(this) != true) return;
+        try {
+            string target = Files.Full(save.FileName);
+            if (Files.Names.Equals(Path.GetFileName(target),GraphicsSettings.FileName) || Files.Within(target,Files.Full(Presets.Folder(home)))) throw new Problem("presetExportOwnFile");
+            Files.WriteAtomic(save.FileName,Presets.Export(p.File));
+            PresetSaid("\"" + p.Name + "\" exported");
+            Toast(T("presetExported"),p.Name,"success");
+        } catch (Exception e) { PresetFailed(e); }
+    }
+    void ImportPreset(GameEntry game) {
+        if (demo) return;
+        var open = new Microsoft.Win32.OpenFileDialog { Filter = T("presetFilter") + " (*.json)|*.json", CheckFileExists = true, Title = T("presetImport") };
+        if (open.ShowDialog(this) != true) return;
+        Presets.Preset p;
+        try { p = Presets.Received(Presets.Import(Presets.ReadFile(open.FileName)),GraphicsFor(game).Written()); }
+        catch (Exception e) {
+            if (!(e is Problem || Diagnostics.Unavailable(e))) throw;
+            PresetSaid("file refused: " + e.Message);
+            Toast(T("presetImportRefused"),locale.Error(e),"error");
+            return;
+        }
+        Action keep = delegate {
+            try {
+                Presets.Save(home,p.Name,p.Settings,DateTime.UtcNow);
+                PresetSaid("\"" + p.Name + "\" imported");
+                Toast(T("presetImported"),p.Name,"success");
+            } catch (Exception e) { PresetFailed(e); return; }
+            RenderPage(false);
+        };
+        if (Presets.Find(PresetFiles(),p.Name) != null) Ask(T("presetImport"),T("presetReplace",p.Name),T("presetReplaceYes"),keep);
+        else keep();
+    }
+
+    string PlayerNow { get { return PlayerProfiles.IdOf(PlayerProfiles.InUse(prefs)); } }
+    string FirstPreset { get { return GraphicsPresets.First.Contains(prefs.firstPreset) ? prefs.firstPreset : GraphicsPresets.Balanced; } }
+    List<PresetChoice> FirstPresets() {
+        var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
+        var pc = PcFor(g);
+        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p),
+            ForThisPc = p.Id == GraphicsPresets.Balanced }).ToList();
+    }
+    void ChooseFirstPreset(string id) {
+        if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);
+        prefs.firstPreset = id;
+        var p = GraphicsPresets.Find(id);
+        if (demo) GraphicsPresets.Write(p,demoGraphics ?? (demoGraphics = GraphicsSettings.Defaults()),PcFor(demoGraphics));
+        else foreach (string where in AllSettingsHomes().ToList()) {
+            var game = GameOfHome(where);
+            if (game != null && game.lastPlayed != 0) continue;
+            var g = GraphicsSettings.Ensure(where,prefs.language);
+            if (g.ReadOnly) continue;
+            GraphicsPresets.Write(p,g,PcFor(g));
+            try { g.Save(where,"launcher"); } finally { SharedWritten(); }
+        }
+        Persist();
+        if (!demo) PresetSaid("\"" + id + "\" picked for new games");
+    }
+    GameEntry GameOfHome(string dir) {
+        if (dir == null || Files.Names.Equals(dir,home)) return null;
+        string key = Path.GetFileName(dir.TrimEnd('\\','/'));
+        return prefs.library.FirstOrDefault(x => x.path != null && TitleKey(x) == key);
+    }
+    void AdoptPresets() {
+        if (demo) return;
+        try {
+            foreach (string where in AllSettingsHomes().ToList()) {
+                if (PresetInUse.Adopt(home,where,PlayerNow,DateTime.UtcNow)) continue;
+                var game = GameOfHome(where);
+                if ((game != null ? game.goal : prefs.goal) != GraphicsPresets.Performance) continue;
+                var g = GraphicsSettings.Load(where);
+                if (!g.Exists || g.ReadOnly || g.Field(GraphicsPresets.Record) != null) continue;
+                GraphicsPresets.Keep(GraphicsPresets.Find(GraphicsPresets.Performance),g);
+                g.Save(where,"launcher");
+            }
+        } finally { SharedWritten(); }
+        if (prefs.goal == null && prefs.library.All(x => x.goal == null)) return;
+        if (prefs.goal == GraphicsPresets.Performance && prefs.firstPreset == null) prefs.firstPreset = GraphicsPresets.Performance;
+        prefs.goal = null;
+        foreach (var game in prefs.library) game.goal = null;
+        Persist();
+    }
+}
+}

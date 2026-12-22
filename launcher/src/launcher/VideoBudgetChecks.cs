@@ -52,41 +52,58 @@ internal sealed partial class Shell {
             need(AdapterSettings.Limit(20480,8192) == 20480 && AdapterSettings.Limit(0,8192) == 8192,"priority");
             UiContext();
             Motion.Still = true;
+            var problems = new List<string>();
             foreach (string code in Locale.Codes) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
-                shell.hardware = Hardware.Sample();
-                shell.hardware.gpus[0].vram = 24L << 30;
-                var panel = new StackPanel();
-                int saved = 0;
-                shell.VideoBudgetRow(panel,"VRAM","next",null,0,true,mib => saved = mib);
-                var field = LogicalAll<TextBox>(panel).Single();
-                var button = LogicalAll<Button>(panel).Single();
+                var shell = SettingsWindow(home,code);
+                var p = shell.prefs;
                 need(shell.locale.Code == code,code + " language");
+                Func<string,string[]> offered = id => shell.RowNow(id).Labels;
+                foreach (int gib in new[]{8,12,16,20,24,32}) {
+                    shell.hardware.gpus[0].vram = (long)gib << 30;
+                    need(offered("prefs.cardBudget").SequenceEqual(VideoBudget.Steps(gib * 1024).Select(n => n == 0 ? shell.T("budgetSystem") : shell.BudgetText(n))),
+                        code + " steps offered on " + gib + " GB (" + String.Join(" | ",offered("prefs.cardBudget")) + ")");
+                }
+                shell.hardware.gpus[0].vram = 24L << 30;
                 string message = shell.T("cardBudgetRange","24576");
                 need(message.Contains("24576") && message.Contains("2048"),code + " translation");
-                field.Text = "24577";
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                need(saved == 0 && LogicalAll<TextBlock>(panel).Any(t => t.Text == message && t.Visibility == Visibility.Visible),code + " refusal");
-                field.Text = "21017";
-                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                need(saved == 21017,code + " exact");
-                var picker = LogicalAll<ComboBox>(panel).Single();
-                picker.SelectedIndex = picker.Items.IndexOf(shell.BudgetText(20480));
-                need(saved == 20480,code + " step");
-                picker.SelectedIndex = 0;
-                need(saved == 0,code + " automatic");
+                Func<string[]> refusals = () => LogicalAll<TextBlock>(shell.pane.Help).Where(t => t.Foreground == shell.P("Amber") && t.Visibility == Visibility.Visible).Select(t => t.Text).ToArray();
+                Action<string> type = mib => {
+                    shell.RowSaid("prefs.cardBudget");
+                    need(refusals().Length == 0,code + " no refusal before a value is given");
+                    LogicalAll<TextBox>(shell.pane.Help).Single().Text = mib;
+                    LogicalAll<Button>(shell.pane.Help).Single(b => Equals(b.Content,shell.T("ok"))).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                };
+                type("24577");
+                var refused = refusals();
+                need(p.cardBudget == 0 && refused.Length == 1,code + " refusal");
+                if (refused[0] != message) problems.Add(code + " the refusal writes a bound that the field does not take: " + refused[0]);
+                type("21017");
+                need(p.cardBudget == 21017 && shell.RowNow("prefs.cardBudget").Value == shell.BudgetText(21017) && refusals().Length == 0,code + " exact");
+                shell.RowPick("prefs.cardBudget",shell.BudgetText(20480));
+                need(p.cardBudget == 20480,code + " step");
+                shell.RowPick("prefs.cardBudget",shell.T("budgetSystem"));
+                need(p.cardBudget == 0,code + " automatic");
+                foreach (string console in new[]{"series-x","series-s"}) {
+                    p.console = console;
+                    int least = console == "series-s" ? 3500 : 2000;
+                    need(offered("prefs.streamBudget").SequenceEqual(new[]{shell.T("budgetGame")}.Concat(Enumerable.Range(0,(6000 - least) / 500 + 1).Select(i => shell.BudgetText(least + 500 * i)))),
+                        code + " streaming steps on " + console + " (" + String.Join(" | ",offered("prefs.streamBudget")) + ")");
+                }
+                shell.RowPick("prefs.streamBudget",shell.BudgetText(4000));
+                need(p.streamBudget == 4000 && p.streamPicked,code + " streaming step");
+                shell.RowPick("prefs.streamBudget",shell.T("budgetGame"));
+                need(p.streamBudget == 0,code + " streaming, the game's own");
                 p.cardBudget = 20480;
-                var title = new StackPanel();
-                shell.VideoLimitRow(title,GraphicsSettings.Defaults(),true);
-                var locked = LogicalAll<ComboBox>(title).Single();
-                need(!locked.IsEnabled && (string)locked.SelectedItem == shell.BudgetText(20480)
-                    && !LogicalAll<TextBox>(title).Any(),code + " global");
+                var said = shell.RowSaid("vram_limit_mb");
+                var locked = shell.RowNow("vram_limit_mb");
+                need(!locked.Free && locked.Lock == shell.M("panel.global_budget") && said.Contains(locked.Lock) && locked.Value == shell.BudgetText(20480)
+                    && !LogicalAll<TextBox>(shell.pane.Help).Any(),code + " global");
             }
             Environment.SetEnvironmentVariable(key,"0");
             need(!VideoBudget.Wide && !VideoBudget.Accepts(20480) && !VideoBudget.Accepts(4500)
                 && GameMenu.Limits.All(n => VideoBudget.Accepts(n)),"legacy");
             need(GraphicsSettings.Load(Path.Combine(root,"video-20480")).VramLimit == 0 && Preferences.Load(home).cardBudget == 0,"legacy read");
+            need(problems.Count == 0,String.Join(" | ",problems));
         } finally { Environment.SetEnvironmentVariable(key,before); }
         Console.WriteLine("vramWide OK");
     }

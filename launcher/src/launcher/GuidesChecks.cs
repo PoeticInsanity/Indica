@@ -34,6 +34,7 @@ internal static class GuidesChecks {
         }
         Need(Guides.MenuPages.Length == GameMenu.Tabs.Length && Guides.MenuPages.All(topics.Contains),"a guide for each of the in-game menu's categories");
         Need(Guides.MenuPages.Distinct().Count() == Guides.MenuPages.Length && !Guides.MenuPages.Contains("f10-menu"),"each category on its own guide, none on the menu's");
+        Need(Guides.MenuPages.SequenceEqual(MenuMap.Pages.Select(p => "f10-" + p.Id)),"each guide on its own page");
 
         string docs = Shell.GuideFolder();
         Need(docs != null,"the docs folder beside the program or in the tree");
@@ -137,16 +138,10 @@ internal sealed partial class Shell {
                 var nv = new StackPanel();
                 shell.NvCard(nv);
                 place(nv,guideName,"nvidia-profile","the NVIDIA profile's card");
-                var settings = GraphicsSettings.Defaults();
-                shell.demoGraphics = settings;
-                shell.page = "details"; shell.detailsTab = "settings";
-                for (int n = 0; n < GameMenu.Tabs.Length; n++) {
-                    shell.gamePage = n; shell.lastPageFailure = null;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + " " + n + ": the game's settings built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
-                    var grid = shell.gameSplit;
-                    need(grid != null && grid.Children.Count == 2,code + " " + n + ": the categories beside the page");
-                    place(grid.Children[1],guideName,Guides.MenuPages[n],"the category " + GameMenu.Tabs[n]);
+                shell.demoGraphics = GraphicsSettings.Defaults();
+                for (int n = 0; n < MenuMap.Pages.Count; n++) {
+                    shell.RowsShown(MenuMap.Pages[n].Id);
+                    place(shell.root,guideName,Guides.MenuPages[n],"the page " + MenuMap.Pages[n].Id);
                 }
                 Func<Action,DependencyObject> dialog = show => {
                     int under = shell.overlay.Children.Count;
@@ -165,14 +160,6 @@ internal sealed partial class Shell {
                 need(named(stop,guideName).Count == 0,code + ": the stop's report, troubleshooting only");
                 place(dialog(delegate { shell.ShowReport(null,true); }),guideName,"crash-reports","Report an issue");
                 place(dialog(delegate { shell.AskBenchmark(game); }),guideName,"benchmark","the benchmark's start");
-                var tuned = shell.Tuned;
-                need(tuned != null,code + ": the sample PC's recommendation");
-                Optimizer.Apply(Optimizer.Diff(tuned,settings,game,p,shell.WideDisplay),tuned,settings,game,p,shell.WideDisplay);
-                settings.DlssMode = tuned.DlssMode == "dlaa" ? "quality" : "dlaa";
-                settings.FrameGeneration = (tuned.FrameGeneration ?? "off") == "off" ? "2x" : "off";
-                settings.TitleFrameRate = tuned.FrameRate == "40" ? "60" : "40";
-                need(Optimizer.Diff(tuned,settings,game,p,shell.WideDisplay).Count > 0,code + ": settings off the recommendation");
-                place(dialog(delegate { shell.ShowOptimize(tuned); }),guideName,"recommendations","Optimize");
             }
         } finally { OpenProbe = probe; }
         return places;

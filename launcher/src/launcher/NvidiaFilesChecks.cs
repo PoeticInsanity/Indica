@@ -6,7 +6,6 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
-using System.Windows;
 using System.Windows.Controls;
 
 namespace Coroq {
@@ -167,73 +166,67 @@ internal sealed partial class Shell {
         NvidiaFiles.Forget();
         try {
             foreach (string code in new[]{"en","fr"}) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
+                var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language");
                 Action<GraphicsSettings,Dictionary<string,object>> build = (g,caps) => {
                     shell.hardware = Hardware.Sample(); shell.demoCapabilities = caps;
                     shell.hardware.gpus[0].name = "NVIDIA GeForce RTX 4070"; shell.hardware.gpus[0].vendor = 0x10de; shell.hardware.gpus[0].device = null;
                     shell.demoGraphics = g;
-                    shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-                    shell.lastPageFailure = null;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
                 };
                 Func<bool,GraphicsSettings> warpOn = on => {
                     var g = GraphicsSettings.Defaults(); g.FrameWarp = on; return g;
                 };
                 Func<string,Dictionary<string,object>> said = word => Files.Json.Deserialize<Dictionary<string,object>>(
                     "{\"format\":\"coroq-capabilities\",\"version\":1,\"frame_warp\":{\"available\":false,\"reason_id\":\"" + word + "\",\"version\":null}}");
-                string warpName = shell.M("menu.frame_warp"), repair = shell.T("repair");
-                Func<OptRow> warpRow = () => RowNamed(shell,warpName);
-                Func<CheckBox> toggle = () => Logical(warpRow()).OfType<CheckBox>().Single();
-                Func<OptRow,bool> repairs = row => Logical(row).OfType<Button>().Any(b => NameOf(b) == repair);
+                string repair = shell.T("repair");
+                Func<SettingRow> warp = () => shell.RowNow("frame_warp"), model = () => shell.RowNow("dlss_rr");
+                Func<string,string,bool> says = (id,line) => shell.RowSaid(id).Contains(line);
+                Func<string,bool> repairs = id => shell.RowSaid(id).Count > 0 && LogicalAll<Button>(shell.pane.Help).Any(b => NameOf(b) == repair);
                 string changedLine = shell.T("nvidiaFileChanged",NvidiaFiles.FrameWarp), missingLine = shell.T("nvidiaFileMissing",NvidiaFiles.FrameWarp);
 
                 NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Modified;
                 build(warpOn(true),null);
-                need(warpRow() != null && !toggle().IsEnabled && toggle().IsChecked == false,code + ": the runtime modified: the switch locked at Off");
-                need(RowSays(warpRow(),changedLine) && repairs(warpRow()),code + ": its line and Repair under it");
+                need(warp() != null && !warp().Free && warp().At == 0,code + ": the runtime modified: the switch locked at Off");
+                need(warp().Lock == changedLine && says("frame_warp",changedLine) && repairs("frame_warp"),code + ": its line and Repair in its help");
                 NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Missing;
                 build(warpOn(false),null);
-                need(!toggle().IsEnabled && RowSays(warpRow(),missingLine) && repairs(warpRow()),code + ": the runtime missing: locked, its line, Repair");
+                need(!warp().Free && warp().Lock == missingLine && says("frame_warp",missingLine) && repairs("frame_warp"),code + ": the runtime missing: locked, its line, Repair");
                 NvidiaFiles.Imposed.Clear();
                 build(warpOn(true),null);
-                need(toggle().IsEnabled && toggle().IsChecked == true && !repairs(warpRow()) && !RowSays(warpRow(),changedLine),code + ": verified: free, nothing said");
+                need(warp().Free && warp().At == 1 && !repairs("frame_warp") && !says("frame_warp",changedLine),code + ": verified: free, nothing said");
 
                 NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Unknown;
                 build(warpOn(true),said("no_runtime"));
-                need(toggle().IsEnabled && RowSays(warpRow(),missingLine) && repairs(warpRow()),code + ": no_runtime at the last game: its line and Repair, the switch free");
+                need(warp().Free && says("frame_warp",missingLine) && repairs("frame_warp"),code + ": no_runtime at the last game: its line and Repair, the switch free");
                 NvidiaFiles.Imposed.Clear();
                 build(warpOn(true),said("no_runtime"));
-                need(!RowSays(warpRow(),missingLine) && !repairs(warpRow()),code + ": the runtime verified here since: nothing");
+                need(!says("frame_warp",missingLine) && !repairs("frame_warp"),code + ": the runtime verified here since: nothing");
                 build(warpOn(true),said("refused"));
-                need(RowSays(warpRow(),shell.T("frameWarpRefused")) && !repairs(warpRow()),code + ": refused: its line alone");
+                need(says("frame_warp",shell.T("frameWarpRefused")) && !repairs("frame_warp"),code + ": refused: its line alone");
                 build(warpOn(false),said("refused"));
-                need(!RowSays(warpRow(),shell.T("frameWarpRefused")),code + ": the switch off: nothing of the last game");
+                need(warp() != null && !says("frame_warp",shell.T("frameWarpRefused")),code + ": the switch off: nothing of the last game");
 
                 var rr = GraphicsSettings.Defaults(); rr.Upscaler = "dlss"; rr.DlssMode = "quality"; rr.RayTracingMode = "dxr"; rr.RayReconstruction = true;
-                string rrName = shell.M("menu.dlss_rr");
                 NvidiaFiles.Imposed[NvidiaFiles.RayReconstruction] = NvidiaFiles.State.SignatureInvalid;
                 build(rr,null);
-                need(RowNamed(shell,rrName) != null,code + ": Ray Reconstruction's row");
-                need(RowSays(RowNamed(shell,rrName),shell.T("nvidiaFileUnsigned",NvidiaFiles.RayReconstruction)) && repairs(RowNamed(shell,rrName)),code + ": the model's signature invalid: its line and Repair");
+                need(model() != null,code + ": Ray Reconstruction's row");
+                need(says("dlss_rr",shell.T("nvidiaFileUnsigned",NvidiaFiles.RayReconstruction)) && repairs("dlss_rr"),code + ": the model's signature invalid: its line and Repair");
                 NvidiaFiles.Imposed[NvidiaFiles.RayReconstruction] = NvidiaFiles.State.Missing;
                 build(rr,null);
-                need(RowSays(RowNamed(shell,rrName),shell.M("menu.dlss_rr.why.model_missing")) && repairs(RowNamed(shell,rrName)),code + ": the model missing: the menu's line and Repair");
+                need(says("dlss_rr",shell.M("menu.dlss_rr.why.model_missing")) && repairs("dlss_rr"),code + ": the model missing: the menu's line and Repair");
                 NvidiaFiles.Imposed.Clear();
                 build(rr,null);
-                need(!repairs(RowNamed(shell,rrName)),code + ": the model verified: no Repair");
+                need(model() != null && !repairs("dlss_rr"),code + ": the model verified: no Repair");
 
                 try {
                     Environment.SetEnvironmentVariable(NvidiaFiles.Switch,"0");
                     NvidiaFiles.Imposed[NvidiaFiles.FrameWarp] = NvidiaFiles.State.Modified;
                     NvidiaFiles.Imposed[NvidiaFiles.RayReconstruction] = NvidiaFiles.State.Missing;
                     build(warpOn(true),said("no_runtime"));
-                    need(toggle().IsEnabled && toggle().IsChecked == true && !repairs(warpRow()) && !RowSays(warpRow(),changedLine) && !RowSays(warpRow(),missingLine),
+                    need(warp().Free && warp().At == 1 && !repairs("frame_warp") && !says("frame_warp",changedLine) && !says("frame_warp",missingLine),
                         code + ": COROQ_NVIDIA_FILE_CHECK=0: Frame Warp's row as before");
                     build(rr,null);
-                    need(!repairs(RowNamed(shell,rrName)) && !RowSays(RowNamed(shell,rrName),shell.M("menu.dlss_rr.why.model_missing")),code + ": COROQ_NVIDIA_FILE_CHECK=0: Ray Reconstruction's row as before");
+                    need(model() != null && !repairs("dlss_rr") && !says("dlss_rr",shell.M("menu.dlss_rr.why.model_missing")),code + ": COROQ_NVIDIA_FILE_CHECK=0: Ray Reconstruction's row as before");
                 } finally { Environment.SetEnvironmentVariable(NvidiaFiles.Switch,null); NvidiaFiles.Imposed.Clear(); }
             }
         } finally { NvidiaFiles.Forget(); }

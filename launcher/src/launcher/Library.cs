@@ -79,7 +79,6 @@ internal sealed class GameEntry {
             (shaderBuild != null && shaderBuild.Length > 128) || (shaderDriver != null && shaderDriver.Length > 128) || (shaderCache != null && shaderCache.Length > 128) ||
             (title != null && title.Length > 256) || !Consoles.Contains(console) || !ShaderStates.Contains(shaders))
             throw new Problem("badSettings");
-        goal = GraphicsGoal.Clean(goal);
         if (staleBy != "engine" && staleBy != "driver") staleBy = null;
         if (mfgFallback != null && !mfgFallback.Valid) mfgFallback = null;
         if (routeFallback != null && !routeFallback.Valid) routeFallback = null;

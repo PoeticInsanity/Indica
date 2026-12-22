@@ -99,70 +99,60 @@ internal sealed partial class Shell {
                 {"en",new[]{"Anisotropic filtering","Sharper surfaces at an angle; a little more work for the card.","Auto"}},
                 {"fr",new[]{"Filtrage anisotrope","Surfaces plus nettes de biais\u00A0; un peu plus de travail pour la carte.","Auto"}} };
             foreach (string code in new[]{"en","fr"}) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(Path.Combine(root,"aniso-" + code),p,true);
+                var shell = SettingsWindow(Path.Combine(root,"aniso-" + code),code);
                 need(shell.locale.Code == code,code + ": the window in its language");
                 string name = shell.M("menu.anisotropy"), help = shell.M("menu.anisotropy.help");
                 need(name == words[code][0] && help == words[code][1] && shell.M("menu.anisotropy.auto") == words[code][2],code + ": F10's words (" + name + " | " + help + ")");
-                Action<GraphicsSettings,int> build = (g,page) => {
-                    shell.hardware = Hardware.Sample();
-                    shell.demoGraphics = g;
-                    shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = page;
-                    shell.advancedOpen.Add(page); shell.unavailableOpen.Add(page);
-                    shell.lastPageFailure = null;
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + " " + page + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
-                };
-                Func<List<OptRow>> rows = () => Logical(shell.stage).OfType<OptRow>().ToList();
-                Func<OptRow> row = () => RowNamed(shell,name);
-                for (int page = 1; page < GameMenu.Tabs.Length; page++) {
-                    build(GraphicsSettings.Defaults(),page);
-                    need(rows().All(r => NameOf(r) != name),code + ": the row on page " + page + " too");
+                Func<SettingRow> row = () => shell.RowNow(key);
+                foreach (var page in MenuMap.Pages) {
+                    var ids = shell.RowsShown(page.Id);
+                    int named = shell.pane.Parts.SelectMany(p => p.Models).Count(r => r.Label == name);
+                    need(named == (page.Id == "graphics" ? 1 : 0),code + ": the row on the page " + page.Id + " " + named + " times");
+                    if (page.Id != "graphics") continue;
+                    int detail = ids.IndexOf("texture_detail"), at = ids.IndexOf(key);
+                    need(detail >= 0 && at == detail + 1 && PlaceOf(key) == PlaceOf("texture_detail"),code + ": right under the texture detail, in its group (" + at + " after " + detail + ")");
                 }
-                build(GraphicsSettings.Defaults(),0);
-                var all = rows();
-                int budget = all.FindIndex(r => NameOf(r) == shell.M("panel.texture_budget")), at = all.FindIndex(r => NameOf(r) == name);
-                need(all.Count(r => NameOf(r) == name) == 1 && budget >= 0 && at == budget + 1 && all[at].Parent == all[budget].Parent,
-                    code + ": once on the Picture page, right under the texture budget on its card (" + at + " after " + budget + ")");
-                need(RowSays(row(),help) && !shell.RowClock(row()) && !shell.RowTagged(row()),code + ": F10's line, live (no clock, no tag)");
-                need(ChoicesOf(row()).Select(ChoiceWords).SequenceEqual(new[]{words[code][2],"2\u00D7","4\u00D7","8\u00D7","16\u00D7"}),
-                    code + ": Auto, 2x, 4x, 8x, 16x (" + String.Join(" | ",ChoicesOf(row()).Select(ChoiceWords)) + ")");
-                need(RowOpen(row(),name) && ChoicesOf(row())[0].IsChecked == true && shell.demoGraphics.Field(key) == null,code + ": Auto picked and free, nothing written");
+                var said = shell.RowSaid(key);
+                need(row().Label == name && said.Contains(help) && said.Contains(shell.M("menu.when.live")) && row().When == SettingRow.Live && !shell.RowWaits(key),
+                    code + ": F10's line in its help, live, no mark (" + String.Join(" | ",said) + ")");
+                need(row().Labels.SequenceEqual(new[]{words[code][2],"2\u00D7","4\u00D7","8\u00D7","16\u00D7"}),code + ": Auto, 2x, 4x, 8x, 16x (" + String.Join(" | ",row().Labels) + ")");
+                need(row().Free && row().At == 0 && shell.demoGraphics.Field(key) == null,code + ": Auto picked and free, nothing written");
                 for (int i = levels.Length - 1; i >= 0; i--) {
-                    ChoicesOf(row())[i].IsChecked = true;
+                    shell.RowChoose(key,i);
                     object written = shell.demoGraphics.Field(key);
                     need(i == 0 ? written == null : written as string == levels[i],code + ": " + levels[i] + " written as " + json(written));
-                    need(ChoicesOf(row())[i].IsChecked == true,code + ": " + levels[i] + " picked once drawn again");
+                    need(shell.RowDrawn(key).Now.At == i,code + ": " + levels[i] + " picked once drawn again");
                 }
-                build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"anisotropic_filtering\":\"8\"}"),0);
-                need(ChoicesOf(row())[3].IsChecked == true,code + ": the file's 8 picked");
+                shell.demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"anisotropic_filtering\":\"8\"}");
+                need(row().Value == "8\u00D7",code + ": the file's 8 picked");
                 string keyword = code == "fr" ? "nettet\u00E9" : "sharpness";
                 need(shell.M("search.menu.anisotropy").Split(',').Select(w => w.Trim()).Contains(keyword)
                     && !SearchMatches(keyword,new[]{name,help,GameMenu.Tr("en","menu.anisotropy"),GameMenu.Tr("en","menu.anisotropy.help")}),code + ": " + keyword + " among F10's keywords only");
-                shell.settingsSearch.Text = keyword;
-                var found = shell.SearchFound();
+                var found = shell.SearchFor(keyword);
                 shell.settingsSearch.Text = "";
-                need(found.Contains(name),code + ": found by " + keyword + " (" + String.Join(" | ",found) + ")");
+                need(found.Contains(key),code + ": found by " + keyword + " (" + String.Join(" | ",found) + ")");
 
                 foreach (var forced in new Dictionary<string,int> { {"16",4}, {" 2 ",1}, {"0",0}, {"AUTO",0} }) {
                     Environment.SetEnvironmentVariable(AnisotropyVariable,forced.Key);
                     var file = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"anisotropic_filtering\":\"8\"}");
-                    build(file,0);
-                    need(ChoicesOf(row())[forced.Value].IsChecked == true && !RowOpen(row(),name)
-                        && RowSays(row(),GameMenu.Format(shell.M("menu.status.forced"),AnisotropyVariable)),code + ": " + AnisotropyVariable + "=" + json(forced.Key) + " locks the row at its level, named");
-                    need(file.Field(key) as string == "8",code + ": " + AnisotropyVariable + "=" + json(forced.Key) + ": the file untouched");
+                    shell.demoGraphics = file;
+                    string lockWords = GameMenu.Format(shell.M("menu.status.forced"),AnisotropyVariable);
+                    need(row().At == forced.Value && !row().Free && row().Lock == lockWords && shell.RowSaid(key).Contains(lockWords),
+                        code + ": " + AnisotropyVariable + "=" + json(forced.Key) + " locks the row at its level, named");
+                    shell.RowChoose(key,2);
+                    need(file.Field(key) as string == "8" && shell.demoGraphics == file,code + ": " + AnisotropyVariable + "=" + json(forced.Key) + ": the file untouched");
                 }
                 foreach (string ignored in new[]{"32","x8",""}) {
                     Environment.SetEnvironmentVariable(AnisotropyVariable,ignored);
-                    build(GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"anisotropic_filtering\":\"8\"}"),0);
-                    need(RowOpen(row(),name) && ChoicesOf(row())[3].IsChecked == true,code + ": " + AnisotropyVariable + "=" + json(ignored) + " leaves the file's choice, free");
+                    shell.demoGraphics = GraphicsSettings.FromText("{\"format\":\"coroq-graphics\",\"version\":1,\"anisotropic_filtering\":\"8\"}");
+                    need(row().Free && row().At == 3,code + ": " + AnisotropyVariable + "=" + json(ignored) + " leaves the file's choice, free");
                 }
                 Environment.SetEnvironmentVariable(AnisotropyVariable,null);
             }
         } finally { Environment.SetEnvironmentVariable(AnisotropyVariable,savedVariable); }
         Console.WriteLine("aniso: anisotropic_filtering as the contract has it (auto, 2, 4, 8, 16; auto by default; live; F10's texts in " + Locale.Codes.Length + " languages),"
             + " its four cases and every other value read as the engine reads them, written as its word with auto as no key, presets;"
-            + " the row once on the Picture page under the texture budget, live, Auto to 16x written, found by F10's keywords; locked by " + AnisotropyVariable + "; English and French");
+            + " the row once, on the Graphics page under the texture detail, live, Auto to 16x written, found by F10's keywords; locked by " + AnisotropyVariable + "; English and French");
     }
 }
 }

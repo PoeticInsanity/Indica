@@ -155,8 +155,6 @@ internal static class KeyContextChecks {
 
     static void Texts() {
         var keys = new[]{"menu.keys.context","menu.keys.context.help","search.menu.keys.context"}.Concat(GameMenu.Contexts.Select(c => "menu.keys.context." + c)).ToArray();
-        string english;
-        Need(new Locale("en").Strings.TryGetValue("keyboardGroup",out english) && english == "Keyboard","en: keyboardGroup");
         foreach (string code in Locale.Codes) {
             var texts = GameMenu.Texts(code);
             foreach (string key in keys) {
@@ -165,8 +163,6 @@ internal static class KeyContextChecks {
             }
             foreach (string key in new[]{"menu.keys.context","menu.keys.context.help"})
                 Need(code == "en" || GameMenu.Text(code,key) != GameMenu.Text("en",key),code + ": " + key + " translated");
-            string group;
-            Need(new Locale(code).Strings.TryGetValue("keyboardGroup",out group) && !String.IsNullOrWhiteSpace(group) && (code == "en" || group != english),code + ": keyboardGroup");
         }
     }
 }
@@ -177,88 +173,70 @@ internal sealed partial class Shell {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("keyContexts: " + what); };
         bool still = Motion.Still;
         string contextsWas = Environment.GetEnvironmentVariable("COROQ_KEY_CONTEXTS"), bindingsWas = Environment.GetEnvironmentVariable("COROQ_KEY_BINDINGS");
+        const string id = "keys.context";
+        Action<Button> click = b => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         int rb = Array.IndexOf(GameMenu.Actions,"RB"), lt = Array.IndexOf(GameMenu.Actions,"LT"), x = Array.IndexOf(GameMenu.Actions,"X");
         try {
             Motion.Still = true;
             Environment.SetEnvironmentVariable("COROQ_KEY_CONTEXTS",null);
             Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",null);
             foreach (string code in Locale.Codes) {
-                var p = new Preferences { onboarded = true, language = code };
-                var shell = new Shell(home,p,true);
+                var shell = SettingsWindow(home,code);
                 need(shell.locale.Code == code,code + ": the window in its language (" + shell.locale.Code + ")");
-                shell.hardware = Hardware.Sample();
-                shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
-                shell.demoGraphics = GraphicsSettings.Defaults();
-                shell.gamePage = 5; shell.advancedOpen.Add(5);
-                string name = GameMenu.Tr(code,"menu.keys.context");
-                Func<List<RadioButton>> build = () => {
-                    shell.RenderPage(false);
-                    need(shell.lastPageFailure == null,code + ": the controls page built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
-                    var track = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == name);
-                    return track == null ? null : Logical(track).OfType<RadioButton>().ToList();
-                };
-                Func<string,int,int,Button> key = (action,slot,vk) => Logical(shell.sectionHost).OfType<Button>()
+                Func<string,int,int,Button> key = (action,slot,vk) => LogicalAll<Button>(shell.RowDrawn("keys." + action).Control)
                     .FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"bind." + action) + ", " + (slot + 1) + ", " + GameMenu.KeyLabel(vk));
-                Func<List<RadioButton>> layouts = () => {
-                    var track = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"menu.keys.layout"));
-                    return track == null ? new List<RadioButton>() : Logical(track).OfType<RadioButton>().ToList();
-                };
-                string kicker = shell.T("keyboardGroup").ToUpper(shell.locale.Culture);
-                var options = build();
-                var words = GameMenu.Contexts.Select(c => GameMenu.Tr(code,"menu.keys.context." + c)).ToList();
-                need(options != null && options.Select(o => o.Content as string).SequenceEqual(words),code + ": the six contexts in F10's order");
-                need(options.Count(o => o.IsChecked == true) == 1 && options[0].IsChecked == true && shell.keyContext == 0,code + ": on foot at first");
-                var rows = Logical(shell.sectionHost).OfType<FrameworkElement>().Where(e => (e.Tag as string) == RowTag).Select(NameOf).ToList();
-                int at = rows.IndexOf(name);
-                need(at > 0 && at + 1 < rows.Count && rows[at + 1] == GameMenu.Tr(code,"bind.A") && rows.LastIndexOf(name) == at,
-                    code + ": right before the keys' rows (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 2)).Take(4)) + ")");
-                var texts = Logical(shell.sectionHost).OfType<TextBlock>().Select(t => t.Text).ToList();
-                need(texts.Contains(GameMenu.Tr(code,"menu.keys.context.help")) && texts.Contains(kicker),code + ": its help and its intertitle");
-                need(SearchMatches("driving",shell.SearchTexts(name,null,null)),code + ": found by its keywords");
+                Func<int,bool> chosen = context => shell.keyContext == context && ((ComboBox)shell.RowDrawn(id).Control).SelectedIndex == context;
+                var row = shell.RowDrawn(id);
+                need(row != null && row.Now.Label == GameMenu.Tr(code,"menu.keys.context") && row.Now.Labels.SequenceEqual(GameMenu.Contexts.Select(c => GameMenu.Tr(code,"menu.keys.context." + c))),
+                    code + ": the six contexts in F10's order");
+                need(row.Now.At == 0 && chosen(0),code + ": on foot at first");
+                var rows = shell.RowsShown("controls");
+                int at = rows.IndexOf(id);
+                need(at > 0 && at + 1 < rows.Count && rows[at + 1] == "keys.A" && rows.LastIndexOf(id) == at,code + ": right before the keys' rows (" + String.Join(" | ",rows.Skip(Math.Max(0,at - 2)).Take(4)) + ")");
+                need(shell.RowSaid(id).Contains(GameMenu.Tr(code,"menu.keys.context.help")),code + ": its help");
+                need(shell.SearchFor("driving").Contains(id),code + ": found by its keywords");
                 if (code != "fr") continue;
-                need(SearchMatches("conduite",shell.SearchTexts(name,null,null)) && SearchMatches("helicoptere",shell.SearchTexts(name,null,null)),"fr: found by its French keywords");
+                need(shell.SearchFor("conduite").Contains(id) && shell.SearchFor("helicoptere").Contains(id),"fr: found by its French keywords");
                 var vehicle = GameMenu.ContextDefaults(1);
-                options[1].IsChecked = true;
-                options = build();
-                need(shell.keyContext == 1 && options[1].IsChecked == true && options.Count(o => o.IsChecked == true) == 1,"fr: the vehicle chosen");
+                shell.RowChoose(id,1);
+                need(chosen(1),"fr: the vehicle chosen");
                 need(key("RB",0,0x01) != null && key("RT",0,vehicle[Array.IndexOf(GameMenu.Actions,"RT")][0]) != null && key("A",0,0x20) != null && key("LT",0,0x02) == null,
                     "fr: the vehicle's keys shown");
-                need(layouts().Count == 2 && layouts()[1].IsChecked == true,"fr: the layout's row says on foot's keys");
+                var layout = shell.RowNow("keys.layout");
+                need(layout.Labels.Length == 2 && layout.At == 1 && layout.Value == GameMenu.Tr(code,"menu.keys.layout.action"),"fr: the layout's row says on foot's keys");
                 var second = key("RB",1,0x06);
                 need(second != null,"fr: the vehicle's RB, second place");
-                second.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                click(second);
                 need(shell.bindAction == rb && shell.bindSlot == 1,"fr: a key waited for");
-                options = build();
-                options[2].IsChecked = true;
-                need(shell.keyContext == 2 && shell.bindAction == -1,"fr: another context gives up the key waited for");
-                options = build();
-                options[1].IsChecked = true;
-                build();
+                shell.RowChoose(id,2);
+                need(chosen(2) && shell.bindAction == -1,"fr: another context gives up the key waited for");
+                shell.RowChoose(id,1);
                 second = key("RB",1,0x06);
                 need(second != null,"fr: the vehicle again");
-                second.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                click(second);
                 shell.BindMousePressed(0x05);
                 need(shell.bindAction == -1 && shell.demoContextKeys != null && shell.demoContextKeys[1] != null && Pair(shell.demoContextKeys[1][rb],0x01,0x05),
                     "fr: the key given in the vehicle");
                 need(GameMenu.LayoutOf(shell.PadKeys()) == 1 && shell.demoContextKeys[2] == null,"fr: on foot and the boat unchanged");
-                build();
                 need(key("RB",1,0x05) != null,"fr: the vehicle's new key shown");
                 shell.demoKeys = GameMenu.DefaultKeys(); shell.demoKeys[x] = new[]{0x47,0};
-                build();
-                var reset = Logical(shell.sectionHost).OfType<Button>().FirstOrDefault(b => NameOf(b) == GameMenu.Tr(code,"menu.keys.reset"));
-                need(reset != null,"fr: Restore all keys");
-                reset.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var reset = shell.RowDrawn("keys.reset");
+                need(reset != null && reset.Now.Label == GameMenu.Tr(code,"menu.keys.reset"),"fr: Restore all keys");
+                click((Button)reset.Control);
                 need(KeyContextChecks.Same(shell.demoContextKeys[1],vehicle) && Pair(shell.demoKeys[x],0x47,0),"fr: Restore all keys, the vehicle's alone");
-                build();
-                need(layouts().Count == 3 && layouts()[2].IsChecked == true,"fr: on foot's keys bound otherwise, the layout's row says so");
+                string other = GameMenu.Tr(code,"menu.keys.layout.custom");
+                layout = shell.RowNow("keys.layout");
+                need(layout.At < 0 && layout.Value == other && LogicalTexts(shell.RowDrawn("keys.layout").Control).Contains(other),"fr: on foot's keys bound otherwise, the layout's row says so (" + layout.Value + ")");
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS","0");
-                build();
-                var locked = Logical(shell.sectionHost).OfType<Border>().FirstOrDefault(b => NameOf(b) == name);
                 string forced = GameMenu.Format(GameMenu.Tr(code,"menu.status.forced"),"COROQ_KEY_BINDINGS");
-                need(locked != null && !locked.IsEnabled && Logical(shell.sectionHost).OfType<TextBlock>().Count(t => t.Text == forced) >= 2,"fr: locked by COROQ_KEY_BINDINGS=0");
+                foreach (string held in new[]{"keys.layout","keys.reset","keys.RB",id}) {
+                    row = shell.RowDrawn(held);
+                    need(row != null && row.Now.Lock == forced && (held == "keys.RB" ? LogicalAll<Button>(row.Control).Count(b => !b.IsEnabled) == 2 : !row.Control.IsEnabled) && shell.RowSaid(held).Contains(forced),
+                        "fr: locked by COROQ_KEY_BINDINGS=0: " + held);
+                }
                 Environment.SetEnvironmentVariable("COROQ_KEY_BINDINGS",null);
                 Environment.SetEnvironmentVariable("COROQ_KEY_CONTEXTS","0");
-                need(build() == null && !Logical(shell.sectionHost).OfType<TextBlock>().Any(t => t.Text == kicker),"fr: COROQ_KEY_CONTEXTS=0, no row");
+                need(shell.RowDrawn(id) == null,"fr: COROQ_KEY_CONTEXTS=0, no row");
                 need(key("LT",0,0x02) != null && key("A",0,0x0D) != null,"fr: COROQ_KEY_CONTEXTS=0, on foot's keys");
                 shell.bindAction = lt; shell.bindSlot = 1;
                 shell.BindMousePressed(0x05);

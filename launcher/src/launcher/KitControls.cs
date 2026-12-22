@@ -171,7 +171,7 @@ internal sealed partial class Shell {
         button.Click += delegate { Guard(act); };
         return button;
     }
-    FrameworkElement Stepper(string name,string[] labels,int selected,Action<int> changed,bool levels = true,bool enabled = true,bool zero = true,string[] off = null) {
+    FrameworkElement Stepper(string name,string[] labels,int selected,Action<int> changed,bool levels = true,bool enabled = true,bool zero = true,string[] off = null,int[] lit = null) {
         var step = new StepControl { Labels = labels, At = Math.Max(0,Math.Min(labels.Length - 1,selected)), IsEnabled = enabled, FocusVisualStyle = S("RingSquare"), MinWidth = ControlColumn, MinHeight = 38 };
         var row = new Grid { Background = Brushes.Transparent };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
@@ -183,7 +183,7 @@ internal sealed partial class Shell {
         bool shown = levels && labels.Length > 1 && labels.Length <= 9;
         if (shown) {
             var strip = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,4,0,0) };
-            bars = new Border[zero ? labels.Length - 1 : labels.Length];
+            bars = new Border[lit != null ? lit.Max() : zero ? labels.Length - 1 : labels.Length];
             for (int i = 0; i < bars.Length; i++) {
                 bars[i] = new Border { Width = 14, Height = 3, CornerRadius = Theme.RoundFit("bar",14,3), Margin = new Thickness(i == 0 ? 0 : 4,0,0,0) };
                 strip.Children.Add(bars[i]);
@@ -195,7 +195,7 @@ internal sealed partial class Shell {
         Func<int,int,int> next = (from,by) => { int to = from + by; while (to >= 0 && to < labels.Length && WhyNot(off,to) != null) to += by; return to >= 0 && to < labels.Length ? to : from; };
         Action show = delegate {
             value.Text = labels[step.At];
-            for (int i = 0; bars != null && i < bars.Length; i++) bars[i].Background = i < (zero ? step.At : step.At + 1) ? P("Accent") : P("EdgeStrong");
+            for (int i = 0; bars != null && i < bars.Length; i++) bars[i].Background = i < (lit != null ? lit[step.At] : zero ? step.At : step.At + 1) ? P("Accent") : P("EdgeStrong");
             less.IsEnabled = next(step.At,-1) != step.At; more.IsEnabled = next(step.At,1) != step.At;
             string reason = WhyNot(off,step.At) ?? (step.At > 0 ? WhyNot(off,step.At - 1) : null) ?? (step.At < labels.Length - 1 ? WhyNot(off,step.At + 1) : null);
             step.ToolTip = reason; AutomationProperties.SetHelpText(step,reason ?? "");

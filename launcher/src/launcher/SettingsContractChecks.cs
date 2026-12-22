@@ -26,7 +26,7 @@ internal static class SettingsContractChecks {
                 var words = GameMenu.Texts(code);
                 Need(GameMenu.Label(setting,code,false) == words["panel.title_labels.1"]
                     && words["panel.title_labels.1"] != words["panel.base_rate"]
-                    && GameMenu.Label(setting,code,true).Contains("F9"),suite,"displayed rate in " + code);
+                    && GameMenu.Label(setting,code,true) == words["panel.help.title.1"],suite,"displayed rate in " + code);
             }
             foreach (string generation in new[]{"off","2x","3x","4x"}) {
                 foreach (string rate in new[]{"30","60","120","unlocked"}) {
@@ -41,7 +41,7 @@ internal static class SettingsContractChecks {
                         && saved.TitleFrameRate == (delegated ? rate : null),suite,rate + " at " + generation);
                 }
             }
-            Console.WriteLine("displayedCap: 16 round trips, unlocked default, F9 labels");
+            Console.WriteLine("displayedCap: 16 round trips, unlocked default, named after the displayed rate");
             Environment.SetEnvironmentVariable(CapFrames.ChoiceEnv,"0");
             foreach (string mode in new[]{"0","1"}) {
                 Environment.SetEnvironmentVariable(variable,mode);
@@ -57,7 +57,7 @@ internal static class SettingsContractChecks {
                 var saved = GraphicsSettings.Load(dir);
                 Need(saved.MenuFrameRate == (mode == "1" ? "60" : "120"),suite,"paired save after F10, mode " + mode);
                 Need(saved.TitleSettings.Get("motion_blur") as string == "off",suite,"other F10 choices");
-                Need(GameMenu.Label(setting,"en",true).Contains("F9") == (mode == "1"),suite,"label follows switch");
+                Need(GameMenu.Label(setting,"en",true) == GameMenu.Text("en",mode == "1" ? "panel.help.title.1" : "panel.help.base_rate"),suite,"label follows switch");
                 overlay.MenuFrameRate = "40";
                 overlay.Save(dir,"overlay");
                 mine.Reflex = "boost";
@@ -121,9 +121,9 @@ internal static class SettingsContractChecks {
             }
             Func<string,string,string,bool,string> note = (code,rate,generation,counted) =>
                 CapFrames.Series(code,GameMenu.Tr(code,"menu.cap_frames.series"),rate,generation,counted);
-            Need(note("fr","60","2x",true) == "60 i/s affichées = 30 rendues en ×2",suite,"60 shown in 2x: " + note("fr","60","2x",true));
-            Need(note("fr","40","3x",true) == "40 i/s affichées = 13,3 rendues en ×3",suite,"40 shown in 3x: " + note("fr","40","3x",true));
-            Need(note("fr","30","2x",false) == "60 i/s affichées = 30 rendues en ×2",suite,"30 rendered in 2x: " + note("fr","30","2x",false));
+            Need(note("fr","60","2x",true) == "60 FPS affichés = 30 rendus en ×2",suite,"60 shown in 2x: " + note("fr","60","2x",true));
+            Need(note("fr","40","3x",true) == "40 FPS affichés = 13,3 rendus en ×3",suite,"40 shown in 3x: " + note("fr","40","3x",true));
+            Need(note("fr","30","2x",false) == "60 FPS affichés = 30 rendus en ×2",suite,"30 rendered in 2x: " + note("fr","30","2x",false));
             Need(note("en","120","4x",true) == "120 FPS displayed = 30 rendered at ×4",suite,"120 shown in 4x: " + note("en","120","4x",true));
             foreach (var none in new[]{new[]{"60","off"},new[]{"60","dynamic"},new[]{null,"2x"},new[]{"0","2x"},new[]{"60",null}})
                 Need(note("fr",none[0],none[1],true) == null,suite,"no note for " + Word(none[0]) + " at " + Word(none[1]));

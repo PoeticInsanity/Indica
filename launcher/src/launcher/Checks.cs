@@ -1339,12 +1339,12 @@ internal static class Checks {
         f.SetDisplay("aspect","screen");
         Check(OutputShapes.ShapeOf(f) == "screen");
         OutputShapes.SetShape(f,"16:9");
-        Check(OutputShapes.ShapeOf(f) == "16:9" && (string)f.DisplayValue("aspect") == "wide" && (string)f.DisplayValue("shape") == "16:9");
+        Check(OutputShapes.ShapeOf(f) == "16:9" && (string)f.DisplayValue("aspect") == "screen" && !OutputShapes.Stretched(f));
         OutputShapes.SetShape(f,"screen");
-        Check((string)f.DisplayValue("aspect") == "screen" && OutputShapes.ShapeOf(f) == "screen"
+        Check((string)f.DisplayValue("shape") == "screen" && OutputShapes.ShapeOf(f) == "screen"
             && eq(OutputShapes.OutputOf(f,"series-x",3440,1440),nativeWide ? 3440 : 5160,nativeWide ? 1440 : 2160));
         OutputShapes.SetShape(f,"21:9");
-        Check(OutputShapes.ShapeOf(f) == "21:9" && (string)f.DisplayValue("aspect") == "wide"
+        Check(OutputShapes.ShapeOf(f) == "21:9"
             && eq(OutputShapes.OutputOf(f,"series-x",1920,1080),unchosenLines ? 2520 : 5040,unchosenLines ? 1080 : 2160));
         Check(eq(OutputShapes.OutputOf(f,"series-s",3440,1440),OutputShapes.SnapWanted() ? (nativeWide ? 3440 : 5160) : unchosenLines ? 3360 : 5040,
             OutputShapes.SnapWanted() ? (nativeWide ? 1440 : 2160) : unchosenLines ? 1440 : 2160));
@@ -1854,7 +1854,7 @@ internal static class Checks {
             foreach (string shape in new[]{"screen","21:9","32:9"}) {
                 g = GraphicsSettings.Defaults(); OutputShapes.SetShape(g,shape); OutputShapes.SetSize(g,new[]{3440,1440});
                 BenchStandard.ApplyTo(g,"cpu",rtx,true);
-                need(OutputShapes.ShapeOf(g) == "16:9" && (string)g.DisplayValue("aspect") == "wide","the processor's: the 16:9 shape over " + shape);
+                need(OutputShapes.ShapeOf(g) == "16:9","the processor's: the 16:9 shape over " + shape);
                 var output = OutputShapes.OutputOf(g,"series-x",3440,1440);
                 need(output[0] == 1280 && output[1] == 720,"the processor's: 1280x720 on a 3440x1440 monitor with " + shape);
                 g = GraphicsSettings.Defaults(); OutputShapes.SetShape(g,shape); OutputShapes.SetSize(g,new[]{5120,1440});
@@ -3367,7 +3367,7 @@ internal static class Checks {
         Check(g.TitleSettings.Count == 0 && g.DlssMode == "quality" && g.ConsoleRequest == "series-x" && g.RayTracingMode == "console");
         g.Passes["shadows"] = "off"; Check(g.Departures().SequenceEqual(new[]{"pass_shadows_off"}));
         g.DlssMode = "quality"; Check(!g.Recommended());
-        g.Recommend(); Check(g.Recommended() && g.DlssMode == "performance" && g.Passes["shadows"] == "off" && g.Upscaler == "dlss" && g.TitleFrameRate == null && g.Cap == 0);
+        g.Recommend(); Check(g.Recommended() && g.DlssMode == "quality" && g.Passes["shadows"] == "off" && g.Upscaler == "dlss" && g.TitleFrameRate == null && g.Cap == 0);
         var start = new System.Diagnostics.ProcessStartInfo();
         g.Apply(start,path); Check(start.EnvironmentVariables["COROQ_GRAPHICS_FILE"] == path);
         json["version"] = 2; File.WriteAllText(path,Files.Json.Serialize(json));
@@ -4369,10 +4369,6 @@ internal static class Checks {
             case "optimize":
                 OptimizeChecks.Run(home);
                 break;
-            case "recoSame":
-                RecoSameChecks.Run();
-                Shell.RecoSameRowChecks(root,home);
-                break;
             case "amdReflex":
                 AmdReflexChecks.Run();
                 break;
@@ -4934,6 +4930,20 @@ internal static class Checks {
             case "presets":
                 PresetsChecks(home);
                 break;
+            case "graphicsPresets":
+                GraphicsPresetsChecks.Run(root);
+                Shell.GraphicsPresetsWindowChecks(home);
+                break;
+            case "menuMap":
+                MenuMapChecks.Run();
+                Shell.MenuMapWindowChecks(home);
+                break;
+            case "settingsPage":
+                Shell.SettingsHelpChecks(home);
+                Shell.SettingsFindChecks(home);
+                Shell.SettingsBarChecks(root,home);
+                Shell.SettingsKeyChecks(home);
+                break;
             case "presetProfiles":
                 PresetProfilesChecks.Run(root);
                 Shell.PresetProfilesWindowChecks(root,home);
@@ -5171,9 +5181,6 @@ internal static class Checks {
             case "pageScroll":
                 Shell.PageScrollChecks(home);
                 break;
-            case "recoLineFit":
-                Shell.RecoLineFitChecks(home);
-                break;
             case "tour":
                 Shell.TourChecks(root,home);
                 break;
@@ -5332,17 +5339,6 @@ internal static class Checks {
                 break;
             case "pcDefaults":
                 PcDefaultsChecks.Run();
-                break;
-            case "graphicsGoal":
-                GraphicsGoalChecks.Run(root);
-                Shell.GraphicsGoalWindowChecks(root,home);
-                break;
-            case "ps5Pro":
-                BuiltInPresetsChecks.Run(root);
-                Shell.Ps5ProWindowChecks(root,home);
-                break;
-            case "ultra5090":
-                Ultra5090Checks.Run(root);
                 break;
             case "fgLowBase":
                 FgLowBaseChecks();

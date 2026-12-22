@@ -126,7 +126,7 @@ internal sealed partial class Shell {
     }
     static bool KeysOwned(DependencyObject focused,ScrollViewer page) {
         for (var node = focused; node != null && node != page; node = Above(node)) {
-            if (node is ListBox || node is ComboBox || node is Slider) return true;
+            if (node is ListBox || node is ComboBox || node is Slider || node is StepControl) return true;
             var inner = node as ScrollViewer;
             if (inner != null && inner.ScrollableHeight > 0) return true;
         }

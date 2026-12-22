@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -22,6 +21,18 @@ internal sealed partial class Shell {
         var rx = pc(card("AMD Radeon RX 6600",0x1002,8,11),16);
         var noDxr = pc(card("AMD Radeon RX 5700 XT",0x1002,8,0),16);
 
+        Func<Tuning,Hardware,Dictionary<string,string>> picked = (t,h) => {
+            var here = new PresetPc { Tuned = t, Hardware = h, Lines = 1440, Dxr = h.Preferred.Dxr11 };
+            return GraphicsPresets.List(null,here).ToDictionary(preset => preset.Id,preset => {
+                var g = GraphicsSettings.Defaults(); g.Recommend(t);
+                GraphicsPresets.Write(preset,g,here);
+                return g.RayTracingMode;
+            });
+        };
+        string[] presets = {GraphicsPresets.Console,GraphicsPresets.Balanced,GraphicsPresets.Quality,GraphicsPresets.Performance,"ps5pro"};
+        Func<Dictionary<string,string>,string,bool> every = (modes,mode) => presets.All(modes.ContainsKey) && modes.Values.All(m => m == mode);
+        Func<Dictionary<string,string>,string> list = modes => String.Join(", ",modes.Select(m => m.Key + " " + m.Value));
+
         foreach (var h in new[]{ b580, a770 }) {
             string name = h.Preferred.name;
             foreach (bool xess in new[]{ true, false }) {
@@ -30,16 +41,14 @@ internal sealed partial class Shell {
                     name + ": ray tracing off by default (" + (t == null ? "no table" : t.RayTracing ? "on" : "off") + ")");
                 var g = GraphicsSettings.Defaults(); g.Recommend(t);
                 need(g.RayTracingMode == "off" && GraphicsSettings.RecommendedBlock(t).Get("ray_tracing_mode") as string == "off",name + ": the first start and the recommended block off");
-                var perf = GraphicsSettings.Defaults(); perf.Recommend(GraphicsGoal.For(t,GraphicsGoal.Performance));
-                need(perf.RayTracingMode == "off",name + ": Performance off");
-                need(BuiltInPresets.Ps5ProFor(t,g).Get("ray_tracing_mode") as string == "off",name + ": PS5 Pro off");
+                need(every(picked(t,h),"off"),name + ": off with every built-in preset, Performance and PS5 Pro too (" + list(picked(t,h)) + ")");
             }
         }
         foreach (var h in new[]{ rtx, rx }) {
             var t = Tuning.For(h,true);
             var g = GraphicsSettings.Defaults(); g.Recommend(t);
-            need(t != null && !t.ArcRtOff && t.RayTracing && g.RayTracingMode == "dxr" && !ArcRt.OffByDefault(h.Preferred)
-                && BuiltInPresets.Ps5ProFor(t,g).Get("ray_tracing_mode") as string == "dxr",h.Preferred.name + ": ray tracing on by default as before, PS5 Pro DXR");
+            need(t != null && !t.ArcRtOff && t.RayTracing && g.RayTracingMode == "dxr" && !ArcRt.OffByDefault(h.Preferred),h.Preferred.name + ": ray tracing on by default as before");
+            need(every(picked(t,h),"dxr"),h.Preferred.name + ": DXR with every built-in preset, PS5 Pro too (" + list(picked(t,h)) + ")");
         }
         var without = Tuning.For(noDxr,true);
         need(without != null && !without.ArcRtOff && !without.RayTracing,"RX 5700 XT without DXR 1.1: off as before");
@@ -120,16 +129,14 @@ internal sealed partial class Shell {
             File.WriteAllText(Path.Combine(folder,exe),"a stand-in, not a title");
             return Path.Combine(folder,exe);
         };
-        Func<Shell,GameEntry,List<RadioButton>> choices = (s,entry) => {
-            s.lastPageFailure = null;
-            s.current = entry; s.page = "details"; s.detailsTab = "settings"; s.gamePage = 2;
-            s.RenderPage(false);
-            need(s.lastPageFailure == null,"W1 the ray tracing page built" + (s.lastPageFailure == null ? "" : ": " + s.lastPageFailure.Message));
-            var tracks = Logical(s.stage).OfType<Border>().Where(b => NameOf(b) == s.T("rayTracing") && b.Child is WrapPanel).ToList();
-            need(tracks.Count == 1 && tracks[0].IsEnabled,"W1 one ray tracing row, editable (" + tracks.Count + ")");
-            return ((WrapPanel)tracks[0].Child).Children.OfType<RadioButton>().ToList();
+        const string id = "ray_tracing_mode";
+        Func<Shell,GameEntry,SettingRow> row = (s,entry) => {
+            s.current = entry;
+            var shown = s.RowDrawn(id);
+            need(shown != null && s.pane.Rows.Values.Count(r => r.Now.Label == s.M("menu.rt")) == 1 && shown.Now.Kind == RowKind.Switch && shown.Now.Free,"W1 one ray tracing row, a free switch");
+            return shown.Now;
         };
-        Func<Shell,int> lines = s => Logical(s.stage).OfType<TextBlock>().Count(b => b.Text == s.T("arcRtOff"));
+        Func<Shell,int> lines = s => s.RowSaid(id).Count(line => line == s.T("arcRtOff"));
         string windowHome = Path.Combine(root,"arcrt46-window");
         if (Directory.Exists(windowHome)) Directory.Delete(windowHome,true);
         Directory.CreateDirectory(windowHome);
@@ -137,18 +144,18 @@ internal sealed partial class Shell {
         var shell = ShellIn(windowHome,wp);
         shell.hardware = b580;
         var game = shell.AddGame(standIn("arc.exe"));
-        var rows = choices(shell,game);
+        var rt = row(shell,game);
         string gameHome = shell.TitleHome(game);
         need(GraphicsSettings.Load(gameHome).RayTracingMode == "off","W1 a new game on an Intel card starts off (" + GraphicsSettings.Load(gameHome).RayTracingMode + ")");
-        need(rows.Count == 2 && rows[1].IsChecked == true && rows.All(r => r.IsEnabled),"W1 Off shown, On free");
-        need(lines(shell) == 1,"W1 the line under the row on an Intel card (" + lines(shell) + ")");
-        rows[0].IsChecked = true;
-        rows = choices(shell,game);
-        need(GraphicsSettings.Load(gameHome).RayTracingMode == "dxr" && rows[0].IsChecked == true && lines(shell) == 1,"W1 turned on by the player: written, shown, the line kept");
+        need(rt.At == 0,"W1 Off shown, On free");
+        need(lines(shell) == 1,"W1 the line in its help on an Intel card (" + lines(shell) + ")");
+        shell.RowChoose(id,1);
+        rt = row(shell,game);
+        need(GraphicsSettings.Load(gameHome).RayTracingMode == "dxr" && rt.At == 1 && lines(shell) == 1,"W1 turned on by the player: written, shown, the line kept");
         shell.hardware = rtx;
         var other = shell.AddGame(standIn("rtx.exe"));
-        rows = choices(shell,other);
-        need(GraphicsSettings.Load(shell.TitleHome(other)).RayTracingMode == "dxr" && rows[0].IsChecked == true && lines(shell) == 0,
+        rt = row(shell,other);
+        need(GraphicsSettings.Load(shell.TitleHome(other)).RayTracingMode == "dxr" && rt.At == 1 && lines(shell) == 0,
             "W1 on an NVIDIA card: on as before, no line (" + lines(shell) + ")");
 
         string startHome = Path.Combine(root,"arcrt46-start");
@@ -168,9 +175,9 @@ internal sealed partial class Shell {
             need(l.Strings.ContainsKey("arcRtOff") && l.T("arcRtOff").StartsWith("Intel Arc",StringComparison.Ordinal),"T1 " + code + ": the line");
         }
         need(new Locale("en","en").T("arcRtOff") == "Intel Arc: ray tracing off by default.","T1 the English line");
-        Console.WriteLine("arcRt46: Intel Arc off by default (first start, recommended, Performance, PS5 Pro), NVIDIA and AMD as before; reset once on an Intel card"
+        Console.WriteLine("arcRt46: Intel Arc off by default (first start, recommended, every built-in preset), NVIDIA and AMD as before; reset once on an Intel card"
             + " (no key, null, dxr as recommended), the player's choices byte for byte, a held file tried again, nothing on other cards; turned on again kept;"
-            + " the line under the row on Intel only, On free; the start's settle resets and marks; the line in nine languages");
+            + " the line in the row's help on Intel only, On free; the start's settle resets and marks; the line in nine languages");
     }
 }
 }

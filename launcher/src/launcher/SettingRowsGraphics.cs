@@ -1,0 +1,489 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    static readonly string[] ModeOrder = {"ultra_performance","performance","balanced","quality",UpscalerModes.Ultra,"dlaa","custom"};
+
+    void PictureRows(Dictionary<string,Func<RowsNow,SettingRow>> all) {
+        all["upscaler"] = UpscalerLine;
+        all["upscaler_mode"] = ModeLine;
+        all["render_scale"] = ScaleLine;
+        all["upscaler_sharpening"] = SharpeningLine;
+        all["scaling_mode"] = TitleScaleLine;
+        all["dlss_preset"] = DlssPresetLine;
+        all["dlss_rr"] = ReconstructionLine;
+        all["fsr_rr"] = RegenerationLine;
+        all["ray_tracing_mode"] = RayTracingLine;
+        all["rt_off_light"] = OffLightLine;
+        all["dlss_nr"] = n => Costs(n,SwitchLine(n,SwitchKeys.Find("dlss_nr")),"neural_rendering");
+    }
+
+    SettingRow Costs(RowsNow n,SettingRow row,string part) {
+        if (row == null || n.Fit == null) return row;
+        int at = Array.IndexOf(n.Fit.Parts.ToArray(),part);
+        if (at >= 0 && n.Fit.Costs[at] > 0) row.Fact(M("menu.part.memory"),T("gigabytes",FitGb(n.Fit.Costs[at] / 1024.0)));
+        if (n.Fit.Flagged.Contains(part)) row.Warns(String.Join(" ",FitWords(n.Fit)));
+        return row;
+    }
+
+    SettingRow UpscalerLine(RowsNow n) {
+        var g = n.G; var caps = n.Caps;
+        var s = Setting("upscaler");
+        bool plain = AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,caps);
+        var why = new Dictionary<string,string> { {"off",null},
+            {"dlss",plain ? M(n.Nvidia ? "panel.rtx_only" : "panel.nvidia_only") : UpscalerLock(caps,"dlss",n.Dlss,T("upscalerMenuNoDlss"))},
+            {"fsr",UpscalerLock(caps,"fsr",n.Fsr,T("fgNoFsr"))},
+            {"xess",UpscalerLock(caps,"xess",demo || Engine.HasXess(Engine.Folder),T("xessNotPackaged"))} };
+        string engine = why["dlss"] == null ? "dlss" : why["fsr"] == null ? "fsr" : "off";
+        string running = g.Upscaler == GraphicsSettings.Auto || g.Upscaler == null ? engine : g.Upscaler;
+        var words = GraphicsSettings.Upscalers.Where(u => why[u] == null || u == running).ToArray();
+        var row = Line(n,"upscaler",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler")).Locked(MenuLock(s))
+            .Segments(words.Select(u => GameMenu.Choice(u,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.ChooseUpscaler(words[i]); SaveGraphics(g); });
+        row.Set = g.Upscaler != GraphicsSettings.Auto && g.Upscaler != null;
+        row.Clear = delegate { g.Put("upscaler",null); SaveGraphics(g); };
+        if (running != engine || row.Set) row.Warns(why[running]);
+        string version = running == "off" ? null : EngineOffer.Upscaler(caps,running).Version;
+        var noFsr4 = ConfigReasons.Fsr4(SettingsGpu,caps,running);
+        if (noFsr4 != null) row.Note(noFsr4.Text(locale));
+        else {
+            if (!String.IsNullOrWhiteSpace(version)) row.Fact(T("loadedLastSession"),GameMenu.Choice(running,locale.Code) + " " + version.Trim());
+            if (running == "fsr" && ConfigReasons.FsrNoteShown(SettingsGpu,version)) row.Note(T("fsr4Rule"));
+        }
+        foreach (string u in why.Keys.Where(u => u != running && (u != "dlss" || !plain))) row.Note(why[u]);
+        return row;
+    }
+    string UpscalerModeName(RowsNow n,string mode) {
+        return mode == "dlaa" ? M(AdapterSettings.Enabled && !n.DlssPicked ? "choice.native_aa" : GraphicsSettings.FullSizeKey(n.G.Upscaler))
+            : mode == UpscalerModes.Ultra ? M("choice.ultra_quality") : DlssName(mode);
+    }
+    SettingRow ModeLine(RowsNow n) {
+        if (!n.Upscaled) return null;
+        var g = n.G; var s = Setting("upscaler_mode");
+        int[] output = n.Plan.Scene;
+        var offered = UpscalerModes.Choices(g);
+        var words = ModeOrder.Where(offered.Contains).ToArray();
+        string now = UpscalerModes.Selected(g);
+        string dlaa = GraphicsSettings.DlaaOffered(output[0],output[1]) ? null : DlaaHeld(output);
+        string ultra = UpscalerModes.Fits(output) ? null : GameMenu.Format(M("upscaler.scale_held"),Percent(GraphicsSettings.RenderScaleMost(output[0],output[1])));
+        var row = Line(n,"upscaler_mode",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("upscaler_mode")).Locked(MenuLock(s))
+            .Steps(words.Select(m => UpscalerModeName(n,m)).ToArray(),Array.IndexOf(words,now),i => { UpscalerModes.Choose(g,words[i]); SaveGraphics(g); },Array.IndexOf(words,"quality"))
+            .Without(words.Select(m => m == "dlaa" ? dlaa : m == UpscalerModes.Ultra ? ultra : null).ToArray());
+        foreach (string m in words.Where(m => m != "custom" && (m != "dlaa" || dlaa == null) && (m != UpscalerModes.Ultra || ultra == null)))
+            row.Fact(UpscalerModeName(n,m),SizeText(OutputShapes.ModeRender(output,g,m)),m == now);
+        var named = words.Where(m => m != "custom").ToArray();
+        row.Lit = words.Select(m => m != "custom" ? Array.IndexOf(named,m) + 1 : named.Count(w => ModeShare(w) <= OutputShapes.ModePart(m,g.RenderScale) + 0.001f)).ToArray();
+        row.Note(dlaa).Note(TitleAaWords(g));
+        return Costs(n,row,"upscaler_mode");
+    }
+    static float ModeShare(string mode) { return mode == UpscalerModes.Ultra ? UpscalerModes.Percent / 100f : OutputShapes.ModePart(mode,null); }
+    SettingRow ScaleLine(RowsNow n) {
+        var g = n.G;
+        if (!n.Upscaled || g.DlssMode != "custom" || UpscalerModes.Selected(g) == UpscalerModes.Ultra) return null;
+        var s = Setting("render_scale");
+        int[] output = OutputOf(g);
+        int least = GraphicsSettings.RenderScaleLeast, top = Math.Max(least,GraphicsSettings.RenderScaleMost(output[0],output[1]));
+        int percent = Math.Max(least,Math.Min(top,g.RenderScale ?? GraphicsSettings.RenderScaleDefault));
+        var row = Line(n,"render_scale",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("render_scale")).Locked(MenuLock(s))
+            .Slides(Enumerable.Range(least,top - least + 1).Select(p => Percent(p)).ToArray(),percent - least,i => { g.RenderScale = least + i; SaveGraphics(g); },
+                Math.Min(top,GraphicsSettings.RenderScaleDefault) - least)
+            .Fact(Percent(percent),SizeText(OutputShapes.PercentRender(output,g,percent)),true);
+        if (top < 100) row.Note(GameMenu.Format(M("upscaler.scale_held"),Percent(top)));
+        return row;
+    }
+    SettingRow SharpeningLine(RowsNow n) {
+        var g = n.G;
+        if (!GraphicsSettings.SharpenShown(g.Upscaler)) return null;
+        var s = Setting("upscaler_sharpening");
+        string forced = n.DlssPicked ? DlssSharpenerForced(Environment.GetEnvironmentVariable(SharpenModeVariable)) : null;
+        string key = n.DlssPicked ? "menu.dlss_sharpener." : "menu.sw.fsr_sharpener.";
+        string[] filters = n.DlssPicked ? (forced != null ? new[]{forced} : GraphicsSettings.DlssSharpeners) : n.FsrPicked ? SwitchKeys.Find("fsr_sharpener").Words : new string[]{null};
+        string filter = n.DlssPicked ? forced ?? g.DlssSharpener : n.FsrPicked ? g.SwitchWord("fsr_sharpener") : null;
+        int most = GraphicsSettings.Sharpens.Length - 1;
+        double strength = Math.Max(0,Math.Min(1,g.Sharpen));
+        int step = Enumerable.Range(0,most + 1).OrderBy(i => Math.Abs(GraphicsSettings.Sharpens[i] - strength)).First();
+        var labels = new List<string> { M("off") };
+        foreach (string word in filters)
+            for (int i = 1; i <= most; i++) labels.Add((word == null ? "" : SharpenerName(key,word) + " ") + i.ToString(locale.Culture));
+        int at = step == 0 ? 0 : Math.Max(0,Array.IndexOf(filters,filter)) * most + step;
+        var row = Line(n,"upscaler_sharpening",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),SettingRow.Live).Locked(MenuLock(s))
+            .Turns(labels.ToArray(),at,i => {
+                g.Sharpen = GraphicsSettings.Sharpens[i == 0 ? 0 : (i - 1) % most + 1];
+                if (i > 0 && filters.Length > 1) {
+                    string word = filters[(i - 1) / most];
+                    if (n.DlssPicked) g.DlssSharpener = word; else g.SetSwitch("fsr_sharpener",word);
+                }
+                SaveGraphics(g);
+            },0);
+        if (forced != null) row.Note(ForcedBy(SharpenModeVariable));
+        if (n.DlssPicked && filters.Length > 1) row.Note(M("menu.dlss_sharpener.help"));
+        if (n.FsrPicked) row.Note(M("menu.sw.fsr_sharpener.help"));
+        return row;
+    }
+    string SharpenerName(string key,string word) { return word == "cas" ? "CAS" : M(key + word); }
+    SettingRow TitleScaleLine(RowsNow n) {
+        if (n.Upscaled) return null;
+        var g = n.G; var s = Setting("scaling_mode");
+        int[] output = n.Plan.Scene;
+        string own = OutputShapes.TitleScaleFor(n.Console), now = g.TitleChoice(s.Key,s.Choices) ?? own;
+        var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),CatalogueWhen(s)).Locked(MenuLock(s))
+            .Steps(s.Choices.Select(ChoiceWords).ToArray(),Array.IndexOf(s.Choices,now),i => { g.SetTitleChoice(s.Key,s.Choices[i]); SaveGraphics(g); });
+        row.Set = g.TitleSettings.ContainsKey(s.Key);
+        row.Clear = delegate { g.SetTitleChoice(s.Key,null); SaveGraphics(g); };
+        foreach (string c in s.Choices) row.Fact(ChoiceWords(c),SizeText(OutputShapes.Scaled(output,c)),c == now);
+        return row;
+    }
+    SettingRow DlssPresetLine(RowsNow n) {
+        if (!n.DlssPicked) return null;
+        var g = n.G; var words = GameMenu.Presets;
+        var row = Line(n,"dlss_preset",M("panel.dlss_preset"),M("panel.help.dlss_preset"),EffectOf("dlss_preset"))
+            .Locked(LockOf("COROQ_DLSS_PRESET")).Locked(n.Dlss ? null : T("upscalerMenuNoDlss"))
+            .Turns(words.Select(p => p == "default" ? M("menu.hint.default") : p == "recommended" ? M("menu.dlss_preset.recommended") : p.ToUpperInvariant()).ToArray(),
+                Math.Max(0,Array.IndexOf(words,g.DlssPreset)),i => { g.DlssPreset = words[i]; SaveGraphics(g); },0);
+        if (n.Fit != null && n.Fit.HeavyPreset) row.Warns(T("vramFitPreset",n.Fit.Preset));
+        return row;
+    }
+    SettingRow ReconstructionLine(RowsNow n) {
+        if (!n.DlssPicked || !n.Traced || Environment.GetEnvironmentVariable("COROQ_DLSS_RR_UI") == "0") return null;
+        var g = n.G;
+        var report = n.Caps == null || CapabilitiesStale() ? null : n.Caps.Get("ray_reconstruction") as Dictionary<string,object>;
+        bool model = NvidiaFiles.Enabled ? NvidiaState(NvidiaFiles.RayReconstruction) != NvidiaFiles.State.Missing
+            : demo || File.Exists(Path.Combine(Engine.Folder,"streamline","nvngx_dlssd.dll"));
+        string reason = ReconstructionBlock(model,TitleAaWords(g) != null,g.RayTracingMode,report == null ? null : report.Get("locked_id") as string);
+        string unverified = reason == null ? NvidiaFileWhyNot(NvidiaFiles.RayReconstruction) : null, note = reason == null ? unverified : M("menu.dlss_rr.why." + reason);
+        bool? forced = ForcedReconstruction(Environment.GetEnvironmentVariable(RrVariable));
+        var row = KeyedLine(n,"dlss_rr","menu.dlss_rr").Locked(forced.HasValue ? ForcedBy(RrVariable) : null);
+        if (forced == null) { if (g.RayReconstruction) row.Warns(note); else row.Locked(note); }
+        if (forced == null && NvidiaFiles.Enabled && (reason == "model_missing" || unverified != null)) row.Fixes(T("repair"),RepairEngine);
+        row.Turn(M("off"),M("on"),forced ?? g.RayReconstruction,on => { g.RayReconstruction = on; SaveGraphics(g); },false);
+        return Costs(n,row,"ray_reconstruction");
+    }
+    SettingRow RegenerationLine(RowsNow n) {
+        var g = n.G; var gpu = SettingsGpu;
+        if (!n.Traced || g.Upscaler != "fsr" && g.Upscaler != GraphicsSettings.Auto || gpu == null || !gpu.Amd) return null;
+        if (!RegenerationOffered(gpu,n.Caps,CapabilitiesStale(),demo || File.Exists(Path.Combine(Engine.Folder,"fsr",DenoiserFile)))) return null;
+        bool? forced = ForcedRegeneration(Environment.GetEnvironmentVariable(RegenerationVariable));
+        string note = TitleAaWords(g);
+        var row = KeyedLine(n,"fsr_rr","menu.fsr_rr").Locked(forced.HasValue ? ForcedBy(RegenerationVariable) : null);
+        if (forced == null) { if (g.RayRegeneration) row.Warns(note); else row.Locked(note); }
+        return row.Turn(M("off"),M("on"),forced ?? g.RayRegeneration,on => { g.RayRegeneration = on; SaveGraphics(g); },false);
+    }
+    SettingRow RayTracingLine(RowsNow n) {
+        var g = n.G; var gpu = hardware == null ? null : hardware.Preferred;
+        var row = Line(n,"ray_tracing_mode",M("menu.rt"),M("menu.rt.help"),EffectOf("ray_tracing_mode")).Locked(Traces ? null : T("rtNoDxr"))
+            .Turn(M("off"),M("on"),n.Traced,on => { g.RayTracingMode = on ? "dxr" : "off"; SaveGraphics(g); },Traces && !ArcRt.OffByDefault(gpu));
+        var noDxr = ConfigReasons.Dxr(gpu,n.Caps);
+        if (noDxr != null) row.Warns(noDxr.Text(locale));
+        if (!Traces) row.Note(T("rtNoDxrWarning"));
+        else if (ArcRt.OffByDefault(gpu)) row.Note(T("arcRtOff"));
+        return row;
+    }
+    SettingRow OffLightLine(RowsNow n) {
+        if (n.Traced) return null;
+        var g = n.G; var words = GraphicsSettings.RtOffLights;
+        int uniform = Array.IndexOf(words,"uniform");
+        return KeyedLine(n,"rt_off_light","menu.rt_off_light").Turn(M("off"),M("on"),g.RtOffLight == "uniform",on => { g.RtOffLight = words[on ? uniform : 1 - uniform]; SaveGraphics(g); },true);
+    }
+
+    void GenerationRows(Dictionary<string,Func<RowsNow,SettingRow>> all) {
+        all["frame_rate"] = RateLine;
+        all["frame_rate_cap_frames"] = CapFramesLine;
+        all["frame_rate_vrr"] = n => KeyedLine(n,"frame_rate_vrr","menu.vrr_cap").Turn(M("off"),M("on"),n.G.FrameRateVrr,on => { n.G.FrameRateVrr = on; SaveGraphics(n.G); },false);
+        all["background_frame_cap"] = BackgroundLine;
+        all["frame_generation"] = GenerationLine;
+        all["frame_generator"] = GeneratorLine;
+        all["frame_generation_auto"] = AutoLine;
+        all["reflex"] = ReflexLine;
+        all["frame_warp"] = WarpLine;
+        all["frame_warp_reach"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_reach","menu.frame_warp_reach").Steps(GraphicsSettings.FrameWarpReaches.Select(FrameWarpReachText).ToArray(),
+            Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpReaches,n.G.FrameWarpReach)),i => { n.G.FrameWarpReach = GraphicsSettings.FrameWarpReaches[i]; SaveGraphics(n.G); },
+            Array.IndexOf(GraphicsSettings.FrameWarpReaches,GraphicsSettings.FrameWarpReachDefault));
+        all["frame_warp_edges"] = n => !WarpOn(n) ? null : KeyedLine(n,"frame_warp_edges","menu.frame_warp_edges").Segments(FrameWarpEdgeChoices(),
+            Math.Max(0,Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,n.G.FrameWarpEdges)),i => { n.G.FrameWarpEdges = GraphicsSettings.FrameWarpEdgeFills[i]; SaveGraphics(n.G); },
+            Array.IndexOf(GraphicsSettings.FrameWarpEdgeFills,"mirror"));
+        all["mfg_unlocker"] = UnlockerLine;
+        all["dlss_fg_rtx2030"] = RouteLine;
+        all["xefg_mfg"] = XefgLine;
+    }
+    SettingRow RateLine(RowsNow n) {
+        var g = n.G; var s = Setting("frame_rate");
+        bool displayed = CapFrames.Effective(g);
+        var rates = GraphicsSettings.MenuFrameRates.Where(r => r != null).OrderBy(r => Int32.Parse(r,CultureInfo.InvariantCulture)).ToArray();
+        var row = Line(n,"frame_rate",GameMenu.RateLabel(locale.Code,false,displayed),GameMenu.RateLabel(locale.Code,true,displayed),EffectOf("frame_rate_cap")).Locked(MenuLock(s))
+            .Steps(rates.Select(r => r == "0" ? M("off") : r).ToArray(),Array.IndexOf(rates,g.MenuFrameRate),i => { g.MenuFrameRate = rates[i]; SaveGraphics(g); },0).Else(M("menu.hint.default"));
+        return row.Note(CapFrames.Series(locale.Code,M("menu.cap_frames.series"),g.MenuFrameRate,g.FrameGeneration,displayed));
+    }
+    SettingRow CapFramesLine(RowsNow n) {
+        if (!CapFrames.Offered() || !n.Generates) return null;
+        var g = n.G;
+        return Line(n,"frame_rate_cap_frames",M(CapFrames.MenuKey),M(CapFrames.MenuKey + ".help"),EffectOf(CapFrames.Field))
+            .Locked(CapFrames.Lock(Environment.GetEnvironmentVariable(CapFrames.Env),M("menu.status.forced")))
+            .Segments(new[]{M(CapFrames.ChoiceKeys[0]),M(CapFrames.ChoiceKeys[1])},CapFrames.Effective(g) ? 0 : 1,i => {
+                CapFrames.Set(g,i == 0); SaveGraphics(g);
+                if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"The frame-rate limit counts the " + GraphicsSettings.CapFramesWords[i] + " frames, chosen by the player");
+            },0);
+    }
+    SettingRow BackgroundLine(RowsNow n) {
+        var g = n.G; var caps = GraphicsSettings.BackgroundCaps;
+        var labels = caps.Select(fps => fps == 0 ? M("off") : GameMenu.Format(M("menu.background_cap.fps"),fps.ToString(locale.Culture))).ToArray();
+        return KeyedLine(n,"background_frame_cap","menu.background_cap").Steps(labels,Math.Max(0,Array.IndexOf(caps,g.BackgroundCap)),i => { g.BackgroundCap = caps[i]; SaveGraphics(g); },0);
+    }
+
+    bool Generators(RowsNow n) { return n.Made.Dlss || n.Made.Fsr || n.Made.Available["xess"]; }
+    SettingRow GenerationLine(RowsNow n) {
+        var g = n.G; var f = n.Made; var s = Setting("frame_generation");
+        string generator = g.FrameGenerator, chosen = g.FrameGeneration;
+        string engineSays; f.EngineReason.TryGetValue("dlss",out engineSays);
+        var words = FrameGen.Choices;
+        var keys = words.Select(c => f.Locked(c,generator)).ToArray();
+        bool route = keys.Contains("xefgNoMfgModel") && RouteOffered(f);
+        var reasons = keys.Select(key => key == null ? null
+            : (key == "fgNoDlss" || key == "fgNotOffered" && !f.Dlss && generator == "dlss") && engineSays != null ? T(key) + " (" + engineSays + ")"
+            : key == "xefgNoMfgModel" && route ? T(key) + " " + T("xefgTryRoute") : T(key)).ToArray();
+        var labels = words.Select(c => c == "off" ? M("off") : c == "dynamic" ? T("fgDynamic") : "\u00D7" + FrameGen.Multiplier(c)).ToArray();
+        var kept = Enumerable.Range(0,words.Length).Where(i => reasons[i] == null || words[i] == chosen).ToArray();
+        var row = Line(n,"frame_generation",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generation")).Locked(MenuLock(s))
+            .Steps(kept.Select(i => labels[i]).ToArray(),Array.FindIndex(kept,i => words[i] == chosen),i => {
+                g.FrameGeneration = words[kept[i]]; SaveGraphics(g); MfgConfigWritten(g);
+            },0);
+        if (kept.Length < 2) row.Locked(reasons.FirstOrDefault(r => r != null));
+        var suspended = ConfigReasons.AutoSuspended(n.Caps,SettingsGpu);
+        foreach (var w in f.Warnings(chosen,generator).Where(w => suspended == null || !BaseWarnings.Contains(w[0])))
+            row.Warns(w[0] == "fgWarnCard" ? T("fgWarnCard",w[1] == "dyn" ? T("fgDynamic") : w[1],w[2]) : T(w[0]));
+        if (suspended != null) row.Note(suspended.Text(locale));
+        string native = FrameGen.NativeUpscaler(chosen,g.Upscaler,n.Dlss,n.Fsr);
+        if (native != null) row.Note(T(native));
+        if (f.RouteOn && f.RouteBound != null && FrameGen.Multiplier(chosen) >= 3 && f.Generator(chosen,generator) == "dlss" && f.Locked(chosen,generator) == null) row.Note(T("fgRouteStepDown"));
+        var hags = ConfigReasons.Hags(f,chosen,generator);
+        if (hags != null) row.Warns(hags.Text(locale));
+        foreach (var refused in Enumerable.Range(0,words.Length).Where(i => reasons[i] != null && !(f.NoDlssOnRtx && keys[i] == f.NoDlssKey) && !(hags != null && keys[i] == "fgNeedsHags")).GroupBy(i => reasons[i]))
+            row.Note(T("pair",String.Join(", ",refused.Select(i => labels[i])),refused.Key));
+        if (f.NoDlssOnRtx) {
+            row.Note(T(f.RouteOff ? "fgRouteOff" : "fgNoDlssStreamline"));
+            if (f.Fsr && !f.RunsFsr2(chosen,generator)) row.Fixes(T("fgUseFsr"),delegate {
+                g.FrameGeneration = "2x";
+                if (g.FrameGenerator == "dlss") g.FrameGenerator = null;
+                SaveGraphics(g); MfgConfigWritten(g);
+            });
+        }
+        if (f.ExperimentalOn(chosen,generator)) row.Flag = T("fgExperimental");
+        return Costs(n,row,"frame_generation");
+    }
+    SettingRow GeneratorLine(RowsNow n) {
+        if (!n.Generates) return null;
+        var g = n.G; var f = n.Made; var s = Setting("frame_generator");
+        string asked = g.FrameGenerator, chosen = g.FrameGeneration;
+        string dlssWhy = !f.Dlss ? T(f.MissingKey("dlss")) : f.DlssNeedsHags ? T("fgNeedsHags") : null;
+        if (AdapterSettings.Enabled && !n.Nvidia) dlssWhy = M("panel.nvidia_only");
+        else if (AdapterSettings.Enabled && f.RouteOff) dlssWhy = T("fgRouteOff");
+        else if (AdapterSettings.Enabled && f.RtxSeries < 40 && !f.RouteOn && !f.Dlss) dlssWhy = M("panel.fg_native");
+        var why = new Dictionary<string,string> { {"dlss",dlssWhy}, {"fsr",f.Fsr ? null : T(f.MissingKey("fsr"))},
+            {"xess",f.Available["xess"] ? null : T(f.NoXessKey) + (f.EngineReason.ContainsKey("xess") ? " (" + f.EngineReason["xess"] + ")" : "")} };
+        string running = asked ?? f.Generator(chosen,null);
+        var words = FrameGen.Asked.Where(w => why[w] == null || w == running).ToArray();
+        if (words.Length < 2 && asked == null) return null;
+        var row = Line(n,"frame_generator",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generator")).Locked(MenuLock(s))
+            .Segments(words.Select(w => GameMenu.Choice(w,locale.Code)).ToArray(),Array.IndexOf(words,running),i => { g.FrameGenerator = words[i]; SaveGraphics(g); });
+        string[] waits;
+        if (GraphicsSettings.NextStartValues.TryGetValue("frame_generator",out waits) && waits.Contains(running)) row.When = SettingRow.Next;
+        row.Set = asked != null;
+        row.Clear = delegate { g.FrameGenerator = null; SaveGraphics(g); };
+        var missing = ConfigReasons.FsrMissing(f,chosen,asked,demo || Engine.HasFsr(Engine.Folder));
+        if (asked != null) row.Warns(missing == null ? why[asked] : missing.Text(locale));
+        else if (missing != null) row.Note(missing.Text(locale));
+        foreach (var said in new[]{ConfigReasons.Unchecked(f,chosen,asked),ConfigReasons.XessNext(chosen,asked,n.Caps)}) if (said != null) row.Note(said.Text(locale));
+        foreach (string w in FrameGen.Asked.Where(w => !words.Contains(w) && (w == "dlss" ? f.RtxSeries > 0 : w != "fsr" || missing == null))) row.Note(T("pair",GameMenu.Choice(w,locale.Code),why[w]));
+        return row;
+    }
+    SettingRow AutoLine(RowsNow n) {
+        if (!Generators(n) || !n.Generates) return null;
+        var g = n.G; string variable = Environment.GetEnvironmentVariable(FgAuto.Env);
+        return Line(n,"frame_generation_auto",M(FgAuto.MenuKey),M(FgAuto.MenuKey + ".help"),EffectOf(FgAuto.Field)).Locked(FgAuto.Lock(variable,M("menu.status.forced")))
+            .Turn(M("off"),M("on"),FgAuto.Effective(g,variable),on => {
+                FgAuto.Set(g,on); SaveGraphics(g);
+                if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Frame generation's automatic mode turned " + (on ? "on" : "off") + " by the player");
+            },false);
+    }
+    SettingRow ReflexLine(RowsNow n) {
+        if (AdapterSettings.Enabled && SettingsGpu == null) return null;
+        var g = n.G; var s = Setting("reflex");
+        string maker = LatencyMaker();
+        var levels = new[]{M("off"),M("on"),GameMenu.Choice("boost",locale.Code)};
+        if (maker != null) {
+            var caps = LatencyCapabilities();
+            bool boost = LowLatency.HasBoost(maker);
+            var said = Line(n,"reflex",M(LowLatency.NameKey(maker)),M(LowLatency.HelpKey(maker)),EffectOf("reflex")).Locked(LatencyLock(maker)).Locked(MenuLock(s));
+            int at = LowLatency.Shown(maker,g.Reflex,g.AntiLag,g.VendorLatency,Environment.GetEnvironmentVariable);
+            if (boost) said.Segments(levels,at,i => { LowLatency.Choose(g,maker,i); SaveGraphics(g); },1);
+            else said.Turn(levels[0],levels[1],at > 0,on => { LowLatency.Choose(g,maker,on ? 1 : 0); SaveGraphics(g); },true);
+            string waits = LowLatency.WaitNote(maker,caps,g.VendorLatency,M);
+            if (waits != null) said.When = SettingRow.Next;
+            if (said.Lock != null) return said;
+            if (!boost) said.Note(M("menu.latency.no_boost"));
+            if (maker != LowLatency.Xell && XessGenerates(g)) said.Note(M("menu.xell.with_xess"));
+            return said.Note(playing ? waits : null).Note(LowLatency.Sample(maker,caps,AntiLagReporting,M));
+        }
+        string whyNot = ReflexWhyNot(n.Nvidia,n.Caps);
+        if (!n.Nvidia) return null;
+        bool shown = whyNot == null;
+        string held = shown && n.Generates && !XessGenerates(g) ? T("fgReflex") : null;
+        return Line(n,"reflex",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("reflex")).Locked(MenuLock(s)).Locked(whyNot)
+            .Segments(levels,ReflexShown(g.Reflex,shown),i => { g.Reflex = GraphicsSettings.Reflexes[i]; SaveGraphics(g); },1).Without(new[]{held,null,null}).Note(held)
+            .Note(shown && XessGenerates(g) ? M("menu.xell.with_xess") : null);
+    }
+    SettingRow AntiLagLine(RowsNow n) {
+        antiLagSeen = AntiLagSample(n.Caps);
+        if (LowLatency.OneRow || !AntiLagShown(n.Caps)) return null;
+        var g = n.G; string state = antiLagSeen;
+        bool locked = state == "bypassed" || state == "unavailable" || state == "failed";
+        var row = KeyedLine(n,AntiLagRow,"menu.antilag");
+        if (state != null) {
+            string word = M(state == "on" || state == "off" ? state : state == "unavailable" ? "unknown" : "menu.antilag." + state) + (state == "bypassed" ? " (COROQ_ANTILAG2=0)" : "");
+            row.Fact(M("menu.antilag.sample"),word);
+            if (locked) row.Locked(word);
+        }
+        if (Product.Enabled("COROQ_ANTILAG_WARNING") && !locked && g.AntiLag) row.Warns(T("antiLagAdvice"));
+        return row.Turn(M("off"),M("on"),g.AntiLag && !locked,on => { g.AntiLag = on; SaveGraphics(g); },true);
+    }
+    bool WarpOn(RowsNow n) { return n.G.FrameWarp && WarpHeld(n) == null; }
+    string WarpHeld(RowsNow n) { return FrameWarpWhyNot(n.Nvidia,n.Caps) ?? NvidiaFileWhyNot(NvidiaFiles.FrameWarp); }
+    SettingRow WarpLine(RowsNow n) {
+        if (AdapterSettings.Enabled && SettingsGpu == null || !n.Nvidia) return null;
+        var g = n.G;
+        string locked = FrameWarpWhyNot(n.Nvidia,n.Caps);
+        if (locked != null && AdapterSettings.Enabled && !AdapterSettings.Rtx(SettingsGpu,n.Caps)) return null;
+        string file = locked == null ? NvidiaFileWhyNot(NvidiaFiles.FrameWarp) : null;
+        var row = KeyedLine(n,"frame_warp","menu.frame_warp").Locked(locked).Locked(file)
+            .Turn(M("off"),M("on"),g.FrameWarp && locked == null && file == null,on => { g.FrameWarp = on; SaveGraphics(g); },false);
+        if (file != null) return row.Fixes(T("repair"),RepairEngine);
+        if (locked == null && NvidiaFiles.Enabled && g.FrameWarp && n.Caps != null && !CapabilitiesStale()) {
+            bool repair; var said = ConfigReasons.FrameWarp(n.Caps,out repair);
+            if (said != null && !(repair && NvidiaState(NvidiaFiles.FrameWarp) == NvidiaFiles.State.Verified)) { row.Warns(said.Text(locale)); if (repair) row.Fixes(T("repair"),RepairEngine); }
+        }
+        return Costs(n,row,"frame_warp");
+    }
+    SettingRow UnlockerLine(RowsNow n) {
+        var g = n.G; var f = n.Made; bool packaged = demo || MfgUnlocker.Packaged(Engine.Folder);
+        if (AdapterSettings.Enabled && (!n.Nvidia || f.RtxSeries != 40 || !f.Dlss || !packaged)) return null;
+        string variable = Environment.GetEnvironmentVariable(MfgUnlocker.Env), forced = MfgUnlocker.Lock(variable,M("menu.status.forced"));
+        bool on = MfgUnlocker.Effective(g,variable);
+        var said = MfgUnlocker.Status(f.MfgReport,SettingsGpu,on,packaged);
+        if (forced == null && (said != null && said[0] == "mfgRtx2030Route" || DlssFgRtx2030.Card(f.Tier,f.RtxSeries))) return null;
+        var row = Line(n,"mfg_unlocker",T("mfgOption"),T("mfgHint"),EffectOf("mfg_unlocker")).Locked(forced).Note(MfgStatusText(said));
+        var mark = MfgUnlocker.Shown(current,g);
+        if (mark != null) { row.Warns(T(MfgFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { MfgReactivate(current); RefreshSection(); }); }
+        return row.Turn(M("off"),M("on"),on,v => {
+            if (v) { MfgReactivate(current); RefreshSection(); return; }
+            MfgUnlocker.Set(g,false); SaveGraphics(g);
+            if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"MFG Unlocker turned off by the player for the next session");
+        },true);
+    }
+    SettingRow RouteLine(RowsNow n) {
+        var g = n.G; var f = n.Made;
+        if (!RouteOffered(f)) return null;
+        string forced = DlssFgRtx2030.Lock(Environment.GetEnvironmentVariable(DlssFgRtx2030.Env),M("menu.status.forced")), why = DlssFgRtx2030.FailedWhy(f.Route);
+        Action<bool> turn = v => {
+            DlssFgRtx2030.Set(g,v);
+            if (v && current != null && current.routeFallback != null) { current.routeFallback = null; Persist(); }
+            SaveGraphics(g);
+            if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"DLSS frame generation on an RTX 20 or 30 (unofficial) turned " + (v ? "on" : "off") + " by the player for the next session");
+        };
+        var row = Line(n,"dlss_fg_rtx2030",M(DlssFgRtx2030.MenuKey),M(DlssFgRtx2030.MenuKey + ".help"),EffectOf("dlss_fg_rtx2030")).Locked(forced).Turn(M("off"),M("on"),DlssFgRtx2030.On(g),turn,true);
+        var refused = ConfigReasons.RouteRefused(f.Route,SettingsGpu,ConfigReasons.EngineTakesFsr2(n.Caps));
+        if (refused != null) row.Note(refused.Text(locale)); else if (why != null) row.Note(T("dlssFg2030Failed",T(why)));
+        if (DlssFgRtx2030.ThirdParty(f.Route,demo ? null : Engine.Folder)) row.Warns(T("dlssFg2030ThirdParty"));
+        var mark = DlssFgRtx2030.Shown(current,g);
+        if (mark != null) { row.Warns(T(RouteFallbackKey(mark.cause))); if (forced == null) row.Fixes(T("mfgReactivate"),delegate { turn(true); }); }
+        return row;
+    }
+    SettingRow XefgLine(RowsNow n) {
+        var f = n.Made; string variable = Environment.GetEnvironmentVariable(XefgMfg.Env), forced = XefgMfg.Lock(variable,M("menu.status.forced"));
+        if (forced == null || f.Intel == true || AdapterSettings.Enabled && !f.Available["xess"]) return null;
+        var row = Line(n,"xefg_mfg",M(XefgMfg.MenuKey),M(XefgMfg.MenuKey + ".help"),EffectOf(XefgMfg.Field)).Locked(forced).Turn(M("off"),M("on"),XefgMfg.Effective(variable),v => { });
+        var said = XefgMfg.Status(f.XefgReport);
+        return said == null ? row : row.Note(T(said[0],said[1] != null ? T(said[1]) : said[2] ?? ""));
+    }
+
+    void DetailRows(Dictionary<string,Func<RowsNow,SettingRow>> all) {
+        all["texture_detail"] = n => {
+            var g = n.G; var s = Setting("texture_detail");
+            var order = Enumerable.Range(0,GraphicsSettings.TextureDetails.Length).Reverse().ToArray();
+            var row = Line(n,s.Key,GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("texture_detail")).Locked(MenuLock(s))
+                .Steps(order.Select(i => GameMenu.Choice(s.Choices[i],locale.Code)).ToArray(),Array.FindIndex(order,i => GraphicsSettings.TextureDetails[i] == g.TextureDetail),
+                    i => { g.TextureDetail = GraphicsSettings.TextureDetails[order[i]]; SaveGraphics(g); },order.Length - 1);
+            var rebar = ConfigReasons.Rebar(hardware,"textureDetail");
+            return rebar == null ? row : row.Note(rebar.Text(locale));
+        };
+        all["anisotropic_filtering"] = n => {
+            var g = n.G; string forced = AnisotropyForced(Environment.GetEnvironmentVariable(AnisotropyVariable));
+            return KeyedLine(n,"anisotropic_filtering","menu.anisotropy").Locked(forced == null ? null : ForcedBy(AnisotropyVariable))
+                .Segments(AnisotropyChoices(),Math.Max(0,Array.IndexOf(GraphicsSettings.Anisotropies,forced ?? g.Anisotropy)),i => { g.Anisotropy = GraphicsSettings.Anisotropies[i]; SaveGraphics(g); },0);
+        };
+        all["rain_fix"] = n => KeyedLine(n,"rain_fix","menu.rain_fix").Turn(M("off"),M("on"),n.G.RainFix,on => { n.G.RainFix = on; SaveGraphics(n.G); },GraphicsSettings.Defaults().RainFix);
+        all["first_person"] = n => KeyedLine(n,"first_person","menu.first_person").Turn(M("off"),M("on"),n.G.FirstPerson,on => { n.G.FirstPerson = on; SaveGraphics(n.G); },false);
+        all["first_person_fov"] = n => !n.G.FirstPerson ? null : FieldLine(n,"first_person_fov","menu.first_person_fov",GraphicsSettings.FirstPersonFovs,n.G.FirstPersonFov,d => n.G.FirstPersonFov = d);
+        all["fov_on_foot"] = n => FieldLine(n,"fov_on_foot","menu.fov_on_foot",GraphicsSettings.CameraFovs,n.G.FovOnFoot,d => n.G.FovOnFoot = d);
+        all["fov_vehicle"] = n => FieldLine(n,"fov_vehicle","menu.fov_vehicle",GraphicsSettings.CameraFovs,n.G.FovVehicle,d => n.G.FovVehicle = d);
+        foreach (string key in new[]{"motion_blur_limit","motion_blur_scale"}) {
+            var s = Setting(key);
+            all[key] = n => n.G.TitleChoice("motion_blur",Setting("motion_blur").Choices) == "off" ? null : CatalogueLine(n,s);
+        }
+    }
+    SettingRow FieldLine(RowsNow n,string id,string key,int[] fields,int now,Action<int> put) {
+        return KeyedLine(n,id,key).Steps(fields.Select(Degrees).ToArray(),Math.Max(0,Array.IndexOf(fields,now)),i => { put(fields[i]); SaveGraphics(n.G); },0);
+    }
+
+    void MemoryRows(Dictionary<string,Func<RowsNow,SettingRow>> all) {
+        all["texture_budget"] = n => {
+            var g = n.G; var words = GraphicsSettings.TextureBudgets; string forced = Environment.GetEnvironmentVariable(TextureBudgetVariable);
+            return Line(n,"texture_budget",M("panel.texture_budget"),M("panel.help.texture_budget"),EffectOf("texture_budget")).Locked(LockOf(TextureBudgetVariable))
+                .Segments(words.Select(w => M("texture_budget." + w)).ToArray(),Math.Max(0,Array.IndexOf(words,Given(TextureBudgetVariable) ? forced.Trim().ToLowerInvariant() : g.TextureBudget)),
+                    i => { g.TextureBudget = words[i]; SaveGraphics(g); },0);
+        };
+        all["alias_share"] = n => {
+            var g = n.G; var words = GraphicsSettings.AliasShares; int at = Math.Max(0,Array.IndexOf(words,g.AliasShare));
+            var row = Line(n,"alias_share",M("panel.alias_share"),M("panel.help.alias_share"),EffectOf("alias_share")).Locked(LockOf("COROQ_ALIAS_SHARE"))
+                .Segments(Enumerable.Range(0,3).Select(i => M("panel.alias_shares." + i)).ToArray(),at,i => { g.AliasShare = words[i]; SaveGraphics(g); },0);
+            return AliasShareWarned(hardware == null ? null : hardware.Preferred,words[at]) ? row.Warns(T("aliasShareWarn",M("panel.alias_shares.1"),M("panel.alias_shares.0"))) : row;
+        };
+        all["vram_limit_mb"] = LimitLine;
+        all["prefs.streamBudget"] = n => {
+            int[] steps = Tuning.StreamBudgetsFor(prefs.console).OrderBy(v => v).ToArray();
+            var row = Line(n,"prefs.streamBudget",T("streamBudget"),T("streamBudgetHint"),SettingRow.Next);
+            row.Held = false;
+            row.Turns(steps.Select(v => v == 0 ? T("budgetGame") : BudgetText(v)).ToArray(),Array.IndexOf(steps,prefs.streamBudget),i => { prefs.PickStream(steps[i]); Persist(); RefreshSection(); },Array.IndexOf(steps,0));
+            var rebar = ConfigReasons.Rebar(hardware,"streamBudget");
+            return rebar == null ? row : row.Note(rebar.Text(locale));
+        };
+        all["prefs.cardBudget"] = n => {
+            var row = Line(n,"prefs.cardBudget",T("cardBudget"),T("cardBudgetHint"),SettingRow.Next); row.Held = false;
+            return BudgetSteps(row,T("budgetSystem"),prefs.cardBudget,mib => { prefs.cardBudget = mib; Persist(); RefreshSection(); });
+        };
+    }
+    SettingRow BudgetSteps(SettingRow row,string auto,int value,Action<int> save) {
+        int capacity = VideoBudget.Capacity(SettingsGpu);
+        var steps = (VideoBudget.Wide ? VideoBudget.Steps(capacity) : Preferences.CardBudgets).Union(value > 0 ? new[]{value} : new int[0]).OrderBy(v => v).ToArray();
+        row.Turns(steps.Select(v => v == 0 ? auto : BudgetText(v)).ToArray(),Array.IndexOf(steps,value),i => save(steps[i]),Array.IndexOf(steps,0));
+        if (VideoBudget.Wide && capacity >= VideoBudget.Minimum && row.Free) row.Own = () => ExactMib(row.Label,capacity,value,save);
+        return row;
+    }
+    SettingRow LimitLine(RowsNow n) {
+        var g = n.G; bool global = prefs.cardBudget > 0;
+        var row = Line(n,"vram_limit_mb",M("panel.limit"),M("panel.limit_help"),EffectOf("vram_limit_mb")).Locked(global ? M("panel.global_budget") : null);
+        BudgetSteps(row,M("menu.prompts.auto"),AdapterSettings.Limit(global ? prefs.cardBudget : 0,g.VramLimit),mib => { g.VramLimit = mib; SaveGraphics(g); });
+        var fit = n.Fit; var card = fit == null ? null : FitCard(g);
+        if (card == null) return row;
+        row.Fact(T("vramFit"),T("vramFitValue",FitRange(fit),FitGb(fit.Budget / 1024.0)),true);
+        for (int i = 0; i < fit.Parts.Count; i++) row.Fact(FitPart(fit.Parts[i],card),T("gigabytes",FitGb(fit.Costs[i] / 1024.0)));
+        foreach (string said in FitWords(fit)) if (fit.Verdict == "over" || fit.Tight || fit.HeavyPreset) row.Warns(said); else row.Note(said);
+        row.Note(LastRunWords(fit));
+        var trims = fit.Verdict == "over" && n.Edit ? VramFit.Reduce(card,VramFit.Choice.Of(g,SettingsGpu)) : new List<string>();
+        return trims.Count == 0 ? row : row.Fixes(T("vramFitReduce"),delegate { ReduceToFit(g,trims); });
+    }
+}
+}

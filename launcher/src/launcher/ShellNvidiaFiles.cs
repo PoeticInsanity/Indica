@@ -9,7 +9,6 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    const string FrameWarpRepairShot = "details-settings-warp-repair";
     NvidiaFiles.State NvidiaState(string name) {
         if (demo && !NvidiaFiles.Imposed.ContainsKey(name)) return NvidiaFiles.Enabled ? NvidiaFiles.State.Verified : NvidiaFiles.State.Unknown;
         return NvidiaFiles.Known(NvidiaFiles.Folder(Engine.Folder),name);
@@ -17,23 +16,6 @@ internal sealed partial class Shell {
     string NvidiaFileWhyNot(string name) {
         string key = NvidiaFiles.SentenceKey(NvidiaState(name));
         return key == null ? null : T(key,name);
-    }
-    UIElement RepairNote(string reason) {
-        if (String.IsNullOrWhiteSpace(reason)) return null;
-        var note = new StackPanel();
-        note.Children.Add(LockNote(reason));
-        var repair = LinkBtn(T("repair"),RepairEngine);
-        repair.Margin = new Thickness(0,4,0,0);
-        note.Children.Add(repair);
-        return note;
-    }
-    UIElement FrameWarpNote(string locked,bool file,GraphicsSettings g,Dictionary<string,object> caps) {
-        if (locked != null) return file ? RepairNote(locked) : LockNote(locked);
-        if (!NvidiaFiles.Enabled || !g.FrameWarp || caps == null || CapabilitiesStale()) return null;
-        bool repair;
-        var said = ConfigReasons.FrameWarp(caps,out repair);
-        if (said == null || (repair && NvidiaState(NvidiaFiles.FrameWarp) == NvidiaFiles.State.Verified)) return null;
-        return repair ? RepairNote(said.Text(locale)) : LockNote(said.Text(locale));
     }
     static List<string> NvidiaFilesInUse(GraphicsSettings g) {
         var names = new List<string> { NvidiaFiles.Dlss };

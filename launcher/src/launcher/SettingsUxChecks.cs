@@ -27,9 +27,6 @@ internal sealed partial class Shell {
                     need(shell.lastPageFailure == null && panel.Children.Count > 0,code + ": " + name + " built" + (shell.lastPageFailure == null ? "" : ": " + shell.lastPageFailure.Message));
                     return panel;
                 };
-                Func<DependencyObject,string,Button> fold = (panel,count) => Logical(panel).OfType<Button>()
-                    .SingleOrDefault(b => NameOf(b).StartsWith(shell.M("menu.advanced") + ", " + count,StringComparison.Ordinal));
-
                 var sections = shell.Sections();
                 need(!sections.Contains("mods") && !sections.Contains("privacy") && sections[0] == "general" && sections[sections.Count - 1] == "about",
                     code + ": the tabs " + String.Join(",",sections));
@@ -38,14 +35,7 @@ internal sealed partial class Shell {
                 shell.RenderPage(false);
                 var words = LogicalTexts(shell.sectionHost).ToList();
                 need(words.Contains(shell.T("consoleNewGames")) && !words.Contains(shell.T("streamBudget")) && !words.Contains(shell.T("cardBudget")),
-                    code + ": General's budgets in sight, not behind Advanced");
-                var line = fold(shell.sectionHost,"2");
-                need(line != null,code + ": General's Advanced line, its two rows");
-                click(line);
-                words = LogicalTexts(shell.sectionHost).ToList();
-                need(shell.settingsOpen.Contains(MemoryFold) && words.Contains(shell.T("streamBudget")) && words.Contains(shell.T("cardBudget")),code + ": Advanced opened, its budgets");
-                click(fold(shell.sectionHost,"2"));
-                need(!shell.settingsOpen.Contains(MemoryFold) && !LogicalTexts(shell.sectionHost).Contains(shell.T("streamBudget")),code + ": Advanced closed again");
+                    code + ": General without the memory's settings, which belong to a game");
 
                 if (sections.Contains("diagnostics")) {
                     var diagnostics = built("diagnostics");
@@ -53,11 +43,14 @@ internal sealed partial class Shell {
                     need(!lines.Contains(shell.T("reportIssue")) && lines.Contains(shell.T("reportUnavailable"))
                         && Logical(diagnostics).OfType<Button>().Count(b => NameOf(b) == shell.T("exportDiagnostics")) == 1
                         && lines.Count(t => t == shell.T("exportDiagnostics")) <= 2,code + ": one row for the report, kept on this PC");
-                    need(!lines.Contains(shell.T("cardDiagnostics")) && !lines.Contains(shell.T("mipTiming")) && fold(diagnostics,"2") != null,code + ": the traces behind Advanced");
+                    var traces = Logical(diagnostics).OfType<ToggleButton>().Single(b => NameOf(b) == shell.M("menu.advanced"));
+                    var hidden = Logical(diagnostics).OfType<StackPanel>().Single(s => s.Tag as string == FoldTag);
+                    need(traces.IsChecked == false && hidden.Visibility == Visibility.Collapsed && new[]{"cardDiagnostics","mipTiming"}.All(key => LogicalTexts(hidden).Contains(shell.T(key))),
+                        code + ": the traces behind Advanced");
                 }
 
                 shell.SettingsPage();
-                foreach (string key in new[]{ "streamBudget", "mipTiming" }) {
+                foreach (string key in new[]{ "consoleNewGames", "mipTiming" }) {
                     if (key == "mipTiming" && !sections.Contains("diagnostics")) continue;
                     shell.settingsSearch.Text = shell.T(key);
                     need(shell.SearchFound().Contains(shell.T(key)),code + ": the search finds " + key + " (" + String.Join(" | ",shell.SearchFound()) + ")");

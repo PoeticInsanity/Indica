@@ -1,0 +1,201 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    internal static Shell SettingsWindow(string home,string code) {
+        var p = new Preferences { onboarded = true, language = code };
+        var shell = new Shell(home,p,true);
+        shell.hardware = Hardware.Sample();
+        shell.demoGraphics = GraphicsSettings.Defaults();
+        shell.current = p.library[0]; shell.page = "details"; shell.detailsTab = "settings";
+        return shell;
+    }
+    internal void CardIs(string name,int vendor,long gib,Dictionary<string,object> caps,GraphicsSettings g) {
+        hardware = Hardware.Sample();
+        hardware.gpus[0].name = name; hardware.gpus[0].vendor = vendor; hardware.gpus[0].vram = gib << 30;
+        demoCapabilities = caps; demoGraphics = g;
+    }
+    internal SettingRow RowNow(string id) { return MakeRow(id,RowsFor(current)); }
+    internal string RowRefuses(string id,string label) {
+        var row = RowNow(id);
+        if (row == null || row.Labels.Contains(label)) return null;
+        string between = T("pair","\n","\n").Trim('\n');
+        foreach (string note in row.Notes) {
+            int at = note.IndexOf(between,StringComparison.Ordinal);
+            if (at > 0 && note.Substring(0,at).Split(new[]{", "},StringSplitOptions.None).Contains(label)) return note.Substring(at + between.Length);
+        }
+        return "";
+    }
+    static MenuPart PlaceOf(string id) { return MenuMap.HomeOf(id == AntiLagRow ? "reflex" : id); }
+    ShownRow RowDrawn(string id) {
+        var part = PlaceOf(id);
+        page = "details"; detailsTab = "settings"; settingsQuery = ""; settingPage = part.Page.Id; settingPicked = null;
+        foreach (var fold in MenuMap.Path(part).Where(p => p.Fold)) settingFolds.Add(fold.Id);
+        lastPageFailure = null;
+        RenderPage(false);
+        if (lastPageFailure != null) throw new InvalidOperationException("the settings page, for " + id + ": " + lastPageFailure.GetType().Name + ": " + lastPageFailure.Message);
+        ShownRow row;
+        return pane.Rows.TryGetValue(id,out row) ? row : null;
+    }
+    List<string> RowSaid(string id) {
+        if (RowDrawn(id) == null) return new List<string>();
+        settingPicked = id; ShowHelp();
+        return LogicalTexts(pane.Help).ToList();
+    }
+    void RowChoose(string id,int at) {
+        var row = RowDrawn(id);
+        if (row == null) throw new InvalidOperationException("no row " + id);
+        ChooseDrawn(row,at);
+    }
+    void ChooseDrawn(ShownRow row,int at) {
+        var now = row.Now;
+        bool blank = now.At < 0 && now.Kind != RowKind.Switch;
+        int i = blank ? at + 1 : at;
+        var step = row.Control as StepControl;
+        if (step != null) { step.Choose(i); return; }
+        var box = row.Control as ComboBox;
+        if (box != null) { box.SelectedIndex = i; return; }
+        var slider = LogicalAll<Slider>(row.Control).FirstOrDefault();
+        if (slider != null) { slider.Value = i; return; }
+        var options = LogicalAll<RadioButton>(row.Control).ToList();
+        if (options.Count > 0) { if (options[i].IsEnabled) options[i].IsChecked = true; return; }
+        var turn = LogicalAll<CheckBox>(row.Control).Single();
+        if (!turn.IsEnabled || turn.IsChecked == (at == 1)) return;
+        turn.IsChecked = at == 1; turn.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+    }
+    void RowPick(string id,string label) {
+        var row = RowDrawn(id);
+        if (row == null) throw new InvalidOperationException("no row " + id);
+        int at = Array.IndexOf(row.Now.Labels,label);
+        if (at < 0) throw new InvalidOperationException(id + " has no choice " + label + " (" + String.Join(" | ",row.Now.Labels) + ")");
+        ChooseDrawn(row,at);
+    }
+    bool RowWaits(string id) {
+        var row = RowDrawn(id);
+        return row != null && row.Now.Waits && LogicalTexts(row.View.Host).Contains(M("menu.status.next"));
+    }
+    List<string> RowsShown(string id) {
+        page = "details"; detailsTab = "settings"; settingsQuery = ""; settingPage = id;
+        foreach (var part in MenuMap.PageOf(id).Parts.Where(p => p.Fold)) settingFolds.Add(part.Id);
+        lastPageFailure = null;
+        RenderPage(false);
+        if (lastPageFailure != null) throw new InvalidOperationException("the page " + id + ": " + lastPageFailure.GetType().Name + ": " + lastPageFailure.Message);
+        return pane.Parts.SelectMany(p => p.Models).Select(m => m.Id).ToList();
+    }
+    List<string> SearchFor(string query) {
+        if (!SettingsShown || pane == null) RowsShown(MenuMap.Quick);
+        settingsSearch.Text = query;
+        return pane.Found.Keys.ToList();
+    }
+
+    internal static void NextBadgeChecks(string root,string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("nextBadge: " + what); };
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            shell.RowChoose("ray_tracing_mode",0);
+            need(!shell.RowWaits("ray_tracing_mode") && !LogicalTexts(shell.pane.Bar).Contains(shell.M("menu.when.launch")) && shell.RowSaid("ray_tracing_mode").Contains(shell.M("menu.when.launch")),code + ": changed with no game, no mark: the help alone says when");
+            shell.RowChoose("ray_tracing_mode",1);
+            shell.playing = true; shell.playGame = shell.current;
+            shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+            need(!shell.RowWaits("ray_tracing_mode") && !shell.RowWaits("frame_rate"),code + ": the game started, no mark");
+            shell.RowChoose("ray_tracing_mode",0);
+            need(shell.RowWaits("ray_tracing_mode") && !shell.RowWaits("texture_budget") && !shell.RowWaits("frame_rate"),code + ": changed during the game, its row alone is marked");
+            shell.RowChoose("ray_tracing_mode",1);
+            need(!shell.RowWaits("ray_tracing_mode"),code + ": back to what the game started with, no mark");
+            shell.RowChoose("ray_tracing_mode",0);
+            shell.playing = false; shell.playGame = null; shell.launchedNext = null;
+            need(!shell.RowWaits("ray_tracing_mode"),code + ": the game ended, no mark");
+        }
+        Console.WriteLine("nextBadge: a mark only on what waits for the next start, for a change made during the game, until it ends or comes back, in " + Locale.Codes.Length + " languages");
+    }
+
+    internal static void NarrowRowsChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        var problems = new List<string>();
+        int rows = 0;
+        foreach (string code in new[]{"en","fr","de","ru"})
+            foreach (var size in new[]{ new Size(853,900), new Size(960,620), new Size(1100,900), new Size(1280,900), WideSize }) {
+                var shell = SettingsWindow(home,code);
+                shell.view = size; shell.Draw();
+                foreach (var part in MenuMap.Pages.SelectMany(p => p.Parts).Where(p => p.Fold)) shell.settingFolds.Add(part.Id);
+                foreach (var page in MenuMap.Pages) {
+                    string where = code + " " + size.Width + " " + page.Id;
+                    shell.settingPage = page.Id; shell.lastPageFailure = null;
+                    shell.RenderPage(false);
+                    for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
+                    if (shell.lastPageFailure != null) { problems.Add(where + ": " + shell.lastPageFailure.Message); continue; }
+                    var pane = shell.pane;
+                    double left = pane.List.TransformToAncestor(shell.root).Transform(new Point()).X, right = left + pane.List.ActualWidth;
+                    foreach (var row in pane.Rows.Values) {
+                        var host = row.View.Host;
+                        if (host.ActualWidth <= 0) { problems.Add(where + ": " + row.Id + " has no width"); continue; }
+                        rows++;
+                        var at = host.TransformToAncestor(shell.root).TransformBounds(new Rect(host.RenderSize));
+                        if (at.Left < left - 0.5 || at.Right > right + 0.5) problems.Add(where + ": " + row.Id + " out of the list");
+                        if (row.Control == null || row.Control.ActualWidth <= 0) continue;
+                        var control = row.Control.TransformToAncestor(shell.root).TransformBounds(new Rect(row.Control.RenderSize));
+                        if (control.Left < at.Left - 0.5 || control.Right > at.Right + 0.5 || control.Top < at.Top - 0.5 || control.Bottom > at.Bottom + 0.5) problems.Add(where + ": the control of " + row.Id + " out of its row");
+                        var label = row.View.Label.TransformToAncestor(shell.root).TransformBounds(new Rect(row.View.Label.RenderSize));
+                        if (label.Right > control.Left + 0.5 && label.Bottom > control.Top + 0.5 && label.Top < control.Bottom - 0.5) problems.Add(where + ": the name of " + row.Id + " under its control");
+                    }
+                }
+            }
+        if (rows == 0) problems.Add("no row measured");
+        if (problems.Count > 0) throw new InvalidOperationException("narrowRows: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(12)));
+        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, 5 window widths, 4 languages");
+    }
+
+    internal static void SettingsLayoutChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsLayout: " + what); };
+        foreach (string code in Locale.Codes) {
+            var shell = SettingsWindow(home,code);
+            shell.RenderPage(false);
+            need(shell.lastPageFailure == null,code + ": the page is built (" + (shell.lastPageFailure == null ? "" : shell.lastPageFailure.Message) + ")");
+            var pages = LogicalAll<RadioButton>(shell.pane.Pages).ToList();
+            need(pages.Select(NameOf).SequenceEqual(MenuMap.Pages.Select(p => shell.M(p.Label))),code + ": F10's pages in its order (" + String.Join(" | ",pages.Select(NameOf)) + ")");
+            need(pages.Count(p => p.IsChecked == true) == 1 && pages[0].IsChecked == true,code + ": Quick settings first");
+            need(LogicalTexts(shell.pane.Help).FirstOrDefault() == shell.pane.Rows[MenuMap.Preset].Now.Label && shell.pane.Rows[MenuMap.Preset].View.Selected,code + ": the help starts on the first row (" + LogicalTexts(shell.pane.Help).FirstOrDefault() + ")");
+            for (int i = 0; i < MenuMap.Pages.Count; i++) {
+                var page = MenuMap.Pages[i];
+                shell.settingFolds.Clear();
+                pages = LogicalAll<RadioButton>(shell.pane.Pages).ToList();
+                pages[i].IsChecked = true;
+                need(shell.settingPage == page.Id && shell.pane.Parts.Select(p => p.Part.Id).SequenceEqual(page.Parts.Select(p => p.Id)),code + " " + page.Id + ": its groups");
+                foreach (var shown in shell.pane.Parts.Where(p => p.Head != null)) {
+                    need(!shown.Open && shown.Rows.Children.Count == 0,code + " " + shown.Part.Id + ": closed at first");
+                    need(NameOf(shown.Head).StartsWith(shell.M(shown.Part.Label),StringComparison.Ordinal),code + " " + shown.Part.Id + ": its name (" + NameOf(shown.Head) + ")");
+                }
+                foreach (var shown in shell.pane.Parts.Where(p => p.Head != null && p.Frame.Visibility == Visibility.Visible).ToList()) {
+                    shown.Head.IsChecked = true; shown.Head.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    need(shell.settingFolds.Contains(shown.Part.Id) && shown.Rows.Children.Count == shown.Models.Count,code + " " + shown.Part.Id + ": it opens on its rows");
+                }
+                foreach (var shown in shell.pane.Parts) foreach (var row in shown.Models) {
+                    need(row.Label.Length > 0 && !row.Label.StartsWith("menu.",StringComparison.Ordinal) && !row.Label.StartsWith("panel.",StringComparison.Ordinal),code + " " + row.Id + ": its name (" + row.Label + ")");
+                    need(row.Labels.All(l => l != null && !l.StartsWith("menu.",StringComparison.Ordinal) && !l.StartsWith("choice.",StringComparison.Ordinal)),code + " " + row.Id + ": its values (" + String.Join(" | ",row.Labels) + ")");
+                    need(row.Kind != RowKind.Switch && Array.IndexOf(row.Labels,shell.M("off")) > 0 == false || row.Kind == RowKind.Switch,code + " " + row.Id + ": Off comes first (" + String.Join(" | ",row.Labels) + ")");
+                }
+            }
+            foreach (var shown in shell.pane.Parts.Where(p => p.Head != null && p.Open).Take(1)) {
+                shown.Head.IsChecked = false; shown.Head.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                need(!shell.settingFolds.Contains(shown.Part.Id),code + ": a fold closes");
+            }
+        }
+        Console.WriteLine("settingsLayout: F10's " + MenuMap.Pages.Count + " pages in its order, their groups and folds closed at first, the help on the first row, every name and value said, Off first, in " + Locale.Codes.Length + " languages");
+    }
+}
+}

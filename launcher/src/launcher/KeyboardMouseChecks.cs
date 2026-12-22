@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
 using System.Linq;
-using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
@@ -30,55 +29,50 @@ internal sealed partial class Shell {
         foreach (string key in new[]{"menu.kbm","menu.kbm.active","menu.kbm.pad","menu.kbm.help","search.menu.kbm"})
             need(texts.ContainsKey(key) && !String.IsNullOrWhiteSpace(texts[key]),key);
 
-        var p = new Preferences { onboarded = true, language = code };
-        var shell = new Shell(home,p,true);
-        shell.hardware = Hardware.Sample();
-        shell.current = p.library[0];
-        shell.page = "details";
-        shell.detailsTab = "settings";
-        shell.gamePage = 5;
-        shell.advancedOpen.Clear();
-        shell.demoGraphics = GraphicsSettings.Defaults();
+        const string id = "pad.ignore_kbm", variable = "COROQ_KBM_IGNORE";
         const string file = "[overlay]\ncycle_key = \"F3\"\n[pad]\nA = \"B\"\nB = \"A\"\nmenu_open = \"guide\"\n[mouse]\nenabled = false\n";
+        string active = texts["menu.kbm.active"], pad = texts["menu.kbm.pad"];
+        var shell = SettingsWindow(home,code);
         shell.demoMouse = file;
-        Func<RadioButton[]> build = () => {
-            shell.RenderPage(false);
-            need(shell.lastPageFailure == null && shell.locale.Code == code,"controls page");
-            var parts = Logical(shell.sectionHost).ToList();
-            var track = parts.OfType<Border>().SingleOrDefault(b => NameOf(b) == texts["menu.kbm"]);
-            need(track != null,"missing row");
-            var options = Logical(track).OfType<RadioButton>().ToArray();
-            need(options.Select(o => o.Content as string).SequenceEqual(new[]{texts["menu.kbm.active"],texts["menu.kbm.pad"]}),"choice order");
-            need(options.Count(o => o.IsChecked == true) == 1,"selection");
-            return options;
+        Func<SettingRow> build = () => {
+            var row = shell.RowDrawn(id);
+            need(row != null && shell.locale.Code == code && row.Now.Label == texts["menu.kbm"],"missing row");
+            need(row.Now.Labels.SequenceEqual(new[]{active,pad}),"choice order (" + String.Join(" | ",row.Now.Labels) + ")");
+            var step = row.Control as StepControl;
+            need(step != null && step.Labels[step.At] == row.Now.Value && NameOf(step) == row.Now.Label + ", " + row.Now.Value && step.IsEnabled == row.Now.Free,"selection");
+            return row.Now;
         };
-        var row = build();
-        need(row[0].IsChecked == true && row[1].IsEnabled,"active by default");
-        need(SearchMatches("controller",shell.SearchTexts(texts["menu.kbm"],null,null)),"search");
-        row[1].IsChecked = true;
+        var now = build();
+        need(now.Value == active && now.Free,"active by default");
+        need(shell.RowSaid(id).Contains(texts["menu.kbm.help"]),"its help");
+        need(shell.SearchFor("controller").Contains(id),"search");
+        shell.RowPick(id,pad);
         string saved = shell.demoMouse;
         need(GameMenu.SectionField(saved,"pad","ignore_kbm") == "true","missing [pad] ignore_kbm");
         need(GameMenu.SectionField(saved,"mouse","enabled") == "false" && GameMenu.SectionField(saved,"overlay","cycle_key") == "F3","mouse and panel key");
         need(GameMenu.ReadPadMenuOpen(saved) == 1 && GameMenu.ReadPad(saved).SequenceEqual(GameMenu.ReadPad(file)),"pad settings");
         shell.demoMouse = GameMenu.WithLayout(GameMenu.WithPad(saved,GameMenu.ReadPad(file)),1);
-        row = build();
-        need(row[1].IsChecked == true,"choice after remapping");
-        row[0].IsChecked = true;
-        need(GameMenu.SectionField(shell.demoMouse,"pad","ignore_kbm") == "false","active written");
+        need(build().Value == pad,"choice after remapping");
+        shell.RowPick(id,active);
+        need(GameMenu.SectionField(shell.demoMouse,"pad","ignore_kbm") == "false" && build().Value == active,"active written");
 
         shell.demoMouse = saved;
-        need(build()[1].IsChecked == true,"live reload");
-        const string variable = "COROQ_KBM_IGNORE";
+        shell.RefreshSection();
+        need(shell.pane.Rows[id].Now.Value == pad && ((StepControl)shell.pane.Rows[id].Control).At == 1,"live reload");
         Environment.SetEnvironmentVariable(variable,"0");
-        row = build();
-        need(row[0].IsChecked == true && !row[1].IsEnabled && shell.demoMouse == saved,"forced active");
+        now = build();
+        need(now.Value == active && !now.Free && now.Lock == shell.ForcedBy(variable) && shell.RowSaid(id).Contains(now.Lock),"forced active, the variable named");
+        shell.RowPick(id,pad);
+        need(shell.demoMouse == saved && build().Value == active,"forced active: nothing written");
         shell.demoMouse = file;
         Environment.SetEnvironmentVariable(variable,"1");
-        row = build();
-        need(row[1].IsChecked == true && !row[0].IsEnabled && shell.demoMouse == file,"forced ignore");
+        now = build();
+        need(now.Value == pad && !now.Free && now.Lock == shell.ForcedBy(variable),"forced ignore");
+        shell.RowPick(id,active);
+        need(shell.demoMouse == file && build().Value == pad,"forced ignore: nothing written");
         Environment.SetEnvironmentVariable(variable,"invalid");
-        row = build();
-        need(row[0].IsChecked == true && row[1].IsEnabled,"invalid override");
+        now = build();
+        need(now.Value == active && now.Free,"invalid override");
         Environment.SetEnvironmentVariable(variable,null);
     }
 }

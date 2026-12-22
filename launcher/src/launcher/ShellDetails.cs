@@ -238,11 +238,9 @@ internal sealed partial class Shell {
         },delegate { fgLowClosed.Add(key); RenderPage(false); });
     }
     readonly HashSet<string> heavyClosed = new HashSet<string>();
-    static readonly string[] HeavyShots = { "details-heavy", "details-heavy-optimize" };
-    static readonly string[] PcDefaultsShots = { "details-optimize-8g", "details-optimize-rx9000" };
-    static readonly string[] SmallCardShots = { "details-optimize-small", "details-settings-small" };
+    static readonly string[] HeavyShots = { "details-heavy" };
     FrameworkElement HeavyStrip(GameEntry g) {
-        var t = TunedFor(g);
+        var t = Tuned;
         if (t == null) return null;
         var settings = GraphicsFor(g);
         var primary = Monitors().FirstOrDefault(m => m.Primary);
@@ -258,7 +256,7 @@ internal sealed partial class Shell {
         if (heavyClosed.Contains(closedKey)) return null;
         var output = OutputOf(settings);
         string detail = why == "slow" ? T("heavySlow",lastFps.Value.ToString("0",locale.Culture)) : T("heavyNative",output[0] + " × " + output[1]);
-        return Warning(detail,Held(g) ? null : T("optOpen"),delegate { if (current == g) ShowOptimize(t); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
+        return Warning(detail,T("gameSettings"),delegate { if (current == g) OpenTab(g,"settings"); },delegate { heavyClosed.Add(closedKey); RenderPage(false); });
     }
     Button ExportButton() {
         return Btn(T("exportDiagnostics"),delegate { ShowReport(null); },"Button","\uE9D9");

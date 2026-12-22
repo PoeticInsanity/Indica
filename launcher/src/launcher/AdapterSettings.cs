@@ -76,30 +76,5 @@ internal sealed partial class Shell {
     }
 
     string BudgetText(int mib) { return AdapterSettings.Size(mib,M); }
-
-    void VideoLimitRow(Panel panel,GraphicsSettings g,bool edit) {
-        bool precise = AdapterSettings.Enabled || VideoBudget.Wide;
-        string name = M(precise ? "panel.limit" : "panel.vram_limit");
-        bool forced = precise && prefs.cardBudget > 0;
-        int value = AdapterSettings.Limit(forced ? prefs.cardBudget : 0,g.VramLimit);
-        string hint = M(precise ? "panel.limit_help" : "panel.help.vram_limit");
-        if (precise) {
-            var card = EngineCapabilities().Get("card") as Dictionary<string,object>;
-            if (playing && card.Get("limit_mib") is int && (int)card.Get("limit_mib") > 0 && (int)card.Get("limit_mib") != value)
-                hint += " " + M("panel.limit") + " · " + BudgetText((int)card.Get("limit_mib")) + ".";
-            if (card.Get("budget_mib") is int && (int)card.Get("budget_mib") > 0)
-                hint += " " + M("panel.budget_last") + " " + BudgetText((int)card.Get("budget_mib")) + ".";
-            if (forced) hint = M(VideoBudget.Wide ? "panel.global_budget" : "panel.budget_forced") + " " + hint;
-        }
-        if (VideoBudget.Wide) {
-            VideoBudgetRow(panel,name,When("vram_limit_mb"),hint,value,edit && !forced,
-                mib => { g.VramLimit = mib; SaveGraphics(g); });
-            return;
-        }
-        var values = Array.ConvertAll(GameMenu.Limits,v => v == 0 ? M("menu.hint.default")
-            : precise ? BudgetText(v) : (v / 1024.0).ToString("0.0",locale.Culture));
-        Opt(panel,name,When("vram_limit_mb"),hint,Choices(name,values,Math.Max(0,Array.IndexOf(GameMenu.Limits,value)),
-            i => { g.VramLimit = GameMenu.Limits[i]; SaveGraphics(g); },edit && !forced));
-    }
 }
 }

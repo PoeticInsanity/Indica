@@ -232,38 +232,38 @@ internal sealed partial class Shell {
         shell.hardware.gpus[0].name = gpu; shell.hardware.gpus[0].vendor = vendor; shell.hardware.gpus[0].vram = gib << 30;
         shell.demoCapabilities = caps;
         shell.demoGraphics = g;
-        shell.current = shell.prefs.library[0]; shell.page = "details"; shell.detailsTab = "settings"; shell.gamePage = 1;
-        shell.advancedOpen.Clear(); shell.unavailableOpen.Clear();
-        shell.lastPageFailure = null;
-        shell.RenderPage(false);
-        if (shell.lastPageFailure != null) throw new InvalidOperationException(suite + ": " + gpu + ": the page failed (" + shell.lastPageFailure.Message + ")");
+        shell.current = shell.prefs.library[0];
+        try { shell.RowsShown("graphics"); }
+        catch (InvalidOperationException e) { throw new InvalidOperationException(suite + ": " + gpu + ": " + e.Message,e); }
     }
     static RadioButton FgChoice(Shell shell,string label) {
         return Logical(shell.stage).OfType<RadioButton>().FirstOrDefault(r => (r.Content as string ?? "").StartsWith(label + " ",StringComparison.Ordinal));
     }
-    static bool PageSays(Shell shell,string words) {
-        return Logical(shell.stage).OfType<FrameworkElement>().Any(e => {
-            var t = e as TextBlock;
-            return (t != null && (t.Text ?? "").Contains(words)) || (e.ToolTip as string ?? "").Contains(words);
-        });
+    static IEnumerable<string> PageTexts(Shell shell) {
+        return shell.pane.Parts.SelectMany(p => p.Models).SelectMany(r => new[]{r.Label,r.Help,r.Lock,r.Warn,r.Other,r.FixLabel}.Concat(r.Notes).Concat(r.Labels)
+            .Concat(r.Off ?? new string[0]).Concat(r.Facts.SelectMany(f => f))).Where(t => t != null);
     }
+    static bool PageSays(Shell shell,string words) { return PageTexts(shell).Any(t => t.Contains(words)); }
 
     internal static void RouteMost42WindowChecks(string home) {
         UiContext();
         Motion.Still = true;
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("routeMost42: " + what); };
         foreach (string code in new[]{"fr","en","ru"}) {
-            var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+            var shell = SettingsWindow(home,code);
             var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x";
             BuildUpscaling(shell,"routeMost42","NVIDIA GeForce RTX 3070",0x10de,8,Fg42Checks.RouteNotAsked("4x"),g);
-            foreach (string label in new[]{"×2","×3","×4"}) {
-                var r = FgChoice(shell,label);
-                need(r != null && r.IsEnabled && (r.Content as string) == label + " (" + shell.T("fgExperimental") + ")",code + ": " + label + " offered, experimental");
-            }
-            var six = FgChoice(shell,"×6");
-            need(six != null && !six.IsEnabled && (six.ToolTip as string) == shell.T("fgNotOffered"),code + ": ×6 not offered (" + (six == null ? "none" : six.ToolTip as string) + ")");
             need(!PageSays(shell,shell.T("fgNeedsRtx50")),code + ": no RTX 50's reason on the route");
-            need(Logical(shell.stage).OfType<RadioButton>().Any(r => (r.Content as string ?? "").EndsWith(" · DLSS",StringComparison.Ordinal)),code + ": Automatique takes DLSS");
+            var generator = shell.RowNow("frame_generator");
+            need(generator != null && generator.Value == GameMenu.Choice("dlss",code) && !generator.Set,code + ": DLSS taken without being asked for (" + (generator == null ? "no row" : generator.Value) + ")");
+            foreach (string label in new[]{"×2","×3","×4"}) {
+                shell.RowPick("frame_generation",label);
+                var row = shell.RowNow("frame_generation");
+                need(row.Free && row.Value == label && shell.RowSaid("frame_generation").Contains(shell.T("fgExperimental")),code + ": " + label + " offered, experimental");
+            }
+            var said = shell.RowSaid("frame_generation");
+            need(!shell.RowNow("frame_generation").Labels.Contains("×6") && said.Count(t => t.Contains("×6") && t.EndsWith(shell.T("fgNotOffered"),StringComparison.Ordinal)) == 1,
+                code + ": ×6 not offered (" + String.Join(" | ",said) + ")");
         }
         Console.WriteLine("routeMost42 (window): after a game through Streamline with most 4x, ×2 to ×4 offered and experimental, ×6 not offered, no RTX 50's reason");
     }
@@ -275,21 +275,21 @@ internal sealed partial class Shell {
         string unlockerBefore = Environment.GetEnvironmentVariable(MfgUnlocker.Env), adapterBefore = Environment.GetEnvironmentVariable("COROQ_OVERLAY_ADAPTER");
         try {
             foreach (string code in new[]{"fr","en","ru"}) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
-                string option = shell.T("mfgOption"), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
-                Func<bool> row = () => Logical(shell.stage).OfType<CheckBox>().Any(c => NameOf(c) == option);
+                var shell = SettingsWindow(home,code);
+                string option = WithoutAside(shell.T("mfgOption")), line = shell.T("mfgRtx2030Route",shell.M(DlssFgRtx2030.MenuKey));
+                Func<bool> said = () => { var texts = shell.RowSaid(MfgUnlocker.Field); return texts.Contains(option) && texts.Count(t => t == line) == 1; };
                 Func<GraphicsSettings> settings = () => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; return g; };
                 Environment.SetEnvironmentVariable(MfgUnlocker.Env,null);
                 Environment.SetEnvironmentVariable("COROQ_OVERLAY_ADAPTER",null);
                 BuildUpscaling(shell,"mfgRoute42","NVIDIA GeForce RTX 3070",0x10de,8,null,settings());
-                need(!row() && !PageSays(shell,line),code + ": no unlock row on an RTX 30 by default");
+                need(shell.RowNow(MfgUnlocker.Field) == null && !PageSays(shell,line),code + ": no unlock row on an RTX 30 by default");
                 Environment.SetEnvironmentVariable(MfgUnlocker.Env,"1");
                 Environment.SetEnvironmentVariable("COROQ_OVERLAY_ADAPTER","0");
                 BuildUpscaling(shell,"mfgRoute42","NVIDIA GeForce RTX 3070",0x10de,8,null,settings());
-                need(row() && PageSays(shell,line),code + ": the variable's row, its line before any game (" + line + ")");
+                need(said(),code + ": the variable's row, its line before any game (" + line + ")");
                 var g2 = settings(); DlssFgRtx2030.Set(g2,true);
                 BuildUpscaling(shell,"mfgRoute42","NVIDIA GeForce RTX 3070",0x10de,8,Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30","on",null)),g2);
-                need(row() && PageSays(shell,line),code + ": its line after a game that took the route");
+                need(said(),code + ": its line after a game that took the route");
             }
         } finally {
             Environment.SetEnvironmentVariable(MfgUnlocker.Env,unlockerBefore);
@@ -306,24 +306,27 @@ internal sealed partial class Shell {
         try {
             Environment.SetEnvironmentVariable(XefgMfg.Env,null);
             foreach (string code in new[]{"fr","en","ru"}) {
-                var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+                var shell = SettingsWindow(home,code);
                 string model = shell.T("xefgNoMfgModel"), route = shell.T("xefgTryRoute"), both = model + " " + route;
                 Func<string,GraphicsSettings> settings = generator => { var g = GraphicsSettings.Defaults(); g.Upscaler = "dlss"; g.FrameGeneration = "2x"; g.FrameGenerator = generator; return g; };
-                Func<string,string,bool> refusedWith = (label,text) => { var r = FgChoice(shell,label); return r != null && !r.IsEnabled && (r.ToolTip as string) == text; };
-                Func<string> said = () => { var r = FgChoice(shell,"×3"); return r == null ? "no ×3" : (r.ToolTip as string ?? "none"); };
+                Func<string,bool> refusedWith = text => {
+                    var row = shell.RowNow("frame_generation");
+                    return row.Value == "×2" && !row.Labels.Contains("×3") && !row.Labels.Contains("×4") && shell.RowSaid("frame_generation").Contains(shell.T("pair","×3, ×4",text));
+                };
+                Func<string> said = () => String.Join(" | ",shell.RowSaid("frame_generation"));
                 BuildUpscaling(shell,"xessNoMfg42","NVIDIA GeForce RTX 3070",0x10de,12,null,settings("xess"));
-                need(refusedWith("×3",both) && refusedWith("×4",both),code + ": RTX 3070, Intel's model and DLSS's route (" + said() + ")");
-                need(Logical(shell.stage).OfType<TextBlock>().Count(t => (t.Text ?? "").Contains(both)) == 1,code + ": RTX 3070, once in the row's line");
+                need(refusedWith(both),code + ": RTX 3070, Intel's model and DLSS's route (" + said() + ")");
+                need(PageTexts(shell).Count(t => t.Contains(both)) == 1,code + ": RTX 3070, once in the row's help");
                 foreach (var other in new Dictionary<string,int> { {"NVIDIA GeForce RTX 4070",0x10de}, {"AMD Radeon RX 7900 XTX",0x1002} }) {
                     BuildUpscaling(shell,"xessNoMfg42",other.Key,other.Value,12,null,settings("xess"));
-                    need(refusedWith("×3",model) && refusedWith("×4",model) && !PageSays(shell,route),code + ": " + other.Key + ", Intel's model alone (" + said() + ")");
-                    need(Logical(shell.stage).OfType<TextBlock>().Count(t => (t.Text ?? "").Contains(model)) == 1,code + ": " + other.Key + ", once in the row's line");
+                    need(refusedWith(model) && !PageSays(shell,route),code + ": " + other.Key + ", Intel's model alone (" + said() + ")");
+                    need(PageTexts(shell).Count(t => t.Contains(model)) == 1,code + ": " + other.Key + ", once in the row's help");
                 }
                 BuildUpscaling(shell,"xessNoMfg42","Intel Arc B580",0x8086,12,null,settings("xess"));
                 need(!PageSays(shell,model) && !PageSays(shell,route),code + ": Intel's card, neither");
                 foreach (string generator in new[]{null,"dlss","fsr"}) {
                     BuildUpscaling(shell,"xessNoMfg42","NVIDIA GeForce RTX 3070",0x10de,12,null,settings(generator));
-                    need(!PageSays(shell,model) && !PageSays(shell,route),code + ": " + (generator ?? "Automatique") + " chosen, neither");
+                    need(!PageSays(shell,model) && !PageSays(shell,route),code + ": " + (generator ?? "no generator") + " asked for, neither");
                 }
             }
         } finally { Environment.SetEnvironmentVariable(XefgMfg.Env,variableBefore); }
@@ -387,36 +390,34 @@ internal sealed partial class Shell {
         entry.mfgFallback = null;
 
         foreach (string code in new[]{"fr","en","ru"}) {
-            var shell = new Shell(home,new Preferences { onboarded = true, language = code },true);
+            var shell = SettingsWindow(home,code);
             var game = shell.prefs.library[0];
             string caption = shell.M(DlssFgRtx2030.MenuKey), before = shell.T("dlssFg2030FallbackBefore"), entering = shell.T("dlssFg2030FallbackEntering"),
                 reactivate = shell.T("mfgReactivate"), foreign = shell.T("dlssFg2030ThirdParty");
             Func<GraphicsSettings> cut = () => { var x = GraphicsSettings.Defaults(); x.Upscaler = "dlss"; x.FrameGeneration = "2x"; DlssFgRtx2030.Set(x,false); return x; };
-            Func<List<string>> rowTexts = () => shell.dlssFgRow == null ? new List<string>() : Logical(shell.dlssFgRow).OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
-            Func<Button> again = () => shell.dlssFgRow == null ? null : Logical(shell.dlssFgRow).OfType<Button>().FirstOrDefault(b => NameOf(b) == reactivate);
-            Func<CheckBox> toggle = () => shell.dlssFgRow == null ? null : Logical(shell.dlssFgRow).OfType<CheckBox>().FirstOrDefault(c => NameOf(c) == caption);
+            Func<List<string>> said = () => shell.RowSaid(DlssFgRtx2030.Field);
+            Func<Button> again = () => LogicalAll<Button>(shell.pane.Help).FirstOrDefault(b => NameOf(b) == reactivate);
+            Func<bool,bool> stands = turned => { var row = shell.RowNow(DlssFgRtx2030.Field); return row.Free && row.Label == WithoutAside(caption) && row.Value == shell.M(turned ? "on" : "off"); };
             game.routeFallback = new MfgFallback { at = "2026-12-14T10:00:00Z", code = 3, cause = "before_world" };
             BuildUpscaling(shell,"routeGuard42",rtx30,0x10de,8,null,cut());
-            need(rowTexts().Contains(before) && again() != null && again().IsEnabled && toggle() != null && toggle().IsChecked == false,
-                code + ": the guard's line and Re-enable (" + String.Join(" | ",rowTexts()) + ")");
+            need(said().Contains(before) && again() != null && again().IsEnabled && stands(false),code + ": the guard's line and Re-enable (" + String.Join(" | ",said()) + ")");
             again().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             need(DlssFgRtx2030.On(shell.demoGraphics) && shell.demoGraphics.Field(DlssFgRtx2030.Field) == null && game.routeFallback == null,code + ": Re-enable: on, the mark gone");
-            need(!rowTexts().Contains(before) && again() == null && toggle() != null && toggle().IsChecked == true,code + ": on again, the line gone");
+            need(!said().Contains(before) && again() == null && stands(true),code + ": on again, the line gone");
             game.routeFallback = new MfgFallback { at = "2026-12-14T10:00:00Z", code = 3, cause = "entering_world" };
             BuildUpscaling(shell,"routeGuard42",rtx30,0x10de,8,null,cut());
-            need(rowTexts().Contains(entering) && !rowTexts().Contains(before),code + ": the line as it entered the world");
-            var sw = toggle();
-            sw.IsChecked = true; sw.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-            need(DlssFgRtx2030.On(shell.demoGraphics) && game.routeFallback == null && !rowTexts().Contains(entering),code + ": the switch on: the mark gone");
+            need(said().Contains(entering) && !said().Contains(before),code + ": the line as it entered the world");
+            shell.RowChoose(DlssFgRtx2030.Field,1);
+            need(DlssFgRtx2030.On(shell.demoGraphics) && game.routeFallback == null && !said().Contains(entering),code + ": the switch on: the mark gone");
             BuildUpscaling(shell,"routeGuard42",rtx30,0x10de,8,null,cut());
-            need(!rowTexts().Contains(before) && !rowTexts().Contains(entering) && again() == null && toggle().IsChecked == false,code + ": off by the player: no guard's line");
+            need(!said().Contains(before) && !said().Contains(entering) && again() == null && stands(false),code + ": off by the player: no guard's line");
             var thirdParty = Files.Json.Deserialize<Dictionary<string,object>>(Demo.RouteCapabilities("rtx30","off",null));
             ((Dictionary<string,object>)thirdParty[DlssFgRtx2030.Field])["reason_id"] = "third_party_ngx";
             var on = GraphicsSettings.Defaults(); on.Upscaler = "dlss"; on.FrameGeneration = "2x";
             BuildUpscaling(shell,"routeGuard42",rtx30,0x10de,8,thirdParty,on);
-            need(rowTexts().Contains(foreign) && !rowTexts().Contains(before) && toggle().IsChecked == true && game.routeFallback == null,code + ": the third-party file's line, nothing cut");
+            need(said().Contains(foreign) && !said().Contains(before) && stands(true) && game.routeFallback == null,code + ": the third-party file's line, nothing cut");
             BuildUpscaling(shell,"routeGuard42",rtx30,0x10de,8,null,on);
-            need(!rowTexts().Contains(foreign),code + ": no such line otherwise");
+            need(!said().Contains(foreign),code + ": no such line otherwise");
             game.routeFallback = new MfgFallback { at = "2026-12-14T10:00:00Z", code = 3, cause = "before_world" };
             shell.demoGraphics = cut();
             var stopped = new Crash { Game = game, Code = 1, RouteFallback = "before_world" };
