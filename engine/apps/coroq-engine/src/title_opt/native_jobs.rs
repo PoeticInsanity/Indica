@@ -1,6 +1,7 @@
 mod visibility;
 
 use std::arch::x86_64::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::check_title_code;
 
@@ -312,6 +313,10 @@ struct Node {
     next: *mut Node,
 }
 
+const USER_SPACE: std::ops::Range<usize> = 0x1_0000..0x8000_0000_0000;
+
+static NOT_NODES: AtomicU64 = AtomicU64::new(0);
+
 const _: () = {
     assert!(std::mem::offset_of!(Buckets, capacity) == 0x08);
     assert!(std::mem::offset_of!(Buckets, count) == 0x10);
@@ -358,10 +363,35 @@ unsafe extern "win64" fn recycle(owner: *mut u8) -> *mut Buckets {
 }
 
 #[inline(always)]
+fn could_be_a_node(node: *mut Node) -> bool {
+    let at = node.addr();
+    at.is_multiple_of(align_of::<Node>()) && !at.is_power_of_two() && USER_SPACE.contains(&at)
+}
+
+#[cold]
+#[inline(never)]
+fn pass_over(node: *mut Node) {
+    let times = NOT_NODES.fetch_add(1, Ordering::Relaxed) + 1;
+    if times.is_power_of_two() {
+        tracing::warn!(
+            value = format_args!("{:#x}", node.addr()),
+            times,
+            "title_opt: a chain of the title's world table goes to an address no entry can have: the chain ends before it; \
+             the title follows it and ends the run at title+{:#x}",
+            RECYCLE_BUCKETS.rva + 0x4c
+        );
+    }
+}
+
+#[inline(always)]
 unsafe fn release_chain(slot: *mut *mut Node, head: &mut *mut Node, left: &mut u32) {
     unsafe {
         let mut node = slot.read();
         while !node.is_null() {
+            if !could_be_a_node(node) {
+                pass_over(node);
+                break;
+            }
             let next = (*node).next;
             (*node).free_next = *head;
             *head = node;
@@ -1090,6 +1120,46 @@ mod tests {
             let want = recycle_summary(&mut want, recycle_reference);
             let got = recycle_summary(&mut got, |o| unsafe { recycle(o) });
             assert_eq!(got, want, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn a_chain_that_goes_to_an_impossible_address_ends_there_and_the_others_are_recycled() {
+        if !avx2() {
+            return;
+        }
+        for stray in [0x8000usize, 1 << 25, 1 << 28, 1 << 35, 0x1234_5679, 0xFFFF_8000_0000_0000] {
+            for (capacity, at) in [(64, 3), (64, 40), (37, 36)] {
+                let mut state = recycle_state(7);
+                let nodes = (0..capacity * 2).map(|_| Node { free_next: std::ptr::null_mut(), _payload: [0; 24], next: std::ptr::null_mut() });
+                state.nodes = nodes.collect();
+                let base = state.nodes.as_mut_ptr();
+                state.slots = (0..capacity).map(|i| unsafe { base.add(i) }).collect();
+                for i in 0..capacity {
+                    unsafe { (*base.add(i)).next = base.add(capacity + i) };
+                }
+                let after_first = std::ptr::without_provenance_mut(stray);
+                state.slots[at] = after_first;
+                unsafe { (*base.add(at / 2)).next = after_first };
+                state.table.slots = state.slots.as_mut_ptr();
+                state.table.capacity = capacity as u32;
+                state.table.count = 2 * capacity as u32;
+                state.table.free = std::ptr::null_mut();
+                let told = NOT_NODES.load(Ordering::Relaxed);
+                unsafe { recycle(state.owner.as_mut_ptr().cast()) };
+                assert!(NOT_NODES.load(Ordering::Relaxed) >= told + 2);
+                assert!(state.slots.iter().all(|slot| slot.is_null()));
+                assert_eq!(state.table.count, 0);
+                let mut recycled = std::collections::BTreeSet::new();
+                let mut next = state.table.free;
+                while !next.is_null() {
+                    assert!(recycled.insert(node(next, &state.nodes)));
+                    next = unsafe { (*next).free_next };
+                }
+                let lost = [at, capacity + at, capacity + at / 2];
+                let kept = (0..2 * capacity).filter(|i| !lost.contains(i));
+                assert!(recycled.into_iter().eq(kept), "{stray:#x} in slot {at} of {capacity}");
+            }
         }
     }
 
