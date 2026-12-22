@@ -138,6 +138,7 @@ internal sealed partial class Shell {
                     for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
                     if (shell.lastPageFailure != null) { problems.Add(where + ": " + shell.lastPageFailure.Message); continue; }
                     var pane = shell.pane;
+                    foreach (var words in Below<TextBlock>(pane.Help).Where(t => System.Windows.Controls.Primitives.LayoutInformation.GetLayoutClip(t) != null)) problems.Add(where + ": the help cuts \u00ab " + words.Text + " \u00bb");
                     double left = pane.List.TransformToAncestor(shell.root).Transform(new Point()).X, right = left + pane.List.ActualWidth;
                     foreach (var row in pane.Rows.Values) {
                         var host = row.View.Host;
@@ -152,10 +153,23 @@ internal sealed partial class Shell {
                         if (label.Right > control.Left + 0.5 && label.Bottom > control.Top + 0.5 && label.Top < control.Bottom - 0.5) problems.Add(where + ": the name of " + row.Id + " under its control");
                     }
                 }
+                shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText());
+                shell.RowChoose("ray_tracing_mode",0); shell.RowChoose("texture_detail",1);
+                shell.settingPage = "graphics"; shell.RenderPage(false);
+                for (int pass = 0; pass < 2; pass++) { shell.root.Measure(size); shell.root.Arrange(new Rect(size)); shell.root.UpdateLayout(); }
+                var said = LogicalAll<TextBlock>(shell.pane.Bar).FirstOrDefault(t => t.Text == shell.PresetLine(shell.current));
+                if (said == null) { problems.Add(code + " " + size.Width + ": two changes, the bar does not say them"); continue; }
+                double given = said.ActualWidth;
+                foreach (var button in LogicalAll<Button>(shell.pane.Bar)) {
+                    var at = button.TransformToAncestor(shell.pane.Bar).TransformBounds(new Rect(button.RenderSize));
+                    if (at.Left < 17 || at.Right > shell.pane.Bar.ActualWidth - 17) problems.Add(code + " " + size.Width + ": " + NameOf(button) + " out of the bar");
+                }
+                said.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                if (said.DesiredSize.Width > given + 0.5) problems.Add(code + " " + size.Width + ": the bar cuts \u00ab " + said.Text + " \u00bb");
             }
         if (rows == 0) problems.Add("no row measured");
         if (problems.Count > 0) throw new InvalidOperationException("narrowRows: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(12)));
-        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, 5 window widths, 4 languages");
+        Console.WriteLine("narrowRows: " + rows + " rows whole inside the list, their names beside their controls, every page with its folds open, the first help and the bar of the changes whole, 5 window widths, 4 languages");
     }
 
     internal static void SettingsLayoutChecks(string home) {

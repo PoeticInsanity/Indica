@@ -95,12 +95,13 @@ internal sealed partial class Shell {
     FrameworkElement HelpFacts(List<string[]> facts) {
         var table = new Grid { Margin = new Thickness(0,12,0,2) };
         table.ColumnDefinitions.Add(new ColumnDefinition());
-        table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 150 });
+        table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         for (int i = 0; i < facts.Count; i++) {
             bool now = facts[i][2] != null;
             table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var name = Words(facts[i][0],13,18,P(now ? "Ink" : "Muted"),now ? 600 : 400,true); name.Margin = new Thickness(0,3,14,3);
             var value = Words(facts[i][1],13,18,P(now ? "Ink" : "Muted"),now ? 600 : 400,true); value.Margin = new Thickness(0,3,0,3); value.TextAlignment = TextAlignment.Right;
+            value.MaxWidth = pane.Narrow ? 260 : 150;
             if (facts[i][1].Any(Char.IsDigit)) { value.FontFamily = Mono; value.FontSize = 12.5; }
             Grid.SetRow(name,i); Grid.SetRow(value,i); Grid.SetColumn(value,1);
             table.Children.Add(name); table.Children.Add(value);

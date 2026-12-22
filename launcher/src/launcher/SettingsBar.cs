@@ -46,13 +46,18 @@ internal sealed partial class Shell {
         if (pane.Bar.Visibility != Visibility.Visible) return;
         string launch = M("menu.when.launch"), says = changed ? ChangedWords(state) : launch, line = waits.Length == 0 ? null : changed ? T("pair",launch,waits) : waits;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(Words(says,14,19,P("Ink"),600));
+        var first = Words(says,14,19,P("Ink"),600);
+        words.Children.Add(first);
         if (line != null) words.Children.Add(Words(line,12.5,17,P("Muted")));
         var acts = Beside(changed ? RowButton(M("preset.revert"),delegate { RevertPreset(game); },"Ghost","undo-2") : null,
             waits.Length > 0 ? RowButton(M("menu.restart"),delegate { RestartGame(game); },"Button","refresh-cw") : null);
-        acts.Margin = new Thickness(16,0,0,0);
+        var whole = new Size(Double.PositiveInfinity,Double.PositiveInfinity);
+        first.Measure(whole); acts.Measure(whole);
+        double room = Math.Min(view.Width - RailWidth,SettingsWidest) - SettingsSide() - (pane.Narrow ? 0 : SettingsHelpWidth) - 63;
+        bool under = first.DesiredSize.Width + 16 + acts.DesiredSize.Width > room;
+        acts.Margin = under ? new Thickness(0,9,0,0) : new Thickness(16,0,0,0);
         var row = new DockPanel();
-        DockPanel.SetDock(acts,Dock.Right); row.Children.Add(acts); row.Children.Add(words);
+        DockPanel.SetDock(acts,under ? Dock.Bottom : Dock.Right); row.Children.Add(acts); row.Children.Add(words);
         pane.Bar.Child = new Border { Background = P("Pane"), BorderBrush = P("PaneEdge"), BorderThickness = new Thickness(1), CornerRadius = Theme.Round("pane"), Padding = new Thickness(16,9,9,9),
             Margin = new Thickness(18,6,18,14), Child = row };
         AutomationProperties.SetName(pane.Bar,line == null ? says : says + ", " + line);
