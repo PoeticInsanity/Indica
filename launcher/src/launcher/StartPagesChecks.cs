@@ -60,6 +60,16 @@ internal sealed partial class Shell {
         need(says(shell.T("shadersStopped")) && says(shell.T("warmupFailed")),"the shaders of the first start do not say they stopped, or why");
         shell.Close();
     }
+    internal static void SizeChecks(string root) {
+        UiContext();
+        foreach (string code in Locale.Codes) {
+            string home = Directory.CreateDirectory(Path.Combine(root,"sizes " + code)).FullName;
+            var shell = new Shell(home,new Preferences { onboarded = true, language = code, data = Path.Combine(home,"data"), cache = Path.Combine(home,"cache") },false);
+            var said = new[]{ 1L,1L << 10,1L << 20,1L << 30 }.Select(n => shell.Size(n)).ToList();
+            if (said.Distinct().Count() != 4 || said.Any(s => !s.StartsWith("1 ") || String.IsNullOrWhiteSpace(s.Substring(2))))
+                throw new InvalidOperationException("language: the sizes in " + code + ": " + String.Join("|",said));
+        }
+    }
     internal static void CopyDeleteChecks(string root,string home) {
         UiContext();
         bool still = Motion.Still, runs = false;

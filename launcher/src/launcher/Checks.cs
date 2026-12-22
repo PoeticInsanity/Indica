@@ -4207,7 +4207,8 @@ internal static class Checks {
                             && ArgumentsIn(pair.Value).SequenceEqual(ArgumentsIn(menu[pair.Key]))));
                     }
                 }
-                Check(new Locale("fr-CA").Code == "fr"); Check(new Locale("pt-PT").Code == "pt-BR"); break;
+                Check(new Locale("fr-CA").Code == "fr"); Check(new Locale("pt-PT").Code == "pt-BR");
+                Shell.SizeChecks(root); break;
             case "settings":
                 p.Write(home); var file = Path.Combine(home,"settings");
                 var json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(file));
