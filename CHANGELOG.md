@@ -86,6 +86,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
   coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).
+- **Upscaling and frame generation:** With DLSS 5 in use, Restart in F10 brought the game back without it: the run
+  before was taken for one that had ended badly.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
   a full card. The last one known stands in for it, or the size of the card.
 - **Game (controls):** The camera stayed without the mouse until the game restarted after an overlay that opened and closed

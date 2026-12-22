@@ -471,6 +471,10 @@ fn suspend() {
     );
 }
 
+fn told_to_the_next_run(code: u32) -> u32 {
+    if code == RESTART_CODE { 0 } else { code }
+}
+
 fn finish() -> ! {
     STEP.store(3, Ordering::Relaxed);
     crate::modules::storage::xgamesave::at_orderly_exit();
@@ -501,7 +505,7 @@ fn finish() -> ! {
             ms = began.elapsed().as_millis() as u64,
             "quit: the card is idle and the caches written; the process ends (ExitProcess)"
         );
-        coroq_gpu::presentation::upscale::nr::clean_exit(code);
+        coroq_gpu::presentation::upscale::nr::clean_exit(told_to_the_next_run(code));
         coroq_base::logging::shutdown();
         coroq_base::logging::flush();
         unsafe { ExitProcess(code) }
@@ -724,6 +728,11 @@ fn start_profile_checkpoints() {
 #[cfg(test)]
 mod overdue_tests {
     use super::*;
+
+    #[test]
+    fn a_restart_asked_by_the_player_is_no_bad_end_for_the_next_run() {
+        assert_eq!([0, RESTART_CODE, 1, 3010].map(told_to_the_next_run), [0, 0, 1, 3010]);
+    }
 
     #[test]
     fn the_last_wait_for_a_save_ends_before_the_watcher_acts() {
