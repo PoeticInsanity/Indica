@@ -11,6 +11,7 @@ cbuffer Constants : register(b0)
     uint2 hit_size;
 };
 
+static const uint WATER_KEPT = 32u;
 static const float ROUGH_DISTANCE = 64.0;
 static const float FARTHEST = 1000.0;
 static const float SKY_DISTANCE = 65504.0;
@@ -37,6 +38,7 @@ void main(uint3 id : SV_DispatchThreadID)
 Texture2D<float4> normals_in : register(t0);
 Texture2D<float> hit_in : register(t1);
 Texture2D<float> depth_in : register(t2);
+Texture2D<uint4> water_in : register(t3);
 RWTexture2D<float> hit_out : register(u0);
 
 float linear_depth(float d)
@@ -175,6 +177,11 @@ void main(uint3 id : SV_DispatchThreadID)
 {
     if (id.x >= size.x || id.y >= size.y)
         return;
+    if ((flags & WATER_KEPT) != 0u && water_in.Load(int3(id.xy, 0)).z != 0u)
+    {
+        hit_out[id.xy] = 0.0;
+        return;
+    }
     float4 g = normals_in.Load(int3(id.xy, 0));
     uint mode = (flags >> 3u) & 3u;
     if (mode == FILTER_LEGACY)

@@ -267,9 +267,7 @@ impl State {
                     self.note_hair_tables(p);
                 }
                 hair.bind(|| self.bind(list, p, true))
-                    && (!p.dispatch.named.is(Named::REFLECTION_HITS)
-                        || !self.reflection_hits(list, p)
-                        || self.bind(list, p, true))
+                    && (!self.kept_for_reconstruction(list, p) || self.bind(list, p, true))
             }
             _ => false,
         };

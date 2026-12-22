@@ -22,7 +22,9 @@ pub(crate) const ENTRY_BYTES: u64 = 32;
 
 const SOURCE: &str = include_str!("hit.hlsl");
 const CONSTANT_WORDS: u32 = 8;
-const VIEWS: u32 = 4;
+const READS: u32 = 4;
+const VIEWS: u32 = READS + 1;
+const WATER_KEPT: u32 = 32;
 const SETS: u32 = 64;
 const GROUP: u32 = 8;
 const RING: usize = 4;
@@ -91,6 +93,7 @@ pub(crate) fn asked() -> bool {
 }
 
 struct Pass {
+    device: ID3D12Device,
     views: ID3D12DescriptorHeap,
     cpu: usize,
     gpu: u64,
@@ -124,8 +127,10 @@ fn pass() -> Option<&'static Pass> {
 }
 
 fn make() -> Result<Pass, String> {
-    let host = crate::host::host().ok_or("no host device")?;
-    let device = &host.device;
+    make_on(&crate::host::host().ok_or("no host device")?.device)
+}
+
+fn make_on(device: &ID3D12Device) -> Result<Pass, String> {
     let root = root_signature(device)?;
     let snapshot = pipeline(device, &root, true)?;
     let decode = pipeline(device, &root, false)?;
@@ -144,7 +149,7 @@ fn make() -> Result<Pass, String> {
         (views.GetCPUDescriptorHandleForHeapStart().ptr, views.GetGPUDescriptorHandleForHeapStart().ptr, device.GetDescriptorHandleIncrementSize(kind))
     };
     tracing::info!("DLSS Ray Reconstruction: the hit distance passes are made");
-    Ok(Pass { views, cpu, gpu, step, next: AtomicU32::new(0), root, snapshot, decode })
+    Ok(Pass { device: device.clone(), views, cpu, gpu, step, next: AtomicU32::new(0), root, snapshot, decode })
 }
 
 fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
@@ -155,7 +160,7 @@ fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> 
         RegisterSpace: 0,
         OffsetInDescriptorsFromTableStart: at,
     };
-    let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 3, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, 3)];
+    let ranges = [range(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, READS, 0), range(D3D12_DESCRIPTOR_RANGE_TYPE_UAV, 1, READS)];
     let params = [
         crate::host::root_param_constants(0, CONSTANT_WORDS),
         D3D12_ROOT_PARAMETER {
@@ -251,22 +256,21 @@ fn run(
     l: &ID3D12GraphicsCommandList,
     pass: &Pass,
     pso: &ID3D12PipelineState,
-    reads: [Option<(&ID3D12Resource, DXGI_FORMAT)>; 3],
+    reads: [Option<(&ID3D12Resource, DXGI_FORMAT)>; READS as usize],
     out: &ID3D12Resource,
     constants: &[u32; CONSTANT_WORDS as usize],
     groups: [u32; 2],
-) -> Result<(), String> {
-    let host = crate::host::host().ok_or("no host device")?;
+) {
     let slot = pass.next.fetch_add(1, Relaxed) % SETS * VIEWS;
     let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
     unsafe {
         for (i, read) in reads.iter().enumerate() {
             match read {
-                Some((resource, format)) => host.device.CreateShaderResourceView(*resource, Some(&srv(*format)), cpu(i as u32)),
-                None => host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&srv(HIT_FORMAT)), cpu(i as u32)),
+                Some((resource, format)) => pass.device.CreateShaderResourceView(*resource, Some(&srv(*format)), cpu(i as u32)),
+                None => pass.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&srv(HIT_FORMAT)), cpu(i as u32)),
             }
         }
-        host.device.CreateUnorderedAccessView(out, None::<&ID3D12Resource>, Some(&uav()), cpu(3));
+        pass.device.CreateUnorderedAccessView(out, None::<&ID3D12Resource>, Some(&uav()), cpu(READS));
         crate::submission::barriers::record_textures(l, &[written(out, true)]);
         l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
         l.SetComputeRootSignature(&pass.root);
@@ -276,7 +280,6 @@ fn run(
         l.Dispatch(groups[0].div_ceil(GROUP), groups[1].div_ceil(GROUP), 1);
         crate::submission::barriers::record_textures(l, &[written(out, false)]);
     }
-    Ok(())
 }
 
 struct Slot {
@@ -418,14 +421,10 @@ pub(crate) fn snapshot(list: &HostList, source: This, constants: Option<[f32; 2]
     list.uses(source, &copy, READ);
     let (i, target, lease) = slot;
     let constants_words = [active[0], active[1], 0, 0, 0, 0, 0, 0];
-    let recorded = {
+    {
         let _native = list.list.native_section();
         let l: &ID3D12GraphicsCommandList = &list.list;
-        run(l, pass, &pass.snapshot, [Some((&copy.texture, SNAPSHOT_SOURCE_FORMAT)), None, None], &target, &constants_words, active)
-    };
-    if let Err(why) = recorded {
-        tracing::warn!("DLSS Ray Reconstruction: the hit distance snapshot was not recorded: {why}");
-        return false;
+        run(l, pass, &pass.snapshot, [Some((&copy.texture, SNAPSHOT_SOURCE_FORMAT)), None, None, None], &target, &constants_words, active);
     }
     list.keep(&target);
     list.keep(&copy.texture);
@@ -509,7 +508,7 @@ pub(crate) struct Frame<'a> {
     pub(crate) depth_inverted: bool,
 }
 
-pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame) -> Option<*mut c_void> {
+pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame, water: Option<&ID3D12Resource>) -> Option<*mut c_void> {
     if !wanted() || normals.is_null() {
         return None;
     }
@@ -527,21 +526,22 @@ pub(crate) fn decode(list: &HostList, normals: *mut c_void, f: &Frame) -> Option
         && desc.Height >= f.render[1])
         .then(|| depth_view_format(desc.Format))
         .flatten();
-    let flags = 1 | (u32::from(f.depth_inverted) << 1) | (u32::from(depth_format.is_some()) << 2) | ((filter() as u32) << 3);
+    let flags = 1
+        | (u32::from(f.depth_inverted) << 1)
+        | (u32::from(depth_format.is_some()) << 2)
+        | ((filter() as u32) << 3)
+        | (u32::from(water.is_some()) * WATER_KEPT);
     let words = [f.render[0], f.render[1], flags, 0, f.planes[0].to_bits(), f.planes[1].to_bits(), hit.size[0], hit.size[1]];
     let reads = [
         Some((normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
         Some((&hit.texture, HIT_FORMAT)),
         depth_format.map(|format| (f.depth, format)),
+        water.map(|water| (water, super::water::KEPT_FORMAT)),
     ];
-    let recorded = {
+    {
         let _native = list.list.native_section();
         let l: &ID3D12GraphicsCommandList = &list.list;
-        run(l, pass, &pass.decode, reads, &out, &words, f.render)
-    };
-    if let Err(why) = recorded {
-        tracing::warn!("DLSS Ray Reconstruction: the hit distance guide was not recorded: {why}");
-        return None;
+        run(l, pass, &pass.decode, reads, &out, &words, f.render);
     }
     list.keep(&out);
     list.keep(&hit.texture);
@@ -601,5 +601,43 @@ mod tests {
     fn the_views_sit_where_the_resolve_reads_them() {
         assert_eq!(VIEW.1 * ENTRY_BYTES, 16 * 4);
         assert_eq!(SIZE_VIEW.1 * ENTRY_BYTES, 1032 * 4);
+    }
+
+    #[test]
+    fn a_distance_is_given_everywhere_but_on_the_kept_water() {
+        use super::super::bench::{Bench, half};
+        use super::super::water::KEPT_FORMAT;
+        assert!(SOURCE.contains(&format!("static const uint WATER_KEPT = {WATER_KEPT}u;")));
+        let size = [16, 8];
+        for keeps in [false, true] {
+            let mut b = Bench::new();
+            let pass = make_on(&b.device).expect("the passes");
+            let traced = b.picture(SNAPSHOT_SOURCE_FORMAT, size, |_, _| [0x4400u16, 0, 0, 0]);
+            let normals = b.picture(DXGI_FORMAT_R16G16B16A16_FLOAT, size, |x, _| [0u16, if x == 15 { 0 } else { 0x3C00 }, 0, 0]);
+            let depth = b.picture(DXGI_FORMAT_R32_FLOAT, size, |_, _| 0.02f32);
+            let water = b.picture(KEPT_FORMAT, size, |x, _| [0u16, 0, u16::from((4..12).contains(&x)), 0]);
+            let [snapshot, out] = [0; 2].map(|_: u32| b.picture(HIT_FORMAT, size, |_, _| 0u16));
+            let words = [size[0], size[1], 0, 0, 0, 0, 0, 0];
+            run(&b.list, &pass, &pass.snapshot, [Some((&traced, SNAPSHOT_SOURCE_FORMAT)), None, None, None], &snapshot, &words, size);
+            let flags = 1 | 2 | 4 | (u32::from(keeps) * WATER_KEPT);
+            let words = [size[0], size[1], flags, 0, 0.1f32.to_bits(), 1000f32.to_bits(), size[0], size[1]];
+            let reads = [
+                Some((&normals, DXGI_FORMAT_R16G16B16A16_FLOAT)),
+                Some((&snapshot, HIT_FORMAT)),
+                Some((&depth, DXGI_FORMAT_R32_FLOAT)),
+                keeps.then_some((&water, KEPT_FORMAT)),
+            ];
+            run(&b.list, &pass, &pass.decode, reads, &out, &words, size);
+            let given: Vec<f32> = b.read::<u16>(&[&out])[0].iter().map(|&bits| half(bits)).collect();
+            for (at, distance) in given.iter().enumerate() {
+                let x = at % 16;
+                let expected = match x {
+                    4..12 if keeps => 0.0,
+                    15 => 65504.0,
+                    _ => 4.0,
+                };
+                assert_eq!(*distance, expected, "pixel {x}, water kept {keeps}");
+            }
+        }
     }
 }

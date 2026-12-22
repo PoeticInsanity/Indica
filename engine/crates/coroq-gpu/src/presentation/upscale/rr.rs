@@ -1,10 +1,13 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#[cfg(test)]
+mod bench;
 mod camera;
 pub(crate) mod denoise;
 mod guides;
 pub(crate) mod hit;
+pub(crate) mod water;
 
 pub(super) use camera::cut;
 
@@ -320,7 +323,7 @@ const RESERVE: u64 = 512 << 20;
 
 pub(crate) fn footprint(render: [u32; 2], output: [u32; 2]) -> u64 {
     let pixels = |s: [u32; 2]| u64::from(s[0]) * u64::from(s[1]);
-    pixels(render) * 8 * 3 + pixels(output) * MODEL_BYTES_PER_PIXEL
+    pixels(render) * 8 * (3 + u64::from(water::on())) + pixels(output) * MODEL_BYTES_PER_PIXEL
 }
 
 pub(crate) fn has_room(figures: Option<(u64, u64)>, need: u64) -> bool {
@@ -487,6 +490,11 @@ fn at_dispatch(list: &crate::host::HostList, copy: &Arc<crate::textures::resourc
     AtDispatch { named, submitted: first_layout(copy), written: list.written(copy) }
 }
 
+fn readable(list: &crate::host::HostList, copy: &Arc<crate::textures::resource::HostTexture>) -> bool {
+    let t = at_dispatch(list, copy);
+    crate::submission::barriers::layout_permits(t.named.unwrap_or(t.submitted), crate::submission::barriers::ACCESS_SHADER_RESOURCE)
+}
+
 pub(crate) struct Ahead {
     list: u64,
     sources: guides::Sources,
@@ -564,6 +572,10 @@ pub(crate) struct Geometry {
 }
 
 static LAST_GEOMETRY: Mutex<Option<Geometry>> = Mutex::new(None);
+
+fn last_render() -> Option<[u32; 2]> {
+    LAST_GEOMETRY.lock().unwrap_or_else(|e| e.into_inner()).map(|g| g.render)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Early {
@@ -945,7 +957,8 @@ pub(crate) struct Ready {
     pub(crate) diffuse: *mut std::ffi::c_void,
     pub(crate) specular: *mut std::ffi::c_void,
     pub(crate) normals: *mut std::ffi::c_void,
-    pub(crate) matrices: Box<[[[f32; 4]; 4]; 2]>,
+    pub(crate) matrices: Box<Matrices>,
+    pub(crate) calm_water: bool,
 }
 
 pub(crate) struct Dispatch {
@@ -1002,6 +1015,7 @@ fn lets_go_at_once(reason: Reason) -> bool {
 fn release_unused_targets(why: &str) {
     let guides = guides::release();
     hit::release();
+    water::release();
     if let Some(size) = guides {
         tracing::info!(
             why,
@@ -1084,6 +1098,7 @@ fn ready_now(
     let kept = guides::kept(d.render);
     let continuing = camera::continuing(d.running);
     let step = FOLLOW.lock().unwrap_or_else(|e| e.into_inner()).step(found.is_some() || early.is_some(), cause, continuing, kept, now);
+    let mut calm_water = false;
     let made = match (step, early, found) {
         (Step::Fresh, Some(early), _) => {
             *LAST_MATRICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(early.matrices);
@@ -1104,20 +1119,7 @@ fn ready_now(
                 *LAST_MATRICES.lock().unwrap_or_else(|e| e.into_inner()) = Some(matrices);
                 COUNTS[AHEAD].fetch_add(1, Relaxed);
                 let raw = made.each_ref().map(windows::core::Interface::as_raw);
-                if guides::water_on()
-                    && let Some(depth) = depth.as_ref().filter(|depth| {
-                        list.written(&depth.copy) && {
-                            let t = at_dispatch(list, &depth.copy);
-                            crate::submission::barriers::layout_permits(t.named.unwrap_or(t.submitted), crate::submission::barriers::ACCESS_SHADER_RESOURCE)
-                        }
-                    })
-                    && let Err(why) = guides::record_water(list, state, depth, d.render, &matrices, made.each_ref())
-                {
-                    static SAID: AtomicBool = AtomicBool::new(false);
-                    if !SAID.swap(true, Relaxed) {
-                        tracing::warn!(why = why.as_str(), "DLSS Ray Reconstruction: no water guides at the dispatch (said once)");
-                    }
-                }
+                calm_water = depth.as_ref().is_some_and(|depth| list.written(&depth.copy) && readable(list, &depth.copy));
                 ask_ahead(Ahead { list: list.id(), sources, render: d.render, matrices, guides: made, depth });
                 Some((raw, matrices))
             }
@@ -1145,7 +1147,8 @@ fn ready_now(
         diffuse: made[0],
         specular: made[1],
         normals: made[2],
-        matrices: Box::new([matrices.world_to_view, matrices.view_to_clip]),
+        matrices: Box::new(matrices),
+        calm_water,
     })
 }
 
@@ -1254,15 +1257,12 @@ fn sources(list: &crate::host::HostList, d: &Dispatch, pair: Pair, exact: bool) 
     if !exact && guides::sky_depth_on() {
         let usable = |copy: &Arc<crate::textures::resource::HostTexture>| match place {
             Where::Ahead => copy.rest().is_none(),
-            Where::Here => {
-                let t = at_dispatch(list, copy);
-                crate::submission::barriers::layout_permits(t.named.unwrap_or(t.submitted), crate::submission::barriers::ACCESS_SHADER_RESOURCE)
-            }
+            Where::Here => readable(list, copy),
         };
         let resource = s.candidate.depth as This;
         if crate::textures::resource::is_resource(resource)
             && let Some(copy) = crate::textures::resource::host_copy_made(resource)
-            && guides::depth_read(&copy, d.render).is_some()
+            && guides::depth_read(&copy.texture, d.render).is_some()
             && usable(&copy)
         {
             list.uses(resource, &copy, NON_PIXEL_SHADER_RESOURCE);
@@ -1430,12 +1430,16 @@ fn count_line() {
     SINCE.store(0, Relaxed);
     let [fresh, stale, sr, camera, gbuffer, layout, rebound, early, ahead, ahead_missed] = COUNTS.each_ref().map(|c| c.swap(0, Relaxed));
     let [sky_by_depth, passes] = guides::made_counts();
+    let [water_kept, water_given, calm_water] = water::counts();
     tracing::info!(
         passes,
         sky_by_depth,
-        water_at_dispatch = guides::WATER_PASSES.swap(0, Relaxed),
-        "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth; the water's at the \
-         dispatch)"
+        water_kept,
+        water_given,
+        calm_water,
+        "DLSS Ray Reconstruction: its last guides' passes (those with the sky found by its depth; the water surfaces \
+         kept where the title traces its reflections, the dispatches given one, and those with the calm water's rule \
+         alone)"
     );
     tracing::info!(
         fresh,

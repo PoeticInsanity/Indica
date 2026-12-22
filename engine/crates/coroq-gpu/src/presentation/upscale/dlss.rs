@@ -3037,9 +3037,10 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
         );
         let rr_wanted = crate::presentation::upscale::rr::denoise::wanted(&guides);
         let hit = guides.as_ref().ok().and_then(|g| {
-            use crate::presentation::upscale::rr::hit;
+            use crate::presentation::upscale::rr::{hit, water};
             let f = hit::Frame { render, depth: textures[1], planes: frame.planes, depth_inverted: frame.depth_inverted };
-            let made = hit::decode(list, g.normals, &f);
+            let water = water::give(list, state, g, &f);
+            let made = hit::decode(list, g.normals, &f, water.as_ref());
             if made.is_some() {
                 state.after_foreign(list);
             }
@@ -3114,8 +3115,8 @@ fn dispatch_upscale(ctx: &Context, desc: *const u8, restart: bool) -> u32 {
                 map.set_resource(c"GBuffer.Normals", g.normals);
                 map.set_resource(c"GBuffer.Roughness", std::ptr::null_mut());
                 map.set_resource(c"DLSSD.SpecularHitDistance", hit.unwrap_or(std::ptr::null_mut()));
-                map.set_pointer(c"WorldToViewMatrix", g.matrices[0].as_ptr().cast());
-                map.set_pointer(c"ViewToClipMatrix", g.matrices[1].as_ptr().cast());
+                map.set_pointer(c"WorldToViewMatrix", g.matrices.world_to_view.as_ptr().cast());
+                map.set_pointer(c"ViewToClipMatrix", g.matrices.view_to_clip.as_ptr().cast());
             }
             map.set_f32(c"Sharpness", 0.0);
             map.set_u32(c"DLSS.Render.Subrect.Dimensions.Width", render[0]);

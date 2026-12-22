@@ -37,7 +37,7 @@ mod readable;
 mod record;
 pub(super) mod record_census;
 mod record_stand;
-mod rr_hit;
+mod rr_reads;
 pub(super) use record_stand::enabled as stand_enabled;
 mod roots;
 pub(crate) mod shading_rate;

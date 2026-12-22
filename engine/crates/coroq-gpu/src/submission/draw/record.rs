@@ -325,7 +325,7 @@ impl State {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        if named.is(Named::REFLECTION_HITS) && self.reflection_hits(list, p) && !self.bind(list, p, true) {
+        if self.kept_for_reconstruction(list, p) && !self.bind(list, p, true) {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }

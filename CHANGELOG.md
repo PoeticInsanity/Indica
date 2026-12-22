@@ -63,6 +63,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by
   default), the glass of buildings could flicker at night. The part that lights the reflections now always waits for the
   part that sets the views they share, as in the game's own order.
+- **Picture:** With DLSS Ray Reconstruction, off by default, the reflections on water could shimmer at night: the
+  denoiser was given what lies under the water. It is now given the water's own surface, the one the game traces its
+  reflections from.
 - **Memory and streaming:** A texture refused for want of memory was never asked for again: it stayed black, or at its
   coarser levels, until the game loaded it anew. It is asked for again by itself once there is room, one at a time and
   at least half a second after a refusal, and ends as sharp as it would have been (`COROQ_TEXTURE_ASK_AGAIN=0`).

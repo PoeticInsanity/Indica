@@ -16,7 +16,7 @@ pub(super) const SOURCE: &str = include_str!("guides.hlsl");
 
 pub(super) const CONSTANT_WORDS: u32 = 16;
 const READS: u32 = 4;
-const WRITES: u32 = 3;
+const WRITES: u32 = 4;
 const VIEWS: u32 = READS + WRITES;
 const RING: u32 = 64;
 const GROUP: u32 = 8;
@@ -24,7 +24,7 @@ const GROUP: u32 = 8;
 const LAYOUT_SHADER_RESOURCE: u32 = 6;
 const SYNC_COMPUTE_SHADING: u32 = 0x80;
 const NON_PIXEL_SHADER_RESOURCE: D3D12_RESOURCE_STATES = D3D12_RESOURCE_STATES(0x40);
-const GUIDE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
+pub(super) const GUIDE_FORMAT: DXGI_FORMAT = DXGI_FORMAT_R16G16B16A16_FLOAT;
 
 const SRGB_VIEW: u32 = 1;
 const NORMALS_IN_VIEW: u32 = 2;
@@ -32,7 +32,8 @@ pub(super) const REGENERATION: u32 = 4;
 pub(super) const UNWRITTEN_NEUTRAL: u32 = 8;
 pub(super) const SKY_BY_DEPTH: u32 = 16;
 pub(super) const DEPTH_INVERTED: u32 = 32;
-pub(super) const WATER_AT_DISPATCH: u32 = 512;
+pub(super) const WATER_KEPT: u32 = 512;
+pub(super) const WATER_CALM: u32 = 1024;
 
 pub(crate) struct Sources {
     pub(crate) textures: [Arc<crate::textures::resource::HostTexture>; 3],
@@ -44,7 +45,30 @@ pub(crate) struct Depth {
     pub(crate) inverted: bool,
 }
 
-struct Pass {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Program {
+    Guides,
+    KeepWater,
+    Water,
+    Show,
+}
+
+impl Program {
+    fn define(self) -> Option<&'static str> {
+        match self {
+            Program::Guides => guide_decode_on().then_some("GUIDE_DECODE"),
+            Program::KeepWater => Some("KEEP_WATER"),
+            Program::Water => Some("WATER"),
+            Program::Show => Some("SHOW"),
+        }
+    }
+}
+
+pub(super) type Texture<'a> = (Option<&'a ID3D12Resource>, DXGI_FORMAT);
+pub(super) const UNUSED: Texture = (None, GUIDE_FORMAT);
+
+pub(super) struct Pass {
+    device: ID3D12Device,
     views: ID3D12DescriptorHeap,
     cpu: usize,
     gpu: u64,
@@ -52,11 +76,45 @@ struct Pass {
     next: AtomicU32,
     root: ID3D12RootSignature,
     guides: ID3D12PipelineState,
+    pub(super) keep_water: ID3D12PipelineState,
+    pub(super) water: ID3D12PipelineState,
     show: OnceLock<Option<ID3D12PipelineState>>,
 }
 
 unsafe impl Send for Pass {}
 unsafe impl Sync for Pass {}
+
+impl Pass {
+    pub(super) fn run(
+        &self,
+        l: &ID3D12GraphicsCommandList,
+        program: &ID3D12PipelineState,
+        reads: [Texture; READS as usize],
+        writes: [Texture; WRITES as usize],
+        constants: &[u32; CONSTANT_WORDS as usize],
+        size: [u32; 2],
+    ) {
+        let slot = self.next.fetch_add(1, Relaxed) % RING * VIEWS;
+        let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: self.cpu + ((slot + at) * self.step) as usize };
+        let written = |to_write| -> Vec<TextureBarrier> { writes.iter().filter_map(|&(texture, _)| Some(guide_barrier(texture?, to_write))).collect() };
+        unsafe {
+            for (at, (texture, format)) in (0..).zip(reads) {
+                self.device.CreateShaderResourceView(texture, Some(&srv(format)), cpu(at));
+            }
+            for (at, (texture, format)) in (READS..).zip(writes) {
+                self.device.CreateUnorderedAccessView(texture, None::<&ID3D12Resource>, Some(&uav(format)), cpu(at));
+            }
+            crate::submission::barriers::record_textures(l, &written(true));
+            l.SetDescriptorHeaps(&[Some(self.views.clone())]);
+            l.SetComputeRootSignature(&self.root);
+            l.SetPipelineState(program);
+            l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, constants.as_ptr().cast(), 0);
+            l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: self.gpu + u64::from(slot * self.step) });
+            l.Dispatch(size[0].div_ceil(GROUP), size[1].div_ceil(GROUP), 1);
+            crate::submission::barriers::record_textures(l, &written(false));
+        }
+    }
+}
 
 static PASS: OnceLock<Result<Pass, String>> = OnceLock::new();
 static PASS_ASKED: AtomicBool = AtomicBool::new(false);
@@ -74,7 +132,7 @@ fn behind_on() -> bool {
     })
 }
 
-fn pass() -> Result<&'static Pass, String> {
+pub(super) fn pass() -> Result<&'static Pass, String> {
     if let Some(made) = PASS.get() {
         return made.as_ref().map_err(Clone::clone);
     }
@@ -109,8 +167,10 @@ pub(super) fn still_making() -> bool {
 }
 
 fn make_pass() -> Result<Pass, String> {
-    let host = crate::host::host().ok_or("no host device")?;
-    let device = &host.device;
+    make_pass_on(&crate::host::host().ok_or("no host device")?.device)
+}
+
+pub(super) fn make_pass_on(device: &ID3D12Device) -> Result<Pass, String> {
     let root = root_signature(device)?;
     let kind = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
     let views: ID3D12DescriptorHeap = unsafe {
@@ -123,12 +183,13 @@ fn make_pass() -> Result<Pass, String> {
     }
     .map_err(|e| format!("its view heap ({e})"))?;
     crate::memory::host_pools::descriptor_heap(device, &views);
-    let guides = pipeline(device, &root, false)?;
+    let made = |program| pipeline(device, &root, program);
+    let (guides, keep_water, water) = (made(Program::Guides)?, made(Program::KeepWater)?, made(Program::Water)?);
     let (cpu, gpu, step) = unsafe {
         (views.GetCPUDescriptorHandleForHeapStart().ptr, views.GetGPUDescriptorHandleForHeapStart().ptr, device.GetDescriptorHandleIncrementSize(kind))
     };
     tracing::info!("Reconstruction guides: pass created");
-    Ok(Pass { views, cpu, gpu, step, next: AtomicU32::new(0), root, guides, show: OnceLock::new() })
+    Ok(Pass { device: device.clone(), views, cpu, gpu, step, next: AtomicU32::new(0), root, guides, keep_water, water, show: OnceLock::new() })
 }
 
 pub(super) fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignature, String> {
@@ -166,16 +227,10 @@ pub(super) fn root_signature(device: &ID3D12Device) -> Result<ID3D12RootSignatur
     }
 }
 
-pub(super) fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, show: bool) -> Result<ID3D12PipelineState, String> {
+fn pipeline(device: &ID3D12Device, root: &ID3D12RootSignature, program: Program) -> Result<ID3D12PipelineState, String> {
     use windows::core::s;
-    let source = if show {
-        format!("#define SHOW 1\n{SOURCE}")
-    } else if guide_decode_on() {
-        format!("#define GUIDE_DECODE 1\n{SOURCE}")
-    } else {
-        SOURCE.to_owned()
-    };
-    let code = crate::host::compile(&source, s!("main"), s!("cs_5_1")).map_err(|e| format!("its shader ({e})"))?;
+    let source = program.define().map_or_else(|| SOURCE.to_owned(), |define| format!("#define {define} 1\n{SOURCE}"));
+    let code = crate::host::compile(&source, s!("main"), s!("cs_5_1")).map_err(|e| format!("its {program:?} shader ({e})"))?;
     unsafe {
         crate::diag::start_memory::watch(
             crate::diag::start_memory::Made::Own,
@@ -273,7 +328,7 @@ pub(super) fn last(list: &HostList, render: [u32; 2]) -> Option<[*mut c_void; 3]
     Some(g.textures.each_ref().map(|t| t.as_raw()))
 }
 
-fn normals_in_view() -> bool {
+pub(super) fn normals_in_view() -> bool {
     static VIEW: OnceLock<bool> = OnceLock::new();
     *VIEW.get_or_init(|| {
         let view = std::env::var("COROQ_DLSS_RR_NORMALS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("view"));
@@ -349,15 +404,17 @@ pub(super) fn depth_view_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
     }
 }
 
-pub(super) fn depth_read(copy: &crate::textures::resource::HostTexture, render: [u32; 2]) -> Option<DXGI_FORMAT> {
-    let d = unsafe { copy.texture.GetDesc() };
-    let fits = d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
+pub(super) fn depth_read(texture: &ID3D12Resource, render: [u32; 2]) -> Option<DXGI_FORMAT> {
+    let d = unsafe { texture.GetDesc() };
+    let fits = one_picture(&d) && d.Width >= u64::from(render[0]) && d.Height >= render[1];
+    fits.then(|| depth_view_format(d.Format)).flatten()
+}
+
+pub(super) fn one_picture(d: &D3D12_RESOURCE_DESC) -> bool {
+    d.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D
         && d.SampleDesc.Count == 1
         && d.DepthOrArraySize == 1
-        && d.Width >= u64::from(render[0])
-        && d.Height >= render[1]
-        && d.Flags.0 & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE.0 == 0;
-    fits.then(|| depth_view_format(d.Format)).flatten()
+        && d.Flags.0 & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE.0 == 0
 }
 
 pub(super) fn with_depth(mut words: [u32; CONSTANT_WORDS as usize], inverted: Option<bool>) -> [u32; CONSTANT_WORDS as usize] {
@@ -421,14 +478,14 @@ fn uav(format: DXGI_FORMAT) -> D3D12_UNORDERED_ACCESS_VIEW_DESC {
     }
 }
 
-fn reads(sources: &Sources) -> Result<(Vec<D3D12_SHADER_RESOURCE_VIEW_DESC>, bool), String> {
+fn reads(sources: &Sources) -> Result<([DXGI_FORMAT; 3], bool), String> {
     let mut srgb = false;
-    let mut reads = Vec::with_capacity(3);
+    let mut reads = [DXGI_FORMAT_UNKNOWN; 3];
     for (i, source) in sources.textures.iter().enumerate() {
         let format = unsafe { source.texture.GetDesc() }.Format.0 as u32;
         let (view, decodes) = read_format(format, i == 0).ok_or_else(|| format!("target {i} of the G-buffer is of format {format}"))?;
         srgb |= i == 0 && decodes;
-        reads.push(srv(DXGI_FORMAT(view as i32)));
+        reads[i] = DXGI_FORMAT(view as i32);
     }
     Ok((reads, srgb))
 }
@@ -481,9 +538,7 @@ pub(super) fn record_on(
     guides: &[ID3D12Resource; 3],
 ) -> Result<(), String> {
     let pass = pass()?;
-    let host = crate::host::host().ok_or("no host device")?;
-    let (reads, srgb) = reads(sources)?;
-    let write = uav(GUIDE_FORMAT);
+    let (formats, srgb) = reads(sources)?;
     let mut constants = constants(render, m, srgb, !regeneration && normals_in_view());
     let mut depth_view = None;
     if regeneration {
@@ -492,93 +547,24 @@ pub(super) fn record_on(
         if unwritten_on() {
             constants[2] |= UNWRITTEN_NEUTRAL;
         }
-        depth_view = depth.and_then(|d| depth_read(&d.copy, render).map(|format| (d, format)));
+        depth_view = depth.and_then(|d| depth_read(&d.copy.texture, render).map(|format| (d, format)));
         constants = with_depth(constants, depth_view.map(|(d, _)| d.inverted));
     }
-    let slot = pass.next.fetch_add(1, Relaxed) % RING * VIEWS;
-    let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
-    unsafe {
-        for (i, (source, read)) in sources.textures.iter().zip(&reads).enumerate() {
-            host.device.CreateShaderResourceView(&source.texture, Some(read), cpu(i as u32));
-        }
-        match depth_view {
-            Some((d, format)) => host.device.CreateShaderResourceView(&d.copy.texture, Some(&srv(format)), cpu(3)),
-            None => host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&srv(DXGI_FORMAT_R32_FLOAT)), cpu(3)),
-        }
-        for (i, guide) in guides.iter().enumerate() {
-            host.device.CreateUnorderedAccessView(guide, None::<&ID3D12Resource>, Some(&write), cpu(READS + i as u32));
-        }
-        crate::submission::barriers::record_textures(l, &guides.each_ref().map(|g| guide_barrier(g, true)));
-        l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
-        l.SetComputeRootSignature(&pass.root);
-        l.SetPipelineState(&pass.guides);
-        l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, constants.as_ptr().cast(), 0);
-        l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) });
-        l.Dispatch(render[0].div_ceil(GROUP), render[1].div_ceil(GROUP), 1);
-        crate::submission::barriers::record_textures(l, &guides.each_ref().map(|g| guide_barrier(g, false)));
-    }
+    let [albedo, normal, specular] = &sources.textures;
+    let [as_albedo, as_normal, as_specular] = formats;
+    let [diffuse_out, specular_out, normals_out] = guides.each_ref().map(|guide| (Some(guide), GUIDE_FORMAT));
+    let depth_in = depth_view.map_or((None, DXGI_FORMAT_R32_FLOAT), |(d, format)| (Some(&d.copy.texture), format));
+    pass.run(
+        l,
+        &pass.guides,
+        [(Some(&albedo.texture), as_albedo), (Some(&normal.texture), as_normal), (Some(&specular.texture), as_specular), depth_in],
+        [diffuse_out, specular_out, normals_out, UNUSED],
+        &constants,
+        render,
+    );
     if !regeneration {
         note_made(depth_view.is_some());
     }
-    Ok(())
-}
-
-pub(super) fn water_on() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let on = unwritten_by(std::env::var("COROQ_RR_WATER").ok().as_deref()) && !normals_in_view();
-        tracing::info!(
-            on,
-            "DLSS Ray Reconstruction: a calm water surface's guides at the dispatch where the guides made at the \
-             submission found the sky and the depth there has a surface (COROQ_RR_WATER)"
-        );
-        on
-    })
-}
-
-pub(super) static WATER_PASSES: AtomicU32 = AtomicU32::new(0);
-
-pub(super) fn record_water(
-    list: &HostList,
-    state: &mut crate::submission::draw::State,
-    depth: &Depth,
-    render: [u32; 2],
-    m: &super::Matrices,
-    guides: [&ID3D12Resource; 3],
-) -> Result<(), String> {
-    let pass = pass()?;
-    let host = crate::host::host().ok_or("no host device")?;
-    let format = depth_read(&depth.copy, render).ok_or("its depth's format or size")?;
-    let _native = list.list.native_section();
-    crate::diag::card_time::own(list, "layer: DLSS Ray Reconstruction's water guides");
-    let l: &ID3D12GraphicsCommandList = &list.list;
-    let mut words = with_depth(constants(render, m, false, false), Some(depth.inverted));
-    words[2] |= WATER_AT_DISPATCH;
-    let slot = pass.next.fetch_add(1, Relaxed) % RING * VIEWS;
-    let cpu = |at: u32| D3D12_CPU_DESCRIPTOR_HANDLE { ptr: pass.cpu + ((slot + at) * pass.step) as usize };
-    let write = uav(GUIDE_FORMAT);
-    unsafe {
-        for at in 0..3 {
-            host.device.CreateShaderResourceView(None::<&ID3D12Resource>, Some(&srv(GUIDE_FORMAT)), cpu(at));
-        }
-        host.device.CreateShaderResourceView(&depth.copy.texture, Some(&srv(format)), cpu(3));
-        for (at, guide) in guides.iter().enumerate() {
-            host.device.CreateUnorderedAccessView(*guide, None::<&ID3D12Resource>, Some(&write), cpu(READS + at as u32));
-        }
-        crate::submission::barriers::record_textures(l, &guides.map(|g| guide_barrier(g, true)));
-        l.SetDescriptorHeaps(&[Some(pass.views.clone())]);
-        l.SetComputeRootSignature(&pass.root);
-        l.SetPipelineState(&pass.guides);
-        l.SetComputeRoot32BitConstants(0, CONSTANT_WORDS, words.as_ptr().cast(), 0);
-        l.SetComputeRootDescriptorTable(1, D3D12_GPU_DESCRIPTOR_HANDLE { ptr: pass.gpu + u64::from(slot * pass.step) });
-        l.Dispatch(render[0].div_ceil(GROUP), render[1].div_ceil(GROUP), 1);
-        crate::submission::barriers::record_textures(l, &guides.map(|g| guide_barrier(g, false)));
-    }
-    for guide in guides {
-        list.keep(guide);
-    }
-    state.after_foreign(list);
-    WATER_PASSES.fetch_add(1, Relaxed);
     Ok(())
 }
 
@@ -617,7 +603,7 @@ fn shown() -> Option<u32> {
 pub(crate) fn show(list: &HostList, state: &mut crate::submission::draw::State, output: *mut c_void, render: [u32; 2], upscale: [u32; 2]) {
     let Some(which) = shown() else { return };
     let (Ok(pass), Some(host)) = (pass(), crate::host::host()) else { return };
-    let Some(pipeline) = pass.show.get_or_init(|| pipeline(&host.device, &pass.root, true).inspect_err(|e| tracing::warn!("DLSS Ray Reconstruction: no guide view: {e}")).ok()).as_ref()
+    let Some(pipeline) = pass.show.get_or_init(|| pipeline(&pass.device, &pass.root, Program::Show).inspect_err(|e| tracing::warn!("DLSS Ray Reconstruction: no guide view: {e}")).ok()).as_ref()
     else {
         return;
     };
@@ -685,12 +671,14 @@ mod tests {
             ("UNWRITTEN_NEUTRAL", UNWRITTEN_NEUTRAL),
             ("SKY_BY_DEPTH", SKY_BY_DEPTH),
             ("DEPTH_INVERTED", DEPTH_INVERTED),
-            ("WATER_AT_DISPATCH", WATER_AT_DISPATCH),
+            ("WATER_KEPT", WATER_KEPT),
+            ("WATER_CALM", WATER_CALM),
         ] {
             assert!(SOURCE.contains(&format!("static const uint {name} = {value}u;")), "{name}");
         }
         assert!(SOURCE.contains("Texture2D<float> depth_in : register(t3);"));
-        assert_eq!((READS, WRITES, VIEWS, CONSTANT_WORDS), (4, 3, 7, 16));
+        assert!(SOURCE.contains("RWTexture2D<uint4> kept : register(u3);"));
+        assert_eq!((READS, WRITES, VIEWS, CONSTANT_WORDS), (4, 4, 8, 16));
     }
 
     #[test]

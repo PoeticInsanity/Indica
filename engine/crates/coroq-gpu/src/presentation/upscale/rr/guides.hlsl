@@ -16,29 +16,50 @@ static const uint NORMALS_IN_VIEW = 2u;
 static const uint UNWRITTEN_NEUTRAL = 8u;
 static const uint SKY_BY_DEPTH = 16u;
 static const uint DEPTH_INVERTED = 32u;
-static const uint WATER_AT_DISPATCH = 512u;
+static const uint WATER_KEPT = 512u;
+static const uint WATER_CALM = 1024u;
+static const float WATER_IN_FRONT = 0.999;
 static const float WATER_F0 = 0.02;
 static const float WATER_ROUGHNESS = 0.03;
 static const float3 WATER_DIFFUSE = float3(0.02, 0.03, 0.035);
 static const float SKIN_F0 = 0.028;
 
-#ifndef SHOW
+#if defined(KEEP_WATER) || defined(WATER)
+RWTexture2D<uint4> kept : register(u3);
+#endif
 
+#ifdef KEEP_WATER
+
+Texture2D<float4> surface_in : register(t0);
+Texture2D<float> depth_in : register(t3);
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= size.x || id.y >= size.y)
+        return;
+    int3 at = int3(id.xy, 0);
+    uint4 bytes = uint4(surface_in.Load(at) * 255.0 + 0.5);
+    uint depth = asuint(depth_in.Load(at));
+    kept[id.xy] = uint4(depth & 0xffffu, depth >> 16, bytes.x | (bytes.y << 8), bytes.z | (bytes.w << 8));
+}
+
+#elif !defined(SHOW)
+
+#ifndef WATER
 Texture2D<float4> albedo_in : register(t0);
 Texture2D<float4> normal_in : register(t1);
 Texture2D<float4> specular_in : register(t2);
+#endif
 Texture2D<float> depth_in : register(t3);
 RWTexture2D<float4> diffuse_out : register(u0);
 RWTexture2D<float4> specular_out : register(u1);
 RWTexture2D<float4> normals_out : register(u2);
 
-float3 to_linear(float3 c)
+float3 octahedral(uint word)
 {
-    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
-}
-
-float3 octahedral(float x, float y)
-{
+    float x = float(word & 0xfffu) * (2.0 / 4095.0) - 1.0;
+    float y = float((word >> 12) & 0xfffu) * (2.0 / 4095.0) - 1.0;
     float z = 1.0 - abs(x) - abs(y);
     float t = saturate(-z);
     x += x >= 0.0 ? -t : t;
@@ -73,6 +94,8 @@ bool at_far_plane(float depth)
 {
     return (flags & DEPTH_INVERTED) != 0u ? depth <= 0.0 : depth >= 1.0;
 }
+
+#ifdef WATER
 
 float3 ray_at(int2 p)
 {
@@ -110,15 +133,45 @@ float3 water_normal(int2 p)
     return n;
 }
 
-void water(uint2 id)
+void write_water(int2 p, float3 diffuse, float3 n, float roughness)
 {
-    if (at_far_plane(depth_in.Load(int3(id, 0))) || any(normals_out[id]))
+    float3 ray = normalize(ray_at(p));
+    diffuse_out[p] = float4(diffuse, 1.0);
+    specular_out[p] = float4(env_brdf_approx2(WATER_F0.xxx, roughness * roughness, dot(n, -ray)), 1.0);
+    normals_out[p] = float4(n, roughness);
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= size.x || id.y >= size.y)
         return;
-    float3 n = water_normal(int2(id));
-    float3 ray = normalize(ray_at(int2(id)));
-    diffuse_out[id] = float4(WATER_DIFFUSE, 1.0);
-    specular_out[id] = float4(env_brdf_approx2(WATER_F0.xxx, WATER_ROUGHNESS * WATER_ROUGHNESS, dot(n, -ray)), 1.0);
-    normals_out[id] = float4(n, WATER_ROUGHNESS);
+    int2 p = int2(id.xy);
+    float scene = depth_in.Load(int3(p, 0));
+
+    if ((flags & WATER_KEPT) != 0u)
+    {
+        uint4 halves = kept[p];
+        float depth = asfloat(halves.x | (halves.y << 16));
+        uint surface = halves.z | (halves.w << 16);
+        bool seen = depth > 0.0 && (surface & 0xffffffu) != 0u && depth >= scene * WATER_IN_FRONT;
+        kept[p] = uint4(0u, 0u, seen ? 1u : 0u, 0u);
+        if (seen)
+        {
+            write_water(p, 0.0, octahedral(surface), float((surface >> 24) & 63u) / 63.0);
+            return;
+        }
+    }
+
+    if ((flags & WATER_CALM) != 0u && !at_far_plane(scene) && !any(normals_out[p]))
+        write_water(p, WATER_DIFFUSE, water_normal(p), WATER_ROUGHNESS);
+}
+
+#else
+
+float3 to_linear(float3 c)
+{
+    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
 }
 
 [numthreads(8, 8, 1)]
@@ -127,12 +180,6 @@ void main(uint3 id : SV_DispatchThreadID)
     if (id.x >= size.x || id.y >= size.y)
         return;
     int3 at = int3(id.xy, 0);
-
-    if ((flags & WATER_AT_DISPATCH) != 0u)
-    {
-        water(id.xy);
-        return;
-    }
 
     if ((flags & SKY_BY_DEPTH) != 0u && at_far_plane(depth_in.Load(at)))
     {
@@ -149,7 +196,7 @@ void main(uint3 id : SV_DispatchThreadID)
     float4 g = normal_in.Load(at);
     uint3 bytes = uint3(g.gba * 255.0 + 0.5);
     uint word = bytes.x | (bytes.y << 8) | (bytes.z << 16);
-    float3 n = octahedral(float(word & 0xfffu) * (2.0 / 4095.0) - 1.0, float((word >> 12) & 0xfffu) * (2.0 / 4095.0) - 1.0);
+    float3 n = octahedral(word);
     float roughness = saturate(1.0 - g.r);
 
     float3 s = specular_in.Load(at).rgb;
@@ -189,6 +236,8 @@ void main(uint3 id : SV_DispatchThreadID)
         normals_out[id.xy] = float4(n, roughness);
     }
 }
+
+#endif
 
 #else
 
