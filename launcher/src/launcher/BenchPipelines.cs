@@ -96,8 +96,9 @@ internal static class BenchPipelines {
         }
         return s;
     }
-    internal static Span Whole(List<Line> lines,List<BenchPass> plan,int round = 0) {
-        int first = -1, last = -1, pass = 0;
+    static bool Flights(List<Line> lines,List<BenchPass> plan,int round,bool running,out int first,out int last) {
+        first = last = -1;
+        int pass = 0;
         for (int i = 0; i < lines.Count; i++) {
             var l = lines[i];
             if (l.Event == "pass") { int n; pass = Int32.TryParse(l.Name,out n) ? n : 0; continue; }
@@ -105,9 +106,13 @@ internal static class BenchPipelines {
             bool mine = p != null && !p.Warmup && (round == 0 || Math.Max(1,p.Round) == round);
             if (!mine) continue;
             if (l.Event == "phase" && l.Name == "flight" && first < 0) first = i;
-            if (l.Event == "finish" && l.Name == "flyover") last = i;
+            if (running || l.Event == "finish" && l.Name == "flyover") last = i;
         }
-        if (first < 0 || last <= first) return null;
+        return first >= 0 && last > first;
+    }
+    internal static Span Whole(List<Line> lines,List<BenchPass> plan,int round = 0) {
+        int first, last;
+        if (!Flights(lines,plan,round,false,out first,out last)) return null;
         var s = Between(lines,first,last);
         s.Observed = lines[last].Observed;
         var end = lines.LastOrDefault(l => l.Event == "finish" && l.Name == "session");
@@ -115,16 +120,26 @@ internal static class BenchPipelines {
         return s;
     }
 
-    internal static long? CompiledDuringRun(string folder) {
-        try {
-            var lines = Read(folder);
-            if (lines.Count == 0) return null;
-            var whole = Whole(lines,Benchmark.ReadPlan(folder));
-            return whole == null ? (long?)null : whole.Compiled;
-        } catch (Exception e) {
-            if (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException) return null;
+    static T Safely<T>(Func<T> read,T other) {
+        try { return read(); }
+        catch (Exception e) {
+            if (e is IOException || e is UnauthorizedAccessException || e is FormatException || e is OverflowException) return other;
             throw;
         }
+    }
+    internal static long? CompiledDuringRun(string folder) {
+        return Safely(() => {
+            var lines = Read(folder);
+            var whole = lines.Count == 0 ? null : Whole(lines,Benchmark.ReadPlan(folder));
+            return whole == null ? (long?)null : whole.Compiled;
+        },null);
+    }
+    internal static long CompiledSoFar(string folder,List<BenchPass> plan) {
+        return Safely(() => {
+            int first, last;
+            var lines = Read(folder);
+            return Flights(lines,plan,0,true,out first,out last) ? Between(lines,first,last).Compiled : 0;
+        },0L);
     }
 }
 }
