@@ -294,7 +294,7 @@ fn wrap(text: &str, room: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
     let mut lines = Vec::new();
     for part in text.split('\n') {
         let mut line = String::new();
-        for word in part.split_whitespace() {
+        for word in part.split_ascii_whitespace() {
             if line.is_empty() {
                 line.push_str(word);
                 continue;
@@ -328,6 +328,9 @@ mod tests {
         assert_eq!(wrap("one two three", 7., by_letters), ["one two", "three"]);
         assert_eq!(wrap("one\ntwo", 20., by_letters), ["one", "two"]);
         assert_eq!(wrap("extraordinary", 4., by_letters), ["extraordinary"]);
+        for space in ['\u{a0}', '\u{202f}'] {
+            assert_eq!(wrap(&format!("en jeu{space}: non"), 7., by_letters), ["en".to_owned(), format!("jeu{space}:"), "non".to_owned()]);
+        }
         assert!(wrap("", 4., by_letters).is_empty());
     }
 }

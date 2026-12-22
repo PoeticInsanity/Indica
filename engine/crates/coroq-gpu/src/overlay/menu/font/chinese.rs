@@ -88,7 +88,7 @@ impl Font {
                 && (c == '\n'
                     || (!"。，、：？！）”".contains(c)
                         && !"（“".contains(previous)
-                        && (previous.is_whitespace() || c >= '、' || previous >= '、')))
+                        && (previous.is_ascii_whitespace() || c >= '、' || previous >= '、')))
             {
                 let piece = &text[start..i];
                 let end = line.len();

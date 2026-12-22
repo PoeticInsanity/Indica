@@ -236,7 +236,7 @@ pub(super) fn fit(font: &Font, style: Style, text: &str, width: f32) -> String {
 pub(super) fn lines(font: &Font, style: Style, text: &str, width: f32, most: usize) -> Vec<String> {
     let mut lines = font.chinese_lines(style, text, width).unwrap_or_else(|| {
         let mut lines: Vec<String> = Vec::new();
-        for word in text.split_whitespace() {
+        for word in text.split_ascii_whitespace() {
             match lines.last_mut() {
                 Some(line) if font.measure(style, &format!("{line} {word}"), 0.0) <= width => {
                     line.push(' ');
@@ -351,5 +351,17 @@ mod tests {
         assert_eq!(one.len(), 1);
         assert!(one[0].ends_with('\u{2026}'));
         assert!(font.measure(Style::Label, &one[0], 0.0) <= 216.0 - note_indent(1.0));
+    }
+
+    #[test]
+    fn no_line_of_a_note_begins_with_a_sign() {
+        let font = font::build(1.0, Script::Latin, font::Set::Panel).unwrap();
+        for space in ['\u{a0}', '\u{202f}'] {
+            let text = format!("Mémoire vidéo presque pleine{space}: baissez les textures à 50{space}%");
+            for width in (90..300).step_by(3) {
+                let lines = note_lines(&font, &text, width as f32, 9);
+                assert!(lines.iter().all(|line| !line.starts_with([':', '%'])), "{width}: {lines:?}");
+            }
+        }
     }
 }
