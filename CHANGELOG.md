@@ -115,6 +115,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher and in-game menu:** The frame generator and the automatic generation can be chosen before frame generation
   is turned on, as in 1.2.9. 1.3.0 showed them only while it was on, so XeSS, which starts with the next launch, could
   not be made ready. With frame generation off, the generator shown is the one that would run on this PC.
+- **In-game menu:** Where nothing can generate frames, the row of frame generation is there again, locked, and says why.
+  1.3.0 took it away.
 - **Launcher:** In high contrast, the notices, the button of the compare bar and the lines of the trend stand out from
   what is around them.
 - **Engine and performance:** The game ended when it looked for the ground under a character in a list of contacts that

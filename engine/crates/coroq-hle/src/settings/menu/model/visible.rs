@@ -83,7 +83,6 @@ fn setting(s: &State, i: usize) -> bool {
                 && !choices::ultra_quality(s)
         }
         "scaling_mode" | "taa" => upscaler(s) == Some("off"),
-        "frame_generation" => frame_generation_offered(),
         "frame_generator" => {
             frame_generation_offered() && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1)
         }

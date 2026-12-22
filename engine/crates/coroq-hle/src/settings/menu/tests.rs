@@ -526,6 +526,16 @@ fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
 }
 
 #[test]
+fn without_a_generator_the_row_of_frame_generation_says_why() {
+    let mut s = menu();
+    turned_to(&mut s, placement::GRAPHICS);
+    let generation = setting(&s, "frame_generation");
+    assert!(rows(&s).contains(&generation));
+    assert!(model::reason(&s, generation).is_some_and(|why| why.contains("DLSS") && why.contains("FSR")));
+    assert!(!rows(&s).contains(&setting(&s, "frame_generator")) && !rows(&s).contains(&Item::FgAuto));
+}
+
+#[test]
 fn what_the_limit_counts_keeps_its_place_where_frames_can_be_generated() {
     for card in [Tier::Rtx50, Tier::Rtx40, Tier::Rtx30, Tier::Amd, Tier::Intel] {
         let _card = Shown::on(card);
