@@ -100,7 +100,7 @@ fn cut<T>(
 pub(super) fn send(shadow: &Arc<Shadow>) -> bool {
     let cut = cut(shadow, shadow.len, |sends| {
         sends.seq += 1;
-        super::object_direct::queued(shadow);
+        super::object_direct::reading(shadow);
         sends.seq
     });
     let Some((piece, seq)) = cut else { return false };
@@ -128,6 +128,7 @@ pub(super) fn send(shadow: &Arc<Shadow>) -> bool {
     #[cfg(test)]
     pause_after_read();
     let mut sends = sends();
+    super::object_direct::read(shadow);
     if !newest(&shadow.newest_upload, seq) {
         sends.staging.taken(piece.arena, 0);
         drop(sends);
@@ -158,6 +159,7 @@ pub(super) fn send(shadow: &Arc<Shadow>) -> bool {
     let crate::memory::staging::Piece { buffer: upload, offset, arena, .. } = piece;
     let dst_at = shadow.base_offset();
     sends.sends.push(OwnedSend { copy: shadow.clone(), upload, dst_at, offset, len, parts: Vec::new(), arena });
+    super::object_direct::queued(shadow);
     OWNED_WAITING.store(true, Ordering::Release);
     all_read
 }

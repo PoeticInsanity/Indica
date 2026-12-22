@@ -8,16 +8,39 @@ const PENDING: u64 = u64::MAX;
 pub(super) struct Direct {
     map: usize,
     marks: [AtomicU64; 2],
+    reading: AtomicU64,
     lock: Mutex<()>,
 }
 
 impl Direct {
     pub(super) fn new(map: *mut u8) -> Direct {
-        Direct { map: map as usize, marks: [AtomicU64::new(0), AtomicU64::new(0)], lock: Mutex::new(()) }
+        Direct {
+            map: map as usize,
+            marks: [AtomicU64::new(0), AtomicU64::new(0)],
+            reading: AtomicU64::new(0),
+            lock: Mutex::new(()),
+        }
+    }
+
+    fn may(&self, finished: u64, cut: u64) -> bool {
+        self.reading.load(Relaxed) == 0
+            && crate::memory::fed_heap::direct_may_write(self.marks[0].load(Relaxed), self.marks[1].load(Relaxed), finished, cut)
     }
 }
 
 static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+pub(super) fn reading(shadow: &Shadow) {
+    if let Some(d) = &shadow.object_direct {
+        d.reading.fetch_add(1, Relaxed);
+    }
+}
+
+pub(super) fn read(shadow: &Shadow) {
+    if let Some(d) = &shadow.object_direct {
+        d.reading.fetch_sub(1, Relaxed);
+    }
+}
 
 pub(super) fn queued(shadow: &Shadow) {
     if let Some(d) = &shadow.object_direct {
@@ -34,9 +57,7 @@ pub(super) fn taken(shadow: &Shadow, number: u64) {
 fn may_write(d: &Direct, bytes: u64) -> Option<MutexGuard<'_, ()>> {
     let sends = OWNED_SENDS.lock().unwrap_or_else(|e| e.into_inner());
     let (finished, cut) = (crate::host::finished(), crate::memory::fed_heap::direct_cut());
-    let may = !crate::memory::fed_heap::direct_post_cut()
-        && crate::memory::fed_heap::direct_may_write(d.marks[0].load(Relaxed), d.marks[1].load(Relaxed), finished, cut);
-    if !may {
+    if crate::memory::fed_heap::direct_post_cut() || !d.may(finished, cut) {
         drop(sends);
         COUNTS[2].fetch_add(1, Relaxed);
         COUNTS[3].fetch_add(bytes, Relaxed);
@@ -124,9 +145,7 @@ mod tests {
     fn a_copy_follows_the_heaps_rule() {
         let mut map = [0u8; 16];
         let d = Direct::new(map.as_mut_ptr());
-        let may = |finished, cut| {
-            crate::memory::fed_heap::direct_may_write(d.marks[0].load(Relaxed), d.marks[1].load(Relaxed), finished, cut)
-        };
+        let may = |finished, cut| d.may(finished, cut);
         d.marks[0].store(PENDING, Relaxed);
         assert!(!may(100, 100));
         d.marks[0].store(5, Relaxed);
@@ -136,5 +155,21 @@ mod tests {
         assert!(may(5, 5), "the next submission is not cut yet");
         assert!(!may(5, 6), "the first to see it runs");
         assert!(may(6, 7));
+    }
+
+    #[test]
+    fn a_copy_is_not_written_in_place_while_an_older_upload_is_still_to_land() {
+        let mut map = [0u8; 16];
+        let d = Direct::new(map.as_mut_ptr());
+        d.marks[0].store(PENDING, Relaxed);
+        d.reading.fetch_add(1, Relaxed);
+        d.marks[0].store(5, Relaxed);
+        assert!(!d.may(5, 5), "the second upload's bytes are being read");
+        d.reading.fetch_sub(1, Relaxed);
+        d.marks[0].store(PENDING, Relaxed);
+        assert!(!d.may(5, 5), "the second upload waits for a submission");
+        d.marks[0].store(6, Relaxed);
+        assert!(!d.may(5, 6), "the submission that carries it runs");
+        assert!(d.may(6, 6));
     }
 }
