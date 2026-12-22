@@ -514,7 +514,7 @@ internal static class Checks {
         var eg = new GameEntry { shaders = "needed" };
         Precompile.Record(eg,enzoDone);
         need(eg.shaders == "ready" && !Shell.PrepHoldsBench(eg),"enzo_frnt's case: ready, the benchmark goes");
-        need(eg.waiting == 941 && Precompile.AlreadyPrepared(eg,941) && !Precompile.AlreadyPrepared(eg,942),"the next check of the same 941 asks nothing");
+        need(eg.waiting == 941 && Precompile.AlreadyPrepared(eg,926) && !Precompile.AlreadyPrepared(eg,927),"the next check of the same 926 asks nothing: it leaves out the 15 that wait");
         var mixedReport = new PrecompileReport();
         foreach (var line in caseLog.Split('\n')) mixedReport.Add(line.TrimEnd('\r'));
         mixedReport.Add("2026-12-08T07:45:03.600000Z  WARN coroq::precompile: precompile: not made (second try): no receipt, blob not written or not stored: the disk is full key=00000000000000000000000000000000 quad=false");
@@ -4725,6 +4725,12 @@ internal static class Checks {
                 break;
             case "warmLoopInside":
                 Shell.WarmLoopChecks(root,home);
+                break;
+            case "prepCount":
+                OutdatedNotice(root,"prepCountInside");
+                break;
+            case "prepCountInside":
+                Shell.PrepCountChecks(root,home);
                 break;
             case "prepPartialState":
                 PrepPartialState();

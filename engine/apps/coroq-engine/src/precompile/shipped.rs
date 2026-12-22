@@ -3,12 +3,23 @@
 
 use std::fmt;
 
-pub(crate) fn check_line(buildable: usize) -> String {
-    format!("precompile-check {buildable}")
+use coroq_hle::modules::graphics::d3d12x::offline::Counts;
+
+pub(crate) fn scope_line(left: usize, total: usize) -> String {
+    format!("precompile scope essential {left} {total}")
 }
 
-pub(crate) fn manifest_line(total: usize, buildable: usize, waiting: usize) -> String {
-    format!("precompile-manifest {total} {buildable} {waiting}")
+pub(crate) fn count_lines(
+    left: usize,
+    essential: Option<usize>,
+    waiting: Option<usize>,
+    manifest: Option<Counts>,
+) -> String {
+    let mut lines = vec![format!("precompile-check {left}")];
+    lines.extend(essential.map(|total| scope_line(left, total)));
+    lines.extend(waiting.map(|waiting| format!("precompile-waiting {waiting}")));
+    lines.extend(manifest.map(|m| format!("precompile-manifest {} {} {}", m.total, m.buildable, m.waiting)));
+    lines.join("\n")
 }
 
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -51,5 +62,19 @@ pub(crate) fn refusal<B: PartialEq + Default + fmt::Display>(
             Some(format!("made from the title build {made_for}, the installed one is {installed}"))
         }
         Ok(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COUNT: &str = include_str!("../../../../../launcher/src/launcher/testdata/case-prep-count.txt");
+
+    #[test]
+    fn a_count_says_what_can_be_made_now_and_what_waits_for_the_game() {
+        let manifest = Counts { total: 104_400, buildable: 104_345, waiting: 55 };
+        assert_eq!(COUNT.replace('\r', "").trim_end(), count_lines(10, Some(9_509), Some(54), Some(manifest)));
+        assert_eq!(count_lines(0, None, None, None), "precompile-check 0");
     }
 }

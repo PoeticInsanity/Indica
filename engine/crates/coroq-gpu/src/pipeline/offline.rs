@@ -7,6 +7,8 @@ mod disk_cache;
 mod drain;
 mod program;
 mod sources;
+#[cfg(test)]
+mod waiting_tests;
 mod working_set;
 
 use std::collections::{HashMap, HashSet};
@@ -930,6 +932,13 @@ impl Built {
         self.left.iter().sum()
     }
 
+    pub fn wait(&mut self, jobs: usize) {
+        self.total += jobs;
+        self.done += jobs;
+        self.failed += jobs;
+        self.causes[Cause::Container as usize] += jobs;
+    }
+
     pub fn give_up(&mut self) {
         for (n, left) in self.left.iter_mut().enumerate() {
             self.causes[n] += *left;
@@ -1258,9 +1267,15 @@ fn estimated_cost_of<'a>(shaders: impl IntoIterator<Item = (&'a str, Option<usiz
     u32::try_from(bytes / 1024).unwrap_or(u32::MAX)
 }
 
+pub fn waiting_apart() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("COROQ_PRECOMPILE_WAITING_APART").as_deref() != Ok("0"))
+}
+
 pub struct Plan {
     list: Vec<created::Listed>,
     jobs: Vec<Job>,
+    waiting: Vec<Job>,
     stamp: Option<String>,
     own: usize,
     manifest: Option<(String, bool)>,
@@ -1456,7 +1471,7 @@ impl Plan {
             Taken::Used { digest, .. } => Some((digest.to_owned(), true)),
             Taken::Refused { digest } => Some((digest.to_owned(), false)),
         };
-        Ok(Self { list, jobs, stamp, own, manifest, containers, source, essential })
+        Ok(Self { list, jobs, waiting: Vec::new(), stamp, own, manifest, containers, source, essential })
     }
 
     pub fn essential(&self) -> Option<Essential> {
@@ -1465,6 +1480,18 @@ impl Plan {
 
     pub fn outstanding(&self) -> usize {
         self.jobs.len()
+    }
+
+    pub fn set_waiting_apart(&mut self) -> usize {
+        if !self.jobs.is_empty() {
+            let containers = self.containers.get_or_init(created::containers);
+            let (jobs, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.jobs)
+                .into_iter()
+                .partition(|job| self.list[job.record].shaders.iter().all(|(_, hash)| containers.contains_key(hash)));
+            self.jobs = jobs;
+            self.waiting.extend(waiting);
+        }
+        self.waiting.len()
     }
 
     pub fn retain_keys(&mut self, keys: &HashSet<String>) -> usize {
@@ -1510,14 +1537,12 @@ impl Plan {
     }
 
     fn own_without_containers(&self) -> usize {
-        if self.jobs.iter().all(|job| job.record >= self.own) {
+        let own = || self.jobs.iter().chain(&self.waiting).filter(|job| job.record < self.own);
+        if own().next().is_none() {
             return 0;
         }
         let containers = self.containers();
-        let records: HashSet<usize> = self
-            .jobs
-            .iter()
-            .filter(|job| job.record < self.own)
+        let records: HashSet<usize> = own()
             .filter(|job| !self.list[job.record].shaders.iter().all(|(_, hash)| containers.contains_key(hash)))
             .map(|job| job.record)
             .collect();

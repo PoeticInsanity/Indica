@@ -361,6 +361,7 @@ internal sealed partial class Shell {
             long checkedWorld = g.worldAt;
             int? total = await Task.Run(() => Precompile.Check(game,effective,loc,night,hw,console,log,graphicsFile,m => found = m,scope,s => scoped = s));
             if (finish != null) finish.Checked(total);
+            if (total.HasValue && Diagnostics.Enabled) Diagnostics.LauncherLog(home,PrepStateLog.Counted(g.Title,full,total.Value,scoped));
             warmChecking = false;
             if (found != null) { g.manifestTotal = found.Total; g.manifestBuildable = found.Buildable; g.manifestWaiting = found.Waiting; g.manifestRefused = found.Total == 0; }
             if (warmSkip) { Persist(); goto Done; }
