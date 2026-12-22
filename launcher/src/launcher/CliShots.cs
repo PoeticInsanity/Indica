@@ -78,6 +78,7 @@ internal static class CliShots {
         string reason;
         using (var source = Confined.OpenRead(home,Path.Combine(run.Folder,BenchCaptures.FolderName,shot.File),out reason)) {
         if (source == null) return reason == "not_found" ? Cli.Fail(Cli.NoGame,"not_found","the capture's file is missing: " + shot.File,"missing.shot")
+            : reason == Confined.InUse ? Cli.Fail(Cli.Refused,null,"the capture's file is held by another program")
             : Cli.Fail(Cli.Refused,reason,"the capture is outside the Coroq folder");
         if (source.Length > AgentStore.MostImage) return Cli.Fail(Cli.Refused,"too_large","the capture is larger than " + (AgentStore.MostImage >> 20) + " MB");
         int w, h, sw, sh;

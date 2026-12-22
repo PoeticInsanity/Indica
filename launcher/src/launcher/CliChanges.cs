@@ -106,10 +106,14 @@ internal static class CliChanges {
         if (g == null) code = CliExtras.NoGame(said);
         return g;
     }
+    internal static int InUse() { return Cli.Fail(Cli.Refused,null,"the game's settings are held by another program: nothing done, try again"); }
     static string FileText(string home,string path,out int code) {
         code = Cli.Ok;
-        try { return Confined.ReadText(home,path,Confined.MostSettings); }
+        string reason, text;
+        try { text = Confined.ReadText(home,path,Confined.MostSettings,out reason); }
         catch (InvalidDataException) { code = Cli.Fail(Cli.Refused,"too_large","the file is larger than 1 MB"); return null; }
+        if (text == null && reason == Confined.InUse) code = InUse();
+        return text;
     }
 
     static Plan StopPlan(string home,out int code) {
@@ -152,7 +156,10 @@ internal static class CliChanges {
         for (int n = 2; Confined.FileExists(home,Path.Combine(backups,id + ".json")); n++) id = now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture) + "-" + n.ToString(CultureInfo.InvariantCulture);
         string file = GraphicsSettings.PathIn(CliInfo.TitleHome(home,g)), to = Path.Combine(backups,id + ".json");
         using (var s = Confined.OpenRead(home,file,out reason)) {
-            if (s == null && reason != "not_found") { code = Cli.Fail(Cli.Refused,"outside_root","the game's settings are not a plain file of the Coroq folder"); return null; }
+            if (s == null && reason != "not_found") {
+                code = reason == Confined.InUse ? InUse() : Cli.Fail(Cli.Refused,"outside_root","the game's settings are not a plain file of the Coroq folder");
+                return null;
+            }
             try {
                 if (s == null) { Confined.WriteText(home,to,Absent); return id; }
                 if (s.Length > Confined.MostSettings) { code = Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); return null; }
@@ -240,6 +247,8 @@ internal static class CliChanges {
         var g = Game(prefs,r.Game,out code);
         if (g == null) return null;
         if (Held(r)) { code = Busy(); return null; }
+        FileText(home,GraphicsSettings.PathIn(CliInfo.TitleHome(home,g)),out code);
+        if (code != Cli.Ok) return null;
         CliExtras.Advice a;
         try { a = CliExtras.AdviceFor(home,prefs,g); }
         catch (InvalidDataException) { code = Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); return null; }
@@ -304,6 +313,8 @@ internal static class CliChanges {
         var g = Game(prefs,r.Game,out code);
         if (g == null) return null;
         if (Held(r)) { code = Busy(); return null; }
+        FileText(home,GraphicsSettings.PathIn(CliInfo.TitleHome(home,g)),out code);
+        if (code != Cli.Ok) return null;
         CliExtras.Advice a;
         try { a = CliExtras.AdviceFor(home,prefs,g); }
         catch (InvalidDataException) { code = Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); return null; }

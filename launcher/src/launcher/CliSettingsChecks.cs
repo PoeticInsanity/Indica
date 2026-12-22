@@ -174,6 +174,21 @@ internal static partial class AgentsMcpChecks {
         Looked("settings reset");
     }
 
+    static void HeldFile(string home,string path) {
+        File.WriteAllText(path,FromGame);
+        int kept = Directory.GetFiles(home,"*.json",SearchOption.AllDirectories).Length;
+        using (new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)) {
+            Need(Set(home,"vignette=off") == Cli.Refused && Run(Req("settings","get","1","--json"),home) == Cli.Refused,"the file held by another program: said, nothing asked nor written");
+        }
+        Need(File.ReadAllText(path) == FromGame && Directory.GetFiles(home,"*.json",SearchOption.AllDirectories).Length == kept,"nothing written, no backup of a file that was not read");
+        using (var held = new System.Threading.ManualResetEventSlim(false)) {
+            var brief = new System.Threading.Thread(() => { using (new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.None)) { held.Set(); System.Threading.Thread.Sleep(45); } });
+            brief.Start(); held.Wait(5000);
+            Need(Shown(home)["reflex"] as string == "on","held for a moment: read all the same");
+            brief.Join();
+        }
+    }
+
     static void ProfilesTake(string home,string path) {
         Need(Run(Req("profile","save","Wide","--set","display.shape=21:9","--set","vignette=off","--set","frame_rate=unlocked","--set","taa=2","--json"),home) == Cli.Ok,"a profile with settings of the window");
         var said = (Dictionary<string,object>)Result()["settings"];
@@ -204,6 +219,7 @@ internal static partial class AgentsMcpChecks {
         GameThenCommand(home,path);
         WhileItRuns(home,path);
         ResetKeeps(home,path);
+        HeldFile(home,path);
         ProfilesTake(home,path);
         Console.WriteLine("cliSettings: " + CliSettings.All.Length + " settings, " + written + " values written and read back");
     }

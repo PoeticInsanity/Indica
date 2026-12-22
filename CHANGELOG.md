@@ -364,6 +364,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   hundred: aspect ratio, HDR, sound, texture budget, sharpness, lighting switches. `key=default` puts one back, a game
   under way takes the change at once (`COROQ_CLI_WHILE_PLAYING=0`), and a reset keeps your console, screen and sound
   device.
+- **Launcher:** `coroq-cli` says when the settings file is held by another program instead of taking it for a missing
+  one.
 - **Engine and performance:** A small copy kept in the PC's memory starts on zeros even in memory used for the first
   time. Direct3D gives clean memory almost always, not always.
 - **In-game menu and launcher:** On a Radeon RX 5000 to RX 7000, the launcher said that FSR 4 runs where AMD offers it, but

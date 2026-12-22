@@ -201,8 +201,9 @@ internal static class CliProfiles {
         string path = GraphicsSettings.PathIn(CliInfo.TitleHome(home,g)), reason;
         GraphicsSettings gs;
         string text;
-        try { text = Confined.ReadText(home,path,Confined.MostSettings); }
+        try { text = Confined.ReadText(home,path,Confined.MostSettings,out reason); }
         catch (InvalidDataException) { return Cli.Fail(Cli.Refused,"too_large","the game's settings are larger than 1 MB"); }
+        if (text == null && reason == Confined.InUse) return CliChanges.InUse();
         if (text == null && Confined.Check(home,path,out reason) == null) return Cli.Fail(Cli.Refused,"outside_root","the game's settings are outside the Coroq folder");
         gs = text != null ? GraphicsSettings.FromText(text) : GraphicsSettings.Defaults();
         if (!gs.Exists && !r.Agent) { var shared = GraphicsSettings.FromText(Confined.ReadRootFile(home,GraphicsSettings.FileName,Confined.MostSettings)); if (shared.Exists) gs = shared; }

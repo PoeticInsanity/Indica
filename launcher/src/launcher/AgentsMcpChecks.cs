@@ -74,7 +74,7 @@ internal static partial class AgentsMcpChecks {
             case "cliFamilies": return "every new command classed once (read, change, job; its family), a family turned off refused with permission_off before any question, reads asked when the player wants it, the consent time the player's";
             case "cliMoreReads": return "live, recommend, vram, doctor, crash, logs, saves, mods, shaders, controls, version and open answer headlessly with closed events, paths masked, refusals named";
             case "cliMoreChanges": return "settings set and reset, recommend --apply, saves snapshot and restore, mods, shaders clear, controls import and stop-game ask first, do nothing when refused or changed after the question, and keep a backup";
-            case "cliSettings": return "every setting and every value written as the window writes it, read back and shown, whatever the game's menu wrote; the reset, a game that runs, the profiles";
+            case "cliSettings": return "every setting and every value written as the window writes it, read back and shown, whatever the game's menu wrote; the reset, a file in use, a game that runs, the profiles";
             default: return "--format table and csv, --quiet, help per command, the new options refused where they do not belong, the schema and the error codes list the new reasons";
         }
     }
