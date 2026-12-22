@@ -114,7 +114,9 @@ mod room;
 pub(crate) use caps::{caps, compile_room, margin_caps_on, room, room_now, say_cap};
 pub(crate) use room::{Caps, Judge, MB_PER_WORKER, SMALL_PC_MB, judge, threshold_mb as margin_threshold_mb};
 #[cfg(test)]
-pub(crate) use room::{PoolWatch, STARVED_REFUSALS, Watched, card_cap_given, room_of};
+pub(crate) use room::{
+    PoolWatch, STARVED_REFUSALS, Watched, arena_emergency, card_cap_given, margin_pressed, room_of,
+};
 
 pub(crate) use caps::physical_budgets_on;
 pub(crate) use room::Room;

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use crate::memory::host_pools::Pool;
 
 pub(crate) mod again;
+mod ahead;
+pub(crate) use ahead::{ahead_hold, ahead_pressed};
 mod cap_source;
 pub(crate) mod config_fit;
 pub(crate) use cap_source::Source;
@@ -428,28 +430,6 @@ pub(crate) fn compaction_threshold(f: Figures) -> u64 {
 
 pub(crate) fn compaction_threshold_for(f: Figures, upscaler: bool) -> u64 {
     f.target().saturating_sub(256 << 20).min(rules::copy_placement_cap(f.budget, upscaler, 0, admit_reserve()))
-}
-
-pub(crate) fn ahead_hold(bytes: u64) -> Option<Hold> {
-    let (f, at_look) = look(true);
-    if let Some(f) = f {
-        let grown = crate::textures::heap::bytes().map_or(0, |[heaps, _]| heaps.saturating_sub(at_look));
-        if !physical::room_for(f.used, grown, bytes) {
-            return None;
-        }
-    }
-    if gate_on() { gate_hold(bytes) } else { may_grow(bytes).then(Hold::none) }
-}
-
-pub(crate) fn ahead_pressed() -> bool {
-    if shared_pressed() {
-        return true;
-    }
-    let tense = physical::is_tense() || crate::memory::commit::margin::pressed();
-    if !*hysteresis::ENABLED {
-        return tense || figures().is_some_and(|f| f.used > f.target());
-    }
-    figures().is_some_and(|f| f.used > f.target()) || (tense && !adjusting())
 }
 
 pub(crate) fn may_place(bytes: u64) -> bool {

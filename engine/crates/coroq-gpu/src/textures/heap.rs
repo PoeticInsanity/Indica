@@ -42,7 +42,7 @@ unsafe extern "C" {
     fn coroq_d3d12ma_set_tight(on: i32);
 }
 
-mod ahead;
+pub(crate) mod ahead;
 pub(crate) use ahead::line as ahead_line;
 
 const HOW_MADE: u32 = 16;

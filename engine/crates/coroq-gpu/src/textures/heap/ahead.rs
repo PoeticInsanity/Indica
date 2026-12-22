@@ -34,7 +34,8 @@ pub(crate) fn mode() -> Mode {
             "texture heaps made ahead: {} (COROQ_TEXTURE_HEAP_AHEAD: unset or 1 on, 0 off, report counts only): every \
              {} ms a thread of the layer's below the normal priority holds one heap ahead for each pool of the \
              streamed textures whose free space is under {} MB or what its pieces grew by in the last {} s, while the \
-             card's budget and its physical room let the heaps grow; a placement with no room takes it",
+             card's budget, its physical room and the commit margin let the heaps grow; a placement with no room takes \
+             it, and it goes back past the card's target or in the commit margin's emergency",
             match mode {
                 Mode::Off => "off, every heap made on the placing thread",
                 Mode::On => "on",
@@ -311,9 +312,9 @@ fn line_of(mode: Mode, c: &[u64; COUNTS], ahead_us: u64, placed_us: u64) -> Stri
     let ms = |us: u64| format!("{}.{}", us / 1000, us % 1000 / 100);
     format!(
         "texture heaps made ahead (COROQ_TEXTURE_HEAP_AHEAD {}), the last {} s: {} new heaps made ahead on the layer's \
-         thread and {} spares held (the longest {} ms), {} refused by the card's budget, {} wanted and counted only, {} \
-         taken by a placement, {} given back under pressure; made by a placement on its own thread: {} heaps of the \
-         pools and {} heaps of a texture's own, {} of them over {} ms, the longest {} ms",
+         thread and {} spares held (the longest {} ms), {} refused by the card's budget or the commit margin, {} \
+         wanted and counted only, {} taken by a placement, {} given back under pressure; made by a placement on its \
+         own thread: {} heaps of the pools and {} heaps of a texture's own, {} of them over {} ms, the longest {} ms",
         match mode {
             Mode::Off => "off",
             Mode::On => "on",
