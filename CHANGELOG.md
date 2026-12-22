@@ -98,6 +98,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   for a driver that does not follow the first setting: the frame rate goes up, and a picture can take 6 to 30 ms more to
   reach the screen. The mode stays while frames are generated, under a frame rate limit that holds, and where its sleep
   is too short to be the cause (`COROQ_REFLEX_SLEEP_COST=0`: never).
+- **Engine and performance:** `COROQ_PHASE_PICK_US` sets from how many microseconds of work a recording thread back for
+  more takes the heaviest phase left instead of the next one: 3000 as before when it is not set. For tests: 1200 should
+  shorten the end of the recording when the lighting is in parts.
 - **Engine and performance:** `COROQ_SUBRENDER_WORKERS` also takes 9 and 10: nine or ten threads record the frame, for a
   measure on processors with many cores. Unset, nothing changes: eight at most.
 - **Engine and performance:** A test, off by default: a heap of the card's memory made on one of the game's threads is

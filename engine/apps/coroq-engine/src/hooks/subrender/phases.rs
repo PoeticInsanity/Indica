@@ -47,6 +47,7 @@ struct Bound {
     weights: &'static [(usize, u32)],
     weights_by_id: &'static [(usize, u32, u32)],
     threads: u32,
+    pick_from: u32,
     raise: bool,
     raise_every_part: bool,
     seat: Option<i32>,
@@ -227,7 +228,7 @@ fn record(b: &Bound, phase: Phase, part: Option<split::Part>, took: Duration) {
     if next == last {
         return;
     }
-    let bump = FAST_PICK.load(Ordering::Relaxed) && schedule::shift_matters(last, next);
+    let bump = FAST_PICK.load(Ordering::Relaxed) && schedule::shift_matters(last, next, b.pick_from);
     if bump {
         REVISION.fetch_add(1, Ordering::AcqRel);
     }
@@ -396,7 +397,7 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
     if let Some((revision, stamp)) = cache
         && head.ready
         && let Some(bound) = schedule::segment_bound(SEGMENT.load(Ordering::Relaxed), stamp, head_slot)
-        && !schedule::picks_over(head, bound)
+        && !schedule::picks_over(head, bound, b.pick_from)
         && revision == REVISION.load(Ordering::Acquire)
     {
         SCANS_SPARED.fetch_add(1, Ordering::Relaxed);
@@ -412,7 +413,7 @@ unsafe fn pick(b: &Bound, ring: &mut Ring<'static>) {
         SEGMENT.store(packed, Ordering::Relaxed);
     }
     let (best, weight, best_phase) = scan.best.unwrap_or((0, 0, 0));
-    let mut place = if best > 0 && schedule::picks_over(head, weight) { best } else { 0 };
+    let mut place = if best > 0 && schedule::picks_over(head, weight, b.pick_from) { best } else { 0 };
     if let Some(order) = &order {
         place = order.pick(head.ready.then_some(head_phase), best_phase, place, scan.producer, scan.a1);
     }
@@ -578,6 +579,7 @@ pub(super) fn install(
     detoured: impl FnOnce() -> bool,
 ) {
     let order = Order::read(std::env::var("COROQ_PHASE_ORDER").ok().as_deref());
+    let pick_from = schedule::pick_from(std::env::var("COROQ_PHASE_PICK_US").ok().as_deref());
     let mut processors = None;
     let boost = std::env::var("COROQ_PHASE_BOOST").ok();
     let raise_every_part = schedule::raise_every_part(boost.as_deref());
@@ -672,6 +674,7 @@ pub(super) fn install(
         weights: q.weights,
         weights_by_id: q.weights_by_id,
         threads: threads as u32,
+        pick_from,
         raise,
         raise_every_part,
         seat: schedule::recorder_seat(seat_asked.as_deref(), raise),
@@ -733,10 +736,12 @@ pub(super) fn install(
     tracing::info!(
         "render phases: the task runner's call redirected for {threads} recording threads (critical \
          phases raised: {raise}, durations measured); waves ordered: {ordering} (phases of {} ms or \
-         more ahead, heaviest first, {} at most, two threads in the title's order); a wave's bound \
-         spares a thread's queue scan: {fast} (COROQ_SUBRENDER_FAST_POP)",
+         more ahead, heaviest first, {} at most, two threads in the title's order; a thread back for more \
+         takes the heaviest from {} ms, COROQ_PHASE_PICK_US); a wave's bound spares a thread's queue scan: \
+         {fast} (COROQ_SUBRENDER_FAST_POP)",
         f64::from(HEAVY_US) / 1000.0,
-        schedule::MOST_AHEAD
+        schedule::MOST_AHEAD,
+        f64::from(pick_from) / 1000.0
     );
     let phases_detoured = split_wanted && start_detoured();
     split::install(base, hash, run_phases, true, phases_detoured);

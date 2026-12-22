@@ -34,6 +34,10 @@ impl Order {
     }
 }
 
+pub fn pick_from(value: Option<&str>) -> u32 {
+    value.and_then(|v| v.trim().parse().ok()).filter(|us| (1..=SAMPLE_CAP_US).contains(us)).unwrap_or(PICK_US)
+}
+
 pub fn raise_on(value: Option<&str>, processors: impl FnOnce() -> usize) -> bool {
     match value.map(str::trim) {
         Some("1") => true,
@@ -135,9 +139,9 @@ pub fn smoothed(last: u32, sample_us: u64) -> u32 {
     ((u64::from(last) * 7 + sample) / 8) as u32
 }
 
-pub fn shift_matters(old: u32, next: u32) -> bool {
+pub fn shift_matters(old: u32, next: u32, pick_from: u32) -> bool {
     let crosses = |at: u32| (old < at) != (next < at);
-    next.abs_diff(old) >= SHIFT_US || crosses(HEAVY_US) || crosses(PICK_US)
+    next.abs_diff(old) >= SHIFT_US || crosses(HEAVY_US) || crosses(pick_from)
 }
 
 pub fn duration_key(function_rva: usize, id: u32) -> u64 {
@@ -342,8 +346,8 @@ pub fn scan(
     scan
 }
 
-pub fn picks_over(head: Queued, weight: u32) -> bool {
-    !head.ready || (weight >= PICK_US && weight > head.weight)
+pub fn picks_over(head: Queued, weight: u32, pick_from: u32) -> bool {
+    !head.ready || (weight >= pick_from && weight > head.weight)
 }
 
 pub const WRITE_DONE: u64 = 1 << 16;
@@ -512,12 +516,23 @@ mod tests {
 
     #[test]
     fn only_a_shift_that_can_change_a_choice_moves_the_revision() {
-        assert!(!shift_matters(5_000, 5_099));
-        assert!(!shift_matters(5_000, 4_901));
-        assert!(shift_matters(5_000, 5_100));
-        assert!(!shift_matters(0, 50));
-        assert!(shift_matters(HEAVY_US - 10, HEAVY_US + 10));
-        assert!(shift_matters(PICK_US, PICK_US - 1));
+        assert!(!shift_matters(5_000, 5_099, PICK_US));
+        assert!(!shift_matters(5_000, 4_901, PICK_US));
+        assert!(shift_matters(5_000, 5_100, PICK_US));
+        assert!(!shift_matters(0, 50, PICK_US));
+        assert!(shift_matters(HEAVY_US - 10, HEAVY_US + 10, PICK_US));
+        assert!(shift_matters(PICK_US, PICK_US - 1, PICK_US));
+        assert!(!shift_matters(PICK_US, PICK_US - 1, 2_000));
+        assert!(shift_matters(2_000, 1_999, 2_000));
+    }
+
+    #[test]
+    fn a_thread_back_for_more_picks_from_three_milliseconds_unless_told() {
+        assert_eq!(pick_from(None), PICK_US);
+        assert_eq!(pick_from(Some(" 1200 ")), 1_200);
+        for wrong in ["", "0", "-5", "1.2", "50001", "yes"] {
+            assert_eq!(pick_from(Some(wrong)), PICK_US, "{wrong}");
+        }
     }
 
     #[test]
@@ -610,10 +625,12 @@ mod tests {
         assert_eq!(scan.a1, Some(3));
         assert_eq!(scan.bound, 9000);
         assert_eq!(scan.end, ring.slot(5));
-        assert!(picks_over(Queued::new(true, 100), 5000));
-        assert!(!picks_over(Queued::new(true, 6000), 5000));
-        assert!(!picks_over(Queued::new(true, 100), 2999));
-        assert!(picks_over(Queued::new(false, 100), 1));
+        assert!(picks_over(Queued::new(true, 100), 5000, PICK_US));
+        assert!(!picks_over(Queued::new(true, 6000), 5000, PICK_US));
+        assert!(!picks_over(Queued::new(true, 100), 2999, PICK_US));
+        assert!(picks_over(Queued::new(true, 100), 2999, HEAVY_US));
+        assert!(!picks_over(Queued::new(true, 3000), 2999, HEAVY_US));
+        assert!(picks_over(Queued::new(false, 100), 1, PICK_US));
     }
 
     #[test]
