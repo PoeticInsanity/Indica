@@ -501,7 +501,7 @@ internal sealed partial class Shell {
                 Persist();
                 throw new Problem("warmupNotRead");
             }
-            if (!total.HasValue) throw new Problem("warmupUnsupported");
+            if (!total.HasValue) throw new Problem("warmupFailed");
             warmScoped = scoped != null;
             if (scoped != null) g.essentialTotal = scoped.Total;
             if (full) {

@@ -242,12 +242,12 @@ internal sealed partial class Shell {
         Func<int> done = () => { string key = at(); int n; return made.TryGetValue(key,out n) ? n : 0; };
         Action<GameEntry> during = null;
         var runs = new List<string>();
-        bool stuck = false;
+        bool stuck = false, mute = false;
         var ended = new System.Threading.ManualResetEvent(false);
         Precompile.AbortProbe = () => ended.Set();
         Precompile.ReadProbe = (console,progress) => 0;
         Precompile.ScopeProbe = console => essential;
-        Precompile.CheckProbe = (console,level) => level == "essential" ? Math.Max(0,essential - done()) : Math.Max(0,essential + rest - done());
+        Precompile.CheckProbe = (console,level) => mute ? (int?)null : level == "essential" ? Math.Max(0,essential - done()) : Math.Max(0,essential + rest - done());
         Precompile.RunProbe = (console,total) => {
             string key = at(); bool stopped = false;
             shell.Dispatcher.Invoke(new Action(delegate {
@@ -397,6 +397,16 @@ internal sealed partial class Shell {
             need(play != null && play.EnvironmentVariables["COROQ_SKIP_PRELOAD"] == null && CompleteDue(a) && !shell.bgHeld.Contains(a),"Play during Complete: held, or the rest lost");
             need(shell.GoOnPreparing(),"the rest does not go on after the game"); settle("the rest");
             need(a.fullChecked && a.fullLeft == 0 && shell.ShadersOf(a).Phase == ShaderPhase.Ready && shell.ShadersOf(a).Percent == 1,"the rest: " + a.fullLeft + " left");
+
+            p.prepLevel = "essential"; mute = true;
+            shell.DoShaders(b,ShaderAct.Resume);
+            settle("an engine that gives no count");
+            held = shell.ShadersOf(b);
+            need(held.Phase == ShaderPhase.Stopped && held.Failure == shell.T("warmupFailed") && held.Main == ShaderAct.Resume,"an engine that gives no count: " + held.Phase + ", " + held.Failure);
+            mute = false;
+            shell.DoShaders(b,ShaderAct.Resume);
+            settle("after it");
+            need(b.shaders == "ready" && shell.ShadersOf(b).Failure == null,"after an engine that gave no count: " + b.shaders);
 
             File.WriteAllText(Path.Combine(home,"precompile.log"),"precompile done=72 total=72 failed=0");
             shell.Preloaded(a,DateTime.UtcNow.AddMinutes(-1));
