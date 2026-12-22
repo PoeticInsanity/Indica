@@ -8,10 +8,11 @@ use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, Vie
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--keys down,right,...] [--panel simple|band|advanced] \
-[--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
+[--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--card <family>] [--settings <graphics.json>] \
+[--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
 [--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
+       coroq-engine overlay-shot --cut [--size 1920x1080] [--card <family>] [--settings <graphics.json>] [--language <code>]
        coroq-engine overlay-shot --splash --out <png> [--stage <name>] [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 const SPLASH_AT: f32 = 1.6;
@@ -23,7 +24,11 @@ struct Asked {
     light: Option<bool>,
     reduced: bool,
     menu: Option<usize>,
+    row: Option<String>,
     keys: Vec<u32>,
+    typed: String,
+    card: Option<String>,
+    settings: Option<PathBuf>,
     panel: Option<View>,
     state: State,
     corner: Option<usize>,
@@ -37,6 +42,7 @@ struct Asked {
     repeat: u32,
     language: String,
     warp: bool,
+    cut: bool,
     splash: bool,
     stage: String,
     scale: f32,
@@ -53,6 +59,13 @@ fn key(name: &str) -> Result<u32, String> {
         "back" => settings::BACK,
         "next" => settings::NEXT_PAGE,
         "prev" => settings::PREV_PAGE,
+        "default" => settings::DEFAULT,
+        "clear" => settings::CLEAR,
+        "first" => settings::FIRST,
+        "last" => settings::LAST,
+        "find" => settings::FIND,
+        "changes" => settings::CHANGES,
+        "see" => settings::SEE,
         other => return Err(format!("unknown key `{other}`")),
     })
 }
@@ -66,7 +79,11 @@ fn parse() -> Result<Asked, String> {
         light: None,
         reduced: false,
         menu: None,
+        row: None,
         keys: Vec::new(),
+        typed: String::new(),
+        card: None,
+        settings: None,
         panel: None,
         state: State::Generation,
         corner: None,
@@ -80,6 +97,7 @@ fn parse() -> Result<Asked, String> {
         repeat: 60,
         language: "en".to_owned(),
         warp: false,
+        cut: false,
         splash: false,
         stage: "shaders".to_owned(),
         scale: 1.0,
@@ -104,7 +122,11 @@ fn parse() -> Result<Asked, String> {
             }
             "--reduce-transparency" => asked.reduced = true,
             "--menu" => asked.menu = Some(value()?.parse().map_err(|_| "--menu takes a page number")?),
+            "--row" => asked.row = Some(value()?),
+            "--card" => asked.card = Some(value()?),
+            "--settings" => asked.settings = Some(PathBuf::from(value()?)),
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
+            "--type" => asked.typed = value()?,
             "--panel" => {
                 asked.panel = match value()?.as_str() {
                     "simple" => Some(View::Simple),
@@ -141,6 +163,7 @@ fn parse() -> Result<Asked, String> {
             "--repeat" => asked.repeat = value()?.parse().map_err(|_| "--repeat takes a count")?,
             "--language" => asked.language = value()?,
             "--warp" => asked.warp = true,
+            "--cut" => asked.cut = true,
             "--splash" => asked.splash = true,
             "--stage" => asked.stage = value()?,
             "--scale" => asked.scale = value()?.parse().ok().filter(|s: &f32| (0.5..=4.0).contains(s)).ok_or("--scale takes 0.5 to 4")?,
@@ -155,7 +178,7 @@ fn parse() -> Result<Asked, String> {
         if asked.out.as_os_str().is_empty() {
             return Err("--out is needed".into());
         }
-    } else if asked.background.as_os_str().is_empty() || asked.out.as_os_str().is_empty() {
+    } else if !asked.cut && (asked.background.as_os_str().is_empty() || asked.out.as_os_str().is_empty()) {
         return Err("--background and --out are needed".into());
     }
     Ok(asked)
@@ -182,7 +205,9 @@ fn splash(asked: &Asked) -> ExitCode {
 
 fn press(bits: u32) {
     settings::input(bits, true);
-    settings::input(0, false);
+    if bits != settings::SEE {
+        settings::input(0, false);
+    }
 }
 
 fn median(v: &[f64]) -> f64 {
@@ -205,7 +230,11 @@ pub(crate) fn main() -> ExitCode {
     let home = std::env::temp_dir().join(format!("coroq-overlay-shot-{}", std::process::id()));
     let (roaming, local) = (home.join("roaming"), home.join("local"));
     let profile = roaming.join("Coroq");
-    if let Err(e) = std::fs::create_dir_all(&profile).and_then(|()| std::fs::create_dir_all(&local)) {
+    let given = |from: &PathBuf| std::fs::copy(from, profile.join("graphics.json")).map(|_| ());
+    let made = std::fs::create_dir_all(&profile)
+        .and_then(|()| std::fs::create_dir_all(&local))
+        .and_then(|()| asked.settings.as_ref().map_or(Ok(()), given));
+    if let Err(e) = made {
         eprintln!("Error: {}: {e}", home.display());
         return ExitCode::from(1);
     }
@@ -231,15 +260,32 @@ pub(crate) fn main() -> ExitCode {
     }
     settings::select_console(None);
     settings::load(profile.join("settings.toml"));
+    if let Some(card) = asked.card.as_deref().filter(|&card| !settings::show_card(card)) {
+        eprintln!("Error: no card family `{card}`");
+        return ExitCode::from(1);
+    }
+    overlay_shot::set_output(asked.size);
+    if asked.cut {
+        for line in settings::cut_texts(asked.size) {
+            println!("cut {line}");
+        }
+        let _ = std::fs::remove_dir_all(&home);
+        return ExitCode::SUCCESS;
+    }
     match asked.menu {
         Some(page) => {
             press(settings::TOGGLE);
             for _ in 1..page.max(1) {
                 press(settings::NEXT_PAGE);
             }
+            if let Some(row) = asked.row.as_deref().filter(|&row| !settings::show_row(row)) {
+                eprintln!("Error: no row `{row}`");
+                return ExitCode::from(1);
+            }
             for &k in &asked.keys {
                 press(k);
             }
+            settings::type_text(&asked.typed);
         }
         None => overlay_shot::hide_menu(),
     }
@@ -259,6 +305,9 @@ pub(crate) fn main() -> ExitCode {
     let taken = overlay_shot::take(&shot, &asked.background);
     for line in overlay_shot::messages() {
         eprintln!("d3d12 {line}");
+    }
+    for text in settings::cut_now() {
+        println!("cut {text}");
     }
     let _ = std::fs::remove_dir_all(&home);
     match taken {
