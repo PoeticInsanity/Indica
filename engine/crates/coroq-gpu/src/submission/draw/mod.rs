@@ -215,6 +215,7 @@ pub(crate) struct State {
     room_counted: u64,
     singles: (usize, Vec<u32>),
     list_views: crate::host::FastMap<(usize, usize), u32>,
+    list_room: tables::Room,
     raw_constants: entries::raw_constants::RawConstants,
     tables_gone: bool,
     upload_blocks: Vec<UploadBlock>,

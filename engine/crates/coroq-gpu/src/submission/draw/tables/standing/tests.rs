@@ -26,8 +26,12 @@ struct Layout {
 impl Layout {
     fn of(title: &Title, dice: &mut Dice, first: u32) -> Self {
         let count = 16 + dice.below(40);
+        Self::with(title, first, count, (0..count).filter(|_| !dice.one_in(8)))
+    }
+
+    fn with(title: &Title, first: u32, count: u32, described: impl Iterator<Item = u32>) -> Self {
         let mut classes = [const { Vec::new() }; 3];
-        for k in (0..count).filter(|_| !dice.one_in(8)) {
+        for k in described {
             let class = match title.view(first + k) {
                 Some(View::Constant(..)) => CBV,
                 view if shown_as(view.as_ref()) == ResourceType::Uav => UAV,

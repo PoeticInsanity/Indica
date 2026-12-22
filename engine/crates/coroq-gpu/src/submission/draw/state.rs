@@ -112,6 +112,7 @@ impl State {
             room_counted,
             singles,
             list_views,
+            list_room,
             raw_constants,
             tables_gone,
             upload_blocks,
@@ -186,6 +187,7 @@ impl State {
         singles.0 = 0;
         singles.1.reuse();
         list_views.reuse();
+        list_room.forget();
         raw_constants.clear();
         *tables_gone = false;
         upload_blocks.reuse();
@@ -231,6 +233,7 @@ impl State {
         self.persistent.iter_mut().for_each(Persistent::unmake);
         self.singles.1.clear();
         self.list_views.clear();
+        self.list_room.forget();
         self.raw_constants.clear();
         self.promoted.clear();
         self.tables_gone = true;

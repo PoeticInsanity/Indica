@@ -29,11 +29,14 @@ mod fills;
 pub(super) mod kept;
 mod packed_shifts;
 mod pending;
+mod room;
 mod stage_words;
 mod standing;
 
 use packed_shifts::Shifts;
 use pending::Pending;
+use room::Place;
+pub(super) use room::Room;
 pub(super) use stage_words::StageWords;
 use standing::Ground;
 
@@ -639,7 +642,7 @@ impl State {
             }
         }
         let mut target = starts.iter().find(|p| matches!(p.source, Source::Own(_))).unwrap_or(&starts[0]).chunk;
-        for _ in 0..3 {
+        for _ in 0..4 {
             let away: usize = starts.iter().filter(|p| p.chunk != target).map(|p| p.len).sum();
             if away == 0 {
                 break;
@@ -1078,7 +1081,14 @@ impl State {
         host: &crate::submission::descriptor::host::HostHeap,
         n: usize,
     ) -> Option<(usize, u64, *mut u32)> {
-        let Some((buffer, offset, _, to)) = list.scratch_view_words(n as u64 * 4) else {
+        let bytes = n as u64 * 4;
+        let under = (self.part, list.id(), heap_key);
+        if let Some(Place { chunk, offset, to }) = self.list_room.take(under, bytes) {
+            return Some((chunk, offset, to as *mut u32));
+        }
+        let asked = Room::asked(bytes);
+        crate::submission::tablefill::add(crate::submission::tablefill::N::RoomAsked, 1);
+        let Some((buffer, offset, _, to)) = list.scratch_view_words(asked) else {
             once!("draw: dropped, no scratch memory for a stage's table lists");
             return None;
         };
@@ -1092,6 +1102,7 @@ impl State {
             }
             self.list_views.insert((heap_key, chunk), view);
         }
+        self.list_room.keep(under, Place { chunk, offset, to: to as usize }, bytes, asked);
         Some((chunk, offset, to.cast()))
     }
 

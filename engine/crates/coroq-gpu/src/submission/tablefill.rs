@@ -279,9 +279,10 @@ pub(crate) enum N {
     StagesFound,
     Shifted,
     ShiftedApart,
+    RoomAsked,
 }
 
-const COUNTER_COUNT: usize = N::ShiftedApart as usize + 1;
+const COUNTER_COUNT: usize = N::RoomAsked as usize + 1;
 
 static GLOBAL_COUNTS: [AtomicU64; COUNTER_COUNT] = [const { AtomicU64::new(0) }; COUNTER_COUNT];
 
@@ -353,7 +354,8 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
          {:.1} lists built afresh for kept vectors of another length; {:.0} binds of a standing list read in place by \
          the quick path (COROQ_TABLES_FAST_PATH); {:.1} standing lists built again, their \
          filled constants written since; {:.0} lists written with a shifted raw view among theirs, {:.0} copied at a \
-         bind for it (COROQ_TABLE_SHIFTS_KEPT){}{}",
+         bind for it (COROQ_TABLE_SHIFTS_KEPT); scratch memory asked of the host list {:.0} times for them \
+         (COROQ_TABLE_LISTS_ROOM){}{}",
         at(N::Fills),
         at(N::BuiltTransient),
         at(N::BuiltPersistent),
@@ -385,6 +387,7 @@ fn format_counts(v: &[f64; COUNTER_COUNT]) -> String {
         at(N::Touched),
         at(N::Shifted),
         at(N::ShiftedApart),
+        at(N::RoomAsked),
         format_promoted(v),
         format_carry_check(v),
     )

@@ -10,14 +10,16 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_R16G16B16A16_FLOAT;
 use windows::core::Interface;
 
 use super::super::super::packed_shifts::READ_AT_A_BIND;
+use super::super::super::room::ONE_BY_ONE;
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
 struct Way {
     read_at_a_bind: bool,
+    one_by_one: bool,
 }
 
-const NOW: Way = Way { read_at_a_bind: false };
+const NOW: Way = Way { read_at_a_bind: false, one_by_one: false };
 
 struct Stage {
     host: HostShader,
@@ -134,6 +136,7 @@ impl Side {
     fn lists(&mut self, stage: &Stage, way: Way) -> (u64, Vec<(u8, u32)>) {
         STREAMED_ASKED_AGAIN.set(false);
         READ_AT_A_BIND.set(way.read_at_a_bind);
+        ONE_BY_ONE.set(way.one_by_one);
         let program = Program {
             host: &stage.host,
             tables: &stage.tables,
@@ -208,11 +211,74 @@ fn a_list_written_with_its_shifts_reads_as_one_whose_shifts_are_read_at_every_bi
             true,
         );
     }
-    let copied = programs_read_the_same([Way { read_at_a_bind: true }, NOW]);
+    let [copied, _] = programs_read_the_same([Way { read_at_a_bind: true, ..NOW }, NOW]);
     assert!(copied[1] < copied[0]);
 }
 
-fn programs_read_the_same(ways: [Way; 2]) -> [u64; 2] {
+#[test]
+fn lists_put_in_a_room_of_the_draws_read_as_those_put_one_by_one() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "lists_put_in_a_room_of_the_draws_read_as_those_put_one_by_one",
+            true,
+        );
+    }
+    let [_, asked] = programs_read_the_same([Way { one_by_one: true, ..NOW }, NOW]);
+    assert!(asked[1] * 4 < asked[0]);
+}
+
+#[test]
+fn the_lists_of_a_stage_are_put_together_wherever_they_lie() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(
+            module_path!(),
+            "the_lists_of_a_stage_are_put_together_wherever_they_lie",
+            true,
+        );
+    }
+    on_warp();
+    let (title, _objects) = Title::fed(0x1F83_D9AB_FB41_BD6B, 1024, 24);
+    let bound = [Bound { first: 0, layout: Some(0) }, Bound { first: 512, layout: Some(1) }];
+    let wide = |k: usize, count: u32| Layout::with(&title, bound[k].first, count, (0..24).chain([count - 1]));
+    let layouts = vec![wide(0, 700), wide(1, 500)];
+    let tables = Tables { title, layouts, kept: Vec::new() };
+    let title = &tables.title;
+    let reads = |slots: &[u8]| {
+        let read = |slot: u8| read_table(slot, Named::every(&tables.layouts[usize::from(slot)].entries));
+        Stage { host: shader(true), tables: slots.iter().map(|&slot| read(slot)).collect() }
+    };
+    let mut side = Side::new(title, false);
+    let started = Instant::now();
+    let mut tried: BTreeMap<(u64, u64, bool), u32> = BTreeMap::new();
+    while tried.keys().all(|&tried| tried != (4, 0, true)) && started.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        side.opened_again(title);
+        for (slot, table) in (0..).zip(bound) {
+            side.set_table(title, slot, title.at(table.first), Some(tables.layouts[usize::from(slot)].at));
+        }
+        let mut given = Vec::new();
+        let mut read = |side: &mut Side, slots: &[u8]| {
+            let stage = reads(slots);
+            let lists = side.lists(&stage, NOW);
+            side.seen(&tables, &bound, &stage, lists, &mut given)
+        };
+        let mut apart = read(&mut side, &[0]);
+        side.list.scratch(256 << 10).expect("the start of a second chunk");
+        apart.extend(read(&mut side, &[1]));
+        side.list.scratch((4 << 20) - (6 << 10)).expect("nearly all of a third chunk");
+        let before = [N::Copied, N::BuiltTransient].map(counted_for_test);
+        let together = read(&mut side, &[0, 1]);
+        let [copied, built] = [N::Copied, N::BuiltTransient].map(counted_for_test);
+        assert!(given.iter().all(Read::stands), "the words of a list changed after its bind");
+        *tried.entry((copied - before[0], built - before[1], together == apart)).or_default() += 1;
+    }
+    println!("(copies, lists made again meanwhile, read the same) and how often: {tried:?}");
+    assert!(tried.contains_key(&(4, 0, true)), "the lists were never as far apart as they can be");
+    side.end();
+}
+
+fn programs_read_the_same(ways: [Way; 2]) -> [[u64; 2]; 2] {
     on_warp();
     let (title, mut objects) = Title::fed(0x9B05_688C_2B3E_6C1F, 96, 24);
     half_floats(&title, &mut objects);
@@ -224,7 +290,7 @@ fn programs_read_the_same(ways: [Way; 2]) -> [u64; 2] {
     let mut pairs = [0; 3].map(|_| pair(&tables, &mut dice));
     let mut given = [const { [const { Vec::new() }; 2] }; 3];
     let (mut binds, mut entries, mut shifted, mut written) = (0, 0, 0, 0);
-    let mut copied = [0; 2];
+    let (mut copied, mut asked) = ([0; 2], [0; 2]);
     for step in 0..30_000 {
         let what = format!("step {step}");
         let k = dice.below(3) as usize;
@@ -235,10 +301,11 @@ fn programs_read_the_same(ways: [Way; 2]) -> [u64; 2] {
                 let mut seen = [const { Seen::new() }; 2];
                 for way in [first, 1 - first] {
                     let side = &mut pairs[k].sides[way];
-                    let before = [N::ShiftedApart, N::Shifted].map(counted_for_test);
+                    let before = [N::ShiftedApart, N::RoomAsked, N::Shifted].map(counted_for_test);
                     let lists = side.lists(&stage, ways[way]);
                     copied[way] += counted_for_test(N::ShiftedApart) - before[0];
-                    written += counted_for_test(N::Shifted) - before[1];
+                    asked[way] += counted_for_test(N::RoomAsked) - before[1];
+                    written += counted_for_test(N::Shifted) - before[2];
                     seen[way] = side.seen(&tables, &pairs[k].bound, &stage, lists, &mut given[k][way]);
                 }
                 let [before, now] = &seen;
@@ -295,13 +362,47 @@ fn programs_read_the_same(ways: [Way; 2]) -> [u64; 2] {
     assert!(given.iter().flatten().flatten().all(Read::stands), "the words of a list changed after its bind");
     println!(
         "{binds} binds of a program's lists, {entries} entries compared as the program reads them, {shifted} of them shifted; \
-         {written} lists written with their shifts; {ways:?}: lists copied at a bind for a shift {copied:?}; {} host \
-         objects ended",
+         {written} lists written with their shifts; {ways:?}: lists copied at a bind for a shift {copied:?}, scratch memory \
+         asked of the host list {asked:?} times; {} host objects ended",
         ledger::ended()
     );
     assert!(shifted > 1_000 && written > 100 && ledger::ended() > 0);
     pairs.iter_mut().for_each(|pair| pair.sides.iter_mut().for_each(Side::end));
-    copied
+    [copied, asked]
+}
+
+#[test]
+#[ignore = "a measure, on the card's own driver"]
+fn what_the_memory_of_a_list_costs_each_way() {
+    if !is_the_child() {
+        return in_a_process_of_its_own(module_path!(), "what_the_memory_of_a_list_costs_each_way", false);
+    }
+    const LISTS: usize = 256;
+    let (title, _objects) = Title::new(0x428A_2F98_D728_AE22, 64, 16);
+    let heap = title::heap(title.heap as This);
+    let host = heap.host().expect("a view heap");
+    let heap_key = std::ptr::from_ref(heap) as usize;
+    let mut dice = Dice(0x7137_4491_23EF_65CD);
+    let words: Vec<Vec<u32>> = (0..LISTS).map(|_| (0..2 + dice.below(30)).collect()).collect();
+    let mut times = [const { Vec::new() }; 2];
+    for round in 0..2_000 {
+        for way in [round % 2, 1 - round % 2] {
+            ONE_BY_ONE.set(way == 0);
+            let mut side = Side::new(&title, false);
+            let started = Instant::now();
+            for words in &words {
+                std::hint::black_box(side.state.put(&side.list, heap_key, host, words)).expect("a place");
+            }
+            times[way].push(started.elapsed().as_nanos() as f64 / LISTS as f64);
+            side.end();
+        }
+        crate::submission::frame::begun_for_test(1);
+    }
+    let [one_by_one, in_a_room] = times.map(|mut times| {
+        times.sort_unstable_by(f64::total_cmp);
+        times[times.len() / 2]
+    });
+    println!("a list of 16 entries put in upload memory: {one_by_one:.0} ns asked of the host list, {in_a_room:.0} ns in a room");
 }
 
 #[test]
@@ -310,7 +411,7 @@ fn what_a_bind_of_a_programs_lists_costs_each_way() {
     if !is_the_child() {
         return in_a_process_of_its_own(module_path!(), "what_a_bind_of_a_programs_lists_costs_each_way", false);
     }
-    const WAYS: [Way; 2] = [Way { read_at_a_bind: true }, NOW];
+    const WAYS: [Way; 3] = [Way { read_at_a_bind: true, one_by_one: true, ..NOW }, Way { one_by_one: true, ..NOW }, NOW];
     const STAGES: usize = 128;
     const TABLES_EACH: usize = 3;
     let (title, _objects) = Title::new(0x510E_527F_ADE6_82D1, 1024, 200);
@@ -362,7 +463,7 @@ fn what_a_bind_of_a_programs_lists_costs_each_way() {
     });
     println!(
         "a stage that reads {TABLES_EACH} tables, {with_shifts} of {} with a shifted view: built and bound in {build:.0?} ns, \
-         bound again in {again:.0?} ns; as before, with the shifts written once",
+         bound again in {again:.0?} ns; as before, with the shifts written once, with a room of the draws besides",
         STAGES * TABLES_EACH,
     );
 }
