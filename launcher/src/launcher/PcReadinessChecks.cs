@@ -67,6 +67,16 @@ internal static class PcReadinessChecks {
             need(!keys.Contains("memoryIntegrity"),"core isolation is reported in the copied facts only, not as a row, in " + code);
             need(PcReadiness.Rows(new PcFacts { Hvci = true, Vbs = true },l,null,null,new string[0]).Count == 0
                 && PcReadiness.Rows(new PcFacts(),l,null,null,new string[0]).Count == 0,"core isolation on or not read: no row in " + code);
+            Func<PcFacts,List<HardwareCheck>> power = f => PcReadiness.Rows(f,l,null,null,new string[0]);
+            foreach (int held in new[]{ PowerMode.EnergySaver, PowerMode.BestEfficiency }) {
+                var saving = power(new PcFacts { PowerMode = held });
+                need(saving.Count == 1 && saving[0].Key == "power" && saving[0].State == CheckState.Warn && saving[0].Value == l.T("powerMode")
+                    && saving[0].Advice == l.T("advicePowerMode"),"Windows' power mode " + held + " holds the processor back: told in " + code);
+                need(power(new PcFacts { PowerMode = held, OnBattery = true }).Single().Value == l.T("powerBattery")
+                    && power(new PcFacts { PowerMode = held, PowerScheme = PcReadiness.PowerSaver }).Single().Value == l.T("powerSaver"),"one power row, its first cause, in " + code);
+            }
+            foreach (int? free in new int?[]{ null, PowerMode.Balanced, PowerMode.HighPerformance, PowerMode.BestPerformance })
+                need(power(new PcFacts { PowerMode = free }).Count == 0,"Windows' power mode " + free + ": no row in " + code);
             var hags = new List<HardwareCheck> { new HardwareCheck { Key = "hags", State = CheckState.Warn } };
             PcReadiness.Hags(hags,PcFacts.HagsOn,1,l);
             need(hags.Count == 0,"live scheduling on: the settings row goes");
@@ -101,7 +111,13 @@ internal static class PcReadinessChecks {
         need(report.Contains("memory speed   6000 of 6000 MT/s") && !report.Contains("ROG"),"the report names no board model");
         need(report.Contains("core isolation unknown") && PcReadiness.Report(new PcFacts { Hvci = true, Vbs = true },null,null).Contains("core isolation memory integrity on"),
             "the report says the core isolation");
-        Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, display and live scheduling rows; BIOS steps by board maker");
+        Func<PcFacts,string> powerLine = f => PcReadiness.Report(f,null,null).Split('\n').Single(line => line.StartsWith("power ",StringComparison.Ordinal)).Substring(15);
+        need(powerLine(new PcFacts()) == "ok, Windows' power mode unknown" && powerLine(new PcFacts { PowerMode = PowerMode.Balanced }) == "ok, Windows' power mode balanced"
+            && powerLine(new PcFacts { PowerMode = PowerMode.BestEfficiency }) == "held back, Windows' power mode best power efficiency"
+            && powerLine(new PcFacts { PowerMode = PowerMode.EnergySaver, OnBattery = true }) == "on battery, Windows' power mode energy saver","the report says the power mode");
+        need(PowerMode.Probe == null && (PowerMode.Now() == null || PowerMode.Word(PowerMode.Now()) != null) && PowerMode.Word(null) == null && PowerMode.Word(9) == null,
+            "Windows' own power mode is read, or not known");
+        Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, power mode, display and live scheduling rows; BIOS steps by board maker");
     }
 }
 }

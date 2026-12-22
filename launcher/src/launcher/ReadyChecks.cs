@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace Coroq {
 internal enum CheckGroup { Pc, Game }
-internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, OpenCache, OpenGame, WindowsUpdate }
+internal enum CheckFix { None, Repair, PrepareShaders, Exclude, PageFile, OpenCache, OpenGame, WindowsUpdate, PowerSettings }
 
 internal sealed class MemoryRoom {
     internal long Need, Free;
@@ -170,6 +170,7 @@ internal static class ReadyChecks {
             case "disk": return CheckFix.OpenCache;
             case "gameFiles": return CheckFix.OpenGame;
             case "windows": return CheckFix.WindowsUpdate;
+            case "power": return row.Value == f.Words.T("powerMode") ? CheckFix.PowerSettings : CheckFix.None;
             default: return CheckFix.None;
         }
     }
@@ -230,6 +231,7 @@ internal sealed partial class Shell {
             case CheckFix.PageFile: return T("pageFileRestore");
             case CheckFix.OpenCache: case CheckFix.OpenGame: return T("diagOpenLocation");
             case CheckFix.WindowsUpdate: return T("diagWindowsUpdate");
+            case CheckFix.PowerSettings: return T("fixPowerSettings");
             default: return null;
         }
     }
@@ -243,6 +245,7 @@ internal sealed partial class Shell {
             case CheckFix.OpenCache: Reveal(Directory.Exists(prefs.ActiveCache) ? prefs.ActiveCache : Path.GetPathRoot(prefs.ActiveCache)); break;
             case CheckFix.OpenGame: if (g != null) Reveal(Path.GetDirectoryName(g.path)); break;
             case CheckFix.WindowsUpdate: Open("ms-settings:windowsupdate"); break;
+            case CheckFix.PowerSettings: Open("ms-settings:powersleep"); break;
         }
     }
     void FixShaders(GameEntry g) {

@@ -62,7 +62,7 @@ Pour les outils offerts aux agents IA par le serveur MCP local (`coroq-cli mcp`)
 | `coroq-cli settings validate - [--json]` | Des paramètres lus sur l’entrée standard, vérifiés clé par clé : un préréglage, les champs de graphics.json, ou les clés et valeurs du catalogue (et leurs contraintes). |
 | `coroq-cli settings apply <game> --profile P [--json]` | Écrit le profil dans les paramètres propres du jeu, après une sauvegarde dans `agent\backups\`. Le joueur l’autorise d’abord dans le dialogue de Coroq. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Remet une sauvegarde en place (la dernière par défaut). Le joueur l’autorise d’abord. |
-| `coroq-cli config [--json]` | Ce PC : cartes (VRAM, budget, pilote et sa date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processeur (cœurs, fils, 3D V-Cache), mémoire et fichier d’échange, Windows, écrans, planification matérielle, mode d’alimentation, batterie ; ce que le moteur a vu de chaque jeu (`capabilities.json`, filtré). |
+| `coroq-cli config [--json]` | Ce PC : cartes (VRAM, budget, pilote et sa date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processeur (cœurs, fils, 3D V-Cache), mémoire et fichier d’échange, Windows, écrans, planification matérielle, mode de gestion de l’alimentation, mode d’alimentation, batterie ; ce que le moteur a vu de chaque jeu (`capabilities.json`, filtré). |
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | Ce qui tourne (un moteur, la fenêtre et son état, la tâche d’un agent), les shaders de chaque jeu (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, les écrans d’accueil passés. `--wait-prep` attend tant que les shaders du jeu sont en préparation. |
 | `coroq-cli schema [--json]` | Les clés de chaque ligne JSON, les codes de sortie et leurs familles, les codes d’erreur, les valeurs de `reason_id`, les paramètres et leurs contraintes. |
 | `coroq-cli explain [<code>] [--json]` | Ce que signifie un code d’erreur et comment le réparer ; sans code, tous les codes avec leur numéro de sortie (voir [Erreurs et raisons](#erreurs-et-raisons)). |
@@ -148,7 +148,7 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   Shader Model 6.6, mesh shaders, DXR, mémoire vidéo), Resizable BAR (avec les étapes du firmware pour cette carte mère), le
   pilote et son âge, la mémoire et si elle tourne sous sa vitesse nominale (XMP/EXPO), le fichier d’échange, les disques des
   jeux et du cache (un disque dur est signalé), l’espace libre, le délai du pilote graphique (TDR), la planification GPU
-  accélérée par le matériel, le mode Jeu de Windows, le mode d’alimentation et la batterie, la fréquence de rafraîchissement des écrans, les programmes connus
+  accélérée par le matériel, le mode Jeu de Windows, le mode de gestion de l’alimentation, le mode d’alimentation de Windows et la batterie, la fréquence de rafraîchissement des écrans, les programmes connus
   pour entrer en conflit (outils de remappage des touches, overlays), le runtime Visual C++, les instructions du processeur, Common Controls 6. Le
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une partie de la

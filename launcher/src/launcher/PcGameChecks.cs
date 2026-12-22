@@ -43,6 +43,8 @@ internal static class PcGameChecks {
         row("another antivirus","antivirus",CheckState.Unknown,CheckFix.None,f => f.Antivirus = DefenderState.Inactive);
         row("little space for the cache","disk",CheckState.Warn,CheckFix.OpenCache,f => f.CacheFree = 5 * G);
         row("an old Windows","windows",CheckState.Fail,CheckFix.WindowsUpdate,f => f.Pc.Build = "19041");
+        row("Windows saving power","power",CheckState.Warn,CheckFix.PowerSettings,f => f.Facts.PowerMode = PowerMode.BestEfficiency);
+        row("on battery","power",CheckState.Warn,CheckFix.None,f => { f.Facts.PowerMode = PowerMode.EnergySaver; f.Facts.OnBattery = true; });
         row("game files missing","gameFiles",CheckState.Fail,CheckFix.OpenGame,f => f.Files.Missing.Add("MicrosoftGame.Config"));
         Action<ReadyFacts> small = f => f.Commit = CommitAdvice.Check(16 * G,20 * G,12 * G,new[]{@"C:\pagefile.sys 4096 4096"},l);
         row("little memory, a fixed file","commit",CheckState.Warn,CheckFix.PageFile,f => { small(f); f.PageFileFixed = true; });

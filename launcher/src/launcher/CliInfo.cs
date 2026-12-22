@@ -73,6 +73,7 @@ internal static class CliInfo {
             {"available_mb",AvailableMb()}, {"commit_limit_mb",known ? (object)(limit >> 20) : null}, {"pagefile_mb",known && limit > ram ? (object)((limit - ram) >> 20) : null} };
         string cpu = hw != null ? hw.Cpu : null;
         var power = AgentPolicy.PowerNow();
+        string mode = PowerMode.Word(PowerMode.Now());
         var displays = new List<object>();
         try {
             foreach (var d in Displays.Read())
@@ -95,13 +96,14 @@ internal static class CliInfo {
                 {"x3d",cpu != null ? (object)(cpu.IndexOf("X3D",StringComparison.OrdinalIgnoreCase) >= 0) : null} }},
             {"memory",memory}, {"windows",new Dictionary<string,object> { {"build",hw != null ? hw.Build : null}, {"release",hw != null ? hw.Release : null} }},
             {"displays",displays}, {"hags",Hags()}, {"power_plan",plan},
-            {"power",new Dictionary<string,object> { {"battery",power.Battery}, {"on_battery",power.OnBattery}, {"percent",power.Percent} }},
+            {"power",new Dictionary<string,object> { {"battery",power.Battery}, {"on_battery",power.OnBattery}, {"percent",power.Percent}, {"mode",mode} }},
             {"laptop",power.Battery == true || laptopCard}, {"agent",AgentPolicy.Json(AgentPolicy.Of(prefs))}, {"games",games} };
         var text = new List<string>();
         foreach (Dictionary<string,object> c in cards) text.Add("card: " + c["name"] + " (" + c["vendor"] + ", " + c["vram_mb"] + " MB, driver " + (c["driver"] ?? "?") + ", ReBAR " + Word(c["rebar"]) + ")");
         text.Add("processor: " + (cpu ?? "?") + (hw != null ? " (" + hw.physical + " cores, " + hw.logical + " threads)" : ""));
         text.Add("memory: " + (memory["total_mb"] ?? "?") + " MB, " + (memory["available_mb"] ?? "?") + " MB available");
-        text.Add("Windows: " + (hw != null ? hw.Build + " " + hw.Release : "?") + ", hardware scheduling " + Word(said["hags"]) + ", power plan " + (plan ?? "?") + (power.OnBattery == true ? ", ON BATTERY" : ""));
+        text.Add("Windows: " + (hw != null ? hw.Build + " " + hw.Release : "?") + ", hardware scheduling " + Word(said["hags"]) + ", power plan " + (plan ?? "?") + ", power mode " + (mode ?? "?")
+            + (power.OnBattery == true ? ", ON BATTERY" : ""));
         Cli.Say("config",said,String.Join(Environment.NewLine,text));
         Cli.Say("result",new Dictionary<string,object> { {"schema",Cli.Schema}, {"command","config"}, {"cards",cards.Count}, {"games",games.Count} },null);
         return Cli.Ok;

@@ -107,9 +107,11 @@ internal static class CliInfoChecks {
         try {
             CliInfo.HardwareProbe = Hardware.Sample;
             AgentPolicy.PowerProbe = () => new AgentPolicy.Power { Battery = false, OnBattery = false };
+            PowerMode.Probe = () => PowerMode.BestEfficiency;
             int code;
             var docs = Said(() => CliInfo.Run(Parse("config","--json","--origin","agent"),home),out code);
             Need(code == Cli.Ok && docs[0]["event"] as string == "config" && docs[0].Keys.SequenceEqual(CliInfo.ConfigKeys),"config's keys (" + String.Join(",",docs[0].Keys) + ")");
+            Need(((Dictionary<string,object>)docs[0]["power"])["mode"] as string == "best_power_efficiency","config's power mode");
             var card = (Dictionary<string,object>)((ArrayList)docs[0]["cards"])[0];
             Need((string)card["name"] == "NVIDIA GeForce RTX 5080" && (bool)card["rebar"] && !card.ContainsKey("device"),"config's card, without its device id");
             var caps = (Dictionary<string,object>)((Dictionary<string,object>)((ArrayList)docs[0]["games"])[0])["capabilities"];
@@ -255,7 +257,7 @@ internal static class CliInfoChecks {
             var audit = AgentStore.AuditTail(home,5);
             Need(audit.Count >= 1 && audit[0]["command"] as string == "results list" && (int)audit[0]["code"] == 0,"agent\\audit.jsonl");
         } finally {
-            CliInfo.HardwareProbe = null; CliInfo.EnginesProbe = null; AgentPolicy.PowerProbe = null; CliShots.AllowedProbe = null; AgentPolicy.AvailableProbe = null;
+            CliInfo.HardwareProbe = null; CliInfo.EnginesProbe = null; AgentPolicy.PowerProbe = null; PowerMode.Probe = null; CliShots.AllowedProbe = null; AgentPolicy.AvailableProbe = null;
             CliInfo.WaitStep = () => { System.Threading.Thread.Sleep(2000); return 2000; };
         }
         Console.WriteLine("cliInfo: the new commands' arguments, codes 7 and 8, the reasons; config, status and --wait-prep, schema, results list (a window run's 32-hex id, its zones)/show/frames/compare, captures listed, copied, cropped, paired and refused without permission, profiles, settings get and validate, stop; ids and paths kept inside the folder");

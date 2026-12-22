@@ -22,6 +22,7 @@ internal sealed class PcFacts {
     internal bool? Hvci, Vbs;
     internal Guid? PowerScheme;
     internal bool OnBattery;
+    internal int? PowerMode;
     internal List<DisplayColor.Link> Links = new List<DisplayColor.Link>();
     internal string PrimaryDevice;
     internal int Hags;
@@ -60,6 +61,7 @@ internal static class PcReadiness {
         Try(delegate { f.GameMode = GameModeOn(); });
         Try(delegate { f.Hvci = HvciOn(); f.Vbs = VbsFrom(f.Hvci,HypervisorOn(),VbsPolicy()); });
         Try(delegate { ReadPower(f); });
+        Try(delegate { f.PowerMode = PowerMode.Now(); });
         Try(delegate {
             f.Links = DisplayColor.Links();
             var primary = Displays.Read().FirstOrDefault(d => d.Primary);
@@ -233,6 +235,7 @@ internal static class PcReadiness {
         PowerStatus status;
         if (GetSystemPowerStatus(out status)) f.OnBattery = status.AcLine == 0 && (status.Battery & 128) == 0;
     }
+    static bool SaverPlan(PcFacts f) { return f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver; }
 
     [StructLayout(LayoutKind.Sequential)] struct OpenFromLuid { public uint LuidLow; public int LuidHigh; public uint Adapter; }
     [StructLayout(LayoutKind.Sequential)] struct QueryInfo { public uint Adapter; public int Type; public IntPtr Data; public uint Size; }
@@ -459,7 +462,8 @@ internal static class PcReadiness {
         if (overlays.Count > 0) rows.Add(Warn("overlays","\uE7F4",l.T("checkOverlays"),String.Join(", ",overlays),l.T("adviceOverlays")));
         if (f.GameMode == false) rows.Add(Warn("gameMode","\uE7FC",l.T("checkGameMode"),l.T("gameModeOff"),l.T("adviceGameMode")));
         if (f.OnBattery) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerBattery"),l.T("advicePowerBattery")));
-        else if (f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerSaver"),l.T("advicePowerSaver")));
+        else if (SaverPlan(f)) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerSaver"),l.T("advicePowerSaver")));
+        else if (PowerMode.HoldsBack(f.PowerMode)) rows.Add(Warn("power","\uE83F",l.T("checkPower"),l.T("powerMode"),l.T("advicePowerMode")));
         var link = f.Links.FirstOrDefault(k => f.PrimaryDevice != null && String.Equals(k.Device,f.PrimaryDevice,StringComparison.OrdinalIgnoreCase))
             ?? (f.Links.Count == 1 ? f.Links[0] : null);
         if (link != null && link.Hz > 0) {
@@ -494,7 +498,8 @@ internal static class PcReadiness {
         text.Append("game mode      ").Append(f.GameMode.HasValue ? (f.GameMode.Value ? "on" : "off") : "default").Append('\n');
         text.Append("core isolation ").Append(f.Hvci == true ? "memory integrity on" : f.Vbs == true ? "virtualization-based security on"
             : f.Hvci == false || f.Vbs == false ? "off" : "unknown").Append('\n');
-        text.Append("power          ").Append(f.OnBattery ? "on battery" : f.PowerScheme.HasValue && f.PowerScheme.Value == PowerSaver ? "power saver" : "ok").Append('\n');
+        text.Append("power          ").Append(f.OnBattery ? "on battery" : SaverPlan(f) ? "power saver" : PowerMode.HoldsBack(f.PowerMode) ? "held back" : "ok")
+            .Append(", Windows' power mode ").Append((PowerMode.Word(f.PowerMode) ?? "unknown").Replace('_',' ')).Append('\n');
         foreach (var k in f.Links)
             text.Append("display        ").Append(Technology(k.Technology) ?? "other").Append(", ").Append(k.Hz.ToString("0.##",CultureInfo.InvariantCulture))
                 .Append(" Hz (preferred ").Append(k.PreferredHz.ToString("0.##",CultureInfo.InvariantCulture)).Append(" Hz)").Append('\n');

@@ -18,6 +18,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** When the game uses its asynchronous compute queue, the log says how many lists it sends
   there per frame, how long they run on the card and how much of that time the graphics queue works too
   (`COROQ_GPU_TIMING=0`: no line).
+- **Launcher:** The checks of this PC say when Windows' power mode holds the processor back. Best power efficiency and
+  Energy saver slow a laptop down even when it is plugged in, and nothing said so. A button opens Windows' page; Coroq
+  never changes the mode. `coroq-cli doctor` and the checks given to an AI agent have the same line, and
+  `coroq-cli config` gives the mode. Before Windows 10 1809, which cannot tell it, nothing shows.
 - **Diagnostics:** The log gives the real size of the small copies of the game's memory (1 MB or less) next to the memory
   they take on the card, where each one starts on a page of 64 KB.
 - **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and
