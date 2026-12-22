@@ -42,6 +42,7 @@ internal sealed partial class Shell {
         new FaceCase("game-update-shaders",PlayLook.Flame,"playUpdate","","Ok"),
         new FaceCase("game-benchmark",PlayLook.Live,"playBench","playBenchStatus","Teal"),
         new FaceCase("game-other",PlayLook.Off,"play","playOneGame","Amber") { Bare = true },
+        new FaceCase("game-missing",PlayLook.Off,"play","playGameMissing","Amber") { Bare = true },
     };
     static IEnumerable<string> Untrue(Shell shell,GameEntry g,PlayFace face) {
         var rows = shell.ChecksOf(g);
@@ -183,6 +184,32 @@ internal sealed partial class Shell {
             Precompile.ReadProbe = null; Precompile.ScopeProbe = null; Precompile.CheckProbe = null; Precompile.RunProbe = null;
         }
         Console.WriteLine("playUpdate: Update and play starts the game once, in the version asked, within ten minutes; shaders of another engine are prepared first");
+    }
+
+    internal static void PlayFolderChecks(string root,string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("playFolder: " + what); };
+        string title = Directory.CreateDirectory(Path.Combine(root,"title")).FullName, away = title + "-away";
+        File.WriteAllText(Path.Combine(title,"title.exe"),"stand-in");
+        bool quiet = NoWindowsNotice;
+        EngineRunningProbe = () => false; EnginePidsProbe = () => new int[0]; NoWindowsNotice = true;
+        try {
+            var p = new Preferences { onboarded = true, language = "en", data = Path.Combine(root,"data"), cache = Path.Combine(root,"cache") };
+            p.library.Add(new GameEntry { path = Path.Combine(title,"title.exe"), title = "Title", shaders = "ready", outputOffered = true });
+            var shell = new Shell(home,p,false) { view = new Size(1280,800), engineProblem = null, engineChecked = DateTime.UtcNow.AddHours(1) };
+            shell.Go("details",p.library[0]); shell.Lay();
+            Func<PlayFace> face = () => Below<PlaySplit>(shell.stage).Single().Face;
+            Pump(() => false,400);
+            need(face().Look == PlayLook.Flame,"the game is there: " + face().Look + ", " + face().Sub);
+            Directory.Move(title,away);
+            Pump(() => { shell.SayPlay(); return face().Look == PlayLook.Off; },8000);
+            need(face().Sub == shell.T("playNoFolder") && face().Status == shell.T("playGameMissing"),"its drive is gone: " + face().Look + ", " + face().Sub);
+            Directory.Move(away,title);
+            Pump(() => face().Look == PlayLook.Flame,12000);
+            need(face().Look == PlayLook.Flame,"its drive is back, and the page says so by itself: " + face().Look + ", " + face().Sub);
+        } finally { EngineRunningProbe = null; EnginePidsProbe = null; NoWindowsNotice = quiet; }
+        Console.WriteLine("playFolder: Play follows a game's drive that goes away and comes back");
     }
 
     internal static void PlayGateChecks(string home) {

@@ -160,7 +160,7 @@ internal sealed partial class Shell : Window {
         DpiChanged += delegate { Dispatcher.BeginInvoke(new Action(FitToWorkArea),DispatcherPriority.Background); TourRescaled(); };
         SystemEvents.UserPreferenceChanged += ThemeChanged;
         Closed += delegate { SystemEvents.UserPreferenceChanged -= ThemeChanged; if (sharedWatch != null) sharedWatch.Dispose(); PresenceStop(); };
-        Activated += delegate { SettleFocus(); };
+        Activated += delegate { SettleFocus(); SayPlay(); };
         if (!demo && CliRun == null) Activated += delegate { Guard(RefreshPageFileNotice); };
         if (!demo) { WatchShared(); SayHolderEvery(); Activated += delegate { SharedChanged(); }; if (CliRun == null) Loaded += delegate { StartPad(); Guard(CheckEngineFolder); Guard(PresenceStart); if (!startsGame) { Guard(delegate { ShowWhatsNew(true); }); TourWhenReady(); } LookForForeign(false); }; }
         Draw();

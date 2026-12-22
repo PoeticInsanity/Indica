@@ -4,6 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 
 namespace Coroq {
 public sealed class UpdatePlay {
@@ -13,11 +15,17 @@ public sealed class UpdatePlay {
 }
 
 internal sealed partial class Shell {
-    static readonly TimeSpan UpdatePlayFor = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan UpdatePlayFor = TimeSpan.FromMinutes(10), PlaceFresh = TimeSpan.FromSeconds(3);
+    sealed class GamePlace {
+        internal bool There = true, Looking;
+        internal DateTime Looked;
+    }
+    readonly Dictionary<string,GamePlace> places = new Dictionary<string,GamePlace>(Files.Names);
     readonly List<Action> pageSays = new List<Action>();
-    DateTime engineChecked, folderChecked;
-    string engineProblem, demoProblem, benchSaid, folderSeen;
-    bool folderThere;
+    DispatcherTimer placeTimer;
+    DateTime engineChecked;
+    string engineProblem, demoProblem, benchSaid;
+    bool demoMissing;
 
     string EngineProblemNow() {
         if (demo) return demoProblem;
@@ -25,9 +33,27 @@ internal sealed partial class Shell {
         return engineProblem;
     }
     bool GameThere(GameEntry g) {
-        if (demo) return true;
-        if (folderSeen != g.path || DateTime.UtcNow - folderChecked > TimeSpan.FromSeconds(3)) { folderThere = File.Exists(g.path); folderSeen = g.path; folderChecked = DateTime.UtcNow; }
-        return folderThere;
+        if (demo) return !demoMissing;
+        GamePlace place;
+        if (!places.TryGetValue(g.path,out place)) places[g.path] = place = new GamePlace();
+        if (!place.Looking && DateTime.UtcNow - place.Looked > PlaceFresh) LookFor(g.path,place);
+        return place.There;
+    }
+    void LookFor(string path,GamePlace place) {
+        place.Looking = true;
+        Task.Run(() => File.Exists(path)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+            bool changed = place.There != t.Result;
+            place.There = t.Result; place.Looking = false; place.Looked = DateTime.UtcNow;
+            if (!place.There) LookAgain();
+            if (changed) SayPlay();
+        })));
+    }
+    void LookAgain() {
+        if (placeTimer == null) {
+            placeTimer = new DispatcherTimer { Interval = PlaceFresh + TimeSpan.FromMilliseconds(200) };
+            placeTimer.Tick += delegate { placeTimer.Stop(); SayPlay(); };
+        }
+        placeTimer.Stop(); placeTimer.Start();
     }
     void SayPlay() {
         foreach (var say in pageSays.ToArray()) say();

@@ -24,7 +24,7 @@ internal static partial class Demo {
 internal sealed partial class Shell {
     static readonly string[] GameStates = { "game","game-menu","game-play-menu","game-play-menu-nomods","game-mods-on","game-running","game-running-menu","game-starting","game-prepare","game-prepare-menu",
         "game-play-gate","game-rebuild","game-counting","game-reading","game-preparing","game-preparing-menu","game-preparing-then-play","game-finalizing","game-paused","game-stalled","game-recovery",
-        "game-handover","game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","toast" };
+        "game-handover","game-shaders-rest","game-shaders-partial","game-shaders-world","game-queued","game-repair","game-update","game-update-shaders","game-benchmark","game-stop","game-other","game-missing","toast" };
     static readonly string[] LibraryStates = { "library","library-one","library-play-menu","library-queue","library-preparing","library-search" };
     const int DemoEssential = 6977, DemoEverything = 104329;
 
@@ -40,7 +40,7 @@ internal sealed partial class Shell {
     partial void FrameShots(List<string> names) { names.AddRange(GameStates); names.AddRange(LibraryStates); }
     partial void FrameShot(string shot,bool drawn) {
         if (drawn) { FrameDrawn(shot); return; }
-        feedReady = null; demoProblem = null; journalSession = null; bench = null; benchSaid = null; launchAfterWarm = null; homeFacts.Clear();
+        feedReady = null; demoProblem = null; demoMissing = shot == "game-missing"; journalSession = null; bench = null; benchSaid = null; launchAfterWarm = null; homeFacts.Clear();
         if (LibraryStates.Contains(shot)) { LibraryState(shot); return; }
         prefs.library.RemoveRange(1,prefs.library.Count - 1);
         var g = current = prefs.library[0];
