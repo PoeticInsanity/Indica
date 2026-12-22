@@ -92,7 +92,7 @@ L'onglet **Mods** de la page d'un jeu est celui de ce jeu :
   - **Non chargé la dernière fois**, avec la raison en mots simples ; la ligne du moteur s'affiche en la survolant ([section 4](#4-journaux-et-un-mod-qui-plante)).
   - **Sans doute en conflit avec un autre script hook** : au moins deux script hooks étaient chargés, et le `shvi.log` à côté de celui-ci, écrit pendant cette partie, dit qu'il n'a pas pris la main sur le jeu.
 - **Liste propre à ce jeu** : désactivé, l'onglet montre et change la liste commune ; activé, il ne change que la liste de ce jeu.
-- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la suivante.
+- **Jouer une fois sans mods** : lance ce jeu maintenant sans ses mods ni ses script hooks ; ils restent activés pour la session suivante.
 - **Mods retirés**, en bas, quand il y en a : les mods retirés vont dans `mods\removed` et ne sont jamais effacés sans question. **Remettre** en rend un ; **Supprimer…** redemande avant de l'effacer. Ajouter un fichier dont le nom existe déjà pose d'abord une question, et l'ancien fichier rejoint les retirés.
 - **Guide des mods** : ce fichier.
 
@@ -205,7 +205,7 @@ Codes de sortie du moteur : 0 normal, 1 erreur de démarrage, 2 PC ou Windows re
 
 ## 6. Aide-mémoire pour les agents
 
-- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; paramètres : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus, `scriptHooksOff` = ceux gardés mais désactivés ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
+- Dossier des mods : `%LOCALAPPDATA%\Coroq\mods` ; retirés : `mods\removed` ; réglages : `%APPDATA%\Coroq\settings` (JSON : `mods` = noms de fichiers, `scriptHooks` = chemins absolus, 16 au plus, `scriptHooksOff` = ceux gardés mais désactivés ; `library[].ownMods`, `library[].mods`, `library[].scriptHooks`, `library[].scriptHooksOff`).
 - Variables du moteur : `COROQ_MODS` (noms de fichiers séparés par `;`, ou `all`), `COROQ_LOAD_DLLS` (chemins absolus séparés par `;`). Le lanceur pose ou retire les deux à chaque lancement, d'après la liste du jeu ou la liste commune ; un benchmark retire `COROQ_MODS` et ne met que son propre hook dans `COROQ_LOAD_DLLS`.
 - Export d'un script hook : `int32_t coroq_on_title_mapped(const CoroqTitleInfo *)`, ABI C, x64, rend 0 ; structure `{u32 struct_size = 32; u32 version = 1; void *image_base; u64 image_size; const wchar_t *exe_path}`.
 - Ordre : crochets de Coroq → `COROQ_MODS` dans l'ordre → `COROQ_LOAD_DLLS` dans l'ordre (chargement, puis appel) → DLL du jeu, rappels TLS, point d'entrée.

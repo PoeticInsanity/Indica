@@ -14,9 +14,9 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale. Only what this card takes is listed; on an RTX card, the help says why DLSS is missing. | Off, DLSS, FSR, XeSS | DLSS where the card has it, else FSR | short pause |
+| **Upscaling** | Draws a smaller picture and rebuilds the full one. Off: the game does its own upscaling, from its render scale. Only what this card takes is listed. | Off, DLSS, FSR, XeSS | DLSS where the card has it, else FSR | short pause |
 | **Upscaling mode** | How much smaller. Lower: faster, softer picture. DLAA is named Native AA without DLSS. A size that breaks up the picture at this resolution is grayed. | Ultra performance, Performance, Balanced, Quality, Ultra Quality, DLAA (native), Custom | Quality | short pause |
-| **Internal resolution** | The share of the output resolution, for each side. Shown with **Ultra Quality** and **Custom**. | 33% to 100% | 75% | short pause |
+| **Internal resolution** | The share of the output resolution, for each side. Shown with **Custom**. | 33% to 100% | 75% | short pause |
 | **Sharpening** | Sharpens the upscaled picture. With DLSS: NIS or CAS, CAS being gentler on hard edges, with fewer halos. With FSR: RCAS or NIS; changing between the two waits for the next launch. | Off, then 1 to 10 for each filter | Off | at once |
 | **Render scale (game's)** | The game's own scaling. Shown while **Upscaling** is off. | 1/2 to 1/1 | the game's | short pause |
 | **Temporal anti-aliasing** | The game's own smoothing. Shown while **Upscaling** is off: DLSS, FSR and XeSS bring theirs. | 0, 1, 2 | 1, as on the console | short pause |
@@ -25,11 +25,11 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Frame rate limit** | The most frames shown per second, generated ones included. The game sets 30 FPS, as on the console. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | Unlocked | at once |
-| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed, Rendered | Displayed | at once |
+| **Frame rate limit** | The most frames shown per second, generated ones included. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | As the game sets it: 30 FPS, as on the console | at once |
 | **Frame generation** | Adds frames between those the game draws, and turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, else FSR | short pause; to or from XeSS, next launch |
-| **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. | Off, On | Off | at once |
+| **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. Shown while frames are generated. | Off, On | Off | at once |
+| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed frames, Rendered frames | Displayed frames | at once |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Boost, with Reflex, keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):
@@ -50,8 +50,8 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | --- | --- | --- | --- | --- |
 | **Ray tracing** | Off lightens the card's load: sun shadows then come from the game's shadow maps, and interiors lose their indirect light. Locked on a card without DXR 1.1. | Off, On | On | next launch |
 | **Ray tracing quality** | Sets the first six rows of [Advanced ray tracing](#advanced-ray-tracing) together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | next launch |
-| **DLSS Ray Reconstruction** | Less grain in ray-traced shadows and lighting, at a cost in frame rate. NVIDIA RTX, with DLSS. Locked without ray tracing. | Off, On | Off | at once |
-| **AMD FSR Ray Regeneration** | Takes the row above on Radeon RX 9000, with FSR. Experimental: look for blur or trails in shadows and reflections. Locked without ray tracing. | Off, On | Off | at once |
+| **DLSS Ray Reconstruction** | Less grain in ray-traced shadows and lighting, at a cost in frame rate. NVIDIA RTX, with DLSS. | Off, On | Off | at once |
+| **AMD FSR Ray Regeneration** | Takes the row above on Radeon RX 9000, with FSR. Experimental: look for blur or trails in shadows and reflections. | Off, On | Off | at once |
 | **Fallback lighting without RT** | A uniform ambient light in place of the indirect light. Off keeps the game's own. Shown without ray tracing. | Off, On | On | next launch |
 
 ## Detail
@@ -60,7 +60,6 @@ What each card can add (the two rows named here are in [Advanced frame generatio
 | --- | --- | --- | --- | --- |
 | **Texture detail** | Each level down frees video memory at once. | Full, 1 level down, 2 levels down | Full | at once |
 | **Anisotropic filtering** | Sharper surfaces at an angle, for a little more work. | Auto, 2×, 4×, 8×, 16× | Auto | at once |
-| **Texture sharpness** | Sharp: the detail the game asks for. Soft: one level less, for less shimmer on fine patterns. Off: blurrier; without upscaling, the same as Soft. | Off, Soft, Sharp | Sharp | at once |
 | **Shadow quality** | Sets **Sun shadow quality** and **Local shadow quality** together. Mixed when they differ. | Low, Medium, High, Ultra | the game's | short pause |
 | **Draw distance** | Lower: less detail far away, less processor load. Above 100%: more of both. | 50% to 200% | 100% | at once |
 | **Crowd density** | Pedestrians. Lower: less processor load in the city. | 20% to 100% | 100% | at once |
@@ -127,7 +126,6 @@ Then:
 | **Hold after loading** | Auto: on AMD cards, ray tracing waits about a second after a loading screen. | Off, Auto | Auto | next launch |
 | **RT denoiser tuning** | How ray-traced reflections and lighting are cleaned of noise. Off keeps the game's. | Off, Auto, Crisp, Max, Raw | Off | next launch |
 | **Ultra global illumination** | Lets global illumination run at Ultra. Off holds it at High. | Off, On | Off | next launch |
-| **Full-resolution reflections** | Traces reflections at the full render size; the game traces them at half. Sharper, for four times the work: fewer frames per second. Not on Series S. | Off, On | Off | next launch |
 
 ## The game's own settings
 
@@ -239,6 +237,7 @@ This fold is tagged **For support**: leave it alone unless support asks.
 | **VRAM limit** | The game sees a card of this size. Its budget can be lower still. | Auto, or 4 GB up to the size of your card | Auto | next launch |
 | **Shared surface memory** | Saves video memory by letting render surfaces share it; can leave [orange dots at night](troubleshooting.md#orange-dots-at-night). Not needed with 16 GB or more. | Off, On, Auto | Auto | next launch |
 | **Texture budget** | Adaptive: lowered only while a card under 10 GB runs short of memory. Auto: lowered from the start on those cards. Reduced: a third of video memory on every card, with less detailed textures. | Adaptive, Reduced, Auto | Adaptive | next launch |
+| **Texture level bias** | Below 0: sharper. Try -0.5 or -1 with upscaling; lower may shimmer. Above 0: blurrier. | -2, -1, -0.5, 0, 0.5, 1 | the game's | at once |
 
 If the card fills up, start with **Texture detail**: see [The graphics card fills up](troubleshooting.md#the-graphics-card-fills-up).
 

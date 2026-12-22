@@ -58,7 +58,7 @@ For the tools available to AI agents through the local MCP server (`coroq-cli mc
 | `coroq-cli settings validate - [--json]` | Settings on the standard input checked key by key: a preset, graphics.json's fields, or the catalogue's keys and values (and their constraints). |
 | `coroq-cli settings apply <game> --profile P [--json]` | Writes the profile into the game's own settings, after a backup in `agent\backups\`. The player allows it first in Coroq's dialog. |
 | `coroq-cli settings restore <game> [--backup ID] [--json]` | Puts a backup back (the latest by default). The player allows it first. |
-| `coroq-cli config [--json]` | This PC: cards (VRAM, budget, driver and its date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processor (cores, threads, 3D V-Cache), memory and paging file, Windows, displays, hardware scheduling, power plan, battery; what the engine saw of each game (`capabilities.json`, filtered). |
+| `coroq-cli config [--json]` | This PC: cards (VRAM, budget, driver and its date, Resizable BAR, GPU upload heaps, DXR, mesh shaders, SM 6.6), processor (cores, threads, 3D V-Cache), memory and page file, Windows, displays, hardware scheduling, power plan, battery; what the engine saw of each game (`capabilities.json`, filtered). |
 | `coroq-cli status [<game>] [--wait-prep [--timeout S]] [--json]` | What runs (an engine, the window and its state, an agent's job), each game's shaders (`ready`, `partial`, `building`, `needed`), `complete_left`, `prep_incomplete`, the welcome screens passed. `--wait-prep` waits while the game's shaders are being prepared. |
 | `coroq-cli schema [--json]` | The keys of every JSON line, the exit codes and their families, the error codes, the `reason_id` values, the settings and their constraints. |
 | `coroq-cli explain [<code>] [--json]` | What an error code means and how to repair it; without a code, every code with its exit number (see [Errors and reasons](#errors-and-reasons)). |
@@ -141,16 +141,15 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
 - `doctor` gives one `check` line a check: `id`, `label`, `status` (`ok`, `warn`, `fail`, `unknown`), `value`, `fix`
   (what to do, when there is something to do). The checks are those of Settings › This PC: the card (Direct3D 12,
   Shader Model 6.6, mesh shaders, DXR, video memory), Resizable BAR (with the firmware's steps for this board), the
-  driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the paging file, the disks of the
+  driver and its age, the memory and whether it runs below its rated speed (XMP/EXPO), the page file, the disks of the
   games and the cache (a hard disk is said), the free space, the graphics driver's timeout (TDR), hardware-accelerated
   GPU scheduling, Windows Game Mode, memory integrity (core isolation), the power plan and the battery, the screens' refresh rate, programs known to
   conflict (key remappers, overlays), the Visual C++ runtime, the processor's instructions, the game's GDK files and version, Common Controls 6. The
   result counts them (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` gives one `crash` line a report, newest first (20 by default): `id`, `at`, `game` (when a session of the
   library matches), `cause`, `module` (the faulting module), `summary`, `rule` (a known cause: `amd-compiler`,
-  `frame-generation`, `nvidia-background`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
-  adds `exit` (the exception code), `offset`, `engine`, `hints`, `steps` (the known fix) and `report` (the report's first
-  200 lines).
+  `frame-generation`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>` adds `exit` (the
+  exception code), `offset`, `engine`, `hints`, `steps` (the known fix) and `report` (the report's first 200 lines).
 - `logs` gives `source`, `file`, `lines` (the last `--tail` lines), `truncated`, `exists`.
 - Every path is masked: the Coroq folder as `%COROQ%`, the profile as `%USERPROFILE%`; the user's and the PC's
   names are taken out.
@@ -229,7 +228,7 @@ codes it ends with.
 | 4 | `busy` | busy: an engine runs, the launcher's window is busy, the player is in full screen, or the PC is busy elsewhere |
 | 5 | `stopped` | interrupted (shaders paused, a run or sweep stopped, `stop`, a start from Steam, the job's bounds) |
 | 6 | `refused` | refused (the benchmark cannot run here, a profile refused, a sweep that cannot tell anything, agents off) |
-| 7 | `consent` | consent missing or refused (the player's dialog, or "See the screenshots" off) |
+| 7 | `consent` | consent missing or refused (the player's dialog, or "See the captures" off) |
 | 8 | `quota` | no longer given: results stay on this PC |
 
 The engine, `native\coroq-engine.exe`, keeps its own numbers: 1 `start`, 2 `host`, 3 `crash`, 4 `gpu`, 5 `hang`,
@@ -451,7 +450,7 @@ The MCP server passes the hidden `--origin agent` and its session's own `--owner
   refused (`agent_disabled`), nothing read and nothing written.
 - What agents may do, by family, each on by default but the captures: reads, settings changes (and keys), preparing
   shaders (and clearing the cache), benchmarks, starting and stopping the game, saves, mods, captures shown to the
-  agent. A family turned off is refused before any question (`permission_off`). "Read without asking each time" (on by
+  agent. A family turned off is refused before any question (`permission_off`). "Allow reads without asking" (on by
   default): off, every read of an agent asks the player first, as a change does.
 - A session sees and stops its own jobs only: `status --job <id> [--cursor N] [--wait S]` (the job's state and its
   events after the cursor, waited for up to S seconds), `stop --job <id>`. The player's own `coroq-cli stop` stops

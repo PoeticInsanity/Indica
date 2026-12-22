@@ -27,7 +27,7 @@ Third-party components shipped in this package, each under its own licence; thei
 | Capstone 5.0.7 (`runtime/`) | BSD-3-Clause | `licenses/Capstone/` |
 | Unicorn Engine 2.1.4 (`runtime/`) | GPL-2.0 | `licenses/Unicorn/` |
 | Rust crates and the Rust standard library | per crate (MIT, Apache-2.0…) | `licenses/rust/` |
-| VIrage 0.7.2, by enzo_frnt and the VIrage Team (`native/benchmark/virage`): `virage.dll`, built from its source at commit 18d6a998 with two corrections made by the Coroq contributors on 2026-12-22 (`launcher/scripts/virage-0.7.2.patch` in the source tree); `tracks.json`, made from its tracks by the Coroq contributors | GPL-3.0-or-later | `licenses/VIrage-GPL-3.0.txt` |
+| VIrage 0.7.2, by enzo_frnt and the VIrage Team (`native/benchmark/virage`): `virage.dll`, built from its source at commit 18d6a998 with one correction made by the Coroq contributors on 2026-12-22 (`launcher/scripts/virage-0.7.2.patch` in the source tree); `tracks.json`, made from its tracks by the Coroq contributors | GPL-3.0-or-later | `licenses/VIrage-GPL-3.0.txt` |
 | VIrage up to 0.7.0, by enzo_frnt and the VIrage Team: the reference track in `tracks.json`, and the parts of the launcher's benchmark written after its runner | MIT | `licenses/VIrage-0.7.0-MIT.txt` |
 | windows-sys, in VIrage's `virage.dll` | MIT | `licenses/VIrage-windows-sys-MIT.txt` |
 | ScriptHook VI natives database, the native addresses in VIrage's `virage.dll` | CC BY 4.0 | `licenses/ScriptHookVI-Natives-CC-BY-4.0.txt` |

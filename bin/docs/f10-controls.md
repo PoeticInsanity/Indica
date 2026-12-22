@@ -14,7 +14,7 @@ The keyboard, the mouse, the controller and the wheel of every vehicle.
 | **Mouse sensitivity** | How far the camera turns for the same move. | 0.25× to 6× | 1× | at once |
 | **Invert mouse vertical** | Mouse up looks down. | Off, On | Off | at once |
 | **Vehicle camera** | With the mouse. Auto keeps your view until the mouse rests 3 s, then goes back behind the vehicle. Free keeps it. As on the console goes back at once. A controller always brings it back. | Auto, Free, As on the console | Auto | at once |
-| **Open F10 with a controller** | Auto: the PS button on DualSense and DualShock 4, View + Menu on the others. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
+| **Open this menu with a controller** | Auto: the PS button on DualSense and DualShock 4, View + Menu on the others. PS / Home on an Xbox controller may open the Game Bar too. | Off, Auto, PS / Home button, View + Menu | Auto | at once |
 | **Button prompts** | The buttons the game draws. Auto follows the controller or the keyboard you play with. | Auto, Xbox, PlayStation, Keyboard | Auto | at once |
 | **Vibration intensity** | 100%: the strength the game asks for. | 25%, 50%, 75%, 100% | 100% | at once |
 

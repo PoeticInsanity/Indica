@@ -2,15 +2,15 @@
 
 `Docs / Menu en jeu (F10)`
 
-Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une ligne, et savoir quand un changement s'applique.
+Changer les réglages du jeu sans en sortir : ouvrir le menu, trouver une ligne, et savoir quand un changement s'applique.
 
-**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un paramètre](#trouver-un-paramètre) · [Quand un changement s'applique](#quand-un-changement-sapplique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
+**Sur cette page :** [Les pages](#les-pages) · [Ouvrir et fermer le menu](#ouvrir-et-fermer-le-menu) · [Se déplacer et changer](#se-déplacer-et-changer) · [Trouver un réglage](#trouver-un-réglage) · [Quand un changement s'applique](#quand-un-changement-sapplique) · [Voir le jeu](#voir-le-jeu) · [Relancer ou quitter](#relancer-ou-quitter) · [Langue](#langue)
 
 ## Les pages
 
 | Page | Ce qu'on y trouve |
 | --- | --- |
-| [Paramètres rapides](f10-quick.fr.md) | Un préréglage pour toute l'image, et les lignes que les joueurs changent le plus |
+| [Réglages rapides](f10-quick.fr.md) | Un préréglage pour toute l'image, et les neuf lignes que les joueurs changent le plus |
 | [Graphismes](f10-graphics.fr.md) | Mise à l'échelle, images par seconde, génération d'images, lancer de rayons, textures, ombres, distances, mémoire |
 | [Affichage](f10-display.fr.md) | La fenêtre, la résolution, la luminosité et le HDR, la caméra, les effets d'écran |
 | [Commandes](f10-controls.fr.md) | Le clavier, la souris, la manette, la direction |
@@ -18,10 +18,10 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | [Overlay](f10-overlay.fr.md) | Le panneau de performances (F9), ses touches, les alertes |
 | [Système](f10-system.fr.md) | La langue, la console, les contenus additionnels, le processeur, relancer le jeu |
 
-- Pour régler toute l'image en un choix, prenez un **Préréglage** dans Paramètres rapides.
+- Pour régler toute l'image en un choix, prenez un **Préréglage** dans Réglages rapides.
 - Les lignes que les joueurs changent le plus sont directement sur chaque page. Les autres sont dans des volets : validez sur un volet pour l'ouvrir. Laissez ceux qui portent la mention **Pour l'assistance**, sauf si l'assistance vous le demande.
 - Une ligne qui n'a pas de sens sur ce PC n'apparaît pas. Une ligne fixée pour cette partie reste, et dit par quoi : « Imposé par … pour cette partie ; votre choix est gardé. »
-- **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [paramètres conseillés](recommendations.fr.md) pour ce PC.
+- **Paramètres du jeu**, dans le lanceur, écrit les mêmes fichiers : un changement fait d'un côté apparaît de l'autre. Au premier lancement, le lanceur écrit les [réglages conseillés](recommendations.fr.md) pour ce PC.
 
 ## Ouvrir et fermer le menu
 
@@ -31,7 +31,7 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 | Manette | maintenir la touche PS ou Home 0,5 s, ou Affichage + Menu ensemble 1 s |
 
 - La liste des pages est à gauche. Le menu se rouvre sur la dernière page affichée.
-- **Ouvrir F10 à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
+- **Ouvrir ce menu à la manette**, dans [Commandes](f10-controls.fr.md), choisit le geste.
 - Tant que le menu est ouvert, le jeu ne reçoit ni touche ni bouton. Le geste de la manette n'arrive jamais au jeu : Affichage ou Menu pressé seul lui arrive 80 ms plus tard.
 - **F9** affiche le panneau de performances. F11 et Alt+Entrée basculent la fenêtre.
 
@@ -53,10 +53,10 @@ Changer les paramètres du jeu sans en sortir : ouvrir le menu, trouver une lign
 
 - Valider bascule un interrupteur, passe au choix suivant quand il y en a peu, ouvre une longue liste ou un volet, et met une ligne de touche en attente de la nouvelle touche.
 - Revenir quitte une liste, une recherche ou un volet. Au premier niveau, il ferme le menu.
-- Pour un paramètre du jeu, la valeur par défaut est celle du jeu, comme sur la console. Pour les autres, c'est celle de la colonne Par défaut de ces guides. Sur un volet, Suppr ou Y remet toutes les lignes qu'il contient.
+- Pour un réglage du jeu, la valeur par défaut est celle du jeu, comme sur la console. Pour les autres, c'est celle de la colonne Par défaut de ces guides. Sur un volet, Suppr ou Y remet toutes les lignes qu'il contient.
 - La souris marche partout : cliquez sur une ligne ou une valeur, faites défiler avec la molette, revenez d'un clic droit. Un clic en dehors du menu le ferme.
 
-## Trouver un paramètre
+## Trouver un réglage
 
 Ctrl+F, ou Affichage à la manette, cherche dans toutes les pages à la fois, volets compris. Tapez le début d'un mot, en français ou en anglais, puis validez un résultat pour aller à sa ligne. À la manette, un clavier s'ouvre à l'écran.
 

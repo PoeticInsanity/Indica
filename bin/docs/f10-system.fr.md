@@ -8,17 +8,17 @@ La langue, la console, les contenus additionnels, le processeur, et de quoi rela
 
 ## L'essentiel
 
-| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Langue** | Celle des menus et des panneaux de Coroq, lanceur compris. | Langue de Windows, English, Français, Español, Deutsch, Italiano, Português (Brasil), Русский, Polski, Chinois simplifié | Langue de Windows | tout de suite |
-| **Console** | La console pour laquelle le jeu se croit lancé. Series S : ses paramètres, en 1080p. Verrouillée dans une partie lancée par le lanceur : elle se choisit là-bas, sur la page du jeu. | Par défaut, Series X, Series S | Par défaut | prochain lancement |
+| **Console** | La console pour laquelle le jeu se croit lancé. Series S : ses réglages, en 1080p. Verrouillée dans une partie lancée par le lanceur : elle se choisit là-bas, sur la page du jeu. | Par défaut, Series X, Series S | Par défaut | prochain lancement |
 | **Passer les vidéos d'intro** | Le jeu démarre à son écran de chargement, sans les logos ni les vidéos d'ouverture. | Désactivé, Activé | Activé | prochain lancement |
 | **Tous les DLC** | Les contenus fournis avec le jeu sur la console. | Désactivé, Activé | Activé | prochain lancement |
 | **Relancer le jeu** | Le redémarre avec les changements gardés pour le prochain lancement. La progression depuis la dernière sauvegarde est perdue. | | | maintenant |
 
 ## Contenus additionnels
 
-| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Édition spéciale**, **Pack de précommande** | Un interrupteur chacun. Verrouillés tant que **Tous les DLC** est désactivé. | Désactivé, Activé | Activé | prochain lancement |
 
@@ -26,7 +26,7 @@ La langue, la console, les contenus additionnels, le processeur, et de quoi rela
 
 Ce volet porte la mention **Pour l'assistance** : les valeurs par défaut conviennent à presque tous les PC.
 
-| Paramètre | Ce qu'il fait | Choix | Par défaut | S'applique |
+| Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
 | **Priorité du jeu** | Au-dessus de la normale : le jeu passe avant les autres programmes sur le processeur. | Normale, Au-dessus de la normale | Normale | tout de suite |
 | **Cœurs du processeur** | Où tournent les threads du jeu. Les plus rapides : sur les cœurs les plus rapides. Console : répartis comme sur la console. Libre : Windows décide. Auto : selon l'agencement du processeur. Sans cœurs LP-E : loin des cœurs basse consommation. | Les plus rapides, Console, Libre, Auto, Sans cœurs LP-E | Les plus rapides | prochain lancement |

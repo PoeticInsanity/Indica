@@ -2,9 +2,9 @@
 
 `Docs / In-game menu (F10) / Quick settings`
 
-One preset for the whole picture, then the rows players change most.
+One preset for the whole picture, then the nine rows players change most.
 
-**On this page:** [Preset](#preset) · [After a pick](#after-a-pick) · [The rows](#the-rows)
+**On this page:** [Preset](#preset) · [After a pick](#after-a-pick) · [The nine rows](#the-nine-rows)
 
 ## Preset
 
@@ -31,7 +31,7 @@ One preset for the whole picture, then the rows players change most.
 - **Revert** (Delete, or X) goes back to the preset.
 - **Save** (S, or Y) keeps your settings as a preset of your own, named after what it holds, such as "DLSS Quality, 1440p". The launcher lists it too, and that is where you rename or delete it.
 
-## The rows
+## The nine rows
 
 They are the rows of the other pages, shown here again: a change made on one side shows on the other.
 
@@ -40,7 +40,6 @@ They are the rows of the other pages, shown here again: a change made on one sid
 | **Display mode** | A window or the whole screen | [Display](f10-display.md) |
 | **Resolution** | The size of the picture sent to the screen | [Display](f10-display.md) |
 | **Frame rate limit** | The most frames shown per second | [Graphics](f10-graphics.md#frame-rate-and-latency) |
-| **Limit counts** | The displayed frames or the rendered ones | [Graphics](f10-graphics.md#frame-rate-and-latency) |
 | **Upscaling** | Draws fewer pixels and rebuilds the picture: the largest gain in frame rate | [Graphics](f10-graphics.md#upscaling) |
 | **Upscaling mode** | Lower is faster, with a softer picture | [Graphics](f10-graphics.md#upscaling) |
 | **Frame generation** | Adds frames between those the game draws | [Graphics](f10-graphics.md#frame-rate-and-latency) |

@@ -24,7 +24,7 @@ From the graphics card, its video memory and the PC's memory, the launcher works
 
 **Overview** warns when the settings are too heavy for this card:
 
-- the game runs without upscaling at 1440 lines or more, on a card that needs it (**No upscaling at 3840 × 2160**), unless your last game already held the target below;
+- the game runs without upscaling at 1440 lines or more, on a card that needs it (**No upscaling at 3840 × 2160.**), unless your last game already held the target below;
 - or your last game ran under 30 frames per second with a setting heavier than recommended.
 
 **Game settings**, beside the warning, opens the page where to change them. The cross closes it until the launcher restarts.

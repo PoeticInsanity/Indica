@@ -112,7 +112,7 @@ summary: <one sentence>
 ```
 
 - `summary` is the engine's sentence. When a mod acted on the game, it adds "A game mod was active: …". When other programs' DLLs were in the game (a trainer, an overlay, a mod or a script hook you chose), it adds "Third-party modules in the game: …": the stop may come from them.
-- After an empty line, the detail: the graphics card and its driver, the thread that stopped, each third-party module and game mod, the exception, a short backtrace, the state of frame generation and of the driver's background work, and the last 200 log lines.
+- After an empty line, the detail: the graphics card and its driver, the thread that stopped, each third-party module and game mod, the exception, a short backtrace, and the last 200 log lines.
 - Beside it, `crash-<date>.dmp`, a memory snapshot of at most 24 MB. There is none for a start-up error or a refused PC.
 
 Mods that cause stops: [Mods](mods.md).
