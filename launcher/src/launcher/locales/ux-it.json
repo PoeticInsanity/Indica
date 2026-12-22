@@ -188,7 +188,7 @@
   "modsBroken": "non è un file .dll valido",
   "modsDrag": "Trascina per cambiare l’ordine",
   "modsNotDll": "non è un file .dll",
-  "modsAsi": "è uno script: mettilo nella cartella del tuo caricatore di .asi",
+  "modsAsi": "è uno script; mettilo nella cartella del tuo caricatore di .asi",
   "modsOwnOnly": "Gli altri giochi mantengono l’elenco comune",
   "modsGuide": "Guida alle mod",
   "minimizeWhilePlaying": "Riduci a icona il launcher durante una partita",

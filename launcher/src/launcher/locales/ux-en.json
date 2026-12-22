@@ -188,7 +188,7 @@
   "modsBroken": "not a valid .dll file",
   "modsDrag": "Drag to change the order",
   "modsNotDll": "not a .dll file",
-  "modsAsi": "a script: put it in the folder of your .asi loader",
+  "modsAsi": "a script; put it in the folder of your .asi loader",
   "modsOwnOnly": "Your other games keep the shared list",
   "modsGuide": "Mods guide",
   "minimizeWhilePlaying": "Minimize the launcher during a game",

@@ -188,7 +188,7 @@
   "modsBroken": "keine gültige .dll-Datei",
   "modsDrag": "Ziehen, um die Reihenfolge zu ändern",
   "modsNotDll": "keine .dll-Datei",
-  "modsAsi": "ein Skript: Legen Sie es in den Ordner Ihres .asi-Loaders",
+  "modsAsi": "ein Skript; legen Sie es in den Ordner Ihres .asi-Loaders",
   "modsOwnOnly": "Ihre anderen Spiele behalten die gemeinsame Liste",
   "modsGuide": "Mod-Anleitung",
   "minimizeWhilePlaying": "Launcher während eines Spiels minimieren",

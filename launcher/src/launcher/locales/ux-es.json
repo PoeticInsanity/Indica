@@ -188,7 +188,7 @@
   "modsBroken": "no es un archivo .dll válido",
   "modsDrag": "Arrastra para cambiar el orden",
   "modsNotDll": "no es un archivo .dll",
-  "modsAsi": "es un script: ponlo en la carpeta de tu cargador de .asi",
+  "modsAsi": "es un script; ponlo en la carpeta de tu cargador de .asi",
   "modsOwnOnly": "Tus otros juegos mantienen la lista común",
   "modsGuide": "Guía de mods",
   "minimizeWhilePlaying": "Minimizar el lanzador durante una partida",

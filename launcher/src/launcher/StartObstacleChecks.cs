@@ -192,7 +192,7 @@ internal sealed partial class Shell {
                 need(!words(captures.overlay).Contains(CommitAdvice.Hint(captures.locale)),code + ": managed page file after a stop");
                 CommitRowProbe = previousCommit;
                 need(words(captures.overlay).Contains(captures.T("diagCacheFull")) && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagOpenLocation") + ", D:"),
-                    code + ": a start that fails says the full cache drive and opens it");
+                    code + ": a start that fails says that the drive with the shaders is full and opens it");
                 need(captures.reportDiagnose != null && NameOf(captures.reportDiagnose) == captures.T("diagCheck"),code + ": the report's Check this PC");
                 press(captures.reportDiagnose);
                 var inReport = Logical(captures.overlay).OfType<Border>().FirstOrDefault(b => b.Tag is StartObstacle.Finding);

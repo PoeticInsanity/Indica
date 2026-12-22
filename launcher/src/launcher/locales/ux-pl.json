@@ -188,7 +188,7 @@
   "modsBroken": "to nie jest prawidłowy plik .dll",
   "modsDrag": "Przeciągnij, by zmienić kolejność",
   "modsNotDll": "to nie jest plik .dll",
-  "modsAsi": "to skrypt: umieść go w folderze modułu ładującego .asi",
+  "modsAsi": "to skrypt; umieść go w folderze modułu ładującego .asi",
   "modsOwnOnly": "Inne gry zachowują wspólną listę",
   "modsGuide": "Poradnik modów",
   "minimizeWhilePlaying": "Minimalizuj program podczas gry",
