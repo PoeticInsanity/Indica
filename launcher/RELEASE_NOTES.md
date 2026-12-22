@@ -99,6 +99,7 @@ Stable channel · 22 December 2026
 - DLSS 5 could come back from a pause before its video memory was free and pause again, or stay off for the rest of the session when the paging file was nearly full.
 
 ### Controls
+- The camera could stop following the mouse, until the game was restarted, after an overlay had been opened and closed twice.
 - The mouse wheel could bring up the wrong weapon when you turned it back.
 - At pool, the keyboard could not move the cue ball straight.
 - On the Controls page, keys had English names in every language. Their names are now translated.

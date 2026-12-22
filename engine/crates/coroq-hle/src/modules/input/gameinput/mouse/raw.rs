@@ -71,10 +71,10 @@ impl Reclaim {
             return Step::Wait;
         }
         let parked_alive = self.parked != 0 && alive(self.parked);
-        if owner == Owner::Unregistered && (self.parked == 0 || parked_alive) {
+        if owner == Owner::Unregistered && self.parked == 0 {
             return Step::Leave;
         }
-        if parked_alive || !focused {
+        if (parked_alive && owner != Owner::Unregistered) || !focused {
             return Step::Wait;
         }
         if self.streak >= RECLAIM_MOST {
@@ -490,7 +490,7 @@ mod reclaim_tests {
         let alive = |w: usize| w == 0x40 && live.get();
         assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
         assert_eq!(r.next(Owner::Game, true, true, alive), Step::Wait);
-        assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Leave);
+        assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Reclaim);
         let mut r = Reclaim::default();
         assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
         live.set(false);
@@ -501,6 +501,25 @@ mod reclaim_tests {
         assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
         live.set(false);
         assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Reclaim);
+    }
+
+    #[test]
+    fn an_overlay_that_keeps_its_window_open_gives_the_mouse_back_each_time() {
+        let mut r = Reclaim::default();
+        let alive = |w: usize| w == 0x40;
+        for _ in 0..5 {
+            assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+            assert_eq!(r.next(Owner::Unregistered, true, false, alive), Step::Wait);
+            assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Reclaim);
+            assert_eq!(r.next(Owner::Ours, true, true, alive), Step::Keep);
+            assert_eq!(r.next(Owner::Ours, true, true, alive), Step::Keep);
+        }
+        for _ in 0..3 {
+            assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+            assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Reclaim);
+        }
+        assert_eq!(r.next(Owner::Window(0x40), true, true, alive), Step::Wait);
+        assert_eq!(r.next(Owner::Unregistered, true, true, alive), Step::Leave);
     }
 
     #[test]

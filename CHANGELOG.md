@@ -350,6 +350,8 @@ settings that apply while playing, and several causes of crashes and freezes cor
   whose way back is shared with the one inside it now has a limit too, and cannot hang the card.
 - **Shaders:** An engine built without DXC had empty files in place of nine shadow and lighting shaders and of the one
   that copies positions, and took slower paths. Their compiled form is now kept with the sources.
+- **Game (controls):** An overlay that takes the raw mouse input, gives it up when it closes and keeps its window open left the
+  camera without the mouse from its second closing until the game restarted. The mouse is taken back each time.
 - **Game (controls):** The mouse wheel turned back quickly brought up the wrong weapon first. The first step back drops
   the notches that wait, and the game sees each notch.
 - **Game (controls):** At pool, a push straight along one axis, as the keyboard gives, did not move the cue ball.
