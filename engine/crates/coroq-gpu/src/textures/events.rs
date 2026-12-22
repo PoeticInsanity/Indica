@@ -615,7 +615,7 @@ impl Hosted {
 
     fn make(&self) -> Option<(ID3D12Resource, u64)> {
         let host = crate::host::host()?;
-        let texture = crate::textures::resource::placed_host_texture(&self.title)?;
+        let texture = crate::textures::resource::placed_host_texture(&self.title).ok()?;
         let (made, bytes) = unsafe {
             let made = texture.GetDesc();
             (made, host.device.GetResourceAllocationInfo(0, &[made]).SizeInBytes)

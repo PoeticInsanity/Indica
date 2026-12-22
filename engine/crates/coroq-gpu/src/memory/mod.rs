@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub(crate) mod alias_pool;
+pub(crate) mod ask_again;
 pub mod ballast;
 pub(crate) mod buffer_ahead;
 pub(crate) mod buffer_objects;

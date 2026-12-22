@@ -197,6 +197,7 @@ fn harness_memory_line() {
     if CENSUSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed).is_multiple_of(6) {
         crate::memory::commit::line(card);
     }
+    crate::memory::ask_again::report();
 }
 
 impl Meter {

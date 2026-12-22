@@ -6,6 +6,7 @@ use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock};
 
+use windows::Win32::Foundation::{E_FAIL, E_OUTOFMEMORY};
 use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_DESC, D3D12_RESOURCE_STATES, ID3D12Resource};
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory2, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter, IDXGIFactory4};
 use windows::core::{HRESULT, Interface};
@@ -290,8 +291,8 @@ pub(crate) fn texture(
     host: &crate::host::Host,
     desc: *const D3D12_RESOURCE_DESC,
     state: D3D12_RESOURCE_STATES,
-) -> Option<ID3D12Resource> {
-    let allocator = allocator(host)?;
+) -> Result<ID3D12Resource, HRESULT> {
+    let allocator = allocator(host).ok_or(E_OUTOFMEMORY)?;
     let mut texture = std::ptr::null_mut();
     let (mut bytes, mut how, mut saved, mut heap) = (0u64, 0u32, 0u64, std::ptr::null_mut());
     let required = unsafe { &*desc }.Flags.0
@@ -393,7 +394,7 @@ pub(crate) fn texture(
             if past_cap {
                 crate::memory::card_budget::add(crate::memory::card_budget::CAP_TEXTURES_PC, 1);
             }
-            return Some(texture);
+            return Ok(texture);
         }
         static SAID: std::sync::Once = std::sync::Once::new();
         SAID.call_once(|| {
@@ -403,7 +404,7 @@ pub(crate) fn texture(
                 "placed textures: a host texture could not be placed in a heap: none is made (said once)"
             );
         });
-        return None;
+        return Err(if made.is_err() { made } else { E_FAIL });
     }
     let pool = ((how >> HOW_POOL_SHIFT) & 7) as usize;
     if how & HOW_MADE != 0 {
@@ -446,7 +447,7 @@ pub(crate) fn texture(
     if !heap.is_null() && tracked() {
         track(&texture, heap as usize, bytes, required);
     }
-    Some(texture)
+    Ok(texture)
 }
 
 static IN_PC: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];

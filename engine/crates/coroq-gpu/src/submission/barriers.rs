@@ -713,6 +713,7 @@ impl DecodedCall {
             .flatten()
         else {
             self.refused += 1;
+            crate::textures::resource::moved_unmade(resource, r.sub, r.layout[1]);
             return;
         };
         if copy.rest().is_some() {

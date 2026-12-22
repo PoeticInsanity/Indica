@@ -1632,6 +1632,10 @@ impl HostHeap {
             if kept.is_none() && !self.sampler {
                 self.unmark(index);
                 null_for(&view, self.cpu(index));
+                if !later && let Some(refused) = view.waiting_texture() {
+                    made.set(index as usize, 0);
+                    super::wait_for(refused, handle);
+                }
             }
             #[cfg(feature = "diagnostics")]
             if by == By::Write && !event && matches!(&view, View::Placed(false, resource, _) if resource[0] != 1) {

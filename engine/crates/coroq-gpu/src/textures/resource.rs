@@ -1257,6 +1257,10 @@ struct Layouts {
 }
 
 impl Layouts {
+    fn one(&self) -> Option<u32> {
+        self.each.is_empty().then_some(self.all)
+    }
+
     fn state(&mut self, shape: [u32; 3], sub: [u32; 6], layout: u32) {
         let [mips, slices, planes] = shape;
         if sub[1] == 0 && sub[0] == u32::MAX {
@@ -1343,9 +1347,10 @@ mod layout_tests {
         let shape = [4, 3, 2];
         layouts.state(shape, [7, 0, 0, 0, 0, 0], 1);
         assert_eq!(layouts.each[7], 1);
+        assert_eq!(layouts.one(), None);
         layouts.state(shape, WHOLE, 2);
         assert!(layouts.each.is_empty());
-        assert_eq!(layouts.all, 2);
+        assert_eq!(layouts.one(), Some(2));
         layouts.state(shape, [0, 4, 0, 3, 0, 2], 3);
         assert!(layouts.each.is_empty());
         assert_eq!(layouts.all, 3);
@@ -1356,9 +1361,9 @@ pub(crate) type Made = (std::sync::Arc<HostTexture>, Option<std::sync::Arc<Twin>
 
 struct Hosted {
     made: std::sync::Mutex<Option<Made>>,
-    layout: u32,
+    unmade: std::sync::Mutex<Layouts>,
     clear: Option<[u32; 5]>,
-    refused: std::sync::atomic::AtomicBool,
+    refused: crate::memory::ask_again::Refusal,
     placed: std::sync::atomic::AtomicBool,
     placed_aliases: std::sync::OnceLock<std::sync::Mutex<Vec<std::sync::Arc<PlacedEntry>>>>,
     evented: std::sync::atomic::AtomicBool,
@@ -1368,6 +1373,13 @@ struct Hosted {
     used: std::sync::atomic::AtomicU64,
     trimmed: std::sync::atomic::AtomicU64,
     back: std::sync::atomic::AtomicBool,
+}
+
+impl Hosted {
+    fn layout_to_make_in(&self) -> Option<u32> {
+        let unmade = self.unmade.lock().unwrap_or_else(|e| e.into_inner());
+        unmade.one().or_else(|| self.refused.overdue().then_some(unmade.all))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1883,7 +1895,7 @@ pub(crate) fn host_waits(this: This) -> bool {
     }
     let r = resource(this);
     r.desc.dimension != BUFFER
-        && !r.host.refused.load(std::sync::atomic::Ordering::Relaxed)
+        && !r.host.refused.stands()
         && r.host.made.lock().unwrap_or_else(|e| e.into_inner()).is_none()
         && !split_uav_registered(this, &r.desc)
 }
@@ -1933,7 +1945,11 @@ fn hosted(this: This, make: bool) -> Option<Made> {
     }
     let mut made = r.host.made.lock().unwrap_or_else(|e| e.into_inner());
     if made.is_none() {
-        if !make || r.host.refused.load(Relaxed) {
+        if !make {
+            return None;
+        }
+        let layout = r.host.layout_to_make_in()?;
+        if !r.host.refused.asks() {
             return None;
         }
         let clear = r
@@ -1941,22 +1957,28 @@ fn hosted(this: This, make: bool) -> Option<Made> {
             .clear
             .as_ref()
             .map_or(std::ptr::null(), |c| std::ptr::from_ref(c).cast::<c_void>());
-        let layout = crate::submission::barriers::made_in(r.host.layout, r.desc.flags & 6 == 6);
+        let layout = crate::submission::barriers::made_in(layout, r.desc.flags & 6 == 6);
         let at = match r.backing {
             Backing::Address(at) if !r.host.placed.load(Relaxed) => at as usize,
             _ => 0,
         };
         let touch = crate::memory::alias_pool::rules::now();
         let kept_out = crate::memory::alias_pool::rules::at_making(at, pool_key_of(at, &r.desc));
-        let Some((texture, casts, on_card, shared)) =
-            host_texture(&r.desc, layout, clear, Some(&r.host.casts), if kept_out.is_some() { 0 } else { at })
-        else {
-            if let Some(kept) = kept_out {
-                kept.let_go();
-            }
-            r.host.refused.store(true, Relaxed);
-            return None;
-        };
+        let (texture, casts, on_card, shared) =
+            match host_texture(&r.desc, layout, clear, Some(&r.host.casts), if kept_out.is_some() { 0 } else { at }) {
+                Ok(made) => made,
+                Err(code) => {
+                    if let Some(kept) = kept_out {
+                        kept.let_go();
+                    }
+                    r.host.refused.refused(crate::memory::ask_again::short_code(code));
+                    if r.host.refused.waits() {
+                        crate::submission::descriptor::ask_again(this as usize);
+                    }
+                    return None;
+                }
+            };
+        r.host.refused.met();
         crate::host::name(&texture, || {
             format!(
                 "title texture {this:p} {}x{} f{} flags {:#x}{}",
@@ -2027,6 +2049,30 @@ fn hosted(this: This, make: bool) -> Option<Made> {
         COLD_LOWERED[2].fetch_add(1, Relaxed);
     }
     made.clone()
+}
+
+pub(crate) fn host_asked_again(resource: This) -> bool {
+    let all = textures();
+    if !all.objects.contains(&(resource as usize)) {
+        return false;
+    }
+    hosted(resource, true).is_none() && host_waits(resource)
+}
+
+pub(crate) fn moved_unmade(this: This, sub: [u32; 6], layout: u32) {
+    if this.is_null() {
+        return;
+    }
+    let r = resource(this);
+    if r.desc.dimension != BUFFER && r.host.refused.waits() {
+        r.host.unmade.lock().unwrap_or_else(|e| e.into_inner()).state(title_shape(&r.desc), sub, layout);
+    }
+}
+
+fn title_shape(desc: &ResourceDesc) -> [u32; 3] {
+    let slices = if desc.dimension == TEXTURE_3D { 1 } else { u32::from(desc.depth_or_array_size) };
+    let planes = if twin_plane_format(desc.format).is_some() { 2 } else { 1 };
+    [mip_count(desc), slices.max(1), planes]
 }
 
 pub(crate) fn host_copy_stated(resource: This) -> bool {
@@ -2541,12 +2587,13 @@ fn host_texture(
     clear: *const c_void,
     title: Option<&[u32]>,
     at: usize,
-) -> Option<(windows::Win32::Graphics::Direct3D12::ID3D12Resource, Box<[u32]>, bool, bool)> {
+) -> Result<(windows::Win32::Graphics::Direct3D12::ID3D12Resource, Box<[u32]>, bool, bool), windows::core::HRESULT> {
+    use windows::Win32::Foundation::E_FAIL;
     use windows::Win32::Graphics::Direct3D12::*;
     if desc.dimension == BUFFER {
-        return None;
+        return Err(E_FAIL);
     }
-    let host = crate::host::host()?;
+    let host = crate::host::host().ok_or(E_FAIL)?;
     let d = host_desc(desc);
     const TARGET: u32 = 1;
     const DEPTH: u32 = 2;
@@ -2585,9 +2632,9 @@ fn host_texture(
         let texture = crate::textures::heap::texture(host, (&raw const d).cast(), state)?;
         name(&texture, false);
         crate::host::note_texture(what, &texture);
-        return Some((texture, Box::default(), false, false));
+        return Ok((texture, Box::default(), false, false));
     };
-    let device = host.device10()?;
+    let device = host.device10().ok_or(E_FAIL)?;
     let mut casts = crate::textures::views::format::casts_for(d.format, d.flags, d.sample_count, title);
     if !casts.is_empty() && crate::textures::views::format::casting().is_none() {
         crate::textures::views::format::add(crate::textures::views::format::N::NoCap, 1);
@@ -2740,11 +2787,22 @@ fn host_texture(
             name(&t, !casts.is_empty());
             crate::host::note_texture(what, &t);
             let on_card = !pooled.get() && !private_heap.get() && in_pc.is_none();
-            Some((t, casts.into_boxed_slice(), on_card, pooled.get()))
+            Ok((t, casts.into_boxed_slice(), on_card, pooled.get()))
         }
         made => {
-            tracing::warn!(error = ?made.err(), desc = ?d, layout = state, "no host texture");
-            None
+            static REFUSED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            let code = made.as_ref().err().map_or(E_FAIL, |e| e.code());
+            if n <= 16 || n.is_power_of_two() {
+                tracing::warn!(
+                    error = ?made.err(),
+                    desc = ?d,
+                    layout = state,
+                    n,
+                    "no host texture (the first 16 said, then each that doubles the count)"
+                );
+            }
+            Err(code)
         }
     }
 }
@@ -2855,9 +2913,9 @@ fn new_resource(
         address,
         host: Hosted {
             made: std::sync::Mutex::new(None),
-            layout,
+            unmade: std::sync::Mutex::new(Layouts { all: layout, each: Vec::new() }),
             clear: (!clear.is_null()).then(|| unsafe { clear.cast::<[u32; 5]>().read_unaligned() }),
-            refused: std::sync::atomic::AtomicBool::new(false),
+            refused: crate::memory::ask_again::Refusal::none(crate::memory::ask_again::Of::Title),
             placed: std::sync::atomic::AtomicBool::new(false),
             placed_aliases: std::sync::OnceLock::new(),
             evented: std::sync::atomic::AtomicBool::new(false),
@@ -3409,7 +3467,9 @@ pub(crate) fn placed_host_desc(desc: &[u32; 14]) -> Option<windows::Win32::Graph
     Some(unsafe { std::ptr::from_ref(&d).cast::<windows::Win32::Graphics::Direct3D12::D3D12_RESOURCE_DESC>().read() })
 }
 
-pub(crate) fn placed_host_texture(desc: &[u32; 14]) -> Option<windows::Win32::Graphics::Direct3D12::ID3D12Resource> {
+pub(crate) fn placed_host_texture(
+    desc: &[u32; 14],
+) -> Result<windows::Win32::Graphics::Direct3D12::ID3D12Resource, windows::core::HRESULT> {
     const COPY_DEST: u32 = 0x400;
     let d = unsafe { desc.as_ptr().cast::<ResourceDesc>().read_unaligned() };
     host_texture(&d, COPY_DEST, std::ptr::null(), None, 0).map(|(t, ..)| t)

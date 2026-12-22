@@ -1373,7 +1373,27 @@ fn wait_for(resource: usize, handle: u64) {
     }
 }
 
+static REFUSED: std::sync::Mutex<std::collections::VecDeque<usize>> =
+    std::sync::Mutex::new(std::collections::VecDeque::new());
+
+pub(crate) fn ask_again(resource: usize) {
+    let mut refused = REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+    if !refused.contains(&resource) {
+        refused.push_back(resource);
+    }
+}
+
+fn ask_refused() {
+    let first = REFUSED.lock().unwrap_or_else(|e| e.into_inner()).pop_front();
+    if let Some(resource) = first
+        && crate::textures::resource::host_asked_again(resource as This)
+    {
+        ask_again(resource);
+    }
+}
+
 pub(crate) fn make_waiting() {
+    ask_refused();
     let stated = std::mem::take(&mut *STATED_LATE.lock().unwrap_or_else(|e| e.into_inner()));
     for resource in stated {
         crate::textures::resource::host_copy_stated(resource as This);
@@ -1721,6 +1741,7 @@ pub(crate) fn forget(resource: usize) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(&resource);
+    REFUSED.lock().unwrap_or_else(|e| e.into_inner()).retain(|&r| r != resource);
     let mut views = views_mut();
     let Some(entries) = views.by_resource.remove(&resource) else {
         return;
