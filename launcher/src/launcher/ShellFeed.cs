@@ -117,7 +117,7 @@ internal sealed partial class Shell {
     }
     internal void FeedProgress(string version,long got,long size,DateTime now) {
         if (!feedRunning || feedStop) return;
-        if (feedVersion != version) { feedVersion = version; feedFrom = got; feedBegan = now; }
+        if (feedVersion != version || feedSize != size) { feedVersion = version; feedFrom = got; feedBegan = now; }
         feedGot = got; feedSize = size;
         if (!feedAsked && !FeedAlone) FeedHold(); else FeedRefresh();
     }

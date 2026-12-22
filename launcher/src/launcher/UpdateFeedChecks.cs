@@ -27,6 +27,7 @@ internal static class UpdateFeedChecks {
         internal byte[] Body;
         internal string Type = "application/json", Location, ETag;
         internal bool Ranges, Chunked;
+        internal int Cut = -1;
         internal static Answer Missing() {
             return new Answer { Status = 404, Body = Encoding.UTF8.GetBytes("{\"message\":\"The target couldn't be found.\",\"url\":\"\",\"errors\":[]}") };
         }
@@ -90,6 +91,11 @@ internal static class UpdateFeedChecks {
             if (answer.ETag != null) response.AddHeader("ETag",answer.ETag);
             response.ContentType = answer.Type;
             if (answer.Chunked) response.SendChunked = true; else response.ContentLength64 = status == 304 ? 0 : body.Length;
+            if (answer.Cut >= 0) {
+                if (answer.Cut > 0) { response.OutputStream.Write(body,0,Math.Min(answer.Cut,body.Length)); response.OutputStream.Flush(); Thread.Sleep(200); }
+                response.Abort();
+                return;
+            }
             if (status != 304 && body.Length > 0) response.OutputStream.Write(body,0,body.Length);
             response.Close();
         }
@@ -101,7 +107,7 @@ internal static class UpdateFeedChecks {
         readonly Dictionary<string,string> variables = new Dictionary<string,string>(StringComparer.Ordinal);
         readonly Func<UpdateStore,string,bool> helper = UpdateFeed.HelperProbe;
         internal Saved() {
-            foreach (string n in new[]{ UpdateSource.Variable,UpdateFeed.Switch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
+            foreach (string n in new[]{ UpdateSource.Variable,UpdateFeed.Switch,UpdateFeed.SmallSwitch,"COROQ_UPDATE_ISOLATION",KeptVersion.Switch })
                 variables[n] = Environment.GetEnvironmentVariable(n);
         }
         public void Dispose() {
@@ -114,6 +120,7 @@ internal static class UpdateFeedChecks {
         internal string Version, Tag;
         internal bool Pre;
         internal Dictionary<string,byte[]> Files;
+        internal readonly Dictionary<string,byte[]> Beside = new Dictionary<string,byte[]>(StringComparer.Ordinal);
         internal byte[] Zip;
         internal string Sums;
         internal string PackageName { get { return UpdateFeed.PackageName(Version); } }
@@ -138,6 +145,17 @@ internal static class UpdateFeedChecks {
         if (r.Sums == null) r.Sums = Sha(Encoding.UTF8.GetBytes("setup " + r.Version)) + "  CoroqSetup-" + r.Version + ".exe\n" + Sha(r.Zip) + "  " + r.PackageName + "\n";
         return r;
     }
+    internal static Published Add(Published r,string name,byte[] body,string sha = null) {
+        r.Beside[name] = body;
+        r.Sums += (sha ?? Sha(body)) + "  " + name + "\n";
+        return r;
+    }
+    internal static Dictionary<string,byte[]> Since(Dictionary<string,byte[]> files,Dictionary<string,byte[]> old) {
+        return files.Where(f => f.Key == UpdateManifest.FileList || !old.ContainsKey(f.Key) || !old[f.Key].SequenceEqual(f.Value)).ToDictionary(f => f.Key,f => f.Value,StringComparer.Ordinal);
+    }
+    internal static Published Small(Published r,string from,Dictionary<string,byte[]> old) {
+        return Add(Add(r,UpdateFeed.SmallName(r.Version,from),ZipOf(Since(r.Files,old))),UpdateManifest.FileList,r.Files[UpdateManifest.FileList]);
+    }
     internal static string ReleaseJson(Server server,Published r,bool elsewhere = false) {
         string repo = server.Prefix + "InternalEXE/coroq/";
         var assets = new List<object>();
@@ -161,6 +179,7 @@ internal static class UpdateFeedChecks {
             if (mine != null) return mine;
             if (asked.Path == r.Folder + UpdateFeed.SumsName) return new Answer { Body = Encoding.UTF8.GetBytes(r.Sums), Type = "text/plain" };
             if (asked.Path == r.Folder + r.PackageName) return Answer.Bytes(r.Zip);
+            foreach (var file in r.Beside) if (asked.Path == r.Folder + file.Key) return Answer.Bytes(file.Value);
         }
         return null;
     }
@@ -218,6 +237,7 @@ internal static class UpdateFeedChecks {
     internal static void Run(string root) {
         using (new Saved()) {
             Environment.SetEnvironmentVariable(UpdateFeed.Switch,null);
+            Environment.SetEnvironmentVariable(UpdateFeed.SmallSwitch,null);
             Environment.SetEnvironmentVariable("COROQ_UPDATE_ISOLATION",null);
             Sources();
             Channels();
@@ -444,6 +464,7 @@ internal static class UpdateFeedChecks {
             }
             Reasons(root);
             Choices(root);
+            UpdateSmallChecks.Run(Path.Combine(root,"small"));
         }
         Console.WriteLine("updateFeed: a refused package downloaded again only from Check now or once the release changes, no download without room for it, a spoiled " +
             "half-download started over in the same check, the version the player went back from left alone until Check now or a later release, " +
@@ -620,7 +641,7 @@ internal static class UpdateFeedChecks {
         route(null);
     }
     static Server serverOf;
-    static Process Wait() {
+    internal static Process Wait() {
         return Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/c ping -n 2 127.0.0.1 >nul") { UseShellExecute = false, CreateNoWindow = true });
     }
 
@@ -693,6 +714,12 @@ internal static class UpdateFeedChecks {
             Need(Sums.Find(sums,name) == Sha(zip),"make-update.sh's " + UpdateFeed.SumsName + " gives the package's SHA-256");
             string install = Path.Combine(dir,"install"), from = File.ReadAllText(Path.Combine(dir,"from.txt")).Trim();
             var tool = new Published { Version = version, Tag = "v" + version, Pre = ReleaseNumber.Parse(version).Pre != null, Zip = zip, Sums = Encoding.UTF8.GetString(sums) };
+            string small = UpdateFeed.SmallName(version,from);
+            foreach (string file in Directory.GetFiles(dir).Where(x => Path.GetFileName(x) == UpdateManifest.FileList || Regex.IsMatch(Path.GetFileName(x),@"\ACoroq-.+-from-.+\.zip\z"))) {
+                tool.Beside[Path.GetFileName(file)] = File.ReadAllBytes(file);
+                Need(Sums.Find(sums,Path.GetFileName(file)) == Sha(tool.Beside[Path.GetFileName(file)]),"make-update.sh's " + UpdateFeed.SumsName + " gives the SHA-256 of " + Path.GetFileName(file));
+            }
+            bool light = tool.Beside.ContainsKey(small);
             using (var server = new Server(asked => {
                 if (asked.Path.StartsWith("/api/v1/repos/InternalEXE/coroq/releases",StringComparison.Ordinal))
                     return Answer.Json(tool.Pre ? "[" + ReleaseJson(serverOf,tool) + "]" : ReleaseJson(serverOf,tool));
@@ -705,6 +732,7 @@ internal static class UpdateFeedChecks {
                 var r = UpdateFeed.Check(new UpdateFeed.Options { Source = UpdateSource.Parse(server.Prefix + "InternalEXE/coroq",true), Store = store, Current = from,
                     Channel = tool.Pre ? "testers" : "stable" });
                 Need(r.Outcome == UpdateFeed.Staged && r.Version == version,"make-update.sh's files staged by the launcher: " + Said(r));
+                Need(server.Seen.Any(s => s.Path == tool.Folder + small) == light && server.Seen.Any(s => s.Path == tool.Folder + name) != light && r.Whole == null,"the small archive from " + from + ", " + (light ? "there" : "not there") + ": " + Said(r));
                 string outcome = Updater.Run(store,"v" + version,0,folder => { Updater.Confirm(store,version); return Wait(); },TimeSpan.FromSeconds(30));
                 Need(outcome == "confirmed","make-update.sh's update applied: " + outcome);
                 int count = 0;
@@ -715,7 +743,7 @@ internal static class UpdateFeedChecks {
                         Need(Updater.HashFile(Path.Combine(install,UpdateManifest.Local(entry.FullName))) == Sha(bytes),"installed as packaged: " + entry.FullName);
                         count++;
                     }
-                Console.WriteLine("updateFeedTool: " + version + " (" + count + " files, package " + zip.Length + " bytes) from make-update.sh checked, staged over " + from + " and applied");
+                Console.WriteLine("updateFeedTool: " + version + " (" + count + " files, package " + zip.Length + " bytes" + (light ? ", " + small + " " + tool.Beside[small].Length + " bytes" : "") + ") from make-update.sh checked, staged over " + from + " and applied");
             }
         }
     }
@@ -904,6 +932,17 @@ internal sealed partial class Shell {
         need(shell.feedHeld == newer && now.Phase == FeedPhase.Available && now.Ending && button("updateDownload") != null && !button("updateDownload").IsEnabled,"cancelled: Download again once the last request ended");
         shell.FeedProgress(newer,50L << 20,50L << 20,began.AddSeconds(12));
         need(shell.FeedNow().Ending,"a late answer changes nothing");
+        shell.FeedEnded(); shell.feedHeld = null; shell.feedRunning = true; shell.feedAsked = true;
+        shell.FeedProgress(newer,10L << 20,50L << 20,began);
+        shell.FeedProgress(newer,50L << 20,50L << 20,began.AddSeconds(4));
+        need(shell.FeedNow().Phase == FeedPhase.Preparing,"a small archive that arrived");
+        shell.FeedProgress(newer,0,400L << 20,began.AddSeconds(5));
+        now = shell.FeedNow();
+        need(now.Phase == FeedPhase.Downloading && now.Fraction == 0 && shell.FeedAmount(began.AddSeconds(6)) == shell.T("updateAmount",shell.Size(0),shell.Size(400L << 20)),
+            "the full archive after a small one: its own size, no time left yet: " + shell.FeedAmount(began.AddSeconds(6)));
+        shell.FeedProgress(newer,100L << 20,400L << 20,began.AddSeconds(15));
+        need(shell.FeedAmount(began.AddSeconds(15)) == shell.T("updateAmountLeft",shell.Size(100L << 20),shell.Size(400L << 20),shell.Duration(30)),"the full archive after a small one: the time left at its own pace: " + shell.FeedAmount(began.AddSeconds(15)));
+        shell.feedAsked = false;
         now = after(new FeedResult { Outcome = UpdateFeed.Stopped, Version = newer, Have = 30L << 20 });
         need(!shell.feedRunning && !now.Ending && button("updateDownload").IsEnabled,"ended: Download offered");
         shell.feedRunning = true;

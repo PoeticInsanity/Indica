@@ -32,13 +32,17 @@ internal sealed class RepairState {
 }
 
 internal sealed class PackageList {
-    const int MaxText = 1 << 20;
+    internal const int MaxText = 1 << 20;
     static readonly Regex Hex = new Regex(@"\A[0-9a-f]{64}\z");
     internal readonly List<string> Names = new List<string>();
     readonly Dictionary<string,string> sums = new Dictionary<string,string>(Files.Names);
 
     internal string Sum(string name) { string sha; return sums.TryGetValue(name,out sha) ? sha : null; }
+    internal bool Complete { get { return Names.Contains(UpdateManifest.FileList) && Names.All(n => n == UpdateManifest.FileList || Sum(n) != null); } }
 
+    internal static PackageList Parse(byte[] body) {
+        try { return Parse(new UTF8Encoding(false,true).GetString(body).TrimStart('\uFEFF')); } catch (DecoderFallbackException) { return null; }
+    }
     internal static PackageList Parse(string text) {
         IDictionary<string,object> doc;
         try { doc = Files.Json.DeserializeObject(text) as IDictionary<string,object>; }
