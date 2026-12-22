@@ -248,7 +248,7 @@ fn enabled() -> bool {
             Ok("auto") => None,
             _ => Some(false),
         };
-        let dedicated = crate::host::dedicated_memory();
+        let dedicated = crate::memory::ballast::effective_size();
         let mapped = crate::host::gpu_upload::card_mapped();
         let on = enabled_for(asked, dedicated) && mapped;
         tracing::info!(

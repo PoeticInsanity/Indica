@@ -432,7 +432,7 @@ fn make_texture(device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> O
 }
 
 fn acquire(pool: &Mutex<Option<Ring<ID3D12Resource>>>, device: &ID3D12Device, size: [u32; 2], format: DXGI_FORMAT) -> Option<ID3D12Resource> {
-    let cap = ring_depth_for(crate::host::dedicated_memory() >> 20, size);
+    let cap = ring_depth_for(crate::memory::ballast::effective_size() >> 20, size);
     let (texture, retired, discarded) =
         acquire_slot(pool, size, format, cap, GROWTH_RETRY_COOLDOWN, |at| make_texture(device, at, format));
     drop(discarded);

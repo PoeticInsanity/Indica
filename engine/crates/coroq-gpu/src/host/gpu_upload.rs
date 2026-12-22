@@ -119,7 +119,7 @@ fn card(device: &ID3D12Device) -> Card {
             .and_then(|f| f.EnumAdapterByLuid::<IDXGIAdapter1>(device.GetAdapterLuid()))
             .and_then(|adapter| adapter.GetDesc1())
     }
-    .map_or(0, |desc| desc.DedicatedVideoMemory as u64);
+    .map_or(0, |desc| crate::memory::ballast::capped(desc.DedicatedVideoMemory as u64));
     Card {
         typed,
         rebar,

@@ -25,12 +25,15 @@ pub(crate) fn emulated() -> u64 {
     })
 }
 
-pub(crate) fn effective_size() -> u64 {
-    let physical = crate::host::dedicated_memory();
+pub(crate) fn capped(physical: u64) -> u64 {
     match emulated() {
         0 => physical,
         cap => physical.min(cap),
     }
+}
+
+pub(crate) fn effective_size() -> u64 {
+    capped(crate::host::dedicated_memory())
 }
 
 pub(crate) fn small_card() -> bool {

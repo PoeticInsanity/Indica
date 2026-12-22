@@ -134,6 +134,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   reading. It now says that the load is unavailable.
 - **Diagnostics:** `COROQ_PASS_WATCH` counted only the dispatches whose size the title gives directly, and said that most
   of the reflections' programs never ran. It now counts those whose size the card writes too.
+- **Diagnostics:** `COROQ_CARD_EMULATE_MB` bounded the memory a run may take, but the choices made from the size of the
+  card (upload memory on the card, whole geometry buffers, the masks of the upscaler) still followed the real one, so the
+  simulated card held up to 1.2 GB more than a true one. They now follow the simulated size.
 - **Diagnostics:** The log gave millions of megabytes waiting for a command list the game left open: a buffer held in many
   places was counted whole each time. It is now counted once, when nothing else holds it.
 - **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
