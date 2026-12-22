@@ -211,7 +211,7 @@ internal sealed partial class Shell {
             }
             foreach (string gone in pane.Rows.Keys.Where(id => !kept.Contains(id)).ToList()) pane.Rows.Remove(gone);
         }
-        pane.Defaults.IsEnabled = DefaultsOffered(pane.Game,pane.Now.G,SettingsChanged.Count(pane.Now.G,SettingsChanged.HeldFor(pane.Game,pane.Now.G)));
+        pane.Defaults.IsEnabled = DefaultsOffered(pane.Game,pane.Now.G,ChangedIn(pane.Game,pane.Now.G).Count);
         ShowNotice();
         ShowBar();
         ShowHelp();

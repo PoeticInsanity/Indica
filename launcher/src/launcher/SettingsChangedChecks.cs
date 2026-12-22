@@ -10,6 +10,40 @@ using System.Text.RegularExpressions;
 
 namespace Coroq {
 internal static class SettingsChangedChecks {
+    static object[] ValuesOf(Dictionary<string,object> key) {
+        var values = key.Get("values") as System.Collections.ArrayList;
+        if (values != null) return values.ToArray();
+        if ((string)key["type"] == "bool") return new object[]{true,false};
+        return (string)key["type"] == "text" ? new object[]{"another"} : new[]{key["least"],key["most"]};
+    }
+    static void EveryKey(Action<bool,string> need) {
+        int keys = 0;
+        var same = new List<string>();
+        foreach (var pair in (Dictionary<string,object>)MenuMap.Contract["keys"]) {
+            if (SettingsChanged.Stay.Contains(pair.Key) || pair.Key == "frame_generation_multiplier") continue;
+            object rest = GraphicsSettings.Defaults().Held(pair.Key);
+            int counted = 0;
+            foreach (object value in ValuesOf((Dictionary<string,object>)pair.Value).Where(v => !GraphicsSettings.SameValue(v,rest))) {
+                var g = GraphicsSettings.Defaults(); g.Put(pair.Key,value); g = GraphicsSettings.Of(g.Written());
+                if (!SettingsChanged.Every(g).Contains(pair.Key)) { same.Add(pair.Key + " " + value); continue; }
+                SettingsChanged.Reset(g); g = GraphicsSettings.Of(g.Written());
+                need(SettingsChanged.Count(g) == 0 && GraphicsSettings.SameValue(g.Held(pair.Key),rest),pair.Key + " at " + value + ": back at " + (rest ?? "nothing") + " (" + g.Held(pair.Key) + ")");
+                counted++;
+            }
+            need(counted > 0,pair.Key + ": counted once changed");
+            keys++;
+        }
+        need(same.SequenceEqual(new[]{"display.aspect wide","display.aspect pillarbox","display.wide_ui edges","audio.volume 100"}),"the values that say the default in other words: " + String.Join(", ",same));
+        need(keys > 140,"every key of the contract (" + keys + ")");
+        var stay = GraphicsSettings.Defaults(); stay.Language = "de"; stay.ConsoleRequest = "series-s"; stay.SetField("a_newer_field","kept");
+        GraphicsPresets.Keep(GraphicsPresets.Find(GraphicsPresets.Quality),stay);
+        need(SettingsChanged.Count(stay) == 0,"the language, the console and a newer field: not counted");
+        SettingsChanged.Reset(stay);
+        need(stay.Language == "de" && stay.ConsoleRequest == "series-s" && stay.Field("a_newer_field") as string == "kept" && stay.Field(GraphicsPresets.Record) == null,"they stay, and the preset is worked out again");
+        string panel = "# mine\n[overlay]\nkey = \"F7\"\ncorner = \"top-right\"\n\n[keys]\nJump = \"Q\"\n[mouse]\nsensitivity = 2 # fast\n";
+        need(GameMenu.WithoutFields(panel,field => field == "overlay.corner" || field == "mouse.sensitivity") == "# mine\n[overlay]\nkey = \"F7\"\n\n[keys]\nJump = \"Q\"\n[mouse]\n","fields taken out of the panel's file, the rest letter for letter");
+    }
+
     internal static void Run(string root) {
         Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsChanged: " + what); };
         Directory.CreateDirectory(root);
@@ -122,14 +156,15 @@ internal static class SettingsChangedChecks {
         g0.Save(home,"launcher");
         var after = Read(home);
         var moved = before.Keys.Union(after.Keys).Where(k => !before.ContainsKey(k) || !after.ContainsKey(k) || Files.Json.Serialize(before[k]) != Files.Json.Serialize(after[k])).OrderBy(k => k,StringComparer.Ordinal).ToList();
-        need(moved.SequenceEqual(new[]{"alias_share","reflex","title_settings","updated_at","updated_by","vram_limit_mb"}),"only the settings counted changed (" + String.Join(",",moved) + ")");
+        need(moved.SequenceEqual(new[]{"alias_share","audio","display","reflex","title_settings","updated_at","updated_by","vram_limit_mb"}),"only the settings counted changed (" + String.Join(",",moved) + ")");
         var titleAfter = (Dictionary<string,object>)after["title_settings"];
         need(!titleAfter.ContainsKey("directional_shadow_quality") && !titleAfter.ContainsKey("local_shadow_quality") && titleAfter["a_newer_title_key"] as string == "on"
             && titleAfter["frame_rate"] as string == "60","the title's settings back, a newer one kept");
         need(after["language"] as string == "fr" && after["console_request"] as string == "series-x" && after["a_newer_field"] as string == "kept" && after["adapter"] as string == "Card A"
-            && ((Dictionary<string,object>)after["display"])["monitor"] as string == @"\\.\DISPLAY2" && ((Dictionary<string,object>)after["audio"])["device_name"] as string == "Speakers (Studio Desk)"
+            && !((Dictionary<string,object>)after["display"]).ContainsKey("monitor") && ((Dictionary<string,object>)after["audio"]).Keys.SequenceEqual(new[]{"volume"})
             && after["updated_by"] as string == "launcher" && after.ContainsKey("recommended"),"the fields left out kept, updated_by the launcher's");
         need(SettingsChanged.Count(GraphicsSettings.Load(home)) == 0,"after it: 0");
+        EveryKey(need);
         foreach (var f in beside) {
             string path = Path.Combine(home,f.Key);
             need(File.ReadAllText(path) == f.Value && File.GetLastWriteTimeUtc(path) == stamp,"untouched: " + f.Key);
@@ -160,7 +195,7 @@ internal static class SettingsChangedChecks {
             && !SettingsChanged.AliasOffWarned(shared(null),sixteen) && !SettingsChanged.AliasOffWarned(shared("off"),null),"32 GB, Auto, On, none, the memory unknown: nothing");
 
         var en = new Locale("en","en");
-        var keys = new[]{"settingsChanged","settingsDefaults","settingsDefaultsBody","settingsDefaultsYes","vramLimitOver","aliasOffWarn"};
+        var keys = new[]{"settingsDefaults","settingsDefaultsBody","settingsDefaultsYes","vramLimitOver","aliasOffWarn"};
         foreach (string code in Locale.Codes) {
             var l = new Locale(code,code);
             foreach (string key in keys) {
@@ -168,14 +203,13 @@ internal static class SettingsChangedChecks {
                 need(l.Strings.TryGetValue(key,out text) && text.Trim().Length > 0,key + " in " + code);
                 need(code == "en" || text != en.Strings[key],key + " in " + code + ": its own words");
             }
-            need(l.T("settingsChanged","4").Contains("4") && !l.Strings["settingsChanged"].StartsWith("{",StringComparison.Ordinal),code + ": the label first, the count after");
             need(l.T("vramLimitOver","11 GiB","X1").Contains("11 GiB") && l.T("vramLimitOver","11 GiB","X1").Contains("X1"),code + ": the budget and the advice said");
             need(l.T("aliasOffWarn","X0",16).Contains("X0") && l.T("aliasOffWarn","X0",16).Contains("16"),code + ": the advice and the memory said");
             need(l.T("settingsDefaultsBody").IndexOf(l.T("settingsDefaults"),StringComparison.OrdinalIgnoreCase) < 0 && l.T("settingsDefaultsBody") != l.T("settingsDefaults"),
                 code + ": the question's line does not say its title again");
         }
-        Console.WriteLine("settingsChanged: " + names.Length + " settings in a closed list (the language, the console asked, the file's own fields and this PC's devices left out); 0 for a new game"
-            + " (an AMD card's too), tester's five counted; the reset changes those alone in graphics.json, nothing beside it; the report's group names and bounded values only,"
+        Console.WriteLine("settingsChanged: " + names.Length + " settings in the reports' closed list (the language, the console asked, the file's own fields and this PC's devices left out); 0 for a new game"
+            + " (an AMD card's too), tester's five said; every key of the contract counted once changed and put back by the reset, which changes nothing else in graphics.json and nothing beside it; the report's group names and bounded values only,"
             + " the session's carried by default, left out when cut; the two warnings in their cases only; the words in " + Locale.Codes.Length + " languages");
     }
     static bool Bounded(SettingsChanged.Setting s,object v) {

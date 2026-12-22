@@ -313,6 +313,18 @@ internal static partial class GameMenu {
         string text = String.Join(nl,lines);
         return text.EndsWith(nl) ? text : text + nl;
     }
+    internal static string WithoutFields(string before,Func<string,bool> gone) {
+        var kept = new List<string>();
+        string at = "";
+        foreach (string raw in (before ?? "").Replace(((char)13).ToString(),"").Split((char)10)) {
+            string line = raw.Split('#')[0].Trim();
+            int eq = line.IndexOf('=');
+            if (line.StartsWith("[") && line.EndsWith("]")) at = line.Substring(1,line.Length - 2).Trim();
+            else if (eq > 0 && gone(at + "." + line.Substring(0,eq).Trim().ToLowerInvariant())) continue;
+            kept.Add(raw);
+        }
+        return String.Join(((char)10).ToString(),kept);
+    }
     internal static bool WheelZoom(string overlayText) { return Truthy(SectionField(overlayText,"mouse","wheel_zoom"),true); }
     internal static bool Truthy(string value,bool otherwise) {
         if (value == null) return otherwise;

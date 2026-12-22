@@ -16,6 +16,19 @@ internal sealed partial class Shell {
         return s;
     }
     bool DefaultsOffered(GameEntry g,GraphicsSettings s,int n) { return n > 0 && !s.ReadOnly && !working && !(playing && playGame == g); }
+    static readonly string[] BackSections = {"mouse","steering","sticks","dualsense","prompts","on_foot","overlay","dlc"};
+    static readonly string[] BackFields = {"pad.ignore_kbm","pad.bumper_yaw",GameMenu.NativeSection + ".enabled"}, PanelKeys = {"overlay.key","overlay.cycle_key"};
+    static bool GoesBack(string field) { return BackFields.Contains(field) || BackSections.Contains(field.Split('.')[0]) && !PanelKeys.Contains(field); }
+    int StreamRest { get { var t = Tuned; return t == null ? 0 : t.StreamBudget; } }
+    List<string> ChangedIn(GameEntry g,GraphicsSettings s) {
+        var names = SettingsChanged.Every(s,SettingsChanged.HeldFor(g,s));
+        var n = new RowsNow { Game = g, G = s, Edit = true, Text = OverlayText() };
+        names.AddRange(MenuMap.Pages.SelectMany(p => p.Parts).SelectMany(MenuMap.RowsOf).Where(GoesBack).Select(id => MakeRow(id,n)).Where(r => r != null && r.Resets).Select(r => r.Id));
+        if (prefs.streamPicked && prefs.streamBudget != StreamRest) names.Add("prefs.streamBudget");
+        if (prefs.cardBudget > 0) names.Add("prefs.cardBudget");
+        if (!g.preload) names.Add("prefs.preload");
+        return names;
+    }
     readonly HashSet<string> warningsClosed = new HashSet<string>();
     FrameworkElement SettingsWarningStrip(GameEntry g) {
         var s = ChangesOf(g);
@@ -23,7 +36,7 @@ internal sealed partial class Shell {
         if (warnings.Count == 0) return null;
         string key = TitleKey(g) + "|" + String.Join("|",warnings);
         if (warningsClosed.Contains(key)) return null;
-        int n = SettingsChanged.Count(s,SettingsChanged.HeldFor(g,s));
+        int n = ChangedIn(g,s).Count;
         return Warning(String.Join(" ",warnings),DefaultsOffered(g,s,n) ? T("settingsDefaults") : null,delegate { AskDefaults(g); },delegate { warningsClosed.Add(key); RenderPage(false); });
     }
     List<string> SettingsWarnings(GraphicsSettings s) {
@@ -39,12 +52,44 @@ internal sealed partial class Shell {
     void ResetDefaults(GameEntry g) {
         var s = ChangesOf(g);
         if (s.ReadOnly) return;
-        var held = SettingsChanged.HeldFor(g,s);
-        var names = SettingsChanged.Of(s,held).Select(c => c.Name).ToList();
-        SettingsChanged.Reset(s,held);
-        SaveFor(g,s);
+        var names = ChangedIn(g,s);
+        try {
+            SettingsChanged.Reset(s,SettingsChanged.HeldFor(g,s));
+            SaveFor(g,s);
+            if (names.Any(GoesBack)) ResetOverlay();
+            prefs.TakeStream(StreamRest); prefs.cardBudget = 0; g.preload = true;
+            if (!demo) Persist();
+        } finally { RefreshSection(); }
         if (!demo && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Game settings: back to the defaults, " + names.Count + " setting(s): " + String.Join(", ",names));
-        RefreshSection();
+    }
+    void ResetOverlay() {
+        if (demo) { demoMouse = GameMenu.WithoutFields(demoMouse,GoesBack); demoNativeEnabled = GameMenu.NativeKbmDefault; return; }
+        try { OverlayKey.Change(SettingsHome,before => GameMenu.WithoutFields(before,GoesBack)); } finally { KeyWritten(); }
+    }
+
+    static void EveryRow(string home,Action<bool,string> need) {
+        var shell = SettingsWindow(home,"en");
+        shell.demoGraphics.Upscaler = "dlss"; shell.demoGraphics.DlssMode = "quality";
+        shell.RowsShown(MenuMap.Quick);
+        shell.ResetDefaults(shell.current);
+        need(!shell.pane.Defaults.IsEnabled,"nothing to put back at first (" + String.Join(", ",shell.ChangedIn(shell.current,shell.demoGraphics)) + ")");
+        int rows = 0;
+        foreach (string id in MenuMap.Pages.SelectMany(p => p.Parts).SelectMany(MenuMap.RowsOf).Distinct().ToList()) {
+            bool key = id.StartsWith(MenuMap.KeyRows,StringComparison.Ordinal) || id.StartsWith(MenuMap.PadRows,StringComparison.Ordinal) || PanelKeys.Contains(id);
+            if (SettingsChanged.Stay.Contains(id) || key && !GoesBack(id)) continue;
+            var row = shell.RowNow(id);
+            if (row == null || !row.Free || row.Pick == null || row.Rest < 0) continue;
+            int other = Enumerable.Range(0,row.Labels.Length).FirstOrDefault(i => i != row.At && i != row.Rest && WhyNot(row.Off,i) == null), rest = row.At;
+            if (other == row.At || other == row.Rest) other = Enumerable.Range(0,row.Labels.Length).First(i => i != row.At);
+            row.Pick(other);
+            need(shell.pane.Defaults.IsEnabled,id + " at " + row.Labels[other] + ": it can be put back");
+            shell.ResetDefaults(shell.current);
+            var now = shell.RowNow(id);
+            need(now != null && now.At == rest && !shell.pane.Defaults.IsEnabled,id + ": put back (" + (now == null ? "gone" : now.Value) + ", " + String.Join(", ",shell.ChangedIn(shell.current,shell.demoGraphics)) + ")");
+            rows++;
+        }
+        need(rows > 160,"every page's rows (" + rows + ")");
+        Console.WriteLine("settingsChanged (window): " + rows + " rows of the seven pages, each changed, then put back by Reset to defaults");
     }
 
     internal static void SettingsChangedWindowChecks(string home) {
@@ -69,74 +114,64 @@ internal sealed partial class Shell {
             };
             string vramWarn = shell.T("vramLimitOver",shell.Size(11293L << 20),shell.M("menu.hint.default"));
             string aliasWarn = shell.T("aliasOffWarn",shell.M("panel.alias_shares.0"),Requirements.CommitNowRamGiB);
-            Func<string,int> shown = text => Logical(shell.stage).OfType<TextBlock>().Count(t => t.Text == text);
+            Func<bool> vramSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(vramWarn)), aliasSaid = () => LogicalTexts(shell.stage).Any(t => t != null && t.Contains(aliasWarn));
             Func<Button> button = () => Logical(shell.stage).OfType<Button>().FirstOrDefault(b => NameOf(b) == shell.T("settingsDefaults"));
             Func<string,Button> inAsk = name => {
                 var shade = shell.overlay.Children.OfType<Grid>().LastOrDefault();
                 return shade == null ? null : Logical(shade).OfType<Button>().FirstOrDefault(b => NameOf(b) == name);
             };
-            Action draw = delegate {
-                shell.lastPageFailure = null;
+            Func<int> changed = () => shell.ChangedIn(game,shell.demoGraphics).Count;
+            Action<GraphicsSettings> draw = g => {
+                shell.demoGraphics = g; shell.lastPageFailure = null;
                 shell.RenderPage(false);
                 pages++;
                 need(shell.lastPageFailure == null,code + ": the page built" + (shell.lastPageFailure == null ? "" : " (" + shell.lastPageFailure.Message + ")"));
             };
-            shell.demoGraphics = tester();
-            shell.current = game; shell.page = "details"; shell.detailsTab = "performance";
-            draw();
-            int n = SettingsChanged.Count(shell.demoGraphics);
-            need(n == 4,code + ": tester's four settings (" + n + ")");
-            need(shown(shell.T("settingsChanged","4")) == 1,code + ": the line says 4");
-            need(button() != null && button().IsEnabled,code + ": the button on");
-            need(shown(vramWarn) == 1 && shown(aliasWarn) == 1,code + ": both warnings, once (" + shown(vramWarn) + ", " + shown(aliasWarn) + ")");
+            Action confirm = delegate { button().RaiseEvent(click); inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click); pages++; };
+            shell.current = game; shell.page = "details"; shell.detailsTab = "settings";
+            draw(tester());
+            need(changed() == 4,code + ": tester's four settings (" + String.Join(", ",shell.ChangedIn(game,shell.demoGraphics)) + ")");
+            need(button() == shell.pane.Defaults && button().IsEnabled,code + ": the button on, at the foot of the pages");
+            need(vramSaid() && aliasSaid(),code + ": both warnings");
             int before = shell.overlay.Children.Count;
             button().RaiseEvent(click);
             need(shell.overlay.Children.Count == before + 1 && inAsk(shell.T("settingsDefaultsYes")) != null,code + ": the button asks");
-            need(SettingsChanged.Count(shell.demoGraphics) == 4 && Convert.ToInt32(shell.demoGraphics.Field("vram_limit_mb")) == 12288,code + ": nothing changed while asked");
+            need(changed() == 4 && Convert.ToInt32(shell.demoGraphics.Field("vram_limit_mb")) == 12288,code + ": nothing changed while asked");
             inAsk(shell.T("cancel")).RaiseEvent(click);
-            need(shell.overlay.Children.Count == before && SettingsChanged.Count(shell.demoGraphics) == 4,code + ": Cancel changes nothing");
-            button().RaiseEvent(click);
-            inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click);
-            pages++;
+            need(shell.overlay.Children.Count == before && changed() == 4,code + ": Cancel changes nothing");
+            confirm();
             var after = shell.demoGraphics;
-            need(shell.overlay.Children.Count == before && SettingsChanged.Count(after) == 0,code + ": confirmed, every setting at its default (" + SettingsChanged.Count(after) + ")");
+            need(shell.overlay.Children.Count == before && changed() == 0 && !button().IsEnabled,code + ": confirmed, every setting at its default, the button greyed (" + changed() + ")");
             need(after.Field("vram_limit_mb") == null && after.Field("alias_share") == null && after.Reflex == "on" && after.TitleChoice("directional_shadow_quality",new[]{"medium"}) == null,
                 code + ": the four put back");
             need(after.Language == code && after.ConsoleRequest == "series-s",code + ": the language and the console asked kept");
-            need(shown(shell.T("settingsChanged","0")) == 1 && button() != null && !button().IsEnabled,code + ": the line at 0, the button greyed");
-            need(shown(vramWarn) == 0 && shown(aliasWarn) == 0,code + ": the warnings gone");
+            need(!vramSaid() && !aliasSaid(),code + ": the warnings gone");
             shell.hardware.ram = 32L << 30;
-            var within = tester(); within.SetField("vram_limit_mb",8192); shell.demoGraphics = within;
-            draw();
-            need(shown(vramWarn) == 0 && shown(aliasWarn) == 0 && shown(shell.T("settingsChanged","4")) == 1,code + ": no warning where none applies");
-            var cut = tester(); MfgUnlocker.Set(cut,false); shell.demoGraphics = cut;
+            var within = tester(); within.SetField("vram_limit_mb",8192);
+            draw(within);
+            need(!vramSaid() && !aliasSaid() && changed() == 4,code + ": no warning where none applies");
+            var cut = tester(); MfgUnlocker.Set(cut,false);
             game.mfgFallback = new MfgFallback { at = "2026-12-09T17:20:00Z", code = 1, cause = "before_world" };
-            draw();
-            need(shown(shell.T("settingsChanged","4")) == 1,code + ": the launcher's cut not counted");
-            button().RaiseEvent(click); inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click); pages++;
-            need(Equals(shell.demoGraphics.Field(MfgUnlocker.Field),false) && game.mfgFallback != null && shown(shell.T("settingsChanged","0")) == 1,
-                code + ": the launcher's cut kept off by the reset, its mark kept");
+            draw(cut);
+            need(changed() == 4,code + ": the launcher's cut not counted");
+            confirm();
+            need(Equals(shell.demoGraphics.Field(MfgUnlocker.Field),false) && game.mfgFallback != null && changed() == 0,code + ": the launcher's cut kept off by the reset, its mark kept");
             game.mfgFallback = null;
-            var mine = tester(); MfgUnlocker.Set(mine,false); shell.demoGraphics = mine;
-            draw();
-            need(shown(shell.T("settingsChanged","5")) == 1,code + ": the player's cut counted");
-            button().RaiseEvent(click); inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click); pages++;
-            need(shell.demoGraphics.Field(MfgUnlocker.Field) == null && MfgUnlocker.On(shell.demoGraphics) && shown(shell.T("settingsChanged","0")) == 1,
-                code + ": the player's cut put back on");
-            shell.demoGraphics = tester(); shell.detailsTab = "settings";
-            draw();
-            var defaults = shell.pane.Defaults;
-            need(NameOf(defaults) == shell.T("settingsDefaults") && defaults.IsEnabled,code + ": Game defaults at the foot of the settings' pages");
-            need(LogicalTexts(shell.pane.Notice).Any(t => t.Contains(vramWarn)),code + ": the settings say the warning too");
-            defaults.RaiseEvent(click);
-            need(SettingsChanged.Count(shell.demoGraphics) == 4,code + ": asked there too, nothing changed");
-            inAsk(shell.T("settingsDefaultsYes")).RaiseEvent(click);
-            pages++;
-            need(SettingsChanged.Count(shell.demoGraphics) == 0 && !shell.pane.Defaults.IsEnabled && shell.pane.Notice.Visibility != Visibility.Visible,code + ": reset there, nothing left to put back");
+            var mine = tester(); MfgUnlocker.Set(mine,false);
+            draw(mine);
+            need(changed() == 5,code + ": the player's cut counted");
+            confirm();
+            need(shell.demoGraphics.Field(MfgUnlocker.Field) == null && MfgUnlocker.On(shell.demoGraphics) && changed() == 0,code + ": the player's cut put back on");
+            shell.hardware.ram = (16L << 30) - (300L << 20);
+            shell.detailsTab = "overview";
+            draw(tester());
+            need(vramSaid() && aliasSaid() && button() != null,code + ": the overview says both warnings with the same way back");
+            confirm();
+            need(changed() == 0 && !vramSaid() && !aliasSaid(),code + ": and it puts everything back too");
         }
-        Console.WriteLine("settingsChanged (window): tester's case on the overview, 4 settings said with both warnings, asked before anything changes (Cancel changes nothing), then all at"
-            + " their defaults, the language and the console asked kept, the line at 0 and the button greyed; MFG Unlocker kept off by the launcher after a crash left off, the player's own cut"
-            + " put back on; the same from Game defaults under the settings' pages; en, fr, ru; " + pages + " pages drawn");
+        EveryRow(home,need);
+        Console.WriteLine("settingsChanged (window): four settings away from their defaults and both warnings on the settings and on the overview, asked before anything changes, then all back,"
+            + " the language and the console asked kept, the button greyed; MFG Unlocker kept off by the launcher after a crash left off, the player's own cut put back on; en, fr, ru; " + pages + " pages drawn");
     }
 }
 }

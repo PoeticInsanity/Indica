@@ -69,6 +69,8 @@ internal static class SettingsChanged {
      .Concat(GameMenu.Settings.Where(s => !EngineKeys.Contains(s.Key)).Select(s => W(Title + s.Key,null,s.Choices)))
      .ToArray();
     internal static readonly string[] Names = List.Select(s => s.Name).ToArray();
+    internal static readonly string[] Stay = {"language","console_request"};
+    static readonly string[] others = MenuMap.Keys.Except(Names).Except(Stay).Except(new[]{"frame_generation_multiplier"}).ToArray();
     internal static Setting Find(string name) { return List.FirstOrDefault(s => s.Name == name); }
 
     static double? Number(object v) {
@@ -128,6 +130,7 @@ internal static class SettingsChanged {
         }
         string pass;
         if (g.Passes.TryGetValue(name,out pass)) return pass;
+        if (name == "display.aspect") return g.DisplayValue("aspect") as string == "stretch" ? "stretch" : null;
         if (name.StartsWith("display.",StringComparison.Ordinal)) return g.DisplayValue(name.Substring(8));
         if (name.StartsWith("audio.",StringComparison.Ordinal)) return g.AudioValue(name.Substring(6));
         if (name.StartsWith(Title,StringComparison.Ordinal)) { object v; return g.TitleSettings.TryGetValue(name.Substring(Title.Length),out v) ? v : null; }
@@ -174,7 +177,14 @@ internal static class SettingsChanged {
         }
         return found;
     }
-    internal static int Count(GraphicsSettings g,ICollection<string> held = null) { return Of(g,held).Count; }
+    internal static List<string> Every(GraphicsSettings g,ICollection<string> held = null) {
+        var names = Of(g,held).Select(c => c.Name).ToList();
+        if (g == null) return names;
+        var d = Baseline(g);
+        names.AddRange(others.Where(key => (held == null || !held.Contains(key)) && !GraphicsSettings.SameValue(g.Held(key),d.Held(key))));
+        return names;
+    }
+    internal static int Count(GraphicsSettings g,ICollection<string> held = null) { return Every(g,held).Count; }
     static object ReflexUnderGeneration(object reflex) { return reflex as string == "off" ? "on" : reflex; }
     internal static string[] HeldFor(GameEntry game,GraphicsSettings g) {
         if (game == null || g == null) return new string[0];
@@ -187,7 +197,8 @@ internal static class SettingsChanged {
     internal static void Reset(GraphicsSettings g,ICollection<string> held = null) {
         var d = Baseline(g);
         for (int pass = 0; pass < 2; pass++)
-            foreach (var c in Of(g,held)) Put(g,d,c.Name);
+            foreach (string name in Every(g,held)) Put(g,d,name);
+        g.SetField(GraphicsPresets.Record,null);
         foreach (string field in new[]{"display","audio"}) {
             var left = g.Field(field) as Dictionary<string,object>;
             if (left != null && left.Count == 0) g.SetField(field,null);
