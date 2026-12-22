@@ -1,3 +1,73 @@
+# Coroq 1.3.1
+
+Stable channel · 22 December 2026
+
+## New
+
+- Texture sharpness, a new setting in F10 and in the launcher, applies while you play: Sharp, Soft for less shimmering on fine patterns, or Off.
+- Full-resolution reflections, with ray tracing and Series X as the console: sharper, at a lower frame rate. They are off by default, and apply the next time the game starts.
+- From the next version on, an update downloads only the files that changed. From 1.2.9 to 1.3.0, that would have been 26 MB instead of 445.
+- F10 says which sound output plays when it is not the one you chose, and why.
+- After a crash in the NVIDIA driver with frame generation off, the launcher says what helps: updating the driver and, if it happens again, turning on Developer Mode in Windows. A button opens the right page.
+
+## Changed
+
+### Performance and memory
+- DLSS 5 (experimental, RTX 50 cards) loads in the background, during the loading screen when there is room for it. Before, the picture stopped for 0.1 to 0.3 seconds each time. With DLSS upscaling or DLSS frame generation, that still happens when you change the DLSS 5 working size while playing.
+- DLSS 5 on Auto keeps its other sizes ready when there is room, so going from one to another is immediate.
+- Nearly full graphics card: an emptied block of textures is reused instead of being made again, which took 20 to 110 ms each time.
+- PCs with more than 24 GB of memory: when Windows runs short of it, the textures kept in reserve go first, so DLSS 5 pauses less often.
+- While no controller other than Xbox's or PlayStation's is connected, the engine looks for one 62 times a second instead of 1,000.
+
+### Sound
+- When the output you chose refuses the game's sound, the game asks again by itself and goes back to it as soon as it accepts.
+
+### Launcher, F10 and controls
+- When DLSS, FSR, XeSS or frame generation is not available, F10 and the launcher say why in your language.
+- In French, one word for one thing in the launcher, F10 and the guides. In every language, units, dates and keys are written the usual way.
+- In a small window or at a large display scale, the launcher shows whole words, and the list of settings has more room.
+- In the launcher, pages, tabs and settings glide into one another. On a game's page, its picture, its cover and the Play button follow.
+- Keys files accept MB4, MB5 and Bksp for Mouse4, Mouse5 and Backspace.
+
+## Fixed
+
+### Crashes and content
+- The game could close when it looked for the ground under a character, for example during a teleport.
+- The game could close when it changed content while part of its navigation data was still in use.
+- After a change of game mode, content loaded again could lack some of its files.
+- Some crashes closed the game without leaving a report. They now leave one.
+- A save made while the game was closing, or held for long by an antivirus, could be left unfinished. The game now waits for it before it ends.
+- An old save folder put back beside the save in use was deleted at the next start. It is now kept aside, whole.
+
+### Picture and video memory
+- A texture refused when memory ran short stayed black or blurry until the game loaded it again. The engine now asks for it again as soon as there is room.
+- With DLSS Ray Reconstruction, reflections on water could shimmer at night.
+- With DLSS Ray Reconstruction, many pictures went without the distance of what the reflections show. All of them now have it.
+- With DLSS 5 on, Restart the game in F10 brought it back without DLSS 5.
+- On a card without enough memory for it, DLSS 5 was loaded and removed again and again, with a hitch each time. It now waits longer each time before it comes back.
+- Windows can report a video memory budget of zero for a moment. The game then took the card for full.
+- Screens wider than 16:9: the choices that open beside an object, such as a fridge or a shop counter, could be out of place or cut off.
+- The Texture level bias setting is gone: it changed nothing in the game.
+
+### Sound
+- Going through the sound outputs in F10 with the arrows left the sound on the first of them.
+- In Chinese, the name of a sound output could show a question mark in place of a character.
+
+### Controls
+- The camera could stop following the mouse, until the game was restarted, after an overlay opened and closed in less than a second.
+- The mouse movement made during a hitch was lost, and the view did not turn. It now turns as soon as the picture resumes.
+- Held all the way down, L2 and R2 of a DualSense or a DualShock 4 could stop just short of the full value.
+
+### Launcher, reports and F9
+- The simple view of F9 went on showing a memory alert closed with F11.
+- When an antivirus held or removed an update, the launcher said that it was not a Coroq package. It now says what happened.
+- The launcher could say that Coroq's NVIDIA profile was missing or changed, and ask for administrator rights, when nothing was wrong with it.
+- Reports could keep an IPv6 address, in whole or in part. Every form of these addresses is now masked.
+- Behind a maximized launcher, a Windows taskbar that hides itself no longer came up.
+- In the launcher, an outline appeared around whatever you clicked, and was cut at the top in the side bar. It now shows only with the keyboard or a controller, and in full.
+
+---
+
 # Coroq 1.3.0
 
 Stable channel · 22 December 2026
