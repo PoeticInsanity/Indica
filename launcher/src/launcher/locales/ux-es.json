@@ -121,7 +121,7 @@
   "factSession": "1 sesión en dos semanas",
   "factSessions": "{0} sesiones en dos semanas",
   "factCrashed": "Se detuvo sola, {0}",
-  "factSave": "Última partida",
+  "factSave": "Último guardado",
   "factBench": "Último benchmark",
   "factFps": "FPS",
   "factLow": "1 % bajo {0}, {1}",
