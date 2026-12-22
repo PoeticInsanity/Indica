@@ -153,8 +153,9 @@ affiche une ligne toutes les `--interval` secondes (1 par défaut) jusqu’à la
   résultat les compte (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` donne une ligne `crash` par rapport, du plus récent au plus ancien (20 par défaut) : `id`, `at`, `game` (quand une séance de la
   bibliothèque correspond), `cause`, `module` (le module fautif), `summary`, `rule` (une cause connue : `amd-compiler`,
-  `frame-generation`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>` ajoute `exit` (le code
-  d’exception), `offset`, `engine`, `hints`, `steps` (la correction connue) et `report` (les 200 premières lignes du rapport).
+  `frame-generation`, `nvidia-background`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
+  ajoute `exit` (le code d’exception), `offset`, `engine`, `hints`, `steps` (la correction connue) et `report` (les 200
+  premières lignes du rapport).
 - `logs` donne `source`, `file`, `lines` (les dernières lignes, selon `--tail`), `truncated`, `exists`.
 - Chaque chemin est masqué : le dossier de Coroq devient `%COROQ%`, le profil `%USERPROFILE%` ; les noms de
   l’utilisateur et du PC sont retirés.

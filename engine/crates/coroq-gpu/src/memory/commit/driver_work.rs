@@ -71,6 +71,16 @@ pub(crate) fn availability() -> String {
     }
 }
 
+pub fn report_line() -> String {
+    let (held, holds) = state();
+    report_words(held, holds, &availability())
+}
+
+fn report_words(held: bool, holds: u64, availability: &str) -> String {
+    let now = if held { "held" } else { "allowed" };
+    format!("{now} at the stop, held {holds} times since the start; {availability}")
+}
+
 pub(super) fn answer_name(code: i32) -> String {
     let name = match code as u32 {
         0x887A_002D => "DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode",
@@ -258,7 +268,7 @@ fn evaluate(r: &Room) {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_world_asked, wanted, world_held};
+    use super::{answer_name, in_world_asked, report_words, wanted, world_held};
     use std::time::Duration;
 
     #[test]
@@ -279,6 +289,19 @@ mod tests {
         assert!(world_held(None, Some(s(4))));
         assert!(!world_held(None, Some(s(5))));
         assert!(!world_held(Some(s(1)), Some(s(9))));
+    }
+
+    #[test]
+    fn a_report_says_when_windows_wants_developer_mode() {
+        let missing = answer_name(0x887A_002D_u32 as i32);
+        assert!(missing.starts_with("0x887a002d ") && missing.ends_with("only in developer mode"));
+        let refused = report_words(false, 0, &format!("unavailable: the device refuses it, {missing}"));
+        assert!(refused.starts_with("allowed at the stop, held 0 times since the start; ") && refused.contains(&missing));
+        assert_eq!(
+            report_words(true, 2, "the device takes it"),
+            "held at the stop, held 2 times since the start; the device takes it"
+        );
+        assert!(!answer_name(0x8000_4001_u32 as i32).contains("developer mode"));
     }
 
     #[test]

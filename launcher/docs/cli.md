@@ -148,8 +148,9 @@ every `--interval` seconds (1 by default) until the game ends or `--count` lines
   result counts them (`ok`, `warn`, `fail`, `unknown`, `verdict`).
 - `crash list` gives one `crash` line a report, newest first (20 by default): `id`, `at`, `game` (when a session of the
   library matches), `cause`, `module` (the faulting module), `summary`, `rule` (a known cause: `amd-compiler`,
-  `frame-generation`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>` adds `exit` (the
-  exception code), `offset`, `engine`, `hints`, `steps` (the known fix) and `report` (the report's first 200 lines).
+  `frame-generation`, `nvidia-background`, `overlay`, `instruction`, `direct3d`, `driver`), `frozen`. `crash show <id>`
+  adds `exit` (the exception code), `offset`, `engine`, `hints`, `steps` (the known fix) and `report` (the report's first
+  200 lines).
 - `logs` gives `source`, `file`, `lines` (the last `--tail` lines), `truncated`, `exists`.
 - Every path is masked: the Coroq folder as `%COROQ%`, the profile as `%USERPROFILE%`; the user's and the PC's
   names are taken out.

@@ -29,6 +29,10 @@ internal sealed partial class Shell {
         if (crash.Rule != null) {
             StopLine(sheet.Body,T(crash.Rule.Cause,crash.Rule.Subject ?? ""),"Muted",4);
             foreach (string step in crash.Rule.Steps) StopLine(sheet.Body,T(step),"Ink",8);
+            if (crash.Rule.Page != null) {
+                var page = Small(Btn(T("crashOpenWindowsSettings"),delegate { Open(crash.Rule.Page); },"Button"));
+                page.HorizontalAlignment = HorizontalAlignment.Left; page.Margin = new Thickness(0,10,0,0); sheet.Body.Children.Add(page);
+            }
         }
         foreach (string hint in crash.Hints)
             if (hint != "pagefile" || CommitAdvice.Warns(CommitRow())) StopLine(sheet.Body,hint == "pagefile" ? CommitAdvice.Hint(locale) : T("crashHint_" + hint),"Ink",12);

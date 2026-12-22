@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **In-game menu:** A line under Sound › Output device says which output plays when it is not the chosen one, or that
   the game has no sound. The help beside it says why.
+- **Launcher:** After a stop in the NVIDIA driver with frame generation off, the window says what helps: update the
+  driver, then, if it happens again, Developer Mode in Windows, which lets the engine hold back the driver's background
+  compilation during play. A button opens Windows' page; Coroq never turns the mode on. The crash report now gives the
+  state of frame generation and of that work, and the guides say what the mode can cost.
 
 ### Changed
 

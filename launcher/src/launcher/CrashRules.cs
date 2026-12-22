@@ -8,9 +8,11 @@ using System.Text.RegularExpressions;
 namespace Coroq {
 internal static class CrashRules {
     internal sealed class Rule {
-        internal string Id, Cause, Subject;
+        internal string Id, Cause, Subject, Page;
         internal string[] Steps;
     }
+    internal const string GenerationState = "frame generation", BackgroundState = "driver background work", DeveloperPage = "ms-settings:developers";
+    internal static readonly string[] States = { GenerationState, BackgroundState };
     internal const uint Access = 0xC0000005, Instruction = 0xC000001D, Breakpoint = 0x80000003;
     internal const string ModsHint = "mods";
     internal const int StackFrames = 8;
@@ -28,8 +30,8 @@ internal static class CrashRules {
     static readonly Regex TitleImage = new Regex(@"^(?:" + ProductNames.Images + @")-image-[0-9a-f]+\.dll$",RegexOptions.IgnoreCase);
     static readonly Regex Frame = new Regex(@"^\s+#([0-9]{1,2})\s+([a-z0-9._-]{1,96}\+0x[0-9a-f]{1,16}|0x[0-9a-f]{1,16})(?:\s|$)",RegexOptions.IgnoreCase);
 
-    internal static Rule Match(WindowsEvents.Fault fault) { return Match(fault,null); }
-    internal static Rule Match(WindowsEvents.Fault fault,IList<string> frames) {
+    internal static Rule Match(WindowsEvents.Fault fault) { return Match(fault,null,null); }
+    internal static Rule Match(WindowsEvents.Fault fault,IList<string> frames,IDictionary<string,string> states) {
         if (fault == null) return null;
         string module = (fault.Module ?? "").ToLowerInvariant();
         string name;
@@ -38,6 +40,11 @@ internal static class CrashRules {
         if (fault.Code == Access && RtssInFrameGeneration(frames))
             return new Rule { Id = "rtss-frame-generation", Cause = "crashRuleRtssFg", Steps = new[]{"crashStepRtss","crashStepFgOff"} };
         if (module == "amdxc64.dll") return new Rule { Id = "amd-compiler", Cause = "crashRuleAmdCompiler", Steps = new[]{"crashStepDriver","crashStepSeriesS"} };
+        if (module == "nvwgf2umx.dll" && State(states,GenerationState) == "off") {
+            if (State(states,BackgroundState).IndexOf("0x887a002d",StringComparison.OrdinalIgnoreCase) >= 0)
+                return new Rule { Id = "nvidia-background", Cause = "crashRuleNvidiaBackground", Steps = new[]{"crashStepDriver","crashStepDeveloperMode"}, Page = DeveloperPage };
+            return new Rule { Id = "driver", Cause = "crashRuleDriver", Steps = new[]{"crashStepDriver"} };
+        }
         if (FrameGeneration.Contains(module)) return new Rule { Id = "frame-generation", Cause = "crashRuleFrameGen", Steps = new[]{"crashStepFgOff","crashStepDriver"} };
         if (Overlays.TryGetValue(module,out name)) return new Rule { Id = "overlay", Cause = "crashRuleOverlay", Subject = name, Steps = new[]{"crashStepOverlay"} };
         if (fault.Code == Instruction) return new Rule { Id = "instruction", Cause = "crashRuleInstruction", Steps = new[]{"crashStepHardware"} };
@@ -46,6 +53,10 @@ internal static class CrashRules {
             || module.StartsWith("igd",StringComparison.Ordinal))
             return new Rule { Id = "driver", Cause = "crashRuleDriver", Steps = new[]{"crashStepDriver"} };
         return null;
+    }
+    static string State(IDictionary<string,string> states,string name) {
+        string value;
+        return states != null && states.TryGetValue(name,out value) ? value : "";
     }
     internal static bool TakeFrame(List<string> frames,string line) {
         if (frames == null || frames.Count >= StackFrames) return false;

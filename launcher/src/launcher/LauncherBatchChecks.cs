@@ -46,6 +46,7 @@ internal static class LauncherBatchChecks {
         PrimaryExceptions(need);
         TitleAssertions(need);
         RtssStacks(need);
+        NvidiaBackground(need);
     }
     static Shell.Crash ReadCrash(uint exit,string exception,string backtrace) {
         var c = new Shell.Crash { EngineCode = unchecked((int)exit), Started = new DateTime(2026,12,19,10,0,0,DateTimeKind.Utc) };
@@ -129,6 +130,46 @@ internal static class LauncherBatchChecks {
                 && (code == "en" || (l.T("crashRuleRtssFg") != english.T("crashRuleRtssFg") && l.T("crashStepRtss") != english.T("crashStepRtss"))),"the RTSS card's words in " + code);
         }
         Console.WriteLine("crashRules: NvPresent64, RTSSHooks64 and sl.dlss_g in a row in the first eight frames of the report's stack name the RTSS and DLSS frame generation card, nine languages");
+    }
+    const string BackgroundRefused = "\ndriver background work: allowed at the stop, held 0 times since the start; unavailable: the device refuses it, "
+        + "0x887a002d DXGI_ERROR_SDK_COMPONENT_MISSING: Windows takes the hold only in developer mode\n";
+    static Shell.Crash NvidiaCrash(string states) {
+        return ReadCrash(0xC0000409,"exception: 0xC0000005 (an access violation) at nvwgf2umx.dll+0x460be7\n  read at 0x444: nothing mapped there\n",
+            "backtrace:\n  #0  nvwgf2umx.dll+0x460be7\n  #1  nvwgf2umx.dll+0x7c8bc7\n" + states);
+    }
+    internal static Shell.Crash NvidiaStop(GameEntry game) {
+        var crash = NvidiaCrash("\nframe generation: off\n" + BackgroundRefused);
+        crash.Game = game; crash.Code = 1; crash.Detail = ""; crash.Duration = TimeSpan.FromMinutes(12);
+        return crash;
+    }
+    static void NvidiaBackground(Action<bool,string> need) {
+        const string off = "\nframe generation: off\n", taken = "\ndriver background work: held at the stop, held 2 times since the start; the device takes it\n";
+        Func<string,string> id = states => { var r = NvidiaCrash(states).Rule; return r == null ? null : r.Id; };
+        var advised = NvidiaCrash(off + BackgroundRefused).Rule;
+        need(advised != null && advised.Id == "nvidia-background" && advised.Cause == "crashRuleNvidiaBackground"
+            && advised.Steps.SequenceEqual(new[]{"crashStepDriver","crashStepDeveloperMode"}) && advised.Page == "ms-settings:developers","frame generation off and the hold refused for want of developer mode");
+        need(id(off + taken) == "driver" && id(off) == "driver" && id(off + BackgroundRefused.Replace("0x887a002d","0x80004001")) == "driver",
+            "developer mode is not advised when it is on, or when it is not what is missing");
+        need(NvidiaCrash(off).Rule.Page == null,"the driver's card opens no page");
+        foreach (string generation in new[]{ "", "\nframe generation: DLSS, 2x\n", "\nframe generation: asked, not generating\n" })
+            need(id(generation + BackgroundRefused) == "frame-generation","frame generation on, or an earlier engine that does not say:" + generation);
+        need(id("\nlast log lines (at most 200, oldest first):\n  frame generation: off\n" + BackgroundRefused) == "frame-generation","a log line is not the state");
+        var windows = NvidiaCrash(off + BackgroundRefused);
+        windows.EngineCode = 1;
+        windows.Fault = new WindowsEvents.Fault { Module = "nvwgf2umx.dll", Code = CrashRules.Access, Offset = 0x460be7 };
+        windows.LookForFault();
+        need(!windows.PrimaryApplies && windows.Rule != null && windows.Rule.Id == "nvidia-background","the fault Windows recorded, with the state this run's report gives");
+        windows.Started = windows.ReportTime.Value.AddMinutes(5);
+        windows.LookForFault();
+        need(windows.Rule != null && windows.Rule.Id == "frame-generation","the report of an earlier run says nothing of this one");
+        var english = new Locale("en","en");
+        foreach (string code in Locale.Codes) {
+            var l = new Locale(code,code);
+            need(l.T("crashRuleNvidiaBackground").Contains("NVIDIA") && l.T("crashStepDeveloperMode").Contains("Windows") && l.T("crashStepDeveloperMode").Contains("Coroq")
+                && l.T("crashOpenWindowsSettings").Contains("Windows") && (code == "en" || new[]{"crashRuleNvidiaBackground","crashStepDeveloperMode","crashOpenWindowsSettings"}.All(k => l.T(k) != english.T(k))),
+                "the NVIDIA driver card's words in " + code);
+        }
+        Console.WriteLine("crashRules: nvwgf2umx.dll with frame generation off names the driver, and Windows' developer mode when the hold on its background work was refused for want of it, nine languages");
     }
     static void PrimaryExceptions(Action<bool,string> need) {
         const uint FastFail = 0xC0000409, FatalExit = 0x40000015;

@@ -121,6 +121,7 @@ pub(crate) use room::{
 pub(crate) use caps::physical_budgets_on;
 pub(crate) use room::Room;
 pub(crate) use driver_work::state as driver_background_state;
+pub use driver_work::report_line as driver_background_report;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]

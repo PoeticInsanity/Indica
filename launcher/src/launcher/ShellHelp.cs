@@ -66,7 +66,7 @@ internal sealed partial class Shell {
             var crash = new Crash { ReportPath = path, Code = 1 };
             using (var reader = new StreamReader(new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite | FileShare.Delete),Encoding.UTF8)) ReadReport(crash,reader);
             crash.EngineCode = crash.ReportCode;
-            crash.Rule = CrashRules.Match(crash.Named,crash.NamedFrames);
+            crash.FindRule();
             return crash;
         } catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return null; }
     }

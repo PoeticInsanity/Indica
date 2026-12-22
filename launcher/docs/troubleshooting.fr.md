@@ -4,7 +4,7 @@
 
 Le jeu s'arrête, se fige, montre des points orange ou manque de mémoire : ce que cela veut dire et quoi faire.
 
-**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#-le-jeu-sest-figé-puis-sest-arrêté-de-lui-même-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
+**Sur cette page :** [Le jeu s'arrête avec le code 4](#le-jeu-sarrête-avec-le-code-4) · [Le jeu s'arrête dans le pilote NVIDIA](#le-jeu-sarrête-dans-le-pilote-nvidia) · [« Le jeu s'est figé, puis s'est arrêté de lui-même »](#-le-jeu-sest-figé-puis-sest-arrêté-de-lui-même-) · [Des points orange la nuit](#des-points-orange-la-nuit) · [La carte graphique se remplit](#la-carte-graphique-se-remplit) · [Les PC de 16 Go de mémoire](#les-pc-de-16-go-de-mémoire) · [Pilote graphique](#pilote-graphique) · [« Ce PC ne peut pas lancer le jeu »](#-ce-pc-ne-peut-pas-lancer-le-jeu-) · [La préparation des shaders s'arrête](#la-préparation-des-shaders-sarrête) · [Un fichier de Coroq est absent ou abîmé](#un-fichier-de-coroq-est-absent-ou-abîmé) · [La fenêtre du lanceur devient noire ou grise](#la-fenêtre-du-lanceur-devient-noire-ou-grise) · [Variables du menu en jeu](#variables-du-menu-en-jeu)
 
 Chaque section part de ce que vous voyez. Pour enregistrer ce qui s'est passé dans un rapport à partager : [Journaux et rapports de plantage](crash-reports.fr.md).
 
@@ -19,6 +19,19 @@ Dans `engine.log`, cet arrêt s'écrit `gpu.device-lost` ; `coroq-cli explain gp
 
 > [!NOTE]
 > **Diagnostic détaillé de la carte** (Paramètres › Confidentialité, désactivé par défaut) l'enregistre à la prochaine partie, une fois. C'est plus lent : ne l'activez que si on vous le demande.
+
+## Le jeu s'arrête dans le pilote NVIDIA
+
+La fenêtre dit **Le plantage s'est produit dans le pilote NVIDIA.**, et le rapport de plantage nomme `nvwgf2umx.dll` alors que la génération d'images est éteinte. Cela peut arriver pendant que le pilote recompile des shaders en arrière-plan, en pleine partie. Avec la génération d'images allumée, la fenêtre conseille d'abord une session sans elle.
+
+1. Mettez le pilote à jour : voir [Pilote graphique](#pilote-graphique).
+2. Si cela se reproduit, activez le **Mode développeur** dans Windows. **Ouvrir les paramètres de Windows**, dans la même fenêtre, ouvre la bonne page ; à la main, cherchez « développeur » dans les Paramètres de Windows.
+3. Relancez le jeu.
+
+Cela aide parce que le moteur demande à Windows de suspendre ce travail tant que le monde du jeu est à l'écran, et que Windows ne l'accorde qu'en Mode développeur. Sans lui, `engine.log` dit « the device refuses its hold (0x887a002d …) ».
+
+> [!NOTE]
+> Coroq n'active jamais ce mode : c'est vous qui choisissez. Il peut coûter quelques images par seconde, car le pilote n'améliore plus ses shaders pendant le jeu. Windows prévient aussi que ce mode permet d'installer des applications de toute provenance : s'il ne change rien chez vous, désactivez-le sur la même page.
 
 ## « Le jeu s'est figé, puis s'est arrêté de lui-même »
 

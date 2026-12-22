@@ -26,6 +26,8 @@ pub fn report_failures() {
     report::add_section("graphics card", coroq_gpu::crash_details);
     report::add_section("stall watch", coroq_gpu::last_stall_report);
     report::add_section("xefg mfg", coroq_gpu::presentation::framegen::xefg_mfg::report_line);
+    report::add_section("frame generation", coroq_gpu::presentation::framegen::report_line);
+    report::add_section("driver background work", coroq_gpu::memory::commit::driver_background_report);
 }
 
 pub fn frame_file() {

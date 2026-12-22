@@ -42,15 +42,17 @@ internal sealed partial class Shell {
                 faultLooks++;
                 Fault = WindowsEvents.FindFault(Pid,Started,Started + Duration);
             }
-            Rule = CrashRules.Match(Named,NamedFrames);
+            FindRule();
         }
+        internal void FindRule() { Rule = CrashRules.Match(Named,NamedFrames,OfThisRun ? States : null); }
         internal readonly List<string> Frames = new List<string>();
+        internal readonly Dictionary<string,string> States = new Dictionary<string,string>(StringComparer.Ordinal);
         internal List<string> NamedFrames { get { return PrimaryApplies ? Frames : null; } }
         internal static readonly uint[] TerminalCodes = { 3, 0x40000015, 0xC0000409 };
+        bool OfThisRun { get { return Started == default(DateTime) || (ReportTime.HasValue && ReportTime.Value >= Started.AddSeconds(-1)); } }
         internal bool PrimaryApplies {
             get {
-                if (Primary == null || !EngineCode.HasValue) return false;
-                if (Started != default(DateTime) && (!ReportTime.HasValue || ReportTime.Value < Started.AddSeconds(-1))) return false;
+                if (Primary == null || !EngineCode.HasValue || !OfThisRun) return false;
                 uint exit = (uint)EngineCode.Value;
                 return Array.IndexOf(TerminalCodes,exit) >= 0 || exit == Primary.Code;
             }
@@ -88,9 +90,9 @@ internal sealed partial class Shell {
             return TitleWatchdog(reader,out exception);
         }
         internal static bool TitleWatchdog(TextReader reader,out string exception) {
-            return TitleWatchdog(reader,out exception,null);
+            return TitleWatchdog(reader,out exception,null,null);
         }
-        internal static bool TitleWatchdog(TextReader reader,out string exception,List<string> frames) {
+        internal static bool TitleWatchdog(TextReader reader,out string exception,List<string> frames,Dictionary<string,string> states) {
             exception = null;
             string line, block = null;
             bool access = false, at = false, write = false, seen = false, stackDone = false;
@@ -101,6 +103,7 @@ internal sealed partial class Shell {
                     int colon = line.IndexOf(':');
                     block = colon > 0 ? line.Substring(0,colon).Trim().ToLowerInvariant() : null;
                     if (block == "backtrace") stacks++;
+                    if (states != null && Array.IndexOf(CrashRules.States,block) >= 0 && !states.ContainsKey(block)) states[block] = line.Substring(colon + 1).Trim();
                     if (block != "exception") continue;
                     if (seen) { block = null; continue; }
                     seen = true;
@@ -169,10 +172,10 @@ internal sealed partial class Shell {
     internal static void ReadReport(Crash crash,TextReader reader) {
         ReadHead(crash,reader);
         string exception;
-        crash.Frames.Clear();
-        crash.Frozen = Crash.TitleWatchdog(reader,out exception,crash.Frames);
+        crash.Frames.Clear(); crash.States.Clear();
+        crash.Frozen = Crash.TitleWatchdog(reader,out exception,crash.Frames,crash.States);
         crash.Primary = Crash.PrimaryFrom(exception);
-        crash.Rule = CrashRules.Match(crash.Named,crash.NamedFrames);
+        crash.FindRule();
     }
     internal static readonly string[] KnownHints = {"nvidia-capture","pagefile"};
     internal static void ReadHead(Crash crash,TextReader reader) {

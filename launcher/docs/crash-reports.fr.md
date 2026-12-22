@@ -112,7 +112,7 @@ summary: <une phrase>
 ```
 
 - `summary` est la phrase du moteur, en anglais. Quand un mod a agi sur le jeu, elle ajoute « A game mod was active: … ». Quand des DLL d'autres programmes étaient dans le jeu (un trainer, un overlay, un mod ou un script hook choisi par vous), elle ajoute « Third-party modules in the game: … » : l'arrêt peut venir d'eux.
-- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels et les 200 dernières lignes du journal.
+- Après une ligne vide, le détail : la carte graphique et son pilote, le fil qui s'est arrêté, chaque module tiers et mod du jeu, l'exception, une courte pile d'appels, l'état de la génération d'images et du travail de fond du pilote, et les 200 dernières lignes du journal.
 - À côté, `crash-<date>.dmp`, un instantané mémoire de 24 Mo au plus. Il n'y en a pas pour une erreur de démarrage ni pour un PC refusé.
 
 Les mods qui provoquent des arrêts : [Mods](mods.fr.md).

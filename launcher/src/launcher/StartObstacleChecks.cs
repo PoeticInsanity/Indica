@@ -222,6 +222,13 @@ internal sealed partial class Shell {
                 need(texts.Any(t => t.Contains("19042.789")) && !texts.Contains(captures.T("diagCacheFull"))
                     && Logical(captures.overlay).OfType<Button>().Any(b => NameOf(b) == captures.T("diagWindowsUpdate")),code + ": the reason the engine gave, not the full drive (" + String.Join(" | ",texts) + ")");
                 captures.overlay.Children.Clear();
+                captures.ShowReport(LauncherBatchChecks.NvidiaStop(p.library[0]));
+                texts = words(captures.overlay);
+                need(new[]{"crashRuleNvidiaBackground","crashStepDriver","crashStepDeveloperMode"}.All(k => texts.Contains(captures.T(k))),code + ": the driver's background work, what helps and what it can cost (" + String.Join(" | ",texts) + ")");
+                opened.Clear();
+                press(Logical(captures.overlay).OfType<Button>().Single(b => NameOf(b) == captures.T("crashOpenWindowsSettings")));
+                need(opened.Count == 1 && opened[0] == "ms-settings:developers",code + ": Windows' page for developers, opened and nothing else (" + String.Join(",",opened) + ")");
+                captures.overlay.Children.Clear();
             }
         } finally {
             CommitRowProbe = previousCommit;
