@@ -105,15 +105,25 @@ internal sealed partial class Shell {
         Button act = null;
         if (c.Mode != "install") {
             status = T("agentsClientPrint");
-            act = RowButton(T("agentsCopyConfig"),delegate {
-                if (demo) return;
-                string text = McpClients.PrintConfig(c.Id) ?? McpConfig(c.Id,Path.Combine(Product.Base,"coroq-cli.exe"));
-                try { Clipboard.SetText(text); Say(T("agentsCopied")); } catch (System.Runtime.InteropServices.COMException) {}
-            },"Button","copy");
+            act = RowButton(T("agentsCopyConfig"),delegate { CopyConfig(c.Id); },"Button","copy");
         } else if (c.Installed) { status = T("agentsClientInstalled"); act = RowButton(T("agentsRemove"),delegate { ClientChange(c,false); }); }
         else if (c.Found) act = RowButton(T("agentsInstall"),delegate { ClientChange(c,true); });
         else status = T("agentsClientMissing");
         SettingLine(list,name,act,status);
+    }
+    bool copying;
+    void CopyConfig(string id) {
+        if (demo || copying) return;
+        copying = true;
+        System.Threading.Tasks.Task.Run(() => McpClients.PrintConfig(id)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(delegate {
+            copying = false;
+            Guard(delegate {
+                string text = (t.IsFaulted ? null : t.Result) ?? McpConfig(id,Path.Combine(Product.Base,"coroq-cli.exe"));
+                try { if (CopyProbe != null) CopyProbe(text); else Clipboard.SetText(text); }
+                catch (System.Runtime.InteropServices.ExternalException) { Toast(T("pathNotCopied"),null,"error"); return; }
+                Say(T("agentsCopied"));
+            });
+        })));
     }
     void ClientChange(McpClients.Client c,bool install) {
         if (demo) return;

@@ -580,5 +580,25 @@ internal sealed partial class Shell {
         need(apply(Req("settings","apply","1","--profile","Fast")) == Cli.Busy && Cli.LastReason == "engine_running","never while an engine runs");
         Console.WriteLine("cliApply: a profile written into the game's settings after a backup (agent\\backups), its other settings kept, restored; an unknown profile changes nothing, a game without settings has none again after a restore, a partial profile (nested keys too) keeps every other field; ids checked; never while an engine runs");
     }
+    internal static void CopyConfigChecks(string home) {
+        UiContext();
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("cliFormat: " + what); };
+        int window = System.Threading.Thread.CurrentThread.ManagedThreadId, asked = window;
+        string copied = null;
+        bool busy = false;
+        var probe = CopyProbe;
+        McpClients.CoroqProbe = args => { asked = System.Threading.Thread.CurrentThread.ManagedThreadId; return Tuple.Create(0,"{}\n",""); };
+        CopyProbe = text => { if (busy) throw new System.Runtime.InteropServices.ExternalException(); copied = text; };
+        var shell = new Shell(home,new Preferences { onboarded = true, language = "en" },false);
+        try {
+            foreach (bool taken in new[]{ false,true }) {
+                busy = taken; shell.toastHost.Children.Clear();
+                shell.CopyConfig("zed");
+                Pump(() => shell.toastHost.Children.Count > 0,5000);
+                need(LogicalTexts(shell.toastHost).Contains(shell.T(taken ? "pathNotCopied" : "agentsCopied")),"a configuration to copy, the clipboard " + (taken ? "busy" : "free") + ": " + String.Join(" | ",LogicalTexts(shell.toastHost)));
+            }
+            need(copied == "{}" && asked != window,"coroq-cli.exe asked on the window's thread");
+        } finally { CopyProbe = probe; McpClients.CoroqProbe = null; shell.Close(); }
+    }
 }
 }

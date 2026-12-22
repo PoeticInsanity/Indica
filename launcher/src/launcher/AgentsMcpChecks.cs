@@ -445,6 +445,10 @@ internal static class AgentsMcpChecks {
         var clients = McpClients.Read();
         Need(clients.Count == 2 && clients[0].Id == "cursor" && clients[0].Found && !clients[0].Installed && clients[1].Mode == "print","the clients read from coroq-cli.exe");
         Need(McpClients.Change("cursor",true) == "not plain JSON" && McpClients.PrintConfig("zed") == "{\"mcpServers\":{}}","install failures and printed configurations");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var hung = McpClients.Answer(Path.Combine(Environment.SystemDirectory,"ping.exe"),"-n 30 127.0.0.1",400);
+        Need(hung.Item1 == -1 && hung.Item3.Length > 0 && watch.Elapsed < TimeSpan.FromSeconds(10),"a program that does not end, left at its limit: " + hung.Item1 + " after " + watch.ElapsedMilliseconds + " ms");
+        Shell.CopyConfigChecks(home);
     }
 }
 }

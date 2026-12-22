@@ -24,15 +24,20 @@ internal static class McpClients {
         if (CoroqProbe != null) return CoroqProbe(args);
         string exe = Coroq();
         if (!File.Exists(exe)) return Tuple.Create(-1,"","coroq-cli.exe is not beside the launcher");
-        var start = new ProcessStartInfo(exe,String.Join(" ",args.Select(Quoted))) { UseShellExecute = false, CreateNoWindow = true,
+        return Answer(exe,String.Join(" ",args.Select(Quoted)),20000);
+    }
+    internal static Tuple<int,string,string> Answer(string exe,string arguments,int limit) {
+        var start = new ProcessStartInfo(exe,arguments) { UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, WorkingDirectory = Product.Base };
         try {
             using (var p = Process.Start(start)) {
                 p.StandardInput.Close();
-                var err = p.StandardError.ReadToEndAsync();
-                string output = p.StandardOutput.ReadToEnd();
-                if (!p.WaitForExit(20000)) { try { p.Kill(); } catch (InvalidOperationException) {} return Tuple.Create(-1,output,"coroq-cli.exe did not answer"); }
-                return Tuple.Create(p.ExitCode,output,err.Result);
+                var said = new[]{ p.StandardOutput.ReadToEndAsync(),p.StandardError.ReadToEndAsync() };
+                if (!p.WaitForExit(limit) || !Task.WaitAll(said,2000)) {
+                    try { p.Kill(); } catch (InvalidOperationException) {} catch (System.ComponentModel.Win32Exception) {}
+                    return Tuple.Create(-1,"","coroq-cli.exe did not answer");
+                }
+                return Tuple.Create(p.ExitCode,said[0].Result,said[1].Result);
             }
         } catch (Exception e) {
             if (!(e is System.ComponentModel.Win32Exception || e is InvalidOperationException || e is IOException)) throw;
