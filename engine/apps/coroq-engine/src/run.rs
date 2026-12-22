@@ -200,6 +200,7 @@ pub fn run(
     coroq_hle::modules::graphics::d3d12x::report_failures();
     coroq_hle::modules::graphics::d3d12x::frame_file();
     coroq_hle::runtime::use_console_timers();
+    coroq_hle::runtime::report_power_mode();
     coroq_hle::modules::graphics::d3d12x::stacks_at_stall(coroq_loader::stacks_report);
     coroq_loader::start_cpu_sampler();
     #[cfg(feature = "diagnostics")]

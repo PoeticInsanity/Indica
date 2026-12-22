@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   not run the game. Windows then copies every picture from one card to the other. For a screen on a cable it is a
   warning, which says where to plug it; for a laptop's own screen, usual there, a plain line. `coroq-cli doctor` and the
   copied report say it too.
+- **Engine and performance:** The log says which power mode Windows is in and whether the PC is plugged in, at the start
+  and each time the mode changes, so that a laptop held back by Windows no longer looks like a slow engine.
 - **Diagnostics:** The log gives the real size of the small copies of the game's memory (1 MB or less) next to the memory
   they take on the card, where each one starts on a page of 64 KB.
 - **Engine and performance:** `COROQ_SPLIT_PROOF=1`, off by default, checks during play that the lighting phase and

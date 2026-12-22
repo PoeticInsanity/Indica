@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod power_mode;
 mod throttling;
+pub use power_mode::report_power_mode;
 pub use throttling::use_console_timers;
 
 static GUEST_IMAGE_BASE: AtomicUsize = AtomicUsize::new(0);
