@@ -1711,6 +1711,7 @@ pub fn wait_until_all_made() {
     if super::driver_cache::adaptive() {
         WARM.call_once(|| super::driver_cache::warm_at_startup(crate::submission::indirect::warm_clamp));
     }
+    let _ = crate::submission::indirect::warm_clamp();
     AT_PHASES.store(false, Ordering::Relaxed);
     background::phases_built();
     world_load::phases_built();

@@ -343,6 +343,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Memory and streaming:** On a PC with 16 GB of memory, the driver's shader cache no longer left RAM when RAM ran out:
   the one trim allowed was refused while the game loaded and still counted as done. A trim counts only once accepted,
   and two are at least ten minutes apart (`COROQ_DRIVER_CACHE_PRESSURE_RETRIM=0`).
+- **Shaders:** On a PC with too little free memory to read the driver's shader cache at the start, the two small pipelines of the
+  indirect draws were made at their first use in the world, where the driver could stop the game to read it. They are made
+  during loading.
 - **Shaders:** A compute pipeline that two shaders share counted as not prepared, and a notice of possible stutter came
   at every start.
 - **Shaders:** Three kinds of shaders that a driver could refuse, which left their draws out: a branch to the next
