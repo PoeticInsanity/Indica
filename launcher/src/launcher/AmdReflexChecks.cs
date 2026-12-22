@@ -49,9 +49,9 @@ internal static class AmdReflexChecks {
             Need(!f.Dlss,"missing component");
         }
         Need(AdapterSettings.Limit(8192,12288) == 8192 && AdapterSettings.Limit(0,12288) == 12288,"launch limit");
-        Need(AdapterSettings.Size(8192,k => GameMenu.Tr("fr",k)) == "8 Gio","French limit");
-        Need(AdapterSettings.Size(7300,k => GameMenu.Tr("en",k)) == "7300 MiB","English budget");
-        Console.WriteLine("adapter settings: AMD Intel NVIDIA, PCI, XeLL, 8 GiB, 7300 MiB");
+        Need(AdapterSettings.Size(8192,k => GameMenu.Tr("fr",k)) == "8 Go","French limit");
+        Need(AdapterSettings.Size(7300,k => GameMenu.Tr("en",k)) == "7300 MB","English budget");
+        Console.WriteLine("adapter settings: AMD Intel NVIDIA, PCI, XeLL, 8 GB, 7300 MB");
     }
 
     internal static void Run() {

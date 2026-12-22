@@ -2224,7 +2224,7 @@ internal static class Checks {
             Action read = delegate { rows = Requirements.Checks(machine,locale,new DateTime(2026,12,9),200L << 30,@"D:\cache",n => n.ToString(),@"C:\Program Files\Coroq\native\coroq-engine.exe"); };
             BrandMarks.OnLinux = false; read();
             Check(row("gpu").Brand == "nvidia" && row("gpu").Shown == "GeForce RTX 5080" && row("gpu").Value == "NVIDIA GeForce RTX 5080");
-            Check(row("cpu").Brand == "amd" && row("cpu").Shown.StartsWith("Ryzen 9 7950X ") && row("cpu").Value.StartsWith("AMD Ryzen 9 7950X "));
+            Check(row("cpu").Brand == "amd" && row("cpu").Shown.StartsWith("Ryzen 9 7950X, ") && row("cpu").Value.StartsWith("AMD Ryzen 9 7950X, "));
             Check(row("windows").Brand == "windows" && row("windows").Shown == row("windows").Value && row("windows").Value.StartsWith("Windows 11 24H2"));
             Check(row("ram").Brand == null && row("disk").Brand == null && row("driver").Brand == null);
             BrandMarks.OnLinux = true; read();
