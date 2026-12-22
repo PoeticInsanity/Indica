@@ -282,7 +282,7 @@ pub(crate) fn gpu_waits() -> bool {
             on,
             asked,
             "queues: a queue's wait for a fence {} (COROQ_QUEUE_WAIT_GPU=1: held until the signal is sent, then a wait \
-             on the card; inert while lists take the card's times)",
+             on the card, the values and clocks written before the signal apart; inert while lists take the card's times)",
             if on {
                 "is held until the signal that sets it is sent to the card, then given to the card as a host queue wait"
             } else {
@@ -348,7 +348,7 @@ pub(crate) fn card_waits_line(frames: f64) {
         target: "coroq_gpu::host",
         "queues' fence waits per frame (COROQ_QUEUE_WAIT_GPU): {:.1} given to the card once their signal was sent \
          ({:.1} of them before the queue's next submission), {:.1} met on the CPU, {:.1} passed at a present unmet; \
-         {:.1} looks found a bottom-of-pipe write still to land before the signal (the wait stays held)",
+         {:.1} looks found a query's answer, or a value lists wait for, still to land before the signal (the wait stays held)",
         n[WAITS_ON_CARD],
         n[WAITS_OWED],
         n[WAITS_MET],
@@ -924,6 +924,10 @@ pub(crate) enum Written {
 }
 
 impl Written {
+    pub(crate) fn marks_progress(self) -> bool {
+        matches!(self, Written::Value(_) | Written::GpuTimestamp | Written::SystemTimestamp)
+    }
+
     pub(crate) fn write(self, at: *mut u8, bytes: usize) {
         let own = || {
             unsafe { &*at.cast::<std::sync::atomic::AtomicU64>() }

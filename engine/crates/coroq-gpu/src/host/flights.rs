@@ -327,18 +327,20 @@ pub(crate) enum SignalSent {
 #[derive(Clone, Copy)]
 enum Lined {
     Run(usize, u64),
-    Write,
+    Write { read: bool },
     Signal(usize, u64),
 }
 
 pub(crate) fn signal_sent(fence: crate::device::object::This, value: u64) -> SignalSent {
     let line = line();
+    let waited = crate::submission::list::waited_places();
+    let read = |at: usize, what: crate::submission::queue::Written, bytes: usize| !what.marks_progress() || waited.meet(at as u64, bytes);
     let items = line.line.iter().map(|item| match item {
         Late::Run(flight) => Lined::Run(flight.queue, flight.fence),
-        Late::Write(..) => Lined::Write,
+        Late::Write(at, what, bytes, _) => Lined::Write { read: read(*at, *what, *bytes) },
         Late::Signal(kept, set) => Lined::Signal(kept.at(), *set),
     });
-    sent_point(!line.in_hand.is_empty(), items, fence as usize, value)
+    sent_point(line.in_hand.iter().any(|&(at, what, bytes)| read(at, what, bytes)), items, fence as usize, value)
 }
 
 fn sent_point(landing_writes: bool, items: impl IntoIterator<Item = Lined>, fence: usize, value: u64) -> SignalSent {
@@ -351,7 +353,7 @@ fn sent_point(landing_writes: bool, items: impl IntoIterator<Item = Lined>, fenc
                     *p = (*p).max(at);
                 }
             }
-            Lined::Write => behind_write = true,
+            Lined::Write { read } => behind_write |= read,
             Lined::Signal(at, set) if at == fence && set >= value => {
                 return if behind_write { SignalSent::BehindWrite } else { SignalSent::At(point) };
             }
@@ -886,10 +888,11 @@ mod tests {
     }
 
     #[test]
-    fn a_write_still_to_land_before_the_signal_keeps_the_wait_held() {
-        let before = [Lined::Run(0, 1), Lined::Write, Lined::Signal(FENCE, 1)];
-        assert_eq!(sent_point(false, before, FENCE, 1), SignalSent::BehindWrite);
-        let after = [Lined::Run(0, 1), Lined::Signal(FENCE, 1), Lined::Write];
+    fn a_write_that_is_read_and_still_to_land_before_the_signal_keeps_the_wait_held() {
+        let write = |read| [Lined::Run(0, 1), Lined::Write { read }, Lined::Signal(FENCE, 1)];
+        assert_eq!(sent_point(false, write(true), FENCE, 1), SignalSent::BehindWrite);
+        assert_eq!(sent_point(false, write(false), FENCE, 1), SignalSent::At([1, 0]), "a marker of progress is for the processor");
+        let after = [Lined::Run(0, 1), Lined::Signal(FENCE, 1), Lined::Write { read: true }];
         assert_eq!(sent_point(false, after, FENCE, 1), SignalSent::At([1, 0]));
         assert_eq!(sent_point(true, after, FENCE, 1), SignalSent::BehindWrite);
         assert_eq!(sent_point(true, [Lined::Run(0, 1)], FENCE, 1), SignalSent::Unsent);

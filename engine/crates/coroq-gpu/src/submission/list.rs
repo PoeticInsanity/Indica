@@ -492,11 +492,22 @@ fn waited_at(wait: &ValueWait) {
 }
 
 fn waited(address: u64, bytes: usize) -> bool {
-    let waited = WAITED.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(words) = waited.as_ref() else {
-        return false;
-    };
-    (address & !7..address + bytes as u64).step_by(8).any(|word| words.contains(&word))
+    waited_places().meet(address, bytes)
+}
+
+pub(crate) struct WaitedPlaces(std::sync::MutexGuard<'static, Option<std::collections::HashSet<u64>>>);
+
+pub(crate) fn waited_places() -> WaitedPlaces {
+    WaitedPlaces(WAITED.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+impl WaitedPlaces {
+    pub(crate) fn meet(&self, address: u64, bytes: usize) -> bool {
+        let Some(words) = self.0.as_ref() else {
+            return false;
+        };
+        (address & !7..address + bytes as u64).step_by(8).any(|word| words.contains(&word))
+    }
 }
 
 fn end_at_write(this: This, address: u64, what: Written, bytes: usize) {
