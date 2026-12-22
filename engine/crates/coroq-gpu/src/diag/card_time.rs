@@ -947,6 +947,7 @@ pub(crate) fn profile_report() {
     if !times() {
         let hz = [0, 1].map(frequency);
         let retired = [0, 1].map(|queue| measure_idle_gaps(queue, hz[queue].map_or(0, |hz| hz * SENT_LATE_MS / 1000)));
+        let mut stood = Vec::new();
         for (queue, tag) in ["graphics queue", "compute queue"].into_iter().enumerate() {
             let Some(hz) = hz[queue].filter(|_| retired[queue].0.all.stretches > 0) else { continue };
             let part = |s: Sum| format!("{:.3} ms in {:.1}", s.ticks as f64 * 1e3 / hz as f64 / frames, s.stretches as f64 / frames);
@@ -960,7 +961,9 @@ pub(crate) fn profile_report() {
                 part(gaps.sent),
                 part(gaps.unknown),
             );
+            stood.extend(gaps.stood(["", " (compute queue)"][queue], hz, frames));
         }
+        log_stood("COROQ_GPU_PROFILE", &stood, frames);
         log_queues("COROQ_GPU_PROFILE", retired.map(|(_, work)| work), frames);
     }
 }
@@ -1030,6 +1033,30 @@ impl Sum {
 }
 
 const SENT_LATE_MS: u64 = 1;
+
+impl IdleGaps {
+    fn stood(&self, tag: &str, hz: u64, frames: f64) -> Vec<String> {
+        let ms = |ticks: u64| ticks as f64 * 1e3 / hz as f64;
+        let mut stood = Vec::new();
+        for (behind, s) in self.sent_behind.iter().enumerate().filter(|(_, s)| s.stretches > 0) {
+            let (late, lead) = (&self.sent_late[behind], &self.sent_lead[behind]);
+            stood.push(format!(
+                "{}{tag} {:.3} ms in {:.1} stretches, of them {:.3} ms in {:.1} before a submission sent under {SENT_LATE_MS} \
+                 ms before the list ahead of it ended or after; {:.1} were sent before that, by {:.2} ms on average and {:.2} \
+                 at most",
+                describe_waits(behind as u8),
+                ms(s.ticks) / frames,
+                s.stretches as f64 / frames,
+                ms(late.ticks) / frames,
+                late.stretches as f64 / frames,
+                lead.stretches as f64 / frames,
+                ms(lead.ticks) / lead.stretches.max(1) as f64,
+                ms(lead.longest),
+            ));
+        }
+        stood
+    }
+}
 
 fn measure_idle_gaps(queue: usize, late: u64) -> (IdleGaps, Vec<spans::Span>) {
     let mut spans = RETIRED_SPANS[queue].lock().unwrap_or_else(|e| e.into_inner());
@@ -1116,23 +1143,8 @@ pub(crate) fn log_kind_sums() {
         gap(gaps.inside, format!("{BETWEEN}: lists of one submission{tag}"));
         gap(gaps.unsent, format!("{BETWEEN}: a submission not yet sent{tag}"));
         gap(gaps.sent, format!("{BETWEEN}: a submission sent and not begun{tag}"));
+        stood.extend(gaps.stood(tag, hz, frames));
         for (behind, s) in gaps.sent_behind.into_iter().enumerate() {
-            if s.stretches > 0 {
-                let (late, lead) = (gaps.sent_late[behind], gaps.sent_lead[behind]);
-                stood.push(format!(
-                    "{}{tag} {:.3} ms in {:.1} stretches, of them {:.3} ms in {:.1} before a submission sent under \
-                     {SENT_LATE_MS} ms before the list ahead of it ended or after; {:.1} were sent before that, by {:.2} \
-                     ms on average and {:.2} at most",
-                    describe_waits(behind as u8),
-                    ms(s.ticks) / frames,
-                    s.stretches as f64 / frames,
-                    ms(late.ticks) / frames,
-                    late.stretches as f64 / frames,
-                    lead.stretches as f64 / frames,
-                    ms(lead.ticks) / lead.stretches.max(1) as f64,
-                    ms(lead.longest),
-                ));
-            }
             gap(s, format!("{BETWEEN}: a submission sent and not begun, {}{tag}", describe_waits(behind as u8)));
         }
         gap(gaps.unknown, format!("{BETWEEN}: when a submission was sent not read{tag}"));
@@ -1183,10 +1195,14 @@ pub(crate) fn log_kind_sums() {
     crate::diag::frame_waits::log_frame_waits(frames);
     crate::submission::tablefill::report(frames);
     crate::submission::descriptor::stage::ways::report(frames);
+    log_stood("COROQ_CARD_TIMES", &stood, frames);
+}
+
+fn log_stood(asked: &str, stood: &[String], frames: f64) {
     if !stood.is_empty() {
         tracing::info!(
-            "the time submissions stood sent and not begun (COROQ_CARD_TIMES), per frame over {frames:.0} frames, by the \
-             waits put on their queue ahead of them: {}",
+            "the time submissions stood sent and not begun ({asked}), per frame over {frames:.0} frames, by the waits put on \
+             their queue ahead of them: {}",
             stood.join("; ")
         );
     }
@@ -1224,5 +1240,26 @@ pub(crate) fn name_program(stage: &str, hash: &str) -> Cow<'static, str> {
         Some(name) if sums() => Cow::Owned(format!("{name} [{stage} {hash}]")),
         Some(name) => Cow::Owned(name.clone()),
         None => Cow::Owned(format!("{stage} {hash}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_submission_that_stood_is_told_by_the_wait_ahead_of_it() {
+        let mut gaps = IdleGaps::default();
+        let copy = usize::from(WAIT_ON_COPY_QUEUE);
+        [3_000, 1_000].into_iter().for_each(|ticks| gaps.sent_behind[copy].add(ticks));
+        gaps.sent_late[copy].add(1_000);
+        gaps.sent_lead[copy].add(500);
+        assert_eq!(
+            gaps.stood(" (compute queue)", 1_000_000, 2.0),
+            ["behind a wait for the copy queue (compute queue) 2.000 ms in 1.0 stretches, of them 0.500 ms in 0.5 before a \
+              submission sent under 1 ms before the list ahead of it ended or after; 0.5 were sent before that, by 0.50 ms on \
+              average and 0.50 at most"]
+        );
+        assert!(IdleGaps::default().stood("", 1_000_000, 2.0).is_empty());
     }
 }
