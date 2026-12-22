@@ -55,7 +55,7 @@ internal static class SettingsChanged {
         B(MfgUnlocker.Field,null,true),
         B(DlssFgRtx2030.Field,null,true),
         B(XefgMfg.Field,null,true),
-        W("skip_intro","off",GraphicsSettings.SkipIntros),
+        W("skip_intro","on","on","off"),
     }.Concat(GraphicsSettings.PassFields.Select(f => W(f,"console",f == "shadows" ? new[]{"console","reduced","off"} : new[]{"console","off"})))
      .Concat(new[]{
         W("display.mode","borderless",GraphicsSettings.DisplayModes),
@@ -121,7 +121,6 @@ internal static class SettingsChanged {
             case "frame_generation": return g.FrameGeneration;
             case "reflex": return g.Reflex;
             case "ray_tracing_mode": return g.RayTracingMode;
-            case "skip_intro": return g.SkipIntro;
             case "texture_detail": return g.TextureDetail;
             case "draw_distance": return g.DrawDistance;
             case "crowd_density": return g.CrowdDensity;
@@ -203,7 +202,6 @@ internal static class SettingsChanged {
             case "frame_generation": g.FrameGeneration = d.FrameGeneration; return;
             case "reflex": g.Reflex = d.Reflex; return;
             case "ray_tracing_mode": g.RayTracingMode = d.RayTracingMode; return;
-            case "skip_intro": g.SkipIntro = d.SkipIntro; return;
             case "texture_detail": g.TextureDetail = d.TextureDetail; return;
             case "draw_distance": g.DrawDistance = d.DrawDistance; return;
             case "crowd_density": g.CrowdDensity = d.CrowdDensity; return;

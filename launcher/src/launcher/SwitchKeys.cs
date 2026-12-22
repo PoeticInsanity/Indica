@@ -20,6 +20,7 @@ internal sealed class SwitchKey {
 internal static class SwitchKeys {
     internal const string CardAmd = "amd", CardNvidia = "nvidia", CardRtx50 = "rtx50";
     internal const string Upscaling = "upscaling", Generation = "generation", Performance = "performance", Memory = "memory", Troubleshooting = "troubleshooting";
+    internal const string Intro = "skip_intro";
     internal const string Fsr = "fsr", Lighting = "lighting", DualSense = "dualsense";
     internal const string Display = "display", Game = "game", Engine = "engine", World = "world";
     static readonly string[] OffOn = {"off","on"}, OnOff = {"on","off"}, AutoOnOff = {"auto","on","off"}, AutoOff = {"auto","off"};
@@ -50,7 +51,7 @@ internal static class SwitchKeys {
         Make("coalesce_list_barriers","COROQ_COALESCE_LIST_BARRIERS",OnOff,null,3,true,Troubleshooting),
         Make("queue_layer_barriers","COROQ_QUEUE_LAYER_BARRIERS",OnOff,null,3,true,Troubleshooting),
         Make("coalesce_mixed_barriers","COROQ_COALESCE_MIXED_BARRIERS",OnOff,null,3,true,Troubleshooting),
-        Make("skip_intro","COROQ_SKIP_INTRO",OnOff,null,3,false,Game),
+        Make(Intro,"COROQ_SKIP_INTRO",OnOff,null,3,false,Game),
         Make("weather_fix","COROQ_WEATHER_RELEASE",OnOff,null,3,true,Troubleshooting),
         Make("recording_threads","COROQ_SUBRENDER_WORKERS",new[]{"auto","5","6","7","8"},null,3,true,Engine),
         Make("async_compute_queue","COROQ_ASYNC_COMPUTE",OffOn,null,3,true,Engine),

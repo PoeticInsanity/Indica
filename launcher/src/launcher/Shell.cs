@@ -68,6 +68,7 @@ internal sealed partial class Shell : Window {
         else if (Library.Migrate(prefs)) Guard(Persist);
         if (!demo && CliRun == null) Guard(CompleteByDefault);
         if (!demo) Guard(FgAutoResetOnce);
+        if (!demo) Guard(IntroOnce);
         Guard(AdoptPresets);
         Guard(delegate { SettleStream(hardware); });
         string previous = prefs.lastVersion;
@@ -261,6 +262,25 @@ internal sealed partial class Shell : Window {
         if (Diagnostics.Enabled)
             Diagnostics.LauncherLog(home,"Frame generation's automatic mode: off in " + reset + " settings file(s), once (test.46)"
                 + (prefs.fgAutoPending != null ? "; " + prefs.fgAutoPending.Count + " to try again at the next start" : ""));
+    }
+    void IntroOnce() {
+        if (prefs.introReset) return;
+        int files = 0;
+        try {
+            foreach (string where in AllSettingsHomes().ToList()) {
+                var g = GraphicsSettings.Load(where);
+                if (g.ReadOnly || g.Field(SwitchKeys.Intro) as string != "off") continue;
+                g.SetField(SwitchKeys.Intro,null);
+                g.Save(where,"launcher");
+                files++;
+            }
+        } catch (Exception e) {
+            if (!Diagnostics.Unavailable(e)) throw;
+            return;
+        } finally { SharedWritten(); }
+        prefs.introReset = true;
+        Persist();
+        if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Intro movies: skipped again in " + files + " settings file(s) where Off came from the default, once (1.3.0)");
     }
     void KeyWritten() { if (!demo) keySeen = Snapshot(OverlayKey.PathIn(SettingsHome)); }
 

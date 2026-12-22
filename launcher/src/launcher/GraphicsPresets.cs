@@ -66,7 +66,7 @@ internal static class GraphicsPresets {
     }
     internal static GraphicsPreset Find(string id) { return BuiltIn.FirstOrDefault(p => p.Id == id); }
     internal static GraphicsPreset OwnOf(Presets.Preset file) {
-        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => Presets.Portable(p.Key)).ToDictionary(p => p.Key,p => p.Value) };
+        return new GraphicsPreset { File = file, Rest = true, Settings = GraphicsSettings.Flat(file.Settings).Where(p => Presets.Portable(p.Key) && p.Key != SwitchKeys.Intro).ToDictionary(p => p.Key,p => p.Value) };
     }
     internal static bool Offered(GraphicsPreset p,PresetPc pc) {
         if (p.Switch != null && !Product.Enabled(p.Switch)) return false;

@@ -57,7 +57,7 @@ internal static class SettingsChangedChecks {
         var odd = GraphicsSettings.Defaults();
         char sep = Path.DirectorySeparatorChar;
         string users = "C:" + sep + "Users" + sep, games = "D:" + sep + "Games";
-        odd.SkipIntro = users + "someone" + sep + "x"; odd.SetField("vram_limit_mb",12345); odd.SetField("alias_share"," OFF "); odd.SetTitleChoice("taa",games);
+        odd.SetField("skip_intro",users + "someone" + sep + "x"); odd.SetField("vram_limit_mb",12345); odd.SetField("alias_share"," OFF "); odd.SetTitleChoice("taa",games);
         odd.SetField("mfg_unlocker",true); odd.SetField("dlss_fg_rtx2030",true); odd.SetField("sharpen",0.75); odd.SetField("lod_bias",-0.5);
         var oddOf = SettingsChanged.Of(odd).ToDictionary(c => c.Name,c => c.Value);
         need(oddOf["skip_intro"] as string == SettingsChanged.Other && oddOf["vram_limit_mb"] as string == SettingsChanged.Other && oddOf["title_settings.taa"] as string == SettingsChanged.Other,
@@ -102,7 +102,7 @@ internal static class SettingsChangedChecks {
         var freshBlock = PlayerSettings.Build(new PlayerSettings.Inputs { Prefs = new Preferences(), GraphicsFile = GraphicsSettings.PathIn(bare) });
         var freshGroup = ((List<object>)freshBlock["groups"]).Cast<Dictionary<string,object>>().First(g => (string)g["id"] == SettingsChanged.GroupId);
         need(((List<object>)freshGroup["items"]).Count == 0 && ((List<object>)freshBlock["groups"]).Count == 7,"a new game: the group there, empty");
-        raw["skip_intro"] = "off"; raw.Remove("capture_folder"); title.Remove("taa");
+        raw.Remove("skip_intro"); raw.Remove("capture_folder"); title.Remove("taa");
         Write(home,raw);
 
         var beside = new Dictionary<string,string> { {"settings","{\"library\":[]}"}, {OverlayKey.FileName,"[overlay]\nkey = \"Insert\"\n"}, {Path.Combine("presets","mine.json"),"{\"format\":\"coroq-preset\"}"},

@@ -109,7 +109,6 @@ internal sealed partial class GraphicsSettings {
         v = (v ?? "").Trim();
         return v == "0" || v == "1" || String.Equals(v,"off",StringComparison.OrdinalIgnoreCase) ? 1 : RenderGrid;
     }
-    internal static readonly string[] SkipIntros = {"off","once","all"};
     internal static readonly string[] FrameGenerations = {"off","2x","3x","4x","5x","6x","8x","dynamic"};
     internal static readonly string[] Reflexes = {"off","on","boost"};
     internal static readonly string[] RayTracingModes = {null,"console","dxr","off"};
@@ -140,7 +139,6 @@ internal sealed partial class GraphicsSettings {
     internal string Quality = "balanced", Upscaler = "dlss", DlssMode = "quality", FrameGeneration = "off", Reflex = "on";
     internal string RayTracingMode;
     internal int? RenderScale;
-    internal string SkipIntro = "off";
     internal string Language = "en";
     internal string UpdatedBy;
     internal string ConsoleRequest;
@@ -534,7 +532,6 @@ internal sealed partial class GraphicsSettings {
         foreach (string key in ReadInPlace) Read(fields,key,Refused);
         ReadObject(fields,"display",DisplayKeys,Refused);
         ReadObject(fields,"audio",AudioKeys,Refused);
-        SkipIntro = fields.TryGetValue("skip_intro",out value) && value is string && ((string)value).Length > 0 && ((string)value).Length <= 32 ? (string)value : "off";
         foreach (string field in PassFields) {
             var level = fields.TryGetValue(field,out value) ? value as string : null;
             Passes[field] = level == "off" || level == "reduced" && field == "shadows" ? level : "console";
@@ -551,7 +548,7 @@ internal sealed partial class GraphicsSettings {
     Dictionary<string,object> Typed() {
         return new Dictionary<string,object> {
             {"frame_rate_cap",Cap}, {"quality",Quality}, {"upscaler",Upscaler}, {"dlss_mode",DlssMode}, {"render_scale",RenderScale},
-            {"frame_generation",FrameGeneration}, {"reflex",Reflex}, {"ray_tracing_mode",RayTracingMode}, {"skip_intro",SkipIntro},
+            {"frame_generation",FrameGeneration}, {"reflex",Reflex}, {"ray_tracing_mode",RayTracingMode},
             {"console_request",ConsoleRequest}, {"language",Language} };
     }
     static string ReadShared(string file) {

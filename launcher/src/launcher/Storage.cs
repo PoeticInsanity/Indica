@@ -295,6 +295,7 @@ internal sealed class Preferences {
     public bool fgAutoReset { get; set; }
     public List<string> fgAutoPending { get; set; }
     public bool arcRtReset { get; set; }
+    public bool introReset { get; set; }
     public string whatsNewSeen { get; set; }
     public bool whatsNewOff { get; set; }
     public List<string> foreignClosed { get; set; }

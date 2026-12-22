@@ -3307,10 +3307,10 @@ internal static class Checks {
         Check((string)title["frame_rate"] == "40" && (string)title["motion_blur"] == "off" && (string)json["ray_tracing_mode"] == "EXACT" && (string)json["quality"] == "ultra");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         json["dlss_mode"] = "ultra_performance"; json["skip_intro"] = "later-value"; File.WriteAllText(path,Files.Json.Serialize(json));
-        g = GraphicsSettings.Load(home); Check(g.DlssMode == "ultra_performance" && g.SkipIntro == "later-value");
+        g = GraphicsSettings.Load(home); Check(g.DlssMode == "ultra_performance" && (string)g.Field("skip_intro") == "later-value");
         g.Save(home,"launcher"); json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check((string)json["skip_intro"] == "later-value" && (string)json["dlss_mode"] == "ultra_performance");
-        Check(GraphicsSettings.Defaults().SkipIntro == "off" && GraphicsSettings.Defaults().TitleSettings.Keys.All(k => k == "frame_rate"));
+        Check(!GraphicsSettings.Defaults().Written().ContainsKey("skip_intro") && GraphicsSettings.Defaults().TitleSettings.Keys.All(k => k == "frame_rate"));
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         json["dlss_mode"] = "custom"; json["render_scale"] = 60; File.WriteAllText(path,Files.Json.Serialize(json));
         g = GraphicsSettings.Load(home); Check(g.DlssMode == "custom" && g.RenderScale == 60);
@@ -4369,6 +4369,7 @@ internal static class Checks {
                 break;
             case "graphics":
                 GraphicsFile(home);
+                Shell.IntroOnceChecks(root);
                 break;
             case "frameGen":
                 FrameGenChoices(root);
