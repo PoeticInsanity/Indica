@@ -18,6 +18,9 @@ internal sealed partial class Shell {
             try {
                 var until = DateTime.UtcNow.AddSeconds(60);
                 while (KeptVersion.Settling(UpdateStore.Current) && DateTime.UtcNow < until) System.Threading.Thread.Sleep(250);
+                WindowsEntry.Follow(Microsoft.Win32.Registry.CurrentUser,Microsoft.Win32.Registry.LocalMachine,Product.Base.TrimEnd('\\'),Product.Version,line => {
+                    if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Installed programs of Windows: " + line);
+                });
                 found = KeptVersion.Find(Product.Base.TrimEnd('\\'),Product.Version);
             } catch (Exception e) {
                 if (!(Diagnostics.Unavailable(e) || e is ArgumentException)) throw;

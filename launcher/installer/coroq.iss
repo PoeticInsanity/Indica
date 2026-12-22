@@ -199,6 +199,8 @@ Type: filesandordirs; Name: "{app}\.coroq-*"
 [Code]
 const
   RuntimeKey = 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  EntriesKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall';
+  OwnEntry = '{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1';
 
 function RuntimeVersionAtLeast(Root: Integer): Boolean;
 var
@@ -353,7 +355,7 @@ begin
     Exit;
   end;
   FirstCopy := (ParamValue('/CANCEL') <> '') and not DirExists(ExpandConstant('{app}')) and
-     not RegKeyExists(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1');
+     not RegKeyExists(HKA, EntriesKey + '\' + OwnEntry);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
@@ -424,6 +426,79 @@ end;
 var
   PreviousFiles: TArrayOfString;
 
+function EntryHere(Root: Integer; Name: String): Boolean;
+var
+  Shown, Command, Ours: String;
+begin
+  Ours := '"' + ExpandConstant('{app}\CoroqSetup.exe') + '" /uninstall';
+  Result := RegQueryStringValue(Root, EntriesKey + '\' + Name, 'DisplayName', Shown) and (Shown = 'Coroq') and
+    RegQueryStringValue(Root, EntriesKey + '\' + Name, 'UninstallString', Command) and
+    (CompareText(Copy(Command, 1, Length(Ours)), Ours) = 0);
+end;
+
+procedure RemoveOtherEntries;
+var
+  Root, I: Integer;
+  Names: TArrayOfString;
+begin
+  if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
+  if not RegGetSubkeyNames(Root, EntriesKey, Names) then Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if (CompareText(Names[I], OwnEntry) <> 0) and EntryHere(Root, Names[I]) and
+       RegDeleteKeyIncludingSubkeys(Root, EntriesKey + '\' + Names[I]) then
+      Log('Removed the second uninstall entry of this folder: ' + Names[I]);
+end;
+
+function LogField(Text: String; At: Integer): String;
+var
+  I: Integer;
+begin
+  Result := Copy(Text, At, 128);
+  I := Pos(#0, Result);
+  if I > 0 then Result := Copy(Result, 1, I - 1);
+end;
+
+function RemoveOtherUninstallers: String;
+var
+  Find: TFindRec;
+  Text: AnsiString;
+  Base, Entry: String;
+begin
+  Result := '';
+  if not FindFirst(ExpandConstant('{app}\unins???.dat'), Find) then Exit;
+  try
+    repeat
+      Base := ExpandConstant('{app}\') + ChangeFileExt(Find.Name, '');
+      if LoadStringFromFile(Base + '.dat', Text) and (Pos('Inno Setup Uninstall Log', String(Text)) = 1) and
+         (LogField(String(Text), 193) = 'Coroq') then
+      begin
+        Entry := LogField(String(Text), 65) + '_is1';
+        if CompareText(Entry, OwnEntry) = 0 then Result := Base
+        else if not EntryHere(HKCU, Entry) and not EntryHere(HKLM64, Entry) then
+        begin
+          DeleteFile(Base + '.exe');
+          DeleteFile(Base + '.msg');
+          if not FileExists(Base + '.exe') and not FileExists(Base + '.msg') then DeleteFile(Base + '.dat');
+        end;
+      end;
+    until not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+end;
+
+procedure KeepOneUninstaller;
+var
+  Own, First: String;
+begin
+  Own := RemoveOtherUninstallers;
+  First := ExpandConstant('{app}\unins000');
+  if (Own = '') or FileExists(First + '.exe') or FileExists(First + '.dat') or FileExists(First + '.msg') then Exit;
+  if not RenameFile(Own + '.exe', First + '.exe') then Exit;
+  if RenameFile(Own + '.dat', First + '.dat') then RenameFile(Own + '.msg', First + '.msg')
+  else RenameFile(First + '.exe', Own + '.exe');
+end;
+
 procedure PointUninstallToFrontEnd;
 var
   Root: Integer;
@@ -432,7 +507,7 @@ begin
   FrontEnd := ExpandConstant('{app}\CoroqSetup.exe');
   if not FileExists(FrontEnd) then Exit;
   if IsAdminInstallMode then Root := HKLM64 else Root := HKCU;
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1';
+  Key := EntriesKey + '\' + OwnEntry;
   if RegValueExists(Root, Key, 'UninstallString') then
   begin
     if IsAdminInstallMode then Scope := 'machine' else Scope := 'user';
@@ -441,6 +516,8 @@ begin
     RegWriteStringValue(Root, Key, 'QuietUninstallString', Command + ' /S');
     RegWriteStringValue(Root, Key, 'DisplayIcon', ExpandConstant('{app}\Coroq.exe'));
     Log('Uninstall entry points to ' + FrontEnd);
+    RemoveOtherEntries;
+    KeepOneUninstaller;
   end;
 end;
 
@@ -595,6 +672,8 @@ begin
   end;
   if CurUninstallStep = usPostUninstall then
   begin
+    RemoveOtherEntries;
+    RemoveOtherUninstallers;
     ScheduleLeftovers;
     RemoveEmptyFolders(ExpandConstant('{app}'));
   end;

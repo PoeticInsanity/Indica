@@ -158,6 +158,7 @@ internal static class SetupApp {
         try {
             run.Start(installed.Uninstaller,run.UninstallArguments(),true);
             while (!run.Finished) { Thread.Sleep(200); run.Poll(); }
+            if (run.ExitCode.Value == 0) installed.Forget();
             if (run.ExitCode.Value == 0 && removeData) SetupPlaces.RemoveProfile();
             return run.ExitCode.Value;
         } finally { TryRemove(run.Folder); }

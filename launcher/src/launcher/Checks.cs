@@ -5403,6 +5403,9 @@ internal static class Checks {
             case "updateCopies":
                 UpdateStoreChecks.Run(root);
                 break;
+            case "windowsEntry":
+                WindowsEntryChecks.Run(root);
+                break;
             case "driverCache":
                 DriverCacheChecks(root);
                 break;

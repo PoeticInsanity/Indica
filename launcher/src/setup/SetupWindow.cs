@@ -414,6 +414,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         ExitStatus = code;
         if (uninstalling) {
             if (code == 0) {
+                if (!Capturing) installed.Forget();
                 if (removeData && !Capturing) SetupPlaces.RemoveProfile();
                 Show("uninstalled");
             }

@@ -69,10 +69,12 @@ internal sealed class SetupProblem : Exception {
 }
 
 internal sealed partial class Installed {
-    internal const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\{46E91594-F967-4EF9-9C10-9259BCC3294F}_is1";
-    internal string Location, Version;
+    internal string Location, Version, Entry = WindowsEntry.Own;
     internal bool AllUsers;
-    internal string Uninstaller { get { return System.IO.Path.Combine(Location,"unins000.exe"); } }
+    internal string Uninstaller { get { return WindowsEntry.Uninstaller(Location,Entry); } }
+    internal void Forget() {
+        WindowsEntry.Forget(AllUsers ? Registry.LocalMachine : Registry.CurrentUser,AllUsers ? Registry.CurrentUser : Registry.LocalMachine,Location);
+    }
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll",SetLastError = true)] static extern IntPtr OpenProcess(int access,bool inherit,int id);
     [System.Runtime.InteropServices.DllImport("kernel32.dll",CharSet = System.Runtime.InteropServices.CharSet.Unicode,SetLastError = true)]
@@ -169,12 +171,14 @@ internal sealed partial class Installed {
         foreach (var hive in new[]{RegistryHive.CurrentUser,RegistryHive.LocalMachine}) {
             if (allUsers.HasValue && allUsers.Value != (hive == RegistryHive.LocalMachine)) continue;
             try {
-                using (var root = RegistryKey.OpenBaseKey(hive,RegistryView.Registry64))
-                using (var key = root.OpenSubKey(Key)) {
-                    if (key == null) continue;
-                    string location = key.GetValue("InstallLocation") as string;
-                    if (String.IsNullOrEmpty(location)) continue;
-                    return new Installed { Location = location.TrimEnd('\\'), Version = key.GetValue("DisplayVersion") as string ?? "?", AllUsers = hive == RegistryHive.LocalMachine };
+                using (var root = RegistryKey.OpenBaseKey(hive,RegistryView.Registry64)) {
+                    using (var key = root.OpenSubKey(WindowsEntry.List + "\\" + WindowsEntry.Own)) {
+                        string location = key == null ? null : key.GetValue("InstallLocation") as string;
+                        if (!String.IsNullOrEmpty(location))
+                            return new Installed { Location = location.TrimEnd('\\'), Version = key.GetValue("DisplayVersion") as string ?? "?", AllUsers = hive == RegistryHive.LocalMachine };
+                    }
+                    var other = WindowsEntry.All(root).FirstOrDefault(e => File.Exists(ProductNames.LauncherIn(e.Folder)));
+                    if (other != null) return new Installed { Location = other.Folder, Version = other.Version, Entry = other.Name, AllUsers = hive == RegistryHive.LocalMachine };
                 }
             } catch (Exception e) { if (!(e is System.Security.SecurityException || e is UnauthorizedAccessException || e is IOException)) throw; }
         }
