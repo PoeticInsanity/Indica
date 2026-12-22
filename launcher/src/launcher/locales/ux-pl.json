@@ -125,7 +125,7 @@
   "factSessions": "Sesje w dwa tygodnie: {0}",
   "factCrashed": "Przerwana sama, {0}",
   "factSave": "Ostatni zapis",
-  "factBench": "Ostatni benchmark",
+  "factBench": "Ostatni test wydajności",
   "factFps": "FPS",
   "factLow": "1% min. {0}, {1}",
   "pictureTitle": "Obraz",
