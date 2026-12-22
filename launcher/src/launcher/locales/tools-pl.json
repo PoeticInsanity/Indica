@@ -2,7 +2,7 @@
   "foreignImport": "Importuj",
   "foreignOne": "1 zapis",
   "foreignMany": "Zapisy: {0}",
-  "foreignFound": "Znaleziono w {0}: {1}",
+  "foreignFound": "Znaleziono w {0}. {1}",
   "foreignAsk": "Zaimportować zapisy z {0}?",
   "foreignAskBody": "Jego zapisy i ustawienia gry zostaną skopiowane tutaj. Bieżące zapisy zostaną najpierw skopiowane, więc można do nich wrócić.",
   "foreignNewerOne": "Jeden z Twoich zapisów tutaj jest nowszy i zostaje bez zmian.",
