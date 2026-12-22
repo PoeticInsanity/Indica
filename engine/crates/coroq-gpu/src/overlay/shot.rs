@@ -405,8 +405,8 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     if let Some(panel) = &shot.panel {
         show(panel, dpi);
     } else {
-        let sample = given::sample(State::Generation, super::panel::words::Words::load());
-        super::perf::capture_frames(given::frames(State::Generation, View::Simple), sample.timing);
+        let timing = given::sample(State::Generation, super::panel::words::Words::load()).timing;
+        super::perf::capture_frames(given::frames(State::Generation, View::Simple), super::perf::Timing { fps: timing.displayed, ..timing });
         super::hide_corner();
     }
     if let Some(stage) = shot.bench {

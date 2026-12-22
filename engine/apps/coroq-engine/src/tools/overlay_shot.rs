@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Sign, Stage, State, View};
 use coroq_hle::settings;
 
-const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--theme dark|light] \
+const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--title-size 2560x1440] [--theme dark|light] \
 [--reduce-transparency] [--menu <page>] [--row <key>] [--keys down,right,...] [--type <text>] [--card <family>] [--settings <graphics.json>] \
 [--panel simple|band|advanced] [--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
 [--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] [--sign <name>[,<name>...]] [--at <seconds>] \
@@ -21,6 +21,7 @@ struct Asked {
     background: PathBuf,
     out: PathBuf,
     size: [u32; 2],
+    title_size: Option<[u32; 2]>,
     light: Option<bool>,
     reduced: bool,
     menu: Option<usize>,
@@ -70,12 +71,18 @@ fn key(name: &str) -> Result<u32, String> {
     })
 }
 
+fn size(v: &str) -> Result<[u32; 2], String> {
+    let (w, h) = v.split_once('x').ok_or("a size is WIDTHxHEIGHT")?;
+    Ok([w.parse().map_err(|_| "a size has a width")?, h.parse().map_err(|_| "a size has a height")?])
+}
+
 fn parse() -> Result<Asked, String> {
     let mut args = std::env::args().skip(2);
     let mut asked = Asked {
         background: PathBuf::new(),
         out: PathBuf::new(),
         size: [1920, 1080],
+        title_size: None,
         light: None,
         reduced: false,
         menu: None,
@@ -108,11 +115,8 @@ fn parse() -> Result<Asked, String> {
         match arg.as_str() {
             "--background" => asked.background = PathBuf::from(value()?),
             "--out" => asked.out = PathBuf::from(value()?),
-            "--size" => {
-                let v = value()?;
-                let (w, h) = v.split_once('x').ok_or("--size is WIDTHxHEIGHT")?;
-                asked.size = [w.parse().map_err(|_| "--size width")?, h.parse().map_err(|_| "--size height")?];
-            }
+            "--size" => asked.size = size(&value()?)?,
+            "--title-size" => asked.title_size = Some(size(&value()?)?),
             "--theme" => {
                 asked.light = match value()?.as_str() {
                     "light" => Some(true),
@@ -264,7 +268,7 @@ pub(crate) fn main() -> ExitCode {
         eprintln!("Error: no card family `{card}`");
         return ExitCode::from(1);
     }
-    overlay_shot::set_output(asked.size);
+    overlay_shot::set_output(asked.title_size.unwrap_or(asked.size));
     if asked.cut {
         for line in settings::cut_texts(asked.size) {
             println!("cut {line}");
