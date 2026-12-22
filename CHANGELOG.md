@@ -38,7 +38,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   together (`COROQ_DRAW_RUNS=0`: not counted).
 - **Engine and performance:** The log tells every five seconds, in every run, how many times per frame the engine hands
   lists to the graphics card, on which of its queues, how often one queue waits for the other, and why.
-- **Engine and performance:** `COROQ_KEEP_TITLE_SCOPE=1`, off by default, for cards of 12 GB or more: a texture the game
+- **Engine and performance:** `COROQ_KEEP_TITLE_SCOPE=1`, off by default, for cards of more than 12 GB: a texture the game
   takes into use waits only for the work the game names, as on the console and as on smaller cards. The layer made it wait
   for everything before it, since its own copy keeps its contents. The log now counts the barriers that wait for that
   reason alone.
