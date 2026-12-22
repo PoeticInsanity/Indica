@@ -5,9 +5,14 @@ use coroq_game::settings::Target;
 use coroq_gpu::{
     memory::card_budget,
     overlay::adapter,
+    platform,
     presentation::{
         antilag,
-        framegen::{offer::Tier, unlocker},
+        framegen::{
+            dlssfg::{self, Generator},
+            offer::{self, Tier},
+            unlocker,
+        },
         low_latency::{self, Row, Unarmed},
         reflex,
         upscale::dlss,
@@ -160,17 +165,30 @@ pub(super) fn dlss_lock() -> Option<String> {
     }
 }
 
-pub(super) fn generator_lock() -> Option<String> {
+pub(super) fn generator_lock(s: &super::State) -> Option<String> {
     let card = tier()?;
     if !adapter::nvidia(card) {
         return Some(tr("panel.nvidia_only"));
     }
-    if matches!(card, Tier::OtherNvidia)
-        || (matches!(card, Tier::Rtx20 | Tier::Rtx30) && dlss::native_at_start())
-    {
-        return Some(tr("panel.fg_native"));
+    let older = matches!(card, Tier::Rtx20 | Tier::Rtx30) && dlss::native_at_start() && !super::launch(s).fg_route;
+    (older || matches!(card, Tier::OtherNvidia)).then(|| tr("panel.fg_native"))
+}
+
+pub(super) fn own_generator(s: &super::State) -> Option<&'static str> {
+    if !preview() && !dlss::native_at_start() {
+        return dlssfg::engine_choice().map(Generator::word);
     }
-    None
+    let scheduled = preview() || platform::hags().is_none_or(|hags| hags.enabled);
+    Some(first_generator(tier().unwrap_or_else(offer::tier), scheduled, super::launch(s).fg_route).word())
+}
+
+fn first_generator(card: Tier, scheduled: bool, route: bool) -> Generator {
+    let made = match card {
+        Tier::Rtx50 | Tier::Rtx40 => true,
+        Tier::Rtx30 | Tier::Rtx20 => route,
+        _ => false,
+    };
+    if made && scheduled { Generator::Dlss } else { Generator::Fsr }
 }
 
 pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<String> {
@@ -184,16 +202,17 @@ pub(super) fn unprobed_multiplier(s: &super::State, generated: u32) -> Option<St
     if xess && generated > 0 && xefg::offered().is_some() && !preview() {
         return super::fg_reason::multiplier_reason(generated);
     }
-    unprobed_limit(card, xess, generated)
+    unprobed_limit(card, xess, super::launch(s).fg_route, generated)
 }
 
-fn unprobed_limit(card: Tier, xess: bool, generated: u32) -> Option<String> {
+fn unprobed_limit(card: Tier, xess: bool, route: bool, generated: u32) -> Option<String> {
     let (name, most) = if xess {
         ("XeSS", 2)
     } else {
         match card {
             Tier::Rtx50 => ("DLSS", 4),
             Tier::Rtx40 => ("DLSS", 2),
+            Tier::Rtx30 | Tier::Rtx20 if route => ("DLSS", unlocker::route_ceiling() + 1),
             _ => ("FSR", 2),
         }
     };
@@ -229,5 +248,36 @@ pub(super) fn forced_budget() -> String {
         tr("panel.budget_forced")
     } else {
         super::locale::format(&tr("menu.status.forced"), &["--card-budget"])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dlss_generates_first_where_the_card_and_windows_let_it() {
+        use Generator::{Dlss, Fsr};
+        for (card, scheduled, route, first) in [
+            (Tier::Rtx50, true, false, Dlss),
+            (Tier::Rtx40, true, false, Dlss),
+            (Tier::Rtx40, false, true, Fsr),
+            (Tier::Rtx30, true, true, Dlss),
+            (Tier::Rtx30, true, false, Fsr),
+            (Tier::Rtx20, false, true, Fsr),
+            (Tier::OtherNvidia, true, true, Fsr),
+            (Tier::Amd, true, true, Fsr),
+            (Tier::Intel, true, true, Fsr),
+            (Tier::Unknown, true, true, Fsr),
+        ] {
+            assert_eq!(first_generator(card, scheduled, route), first, "{card:?}, {scheduled}, {route}");
+        }
+    }
+
+    #[test]
+    fn an_older_rtx_card_takes_more_than_one_picture_by_its_own_route_alone() {
+        assert_eq!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling()), None);
+        assert!(unprobed_limit(Tier::Rtx30, false, true, unlocker::route_ceiling() + 1).is_some_and(|said| said.contains("DLSS")));
+        assert!(unprobed_limit(Tier::Rtx30, false, false, 2).is_some_and(|said| said.contains("FSR")));
     }
 }

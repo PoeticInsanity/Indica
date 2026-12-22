@@ -285,6 +285,43 @@ internal sealed partial class Shell {
         Console.WriteLine("settingsPage: limit: what it counts is chosen right under it, in the quick settings and in the graphics, whatever the limit and with frame generation off or on");
     }
 
+    internal static void SettingsGenerationChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, frame generation: " + what); };
+        const string generation = "frame_generation", generator = "frame_generator", automatic = FgAuto.Field;
+        var shell = SettingsWindow(home,"en");
+        int cards = 0;
+        Action<Hardware,Dictionary<string,object>,bool,string,string> off = (hardware,caps,route,makes,name) => {
+            shell.hardware = hardware; shell.demoCapabilities = caps;
+            shell.demoGraphics = GraphicsSettings.Defaults(); shell.demoGraphics.FrameGeneration = "off"; DlssFgRtx2030.Set(shell.demoGraphics,route);
+            var row = shell.RowNow(generator);
+            need(row != null && row.Free && row.Value == makes && !row.Set && !row.Asks,name + ": off, the one that would run (" + (row == null ? "no row" : row.Value + ", not " + makes) + ")");
+            var suspends = shell.RowNow(automatic);
+            need(suspends != null && suspends.Free && suspends.At == 0,name + ": off, the automatic generation still to choose");
+            var before = shell.RowsShown("graphics");
+            shell.RowPick(generation,"\u00D72");
+            var after = shell.RowsShown("graphics");
+            need(shell.demoGraphics.FrameGeneration == "2x" && shell.RowNow(generator).Value == makes && after.SequenceEqual(before),
+                name + ": on, the same rows and " + makes + " (" + shell.RowNow(generator).Value + "; " + String.Join(", ",after.Except(before).Concat(before.Except(after))) + ")");
+            shell.RowPick(generation,shell.M("off"));
+            shell.RowPick(generator,"XeSS");
+            need(shell.demoGraphics.FrameGenerator == "xess" && shell.demoGraphics.FrameGeneration == "off" && shell.RowNow(generator).When == SettingRow.Next,name + ": off, XeSS chosen ahead for the next start");
+            cards++;
+        };
+        off(CardOf("NVIDIA GeForce RTX 5080",0x10de,16),null,true,"DLSS","RTX 5080");
+        off(CardOf("NVIDIA GeForce RTX 4070",0x10de,12),null,true,"DLSS","RTX 4070");
+        off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,true,"DLSS","RTX 3070");
+        off(CardOf("NVIDIA GeForce RTX 3070",0x10de,8),null,false,"FSR","RTX 3070 without its DLSS frame generation");
+        off(CardOf("AMD Radeon RX 7800 XT",0x1002,16),null,true,"FSR","RX 7800 XT");
+        off(CardOf("Intel Arc B580 Graphics",0x8086,12),null,true,"FSR","Arc B580");
+        var held = ConfigReasonsChecks.Case("rtx4070-hags");
+        off(held.Hardware,held.Caps,true,"FSR","RTX 4070 without Windows' GPU scheduling");
+        shell.demoGraphics.FrameGenerator = null;
+        need(shell.RowSaid(generator).Any(t => t.Contains(shell.T("fgNeedsHags"))),"why DLSS is not offered, said with frame generation off");
+        Console.WriteLine("settingsPage: frame generation: off, its generator and its automatic mode stay to choose, with the generator that would run, on " + cards + " PCs");
+    }
+
     internal static void SettingsStillChecks(string home) {
         UiContext();
         bool still = Motion.Still;

@@ -29,7 +29,7 @@ La mise à l'échelle, les images par seconde, la lumière et les détails sont 
 | **La limite porte sur** | Ce que compte la limite pendant la génération. Affichées : les images générées restent sous la limite. Rendues : la limite compte les images rendues, la génération s'y ajoute. | Affichées, Rendues | Affichées | tout de suite |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu, et active Reflex. Dynamique suit la fréquence de l'écran. | Désactivé, ×2, ×3, ×4, ×5, ×6, ×8, Dynamique | Désactivé | courte pause |
 | **Générateur d'images** | Ce qui fabrique ces images. Affiché quand la carte laisse le choix. | DLSS, FSR, XeSS | DLSS si la carte le fait, sinon FSR | courte pause ; vers XeSS ou depuis XeSS, prochain lancement |
-| **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. Affichée pendant la génération. | Désactivé, Activé | Désactivé | tout de suite |
+| **Génération automatique** | Suspend la génération quand le jeu tombe sous 30 FPS et la reprend à 40, si la mémoire vidéo le permet. | Désactivé, Activé | Désactivé | tout de suite |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** ou **Intel XeLL** | Raccourcit le délai entre vos commandes et l'image. La ligne est celle de votre carte ; tant que XeSS génère des images, Intel XeLL s'en charge sur toutes les cartes. Boost, avec Reflex, garde la carte à haute fréquence. | Désactivé, Activé, Boost | Activé avec Reflex, Désactivé avec les deux autres | tout de suite ; la première activation d'Anti-Lag 2 ou de XeLL attend le prochain lancement |
 
 Ce que chaque carte peut ajouter (les deux lignes nommées ici sont dans [Génération d'images avancée](#génération-dimages-avancée)) :

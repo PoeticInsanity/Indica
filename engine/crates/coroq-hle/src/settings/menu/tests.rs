@@ -503,6 +503,29 @@ fn setting(s: &State, key: &str) -> Item {
 }
 
 #[test]
+fn the_generator_and_its_automatic_mode_stay_in_sight_with_generation_off() {
+    for (card, own) in [(Tier::Rtx50, "DLSS"), (Tier::Rtx40, "DLSS"), (Tier::Rtx30, "DLSS"), (Tier::Amd, "FSR"), (Tier::Intel, "FSR")] {
+        let _card = Shown::on(card);
+        let mut s = menu();
+        let generator = setting(&s, "frame_generator");
+        let value = |s: &State| model::choices(s, generator).unwrap().value().to_owned();
+        for word in ["off", "2x"] {
+            put(&mut s, "frame_generation", Some(word));
+            assert!(model::visible(&s, generator) && model::visible(&s, Item::FgAuto), "{card:?}, {word}");
+            assert!(model::reason(&s, generator).is_none() && model::reason(&s, Item::FgAuto).is_none(), "{card:?}, {word}");
+            assert_eq!(value(&s), own, "{card:?}, {word}");
+            put(&mut s, "frame_generator", Some("xess"));
+            assert_eq!(value(&s), "XeSS", "{card:?}, {word}");
+            put(&mut s, "frame_generator", None);
+        }
+    }
+    let _card = Shown::on(Tier::Rtx30);
+    let mut s = menu();
+    s.menu.launch = Some(editor::Launch { fg_route: false, ..model::launch(&s) });
+    assert_eq!(model::choices(&s, setting(&s, "frame_generator")).unwrap().value(), "FSR");
+}
+
+#[test]
 fn what_the_limit_counts_keeps_its_place_where_frames_can_be_generated() {
     for card in [Tier::Rtx50, Tier::Rtx40, Tier::Rtx30, Tier::Amd, Tier::Intel] {
         let _card = Shown::on(card);

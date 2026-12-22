@@ -277,7 +277,7 @@ internal sealed partial class Shell {
         return Costs(n,row,"frame_generation");
     }
     SettingRow GeneratorLine(RowsNow n) {
-        if (!n.Generates) return null;
+        if (!Generators(n)) return null;
         var g = n.G; var f = n.Made; var s = Setting("frame_generator");
         string asked = g.FrameGenerator, chosen = g.FrameGeneration;
         string dlssWhy = !f.Dlss ? T(f.MissingKey("dlss")) : f.DlssNeedsHags ? T("fgNeedsHags") : null;
@@ -286,7 +286,7 @@ internal sealed partial class Shell {
         else if (AdapterSettings.Enabled && f.RtxSeries < 40 && !f.RouteOn && !f.Dlss) dlssWhy = M("panel.fg_native");
         var why = new Dictionary<string,string> { {"dlss",dlssWhy}, {"fsr",f.Fsr ? null : T(f.MissingKey("fsr"))},
             {"xess",f.Available["xess"] ? null : f.EngineReason.ContainsKey("xess") ? EngineOffer.Why(f.XessOffer.ReasonId,f.EngineReason["xess"],k => T(k)) : T(f.NoXessKey)} };
-        string running = asked ?? f.Generator(chosen,null);
+        string running = asked ?? f.Generator(n.Generates ? chosen : "2x",null);
         var words = FrameGen.Asked.Where(w => why[w] == null || w == running).ToArray();
         if (words.Length < 2 && asked == null) return null;
         var row = Line(n,"frame_generator",GameMenu.Label(s,locale.Code,false),CatalogueHelp(s),EffectOf("frame_generator")).Locked(MenuLock(s))
@@ -303,7 +303,7 @@ internal sealed partial class Shell {
         return row;
     }
     SettingRow AutoLine(RowsNow n) {
-        if (!Generators(n) || !n.Generates) return null;
+        if (!Generators(n)) return null;
         var g = n.G; string variable = Environment.GetEnvironmentVariable(FgAuto.Env);
         return Line(n,"frame_generation_auto",M(FgAuto.MenuKey),M(FgAuto.MenuKey + ".help"),EffectOf(FgAuto.Field)).Locked(FgAuto.Lock(variable,M("menu.status.forced")))
             .Turn(M("off"),M("on"),FgAuto.Effective(g,variable),on => {

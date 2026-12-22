@@ -192,6 +192,14 @@ pub(in crate::settings::menu) fn own(o: &Opt) -> Option<usize> {
     o.def.choices.iter().position(|c| (c.value - own).abs() < 1e-4)
 }
 
+fn shown(s: &State, i: usize) -> Option<usize> {
+    let def = s.opts[i].def;
+    in_force(s, i).or_else(|| {
+        let word = (def.target == Target::FrameGenerator).then(|| card::own_generator(s)).flatten()?;
+        def.choices.iter().position(|c| c.text == word)
+    })
+}
+
 pub(in crate::settings::menu) fn ultra_quality(s: &State) -> bool {
     let (Some(mode), Some(scale)) = (option(s, "upscaler_mode"), option(s, "render_scale")) else {
         return false;
@@ -273,7 +281,7 @@ fn look(o: &Opt) -> Look {
 pub(in crate::settings::menu) fn offered(s: &State, i: usize) -> Vec<Entry> {
     let mut all = entries(&s.opts[i]);
     if look(&s.opts[i]) == Look::Segments {
-        let now = in_force(s, i).map(Entry::Choice);
+        let now = shown(s, i).map(Entry::Choice);
         all.retain(|&entry| Some(entry) == now || super::locks::entry_reason(s, i, entry).is_none());
     }
     all
@@ -299,7 +307,7 @@ fn setting(s: &State, i: usize) -> Choices {
     let o = &s.opts[i];
     let all = offered(s, i);
     let ultra = o.def.target == Target::UpscalerScale && ultra_quality(s);
-    let entry = if ultra { Some(Entry::UltraQuality) } else { in_force(s, i).map(Entry::Choice) };
+    let entry = if ultra { Some(Entry::UltraQuality) } else { shown(s, i).map(Entry::Choice) };
     let now = entry.and_then(|entry| all.iter().position(|&e| e == entry));
     let mut choices = Choices::new(all.iter().map(|&entry| name(s, i, entry)).collect(), now, look(o));
     if o.def.target == Target::UpscalerScale {

@@ -41,7 +41,7 @@ pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
         Item::RtOffLight => {
             rt_off_light_visible(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier())
         }
-        Item::FgAuto => generates(s),
+        Item::FgAuto => frame_generation_offered(),
         Item::CapFrames => (frame_generation_offered() || limited(s)) && coroq_gpu::submission::frame::cap_frames_offered(),
         Item::DlssRr => reconstruction(s),
         Item::AntiLag => {
@@ -84,7 +84,9 @@ fn setting(s: &State, i: usize) -> bool {
         }
         "scaling_mode" | "taa" => upscaler(s) == Some("off"),
         "frame_generation" => frame_generation_offered(),
-        "frame_generator" => generates(s) && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1),
+        "frame_generator" => {
+            frame_generation_offered() && choices::choices(s, Item::Setting(i)).is_some_and(|c| c.names.len() > 1)
+        }
         "reflex" => card::latency_visible(),
         "motion_blur_limit" | "motion_blur_scale" => word(s, "motion_blur") != Some("off"),
         _ if HDR_TONE.contains(&key) => hdr_shown() != hdr::Mode::Off,
@@ -101,10 +103,6 @@ fn limited(s: &State) -> bool {
         let o = &s.opts[i];
         o.env.is_none() && wanted(s, i).is_some_and(|k| (1.0..1000.).contains(&o.def.choices[k].value))
     })
-}
-
-fn generates(s: &State) -> bool {
-    frame_generation_offered() && word(s, "frame_generation") != Some("off")
 }
 
 pub(super) fn frame_generation_offered() -> bool {
