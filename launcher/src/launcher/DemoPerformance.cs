@@ -230,7 +230,7 @@ internal sealed partial class Shell {
                 Zones = Enumerable.Range(1,DemoRoute.Zones.Length).ToList(), Seconds = flies ? 27 : 0, Length = 60, Left = flies ? 271 : loads ? (double?)580 : null } };
     }
 
-    static readonly string[] PerfShotNames = { "perf-live", "perf-live-long", "perf-live-warns", "perf-live-limit", "perf-live-waits", "perf-runs", "perf-runs-ticked", "perf-runs-end", "perf-empty", "perf-loading", "perf-running", "perf-waiting", "perf-next",
+    static readonly string[] PerfShotNames = { "perf-live", "perf-live-long", "perf-live-warns", "perf-live-limit", "perf-live-waits", "perf-live-silent", "perf-runs", "perf-runs-ticked", "perf-runs-end", "perf-empty", "perf-loading", "perf-running", "perf-waiting", "perf-next",
         "perf-run", "perf-run-end", "perf-stopped", "perf-crashed", "perf-same", "perf-series", "perf-settings", "perf-compare", "perf-compare-end", "perf-blind", "perf-blind-chosen", "perf-shot", "perf-sessions", "perf-start", "perf-ask", "perf-gate" };
     partial void PerfShots(List<string> names) { names.AddRange(PerfShotNames); }
     partial void PerfShot(string shot,bool drawn) {
@@ -260,7 +260,8 @@ internal sealed partial class Shell {
         playing = false; playGame = null; bench = null; benchSaid = null; journalSession = null;
         if (what.StartsWith("live",StringComparison.Ordinal)) GameState("game-running",current);
         if (what.StartsWith("live",StringComparison.Ordinal)) {
-            demoLive = what == "live-waits" ? new LiveFeed() : DemoLive(what == "live-warns",what == "live-limit"); liveLong = what == "live-long"; perfLive = true;
+            demoSilent = what == "live-silent";
+            demoLive = demoSilent || what == "live-waits" ? new LiveFeed() : DemoLive(what == "live-warns",what == "live-limit"); liveLong = what == "live-long"; perfLive = true;
             perfAt = new PerfPlace("live");
             return;
         }

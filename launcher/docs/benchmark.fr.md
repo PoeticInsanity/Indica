@@ -10,7 +10,7 @@ Tout ce que le lanceur mesure est dans l'onglet **Performances** de la page d'un
 
 **En direct** passe en premier quand le jeu tourne, et n'existe qu'à ce moment-là. Il montre dans la fenêtre du lanceur les chiffres du panneau en jeu, pour un second écran : la fréquence d'images, le graphique des temps d'image sur la dernière minute ou les dix dernières, et ce que font le processeur, la carte graphique et leur mémoire. Ce qui retient la fréquence d'images est en orange. Les 1 % et 0,1 % bas portent sur les mille dernières images, dix secondes au moins.
 
-Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace.
+Le panneau en jeu n'a pas besoin d'être affiché. Le jeu n'envoie ces chiffres que lorsque cette vue est à l'écran : rien n'est calculé quand l'onglet est caché ou la fenêtre réduite. Pendant un benchmark, la carte de la mesure la remplace. Un jeu lancé avant une mise à jour de Coroq peut ne pas envoyer ses chiffres : la vue le dit alors, et F9 les affiche dans le jeu.
 
 ## Le benchmark
 

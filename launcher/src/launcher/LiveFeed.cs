@@ -46,11 +46,13 @@ internal sealed class LiveFigures {
     static string OneOf(object v,params string[] words) { return Array.IndexOf(words,v as string) >= 0 ? (string)v : null; }
     static IEnumerable<object> Many(object v) { var a = v as ArrayList; return a == null ? Enumerable.Empty<object>() : a.Cast<object>(); }
 
+    internal static double? WrittenAt(Dictionary<string,object> doc) { return doc != null && object.Equals(doc.Get("format"),"coroq-live") ? Real(doc.Get("at_ms")) : null; }
     internal static LiveFigures Of(Dictionary<string,object> doc) {
-        if (doc == null || !object.Equals(doc.Get("format"),"coroq-live")) return null;
-        double? at = Real(doc.Get("at_ms")); int? pid = Whole(doc.Get("pid"));
+        double? at = WrittenAt(doc);
+        if (!at.HasValue) return null;
+        int? pid = Whole(doc.Get("pid"));
         var panel = doc.Get("panel") as Dictionary<string,object>;
-        if (!at.HasValue || !pid.HasValue || panel == null) return null;
+        if (!pid.HasValue || panel == null) return null;
         Func<string,Dictionary<string,object>> part = key => panel.Get(key) as Dictionary<string,object>;
         Dictionary<string,object> cpu = part("cpu"), gpu = part("gpu"), vram = part("vram"), ram = part("ram"), note = part("note");
         var f = new LiveFigures { At = (long)at.Value, Pid = pid.Value,
@@ -128,25 +130,28 @@ internal sealed class LiveFeed {
 
 internal sealed class LiveReader {
     internal const string WatchName = "watch";
-    const int MostBytes = 256 * 1024;
+    const int MostBytes = 256 * 1024, SilentMs = 10000;
     static readonly DateTime Epoch = new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
 
     readonly string home;
-    DateTime seen;
+    DateTime seen, asked = DateTime.MaxValue;
     int engine;
 
     internal LiveReader(string home) { this.home = home; }
+    internal bool Silent { get; private set; }
 
     internal static string WatchFile(string home) { return Path.Combine(home,CliExtras.LiveFolder,WatchName); }
 
     internal void Watch() {
         string file = WatchFile(home);
+        if (asked == DateTime.MaxValue) asked = CliExtras.Clock();
         try {
             if (File.Exists(file)) File.SetLastWriteTimeUtc(file,DateTime.UtcNow);
             else { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllText(file,""); }
         } catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
     internal void Leave() {
+        asked = DateTime.MaxValue;
         try { File.Delete(WatchFile(home)); } catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
     internal LiveFigures Read() {
@@ -155,8 +160,12 @@ internal sealed class LiveReader {
             var info = new FileInfo(file);
             if (!info.Exists || info.LastWriteTimeUtc == seen) return null;
             seen = info.LastWriteTimeUtc;
-            var f = LiveFigures.Of(Confined.ReadJson(home,file,MostBytes));
-            if (f == null || Math.Abs((CliExtras.Clock() - Epoch).TotalMilliseconds - f.At) > LiveFeed.StaleMs) return null;
+            var doc = Confined.ReadJson(home,file,MostBytes);
+            var now = CliExtras.Clock(); double? at = LiveFigures.WrittenAt(doc);
+            if (!at.HasValue || Math.Abs((now - Epoch).TotalMilliseconds - at.Value) > LiveFeed.StaleMs) return null;
+            var f = LiveFigures.Of(doc);
+            Silent = f == null && (now - asked).TotalMilliseconds > SilentMs;
+            if (f == null) return null;
             if (f.Pid != engine) { if (!CliExtras.Engines().Contains(f.Pid)) return null; engine = f.Pid; }
             return f;
         } catch (Exception e) { if (Diagnostics.Unavailable(e)) return null; throw; }

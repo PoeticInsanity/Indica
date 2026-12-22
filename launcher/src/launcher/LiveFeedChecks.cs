@@ -77,6 +77,14 @@ internal static class LiveFeedChecks {
             need(File.Exists(watch),"the engine is told someone watches");
             File.SetLastWriteTimeUtc(watch,moment.AddDays(-1)); reader.Watch();
             need(File.GetLastWriteTimeUtc(watch) > moment.AddDays(-1),"told again");
+            Action<int,int,string> silence = (at,second,panel) => {
+                CliExtras.Clock = () => moment.AddMilliseconds(at);
+                write("{\"format\":\"coroq-live\",\"at_ms\":" + (ms + at) + ",\"pid\":7,\"fps\":43" + panel + "}",second);
+            };
+            silence(1000,4,""); need(reader.Read() == null && !reader.Silent,"an engine just asked is given time to answer");
+            silence(12000,5,""); need(reader.Read() == null && reader.Silent,"one that writes its file without the panel is said to be silent");
+            silence(13000,6,",\"panel\":{\"rendered_fps\":43}"); need(reader.Read() != null && !reader.Silent,"no longer once it answers");
+            CliExtras.Clock = () => moment;
             reader.Leave(); reader.Leave();
             need(!File.Exists(watch),"and when it stops");
             need(EngineWindow.Hides(0,0,2560,1440,200,100,1400,900) && EngineWindow.Hides(-8,-8,1928,1048,0,0,1936,1056) && !EngineWindow.Hides(0,0,1920,1080,1800,100,3000,900) && !EngineWindow.Hides(300,200,1000,700,200,100,1400,900),

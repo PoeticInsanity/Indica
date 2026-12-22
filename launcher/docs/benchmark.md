@@ -10,7 +10,7 @@ Everything the launcher measures is on the **Performance** tab of a game's page:
 
 **Live** comes first while the game runs, and only then. It shows the figures of the in-game panel in the launcher's window, for a second screen: the frame rate, a graph of the frame times over the last minute or the last ten, and what the processor, the graphics card and their memory are doing. The part that holds the frame rate back is in orange. The 1% and 0.1% lows cover the last thousand frames, ten seconds at least.
 
-The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it.
+The in-game panel does not need to be shown. The game sends the figures only while this view is on the screen: nothing is computed when the tab is hidden or the window minimized. During a benchmark, the card of the run replaces it. A game started before an update of Coroq may not send its figures: the view then says so, and F9 shows them in the game.
 
 ## The benchmark
 

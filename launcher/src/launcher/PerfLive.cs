@@ -170,24 +170,24 @@ internal sealed partial class Shell {
         internal List<LiveWord> Details = new List<LiveWord>();
     }
     sealed class LivePage {
-        internal FrameworkElement Figures, Waits;
+        internal FrameworkElement Figures;
         internal LiveGraph Graph;
         internal LiveDigits Hero;
         internal TextBlock Beside, BesideWord;
         internal FrameworkElement BesideBox;
         internal LiveWord Limit, Frame, Low1, Low01, Longest, Hitches;
-        internal Decorator Note, Path;
+        internal Decorator Note, Path, Waits;
         internal WrapPanel Foot;
         internal string Noted, Walked, Footed;
         internal LiveRow Cpu, Gpu, Vram, Ram;
-        internal bool Idle;
+        internal bool Idle, Silent;
     }
     LivePage livePage;
     LiveFeed liveFeed, demoLive;
     LiveReader liveReader;
     DispatcherTimer liveTimer;
     DateTime liveWatched, liveOf;
-    bool liveReading, liveLong;
+    bool liveReading, liveLong, demoSilent;
 
     void LiveView(StackPanel body) {
         if (!demo && (liveFeed == null || liveOf != playStarted)) { liveFeed = new LiveFeed(); liveReader = new LiveReader(home); liveOf = playStarted; }
@@ -199,8 +199,8 @@ internal sealed partial class Shell {
         page.Path = new Decorator { Margin = new Thickness(0,20,0,0) }; body.Children.Add(page.Path);
         page.Foot = new WrapPanel { Margin = new Thickness(0,20,0,0) }; body.Children.Add(page.Foot);
         page.Figures = body;
-        page.Waits = Nothing(T("perfLiveWaits"));
-        body.Children.Add(page.Waits);
+        page.Waits = new Decorator(); body.Children.Add(page.Waits);
+        LiveWaits(demo ? demoSilent : liveReader.Silent);
         LiveShow();
         if (demo) return;
         liveWatched = DateTime.MinValue;
@@ -233,8 +233,14 @@ internal sealed partial class Shell {
         Task.Run(() => { if (tell) from.Watch(); return from.Read(); }).ContinueWith(t => {
             liveReading = false;
             if (livePage != page || page.Idle || t.Status != TaskStatus.RanToCompletion) return;
-            if (feed.Take(t.Result)) Guard(LiveShow); else LiveAge();
+            if (feed.Take(t.Result)) Guard(LiveShow); else if (feed.Now == null) LiveWaits(from.Silent); else LiveAge();
         },TaskScheduler.FromCurrentSynchronizationContext());
+    }
+    void LiveWaits(bool silent) {
+        var page = livePage;
+        if (page.Waits.Child != null && page.Silent == silent) return;
+        page.Silent = silent;
+        page.Waits.Child = silent ? Nothing(T("perfLiveSilent"),T("perfLiveInGame",CycleKeyName(demo ? OverlayKey.F9 : OverlayKey.LoadCycle(home)))) : Nothing(T("perfLiveWaits"));
     }
     static double LiveNow { get { return (CliExtras.Clock() - new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalMilliseconds; } }
     void LiveAge() {
