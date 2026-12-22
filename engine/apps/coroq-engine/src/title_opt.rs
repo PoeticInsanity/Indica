@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
+mod job_packets;
 mod native_jobs;
 mod priority_scan;
 mod read_first;
@@ -1269,6 +1270,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let native_jobs_on = env_default_on("COROQ_NATIVE_JOBS");
     let native_loops_on = native_jobs_on && env_default_on("COROQ_NATIVE_LOOPS");
     let read_first_on = env_default_on("COROQ_READ_BIT_FIRST");
+    let job_packets_on = env_opt_in("COROQ_JOB_PACKETS");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1281,7 +1283,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_NATIVE_JOBS = u8::from(native_jobs_on),
         COROQ_NATIVE_LOOPS = u8::from(native_loops_on),
         COROQ_READ_BIT_FIRST = u8::from(read_first_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={}",
+        COROQ_JOB_PACKETS = u8::from(job_packets_on),
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_NATIVE_LOOPS={} COROQ_READ_BIT_FIRST={} COROQ_JOB_PACKETS={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
@@ -1291,6 +1294,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         u8::from(native_jobs_on),
         u8::from(native_loops_on),
         u8::from(read_first_on),
+        u8::from(job_packets_on),
     );
     if !(pso_on
         || cas_on
@@ -1300,7 +1304,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         || rt_prefetch_on
         || priority_scan_on
         || native_jobs_on
-        || read_first_on)
+        || read_first_on
+        || job_packets_on)
     {
         return;
     }
@@ -1385,6 +1390,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if read_first_on {
         read_first::install(base, info);
+    }
+    if job_packets_on {
+        job_packets::install(base, info);
     }
 }
 
