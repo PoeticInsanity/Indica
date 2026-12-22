@@ -353,6 +353,26 @@ internal static class UpdateSmallChecks {
         Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.SequenceEqual(new[]{ "latest",Sums }),"an archive taken away twice downloaded again by itself: " + b.Said(r));
         r = b.Check(p,manual: true);
         Need(r.Outcome == UpdateFeed.Staged && r.Error == null,"an archive taken away twice, asked by the player once nothing takes it: " + b.Said(r));
+        FileStream lent = null;
+        Action<string> lend = file => { if (file.EndsWith(b.Small,StringComparison.Ordinal)) File.Delete(file); else lent = new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Delete); };
+        foreach (bool gone in new[]{ false,true }) {
+            p = b.Lay();
+            string whole = b.Zip(p,b.Full), what = "a full archive held once downloaded, then " + (gone ? "taken away" : "given back") + ": ";
+            Action free = () => { lent.Dispose(); lent = null; if (gone) File.Delete(whole); };
+            r = b.Check(p,downloaded: lend); free();
+            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.Count(name => name == b.Full) == 1 && p.Store.Load() == null,what + b.Said(r));
+            r = gone ? b.Check(p,downloaded: lend) : b.Check(p);
+            if (!gone) {
+                Need(r.Outcome == UpdateFeed.Staged && r.Error == null && !b.Asked.Contains(b.Full) && !Directory.Exists(Path.GetDirectoryName(whole)),what + b.Said(r));
+                continue;
+            }
+            free();
+            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.Count(name => name == b.Full) == 1,what + "a second time: " + b.Said(r));
+            r = b.Check(p);
+            Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == UpdateFeed.Held && b.Asked.SequenceEqual(new[]{ "latest",Sums }),what + "downloaded again by itself: " + b.Said(r));
+            r = b.Check(p,manual: true);
+            Need(r.Outcome == UpdateFeed.Staged && r.Error == null,what + "asked by the player: " + b.Said(r));
+        }
         foreach (string code in Locale.Codes) {
             string text = new Locale(code).Error(new Problem(UpdateFeed.Held));
             Need(text.Contains("Windows") && text.Contains("Coroq") && !text.Contains("{") && !text.Contains(UpdateFeed.Held),code + ": what a held update says: " + text);

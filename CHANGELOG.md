@@ -158,7 +158,7 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   places was counted whole each time. It is now counted once, when nothing else holds it.
 - **Launcher:** An update whose archive another program held or took away, as an antivirus can, was said to be damaged.
   The launcher now says that Windows did not let it read or write a file, and no longer downloads by itself an archive
-  that was taken away twice; the button still does.
+  that was held or taken away twice; the button still does.
 - **Launcher:** Reports kept a part of IPv6 addresses written in short, or all of them (`2001:db8::42`, `::1`,
   `fe80::1%12`). Every form is now masked, and times and names of modules stay readable.
 - **Game (saves):** A save that the game sent while it was closing, or that an antivirus held for more than 5 s, could

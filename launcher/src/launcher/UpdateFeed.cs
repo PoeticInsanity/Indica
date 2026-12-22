@@ -324,6 +324,7 @@ internal static class UpdateFeed {
         Skipped = "skipped", Absent = "absent", Busy = "busy", Available = "available", Stopped = "stopped";
     internal const string Offline = "offline", Slow = "slow", Insecure = "insecure", Login = "login", Hidden = "hidden", Server = "server", Answer = "answer", Undone = "undone", Left = "left", Held = "updateHeld";
     internal static readonly string[] Causes = { Offline,Slow,Insecure,Login,Hidden,Server,Answer };
+    const string HeldMark = ".held";
     internal const int ApiLimit = 1 << 20, SumsLimit = 64 * 1024;
     internal const long MostPackage = 4L << 30;
     internal static readonly TimeSpan Every = TimeSpan.FromMinutes(10), Refocus = TimeSpan.FromMinutes(1);
@@ -498,6 +499,12 @@ internal static class UpdateFeed {
         try { File.WriteAllBytes(mark,new byte[0]); return true; }
         catch (Exception kept) { if (!Diagnostics.Unavailable(kept)) throw; return false; }
     }
+    static bool HeldBefore(string zip) {
+        string mark = zip + HeldMark;
+        if (File.Exists(mark)) return true;
+        try { File.WriteAllBytes(mark,new byte[0]); return false; }
+        catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; return true; }
+    }
     static Package Changed(Options o,FeedResult result,FeedState state,byte[] sums,string tag,string version,string zip) {
         string name = Path.GetFileName(zip), sha = Sums.Find(sums,name), listed = Sums.Find(sums,UpdateManifest.FileList);
         if (sha == null || listed == null || !Product.Enabled(SmallSwitch)) return null;
@@ -527,8 +534,9 @@ internal static class UpdateFeed {
     static FeedResult Full(FeedResult result,string why) { result.Whole = why; result.Have = 0; return null; }
 
     static FeedResult Take(Options o,FeedResult result,FeedRelease release,Package package) {
-        string version = release.Version, tag = "v" + version, zip = package.Zip, downloads = Path.GetDirectoryName(zip);
+        string version = release.Version, tag = "v" + version, zip = package.Zip, downloads = Path.GetDirectoryName(zip), found;
         long begun = Begun(zip);
+        bool fetched = false;
         if (File.Exists(zip) && (new FileInfo(zip).Length > o.Most || Updater.HashFile(zip) != package.Sha)) File.Delete(zip);
         try {
             string lacking = package.Small ? Lacking(o,package) : null;
@@ -539,6 +547,7 @@ internal static class UpdateFeed {
                     throw new FileNotFoundException(package.Name + " was taken away twice once downloaded");
                 }
                 long left = 0;
+                fetched = true;
                 try {
                     UpdateHttp.FirstOf(o.Source.Packages(tag,package.Name),url => UpdateHttp.Download(url,zip,o.Most,o.Source.SameOrigin,o.Source.Redirect,
                         o.Progress == null ? (Action<long,long>)null : (got,size) => o.Progress(version,got,size),o.Stop,bytes => { left = bytes; Updater.Room(downloads,bytes); }));
@@ -550,6 +559,8 @@ internal static class UpdateFeed {
                     throw Updater.NoRoom(downloads,left + FormerFolders.Margin);
                 }
             }
+            found = Updater.HashFile(zip);
+            Drop(zip + HeldMark);
         } catch (UpdateHttp.Failure e) {
             result.Have = Begun(zip);
             if (e.Kind == "stopped") return Done(result,Stopped,version,"the download of Coroq " + version + " was stopped at " + (result.Have >> 20).ToString(CultureInfo.InvariantCulture) + " MB; the next one resumes it");
@@ -561,8 +572,11 @@ internal static class UpdateFeed {
             if (e.Kind == "status" && e.Status == 404)
                 return Done(result,Absent,version,"Coroq " + version + " is released without " + tag + "/" + package.Name + " on the " + UpdateSource.Branch + " branch or on its page");
             return Failed(result,e,version,"the package of Coroq " + version + " is not downloaded yet (" + Why(e) + "); the next check resumes it");
+        } catch (Exception e) {
+            if (fetched && !package.Small && !(e is Problem) && Diagnostics.Unavailable(e) && HeldBefore(zip)) Refuse(o,tag,package.Sha,Held);
+            throw;
         }
-        if (Updater.HashFile(zip) != package.Sha) {
+        if (found != package.Sha) {
             File.Delete(zip);
             Refuse(o,tag,package.Sha,"updateUntrusted");
             if (package.Small) return Full(result,"it does not match its SHA-256 in " + SumsName);
