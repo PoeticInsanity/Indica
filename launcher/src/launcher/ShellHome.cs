@@ -102,8 +102,10 @@ internal sealed partial class Shell {
         if (facts.Save == null) return null;
         string percent = facts.Progress.HasValue ? T("percent",(facts.Progress.Value * 100).ToString("0.0",locale.Culture)) : null;
         if (!facts.SaveAt.HasValue) return percent == null ? facts.Save : facts.Save + ", " + percent;
-        return percent == null ? T("saveLineSaved",facts.Save,Moment(facts.SaveAt.Value)) : T("saveLineAt",facts.Save,percent,Moment(facts.SaveAt.Value));
+        string at = Whole(Moment(facts.SaveAt.Value));
+        return percent == null ? T("saveLineSaved",facts.Save,at) : T("saveLineAt",facts.Save,percent,at);
     }
+    static string Whole(string words) { return words.Replace(' ','\u00A0'); }
 
     FrameworkElement GameFacts(GameEntry g) {
         var host = new Border();

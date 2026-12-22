@@ -121,7 +121,7 @@ internal sealed partial class Shell {
         host.Children.Add(open);
         host.Children.Add(new Border { CornerRadius = Theme.Round("hero"), BorderBrush = P("GlassEdge"), BorderThickness = new Thickness(1), IsHitTestVisible = false });
         var line = Words("",14,20,P("OnArtSoft"),400,true); line.IsHitTestVisible = false;
-        Action say = delegate { line.Text = SaveLine(FactsOf(g)) ?? (g.lastPlayed > 0 ? T("featurePlayed",Moment(g.LastPlayed.Value)) : T("notPlayed")); };
+        Action say = delegate { line.Text = SaveLine(FactsOf(g)) ?? (g.lastPlayed > 0 ? T("featurePlayed",Whole(Moment(g.LastPlayed.Value))) : T("notPlayed")); };
         say(); pageSays.Add(say);
         var title = Headline(g.Title,36,40,P("OnArt")); title.IsHitTestVisible = false;
         var head = PlayHead(g,title,line,true);
