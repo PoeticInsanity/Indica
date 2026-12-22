@@ -87,7 +87,7 @@ impl Reads {
 }
 
 #[derive(Clone, Copy)]
-enum Use {
+pub(super) enum Use {
     Inst(u32),
     Join(u32),
     Branch,
@@ -100,7 +100,7 @@ impl Uses {
         self.of(i).iter().map(|(user, _)| if let Use::Inst(user) = user { Some(*user) } else { None }).collect()
     }
 
-    fn of(&self, i: u32) -> &[(Use, usize)] {
+    pub(super) fn of(&self, i: u32) -> &[(Use, usize)] {
         &self.0[i as usize]
     }
 }

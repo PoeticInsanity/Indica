@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use super::HostShader;
-use super::bitcode::emulated::{Exchanges, LaneRead, Lanes, Rule, Who, code};
-use super::bitcode::{Attr, Bin, Cast, Term, V, pred};
+use super::bitcode::emulated::{Exchanges, LaneRead, Lanes, Ordinary, Rule, Who, code};
+use super::bitcode::sig_ids::{INPUT_READS, renumber};
+use super::bitcode::{Attr, Bin, Cast, Term, V, opt, pred, strict_kind};
 use super::by_hash::Feed;
 use super::container::SigElement;
+use super::out_rows;
 use super::shader::{Geometry, Mesh, Shader, flags};
 use crate::dxbc::{Container, FourCC};
 use crate::native::StageIo;
@@ -288,13 +290,109 @@ fn free_rows(taken: &[SigElement]) -> impl Iterator<Item = u32> + use<> {
     (0..=LAST_ROW).rev().filter(move |r| !rows.contains(r))
 }
 
+fn optimised(s: &mut Shader) {
+    if super::fast_fp() {
+        s.m.set_fast_fp(true);
+        let strict = |id: &usize| strict_kind(u32::from(s.outputs[*id].kind));
+        s.m.set_strict_outputs((0..s.outputs.len()).filter(strict).map(|id| id as u32).collect());
+    }
+    s.m.keep_heap_marks(super::amd::kept_heap_marks(), super::amd::kept_first_lane(true));
+    s.m.optimise_in(super::shader_opt() & opt::MODULE, false);
+    s.m.drop_unneeded();
+    s.m.forget_the_dropped();
+}
+
 fn weights(s: &mut Shader) -> Result<(), Why> {
     let weighted: Vec<usize> = (0..s.inputs.len()).filter(|&i| s.inputs[i].kind == 28).collect();
+    optimised(s);
+    let reads: Vec<u32> = s.m.input_reads(code::LOAD_INPUT).into_iter().filter(|x| weighted.contains(&x.1)).map(|x| x.0).collect();
+    if !reads.is_empty() {
+        s.m.settle_unread_halves(&reads);
+        s.m.settle_known_ways(&weighted, &reads);
+        s.m.settle_the_unseen(&weighted, &reads);
+        s.m.drop_unneeded();
+        interpolate(s, &weighted);
+    }
+    corners(s, &weighted)?;
+    s.m.drop_unneeded();
+    let mut next = 0;
+    let map: Vec<Option<u32>> = (0..s.inputs.len())
+        .map(|i| {
+            let kept = !weighted.contains(&i) || s.inputs[i].usage != 0;
+            next += u32::from(kept);
+            kept.then(|| next - 1)
+        })
+        .collect();
+    renumber(&mut s.m, &INPUT_READS, &map, false)?;
+    let mut kept = map.iter().map(Option::is_some);
+    s.inputs.retain(|_| kept.next().unwrap_or(true));
+    s.flags &= !flags::BARYCENTRICS;
+    Ok(())
+}
+
+fn note_usage(s: &mut Shader) {
+    let noted = |e: &SigElement| out_rows::packs(e.kind);
+    s.inputs.iter_mut().filter(|e| noted(e)).for_each(|e| e.usage = 0);
+    for read in INPUT_READS {
+        for (i, id) in s.m.input_reads(read) {
+            let col = s.m.op_args(i).get(3).and_then(|&c| s.m.int_value(c));
+            if let (Some(e), Some(col)) = (s.inputs.get_mut(id).filter(|e| noted(e)), col) {
+                e.usage |= 1 << (col & 3);
+            }
+        }
+    }
+}
+
+fn interpolate(s: &mut Shader, weighted: &[usize]) {
+    note_usage(s);
+    let mut sums = s.m.ordinary_sums(weighted);
+    sums.retain(|_, sum| s.inputs[sum.input].comp == 9);
+    if sums.is_empty() {
+        return;
+    }
+    let mut without = s.m.clone();
+    let zero = without.f32(0);
+    without.replace_values(&sums.keys().map(|&i| (i, zero)).collect());
+    without.drop_unneeded();
+    let otherwise: Vec<usize> = INPUT_READS.into_iter().flat_map(|read| without.input_reads(read)).map(|x| x.1).collect();
+    let mut modes: Vec<BTreeSet<u8>> = vec![BTreeSet::new(); s.inputs.len()];
+    for (id, e) in s.inputs.iter().enumerate().filter(|(id, e)| e.usage != 0 && otherwise.contains(id)) {
+        modes[id].insert(e.interp);
+    }
+    for sum in sums.values() {
+        modes[sum.input].insert(s.inputs[sum.weights].interp);
+    }
+    let alike = |sum: &Ordinary| {
+        let row = |e: &SigElement| out_rows::packs(e.kind) && e.row == s.inputs[sum.input].row;
+        let of_row = s.inputs.iter().zip(&modes).filter(|(e, _)| row(e));
+        of_row.flat_map(|x| x.1).collect::<BTreeSet<_>>().len() == 1
+    };
+    sums.retain(|_, sum| alike(sum));
+    let mut with: HashMap<u32, V> = HashMap::new();
+    for b in s.m.blocks_in_order() {
+        for i in s.m.take_body(b) {
+            match sums.get(&i) {
+                Some(&Ordinary { input, col, weights }) => {
+                    s.inputs[input].interp = s.inputs[weights].interp;
+                    let v = load(s, b, input, col, false, None);
+                    with.insert(i, v);
+                }
+                None => s.m.put_back(b, i),
+            }
+        }
+    }
+    s.m.replace_values(&with);
+    s.m.drop_unneeded();
+    note_usage(s);
+    s.one_mode_per_row();
+}
+
+fn corners(s: &mut Shader, weighted: &[usize]) -> Result<(), Why> {
     let blocks = s.m.blocks_in_order();
     let mut corners: HashMap<(usize, i64), usize> = HashMap::new();
     let mut added: Vec<SigElement> = Vec::new();
     let mut with: HashMap<u32, V> = HashMap::new();
-    for &id in &weighted {
+    for &id in weighted {
         s.inputs[id].usage = 0;
     }
     for &b in &blocks {
@@ -350,7 +448,8 @@ fn weights(s: &mut Shader) -> Result<(), Why> {
     }
     s.m.replace_values(&with);
     let mut rows = free_rows(&s.inputs);
-    for (n, &id) in weighted.iter().enumerate() {
+    let used: Vec<usize> = weighted.iter().copied().filter(|&id| s.inputs[id].usage != 0).collect();
+    for (n, id) in used.into_iter().enumerate() {
         let e = &mut s.inputs[id];
         *e = SigElement {
             name: WEIGHTS.into(),
@@ -377,8 +476,6 @@ fn weights(s: &mut Shader) -> Result<(), Why> {
     }
     drop(rows);
     s.inputs.extend(added);
-    s.flags &= !flags::BARYCENTRICS;
-    s.m.drop_unneeded();
     Ok(())
 }
 

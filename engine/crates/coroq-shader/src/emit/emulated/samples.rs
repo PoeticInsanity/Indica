@@ -27,6 +27,19 @@ pub enum Pixels {
     Bits,
     Blended,
     Weights,
+    Unread,
+    Thrown,
+    Sums,
+}
+
+impl Pixels {
+    pub fn weighed(self) -> bool {
+        !matches!(self, Pixels::Bits | Pixels::Blended)
+    }
+
+    pub fn wants_corners(self) -> bool {
+        self == Pixels::Weights
+    }
 }
 
 pub const CONSTANTS: u32 = 4;
@@ -309,6 +322,26 @@ impl Make {
         s.op(self.at, name, Attr::ReadNone, ty, 137, &args)
     }
 
+    fn sum(&mut self, id: usize, col: u8, [i, j]: [V; 2], way: u8) -> V {
+        let [first, second, third] = [0, 1, 2].map(|vertex| self.of_vertex(id, col, vertex));
+        let (second, third) = (self.bin(Bin::Sub, second, first), self.bin(Bin::Sub, third, first));
+        let (word, float) = (self.s.t.i32, self.s.t.f32);
+        let mut sum = first;
+        for (apart, weight) in [(second, i), (third, j)] {
+            if way == 0 {
+                sum = self.s.op(self.at, "tertiary.f32", Attr::ReadNone, float, 46, &[weight, apart, sum]);
+            } else {
+                let more = self.bin(Bin::Mul, apart, weight);
+                sum = self.bin(Bin::Add, sum, more);
+            }
+            if way == 2 {
+                let bits = self.s.m.cast(self.at, Cast::Bitcast, sum, word);
+                sum = self.s.m.cast(self.at, Cast::Bitcast, bits, float);
+            }
+        }
+        self.bits(sum)
+    }
+
     fn done(mut self, stage: HwStage, constants: u32) -> HostShader {
         self.s.m.terminate(self.at, Term::Ret);
         HostShader {
@@ -518,19 +551,30 @@ pub fn pixel(kind: Pixels, with_primitives: bool) -> HostShader {
     if with_primitives {
         k.s.inputs.extend(of_primitives());
     }
-    let colours = match kind {
-        Pixels::Blended => 9,
-        Pixels::Bits | Pixels::Weights => 5,
-    };
+    let colours = if kind == Pixels::Blended { 9 } else { 5 };
     k.s.outputs = vec![element("SV_Target", 16, colours, 0, Some(0), 4)];
+    let [i, j] = if kind.weighed() {
+        let id = k.s.inputs.len();
+        k.s.inputs.push(element("SV_Barycentrics", 28, 9, 2, None, 3));
+        k.s.flags |= flags::BARYCENTRICS;
+        [k.input(id, 1), k.input(id, 2)]
+    } else {
+        [k.s.m.f32(0); 2]
+    };
+    let flat = |k: &mut Make| {
+        let (noise, group) = (k.input(FLAT, 0), k.input(FLAT, 1));
+        k.bin(Bin::Xor, noise, group)
+    };
     let mut target = match kind {
-        Pixels::Bits => {
+        Pixels::Bits | Pixels::Unread => {
+            if kind == Pixels::Unread {
+                k.bin(Bin::Add, i, j);
+            }
             let [red, green, blue] = [0, 1, 2].map(|col| {
                 let v = k.input(COLOUR, col);
                 k.bits(v)
             });
-            let (noise, group) = (k.input(FLAT, 0), k.input(FLAT, 1));
-            let flat = k.bin(Bin::Xor, noise, group);
+            let flat = flat(&mut k);
             [red, green, blue, flat]
         }
         Pixels::Blended => {
@@ -539,27 +583,37 @@ pub fn pixel(kind: Pixels, with_primitives: bool) -> HostShader {
             all[3] = k.bin(Bin::Mul, all[3], half);
             all
         }
-        Pixels::Weights => {
-            let id = k.s.inputs.len();
-            k.s.inputs.push(element("SV_Barycentrics", 28, 9, 2, None, 3));
-            k.s.flags |= flags::BARYCENTRICS;
+        Pixels::Thrown => {
+            let [red, green, blue, alpha] = [0, 1, 2, 3].map(|col| k.input(COLOUR, col));
+            let least = k.s.m.f32(0.4f32.to_bits());
+            let kept = k.cmp(pred::OGT, alpha, least);
+            let red = k.select(kept, red, i);
+            let red = k.bits(red);
+            let (green, old) = (k.bits(green), k.bits(j));
+            let green = k.select(kept, green, old);
+            let blue = k.either(kept, |k| k.bits(blue), |k| k.bits(i));
+            let (flat, yes, void) = (flat(&mut k), k.s.m.bool(true), k.s.t.void);
+            let thrown = k.bin(Bin::Xor, kept, yes);
+            k.s.op(k.at, "discard", Attr::NoUnwind, void, 82, &[thrown]);
+            [red, green, blue, flat]
+        }
+        Pixels::Sums => {
             k.s.inputs[COLOUR].interp = 1;
-            let (i, j) = (k.input(id, 1), k.input(id, 2));
-            let mut shade = k.of_vertex(COLOUR, 0, 0);
-            for (vertex, weight) in [(1, i), (2, j)] {
-                let (own, first) = (k.of_vertex(COLOUR, 0, vertex), k.of_vertex(COLOUR, 0, 0));
-                let apart = k.bin(Bin::Sub, own, first);
-                let more = k.bin(Bin::Mul, apart, weight);
-                shade = k.bin(Bin::Add, shade, more);
-            }
+            let [red, green, blue] = [0, 1, 2].map(|col| k.sum(COLOUR, col, [i, j], col));
+            let flat = flat(&mut k);
+            [red, green, blue, flat]
+        }
+        Pixels::Weights => {
+            k.s.inputs[COLOUR].interp = 1;
+            let shade = k.sum(COLOUR, 0, [i, j], 1);
             let mut flat = k.int(0);
             for vertex in 0..3 {
                 let own = k.of_vertex(FLAT, 0, vertex);
                 let own = k.bin(Bin::Add, own, flat);
                 flat = k.mix(own);
             }
-            let all = [i, j, shade].map(|v| k.bits(v));
-            [all[0], all[1], all[2], flat]
+            let [i, j] = [i, j].map(|v| k.bits(v));
+            [i, j, shade, flat]
         }
     };
     if with_primitives {

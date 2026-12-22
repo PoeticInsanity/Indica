@@ -7,7 +7,10 @@ use super::super::bitcode::Module;
 use super::super::bitcode::emulated::{LaneRead, Who, code};
 use super::super::bitcode::interp::{self, End, Event, Trace, Val};
 use super::super::{exact_check, translate as native};
-use super::{Form, Groups, VERTEX_SHIFT, groups, translate};
+use super::samples::{self, Pixels};
+use super::{CORNERS, Form, Groups, VERTEX_SHIFT, WEIGHTS, groups, translate};
+use crate::dxbc::{Container, FourCC};
+use crate::emit::container::SigElement;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Compared {
@@ -379,4 +382,209 @@ pub fn same(container: &[u8], seeds: u32, tried: u32) -> Result<Compared, String
     }
     out.alike = native.alike;
     Ok(out)
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ComparedPixels {
+    pub pixels: u32,
+    pub thrown: u32,
+    pub outputs: u32,
+    pub unfinished: u32,
+    pub corners: bool,
+}
+
+struct Pixel(u64);
+
+impl Pixel {
+    fn number(&self, e: &SigElement, col: u8, corner: u8) -> u64 {
+        let name = CORNERS.iter().find_map(|c| e.name.strip_prefix(c)).unwrap_or(&e.name);
+        let mut h = blake3::Hasher::new();
+        h.update(name.as_bytes());
+        h.update(&e.index.to_le_bytes());
+        h.update(&[e.kind, col, corner]);
+        h.update(&self.0.to_le_bytes());
+        u64::from_le_bytes(h.finalize().as_bytes()[..8].try_into().expect("eight bytes"))
+    }
+
+    fn weights(&self, mode: u8) -> [f32; 2] {
+        let h = self.0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (8 + 4 * u32::from(mode));
+        let i = h & 7;
+        [i as f32 / 8.0, ((h >> 3) % (9 - i)) as f32 / 8.0]
+    }
+
+    fn corner(&self, e: &SigElement, col: u8, corner: u8) -> u32 {
+        let h = self.number(e, col, corner);
+        match (e.kind, e.comp) {
+            (3, _) if col == 3 => 2.0f32.to_bits(),
+            (3, _) => ((h % 64) as f32 + 0.5).to_bits(),
+            (13, _) => if h & 1 != 0 { u32::MAX } else { 0 },
+            (_, 9) => ((h % 33) as f32 / 4.0 - 4.0).to_bits(),
+            (0, _) if h & 256 != 0 => (h >> 32) as u32,
+            _ => (h & 7) as u32,
+        }
+    }
+
+    fn read(&self, e: &SigElement, mode: u8, col: u8) -> u32 {
+        if e.kind == 28 || e.name == WEIGHTS {
+            let [i, j] = self.weights(mode);
+            let all = if e.kind == 28 { [1.0 - i - j, i, j] } else { [i, j, 0.0] };
+            return all[usize::from(col)].to_bits();
+        }
+        if e.kind == 0 && e.comp == 9 && mode > 1 {
+            let [first, second, third] = [0, 1, 2].map(|k| f32::from_bits(self.corner(e, col, k)));
+            let [i, j] = self.weights(mode);
+            return (first + i * (second - first) + j * (third - first)).to_bits();
+        }
+        self.corner(e, col, CORNERS.iter().position(|c| e.name.starts_with(c)).map_or(0, |k| k as u8 + 1))
+    }
+
+    fn sees(&self, m: &Module, inputs: &[(SigElement, u8)]) -> Module {
+        let mut m = m.clone();
+        let mut with = HashMap::new();
+        for wanted in [code::LOAD_INPUT, code::VERTEX_VALUE] {
+            for (i, args) in m.call_named(wanted) {
+                let int = |k: usize| args.get(k).and_then(|&v| m.int_value(v)).unwrap_or(0);
+                let Some((e, mode)) = inputs.get(int(1) as usize) else { continue };
+                let col = int(3) as u8;
+                let x = if wanted == code::VERTEX_VALUE { self.corner(e, col, int(4) as u8) } else { self.read(e, *mode, col) };
+                with.insert(i, x);
+            }
+        }
+        let with = with.into_iter().map(|(i, x)| (i, m.like(i, x))).collect();
+        m.replace_values(&with);
+        m
+    }
+}
+
+fn inputs_in_order(dxil: &[u8]) -> Option<Vec<(SigElement, u8)>> {
+    let mut left = super::elements(dxil, FourCC::ISG1).ok()?;
+    let c = Container::parse(dxil).ok()?;
+    let d = c.part(FourCC::PSV0)?.data;
+    let word = |at: usize| crate::dxbc::u32_at(d, at).ok().map(|x| x as usize);
+    let mut at = 4 + word(0)?;
+    at += 4 + if word(at)? > 0 { 4 + word(at)? * word(at + 4)? } else { 0 };
+    at += 4 + word(at)?;
+    at += 4 + 4 * word(at)?;
+    let each = d.get(at + 4..)?.chunks_exact(16).take(left.len());
+    let mut out = Vec::new();
+    for e in each {
+        let (row, col) = ((e[10] & 0x40 != 0).then_some(u32::from(e[9])), e[10] >> 4 & 3);
+        let which = left.iter().position(|x| x.row == row && (row.is_none() && x.kind == e[11] || row.is_some() && x.col == col))?;
+        out.push((left.remove(which), e[13]));
+    }
+    Some(out)
+}
+
+const THROWN_FOR_ONE_KEPT: u32 = 10;
+
+struct PixelProgram {
+    m: Module,
+    inputs: Vec<(SigElement, u8)>,
+    corners: bool,
+}
+
+impl PixelProgram {
+    fn of<E: std::fmt::Display>(f: impl FnOnce() -> Result<super::HostShader, E>) -> Result<Self, String> {
+        let mut dxil = Vec::new();
+        let mut m = made(|| f().inspect(|made| dxil.clone_from(&made.dxil)))?;
+        m.multiply_then_add();
+        m.read_low_halves_only();
+        m.note_what_others_see();
+        let inputs = inputs_in_order(&dxil).ok_or("the inputs are not found in their order")?;
+        Ok(PixelProgram { m, inputs, corners: super::wants_corners(&dxil) })
+    }
+
+    fn seen_by(&self, pixel: &Pixel, seed: u64) -> Trace {
+        interp::run_outputs(&pixel.sees(&self.m, &self.inputs), seed).0
+    }
+}
+
+fn beside_the_picture(t: &Trace) -> Vec<String> {
+    let of_the_picture = |e: &&Event| {
+        let what = |args: &[Val]| args.first().and_then(Val::bits);
+        matches!(e, Event::Call { name, args } if name.starts_with("dx.op.")
+            && matches!(what(args), Some(x) if x == code::STORE_OUTPUT as u64 || x == code::DISCARD as u64))
+    };
+    let mut all: Vec<String> = t.events.iter().filter(|e| !of_the_picture(e)).map(|e| format!("{e:?}")).collect();
+    all.sort();
+    all.dedup();
+    all
+}
+
+fn compared(own: &PixelProgram, form: &PixelProgram, kept: u32) -> Result<ComparedPixels, String> {
+    let mut out = ComparedPixels { corners: form.corners, ..Default::default() };
+    for seed in 0..u64::from(kept * THROWN_FOR_ONE_KEPT) {
+        if out.pixels - out.thrown == kept {
+            break;
+        }
+        let pixel = Pixel(seed);
+        let (a, b) = (own.seen_by(&pixel, seed), form.seen_by(&pixel, seed));
+        if ended(&a)? || ended(&b)? {
+            out.unfinished += 1;
+            continue;
+        }
+        let (wanted, found) = (beside_the_picture(&a), beside_the_picture(&b));
+        let of_one = |these: &[String], those: &[String]| these.iter().filter(|x| !those.contains(x)).cloned().collect::<Vec<_>>();
+        let (lost, more) = (of_one(&wanted, &found), of_one(&found, &wanted));
+        if !lost.is_empty() || !more.is_empty() {
+            return Err(format!("seed {seed}: done natively only: {lost:?}, by the form only: {more:?}"));
+        }
+        let thrown = |t: &Trace| calls(t, code::DISCARD as u64).any(|args| args[1] & 1 != 0);
+        if thrown(&a) != thrown(&b) {
+            return Err(format!("seed {seed}: only one of the two throws the pixel away"));
+        }
+        out.pixels += 1;
+        if thrown(&a) {
+            out.thrown += 1;
+        } else {
+            out.outputs += differ(&stored(&a), &stored(&b), || format!("seed {seed}"))?;
+        }
+    }
+    Ok(out)
+}
+
+fn weights_form(container: &[u8]) -> Result<PixelProgram, String> {
+    PixelProgram::of(|| translate(container, Form::Weights))
+}
+
+pub fn same_pixels(container: &[u8], kept: u32) -> Result<ComparedPixels, String> {
+    compared(&PixelProgram::of(|| native(container))?, &weights_form(container)?, kept)
+}
+
+pub fn same_sample(kind: Pixels, of_primitives: bool, kept: u32) -> Result<ComparedPixels, String> {
+    let (own, form) = sample(kind, of_primitives)?;
+    compared(&own, &form, kept)
+}
+
+fn sample(kind: Pixels, of_primitives: bool) -> Result<(PixelProgram, PixelProgram), String> {
+    let made = || Ok::<_, String>(samples::pixel(kind, of_primitives));
+    Ok((PixelProgram::of(made)?, PixelProgram::of(|| super::with_forms(Form::Weights, made))?))
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Faults {
+    pub planted: u32,
+    pub seen: u32,
+}
+
+fn planted(own: &PixelProgram, form: &PixelProgram, kept: u32) -> Faults {
+    let mut out = Faults::default();
+    for (read, _) in form.m.call_named(code::LOAD_INPUT) {
+        let mut m = form.m.clone();
+        if !m.read_another_column(read) {
+            continue;
+        }
+        out.planted += 1;
+        out.seen += u32::from(compared(own, &PixelProgram { m, inputs: form.inputs.clone(), corners: form.corners }, kept).is_err());
+    }
+    out
+}
+
+pub fn faults_seen(container: &[u8], kept: u32) -> Result<Faults, String> {
+    Ok(planted(&PixelProgram::of(|| native(container))?, &weights_form(container)?, kept))
+}
+
+pub fn faults_seen_in_sample(kind: Pixels, of_primitives: bool, kept: u32) -> Result<Faults, String> {
+    let (own, form) = sample(kind, of_primitives)?;
+    Ok(planted(&own, &form, kept))
 }

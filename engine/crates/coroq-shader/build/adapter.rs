@@ -165,6 +165,7 @@ const EMULATION: &[&str] = &[
     "emit/bitcode/emulated/exchanges.rs",
     "emit/bitcode/emulated/lanes.rs",
     "emit/bitcode/emulated/votes.rs",
+    "emit/bitcode/emulated/weights.rs",
 ];
 const EMULATION_TESTS: [&str; 3] =
     ["emit/emulated/probe.rs", "emit/emulated/samples.rs", "emit/bitcode/emulated/alone.rs"];

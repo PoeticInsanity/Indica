@@ -4,25 +4,31 @@
 use std::collections::HashMap;
 
 use super::opt::{Effect, effect};
-use super::{Module, Op, Term, V, for_each_operand, map_operands, successors};
+use super::{Bin, Module, Op, Term, V, for_each_operand, map_operands, successors};
 
 #[cfg(feature = "test-kernels")]
 mod alone;
 mod exchanges;
 mod lanes;
 mod votes;
+mod weights;
 
 pub(crate) use exchanges::{Exchanges, Rule};
 pub(crate) use lanes::{LaneRead, Lanes, Who};
+pub(crate) use weights::Ordinary;
 
 pub(crate) mod code {
     pub const LOAD_INPUT: i64 = 4;
+    pub const STORE_OUTPUT: i64 = 5;
+    pub const MULTIPLY_ADD: i64 = 46;
     pub const COUNT_BITS: i64 = 31;
     pub const THREAD_ID: i64 = 93;
     pub const GROUP_ID: i64 = 94;
     pub const THREAD_IN_GROUP: i64 = 95;
     pub const FLAT_THREAD: i64 = 96;
     pub const BARRIER: i64 = 80;
+    pub const DISCARD: i64 = 82;
+    pub const HALF_TO_FLOAT: i64 = 131;
     pub const LANE_COUNT: i64 = 112;
     pub const BALLOT: i64 = 116;
     pub const READ_LANE_AT: i64 = 117;
@@ -59,6 +65,13 @@ impl Graph {
             }
             b = self.idom[b];
         }
+    }
+
+    fn follows(&self, b: usize, mut from: usize) -> bool {
+        while from + 1 < self.ipdom.len() && from != b {
+            from = self.ipdom[from];
+        }
+        from == b
     }
 }
 
@@ -195,6 +208,17 @@ impl Module {
     pub(crate) fn twins(&self, copies: &[(usize, usize)], block: usize) -> Vec<(u32, u32)> {
         let phis = |b: usize| self.blocks[b].phis.iter().copied();
         copies.iter().find(|c| c.0 == block).map(|&(_, again)| phis(block).zip(phis(again)).collect()).unwrap_or_default()
+    }
+
+    pub(crate) fn forget_the_dropped(&mut self) {
+        let mut placed = vec![false; self.insts.len()];
+        for blk in &self.blocks {
+            blk.phis.iter().chain(&blk.body).for_each(|&i| placed[i as usize] = true);
+        }
+        let (word, zero) = (self.int(32), self.i32(0));
+        for (inst, _) in self.insts.iter_mut().zip(placed).filter(|x| !x.1) {
+            (inst.ty, inst.op) = (word, Op::Bin(Bin::Or, zero, zero));
+        }
     }
 
     pub(crate) fn drop_unneeded(&mut self) {
