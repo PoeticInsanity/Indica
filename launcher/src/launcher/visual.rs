@@ -156,8 +156,11 @@ static TABLES: LazyLock<HashMap<&'static str, HashMap<&'static str, &'static str
         })
         .collect()
     });
+fn text(language: &str, key: &str) -> Option<&'static str> {
+    [language, "en"].iter().find_map(|code| TABLES.get(*code)?.get(key).copied())
+}
 pub(crate) fn t(key: &str) -> &'static str {
-    TABLES[language()][key]
+    text(language(), key).unwrap_or_default()
 }
 #[allow(dead_code)]
 pub(crate) fn tf(key: &str, args: &[&dyn std::fmt::Display]) -> String {
@@ -187,5 +190,63 @@ pub(crate) fn enable_dpi() {
         use windows::Win32::UI::HiDpi::*;
         let _ =
             unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WINDOWS: [(&str, &str); 8] = [
+        ("preload.rs", include_str!("../preload.rs")),
+        ("preload_process.rs", include_str!("../preload_process.rs")),
+        ("native.rs", include_str!("../native.rs")),
+        ("package.rs", include_str!("../package.rs")),
+        ("coroq-launcher.rs", include_str!("../bin/coroq-launcher.rs")),
+        ("monitor/mod.rs", include_str!("../monitor/mod.rs")),
+        ("monitor/feed.rs", include_str!("../monitor/feed.rs")),
+        ("monitor/scene.rs", include_str!("../monitor/scene.rs")),
+    ];
+
+    fn asked(source: &'static str) -> Vec<&'static str> {
+        let mut found = Vec::new();
+        for call in ["t(", "tf(", "say("] {
+            for (at, _) in source.match_indices(call) {
+                if source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                if let Some(key) = source[at + call.len()..].trim_start().strip_prefix('"') {
+                    found.extend(key.split_once('"').map(|(key, _)| key));
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_text_a_native_window_asks_for_is_in_the_nine_languages() {
+        let mut seen = 0;
+        for (file, source) in WINDOWS {
+            for key in asked(source) {
+                seen += 1;
+                for code in CODES {
+                    assert!(TABLES[code].get(key).is_some_and(|v| !v.trim().is_empty()), "{file} asks for {key}, not in {code}.json");
+                }
+            }
+        }
+        let stages = include_str!("../monitor/feed.rs").split_once("const STAGES").unwrap().1.split_once("];").unwrap().0;
+        for title in stages.split('"').skip(3).step_by(4) {
+            seen += 1;
+            assert!(CODES.iter().all(|code| TABLES[code].contains_key(title)), "a stage is named {title}");
+        }
+        assert!(seen > 60, "{seen} texts found in the sources");
+    }
+
+    #[test]
+    fn a_text_nobody_wrote_leaves_a_blank() {
+        assert_eq!(t("noSuchText"), "");
+        assert_eq!(tf("noSuchText", &[&1]), "");
+        assert_eq!(text("no-such-language", "warmTitle"), text("en", "warmTitle"));
+        assert!(text("en", "warmTitle").is_some());
     }
 }

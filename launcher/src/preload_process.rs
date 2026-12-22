@@ -30,6 +30,15 @@ pub(crate) fn before_play(configure: &impl Fn() -> Result<Command>, extra: &[&st
     if skipped(|key| std::env::var_os(key)) {
         return Ok(());
     }
+    kept_apart(|| prepare(configure, extra))
+}
+
+fn kept_apart(work: impl FnOnce() -> Result<()>) -> Result<()> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("the preparation window failed")))
+}
+
+fn prepare(configure: &impl Fn() -> Result<Command>, extra: &[&str]) -> Result<()> {
     let mut check = configure()?;
     check.args(["precompile", "--check"]).args(extra);
     let mut check = worker(check)?;
@@ -159,4 +168,16 @@ fn follow(
     shown?;
     anyhow::ensure!(status.success(), "{}", tf("cliPreloadExit", &[&status]));
     Ok(rx.try_iter().last().unwrap_or(value))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_of_the_window_does_not_stop_the_launch() {
+        assert!(kept_apart(|| Ok(())).is_ok());
+        assert_eq!(kept_apart(|| anyhow::bail!("no window")).unwrap_err().to_string(), "no window");
+        assert!(kept_apart(|| panic!("a text is missing")).is_err());
+    }
 }
