@@ -20,6 +20,7 @@ const BREAK_AT: usize = 18;
 const LEAVE_RVA: usize = 0x81_1067;
 const LEAVE_CODE: [u8; 8] = [0x48, 0x83, 0xc4, 0x30, 0x5b, 0x5f, 0x5e, 0xc3];
 const FRAME_BYTES: usize = 0x50;
+#[cfg(test)]
 const RETURN_AT: usize = 0x48;
 const UNLOAD_CALLS: [(usize, [u8; 5]); 3] = [
     (0x1eb_8304, [0xe8, 0xa7, 0x88, 0x95, 0xfe]),
