@@ -849,7 +849,7 @@
   "bench.incomplete": "Incomplete run",
   "bench.saved": "Saved in Performance",
   "menu.mouse": "Mouse",
-  "menu.mouse.help": "Turns the camera and points in the game’s menus. Turned on during play, it does both from the next launch.",
+  "menu.mouse.help": "Turns the camera and points in the game’s menus. Turned on during play, its buttons and wheel work at once, and the rest from the next launch.",
   "menu.mouse.sensitivity": "Mouse sensitivity",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Invert mouse vertical",

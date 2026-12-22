@@ -849,7 +849,7 @@
   "bench.incomplete": "Unvollständige Messung",
   "bench.saved": "Unter Leistung gespeichert",
   "menu.mouse": "Maus",
-  "menu.mouse.help": "Dreht die Kamera und zeigt in den Menüs des Spiels. Im laufenden Spiel eingeschaltet, tut sie das ab dem nächsten Start.",
+  "menu.mouse.help": "Dreht die Kamera und zeigt in den Menüs des Spiels. Im laufenden Spiel eingeschaltet: Tasten und Rad sofort, der Rest ab dem nächsten Start.",
   "menu.mouse.sensitivity": "Mausempfindlichkeit",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Vertikale Mausachse umkehren",

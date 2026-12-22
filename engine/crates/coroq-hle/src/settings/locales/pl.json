@@ -849,7 +849,7 @@
   "bench.incomplete": "Niepełna próba",
   "bench.saved": "Zapisano w zakładce Wydajność",
   "menu.mouse": "Mysz",
-  "menu.mouse.help": "Obraca kamerę i wskazuje w menu gry. Włączona w trakcie gry, zacznie to robić od następnego uruchomienia.",
+  "menu.mouse.help": "Obraca kamerę i wskazuje w menu gry. Włączona w trakcie gry: przyciski i kółko działają od razu, reszta od następnego uruchomienia.",
   "menu.mouse.sensitivity": "Czułość myszy",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Odwróć oś pionową myszy",

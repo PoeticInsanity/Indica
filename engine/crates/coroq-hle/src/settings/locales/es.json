@@ -849,7 +849,7 @@
   "bench.incomplete": "Medición incompleta",
   "bench.saved": "Guardado en Rendimiento",
   "menu.mouse": "Ratón",
-  "menu.mouse.help": "Gira la cámara y apunta en los menús del juego. Si lo activas durante la partida, lo hará desde el próximo inicio.",
+  "menu.mouse.help": "Gira la cámara y apunta en los menús del juego. Si se activa durante la partida, los botones y la rueda funcionan al momento; lo demás, desde el próximo inicio.",
   "menu.mouse.sensitivity": "Sensibilidad del ratón",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Invertir el eje vertical del ratón",

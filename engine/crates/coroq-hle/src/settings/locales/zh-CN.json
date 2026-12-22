@@ -849,7 +849,7 @@
   "bench.incomplete": "未完成的测试",
   "bench.saved": "已保存到“性能”",
   "menu.mouse": "鼠标",
-  "menu.mouse.help": "转动镜头，并在游戏菜单中作为指针。若在游戏中开启，这两项从下次启动起生效。",
+  "menu.mouse.help": "转动镜头，并在游戏菜单中作为指针。若在游戏中开启，按键和滚轮立即生效，其余从下次启动起生效。",
   "menu.mouse.sensitivity": "鼠标灵敏度",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "反转鼠标纵轴",

@@ -849,7 +849,7 @@
   "bench.incomplete": "Medição incompleta",
   "bench.saved": "Salvo em Desempenho",
   "menu.mouse": "Mouse",
-  "menu.mouse.help": "Gira a câmera e aponta nos menus do jogo. Se ativado durante a partida, fará isso na próxima inicialização.",
+  "menu.mouse.help": "Gira a câmera e aponta nos menus do jogo. Se ativado durante a partida, os botões e a roda funcionam na hora; o resto, na próxima inicialização.",
   "menu.mouse.sensitivity": "Sensibilidade do mouse",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Inverter o eixo vertical do mouse",

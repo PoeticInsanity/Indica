@@ -48,7 +48,7 @@ Les lignes de **Sprint** à **Visée** sont listées pour À pied, celles de **L
 
 | Réglage | Ce qu'il fait | Choix | Par défaut | S'applique |
 | --- | --- | --- | --- | --- |
-| **Souris** | Tourne la caméra et pointe dans les menus du jeu. Activée en cours de partie, elle le fait au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
+| **Souris** | Tourne la caméra et pointe dans les menus du jeu. Activée en cours de partie : boutons et molette tout de suite, le reste au prochain lancement. | Désactivé, Activé | Activé | tout de suite |
 | **Sensibilité en lunette** | En visée, dans une lunette ou des jumelles. La rotation suit le zoom. | Comme la souris, 0,25× à 6× | Comme la souris | tout de suite |
 | **Force de la visée stable** | La part de la sensibilité en lunette gardée tant que **Visée stable** est tenue. | 10 % à 100 % | 30 % | tout de suite |
 | **Sensibilité en véhicule** | 1× : comme à pied. | 0,25× à 3× | 1× | tout de suite |

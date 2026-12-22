@@ -849,7 +849,7 @@
   "bench.incomplete": "Misura incompleta",
   "bench.saved": "Salvato in Prestazioni",
   "menu.mouse": "Mouse",
-  "menu.mouse.help": "Muove la visuale e punta nei menu del gioco. Se lo attivi durante la partita, lo farà dal prossimo avvio.",
+  "menu.mouse.help": "Muove la visuale e punta nei menu del gioco. Se attivato durante la partita, pulsanti e rotella funzionano subito; il resto dal prossimo avvio.",
   "menu.mouse.sensitivity": "Sensibilità del mouse",
   "menu.mouse.sensitivity.help": "",
   "menu.mouse.invert": "Inverti l’asse verticale del mouse",

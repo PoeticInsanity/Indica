@@ -48,7 +48,7 @@ The rows from **Sprint** to **Aim** are listed for On foot, those from **Yaw lef
 
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
-| **Mouse** | Turns the camera and points in the game's menus. Turned on during play, it does both from the next launch. | Off, On | On | at once |
+| **Mouse** | Turns the camera and points in the game's menus. Turned on during play, its buttons and wheel work at once, and the rest from the next launch. | Off, On | On | at once |
 | **Scope sensitivity** | While aiming, in a scope or in binoculars. The turn follows the zoom. | Same as mouse, 0.25× to 6× | Same as mouse | at once |
 | **Steady aim strength** | The share of the scope sensitivity kept while **Steady aim** is held. | 10% to 100% | 30% | at once |
 | **Vehicle sensitivity** | 1×: the same as on foot. | 0.25× to 3× | 1× | at once |
