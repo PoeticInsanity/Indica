@@ -195,6 +195,7 @@ internal sealed partial class Shell {
     }
     FrameworkElement UnderCaption(ScrollViewer scroll,double picture) {
         var page = new Grid();
+        scroll.Padding = new Thickness(0,TopBarHeight + 4,4,4);
         page.Children.Add(scroll);
         var c = pal["Page"];
         var fade = new LinearGradientBrush { StartPoint = new Point(0.5,0), EndPoint = new Point(0.5,1) };
@@ -254,12 +255,12 @@ internal sealed partial class Shell {
         if (title != null || end != null) {
             var head = new DockPanel { Margin = new Thickness(0,0,0,12), MinHeight = 22 };
             if (end != null) { DockPanel.SetDock(end,Dock.Right); head.Children.Add(end); }
-            head.Children.Add(Headline(title ?? "",16,22,P("Ink")));
+            head.Children.Add(Headline(title ?? "",16,22,P("Ink"),true));
             stack.Children.Add(head);
         }
         stack.Children.Add(body);
-        var face = new Border { CornerRadius = Theme.Round("pane"), Background = P(work ? "Work" : "Pane"), BorderBrush = P(work ? "WorkEdge" : "PaneEdge"),
-            BorderThickness = new Thickness(1), Padding = new Thickness(19,17,19,19), Child = stack, Margin = new Thickness(0,0,0,parent is PaneRow ? 0 : 16) };
+        var face = new Plate { Role = "pane", Fill = P(work ? "Work" : "Pane"), Stroke = P(work ? "WorkEdge" : "PaneEdge"),
+            Padding = new Thickness(20,18,20,20), Child = stack, Margin = new Thickness(0,0,0,parent is PaneRow ? 0 : 16) };
         if (title != null) AutomationProperties.SetName(face,title);
         parent.Children.Add(face);
         return body;
@@ -267,7 +268,7 @@ internal sealed partial class Shell {
     Button PaneLink(string label,Action act,string icon = "chevron-right") {
         var link = icon == null ? Btn(label,act,"LinkStyle") : BtnAfter(label,act,"LinkStyle",Icons.Of(icon));
         var row = link.Content as StackPanel;
-        if (row != null) ((FrameworkElement)row.Children[1]).Margin = new Thickness(6,0,0,0);
+        if (row != null && row.Children.Count > 1) ((FrameworkElement)row.Children[1]).Margin = new Thickness(6,0,0,0);
         link.Margin = new Thickness(0,-3,-8,-3);
         return link;
     }

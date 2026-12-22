@@ -52,21 +52,15 @@ internal sealed class Layers : Grid {
 }
 
 internal sealed partial class Shell {
-    Border SheetFace(string role) {
-        bool solid = Materials.Opaque;
-        var c = pal["Sheet"];
-        return new Border { CornerRadius = Theme.Round(role), Background = Palette.Solid(solid ? Color.FromRgb(c.R,c.G,c.B) : c), BorderBrush = P(Materials.Contrast ? "Ink" : "PickEdge"),
-            BorderThickness = new Thickness(1), SnapsToDevicePixels = true };
-    }
     Effect SheetShadow(double blur) {
         if (Materials.Contrast) return null;
         return new DropShadowEffect { Color = dark ? Colors.Black : pal["Shadow"], BlurRadius = blur, ShadowDepth = blur / 3, Direction = 270, Opacity = dark ? 0.6 : 0.26, RenderingBias = RenderingBias.Performance };
     }
     Grid Floating(string role,FrameworkElement content,double blur) {
         var box = new Grid();
-        var lift = SheetFace(role); lift.Effect = SheetShadow(blur); lift.IsHitTestVisible = false;
-        var face = SheetFace(role); face.Background = Brushes.Transparent; face.Child = content;
-        box.Children.Add(lift); box.Children.Add(face);
+        box.Children.Add(new Plate { Role = role, Fill = P("Sheet"), Effect = SheetShadow(blur), IsHitTestVisible = false });
+        box.Children.Add(new Border { CornerRadius = Theme.Round(role), Background = Brushes.Transparent, BorderBrush = P(Materials.Contrast ? "Ink" : "PickEdge"), BorderThickness = new Thickness(1),
+            SnapsToDevicePixels = true, Child = content });
         return box;
     }
 
@@ -234,11 +228,16 @@ internal sealed partial class Shell {
         try { at = anchor.TransformToVisual(host).TransformBounds(new Rect(anchor.RenderSize)); } catch (InvalidOperationException) { at = new Rect(w / 2,h / 3,0,0); }
         box.Measure(new Size(w - 16,Double.PositiveInfinity));
         var size = box.DesiredSize;
-        double below = h - at.Bottom - 14, above = at.Top - 14;
-        bool under = size.Height <= below || below >= above;
-        box.MaxHeight = Math.Max(120,Math.Min(h - 16,under ? below : above));
-        double high = Math.Min(size.Height,box.MaxHeight), left = right ? at.Right - size.Width : at.Left;
-        box.Margin = new Thickness(Math.Max(8,Math.Min(w - size.Width - 8,left)),Math.Max(8,under ? at.Bottom + 6 : at.Top - 6 - high),0,0);
+        const double near = 6, edge = 8;
+        double head = TopBarHeight + 4, foot = h - edge, below = foot - at.Bottom - near, above = at.Top - near - head;
+        double left = right ? at.Right - size.Width : at.Left, aside = right ? at.Left - near - size.Width : at.Right + near;
+        bool under = size.Height <= below, over = !under && size.Height <= above;
+        bool beside = !under && !over && aside >= edge && aside + size.Width <= w - edge;
+        if (!beside && !over) under = under || below >= above;
+        box.MaxHeight = Math.Max(120,beside ? foot - head : under ? below : above);
+        double high = Math.Min(size.Height,box.MaxHeight);
+        double top = beside ? Math.Max(head,Math.Min(at.Top,foot - high)) : under ? at.Bottom + near : at.Top - near - high;
+        box.Margin = new Thickness(Math.Max(edge,Math.Min(w - size.Width - edge,beside ? aside : left)),Math.Max(edge,top),0,0);
     }
     Popover OpenMenu(FrameworkElement anchor,bool right,params MenuEntry[] entries) {
         var list = new StackPanel { MinWidth = 228, MaxWidth = 372 };

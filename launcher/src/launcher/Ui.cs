@@ -50,6 +50,7 @@ internal sealed class Palette {
         foreach (var key in colors.Keys) target[key] = Brush(key);
         target["AccentFill"] = AccentFill;
         target["AccentGlow"] = colors["Accent"];
+        target["GlowOpacity"] = Materials.Contrast ? 0.0 : 0.55;
         target["Shine"] = Gradient("shine");
         target["AccentRing"] = Solid(Glass("amber.edge"));
         target["PillSheen"] = Gradient("shine");
