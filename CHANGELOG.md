@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **In-game menu:** A line under Sound › Output device says which output plays when it is not the chosen one, or that
   the game has no sound. The help beside it says why.
 - **Engine and performance:** The log says when the game waited more than 100 ms for a free frame batch: how long, and
-  how many batches were out, one line every ten seconds at most (`COROQ_FRAME_BATCH_WAIT=0`: no wait, as before).
+  how many batches were out, one line every ten seconds at most. The wait itself, 5 seconds at most, was already in
+  1.3.0 (`COROQ_FRAME_BATCH_WAIT=0`: no wait, and no line).
 - **Engine and performance:** The log says once when a save folder holds the index of another save, which the game does
   not see.
 - **Picture:** Texture sharpness, under the anisotropic filtering in F10 and in the launcher. Sharp, the default, gives
@@ -33,9 +34,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Changed
 
-- **Game (audio):** An output that refuses the game's sound is asked again by itself after 5, 15 and 60 seconds, then
-  every minute, and as soon as Windows tells of a change. The game goes back to it once it accepts, and the sound that
-  plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes).
 - **Launcher:** An update downloads only the files that changed. Beside its whole archive, a release may offer a small one
   for each of the last versions; from 1.2.9 to 1.3.0, it would have been 26 MB instead of 445. The launcher takes it when
   `SHA256SUMS.txt` names it for the installed version and every file it leaves out is intact on this PC, and the whole
@@ -44,7 +42,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   from it is the one that follows this version.
 - **Launcher:** In French, one word for one thing: a setting is a "paramètre", as in Windows and in the game, and a
   time spent in a game a "partie", in the launcher, F10, Setup, the command line and the guides. "Réglage" and
-  "session" stood beside them, sometimes on the same page.
+  "session" stood beside them, sometimes on the same page. The other languages got the same for a few words, such as
+  Delete, Replace or Try again.
 - **Launcher:** Units, percentages, dates and keys are written in each language's own way (мс and ГГц in Russian, Strg
   in German), and a line no longer ends between a figure and its unit.
 - **Launcher:** Shorter pages: a state, a size or a name is said once in each place.
@@ -79,8 +78,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   in case they come back go first, and the game's share of the video memory is lowered only if that was not enough
   after 3 seconds, or at once under 512 MB. Both were done together, which paused DLSS 5 (`COROQ_MARGIN_KEPT_FIRST=0`).
 - **Engine and performance:** The pass that makes the buffers of the title's heap ready, once a frame, no longer looks each
-  of its 6,000 copies up in a table of those already asked for, which never held one: 0.65 ms less per frame downtown on
-  the thread that does it, a Ryzen 9 9950X3D.
+  of its 6,000 copies up in a table of those already asked for, which never held one.
+- **Game (audio):** An output that refuses the game's sound is asked again by itself after 5, 15 and 60 seconds, then
+  every minute, and as soon as Windows tells of a change. The game goes back to it once it accepts, and the sound that
+  plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes, unless no output takes the sound).
 
 ### Removed
 
@@ -89,8 +90,6 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 ### Fixed
 
-- **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops
-  what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
 - **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
   (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
 - **Launcher:** In a small window or at a large display scale, the list of the game's settings keeps more room, lists
@@ -119,11 +118,13 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   (`COROQ_REGISTRY_RELEASE=0`, which also turns off the correction below and the one of 1.3.0 for unloads).
 - **Engine and performance:** Content loaded again after an unload that had met an object still in use lacked the files
   which that unload had removed. What stayed open is unloaded again, at once and before the next load, and the title
-  then opens the content with all its files (`COROQ_CONTENT_RELOAD=0`).
-- **Engine and performance:** A crash that had damaged the stack of its thread left no report: the backtrace faulted in
-  its turn, until Windows ended the game. The report is written as the fault happens. Its backtrace stops where the
-  stack can no longer be trusted and says why, the return addresses still found there follow as a guess, and a jump to
-  data is called one. The stop watcher adds the code Windows gave to that report, where it wrote a second one.
+  then opens the content with all its files. If an object is still in use even then, those files stay missing, and the
+  log says so (`COROQ_CONTENT_RELOAD=0`).
+- **Engine and performance:** A crash that had damaged the stack of its thread left only the few lines of the stop
+  watcher, with the code Windows gave: the backtrace faulted in its turn, until Windows ended the game. The full report
+  is now written as the fault happens. Its backtrace stops where the stack can no longer be trusted and says why, the
+  return addresses still found there follow as a guess, and a jump to data is called one. The stop watcher adds its code
+  to that report, where it wrote a second one.
 - **Engine and performance:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by
   default), the glass of buildings could flicker at night. The part that lights the reflections now always waits for the
   part that sets the views they share, as in the game's own order.
@@ -152,8 +153,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   a full card. The last one known stands in for it, or the size of the card.
 - **Game (controls):** The camera stayed without the mouse until the game restarted after an overlay that opened and closed
   in less than a second, or after one that took the mouse several times in a row. The mouse is now looked after for the
-  whole session: it is taken back as soon as nobody holds it, and asked for less and less often from a program that keeps
-  it (`COROQ_MOUSE_RAW_RECLAIM=0` turns this off).
+  whole session: it is taken back within a second once nobody holds it, five at most, and asked for less and less often
+  from a program that keeps it (`COROQ_MOUSE_RAW_RECLAIM=0` turns this off).
 - **Game (controls):** The movement of the mouse was lost when a picture took more than 100 ms: after a hitch, the view
   had not turned by what the hand had done. It now turns at the next picture, for hitches of up to 250 ms, and what the
   mouse does in a weapon wheel no longer waits for the camera.
@@ -166,8 +167,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Diagnostics:** `COROQ_PASS_WATCH` counted only the dispatches whose size the title gives directly, and said that most
   of the reflections' programs never ran. It now counts those whose size the card writes too.
 - **Diagnostics:** `COROQ_CARD_EMULATE_MB` bounded the memory a run may take, but the choices made from the size of the
-  card (upload memory on the card, whole geometry buffers, the masks of the upscaler) still followed the real one, so the
-  simulated card held up to 1.2 GB more than a true one. They now follow the simulated size.
+  card (upload memory on the card, whole geometry buffers, the masks of the upscaler) still followed the real one, so
+  the simulated card held more than a true one. They now follow the simulated size.
 - **Diagnostics:** The log gave millions of megabytes waiting for a command list the game left open: a buffer held in many
   places was counted whole each time. It is now counted once, when nothing else holds it.
 - **Diagnostics:** The blocks of the PC's memory made for the geometry that finds no room on the card held the game while
@@ -208,6 +209,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Benchmark:** A run ended before its first flight when the game gave no camera at the first request, as happened once on
   the first start of a new engine. The benchmark now asks again for 10 seconds. `virage.dll` is built from its source with
   this second correction, in the same `launcher/scripts/virage-0.7.2.patch`.
+- **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops
+  what it is asked while it opens its sound. The last choice is asked for again until the game takes it, for 10 seconds
+  at most.
 
 ## [1.3.0] - 2026-12-22
 
