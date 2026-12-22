@@ -1151,13 +1151,16 @@ fn copy_owned(list: &crate::host::HostList, dst: u64, src: u64, len: u64) -> boo
             crate::memory::regions::refused(crate::memory::regions::Refused::Copy, dst as usize, n);
             return true;
         };
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
         list.list.copy_buffer(&through, 0, &from.buffer, at, len);
         list.list.transition_buffer(&through, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
         crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBetween);
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
         list.list.copy_buffer(&to.buffer, into, &through, 0, len);
         list.keep(&through);
     } else {
         use windows::Win32::Graphics::Direct3D12::{D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_DEST};
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_BUFFER_COPIES);
         list.list.copy_buffer(&to.buffer, into, &from.buffer, at, len);
         list.list.transition_buffer(&to.buffer, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COMMON);
     }
@@ -1218,6 +1221,7 @@ extern "system" fn copy_resource(this: This, dst: This, src: This) {
         list.note_op(|| format!("copy resource {src:?} to {dst:?}"));
         list.list.guard_sensitive([windows::core::Interface::as_raw(to)]);
         let (to, from) = (to.clone(), from.clone());
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
         list.list.call(move |l| unsafe { l.CopyResource(&to, &from) });
     } else if let (Some((to, a)), Some((from, b))) = (
         crate::textures::resource::buffer_bytes(dst),
@@ -1397,6 +1401,7 @@ extern "system" fn copy_texture_region(
         assert!(std::mem::offset_of!(CopyLocation, footprint) == std::mem::offset_of!(D3D12_TEXTURE_COPY_LOCATION, Anonymous));
         assert!(size_of::<[u32; 6]>() == size_of::<D3D12_BOX>());
     };
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
     unsafe { list.list.copy_texture((&raw const to_location).cast(), [x, y, z], (&raw const from).cast(), host_box) };
 }
 
@@ -1563,6 +1568,7 @@ fn read_back(
         to.footprint = placed;
         let host_box = (!source_box.is_null()).then(|| source_box.cast::<D3D12_BOX>());
         crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyBefore);
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
         unsafe { list.list.copy_texture((&raw const to).cast(), [x, y, z], (&raw const from).cast(), host_box) };
         crate::submission::barriers::wait(list, crate::submission::barriers::Wait::CopyAfter);
         crate::host::read_back_ring::into_owned();
@@ -1588,6 +1594,7 @@ fn read_back(
             src.resource, src.footprint.offset as u32, dst.resource, dst.footprint.offset
         )
     });
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
     unsafe { list.list.copy_texture((&raw const to).cast(), [x, y, z], (&raw const from).cast(), host_box) };
     list.defer_read_back(crate::host::read_back_ring::Rows::new(buffer, slot, data, rows));
     Ok(())
@@ -1660,6 +1667,7 @@ pub(crate) fn copy_into_block(
     }
     #[cfg(feature = "diagnostics")]
     list.note_op(|| format!("copy of {resource:?} sub {subresource} into a readback item's block"));
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_TEXTURE_COPIES);
     unsafe {
         let to = D3D12_TEXTURE_COPY_LOCATION {
             pResource: std::mem::transmute_copy(buffer),
@@ -1878,6 +1886,7 @@ extern "system" fn resolve(
             }
         };
         list.list.guard_sensitive([to.as_raw()]);
+        crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_RESOLVES);
         let _native = list.list.native_section();
         uses(list, dst, RESOLVE_DEST);
         uses(list, src, RESOLVE_SOURCE);
@@ -1951,6 +1960,7 @@ extern "system" fn clear_rtv(
     const RENDER_TARGET: u32 = 0x4;
     list.list.guard_sensitive([windows::core::Interface::as_raw(texture)]);
     uses(list, record.resource, RENDER_TARGET);
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_CLEARS);
     let (texture, desc, color) = (texture.clone(), record.desc(), *color);
     let rects: Option<Vec<windows::Win32::Foundation::RECT>> = rects.map(<[_]>::to_vec);
     list.list.call(move |l| {
@@ -2006,6 +2016,7 @@ extern "system" fn clear_dsv(
         crate::textures::resource::DEPTH_UNORDERED[2].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
     list.list.guard_sensitive([windows::core::Interface::as_raw(texture)]);
+    crate::diag::card_time::title_work(list, crate::diag::card_time::TITLE_CLEARS);
     let (texture, desc) = (texture.clone(), record.depth_desc());
     let rects: Option<Vec<windows::Win32::Foundation::RECT>> = rects.map(<[_]>::to_vec);
     list.list.call(move |l| {

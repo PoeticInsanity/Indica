@@ -610,6 +610,7 @@ impl Meter {
             super::pgo_reset::after_report(draws, dropped, crate::pipeline::making());
             crate::diag::card_time::log_kind_sums();
             crate::diag::card_time::profile_report();
+            crate::diag::card_time::log_frequencies();
             crate::diag::translated_loops::caps();
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();

@@ -959,6 +959,10 @@ pub(crate) fn wait(list: &HostList, wait: Wait) {
     }
     #[cfg(feature = "diagnostics")]
     crate::passes::by(wait.counter_slot());
+    crate::diag::card_time::barriers(list, || match wait {
+        Wait::ClampAfter => crate::diag::card_time::CLAMP_WAITS,
+        _ => crate::diag::card_time::COPY_WAITS,
+    });
     list.list7.global_barrier(wait.as_barrier());
 }
 
@@ -1064,6 +1068,13 @@ pub(crate) fn title_groups(list: &HostList, count: u32, groups: *const u8) -> bo
             }
             #[cfg(feature = "diagnostics")]
             crate::passes::by(stats::SITE_TITLE);
+            crate::diag::card_time::barriers(list, || {
+                if read.textures.iter().any(|t| t.layout[0] != t.layout[1]) {
+                    crate::diag::card_time::TITLE_TRANSITIONS
+                } else {
+                    crate::diag::card_time::TITLE_BARRIERS
+                }
+            });
             discard::record(list, read);
             #[cfg(feature = "diagnostics")]
             count_call_at(list, stats::SITE_TITLE);
@@ -1102,6 +1113,7 @@ pub(crate) fn sync_wait(list: &HostList) {
     coalesce::tally::add(coalesce::tally::TITLE_CALLS, 1);
     #[cfg(feature = "diagnostics")]
     crate::passes::by(stats::SITE_SYNC);
+    crate::diag::card_time::barriers(list, || crate::diag::card_time::TITLE_WAITS);
     list.list7.global_barrier(ORDER_ALL);
     if stages::on() {
         list.list.notes().stages.drained(&[ORDER_ALL]);

@@ -333,11 +333,31 @@ impl Host {
     }
 
     pub(crate) fn queue_clock(&self, queue: usize) -> Option<(u64, u64)> {
-        let (mut card, mut ours) = (0, 0);
+        self.queue_calibration(queue).map(|c| (c.card, c.hz))
+    }
+
+    pub(crate) fn queue_calibration(&self, queue: usize) -> Option<Calibration> {
+        let (mut card, mut processor) = (0, 0);
         unsafe {
-            self.queues[queue].GetClockCalibration(&mut card, &mut ours).ok()?;
-            Some((card, self.queues[queue].GetTimestampFrequency().ok()?))
+            self.queues[queue].GetClockCalibration(&mut card, &mut processor).ok()?;
+            Some(Calibration { card, processor, hz: self.queues[queue].GetTimestampFrequency().ok()? })
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Calibration {
+    pub(crate) card: u64,
+    pub(crate) processor: u64,
+    pub(crate) hz: u64,
+}
+
+impl Calibration {
+    pub(crate) fn onto(&self, other: &Calibration, tick: u64, processor_hz: u64) -> u64 {
+        let [hz, other_hz, processor_hz] = [self.hz, other.hz, processor_hz].map(|hz| i128::from(hz.max(1)));
+        let since = (i128::from(tick) - i128::from(self.card)) * other_hz / hz;
+        let apart = (i128::from(self.processor) - i128::from(other.processor)) * other_hz / processor_hz;
+        u64::try_from(i128::from(other.card) + since + apart).unwrap_or(0)
     }
 }
 

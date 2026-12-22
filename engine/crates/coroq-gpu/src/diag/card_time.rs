@@ -4,7 +4,7 @@
 use crate::host::HostList;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use windows::Win32::Graphics::Direct3D12::{
     D3D12_HEAP_FLAG_NONE, D3D12_HEAP_PROPERTIES, D3D12_HEAP_TYPE_READBACK, D3D12_QUERY_HEAP_DESC,
@@ -15,7 +15,29 @@ use windows::Win32::Graphics::Direct3D12::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_SAMPLE_DESC;
 use windows::core::Interface;
 
+mod families;
+mod frequencies;
+mod spans;
+mod stretches;
+
+pub(crate) use frequencies::report as log_frequencies;
+
 pub(crate) const GUEST_LIST_OPENING: &str = "list start, before a draw or dispatch";
+
+const LAYER: &str = "layer: ";
+const COPIES: &str = "title: ";
+const BARRIERS: &str = "barriers: ";
+
+pub(crate) const TITLE_TEXTURE_COPIES: &str = "title: copies of textures";
+pub(crate) const TITLE_BUFFER_COPIES: &str = "title: copies of buffers on the card";
+pub(crate) const TITLE_CLEARS: &str = "title: clears of targets";
+pub(crate) const TITLE_RESOLVES: &str = "title: resolves";
+
+pub(crate) const TITLE_BARRIERS: &str = "barriers: the title's, of memory alone";
+pub(crate) const TITLE_TRANSITIONS: &str = "barriers: the title's, with a texture's layout changed";
+pub(crate) const TITLE_WAITS: &str = "barriers: the title's waits for earlier work";
+pub(crate) const COPY_WAITS: &str = "barriers: the layer's, around a copy on the card";
+pub(crate) const CLAMP_WAITS: &str = "barriers: the layer's, behind a clamp of an indirect record";
 
 #[inline]
 pub(crate) fn times() -> bool {
@@ -26,6 +48,7 @@ pub(crate) fn times() -> bool {
 pub(crate) enum Profile {
     Passes,
     Pipelines,
+    Barriers,
 }
 
 #[inline]
@@ -36,15 +59,24 @@ pub(crate) fn read_profile_mode() -> Option<Profile> {
         let mode = match value.trim() {
             "" | "0" => return None,
             "pass" | "passes" => Profile::Passes,
+            "barrier" | "barriers" => Profile::Barriers,
             _ => Profile::Pipelines,
         };
         tracing::info!(
-            "the card's time by pass and pipeline (COROQ_GPU_PROFILE={}): on; draws marked where {}, dispatches \
-             where their program changes; two lines every five seconds",
+            "the card's time by pass and pipeline (COROQ_GPU_PROFILE={}): on; {}; a few lines every five seconds",
             value.trim(),
             match mode {
-                Profile::Passes => "their targets or the title's phase change",
-                Profile::Pipelines => "their pipeline, their targets or the title's phase change",
+                Profile::Passes => {
+                    "draws marked where their targets or the title's phase change, dispatches where their program changes"
+                }
+                Profile::Pipelines => {
+                    "draws marked where their pipeline, their targets or the title's phase change, dispatches where their \
+                     program changes"
+                }
+                Profile::Barriers => {
+                    "marks only before the barriers and behind them, the work between two of them named by its first pass, so \
+                     that passes with none between them still run together"
+                }
             }
         );
         Some(mode)
@@ -58,6 +90,11 @@ pub fn profile_on() -> bool {
 #[inline(always)]
 fn sums() -> bool {
     times() || read_profile_mode().is_some()
+}
+
+#[inline(always)]
+fn by_barriers() -> bool {
+    read_profile_mode() == Some(Profile::Barriers)
 }
 
 #[inline(always)]
@@ -117,6 +154,12 @@ struct TimingMark {
     pass: Option<&'static str>,
 }
 
+impl TimingMark {
+    fn barriers(&self) -> bool {
+        self.pass.is_none() && self.name.starts_with(BARRIERS)
+    }
+}
+
 #[derive(Default)]
 struct TimingRecord {
     stamps: Option<TimestampHeap>,
@@ -131,6 +174,7 @@ unsafe impl Send for TimingRecord {}
 #[derive(Default)]
 pub(crate) struct ListTiming {
     key: AtomicU64,
+    within: AtomicBool,
     marks: Mutex<TimingRecord>,
 }
 
@@ -144,9 +188,14 @@ impl ListTiming {
             return;
         }
         self.key.store(0, Ordering::Relaxed);
+        self.within.store(false, Ordering::Relaxed);
         let mut m = self.marks();
         m.marks.clear();
         (m.on, m.closed, m.probed) = (false, 0, false);
+    }
+
+    fn joins_the_work_before(&self) -> bool {
+        by_barriers() && self.within.swap(true, Ordering::Relaxed)
     }
 }
 
@@ -201,7 +250,35 @@ fn scoped(what: u64) -> u64 {
 
 #[inline(always)]
 pub(crate) fn own(list: &HostList, name: &'static str) {
+    if !on() {
+        return;
+    }
     mark(list, name.as_ptr() as u64, || Cow::Borrowed(name));
+    list.zones.within.store(false, Ordering::Relaxed);
+}
+
+#[inline(always)]
+pub(crate) fn title_work(list: &HostList, name: &'static str) {
+    if !on() || list.zones.joins_the_work_before() {
+        return;
+    }
+    mark(list, name.as_ptr() as u64, || Cow::Borrowed(name));
+}
+
+#[inline(always)]
+pub(crate) fn barriers(list: &HostList, name: impl FnOnce() -> &'static str) {
+    if by_barriers() {
+        mark_barriers(list, name());
+    }
+}
+
+#[cold]
+fn mark_barriers(list: &HostList, name: &'static str) {
+    const BETWEEN_WORK: u64 = u64::MAX;
+    list.zones.within.store(false, Ordering::Relaxed);
+    if list.zones.key.load(Ordering::Relaxed) != BETWEEN_WORK {
+        record_mark(&list.list, &list.zones, BETWEEN_WORK, GUEST_PHASE.get(), Cow::Borrowed(name), None);
+    }
 }
 
 const DISPATCH_PASS: &str = "dispatches";
@@ -215,6 +292,9 @@ pub(crate) fn mark_pass(
     name: impl FnOnce() -> Cow<'static, str>,
     targets_name: impl FnOnce() -> Cow<'static, str>,
 ) {
+    if list.zones.joins_the_work_before() {
+        return;
+    }
     let by_pipeline = compute || times() || read_profile_mode() == Some(Profile::Pipelines);
     let what = match (compute, by_pipeline) {
         (true, _) => pipeline,
@@ -382,7 +462,7 @@ pub(crate) fn close_engine_list_timing(list: &ID3D12GraphicsCommandList) {
         if let Some(timing) = layers.borrow_mut().iter_mut().rev().find(|x| x.list == at && x.zones.marks().closed == 0) {
             resolve_list_stamps(list, &timing.zones);
             if timing.ahead
-                && times()
+                && sums()
                 && let Some(host) = crate::host::host()
             {
                 timing.sent = SendRecord::now(host, crate::submission::queue::host_queues::GRAPHICS);
@@ -398,7 +478,7 @@ pub(crate) const WAIT_ON_RELAY_FETCH: u8 = 4;
 static PENDING_WAITS: [AtomicU8; 2] = [const { AtomicU8::new(0) }; 2];
 
 pub(crate) fn behind(queue: usize, what: u8) {
-    if times() {
+    if sums() {
         PENDING_WAITS[queue].fetch_or(what, Ordering::Relaxed);
     }
 }
@@ -436,7 +516,7 @@ thread_local! {
 }
 
 pub(crate) fn record_send(host: &crate::host::Host, queue: usize) {
-    if !times() {
+    if !sums() {
         return;
     }
     if CURRENT_SEND.get().submission == 0 {
@@ -540,6 +620,8 @@ fn read_list_stamps(queue: usize, zones: &ListTiming, sent: SendRecord) {
     }
     if times() {
         sum(queue, &m.marks, t);
+    }
+    if sums() {
         let mut end = t[m.closed - 1];
         if m.probed {
             RESOLVE_COSTS[queue].lock().unwrap_or_else(|e| e.into_inner()).add(t[m.closed].saturating_sub(end));
@@ -605,7 +687,22 @@ type ByPass = std::collections::HashMap<(Option<&'static str>, Option<&'static s
 
 static PROFILED: [Mutex<Option<std::collections::HashMap<String, ByPass>>>; 2] = [const { Mutex::new(None) }; 2];
 
+static WORK: [Mutex<stretches::Work>; 2] = [const { Mutex::new(stretches::Work::NONE) }; 2];
+
+fn frequency(queue: usize) -> Option<u64> {
+    static FREQUENCIES: [OnceLock<u64>; 2] = [const { OnceLock::new() }; 2];
+    let host = crate::host::host()?;
+    let hz = *FREQUENCIES[queue].get_or_init(|| host.queue_clock(queue).map_or(0, |(_, hz)| hz));
+    (hz != 0).then_some(hz)
+}
+
 fn profiled(queue: usize, marks: &[TimingMark], t: &[u64]) {
+    if by_barriers()
+        && let Some(hz) = frequency(queue)
+    {
+        let stretches = marks.iter().enumerate().map(|(k, mark)| (mark.barriers(), t[k + 1].saturating_sub(t[k])));
+        WORK[queue].lock().unwrap_or_else(|e| e.into_inner()).list(stretches, hz);
+    }
     let mut sums = PROFILED[queue].lock().unwrap_or_else(|e| e.into_inner());
     let sums = sums.get_or_insert_with(Default::default);
     for (k, mark) in marks.iter().enumerate() {
@@ -646,21 +743,38 @@ pub(crate) fn profile_report() {
     }
     let mut passes: HashMap<String, Total> = HashMap::new();
     let mut pipelines: HashMap<String, Total> = HashMap::new();
+    let mut table = families::Table::default();
+    let mut between = [const { String::new() }; 2];
     let mut queues = [0.0f64; 2];
     for (queue, total) in queues.iter_mut().enumerate() {
         let Some(sums) = PROFILED[queue].lock().unwrap_or_else(|e| e.into_inner()).take() else {
             continue;
         };
-        let Some(hz) = crate::host::host().and_then(|h| h.queue_clock(queue)).map(|(_, hz)| hz).filter(|&hz| hz != 0) else {
+        let Some(hz) = frequency(queue) else {
             continue;
         };
         let ms = |ticks: u64| ticks as f64 * 1e3 / hz as f64;
         let tag = ["", " (compute queue)"][queue];
+        if by_barriers() {
+            let barriers = sums.iter().filter(|(name, _)| name.starts_with(BARRIERS)).flat_map(|(_, by_pass)| by_pass.values());
+            let (ticks, stretches) = barriers.fold((0, 0), |all, s| (all.0 + s.ticks, all.1 + s.stretches));
+            let work = std::mem::replace(&mut *WORK[queue].lock().unwrap_or_else(|e| e.into_inner()), stretches::Work::NONE);
+            let all = work.all();
+            between[queue] = format!(
+                "{:.3} ms in {:.1} runs of barriers{tag}, {:.3} ms in {:.1} stretches of work between them ({})",
+                ms(ticks) / frames,
+                stretches as f64 / frames,
+                ms(all.ticks) / frames,
+                all.stretches as f64 / frames,
+                work.text(ms, frames),
+            );
+        }
         for (name, by_pass) in sums {
             let pipeline = format!("{name}{tag}");
             for ((scope, pass), s) in by_pass {
                 let (m, n, longest) = (ms(s.ticks) / frames, s.stretches as f64 / frames, ms(s.longest));
                 *total += m;
+                table.add(scope, &name, pass, tag, (m, n));
                 let by_pipeline = pass != Some(name.as_str());
                 if by_pipeline {
                     let p = pipelines.entry(pipeline.clone()).or_default();
@@ -685,6 +799,7 @@ pub(crate) fn profile_report() {
     let mode = match mode {
         Profile::Passes => "pass: draws not split by pipeline",
         Profile::Pipelines => "pipeline",
+        Profile::Barriers => "stretch between barriers, each named by its first pass",
     };
     let (top, count) = heaviest(passes, PROFILE_PASSES);
     let entries: Vec<String> = top
@@ -722,6 +837,65 @@ pub(crate) fn profile_report() {
          layer's work by name) as ms a frame (stretches a frame, the longest stretch in ms) => {}",
         entries.len(),
         entries.join(" | ")
+    );
+    tracing::info!(
+        "the card's time by the title's phase (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: \
+         {}; each phase in ms a frame, in the same order inside => {}",
+        table.kinds(),
+        table.phases()
+    );
+    tracing::info!(
+        "the card's time by family (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: the file \
+         of a dispatch's program, the targets of the draws, the layer's work by name, as ms a frame (stretches a frame) => {}",
+        table.families()
+    );
+    if by_barriers() {
+        tracing::info!(
+            "the card between two passes (COROQ_GPU_PROFILE, by {mode}), per frame over {frames:.0} frames to qpc {qpc}: from \
+             the end of the work before a barrier to the start of the work behind it => {}",
+            between.iter().filter(|text| !text.is_empty()).cloned().collect::<Vec<_>>().join("; ")
+        );
+    }
+    if !times() {
+        let hz = [0, 1].map(frequency);
+        let retired = [0, 1].map(|queue| measure_idle_gaps(queue, hz[queue].map_or(0, |hz| hz * SENT_LATE_MS / 1000)));
+        for (queue, tag) in ["graphics queue", "compute queue"].into_iter().enumerate() {
+            let Some(hz) = hz[queue].filter(|_| retired[queue].0.all.stretches > 0) else { continue };
+            let part = |s: Sum| format!("{:.3} ms in {:.1}", s.ticks as f64 * 1e3 / hz as f64 / frames, s.stretches as f64 / frames);
+            let gaps = &retired[queue].0;
+            tracing::info!(
+                "the card's {tag} between lists (COROQ_GPU_PROFILE), per frame over {frames:.0} frames to qpc {qpc}: {} gaps; \
+                 lists of one submission {}, a submission not yet sent {}, a submission sent and not begun {}, not known {}",
+                part(gaps.all),
+                part(gaps.inside),
+                part(gaps.unsent),
+                part(gaps.sent),
+                part(gaps.unknown),
+            );
+        }
+        log_queues("COROQ_GPU_PROFILE", retired.map(|(_, work)| work), frames);
+    }
+}
+
+fn log_queues(asked: &str, work: [Vec<spans::Span>; 2], frames: f64) {
+    let [graphics, compute] = work;
+    if compute.is_empty() {
+        return;
+    }
+    let Some(host) = crate::host::host() else { return };
+    let [Some(to), Some(from)] = [0, 1].map(|queue| host.queue_calibration(queue)) else { return };
+    let mut processor = 0;
+    unsafe { windows_sys::Win32::System::Performance::QueryPerformanceFrequency(&mut processor) };
+    let ahead = |tick: u64| from.onto(&to, tick, processor as u64);
+    let graphics = spans::union(graphics);
+    let compute = spans::union(compute.into_iter().map(|(start, end)| (ahead(start), ahead(end))).collect());
+    let ms = |ticks: u64| ticks as f64 * 1e3 / to.hz.max(1) as f64 / frames;
+    tracing::info!(
+        "the card's two queues ({asked}), per frame over {frames:.0} frames: the graphics queue's lists ran {:.3} ms, the \
+         compute queue's {:.3} ms, both at once {:.3} ms",
+        ms(spans::length(&graphics)),
+        ms(spans::length(&compute)),
+        ms(spans::common(&graphics, &compute)),
     );
 }
 
@@ -769,10 +943,11 @@ impl Sum {
 
 const SENT_LATE_MS: u64 = 1;
 
-fn measure_idle_gaps(queue: usize, late: u64) -> IdleGaps {
+fn measure_idle_gaps(queue: usize, late: u64) -> (IdleGaps, Vec<spans::Span>) {
     let mut spans = RETIRED_SPANS[queue].lock().unwrap_or_else(|e| e.into_inner());
     let mut sorted_spans = std::mem::take(&mut spans.spans);
     sorted_spans.sort_unstable_by_key(|s| s.start);
+    let work = sorted_spans.iter().map(|s| (s.start, s.end)).collect();
     let mut gaps = IdleGaps::default();
     for s in sorted_spans {
         if spans.reach != 0 && s.start > spans.reach {
@@ -808,7 +983,7 @@ fn measure_idle_gaps(queue: usize, late: u64) -> IdleGaps {
             (spans.reach, spans.last, spans.submission) = (s.end, s.last, s.sent.submission);
         }
     }
-    gaps
+    (gaps, work)
 }
 
 pub(crate) fn log_kind_sums() {
@@ -820,9 +995,11 @@ pub(crate) fn log_kind_sums() {
     let mut queues = [(0.0, 0); 2];
     let mut last_stage: std::collections::HashMap<String, f64> = Default::default();
     let mut stood: Vec<String> = Vec::new();
+    let mut ran = [const { Vec::new() }; 2];
     for queue in 0..2 {
-        let hz = crate::host::host().and_then(|h| h.queue_clock(queue)).map(|(_, hz)| hz).filter(|&hz| hz != 0);
-        let gaps = measure_idle_gaps(queue, hz.map_or(0, |hz| hz * SENT_LATE_MS / 1000));
+        let hz = frequency(queue);
+        let (gaps, work) = measure_idle_gaps(queue, hz.map_or(0, |hz| hz * SENT_LATE_MS / 1000));
+        ran[queue] = work;
         let Some(sums) = KIND_SUMS[queue].lock().unwrap_or_else(|e| e.into_inner()).take() else {
             continue;
         };
@@ -914,6 +1091,7 @@ pub(crate) fn log_kind_sums() {
             overlay.join("; ")
         );
     }
+    log_queues("COROQ_CARD_TIMES", ran, frames);
     crate::diag::frame_waits::log_frame_waits(frames);
     crate::submission::tablefill::report(frames);
     crate::submission::descriptor::stage::ways::report(frames);

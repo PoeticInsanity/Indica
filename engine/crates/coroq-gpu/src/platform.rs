@@ -527,43 +527,62 @@ pub fn hags() -> Option<Hags> {
 }
 
 fn query_hags(low: u32, high: i32) -> Option<Hags> {
-    #[repr(C)]
-    struct OpenFromLuid {
-        low: u32,
-        high: i32,
-        adapter: u32,
-    }
-    #[repr(C)]
-    struct QueryInfo {
-        adapter: u32,
-        kind: i32,
-        data: *mut c_void,
-        size: u32,
-    }
-    type Open = unsafe extern "system" fn(*mut OpenFromLuid) -> i32;
-    type Query = unsafe extern "system" fn(*const QueryInfo) -> i32;
-    type Close = unsafe extern "system" fn(*const u32) -> i32;
     const WDDM_2_7_CAPS: i32 = 70;
-    let (open, query, close) = unsafe {
-        (
-            std::mem::transmute::<*const c_void, Open>(proc_address("gdi32.dll", c"D3DKMTOpenAdapterFromLuid")?),
-            std::mem::transmute::<*const c_void, Query>(proc_address("gdi32.dll", c"D3DKMTQueryAdapterInfo")?),
-            std::mem::transmute::<*const c_void, Close>(proc_address("gdi32.dll", c"D3DKMTCloseAdapter")?),
-        )
-    };
-    let mut opened = OpenFromLuid { low, high, adapter: 0 };
-    if unsafe { open(&mut opened) } < 0 {
-        return None;
-    }
+    let adapter = KernelAdapter::open(low, high)?;
     let mut caps = 0u32;
-    let info = QueryInfo { adapter: opened.adapter, kind: WDDM_2_7_CAPS, data: (&raw mut caps).cast(), size: size_of::<u32>() as u32 };
-    let asked = unsafe { query(&info) };
-    unsafe { close(&opened.adapter) };
-    Some(if asked < 0 {
-        Hags { supported: false, enabled: false }
-    } else {
+    Some(if adapter.query(WDDM_2_7_CAPS, &mut caps) {
         Hags { supported: caps & 1 != 0, enabled: caps & 2 != 0 }
+    } else {
+        Hags { supported: false, enabled: false }
     })
+}
+
+pub(crate) struct KernelAdapter {
+    adapter: u32,
+    query: unsafe extern "system" fn(*const QueryInfo) -> i32,
+    close: unsafe extern "system" fn(*const u32) -> i32,
+}
+
+#[repr(C)]
+struct QueryInfo {
+    adapter: u32,
+    kind: i32,
+    data: *mut c_void,
+    size: u32,
+}
+
+impl KernelAdapter {
+    pub(crate) fn open(low: u32, high: i32) -> Option<Self> {
+        #[repr(C)]
+        struct OpenFromLuid {
+            low: u32,
+            high: i32,
+            adapter: u32,
+        }
+        type Open = unsafe extern "system" fn(*mut OpenFromLuid) -> i32;
+        type Query = unsafe extern "system" fn(*const QueryInfo) -> i32;
+        type Close = unsafe extern "system" fn(*const u32) -> i32;
+        let (open, query, close) = unsafe {
+            (
+                std::mem::transmute::<*const c_void, Open>(proc_address("gdi32.dll", c"D3DKMTOpenAdapterFromLuid")?),
+                std::mem::transmute::<*const c_void, Query>(proc_address("gdi32.dll", c"D3DKMTQueryAdapterInfo")?),
+                std::mem::transmute::<*const c_void, Close>(proc_address("gdi32.dll", c"D3DKMTCloseAdapter")?),
+            )
+        };
+        let mut opened = OpenFromLuid { low, high, adapter: 0 };
+        (unsafe { open(&mut opened) } >= 0).then_some(Self { adapter: opened.adapter, query, close })
+    }
+
+    pub(crate) fn query<T: Copy>(&self, kind: i32, data: &mut T) -> bool {
+        let info = QueryInfo { adapter: self.adapter, kind, data: std::ptr::from_mut(data).cast(), size: size_of::<T>() as u32 };
+        unsafe { (self.query)(&info) >= 0 }
+    }
+}
+
+impl Drop for KernelAdapter {
+    fn drop(&mut self) {
+        unsafe { (self.close)(&self.adapter) };
+    }
 }
 
 pub(crate) unsafe fn proc_address(library: &str, name: &std::ffi::CStr) -> Option<*const c_void> {
