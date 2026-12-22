@@ -114,7 +114,6 @@ internal static class Theme {
     }
     internal static CornerRadius Round(string role) { return new CornerRadius(Radius(role)); }
     internal static CornerRadius Round(string role,double inset) { return new CornerRadius(Math.Max(0,Radius(role) - inset)); }
-    internal static CornerRadius RoundBottom(string role) { double r = Radius(role); return new CornerRadius(0,0,r,r); }
     internal static CornerRadius RoundFit(string role,double width,double height) { return new CornerRadius(Fit(Radius(role),width,height)); }
     internal static CornerRadius RoundCapsule(double band) { return new CornerRadius(Fit(Radius("segment"),band,band)); }
     internal const double ThinShare = 0.375;
@@ -203,9 +202,6 @@ internal static class Theme {
             SnapsToDevicePixels = true };
         System.Windows.Automation.AutomationProperties.SetName(mark,"Coroq");
         return mark;
-    }
-    internal static FrameworkElement Kicker(string text,Brush bar,Brush ink,System.Globalization.CultureInfo culture) {
-        return Eyebrow(text,bar,culture);
     }
     internal static TextBlock Eyebrow(string text,Brush ink,CultureInfo culture) {
         var words = new TextBlock { Text = (text ?? "").ToUpper(culture), FontFamily = Mono, FontWeight = FontWeights.Medium, FontSize = Tokens.Number("type.eyebrow.size"),

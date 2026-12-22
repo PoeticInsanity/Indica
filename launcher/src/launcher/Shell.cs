@@ -411,7 +411,7 @@ internal sealed partial class Shell : Window {
     }
     StackPanel lastCard;
     void Row(Panel card,string caption,string detail,UIElement action = null,UIElement below = null,UIElement beside = null) {
-        if (card.Children.Count > 0 && !AfterKicker(card)) card.Children.Add(Separator());
+        if (card.Children.Count > 0) card.Children.Add(Separator());
         var tipped = action as FrameworkElement;
         if (tipped != null && tipped.ToolTip == null && !String.IsNullOrEmpty(detail) && !(tipped is Panel)) tipped.ToolTip = detail;
         var dock = new DockPanel { Margin = new Thickness(0,12,0,12), LastChildFill = true, Tag = RowTag };
@@ -451,35 +451,19 @@ internal sealed partial class Shell : Window {
         track.Child = row;
         return track;
     }
-    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] marks = null,string[] notes = null,bool wrap = true,string[] off = null) {
+    UIElement Segmented(string name,string[] labels,int selected,Action<int> changed,bool enabled = true,string[] notes = null,bool wrap = true,string[] off = null) {
         var row = new SegmentRow { Wraps = wrap };
         string group = "seg" + Guid.NewGuid().ToString("N");
         for (int i = 0; i < labels.Length; i++) {
             int index = i;
-            string mark = marks != null && i < marks.Length ? marks[i] : null, note = notes != null && i < notes.Length ? notes[i] : null;
-            var option = new RadioButton { Style = S("Segment"), Content = note != null && mark == null ? (object)Noted(labels[i],note) : labels[i],
-                GroupName = group, IsChecked = i == selected };
-            if (mark != null) { AutomationProperties.SetName(option,labels[i] + ", " + MarkName(mark)); option.ToolTip = MarkName(mark) + "\n" + T("consoleMarksHint"); }
-            else if (note != null) AutomationProperties.SetName(option,labels[i] + ", " + note);
+            string note = notes != null && i < notes.Length ? notes[i] : null;
+            var option = new RadioButton { Style = S("Segment"), Content = note != null ? (object)Noted(labels[i],note) : labels[i], GroupName = group, IsChecked = i == selected };
+            if (note != null) AutomationProperties.SetName(option,labels[i] + ", " + note);
             if (i != selected) Unavailable(option,off,i);
             option.Checked += delegate { Guard(delegate { changed(index); }); };
             row.Children.Add(option);
         }
         return SegmentFrame(name,row,enabled);
-    }
-    FrameworkElement TabStrip(string name,string[] labels,int selected,Action<int> changed) {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        string group = "tab" + Guid.NewGuid().ToString("N");
-        for (int i = 0; i < labels.Length; i++) {
-            int index = i;
-            var tab = new RadioButton { Style = S("Tab"), Content = labels[i], GroupName = group, IsChecked = i == selected };
-            tab.Checked += delegate { Guard(delegate { changed(index); }); };
-            row.Children.Add(tab);
-        }
-        KeyboardNavigation.SetDirectionalNavigation(row,KeyboardNavigationMode.Cycle);
-        var strip = new Border { BorderBrush = P("Edge"), BorderThickness = new Thickness(0,0,0,1), Child = row };
-        AutomationProperties.SetName(strip,name);
-        return strip;
     }
     UIElement Noted(string label,string note) {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -489,16 +473,6 @@ internal sealed partial class Shell : Window {
         row.Children.Add(words); row.Children.Add(faint);
         return row;
     }
-    UIElement Marked(string label,string mark) {
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        var words = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center }; Kit.SetCenterText(words,true);
-        var letters = new TextBlock { Text = mark, FontSize = 10.5, Opacity = 0.65, Margin = new Thickness(6,0,0,0), VerticalAlignment = VerticalAlignment.Center,
-            ToolTip = MarkName(mark) + "\n" + T("consoleMarksHint") };
-        Kit.SetCenterText(letters,true);
-        row.Children.Add(words); row.Children.Add(letters);
-        return row;
-    }
-    string MarkName(string mark) { return mark == "S" ? "Series S" : mark == "X" ? "Series X" : T("consoleMarkBoth"); }
     CheckBox Switch(string name,bool on,bool enabled,Action<bool> changed) {
         var check = new CheckBox { Style = S("Switch"), IsChecked = on, IsEnabled = enabled };
         AutomationProperties.SetName(check,name);

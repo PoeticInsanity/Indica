@@ -281,13 +281,6 @@ internal sealed partial class GraphicsSettings {
         return v != null && Files.Json.Serialize(v) == Files.Json.Serialize(RecommendedBlock(t));
     }
     internal void SetRecommended(Tuning t) { forced["recommended"] = RecommendedBlock(t); }
-    internal void ResetImage(Tuning t = null) {
-        if (t == null) TextureDetail = 0;
-        DrawDistance = 100; CrowdDensity = 100; TrafficDensity = 100;
-        Recommend(t); Resolution = null; Sharpen = 0; FrameMultiplier = 2;
-        FrameGenerator = t != null && t.FrameGenerator != null && !DlssFgRtx2030.On(this) ? t.FrameGenerator : null;
-    }
-    internal void ResetTitlePicture() { foreach (var pair in TitlePicture) TitleSettings.Remove(pair.Key); }
     internal void ConsoleImage() {
         forced["sharpen"] = 0; forced["lod_bias"] = "off"; forced["texture_detail"] = 0;
         DrawDistance = 100; CrowdDensity = 100; TrafficDensity = 100;
@@ -296,7 +289,6 @@ internal sealed partial class GraphicsSettings {
         TitleSettings.Clear();
         ConsoleRequest = "series-x";
     }
-    internal int OtherTitleSettings { get { return TitleSettings.Keys.Count(k => k != "frame_rate"); } }
     readonly Dictionary<string,object> forced = new Dictionary<string,object>();
     static readonly object Unset = new object();
     readonly Dictionary<string,Dictionary<string,object>> touched = new Dictionary<string,Dictionary<string,object>>();
@@ -481,19 +473,6 @@ internal sealed partial class GraphicsSettings {
     internal string CapFramesCounted {
         get { return (string)Setting(CapFrames.Field); }
         set { SetField(CapFrames.Field,value); }
-    }
-    internal List<string> Departures() {
-        var list = new List<string>();
-        if (TitleFrameRate != null && TitleFrameRate != "30") list.Add("dep_frame_rate");
-        if (Cap != 30) list.Add("dep_cap");
-        if (Upscaler != "off") list.Add("dep_upscaler");
-        if (FrameGeneration != "off") list.Add("dep_frame_generation");
-        if (OtherTitleSettings > 0) list.Add("dep_title_settings");
-        if (Sharpen > 0) list.Add("dep_sharpen");
-        if (TextureDetail > 0) list.Add("dep_texture_detail");
-        if (LodBias != "off") list.Add("dep_lod_bias");
-        foreach (string f in PassFields) if (Passes[f] != "console") list.Add("pass_" + f + "_" + Passes[f]);
-        return list;
     }
     internal bool Recommended(Tuning t = null) {
         var d = Defaults();

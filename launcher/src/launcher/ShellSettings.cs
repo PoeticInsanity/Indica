@@ -151,16 +151,6 @@ internal sealed partial class Shell {
         return gpu != null && gpu.vendor == 0x1002;
     }
 
-    ComboBox Choices(string name,string[] labels,int selected,Action<int> changed,bool enabled,string[] marks = null) {
-        var combo = new ComboBox { MinWidth = 150, IsEnabled = enabled };
-        for (int i = 0; i < labels.Length; i++) combo.Items.Add(WithMark(labels[i],marks != null && i < marks.Length ? marks[i] : null));
-        combo.SelectedIndex = Math.Max(0,selected);
-        AutomationProperties.SetName(combo,name);
-        combo.SelectionChanged += delegate { if (combo.SelectedIndex >= 0) Guard(delegate { changed(combo.SelectedIndex); }); };
-        return combo;
-    }
-    static string WithMark(string label,string mark) { return mark == null ? label : label + "  ·  " + mark; }
-
     int demoCycle = OverlayKey.F9;
     int CycleKeyNow() { return demo ? demoCycle : OverlayKey.LoadCycle(SettingsHome); }
     int demoKey = OverlayKey.Insert;

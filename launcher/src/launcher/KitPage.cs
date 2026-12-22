@@ -226,7 +226,7 @@ internal sealed partial class Shell {
         return strip;
     }
     FrameworkElement Views(string name,string[] labels,int selected,Action<int> changed,UIElement end = null) {
-        var pick = (FrameworkElement)Segmented(name,labels,selected,changed,true,null,null,false); pick.VerticalAlignment = VerticalAlignment.Center;
+        var pick = (FrameworkElement)Segmented(name,labels,selected,changed,wrap:false); pick.VerticalAlignment = VerticalAlignment.Center;
         return new EndRow(pick,end) { Margin = new Thickness(0,0,0,18) };
     }
     FrameworkElement ViewHead(string title,Action back,UIElement end = null) {

@@ -10,7 +10,6 @@ namespace Coroq {
 internal static class ConsoleValues {
     internal const string FileName = "console-values.json";
     static readonly string[] Order = {"series-s","series-x"};
-    static readonly string[] Letters = {"S","X"};
 
     internal static Dictionary<string,Dictionary<string,string>> Take(string dir) {
         var kept = Load(dir);
@@ -60,19 +59,6 @@ internal static class ConsoleValues {
     static bool Same(Dictionary<string,string> a,Dictionary<string,string> b) {
         string v;
         return a.Count == b.Count && a.All(p => b.TryGetValue(p.Key,out v) && v == p.Value);
-    }
-    internal static string Mark(Dictionary<string,Dictionary<string,string>> all,string key,string choice) {
-        if (all == null || key == null || choice == null) return null;
-        var on = new List<string>();
-        for (int i = 0; i < Order.Length; i++) {
-            Dictionary<string,string> values; string v;
-            if (all.TryGetValue(Order[i],out values) && values.TryGetValue(key,out v) && v == choice) on.Add(Letters[i]);
-        }
-        return on.Count == 0 ? null : String.Join("·",on.ToArray());
-    }
-    internal static string FrameRateChoice(string rate) { return rate == "0" ? "unlocked" : rate; }
-    internal static string[] Marks(Dictionary<string,Dictionary<string,string>> all,string key,IEnumerable<string> choices) {
-        return choices.Select(c => Mark(all,key,c)).ToArray();
     }
 }
 }

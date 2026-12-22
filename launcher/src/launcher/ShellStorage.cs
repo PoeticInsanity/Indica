@@ -33,7 +33,7 @@ internal sealed partial class Shell {
             pace.Note.Text = PaceNote();
         };
         level = SettingLine(list,T("prepLevel"),Segmented(T("prepLevel"),new[]{T("levelEssential"),T("levelComplete")},CompleteChosen ? 1 : 0,
-            i => { SetPrepLevel(i == 1); say(); },true,null,LevelNotes()),T(CompleteChosen ? "levelCompleteNote" : "levelEssentialNote"));
+            i => { SetPrepLevel(i == 1); say(); },notes:LevelNotes()),T(CompleteChosen ? "levelCompleteNote" : "levelEssentialNote"));
         pace = SettingLine(list,T("warmMode"),Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
             i => { prefs.warmMode = Precompile.Intensities[i]; Persist(); Guard(IntensityChanged); say(); },Precompile.QuietForced != "1"),PaceNote());

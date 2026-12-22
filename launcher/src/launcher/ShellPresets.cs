@@ -9,7 +9,6 @@ using System.Linq;
 namespace Coroq {
 internal sealed class PresetChoice {
     internal string Id, Name, Line, Note;
-    internal bool ForThisPc;
 }
 
 internal sealed partial class Shell {
@@ -263,8 +262,7 @@ internal sealed partial class Shell {
     List<PresetChoice> FirstPresets() {
         var g = demo ? demoGraphics ?? GraphicsSettings.Defaults() : GraphicsSettings.Load(home);
         var pc = PcFor(g);
-        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p),
-            ForThisPc = p.Id == GraphicsPresets.Balanced }).ToList();
+        return GraphicsPresets.First.Select(GraphicsPresets.Find).Select(p => new PresetChoice { Id = p.Id, Name = PresetTitle(p), Line = PresetLineOf(p,g,pc), Note = PresetNote(p) }).ToList();
     }
     void ChooseFirstPreset(string id) {
         if (!GraphicsPresets.First.Contains(id)) throw new ArgumentException("preset " + id);

@@ -17,7 +17,6 @@ internal static class VramFit {
     internal const long MinimumVram = 7680L << 20;
     const long OnePassUpTo = 8192;
     internal static readonly string[] Trims = { "neural_rendering", "ray_reconstruction", "frame_warp", "dlss_preset", "frame_generation" };
-    internal const string Experimental = "experimental", Heavy = "heavy";
     internal const string ModelFile = "vram-model.json", ObservedFile = "vram-observed.json";
     internal const double Spread = 0.3, SpreadMeasured = 0.15;
 
@@ -159,14 +158,6 @@ internal static class VramFit {
     static long Clamp(long v,long low,long high) { return Math.Max(low,Math.Min(v,high)); }
     static double Pixels(int w,int h) { return w >= 1 && w <= 65535 && h >= 1 && h <= 65535 ? (double)w * h : 0; }
     internal static int Multiplier(string mode) { return mode == "dynamic" ? 4 : FrameGen.Multiplier(mode); }
-    static double[] RatioOf(string text) {
-        if (text == null) return null;
-        string[] parts = text.Split('/');
-        double a, b;
-        if (parts.Length != 2 || !Double.TryParse(parts[0],NumberStyles.Float,CultureInfo.InvariantCulture,out a)
-            || !Double.TryParse(parts[1],NumberStyles.Float,CultureInfo.InvariantCulture,out b) || !(a > 0 && b >= a)) return null;
-        return new[]{a,b};
-    }
     static double[] ScaleOf(Model m,Card c,Choice g,bool enabled) {
         double[] ratio = null;
         if (enabled) {
@@ -317,15 +308,6 @@ internal static class VramFit {
                 if (trim == "frame_generation") g.FrameGeneration = frameGeneration;
                 else g.SetField(FieldOf(trim),fields[FieldOf(trim)]);
             }
-        }
-    }
-    internal static string[] Badges(string key,Choice g,Card c) {
-        switch (key) {
-            case "ray_reconstruction": case "neural_rendering": case "frame_generation": return new[]{Heavy};
-            case "dlss_preset": return g.DlssPreset == "m" || g.DlssPreset == "l" ? new[]{Experimental} : new string[0];
-            case "console": return c.Console != "series-s" ? new[]{Heavy} : new string[0];
-            case "resolution": return c.Height >= 1440 || (long)c.Width * c.Height >= 2560L * 1440 ? new[]{Heavy} : new string[0];
-            default: return new string[0];
         }
     }
     internal static Dictionary<string,string> Identity(Card c,GraphicsSettings g,long streamBudget) {

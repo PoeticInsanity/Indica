@@ -34,10 +34,6 @@ internal static class Fg38Checks {
         need(DlssFgRtx2030.On(byDefault) && byDefault.FrameGenerator == null,"the recommended settings by default (the option on): DLSS left to the engine");
         var other = cut(); other.Recommend(tuning("NVIDIA GeForce RTX 4070",0x10de));
         need(other.FrameGenerator == null,"an RTX 40: untouched");
-        g.FrameGenerator = "xess"; g.ResetImage(t);
-        need(g.FrameGenerator == "fsr","the image group's reset, the option off: FSR");
-        var reset = GraphicsSettings.Defaults(); reset.FrameGenerator = "xess"; reset.ResetImage(t);
-        need(reset.FrameGenerator == null,"the reset with the option on: the engine's");
 
         var p = new Preferences();
         var none = new List<TuneChange>();

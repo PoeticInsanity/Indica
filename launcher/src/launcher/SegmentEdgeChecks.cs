@@ -33,7 +33,7 @@ internal sealed partial class Shell {
                     CheckSegment(shell.pal.Dark == night,"theme");
                     foreach (double scale in new[]{1.0,1.25,1.5}) {
                         int lost = 0;
-                        foreach (string kind in new[]{"marked","plain","locked","tabs"})
+                        foreach (string kind in new[]{"plain","locked","tabs"})
                         for (int selected = 0; selected < 3; selected++) {
                             Environment.SetEnvironmentVariable(SegmentTrack.Switch,"1");
                             var sizes = shell.CheckSegmentRow(kind,selected,scale,true,ref lost);
@@ -41,7 +41,7 @@ internal sealed partial class Shell {
                             var legacy = shell.CheckSegmentRow(kind,selected,scale,false,ref lost);
                             CheckSegment(sizes.SequenceEqual(legacy),"changed control size or line breaks");
                         }
-                        Console.WriteLine("segmentEdge: {0} {1}% 24 pairs, legacy right edge losses {2}",night ? "dark" : "light",scale * 100,lost);
+                        Console.WriteLine("segmentEdge: {0} {1}% 18 pairs, legacy right edge losses {2}",night ? "dark" : "light",scale * 100,lost);
                     }
                 } finally { shell.Close(); }
             }
@@ -60,11 +60,10 @@ internal sealed partial class Shell {
         pal.Publish(card.Resources);
         const string name = "Shadows";
         var labels = new[]{M("menu.hint.default"),M("off"),M("on")};
-        int locked = selected == 1 ? 2 : 1, marked = kind == "tabs" ? selected : 2;
-        string[] marks = null, reasons = null;
+        int locked = selected == 1 ? 2 : 1;
+        string[] reasons = null;
         if (kind == "locked") { reasons = new string[3]; reasons[locked] = T("whilePlaying"); }
-        if (kind == "marked" || kind == "tabs") { marks = new string[3]; marks[marked] = "S·X"; }
-        var frame = (Border)Segmented(name,labels,selected,delegate {},marks:marks,wrap:kind != "tabs",off:reasons);
+        var frame = (Border)Segmented(name,labels,selected,delegate {},wrap:kind != "tabs",off:reasons);
         card.Children.Add(frame);
         var row = (Panel)frame.Child;
         var buttons = row.Children.Cast<RadioButton>().ToArray();
@@ -74,10 +73,7 @@ internal sealed partial class Shell {
         if (kind == "locked")
             CheckSegment(!buttons[locked].IsEnabled && ToolTipService.GetShowOnDisabled(buttons[locked])
                 && AutomationProperties.GetHelpText(buttons[locked]) == T("whilePlaying"),"locked choice");
-        if (marks != null)
-            CheckSegment((string)buttons[marked].Content == labels[marked] && (buttons[marked].ToolTip as string ?? "").StartsWith(MarkName("S·X"),StringComparison.Ordinal)
-                && NameOf(buttons[marked]) == labels[marked] + ", " + MarkName("S·X"),"console mark");
-        else CheckSegment((string)buttons[2].Content == labels[2],"plain label");
+        CheckSegment(buttons.Select(b => (string)b.Content).SequenceEqual(labels),"labels");
 
         var sizes = new Size[8];
         double width = 640;
@@ -110,7 +106,7 @@ internal sealed partial class Shell {
             var clip = VisualTreeHelper.GetClip(row);
             string info = where + " panel=" + row.DesiredSize.Width + " slot=" + slot.Width
                 + " clip=" + (clip == null ? "none" : clip.Bounds.ToString());
-            if (kind == "marked" && selected == 2 && pass == 0) Console.WriteLine("segmentEdge: " + info);
+            if (kind == "plain" && selected == 2 && pass == 0) Console.WriteLine("segmentEdge: " + info);
             if (!CheckSegmentPixels(card,frame,face,scale,info)) {
                 CheckSegment(!enabled,"Face right pixels (outer frame intact) " + info);
                 Console.WriteLine("segmentEdge: legacy " + info);
@@ -119,7 +115,7 @@ internal sealed partial class Shell {
             if (enabled) {
                 var hit = VisualTreeHelper.HitTest(card,active.TranslatePoint(new Point(active.ActualWidth - 0.5 / scale,active.ActualHeight / 2),card));
                 CheckSegment(hit != null && (hit.VisualHit == active || active.IsAncestorOf(hit.VisualHit)),info + " hit");
-                if (kind == "marked" && selected == 2 && pass == 0 && scale == 1) {
+                if (kind == "plain" && selected == 2 && pass == 0 && scale == 1) {
                     slot.Width = row.DesiredSize.Width - 1;
                     row.Arrange(slot);
                     CheckSegment(!CheckSegmentPixels(card,frame,face,scale,info),"one-pixel layout clip not reproduced");

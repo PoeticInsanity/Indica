@@ -375,7 +375,7 @@ internal sealed partial class Shell {
         SetupLabel(body,T("warmMode"),14);
         var pick = (FrameworkElement)Segmented(T("warmMode"),new[]{T("warmModeGentle"),T("warmModeQuiet"),T("warmModeFast")},
             Math.Max(0,Array.IndexOf(Precompile.Intensities,Precompile.Intensity(prefs.warmMode))),
-            i => { prefs.warmMode = Precompile.Intensities[i]; Persist(); IntensityChanged(); said(); },Precompile.QuietForced != "1",null,null,false);
+            i => { prefs.warmMode = Precompile.Intensities[i]; Persist(); IntensityChanged(); said(); },Precompile.QuietForced != "1",wrap:false);
         pick.HorizontalAlignment = HorizontalAlignment.Stretch;
         body.Children.Add(pick);
         var threads = Words(SetupEffort(Precompile.Intensity(prefs.warmMode)),13,18,P("Faint"),400,true); threads.Margin = new Thickness(0,8,0,0);

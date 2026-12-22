@@ -82,13 +82,8 @@ internal sealed partial class Shell {
             need(!SettingsChanged.Names.Contains(key),key + ": out of the service's closed list");
             var picture = GraphicsSettings.Defaults();
             ScreenEffects.Set(picture,key,false);
-            int departures = picture.Departures().Count;
             picture.ConsoleImage();
             need(!ScreenEffects.Kept(picture,key) && keys.Where(x => x != key).All(x => ScreenEffects.Kept(picture,x)),key + " off: left off by the console's picture");
-            ScreenEffects.Set(picture,key,true);
-            int none = picture.Departures().Count;
-            ScreenEffects.Set(picture,key,false);
-            need(picture.Departures().Count == none && departures == GraphicsSettings.Defaults().Departures().Count,key + " off: no departure from the console's picture");
         }
 
         var beforeRestore = json();

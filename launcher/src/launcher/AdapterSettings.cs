@@ -52,10 +52,6 @@ internal static class AdapterSettings {
         f.EngineReason.Remove("dlss");
     }
 
-    internal static int AvailablePick(int selected,string[] reasons) {
-        return selected >= 0 && selected < reasons.Length && reasons[selected] == null ? selected : -1;
-    }
-
     internal static int Limit(int global,int saved) { return global > 0 ? global : saved; }
 
     internal static string Size(int mib,Func<string,string> translate) {

@@ -33,10 +33,8 @@ internal sealed class Tuning {
     internal static readonly bool RayTracingOnEveryDxr11Card = true;
     static readonly bool RadeonRayTracingMeasured = false;
     internal bool NoRebar;
-    internal string Goal;
     internal long RamGiB;
     internal Tuning Copy() { return (Tuning)MemberwiseClone(); }
-    internal int StreamOn(string console) { return Stream(console,NoRebar ? Lower(VideoGiB) : VideoGiB,RamGiB); }
 
     internal const long SmallCard = 8;
     internal const int SmallCardLines = 1080;

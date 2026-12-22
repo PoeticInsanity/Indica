@@ -12,9 +12,6 @@ internal static class AmdReflexChecks {
             Reflex = nvidia ? "on" : "off", FrameRate = "30", TextureDetail = 0, FrameGeneration = "2x", RayTracing = false };
     }
     static void CheckAdapterSettings() {
-        string[] reasons = {null,"NVIDIA",null};
-        Need(AdapterSettings.AvailablePick(1,reasons) == -1 && AdapterSettings.AvailablePick(2,reasons) == 2,
-            "an unavailable stored choice stays disabled");
         var card = new Dictionary<string,object> { {"tier","rtx50"}, {"device_id",42}, {"reflex_available",true} };
         var caps = new Dictionary<string,object> { {"card",card} };
         foreach (var vendor in new[]{0x1002,0x8086,0}) {

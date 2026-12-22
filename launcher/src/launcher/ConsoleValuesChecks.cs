@@ -3,11 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace Coroq {
 internal static class ConsoleValuesChecks {
-    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("console marks: " + what); }
+    static void Need(bool ok,string what) { if (!ok) throw new InvalidOperationException("console values: " + what); }
     static void Played(string dir,object titleOwn,string format = "coroq-capabilities") {
         var root = new Dictionary<string,object> { {"format",format}, {"version",1}, {"title_own",titleOwn} };
         File.WriteAllText(Path.Combine(dir,"capabilities.json"),Files.Json.Serialize(root));
@@ -15,55 +14,26 @@ internal static class ConsoleValuesChecks {
     static Dictionary<string,object> Own(string console,Dictionary<string,object> values) {
         return new Dictionary<string,object> { {"console",console}, {"values",values} };
     }
-    static void MarksMatch(Dictionary<string,Dictionary<string,string>> all,string when) {
-        string[] consoles = {"series-s","series-x"}, letters = {"S","X"};
-        foreach (var s in GameMenu.Settings.Where(x => x.Choices != null)) {
-            var marks = ConsoleValues.Marks(all,s.Key,new string[]{null}.Concat(s.Choices));
-            Need(marks[0] == null,when + ": the Default of " + s.Key + " is not marked");
-            for (int i = 0; i < s.Choices.Length; i++) {
-                var want = new List<string>();
-                for (int c = 0; c < consoles.Length; c++) {
-                    Dictionary<string,string> values; string v;
-                    if (all.TryGetValue(consoles[c],out values) && values.TryGetValue(s.Key,out v) && v == s.Choices[i]) want.Add(letters[c]);
-                }
-                string expected = want.Count == 0 ? null : String.Join("·",want.ToArray());
-                Need(marks[i + 1] == expected,when + ": " + s.Key + "=" + s.Choices[i] + " marked " + (marks[i + 1] ?? "none") + ", its values say " + (expected ?? "none"));
-            }
-        }
-        var rates = ConsoleValues.Marks(all,"frame_rate",GraphicsSettings.MenuFrameRates.Select(r => ConsoleValues.FrameRateChoice(r)));
-        for (int i = 0; i < rates.Length; i++)
-            Need(rates[i] == ConsoleValues.Mark(all,"frame_rate",ConsoleValues.FrameRateChoice(GraphicsSettings.MenuFrameRates[i])),when + ": frame rate row " + i);
+    static string Value(Dictionary<string,Dictionary<string,string>> all,string console,string key) {
+        Dictionary<string,string> values; string v;
+        return all.TryGetValue(console,out values) && values.TryGetValue(key,out v) ? v : null;
     }
     internal static void Run(string root) {
-        string dir = Path.Combine(root,"console-marks");
+        string dir = Path.Combine(root,"console-values"), file = Path.Combine(dir,ConsoleValues.FileName);
         Directory.CreateDirectory(dir);
-        var none = ConsoleValues.Take(dir);
-        Need(none.Count == 0 && ConsoleValues.Mark(none,"directional_shadow_quality","high") == null && !File.Exists(Path.Combine(dir,ConsoleValues.FileName)),"nothing before a run");
-        MarksMatch(none,"never played");
-        Played(dir,Own("series-x",new Dictionary<string,object> { {"resolution","3840x2160"}, {"frame_rate","unlocked"}, {"directional_shadow_quality","high"},
-            {"volumetrics_quality","high"}, {"taa","1"} }));
+        Need(ConsoleValues.Take(dir).Count == 0 && !File.Exists(file),"nothing before a run");
+        Played(dir,Own("series-x",new Dictionary<string,object> { {"resolution","3840x2160"}, {"frame_rate","unlocked"}, {"directional_shadow_quality","high"}, {"taa",1} }));
         var x = ConsoleValues.Take(dir);
-        Need(x.Count == 1 && x.ContainsKey("series-x") && File.Exists(Path.Combine(dir,ConsoleValues.FileName)),"a Series X run kept");
-        Need(ConsoleValues.Mark(x,"directional_shadow_quality","high") == "X" && ConsoleValues.Mark(x,"directional_shadow_quality","medium") == null,"Series X marks only");
-        MarksMatch(x,"Series X played");
-        Played(dir,Own("series-s",new Dictionary<string,object> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"},
-            {"volumetrics_quality","high"}, {"taa","1"} }));
+        Need(x.Count == 1 && File.Exists(file),"a Series X run kept");
+        Need(Value(x,"series-x","resolution") == "3840x2160" && Value(x,"series-x","taa") == "1" && Value(x,"series-x","volumetrics_quality") == null,"the values the run said, a number as its text");
+        Played(dir,Own("series-s",new Dictionary<string,object> { {"resolution","1920x1080"}, {"frame_rate","30"}, {"directional_shadow_quality","medium"} }));
         var both = ConsoleValues.Take(dir);
-        Need(both.Count == 2,"both profiles kept: " + both.Count);
-        Need(ConsoleValues.Mark(both,"directional_shadow_quality","high") == "X" && ConsoleValues.Mark(both,"directional_shadow_quality","medium") == "S","each profile its mark");
-        Need(ConsoleValues.Mark(both,"volumetrics_quality","high") == "S·X" && ConsoleValues.Mark(both,"taa","1") == "S·X","one S·X mark for a shared value");
-        Need(ConsoleValues.Mark(both,"resolution","3840x2160") == "X" && ConsoleValues.Mark(both,"resolution","1920x1080") == "S","the resolution's");
-        int unlocked = Array.IndexOf(GraphicsSettings.MenuFrameRates,"0"), thirty = Array.IndexOf(GraphicsSettings.MenuFrameRates,"30");
-        var rates = ConsoleValues.Marks(both,"frame_rate",GraphicsSettings.MenuFrameRates.Select(r => ConsoleValues.FrameRateChoice(r)));
-        Need(rates[unlocked] == "X" && rates[thirty] == "S" && rates[0] == null,"the frame rate's 0 is the catalogue's unlocked");
-        MarksMatch(both,"both played");
-        MarksMatch(ConsoleValues.Load(dir),"from the file");
-        Need(ConsoleValues.Load(dir)["series-x"]["directional_shadow_quality"] == "high","the file holds the Series X values");
+        Need(both.Count == 2 && Value(both,"series-x","directional_shadow_quality") == "high" && Value(both,"series-s","directional_shadow_quality") == "medium","each profile its own values");
+        Need(Files.Json.Serialize(ConsoleValues.Load(dir)) == Files.Json.Serialize(both),"read back from the file");
         Played(dir,Own("series-x",new Dictionary<string,object> { {"directional_shadow_quality","ultra"} }));
         var again = ConsoleValues.Take(dir);
-        Need(ConsoleValues.Mark(again,"directional_shadow_quality","ultra") == "X" && ConsoleValues.Mark(again,"directional_shadow_quality","high") == null
-            && ConsoleValues.Mark(again,"directional_shadow_quality","medium") == "S","a new run replaces its profile's values only");
-        MarksMatch(again,"Series X again");
+        Need(Value(again,"series-x","directional_shadow_quality") == "ultra" && Value(again,"series-x","resolution") == null
+            && Value(again,"series-s","directional_shadow_quality") == "medium","a new run replaces its profile's values only");
         var kept = Files.Json.Serialize(ConsoleValues.Load(dir));
         foreach (var bad in new object[] { null, Own("ps5",new Dictionary<string,object> { {"taa","2"} }), Own("series-s",null),
                 Own("series-s",new Dictionary<string,object>()), "series-s" }) {
@@ -74,12 +44,11 @@ internal static class ConsoleValuesChecks {
         Played(dir,Own("series-s",new Dictionary<string,object> { {"taa","2"} }),"something-else");
         ConsoleValues.Take(dir);
         Need(Files.Json.Serialize(ConsoleValues.Load(dir)) == kept,"another file's title_own ignored");
-        File.WriteAllText(Path.Combine(dir,ConsoleValues.FileName),"{ not json");
-        Need(ConsoleValues.Load(dir).Count == 0,"an unreadable file: no marks");
+        File.WriteAllText(file,"{ not json");
+        Need(ConsoleValues.Load(dir).Count == 0,"an unreadable file: no values");
         Played(dir,Own("series-s",new Dictionary<string,object> { {"taa","2"} }));
         var fresh = ConsoleValues.Take(dir);
-        Need(fresh.Count == 1 && ConsoleValues.Mark(fresh,"taa","2") == "S","written again after an unreadable file");
-        MarksMatch(fresh,"after an unreadable file");
+        Need(fresh.Count == 1 && Value(fresh,"series-s","taa") == "2","written again after an unreadable file");
     }
 }
 }

@@ -18,12 +18,8 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    internal const string RowTag = "row", KickerTag = "kicker";
+    internal const string RowTag = "row";
     Border Separator() { return new Border { Height = 1, Background = P("Edge"), Margin = new Thickness(0,2,0,2) }; }
-    static bool AfterKicker(Panel card) {
-        var last = card.Children.Count == 0 ? null : card.Children[card.Children.Count - 1] as FrameworkElement;
-        return last != null && (last.Tag as string) == KickerTag;
-    }
 
     List<AudioOutput> audioOutputs;
     List<AudioOutput> Outputs() { return audioOutputs ?? (audioOutputs = demo ? AudioOutputs.Sample() : AudioOutputs.Read()); }
@@ -210,13 +206,6 @@ internal sealed partial class Shell {
         try { MfgUnlocker.WriteConfig(SettingsHome,g,Environment.GetEnvironmentVariable(MfgUnlocker.Env)); }
         catch (Exception e) { if (!Diagnostics.Unavailable(e)) throw; }
     }
-    UIElement LockedSegments(string name,string[] labels,int selected,string[] reasons,Action<int> changed,bool enabled,bool respectAvailability = false) {
-        if (respectAvailability && AdapterSettings.Enabled)
-            selected = AdapterSettings.AvailablePick(selected,reasons);
-        return Segmented(name,labels,selected,changed,enabled,off:reasons);
-    }
-
-    internal static string HdrBlackNits(int units) { return (units / 10000.0).ToString("0.####",CultureInfo.InvariantCulture); }
 
     [StructLayout(LayoutKind.Sequential)] struct PadState { public uint Packet; public ushort Buttons; public byte LeftTrigger, RightTrigger; public short LX, LY, RX, RY; }
     [DllImport("xinput1_4.dll")] static extern int XInputGetState(int user,out PadState state);

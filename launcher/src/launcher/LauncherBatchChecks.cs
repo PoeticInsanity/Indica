@@ -371,13 +371,6 @@ internal static class LauncherBatchChecks {
         need(!gs.RayReconstruction && !gs.FrameWarp && gs.DlssPreset == "default" && gs.FrameGeneration == "off" && gs.SwitchWord("dlss_nr") == "off","each trim applied");
         before.Restore(gs);
         need(keys.Select(k => gs.Field(k)).SequenceEqual(held) && gs.FrameGeneration == "4x","undone exactly: " + String.Join(",",keys.Select(k => Convert.ToString(gs.Field(k)))));
-        Func<string,VramFit.Choice,VramFit.Card,string> badges = (key,choice,where) => String.Join(",",VramFit.Badges(key,choice,where));
-        var modelM = quality.Copy(); modelM.DlssPreset = "m";
-        need(badges("dlss_preset",modelM,c8) == VramFit.Experimental && badges("dlss_preset",quality,c8) == "","model M experimental, K not");
-        need(badges("ray_reconstruction",quality,c8) == VramFit.Heavy && badges("neural_rendering",quality,c8) == VramFit.Heavy
-            && badges("frame_generation",quality,c8) == VramFit.Heavy && badges("frame_warp",quality,c8) == "","the features' badges");
-        need(badges("console",quality,c8) == VramFit.Heavy && badges("console",quality,card("NVIDIA GeForce RTX 3070",8,"series-s",1920,1080)) == "","Series X heavy, Series S not");
-        need(badges("resolution",quality,card("NVIDIA GeForce RTX 3070",8,"series-s",3440,1440)) == VramFit.Heavy && badges("resolution",quality,card("NVIDIA GeForce RTX 3070",8,"series-s",2560,1080)) == "","1440p and over heavy");
         var x1440 = calibrated(card("NVIDIA GeForce RTX 3070",8,"series-x",2560,1440));
         x1440.RenderWidth = 1707; x1440.RenderHeight = 960;
         var line = new VramFit.Choice { Upscaler = "dlss", DlssMode = "quality", DlssPreset = "k", FrameGeneration = "2x", RayReconstruction = true };

@@ -3151,7 +3151,7 @@ internal static class Checks {
         Check((string)json["frame_generator"] == "dlss" && (int)json["texture_detail"] == 1);
         var back = GraphicsSettings.Load(engineHome);
         Check(back.Resolution == "1920x1080" && Math.Abs(back.Sharpen - 0.4) < 1e-9 && back.FrameMultiplier == 3 && back.FrameGenerator == "dlss");
-        Check(back.TextureDetail == 1 && back.Departures().Contains("dep_texture_detail") && back.Departures().Contains("dep_title_settings"));
+        Check(back.TextureDetail == 1);
         Check(back.TitleChoice("gamma",GraphicsSettings.TitlePicture.First(t => t.Key == "gamma").Value) == "20" && back.TitleChoice("taa",new[]{"0","1","2"}) == null);
         Check(GraphicsSettings.TitlePicture.All(t => t.Value.Length > 0) && GraphicsSettings.Resolutions[0] == null && GraphicsSettings.MenuFrameRates[0] == null);
         back.FrameGenerator = null; back.ConsoleImage(); back.Save(engineHome,"launcher");
@@ -3159,7 +3159,7 @@ internal static class Checks {
         Check((GraphicsSettings.Migrates ? json.ContainsKey("frame_generator") && json["frame_generator"] == null : !json.ContainsKey("frame_generator"))
             && (int)json["texture_detail"] == 0 && ((Dictionary<string,object>)json["title_settings"]).Count == 0);
         var reread = GraphicsSettings.Load(engineHome);
-        Check(reread.TextureDetail == 0 && reread.FrameGenerator == null && !reread.Departures().Contains("dep_texture_detail"));
+        Check(reread.TextureDetail == 0 && reread.FrameGenerator == null);
         json["texture_detail"] = 7; json["frame_generation_multiplier"] = 2.5; json["frame_generator"] = "other"; json["sharpen"] = "x";
         File.WriteAllText(file,Files.Json.Serialize(json));
         reread = GraphicsSettings.Load(engineHome);
@@ -3233,7 +3233,6 @@ internal static class Checks {
         File.WriteAllText(file,Files.Json.Serialize(raw));
         var g = GraphicsSettings.Load(home);
         Check(g.ConsoleRequest == "series-s" && g.Passes["shadows"] == "reduced" && g.Passes["ray_tracing"] == "off" && g.Passes["volumetrics"] == "console" && g.Passes["reflections"] == "console");
-        Check(g.Departures().Count(d => d.StartsWith("pass_")) == 2);
         var game = new GameEntry();
         Check(game.console == "series-x" && g.TakeConsoleRequest(game,home) && game.console == "series-s");
         var after = GraphicsSettings.Load(home);
@@ -3297,7 +3296,6 @@ internal static class Checks {
         var d = GraphicsSettings.Defaults();
         Check(d.Cap == 0 && d.Upscaler == "dlss" && d.DlssMode == "quality" && d.FrameGeneration == "off" && d.Reflex == "on" && d.RayTracingMode == null);
         Check(d.TitleFrameRate == null && d.Passes.Values.All(v => v == "console") && d.Language == "en" && d.ConsoleRequest == null && d.Recommended());
-        Check(d.Departures().SequenceEqual(new[]{"dep_cap","dep_upscaler"}));
         var g = GraphicsSettings.Load(home); Check(!g.Exists && g.Upscaler == "dlss" && g.Recommended());
         g = GraphicsSettings.Ensure(home,"fr");
         string path = GraphicsSettings.PathIn(home);
@@ -3307,7 +3305,7 @@ internal static class Checks {
         Check(((json.Get("title_settings") as Dictionary<string,object>).Get("frame_rate") == null) && (string)json["shadows"] == "console" && (string)json["language"] == "fr");
         File.WriteAllText(path,"{\"format\":\"coroq-graphics\",\"version\":1}");
         g = GraphicsSettings.Load(home);
-        Check(g.Exists && g.Upscaler == "off" && g.Reflex == "off" && g.DlssMode == "quality" && g.TitleFrameRate == null && g.Departures().SequenceEqual(new[]{"dep_cap"}) && !g.HasLanguage);
+        Check(g.Exists && g.Upscaler == "off" && g.Reflex == "off" && g.DlssMode == "quality" && g.TitleFrameRate == null && g.Cap == 0 && !g.HasLanguage);
         json["overlay_corner"] = "top-left"; json["frame_rate_cap"] = 45; json["quality"] = "ultra"; json["upscaler"] = "dlss"; json["ray_tracing_mode"] = "EXACT";
         ((Dictionary<string,object>)json["title_settings"])["motion_blur"] = "off";
         File.WriteAllText(path,Files.Json.Serialize(json));
@@ -3320,10 +3318,10 @@ internal static class Checks {
         Check((string)title["frame_rate"] == "40" && (string)title["motion_blur"] == "off" && (string)json["ray_tracing_mode"] == "EXACT" && (string)json["quality"] == "ultra");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         json["dlss_mode"] = "ultra_performance"; json["skip_intro"] = "later-value"; File.WriteAllText(path,Files.Json.Serialize(json));
-        g = GraphicsSettings.Load(home); Check(g.DlssMode == "ultra_performance" && g.SkipIntro == "later-value" && g.Departures().Contains("dep_title_settings"));
+        g = GraphicsSettings.Load(home); Check(g.DlssMode == "ultra_performance" && g.SkipIntro == "later-value");
         g.Save(home,"launcher"); json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check((string)json["skip_intro"] == "later-value" && (string)json["dlss_mode"] == "ultra_performance");
-        Check(GraphicsSettings.Defaults().SkipIntro == "off" && GraphicsSettings.Defaults().OtherTitleSettings == 0);
+        Check(GraphicsSettings.Defaults().SkipIntro == "off" && GraphicsSettings.Defaults().TitleSettings.Keys.All(k => k == "frame_rate"));
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         json["dlss_mode"] = "custom"; json["render_scale"] = 60; File.WriteAllText(path,Files.Json.Serialize(json));
         g = GraphicsSettings.Load(home); Check(g.DlssMode == "custom" && g.RenderScale == 60);
@@ -3352,12 +3350,12 @@ internal static class Checks {
         json["lod_bias"] = "auto"; json["adapter"] = "Card A"; json["vram_limit_mb"] = 8192;
         File.WriteAllText(path,Files.Json.Serialize(json));
         var lot3 = GraphicsSettings.Load(home);
-        Check(lot3.Cap == 120 && Math.Abs(lot3.Sharpen - 0.3) < 1e-9 && lot3.LodBias == "auto" && lot3.Departures().Contains("dep_sharpen") && lot3.Departures().Contains("dep_lod_bias"));
+        Check(lot3.Cap == 120 && Math.Abs(lot3.Sharpen - 0.3) < 1e-9 && lot3.LodBias == "auto");
         lot3.Reflex = "on"; lot3.Save(home,"launcher");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check((int)json["frame_rate_cap"] == 120 && (string)json["dlss_preset"] == "k" && (int)json["frame_generation_multiplier"] == 3 && (string)json["lod_bias"] == "auto");
         Check((string)json["adapter"] == "Card A" && (int)json["vram_limit_mb"] == 8192 && Convert.ToDouble(json["sharpen"]) == 0.3);
-        lot3.ConsoleImage(); Check(lot3.Sharpen == 0 && lot3.LodBias == "off" && !lot3.Departures().Contains("dep_sharpen"));
+        lot3.ConsoleImage(); Check(lot3.Sharpen == 0 && lot3.LodBias == "off");
         lot3.Save(home,"launcher");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check(Convert.ToDouble(json["sharpen"]) == 0 && (string)json["lod_bias"] == "off" && (int)json["frame_rate_cap"] == 30 && (string)json["dlss_preset"] == "k");
@@ -3366,10 +3364,9 @@ internal static class Checks {
         g.Reflex = "boost"; g.Save(home,"launcher");
         json = Files.Json.Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
         Check((int)json["added_later"] == 7 && (string)json["reflex"] == "boost");
-        g.ConsoleImage(); Check(g.Departures().Count == 0 && g.TitleFrameRate == null && g.Upscaler == "off" && g.Reflex == "boost");
+        g.ConsoleImage(); Check(g.Cap == 30 && g.FrameGeneration == "off" && g.TextureDetail == 0 && g.Passes.Values.All(v => v == "console") && g.TitleFrameRate == null && g.Upscaler == "off" && g.Reflex == "boost");
         Check(g.TitleSettings.Count == 0 && g.DlssMode == "quality" && g.ConsoleRequest == "series-x" && g.RayTracingMode == "console");
-        g.Passes["shadows"] = "off"; Check(g.Departures().SequenceEqual(new[]{"pass_shadows_off"}));
-        g.DlssMode = "quality"; Check(!g.Recommended());
+        g.Passes["shadows"] = "off"; g.DlssMode = "quality"; Check(!g.Recommended());
         g.Recommend(); Check(g.Recommended() && g.DlssMode == "quality" && g.Passes["shadows"] == "off" && g.Upscaler == "dlss" && g.TitleFrameRate == null && g.Cap == 0);
         var start = new System.Diagnostics.ProcessStartInfo();
         g.Apply(start,path); Check(start.EnvironmentVariables["COROQ_GRAPHICS_FILE"] == path);
