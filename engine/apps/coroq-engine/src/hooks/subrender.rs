@@ -9,6 +9,8 @@ use coroq_game::subrender::{Act, By, ElementFill, RecordingThreadPatch, ThreadTa
 mod phases;
 mod side_tables;
 
+pub(super) use phases::first_bind;
+
 const BUILT: usize = 5;
 
 struct ThreadLayout {

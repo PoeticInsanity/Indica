@@ -139,6 +139,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Picture:** With the lighting phase split in four (`COROQ_LIGHTING_SPLIT_4WAY`, off by default), the first part could
   be handed to the graphics card before the second had written the buffers both read. It now ends after them
   (`COROQ_LIGHTING_A1_AFTER_WRITES=0`). The part times of `COROQ_LIGHTING_PROF=1` say how long each part waited.
+- **Picture:** With the lighting phase split in three or four (off by default), two shared tables that only this phase
+  fills could be filled by another part than in the whole phase, from that part's own views. The parts now fill them in
+  the game's order (`COROQ_LIGHTING_BLOCKS_IN_ORDER=0`).
 - **Engine and performance:** Four counts per frame that the log gives every five seconds were about five times too high:
   command allocators, objects made, copies of small buffers and buffer views looked at. What five seconds had counted was
   divided by the frames of the last second.

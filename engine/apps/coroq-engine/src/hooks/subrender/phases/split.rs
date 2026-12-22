@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-mod order;
+pub(super) mod order;
 mod parts;
 mod sites;
 mod sync;
@@ -40,6 +40,7 @@ pub(super) struct Switches {
     a2_first: bool,
     c_after_a1: bool,
     a1_after_writes: bool,
+    blocks_in_order: bool,
     part_constants: bool,
     fallback: bool,
     pub(super) profile: bool,
@@ -70,6 +71,7 @@ pub(super) fn switches() -> &'static Switches {
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
             a1_after_writes: kept_on(var("COROQ_LIGHTING_A1_AFTER_WRITES").as_deref()),
+            blocks_in_order: kept_on(var("COROQ_LIGHTING_BLOCKS_IN_ORDER").as_deref()),
             part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
             fallback: kept_on(var("COROQ_SPLIT_FALLBACK").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
@@ -954,6 +956,7 @@ fn install_lighting(base: usize, s: &Switches) {
         s.c_after_a1,
         s.a2_first
     );
+    tracing::info!("render phases: lighting split: {}", order::says(s));
 }
 
 #[cfg(test)]

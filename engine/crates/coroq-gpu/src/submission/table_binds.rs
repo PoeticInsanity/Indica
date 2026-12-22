@@ -178,6 +178,10 @@ pub fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) -> R {
     GATE.bind(block, per_block(), bind)
 }
 
+pub fn binding() -> bool {
+    HELD.get().stripes != 0
+}
+
 pub const RINGS_WAIT_LIMIT: Duration = Duration::from_secs(20);
 
 pub fn rings_wait() -> bool {

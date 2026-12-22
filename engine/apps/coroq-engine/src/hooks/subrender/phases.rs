@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use coroq_game::mips::GuestCall;
 use coroq_game::subrender::PhaseQueue;
+pub(in crate::hooks) use split::order::first_bind;
 use schedule::{
     Ahead, CallSite, DURATION_SLOTS, HEAVY_US, Layout, MOST_SLOTS, Order, Phase, Queued,
     RAISE_FROM, Raise, Ring, Take, ThreadPriority, WRITE_DONE,

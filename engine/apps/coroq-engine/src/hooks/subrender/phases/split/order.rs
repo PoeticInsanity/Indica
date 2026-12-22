@@ -6,11 +6,16 @@ use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use super::{ROLE_A, ROLE_A2, switches, sync};
+use super::{LIGHT_PART_TIER, LIGHT_ROLE, ROLE_A, ROLE_A2, ROLE_B, Switches, switches, sync};
 
 const A1_BEGAN: u8 = 1 << 0;
 const A2_BEGAN: u8 = 1 << 1;
 const WRITTEN: u8 = 1 << 2;
+const FIRST_BOUND: u8 = 1 << 3;
+const SECOND_BOUND: u8 = 1 << 4;
+
+pub(super) const FIRST_BLOCK: usize = 0x2E;
+pub(super) const SECOND_BLOCK: usize = 0x04;
 
 pub(super) const UNSTARTED_MOST: Duration = Duration::from_secs(2);
 
@@ -131,9 +136,9 @@ pub(super) fn began(role: u8) {
 
 fn left_marks(role: u8, tier: u8) -> u8 {
     match (role, tier) {
-        (ROLE_A, 4) => A1_BEGAN,
-        (ROLE_A, _) => A1_BEGAN | WRITTEN,
-        (ROLE_A2, _) => A2_BEGAN | WRITTEN,
+        (ROLE_A, 4) => A1_BEGAN | FIRST_BOUND,
+        (ROLE_A, _) => A1_BEGAN | FIRST_BOUND | SECOND_BOUND | WRITTEN,
+        (ROLE_A2, _) => A2_BEGAN | SECOND_BOUND | WRITTEN,
         _ => 0,
     }
 }
@@ -146,7 +151,7 @@ pub(super) fn left(role: u8, tier: u8) {
 }
 
 pub(super) fn written() {
-    MARKS.mark(WRITTEN);
+    MARKS.mark(WRITTEN | SECOND_BOUND);
 }
 
 fn wait_for(any_of: u8, maker: u8, profile: &AtomicU64, late: &AtomicU64, what: &str) {
@@ -163,6 +168,7 @@ fn wait_for(any_of: u8, maker: u8, profile: &AtomicU64, late: &AtomicU64, what: 
 
 pub(super) fn a1_leaves() {
     static LATE: AtomicU64 = AtomicU64::new(0);
+    MARKS.mark(FIRST_BOUND);
     if switches().a1_after_writes {
         wait_for(
             WRITTEN,
@@ -174,12 +180,68 @@ pub(super) fn a1_leaves() {
     }
 }
 
+fn awaited(role: u8, tier: u8, block: usize) -> Option<(u8, u8)> {
+    match (block, role) {
+        (_, 0 | ROLE_A) => None,
+        (FIRST_BLOCK, _) => Some((FIRST_BOUND, A1_BEGAN)),
+        (SECOND_BLOCK, r) if r != ROLE_A2 => Some((SECOND_BOUND, if tier == 4 { A2_BEGAN } else { A1_BEGAN })),
+        _ => None,
+    }
+}
+
+fn bound_mark(role: u8, block: usize) -> u8 {
+    match (block, role) {
+        (FIRST_BLOCK, ROLE_A) => FIRST_BOUND,
+        (SECOND_BLOCK, ROLE_A | ROLE_A2) => SECOND_BOUND,
+        _ => 0,
+    }
+}
+
+fn before_first_bind(role: u8, block: usize) {
+    static LATE: AtomicU64 = AtomicU64::new(0);
+    let Some((any_of, maker)) = awaited(role, LIGHT_PART_TIER.with(Cell::get), block) else {
+        return;
+    };
+    let profile = match role {
+        ROLE_A2 => &sync::PROFILE_A2_WAIT_US,
+        ROLE_B => &sync::PROFILE_B_WAIT_US,
+        _ => &sync::PROFILE_C_WAIT_US,
+    };
+    wait_for(any_of, maker, profile, &LATE, "a lighting part filled a shared table ahead of the part before it, not started,");
+}
+
+pub(in crate::hooks) fn first_bind<R>(block: usize, bind: impl FnOnce() -> R) -> R {
+    let role = LIGHT_ROLE.with(Cell::get);
+    if role == 0 {
+        return bind();
+    }
+    if switches().blocks_in_order && !coroq_hle::table_binds::binding() {
+        before_first_bind(role, block);
+    }
+    let bound = bind();
+    let mark = bound_mark(role, block);
+    if mark != 0 {
+        MARKS.mark(mark);
+    }
+    bound
+}
+
+pub(super) fn says(s: &Switches) -> String {
+    format!(
+        "A1 leaves once A2 has written the buffers they share: {} (COROQ_LIGHTING_A1_AFTER_WRITES), the two tables only \
+         the lighting fills are filled by the part that does it in the whole phase: {} (COROQ_LIGHTING_BLOCKS_IN_ORDER), \
+         each part starts with the constants of the whole phase: {} (COROQ_LIGHTING_PART_CONSTANTS), whole phases after a \
+         wait that met its limit: {} (COROQ_SPLIT_FALLBACK)",
+        s.a1_after_writes, s.blocks_in_order, s.part_constants, s.fallback
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
     use std::thread;
 
-    use super::super::{ROLE_B, ROLE_C, sites};
+    use super::super::{ROLE_C, sites};
     use super::*;
     use crate::hooks::title_image;
 
@@ -197,7 +259,7 @@ mod tests {
         let a1 = waiting(&marks, 7, WRITTEN, A2_BEGAN, Duration::ZERO);
         thread::sleep(Duration::from_millis(20));
         assert!(!a1.is_finished(), "a started part is waited for past any limit");
-        marks.mark(A1_BEGAN);
+        marks.mark(SECOND_BOUND);
         thread::sleep(Duration::from_millis(20));
         assert!(!a1.is_finished(), "another mark does not let it go");
         marks.mark(WRITTEN);
@@ -217,7 +279,7 @@ mod tests {
         assert!(!late.is_finished());
         marks.mark(WRITTEN);
         assert!(late.join().unwrap());
-        assert!(marks.wait(2, WRITTEN, A2_BEGAN, Duration::ZERO), "the wait of another set ends at once");
+        assert!(marks.wait(2, FIRST_BOUND, A1_BEGAN, Duration::ZERO), "the wait of another set ends at once");
     }
 
     #[test]
@@ -225,21 +287,61 @@ mod tests {
         let marks = Arc::new(Marks::new());
         assert!(marks.has(WRITTEN), "nothing waits before the first set");
         marks.start(1);
-        marks.mark(A2_BEGAN);
-        let old = waiting(&marks, 1, WRITTEN, A2_BEGAN, Duration::ZERO);
+        marks.mark(A1_BEGAN);
+        let old = waiting(&marks, 1, FIRST_BOUND, A1_BEGAN, Duration::ZERO);
         thread::sleep(Duration::from_millis(10));
         marks.start(2);
         assert!(old.join().unwrap());
-        assert!(!marks.has(A2_BEGAN | WRITTEN));
+        assert!(!marks.has(A1_BEGAN | FIRST_BOUND));
+    }
+
+    #[test]
+    fn each_table_waits_for_the_part_that_fills_it_in_the_whole_phase() {
+        assert_eq!(awaited(ROLE_A2, 4, FIRST_BLOCK), Some((FIRST_BOUND, A1_BEGAN)));
+        assert_eq!(awaited(ROLE_B, 4, FIRST_BLOCK), Some((FIRST_BOUND, A1_BEGAN)));
+        assert_eq!(awaited(ROLE_B, 4, SECOND_BLOCK), Some((SECOND_BOUND, A2_BEGAN)));
+        assert_eq!(awaited(ROLE_B, 3, SECOND_BLOCK), Some((SECOND_BOUND, A1_BEGAN)), "in fewer parts A does A2's work");
+        for role in [0, ROLE_A] {
+            for block in [FIRST_BLOCK, SECOND_BLOCK] {
+                assert_eq!(awaited(role, 4, block), None, "the first part and the whole phase never wait");
+            }
+        }
+        assert_eq!(awaited(ROLE_A2, 4, SECOND_BLOCK), None);
+        assert_eq!(awaited(ROLE_C, 4, 0x22), None);
+        assert_eq!(bound_mark(ROLE_A, FIRST_BLOCK), FIRST_BOUND);
+        assert_eq!([ROLE_A, ROLE_A2].map(|r| bound_mark(r, SECOND_BLOCK)), [SECOND_BOUND; 2]);
+        assert_eq!([0, ROLE_B, ROLE_C].map(|r| bound_mark(r, SECOND_BLOCK) | bound_mark(r, FIRST_BLOCK)), [0; 3]);
     }
 
     #[test]
     fn a_part_that_ends_leaves_no_other_waiting() {
         assert_eq!(left_marks(ROLE_A, 4) & WRITTEN, 0, "A1's end does not stand for A2's writes");
         let all = left_marks(ROLE_A, 4) | left_marks(ROLE_A2, 4);
-        assert_eq!(all, A1_BEGAN | A2_BEGAN | WRITTEN);
+        assert_eq!(all, A1_BEGAN | A2_BEGAN | WRITTEN | FIRST_BOUND | SECOND_BOUND);
         assert_eq!(left_marks(ROLE_A, 3) | A2_BEGAN, all);
         assert_eq!([0, ROLE_B, ROLE_C].map(|r| left_marks(r, 4)), [0; 3]);
+    }
+
+    #[test]
+    fn a1_holds_no_table_back_while_it_waits_for_the_writes() {
+        start(11);
+        began(ROLE_A);
+        began(ROLE_A2);
+        let a1 = thread::spawn(|| {
+            sync::MY_EPOCH.with(|e| e.set(11));
+            a1_leaves();
+        });
+        assert!(MARKS.wait(11, FIRST_BOUND, A1_BEGAN, Duration::ZERO));
+        assert!(!a1.is_finished());
+        written();
+        a1.join().unwrap();
+    }
+
+    #[test]
+    fn a_table_bound_while_another_is_filled_waits_for_no_part() {
+        assert!(!coroq_hle::table_binds::binding());
+        assert!(coroq_hle::table_binds::first_bind(0x30, coroq_hle::table_binds::binding));
+        assert!(!coroq_hle::table_binds::binding());
     }
 
     #[test]
@@ -270,5 +372,27 @@ mod tests {
             title_image::assert_holds(rva, &call);
             assert!((sites::LIGHTING_A2_START..sites::LIGHT_47.rva).contains(&rva));
         }
+    }
+
+    #[test]
+    fn the_two_tables_are_first_bound_by_the_parts_the_marks_name() {
+        const BINDS: usize = 0x052D_22E0;
+        let first = (0x015B_4B7B, [0xE8, 0x60, 0x20, 0xFB, 0x01]);
+        let binds = [
+            (0x0356_77F8, [0xE8, 0xE3, 0xAA, 0xD6, 0x01], (0x0356_77F0, FIRST_BLOCK as u8)),
+            (0x015B_5787, [0xE8, 0x54, 0xCB, 0xD1, 0x03], (0x015B_5782, SECOND_BLOCK as u8)),
+            (0x015B_5E08, [0xE8, 0xD3, 0xC4, 0xD1, 0x03], (0x015B_5E03, SECOND_BLOCK as u8)),
+        ];
+        for (rva, call, (names, block)) in binds {
+            title_image::assert_holds(rva, &call);
+            title_image::assert_holds(names, &[0xBA, block, 0, 0, 0]);
+            assert_eq!(title_image::aims_at(rva, &call, 1, 0), BINDS, "title+{rva:#x}");
+        }
+        title_image::assert_holds(first.0, &first.1);
+        assert_eq!(title_image::aims_at(first.0, &first.1, 1, 0), 0x0356_6BE0);
+        assert_eq!(first.0, sites::LIGHT_3F.rva + 10, "the first thing part A1 does");
+        assert!((sites::LIGHTING_A2_START..sites::LIGHT_47.rva).contains(&binds[1].0));
+        assert!((sites::LIGHTING_B_START..sites::LIGHT_49B.rva).contains(&binds[2].0));
+        assert_eq!(title_image::BUILD, sites::RETAIL);
     }
 }
