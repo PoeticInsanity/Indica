@@ -302,7 +302,7 @@ impl DrawList {
             let p = points[k];
             let before = k.checked_sub(1).and_then(|k| ways.get(k));
             let (Some(&(a, la)), Some(&(b, lb))) = (before, ways.get(k)) else {
-                let ([ux, uy], end) = before.map_or((ways[k].0, -reach), |w| (w.0, reach));
+                let ([ux, uy], end) = before.map_or_else(|| (ways[k].0, -reach), |w| (w.0, reach));
                 return [1.0, -1.0].map(|side| [p[0] + ux * end - uy * reach * side, p[1] + uy * end + ux * reach * side]);
             };
             let bend = (1.0 + a[0] * b[0] + a[1] * b[1]).max(1e-3);
@@ -399,5 +399,27 @@ impl DrawList {
     pub fn text_centred(&mut self, font: &Font, style: Style, cx: f32, y: f32, text: &str, color: Rgba) {
         let x = cx - font.measure(style, text, 0.0) / 2.0;
         self.text(font, style, x, y, text, color, 0.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_runs_from_its_first_point_past_its_last() {
+        let white = Rgba::hex(0xffffff, 1.0);
+        for points in [vec![[4.0, 10.0], [24.0, 10.0]], vec![[4.0, 10.0], [14.0, 2.0], [24.0, 10.0]]] {
+            let mut out = DrawList::new();
+            out.path(&points, 2.0, white);
+            assert_eq!(out.quads(), points.len() - 1);
+            let across = |pick: fn(f32, f32) -> f32, from| out.verts.iter().map(|v| v.pos[0]).fold(from, pick);
+            assert!(across(f32::min, f32::MAX) < 4.0 && across(f32::max, f32::MIN) > 24.0);
+            assert!(out.verts.iter().all(|v| v.pos.iter().all(|p| p.is_finite())));
+        }
+        let mut out = DrawList::new();
+        out.path(&[[4.0, 10.0]], 2.0, white);
+        out.path(&[], 2.0, white);
+        assert_eq!(out.quads(), 0);
     }
 }
