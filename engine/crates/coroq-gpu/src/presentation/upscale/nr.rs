@@ -5,6 +5,7 @@ mod auto;
 mod chain;
 mod choices;
 mod maker;
+mod pace;
 mod passes;
 mod pressure;
 mod quiet;
@@ -1425,6 +1426,15 @@ impl State {
         let running = self.live.is_some() || self.next.is_some() || self.gone.is_some() || self.is_wanted();
         let rules = pressure::rules();
         let mut watch = held(&pressure::PRESSURE);
+        let shown = self.live.as_ref().filter(|live| live.used).map(|live| (live.made.work, live.passes()));
+        if let Some(away) = watch.timed(rules, shown, crate::host::frame_time::recent::last_neural()) {
+            tracing::info!(
+                "DLSS 5 neural rendering: {:.0} ms of the card for a frame instead of {:.0}: Windows has moved its \
+                 memory off the card",
+                away.took_ms,
+                away.usual_ms
+            );
+        }
         if !watch.blocked(rules, running, frame, level, memory, sizes) {
             PAUSED.store(false, Relaxed);
             return false;

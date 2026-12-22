@@ -489,6 +489,7 @@ impl Host {
                 });
                 let times = Times { busy, span, load, neural, generation }.map(|ticks| ticks as f64 * ms);
                 let complete = columns.filter(|_| wait.from_previous);
+                recent::neural(times.neural as f32);
                 crate::diag::hitch_window::measured(frame, times.busy, complete);
                 crate::diag::frame_file::card_time(frame, Some(times.busy), columns);
                 window.measured(times, (known && wait.unknown == 0).then(|| wait.unsent as f64 * ms));

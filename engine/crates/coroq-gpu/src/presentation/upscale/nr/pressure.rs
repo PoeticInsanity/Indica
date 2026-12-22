@@ -3,6 +3,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
+use super::pace::{At, Away, Pace};
 use crate::memory::card_budget::Figures;
 use crate::memory::card_budget::pressure::GIVE;
 
@@ -18,6 +19,7 @@ pub(super) struct Rules {
     resume: u16,
     slow: u16,
     thrash: u64,
+    by_its_time: bool,
 }
 
 const RIDE_OUT: Rules = Rules {
@@ -31,6 +33,7 @@ const RIDE_OUT: Rules = Rules {
     resume: 120,
     slow: 300,
     thrash: 1800,
+    by_its_time: true,
 };
 
 const MOST_DOUBLINGS: u16 = 4;
@@ -46,6 +49,7 @@ const AT_ONCE: Rules = Rules {
     resume: 300,
     slow: 300,
     thrash: 0,
+    by_its_time: false,
 };
 
 pub(super) fn on_unless_off(value: Option<&str>) -> bool {
@@ -66,8 +70,9 @@ pub(super) fn rules() -> &'static Rules {
             slow = rules.slow,
             longest = rules.slow << MOST_DOUBLINGS,
             "DLSS 5 neural rendering: a running feature rides out short memory pressure (the in-game phone, a menu) and \
-             resumes after fewer frames once the card is calm; each return that does not last doubles the wait before \
-             the next one (COROQ_DLSS_NR_RIDE_OUT=0 pauses at the first pressured frame and waits 300)"
+             resumes after fewer frames once the card is calm; one that takes five times its usual time, its memory \
+             being off the card, is paused at once; each return that does not last doubles the wait before the next \
+             one (COROQ_DLSS_NR_RIDE_OUT=0 pauses at the first pressured frame and waits 300)"
         );
         rules
     })
@@ -156,6 +161,8 @@ pub(super) struct Pressure {
     card: Strain,
     level: Strain,
     models: Vec<([u32; 2], u64)>,
+    pace: Pace,
+    away: bool,
 }
 
 pub(super) static PRESSURE: Mutex<Pressure> = Mutex::new(Pressure::NEW);
@@ -169,7 +176,15 @@ impl Pressure {
         card: Strain::NEW,
         level: Strain::NEW,
         models: Vec::new(),
+        pace: Pace::NEW,
+        away: false,
     };
+
+    pub(super) fn timed(&mut self, r: &Rules, at: Option<At>, measure: (u32, f32)) -> Option<Away> {
+        let away = if r.by_its_time { self.pace.observe(at, measure) } else { None };
+        self.away = away.is_some();
+        away
+    }
 
     pub(super) fn blocked(
         &mut self,
@@ -188,7 +203,7 @@ impl Pressure {
         }
         if self.recovery.is_none() {
             let pause = if running {
-                over_by(memory, r.severe_over) || card >= r.card_frames || level_frames >= r.level_frames
+                self.away || over_by(memory, r.severe_over) || card >= r.card_frames || level_frames >= r.level_frames
             } else {
                 bad
             };
@@ -197,7 +212,7 @@ impl Pressure {
             }
         }
         let good = !bad && !running && fits_to_resume(r, memory, sizes, self.model_at(sizes[1]));
-        let severe = over_by(memory, r.severe_over);
+        let severe = self.away || over_by(memory, r.severe_over);
         if self.recovery(r, frame, severe).observe(r, frame, good, under_target(memory)) {
             self.recovery = None;
             self.resumed = Some(frame);
@@ -559,6 +574,34 @@ mod tests {
         for _ in 0..8 {
             assert_eq!(play(&mut p, &AT_ONCE, &mut frame, 30, sizes), 300);
         }
+    }
+
+    #[test]
+    fn a_model_off_the_card_is_paused_though_windows_says_there_is_room() {
+        let sizes = [[2560, 1440], [2560, 1440]];
+        let at = Some((sizes[1], 1));
+        let calm = figures(8_192 << 20, 4_096 << 20);
+        let play = |r: &Rules, p: &mut Pressure, frame: &mut u32, ms: f32, frames: u32| {
+            (0..frames).find(|_| {
+                *frame += 1;
+                p.timed(r, at, (*frame, ms));
+                p.blocked(r, true, u64::from(*frame), CALM, calm, sizes)
+            })
+        };
+        let r = &RIDE_OUT;
+        let (mut p, mut frame) = (Pressure::NEW, 0);
+        assert_eq!(play(r, &mut p, &mut frame, 4.1, 100), None);
+        for wait in [r.slow, r.slow, 2 * r.slow, 4 * r.slow] {
+            assert!(play(r, &mut p, &mut frame, 80.0, 60).is_some_and(|frames| frames < 16));
+            assert_eq!(p.waits_for(r), Some(wait));
+            p.timed(r, None, (frame, 80.0));
+            while p.blocked(r, false, u64::from(frame), CALM, calm, sizes) {
+                frame += 1;
+            }
+        }
+        let (mut p, mut frame) = (Pressure::NEW, 0);
+        assert_eq!(play(&AT_ONCE, &mut p, &mut frame, 4.1, 100), None);
+        assert_eq!(play(&AT_ONCE, &mut p, &mut frame, 80.0, 100), None, "COROQ_DLSS_NR_RIDE_OUT=0: as before");
     }
 
     #[test]

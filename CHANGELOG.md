@@ -131,7 +131,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   before was taken for one that had ended badly.
 - **Upscaling and frame generation:** On a card with too little memory for it, DLSS 5 was loaded and taken off again every
   few seconds, with a hitch each time. Each return that does not last now doubles the wait before the next one, from 300
-  frames to 4,800. Another render size, or DLSS 5 turned off and on again, starts from 300.
+  frames to 4,800. Another render size, or DLSS 5 turned off and on again, starts from 300. Where Windows has moved its
+  memory off the card, it took 80 ms of each frame instead of 4, for up to 18 seconds: it is now paused within a second.
 - **Upscaling and frame generation:** With FSR or XeSS, the first picture after a stop of more than a second could still
   hold a trace of the one before it. The upscaler's history now starts again there, as that of DLSS already did.
 - **Memory and streaming:** A video memory budget that Windows gives as 0, which can happen for a moment, was taken for
