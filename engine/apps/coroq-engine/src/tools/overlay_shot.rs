@@ -4,12 +4,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use coroq_hle::overlay_shot::{self, Output, Shot};
+use coroq_hle::overlay_shot::{self, Output, Panel, Shot, Stage, State, View};
 use coroq_hle::settings;
 
 const USAGE: &str = "coroq-engine overlay-shot --background <picture> --out <png> [--size 1920x1080] [--theme dark|light] \
-[--reduce-transparency] [--menu <page>] [--keys down,right,...] [--panel simple|advanced] [--corner 0-3] [--notice <text>] \
-[--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
+[--reduce-transparency] [--menu <page>] [--keys down,right,...] [--panel simple|band|advanced] \
+[--state generation|limit|processor|shaders|suspended|full|unknown|wide] [--corner 0-3] [--opened] [--dpi <n>] \
+[--bench loading|warm-up|asked|measure|ended|generated|incomplete] [--notice <text>] \
+[--overlay <line;line>] [--output sdr|scrgb|hdr10] [--repeat <n>] [--language <code>] [--warp]
        coroq-engine overlay-shot --splash --out <png> [--theme dark|light] [--language <code>] [--scale <factor>] [--at <seconds>] [--background <picture>]";
 
 struct Asked {
@@ -20,9 +22,14 @@ struct Asked {
     reduced: bool,
     menu: Option<usize>,
     keys: Vec<u32>,
-    panel: Option<bool>,
-    corner: usize,
+    panel: Option<View>,
+    state: State,
+    corner: Option<usize>,
+    opened: bool,
+    dpi: u32,
+    bench: Option<Stage>,
     notice: Option<String>,
+    overlay: String,
     output: Output,
     repeat: u32,
     language: String,
@@ -57,8 +64,13 @@ fn parse() -> Result<Asked, String> {
         menu: None,
         keys: Vec::new(),
         panel: None,
-        corner: 0,
+        state: State::Generation,
+        corner: None,
+        opened: false,
+        dpi: 96,
+        bench: None,
         notice: None,
+        overlay: String::new(),
         output: Output::Sdr,
         repeat: 60,
         language: "en".to_owned(),
@@ -89,13 +101,25 @@ fn parse() -> Result<Asked, String> {
             "--keys" => asked.keys = value()?.split(',').filter(|k| !k.trim().is_empty()).map(key).collect::<Result<_, _>>()?,
             "--panel" => {
                 asked.panel = match value()?.as_str() {
-                    "simple" => Some(false),
-                    "advanced" => Some(true),
-                    _ => return Err("--panel is simple or advanced".into()),
+                    "simple" => Some(View::Simple),
+                    "band" => Some(View::Band),
+                    "advanced" => Some(View::Advanced),
+                    _ => return Err("--panel is simple, band or advanced".into()),
                 }
             }
-            "--corner" => asked.corner = value()?.parse().map_err(|_| "--corner takes 0 to 3")?,
+            "--state" => {
+                let word = value()?;
+                asked.state = State::of_word(&word).ok_or_else(|| format!("unknown state `{word}`"))?;
+            }
+            "--corner" => asked.corner = Some(value()?.parse().map_err(|_| "--corner takes 0 to 3")?),
+            "--opened" => asked.opened = true,
+            "--dpi" => asked.dpi = value()?.parse().map_err(|_| "--dpi takes a number, 96 for 100 %")?,
+            "--bench" => {
+                let word = value()?;
+                asked.bench = Some(Stage::of_word(&word).ok_or_else(|| format!("unknown stage `{word}`"))?);
+            }
             "--notice" => asked.notice = Some(value()?),
+            "--overlay" => asked.overlay = value()?.replace(';', "\n"),
             "--output" => {
                 asked.output = match value()?.as_str() {
                     "sdr" => Output::Sdr,
@@ -179,6 +203,13 @@ pub(crate) fn main() -> ExitCode {
         if asked.warp {
             std::env::set_var("COROQ_D3D12_WARP", "1");
         }
+        if asked.bench.is_some() {
+            std::env::set_var("BENCHMARK_RUN_DIR", &home);
+        }
+    }
+    if let Err(e) = std::fs::write(profile.join("overlay.toml"), format!("[overlay]\n{}\n", asked.overlay)) {
+        eprintln!("Error: {}: {e}", profile.display());
+        return ExitCode::from(1);
     }
     if asked.warp {
         overlay_shot::use_warp();
@@ -202,8 +233,8 @@ pub(crate) fn main() -> ExitCode {
         output: asked.output,
         light: asked.light,
         reduced: asked.reduced,
-        panel: asked.panel,
-        corner: asked.corner,
+        panel: asked.panel.map(|view| Panel { view, state: asked.state, corner: asked.corner, opened: asked.opened, dpi: asked.dpi }),
+        bench: asked.bench,
         notice: asked.notice.clone(),
         repeat: asked.repeat,
     };

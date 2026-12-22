@@ -15,8 +15,13 @@ use windows::Win32::Graphics::Imaging::{
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
 use windows::core::{Interface, PCWSTR};
 
+use super::panel::{given, system};
 use crate::diag::snaps;
 use crate::host::{Host, transition};
+
+pub use super::bench::given::Stage;
+pub use super::panel::given::State;
+pub use super::panel::ui::View;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -39,13 +44,21 @@ impl Output {
     }
 }
 
+pub struct Panel {
+    pub view: View,
+    pub state: State,
+    pub corner: Option<usize>,
+    pub opened: bool,
+    pub dpi: u32,
+}
+
 pub struct Shot {
     pub size: [u32; 2],
     pub output: Output,
     pub light: Option<bool>,
     pub reduced: bool,
-    pub panel: Option<bool>,
-    pub corner: usize,
+    pub panel: Option<Panel>,
+    pub bench: Option<Stage>,
     pub notice: Option<String>,
     pub repeat: u32,
 }
@@ -334,8 +347,10 @@ impl Runner<'_> {
             self.run(false, None)?;
             let menu = !super::menu_visible() || super::menu::settled();
             let panel = !super::corner_shown() || super::panel::settled();
-            let toast = !super::SHOWN[super::Place::Toast as usize].load(std::sync::atomic::Ordering::Acquire) || super::notice::drawn_once();
-            steady = if menu && panel && toast { steady + 1 } else { 0 };
+            let shown = |place: super::Place| super::SHOWN[place as usize].load(std::sync::atomic::Ordering::Acquire);
+            let toast = !shown(super::Place::Toast) || super::notice::drawn_once();
+            let bench = !shown(super::Place::Bench) || super::bench::settled();
+            steady = if menu && panel && toast && bench { steady + 1 } else { 0 };
             if steady >= 6 {
                 return Ok(());
             }
@@ -355,22 +370,30 @@ impl Runner<'_> {
     }
 }
 
+fn show(panel: &Panel, height: u32) {
+    let sample = given::sample(panel.state, super::panel::words::Words::load());
+    super::perf::capture_frames(given::frames(panel.state, panel.view), sample.timing);
+    system::capture_sample(system::Sample { dpi: Some((panel.dpi, height)), ..sample }, given::info(panel.state));
+    super::perf::configure(panel.view == View::Advanced, super::perf::hidden());
+    if let Some(corner) = panel.corner {
+        super::set_corner(corner);
+    }
+    super::set_simple_top_center(panel.view == View::Band);
+    super::show_corner();
+}
+
 pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     let host = crate::host::host().ok_or("no D3D12 device")?;
     let device = &host.device;
     super::design::set_theme(shot.light);
     crate::presentation::hdr::shot_output_pq(shot.output == Output::Hdr10);
-    if let Some(advanced) = shot.panel {
-        super::perf::capture_frames();
-        super::panel::system::capture_sample();
-        super::perf::configure(advanced, 0);
-        super::perf::second(6.4, 11.8, 72.0);
-        let times = crate::host::frame_time::Times { busy: 11.8, span: 4.1, ..Default::default() };
-        super::perf::card(Some(crate::host::frame_time::Mean { times, unsent: None }));
-        super::set_corner(shot.corner);
-        super::show_corner();
+    if let Some(panel) = &shot.panel {
+        show(panel, shot.size[1]);
     } else {
         super::hide_corner();
+    }
+    if let Some(stage) = shot.bench {
+        super::bench::capture(stage);
     }
     super::notice::shot(shot.notice.clone());
     let size = shot.size;
@@ -459,6 +482,10 @@ pub fn take(shot: &Shot, background: &Path) -> Result<Taken, String> {
     }
     super::design::set_reduced(Some(shot.reduced));
     runner.settle()?;
+    if let Some(panel) = &shot.panel {
+        super::panel::set_opened(panel.opened);
+        runner.settle()?;
+    }
     let glass_ms = runner.timed(shot.repeat)?;
     let desc = unsafe { runner.target.GetDesc() };
     let (buffer, footprint) = snaps::read_back_buffer(device, &desc).ok_or("no read-back buffer")?;

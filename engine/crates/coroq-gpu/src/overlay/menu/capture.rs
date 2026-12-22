@@ -120,8 +120,10 @@ impl Capture {
     }
 
     pub fn prepare_panel(&self) {
-        perf::capture_frames();
-        panel::system::capture_sample();
+        use panel::given::{self, State, View};
+        let sample = given::sample(State::Limit, panel::words::Words::load());
+        perf::capture_frames(given::frames(State::Limit, View::Simple), sample.timing);
+        panel::system::capture_sample(sample, given::info(State::Limit));
         self.render(true);
         std::thread::sleep(Duration::from_millis(200));
     }
