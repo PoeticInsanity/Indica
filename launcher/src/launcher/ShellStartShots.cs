@@ -68,9 +68,6 @@ internal sealed partial class Shell {
         if (shot == "details-start-open") ((ActItem)startPointsList.Items[1]).Act();
         if (shot == "details-start-save") NewStartPoint(null);
     }
-    void SavesShot(string shot) {}
-    void ForeignShot(string shot) {}
-    void ScreenshotsShotTaken(string shot) {}
     void LibraryShot(string shot,bool drawn) {
         if (!drawn) {
             page = "library";

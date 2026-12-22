@@ -392,9 +392,8 @@ internal sealed partial class Shell {
         Motion.Still = true;
         string selectedLevel = prefs.prepLevel, selectedMode = prefs.warmMode;
         var shots = new[]{"library","library-hover","search","details","details-custom","settings-search","settings-search-none","settings-search-hdr",
-            "session","session-settings","journal","journal-error","session-console","drop","empty-library","crash-report","crash-freeze","crash-unsupported","setup-game","setup-game-error","setup-game-added","setup-pc","setup-shaders","ask-remove","error-toast","driver-toast"};
-        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots)
-            .Concat(SavesShots).Concat(ForeignShots).Concat(new[]{ScreenshotsShot}).ToArray();
+            "session","session-settings","journal","journal-error","session-console","crash-report","crash-freeze","crash-unsupported","error-toast","driver-toast"};
+        shots = shots.Concat(UxShots).Concat(new[]{LibraryOneShot,ScrolledShot}).Concat(HeavyShots).ToArray();
         shots = shots.Concat(new[]{"crash-antilag","agent-consent","agent-banner"}).ToArray();
         shots = shots.Concat(new[]{"crash-start-diagnosis"}).ToArray();
         if (Product.Enabled(CommitAdvice.Switch)) {
@@ -441,7 +440,7 @@ internal sealed partial class Shell {
                     continue;
                 }
                 if (shot == "folder-conflict") {
-                    var sample = new Preferences { data = Path.Combine(home,"data"), cache = Path.Combine(home,"data","cache") };
+                    var sample = new Preferences { data = @"D:\Coroq\data", cache = @"D:\Coroq\data\cache" };
                     var issue = FolderConflict.Diagnose(sample,Path.Combine(home,"settings"),Files.Json.Serialize(sample),false);
                     var frame = new Border { Background = new Palette(night).Brush("Base"), Child = new GlassWindow(night,"Coroq") { Content = ConflictPanel(issue,locale,night,delegate {}) }.Picture(530) };
                     RenderElement(frame,Path.Combine(dest,shot + ".png"),size);
@@ -477,26 +476,17 @@ internal sealed partial class Shell {
                 warmReading = false; warmHadRead = false; warmRead = 0;
                 foreach (var g in prefs.library) g.staleBy = null;
                 if (shot == LibraryOneShot) prefs.library.RemoveRange(1,prefs.library.Count - 1);
-                if (shot == "setup-shaders") { hardware.physical = 6; hardware.logical = 12; hardware.Cpu = "Intel Core i5-12400F"; }
-                if (shot == "empty-library" || shot.StartsWith("tour-empty-")) prefs.library.Clear();
+                if (shot.StartsWith("tour-empty-")) prefs.library.Clear();
                 setupStep = 0; setupError = null; setupPicked = null; setupGame = null; demoGraphics = null; demoCapabilities = null;
                 if (HeavyShots.Contains(shot)) { demoGraphics = GraphicsSettings.Defaults(); demoGraphics.Upscaler = "off"; demoGraphics.Resolution = "3840x2160"; demoGraphics.RayTracingMode = "dxr"; }
                 foreach (var entry in prefs.library) { entry.mfgFallback = null; entry.routeFallback = null; }
-                if (shot.StartsWith("setup")) {
-                    prefs.library.RemoveRange(1,prefs.library.Count - 1);
-                    if (shot == "setup-game" || shot == "setup-game-error") prefs.library.Clear();
-                    if (shot == "setup-game-error") { setupError = T("pcVersion"); setupPicked = @"D:\Games\Glass Meridian PC"; }
-                    if (shot == "setup-game-added") setupGame = prefs.library[0];
-                    setupStep = shot == "setup-pc" ? 1 : shot == "setup-shaders" ? SetupIndex("shaders") : 0;
-                }
                 playing = false; playGame = null; sessionConsole = shot == "session-console" ? "series-s" : null;
                 current = prefs.library.Count > 0 ? prefs.library[shot == "details-custom" ? 1 : 0] : null;
                 if (shot == "session-console" && current != null) { current.console = "series-s"; demoGraphics = GraphicsSettings.Defaults(); demoGraphics.ConsoleRequest = "series-x"; }
-                page = shot.StartsWith("setup") ? "setup" : shot.StartsWith("details") || shot.StartsWith("session") ? "details" :
-                    shot.StartsWith("settings") ? "settings" : "library";
+                page = shot.StartsWith("details") || shot.StartsWith("session") ? "details" : shot.StartsWith("settings") ? "settings" : "library";
                 section = "general";
-                demoForeign = ForeignShots.Contains(shot);
-                detailsTab = shot == "session-settings" ? "settings" : SavesShots.Contains(shot) || (demoForeign && shot != "details-foreign-strip") || shot == ScreenshotsShot ? "saves" : "overview";
+                demoForeign = false;
+                detailsTab = shot == "session-settings" ? "settings" : "overview";
                 if (shot == ScrolledShot) { detailsTab = "settings"; settingPage = "graphics"; }
                 if (shot == "session-settings") settingPage = "graphics";
                 NvidiaFiles.Imposed.Clear();
@@ -514,7 +504,6 @@ internal sealed partial class Shell {
                 if (pageShot != null) pageShot(shot,true);
                 if (shot == ScrolledShot) ScrollHalfway(pane.List);
                 if (shot.StartsWith("session")) ShowSession(current,DateTime.UtcNow.AddMinutes(-42).AddSeconds(-17));
-                if (shot == "drop") DropOverlay(true);
                 if (shot == "ask-commit") AskCommit(CommitAdvice.Check(16L << 30,20L << 30,12L << 30,new[]{@"C:\pagefile.sys 4096 4096"},locale),delegate {});
                 if (shot == "ask-commit-large") AskCommit(CommitAdvice.Check(64L << 30,88L << 30,80L << 30,new[]{@"C:\pagefile.sys 24576 24576"},locale),delegate {});
                 if (shot == "crash-report" || shot == "crash-antilag") {
@@ -541,7 +530,6 @@ internal sealed partial class Shell {
                         ReportPath = @"%APPDATA%\Coroq\crash-20261210-091200.txt", Duration = TimeSpan.FromSeconds(4), Detail = "" });
                     if (reportDiagnose != null) reportDiagnose.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                 }
-                if (shot == "ask-remove") Ask(T("removeGame"),T("confirmRemove",prefs.library[0].Title),T("removeGame"),delegate {},true);
                 if (shot == "driver-toast" && prefs.library.Count > 1)
                     ReportOutdated(new List<GameEntry>{ prefs.library[1] },true,new List<GameEntry>{ prefs.library[0] });
                 if (shot == "error-toast") Toast(T("failedTitle"),locale.Error(new Problem("cacheUnwritable",@"D:\Coroq\cache","Access is denied")),"error");
@@ -554,9 +542,6 @@ internal sealed partial class Shell {
                     continue;
                 }
                 UxShot(shot);
-                SavesShot(shot);
-                ForeignShot(shot);
-                ScreenshotsShotTaken(shot);
                 Render(Path.Combine(into,shot + ".png"),view,scale);
                 NoteFaults(shot,into);
                 sessionTimer.Stop(); dropLayer = null;

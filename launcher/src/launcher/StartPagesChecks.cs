@@ -1,0 +1,52 @@
+// Copyright (C) 2026 the Coroq contributors.
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Coroq {
+internal sealed partial class Shell {
+    void RestateStart(string shot) {
+        Demo.Fill(prefs); current = null; playing = false; warmGame = null; warmQueue.Clear(); warmThenPlay = null; warmReading = warmChecking = warmSkip = false;
+        demoForeign = demoModsEmpty = demoSavesEmpty = removedOpen = false; hardware = Hardware.Sample();
+        StartShot(shot,false); Draw(); Lay();
+        StartShot(shot,true); Lay();
+    }
+    static bool Seen(FrameworkElement e,Visual within) {
+        if (e.ActualWidth <= 0 || e.ActualHeight <= 0) return false;
+        for (DependencyObject up = e; up != null && up != within; up = VisualTreeHelper.GetParent(up)) { var part = up as UIElement; if (part != null && (part.Visibility != Visibility.Visible || part.Opacity == 0)) return false; }
+        return true;
+    }
+
+    internal static void StartPagesChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        int seen = 0;
+        var problems = new List<string>();
+        foreach (string lang in Locale.Codes)
+            foreach (var size in lang == "de" ? PageSizes : lang == "en" || lang == "ru" ? PageSizes.Take(2) : PageSizes.Skip(1).Take(1)) {
+                var shell = new Shell(home,new Preferences { onboarded = true, language = lang },true) { view = size };
+                var shots = new List<string>(); shell.StartShots(shots);
+                foreach (string shot in shots) {
+                    string at = shot + " " + lang + " " + size.Width + "x" + size.Height;
+                    Action<bool,string> need = (ok,what) => { seen++; if (!ok) problems.Add(at + ": " + what); };
+                    shell.RestateStart(shot);
+                    problems.AddRange(PageFaults(shell,at));
+                    bool asks = Below<Button>(shell.overlay).Any(b => Seen(b,shell.root) && (b.Style == shell.S("Primary") || b.Style == shell.S("DangerFill")));
+                    var main = Below<Button>(asks ? (DependencyObject)shell.overlay : shell.root).Where(b => Seen(b,shell.root) && (b.Style == shell.S("Primary") || b.Style == shell.S("DangerFill"))).ToList();
+                    need(main.Count <= 1,main.Count + " main buttons: " + String.Join(", ",main.Select(NameOf)));
+                    need(!shot.StartsWith("setup-",StringComparison.Ordinal) || main.Count == 1 && NameOf(main[0]).Length > 0,"the step's own button");
+                    need(Below<Button>(shell.root).Where(b => Seen(b,shell.root)).All(b => NameOf(b).Length > 0),"a button without a name");
+                    need(shot != "empty-library" || !Below<Button>(shell.stage).Any(b => shell.navigation.Values.Any(n => NameOf(n) == NameOf(b))),"a link the side bar already has");
+                    var odd = Below<TextBlock>(shell.root).Where(t => Seen(t,shell.root) && t.Text != null && (t.Text.IndexOf('·') >= 0 || t.Text.Contains("{0}"))).Select(t => t.Text).ToList();
+                    need(odd.Count == 0,"written badly: " + String.Join(" | ",odd));
+                }
+            }
+        if (problems.Count > 0) throw new InvalidOperationException("startPages: " + problems.Count + " problem(s): " + String.Join(" | ",problems.Take(40)));
+        Console.WriteLine("startPages: " + seen + " checks: the first start, Saves, Mods and their dialogs in nine languages, one main button at a time, every button named; nothing cut from 960 x 520 to 3440 x 1440");
+    }
+}
+}

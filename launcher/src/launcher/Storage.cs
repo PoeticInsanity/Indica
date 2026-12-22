@@ -312,7 +312,6 @@ internal sealed class Preferences {
     public bool onboarded { get; set; }
     public int tour { get; set; }
     public int tourGame { get; set; }
-    public bool modsGuideSeen { get; set; }
     public double prepRate { get; set; }
     public double essentialRate { get; set; }
     public string lastVersion { get; set; }

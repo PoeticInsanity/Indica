@@ -314,22 +314,8 @@ internal sealed partial class Shell {
     }
 
     static readonly string[] UxShots = {"tour-1","tour-2","tour-3","tour-4","tour-5",
-        "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2","mods","mods-game","mods-empty","mods-drop","mods-asi"};
+        "tour-empty-1","tour-empty-2","tour-empty-3","tour-game-1","tour-game-2"};
     void UxShot(string shot) {
-        if (shot.StartsWith("mods")) {
-            var game = prefs.library[shot == "mods-game" ? 1 : 0];
-            demoModsEmpty = shot == "mods-empty";
-            if (shot == "mods-empty") { prefs.mods.Clear(); prefs.scriptHooks.Clear(); }
-            if (shot == "mods-game") {
-                game.ownMods = true;
-                game.mods = new List<string> { "photo-filters.dll", "free-camera.dll" }; game.scriptHooks = new List<string>(prefs.scriptHooks);
-            }
-            current = game; page = "details"; detailsTab = "mods";
-            Draw(); RenderPage(false);
-            if (shot == "mods-drop") DropOverlay(true);
-            if (shot == "mods-asi") Toast(T("failedTitle"),locale.Error(new Problem("modsAsi")),"error");
-            return;
-        }
         if (shot.StartsWith("tour-")) {
             bool mini = shot.StartsWith("tour-game-");
             int n = Int32.Parse(shot.Substring(shot.LastIndexOf('-') + 1),System.Globalization.CultureInfo.InvariantCulture);

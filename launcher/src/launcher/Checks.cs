@@ -5433,6 +5433,9 @@ internal static class Checks {
             case "libraryPage":
                 Shell.LibraryPageChecks(home);
                 break;
+            case "startPages":
+                Shell.StartPagesChecks(home);
+                break;
             case "playUpdate":
                 PlayPackage(root,"playUpdateInside");
                 break;
