@@ -168,7 +168,7 @@ The guards are in the launcher, not in the AI client. The client's own confirmat
 - During the job, a banner shows the step and the minutes left, and offers Stop. Opening Coroq asks whether to stop
   the job (Stop and open, Let it finish). A game started from Steam stops the job (`player_wants_to_play`).
 - Every agent command is written in `agent\audit.jsonl`: the command, its arguments in short (option names, ids,
-  numbers, setting keys and offered values; any other word as `<text>`), the consent's answer, the exit code, the time it took. The page shows the last ones under **What they did**.
+  numbers, setting keys and offered values; any other word as `<text>`), the consent's answer, the exit code, the time it took. The page shows the last ones under **Log**.
 
 > [!WARNING]
 > Two risks remain.
