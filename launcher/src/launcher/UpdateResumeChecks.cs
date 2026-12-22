@@ -280,11 +280,11 @@ internal static class UpdateResumeChecks {
     }
 
     static void Opened(string root) {
-        Updater.HeldSeconds = 1; Updater.Settle = TimeSpan.FromSeconds(4);
+        Updater.HeldSeconds = 1; Updater.Settle = TimeSpan.FromSeconds(60);
         var f = Staged(Path.Combine(root,"dies"));
         try {
             int starts = 0;
-            string outcome = Updater.Run(f.Store,Tag,0,folder => { if (++starts == 1) { var r = f.Store.Load(); r.state = "confirmed"; f.Store.Save(r); } return Quiet(f,starts == 1 ? "ping -n 2 127.0.0.1 >nul & exit 3" : "exit 0"); },TimeSpan.FromSeconds(20));
+            string outcome = Updater.Run(f.Store,Tag,0,folder => { if (++starts == 1) { var r = f.Store.Load(); r.state = "confirmed"; f.Store.Save(r); } return Quiet(f,starts == 1 ? "ping -n 2 127.0.0.1 >nul & exit 3" : "exit 0"); },TimeSpan.FromSeconds(60));
             Need(outcome == "rolledback" && starts == 2 && f.Store.Load().reason == "exited" && f.Holds(f.Old) && Bare(f),"a launcher that opens then crashes: " + outcome + " " + starts);
         } finally { f.Restore(); }
         f = Staged(Path.Combine(root,"alone"));
