@@ -109,7 +109,7 @@ internal sealed partial class Shell {
                 host.Children.Insert(host.Children.IndexOf(list) + 1,more);
             }
             if (more == null) return;
-            more.Visibility = count > rows && list.IsVisible ? Visibility.Visible : Visibility.Collapsed;
+            more.Visibility = count > rows && list.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
             more.Content = all ? T("listShowFewer") : T("listShowAll",Grouped(count));
             AutomationProperties.SetName(more,(string)more.Content);
         };

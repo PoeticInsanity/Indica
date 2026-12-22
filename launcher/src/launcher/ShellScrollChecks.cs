@@ -54,7 +54,7 @@ internal sealed partial class Shell {
                 var host = new StackPanel(); host.Children.Add(list);
                 for (int i = 0; i < ListRows + 4; i++) list.Items.Add(new ListBoxItem { Content = "row " + i });
                 var more = host.Children.OfType<Button>().SingleOrDefault();
-                need(list.Items.Cast<UIElement>().Count(e => e.Visibility == Visibility.Visible) == ListRows && more != null,lang + ": a long list shows its first rows and Show all");
+                need(list.Items.Cast<UIElement>().Count(e => e.Visibility == Visibility.Visible) == ListRows && more != null && more.Visibility == Visibility.Visible,lang + ": a long list shows its first rows and Show all");
                 need(NameOf(more) == shell.T("listShowAll",shell.Grouped(ListRows + 4)),lang + ": Show all counts the rows (" + NameOf(more) + ")");
                 more.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 need(list.Items.Cast<UIElement>().All(e => e.Visibility == Visibility.Visible) && NameOf(more) == shell.T("listShowFewer"),lang + ": Show all shows every row");
