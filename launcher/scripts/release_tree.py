@@ -3,9 +3,13 @@
 """Unpack the Windows package into a release tree and write its file list, coroq-files.json.
 
     python scripts/release_tree.py tree --package ZIP --out DIR
+    python scripts/release_tree.py list --tree DIR
+
+`list` writes the file list of a folder that is already complete.
 """
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -65,12 +69,22 @@ def cmd_tree(args):
     print(f"release tree {out} ({len(tree_files(out))} files){', version ' + match.group(1) if match else ''}")
 
 
+def sha256(path):
+    with open(path, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def write_file_list(tree):
     tree = Path(tree)
-    names = [n for n in tree_files(tree) if n != FILE_LIST] + [FILE_LIST]
-    (tree / FILE_LIST).write_text(
-        json.dumps({"format": 1, "files": names}, indent=1) + "\n", encoding="utf-8"
-    )
+    names = [n for n in tree_files(tree) if n != FILE_LIST]
+    listing = {"format": 1, "sha256": {n: sha256(tree / n) for n in names}, "files": names + [FILE_LIST]}
+    (tree / FILE_LIST).write_text(json.dumps(listing, indent=1) + "\n", encoding="utf-8")
+    return names
+
+
+def cmd_list(args):
+    names = write_file_list(args.tree)
+    print(f"{Path(args.tree) / FILE_LIST}: {len(names)} files and their SHA-256")
 
 
 def main():
@@ -80,6 +94,9 @@ def main():
     tree.add_argument("--package", required=True)
     tree.add_argument("--out", required=True)
     tree.set_defaults(func=cmd_tree)
+    listing = sub.add_parser("list")
+    listing.add_argument("--tree", required=True)
+    listing.set_defaults(func=cmd_list)
     args = parser.parse_args()
     args.func(args)
 

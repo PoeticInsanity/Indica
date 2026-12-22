@@ -179,11 +179,12 @@ internal static class UpdateFeedChecks {
             {"same.dll",Encoding.UTF8.GetBytes("unchanged library")} };
         if (newer) files["native/new.dll"] = Encoding.UTF8.GetBytes("added in " + version);
         else files["old-only.txt"] = Encoding.UTF8.GetBytes("left by " + version);
-        return Listed(files);
+        return Listed(files,newer);
     }
-    static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files) {
-        var listed = files.Keys.Where(k => k != UpdateManifest.FileList).Concat(new[]{UpdateManifest.FileList}).OrderBy(k => k,StringComparer.Ordinal).ToList();
-        files[UpdateManifest.FileList] = Encoding.UTF8.GetBytes("{\"format\":1,\"files\":[" + String.Join(",",listed.Select(k => "\"" + k + "\"")) + "]}");
+    internal static Dictionary<string,byte[]> Listed(Dictionary<string,byte[]> files,bool hashes) {
+        var names = files.Keys.Where(k => k != UpdateManifest.FileList).OrderBy(k => k,StringComparer.Ordinal).ToList();
+        string sums = !hashes ? "" : "\"sha256\":{" + String.Join(",",names.Select(n => "\"" + n + "\":\"" + Sha(files[n]) + "\"")) + "},";
+        files[UpdateManifest.FileList] = Encoding.UTF8.GetBytes("{\"format\":1," + sums + "\"files\":[" + String.Join(",",names.Concat(new[]{UpdateManifest.FileList}).Select(n => "\"" + n + "\"")) + "]}");
         return files;
     }
     static Fixture Prepare(string root,string name,Server server) {
@@ -319,7 +320,7 @@ internal static class UpdateFeedChecks {
                 r = Check(f);
                 Need(r.Outcome == UpdateFeed.Refused && r.Error.Message == "updatePackage" && f.Store.Load() == null,"a package lacking a file its list names: refused: " + Said(r));
                 foreach (string path in new[]{ "../escape.dll", "native/../../escape.dll", "C:/escape.dll", ".coroq-backup-1/x.dll", "native/nul.txt" }) {
-                    var unsafeFiles = Listed(new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal) { { path,Encoding.UTF8.GetBytes("x") } });
+                    var unsafeFiles = Listed(new Dictionary<string,byte[]>(Tree(newer,true),StringComparer.Ordinal) { { path,Encoding.UTF8.GetBytes("x") } },true);
                     var escaping = Make(new Published { Version = newer, Files = unsafeFiles });
                     releases.Clear(); releases.Add(escaping);
                     r = Check(f);
@@ -398,6 +399,8 @@ internal static class UpdateFeedChecks {
                 Need(File.ReadAllBytes(Path.Combine(f.Install,"Coroq.exe")).SequenceEqual(good.Files["Coroq.exe"]) && File.Exists(Path.Combine(f.Install,"native","new.dll")) &&
                     !File.Exists(Path.Combine(f.Install,"old-only.txt")) && File.ReadAllBytes(Path.Combine(f.Install,"same.dll")).SequenceEqual(good.Files["same.dll"]),
                     "the installation holds the new release's files after the restart");
+                Need(Encoding.UTF8.GetString(good.Files[UpdateManifest.FileList]).Contains("\"sha256\"") && Updater.Shipped(f.Install).Count == good.Files.Count - 1,
+                    "a list that gives the SHA-256 of its files: every name read, by the launcher that installs it and by the one it installs");
 
                 f.Current = newer;
                 releases.Clear(); releases.Add(old);
