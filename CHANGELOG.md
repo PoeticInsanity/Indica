@@ -443,8 +443,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Picture:** Textures were read one to two levels too coarse, so clothes, lettering, tires and roads looked blurred: the bias
   the game sets for its upscaler, `log2(render / output) - 1`, was dropped since 1.2.7. It is passed on again.
   `COROQ_SECOND_LOD_BIAS=soft` gives one level less, which shimmers less on fine patterns; `0` drops it.
-- **Picture:** The depth bias of 16-bit targets was 256 times too small, so shadows of headlights and lamps could ripple
-  over surfaces (`COROQ_D16_BIAS=0`).
+- **Picture:** The depth bias of a 16-bit target is scaled to the format used here (`COROQ_D16_BIAS=0`). This entry said
+  that shadows of headlights and lamps no longer ripple: none of the game's pipelines asks for such a bias, so nothing
+  changes on screen.
 - **Picture:** HDR: on a screen dimmer than the game's Highlights setting, 1,000 nits unless changed, everything between
   the two was cut to white. The game draws for the smaller of the two, 400 nits at least (`COROQ_HDR_FIT_SCREEN=0`).
 - **Picture:** A frame presented before the game's late write-back could be drawn from data two or three frames old,
