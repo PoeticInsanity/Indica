@@ -3,11 +3,11 @@
 
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::sync::{Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::Instant;
 
 use crate::diag::{frame_chain, submit_zones};
-use crate::host::flights::LATE_MOST;
+use crate::host::flights::{LATE_MOST, WHY_MOST, late, relay_wait};
 
 pub(in crate::host) struct Turn<'a>(MutexGuard<'a, [u64; 2]>);
 
@@ -78,9 +78,34 @@ pub(in crate::host) fn in_the_air(lists: usize) {
     IN_THE_AIR.fetch_max(lists as u64, Ordering::Relaxed);
 }
 
-pub(in crate::host) fn stood(us: u64) {
+fn last_by(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+pub(in crate::host) fn stands_last() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = last_by(std::env::var("COROQ_SEND_WAIT_LAST").ok().as_deref());
+        tracing::info!(
+            on,
+            "submissions: with {LATE_MOST} lists before the card, a call of the title waits {} (COROQ_SEND_WAIT_LAST)",
+            if on { "once, after all its lists and with nothing held" } else { "after each of its sends, the others kept out" }
+        );
+        on
+    })
+}
+
+pub(in crate::host) fn stand() {
+    let us = relay_wait(WHY_MOST, |line| line.lists < LATE_MOST);
     if us > 0 {
         STOOD.add(us);
+    }
+}
+
+pub(crate) fn call_over() {
+    if late() && stands_last() {
+        let _zone = submit_zones::enter_zone(submit_zones::SubmitZone::Most);
+        stand();
     }
 }
 
@@ -141,6 +166,37 @@ mod tests {
             assert!(died.join().is_err());
         });
         assert_eq!(*take_counted(&submitted, &waits), [4, 5]);
+    }
+
+    #[test]
+    fn only_a_nought_gives_the_former_wait_back() {
+        assert!([None, Some(""), Some("1"), Some("off")].iter().all(|v| last_by(*v)));
+        assert!(!last_by(Some("0")) && !last_by(Some(" 0 ")));
+    }
+
+    #[test]
+    fn a_call_with_a_full_line_waits_until_there_is_room_and_keeps_nobody_out() {
+        use crate::host::flights::{BATCH_RETIRED, line};
+        let (submitted, waits) = (Mutex::new([0; 2]), Waits::new());
+        let (sent, all_sent) = std::sync::mpsc::channel();
+        line().lists += LATE_MOST;
+        let waited = std::thread::scope(|s| {
+            let call = s.spawn(|| {
+                drop(take_counted(&submitted, &waits));
+                sent.send(()).unwrap();
+                stand();
+            });
+            all_sent.recv().unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            let waited = !call.is_finished();
+            take_counted(&submitted, &waits)[0] = 1;
+            line().lists -= LATE_MOST;
+            BATCH_RETIRED.notify_all();
+            call.join().unwrap();
+            waited
+        });
+        assert!(waited);
+        assert_eq!(waits.taken(), [0; 3]);
     }
 
     #[test]

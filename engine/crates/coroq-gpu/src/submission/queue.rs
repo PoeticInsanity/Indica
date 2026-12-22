@@ -745,6 +745,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         );
         if !this.is_null() {
             submit_in_parts(this, lists);
+            crate::host::submission_call_over();
             return;
         }
         let kept = hold(this, || {

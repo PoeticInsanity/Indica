@@ -102,6 +102,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   picture. The frame rate goes up, and a picture can take 6 to 30 ms more to reach the screen. The mode stays while
   frames are generated, under a frame rate limit that holds, and where its sleep is too short to be the cause
   (`COROQ_REFLEX_SLEEP_COST=0`: the pauses of 1.3.0 only).
+- **Engine and performance:** With 256 command lists before the graphics card, a call of the game waits once, after all its
+  lists and without keeping the other threads from sending theirs (`COROQ_SEND_WAIT_LAST=0`: after each part of the call,
+  the others kept out). This matters only when the game uses its second queue, for work done beside the drawing; by
+  default everything goes to one queue, from one thread, and nothing changes.
 
 ### Fixed
 

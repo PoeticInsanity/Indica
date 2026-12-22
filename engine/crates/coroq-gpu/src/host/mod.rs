@@ -113,6 +113,7 @@ pub(crate) use shaders::{
     compile, root_param_constants, root_param_descriptor, root_signature_from_params,
 };
 pub(crate) use states::{compute_state, legal_for, texture_state, transition, use_class};
+pub(crate) use submit::turn::call_over as submission_call_over;
 pub(crate) use submit::{finished, send_early_said, started, submissions};
 pub(crate) use submit_check::early_slot;
 pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};

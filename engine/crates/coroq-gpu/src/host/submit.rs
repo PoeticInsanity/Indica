@@ -11,8 +11,8 @@ use super::clock::{stood, working};
 use super::deferred::{Batch, Step};
 use super::flights::{
     Flight, LATE_MOST, LATE_STATS, LINE_MOVED, Late, Line, RELAY_MOVED, SWEEP_SETTLE_MS, Sent,
-    WHY_MOST, WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed,
-    line, relay_wait,
+    WHY_READ, WHY_ROOM, WHY_STALE, closed_in_line, closed_ranges, flying, in_air_changed, line,
+    relay_wait,
 };
 use super::landing::{declarations, hand_back, late_threads, read_backs};
 use super::objects::bury;
@@ -422,9 +422,9 @@ impl Host {
         crate::diag::frame_chain::wakes(crate::diag::frame_chain::key::RELAYED);
         RELAY_MOVED.notify_one();
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::Most);
-        if most {
+        if most && !turn::stands_last() {
             early::waited();
-            turn::stood(relay_wait(WHY_MOST, |line| line.lists < LATE_MOST));
+            turn::stand();
         } else {
             LINE_MOVED.notify_one();
         }
