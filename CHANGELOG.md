@@ -423,8 +423,7 @@ settings that apply while playing, and several causes of crashes and freezes cor
 - **Benchmark:** With FSR, XeSS or Streamline making frames, a run recorded the rendered frame rate as the displayed
   one. F9 did the same with FSR on RX 9000 cards.
 - **Benchmark:** In about one run out of two, the driver's own compiles counted as zero for the whole run, so a run they
-  had disturbed was neither refused nor marked. The probe kept the first name it read for a thread number, and Windows
-  gives the numbers of ended threads to new ones.
+  had disturbed was neither refused nor marked. The threads that make them are now looked for again at every look.
 - **Benchmark:** A hitch of more than a quarter of a second during the flight could crash the game: the benchmark's script
   carried on from another thread of the game, then went back to the fiber of the first one. `virage.dll` is now built
   from its source with that correction, kept in `launcher/scripts/virage-0.7.2.patch`.
