@@ -10,6 +10,7 @@ use windows::core::{PCWSTR, w};
 const CATALOG: &str = include_str!("../../../../../coroq-hle/src/settings/locales/zh-CN.json");
 const REGENERATION: &str =
     include_str!("../../../../../coroq-hle/src/settings/regeneration.json");
+const OUTPUTS: [&str; 6] = ["扬声器", "头戴式耳机", "耳麦", "数字音频", "线路输出", "虚拟声卡"];
 const FAMILIES: &[PCWSTR] = &[
     w!("Microsoft YaHei UI"),
     w!("Microsoft YaHei"),
@@ -26,6 +27,7 @@ pub(super) fn characters() -> &'static [char] {
             .chars()
             .chain(REGENERATION.chars())
             .chain("简体中文".chars())
+            .chain(OUTPUTS.iter().flat_map(|name| name.chars()))
             .filter(|&c| !c.is_ascii() && slot(c).is_none())
             .collect::<BTreeSet<_>>()
             .into_iter()
@@ -106,5 +108,22 @@ impl Font {
             lines.push(line.trim_end().to_owned());
         }
         Some(lines)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Set, build};
+    use super::*;
+
+    #[test]
+    fn the_usual_names_of_sound_outputs_are_drawn_whole() {
+        let font = build(1., Script::Chinese, Set::Menu).unwrap();
+        for style in [Style::Nav, Style::Text, Style::Note] {
+            let face = font.face(style);
+            for c in OUTPUTS.iter().flat_map(|name| name.chars()) {
+                assert!(face.own(c).is_some_and(|glyph| glyph.width > 0), "{style:?} {c}");
+            }
+        }
     }
 }

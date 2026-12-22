@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 
 - **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops
   what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
+- **In-game menu:** In Chinese, the name of an output could show a “?” for a letter, as in the word for a headset
+  (头戴式耳机): the menu only held the letters of its own texts. It holds those of the usual names of outputs too.
 
 ## [1.3.0] - 2026-12-22
 
