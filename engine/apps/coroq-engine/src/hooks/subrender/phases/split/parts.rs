@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 use super::{
     LIGHT_PART_TIER, LIGHT_ROLE, P11_B, P11_LIST, P11_ROLE, PART_A2, PART_B, PART_C, ROLE_A, ROLE_A2, ROLE_B,
-    ROLE_C, base, sites, sync, thread_block,
+    ROLE_C, base, sites, switches, sync, thread_block,
 };
 
 const THREAD_CONTEXT: usize = 0x12A8;
@@ -144,6 +144,28 @@ unsafe fn set_thread_state(base: usize) {
     }
 }
 
+const LIGHTING_DRAW_MODE: u32 = 3;
+const SUN_SCALE: f32 = 1.0;
+
+fn scale_at_start(role: u8) -> Option<u32> {
+    (role == ROLE_B).then_some(1)
+}
+
+unsafe fn set_lighting_state(base: usize, role: u8) {
+    unsafe {
+        let mode: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_DRAW_MODE);
+        mode(LIGHTING_DRAW_MODE);
+        let sun: extern "system" fn(f32) = std::mem::transmute(base + sites::SET_SUN_CONSTANTS);
+        sun(SUN_SCALE);
+        if let Some(scale) = scale_at_start(role) {
+            let set: extern "system" fn(u32) = std::mem::transmute(base + sites::SET_SCALE_CONSTANTS);
+            set(scale);
+        }
+        let light: extern "system" fn() = std::mem::transmute(base + sites::SET_LIGHT_CONSTANTS);
+        light();
+    }
+}
+
 const P11_DRAW_MODE: u32 = 3;
 const VIEWPORT_SIZE: usize = 0x730;
 
@@ -195,6 +217,9 @@ extern "C" fn on_light_at_3f(this: usize, rdi: *mut usize) -> usize {
         }
         if role != ROLE_A2 {
             bind_lighting_inputs(base);
+        }
+        if switches().part_constants {
+            set_lighting_state(base, role);
         }
         rdi.write(if role == ROLE_A2 { usize::from(A2_FLAG.load(Ordering::Acquire)) } else { this });
     }
@@ -826,6 +851,32 @@ mod tests {
 
         title_image::assert_holds(BINDS_THE_BLOCK + 0xC, &[0xBA, 0x2F, 0x00, 0x00, 0x00]);
         title_image::assert_holds(sites::LIGHT_REFLECTIONS, &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x31, 0xC9]);
+        assert_eq!(title_image::BUILD, sites::RETAIL);
+    }
+
+    #[test]
+    fn a_part_starts_with_the_draw_mode_and_the_constants_of_the_whole_phase() {
+        let aims = |check: &sites::ByteCheck, at: usize| title_image::aims_at(check.rva, check.expected, at, 0);
+        for check in sites::LIGHT_STATE_CHECKS {
+            title_image::assert_holds(check.rva, check.expected);
+        }
+        let mode = &sites::LIGHTING_DRAW_MODE_SET;
+        assert_eq!(u32::from_le_bytes(mode.expected[1..5].try_into().unwrap()), LIGHTING_DRAW_MODE);
+        assert_eq!(aims(mode, 6), sites::SET_DRAW_MODE);
+        let mirrors = (0x0329_C0BA, [0xB9, 0x04, 0x00, 0x00, 0x00, 0xE8, 0x7C, 0xBD, 0xC3, 0x01]);
+        title_image::assert_holds(mirrors.0, &mirrors.1);
+        assert_eq!(title_image::aims_at(mirrors.0, &mirrors.1, 6, 0), sites::SET_DRAW_MODE);
+        assert_ne!(u32::from(mirrors.1[1]), LIGHTING_DRAW_MODE, "a thread that drew the mirrors' scene keeps its mode");
+
+        let set = &sites::LIGHTING_CONSTANTS_SET;
+        title_image::assert_holds(aims(set, 4), &SUN_SCALE.to_le_bytes());
+        assert_eq!([aims(set, 9), aims(set, 14)], [sites::SET_SUN_CONSTANTS, sites::SET_LIGHT_CONSTANTS]);
+        assert!((sites::LIGHT_3F.rva..sites::LIGHTING_A2_START).contains(&set.rva));
+
+        let scale = &sites::LIGHTING_SCALE_SET;
+        assert_eq!(aims(scale, 3), sites::SET_SCALE_CONSTANTS);
+        assert_eq!(scale_at_start(ROLE_B), Some(u32::from(scale.expected[1])));
+        assert_eq!([0, ROLE_A, ROLE_A2, ROLE_C].map(scale_at_start), [None; 4]);
         assert_eq!(title_image::BUILD, sites::RETAIL);
     }
 

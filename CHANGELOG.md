@@ -129,6 +129,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
+- **Picture:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by default), a part
+  could draw with the draw mode and the light constants its thread had kept from another phase, the scene of the mirrors
+  among them. Each part now starts with those of the whole phase (`COROQ_LIGHTING_PART_CONSTANTS=0`).
 - **Engine and performance:** Four counts per frame that the log gives every five seconds were about five times too high:
   command allocators, objects made, copies of small buffers and buffer views looked at. What five seconds had counted was
   divided by the frames of the last second.

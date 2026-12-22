@@ -38,6 +38,7 @@ pub(super) struct Switches {
     pub(super) sync: Wait,
     a2_first: bool,
     c_after_a1: bool,
+    part_constants: bool,
     pub(super) profile: bool,
 }
 
@@ -65,6 +66,7 @@ pub(super) fn switches() -> &'static Switches {
             sync,
             a2_first: kept_on(var("COROQ_SUBRENDER_A2_FIRST").as_deref()),
             c_after_a1: kept_on(var("COROQ_LIGHTING_4WAY_C_AFTER_A1").as_deref()),
+            part_constants: kept_on(var("COROQ_LIGHTING_PART_CONSTANTS").as_deref()),
             profile: opted_in(var("COROQ_LIGHTING_PROF").as_deref()),
         }
     })
@@ -875,6 +877,7 @@ pub(super) fn install(base: usize, build: &str, run_phases: usize, run_task_plac
 fn install_lighting(base: usize, s: &Switches) {
     let two = unsafe {
         sites::verify(base, &sites::LIGHT_2WAY_CHECKS)
+            .and_then(|()| sites::verify(base, &sites::LIGHT_STATE_CHECKS))
             .and_then(|()| sites::verify_tls_load(base, &sites::LIGHT_49_PREFIX))
             .and_then(|()| {
                 place_sites(

@@ -76,6 +76,7 @@ pub(super) const BIND_TARGET_GLOBAL: usize = 0x050C_C3C0;
 pub(super) const SET_SCALE_CONSTANTS: usize = 0x0533_8CA0;
 pub(super) const SET_LIGHT_CONSTANTS: usize = 0x0533_8C90;
 pub(super) const SET_SIZE_CONSTANTS: usize = 0x050D_3DA0;
+pub(super) const SET_SUN_CONSTANTS: usize = 0x050C_C340;
 pub(super) const SET_DRAW_MODE: usize = 0x04ED_7E40;
 pub(super) const SKY: usize = 0x0327_8690;
 pub(super) const SKY_VALUE: usize = 0x0049_6FC0;
@@ -146,6 +147,51 @@ pub(super) const LIGHT_2WAY_CHECKS: [ByteCheck; 7] = [
     },
 ];
 
+const SCALE_SETTER: ByteCheck = ByteCheck {
+    name: "the scale constants' setter",
+    rva: SET_SCALE_CONSTANTS,
+    expected: &[0x53, 0x48, 0x83, 0xEC, 0x30, 0xC5, 0xFA, 0x10, 0x05, 0x2B, 0xE2, 0xC8, 0x00, 0x89, 0xCB],
+};
+const LIGHT_SETTER: ByteCheck =
+    ByteCheck { name: "the light constants' setter", rva: SET_LIGHT_CONSTANTS, expected: &[0xE9, 0x1B, 0x07, 0x00, 0x00] };
+const DRAW_MODE_PLACE: ByteCheck = ByteCheck {
+    name: "the draw mode's place in the thread block",
+    rva: 0x04ED_7E89,
+    expected: &[0x48, 0x8B, 0x00, 0x89, 0x88, 0xF8, 0x11, 0x00, 0x00, 0xC3],
+};
+
+pub(super) const LIGHTING_DRAW_MODE_SET: ByteCheck = ByteCheck {
+    name: "the draw mode the lighting sets",
+    rva: 0x00FE_4A71,
+    expected: &[0xB9, 0x03, 0x00, 0x00, 0x00, 0xE8, 0xC5, 0x33, 0xEF, 0x03],
+};
+pub(super) const LIGHTING_CONSTANTS_SET: ByteCheck = ByteCheck {
+    name: "the constants the lighting sets ahead of its parts",
+    rva: 0x015B_4DC6,
+    expected: &[
+        0xC5, 0xF9, 0x6E, 0x05, 0x0A, 0x21, 0xA1, 0x04, 0xE8, 0x6D, 0x75, 0xB1, 0x03, 0xE8, 0xB8, 0x3E, 0xD8, 0x03,
+    ],
+};
+pub(super) const LIGHTING_SCALE_SET: ByteCheck = ByteCheck {
+    name: "the scale set ahead of lighting part B",
+    rva: 0x00CD_C5AF,
+    expected: &[0xB1, 0x01, 0xE8, 0xEA, 0xC6, 0x65, 0x04],
+};
+
+pub(super) const LIGHT_STATE_CHECKS: [ByteCheck; 7] = [
+    LIGHTING_DRAW_MODE_SET,
+    LIGHTING_CONSTANTS_SET,
+    LIGHTING_SCALE_SET,
+    ByteCheck {
+        name: "the sun constants' setter",
+        rva: SET_SUN_CONSTANTS,
+        expected: &[0xB2, 0x01, 0xE9, 0x49, 0x0C, 0x00, 0x00],
+    },
+    SCALE_SETTER,
+    LIGHT_SETTER,
+    DRAW_MODE_PLACE,
+];
+
 pub(super) const LIGHT_49_PREFIX: ByteCheck =
     ByteCheck { name: "lighting part B's start", rva: LIGHTING_B_START, expected: &[0x8B, 0x05, 0xEA, 0x2E, 0x85, 0x05] };
 
@@ -203,26 +249,14 @@ pub(super) const P11_CHECKS: [ByteCheck; 18] = [
             0x89, 0xF0, 0xE8, 0x08, 0x53, 0xF2, 0x02,
         ],
     },
-    ByteCheck {
-        name: "the scale constants' setter",
-        rva: SET_SCALE_CONSTANTS,
-        expected: &[0x53, 0x48, 0x83, 0xEC, 0x30, 0xC5, 0xFA, 0x10, 0x05, 0x2B, 0xE2, 0xC8, 0x00, 0x89, 0xCB],
-    },
-    ByteCheck {
-        name: "the light constants' setter",
-        rva: SET_LIGHT_CONSTANTS,
-        expected: &[0xE9, 0x1B, 0x07, 0x00, 0x00],
-    },
+    SCALE_SETTER,
+    LIGHT_SETTER,
     ByteCheck {
         name: "the draw mode phase 11 sets",
         rva: 0x0060_F28B,
         expected: &[0xB9, 0x03, 0x00, 0x00, 0x00, 0xE8, 0xAB, 0x8B, 0x8C, 0x04],
     },
-    ByteCheck {
-        name: "the draw mode's place in the thread block",
-        rva: 0x04ED_7E89,
-        expected: &[0x48, 0x8B, 0x00, 0x89, 0x88, 0xF8, 0x11, 0x00, 0x00, 0xC3],
-    },
+    DRAW_MODE_PLACE,
     ByteCheck {
         name: "the sky value's getter",
         rva: SKY_VALUE,
