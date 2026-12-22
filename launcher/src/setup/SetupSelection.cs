@@ -63,10 +63,10 @@ internal sealed partial class SetupWindow {
     }
     void Welcome(StackPanel content,StackPanel buttons) {
         content.Children.Add(Heading(T(installed == null ? "welcomeTitle" : installed.Version == Version ? "reinstallTitle" : "updateTitle")));
-        string line = installed != null ? T("updateLine",installed.Version,Version) : T("welcomeLine",Version);
+        bool newer = installed != null && installed.Version != Version;
+        if (!newer) SayVersion(Version);
+        string line = newer ? T("updateLine",installed.Version,Version) : installed != null ? T("reinstallLine") : T("noGame");
         var l = Hints.Mark(Text(line,Pt("body"),P("Muted"))); l.Margin = new Thickness(0,8,0,0); content.Children.Add(l);
-        var law = Hints.Mark(Text(T("noGame"),Pt("detail"),P("Muted"))); law.Margin = new Thickness(0,4,0,0);
-        content.Children.Add(law);
         var licence = Card(content);
         var toggle = Btn(licenseOpen ? T("licenseHide") : T("licenseFull"),delegate { licenseOpen = !licenseOpen; Show("welcome",false); },"ButtonSmall",licenseOpen ? "chevron-up" : "scroll-text");
         TextBox full = null;

@@ -111,11 +111,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         TextOptions.SetTextFormattingMode(t,TextFormattingMode.Ideal);
         return t;
     }
-    TextBlock Kicker(string s,Brush color) {
-        var t = Mono(s.ToUpper(text.Culture),Pt("eyebrow"),color);
-        t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis;
-        return t;
-    }
     FrameworkElement Logotype(double size) { return Theme.Logotype(size,P("Ink")); }
     FrameworkElement Glyph(string name,double size,Brush color) {
         var icon = Icons.Draw(name,size,color);
@@ -173,9 +168,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         language.SelectionChanged += delegate { text = new SetupText(SetupText.Codes[language.SelectedIndex]); Build(); };
         language.IsEnabled = run == null || run.Finished;
         DockPanel.SetDock(language,Dock.Right); head.Children.Add(language);
-        var sub = Kicker(T(uninstall ? "uninstallSubtitle" : "installSubtitle",uninstall && installed != null ? installed.Version : Version),P("AccentText"));
-        sub.VerticalAlignment = VerticalAlignment.Center; sub.Margin = new Thickness(0,0,16,0);
-        head.Children.Add(sub);
         layout.Children.Add(head);
         host.Margin = new Thickness(32,12,32,0);
         Grid.SetRow(host,1); layout.Children.Add(host);
@@ -212,6 +204,7 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (animate) Motion.Enter(content,10,0,240);
     }
     FrameworkElement footNote;
+    void SayVersion(string version) { footNote = Text(T("version",version),Pt("detail"),P("Muted")); }
     StackPanel Card(Panel content,double top = 16) {
         var rows = new StackPanel();
         content.Children.Add(new Glass { Role = "card", Padding = new Thickness(24,8,24,8), Child = rows, Margin = new Thickness(0,top,0,0) });
@@ -470,7 +463,7 @@ internal sealed partial class SetupWindow : GlassWindow {
             default: return 2 + 3 * part;
         }
     }
-    TextBlock percentText, detailText, stepText;
+    TextBlock percentText, detailText;
     Gauge gauge;
     StackPanel stepsPanel;
     string shownPhase;
@@ -484,14 +477,8 @@ internal sealed partial class SetupWindow : GlassWindow {
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12,0,0,-6) };
         TextOptions.SetTextFormattingMode(percentText,TextFormattingMode.Ideal);
         DockPanel.SetDock(percentText,Dock.Right); top.Children.Add(percentText);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
-        stepText = Kicker("",P("Muted"));
-        stepText.Visibility = uninstalling ? Visibility.Collapsed : Visibility.Visible;
-        stepText.Margin = new Thickness(0,0,0,4);
-        words.Children.Add(stepText);
-        detailText = Text("",Pt("body"),P("Muted"));
-        words.Children.Add(detailText);
-        top.Children.Add(words);
+        detailText = Text("",Pt("body"),P("Muted")); detailText.VerticalAlignment = VerticalAlignment.Bottom;
+        top.Children.Add(detailText);
         box.Children.Add(top);
         gauge = new Gauge { Height = 4, Margin = new Thickness(0,16,0,0), Fraction = shownPercent / 100 };
         gauge.Paint(look);
@@ -561,7 +548,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         var steps = uninstalling ? new[]{"uninstall","done"} : new[]{"prepare","copy","runtime","finish"};
         int at = Array.IndexOf(steps,phase == "done" && !uninstalling ? "finish" : phase);
         if (phase == "done") at = steps.Length;
-        if (!uninstalling) stepText.Text = T("stepOf",Math.Min(steps.Length,Math.Max(1,at + 1)),steps.Length).ToUpper(text.Culture);
         for (int i = 0; i < steps.Length; i++) {
             if (uninstalling && steps[i] == "done") continue;
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0,0,0,8) };
@@ -581,7 +567,6 @@ internal sealed partial class SetupWindow : GlassWindow {
         if (Capturing) mark.Pose(1,null); else mark.Celebrate();
         head.Children.Add(Heading(T("doneTitle")));
         content.Children.Add(head);
-        var l = Hints.Mark(Text(T("doneLine"),Pt("body"),P("Muted"))); l.Margin = new Thickness(0,8,0,0); content.Children.Add(l);
         var choices = Card(content);
         foreach (var pair in new[]{ new KeyValuePair<string,bool>("desktopShortcut",true), new KeyValuePair<string,bool>("startMenu",false) }) {
             bool isDesktop = pair.Value;
