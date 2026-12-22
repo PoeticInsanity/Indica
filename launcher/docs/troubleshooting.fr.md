@@ -96,7 +96,7 @@ Le moteur a vérifié le PC avant de démarrer le jeu et s'est arrêté (code de
 | Cause | Que faire |
 | --- | --- |
 | Windows antérieur à la build 19044 | le moteur ne démarre pas, ni pour jouer ni pour préparer les shaders : « Windows 10 21H2 (build 19044) ou plus récent requis ». Installez la dernière mise à jour de fonctionnalités avec Windows Update : Windows 10 21H2/22H2, LTSC 2021, ou Windows 11 |
-| « Carte graphique incompatible. Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
+| Carte graphique trop ancienne : « Fonctionnalités manquantes : … » | la carte n'a pas Direct3D 12 avec Shader Model 6.6, les mesh shaders ou Resource Binding Tier 3 : il faut une NVIDIA RTX série 20, une AMD Radeon RX série 6000, une Intel Arc ou plus récente. Mettez à jour le pilote graphique, puis regardez de nouveau Paramètres › Ce PC |
 
 ## La préparation des shaders s'arrête
 

@@ -265,7 +265,7 @@
   "demoFeed": "Synthetic measurements are unavailable.",
   "meshShaders": "mesh shaders",
   "noGpu": "Could not detect a hardware GPU. Check the display driver.",
-  "missingHardware": "Unsupported GPU. Missing {0}.",
+  "missingHardware": "Missing {0}.",
   "unverifiedHardware": "Could not verify {0}. Check the display driver.",
   "notVerifiable": "Not verifiable",
   "unverifiedEngine": "Windows 10 cannot report {0} by itself: the engine checks it with its own Direct3D at the first start.",

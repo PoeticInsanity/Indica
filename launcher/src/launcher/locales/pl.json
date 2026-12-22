@@ -265,7 +265,7 @@
   "demoFeed": "Symulowane pomiary niedostępne.",
   "meshShaders": "shadery siatki",
   "noGpu": "Nie wykryto karty graficznej. Sprawdź sterownik ekranu.",
-  "missingHardware": "Nieobsługiwana karta. Brak: {0}.",
+  "missingHardware": "Brak: {0}.",
   "unverifiedHardware": "Nie można sprawdzić {0}. Sprawdź sterownik ekranu.",
   "notVerifiable": "Nie można sprawdzić",
   "unverifiedEngine": "Windows 10 nie podaje informacji o {0}. Silnik sprawdzi to przez Direct3D przy pierwszym uruchomieniu.",

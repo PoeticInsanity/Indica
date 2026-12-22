@@ -96,7 +96,7 @@ The engine checked the PC before starting the game and stopped (exit code 2). Th
 | Cause | What to do |
 | --- | --- |
 | Windows older than build 19044 | the engine does not start, to play or to prepare shaders: "Windows 10 21H2 (build 19044) or later required". Install the latest feature update with Windows Update: Windows 10 21H2/22H2, LTSC 2021, or Windows 11 |
-| "Unsupported GPU. Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
+| A graphics card that is too old: "Missing …" | the card lacks Direct3D 12 with Shader Model 6.6, mesh shaders or Resource Binding Tier 3: an NVIDIA RTX 20, AMD Radeon RX 6000, Intel Arc or newer is needed. Update the graphics driver, then look at Settings › This PC again |
 
 ## Preparing the shaders stops
 

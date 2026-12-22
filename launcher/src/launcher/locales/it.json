@@ -265,7 +265,7 @@
   "demoFeed": "Misure sintetiche non disponibili.",
   "meshShaders": "mesh shader",
   "noGpu": "Nessuna GPU hardware rilevata. Verifica il driver grafico.",
-  "missingHardware": "GPU non supportata. Funzioni mancanti: {0}.",
+  "missingHardware": "Funzioni mancanti: {0}.",
   "unverifiedHardware": "Impossibile verificare {0}. Verifica il driver grafico.",
   "notVerifiable": "Non verificabile",
   "unverifiedEngine": "Windows 10 non può indicare {0} da solo: il motore lo verifica con il proprio Direct3D al primo avvio.",

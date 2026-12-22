@@ -265,7 +265,7 @@
   "demoFeed": "模拟测量数据不可用。",
   "meshShaders": "网格着色器",
   "noGpu": "未检测到硬件 GPU，请检查显卡驱动。",
-  "missingHardware": "不支持此显卡，缺少 {0}。",
+  "missingHardware": "缺少 {0}。",
   "unverifiedHardware": "无法验证 {0}，请检查显卡驱动。",
   "notVerifiable": "无法验证",
   "unverifiedEngine": "Windows 10 无法直接报告 {0}。引擎首次启动时会通过自带的 Direct3D 检查。",

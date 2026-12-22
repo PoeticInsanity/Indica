@@ -265,7 +265,7 @@
   "demoFeed": "Synthetische Messwerte fehlen.",
   "meshShaders": "Mesh-Shader",
   "noGpu": "Keine Hardware-GPU erkannt. Prüfen Sie den Grafiktreiber.",
-  "missingHardware": "GPU nicht unterstützt. Folgendes fehlt: {0}.",
+  "missingHardware": "Folgendes fehlt: {0}.",
   "unverifiedHardware": "{0} konnte nicht geprüft werden. Prüfen Sie den Grafiktreiber.",
   "notVerifiable": "Nicht prüfbar",
   "unverifiedEngine": "Windows 10 kann {0} nicht selbst melden: Die Engine prüft es beim ersten Start mit ihrem eigenen Direct3D.",
