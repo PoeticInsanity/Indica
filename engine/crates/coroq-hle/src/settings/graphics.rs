@@ -1456,7 +1456,9 @@ mod older_files {
     #[test]
     fn settings_that_are_gone_are_left_out_without_a_warning() {
         assert_eq!(read(json!({ "manual_mip_bias": "-1", "grass_lod": "2" })), (vec!["grass_lod"], Vec::new()));
-        let (asked, said) = read(json!({ "no_such_setting": "1" }));
+        let unknown = || read(json!({ "no_such_setting": "1" }));
+        unknown();
+        let (asked, said) = unknown();
         assert!(asked.is_empty() && said.len() == 1 && said[0].contains("title_settings.no_such_setting"), "{asked:?} {said:?}");
     }
 }
