@@ -92,7 +92,7 @@
         "ultra": {"reflection_quality": "ultra", "bvh_quality": "ultra", "rt_directional_shadows": "ultra", "rt_local_shadows": "ultra", "rt_lod_light_shadows": "on", "rt_dynamic_shadows": "on"}
       }
     },
-    "flags": {"dlss_nr": "experimental", "frame_warp": "experimental", "dolby_vision_hold": "experimental", "keys.native.enabled": "experimental", "mfg_unlocker": "unofficial", "dlss_fg_rtx2030": "unofficial", "xefg_mfg": "unofficial", "amd_wave32": "experimental", "shared_pressure": "experimental", "world_targets_room": "experimental", "coalesce_mixed_barriers": "experimental"},
+    "flags": {"dlss_nr": "experimental", "frame_warp": "experimental", "dolby_vision_hold": "experimental", "keys.native.enabled": "experimental", "mfg_unlocker": "unofficial", "dlss_fg_rtx2030": "unofficial", "xefg_mfg": "unofficial", "amd_wave32": "experimental", "shared_pressure": "experimental", "world_targets_room": "experimental", "coalesce_mixed_barriers": "experimental", "ps5_feel": "experimental"},
     "pause": ["upscaler", "upscaler_mode", "render_scale", "frame_generation", "frame_generator"],
     "unread": ["desired_fps", "graphics_quality_preset", "texture_quality", "sharpen_intensity"]
   },
