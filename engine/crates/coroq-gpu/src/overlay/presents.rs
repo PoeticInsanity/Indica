@@ -71,6 +71,10 @@ pub(crate) fn shown() -> u64 {
     TALLY.shown.load(Relaxed)
 }
 
+pub(crate) fn frames() -> u64 {
+    TALLY.frames.load(Relaxed)
+}
+
 fn spacing(since_start: Duration) -> Duration {
     if since_start < Duration::from_secs(600) {
         Duration::from_secs(10)

@@ -51,10 +51,12 @@ pub(crate) enum Set {
     Menu,
 }
 
-const MENU: [Style; 9] = [
+const MENU: [Style; 11] = [
     Style::Caps,
     Style::Strong,
     Style::Title,
+    Style::Mono,
+    Style::HeroMenu,
     Style::Value,
     Style::Row,
     Style::Count,

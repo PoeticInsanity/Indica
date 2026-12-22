@@ -93,7 +93,7 @@ fn foot(p: &mut Paint, m: &Sheet) {
     }
 }
 
-fn above_quit(m: &Sheet) -> f32 {
+pub(super) fn above_quit(m: &Sheet) -> f32 {
     if m.foot.restart.is_some() { NAV + GAP } else { 0. }
 }
 
@@ -196,6 +196,11 @@ pub(super) fn help(p: &mut Paint, m: &Sheet) {
             Passage::Locked(text) => p.paragraph(Style::Text, text, SIDE, y, SIDE_WIDE, 22., end, c(pal.ink, 1.)) + 12.,
             Passage::Note(text) => p.paragraph(Style::Note, text, SIDE, y, SIDE_WIDE, 20., end, c(pal.faint, 1.)) + 12.,
             Passage::Heading(text) => p.paragraph(Style::Strong, text, SIDE, y + 8., SIDE_WIDE, 20., end, c(pal.muted, 1.)) + 2.,
+            Passage::Since { title, line, figures } => {
+                let top = p.paragraph(Style::Note, title, SIDE, y + 6., SIDE_WIDE, 20., end, c(pal.faint, 1.));
+                let style = if *figures { Style::Value } else { Style::Text };
+                p.paragraph(style, line, SIDE, top, SIDE_WIDE, 24., end, c(pal.ink, 1.)) + 12.
+            }
             Passage::Pair { .. } if y + 24. > end => y,
             Passage::Pair { name, value, picked } => {
                 let ink = c(if *picked { pal.ink } else { pal.muted }, 1.);

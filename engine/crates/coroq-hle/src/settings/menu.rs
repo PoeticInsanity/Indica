@@ -9,6 +9,7 @@ mod pick;
 mod placement;
 mod presets;
 mod search;
+mod since;
 mod staged;
 #[cfg(test)]
 mod tests;
@@ -157,6 +158,7 @@ pub(super) struct Menu {
     list: Option<list::Open>,
     shelf: presets::Shelf,
     undo: Option<presets::Undo>,
+    since: since::Watch,
 }
 
 fn switched(name: &str) -> Option<bool> {
@@ -218,6 +220,7 @@ impl Menu {
             list: None,
             shelf: presets::Shelf::default(),
             undo: None,
+            since: since::Watch::default(),
         }
     }
 }
@@ -252,6 +255,7 @@ fn close(s: &mut State) {
     m.drag = None;
     m.list = None;
     m.undo = None;
+    m.since.forget();
     m.question = None;
     m.rail = Spot::Tab;
     if m.search.take().is_some() {
@@ -319,6 +323,12 @@ fn quit(s: &mut State) {
     tracing::info!("settings menu: quit the game (the menu's quit button)");
     close(s);
     crate::modules::system::lifecycle::quit(crate::modules::system::lifecycle::Quit::Menu);
+}
+
+fn count(at: Instant) -> since::Count {
+    let generated = coroq_gpu::presentation::framegen::dlssfg::running().is_some();
+    let by_displayed = generated && !profile::current().large_rendered;
+    since::Count { at, pictures: overlay::menu::pictures(), by_displayed }
 }
 
 fn show(s: &mut State) {
@@ -604,6 +614,8 @@ pub(crate) fn poll(held: u32, anything: bool, keys: &[u8], pointer: Option<(f32,
         s.menu.swallow &= anything && s.menu.swallow_at.is_none_or(|at| now.duration_since(at) < SWALLOW_MOST);
         return s.menu.swallow;
     }
+    let applied = s.opts.iter().all(|opt| opt.queued.is_none());
+    s.menu.since.look(count(now), applied);
     let again = repeated(s, pressed, held, now);
     s.menu.again = again != 0;
     let mut act = pressed | again;

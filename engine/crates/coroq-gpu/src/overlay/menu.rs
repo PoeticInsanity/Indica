@@ -13,6 +13,7 @@ pub(super) mod lucide;
 mod mark;
 mod motion;
 mod paint;
+mod rate;
 mod rows;
 mod sheet;
 pub use sheet::*;
@@ -32,6 +33,7 @@ use super::panel::{Fonts, PAINTER, painter};
 use font::Font;
 use motion::{Motion, Part};
 use paint::{Paint, Zone, c};
+use rate::Rate;
 
 #[cfg(feature = "menu-captures")]
 pub mod capture;
@@ -60,6 +62,10 @@ static TOUCH: Mutex<Option<Touch>> = Mutex::new(None);
 
 pub fn hit(x: f32, y: f32) -> Hit {
     TOUCH.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(Hit::Outside, |t| t.at(x, y))
+}
+
+pub fn pictures() -> [u64; 2] {
+    [super::presents::frames(), super::presents::shown()]
 }
 
 impl Touch {
@@ -96,6 +102,7 @@ struct State {
     laid: Option<Laid>,
     out: DrawList,
     motion: Motion,
+    rate: Rate,
     seen: (u32, u32),
 }
 
@@ -117,6 +124,7 @@ pub(super) fn record(
         laid: None,
         out: DrawList::new(),
         motion: Motion::new(true),
+        rate: Rate::new(),
         seen: (0, 0),
     });
     let mut making = PAINTER.lock().unwrap_or_else(|e| e.into_inner());
@@ -141,7 +149,7 @@ pub(super) fn record(
         }
         let fresh = std::mem::replace(&mut st.seen, (sheet.opening, sheet.view)) != (sheet.opening, sheet.view);
         st.motion.begin(Instant::now());
-        lay_out(out, &font, &mut st.motion, &mut touch, &sheet, fresh);
+        st.rate.place = lay_out(out, &font, &mut st.motion, &mut touch, &sheet, fresh);
         st.motion.end();
         *TOUCH.lock().unwrap_or_else(|e| e.into_inner()) = Some(touch);
         st.laid = painter.upload(host, &out.verts).map(|buffer| Laid {
@@ -155,10 +163,13 @@ pub(super) fn record(
         });
     }
     let laid = st.laid.as_ref()?;
+    let rate = st.rate.draw(painter, host, &font);
     let behind = super::glass::prepare(host, list, back, format, size, &laid.panes);
-    let quads = [(&*laid.buffer, laid.quads)];
+    let mut quads = vec![(&*laid.buffer, laid.quads)];
+    quads.extend(rate.iter().map(|(buffer, quads)| (&**buffer, *quads)));
     painter.draw(host, list, back, format, size, &pipeline, &atlas, &font, &quads, behind.as_ref());
     let mut kept = vec![atlas, laid.buffer.clone()];
+    kept.extend(rate.map(|(buffer, _)| buffer));
     kept.extend(behind.iter().flat_map(super::glass::Backdrop::kept));
     Some(kept)
 }
@@ -170,7 +181,7 @@ fn lay_out(
     touch: &mut Touch,
     m: &Sheet,
     fresh: bool,
-) {
+) -> Option<rate::Place> {
     let size = touch.size;
     let s = scale(size[0], size[1]);
     let (w, h) = (size[0] as f32, size[1] as f32);
@@ -178,6 +189,7 @@ fn lay_out(
     let card = Rect::new(origin[0], origin[1], (W * s).round(), (H * s).round());
     touch.card = card;
     let [shown] = motion.glide_from(Part::Sheet, [0.], [1.], motion::OPEN);
+    let [live] = motion.glide(Part::Rate, [f32::from(!m.foot.rate.is_empty())], motion::VIEW);
     if shown > 0.004 {
         out.rect(Rect::new(0., 0., w, h), c(pal().scrim, SCRIM * shown));
         let start = out.verts.len();
@@ -206,6 +218,8 @@ fn lay_out(
         }
         out.fade = 1.;
     }
+    let share = shown * live;
+    (share > 0.004).then(|| rate::Place { origin, scale: s, share, up: sides::above_quit(m), word: m.foot.rate.clone() })
 }
 
 #[cfg(feature = "overlay-shot")]

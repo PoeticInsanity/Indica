@@ -9,6 +9,7 @@ use coroq_gpu::presentation::upscale::dlss;
 use super::super::{State, bindings, profile};
 use super::model::{self, Item, Look, choices, size_words, tell, tr};
 use super::placement::{self, GRAPHICS, Laid, QUICK, Slot};
+use super::since::Since;
 use super::{Question, Zone, changes, nav, pick, presets, save_line, search};
 use crate::modules::input::gameinput::{Family, last_family};
 
@@ -226,7 +227,20 @@ fn help(s: &State, slot: Option<&Slot>) -> Help {
             passages.extend(model::beyond(s, item).filter(|_| listed.is_none()).map(Passage::Note));
         }
     }
+    passages.extend(measured(s));
     Help { title: model::label(s, item), passages }
+}
+
+fn measured(s: &State) -> Option<Passage> {
+    let limit = model::option(s, "frame_rate").and_then(|i| s.opts[i].value()).map(|rate| rate as f32);
+    let since = s.menu.since.on(s.menu.focus, limit.filter(|&rate| rate > 0. && rate < 1000.))?;
+    let (line, figures) = match since {
+        Since::Measuring => (tr("menu.since.measuring"), false),
+        Since::Rates(before, after) => (format!("{before} \u{2192} {}", choices::fps(&after.to_string())), true),
+        Since::Held(limit) => (tell("menu.since.held", &[&limit.to_string()]), false),
+        Since::Nothing => (tr("menu.since.none"), false),
+    };
+    Some(Passage::Since { title: tr("menu.since"), line, figures })
 }
 
 fn list(s: &State, laid: &Laid) -> Option<List> {
@@ -390,6 +404,7 @@ pub(super) fn sheet(s: &State) -> Sheet {
             _ => None,
         },
         foot: Foot {
+            rate: if quitting { String::new() } else { tr("panel.fps_unit") },
             quit: tr("menu.quit"),
             restart: m.by_quit.then(|| tr("menu.restart")),
             question: quitting.then(|| ["menu.quit.question", "menu.quit.now", "menu.quit.stay"].map(tr)),

@@ -14,7 +14,7 @@ use super::model::choices::{self, CHANNELS, Entry, LATENCIES, OPACITY_STEP, PANE
 use super::model::input_rows::{self, InputRow};
 use super::model::sharpening::{self, Filter};
 use super::model::{self, Item, card, timing};
-use super::placement;
+use super::placement::{self, DISPLAY, GRAPHICS};
 use super::refused;
 use coroq_gpu::overlay::{self, menu::Timing};
 use coroq_gpu::presentation::{
@@ -290,13 +290,27 @@ pub(super) fn edit_profile(s: &mut State, change: impl FnOnce(&mut Profile)) -> 
     }
 }
 
+pub(super) fn measure(s: &mut State) {
+    let on = s.menu.focus;
+    s.menu.since.changed(on, super::count(Instant::now()));
+}
+
+fn tunes(s: &State, item: Item) -> bool {
+    let page = placement::home(s, item).map(|home| home.page);
+    matches!(page, Some(GRAPHICS | DISPLAY)) && model::timing(s, item) == Timing::Live
+}
+
 pub(super) fn choose(s: &mut State, item: Item, k: usize) -> bool {
     if let Some(why) = model::reason(s, item).or_else(|| model::choice_reason(s, item, k)) {
         s.menu.note = Some(why);
         return false;
     }
     s.menu.undo = None;
-    put(s, item, choices::stored(item, k))
+    let done = put(s, item, choices::stored(item, k));
+    if done && tunes(s, item) {
+        measure(s);
+    }
+    done
 }
 
 fn put(s: &mut State, item: Item, k: usize) -> bool {
@@ -423,7 +437,9 @@ pub(super) fn commit(s: &mut State, why: &str) -> bool {
         })
         .collect();
     let given = write(s, Change { picks, fields: Vec::new() }, why);
-    if !given {
+    if given {
+        measure(s);
+    } else {
         s.menu.staged.restore(held);
     }
     given
@@ -446,7 +462,11 @@ pub(super) fn own(s: &mut State, i: usize) -> bool {
     }
     s.menu.undo = None;
     let change = one(s, i, None);
-    give(s, change)
+    let done = give(s, change);
+    if done {
+        measure(s);
+    }
+    done
 }
 
 fn default_pick(s: &State, i: usize) -> Pick {
@@ -506,6 +526,7 @@ pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
         return false;
     }
     s.menu.undo = None;
+    let tuned = free.iter().any(|&item| tunes(s, item));
     let mut change = Change::default();
     let mut others = Vec::new();
     for item in free {
@@ -520,6 +541,9 @@ pub(super) fn reset(s: &mut State, items: &[Item]) -> bool {
     let mut p = profile::current();
     if others.into_iter().filter(|&item| default_in(s, item, &mut p)).count() > 0 {
         done &= edit_profile(s, |now| *now = p);
+    }
+    if done && tuned {
+        measure(s);
     }
     done
 }

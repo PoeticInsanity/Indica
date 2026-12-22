@@ -593,13 +593,21 @@ fn give(s: &mut State, written: Fields, name: Option<Name>, why: &str) -> bool {
         fields: fields.iter().map(|(path, _)| (path.clone(), file.get(path).cloned())).collect(),
         held: s.menu.staged.pending().collect(),
     };
+    let live = fields.iter().any(|(path, value)| file.get(path) != value.as_ref() && at_once(path));
     if !pick::write_quietly(s, fields) {
         return false;
     }
     tracing::info!("settings menu: {why}");
     pick::hold(s, heavy);
     s.menu.undo = Some(undo);
+    if live {
+        pick::measure(s);
+    }
     true
+}
+
+fn at_once(path: &str) -> bool {
+    path.starts_with("title_settings.") || contract()["keys"][path]["effect"].as_str() == Some("live")
 }
 
 pub(super) fn choose(s: &mut State, at: usize) -> bool {
@@ -636,6 +644,7 @@ pub(super) fn undo(s: &mut State) -> bool {
     }
     pick::discard(s);
     pick::hold(s, undo.held);
+    s.menu.since.forget();
     tracing::info!("settings menu: the preset undone");
     true
 }

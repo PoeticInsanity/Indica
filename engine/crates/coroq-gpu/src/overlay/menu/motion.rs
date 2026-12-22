@@ -51,6 +51,7 @@ pub(super) enum Part {
     Bar,
     List,
     Behind,
+    Rate,
     Knob(u64),
     Well(u64),
     Turn(u64),

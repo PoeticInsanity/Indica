@@ -26,6 +26,7 @@ pub enum Spot {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Foot {
+    pub rate: String,
     pub quit: String,
     pub restart: Option<String>,
     pub question: Option<[String; 3]>,
@@ -121,6 +122,7 @@ pub enum Passage {
     Note(String),
     Heading(String),
     Pair { name: String, value: String, picked: bool },
+    Since { title: String, line: String, figures: bool },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
