@@ -66,7 +66,7 @@ internal sealed partial class Shell {
     int SearchSettings() {
         if (pane == null) return 0;
         bool typed = settingsSearch != null && settingsSearch.IsKeyboardFocusWithin;
-        settingPicked = null;
+        settingPicked = null; LetKeyGo();
         if (settingsQuery.Length == 0) { ShowSettings(); BackTo(pane.Scroll,SettingsPlace(pane.Game)); }
         else {
             if (pane.Parts.Count > 0) { pane.Parts.Clear(); pane.Rows.Clear(); pane.List.Children.Clear(); MarkPages(); }

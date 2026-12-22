@@ -35,6 +35,8 @@ internal sealed partial class Shell {
         }
         return Beside(parts.ToArray());
     }
+    bool KeyAwaited { get { return bindAction >= 0 && SettingsShown && !TypingIn(Keyboard.FocusedElement); } }
+    void LetKeyGo() { bindAction = -1; bindNote = null; }
     bool PanelBinding { get { return bindAction == PanelKeyBind || bindAction == PanelCycleBind; } }
     void PanelKeyPressed(Key key) {
         bool cycle = bindAction == PanelCycleBind;

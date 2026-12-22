@@ -22,7 +22,7 @@ internal sealed partial class Shell {
     }
     void LeaveSettings() {
         if (SettingsShown) return;
-        barGame = null; barBefore = barSeen = null; pane = null; settingPicked = null;
+        barGame = null; barBefore = barSeen = null; pane = null; settingPicked = null; LetKeyGo();
     }
     void SettingsChangedOutside() {
         if (barBefore == null || barGame != current) return;

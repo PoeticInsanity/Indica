@@ -135,7 +135,7 @@ internal sealed partial class Shell {
     void OpenSettingPage(string id) {
         bool asked = settingsQuery.Length > 0;
         if (!asked && id == settingPage) return;
-        settingPage = id; settingPicked = null;
+        settingPage = id; settingPicked = null; LetKeyGo();
         if (asked) { settingsSearch.Text = ""; return; }
         ShowSettings();
         BackTo(pane.Scroll,SettingsPlace(pane.Game));

@@ -312,10 +312,15 @@ internal sealed partial class Shell {
             shell.NextSettingPage(1); Settle();
             need(shell.settingPage == "controls" && row() != null,"the controller's shoulder: the next page, on its first row (" + shell.settingPage + ", " + at() + ")");
 
+            shell.bindAction = 0; shell.bindSlot = 0; shell.RefreshSection();
+            need(shell.KeyAwaited,"a slot waits for its key");
+            shell.OpenSettingPage("sound"); Settle();
+            need(shell.bindAction < 0,"another page: the key is no longer waited for");
+            shell.OpenSettingPage("controls"); shell.bindAction = 0; shell.RefreshSection();
             shell.OpenSettingsSearch(false); Settle();
-            need(shell.settingsSearch.IsKeyboardFocused,"Ctrl+F: the search, not " + at());
+            need(shell.settingsSearch.IsKeyboardFocused && !shell.KeyAwaited,"Ctrl+F: the search, which gets what is typed, not " + at());
             shell.settingsSearch.Text = "crowd"; Settle();
-            need(shell.settingsSearch.IsKeyboardFocused && shell.pane.Rows.ContainsKey("crowd_density"),"typed: the results, the focus stays in the field");
+            need(shell.settingsSearch.IsKeyboardFocused && shell.pane.Rows.ContainsKey("crowd_density") && shell.bindAction < 0,"typed: the results, the focus stays in the field");
             PressKey(shell,Key.Enter);
             need(row() == shell.pane.Found.Keys.First(),"Enter: the first result, not " + at());
             PressKey(shell,Key.Escape); Settle();
@@ -328,6 +333,8 @@ internal sealed partial class Shell {
             need(shell.pageHeld == 1 && shell.TopLayer.Face.IsKeyboardFocusWithin,"the list of presets takes the focus, not " + at());
             PressKey(shell,Key.Escape);
             need(shell.pageHeld == 0 && row() == MenuMap.Preset,"Esc closes it, the focus back on the picker, not " + at());
+            shell.bindAction = 0; shell.page = "library"; shell.RenderPage(false);
+            need(shell.bindAction < 0,"the settings left: no key is waited for");
         } finally { Motion.Still = still; shell.Close(); }
         Console.WriteLine("settingsPage: keyboard: rows with Up and Down, values with Left and Right, Enter, Delete, folds opened and closed, pages, Ctrl+F, Enter to the first result, Esc back");
     }
