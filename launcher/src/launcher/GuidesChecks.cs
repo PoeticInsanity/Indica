@@ -119,14 +119,11 @@ internal sealed partial class Shell {
                     need(found.Count == 1,code + ": " + what + ": one guide button (" + found.Count + ")");
                     opens(found[0],Guides.Name(topic,code),what);
                 };
-                var bar = shell.ModsScopeBar(shell.prefs.library[0]);
+                var bar = shell.ModsTab(shell.prefs.library[0]);
                 var guides = named(bar,shell.T("modsGuide"));
-                need(guides.Count == 1 && Logical(bar).OfType<Button>().Count() == 1,code + ": the mods guide, one button (" + guides.Count + ")");
+                need(guides.Count == 1,code + ": the mods guide, one button (" + guides.Count + ")");
                 opens(guides[0],@"docs\mods.md","the mods guide");
                 opens(shell.NotesButton(shell.T("whatsNew"),"Button"),Guides.ReleaseNotes,"What's new");
-                var hooks = new StackPanel();
-                shell.HooksCard(hooks,new List<string>(),new Dictionary<string,LoadNote>());
-                place(hooks,guideName,"script-hooks","the script hooks' card");
                 var help = shell.HelpPage();
                 foreach (var guide in HelpGuides) {
                     var line = named(help,shell.T(guide[0]));

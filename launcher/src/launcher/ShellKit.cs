@@ -89,17 +89,5 @@ internal sealed partial class Shell {
         b.Content = row; b.IsEnabled = false; b.Opacity = 1;
         AutomationProperties.SetName(b,doing);
     }
-    FrameworkElement EmptyState(string glyph,string title,string hint,params Button[] actions) {
-        var box = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,40,0,40), MaxWidth = 640 };
-        var tile = IconTile(glyph,"Accent",56); tile.HorizontalAlignment = HorizontalAlignment.Center; box.Children.Add(tile);
-        var t = Heading(title,20,P("Ink")); t.HorizontalAlignment = HorizontalAlignment.Center; t.TextAlignment = TextAlignment.Center; t.Margin = new Thickness(0,18,0,6); box.Children.Add(t);
-        var d = Hints.Mark(Text(hint,14,P("Muted"))); d.HorizontalAlignment = HorizontalAlignment.Center; d.TextAlignment = TextAlignment.Center; box.Children.Add(d);
-        if (actions.Length > 0) {
-            var row = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0,20,0,0) };
-            foreach (var a in actions) { a.Margin = new Thickness(5,0,5,8); row.Children.Add(a); }
-            box.Children.Add(row);
-        }
-        return box;
-    }
 }
 }

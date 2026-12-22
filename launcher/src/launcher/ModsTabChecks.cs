@@ -27,7 +27,7 @@ internal sealed partial class Shell {
                 var l = new Locale(code,code);
                 NeedModsTab(l.Strings.ContainsKey("gameTabMods") && l.T("gameTabMods").Trim().Length > 0 && l.T("gameTabMods").Length <= 16,code + ": the tab's name");
                 NeedModsTab(l.T("keyPages").Contains(l.T("news")) && !l.T("keyPages").Contains(l.T("gameTabMods")),code + ": Ctrl 1 to 4 named as the rail (" + l.T("keyPages") + ")");
-                NeedModsTab(l.T("modsFollowsCommon") != l.T("modsOwnOnly") && l.T("modsFollowsCommon").Contains(l.T("modsOwnList")),code + ": the common list's line names the switch");
+                NeedModsTab(l.T("modsFollowsCommon") != l.T("modsOwnOnly"),code + ": the common list's line and the game's own");
                 foreach (string gone in new[]{"navMods","modsPageTitle","modsScope","modsAllGames","modsFollows","modsCommonHint"})
                     NeedModsTab(!l.Strings.ContainsKey(gone),code + ": " + gone + " left");
             }
@@ -46,7 +46,7 @@ internal sealed partial class Shell {
             }
         } finally { Motion.Still = still; }
         Console.WriteLine("modsTab: no Mods in the rail nor at Ctrl 3; Mods is the game's last tab, the game's own list or the common one edited there, "
-            + "drops and reopenings land on it, Play once without mods kept outside it; 9 languages, both guides");
+            + "drops and reopenings land on it, Play once without mods on it alone; 9 languages, both guides");
     }
 
     void CheckModsTab(string lang) {
@@ -58,7 +58,7 @@ internal sealed partial class Shell {
         game.ownMods = false; game.mods = null; game.scriptHooks = null;
         detailsTab = "performance"; Go("details",game);
         NeedModsTab(DropKind == "games" && ModsGame == null,lang + ": Performance takes a dropped game, not mods");
-        NeedModsTab(LogicalTexts(stage).Contains(T("modsOnce")) && LogicalAll<Button>(stage).Any(b => NameOf(b) == T("playWithoutMods")),lang + ": Play once without mods kept outside the Mods tab");
+        NeedModsTab(!LogicalAll<Button>(stage).Any(b => NameOf(b) == T("playWithoutMods")),lang + ": Play once without mods on the Performance tab");
         var tabs = LogicalAll<RadioButton>(detailsSwitch).ToList();
         NeedModsTab(tabs.Select(t => t.Content as string).SequenceEqual(new[]{T("gameOverview"),T("gameSettings"),T("gameTabPerformance"),T("gameTabSaves"),T("gameTabMods")}),
             lang + ": the tabs' names in order");
@@ -66,8 +66,8 @@ internal sealed partial class Shell {
         NeedModsTab(page == "details" && detailsTab == "mods" && current == game && OnModsTab && ModsGame == game && DropKind == "mods",lang + ": the Mods tab opens on the game");
         NeedModsTab(navigation[GameKey(game)].IsChecked == true,lang + ": the rail keeps the game selected");
         var said = LogicalTexts(stage).ToList();
-        NeedModsTab(said.Contains(T("modsTitle")) && said.Contains(T("scriptHooks")) && said.Contains(T("modsWarning")) && said.Contains(T("modsFollowsCommon")),lang + ": the mods' cards and the common list's line");
-        NeedModsTab(LogicalAll<Button>(stage).Any(b => NameOf(b) == T("modsGuide")) && LogicalAll<Button>(stage).Any(b => NameOf(b) == T("playWithoutMods")),lang + ": the guide and Play once without mods");
+        NeedModsTab(said.Contains(T("modsTitle")) && said.Contains(T("modsWarning")) && said.Contains(T("modsFollowsCommon")),lang + ": the mods' list and the common list's line");
+        NeedModsTab(LogicalAll<Button>(stage).Any(b => NameOf(b) == T("modsGuide")) && LogicalAll<Button>(stage).Count(b => NameOf(b) == T("playWithoutMods")) == 1,lang + ": the guide, and Play once without mods in one place");
         NeedModsTab(!LogicalAll<ComboBox>(stage).Any(),lang + ": no list picker: the tab is the game's");
         Func<string,CheckBox> toggle = name => LogicalAll<CheckBox>(stage).Single(c => NameOf(c) == name);
         Action<CheckBox> click = box => { box.IsChecked = box.IsChecked != true; box.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };

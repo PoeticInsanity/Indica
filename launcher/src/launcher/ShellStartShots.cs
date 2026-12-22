@@ -8,6 +8,7 @@ using System.Windows.Controls;
 
 namespace Coroq {
 internal sealed partial class Shell {
+    static readonly string[] ModShots = {"mods","mods-game","mods-empty","mods-drop","details-mods-menu","details-mods-removed","details-mods-refused"};
     const string ScreenshotsShot = "details-saves-shots";
     static readonly string[] SavesShots = {"details-saves","details-saves-menu","details-saves-restore","details-saves-delete","details-saves-replace","details-saves-refused","details-saves-empty",
         "details-profiles","details-profile-new","details-profile-switch","details-start-points","details-start-open","details-start-save"};
@@ -15,11 +16,29 @@ internal sealed partial class Shell {
     bool demoSavesEmpty;
 
     partial void StartShots(List<string> names) {
+        names.AddRange(ModShots);
         names.AddRange(SavesShots); names.AddRange(ForeignShots); names.Add(ScreenshotsShot);
     }
     partial void StartShot(string shot,bool drawn) {
         if (drawn) { root.Measure(view); root.Arrange(new Rect(view)); root.UpdateLayout(); }
+        if (ModShots.Contains(shot)) ModShot(shot,drawn);
         if (SavesShots.Contains(shot) || ForeignShots.Contains(shot) || shot == ScreenshotsShot) SaveShot(shot,drawn);
+    }
+    void ModShot(string shot,bool drawn) {
+        if (!drawn) {
+            current = prefs.library[shot == "mods-game" ? 1 : 0]; page = "details"; detailsTab = "mods";
+            demoModsEmpty = shot == "mods-empty"; removedOpen = shot == "details-mods-removed";
+            if (demoModsEmpty) { prefs.mods.Clear(); prefs.scriptHooks.Clear(); }
+            if (shot == "mods-game") {
+                current.ownMods = true; current.mods = new List<string> { "photo-filters.dll","free-camera.dll" }; current.scriptHooks = new List<string>(prefs.scriptHooks); current.scriptHooksOff = new List<string>();
+            }
+            return;
+        }
+        Func<string,Button> named = name => Below<Button>(stage).First(b => NameOf(b).StartsWith(name + ", ",StringComparison.Ordinal));
+        if (shot == "details-mods-menu") OpenMenu(named(T("more")),true,ModMenu(current,ModEntries(current)[0]));
+        if (shot == "details-mods-removed") ScrollToShow(named(T("modsRestore")));
+        if (shot == "mods-drop") DropOverlay(true);
+        if (shot == "details-mods-refused") Toast(T("modsNotAdded"),T("modsRefusal","camera.asi",T("modsAsi")),"error");
     }
     void SaveShot(string shot,bool drawn) {
         if (!drawn) {

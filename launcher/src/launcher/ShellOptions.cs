@@ -288,6 +288,11 @@ internal sealed partial class Shell {
         }
         var combo = focused as ComboBox;
         if (combo != null) { combo.IsDropDownOpen = !combo.IsDropDownOpen; return; }
+        if (focused is ListBoxItem) {
+            var over = PresentationSource.FromVisual(focused);
+            if (over != null) focused.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,over,0,Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            return;
+        }
         if (focused is ButtonBase && focused.IsEnabled) {
             var source = PresentationSource.FromVisual(focused);
             if (source == null) return;

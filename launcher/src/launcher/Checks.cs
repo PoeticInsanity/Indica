@@ -4898,7 +4898,7 @@ internal static class Checks {
             case "engineHeap":
                 EngineHeap(root,p);
                 break;
-            case "modsFirstGuide": WithDefaultFeature("COROQ_MODS_GUIDE_INTRO",() => Shell.ModsFirstGuideChecks(home)); break;
+            case "modsFirstGuide": Shell.ModsGuideChecks(home); break;
             case "benchRoutes":
                 WithDefaultFeature("COROQ_BENCH_ROUTES",() => Shell.BenchRoutesChecks(home));
                 break;
@@ -5101,7 +5101,7 @@ internal static class Checks {
                 Console.WriteLine("mods: scan, order, preferences, guide, kinds of DLL and script hooks on or off checked");
                 break;
             case "ModsEmptyRefreshDiscoversFirstFile":
-                Shell.ModsEmptyRefreshDiscoversFirstFile(root);
+                Shell.ModsWatchChecks(root);
                 break;
             case "modsTab":
                 Shell.ModsTabChecks(home);
@@ -5569,38 +5569,25 @@ internal sealed partial class Shell {
     static void VerifySuggestion(bool ok,string message) {
         if (!ok) throw new InvalidOperationException(message);
     }
-    internal static void ModsFirstGuideChecks(string home) {
+    internal static void ModsGuideChecks(string home) {
         UiContext();
-        var prefs = new Preferences { language = "fr" };
-        var shell = new Shell(home,prefs,true);
+        var shell = new Shell(home,new Preferences { language = "fr" },true);
         var probe = OpenProbe;
-        var window = new Window { Width = 840, Height = 280, ShowInTaskbar = false };
         try {
-            var bar = shell.ModsScopeBar(shell.prefs.library[0]);
-            Func<FrameworkElement,string,Button> button = (root,key) => LogicalAll<Button>(root).Single(b => NameOf(b) == shell.T(key));
-            var guide = button(bar,"modsGuide");
-            VerifySuggestion(!prefs.modsGuideSeen && AutomationProperties.GetHelpText(guide) == shell.T("modsFirstGuideHint"),"guide before display");
-            window.Content = bar; window.Show(); window.UpdateLayout();
-            Pump(() => prefs.modsGuideSeen,1500);
-            VerifySuggestion(prefs.modsGuideSeen && (guide.IsKeyboardFocused || FocusManager.GetFocusedElement(window) == guide),"first display focuses guide");
-            var escape = new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(guide),0,Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-            guide.RaiseEvent(escape);
-            VerifySuggestion(escape.Handled && String.IsNullOrEmpty(AutomationProperties.GetHelpText(guide)),"Escape dismisses guide hint");
-            string opened = null;
-            OpenProbe = target => {
-                if (target.StartsWith("https://",StringComparison.Ordinal)) throw new System.ComponentModel.Win32Exception(1155);
-                opened = target;
-            };
-            guide.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            VerifySuggestion(opened == @"docs\mods.md","local guide");
-            VerifySuggestion(LogicalAll<Button>(bar).Count() == 1 && guide.ToolTip as string == "mods.md","one guide button, the package's file");
-            prefs.Write(home);
-            var next = new Shell(home,Preferences.Load(home),true);
-            VerifySuggestion(String.IsNullOrEmpty(AutomationProperties.GetHelpText(button(next.ModsScopeBar(next.prefs.library[0]),"modsGuide"))),"first visit persisted");
-            Environment.SetEnvironmentVariable("COROQ_MODS_GUIDE_INTRO","0");
-            prefs.modsGuideSeen = false;
-            VerifySuggestion(String.IsNullOrEmpty(AutomationProperties.GetHelpText(button(shell.ModsScopeBar(shell.prefs.library[0]),"modsGuide"))),"guide switch off");
-        } finally { window.Close(); OpenProbe = probe; }
+            foreach (string shot in new[]{"mods","mods-empty"}) {
+                Demo.Fill(shell.prefs);
+                shell.ModShot(shot,false);
+                var guides = LogicalAll<Button>(shell.ModsTab(shell.current)).Where(b => NameOf(b) == shell.T("modsGuide")).ToList();
+                VerifySuggestion(guides.Count == 1 && guides[0].ToolTip as string == "mods.md",shot + ": one guide link, the package's file");
+                string opened = null;
+                OpenProbe = target => {
+                    if (target.StartsWith("https://",StringComparison.Ordinal)) throw new System.ComponentModel.Win32Exception(1155);
+                    opened = target;
+                };
+                guides[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                VerifySuggestion(opened == @"docs\mods.md",shot + ": the guide opens from the package");
+            }
+        } finally { shell.Close(); OpenProbe = probe; }
     }
 
     internal static void BenchWindowZoneChecks(string home) {

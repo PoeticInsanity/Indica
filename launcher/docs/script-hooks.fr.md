@@ -6,7 +6,7 @@ Le point d'entrée qu'appelle Coroq dans un script hook, ses règles, et comment
 
 **Sur cette page :** [Le point d'entrée](#le-point-dentrée) · [Quand il est appelé](#quand-il-est-appelé) · [Règles](#règles) · [Tester un hook](#tester-un-hook) · [Sans le lanceur](#sans-le-lanceur)
 
-Un script hook est une DLL 64 bits que Coroq charge après les mods et appelle une fois avec le jeu, avant son premier code. Les joueurs l'ajoutent dans l'onglet **Mods** d'un jeu par **Ajouter un script hook…** ; voir [Mods](mods.fr.md).
+Un script hook est une DLL 64 bits que Coroq charge après les mods et appelle une fois avec le jeu, avant son premier code. Les joueurs l'ajoutent dans l'onglet **Mods** d'un jeu par **Ajouter un mod…**, comme tout mod : Coroq voit le point d'entrée ci-dessous et le marque **Script hook** ; voir [Mods](mods.fr.md).
 
 ## Le point d'entrée
 
@@ -58,7 +58,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 ## Tester un hook
 
 1. Gardez le hook et ses fichiers dans un dossier à eux.
-2. Dans l'onglet **Mods** du jeu, activez **Liste propre à ce jeu**, puis **Ajouter un script hook…** : le hook ne se charge qu'avec ce jeu.
+2. Dans l'onglet **Mods** du jeu, activez **Liste propre à ce jeu**, puis **Ajouter un mod…** : le hook ne se charge qu'avec ce jeu.
 3. Ouvrez la Fenêtre du journal (Paramètres › Confidentialité) et lancez le jeu. Le moteur écrit une ligne par hook :
 
    ```
@@ -66,7 +66,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
    host dll       "D:\\Mods\\autre\\autre.dll" refused: missing mapped-title callback
    ```
 
-4. Après la partie, l'onglet Mods indique **Chargé** ou **Refusé** avec la raison ; les mêmes lignes sont dans `%APPDATA%\Coroq\session.log`.
+4. Après la partie, l'onglet Mods ne dit rien quand le hook s'est chargé, et **Non chargé la dernière fois** avec la raison sinon ; les lignes du moteur sont dans `%APPDATA%\Coroq\session.log`.
 
 Écrivez le journal de votre hook à côté de sa DLL : l'onglet Mods y lit un journal de ScriptHook (`shvi.log`) pour signaler un conflit probable entre deux hooks. Pour un hook qui arrête le jeu, voir [Journaux et rapports de plantage](crash-reports.fr.md) : les rapports de plantage nomment chaque module tiers chargé dans le jeu.
 

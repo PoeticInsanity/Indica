@@ -10,344 +10,274 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
-using Rectangle = System.Windows.Shapes.Rectangle;
+using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
     bool demoModsEmpty;
+    FileSystemWatcher modsWatch;
+    DispatcherTimer modsCalm;
+    const string DragFormat = "Coroq.ModLine";
+
     List<string> ModList(GameEntry g) { return g != null && g.ownMods ? (g.mods ?? (g.mods = new List<string>())) : prefs.mods; }
     List<string> HookList(GameEntry g) { return g != null && g.ownMods ? (g.scriptHooks ?? (g.scriptHooks = new List<string>())) : prefs.scriptHooks; }
+    List<string> HooksOff(GameEntry g) { return g != null && g.ownMods ? (g.scriptHooksOff ?? (g.scriptHooksOff = new List<string>())) : prefs.scriptHooksOff; }
     bool OnModsTab { get { return page == "details" && detailsTab == "mods" && current != null; } }
     GameEntry ModsGame { get { return OnModsTab ? current : null; } }
     string DropKind { get { return page == "setup" ? "setup" : OnModsTab ? "mods" : "games"; } }
     string ModsFolder { get { return Mods.Folders()[0]; } }
     string RemovedFolder { get { return Path.Combine(ModsFolder,"removed"); } }
 
-    internal const string ModsEmptyRefreshSwitch = "COROQ_MODS_EMPTY_REFRESH";
-    internal static bool ModsEmptyRefreshEnabled {
-        get { return Product.Enabled(ModsEmptyRefreshSwitch); }
+    sealed class ModEntry {
+        internal string Name, Path;
+        internal bool Hook, On, Missing;
+        internal int At, Of;
+        internal string Bad;
+        internal string File { get { return System.IO.Path.GetFileName(Path ?? Name); } }
     }
-    Button RefreshModsButton() {
-        return Btn(T("refreshMods"),delegate { RenderPage(false); },"Ghost","\uE72C");
+    List<ModEntry> ModEntries(GameEntry g) {
+        var hooks = HookList(g); var rest = HooksOff(g);
+        var files = demoModsEmpty ? new List<ModFile>() : ModFiles().Where(f => !hooks.Concat(rest).Contains(f.Path,Files.Names)).ToList();
+        var rows = Mods.Rows(ModList(g),files);
+        int on = rows.Count(r => r.Order > 0);
+        Func<ModRow,ModEntry> mod = r => {
+            var kind = r.File == null || demo ? DllKind.Mod : KindIn(r.File.Path);
+            return new ModEntry { Name = r.Name, Path = r.File == null ? null : r.File.Path, On = r.Order > 0, At = r.Order - 1, Of = on, Missing = r.File == null, Hook = kind == DllKind.Hook,
+                Bad = kind == DllKind.Narrow ? "modsNarrow" : kind == DllKind.Wrong ? "modsBroken" : null };
+        };
+        Func<string,int,int,ModEntry> hook = (path,at,of) => new ModEntry { Name = path, Path = path, Hook = true, On = at >= 0, At = at, Of = of, Missing = !demo && !File.Exists(path) };
+        return rows.Where(r => r.Order > 0).Select(mod).Concat(hooks.Select((p,i) => hook(p,i,hooks.Count)))
+            .Concat(rows.Where(r => r.Order == 0).Select(mod)).Concat(rest.Select(p => hook(p,-1,0))).ToList();
+    }
+    static readonly Dictionary<string,DllKind> kinds = new Dictionary<string,DllKind>(Files.Names);
+    static DllKind KindIn(string path) {
+        DllKind kind;
+        try {
+            string key = path + "|" + File.GetLastWriteTimeUtc(path).Ticks;
+            if (!kinds.TryGetValue(key,out kind)) kinds[key] = kind = Mods.KindOf(path);
+            return kind;
+        } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; return DllKind.Mod; }
     }
 
-    void ModsTab(Panel body,GameEntry g) {
-        body.Children.Add(ModsScopeBar(g,body));
-        var files = demoModsEmpty ? new List<ModFile>() : ModFiles();
+    FrameworkElement ModsTab(GameEntry g) {
+        var body = new StackPanel();
+        var mods = ModEntries(g);
         var removed = demoModsEmpty ? new List<ModFile>() : RemovedMods();
-        var hooks = HookList(g);
-        var notes = new StackPanel { Margin = new Thickness(0,0,0,18) };
-        var trust = Callout(T("modsWarning")); trust.Margin = new Thickness(0,0,0,12);
-        notes.Children.Add(trust);
-        notes.Children.Add(ModsNote(GlyphOf(0xEC4A),"Teal",T("modsBenchAside")));
-        body.Children.Add(notes);
-        if (files.Count == 0 && hooks.Count == 0 && removed.Count == 0 && ModList(g).Count == 0) {
-            var add = Btn(T("modsAdd"),AddModDialog,"Primary",Icons.Of("package-plus"));
-            var hook = Btn(T("addScriptHook"),AddHookDialog,"Button","\uE710");
-            var open = Btn(T("openModsFolder"),OpenModsFolder,"Ghost","\uE838");
-            var actions = new List<Button> { add,hook,open };
-            if (ModsEmptyRefreshEnabled) actions.Add(RefreshModsButton());
-            body.Children.Add(EmptyState(Icons.Of("puzzle"),T("modsEmptyTitle"),T("modsEmptyBody"),actions.ToArray()));
-            body.Children.Add(ModsDropZone());
-            return;
-        }
-        var columns = new Columns { MinColumn = 520 };
+        if (mods.Count == 0) NoMods(body); else ModsPane(body,g,mods);
+        if (removed.Count > 0) RemovedFold(body,removed);
+        WatchMods();
+        return TabView(TabKey(g,"mods"),body);
+    }
+    void ModsChanged() {
+        Persist();
+        var at = Keyboard.FocusedElement as FrameworkElement;
+        string name = at != null && stage.IsAncestorOf(at) ? NameOf(at) : "";
+        RenderPage(false);
+        if (name.Length == 0) return;
+        Dispatcher.BeginInvoke(new Action(delegate {
+            var to = Below<ButtonBase>(stage).FirstOrDefault(b => b.IsVisible && b.IsEnabled && b.Focusable && NameOf(b) == name);
+            if (to != null && pageHeld == 0) to.Focus();
+        }),DispatcherPriority.Input);
+    }
+    Button ModsGuideButton() {
+        var guide = GuideButton(demo ? @"docs\mods.md" : Mods.Guide(locale.Code),T("modsGuide"),"LinkStyle");
+        if (guide != null) guide.VerticalAlignment = VerticalAlignment.Center;
+        return guide;
+    }
+    void NoMods(Panel body) {
+        var add = Btn(T("modsAdd"),AddModDialog,"Button"); WhilePlaying(add);
+        var box = (StackPanel)Nothing(T("modsEmptyTitle"),T("modsEmptyBody"),add,Btn(T("openModsFolder"),OpenModsFolder,"Ghost"));
+        var guide = ModsGuideButton();
+        if (guide != null) { guide.HorizontalAlignment = HorizontalAlignment.Center; guide.Margin = new Thickness(0,10,0,0); box.Children.Add(guide); }
+        var trust = Words(T("modsWarning"),13,18,P("Faint"),400,true); trust.TextAlignment = TextAlignment.Center; trust.Margin = new Thickness(0,20,0,0); box.Children.Add(trust);
+        body.Children.Add(box);
+    }
+    void ModsPane(Panel body,GameEntry g,List<ModEntry> mods) {
+        var add = PaneLink(T("modsAdd"),AddModDialog,null); WhilePlaying(add);
+        var folder = PaneLink(T("openFolder"),OpenModsFolder,null); folder.Margin = new Thickness(8,-3,-8,-3);
+        var ends = new StackPanel { Orientation = Orientation.Horizontal }; ends.Children.Add(add); ends.Children.Add(folder);
+        var pane = Pane(body,T("modsTitle"),ends);
+        var order = Words(T("modsOrderHint"),13,18,P("Muted"),400,true); order.Margin = new Thickness(0,-9,0,10);
+        pane.Children.Add(order);
         var loads = LastSessionLoads();
-        ModsCard(columns,g,files,loads);
-        HooksCard(columns,hooks,loads);
-        if (removed.Count > 0) RemovedCard(columns,removed);
-        body.Children.Add(columns);
-    }
-    FrameworkElement ModsNote(string glyph,string tone,string text) {
-        var row = new DockPanel { Margin = new Thickness(0,0,0,8) };
-        var icon = Glyph(glyph,15,P(tone)); icon.Margin = new Thickness(0,1,10,0); icon.VerticalAlignment = VerticalAlignment.Top;
-        DockPanel.SetDock(icon,Dock.Left); row.Children.Add(icon);
-        row.Children.Add(Text(text,13,P("Muted")));
-        return row;
-    }
-    FrameworkElement ModsScopeBar(GameEntry g,FrameworkElement pageRoot = null) {
-        var outer = new StackPanel { Margin = new Thickness(0,24,0,18) };
-        var line = new DockPanel();
-        string localGuide = demo ? @"docs\mods.md" : Mods.Guide(locale.Code);
-        var guide = ModsGuideButton(localGuide);
-        if (guide != null) { DockPanel.SetDock(guide,Dock.Right); line.Children.Add(guide); }
-        var bar = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-        line.Children.Add(bar);
-        outer.Children.Add(line);
-        var own = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var sw = Switch(T("modsOwnList"),g.ownMods,!playing,on => {
-            if (on && g.mods == null) g.mods = new List<string>(prefs.mods);
-            if (on && g.scriptHooks == null) g.scriptHooks = new List<string>(prefs.scriptHooks);
-            g.ownMods = on; Persist(); RenderPage(false);
-        });
-        sw.ToolTip = T("modsOwnListHint");
-        own.Children.Add(sw);
-        var t = Text(T("modsOwnList"),14,P("Ink"),600); t.Margin = new Thickness(10,0,0,0); own.Children.Add(t);
-        bar.Children.Add(own);
-        var said = Hints.Mark(Text(T(g.ownMods ? "modsOwnOnly" : "modsFollowsCommon"),13,P("Faint"))); said.Margin = new Thickness(0,10,0,0); said.MaxWidth = 760;
-        said.HorizontalAlignment = HorizontalAlignment.Left;
-        outer.Children.Add(said);
-        if (guide != null && ModsGuideIntroEnabled && !prefs.modsGuideSeen) AttachModsGuideHint(outer,guide,pageRoot ?? outer);
-        return outer;
-    }
-    Button ModsGuideButton(string guide) {
-        var b = GuideButton(guide,T("modsGuide"),"Ghost");
-        if (b != null) b.VerticalAlignment = VerticalAlignment.Center;
-        return b;
-    }
-    internal static bool ModsGuideIntroEnabled {
-        get { return Product.Enabled("COROQ_MODS_GUIDE_INTRO"); }
-    }
-    void AttachModsGuideHint(StackPanel bar,Button guide,FrameworkElement pageRoot) {
-        string words = T("modsFirstGuideHint");
-        var hint = Callout(words);
-        hint.Margin = new Thickness(0,8,0,0);
-        bar.Children.Add(hint);
-        AutomationProperties.SetHelpText(guide,words);
-        Action present = delegate {
-            if (!guide.IsLoaded || !guide.IsVisible || prefs.modsGuideSeen) return;
-            prefs.modsGuideSeen = true;
-            Persist();
-            guide.Focus();
-        };
-        guide.Loaded += delegate { present(); };
-        guide.IsVisibleChanged += delegate { present(); };
-        Action dismiss = delegate {
-            hint.Visibility = Visibility.Collapsed;
-            AutomationProperties.SetHelpText(guide,"");
-        };
-        guide.Click += delegate { dismiss(); };
-        pageRoot.PreviewKeyDown += (sender,e) => {
-            if (e.Key == Key.Escape && hint.IsVisible) { dismiss(); guide.Focus(); e.Handled = true; }
-        };
-    }
-    void ModsCard(Panel column,GameEntry g,List<ModFile> files,Dictionary<string,LoadNote> loads) {
-        var add = Btn(T("modsAdd"),AddModDialog,"Primary",Icons.Of("package-plus"));
-        add.MinHeight = 34; WhilePlaying(add);
-        var card = Card(column,T("modsTitle"),T("modsOrderHint"),add);
-        var list = ModList(g);
-        var rows = Mods.Rows(list,files);
-        if (rows.Count == 0) { var empty = Text(T("modsEmpty"),14,P("Muted")); empty.Margin = new Thickness(0,10,0,6); card.Children.Add(empty); }
-        var host = new StackPanel();
-        foreach (var row in rows) host.Children.Add(ModLine(row,list,loads));
-        card.Children.Add(host);
-        card.Children.Add(ModsDropZone());
-        var actions = Actions(card,10);
-        Add(actions,Btn(T("openModsFolder"),OpenModsFolder,"Button","\uE838"));
-        Add(actions,RefreshModsButton());
+        var rows = new StackPanel { Margin = new Thickness(-13,0,-9,0) };
+        bool grips = !playing && mods.Any(m => m.On && m.Of > 1);
+        foreach (var mod in mods) rows.Children.Add(ModLine(g,mod,loads,grips));
+        pane.Children.Add(rows);
+        var more = new StackPanel { Margin = new Thickness(-16,8,-10,0) };
+        if (prefs.library.Count > 1 || g.ownMods) Entry(more,T("modsOwnList"),OwnList(g),T(g.ownMods ? "modsOwnOnly" : "modsFollowsCommon"));
         if (demo || HasMods(g)) {
-            var once = Add(Actions(card,4),Btn(T("playWithoutMods"),delegate { PlayWithoutMods(g); },"Button",Icons.Of("puzzle")));
-            once.ToolTip = g.Title;
-            WhilePlaying(once);
+            var once = Small(Btn(T("playWithoutMods"),delegate { PlayWithoutMods(g); },"Button")); WhilePlaying(once);
+            Entry(more,T("modsTrouble"),once,T("modsOnceHint"));
         }
-        var where = Text(T("modsFolder",demo ? @"%LOCALAPPDATA%\Coroq\mods" : Product.Shown(ModsFolder)),12,P("Faint"));
-        where.FontFamily = Mono; where.Margin = new Thickness(2,0,0,6); card.Children.Add(where);
+        if (more.Children.Count > 0) pane.Children.Add(more);
+        var trust = Words(T("modsWarning"),13,18,P("Faint"),400,true); trust.VerticalAlignment = VerticalAlignment.Center;
+        var guide = ModsGuideButton();
+        if (guide != null) guide.Margin = new Thickness(0,0,-8,0);
+        pane.Children.Add(new SideRow(trust,guide) { Margin = new Thickness(0,14,0,0) });
     }
-    FrameworkElement ModLine(ModRow mod,List<string> list,Dictionary<string,LoadNote> loads) {
-        bool on = mod.Order > 0, edit = !playing;
-        var info = DllInfo(mod.File != null ? mod.File.Path : null,mod.Name);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        if (on) {
-            controls.Children.Add(OrderArrow("\uE70E","modUp",mod.Name,edit && mod.Order > 1,delegate { Mods.Move(list,mod.Name,-1); Persist(); RenderPage(false); }));
-            controls.Children.Add(OrderArrow("\uE70D","modDown",mod.Name,edit && mod.Order < list.Count,delegate { Mods.Move(list,mod.Name,1); Persist(); RenderPage(false); }));
-        }
-        if (mod.File != null) {
-            var remove = Btn("",delegate { RemoveMod(mod.File); },"IconStyle","\uE74D");
-            remove.ToolTip = T("modsRemove"); AutomationProperties.SetName(remove,T("modsRemove") + " " + mod.Name); remove.Margin = new Thickness(4,0,0,0);
-            if (!edit) Unavailable(remove,T("whilePlaying"));
-            controls.Children.Add(remove);
-        }
-        var toggle = Switch(mod.Name,on,edit,value => { Mods.Toggle(list,mod.Name,value); Persist(); RenderPage(false); });
-        toggle.Margin = new Thickness(12,0,0,0); if (!edit) toggle.ToolTip = T("whilePlaying");
-        ToolTipService.SetShowOnDisabled(toggle,true);
-        controls.Children.Add(toggle);
-        string state = on ? null : T("modOff");
-        if (on && mod.File == null) state = T("modMissing");
-        return DllLine(on ? mod.Order : 0,info.Title,mod.Name,info,state,on ? LoadOf(loads,mod.Name,false) : null,controls,on && edit ? "mod:" + mod.Name : null,list);
+    CheckBox OwnList(GameEntry g) {
+        return Switch(T("modsOwnList"),g.ownMods,!playing,on => {
+            if (on && g.mods == null) g.mods = new List<string>(prefs.mods);
+            if (on && g.scriptHooks == null) { g.scriptHooks = new List<string>(prefs.scriptHooks); g.scriptHooksOff = new List<string>(prefs.scriptHooksOff); }
+            g.ownMods = on; ModsChanged();
+        });
     }
 
-    void HooksCard(Panel column,List<string> hooks,Dictionary<string,LoadNote> loads) {
-        var add = Btn(T("addScriptHook"),AddHookDialog,"Button","\uE710");
-        add.MinHeight = 34; WhilePlaying(add);
-        var guide = DocsButton("script-hooks");
-        UIElement head = add;
-        if (guide != null) {
-            var both = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            guide.MinHeight = 34; guide.Margin = new Thickness(0,0,8,0);
-            both.Children.Add(guide); both.Children.Add(add);
-            head = both;
+    FrameworkElement ModLine(GameEntry g,ModEntry mod,Dictionary<string,LoadNote> loads,bool grips) {
+        var info = DllInfo(mod.Path,mod.File);
+        bool edit = !playing, moves = edit && mod.On && mod.Of > 1;
+        var row = new DockPanel { MinHeight = 38 };
+        if (grips) {
+            var grip = new Border { Width = 26, Background = Brushes.Transparent, Margin = new Thickness(-6,0,2,0) };
+            if (moves) { grip.Child = Icons.Draw("grip-vertical",16,P("Faint")); grip.Cursor = Cursors.SizeNS; grip.ToolTip = T("modsDrag"); }
+            DockPanel.SetDock(grip,Dock.Left); row.Children.Add(grip);
         }
-        var card = Card(column,T("scriptHooks"),T("scriptHooksHint"),head);
-        if (hooks.Count == 0) { var empty = Text(T("scriptHooksEmpty"),14,P("Muted")); empty.Margin = new Thickness(0,10,0,6); card.Children.Add(empty); }
-        bool edit = !playing;
-        var host = new StackPanel();
-        for (int i = 0; i < hooks.Count; i++) {
-            string path = hooks[i]; int index = i;
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            controls.Children.Add(OrderArrow("\uE70E","modUp",Path.GetFileName(path),edit && index > 0,delegate { MoveIn(hooks,index,-1); }));
-            controls.Children.Add(OrderArrow("\uE70D","modDown",Path.GetFileName(path),edit && index < hooks.Count - 1,delegate { MoveIn(hooks,index,1); }));
-            var remove = Btn("",delegate {
-                Ask(T("modsRemoveTitle",Path.GetFileName(path)),T("modsHookRemoveBody"),T("modsRemove"),delegate { hooks.Remove(path); Persist(); RenderPage(false); },true);
-            },"IconStyle","\uE74D");
-            remove.ToolTip = T("modsRemove"); AutomationProperties.SetName(remove,T("modsRemove") + " " + Path.GetFileName(path)); remove.Margin = new Thickness(4,0,0,0);
-            if (!edit) Unavailable(remove,T("whilePlaying"));
-            controls.Children.Add(remove);
-            var info = DllInfo(path,Path.GetFileName(path));
-            string state = demo || File.Exists(path) ? null : T("modMissing");
-            host.Children.Add(DllLine(index + 1,info.Title,path,info,state,LoadOf(loads,Path.GetFileName(path),true),controls,edit ? "hook:" + path : null,hooks));
-        }
-        card.Children.Add(host);
+        var more = MoreButton(28); more.Margin = new Thickness(10,0,0,0); more.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetName(more,T("more") + ", " + mod.File);
+        more.Click += delegate { Guard(delegate { OpenMenu(more,true,ModMenu(g,mod)); }); };
+        DockPanel.SetDock(more,Dock.Right); row.Children.Add(more);
+        var toggle = Switch(mod.File,mod.On,edit && (mod.On || mod.Bad == null && !mod.Missing),on => ToggleMod(g,mod,on));
+        toggle.VerticalAlignment = VerticalAlignment.Center; toggle.Margin = new Thickness(16,0,0,0);
+        if (!edit) { toggle.ToolTip = T("whilePlaying"); ToolTipService.SetShowOnDisabled(toggle,true); }
+        DockPanel.SetDock(toggle,Dock.Right); row.Children.Add(toggle);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(Words(info.Title,14.5,20,P(mod.On ? "Ink" : "Muted"),600));
+        var parts = new List<string>();
+        if (mod.Hook) parts.Add(T("modsHook"));
+        if (info.Title != mod.File) parts.Add(mod.File);
+        if (info.Version != null) parts.Add(info.Version);
+        if (info.Size != null) parts.Add(info.Size);
+        if (parts.Count > 0) { var line = Words(locale.Listed(parts.ToArray()),13,18,P("Faint")); line.ToolTip = demo ? mod.Path : Product.Shown(mod.Path ?? mod.Name); words.Children.Add(line); }
+        var trouble = ModTrouble(mod,loads);
+        if (trouble != null) { var said = Words(trouble.Text,13,18,P(trouble.Tone),400,true); said.ToolTip = trouble.Raw; words.Children.Add(said); }
+        row.Children.Add(words);
+
+        var face = new Border { CornerRadius = Theme.Round("row"), Padding = new Thickness(13,7,9,7), Background = Brushes.Transparent, Child = row };
+        face.MouseEnter += delegate { face.Background = P("RowHover"); };
+        face.MouseLeave += delegate { face.Background = Brushes.Transparent; };
+        face.MouseRightButtonUp += (s,e) => { e.Handled = true; Guard(delegate { OpenMenu(face,true,ModMenu(g,mod)); }); };
+        face.PreviewKeyDown += (s,e) => {
+            if (!moves || (Keyboard.Modifiers & ModifierKeys.Alt) == 0 || e.SystemKey != Key.Up && e.SystemKey != Key.Down) return;
+            e.Handled = true; Guard(delegate { MoveMod(g,mod,mod.At + (e.SystemKey == Key.Up ? -1 : 1)); });
+        };
+        return moves ? Movable(g,mod,face) : face;
     }
-    void MoveIn(List<string> list,int index,int by) {
-        int to = index + by;
-        if (to < 0 || to >= list.Count) return;
-        string item = list[index]; list.RemoveAt(index); list.Insert(to,item);
-        Persist(); RenderPage(false);
+    MenuEntry[] ModMenu(GameEntry g,ModEntry mod) {
+        bool moves = mod.On && mod.Of > 1;
+        return new[]{
+            moves ? new MenuEntry("chevron-up",T("modUp"),delegate { MoveMod(g,mod,mod.At - 1); }) { Off = BusyNow ?? (mod.At == 0 ? T("modFirst") : null) } : null,
+            moves ? new MenuEntry("chevron-down",T("modDown"),delegate { MoveMod(g,mod,mod.At + 1); }) { Off = BusyNow ?? (mod.At == mod.Of - 1 ? T("modLast") : null) } : null,
+            mod.Missing ? null : new MenuEntry("folder-open",T("shotShow"),delegate { ShowFile(mod.Path); }),
+            new MenuEntry("trash",T("modsRemove"),delegate { RemoveMod(g,mod); }) { Off = BusyNow, Danger = true } }.Where(e => e != null).ToArray();
+    }
+    void ToggleMod(GameEntry g,ModEntry mod,bool on) {
+        if (!mod.Hook) Mods.Toggle(ModList(g),mod.Name,on);
+        else if (mod.Name == mod.Path) Mods.ToggleHook(HookList(g),HooksOff(g),mod.Path,on);
+        else { Mods.Toggle(ModList(g),mod.Name,false); if (on) Mods.ToggleHook(HookList(g),HooksOff(g),mod.Path,true); }
+        ModsChanged();
+    }
+    void MoveMod(GameEntry g,ModEntry mod,int to) {
+        var list = mod.Hook ? HookList(g) : ModList(g);
+        int from = list.FindIndex(n => Files.Names.Equals(n,mod.Name));
+        if (playing || from < 0 || to < 0 || to >= list.Count || to == from) return;
+        string item = list[from]; list.RemoveAt(from); list.Insert(to,item);
+        ModsChanged();
+    }
+    FrameworkElement Movable(GameEntry g,ModEntry mod,Border face) {
+        var place = new Grid { AllowDrop = true, Background = Brushes.Transparent, Tag = mod };
+        place.Children.Add(face);
+        var mark = new Plate { Role = "bar", Height = 3, Fill = P("Accent"), IsHitTestVisible = false, Visibility = Visibility.Collapsed, Margin = new Thickness(6,-1.5,6,-1.5) };
+        place.Children.Add(mark);
+        Point start = new Point(); bool armed = false;
+        Func<DragEventArgs,ModEntry> dragged = e => {
+            var other = e.Data.GetData(DragFormat) as ModEntry;
+            return other != null && other != mod && other.Hook == mod.Hook ? other : null;
+        };
+        face.PreviewMouseLeftButtonDown += (s,e) => { armed = !OnButton(e.OriginalSource as DependencyObject,face); start = e.GetPosition(face); };
+        face.PreviewMouseLeftButtonUp += delegate { armed = false; };
+        face.MouseMove += (s,e) => {
+            if (!armed || e.LeftButton != MouseButtonState.Pressed) return;
+            var at = e.GetPosition(face);
+            if (Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance + 2) return;
+            armed = false; face.Opacity = 0.5;
+            DragDrop.DoDragDrop(place,new DataObject(DragFormat,mod),DragDropEffects.Move);
+            face.Opacity = 1;
+        };
+        place.DragOver += (s,e) => {
+            if (!e.Data.GetDataPresent(DragFormat)) return;
+            bool fits = dragged(e) != null;
+            e.Handled = true; e.Effects = fits ? DragDropEffects.Move : DragDropEffects.None;
+            mark.Visibility = fits ? Visibility.Visible : Visibility.Collapsed;
+            mark.VerticalAlignment = e.GetPosition(place).Y < place.ActualHeight / 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        };
+        place.DragLeave += delegate { mark.Visibility = Visibility.Collapsed; };
+        place.Drop += (s,e) => {
+            if (!e.Data.GetDataPresent(DragFormat)) return;
+            e.Handled = true; mark.Visibility = Visibility.Collapsed;
+            var other = dragged(e);
+            if (other == null) return;
+            int to = mod.At + (e.GetPosition(place).Y < place.ActualHeight / 2 ? 0 : 1);
+            Guard(delegate { MoveMod(g,other,other.At < to ? to - 1 : to); });
+        };
+        return place;
+    }
+    static bool OnButton(DependencyObject at,DependencyObject within) {
+        for (; at != null && at != within; at = Above(at)) if (at is ButtonBase) return true;
+        return false;
     }
 
     List<ModFile> RemovedMods() {
         if (demo) return new List<ModFile> { new ModFile { Name = "old-hud.dll", Path = @"%LOCALAPPDATA%\Coroq\mods\removed\old-hud.dll" } };
         return Mods.Scan(new[]{ RemovedFolder });
     }
-    void RemovedCard(Panel column,List<ModFile> removed) {
-        var card = Card(column,T("modsRemovedTitle"),T("modsRemovedHint"));
+    bool removedOpen;
+    void RemovedFold(Panel body,List<ModFile> removed) {
+        var fold = Fold(body,T("modsRemovedTitle"),removedOpen,on => { removedOpen = on; },removed.Count.ToString(locale.Culture));
         foreach (var file in removed) {
             var f = file;
             var info = DllInfo(f.Path,f.Name);
-            var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var back = Btn(T("modsRestore"),delegate { RestoreMod(f); },"Button",Icons.Of("undo-2")); back.MinHeight = 34; WhilePlaying(back);
-            controls.Children.Add(back);
-            var delete = Btn(T("modsDelete"),delegate {
-                Ask(T("modsDeleteTitle",f.Name),T("modsDeleteBody"),T("modsDelete").TrimEnd('…','.'),delegate { if (!demo) File.Delete(f.Path); RenderPage(false); },true);
-            },"DangerStyle","\uE74D");
-            delete.MinHeight = 34; delete.Margin = new Thickness(8,0,0,0); WhilePlaying(delete);
-            controls.Children.Add(delete);
-            card.Children.Add(DllLine(0,info.Title,f.Name,info,null,null,controls,null,null));
+            var back = Small(Btn(T("modsRestore"),delegate { RestoreMod(f); },"Button")); WhilePlaying(back);
+            AutomationProperties.SetName(back,T("modsRestore") + ", " + f.Name);
+            var more = MoreButton(28); AutomationProperties.SetName(more,T("more") + ", " + f.Name);
+            more.Click += delegate { Guard(delegate { OpenMenu(more,true,new MenuEntry("folder-open",T("shotShow"),delegate { ShowFile(f.Path); }),
+                new MenuEntry("trash",T("modsDelete"),delegate { DeleteMod(f); }) { Danger = true, Off = BusyNow }); }); };
+            Entry(fold,info.Title,new Flow(new UIElement[]{ back, more }) { Right = true },locale.Listed(info.Title == f.Name ? null : f.Name,info.Version,info.Size));
         }
     }
+    void DeleteMod(ModFile file) {
+        Ask(T("modsDeleteTitle",file.Name),T("modsDeleteBody"),T("modsDelete").TrimEnd('…'),delegate { if (!demo) File.Delete(file.Path); RenderPage(false); },true);
+    }
 
-    sealed class DllDetails { internal string Title, Version, Size, Date; }
+    sealed class DllDetails { internal string Title, Version, Size; }
     DllDetails DllInfo(string path,string name) {
-        var d = new DllDetails { Title = Path.GetFileNameWithoutExtension(name) };
+        var d = new DllDetails { Title = name };
         if (demo) {
-            int seed = Math.Abs(name.GetHashCode() % 900);
-            d.Size = Size((seed + 120) * 1024L); d.Date = Demo.Clock.AddDays(-(seed % 40) - 1).ToLocalTime().ToString("d",locale.Culture);
-            d.Version = (1 + seed % 3) + "." + (seed % 10);
-            d.Title = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(d.Title.Replace('-',' '));
+            int seed = name.Sum(c => (int)c) % 900;
+            d.Size = Size((seed + 120) * 1024L); d.Version = (1 + seed % 3) + "." + (seed % 10);
+            d.Title = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Path.GetFileNameWithoutExtension(name).Replace('-',' '));
             return d;
         }
         try {
             if (path == null || !File.Exists(path)) return d;
-            var fi = new FileInfo(path);
-            d.Size = Size(fi.Length); d.Date = fi.LastWriteTime.ToString("d",locale.Culture);
+            d.Size = Size(new FileInfo(path).Length);
             var v = FileVersionInfo.GetVersionInfo(path);
-            if (!String.IsNullOrWhiteSpace(v.FileDescription)) d.Title = v.FileDescription.Trim();
-            else if (!String.IsNullOrWhiteSpace(v.ProductName)) d.Title = v.ProductName.Trim();
+            string said = new[]{ v.FileDescription, v.ProductName }.Select(s => s == null ? "" : s.Trim()).FirstOrDefault(s => s.Length > 0);
+            if (said != null && !Files.Names.Equals(said,Path.GetFileNameWithoutExtension(name))) d.Title = said;
             if (!String.IsNullOrWhiteSpace(v.FileVersion)) d.Version = v.FileVersion.Trim();
         } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)) throw; }
         return d;
     }
-    sealed class LoadState { internal string Tag, Tone, Text; }
-    FrameworkElement DllLine(int order,string title,string file,DllDetails info,string state,LoadState load,FrameworkElement controls,string dragKey,List<string> list) {
-        var line = new Border { Padding = new Thickness(0,10,0,10), BorderBrush = P("Edge"), BorderThickness = new Thickness(0,1,0,0), Background = Brushes.Transparent };
-        var dock = new DockPanel();
-        var lead = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,12,0) };
-        if (dragKey != null) {
-            var grip = Glyph(Icons.Of("grip-vertical"),16,P("Faint")); grip.Cursor = Cursors.SizeAll; grip.ToolTip = T("modsDrag"); grip.Margin = new Thickness(-4,0,6,0);
-            lead.Children.Add(grip);
-        } else lead.Children.Add(new Border { Width = 18 });
-        lead.Children.Add(new TextBlock { Text = order > 0 ? order.ToString("00") : "--", FontFamily = Theme.Pixel, FontSize = 14, Width = 30,
-            Foreground = order > 0 ? P("AccentLine") : P("Faint"), VerticalAlignment = VerticalAlignment.Center });
-        DockPanel.SetDock(lead,Dock.Left); dock.Children.Add(lead);
-        DockPanel.SetDock(controls,Dock.Right); dock.Children.Add(controls);
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var head = new WrapPanel();
-        head.Children.Add(new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = P("Ink"), VerticalAlignment = VerticalAlignment.Center });
-        if (info.Version != null) { var v = Text("v" + info.Version,12,P("Faint")); v.FontFamily = Mono; v.Margin = new Thickness(8,1,0,0); head.Children.Add(v); }
-        if (load != null) { var tag = Badge(load.Tag,P(load.Tone + "Soft"),P(load.Tone == "Accent" ? "AccentLine" : load.Tone)); tag.Margin = new Thickness(10,0,0,0); tag.ToolTip = load.Text; head.Children.Add(tag); }
-        words.Children.Add(head);
-        var parts = new List<string> { file };
-        if (info.Size != null) parts.Add(info.Size);
-        if (info.Date != null) parts.Add(info.Date);
-        var meta = Line(String.Join("  ·  ",parts),11.5,P("Muted")); meta.FontFamily = Mono; meta.Margin = new Thickness(0,3,0,0); meta.ToolTip = file;
-        words.Children.Add(meta);
-        if (state != null) { var s = Text(state,13,P("Faint")); s.Margin = new Thickness(0,3,0,0); words.Children.Add(s); }
-        if (load != null && load.Text != null && load.Tone != "Accent") { var why = Text(load.Text,13,P(load.Tone)); why.Margin = new Thickness(0,3,0,0); words.Children.Add(why); }
-        dock.Children.Add(words);
-        line.Child = dock;
-        if (dragKey != null && list != null) Reorderable(line,dragKey,list);
-        return line;
-    }
-    Button OrderArrow(string glyph,string label,string name,bool enabled,Action act) {
-        var b = Btn("",act,"IconStyle",glyph);
-        b.MinHeight = 32; b.Width = 32; b.IsEnabled = enabled; b.ToolTip = T(label);
-        AutomationProperties.SetName(b,T(label) + " " + name);
-        return b;
-    }
-    const string DragFormat = "Coroq.ModLine";
-    void Reorderable(Border line,string key,List<string> list) {
-        Point start = new Point(); bool armed = false;
-        line.AllowDrop = true;
-        line.PreviewMouseLeftButtonDown += (s,e) => { if (e.OriginalSource is DependencyObject && !(FindButton((DependencyObject)e.OriginalSource))) { start = e.GetPosition(line); armed = true; } };
-        line.PreviewMouseLeftButtonUp += delegate { armed = false; };
-        line.MouseMove += (s,e) => {
-            if (!armed || e.LeftButton != MouseButtonState.Pressed) return;
-            var at = e.GetPosition(line);
-            if (Math.Abs(at.X - start.X) < 6 && Math.Abs(at.Y - start.Y) < 6) return;
-            armed = false;
-            line.Opacity = 0.55;
-            DragDrop.DoDragDrop(line,new DataObject(DragFormat,key),DragDropEffects.Move);
-            line.Opacity = 1;
-        };
-        line.DragOver += (s,e) => {
-            if (!e.Data.GetDataPresent(DragFormat)) return;
-            e.Effects = DragDropEffects.Move; e.Handled = true;
-            line.BorderBrush = P("Accent"); line.BorderThickness = new Thickness(0,2,0,0);
-        };
-        line.DragLeave += delegate { line.BorderBrush = P("Edge"); line.BorderThickness = new Thickness(0,1,0,0); };
-        line.Drop += (s,e) => {
-            line.BorderBrush = P("Edge"); line.BorderThickness = new Thickness(0,1,0,0);
-            var dragged = e.Data.GetData(DragFormat) as string;
-            if (dragged == null) return;
-            e.Handled = true;
-            Guard(delegate {
-                string from = dragged.Substring(dragged.IndexOf(':') + 1), to = key.Substring(key.IndexOf(':') + 1);
-                if (dragged.Split(':')[0] != key.Split(':')[0]) return;
-                int a = list.FindIndex(n => Files.Names.Equals(n,from)), b = list.FindIndex(n => Files.Names.Equals(n,to));
-                if (a < 0 || b < 0 || a == b) return;
-                string item = list[a]; list.RemoveAt(a); list.Insert(b,item);
-                Persist(); RenderPage(false);
-            });
-        };
-    }
-    static bool FindButton(DependencyObject node) {
-        for (var n = node; n != null; n = VisualTreeHelper.GetParent(n) ?? LogicalTreeHelper.GetParent(n)) {
-            if (n is System.Windows.Controls.Primitives.ButtonBase) return true;
-            if (n is Border && ((Border)n).AllowDrop) return false;
-        }
-        return false;
-    }
-    FrameworkElement ModsDropZone() {
-        var zone = new Grid { Height = 64, Margin = new Thickness(0,12,0,4) };
-        zone.Children.Add(new Border { CornerRadius = Theme.Round("panel"), Background = P("Field"), Opacity = 0.6 });
-        zone.Children.Add(new Rectangle { Stroke = P("EdgeStrong"), StrokeThickness = 1.5, StrokeDashArray = new DoubleCollection { 5, 4 } });
-        var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(Glyph("\uE896",17,P("AccentLine")));
-        var t = Text(T("modsDrop"),13,P("Muted"),500); t.Margin = new Thickness(10,0,0,0); row.Children.Add(t);
-        zone.Children.Add(row);
-        return zone;
-    }
 
     sealed class LoadNote { internal bool Loaded, Conflict; internal string Reason; }
+    sealed class ModNote { internal string Text, Tone, Raw; }
     Dictionary<string,LoadNote> LastSessionLoads() {
         var notes = new Dictionary<string,LoadNote>(StringComparer.OrdinalIgnoreCase);
         if (demo) {
-            notes["free-camera.dll"] = new LoadNote { Loaded = true };
-            notes["loose-files.dll"] = new LoadNote { Loaded = false, Reason = "file missing from mods folder" };
-            notes["scripthook.dll"] = new LoadNote { Loaded = true };
-            notes["frame-counter.dll"] = new LoadNote { Loaded = true, Conflict = true };
+            notes["loose-files.dll"] = new LoadNote { Loaded = false, Reason = "refused: The specified module could not be found. (os error 126)" };
             return notes;
         }
         string log = Path.Combine(home,"session.log");
@@ -365,10 +295,8 @@ internal sealed partial class Shell {
             if (!m.Success) continue;
             string name = m.Groups[2].Value.Trim().Replace(@"\\",@"\"), verb = m.Groups[3].Value, rest = m.Groups[4].Value.Trim();
             if (m.Groups[1].Value == "host dll" && verb == "loaded") hooks.Add(name);
-            name = Path.GetFileName(name);
             bool loaded = verb == "loaded" && !rest.Contains("no entry") && !rest.Contains("(refused");
-            string reason = loaded ? null : (verb == "refused" ? rest : (verb + " " + rest)).Replace("; running without it","").Replace("; the title runs on","").Trim();
-            notes[name] = new LoadNote { Loaded = loaded, Reason = String.IsNullOrEmpty(reason) ? verb : reason };
+            notes[Path.GetFileName(name)] = new LoadNote { Loaded = loaded, Reason = loaded ? null : (verb + " " + rest).Trim() };
         }
         if (hooks.Count >= 2) foreach (string hook in hooks) {
             try {
@@ -385,70 +313,79 @@ internal sealed partial class Shell {
         }
         return notes;
     }
-    LoadState LoadOf(Dictionary<string,LoadNote> loads,string name,bool hook) {
+    internal static string WhyNotLoaded(string raw) {
+        Func<string,bool> has = part => raw != null && raw.IndexOf(part,StringComparison.OrdinalIgnoreCase) >= 0;
+        if (has("missing from mods folder") || has("os error 2)") || has("os error 3)")) return "modsWhyGone";
+        if (has("os error 126)")) return "modsWhyLibrary";
+        if (has("os error 193)") || has("os error 216)")) return "modsWhyKind";
+        if (has("os error 1114)")) return "modsWhyStart";
+        if (has("os error 5)") || has("os error 225)") || has("os error 577)")) return "modsWhyBlocked";
+        if (has("callback returned")) return "modsWhyItself";
+        if (has("missing mapped-title callback") || has("no entry")) return "modsWhyNotHook";
+        return null;
+    }
+    ModNote ModTrouble(ModEntry mod,Dictionary<string,LoadNote> loads) {
+        if (mod.Missing) return new ModNote { Text = mod.Hook ? Cap(T("modsWhyGone")) : T("modMissing"), Tone = "Danger" };
+        if (mod.Bad != null) return new ModNote { Text = Cap(T(mod.Bad)), Tone = "Danger" };
         LoadNote note;
-        if (!loads.TryGetValue(name,out note)) return null;
-        if (note.Conflict) return new LoadState { Tag = T("modsTagConflict"), Tone = "Amber", Text = T("modsStateConflict") };
-        if (note.Loaded) return new LoadState { Tag = T("modsTagLoaded"), Tone = "Accent", Text = T("modsStateLoaded") };
-        return new LoadState { Tag = T("modsTagRefused"), Tone = "Danger", Text = T("modsStateRefused",note.Reason) };
+        if (!mod.On || !loads.TryGetValue(mod.File,out note)) return null;
+        if (note.Conflict) return new ModNote { Text = T("modsStateConflict"), Tone = "Amber" };
+        if (note.Loaded) return null;
+        string why = WhyNotLoaded(note.Reason);
+        return new ModNote { Text = why == null ? T("modsRefused") : T("modsStateRefused",T(why)), Tone = "Danger", Raw = note.Reason };
     }
 
     void AddModDialog() {
         if (demo || playing) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = T("dllFilter") + "|*.dll", CheckFileExists = true, Multiselect = true, Title = T("modsAdd") };
-        if (dialog.ShowDialog(this) != true) return;
-        AddMods(dialog.FileNames);
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = T("dllFilter") + " (*.dll)|*.dll", CheckFileExists = true, Multiselect = true, Title = T("modsAdd").TrimEnd('…') };
+        if (dialog.ShowDialog(this) == true) AddMods(dialog.FileNames);
     }
     void AddMods(IEnumerable<string> paths) {
-        if (demo || playing) return;
-        paths = paths.ToList();
-        var dlls = paths.Where(p => File.Exists(p) && p.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)).ToList();
-        bool scripts = Mods.Scripts(paths);
-        if (dlls.Count == 0) throw new Problem(scripts ? "modsAsi" : "modsNotDll");
-        string folder = ModsFolder;
-        Files.NoLinks(folder); Directory.CreateDirectory(folder);
-        foreach (string source in dlls) {
-            string name = Path.GetFileName(source), dest = Path.Combine(folder,name);
-            if (!Mods.ValidName(name)) throw new Problem("modsNotDll");
-            if (Files.Names.Equals(Path.GetFullPath(source),Path.GetFullPath(dest))) continue;
-            if (File.Exists(dest)) {
-                string from = source;
-                Ask(T("modsReplaceTitle",name),T("modsReplaceBody"),T("modsReplace"),delegate {
-                    SetAside(dest); File.Copy(from,dest); Added(name);
-                });
-                continue;
-            }
-            File.Copy(source,dest);
-            Added(name);
+        if (demo) return;
+        if (playing) throw new Problem("whilePlaying");
+        var refused = new List<string>(); var mods = new List<string>(); var hooks = new List<string>();
+        Action<string,string> refuse = (name,why) => refused.Add(T("modsRefusal",name,T(why)));
+        foreach (string path in paths.Select(Files.Full)) {
+            string name = Path.GetFileName(path);
+            if (!File.Exists(path) || !Mods.ValidName(name)) { refuse(name,Mods.Scripts(new[]{path}) ? "modsAsi" : "modsNotDll"); continue; }
+            var kind = Mods.KindOf(path);
+            if (kind == DllKind.Narrow || kind == DllKind.Wrong) refuse(name,kind == DllKind.Narrow ? "modsNarrow" : "modsBroken");
+            else if (kind == DllKind.Hook && Preferences.HookPath(path)) hooks.Add(path);
+            else mods.Add(path);
         }
-        if (scripts) throw new Problem("modsAsi");
+        string folder = ModsFolder;
+        Func<string,string> dest = path => Path.Combine(folder,Path.GetFileName(path));
+        var same = mods.Where(p => File.Exists(dest(p)) && !Files.Names.Equals(p,dest(p))).Select(Path.GetFileName).ToList();
+        Action add = delegate {
+            var g = ModsGame;
+            if (mods.Count > 0) { Files.NoLinks(folder); Directory.CreateDirectory(folder); }
+            foreach (string path in mods) {
+                string to = dest(path);
+                if (!Files.Names.Equals(path,to)) { if (File.Exists(to)) SetAside(to); File.Copy(path,to); }
+                Mods.Toggle(ModList(g),Path.GetFileName(path),true);
+            }
+            foreach (string path in hooks) Mods.ToggleHook(HookList(g),HooksOff(g),path,true);
+            ModsChanged();
+            var names = mods.Concat(hooks).Select(Path.GetFileName).ToList();
+            if (names.Count > 0) Say(names.Count == 1 ? T("modsAdded",names[0]) : T("modsAddedMany",names.Count));
+            if (refused.Count > 0) Toast(T("modsNotAdded"),String.Join("\n",refused),"error");
+        };
+        if (same.Count == 0) { add(); return; }
+        Ask(T("modsReplaceTitle",locale.Listed(same.ToArray())),T("modsReplaceBody"),T("modsReplace"),add);
     }
-    void Added(string name) {
-        RenderPage(false);
-        var list = ModList(ModsGame);
-        Button enable = null;
-        if (!list.Contains(name,Files.Names))
-            enable = Btn(T("modsEnable"),delegate { Mods.Toggle(list,name,true); Persist(); RenderPage(false); },"Primary","\uE73E");
-        Toast(T("modsAdded",name),T("modsAddedBody"),"success",enable);
-    }
-    void AddHookDialog() {
-        if (demo || playing) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = T("dllFilter") + "|*.dll", CheckFileExists = true, Multiselect = false, Title = T("addScriptHook") };
-        if (dialog.ShowDialog(this) != true) return;
-        string path = Path.GetFullPath(dialog.FileName);
-        if (!Preferences.HookPath(path)) throw new Problem("scriptHookRefused");
-        var hooks = HookList(ModsGame);
-        if (!hooks.Contains(path,StringComparer.OrdinalIgnoreCase)) { hooks.Add(path); Persist(); }
-        RenderPage(false);
-    }
-    void RemoveMod(ModFile file) {
-        if (demo || playing) return;
-        Ask(T("modsRemoveTitle",file.Name),T("modsRemoveBody"),T("modsRemove"),delegate {
-            SetAside(file.Path);
-            Mods.Toggle(prefs.mods,file.Name,false);
-            foreach (var g in prefs.library) if (g.mods != null) Mods.Toggle(g.mods,file.Name,false);
-            Persist(); RenderPage(false);
-        },true);
+    void RemoveMod(GameEntry g,ModEntry mod) {
+        if (playing) return;
+        bool aside = mod.Path != null && mod.Name != mod.Path;
+        Ask(T("modsRemoveTitle",mod.File),T(aside ? "modsRemoveBody" : mod.Hook ? "modsHookRemoveBody" : "modsGoneRemoveBody"),T("modsRemove").TrimEnd('…'),delegate {
+            if (demo) return;
+            if (aside) SetAside(mod.Path);
+            if (mod.Name == mod.Path) { HookList(g).RemoveAll(p => Files.Names.Equals(p,mod.Path)); HooksOff(g).RemoveAll(p => Files.Names.Equals(p,mod.Path)); }
+            else {
+                Mods.Toggle(prefs.mods,mod.Name,false);
+                foreach (var other in prefs.library) if (other.mods != null) Mods.Toggle(other.mods,mod.Name,false);
+            }
+            ModsChanged();
+        });
     }
     void SetAside(string path) {
         Directory.CreateDirectory(RemovedFolder);
@@ -459,18 +396,29 @@ internal sealed partial class Shell {
     void RestoreMod(ModFile file) {
         if (demo || playing) return;
         string dest = Path.Combine(ModsFolder,file.Name);
-        if (File.Exists(dest)) {
-            Ask(T("modsReplaceTitle",file.Name),T("modsReplaceBody"),T("modsReplace"),delegate { SetAside(dest); File.Move(file.Path,dest); RenderPage(false); });
-            return;
-        }
-        File.Move(file.Path,dest);
-        RenderPage(false);
+        Action back = delegate { if (File.Exists(dest)) SetAside(dest); File.Move(file.Path,dest); ModsChanged(); };
+        if (File.Exists(dest)) Ask(T("modsReplaceTitle",file.Name),T("modsReplaceBody"),T("modsReplace"),back); else back();
     }
     void OpenModsFolder() {
         if (demo) return;
         string folder = ModsFolder;
         Files.NoLinks(folder); Directory.CreateDirectory(folder); Reveal(folder);
     }
-    int ModsOn { get { return prefs.mods.Count + prefs.scriptHooks.Count; } }
+
+    void WatchMods() {
+        if (demo) return;
+        if (modsCalm == null) {
+            modsCalm = new DispatcherTimer(DispatcherPriority.Background,Dispatcher) { Interval = TimeSpan.FromMilliseconds(CalmMs) };
+            modsCalm.Tick += delegate {
+                if (working || RestingInGame || pageHeld > 0) return;
+                modsCalm.Stop();
+                if (OnModsTab) Guard(ModsChanged);
+            };
+            Closed += delegate { modsCalm.Stop(); Unwatch(ref modsWatch); };
+        }
+        modsWatch = Watch(modsWatch,Directory.Exists(ModsFolder) ? ModsFolder : Path.GetDirectoryName(ModsFolder),"*",false,path => {
+            modsCalm.Stop(); modsCalm.Start();
+        });
+    }
 }
 }

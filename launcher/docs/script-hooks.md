@@ -6,7 +6,7 @@ The entry point Coroq calls in a script hook, its rules, and how to test a hook.
 
 **On this page:** [The entry point](#the-entry-point) · [When it is called](#when-it-is-called) · [Rules](#rules) · [Test a hook](#test-a-hook) · [Without the launcher](#without-the-launcher)
 
-A script hook is a 64-bit DLL that Coroq loads after the mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a script hook…**; see [Mods](mods.md).
+A script hook is a 64-bit DLL that Coroq loads after the mods and calls once with the game, before the game's first code. Players add it in a game's **Mods** tab with **Add a mod…**, like any mod: Coroq sees the entry point below and marks it **Script hook**; see [Mods](mods.md).
 
 ## The entry point
 
@@ -58,7 +58,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
 ## Test a hook
 
 1. Keep the hook and its files in a folder of their own.
-2. In the game's **Mods** tab, turn on **This game's own list**, then **Add a script hook…**: the hook loads only with that game.
+2. In the game's **Mods** tab, turn on **This game's own list**, then **Add a mod…**: the hook loads only with that game.
 3. Open the Log window (Settings › Privacy) and start the game. The engine writes one line per hook:
 
    ```
@@ -66,7 +66,7 @@ __declspec(dllexport) int32_t coroq_on_title_mapped(const CoroqTitleInfo *info);
    host dll       "D:\\Mods\\other\\other.dll" refused: missing mapped-title callback
    ```
 
-4. After the game, the Mods tab shows **Loaded** or **Refused** with the reason; the same lines are in `%APPDATA%\Coroq\session.log`.
+4. After the game, the Mods tab says nothing when the hook loaded, and **Not loaded last time** with the reason otherwise; the engine's lines are in `%APPDATA%\Coroq\session.log`.
 
 Write your hook's own log beside its DLL: the Mods tab reads a ScriptHook log (`shvi.log`) there to tell a likely conflict between two hooks. For a hook that stops the game, see [Logs and crash reports](crash-reports.md): crash reports name every third-party module loaded in the game.
 

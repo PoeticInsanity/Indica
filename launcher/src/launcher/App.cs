@@ -512,7 +512,6 @@ internal static class App {
                         + " " + CliChangelog.Variable + "=" + (CliChangelog.Enabled ? "1" : "0")
                         + " " + Shell.PrimaryLauncherSwitch + "=" + (primaryLauncher ? "1" : "0")
                         + " " + BenchPrepDetail.Variable + "=" + (BenchPrepDetail.Enabled ? "1" : "0")
-                        + " " + Shell.ModsEmptyRefreshSwitch + "=" + (Shell.ModsEmptyRefreshEnabled ? "1" : "0")
                         + " " + OverlayKey.SimpleCloseSwitch + "=" + (OverlayKey.SimpleCloseEnabled ? "1" : "0")
                         + " " + GameMenu.BandSwitch + "=" + (GameMenu.BandEnabled ? "1" : "0")
                         + " COROQ_CHOSEN_SIZE=" + (OutputShapes.ChosenSize ? "1" : "0");
