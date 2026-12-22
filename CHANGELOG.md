@@ -395,6 +395,9 @@ settings that apply while playing, and several causes of crashes and freezes cor
   when one really runs.
 - **Setup:** An update never removes Coroq Setup, even when its package lacks it. A copy at the root of a drive starts,
   repairs its files there and says why it cannot update itself.
+- **Setup:** Setup left the installer it unpacks, 349 MB in 1.2.9, in the temporary folder: the launcher removed it
+  after a day, and nothing did after a failed installation or an uninstall. It is deleted as soon as it has ended. Setup
+  also checks the room on the drive of that folder before it unpacks, and no longer only on the drive Coroq goes to.
 - **Import:** An import put off for later could run at the first start after an update, last longer than the ninety
   seconds an update is given to show its window, and have it undone. It waits for the next start.
 - **Command line and MCP:** With `--json` or `--format json`, a wrong argument, an unknown command or a missing launcher
