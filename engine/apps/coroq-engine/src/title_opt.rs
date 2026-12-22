@@ -5,7 +5,10 @@ use iced_x86::{Decoder, DecoderOptions, FlowControl};
 
 mod native_jobs;
 mod priority_scan;
+mod read_first;
 mod rt_collector;
+#[cfg(test)]
+mod test_image;
 
 const TITLE_IMAGE_BLAKE3: &str = "b99f876b74d4a77f03af5f878223b27bd647b5c35a79d5decd9f716504239e93";
 
@@ -60,6 +63,24 @@ fn parse_env_bool(name: &str) -> Option<bool> {
 
 fn env_default_on(name: &str) -> bool {
     parse_env_bool(name).unwrap_or(true)
+}
+
+fn check_title_code(base: usize, info: &coroq_image::Image, rva: usize, len: usize, blake3_hex: &str) -> Result<(), String> {
+    const EXECUTE: u32 = 0x2000_0000;
+    let end = rva + len;
+    let mapped = end <= info.size_of_image as usize
+        && info.sections.iter().any(|s| {
+            let start = s.rva as usize;
+            s.characteristics & EXECUTE != 0 && start <= rva && end - start <= s.virtual_size.min(s.file_size) as usize
+        });
+    if !mapped {
+        return Err(format!("the image has no code at {rva:#x}"));
+    }
+    let code = unsafe { std::slice::from_raw_parts((base + rva) as *const u8, len) };
+    if blake3::hash(code).to_hex().as_str() != blake3_hex {
+        return Err(format!("the title's code at {rva:#x} differs"));
+    }
+    Ok(())
 }
 
 #[inline(always)]
@@ -1246,6 +1267,7 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     let rt_prefetch_on = env_opt_in("COROQ_RT_COLLECTOR_PREFETCH");
     let priority_scan_on = env_opt_in("COROQ_FAST_SCAN_4D9D9F0");
     let native_jobs_on = env_default_on("COROQ_NATIVE_JOBS");
+    let read_first_on = env_default_on("COROQ_READ_BIT_FIRST");
     PSO_CACHE_VERIFY.store(pso_verify, Ordering::Release);
     tracing::info!(
         COROQ_PSO_CACHE = u8::from(pso_on),
@@ -1256,7 +1278,8 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         COROQ_FAST_SCAN_4DA9EC0 = u8::from(scan_on),
         COROQ_FAST_SCAN_4D9D9F0 = u8::from(priority_scan_on),
         COROQ_NATIVE_JOBS = u8::from(native_jobs_on),
-        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={}",
+        COROQ_READ_BIT_FIRST = u8::from(read_first_on),
+        "title_opt: COROQ_PSO_CACHE={} COROQ_PSO_CACHE_VERIFY={} COROQ_CAS_TO_LOCK_ADD={} COROQ_DIV4_PATCH={} COROQ_FAST_TANF={} COROQ_FAST_SCAN_4DA9EC0={} COROQ_NATIVE_JOBS={} COROQ_READ_BIT_FIRST={}",
         u8::from(pso_on),
         u8::from(pso_verify),
         u8::from(cas_on),
@@ -1264,8 +1287,18 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
         u8::from(tanf_on),
         u8::from(scan_on),
         u8::from(native_jobs_on),
+        u8::from(read_first_on),
     );
-    if !(pso_on || cas_on || div4_on || tanf_on || scan_on || rt_prefetch_on || priority_scan_on || native_jobs_on) {
+    if !(pso_on
+        || cas_on
+        || div4_on
+        || tanf_on
+        || scan_on
+        || rt_prefetch_on
+        || priority_scan_on
+        || native_jobs_on
+        || read_first_on)
+    {
         return;
     }
     if blake3_hex != TITLE_IMAGE_BLAKE3 {
@@ -1346,6 +1379,9 @@ pub fn install(blake3_hex: &str, base: usize, info: &coroq_image::Image) {
     }
     if native_jobs_on {
         native_jobs::install(base, info);
+    }
+    if read_first_on {
+        read_first::install(base, info);
     }
 }
 

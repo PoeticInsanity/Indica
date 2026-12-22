@@ -203,23 +203,46 @@ pub fn near_data(target: usize, len: usize) -> Result<usize, DetourError> {
 }
 
 pub unsafe fn patch(target: usize, old: &[u8], new: &[u8]) -> Result<(), DetourError> {
-    let len = old.len();
-    if len == 0 || new.len() != len {
-        return Err(DetourError::Length(new.len()));
-    }
-    unsafe {
-        if std::slice::from_raw_parts(target as *const u8, len) != old {
+    unsafe { patch_all(&[(target, old, new)]) }
+}
+
+pub unsafe fn patch_all(edits: &[(usize, &[u8], &[u8])]) -> Result<(), DetourError> {
+    for &(target, old, new) in edits {
+        if old.is_empty() || new.len() != old.len() {
+            return Err(DetourError::Length(new.len()));
+        }
+        if unsafe { std::slice::from_raw_parts(target as *const u8, old.len()) } != old {
             return Err(DetourError::OtherCode(target));
         }
-        let mut before = 0u32;
-        if VirtualProtect(target as *const _, len, PAGE_EXECUTE_READWRITE, &mut before) == 0 {
-            return Err(DetourError::Protect(target));
-        }
-        std::ptr::copy_nonoverlapping(new.as_ptr(), target as *mut u8, len);
-        VirtualProtect(target as *const _, len, before, &mut before);
-        FlushInstructionCache(GetCurrentProcess(), target as *const _, len);
     }
-    Ok(())
+    let mut pages: Vec<usize> = edits
+        .iter()
+        .flat_map(|&(target, old, _)| (target & !(CODE_PAGE_LEN - 1)..target + old.len()).step_by(CODE_PAGE_LEN))
+        .collect();
+    pages.sort_unstable();
+    pages.dedup();
+    let mut opened = Vec::with_capacity(pages.len());
+    let mut refused = None;
+    for page in pages {
+        let mut before = 0u32;
+        if unsafe { VirtualProtect(page as *const _, CODE_PAGE_LEN, PAGE_EXECUTE_READWRITE, &mut before) } == 0 {
+            refused = Some(page);
+            break;
+        }
+        opened.push((page, before));
+    }
+    if refused.is_none() {
+        for &(target, _, new) in edits {
+            unsafe {
+                std::ptr::copy_nonoverlapping(new.as_ptr(), target as *mut u8, new.len());
+                FlushInstructionCache(GetCurrentProcess(), target as *const _, new.len());
+            }
+        }
+    }
+    for (page, mut before) in opened {
+        unsafe { VirtualProtect(page as *const _, CODE_PAGE_LEN, before, &mut before) };
+    }
+    refused.map_or(Ok(()), |page| Err(DetourError::Protect(page)))
 }
 
 pub unsafe fn call_stub(target: usize, old: &[u8], stub: &[u8]) -> Result<(), DetourError> {
@@ -258,4 +281,94 @@ pub unsafe fn call_stub(target: usize, old: &[u8], stub: &[u8]) -> Result<(), De
     new[0] = 0xE8;
     new[1..5].copy_from_slice(&to.to_le_bytes());
     unsafe { patch(target, old, &new) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Memory::{
+        CreateFileMappingW, FILE_MAP_READ, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, MEMORY_BASIC_INFORMATION, MapViewOfFile,
+        PAGE_READONLY, PAGE_READWRITE, UnmapViewOfFile, VirtualAlloc, VirtualFree, VirtualQuery,
+    };
+
+    struct Pages(usize);
+
+    impl Pages {
+        fn new() -> Pages {
+            let at = unsafe { VirtualAlloc(std::ptr::null(), 0x3000, MEM_RESERVE, PAGE_READWRITE) } as usize;
+            assert_ne!(at, 0);
+            let pages = Pages(at);
+            for page in 0..2 {
+                let start = at + page * 0x1000;
+                unsafe {
+                    assert_ne!(VirtualAlloc(start as *const _, 0x1000, MEM_COMMIT, PAGE_READWRITE) as usize, 0);
+                    std::slice::from_raw_parts_mut(start as *mut u8, 0x1000).fill(page as u8 + 1);
+                    let mut before = 0;
+                    assert_ne!(VirtualProtect(start as *const _, 0x1000, PAGE_READONLY, &mut before), 0);
+                }
+            }
+            pages
+        }
+
+        fn bytes(&self, at: usize, len: usize) -> &[u8] {
+            unsafe { std::slice::from_raw_parts((self.0 + at) as *const u8, len) }
+        }
+
+        fn protection(&self, at: usize) -> u32 {
+            let mut info = MEMORY_BASIC_INFORMATION::default();
+            assert_ne!(unsafe { VirtualQuery((self.0 + at) as *const _, &mut info, size_of_val(&info)) }, 0);
+            info.Protect
+        }
+    }
+
+    impl Drop for Pages {
+        fn drop(&mut self) {
+            unsafe { VirtualFree(self.0 as *mut _, 0, MEM_RELEASE) };
+        }
+    }
+
+    #[test]
+    fn patches_go_in_together_and_leave_the_protection_as_it_was() {
+        let pages = Pages::new();
+        let at = |offset: usize| pages.0 + offset;
+        let edits: [(usize, &[u8], &[u8]); 3] =
+            [(at(8), &[1, 1], &[9, 8]), (at(0xfff), &[1, 2], &[7, 6]), (at(0x20), &[1], &[5])];
+        unsafe { patch_all(&edits) }.unwrap();
+        assert_eq!(pages.bytes(7, 4), [1, 9, 8, 1]);
+        assert_eq!(pages.bytes(0xffe, 4), [1, 7, 6, 2]);
+        assert_eq!(pages.bytes(0x20, 2), [5, 1]);
+        assert_eq!((pages.protection(0), pages.protection(0x1000)), (PAGE_READONLY, PAGE_READONLY));
+    }
+
+    #[test]
+    fn one_patch_that_cannot_go_in_keeps_the_others_out() {
+        let pages = Pages::new();
+        let at = |offset: usize| pages.0 + offset;
+        let other: [(usize, &[u8], &[u8]); 2] = [(at(8), &[1, 1], &[9, 8]), (at(0x10), &[1, 3], &[7, 6])];
+        assert!(matches!(unsafe { patch_all(&other) }, Err(DetourError::OtherCode(target)) if target == at(0x10)));
+        let short: [(usize, &[u8], &[u8]); 2] = [(at(8), &[1, 1], &[9, 8]), (at(0x10), &[1], &[7, 6])];
+        assert!(matches!(unsafe { patch_all(&short) }, Err(DetourError::Length(2))));
+        assert_eq!(pages.bytes(0, 0x1000), [1; 0x1000]);
+        assert_eq!(pages.protection(0), PAGE_READONLY);
+    }
+
+    #[test]
+    fn a_page_that_refuses_to_be_written_keeps_the_others_out() {
+        let pages = Pages::new();
+        unsafe {
+            let mapping =
+                CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READONLY, 0, 0x1000, std::ptr::null());
+            assert!(!mapping.is_null());
+            let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0x1000);
+            let locked = view.Value as usize;
+            assert_ne!(locked, 0);
+            let edits: [(usize, &[u8], &[u8]); 2] = [(pages.0 + 8, &[1, 1], &[9, 8]), (locked + 4, &[0], &[7])];
+            assert!(matches!(patch_all(&edits), Err(DetourError::Protect(page)) if page == locked));
+            UnmapViewOfFile(view);
+            CloseHandle(mapping);
+        }
+        assert_eq!(pages.bytes(0, 0x1000), [1; 0x1000]);
+        assert_eq!(pages.protection(0), PAGE_READONLY);
+    }
 }
