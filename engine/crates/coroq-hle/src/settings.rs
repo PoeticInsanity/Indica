@@ -969,6 +969,12 @@ fn output_starts(v: f64) -> bool {
             && coroq_game::output::plan_ui_pool(series_s(), [w, h]).is_some_and(|l| l.starts()))
 }
 
+pub fn async_compute_refused() -> bool {
+    let guard = state();
+    let written = guard.as_ref().and_then(|s| s.opts.iter().find(|o| o.def.key == retail_caps::ASYNC_COMPUTE)?.written());
+    written == Some(0.0)
+}
+
 pub fn chosen_output() -> Option<[u32; 2]> {
     use coroq_gpu::presentation::display;
     if display::chosen_size().is_some()

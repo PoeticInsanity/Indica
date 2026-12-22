@@ -7,21 +7,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::trees;
 
 const LOW: f64 = 0.0;
-const ASYNC_COMPUTE: &str = "async_compute_enabled";
+pub(super) const ASYNC_COMPUTE: &str = "async_compute_enabled";
 
-static ONE_CONTEXT_EACH: AtomicBool = AtomicBool::new(false);
+static ASYNC_COMPUTE_HELD: AtomicBool = AtomicBool::new(false);
 
 pub fn hold_async_compute_off() {
-    if !ONE_CONTEXT_EACH.swap(true, Ordering::AcqRel) {
-        tracing::info!(
-            "settings: asynchronous compute held off while the title has more recording threads, each with one context \
-             of the title's twelve"
-        );
+    if !ASYNC_COMPUTE_HELD.swap(true, Ordering::AcqRel) {
+        tracing::info!("settings: asynchronous compute reads off: the title's queue for it is not used in this run");
     }
 }
 
 fn async_compute_held() -> bool {
-    ONE_CONTEXT_EACH.load(Ordering::Acquire)
+    ASYNC_COMPUTE_HELD.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Copy)]

@@ -563,6 +563,33 @@ fn read_thread_count(most: usize) -> Option<usize> {
     }
 }
 
+fn switched_off(old: &[u8]) -> Vec<u8> {
+    let mut off = old.to_vec();
+    if let Some(value) = off.last_mut() {
+        *value = 0;
+    }
+    off
+}
+
+fn turn_async_compute_off(s: &RecordingThreadPatch, base: usize) -> Result<(), String> {
+    let site = &s.async_compute;
+    unsafe { coroq_loader::patch(base + site.rva, site.old, &switched_off(site.old)) }
+        .map_err(|e| format!("async compute's switch at title+{:#x} not patched: {e}", site.rva))
+}
+
+fn follow_the_async_setting(s: &RecordingThreadPatch, base: usize) {
+    if !coroq_hle::settings::async_compute_refused() {
+        return;
+    }
+    match turn_async_compute_off(s, base) {
+        Ok(()) => {
+            coroq_hle::settings::hold_async_compute_off();
+            tracing::info!("recording threads: the title's {BUILT}; async compute off, as the settings ask");
+        }
+        Err(e) => tracing::warn!("recording threads: {e}; the title keeps its async compute"),
+    }
+}
+
 pub fn recording_threads(blake3_hex: &str, base: usize) {
     let Some(s) = coroq_game::hooks::find_build_hooks(blake3_hex).and_then(|h| h.subrender) else {
         tracing::warn!("hook: none for this build (recording threads); the title keeps its {BUILT}");
@@ -570,6 +597,7 @@ pub fn recording_threads(blake3_hex: &str, base: usize) {
     };
     let most = (BUILT + s.added.len().min(coroq_loader::MAX_ADDED)).min(8);
     let Some(threads) = read_thread_count(most) else {
+        follow_the_async_setting(s, base);
         phases::install(&s.phases, base, BUILT, (blake3_hex, s.run_phases), || detour_phases_start(s, base));
         return;
     };
@@ -710,7 +738,46 @@ fn apply_extra_threads(s: &'static RecordingThreadPatch, base: usize, tls: u32, 
         .map_err(|e| format!("the state record's clearing at title+{:#x} not replaced: {e}", s.track_made.rva))?;
     patch("the contexts' slot mask", s.context_slots.rva, s.context_slots.old, &with_last(&s.context_slots, &[((1u32 << threads) - 1) as u8]))?;
     detour("frame_run_render_phases", s.run_phases, ready_extra_threads as *const () as usize, &RENDER_PHASES_ENTRY)?;
-    patch("async compute's switch", s.async_compute.rva, s.async_compute.old, &with_last(&s.async_compute, &[0]))?;
+    turn_async_compute_off(s, base)?;
     patch("the count", s.count.rva, s.count.old, &with_last(&s.count, &(threads as u32).to_le_bytes()))?;
     Ok(s.replay.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::hooks::title_image;
+
+    const ASYNC_SWITCH: usize = 0xA94_3959;
+
+    fn table() -> &'static RecordingThreadPatch {
+        coroq_game::hooks::find_build_hooks(title_image::BUILD).and_then(|h| h.subrender).unwrap()
+    }
+
+    #[test]
+    fn async_compute_is_off_once_its_switch_starts_at_zero() {
+        let site = &table().async_compute;
+        title_image::assert_holds(site.rva, site.old);
+        assert_eq!(title_image::aims_at(site.rva, site.old, 2, 1), ASYNC_SWITCH);
+        let off = switched_off(site.old);
+        let last = site.old.len() - 1;
+        assert_eq!((site.old[last], off[last]), (1, 0));
+        assert_eq!(off[..last], site.old[..last]);
+    }
+
+    #[test]
+    fn a_switch_that_holds_other_code_is_left_alone() {
+        let s = table();
+        let at = s.async_compute.rva;
+        let page = at & !0xFFF;
+        let base = title_image::with_pages(page + 0x2000, &[page..page + 0x2000]);
+        let held = || unsafe { std::slice::from_raw_parts((base + at) as *const u8, s.async_compute.old.len()) }.to_vec();
+        assert!(turn_async_compute_off(s, base).is_err());
+        assert_eq!(held(), vec![0; s.async_compute.old.len()]);
+        title_image::write(base + at, s.async_compute.old);
+        turn_async_compute_off(s, base).unwrap();
+        assert_eq!(held(), switched_off(s.async_compute.old));
+        assert!(turn_async_compute_off(s, base).is_err());
+        assert_eq!(held(), switched_off(s.async_compute.old));
+    }
 }

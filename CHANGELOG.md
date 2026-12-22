@@ -87,6 +87,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Engine and performance:** With eight recording threads, the layer no longer puts "off" in the game's own setting for
   asynchronous compute, which the game then wrote to its settings file. The game never reads it back from there, so
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
+- **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
+  compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
 
 ## [1.3.1] - 2026-12-22
 
