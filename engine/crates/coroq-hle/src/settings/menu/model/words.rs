@@ -50,6 +50,9 @@ const PICTURE: [&str; 9] = [
 
 fn own_words(o: &Opt, about: bool) -> String {
     let key = o.def.key;
+    if about && key == "frame_rate" && !coroq_gpu::submission::frame::displayed_cap_enabled() {
+        return tr("panel.help.base_rate");
+    }
     let id = match PICTURE.iter().position(|k| *k == key) {
         Some(i) => format!("{}.{i}", if about { "panel.help.title" } else { "panel.title_labels" }),
         None => format!("title.{key}.{}", if about { "about" } else { "label" }),

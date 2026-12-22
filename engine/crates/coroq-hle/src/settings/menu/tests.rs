@@ -452,3 +452,23 @@ fn the_texture_sharpness_is_written_by_its_word_and_waits_for_nothing() {
     assert_eq!(written(3), None);
     assert_eq!(crate::settings::graphics_live::key("texture_sharpness"), crate::settings::graphics_live::Key::Live);
 }
+
+#[test]
+fn what_the_limit_counts_is_chosen_right_under_it_on_both_pages() {
+    let mut s = menu();
+    let limit = model::option(&s, "frame_rate").expect("the frame rate limit");
+    let pages: Vec<usize> = (0..table().pages.len())
+        .filter(|&page| placement::page(&s, page).position(Item::Setting(limit)).is_some())
+        .collect();
+    assert_eq!(pages.len(), 2, "the quick settings and the graphics");
+    for (word, counts) in [(None, false), (Some("unlocked"), false), (Some("30"), true), (Some("60"), true), (Some("120"), true)] {
+        s.opts[limit].wanted = word.map(|word| s.opts[limit].def.choices.iter().position(|c| c.text == word).unwrap());
+        for &page in &pages {
+            let laid = placement::page(&s, page);
+            let at = laid.position(Item::Setting(limit)).unwrap();
+            assert_eq!(laid.slots[at + 1].item == Item::CapFrames, counts, "{word:?} on page {page}");
+        }
+    }
+    s.opts[limit].env = Some(("60".to_owned(), 60.));
+    assert!(placement::page(&s, pages[0]).position(Item::CapFrames).is_none());
+}

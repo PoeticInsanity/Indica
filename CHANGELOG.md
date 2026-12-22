@@ -48,6 +48,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 - **Launcher:** Units, percentages, dates and keys are written in each language's own way (мс and ГГц in Russian, Strg
   in German), and a line no longer ends between a figure and its unit.
 - **Launcher:** Shorter pages: a state, a size or a name is said once in each place.
+- **Launcher and in-game menu:** What the frame rate limit counts, the displayed frames or the rendered ones, is chosen
+  right under the limit again, in the quick settings too, as soon as a limit is set or frames are generated. In 1.3.0,
+  the row stood in Graphics only, and showed with frame generation on. Its two choices now stand side by side.
 - **Launcher:** Pages, the tabs of a game, the views of Performance, the pages of the settings and the steps of Setup pass
   into one another in about a quarter of a second: the one that leaves fades, the next comes from the side where it
   stands in the list, and the mark of the entry, the tab or the choice slides to its new place. On a game's page, the

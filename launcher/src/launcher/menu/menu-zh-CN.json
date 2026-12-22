@@ -394,7 +394,7 @@
   "panel.help.opacity": "设为 0% 时，简洁视图无背景。高级视图的不透明度至少为 40%。",
   "panel.help.title.0": "",
   "panel.help.title.1": "包含生成的帧。",
-  "panel.help.base_rate": "主机为 30。",
+  "panel.help.base_rate": "生成的帧不计入此上限，另外叠加。",
   "panel.help.title.2": "",
   "panel.help.title.3": "主机为 1。",
   "panel.help.title.4": "",

@@ -2,9 +2,9 @@
 
 `Docs / Menu en jeu (F10) / Paramètres rapides`
 
-Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changent le plus.
+Un préréglage pour toute l'image, puis les lignes que les joueurs changent le plus.
 
-**Sur cette page :** [Préréglage](#préréglage) · [Après un choix](#après-un-choix) · [Les neuf lignes](#les-neuf-lignes)
+**Sur cette page :** [Préréglage](#préréglage) · [Après un choix](#après-un-choix) · [Les lignes](#les-lignes)
 
 ## Préréglage
 
@@ -31,7 +31,7 @@ Un préréglage pour toute l'image, puis les neuf lignes que les joueurs changen
 - **Rétablir** (Suppr, ou X) revient au préréglage.
 - **Enregistrer** (S, ou Y) garde vos paramètres dans un préréglage à vous, nommé d'après son contenu, comme « DLSS Qualité, 1440p ». Le lanceur le montre aussi, et c'est là qu'on le renomme ou le supprime.
 
-## Les neuf lignes
+## Les lignes
 
 Ce sont des lignes des autres pages, montrées une deuxième fois : un changement fait d'un côté apparaît de l'autre.
 
@@ -40,6 +40,7 @@ Ce sont des lignes des autres pages, montrées une deuxième fois : un changemen
 | **Mode d'affichage** | Une fenêtre ou tout l'écran | [Affichage](f10-display.fr.md) |
 | **Résolution** | La taille de l'image envoyée à l'écran | [Affichage](f10-display.fr.md) |
 | **Limite d'images par seconde** | Le nombre d'images affichées à ne pas dépasser | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |
+| **La limite porte sur** | Les images affichées ou les images rendues. Montrée dès qu'une limite est choisie, ou pendant la génération | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |
 | **Mise à l'échelle** | Moins de pixels à dessiner, puis une image reconstruite : le plus gros gain d'images par seconde | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Mode de mise à l'échelle** | Plus bas : plus rapide, image plus douce | [Graphismes](f10-graphics.fr.md#mise-à-léchelle) |
 | **Génération d'images** | Ajoute des images entre celles que dessine le jeu | [Graphismes](f10-graphics.fr.md#images-par-seconde-et-latence) |

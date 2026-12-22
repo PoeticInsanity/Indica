@@ -10,7 +10,7 @@ Change the game's settings while you play: open the menu, find a row, and know w
 
 | Page | What is there |
 | --- | --- |
-| [Quick settings](f10-quick.md) | A preset for the whole picture, and the nine rows players change most |
+| [Quick settings](f10-quick.md) | A preset for the whole picture, and the rows players change most |
 | [Graphics](f10-graphics.md) | Upscaling, frame rate, frame generation, ray tracing, textures, shadows, distances, memory |
 | [Display](f10-display.md) | The window, the resolution, brightness and HDR, the camera, the screen effects |
 | [Controls](f10-controls.md) | The keyboard, the mouse, the controller, steering |

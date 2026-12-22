@@ -262,6 +262,36 @@ internal sealed partial class Shell {
         Console.WriteLine("settingsPage: screens and sound outputs: read again each time the page opens");
     }
 
+    internal static void SettingsLimitChecks(string home) {
+        UiContext();
+        Motion.Still = true;
+        Action<bool,string> need = (ok,what) => { if (!ok) throw new InvalidOperationException("settingsPage, limit: " + what); };
+        const string limit = "frame_rate", counts = CapFrames.Field;
+        var rates = GraphicsSettings.MenuFrameRates;
+        foreach (string page in new[]{MenuMap.Quick,"graphics"}) {
+            var shell = SettingsWindow(home,"en");
+            shell.demoGraphics.FrameGeneration = "off";
+            shell.RowsShown(page);
+            Func<string> under = () => shell.pane.Parts.SelectMany(p => p.Models).SkipWhile(m => m.Id != limit).Skip(1).First().Id;
+            for (int i = 0; i < rates.Length; i++) {
+                shell.RowChoose(limit,i);
+                need(shell.demoGraphics.MenuFrameRate == rates[i] && (under() == counts) == CapFrames.Limited(rates[i]) && shell.pane.Rows.ContainsKey(counts) == CapFrames.Limited(rates[i]),
+                    page + ": the limit " + (rates[i] ?? "of the game") + ", then " + under());
+            }
+            shell.RowChoose(limit,Array.IndexOf(rates,"60"));
+            shell.RowChoose(counts,1);
+            need(shell.demoGraphics.CapFramesCounted == GraphicsSettings.CapFramesWords[1] && shell.demoGraphics.MenuFrameRate == "60",page + ": the rendered frames counted, at 60");
+            shell.RowChoose(counts,0);
+            need(CapFrames.Displayed(shell.demoGraphics),page + ": the displayed frames again");
+            shell.RowChoose(limit,Array.IndexOf(rates,"0"));
+            need(!shell.pane.Rows.ContainsKey(counts),page + ": no limit and no generated frames, nothing to count");
+            shell.demoGraphics.FrameGeneration = "2x";
+            shell.RowsShown(page);
+            need(under() == counts,page + ": with generated frames it stays, whatever the limit");
+        }
+        Console.WriteLine("settingsPage: limit: what it counts is chosen right under it, in the quick settings and in the graphics, as soon as there is a limit or generated frames");
+    }
+
     internal static void SettingsKeyChecks(string home) {
         UiContext();
         bool still = Motion.Still;

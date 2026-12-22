@@ -1,7 +1,7 @@
 // Copyright (C) 2026 the Coroq contributors.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, word};
+use super::{Item, card, choices, fg_reason, input_rows::InputRow, launch, locks, option, wanted, word};
 use crate::framewarp;
 use crate::settings::bindings::{self, Context};
 use crate::settings::switches::{self, Card, SWITCHES};
@@ -42,7 +42,7 @@ pub(in crate::settings::menu) fn visible(s: &State, item: Item) -> bool {
             rt_off_light_visible(launch(s).rt_off, coroq_gpu::raytracing::structures::device_tier())
         }
         Item::FgAuto => generates(s),
-        Item::CapFrames => generates(s) && coroq_gpu::submission::frame::cap_frames_offered(),
+        Item::CapFrames => (limited(s) || generates(s)) && coroq_gpu::submission::frame::cap_frames_offered(),
         Item::DlssRr => reconstruction(s),
         Item::AntiLag => {
             !low_latency::one_row()
@@ -94,6 +94,13 @@ fn setting(s: &State, i: usize) -> bool {
 
 fn upscaler(s: &State) -> Option<&'static str> {
     word(s, "upscaler")
+}
+
+fn limited(s: &State) -> bool {
+    option(s, "frame_rate").is_some_and(|i| {
+        let o = &s.opts[i];
+        o.env.is_none() && wanted(s, i).is_some_and(|k| (1.0..1000.).contains(&o.def.choices[k].value))
+    })
 }
 
 fn generates(s: &State) -> bool {

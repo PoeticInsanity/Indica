@@ -26,10 +26,10 @@ Upscaling, frame rate, light and detail stand on the page. Everything after them
 | Setting | What it does | Choices | Default | Applies |
 | --- | --- | --- | --- | --- |
 | **Frame rate limit** | The most frames shown per second, generated ones included. | As the game sets it, 30, 40, 60, 120 FPS, Unlocked | As the game sets it: 30 FPS, as on the console | at once |
+| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. Shown once a limit is set, or while frames are generated. | Displayed, Rendered | Displayed | at once |
 | **Frame generation** | Adds frames between those the game draws, and turns Reflex on. Dynamic follows the screen's refresh rate. | Off, ×2, ×3, ×4, ×5, ×6, ×8, Dynamic | Off | short pause |
 | **Frame generator** | What makes those frames. Shown when this card has the choice. | DLSS, FSR, XeSS | DLSS where the card makes it, else FSR | short pause; to or from XeSS, next launch |
 | **Automatic generation** | Suspends generation when the game drops below 30 FPS and resumes at 40, if video memory allows. Shown while frames are generated. | Off, On | Off | at once |
-| **Limit counts** | What the limit counts while frames are generated. Displayed: generated frames stay under it. Rendered: it sets the base rate and generation adds frames on top. | Displayed frames, Rendered frames | Displayed frames | at once |
 | **NVIDIA Reflex**, **AMD Anti-Lag 2** or **Intel XeLL** | Shortens the delay between your input and the picture. The row is the one your card has; while XeSS generates frames, Intel XeLL does the work on every card. Boost, with Reflex, keeps the card's clocks high. | Off, On, Boost | On with Reflex, Off with the other two | at once; turning on Anti-Lag 2 or XeLL the first time waits for the next launch |
 
 What each card can add (the two rows named here are in [Advanced frame generation](#advanced-frame-generation)):

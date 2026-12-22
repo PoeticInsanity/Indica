@@ -27,9 +27,11 @@ internal static class CapFrames {
     }
     internal static string Lock(string variable,string forcedText) { return Forced(variable) == null ? null : GameMenu.Format(forcedText,Env); }
 
+    static bool Limit(string rate,out int limit) { limit = 0; return rate != null && Int32.TryParse(rate,NumberStyles.None,CultureInfo.InvariantCulture,out limit) && limit > 0; }
+    internal static bool Limited(string rate) { int limit; return Limit(rate,out limit); }
     internal static string Series(string code,string template,string rate,string generation,bool displayed) {
         int limit, n;
-        if (rate == null || rate == "0" || !Int32.TryParse(rate,NumberStyles.None,CultureInfo.InvariantCulture,out limit) || limit <= 0) return null;
+        if (!Limit(rate,out limit)) return null;
         if (generation == null || !generation.EndsWith("x",StringComparison.Ordinal)
             || !Int32.TryParse(generation.Substring(0,generation.Length - 1),NumberStyles.None,CultureInfo.InvariantCulture,out n) || n < 2) return null;
         double shown = displayed ? limit : (double)limit * n, rendered = displayed ? (double)limit / n : limit;
