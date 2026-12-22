@@ -2247,6 +2247,10 @@ mod state {
     pub(super) extern "system" fn depth_bounds(this: This, min: f32, max: f32) {
         with_state(this, |list, s| s.set_depth_bounds(list, min, max));
     }
+    pub(super) extern "system" fn shading_rate(this: This, rate: u32, combiners: *const [u32; 2]) {
+        let combiners = unsafe { combiners.as_ref() }.copied().unwrap_or_default();
+        with_state(this, |_, s| s.set_shading_rate(rate, combiners));
+    }
     pub(super) extern "system" fn quad_mask(this: This, mask: u64) {
         with_state(this, |_, s| s.set_quad_mask(mask));
     }
@@ -2851,7 +2855,7 @@ const METHODS: [(usize, *const ()); 52] = [
     (73, ignored_state as *const ()),
     (83, copy_texture_region_x as *const ()),
     (84, copy_resource_x as *const ()),
-    (124, ignored_state as *const ()),
+    (124, state::shading_rate as *const ()),
     (127, state::dispatch_mesh as *const ()),
 ];
 const MORE_METHODS: [(usize, *const ()); 9] = [

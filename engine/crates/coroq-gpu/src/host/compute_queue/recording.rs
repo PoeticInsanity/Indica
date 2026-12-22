@@ -1,5 +1,6 @@
 use super::deferred_record::{Chunk, Command, NativeSection, Stream};
 use super::notes::Notes;
+use super::rate::HostRate;
 use super::*;
 use crate::host::lists::KeptByList;
 use crate::host::lists::finish::Trace;
@@ -67,6 +68,7 @@ pub(crate) struct Recording<T> {
     unchanged: Arc<AtomicBool>,
     pub(in crate::host) finish: Option<Arc<Trace>>,
     mesh: Arc<MeshSlot>,
+    pub(super) rate: Arc<HostRate>,
     pending: Arc<PendingBarriers>,
     notes: Arc<Notes>,
 }
@@ -428,6 +430,7 @@ impl<T> Recording<T> {
     fn enter_section(&self, site: &'static Location<'static>) -> NativeSection<'_> {
         self.notes.unknown();
         self.park_mesh();
+        self.shading_rate(0);
         if crate::submission::record_workers::wide() {
             NativeSection::enter(self.stream.as_ref(), site)
         } else {
@@ -442,6 +445,7 @@ impl<T> Recording<T> {
     pub(crate) fn external_section(&self) -> NativeSection<'_> {
         self.notes.unknown();
         self.park_mesh();
+        self.shading_rate(0);
         if let Some(stream) = &self.stream
             && stream.capturing()
         {
@@ -500,6 +504,7 @@ impl<T> Deref for Recording<T> {
     fn deref(&self) -> &T {
         self.notes.unknown();
         self.park_mesh();
+        self.shading_rate(0);
         self.direct_now(Location::caller());
         &self.native
     }
@@ -562,6 +567,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let unchanged = Arc::new(AtomicBool::new(false));
         let finish = Trace::for_recording();
         let mesh = Arc::new(MeshSlot::default());
+        let rate = Arc::new(HostRate::default());
         let notes = Arc::new(Notes::default());
         let shared = device.map(|d| {
             Arc::new(Candidate {
@@ -581,6 +587,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 unchanged: unchanged.clone(),
                 finish: finish.clone(),
                 mesh: mesh.clone(),
+                rate: rate.clone(),
                 pending: pending.clone(),
                 notes: notes.clone(),
             },
@@ -593,6 +600,7 @@ impl Recording<ID3D12GraphicsCommandList> {
                 unchanged,
                 finish,
                 mesh,
+                rate,
                 pending,
                 notes,
             },
@@ -610,6 +618,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     pub(crate) fn begin_direct(&self, markers_open: bool) {
         self.notes.begin();
         self.mesh_forgotten();
+        self.rate.forget();
         if !markers_open && let Some(stream) = &self.stream {
             stream.begin();
         }
@@ -680,6 +689,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         self.work.store(0, Ordering::Release);
         self.unchanged.store(false, Ordering::Relaxed);
         self.mesh_forgotten();
+        self.rate.forget();
         self.notes.clear();
         self.pending.discard();
         if let Some(stream) = &self.stream {
@@ -814,6 +824,7 @@ impl Recording<ID3D12GraphicsCommandList> {
     pub(crate) fn structure_native(&self) -> &ID3D12GraphicsCommandList {
         self.notes.unknown();
         self.park_mesh();
+        self.shading_rate(0);
         self.direct_prepare(Location::caller());
         self.pending.flush_outside_chain(&self.seven);
         &self.native

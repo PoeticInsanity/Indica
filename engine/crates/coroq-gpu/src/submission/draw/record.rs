@@ -124,6 +124,7 @@ impl State {
         if let Some(target) = self.rect_target.take() {
             crate::diag::arc_rect::draw(target, &self.viewports, &self.scissors);
         }
+        list.list.shading_rate(self.rate_of_draw());
         bound(self, p);
         #[cfg(feature = "diagnostics")]
         {

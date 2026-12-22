@@ -402,6 +402,7 @@ impl Meter {
         super::create_times::line();
         crate::memory::host_pools::second();
         crate::submission::barriers::twin_scope::second();
+        crate::submission::draw::shading_rate::second();
         crate::memory::fed_heap::line(frames);
         crate::memory::shadow::object_direct_line(frames);
         copy_line(frames);

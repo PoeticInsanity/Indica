@@ -61,6 +61,7 @@ pub(super) enum Command {
     BlendFactor(Option<[f32; 4]>),
     StencilRef(u32),
     DepthBounds(f32, f32),
+    ShadingRate(u32),
     Global(GlobalBarrier),
     Barriers(Box<Held>),
     Copy(ID3D12Resource, u64, ID3D12Resource, u64, u64),
@@ -100,7 +101,8 @@ impl Command {
             | Command::Scissors(_)
             | Command::BlendFactor(_)
             | Command::StencilRef(_)
-            | Command::DepthBounds(..) => 0,
+            | Command::DepthBounds(..)
+            | Command::ShadingRate(_) => 0,
             Command::Dispatch(..) | Command::Draw(..) | Command::DrawIndexed(..) | Command::Mesh(..) => work::DRAW,
             Command::Copy(..) => work::COPY,
             Command::Global(_) | Command::Barriers(_) | Command::Transition(..) => work::BARRIER,
@@ -194,6 +196,7 @@ impl Chunk {
                 BlendFactor(factor) => l.OMSetBlendFactor(factor.as_ref()),
                 StencilRef(reference) => l.OMSetStencilRef(*reference),
                 DepthBounds(min, max) => l.OMSetDepthBounds(*min, *max),
+                ShadingRate(rate) => super::rate::issue(l, *rate),
                 Global(barrier) => crate::submission::barriers::record_global(l, *barrier),
                 Barriers(b) => b.record(l),
                 Copy(dst, at, src, from, len) => l.CopyBufferRegion(dst, *at, src, *from, *len),

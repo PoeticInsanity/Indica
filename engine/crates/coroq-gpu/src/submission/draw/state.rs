@@ -88,6 +88,7 @@ impl State {
             blend,
             stencil,
             depth_bounds,
+            shading_rate,
             quad_mask,
             quad_classed,
             quad_bits,
@@ -159,6 +160,7 @@ impl State {
         *blend = None;
         *stencil = None;
         *depth_bounds = None;
+        *shading_rate = 0;
         *quad_mask = None;
         *quad_classed = None;
         *quad_bits = 0;

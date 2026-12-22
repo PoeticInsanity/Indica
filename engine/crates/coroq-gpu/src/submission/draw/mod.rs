@@ -40,6 +40,7 @@ mod record_stand;
 mod rr_hit;
 pub(super) use record_stand::enabled as stand_enabled;
 mod roots;
+pub(crate) mod shading_rate;
 mod stale_slots;
 mod state;
 mod tables;
@@ -179,6 +180,7 @@ pub(crate) struct State {
     blend: Option<[f32; 4]>,
     stencil: Option<u32>,
     depth_bounds: Option<[f32; 2]>,
+    shading_rate: u32,
     quad_mask: Option<u64>,
     quad_classed: Option<(usize, Quad)>,
     quad_bits: u32,
