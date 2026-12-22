@@ -357,6 +357,11 @@ pub(crate) fn card_waits_line(frames: f64) {
     );
 }
 
+#[cfg(test)]
+pub(crate) fn waits_given_to_the_card() -> u64 {
+    CARD_WAITS[WAITS_ON_CARD].load(Ordering::Relaxed)
+}
+
 fn present_drains_all() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {

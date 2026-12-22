@@ -112,7 +112,7 @@ pub(crate) use removal::submitting_for_test;
 pub(crate) use shaders::{
     compile, root_param_constants, root_param_descriptor, root_signature_from_params,
 };
-pub(crate) use states::{legal_for, texture_state, transition, use_class};
+pub(crate) use states::{compute_state, legal_for, texture_state, transition, use_class};
 pub(crate) use submit::{finished, send_early_said, started, submissions};
 pub(crate) use submit_check::early_slot;
 pub(crate) use title_memory::{copy_mapped, copy_title, read_into, read_title, write_mapped};
@@ -790,23 +790,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
             let _ = CARD.set(format!("{name}, driver {driver}"));
         }
         gpu_upload::report(&device);
-        let compute_queue = if compute_queue::enabled() {
-            match compute_queue::ComputeQueue::new(&device) {
-                Ok(mut queue) => {
-                    if compute_queue::asynchronous() {
-                        queue.own_timeline(&mut compute);
-                        tracing::info!("guest compute timeline on COMPUTE, DIRECT fallback");
-                    }
-                    Some(queue)
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "native compute queue unavailable");
-                    None
-                }
-            }
-        } else {
-            None
-        };
+        let compute_queue = compute_queue::made(&device, &mut compute);
         Ok(Host {
             compute_queue,
             batch_copies: copy_queue::batch::Policy::query(&device),

@@ -197,11 +197,12 @@ type PooledPrologue = (
     ID3D12GraphicsCommandList,
     Vec<std::sync::Arc<crate::memory::shadow::Shadow>>,
 );
-static PROLOGUE_POOL: Mutex<Vec<PooledPrologue>> = Mutex::new(Vec::new());
+static PROLOGUE_POOL: Mutex<[Vec<PooledPrologue>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
 
 pub(super) fn park_prologue(number: u64, (lease, list): Small, held: Vec<std::sync::Arc<crate::memory::shadow::Shadow>>) {
     lease.closed();
-    PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner()).push((number, Some(lease), list, held));
+    let compute = crate::submission::allocators::kind_of(&list) == crate::submission::allocators::COMPUTE;
+    PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner())[usize::from(compute)].push((number, Some(lease), list, held));
 }
 
 impl mip_plan::MipTexture for std::sync::Arc<crate::textures::events::Hosted> {
@@ -348,9 +349,15 @@ impl mip_plan::MipRecord<crate::textures::mips::Op> for MipList<'_> {
 
 impl Host {
     pub(super) fn open_prologue_list(&self) -> Option<Small> {
+        self.open_small_list(false)
+    }
+
+    pub(super) fn open_small_list(&self, compute: bool) -> Option<Small> {
+        let kind = crate::submission::allocators::kind_for(compute);
         let finished = FINISHED.load(Ordering::Acquire);
         let (kept, ended) = {
-            let mut pool = PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner());
+            let mut pools = PROLOGUE_POOL.lock().unwrap_or_else(|e| e.into_inner());
+            let pool = &mut pools[usize::from(compute)];
             let leases = crate::submission::retire::finished_leases(&mut pool[..], finished, |(n, lease, ..)| (*n, lease));
             match pool.iter().position(|(n, ..)| *n <= finished).map(|i| pool.swap_remove(i)) {
                 Some((_, _, list, held)) => (Some(list), (leases, held)),
@@ -362,9 +369,9 @@ impl Host {
         }
         let list = match kept {
             Some(list) => list,
-            None => self.closed_list(crate::submission::allocators::DIRECT)?,
+            None => self.closed_list(kind)?,
         };
-        match crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(crate::submission::allocators::DIRECT, &list)) {
+        match crate::diag::submit_zones::time_engine_call(|| crate::submission::allocators::open(kind, &list)) {
             Ok(lease) => Some((lease, list)),
             Err(e) => {
                 tracing::warn!(target: "coroq_gpu::host", error = %e, "submissions: a list sent ahead of one did not open");
@@ -373,8 +380,8 @@ impl Host {
         }
     }
 
-    pub(super) fn record_waits_again(&self, number: u64) -> Option<ID3D12CommandList> {
-        let (lease, list) = self.open_prologue_list()?;
+    pub(super) fn record_waits_again(&self, number: u64, compute: bool) -> Option<ID3D12CommandList> {
+        let (lease, list) = self.open_small_list(compute)?;
         crate::diag::card_time::open_engine_list_timing(&list, false, "layer: title's waits for earlier work, recorded again");
         let recorded = crate::submission::barriers::sync_on(&list).is_ok();
         if recorded {
@@ -409,7 +416,8 @@ impl Host {
         if wait.is_none() && barriers.is_empty() {
             return None;
         }
-        let Some((lease, small)) = self.open_prologue_list() else {
+        let compute = list.list.on_compute() && !barriers.iter().any(crate::submission::barriers::compute_side::moves_graphics_layout);
+        let Some((lease, small)) = self.open_small_list(compute) else {
             fail(format_args!("no host list to take kept ranges to their layouts ahead of a title list"));
         };
         crate::diag::card_time::open_engine_list_timing(&small, false, "layer: kept ranges to their layouts ahead of a title list");

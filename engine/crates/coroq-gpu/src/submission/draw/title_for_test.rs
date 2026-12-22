@@ -24,11 +24,11 @@ pub(super) fn on_warp() {
     ledger::keep();
 }
 
-pub(super) fn is_the_child() -> bool {
+pub(crate) fn is_the_child() -> bool {
     std::env::var_os(CHILD).is_some()
 }
 
-pub(super) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
+pub(crate) fn in_a_process_of_its_own(module: &str, name: &str, warp: bool) {
     let mut test = std::process::Command::new(std::env::current_exe().expect("test executable"));
     test.args(["--exact", &format!("{}::{name}", module.split_once("::").expect("a module").1)])
         .args(["--nocapture", "--test-threads=1", "--include-ignored"])

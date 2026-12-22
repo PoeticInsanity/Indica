@@ -62,6 +62,7 @@ impl Drop for KeepContents<'_> {
 pub(crate) struct Recording<T> {
     native: T,
     seven: ID3D12GraphicsCommandList7,
+    compute: bool,
     shared: Option<Arc<Candidate>>,
     stream: Option<Arc<Stream>>,
     work: Arc<AtomicU8>,
@@ -240,6 +241,11 @@ impl<T> Recording<T> {
 
     pub(crate) fn notes(&self) -> &Notes {
         &self.notes
+    }
+
+    #[inline]
+    pub(crate) fn on_compute(&self) -> bool {
+        self.compute
     }
 
     #[track_caller]
@@ -556,6 +562,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         device: Option<&ID3D12Device>,
         enabled: bool,
     ) -> (Self, Recording<ID3D12GraphicsCommandList7>) {
+        let compute = unsafe { native.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE;
         let stream = enabled.then(|| Stream::new(extended.clone()));
         let pending = Arc::new(PendingBarriers::default());
         let work = Arc::new(AtomicU8::new(0));
@@ -564,7 +571,7 @@ impl Recording<ID3D12GraphicsCommandList> {
         let mesh = Arc::new(MeshSlot::default());
         let rate = Arc::new(HostRate::default());
         let notes = Arc::new(Notes::default());
-        let shared = device.map(|d| {
+        let shared = device.filter(|_| !compute).map(|d| {
             Arc::new(Candidate {
                 device: d.clone(),
                 valid: AtomicBool::new(false),
@@ -576,6 +583,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Self {
                 native,
                 seven: extended.clone(),
+                compute,
                 shared: shared.clone(),
                 stream: stream.clone(),
                 work: work.clone(),
@@ -589,6 +597,7 @@ impl Recording<ID3D12GraphicsCommandList> {
             Recording {
                 native: extended.clone(),
                 seven: extended,
+                compute,
                 shared,
                 stream,
                 work,

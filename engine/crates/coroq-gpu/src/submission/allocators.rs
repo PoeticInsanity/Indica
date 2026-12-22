@@ -14,7 +14,18 @@ pub(crate) use due::{MOST as DUE_MOST, reset_due};
 
 pub(crate) const DIRECT: usize = 0;
 pub(crate) const COPY: usize = 1;
-const LIST_TYPES: [D3D12_COMMAND_LIST_TYPE; 2] = [D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_LIST_TYPE_COPY];
+pub(crate) const COMPUTE: usize = 2;
+const KINDS: usize = 3;
+const LIST_TYPES: [D3D12_COMMAND_LIST_TYPE; KINDS] =
+    [D3D12_COMMAND_LIST_TYPE_DIRECT, D3D12_COMMAND_LIST_TYPE_COPY, D3D12_COMMAND_LIST_TYPE_COMPUTE];
+
+pub(crate) fn kind_for(compute: bool) -> usize {
+    if compute { COMPUTE } else { DIRECT }
+}
+
+pub(crate) fn kind_of(list: &ID3D12GraphicsCommandList) -> usize {
+    kind_for(unsafe { list.GetType() } == D3D12_COMMAND_LIST_TYPE_COMPUTE)
+}
 
 struct PooledAllocator {
     allocator: ID3D12CommandAllocator,
@@ -93,7 +104,7 @@ fn lock_state(pooled: &PooledAllocator) -> std::sync::MutexGuard<'_, State> {
     pooled.state.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-static IDLE: Mutex<[Vec<Arc<PooledAllocator>>; 2]> = Mutex::new([Vec::new(), Vec::new()]);
+static IDLE: Mutex<[Vec<Arc<PooledAllocator>>; KINDS]> = Mutex::new([const { Vec::new() }; KINDS]);
 
 fn by_thread() -> bool {
     *BY_THREAD.get_or_init(|| {
@@ -116,12 +127,12 @@ static BY_THREAD: OnceLock<bool> = OnceLock::new();
 const KEEP: usize = 8;
 
 fn stock_limit(kind: usize) -> usize {
-    if kind == DIRECT && super::recycling::enabled() { KEEP + 2 } else { KEEP }
+    if kind != COPY && super::recycling::enabled() { KEEP + 2 } else { KEEP }
 }
 
 #[derive(Default)]
 struct Home {
-    stock: Mutex<[Vec<Arc<PooledAllocator>>; 2]>,
+    stock: Mutex<[Vec<Arc<PooledAllocator>>; KINDS]>,
 }
 
 impl Drop for Home {
@@ -263,7 +274,7 @@ fn park(pooled: Arc<PooledAllocator>, home: Option<Arc<Home>>) {
 
 struct Bound {
     frame: u64,
-    by_kind: [Vec<Arc<PooledAllocator>>; 2],
+    by_kind: [Vec<Arc<PooledAllocator>>; KINDS],
     thread: u64,
     home: Option<Arc<Home>>,
 }
@@ -295,7 +306,7 @@ impl Drop for Bound {
 
 thread_local! {
     static BOUND: RefCell<Bound> = const {
-        RefCell::new(Bound { frame: 0, by_kind: [Vec::new(), Vec::new()], thread: 0, home: None })
+        RefCell::new(Bound { frame: 0, by_kind: [const { Vec::new() }; KINDS], thread: 0, home: None })
     };
 }
 
@@ -483,7 +494,7 @@ const OVER: usize = 8;
 const SAME_THREAD: usize = 9;
 const OTHER_THREAD: usize = 10;
 const RETIRED: usize = 11;
-static BY_KIND: [[AtomicU64; 12]; 2] = [const { [const { AtomicU64::new(0) }; 12] }; 2];
+static BY_KIND: [[AtomicU64; 12]; KINDS] = [const { [const { AtomicU64::new(0) }; 12] }; KINDS];
 
 static SAID_MS: AtomicU64 = AtomicU64::new(0);
 
@@ -499,13 +510,13 @@ pub(crate) fn sent_untouched() {
     SENT_WITHOUT_WORK.fetch_add(1, Relaxed);
 }
 
-fn homes() -> ([usize; 2], [usize; 2], usize) {
+fn homes() -> ([usize; KINDS], [usize; KINDS], usize) {
     let mut homes = HOMES.lock().unwrap_or_else(|e| e.into_inner());
     homes.retain(|h| h.strong_count() > 0);
-    let (mut free, mut most) = ([0; 2], [0; 2]);
+    let (mut free, mut most) = ([0; KINDS], [0; KINDS]);
     for home in homes.iter().filter_map(Weak::upgrade) {
         let stock = home.stock.lock().unwrap_or_else(|e| e.into_inner());
-        for k in [DIRECT, COPY] {
+        for k in 0..KINDS {
             free[k] += stock[k].len();
             most[k] = most[k].max(stock[k].len());
         }
@@ -517,7 +528,7 @@ pub(crate) fn log(frames: f64) {
     let [used, reset, lists, skipped] = [IN_USE, RESETS, OPENED, LEFT_OUT].map(|i| POOL_COUNTERS[i].swap(0, Relaxed));
     let idle = IDLE.lock().unwrap_or_else(|e| e.into_inner()).each_ref().map(Vec::len);
     let stocks = homes();
-    let free_by_kind = [DIRECT, COPY].map(|k| idle[k] + stocks.0[k]);
+    let free_by_kind = std::array::from_fn(|k| idle[k] + stocks.0[k]);
     let free = free_by_kind.iter().sum::<usize>();
     let live = BY_KIND.each_ref().map(|k| k[LIVE].load(Relaxed));
     say_by_kind(live, free_by_kind, stocks);
@@ -541,7 +552,11 @@ pub(crate) fn log(frames: f64) {
     );
 }
 
-fn say_by_kind(live: [u64; 2], free_by_kind: [usize; 2], (in_homes, most, threads): ([usize; 2], [usize; 2], usize)) {
+fn say_by_kind(
+    live: [u64; KINDS],
+    free_by_kind: [usize; KINDS],
+    (in_homes, most, threads): ([usize; KINDS], [usize; KINDS], usize),
+) {
     static START: OnceLock<std::time::Instant> = OnceLock::new();
     let now = START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64;
     let said = SAID_MS.load(Relaxed);
@@ -579,7 +594,12 @@ fn say_by_kind(live: [u64; 2], free_by_kind: [usize; 2], (in_homes, most, thread
             c[OTHER_THREAD],
         )
     };
-    tracing::info!("command allocators: {}; {}", kind(DIRECT, "direct"), kind(COPY, "copy"));
+    let compute = if BY_KIND[COMPUTE][MADE_EVER].load(Relaxed) == 0 {
+        String::new()
+    } else {
+        format!("; {}", kind(COMPUTE, "compute"))
+    };
+    tracing::info!("command allocators: {}; {}{compute}", kind(DIRECT, "direct"), kind(COPY, "copy"));
 }
 
 #[cfg(test)]

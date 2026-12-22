@@ -481,8 +481,8 @@ pub(super) fn record(list: &HostList, read: &mut DecodedCall) {
             continue;
         }
         let zeros = match zeros {
-            Zeros::Clear(desc) => Plan::Clear(desc),
-            Zeros::Copy(desc) => match zero_texels() {
+            Zeros::Clear(desc) if !list.list.on_compute() => Plan::Clear(desc),
+            Zeros::Clear(desc) | Zeros::Copy(desc) => match zero_texels() {
                 Some(buffer) => Plan::Copy(desc, buffer),
                 None => continue,
             },

@@ -689,6 +689,7 @@ impl Host {
     fn flush_folded(
         &self,
         number: u64,
+        compute: bool,
         runs: &[&HostList],
         work: &mut Vec<fold::Work>,
         lists: &mut Vec<Option<ID3D12CommandList>>,
@@ -697,7 +698,11 @@ impl Host {
             return;
         }
         let work = std::mem::take(work);
-        if let Some(list) = self.record_folded(number, &work) {
+        let of_compute = |w: &fold::Work| match w {
+            fold::Work::Sync => true,
+            fold::Work::Folded { at, .. } => runs[*at].list.on_compute(),
+        };
+        if let Some(list) = self.record_folded(number, &work, compute && work.iter().all(of_compute)) {
             lists.push(Some(list));
             fold::tally::recorded(&work);
             super::objects::retire(work);
@@ -707,7 +712,7 @@ impl Host {
         for w in &work {
             match w {
                 fold::Work::Sync => {
-                    if let Some(sync) = self.record_waits_again(number) {
+                    if let Some(sync) = self.record_waits_again(number, compute) {
                         lists.push(Some(sync));
                     }
                 }
@@ -716,8 +721,8 @@ impl Host {
         }
     }
 
-    fn record_folded(&self, number: u64, work: &[fold::Work]) -> Option<ID3D12CommandList> {
-        let (lease, small) = self.open_prologue_list()?;
+    fn record_folded(&self, number: u64, work: &[fold::Work], compute: bool) -> Option<ID3D12CommandList> {
+        let (lease, small) = self.open_small_list(compute)?;
         let name = if work.iter().all(|w| matches!(w, fold::Work::Sync)) {
             "layer: title's waits for earlier work, recorded again"
         } else {
@@ -823,6 +828,7 @@ impl Host {
         if !own && queue == crate::submission::queue::host_queues::COMPUTE {
             super::frame_time::overlap::sent(runs.len());
         }
+        let compute = super::compute_queue::takes_compute_lists(queue);
         let setup = runs.iter().any(|r| r.repeat().syncs);
         for r in runs {
             let repeat = r.repeat();
@@ -964,7 +970,7 @@ impl Host {
             if repeat.again && repeat.syncs {
                 if folding {
                     folded.push(fold::Work::Sync);
-                } else if let Some(sync) = self.record_waits_again(this_submission) {
+                } else if let Some(sync) = self.record_waits_again(this_submission, compute) {
                     lists.push(Some(sync));
                 }
             }
@@ -1005,7 +1011,7 @@ impl Host {
                     None
                 };
                 if items.is_none() && (made.is_some() || ahead.is_some() || !idle) {
-                    self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+                    self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
                 }
                 if let Some(made) = made {
                     lists.push(Some(made));
@@ -1038,11 +1044,11 @@ impl Host {
             }
             groups_of.push(ends.len());
             if late && list.ends_at_write() {
-                self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+                self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
                 ends.push(lists.len());
             }
         }
-        self.flush_folded(this_submission, runs, &mut folded, &mut lists);
+        self.flush_folded(this_submission, compute, runs, &mut folded, &mut lists);
         list_census::record(census, left_out);
         let declarations = declarations::prepare(runs);
         if !own {
@@ -1117,7 +1123,7 @@ impl Host {
         let early_cut = if cut_at_the_send() { None } else { cut_heap(self, this_submission) };
         crate::memory::sparse::send(self);
         crate::diag::submit_zones::to(crate::diag::submit_zones::SubmitZone::CardBefore);
-        let card = self.card_before(runs, flown);
+        let card = self.card_before(runs, flown, compute);
         if let Some(check) = card.as_ref().and_then(|c| c.check.clone()) {
             lists.push(Some(check));
         }

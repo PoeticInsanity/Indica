@@ -12,6 +12,7 @@ use crate::host::vendor_profile::{self, Lever};
 pub(crate) mod card_copy;
 pub(crate) mod card_writes;
 pub(crate) mod coalesce;
+pub(crate) mod compute_side;
 pub(crate) mod discard;
 pub(crate) mod stages;
 pub(crate) mod structure_chain;
@@ -261,7 +262,7 @@ fn twin_written_before(before: (u32, u32, u32)) -> (u32, u32, u32) {
 }
 
 pub(crate) fn made_in(layout: u32, depth_unordered: bool) -> u32 {
-    match translate_side(layout, ACCESS_COMMON, SYNC_ALL, depth_unordered).0 {
+    match translate_side(compute_side::shared_layout(layout), ACCESS_COMMON, SYNC_ALL, depth_unordered).0 {
         LAYOUT_UNDEFINED => LAYOUT_COMMON,
         layout => layout,
     }
@@ -710,6 +711,8 @@ impl DecodedCall {
 
     fn convert_texture_entry(&mut self, r: &GuestTextureBarrier) {
         use windows::core::Interface;
+        let shared = compute_side::shared_with_graphics(r);
+        let r = shared.as_ref().unwrap_or(r);
         let resource = r.resource as crate::device::object::This;
         let touch = crate::memory::alias_pool::rules::Touch::of_barrier(r.layout, r.flags);
         let Some((copy, twin)) = (!resource.is_null())
@@ -982,7 +985,7 @@ pub(crate) fn record_groups(list: &ID3D12GraphicsCommandList7, globals: &[Global
 
 fn issue_barriers(list7: &ID3D12GraphicsCommandList7, globals: &[GlobalBarrier], textures: &[TextureBarrier]) {
     crate::diag::card_time::waited(list7, || stages::waits(globals, textures));
-    coalesce::record_ordered(globals, textures, 0, |groups| unsafe { list7.Barrier(groups) });
+    coalesce::record_ordered(list7, globals, textures, 0);
 }
 
 fn layout_runs() -> bool {

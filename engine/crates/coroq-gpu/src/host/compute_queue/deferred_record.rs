@@ -999,6 +999,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn topology(&self, topology: i32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::Topology(topology)) {
             unsafe {
                 self.raw_kept(Location::caller())
@@ -1023,6 +1026,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn viewports(&self, viewports: &[D3D12_VIEWPORT]) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|c| Command::Viewports(c.stash(viewports))) {
             unsafe { self.raw_kept(Location::caller()).RSSetViewports(viewports) };
         }
@@ -1030,6 +1036,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn scissors(&self, rects: &[windows::Win32::Foundation::RECT]) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|c| Command::Scissors(c.stash(rects))) {
             unsafe { self.raw_kept(Location::caller()).RSSetScissorRects(rects) };
         }
@@ -1037,6 +1046,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn blend_factor(&self, factor: Option<&[f32; 4]>) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::BlendFactor(factor.copied())) {
             unsafe { self.raw_kept(Location::caller()).OMSetBlendFactor(factor) };
         }
@@ -1044,6 +1056,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn stencil_ref(&self, reference: u32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::StencilRef(reference)) {
             unsafe { self.raw_kept(Location::caller()).OMSetStencilRef(reference) };
         }
@@ -1051,6 +1066,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn depth_bounds(&self, min: f32, max: f32) {
+        if self.on_compute() {
+            return;
+        }
         if !self.capture_wide(|_| Command::DepthBounds(min, max)) {
             unsafe { self.seven(Location::caller()).OMSetDepthBounds(min, max) };
         }
@@ -1085,6 +1103,9 @@ impl Recording<ID3D12GraphicsCommandList> {
 
     #[track_caller]
     pub(crate) fn targets(&self, set: TargetSet) -> bool {
+        if self.on_compute() {
+            return false;
+        }
         self.guard_sensitive(
             set.colours.iter().filter_map(|(r, _)| r.as_ref()).chain(set.depth.as_ref().map(|(r, _)| r)).map(Interface::as_raw),
         );

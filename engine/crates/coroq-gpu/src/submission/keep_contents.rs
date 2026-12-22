@@ -296,6 +296,7 @@ pub(crate) fn entries(
                 COUNT[EARLIER].fetch_add(1, Relaxed);
             }
             Keep::Start(from) => {
+                let from = crate::submission::barriers::compute_side::starts_in(list, from);
                 list.kept_from_start(copy, sub, from, textures[i].flags);
                 apply(&mut textures[i], from, title_scope());
                 COUNT[START].fetch_add(1, Relaxed);

@@ -2900,6 +2900,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
         return FFX_PARAMETER;
     }
     let ctx = unsafe { &*ctx.cast::<Context>() };
+    crate::submission::list::direct_part(read::<usize>(desc, 0x10) as This, crate::submission::list::Direct::Upscaler);
     ctx.recovery.dispatch(
         super::recovery::enabled(),
         ctx.answered_by(),

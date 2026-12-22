@@ -15,7 +15,7 @@ use super::{
     ALL_SUBRESOURCES, ENTRY_LIMIT, GlobalBarrier, LAYOUT_COPY_SOURCE, LAYOUT_DEPTH_STENCIL_READ,
     LAYOUT_DIRECT_GENERIC_READ, LAYOUT_GENERIC_READ, LAYOUT_RESOLVE_SOURCE, LAYOUT_SHADER_RESOURCE,
     LAYOUT_SHADING_RATE_SOURCE, LAYOUT_UNDEFINED, ORDER_ALL, SYNC_ALL, SYNC_ALL_SHADING, SYNC_COMPUTE_SHADING,
-    SYNC_DEPTH_STENCIL, SYNC_NONE, SYNC_SPLIT, SYNC_VERTEX_SHADING, TextureBarrier,
+    SYNC_DEPTH_STENCIL, SYNC_NONE, SYNC_SPLIT, SYNC_VERTEX_SHADING, TextureBarrier, compute_side,
 };
 use crate::host::vendor_profile::{self, Lever};
 
@@ -296,12 +296,14 @@ fn transition_runs(textures: &[TextureBarrier], enabled: bool) -> Cow<'_, [Textu
 }
 
 pub(crate) fn record_ordered(
+    list: &ID3D12GraphicsCommandList7,
     globals: &[GlobalBarrier],
     textures: &[TextureBarrier],
     prefix: usize,
-    emit: impl FnOnce(&[D3D12_BARRIER_GROUP]),
 ) {
-    record_ordered_with(globals, textures, prefix, textures.len() > 1 && runs_on(), emit);
+    let cleaned = if compute_side::on_compute(list) { compute_side::cleaned(globals, textures) } else { None };
+    let (globals, textures) = cleaned.as_ref().map_or((globals, textures), |c| (&c.globals, &c.textures));
+    record_ordered_with(globals, textures, prefix, textures.len() > 1 && runs_on(), |groups| unsafe { list.Barrier(groups) });
 }
 
 fn record_ordered_with(
@@ -530,7 +532,7 @@ impl Batch {
 
     pub(crate) fn record(&self, list: &ID3D12GraphicsCommandList7) {
         crate::diag::card_time::waited(list, || super::stages::waits(&self.globals, &self.textures));
-        record_ordered(&self.globals, &self.textures, self.prefix, |groups| unsafe { list.Barrier(groups) });
+        record_ordered(list, &self.globals, &self.textures, self.prefix);
     }
 }
 

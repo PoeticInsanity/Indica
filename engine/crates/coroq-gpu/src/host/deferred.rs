@@ -305,7 +305,7 @@ impl HostList {
             | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
             | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
         let (to, from) = (buffer.clone(), shadow.buffer.clone());
-        let scoped = crate::submission::barriers::card_copy::scoped();
+        let scoped = self.list.on_compute() || crate::submission::barriers::card_copy::scoped();
         self.list.call(move |l| unsafe {
             use crate::submission::barriers::card_copy;
             let sides =

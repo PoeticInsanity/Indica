@@ -33,6 +33,11 @@ fn ask<T: Default>(device: &ID3D12Device, feature: D3D12_FEATURE) -> Option<T> {
         .then_some(data)
 }
 
+pub(super) fn writes_on_compute_lists(device: &ID3D12Device) -> bool {
+    ask::<D3D12_FEATURE_DATA_D3D12_OPTIONS3>(device, D3D12_FEATURE_D3D12_OPTIONS3)
+        .is_some_and(|o| o.WriteBufferImmediateSupportFlags.contains(D3D12_COMMAND_LIST_SUPPORT_FLAG_COMPUTE))
+}
+
 fn format_support(device: &ID3D12Device, format: DXGI_FORMAT) -> (i32, i32) {
     let mut data = D3D12_FEATURE_DATA_FORMAT_SUPPORT { Format: format, ..Default::default() };
     let asked = unsafe {

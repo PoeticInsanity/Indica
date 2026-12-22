@@ -686,7 +686,7 @@ pub(crate) fn depth_bounds(list: &HostList, min: f32, max: f32) {
     if !crate::host::host().is_some_and(|h| h.depth_bounds()) {
         return;
     }
-    if crate::submission::record_lean::on(crate::submission::record_lean::Piece::Mesh) {
+    if list.list.on_compute() || crate::submission::record_lean::on(crate::submission::record_lean::Piece::Mesh) {
         list.list.depth_bounds(min, max);
     } else if let Ok(l1) = list.list.cast::<ID3D12GraphicsCommandList1>() {
         unsafe { l1.OMSetDepthBounds(min, max) };
