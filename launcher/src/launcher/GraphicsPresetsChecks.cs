@@ -180,6 +180,14 @@ internal static class GraphicsPresetsChecks {
         g.RenderScale = 50;
         GraphicsPresets.Write(Of("quality"),g,pc);
         Need(g.DlssMode == "quality","one of 50 %: raised to Quality");
+
+        var small = At(Pcs[1].Item2,1920,1080);
+        g = GraphicsSettings.Defaults(); g.TextureDetail = 0;
+        GraphicsPresets.Write(Of("quality"),g,small);
+        Need(small.Tuned.TextureDetail == 1 && g.TextureDetail == 0,"8 GB, full textures the player chose: kept");
+        g = GraphicsSettings.Defaults(); g.TextureDetail = 2;
+        GraphicsPresets.Write(Of("quality"),g,small);
+        Need(g.TextureDetail == 1,"8 GB, the lightest textures: raised to what the card holds (" + g.TextureDetail + ")");
     }
 
     static void Left() {

@@ -162,9 +162,10 @@ internal static class GraphicsPresets {
             object value;
             if (OnThisPc(g,pc,key,out value)) block[key] = value; else block.Remove(key);
         }
+        var now = p.Raises.Length == 0 ? null : GraphicsSettings.Flat(g.Written());
         foreach (string raised in p.Raises) {
             string key = block.ContainsKey(raised) ? raised : MenuMap.TitlePrefix + raised;
-            if (!block.ContainsKey(key) || key == "dlss_mode" && !Upscaling(g)) continue;
+            if (!block.ContainsKey(key) || !now.ContainsKey(key) || key == "dlss_mode" && !Upscaling(g)) continue;
             if (Rank(key,g.Held(key),g) > Rank(key,block[key],g)) block.Remove(key);
         }
         if (p.Rest) foreach (string key in Held(p,g).Keys) if (!block.ContainsKey(key)) block[key] = null;
