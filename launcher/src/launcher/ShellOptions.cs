@@ -14,8 +14,6 @@ using System.Windows.Threading;
 
 namespace Coroq {
 internal sealed partial class Shell {
-    Border Separator() { return new Border { Height = 1, Background = P("Edge"), Margin = new Thickness(0,2,0,2) }; }
-
     List<AudioOutput> audioOutputs;
     List<AudioOutput> Outputs() { return audioOutputs ?? (audioOutputs = demo ? AudioOutputs.Sample() : AudioOutputs.Read()); }
 

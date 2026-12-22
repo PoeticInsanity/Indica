@@ -422,7 +422,7 @@ internal sealed partial class Shell : Window {
         var face = new Plate { Role = "pane", Fill = P("Pane"), Stroke = P("PaneEdge"), StrokeThickness = 1, Padding = new Thickness(20,18,20,10) };
         var stack = new StackPanel();
         if (title != null) {
-            var head = new DockPanel { Margin = new Thickness(0,0,0,hint == null ? 4 : 4) };
+            var head = new DockPanel { Margin = new Thickness(0,0,0,4) };
             if (action != null) { DockPanel.SetDock(action,Dock.Right); head.Children.Add(action); }
             head.Children.Add(Heading(title,CardTitleSize,P("Ink")));
             stack.Children.Add(head);
@@ -432,34 +432,7 @@ internal sealed partial class Shell : Window {
         stack.Children.Add(rows);
         face.Child = stack; shell.Children.Add(face);
         parent.Children.Add(shell);
-        lastCard = rows;
         return rows;
-    }
-    StackPanel lastCard;
-    void Row(Panel card,string caption,string detail,UIElement action = null,UIElement below = null,UIElement beside = null) {
-        if (card.Children.Count > 0) card.Children.Add(Separator());
-        var tipped = action as FrameworkElement;
-        if (tipped != null && tipped.ToolTip == null && !String.IsNullOrEmpty(detail) && !(tipped is Panel)) tipped.ToolTip = detail;
-        var dock = new DockPanel { Margin = new Thickness(0,12,0,12), LastChildFill = true };
-        if (action != null) {
-            var host = new Border { Child = action, Margin = new Thickness(20,0,0,0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(host,Dock.Right); dock.Children.Add(host);
-        }
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        if (beside == null) text.Children.Add(Text(caption,14,P("Ink"),600));
-        else {
-            var head = new WrapPanel();
-            head.Children.Add(Text(caption,14,P("Ink"),600));
-            var fe = beside as FrameworkElement;
-            if (fe != null) { fe.Margin = new Thickness(8,1,0,1); fe.VerticalAlignment = VerticalAlignment.Center; }
-            head.Children.Add(beside);
-            text.Children.Add(head);
-        }
-        if (!String.IsNullOrEmpty(detail)) { var d = Hints.Mark(Text(detail,13,P("Muted"))); d.Margin = new Thickness(0,3,0,0); text.Children.Add(d); }
-        if (below != null) text.Children.Add(below);
-        dock.Children.Add(text);
-        card.Children.Add(dock);
-        RegisterSearchRow(card,dock,caption,detail);
     }
     WrapPanel Actions(Panel panel,double top = 10) {
         var w = new WrapPanel { Margin = new Thickness(0,top,0,6) }; panel.Children.Add(w); return w;
