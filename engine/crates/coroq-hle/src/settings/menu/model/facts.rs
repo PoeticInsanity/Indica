@@ -90,7 +90,11 @@ pub(in crate::settings::menu) fn facts(s: &State, item: Item) -> Vec<String> {
             said.extend(unplugged.map(|outputs| outputs.value().to_owned()));
             said.extend(audio_start::why(tell));
         }
-        Item::Switch(at) if SWITCHES[usize::from(at)].key == "dlss_nr" => neural(&mut said),
+        Item::Switch(at) if SWITCHES[usize::from(at)].key == "dlss_nr" => {
+            neural(&mut said);
+            let unofficial = nr::unofficial().unwrap_or_else(|| card::tier() == Some(Tier::Rtx40));
+            said.extend(unofficial.then(|| tr("menu.sw.dlss_nr.rtx40")));
+        }
         _ => {}
     }
     said
@@ -202,6 +206,14 @@ fn anti_lag() -> Option<String> {
     antilag::state().filter(|state| !state.locked()).map(|now| tr(now.label()))
 }
 
+fn neural_key(now: nr::Standing) -> Option<String> {
+    match now {
+        nr::Standing::NextStart => None,
+        nr::Standing::OldDriver => Some("fg.why.driver_too_old".to_owned()),
+        _ => Some(format!("menu.sw.dlss_nr.state.{}", now.word())),
+    }
+}
+
 fn neural(said: &mut Vec<String>) {
     let now = nr::standing();
     let report = nr::report();
@@ -209,9 +221,9 @@ fn neural(said: &mut Vec<String>) {
         return;
     }
     if now != nr::Standing::Active {
-        said.push(match report.missing_mb {
-            Some(mb) => tell("menu.sw.dlss_nr.state.no_room_by", &[&card::size(mb)]),
-            None => tr(&format!("menu.sw.dlss_nr.state.{}", now.word())),
+        said.extend(match report.missing_mb {
+            Some(mb) => Some(tell("menu.sw.dlss_nr.state.no_room_by", &[&card::size(mb)])),
+            None => neural_key(now).map(|key| tr(&key)),
         });
         return;
     }
@@ -526,6 +538,22 @@ mod tests {
         }
         for card in [Tier::OtherNvidia, Tier::Amd, Tier::Intel, Tier::Unknown] {
             assert_eq!(dlss_absent(card, Some(old.clone())), None);
+        }
+    }
+
+    #[test]
+    fn dlss_5_says_where_it_stands_in_every_language() {
+        use crate::settings::{lang::Lang, locale};
+        use nr::Standing::*;
+        let states = [
+            Active, Ended, NoUpscaler, Paused, NoRoom, NotRead, NoGuides, Preparing, OtherFile, OldDriver, NotForDriver,
+        ];
+        assert_eq!(neural_key(NextStart), None, "when it applies says it");
+        let keys = states.into_iter().map(|now| neural_key(now).unwrap()).chain(["menu.sw.dlss_nr.rtx40".to_owned()]);
+        for key in keys {
+            for lang in Lang::ALL {
+                assert!(locale::get(lang, &key).is_some_and(|said| !said.is_empty()), "{key} in {}", lang.code());
+            }
         }
     }
 

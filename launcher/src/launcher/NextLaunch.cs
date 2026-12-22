@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace Coroq {
 internal static class NextLaunch {
-    internal const string Title = "title_settings.", Dlc = "dlc.";
+    internal const string Title = "title_settings.", Dlc = "dlc.", Neural = "dlss_nr";
     const string Generator = "frame_generator", Generates = "frame_generation";
 
     internal static Dictionary<string,string> Of(GraphicsSettings g,string overlay) {
@@ -20,6 +20,7 @@ internal static class NextLaunch {
             said[pair.Key] = pair.Value.Contains(now) ? now : "";
         }
         said[Generates] = g.FrameGeneration == "off" ? "" : "on";
+        said[Neural] = g.SwitchWord(Neural) == "off" ? "" : "on";
         foreach (var s in GameMenu.Settings) {
             if (SettingsChanged.EngineKeys.Contains(s.Key) || Shell.WhenOf(s) != "next") continue;
             object v;
@@ -36,22 +37,23 @@ internal static class NextLaunch {
         catch (Exception e) { if (!(e is FileNotFoundException || e is DirectoryNotFoundException || Diagnostics.Unavailable(e))) throw; }
         return Of(GraphicsSettings.Load(settingsHome),overlay);
     }
-    internal static List<string> Changed(Dictionary<string,string> started,Dictionary<string,string> now) {
+    internal static List<string> Changed(Dictionary<string,string> started,Dictionary<string,string> now,bool neuralWaits = false) {
         var changed = new List<string>();
         if (started == null || now == null) return changed;
         foreach (var pair in started) {
             string was;
-            if (pair.Key == Generates || pair.Key == Generator) continue;
+            if (pair.Key == Generates || pair.Key == Generator || pair.Key == Neural) continue;
             if (!now.TryGetValue(pair.Key,out was) || was != pair.Value) changed.Add(pair.Key);
         }
         if (GeneratorWaits(started,now)) changed.Add(Generator);
+        if (neuralWaits && Said(now,Neural)) changed.Add(Neural);
         return changed;
     }
     static bool GeneratorWaits(Dictionary<string,string> started,Dictionary<string,string> now) {
         bool was = Said(started,Generator), loaded = was && Said(started,Generates);
         return Said(now,Generator) ? !loaded && (!was || Said(now,Generates)) : loaded;
     }
-    static bool Said(Dictionary<string,string> said,string key) { string v; return said.TryGetValue(key,out v) && v != ""; }
+    internal static bool Said(Dictionary<string,string> said,string key) { string v; return said.TryGetValue(key,out v) && v != ""; }
     static string Word(object v) {
         if (v == null) return "";
         if (v is bool) return (bool)v ? "true" : "false";

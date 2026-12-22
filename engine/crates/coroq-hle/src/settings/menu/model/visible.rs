@@ -17,7 +17,7 @@ use coroq_gpu::presentation::{
     },
     hdr, low_latency,
     upscale::{
-        dlss, regeneration,
+        dlss, nr, regeneration,
         rr::{self, Reason as RrReason},
     },
 };
@@ -157,15 +157,15 @@ fn switch(s: &State, at: usize) -> bool {
 }
 
 fn offered(card: Card) -> bool {
-    if card::preview() {
-        return true;
-    }
-    let tier = card::tier().unwrap_or_else(offer::tier);
+    card::preview() || offered_on(card, card::tier().unwrap_or_else(offer::tier), nr::open_to_rtx40())
+}
+
+fn offered_on(card: Card, tier: Tier, neural_on_rtx40: bool) -> bool {
     match card {
         Card::Any => true,
         Card::Amd => tier == Tier::Amd,
         Card::Nvidia => matches!(tier, Tier::Rtx50 | Tier::Rtx40 | Tier::Rtx30 | Tier::Rtx20 | Tier::OtherNvidia),
-        Card::Rtx50 => tier == Tier::Rtx50,
+        Card::Rtx40And50 => tier == Tier::Rtx50 || (tier == Tier::Rtx40 && neural_on_rtx40),
     }
 }
 
@@ -213,6 +213,19 @@ mod tests {
     fn the_rows_of_the_rays_are_switches_of_the_file() {
         let keys: Vec<&str> = SWITCHES.iter().map(|sw| sw.key).filter(|key| shapes_the_rays(key)).collect();
         assert_eq!(keys.len(), 8, "{keys:?}");
+    }
+
+    #[test]
+    fn dlss_5_is_offered_from_an_rtx_40_on_and_only_to_an_rtx_50_by_the_old_rule() {
+        let rows: Vec<&str> = SWITCHES.iter().filter(|sw| sw.card == Card::Rtx40And50).map(|sw| sw.key).collect();
+        assert!(rows.len() == 11 && rows.iter().all(|key| key.starts_with("dlss_nr")), "{rows:?}");
+        let on = |rule: bool| {
+            [Tier::Rtx50, Tier::Rtx40, Tier::Rtx30, Tier::Rtx20, Tier::Amd, Tier::Intel, Tier::Unknown]
+                .map(|tier| offered_on(Card::Rtx40And50, tier, rule))
+        };
+        assert_eq!(on(true), [true, true, false, false, false, false, false]);
+        assert_eq!(on(false), [true, false, false, false, false, false, false]);
+        assert!(offered_on(Card::Any, Tier::Unknown, false) && offered_on(Card::Nvidia, Tier::Rtx20, false));
     }
 
     #[test]

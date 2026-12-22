@@ -117,6 +117,23 @@ internal sealed partial class Shell {
             shell.RowChoose("ray_tracing_mode",0);
             shell.playing = false; shell.playGame = null; shell.launchedNext = null;
             need(!shell.RowWaits("ray_tracing_mode"),code + ": the game ended, no mark");
+            foreach (var card in new[]{ Tuple.Create("NVIDIA GeForce RTX 4070",true), Tuple.Create("NVIDIA GeForce RTX 5080",false) }) {
+                string where = code + ": DLSS 5 on " + card.Item1;
+                Action start = delegate { shell.playing = true; shell.playGame = shell.current; shell.launchedNext = NextLaunch.Of(shell.CurrentGraphics(),shell.OverlayText()); };
+                Func<string,bool> says = when => shell.RowSaid("dlss_nr").Contains(shell.M("menu.when." + when)) && !shell.RowSaid("dlss_nr").Contains(shell.M(when == "live" ? "menu.when.launch" : "menu.when.live"));
+                shell.CardIs(card.Item1,0x10de,16,null,GraphicsSettings.Defaults());
+                start();
+                shell.RowChoose("dlss_nr",2);
+                need(shell.RowWaits("dlss_nr") == card.Item2 && says(card.Item2 ? "launch" : "live"),where + ", off at the start: turned on, it " + (card.Item2 ? "waits" : "runs at once"));
+                shell.RowChoose("dlss_nr",0);
+                need(!shell.RowWaits("dlss_nr"),where + ": back to off, no mark");
+                shell.RowChoose("dlss_nr",1);
+                start();
+                need(says("live"),where + ", on at the start: it changes at once");
+                shell.RowChoose("dlss_nr",0);
+                need(!shell.RowWaits("dlss_nr") && says("live"),where + ", on at the start: turned off at once");
+                shell.playing = false; shell.playGame = null; shell.launchedNext = null;
+            }
         }
         Console.WriteLine("nextBadge: a mark only on what waits for the next start, for a change made during the game, until it ends or comes back, in " + Locale.Codes.Length + " languages");
     }

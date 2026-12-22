@@ -142,7 +142,7 @@ internal sealed partial class Shell {
         if (selectedZone > 0 && zones.Count == 1 && zones[0] == selectedZone) doc["selected_zone"] = selectedZone;
         if (!route.Builtin) doc["route"] = route.Name;
         if (gs.Field("render_scale") != null && gs.DlssMode == "custom") doc["render_scale"] = gs.Field("render_scale");
-        if (gs.SwitchWord("dlss_nr") == "on" && gpu != null && gpu.RtxSeries == 50) doc["neural_rendering"] = "on";
+        if (gs.SwitchWord("dlss_nr") == "on" && Dlss5.Offered(gpu)) doc["neural_rendering"] = "on";
         if (standard != null) doc["standard"] = standard;
         Files.WriteAtomic(Path.Combine(run,Benchmark.SettingsFile),Files.Json.Serialize(doc));
     }

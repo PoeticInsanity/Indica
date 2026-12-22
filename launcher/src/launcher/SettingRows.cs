@@ -155,6 +155,7 @@ internal sealed partial class Shell {
         if (!SwitchShown(s) || !SwitchFits(n,s.Key)) return null;
         var g = n.G;
         var row = KeyedLine(n,s.Key,s.Label).Locked(SwitchLock(s,M));
+        if (s.Card == SwitchKeys.CardRtx40And50 && NeuralWaits(n)) row.When = SettingRow.Next;
         int at = Math.Max(0,Array.IndexOf(s.Words,SwitchKeys.Forced(s) ?? g.SwitchWord(s.Key)));
         if (s.Toggle) return row.Turn(M("off"),M("on"),s.Words[at] == "on",on => { g.SetSwitch(s.Key,on ? "on" : "off"); SaveGraphics(g); },s.Words[0] == "on");
         var order = Rising(s);

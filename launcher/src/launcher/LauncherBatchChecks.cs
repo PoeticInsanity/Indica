@@ -447,6 +447,18 @@ internal static class LauncherBatchChecks {
         nrSettings.SetSwitch("dlss_nr","auto"); nrSettings.SetSwitch("dlss_nr_scale","75"); nrSettings.SetSwitch("dlss_nr_passes","2");
         var nrChoice = VramFit.Choice.Of(nrSettings,rtx50);
         need(nrChoice.NeuralRendering && nrChoice.NeuralScale == 0.75 && nrChoice.NeuralPasses == 2,"DLSS 5 on Auto counts, at the size and passes chosen");
+        var rtx40 = new Gpu { name = "NVIDIA GeForce RTX 4070", vendor = 0x10de };
+        var rtx30 = new Gpu { name = "NVIDIA GeForce RTX 3090", vendor = 0x10de };
+        string rtx40Rule = Environment.GetEnvironmentVariable(Dlss5.OnRtx40);
+        try {
+            Environment.SetEnvironmentVariable(Dlss5.OnRtx40,null);
+            need(VramFit.Choice.Of(nrSettings,rtx40).NeuralRendering && !VramFit.Choice.Of(nrSettings,rtx30).NeuralRendering,"DLSS 5 from an RTX 40 on");
+            need(Dlss5.Unlocked(rtx40,null) && !Dlss5.Unlocked(rtx50,null) && !Dlss5.Unlocked(rtx30,null),"DLSS 5 unlocked on an RTX 40 alone");
+            Func<object,Dictionary<string,object>> told = unofficial => new Dictionary<string,object> { {"neural_rendering",new Dictionary<string,object> { {"unofficial",unofficial} }} };
+            need(Dlss5.Unlocked(rtx40,told(null)) && Dlss5.Unlocked(rtx40,told(true)) && !Dlss5.Unlocked(rtx40,told(false)),"no longer where NVIDIA's own runs");
+            Environment.SetEnvironmentVariable(Dlss5.OnRtx40,"0");
+            need(!VramFit.Choice.Of(nrSettings,rtx40).NeuralRendering && !Dlss5.Unlocked(rtx40,null) && VramFit.Choice.Of(nrSettings,rtx50).NeuralRendering,"DLSS 5 on RTX 50 alone by the old rule");
+        } finally { Environment.SetEnvironmentVariable(Dlss5.OnRtx40,rtx40Rule); }
         need(VramFit.Reduce(calibrated(card("NVIDIA GeForce RTX 4090",24,"series-x",3840,2160)),quality).Count == 0,"nothing trimmed when it fits");
         var gs = GraphicsSettings.Defaults();
         gs.Upscaler = "dlss"; gs.FrameGeneration = "4x"; gs.FrameWarp = true; gs.DlssPreset = "m"; gs.SetSwitch("dlss_nr","on");

@@ -20,7 +20,17 @@ internal sealed partial class Shell {
         all["fsr_rr"] = RegenerationLine;
         all["ray_tracing_mode"] = RayTracingLine;
         all["rt_off_light"] = OffLightLine;
-        all["dlss_nr"] = n => Costs(n,SwitchLine(n,SwitchKeys.Find("dlss_nr")),"neural_rendering");
+        all["dlss_nr"] = NeuralLine;
+    }
+
+    SettingRow NeuralLine(RowsNow n) {
+        var row = SwitchLine(n,SwitchKeys.Find("dlss_nr"));
+        if (row != null && Dlss5.Unlocked(SettingsGpu,n.Caps)) row.Note(M("menu.sw.dlss_nr.rtx40"));
+        return Costs(n,row,"neural_rendering");
+    }
+    bool NeuralWaits(RowsNow n) {
+        bool started = playing && playGame == n.Game && launchedNext != null && NextLaunch.Said(launchedNext,NextLaunch.Neural);
+        return !started && Dlss5.Unlocked(SettingsGpu,n.Caps);
     }
 
     SettingRow Costs(RowsNow n,SettingRow row,string part) {
