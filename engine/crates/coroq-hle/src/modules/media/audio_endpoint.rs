@@ -7,7 +7,7 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::outputs::{self, Out, Owned};
 use super::{audio_return, output_watch, realtime, realtime_host};
@@ -201,13 +201,13 @@ pub fn set_device(device: Option<(&str, &str)>) {
         std::mem::replace(&mut choice.device, wanted.clone()) != wanted
     };
     if changed {
-        restart("the player's device");
+        reopen("the player's device");
     }
 }
 
 pub fn set_channels(channels: Channels) {
     if std::mem::replace(&mut lock(&CHOICE).channels, channels) != channels {
-        restart("the player's channel layout");
+        reopen("the player's channel layout");
     }
 }
 
@@ -246,6 +246,54 @@ pub(super) fn is_silent(id: &[u16]) -> bool {
 pub(super) fn silent_output() -> Owned {
     let channels = lock(&CHOICE).channels.speakers().map_or(STEREO.0, |(n, _)| n);
     Owned::of(super::silent::device(channels)).expect("a new object")
+}
+
+struct Openings {
+    asked: AtomicU32,
+    begun: AtomicU32,
+}
+
+static OPENINGS: Openings = Openings::new();
+
+impl Openings {
+    const fn new() -> Openings {
+        Openings { asked: AtomicU32::new(0), begun: AtomicU32::new(0) }
+    }
+
+    fn ask(&self) -> u32 {
+        self.asked.fetch_add(1, Ordering::AcqRel).wrapping_add(1)
+    }
+
+    fn begin(&self) {
+        self.begun.store(self.asked.load(Ordering::Acquire), Ordering::Release);
+    }
+
+    fn waits(&self, asked: u32) -> bool {
+        self.asked.load(Ordering::Acquire) == asked && self.begun.load(Ordering::Acquire) != asked
+    }
+}
+
+const BUSY: Duration = Duration::from_millis(250);
+const TRIES: u32 = 40;
+
+fn reopen(why: &'static str) {
+    if !on() {
+        return;
+    }
+    let asked = OPENINGS.ask();
+    restart(why);
+    let spawned = std::thread::Builder::new().name("coroq audio reopen".into()).spawn(move || {
+        for _ in 0..TRIES {
+            std::thread::sleep(BUSY);
+            if !OPENINGS.waits(asked) {
+                return;
+            }
+            restart(why);
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::warn!("audio output: the title is asked once only to open its stream again ({e})");
+    }
 }
 
 pub(super) fn restart(why: &'static str) {
@@ -454,6 +502,7 @@ extern "system" fn enumerator_default(this: *mut Enumerator, flow: u32, role: u3
         let windows: extern "system" fn(*mut Host, u32, u32, Out) -> HRESULT = unsafe { Host::method(host, 4) };
         return windows(host, flow, role, out);
     }
+    OPENINGS.begin();
     if silenced() {
         plays_nowhere();
         unsafe { out.write(silent_output().into_raw()) };
@@ -1615,10 +1664,10 @@ extern "system" fn notify_state(this: *mut Notify, id: *const u16, state: u32) -
     }
     if id.is_some() && id == wanted && current != wanted {
         tracing::info!("audio output: the player's device is back");
-        restart("the player's device is back");
+        reopen("the player's device is back");
     } else if !silenced() && current.as_deref() == Some(&wide_lower(super::silent::ID)[..]) {
         tracing::info!("audio output: a playback device is there again");
-        restart("a playback device is there again");
+        reopen("a playback device is there again");
     }
     S_OK
 }
@@ -1748,5 +1797,26 @@ mod back_51_tests {
         assert!(unsafe { back_params(other.as_ptr().cast()) }.is_none());
         assert!(unsafe { back_params(std::ptr::null()) }.is_none());
         assert!(remap_51_by(None) && !remap_51_by(Some(" OFF ")) && !remap_51_by(Some("0")));
+    }
+}
+
+#[cfg(test)]
+mod opening_tests {
+    use super::*;
+
+    #[test]
+    fn the_last_output_picked_is_asked_for_until_the_title_opens_its_sound_again() {
+        let openings = Openings::new();
+        let first = openings.ask();
+        assert!(openings.waits(first));
+        openings.begin();
+        assert!(!openings.waits(first));
+        let second = openings.ask();
+        let third = openings.ask();
+        assert!(!openings.waits(second) && openings.waits(third));
+        openings.begin();
+        assert!(!openings.waits(third));
+        openings.begin();
+        assert!(!openings.waits(third));
     }
 }

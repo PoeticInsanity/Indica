@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   every minute, and as soon as Windows tells of a change. The game goes back to it once it accepts, and the sound that
   plays is not cut before (`COROQ_AUDIO_RETURN=0`: only when a device changes).
 
+### Fixed
+
+- **Game (audio):** Going through the outputs in F10 with the arrows left the sound on the first of them: the game drops
+  what it is asked while it opens its sound. The last choice is asked for again until the game takes it.
+
 ## [1.3.0] - 2026-12-22
 
 The launcher, the performance panel and the in-game menu redrawn, less work for the processor in dense scenes, DLSS 5
