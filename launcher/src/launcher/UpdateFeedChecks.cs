@@ -815,6 +815,8 @@ internal sealed partial class Shell {
         now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateFolderUnwritable","C:\\Coroq","denied") });
         need(now.Phase == FeedPhase.Unwritable && now.Line.Contains(Unbroken("C:\\Coroq")) && shell.UpdateWaiting == newer &&
             !now.Line.Contains("denied") && buttons().SequenceEqual(new[]{ shell.T("openSite"),shell.T("updateCheckNow") }),"a folder it cannot write to: the version, the folder and where to get Coroq again, first (" + now.Line + ")");
+        now = after(new FeedResult { Outcome = UpdateFeed.Unwritable, Version = newer, Error = new Problem("updateDriveRoot","C:\\") });
+        need(now.Phase == FeedPhase.Unwritable && now.Line == shell.T("updateDriveRoot","C:\\"),"at the root of a drive: the version, and what to do (" + now.Line + ")");
         foreach (string cause in UpdateFeed.Causes) {
             now = after(new FeedResult { Outcome = UpdateFeed.Unreachable, Cause = cause });
             need(now.Phase == FeedPhase.Unreachable && now.Line.StartsWith(shell.T("updateWhy." + cause),StringComparison.Ordinal) && now.Line.Contains(Product.Version) &&

@@ -7,17 +7,22 @@ namespace Coroq {
 internal sealed partial class UpdateStore {
     internal readonly string Install, Root;
     readonly string common;
+    readonly bool drive;
     internal static UpdateStore Current { get { return new UpdateStore(Updater.Root,Product.Base); } }
 
     internal static bool Enabled { get { return Product.Enabled("COROQ_UPDATE_ISOLATION"); } }
 
     internal UpdateStore(string root,string install) {
         common = Normalize(root);
-        Install = Normalize(install);
+        drive = DriveRoot(install);
+        Install = drive ? Path.GetFullPath(install) : Normalize(install);
         using (var bytes = new MemoryStream(Encoding.UTF8.GetBytes(Install.ToUpperInvariant())))
             Root = Path.Combine(common,Files.Hash(bytes).Substring(0,24));
     }
 
+    static bool DriveRoot(string path) {
+        return !String.IsNullOrWhiteSpace(path) && Path.IsPathRooted(path) && Path.GetPathRoot(path).Length == 3 && Path.GetFullPath(path).Length == 3;
+    }
     static string Normalize(string path) {
         if (String.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || Path.GetPathRoot(path).Length < 3)
             throw new ArgumentException("Expected an absolute installation directory");
@@ -40,6 +45,10 @@ internal sealed partial class UpdateStore {
     internal const string Marker = ".coroq-installation";
     internal static string Owner(UpdateRecord record) { return Path.Combine(record.staged,Marker); }
 
+    internal void Replaceable() {
+        if (drive) throw new Problem("updateDriveRoot",Install);
+        Files.Probe(Install,"updateFolderUnwritable");
+    }
     internal void Begin(string tag) {
         if (!Enabled) throw new Problem("updatesUnavailable");
         foreach (string folder in new[]{ Folder(tag), Path.Combine(Folder(tag),"staged") }) {

@@ -969,6 +969,7 @@
   "updateNotInstalledTitle": "未安装更新",
   "updateNotInstalled": "未安装 Coroq {0}（{1}）。版本 {2} 保持不变。",
   "updateNoRoom": "{0} 上的可用空间不足：更新需要 {1} MB，当前可用 {2} MB。未安装任何内容。请释放一些空间后重新下载。",
+  "updateDriveRoot": "Coroq 位于 {0} 的根目录。请将它的文件移到一个文件夹中，以便它能够更新。",
   "reasonStart": "引擎无法启动，文件或目录缺失或访问被拒绝。",
   "reasonCrash": "引擎因意外错误崩溃。",
   "reasonHang": "游戏失去响应，已关闭。",

@@ -969,6 +969,7 @@
   "updateNotInstalledTitle": "Update nicht installiert",
   "updateNotInstalled": "Coroq {0} wurde nicht installiert ({1}). Version {2} ist unverändert.",
   "updateNoRoom": "Nicht genug freier Speicher auf {0}: Das Update braucht {1} MB, frei sind {2} MB. Es wurde nichts installiert. Geben Sie Speicherplatz frei und laden Sie es dann erneut herunter.",
+  "updateDriveRoot": "Coroq liegt direkt auf {0}. Verschieben Sie die Dateien in einen Ordner, damit es sich aktualisieren kann.",
   "reasonStart": "die Engine konnte nicht starten: Eine Datei oder ein Ordner fehlt oder wird verweigert.",
   "reasonCrash": "die Engine ist bei einem unerwarteten Fehler abgestürzt.",
   "reasonHang": "das Spiel reagierte nicht mehr und wurde geschlossen.",

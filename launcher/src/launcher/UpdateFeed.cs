@@ -418,8 +418,8 @@ internal static class UpdateFeed {
         string aside = known != null && known.tag == tag && known.reason != "damaged" && (known.state == "rolledback" || known.state == "reported") ? Undone :
             KeptVersion.Left(o.Store,o.Current) == version ? Left : null;
         if (VersionSwitch.Underway(o.Store)) return Done(result,Skipped,version,"a switch to a kept version is under way");
-        try { Files.Probe(o.Store.Install,"updateFolderUnwritable"); }
-        catch (Problem e) { return Done(result,Unwritable,version,"Coroq " + version + " is out, but the installation folder is not writable (" + String.Join(", ",e.Args) + ")",e); }
+        try { o.Store.Replaceable(); }
+        catch (Problem e) { return Done(result,Unwritable,version,"Coroq " + version + " is out, but the installation folder cannot be updated (" + String.Join(", ",e.Args) + ")",e); }
 
         string sha;
         try { sha = Sums.Find(UpdateHttp.Get(o.Source.Download(tag,SumsName),SumsLimit,null,null,o.Source.SameOrigin,o.Source.Redirect).Body,name); }

@@ -969,6 +969,7 @@
   "updateNotInstalledTitle": "Actualización no instalada",
   "updateNotInstalled": "Coroq {0} no se instaló ({1}). La versión {2} no ha cambiado.",
   "updateNoRoom": "No hay suficiente espacio libre en {0}: la actualización necesita {1} MB y quedan {2} MB. No se instaló nada. Libera espacio y vuelve a descargarla.",
+  "updateDriveRoot": "Coroq está en la raíz de {0}. Mueve sus archivos a una carpeta para que pueda actualizarse.",
   "reasonStart": "el motor no pudo iniciarse: falta un archivo o una carpeta, o se ha denegado.",
   "reasonCrash": "el motor falló por un error inesperado.",
   "reasonHang": "el juego dejó de responder y se cerró.",

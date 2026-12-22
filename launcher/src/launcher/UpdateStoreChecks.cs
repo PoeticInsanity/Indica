@@ -224,6 +224,19 @@ internal static class UpdateStoreChecks {
         Console.WriteLine("updateMinimized: owner and expiry OK");
     }
 
+    static void AtRoot(string root) {
+        string drive = Path.GetPathRoot(root), refused = null;
+        var store = new UpdateStore(Path.Combine(root,"at-root"),drive);
+        Check(store.Install == drive && store.Load() == null && store.Pending() == null && !Updater.AtWork(store,Product.Version)
+            && !Updater.RecoverIfInterrupted(store,Product.Version,true) && !VersionSwitch.Recover(store,Product.Version),"a copy at the root of a drive does not start");
+        try { store.Replaceable(); } catch (Problem e) { refused = e.Message; }
+        Check(refused == "updateDriveRoot" && !Directory.Exists(store.Root),"an update prepared for the root of a drive (" + refused + ")");
+        foreach (string code in Locale.Codes) {
+            string text = new Locale(code).Error(new Problem("updateDriveRoot",drive));
+            Check(text.Contains(drive) && !text.Contains("{"),code + ": what a copy at the root of a drive says: " + text);
+        }
+    }
+
     internal static void Run(string root) {
         foreach (bool all in new[]{false,true}) {
             string work = Path.Combine(root,all ? "from-machine" : "from-user");
@@ -243,7 +256,8 @@ internal static class UpdateStoreChecks {
             try { store.Begin(Tag); } catch (Problem e) { blocked = e.Message == "updatesUnavailable"; }
             Check(blocked,"disabled preparation accepted");
         } finally { Environment.SetEnvironmentVariable(option,previous); }
-        Console.WriteLine("updateCopies: both scopes and legacy helper OK");
+        AtRoot(root);
+        Console.WriteLine("updateCopies: both scopes and legacy helper OK, a copy at the root of a drive starts and says why it does not update");
     }
 }
 }

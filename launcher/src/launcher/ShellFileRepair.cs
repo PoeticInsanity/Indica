@@ -24,7 +24,7 @@ internal sealed partial class Shell {
     TextBlock repairLine;
 
     internal RepairState Repairs { get { return repairs; } }
-    static string RepairInstall { get { return (RepairInstallProbe ?? Product.Base).TrimEnd('\\'); } }
+    static string RepairInstall { get { string at = RepairInstallProbe ?? Product.Base; return at.Length > 3 ? at.TrimEnd('\\') : at; } }
 
     internal void CheckFiles() { StartRepair(false); }
     internal void RepairFiles() { StartRepair(true); }
