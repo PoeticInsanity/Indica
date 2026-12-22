@@ -70,10 +70,12 @@ fn code_digests() {
             }
         );
     }
-    text += &format!(
-        "pub(crate) const TRANSLATION_PATH: [u8; 32] = {:?};\n",
-        translation_path(&root)
-    );
+    for (name, label, paths) in [
+        ("TRANSLATION_PATH", "coroq translation path\0", &TRANSLATION_PATH[..]),
+        ("PIPELINE_PATH", "coroq pipeline path\0", &PIPELINE_PATH[..]),
+    ] {
+        text += &format!("pub(crate) const {name}: [u8; 32] = {:?};\n", sources_of(&root, label, paths));
+    }
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("cargo sets OUT_DIR")).join("code_digest.rs");
     std::fs::write(&out, text).unwrap_or_else(|e| panic!("{}: {e}", out.display()));
 }
@@ -87,7 +89,22 @@ const TRANSLATION_PATH: [&str; 6] = [
     "src/pipeline/shader_cache",
 ];
 
-fn translation_path(root: &Path) -> [u8; 32] {
+const PIPELINE_PATH: [&str; 10] = [
+    "src/pipeline.rs",
+    "src/pipeline/cull_first.rs",
+    "src/pipeline/direct_guard.rs",
+    "src/pipeline/effect_forms.rs",
+    "src/pipeline/host",
+    "src/pipeline/rr_strip.rs",
+    "src/pipeline/screen_effects.rs",
+    "src/pipeline/screen_effects",
+    "src/pipeline/shader_replace.rs",
+    "src/pipeline/shader_replace",
+];
+
+const DIGESTED_APART: [&str; 1] = ["src/pipeline/host/amd_roots.rs"];
+
+fn sources_of(root: &Path, label: &str, paths: &[&str]) -> [u8; 32] {
     fn walk(path: &Path, files: &mut Vec<PathBuf>) {
         if path.is_dir() {
             let entries = std::fs::read_dir(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -99,7 +116,7 @@ fn translation_path(root: &Path) -> [u8; 32] {
         }
     }
     let mut files = Vec::new();
-    for rel in TRANSLATION_PATH {
+    for rel in paths {
         let path = root.join(rel);
         println!("cargo:rerun-if-changed={}", path.display());
         walk(&path, &mut files);
@@ -110,10 +127,11 @@ fn translation_path(root: &Path) -> [u8; 32] {
             let rel = path.strip_prefix(root).expect("under the crate").to_string_lossy().replace('\\', "/");
             (rel, path)
         })
+        .filter(|(rel, _)| !DIGESTED_APART.contains(&rel.as_str()))
         .collect();
     named.sort();
     let mut hash = blake3::Hasher::new();
-    hash.update(b"coroq translation path\0");
+    hash.update(label.as_bytes());
     for (rel, path) in named {
         let raw = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let content: Vec<u8> = raw
