@@ -266,6 +266,7 @@ pub(crate) fn main() -> ExitCode {
         overlay_shot::use_warp();
     }
     settings::select_console(None);
+    settings::configure_display();
     settings::load(profile.join("settings.toml"));
     if let Some(card) = asked.card.as_deref().filter(|&card| !settings::show_card(card)) {
         eprintln!("Error: no card family `{card}`");
