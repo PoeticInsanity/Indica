@@ -138,10 +138,10 @@ pub enum Kills {
 
 pub fn listed_kills(hash: u64, profile: AmdProfile, asked: Option<&str>, helper_at_entry: bool) -> Option<Kills> {
     let discards = RDNA_DISCARD_PROGRAMS.contains(&hash);
-    let listed = !profile.rdna2() && (discards || hash == NATIVE_GLASS);
+    let listed = discards || hash == NATIVE_GLASS;
     match asked.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("rdna-exclusions") => discards.then_some(Kills::Leave),
-        Some("quad-exclusions") => listed.then_some(Kills::Quads),
+        Some("quad-exclusions") if !profile.rdna2() => listed.then_some(Kills::Quads),
         _ if discards && profile.rdna3() && helper_at_entry => None,
         _ => listed.then_some(Kills::Leave),
     }

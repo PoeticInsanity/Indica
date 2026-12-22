@@ -832,7 +832,7 @@ fn create(choose: impl FnOnce() -> Option<IDXGIAdapter1>) -> windows::core::Resu
         tracing::info!(
             helper_at_entry = translator.helper_at_entry(),
             "host device: pixels that go on past their kills ask whether they are helpers once, at the entry, not in \
-             each texture loop (COROQ_HELPER_AT_ENTRY: auto on RDNA 3 cards, off on others; 0 off, 1 on)"
+             each texture loop (COROQ_HELPER_AT_ENTRY: auto on RDNA 2 and RDNA 3 cards, off on others; 0 off, 1 on)"
         );
         tracing::info!(
             lane_bits_stay = translator.lane_bits_stay(),

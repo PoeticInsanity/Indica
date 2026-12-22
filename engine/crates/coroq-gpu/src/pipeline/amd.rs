@@ -198,6 +198,27 @@ fn fading_objects_are_masked_on_rdna3_unless_a_switch_says_otherwise() {
 }
 
 #[test]
+fn rx_6000_pixels_leave_at_their_kills_unless_a_switch_says_otherwise() {
+    const LEAVES: u8 = 2;
+    let key = |id, value: Option<&str>| {
+        select(vendor_profile::AMD, id, |name| {
+            value.filter(|_| name == Lever::AmdKillExit.switch()).map(str::to_owned)
+        })
+        .0
+        .key()
+    };
+    for (id, rdna2) in
+        [(0x73bf, true), (0x73df, true), (0x7422, true), (0x73f0, false), (0x744c, false), (0x7550, false)]
+    {
+        let goes_on = key(id, Some("0"));
+        assert_ne!(goes_on, 0, "{id:#06x}");
+        assert_eq!(goes_on & LEAVES, 0, "{id:#06x}");
+        let left = if rdna2 { goes_on | LEAVES } else { goes_on };
+        assert_eq!([key(id, None), key(id, Some("1"))], [left; 2], "{id:#06x}");
+    }
+}
+
+#[test]
 fn six_pixel_programs_never_read_their_quads_at_a_kill_unless_asked() {
     use coroq_shader::emit::{Kills, listed_kills};
     const GLASS: u64 = 0xc5d4_ff74_b695_d1f2;
@@ -212,8 +233,8 @@ fn six_pixel_programs_never_read_their_quads_at_a_kill_unless_asked() {
         assert_eq!(forms(id, None, false), [leave, leave, None], "{id:#06x}");
     }
     assert_eq!(forms(0x7550, None, false), [leave, leave, None]);
-    assert_eq!(forms(0x73df, None, false), [None; 3], "every program leaves at its kills there already");
-    for (id, former) in [(0x744c, quads), (0x7550, quads), (0x73df, None)] {
+    assert_eq!(forms(0x73df, None, true), [leave, leave, None], "RX 6000 with its other programs going on");
+    for (id, former) in [(0x744c, quads), (0x7550, quads), (0x73df, leave)] {
         assert_eq!(forms(id, Some(" Quad-Exclusions "), true), [former, former, None], "{id:#06x}: as before");
         assert_eq!(forms(id, Some("rdna-exclusions"), true), [None, leave, None], "{id:#06x}");
     }

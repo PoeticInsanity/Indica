@@ -1091,7 +1091,7 @@ pub fn helper_at_entry() -> bool {
     }
     static ASKED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     let asked = ASKED.get_or_init(|| std::env::var("COROQ_HELPER_AT_ENTRY").ok());
-    helper_at_entry_of(asked.as_deref(), host_vendor(), amd_profile().rdna3())
+    helper_at_entry_of(asked.as_deref(), host_vendor(), amd_profile().rdna3() || amd_profile().rdna2())
 }
 
 #[cfg(test)]
