@@ -1252,7 +1252,7 @@ internal static class Checks {
         r.SetTitleChoice("scaling_mode","1/1");
         Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),2560,1440));
         r.SetTitleChoice("scaling_mode","5/6");
-        Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),2133,1200));
+        Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r),OutputShapes.Precedence() ? 2144 : 2133,1200));
         r.SetTitleChoice("scaling_mode",null);
         Check(eq(OutputShapes.Scaled(new[]{2560,1440},"5/6"),2133,1200) && eq(OutputShapes.Scaled(new[]{3840,2160},null),2560,1440)
             && OutputShapes.Percent(new[]{2133,1200},new[]{2560,1440}) == 83 && OutputShapes.ModePart("dlaa",null) == 1f && OutputShapes.ModePart("custom",83) == 0.83f);
@@ -1271,15 +1271,18 @@ internal static class Checks {
             r.Upscaler = "off"; r.DlssMode = "quality"; r.FrameGeneration = "2x";
             Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2288,960));
             r.FrameGeneration = "off";
-            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
-            Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-s"),1712,960) && eq(OutputShapes.RenderOf(new[]{1920,1080},r,"series-s"),1280,720));
-            string fallback = Environment.GetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable);
+            Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2304,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
+            Check(eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-x"),1712,960) && eq(OutputShapes.RenderOf(new[]{2560,1440},r,"series-s"),1712,960));
+            Check(eq(OutputShapes.RenderOf(new[]{3840,2160},r,"series-x"),2560,1440) && eq(OutputShapes.RenderOf(new[]{1920,1080},r,"series-s"),1280,720));
+            string fallback = Environment.GetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable), ownGrid = Environment.GetEnvironmentVariable(OutputShapes.OwnGridVariable);
             try {
                 Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"nis");
                 Check(!OutputShapes.StandsIn("series-s") && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2293,960));
                 Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,"FSR");
                 Check(OutputShapes.StandsIn("series-s") && !OutputShapes.StandsIn("series-x") && !OutputShapes.StandsIn(null));
-            } finally { Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,fallback); }
+                Environment.SetEnvironmentVariable(OutputShapes.OwnGridVariable,"0");
+                Check(eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-x"),2293,960) && eq(OutputShapes.RenderOf(new[]{3440,1440},r,"series-s"),2288,960));
+            } finally { Environment.SetEnvironmentVariable(OutputShapes.SeriesSFallbackVariable,fallback); Environment.SetEnvironmentVariable(OutputShapes.OwnGridVariable,ownGrid); }
             string precedence = Environment.GetEnvironmentVariable(OutputShapes.PrecedenceVariable);
             try {
                 Environment.SetEnvironmentVariable(OutputShapes.PrecedenceVariable,"0");

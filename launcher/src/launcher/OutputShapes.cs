@@ -127,8 +127,9 @@ internal static partial class OutputShapes {
     internal static int[] RenderOf(int[] output,GraphicsSettings g,string console = null) {
         if (g.Upscaler == null || g.Upscaler == "off") {
             string scale = g.TitleChoice("scaling_mode",TitleScales) ?? TitleScaleFor(console);
-            if (!Precedence() || !(InPlaceForFrameGeneration(g) || StandsIn(console))) return Scaled(output,scale);
-            return GraphicsSettings.RenderSizeShown(output[0],output[1],Part(scale),GraphicsSettings.GridOf(g));
+            if (!Precedence()) return Scaled(output,scale);
+            if (InPlaceForFrameGeneration(g) || StandsIn(console)) return GraphicsSettings.RenderSizeShown(output[0],output[1],Part(scale),GraphicsSettings.GridOf(g));
+            return console == "series-s" ? Scaled(output,scale) : OnOwnGrid(Scaled(output,scale),output,GraphicsSettings.GridOf(g));
         }
         if (!Precedence()) return GraphicsSettings.RenderSizeAt(output[0],output[1],ModePart(g.DlssMode,g.RenderScale));
         return GraphicsSettings.RenderSizeShown(output[0],output[1],ModePart(g.DlssMode,g.RenderScale),GraphicsSettings.GridOf(g));
@@ -153,6 +154,11 @@ internal static partial class OutputShapes {
         return console == "series-s" && (v.Length == 0 || !new[]{"nis","taau","console"}.Contains(v.ToLowerInvariant()));
     }
     internal static readonly string[] StandIns = {"fsr","dlss","xess"};
+    internal const string OwnGridVariable = "COROQ_OWN_RENDER_GRID";
+    static int[] OnOwnGrid(int[] render,int[] output,int grid) {
+        if (grid <= 1 || (Environment.GetEnvironmentVariable(OwnGridVariable) ?? "").Trim() == "0") return render;
+        return render.Select((side,i) => Math.Max(side,Math.Min(output[i],(side + grid - 1) / grid * grid))).ToArray();
+    }
     static bool InPlaceForFrameGeneration(GraphicsSettings g) {
         return g.FrameGeneration != null && g.FrameGeneration != "off" && g.FrameGenerator != "xess";
     }

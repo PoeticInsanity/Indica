@@ -66,6 +66,8 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   console draws at, or from the game's render scale when one is chosen; DLSS or XeSS does it if FSR's files are missing.
   When the chosen upscaler is not there for the card, FSR takes its place in the chosen mode. F10 and the launcher say so.
   Series X does not change (`COROQ_S_FALLBACK=nis`: the stretched picture, as before).
+- **Launcher:** With upscaling off, the size the game draws at is the real one: 1712 × 960 for a 2560 × 1440 picture, and
+  2304 × 960 on Series X for 3440 × 1440, no longer 1706 × 960 and 2293 × 960.
 
 ## [1.3.1] - 2026-12-22
 
