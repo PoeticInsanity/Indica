@@ -1429,7 +1429,7 @@
   "menu.sw.player_light": "Player light",
   "menu.sw.player_light.help": "Keeps the DualSense’s player 1 light on.",
   "menu.sw.ps5_feel": "PS5 haptics (experimental)",
-  "menu.sw.ps5_feel.help": "The game’s PS5 vibration on the DualSense’s actuators, over USB or Bluetooth. Auto: for a pad connected before the game starts.",
+  "menu.sw.ps5_feel.help": "The game’s PS5 vibration on the DualSense’s actuators, over USB or Bluetooth. Off until you choose it. Auto: for a pad connected before the game starts.",
   "menu.sw.ccd_placement": "CCD placement",
   "menu.sw.ccd_placement.help": "On Ryzen with two CCDs: the game on one (the V-Cache one on X3D), background work on the other. Split: Coroq’s frame threads go there too.",
   "menu.sw.ccd_placement.ccd": "Together",

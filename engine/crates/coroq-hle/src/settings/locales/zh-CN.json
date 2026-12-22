@@ -1429,7 +1429,7 @@
   "menu.sw.player_light": "玩家指示灯",
   "menu.sw.player_light.help": "保持 DualSense 的 1 号玩家指示灯常亮。",
   "menu.sw.ps5_feel": "PS5 触觉反馈（实验性）",
-  "menu.sw.ps5_feel.help": "由 DualSense 的触觉马达播放游戏的 PS5 振动，支持 USB 和蓝牙。自动：仅限启动游戏前已连接的手柄。",
+  "menu.sw.ps5_feel.help": "由 DualSense 的触觉马达播放游戏的 PS5 振动，支持 USB 和蓝牙。默认关闭。自动：仅限启动游戏前已连接的手柄。",
   "menu.sw.ccd_placement": "CCD 分配",
   "menu.sw.ccd_placement.help": "双 CCD 的锐龙：游戏在一个 CCD 上（X3D 为带 V-Cache 的那个），后台任务在另一个上。分开：Coroq 的帧线程也移到另一个。",
   "menu.sw.ccd_placement.ccd": "同一 CCD",
