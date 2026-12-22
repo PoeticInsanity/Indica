@@ -392,6 +392,29 @@ pub fn report(pad: Sony, bluetooth: bool, sequence: u8, length: usize, out: &Out
     r
 }
 
+const BLOCK_FRAMES: usize = 32;
+pub const SAMPLE_BLOCKS: usize = 2;
+pub const SAMPLE_FRAMES: usize = BLOCK_FRAMES * SAMPLE_BLOCKS;
+pub const SAMPLES_REPORT: usize = 142;
+const SAMPLES_AT: usize = 10;
+const SAMPLES_CRC_AT: usize = SAMPLES_REPORT - 4;
+const PAD_BUFFER: u8 = 48;
+
+const _: () = assert!(SAMPLES_AT + 2 * SAMPLE_FRAMES == SAMPLES_CRC_AT);
+
+pub fn samples(sequence: u8, block: u8, length: usize, frames: &[[i8; 2]; SAMPLE_FRAMES]) -> Vec<u8> {
+    let mut r = vec![0u8; length.max(SAMPLES_REPORT)];
+    r[0] = 0x32;
+    r[1] = (sequence & 0x0F) << 4;
+    r[2..SAMPLES_AT].copy_from_slice(&[0x91, 4, 0x66, PAD_BUFFER, PAD_BUFFER, block, 0xD2, 2 * BLOCK_FRAMES as u8]);
+    for (at, frame) in r[SAMPLES_AT..SAMPLES_CRC_AT].chunks_exact_mut(2).zip(frames) {
+        at.copy_from_slice(&frame.map(i8::cast_unsigned));
+    }
+    let crc = crc32(&[&[0xA2], &r[..SAMPLES_CRC_AT]]);
+    r[SAMPLES_CRC_AT..SAMPLES_REPORT].copy_from_slice(&crc.to_le_bytes());
+    r
+}
+
 pub fn crc32(parts: &[&[u8]]) -> u32 {
     let mut crc = !0u32;
     for &byte in parts.iter().flat_map(|part| part.iter()) {
@@ -487,4 +510,79 @@ pub fn wanted(asked: &Asked, title: bool, levels: (f32, f32), choice: Choice) ->
     };
     let light = (choice.light && asked.light_driven).then(|| asked.light.unwrap_or(PAD_BLUE));
     (left, right, light)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LONGEST: usize = 547;
+
+    fn sealed(report: &[u8], at: usize) -> bool {
+        report[at..at + 4] == crc32(&[&[0xA2], &report[..at]]).to_le_bytes()
+    }
+
+    #[test]
+    fn the_crc_is_the_one_the_pad_checks() {
+        assert_eq!(crc32(&[b"123456789"]), 0xCBF4_3926);
+        assert_eq!(crc32(&[&[0xA2], b"1234", b"56789"]), crc32(&[b"\xA2123456789"]));
+        assert_eq!(crc32(&[&[0xA2]]), 0xEADA_2D49);
+    }
+
+    #[test]
+    fn a_samples_report_carries_two_blocks_its_counters_and_its_crc() {
+        let frames: [[i8; 2]; SAMPLE_FRAMES] = std::array::from_fn(|i| [i as i8, -(i as i8) - 1]);
+        let r = samples(0x1F, 200, LONGEST, &frames);
+        assert_eq!(r.len(), LONGEST);
+        assert_eq!(r[..SAMPLES_AT], [0x32, 0xF0, 0x91, 4, 0x66, 48, 48, 200, 0xD2, 64]);
+        assert_eq!(r[10..14], [0, 0xFF, 1, 0xFE]);
+        assert_eq!(r[136..138], [63, 0xC0]);
+        assert_eq!(r[138..142], crc32(&[&[0xA2], &r[..138]]).to_le_bytes());
+        assert!(r[SAMPLES_REPORT..].iter().all(|&byte| byte == 0), "the rest is the collection's padding");
+        assert_eq!(samples(0x1F, 200, 0, &frames), r[..SAMPLES_REPORT]);
+        assert_ne!(samples(0, 200, 0, &frames)[138..], r[138..142], "the sequence is under the CRC");
+    }
+
+    #[test]
+    fn the_extremes_of_a_sample_keep_their_sign() {
+        let r = samples(0, 0, 0, &[[i8::MIN, i8::MAX]; SAMPLE_FRAMES]);
+        assert!(r[SAMPLES_AT..SAMPLES_CRC_AT].chunks_exact(2).all(|frame| frame == [0x80, 0x7F]));
+        assert!(sealed(&r, SAMPLES_CRC_AT));
+    }
+
+    #[test]
+    fn samples_own_the_actuators_and_leave_the_lights_and_triggers_over_both_links() {
+        let trigger = trigger_bytes(Pull::Resist { from: 2, force: 6 }, 100);
+        let out = Out {
+            low: 0xAA,
+            high: 0x55,
+            left: Some(trigger),
+            right: Some(FREE),
+            light: Some([1, 2, 3]),
+            light_setup: false,
+            player: Some(0x04),
+            haptics: Haptics::Audio,
+        };
+        for (bluetooth, at) in [(false, 1), (true, 3)] {
+            let r = report(Sony::DualSense, bluetooth, 9, if bluetooth { LONGEST } else { 48 }, &out);
+            assert_eq!(r[at] & 0x03, 0, "no emulated vibration while the samples play");
+            assert_eq!(r[at + 38] & 0x04, 0, "nor the improved one");
+            assert_eq!(r[at + 2..at + 4], [0, 0]);
+            assert_eq!(r[at] & 0x0C, 0x0C, "both triggers");
+            assert_eq!(r[at + 10..at + 21], FREE);
+            assert_eq!(r[at + 21..at + 32], trigger);
+            assert_eq!(r[at + 1] & 0x14, 0x14, "the light bar and the player light");
+            assert_eq!(r[at + 43], 0x04);
+            assert_eq!(r[at + 44..at + 47], [1, 2, 3]);
+            if bluetooth {
+                assert_eq!(r[..3], [0x31, 0x90, 0x10]);
+                assert!(sealed(&r, CRC_AT));
+            }
+            for (emulation, flags, improved) in [(Haptics::Classic, 0x03, 0), (Haptics::Improved, 0x02, 0x04)] {
+                let r = report(Sony::DualSense, bluetooth, 9, 0, &Out { haptics: emulation, ..out });
+                assert_eq!((r[at] & 0x03, r[at + 38] & 0x04), (flags, improved));
+                assert_eq!(r[at + 2..at + 4], [0x55, 0xAA], "the light motor, then the heavy one");
+            }
+        }
+    }
 }

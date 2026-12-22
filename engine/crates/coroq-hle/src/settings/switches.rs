@@ -55,7 +55,7 @@ const fn kept_on(key: &'static str, env: &'static str, card: Card, place: Place)
     Switch { key, env, words: &KEPT_ON, values: &[None, Some("0")], card, place }
 }
 
-pub(super) const SWITCHES: [Switch; 73] = [
+pub(super) const SWITCHES: [Switch; 74] = [
     Switch {
         key: "dlss_nr",
         env: "COROQ_DLSS_NR",
@@ -342,6 +342,14 @@ pub(super) const SWITCHES: [Switch; 73] = [
     },
     kept_on("rumble_glow", "COROQ_LED_ACCENT", Card::Any, Place::Pad),
     kept_on("player_light", "COROQ_DS_PLAYER_LED", Card::Any, Place::Pad),
+    Switch {
+        key: "ps5_feel",
+        env: "COROQ_DS_PS5_FEEL",
+        words: &AUTO_ON_OFF,
+        values: &[None, Some("1"), Some("0")],
+        card: Card::Any,
+        place: Place::Pad,
+    },
     Switch {
         key: "ccd_placement",
         env: "COROQ_CORES_CCD",

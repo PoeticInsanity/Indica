@@ -270,7 +270,7 @@ impl Player {
         }
         let feeder = Box::new(Feeder {
             put: api.put,
-            wave: Mutex::new(Wave::default()),
+            wave: Mutex::new(Wave::at(RATE)),
         });
         let spec = Spec {
             format: F32,

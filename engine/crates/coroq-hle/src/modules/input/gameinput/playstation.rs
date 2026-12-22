@@ -36,6 +36,14 @@ impl Sony {
     }
 }
 
+const QUIET_MS: u32 = 500;
+const STALL_MS: u32 = 150;
+
+fn patience(samples: bool, silent: u32) -> u32 {
+    let left = QUIET_MS.saturating_sub(silent);
+    if samples { left.min(STALL_MS) } else { left }
+}
+
 const RESEND_FIRST: Duration = Duration::from_millis(250);
 const RESEND_MOST: Duration = Duration::from_secs(4);
 
@@ -239,18 +247,18 @@ mod host {
     };
     use windows_sys::Win32::System::Threading::CreateEventW;
 
-    use super::super::dualsense::{FREE, Haptics, Hold, Sent, report as out_report};
-    use super::super::haptics;
+    use super::super::dualsense::{FREE, Haptics, Hold, Out, Sent, report as out_report};
+    use super::super::haptics::{self, Carrier};
     use super::super::pad_effects;
     use super::discovery::Reports;
     use super::super::touchpad::{self, TouchpadMode, TouchpadTracker};
-    use super::{Report, Retry, Sony, apply_split_click, dongle_empty, raw_clicks, read as parse};
+    use super::{QUIET_MS, Report, Retry, Sony, apply_split_click, dongle_empty, patience, raw_clicks, read as parse};
+    use stream::Stream;
 
     mod scan;
+    mod stream;
 
     pub(super) const SCAN: Duration = Duration::from_secs(2);
-
-    const QUIET_MS: u32 = 500;
 
     const WRITE_MS: u32 = 100;
 
@@ -406,6 +414,9 @@ mod host {
                 CreateEventW(std::ptr::null(), 1, 0, std::ptr::null()),
             )
         };
+        let mut stream = haptics::radio::carries(kind, bluetooth, reports.output, haptics::switch(), haptics::feel())
+            .then(|| Stream::start(&device, reports.output))
+            .flatten();
         let mut sent = Sent::default();
         let (mut wanted, mut levels, mut seated) = ((0u16, 0u16), (0.0f32, 0.0f32), false);
         let mut retry = Retry::default();
@@ -430,7 +441,11 @@ mod host {
                 motors: wanted,
                 releasing,
             };
-            let plan = haptics::plan_for(id, asked, pad_effects::vibration());
+            let carrier = match &stream {
+                Some(stream) => Carrier::Radio { radio: &stream.radio, seated },
+                None => Carrier::Endpoint { pad: id },
+            };
+            let plan = haptics::plan_for(carrier, asked, pad_effects::vibration());
             let hold = Hold {
                 motors: plan.motors,
                 left,
@@ -447,15 +462,24 @@ mod host {
             {
                 pad.released = true;
             }
+            let put = |out: &Out, sequence: u8| {
+                let send = |sequence| {
+                    let report = out_report(kind, bluetooth, sequence, reports.output, out);
+                    pad_effects::said_sent(kind, bluetooth, out, &report);
+                    write(handle, wrote, &report)
+                };
+                match &stream {
+                    Some(stream) => stream.radio.state(out.haptics, send),
+                    None => Some(send(sequence)),
+                }
+            };
             if reports.output > 0
                 && !wrote.is_null()
                 && !retry.waits(Instant::now())
                 && let Some((out, after)) = sent.next(&hold)
+                && let Some(went) = put(&out, sent.sequence)
             {
-                let report = out_report(kind, bluetooth, sent.sequence, reports.output, &out);
-                pad_effects::said_sent(kind, bluetooth, &out, &report);
                 reports_sent += 1;
-                let went = write(handle, wrote, &report);
                 if went {
                     if out.light.is_some() {
                         light_at = Some(Instant::now());
@@ -510,9 +534,10 @@ mod host {
             if started == 0 && unsafe { GetLastError() } != ERROR_IO_PENDING {
                 break 'pad "read failed";
             }
+            let mut silent = 0;
             loop {
-                let done =
-                    unsafe { GetOverlappedResultEx(handle, &overlapped, &mut got, QUIET_MS, 0) };
+                let wait = patience(stream.as_ref().is_some_and(|stream| stream.radio.open()), silent);
+                let done = unsafe { GetOverlappedResultEx(handle, &overlapped, &mut got, wait, 0) };
                 if done != 0 {
                     if got == 0 {
                         break 'pad "read nothing";
@@ -522,6 +547,14 @@ mod host {
                 if unsafe { GetLastError() } != WAIT_TIMEOUT {
                     break 'pad "read failed";
                 }
+                if let Some(stream) = &stream {
+                    stream.stalled();
+                }
+                silent += wait;
+                if silent < QUIET_MS {
+                    continue;
+                }
+                silent = 0;
                 set(None);
                 if !reports.keep_reading(&device, kind) {
                     unsafe {
@@ -530,6 +563,9 @@ mod host {
                     }
                     break 'pad "not answering";
                 }
+            }
+            if let Some(stream) = &mut stream {
+                stream.received(Instant::now());
             }
             let report = &reports.input[..got as usize];
             if let Some(&id) = report.first()
@@ -608,6 +644,39 @@ mod host {
                     CloseHandle(event);
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn waits(samples: bool) -> Vec<u32> {
+        let mut silent = 0;
+        let mut waits = Vec::new();
+        while silent < QUIET_MS {
+            let wait = patience(samples, silent);
+            waits.push(wait);
+            silent += wait;
+        }
+        waits
+    }
+
+    #[test]
+    fn a_silent_pad_is_asked_after_the_same_time_whatever_it_plays() {
+        assert_eq!(waits(false), [QUIET_MS]);
+        assert_eq!(waits(true), [150, 150, 150, 50]);
+        assert_eq!(patience(true, QUIET_MS), 0);
+    }
+
+    #[test]
+    fn only_sony_pads_come_to_this_reader() {
+        assert_eq!(Sony::of(0x054C, 0x0CE6), Some(Sony::DualSense));
+        assert_eq!(Sony::of(0x054C, 0x0DF2), Some(Sony::DualSense));
+        assert_eq!(Sony::of(0x054C, 0x09CC), Some(Sony::DualShock4));
+        for product in [0x02FD, 0x0B05, 0x0B12, 0x0B13, 0x0B20, 0x0CE6] {
+            assert_eq!(Sony::of(0x045E, product), None);
         }
     }
 }

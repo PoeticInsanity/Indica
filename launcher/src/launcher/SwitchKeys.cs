@@ -20,7 +20,7 @@ internal sealed class SwitchKey {
 internal static class SwitchKeys {
     internal const string CardAmd = "amd", CardNvidia = "nvidia", CardRtx50 = "rtx50";
     internal const string Upscaling = "upscaling", Generation = "generation", Performance = "performance", Memory = "memory", Troubleshooting = "troubleshooting";
-    internal const string Fsr = "fsr", Lighting = "lighting";
+    internal const string Fsr = "fsr", Lighting = "lighting", DualSense = "dualsense";
     internal const string Display = "display", Game = "game", Engine = "engine", World = "world";
     static readonly string[] OffOn = {"off","on"}, OnOff = {"on","off"}, AutoOnOff = {"auto","on","off"}, AutoOff = {"auto","off"};
     static readonly string[] NrStrengths = {"default","0","10","25","50","75","100","150","200"};
@@ -91,6 +91,7 @@ internal static class SwitchKeys {
         Make("xbox_light","COROQ_XBOX_LED",OnOff,null,5,true,Lighting),
         Make("rumble_glow","COROQ_LED_ACCENT",OnOff,null,5,true,Lighting),
         Make("player_light","COROQ_DS_PLAYER_LED",OnOff,null,5,true,Lighting),
+        Make("ps5_feel","COROQ_DS_PS5_FEEL",AutoOnOff,null,5,true,DualSense),
         Make("ccd_placement","COROQ_CORES_CCD",new[]{"ccd","split","off"},null,3,true,Engine),
         Make("water_order","COROQ_WATER_DISTURBER_ORDER",OnOff,null,3,true,Troubleshooting),
         Make("fg_motion_blur","COROQ_FG_MOTION_BLUR",OnOff,null,3,true,Troubleshooting),

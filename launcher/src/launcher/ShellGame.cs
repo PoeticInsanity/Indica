@@ -1202,6 +1202,7 @@ internal sealed partial class Shell {
         NativeKeyRows(adv,fixedReason);
         PadRows(adv);
         DualSenseRows(adv);
+        SwitchRows(adv,g,edit,5,true,SwitchKeys.DualSense);
         Kicker(adv,M("menu.pad.lights"));
         SwitchRows(adv,g,edit,5,true,SwitchKeys.Lighting);
     }
