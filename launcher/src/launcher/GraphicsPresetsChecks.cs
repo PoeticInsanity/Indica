@@ -35,7 +35,11 @@ internal static class GraphicsPresetsChecks {
     static PresetState State(GraphicsSettings g,PresetPc pc) { return GraphicsPresets.State(g,Everything,pc); }
     static string Rows(PresetState s) { return s.Preset.Id + s.Preset.Name + ": " + String.Join(",",s.Rows); }
     static bool Is(GraphicsSettings g,PresetPc pc,string id) { var s = State(g,pc); return !s.Custom && s.Preset.Id == id; }
-    static GraphicsSettings Again(GraphicsSettings g,string dir) { g.Save(dir,"launcher"); return GraphicsSettings.Load(dir); }
+    static GraphicsSettings Again(GraphicsSettings g,string dir) {
+        File.Delete(GraphicsSettings.PathIn(dir));
+        g.Save(dir,"launcher");
+        return GraphicsSettings.Load(dir);
+    }
 
     internal static void Run(string root) {
         string dir = Path.Combine(root,"graphics-presets"); Directory.CreateDirectory(dir);
