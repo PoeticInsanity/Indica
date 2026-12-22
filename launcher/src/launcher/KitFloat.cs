@@ -182,11 +182,12 @@ internal sealed partial class Shell {
         Motion.Come(card,10,260,0,0.985);
         return sheet;
     }
-    void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null) {
+    void Ask(string title,string message,string confirm,Action yes,bool danger = false,Action no = null,string keep = null,string glyph = null,bool closing = false) {
         if (overlay == null) return;
         var sheet = OpenSheet(title,message);
-        if (keep == null) sheet.Closed = no;
-        var cancel = Btn(keep ?? T("cancel"),delegate { sheet.Close(); if (keep != null && no != null) no(); },"Ghost");
+        if (keep == null) closing = true;
+        if (closing) sheet.Closed = no;
+        var cancel = Btn(keep ?? T("cancel"),delegate { sheet.Close(); if (!closing && no != null) no(); },"Ghost");
         var ok = Btn(confirm,delegate { sheet.Closed = null; sheet.Close(); yes(); },danger ? "DangerFill" : "Primary",glyph);
         sheet.Foot(cancel,ok);
         if (danger) sheet.Enter = cancel;

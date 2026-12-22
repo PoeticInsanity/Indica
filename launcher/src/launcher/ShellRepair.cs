@@ -65,7 +65,7 @@ internal sealed partial class Shell {
             },false,delegate {
                 NvLog("Repair: the player left the engine in another profile");
                 RepairNext(r);
-            },T("nvLeave"));
+            },T("nvLeave"),null,true);
             return;
         }
         if (r.Found != null && r.Found.Count > 0 && !r.LeftoversAsked) {
@@ -78,7 +78,7 @@ internal sealed partial class Shell {
             },true,delegate {
                 r.Removed = Leftovers.Remove(r.Found,false,null,NvLog);
                 RepairNext(r);
-            },T("leftoversKeep"));
+            },T("leftoversKeep"),null,true);
             return;
         }
         RenderPage(false);

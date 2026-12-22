@@ -79,6 +79,11 @@ internal sealed partial class Shell {
             need(yes == 0 && no == 0,"two answers: the controller's B gives neither"); ground("two answers, controller");
             choice(); Below<Button>(shell.TopLayer.Face).First(b => NameOf(b) == "Stay").RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); Settle();
             need(yes == 0 && no == 1,"two answers: the second button gives its own"); ground("two answers, the second");
+            var repair = new RepairRun { Read = new NvRead { Engine = "elsewhere", Holder = "Another profile" }, Found = new List<Leftovers.Found> { new Leftovers.Found { Kind = "build", Place = home, Path = System.IO.Path.Combine(home,"no such installation") } } };
+            shell.RepairNext(repair); Settle(); PressKey(shell,Key.Escape);
+            need(repair.LeftoversAsked && shell.pageHeld == 1,"a repair: Escape on its first question goes on to the second");
+            PressKey(shell,Key.Escape);
+            need(repair.Removed != null && repair.Removed.Refused && shell.pageHeld == 0 && LogicalTexts(shell.toastHost).Contains(shell.T("done")),"a repair: Escape on the second one removes nothing and ends it with its summary");
 
             var sheet = shell.OpenSheet("Sheet","Message");
             var field = new TextBox(); var pick = shell.Btn("Pick",delegate {},"Button");
