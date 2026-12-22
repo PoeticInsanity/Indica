@@ -173,7 +173,25 @@ pub(crate) fn text(code: &str, said: &str, place: Option<&str>, exit: u8, colour
     out
 }
 
+static JSON: OnceLock<bool> = OnceLock::new();
+
+pub(crate) fn answer_in_json(asked: bool) {
+    let _ = JSON.set(asked);
+}
+
+pub(crate) fn line(code: &str, said: &str, place: Option<&str>) -> Value {
+    let said = match place.filter(|p| !p.is_empty()) {
+        Some(place) => sentence(&format!("{} ({place})", said.trim().trim_end_matches('.'))),
+        None => sentence(said),
+    };
+    serde_json::json!({ "event": "error", "message": said, "error_code": code })
+}
+
 pub(crate) fn say(code: &str, said: &str, place: Option<&str>, exit: u8) {
+    if *JSON.get().unwrap_or(&false) {
+        let _ = writeln!(std::io::stdout().lock(), "{}", line(code, said, place));
+        return;
+    }
     let terminal = std::io::stderr().is_terminal();
     let out = text(code, said, place, exit, colour(terminal), terminal);
     let _ = std::io::stderr().lock().write_all(out.as_bytes());

@@ -600,6 +600,7 @@ fn main() -> ExitCode {
     }
     let words: Vec<std::ffi::OsString> = std::env::args_os().collect();
     problem::choose(colour_said(&words));
+    problem::answer_in_json(json_said(&words));
     let changelog = std::env::var("COROQ_CLI_CHANGELOG").as_deref() != Ok("0");
     let terminal = std::io::IsTerminal::is_terminal(&std::io::stdout());
     let mut cli = command_line(changelog).color(if problem::colour(terminal) { clap::ColorChoice::Always } else { clap::ColorChoice::Never });
@@ -622,6 +623,10 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn json_said(words: &[std::ffi::OsString]) -> bool {
+    words.iter().skip(1).any(|w| w == "--json") || words.windows(2).any(|w| w[0] == "--format" && w[1] == "json")
 }
 
 fn colour_said(words: &[std::ffi::OsString]) -> Option<&str> {
@@ -675,5 +680,16 @@ mod tests {
         assert!(cli.clone().try_get_matches_from(["coroq-cli", "mcp", "--install", "cursor", "--clients"]).is_err());
         assert!(cli.clone().try_get_matches_from(["coroq-cli", "completion", "fish"]).is_err());
         assert!(cli.clone().try_get_matches_from(["coroq-cli", "completion", "zsh"]).is_ok());
+    }
+
+    #[test]
+    fn an_error_is_json_when_json_is_asked() {
+        let asked = |line: &[&str]| json_said(&line.iter().map(|w| std::ffi::OsString::from(*w)).collect::<Vec<_>>());
+        assert!(asked(&["coroq-cli", "nosuchcommand", "--json"]) && asked(&["coroq-cli", "config", "--format", "json"]));
+        assert!(!asked(&["coroq-cli", "config"]) && !asked(&["coroq-cli", "config", "--format", "text"]));
+        assert_eq!(
+            problem::line("usage.unknown-command", "unrecognized subcommand 'x'", Some("C:\\Coroq")),
+            serde_json::json!({ "event": "error", "message": "Unrecognized subcommand 'x' (C:\\Coroq)", "error_code": "usage.unknown-command" })
+        );
     }
 }
