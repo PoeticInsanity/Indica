@@ -117,7 +117,7 @@ internal static class DisplayColor {
         public Header Header; public uint Width, Height;
         public ulong PixelRate; public uint HNum, HDen, VNum, VDen, ActiveX, ActiveY, TotalX, TotalY, Standard, ScanLines;
     }
-    const uint OnlyActive = 2, GetSourceName = 1, GetPreferredMode = 4;
+    const uint OnlyActive = 2, GetSourceName = 1, GetPreferredMode = 3;
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags,out uint paths,out uint modes);
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags,ref uint paths,[Out] PathInfo[] pathArray,ref uint modes,[Out] ModeInfo[] modeArray,IntPtr topology);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName info);

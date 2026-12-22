@@ -117,6 +117,8 @@ internal static class PcReadinessChecks {
             && powerLine(new PcFacts { PowerMode = PowerMode.EnergySaver, OnBattery = true }) == "on battery, Windows' power mode energy saver","the report says the power mode");
         need(PowerMode.Probe == null && (PowerMode.Now() == null || PowerMode.Word(PowerMode.Now()) != null) && PowerMode.Word(null) == null && PowerMode.Word(9) == null,
             "Windows' own power mode is read, or not known");
+        var screens = DisplayColor.Links().Where(k => PcReadiness.Technology(k.Technology) != null).ToList();
+        need(screens.Count == 0 || screens.Any(k => k.PreferredHz > 0),"a screen on a cable tells the refresh rate it prefers");
         Console.WriteLine("pcReadiness: memory speed, TDR, drives, remappers, overlays, instructions, runtime, Game Mode, core isolation, power, power mode, display and live scheduling rows; BIOS steps by board maker");
     }
 }

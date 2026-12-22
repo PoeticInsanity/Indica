@@ -194,6 +194,10 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   nothing changes in play; the row in F10 still says "off" while that queue is not in use.
 - **Engine and performance:** With the game's own five recording threads (`COROQ_SUBRENDER_WORKERS=5`), Asynchronous
   compute set to "off" now turns that queue off, from the next start. It changed a value the game never reads.
+- **Launcher:** A screen set below the refresh rate it prefers, such as a laptop's 144 Hz panel left at 60 Hz, is now said
+  in the checks of this PC. The check was there, but it asked Windows for something else than that rate, so it never
+  showed. The offer to fit a picture larger than the screen now goes by the screen's own size, even when Windows' desktop
+  is set larger, and `coroq-cli config` gives that size.
 - **Picture:** With the lighting phase split over several threads (`COROQ_LIGHTING_SPLIT=1`, off by default), a part
   could draw with the draw mode, the light constants and the constants that follow the clock its thread had kept from
   another phase, the scene of the mirrors among them. Each part now starts with those of the whole phase
