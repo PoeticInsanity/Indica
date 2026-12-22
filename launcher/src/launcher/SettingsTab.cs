@@ -110,7 +110,7 @@ internal sealed partial class Shell {
         DockPanel.SetDock(search,Dock.Top); column.Children.Add(search);
         var list = (Panel)SideList(T("gameSettings"),pages.Select(p => p.Icon).ToArray(),pages.Select(p => M(p.Label)).ToArray(),
             settingsQuery.Length > 0 ? -1 : pages.FindIndex(p => p.Id == settingPage),i => OpenSettingPage(pages[i].Id));
-        pane.Pages = list;
+        pane.Pages = list; list.KeyDown += PageKeys;
         var body = new ScrollViewer { Style = S("PageScroll"), Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         var foot = new StackPanel { Margin = new Thickness(0,10,0,0) };
         foot.Children.Add(pane.Guide = SideLink(T("docsGuide"),"file-text",delegate { OpenGuide(PageGuide); }));

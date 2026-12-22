@@ -57,6 +57,13 @@ internal sealed partial class Shell {
             default: return false;
         }
     }
+    void PageKeys(object sender,KeyEventArgs e) {
+        int at = pane.Pages.Children.IndexOf(e.OriginalSource as UIElement), to = at + (e.Key == Key.Down ? 1 : e.Key == Key.Up ? -1 : 0);
+        if (e.Handled || at < 0 || to == at || to < 0 || to >= pane.Pages.Children.Count) return;
+        var item = (RadioButton)pane.Pages.Children[to];
+        e.Handled = true;
+        item.Focus(); item.IsChecked = true;
+    }
     void NextSettingPage(int by) {
         var pages = MenuMap.Pages;
         OpenSettingPage(pages[(pages.FindIndex(p => p.Id == settingPage) + by + pages.Count) % pages.Count].Id);
