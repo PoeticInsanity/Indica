@@ -229,12 +229,16 @@ fn smallcard_priorities_keep_card_heaps_above_textures() {
 }
 
 #[cfg(test)]
+pub(crate) fn under_seven_gigabytes(pool: Option<Pool>, ordinary: bool) -> u32 {
+    use crate::memory::card_budget::{Kind, level_of};
+    small_priority(pool, ordinary, true).map_or_else(|| level_of(Kind::Pool(pool), true).priority(), |p| p.0 as u32)
+}
+
+#[cfg(test)]
 #[test]
 fn a_six_gigabyte_card_gives_up_what_the_pc_can_hold_before_what_it_cannot() {
     use crate::memory::card_budget::{Kind, Level, level_of};
-    let given = |pool, ordinary| {
-        small_priority(pool, ordinary, true).map_or_else(|| level_of(Kind::Pool(pool), true).priority(), |p| p.0 as u32)
-    };
+    let given = under_seven_gigabytes;
     let [cold, kept] = [Kind::ColdCopy, Kind::StreamedCold].map(|kind| level_of(kind, true).priority());
     let (streamed, ordinary) = (given(Some(Pool::Streamed), false), given(Some(Pool::Textures), true));
     let movable = [None, Some(Pool::Copies), Some(Pool::Geometry), Some(Pool::Bind)].map(|pool| given(pool, false));

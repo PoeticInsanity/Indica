@@ -11,6 +11,8 @@ pub(crate) mod again;
 mod ahead;
 pub(crate) use ahead::{ahead_hold, ahead_pressed};
 mod cap_source;
+#[cfg(test)]
+mod city;
 pub(crate) mod config_fit;
 pub(crate) use cap_source::Source;
 mod drain;
