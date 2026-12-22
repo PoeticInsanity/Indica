@@ -221,7 +221,9 @@ releases without a suffix go to the stable channel.
 5. **Package.** Build the portable package with
    [`launcher/scripts/package_windows.py`](launcher/scripts/package_windows.py), then Coroq Setup and the installer
    with [`launcher/scripts/build_setup.py`](launcher/scripts/build_setup.py) and
-   [`launcher/installer/build_installer.py`](launcher/installer/build_installer.py).
+   [`launcher/installer/build_installer.py`](launcher/installer/build_installer.py). Once a tree is complete,
+   `python launcher/scripts/release_tree.py list --tree DIR` writes its `coroq-files.json`: every file, and the SHA-256
+   of each but the list itself. **Repair** compares an installed copy with it.
 6. **Update files.** Build them with `make-update.sh` (in the maintainers' release tools) from the release tree Coroq
    Setup was built from, the one that holds `CoroqSetup.exe`: an update from a tree without it removes the uninstaller
    of an installed Coroq. It writes `Coroq-X.Y.Z-update.zip`, which holds every file of the tree at its path and nothing
@@ -273,3 +275,8 @@ the forge: `raw/branch/downloads/vX.Y.Z/SHA256SUMS.txt`, which must give exactly
 SHA-256, its entries must be exactly the files its `coroq-files.json` lists, each a safe relative path, and installed
 programs keep their Authenticode publisher. Anything else is refused and nothing is staged. The launcher keeps the
 file list it built from the zip beside the staged files; the version kept for **Go back** is checked against it.
+
+**Repair** reads the same branch, for the version that runs. It compares the installed files with the SHA-256 in their
+`coroq-files.json`, or with those the last update recorded, and downloads nothing when they all match. Otherwise it
+takes the update zip under the checks above and replaces only the files that differ, among those the installed list
+names. A list without SHA-256 shows only missing and empty files, so the zip is then downloaded to compare the rest.

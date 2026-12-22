@@ -16,7 +16,7 @@ internal sealed partial class Shell {
 
     UpdateActivity UpdateWork { get {
         return new UpdateActivity { Game = playing && bench == null, Benchmark = playing && bench != null,
-            Warmup = warmGame != null || warmQueue.Count > 0, Working = working && !playing };
+            Warmup = warmGame != null || warmQueue.Count > 0, Working = (working && !playing) || repairs.Busy };
     } }
     internal static string StartMinimizedPath { get { return Path.Combine(Updater.Root,"start-minimized"); } }
     bool StartMinimized() {

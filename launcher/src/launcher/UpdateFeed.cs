@@ -168,6 +168,18 @@ internal static class UpdateHttp {
         return true;
     }
 
+    internal static long Size(Uri url,Func<Uri,bool> allowed,Func<Uri,bool> redirect) {
+        HttpWebRequest sent = null;
+        using (var response = Follow(url,allowed,redirect,15000,15000,request => { sent = request; request.AddRange(0); })) {
+            int code = (int)response.StatusCode;
+            long start, total = response.ContentLength;
+            if (code == 206) Range(response.Headers[HttpResponseHeader.ContentRange],out start,out total);
+            sent.Abort();
+            if (code != 200 && code != 206) throw new Failure("status",code,"HTTP " + code.ToString(CultureInfo.InvariantCulture));
+            return total;
+        }
+    }
+
     internal static bool Resumed;
     internal static void Download(Uri url,string file,long most,Func<Uri,bool> allowed,Func<Uri,bool> redirect,Action<long,long> progress,Func<bool> stop,Action<long> room = null) {
         string part = file + ".part";
@@ -558,7 +570,7 @@ internal static class UpdateFeed {
         }
         return names;
     }
-    static string Copy(ZipArchiveEntry entry,string target) {
+    internal static string Copy(ZipArchiveEntry entry,string target) {
         using (var input = entry.Open())
         using (var output = target == null ? Stream.Null : new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))
         using (var sha = SHA256.Create()) {

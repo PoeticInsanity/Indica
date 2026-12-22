@@ -25,7 +25,7 @@ internal sealed partial class Shell {
         if (playing) { reason = T("whilePlaying"); return PlayState.Unavailable; }
         if (warmGame == g && g != null && ShadersOf(g).Main == ShaderAct.None) return PlayState.Preparing;
         string problem = EngineProblemNow();
-        if (problem != null) { reason = problem; return PlayState.Repair; }
+        if (problem != null) { reason = repairs.Busy ? RepairWord(repairs) : problem; return PlayState.Repair; }
         if (!demo && Requirements.WindowsTooOld(Requirements.WindowsBuildNow())) { reason = T("windowsRequired"); return PlayState.Unavailable; }
         if (!demo && !File.Exists(g.path)) { reason = T("playGameMissing"); return PlayState.Unavailable; }
         if (working) { reason = T("playBusy"); return PlayState.Unavailable; }

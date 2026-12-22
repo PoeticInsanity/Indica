@@ -132,7 +132,7 @@ internal sealed partial class Shell {
     int autoMade;
     void StartAutoWarm(GameEntry g) {
         if (demo || g == null || g.prepPaused || (WarmRetry.Blocked(g,false,Product.Version) && !g.WorldSincePrep) || !g.preload || !prefs.preload || !Product.PreloadAllowed || !Precompile.Available) return;
-        if (working || warmGame != null || warmQueue.Contains(g) || WindowsRefused(false) || EngineBusy(() => StartAutoWarm(g),true)) return;
+        if (working || RepairHolds || warmGame != null || warmQueue.Contains(g) || WindowsRefused(false) || EngineBusy(() => StartAutoWarm(g),true)) return;
         autoWarm = g;
         RunWarmup(g);
     }
@@ -349,7 +349,7 @@ internal sealed partial class Shell {
     }
     bool ResumeBackground() {
         bool essentials = AutoPrepareAllowed;
-        if (!(essentials || CompleteAllowed) || working || playing || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
+        if (!(essentials || CompleteAllowed) || working || playing || RepairHolds || closeAfterPlay || warmGame != null || warmQueue.Count > 0 || launchAfterWarm != null) return false;
         if (BackgroundProbe == null && Hardware.Enabled && (detecting == null || !detecting.IsCompleted)) return false;
         if (afterEngines != null || afterEnding != null) return false;
         bool full;
@@ -418,7 +418,7 @@ internal sealed partial class Shell {
         if (!demo && (WindowsRefused(false) || EngineBusy(() => StartWarmup(g)))) return;
         Unhold(g);
         if (warmGame != null && !demo && (warmGame == bgWarm || warmGame == autoWarm)) { Ahead(g); return; }
-        if (warmGame != null || demo) { warmQueue.Add(g); RefreshWarm(); return; }
+        if (warmGame != null || demo || RepairHolds) { warmQueue.Add(g); RefreshWarm(); return; }
         RunWarmup(g);
     }
     readonly HashSet<string> lowDiskSaid = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -702,7 +702,7 @@ internal sealed partial class Shell {
         return cost;
     }
     void NextWarm() {
-        if (working || warmGame != null || warmQueue.Count == 0 || EngineBusy(NextWarm,true)) { RefreshWarm(); return; }
+        if (working || RepairHolds || warmGame != null || warmQueue.Count == 0 || EngineBusy(NextWarm,true)) { RefreshWarm(); return; }
         var next = warmQueue[0]; warmQueue.RemoveAt(0); RunWarmup(next);
     }
     void Stamp(GameEntry g,Hardware hw) {

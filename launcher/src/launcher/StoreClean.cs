@@ -160,6 +160,7 @@ internal static class StoreClean {
                 string name = Path.GetFileName(sub);
                 if (Link(sub)) continue;
                 if (Files.Names.Equals(name,"helper")) { if (!Holds(journal) && !Switching(folder)) found.Add(sub); continue; }
+                if (Files.Names.Equals(name,FileRepair.FolderName)) { if (now - Directory.GetLastWriteTimeUtc(sub) >= recent) found.Add(sub); continue; }
                 var number = Release.Number(name);
                 if (number == null || name != "v" + number) continue;
                 if (Holds(journal) && journal.Tag == name) continue;

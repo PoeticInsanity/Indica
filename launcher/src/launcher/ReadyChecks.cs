@@ -22,11 +22,11 @@ internal sealed class ReadyFacts {
     internal PcFacts Facts;
     internal EngineOs Os;
     internal GpuPref Choice;
-    internal string EngineExe, EngineProblem, Cache, SystemDrive, GamePath, Folder, ShaderWord;
+    internal string EngineExe, EngineProblem, RepairWord, RepairWhy, Cache, SystemDrive, GamePath, Folder, ShaderWord;
     internal long? CacheFree, SystemFree;
     internal bool? Scheduling;
     internal int? SchedulingMode;
-    internal bool AslrOff, Unmeasured, Excluded, PageFileFixed;
+    internal bool AslrOff, Unmeasured, Excluded, PageFileFixed, Repairing;
     internal HardwareCheck Commit, DriverCache;
     internal string[] Running = new string[0];
     internal GameFolder.Contents Files;
@@ -145,7 +145,8 @@ internal static class ReadyChecks {
         var l = f.Words;
         var rows = GameFolder.Rows(f.Files,l);
         if (f.Files != null && f.Files.Missing.Count == 0) rows.Insert(0,Row("gameFiles","\uE8B7",l.T("checkGameFiles"),l.T("filesComplete"),CheckState.Ok));
-        rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.EngineProblem ?? l.T("filesComplete"),f.EngineProblem == null ? CheckState.Ok : CheckState.Fail));
+        rows.Add(Row("engineFiles","\uE90F",l.T("checkEngineFiles"),f.RepairWord ?? f.EngineProblem ?? l.T("filesComplete"),
+            f.Repairing ? CheckState.Unknown : f.EngineProblem != null ? CheckState.Fail : f.RepairWord != null ? CheckState.Warn : CheckState.Ok,f.RepairWhy));
         if (f.Shaders != null) rows.Add(Row("shaders","\uE945",l.T("warmup"),f.ShaderWord,Shaders(f.Shaders)));
         if (f.Commit != null) rows.Add(f.Commit);
         else if (f.Unmeasured) rows.Add(Row("commit","\uE964",l.T("checkCommit"),l.T("unknown"),CheckState.Unknown));
@@ -204,6 +205,9 @@ internal sealed partial class Shell {
         f.Antivirus = DefenderNow();
         f.Excluded = DefenderExcluded && (demo || Files.Names.Equals(prefs.defenderRoot,prefs.ActiveCache));
         f.EngineProblem = demo ? null : EngineProblem();
+        f.Repairing = repairs.Busy;
+        f.RepairWord = repairs.Busy || repairs.Broken ? RepairWord(repairs) : null;
+        f.RepairWhy = !repairs.Busy && repairs.Broken ? repairs.Why : null;
         if (g != null) { f.Shaders = ShadersOf(g); f.ShaderWord = ShaderWord(f.Shaders); }
         return f;
     }

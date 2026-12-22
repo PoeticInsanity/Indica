@@ -5153,6 +5153,12 @@ internal static class Checks {
             case "supportSummary":
                 Shell.SummaryChecks(root);
                 break;
+            case "repairFiles":
+                FileRepairChecks.Run(root);
+                break;
+            case "repairShell":
+                Shell.RepairShellChecks(root);
+                break;
             case "shaderState":
                 ShaderStateChecks.Table();
                 break;

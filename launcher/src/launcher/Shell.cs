@@ -1569,6 +1569,8 @@ internal sealed partial class Shell : Window {
     string EngineProblem() { return ReadyChecks.EngineProblem(locale); }
     void CheckEngineFolder() {
         if (demo) return;
+        int back = FileRepair.Recover(RepairInstall);
+        if (back > 0 && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Repair: " + back + " file(s) put back after a repair that was cut");
         string problem = EngineProblem();
         if (problem == null) {
             var missing = StartupRepair.Check(Product.Base);
@@ -1577,10 +1579,6 @@ internal sealed partial class Shell : Window {
         if (problem == null) { CheckNvidiaFiles(); return; }
         if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Engine folder check: " + problem.Replace('\n',' '));
         Toast(T("engineDamagedTitle"),problem,"error",Btn(T("repair"),RepairEngine,"Primary",GlyphOf(0xE90F)),true);
-    }
-    void RepairEngine() {
-        if (demo || working) return;
-        Toast(T("repairTitle"),T("repairUnavailable"),"error",null,true);
     }
     void ImportSaid() {
         var trouble = KelvaroqImport.Trouble;

@@ -143,7 +143,7 @@ internal sealed partial class Shell {
         warmLater.Start();
     }
     bool GoOnPreparing() {
-        if (warmGame != null || working || playing) return false;
+        if (warmGame != null || working || playing || RepairHolds) return false;
         if (warmQueue.Count == 0) return ResumeBackground();
         NextWarm();
         return warmGame != null;
