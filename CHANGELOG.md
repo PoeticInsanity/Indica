@@ -322,6 +322,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
   beside the new one.
 - **Launcher:** `coroq-cli` takes the quality mode and the sharpening while XeSS upscales, as with DLSS and FSR.
 - **Launcher:** A shared preset that sets Ray Reconstruction opens again.
+- **Launcher:** The shaders a game leaves to prepare are now prepared once it is closed. The launcher took them for
+  those that wait for the game's world, so the small preparation window opened at the next launch for them. Its
+  numbers no longer count twice those that wait (`COROQ_PRECOMPILE_WAITING_APART=0`: as before).
 
 ## [1.3.1] - 2026-12-22
 

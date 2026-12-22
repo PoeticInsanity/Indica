@@ -1340,6 +1340,7 @@ internal sealed partial class Shell : Window {
                 if (Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload: " + result.Done + " of " + result.Total + " pipelines of the start; " + g.Title + " stays " + g.shaders + " until its Essential");
                 return;
             }
+            if (g.shaders == "ready" && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shaders prepared before the game of " + g.Title + ": " + result.Done + " of " + result.Total);
             CountPreload(g,state,result);
             if (result.Failed > 0 && Diagnostics.Enabled) Diagnostics.LauncherLog(home,"Shader preload left " + result.Failed + " of " + result.Total + " pipelines failed");
             Stamp(g,hardware);
